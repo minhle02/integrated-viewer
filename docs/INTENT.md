@@ -1,0 +1,117 @@
+# Integrated Viewer: intent
+
+What the tool must do, and why. How it does it is in [DESIGN.md](DESIGN.md).
+
+Items marked **(proposed)** or **(assumed)** have not been confirmed.
+
+## 1. Why
+
+Integrated Viewer is a support tool for Android development. It starts as a **Logcat Viewer** that replaces a web app which is slow and uses too much RAM on large logs.
+
+## 2. Scope
+
+| Feature | When |
+|---|---|
+| Logcat Viewer: open files, filter, search, bookmark, select a device, stream, save | now |
+| Integrated shell | later, plan only |
+| Scrcpy viewer | later, plan only |
+
+## 3. Platforms and constraints
+
+- Desktop (Windows and macOS) first. Web (WASM) second.
+- C++23. The interface is built with Dear ImGui, following the Elm Architecture.
+- The log engine has no UI dependency, so it can be moved to any other front end.
+- The code follows [STYLE.md](../STYLE.md).
+- It uses far less RAM than the current web app.
+
+## 4. Log input
+
+| Item | Requirement |
+|---|---|
+| Volume | 10 GB, split into files of about 100 MB |
+| Format | `threadtime`, with or without a year |
+| File order | The user decides. Files are sorted alphabetically by default and can be reordered. The chosen order is taken to be time order. |
+| Line boundaries | A line is never split across two files |
+| Lines that do not parse | Ignored: never shown, filtered or searched. They still count towards line numbers. |
+| Live input | From a device over ADB. The rate is limited by ADB and has not been measured. |
+
+## 5. Behaviour
+
+### 5.1 Opening and loading
+
+- The user opens the tool and selects files. The latest filters are applied as the files load.
+- Results appear as each part of the input is finished. Nothing waits for the whole load.
+- A new filter, applied while loading or afterwards, cancels the work in progress and reads all files again.
+
+### 5.2 Filters
+
+Every filter has a checkbox that enables or disables it. There are three kinds:
+
+| Kind | Effect |
+|---|---|
+| Positive | keeps matching lines, and may give them a color |
+| Negative | removes matching lines |
+| Color | colors matching lines, and never changes which lines are shown |
+
+Evaluation order, for enabled filters:
+
+1. A line matching any negative filter is hidden.
+2. If there are positive filters, they are tried in order until the first match, which supplies the color. A line matching none of them is hidden.
+3. The first matching color filter overrides that color.
+4. The column quick filters (PID, TID, tag, message) narrow the result further.
+
+- A filter can test the level, PID, TID, tag and message. All conditions set in one filter must match. A condition on an empty field does not match.
+- A change that affects which lines are shown takes effect on **Apply** or **Enter**. Typing alone starts nothing.
+- Changing a color, a color filter or the order of filters only redraws.
+
+### 5.3 Search
+
+- Search lists the matching lines separately. Pressing a result jumps to that line in the log.
+- There are two modes:
+
+| Mode | Matches against |
+|---|---|
+| Fields | any of PID, TID, tag and message that the user fills in. **(assumed)** All filled fields must match, PID and TID exactly, tag and message by substring or regex. |
+| Whole line | the line as written in the file |
+
+- Only lines that pass the filters are searched.
+- A search covers what has been filtered at the moment **Enter** is pressed, including during loading or streaming. The tool says how much was covered.
+- A new search cancels the previous one. A new filter cancels the search and clears its results.
+
+### 5.4 Moving through the log
+
+- The user can scroll, fling, drag the scrollbar and jump to any line, including while loading continues.
+- The time column shows the full timestamp.
+
+### 5.5 Live streaming
+
+- The user selects a device, then starts and stops the stream.
+- The view follows the newest line until the user scrolls up.
+- **Pause freezes the view only.** Capture continues.
+- Streamed logs are written to a temporary file.
+
+### 5.6 Saving
+
+- **Save** writes all streamed logs to a file the user chooses. Filters do not change what is saved.
+- **(assumed)** Saving while the stream runs covers what had arrived when Save was pressed.
+- **(proposed)** The tool warns before an unsaved capture is discarded.
+
+### 5.7 Filters and bookmarks belong to the UI client
+
+- Lines can be bookmarked.
+- The UI client manages filters and bookmarks, including any storing of them. The engine only applies the filters it is given, and knows nothing about bookmarks.
+
+## 6. Performance targets (proposed)
+
+| Item | Target |
+|---|---|
+| First rows visible after opening | under 1 s |
+| 10 GB loaded and filtered, from a local SSD | under 10 s |
+| Scrolled rows on screen | within one or two frames |
+| Sustained stream ingest | 100,000 lines/s without dropping |
+| Private memory | under 500 MB |
+
+## 7. Open questions
+
+1. Must two panels show the same logs with different filters at the same time? The design currently has one filter set per session.
+2. What rate does a real device stream at over ADB?

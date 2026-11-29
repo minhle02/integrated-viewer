@@ -1,0 +1,278 @@
+# Integrated Viewer: roadmap
+
+What is delivered in which order, when it counts as done, and how it is tested. Requirements are in [INTENT.md](INTENT.md) and the design in [DESIGN.md](DESIGN.md).
+
+Performance targets are the **proposed** ones from INTENT.md. There are no dates.
+
+## Overview
+
+| Milestone | Delivers | State |
+|---|---|---|
+| [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
+| [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | in progress (task 1.1 of 6 done) |
+| [M2](#m2-filters-and-search) | Filters and search | |
+| [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
+| [M4](#m4-live-streaming) | Device selection and streaming | |
+| [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
+| [M6](#m6-web-build) | Web build | |
+
+M1 and M2 come before any UI, so the memory and speed assumptions are tested early.
+
+## For every milestone
+
+### Definition of done
+
+On top of its own list, a milestone is done only when:
+
+- All tests pass with the `macos-debug`, `macos-release`, `macos-asan` and `macos-tsan` presets.
+- The build has no warnings, and `format-check` and `tidy` are clean.
+- No lint rule or warning is suppressed without your approval.
+- The code follows [STYLE.md](../STYLE.md).
+- DESIGN.md matches what was built.
+- Performance results, where the milestone has targets, are recorded in DESIGN.md section 9.
+- You have reviewed and committed it.
+
+### Test levels
+
+| Level | What it covers | How it runs |
+|---|---|---|
+| Unit | one class, with fakes for the ports | `ctest`, Catch2, one executable per module |
+| Integration | several layers together, on files or fake devices | `ctest` |
+| Boundary | forbidden dependencies fail to compile | `ctest` |
+| Memory and thread safety | the same tests under ASan/UBSan and TSan | the sanitizer presets |
+| Performance | targets on large generated logs | `bench/`, release build, run by hand |
+| Manual | what only a person can judge | a checklist per milestone |
+
+### How performance is measured
+
+- Release build, on the Apple M4 used for DESIGN.md section 9, with logs from the generator (from M1).
+- Memory is the peak memory footprint reported by `/usr/bin/time -l`. It leaves out the system's file cache.
+- Load time is reported twice: with the files already cached, and after `sudo purge`, which you would run. The target applies to the second.
+
+## M0: Project skeleton
+
+**Target:** a thin slice through all layers that builds and tests.
+
+**Delivered:**
+
+- CMake with presets, pinned dependencies, warnings, sanitizers, format and lint targets.
+- `base`, `ports`, `platform`, `logcat/core`, `logcat/engine` and a command-line tool.
+- Providers for dependency wiring.
+
+**Done when:**
+
+- [x] Builds and tests on macOS.
+- [ ] Builds and tests on Windows (moved to M3).
+
+**Tests:** unit tests per module, compile-failure tests for the boundaries, and one run of the command-line tool on a sample log.
+
+**Last check (2026-11-29, `macos-debug`):** 21 of 21 tests pass, `format-check` and `tidy` are clean. The release and sanitizer presets have not been run since the parser was added.
+
+## M1: Loading engine
+
+**Target:** open 10 GB of logs, split into about 100 files, and fetch any line, without a UI.
+
+| Target | Value |
+|---|---|
+| First rows available | under 1 s |
+| All 10 GB loaded | under 10 s |
+| Peak memory | under 500 MB |
+
+**Deliverables:**
+
+| Task | Delivers | Main tests | State |
+|---|---|---|---|
+| 1.1 | `LogLineParser` | with and without year, every level, malformed lines | done |
+| 1.2 | `LineIndex` | empty input, with and without a final newline, lines 0, 63, 64 and 128, chunks of 1, 7 and 1000 bytes, every line of a few hundred with different lengths | next |
+| 1.3 | `BlockReader` | line across a block boundary, line longer than a block, no final newline, `\r\n`, empty file, short reads, read error | |
+| 1.4 | `BlockProcessor`, `FilteredBlock`, `LineId`, `Row` | several files in order, lines that do not parse are hidden but numbered, any row found across blocks and files | |
+| 1.5 | `InputManager`, `Session`, `Executor`, the requests `OpenFiles`, `FetchRows`, `CloseSession` and their events | replaced requests, run numbers, close and shutdown during a load, rows fetched during a load, missing file | |
+| 1.6 | Log generator in `tools/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | |
+
+The skeleton `Engine` and `LineCounter` are removed during M1, and the tests that use them are rewritten.
+
+**Done when:**
+
+- [ ] The command-line tool opens 10 GB, and its line count matches the generator's.
+- [ ] Any requested line is returned with the right content.
+- [ ] The three targets above are measured and met, or a miss is explained and agreed.
+
+**Test plan:**
+
+- Unit tests as in the table, using an in-memory `FileSystem`.
+- An `Executor` that runs on one thread, for repeatable `Session` tests. A second set runs with real threads under TSan.
+- Results compared with a simple reference that reads the whole file at once, on small generated logs.
+- Benchmark: load time, time to first rows, peak memory, and time to fetch scattered rows.
+
+**Decide before task 1.5:** must two panels show the same logs with different filters? It shapes `Session`.
+
+## M2: Filters and search
+
+**Target:** the filter and search behaviour of INTENT.md, sections 5.2 and 5.3.
+
+| Target | Value |
+|---|---|
+| 10 GB loaded and filtered | under 10 s |
+| Peak memory | under 500 MB |
+| Search time | measured, no target yet |
+
+**Deliverables:**
+
+- `Filter`, `FilterSet`, `Predicate`, `TextMatcher`, `FilterEvaluator`.
+- `SearchQuery`, `SearchMatcher`, and the search results view.
+- The requests `SetFilters`, `SetStyles` and `Search`.
+- Options in the command-line tool to apply filters and run a search.
+
+**Done when:**
+
+- [ ] Every rule in INTENT.md 5.2 and 5.3 has a test.
+- [ ] A new filter during a load cancels it and starts again.
+- [ ] A color change does not reload.
+- [ ] The targets are measured with heavy text filters.
+
+**Test plan:**
+
+- Table-driven tests: evaluation order, first positive match, color override, disabled filters, quick filters, empty fields.
+- `TextMatcher`: substring and regex, case option, invalid regex rejected, a regex that backtracks badly stops at the match limit.
+- Search: both modes, only visible lines, coverage fixed at Enter, a new search cancels the previous one, a new filter clears results.
+- Filtered rows and search hits compared with a simple reference on generated logs.
+- Repeated filter changes during a load, under TSan.
+
+**Decide before starting:**
+
+- Field search: confirm that all filled fields must match, with PID and TID exact.
+- Regex library: PCRE2 is proposed, and would be a new dependency.
+
+## M3: Desktop viewer
+
+**Target:** view, filter and search 10 GB in a window, on macOS and Windows.
+
+| Target | Value |
+|---|---|
+| First rows on screen after opening | under 1 s |
+| Scrolled rows on screen | within one or two frames |
+| Peak memory | under 500 MB |
+
+**Deliverables:**
+
+- `logcat/app`: `Model`, `Msg`, `Cmd`, `Update`, `Runtime`.
+- `ui-kit`: `VirtualTable` and theme.
+- `logcat/ui`: log view, filter panel, search panel, file list with ordering.
+- `apps/desktop` with its providers.
+
+**Done when:**
+
+- [ ] Files can be opened, ordered, filtered, searched and scrolled, and a search result jumps to its line.
+- [ ] The scrollbar reaches the first and last of 75 million rows.
+- [ ] The targets are measured and met.
+- [ ] Builds, passes tests and runs on Windows.
+
+**Test plan:**
+
+- `Update` tests without a window: one per user action in DESIGN.md section 3, including events from an old run.
+- Scrollbar arithmetic: very large totals, fewer rows than the screen, first and last row.
+- File sorting.
+- Manual checklist: open, reorder, apply filters during a load, fling, drag, go to line, search, jump, resize.
+- Frame time recorded while scrolling during a load.
+- Windows is checked on a real Windows machine. I can't run it from your Mac, so you or a CI service would.
+
+**Decide before starting:** SDL3 with OpenGL is proposed, and Dear ImGui and SDL3 are new dependencies.
+
+**Seen in the web app screenshot but not in INTENT.md, so confirm each:**
+
+- A panel showing the whole of the selected line.
+- A checkbox that enables or disables all filters at once.
+- Default filters for each level, each with its own color.
+- A status bar showing the ADB and device state (M4).
+
+## M4: Live streaming
+
+**Target:** capture from a device without losing anything the tool receives.
+
+| Target | Value |
+|---|---|
+| Sustained ingest | 100,000 lines/s for 10 minutes without dropping |
+| Peak memory | under 500 MB |
+
+**Deliverables:**
+
+- `adb` client, `SocketTransport`, `AdbDeviceService`.
+- `ByteSink`, `SpoolStore`, `TempSpoolStore`.
+- Ingest, the requests `StartStream` and `StopStream`, device selection, pause and resume.
+
+**Done when:**
+
+- [ ] A device can be selected, and its log started, paused, resumed and stopped.
+- [ ] A filter change during a stream reloads what was captured, then continues.
+- [ ] A disconnect or a full disk stops the stream, shows why and keeps the capture.
+- [ ] Ingest is measured on a fake device and on a real one.
+
+**Test plan:**
+
+- ADB protocol tests over a fake transport, including cut-off and invalid replies.
+- A fake device that replays generated logs at a set rate. Captured bytes must equal sent bytes.
+- A fake sink that reports a full disk.
+- Filter change, search and stop during a stream, under TSan.
+- Manual, with your device: unplug it, restart the ADB server, run a long capture.
+
+Android itself can discard lines before ADB delivers them. That loss is outside the tool and not counted.
+
+**Decide before starting:**
+
+- Speaking the ADB server protocol is proposed.
+- Whether to warn before an unsaved capture is discarded.
+
+## M5: Bookmarks and saving
+
+**Target:** parity with the web log viewer.
+
+**Deliverables:**
+
+- Bookmarks panel, and jumping to a bookmark.
+- `SaveStream`: write all streamed logs to a file.
+- Whatever storing of filters and bookmarks is decided.
+
+**Done when:**
+
+- [ ] A saved file is byte for byte what was received, up to the moment Save was pressed.
+- [ ] A save does not stop the stream.
+- [ ] A bookmark jumps to its line, also when the filters hide it.
+- [ ] You have compared the tool with the web app and found nothing missing.
+
+**Test plan:**
+
+- Saved bytes compared with the bytes sent by the fake device, with and without a running stream.
+- Save failures: full disk, destination that cannot be written, close during a save.
+- `Update` tests for adding, removing and jumping to bookmarks.
+- Manual: the web app's functions, one by one.
+
+**Decide before starting:** are filters and bookmarks kept after a restart, and where?
+
+## M6: Web build
+
+**Target:** open local log files in a browser.
+
+**Deliverables:**
+
+- `apps/web` and its providers.
+- Browser implementations of the file and executor ports.
+
+**Done when:**
+
+- [ ] The viewer opens, filters and searches local files in a current browser.
+- [ ] The `core` and `engine` tests pass when built with Emscripten.
+
+**Test plan:**
+
+- The same unit tests, compiled to WASM.
+- Manual checklist from M3 in the browser.
+- Load time and memory measured and recorded. No targets are set yet.
+
+**Decide before starting:**
+
+- Threads in a browser need the page to be served with cross-origin isolation headers. Where will it be hosted?
+- Whether the web build also needs streaming, which no milestone covers.
+
+## Later
+
+Integrated shell and scrcpy viewer: plan only, with no milestone yet.

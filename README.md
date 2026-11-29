@@ -45,4 +45,4 @@ cmake --build --preset macos-debug --target format-check
 cmake --build --preset macos-debug --target tidy
 ```
 
-See [STYLE.md](STYLE.md) for the code style and [docs/architecture.md](docs/architecture.md) for the design.
+See [docs/INTENT.md](docs/INTENT.md) for the requirements, [docs/DESIGN.md](docs/DESIGN.md) for the design, [docs/ROADMAP.md](docs/ROADMAP.md) for the milestones and [STYLE.md](STYLE.md) for the code style.
