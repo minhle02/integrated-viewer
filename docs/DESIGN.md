@@ -125,14 +125,24 @@ classDiagram
         +drain() vector~Event~
         +shutdown() void
         -m_filters FilterSet
-        -m_blocks vector~FilteredBlock~
+        -m_rows RowMap
         -m_hits vector~SearchHitBlock~
         -m_runNumber uint64_t
     }
     class BlockProcessor {
-        +filterBlock(bytes, FilterEvaluator) FilteredBlock$
+        +filterBlock(BlockPosition, bytes) FilteredBlock$
         +searchBlock(bytes, FilteredBlock, SearchMatcher) SearchHitBlock$
-        +readRows(bytes, FilteredBlock, FilterEvaluator) vector~Row~$
+        +readRows(ByteSource, FilteredBlock, lines) expected~vector~$
+    }
+    class BlockReader {
+        +BlockReader(ByteSource, blockSize)
+        +next() expected~Block~
+    }
+    class RowMap {
+        +add(FilteredBlock) void
+        +rowCount() uint64_t
+        +find(row) optional~RowLocation~
+        +rowOf(LineId) optional~uint64_t~
     }
     class Ports {
         <<struct>>
@@ -143,10 +153,8 @@ classDiagram
     }
     class FilteredBlock {
         <<struct>>
-        +fileIndex uint32_t
-        +offset uint64_t
+        +position BlockPosition
         +byteCount uint64_t
-        +firstLine uint64_t
         +lines LineIndex
         +visibleBits vector~uint64_t~
     }
@@ -184,7 +192,9 @@ classDiagram
     Session ..> Event : produces
     Session ..> BlockProcessor : uses
     Session --> Ports : borrows
-    Session o-- FilteredBlock : shared, immutable
+    Session *-- RowMap
+    Session ..> BlockReader : each load worker uses one
+    RowMap o-- FilteredBlock : shared, immutable
     Session o-- SearchHitBlock
     BlockProcessor ..> FilteredBlock : creates
     SearchHitBlock --> FilteredBlock
@@ -214,6 +224,14 @@ classDiagram
         +feed(span chunk) void
         +lineCount() uint64_t
         +locate(lineNumber) optional~LineLocation~
+    }
+    class LineBits {
+        +create(lineCount) vector$
+        +set(bits, line) void$
+        +test(bits, line) bool$
+        +countBefore(bits, line) uint64_t$
+        +count(bits) uint64_t$
+        +findNth(bits, index) optional~uint64_t~$
     }
     class LineLocation {
         <<struct>>
@@ -299,6 +317,7 @@ classDiagram
 
 - `LogLine` holds views into the block being read. `Row` owns its text, because it leaves the engine.
 - `FilterEvaluator` and `SearchMatcher` compile each regex once, when they are created.
+- `Row::style` and the use of `FilterEvaluator` in `BlockProcessor` arrive with filters (M2). Until then a line is visible if it parses.
 
 ### 2.3 Ports and implementations
 
@@ -854,13 +873,13 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 
 ### 4.2 Loading
 
-- **Files are read with `read()` in 4 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block always ends on a line boundary.
+- **Files are read with `read()` in 4 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block always ends on a line boundary. A line longer than a block is still read whole.
 - **4 workers, one file each** (configurable). A very large single file would need splitting into ranges, which is not designed.
 - **Results are sent after every block**, and the file being viewed is loaded first.
 - A session is an ordered list of **segments** (files). `LineId` is `(segment, line within segment)`, and rows are ordered by segment, then line.
 - Files finish out of order, so the view stays pinned to a `LineId` while rows appear above it.
 - The global line number is shown once all earlier files are loaded.
-- Each block produces one `FilteredBlock`, which never changes after it is published. `Session` holds them as `std::shared_ptr<const FilteredBlock>`, so a reader can copy the list while the load adds to it.
+- Each block produces one `FilteredBlock`, which never changes after it is published. `RowMap` holds them as `std::shared_ptr<const FilteredBlock>`, so a reader can copy the map while the load adds to it.
 - The log text itself is never kept in memory.
 - `LineIndex` is built per block and stores the offset of every 64th line. Reaching a line means reading from the nearest one and skipping at most 63 lines. `locate` returns where that group starts and ends, so it can be read in one call.
 
@@ -1146,8 +1165,9 @@ modules/logcat/engine/
 | **`modules/logcat/core`** | pure logic: no I/O, no threads | |
 | `LogLine.h` | one parsed line and `LogLevel` | exists |
 | `LogLineParser` | parses `threadtime` | exists |
-| `LineCounter` | counts lines, replaced by `LineIndex` | exists |
-| `LineIndex` | finds a line within a block | 1.2 |
+| `LineCounter` | counts lines for the skeleton, removed with `Engine` | exists |
+| `LineIndex` | finds a line within a block | exists |
+| `LineBits` | one bit per line: set, count, find | exists |
 | `Filter.h` | `Filter`, `FilterSet`, `Predicate`, `Style` | M2 |
 | `TextMatcher` | substring and regex matching | M2 |
 | `FilterEvaluator` | visibility and color of a line | M2 |
@@ -1155,9 +1175,10 @@ modules/logcat/engine/
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Engine` | skeleton, replaced by the classes below | exists |
 | `Ports.h` | what the engine needs from outside | exists, grows |
-| `BlockReader` | reads a source in blocks ending on line boundaries | 1.3 |
-| `BlockProcessor`, `FilteredBlock.h` | work on one block, and its result | 1.4 |
-| `LineId.h`, `Row.h` | line identity, and a line sent to the app | 1.4 |
+| `BlockReader` | reads a source in blocks ending on line boundaries | exists |
+| `BlockProcessor`, `FilteredBlock.h` | work on one block, and its result | exists |
+| `RowMap` | maps row numbers to lines and back, across files | exists |
+| `LineId.h`, `Row.h` | line identity, and a line sent to the app | exists |
 | `Request.h`, `Event.h` | what goes in and what comes out | 1.5 |
 | `InputManager` | accepts requests | 1.5 |
 | `Session` | owns state, runs jobs | 1.5 |
@@ -1203,7 +1224,22 @@ Taken on 2026-11-29 on an Apple M4 (macOS 26.5, 24 GB), with 2 GB of synthetic l
 
 **ripgrep was compared and will not be used.** It counts matches 2 to 9 times faster than parsing every line, but was slower when it had to report many matching lines. It does not understand log fields, is a separate Rust program and cannot run in the web build. Searching for the text before parsing, as it does, was 1.4 to 3.4 times faster than parsing every line in a rough NEON test.
 
-### 9.2 Estimates
+### 9.2 Load path
+
+`BlockReader`, `BlockProcessor` and `RowMap` as built in tasks 1.2 to 1.4, release build, same machine, one 2 GB synthetic file of 133-byte lines **already in the file cache**. With 4 threads, each read the same file. Not yet the M1 benchmark, which reads 10 GB from the SSD.
+
+| What | Result |
+|---|---|
+| Read, index and parse, 1 thread | 1.0 GB/s |
+| Same, 4 threads | 3.7 GB/s |
+| Kept in memory, scaled to 10 GB | 19 MB |
+| 60 scattered rows, one read each | 0.3 ms |
+| `StdFileSystem` read alone, 1 thread | 7 GB/s (`pread`: 22 GB/s) |
+| `LineIndex::feed` alone | 5.3 GB/s (`memchr` loop: 11.7 GB/s) |
+
+Reading through `std::ifstream` and finding newlines with `std::ranges::find` are both slower than they could be. Neither limits the load yet, since parsing is slower than both.
+
+### 9.3 Estimates
 
 - 10 GB with heavy text filters: 3 to 5 s with 4 workers. Not measured.
 - For about 75 million lines (10 GB), line offsets, visible bits and search hits each take about 9.4 MB.

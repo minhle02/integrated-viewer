@@ -15,12 +15,18 @@ iv_add_test(iv_platform_tests
 
 iv_add_test(iv_logcat_core_tests
   SOURCES
+    logcat/core/LineBitsTest.cpp
     logcat/core/LineCounterTest.cpp
+    logcat/core/LineIndexTest.cpp
     logcat/core/LogLineParserTest.cpp
   DEPS iv_logcat_core)
 
 iv_add_test(iv_logcat_engine_tests
-  SOURCES logcat/engine/EngineTest.cpp
+  SOURCES
+    logcat/engine/BlockProcessorTest.cpp
+    logcat/engine/BlockReaderTest.cpp
+    logcat/engine/EngineTest.cpp
+    logcat/engine/RowMapTest.cpp
   DEPS iv_logcat_engine)
 
 # End to end: providers, platform, engine and core together.

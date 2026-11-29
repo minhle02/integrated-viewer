@@ -8,8 +8,7 @@
 
 namespace iv::platform {
 
-// Portable FileSystem built on the standard library. Memory mapping replaces
-// it on desktop in milestone M1.
+// Portable FileSystem built on the standard library.
 class StdFileSystem final : public ports::FileSystem {
  public:
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(

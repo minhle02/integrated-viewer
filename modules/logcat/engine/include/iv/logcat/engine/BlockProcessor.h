@@ -1,0 +1,45 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <vector>
+
+#include "iv/base/Error.h"
+#include "iv/logcat/engine/FilteredBlock.h"
+#include "iv/logcat/engine/Row.h"
+#include "iv/ports/ByteSource.h"
+
+namespace iv::logcat {
+
+// The work on one block. It keeps nothing between calls, so any thread may use
+// it.
+class BlockProcessor {
+ public:
+  // Indexes the lines of a block and marks the visible ones. Without filters,
+  // those are the lines that parse. i_bytes must hold whole lines, as
+  // BlockReader returns them.
+  static FilteredBlock filterBlock(const BlockPosition& i_position,
+                                   const std::span<const std::byte> i_bytes);
+
+  /**
+   * @brief Reads and parses lines of one block.
+   *
+   * Lines in the same group of 64 share one read if they are next to each other
+   * in i_lines, so pass them in order.
+   *
+   * @param[in] i_source The file the block came from.
+   * @param[in] i_block The block.
+   * @param[in] i_lines Line numbers within the block, from 0.
+   *
+   * @return One row per line asked for. A line that does not exist or does not
+   *         parse is left out. An error if the source cannot be read or has
+   *         become shorter.
+   */
+  static std::expected<std::vector<Row>, base::Error> readRows(
+      ports::ByteSource& i_source, const FilteredBlock& i_block,
+      const std::span<const uint64_t> i_lines);
+};
+
+}  // namespace iv::logcat
