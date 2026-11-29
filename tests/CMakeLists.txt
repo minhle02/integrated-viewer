@@ -1,0 +1,30 @@
+include(Catch)
+
+# One executable per module, linking only that module, so a test cannot lean on
+# a layer the module itself cannot see.
+function(iv_add_test name)
+  cmake_parse_arguments(ARG "" "" "SOURCES;DEPS" ${ARGN})
+  add_executable(${name} ${ARG_SOURCES})
+  target_link_libraries(${name} PRIVATE ${ARG_DEPS} Catch2::Catch2WithMain iv_warnings)
+  catch_discover_tests(${name})
+endfunction()
+
+iv_add_test(iv_platform_tests
+  SOURCES platform/StdFileSystemTest.cpp
+  DEPS iv_platform)
+
+iv_add_test(iv_logcat_core_tests
+  SOURCES logcat/core/LineCounterTest.cpp
+  DEPS iv_logcat_core)
+
+iv_add_test(iv_logcat_engine_tests
+  SOURCES logcat/engine/EngineTest.cpp
+  DEPS iv_logcat_engine)
+
+# End to end: providers, platform, engine and core together.
+add_test(NAME cli_summarizes_file
+  COMMAND iv_cli "${CMAKE_CURRENT_SOURCE_DIR}/data/Sample.log")
+set_tests_properties(cli_summarizes_file PROPERTIES
+  PASS_REGULAR_EXPRESSION "lines: 3")
+
+add_subdirectory(boundaries)

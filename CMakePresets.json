@@ -1,0 +1,88 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
+      "name": "macos-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+    },
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "macos-debug",
+      "inherits": "macos-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "macos-release",
+      "inherits": "macos-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "macos-sanitizer-base",
+      "hidden": true,
+      "description": "Apple Clang 17 sanitizer runtimes hang or crash on macOS 26, so these builds use Homebrew LLVM (brew install llvm).",
+      "inherits": "macos-debug",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++" }
+    },
+    {
+      "name": "macos-asan",
+      "displayName": "macOS Debug with AddressSanitizer and UBSan",
+      "inherits": "macos-sanitizer-base",
+      "cacheVariables": { "IV_SANITIZER": "address,undefined" }
+    },
+    {
+      "name": "macos-tsan",
+      "displayName": "macOS Debug with ThreadSanitizer",
+      "inherits": "macos-sanitizer-base",
+      "cacheVariables": { "IV_SANITIZER": "thread" }
+    },
+    {
+      "name": "windows-debug",
+      "displayName": "Windows Debug (not yet verified)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "windows-release",
+      "displayName": "Windows Release (not yet verified)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "macos-debug", "configurePreset": "macos-debug" },
+    { "name": "macos-release", "configurePreset": "macos-release" },
+    { "name": "macos-asan", "configurePreset": "macos-asan" },
+    { "name": "macos-tsan", "configurePreset": "macos-tsan" },
+    { "name": "windows-debug", "configurePreset": "windows-debug" },
+    { "name": "windows-release", "configurePreset": "windows-release" }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    { "name": "macos-debug", "inherits": "base", "configurePreset": "macos-debug" },
+    { "name": "macos-release", "inherits": "base", "configurePreset": "macos-release" },
+    { "name": "macos-asan", "inherits": "base", "configurePreset": "macos-asan" },
+    { "name": "macos-tsan", "inherits": "base", "configurePreset": "macos-tsan" },
+    { "name": "windows-debug", "inherits": "base", "configurePreset": "windows-debug" },
+    { "name": "windows-release", "inherits": "base", "configurePreset": "windows-release" }
+  ]
+}

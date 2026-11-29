@@ -1,0 +1,7 @@
+if(IV_SANITIZER)
+  if(MSVC)
+    message(FATAL_ERROR "IV_SANITIZER is only supported with Clang and GCC")
+  endif()
+  add_compile_options(-fsanitize=${IV_SANITIZER} -fno-sanitize-recover=all -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=${IV_SANITIZER})
+endif()

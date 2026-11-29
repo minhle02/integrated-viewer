@@ -1,0 +1,6 @@
+---
+Language: Cpp
+BasedOnStyle: Google
+# Keep "const T* const i_value" as written in STYLE.md, not derived per file.
+DerivePointerAlignment: false
+PointerAlignment: Left

@@ -1,0 +1,45 @@
+# Checks the parts of STYLE.md that a tool can check. Not covered, so left to
+# review: fixed-width integers instead of `int`, per-enum value prefixes, the
+# final _MAX value, plain-data structs, static methods instead of free
+# functions, file names, and `const` on parameters.
+---
+Checks: >
+  -*,
+  bugprone-*,
+  cppcoreguidelines-avoid-non-const-global-variables,
+  google-build-using-namespace,
+  misc-const-correctness,
+  performance-*,
+  readability-identifier-naming
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(modules|apps|tests)/.*'
+CheckOptions:
+  readability-identifier-naming.NamespaceCase: lower_case
+
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+
+  readability-identifier-naming.FunctionCase: camelBack
+  readability-identifier-naming.MethodCase: camelBack
+
+  readability-identifier-naming.PrivateMemberCase: camelBack
+  readability-identifier-naming.PrivateMemberPrefix: m_
+  readability-identifier-naming.ProtectedMemberCase: camelBack
+  readability-identifier-naming.ProtectedMemberPrefix: m_
+  readability-identifier-naming.PublicMemberCase: camelBack
+
+  # Inputs are i_, outputs are o_.
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.ParameterPrefix: i_
+  readability-identifier-naming.ParameterIgnoredRegexp: '^o_[a-zA-Z0-9]+$'
+
+  readability-identifier-naming.VariableCase: camelBack
+  readability-identifier-naming.LocalConstantCase: camelBack
+  readability-identifier-naming.ConstexprVariableCase: UPPER_CASE
+  readability-identifier-naming.GlobalConstantCase: UPPER_CASE
+  readability-identifier-naming.ClassConstantCase: UPPER_CASE
+  readability-identifier-naming.GlobalVariableCase: camelBack
+  readability-identifier-naming.GlobalVariablePrefix: g_

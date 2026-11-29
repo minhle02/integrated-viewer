@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(IntegratedViewer VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(IV_WARNINGS_AS_ERRORS "Treat warnings in project code as errors" ON)
+set(IV_SANITIZER "" CACHE STRING "Sanitizers to enable, such as 'address,undefined' or 'thread'")
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+# Applied before dependencies are added, so they are instrumented too.
+include(Sanitizers)
+include(Warnings)
+include(Module)
+
+include(CTest)  # defines BUILD_TESTING
+
+add_subdirectory(modules/base)
+add_subdirectory(modules/ports)
+add_subdirectory(modules/platform)
+add_subdirectory(modules/logcat/core)
+add_subdirectory(modules/logcat/engine)
+add_subdirectory(apps/cli)
+
+if(BUILD_TESTING)
+  include(Dependencies)
+  add_subdirectory(tests)
+endif()
+
+include(Lint)

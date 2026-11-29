@@ -1,0 +1,3 @@
+# Relative to this file. Create the database with: cmake --preset macos-debug
+CompileFlags:
+  CompilationDatabase: build/macos-debug
