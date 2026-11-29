@@ -339,6 +339,19 @@ int main(const int argc, const char* const argv[]) {
 | Same, but it may be absent | `T*` |
 | Lifetime really shared, such as data that workers still read | `std::shared_ptr<T>`, rarely |
 
+### 6.5 Error handling
+
+| Situation | Use | Examples |
+|---|---|---|
+| Failure that is expected and the caller should handle | `std::expected<T, base::Error>` | file not found, read error, invalid regex |
+| Failure that cannot reasonably be recovered locally | let the exception propagate | out of memory |
+| A bug in our code | `assert`, then fix it | index out of range |
+
+- A log line that does not parse is not an error. It becomes a raw line (3.3).
+- Check a `std::expected` before using `*` or `->`: on an error they are undefined behaviour. `.value()` throws instead.
+- `std::expected` does not catch exceptions. Code that must turn one into an error value catches it explicitly.
+- **No exception may leave `main` or a thread's function.** `main` catches everything. Once the engine has worker threads, each task catches its own exceptions and reports an `EngineError` event, because an exception that escapes a thread calls `std::terminate`.
+
 ## 7. Resource targets
 
 These are estimates and targets. None has been measured. They assume about 75 million lines in 10 GB.

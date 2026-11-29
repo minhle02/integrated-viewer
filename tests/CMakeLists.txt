@@ -14,7 +14,9 @@ iv_add_test(iv_platform_tests
   DEPS iv_platform)
 
 iv_add_test(iv_logcat_core_tests
-  SOURCES logcat/core/LineCounterTest.cpp
+  SOURCES
+    logcat/core/LineCounterTest.cpp
+    logcat/core/LogLineParserTest.cpp
   DEPS iv_logcat_core)
 
 iv_add_test(iv_logcat_engine_tests
