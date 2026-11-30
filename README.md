@@ -36,7 +36,11 @@ Try the command-line tool. It loads log files, oldest first, counts their lines 
 ```sh
 build/macos-debug/apps/cli/iv_cli tests/data/Sample.log
 build/macos-debug/apps/cli/iv_cli --rows 1 2 tests/data/Sample.log
+build/macos-debug/apps/cli/iv_cli --negative --tag MNLD --positive --level IW --message-i sample \
+    --rows 0 20 tests/data/Sample.log
 ```
+
+`--positive`, `--negative` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. Tag and message are regular expressions; `--tag-i` and `--message-i` ignore case. Run `iv_cli` without arguments for the details.
 
 Test logs and the Python scripts, using [uv](https://docs.astral.sh/uv/):
 

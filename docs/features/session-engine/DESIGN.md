@@ -2,7 +2,7 @@
 
 How `Session` loads files while still taking requests (ROADMAP task 1.5). This file has the detail of threading, loading and fetching. The wider design is in [../../DESIGN.md](../../DESIGN.md).
 
-**State:** built (task 1.5), loading and fetching rows. `SetFilters` arrives with filters (M2).
+**State:** built: loading and fetching rows (task 1.5), and `SetFilters` (task 2.3).
 
 ## 1. The idea
 
@@ -71,7 +71,7 @@ class LooperThread {
 | `Handler` | the interface the looper calls, once per message | |
 | `LooperThread` | running the loop on a thread of its own | the session thread |
 | `Session` | implementing `Handler`, replacing the current run | session thread |
-| `Run` | one load: block numbers, buffers, early results, `RowMap`, compiled filter, waiting fetch and outputs | session thread |
+| `Run` | one load: block numbers, buffers, early results, `RowMap`, filter set, waiting fetch and outputs | session thread |
 | `RowReader` | reading the rows chosen for one fetch | one row task at a time |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
 | Thread pool | row reads, block reads and parsing. Created by the app, borrowed through `Ports` | pool threads |
@@ -407,7 +407,8 @@ void Run::detach() {
 - The run handles late results with the same code as before. Nothing asks "was this cancelled?".
 - Its chain of reads ends by itself, because the next task goes nowhere.
 - Work already queued or running finishes and is wasted: at most one block per buffer.
-- Each task carries its run and that run's compiled filter, so old and new filters never mix.
+- Each run has its own filter set and its own buffers, so old and new filters never mix.
+- **A compiled filter is for one thread at a time,** so it travels with a read buffer (`ReadBuffer`): read task, parse task, and back to the run. The parse task that first gets a buffer compiles into it, on the pool, and later blocks reuse it. Nothing is locked. A finished load frees the filters with the buffers.
 - "Nothing open" is an empty run with no files, so a fetch needs no special case.
 
 ### 5.3 Fetching rows

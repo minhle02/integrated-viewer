@@ -117,7 +117,7 @@ classDiagram
     direction LR
 
     class InputManager {
-        +post(Request) expected~void~
+        +post(Request) expected~void, RequestError~
     }
     class Looper {
         +post(Message) void
@@ -163,7 +163,7 @@ classDiagram
         +read(locations) RowBatch
     }
     class BlockProcessor {
-        +filterBlock(BlockPosition, bytes) FilteredBlock$
+        +filterBlock(BlockPosition, bytes, FilterEvaluator) FilteredBlock$
         +readRows(ByteSource, FilteredBlock, lines) expected~vector~$
     }
     class RowMap {
@@ -227,7 +227,7 @@ classDiagram
 ```
 
 - The diagram shows what is built. The tasks and their results are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
-- Planned: the requests `SetFilters`, `SetStyles`, `Search`, `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState`, `SearchProgress` and `SaveDone`, `SearchHitBlock`, and the ports `SpoolStore` and `DeviceService`.
+- `SetFilters` is also a request, not drawn. Planned: the requests `SetStyles`, `Search`, `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState`, `SearchProgress` and `SaveDone`, `SearchHitBlock`, and the ports `SpoolStore` and `DeviceService`.
 
 ### 2.2 Core and shared data
 
@@ -346,9 +346,9 @@ classDiagram
 
 - `LogLine` holds views into the block being read. `Row` owns its text, because it leaves the engine.
 - `FilterEvaluator` and `SearchMatcher` compile each regex when they are created.
-- A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing tasks cannot share one. How each gets its own is part of task 2.3.
+- A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing tasks cannot share one: each read buffer carries its own `FilterEvaluator`.
 - `LevelMask` has one bit per `LogLevel`.
-- The engine does not use filters yet: until task 2.3 a line is visible if it parses, and `Row::colorFilter` arrives with 2.4.
+- A line is visible if it parses and the filters show it. `Row::colorFilter` arrives with task 2.4.
 - `isVisible` and `colorFilterOf` are separate questions: a line shown may have no color, and a hidden one may match a color filter.
 - Colors belong to the UI: the engine only says which filter colors a row.
 
@@ -896,9 +896,10 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 | `OpenFiles` (ordered paths) | `RowCountChanged`, `LoadProgress`, `LoadFinished` |
 | `FetchRows` (first row or line, count) | `RowsReady` |
 | `CloseSession` | `RowCountChanged` (0) |
+| `SetFilters` (a filter set) | as for `OpenFiles`, if something is open |
 | any of them, on failure | `EngineError` |
 
-- `InputManager` rejects what is wrong in itself: an empty file list, or a fetch of no rows or more than 10,000. Later also an invalid regex.
+- `InputManager` rejects what is wrong in itself: an empty file list, a fetch of no rows or more than 10,000, and a filter set with an invalid pattern, a repeated ID or an enabled filter without conditions. The error names the filter. A rejected set leaves the current load running.
 - Nothing is replaced while it waits in the queue. Of several fetches, `Run` keeps the newest.
 - `OpenFiles` carries files already in time order, oldest first. The engine never sorts.
 - `FetchRows` says where to start, as a row number or a line, and how many rows. A start past the end gives the last page, because the row count changes during loading. The full rules are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md), section 5.3.
@@ -907,10 +908,12 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 - Of `LoadProgress` and `RowCountChanged`, only the newest uncollected one is kept. The app is woken when an event arrives in an empty outbox.
 - An `EngineError` without a file means the load has stopped.
 
+- `SetFilters` starts a new run over the open files. With nothing open the filters are only kept. `Session` holds the latest set, and every load uses it, also after a close. The engine never stores filters.
+
 Planned:
 
-- `SetFilters` changes which lines are shown and starts a new run. `SetStyles` changes colors or order only.
-- `Session` holds the latest filter set in memory, and `OpenFiles` and `StartStream` use it. The engine never stores filters.
+- `SetStyles` changes colors or order only.
+- `StartStream` will use the latest filter set, as `OpenFiles` does.
 - `Search` has a search number, as loads have run numbers. `FetchRows` will also name a view: the log or the search results.
 - `SaveStream` copies the captured stream. It is not filtered.
 
@@ -1239,6 +1242,7 @@ modules/logcat/engine/
 | `RowMap` | maps row numbers to lines and back, across files | exists |
 | `LineId.h`, `Row.h` | line identity, and a line sent to the app | exists |
 | `Request.h`, `Event.h` | what goes in and what comes out | exists |
+| `RequestError.h`, `ReadBuffer.h` | why a request was rejected, and a read buffer with its filters | exists |
 | `Message.h`, `Handler.h` | what a looper carries, and what receives it | exists |
 | `Looper`, `LooperThread` | the message queue and its loop, and a thread running it | exists |
 | `InputManager` | accepts requests | exists |
@@ -1261,7 +1265,7 @@ modules/logcat/engine/
 
 | Path | Responsibility | State |
 |---|---|---|
-| `apps/cli/` | command-line tool: `Main.cpp`, `Provider.h`, `Provider.cpp` | exists |
+| `apps/cli/` | command-line tool: `Arguments` reads the command line, `Report` prints what the engine says, `Main.cpp` and `Provider` wire it | exists |
 | `apps/desktop/` | desktop viewer: also `ProviderMacos.cpp`, `ProviderWindows.cpp` | M3 |
 | `apps/web/` | web viewer | M6 |
 | `tests/<module>/` | unit tests, one executable per module | exists |

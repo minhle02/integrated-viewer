@@ -13,8 +13,8 @@ Session::Session(const Ports i_ports, std::shared_ptr<Looper> i_looper,
       m_looper(std::move(i_looper)),
       m_settings(i_settings),
       m_outbox(std::move(i_wake)),
-      m_run(std::make_shared<Run>(m_runNumber,
-                                  std::vector<std::filesystem::path>{}, m_ports,
+      m_filters(std::make_shared<const FilterSet>()),
+      m_run(std::make_shared<Run>(m_runNumber, m_paths, m_filters, m_ports,
                                   m_looper, m_outbox, m_settings)) {}
 
 // Waiting messages hold runs, and runs hold the looper. Quitting frees them.
@@ -47,16 +47,24 @@ std::vector<Event> Session::drain() { return m_outbox.drain(); }
 
 void Session::handleRequest(Request i_request) {
   if (auto* const openFiles = std::get_if<OpenFiles>(&i_request)) {
-    open(std::move(openFiles->paths));
+    m_paths = std::move(openFiles->paths);
+    reload();
   } else if (std::holds_alternative<CloseSession>(i_request)) {
-    open({});
+    m_paths.clear();
+    reload();
+  } else if (auto* const set = std::get_if<SetFilters>(&i_request)) {
+    m_filters = std::make_shared<const FilterSet>(std::move(set->filters));
+    // With nothing open, they are only kept for the next load.
+    if (!m_paths.empty()) {
+      reload();
+    }
   } else {
     m_run->fetch(std::get<FetchRows>(i_request));
   }
 }
 
-void Session::open(std::vector<std::filesystem::path> i_paths) {
-  auto next = std::make_shared<Run>(++m_runNumber, std::move(i_paths), m_ports,
+void Session::reload() {
+  auto next = std::make_shared<Run>(++m_runNumber, m_paths, m_filters, m_ports,
                                     m_looper, m_outbox, m_settings);
   m_run->detach();
   m_run = std::move(next);

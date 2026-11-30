@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "MemoryByteSource.h"
+#include "NoFilters.h"
 #include "iv/logcat/engine/BlockProcessor.h"
 #include "iv/logcat/engine/BlockReader.h"
 #include "iv/logcat/engine/RowMap.h"
@@ -58,6 +59,7 @@ std::vector<std::shared_ptr<const FilteredBlock>> loadBlocks(
   std::vector<std::shared_ptr<const FilteredBlock>> blocks;
   std::vector<std::byte> buffer;
   uint64_t firstLine = 0U;
+  FilterEvaluator filters = noFilters();
   while (true) {
     const auto result = reader.next(buffer);
     REQUIRE(result.has_value());
@@ -67,7 +69,8 @@ std::vector<std::shared_ptr<const FilteredBlock>> loadBlocks(
     }
     auto block =
         std::make_shared<const FilteredBlock>(BlockProcessor::filterBlock(
-            BlockPosition{i_file, next->offset, firstLine}, next->bytes));
+            BlockPosition{i_file, next->offset, firstLine}, next->bytes,
+            filters));
     firstLine += block->lines.lineCount();
     blocks.push_back(std::move(block));
   }

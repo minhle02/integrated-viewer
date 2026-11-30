@@ -10,14 +10,16 @@
 namespace iv::logcat {
 
 Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
-         const Ports i_ports, std::shared_ptr<Looper> i_looper,
-         EventSink& i_events, const SessionSettings& i_settings)
+         std::shared_ptr<const FilterSet> i_filters, const Ports i_ports,
+         std::shared_ptr<Looper> i_looper, EventSink& i_events,
+         const SessionSettings& i_settings)
     : m_number(i_number),
       m_looper(std::move(i_looper)),
       m_events(&i_events),
       m_loadWorkers(&i_ports.executor),
       m_rowWorkers(&i_ports.executor),
       m_freeBuffers(i_settings.bufferCount),
+      m_filters(std::move(i_filters)),
       m_fileCount(static_cast<uint32_t>(i_paths.size())),
       m_rows(m_fileCount),
       m_fileStarts(m_fileCount),
@@ -56,8 +58,8 @@ void Run::fetch(const FetchRows& i_request) {
 void Run::on(BlockLoaded i_result) {
   m_reader = std::move(i_result.reader);
   // The number is given now, so that a read without a block leaves no gap.
-  m_loadWorkers->post(std::make_unique<ParseTask>(m_looper, m_nextNumber++,
-                                                  std::move(i_result)));
+  m_loadWorkers->post(std::make_unique<ParseTask>(
+      m_looper, m_nextNumber++, std::move(i_result), m_filters));
   readNext();
 }
 
@@ -110,7 +112,7 @@ void Run::readNext() {
   if (!m_reader || m_freeBuffers.empty()) {
     return;  // a read is under way or all is read, or no buffer is free
   }
-  std::vector<std::byte> buffer = std::move(m_freeBuffers.back());
+  ReadBuffer buffer = std::move(m_freeBuffers.back());
   m_freeBuffers.pop_back();
   m_loadWorkers->post(std::make_unique<ReadTask>(
       m_looper, shared_from_this(), std::move(m_reader), std::move(buffer)));

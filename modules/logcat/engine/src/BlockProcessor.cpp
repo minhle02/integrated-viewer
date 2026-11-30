@@ -47,7 +47,8 @@ std::expected<void, base::Error> readExactly(
 }  // namespace
 
 FilteredBlock BlockProcessor::filterBlock(
-    const BlockPosition& i_position, const std::span<const std::byte> i_bytes) {
+    const BlockPosition& i_position, const std::span<const std::byte> i_bytes,
+    FilterEvaluator& o_filters) {
   FilteredBlock block;
   block.position = i_position;
   block.byteCount = i_bytes.size();
@@ -56,7 +57,8 @@ FilteredBlock BlockProcessor::filterBlock(
 
   std::string_view rest = asText(i_bytes);
   for (uint64_t line = 0U; !rest.empty(); ++line) {
-    if (LogLineParser::parse(takeLine(rest))) {
+    const std::optional<LogLine> parsed = LogLineParser::parse(takeLine(rest));
+    if (parsed && o_filters.isVisible(*parsed)) {
       LineBits::set(block.visibleBits, line);
     }
   }

@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -50,11 +52,56 @@ TEST_CASE("InputManager rejects a request that cannot be right") {
   const auto tooMany = input.post(FetchRows{uint64_t{0}, 10001U});
 
   REQUIRE_FALSE(noFiles.has_value());
-  CHECK(noFiles.error().code == base::ERROR_CODE_INVALID_ARGUMENT);
+  CHECK(noFiles.error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
   REQUIRE_FALSE(noRows.has_value());
-  CHECK(noRows.error().code == base::ERROR_CODE_INVALID_ARGUMENT);
+  CHECK(noRows.error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
   REQUIRE_FALSE(tooMany.has_value());
-  CHECK(tooMany.error().code == base::ERROR_CODE_INVALID_ARGUMENT);
+  CHECK(tooMany.error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
+  CHECK(waitingIn(looper).empty());
+}
+
+Filter filterOn(const FilterId i_id, const std::string& i_pattern) {
+  Predicate when;
+  when.message = TextMatch{i_pattern, false};
+  return Filter{i_id, FILTER_KIND_NEGATIVE, true, when};
+}
+
+TEST_CASE("InputManager posts a filter set that is right") {
+  Looper looper;
+  InputManager input(looper);
+  Filter blankButOff{2U, FILTER_KIND_POSITIVE, false, {}};
+
+  CHECK(input.post(SetFilters{}).has_value());  // no filters at all
+  CHECK(input.post(SetFilters{{{filterOn(1U, "a"), blankButOff}, {}}})
+            .has_value());
+
+  CHECK(waitingIn(looper).size() == 2U);
+}
+
+TEST_CASE("InputManager rejects a wrong filter set and names the filter") {
+  Looper looper;
+  InputManager input(looper);
+  const Filter blank{4U, FILTER_KIND_NEGATIVE, true, {}};
+  Predicate badQuick;
+  badQuick.tag = TextMatch{"(", false};
+
+  const auto noCondition =
+      input.post(SetFilters{{{filterOn(1U, "a"), blank}, {}}});
+  const auto badPattern =
+      input.post(SetFilters{{{filterOn(1U, "a"), filterOn(2U, "(")}, {}}});
+  const auto repeated =
+      input.post(SetFilters{{{filterOn(3U, "a"), filterOn(3U, "b")}, {}}});
+  const auto quick = input.post(SetFilters{{{}, badQuick}});
+
+  REQUIRE_FALSE(noCondition.has_value());
+  CHECK(noCondition.error().filterId == std::optional<FilterId>(4U));
+  REQUIRE_FALSE(badPattern.has_value());
+  CHECK(badPattern.error().filterId == std::optional<FilterId>(2U));
+  CHECK(badPattern.error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
+  REQUIRE_FALSE(repeated.has_value());
+  CHECK(repeated.error().filterId == std::optional<FilterId>(3U));
+  REQUIRE_FALSE(quick.has_value());
+  CHECK_FALSE(quick.error().filterId.has_value());
   CHECK(waitingIn(looper).empty());
 }
 

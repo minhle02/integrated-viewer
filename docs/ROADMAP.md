@@ -10,7 +10,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
 | [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | done on macOS |
-| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 done, 2.2 of 6 in review) |
+| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 and 2.2 done, 2.3 of 6 in review) |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
 | [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
@@ -123,8 +123,8 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | Task | Delivers | Main tests | State |
 |---|---|---|---|
 | 2.1 | RE2, `TextMatch`, `TextMatcher`, and the speed of matching | syntax, case, invalid and unsupported patterns, several patterns at once, threads | done |
-| 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | built, in review |
-| 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | |
+| 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | done |
+| 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | built, in review |
 | 2.4 | `SetStyles`, and which filter colors a row | a color change does not reload | |
 | 2.5 | `SearchQuery`, `SearchMatcher`, `Search`, the results view. Design agreed first. | both modes, only visible lines, cancelled by a new filter | |
 | 2.6 | Benchmark with heavy filters, settings chosen again | the targets | |

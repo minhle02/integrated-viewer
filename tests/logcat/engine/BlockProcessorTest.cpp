@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "MemoryByteSource.h"
+#include "NoFilters.h"
 #include "iv/logcat/core/LineBits.h"
 #include "iv/logcat/engine/BlockProcessor.h"
 
@@ -21,8 +22,9 @@ std::string logLine(const uint32_t i_number) {
 
 FilteredBlock filterText(const BlockPosition& i_position,
                          const std::string_view i_text) {
+  FilterEvaluator filters = noFilters();
   return BlockProcessor::filterBlock(i_position,
-                                     std::as_bytes(std::span(i_text)));
+                                     std::as_bytes(std::span(i_text)), filters);
 }
 
 // Reads rows that must succeed.
@@ -44,6 +46,26 @@ TEST_CASE("BlockProcessor hides lines that do not parse but numbers them") {
   CHECK(block.lines.lineCount() == 5U);
   CHECK(LineBits::count(block.visibleBits) == 2U);
   CHECK(LineBits::test(block.visibleBits, 1U));
+  CHECK(LineBits::test(block.visibleBits, 4U));
+}
+
+TEST_CASE("BlockProcessor marks only the lines the filters show") {
+  const std::string text =
+      logLine(1U) + "damaged\n" + logLine(2U) + logLine(3U) + logLine(12U);
+  FilterSet set;
+  Predicate hidden;
+  hidden.message = TextMatch{"message (2|3)$", false};
+  set.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, hidden});
+  auto filters = FilterEvaluator::create(set);
+  REQUIRE(filters.has_value());
+
+  const FilteredBlock block = BlockProcessor::filterBlock(
+      BlockPosition{}, std::as_bytes(std::span(text)), *filters);
+
+  // Hidden lines are still counted.
+  CHECK(block.lines.lineCount() == 5U);
+  CHECK(LineBits::count(block.visibleBits) == 2U);
+  CHECK(LineBits::test(block.visibleBits, 0U));
   CHECK(LineBits::test(block.visibleBits, 4U));
 }
 

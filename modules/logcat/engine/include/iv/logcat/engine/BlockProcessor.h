@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/core/FilterEvaluator.h"
 #include "iv/logcat/engine/FilteredBlock.h"
 #include "iv/logcat/engine/Row.h"
 #include "iv/ports/ByteSource.h"
@@ -17,11 +18,13 @@ namespace iv::logcat {
 // it.
 class BlockProcessor {
  public:
-  // Indexes the lines of a block and marks the visible ones. Without filters,
-  // those are the lines that parse. i_bytes must hold whole lines, as
-  // BlockReader returns them.
+  // Indexes the lines of a block and marks the visible ones: those that parse
+  // and that the filters show. i_bytes must hold whole lines, as BlockReader
+  // returns them. o_filters is used for searching, so no other thread may use
+  // it meanwhile.
   static FilteredBlock filterBlock(const BlockPosition& i_position,
-                                   const std::span<const std::byte> i_bytes);
+                                   const std::span<const std::byte> i_bytes,
+                                   FilterEvaluator& o_filters);
 
   /**
    * @brief Reads and parses lines of one block.

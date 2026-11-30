@@ -9,6 +9,7 @@
 #include "iv/base/Error.h"
 #include "iv/logcat/engine/FileSetReader.h"
 #include "iv/logcat/engine/FilteredBlock.h"
+#include "iv/logcat/engine/ReadBuffer.h"
 #include "iv/logcat/engine/RowReader.h"
 
 // What a task sends back to its run. A task posts exactly one of these. The
@@ -23,7 +24,7 @@ class Run;
 struct BlockLoaded {
   std::shared_ptr<Run> run;
   std::unique_ptr<FileSetReader> reader;
-  std::vector<std::byte> buffer;  // the block is its first byteCount bytes
+  ReadBuffer buffer;  // the block is the first byteCount of its bytes
   size_t byteCount = 0U;
   uint32_t fileIndex = 0U;
   uint64_t fileSize = 0U;
@@ -34,7 +35,7 @@ struct BlockLoaded {
 struct ReadFailed {
   std::shared_ptr<Run> run;
   std::unique_ptr<FileSetReader> reader;
-  std::vector<std::byte> buffer;
+  ReadBuffer buffer;
   FileError error;
 };
 
@@ -47,7 +48,7 @@ struct ReadDone {
 struct BlockParsed {
   std::shared_ptr<Run> run;
   uint64_t number = 0U;  // position of the block in the load, from 0
-  std::vector<std::byte> buffer;
+  ReadBuffer buffer;
   uint64_t fileSize = 0U;
   FilteredBlock block;  // its first line number is not set yet
 };

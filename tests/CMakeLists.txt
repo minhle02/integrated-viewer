@@ -36,6 +36,7 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/RowMapTest.cpp
     logcat/engine/RowReaderTest.cpp
     logcat/engine/SessionFetchTest.cpp
+    logcat/engine/SessionFilterTest.cpp
     logcat/engine/SessionTest.cpp
   DEPS iv_logcat_engine)
 
@@ -78,6 +79,24 @@ iv_add_cli_test(cli_rejects_too_many_rows "--rows|0|20000|${IV_SAMPLE}"
   1 "rows: 3[\r\n]+$" "1 to 10000")
 iv_add_cli_test(cli_rejects_a_bad_row_number "--rows|first|1|${IV_SAMPLE}" 1 "^$" "usage:")
 iv_add_cli_test(cli_needs_a_row_count "--rows|1" 1 "^$" "usage:")
+
+# Filters. The sample's rows: D MNLD debug, W MNLD warning, I wpa_supplicant.
+iv_add_cli_test(cli_filters_out_a_tag "--negative|--tag|MNLD|--rows|0|9|${IV_SAMPLE}"
+  0 "rows: 1[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_filters_positive "--positive|--level|W|--positive|--tag-i|WPA|--rows|0|9|${IV_SAMPLE}"
+  0 "rows: 2[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_filters_quick_and_negative
+  "--negative|--message|debug|--quick|--pid|1277,5|--tid|1356|--rows|0|9|${IV_SAMPLE}"
+  0 "rows: 1[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_heeds_case "--positive|--tag|WPA|${IV_SAMPLE}" 0 "rows: 0" "^$")
+iv_add_cli_test(cli_rejects_a_bad_pattern "--positive|--level|E|--negative|--message|(|${IV_SAMPLE}"
+  1 "^$" "filter 2: invalid pattern")
+iv_add_cli_test(cli_rejects_a_bad_quick_filter "--quick|--tag|(|${IV_SAMPLE}"
+  1 "^$" "quick filter: invalid pattern")
+iv_add_cli_test(cli_rejects_a_blank_filter "--negative|${IV_SAMPLE}" 1 "^$" "filter 1: has no condition")
+iv_add_cli_test(cli_condition_needs_a_filter "--tag|x|${IV_SAMPLE}" 1 "^$" "usage:")
+iv_add_cli_test(cli_rejects_an_unknown_level "--positive|--level|X|${IV_SAMPLE}" 1 "^$" "usage:")
+iv_add_cli_test(cli_rejects_a_repeated_condition "--positive|--tag|a|--tag|b|${IV_SAMPLE}" 1 "^$" "usage:")
 
 # The benchmark, on a few kilobytes made by scripts/log_gen.py. It checks the
 # counts and every row it fetches. Its timings mean nothing at this size.

@@ -8,8 +8,10 @@
 #include <memory>
 #include <vector>
 
+#include "iv/logcat/core/Filter.h"
 #include "iv/logcat/engine/FileSetReader.h"
 #include "iv/logcat/engine/Looper.h"
+#include "iv/logcat/engine/ReadBuffer.h"
 #include "iv/logcat/engine/RowReader.h"
 #include "iv/logcat/engine/WorkerResult.h"
 #include "iv/ports/Executor.h"
@@ -38,8 +40,7 @@ class RunTask : public ports::Task {
 class ReadTask final : public RunTask {
  public:
   ReadTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
-           std::unique_ptr<FileSetReader> i_reader,
-           std::vector<std::byte> i_buffer);
+           std::unique_ptr<FileSetReader> i_reader, ReadBuffer i_buffer);
 
   ports::TaskPriority priority() const override;
 
@@ -47,15 +48,16 @@ class ReadTask final : public RunTask {
   WorkerResult work() override;
 
   std::unique_ptr<FileSetReader> m_reader;
-  std::vector<std::byte> m_buffer;
+  ReadBuffer m_buffer;
 };
 
 // Indexes and filters one block.
 class ParseTask final : public RunTask {
  public:
   // i_block is the result of the read. Its reader has been taken out.
+  // i_filters is compiled into the block's buffer if it has none yet.
   ParseTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
-            BlockLoaded i_block);
+            BlockLoaded i_block, std::shared_ptr<const FilterSet> i_filters);
 
   ports::TaskPriority priority() const override;
 
@@ -64,6 +66,7 @@ class ParseTask final : public RunTask {
 
   uint64_t m_number;
   BlockLoaded m_block;
+  std::shared_ptr<const FilterSet> m_filters;
 };
 
 // Reads the rows of a fetch, ahead of any load.

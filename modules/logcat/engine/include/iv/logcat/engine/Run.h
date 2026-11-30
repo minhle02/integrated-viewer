@@ -9,12 +9,14 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/core/Filter.h"
 #include "iv/logcat/engine/EventSink.h"
 #include "iv/logcat/engine/FileSetReader.h"
 #include "iv/logcat/engine/Looper.h"
 #include "iv/logcat/engine/NullEventSink.h"
 #include "iv/logcat/engine/NullExecutor.h"
 #include "iv/logcat/engine/Ports.h"
+#include "iv/logcat/engine/ReadBuffer.h"
 #include "iv/logcat/engine/Request.h"
 #include "iv/logcat/engine/RowMap.h"
 #include "iv/logcat/engine/RowReader.h"
@@ -23,7 +25,8 @@
 
 namespace iv::logcat {
 
-// One load of a list of files, and the rows fetched from it. It lives on the
+// One load of a list of files through one filter set, and the rows fetched
+// from it. It lives on the
 // session thread, and is kept alive by its tasks and their results. Create it
 // with std::make_shared.
 //
@@ -35,8 +38,9 @@ class Run : public std::enable_shared_from_this<Run> {
   // A run without paths has nothing to load. i_events, and what i_ports refers
   // to, are used until the run is detached.
   Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
-      const Ports i_ports, std::shared_ptr<Looper> i_looper,
-      EventSink& i_events, const SessionSettings& i_settings);
+      std::shared_ptr<const FilterSet> i_filters, const Ports i_ports,
+      std::shared_ptr<Looper> i_looper, EventSink& i_events,
+      const SessionSettings& i_settings);
   Run(const Run&) = delete;
   Run& operator=(const Run&) = delete;
 
@@ -99,7 +103,8 @@ class Run : public std::enable_shared_from_this<Run> {
 
   // Null while a read task has it, and once everything is read.
   std::unique_ptr<FileSetReader> m_reader;
-  std::vector<std::vector<std::byte>> m_freeBuffers;
+  std::vector<ReadBuffer> m_freeBuffers;
+  std::shared_ptr<const FilterSet> m_filters;
   uint64_t m_nextNumber = 0U;            // number of the next block to be read
   uint64_t m_commitNumber = 0U;          // number of the next block to be added
   std::optional<uint64_t> m_blockCount;  // set once everything is read

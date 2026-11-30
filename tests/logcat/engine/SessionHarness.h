@@ -79,6 +79,18 @@ class SessionHarness {
     handleMessages();
   }
 
+  void setFilters(const FilterSet& i_filters) {
+    const auto posted = m_input.post(SetFilters{i_filters});
+    REQUIRE(posted.has_value());
+    handleMessages();
+  }
+
+  // Sends a request past InputManager's checks.
+  void postUnchecked(Request i_request) {
+    m_looper->post(std::move(i_request));
+    handleMessages();
+  }
+
   void close() {
     REQUIRE(m_input.post(CloseSession{}).has_value());
     handleMessages();
@@ -241,5 +253,60 @@ class ThrowingFileSystem final : public ports::FileSystem {
 
   std::string m_content;
 };
+
+// A row as a plain reading of the files would give it.
+struct ExpectedRow {
+  uint32_t segment = 0U;
+  uint64_t line = 0U;
+  uint64_t lineNumber = 0U;
+  std::string message;
+};
+
+inline void append(std::vector<ExpectedRow>& o_rows, const uint32_t i_segment,
+                   const std::string& i_name, const LogFile& i_log,
+                   const uint64_t i_linesBefore) {
+  for (const uint64_t line : i_log.rowLines) {
+    o_rows.push_back(ExpectedRow{i_segment, line, i_linesBefore + line,
+                                 i_name + " " + std::to_string(line)});
+  }
+}
+
+// The rows of ThreeFiles.
+inline std::vector<ExpectedRow> rowsOf(const ThreeFiles& i_data) {
+  std::vector<ExpectedRow> rows;
+  append(rows, 0U, "first", i_data.first(), 0U);
+  append(rows, 2U, "last", i_data.last(), i_data.first().lineCount);
+  return rows;
+}
+
+inline std::vector<RowsReady> answersOf(const std::vector<Event>& i_events) {
+  std::vector<RowsReady> answers;
+  for (const Event& event : i_events) {
+    if (const auto* const ready = std::get_if<RowsReady>(&event)) {
+      answers.push_back(*ready);
+    }
+  }
+  return answers;
+}
+
+// Rows only get appended, so a row number means the same line at any time.
+inline void checkContent(const RowsReady& i_ready,
+                         const std::vector<ExpectedRow>& i_expected) {
+  REQUIRE(i_ready.firstRow + i_ready.rows.size() <= i_ready.rowCount);
+  REQUIRE(i_ready.rowCount <= i_expected.size());
+  for (size_t index = 0U; index < i_ready.rows.size(); ++index) {
+    const Row& row = i_ready.rows[index];
+    const ExpectedRow& expected =
+        i_expected[static_cast<size_t>(i_ready.firstRow) + index];
+    CAPTURE(i_ready.firstRow, index);
+    CHECK(row.id.segment == expected.segment);
+    CHECK(row.id.line == expected.line);
+    CHECK(row.lineNumber == expected.lineNumber);
+    CHECK(row.message == expected.message);
+    CHECK(row.tag == "Tag");
+    CHECK(row.time == "11-29 09:21:04.103");
+    CHECK(row.level == LOG_LEVEL_DEBUG);
+  }
+}
 
 }  // namespace iv::logcat

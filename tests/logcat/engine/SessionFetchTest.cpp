@@ -15,65 +15,10 @@
 namespace iv::logcat {
 namespace {
 
-// A row as a plain reading of the files would give it.
-struct ExpectedRow {
-  uint32_t segment = 0U;
-  uint64_t line = 0U;
-  uint64_t lineNumber = 0U;
-  std::string message;
-};
-
-void append(std::vector<ExpectedRow>& o_rows, const uint32_t i_segment,
-            const std::string& i_name, const LogFile& i_log,
-            const uint64_t i_linesBefore) {
-  for (const uint64_t line : i_log.rowLines) {
-    o_rows.push_back(ExpectedRow{i_segment, line, i_linesBefore + line,
-                                 i_name + " " + std::to_string(line)});
-  }
-}
-
-// The rows of ThreeFiles.
-std::vector<ExpectedRow> rowsOf(const ThreeFiles& i_data) {
-  std::vector<ExpectedRow> rows;
-  append(rows, 0U, "first", i_data.first(), 0U);
-  append(rows, 2U, "last", i_data.last(), i_data.first().lineCount);
-  return rows;
-}
-
-std::vector<RowsReady> answersOf(const std::vector<Event>& i_events) {
-  std::vector<RowsReady> answers;
-  for (const Event& event : i_events) {
-    if (const auto* const ready = std::get_if<RowsReady>(&event)) {
-      answers.push_back(*ready);
-    }
-  }
-  return answers;
-}
-
 RowsReady onlyAnswer(const SessionHarness& i_harness) {
   const std::vector<RowsReady> answers = answersOf(i_harness.events());
   REQUIRE(answers.size() == 1U);
   return answers.front();
-}
-
-// Rows only get appended, so a row number means the same line at any time.
-void checkContent(const RowsReady& i_ready,
-                  const std::vector<ExpectedRow>& i_expected) {
-  REQUIRE(i_ready.firstRow + i_ready.rows.size() <= i_ready.rowCount);
-  REQUIRE(i_ready.rowCount <= i_expected.size());
-  for (size_t index = 0U; index < i_ready.rows.size(); ++index) {
-    const Row& row = i_ready.rows[index];
-    const ExpectedRow& expected =
-        i_expected[static_cast<size_t>(i_ready.firstRow) + index];
-    CAPTURE(i_ready.firstRow, index);
-    CHECK(row.id.segment == expected.segment);
-    CHECK(row.id.line == expected.line);
-    CHECK(row.lineNumber == expected.lineNumber);
-    CHECK(row.message == expected.message);
-    CHECK(row.tag == "Tag");
-    CHECK(row.time == "11-29 09:21:04.103");
-    CHECK(row.level == LOG_LEVEL_DEBUG);
-  }
 }
 
 // ThreeFiles loaded to the end.

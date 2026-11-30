@@ -285,7 +285,7 @@ class LoadRun {
   bool post(logcat::Request i_request) {
     const auto posted = m_input.post(std::move(i_request));
     if (!posted) {
-      std::println(stderr, "iv_bench: {}", posted.error().message);
+      std::println(stderr, "iv_bench: {}", posted.error().error.message);
     }
     return posted.has_value();
   }

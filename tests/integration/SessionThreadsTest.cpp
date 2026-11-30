@@ -64,6 +64,14 @@ class LogFiles {
   }
 
   const std::vector<std::filesystem::path>& paths() const { return m_paths; }
+
+  std::vector<std::string> messagesNotEndingIn(const char i_last) const {
+    std::vector<std::string> messages = m_messages;
+    std::erase_if(messages, [i_last](const std::string& i_message) {
+      return i_message.back() == i_last;
+    });
+    return messages;
+  }
   uint64_t rowCount() const { return m_messages.size(); }
 
   // The number of rows that are not what the files hold at their place.
@@ -235,6 +243,55 @@ TEST_CASE("Threads: rows fetched during a load are right") {
     return ready != nullptr && !ready->rows.empty() &&
            ready->rowCount < logs.rowCount();
   }));
+}
+
+// Drops the rows whose line number ends in 7. With a second condition, the
+// filter writes what it finds, so ThreadSanitizer would notice two threads
+// using the same copy.
+FilterSet withoutSevens() {
+  Predicate sevens;
+  sevens.levels = 1U << LOG_LEVEL_DEBUG;  // every line of the test
+  sevens.message = TextMatch{"7$", false};
+  return FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, sevens}}, {}};
+}
+
+TEST_CASE("Threads: filters changed during loads leave the newest right") {
+  const LogFiles logs;
+  platform::StdFileSystem files;
+  platform::ThreadPool pool(4U);
+  Panel panel(files, pool);
+  panel.post(OpenFiles{logs.paths()});
+
+  // Each change starts a load whose tasks use filters of their own.
+  uint64_t run = 1U;
+  for (uint32_t round = 0U; round < 30U; ++round) {
+    panel.post(SetFilters{round % 2U == 0U ? FilterSet{} : withoutSevens()});
+    ++run;
+    panel.post(fetchNumber(round));
+    std::this_thread::sleep_for(std::chrono::microseconds(round * 150U));
+  }
+  panel.post(SetFilters{withoutSevens()});
+  ++run;
+  REQUIRE(panel.waitForEndOf(run));
+  std::vector<std::string> rows;
+  uint64_t served = 0U;
+  const uint64_t rowCount = totalsOf(panel.events(), logs, run).rowCount;
+  while (served < rowCount) {
+    panel.post(FetchRows{served, 1000U});
+    REQUIRE(panel.waitFor([&](const Event& i_event) {
+      const auto* const ready = std::get_if<RowsReady>(&i_event);
+      if (ready == nullptr || ready->run != run || ready->firstRow != served) {
+        return false;
+      }
+      for (const Row& row : ready->rows) {
+        rows.push_back(row.message);
+      }
+      served += ready->rows.size();
+      return true;
+    }));
+  }
+
+  CHECK(rows == logs.messagesNotEndingIn('7'));
 }
 
 TEST_CASE("Threads: loads replaced at any moment leave the newest right") {
