@@ -50,8 +50,9 @@ void Session::handleRequest(Request i_request) {
     open(std::move(openFiles->paths));
   } else if (std::holds_alternative<CloseSession>(i_request)) {
     open({});
+  } else {
+    m_run->fetch(std::get<FetchRows>(i_request));
   }
-  // FetchRows is not answered yet.
 }
 
 void Session::open(std::vector<std::filesystem::path> i_paths) {

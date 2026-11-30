@@ -1197,8 +1197,9 @@ modules/logcat/engine/
 | `FileSetReader` | reads the files one after another | exists |
 | `EventSink.h`, `EventOutbox` | where events go, and what holds them for the app | exists |
 | `NullEventSink.h`, `NullExecutor.h` | what a replaced run is switched to | exists |
-| `Session` | handles messages and replaces runs | exists, no row fetching yet |
-| `Run`, `WorkerResult.h`, `LoadTasks` | one load, its tasks and their results | exists |
+| `Session` | handles messages and replaces runs | exists |
+| `Run`, `WorkerResult.h`, `RunTasks` | one load, its tasks and their results | exists |
+| `RowReader` | reads the rows chosen for a fetch | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui | |
 | `Model.h`, `Msg.h`, `Cmd.h` | state, inputs, effects | M3 |
 | `Update` | the only place state changes | M3 |

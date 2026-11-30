@@ -2,7 +2,7 @@
 
 How `Session` loads files while still taking requests (ROADMAP task 1.5). The wider design is in [../../DESIGN.md](../../DESIGN.md). Where the two differ on threading or loading, **this file is the newer one**.
 
-**State:** loading is built, including `Session` and `Run`. Fetching rows (`FetchRows`, `RowsRead`, section 5.3) is not. `SetFilters` arrives with filters (M2).
+**State:** loading and fetching rows are built. `SetFilters` arrives with filters (M2).
 
 ## 1. The idea
 
@@ -71,7 +71,8 @@ class LooperThread {
 | `Handler` | the interface the looper calls, once per message | |
 | `LooperThread` | running the loop on a thread of its own | the session thread |
 | `Session` | implementing `Handler`, replacing the current run | session thread |
-| `Run` | one load: block numbers, buffers, early results, `RowMap`, compiled filter, fetch slot and outputs | session thread |
+| `Run` | one load: block numbers, buffers, early results, `RowMap`, compiled filter, waiting fetch and outputs | session thread |
+| `RowReader` | reading the rows chosen for one fetch | one row task at a time |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
 | Thread pool | row reads, block reads and parsing. Created by the app, borrowed through `Ports` | pool threads |
 | `EventSink`, `EventOutbox` | what the UI collects. The outbox keeps the newest progress and wakes the UI | shared, locked |
@@ -139,7 +140,7 @@ flowchart TD
     KIND{"Message type"}
     NEW["Detach the current run<br/>Create and start a new one"]
     CLOSE["Detach the current run<br/>Switch to an empty run"]
-    FETCH["Current run:<br/>overwrite the fetch slot<br/>queue a row read"]
+    FETCH["Current run:<br/>keep it as the waiting fetch<br/>start it if no rows are being read"]
     OWNER["Give it to the run it carries"]
     RESULT{"Result type"}
     LOADED["Number the block<br/>Queue its parsing<br/>Queue the next read"]
@@ -172,6 +173,91 @@ flowchart TD
 ```
 
 Choosing by type is `std::visit` over `std::variant`.
+
+### 3.4 States of a load
+
+A `Run` has no state variable. Its state follows from which members hold something.
+
+```mermaid
+stateDiagram-v2
+    state "Reading" as Reading
+    state "Waiting for a buffer" as NoBuffer
+    state "All read, still parsing" as AllRead
+    state "Finished" as Finished
+    state "Failed" as Failed
+
+    [*] --> Reading: start
+    [*] --> Finished: no files, nothing published
+
+    Reading --> Reading: BlockLoaded, a buffer is free
+    Reading --> Reading: ReadFailed, go on with the next file
+    Reading --> Reading: BlockParsed, buffer back
+    Reading --> NoBuffer: BlockLoaded, no buffer free
+    NoBuffer --> Reading: BlockParsed, buffer back
+
+    Reading --> AllRead: ReadDone, blocks still to add
+    Reading --> Finished: ReadDone, all blocks added
+    AllRead --> AllRead: BlockParsed, blocks still to add
+    AllRead --> Finished: BlockParsed, the last one added
+
+    Reading --> Failed: a task throws
+    NoBuffer --> Failed: a task throws
+    AllRead --> Failed: a task throws
+
+    Finished --> [*]
+    Failed --> [*]
+```
+
+| State | In the members |
+|---|---|
+| Reading | `m_reader` is null (a task has it), `m_blockCount` is empty |
+| Waiting for a buffer | `m_reader` is held, `m_freeBuffers` is empty |
+| All read, still parsing | `m_blockCount` is set and above `m_commitNumber` |
+| Finished | `m_blockCount` equals `m_commitNumber`. Entering it publishes `LoadFinished` |
+| Failed | `m_loadWorkers` is the null executor. Blocks already on their way may still be added |
+
+- Transitions happen in `readNext`, which every handler that returns the reader or a buffer calls, and in `finishIfComplete`.
+- "Waiting for a buffer" means parsing is behind reading.
+- Detaching is not drawn: a replaced run is dropped whatever its state (section 5.2).
+
+### 3.5 States of row fetching
+
+This runs beside the load, and does not stop when the load finishes or fails.
+
+```mermaid
+stateDiagram-v2
+    state "Idle" as Idle
+    state "Waiting for a line" as Waiting
+    state "Reading" as Reading
+    state "Reading, one queued" as Queued
+
+    [*] --> Idle
+
+    Idle --> Reading: fetch, rows known
+    Idle --> Waiting: fetch, line not loaded
+
+    Waiting --> Waiting: newer fetch, line not loaded
+    Waiting --> Reading: newer fetch, rows known
+    Waiting --> Reading: its line is loaded, or loading ends
+
+    Reading --> Queued: fetch
+    Queued --> Queued: newer fetch replaces it
+
+    Reading --> Idle: RowsRead
+    Queued --> Reading: RowsRead, queued rows known
+    Queued --> Waiting: RowsRead, queued line not loaded
+```
+
+| State | `m_rowReader` | `m_fetch` |
+|---|---|---|
+| Idle | held | empty |
+| Waiting for a line | held | a request |
+| Reading | null | empty |
+| Reading, one queued | null | a request |
+
+Every transition into "Reading" goes through `fetchNext`. **Anything that could let a waiting request start must call it:** `fetch`, `on(RowsRead)`, `on(BlockParsed)`, `on(ReadDone)` and `fail`. Nothing enforces this, so keep it in mind when adding a handler.
+
+"Rows known" means the request is for a row number, or for a line that has a visible line at or after it, or no more blocks are coming (section 5.3).
 
 ## 4. Sequence diagrams
 
@@ -212,9 +298,9 @@ sequenceDiagram
     IM->>L: post
     L->>S: handle
     S->>R: fetch
-    R->>R: overwrite the fetch slot
+    R->>R: keep as the waiting fetch, find its rows
     R->>W: row read, ahead of everything else
-    W->>W: take the slot, read and parse
+    W->>W: read and parse
     W->>L: post RowsRead (run)
     L->>S: handle
     S->>R: on result
@@ -326,15 +412,44 @@ void Run::detach() {
 
 ### 5.3 Fetching rows
 
-- The newest request wins: each overwrites the fetch slot, and a task that finds the slot empty does nothing.
-- The task reads from a copy of the `RowMap`, and opens the file itself.
+**One row read at a time**, so answers come in the order asked. Reading several at once would let an older answer arrive after a newer one.
+
+```cpp
+void Run::fetchNext() {
+  if (!m_rowReader || !m_fetch) {
+    return;  // rows are being read, or none are asked for
+  }
+  std::optional<RowSelection> selection = select(*m_fetch);
+  if (!selection) {
+    return;  // the line asked for is still to be loaded
+  }
+  m_fetch.reset();
+  m_rowWorkers->post(std::make_unique<RowTask>(..., std::move(m_rowReader), ...));
+}
+```
+
+- The `RowReader` is handed to a row task and comes back with its result, as the `FileSetReader` is for blocks.
+- A newer request replaces the waiting one. It never replaces one being read.
+- The session thread finds where each row is (`RowSelection`). The task only reads, so it needs no copy of the `RowMap`.
 - Rows are only appended, so a row number means the same line for the whole run.
-- A line that is not loaded yet waits in the run until its block is added.
+- The row number across all files is filled in from the number of lines before each file. A file that could not be read counts for the lines that were read.
+- Load tasks and row tasks are switched off separately: a failed load still serves rows.
+
+| Request | Answer |
+|---|---|
+| Row number within range | rows from there |
+| Row number past the end | the last page |
+| Nothing loaded or open | no rows |
+| Hidden line | from the next visible line |
+| Line with no visible line at or after it yet | waits until there is one |
+| Line that never appears | the last page, once loading ends |
+| A file that can no longer be read | `EngineError`, and the rows before the failure |
+| More than 10,000 rows, or none | rejected by `InputManager` |
 
 ### 5.4 Threads and shutdown
 
 - Only the session thread touches `Session` and `Run`, so they need no locks.
-- The looper's queue, the work queue, the fetch slot and the event outbox are the only locked objects.
+- The looper's queue, the work queue and the event outbox are the only locked objects.
 - `InputManager` does not throttle. Waiting requests rarely build up, because the looper empties its queue almost at once.
 - A progress event replaces one of the same kind that the UI has not collected yet.
 - Shutdown, in order: `LooperThread::shutdown()` quits the looper and joins the session thread, then the app shuts the pool down. A result posted after the quit is never handled.

@@ -28,9 +28,10 @@ TEST_CASE("InputManager posts valid requests in order") {
   CHECK(input.post(FetchRows{uint64_t{7}, 10U}).has_value());
   CHECK(input.post(FetchRows{LineId{1U, 2U}, 10U}).has_value());
   CHECK(input.post(CloseSession{}).has_value());
+  CHECK(input.post(FetchRows{uint64_t{0}, 10000U}).has_value());
 
   const std::vector<Request> requests = waitingIn(looper);
-  REQUIRE(requests.size() == 4U);
+  REQUIRE(requests.size() == 5U);
   CHECK(std::holds_alternative<OpenFiles>(requests[0]));
   CHECK(std::get<OpenFiles>(requests[0]).paths.size() == 2U);
   CHECK(std::get<uint64_t>(std::get<FetchRows>(requests[1]).start) == 7U);
@@ -46,11 +47,14 @@ TEST_CASE("InputManager rejects a request that cannot be right") {
 
   const auto noFiles = input.post(OpenFiles{});
   const auto noRows = input.post(FetchRows{uint64_t{0}, 0U});
+  const auto tooMany = input.post(FetchRows{uint64_t{0}, 10001U});
 
   REQUIRE_FALSE(noFiles.has_value());
   CHECK(noFiles.error().code == base::ERROR_CODE_INVALID_ARGUMENT);
   REQUIRE_FALSE(noRows.has_value());
   CHECK(noRows.error().code == base::ERROR_CODE_INVALID_ARGUMENT);
+  REQUIRE_FALSE(tooMany.has_value());
+  CHECK(tooMany.error().code == base::ERROR_CODE_INVALID_ARGUMENT);
   CHECK(waitingIn(looper).empty());
 }
 

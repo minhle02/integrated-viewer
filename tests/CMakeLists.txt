@@ -34,6 +34,8 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/LooperTest.cpp
     logcat/engine/LooperThreadTest.cpp
     logcat/engine/RowMapTest.cpp
+    logcat/engine/RowReaderTest.cpp
+    logcat/engine/SessionFetchTest.cpp
     logcat/engine/SessionTest.cpp
   DEPS iv_logcat_engine)
 

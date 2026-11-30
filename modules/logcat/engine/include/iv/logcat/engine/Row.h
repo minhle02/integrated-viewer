@@ -17,6 +17,7 @@ struct Row {
   LogLevel level = LOG_LEVEL_UNKNOWN;
   std::string tag;
   std::string message;
+  uint64_t lineNumber = 0U;  // among the lines of all files, from 0
 };
 
 }  // namespace iv::logcat

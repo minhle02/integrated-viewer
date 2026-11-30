@@ -9,6 +9,7 @@
 #include "iv/base/Error.h"
 #include "iv/logcat/engine/FileSetReader.h"
 #include "iv/logcat/engine/FilteredBlock.h"
+#include "iv/logcat/engine/RowReader.h"
 
 // What a task sends back to its run. A task posts exactly one of these. The
 // reader and the buffer it was given come back with it, so holding one shows
@@ -51,13 +52,21 @@ struct BlockParsed {
   FilteredBlock block;  // its first line number is not set yet
 };
 
+// Rows were read for a fetch.
+struct RowsRead {
+  std::shared_ptr<Run> run;
+  std::unique_ptr<RowReader> reader;
+  RowSelection selection;
+  RowBatch batch;
+};
+
 // A task could not do its work at all, such as for lack of memory.
 struct LoadFailed {
   std::shared_ptr<Run> run;
   base::Error error;
 };
 
-using WorkerResult =
-    std::variant<BlockLoaded, ReadFailed, ReadDone, BlockParsed, LoadFailed>;
+using WorkerResult = std::variant<BlockLoaded, ReadFailed, ReadDone,
+                                  BlockParsed, RowsRead, LoadFailed>;
 
 }  // namespace iv::logcat
