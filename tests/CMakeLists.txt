@@ -28,6 +28,9 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/BlockProcessorTest.cpp
     logcat/engine/BlockReaderTest.cpp
     logcat/engine/EngineTest.cpp
+    logcat/engine/InputManagerTest.cpp
+    logcat/engine/LooperTest.cpp
+    logcat/engine/LooperThreadTest.cpp
     logcat/engine/RowMapTest.cpp
   DEPS iv_logcat_engine)
 

@@ -2,7 +2,7 @@
 
 How `Session` loads files while still taking requests (ROADMAP task 1.5). The wider design is in [../../DESIGN.md](../../DESIGN.md). Where the two differ on threading or loading, **this file is the newer one**.
 
-**State:** agreed, not built yet. `SetFilters` arrives with filters (M2).
+**State:** `BlockReader`, the thread pool, `Looper`, `LooperThread` and `InputManager` are built. `Session`, `Run` and `FileSetReader` are not. `SetFilters` arrives with filters (M2).
 
 ## 1. The idea
 
@@ -15,6 +15,7 @@ How `Session` loads files while still taking requests (ROADMAP task 1.5). The wi
 |---|---|
 | `Looper` and its `MessageQueue` | `Looper` |
 | `Handler` | the `Handler` interface, implemented by `Session` |
+| `HandlerThread` | `LooperThread` |
 
 ### 1.1 Looper and Handler
 
@@ -24,29 +25,36 @@ using Message = std::variant<Request, WorkerResult>;
 class Handler {
  public:
   virtual ~Handler() = default;
-  virtual void handle(Message i_message) = 0;
+  virtual void handle(Message i_message) noexcept = 0;
 };
 
 class Looper {
  public:
   void post(Message i_message);       // any thread
   void loop(Handler& i_handler);      // returns after quit()
-  void loopOnce(Handler& i_handler);  // one waiting message, never sleeps
-  void quit();                        // any thread
+  bool loopOnce(Handler& i_handler);  // false if nothing was waiting
+  void quit();                        // any thread, drops waiting messages
 };
 
 class Session final : public Handler {
  public:
   Session(const Ports i_ports, Looper& i_looper, std::function<void()> i_wake);
-  void start();     // runs the looper on the session thread
-  void shutdown();  // quits the looper and joins the session thread
-  void handle(Message i_message) override;
+  void handle(Message i_message) noexcept override;
   std::vector<Event> drain();  // called by the UI thread
+};
+
+class LooperThread {
+ public:
+  LooperThread(Looper& i_looper, Handler& i_handler);
+  void start();     // runs the loop on its own thread
+  void shutdown();  // quits the looper and joins the thread
 };
 ```
 
 - `Looper` knows nothing about `Session`: the handler is passed to `loop`. `InputManager` and `Session` can then both be given the looper, with no circular construction.
 - `Session::handle` passes each message type to its own private function with `std::visit`.
+- `Session` creates no thread. The app decides who runs the looper: a `LooperThread`, or, where there are no threads, a call to `loopOnce` from the app's own loop.
+- `Message` holds only requests until `Session` adds the worker results.
 
 ## 2. Parts
 
@@ -55,6 +63,7 @@ class Session final : public Handler {
 | `InputManager` | rejecting invalid requests, posting valid ones to the looper | the UI thread |
 | `Looper` | one first-in, first-out queue of requests and worker results, and the loop that empties it | posted to from any thread, loops on the session thread |
 | `Handler` | the interface the looper calls, once per message | |
+| `LooperThread` | running the loop on a thread of its own | the session thread |
 | `Session` | implementing `Handler`, replacing the current run | session thread |
 | `Run` | one load: block numbers, buffers, early results, `RowMap`, compiled filter, fetch slot and outputs | session thread |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
@@ -315,7 +324,7 @@ void Run::detach() {
 - The looper's queue, the work queue, the fetch slot and the event outbox are the only locked objects.
 - `InputManager` does not throttle. Waiting requests rarely build up, because the looper empties its queue almost at once.
 - A progress event replaces one of the same kind that the UI has not collected yet.
-- Shutdown, in order: `session->shutdown()` quits the looper and joins the session thread, then the app shuts the pool down. A result posted after the quit is never handled. The `Looper` must outlive the pool.
+- Shutdown, in order: `LooperThread::shutdown()` quits the looper and joins the session thread, then the app shuts the pool down. A result posted after the quit is never handled. The `Looper` must outlive the pool.
 - Tests call `loopOnce` and run pool tasks one step at a time, with no threads, in any order they choose.
 
 ## 6. Why this design

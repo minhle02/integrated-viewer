@@ -1190,8 +1190,10 @@ modules/logcat/engine/
 | `BlockProcessor`, `FilteredBlock.h` | work on one block, and its result | exists |
 | `RowMap` | maps row numbers to lines and back, across files | exists |
 | `LineId.h`, `Row.h` | line identity, and a line sent to the app | exists |
-| `Request.h`, `Event.h` | what goes in and what comes out | 1.5 |
-| `InputManager` | accepts requests | 1.5 |
+| `Request.h`, `Event.h` | what goes in and what comes out | exists |
+| `Message.h`, `Handler.h` | what a looper carries, and what receives it | exists |
+| `Looper`, `LooperThread` | the message queue and its loop, and a thread running it | exists |
+| `InputManager` | accepts requests | exists |
 | `Session` | owns state, runs jobs | 1.5 |
 | **`modules/logcat/app`** | Elm layer, no ImGui | |
 | `Model.h`, `Msg.h`, `Cmd.h` | state, inputs, effects | M3 |
