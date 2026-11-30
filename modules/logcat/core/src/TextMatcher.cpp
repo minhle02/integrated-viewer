@@ -6,8 +6,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <string>
 #include <utility>
-#include <vector>
 
 namespace iv::logcat {
 namespace {
@@ -51,6 +51,8 @@ struct TextMatcher::Compiled {
   std::vector<std::unique_ptr<re2::RE2>> patterns;
   // Null if they cannot be joined: then they are tried one by one.
   std::unique_ptr<re2::RE2::Set> joined;
+  // Kept between calls so as not to allocate each time. RE2 asks for int.
+  std::vector<int> indices;
 };
 
 std::expected<TextMatcher, TextMatchError> TextMatcher::create(
@@ -101,24 +103,26 @@ bool TextMatcher::matchesAny(const std::string_view i_text) const {
   });
 }
 
-std::optional<size_t> TextMatcher::firstMatch(
-    const std::string_view i_text) const {
+void TextMatcher::findAll(const std::string_view i_text,
+                          std::vector<uint8_t>& o_found) const {
+  o_found.assign(m_compiled->patterns.size(), 0U);
   if (m_compiled->joined) {
-    std::vector<int> found;  // RE2 asks for this type
     re2::RE2::Set::ErrorInfo info{};
-    if (m_compiled->joined->Match(i_text, &found, &info)) {
-      return static_cast<size_t>(*std::ranges::min_element(found));
+    if (m_compiled->joined->Match(i_text, &m_compiled->indices, &info)) {
+      for (const int index : m_compiled->indices) {
+        o_found[static_cast<size_t>(index)] = 1U;
+      }
+      return;
     }
     if (info.kind != re2::RE2::Set::kOutOfMemory) {
-      return std::nullopt;
+      return;
     }
   }
   for (size_t index = 0U; index < m_compiled->patterns.size(); ++index) {
     if (re2::RE2::PartialMatch(i_text, *m_compiled->patterns[index])) {
-      return index;
+      o_found[index] = 1U;
     }
   }
-  return std::nullopt;
 }
 
 }  // namespace iv::logcat

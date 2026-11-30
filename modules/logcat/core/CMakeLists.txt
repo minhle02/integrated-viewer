@@ -1,5 +1,6 @@
 iv_add_module(iv_logcat_core
   SOURCES 
+    src/FilterEvaluator.cpp
     src/LineBits.cpp
     src/LineIndex.cpp
     src/LogLineParser.cpp

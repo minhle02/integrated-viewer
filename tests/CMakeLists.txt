@@ -17,6 +17,7 @@ iv_add_test(iv_platform_tests
 
 iv_add_test(iv_logcat_core_tests
   SOURCES
+    logcat/core/FilterEvaluatorTest.cpp
     logcat/core/LineBitsTest.cpp
     logcat/core/LineIndexTest.cpp
     logcat/core/LogLineParserTest.cpp

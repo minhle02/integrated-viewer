@@ -4,7 +4,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -25,6 +24,20 @@ TextMatcher matcherOf(const std::vector<TextMatch>& i_matches) {
 TextMatcher matcherOf(const std::string& i_pattern,
                       const bool i_ignoreCase = false) {
   return matcherOf(std::vector<TextMatch>{{i_pattern, i_ignoreCase}});
+}
+
+// The patterns found, as their indices.
+std::vector<size_t> foundIn(const TextMatcher& i_matcher,
+                            const std::string_view i_text) {
+  std::vector<uint8_t> found;
+  i_matcher.findAll(i_text, found);
+  std::vector<size_t> indices;
+  for (size_t index = 0U; index < found.size(); ++index) {
+    if (found[index] != 0U) {
+      indices.push_back(index);
+    }
+  }
+  return indices;
 }
 
 struct Case {
@@ -75,15 +88,15 @@ TEST_CASE("TextMatcher searches for several patterns at once") {
   // Case is chosen for each pattern, also when they are joined.
   const TextMatcher matcher =
       matcherOf({{"alpha", false}, {"^beta|gamma$", true}, {"delta", false}});
+  using Indices = std::vector<size_t>;
 
-  CHECK(matcher.firstMatch("alpha") == std::optional<size_t>(0U));
-  CHECK(matcher.firstMatch("BETA first") == std::optional<size_t>(1U));
-  CHECK(matcher.firstMatch("ends in Gamma") == std::optional<size_t>(1U));
-  CHECK(matcher.firstMatch("delta") == std::optional<size_t>(2U));
-  CHECK_FALSE(matcher.firstMatch("ALPHA, DELTA, not beta").has_value());
+  CHECK(foundIn(matcher, "alpha") == Indices{0U});
+  CHECK(foundIn(matcher, "BETA first") == Indices{1U});
+  CHECK(foundIn(matcher, "ends in Gamma") == Indices{1U});
+  CHECK(foundIn(matcher, "delta then alpha") == Indices{0U, 2U});
+  CHECK(foundIn(matcher, "beta alpha delta") == Indices{0U, 1U, 2U});
+  CHECK(foundIn(matcher, "ALPHA, DELTA, not beta").empty());
   CHECK_FALSE(matcher.matchesAny("ALPHA, DELTA, not beta"));
-  // The first in the order given, not the first in the text.
-  CHECK(matcher.firstMatch("delta then alpha") == std::optional<size_t>(0U));
   CHECK(matcher.matchesAny("delta"));
 }
 
@@ -91,7 +104,7 @@ TEST_CASE("TextMatcher without patterns matches nothing") {
   const TextMatcher matcher = matcherOf(std::vector<TextMatch>{});
 
   CHECK_FALSE(matcher.matchesAny("anything"));
-  CHECK_FALSE(matcher.firstMatch("").has_value());
+  CHECK(foundIn(matcher, "").empty());
 }
 
 TEST_CASE("TextMatcher says which pattern is wrong, and why") {
@@ -132,9 +145,9 @@ TEST_CASE("TextMatcher still answers when the patterns cannot be joined") {
   const std::string text = "a WORD7abcdefghijklmnopqrstEND here";
 
   CHECK(matcher->matchesAny(text));
-  CHECK(matcher->firstMatch(text) == std::optional<size_t>(7U));
+  CHECK(foundIn(*matcher, text) == std::vector<size_t>{7U});
   CHECK_FALSE(matcher->matchesAny("word7 end"));
-  CHECK_FALSE(matcher->firstMatch("word7 end").has_value());
+  CHECK(foundIn(*matcher, "word7 end").empty());
 }
 
 TEST_CASE("TextMatchers of different threads work at the same time") {

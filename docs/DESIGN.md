@@ -296,12 +296,12 @@ classDiagram
     class TextMatcher {
         +create(TextMatches) expected~TextMatcher~$
         +matchesAny(string_view) bool
-        +firstMatch(string_view) optional~size_t~
+        +findAll(string_view, found) void
     }
     class FilterEvaluator {
-        +FilterEvaluator(FilterSet)
+        +create(FilterSet) expected~FilterEvaluator~$
         +isVisible(LogLine) bool
-        +styleOf(LogLine) optional~Style~
+        +colorFilterOf(LogLine) optional~FilterId~
     }
     class SearchQuery {
         <<struct>>
@@ -347,7 +347,9 @@ classDiagram
 - `LogLine` holds views into the block being read. `Row` owns its text, because it leaves the engine.
 - `FilterEvaluator` and `SearchMatcher` compile each regex when they are created.
 - A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing tasks cannot share one. How each gets its own is part of task 2.3.
-- `LevelMask` has one bit per `LogLevel`. The filter classes and `Row::colorFilter` arrive with filters (M2). Until then a line is visible if it parses.
+- `LevelMask` has one bit per `LogLevel`.
+- The engine does not use filters yet: until task 2.3 a line is visible if it parses, and `Row::colorFilter` arrives with 2.4.
+- `isVisible` and `colorFilterOf` are separate questions: a line shown may have no color, and a hidden one may match a color filter.
 - Colors belong to the UI: the engine only says which filter colors a row.
 
 ### 2.3 Ports and implementations
@@ -936,6 +938,9 @@ The rules are in INTENT.md, section 5.2.
 
 - Visibility is computed once per line during the load and stored as one bit.
 - Color is computed only for the rows being displayed.
+- A filter that is one pattern on the tag or message, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check level, PID and TID first, and only then search.
+- A condition on a field the line leaves empty does not match. A filter without any condition matches every line.
+- Disabled filters take no part, and their patterns are not checked. A repeated ID is rejected, also among disabled filters.
 
 ### 4.5 Search
 
@@ -1223,9 +1228,9 @@ modules/logcat/engine/
 | `LogLineParser` | parses `threadtime` | exists |
 | `LineIndex` | finds a line within a block | exists |
 | `LineBits` | one bit per line: set, count, find | exists |
-| `Filter.h` | `Filter`, `FilterSet`, `Predicate` | M2 |
+| `Filter.h` | `Filter`, `FilterSet`, `Predicate` | exists |
 | `TextMatch.h`, `TextMatcher` | a regular expression, compiled, and matching it | exists |
-| `FilterEvaluator` | visibility of a line, and which filter colors it | M2 |
+| `FilterEvaluator` | visibility of a line, and which filter colors it | exists |
 | `SearchQuery.h`, `SearchMatcher` | search modes and matching | M2 |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
@@ -1403,6 +1408,21 @@ Time to parse and filter 10.74 GB at the measured rate, without reading it, case
 
 - RE2 is slower than PCRE2 for a single filter (about 120 ns against 17 to 64), which does not matter at these rates.
 - RE2 does not backtrack, so no pattern can hang the load. It has no look-arounds or back-references.
+
+**`FilterEvaluator::isVisible`** (task 2.2), on the same data, filters on the message unless said otherwise, case ignored. Two runs, within 2% of each other. Times for 10.74 GB are parsing and filtering in memory, without reading.
+
+| Filters | Per line | 3 threads | 7 threads |
+|---|---|---|---|
+| none | 4 ns | 2.0 s | 1.2 s |
+| 20 negative, or 20 positive, none matching | 126 to 135 ns | 5.5 s | 3.2 s |
+| 10 tag + 10 message, negative | 155 ns | 6.1 s | 3.6 s |
+| 10 positive that often match + 10 negative | 193 ns | 7.4 s | 4.1 s |
+| 10 negative + 10 positive, none matching | 257 ns | 9.1 s | 5.4 s |
+| 20 negative, limited to errors | 39 ns | 3.3 s | 2.0 s |
+| 8 negative and 6 positive with a level condition, and 6 plain negative | 294 ns | **13.0 s** | 6.1 s |
+
+- **A mixed set like the last one misses the 10 s target on today's 3 parsing threads.** More threads fix it. The number is to be chosen in task 2.6, with a real load.
+- Asking every filter which pattern matched, as the first version did, cost 227 to 308 ns where the plain search now costs 126 to 155.
 
 ### 9.6 Estimates
 

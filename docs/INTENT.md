@@ -69,7 +69,8 @@ Evaluation order, for enabled filters:
 | PID, TID | the line's number is in the list of whole numbers given |
 | Tag, message | a regular expression (RE2 syntax) is found **(assumed: anywhere in the field)**. Case-sensitive or not, **(assumed)** chosen for tag and message separately. Ignoring case covers accented and other non-English letters. Look-aheads, look-behinds and back-references are not supported. |
 
-- Each filter has an ID, made by the UI. A set of filters with a repeated ID, or with a pattern that is not valid, is rejected whole.
+- Each filter has an ID, made by the UI. A set of filters with a repeated ID, or with a pattern that is not valid, is rejected whole. **(assumed)** The patterns of disabled filters are not checked.
+- **(assumed)** A filter without any condition matches every line.
 - About 10 filters are on at once, and up to 20.
 - The engine tells which filter colors a line, not the color. Colors belong to the UI.
 - A change that affects which lines are shown takes effect on **Apply** or **Enter**. Typing alone starts nothing.

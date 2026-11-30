@@ -1,11 +1,12 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/logcat/core/TextMatch.h"
@@ -40,8 +41,10 @@ class TextMatcher {
   // Whether any of the patterns is found. False if there are none.
   bool matchesAny(const std::string_view i_text) const;
 
-  // The index of the first TextMatch, in the order given, that is found.
-  std::optional<size_t> firstMatch(const std::string_view i_text) const;
+  // Which patterns are found: o_found gets one entry per TextMatch, in the
+  // order given, 1 if it is found and 0 if not.
+  void findAll(const std::string_view i_text,
+               std::vector<uint8_t>& o_found) const;
 
  private:
   struct Compiled;
