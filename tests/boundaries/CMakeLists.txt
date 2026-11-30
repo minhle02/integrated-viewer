@@ -15,7 +15,7 @@ endfunction()
 
 # core must not be able to include the engine's headers.
 iv_add_compile_failure_test(core_cannot_include_engine
-  "(Engine\\.h' file not found|Cannot open include file.*Engine\\.h|Engine\\.h: No such file)"
+  "(Session\\.h' file not found|Cannot open include file.*Session\\.h|Session\\.h: No such file)"
   SOURCES CoreIncludesEngine.cpp
   DEPS iv_logcat_core)
 

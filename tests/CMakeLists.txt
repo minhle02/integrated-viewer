@@ -18,7 +18,6 @@ iv_add_test(iv_platform_tests
 iv_add_test(iv_logcat_core_tests
   SOURCES
     logcat/core/LineBitsTest.cpp
-    logcat/core/LineCounterTest.cpp
     logcat/core/LineIndexTest.cpp
     logcat/core/LogLineParserTest.cpp
   DEPS iv_logcat_core)
@@ -27,7 +26,6 @@ iv_add_test(iv_logcat_engine_tests
   SOURCES
     logcat/engine/BlockProcessorTest.cpp
     logcat/engine/BlockReaderTest.cpp
-    logcat/engine/EngineTest.cpp
     logcat/engine/EventOutboxTest.cpp
     logcat/engine/FileSetReaderTest.cpp
     logcat/engine/InputManagerTest.cpp
@@ -39,10 +37,24 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/SessionTest.cpp
   DEPS iv_logcat_engine)
 
-# End to end: providers, platform, engine and core together.
-add_test(NAME cli_summarizes_file
-  COMMAND iv_cli "${CMAKE_CURRENT_SOURCE_DIR}/data/Sample.log")
-set_tests_properties(cli_summarizes_file PROPERTIES
-  PASS_REGULAR_EXPRESSION "lines: 3")
+# End to end: providers, platform, engine and core together. Runs the tool and
+# checks its exit code, output and error output. i_files are separated by '|'.
+function(iv_add_cli_test name i_files code output error)
+  add_test(NAME ${name}
+    COMMAND ${CMAKE_COMMAND}
+      "-DTOOL=$<TARGET_FILE:iv_cli>" "-DFILES=${i_files}" "-DCODE=${code}"
+      "-DOUTPUT=${output}" "-DERROR=${error}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
+endfunction()
+
+# Four lines, of which the first does not parse.
+set(IV_SAMPLE "${CMAKE_CURRENT_SOURCE_DIR}/data/Sample.log")
+iv_add_cli_test(cli_loads_a_file "${IV_SAMPLE}"
+  0 "files: 1[\r\n]+lines: 4[\r\n]+rows: 3" "^$")
+iv_add_cli_test(cli_loads_several_files "${IV_SAMPLE}|${IV_SAMPLE}"
+  0 "files: 2[\r\n]+lines: 8[\r\n]+rows: 6" "^$")
+iv_add_cli_test(cli_reports_a_missing_file "${IV_SAMPLE}|missing.log|${IV_SAMPLE}"
+  1 "files: 3[\r\n]+lines: 8[\r\n]+rows: 6" "missing\.log")
+iv_add_cli_test(cli_needs_a_file "" 1 "^$" "usage:")
 
 add_subdirectory(boundaries)

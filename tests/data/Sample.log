@@ -1,3 +1,4 @@
+--------- beginning of main
 11-29 09:21:04.101  1277  1356 D MNLD    : sample debug message
 11-29 09:21:04.102  1277  1356 W MNLD    : sample warning message
 11-29 09:21:04.103  2040  2040 I wpa_supplicant: sample info message

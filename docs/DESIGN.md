@@ -2,7 +2,7 @@
 
 How the tool meets [INTENT.md](INTENT.md). The order of work is in [ROADMAP.md](ROADMAP.md).
 
-**State of the code:** a skeleton that runs through the layers, plus the `threadtime` parser. Most of what follows is planned. Section 8 says which files exist.
+**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Most of what follows is planned. Section 8 says which files exist.
 
 **Contents:** [1 Layers](#1-layers) · [2 Class diagrams](#2-class-diagrams) · [3 Sequence diagrams](#3-sequence-diagrams) · [4 Engine](#4-engine) · [5 App and UI](#5-app-and-ui) · [6 Bootstrap](#6-bootstrap) · [7 Ownership and errors](#7-ownership-and-errors) · [8 Files and folders](#8-files-and-folders-roles-and-responsibilities) · [9 Performance](#9-performance) · [10 Toolchain](#10-toolchain)
 
@@ -1176,7 +1176,6 @@ modules/logcat/engine/
 | **`modules/logcat/core`** | pure logic: no I/O, no threads | |
 | `LogLine.h` | one parsed line and `LogLevel` | exists |
 | `LogLineParser` | parses `threadtime` | exists |
-| `LineCounter` | counts lines for the skeleton, removed with `Engine` | exists |
 | `LineIndex` | finds a line within a block | exists |
 | `LineBits` | one bit per line: set, count, find | exists |
 | `Filter.h` | `Filter`, `FilterSet`, `Predicate`, `Style` | M2 |
@@ -1184,7 +1183,6 @@ modules/logcat/engine/
 | `FilterEvaluator` | visibility and color of a line | M2 |
 | `SearchQuery.h`, `SearchMatcher` | search modes and matching | M2 |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
-| `Engine` | skeleton, replaced by the classes below | exists |
 | `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
 | `BlockReader` | reads a source in blocks ending on line boundaries | exists |
 | `BlockProcessor`, `FilteredBlock.h` | work on one block, and its result | exists |

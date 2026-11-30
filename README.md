@@ -31,7 +31,7 @@ Other presets: `macos-release`, `macos-asan`, `macos-tsan`. The `windows-*` pres
 
 The two sanitizer presets need Homebrew LLVM (`brew install llvm`): Apple Clang 17's sanitizer runtimes hang or crash on macOS 26.
 
-Try the command-line tool:
+Try the command-line tool, which loads log files, oldest first, and counts their lines and rows:
 
 ```sh
 build/macos-debug/apps/cli/iv_cli tests/data/Sample.log

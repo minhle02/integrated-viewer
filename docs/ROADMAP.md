@@ -89,7 +89,7 @@ On top of its own list, a milestone is done only when:
 | 1.5 | `InputManager`, `Session`, `Executor`, the requests `OpenFiles`, `FetchRows`, `CloseSession` and their events | replaced requests, run numbers, close and shutdown during a load, rows fetched during a load, missing file | next |
 | 1.6 | Log generator in `tools/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | |
 
-The skeleton `Engine` and `LineCounter` are removed during M1, and the tests that use them are rewritten.
+The skeleton `Engine` and `LineCounter` have been removed.
 
 **Done when:**
 
