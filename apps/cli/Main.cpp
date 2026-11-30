@@ -11,7 +11,9 @@ namespace {
 
 int32_t run(const char* const i_logPath) {
   const auto files = Provider<ports::FileSystem>::create();
-  const auto engine = Provider<logcat::Engine>::create(logcat::Ports{*files});
+  const auto executor = Provider<ports::Executor>::create();
+  const auto engine =
+      Provider<logcat::Engine>::create(logcat::Ports{*files, *executor});
 
   const auto summary = engine->summarize(i_logPath);
   if (!summary) {

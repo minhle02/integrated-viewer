@@ -1185,7 +1185,7 @@ modules/logcat/engine/
 | `SearchQuery.h`, `SearchMatcher` | search modes and matching | M2 |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Engine` | skeleton, replaced by the classes below | exists |
-| `Ports.h` | what the engine needs from outside | exists, grows |
+| `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
 | `BlockReader` | reads a source in blocks ending on line boundaries | exists |
 | `BlockProcessor`, `FilteredBlock.h` | work on one block, and its result | exists |
 | `RowMap` | maps row numbers to lines and back, across files | exists |
@@ -1194,7 +1194,11 @@ modules/logcat/engine/
 | `Message.h`, `Handler.h` | what a looper carries, and what receives it | exists |
 | `Looper`, `LooperThread` | the message queue and its loop, and a thread running it | exists |
 | `InputManager` | accepts requests | exists |
-| `Session` | owns state, runs jobs | 1.5 |
+| `FileSetReader` | reads the files one after another | exists |
+| `EventSink.h`, `EventOutbox` | where events go, and what holds them for the app | exists |
+| `NullEventSink.h`, `NullExecutor.h` | what a replaced run is switched to | exists |
+| `Session` | handles messages and replaces runs | exists, no row fetching yet |
+| `Run`, `WorkerResult.h`, `LoadTasks` | one load, its tasks and their results | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui | |
 | `Model.h`, `Msg.h`, `Cmd.h` | state, inputs, effects | M3 |
 | `Update` | the only place state changes | M3 |

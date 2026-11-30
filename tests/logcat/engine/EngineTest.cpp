@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "ManualExecutor.h"
 #include "iv/logcat/engine/Engine.h"
 
 namespace iv::logcat {
@@ -50,7 +51,8 @@ class FakeFileSystem final : public ports::FileSystem {
 
 TEST_CASE("Engine summarizes a file through its ports") {
   FakeFileSystem files;
-  const Engine engine(Ports{files});
+  ManualExecutor executor;
+  const Engine engine(Ports{files, executor});
 
   const auto summary = engine.summarize("fake.log");
 
@@ -61,7 +63,8 @@ TEST_CASE("Engine summarizes a file through its ports") {
 
 TEST_CASE("Engine passes on a port error") {
   FakeFileSystem files;
-  const Engine engine(Ports{files});
+  ManualExecutor executor;
+  const Engine engine(Ports{files, executor});
 
   const auto summary = engine.summarize("missing.log");
 

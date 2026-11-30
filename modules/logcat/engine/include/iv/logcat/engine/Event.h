@@ -40,8 +40,10 @@ struct LoadFinished {
   uint64_t run = 0U;
 };
 
+// Without a file, the load has stopped. With one, it goes on with the others.
 struct EngineError {
   uint64_t run = 0U;
+  std::optional<uint32_t> fileIndex;
   base::Error error;
 };
 

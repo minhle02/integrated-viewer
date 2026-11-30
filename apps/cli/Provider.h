@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "iv/logcat/engine/Engine.h"
+#include "iv/ports/Executor.h"
 #include "iv/ports/FileSystem.h"
 
 namespace iv::cli {
@@ -19,6 +20,12 @@ template <>
 class Provider<ports::FileSystem> {
  public:
   static std::unique_ptr<ports::FileSystem> create();
+};
+
+template <>
+class Provider<ports::Executor> {
+ public:
+  static std::unique_ptr<ports::Executor> create();
 };
 
 template <>

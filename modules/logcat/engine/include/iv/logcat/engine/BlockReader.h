@@ -40,7 +40,7 @@ class BlockReader {
    * @return The block, `std::nullopt` at the end of the source, or the error of
    *         the source. Do not call again after an error.
    *
-   * @warning The block's bytes point into o_buffer.
+   * @warning The block's bytes point into o_buffer, at its start.
    */
   std::expected<std::optional<Block>, base::Error> next(
       std::vector<std::byte>& o_buffer);

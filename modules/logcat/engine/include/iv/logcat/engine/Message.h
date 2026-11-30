@@ -3,10 +3,11 @@
 #include <variant>
 
 #include "iv/logcat/engine/Request.h"
+#include "iv/logcat/engine/WorkerResult.h"
 
 namespace iv::logcat {
 
-// What a Looper carries. Worker results join the requests with Session.
-using Message = std::variant<Request>;
+// What a Looper carries.
+using Message = std::variant<Request, WorkerResult>;
 
 }  // namespace iv::logcat

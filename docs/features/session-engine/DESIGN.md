@@ -2,7 +2,7 @@
 
 How `Session` loads files while still taking requests (ROADMAP task 1.5). The wider design is in [../../DESIGN.md](../../DESIGN.md). Where the two differ on threading or loading, **this file is the newer one**.
 
-**State:** `BlockReader`, the thread pool, `Looper`, `LooperThread` and `InputManager` are built. `Session`, `Run` and `FileSetReader` are not. `SetFilters` arrives with filters (M2).
+**State:** loading is built, including `Session` and `Run`. Fetching rows (`FetchRows`, `RowsRead`, section 5.3) is not. `SetFilters` arrives with filters (M2).
 
 ## 1. The idea
 
@@ -38,9 +38,15 @@ class Looper {
 
 class Session final : public Handler {
  public:
-  Session(const Ports i_ports, Looper& i_looper, std::function<void()> i_wake);
+  Session(const Ports i_ports, std::shared_ptr<Looper> i_looper,
+          const SessionSettings& i_settings, std::function<void()> i_wake);
   void handle(Message i_message) noexcept override;
   std::vector<Event> drain();  // called by the UI thread
+};
+
+struct SessionSettings {  // tests use small blocks
+  size_t blockSize = size_t{4} << 20U;
+  uint32_t bufferCount = 5U;
 };
 
 class LooperThread {
@@ -68,7 +74,8 @@ class LooperThread {
 | `Run` | one load: block numbers, buffers, early results, `RowMap`, compiled filter, fetch slot and outputs | session thread |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
 | Thread pool | row reads, block reads and parsing. Created by the app, borrowed through `Ports` | pool threads |
-| Event outbox | what the UI collects | shared, locked |
+| `EventSink`, `EventOutbox` | what the UI collects. The outbox keeps the newest progress and wakes the UI | shared, locked |
+| `NullEventSink`, `NullExecutor` | what a detached run is switched to | |
 
 ### 2.1 Threads
 
@@ -264,22 +271,23 @@ void Run::readNext() {
   if (!m_reader || m_freeBuffers.empty()) {
     return;  // a read is under way or all is read, or no buffer is free
   }
-  m_workers->post(readTask(std::move(m_reader), takeBuffer()));
+  m_workers->post(std::make_unique<ReadTask>(..., std::move(m_reader), takeBuffer()));
 }
 
 void Run::on(BlockLoaded i_result) {
   m_reader = std::move(i_result.reader);
-  m_workers->post(parseTask(m_nextNumber++, std::move(i_result)));
+  m_workers->post(std::make_unique<ParseTask>(..., m_nextNumber++, std::move(i_result)));
   readNext();
 }
 
 void Run::on(BlockParsed i_result) {
   m_freeBuffers.push_back(std::move(i_result.buffer));  // results hold no text
-  m_early.emplace(i_result.number, std::move(i_result.block));
+  m_early.emplace(i_result.number, EarlyBlock{std::move(i_result.block), ...});
   while (m_early.contains(m_commitNumber)) {
     commit(std::move(m_early.extract(m_commitNumber).mapped()));
     ++m_commitNumber;
   }
+  finishIfComplete();
   readNext();
 }
 ```
@@ -289,8 +297,13 @@ void Run::on(BlockParsed i_result) {
 - **Numbers run across all files**, and start at 0 in each run.
 - **`commit` sets the first line number** of the block, which is unknown until the blocks before it are counted. It restarts at 0 for each file.
 - **Memory is bounded** by the number of read buffers: parsing threads plus 2, of 4 MB each. A very long line makes a buffer grow.
-- The load is complete when there is nothing left to read and every numbered block is added.
-- A file that fails reports `EngineError`, and reading goes on with the next one. Blocks already added stay.
+- The load is complete when there is nothing left to read and every numbered block is added. `ReadDone` sets a `std::optional<uint64_t>` to the number of blocks, and the load is complete when the number added equals it.
+- A file that cannot be opened or read reports `EngineError`, and reading goes on with the next one. Blocks already added stay.
+- An exception in a task, in practice out of memory, ends the whole load (`LoadFailed`). Leaving one block out would make every later line number wrong.
+- A new run publishes a row count of 0 at once, so the UI learns its number.
+- A finished load frees its read buffers.
+- A failed load drops its further tasks but keeps publishing, and the rows loaded so far stay. It never reports `LoadFinished`. Its `EngineError` names no file.
+- The tasks (`ReadTask`, `ParseTask`) run on worker threads and never call into their `Run`: they only carry it back with their result.
 - Every task posts exactly one result, also when it fails. A lost result would hold back all the blocks after it.
 - Files load strictly in order. A file cannot be loaded first because the user is looking for it.
 
@@ -324,7 +337,8 @@ void Run::detach() {
 - The looper's queue, the work queue, the fetch slot and the event outbox are the only locked objects.
 - `InputManager` does not throttle. Waiting requests rarely build up, because the looper empties its queue almost at once.
 - A progress event replaces one of the same kind that the UI has not collected yet.
-- Shutdown, in order: `LooperThread::shutdown()` quits the looper and joins the session thread, then the app shuts the pool down. A result posted after the quit is never handled. The `Looper` must outlive the pool.
+- Shutdown, in order: `LooperThread::shutdown()` quits the looper and joins the session thread, then the app shuts the pool down. A result posted after the quit is never handled.
+- **Each task holds a `std::shared_ptr<Looper>`.** The pool is shared, so closing one engine leaves its tasks running. The looper lasts until the last of them is gone, and drops what they post after the quit.
 - Tests call `loopOnce` and run pool tasks one step at a time, with no threads, in any order they choose.
 
 ## 6. Why this design

@@ -1,0 +1,34 @@
+#include "iv/logcat/engine/EventOutbox.h"
+
+#include <utility>
+#include <variant>
+
+namespace iv::logcat {
+
+EventOutbox::EventOutbox(std::function<void()> i_wake)
+    : m_wake(std::move(i_wake)) {}
+
+void EventOutbox::publish(Event i_event) {
+  std::unique_lock lock(m_mutex);
+  const bool wasEmpty = m_events.empty();
+  if (std::holds_alternative<LoadProgress>(i_event) ||
+      std::holds_alternative<RowCountChanged>(i_event)) {
+    std::erase_if(m_events, [&i_event](const Event& i_waiting) {
+      return i_waiting.index() == i_event.index();
+    });
+  }
+  m_events.push_back(std::move(i_event));
+  lock.unlock();
+
+  // Outside the lock, so that i_wake may drain.
+  if (wasEmpty) {
+    m_wake();
+  }
+}
+
+std::vector<Event> EventOutbox::drain() {
+  const std::lock_guard lock(m_mutex);
+  return std::exchange(m_events, {});
+}
+
+}  // namespace iv::logcat
