@@ -136,7 +136,7 @@ classDiagram
     }
     class BlockReader {
         +BlockReader(ByteSource, blockSize)
-        +next() expected~Block~
+        +next(buffer) expected~Block~
     }
     class RowMap {
         +add(FilteredBlock) void
@@ -349,6 +349,12 @@ classDiagram
     }
     class Executor {
         <<interface>>
+        +post(Task) void
+    }
+    class Task {
+        <<interface>>
+        +priority() TaskPriority
+        +run() void
     }
     class Transport {
         <<interface>>
@@ -366,6 +372,7 @@ classDiagram
     FileSystem <|.. StdFileSystem
     SpoolStore <|.. TempSpoolStore
     Executor <|.. ThreadPool
+    Executor ..> Task : runs
     DeviceService <|.. AdbDeviceService
     AdbDeviceService --> AdbClient
     AdbClient --> Transport
@@ -873,6 +880,8 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 
 ### 4.2 Loading
 
+> Loading has been redesigned: see [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md). Files are no longer loaded 4 at a time, rows are only appended, and the viewed file is not loaded first.
+
 - **Files are read with `read()` in 4 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block always ends on a line boundary. A line longer than a block is still read whole.
 - **4 workers, one file each** (configurable). A very large single file would need splitting into ranges, which is not designed.
 - **Results are sent after every block**, and the file being viewed is loaded first.
@@ -919,6 +928,8 @@ Everything before the read is in memory.
 - Rows are read from the original files. **Later, if measurements justify it,** matches may also be written to a temporary file while they are sparse (starting guess: under 5% of a file's lines), so scattered rows become adjacent.
 
 ### 4.7 Threads and cancellation
+
+> A newer proposal replaces parts of this section: see [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
 
 | Thread | Role |
 |---|---|
@@ -1150,10 +1161,10 @@ modules/logcat/engine/
 | `ByteSink.h` | appending bytes | M4 |
 | `SpoolStore.h` | temporary storage for a stream | M4 |
 | `DeviceService.h` | device list and logcat streams | M4 |
-| `Executor.h` | running work on threads | 1.5 |
+| `Executor.h` | running work on threads | exists |
 | **`modules/platform`** | OS implementations of the ports | |
 | `StdFileSystem` | files through the standard library | exists |
-| `ThreadPool` | `Executor` | 1.5 |
+| `ThreadPool` | `Executor` | exists |
 | `TempSpoolStore` | `SpoolStore` | M4 |
 | `SocketTransport` | sockets for ADB | M4 |
 | **`modules/adb`** | the ADB protocol | |

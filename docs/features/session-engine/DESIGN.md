@@ -1,0 +1,345 @@
+# Session engine: design
+
+How `Session` loads files while still taking requests (ROADMAP task 1.5). The wider design is in [../../DESIGN.md](../../DESIGN.md). Where the two differ on threading or loading, **this file is the newer one**.
+
+**State:** agreed, not built yet. `SetFilters` arrives with filters (M2).
+
+## 1. The idea
+
+- **`Session` is a message loop**, like Android's Handler and Looper. Loading is a chain of messages, so requests are handled between blocks.
+- **One read at a time, in file order.** Each block is numbered.
+- **Each block is parsed by one worker**, several blocks at once.
+- **Blocks are added in number order**, so rows are only ever appended.
+
+| Android | Here |
+|---|---|
+| `Looper` and its `MessageQueue` | `Looper` |
+| `Handler` | the `Handler` interface, implemented by `Session` |
+
+### 1.1 Looper and Handler
+
+```cpp
+using Message = std::variant<Request, WorkerResult>;
+
+class Handler {
+ public:
+  virtual ~Handler() = default;
+  virtual void handle(Message i_message) = 0;
+};
+
+class Looper {
+ public:
+  void post(Message i_message);       // any thread
+  void loop(Handler& i_handler);      // returns after quit()
+  void loopOnce(Handler& i_handler);  // one waiting message, never sleeps
+  void quit();                        // any thread
+};
+
+class Session final : public Handler {
+ public:
+  Session(const Ports i_ports, Looper& i_looper, std::function<void()> i_wake);
+  void start();     // runs the looper on the session thread
+  void shutdown();  // quits the looper and joins the session thread
+  void handle(Message i_message) override;
+  std::vector<Event> drain();  // called by the UI thread
+};
+```
+
+- `Looper` knows nothing about `Session`: the handler is passed to `loop`. `InputManager` and `Session` can then both be given the looper, with no circular construction.
+- `Session::handle` passes each message type to its own private function with `std::visit`.
+
+## 2. Parts
+
+| Part | Responsible for | Runs on |
+|---|---|---|
+| `InputManager` | rejecting invalid requests, posting valid ones to the looper | the UI thread |
+| `Looper` | one first-in, first-out queue of requests and worker results, and the loop that empties it | posted to from any thread, loops on the session thread |
+| `Handler` | the interface the looper calls, once per message | |
+| `Session` | implementing `Handler`, replacing the current run | session thread |
+| `Run` | one load: block numbers, buffers, early results, `RowMap`, compiled filter, fetch slot and outputs | session thread |
+| `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
+| Thread pool | row reads, block reads and parsing. Created by the app, borrowed through `Ports` | pool threads |
+| Event outbox | what the UI collects | shared, locked |
+
+### 2.1 Threads
+
+| Thread | Count | Does |
+|---|---|---|
+| UI | 1, the app's own | draws, handles input, collects events |
+| Session | 1 per engine | handles messages, one at a time |
+| Pool | 4 by default, shared between engines | one reading, the others parsing; row reads when asked |
+
+The pool size is a setting. In the test in section 6, 3 parsing threads were enough to keep up with the SSD. **Tasks in the pool never wait for other tasks**, so the pool cannot deadlock.
+
+## 3. Flow diagrams
+
+### 3.1 The queues
+
+```mermaid
+flowchart LR
+    UI["UI thread"]
+    IM["InputManager<br/>validate"]
+    LOOPER[["Looper"]]
+    S["Session (a Handler)<br/>and current Run"]
+    WORK[["Work queue<br/>1. row reads<br/>2. block reads<br/>3. parsing"]]
+    W["Thread pool"]
+    OUT[["Event outbox"]]
+
+    UI -->|request| IM
+    IM -->|post| LOOPER
+    IM -.->|error| UI
+    LOOPER -->|handle, one message| S
+    S -->|task| WORK
+    WORK --> W
+    W -->|post result| LOOPER
+    S -->|event| OUT
+    OUT -->|wake, drain| UI
+```
+
+### 3.2 A block's journey
+
+Every step between the boxes goes through the looper and `Session`.
+
+```mermaid
+flowchart LR
+    FREE[["Free buffers"]]
+    READ["Read task<br/>one at a time"]
+    PARSE["Parse tasks<br/>one block each<br/>several at once"]
+    HOLD["Early results<br/>wait their turn"]
+    MAP["RowMap<br/>in number order"]
+
+    FREE -->|buffer| READ
+    READ -->|"block, numbered by Session"| PARSE
+    PARSE -->|result| HOLD
+    HOLD -->|next number| MAP
+    PARSE -->|buffer back| FREE
+```
+
+### 3.3 The session loop
+
+```mermaid
+flowchart TD
+    TAKE["Looper takes the next message<br/>(sleeps while its queue is empty)<br/>and calls Session handle"]
+    KIND{"Message type"}
+    NEW["Detach the current run<br/>Create and start a new one"]
+    CLOSE["Detach the current run<br/>Switch to an empty run"]
+    FETCH["Current run:<br/>overwrite the fetch slot<br/>queue a row read"]
+    OWNER["Give it to the run it carries"]
+    RESULT{"Result type"}
+    LOADED["Number the block<br/>Queue its parsing<br/>Queue the next read"]
+    PARSED["Take back the buffer<br/>Add blocks to RowMap in order<br/>Publish the row count<br/>Queue the next read"]
+    FAILED["Publish EngineError<br/>Queue the next read"]
+    DONE["Nothing left to read"]
+    ROWS["Publish RowsReady"]
+    STOP(["loop returns"])
+
+    TAKE --> KIND
+    KIND -->|"OpenFiles, SetFilters"| NEW
+    KIND -->|CloseSession| CLOSE
+    KIND -->|FetchRows| FETCH
+    KIND -->|worker result| OWNER
+    TAKE -->|quit| STOP
+    OWNER --> RESULT
+    RESULT -->|BlockLoaded| LOADED
+    RESULT -->|BlockParsed| PARSED
+    RESULT -->|ReadFailed| FAILED
+    RESULT -->|ReadDone| DONE
+    RESULT -->|RowsRead| ROWS
+    NEW --> TAKE
+    CLOSE --> TAKE
+    FETCH --> TAKE
+    LOADED --> TAKE
+    PARSED --> TAKE
+    FAILED --> TAKE
+    DONE --> TAKE
+    ROWS --> TAKE
+```
+
+Choosing by type is `std::visit` over `std::variant`.
+
+## 4. Sequence diagrams
+
+Events pass through the outbox. The diagrams draw them going straight to the UI.
+
+### 4.1 Load, and fetch rows during the load
+
+```mermaid
+sequenceDiagram
+    actor UI
+    participant IM as InputManager
+    participant L as Looper
+    participant S as Session
+    participant R as Run
+    participant W as Thread pool
+
+    UI->>IM: OpenFiles
+    IM->>L: post
+    L->>S: handle
+    S->>R: create and start
+    R->>W: read a block
+
+    loop until everything is read and added
+        W->>L: post BlockLoaded (run)
+        L->>S: handle
+        S->>R: on result
+        R->>W: parse this block, with its number
+        R->>W: read the next block, if a buffer is free
+        W->>L: post BlockParsed (run)
+        L->>S: handle
+        S->>R: on result
+        R->>R: add to RowMap in number order
+        R-->>UI: RowCountChanged, LoadProgress
+    end
+
+    Note over UI,W: a request can arrive between any two messages
+    UI->>IM: FetchRows
+    IM->>L: post
+    L->>S: handle
+    S->>R: fetch
+    R->>R: overwrite the fetch slot
+    R->>W: row read, ahead of everything else
+    W->>W: take the slot, read and parse
+    W->>L: post RowsRead (run)
+    L->>S: handle
+    S->>R: on result
+    R-->>UI: RowsReady
+```
+
+Several blocks are in flight at once. The loop shows the path of one.
+
+### 4.2 A new filter during a load
+
+```mermaid
+sequenceDiagram
+    actor UI
+    participant IM as InputManager
+    participant L as Looper
+    participant S as Session
+    participant A as Run A (old)
+    participant B as Run B (new)
+    participant W as Thread pool
+
+    Note over A,W: run A is loading
+    UI->>IM: SetFilters
+    alt invalid, such as a bad regex
+        IM-->>UI: error, run A carries on
+    else valid
+        IM->>L: post
+        L->>S: handle
+        S->>A: detach
+        Note over A: its events and tasks now go nowhere
+        S->>B: create with the new compiled filter, start
+        B->>W: read the first block
+
+        W->>L: post BlockParsed (run A), was already in progress
+        L->>S: handle
+        S->>A: on result
+        A->>A: add to its own RowMap, nothing leaves
+        Note over A: freed along with its last message
+
+        W->>L: post BlockLoaded (run B)
+        L->>S: handle
+        S->>B: on result
+        B->>W: parse, and read the next block
+    end
+```
+
+## 5. Rules
+
+### 5.1 Loading
+
+Work is posted to the pool as a `Task` (`ports/Executor.h`), and each task states its own priority: row reads high, block reads normal, parsing low.
+
+```cpp
+void Run::readNext() {
+  if (!m_reader || m_freeBuffers.empty()) {
+    return;  // a read is under way or all is read, or no buffer is free
+  }
+  m_workers->post(readTask(std::move(m_reader), takeBuffer()));
+}
+
+void Run::on(BlockLoaded i_result) {
+  m_reader = std::move(i_result.reader);
+  m_workers->post(parseTask(m_nextNumber++, std::move(i_result)));
+  readNext();
+}
+
+void Run::on(BlockParsed i_result) {
+  m_freeBuffers.push_back(std::move(i_result.buffer));  // results hold no text
+  m_early.emplace(i_result.number, std::move(i_result.block));
+  while (m_early.contains(m_commitNumber)) {
+    commit(std::move(m_early.extract(m_commitNumber).mapped()));
+    ++m_commitNumber;
+  }
+  readNext();
+}
+```
+
+- **Ownership shows what is under way.** The reader is handed to a read task and comes back with its result, so two reads cannot run at once. A buffer is handed on the same way. No flag records either.
+- **Numbers are given when a block arrives**, not when its read is queued, so a read that yields no block leaves no gap. Reads run one at a time, so blocks arrive in file order.
+- **Numbers run across all files**, and start at 0 in each run.
+- **`commit` sets the first line number** of the block, which is unknown until the blocks before it are counted. It restarts at 0 for each file.
+- **Memory is bounded** by the number of read buffers: parsing threads plus 2, of 4 MB each. A very long line makes a buffer grow.
+- The load is complete when there is nothing left to read and every numbered block is added.
+- A file that fails reports `EngineError`, and reading goes on with the next one. Blocks already added stay.
+- Every task posts exactly one result, also when it fails. A lost result would hold back all the blocks after it.
+- Files load strictly in order. A file cannot be loaded first because the user is looking for it.
+
+### 5.2 Cancelling
+
+Detaching a run swaps its two outputs for ones that do nothing (the Null Object pattern):
+
+```cpp
+void Run::detach() {
+  m_events = &m_nullEvents;    // accepts events and drops them
+  m_workers = &m_nullWorkers;  // accepts tasks and drops them
+}
+```
+
+- The run handles late results with the same code as before. Nothing asks "was this cancelled?".
+- Its chain of reads ends by itself, because the next task goes nowhere.
+- Work already queued or running finishes and is wasted: at most one block per buffer.
+- Each task carries its run and that run's compiled filter, so old and new filters never mix.
+- "Nothing open" is an empty run with no files, so a fetch needs no special case.
+
+### 5.3 Fetching rows
+
+- The newest request wins: each overwrites the fetch slot, and a task that finds the slot empty does nothing.
+- The task reads from a copy of the `RowMap`, and opens the file itself.
+- Rows are only appended, so a row number means the same line for the whole run.
+- A line that is not loaded yet waits in the run until its block is added.
+
+### 5.4 Threads and shutdown
+
+- Only the session thread touches `Session` and `Run`, so they need no locks.
+- The looper's queue, the work queue, the fetch slot and the event outbox are the only locked objects.
+- `InputManager` does not throttle. Waiting requests rarely build up, because the looper empties its queue almost at once.
+- A progress event replaces one of the same kind that the UI has not collected yet.
+- Shutdown, in order: `session->shutdown()` quits the looper and joins the session thread, then the app shuts the pool down. A result posted after the quit is never handled. The `Looper` must outlive the pool.
+- Tests call `loopOnce` and run pool tasks one step at a time, with no threads, in any order they choose.
+
+## 6. Why this design
+
+Measured on the Apple M4 from the SSD, bypassing the file cache, with synthetic logs and a throwaway program that did its own reading. Best of 3.
+
+| Design | 16 files of 128 MB | One 2 GB file |
+|---|---|---|
+| 4 workers, one file each | 2.9 GB/s | 0.9 GB/s |
+| 1 reader, then 4 parse one block, taking turns | 1.8 GB/s | 1.8 GB/s |
+| 1 reader ahead, 4 parse parts of one block | 3.1 GB/s | 3.1 GB/s |
+| **1 reader, one block per worker, 3 workers** | **3.1 GB/s** | **3.1 GB/s** |
+
+## 7. To measure in task 1.6
+
+- The same figures with the project's own `StdFileSystem` and the real classes.
+- The handover through the looper between reading and parsing.
+- How long a row fetch takes during a load.
+- The best pool size and number of buffers, again once filters add work (M2).
+
+## 8. Changes to code already built
+
+| Code | Change |
+|---|---|
+| `BlockReader` | fills a buffer given to it, since several blocks are alive at once |
+| `BlockProcessor` | none: the first line number is set afterwards |
+| `RowMap` | none |

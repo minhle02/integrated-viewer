@@ -10,7 +10,9 @@ function(iv_add_test name)
 endfunction()
 
 iv_add_test(iv_platform_tests
-  SOURCES platform/StdFileSystemTest.cpp
+  SOURCES
+    platform/StdFileSystemTest.cpp
+    platform/ThreadPoolTest.cpp
   DEPS iv_platform)
 
 iv_add_test(iv_logcat_core_tests

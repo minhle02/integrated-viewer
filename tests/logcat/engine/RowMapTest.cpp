@@ -56,9 +56,10 @@ std::vector<std::shared_ptr<const FilteredBlock>> loadBlocks(
   MemoryByteSource source(i_content);
   BlockReader reader(source, i_blockSize);
   std::vector<std::shared_ptr<const FilteredBlock>> blocks;
+  std::vector<std::byte> buffer;
   uint64_t firstLine = 0U;
   while (true) {
-    const auto result = reader.next();
+    const auto result = reader.next(buffer);
     REQUIRE(result.has_value());
     const auto next = result.value_or(std::nullopt);
     if (!next) {
