@@ -20,8 +20,8 @@ flowchart TB
     end
 
     subgraph engine["logcat/engine"]
-        IM["<b>InputManager</b><br/>Accepts requests<br/>Rejects invalid, replaces stale"]
-        SESSION["<b>Session</b><br/>Owns all log state<br/>Runs and cancels jobs<br/>Serves rows, sends events"]
+        IM["<b>InputManager</b><br/>Accepts requests<br/>Rejects invalid ones"]
+        SESSION["<b>Session</b><br/>Owns all log state<br/>Handles one message at a time<br/>Serves rows, sends events"]
         PROC["<b>BlockProcessor</b> (stateless)<br/>Filters and searches a block<br/>Reads rows"]
     end
 
@@ -32,7 +32,7 @@ flowchart TB
     UI -->|messages| APP
     APP -->|view model| UI
     APP -->|requests| IM
-    IM -->|valid, latest requests| SESSION
+    IM -->|valid requests, through a looper| SESSION
     SESSION -.->|"events: progress, counts, rows, errors"| APP
     SESSION -->|work on a block| PROC
     PROC --> CORE
@@ -48,8 +48,8 @@ flowchart TB
 |---|---|---|---|
 | UI | widget-only state | drawing, turning input into `Msg` | reads files, holds more log data than it shows |
 | App | filter list, file order, scroll position, search text, selection, bookmarks, visible rows | `Update::apply`, sending requests | parses or filters |
-| `InputManager` | the queue of waiting requests | rejecting requests that are wrong in themselves, replacing stale ones | blocks the caller, touches log data |
-| `Session` | current filters, open files, filtered blocks, search hits, run number | jobs and their threads, cancellation, merging results, serving rows, putting row reads before scans, limiting the event rate | parses or filters itself |
+| `InputManager` | nothing | rejecting requests that are wrong in themselves, posting the others to the looper | blocks the caller, touches log data |
+| `Session` | the current run: its filtered blocks and, later, filters and search hits | handling messages one at a time, replacing runs, adding blocks in order, serving rows, publishing events | parses or filters itself, creates threads |
 | `BlockProcessor` | nothing between calls | filtering and searching one block, reading rows | keeps state, starts threads |
 | Core | nothing shared | parsing, line indexing, filter and search matching | does I/O |
 | Ports | interfaces only | describing what the engine needs from outside | contain implementations |
@@ -118,38 +118,59 @@ classDiagram
 
     class InputManager {
         +post(Request) expected~void~
-        +wait(stop_token) optional~Request~
+    }
+    class Looper {
+        +post(Message) void
+        +loop(Handler) void
+        +loopOnce(Handler) bool
+        +quit() void
+    }
+    class LooperThread {
+        +start() void
+        +shutdown() void
+    }
+    class Handler {
+        <<interface>>
+        +handle(Message) void
     }
     class Session {
-        +Session(Ports, InputManager, wake)
+        +Session(Ports, Looper, SessionSettings, wake)
+        +handle(Message) void
         +drain() vector~Event~
-        +shutdown() void
-        -m_filters FilterSet
-        -m_rows RowMap
-        -m_hits vector~SearchHitBlock~
-        -m_runNumber uint64_t
     }
-    class BlockProcessor {
-        +filterBlock(BlockPosition, bytes) FilteredBlock$
-        +searchBlock(bytes, FilteredBlock, SearchMatcher) SearchHitBlock$
-        +readRows(ByteSource, FilteredBlock, lines) expected~vector~$
+    class Run {
+        +start() void
+        +detach() void
+        +fetch(FetchRows) void
+        +on(WorkerResult) void
+    }
+    class EventSink {
+        <<interface>>
+        +publish(Event) void
+    }
+    class EventOutbox {
+        +publish(Event) void
+        +drain() vector~Event~
+    }
+    class FileSetReader {
+        +next(buffer) expected~FileBlock~
     }
     class BlockReader {
         +BlockReader(ByteSource, blockSize)
         +next(buffer) expected~Block~
+    }
+    class RowReader {
+        +read(locations) RowBatch
+    }
+    class BlockProcessor {
+        +filterBlock(BlockPosition, bytes) FilteredBlock$
+        +readRows(ByteSource, FilteredBlock, lines) expected~vector~$
     }
     class RowMap {
         +add(FilteredBlock) void
         +rowCount() uint64_t
         +find(row) optional~RowLocation~
         +rowOf(LineId) optional~uint64_t~
-    }
-    class Ports {
-        <<struct>>
-        +files FileSystem
-        +spool SpoolStore
-        +devices DeviceService
-        +executor Executor
     }
     class FilteredBlock {
         <<struct>>
@@ -158,47 +179,55 @@ classDiagram
         +lines LineIndex
         +visibleBits vector~uint64_t~
     }
-    class SearchHitBlock {
+    class Ports {
         <<struct>>
-        +block FilteredBlock
-        +hitBits vector~uint64_t~
+        +files FileSystem
+        +executor Executor
+    }
+    class Message {
+        <<variant>>
+        Request
+        WorkerResult
     }
     class Request {
         <<variant>>
         OpenFiles
-        StartStream
-        StopStream
-        CloseSession
-        SetFilters
-        SetStyles
         FetchRows
-        Search
-        SaveStream
+        CloseSession
     }
     class Event {
         <<variant>>
-        DeviceList
-        StreamState
         LoadProgress
         RowCountChanged
         RowsReady
-        SearchProgress
-        SaveDone
+        LoadFinished
         EngineError
     }
 
-    Session --> InputManager : takes requests
-    InputManager ..> Request : queues
-    Session ..> Event : produces
-    Session ..> BlockProcessor : uses
+    InputManager ..> Looper : posts to
+    LooperThread --> Looper : runs
+    Looper ..> Handler : calls
+    Looper ..> Message : queues
+    Message ..> Request
+    Handler <|.. Session
+    Session *-- Run : current one, shared with its tasks
+    Session *-- EventOutbox
     Session --> Ports : borrows
-    Session *-- RowMap
-    Session ..> BlockReader : each load worker uses one
+    EventSink <|.. EventOutbox
+    Run --> EventSink : publishes to
+    EventSink ..> Event
+    Run *-- RowMap
+    Run ..> FileSetReader : lends to read tasks
+    Run ..> RowReader : lends to row tasks
+    Run ..> BlockProcessor : parse tasks use
+    FileSetReader *-- BlockReader
+    RowReader ..> BlockProcessor
     RowMap o-- FilteredBlock : shared, immutable
-    Session o-- SearchHitBlock
     BlockProcessor ..> FilteredBlock : creates
-    SearchHitBlock --> FilteredBlock
 ```
+
+- The diagram shows what is built. The tasks and their results are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
+- Planned: the requests `SetFilters`, `SetStyles`, `Search`, `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState`, `SearchProgress` and `SaveDone`, `SearchHitBlock`, and the ports `SpoolStore` and `DeviceService`.
 
 ### 2.2 Core and shared data
 
@@ -299,6 +328,7 @@ classDiagram
         +level LogLevel
         +tag string
         +message string
+        +lineNumber uint64_t
         +style optional~Style~
     }
 
@@ -321,7 +351,7 @@ classDiagram
 
 ### 2.3 Ports and implementations
 
-The methods of `SpoolStore`, `DeviceService` and `Executor` are not designed yet.
+The methods of `SpoolStore` and `DeviceService` are not designed yet.
 
 ```mermaid
 classDiagram
@@ -386,7 +416,9 @@ classDiagram
 | `DeviceService` | `device`: ADB server on `localhost:5037` | WebUSB or WebSocket bridge |
 | `Executor` | `platform`: thread pool | pthreads (Web Workers) |
 
-`ByteSource` only reads and `ByteSink` only appends. Today `FileSystem` has `open` alone, and `create` arrives with saving.
+`ByteSource` only reads and `ByteSink` only appends. Today `FileSystem` has `open` alone, and `create` arrives with saving. `FileSystem::open` is called from several threads at once.
+
+**Known risk for the web build:** `ByteSource::read` returns the bytes at once. That works on a worker thread, but a browser's main thread can only read a user's file asynchronously. See [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md), section 8.
 
 ### 2.4 App and UI
 
@@ -453,6 +485,8 @@ One per user action. In all of them:
 - **App** means `Runtime` and `Update` together. Everything left of `InputManager` runs on the UI thread.
 - A solid arrow is a call or a request. A dotted arrow is a reply or an event.
 - "Event" arrows are collected by `Session::drain()` after the engine wakes the UI.
+- Requests and worker results reach `Session` through its `Looper`, which is not drawn.
+- Filters, search, streaming and saving are not built. Their diagrams show the intent.
 
 ### 3.1 Start the app
 
@@ -470,8 +504,9 @@ sequenceDiagram
     M->>P: create platform services
     M->>W: create window
     M->>P: create ADB client and device service
-    M->>IM: create
-    M->>S: create (ports, input, waker)
+    M->>S: create (ports, looper, waker)
+    M->>IM: create (looper)
+    M->>S: start the looper thread
     M->>A: construct Runtime (input, session)
     A->>IM: SetFilters (the initial filter set)
     IM->>S: SetFilters, stored for the next run
@@ -491,7 +526,7 @@ sequenceDiagram
     participant A as App
     participant IM as InputManager
     participant S as Session
-    participant W as Load workers
+    participant W as Thread pool
     participant P as Ports
 
     U->>UI: choose files
@@ -502,22 +537,26 @@ sequenceDiagram
     UI->>A: OpenConfirmed
     A->>IM: OpenFiles (ordered paths)
     IM->>S: OpenFiles
-    S->>S: drop old state, new run number
-    S->>W: start, viewed file first
-    loop each file, 4 MB at a time
-        W->>P: read
+    S->>S: detach the old run, create a new one
+    S-->>A: RowCountChanged (0)
+    loop until everything is read and added
+        S->>W: read the next block
+        W->>P: read 4 MB
         P-->>W: bytes
-        W->>W: BlockProcessor filterBlock
-        W-->>S: FilteredBlock
+        W-->>S: BlockLoaded
+        S->>W: parse this block
+        W-->>S: BlockParsed
+        S->>S: add blocks in number order
         S-->>A: RowCountChanged, LoadProgress
     end
+    S-->>A: LoadFinished
     A->>IM: FetchRows (the visible window)
     IM->>S: FetchRows
     S-->>A: RowsReady
     A-->>UI: updated Model
 ```
 
-The first `FetchRows` is sent as soon as there are rows, long before the load ends. See 3.5.
+Several blocks are parsed at once while the next one is read. The first `FetchRows` is sent as soon as there are rows, long before the load ends. See 3.5.
 
 ### 3.3 Apply a filter change
 
@@ -530,7 +569,7 @@ sequenceDiagram
     participant A as App
     participant IM as InputManager
     participant S as Session
-    participant W as Load workers
+    participant W as Thread pool
 
     U->>UI: edit a filter, press Apply or Enter
     UI->>A: FiltersApplied
@@ -539,14 +578,13 @@ sequenceDiagram
         IM-->>A: error
         A-->>UI: show it, keep the current results
     else valid
-        IM->>IM: drop waiting fetch, search and style requests
         IM->>S: SetFilters
-        S->>W: request stop (load and search)
-        S->>S: new run number, discard blocks and hits
-        S->>W: start from the first byte of every file
+        S->>S: detach the old run, create one with the new filter
+        S-->>A: RowCountChanged (0, new run)
+        S->>W: read from the first byte of the first file
         W-->>S: late result of the old run
-        S->>S: ignore it
-        W-->>S: FilteredBlock
+        S->>S: the old run takes it, nothing leaves
+        W-->>S: BlockParsed
         S-->>A: RowCountChanged (new run)
         A->>IM: FetchRows (anchored on the line in view)
         IM->>S: FetchRows
@@ -555,7 +593,7 @@ sequenceDiagram
     end
 ```
 
-`Session` does not wait for old workers to finish. Their results carry an old run number and are dropped. During streaming, the new run reads the spool from its start and then continues with new data.
+`Session` does not wait for the old tasks. A detached run's events and further tasks are dropped. During streaming, the new run reads the spool from its start and then continues with new data.
 
 ### 3.4 Change a color or reorder filters
 
@@ -587,32 +625,24 @@ sequenceDiagram
     participant A as App
     participant IM as InputManager
     participant S as Session
-    participant F as Row fetch
-    participant W as Load workers
+    participant W as Thread pool
     participant P as Ports
 
     U->>UI: wheel, drag or go to line
     UI->>A: ScrollMoved
     A-->>UI: new position now, placeholder rows
-    A->>IM: FetchRows (view, first row or anchor, count)
-    Note over IM: a newer FetchRows replaces a waiting one
+    A->>IM: FetchRows (first row or line, count)
     IM->>S: FetchRows
-    alt rows already cached
-        S-->>A: RowsReady
-    else must be read
-        S->>W: raise flag, pause after the current block
-        S->>F: read
-        F->>P: read the 64-line groups
-        P-->>F: bytes
-        F->>F: BlockProcessor readRows
-        F-->>S: rows
-        S->>W: clear flag, continue
-        S-->>A: RowsReady
-    end
+    S->>S: keep it, replacing one still waiting
+    Note over S: starts once no rows are being read and the line is loaded
+    S->>S: find where the rows are
+    S->>W: read them, ahead of load work
+    W->>P: read the 64-line groups
+    P-->>W: bytes
+    W-->>S: rows
+    S-->>A: RowsReady
     A-->>UI: updated Model
 ```
-
-A target that is not loaded yet is remembered, its file is loaded next, and the rows are sent when ready.
 
 ### 3.6 Search
 
@@ -633,7 +663,7 @@ sequenceDiagram
         IM-->>A: error
     else valid
         IM->>S: Search
-        S->>W: stop the previous search, if any
+        S->>S: drop the previous search, if any
         S->>S: copy the list of filtered blocks
         S->>W: start
         loop each copied block that has visible lines
@@ -684,7 +714,7 @@ sequenceDiagram
     participant S as Session
     participant I as Ingest thread
     participant P as Ports
-    participant W as Load workers
+    participant W as Thread pool
 
     S-->>A: DeviceList (whenever devices change)
     U->>UI: select a device, press Start
@@ -697,11 +727,11 @@ sequenceDiagram
     S-->>A: StreamState (running)
     loop while the device sends
         P-->>I: bytes
-        I->>P: append to the spool (ByteSink)
-        I-->>S: new complete lines
+        I->>P: append whole lines to the spool (ByteSink)
+        I-->>S: new lines
         S->>W: filter the new block
         W-->>S: FilteredBlock
-        S-->>A: RowCountChanged (about 30 per second at most)
+        S-->>A: RowCountChanged (only the newest is kept)
         opt following the newest line
             A->>IM: FetchRows (last rows)
             IM->>S: FetchRows
@@ -833,23 +863,24 @@ sequenceDiagram
     participant A as App
     participant IM as InputManager
     participant S as Session
-    participant W as All threads
+    participant T as LooperThread
+    participant W as Thread pool
 
     alt close the session
         U->>A: Close
         A->>IM: CloseSession
         IM->>S: CloseSession
-        S->>W: request stop
-        S->>S: discard blocks, hits and temporary files, keep the current filters
+        S->>S: detach the run, switch to an empty one
         S-->>A: RowCountChanged (0)
     else quit
         U->>M: close the window
-        M->>S: shutdown
-        S->>W: request stop on all
-        S->>W: join
+        M->>T: shutdown (quit the looper, join)
+        M->>W: shutdown (drop waiting tasks, join)
         M->>M: objects destroyed in reverse order
     end
 ```
+
+Closing will also delete temporary files, once there are any. Closing one of several panels destroys its engine while the shared pool keeps running.
 
 ## 4. Engine
 
@@ -857,38 +888,37 @@ sequenceDiagram
 
 The app posts requests to `InputManager` and drains events from `Session`. No call blocks the UI thread.
 
-| Request | While one of the same kind is waiting |
+| Request | Events back |
 |---|---|
-| `FetchRows` | replace the one for the same view |
-| `SetFilters` | replace it, and drop waiting `SetStyles`, `FetchRows` and `Search` |
-| `SetStyles` | replace it |
-| `Search` | replace it |
-| `OpenFiles`, `SaveStream`, stream control, `CloseSession` | keep all, in order |
+| `OpenFiles` (ordered paths) | `RowCountChanged`, `LoadProgress`, `LoadFinished` |
+| `FetchRows` (first row or line, count) | `RowsReady` |
+| `CloseSession` | `RowCountChanged` (0) |
+| any of them, on failure | `EngineError` |
 
-- `Session` holds the latest filter set in memory, and `OpenFiles` and `StartStream` use it. The engine never stores filters.
-- `SaveStream` copies the captured stream. It is not filtered.
-- `SetFilters` changes which lines are shown and starts a new run. `SetStyles` changes colors or order only.
+- `InputManager` rejects what is wrong in itself: an empty file list, or a fetch of no rows or more than 10,000. Later also an invalid regex.
+- Nothing is replaced while it waits in the queue. Of several fetches, `Run` keeps the newest.
 - `OpenFiles` carries files already in time order, oldest first. The engine never sorts.
-- `FetchRows` names a view (log or search results), a count, and either a first row or an anchor line.
-- Stale requests are replaced, not delayed by a timer.
-- `InputManager` rejects what is wrong in itself, such as an invalid regex or an empty file list.
-- `Session` clamps a row past the end instead of rejecting it, because the row count changes during loading.
+- `FetchRows` says where to start, as a row number or a line, and how many rows. A start past the end gives the last page, because the row count changes during loading. The full rules are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md), section 5.3.
 - Events carry copies, never references into engine memory.
-- Every load has a run number, and every search a search number. The app ignores events older than the newest it has seen.
-- `RowsReady` gives the run number, view, first row, total row count, rows, and the row number of the anchor.
-- `RowCountChanged` and progress events are limited to about 30 per second.
+- Every load has a run number. The app ignores events older than the newest it has seen.
+- Of `LoadProgress` and `RowCountChanged`, only the newest uncollected one is kept. The app is woken when an event arrives in an empty outbox.
+- An `EngineError` without a file means the load has stopped.
+
+Planned:
+
+- `SetFilters` changes which lines are shown and starts a new run. `SetStyles` changes colors or order only.
+- `Session` holds the latest filter set in memory, and `OpenFiles` and `StartStream` use it. The engine never stores filters.
+- `Search` has a search number, as loads have run numbers. `FetchRows` will also name a view: the log or the search results.
+- `SaveStream` copies the captured stream. It is not filtered.
 
 ### 4.2 Loading
 
-> Loading has been redesigned: see [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md). Files are no longer loaded 4 at a time, rows are only appended, and the viewed file is not loaded first.
+The detail is in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
 
-- **Files are read with `read()` in 4 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block always ends on a line boundary. A line longer than a block is still read whole.
-- **4 workers, one file each** (configurable). A very large single file would need splitting into ranges, which is not designed.
-- **Results are sent after every block**, and the file being viewed is loaded first.
+- **Files are read with `read()` in 4 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block ends on a line boundary. A line longer than a block is still read whole.
+- **One block is read at a time, in file order, and each block is parsed by one worker.** Blocks are added in the order they were read, so rows are only ever appended.
 - A session is an ordered list of **segments** (files). `LineId` is `(segment, line within segment)`, and rows are ordered by segment, then line.
-- Files finish out of order, so the view stays pinned to a `LineId` while rows appear above it.
-- The global line number is shown once all earlier files are loaded.
-- Each block produces one `FilteredBlock`, which never changes after it is published. `RowMap` holds them as `std::shared_ptr<const FilteredBlock>`, so a reader can copy the map while the load adds to it.
+- Each block produces one `FilteredBlock`, which never changes once it is added. `RowMap` holds them as `std::shared_ptr<const FilteredBlock>`, and a row read keeps the ones it needs alive.
 - The log text itself is never kept in memory.
 - `LineIndex` is built per block and stores the offset of every 64th line. Reaching a line means reading from the nearest one and skipping at most 63 lines. `locate` returns where that group starts and ends, so it can be read in one call.
 
@@ -923,30 +953,33 @@ row -> file (per-file counts) -> block (running totals) -> line (set bits)
 
 Everything before the read is in memory.
 
-- **Row reads take priority over loading and search.** Workers check a flag between blocks and wait while a fetch is running (`std::atomic::wait`).
-- Rows in the same group share one read. Recently read groups are cached, and one screen is read ahead.
+- **Row reads take priority over loading.** They are high-priority tasks, so one waits only for a worker to finish its current task.
+- One row read runs at a time per engine, and the newest request waits.
+- Rows in the same 64-line group share one read.
+- Nothing is cached or read ahead, and the files are opened for each fetch.
 - Rows are read from the original files. **Later, if measurements justify it,** matches may also be written to a temporary file while they are sparse (starting guess: under 5% of a file's lines), so scattered rows become adjacent.
 
 ### 4.7 Threads and cancellation
 
-> A newer proposal replaces parts of this section: see [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
+| Thread | Count | Does |
+|---|---|---|
+| UI | 1, the app's own | runs the app loop, only posts requests and drains events |
+| Session (`LooperThread`) | 1 per engine | handles requests and worker results, one at a time. Sole owner of a run's state |
+| Pool | 4 by default, shared between engines | one block read, parsing, row reads. Later search and saving |
+| Ingest (planned) | 1 per stream | reads ADB bytes, appends them to the spool, reports new data |
 
-| Thread | Role |
-|---|---|
-| UI | Runs the app loop. Only posts requests and drains events. |
-| Session | Sole owner of session state. Takes requests, merges worker results. |
-| Load, search and save workers | Process blocks. Share nothing that changes. |
-| Row fetch | Reads and parses the rows on screen. |
-| Ingest (per stream) | Reads ADB bytes, appends them to the spool, reports new data. |
-
-- Cancellation uses `std::stop_token`, checked between blocks. All workers are told to stop before any is joined.
-- A read already in progress cannot be interrupted, so the UI thread never waits for a worker.
-- Threading sits behind `Executor`, so tests can run on one thread.
+- **A replaced run is not stopped but detached:** its events and further tasks go to objects that drop them. Work already queued or running finishes and is wasted, at most one block per read buffer.
+- Tasks never wait for each other, so the pool cannot deadlock.
+- The only locked objects are the looper's queue, the pool's queues and the event outbox.
+- Tasks keep their engine's `Looper` alive, so closing one engine is safe while the pool runs on.
+- A read already in progress cannot be interrupted, and the UI thread never waits for one.
+- Threading sits behind `Executor` and `Looper`, so tests can run everything on one thread.
 
 ### 4.8 Live streaming
 
 - Incoming bytes are appended to temporary files (the spool) and processed like file blocks.
-- The spool is split into segments of 100 MB, cut at line boundaries, so a reload runs on all workers as it does for opened files. Saving joins them into one file.
+- **Only whole lines are appended.** The unfinished end of what arrived is held until its newline comes, and written as it is only when the stream stops. Otherwise a half-received line would be read as a complete one.
+- The spool is split into segments of 100 MB, cut at line boundaries, like opened files. Saving joins them into one file.
 - **(proposed)** Nothing is dropped, so that Save always writes the whole capture. If the disk fills up, the stream stops with a message and what was captured stays.
 - The spool is deleted when the session is closed or replaced, and on quit. A running save finishes before a close or replace deletes it.
 - **(proposed)** On desktop, speak the ADB server's socket protocol instead of parsing the output of an `adb` child process. It gives device tracking directly and can later serve shell and scrcpy. `adb` must still be installed to start the server.
@@ -983,7 +1016,7 @@ draw the frame
 
 - The UI never reads the disk. The position moves at once, and rows not yet received are drawn as placeholders.
 - The newest request wins. A fling does not queue the positions it passed.
-- A few screens around the position are cached.
+- The UI asks for more than the screen, such as a page above and below, so most scrolling uses rows it already holds. The engine caches nothing.
 - The scrollbar range is frozen while dragging.
 - On a 1,000 pixel scrollbar with 75 million rows, one pixel is 75,000 rows, so wheel, keyboard, go to line and search results are needed for fine movement.
 
@@ -1024,12 +1057,19 @@ class Provider<ports::FileSystem> {
   static std::unique_ptr<ports::FileSystem> create();
 };
 
+// The concrete pool, because the app has to shut it down.
+template <>
+class Provider<platform::ThreadPool> {
+ public:
+  static std::unique_ptr<platform::ThreadPool> create();
+};
+
 template <>
 class Provider<logcat::Session> {
  public:
-  static std::unique_ptr<logcat::Session> create(const logcat::Ports i_ports,
-                                                 logcat::InputManager& i_input,
-                                                 std::function<void()> i_wake);
+  static std::unique_ptr<logcat::Session> create(
+      const logcat::Ports i_ports, std::shared_ptr<logcat::Looper> i_looper,
+      std::function<void()> i_wake);
 };
 // ...one specialization per service
 ```
@@ -1059,30 +1099,34 @@ int main(const int argc, const char* const argv[]) {
   // 2. Platform services
   const auto files = Provider<ports::FileSystem>::create();
   const auto spool = Provider<ports::SpoolStore>::create(config);
-  const auto executor = Provider<ports::Executor>::create();
+  const auto pool = Provider<platform::ThreadPool>::create();
 
   // 3. Window and renderer
   const auto window = Provider<Window>::create(config);
 
   // 4. Shared services
   const auto adb = Provider<adb::Client>::create();
-  const auto devices = Provider<ports::DeviceService>::create(*adb, *executor);
+  const auto devices = Provider<ports::DeviceService>::create(*adb, *pool);
 
-  // 5. Features
-  const auto input = Provider<logcat::InputManager>::create();
+  // 5. Features, one set per panel
+  const auto looper = std::make_shared<logcat::Looper>();
   const auto session = Provider<logcat::Session>::create(
-      logcat::Ports{*files, *spool, *devices, *executor}, *input,
-      window->waker());
+      logcat::Ports{*files, *spool, *devices, *pool}, looper, window->waker());
+  const auto input = Provider<logcat::InputManager>::create(*looper);
+  logcat::LooperThread thread(*looper, *session);
   logcat::Runtime runtime(*input, *session);
 
   // 6. Run, then shut down
+  thread.start();
   while (window->frame(runtime)) {
   }
-  session->shutdown();
+  thread.shutdown();
+  pool->shutdown();
 }  // objects are destroyed in reverse order
 ```
 
-- Services are created through providers. Plain objects, such as `Config` and `Runtime`, are constructed directly.
+- Services are created through providers. Plain objects, such as `Config`, `Looper`, `LooperThread` and `Runtime`, are constructed directly.
+- Each panel with its own filters has its own engine. Engines share the file system and the pool.
 - Anything that owns threads has an explicit `shutdown()`. Destructors are a backstop only.
 - A missing `adb` does not stop startup. File viewing works, and the device list shows the error.
 - Startup never blocks the UI on `adb`.
@@ -1095,7 +1139,7 @@ int main(const int argc, const char* const argv[]) {
 | Creating and handing over ownership | `std::unique_ptr<T>` |
 | Using something owned elsewhere | `T&` |
 | Same, but it may be absent | `T*` |
-| Lifetime really shared, such as data that workers still read | `std::shared_ptr<T>`, rarely |
+| Lifetime really shared: a `Looper` and a `Run` that tasks keep alive, a `FilteredBlock` that a row read needs | `std::shared_ptr<T>`, rarely |
 
 | Situation | Use | Examples |
 |---|---|---|
@@ -1105,7 +1149,7 @@ int main(const int argc, const char* const argv[]) {
 
 - Check a `std::expected` before using `*` or `->`: on an error they are undefined behaviour. `.value()` throws instead.
 - `std::expected` does not catch exceptions. Code that must turn one into an error value catches it explicitly.
-- **No exception may leave `main` or a thread's function.** `main` catches everything. Each task on a worker thread catches its own and reports `EngineError`, because an escaping exception calls `std::terminate`.
+- **No exception may leave `main` or a thread's function**, because an escaping one calls `std::terminate`. `main` catches everything. `Task::run` and `Handler::handle` are `noexcept`: a task posts its failure as a result, and `Session` reports it as `EngineError`.
 
 ## 8. Files and folders: roles and responsibilities
 
@@ -1117,7 +1161,7 @@ int main(const int argc, const char* const argv[]) {
 | `cmake/` | shared build rules |
 | `modules/` | all reusable code, one library per folder |
 | `apps/` | executables: providers and `main`, kept thin |
-| `tests/` | tests, mirroring `modules/` |
+| `tests/` | tests, mirroring `modules/`, with integration and boundary tests beside them |
 | `bench/` (planned) | benchmarks |
 | `tools/` (planned) | developer tools, such as the test log generator |
 | `assets/` (planned) | fonts, icons |
@@ -1215,6 +1259,7 @@ modules/logcat/engine/
 | `apps/desktop/` | desktop viewer: also `ProviderMacos.cpp`, `ProviderWindows.cpp` | M3 |
 | `apps/web/` | web viewer | M6 |
 | `tests/<module>/` | unit tests, one executable per module | exists |
+| `tests/integration/` | the engine on its own thread, with the real pool and files | exists |
 | `tests/data/` | small sample logs | exists |
 | `tests/boundaries/` | checks that forbidden code fails to compile | exists |
 
@@ -1255,7 +1300,20 @@ Taken on 2026-11-29 on an Apple M4 (macOS 26.5, 24 GB), with 2 GB of synthetic l
 
 Reading through `std::ifstream` and finding newlines with `std::ranges::find` are both slower than they could be. Neither limits the load yet, since parsing is slower than both.
 
-### 9.3 Estimates
+### 9.3 Fetching rows
+
+Taken on 2026-11-30 on the same machine, with a throwaway program that did a fetch's steps with the real classes, before `Run` could fetch: find the rows, hand a task to the pool, open the file and read, post back. Rows at random places in a 900 MB file in the file cache.
+
+| Rows | Median | 99th percentile |
+|---|---|---|
+| 60 | 0.15 to 0.17 ms | 0.36 ms |
+| 200 | 0.29 to 0.39 ms | 0.75 to 0.81 ms |
+| 1,000 | 0.89 to 1.05 ms | 1.3 to 1.5 ms |
+| 60, while all 4 workers parse | 1.0 ms | 1.7 to 2.0 ms |
+
+A raw 16 KB read from the SSD, about what 60 adjacent rows need, took 0.15 ms (median) and 0.7 ms (99th percentile).
+
+### 9.4 Estimates
 
 - 10 GB with heavy text filters: 3 to 5 s with 4 workers. Not measured.
 - For about 75 million lines (10 GB), line offsets, visible bits and search hits each take about 9.4 MB.
@@ -1263,6 +1321,7 @@ Reading through `std::ifstream` and finding newlines with `std::ranges::find` ar
 ## 10. Toolchain
 
 - C++23, CMake with Ninja presets. Dependencies come through `FetchContent`, pinned by version and archive hash.
+- `std::move_only_function` is missing from Apple Clang 17, Homebrew Clang 23 and Emscripten 6.0.6, so work is posted as `Task` objects.
 - Checked by compiling on macOS with Apple Clang 17 and Emscripten 6.0.6: `std::print`, `std::expected`, ranges and `std::jthread` compile. `<stacktrace>` is missing from both; a library such as cpptrace can replace it if wanted. Windows has not been checked.
 - **(proposed)** Regex: PCRE2 behind `TextMatcher` (`std::regex` is too slow for this volume), with a match limit and a fast path for plain substrings. Its JIT is not available on WASM. Regex speed is unmeasured.
 - SIMD: plain C++ first. Per-CPU versions (NEON, SSE2, WASM SIMD128) are added only where a benchmark justifies them, behind the same interface, one source file per instruction set chosen by CMake. Each is tested against the plain version, also under AddressSanitizer. Plain-text search and line indexing are the candidates.

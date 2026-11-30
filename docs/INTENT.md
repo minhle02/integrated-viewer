@@ -100,6 +100,7 @@ Evaluation order, for enabled filters:
 
 - Lines can be bookmarked.
 - The UI client manages filters and bookmarks, including any storing of them. The engine only applies the filters it is given, and knows nothing about bookmarks.
+- A panel has one set of filters. Another panel with other filters has its own engine.
 
 ## 6. Performance targets (proposed)
 
@@ -113,5 +114,4 @@ Evaluation order, for enabled filters:
 
 ## 7. Open questions
 
-1. Must two panels show the same logs with different filters at the same time? The design currently has one filter set per session.
-2. What rate does a real device stream at over ADB?
+1. What rate does a real device stream at over ADB?

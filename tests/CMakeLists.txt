@@ -37,6 +37,11 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/SessionTest.cpp
   DEPS iv_logcat_engine)
 
+# Across modules: the engine on its own thread, with the real platform.
+iv_add_test(iv_integration_tests
+  SOURCES integration/SessionThreadsTest.cpp
+  DEPS iv_logcat_engine iv_platform)
+
 # End to end: providers, platform, engine and core together. Runs the tool and
 # checks its exit code, output and error output. i_files are separated by '|'.
 function(iv_add_cli_test name i_files code output error)

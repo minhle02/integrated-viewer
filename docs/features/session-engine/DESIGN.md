@@ -1,8 +1,8 @@
 # Session engine: design
 
-How `Session` loads files while still taking requests (ROADMAP task 1.5). The wider design is in [../../DESIGN.md](../../DESIGN.md). Where the two differ on threading or loading, **this file is the newer one**.
+How `Session` loads files while still taking requests (ROADMAP task 1.5). This file has the detail of threading, loading and fetching. The wider design is in [../../DESIGN.md](../../DESIGN.md).
 
-**State:** loading and fetching rows are built. `SetFilters` arrives with filters (M2).
+**State:** built (task 1.5), loading and fetching rows. `SetFilters` arrives with filters (M2).
 
 ## 1. The idea
 
@@ -388,7 +388,7 @@ void Run::on(BlockParsed i_result) {
 - An exception in a task, in practice out of memory, ends the whole load (`LoadFailed`). Leaving one block out would make every later line number wrong.
 - A new run publishes a row count of 0 at once, so the UI learns its number.
 - A finished load frees its read buffers.
-- A failed load drops its further tasks but keeps publishing, and the rows loaded so far stay. It never reports `LoadFinished`. Its `EngineError` names no file.
+- A failed load drops its further tasks but keeps publishing, and the rows loaded so far stay. When a task failed, it never reports `LoadFinished`. Its `EngineError` names no file.
 - The tasks (`ReadTask`, `ParseTask`) run on worker threads and never call into their `Run`: they only carry it back with their result.
 - Every task posts exactly one result, also when it fails. A lost result would hold back all the blocks after it.
 - Files load strictly in order. A file cannot be loaded first because the user is looking for it.
@@ -469,15 +469,24 @@ Measured on the Apple M4 from the SSD, bypassing the file cache, with synthetic 
 
 ## 7. To measure in task 1.6
 
-- The same figures with the project's own `StdFileSystem` and the real classes.
+- The load figures of section 6 with the project's own `StdFileSystem` and the real classes.
 - The handover through the looper between reading and parsing.
-- How long a row fetch takes during a load.
+- Row fetches through `Run` itself, idle and during a load. A trial of the same steps is in [../../DESIGN.md](../../DESIGN.md), section 9.3.
 - The best pool size and number of buffers, again once filters add work (M2).
+- With filters (M2): fetching a screen of rows that are far apart. Estimated up to about 9 ms from the SSD for 60 rows, not measured. Reading them on several workers would help.
 
-## 8. Changes to code already built
+## 8. Without threads, and the web
 
-| Code | Change |
-|---|---|
-| `BlockReader` | fills a buffer given to it, since several blocks are alive at once |
-| `BlockProcessor` | none: the first line number is set afterwards |
-| `RowMap` | none |
+`Session` creates no thread, and no task waits for another, so the engine also runs without threads. The app then calls `loopOnce` and runs one waiting task, a few times per frame, as the tests do.
+
+- A task is then the longest the app waits: about 4 ms for a 4 MB block natively, worked out from 1.0 GB/s. WASM is likely slower, and unmeasured.
+- Loading gets only part of each frame, so it takes longer.
+
+**Known risk: reading files in a browser.** `ByteSource::read` returns the bytes at once, but a browser's main thread can only read a user's file asynchronously. Loading everything into memory first is not possible for 10 GB. Either:
+
+| Option | What changes | Cost |
+|---|---|---|
+| Asynchronous reads | the result is posted when the data arrives, which fits the message loop | `ByteSource` changes, for blocks and rows |
+| The engine in one Web Worker, where reading at once is allowed | `ByteSource` stays | without shared memory, requests and events are copied between the UI and the worker |
+
+With pthreads neither is needed, but the page must be served with cross-origin isolation headers. To decide in M6.

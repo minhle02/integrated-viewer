@@ -9,7 +9,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 | Milestone | Delivers | State |
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
-| [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | in progress (tasks 1.1 to 1.4 of 6 done) |
+| [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | in progress (tasks 1.1 to 1.4 of 6 done, 1.5 in review) |
 | [M2](#m2-filters-and-search) | Filters and search | |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
@@ -86,8 +86,8 @@ On top of its own list, a milestone is done only when:
 | 1.2 | `LineIndex` | empty input, with and without a final newline, lines 0, 63, 64 and 128, chunks of 1, 7 and 1000 bytes, every line of a few hundred with different lengths | done |
 | 1.3 | `BlockReader` | line across a block boundary, line longer than a block, no final newline, `\r\n`, empty file, short reads, read error | done |
 | 1.4 | `BlockProcessor`, `FilteredBlock`, `LineBits`, `RowMap`, `LineId`, `Row` | several files in order, lines that do not parse are hidden but numbered, any row found across blocks and files | done |
-| 1.5 | `InputManager`, `Session`, `Executor`, the requests `OpenFiles`, `FetchRows`, `CloseSession` and their events | replaced requests, run numbers, close and shutdown during a load, rows fetched during a load, missing file | next |
-| 1.6 | Log generator in `tools/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | |
+| 1.5 | `InputManager`, `Session`, `Executor`, the requests `OpenFiles`, `FetchRows`, `CloseSession` and their events | replaced requests, run numbers, close and shutdown during a load, rows fetched during a load, missing file | built, in review |
+| 1.6 | Log generator in `tools/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | next |
 
 The skeleton `Engine` and `LineCounter` have been removed.
 
@@ -104,9 +104,7 @@ The skeleton `Engine` and `LineCounter` have been removed.
 - Results compared with a simple reference that reads the whole file at once, on small generated logs.
 - Benchmark: load time, time to first rows, peak memory, and time to fetch scattered rows.
 
-**Last check (2026-11-29, tasks 1.1 to 1.4):** 44 of 44 tests pass with all four presets, `format-check` and `tidy` are clean.
-
-**Decide before task 1.5:** must two panels show the same logs with different filters? It shapes `Session`.
+**Last check (2026-11-30, tasks 1.1 to 1.5):** 96 of 96 tests pass with all four presets, `format-check` and `tidy` are clean.
 
 ## M2: Filters and search
 
@@ -200,7 +198,7 @@ The skeleton `Engine` and `LineCounter` have been removed.
 
 - `adb` client, `SocketTransport`, `AdbDeviceService`.
 - `ByteSink`, `SpoolStore`, `TempSpoolStore`.
-- Ingest, the requests `StartStream` and `StopStream`, device selection, pause and resume.
+- Ingest, writing only whole lines to temporary storage, the requests `StartStream` and `StopStream`, device selection, pause and resume.
 
 **Done when:**
 
@@ -213,6 +211,7 @@ The skeleton `Engine` and `LineCounter` have been removed.
 
 - ADB protocol tests over a fake transport, including cut-off and invalid replies.
 - A fake device that replays generated logs at a set rate. Captured bytes must equal sent bytes.
+- A fake device that sends lines in pieces. No half line is ever shown.
 - A fake sink that reports a full disk.
 - Filter change, search and stop during a stream, under TSan.
 - Manual, with your device: unplug it, restart the ADB server, run a long capture.
@@ -272,6 +271,7 @@ Android itself can discard lines before ADB delivers them. That loss is outside 
 
 **Decide before starting:**
 
+- **Reading files.** `ByteSource` returns bytes at once, which a browser's main thread cannot do. Without threads, either reads become asynchronous or the engine runs in a Web Worker.
 - Threads in a browser need the page to be served with cross-origin isolation headers. Where will it be hosted?
 - Whether the web build also needs streaming, which no milestone covers.
 
