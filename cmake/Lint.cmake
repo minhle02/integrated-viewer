@@ -5,11 +5,13 @@ find_program(IV_CLANG_TIDY clang-tidy HINTS /opt/homebrew/opt/llvm/bin /usr/loca
 file(GLOB_RECURSE IV_HEADERS CONFIGURE_DEPENDS
   "${PROJECT_SOURCE_DIR}/modules/*.h"
   "${PROJECT_SOURCE_DIR}/apps/*.h"
-  "${PROJECT_SOURCE_DIR}/tests/*.h")
+  "${PROJECT_SOURCE_DIR}/tests/*.h"
+  "${PROJECT_SOURCE_DIR}/bench/*.h")
 file(GLOB_RECURSE IV_SOURCES CONFIGURE_DEPENDS
   "${PROJECT_SOURCE_DIR}/modules/*.cpp"
   "${PROJECT_SOURCE_DIR}/apps/*.cpp"
-  "${PROJECT_SOURCE_DIR}/tests/*.cpp")
+  "${PROJECT_SOURCE_DIR}/tests/*.cpp"
+  "${PROJECT_SOURCE_DIR}/bench/*.cpp")
 
 if(IV_CLANG_FORMAT)
   add_custom_target(format

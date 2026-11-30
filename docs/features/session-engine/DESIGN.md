@@ -467,13 +467,14 @@ Measured on the Apple M4 from the SSD, bypassing the file cache, with synthetic 
 | 1 reader ahead, 4 parse parts of one block | 3.1 GB/s | 3.1 GB/s |
 | **1 reader, one block per worker, 3 workers** | **3.1 GB/s** | **3.1 GB/s** |
 
-## 7. To measure in task 1.6
+## 7. Measured in task 1.6, and what is left
 
-- The load figures of section 6 with the project's own `StdFileSystem` and the real classes.
-- The handover through the looper between reading and parsing.
-- Row fetches through `Run` itself, idle and during a load. A trial of the same steps is in [../../DESIGN.md](../../DESIGN.md), section 9.3.
-- The best pool size and number of buffers, again once filters add work (M2).
-- With filters (M2): fetching a screen of rows that are far apart. Estimated up to about 9 ms from the SSD for 60 rows, not measured. Reading them on several workers would help.
+With the real classes, 10.74 GB loads from the SSD in 3.6 s with 4 workers. The figures, and a comparison of worker counts, buffer counts and block sizes, are in [../../DESIGN.md](../../DESIGN.md), section 9.4.
+
+Left for filters (M2):
+
+- Choosing the pool size, number of buffers and block size again, since filters add work. 1 MB blocks already look as good as 4 MB.
+- Fetching a screen of rows that are far apart. Estimated up to about 9 ms from the SSD for 60 rows, not measured. Reading them on several workers would help.
 
 ## 8. Without threads, and the web
 

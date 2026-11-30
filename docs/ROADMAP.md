@@ -9,7 +9,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 | Milestone | Delivers | State |
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
-| [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | in progress (tasks 1.1 to 1.4 of 6 done, 1.5 in review) |
+| [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | built, in review (1.1 to 1.5 done, 1.6 in review) |
 | [M2](#m2-filters-and-search) | Filters and search | |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
@@ -47,7 +47,7 @@ On top of its own list, a milestone is done only when:
 
 - Release build, on the Apple M4 used for DESIGN.md section 9, with logs from the generator (from M1).
 - Memory is the peak memory footprint reported by `/usr/bin/time -l`. It leaves out the system's file cache.
-- Load time is reported twice: with the files already cached, and after `sudo purge`, which you would run. The target applies to the second.
+- Load time is reported twice: with the files already cached, and after dropping them from the cache with `scripts/evict_cache.py`. The target applies to the second.
 
 ## M0: Project skeleton
 
@@ -86,16 +86,18 @@ On top of its own list, a milestone is done only when:
 | 1.2 | `LineIndex` | empty input, with and without a final newline, lines 0, 63, 64 and 128, chunks of 1, 7 and 1000 bytes, every line of a few hundred with different lengths | done |
 | 1.3 | `BlockReader` | line across a block boundary, line longer than a block, no final newline, `\r\n`, empty file, short reads, read error | done |
 | 1.4 | `BlockProcessor`, `FilteredBlock`, `LineBits`, `RowMap`, `LineId`, `Row` | several files in order, lines that do not parse are hidden but numbered, any row found across blocks and files | done |
-| 1.5 | `InputManager`, `Session`, `Executor`, the requests `OpenFiles`, `FetchRows`, `CloseSession` and their events | replaced requests, run numbers, close and shutdown during a load, rows fetched during a load, missing file | built, in review |
-| 1.6 | Log generator in `tools/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | next |
+| 1.5 | `InputManager`, `Session`, `Executor`, the requests `OpenFiles`, `FetchRows`, `CloseSession` and their events | replaced requests, run numbers, close and shutdown during a load, rows fetched during a load, missing file | done |
+| 1.6 | Log generator in `scripts/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | built, in review |
 
 The skeleton `Engine` and `LineCounter` have been removed.
 
 **Done when:**
 
-- [ ] The command-line tool opens 10 GB, and its line count matches the generator's.
-- [ ] Any requested line is returned with the right content.
-- [ ] The three targets above are measured and met, or a miss is explained and agreed.
+- [x] The command-line tool opens 10 GB, and its line count matches the generator's.
+- [x] Any requested line is returned with the right content.
+- [x] The three targets above are measured and met, or a miss is explained and agreed.
+
+Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded in 3.6 s from the SSD, 45 MB of memory.
 
 **Test plan:**
 
@@ -104,7 +106,7 @@ The skeleton `Engine` and `LineCounter` have been removed.
 - Results compared with a simple reference that reads the whole file at once, on small generated logs.
 - Benchmark: load time, time to first rows, peak memory, and time to fetch scattered rows.
 
-**Last check (2026-11-30, tasks 1.1 to 1.5):** 96 of 96 tests pass with all four presets, `format-check` and `tidy` are clean.
+**Last check (2026-11-30, tasks 1.1 to 1.6):** 104 of 104 tests pass with all four presets, the 13 script tests pass, `format-check` and `tidy` are clean.
 
 ## M2: Filters and search
 

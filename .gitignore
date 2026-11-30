@@ -6,3 +6,8 @@ compile_commands.json
 # Tools and OS
 .cache/
 .DS_Store
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/

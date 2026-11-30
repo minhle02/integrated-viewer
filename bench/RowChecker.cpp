@@ -1,0 +1,61 @@
+#include "RowChecker.h"
+
+#include <charconv>
+#include <cstddef>
+#include <format>
+#include <memory>
+#include <string>
+#include <system_error>
+
+namespace iv::bench {
+namespace {
+
+// In the order of LogLevel.
+constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
+constexpr uint32_t CRC_POLYNOMIAL = 0xEDB88320U;
+
+}  // namespace
+
+bool RowChecker::isRight(const logcat::Row& i_row) {
+  const std::string_view message = i_row.message;
+  const size_t marker = message.rfind(" @");
+  const size_t hash = message.rfind('#');
+  if (marker == std::string_view::npos || hash == std::string_view::npos ||
+      hash < marker) {
+    return false;
+  }
+
+  const std::string place =
+      std::format("{}:{}", i_row.id.segment, i_row.id.line);
+  if (message.substr(marker + 2U, hash - marker - 2U) != place) {
+    return false;
+  }
+
+  const std::string_view digits = message.substr(hash + 1U);
+  const char* const begin = std::to_address(digits.begin());
+  const char* const end = std::to_address(digits.end());
+  uint32_t expected = 0U;
+  const auto [stop, error] = std::from_chars(begin, end, expected, 16);
+  if (error != std::errc{} || stop != end) {
+    return false;
+  }
+
+  const std::string fields =
+      std::format("{}|{}|{}|{}|{}|", i_row.time, i_row.pid, i_row.tid,
+                  LEVEL_LETTERS[i_row.level], i_row.tag);
+  return addToCrc(addToCrc(0U, fields), message.substr(0U, marker)) == expected;
+}
+
+uint32_t RowChecker::addToCrc(const uint32_t i_crc,
+                              const std::string_view i_text) {
+  uint32_t crc = ~i_crc;
+  for (const char character : i_text) {
+    crc ^= static_cast<uint8_t>(character);
+    for (uint32_t bit = 0U; bit < 8U; ++bit) {
+      crc = (crc >> 1U) ^ ((crc & 1U) != 0U ? CRC_POLYNOMIAL : 0U);
+    }
+  }
+  return ~crc;
+}
+
+}  // namespace iv::bench

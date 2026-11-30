@@ -1,0 +1,22 @@
+{
+ "seed": 1,
+ "lineLength": 135,
+ "year": false,
+ "files": [
+  {
+   "name": "000.log",
+   "lines": 26,
+   "rows": 25,
+   "bytes": 3141
+  },
+  {
+   "name": "001.log",
+   "lines": 24,
+   "rows": 23,
+   "bytes": 3051
+  }
+ ],
+ "lines": 50,
+ "rows": 48,
+ "bytes": 6192
+}

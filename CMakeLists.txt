@@ -24,6 +24,7 @@ add_subdirectory(modules/platform)
 add_subdirectory(modules/logcat/core)
 add_subdirectory(modules/logcat/engine)
 add_subdirectory(apps/cli)
+add_subdirectory(bench)
 
 if(BUILD_TESTING)
   include(Dependencies)

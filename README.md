@@ -31,10 +31,27 @@ Other presets: `macos-release`, `macos-asan`, `macos-tsan`. The `windows-*` pres
 
 The two sanitizer presets need Homebrew LLVM (`brew install llvm`): Apple Clang 17's sanitizer runtimes hang or crash on macOS 26.
 
-Try the command-line tool, which loads log files, oldest first, and counts their lines and rows:
+Try the command-line tool. It loads log files, oldest first, counts their lines and rows, and can print some rows. A row is a line that parses, and rows are numbered from 0:
 
 ```sh
 build/macos-debug/apps/cli/iv_cli tests/data/Sample.log
+build/macos-debug/apps/cli/iv_cli --rows 1 2 tests/data/Sample.log
+```
+
+Test logs and the Python scripts, using [uv](https://docs.astral.sh/uv/):
+
+```sh
+uv run scripts/log_gen.py build/logs --size 10G --files 100   # a new or empty folder
+uv run scripts/evict_cache.py build/logs                      # macOS: next read is from the disk
+uv run pytest                                                 # tests of the scripts
+```
+
+Benchmark a load, in a release build. It checks the counts and every row it fetches:
+
+```sh
+cmake --preset macos-release && cmake --build --preset macos-release
+uv run scripts/evict_cache.py build/logs                      # so the load reads the disk
+/usr/bin/time -l build/macos-release/bench/iv_bench build/logs  # time -l reports peak memory
 ```
 
 Code checks, using `clang-format` and `clang-tidy` (`brew install llvm`):

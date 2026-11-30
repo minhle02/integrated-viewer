@@ -1,0 +1,26 @@
+--------- beginning of main
+11-29 00:00:00.001  16320 16329 I WindowManager: for closed stop socket state @0:1#d9cbf76e
+11-29 00:00:00.002   7354  7354 D zygote64: service uid result=OK took timeout buffer closed socket ms changed code=-1 com.example.app to retry ms t @0:2#17d14852
+11-29 00:00:00.003   6796  6833 I System.err: layer code=-1 surface faile @0:3#c66c8214
+11-29 00:00:00.004  19539 19543 V PackageManager: stop retry start request failed error: to ui @0:4#7c51b749
+11-29 00:00:00.005   9210  9248 D zygote64: request retry binder state window uid binder stop code=-1 binder closed frame to changed surface buffer sock @0:5#ab27acb0
+11-29 00:00:00.006  20271 20301 V PackageManager: stop 0x7f0a proc for to binder com.example.app result=OK to 0x7f0a layer service 0x7f0a b @0:6#9ecbba77
+11-29 00:00:00.007  18073 18108 D chatty  : 0x7f0a error: closed service for stop result=OK surface 0x7f0a error: connection u @0:7#85f8d588
+11-29 00:00:00.008  14918 14920 I ConnectivityService: start result=OK for com.example.app binder request to @0:8#378304d7
+11-29 00:00:00.009  10031 10044 D InputDispatcher: binder frame layer to code=-1 service window s @0:9#537181b6
+11-29 00:00:00.010  27816 27849 D ActivityManager: uid request frame service @0:10#ea4de178
+11-29 00:00:00.011  18948 18974 V System.err: buffer window code=-1 service request took window took window took window e @0:11#580fecb8
+11-29 00:00:00.012  12337 12361 E CameraService: timeout closed 0x7f0a uid @0:12#47c5b9d9
+11-29 00:00:00.013  20677 20680 F PackageManager: for com.example.app to error: ms closed frame to state connection proc window connection closed timeout @0:13#4c2d1db4
+11-29 00:00:00.014   6275  6305 I WindowManager: connection stop ms failed stop @0:14#673b4128
+11-29 00:00:00.015   2030  2053 D CameraService: changed took binder layer to for proc failed e @0:15#53188947
+11-29 00:00:00.016  19855 19890 I SurfaceFlinger: proc layer stop for timeout to frame to retry state request for too @0:16#7663aab4
+11-29 00:00:00.017  14368 14382 D PackageManager: com.example.app com.example.app buffer surface error: proc layer error: state retry to result=O @0:17#1ba7e03a
+11-29 00:00:00.018   2001  2017 I art     : ms timeout error: retry fo @0:18#949a2d5d
+11-29 00:00:00.019  12797 12817 V AudioFlinger: for stop layer code=-1 timeout window binder result=OK for request to service binder sta @0:19#101320bd
+11-29 00:00:00.020   8920  8920 I CameraService: 0x7f0a window error: stop surface for layer stop result=OK connection uid connection stop to closed @0:20#b167a83f
+11-29 00:00:00.021  17851 17857 I AudioFlinger: state failed code=-1 connection layer service took socket uid buffer c @0:21#8adbae69
+11-29 00:00:00.022  17624 17661 D WindowManager: took window buffer retry 0x7f0a @0:22#e9183ce9
+11-29 00:00:00.023  16223 16247 W AudioFlinger: frame request closed for ti @0:23#f81383ee
+11-29 00:00:00.024  21518 21526 D WindowManager: proc layer to result=OK result @0:24#e48eeb7e
+11-29 00:00:00.025   7282  7297 V SurfaceFlinger: failed failed window ms frame proc to state start frame to binder 0x7f0a state retry result= @0:25#96b8de46

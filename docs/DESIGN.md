@@ -1162,8 +1162,8 @@ int main(const int argc, const char* const argv[]) {
 | `modules/` | all reusable code, one library per folder |
 | `apps/` | executables: providers and `main`, kept thin |
 | `tests/` | tests, mirroring `modules/`, with integration and boundary tests beside them |
-| `bench/` (planned) | benchmarks |
-| `tools/` (planned) | developer tools, such as the test log generator |
+| `bench/` | `iv_bench`: times a load of generated logs and row fetches, and checks the rows |
+| `scripts/` | Python developer tools: the test log generator, and dropping files from the cache before a benchmark. `pyproject.toml` and `uv.lock` pin their environment |
 | `assets/` (planned) | fonts, icons |
 | `docs/` | `INTENT.md`, `DESIGN.md`, `ROADMAP.md`, and `references/` (local only, ignored by git) |
 | `README.md`, `STYLE.md` | how to build, and the code style |
@@ -1260,7 +1260,7 @@ modules/logcat/engine/
 | `apps/web/` | web viewer | M6 |
 | `tests/<module>/` | unit tests, one executable per module | exists |
 | `tests/integration/` | the engine on its own thread, with the real pool and files | exists |
-| `tests/data/` | small sample logs | exists |
+| `tests/data/` | small sample logs, and a few kilobytes from the log generator | exists |
 | `tests/boundaries/` | checks that forbidden code fails to compile | exists |
 
 ## 9. Performance
@@ -1313,10 +1313,63 @@ Taken on 2026-11-30 on the same machine, with a throwaway program that did a fet
 
 A raw 16 KB read from the SSD, about what 60 adjacent rows need, took 0.15 ms (median) and 0.7 ms (99th percentile).
 
-### 9.4 Estimates
+### 9.4 Loading 10 GB (milestone M1)
 
-- 10 GB with heavy text filters: 3 to 5 s with 4 workers. Not measured.
-- For about 75 million lines (10 GB), line offsets, visible bits and search hits each take about 9.4 MB.
+Taken on 2026-11-30 on the same machine with `bench/iv_bench`, release build, mains power: 10.74 GB (10 GiB) in 100 files from `scripts/log_gen.py`, 80.5 million lines of 133 bytes on average. "From the SSD" means the files were dropped from the cache with `scripts/evict_cache.py` first. Default settings: 4 workers, 5 buffers, 4 MB blocks. While loading, 60 rows at a random place were fetched about every 16 ms. Three runs each.
+
+| What | Target | From the SSD | Already cached |
+|---|---|---|---|
+| First rows on screen | under 1 s | 6.7 to 8.3 ms | 5.3 to 6.1 ms |
+| Whole load | under 10 s | 3.56 to 3.69 s | 3.38 to 3.43 s |
+| Peak memory footprint | under 500 MB | 45 MB | 45 MB |
+| 60 rows during the load, median / 99th percentile | within a frame or two | 0.5 to 0.6 / 1.5 to 1.7 ms | 0.5 to 0.55 / 1.9 to 3.4 ms |
+| 60 rows after the load, median / 99th percentile | | 0.06 to 0.11 / 0.11 to 0.48 ms | |
+
+- Line and row counts matched the generator's in every run, and no fetched row was wrong, including 10,000 fetches (610,000 rows) in one run.
+- `iv_cli` loaded the same 100 files in 3.77 s from the SSD, with the same counts.
+- Fetches after the load come from the cache, since the load has just read the files.
+
+Other settings, from the SSD, median of three runs:
+
+| Workers | Buffers | Block | Load | First rows | 60 rows during the load, median / p99 | Memory |
+|---|---|---|---|---|---|---|
+| **4** | **5** | **4 MB** | **3.83 s** (3.33 to 3.91) | **6.7 ms** | **0.81 / 1.88 ms** | **45 MB** |
+| 2 | 3 | 4 MB | 6.11 s | 10.4 ms | 0.81 / 3.02 ms | 36 MB |
+| 3 | 4 | 4 MB | 4.39 s | 8.9 ms | 0.80 / 2.08 ms | 41 MB |
+| 6 | 7 | 4 MB | 3.35 s | 7.8 ms | 0.21 / 0.65 ms | 49 MB |
+| 8 | 9 | 4 MB | 3.35 s | 7.8 ms | 0.22 / 0.38 ms | 49 MB |
+| 4 | 3 | 4 MB | 4.33 s | 7.9 ms | 0.20 / 0.36 ms | 36 MB |
+| 4 | 8 | 4 MB | 3.59 s | 9.1 ms | 0.85 / 1.57 ms | 49 MB |
+| 4 | 12 | 4 MB | 3.60 s | 9.4 ms | 0.86 / 1.62 ms | 49 MB |
+| 4 | 5 | 1 MB | 3.75 s | 3.5 ms | 0.24 / 0.58 ms | 30 MB |
+| 4 | 5 | 16 MB | 3.95 s | 23.3 ms | 1.33 / 6.14 ms | 107 MB |
+
+- Fewer than 5 buffers for 4 workers leaves workers idle, and more than 5 gains nothing.
+- 6 workers load about 10% faster than 4, which is close to the spread between runs. 8 gain nothing over 6.
+- 1 MB blocks load as fast as 4 MB, with sooner first rows, quicker fetches and less memory. 16 MB is worse in every way.
+- **The defaults are unchanged:** the targets are met with room to spare, and filters (M2) will change the cost of a block. Settings are to be chosen again then.
+
+**External drive.** The same data and settings on an external SSD (APFS, USB, link speed 10 Gb/s), three runs each:
+
+| What | From the external SSD | Already cached |
+|---|---|---|
+| The drive alone: reading the files one after another | 10.96 to 11.01 s (0.98 GB/s) | |
+| Whole load | **11.13 to 11.15 s** (0.96 GB/s) | 2.79 to 3.01 s |
+| First rows on screen | 11.6 to 21.3 ms | 5.3 to 5.7 ms |
+| Peak memory footprint | 36 MB | 45 MB |
+| 60 rows during the load, median / 99th percentile (rows already read, so cached) | 0.11 / 0.20 to 0.24 ms | 0.5 to 0.8 / 1.8 to 1.95 ms |
+
+- **The 10 s target is missed on this drive.** It needs 11 s just to read the files, and the load takes about 1% longer than that.
+- `iv_cli` also took 11.13 s, with the generator's line and row counts.
+- A raw read straight from the drive, 500 of each size: 16 KB took 0.55 ms (median) and 0.73 ms (99th percentile), with one read of 44 ms; 64 KB took 0.65 and 0.86 ms.
+- Cached loads vary by about 15% from one session to another (2.8 to 3.4 s), more than within a session.
+
+Not measured: Windows, a hard disk or network drive, a real device's logs, and a row fetch through the engine that must go to the disk.
+
+### 9.5 Estimates
+
+- A load with heavy text filters: not measured. Without filters it already takes about 3.5 s, so filters have about 6 s of the 10 s target. An earlier estimate of 3 to 5 s with filters is likely too low.
+- For about 80 million lines (10 GB), search hits will take about 10 MB, as visible bits do now.
 
 ## 10. Toolchain
 

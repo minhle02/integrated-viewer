@@ -43,11 +43,11 @@ iv_add_test(iv_integration_tests
   DEPS iv_logcat_engine iv_platform)
 
 # End to end: providers, platform, engine and core together. Runs the tool and
-# checks its exit code, output and error output. i_files are separated by '|'.
-function(iv_add_cli_test name i_files code output error)
+# checks its exit code, output and error output. i_arguments are separated by '|'.
+function(iv_add_cli_test name i_arguments code output error)
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND}
-      "-DTOOL=$<TARGET_FILE:iv_cli>" "-DFILES=${i_files}" "-DCODE=${code}"
+      "-DTOOL=$<TARGET_FILE:iv_cli>" "-DARGS=${i_arguments}" "-DCODE=${code}"
       "-DOUTPUT=${output}" "-DERROR=${error}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 endfunction()
@@ -61,5 +61,43 @@ iv_add_cli_test(cli_loads_several_files "${IV_SAMPLE}|${IV_SAMPLE}"
 iv_add_cli_test(cli_reports_a_missing_file "${IV_SAMPLE}|missing.log|${IV_SAMPLE}"
   1 "files: 3[\r\n]+lines: 8[\r\n]+rows: 6" "missing\.log")
 iv_add_cli_test(cli_needs_a_file "" 1 "^$" "usage:")
+
+# The rows of the sample are its lines 2, 3 and 4.
+set(IV_DEBUG_ROW "Sample\\.log:2: 11-29 09:21:04\\.101  1277  1356 D MNLD: sample debug message")
+set(IV_WARNING_ROW "Sample\\.log:3: 11-29 09:21:04\\.102  1277  1356 W MNLD: sample warning message")
+set(IV_INFO_ROW "Sample\\.log:4: 11-29 09:21:04\\.103  2040  2040 I wpa_supplicant: sample info message")
+iv_add_cli_test(cli_prints_rows "--rows|1|2|${IV_SAMPLE}"
+  0 "rows: 3[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_prints_the_last_page "--rows|999|1|${IV_SAMPLE}"
+  0 "rows: 3[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_prints_rows_across_files "--rows|2|2|${IV_SAMPLE}|${IV_SAMPLE}"
+  0 "rows: 6[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+[^\r\n]*${IV_DEBUG_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_rejects_too_many_rows "--rows|0|20000|${IV_SAMPLE}"
+  1 "rows: 3[\r\n]+$" "1 to 10000")
+iv_add_cli_test(cli_rejects_a_bad_row_number "--rows|first|1|${IV_SAMPLE}" 1 "^$" "usage:")
+iv_add_cli_test(cli_needs_a_row_count "--rows|1" 1 "^$" "usage:")
+
+# The benchmark, on a few kilobytes made by scripts/log_gen.py. It checks the
+# counts and every row it fetches. Its timings mean nothing at this size.
+set(IV_GENERATED "${CMAKE_CURRENT_SOURCE_DIR}/data/generated")
+add_test(NAME bench_checks_generated_logs
+  COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_bench>"
+    "-DARGS=--block-size|512|--fetches|200|${IV_GENERATED}" -DCODE=0
+    "-DOUTPUT=rows checked: [1-9][0-9]*, wrong: 0[\r\n]+counts: match" "-DERROR=^$"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
+
+# The same logs with every D level turned into I, so that rows no longer have
+# the content they were given. The benchmark must notice.
+set(IV_CHANGED "${CMAKE_CURRENT_BINARY_DIR}/changed")
+foreach(name 000.log 001.log totals.txt)
+  file(READ "${IV_GENERATED}/${name}" content)
+  string(REPLACE " D " " I " content "${content}")
+  file(WRITE "${IV_CHANGED}/${name}" "${content}")
+endforeach()
+add_test(NAME bench_notices_changed_rows
+  COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_bench>"
+    "-DARGS=--fetches|200|${IV_CHANGED}" -DCODE=1
+    "-DOUTPUT=rows checked: [1-9][0-9]*, wrong: [1-9]" "-DERROR=^$"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 
 add_subdirectory(boundaries)

@@ -1,0 +1,24 @@
+--------- beginning of main
+11-29 00:00:00.052   2724  2746 V chatty  : changed start service proc stop failed connection socket error: window ms surface surface frame error: la @1:1#be9f60ba
+11-29 00:00:00.053   4932  4939 W MNLD    : connection closed surface changed error: binder layer surface took timeout error: layer surface @1:2#fa86c628
+11-29 00:00:00.054  13444 13460 D ConnectivityService: result=OK closed window proc buffer surface fra @1:3#6a86c9e5
+11-29 00:00:00.055  24217 24237 D OkHttp  : retry connection binder state timeout for 0x7f0a to failed retry error @1:4#6d11b0d1
+11-29 00:00:00.056   3401  3408 V System.err: socket changed surface retry proc took ms result=OK binder result=OK window for closed ti @1:5#04c15563
+11-29 00:00:00.057  12260 12278 V CameraService: socket timeout surface timeout com.example.app state @1:6#b36cd6e8
+11-29 00:00:00.058  23053 23064 W ConnectivityService: error: buffer 0x7f0a for surface connection proc service closed failed @1:7#c2fcf7c9
+11-29 00:00:00.059  25959 25985 W AudioFlinger: proc to 0x7f0a error: window failed buffer timeout surface 0x7f0a retry connection buffer resu @1:8#8970da72
+11-29 00:00:00.060   9926  9939 I art     : failed frame took re @1:9#42694c9a
+11-29 00:00:00.061  24927 24948 I WindowManager: retry closed socket service took socket proc surface result=OK state surface 0x7f0a uid ms ms start uid bi @1:10#5684e1bc
+11-29 00:00:00.062  25723 25742 D WindowManager: buffer uid for took binder uid surface socket @1:11#5a652262
+11-29 00:00:00.063  21225 21230 V System.err: start request closed ms 0x7f0a result @1:12#c92f4dc0
+11-29 00:00:00.064  14319 14352 I ConnectivityService: uid buffer result=OK 0x7f0a layer proc retry layer window surface @1:13#cf8c65ad
+11-29 00:00:00.065  18563 18591 D OkHttp  : socket surface state changed code=-1 frame binder error: buffe @1:14#d6aa596c
+11-29 00:00:00.066  12069 12097 V zygote64: ms socket error: binder for changed to socket window window request frame proc timeout failed layer f @1:15#b7c91c44
+11-29 00:00:00.067  22255 22290 D System.err: service for failed connection @1:16#66db6a5d
+11-29 00:00:00.068  13278 13298 D InputDispatcher: timeout took retry layer code=-1 timeout failed buffer stop code=-1 took binder @1:17#cdb563dc
+11-29 00:00:00.069  21734 21749 D SurfaceFlinger: connection closed for took result=OK start ms result=OK uid req @1:18#14441be7
+11-29 00:00:00.070  15212 15214 I OkHttp  : stop result=OK failed proc timeout changed request uid to code=-1 failed surface binder for u @1:19#1273afae
+11-29 00:00:00.071  10390 10402 D ActivityManager: code=-1 com.example.app socket proc start for code=-1 service 0 @1:20#c007bfd1
+11-29 00:00:00.072   8384  8402 I SurfaceFlinger: ms code=-1 surface start changed error: layer e @1:21#8f1b19a5
+11-29 00:00:00.073   5174  5212 V BluetoothAdapter: timeout failed changed layer buffer retry frame 0x7f0a connectio @1:22#90c7f900
+11-29 00:00:00.074   8923  8962 V System.err: closed code=-1 socket ms request ms failed for code=-1 frame f @1:23#aeff354e
