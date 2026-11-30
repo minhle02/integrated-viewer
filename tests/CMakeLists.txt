@@ -20,6 +20,7 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/LineBitsTest.cpp
     logcat/core/LineIndexTest.cpp
     logcat/core/LogLineParserTest.cpp
+    logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
 
 iv_add_test(iv_logcat_engine_tests

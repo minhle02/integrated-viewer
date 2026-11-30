@@ -1,0 +1,54 @@
+#pragma once
+
+#include <cstddef>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+
+#include "iv/base/Error.h"
+#include "iv/logcat/core/TextMatch.h"
+
+namespace iv::logcat {
+
+// Which TextMatch is wrong, and why.
+struct TextMatchError {
+  size_t index = 0U;
+  base::Error error;
+};
+
+// TextMatches compiled together, so that a text is searched once for all of
+// them. A pattern is found anywhere in the text, which may hold any bytes.
+//
+// One thread at a time may use a matcher. Threads sharing one hold each other
+// up badly, so give each thread its own.
+class TextMatcher {
+ public:
+  // The matcher, or the first pattern that is not right.
+  static std::expected<TextMatcher, TextMatchError> create(
+      const std::span<const TextMatch> i_matches);
+  // Each compiled pattern, and all of them joined, may use i_memoryBudget
+  // bytes. Tests lower it.
+  static std::expected<TextMatcher, TextMatchError> create(
+      const std::span<const TextMatch> i_matches, const size_t i_memoryBudget);
+
+  TextMatcher(TextMatcher&& i_other) noexcept;
+  TextMatcher& operator=(TextMatcher&& i_other) noexcept;
+  ~TextMatcher();
+
+  // Whether any of the patterns is found. False if there are none.
+  bool matchesAny(const std::string_view i_text) const;
+
+  // The index of the first TextMatch, in the order given, that is found.
+  std::optional<size_t> firstMatch(const std::string_view i_text) const;
+
+ private:
+  struct Compiled;
+
+  explicit TextMatcher(std::unique_ptr<Compiled> i_compiled);
+
+  std::unique_ptr<Compiled> m_compiled;
+};
+
+}  // namespace iv::logcat

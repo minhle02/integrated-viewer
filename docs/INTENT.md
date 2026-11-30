@@ -33,6 +33,7 @@ Integrated Viewer is a support tool for Android development. It starts as a **Lo
 | File order | The user decides. Files are sorted alphabetically by default and can be reordered. The chosen order is taken to be time order. |
 | Line boundaries | A line is never split across two files |
 | Lines that do not parse | Ignored: never shown, filtered or searched. They still count towards line numbers. |
+| Line length | Very long lines are assumed not to occur, and nothing limits them. A file without line breaks would be held in memory whole. |
 | Live input | From a device over ADB. The rate is limited by ADB and has not been measured. |
 
 ## 5. Behaviour
@@ -61,6 +62,16 @@ Evaluation order, for enabled filters:
 4. The column quick filters (PID, TID, tag, message) narrow the result further.
 
 - A filter can test the level, PID, TID, tag and message. All conditions set in one filter must match. A condition on an empty field does not match.
+
+| Condition | Matches when |
+|---|---|
+| Level | the line's level is one of the chosen ones. None chosen means any. |
+| PID, TID | the line's number is in the list of whole numbers given |
+| Tag, message | a regular expression (RE2 syntax) is found **(assumed: anywhere in the field)**. Case-sensitive or not, **(assumed)** chosen for tag and message separately. Ignoring case covers accented and other non-English letters. Look-aheads, look-behinds and back-references are not supported. |
+
+- Each filter has an ID, made by the UI. A set of filters with a repeated ID, or with a pattern that is not valid, is rejected whole.
+- About 10 filters are on at once, and up to 20.
+- The engine tells which filter colors a line, not the color. Colors belong to the UI.
 - A change that affects which lines are shown takes effect on **Apply** or **Enter**. Typing alone starts nothing.
 - Changing a color, a color filter or the order of filters only redraws.
 
@@ -71,8 +82,8 @@ Evaluation order, for enabled filters:
 
 | Mode | Matches against |
 |---|---|
-| Fields | any of PID, TID, tag and message that the user fills in. **(assumed)** All filled fields must match, PID and TID exactly, tag and message by substring or regex. |
-| Whole line | the line as written in the file |
+| Fields | level, PID, TID, tag and message, as filters do. All filled fields must match. |
+| Whole line | the line as written in the file, with a regular expression **(assumed)** |
 
 - Only lines that pass the filters are searched.
 - A search covers what has been filtered at the moment **Enter** is pressed, including during loading or streaming. The tool says how much was covered.

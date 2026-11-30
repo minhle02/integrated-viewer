@@ -3,4 +3,7 @@ iv_add_module(iv_logcat_core
     src/LineBits.cpp
     src/LineIndex.cpp
     src/LogLineParser.cpp
+    src/TextMatcher.cpp
   DEPS iv_base)
+# Private: RE2 does not show in the headers.
+target_link_libraries(iv_logcat_core PRIVATE re2::re2)

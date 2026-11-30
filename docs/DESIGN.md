@@ -279,25 +279,24 @@ classDiagram
         +kind FilterKind
         +enabled bool
         +when Predicate
-        +style optional~Style~
     }
     class Predicate {
         <<struct>>
         +levels LevelMask
-        +pid optional~uint32_t~
-        +tid optional~uint32_t~
+        +pids vector~uint32_t~
+        +tids vector~uint32_t~
         +tag optional~TextMatch~
         +message optional~TextMatch~
     }
     class TextMatch {
         <<struct>>
         +pattern string
-        +isRegex bool
         +ignoreCase bool
     }
     class TextMatcher {
-        +TextMatcher(TextMatch)
-        +matches(string_view) bool
+        +create(TextMatches) expected~TextMatcher~$
+        +matchesAny(string_view) bool
+        +firstMatch(string_view) optional~size_t~
     }
     class FilterEvaluator {
         +FilterEvaluator(FilterSet)
@@ -329,7 +328,7 @@ classDiagram
         +tag string
         +message string
         +lineNumber uint64_t
-        +style optional~Style~
+        +colorFilter optional~FilterId~
     }
 
     LogLineParser ..> LogLine : returns
@@ -346,8 +345,10 @@ classDiagram
 ```
 
 - `LogLine` holds views into the block being read. `Row` owns its text, because it leaves the engine.
-- `FilterEvaluator` and `SearchMatcher` compile each regex once, when they are created.
-- `Row::style` and the use of `FilterEvaluator` in `BlockProcessor` arrive with filters (M2). Until then a line is visible if it parses.
+- `FilterEvaluator` and `SearchMatcher` compile each regex when they are created.
+- A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing tasks cannot share one. How each gets its own is part of task 2.3.
+- `LevelMask` has one bit per `LogLevel`. The filter classes and `Row::colorFilter` arrive with filters (M2). Until then a line is visible if it parses.
+- Colors belong to the UI: the engine only says which filter colors a row.
 
 ### 2.3 Ports and implementations
 
@@ -1222,9 +1223,9 @@ modules/logcat/engine/
 | `LogLineParser` | parses `threadtime` | exists |
 | `LineIndex` | finds a line within a block | exists |
 | `LineBits` | one bit per line: set, count, find | exists |
-| `Filter.h` | `Filter`, `FilterSet`, `Predicate`, `Style` | M2 |
-| `TextMatcher` | substring and regex matching | M2 |
-| `FilterEvaluator` | visibility and color of a line | M2 |
+| `Filter.h` | `Filter`, `FilterSet`, `Predicate` | M2 |
+| `TextMatch.h`, `TextMatcher` | a regular expression, compiled, and matching it | exists |
+| `FilterEvaluator` | visibility of a line, and which filter colors it | M2 |
 | `SearchQuery.h`, `SearchMatcher` | search modes and matching | M2 |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
@@ -1366,9 +1367,46 @@ Other settings, from the SSD, median of three runs:
 
 Not measured: Windows, a hard disk or network drive, a real device's logs, and a row fetch through the engine that must go to the disk.
 
-### 9.5 Estimates
+### 9.5 Matching filters
 
-- A load with heavy text filters: not measured. Without filters it already takes about 3.5 s, so filters have about 6 s of the 10 s target. An earlier estimate of 3 to 5 s with filters is likely too low.
+Taken on 2026-12-01 on the same machine, release build, throwaway programs: about 1 million generated lines held in memory, with 83 bytes of message each. Patterns share words with the logs and match nothing, so every filter is tried on every line: the worst case. Parsing alone is 73 ns per line.
+
+**`TextMatcher` as built (RE2):**
+
+| Per line | Nanoseconds |
+|---|---|
+| 1, 10 or 20 filters on the message, with or without case | 120 to 124 |
+| 10 filters on the tag, case ignored | 25 |
+| 20 filters on the message, tried only on errors (7% of lines) | 11 |
+
+Time to parse and filter 10.74 GB at the measured rate, without reading it, case ignored, each thread with its own matcher:
+
+| Filters on the message | 3 threads | 5 | 7 | 9 |
+|---|---|---|---|---|
+| none | 1.9 s | 1.4 s | 1.1 s | 1.0 s |
+| 10 | 5.3 s | 3.8 s | 3.0 s | 2.8 s |
+| 20 | 5.4 s | 4.1 s | 3.3 s | 2.8 s |
+
+- A load has 3 parsing threads today, so 20 filters fit the 10 s target. A real load also reads the files, so these times are lower bounds.
+- **Each thread needs its own copy.** With one RE2 set shared, 7 threads took 25.8 s for 20 filters instead of 3.9 s.
+- A copy for 20 filters took under 1 MB. Patterns built to be costly used up to the 8 MB budget.
+
+**Why RE2.** Compared on 20 filters on the message, case ignored:
+
+| Engine and way of use | Per line | 10.74 GB, 3 threads |
+|---|---|---|
+| RE2, one set of patterns | 123 ns | 5.4 s |
+| PCRE2 with JIT, patterns joined into one | 377 to 392 ns | 12.5 s |
+| PCRE2 with JIT, one by one | 631 to 703 ns | 20.7 s |
+| RE2, one by one | 1,379 ns | 41 s |
+| ripgrep 16.0.0, whole 133-byte line, no parsing, for comparison | 190 ns | 6.1 s (reading cached files) |
+
+- RE2 is slower than PCRE2 for a single filter (about 120 ns against 17 to 64), which does not matter at these rates.
+- RE2 does not backtrack, so no pattern can hang the load. It has no look-arounds or back-references.
+
+### 9.6 Estimates
+
+- A load with heavy text filters: see 9.5 for matching alone. A whole load with filters is not measured.
 - For about 80 million lines (10 GB), search hits will take about 10 MB, as visible bits do now.
 
 ## 10. Toolchain
@@ -1376,7 +1414,7 @@ Not measured: Windows, a hard disk or network drive, a real device's logs, and a
 - C++23, CMake with Ninja presets. Dependencies come through `FetchContent`, pinned by version and archive hash.
 - `std::move_only_function` is missing from Apple Clang 17, Homebrew Clang 23 and Emscripten 6.0.6, so work is posted as `Task` objects.
 - Checked by compiling on macOS with Apple Clang 17 and Emscripten 6.0.6: `std::print`, `std::expected`, ranges and `std::jthread` compile. `<stacktrace>` is missing from both; a library such as cpptrace can replace it if wanted. Windows has not been checked.
-- **(proposed)** Regex: PCRE2 behind `TextMatcher` (`std::regex` is too slow for this volume), with a match limit and a fast path for plain substrings. Its JIT is not available on WASM. Regex speed is unmeasured.
+- Regex: RE2 2025-11-05 (BSD licence) with Abseil 20250814.2 (Apache 2.0), behind `TextMatcher`. Abseil is pinned to the long-term release of RE2's time: newer ones deprecate functions RE2 calls. Patterns are matched as UTF-8, and bytes that are not UTF-8 do not stop a match. Speed is in section 9.5. Neither has been built on Windows or for the web here.
 - SIMD: plain C++ first. Per-CPU versions (NEON, SSE2, WASM SIMD128) are added only where a benchmark justifies them, behind the same interface, one source file per instruction set chosen by CMake. Each is tested against the plain version, also under AddressSanitizer. Plain-text search and line indexing are the candidates.
 - Tests: Catch2 3.16.1. Benchmarks will run against generated 10 GB data.
 - Sanitizers: the macOS ASan/UBSan and TSan builds use Homebrew LLVM. With Apple Clang 17 on macOS 26.5, a trivial program hangs under ASan and crashes under TSan.

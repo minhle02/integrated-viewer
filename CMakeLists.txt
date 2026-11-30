@@ -17,6 +17,7 @@ include(Warnings)
 include(Module)
 
 include(CTest)  # defines BUILD_TESTING
+include(Dependencies)
 
 add_subdirectory(modules/base)
 add_subdirectory(modules/ports)
@@ -27,7 +28,6 @@ add_subdirectory(apps/cli)
 add_subdirectory(bench)
 
 if(BUILD_TESTING)
-  include(Dependencies)
   add_subdirectory(tests)
 endif()
 

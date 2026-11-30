@@ -9,8 +9,8 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 | Milestone | Delivers | State |
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
-| [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | built, in review (1.1 to 1.5 done, 1.6 in review) |
-| [M2](#m2-filters-and-search) | Filters and search | |
+| [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | done on macOS |
+| [M2](#m2-filters-and-search) | Filters and search | in progress (task 2.1 of 6) |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
 | [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
@@ -87,7 +87,7 @@ On top of its own list, a milestone is done only when:
 | 1.3 | `BlockReader` | line across a block boundary, line longer than a block, no final newline, `\r\n`, empty file, short reads, read error | done |
 | 1.4 | `BlockProcessor`, `FilteredBlock`, `LineBits`, `RowMap`, `LineId`, `Row` | several files in order, lines that do not parse are hidden but numbered, any row found across blocks and files | done |
 | 1.5 | `InputManager`, `Session`, `Executor`, the requests `OpenFiles`, `FetchRows`, `CloseSession` and their events | replaced requests, run numbers, close and shutdown during a load, rows fetched during a load, missing file | done |
-| 1.6 | Log generator in `scripts/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | built, in review |
+| 1.6 | Log generator in `scripts/`, command-line tool, benchmark in `bench/` | the generator's counts are correct, end-to-end run of the tool | done |
 
 The skeleton `Engine` and `LineCounter` have been removed.
 
@@ -120,10 +120,14 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 
 **Deliverables:**
 
-- `Filter`, `FilterSet`, `Predicate`, `TextMatcher`, `FilterEvaluator`.
-- `SearchQuery`, `SearchMatcher`, and the search results view.
-- The requests `SetFilters`, `SetStyles` and `Search`.
-- Options in the command-line tool to apply filters and run a search.
+| Task | Delivers | Main tests | State |
+|---|---|---|---|
+| 2.1 | RE2, `TextMatch`, `TextMatcher`, and the speed of matching | syntax, case, invalid and unsupported patterns, several patterns at once, threads | built, in review |
+| 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | |
+| 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | |
+| 2.4 | `SetStyles`, and which filter colors a row | a color change does not reload | |
+| 2.5 | `SearchQuery`, `SearchMatcher`, `Search`, the results view. Design agreed first. | both modes, only visible lines, cancelled by a new filter | |
+| 2.6 | Benchmark with heavy filters, settings chosen again | the targets | |
 
 **Done when:**
 
@@ -135,15 +139,12 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 **Test plan:**
 
 - Table-driven tests: evaluation order, first positive match, color override, disabled filters, quick filters, empty fields.
-- `TextMatcher`: substring and regex, case option, invalid regex rejected, a regex that backtracks badly stops at the match limit.
+- `TextMatcher`: regex, case option, invalid and unsupported regex rejected, a pattern that makes backtracking engines hang stays quick.
 - Search: both modes, only visible lines, coverage fixed at Enter, a new search cancels the previous one, a new filter clears results.
 - Filtered rows and search hits compared with a simple reference on generated logs.
 - Repeated filter changes during a load, under TSan.
 
-**Decide before starting:**
-
-- Field search: confirm that all filled fields must match, with PID and TID exact.
-- Regex library: PCRE2 is proposed, and would be a new dependency.
+**Decided:** all filled fields must match, PID and TID are lists of numbers, tag and message are regular expressions, and the library is RE2 (chosen after measuring it against PCRE2, DESIGN.md 9.5).
 
 ## M3: Desktop viewer
 
