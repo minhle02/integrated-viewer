@@ -71,7 +71,8 @@ class LooperThread {
 | `Handler` | the interface the looper calls, once per message | |
 | `LooperThread` | running the loop on a thread of its own | the session thread |
 | `Session` | implementing `Handler`, replacing the current run | session thread |
-| `Run` | one load: block numbers, buffers, early results, `RowMap`, filter set, waiting fetch and outputs | session thread |
+| `Run` | one load: block numbers, buffers, early results, filter set, its `RowView` and outputs | session thread |
+| `RowView` | a list of rows: its `RowMap`, the waiting fetch, and which rows to read next. Posts nothing | session thread |
 | `RowReader` | reading the rows chosen for one fetch, and finding the filters that match them | one row task at a time |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
 | Thread pool | row reads, block reads and parsing. Created by the app, borrowed through `Ports` | pool threads |
@@ -248,7 +249,7 @@ stateDiagram-v2
     Queued --> Waiting: RowsRead, queued line not loaded
 ```
 
-| State | `m_rowReader` | `m_fetch` |
+| State | `RowView::m_reader` | `RowView::m_fetch` |
 |---|---|---|
 | Idle | held | empty |
 | Waiting for a line | held | a request |
@@ -416,18 +417,28 @@ void Run::detach() {
 **One row read at a time**, so answers come in the order asked. Reading several at once would let an older answer arrive after a newer one.
 
 ```cpp
-void Run::fetchNext() {
-  if (!m_rowReader || !m_fetch) {
-    return;  // rows are being read, or none are asked for
+std::optional<RowJob> RowView::next(const RowGrowth i_growth) {
+  if (!m_reader || !m_fetch) {
+    return std::nullopt;  // rows are being read, or none are asked for
   }
-  std::optional<RowSelection> selection = select(*m_fetch);
+  std::optional<RowSelection> selection = select(*m_fetch, i_growth);
   if (!selection) {
-    return;  // the line asked for is still to be loaded
+    return std::nullopt;  // the line asked for is still to be added
   }
   m_fetch.reset();
-  m_rowWorkers->post(std::make_unique<RowTask>(..., std::move(m_rowReader), ...));
+  return RowJob{std::move(m_reader), std::move(*selection)};
+}
+
+void Run::fetchNext() {
+  std::optional<RowJob> job =
+      m_view.next(isLoading() ? ROW_GROWTH_OPEN : ROW_GROWTH_DONE);
+  if (job) {
+    m_rowWorkers->post(std::make_unique<RowTask>(..., std::move(job->reader), ...));
+  }
 }
 ```
+
+- `RowView` posts nothing. It says what to read, and `Run` has it done, so the view can be tested alone. Whether more rows may come is passed in, so it keeps no state about the load.
 
 - The `RowReader` is handed to a row task and comes back with its result, as the `FileSetReader` is for blocks.
 - A newer request replaces the waiting one. It never replaces one being read.

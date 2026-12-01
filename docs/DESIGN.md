@@ -162,6 +162,13 @@ classDiagram
     class RowReader {
         +read(locations) RowBatch
     }
+    class RowView {
+        +add(FilteredBlock) void
+        +rowCount() uint64_t
+        +fetch(FetchRows) void
+        +next(RowGrowth) optional~RowJob~
+        +done(RowReader) void
+    }
     class BlockProcessor {
         +filterBlock(BlockPosition, bytes, FilterEvaluator) FilteredBlock$
         +readRows(ByteSource, FilteredBlock, lines) expected~vector~$
@@ -216,7 +223,9 @@ classDiagram
     EventSink <|.. EventOutbox
     Run --> EventSink : publishes to
     EventSink ..> Event
-    Run *-- RowMap
+    Run *-- RowView
+    RowView *-- RowMap
+    RowView o-- RowReader : lends in a job
     Run ..> FileSetReader : lends to read tasks
     Run ..> RowReader : lends to row tasks
     Run ..> BlockProcessor : parse tasks use
@@ -1261,6 +1270,7 @@ modules/logcat/engine/
 | `Session` | handles messages and replaces runs | exists |
 | `Run`, `WorkerResult.h`, `RunTasks` | one load, its tasks and their results | exists |
 | `RowReader` | reads the rows chosen for a fetch, and finds the filters that match them | exists |
+| `RowView` | a list of rows and the fetches made of it: chooses what to read next | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui | |
 | `Model.h`, `Msg.h`, `Cmd.h` | state, inputs, effects | M3 |
 | `Update` | the only place state changes | M3 |

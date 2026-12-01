@@ -1,9 +1,7 @@
 #include "iv/logcat/engine/Run.h"
 
-#include <algorithm>
 #include <cassert>
 #include <utility>
-#include <variant>
 
 #include "RunTasks.h"
 
@@ -21,10 +19,9 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
       m_freeBuffers(i_settings.bufferCount),
       m_filters(std::move(i_filters)),
       m_fileCount(static_cast<uint32_t>(i_paths.size())),
-      m_rows(m_fileCount),
-      m_fileStarts(m_fileCount),
-      m_rowReader(
-          std::make_unique<RowReader>(i_ports.files, i_paths, m_filters)) {
+      m_view(m_fileCount,
+             std::make_unique<RowReader>(i_ports.files, i_paths, m_filters)),
+      m_fileStarts(m_fileCount) {
   assert(i_settings.bufferCount > 0U);
   if (i_paths.empty()) {
     m_blockCount = 0U;  // there is nothing to load
@@ -52,7 +49,7 @@ void Run::fail(base::Error i_error) {
 }
 
 void Run::fetch(const FetchRows& i_request) {
-  m_fetch = i_request;
+  m_view.fetch(i_request);
   fetchNext();
 }
 
@@ -92,7 +89,7 @@ void Run::on(BlockParsed i_result) {
 }
 
 void Run::on(RowsRead i_result) {
-  m_rowReader = std::move(i_result.reader);
+  m_view.done(std::move(i_result.reader));
   const RowSelection& selection = i_result.selection;
   RowBatch& batch = i_result.batch;
   for (Row& row : batch.rows) {
@@ -135,8 +132,8 @@ void Run::commit(EarlyBlock i_early) {
       m_number,         m_fileIndex,
       m_fileCount,      block.position.offset + block.byteCount,
       i_early.fileSize, m_lineCount};
-  m_rows.add(std::make_shared<const FilteredBlock>(std::move(block)));
-  m_events->publish(RowCountChanged{m_number, m_rows.rowCount()});
+  m_view.add(std::make_shared<const FilteredBlock>(std::move(block)));
+  m_events->publish(RowCountChanged{m_number, m_view.rowCount()});
   m_events->publish(progress);
 }
 
@@ -155,52 +152,13 @@ bool Run::isLoading() const {
 }
 
 void Run::fetchNext() {
-  if (!m_rowReader || !m_fetch) {
-    return;  // rows are being read, or none are asked for
+  std::optional<RowJob> job =
+      m_view.next(isLoading() ? ROW_GROWTH_OPEN : ROW_GROWTH_DONE);
+  if (job) {
+    m_rowWorkers->post(std::make_unique<RowTask>(m_looper, shared_from_this(),
+                                                 std::move(job->reader),
+                                                 std::move(job->selection)));
   }
-  std::optional<RowSelection> selection = select(*m_fetch);
-  if (!selection) {
-    return;
-  }
-  m_fetch.reset();
-  m_rowWorkers->post(std::make_unique<RowTask>(m_looper, shared_from_this(),
-                                               std::move(m_rowReader),
-                                               std::move(*selection)));
-}
-
-std::optional<RowSelection> Run::select(const FetchRows& i_request) const {
-  RowSelection selection;
-  selection.rowCount = m_rows.rowCount();
-  uint64_t first = 0U;
-  if (const auto* const line = std::get_if<LineId>(&i_request.start)) {
-    // A hidden line has the row of the next visible one.
-    const std::optional<uint64_t> row = m_rows.rowOf(*line);
-    if (row && *row < selection.rowCount) {
-      selection.anchorRow = row;
-      first = *row;
-    } else if (isLoading()) {
-      return std::nullopt;  // no visible line there yet
-    } else {
-      first = selection.rowCount;
-    }
-  } else {
-    first = std::get<uint64_t>(i_request.start);
-  }
-
-  const uint64_t count =
-      std::min<uint64_t>(i_request.count, selection.rowCount);
-  if (first >= selection.rowCount) {
-    first = selection.rowCount - count;  // the last page
-  }
-  selection.firstRow = first;
-  const uint64_t end = std::min(first + count, selection.rowCount);
-  selection.locations.reserve(static_cast<size_t>(end - first));
-  for (uint64_t row = first; row < end; ++row) {
-    if (auto location = m_rows.find(row)) {
-      selection.locations.push_back(std::move(*location));
-    }
-  }
-  return selection;
 }
 
 }  // namespace iv::logcat

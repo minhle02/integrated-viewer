@@ -18,8 +18,7 @@
 #include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/engine/ReadBuffer.h"
 #include "iv/logcat/engine/Request.h"
-#include "iv/logcat/engine/RowMap.h"
-#include "iv/logcat/engine/RowReader.h"
+#include "iv/logcat/engine/RowView.h"
 #include "iv/logcat/engine/SessionSettings.h"
 #include "iv/logcat/engine/WorkerResult.h"
 
@@ -31,8 +30,8 @@ namespace iv::logcat {
 // with std::make_shared.
 //
 // Blocks are read one at a time and numbered. Several are parsed at once, and
-// they are added to the rows in number order. Rows are read for one fetch at
-// a time, so that answers come in the order asked.
+// they are added to the rows in number order. Fetches are served from a
+// RowView of those rows.
 class Run : public std::enable_shared_from_this<Run> {
  public:
   // A run without paths has nothing to load. i_events, and what i_ports refers
@@ -85,12 +84,8 @@ class Run : public std::enable_shared_from_this<Run> {
   // Whether more blocks may still be added.
   bool isLoading() const;
 
-  // Starts reading for the waiting fetch, if the reader is here and its rows
-  // are known.
+  // Posts the next read of rows, if the view has one.
   void fetchNext();
-
-  // The rows that answer i_request, or nothing if it has to wait for them.
-  std::optional<RowSelection> select(const FetchRows& i_request) const;
 
   uint64_t m_number;
   std::shared_ptr<Looper> m_looper;
@@ -111,16 +106,12 @@ class Run : public std::enable_shared_from_this<Run> {
   std::map<uint64_t, EarlyBlock> m_early;
 
   uint32_t m_fileCount;
-  RowMap m_rows;
+  RowView m_view;             // the rows loaded, and the fetches of them
   uint32_t m_fileIndex = 0U;  // file of the last block added
   uint64_t m_fileLines = 0U;  // lines added of that file
   uint64_t m_lineCount = 0U;  // lines added of all files
   // The number of lines before each file, set once the file has blocks.
   std::vector<uint64_t> m_fileStarts;
-
-  // Null while a row task has it.
-  std::unique_ptr<RowReader> m_rowReader;
-  std::optional<FetchRows> m_fetch;  // not yet handed to a task
 };
 
 }  // namespace iv::logcat

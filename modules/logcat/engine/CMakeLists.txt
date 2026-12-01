@@ -9,6 +9,7 @@ iv_add_module(iv_logcat_engine
     src/LooperThread.cpp
     src/RowMap.cpp
     src/RowReader.cpp
+    src/RowView.cpp
     src/Run.cpp
     src/RunTasks.cpp
     src/Session.cpp
