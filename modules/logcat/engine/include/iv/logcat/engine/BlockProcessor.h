@@ -8,6 +8,7 @@
 
 #include "iv/base/Error.h"
 #include "iv/logcat/core/FilterEvaluator.h"
+#include "iv/logcat/core/TextMatcher.h"
 #include "iv/logcat/engine/FilteredBlock.h"
 #include "iv/logcat/engine/Row.h"
 #include "iv/ports/ByteSource.h"
@@ -25,6 +26,21 @@ class BlockProcessor {
   static FilteredBlock filterBlock(const BlockPosition& i_position,
                                    const std::span<const std::byte> i_bytes,
                                    FilterEvaluator& o_filters);
+
+  // The block with only the rows of i_block whose line the pattern is found in.
+  // A line is searched as written, without its line ending. i_bytes are those
+  // of i_block. No other thread may use i_pattern meanwhile.
+  static FilteredBlock searchBlock(const FilteredBlock& i_block,
+                                   const std::span<const std::byte> i_bytes,
+                                   const TextMatcher& i_pattern);
+
+  // The block with no rows.
+  static FilteredBlock withoutRows(const FilteredBlock& i_block);
+
+  // Fills o_buffer from i_offset, or fails.
+  static std::expected<void, base::Error> readExactly(
+      ports::ByteSource& i_source, const uint64_t i_offset,
+      const std::span<std::byte> o_buffer);
 
   /**
    * @brief Reads and parses lines of one block.

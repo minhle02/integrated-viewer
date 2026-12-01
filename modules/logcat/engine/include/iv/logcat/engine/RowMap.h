@@ -27,6 +27,9 @@ class RowMap {
 
   uint64_t rowCount() const;
 
+  // Every block added, by file and then in file order.
+  std::vector<std::shared_ptr<const FilteredBlock>> blocks() const;
+
   // The line shown on a row, counting from 0.
   std::optional<RowLocation> find(const uint64_t i_row) const;
 

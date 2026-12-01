@@ -9,8 +9,11 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <future>
 #include <memory>
+#include <random>
 #include <semaphore>
+#include <span>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -37,11 +40,9 @@ constexpr uint32_t LINES_PER_FILE = 8000U;
 class LogFiles {
  public:
   LogFiles()
-      : m_folder(
-            std::filesystem::temp_directory_path() /
-            std::format(
-                "iv-threads-{}",
-                std::chrono::steady_clock::now().time_since_epoch().count())) {
+      : m_folder(std::filesystem::temp_directory_path() /
+                 std::format("iv-threads-{}-{}", std::random_device{}(),
+                             std::random_device{}())) {
     std::filesystem::create_directories(m_folder);
     for (uint32_t file = 0U; file < FILE_COUNT; ++file) {
       m_paths.push_back(m_folder / std::format("{}.log", file));
@@ -74,6 +75,8 @@ class LogFiles {
     return messages;
   }
   uint64_t rowCount() const { return m_messages.size(); }
+  // The message of each row.
+  const std::vector<std::string>& messages() const { return m_messages; }
 
   // The number of rows that are not what the files hold at their place.
   size_t wrongRows(const RowsReady& i_ready) const {
@@ -93,6 +96,56 @@ class LogFiles {
   std::filesystem::path m_folder;
   std::vector<std::filesystem::path> m_paths;
   std::vector<std::string> m_messages;  // one per row
+};
+
+// Real files, but reads of one of them wait until release() is called, so that
+// a load of it cannot finish before then. They give up after 30 seconds, so
+// that a test which never releases them fails instead of hanging.
+class HeldFileSystem final : public ports::FileSystem {
+ public:
+  explicit HeldFileSystem(std::filesystem::path i_held)
+      : m_held(std::move(i_held)), m_gate(m_release.get_future().share()) {}
+
+  // Call it once.
+  void release() { m_release.set_value(); }
+
+  std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
+      const std::filesystem::path& i_path) override {
+    auto source = m_files.open(i_path);
+    if (!source || i_path != m_held) {
+      return source;
+    }
+    return std::make_unique<HeldSource>(std::move(*source), m_gate);
+  }
+
+ private:
+  class HeldSource final : public ports::ByteSource {
+   public:
+    HeldSource(std::unique_ptr<ports::ByteSource> i_source,
+               std::shared_future<void> i_gate)
+        : m_source(std::move(i_source)), m_gate(std::move(i_gate)) {}
+
+    uint64_t size() const override { return m_source->size(); }
+
+    std::expected<size_t, base::Error> read(
+        const uint64_t i_offset, const std::span<std::byte> o_buffer) override {
+      if (m_gate.wait_for(std::chrono::seconds(30)) !=
+          std::future_status::ready) {
+        return std::unexpected(
+            base::Error{base::ERROR_CODE_IO, "never released"});
+      }
+      return m_source->read(i_offset, o_buffer);
+    }
+
+   private:
+    std::unique_ptr<ports::ByteSource> m_source;
+    std::shared_future<void> m_gate;  // a copy of its own, for its thread
+  };
+
+  platform::StdFileSystem m_files;
+  std::filesystem::path m_held;
+  std::promise<void> m_release;
+  std::shared_future<void> m_gate;
 };
 
 // One engine, wired as an app wires it.
@@ -225,12 +278,22 @@ TEST_CASE("Threads: every row of a load is served with its content") {
 
 TEST_CASE("Threads: rows fetched during a load are right") {
   const LogFiles logs;
-  platform::StdFileSystem files;
+  HeldFileSystem files(logs.paths().back());
   platform::ThreadPool pool(4U);
   Panel panel(files, pool);
 
   panel.post(OpenFiles{logs.paths()});
   uint32_t number = 0U;
+  // The load cannot finish yet, so rows answered now are rows of a load under
+  // way. Each answer brings the next fetch.
+  REQUIRE(panel.waitFor([&](const Event& i_event) {
+    panel.post(fetchNumber(number++));
+    const auto* const ready = std::get_if<RowsReady>(&i_event);
+    return ready != nullptr && !ready->rows.empty() &&
+           ready->rowCount < logs.rowCount();
+  }));
+  files.release();
+  // And on, while the rest is loaded.
   REQUIRE(panel.waitFor([&](const Event& i_event) {
     panel.post(fetchNumber(number++));
     return std::holds_alternative<LoadFinished>(i_event);
@@ -240,11 +303,6 @@ TEST_CASE("Threads: rows fetched during a load are right") {
   CHECK(totals.rowCount == logs.rowCount());
   CHECK(totals.wrongRows == 0U);
   CHECK(totals.errorCount == 0U);
-  CHECK(std::ranges::any_of(panel.events(), [&logs](const Event& i_event) {
-    const auto* const ready = std::get_if<RowsReady>(&i_event);
-    return ready != nullptr && !ready->rows.empty() &&
-           ready->rowCount < logs.rowCount();
-  }));
 }
 
 // Drops the rows whose line number ends in 7, and marks those ending in 1. With
@@ -307,6 +365,80 @@ TEST_CASE("Threads: filters changed during loads leave the newest right") {
   CHECK(wronglyMarked == 0U);
 }
 
+// What the search numbered i_search of run i_run last said it had found.
+SearchProgress progressOf(const std::vector<Event>& i_events,
+                          const uint64_t i_run, const uint64_t i_search) {
+  SearchProgress last;
+  for (const Event& event : i_events) {
+    const auto* const progress = std::get_if<SearchProgress>(&event);
+    if (progress != nullptr && progress->run == i_run &&
+        progress->search == i_search) {
+      last = *progress;
+    }
+  }
+  return last;
+}
+
+TEST_CASE("Threads: searches replaced during a load leave the newest right") {
+  const LogFiles logs;
+  platform::StdFileSystem files;
+  platform::ThreadPool pool(4U);
+  Panel panel(files, pool);
+  panel.post(OpenFiles{logs.paths()});
+
+  uint64_t search = 0U;
+  for (uint32_t round = 0U; round < 30U; ++round) {
+    panel.post(StartSearch{TextMatch{"3$", false}});
+    ++search;
+    panel.post(FetchResults{uint64_t{round} * 37U, 40U});
+    panel.post(fetchNumber(round));
+    std::this_thread::sleep_for(std::chrono::microseconds(round * 150U));
+    if (round % 5U == 0U) {
+      panel.post(ClearSearch{});
+      ++search;
+    }
+  }
+  REQUIRE(panel.waitForEndOf(1U));
+  panel.post(StartSearch{TextMatch{"7$", false}});
+  ++search;
+  REQUIRE(panel.waitFor([search](const Event& i_event) {
+    const auto* const done = std::get_if<SearchFinished>(&i_event);
+    return done != nullptr && done->search == search;
+  }));
+
+  std::vector<std::string> expected;
+  for (const std::string& message : logs.messages()) {
+    if (message.ends_with('7')) {
+      expected.push_back(message);
+    }
+  }
+  std::vector<std::string> results;
+  while (results.size() < expected.size()) {
+    const uint64_t first = results.size();
+    panel.post(FetchResults{first, 1000U});
+    REQUIRE(panel.waitFor([&results, search, first](const Event& i_event) {
+      const auto* const ready = std::get_if<ResultsReady>(&i_event);
+      if (ready == nullptr || ready->search != search ||
+          ready->firstRow != first) {
+        return false;
+      }
+      for (const Row& row : ready->rows) {
+        results.emplace_back(RowText::of(row, row.message));
+      }
+      return true;
+    }));
+  }
+
+  CHECK(results == expected);
+  CHECK(progressOf(panel.events(), 1U, search).hitCount == expected.size());
+  CHECK(progressOf(panel.events(), 1U, search).rowsSearched == logs.rowCount());
+  CHECK(totalsOf(panel.events(), logs, 1U).wrongRows == 0U);
+  CHECK(std::ranges::none_of(panel.events(), [](const Event& i_event) {
+    return std::holds_alternative<EngineError>(i_event) ||
+           std::holds_alternative<SearchError>(i_event);
+  }));
+}
+
 TEST_CASE("Threads: loads replaced at any moment leave the newest right") {
   const LogFiles logs;
   platform::StdFileSystem files;
@@ -351,6 +483,7 @@ TEST_CASE("Threads: closing an engine mid-load leaves the others working") {
   for (uint32_t round = 0U; round < 30U; ++round) {
     Panel closing(files, pool);
     closing.post(OpenFiles{logs.paths()});
+    closing.post(StartSearch{TextMatch{"3$", false}});
     closing.post(fetchNumber(round));
     std::this_thread::sleep_for(std::chrono::microseconds(round * 100U));
     closedMidLoad += closing.hasFinished() ? 0U : 1U;
@@ -371,6 +504,7 @@ TEST_CASE("Threads: an app can shut down in the middle of a load") {
     platform::ThreadPool pool(4U);
     auto panel = std::make_unique<Panel>(files, pool);
     panel->post(OpenFiles{logs.paths()});
+    panel->post(StartSearch{TextMatch{"3$", false}});
     panel->post(fetchNumber(round));
     std::this_thread::sleep_for(std::chrono::microseconds(round * 200U));
 

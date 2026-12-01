@@ -9,7 +9,8 @@
 #include "iv/logcat/engine/Row.h"
 
 // What the engine tells the app. `run` is the number of the load an event
-// belongs to: a newer load has a higher one.
+// belongs to: a newer load has a higher one. `search` is the number of a search
+// within its run: again, a newer one is higher, and 0 is no search yet.
 
 namespace iv::logcat {
 
@@ -47,7 +48,42 @@ struct EngineError {
   base::Error error;
 };
 
+// How far a search has got.
+struct SearchProgress {
+  uint64_t run = 0U;
+  uint64_t search = 0U;
+  uint64_t rowsCovered = 0U;  // the rows there were when it started
+  uint64_t rowsSearched = 0U;
+  uint64_t hitCount = 0U;  // rows of the results so far
+};
+
+// Everything the search covers has been searched.
+struct SearchFinished {
+  uint64_t run = 0U;
+  uint64_t search = 0U;
+};
+
+// The answer to FetchResults.
+struct ResultsReady {
+  uint64_t run = 0U;
+  uint64_t search = 0U;
+  uint64_t firstRow = 0U;  // result number of rows[0]
+  uint64_t rowCount = 0U;  // all results there are
+  std::optional<uint64_t>
+      anchorRow;  // result of the line asked for, if one was
+  std::vector<Row> rows;
+};
+
+// Without a file, the search has stopped. With one, it goes on with the others.
+struct SearchError {
+  uint64_t run = 0U;
+  uint64_t search = 0U;
+  std::optional<uint32_t> fileIndex;
+  base::Error error;
+};
+
 using Event = std::variant<LoadProgress, RowCountChanged, RowsReady,
-                           LoadFinished, EngineError>;
+                           LoadFinished, EngineError, SearchProgress,
+                           SearchFinished, ResultsReady, SearchError>;
 
 }  // namespace iv::logcat

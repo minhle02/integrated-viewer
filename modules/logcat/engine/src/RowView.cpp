@@ -16,6 +16,10 @@ void RowView::add(std::shared_ptr<const FilteredBlock> i_block) {
 
 uint64_t RowView::rowCount() const { return m_rows.rowCount(); }
 
+std::vector<std::shared_ptr<const FilteredBlock>> RowView::blocks() const {
+  return m_rows.blocks();
+}
+
 void RowView::fetch(const FetchRows& i_request) { m_fetch = i_request; }
 
 std::optional<RowJob> RowView::next(const RowGrowth i_growth) {

@@ -17,7 +17,7 @@ void RowMap::add(std::shared_ptr<const FilteredBlock> i_block) {
   std::vector<Entry>& entries = m_files[i_block->position.fileIndex];
   assert(entries.empty() || i_block->position.firstLine ==
                                 entries.back().block->position.firstLine +
-                                    entries.back().block->lines.lineCount());
+                                    entries.back().block->lines->lineCount());
 
   const uint64_t rowsBefore = fileRowCount(entries);
   const uint64_t rowCount = LineBits::count(i_block->visibleBits);
@@ -26,6 +26,16 @@ void RowMap::add(std::shared_ptr<const FilteredBlock> i_block) {
 }
 
 uint64_t RowMap::rowCount() const { return m_rowCount; }
+
+std::vector<std::shared_ptr<const FilteredBlock>> RowMap::blocks() const {
+  std::vector<std::shared_ptr<const FilteredBlock>> blocks;
+  for (const std::vector<Entry>& entries : m_files) {
+    for (const Entry& entry : entries) {
+      blocks.push_back(entry.block);
+    }
+  }
+  return blocks;
+}
 
 std::optional<RowLocation> RowMap::find(const uint64_t i_row) const {
   uint64_t row = i_row;
@@ -63,7 +73,7 @@ std::optional<uint64_t> RowMap::rowOf(const LineId i_id) const {
   }
   const Entry& entry = *std::prev(after);
   const uint64_t lineInBlock = i_id.line - entry.block->position.firstLine;
-  if (lineInBlock >= entry.block->lines.lineCount()) {
+  if (lineInBlock >= entry.block->lines->lineCount()) {
     return std::nullopt;
   }
 

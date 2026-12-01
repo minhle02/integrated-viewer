@@ -126,7 +126,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | done |
 | 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | done |
 | 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | done |
-| 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | steps 1 and 2 done, step 3 in review |
+| 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | steps 1 to 3 done, step 4 in review |
 | 2.6 | Benchmark with heavy filters, settings chosen again | the targets | |
 
 **Steps of 2.5** (design agreed on 2026-12-01):
@@ -134,7 +134,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 1. PID and TID become text, in parsing and filters.
 2. `Row` carries the raw line, with where each field is in it.
 3. The row map, row reader and waiting fetch move out of `Run` into `RowView`, with no change in behaviour.
-4. `Search`, with the requests `Search`, `ClearSearch` and `FetchResults`.
+4. `Search`, with the requests `StartSearch`, `ClearSearch` and `FetchResults`.
 5. A search option in the command-line tool, results compared with a simple reference, timing.
 
 **Done when:**

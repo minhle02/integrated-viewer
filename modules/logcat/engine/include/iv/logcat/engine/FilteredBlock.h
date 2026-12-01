@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "iv/logcat/core/LineIndex.h"
@@ -15,11 +16,15 @@ struct BlockPosition {
 };
 
 // What is kept of a processed block: no text, only where the lines are and
-// which of them are shown. It does not change once published.
+// which of them are rows. It does not change once published.
+//
+// The rows of the log are the lines shown. A search keeps blocks of the same
+// kind, whose rows are the lines it found.
 struct FilteredBlock {
   BlockPosition position;
   uint64_t byteCount = 0U;
-  LineIndex lines;                    // offsets count from the block's start
+  // Offsets count from the block's start. Shared with the blocks of searches.
+  std::shared_ptr<const LineIndex> lines;
   std::vector<uint64_t> visibleBits;  // one bit per line, see LineBits
 };
 

@@ -38,6 +38,7 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/RowViewTest.cpp
     logcat/engine/SessionFetchTest.cpp
     logcat/engine/SessionFilterTest.cpp
+    logcat/engine/SessionSearchTest.cpp
     logcat/engine/SessionTest.cpp
   DEPS iv_logcat_engine)
 

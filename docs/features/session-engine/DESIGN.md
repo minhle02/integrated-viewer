@@ -71,11 +71,13 @@ class LooperThread {
 | `Handler` | the interface the looper calls, once per message | |
 | `LooperThread` | running the loop on a thread of its own | the session thread |
 | `Session` | implementing `Handler`, replacing the current run | session thread |
-| `Run` | one load: block numbers, buffers, early results, filter set, its `RowView` and outputs | session thread |
+| `Run` | one load: block numbers, buffers, early results, filter set, its `RowView`, its search and outputs | session thread |
+| `Search` | one search of a run: the same steps as a load over the blocks there were, with a `RowView` of the results (DESIGN.md 4.5) | session thread |
+| `SearchReader` | reading blocks again for a search | one read task at a time |
 | `RowView` | a list of rows: its `RowMap`, the waiting fetch, and which rows to read next. Posts nothing | session thread |
 | `RowReader` | reading the rows chosen for one fetch, and finding the filters that match them | one row task at a time |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
-| Thread pool | row reads, block reads and parsing. Created by the app, borrowed through `Ports` | pool threads |
+| Thread pool | row reads, block reads, parsing and matching. Created by the app, borrowed through `Ports` | pool threads |
 | `EventSink`, `EventOutbox` | what the UI collects. The outbox keeps the newest progress and wakes the UI | shared, locked |
 | `NullEventSink`, `NullExecutor` | what a detached run is switched to | |
 
@@ -446,6 +448,8 @@ void Run::fetchNext() {
 - Rows are only appended, so a row number means the same line for the whole run.
 - The row number across all files is filled in from the number of lines before each file. A file that could not be read counts for the lines that were read.
 - Load tasks and row tasks are switched off separately: a failed load still serves rows.
+- Search results are fetched by the same rules, through `FetchResults` and `ResultsReady`.
+- Every worker result names its owner, a `Run` or a `Search`, and `Session` hands it back to it.
 
 | Request | Answer |
 |---|---|

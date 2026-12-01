@@ -86,8 +86,29 @@ class SessionHarness {
     handleMessages();
   }
 
+  void search(const std::string& i_pattern, const bool i_ignoreCase = false) {
+    const auto posted =
+        m_input.post(StartSearch{TextMatch{i_pattern, i_ignoreCase}});
+    REQUIRE(posted.has_value());
+    allowSearchTasks();
+    handleMessages();
+  }
+
+  void clearSearch() {
+    REQUIRE(m_input.post(ClearSearch{}).has_value());
+    handleMessages();
+  }
+
+  void fetchResults(const FetchResults& i_request) {
+    const auto posted = m_input.post(i_request);
+    REQUIRE(posted.has_value());
+    allowSearchTasks();  // one row read
+    handleMessages();
+  }
+
   // Sends a request past InputManager's checks.
   void postUnchecked(Request i_request) {
+    allowSearchTasks();
     m_looper->post(std::move(i_request));
     handleMessages();
   }
@@ -109,8 +130,9 @@ class SessionHarness {
 
   void runToEnd(const Pick& i_pick = oldest) {
     while (step(i_pick)) {
-      // Each waiting load task holds a buffer, and one row task may wait.
-      REQUIRE(m_executor.waitingCount() <= SETTINGS.bufferCount + 1U);
+      // Each waiting load or search task holds a buffer, and one row task may
+      // wait for each view.
+      REQUIRE(m_executor.waitingCount() <= m_taskLimit);
     }
   }
 
@@ -118,6 +140,8 @@ class SessionHarness {
   const std::vector<Event>& events() const { return m_events; }
 
  private:
+  void allowSearchTasks() { m_taskLimit += SETTINGS.bufferCount + 1U; }
+
   // Collecting after each message keeps the outbox from replacing progress.
   void handleMessages() {
     while (m_looper->loopOnce(m_session)) {
@@ -132,6 +156,7 @@ class SessionHarness {
   Session m_session;
   InputManager m_input;
   std::vector<Event> m_events;
+  size_t m_taskLimit = SETTINGS.bufferCount + 1U;  // tasks that may wait
 };
 
 inline uint64_t runOf(const Event& i_event) {

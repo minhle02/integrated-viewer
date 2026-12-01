@@ -22,21 +22,25 @@ Session::~Session() { m_looper->quit(); }
 
 void Session::handle(Message i_message) noexcept {
   try {
-    std::shared_ptr<Run> run;  // the run a result carries
-    try {
-      if (auto* const result = std::get_if<WorkerResult>(&i_message)) {
-        std::visit(
-            [&run](auto& i_result) {
-              run = i_result.run;
-              run->on(std::move(i_result));
-            },
-            *result);
-      } else {
+    if (auto* const result = std::get_if<WorkerResult>(&i_message)) {
+      std::visit(
+          [](auto& i_result) {
+            // Kept, as the result is moved from.
+            const auto owner = i_result.owner;
+            try {
+              owner->on(std::move(i_result));
+            } catch (const std::exception& error) {
+              owner->fail({base::ERROR_CODE_UNKNOWN, error.what()});
+            }
+          },
+          *result);
+    } else {
+      try {
         handleRequest(std::move(std::get<Request>(i_message)));
+      } catch (const std::exception& error) {
+        // A request is about the current run.
+        m_run->fail({base::ERROR_CODE_UNKNOWN, error.what()});
       }
-    } catch (const std::exception& error) {
-      // A request is about the current run.
-      (run ? run : m_run)->fail({base::ERROR_CODE_UNKNOWN, error.what()});
     }
   } catch (...) {
     std::terminate();  // the failure itself cannot be reported
@@ -58,6 +62,13 @@ void Session::handleRequest(Request i_request) {
     if (!m_paths.empty()) {
       reload();
     }
+  } else if (const auto* const search = std::get_if<StartSearch>(&i_request)) {
+    m_run->search(search->pattern);
+  } else if (std::holds_alternative<ClearSearch>(i_request)) {
+    m_run->clearSearch();
+  } else if (const auto* const results =
+                 std::get_if<FetchResults>(&i_request)) {
+    m_run->fetchResults(FetchRows{results->start, results->count});
   } else {
     m_run->fetch(std::get<FetchRows>(i_request));
   }

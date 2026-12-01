@@ -51,6 +51,19 @@ TEST_CASE("EventOutbox keeps only the newest progress and row count") {
   CHECK(std::get<RowCountChanged>(events[4]).rowCount == 20U);
 }
 
+TEST_CASE("EventOutbox keeps only the newest search progress") {
+  EventOutbox outbox([] {});
+
+  outbox.publish(SearchProgress{1U, 1U, 9U, 1U, 0U});
+  outbox.publish(SearchProgress{1U, 1U, 9U, 5U, 2U});
+  outbox.publish(SearchFinished{1U, 1U});
+
+  const std::vector<Event> events = outbox.drain();
+  REQUIRE(events.size() == 2U);
+  CHECK(std::get<SearchProgress>(events[0]).rowsSearched == 5U);
+  CHECK(std::holds_alternative<SearchFinished>(events[1]));
+}
+
 TEST_CASE("EventOutbox wakes only when it was empty") {
   uint32_t wakeCount = 0U;
   EventOutbox outbox([&wakeCount] { ++wakeCount; });

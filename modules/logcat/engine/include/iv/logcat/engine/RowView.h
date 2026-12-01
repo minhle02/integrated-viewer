@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "iv/logcat/engine/FilteredBlock.h"
 #include "iv/logcat/engine/Request.h"
@@ -40,6 +41,9 @@ class RowView {
   void add(std::shared_ptr<const FilteredBlock> i_block);
 
   uint64_t rowCount() const;
+
+  // Every block added, by file and then in file order.
+  std::vector<std::shared_ptr<const FilteredBlock>> blocks() const;
 
   // It replaces a fetch that is still waiting.
   void fetch(const FetchRows& i_request);

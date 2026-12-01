@@ -12,23 +12,29 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
          std::shared_ptr<Looper> i_looper, EventSink& i_events,
          const SessionSettings& i_settings)
     : m_number(i_number),
+      m_ports(i_ports),
       m_looper(std::move(i_looper)),
       m_events(&i_events),
       m_loadWorkers(&i_ports.executor),
       m_rowWorkers(&i_ports.executor),
       m_freeBuffers(i_settings.bufferCount),
+      m_bufferCount(i_settings.bufferCount),
+      m_paths(std::move(i_paths)),
       m_filters(std::move(i_filters)),
-      m_fileCount(static_cast<uint32_t>(i_paths.size())),
+      m_fileCount(static_cast<uint32_t>(m_paths.size())),
       m_view(m_fileCount,
-             std::make_unique<RowReader>(i_ports.files, i_paths, m_filters)),
+             std::make_unique<RowReader>(i_ports.files, m_paths, m_filters)),
       m_fileStarts(m_fileCount) {
   assert(i_settings.bufferCount > 0U);
-  if (i_paths.empty()) {
+  if (m_paths.empty()) {
     m_blockCount = 0U;  // there is nothing to load
   } else {
-    m_reader = std::make_unique<FileSetReader>(
-        i_ports.files, std::move(i_paths), i_settings.blockSize);
+    m_reader = std::make_unique<FileSetReader>(i_ports.files, m_paths,
+                                               i_settings.blockSize);
   }
+  m_search = std::make_shared<Search>(
+      SearchPlan{m_number, m_searchNumber, nullptr, {}, m_filters, {}, {}},
+      m_ports, m_looper, *m_events, m_bufferCount);
 }
 
 void Run::start() {
@@ -40,6 +46,7 @@ void Run::detach() {
   m_events = &m_nullEvents;
   m_loadWorkers = &m_nullWorkers;
   m_rowWorkers = &m_nullWorkers;
+  m_search->detach();
 }
 
 void Run::fail(base::Error i_error) {
@@ -51,6 +58,24 @@ void Run::fail(base::Error i_error) {
 void Run::fetch(const FetchRows& i_request) {
   m_view.fetch(i_request);
   fetchNext();
+}
+
+void Run::search(const TextMatch& i_pattern) {
+  replaceSearch(SearchPlan{m_number, ++m_searchNumber,
+                           std::make_shared<const TextMatch>(i_pattern),
+                           m_paths, m_filters, m_view.blocks(), m_fileStarts});
+  m_search->start();
+}
+
+void Run::clearSearch() {
+  replaceSearch(
+      SearchPlan{m_number, ++m_searchNumber, nullptr, {}, m_filters, {}, {}});
+  // So that the app can drop what it still gets of the earlier one.
+  m_events->publish(SearchProgress{m_number, m_searchNumber, 0U, 0U, 0U});
+}
+
+void Run::fetchResults(const FetchRows& i_request) {
+  m_search->fetch(i_request);
 }
 
 void Run::on(BlockLoaded i_result) {
@@ -125,8 +150,8 @@ void Run::commit(EarlyBlock i_early) {
     m_fileStarts[m_fileIndex] = m_lineCount;
   }
   block.position.firstLine = m_fileLines;
-  m_fileLines += block.lines.lineCount();
-  m_lineCount += block.lines.lineCount();
+  m_fileLines += block.lines->lineCount();
+  m_lineCount += block.lines->lineCount();
 
   const LoadProgress progress{
       m_number,         m_fileIndex,
@@ -155,10 +180,17 @@ void Run::fetchNext() {
   std::optional<RowJob> job =
       m_view.next(isLoading() ? ROW_GROWTH_OPEN : ROW_GROWTH_DONE);
   if (job) {
-    m_rowWorkers->post(std::make_unique<RowTask>(m_looper, shared_from_this(),
-                                                 std::move(job->reader),
-                                                 std::move(job->selection)));
+    m_rowWorkers->post(std::make_unique<RowTask<Run, LoadFailed>>(
+        m_looper, shared_from_this(), std::move(job->reader),
+        std::move(job->selection)));
   }
+}
+
+void Run::replaceSearch(SearchPlan i_plan) {
+  auto next = std::make_shared<Search>(std::move(i_plan), m_ports, m_looper,
+                                       *m_events, m_bufferCount);
+  m_search->detach();
+  m_search = std::move(next);
 }
 
 }  // namespace iv::logcat

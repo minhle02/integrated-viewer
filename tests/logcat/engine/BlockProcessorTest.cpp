@@ -46,7 +46,7 @@ TEST_CASE("BlockProcessor hides lines that do not parse but numbers them") {
   const FilteredBlock block = filterText(BlockPosition{}, text);
 
   CHECK(block.byteCount == text.size());
-  CHECK(block.lines.lineCount() == 5U);
+  CHECK(block.lines->lineCount() == 5U);
   CHECK(LineBits::count(block.visibleBits) == 2U);
   CHECK(LineBits::test(block.visibleBits, 1U));
   CHECK(LineBits::test(block.visibleBits, 4U));
@@ -66,7 +66,7 @@ TEST_CASE("BlockProcessor marks only the lines the filters show") {
       BlockPosition{}, std::as_bytes(std::span(text)), *filters);
 
   // Hidden lines are still counted.
-  CHECK(block.lines.lineCount() == 5U);
+  CHECK(block.lines->lineCount() == 5U);
   CHECK(LineBits::count(block.visibleBits) == 2U);
   CHECK(LineBits::test(block.visibleBits, 0U));
   CHECK(LineBits::test(block.visibleBits, 4U));
@@ -167,6 +167,48 @@ TEST_CASE("BlockProcessor says which filters match each row") {
   REQUIRE(rows->size() == 2U);
   CHECK(rows->at(0U).matchingFilters.empty());
   CHECK(rows->at(1U).matchingFilters == std::vector<FilterId>{4U});
+}
+
+TEST_CASE("BlockProcessor searches the lines shown, each as written") {
+  // Lines ending in "\r\n", one that does not parse, and one that is hidden.
+  const std::string text =
+      "11-29 09:21:04.103  7  8 W Net: lost\r\n"
+      "not a log line: lost\r\n"
+      "11-29 09:21:04.103  7  8 D Hidden: lost\r\n"
+      "11-29 09:21:04.103  7  8 E Net: lost again\r\n"
+      "11-29 09:21:04.103  7  8 E Audio: lost";
+  FilterSet set;
+  Predicate hidden;
+  hidden.tag = TextMatch{"Hidden", false};
+  set.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, hidden});
+  auto filters = FilterEvaluator::create(set);
+  REQUIRE(filters.has_value());
+  const auto bytes = std::as_bytes(std::span(text));
+  const FilteredBlock block =
+      BlockProcessor::filterBlock(BlockPosition{}, bytes, *filters);
+
+  const auto found = [&block, bytes](const std::string& i_pattern) {
+    auto matcher = TextMatcher::create(
+        std::vector<TextMatch>{TextMatch{i_pattern, false}});
+    REQUIRE(matcher.has_value());
+    const FilteredBlock result =
+        BlockProcessor::searchBlock(block, bytes, *matcher);
+    CHECK(result.lines == block.lines);  // shared, not copied
+    std::vector<uint64_t> lines;
+    for (uint64_t line = 0U; line < result.lines->lineCount(); ++line) {
+      if (LineBits::test(result.visibleBits, line)) {
+        lines.push_back(line);
+      }
+    }
+    return lines;
+  };
+
+  // "$" is the end of the text, before the line ending.
+  CHECK(found("lost$") == std::vector<uint64_t>{0U, 4U});
+  // Across fields, from the start of the line.
+  CHECK(found("^11-29 .* E Net: lost") == std::vector<uint64_t>{3U});
+  CHECK(found("W Net|Audio") == std::vector<uint64_t>{0U, 4U});
+  CHECK(found("absent").empty());
 }
 
 TEST_CASE("BlockProcessor leaves out lines it cannot give") {

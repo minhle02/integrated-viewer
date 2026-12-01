@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "iv/logcat/core/Filter.h"
+#include "iv/logcat/core/TextMatch.h"
 #include "iv/logcat/engine/LineId.h"
 
 namespace iv::logcat {
@@ -31,7 +32,23 @@ struct SetFilters {
   FilterSet filters;
 };
 
+// Looks for a pattern in the rows there are now, in each line as written. It
+// replaces an earlier search. New filters or files drop it.
+struct StartSearch {
+  TextMatch pattern;
+};
+
+// Stops the search and drops its results.
+struct ClearSearch {};
+
+// Asks for rows of the search results, as FetchRows does for the log.
+struct FetchResults {
+  std::variant<uint64_t, LineId> start;  // a result number, or a line
+  uint32_t count = 0U;
+};
+
 // What the app can ask of the engine.
-using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetFilters>;
+using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetFilters,
+                             StartSearch, ClearSearch, FetchResults>;
 
 }  // namespace iv::logcat

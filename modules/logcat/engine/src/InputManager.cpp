@@ -1,15 +1,21 @@
 #include "iv/logcat/engine/InputManager.h"
 
+#include <span>
 #include <utility>
 #include <variant>
 
 #include "iv/logcat/core/FilterEvaluator.h"
+#include "iv/logcat/core/TextMatcher.h"
 
 namespace iv::logcat {
 namespace {
 
 // Rows are copies of the text, so one fetch must not ask for the whole log.
 constexpr uint32_t MAX_FETCH_COUNT = 10000U;
+
+bool isFetchCount(const uint32_t i_count) {
+  return i_count > 0U && i_count <= MAX_FETCH_COUNT;
+}
 
 }  // namespace
 
@@ -21,12 +27,26 @@ std::expected<void, RequestError> InputManager::post(Request i_request) {
     return std::unexpected(RequestError{
         std::nullopt, {base::ERROR_CODE_INVALID_ARGUMENT, "no files to open"}});
   }
-  if (const auto* const fetch = std::get_if<FetchRows>(&i_request);
-      fetch != nullptr &&
-      (fetch->count == 0U || fetch->count > MAX_FETCH_COUNT)) {
+  const auto* const rows = std::get_if<FetchRows>(&i_request);
+  const auto* const results = std::get_if<FetchResults>(&i_request);
+  if ((rows != nullptr && !isFetchCount(rows->count)) ||
+      (results != nullptr && !isFetchCount(results->count))) {
     return std::unexpected(RequestError{
         std::nullopt,
         {base::ERROR_CODE_INVALID_ARGUMENT, "a fetch is 1 to 10000 rows"}});
+  }
+  if (const auto* const search = std::get_if<StartSearch>(&i_request)) {
+    if (search->pattern.pattern.empty()) {
+      return std::unexpected(RequestError{
+          std::nullopt,
+          {base::ERROR_CODE_INVALID_ARGUMENT, "nothing to search for"}});
+    }
+    // Compiled here only to find what is wrong.
+    auto compiled = TextMatcher::create(std::span(&search->pattern, 1U));
+    if (!compiled) {
+      return std::unexpected(
+          RequestError{std::nullopt, std::move(compiled.error().error)});
+    }
   }
   if (const auto* const set = std::get_if<SetFilters>(&i_request)) {
     if (auto checked = check(set->filters); !checked) {

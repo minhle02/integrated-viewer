@@ -72,7 +72,7 @@ std::vector<std::shared_ptr<const FilteredBlock>> loadBlocks(
         std::make_shared<const FilteredBlock>(BlockProcessor::filterBlock(
             BlockPosition{i_file, next->offset, firstLine}, next->bytes,
             filters));
-    firstLine += block->lines.lineCount();
+    firstLine += block->lines->lineCount();
     blocks.push_back(std::move(block));
   }
 }

@@ -201,6 +201,10 @@ classDiagram
         OpenFiles
         FetchRows
         CloseSession
+        SetFilters
+        StartSearch
+        ClearSearch
+        FetchResults
     }
     class Event {
         <<variant>>
@@ -209,6 +213,10 @@ classDiagram
         RowsReady
         LoadFinished
         EngineError
+        SearchProgress
+        SearchFinished
+        ResultsReady
+        SearchError
     }
 
     InputManager ..> Looper : posts to
@@ -224,6 +232,11 @@ classDiagram
     Run --> EventSink : publishes to
     EventSink ..> Event
     Run *-- RowView
+    Run *-- Search : never null, shared with its tasks
+    Search *-- RowView : of the results
+    Search ..> SearchReader : lends to read tasks
+    Search ..> BlockProcessor : match tasks use
+    Search --> EventSink : publishes to
     RowView *-- RowMap
     RowView o-- RowReader : lends in a job
     Run ..> FileSetReader : lends to read tasks
@@ -237,7 +250,7 @@ classDiagram
 ```
 
 - The diagram shows what is built. The tasks and their results are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
-- `SetFilters` is also a request, not drawn. Planned: the requests `Search`, `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState`, `SearchProgress` and `SaveDone`, `SearchHitBlock`, and the ports `SpoolStore` and `DeviceService`.
+- Planned: the requests `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState` and `SaveDone`, and the ports `SpoolStore` and `DeviceService`.
 
 ### 2.2 Core and shared data
 
@@ -314,16 +327,6 @@ classDiagram
         +isVisible(LogLine) bool
         +matchingFilters(LogLine) vector~FilterId~
     }
-    class SearchQuery {
-        <<struct>>
-        +mode SearchMode
-        +fields Predicate
-        +line optional~TextMatch~
-    }
-    class SearchMatcher {
-        +SearchMatcher(SearchQuery)
-        +matches(rawLine, LogLine) bool
-    }
     class LineId {
         <<struct>>
         +segment uint32_t
@@ -359,9 +362,6 @@ classDiagram
     Predicate *-- TextMatch
     FilterEvaluator ..> FilterSet : compiled from
     FilterEvaluator *-- TextMatcher
-    SearchMatcher ..> SearchQuery : compiled from
-    SearchMatcher *-- TextMatcher
-    SearchQuery *-- Predicate
     Row *-- LineId
     Row *-- TextRange
     RowText ..> Row : slices
@@ -369,8 +369,8 @@ classDiagram
 
 - `LogLine` holds views into the block being read. `Row` leaves the engine, so it owns a copy of the line, without its line ending.
 - A `Row` says where each field is as positions, not views, since views into its own line would break when it is copied. A position found by searching the line can be compared with them directly.
-- `FilterEvaluator` and `SearchMatcher` compile each regex when they are created.
-- A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing tasks cannot share one: each read buffer carries its own `FilterEvaluator`.
+- `FilterEvaluator` compiles each regex when it is created. A search needs only a `TextMatcher` of its one pattern.
+- A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing and search tasks cannot share one: each read buffer carries its own `FilterEvaluator` or `TextMatcher`.
 - `LevelMask` has one bit per `LogLevel`.
 - A line is visible if it parses and the filters show it.
 - `isVisible` and `matchingFilters` are separate questions: a line shown may match nothing, and a hidden one may match a color filter.
@@ -457,7 +457,7 @@ classDiagram
         <<struct>>
         +files
         +filters FilterSet
-        +searchQuery SearchQuery
+        +searchPattern TextMatch
         +scrollAnchor LineId
         +rows vector~Row~
         +selection
@@ -675,34 +675,37 @@ sequenceDiagram
     participant A as App
     participant IM as InputManager
     participant S as Session
-    participant W as Search workers
+    participant W as Thread pool
     participant P as Ports
 
-    U->>UI: fill in a query, press Enter
+    U->>UI: type a pattern, press Enter
     UI->>A: SearchStarted
-    A->>IM: Search (query)
-    alt invalid regex
-        IM-->>A: error
+    A->>IM: StartSearch (pattern)
+    alt invalid or empty pattern
+        IM-->>A: error, the earlier search stays
     else valid
-        IM->>S: Search
-        S->>S: drop the previous search, if any
-        S->>S: copy the list of filtered blocks
-        S->>W: start
-        loop each copied block that has visible lines
+        IM->>S: StartSearch
+        S->>S: detach the earlier search, copy the list of blocks
+        S-->>A: SearchProgress (rows covered, 0 searched)
+        loop each copied block that has rows
+            S->>W: read it again
             W->>P: read
             P-->>W: bytes
+            S->>W: match
             W->>W: BlockProcessor searchBlock
-            W-->>S: SearchHitBlock
-            S-->>A: SearchProgress (hits, files covered)
+            W-->>S: BlockSearched
+            S-->>A: SearchProgress (rows searched, hits)
         end
-        A->>IM: FetchRows (results view)
-        IM->>S: FetchRows
-        S-->>A: RowsReady (results view)
+        S-->>A: SearchFinished
+        A->>IM: FetchResults (first, count)
+        IM->>S: FetchResults
+        S-->>A: ResultsReady
         A-->>UI: results panel
     end
 ```
 
-Blocks that finish loading after Enter was pressed are not part of this search.
+- Blocks that finish loading after Enter was pressed are not part of this search.
+- `FetchResults` can be sent at any time, also while searching.
 
 ### 3.7 Click a search result
 
@@ -928,11 +931,12 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 - An `EngineError` without a file means the load has stopped.
 
 - `SetFilters` starts a new run over the open files. With nothing open the filters are only kept. `Session` holds the latest set, and every load uses it, also after a close. The engine never stores filters.
+- `StartSearch`, `ClearSearch` and `FetchResults` act on the current run (4.5). `FetchResults` is separate from `FetchRows`, so each view has its own waiting request. `InputManager` rejects an empty or invalid pattern.
+- Search events carry the run number and the search number within it. A search error is a `SearchError`, so it cannot be taken for a failed load.
 
 Planned:
 
 - `StartStream` will use the latest filter set, as `OpenFiles` does.
-- `Search` has a search number, as loads have run numbers. `FetchRows` will also name a view: the log or the search results.
 - `SaveStream` copies the captured stream. It is not filtered.
 
 ### 4.2 Loading
@@ -965,11 +969,14 @@ The rules are in INTENT.md, section 5.2.
 
 ### 4.5 Search
 
-- Blocks with no visible lines are skipped. The others are read again, since text is not kept.
-- Hits are one bit per line, sent block by block.
-- A regex runs on one line at a time, so it cannot match across lines.
-- A new search cancels only the search. A new filter cancels the load and the search, and clears the results.
-- The results panel is a second filtered view: lines that pass the filters and match the search.
+- A search is one regular expression, matched against each shown line as written, without its line ending. A line is not parsed again.
+- `Search` works as `Run` does: **one block is read at a time, several are matched at once, and they are added to the results in order.** The reading and matching are tasks of the same priorities as loading, so the two slow each other down.
+- Blocks without rows are not read. The others are read again, since text is not kept.
+- Results are blocks like the log's, whose bits mark the lines found. They **share the line index** of the log's block, so a search costs about one bit per line. A second `RowView` serves them, with its own waiting fetch.
+- A search covers the blocks there were when it started. Results are only appended, so a result's number never changes.
+- A file that cannot be read is reported once with `SearchError`, and its remaining blocks count as searched without hits.
+- A search has a number within its run. A new search or `ClearSearch` detaches the earlier one. A new filter or file list replaces the run, and its search with it.
+- A failed load can still be searched.
 
 ### 4.6 Reading rows
 
@@ -992,7 +999,7 @@ Everything before the read is in memory.
 |---|---|---|
 | UI | 1, the app's own | runs the app loop, only posts requests and drains events |
 | Session (`LooperThread`) | 1 per engine | handles requests and worker results, one at a time. Sole owner of a run's state |
-| Pool | 4 by default, shared between engines | one block read, parsing, row reads. Later search and saving |
+| Pool | 4 by default, shared between engines | one block read, parsing, row reads, search. Later saving |
 | Ingest (planned) | 1 per stream | reads ADB bytes, appends them to the spool, reports new data |
 
 - **A replaced run is not stopped but detached:** its events and further tasks go to objects that drop them. Work already queued or running finishes and is wasted, at most one block per read buffer.
@@ -1252,7 +1259,6 @@ modules/logcat/engine/
 | `Filter.h` | `Filter`, `FilterSet`, `Predicate` | exists |
 | `TextMatch.h`, `TextMatcher` | a regular expression, compiled, and matching it | exists |
 | `FilterEvaluator` | visibility of a line, and which filters match it | exists |
-| `SearchQuery.h`, `SearchMatcher` | search modes and matching | M2 |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
 | `BlockReader` | reads a source in blocks ending on line boundaries | exists |
@@ -1271,6 +1277,7 @@ modules/logcat/engine/
 | `Run`, `WorkerResult.h`, `RunTasks` | one load, its tasks and their results | exists |
 | `RowReader` | reads the rows chosen for a fetch, and finds the filters that match them | exists |
 | `RowView` | a list of rows and the fetches made of it: chooses what to read next | exists |
+| `Search`, `SearchReader` | one search and its results, and reading blocks again for it | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui | |
 | `Model.h`, `Msg.h`, `Cmd.h` | state, inputs, effects | M3 |
 | `Update` | the only place state changes | M3 |

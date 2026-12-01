@@ -78,6 +78,27 @@ TEST_CASE("InputManager posts a filter set that is right") {
   CHECK(waitingIn(looper).size() == 2U);
 }
 
+TEST_CASE("InputManager checks searches and result fetches") {
+  Looper looper;
+  InputManager input(looper);
+
+  const auto empty = input.post(StartSearch{TextMatch{"", false}});
+  const auto invalid = input.post(StartSearch{TextMatch{"(", false}});
+  const auto noRows = input.post(FetchResults{uint64_t{0}, 0U});
+  const auto tooMany = input.post(FetchResults{uint64_t{0}, 10001U});
+
+  for (const auto* const rejected : {&empty, &invalid, &noRows, &tooMany}) {
+    REQUIRE_FALSE(rejected->has_value());
+    CHECK(rejected->error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
+  }
+  CHECK(waitingIn(looper).empty());
+
+  CHECK(input.post(StartSearch{TextMatch{"a|b", true}}).has_value());
+  CHECK(input.post(FetchResults{uint64_t{0}, 10000U}).has_value());
+  CHECK(input.post(ClearSearch{}).has_value());
+  CHECK(waitingIn(looper).size() == 3U);
+}
+
 TEST_CASE("InputManager counts a pid or tid pattern as a condition") {
   Looper looper;
   InputManager input(looper);

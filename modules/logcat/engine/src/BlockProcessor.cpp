@@ -1,6 +1,7 @@
 #include "iv/logcat/engine/BlockProcessor.h"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,8 +25,61 @@ std::string_view takeLine(std::string_view& o_rest) {
   return line;
 }
 
-// Fills o_buffer from i_offset, or fails.
-std::expected<void, base::Error> readExactly(
+// As takeLine, but also without the '\r' that ends lines of Windows files.
+std::string_view takeText(std::string_view& o_rest) {
+  std::string_view line = takeLine(o_rest);
+  if (line.ends_with('\r')) {
+    line.remove_suffix(1U);
+  }
+  return line;
+}
+
+}  // namespace
+
+FilteredBlock BlockProcessor::filterBlock(
+    const BlockPosition& i_position, const std::span<const std::byte> i_bytes,
+    FilterEvaluator& o_filters) {
+  FilteredBlock block;
+  block.position = i_position;
+  block.byteCount = i_bytes.size();
+  auto lines = std::make_shared<LineIndex>();
+  lines->feed(i_bytes);
+  block.visibleBits = LineBits::create(lines->lineCount());
+  block.lines = std::move(lines);
+
+  std::string_view rest = asText(i_bytes);
+  for (uint64_t line = 0U; !rest.empty(); ++line) {
+    const std::optional<LogLine> parsed = LogLineParser::parse(takeLine(rest));
+    if (parsed && o_filters.isVisible(*parsed)) {
+      LineBits::set(block.visibleBits, line);
+    }
+  }
+  return block;
+}
+
+FilteredBlock BlockProcessor::searchBlock(
+    const FilteredBlock& i_block, const std::span<const std::byte> i_bytes,
+    const TextMatcher& i_pattern) {
+  FilteredBlock found = withoutRows(i_block);
+  const uint64_t lineCount = i_block.lines->lineCount();
+  std::string_view rest = asText(i_bytes);
+  for (uint64_t line = 0U; line < lineCount && !rest.empty(); ++line) {
+    const std::string_view text = takeText(rest);
+    // Lines that are not shown are not searched.
+    if (LineBits::test(i_block.visibleBits, line) &&
+        i_pattern.matchesAny(text)) {
+      LineBits::set(found.visibleBits, line);
+    }
+  }
+  return found;
+}
+
+FilteredBlock BlockProcessor::withoutRows(const FilteredBlock& i_block) {
+  return FilteredBlock{i_block.position, i_block.byteCount, i_block.lines,
+                       LineBits::create(i_block.lines->lineCount())};
+}
+
+std::expected<void, base::Error> BlockProcessor::readExactly(
     ports::ByteSource& i_source, const uint64_t i_offset,
     const std::span<std::byte> o_buffer) {
   size_t filled = 0U;
@@ -44,27 +98,6 @@ std::expected<void, base::Error> readExactly(
   return {};
 }
 
-}  // namespace
-
-FilteredBlock BlockProcessor::filterBlock(
-    const BlockPosition& i_position, const std::span<const std::byte> i_bytes,
-    FilterEvaluator& o_filters) {
-  FilteredBlock block;
-  block.position = i_position;
-  block.byteCount = i_bytes.size();
-  block.lines.feed(i_bytes);
-  block.visibleBits = LineBits::create(block.lines.lineCount());
-
-  std::string_view rest = asText(i_bytes);
-  for (uint64_t line = 0U; !rest.empty(); ++line) {
-    const std::optional<LogLine> parsed = LogLineParser::parse(takeLine(rest));
-    if (parsed && o_filters.isVisible(*parsed)) {
-      LineBits::set(block.visibleBits, line);
-    }
-  }
-  return block;
-}
-
 std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     ports::ByteSource& i_source, const FilteredBlock& i_block,
     const std::span<const uint64_t> i_lines, FilterEvaluator& o_filters) {
@@ -74,7 +107,7 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
   std::vector<std::byte> group;
   std::optional<uint64_t> groupOffset;  // the group now held, if any
   for (const uint64_t line : i_lines) {
-    const std::optional<LineLocation> location = i_block.lines.locate(line);
+    const std::optional<LineLocation> location = i_block.lines->locate(line);
     if (!location) {
       continue;
     }
@@ -92,11 +125,7 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     for (uint32_t skipped = 0U; skipped < location->skipCount; ++skipped) {
       takeLine(rest);
     }
-    std::string_view text = takeLine(rest);
-    // Files written on Windows end their lines with "\r\n".
-    if (text.ends_with('\r')) {
-      text.remove_suffix(1U);
-    }
+    const std::string_view text = takeText(rest);
     const std::optional<LogLine> parsed = LogLineParser::parse(text);
     if (!parsed) {
       continue;

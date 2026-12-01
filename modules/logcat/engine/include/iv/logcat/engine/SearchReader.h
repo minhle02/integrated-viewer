@@ -1,0 +1,38 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "iv/base/Error.h"
+#include "iv/logcat/engine/FilteredBlock.h"
+#include "iv/ports/ByteSource.h"
+#include "iv/ports/FileSystem.h"
+
+namespace iv::logcat {
+
+// Reads blocks of a load again, for a search. It keeps the file it read last
+// open. One thread at a time may use it.
+class SearchReader {
+ public:
+  // i_paths is the list the blocks were loaded from. i_files must outlive the
+  // reader.
+  SearchReader(ports::FileSystem& i_files,
+               std::vector<std::filesystem::path> i_paths);
+
+  // Fills o_bytes with the bytes of the block.
+  std::expected<void, base::Error> read(const FilteredBlock& i_block,
+                                        std::vector<std::byte>& o_bytes);
+
+ private:
+  ports::FileSystem& m_files;
+  std::vector<std::filesystem::path> m_paths;
+  std::unique_ptr<ports::ByteSource> m_source;
+  std::optional<uint32_t> m_openFile;  // the file m_source reads
+};
+
+}  // namespace iv::logcat

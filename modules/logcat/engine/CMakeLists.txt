@@ -12,5 +12,8 @@ iv_add_module(iv_logcat_engine
     src/RowView.cpp
     src/Run.cpp
     src/RunTasks.cpp
+    src/Search.cpp
+    src/SearchReader.cpp
+    src/SearchTasks.cpp
     src/Session.cpp
   DEPS iv_logcat_core iv_ports)

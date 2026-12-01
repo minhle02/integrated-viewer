@@ -1,0 +1,380 @@
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <random>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "SessionHarness.h"
+
+namespace iv::logcat {
+namespace {
+
+// The line of a row of ThreeFiles, as written in its file.
+std::string lineOf(const ExpectedRow& i_row) {
+  return "11-29 09:21:04.103  1  2 D Tag: " + i_row.message;
+}
+
+using Wanted = std::function<bool(const std::string&)>;
+
+bool endsInThree(const std::string& i_line) { return i_line.ends_with('3'); }
+
+// The rows a search for i_wanted must find among the first i_covered.
+std::vector<ExpectedRow> hitsAmong(std::vector<ExpectedRow> i_rows,
+                                   const uint64_t i_covered,
+                                   const Wanted& i_wanted) {
+  REQUIRE(i_covered <= i_rows.size());
+  i_rows.resize(static_cast<size_t>(i_covered));
+  std::erase_if(i_rows, [&i_wanted](const ExpectedRow& i_row) {
+    return !i_wanted(lineOf(i_row));
+  });
+  return i_rows;
+}
+
+// Which search: both numbers together name it.
+struct Which {
+  uint64_t run = 0U;
+  uint64_t search = 0U;
+};
+
+// What one search reported.
+struct Found {
+  std::vector<SearchProgress> progress;
+  std::vector<SearchError> errors;
+  std::vector<ResultsReady> answers;
+  uint32_t finishedCount = 0U;
+};
+
+Found foundBy(const std::vector<Event>& i_events, const Which i_which) {
+  Found found;
+  for (const Event& event : i_events) {
+    const auto isThis = [i_which](const auto& i_value) {
+      return i_value.run == i_which.run && i_value.search == i_which.search;
+    };
+    if (const auto* const progress = std::get_if<SearchProgress>(&event)) {
+      if (isThis(*progress)) {
+        found.progress.push_back(*progress);
+      }
+    } else if (const auto* const error = std::get_if<SearchError>(&event)) {
+      if (isThis(*error)) {
+        found.errors.push_back(*error);
+      }
+    } else if (const auto* const ready = std::get_if<ResultsReady>(&event)) {
+      if (isThis(*ready)) {
+        found.answers.push_back(*ready);
+      }
+    } else if (const auto* const done = std::get_if<SearchFinished>(&event)) {
+      found.finishedCount += isThis(*done) ? 1U : 0U;
+    }
+  }
+  return found;
+}
+
+// The rows of an answer must be the results at their place.
+void checkAnswer(const ResultsReady& i_ready,
+                 const std::vector<ExpectedRow>& i_hits) {
+  checkContent(RowsReady{i_ready.run, i_ready.firstRow, i_ready.rowCount,
+                         i_ready.anchorRow, i_ready.rows},
+               i_hits);
+  for (const Row& row : i_ready.rows) {
+    CHECK(row.line == "11-29 09:21:04.103  1  2 D Tag: " +
+                          std::string(RowText::of(row, row.message)));
+  }
+}
+
+// Every result, fetched after the search.
+ResultsReady everyResult(SessionHarness& o_harness, const Which i_which) {
+  const size_t before = foundBy(o_harness.events(), i_which).answers.size();
+  o_harness.fetchResults(FetchResults{uint64_t{0}, 10000U});
+  o_harness.runToEnd();
+  const Found found = foundBy(o_harness.events(), i_which);
+  REQUIRE(found.answers.size() == before + 1U);
+  return found.answers.back();
+}
+
+// A finished search of i_covered rows that must have found i_hits.
+void checkSearch(SessionHarness& o_harness, const Which i_which,
+                 const uint64_t i_covered,
+                 const std::vector<ExpectedRow>& i_hits) {
+  const ResultsReady results = everyResult(o_harness, i_which);
+  const Found found = foundBy(o_harness.events(), i_which);
+  CHECK(found.errors.empty());
+  CHECK(found.finishedCount == 1U);
+  REQUIRE_FALSE(found.progress.empty());
+  CHECK(found.progress.front().rowsSearched == 0U);
+  CHECK(found.progress.back().rowsCovered == i_covered);
+  CHECK(found.progress.back().rowsSearched == i_covered);
+  CHECK(found.progress.back().hitCount == i_hits.size());
+  CHECK(results.rowCount == i_hits.size());
+  REQUIRE(results.rows.size() == i_hits.size());
+  checkAnswer(results, i_hits);
+}
+
+struct Query {
+  std::string pattern;
+  bool ignoreCase;
+  Wanted wanted;
+};
+
+// The lines that hold i_text, which must outlive the result.
+Wanted holding(const std::string_view i_text) {
+  return [i_text](const std::string& i_line) {
+    return i_line.find(i_text) != std::string::npos;
+  };
+}
+
+std::vector<Query> queries() {
+  return {
+      {"3$", false, endsInThree},
+      // Across fields, and from the start of the line.
+      {"D Tag: last 1", false, holding("D Tag: last 1")},
+      {"^11-29 .*first 4", false, holding("first 4")},
+      {"TAG: LAST", true, holding("Tag: last")},
+      {"TAG: LAST", false, holding("TAG: LAST")},
+      {"09:21", false, holding("09:21")},
+  };
+}
+
+TEST_CASE("Session finds the rows whose line holds a pattern") {
+  const size_t number = GENERATE(range(size_t{0}, size_t{6}));
+  const Query query = queries().at(number);
+  CAPTURE(query.pattern, query.ignoreCase);
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+
+  harness.search(query.pattern, query.ignoreCase);
+  harness.runToEnd();
+
+  checkSearch(harness, {1U, 1U}, data.rowCount(),
+              hitsAmong(rowsOf(data), data.rowCount(), query.wanted));
+}
+
+TEST_CASE("Session covers the rows there are, whatever order tasks finish in") {
+  const uint32_t seed = GENERATE(range(0U, 200U));
+  CAPTURE(seed);
+  std::mt19937 random(seed);
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  const auto pick = [&random](const size_t i_count) {
+    return static_cast<size_t>(random()) % i_count;
+  };
+  harness.open(ThreeFiles::paths());
+
+  // Somewhere in the load, or after it.
+  const uint32_t before = static_cast<uint32_t>(random() % 40U);
+  for (uint32_t step = 0U; step < before; ++step) {
+    harness.step(pick);
+  }
+  const Outcome load = outcomeOf(harness.events(), 1U);
+  const uint64_t covered = lastRowCount(load);
+  harness.search("3$");
+  do {
+    if (random() % 3U == 0U) {
+      harness.fetchResults(FetchResults{uint64_t{random() % 12U}, 4U});
+    }
+  } while (harness.step(pick));
+
+  const std::vector<ExpectedRow> hits =
+      hitsAmong(rowsOf(data), covered, endsInThree);
+  for (const ResultsReady& answer :
+       foundBy(harness.events(), {1U, 1U}).answers) {
+    checkAnswer(answer, hits);
+  }
+  checkSearch(harness, {1U, 1U}, covered, hits);
+  data.checkLoaded(outcomeOf(harness.events(), 1U));  // the load goes on
+}
+
+TEST_CASE("Session drops a search that is replaced, at any moment") {
+  const uint32_t stepCount = GENERATE(range(0U, 30U));
+  const uint32_t how = GENERATE(range(0U, 4U));
+  CAPTURE(stepCount, how);
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+  harness.search("3$");
+  harness.fetchResults(FetchResults{LineId{2U, 40U}, 4U});
+  for (uint32_t step = 0U; step < stepCount; ++step) {
+    harness.step(oldest);
+  }
+
+  const size_t eventsBefore = harness.events().size();
+  if (how == 0U) {
+    harness.search("4$");
+  } else if (how == 1U) {
+    harness.clearSearch();
+  } else if (how == 2U) {
+    harness.setFilters(FilterSet{});
+  } else {
+    harness.open(ThreeFiles::paths());
+  }
+  harness.runToEnd();
+
+  // Nothing more of the first search.
+  const std::vector<Event> after(
+      harness.events().begin() + static_cast<std::ptrdiff_t>(eventsBefore),
+      harness.events().end());
+  const Found old = foundBy(after, {1U, 1U});
+  CHECK(old.progress.empty());
+  CHECK(old.answers.empty());
+  CHECK(old.errors.empty());
+  CHECK(old.finishedCount == 0U);
+  if (how == 0U) {
+    checkSearch(
+        harness, {1U, 2U}, data.rowCount(),
+        hitsAmong(rowsOf(data), data.rowCount(), [](const std::string& i_line) {
+          return i_line.ends_with('4');
+        }));
+  } else if (how == 1U) {
+    CHECK(everyResult(harness, {1U, 2U}).rowCount == 0U);
+    CHECK(foundBy(harness.events(), {1U, 2U}).finishedCount == 0U);
+  } else {
+    // A new run has no search.
+    CHECK(everyResult(harness, {2U, 0U}).rowCount == 0U);
+    CHECK(foundBy(harness.events(), {2U, 0U}).progress.empty());
+  }
+}
+
+TEST_CASE("Session has no results without a search, or with nothing open") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+
+  harness.fetchResults(FetchResults{uint64_t{5}, 4U});
+  harness.runToEnd();
+  CHECK(everyResult(harness, {0U, 0U}).rows.empty());
+
+  harness.search("3$");
+  harness.runToEnd();
+  checkSearch(harness, {0U, 1U}, 0U, {});
+}
+
+TEST_CASE("Session searches only the rows shown, and says what matches them") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  Predicate fives;
+  fives.message = TextMatch{"[05]$", false};
+  Predicate last;
+  last.message = TextMatch{"^last", false};
+  harness.setFilters(FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, fives},
+                                Filter{2U, FILTER_KIND_COLOR, true, last}},
+                               {}});
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+
+  harness.search(" 1");
+  harness.runToEnd();
+
+  std::vector<ExpectedRow> shown = rowsOf(data);
+  std::erase_if(shown,
+                [](const ExpectedRow& i_row) { return i_row.line % 5U == 0U; });
+  const std::vector<ExpectedRow> hits =
+      hitsAmong(shown, shown.size(), [](const std::string& i_line) {
+        return i_line.find(" 1") != std::string::npos;
+      });
+  checkSearch(harness, {1U, 1U}, shown.size(), hits);
+  const ResultsReady results = everyResult(harness, {1U, 1U});
+  for (const Row& row : results.rows) {
+    CHECK(row.matchingFilters == (row.id.segment == 2U
+                                      ? std::vector<FilterId>{2U}
+                                      : std::vector<FilterId>{}));
+  }
+
+  // Filters that hide everything leave a search nothing to do.
+  Predicate all;
+  all.message = TextMatch{".", false};
+  harness.setFilters(
+      FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, all}}, {}});
+  harness.runToEnd();
+  harness.search(" 1");
+  harness.runToEnd();
+  checkSearch(harness, {2U, 1U}, 0U, {});
+}
+
+TEST_CASE("Session answers a result fetch by line once the line is searched") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+
+  harness.search("3$");
+  harness.fetchResults(FetchResults{LineId{2U, 20U}, 2U});
+  CHECK(foundBy(harness.events(), {1U, 1U}).answers.empty());  // not there yet
+  harness.runToEnd();
+
+  const std::vector<ResultsReady> answers =
+      foundBy(harness.events(), {1U, 1U}).answers;
+  REQUIRE(answers.size() == 1U);
+  REQUIRE_FALSE(answers[0].rows.empty());
+  CHECK(answers[0].rows[0].id.segment == 2U);
+  CHECK(answers[0].rows[0].id.line == 23U);  // the first result from line 20
+  CHECK(answers[0].anchorRow == std::optional<uint64_t>(answers[0].firstRow));
+}
+
+TEST_CASE("Session goes on searching past a file that cannot be read") {
+  // From the start of the first file, or after some of its blocks.
+  const uint64_t offset = GENERATE(uint64_t{0}, uint64_t{1000});
+  CAPTURE(offset);
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+  data.files().failFrom("first", offset);
+
+  harness.search("3$");
+  harness.runToEnd();
+
+  const Found found = foundBy(harness.events(), {1U, 1U});
+  REQUIRE(found.errors.size() == 1U);  // once, not once per block
+  CHECK(found.errors[0].fileIndex == std::optional<uint32_t>(0U));
+  CHECK(found.finishedCount == 1U);
+  CHECK(found.progress.back().rowsSearched == data.rowCount());
+  // All hits of the last file, and those of the first read before it failed.
+  const uint64_t inLast =
+      hitsAmong(rowsOf(data), data.rowCount(), [](const std::string& i_line) {
+        return i_line.ends_with('3') &&
+               i_line.find("last") != std::string::npos;
+      }).size();
+  const uint64_t hitCount = found.progress.back().hitCount;
+  CHECK(hitCount >= inLast);
+  CHECK((offset == 0U) == (hitCount == inLast));
+}
+
+TEST_CASE("Session ends a search whose pattern cannot be compiled") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+
+  // InputManager would reject this.
+  harness.postUnchecked(StartSearch{TextMatch{"(", false}});
+  harness.runToEnd();
+
+  const Found found = foundBy(harness.events(), {1U, 1U});
+  REQUIRE_FALSE(found.errors.empty());
+  CHECK_FALSE(found.errors[0].fileIndex.has_value());
+  CHECK(found.errors[0].error.code == base::ERROR_CODE_INVALID_ARGUMENT);
+  CHECK(found.finishedCount == 0U);
+  CHECK(everyResult(harness, {1U, 1U}).rows.empty());
+  // The log is not touched.
+  CHECK(outcomeOf(harness.events(), 1U).errors.empty());
+}
+
+}  // namespace
+}  // namespace iv::logcat
