@@ -1454,9 +1454,25 @@ Time to parse and filter 10.74 GB at the measured rate, without reading it, case
 - **A mixed set like the last one misses the 10 s target on today's 3 parsing threads.** More threads fix it. The number is to be chosen in task 2.6, with a real load.
 - Asking every filter which pattern matched, as the first version did, cost 227 to 308 ns where the plain search now costs 126 to 155.
 
-### 9.6 Estimates
+### 9.6 Searching 10 GB (task 2.5)
 
-- A load with heavy text filters: see 9.5 for matching alone. A whole load with filters is not measured.
+On the Apple M4, release build, 4 workers, 5 buffers, no filters: 80,408,932 rows in 100 files, 10.74 GB, on an external USB SSD. Averages of 5 runs.
+
+| Search | First hit received | Finished | Hits |
+|---|---|---|---|
+| `#a1f`, right after the load | 16 ms | 11.13 s | 19,659 |
+| `#a1f`, files dropped from the cache | 28 ms | 11.14 s | 19,659 |
+| `activity\|error` ignoring case, files dropped | 18 ms | 11.12 s | 26,107,494 |
+
+- **The drive is the limit.** A plain read of the files took 11.16 s and the load 11.13 s. The number of hits made no difference.
+- Searching right after the load was no faster than with the files dropped from the cache. Why they are not served from RAM has not been looked into.
+- Peak memory of the process, through the load and three searches, was 65 to 69 MB.
+- The counts agree with ripgrep's, apart from 16,176 lines that do not parse and so are never searched.
+- Search time where the drive is not the limit is not measured.
+
+### 9.7 Estimates
+
+- A load with heavy text filters: see 9.5 for matching alone. A whole load with heavy filters is not measured. With 10 plain filters showing 0.24% of lines, a load from the external SSD took 11.12 s, so the drive was the limit.
 - For about 80 million lines (10 GB), search hits will take about 10 MB, as visible bits do now.
 
 ## 10. Toolchain

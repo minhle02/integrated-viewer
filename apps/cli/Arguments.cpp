@@ -14,6 +14,10 @@ constexpr const char* const USAGE =
     "  --rows FIRST COUNT  print rows after the load. FIRST counts from 0, "
     "and\n"
     "                      past the end gives the last page.\n"
+    "  --search RE         search the lines shown, as written, and count the "
+    "hits\n"
+    "                      (--search-i ignores case). --rows then prints "
+    "hits.\n"
     "  --positive          start a filter that keeps the lines it matches\n"
     "  --negative          start a filter that removes the lines it matches\n"
     "  --color             start a filter that only marks the lines it "
@@ -98,6 +102,16 @@ std::optional<Options> Arguments::parse(
       }
       options.rows = logcat::FetchRows{*first, *count};
       index += 2U;
+      continue;
+    }
+
+    if (name == "--search" || name == "--search-i") {
+      if (left < 1U || options.search) {
+        return std::nullopt;
+      }
+      options.search = logcat::TextMatch{std::string(i_arguments[index]),
+                                         name.ends_with("-i")};
+      ++index;
       continue;
     }
 

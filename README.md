@@ -38,9 +38,10 @@ build/macos-debug/apps/cli/iv_cli tests/data/Sample.log
 build/macos-debug/apps/cli/iv_cli --rows 1 2 tests/data/Sample.log
 build/macos-debug/apps/cli/iv_cli --negative --tag MNLD --positive --level IW --message-i sample \
     --rows 0 20 tests/data/Sample.log
+build/macos-debug/apps/cli/iv_cli --search-i warning --rows 0 20 tests/data/Sample.log
 ```
 
-`--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. All but `--level` take a regular expression, found anywhere in the field; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. Run `iv_cli` without arguments for the details.
+`--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. All but `--level` take a regular expression, found anywhere in the field; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. `--search` takes a regular expression, matched against each line the filters show, as written (`--search-i` ignores case). It prints the number of hits, and `--rows` then prints hits instead of rows. Run `iv_cli` without arguments for the details.
 
 Test logs and the Python scripts, using [uv](https://docs.astral.sh/uv/):
 

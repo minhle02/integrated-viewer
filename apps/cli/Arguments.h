@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "iv/logcat/core/Filter.h"
+#include "iv/logcat/core/TextMatch.h"
 #include "iv/logcat/engine/Request.h"
 
 namespace iv::cli {
@@ -14,7 +15,9 @@ namespace iv::cli {
 // What the command line asks for.
 struct Options {
   std::optional<logcat::FilterSet> filters;  // if any filter was given
-  std::optional<logcat::FetchRows> rows;     // rows to print after the load
+  std::optional<logcat::TextMatch> search;   // what to look for after it
+  // Rows to print: of the search results if there is a search, else of the log.
+  std::optional<logcat::FetchRows> rows;
   std::vector<std::filesystem::path> paths;
 };
 

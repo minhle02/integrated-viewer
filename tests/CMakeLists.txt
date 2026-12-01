@@ -108,6 +108,31 @@ iv_add_cli_test(cli_condition_needs_a_filter "--tag|x|${IV_SAMPLE}" 1 "^$" "usag
 iv_add_cli_test(cli_rejects_an_unknown_level "--positive|--level|X|${IV_SAMPLE}" 1 "^$" "usage:")
 iv_add_cli_test(cli_rejects_a_repeated_condition "--positive|--tag|a|--tag|b|${IV_SAMPLE}" 1 "^$" "usage:")
 
+# Search. --rows then pages through the hits.
+iv_add_cli_test(cli_counts_hits "--search|warning|${IV_SAMPLE}"
+  0 "rows: 3[\r\n]+hits: 1[\r\n]+$" "^$")
+iv_add_cli_test(cli_prints_hits "--search|sample|--rows|1|5|${IV_SAMPLE}"
+  0 "hits: 3[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_search_heeds_case "--search|SAMPLE|${IV_SAMPLE}" 0 "hits: 0" "^$")
+iv_add_cli_test(cli_search_can_ignore_case "--search-i|SAMPLE|${IV_SAMPLE}" 0 "hits: 3" "^$")
+iv_add_cli_test(cli_searches_the_line_as_written "--search|D MNLD    : sample|${IV_SAMPLE}"
+  0 "hits: 1" "^$")
+# Only the lines shown are searched, across files, and hits say what matches them.
+iv_add_cli_test(cli_searches_only_shown_lines
+  "--negative|--tag|MNLD|--color|--level|I|--search|sample|--rows|0|9|${IV_SAMPLE}|${IV_SAMPLE}"
+  0 "rows: 2[\r\n]+hits: 2[\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+$" "^$")
+iv_add_cli_test(cli_rejects_a_bad_search "--search|(|${IV_SAMPLE}"
+  1 "rows: 3[\r\n]+$" "search: invalid pattern")
+iv_add_cli_test(cli_needs_a_search_pattern "--search|${IV_SAMPLE}" 1 "^$" "usage:")
+iv_add_cli_test(cli_rejects_two_searches "--search|a|--search|b|${IV_SAMPLE}" 1 "^$" "usage:")
+
+# The hits in the generated logs, compared with a plain reading of the files.
+# The pattern is on the marker at the end of every row.
+add_test(NAME cli_search_agrees_with_a_plain_reading
+  COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_cli>"
+    "-DFOLDER=${CMAKE_CURRENT_SOURCE_DIR}/data/generated" "-DPATTERN=#[0-9a-f]*[0-7]$"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/CompareSearch.cmake")
+
 # The benchmark, on a few kilobytes made by scripts/log_gen.py. It checks the
 # counts and every row it fetches. Its timings mean nothing at this size.
 set(IV_GENERATED "${CMAKE_CURRENT_SOURCE_DIR}/data/generated")
