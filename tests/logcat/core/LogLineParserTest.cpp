@@ -30,6 +30,7 @@ TEST_CASE("LogLineParser parses a line without year") {
   CHECK(line.pid == "1277");
   CHECK(line.tid == "1356");
   CHECK(line.level == LOG_LEVEL_INFO);
+  CHECK(line.levelText == "I");
   CHECK(line.tag == "wpa_supplicant");
   CHECK(line.message == "sample info message");
 }

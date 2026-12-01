@@ -66,8 +66,8 @@ iv_add_cli_test(cli_reports_a_missing_file "${IV_SAMPLE}|missing.log|${IV_SAMPLE
 iv_add_cli_test(cli_needs_a_file "" 1 "^$" "usage:")
 
 # The rows of the sample are its lines 2, 3 and 4.
-set(IV_DEBUG_ROW "Sample\\.log:2: 11-29 09:21:04\\.101  1277  1356 D MNLD: sample debug message")
-set(IV_WARNING_ROW "Sample\\.log:3: 11-29 09:21:04\\.102  1277  1356 W MNLD: sample warning message")
+set(IV_DEBUG_ROW "Sample\\.log:2: 11-29 09:21:04\\.101  1277  1356 D MNLD    : sample debug message")
+set(IV_WARNING_ROW "Sample\\.log:3: 11-29 09:21:04\\.102  1277  1356 W MNLD    : sample warning message")
 set(IV_INFO_ROW "Sample\\.log:4: 11-29 09:21:04\\.103  2040  2040 I wpa_supplicant: sample info message")
 iv_add_cli_test(cli_prints_rows "--rows|1|2|${IV_SAMPLE}"
   0 "rows: 3[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")

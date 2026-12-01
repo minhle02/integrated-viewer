@@ -92,17 +92,32 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     for (uint32_t skipped = 0U; skipped < location->skipCount; ++skipped) {
       takeLine(rest);
     }
-    const std::optional<LogLine> parsed = LogLineParser::parse(takeLine(rest));
+    std::string_view text = takeLine(rest);
+    // Files written on Windows end their lines with "\r\n".
+    if (text.ends_with('\r')) {
+      text.remove_suffix(1U);
+    }
+    const std::optional<LogLine> parsed = LogLineParser::parse(text);
     if (!parsed) {
       continue;
     }
+    // Where a field of the parsed line is in it.
+    const auto rangeOf = [&text](const std::string_view i_field) {
+      return TextRange{static_cast<uint32_t>(i_field.data() - text.data()),
+                       static_cast<uint32_t>(i_field.size())};
+    };
+    // The line number across files is not known here, so it is left out.
     rows.push_back(Row{
-        LineId{i_block.position.fileIndex, i_block.position.firstLine + line},
-        std::string(parsed->time), std::string(parsed->pid),
-        std::string(parsed->tid), parsed->level, std::string(parsed->tag),
-        std::string(parsed->message),
-        0U,  // the line number across files is not known here
-        o_filters.matchingFilters(*parsed)});
+        .id = {i_block.position.fileIndex, i_block.position.firstLine + line},
+        .line = std::string(text),
+        .time = rangeOf(parsed->time),
+        .pid = rangeOf(parsed->pid),
+        .tid = rangeOf(parsed->tid),
+        .levelText = rangeOf(parsed->levelText),
+        .tag = rangeOf(parsed->tag),
+        .message = rangeOf(parsed->message),
+        .level = parsed->level,
+        .matchingFilters = o_filters.matchingFilters(*parsed)});
   }
   return rows;
 }

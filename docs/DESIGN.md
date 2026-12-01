@@ -232,7 +232,7 @@ classDiagram
 
 ### 2.2 Core and shared data
 
-`LineId` and `Row` belong to the engine's public headers. The rest is in `logcat/core`.
+`LineId`, `Row`, `TextRange` and `RowText` belong to the engine's public headers. The rest is in `logcat/core`.
 
 ```mermaid
 classDiagram
@@ -247,6 +247,7 @@ classDiagram
         +pid string_view
         +tid string_view
         +level LogLevel
+        +levelText string_view
         +tag string_view
         +message string_view
     }
@@ -319,15 +320,25 @@ classDiagram
         +segment uint32_t
         +line uint64_t
     }
+    class TextRange {
+        <<struct>>
+        +offset uint32_t
+        +length uint32_t
+    }
+    class RowText {
+        +of(Row, TextRange) string_view$
+    }
     class Row {
         <<struct>>
         +id LineId
-        +time string
-        +pid string
-        +tid string
+        +line string
+        +time TextRange
+        +pid TextRange
+        +tid TextRange
+        +levelText TextRange
+        +tag TextRange
+        +message TextRange
         +level LogLevel
-        +tag string
-        +message string
         +lineNumber uint64_t
         +matchingFilters vector~FilterId~
     }
@@ -343,9 +354,12 @@ classDiagram
     SearchMatcher *-- TextMatcher
     SearchQuery *-- Predicate
     Row *-- LineId
+    Row *-- TextRange
+    RowText ..> Row : slices
 ```
 
-- `LogLine` holds views into the block being read. `Row` owns its text, because it leaves the engine.
+- `LogLine` holds views into the block being read. `Row` leaves the engine, so it owns a copy of the line, without its line ending.
+- A `Row` says where each field is as positions, not views, since views into its own line would break when it is copied. A position found by searching the line can be compared with them directly.
 - `FilterEvaluator` and `SearchMatcher` compile each regex when they are created.
 - A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing tasks cannot share one: each read buffer carries its own `FilterEvaluator`.
 - `LevelMask` has one bit per `LogLevel`.

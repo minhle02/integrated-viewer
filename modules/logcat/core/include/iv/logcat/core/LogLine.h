@@ -22,6 +22,7 @@ struct LogLine {
   std::string_view pid;  // digits, as written
   std::string_view tid;
   LogLevel level = LOG_LEVEL_UNKNOWN;
+  std::string_view levelText;  // the letter the level was read from
   std::string_view tag;
   std::string_view message;
 };

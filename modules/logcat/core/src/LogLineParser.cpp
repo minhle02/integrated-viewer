@@ -122,7 +122,8 @@ std::optional<LogLine> LogLineParser::parse(const std::string_view i_line) {
     return std::nullopt;
   }
 
-  line.level = toLevel(takeField(rest));
+  line.levelText = takeField(rest);
+  line.level = toLevel(line.levelText);
   if (line.level == LOG_LEVEL_UNKNOWN || !rest.starts_with(' ')) {
     return std::nullopt;
   }

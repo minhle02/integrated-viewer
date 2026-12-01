@@ -24,8 +24,8 @@ class Report {
                         const Options& i_options);
 
  private:
-  // One line each, starting with the file and line it is on, counting from 1,
-  // and ending with the filters that match, if any.
+  // One line each: the file and line it is on, counting from 1, the line as
+  // written, and the filters that match it, if any.
   static void print(const std::vector<logcat::Row>& i_rows,
                     const std::span<const std::filesystem::path> i_paths);
 };

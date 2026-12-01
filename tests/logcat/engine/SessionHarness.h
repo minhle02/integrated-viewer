@@ -21,6 +21,7 @@
 #include "ManualExecutor.h"
 #include "MemoryFileSystem.h"
 #include "iv/logcat/engine/InputManager.h"
+#include "iv/logcat/engine/RowText.h"
 #include "iv/logcat/engine/Session.h"
 
 namespace iv::logcat {
@@ -302,9 +303,9 @@ inline void checkContent(const RowsReady& i_ready,
     CHECK(row.id.segment == expected.segment);
     CHECK(row.id.line == expected.line);
     CHECK(row.lineNumber == expected.lineNumber);
-    CHECK(row.message == expected.message);
-    CHECK(row.tag == "Tag");
-    CHECK(row.time == "11-29 09:21:04.103");
+    CHECK(RowText::of(row, row.message) == expected.message);
+    CHECK(RowText::of(row, row.tag) == "Tag");
+    CHECK(RowText::of(row, row.time) == "11-29 09:21:04.103");
     CHECK(row.level == LOG_LEVEL_DEBUG);
   }
 }

@@ -20,6 +20,7 @@
 
 #include "iv/logcat/engine/InputManager.h"
 #include "iv/logcat/engine/LooperThread.h"
+#include "iv/logcat/engine/RowText.h"
 #include "iv/logcat/engine/Session.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
@@ -80,7 +81,8 @@ class LogFiles {
     for (size_t index = 0U; index < i_ready.rows.size(); ++index) {
       const size_t row = static_cast<size_t>(i_ready.firstRow) + index;
       if (row >= m_messages.size() ||
-          i_ready.rows[index].message != m_messages[row]) {
+          RowText::of(i_ready.rows[index], i_ready.rows[index].message) !=
+              m_messages[row]) {
         ++wrong;
       }
     }
@@ -289,8 +291,9 @@ TEST_CASE("Threads: filters changed during loads leave the newest right") {
         return false;
       }
       for (const Row& row : ready->rows) {
-        rows.push_back(row.message);
-        const std::vector<FilterId> marks = row.message.ends_with('1')
+        const std::string_view message = RowText::of(row, row.message);
+        rows.emplace_back(message);
+        const std::vector<FilterId> marks = message.ends_with('1')
                                                 ? std::vector<FilterId>{2U}
                                                 : std::vector<FilterId>{};
         wronglyMarked += row.matchingFilters == marks ? 0U : 1U;

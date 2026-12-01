@@ -126,7 +126,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | done |
 | 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | done |
 | 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | done |
-| 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | step 1 in review |
+| 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | step 1 done, step 2 in review |
 | 2.6 | Benchmark with heavy filters, settings chosen again | the targets | |
 
 **Steps of 2.5** (design agreed on 2026-12-01):

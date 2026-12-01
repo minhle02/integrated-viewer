@@ -14,6 +14,7 @@
 #include "iv/logcat/engine/BlockProcessor.h"
 #include "iv/logcat/engine/BlockReader.h"
 #include "iv/logcat/engine/RowMap.h"
+#include "iv/logcat/engine/RowText.h"
 
 namespace iv::logcat {
 namespace {
@@ -117,7 +118,8 @@ TEST_CASE("RowMap finds every row of several files, in file order") {
 
       CHECK(read[0].id.segment == file);
       CHECK(read[0].id.line == files[file].visibleLines[index]);
-      CHECK(read[0].message == files[file].messages[index]);
+      CHECK(RowText::of(read[0], read[0].message) ==
+            files[file].messages[index]);
       CHECK(map.rowOf(read[0].id) == std::optional<uint64_t>(row));
       ++row;
     }

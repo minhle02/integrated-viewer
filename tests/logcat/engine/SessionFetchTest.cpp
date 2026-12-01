@@ -250,7 +250,8 @@ TEST_CASE("Session serves rows after a load has failed") {
   CHECK(answers[0].rows.size() == 2U);
   CHECK_FALSE(answers[0].anchorRow.has_value());
   REQUIRE(answers[1].rows.size() == 2U);
-  CHECK(answers[1].rows[0].message == "log 1");
+  const Row& row = answers[1].rows[0];
+  CHECK(RowText::of(row, row.message) == "log 1");
 }
 
 TEST_CASE("Session does not answer a fetch of a load that was replaced") {

@@ -7,6 +7,8 @@
 #include <string>
 #include <system_error>
 
+#include "iv/logcat/engine/RowText.h"
+
 namespace iv::bench {
 namespace {
 
@@ -17,7 +19,7 @@ constexpr uint32_t CRC_POLYNOMIAL = 0xEDB88320U;
 }  // namespace
 
 bool RowChecker::isRight(const logcat::Row& i_row) {
-  const std::string_view message = i_row.message;
+  const std::string_view message = logcat::RowText::of(i_row, i_row.message);
   const size_t marker = message.rfind(" @");
   const size_t hash = message.rfind('#');
   if (marker == std::string_view::npos || hash == std::string_view::npos ||
@@ -40,9 +42,11 @@ bool RowChecker::isRight(const logcat::Row& i_row) {
     return false;
   }
 
-  const std::string fields =
-      std::format("{}|{}|{}|{}|{}|", i_row.time, i_row.pid, i_row.tid,
-                  LEVEL_LETTERS[i_row.level], i_row.tag);
+  const std::string fields = std::format(
+      "{}|{}|{}|{}|{}|", logcat::RowText::of(i_row, i_row.time),
+      logcat::RowText::of(i_row, i_row.pid),
+      logcat::RowText::of(i_row, i_row.tid), LEVEL_LETTERS[i_row.level],
+      logcat::RowText::of(i_row, i_row.tag));
   return addToCrc(addToCrc(0U, fields), message.substr(0U, marker)) == expected;
 }
 

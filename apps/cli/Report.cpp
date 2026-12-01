@@ -5,14 +5,10 @@
 #include <format>
 #include <print>
 #include <string>
-#include <string_view>
 #include <variant>
 
 namespace iv::cli {
 namespace {
-
-// In the order of LogLevel.
-constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
 
 // " [filters 1,3]", or nothing if there are none.
 std::string toText(const std::vector<logcat::FilterId>& i_ids) {
@@ -78,10 +74,8 @@ int32_t Report::follow(logcat::Session& i_session,
 void Report::print(const std::vector<logcat::Row>& i_rows,
                    const std::span<const std::filesystem::path> i_paths) {
   for (const logcat::Row& row : i_rows) {
-    std::println("{}:{}: {} {:>5} {:>5} {} {}: {}{}",
-                 i_paths[row.id.segment].string(), row.id.line + 1U, row.time,
-                 row.pid, row.tid, LEVEL_LETTERS[row.level], row.tag,
-                 row.message, toText(row.matchingFilters));
+    std::println("{}:{}: {}{}", i_paths[row.id.segment].string(),
+                 row.id.line + 1U, row.line, toText(row.matchingFilters));
   }
 }
 

@@ -11,6 +11,7 @@
 #include "NoFilters.h"
 #include "iv/logcat/core/LineBits.h"
 #include "iv/logcat/engine/BlockProcessor.h"
+#include "iv/logcat/engine/RowText.h"
 
 namespace iv::logcat {
 namespace {
@@ -100,13 +101,53 @@ TEST_CASE("BlockProcessor reads rows from anywhere in a block") {
   for (size_t index = 0U; index < rows.size(); ++index) {
     CHECK(rows[index].id.segment == 3U);
     CHECK(rows[index].id.line == 1000U + expected[index]);
-    CHECK(rows[index].pid == std::to_string(expected[index]));
-    CHECK(rows[index].message == std::format("message {}", expected[index]));
+    CHECK(RowText::of(rows[index], rows[index].pid) ==
+          std::to_string(expected[index]));
+    CHECK(RowText::of(rows[index], rows[index].message) ==
+          std::format("message {}", expected[index]));
   }
-  CHECK(rows[0].time == "11-29 09:21:04.103");
-  CHECK(rows[0].tid == "1356");
+  CHECK(RowText::of(rows[0], rows[0].time) == "11-29 09:21:04.103");
+  CHECK(RowText::of(rows[0], rows[0].tid) == "1356");
   CHECK(rows[0].level == LOG_LEVEL_INFO);
-  CHECK(rows[0].tag == "Tag");
+  CHECK(RowText::of(rows[0], rows[0].tag) == "Tag");
+}
+
+TEST_CASE(
+    "BlockProcessor gives the line as written, and where its fields are") {
+  // A padded tag and a Windows ending, an empty tag, and an empty message.
+  const std::string padded =
+      "11-29 09:21:04.103     7  1356 W Net     :   indented text";
+  const std::string noTag = "11-29 09:21:04.103     7  1356 D         : text";
+  const std::string noMessage = "2026-11-29 09:21:04.103 12345 7 E Net:";
+  const std::string text = padded + "\r\n" + noTag + "\n" + noMessage;
+  MemoryByteSource source(text);
+  const FilteredBlock block = filterText(BlockPosition{}, text);
+
+  // Positions, unlike views, stay right in a copy that outlives the original.
+  std::vector<Row> rows;
+  {
+    const std::vector<Row> read = readValid(source, block, {0U, 1U, 2U});
+    rows = read;
+  }
+
+  REQUIRE(rows.size() == 3U);
+  const auto fields = [](const Row& i_row) {
+    std::string all;
+    for (const TextRange range : {i_row.time, i_row.pid, i_row.tid,
+                                  i_row.levelText, i_row.tag, i_row.message}) {
+      all += std::format("[{}]", RowText::of(i_row, range));
+    }
+    return all;
+  };
+  CHECK(rows[0].line == padded);
+  CHECK(fields(rows[0]) ==
+        "[11-29 09:21:04.103][7][1356][W][Net][  indented text]");
+  CHECK(rows[1].line == noTag);
+  CHECK(fields(rows[1]) == "[11-29 09:21:04.103][7][1356][D][][text]");
+  CHECK(rows[2].line == noMessage);
+  CHECK(fields(rows[2]) == "[2026-11-29 09:21:04.103][12345][7][E][Net][]");
+  // Also where an empty field is, it is inside the line.
+  CHECK(rows[2].message.offset == noMessage.size());
 }
 
 TEST_CASE("BlockProcessor says which filters match each row") {

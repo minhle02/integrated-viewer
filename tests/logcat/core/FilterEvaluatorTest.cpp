@@ -19,7 +19,13 @@ LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                const LogLevel i_level = LOG_LEVEL_INFO,
                const std::string_view i_pid = "100",
                const std::string_view i_tid = "101") {
-  return LogLine{"11-29 09:21:04.103", i_pid, i_tid, i_level, i_tag, i_message};
+  return LogLine{.time = "11-29 09:21:04.103",
+                 .pid = i_pid,
+                 .tid = i_tid,
+                 .level = i_level,
+                 .levelText = {},  // filters use the level itself
+                 .tag = i_tag,
+                 .message = i_message};
 }
 
 Predicate messageIs(const std::string& i_pattern) {
