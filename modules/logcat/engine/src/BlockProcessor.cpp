@@ -98,8 +98,9 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     }
     rows.push_back(Row{
         LineId{i_block.position.fileIndex, i_block.position.firstLine + line},
-        std::string(parsed->time), parsed->pid, parsed->tid, parsed->level,
-        std::string(parsed->tag), std::string(parsed->message),
+        std::string(parsed->time), std::string(parsed->pid),
+        std::string(parsed->tid), parsed->level, std::string(parsed->tag),
+        std::string(parsed->message),
         0U,  // the line number across files is not known here
         o_filters.matchingFilters(*parsed)});
   }

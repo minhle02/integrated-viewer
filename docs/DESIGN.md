@@ -244,8 +244,8 @@ classDiagram
     class LogLine {
         <<struct>>
         +time string_view
-        +pid uint32_t
-        +tid uint32_t
+        +pid string_view
+        +tid string_view
         +level LogLevel
         +tag string_view
         +message string_view
@@ -284,8 +284,8 @@ classDiagram
     class Predicate {
         <<struct>>
         +levels LevelMask
-        +pids vector~uint32_t~
-        +tids vector~uint32_t~
+        +pid optional~TextMatch~
+        +tid optional~TextMatch~
         +tag optional~TextMatch~
         +message optional~TextMatch~
     }
@@ -323,8 +323,8 @@ classDiagram
         <<struct>>
         +id LineId
         +time string
-        +pid uint32_t
-        +tid uint32_t
+        +pid string
+        +tid string
         +level LogLevel
         +tag string
         +message string
@@ -926,7 +926,7 @@ The detail is in [features/session-engine/DESIGN.md](features/session-engine/DES
 ### 4.3 Parsing
 
 - `LogLineParser` returns views into the block, without allocating.
-- `time` stays as text. It is converted to a number only if a feature needs to compare times.
+- `time`, PID and TID stay as text. PID and TID must be digits, but are never converted. A time would be converted only if a feature needed to compare times.
 - A line that does not parse is ignored without a warning, including `--------- beginning of main` and damaged lines.
 - Lines are never sorted by time, since the year is often missing. The order is segment order, then line order.
 
@@ -936,7 +936,7 @@ The rules are in INTENT.md, section 5.2.
 
 - Visibility is computed once per line during the load and stored as one bit.
 - Which filters match a row is found only when the row is read for a fetch, not during the load. `RowReader` compiles its own `FilterEvaluator` at its first read, since a run's filters never change.
-- A filter that is one pattern on the tag or message, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check level, PID and TID first, and only then search.
+- A filter that is one pattern, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check the level first, then search PID, TID, tag and message in that order, stopping at the first that fails.
 - A condition on a field the line leaves empty does not match. A filter without any condition matches every line.
 - Disabled filters take no part, and their patterns are not checked. A repeated ID is rejected, also among disabled filters.
 

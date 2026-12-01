@@ -27,8 +27,8 @@ TEST_CASE("LogLineParser parses a line without year") {
       "11-29 09:21:04.103  1277  1356 I wpa_supplicant: sample info message");
 
   CHECK(line.time == "11-29 09:21:04.103");
-  CHECK(line.pid == 1277U);
-  CHECK(line.tid == 1356U);
+  CHECK(line.pid == "1277");
+  CHECK(line.tid == "1356");
   CHECK(line.level == LOG_LEVEL_INFO);
   CHECK(line.tag == "wpa_supplicant");
   CHECK(line.message == "sample info message");
@@ -39,8 +39,8 @@ TEST_CASE("LogLineParser parses a line with year") {
       "2026-11-29 09:21:04.103 29884  7734 W CpEventLog(u0): request");
 
   CHECK(line.time == "2026-11-29 09:21:04.103");
-  CHECK(line.pid == 29884U);
-  CHECK(line.tid == 7734U);
+  CHECK(line.pid == "29884");
+  CHECK(line.tid == "7734");
   CHECK(line.level == LOG_LEVEL_WARNING);
   CHECK(line.tag == "CpEventLog(u0)");
   CHECK(line.message == "request");
@@ -136,7 +136,6 @@ TEST_CASE("LogLineParser rejects a line that is not in threadtime format") {
                "11-29 09:21:04.103   abc  1356 I tag: message",
                "11-29 09:21:04.103    -1  1356 I tag: message",
                "11-29 09:21:04.103  1277  13x6 I tag: message",
-               "11-29 09:21:04.103  4294967296  1356 I tag: message",
                "11-29 09:21:04.103  1277  1356 X tag: message",
                "11-29 09:21:04.103  1277  1356 INFO tag: message");
 

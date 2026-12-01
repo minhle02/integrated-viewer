@@ -66,8 +66,7 @@ Evaluation order, for enabled filters:
 | Condition | Matches when |
 |---|---|
 | Level | the line's level is one of the chosen ones. None chosen means any. |
-| PID, TID | the line's number is in the list of whole numbers given |
-| Tag, message | a regular expression (RE2 syntax) is found **(assumed: anywhere in the field)**. Case-sensitive or not, **(assumed)** chosen for tag and message separately. Ignoring case covers accented and other non-English letters. Look-aheads, look-behinds and back-references are not supported. |
+| PID, TID, tag, message | a regular expression (RE2 syntax) is found anywhere in the field. So `12` also matches the PID 1277, and `^12$` only 12. Case-sensitive or not, **(assumed)** chosen for each field separately. Ignoring case covers accented and other non-English letters. Look-aheads, look-behinds and back-references are not supported. |
 
 - Each filter has an ID, made by the UI. A set of filters with a repeated ID, or with a pattern that is not valid, is rejected whole. **(assumed)** The patterns of disabled filters are not checked.
 - A filter that is on must have at least one condition. A set with a blank filter is rejected, since it would match every line.
@@ -80,13 +79,8 @@ Evaluation order, for enabled filters:
 ### 5.3 Search
 
 - Search lists the matching lines separately. Pressing a result jumps to that line in the log.
-- There are two modes:
-
-| Mode | Matches against |
-|---|---|
-| Fields | level, PID, TID, tag and message, as filters do. All filled fields must match. |
-| Whole line | the line as written in the file, with a regular expression **(assumed)** |
-
+- A search is one regular expression (RE2 syntax), case-sensitive or not, matched against the line as written in the file.
+- The matched text is highlighted, which is the UI's job.
 - Only lines that pass the filters are searched.
 - A search covers what has been filtered at the moment **Enter** is pressed, including during loading or streaming. The tool says how much was covered.
 - A new search cancels the previous one. A new filter cancels the search and clears its results.

@@ -2,13 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <string_view>
-#include <system_error>
 
 namespace iv::logcat {
 
@@ -29,19 +26,6 @@ std::string_view takeField(std::string_view& o_rest) {
   const std::string_view field = o_rest.substr(0, o_rest.find(' '));
   o_rest.remove_prefix(field.size());
   return field;
-}
-
-// Succeeds only if all of i_text is a number that fits in uint32_t.
-std::optional<uint32_t> toNumber(const std::string_view i_text) {
-  uint32_t value = 0U;
-  // A string_view is not null-terminated: from_chars needs both ends.
-  const char* const begin = std::to_address(i_text.begin());
-  const char* const end = std::to_address(i_text.end());
-  const auto [stop, error] = std::from_chars(begin, end, value);
-  if (error != std::errc{} || stop != end) {
-    return std::nullopt;
-  }
-  return value;
 }
 
 LogLevel toLevel(const std::string_view i_field) {
@@ -132,13 +116,11 @@ std::optional<LogLine> LogLineParser::parse(const std::string_view i_line) {
   line.time = text.substr(
       0, static_cast<size_t>(clock.data() - text.data()) + clock.size());
 
-  const std::optional<uint32_t> pid = toNumber(takeField(rest));
-  const std::optional<uint32_t> tid = toNumber(takeField(rest));
-  if (!pid || !tid) {
+  line.pid = takeField(rest);
+  line.tid = takeField(rest);
+  if (!isDigitStr(line.pid) || !isDigitStr(line.tid)) {
     return std::nullopt;
   }
-  line.pid = *pid;
-  line.tid = *tid;
 
   line.level = toLevel(takeField(rest));
   if (line.level == LOG_LEVEL_UNKNOWN || !rest.starts_with(' ')) {

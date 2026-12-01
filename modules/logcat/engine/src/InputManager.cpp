@@ -41,8 +41,8 @@ std::expected<void, RequestError> InputManager::check(
     const FilterSet& i_filters) {
   for (const Filter& filter : i_filters.filters) {
     const Predicate& when = filter.when;
-    if (filter.enabled && when.levels == 0U && when.pids.empty() &&
-        when.tids.empty() && !when.tag && !when.message) {
+    if (filter.enabled && when.levels == 0U && !when.pid && !when.tid &&
+        !when.tag && !when.message) {
       return std::unexpected(RequestError{
           filter.id, {base::ERROR_CODE_INVALID_ARGUMENT, "has no condition"}});
     }

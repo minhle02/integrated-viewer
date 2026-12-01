@@ -21,9 +21,9 @@ constexpr const char* const USAGE =
     "  --quick             conditions that narrow what the filters keep\n"
     "  conditions of the filter started last, all of which must match:\n"
     "    --level LETTERS   one of these levels, from VDIWEFS\n"
-    "    --pid N,N         one of these process ids\n"
-    "    --tid N,N         one of these thread ids\n"
-    "    --tag RE          the tag holds this pattern (--tag-i ignores case)\n"
+    "    --pid RE          the process id holds this pattern\n"
+    "    --tid RE          the thread id does\n"
+    "    --tag RE          the tag does (--tag-i ignores case)\n"
     "    --message RE      the message does (--message-i ignores case)\n";
 
 // In the order of LogLevel, after LOG_LEVEL_UNKNOWN.
@@ -41,23 +41,6 @@ std::optional<Number> toNumber(const std::string_view i_text) {
     return std::nullopt;
   }
   return value;
-}
-
-// Numbers separated by commas, or nothing.
-std::optional<std::vector<uint32_t>> toNumbers(std::string_view i_text) {
-  std::vector<uint32_t> numbers;
-  while (true) {
-    const size_t comma = i_text.find(',');
-    const auto number = toNumber<uint32_t>(i_text.substr(0U, comma));
-    if (!number) {
-      return std::nullopt;
-    }
-    numbers.push_back(*number);
-    if (comma == std::string_view::npos) {
-      return numbers;
-    }
-    i_text.remove_prefix(comma + 1U);
-  }
 }
 
 // The kind of filter that an option starts, if it starts one.
@@ -163,27 +146,23 @@ bool Arguments::addCondition(logcat::Predicate& o_predicate,
     o_predicate.levels = *levels;
     return true;
   }
-  if (name == "--pid" || name == "--tid") {
-    auto& list = name == "--pid" ? o_predicate.pids : o_predicate.tids;
-    auto numbers = toNumbers(value);
-    if (!numbers || !list.empty()) {
-      return false;
-    }
-    list = std::move(*numbers);
-    return true;
-  }
-
   const bool ignoreCase = name.ends_with("-i");
   const std::string_view field =
       ignoreCase ? name.substr(0U, name.size() - 2U) : name;
-  if (field != "--tag" && field != "--message") {
+  std::optional<logcat::TextMatch>* match = nullptr;
+  if (field == "--tag") {
+    match = &o_predicate.tag;
+  } else if (field == "--message") {
+    match = &o_predicate.message;
+  } else if (name == "--pid") {  // digits have no case to ignore
+    match = &o_predicate.pid;
+  } else if (name == "--tid") {
+    match = &o_predicate.tid;
+  }
+  if (match == nullptr || match->has_value()) {
     return false;
   }
-  auto& match = field == "--tag" ? o_predicate.tag : o_predicate.message;
-  if (match) {
-    return false;
-  }
-  match = logcat::TextMatch{std::string(value), ignoreCase};
+  *match = logcat::TextMatch{std::string(value), ignoreCase};
   return true;
 }
 

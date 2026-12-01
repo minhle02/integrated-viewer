@@ -90,8 +90,12 @@ iv_add_cli_test(cli_marks_matching_rows
   "--color|--level|W|--color|--tag|MNLD|--rows|0|9|${IV_SAMPLE}"
   0 "rows: 3[\r\n]+[^\r\n]*${IV_DEBUG_ROW} \\[filters 2\\][\r\n]+[^\r\n]*${IV_WARNING_ROW} \\[filters 1,2\\][\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_filters_quick_and_negative
-  "--negative|--message|debug|--quick|--pid|1277,5|--tid|1356|--rows|0|9|${IV_SAMPLE}"
+  "--negative|--message|debug|--quick|--pid|^1277$|--tid|356|--rows|0|9|${IV_SAMPLE}"
   0 "rows: 1[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+$" "^$")
+# A pid pattern is found anywhere in the number: 20 is in 2040 only.
+iv_add_cli_test(cli_filters_by_pid_pattern "--positive|--pid|20|--rows|0|9|${IV_SAMPLE}"
+  0 "rows: 1[\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 1\\][\r\n]+$" "^$")
+iv_add_cli_test(cli_has_no_case_for_a_pid "--positive|--pid-i|1|${IV_SAMPLE}" 1 "^$" "usage:")
 iv_add_cli_test(cli_heeds_case "--positive|--tag|WPA|${IV_SAMPLE}" 0 "rows: 0" "^$")
 iv_add_cli_test(cli_rejects_a_bad_pattern "--positive|--level|E|--negative|--message|(|${IV_SAMPLE}"
   1 "^$" "filter 2: invalid pattern")

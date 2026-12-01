@@ -100,11 +100,11 @@ TEST_CASE("BlockProcessor reads rows from anywhere in a block") {
   for (size_t index = 0U; index < rows.size(); ++index) {
     CHECK(rows[index].id.segment == 3U);
     CHECK(rows[index].id.line == 1000U + expected[index]);
-    CHECK(rows[index].pid == expected[index]);
+    CHECK(rows[index].pid == std::to_string(expected[index]));
     CHECK(rows[index].message == std::format("message {}", expected[index]));
   }
   CHECK(rows[0].time == "11-29 09:21:04.103");
-  CHECK(rows[0].tid == 1356U);
+  CHECK(rows[0].tid == "1356");
   CHECK(rows[0].level == LOG_LEVEL_INFO);
   CHECK(rows[0].tag == "Tag");
 }

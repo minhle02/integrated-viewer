@@ -78,6 +78,29 @@ TEST_CASE("InputManager posts a filter set that is right") {
   CHECK(waitingIn(looper).size() == 2U);
 }
 
+TEST_CASE("InputManager counts a pid or tid pattern as a condition") {
+  Looper looper;
+  InputManager input(looper);
+  Predicate pid;
+  pid.pid = TextMatch{"12", false};
+  Predicate tid;
+  tid.tid = TextMatch{"12", false};
+  Predicate bad;
+  bad.tid = TextMatch{"(", false};
+
+  CHECK(input
+            .post(SetFilters{{{Filter{1U, FILTER_KIND_NEGATIVE, true, pid},
+                               Filter{2U, FILTER_KIND_NEGATIVE, true, tid}},
+                              {}}})
+            .has_value());
+  const auto rejected = input.post(
+      SetFilters{{{Filter{3U, FILTER_KIND_NEGATIVE, true, bad}}, {}}});
+
+  REQUIRE_FALSE(rejected.has_value());
+  CHECK(rejected.error().filterId == std::optional<FilterId>(3U));
+  CHECK(waitingIn(looper).size() == 1U);
+}
+
 TEST_CASE("InputManager rejects a wrong filter set and names the filter") {
   Looper looper;
   InputManager input(looper);

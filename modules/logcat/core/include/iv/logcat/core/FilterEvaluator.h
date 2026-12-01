@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -44,38 +45,37 @@ class FilterEvaluator {
   std::vector<FilterId> matchingFilters(const LogLine& i_line);
 
  private:
+  // The fields a pattern can be on: pid, tid, tag and message.
+  static constexpr size_t FIELD_COUNT = 4U;
+  template <class Value>
+  using PerField = std::array<Value, FIELD_COUNT>;
+
   // A filter's predicate, its patterns held by the matchers.
   struct Rule {
     FilterId id = 0U;
     LevelMask levels = 0U;
-    std::vector<uint32_t> pids;
-    std::vector<uint32_t> tids;
-    std::optional<size_t> tagPattern;      // index in the tag matcher
-    std::optional<size_t> messagePattern;  // index in the message matcher
+    // Where each pattern is in the matcher of its field.
+    PerField<std::optional<size_t>> patterns;
   };
 
   // The patterns of some rules, and which of them were last found.
   struct Matchers {
-    TextMatcher tag;
-    TextMatcher message;
-    std::vector<uint8_t> tagFound;
-    std::vector<uint8_t> messageFound;
+    std::vector<TextMatcher> fields;  // one per field
+    PerField<std::vector<uint8_t>> found;
   };
 
   // The search of one line. A field is searched when a rule first needs it.
   struct LineSearch {
     const LogLine& line;
     Matchers& matchers;
-    bool tagSearched = false;
-    bool messageSearched = false;
+    PerField<bool> searched{};
   };
 
   // Gathers the patterns of rules before they are compiled.
   struct Patterns {
-    std::vector<TextMatch> tags;
-    std::vector<TextMatch> messages;
-    std::vector<std::optional<FilterId>> tagOwners;  // who each one came from
-    std::vector<std::optional<FilterId>> messageOwners;
+    PerField<std::vector<TextMatch>> matches;
+    // Who each one came from.
+    PerField<std::vector<std::optional<FilterId>>> owners;
   };
 
   FilterEvaluator(Matchers i_plainNegatives, Matchers i_plainPositives,
@@ -88,7 +88,7 @@ class FilterEvaluator {
   static bool matches(const Rule& i_rule, LineSearch& o_search);
   static bool anyMatches(const std::span<const Rule> i_rules,
                          LineSearch& o_search);
-  // Whether a predicate is a pattern on the tag or message, and nothing else.
+  // Whether a predicate is one pattern, and nothing else.
   static bool isPlain(const Predicate& i_predicate);
   // Whether any pattern is found in the line, of plain filters.
   static bool anyFound(const Matchers& i_matchers, const LogLine& i_line);

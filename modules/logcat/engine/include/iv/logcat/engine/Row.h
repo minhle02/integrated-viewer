@@ -14,8 +14,8 @@ namespace iv::logcat {
 struct Row {
   LineId id;
   std::string time;
-  uint32_t pid = 0U;
-  uint32_t tid = 0U;
+  std::string pid;
+  std::string tid;
   LogLevel level = LOG_LEVEL_UNKNOWN;
   std::string tag;
   std::string message;

@@ -17,9 +17,9 @@ static_assert(LOG_LEVEL_MAX <= 8, "LevelMask has too few bits");
 
 // Conditions on a line. A line matches if it matches all that are given.
 struct Predicate {
-  LevelMask levels = 0U;       // no bit set: any level
-  std::vector<uint32_t> pids;  // one of these. Empty: any
-  std::vector<uint32_t> tids;  // one of these. Empty: any
+  LevelMask levels = 0U;  // no bit set: any level
+  std::optional<TextMatch> pid;
+  std::optional<TextMatch> tid;
   std::optional<TextMatch> tag;
   std::optional<TextMatch> message;
 };

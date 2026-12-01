@@ -40,7 +40,7 @@ build/macos-debug/apps/cli/iv_cli --negative --tag MNLD --positive --level IW --
     --rows 0 20 tests/data/Sample.log
 ```
 
-`--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. Tag and message are regular expressions; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. Run `iv_cli` without arguments for the details.
+`--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. All but `--level` take a regular expression, found anywhere in the field; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. Run `iv_cli` without arguments for the details.
 
 Test logs and the Python scripts, using [uv](https://docs.astral.sh/uv/):
 

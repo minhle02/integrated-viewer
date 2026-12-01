@@ -19,8 +19,8 @@ enum LogLevel : uint8_t {
 
 struct LogLine {
   std::string_view time;
-  uint32_t pid = 0U;
-  uint32_t tid = 0U;
+  std::string_view pid;  // digits, as written
+  std::string_view tid;
   LogLevel level = LOG_LEVEL_UNKNOWN;
   std::string_view tag;
   std::string_view message;

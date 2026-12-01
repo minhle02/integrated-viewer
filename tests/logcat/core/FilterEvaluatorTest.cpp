@@ -17,7 +17,8 @@ namespace {
 
 LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                const LogLevel i_level = LOG_LEVEL_INFO,
-               const uint32_t i_pid = 100U, const uint32_t i_tid = 101U) {
+               const std::string_view i_pid = "100",
+               const std::string_view i_tid = "101") {
   return LogLine{"11-29 09:21:04.103", i_pid, i_tid, i_level, i_tag, i_message};
 }
 
@@ -66,28 +67,56 @@ TEST_CASE("Filters: without any, every line is shown and nothing matches") {
 TEST_CASE("Filters: all conditions of a filter must match") {
   Predicate when;
   when.levels = (1U << LOG_LEVEL_WARNING) | (1U << LOG_LEVEL_ERROR);
-  when.pids = {7U, 100U};
-  when.tids = {101U};
+  when.pid = TextMatch{"^(7|100)$", false};
+  when.tid = TextMatch{"^101$", false};
   when.tag = TextMatch{"Net", false};
   when.message = TextMatch{"lost", false};
   FilterEvaluator evaluator = evaluatorOf({positive(1U, when)});
 
   CHECK(evaluator.isVisible(lineOf("Network", "link lost", LOG_LEVEL_ERROR)));
   CHECK(evaluator.isVisible(
-      lineOf("Network", "link lost", LOG_LEVEL_WARNING, 7U)));
+      lineOf("Network", "link lost", LOG_LEVEL_WARNING, "7")));
   // Each of these fails one condition.
   CHECK_FALSE(
       evaluator.isVisible(lineOf("Network", "link lost", LOG_LEVEL_INFO)));
   CHECK_FALSE(
       evaluator.isVisible(lineOf("Network", "link lost", LOG_LEVEL_FATAL)));
-  CHECK_FALSE(
-      evaluator.isVisible(lineOf("Network", "link lost", LOG_LEVEL_ERROR, 8U)));
   CHECK_FALSE(evaluator.isVisible(
-      lineOf("Network", "link lost", LOG_LEVEL_ERROR, 100U, 1U)));
+      lineOf("Network", "link lost", LOG_LEVEL_ERROR, "8")));
+  CHECK_FALSE(evaluator.isVisible(
+      lineOf("Network", "link lost", LOG_LEVEL_ERROR, "100", "1")));
   CHECK_FALSE(
       evaluator.isVisible(lineOf("Audio", "link lost", LOG_LEVEL_ERROR)));
   CHECK_FALSE(
       evaluator.isVisible(lineOf("Network", "link found", LOG_LEVEL_ERROR)));
+}
+
+TEST_CASE("Filters: a pid or tid pattern is found anywhere in the number") {
+  // Alone it is a plain filter. With a level it is not.
+  const LevelMask levels = GENERATE(LevelMask{0U}, LevelMask{0xFFU});
+  const bool onPid = GENERATE(true, false);
+  CAPTURE(levels, onPid);
+  const auto evaluatorFor = [levels, onPid](const std::string& i_pattern) {
+    Predicate when;
+    when.levels = levels;
+    (onPid ? when.pid : when.tid) = TextMatch{i_pattern, false};
+    return evaluatorOf({positive(1U, when)});
+  };
+  const auto line = [onPid](const std::string_view i_number) {
+    return lineOf("Tag", "message", LOG_LEVEL_INFO, onPid ? i_number : "5",
+                  onPid ? "5" : i_number);
+  };
+
+  FilterEvaluator loose = evaluatorFor("12");
+  CHECK(loose.isVisible(line("12")));
+  CHECK(loose.isVisible(line("1277")));
+  CHECK(loose.isVisible(line("312")));
+  CHECK_FALSE(loose.isVisible(line("21")));
+
+  FilterEvaluator exact = evaluatorFor("^12$");
+  CHECK(exact.isVisible(line("12")));
+  CHECK_FALSE(exact.isVisible(line("1277")));
+  CHECK_FALSE(exact.isVisible(line("312")));
 }
 
 TEST_CASE("Filters: a condition on an empty field does not match") {
@@ -165,7 +194,7 @@ TEST_CASE("Filters: disabled filters take no part") {
 
 TEST_CASE("Filters: the quick filter narrows what the others show") {
   Predicate quick;
-  quick.pids = {100U};
+  quick.pid = TextMatch{"^100$", false};
   quick.message = TextMatch{"DISK", true};
   FilterEvaluator evaluator =
       evaluatorOf(FilterSet{{positive(1U, messageIs("error"))}, quick});
@@ -174,7 +203,7 @@ TEST_CASE("Filters: the quick filter narrows what the others show") {
   CHECK_FALSE(evaluator.isVisible(lineOf("Tag", "disk fine")));  // positive
   CHECK_FALSE(evaluator.isVisible(lineOf("Tag", "net error")));  // message
   CHECK_FALSE(evaluator.isVisible(
-      lineOf("Tag", "disk error", LOG_LEVEL_INFO, 9U)));  // pid
+      lineOf("Tag", "disk error", LOG_LEVEL_INFO, "9")));  // pid
 }
 
 TEST_CASE("Filters: a filter without conditions matches every line") {
@@ -226,14 +255,9 @@ TEST_CASE("Filters: an invalid pattern is reported with its filter") {
 class Reference {
  public:
   static bool matches(const Predicate& i_when, const LogLine& i_line) {
-    const auto has = [](const std::vector<uint32_t>& i_list,
-                        const uint32_t i_value) {
-      return i_list.empty() ||
-             std::ranges::find(i_list, i_value) != i_list.end();
-    };
     return (i_when.levels == 0U ||
             (i_when.levels & (1U << i_line.level)) != 0U) &&
-           has(i_when.pids, i_line.pid) && has(i_when.tids, i_line.tid) &&
+           found(i_when.pid, i_line.pid) && found(i_when.tid, i_line.tid) &&
            found(i_when.tag, i_line.tag) &&
            found(i_when.message, i_line.message);
   }
@@ -290,6 +314,11 @@ class Random {
     return words[number(8U)];
   }
 
+  std::string_view id() {
+    static const char* const ids[] = {"1", "12", "312"};
+    return ids[number(3U)];
+  }
+
   Predicate predicate() {
     static const char* const patterns[] = {"disk", "net|lost", "error", "^re",
                                            "\\d+", "y$",       "a.d",   "o"};
@@ -297,11 +326,12 @@ class Random {
     if (number(4U) == 0U) {
       when.levels = static_cast<LevelMask>(number(256U));
     }
+    static const char* const idPatterns[] = {"1", "^12$", "2$", "^3"};
     if (number(6U) == 0U) {
-      when.pids = {number(3U), number(3U)};
+      when.pid = TextMatch{idPatterns[number(4U)], false};
     }
     if (number(8U) == 0U) {
-      when.tids = {number(3U)};
+      when.tid = TextMatch{idPatterns[number(4U)], false};
     }
     if (number(3U) == 0U) {
       when.tag = TextMatch{patterns[number(8U)], number(2U) == 0U};
@@ -345,8 +375,8 @@ TEST_CASE("Filters: random sets agree with the plain reading of the rules") {
     const std::string message = random.word() + " " + random.word();
     const LogLine line = lineOf(
         tag, index % 7U == 0U ? std::string_view{} : std::string_view{message},
-        static_cast<LogLevel>(1U + random.number(7U)), random.number(3U),
-        random.number(3U));
+        static_cast<LogLevel>(1U + random.number(7U)), random.id(),
+        random.id());
     CAPTURE(index, tag, line.message);
 
     CHECK(evaluator.isVisible(line) == Reference::isVisible(filters, line));

@@ -6,6 +6,30 @@
 #include <utility>
 
 namespace iv::logcat {
+namespace {
+
+// A field that can hold a pattern: where a predicate has it, and a line.
+struct Field {
+  std::optional<TextMatch> Predicate::* match;
+  std::string_view LogLine::* text;
+};
+
+// The shortest first, so that they are searched first.
+constexpr std::array FIELDS{
+    Field{&Predicate::pid, &LogLine::pid},
+    Field{&Predicate::tid, &LogLine::tid},
+    Field{&Predicate::tag, &LogLine::tag},
+    Field{&Predicate::message, &LogLine::message},
+};
+
+size_t patternCount(const Predicate& i_predicate) {
+  return static_cast<size_t>(
+      std::ranges::count_if(FIELDS, [&i_predicate](const Field& i_field) {
+        return (i_predicate.*i_field.match).has_value();
+      }));
+}
+
+}  // namespace
 
 std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
     const FilterSet& i_filters) {
@@ -23,8 +47,7 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
   Patterns shownPatterns;
   std::optional<Rule> quick;
   const Predicate& narrow = i_filters.quick;
-  if (narrow.levels != 0U || !narrow.pids.empty() || !narrow.tids.empty() ||
-      narrow.tag || narrow.message) {
+  if (narrow.levels != 0U || patternCount(narrow) != 0U) {
     quick = addRule(narrow, std::nullopt, shownPatterns);
   }
   std::vector<Rule> negatives;
@@ -76,7 +99,7 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
   FilterEvaluator evaluator(std::move(*shownNegatives),
                             std::move(*shownPositives), std::move(*shown),
                             std::move(*matching));
-  evaluator.m_quick = std::move(quick);
+  evaluator.m_quick = quick;
   evaluator.m_negatives = std::move(negatives);
   evaluator.m_positives = std::move(positives);
   evaluator.m_hasPositives = hasPositives;
@@ -119,74 +142,57 @@ std::vector<FilterId> FilterEvaluator::matchingFilters(const LogLine& i_line) {
 FilterEvaluator::Rule FilterEvaluator::addRule(
     const Predicate& i_predicate, const std::optional<FilterId> i_id,
     Patterns& o_patterns) {
-  Rule rule{i_id.value_or(0U), i_predicate.levels, i_predicate.pids,
-            i_predicate.tids,  std::nullopt,       std::nullopt};
-  if (i_predicate.tag) {
-    rule.tagPattern = o_patterns.tags.size();
-    o_patterns.tags.push_back(*i_predicate.tag);
-    o_patterns.tagOwners.push_back(i_id);
-  }
-  if (i_predicate.message) {
-    rule.messagePattern = o_patterns.messages.size();
-    o_patterns.messages.push_back(*i_predicate.message);
-    o_patterns.messageOwners.push_back(i_id);
+  static_assert(FIELDS.size() == FIELD_COUNT);
+  Rule rule{i_id.value_or(0U), i_predicate.levels, {}};
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    const std::optional<TextMatch>& match = i_predicate.*FIELDS[field].match;
+    if (match) {
+      rule.patterns[field] = o_patterns.matches[field].size();
+      o_patterns.matches[field].push_back(*match);
+      o_patterns.owners[field].push_back(i_id);
+    }
   }
   return rule;
 }
 
 std::expected<FilterEvaluator::Matchers, FilterError> FilterEvaluator::compile(
     const Patterns& i_patterns) {
-  auto tag = TextMatcher::create(i_patterns.tags);
-  if (!tag) {
-    return std::unexpected(FilterError{i_patterns.tagOwners[tag.error().index],
-                                       std::move(tag.error().error)});
+  Matchers matchers;
+  matchers.fields.reserve(FIELD_COUNT);
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    auto matcher = TextMatcher::create(i_patterns.matches[field]);
+    if (!matcher) {
+      return std::unexpected(
+          FilterError{i_patterns.owners[field][matcher.error().index],
+                      std::move(matcher.error().error)});
+    }
+    matchers.fields.push_back(std::move(*matcher));
   }
-  auto message = TextMatcher::create(i_patterns.messages);
-  if (!message) {
-    return std::unexpected(
-        FilterError{i_patterns.messageOwners[message.error().index],
-                    std::move(message.error().error)});
-  }
-  return Matchers{std::move(*tag), std::move(*message), {}, {}};
+  return matchers;
 }
 
 bool FilterEvaluator::matches(const Rule& i_rule, LineSearch& o_search) {
   const LogLine& line = o_search.line;
   Matchers& matchers = o_search.matchers;
-  // The number checks come first, as they cost next to nothing.
+  // The level comes first, as it costs next to nothing.
   if (i_rule.levels != 0U && (i_rule.levels & (1U << line.level)) == 0U) {
     return false;
   }
-  if (!i_rule.pids.empty() &&
-      std::ranges::find(i_rule.pids, line.pid) == i_rule.pids.end()) {
-    return false;
-  }
-  if (!i_rule.tids.empty() &&
-      std::ranges::find(i_rule.tids, line.tid) == i_rule.tids.end()) {
-    return false;
-  }
-  // A condition on a field the line leaves empty does not match.
-  if (i_rule.tagPattern) {
-    if (line.tag.empty()) {
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    const std::optional<size_t> pattern = i_rule.patterns[field];
+    if (!pattern) {
+      continue;
+    }
+    // A condition on a field the line leaves empty does not match.
+    const std::string_view text = line.*FIELDS[field].text;
+    if (text.empty()) {
       return false;
     }
-    if (!o_search.tagSearched) {
-      matchers.tag.findAll(line.tag, matchers.tagFound);
-      o_search.tagSearched = true;
+    if (!o_search.searched[field]) {
+      matchers.fields[field].findAll(text, matchers.found[field]);
+      o_search.searched[field] = true;
     }
-    if (matchers.tagFound[*i_rule.tagPattern] == 0U) {
-      return false;
-    }
-  }
-  if (i_rule.messagePattern) {
-    if (line.message.empty()) {
-      return false;
-    }
-    if (!o_search.messageSearched) {
-      matchers.message.findAll(line.message, matchers.messageFound);
-      o_search.messageSearched = true;
-    }
-    if (matchers.messageFound[*i_rule.messagePattern] == 0U) {
+    if (matchers.found[field][*pattern] == 0U) {
       return false;
     }
   }
@@ -201,17 +207,19 @@ bool FilterEvaluator::anyMatches(const std::span<const Rule> i_rules,
 }
 
 bool FilterEvaluator::isPlain(const Predicate& i_predicate) {
-  return i_predicate.levels == 0U && i_predicate.pids.empty() &&
-         i_predicate.tids.empty() &&
-         i_predicate.tag.has_value() != i_predicate.message.has_value();
+  return i_predicate.levels == 0U && patternCount(i_predicate) == 1U;
 }
 
 bool FilterEvaluator::anyFound(const Matchers& i_matchers,
                                const LogLine& i_line) {
-  // A condition on a field the line leaves empty does not match.
-  return (!i_line.tag.empty() && i_matchers.tag.matchesAny(i_line.tag)) ||
-         (!i_line.message.empty() &&
-          i_matchers.message.matchesAny(i_line.message));
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    // A condition on a field the line leaves empty does not match.
+    const std::string_view text = i_line.*FIELDS[field].text;
+    if (!text.empty() && i_matchers.fields[field].matchesAny(text)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace iv::logcat

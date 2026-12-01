@@ -10,7 +10,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
 | [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | done on macOS |
-| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.3 done, 2.4 of 6 in review) |
+| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.4 of 6 done, 2.5 being built) |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
 | [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
@@ -125,9 +125,17 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 2.1 | RE2, `TextMatch`, `TextMatcher`, and the speed of matching | syntax, case, invalid and unsupported patterns, several patterns at once, threads | done |
 | 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | done |
 | 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | done |
-| 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | built, in review |
-| 2.5 | `SearchQuery`, `SearchMatcher`, `Search`, the results view. Design agreed first. | both modes, only visible lines, cancelled by a new filter | |
+| 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | done |
+| 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | step 1 in review |
 | 2.6 | Benchmark with heavy filters, settings chosen again | the targets | |
+
+**Steps of 2.5** (design agreed on 2026-12-01):
+
+1. PID and TID become text, in parsing and filters.
+2. `Row` carries the raw line, with where each field is in it.
+3. The row map, row reader and waiting fetch move out of `Run` into `RowView`, with no change in behaviour.
+4. `Search`, with the requests `Search`, `ClearSearch` and `FetchResults`.
+5. A search option in the command-line tool, results compared with a simple reference, timing.
 
 **Done when:**
 
@@ -140,11 +148,11 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 
 - Table-driven tests: evaluation order, the matching filters of a row, disabled filters, quick filters, empty fields.
 - `TextMatcher`: regex, case option, invalid and unsupported regex rejected, a pattern that makes backtracking engines hang stays quick.
-- Search: both modes, only visible lines, coverage fixed at Enter, a new search cancels the previous one, a new filter clears results.
+- Search: only visible lines, coverage fixed at Enter, a new search cancels the previous one, a new filter clears results.
 - Filtered rows and search hits compared with a simple reference on generated logs.
 - Repeated filter changes during a load, under TSan.
 
-**Decided:** all filled fields must match, PID and TID are lists of numbers, tag and message are regular expressions, and the library is RE2 (chosen after measuring it against PCRE2, DESIGN.md 9.5).
+**Decided:** all conditions of a filter must match, PID, TID, tag and message are regular expressions, search matches the raw line, and the library is RE2 (chosen after measuring it against PCRE2, DESIGN.md 9.5).
 
 ## M3: Desktop viewer
 
