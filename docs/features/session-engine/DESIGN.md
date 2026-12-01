@@ -72,7 +72,7 @@ class LooperThread {
 | `LooperThread` | running the loop on a thread of its own | the session thread |
 | `Session` | implementing `Handler`, replacing the current run | session thread |
 | `Run` | one load: block numbers, buffers, early results, `RowMap`, filter set, waiting fetch and outputs | session thread |
-| `RowReader` | reading the rows chosen for one fetch | one row task at a time |
+| `RowReader` | reading the rows chosen for one fetch, and finding the filters that match them | one row task at a time |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
 | Thread pool | row reads, block reads and parsing. Created by the app, borrowed through `Ports` | pool threads |
 | `EventSink`, `EventOutbox` | what the UI collects. The outbox keeps the newest progress and wakes the UI | shared, locked |

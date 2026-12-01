@@ -67,7 +67,7 @@ FilteredBlock BlockProcessor::filterBlock(
 
 std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     ports::ByteSource& i_source, const FilteredBlock& i_block,
-    const std::span<const uint64_t> i_lines) {
+    const std::span<const uint64_t> i_lines, FilterEvaluator& o_filters) {
   std::vector<Row> rows;
   rows.reserve(i_lines.size());
 
@@ -99,7 +99,9 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     rows.push_back(Row{
         LineId{i_block.position.fileIndex, i_block.position.firstLine + line},
         std::string(parsed->time), parsed->pid, parsed->tid, parsed->level,
-        std::string(parsed->tag), std::string(parsed->message)});
+        std::string(parsed->tag), std::string(parsed->message),
+        0U,  // the line number across files is not known here
+        o_filters.matchingFilters(*parsed)});
   }
   return rows;
 }

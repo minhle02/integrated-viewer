@@ -72,9 +72,10 @@ Evaluation order, for enabled filters:
 - Each filter has an ID, made by the UI. A set of filters with a repeated ID, or with a pattern that is not valid, is rejected whole. **(assumed)** The patterns of disabled filters are not checked.
 - A filter that is on must have at least one condition. A set with a blank filter is rejected, since it would match every line.
 - About 10 filters are on at once, and up to 20.
-- The engine tells which filter colors a line, not the color. Colors belong to the UI.
+- The engine tells which color and positive filters match a line. The UI picks the one that colors it, by the order above, and colors belong to the UI.
 - A change that affects which lines are shown takes effect on **Apply** or **Enter**. Typing alone starts nothing.
-- Changing a color, a color filter or the order of filters only redraws.
+- Changing a filter's color or the order of filters, or switching a color filter off, only redraws.
+- Changing what a color filter matches, adding one, or switching on one that the engine was not given reads the files again.
 
 ### 5.3 Search
 

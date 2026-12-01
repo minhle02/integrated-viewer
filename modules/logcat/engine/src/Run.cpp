@@ -23,7 +23,8 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
       m_fileCount(static_cast<uint32_t>(i_paths.size())),
       m_rows(m_fileCount),
       m_fileStarts(m_fileCount),
-      m_rowReader(std::make_unique<RowReader>(i_ports.files, i_paths)) {
+      m_rowReader(
+          std::make_unique<RowReader>(i_ports.files, i_paths, m_filters)) {
   assert(i_settings.bufferCount > 0U);
   if (i_paths.empty()) {
     m_blockCount = 0U;  // there is nothing to load

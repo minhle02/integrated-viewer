@@ -32,15 +32,18 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
   Patterns plainNegatives;
   Patterns plainPositives;
   bool hasPositives = false;
-  // colorFilterOf needs the color filters, then the positive ones.
-  Patterns coloredPatterns;
-  std::vector<Rule> colorOrder;
+  // matchingFilters needs the color and positive filters.
+  Patterns matchingPatterns;
+  std::vector<Rule> matchingRules;
   for (const Filter& filter : i_filters.filters) {
     if (!filter.enabled) {
       continue;
     }
+    if (filter.kind != FILTER_KIND_NEGATIVE) {
+      matchingRules.push_back(
+          addRule(filter.when, filter.id, matchingPatterns));
+    }
     if (filter.kind == FILTER_KIND_COLOR) {
-      colorOrder.push_back(addRule(filter.when, filter.id, coloredPatterns));
       continue;
     }
     const bool negative = filter.kind == FILTER_KIND_NEGATIVE;
@@ -54,12 +57,6 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
           .push_back(addRule(filter.when, filter.id, shownPatterns));
     }
   }
-  for (const Filter& filter : i_filters.filters) {
-    if (filter.enabled && filter.kind == FILTER_KIND_POSITIVE) {
-      colorOrder.push_back(addRule(filter.when, filter.id, coloredPatterns));
-    }
-  }
-
   auto shownNegatives = compile(plainNegatives);
   if (!shownNegatives) {
     return std::unexpected(std::move(shownNegatives.error()));
@@ -72,28 +69,28 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
   if (!shown) {
     return std::unexpected(std::move(shown.error()));
   }
-  auto colored = compile(coloredPatterns);
-  if (!colored) {
-    return std::unexpected(std::move(colored.error()));
+  auto matching = compile(matchingPatterns);
+  if (!matching) {
+    return std::unexpected(std::move(matching.error()));
   }
   FilterEvaluator evaluator(std::move(*shownNegatives),
                             std::move(*shownPositives), std::move(*shown),
-                            std::move(*colored));
+                            std::move(*matching));
   evaluator.m_quick = std::move(quick);
   evaluator.m_negatives = std::move(negatives);
   evaluator.m_positives = std::move(positives);
   evaluator.m_hasPositives = hasPositives;
-  evaluator.m_colorOrder = std::move(colorOrder);
+  evaluator.m_matchingRules = std::move(matchingRules);
   return evaluator;
 }
 
 FilterEvaluator::FilterEvaluator(Matchers i_plainNegatives,
                                  Matchers i_plainPositives, Matchers i_shown,
-                                 Matchers i_colored)
+                                 Matchers i_matching)
     : m_plainNegatives(std::move(i_plainNegatives)),
       m_plainPositives(std::move(i_plainPositives)),
       m_shown(std::move(i_shown)),
-      m_colored(std::move(i_colored)) {}
+      m_matching(std::move(i_matching)) {}
 
 bool FilterEvaluator::isVisible(const LogLine& i_line) {
   LineSearch search{i_line, m_shown};
@@ -108,14 +105,15 @@ bool FilterEvaluator::isVisible(const LogLine& i_line) {
          anyMatches(m_positives, search);
 }
 
-std::optional<FilterId> FilterEvaluator::colorFilterOf(const LogLine& i_line) {
-  LineSearch search{i_line, m_colored};
-  for (const Rule& rule : m_colorOrder) {
+std::vector<FilterId> FilterEvaluator::matchingFilters(const LogLine& i_line) {
+  LineSearch search{i_line, m_matching};
+  std::vector<FilterId> ids;
+  for (const Rule& rule : m_matchingRules) {
     if (matches(rule, search)) {
-      return rule.id;
+      ids.push_back(rule.id);
     }
   }
-  return std::nullopt;
+  return ids;
 }
 
 FilterEvaluator::Rule FilterEvaluator::addRule(

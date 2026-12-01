@@ -53,12 +53,14 @@ FilterEvaluator evaluatorOf(std::vector<Filter> i_filters) {
   return evaluatorOf(FilterSet{std::move(i_filters), {}});
 }
 
-TEST_CASE("Filters: without any, every line is shown without a color") {
+using Ids = std::vector<FilterId>;
+
+TEST_CASE("Filters: without any, every line is shown and nothing matches") {
   FilterEvaluator evaluator = evaluatorOf(FilterSet{});
   const LogLine line = lineOf("Tag", "message");
 
   CHECK(evaluator.isVisible(line));
-  CHECK_FALSE(evaluator.colorFilterOf(line).has_value());
+  CHECK(evaluator.matchingFilters(line).empty());
 }
 
 TEST_CASE("Filters: all conditions of a filter must match") {
@@ -124,27 +126,25 @@ TEST_CASE("Filters: negative filters win over positive ones") {
   CHECK_FALSE(evaluator.isVisible(lineOf("Chatty", "error")));
 }
 
-TEST_CASE("Filters: the first matching positive filter gives the color") {
+TEST_CASE("Filters: every matching color and positive filter is listed") {
   FilterEvaluator evaluator = evaluatorOf(
-      {positive(5U, messageIs("disk")), positive(3U, messageIs("error"))});
+      {positive(5U, messageIs("disk")), color(2U, messageIs("error")),
+       negative(7U, messageIs("noise")), positive(3U, messageIs("error")),
+       color(9U, tagIs("Net"))});
 
-  CHECK(evaluator.colorFilterOf(lineOf("Tag", "disk error")) ==
-        std::optional<FilterId>(5U));
-  CHECK(evaluator.colorFilterOf(lineOf("Tag", "error")) ==
-        std::optional<FilterId>(3U));
-  CHECK_FALSE(evaluator.colorFilterOf(lineOf("Tag", "fine")).has_value());
+  // In the order of the set, whatever their kind or id.
+  CHECK(evaluator.matchingFilters(lineOf("Net", "disk error")) ==
+        Ids{5U, 2U, 3U, 9U});
+  CHECK(evaluator.matchingFilters(lineOf("Tag", "error")) == Ids{2U, 3U});
+  CHECK(evaluator.matchingFilters(lineOf("Tag", "fine")).empty());
+  // Negative filters only hide.
+  CHECK(evaluator.matchingFilters(lineOf("Tag", "noise")).empty());
 }
 
-TEST_CASE("Filters: the first matching color filter overrides the color") {
-  FilterEvaluator evaluator = evaluatorOf({positive(1U, messageIs("error")),
-                                           color(2U, messageIs("disk")),
-                                           color(3U, messageIs("error"))});
+TEST_CASE("Filters: color filters do not change which lines are shown") {
+  FilterEvaluator evaluator = evaluatorOf(
+      {positive(1U, messageIs("error")), color(2U, messageIs("disk"))});
 
-  CHECK(evaluator.colorFilterOf(lineOf("Tag", "disk error")) ==
-        std::optional<FilterId>(2U));
-  CHECK(evaluator.colorFilterOf(lineOf("Tag", "error")) ==
-        std::optional<FilterId>(3U));
-  // Color filters never change which lines are shown.
   CHECK_FALSE(evaluator.isVisible(lineOf("Tag", "disk")));
   CHECK(evaluator.isVisible(lineOf("Tag", "error")));
 }
@@ -160,7 +160,7 @@ TEST_CASE("Filters: disabled filters take no part") {
   const LogLine line = lineOf("Tag", "unwanted");
 
   CHECK(evaluator.isVisible(line));
-  CHECK_FALSE(evaluator.colorFilterOf(line).has_value());
+  CHECK(evaluator.matchingFilters(line).empty());
 }
 
 TEST_CASE("Filters: the quick filter narrows what the others show") {
@@ -257,17 +257,15 @@ class Reference {
     return (!anyPositive || positiveMatched) && matches(i_set.quick, i_line);
   }
 
-  static std::optional<FilterId> colorFilterOf(const FilterSet& i_set,
-                                               const LogLine& i_line) {
-    for (const FilterKind kind : {FILTER_KIND_COLOR, FILTER_KIND_POSITIVE}) {
-      for (const Filter& filter : i_set.filters) {
-        if (filter.enabled && filter.kind == kind &&
-            matches(filter.when, i_line)) {
-          return filter.id;
-        }
+  static Ids matchingFilters(const FilterSet& i_set, const LogLine& i_line) {
+    Ids ids;
+    for (const Filter& filter : i_set.filters) {
+      if (filter.enabled && filter.kind != FILTER_KIND_NEGATIVE &&
+          matches(filter.when, i_line)) {
+        ids.push_back(filter.id);
       }
     }
-    return std::nullopt;
+    return ids;
   }
 
  private:
@@ -352,8 +350,8 @@ TEST_CASE("Filters: random sets agree with the plain reading of the rules") {
     CAPTURE(index, tag, line.message);
 
     CHECK(evaluator.isVisible(line) == Reference::isVisible(filters, line));
-    CHECK(evaluator.colorFilterOf(line) ==
-          Reference::colorFilterOf(filters, line));
+    CHECK(evaluator.matchingFilters(line) ==
+          Reference::matchingFilters(filters, line));
   }
 }
 

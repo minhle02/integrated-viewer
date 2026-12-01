@@ -10,7 +10,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
 | [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | done on macOS |
-| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 and 2.2 done, 2.3 of 6 in review) |
+| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.3 done, 2.4 of 6 in review) |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
 | [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
@@ -124,8 +124,8 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 |---|---|---|---|
 | 2.1 | RE2, `TextMatch`, `TextMatcher`, and the speed of matching | syntax, case, invalid and unsupported patterns, several patterns at once, threads | done |
 | 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | done |
-| 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | built, in review |
-| 2.4 | `SetStyles`, and which filter colors a row | a color change does not reload | |
+| 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | done |
+| 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | built, in review |
 | 2.5 | `SearchQuery`, `SearchMatcher`, `Search`, the results view. Design agreed first. | both modes, only visible lines, cancelled by a new filter | |
 | 2.6 | Benchmark with heavy filters, settings chosen again | the targets | |
 
@@ -133,12 +133,12 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 
 - [ ] Every rule in INTENT.md 5.2 and 5.3 has a test.
 - [ ] A new filter during a load cancels it and starts again.
-- [ ] A color change does not reload.
+- [ ] Rows say which filters match them, so a color change or reorder needs no request.
 - [ ] The targets are measured with heavy text filters.
 
 **Test plan:**
 
-- Table-driven tests: evaluation order, first positive match, color override, disabled filters, quick filters, empty fields.
+- Table-driven tests: evaluation order, the matching filters of a row, disabled filters, quick filters, empty fields.
 - `TextMatcher`: regex, case option, invalid and unsupported regex rejected, a pattern that makes backtracking engines hang stays quick.
 - Search: both modes, only visible lines, coverage fixed at Enter, a new search cancels the previous one, a new filter clears results.
 - Filtered rows and search hits compared with a simple reference on generated logs.
@@ -173,6 +173,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 **Test plan:**
 
 - `Update` tests without a window: one per user action in DESIGN.md section 3, including events from an old run.
+- A row's color: the first matching color filter, or else the first matching positive one (INTENT.md 5.2).
 - Scrollbar arithmetic: very large totals, fewer rows than the screen, first and last row.
 - File sorting.
 - Manual checklist: open, reorder, apply filters during a load, fling, drag, go to line, search, jump, resize.

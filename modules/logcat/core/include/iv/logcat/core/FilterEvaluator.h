@@ -39,9 +39,9 @@ class FilterEvaluator {
   // Whether the filters show the line.
   bool isVisible(const LogLine& i_line);
 
-  // The filter whose color a shown line takes: the first color filter that
-  // matches, or else the first positive filter that does.
-  std::optional<FilterId> colorFilterOf(const LogLine& i_line);
+  // The color and positive filters that match the line, in the order of the
+  // set. Which of them colors the line is for the UI to decide.
+  std::vector<FilterId> matchingFilters(const LogLine& i_line);
 
  private:
   // A filter's predicate, its patterns held by the matchers.
@@ -79,7 +79,7 @@ class FilterEvaluator {
   };
 
   FilterEvaluator(Matchers i_plainNegatives, Matchers i_plainPositives,
-                  Matchers i_shown, Matchers i_colored);
+                  Matchers i_shown, Matchers i_matching);
 
   static Rule addRule(const Predicate& i_predicate,
                       const std::optional<FilterId> i_id, Patterns& o_patterns);
@@ -102,9 +102,8 @@ class FilterEvaluator {
   std::vector<Rule> m_positives;
   bool m_hasPositives = false;  // plain or not
 
-  Matchers m_colored;  // for colorFilterOf
-  // The color filters, then the positive ones: the first that matches wins.
-  std::vector<Rule> m_colorOrder;
+  Matchers m_matching;                // for matchingFilters
+  std::vector<Rule> m_matchingRules;  // the color and positive filters
 };
 
 }  // namespace iv::logcat

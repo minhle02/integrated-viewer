@@ -16,6 +16,8 @@ constexpr const char* const USAGE =
     "                      past the end gives the last page.\n"
     "  --positive          start a filter that keeps the lines it matches\n"
     "  --negative          start a filter that removes the lines it matches\n"
+    "  --color             start a filter that only marks the lines it "
+    "matches\n"
     "  --quick             conditions that narrow what the filters keep\n"
     "  conditions of the filter started last, all of which must match:\n"
     "    --level LETTERS   one of these levels, from VDIWEFS\n"
@@ -56,6 +58,20 @@ std::optional<std::vector<uint32_t>> toNumbers(std::string_view i_text) {
     }
     i_text.remove_prefix(comma + 1U);
   }
+}
+
+// The kind of filter that an option starts, if it starts one.
+std::optional<logcat::FilterKind> toKind(const std::string_view i_option) {
+  if (i_option == "--positive") {
+    return logcat::FILTER_KIND_POSITIVE;
+  }
+  if (i_option == "--negative") {
+    return logcat::FILTER_KIND_NEGATIVE;
+  }
+  if (i_option == "--color") {
+    return logcat::FILTER_KIND_COLOR;
+  }
+  return std::nullopt;
 }
 
 std::optional<logcat::LevelMask> toLevels(const std::string_view i_letters) {
@@ -102,22 +118,20 @@ std::optional<Options> Arguments::parse(
       continue;
     }
 
-    const bool positive = name == "--positive";
-    if (positive || name == "--negative" || name == "--quick") {
+    if (name == "--quick") {
       if (!options.filters) {
         options.filters.emplace();
       }
-      if (name == "--quick") {
-        current = &options.filters->quick;
-        continue;
+      current = &options.filters->quick;
+      continue;
+    }
+    if (const auto kind = toKind(name)) {
+      if (!options.filters) {
+        options.filters.emplace();
       }
       auto& filters = options.filters->filters;
-      filters.push_back(
-          logcat::Filter{static_cast<logcat::FilterId>(filters.size() + 1U),
-                         positive ? logcat::FILTER_KIND_POSITIVE
-                                  : logcat::FILTER_KIND_NEGATIVE,
-                         true,
-                         {}});
+      filters.push_back(logcat::Filter{
+          static_cast<logcat::FilterId>(filters.size() + 1U), *kind, true, {}});
       current = &filters.back().when;
       continue;
     }

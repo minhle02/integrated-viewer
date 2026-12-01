@@ -222,12 +222,13 @@ classDiagram
     Run ..> BlockProcessor : parse tasks use
     FileSetReader *-- BlockReader
     RowReader ..> BlockProcessor
+    RowReader *-- FilterEvaluator
     RowMap o-- FilteredBlock : shared, immutable
     BlockProcessor ..> FilteredBlock : creates
 ```
 
 - The diagram shows what is built. The tasks and their results are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
-- `SetFilters` is also a request, not drawn. Planned: the requests `SetStyles`, `Search`, `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState`, `SearchProgress` and `SaveDone`, `SearchHitBlock`, and the ports `SpoolStore` and `DeviceService`.
+- `SetFilters` is also a request, not drawn. Planned: the requests `Search`, `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState`, `SearchProgress` and `SaveDone`, `SearchHitBlock`, and the ports `SpoolStore` and `DeviceService`.
 
 ### 2.2 Core and shared data
 
@@ -301,7 +302,7 @@ classDiagram
     class FilterEvaluator {
         +create(FilterSet) expected~FilterEvaluator~$
         +isVisible(LogLine) bool
-        +colorFilterOf(LogLine) optional~FilterId~
+        +matchingFilters(LogLine) vector~FilterId~
     }
     class SearchQuery {
         <<struct>>
@@ -328,7 +329,7 @@ classDiagram
         +tag string
         +message string
         +lineNumber uint64_t
-        +colorFilter optional~FilterId~
+        +matchingFilters vector~FilterId~
     }
 
     LogLineParser ..> LogLine : returns
@@ -348,9 +349,9 @@ classDiagram
 - `FilterEvaluator` and `SearchMatcher` compile each regex when they are created.
 - A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing tasks cannot share one: each read buffer carries its own `FilterEvaluator`.
 - `LevelMask` has one bit per `LogLevel`.
-- A line is visible if it parses and the filters show it. `Row::colorFilter` arrives with task 2.4.
-- `isVisible` and `colorFilterOf` are separate questions: a line shown may have no color, and a hidden one may match a color filter.
-- Colors belong to the UI: the engine only says which filter colors a row.
+- A line is visible if it parses and the filters show it.
+- `isVisible` and `matchingFilters` are separate questions: a line shown may match nothing, and a hidden one may match a color filter.
+- Colors belong to the UI: `Row::matchingFilters` lists every color and positive filter that matches, and the UI picks one.
 
 ### 2.3 Ports and implementations
 
@@ -605,19 +606,14 @@ sequenceDiagram
     actor U as User
     participant UI
     participant A as App
-    participant IM as InputManager
-    participant S as Session
 
-    U->>UI: change a color, a color filter or the order
+    U->>UI: change a color, the order, or switch a color filter off
     UI->>A: StylesChanged
-    A->>IM: SetStyles (the whole set)
-    IM->>S: SetStyles
-    S->>S: replace the filter set, same run, no reload
-    A->>IM: FetchRows (same window)
-    IM->>S: FetchRows
-    S-->>A: RowsReady with new colors
-    A-->>UI: updated Model
+    A-->>UI: updated Model, same rows
+    Note over UI: each row lists the filters that match it, so the UI picks again
 ```
+
+The engine is not told. Each row's color is the first color filter in `matchingFilters`, by the user's order, or else the first positive one. A change to what a color filter matches is sent with `SetFilters`, which loads again (3.3).
 
 ### 3.5 Scroll, drag the scrollbar or go to a line
 
@@ -912,7 +908,6 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 
 Planned:
 
-- `SetStyles` changes colors or order only.
 - `StartStream` will use the latest filter set, as `OpenFiles` does.
 - `Search` has a search number, as loads have run numbers. `FetchRows` will also name a view: the log or the search results.
 - `SaveStream` copies the captured stream. It is not filtered.
@@ -940,7 +935,7 @@ The detail is in [features/session-engine/DESIGN.md](features/session-engine/DES
 The rules are in INTENT.md, section 5.2.
 
 - Visibility is computed once per line during the load and stored as one bit.
-- Color is computed only for the rows being displayed.
+- Which filters match a row is found only when the row is read for a fetch, not during the load. `RowReader` compiles its own `FilterEvaluator` at its first read, since a run's filters never change.
 - A filter that is one pattern on the tag or message, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check level, PID and TID first, and only then search.
 - A condition on a field the line leaves empty does not match. A filter without any condition matches every line.
 - Disabled filters take no part, and their patterns are not checked. A repeated ID is rejected, also among disabled filters.
@@ -1233,7 +1228,7 @@ modules/logcat/engine/
 | `LineBits` | one bit per line: set, count, find | exists |
 | `Filter.h` | `Filter`, `FilterSet`, `Predicate` | exists |
 | `TextMatch.h`, `TextMatcher` | a regular expression, compiled, and matching it | exists |
-| `FilterEvaluator` | visibility of a line, and which filter colors it | exists |
+| `FilterEvaluator` | visibility of a line, and which filters match it | exists |
 | `SearchQuery.h`, `SearchMatcher` | search modes and matching | M2 |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
@@ -1251,7 +1246,7 @@ modules/logcat/engine/
 | `NullEventSink.h`, `NullExecutor.h` | what a replaced run is switched to | exists |
 | `Session` | handles messages and replaces runs | exists |
 | `Run`, `WorkerResult.h`, `RunTasks` | one load, its tasks and their results | exists |
-| `RowReader` | reads the rows chosen for a fetch | exists |
+| `RowReader` | reads the rows chosen for a fetch, and finds the filters that match them | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui | |
 | `Model.h`, `Msg.h`, `Cmd.h` | state, inputs, effects | M3 |
 | `Update` | the only place state changes | M3 |

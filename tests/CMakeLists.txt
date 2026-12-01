@@ -84,7 +84,11 @@ iv_add_cli_test(cli_needs_a_row_count "--rows|1" 1 "^$" "usage:")
 iv_add_cli_test(cli_filters_out_a_tag "--negative|--tag|MNLD|--rows|0|9|${IV_SAMPLE}"
   0 "rows: 1[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_filters_positive "--positive|--level|W|--positive|--tag-i|WPA|--rows|0|9|${IV_SAMPLE}"
-  0 "rows: 2[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+  0 "rows: 2[\r\n]+[^\r\n]*${IV_WARNING_ROW} \\[filters 1\\][\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+$" "^$")
+# A color filter hides nothing, and a row lists every filter that matches it.
+iv_add_cli_test(cli_marks_matching_rows
+  "--color|--level|W|--color|--tag|MNLD|--rows|0|9|${IV_SAMPLE}"
+  0 "rows: 3[\r\n]+[^\r\n]*${IV_DEBUG_ROW} \\[filters 2\\][\r\n]+[^\r\n]*${IV_WARNING_ROW} \\[filters 1,2\\][\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_filters_quick_and_negative
   "--negative|--message|debug|--quick|--pid|1277,5|--tid|1356|--rows|0|9|${IV_SAMPLE}"
   0 "rows: 1[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+$" "^$")

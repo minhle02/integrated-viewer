@@ -151,6 +151,46 @@ TEST_CASE("Session keeps the filters for later loads, also after a close") {
   CHECK(everyRow(harness).rows.size() == data.rowCount());
 }
 
+// A color filter on the lines numbered 1 or 1x, and a positive one on all rows.
+FilterSet marking(const FilterId i_color) {
+  return FilterSet{{onMessage(i_color, FILTER_KIND_COLOR, " 1[0-9]?$"),
+                    onMessage(8U, FILTER_KIND_POSITIVE, " ")},
+                   {}};
+}
+
+void checkMarked(const RowsReady& i_ready, const ThreeFiles& i_data,
+                 const FilterId i_color) {
+  // Color filters hide nothing: every row is still there.
+  REQUIRE(i_ready.rows.size() == i_data.rowCount());
+  checkContent(i_ready, rowsOf(i_data));
+  size_t colored = 0U;
+  for (const Row& row : i_ready.rows) {
+    CAPTURE(row.id.segment, row.id.line);
+    const bool wanted =
+        std::to_string(row.id.line).starts_with('1') && row.id.line < 20U;
+    colored += wanted ? 1U : 0U;
+    CHECK(row.matchingFilters == (wanted ? std::vector<FilterId>{i_color, 8U}
+                                         : std::vector<FilterId>{8U}));
+  }
+  CHECK(colored > 0U);
+}
+
+TEST_CASE("Session says which filters match each row it sends") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.setFilters(marking(3U));
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+
+  checkMarked(everyRow(harness), data, 3U);
+  // Also on a second read, and by the filters of a newer load.
+  checkMarked(everyRow(harness), data, 3U);
+  harness.setFilters(marking(4U));
+  harness.runToEnd();
+  checkMarked(everyRow(harness), data, 4U);
+}
+
 TEST_CASE("Session finishes a load whose filters hide everything") {
   ThreeFiles data;
   ManualExecutor executor;
