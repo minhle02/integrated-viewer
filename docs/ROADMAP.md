@@ -197,12 +197,12 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 
 | Task | Delivers | Main tests | State |
 |---|---|---|---|
-| 3.1 | SDL3 with its renderer and Dear ImGui, a window, and `apps/ui-gallery`, still empty | builds and runs on macOS; Korean typed into a text field | built on 2026-12-02; typing Korean awaits your check |
-| 3.2 | Design tokens, dark and light themes, fonts, icons | every semantic token set in both themes, text readable on its background, Korean shown | |
+| 3.1 | SDL3 with its renderer and Dear ImGui, a window, and `apps/ui-gallery`, still empty | builds and runs on macOS; Korean typed into a text field | built on 2026-12-02; typing Korean not checked, and not required |
+| 3.2 | Design tokens, dark and light themes, fonts, icons | every semantic token set in both themes, text readable on its background, Korean shown | built on 2026-12-03, awaiting review |
 | 3.3 | `VirtualTable`, tried in the gallery with 75 million made-up rows | scrollbar arithmetic, text with Korean cut between characters | |
 | 3.4 | The other components, each in the gallery | by eye in the gallery, in both themes | |
 | 3.5 | `logcat/app`: `Model`, `Msg`, `Cmd`, `Update`, `Runtime` | `Update` tests, listed below | |
-| 3.6 | `logcat/ui` (log view, filter panel, search panel, file list with ordering) and `apps/desktop` with its providers | manual checklist | |
+| 3.6 | `logcat/ui` (log view, level buttons and quick filters, filter panel, selected-line panel, search panel, file list with ordering) and `apps/desktop` with its providers | manual checklist | |
 | 3.7 | Measurements, and the open scrolling case of DESIGN.md 9.8 | the targets | |
 | 3.8 | Windows: build, run and adapt, after the viewer works on macOS | all tests with MSVC; files with Korean names; typing Korean; display scaling; `MappedFile` for Windows | |
 
@@ -211,7 +211,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 - [ ] Every component is in the gallery, in both themes.
 - [ ] Views take their colors, sizes, fonts and widgets from the kit (checked in review).
 - [ ] Dark and light modes can be switched while running.
-- [ ] Korean log text is shown correctly, and can be typed into filters and search.
+- [ ] Korean log text is readable. Typing Korean is good to have, and does not hold up the milestone.
 - [ ] Files can be opened, ordered, filtered, searched and scrolled, and a search result jumps to its line.
 - [ ] The scrollbar reaches the first and last of 75 million rows.
 - [ ] The targets are measured and met.
@@ -229,12 +229,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 
 **Decided (2026-12-02):** SDL3 and Dear ImGui, drawn with SDL's renderer (OpenGL 3 was tried first and needed more memory); dark and light modes; the kit rule is checked in review, not by the build.
 
-**Seen in the web app screenshot but not in INTENT.md, so confirm each:**
-
-- A panel showing the whole of the selected line.
-- A checkbox that enables or disables all filters at once.
-- Default filters for each level, each with its own color.
-- A status bar showing the ADB and device state (M4).
+**Decided (2026-12-03):** from the web app, a panel for the selected line and one checkbox for all filters (INTENT.md 5.2, 5.4); no ready-made level filters, but level buttons among the quick filters, which the engine already accepts. A status bar showing the ADB and device state comes with M4.
 
 ## M4: Live streaming
 

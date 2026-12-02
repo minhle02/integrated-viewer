@@ -1071,30 +1071,32 @@ The rows on screen are fetched first, and the margin around them afterwards. A f
 
 ### 5.4 UI kit
 
-All views are built from one set of design tokens and components, in `iv_ui_kit`. Of this section, the window and an empty gallery are built (task 3.1).
+All views are built from one set of design tokens and components, in `iv_ui_kit`. Of this section, the window (task 3.1) and the tokens, themes, fonts and icons (task 3.2) are built. The components are not.
 
 **The rule:** a feature's views take every color, size, font and widget from the kit. They may call Dear ImGui directly for layout, such as placing items on one line, but give it no color or size of their own. A missing token or component is added to the kit, not made in the view. The build does not enforce this; it is checked in review.
 
-**Tokens** are `constexpr` data in C++, with no file to load.
+**Tokens** are `constexpr` data in C++ (`Tokens.h`), with no file to load. Views name a purpose, never a color of their own.
 
-| Level | Holds | Used by |
-|---|---|---|
-| Primitive | palette, spacing steps, font sizes, corner radii, row height | semantic tokens only |
-| Semantic | names for a purpose, such as panel background, muted text, selection, search highlight, placeholder row, error, accents | components and views |
+| Tokens | Holds |
+|---|---|
+| `ColorToken` | 16 colors by purpose: table, panel, bar, raised, line, strong, hover, text, dim, faint, selected, focus, accent, on accent, hit, hit text |
+| `MarkColor` | 10 colors for filters and levels. Errors are red, warnings yellow, success green |
+| sizes | spacing steps, corner radius, row, control, bar and status heights, font and icon sizes |
 
+- **Look (chosen 2026-12-03): Graphite.** Plain neutral greys, nearly square corners, and color only where it means something: warnings, errors, fatals and the user's filters. The web app's colors are not followed.
+- A dark and a light theme give values to the same names. `Theme` returns them, and `Theme::apply` puts them into Dear ImGui's own style, so that what it draws by itself matches. Switching only redraws.
+- Text and marks are checked for a contrast of at least 4.5 on what they are drawn on, in both themes (`ThemeTest`). `faint` is for disabled things only.
 - Sizes are in logical units, multiplied by the display's scale, so no view assumes the Mac's.
-- A dark and a light theme give values to the same semantic names. Switching only redraws.
-- The dark theme follows the web app. The light one has no reference yet.
-- The kit knows nothing of logcat. It offers named accent colors, and `logcat/ui` maps log levels and filters to them.
-- A filter's color is one of about 12 accents, not any color, so it stays readable in both themes.
-- The chosen mode is not remembered after a restart until storing is designed (5.1).
+- The kit knows nothing of logcat: `logcat/ui` maps log levels and filters to marks.
+- A filter's color is one of the 10 marks, not any color, so it stays readable in both themes.
+- The gallery starts with the system's mode and follows its changes until another is chosen. The chosen mode is not remembered after a restart until storing is designed (5.1).
 
 **Components:**
 
 | Group | Components |
 |---|---|
 | Layout | toolbar, side panel with section headers, splitter, status bar |
-| Controls | button (text, icon, or both), checkbox, text field with an error state, toggle, tooltip |
+| Controls | button (text, icon, or both), toggle button (levels, match case), segmented control (filter kind), color swatch picker, checkbox, text field with an error state, tooltip |
 | Composite | list row (filters, bookmarks, file order), dialog, progress, empty state |
 | Data | `VirtualTable`: 64-bit scrolling, columns, row color, highlights, selection, placeholder rows |
 
@@ -1102,15 +1104,18 @@ A component takes values and returns what happened, such as a click or a changed
 
 **Fonts and Korean text:**
 
-- Log text needs a fixed-width font with Hangul: D2Coding, with a fallback font for letters it lacks. Its coverage and licence are checked before it is bundled. Until then the gallery uses a macOS system font for Hangul.
-- A font file is mapped into memory (`platform::MappedFile`), not copied: the app maps it and gives `Window` the bytes. Mapping is not written for Windows yet.
+- Inter for the interface and JetBrains Mono for log text, each in two weights, and Lucide for icons. All are in `assets/`, with their licences. `Fonts::load` adds them to Dear ImGui.
+- Korean is rare in the logs, so no font is bundled for it: the macOS system font AppleGothic fills in.
+- Dear ImGui sizes a font by its line height, not its em square, so `Fonts` converts each size.
+- Icons come before other fonts in the order of looking up a character, since Inter and the system's font have characters of their own at the same codes.
+- A font file is mapped into memory (`platform::MappedFile`), not copied: the app maps it, from `assets/` beside the program, and gives the kit the bytes, which must outlive the window. Mapping is not written for Windows yet.
 - Dear ImGui 1.92 or later loads glyphs as they are first drawn, so the thousands of Hangul syllables need no list up front.
 - A Hangul syllable is wider than a Latin letter, so widths are measured, never counted from characters, and text is cut between characters, not bytes.
 - Typing Korean goes through the system's input method. On macOS neither SDL nor Dear ImGui shows the syllable being composed, so `Window` draws it, underlined, at the text cursor. It covers what is to the right of the cursor until it is finished.
 
-**Gallery:** `apps/ui-gallery` shows every component in each of its states, with Korean sample text and a switch between the themes.
+**Gallery:** `apps/ui-gallery` shows the tokens, fonts and icons, with Korean sample text and a switch between the themes. It will show every component in each of its states.
 
-**Window:** the SDL3 window, its renderer and the Dear ImGui frame are in `iv_ui_window`, used by the gallery and later the viewer. It knows nothing of `Runtime`: `frame` takes a function that draws. Its header shows no SDL or Dear ImGui type but by name. `iv_ui_gallery --screenshot FILE.png` draws in a hidden window and saves the frame, which is also its test.
+**Window:** the SDL3 window, its renderer and the Dear ImGui frame are in `iv_ui_window`, used by the gallery and later the viewer. It knows nothing of `Runtime`: `frame` takes a function that draws. Its header shows no SDL or Dear ImGui type but by name. `iv_ui_gallery --screenshot FILE.png [dark|light]` draws in a hidden window and saves the frame, which is also its test.
 
 ## 6. Bootstrap
 
@@ -1251,7 +1256,7 @@ int main(const int argc, const char* const argv[]) {
 | `tests/` | tests, mirroring `modules/`, with integration and boundary tests beside them |
 | `bench/` | `iv_bench`: times a load of generated logs and row fetches, and checks the rows |
 | `scripts/` | Python developer tools: the test log generator, and dropping files from the cache before a benchmark. `pyproject.toml` and `uv.lock` pin their environment |
-| `assets/` (planned) | fonts, icons |
+| `assets/` | the bundled fonts and icons, and their licences |
 | `docs/` | `INTENT.md`, `DESIGN.md`, `ROADMAP.md`, and `references/` (local only, ignored by git) |
 | `README.md`, `STYLE.md` | how to build, and the code style |
 | `.clang-format`, `.clang-tidy`, `.clangd` | formatting, lint and editor settings |
@@ -1304,7 +1309,8 @@ modules/logcat/engine/
 | **`modules/device`** | devices, shared between features | |
 | `AdbDeviceService` | `DeviceService` over ADB | M4 |
 | **`modules/ui-kit`** | ImGui pieces not tied to logcat | |
-| `Tokens`, `Theme` | design tokens, and the dark and light themes | M3 |
+| `Tokens.h`, `Theme` | design tokens, and the dark and light themes | exists |
+| `Fonts`, `Icons.h` | the fonts, and the icons by name | exists |
 | `VirtualTable` | large table | M3 |
 | the other components of 5.4 | one file each | M3 |
 | **`modules/ui-window`** | window and renderer | |

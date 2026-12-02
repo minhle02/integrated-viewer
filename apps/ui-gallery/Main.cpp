@@ -1,14 +1,18 @@
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <print>
+#include <span>
 #include <string_view>
 
 #include "Gallery.h"
 #include "Provider.h"
+#include "iv/ui/Fonts.h"
 
 namespace iv::gallery {
 namespace {
@@ -16,37 +20,81 @@ namespace {
 // Frames drawn before one is saved, for the layout to settle.
 constexpr uint32_t FRAMES_BEFORE_SAVING = 3U;
 
-// Shows the gallery until it is closed. With a screenshot path, instead draws
-// it in a hidden window, saves it there and returns.
-int32_t run(const std::optional<std::filesystem::path>& i_screenshot) {
-  // Declared before the window, which reads from it for as long as it lives.
-  const auto font = Provider<platform::MappedFile>::create();
-  const auto window = Provider<ui::Window>::create(!i_screenshot, font.get());
-  if (!window) {
-    std::println(stderr, "iv_ui_gallery: {}", window.error().message);
-    return EXIT_FAILURE;
-  }
-  Gallery gallery;
-  const auto draw = [&gallery] { gallery.draw(); };
+struct Options {
+  // Where to save one frame, drawn in a hidden window. Without it the gallery
+  // is shown until closed.
+  std::optional<std::filesystem::path> screenshot;
+  ThemeChoice theme = THEME_CHOICE_SYSTEM;
+};
 
-  if (!i_screenshot) {
-    while ((*window)->frame(draw)) {
+ui::FontData fontData(const FontFiles& i_files) {
+  const auto korean =
+      i_files.korean ? i_files.korean->bytes() : std::span<const std::byte>();
+  return {i_files.text->bytes(),  i_files.textStrong->bytes(),
+          i_files.log->bytes(),   i_files.logStrong->bytes(),
+          i_files.icons->bytes(), korean};
+}
+
+int32_t fail(const base::Error& i_error) {
+  std::println(stderr, "iv_ui_gallery: {}", i_error.message);
+  return EXIT_FAILURE;
+}
+
+int32_t run(const Options& i_options) {
+  // Declared before the window, which reads from them for as long as it lives.
+  const auto files = Provider<FontFiles>::create();
+  if (!files) {
+    return fail(files.error());
+  }
+  const auto window = Provider<ui::Window>::create(!i_options.screenshot);
+  if (!window) {
+    return fail(window.error());
+  }
+  const auto fonts = ui::Fonts::load(fontData(*files));
+  if (!fonts) {
+    return fail(fonts.error());
+  }
+  ui::Window& screen = **window;
+  Gallery gallery(*fonts, i_options.theme);
+  const auto draw = [&gallery, &screen] {
+    gallery.draw(screen.systemPrefersDark());
+  };
+
+  if (!i_options.screenshot) {
+    while (screen.frame(draw)) {
     }
     return EXIT_SUCCESS;
   }
-  const auto wake = (*window)->waker();
+  const auto wake = screen.waker();
   for (uint32_t frame = 0U; frame < FRAMES_BEFORE_SAVING; ++frame) {
     wake();  // a hidden window gets no input to wake it
-    if (!(*window)->frame(draw)) {
+    if (!screen.frame(draw)) {
       return EXIT_FAILURE;
     }
   }
-  const auto saved = (*window)->saveFrame(draw, *i_screenshot);
-  if (!saved) {
-    std::println(stderr, "iv_ui_gallery: {}", saved.error().message);
-    return EXIT_FAILURE;
+  const auto saved = screen.saveFrame(draw, *i_options.screenshot);
+  return saved ? EXIT_SUCCESS : fail(saved.error());
+}
+
+// Nothing, or --screenshot, a file and optionally the theme.
+std::optional<Options> parse(const std::span<const char* const> i_arguments) {
+  Options options;
+  if (i_arguments.empty()) {
+    return options;
   }
-  return EXIT_SUCCESS;
+  if (i_arguments.size() < 2U || i_arguments.size() > 3U ||
+      std::string_view(i_arguments[0]) != "--screenshot") {
+    return std::nullopt;
+  }
+  options.screenshot = i_arguments[1];
+  if (i_arguments.size() == 3U) {
+    const std::string_view theme = i_arguments[2];
+    if (theme != "dark" && theme != "light") {
+      return std::nullopt;
+    }
+    options.theme = theme == "dark" ? THEME_CHOICE_DARK : THEME_CHOICE_LIGHT;
+  }
+  return options;
 }
 
 }  // namespace
@@ -56,13 +104,12 @@ int32_t run(const std::optional<std::filesystem::path>& i_screenshot) {
 int main(const int argc, const char* const argv[]) {
   // Nothing may escape main(). fputs is used because it cannot throw.
   try {
-    if (argc == 1) {
-      return iv::gallery::run(std::nullopt);
+    const auto options = iv::gallery::parse({argv + 1, argv + argc});
+    if (options) {
+      return iv::gallery::run(*options);
     }
-    if (argc == 3 && std::string_view(argv[1]) == "--screenshot") {
-      return iv::gallery::run(std::filesystem::path(argv[2]));
-    }
-    std::fputs("usage: iv_ui_gallery [--screenshot FILE.png]\n", stderr);
+    std::fputs("usage: iv_ui_gallery [--screenshot FILE.png [dark|light]]\n",
+               stderr);
   } catch (const std::exception& error) {
     std::fputs("iv_ui_gallery: ", stderr);
     std::fputs(error.what(), stderr);

@@ -6,7 +6,6 @@
 #include <imgui_impl_sdlrenderer3.h>
 #include <imgui_internal.h>  // for where the text cursor is
 
-#include <limits>
 #include <string_view>
 
 namespace iv::ui {
@@ -26,32 +25,6 @@ std::unexpected<base::Error> failure(const std::string_view i_what) {
 std::string utf8(const std::filesystem::path& i_path) {
   const std::u8string name = i_path.u8string();
   return {name.begin(), name.end()};
-}
-
-std::expected<void, base::Error> loadFonts(
-    const std::span<const std::byte> i_extraFont) {
-  if (i_extraFont.empty()) {
-    return {};  // Dear ImGui adds its default font by itself
-  }
-  ImFontAtlas& fonts = *ImGui::GetIO().Fonts;
-  fonts.AddFontDefault();
-  ImFontConfig config;
-  config.MergeMode = true;
-  config.Flags = ImFontFlags_NoLoadError;
-  // Read where they are, not copied, and not freed by Dear ImGui.
-  config.FontDataOwnedByAtlas = false;
-  // Dear ImGui asks for a writable pointer but only reads. Its size is an int.
-  const bool added =
-      i_extraFont.size() <=
-          static_cast<size_t>(std::numeric_limits<int32_t>::max()) &&
-      fonts.AddFontFromMemoryTTF(const_cast<std::byte*>(i_extraFont.data()),
-                                 static_cast<int32_t>(i_extraFont.size()), 0.0F,
-                                 &config) != nullptr;
-  if (!added) {
-    return std::unexpected(base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
-                                       "cannot load the extra font"});
-  }
-  return {};
 }
 
 }  // namespace
@@ -100,10 +73,6 @@ std::expected<void, base::Error> Window::open(
   ImGui::CreateContext();
   // Nothing is stored between runs yet, so Dear ImGui writes no file.
   ImGui::GetIO().IniFilename = nullptr;
-  const auto fonts = loadFonts(i_settings.extraFont);
-  if (!fonts) {
-    return fonts;
-  }
 
   m_inputStarted = ImGui_ImplSDL3_InitForSDLRenderer(m_window, m_renderer);
   m_rendererStarted = ImGui_ImplSDLRenderer3_Init(m_renderer);
@@ -161,6 +130,10 @@ std::expected<void, base::Error> Window::saveFrame(
     return failure("cannot save the picture");
   }
   return {};
+}
+
+bool Window::systemPrefersDark() const {
+  return SDL_GetSystemTheme() != SDL_SYSTEM_THEME_LIGHT;
 }
 
 std::function<void()> Window::waker() const {

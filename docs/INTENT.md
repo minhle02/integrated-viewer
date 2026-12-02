@@ -59,7 +59,7 @@ Evaluation order, for enabled filters:
 1. A line matching any negative filter is hidden.
 2. If there are positive filters, they are tried in order until the first match, which supplies the color. A line matching none of them is hidden.
 3. The first matching color filter overrides that color.
-4. The column quick filters (PID, TID, tag, message) narrow the result further.
+4. The quick filters (level, PID, TID, tag, message) narrow the result further. Levels are chosen with a button each.
 
 - A filter can test the level, PID, TID, tag and message. All conditions set in one filter must match. A condition on an empty field does not match.
 
@@ -68,6 +68,9 @@ Evaluation order, for enabled filters:
 | Level | the line's level is one of the chosen ones. None chosen means any. |
 | PID, TID, tag, message | a regular expression (RE2 syntax) is found anywhere in the field. So `12` also matches the PID 1277, and `^12$` only 12. Case-sensitive or not, **(assumed)** chosen for each field separately. Ignoring case covers accented and other non-English letters. Look-aheads, look-behinds and back-references are not supported. |
 
+- A filter may be given a name. Without one it is shown as a summary of its conditions.
+- A single checkbox enables or disables all filters at once.
+- There are no ready-made filters for the levels. Warnings, errors and fatals are colored without a filter.
 - Each filter has an ID, made by the UI. A set of filters with a repeated ID, or with a pattern that is not valid, is rejected whole. **(assumed)** The patterns of disabled filters are not checked.
 - A filter that is on must have at least one condition. A set with a blank filter is rejected, since it would match every line.
 - About 10 filters are on at once, and up to 20.
@@ -88,6 +91,7 @@ Evaluation order, for enabled filters:
 ### 5.4 Moving through the log
 
 - The user can scroll, fling, drag the scrollbar and jump to any line, including while loading continues.
+- A panel shows the whole of the selected line.
 - The time column shows the full timestamp.
 
 ### 5.5 Live streaming
@@ -113,8 +117,8 @@ Evaluation order, for enabled filters:
 
 - The interface has a dark and a light mode, and the user can switch between them. It starts with the system's mode.
 - All views look and behave alike: they share one set of design tokens and components.
-- Log text includes Korean, which must be shown correctly. **(assumed)** Log files are UTF-8.
-- **(assumed)** Korean can be typed into filter and search fields.
+- Log text can include Korean, though rarely in practice. It must be readable. **(assumed)** Log files are UTF-8.
+- Typing Korean into filter and search fields is good to have, not required.
 
 ## 6. Performance targets (proposed)
 

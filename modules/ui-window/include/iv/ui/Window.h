@@ -1,12 +1,10 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <functional>
 #include <memory>
-#include <span>
 #include <string>
 
 #include "iv/base/Error.h"
@@ -24,10 +22,6 @@ struct WindowSettings {
   uint32_t height = 800U;
   // A hidden window still draws, which is enough to save a frame to a file.
   bool visible = true;
-  // The bytes of a font file, whose letters are added to the default font's.
-  // Empty for none. They are not copied, so they must stay as long as the
-  // window does.
-  std::span<const std::byte> extraFont;
 };
 
 // The window, its renderer and the Dear ImGui frame. The renderer is SDL's,
@@ -61,6 +55,10 @@ class Window {
 
   // Makes frame() draw again. It may be called from any thread.
   std::function<void()> waker() const;
+
+  // Whether the system is set to a dark mode. True also where it does not say.
+  // A change of it makes frame() draw again.
+  bool systemPrefersDark() const;
 
  private:
   Window() = default;

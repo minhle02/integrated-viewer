@@ -182,7 +182,19 @@ add_test(NAME bench_notices_changed_rows
 
 add_subdirectory(boundaries)
 
-# The gallery draws a frame in a hidden window and saves it. This covers the
-# window, OpenGL and Dear ImGui together. It needs a desktop session.
-add_test(NAME ui_gallery_draws_a_frame
-  COMMAND iv_ui_gallery --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery.png")
+# The gallery draws a frame in a hidden window and saves it, in each theme. This
+# covers the window, the renderer, the UI kit and its fonts together. It needs a
+# desktop session.
+foreach(theme dark light)
+  add_test(NAME ui_gallery_draws_the_${theme}_theme
+    COMMAND iv_ui_gallery
+      --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-${theme}.png" ${theme})
+endforeach()
+
+iv_add_test(iv_ui_kit_tests
+  SOURCES
+    ui-kit/FontsTest.cpp
+    ui-kit/ThemeTest.cpp
+  DEPS iv_ui_kit iv_platform iv_imgui)
+target_compile_definitions(iv_ui_kit_tests
+  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
