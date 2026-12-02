@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "iv/ui/Tokens.h"
@@ -42,9 +43,18 @@ struct CellId {
   uint32_t column = 0U;
 };
 
+// A part of a cell's text, in bytes, from the start of a character to the end
+// of one.
+struct TextSpan {
+  uint32_t offset = 0U;
+  uint32_t length = 0U;
+};
+
 struct TableCell {
-  // UTF-8. It need only stay until the source is next asked.
+  // UTF-8. It and the highlights need only stay until the source is next asked.
   std::string_view text;
+  // Parts to highlight, such as what a search found: in order, not overlapping.
+  std::span<const TextSpan> highlights;
 };
 
 // The rows of a table. It answers at once, from memory: it never reads a disk

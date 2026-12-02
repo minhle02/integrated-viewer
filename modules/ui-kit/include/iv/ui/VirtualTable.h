@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <span>
 
@@ -18,10 +19,21 @@ struct TableDrag {
   TableExtent extent;
 };
 
+// A drag of a column's edge.
+struct ColumnDrag {
+  uint32_t column = 0U;
+  // The width and the mouse's position when it began.
+  float width = 0.0F;
+  float mouse = 0.0F;
+};
+
 // What the widget remembers from frame to frame. The caller keeps it, one for
 // each table. It is not app state.
 struct TableMemory {
   std::optional<TableDrag> drag;
+  std::optional<ColumnDrag> columnDrag;
+  // Whether the button now held was pressed on a row, so that dragging selects.
+  bool pressedRow = false;
   WheelState wheel;
 };
 
@@ -30,12 +42,24 @@ struct TableSpec {
   const char* id = "table";
   std::span<const TableColumn> columns;
   ScrollState scroll;
+  std::optional<TableSelection> selection;
+  // A row to bring into view, given for one frame (TableScroll::jump).
+  std::optional<uint64_t> jumpTo;
 };
 
 struct TableResult {
   ScrollState scroll;
   // The rows drawn, which are those to have ready.
   RowRange visible;
+  std::optional<TableSelection> selection;
+  // Rows the user asked to copy. The caller does the copying, since they need
+  // not be rows the table has seen.
+  std::optional<RowRange> copy;
+  // A column the user is giving a new width, for the caller to keep.
+  std::optional<ColumnResize> resize;
+  // The table is scrolling by itself, so it needs another frame although no
+  // input may come.
+  bool animating = false;
 };
 
 // A table that holds no rows and asks only for those in view, so that its cost
@@ -44,9 +68,13 @@ struct TableResult {
 // apart.
 class VirtualTable {
  public:
-  // Draws into the space left in the current window. Wheel and trackpad scroll
-  // it under the mouse; once clicked it also takes the arrow, Page, Home and
-  // End keys.
+  // Draws into the space left in the current window.
+  //
+  // Wheel and trackpad scroll it under the mouse. A click selects a row,
+  // Shift-click or dragging a range; dragging above or below the rows scrolls
+  // them, faster the farther out. Once clicked it takes the keys: arrows move
+  // the selection (Shift extends), or scroll when nothing is selected; Page,
+  // Home and End scroll; ⌘↑ and ⌘↓ go to the ends, and ⌘C asks to copy.
   static TableResult draw(const TableSpec& i_spec, const TableSource& i_source,
                           const Look& i_look, TableMemory& o_memory);
 };

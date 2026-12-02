@@ -5,11 +5,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <format>
+#include <memory>
 #include <utility>
 
 #include "iv/ui/Icons.h"
 #include "iv/ui/Look.h"
+#include "iv/ui/TableSelect.h"
 #include "iv/ui/TableSource.h"
 #include "iv/ui/Theme.h"
 
@@ -30,6 +33,10 @@ constexpr float MARK_WIDTH = 112.0F;
 constexpr float FIELD_WIDTH = 420.0F;
 // A longer pause, such as the window sitting idle, counts as this, in seconds.
 constexpr float LONGEST_STEP = 0.1F;
+
+constexpr float GO_TO_WIDTH = 120.0F;
+// As many as the engine reads in one request.
+constexpr uint64_t COPY_LIMIT = 10'000U;
 
 constexpr std::array<ui::TableColumn, 7> LOG_COLUMNS = {
     ui::TableColumn{"Time", 132.0F, ui::TEXT_ALIGN_LEFT, true, false},
@@ -63,6 +70,13 @@ std::string hex(const ui::Color i_color) {
 }
 
 }  // namespace
+
+Gallery::Gallery(const ui::FontSet& i_fonts, const ThemeChoice i_choice,
+                 const GalleryPage i_page)
+    : m_fonts(i_fonts),
+      m_choice(i_choice),
+      m_page(i_page),
+      m_columns(LOG_COLUMNS) {}
 
 void Gallery::draw(const bool i_systemPrefersDark) {
   const bool dark = m_choice == THEME_CHOICE_DARK ||
@@ -111,30 +125,82 @@ void Gallery::draw(const bool i_systemPrefersDark) {
 }
 
 bool Gallery::animating() const {
-  return m_page == GALLERY_PAGE_TABLE && (m_grow || m_rows.waiting());
+  return m_page == GALLERY_PAGE_TABLE &&
+         (m_grow || m_rows.waiting() || m_tableAnimating);
 }
 
-void Gallery::drawTable(const ui::ThemeMode i_mode) {
+void Gallery::drawTableControls() {
   ImGui::Checkbox("Rows arrive after 300 ms", &m_delay);
   ImGui::SameLine();
   ImGui::Checkbox("Add 500 rows a second", &m_grow);
+  ImGui::SameLine();
+  ImGui::Checkbox("Highlight timeout and failed", &m_highlight);
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(GO_TO_WIDTH);
+  if (ImGui::InputText("Go to row", &m_goTo,
+                       ImGuiInputTextFlags_EnterReturnsTrue)) {
+    uint64_t number = 0U;
+    const char* const end = std::to_address(m_goTo.cend());
+    const auto parsed =
+        std::from_chars(std::to_address(m_goTo.cbegin()), end, number);
+    if (parsed.ec == std::errc() && number > 0U && m_rows.rowCount() > 0U) {
+      const uint64_t row = std::min(number, m_rows.rowCount()) - 1U;
+      m_jump = row;
+      m_selection = ui::TableSelection{row, row};
+    }
+  }
+}
 
+void Gallery::drawTable(const ui::ThemeMode i_mode) {
+  drawTableControls();
+  m_rows.highlight(m_highlight);
   m_rows.advance({ImGui::GetTime(),
                   std::min(ImGui::GetIO().DeltaTime, LONGEST_STEP), m_visible,
                   m_scroll.following, m_delay, m_grow});
 
   const std::string status = std::format(
-      "{} rows. Row {} at the top. {}", m_rows.rowCount(),
+      "{} rows. Row {} at the top. {} {} selected. {}", m_rows.rowCount(),
       m_scroll.position.row + 1U,
-      m_scroll.following ? "Following the newest row." : "Not following.");
-  ImGui::SameLine();
+      m_scroll.following ? "Following the newest row." : "Not following.",
+      m_selection ? ui::TableSelect::rows(*m_selection).count : 0U, m_note);
   ImGui::TextUnformatted(status.c_str());
 
-  const ui::TableResult result =
-      ui::VirtualTable::draw({"log", LOG_COLUMNS, m_scroll}, m_rows,
-                             ui::Look{i_mode, m_fonts}, m_tableMemory);
+  ui::TableSpec spec;
+  spec.id = "log";
+  spec.columns = m_columns;
+  spec.scroll = m_scroll;
+  spec.selection = m_selection;
+  spec.jumpTo = m_jump;
+  const ui::TableResult result = ui::VirtualTable::draw(
+      spec, m_rows, ui::Look{i_mode, m_fonts}, m_tableMemory);
+
+  m_jump.reset();
   m_scroll = result.scroll;
   m_visible = result.visible;
+  m_tableAnimating = result.animating;
+  m_selection = result.selection;
+  if (result.resize) {
+    m_columns.at(result.resize->column).width = result.resize->width;
+  }
+  if (result.copy) {
+    copyRows(*result.copy);
+  }
+}
+
+void Gallery::copyRows(const ui::RowRange& i_rows) {
+  if (i_rows.count > COPY_LIMIT) {
+    m_note = "More than 10,000 rows selected: nothing copied.";
+    return;
+  }
+  std::string text;
+  for (uint64_t row = i_rows.first; row < i_rows.first + i_rows.count; ++row) {
+    for (uint32_t column = 0U; column < m_columns.size(); ++column) {
+      text += m_rows.cell({row, column}).text;
+      text += column + 1U < m_columns.size() ? ' ' : '\n';
+    }
+  }
+  ImGui::SetClipboardText(text.c_str());
+  m_note = std::format("Copied {} rows.", i_rows.count);
 }
 
 void Gallery::heading(const char* const i_text) const {

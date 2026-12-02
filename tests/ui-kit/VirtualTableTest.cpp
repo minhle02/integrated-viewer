@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <stdexcept>
 
 #include "iv/ui/TableScroll.h"
 #include "iv/ui/VirtualTable.h"
@@ -38,7 +39,7 @@ class Rows final : public TableSource {
 
   TableCell cell(const CellId& i_cell) const override {
     m_read.insert(i_cell.row);
-    return {"text"};
+    return {"text", {}};
   }
 
   void setCount(const uint64_t i_count) { m_count = i_count; }
@@ -57,7 +58,8 @@ class Rows final : public TableSource {
   mutable std::set<uint64_t> m_read;
 };
 
-// A Dear ImGui context holding one table that fills it.
+// A Dear ImGui context holding one table that fills it, and what a view would
+// keep for it from frame to frame.
 class Screen {
  public:
   Screen() {
@@ -66,6 +68,8 @@ class Screen {
     io.IniFilename = nullptr;
     io.BackendFlags = ImGuiBackendFlags_RendererHasTextures;
     io.DisplaySize = ImVec2(WIDTH, HEIGHT);
+    // So that Ctrl is the command key on every system the tests run on.
+    io.ConfigMacOSXBehaviors = false;
     ImFont* const font = io.Fonts->AddFontDefault();
     const FontRef face{font, 13.0F};
     m_look.fonts = {face, face, face, face};
@@ -81,12 +85,24 @@ class Screen {
     ImGui::SetNextWindowSize(ImVec2(WIDTH, HEIGHT));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
     ImGui::Begin("screen", nullptr, ImGuiWindowFlags_NoDecoration);
-    const TableResult result = VirtualTable::draw({"table", COLUMNS, m_scroll},
-                                                  rows, m_look, m_memory);
+    TableSpec spec;
+    spec.columns = columns;
+    spec.scroll = m_scroll;
+    spec.selection = m_selection;
+    spec.jumpTo = jumpTo;
+    const TableResult result = VirtualTable::draw(spec, rows, m_look, m_memory);
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::EndFrame();
+    jumpTo.reset();
     m_scroll = result.scroll;
+    m_selection = result.selection;
+    if (result.copy) {
+      copied = result.copy;
+    }
+    if (result.resize) {
+      columns.at(result.resize->column).width = result.resize->width;
+    }
     return result;
   }
 
@@ -99,11 +115,35 @@ class Screen {
     return result;
   }
 
+  // A press and release of the left button at a place.
+  TableResult clickAt(const float i_x, const float i_y) {
+    ImGui::GetIO().AddMousePosEvent(i_x, i_y);
+    settle();
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    return settle();
+  }
+
+  TableResult press(const ImGuiKey i_key) {
+    ImGui::GetIO().AddKeyEvent(i_key, true);
+    ImGui::GetIO().AddKeyEvent(i_key, false);
+    return settle();
+  }
+
+  void hold(const ImGuiKey i_modifier, const bool i_down) {
+    ImGui::GetIO().AddKeyEvent(i_modifier, i_down);
+    settle();
+  }
+
   Rows rows;
+  std::array<TableColumn, 2> columns = COLUMNS;
+  std::optional<uint64_t> jumpTo;
+  std::optional<RowRange> copied;
 
  private:
   Look m_look;
   ScrollState m_scroll;
+  std::optional<TableSelection> m_selection;
   TableMemory m_memory;
 };
 
@@ -161,6 +201,159 @@ TEST_CASE("The keys scroll a table that has been clicked") {
   const TableResult home = screen.settle();
   REQUIRE(home.scroll.position.row == 0U);
   REQUIRE(!home.scroll.following);
+}
+
+// The middle of a row of the view, when the first row is at its top.
+float rowY(const uint32_t i_row) {
+  return TABLE_HEADER_HEIGHT + ROW_HEIGHT * static_cast<float>(i_row) +
+         ROW_HEIGHT / 2.0F;
+}
+
+TableSelection selected(const TableResult& i_result) {
+  if (!i_result.selection) {
+    throw std::logic_error("nothing selected");
+  }
+  return *i_result.selection;
+}
+
+TEST_CASE("A click selects a row, and Shift-click a range") {
+  Screen screen;
+  screen.settle();
+  TableSelection selection = selected(screen.clickAt(OVER_ROWS_X, rowY(3U)));
+  REQUIRE(selection.anchor == 3U);
+  REQUIRE(selection.cursor == 3U);
+
+  screen.hold(ImGuiMod_Shift, true);
+  selection = selected(screen.clickAt(OVER_ROWS_X, rowY(7U)));
+  REQUIRE(selection.anchor == 3U);
+  REQUIRE(selection.cursor == 7U);
+}
+
+// Presses on a row and moves with the button held. The button stays down.
+TableResult dragFrom(Screen& o_screen, const float i_from, const float i_to) {
+  ImGui::GetIO().AddMousePosEvent(OVER_ROWS_X, i_from);
+  o_screen.settle();
+  ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  o_screen.settle();
+  ImGui::GetIO().AddMousePosEvent(OVER_ROWS_X, i_to);
+  return o_screen.settle();
+}
+
+TEST_CASE("Dragging selects the rows passed over, either way") {
+  Screen screen;
+  screen.settle();
+  const TableResult down = dragFrom(screen, rowY(3U), rowY(8U));
+  REQUIRE(selected(down).anchor == 3U);
+  REQUIRE(selected(down).cursor == 8U);
+  REQUIRE(!down.animating);
+
+  ImGui::GetIO().AddMousePosEvent(OVER_ROWS_X, rowY(1U));
+  const TableResult up = screen.settle();
+  REQUIRE(selected(up).anchor == 3U);
+  REQUIRE(selected(up).cursor == 1U);
+}
+
+TEST_CASE("A press that barely moves selects one row") {
+  Screen screen;
+  screen.settle();
+  const TableResult result = dragFrom(screen, rowY(3U), rowY(3U) + 2.0F);
+  REQUIRE(selected(result).anchor == 3U);
+  REQUIRE(selected(result).cursor == 3U);
+}
+
+TEST_CASE("Dragging below the rows scrolls them until the button is let go") {
+  Screen screen;
+  screen.settle();
+  const TableResult first = dragFrom(screen, rowY(3U), HEIGHT + 100.0F);
+  REQUIRE(first.animating);
+  REQUIRE(first.scroll.position.row > 0U);
+  REQUIRE(!first.scroll.following);
+
+  const TableResult later = screen.settle();
+  REQUIRE(later.scroll.position.row > first.scroll.position.row);
+  REQUIRE(selected(later).anchor == 3U);
+  REQUIRE(selected(later).cursor ==
+          later.visible.first + later.visible.count - 1U);
+
+  ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  const TableResult released = screen.settle();
+  REQUIRE(!released.animating);
+  REQUIRE(screen.settle().scroll.position.row == released.scroll.position.row);
+}
+
+TEST_CASE("Dragging above the rows scrolls up, and stops at the first row") {
+  Screen screen;
+  screen.jumpTo = 100U;
+  screen.settle();
+  TableResult result = dragFrom(screen, rowY(3U), -200.0F);
+  REQUIRE(result.animating);
+  for (uint32_t i = 0U; i < 20U; ++i) {
+    result = screen.settle();
+  }
+  REQUIRE(result.scroll.position.row == 0U);
+  REQUIRE(selected(result).cursor == 0U);
+  // Nothing left to scroll, so no more frames are needed.
+  REQUIRE(!result.animating);
+}
+
+TEST_CASE("The arrows move the selection, and the view keeps it in view") {
+  Screen screen;
+  screen.settle();
+  screen.clickAt(OVER_ROWS_X, rowY(27U));  // the last whole row
+  screen.press(ImGuiKey_DownArrow);
+  const TableResult result = screen.press(ImGuiKey_DownArrow);
+  REQUIRE(selected(result).cursor == 29U);
+  REQUIRE(result.visible.first + result.visible.count > 29U);
+  REQUIRE(result.visible.first > 0U);
+}
+
+TEST_CASE("The command key copies the selection and goes to the ends") {
+  Screen screen;
+  screen.settle();
+  screen.clickAt(OVER_ROWS_X, rowY(2U));
+  screen.hold(ImGuiMod_Shift, true);
+  screen.clickAt(OVER_ROWS_X, rowY(5U));
+  screen.hold(ImGuiMod_Shift, false);
+
+  screen.hold(ImGuiMod_Ctrl, true);
+  screen.press(ImGuiKey_C);
+  REQUIRE(screen.copied.has_value());
+  REQUIRE(screen.copied.value_or(RowRange{}).first == 2U);
+  REQUIRE(screen.copied.value_or(RowRange{}).count == 4U);
+
+  const TableResult bottom = screen.press(ImGuiKey_DownArrow);
+  REQUIRE(bottom.visible.first + bottom.visible.count == HUGE_COUNT);
+  // The selection stays where it was.
+  REQUIRE(selected(bottom).cursor == 5U);
+  REQUIRE(screen.press(ImGuiKey_UpArrow).scroll.position.row == 0U);
+}
+
+TEST_CASE("A jump brings a far row to the middle") {
+  Screen screen;
+  screen.settle();
+  screen.jumpTo = 40'000'000U;
+  const TableResult result = screen.settle();
+  REQUIRE(result.visible.first < 40'000'000U);
+  REQUIRE(result.visible.first + 20U > 40'000'000U);
+}
+
+TEST_CASE("Dragging a column's edge changes its width") {
+  Screen screen;
+  screen.settle();
+  // The first column starts after a gap, and its edge is in the next gap.
+  const float edge = SPACING_8 + COLUMNS[0].width + SPACING_4;
+  ImGui::GetIO().AddMousePosEvent(edge, TABLE_HEADER_HEIGHT / 2.0F);
+  screen.settle();
+  ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  screen.settle();
+  ImGui::GetIO().AddMousePosEvent(edge + 50.0F, TABLE_HEADER_HEIGHT / 2.0F);
+  screen.settle();
+  REQUIRE(screen.columns[0].width == Catch::Approx(COLUMNS[0].width + 50.0F));
+
+  ImGui::GetIO().AddMousePosEvent(0.0F, TABLE_HEADER_HEIGHT / 2.0F);
+  screen.settle();
+  // Never narrower than can be grabbed again.
+  REQUIRE(screen.columns[0].width == 16.0F);
 }
 
 TEST_CASE("Dragging the thumb to the bottom reaches the last row") {

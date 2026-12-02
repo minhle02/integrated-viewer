@@ -92,6 +92,22 @@ ScrollState TableScroll::reveal(const ScrollState& i_state,
   return settle(i_state, i_extent);  // already in view
 }
 
+ScrollState TableScroll::jump(const ScrollState& i_state, const uint64_t i_row,
+                              const TableExtent& i_extent) {
+  const ScrollState shown = settle(i_state, i_extent);
+  if (i_extent.rowCount == 0U) {
+    return {shown.position, false};
+  }
+  const double row =
+      static_cast<double>(std::min(i_row, i_extent.rowCount - 1U));
+  const double top = inRows(shown.position);
+  const bool inView = row >= top && row + 1.0 <= top + i_extent.visibleRows;
+  const ScrollPosition position =
+      inView ? shown.position
+             : bounded(row + 0.5 - i_extent.visibleRows / 2.0, i_extent);
+  return {position, false};
+}
+
 RowRange TableScroll::visible(const ScrollPosition& i_position,
                               const TableExtent& i_extent) {
   if (i_position.row >= i_extent.rowCount || i_extent.visibleRows <= 0.0) {

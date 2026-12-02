@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "DemoRows.h"
@@ -31,8 +33,7 @@ enum GalleryPage : uint8_t {
 class Gallery {
  public:
   Gallery(const ui::FontSet& i_fonts, const ThemeChoice i_choice,
-          const GalleryPage i_page)
-      : m_fonts(i_fonts), m_choice(i_choice), m_page(i_page) {}
+          const GalleryPage i_page);
 
   // Whether something goes on by itself, so that frames are needed without
   // input.
@@ -48,15 +49,25 @@ class Gallery {
   void drawSizes(const ui::ThemeMode i_mode) const;
   void drawInput();
   void drawTable(const ui::ThemeMode i_mode);
+  void drawTableControls();
+  void copyRows(const ui::RowRange& i_rows);
   void heading(const char* const i_text) const;
 
   ui::FontSet m_fonts;
   ThemeChoice m_choice;
   GalleryPage m_page;
   DemoRows m_rows;
+  std::array<ui::TableColumn, 7> m_columns;
+  std::optional<ui::TableSelection> m_selection;
+  std::optional<uint64_t> m_jump;
+  std::string m_goTo;
+  bool m_highlight = true;
+  // What the last copy did.
+  std::string m_note;
   ui::ScrollState m_scroll;
   ui::TableMemory m_tableMemory;
   ui::RowRange m_visible;
+  bool m_tableAnimating = false;
   bool m_delay = false;
   bool m_grow = false;
   std::string m_first;

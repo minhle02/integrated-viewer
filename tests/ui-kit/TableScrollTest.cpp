@@ -122,6 +122,29 @@ TEST_CASE("Revealing a row moves as little as needed") {
   REQUIRE(below.position.offset == Catch::Approx(0.5));
 }
 
+TEST_CASE("A jump puts a row out of view in the middle") {
+  constexpr TableExtent EXTENT{1000U, 11.0};
+  const ScrollState jumped = TableScroll::jump(at(0U), 500U, EXTENT);
+  REQUIRE(jumped.position.row == 495U);
+  REQUIRE(jumped.position.offset == 0.0);
+
+  REQUIRE(TableScroll::jump(at(0U), 0U, {1000U, 11.0}).position.row == 0U);
+  REQUIRE(TableScroll::jump(at(500U), 2U, EXTENT).position.row == 0U);
+}
+
+TEST_CASE("A jump to a row in view does not move, and stops following") {
+  constexpr TableExtent EXTENT{1000U, 11.0};
+  REQUIRE(TableScroll::jump(at(100U), 109U, EXTENT).position.row == 100U);
+
+  const ScrollState atEnd =
+      TableScroll::jump({{989U, 0.0}, true}, 995U, EXTENT);
+  REQUIRE(atEnd.position.row == 989U);
+  REQUIRE(!atEnd.following);
+  // A row past the last is taken as the last.
+  REQUIRE(TableScroll::jump(at(0U), 5000U, EXTENT).position.row == 989U);
+  REQUIRE(TableScroll::jump(at(0U), 5U, {0U, 11.0}).position.row == 0U);
+}
+
 TEST_CASE("The thumb covers the whole track from the first row to the last") {
   const ScrollThumb top = got(TableScroll::thumb({}, HUGE_LOG, TRACK));
   REQUIRE(top.top == 0.0);

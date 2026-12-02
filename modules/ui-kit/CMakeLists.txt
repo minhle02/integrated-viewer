@@ -4,6 +4,7 @@ iv_add_module(iv_ui_kit
     src/TableScroll.cpp
     src/TableSelect.cpp
     src/TableWheel.cpp
+    src/TextCut.cpp
     src/Theme.cpp
     src/VirtualTable.cpp
   DEPS iv_base)

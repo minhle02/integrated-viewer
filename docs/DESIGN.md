@@ -1071,7 +1071,7 @@ The rows on screen are fetched first, and the margin around them afterwards. A f
 
 ### 5.3.1 The table
 
-`VirtualTable` shows the log and the search results. **It holds no rows:** it asks for those in view, so its cost does not grow with the log. Built: the arithmetic (`TableScroll`), the selection logic (`TableSelect`) and the drawing with its own scrollbar. Not yet: selecting with the mouse and keys, dragging column widths, "…" on cut text and highlights.
+`VirtualTable` shows the log and the search results. **It holds no rows:** it asks for those in view, so its cost does not grow with the log. It is built: the arithmetic (`TableScroll`), the selection (`TableSelect`), the drawing with its own scrollbar, column dragging, cut text (`TextCut`) and highlights.
 
 ```cpp
 class TableSource {
@@ -1083,6 +1083,9 @@ class TableSource {
 };
 ```
 
+- A cell's highlights are byte ranges of its text, in order. Cut text that hides a highlight has its "…" highlighted.
+- A click selects a row; Shift-click or dragging selects a range. Dragging above or below the rows scrolls them, by less than a screen a frame, so that every row passed is shown. While it scrolls, the table asks for further frames (`animating`). The arrows move the selection, or scroll when there is none. ⌘↑ and ⌘↓ go to the ends, and ⌘C asks to copy.
+- `jumpTo`, given for one frame, brings a row to the middle if it is out of view, and stops following. Go-to-line by a line number is the app's: it asks the engine which row the line is.
 - The kit defines `TableSource`; the gallery, and later the log view and the search results, implement it. It answers at once from memory, never reading the disk or waiting for the engine.
 - The table takes the position, selection and column widths, and returns what changed, the rows in view, and any request to copy.
 - A position is a 64-bit row and the part of it above the top edge. Dear ImGui's own scrolling is not used, since its `float` cannot tell rows apart in a large log.
@@ -1092,7 +1095,7 @@ class TableSource {
 - The scrollbar's range is frozen while it is dragged. Dragging the thumb to the bottom goes to the newest row, and pressing the track brings the thumb there.
 - **Wheel and trackpad** are told apart by their values, since neither Dear ImGui nor SDL says which sent them (`TableWheel`): a mouse wheel gives whole numbers and scrolls 3 rows a notch, and a gesture with a fraction in it is a trackpad's and follows the fingers. This holds for macOS only.
 - What the widget remembers between frames, such as a drag, is kept by the caller in a `TableMemory`.
-- Copying is the app's job, since a selection may hold rows never fetched. It needs a request of its own in the engine, because a newer `FetchRows` replaces one still waiting. It is limited to 10,000 rows, as a fetch is.
+- Copying is the app's job, since a selection may hold rows never fetched. It needs a request of its own in the engine, because a newer `FetchRows` replaces one still waiting. It is limited to 10,000 rows, as a fetch is. Copied text should come from memory: reading the files to copy is highly discouraged. So the app keeps the selected lines that are loaded in a buffer, as the selection grows, and ⌘C writes the buffer. It also remembers them by `LineId`, since a new filter renumbers rows. **Open, for task 3.5:** a selection can hold rows never fetched, whose text is only in the files: read just those at ⌘C, or refuse.
 
 ### 5.4 UI kit
 
@@ -1338,7 +1341,7 @@ modules/logcat/engine/
 | `Fonts`, `Icons.h` | the fonts, and the icons by name | exists |
 | `TableTypes.h`, `TableScroll`, `TableSelect` | a table's position and selection, and the arithmetic of both | exists |
 | `TableSource.h`, `TableWheel`, `Look.h` | what a table asks for, wheel movements, and what a component is drawn with | exists |
-| `VirtualTable` | large table | exists, without selection or column dragging |
+| `VirtualTable`, `TextCut` | large table, and cutting text to a width | exists |
 | the other components of 5.4 | one file each | M3 |
 | **`modules/ui-window`** | window and renderer | |
 | `Window` | the SDL3 window, its renderer, the Dear ImGui frame and the text being composed | exists |

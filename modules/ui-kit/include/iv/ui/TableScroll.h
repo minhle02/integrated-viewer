@@ -43,6 +43,11 @@ class TableScroll {
   static ScrollState reveal(const ScrollState& i_state, const uint64_t i_row,
                             const TableExtent& i_extent);
 
+  // Brings a row into view, as go-to-line does: one out of view is put in the
+  // middle, and one already in view is not moved. Following stops.
+  static ScrollState jump(const ScrollState& i_state, const uint64_t i_row,
+                          const TableExtent& i_extent);
+
   // The rows in view, also those only partly.
   static RowRange visible(const ScrollPosition& i_position,
                           const TableExtent& i_extent);

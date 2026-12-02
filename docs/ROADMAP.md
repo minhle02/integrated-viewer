@@ -199,7 +199,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 |---|---|---|---|
 | 3.1 | SDL3 with its renderer and Dear ImGui, a window, and `apps/ui-gallery`, still empty | builds and runs on macOS; Korean typed into a text field | built on 2026-12-02; typing Korean not checked, and not required |
 | 3.2 | Design tokens, dark and light themes, fonts, icons | every semantic token set in both themes, text readable on its background, Korean shown | built on 2026-12-03, awaiting review |
-| 3.3 | `VirtualTable`, tried in the gallery with 75 million made-up rows | scrollbar arithmetic, text with Korean cut between characters | arithmetic, selection logic and drawing built on 2026-12-03; awaiting your check of how it scrolls |
+| 3.3 | `VirtualTable`, tried in the gallery with 75 million made-up rows | scrollbar arithmetic, text with Korean cut between characters | built on 2026-12-03; scrolling checked by you, selection and the rest awaiting your check |
 | 3.4 | The other components, each in the gallery | by eye in the gallery, in both themes | |
 | 3.5 | `logcat/app`: `Model`, `Msg`, `Cmd`, `Update`, `Runtime`; an engine request for copying | `Update` tests, listed below | |
 | 3.6 | `logcat/ui` (log view, level buttons and quick filters, filter panel, selected-line panel, search panel, file list with ordering) and `apps/desktop` with its providers | manual checklist | |

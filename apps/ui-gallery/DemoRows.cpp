@@ -4,12 +4,14 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <string_view>
 
 namespace iv::gallery {
 namespace {
 
 constexpr double ROWS_ADDED_PER_SECOND = 500.0;
 constexpr double ARRIVAL_SECONDS = 0.3;
+constexpr uint32_t MESSAGE_COLUMN = 6U;
 
 constexpr std::array<const char*, 8> TAGS = {
     "ActivityManager", "NetworkAgent", "GpsController", "BatteryStats",
@@ -55,6 +57,15 @@ size_t tag(const uint64_t i_row) { return (mix(i_row) / 128U) % TAGS.size(); }
 bool covers(const ui::RowRange& i_outer, const ui::RowRange& i_inner) {
   return i_inner.first >= i_outer.first &&
          i_inner.first + i_inner.count <= i_outer.first + i_outer.count;
+}
+
+void findAll(const std::string_view i_text, const std::string_view i_word,
+             std::vector<ui::TextSpan>& o_spans) {
+  for (size_t at = i_text.find(i_word); at != std::string_view::npos;
+       at = i_text.find(i_word, at + i_word.size())) {
+    o_spans.push_back(
+        {static_cast<uint32_t>(at), static_cast<uint32_t>(i_word.size())});
+  }
 }
 
 }  // namespace
@@ -113,7 +124,13 @@ ui::TableCell DemoRows::cell(const ui::CellId& i_cell) const {
                            random % 1000U);
       break;
   }
-  return {m_text};
+  m_spans.clear();
+  if (m_highlight && i_cell.column == MESSAGE_COLUMN) {
+    findAll(m_text, "timeout", m_spans);
+    findAll(m_text, "failed", m_spans);
+    std::ranges::sort(m_spans, {}, &ui::TextSpan::offset);
+  }
+  return {m_text, m_spans};
 }
 
 void DemoRows::advance(const DemoStep& i_step) {

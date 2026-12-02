@@ -4,11 +4,15 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 
 #include "iv/ui/TableScroll.h"
+#include "iv/ui/TableSelect.h"
+#include "iv/ui/TextCut.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::ui {
@@ -18,6 +22,14 @@ namespace {
 // not look like a table of their own.
 constexpr std::array<float, 5> PLACEHOLDER_PARTS = {0.62F, 0.45F, 0.74F, 0.38F,
                                                     0.55F};
+constexpr float NARROWEST_COLUMN = 16.0F;
+// Scrolling while dragging outside the rows, in rows a second: this much at
+// once, this much more for each unit of distance, and never more than the last.
+constexpr double DRAG_SPEED = 10.0;
+constexpr double DRAG_SPEED_PER_UNIT = 2.0;
+constexpr double DRAG_SPEED_MOST = 1000.0;
+// A frame longer than this, such as after the window sat idle, counts as this.
+constexpr double LONGEST_FRAME = 0.1;
 
 struct Area {
   ImVec2 min;
@@ -29,6 +41,14 @@ struct Layout {
   Area header;
   Area body;
   Area scrollbar;
+};
+
+// What one line of text is drawn with.
+struct Ink {
+  FontRef font;
+  uint32_t text = 0U;
+  uint32_t hit = 0U;
+  uint32_t hitText = 0U;
 };
 
 Layout layout(const ImVec2& i_at, const ImVec2& i_size) {
@@ -59,43 +79,139 @@ bool hitArea(const char* const i_id, const Area& i_area) {
   return true;
 }
 
-ScrollState keys(const ScrollState& i_state, const TableExtent& i_extent) {
-  const double page = std::max(1.0, std::floor(i_extent.visibleRows) - 1.0);
-  ScrollState state = i_state;
-  if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
-    state = TableScroll::move(state, -1.0, i_extent);
+// The arrows move the selection, which the view follows, or scroll the view
+// when nothing is selected.
+void arrow(const SelectStep i_step, const TableExtent& i_extent,
+           TableResult& o_result) {
+  if (!o_result.selection) {
+    o_result.scroll = TableScroll::move(
+        o_result.scroll, i_step == SELECT_STEP_UP ? -1.0 : 1.0, i_extent);
+    return;
   }
-  if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
-    state = TableScroll::move(state, 1.0, i_extent);
+  o_result.selection = TableSelect::step(o_result.selection, i_step,
+                                         ImGui::GetIO().KeyShift, i_extent);
+  if (o_result.selection) {
+    o_result.scroll = TableScroll::reveal(o_result.scroll,
+                                          o_result.selection->cursor, i_extent);
   }
-  if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
-    state = TableScroll::move(state, -page, i_extent);
-  }
-  if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
-    state = TableScroll::move(state, page, i_extent);
-  }
-  if (ImGui::IsKeyPressed(ImGuiKey_Home)) {
-    state = TableScroll::moveTo(state, {}, i_extent);
-  }
-  if (ImGui::IsKeyPressed(ImGuiKey_End)) {
-    state = TableScroll::moveTo(state, TableScroll::end(i_extent), i_extent);
-  }
-  return state;
 }
 
-// The wheel over the rows, and the keys once the table has been clicked.
-ScrollState bodyInput(const ScrollState& i_state, const Area& i_body,
-                      const TableExtent& i_extent, TableMemory& o_memory) {
-  ScrollState state = i_state;
-  if (hitArea("body", i_body) && ImGui::IsItemHovered()) {
+void keys(const TableExtent& i_extent, TableResult& o_result) {
+  const double page = std::max(1.0, std::floor(i_extent.visibleRows) - 1.0);
+  ScrollState& scroll = o_result.scroll;
+  // On macOS Dear ImGui reports ⌘ as Ctrl.
+  const bool command = ImGui::GetIO().KeyCtrl;
+  const bool up = ImGui::IsKeyPressed(ImGuiKey_UpArrow);
+  const bool down = ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+  const bool home = ImGui::IsKeyPressed(ImGuiKey_Home) || (command && up);
+  const bool end = ImGui::IsKeyPressed(ImGuiKey_End) || (command && down);
+
+  if (command && ImGui::IsKeyPressed(ImGuiKey_C, false) && o_result.selection) {
+    o_result.copy = TableSelect::rows(*o_result.selection);
+  }
+  if (!command && up) {
+    arrow(SELECT_STEP_UP, i_extent, o_result);
+  }
+  if (!command && down) {
+    arrow(SELECT_STEP_DOWN, i_extent, o_result);
+  }
+  if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
+    scroll = TableScroll::move(scroll, -page, i_extent);
+  }
+  if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
+    scroll = TableScroll::move(scroll, page, i_extent);
+  }
+  if (home) {
+    scroll = TableScroll::moveTo(scroll, {}, i_extent);
+  }
+  if (end) {
+    scroll = TableScroll::moveTo(scroll, TableScroll::end(i_extent), i_extent);
+  }
+}
+
+// The number of the row at a height, counted from the top of the rows. It may
+// be past the last row.
+uint64_t rowAt(const ScrollPosition& i_top, const double i_height) {
+  const double below = i_top.offset + i_height / ROW_HEIGHT;
+  return i_top.row + static_cast<uint64_t>(std::max(0.0, below));
+}
+
+// The row under the mouse is selected, or the selection extended to it. False
+// where there is no row.
+bool click(const Area& i_body, const TableExtent& i_extent,
+           TableResult& o_result) {
+  const ImGuiIO& io = ImGui::GetIO();
+  const uint64_t row =
+      rowAt(o_result.scroll.position, io.MousePos.y - i_body.min.y);
+  if (row >= i_extent.rowCount) {
+    return false;
+  }
+  o_result.selection = TableSelect::click(o_result.selection, row, io.KeyShift);
+  return true;
+}
+
+// Scrolls toward a mouse held above or below the rows. Whether it moved.
+bool scrollToward(const Area& i_body, const TableExtent& i_extent,
+                  ScrollState& o_scroll) {
+  const ImGuiIO& io = ImGui::GetIO();
+  // Negative above the rows, positive below them.
+  const double outside = std::min(0.0F, io.MousePos.y - i_body.min.y) +
+                         std::max(0.0F, io.MousePos.y - i_body.max.y);
+  if (outside == 0.0) {
+    return false;
+  }
+  const double speed = std::min(
+      DRAG_SPEED_MOST, DRAG_SPEED + std::abs(outside) * DRAG_SPEED_PER_UNIT);
+  // Less than a screen in one frame, so that every row passed is shown, and so
+  // can be kept by whoever keeps the selected lines.
+  const double rows = std::min(
+      speed * std::min(static_cast<double>(io.DeltaTime), LONGEST_FRAME),
+      std::max(1.0, i_extent.visibleRows - 1.0));
+  const ScrollPosition before = o_scroll.position;
+  o_scroll =
+      TableScroll::move(o_scroll, outside < 0.0 ? -rows : rows, i_extent);
+  return o_scroll.position.row != before.row ||
+         o_scroll.position.offset != before.offset;
+}
+
+// Extends the selection to the row under a mouse dragged from a row.
+void drag(const Area& i_body, const TableExtent& i_extent,
+          TableResult& o_result) {
+  o_result.animating = scrollToward(i_body, i_extent, o_result.scroll);
+  // Rows must not move away under a selection being made.
+  o_result.scroll.following = false;
+  const float height = i_body.max.y - i_body.min.y;
+  const float mouse = std::clamp(ImGui::GetIO().MousePos.y - i_body.min.y, 0.0F,
+                                 std::max(0.0F, height - 1.0F));
+  if (o_result.selection && i_extent.rowCount > 0U) {
+    o_result.selection->cursor = std::min(
+        rowAt(o_result.scroll.position, mouse), i_extent.rowCount - 1U);
+  }
+}
+
+// The wheel and the mouse over the rows, and the keys once clicked.
+void bodyInput(const Area& i_body, const TableExtent& i_extent,
+               TableMemory& o_memory, TableResult& o_result) {
+  if (hitArea("body", i_body)) {
     const float wheel = ImGui::GetIO().MouseWheel;
-    if (wheel != 0.0F) {
-      state = TableScroll::move(
-          state, TableWheel::rows({wheel, ImGui::GetTime()}, o_memory.wheel),
+    if (wheel != 0.0F && ImGui::IsItemHovered()) {
+      o_result.scroll = TableScroll::move(
+          o_result.scroll,
+          TableWheel::rows({wheel, ImGui::GetTime()}, o_memory.wheel),
           i_extent);
     }
+    if (ImGui::IsItemActivated()) {
+      o_memory.pressedRow = click(i_body, i_extent, o_result);
+    }
+    // Only once the mouse has moved: a click held while rows arrive is a click.
+    if (ImGui::IsItemActive() && o_memory.pressedRow &&
+        ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+      drag(i_body, i_extent, o_result);
+    }
   }
-  return ImGui::IsWindowFocused() ? keys(state, i_extent) : state;
+  if (ImGui::IsWindowFocused()) {
+    keys(i_extent, o_result);
+  }
 }
 
 // Dragging the thumb, or pressing the track to bring the thumb there.
@@ -156,37 +272,118 @@ void forColumns(const std::span<const TableColumn> i_columns, const Area& i_row,
   }
 }
 
-// One line of text in an area, cut off at its sides.
-void text(const FontRef& i_font, const Area& i_area, const uint32_t i_color,
-          const std::string_view i_text, const TextAlign i_align) {
-  // Dear ImGui takes the text from its start to just past its end.
-  const char* const begin = std::to_address(i_text.begin());
-  const char* const end = std::to_address(i_text.end());
+float widthOf(const FontRef& i_font, const std::string_view i_text) {
+  return i_font.font
+      ->CalcTextSizeA(i_font.size, FLT_MAX, 0.0F,
+                      std::to_address(i_text.begin()),
+                      std::to_address(i_text.end()))
+      .x;
+}
+
+// Draws a piece of a line from i_at and gives where it ends.
+float piece(const FontRef& i_font, const Area& i_area, const ImVec2& i_at,
+            const uint32_t i_color, const std::string_view i_text) {
+  // Clipped as it is made, which costs no further draw call.
+  const ImVec4 clip(i_area.min.x, i_area.min.y, i_area.max.x, i_area.max.y);
+  ImGui::GetWindowDrawList()->AddText(
+      i_font.font, i_font.size, i_at, i_color, std::to_address(i_text.begin()),
+      std::to_address(i_text.end()), 0.0F, &clip);
+  return i_at.x + widthOf(i_font, i_text);
+}
+
+// One line of text in a cell: cut with "…" if it does not fit, and highlighted.
+void line(const Ink& i_ink, const Area& i_area, const TableCell& i_cell,
+          const TextAlign i_align) {
+  const CutText cut =
+      TextCut::fit(i_ink.font, i_cell.text, i_area.max.x - i_area.min.x);
+  const std::string_view shown = i_cell.text.substr(0U, cut.length);
   float x = i_area.min.x;
   if (i_align == TEXT_ALIGN_RIGHT) {
     const float width =
-        i_font.font->CalcTextSizeA(i_font.size, FLT_MAX, 0.0F, begin, end).x;
+        cut.width + (cut.cut ? widthOf(i_ink.font, TextCut::DOTS) : 0.0F);
     x = std::max(i_area.min.x, i_area.max.x - width);
   }
   const float y =
-      i_area.min.y + (i_area.max.y - i_area.min.y - i_font.size) / 2.0F;
-  // Clipped as it is made, which costs no further draw call.
-  const ImVec4 clip(i_area.min.x, i_area.min.y, i_area.max.x, i_area.max.y);
-  ImGui::GetWindowDrawList()->AddText(i_font.font, i_font.size, ImVec2(x, y),
-                                      i_color, begin, end, 0.0F, &clip);
+      i_area.min.y + (i_area.max.y - i_area.min.y - i_ink.font.size) / 2.0F;
+
+  // The plain and highlighted pieces in turn, so that none is drawn twice.
+  size_t drawn = 0U;
+  bool hidden = false;  // whether something to highlight was cut off
+  for (const TextSpan& span : i_cell.highlights) {
+    const size_t from = std::max<size_t>(drawn, span.offset);
+    const size_t to =
+        std::min<size_t>(shown.size(), size_t{span.offset} + span.length);
+    hidden = hidden || size_t{span.offset} + span.length > shown.size();
+    if (from >= to) {
+      continue;
+    }
+    x = piece(i_ink.font, i_area, ImVec2(x, y), i_ink.text,
+              shown.substr(drawn, from - drawn));
+    const std::string_view found = shown.substr(from, to - from);
+    const float right = std::min(i_area.max.x, x + widthOf(i_ink.font, found));
+    fill({ImVec2(x, y), ImVec2(right, y + i_ink.font.size)}, i_ink.hit);
+    x = piece(i_ink.font, i_area, ImVec2(x, y), i_ink.hitText, found);
+    drawn = to;
+  }
+  x = piece(i_ink.font, i_area, ImVec2(x, y), i_ink.text, shown.substr(drawn));
+
+  if (cut.cut) {
+    // Highlighted dots say that a match is among what was cut off.
+    if (hidden) {
+      const float right =
+          std::min(i_area.max.x, x + widthOf(i_ink.font, TextCut::DOTS));
+      fill({ImVec2(x, y), ImVec2(right, y + i_ink.font.size)}, i_ink.hit);
+    }
+    piece(i_ink.font, i_area, ImVec2(x, y), hidden ? i_ink.hitText : i_ink.text,
+          TextCut::DOTS);
+  }
 }
 
+// The titles, and the edges by which the columns of a fixed width are dragged.
 void header(const std::span<const TableColumn> i_columns, const Area& i_header,
-            const float i_rowsRight, const Look& i_look) {
+            const float i_rowsRight, const Look& i_look, TableMemory& o_memory,
+            TableResult& o_result) {
   fill(i_header, packed(i_look, COLOR_TOKEN_BAR));
   const Area titles{i_header.min, ImVec2(i_rowsRight, i_header.max.y)};
-  forColumns(i_columns, titles,
-             [&i_look](const uint32_t, const TableColumn& i_column,
-                       const Area& i_area) {
-               text(i_look.fonts.header, i_area,
-                    packed(i_look, COLOR_TOKEN_DIM), i_column.title,
-                    i_column.align);
-             });
+  forColumns(
+      i_columns, titles,
+      [&](const uint32_t i_index, const TableColumn& i_column,
+          const Area& i_area) {
+        const Ink ink{i_look.fonts.header, packed(i_look, COLOR_TOKEN_DIM)};
+        line(ink, i_area, {i_column.title, {}}, i_column.align);
+        if (i_column.width <= 0.0F) {
+          return;
+        }
+        // The edge is in the middle of the gap after the column.
+        const float edge = i_area.max.x + SPACING_4;
+        const Area handle{ImVec2(edge - SPACING_4, i_header.min.y),
+                          ImVec2(edge + SPACING_4, i_header.max.y)};
+        ImGui::PushID(static_cast<int>(i_index));
+        const bool usable = hitArea("column", handle);
+        const bool active = usable && ImGui::IsItemActive();
+        const bool over = active || (usable && ImGui::IsItemHovered());
+        if (usable && ImGui::IsItemActivated()) {
+          o_memory.columnDrag =
+              ColumnDrag{i_index, i_column.width, ImGui::GetIO().MousePos.x};
+        }
+        ImGui::PopID();
+        const auto& drag = o_memory.columnDrag;
+        if (drag && drag->column == i_index) {
+          if (active) {
+            const float moved = ImGui::GetIO().MousePos.x - drag->mouse;
+            o_result.resize = ColumnResize{
+                i_index, std::max(NARROWEST_COLUMN, drag->width + moved)};
+          } else {
+            o_memory.columnDrag.reset();
+          }
+        }
+        if (over) {
+          ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        }
+        fill({ImVec2(edge, i_header.min.y + SPACING_4),
+              ImVec2(edge + 1.0F, i_header.max.y - SPACING_4)},
+             packed(i_look, over ? COLOR_TOKEN_FOCUS : COLOR_TOKEN_STRONG));
+      });
   fill({ImVec2(i_header.min.x, i_header.max.y - 1.0F), i_header.max},
        packed(i_look, COLOR_TOKEN_LINE));
 }
@@ -225,16 +422,20 @@ uint32_t textColor(const Look& i_look, const RowStyle& i_style,
 }
 
 void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
-          const ScrollPosition& i_position, const RowRange& i_visible,
-          const TableSource& i_source, const Look& i_look) {
+          const TableResult& i_state, const TableSource& i_source,
+          const Look& i_look) {
   ImGui::PushClipRect(i_body.min, i_body.max, true);
   const float first =
-      i_body.min.y - static_cast<float>(i_position.offset) * ROW_HEIGHT;
-  for (uint64_t i = 0U; i < i_visible.count; ++i) {
-    const uint64_t index = i_visible.first + i;
+      i_body.min.y -
+      static_cast<float>(i_state.scroll.position.offset) * ROW_HEIGHT;
+  for (uint64_t i = 0U; i < i_state.visible.count; ++i) {
+    const uint64_t index = i_state.visible.first + i;
     const float top = first + static_cast<float>(i) * ROW_HEIGHT;
     const Area row{ImVec2(i_body.min.x, top),
                    ImVec2(i_body.max.x, top + ROW_HEIGHT)};
+    if (i_state.selection && TableSelect::contains(*i_state.selection, index)) {
+      fill(row, packed(i_look, COLOR_TOKEN_SELECTED));
+    }
     const std::optional<RowStyle> style = i_source.style(index);
     if (!style) {
       placeholder(i_columns, row, index, i_look);
@@ -243,9 +444,13 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
     forColumns(i_columns, row,
                [&](const uint32_t i_column, const TableColumn& i_spec,
                    const Area& i_area) {
-                 text(i_spec.strong ? i_look.fonts.logStrong : i_look.fonts.log,
-                      i_area, textColor(i_look, *style, i_spec),
-                      i_source.cell({index, i_column}).text, i_spec.align);
+                 const Ink ink{
+                     i_spec.strong ? i_look.fonts.logStrong : i_look.fonts.log,
+                     textColor(i_look, *style, i_spec),
+                     packed(i_look, COLOR_TOKEN_HIT),
+                     packed(i_look, COLOR_TOKEN_HIT_TEXT)};
+                 line(ink, i_area, i_source.cell({index, i_column}),
+                      i_spec.align);
                });
   }
   ImGui::PopClipRect();
@@ -288,20 +493,27 @@ TableResult VirtualTable::draw(const TableSpec& i_spec,
   const float height = std::max(0.0F, parts.body.max.y - parts.body.min.y);
   const TableExtent extent{i_source.rowCount(), height / ROW_HEIGHT};
 
-  ScrollState state = TableScroll::settle(i_spec.scroll, extent);
-  state = bodyInput(state, parts.body, extent, o_memory);
-  state = scrollbarInput(state, parts.scrollbar, extent, o_memory);
-  const RowRange visible = TableScroll::visible(state.position, extent);
+  TableResult result;
+  result.scroll = TableScroll::settle(i_spec.scroll, extent);
+  result.selection = TableSelect::clamp(i_spec.selection, extent);
+  if (i_spec.jumpTo) {
+    result.scroll = TableScroll::jump(result.scroll, *i_spec.jumpTo, extent);
+  }
+  bodyInput(parts.body, extent, o_memory, result);
+  result.scroll =
+      scrollbarInput(result.scroll, parts.scrollbar, extent, o_memory);
+  result.visible = TableScroll::visible(result.scroll.position, extent);
 
   if (!i_spec.columns.empty()) {
-    header(i_spec.columns, parts.header, parts.body.max.x, i_look);
-    rows(i_spec.columns, parts.body, state.position, visible, i_source, i_look);
+    header(i_spec.columns, parts.header, parts.body.max.x, i_look, o_memory,
+           result);
+    rows(i_spec.columns, parts.body, result, i_source, i_look);
   }
-  scrollbar(parts.scrollbar, state.position,
+  scrollbar(parts.scrollbar, result.scroll.position,
             o_memory.drag ? o_memory.drag->extent : extent,
             o_memory.drag.has_value(), i_look);
   ImGui::EndChild();
-  return {state, visible};
+  return result;
 }
 
 }  // namespace iv::ui

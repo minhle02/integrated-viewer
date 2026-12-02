@@ -53,4 +53,10 @@ struct TableSelection {
   uint64_t cursor = 0U;
 };
 
+// A column given a new width by dragging its edge in the header.
+struct ColumnResize {
+  uint32_t column = 0U;
+  float width = 0.0F;
+};
+
 }  // namespace iv::ui

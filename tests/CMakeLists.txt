@@ -200,6 +200,7 @@ iv_add_test(iv_ui_kit_tests
     ui-kit/TableScrollTest.cpp
     ui-kit/TableSelectTest.cpp
     ui-kit/TableWheelTest.cpp
+    ui-kit/TextCutTest.cpp
     ui-kit/VirtualTableTest.cpp
     ui-kit/ThemeTest.cpp
   DEPS iv_ui_kit iv_platform iv_imgui)

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "iv/ui/TableSource.h"
 #include "iv/ui/TableTypes.h"
@@ -33,6 +34,10 @@ class DemoRows final : public ui::TableSource {
 
   void advance(const DemoStep& i_step);
 
+  // Whether "timeout" and "failed" are highlighted in the messages, as a
+  // search would.
+  void highlight(const bool i_on) { m_highlight = i_on; }
+
   // Whether rows are on their way.
   bool waiting() const { return m_asked.has_value(); }
 
@@ -46,11 +51,13 @@ class DemoRows final : public ui::TableSource {
   // A part of a row still to be added.
   double m_part = 0.0;
   bool m_delay = false;
+  bool m_highlight = false;
   ui::RowRange m_loaded;
   std::optional<ui::RowRange> m_asked;
   double m_askedAt = 0.0;
-  // Holds the text of the cell asked for last.
+  // The text and highlights of the cell asked for last.
   mutable std::string m_text;
+  mutable std::vector<ui::TextSpan> m_spans;
 };
 
 }  // namespace iv::gallery
