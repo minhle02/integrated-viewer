@@ -158,6 +158,12 @@ constexpr float ROW_HEIGHT = 20.0F;
 constexpr float CONTROL_HEIGHT = 24.0F;
 constexpr float STATUS_BAR_HEIGHT = 22.0F;
 constexpr float TOOLBAR_HEIGHT = 40.0F;
+constexpr float TABLE_HEADER_HEIGHT = 24.0F;
+constexpr float SCROLLBAR_WIDTH = 12.0F;
+// A scrollbar's thumb is never shorter, so that it can still be grabbed.
+constexpr float SCROLLBAR_MIN_THUMB = 24.0F;
+// The bar drawn where a row has not arrived.
+constexpr float PLACEHOLDER_HEIGHT = 8.0F;
 
 // Font sizes as a web page means them: the height of the letters' em square.
 constexpr float FONT_SIZE_TEXT = 13.0F;

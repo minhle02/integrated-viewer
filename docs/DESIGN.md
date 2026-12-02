@@ -1071,7 +1071,7 @@ The rows on screen are fetched first, and the margin around them afterwards. A f
 
 ### 5.3.1 The table
 
-`VirtualTable` shows the log and the search results. **It holds no rows:** it asks for those in view, so its cost does not grow with the log. The arithmetic (`TableScroll`) and the selection (`TableSelect`) are built; the drawing is not.
+`VirtualTable` shows the log and the search results. **It holds no rows:** it asks for those in view, so its cost does not grow with the log. Built: the arithmetic (`TableScroll`), the selection logic (`TableSelect`) and the drawing with its own scrollbar. Not yet: selecting with the mouse and keys, dragging column widths, "…" on cut text and highlights.
 
 ```cpp
 class TableSource {
@@ -1079,7 +1079,7 @@ class TableSource {
   virtual uint64_t rowCount() const = 0;
   // Empty if the row has not arrived yet: it is drawn as a placeholder.
   virtual std::optional<RowStyle> style(uint64_t row) const = 0;
-  virtual TableCell cell(uint64_t row, uint32_t column) const = 0;
+  virtual TableCell cell(const CellId& cell) const = 0;  // row and column
 };
 ```
 
@@ -1089,7 +1089,9 @@ class TableSource {
 - **Following:** a view moved to the last row stays there as rows are added, until moved away. Where every row fits, moving changes nothing.
 - Rows are only appended during a load, so positions and selections keep their meaning. A new filter or file list changes it, and the app then finds the line again.
 - While following a stream, the source counts only up to the newest row whose text has arrived, so that the bottom of the screen is not placeholders.
-- The scrollbar's range is frozen while it is dragged.
+- The scrollbar's range is frozen while it is dragged. Dragging the thumb to the bottom goes to the newest row, and pressing the track brings the thumb there.
+- **Wheel and trackpad** are told apart by their values, since neither Dear ImGui nor SDL says which sent them (`TableWheel`): a mouse wheel gives whole numbers and scrolls 3 rows a notch, and a gesture with a fraction in it is a trackpad's and follows the fingers. This holds for macOS only.
+- What the widget remembers between frames, such as a drag, is kept by the caller in a `TableMemory`.
 - Copying is the app's job, since a selection may hold rows never fetched. It needs a request of its own in the engine, because a newer `FetchRows` replaces one still waiting. It is limited to 10,000 rows, as a fetch is.
 
 ### 5.4 UI kit
@@ -1335,7 +1337,8 @@ modules/logcat/engine/
 | `Tokens.h`, `Theme` | design tokens, and the dark and light themes | exists |
 | `Fonts`, `Icons.h` | the fonts, and the icons by name | exists |
 | `TableTypes.h`, `TableScroll`, `TableSelect` | a table's position and selection, and the arithmetic of both | exists |
-| `VirtualTable` | large table | M3 |
+| `TableSource.h`, `TableWheel`, `Look.h` | what a table asks for, wheel movements, and what a component is drawn with | exists |
+| `VirtualTable` | large table | exists, without selection or column dragging |
 | the other components of 5.4 | one file each | M3 |
 | **`modules/ui-window`** | window and renderer | |
 | `Window` | the SDL3 window, its renderer, the Dear ImGui frame and the text being composed | exists |

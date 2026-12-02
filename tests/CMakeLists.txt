@@ -190,12 +190,17 @@ foreach(theme dark light)
     COMMAND iv_ui_gallery
       --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-${theme}.png" ${theme})
 endforeach()
+add_test(NAME ui_gallery_draws_the_table
+  COMMAND iv_ui_gallery
+    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-table.png" dark table)
 
 iv_add_test(iv_ui_kit_tests
   SOURCES
     ui-kit/FontsTest.cpp
     ui-kit/TableScrollTest.cpp
     ui-kit/TableSelectTest.cpp
+    ui-kit/TableWheelTest.cpp
+    ui-kit/VirtualTableTest.cpp
     ui-kit/ThemeTest.cpp
   DEPS iv_ui_kit iv_platform iv_imgui)
 target_compile_definitions(iv_ui_kit_tests

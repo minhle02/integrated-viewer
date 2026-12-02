@@ -3,8 +3,11 @@
 #include <cstdint>
 #include <string>
 
+#include "DemoRows.h"
 #include "iv/ui/Fonts.h"
+#include "iv/ui/TableTypes.h"
 #include "iv/ui/Tokens.h"
+#include "iv/ui/VirtualTable.h"
 
 namespace iv::gallery {
 
@@ -16,12 +19,24 @@ enum ThemeChoice : uint8_t {
   THEME_CHOICE_MAX,
 };
 
-// What the gallery shows: the design tokens, fonts and icons, and a check of
-// typing Korean. The UI kit's components are added as they are built.
+enum GalleryPage : uint8_t {
+  GALLERY_PAGE_TOKENS = 0,
+  GALLERY_PAGE_TABLE,
+  GALLERY_PAGE_MAX,
+};
+
+// What the gallery shows. One page has the design tokens, fonts and icons, and
+// a check of typing Korean; another the table. The UI kit's components are
+// added as they are built.
 class Gallery {
  public:
-  Gallery(const ui::FontSet& i_fonts, const ThemeChoice i_choice)
-      : m_fonts(i_fonts), m_choice(i_choice) {}
+  Gallery(const ui::FontSet& i_fonts, const ThemeChoice i_choice,
+          const GalleryPage i_page)
+      : m_fonts(i_fonts), m_choice(i_choice), m_page(i_page) {}
+
+  // Whether something goes on by itself, so that frames are needed without
+  // input.
+  bool animating() const;
 
   // Draws one frame. Call between Dear ImGui's NewFrame and Render.
   void draw(const bool i_systemPrefersDark);
@@ -32,10 +47,18 @@ class Gallery {
   void drawFonts() const;
   void drawSizes(const ui::ThemeMode i_mode) const;
   void drawInput();
+  void drawTable(const ui::ThemeMode i_mode);
   void heading(const char* const i_text) const;
 
   ui::FontSet m_fonts;
   ThemeChoice m_choice;
+  GalleryPage m_page;
+  DemoRows m_rows;
+  ui::ScrollState m_scroll;
+  ui::TableMemory m_tableMemory;
+  ui::RowRange m_visible;
+  bool m_delay = false;
+  bool m_grow = false;
   std::string m_first;
   std::string m_second;
   // The text of the first field at the last Enter, and how many there were.

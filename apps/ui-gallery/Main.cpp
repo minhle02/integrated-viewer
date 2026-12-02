@@ -25,6 +25,7 @@ struct Options {
   // is shown until closed.
   std::optional<std::filesystem::path> screenshot;
   ThemeChoice theme = THEME_CHOICE_SYSTEM;
+  GalleryPage page = GALLERY_PAGE_TOKENS;
 };
 
 ui::FontData fontData(const FontFiles& i_files) {
@@ -55,17 +56,20 @@ int32_t run(const Options& i_options) {
     return fail(fonts.error());
   }
   ui::Window& screen = **window;
-  Gallery gallery(*fonts, i_options.theme);
+  Gallery gallery(*fonts, i_options.theme, i_options.page);
   const auto draw = [&gallery, &screen] {
     gallery.draw(screen.systemPrefersDark());
   };
 
+  const auto wake = screen.waker();
   if (!i_options.screenshot) {
     while (screen.frame(draw)) {
+      if (gallery.animating()) {
+        wake();
+      }
     }
     return EXIT_SUCCESS;
   }
-  const auto wake = screen.waker();
   for (uint32_t frame = 0U; frame < FRAMES_BEFORE_SAVING; ++frame) {
     wake();  // a hidden window gets no input to wake it
     if (!screen.frame(draw)) {
@@ -76,23 +80,27 @@ int32_t run(const Options& i_options) {
   return saved ? EXIT_SUCCESS : fail(saved.error());
 }
 
-// Nothing, or --screenshot, a file and optionally the theme.
+// Nothing, or --screenshot, a file, and optionally the theme and the page.
 std::optional<Options> parse(const std::span<const char* const> i_arguments) {
   Options options;
   if (i_arguments.empty()) {
     return options;
   }
-  if (i_arguments.size() < 2U || i_arguments.size() > 3U ||
+  if (i_arguments.size() < 2U ||
       std::string_view(i_arguments[0]) != "--screenshot") {
     return std::nullopt;
   }
   options.screenshot = i_arguments[1];
-  if (i_arguments.size() == 3U) {
-    const std::string_view theme = i_arguments[2];
-    if (theme != "dark" && theme != "light") {
+  for (const std::string_view word : i_arguments.subspan(2U)) {
+    if (word == "dark") {
+      options.theme = THEME_CHOICE_DARK;
+    } else if (word == "light") {
+      options.theme = THEME_CHOICE_LIGHT;
+    } else if (word == "table") {
+      options.page = GALLERY_PAGE_TABLE;
+    } else {
       return std::nullopt;
     }
-    options.theme = theme == "dark" ? THEME_CHOICE_DARK : THEME_CHOICE_LIGHT;
   }
   return options;
 }
@@ -108,8 +116,9 @@ int main(const int argc, const char* const argv[]) {
     if (options) {
       return iv::gallery::run(*options);
     }
-    std::fputs("usage: iv_ui_gallery [--screenshot FILE.png [dark|light]]\n",
-               stderr);
+    std::fputs(
+        "usage: iv_ui_gallery [--screenshot FILE.png [dark|light] [table]]\n",
+        stderr);
   } catch (const std::exception& error) {
     std::fputs("iv_ui_gallery: ", stderr);
     std::fputs(error.what(), stderr);

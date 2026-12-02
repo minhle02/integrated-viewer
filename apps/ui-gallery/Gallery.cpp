@@ -3,11 +3,14 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include <algorithm>
 #include <array>
 #include <format>
 #include <utility>
 
 #include "iv/ui/Icons.h"
+#include "iv/ui/Look.h"
+#include "iv/ui/TableSource.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::gallery {
@@ -25,6 +28,17 @@ constexpr uint32_t COLORS_PER_ROW = 8U;
 constexpr float SWATCH = 28.0F;
 constexpr float MARK_WIDTH = 112.0F;
 constexpr float FIELD_WIDTH = 420.0F;
+// A longer pause, such as the window sitting idle, counts as this, in seconds.
+constexpr float LONGEST_STEP = 0.1F;
+
+constexpr std::array<ui::TableColumn, 7> LOG_COLUMNS = {
+    ui::TableColumn{"Time", 132.0F, ui::TEXT_ALIGN_LEFT, true, false},
+    ui::TableColumn{"Line", 64.0F, ui::TEXT_ALIGN_RIGHT, true, false},
+    ui::TableColumn{"PID", 40.0F, ui::TEXT_ALIGN_RIGHT, true, false},
+    ui::TableColumn{"TID", 40.0F, ui::TEXT_ALIGN_RIGHT, true, false},
+    ui::TableColumn{"L", 10.0F, ui::TEXT_ALIGN_LEFT, false, true},
+    ui::TableColumn{"Tag", 120.0F},
+    ui::TableColumn{"Message"}};
 
 // Named, so that a swatch's two colors cannot be swapped unnoticed.
 struct Paint {
@@ -76,12 +90,51 @@ void Gallery::draw(const bool i_systemPrefersDark) {
     }
   }
 
-  drawBaseColors(mode);
-  drawMarks(mode);
-  drawFonts();
-  drawSizes(mode);
-  drawInput();
+  if (ImGui::RadioButton("Tokens", m_page == GALLERY_PAGE_TOKENS)) {
+    m_page = GALLERY_PAGE_TOKENS;
+  }
+  ImGui::SameLine();
+  if (ImGui::RadioButton("Table", m_page == GALLERY_PAGE_TABLE)) {
+    m_page = GALLERY_PAGE_TABLE;
+  }
+
+  if (m_page == GALLERY_PAGE_TABLE) {
+    drawTable(mode);
+  } else {
+    drawBaseColors(mode);
+    drawMarks(mode);
+    drawFonts();
+    drawSizes(mode);
+    drawInput();
+  }
   ImGui::End();
+}
+
+bool Gallery::animating() const {
+  return m_page == GALLERY_PAGE_TABLE && (m_grow || m_rows.waiting());
+}
+
+void Gallery::drawTable(const ui::ThemeMode i_mode) {
+  ImGui::Checkbox("Rows arrive after 300 ms", &m_delay);
+  ImGui::SameLine();
+  ImGui::Checkbox("Add 500 rows a second", &m_grow);
+
+  m_rows.advance({ImGui::GetTime(),
+                  std::min(ImGui::GetIO().DeltaTime, LONGEST_STEP), m_visible,
+                  m_scroll.following, m_delay, m_grow});
+
+  const std::string status = std::format(
+      "{} rows. Row {} at the top. {}", m_rows.rowCount(),
+      m_scroll.position.row + 1U,
+      m_scroll.following ? "Following the newest row." : "Not following.");
+  ImGui::SameLine();
+  ImGui::TextUnformatted(status.c_str());
+
+  const ui::TableResult result =
+      ui::VirtualTable::draw({"log", LOG_COLUMNS, m_scroll}, m_rows,
+                             ui::Look{i_mode, m_fonts}, m_tableMemory);
+  m_scroll = result.scroll;
+  m_visible = result.visible;
 }
 
 void Gallery::heading(const char* const i_text) const {

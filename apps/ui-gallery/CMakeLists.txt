@@ -1,4 +1,4 @@
-add_executable(iv_ui_gallery Gallery.cpp Main.cpp Provider.cpp)
+add_executable(iv_ui_gallery DemoRows.cpp Gallery.cpp Main.cpp Provider.cpp)
 target_link_libraries(iv_ui_gallery PRIVATE
   iv_ui_kit
   iv_ui_window
