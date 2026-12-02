@@ -194,6 +194,8 @@ endforeach()
 iv_add_test(iv_ui_kit_tests
   SOURCES
     ui-kit/FontsTest.cpp
+    ui-kit/TableScrollTest.cpp
+    ui-kit/TableSelectTest.cpp
     ui-kit/ThemeTest.cpp
   DEPS iv_ui_kit iv_platform iv_imgui)
 target_compile_definitions(iv_ui_kit_tests

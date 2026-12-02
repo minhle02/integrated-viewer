@@ -92,6 +92,9 @@ Evaluation order, for enabled filters:
 
 - The user can scroll, fling, drag the scrollbar and jump to any line, including while loading continues.
 - A panel shows the whole of the selected line.
+- A click selects one line, and Shift-click a range of lines. **⌘C** copies them, up to 10,000 lines at once.
+- A view at the bottom follows the newest line, also while files are loading, until the user scrolls up.
+- Lines do not scroll sideways: what does not fit is cut with "…". Column widths can be dragged, and are not kept after a restart for now.
 - The time column shows the full timestamp.
 
 ### 5.5 Live streaming
