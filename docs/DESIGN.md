@@ -568,7 +568,7 @@ sequenceDiagram
     S-->>A: RowCountChanged (0)
     loop until everything is read and added
         S->>W: read the next block
-        W->>P: read 4 MB
+        W->>P: read 1 MB
         P-->>W: bytes
         W-->>S: BlockLoaded
         S->>W: parse this block
@@ -943,7 +943,7 @@ Planned:
 
 The detail is in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
 
-- **Files are read with `read()` in 4 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block ends on a line boundary. A line longer than a block is still read whole.
+- **Files are read with `read()` in 1 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block ends on a line boundary. A line longer than a block is still read whole.
 - **One block is read at a time, in file order, and each block is parsed by one worker.** Blocks are added in the order they were read, so rows are only ever appended.
 - A session is an ordered list of **segments** (files). `LineId` is `(segment, line within segment)`, and rows are ordered by segment, then line.
 - Each block produces one `FilteredBlock`, which never changes once it is added. `RowMap` holds them as `std::shared_ptr<const FilteredBlock>`, and a row read keeps the ones it needs alive.
@@ -1351,7 +1351,7 @@ A raw 16 KB read from the SSD, about what 60 adjacent rows need, took 0.15 ms (m
 
 ### 9.4 Loading 10 GB (milestone M1)
 
-Taken on 2026-11-30 on the same machine with `bench/iv_bench`, release build, mains power: 10.74 GB (10 GiB) in 100 files from `scripts/log_gen.py`, 80.5 million lines of 133 bytes on average. "From the SSD" means the files were dropped from the cache with `scripts/evict_cache.py` first. Default settings: 4 workers, 5 buffers, 4 MB blocks. While loading, 60 rows at a random place were fetched about every 16 ms. Three runs each.
+Taken on 2026-11-30 on the same machine with `bench/iv_bench`, release build, mains power: 10.74 GB (10 GiB) in 100 files from `scripts/log_gen.py`, 80.5 million lines of 133 bytes on average. "From the SSD" means the files were dropped from the cache with `scripts/evict_cache.py` first. Settings then (the defaults until task 2.6): 4 workers, 5 buffers, 4 MB blocks. While loading, 60 rows at a random place were fetched about every 16 ms. Three runs each.
 
 | What | Target | From the SSD | Already cached |
 |---|---|---|---|
@@ -1383,7 +1383,7 @@ Other settings, from the SSD, median of three runs:
 - Fewer than 5 buffers for 4 workers leaves workers idle, and more than 5 gains nothing.
 - 6 workers load about 10% faster than 4, which is close to the spread between runs. 8 gain nothing over 6.
 - 1 MB blocks load as fast as 4 MB, with sooner first rows, quicker fetches and less memory. 16 MB is worse in every way.
-- **The defaults are unchanged:** the targets are met with room to spare, and filters (M2) will change the cost of a block. Settings are to be chosen again then.
+- **The defaults were left unchanged then:** the targets were met with room to spare, and filters (M2) change the cost of a block. They were chosen again with filters in 9.8.
 
 **External drive.** The same data and settings on an external SSD (APFS, USB, link speed 10 Gb/s), three runs each:
 
@@ -1451,12 +1451,12 @@ Time to parse and filter 10.74 GB at the measured rate, without reading it, case
 | 20 negative, limited to errors | 39 ns | 3.3 s | 2.0 s |
 | 8 negative and 6 positive with a level condition, and 6 plain negative | 294 ns | **13.0 s** | 6.1 s |
 
-- **A mixed set like the last one takes 13.0 s on today's 3 parsing threads, without reading,** which leaves little under the 15 s target. More threads help. The number is to be chosen in task 2.6, with a real load.
+- **A mixed set like the last one takes 13.0 s on today's 3 parsing threads, without reading,** which leaves little under the 15 s target. More threads help. The number was chosen in task 2.6, with a real load: see 9.8.
 - Asking every filter which pattern matched, as the first version did, cost 227 to 308 ns where the plain search now costs 126 to 155.
 
 ### 9.6 Searching 10 GB (task 2.5)
 
-On the Apple M4, release build, 4 workers, 5 buffers, no filters: 80,408,932 rows in 100 files, 10.74 GB, on an external USB SSD. Averages of 5 runs.
+On the Apple M4, release build, 4 workers, 5 buffers (the settings before 9.8), no filters: 80,408,932 rows in 100 files, 10.74 GB, on an external USB SSD. Averages of 5 runs.
 
 | Search | First hit received | Finished | Hits |
 |---|---|---|---|
@@ -1472,8 +1472,68 @@ On the Apple M4, release build, 4 workers, 5 buffers, no filters: 80,408,932 row
 
 ### 9.7 Estimates
 
-- A load with heavy text filters: see 9.5 for matching alone. A whole load with heavy filters is not measured. With 10 plain filters showing 0.24% of lines, a load from the external SSD took 11.12 s, so the drive was the limit.
+- A load with heavy text filters: see 9.5 for matching alone. A whole load with heavy filters is in 9.8: 9.1 s from the internal SSD and 11.2 s from the external one with the chosen settings.
 - For about 80 million lines (10 GB), search hits will take about 10 MB, as visible bits do now.
+
+### 9.8 Choosing the settings (task 2.6)
+
+Taken on 2026-12-01 and 2026-12-02 with `bench/iv_bench`, release build, on a MacBook Air (M4 with 4 performance and 6 efficiency cores, 24 GB, **no fan**), mains power. 10.74 GB in 100 files, 80,408,932 rows, loaded from the internal SSD and from the external USB SSD of 9.4. The files were dropped from the cache before every run, and in every run the counts matched the generator's and no fetched row was wrong. The filter sets are in [bench/FilterSets.h](../bench/FilterSets.h): `plain` is 10 negative filters on the message that match nothing, `mixed` has 14 negative and 4 positive filters and 2 color filters and shows 64.3% of the rows, `sparse` has 10 positive filters and shows 0.24%.
+
+**Chosen:** workers = the number of cores, at least 2 and at most 6; buffers = workers + 1; blocks of 1 MB. The tool (`iv_bench`) has the same defaults. Before, they were 4 workers, 5 buffers and 4 MB.
+
+**Whole load with `mixed` filters, internal SSD**, 60 s without load between runs:
+
+| Workers | Buffers | Block | Load | Memory |
+|---|---|---|---|---|
+| 4 (before) | 5 | 4 MB | 11.14 s | 47 MB |
+| **6** | **7** | **1 MB** | **9.12 s** (8.90 to 9.15, 3 runs) | **35 MB** |
+| 8 | 9 | 4 MB | 7.31 s | 65 MB |
+| 10 | 11 | 4 MB | 6.44 s | 73 MB |
+| 10 | 14 | 4 MB | 6.42 s | 86 MB |
+| 10 | 11 | 1 MB | 6.21 s | 40 MB |
+
+`plain` filters, 2 runs each: 4 workers, 5 buffers, 4 MB took 5.73 s and 6 workers, 7 buffers, 1 MB took 4.56 s. Without filters the load was 3.4 s with 4 workers and the same with 10, so the read limits it.
+
+**External drive**, 40 s without load between runs. Reading the files takes 11.1 s, so more workers help little:
+
+| Filters | 4 workers, 5 buffers, 4 MB | 6 workers, 7 buffers, 1 MB | 10 workers, 11 buffers, 4 MB |
+|---|---|---|---|
+| none | 11.13 and 12.39 s | not measured | 11.17 and 11.18 s |
+| `mixed` | 12.98 and 14.41 s | 11.18 and 11.15 s | 11.16 and 11.16 s |
+
+**Heat matters.** The Mac has no fan. With 4 workers and 5 buffers and `mixed` filters, three runs back to back took 13.33, 16.0 and 16.7 s, which misses the 15 s target, and 11.2 to 12.6 s after 4 minutes idle. In a back-to-back sweep (median of 3, buffers = workers + 1, 4 MB) the loads with `mixed` filters took 16.00 s with 4 workers, 12.53 with 6, 10.51 with 8 and 8.74 with 10. The 6 workers were not run hot with 1 MB blocks.
+
+**Why 6 and not one per core.** 4 workers parse about 1 GB/s with `mixed` filters, so each does about 0.24 GB/s, and 6 keep up with a disk of 1.4 GB/s, the fastest measured on the Windows machine (1.1 to 1.4 GB/s). On a slow drive more workers add little, and on a developer's machine the cores are shared with the IDE, an emulator and builds. 8 workers took 7.3 s here, 1.8 s less than 6, and 10 took 6.4 s.
+
+**1 MB blocks** were as fast as 4 MB or faster, with less memory (40 against 73 MB) and quicker fetches during a load (99th percentile 2.7 against 9.8 ms with 10 workers). **More than workers + 1 buffers** gained nothing.
+
+**Searching 10 GB, internal SSD, after the load, no filters** (2 runs):
+
+| Search | 4 workers, 5 buffers, 4 MB | 10 workers, 11 buffers, 1 MB |
+|---|---|---|
+| `#a1f` (19,659 hits) | 4.66 s, first hits 11 ms | 2.73 s, first hits 3 ms |
+| `(?i)activity\|error` (26,107,494 hits) | 4.28 s, first hits 10 to 14 ms | 2.60 s, first hits 3 ms |
+
+Matching costs 1.3 to 1.4 s of one thread per GB when every line is matched (measured on 512 MB held in memory), and almost nothing for the lines that are not shown, so a search that matches only the shown lines is never slower than one that matches everything. Search at 6 workers was not run with these settings. In the hot sweep, a search for the common pattern took 5.17 s with 4 workers, 4.33 with 6 and 3.29 with 10.
+
+**A search that reads only the shown lines is slower than reading everything.** Reading 4 KB at the places of the shown lines, with the OS cache bypassed, took 2 to 10 times as long as the engine's sequential load when one read ran at a time (about 1.1 s per GB at 0.24% shown on the internal SSD, against 0.33 s per GB). With 8 reads at once it won only at 0.24% shown on the external drive (0.80 against 1.04 s per GB), and lost at 1% and over. Search therefore keeps reading whole blocks in order.
+
+**Scrolling on the external drive.** The time from the end of a fling to the rows, with 60 or 100 rows to fetch, cold:
+
+| Filters, rows | During the load: median / slowest | Over 300 ms | After the load: median / slowest |
+|---|---|---|---|
+| `sparse`, 60, 4 workers, 4 MB | 245 / 346 ms | 1 of 30 | 15 / 18 ms |
+| `sparse`, 60, 10 workers, 1 MB | 233 / 359 ms | 1 of 30 | 15 / 19 ms |
+| **`sparse`, 100, 10 workers, 1 MB** | **367 / 493 ms** | **21 of 26** | 20 / 23 ms |
+| `mixed`, 60 or 100, 10 workers, 1 MB | 6 to 7 / 8 to 10 ms | none | 2 / 2 ms |
+
+**Open: a screen of 100 rows with `sparse` filters during a load on the external drive takes over 300 ms to appear.** The settings do not change it, and 1 MB blocks barely helped, so waiting behind a block read is not the whole cause. Holding back the load's reads while rows are read might help, but is not tried. Whether it matters depends on how many rows the window shows, which is known in M3.
+
+**Not known:**
+- Windows, a hard disk and a network drive.
+- Other machines. The cap of 6 is an estimate for faster disks, and is not measured there.
+- How smooth the UI is during a load with 6 threads. To be checked in M3, with the parse and match threads at a lower priority from the operating system.
+- Three of 12 external runs of the first benchmark (with different settings, including the old ones) took 1.3 to 1.7 s to show the first rows, over the target of 1 s. The cause is probably the drive waking after a pause, and is not confirmed. They are left out of the table above.
 
 ## 10. Toolchain
 

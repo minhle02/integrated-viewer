@@ -10,7 +10,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
 | [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | done on macOS |
-| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.5 of 6 done, 2.6 being done) |
+| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.5 of 6 done, 2.6: steps 1 to 3 of 4 done) |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
 | [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
@@ -127,7 +127,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | done |
 | 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | done |
 | 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | done |
-| 2.6 | Benchmark with heavy filters, settings chosen again, in the four steps below | the targets | step 1 in review |
+| 2.6 | Benchmark with heavy filters, settings chosen again, in the four steps below | the targets | steps 1 to 3 done, step 4 left |
 
 **Steps of 2.5** (design agreed on 2026-12-01):
 
@@ -141,7 +141,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 
 1. `iv_bench` takes a fixed filter set, a search and the rows per screen.
 2. Measure: workers, then buffers and block size, on the internal SSD; today's settings against the chosen ones on the external one. Scrolling and search with the chosen settings.
-3. Choose the settings, apply them and record the figures.
+3. Choose the settings, apply them and record the figures. Done: at most 6 workers, workers + 1 buffers, 1 MB blocks (DESIGN.md, 9.8). Open there: a screen of 100 rows with sparse filters during a load on the external drive takes over 300 ms to appear.
 4. Check that every rule in INTENT.md 5.2 and 5.3 has a test.
 
 **Done when:**
@@ -149,7 +149,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 - [ ] Every rule in INTENT.md 5.2 and 5.3 has a test.
 - [ ] A new filter during a load cancels it and starts again.
 - [ ] Rows say which filters match them, so a color change or reorder needs no request.
-- [ ] The targets are measured with heavy text filters.
+- [x] The targets are measured with heavy text filters (DESIGN.md, 9.8).
 
 **Test plan:**
 

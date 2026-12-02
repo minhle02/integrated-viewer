@@ -385,7 +385,7 @@ void Run::on(BlockParsed i_result) {
 - **Numbers are given when a block arrives**, not when its read is queued, so a read that yields no block leaves no gap. Reads run one at a time, so blocks arrive in file order.
 - **Numbers run across all files**, and start at 0 in each run.
 - **`commit` sets the first line number** of the block, which is unknown until the blocks before it are counted. It restarts at 0 for each file.
-- **Memory is bounded** by the number of read buffers: parsing threads plus 2, of 4 MB each. A very long line makes a buffer grow.
+- **Memory is bounded** by the number of read buffers: workers plus 1, of 1 MB each (7 buffers with the 6 workers of the apps). A very long line makes a buffer grow.
 - The load is complete when there is nothing left to read and every numbered block is added. `ReadDone` sets a `std::optional<uint64_t>` to the number of blocks, and the load is complete when the number added equals it.
 - A file that cannot be opened or read reports `EngineError`, and reading goes on with the next one. Blocks already added stay.
 - An exception in a task, in practice out of memory, ends the whole load (`LoadFailed`). Leaving one block out would make every later line number wrong.
@@ -489,14 +489,14 @@ With the real classes, 10.74 GB loads from the SSD in 3.6 s with 4 workers. The 
 
 Left for filters (M2):
 
-- Choosing the pool size, number of buffers and block size again, since filters add work. 1 MB blocks already look as good as 4 MB.
+- Choosing the pool size, number of buffers and block size again, since filters add work. Done in task 2.6: 6 workers at most, workers + 1 buffers, 1 MB blocks (DESIGN.md, 9.8).
 - Fetching a screen of rows that are far apart. Estimated up to about 9 ms from the SSD for 60 rows, not measured. Reading them on several workers would help.
 
 ## 8. Without threads, and the web
 
 `Session` creates no thread, and no task waits for another, so the engine also runs without threads. The app then calls `loopOnce` and runs one waiting task, a few times per frame, as the tests do.
 
-- A task is then the longest the app waits: about 4 ms for a 4 MB block natively, worked out from 1.0 GB/s. WASM is likely slower, and unmeasured.
+- A task is then the longest the app waits: about 1 ms for a 1 MB block natively, worked out from 1.0 GB/s (4 ms for the 4 MB blocks used before task 2.6). WASM is likely slower, and unmeasured.
 - Loading gets only part of each frame, so it takes longer.
 
 **Known risk: reading files in a browser.** `ByteSource::read` returns the bytes at once, but a browser's main thread can only read a user's file asynchronously. Loading everything into memory first is not possible for 10 GB. Either:

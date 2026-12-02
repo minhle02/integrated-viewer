@@ -1,6 +1,8 @@
 #include "Provider.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <thread>
 #include <utility>
 
 #include "iv/logcat/engine/SessionSettings.h"
@@ -10,8 +12,12 @@
 namespace iv::cli {
 namespace {
 
-// One thread reads while the others parse.
-constexpr uint32_t WORKER_COUNT = 4U;
+// One thread per core, but no more than 6: that keeps up with a disk of
+// 1.4 GB/s, and leaves the other cores to the rest of the machine.
+// hardware_concurrency() is 0 when the count is not known.
+uint32_t workerCount() {
+  return std::clamp(std::thread::hardware_concurrency(), 2U, 6U);
+}
 
 }  // namespace
 
@@ -20,7 +26,7 @@ std::unique_ptr<ports::FileSystem> Provider<ports::FileSystem>::create() {
 }
 
 std::unique_ptr<platform::ThreadPool> Provider<platform::ThreadPool>::create() {
-  return std::make_unique<platform::ThreadPool>(WORKER_COUNT);
+  return std::make_unique<platform::ThreadPool>(workerCount());
 }
 
 std::unique_ptr<logcat::InputManager> Provider<logcat::InputManager>::create(
@@ -31,9 +37,10 @@ std::unique_ptr<logcat::InputManager> Provider<logcat::InputManager>::create(
 std::unique_ptr<logcat::Session> Provider<logcat::Session>::create(
     const logcat::Ports i_ports, std::shared_ptr<logcat::Looper> i_looper,
     std::function<void()> i_wake) {
+  logcat::SessionSettings settings;
+  settings.bufferCount = workerCount() + 1U;
   return std::make_unique<logcat::Session>(i_ports, std::move(i_looper),
-                                           logcat::SessionSettings{},
-                                           std::move(i_wake));
+                                           settings, std::move(i_wake));
 }
 
 }  // namespace iv::cli

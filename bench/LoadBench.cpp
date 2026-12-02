@@ -48,9 +48,9 @@ using Clock = std::chrono::steady_clock;
 
 constexpr const char* const USAGE =
     "usage: iv_bench [options] <folder of .log files>\n"
-    "  --workers N     pool threads (default 4)\n"
-    "  --buffers N     blocks in memory at once (default 5)\n"
-    "  --block-size N  bytes read at a time (default 4194304)\n"
+    "  --workers N     pool threads (default 6)\n"
+    "  --buffers N     blocks in memory at once (default 7)\n"
+    "  --block-size N  bytes read at a time (default 1048576)\n"
     "  --fetches N     row fetches after the load (default 1000)\n"
     "  --seed N        which rows are fetched (default 1)\n"
     "  --rows N        rows per fetch, about a screen (default 60)\n"
@@ -62,7 +62,7 @@ constexpr std::chrono::milliseconds FRAME{16};
 constexpr std::chrono::seconds STALLED_AFTER{60};
 
 struct Settings {
-  uint32_t workers = 4U;
+  uint32_t workers = 6U;
   logcat::SessionSettings session;
   uint32_t fetches = 1000U;
   uint64_t seed = 1U;
