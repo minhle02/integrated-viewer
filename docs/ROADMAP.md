@@ -227,6 +227,8 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 - Frame time recorded while scrolling during a load.
 - Windows is checked on a real Windows machine. I can't run it from your Mac, so you or a CI service would.
 
+**Last check (2026-12-03, tasks 3.1 to 3.4):** 254 of 254 tests pass with all four presets, and `format-check` is clean, with no suppressions. `tidy` was run on the changed files of each task, not on the whole project.
+
 **Decided (2026-12-02):** SDL3 and Dear ImGui, drawn with SDL's renderer (OpenGL 3 was tried first and needed more memory); dark and light modes; the kit rule is checked in review, not by the build.
 
 **Decided (2026-12-03):** from the web app, a panel for the selected line and one checkbox for all filters (INTENT.md 5.2, 5.4); no ready-made level filters, but level buttons among the quick filters, which the engine already accepts. A status bar showing the ADB and device state comes with M4.
