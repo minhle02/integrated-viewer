@@ -1,0 +1,36 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "iv/ui/Look.h"
+
+namespace iv::ui {
+
+struct TextFieldSpec {
+  const char* id = "field";
+  std::string_view value = {};
+  // Shown while the field is empty.
+  std::string_view hint = {};
+  // If not empty, the field is marked wrong and this is shown under it.
+  std::string_view error = {};
+  // In logical units. 0 takes the width there is.
+  float width = 0.0F;
+  // In the log's font, as for a pattern.
+  bool monospace = false;
+};
+
+struct TextFieldResult {
+  // The text after typing, if it is no longer the value given.
+  std::optional<std::string> changed;
+  // Enter was pressed in the field.
+  bool entered = false;
+};
+
+class TextField {
+ public:
+  static TextFieldResult draw(const TextFieldSpec& i_spec, const Look& i_look);
+};
+
+}  // namespace iv::ui

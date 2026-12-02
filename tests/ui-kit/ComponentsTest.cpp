@@ -1,0 +1,276 @@
+// The components are drawn by Dear ImGui without a window or a renderer, at the
+// top left, and given mouse and key events as a backend would.
+
+#include <imgui.h>
+
+#include <array>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "iv/ui/Button.h"
+#include "iv/ui/Checkbox.h"
+#include "iv/ui/Dialog.h"
+#include "iv/ui/EmptyState.h"
+#include "iv/ui/ListRow.h"
+#include "iv/ui/SegmentedControl.h"
+#include "iv/ui/Splitter.h"
+#include "iv/ui/SwatchPicker.h"
+#include "iv/ui/TextField.h"
+#include "iv/ui/ToggleButton.h"
+
+namespace iv::ui {
+namespace {
+
+constexpr float WIDTH = 800.0F;
+constexpr float HEIGHT = 600.0F;
+// The middle of a control drawn first.
+constexpr float MIDDLE = CONTROL_HEIGHT / 2.0F;
+
+class Screen {
+ public:
+  explicit Screen(std::function<void(const Look&)> i_draw)
+      : m_draw(std::move(i_draw)) {
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.BackendFlags = ImGuiBackendFlags_RendererHasTextures;
+    io.DisplaySize = ImVec2(WIDTH, HEIGHT);
+    io.ConfigMacOSXBehaviors = false;
+    const FontRef face{io.Fonts->AddFontDefault(), 13.0F};
+    m_look.fonts = {face, face, face, face};
+    settle();
+  }
+  Screen(const Screen&) = delete;
+  Screen& operator=(const Screen&) = delete;
+  ~Screen() { ImGui::DestroyContext(); }
+
+  // Frames enough for every event given so far to be taken in.
+  void settle() {
+    for (uint32_t i = 0U; i < 5U; ++i) {
+      ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
+      ImGui::NewFrame();
+      ImGui::SetNextWindowPos(ImVec2(0.0F, 0.0F));
+      ImGui::SetNextWindowSize(ImVec2(WIDTH, HEIGHT));
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
+      ImGui::Begin("screen", nullptr, ImGuiWindowFlags_NoDecoration);
+      m_draw(m_look);
+      ImGui::End();
+      ImGui::PopStyleVar();
+      ImGui::EndFrame();
+    }
+  }
+
+  void moveTo(const float i_x, const float i_y) {
+    ImGui::GetIO().AddMousePosEvent(i_x, i_y);
+    settle();
+  }
+
+  void button(const bool i_down) {
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, i_down);
+    settle();
+  }
+
+  void click(const float i_x, const float i_y) {
+    moveTo(i_x, i_y);
+    button(true);
+    button(false);
+  }
+
+  void press(const ImGuiKey i_key) {
+    ImGui::GetIO().AddKeyEvent(i_key, true);
+    ImGui::GetIO().AddKeyEvent(i_key, false);
+    settle();
+  }
+
+ private:
+  std::function<void(const Look&)> m_draw;
+  Look m_look;
+};
+
+TEST_CASE("A button reports one click, and none while disabled") {
+  uint32_t clicks = 0U;
+  bool disabled = false;
+  Screen screen([&](const Look& i_look) {
+    clicks += Button::draw({.label = "Apply", .disabled = disabled}, i_look)
+                  ? 1U
+                  : 0U;
+  });
+  screen.click(10.0F, MIDDLE);
+  REQUIRE(clicks == 1U);
+  disabled = true;
+  screen.click(10.0F, MIDDLE);
+  REQUIRE(clicks == 1U);
+}
+
+TEST_CASE("A toggle button and a checkbox report their clicks") {
+  uint32_t toggles = 0U;
+  uint32_t checks = 0U;
+  Screen screen([&](const Look& i_look) {
+    toggles += ToggleButton::draw({.label = "W"}, i_look) ? 1U : 0U;
+    checks += Checkbox::draw({.label = "all"}, i_look) ? 1U : 0U;
+  });
+  screen.click(10.0F, MIDDLE);
+  REQUIRE(toggles == 1U);
+  REQUIRE(checks == 0U);
+  screen.click(5.0F, CONTROL_HEIGHT + 8.0F + MIDDLE - 4.0F);
+  REQUIRE(checks == 1U);
+}
+
+TEST_CASE("A segmented control reports a segment other than the chosen one") {
+  constexpr std::array<std::string_view, 3> KINDS = {"Positive", "Negative",
+                                                     "Color"};
+  std::optional<uint32_t> picked;
+  float right = 0.0F;
+  Screen screen([&](const Look& i_look) {
+    const auto clicked =
+        SegmentedControl::draw({.labels = KINDS, .chosen = 0U}, i_look);
+    right = ImGui::GetItemRectMax().x;
+    picked = clicked ? clicked : picked;
+  });
+  screen.click(10.0F, MIDDLE);
+  REQUIRE(!picked.has_value());
+  screen.click(right - 5.0F, MIDDLE);
+  REQUIRE(picked.value_or(0U) == 2U);
+}
+
+TEST_CASE("A swatch picker reports the color clicked") {
+  std::optional<MarkColor> picked;
+  Screen screen([&](const Look& i_look) {
+    const auto clicked = SwatchPicker::draw({}, i_look);
+    picked = clicked ? clicked : picked;
+  });
+  // Squares of 18 with gaps of 8: the middle of the third.
+  screen.click(2.0F * 26.0F + 9.0F, 9.0F);
+  REQUIRE(picked.value_or(MARK_COLOR_MAX) == MARK_COLOR_YELLOW);
+}
+
+TEST_CASE("A text field reports what is typed, and Enter") {
+  std::string value = "ab";
+  uint32_t entered = 0U;
+  Screen screen([&](const Look& i_look) {
+    const TextFieldResult result =
+        TextField::draw({.value = value, .width = 200.0F}, i_look);
+    value = result.changed.value_or(value);
+    entered += result.entered ? 1U : 0U;
+  });
+  screen.click(100.0F, MIDDLE);
+  screen.press(ImGuiKey_End);
+  ImGui::GetIO().AddInputCharactersUTF8("오류");
+  screen.settle();
+  REQUIRE(value == "ab오류");
+  REQUIRE(entered == 0U);
+  screen.press(ImGuiKey_Enter);
+  REQUIRE(entered == 1U);
+}
+
+TEST_CASE("A list row reports its checkbox, buttons and label apart") {
+  ListRowResult seen;
+  Screen screen([&](const Look& i_look) {
+    const ListRowResult result = ListRow::draw({.label = "tag: Gps",
+                                                .checked = true,
+                                                .mark = MARK_COLOR_TEAL,
+                                                .removable = true,
+                                                .movable = true},
+                                               i_look);
+    seen.clicked = seen.clicked || result.clicked;
+    seen.toggled = seen.toggled || result.toggled;
+    seen.removed = seen.removed || result.removed;
+    seen.movedUp = seen.movedUp || result.movedUp;
+    seen.movedDown = seen.movedDown || result.movedDown;
+  });
+  screen.click(SPACING_8 + 7.0F, MIDDLE);
+  REQUIRE(seen.toggled);
+  REQUIRE(!seen.clicked);
+
+  // From the right: remove, down, up, each 20 wide.
+  const float right = WIDTH - SPACING_4;
+  screen.click(right - 10.0F, MIDDLE);
+  REQUIRE(seen.removed);
+  REQUIRE(!seen.movedDown);
+  screen.click(right - 30.0F, MIDDLE);
+  REQUIRE(seen.movedDown);
+  screen.click(right - 50.0F, MIDDLE);
+  REQUIRE(seen.movedUp);
+  REQUIRE(!seen.clicked);
+
+  screen.click(200.0F, MIDDLE);
+  REQUIRE(seen.clicked);
+}
+
+TEST_CASE("A splitter sizes the pane while dragged, within its limits") {
+  float size = 200.0F;
+  bool sizesNext = false;
+  SplitterMemory memory;
+  Screen screen([&](const Look& i_look) {
+    size = Splitter::draw({.size = size,
+                           .smallest = 100.0F,
+                           .largest = 300.0F,
+                           .sizesNext = sizesNext},
+                          i_look, memory)
+               .value_or(size);
+  });
+  screen.moveTo(2.0F, 100.0F);
+  screen.button(true);
+  screen.moveTo(52.0F, 100.0F);
+  REQUIRE(size == Catch::Approx(250.0F));
+  screen.moveTo(500.0F, 100.0F);
+  REQUIRE(size == 300.0F);
+  // Back to where it began, with no drift from having gone past the limit.
+  screen.moveTo(2.0F, 100.0F);
+  REQUIRE(size == Catch::Approx(200.0F));
+  screen.button(false);
+
+  sizesNext = true;
+  screen.moveTo(2.0F, 100.0F);
+  screen.button(true);
+  screen.moveTo(32.0F, 100.0F);
+  REQUIRE(size == Catch::Approx(170.0F));
+}
+
+TEST_CASE("A dialog is shown while open, and Escape asks to close it") {
+  bool open = true;
+  bool visible = false;
+  uint32_t dismissals = 0U;
+  Screen screen([&](const Look& i_look) {
+    const DialogResult result =
+        Dialog::begin({.title = "Edit filter", .open = open}, i_look);
+    visible = result.visible;
+    dismissals += result.dismissed ? 1U : 0U;
+    if (result.visible) {
+      ImGui::TextUnformatted("content");
+      Dialog::end();
+    }
+  });
+  REQUIRE(visible);
+  screen.press(ImGuiKey_Escape);
+  REQUIRE(dismissals == 1U);
+  open = false;
+  screen.settle();
+  REQUIRE(!visible);
+  open = true;
+  screen.settle();
+  REQUIRE(visible);
+}
+
+TEST_CASE("An empty state's button is in the middle") {
+  uint32_t clicks = 0U;
+  Screen screen([&](const Look& i_look) {
+    clicks += EmptyState::draw(
+                  {.message = "No files open", .action = "Open file"}, i_look)
+                  ? 1U
+                  : 0U;
+  });
+  const float height = CONTROL_HEIGHT * 2.0F + SPACING_8;
+  const float button =
+      (HEIGHT - height) / 2.0F + CONTROL_HEIGHT + SPACING_8 + MIDDLE;
+  screen.click(WIDTH / 2.0F, button);
+  REQUIRE(clicks == 1U);
+}
+
+}  // namespace
+}  // namespace iv::ui

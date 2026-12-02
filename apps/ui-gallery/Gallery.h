@@ -5,8 +5,10 @@
 #include <optional>
 #include <string>
 
+#include "ComponentsPage.h"
 #include "DemoRows.h"
 #include "iv/ui/Fonts.h"
+#include "iv/ui/Look.h"
 #include "iv/ui/TableTypes.h"
 #include "iv/ui/Tokens.h"
 #include "iv/ui/VirtualTable.h"
@@ -24,16 +26,19 @@ enum ThemeChoice : uint8_t {
 enum GalleryPage : uint8_t {
   GALLERY_PAGE_TOKENS = 0,
   GALLERY_PAGE_TABLE,
+  GALLERY_PAGE_COMPONENTS,
   GALLERY_PAGE_MAX,
 };
 
 // What the gallery shows. One page has the design tokens, fonts and icons, and
-// a check of typing Korean; another the table. The UI kit's components are
-// added as they are built.
+// a check of typing Korean; one the table; and one the other components.
 class Gallery {
  public:
   Gallery(const ui::FontSet& i_fonts, const ThemeChoice i_choice,
           const GalleryPage i_page);
+
+  // Opens the components page's dialog, for a picture of it.
+  void openDialog() { m_components.openDialog(); }
 
   // Whether something goes on by itself, so that frames are needed without
   // input.
@@ -48,14 +53,16 @@ class Gallery {
   void drawFonts() const;
   void drawSizes(const ui::ThemeMode i_mode) const;
   void drawInput();
+  void drawSwitches(const ui::Look& i_look);
   void drawTable(const ui::ThemeMode i_mode);
-  void drawTableControls();
+  void drawTableControls(const ui::Look& i_look);
   void copyRows(const ui::RowRange& i_rows);
   void heading(const char* const i_text) const;
 
   ui::FontSet m_fonts;
   ThemeChoice m_choice;
   GalleryPage m_page;
+  ComponentsPage m_components;
   DemoRows m_rows;
   std::array<ui::TableColumn, 7> m_columns;
   std::optional<ui::TableSelection> m_selection;

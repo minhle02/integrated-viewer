@@ -8,6 +8,10 @@ namespace iv::ui {
 namespace {
 
 constexpr float BORDER = 1.0F;
+// How much of the window shows through behind a dialog is darkened, in each
+// theme.
+constexpr float DIM_DARK = 0.5F;
+constexpr float DIM_LIGHT = 0.25F;
 
 ImVec4 vector(const Color i_color) {
   return ImGui::ColorConvertU32ToFloat4(Theme::packed(i_color));
@@ -86,6 +90,9 @@ void Theme::apply(const ThemeMode i_mode) {
   colors[ImGuiCol_TextLink] = of(COLOR_TOKEN_FOCUS);
   colors[ImGuiCol_TextSelectedBg] = of(COLOR_TOKEN_SELECTED);
   colors[ImGuiCol_NavCursor] = of(COLOR_TOKEN_FOCUS);
+  // Behind a dialog the window is darkened, in both themes.
+  colors[ImGuiCol_ModalWindowDimBg] = ImVec4(
+      0.0F, 0.0F, 0.0F, i_mode == THEME_MODE_LIGHT ? DIM_LIGHT : DIM_DARK);
 
   style.WindowRounding = 0.0F;
   style.ChildRounding = 0.0F;

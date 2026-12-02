@@ -193,9 +193,19 @@ endforeach()
 add_test(NAME ui_gallery_draws_the_table
   COMMAND iv_ui_gallery
     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-table.png" dark table)
+foreach(theme dark light)
+  add_test(NAME ui_gallery_draws_the_components_${theme}
+    COMMAND iv_ui_gallery
+      --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-components-${theme}.png"
+      ${theme} components)
+endforeach()
+add_test(NAME ui_gallery_draws_the_dialog
+  COMMAND iv_ui_gallery
+    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-dialog.png" dark dialog)
 
 iv_add_test(iv_ui_kit_tests
   SOURCES
+    ui-kit/ComponentsTest.cpp
     ui-kit/FontsTest.cpp
     ui-kit/TableScrollTest.cpp
     ui-kit/TableSelectTest.cpp

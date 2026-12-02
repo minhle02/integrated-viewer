@@ -8,12 +8,16 @@
 #include <charconv>
 #include <format>
 #include <memory>
+#include <string_view>
 #include <utility>
 
+#include "iv/ui/Checkbox.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/Look.h"
+#include "iv/ui/SegmentedControl.h"
 #include "iv/ui/TableSelect.h"
 #include "iv/ui/TableSource.h"
+#include "iv/ui/TextField.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::gallery {
@@ -89,31 +93,13 @@ void Gallery::draw(const bool i_systemPrefersDark) {
   ImGui::SetNextWindowSize(viewport.WorkSize);
   ImGui::Begin("Gallery", nullptr, ImGuiWindowFlags_NoDecoration);
 
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted("UI kit gallery");
-  const std::array<std::pair<ThemeChoice, std::string>, THEME_CHOICE_MAX>
-      choices = {{
-          {THEME_CHOICE_SYSTEM, std::format("{} System", ui::ICON_MONITOR)},
-          {THEME_CHOICE_DARK, std::format("{} Dark", ui::ICON_MOON)},
-          {THEME_CHOICE_LIGHT, std::format("{} Light", ui::ICON_SUN)},
-      }};
-  for (const auto& [choice, label] : choices) {
-    ImGui::SameLine();
-    if (ImGui::RadioButton(label.c_str(), m_choice == choice)) {
-      m_choice = choice;
-    }
-  }
-
-  if (ImGui::RadioButton("Tokens", m_page == GALLERY_PAGE_TOKENS)) {
-    m_page = GALLERY_PAGE_TOKENS;
-  }
-  ImGui::SameLine();
-  if (ImGui::RadioButton("Table", m_page == GALLERY_PAGE_TABLE)) {
-    m_page = GALLERY_PAGE_TABLE;
-  }
+  const ui::Look look{mode, m_fonts};
+  drawSwitches(look);
 
   if (m_page == GALLERY_PAGE_TABLE) {
     drawTable(mode);
+  } else if (m_page == GALLERY_PAGE_COMPONENTS) {
+    m_components.draw(look);
   } else {
     drawBaseColors(mode);
     drawMarks(mode);
@@ -124,21 +110,60 @@ void Gallery::draw(const bool i_systemPrefersDark) {
   ImGui::End();
 }
 
+void Gallery::drawSwitches(const ui::Look& i_look) {
+  const std::string system = std::format("{} System", ui::ICON_MONITOR);
+  const std::string dark = std::format("{} Dark", ui::ICON_MOON);
+  const std::string light = std::format("{} Light", ui::ICON_SUN);
+  const std::array<std::string_view, THEME_CHOICE_MAX> themes = {system, dark,
+                                                                 light};
+  const auto theme = ui::SegmentedControl::draw(
+      {.id = "theme", .labels = themes, .chosen = m_choice}, i_look);
+  if (theme) {
+    m_choice = static_cast<ThemeChoice>(*theme);
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_24);
+  constexpr std::array<std::string_view, GALLERY_PAGE_MAX> PAGES = {
+      "Tokens", "Table", "Components"};
+  const auto page = ui::SegmentedControl::draw(
+      {.id = "page", .labels = PAGES, .chosen = m_page}, i_look);
+  if (page) {
+    m_page = static_cast<GalleryPage>(*page);
+  }
+}
+
 bool Gallery::animating() const {
   return m_page == GALLERY_PAGE_TABLE &&
          (m_grow || m_rows.waiting() || m_tableAnimating);
 }
 
-void Gallery::drawTableControls() {
-  ImGui::Checkbox("Rows arrive after 300 ms", &m_delay);
-  ImGui::SameLine();
-  ImGui::Checkbox("Add 500 rows a second", &m_grow);
-  ImGui::SameLine();
-  ImGui::Checkbox("Highlight timeout and failed", &m_highlight);
-  ImGui::SameLine();
-  ImGui::SetNextItemWidth(GO_TO_WIDTH);
-  if (ImGui::InputText("Go to row", &m_goTo,
-                       ImGuiInputTextFlags_EnterReturnsTrue)) {
+void Gallery::drawTableControls(const ui::Look& i_look) {
+  if (ui::Checkbox::draw({.id = "delay",
+                          .label = "Rows arrive after 300 ms",
+                          .checked = m_delay},
+                         i_look)) {
+    m_delay = !m_delay;
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  if (ui::Checkbox::draw(
+          {.id = "grow", .label = "Add 500 rows a second", .checked = m_grow},
+          i_look)) {
+    m_grow = !m_grow;
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  if (ui::Checkbox::draw({.id = "highlight",
+                          .label = "Highlight timeout and failed",
+                          .checked = m_highlight},
+                         i_look)) {
+    m_highlight = !m_highlight;
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  const ui::TextFieldResult field = ui::TextField::draw({.id = "goto",
+                                                         .value = m_goTo,
+                                                         .hint = "Go to row",
+                                                         .width = GO_TO_WIDTH},
+                                                        i_look);
+  m_goTo = field.changed.value_or(m_goTo);
+  if (field.entered) {
     uint64_t number = 0U;
     const char* const end = std::to_address(m_goTo.cend());
     const auto parsed =
@@ -152,7 +177,7 @@ void Gallery::drawTableControls() {
 }
 
 void Gallery::drawTable(const ui::ThemeMode i_mode) {
-  drawTableControls();
+  drawTableControls(ui::Look{i_mode, m_fonts});
   m_rows.highlight(m_highlight);
   m_rows.advance({ImGui::GetTime(),
                   std::min(ImGui::GetIO().DeltaTime, LONGEST_STEP), m_visible,

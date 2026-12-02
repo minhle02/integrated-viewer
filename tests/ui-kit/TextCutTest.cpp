@@ -45,6 +45,15 @@ TEST_CASE("Text that fits is not cut") {
   REQUIRE(TextCut::fit(context.font(), "", 0.0F).length == 0U);
 }
 
+TEST_CASE("Text in a space exactly its width is not cut") {
+  const Context context;
+  const float width = TextCut::fit(context.font(), "all", 1000.0F).width;
+  const CutText exact = TextCut::fit(context.font(), "all", width);
+  REQUIRE(!exact.cut);
+  REQUIRE(exact.length == 3U);
+  REQUIRE(TextCut::fit(context.font(), "all", width - 0.5F).cut);
+}
+
 TEST_CASE("Korean and accented text is cut between characters, at any width") {
   const Context context;
   constexpr std::string_view TEXT = "화면 초기화 완료 café ready";

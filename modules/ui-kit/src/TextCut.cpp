@@ -6,6 +6,13 @@
 #include <memory>
 
 namespace iv::ui {
+namespace {
+
+// Dear ImGui stops at a character that reaches the width, so text that fits
+// exactly needs this much more to count as fitting. Far less than a pixel.
+constexpr float EXACT = 0.001F;
+
+}  // namespace
 
 CutText TextCut::fit(const FontRef& i_font, const std::string_view i_text,
                      const float i_width) {
@@ -21,7 +28,8 @@ CutText TextCut::fit(const FontRef& i_font, const std::string_view i_text,
   const char* const end = std::to_address(i_text.end());
   const char* stop = end;
   const float whole =
-      i_font.font->CalcTextSizeA(i_font.size, i_width, 0.0F, begin, end, &stop)
+      i_font.font
+          ->CalcTextSizeA(i_font.size, i_width + EXACT, 0.0F, begin, end, &stop)
           .x;
   if (stop == end) {
     return {i_text.size(), false, whole};

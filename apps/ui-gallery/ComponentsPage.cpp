@@ -1,0 +1,323 @@
+#include "ComponentsPage.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <format>
+#include <string_view>
+#include <utility>
+
+#include "iv/ui/Button.h"
+#include "iv/ui/Checkbox.h"
+#include "iv/ui/Dialog.h"
+#include "iv/ui/EmptyState.h"
+#include "iv/ui/Icons.h"
+#include "iv/ui/ListRow.h"
+#include "iv/ui/Progress.h"
+#include "iv/ui/SegmentedControl.h"
+#include "iv/ui/SidePanel.h"
+#include "iv/ui/StatusBar.h"
+#include "iv/ui/SwatchPicker.h"
+#include "iv/ui/TextField.h"
+#include "iv/ui/ToggleButton.h"
+#include "iv/ui/Toolbar.h"
+
+namespace iv::gallery {
+namespace {
+
+constexpr std::array<std::string_view, 3> KINDS = {"Positive", "Negative",
+                                                   "Color"};
+constexpr float FIELD_WIDTH = 260.0F;
+constexpr float NARROWEST_PANEL = 180.0F;
+constexpr float WIDEST_PANEL = 420.0F;
+constexpr float LOWEST_RESULTS = 80.0F;
+constexpr float HIGHEST_RESULTS = 320.0F;
+
+struct Level {
+  const char* name;
+  std::optional<ui::MarkColor> mark;
+};
+
+// In the Graphite look only warnings and worse have a color of their own.
+constexpr std::array<Level, 7> LEVELS = {{{"V", std::nullopt},
+                                          {"D", std::nullopt},
+                                          {"I", std::nullopt},
+                                          {"W", ui::MARK_COLOR_YELLOW},
+                                          {"E", ui::MARK_COLOR_RED},
+                                          {"F", ui::MARK_COLOR_RED},
+                                          {"S", std::nullopt}}};
+
+// Whether every parenthesis is closed, to show a field's error.
+bool balanced(const std::string_view i_pattern) {
+  return std::ranges::count(i_pattern, '(') ==
+         std::ranges::count(i_pattern, ')');
+}
+
+void heading(const char* const i_text, const ui::Look& i_look) {
+  ImGui::Dummy(ImVec2(0.0F, ui::SPACING_4));
+  ImGui::PushFont(i_look.fonts.header.font, i_look.fonts.header.size);
+  ImGui::TextDisabled("%s", i_text);
+  ImGui::PopFont();
+}
+
+}  // namespace
+
+ComponentsPage::ComponentsPage()
+    : m_filters{{"Gps lines", true, ui::MARK_COLOR_TEAL},
+                {"tag: ^chatty$", true, std::nullopt},
+                {"message: heartbeat", false, std::nullopt},
+                {"pid: ^1277$ with a long summary of its conditions", true,
+                 ui::MARK_COLOR_VIOLET}},
+      m_files{"main_000.log", "main_001.log", "main_002.log"} {
+  m_levels.fill(true);
+}
+
+void ComponentsPage::draw(const ui::Look& i_look) {
+  drawToolbar(i_look);
+
+  const float middle = ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT;
+  ui::SidePanel::begin({.id = "side", .width = m_panelWidth, .height = middle},
+                       i_look);
+  drawFilters(i_look);
+  drawFiles(i_look);
+  ui::SidePanel::end();
+
+  ImGui::SameLine(0.0F, 0.0F);
+  ImGui::BeginChild("split", ImVec2(0.0F, middle));
+  m_panelWidth = ui::Splitter::draw({.id = "panel",
+                                     .size = m_panelWidth,
+                                     .smallest = NARROWEST_PANEL,
+                                     .largest = WIDEST_PANEL},
+                                    i_look, m_panelSplitter)
+                     .value_or(m_panelWidth);
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ImGui::BeginGroup();
+  const float upper =
+      ImGui::GetContentRegionAvail().y - m_resultsHeight - ui::SPACING_16;
+  ImGui::BeginChild("controls", ImVec2(0.0F, upper));
+  drawControls(i_look);
+  ImGui::EndChild();
+  m_resultsHeight = ui::Splitter::draw({.id = "results",
+                                        .kind = ui::SPLITTER_KIND_STACKED,
+                                        .size = m_resultsHeight,
+                                        .smallest = LOWEST_RESULTS,
+                                        .largest = HIGHEST_RESULTS,
+                                        .sizesNext = true},
+                                       i_look, m_resultsSplitter)
+                        .value_or(m_resultsHeight);
+  ImGui::BeginChild("empty", ImVec2(0.0F, 0.0F));
+  ui::EmptyState::draw({.message = "No search yet", .action = "Search"},
+                       i_look);
+  ImGui::EndChild();
+  ImGui::EndGroup();
+  ImGui::EndChild();
+
+  drawStatus(i_look);
+  drawDialog(i_look);
+}
+
+void ComponentsPage::drawToolbar(const ui::Look& i_look) {
+  ui::Toolbar::begin("toolbar", i_look);
+  ui::Button::draw(
+      {.id = "open", .icon = ui::ICON_FOLDER_OPEN, .label = "Open file"},
+      i_look);
+  ImGui::SameLine();
+  if (ui::Button::draw(
+          {.id = "add", .icon = ui::ICON_PLUS, .label = "Add filter"},
+          i_look)) {
+    m_dialog = true;
+  }
+  ImGui::SameLine();
+  ui::Button::draw(
+      {.id = "apply", .label = "Apply", .kind = ui::BUTTON_KIND_PRIMARY},
+      i_look);
+  ImGui::SameLine();
+  ui::Button::draw({.id = "find",
+                    .icon = ui::ICON_SEARCH,
+                    .tooltip = "Search the shown lines"},
+                   i_look);
+  ImGui::SameLine();
+  ui::Button::draw({.id = "save", .label = "Save", .disabled = true}, i_look);
+  ui::Toolbar::end();
+}
+
+void ComponentsPage::drawFilters(const ui::Look& i_look) {
+  const bool all = std::ranges::all_of(m_filters, &Filter::on);
+  ui::SidePanel::header("Filters", i_look, [this, all, &i_look] {
+    if (ui::Checkbox::draw({.id = "all", .label = "all", .checked = all},
+                           i_look)) {
+      for (Filter& filter : m_filters) {
+        filter.on = !all;
+      }
+    }
+    ImGui::SameLine();
+    ui::Button::draw({.id = "apply-filters",
+                      .label = "Apply",
+                      .kind = ui::BUTTON_KIND_PRIMARY},
+                     i_look);
+  });
+
+  std::optional<size_t> removed;
+  for (size_t i = 0U; i < m_filters.size(); ++i) {
+    Filter& filter = m_filters[i];
+    const std::string id = std::format("filter{}", i);
+    const ui::ListRowResult result =
+        ui::ListRow::draw({.id = id.c_str(),
+                           .label = filter.name,
+                           .checked = filter.on,
+                           .mark = filter.mark,
+                           .selected = i == m_selected,
+                           .removable = true},
+                          i_look);
+    if (result.toggled) {
+      filter.on = !filter.on;
+    }
+    if (result.clicked) {
+      m_selected = i;
+    }
+    if (result.opened) {
+      m_dialog = true;
+    }
+    if (result.removed) {
+      removed = i;
+    }
+  }
+  if (removed) {
+    m_filters.erase(m_filters.begin() + static_cast<std::ptrdiff_t>(*removed));
+  }
+}
+
+void ComponentsPage::drawFiles(const ui::Look& i_look) {
+  ui::SidePanel::header("Files, in time order", i_look);
+  for (size_t i = 0U; i < m_files.size(); ++i) {
+    const std::string id = std::format("file{}", i);
+    const ui::ListRowResult result = ui::ListRow::draw(
+        {.id = id.c_str(), .label = m_files[i], .movable = true}, i_look);
+    if (result.movedUp && i > 0U) {
+      std::swap(m_files[i], m_files[i - 1U]);
+    }
+    if (result.movedDown && i + 1U < m_files.size()) {
+      std::swap(m_files[i], m_files[i + 1U]);
+    }
+  }
+}
+
+void ComponentsPage::drawControls(const ui::Look& i_look) {
+  heading("Level buttons and match case", i_look);
+  for (size_t i = 0U; i < LEVELS.size(); ++i) {
+    const Level& level = LEVELS.at(i);
+    if (ui::ToggleButton::draw({.id = level.name,
+                                .label = level.name,
+                                .on = m_levels.at(i),
+                                .mark = level.mark},
+                               i_look)) {
+      m_levels.at(i) = !m_levels.at(i);
+    }
+    ImGui::SameLine(0.0F, ui::SPACING_2);
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  if (ui::ToggleButton::draw({.id = "case",
+                              .label = ui::ICON_CASE_SENSITIVE,
+                              .on = m_matchCase,
+                              .tooltip = "Match case"},
+                             i_look)) {
+    m_matchCase = !m_matchCase;
+  }
+
+  heading("Filter kind and color", i_look);
+  m_kind = ui::SegmentedControl::draw(
+               {.id = "kind", .labels = KINDS, .chosen = m_kind}, i_look)
+               .value_or(m_kind);
+  ImGui::SameLine(0.0F, ui::SPACING_24);
+  m_color = ui::SwatchPicker::draw({.id = "color", .chosen = m_color}, i_look)
+                .value_or(m_color);
+  drawFields(i_look);
+}
+
+void ComponentsPage::drawFields(const ui::Look& i_look) {
+  heading("Text fields: a quick filter, and a pattern with an error", i_look);
+  m_tag = ui::TextField::draw({.id = "tag",
+                               .value = m_tag,
+                               .hint = "Tag",
+                               .width = FIELD_WIDTH,
+                               .monospace = true},
+                              i_look)
+              .changed.value_or(m_tag);
+  ImGui::SameLine();
+  const std::string_view error =
+      balanced(m_pattern) ? "" : "Invalid pattern: missing )";
+  m_pattern = ui::TextField::draw({.id = "pattern",
+                                   .value = m_pattern,
+                                   .hint = "Search",
+                                   .error = error,
+                                   .width = FIELD_WIDTH,
+                                   .monospace = true},
+                                  i_look)
+                  .changed.value_or(m_pattern);
+
+  heading("Dialog and progress", i_look);
+  if (ui::Button::draw(
+          {.id = "edit", .icon = ui::ICON_PENCIL, .label = "Edit filter"},
+          i_look)) {
+    m_dialog = true;
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::Progress::draw({.done = 0.62}, i_look);
+}
+
+void ComponentsPage::drawStatus(const ui::Look& i_look) const {
+  ui::StatusBar::begin("status", i_look);
+  ui::StatusBar::text(std::format("{} files", m_files.size()));
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::StatusBar::text("4,318 lines");
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::StatusBar::text("4,062 shown");
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::StatusBar::text("Loading 62%");
+  ImGui::SameLine();
+  ui::Progress::draw(
+      {.done = 0.62, .width = 120.0F, .height = ImGui::GetFontSize()}, i_look);
+  ui::StatusBar::end();
+}
+
+void ComponentsPage::drawDialog(const ui::Look& i_look) {
+  const ui::DialogResult dialog = ui::Dialog::begin(
+      {.id = "filter", .title = "Edit filter", .open = m_dialog}, i_look);
+  if (!dialog.visible) {
+    return;
+  }
+  m_name = ui::TextField::draw({.id = "name",
+                                .value = m_name,
+                                .hint = "Name, or leave empty for a summary"},
+                               i_look)
+               .changed.value_or(m_name);
+  m_tag = ui::TextField::draw(
+              {.id = "dtag", .value = m_tag, .hint = "Tag", .monospace = true},
+              i_look)
+              .changed.value_or(m_tag);
+  m_message = ui::TextField::draw({.id = "dmessage",
+                                   .value = m_message,
+                                   .hint = "Message",
+                                   .monospace = true},
+                                  i_look)
+                  .changed.value_or(m_message);
+  m_kind = ui::SegmentedControl::draw(
+               {.id = "dkind", .labels = KINDS, .chosen = m_kind}, i_look)
+               .value_or(m_kind);
+  m_color = ui::SwatchPicker::draw({.id = "dcolor", .chosen = m_color}, i_look)
+                .value_or(m_color);
+  bool close = dialog.dismissed;
+  close =
+      ui::Button::draw({.id = "cancel", .label = "Cancel"}, i_look) || close;
+  ImGui::SameLine();
+  close = ui::Button::draw(
+              {.id = "ok", .label = "Save", .kind = ui::BUTTON_KIND_PRIMARY},
+              i_look) ||
+          close;
+  if (close) {
+    m_dialog = false;
+  }
+  ui::Dialog::end();
+}
+
+}  // namespace iv::gallery

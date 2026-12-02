@@ -1099,7 +1099,7 @@ class TableSource {
 
 ### 5.4 UI kit
 
-All views are built from one set of design tokens and components, in `iv_ui_kit`. Of this section, the window (task 3.1) and the tokens, themes, fonts and icons (task 3.2) are built. The components are not.
+All views are built from one set of design tokens and components, in `iv_ui_kit`. All of this section is built (tasks 3.1 to 3.4); no view uses it yet.
 
 **The rule:** a feature's views take every color, size, font and widget from the kit. They may call Dear ImGui directly for layout, such as placing items on one line, but give it no color or size of their own. A missing token or component is added to the kit, not made in the view. The build does not enforce this; it is checked in review.
 
@@ -1130,6 +1130,11 @@ All views are built from one set of design tokens and components, in `iv_ui_kit`
 
 A component takes values and returns what happened, such as a click or a changed text. It keeps no app state, so views can turn what happened into `Msg` values.
 
+- Each is a class with a static `draw`, or `begin` and `end` around what it holds (dialog, toolbar, status bar, side panel). It is given a spec struct and a `Look`.
+- It takes its place at Dear ImGui's cursor, so views lay components out with `SameLine` and child windows.
+- What must last between frames of a drag, as for a splitter or the table, is kept by the caller in a memory struct.
+- The text field is Dear ImGui's own underneath, so input methods work.
+
 **Fonts and Korean text:**
 
 - Inter for the interface and JetBrains Mono for log text, each in two weights, and Lucide for icons. All are in `assets/`, with their licences. `Fonts::load` adds them to Dear ImGui.
@@ -1141,7 +1146,7 @@ A component takes values and returns what happened, such as a click or a changed
 - A Hangul syllable is wider than a Latin letter, so widths are measured, never counted from characters, and text is cut between characters, not bytes.
 - Typing Korean goes through the system's input method. On macOS neither SDL nor Dear ImGui shows the syllable being composed, so `Window` draws it, underlined, at the text cursor. It covers what is to the right of the cursor until it is finished.
 
-**Gallery:** `apps/ui-gallery` shows the tokens, fonts and icons, with Korean sample text and a switch between the themes. It will show every component in each of its states.
+**Gallery:** `apps/ui-gallery` has a page for the tokens, fonts and icons with Korean sample text, one for the table with 75 million made-up rows, and one for the other components, with a switch between the themes.
 
 **Window:** the SDL3 window, its renderer and the Dear ImGui frame are in `iv_ui_window`, used by the gallery and later the viewer. It knows nothing of `Runtime`: `frame` takes a function that draws. Its header shows no SDL or Dear ImGui type but by name. `iv_ui_gallery --screenshot FILE.png [dark|light]` draws in a hidden window and saves the frame, which is also its test.
 
@@ -1342,7 +1347,10 @@ modules/logcat/engine/
 | `TableTypes.h`, `TableScroll`, `TableSelect` | a table's position and selection, and the arithmetic of both | exists |
 | `TableSource.h`, `TableWheel`, `Look.h` | what a table asks for, wheel movements, and what a component is drawn with | exists |
 | `VirtualTable`, `TextCut` | large table, and cutting text to a width | exists |
-| the other components of 5.4 | one file each | M3 |
+| `Button`, `ToggleButton`, `SegmentedControl`, `SwatchPicker`, `Checkbox`, `TextField`, `Tooltip` | controls | exists |
+| `ListRow`, `Dialog`, `Progress`, `EmptyState` | composite pieces | exists |
+| `Toolbar`, `StatusBar`, `SidePanel`, `Splitter` | layout | exists |
+| `src/Draw` | private: what the components are drawn from | exists |
 | **`modules/ui-window`** | window and renderer | |
 | `Window` | the SDL3 window, its renderer, the Dear ImGui frame and the text being composed | exists |
 | **`modules/logcat/core`** | pure logic: no I/O, no threads | |

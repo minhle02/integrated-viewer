@@ -1,0 +1,103 @@
+#include "iv/ui/ListRow.h"
+
+#include <algorithm>
+
+#include "Draw.h"
+#include "iv/ui/Checkbox.h"
+#include "iv/ui/Icons.h"
+
+namespace iv::ui {
+namespace {
+
+constexpr float MARK = 8.0F;
+constexpr float ICON_BUTTON = 20.0F;
+constexpr float CHECK_WIDTH = 14.0F;
+
+// Named, so that the two texts cannot be swapped unnoticed.
+struct IconSpec {
+  const char* id;
+  const char* icon;
+};
+
+// A small button of an icon alone, at the right of a row.
+bool iconButton(const IconSpec& i_spec, const ImVec2& i_at,
+                const Look& i_look) {
+  ImGui::SetCursorScreenPos(i_at);
+  const Press press =
+      Draw::press(i_spec.id, ImVec2(ICON_BUTTON, CONTROL_HEIGHT));
+  Draw::text(
+      {ImVec2(press.area.min.x + SPACING_2, press.area.min.y), press.area.max},
+      {i_spec.icon, i_look.fonts.text,
+       Draw::color(i_look,
+                   press.hovered ? COLOR_TOKEN_TEXT : COLOR_TOKEN_DIM)});
+  return press.clicked;
+}
+
+}  // namespace
+
+ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
+  ListRowResult result;
+  ImGui::PushID(i_spec.id);
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  const float width = ImGui::GetContentRegionAvail().x;
+  const Rect row{at, ImVec2(at.x + width, at.y + CONTROL_HEIGHT)};
+  const bool off = i_spec.checked == false;
+
+  if (i_spec.selected) {
+    Draw::fill(row, Draw::color(i_look, COLOR_TOKEN_SELECTED));
+  } else if (ImGui::IsMouseHoveringRect(row.min, row.max) &&
+             ImGui::IsWindowHovered()) {
+    Draw::fill(row, Draw::color(i_look, COLOR_TOKEN_HOVER));
+  }
+
+  // From the left: the checkbox, the mark, and the label, which takes the
+  // clicks. From the right: the buttons.
+  float left = at.x + SPACING_8;
+  if (i_spec.checked) {
+    ImGui::SetCursorScreenPos(ImVec2(left, at.y));
+    result.toggled =
+        Checkbox::draw({.id = "on", .checked = *i_spec.checked}, i_look);
+    left += CHECK_WIDTH + SPACING_8;
+  }
+  if (i_spec.mark) {
+    const float top = at.y + (CONTROL_HEIGHT - MARK) / 2.0F;
+    Draw::fill({ImVec2(left, top), ImVec2(left + MARK, top + MARK)},
+               Draw::mark(i_look, *i_spec.mark));
+    left += MARK + SPACING_8;
+  }
+
+  float right = row.max.x - SPACING_4;
+  if (i_spec.removable) {
+    right -= ICON_BUTTON;
+    result.removed =
+        iconButton({"remove", ICON_X}, ImVec2(right, at.y), i_look);
+  }
+  if (i_spec.movable) {
+    right -= ICON_BUTTON;
+    result.movedDown =
+        iconButton({"down", ICON_CHEVRON_DOWN}, ImVec2(right, at.y), i_look);
+    right -= ICON_BUTTON;
+    result.movedUp =
+        iconButton({"up", ICON_CHEVRON_UP}, ImVec2(right, at.y), i_look);
+  }
+
+  ImGui::SetCursorScreenPos(ImVec2(left, at.y));
+  const Press press = Draw::press(
+      "label", ImVec2(std::max(1.0F, right - left), CONTROL_HEIGHT));
+  result.clicked = press.clicked;
+  result.opened =
+      press.hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+  Draw::text(press.area,
+             {i_spec.label, i_look.fonts.text,
+              Draw::color(i_look, off ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT)});
+
+  Draw::fill({ImVec2(row.min.x, row.max.y - 1.0F), row.max},
+             Draw::color(i_look, COLOR_TOKEN_LINE));
+  // The next row starts right under this one.
+  ImGui::SetCursorScreenPos(at);
+  ImGui::Dummy(ImVec2(width, CONTROL_HEIGHT));
+  ImGui::PopID();
+  return result;
+}
+
+}  // namespace iv::ui

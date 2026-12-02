@@ -43,7 +43,7 @@ build/macos-debug/apps/cli/iv_cli --search-i warning --rows 0 20 tests/data/Samp
 
 `--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. All but `--level` take a regular expression, found anywhere in the field; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. `--search` takes a regular expression, matched against each line the filters show, as written (`--search-i` ignores case). It prints the number of hits, and `--rows` then prints hits instead of rows. Run `iv_cli` without arguments for the details.
 
-The UI gallery, which will show every component of the interface. So far it shows the design tokens, fonts and icons in both themes, and on a second page the log table with 75 million made-up rows. It reads the fonts from `assets/` beside the program, where the build copies them:
+The UI gallery, which will show every component of the interface. It has pages for the design tokens, the log table with 75 million made-up rows, and the other components, each in both themes. It reads the fonts from `assets/` beside the program, where the build copies them:
 
 ```sh
 build/macos-debug/apps/ui-gallery/iv_ui_gallery

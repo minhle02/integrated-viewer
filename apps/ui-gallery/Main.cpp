@@ -26,6 +26,7 @@ struct Options {
   std::optional<std::filesystem::path> screenshot;
   ThemeChoice theme = THEME_CHOICE_SYSTEM;
   GalleryPage page = GALLERY_PAGE_TOKENS;
+  bool dialog = false;
 };
 
 ui::FontData fontData(const FontFiles& i_files) {
@@ -57,6 +58,9 @@ int32_t run(const Options& i_options) {
   }
   ui::Window& screen = **window;
   Gallery gallery(*fonts, i_options.theme, i_options.page);
+  if (i_options.dialog) {
+    gallery.openDialog();
+  }
   const auto draw = [&gallery, &screen] {
     gallery.draw(screen.systemPrefersDark());
   };
@@ -98,6 +102,11 @@ std::optional<Options> parse(const std::span<const char* const> i_arguments) {
       options.theme = THEME_CHOICE_LIGHT;
     } else if (word == "table") {
       options.page = GALLERY_PAGE_TABLE;
+    } else if (word == "components") {
+      options.page = GALLERY_PAGE_COMPONENTS;
+    } else if (word == "dialog") {
+      options.page = GALLERY_PAGE_COMPONENTS;
+      options.dialog = true;
     } else {
       return std::nullopt;
     }
@@ -117,7 +126,8 @@ int main(const int argc, const char* const argv[]) {
       return iv::gallery::run(*options);
     }
     std::fputs(
-        "usage: iv_ui_gallery [--screenshot FILE.png [dark|light] [table]]\n",
+        "usage: iv_ui_gallery [--screenshot FILE.png [dark|light] "
+        "[table|components|dialog]]\n",
         stderr);
   } catch (const std::exception& error) {
     std::fputs("iv_ui_gallery: ", stderr);
