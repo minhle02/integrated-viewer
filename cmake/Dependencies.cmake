@@ -22,6 +22,44 @@ FetchContent_Declare(re2
   SYSTEM)
 FetchContent_MakeAvailable(absl re2)
 
+# The window and its input, for the desktop apps: SDL3, with only the parts of
+# it that a window needs.
+set(SDL_SHARED OFF)
+set(SDL_STATIC ON)
+set(SDL_TEST_LIBRARY OFF)
+set(SDL_AUDIO OFF)
+set(SDL_CAMERA OFF)
+set(SDL_HAPTIC OFF)
+set(SDL_SENSOR OFF)
+FetchContent_Declare(SDL3
+  URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+  URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+  EXCLUDE_FROM_ALL
+  SYSTEM)
+FetchContent_Declare(imgui
+  URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz
+  URL_HASH SHA256=ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af
+  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+  SYSTEM)
+FetchContent_MakeAvailable(SDL3 imgui)
+
+# Dear ImGui has no build files of its own.
+add_library(iv_imgui STATIC EXCLUDE_FROM_ALL
+  ${imgui_SOURCE_DIR}/imgui.cpp
+  ${imgui_SOURCE_DIR}/imgui_draw.cpp
+  ${imgui_SOURCE_DIR}/imgui_tables.cpp
+  ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp
+  ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
+target_include_directories(iv_imgui SYSTEM PUBLIC
+  ${imgui_SOURCE_DIR}
+  ${imgui_SOURCE_DIR}/backends
+  ${imgui_SOURCE_DIR}/misc/cpp)
+target_compile_definitions(iv_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+target_link_libraries(iv_imgui PUBLIC SDL3::SDL3)
+
 if(BUILD_TESTING)
   FetchContent_Declare(Catch2
     URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz

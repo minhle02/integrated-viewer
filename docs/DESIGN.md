@@ -2,7 +2,7 @@
 
 How the tool meets [INTENT.md](INTENT.md). The order of work is in [ROADMAP.md](ROADMAP.md).
 
-**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Most of what follows is planned. Section 8 says which files exist.
+**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Of the interface there is only a window and an empty gallery. Most of what follows about it is planned. Section 8 says which files exist.
 
 **Contents:** [1 Layers](#1-layers) · [2 Class diagrams](#2-class-diagrams) · [3 Sequence diagrams](#3-sequence-diagrams) · [4 Engine](#4-engine) · [5 App and UI](#5-app-and-ui) · [6 Bootstrap](#6-bootstrap) · [7 Ownership and errors](#7-ownership-and-errors) · [8 Files and folders](#8-files-and-folders-roles-and-responsibilities) · [9 Performance](#9-performance) · [10 Toolchain](#10-toolchain)
 
@@ -69,6 +69,7 @@ flowchart TB
     LENG["iv_logcat_engine"]
     LCORE["iv_logcat_core"]
     KIT["iv_ui_kit"]
+    WIN["iv_ui_window"]
     PORTS["iv_ports"]
     DEV["iv_device"]
     PLAT["iv_platform"]
@@ -77,6 +78,7 @@ flowchart TB
     APPS -->|create and wire| LUI
     APPS --> PLAT
     APPS --> DEV
+    APPS --> WIN
     LUI --> LAPP
     LUI --> KIT
     LAPP --> LENG
@@ -97,6 +99,7 @@ flowchart TB
 | `iv_logcat_app` | `iv_logcat_engine` public API | ImGui, OS calls |
 | `iv_logcat_ui` | `iv_logcat_app`, `iv_ui_kit`, Dear ImGui | log processing |
 | `iv_ui_kit` | Dear ImGui | anything logcat-specific |
+| `iv_ui_window` | SDL3, Dear ImGui | anything logcat-specific, OS calls |
 | `iv_adb` | nothing else; defines the transport interface it needs | anything feature-specific, OS calls |
 | `iv_device` | `iv_ports`, `iv_adb` | anything feature-specific, OS calls |
 | `iv_platform` | `iv_ports`, `iv_adb`, OS | anything feature-specific, UI |
@@ -488,7 +491,9 @@ classDiagram
         <<widget>>
     }
     class Window {
-        +frame(Runtime) bool
+        +create(WindowSettings) expected~Window~$
+        +frame(draw) bool
+        +saveFrame(draw, path) expected~void~
         +waker() function
     }
 
@@ -500,7 +505,7 @@ classDiagram
     LogView ..> Model : reads
     LogView ..> Msg : emits
     LogView ..> VirtualTable : draws with
-    Window --> Runtime : drives
+    Window ..> LogView : calls, through the draw function
 ```
 
 `Update::apply` returns `std::pair<Model, std::vector<Cmd>>`.
@@ -539,8 +544,8 @@ sequenceDiagram
     IM->>S: SetFilters, stored for the next run
     S-->>A: DeviceList (empty or an error if adb is missing)
     loop every frame that has something to do
-        M->>W: frame(runtime)
-        W->>A: step
+        M->>W: frame(draw)
+        W->>A: draw calls step, then the views
     end
 ```
 
@@ -1036,13 +1041,13 @@ draw the frame
 - The scroll position is anchored to a `LineId`.
 - Filters and bookmarks belong here, not in the engine. Storing them is not designed yet, and must go through an interface so this layer makes no OS calls.
 - Bookmarks keep a copy of the line text, so they can be shown without the engine.
-- The app redraws only when something happens, with a few extra frames for ImGui to settle.
+- The app redraws only when something happens, with a few extra frames for ImGui to settle. `Window::frame` does this: it waits for input or a wake, and while a text field has the cursor it also draws every 250 ms so that the cursor blinks.
 
 ### 5.2 UI (Dear ImGui)
 
 - **Custom virtual scrolling is required.** ImGui scroll positions are `float`, which loses precision long before tens of millions of rows. The table draws a window of rows and drives its own scrollbar with a 64-bit row index.
-- **(proposed)** SDL3 with OpenGL 3 on desktop and WebGL 2 on web. OpenGL is deprecated on macOS, so a Metal backend may be needed later.
-- The log view and the search results use the same table component, which lives in `ui-kit` with the theme.
+- SDL3 and its 2D renderer, which draws with the system's own graphics: Metal on macOS, and later Direct3D on Windows and WebGL on web. OpenGL was used first and replaced, since it needed more memory (9.9).
+- The log view and the search results use the same table component, which lives in `ui-kit` with the themes (5.4).
 - A file list shows the load order and lets the user change it.
 - The log panel is self-contained, ready for a layout shared with shell and scrcpy.
 
@@ -1062,13 +1067,58 @@ dragging:     firstRow = thumbTop / (track - thumbHeight) * (total - visible)
 
 There is no scrollbar when `total <= visible`. ImGui's internal `ScrollbarEx` accepts 64-bit values, though internal functions can change between versions.
 
+The rows on screen are fetched first, and the margin around them afterwards. A fetch with the margin could be three times the screen, and the cost grows with the rows (9.8).
+
+### 5.4 UI kit
+
+All views are built from one set of design tokens and components, in `iv_ui_kit`. Of this section, the window and an empty gallery are built (task 3.1).
+
+**The rule:** a feature's views take every color, size, font and widget from the kit. They may call Dear ImGui directly for layout, such as placing items on one line, but give it no color or size of their own. A missing token or component is added to the kit, not made in the view. The build does not enforce this; it is checked in review.
+
+**Tokens** are `constexpr` data in C++, with no file to load.
+
+| Level | Holds | Used by |
+|---|---|---|
+| Primitive | palette, spacing steps, font sizes, corner radii, row height | semantic tokens only |
+| Semantic | names for a purpose, such as panel background, muted text, selection, search highlight, placeholder row, error, accents | components and views |
+
+- Sizes are in logical units, multiplied by the display's scale, so no view assumes the Mac's.
+- A dark and a light theme give values to the same semantic names. Switching only redraws.
+- The dark theme follows the web app. The light one has no reference yet.
+- The kit knows nothing of logcat. It offers named accent colors, and `logcat/ui` maps log levels and filters to them.
+- A filter's color is one of about 12 accents, not any color, so it stays readable in both themes.
+- The chosen mode is not remembered after a restart until storing is designed (5.1).
+
+**Components:**
+
+| Group | Components |
+|---|---|
+| Layout | toolbar, side panel with section headers, splitter, status bar |
+| Controls | button (text, icon, or both), checkbox, text field with an error state, toggle, tooltip |
+| Composite | list row (filters, bookmarks, file order), dialog, progress, empty state |
+| Data | `VirtualTable`: 64-bit scrolling, columns, row color, highlights, selection, placeholder rows |
+
+A component takes values and returns what happened, such as a click or a changed text. It keeps no app state, so views can turn what happened into `Msg` values.
+
+**Fonts and Korean text:**
+
+- Log text needs a fixed-width font with Hangul: D2Coding, with a fallback font for letters it lacks. Its coverage and licence are checked before it is bundled. Until then the gallery uses a macOS system font for Hangul.
+- A font file is mapped into memory (`platform::MappedFile`), not copied: the app maps it and gives `Window` the bytes. Mapping is not written for Windows yet.
+- Dear ImGui 1.92 or later loads glyphs as they are first drawn, so the thousands of Hangul syllables need no list up front.
+- A Hangul syllable is wider than a Latin letter, so widths are measured, never counted from characters, and text is cut between characters, not bytes.
+- Typing Korean goes through the system's input method. On macOS neither SDL nor Dear ImGui shows the syllable being composed, so `Window` draws it, underlined, at the text cursor. It covers what is to the right of the cursor until it is finished.
+
+**Gallery:** `apps/ui-gallery` shows every component in each of its states, with Korean sample text and a switch between the themes.
+
+**Window:** the SDL3 window, its renderer and the Dear ImGui frame are in `iv_ui_window`, used by the gallery and later the viewer. It knows nothing of `Runtime`: `frame` takes a function that draws. Its header shows no SDL or Dear ImGui type but by name. `iv_ui_gallery --screenshot FILE.png` draws in a hidden window and saves the frame, which is also its test.
+
 ## 6. Bootstrap
 
 Modules receive their dependencies through constructors. Each app has factories that create the objects, and its `Main.cpp` owns them. There is no service locator and no DI framework.
 
 ### 6.1 Rules
 
-1. `Provider<T>::create(...)` is a factory. It takes dependencies as parameters and returns a `std::unique_ptr<T>`.
+1. `Provider<T>::create(...)` is a factory. It takes dependencies as parameters and returns a `std::unique_ptr<T>`, or a `std::expected` of one where creating it can fail, as for a window.
 2. Only code under `apps/` includes `Provider.h`.
 3. Code under `modules/` never includes it.
 4. `tests/` and `bench/` construct modules directly, passing fakes or the objects being measured.
@@ -1152,7 +1202,10 @@ int main(const int argc, const char* const argv[]) {
 
   // 6. Run, then shut down
   thread.start();
-  while (window->frame(runtime)) {
+  while (window->frame([&] {
+    runtime.step();
+    LogView::draw(runtime.model(), [&](Msg msg) { runtime.dispatch(msg); });
+  })) {
   }
   thread.shutdown();
   pool->shutdown();
@@ -1243,6 +1296,7 @@ modules/logcat/engine/
 | **`modules/platform`** | OS implementations of the ports | |
 | `StdFileSystem` | files through the standard library | exists |
 | `ThreadPool` | `Executor` | exists |
+| `MappedFile` | a file's bytes without copying them, such as a font's | exists, macOS only |
 | `TempSpoolStore` | `SpoolStore` | M4 |
 | `SocketTransport` | sockets for ADB | M4 |
 | **`modules/adb`** | the ADB protocol | |
@@ -1250,7 +1304,11 @@ modules/logcat/engine/
 | **`modules/device`** | devices, shared between features | |
 | `AdbDeviceService` | `DeviceService` over ADB | M4 |
 | **`modules/ui-kit`** | ImGui pieces not tied to logcat | |
-| `VirtualTable`, `Theme` | large table and colors | M3 |
+| `Tokens`, `Theme` | design tokens, and the dark and light themes | M3 |
+| `VirtualTable` | large table | M3 |
+| the other components of 5.4 | one file each | M3 |
+| **`modules/ui-window`** | window and renderer | |
+| `Window` | the SDL3 window, its renderer, the Dear ImGui frame and the text being composed | exists |
 | **`modules/logcat/core`** | pure logic: no I/O, no threads | |
 | `LogLine.h` | one parsed line and `LogLevel` | exists |
 | `LogLineParser` | parses `threadtime` | exists |
@@ -1293,6 +1351,7 @@ modules/logcat/engine/
 |---|---|---|
 | `apps/cli/` | command-line tool: `Arguments` reads the command line, `Report` prints what the engine says, `Main.cpp` and `Provider` wire it | exists |
 | `apps/desktop/` | desktop viewer: also `ProviderMacos.cpp`, `ProviderWindows.cpp` | M3 |
+| `apps/ui-gallery/` | shows every UI kit component: `Gallery` draws, `Main.cpp` and `Provider` wire it | exists, no components yet |
 | `apps/web/` | web viewer | M6 |
 | `tests/<module>/` | unit tests, one executable per module | exists |
 | `tests/integration/` | the engine on its own thread, with the real pool and files | exists |
@@ -1535,6 +1594,18 @@ Matching costs 1.3 to 1.4 s of one thread per GB when every line is matched (mea
 - How smooth the UI is during a load with 6 threads. To be checked in M3, with the parse and match threads at a lower priority from the operating system.
 - Three of 12 external runs of the first benchmark (with different settings, including the old ones) took 1.3 to 1.7 s to show the first rows, over the target of 1 s. The cause is probably the drive waking after a pause, and is not confirmed. They are left out of the table above.
 
+### 9.9 Memory of the window (task 3.1)
+
+On the Apple M4, Retina display, a 1280 by 800 window (2560 by 1600 pixels), physical footprint.
+
+- **With OpenGL and the font copied,** the debug gallery used 134 MB, 197 MB at its peak. About 96 MB was graphics memory, mostly buffers of the whole window, and 15 MB the Hangul font.
+- **Compared in small release programs,** idle: OpenGL with the font copied 126 MB, SDL's renderer on Metal with the font mapped 74 MB. An empty window with nothing drawn took 17 MB.
+- **After the change,** the debug gallery filling the screen (2940 by 1846 pixels) used 124 MB, 199 MB at its peak. 83 MB was four screen buffers of 20.7 MB each, and the program's own part about 40 MB.
+- **At the starting size** (2560 by 1600 pixels) the debug gallery used 133 MB, 160 MB at its peak: about the same as with OpenGL (134 MB, 197 MB peak). The font is no longer copied, but graphics memory was higher than the small programs showed.
+- Limiting Metal to two drawables instead of three was tried and removed: the gallery still held three buffers and used no less.
+- The buffers grow with the window, so a large window needs more.
+- **Accepted (2026-12-02):** roughly 130 MB as the cost of the window. Whether it stays there with real logs is checked in task 3.7.
+
 ## 10. Toolchain
 
 - C++23, CMake with Ninja presets. Dependencies come through `FetchContent`, pinned by version and archive hash.
@@ -1542,8 +1613,9 @@ Matching costs 1.3 to 1.4 s of one thread per GB when every line is matched (mea
 - Checked by compiling on macOS with Apple Clang 17 and Emscripten 6.0.6: `std::print`, `std::expected`, ranges and `std::jthread` compile. `<stacktrace>` is missing from both; a library such as cpptrace can replace it if wanted. Windows has not been checked.
 - Regex: RE2 2025-11-05 (BSD licence) with Abseil 20250814.2 (Apache 2.0), behind `TextMatcher`. Abseil is pinned to the long-term release of RE2's time: newer ones deprecate functions RE2 calls. Patterns are matched as UTF-8, and bytes that are not UTF-8 do not stop a match. Speed is in section 9.5. Neither has been built on Windows or for the web here.
 - SIMD: plain C++ first. Per-CPU versions (NEON, SSE2, WASM SIMD128) are added only where a benchmark justifies them, behind the same interface, one source file per instruction set chosen by CMake. Each is tested against the plain version, also under AddressSanitizer. Plain-text search and line indexing are the candidates.
+- UI: SDL3 3.4.22 (zlib licence) and Dear ImGui 1.93.1 (MIT), drawn with SDL's renderer. SDL is built as a static library without audio, camera, haptics and sensors. Dear ImGui has no build files, so `cmake/Dependencies.cmake` makes its library. Not built on Windows yet.
 - Tests: Catch2 3.16.1. Benchmarks will run against generated 10 GB data.
-- Sanitizers: the macOS ASan/UBSan and TSan builds use Homebrew LLVM. With Apple Clang 17 on macOS 26.5, a trivial program hangs under ASan and crashes under TSan.
+- Sanitizers: the macOS ASan/UBSan and TSan builds use Homebrew LLVM, for SDL too. Its Objective-C needs `-fno-objc-msgsend-class-selector-stubs` to link with the Xcode linker. With Apple Clang 17 on macOS 26.5, a trivial program hangs under ASan and crashes under TSan.
 - Style: STYLE.md, formatted by `.clang-format` (Google base). `.clang-tidy` checks part of the naming rules, and the rest is left to review.
 - `int` appears only where the language or a library requires it.
 - `main` is declared `int main(const int argc, const char* const argv[])`. The array form is for readability, so unlike other arguments `argv` itself is not `const`.

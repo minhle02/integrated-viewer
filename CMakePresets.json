@@ -34,9 +34,14 @@
     {
       "name": "macos-sanitizer-base",
       "hidden": true,
-      "description": "Apple Clang 17 sanitizer runtimes hang or crash on macOS 26, so these builds use Homebrew LLVM (brew install llvm).",
+      "description": "Apple Clang 17 sanitizer runtimes hang or crash on macOS 26, so these builds use Homebrew LLVM (brew install llvm), also for the C and Objective-C of SDL. Its class selector stubs are turned off, because the Xcode linker does not know them.",
       "inherits": "macos-debug",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++" }
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
+        "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
+        "CMAKE_OBJC_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
+        "CMAKE_OBJC_FLAGS": "-fno-objc-msgsend-class-selector-stubs"
+      }
     },
     {
       "name": "macos-asan",

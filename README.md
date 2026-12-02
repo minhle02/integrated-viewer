@@ -19,7 +19,7 @@ Target platform:
 
 ## Build
 
-Needs CMake 3.28 or later, Ninja and a C++23 compiler. The first configure downloads dependencies.
+Needs CMake 3.28 or later, Ninja and a C++23 compiler. The first configure downloads dependencies, including SDL3 and Dear ImGui for the interface.
 
 ```sh
 cmake --preset macos-debug
@@ -42,6 +42,15 @@ build/macos-debug/apps/cli/iv_cli --search-i warning --rows 0 20 tests/data/Samp
 ```
 
 `--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. All but `--level` take a regular expression, found anywhere in the field; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. `--search` takes a regular expression, matched against each line the filters show, as written (`--search-i` ignores case). It prints the number of hits, and `--rows` then prints hits instead of rows. Run `iv_cli` without arguments for the details.
+
+The UI gallery, which will show every component of the interface. So far it only checks typing Korean:
+
+```sh
+build/macos-debug/apps/ui-gallery/iv_ui_gallery
+build/macos-debug/apps/ui-gallery/iv_ui_gallery --screenshot gallery.png   # hidden window, one picture
+```
+
+One test draws the gallery in a hidden window, so `ctest` needs a desktop session.
 
 Test logs and the Python scripts, using [uv](https://docs.astral.sh/uv/):
 

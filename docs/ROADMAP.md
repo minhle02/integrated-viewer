@@ -193,15 +193,25 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | Scrolled rows on screen | within one or two frames |
 | Peak memory | under 500 MB |
 
-**Deliverables:**
+**Deliverables:** the UI kit comes first (DESIGN.md, 5.4), so that every view is built from it.
 
-- `logcat/app`: `Model`, `Msg`, `Cmd`, `Update`, `Runtime`.
-- `ui-kit`: `VirtualTable` and theme.
-- `logcat/ui`: log view, filter panel, search panel, file list with ordering.
-- `apps/desktop` with its providers.
+| Task | Delivers | Main tests | State |
+|---|---|---|---|
+| 3.1 | SDL3 with its renderer and Dear ImGui, a window, and `apps/ui-gallery`, still empty | builds and runs on macOS; Korean typed into a text field | built on 2026-12-02; typing Korean awaits your check |
+| 3.2 | Design tokens, dark and light themes, fonts, icons | every semantic token set in both themes, text readable on its background, Korean shown | |
+| 3.3 | `VirtualTable`, tried in the gallery with 75 million made-up rows | scrollbar arithmetic, text with Korean cut between characters | |
+| 3.4 | The other components, each in the gallery | by eye in the gallery, in both themes | |
+| 3.5 | `logcat/app`: `Model`, `Msg`, `Cmd`, `Update`, `Runtime` | `Update` tests, listed below | |
+| 3.6 | `logcat/ui` (log view, filter panel, search panel, file list with ordering) and `apps/desktop` with its providers | manual checklist | |
+| 3.7 | Measurements, and the open scrolling case of DESIGN.md 9.8 | the targets | |
+| 3.8 | Windows: build, run and adapt, after the viewer works on macOS | all tests with MSVC; files with Korean names; typing Korean; display scaling; `MappedFile` for Windows | |
 
 **Done when:**
 
+- [ ] Every component is in the gallery, in both themes.
+- [ ] Views take their colors, sizes, fonts and widgets from the kit (checked in review).
+- [ ] Dark and light modes can be switched while running.
+- [ ] Korean log text is shown correctly, and can be typed into filters and search.
 - [ ] Files can be opened, ordered, filtered, searched and scrolled, and a search result jumps to its line.
 - [ ] The scrollbar reaches the first and last of 75 million rows.
 - [ ] The targets are measured and met.
@@ -217,7 +227,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 - Frame time recorded while scrolling during a load.
 - Windows is checked on a real Windows machine. I can't run it from your Mac, so you or a CI service would.
 
-**Decide before starting:** SDL3 with OpenGL is proposed, and Dear ImGui and SDL3 are new dependencies.
+**Decided (2026-12-02):** SDL3 and Dear ImGui, drawn with SDL's renderer (OpenGL 3 was tried first and needed more memory); dark and light modes; the kit rule is checked in review, not by the build.
 
 **Seen in the web app screenshot but not in INTENT.md, so confirm each:**
 

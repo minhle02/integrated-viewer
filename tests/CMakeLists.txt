@@ -14,6 +14,9 @@ iv_add_test(iv_platform_tests
     platform/StdFileSystemTest.cpp
     platform/ThreadPoolTest.cpp
   DEPS iv_platform)
+if(UNIX)
+  target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
+endif()
 
 iv_add_test(iv_logcat_core_tests
   SOURCES
@@ -178,3 +181,8 @@ add_test(NAME bench_notices_changed_rows
     -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 
 add_subdirectory(boundaries)
+
+# The gallery draws a frame in a hidden window and saves it. This covers the
+# window, OpenGL and Dear ImGui together. It needs a desktop session.
+add_test(NAME ui_gallery_draws_a_frame
+  COMMAND iv_ui_gallery --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery.png")

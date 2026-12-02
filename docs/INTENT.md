@@ -109,6 +109,13 @@ Evaluation order, for enabled filters:
 - The UI client manages filters and bookmarks, including any storing of them. The engine only applies the filters it is given, and knows nothing about bookmarks.
 - A panel has one set of filters. Another panel with other filters has its own engine.
 
+### 5.8 Appearance and text
+
+- The interface has a dark and a light mode, and the user can switch between them. It starts with the system's mode.
+- All views look and behave alike: they share one set of design tokens and components.
+- Log text includes Korean, which must be shown correctly. **(assumed)** Log files are UTF-8.
+- **(assumed)** Korean can be typed into filter and search fields.
+
 ## 6. Performance targets (proposed)
 
 | Item | Target |
