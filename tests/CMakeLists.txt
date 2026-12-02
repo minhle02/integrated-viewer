@@ -142,6 +142,27 @@ add_test(NAME bench_checks_generated_logs
     "-DOUTPUT=rows checked: [1-9][0-9]*, wrong: 0[\r\n]+counts: match" "-DERROR=^$"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 
+# Each filter set must be accepted and give right rows, and a search right hits.
+function(iv_add_bench_test name i_arguments output)
+  add_test(NAME ${name}
+    COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_bench>"
+      "-DARGS=${i_arguments}|${IV_GENERATED}" -DCODE=0 "-DOUTPUT=${output}" "-DERROR=^$"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
+endfunction()
+iv_add_bench_test(bench_runs_plain_filters "--filters|plain|--block-size|512"
+  "rows: 48 .*wrong: 0[\r\n]+counts: match")
+iv_add_bench_test(bench_runs_mixed_filters "--filters|mixed|--block-size|512"
+  "rows: [1-9][0-9]* .*wrong: 0[\r\n]+counts: match")
+iv_add_bench_test(bench_runs_sparse_filters "--filters|sparse|--block-size|512"
+  "filters: sparse.*wrong: 0[\r\n]+counts: match")
+iv_add_bench_test(bench_times_a_search
+  "--search|#[0-9a-f]*[0-7]$|--rows|5|--block-size|512"
+  "hits: 21[\r\n]+first hits: [0-9].*wrong: 0[\r\n]+counts: match")
+add_test(NAME bench_rejects_an_unknown_filter_set
+  COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_bench>"
+    "-DARGS=--filters|heavy|${IV_GENERATED}" -DCODE=1 "-DOUTPUT=^$" "-DERROR=usage:"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
+
 # The same logs with every D level turned into I, so that rows no longer have
 # the content they were given. The benchmark must notice.
 set(IV_CHANGED "${CMAKE_CURRENT_BINARY_DIR}/changed")

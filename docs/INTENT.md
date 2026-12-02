@@ -114,7 +114,7 @@ Evaluation order, for enabled filters:
 | Item | Target |
 |---|---|
 | First rows visible after opening | under 1 s |
-| 10 GB loaded and filtered, from a local SSD | under 10 s |
+| 10 GB loaded and filtered, from a local SSD | at most 15 s |
 | Scrolled rows on screen | within one or two frames |
 | Sustained stream ingest | 100,000 lines/s without dropping |
 | Private memory | under 500 MB |

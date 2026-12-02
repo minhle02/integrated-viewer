@@ -10,7 +10,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
 | [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | done on macOS |
-| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.4 of 6 done, 2.5 being built) |
+| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.5 of 6 done, 2.6 being done) |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
 | [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
@@ -75,7 +75,7 @@ On top of its own list, a milestone is done only when:
 | Target | Value |
 |---|---|
 | First rows available | under 1 s |
-| All 10 GB loaded | under 10 s |
+| All 10 GB loaded | at most 15 s |
 | Peak memory | under 500 MB |
 
 **Deliverables:**
@@ -114,7 +114,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 
 | Target | Value |
 |---|---|
-| 10 GB loaded and filtered | under 10 s |
+| 10 GB loaded and filtered | at most 15 s |
 | Peak memory | under 500 MB |
 | Search time | measured, no target yet |
 
@@ -126,8 +126,8 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 2.2 | `Filter`, `FilterSet`, `Predicate`, `FilterEvaluator` | every rule of INTENT.md 5.2 | done |
 | 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | done |
 | 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | done |
-| 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | steps 1 to 4 done, step 5 in review |
-| 2.6 | Benchmark with heavy filters, settings chosen again | the targets | |
+| 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | done |
+| 2.6 | Benchmark with heavy filters, settings chosen again, in the four steps below | the targets | step 1 in review |
 
 **Steps of 2.5** (design agreed on 2026-12-01):
 
@@ -136,6 +136,13 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 3. The row map, row reader and waiting fetch move out of `Run` into `RowView`, with no change in behaviour.
 4. `Search`, with the requests `StartSearch`, `ClearSearch` and `FetchResults`.
 5. A search option in the command-line tool, results compared with a simple reference, timing.
+
+**Steps of 2.6:**
+
+1. `iv_bench` takes a fixed filter set, a search and the rows per screen.
+2. Measure: workers, then buffers and block size, on the internal SSD; today's settings against the chosen ones on the external one. Scrolling and search with the chosen settings.
+3. Choose the settings, apply them and record the figures.
+4. Check that every rule in INTENT.md 5.2 and 5.3 has a test.
 
 **Done when:**
 

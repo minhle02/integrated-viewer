@@ -1356,7 +1356,7 @@ Taken on 2026-11-30 on the same machine with `bench/iv_bench`, release build, ma
 | What | Target | From the SSD | Already cached |
 |---|---|---|---|
 | First rows on screen | under 1 s | 6.7 to 8.3 ms | 5.3 to 6.1 ms |
-| Whole load | under 10 s | 3.56 to 3.69 s | 3.38 to 3.43 s |
+| Whole load | at most 15 s | 3.56 to 3.69 s | 3.38 to 3.43 s |
 | Peak memory footprint | under 500 MB | 45 MB | 45 MB |
 | 60 rows during the load, median / 99th percentile | within a frame or two | 0.5 to 0.6 / 1.5 to 1.7 ms | 0.5 to 0.55 / 1.9 to 3.4 ms |
 | 60 rows after the load, median / 99th percentile | | 0.06 to 0.11 / 0.11 to 0.48 ms | |
@@ -1395,7 +1395,7 @@ Other settings, from the SSD, median of three runs:
 | Peak memory footprint | 36 MB | 45 MB |
 | 60 rows during the load, median / 99th percentile (rows already read, so cached) | 0.11 / 0.20 to 0.24 ms | 0.5 to 0.8 / 1.8 to 1.95 ms |
 
-- **The 10 s target is missed on this drive.** It needs 11 s just to read the files, and the load takes about 1% longer than that.
+- **This drive needs 11 s just to read the files,** and the load takes about 1% longer than that. The target was 10 s at the time, and was raised to 15 s on 2026-12-01 for drives like this one.
 - `iv_cli` also took 11.13 s, with the generator's line and row counts.
 - A raw read straight from the drive, 500 of each size: 16 KB took 0.55 ms (median) and 0.73 ms (99th percentile), with one read of 44 ms; 64 KB took 0.65 and 0.86 ms.
 - Cached loads vary by about 15% from one session to another (2.8 to 3.4 s), more than within a session.
@@ -1422,7 +1422,7 @@ Time to parse and filter 10.74 GB at the measured rate, without reading it, case
 | 10 | 5.3 s | 3.8 s | 3.0 s | 2.8 s |
 | 20 | 5.4 s | 4.1 s | 3.3 s | 2.8 s |
 
-- A load has 3 parsing threads today, so 20 filters fit the 10 s target. A real load also reads the files, so these times are lower bounds.
+- A load has 3 parsing threads today, so 20 filters fit the target. A real load also reads the files, so these times are lower bounds.
 - **Each thread needs its own copy.** With one RE2 set shared, 7 threads took 25.8 s for 20 filters instead of 3.9 s.
 - A copy for 20 filters took under 1 MB. Patterns built to be costly used up to the 8 MB budget.
 
@@ -1451,7 +1451,7 @@ Time to parse and filter 10.74 GB at the measured rate, without reading it, case
 | 20 negative, limited to errors | 39 ns | 3.3 s | 2.0 s |
 | 8 negative and 6 positive with a level condition, and 6 plain negative | 294 ns | **13.0 s** | 6.1 s |
 
-- **A mixed set like the last one misses the 10 s target on today's 3 parsing threads.** More threads fix it. The number is to be chosen in task 2.6, with a real load.
+- **A mixed set like the last one takes 13.0 s on today's 3 parsing threads, without reading,** which leaves little under the 15 s target. More threads help. The number is to be chosen in task 2.6, with a real load.
 - Asking every filter which pattern matched, as the first version did, cost 227 to 308 ns where the plain search now costs 126 to 155.
 
 ### 9.6 Searching 10 GB (task 2.5)

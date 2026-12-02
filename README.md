@@ -59,6 +59,8 @@ uv run scripts/evict_cache.py build/logs                      # so the load read
 /usr/bin/time -l build/macos-release/bench/iv_bench build/logs  # time -l reports peak memory
 ```
 
+`--filters none|plain|mixed|sparse` loads through a fixed filter set ([bench/FilterSets.h](bench/FilterSets.h)), `--search RE` then times a search, and `--rows`, `--workers`, `--buffers` and `--block-size` change the sizes. Run `iv_bench` without arguments for all options.
+
 Code checks, using `clang-format` and `clang-tidy` (`brew install llvm`):
 
 ```sh

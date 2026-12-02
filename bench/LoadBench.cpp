@@ -2,6 +2,8 @@
 //
 //   iv_bench [options] <folder made by scripts/log_gen.py>
 //
+// A search, if asked for, runs after the load and its fetches.
+//
 // For a load from the disk, first drop the files from the cache with
 // scripts/evict_cache.py. Peak memory is measured from outside, on macOS with
 // /usr/bin/time -l.
@@ -29,9 +31,12 @@
 #include <variant>
 #include <vector>
 
+#include "FilterSets.h"
 #include "RowChecker.h"
+#include "iv/logcat/core/TextMatcher.h"
 #include "iv/logcat/engine/InputManager.h"
 #include "iv/logcat/engine/LooperThread.h"
+#include "iv/logcat/engine/RowText.h"
 #include "iv/logcat/engine/Session.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
@@ -47,10 +52,11 @@ constexpr const char* const USAGE =
     "  --buffers N     blocks in memory at once (default 5)\n"
     "  --block-size N  bytes read at a time (default 4194304)\n"
     "  --fetches N     row fetches after the load (default 1000)\n"
-    "  --seed N        which rows are fetched (default 1)\n";
+    "  --seed N        which rows are fetched (default 1)\n"
+    "  --rows N        rows per fetch, about a screen (default 60)\n"
+    "  --filters NAME  none, plain, mixed or sparse (default none)\n"
+    "  --search RE     then time a search for this pattern\n";
 
-// About one screen.
-constexpr uint32_t FETCH_ROWS = 60U;
 // While loading, the next fetch is sent no sooner than a frame after the last.
 constexpr std::chrono::milliseconds FRAME{16};
 constexpr std::chrono::seconds STALLED_AFTER{60};
@@ -60,6 +66,10 @@ struct Settings {
   logcat::SessionSettings session;
   uint32_t fetches = 1000U;
   uint64_t seed = 1U;
+  uint32_t rows = 60U;  // per fetch
+  std::string filterName = "none";
+  logcat::FilterSet filters;
+  std::optional<logcat::TextMatch> search;
   std::filesystem::path folder;
 };
 
@@ -80,6 +90,20 @@ std::optional<Settings> parse(const std::span<const char* const> i_arguments) {
   size_t index = 0U;
   for (; index + 1U < i_arguments.size(); index += 2U) {
     const std::string_view name = i_arguments[index];
+    if (name == "--filters") {
+      settings.filterName = i_arguments[index + 1U];
+      std::optional<logcat::FilterSet> set =
+          FilterSets::named(settings.filterName);
+      if (!set) {
+        return std::nullopt;
+      }
+      settings.filters = std::move(*set);
+      continue;
+    }
+    if (name == "--search") {
+      settings.search = logcat::TextMatch{i_arguments[index + 1U], false};
+      continue;
+    }
     const std::optional<uint64_t> value = toNumber(i_arguments[index + 1U]);
     if (!value) {
       return std::nullopt;
@@ -94,6 +118,8 @@ std::optional<Settings> parse(const std::span<const char* const> i_arguments) {
       settings.fetches = static_cast<uint32_t>(*value);
     } else if (name == "--seed") {
       settings.seed = *value;
+    } else if (name == "--rows") {
+      settings.rows = static_cast<uint32_t>(*value);
     } else {
       return std::nullopt;
     }
@@ -123,14 +149,20 @@ double millisecondsSince(const Clock::time_point i_start) {
       .count();
 }
 
-void printTimes(const std::string_view i_name, std::vector<double> i_times) {
+struct Timed {
+  std::string_view name;
+  uint32_t rows = 0U;  // per fetch
+};
+
+void printTimes(const Timed& i_what, std::vector<double> i_times) {
+  const std::string_view name = i_what.name;
   if (i_times.empty()) {
-    std::println("{}: none", i_name);
+    std::println("{}: none", name);
     return;
   }
   std::ranges::sort(i_times);
   std::println("{}: {} of {} rows, median {:.2f} ms, p99 {:.2f}, max {:.2f}",
-               i_name, i_times.size(), FETCH_ROWS, i_times[i_times.size() / 2U],
+               name, i_times.size(), i_what.rows, i_times[i_times.size() / 2U],
                i_times[i_times.size() * 99U / 100U], i_times.back());
 }
 
@@ -152,9 +184,10 @@ class LoadRun {
   // Returns false if anything is not as it should be.
   bool run() {
     m_thread.start();
-    const bool loaded = load();
+    bool loaded = post(logcat::SetFilters{m_settings.filters}) && load();
     if (loaded) {
       fetchAfterLoad();
+      loaded = !m_settings.search || search();
     }
     m_thread.shutdown();
     m_pool.shutdown();
@@ -191,9 +224,70 @@ class LoadRun {
     }
   }
 
+  // Searches what is loaded, fetching the first screen of hits as soon as there
+  // is one, and checks those rows.
+  bool search() {
+    auto matcher =
+        logcat::TextMatcher::create(std::span(&*m_settings.search, 1U));
+    const auto start = Clock::now();
+    m_lastEvent = start;
+    if (!post(logcat::StartSearch{*m_settings.search}) || !matcher) {
+      return false;
+    }
+    bool asked = false;
+    bool answered = false;
+    while (!m_searchTime || (m_hitCount > 0U && !answered)) {
+      if (!m_wake.try_acquire_for(std::chrono::milliseconds(100))) {
+        if (Clock::now() - m_lastEvent > STALLED_AFTER) {
+          std::println(stderr, "iv_bench: no answer from the engine");
+          return false;
+        }
+        continue;
+      }
+      m_lastEvent = Clock::now();
+      for (const logcat::Event& event : m_session.drain()) {
+        if (const auto* const progress =
+                std::get_if<logcat::SearchProgress>(&event)) {
+          m_hitCount = progress->hitCount;
+        } else if (std::holds_alternative<logcat::SearchFinished>(event)) {
+          m_searchTime = millisecondsSince(start);
+        } else if (const auto* const found =
+                       std::get_if<logcat::ResultsReady>(&event)) {
+          answered = true;
+          if (!found->rows.empty()) {
+            m_firstHits = millisecondsSince(start);
+          }
+          check(found->rows, *matcher);
+        } else if (const auto* const failure =
+                       std::get_if<logcat::SearchError>(&event)) {
+          std::println(stderr, "iv_bench: {}", failure->error.message);
+          return false;
+        }
+      }
+      if (m_hitCount > 0U && !asked) {
+        asked = post(logcat::FetchResults{uint64_t{0}, m_settings.rows});
+        if (!asked) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  // A hit must be a right row whose line holds the pattern.
+  void check(const std::vector<logcat::Row>& i_rows,
+             const logcat::TextMatcher& i_pattern) {
+    m_checkedRows += i_rows.size();
+    m_wrongRows += static_cast<uint64_t>(
+        std::ranges::count_if(i_rows, [&i_pattern](const logcat::Row& i_row) {
+          return !RowChecker::isRight(i_row) ||
+                 !i_pattern.matchesAny(i_row.line);
+        }));
+  }
+
   // Asks for a screen of rows at a random row, or now and then at a line.
   void fetchSomewhere() {
-    logcat::FetchRows request{uint64_t{0}, FETCH_ROWS};
+    logcat::FetchRows request{uint64_t{0}, m_settings.rows};
     if (m_loadTime && m_random() % 10U == 0U && m_lineCount > 0U) {
       const auto file = static_cast<uint32_t>(m_random() % m_paths.size());
       request.start = logcat::LineId{
@@ -300,13 +394,27 @@ class LoadRun {
     std::println("files: {}, {:.2f} GB", m_paths.size(), gigabytes);
     std::println("workers: {}, buffers: {}, block size: {}", m_settings.workers,
                  m_settings.session.bufferCount, m_settings.session.blockSize);
+    std::println("filters: {}", m_settings.filterName);
     std::println("lines: {}", m_lineCount);
-    std::println("rows: {}", m_rowCount);
-    std::println("first rows: {:.1f} ms", m_firstRows.value_or(0.0));
+    std::println("rows: {} ({:.2f}% of lines)", m_rowCount,
+                 100.0 * static_cast<double>(m_rowCount) /
+                     static_cast<double>(std::max<uint64_t>(m_lineCount, 1U)));
+    if (m_firstRows) {
+      std::println("first rows: {:.1f} ms", *m_firstRows);
+    } else {
+      std::println("first rows: none");
+    }
     const double seconds = m_loadTime.value_or(0.0) / 1000.0;
     std::println("load: {:.2f} s, {:.2f} GB/s", seconds, gigabytes / seconds);
-    printTimes("fetches during the load", m_duringLoad);
-    printTimes("fetches after the load", m_afterLoad);
+    printTimes({"fetches during the load", m_settings.rows}, m_duringLoad);
+    printTimes({"fetches after the load", m_settings.rows}, m_afterLoad);
+    if (m_searchTime) {
+      std::println("search: {:.2f} s, hits: {}", *m_searchTime / 1000.0,
+                   m_hitCount);
+      if (m_firstHits) {
+        std::println("first hits: {:.1f} ms", *m_firstHits);
+      }
+    }
     std::println("rows checked: {}, wrong: {}", m_checkedRows, m_wrongRows);
 
     const bool countsMatch = checkTotals();
@@ -326,9 +434,11 @@ class LoadRun {
       std::println("counts: no totals.txt to compare with");
       return true;
     }
-    const bool match = expected["files"] == m_paths.size() &&
-                       expected["lines"] == m_lineCount &&
-                       expected["rows"] == m_rowCount;
+    // Filters hide rows, and the generator does not know which.
+    const bool match =
+        expected["files"] == m_paths.size() &&
+        expected["lines"] == m_lineCount &&
+        (!m_settings.filters.filters.empty() || expected["rows"] == m_rowCount);
     std::println("counts: {} the generator's", match ? "match" : "DIFFER from");
     return match;
   }
@@ -354,7 +464,10 @@ class LoadRun {
   uint64_t m_rowCount = 0U;
   std::optional<double> m_firstRows;  // milliseconds from the start
   std::optional<double> m_loadTime;   // milliseconds
-  std::vector<double> m_duringLoad;   // milliseconds per fetch
+  std::optional<double> m_firstHits;  // milliseconds from the search
+  std::optional<double> m_searchTime;
+  uint64_t m_hitCount = 0U;
+  std::vector<double> m_duringLoad;  // milliseconds per fetch
   std::vector<double> m_afterLoad;
   uint64_t m_checkedRows = 0U;
   uint64_t m_wrongRows = 0U;
