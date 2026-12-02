@@ -10,7 +10,7 @@ Performance targets are the **proposed** ones from INTENT.md. There are no dates
 |---|---|---|
 | [M0](#m0-project-skeleton) | Project skeleton | done on macOS |
 | [M1](#m1-loading-engine) | Loading engine, with a command-line tool and benchmark | done on macOS |
-| [M2](#m2-filters-and-search) | Filters and search | in progress (2.1 to 2.5 of 6 done, 2.6: steps 1 to 3 of 4 done) |
+| [M2](#m2-filters-and-search) | Filters and search | done on macOS |
 | [M3](#m3-desktop-viewer) | ImGui desktop viewer | |
 | [M4](#m4-live-streaming) | Device selection and streaming | |
 | [M5](#m5-bookmarks-and-saving) | Bookmarks and saving | |
@@ -127,7 +127,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 2.3 | `SetFilters`, and filter options in the command-line tool | new filter during a load, rows compared with a simple reference | done |
 | 2.4 | The filters that match each row, and color filters in the command-line tool | every matching color and positive filter listed, color filters hide nothing | done |
 | 2.5 | Search on the raw line, and its results view, in the five steps below | only visible lines, cancelled by a new filter | done |
-| 2.6 | Benchmark with heavy filters, settings chosen again, in the four steps below | the targets | steps 1 to 3 done, step 4 left |
+| 2.6 | Benchmark with heavy filters, settings chosen again, in the four steps below | the targets | done |
 
 **Steps of 2.5** (design agreed on 2026-12-01):
 
@@ -142,13 +142,33 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 1. `iv_bench` takes a fixed filter set, a search and the rows per screen.
 2. Measure: workers, then buffers and block size, on the internal SSD; today's settings against the chosen ones on the external one. Scrolling and search with the chosen settings.
 3. Choose the settings, apply them and record the figures. Done: at most 6 workers, workers + 1 buffers, 1 MB blocks (DESIGN.md, 9.8). Open there: a screen of 100 rows with sparse filters during a load on the external drive takes over 300 ms to appear.
-4. Check that every rule in INTENT.md 5.2 and 5.3 has a test.
+4. Check that every rule in INTENT.md 5.2 and 5.3 has a test. Done on 2026-12-02, with the table below. Three tests were added: an empty PID or TID, a look-behind pattern, and a search started during a load with filters on.
+
+**Rules of INTENT.md 5.2 and 5.3, and where each is tested:**
+
+| Rule | Tests |
+|---|---|
+| Positive keeps, negative removes, color never changes what is shown; negative wins; no positive match hides | `FilterEvaluatorTest`: any matching negative, with positive filters, negative filters win, color filters do not change; CLI filter tests |
+| The filters that match each line, in set order | `FilterEvaluatorTest` (every matching color and positive filter), `SessionFilterTest` (says which filters match), CLI color tests |
+| Quick filters narrow the result | `FilterEvaluatorTest` (quick filter, and the random sets) |
+| All conditions must match; level, none chosen means any | `FilterEvaluatorTest` (all conditions, pid or tid anywhere, random sets) |
+| A condition on an empty field does not match | `FilterEvaluatorTest` (tag, message, PID and TID) |
+| Regex found anywhere, case chosen for each field, accents | `TextMatcherTest`, `FilterEvaluatorTest`, `cli_filters_by_pid_pattern`, `cli_heeds_case` |
+| No look-aheads, look-behinds or back-references | `TextMatcherTest` (says which pattern is wrong) |
+| Repeated ID, invalid pattern, blank filter reject the whole set; disabled filters are not checked | `FilterEvaluatorTest`, `InputManagerTest`, `SessionFilterTest` (cannot be compiled), `cli_rejects_*` |
+| A changed filter reads the files again, at any moment | `SessionFilterTest` (reads again when the filters change) |
+| One regex on the line as written, case or not | `SessionSearchTest` (finds the rows), `BlockProcessorTest` (lines ending in `\r\n`), `cli_search_*` |
+| Only shown lines are searched | `SessionSearchTest` (searches only the rows shown), `cli_search_agrees_with_a_plain_reading` |
+| Covers what is filtered at Enter, also during a load; says how much | `SessionSearchTest` (covers the rows there are, with and without filters) |
+| A new search, a new filter or a clear cancels the search | `SessionSearchTest` (drops a search that is replaced) |
+| Empty or invalid pattern rejected | `InputManagerTest`, `SessionSearchTest` (cannot be compiled), `cli_rejects_a_bad_search` |
+| Apply and Enter, color and order changes, highlighting, the jump to a result | the UI, M3 |
 
 **Done when:**
 
-- [ ] Every rule in INTENT.md 5.2 and 5.3 has a test.
-- [ ] A new filter during a load cancels it and starts again.
-- [ ] Rows say which filters match them, so a color change or reorder needs no request.
+- [x] Every rule in INTENT.md 5.2 and 5.3 has a test, apart from those of the UI (table above).
+- [x] A new filter during a load cancels it and starts again.
+- [x] Rows say which filters match them, so a color change or reorder needs no request.
 - [x] The targets are measured with heavy text filters (DESIGN.md, 9.8).
 
 **Test plan:**
@@ -158,6 +178,8 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 - Search: only visible lines, coverage fixed at Enter, a new search cancels the previous one, a new filter clears results.
 - Filtered rows and search hits compared with a simple reference on generated logs.
 - Repeated filter changes during a load, under TSan.
+
+**Last check (2026-12-02, tasks 2.1 to 2.6):** 187 of 187 tests pass with all four presets, `format-check` and `tidy` are clean, with no suppressions.
 
 **Decided:** all conditions of a filter must match, PID, TID, tag and message are regular expressions, search matches the raw line, and the library is RE2 (chosen after measuring it against PCRE2, DESIGN.md 9.5).
 

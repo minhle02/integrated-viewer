@@ -40,6 +40,18 @@ Predicate tagIs(const std::string& i_pattern) {
   return predicate;
 }
 
+Predicate pidIs(const std::string& i_pattern) {
+  Predicate predicate;
+  predicate.pid = TextMatch{i_pattern, false};
+  return predicate;
+}
+
+Predicate tidIs(const std::string& i_pattern) {
+  Predicate predicate;
+  predicate.tid = TextMatch{i_pattern, false};
+  return predicate;
+}
+
 Filter positive(const FilterId i_id, Predicate i_when) {
   return Filter{i_id, FILTER_KIND_POSITIVE, true, std::move(i_when)};
 }
@@ -130,9 +142,14 @@ TEST_CASE("Filters: a condition on an empty field does not match") {
   CAPTURE(pattern);
   FilterEvaluator byTag = evaluatorOf({positive(1U, tagIs(pattern))});
   FilterEvaluator byMessage = evaluatorOf({positive(1U, messageIs(pattern))});
+  FilterEvaluator byPid = evaluatorOf({positive(1U, pidIs(pattern))});
+  FilterEvaluator byTid = evaluatorOf({positive(1U, tidIs(pattern))});
 
   CHECK_FALSE(byTag.isVisible(lineOf("", "message")));
   CHECK_FALSE(byMessage.isVisible(lineOf("Tag", "")));
+  CHECK_FALSE(byPid.isVisible(lineOf("Tag", "message", LOG_LEVEL_INFO, "")));
+  CHECK_FALSE(
+      byTid.isVisible(lineOf("Tag", "message", LOG_LEVEL_INFO, "100", "")));
 }
 
 TEST_CASE("Filters: any matching negative filter hides a line") {

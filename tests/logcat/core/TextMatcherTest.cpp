@@ -108,9 +108,9 @@ TEST_CASE("TextMatcher without patterns matches nothing") {
 }
 
 TEST_CASE("TextMatcher says which pattern is wrong, and why") {
-  // Not closed, a back-reference and a look-ahead: the last two are Perl
-  // features that RE2 leaves out.
-  const char* const pattern = GENERATE("a(b", "(a)\\1", "a(?=b)");
+  // Not closed, a back-reference, a look-ahead and a look-behind: the last
+  // three are Perl features that RE2 leaves out.
+  const char* const pattern = GENERATE("a(b", "(a)\\1", "a(?=b)", "(?<=a)b");
   CAPTURE(pattern);
   const std::vector<TextMatch> matches{{"fine", false}, {pattern, true}};
 

@@ -195,6 +195,39 @@ TEST_CASE("Session covers the rows there are, whatever order tasks finish in") {
   data.checkLoaded(outcomeOf(harness.events(), 1U));  // the load goes on
 }
 
+TEST_CASE("Session covers only the rows shown so far, with filters on") {
+  const uint32_t seed = GENERATE(range(0U, 100U));
+  CAPTURE(seed);
+  std::mt19937 random(seed);
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  const auto pick = [&random](const size_t i_count) {
+    return static_cast<size_t>(random()) % i_count;
+  };
+  Predicate fives;
+  fives.message = TextMatch{"[05]$", false};
+  harness.setFilters(
+      FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, fives}}, {}});
+  harness.open(ThreeFiles::paths());
+
+  // Somewhere in the load, or after it.
+  const uint32_t before = static_cast<uint32_t>(random() % 40U);
+  for (uint32_t step = 0U; step < before; ++step) {
+    harness.step(pick);
+  }
+  const uint64_t covered = lastRowCount(outcomeOf(harness.events(), 1U));
+  harness.search("3$");
+  while (harness.step(pick)) {
+  }
+
+  std::vector<ExpectedRow> shown = rowsOf(data);
+  std::erase_if(shown,
+                [](const ExpectedRow& i_row) { return i_row.line % 5U == 0U; });
+  checkSearch(harness, {1U, 1U}, covered,
+              hitsAmong(shown, covered, endsInThree));
+}
+
 TEST_CASE("Session drops a search that is replaced, at any moment") {
   const uint32_t stepCount = GENERATE(range(0U, 30U));
   const uint32_t how = GENERATE(range(0U, 4U));
