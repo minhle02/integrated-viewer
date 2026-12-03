@@ -1,6 +1,6 @@
 # Web build: design
 
-**Status:** proposed on 2026-12-03, built on 2026-12-04, not committed. 345 tests pass under Node. Loading 10 GB from an external drive in a browser used 139 MB (reported on 2026-12-04; the load time and the tool that measured the memory were not noted). On the desktop, 396 tests pass with all four macOS presets and `format-check` is clean. Not run: `tidy`.
+**Status:** proposed on 2026-12-03, built on 2026-12-04, not committed. 345 tests pass under Node. Loading 10 GB from an external drive in a browser used 139 MB (reported on 2026-12-04; the load time and the tool that measured the memory were not noted). On the desktop, 396 tests pass with all four macOS presets and `format-check` and `tidy` are clean, with no suppressions.
 
 How the log viewer runs in a browser (ROADMAP.md, M6). Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
@@ -309,7 +309,7 @@ cmake --install build/web-release --prefix dist/web
 ```
 
 - The preset uses Emscripten's toolchain file, found through `EMSDK`.
-- `tidy` and `format` take every source: web-only files must be kept out of the desktop `tidy`.
+- Browser-only sources are in folders named `web`. The desktop `tidy` leaves them out, and `cmake --build --preset web-release --target tidy` checks them. `format` takes every source.
 - `dist/` goes into `.gitignore`.
 - The desktop presets must still pass after each step.
 

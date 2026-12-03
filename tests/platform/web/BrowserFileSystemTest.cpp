@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -18,7 +17,7 @@ extern "C" uint32_t ivTestAddFile(const char* i_text, const uint32_t i_length);
 namespace iv::platform {
 namespace {
 
-PickedFile addBytes(const std::string_view i_bytes) {
+PickedFile addBytes(const std::string& i_bytes) {
   const auto size = static_cast<uint32_t>(i_bytes.size());
   return {ivTestAddFile(i_bytes.data(), size), size};
 }
@@ -38,8 +37,9 @@ TEST_CASE("PickedFiles keeps the name in the path it gives") {
 
   REQUIRE(first.filename() == "main.log");
   REQUIRE(first != second);
-  REQUIRE(files.find(first)->size == 6U);
-  REQUIRE(files.find(second)->browserId == 4U);
+  // A file that is not found reads as zeroes, which these do not match.
+  REQUIRE(files.find(first).value_or(PickedFile{}).size == 6U);
+  REQUIRE(files.find(second).value_or(PickedFile{}).browserId == 4U);
   REQUIRE_FALSE(files.find("/picked/5/main.log").has_value());
 }
 
@@ -108,6 +108,7 @@ TEST_CASE("BrowserFileSystem answers several threads at once") {
   std::atomic<uint32_t> wrong = 0U;
   {
     std::vector<std::jthread> threads;
+    threads.reserve(THREAD_COUNT);
     for (uint32_t thread = 0U; thread < THREAD_COUNT; ++thread) {
       threads.emplace_back([&fileSystem, &path, &bytes, &wrong, thread] {
         const auto source = fileSystem.open(path);
