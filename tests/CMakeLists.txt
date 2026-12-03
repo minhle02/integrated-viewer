@@ -67,6 +67,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/FiltersUpdateTest.cpp
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
+    logcat/app/SearchUpdateTest.cpp
   DEPS iv_logcat_app)
 
 # End to end: providers, platform, engine and core together. Runs the tool and

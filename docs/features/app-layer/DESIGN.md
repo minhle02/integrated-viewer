@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. Built: the runtime (section 4), `ui-table`, and the files, filters, log and rows features with the root that joins them. Not built: search, jumping to a line, copying, bookmarks and devices.
+**Status:** approved on 2026-12-03. Built: the runtime (section 4), `ui-table`, and the files, filters, log, search and rows features with the root that joins them. Not built: copying, bookmarks and devices, and any view.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
@@ -77,6 +77,8 @@ sequenceDiagram
 In the diagrams below, `Runtime` is left out where it only passes a message on. "Engine" stands for `InputManager` and `Session`.
 
 **The app counts loads.** The engine numbers its loads from 1: one for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same, and drops events with a lower number. It counts an `OpenFiles` or `CloseSession` as it posts it, and a `SetFilters` once the engine has taken it, so that a refused set changes nothing. So what is left of a replaced load is ignored, even before the new one has said anything.
+
+Searches are counted the same way. The engine numbers them from 1 within a load, and a `ClearSearch` takes a number too.
 
 ### 3.2 Loading new log files
 
@@ -222,7 +224,7 @@ sequenceDiagram
     Note over L: Showing
 ```
 
-A click on a search result is the same, starting at `RowsReveal`. Scrolling while Seeking cancels the jump.
+A click on a search result is the same, starting at `RowsReveal`. Scrolling, or selecting another row, cancels the jump.
 
 To disable a bookmark, the app asks the engine which bookmarked lines are shown, after new filters and as the load goes on. A bookmark can be clicked once the engine says its line is shown. The request is designed with M5.
 
@@ -359,10 +361,10 @@ class Runtime {
 | Feature | Owns | Phases | Built in |
 |---|---|---|---|
 | files | paths, their order, progress | Closed, Loading, Loaded, Failed. A new order can be arranged beside any of them | built |
-| rows (shared) | row count, scroll, selection, rows held | Showing, Seeking | built; seeking to jump comes in step 6 |
+| rows (shared) | row count, scroll, selection, rows held | Showing, Seeking | built |
 | log | a rows list, the line for the detail panel | those of rows | built |
 | filters | the user's filters, the quick filters, the set the engine has | Editing, Applying, Rejected | built |
-| search | pattern, progress, a rows list of results | Idle, Starting, Running, Done, Failed | 3.5 |
+| search | pattern, progress, a rows list of results | Idle, Starting, Running, Done, Stopped | built |
 | copy | text of selected lines, the copy being collected | Idle, Collecting | 3.5 |
 | bookmarks | lines and a copy of their text | none: a plain list | M5 |
 | device | devices, the chosen one, the stream | Idle, Starting, Running, Stopping, Failed | M4 |
@@ -409,8 +411,6 @@ Pause is a flag of `Running`, since it freezes the view only.
 
 ### 6.1 The shared rows list
 
-Built, apart from what is for jumping to a line: the purpose of a seek, `RowsReveal` and `jumpTo`. Those come in step 6.
-
 ```cpp
 // rows/RowListState.h
 enum SeekPurpose : uint8_t {
@@ -423,6 +423,8 @@ struct Seeking {
   LineId line;
   SeekPurpose purpose;
   uint64_t ticket;
+  uint64_t rowCount;  // the newest count heard
+  bool stale;         // the rows shown are being read again
 };
 struct RowListState {
   uint64_t rowCount = 0U;
@@ -456,16 +458,19 @@ using RowListOut = std::variant<RowsWanted>;
 
 ```text
 RowListUpdate::apply(state, msg):
-  RowsReported   if Seeking and the user scrolled: phase = Showing
+  RowsReported   clear jumpTo
+                 if Seeking and the user scrolled, or selected a row that
+                   is not stale: phase = Showing
                  take scroll, visible, selection; clear jumpTo
                  want(state)
   RowsCounted    if Showing: take the count; want(state)
-                 if Seeking: nothing, the screen stays as it is
+                 if Seeking: note it, and show it unless the rows are stale
   RowsReload     if there are rows and not following:
                    phase = Seeking(top line, KEEP_PLACE)
                    out RowsWanted(that line)
                  else: drop the held rows, count = 0
-  RowsReveal     phase = Seeking(line, REVEAL); out RowsWanted(line)
+  RowsReveal     stop following
+                 phase = Seeking(line, REVEAL); out RowsWanted(line)
   RowsArrived    if Showing: hold the rows, unless those held fill the screen
                    and these do not
                    if fewer came than were asked for: stop, the next move asks
@@ -641,7 +646,8 @@ while (window->frame([&] {
 | engine (M5) | which of a list of lines are shown | to disable the bookmarks of hidden lines |
 | new `modules/ui-table` | `TableTypes`, `TableScroll`, `TableSelect` move there from the UI kit | the app holds these types and must not depend on the kit |
 | new `modules/mvu` | section 4 | |
-| `VirtualTable` | a click stops following | decided on 2026-12-03 |
+| `VirtualTable` (built) | a click stops following | decided on 2026-12-03 |
+| `VirtualTable` (built) | it says which row was clicked | clicking a result again must jump again, which a changed selection does not tell |
 
 **Later, not designed here:** a right-click menu, copying by field, and making a filter from a line. They add messages to the log feature and a state for the open menu.
 

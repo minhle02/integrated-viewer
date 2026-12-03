@@ -1038,7 +1038,7 @@ class TableSource {
 ```
 
 - A cell's highlights are byte ranges of its text, in order. Cut text that hides a highlight has its "…" highlighted.
-- A click selects a row; Shift-click or dragging selects a range. Dragging above or below the rows scrolls them, by less than a screen a frame, so that every row passed is shown. While it scrolls, the table asks for further frames (`animating`). The arrows move the selection, or scroll when there is none. ⌘↑ and ⌘↓ go to the ends, and ⌘C asks to copy.
+- A click selects a row, and is told as `pressed`, also on a row selected already. Shift-click or dragging selects a range. Dragging above or below the rows scrolls them, by less than a screen a frame, so that every row passed is shown. While it scrolls, the table asks for further frames (`animating`). The arrows move the selection, or scroll when there is none. ⌘↑ and ⌘↓ go to the ends, and ⌘C asks to copy.
 - `jumpTo`, given for one frame, brings a row to the middle if it is out of view, and stops following. Go-to-line by a line number is the app's: it asks the engine which row the line is.
 - The kit defines `TableSource`; the gallery, and later the log view and the search results, implement it. It answers at once from memory, never reading the disk or waiting for the engine.
 - The table takes the position, selection and column widths, and returns what changed, the rows in view, and any request to copy.
@@ -1351,7 +1351,8 @@ modules/logcat/engine/
 | `rows/` | the shared list of rows: scrolling, selection and which rows to fetch | exists |
 | `log/` | the log's rows, and the selected line | exists |
 | `filters/` | the user's filters, applying them, and a row's color | exists |
-| `search/`, `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
+| `search/` | entering a pattern, following the search, its list of results | exists |
+| `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
 | **`modules/logcat/ui`** | ImGui views | |
 | `LogView` | log table | M3 |
 | `FilterPanel`, `SearchPanel`, `FileListPanel` | filters, results, load order | M3 |

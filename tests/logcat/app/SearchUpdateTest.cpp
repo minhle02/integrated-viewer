@@ -1,0 +1,150 @@
+#include <catch2/catch_test_macros.hpp>
+#include <cstdint>
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "iv/logcat/app/search/SearchUpdate.h"
+#include "iv/mvu/Compose.h"
+
+namespace iv::logcat {
+namespace {
+
+std::vector<SearchOut> apply(SearchState& o_state, const SearchMsg& i_msg) {
+  return mvu::Compose::child<SearchUpdate>(o_state, i_msg);
+}
+
+// The only thing asked for, or nullptr.
+template <class T>
+const T* only(const std::vector<SearchOut>& i_out) {
+  return i_out.size() == 1U ? std::get_if<T>(&i_out.front()) : nullptr;
+}
+
+template <class Phase>
+bool is(const SearchState& i_state) {
+  return std::holds_alternative<Phase>(i_state.phase);
+}
+
+SearchEdited typed(const char* i_pattern) { return {{i_pattern, false}}; }
+
+// A search the engine has taken.
+SearchState taken(const char* i_pattern = "boom") {
+  SearchState state;
+  apply(state, typed(i_pattern));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{});
+  return state;
+}
+
+// The table of results shows a screen from the top.
+SearchRows resultsOnScreen() {
+  return {RowsReported{{}, {0U, 10U}, std::nullopt}};
+}
+
+// A taken search with five hits, all held.
+SearchState withResults() {
+  SearchState state = taken();
+  apply(state, SearchProgressed{100U, 100U, 5U});
+  apply(state, resultsOnScreen());
+  std::vector<Row> rows(5U);
+  for (uint32_t index = 0U; index < 5U; ++index) {
+    rows[index].id = {0U, 10U + index};
+  }
+  apply(state, SearchRows{RowsArrived{state.results.lastTicket, 0U, 5U, rows}});
+  return state;
+}
+
+TEST_CASE("Typing starts nothing, and Enter submits the pattern once") {
+  SearchState state;
+  REQUIRE(apply(state, SearchPressed{}).empty());
+  REQUIRE(apply(state, typed("boom")).empty());
+  const auto out = apply(state, SearchPressed{});
+  const auto* const submitted = only<SearchSubmitted>(out);
+  REQUIRE(submitted != nullptr);
+  REQUIRE(submitted->pattern.pattern == "boom");
+  REQUIRE(is<SearchIdle>(state));
+  REQUIRE(apply(state, SearchPressed{}).empty());
+  apply(state, SearchReplied{});
+  REQUIRE(is<SearchStarting>(state));
+  REQUIRE(state.pattern.pattern == "boom");
+}
+
+TEST_CASE("A refused search says why, and leaves the one before") {
+  SearchState state = withResults();
+  apply(state, typed("("));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{RequestError{
+                   std::nullopt, {base::ERROR_CODE_INVALID_ARGUMENT, "bad"}}});
+  REQUIRE(state.refusal.has_value());
+  REQUIRE(state.results.rowCount == 5U);
+  REQUIRE(state.pattern.pattern == "boom");
+  apply(state, typed("(a)"));
+  REQUIRE(!state.refusal.has_value());
+}
+
+TEST_CASE("A new search starts with no results") {
+  SearchState state = withResults();
+  apply(state, typed("bang"));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{});
+  REQUIRE(state.results.rowCount == 0U);
+  REQUIRE(state.results.held.empty());
+  REQUIRE(state.rowsCovered == 0U);
+}
+
+TEST_CASE("Progress counts the results, which are fetched as they are seen") {
+  SearchState state = taken();
+  apply(state, SearchProgressed{100U, 10U, 3U});
+  REQUIRE(is<SearchRunning>(state));
+  REQUIRE(state.rowsCovered == 100U);
+  REQUIRE(state.results.rowCount == 3U);
+  const auto out = apply(state, resultsOnScreen());
+  const auto* const wanted = only<SearchRowsWanted>(out);
+  REQUIRE(wanted != nullptr);
+  REQUIRE(wanted->wanted.count == 3U);
+
+  apply(state, SearchProgressed{100U, 100U, 8U});
+  apply(state, SearchEnded{});
+  REQUIRE(is<SearchDone>(state));
+  apply(state, SearchProgressed{100U, 100U, 9U});
+  REQUIRE(state.results.rowCount == 8U);
+}
+
+TEST_CASE("A file the search cannot read is listed, and an error stops it") {
+  SearchState state = taken();
+  apply(state, SearchErrored{1U, {base::ERROR_CODE_IO, "gone"}});
+  apply(state, SearchErrored{1U, {base::ERROR_CODE_IO, "gone"}});
+  REQUIRE(state.problems.size() == 1U);
+  apply(state, SearchErrored{std::nullopt, {base::ERROR_CODE_UNKNOWN, "no"}});
+  REQUIRE(is<SearchStopped>(state));
+}
+
+TEST_CASE("A pressed result opens its line, if the result is held") {
+  SearchState state = withResults();
+  const auto out = apply(state, SearchResultPressed{2U});
+  const auto* const opened = only<SearchResultOpened>(out);
+  REQUIRE(opened != nullptr);
+  REQUIRE(opened->line.line == 12U);
+  REQUIRE(apply(state, SearchResultPressed{99U}).empty());
+}
+
+TEST_CASE("Clearing cancels the search, and a reset only forgets it") {
+  SearchState state = withResults();
+  const auto out = apply(state, SearchClearPressed{});
+  REQUIRE(only<SearchCancelled>(out) != nullptr);
+  REQUIRE(is<SearchIdle>(state));
+  REQUIRE(state.results.rowCount == 0U);
+  REQUIRE(state.entered.pattern == "boom");
+  REQUIRE(apply(state, SearchClearPressed{}).empty());
+
+  state = withResults();
+  apply(state, SearchPressed{});
+  REQUIRE(apply(state, SearchReset{}).empty());
+  REQUIRE(is<SearchIdle>(state));
+  // The answer to what the reset dropped changes nothing.
+  apply(state, SearchReplied{});
+  REQUIRE(is<SearchIdle>(state));
+}
+
+}  // namespace
+}  // namespace iv::logcat

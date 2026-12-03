@@ -288,5 +288,94 @@ TEST_CASE("A reload with nothing shown has nowhere to return to") {
   REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
 }
 
+// The row the selection ends at, failing the test if there is none.
+uint64_t cursorOf(const RowListState& i_state) {
+  if (!i_state.selection) {
+    throw std::logic_error("no selection");
+  }
+  return i_state.selection->cursor;
+}
+
+RowsReveal reveal(const uint64_t i_line) { return {{0U, i_line}}; }
+
+TEST_CASE("A reveal asks for the line, selects it and brings it into view") {
+  RowListState state = at500();
+  const RowsWanted wanted = asks(state, reveal(9000U));
+  REQUIRE(std::get<LineId>(wanted.start).line == 9000U);
+  REQUIRE(std::holds_alternative<RowsSeeking>(state.phase));
+
+  const RowsWanted around = asks(state, found(wanted, 9000U, MANY));
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
+  REQUIRE(cursorOf(state) == 9000U);
+  REQUIRE(state.jumpTo == std::optional<uint64_t>(9000U));
+  // The screen the table is about to show, with the line in its middle.
+  REQUIRE(rowOf(around) == 9000U - SCREEN / 2U);
+
+  apply(state, at(8980U));
+  REQUIRE(!state.jumpTo.has_value());
+}
+
+TEST_CASE("A line already in view is revealed without moving") {
+  RowListState state = at500();
+  const RowsWanted wanted = asks(state, reveal(510U));
+  apply(state, found(wanted, 510U, MANY));
+  REQUIRE(state.visible.first == 500U);
+  REQUIRE(state.scroll.position.row == 500U);
+  REQUIRE(cursorOf(state) == 510U);
+}
+
+TEST_CASE("A reveal stops following, so that new rows do not move the view") {
+  RowListState state = at500();
+  apply(state, RowsReported{{{500U, 0.0}, true}, {500U, SCREEN}, std::nullopt});
+  asks(state, reveal(9000U));
+  REQUIRE(!state.scroll.following);
+  // The rows there are can still grow while the line is sought.
+  apply(state, RowsCounted{MANY + 5U});
+  REQUIRE(state.rowCount == MANY + 5U);
+  REQUIRE(
+      !apply(state,
+             RowsReported{{{500U, 0.0}, false}, {500U, SCREEN}, std::nullopt})
+           .has_value());
+  REQUIRE(std::holds_alternative<RowsSeeking>(state.phase));
+}
+
+TEST_CASE("Scrolling or clicking gives up a reveal, and keeps the rows") {
+  RowListState state = at500();
+  asks(state, reveal(9000U));
+  apply(state, at(510U));
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
+  REQUIRE(shows(state, 510U));
+
+  asks(state, reveal(9000U));
+  RowsReported clicked = at(510U);
+  clicked.selection = ui::TableSelection{512U, 512U};
+  apply(state, clicked);
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
+  REQUIRE(cursorOf(state) == 512U);
+}
+
+TEST_CASE("With no line left at or after it, a reveal selects nothing") {
+  RowListState state = at500();
+  const RowsWanted wanted = asks(state, reveal(9000U));
+  apply(state, rowsFrom(wanted.ticket, {220U, wanted.count}, 300U));
+  REQUIRE(!state.selection.has_value());
+  REQUIRE(!state.jumpTo.has_value());
+}
+
+TEST_CASE("A reveal during a reload waits for the new rows") {
+  RowListState state = at500();
+  asks(state, RowsReload{});
+  const RowsWanted wanted = asks(state, reveal(9000U));
+  // The rows shown are still the old ones, whose numbers mean nothing now.
+  RowsReported clicked = at(500U);
+  clicked.scroll.position.offset = 0.5;
+  clicked.selection = ui::TableSelection{512U, 512U};
+  REQUIRE(!apply(state, clicked).has_value());
+  REQUIRE(!state.selection.has_value());
+  apply(state, found(wanted, 40U, 900U));
+  REQUIRE(cursorOf(state) == 40U);
+  REQUIRE(state.rowCount == 900U);
+}
+
 }  // namespace
 }  // namespace iv::logcat

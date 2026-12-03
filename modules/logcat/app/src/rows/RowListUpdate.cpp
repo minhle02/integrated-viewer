@@ -65,12 +65,21 @@ bool moved(const ui::ScrollState& i_from, const ui::ScrollState& i_to) {
   return std::abs(rows) > STILL || i_from.following != i_to.following;
 }
 
+bool same(const std::optional<ui::TableSelection>& i_left,
+          const std::optional<ui::TableSelection>& i_right) {
+  if (!i_left || !i_right) {
+    return i_left.has_value() == i_right.has_value();
+  }
+  return i_left->anchor == i_right->anchor && i_left->cursor == i_right->cursor;
+}
+
 // Drops the rows, which no longer are what their numbers say.
 void forgetRows(RowListState& o_state) {
   o_state.held.clear();
   o_state.firstHeld = 0U;
   o_state.pending.reset();
   o_state.selection.reset();
+  o_state.jumpTo.reset();
 }
 
 // The rows in view that there are.
@@ -99,21 +108,44 @@ void want(RowListState& o_state, Outs& o_out) {
   }
 }
 
+// Asks for the screen from a line on, and one more below it, and waits.
+void seek(const LineId i_line, const SeekPurpose i_purpose, const bool i_stale,
+          const uint64_t i_rowCount, RowListState& o_state, Outs& o_out) {
+  const uint64_t count = std::max<uint64_t>(inView(o_state).count, 1U) * 2U;
+  const uint64_t ticket = ++o_state.lastTicket;
+  o_state.pending.reset();
+  o_state.jumpTo.reset();
+  o_state.phase = RowsSeeking{i_line, i_purpose, ticket, i_rowCount, i_stale};
+  o_out.emplace_back(RowsWanted{i_line, static_cast<uint32_t>(count), ticket});
+}
+
+// The user did something else while a line was sought: give it up.
+void abandon(const RowsSeeking& i_seek, RowListState& o_state) {
+  if (i_seek.stale) {
+    forgetRows(o_state);
+    o_state.rowCount = i_seek.rowCount;
+  }
+  o_state.phase = RowsShowing{};
+}
+
 // One function for each message. A message without one stops the build.
 
 void on(const RowsReported& i_msg, RowListState& o_state, Outs& o_out) {
-  if (const auto* const seek = std::get_if<RowsSeeking>(&o_state.phase)) {
-    if (!moved(o_state.scroll, i_msg.scroll)) {
-      // A selection would be of the old rows.
+  o_state.jumpTo.reset();  // the table has had it
+  if (const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase)) {
+    // Selecting in stale rows means nothing, so only scrolling counts there.
+    const bool acted =
+        moved(o_state.scroll, i_msg.scroll) ||
+        (!sought->stale && !same(o_state.selection, i_msg.selection));
+    if (!acted) {
       o_state.visible = i_msg.visible;
       return;
     }
-    // The user scrolls: give up the line, and show what there is now.
-    o_state.rowCount = seek->rowCount;
-    forgetRows(o_state);
-    o_state.phase = RowsShowing{};
+    const bool stale = sought->stale;
+    abandon(RowsSeeking{*sought}, o_state);
     o_state.scroll = i_msg.scroll;
     o_state.visible = i_msg.visible;
+    o_state.selection = stale ? std::nullopt : i_msg.selection;
     want(o_state, o_out);
     return;
   }
@@ -124,33 +156,53 @@ void on(const RowsReported& i_msg, RowListState& o_state, Outs& o_out) {
 }
 
 void on(const RowsCounted& i_msg, RowListState& o_state, Outs& o_out) {
-  if (auto* const seek = std::get_if<RowsSeeking>(&o_state.phase)) {
-    seek->rowCount = i_msg.rowCount;
+  if (auto* const sought = std::get_if<RowsSeeking>(&o_state.phase)) {
+    sought->rowCount = i_msg.rowCount;
+    if (!sought->stale) {
+      o_state.rowCount = i_msg.rowCount;
+    }
     return;
   }
   o_state.rowCount = i_msg.rowCount;
   want(o_state, o_out);
 }
 
-// The line sought is here, or the next one there is: it goes where the line
-// was, at the top. With none at or after it, the answer is the end of the rows.
-void land(const RowsArrived& i_msg, const uint64_t i_rowCount,
+// Puts the line just found where it was sought for: at the top, as it was, or
+// brought into view and selected. With no line at or after it, the answer is
+// the end of the rows, which is shown.
+void land(const RowsArrived& i_msg, const RowsSeeking& i_seek,
           RowListState& o_state) {
-  o_state.rowCount = std::max(i_rowCount, i_msg.rowCount);
+  o_state.rowCount = std::max(i_seek.rowCount, i_msg.rowCount);
   o_state.firstHeld = i_msg.firstRow;
   o_state.held = i_msg.rows;
+  o_state.phase = RowsShowing{};
   const uint64_t shown = std::min(o_state.visible.count, o_state.rowCount);
+
+  if (i_seek.purpose == SEEK_PURPOSE_REVEAL && i_msg.anchorRow) {
+    const uint64_t row = *i_msg.anchorRow;
+    if (i_seek.stale) {
+      o_state.scroll.position = {};
+    }
+    o_state.scroll.following = false;
+    o_state.selection = ui::TableSelection{row, row};
+    o_state.jumpTo = row;
+    // Where the table will put the view, so that its rows are asked for now.
+    if (i_seek.stale || row < o_state.visible.first ||
+        row >= o_state.visible.first + o_state.visible.count) {
+      o_state.visible.first = row - std::min(row, shown / 2U);
+    }
+    return;
+  }
   const uint64_t top = i_msg.anchorRow.value_or(o_state.rowCount - shown);
   const double offset = i_msg.anchorRow ? o_state.scroll.position.offset : 0.0;
   o_state.scroll = {{top, offset}, false};
   o_state.visible.first = top;
-  o_state.phase = RowsShowing{};
 }
 
 void on(const RowsArrived& i_msg, RowListState& o_state, Outs& o_out) {
-  if (const auto* const seek = std::get_if<RowsSeeking>(&o_state.phase)) {
-    if (i_msg.ticket == seek->ticket) {
-      land(i_msg, seek->rowCount, o_state);
+  if (const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase)) {
+    if (i_msg.ticket == sought->ticket) {
+      land(i_msg, RowsSeeking{*sought}, o_state);
       want(o_state, o_out);
     }
     return;
@@ -181,13 +233,16 @@ void on(const RowsArrived& i_msg, RowListState& o_state, Outs& o_out) {
 
 void on(const RowsReload&, RowListState& o_state, Outs& o_out) {
   std::optional<LineId> line;
-  if (const auto* const seek = std::get_if<RowsSeeking>(&o_state.phase)) {
-    line = seek->line;  // still after the same one
+  SeekPurpose purpose = SEEK_PURPOSE_KEEP_PLACE;
+  if (const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase)) {
+    line = sought->line;  // still after the same one
+    purpose = sought->purpose;
   } else if (!o_state.scroll.following && o_state.rowCount > 0U) {
     line = o_state.topLine;
   }
   o_state.pending.reset();
   o_state.selection.reset();
+  o_state.jumpTo.reset();
 
   if (!line) {
     // Nowhere to return to, or following the newest row: start over.
@@ -199,11 +254,20 @@ void on(const RowsReload&, RowListState& o_state, Outs& o_out) {
     o_state.phase = RowsShowing{};
     return;
   }
-  // The screen from the line on, and one more below it.
-  const uint64_t count = std::max<uint64_t>(inView(o_state).count, 1U) * 2U;
-  const uint64_t ticket = ++o_state.lastTicket;
-  o_state.phase = RowsSeeking{*line, ticket, 0U};
-  o_out.emplace_back(RowsWanted{*line, static_cast<uint32_t>(count), ticket});
+  // None of the new rows have been heard of.
+  seek(*line, purpose, true, 0U, o_state, o_out);
+}
+
+void on(const RowsReveal& i_msg, RowListState& o_state, Outs& o_out) {
+  bool stale = false;
+  uint64_t rowCount = o_state.rowCount;
+  if (const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase)) {
+    stale = sought->stale;
+    rowCount = sought->rowCount;
+  }
+  // Rows arriving must not move the view while the line is sought.
+  o_state.scroll.following = false;
+  seek(i_msg.line, SEEK_PURPOSE_REVEAL, stale, rowCount, o_state, o_out);
 }
 
 void on(const RowsClear&, RowListState& o_state, Outs&) {

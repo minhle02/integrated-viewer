@@ -71,6 +71,11 @@ class Viewer {
     m_runtime.step();
   }
 
+  void send(const SearchMsg& i_msg) {
+    m_runtime.dispatch(ToSearch{i_msg});
+    m_runtime.step();
+  }
+
   void send(const LogMsg& i_msg) {
     m_runtime.dispatch(ToLog{i_msg});
     m_runtime.step();
@@ -265,6 +270,52 @@ TEST_CASE("App: a filter the engine refuses is said which, and harms nothing") {
   REQUIRE(rejected->error.filterId == std::optional<FilterId>(1U));
   REQUIRE(viewer.state().run == 1U);
   REQUIRE(viewer.state().log.rows.rowCount == 100U);
+}
+
+// Enters a pattern, presses Enter, and waits for the search to end.
+bool searchFor(Viewer& i_viewer, const std::string& i_pattern) {
+  i_viewer.send(SearchEdited{{i_pattern, false}});
+  i_viewer.send(SearchPressed{});
+  return i_viewer.waitFor([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase);
+  });
+}
+
+TEST_CASE("App: a search lists its lines, and a pressed one is shown") {
+  const NumberedLog log(20'000U);
+  Viewer viewer;
+  viewer.open({log.path()});
+  REQUIRE(viewer.waitForLoad());
+  REQUIRE(searchFor(viewer, "line 150[0-9][0-9]$"));
+  REQUIRE(viewer.state().search.results.rowCount == 100U);
+
+  viewer.send(SearchRows{RowsReported{{}, {0U, 40U}, {}}});
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return RowList::at(i_state.search.results, 39U) != nullptr;
+  }));
+  viewer.send(SearchResultPressed{30U});
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return isAt(i_state, {15'030U, 15'030U}) && i_state.log.detail;
+  }));
+  REQUIRE(viewer.state().log.rows.jumpTo == std::optional<uint64_t>(15'030U));
+  const std::optional<LogDetail>& detail = viewer.state().log.detail;
+  REQUIRE(detail.value_or(LogDetail{}).row == 15'030U);
+
+  // A refused pattern leaves the results, and the next one replaces them.
+  viewer.send(SearchEdited{{"(", false}});
+  viewer.send(SearchPressed{});
+  REQUIRE(viewer.state().search.refusal.has_value());
+  REQUIRE(viewer.state().search.results.rowCount == 100U);
+  REQUIRE(searchFor(viewer, "line 7$"));
+  REQUIRE(viewer.state().search.results.rowCount == 1U);
+
+  // New filters drop the search, and the next one counts in the new load.
+  viewer.send(hiding("^Even$"));
+  viewer.send(FiltersApplyPressed{});
+  REQUIRE(viewer.waitForLoad());
+  REQUIRE(std::holds_alternative<SearchIdle>(viewer.state().search.phase));
+  REQUIRE(searchFor(viewer, "line 1[0-9]$"));
+  REQUIRE(viewer.state().search.results.rowCount == 5U);
 }
 
 }  // namespace

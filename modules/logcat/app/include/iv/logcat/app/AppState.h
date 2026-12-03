@@ -5,6 +5,7 @@
 #include "iv/logcat/app/files/FilesState.h"
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/log/LogState.h"
+#include "iv/logcat/app/search/SearchState.h"
 
 namespace iv::logcat {
 
@@ -13,10 +14,13 @@ struct AppState {
   FilesState files;
   FiltersState filters;
   LogState log;
+  SearchState search;
   // The number of the newest load asked for or heard of. The engine numbers its
   // loads from 1, one for each request that starts one, so the app knows a
   // load's number as it asks for it, and drops what is left of earlier loads.
   uint64_t run = 0U;
+  // The same for searches, which the engine numbers from 1 within each load.
+  uint64_t searchNumber = 0U;
 };
 
 }  // namespace iv::logcat

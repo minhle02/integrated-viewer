@@ -12,4 +12,5 @@ iv_add_module(iv_logcat_app
     src/log/LogUpdate.cpp
     src/rows/RowList.cpp
     src/rows/RowListUpdate.cpp
+    src/search/SearchUpdate.cpp
   DEPS iv_logcat_engine iv_mvu iv_ui_table)

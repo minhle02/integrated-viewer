@@ -8,6 +8,7 @@
 #include "iv/logcat/app/files/FilesUpdate.h"
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
+#include "iv/logcat/app/search/SearchUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/mvu/Feature.h"
 #include "iv/mvu/Overloaded.h"
@@ -17,6 +18,7 @@ namespace iv::logcat {
 static_assert(mvu::Feature<FilesUpdate>);
 static_assert(mvu::Feature<FiltersUpdate>);
 static_assert(mvu::Feature<LogUpdate>);
+static_assert(mvu::Feature<SearchUpdate>);
 static_assert(mvu::Feature<AppUpdate>);
 
 namespace {
@@ -38,6 +40,44 @@ void toLog(const LogMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+void onSearch(const SearchOut& i_out, AppState& o_state, Cmds& o_cmds) {
+  std::visit(
+      mvu::Overloaded{
+          [&o_cmds](const SearchSubmitted& i_submitted) {
+            o_cmds.emplace_back(PostRequest{StartSearch{i_submitted.pattern},
+                                            REQUEST_ORIGIN_SEARCH});
+          },
+          // The engine counts a clearing as a search of its own.
+          [&o_state, &o_cmds](const SearchCancelled&) {
+            ++o_state.searchNumber;
+            o_cmds.emplace_back(PostRequest{ClearSearch{}});
+          },
+          [&o_cmds](const SearchRowsWanted& i_wanted) {
+            o_cmds.emplace_back(PostRequest{
+                FetchResults{i_wanted.wanted.start, i_wanted.wanted.count,
+                             i_wanted.wanted.ticket}});
+          },
+          [&o_state, &o_cmds](const SearchResultOpened& i_opened) {
+            toLog(RowsReveal{i_opened.line}, o_state, o_cmds);
+          },
+      },
+      i_out);
+}
+
+void toSearch(const SearchMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const SearchOut& out :
+       mvu::Compose::child<SearchUpdate>(o_state.search, i_msg)) {
+    onSearch(out, o_state, o_cmds);
+  }
+}
+
+// A load is on its way: count it, and drop the search, as the engine does.
+void newLoad(AppState& o_state, Cmds& o_cmds) {
+  ++o_state.run;
+  o_state.searchNumber = 0U;
+  toSearch(SearchReset{}, o_state, o_cmds);
+}
+
 // Each request that starts a load is counted here, as the engine will count it.
 void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(mvu::Overloaded{
@@ -45,12 +85,12 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                    o_cmds.emplace_back(ChooseFiles{});
                  },
                  [&o_state, &o_cmds](const FilesOpenWanted& i_wanted) {
-                   ++o_state.run;
+                   newLoad(o_state, o_cmds);
                    toLog(RowsClear{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.paths}});
                  },
                  [&o_state, &o_cmds](const FilesCloseWanted&) {
-                   ++o_state.run;
+                   newLoad(o_state, o_cmds);
                    toLog(RowsClear{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{CloseSession{}});
                  },
@@ -86,15 +126,29 @@ void toFilters(const FiltersMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 // The load a request starts is counted once the engine has taken it. Until then
 // the load there is goes on, and its events are wanted.
 void onReply(const RequestReplied& i_reply, AppState& o_state, Cmds& o_cmds) {
-  if (i_reply.origin != REQUEST_ORIGIN_FILTERS) {
-    return;
+  if (i_reply.origin == REQUEST_ORIGIN_FILTERS) {
+    toFilters(FiltersReplied{i_reply.error}, o_state, o_cmds);
+    if (i_reply.startedLoad) {
+      newLoad(o_state, o_cmds);
+      toFiles(FilesReloading{}, o_state, o_cmds);
+      toLog(RowsReload{}, o_state, o_cmds);
+    }
+  } else if (i_reply.origin == REQUEST_ORIGIN_SEARCH) {
+    // A search likewise. None is waited for if a new load dropped it.
+    if (o_state.search.sent && !i_reply.error) {
+      ++o_state.searchNumber;
+    }
+    toSearch(SearchReplied{i_reply.error}, o_state, o_cmds);
   }
-  toFilters(FiltersReplied{i_reply.error}, o_state, o_cmds);
-  if (i_reply.startedLoad) {
-    ++o_state.run;
-    toFiles(FilesReloading{}, o_state, o_cmds);
-    toLog(RowsReload{}, o_state, o_cmds);
+}
+
+// Whether an event of a search is of the newest one.
+bool isNewest(const uint64_t i_search, AppState& o_state) {
+  if (i_search < o_state.searchNumber) {
+    return false;
   }
+  o_state.searchNumber = i_search;
+  return true;
 }
 
 void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
@@ -103,35 +157,61 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
   if (run < o_state.run) {
     return;  // left over from a load that has been replaced
   }
-  o_state.run = run;
+  if (run > o_state.run) {
+    o_state.run = run;
+    o_state.searchNumber = 0U;
+  }
 
-  std::visit(mvu::Overloaded{
-                 [&o_state, &o_cmds](const LoadProgress& i_progress) {
-                   toFiles(FilesProgressed{i_progress}, o_state, o_cmds);
-                 },
-                 [&o_state, &o_cmds](const LoadFinished&) {
-                   toFiles(FilesFinished{}, o_state, o_cmds);
-                 },
-                 [&o_state, &o_cmds](const EngineError& i_error) {
-                   toFiles(FilesErrored{i_error.fileIndex, i_error.error},
-                           o_state, o_cmds);
-                 },
-                 [&o_state, &o_cmds](const RowCountChanged& i_changed) {
-                   toLog(RowsCounted{i_changed.rowCount}, o_state, o_cmds);
-                 },
-                 [&o_state, &o_cmds](const RowsReady& i_ready) {
-                   toLog(RowsArrived{i_ready.ticket, i_ready.firstRow,
-                                     i_ready.rowCount, i_ready.rows,
-                                     i_ready.anchorRow},
-                         o_state, o_cmds);
-                 },
-                 // For the search, which is not built yet.
-                 [](const SearchProgress&) {},
-                 [](const SearchFinished&) {},
-                 [](const ResultsReady&) {},
-                 [](const SearchError&) {},
-             },
-             i_event);
+  std::visit(
+      mvu::Overloaded{
+          [&o_state, &o_cmds](const LoadProgress& i_progress) {
+            toFiles(FilesProgressed{i_progress}, o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const LoadFinished&) {
+            toFiles(FilesFinished{}, o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const EngineError& i_error) {
+            toFiles(FilesErrored{i_error.fileIndex, i_error.error}, o_state,
+                    o_cmds);
+          },
+          [&o_state, &o_cmds](const RowCountChanged& i_changed) {
+            toLog(RowsCounted{i_changed.rowCount}, o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const RowsReady& i_ready) {
+            toLog(
+                RowsArrived{i_ready.ticket, i_ready.firstRow, i_ready.rowCount,
+                            i_ready.rows, i_ready.anchorRow},
+                o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const SearchProgress& i_progress) {
+            if (isNewest(i_progress.search, o_state)) {
+              toSearch(SearchProgressed{i_progress.rowsCovered,
+                                        i_progress.rowsSearched,
+                                        i_progress.hitCount},
+                       o_state, o_cmds);
+            }
+          },
+          [&o_state, &o_cmds](const SearchFinished& i_finished) {
+            if (isNewest(i_finished.search, o_state)) {
+              toSearch(SearchEnded{}, o_state, o_cmds);
+            }
+          },
+          [&o_state, &o_cmds](const ResultsReady& i_ready) {
+            if (isNewest(i_ready.search, o_state)) {
+              toSearch(SearchRows{RowsArrived{i_ready.ticket, i_ready.firstRow,
+                                              i_ready.rowCount, i_ready.rows,
+                                              i_ready.anchorRow}},
+                       o_state, o_cmds);
+            }
+          },
+          [&o_state, &o_cmds](const SearchError& i_error) {
+            if (isNewest(i_error.search, o_state)) {
+              toSearch(SearchErrored{i_error.fileIndex, i_error.error}, o_state,
+                       o_cmds);
+            }
+          },
+      },
+      i_event);
 }
 
 }  // namespace
@@ -148,6 +228,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                  },
                  [&i_state, &cmds](const ToLog& i_to) {
                    toLog(i_to.msg, i_state, cmds);
+                 },
+                 [&i_state, &cmds](const ToSearch& i_to) {
+                   toSearch(i_to.msg, i_state, cmds);
                  },
                  [&i_state, &cmds](const EngineEvent& i_event) {
                    onEvent(i_event.event, i_state, cmds);

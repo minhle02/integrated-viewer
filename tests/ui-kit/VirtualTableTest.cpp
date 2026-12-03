@@ -100,6 +100,9 @@ class Screen {
     if (result.copy) {
       copied = result.copy;
     }
+    if (result.pressed) {
+      pressed = result.pressed;
+    }
     if (result.resize) {
       columns.at(result.resize->column).width = result.resize->width;
     }
@@ -139,6 +142,7 @@ class Screen {
   std::array<TableColumn, 2> columns = COLUMNS;
   std::optional<uint64_t> jumpTo;
   std::optional<RowRange> copied;
+  std::optional<uint64_t> pressed;
 
  private:
   Look m_look;
@@ -417,6 +421,21 @@ TEST_CASE("The scrollbar keeps its range while dragged") {
 
   screen.rows.setCount(100'000U);
   REQUIRE(screen.settle().scroll.position.row == before);
+}
+
+TEST_CASE("A click says which row, also one selected already") {
+  Screen screen;
+  screen.settle();
+  const auto row =
+      static_cast<uint64_t>((300.0F - TABLE_HEADER_HEIGHT) / ROW_HEIGHT);
+  screen.clickAt(OVER_ROWS_X, 300.0F);
+  REQUIRE(screen.pressed == std::optional<uint64_t>(row));
+  // Said once, and not for a key.
+  screen.pressed.reset();
+  screen.press(ImGuiKey_DownArrow);
+  REQUIRE(!screen.pressed.has_value());
+  screen.clickAt(OVER_ROWS_X, 300.0F);
+  REQUIRE(screen.pressed == std::optional<uint64_t>(row));
 }
 
 }  // namespace

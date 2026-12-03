@@ -5,6 +5,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/engine/LineId.h"
 #include "iv/logcat/engine/Row.h"
 #include "iv/ui/TableTypes.h"
 
@@ -30,10 +31,14 @@ struct RowsArrived {
 };
 // New filters: the same files are being read again.
 struct RowsReload {};
+// Go to this line, or to the next one there is.
+struct RowsReveal {
+  LineId line;
+};
 // These rows are gone: other files, or none.
 struct RowsClear {};
 
-using RowListMsg =
-    std::variant<RowsReported, RowsCounted, RowsArrived, RowsReload, RowsClear>;
+using RowListMsg = std::variant<RowsReported, RowsCounted, RowsArrived,
+                                RowsReload, RowsReveal, RowsClear>;
 
 }  // namespace iv::logcat

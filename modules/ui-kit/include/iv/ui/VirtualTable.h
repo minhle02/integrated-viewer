@@ -52,6 +52,8 @@ struct TableResult {
   // The rows drawn, which are those to have ready.
   RowRange visible;
   std::optional<TableSelection> selection;
+  // A row clicked in this frame, also one that was selected already.
+  std::optional<uint64_t> pressed;
   // Rows the user asked to copy. The caller does the copying, since they need
   // not be rows the table has seen.
   std::optional<RowRange> copy;

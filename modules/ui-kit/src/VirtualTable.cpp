@@ -149,6 +149,7 @@ bool click(const Area& i_body, const TableExtent& i_extent,
   }
   o_result.selection = TableSelect::click(o_result.selection, row, io.KeyShift);
   o_result.scroll.following = false;
+  o_result.pressed = row;
   return true;
 }
 

@@ -1,0 +1,42 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "iv/base/Error.h"
+#include "iv/logcat/app/files/FilesState.h"
+#include "iv/logcat/app/rows/RowListState.h"
+#include "iv/logcat/core/TextMatch.h"
+#include "iv/logcat/engine/RequestError.h"
+
+namespace iv::logcat {
+
+// There is no search.
+struct SearchIdle {};
+// The engine has taken a search, and nothing has been heard of it yet.
+struct SearchStarting {};
+struct SearchRunning {};
+// Everything the search covers has been searched.
+struct SearchDone {};
+// The search stopped. What it had found stays.
+struct SearchStopped {
+  base::Error error;
+};
+using SearchPhase = std::variant<SearchIdle, SearchStarting, SearchRunning,
+                                 SearchDone, SearchStopped>;
+
+struct SearchState {
+  TextMatch entered;                    // what is in the search field
+  std::optional<TextMatch> sent;        // waiting to hear whether it is taken
+  std::optional<RequestError> refusal;  // why the last one sent was not
+  TextMatch pattern;                    // that of the results, to highlight
+  SearchPhase phase;
+  uint64_t rowsCovered = 0U;  // the rows there were when it started
+  uint64_t rowsSearched = 0U;
+  std::vector<FileProblem> problems;  // files it could not read
+  RowListState results;               // as many rows as there are hits
+};
+
+}  // namespace iv::logcat

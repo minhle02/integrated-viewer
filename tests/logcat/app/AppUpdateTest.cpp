@@ -193,6 +193,80 @@ TEST_CASE("Refused filters change nothing but what is said about them") {
   REQUIRE(std::holds_alternative<FiltersRejected>(state.filters.phase));
 }
 
+// Searches for a pattern, and answers that the engine took it.
+std::vector<Cmd> search(AppState& o_state) {
+  apply(o_state, ToSearch{SearchEdited{{"boom", false}}});
+  const auto cmds = apply(o_state, ToSearch{SearchPressed{}});
+  apply(o_state, RequestReplied{REQUEST_ORIGIN_SEARCH, false, std::nullopt});
+  return cmds;
+}
+
+EngineEvent hits(const uint64_t i_run, const uint64_t i_search,
+                 const uint64_t i_count) {
+  return {SearchProgress{i_run, i_search, 10U, 10U, i_count}};
+}
+
+TEST_CASE("A search is asked of the engine, and its news followed") {
+  AppState state;
+  open(state);
+  const auto cmds = search(state);
+  REQUIRE(posted<StartSearch>(cmds) != nullptr);
+  REQUIRE(state.searchNumber == 1U);
+  apply(state, hits(1U, 1U, 2U));
+  REQUIRE(state.search.results.rowCount == 2U);
+}
+
+TEST_CASE("What is left of an older search is dropped") {
+  AppState state;
+  open(state);
+  search(state);
+  search(state);
+  apply(state, hits(1U, 1U, 7U));  // of the first, still on its way
+  REQUIRE(state.search.results.rowCount == 0U);
+  apply(state, hits(1U, 2U, 3U));
+  REQUIRE(state.search.results.rowCount == 3U);
+
+  const auto cmds = apply(state, ToSearch{SearchClearPressed{}});
+  REQUIRE(posted<ClearSearch>(cmds) != nullptr);
+  REQUIRE(state.searchNumber == 3U);
+}
+
+TEST_CASE("New filters or other files drop the search, and count anew") {
+  AppState state;
+  open(state);
+  search(state);
+  apply(state, hits(1U, 1U, 2U));
+  applyFilter(state);
+  apply(state, taken(true));
+  REQUIRE(std::holds_alternative<SearchIdle>(state.search.phase));
+  REQUIRE(state.search.results.rowCount == 0U);
+  search(state);
+  REQUIRE(state.searchNumber == 1U);
+  open(state);
+  REQUIRE(state.searchNumber == 0U);
+}
+
+TEST_CASE("A pressed result has the log look for its line") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  search(state);
+  apply(state, hits(1U, 1U, 1U));
+  const auto fetch =
+      apply(state, ToSearch{SearchRows{RowsReported{{}, {0U, 1U}, {}}}});
+  const auto* const results = posted<FetchResults>(fetch);
+  REQUIRE(results != nullptr);
+  std::vector<Row> rows(1U);
+  rows.front().id = {0U, 321U};
+  apply(state, EngineEvent{ResultsReady{1U, 1U, 0U, 1U, std::nullopt, rows,
+                                        results->ticket}});
+
+  const auto cmds = apply(state, ToSearch{SearchResultPressed{0U}});
+  const auto* const jump = posted<FetchRows>(cmds);
+  REQUIRE(jump != nullptr);
+  REQUIRE(std::get<LineId>(jump->start).line == 321U);
+}
+
 TEST_CASE("A message that does not fit does nothing") {
   AppState state;
   REQUIRE(apply(state, ToFiles{FilesOpenPressed{}}).empty());

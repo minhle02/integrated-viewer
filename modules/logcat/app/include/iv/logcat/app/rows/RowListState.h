@@ -19,12 +19,20 @@ struct PendingFetch {
 
 // The list shows what it has.
 struct RowsShowing {};
-// The rows are being read again, and the list waits to hear where a line has
-// got to. Until then it goes on showing the old ones.
+enum SeekPurpose : uint8_t {
+  SEEK_PURPOSE_KEEP_PLACE = 0,  // after new filters, to stay at a line
+  SEEK_PURPOSE_REVEAL,          // to go to a line, such as a search result
+  SEEK_PURPOSE_MAX,
+};
+// The list waits to hear which row a line is. Meanwhile it asks for nothing
+// else, which would take the place of that fetch.
 struct RowsSeeking {
   LineId line;
+  SeekPurpose purpose = SEEK_PURPOSE_KEEP_PLACE;
   uint64_t ticket = 0U;    // that of the fetch of the line
-  uint64_t rowCount = 0U;  // of the new rows, so far
+  uint64_t rowCount = 0U;  // the newest count heard
+  // The rows shown are being read again: their numbers no longer hold.
+  bool stale = false;
 };
 using RowsPhase = std::variant<RowsShowing, RowsSeeking>;
 
@@ -34,8 +42,9 @@ struct RowListState {
   uint64_t rowCount = 0U;  // all rows there are, held or not
   ui::ScrollState scroll;
   std::optional<ui::TableSelection> selection;
-  ui::RowRange visible;     // the rows in view, as the table last said
-  uint64_t firstHeld = 0U;  // row number of held[0]
+  std::optional<uint64_t> jumpTo;  // a row for the table to bring into view
+  ui::RowRange visible;            // the rows in view, as the table last said
+  uint64_t firstHeld = 0U;         // row number of held[0]
   std::vector<Row> held;
   std::optional<PendingFetch> pending;  // the newest fetch sent
   uint64_t lastTicket = 0U;             // never goes back, so none is reused
