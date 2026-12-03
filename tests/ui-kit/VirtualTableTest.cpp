@@ -375,6 +375,33 @@ TEST_CASE("Dragging the thumb to the bottom reaches the last row") {
   REQUIRE(more.visible.first + more.visible.count == HUGE_COUNT + 1000U);
 }
 
+TEST_CASE("A click on a row stops following") {
+  Screen screen;
+  screen.rows.setCount(1000U);
+  screen.settle();
+  // The first click is to give the table the keys.
+  screen.clickAt(OVER_ROWS_X, 300.0F);
+  const TableResult followed = screen.press(ImGuiKey_End);
+  REQUIRE(followed.scroll.following);
+
+  const TableResult clicked = screen.clickAt(OVER_ROWS_X, 200.0F);
+  REQUIRE(!clicked.scroll.following);
+  // The click moved nothing, and rows that come now do not either.
+  REQUIRE(clicked.scroll.position.row == followed.scroll.position.row);
+  screen.rows.setCount(2000U);
+  REQUIRE(screen.settle().scroll.position.row == followed.scroll.position.row);
+}
+
+TEST_CASE("A click below the last row leaves following as it is") {
+  Screen screen;
+  screen.rows.setCount(1000U);
+  screen.settle();
+  screen.clickAt(OVER_ROWS_X, 300.0F);
+  REQUIRE(screen.press(ImGuiKey_End).scroll.following);
+  screen.rows.setCount(5U);
+  REQUIRE(screen.clickAt(OVER_ROWS_X, 500.0F).scroll.following);
+}
+
 TEST_CASE("The scrollbar keeps its range while dragged") {
   Screen screen;
   screen.rows.setCount(1000U);

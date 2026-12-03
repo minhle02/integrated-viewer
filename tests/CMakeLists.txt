@@ -209,12 +209,16 @@ add_test(NAME ui_gallery_draws_the_dialog
   COMMAND iv_ui_gallery
     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-dialog.png" dark dialog)
 
+iv_add_test(iv_ui_table_tests
+  SOURCES
+    ui-table/TableScrollTest.cpp
+    ui-table/TableSelectTest.cpp
+  DEPS iv_ui_table)
+
 iv_add_test(iv_ui_kit_tests
   SOURCES
     ui-kit/ComponentsTest.cpp
     ui-kit/FontsTest.cpp
-    ui-kit/TableScrollTest.cpp
-    ui-kit/TableSelectTest.cpp
     ui-kit/TableWheelTest.cpp
     ui-kit/TextCutTest.cpp
     ui-kit/VirtualTableTest.cpp

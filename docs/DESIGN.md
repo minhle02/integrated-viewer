@@ -103,7 +103,7 @@ flowchart TB
 | `iv_logcat_core` | regex library | I/O, threads, UI |
 | `iv_logcat_engine` | `iv_logcat_core`, `iv_ports` | UI, OS calls |
 | `iv_mvu` | nothing else | logcat, ImGui, OS calls |
-| `iv_ui_table` (planned) | nothing else | ImGui, anything logcat-specific |
+| `iv_ui_table` | nothing else | ImGui, anything logcat-specific |
 | `iv_logcat_app` | `iv_logcat_engine` public API, `iv_mvu`, `iv_ui_table` | ImGui, OS calls |
 | `iv_logcat_ui` | `iv_logcat_app`, `iv_ui_kit`, Dear ImGui | log processing |
 | `iv_ui_kit` | Dear ImGui, `iv_ui_table` | anything logcat-specific |
@@ -1025,7 +1025,7 @@ The rows on screen are fetched first, and the margin around them afterwards. A f
 
 ### 5.3.1 The table
 
-`VirtualTable` shows the log and the search results. **It holds no rows:** it asks for those in view, so its cost does not grow with the log. It is built: the arithmetic (`TableScroll`), the selection (`TableSelect`), the drawing with its own scrollbar, column dragging, cut text (`TextCut`) and highlights.
+`VirtualTable` shows the log and the search results. **It holds no rows:** it asks for those in view, so its cost does not grow with the log. It is built: the arithmetic (`TableScroll`) and the selection (`TableSelect`), both in `ui-table`, and in the kit the drawing with its own scrollbar, column dragging, cut text (`TextCut`) and highlights.
 
 ```cpp
 class TableSource {
@@ -1050,7 +1050,7 @@ class TableSource {
 - **Wheel and trackpad** are told apart by their values, since neither Dear ImGui nor SDL says which sent them (`TableWheel`): a mouse wheel gives whole numbers and scrolls 3 rows a notch, and a gesture with a fraction in it is a trackpad's and follows the fingers. This holds for macOS only.
 - What the widget remembers between frames, such as a drag, is kept by the caller in a `TableMemory`.
 - Copying is the app's job, since a selection may hold rows never fetched. It needs a request of its own in the engine, because a newer `FetchRows` replaces one still waiting. It is limited to 10,000 rows, as a fetch is. Copied text should come from memory: reading the files to copy is highly discouraged. So the app keeps the selected lines that are loaded in a buffer, as the selection grows, and ⌘C writes the buffer. It also remembers them by `LineId`, since a new filter renumbers rows. A selection can hold rows never fetched, whose text is only in the files: just those are read, at ⌘C (decided 2026-12-03).
-- **Clicking a line stops following** (decided 2026-12-03). Dragging already does; a plain click does from task 3.5.
+- **Clicking a line stops following** (decided 2026-12-03), as dragging does.
 
 ### 5.4 UI kit
 
@@ -1304,10 +1304,11 @@ modules/logcat/engine/
 | `Client`, `Transport.h` | talking to the ADB server | M4 |
 | **`modules/device`** | devices, shared between features | |
 | `AdbDeviceService` | `DeviceService` over ADB | M4 |
+| **`modules/ui-table`** | table logic without ImGui, for the kit and the app | |
+| `TableTypes.h`, `TableScroll`, `TableSelect` | a table's position and selection, and the arithmetic of both | exists |
 | **`modules/ui-kit`** | ImGui pieces not tied to logcat | |
 | `Tokens.h`, `Theme` | design tokens, and the dark and light themes | exists |
 | `Fonts`, `Icons.h` | the fonts, and the icons by name | exists |
-| `TableTypes.h`, `TableScroll`, `TableSelect` | a table's position and selection, and the arithmetic of both | exists |
 | `TableSource.h`, `TableWheel`, `Look.h` | what a table asks for, wheel movements, and what a component is drawn with | exists |
 | `VirtualTable`, `TextCut` | large table, and cutting text to a width | exists |
 | `Button`, `ToggleButton`, `SegmentedControl`, `SwatchPicker`, `Checkbox`, `TextField`, `Tooltip` | controls | exists |

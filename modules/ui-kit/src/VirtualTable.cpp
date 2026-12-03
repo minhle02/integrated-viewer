@@ -136,7 +136,8 @@ uint64_t rowAt(const ScrollPosition& i_top, const double i_height) {
   return i_top.row + static_cast<uint64_t>(std::max(0.0, below));
 }
 
-// The row under the mouse is selected, or the selection extended to it. False
+// The row under the mouse is selected, or the selection extended to it, and
+// following stops, so that rows do not move away from what was clicked. False
 // where there is no row.
 bool click(const Area& i_body, const TableExtent& i_extent,
            TableResult& o_result) {
@@ -147,6 +148,7 @@ bool click(const Area& i_body, const TableExtent& i_extent,
     return false;
   }
   o_result.selection = TableSelect::click(o_result.selection, row, io.KeyShift);
+  o_result.scroll.following = false;
   return true;
 }
 
@@ -178,7 +180,8 @@ bool scrollToward(const Area& i_body, const TableExtent& i_extent,
 void drag(const Area& i_body, const TableExtent& i_extent,
           TableResult& o_result) {
   o_result.animating = scrollToward(i_body, i_extent, o_result.scroll);
-  // Rows must not move away under a selection being made.
+  // Scrolling down to the end must not start following, which would move rows
+  // away under a selection being made.
   o_result.scroll.following = false;
   const float height = i_body.max.y - i_body.min.y;
   const float mouse = std::clamp(ImGui::GetIO().MousePos.y - i_body.min.y, 0.0F,

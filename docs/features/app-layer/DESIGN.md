@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. `modules/mvu` (section 4) is built. The rest is not.
+**Status:** approved on 2026-12-03. `modules/mvu` (section 4) and `modules/ui-table` are built, and a click stops following. The rest is not.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
