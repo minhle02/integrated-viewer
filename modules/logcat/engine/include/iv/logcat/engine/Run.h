@@ -67,6 +67,9 @@ class Run : public std::enable_shared_from_this<Run> {
   // Replaces the search with an empty one.
   void clearSearch();
 
+  // Answers with CopyReady, with rows of the log or of the search results.
+  void copy(const FetchCopy& i_request);
+
   // Like fetch, of what the search found.
   void fetchResults(const FetchRows& i_request);
 

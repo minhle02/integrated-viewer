@@ -318,5 +318,61 @@ TEST_CASE("Session reports a file that cannot be read for a fetch") {
   CHECK(loaded.fetch(FetchRows{uint64_t{0}, 3U}).rows.size() == 3U);
 }
 
+// The copy answers among the events.
+std::vector<CopyReady> copiesOf(const std::vector<Event>& i_events) {
+  std::vector<CopyReady> copies;
+  for (const Event& event : i_events) {
+    if (const auto* const copy = std::get_if<CopyReady>(&event)) {
+      copies.push_back(*copy);
+    }
+  }
+  return copies;
+}
+
+std::vector<std::string> linesOf(const std::vector<Row>& i_rows) {
+  std::vector<std::string> lines;
+  lines.reserve(i_rows.size());
+  for (const Row& row : i_rows) {
+    lines.push_back(row.line);
+  }
+  return lines;
+}
+
+TEST_CASE("Session reads the rows of a copy, whatever else is fetched") {
+  Loaded loaded;
+  SessionHarness& harness = loaded.harness();
+  const auto count = static_cast<uint32_t>(rowsOf(loaded.data()).size());
+  const std::vector<std::string> all =
+      linesOf(loaded.fetch(FetchRows{uint64_t{0}, count}).rows);
+  const size_t before = answersOf(harness.events()).size();
+
+  harness.fetch(FetchRows{uint64_t{0}, 1U});  // being read
+  harness.copy(FetchCopy{COPY_SOURCE_LOG, {{2U, 3U}, {20U, 2U}}, 5U});
+  harness.fetch(FetchRows{uint64_t{1}, 1U});  // would replace a fetch
+  harness.fetch(FetchRows{uint64_t{7}, 1U});
+  harness.runToEnd();
+
+  const std::vector<CopyReady> copies = copiesOf(harness.events());
+  REQUIRE(copies.size() == 1U);
+  CHECK(copies.front().run == 1U);
+  CHECK(copies.front().ticket == 5U);
+  CHECK(linesOf(copies.front().rows) ==
+        std::vector<std::string>{all[2], all[3], all[4], all[20], all[21]});
+  CHECK(answersOf(harness.events()).size() == before + 2U);
+}
+
+TEST_CASE("Session leaves out the rows of a copy that are not there") {
+  Loaded loaded;
+  SessionHarness& harness = loaded.harness();
+  const uint64_t count = rowsOf(loaded.data()).size();
+
+  harness.copy(FetchCopy{COPY_SOURCE_LOG, {{count - 2U, 5U}}, 1U});
+  harness.runToEnd();
+
+  const std::vector<CopyReady> copies = copiesOf(harness.events());
+  REQUIRE(copies.size() == 1U);
+  CHECK(copies.front().rows.size() == 2U);
+}
+
 }  // namespace
 }  // namespace iv::logcat

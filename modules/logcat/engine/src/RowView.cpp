@@ -22,7 +22,14 @@ std::vector<std::shared_ptr<const FilteredBlock>> RowView::blocks() const {
 
 void RowView::fetch(const FetchRows& i_request) { m_fetch = i_request; }
 
+void RowView::copy(const FetchCopy& i_request) { m_copy = i_request; }
+
 std::optional<RowJob> RowView::next(const RowGrowth i_growth) {
+  if (m_reader && m_copy) {
+    RowSelection selection = select(*m_copy);
+    m_copy.reset();
+    return RowJob{std::move(m_reader), std::move(selection)};
+  }
   if (!m_reader || !m_fetch) {
     return std::nullopt;  // rows are being read, or none are asked for
   }
@@ -36,6 +43,25 @@ std::optional<RowJob> RowView::next(const RowGrowth i_growth) {
 
 void RowView::done(std::unique_ptr<RowReader> i_reader) {
   m_reader = std::move(i_reader);
+}
+
+RowSelection RowView::select(const FetchCopy& i_request) const {
+  RowSelection selection;
+  selection.rowCount = m_rows.rowCount();
+  selection.ticket = i_request.ticket;
+  selection.forCopy = true;
+  if (!i_request.spans.empty()) {
+    selection.firstRow = i_request.spans.front().first;
+  }
+  for (const RowSpan& span : i_request.spans) {
+    const uint64_t end = std::min(span.first + span.count, selection.rowCount);
+    for (uint64_t row = span.first; row < end; ++row) {
+      if (auto location = m_rows.find(row)) {
+        selection.locations.push_back(std::move(*location));
+      }
+    }
+  }
+  return selection;
 }
 
 std::optional<RowSelection> RowView::select(const FetchRows& i_request,

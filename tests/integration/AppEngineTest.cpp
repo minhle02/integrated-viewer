@@ -37,12 +37,17 @@ namespace {
 class Chooser final : public Host {
  public:
   void chooseFiles(FilesDone i_done) override { i_done(m_paths); }
+  void setClipboard(const std::string& i_text) override {
+    m_clipboard = i_text;
+  }
   void willChoose(std::vector<std::filesystem::path> i_paths) {
     m_paths = std::move(i_paths);
   }
+  const std::string& clipboard() const { return m_clipboard; }
 
  private:
   std::vector<std::filesystem::path> m_paths;
+  std::string m_clipboard;
 };
 
 class Viewer {
@@ -103,6 +108,7 @@ class Viewer {
   }
 
   const AppState& state() const { return m_runtime.state(); }
+  const std::string& clipboard() const { return m_chooser.clipboard(); }
 
  private:
   std::counting_semaphore<> m_wake{0};
@@ -316,6 +322,50 @@ TEST_CASE("App: a search lists its lines, and a pressed one is shown") {
   REQUIRE(std::holds_alternative<SearchIdle>(viewer.state().search.phase));
   REQUIRE(searchFor(viewer, "line 1[0-9]$"));
   REQUIRE(viewer.state().search.results.rowCount == 5U);
+}
+
+// Lines of the log file, one after another.
+struct Lines {
+  uint32_t first = 0U;
+  uint32_t last = 0U;
+};
+
+// Those lines as the file has them.
+std::string written(const Lines& i_lines) {
+  std::string text;
+  for (uint32_t line = i_lines.first; line <= i_lines.last; ++line) {
+    text += std::format("{}11-29 09:21:04.103  1  2 D {}: line {}",
+                        text.empty() ? "" : "\n",
+                        line % 2U == 0U ? "Even" : "Odd", line);
+  }
+  return text;
+}
+
+TEST_CASE("App: a selection is copied, also lines that were never shown") {
+  const NumberedLog log(20'000U);
+  Viewer viewer;
+  viewer.open({log.path()});
+  REQUIRE(viewer.waitForLoad());
+  viewer.send(RowsReported{{{0U, 0.0}, false}, {0U, 40U}, {}});
+  REQUIRE(viewer.waitFor(
+      [](const AppState& i_state) { return isAt(i_state, {10U, 10U}); }));
+  // From a row on screen to one 3000 rows down, which Shift-click reaches.
+  viewer.send(RowsReported{
+      {{3000U, 0.0}, false}, {3000U, 40U}, ui::TableSelection{10U, 3010U}});
+  viewer.send(RowsCopyPressed{{10U, 3001U}});
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return std::holds_alternative<CopyDone>(i_state.copy.phase);
+  }));
+  REQUIRE(viewer.clipboard() == written({10U, 3010U}));
+
+  // The same of search results.
+  REQUIRE(searchFor(viewer, "line 150[0-9][0-9]$"));
+  viewer.send(SearchRows{RowsCopyPressed{{5U, 3U}}});
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    const auto* const done = std::get_if<CopyDone>(&i_state.copy.phase);
+    return done != nullptr && done->lineCount == 3U;
+  }));
+  REQUIRE(viewer.clipboard() == written({15'005U, 15'007U}));
 }
 
 }  // namespace

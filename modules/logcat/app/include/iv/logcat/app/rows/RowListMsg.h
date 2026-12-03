@@ -35,10 +35,15 @@ struct RowsReload {};
 struct RowsReveal {
   LineId line;
 };
+// The user copies these rows, which are the selected ones.
+struct RowsCopyPressed {
+  ui::RowRange rows;
+};
 // These rows are gone: other files, or none.
 struct RowsClear {};
 
-using RowListMsg = std::variant<RowsReported, RowsCounted, RowsArrived,
-                                RowsReload, RowsReveal, RowsClear>;
+using RowListMsg =
+    std::variant<RowsReported, RowsCounted, RowsArrived, RowsReload, RowsReveal,
+                 RowsCopyPressed, RowsClear>;
 
 }  // namespace iv::logcat

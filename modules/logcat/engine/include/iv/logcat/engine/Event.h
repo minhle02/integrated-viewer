@@ -79,6 +79,14 @@ struct ResultsReady {
   uint64_t ticket = 0U;  // that of the fetch answered
 };
 
+// The answer to FetchCopy: the rows of its spans, one after another. There are
+// fewer if some are not there, or could not be read.
+struct CopyReady {
+  uint64_t run = 0U;
+  uint64_t ticket = 0U;
+  std::vector<Row> rows;
+};
+
 // Without a file, the search has stopped. With one, it goes on with the others.
 struct SearchError {
   uint64_t run = 0U;
@@ -87,8 +95,9 @@ struct SearchError {
   base::Error error;
 };
 
-using Event = std::variant<LoadProgress, RowCountChanged, RowsReady,
-                           LoadFinished, EngineError, SearchProgress,
-                           SearchFinished, ResultsReady, SearchError>;
+using Event =
+    std::variant<LoadProgress, RowCountChanged, RowsReady, LoadFinished,
+                 EngineError, SearchProgress, SearchFinished, ResultsReady,
+                 SearchError, CopyReady>;
 
 }  // namespace iv::logcat

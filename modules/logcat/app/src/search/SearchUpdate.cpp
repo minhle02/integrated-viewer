@@ -8,6 +8,7 @@
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/rows/RowListUpdate.h"
 #include "iv/mvu/Compose.h"
+#include "iv/mvu/Overloaded.h"
 
 namespace iv::logcat {
 namespace {
@@ -17,11 +18,15 @@ using Outs = std::vector<SearchOut>;
 void toResults(const RowListMsg& i_msg, SearchState& o_state, Outs& o_out) {
   for (const RowListOut& out :
        mvu::Compose::child<RowListUpdate>(o_state.results, i_msg)) {
-    std::visit(
-        [&o_out](const RowsWanted& i_wanted) {
-          o_out.emplace_back(SearchRowsWanted{i_wanted});
-        },
-        out);
+    std::visit(mvu::Overloaded{
+                   [&o_out](const RowsWanted& i_wanted) {
+                     o_out.emplace_back(SearchRowsWanted{i_wanted});
+                   },
+                   [&o_out](const RowsCopy& i_copy) {
+                     o_out.emplace_back(SearchCopyWanted{i_copy});
+                   },
+               },
+               out);
   }
 }
 
@@ -31,6 +36,7 @@ void clearFound(SearchState& o_state, Outs& o_out) {
   o_state.rowsSearched = 0U;
   o_state.problems.clear();
   toResults(RowsClear{}, o_state, o_out);
+  o_out.emplace_back(SearchResultsDropped{});
 }
 
 bool isIdle(const SearchState& i_state) {

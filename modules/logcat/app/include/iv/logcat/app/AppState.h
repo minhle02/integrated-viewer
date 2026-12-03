@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "iv/logcat/app/copy/CopyState.h"
 #include "iv/logcat/app/files/FilesState.h"
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/log/LogState.h"
@@ -15,6 +16,7 @@ struct AppState {
   FiltersState filters;
   LogState log;
   SearchState search;
+  CopyState copy;
   // The number of the newest load asked for or heard of. The engine numbers its
   // loads from 1, one for each request that starts one, so the app knows a
   // load's number as it asks for it, and drops what is left of earlier loads.

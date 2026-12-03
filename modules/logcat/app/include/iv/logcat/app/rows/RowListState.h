@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -42,6 +44,8 @@ struct RowListState {
   uint64_t rowCount = 0U;  // all rows there are, held or not
   ui::ScrollState scroll;
   std::optional<ui::TableSelection> selection;
+  // The selected lines seen so far, by row. See SelectedLines.
+  std::map<uint64_t, std::string> picked;
   std::optional<uint64_t> jumpTo;  // a row for the table to bring into view
   ui::RowRange visible;            // the rows in view, as the table last said
   uint64_t firstHeld = 0U;         // row number of held[0]

@@ -22,6 +22,7 @@ struct RowSelection {
   std::optional<uint64_t> anchorRow;   // row of the line asked for, if one was
   std::vector<RowLocation> locations;  // one per row, in row order
   uint64_t ticket = 0U;                // that of the fetch answered
+  bool forCopy = false;                // the fetch was a FetchCopy
 };
 
 // The rows read. After an error, they are those before it.

@@ -80,6 +80,13 @@ class SessionHarness {
     handleMessages();
   }
 
+  void copy(const FetchCopy& i_request) {
+    const auto posted = m_input.post(i_request);
+    REQUIRE(posted.has_value());
+    allowSearchTasks();  // one more row read
+    handleMessages();
+  }
+
   void setFilters(const FilterSet& i_filters) {
     const auto posted = m_input.post(SetFilters{i_filters});
     REQUIRE(posted.has_value());

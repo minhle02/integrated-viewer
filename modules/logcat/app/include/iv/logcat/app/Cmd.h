@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <variant>
 
 #include "iv/logcat/app/RequestOrigin.h"
@@ -18,7 +19,10 @@ struct PostRequest {
 };
 // Let the user choose files.
 struct ChooseFiles {};
+struct SetClipboard {
+  std::string text;
+};
 
-using Cmd = std::variant<PostRequest, ChooseFiles>;
+using Cmd = std::variant<PostRequest, ChooseFiles, SetClipboard>;
 
 }  // namespace iv::logcat

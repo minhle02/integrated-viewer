@@ -33,6 +33,9 @@ void LogcatEffects::run(const Cmd& i_cmd,
                 i_post.origin, i_post.startsLoad && posted.has_value(),
                 std::move(error)});
           },
+          [this](const SetClipboard& i_clipboard) {
+            m_host.setClipboard(i_clipboard.text);
+          },
           [this, &i_dispatch](const ChooseFiles&) {
             m_host.chooseFiles([files = i_dispatch.child<ToFiles>()](
                                    std::vector<std::filesystem::path> i_paths) {

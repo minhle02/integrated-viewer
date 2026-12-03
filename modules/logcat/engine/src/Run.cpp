@@ -55,6 +55,15 @@ void Run::fail(base::Error i_error) {
   fetchNext();  // a fetch may be waiting for a line that will not come
 }
 
+void Run::copy(const FetchCopy& i_request) {
+  if (i_request.from == COPY_SOURCE_RESULTS) {
+    m_search->copy(i_request);
+    return;
+  }
+  m_view.copy(i_request);
+  fetchNext();
+}
+
 void Run::fetch(const FetchRows& i_request) {
   m_view.fetch(i_request);
   fetchNext();
@@ -124,9 +133,14 @@ void Run::on(RowsRead i_result) {
     m_events->publish(EngineError{m_number, batch.error->fileIndex,
                                   std::move(batch.error->error)});
   }
-  m_events->publish(RowsReady{m_number, selection.firstRow, selection.rowCount,
-                              selection.anchorRow, std::move(batch.rows),
-                              selection.ticket});
+  if (selection.forCopy) {
+    m_events->publish(
+        CopyReady{m_number, selection.ticket, std::move(batch.rows)});
+  } else {
+    m_events->publish(RowsReady{m_number, selection.firstRow,
+                                selection.rowCount, selection.anchorRow,
+                                std::move(batch.rows), selection.ticket});
+  }
   fetchNext();
 }
 

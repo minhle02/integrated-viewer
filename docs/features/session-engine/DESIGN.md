@@ -461,6 +461,7 @@ void Run::fetchNext() {
 | Line that never appears | the last page, once loading ends |
 | A file that can no longer be read | `EngineError`, and the rows before the failure |
 | More than 10,000 rows, or none | rejected by `InputManager` |
+| `FetchCopy` | the rows of its stretches, in order, read before a waiting fetch. It never waits: rows not there are left out |
 
 ### 5.4 Threads and shutdown
 

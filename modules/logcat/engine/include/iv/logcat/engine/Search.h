@@ -67,6 +67,9 @@ class Search : public std::enable_shared_from_this<Search> {
   // Answers with ResultsReady, as Run::fetch does for the log.
   void fetch(const FetchRows& i_request);
 
+  // Answers with CopyReady, as Run::copy does for the log.
+  void copy(const FetchCopy& i_request);
+
   void on(SearchBlockRead i_result);
   void on(SearchReadFailed i_result);
   void on(BlockSearched i_result);

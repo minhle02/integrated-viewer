@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -53,6 +54,7 @@ RowsArrived rowsFrom(const uint64_t i_ticket, const ui::RowRange& i_range,
   for (size_t index = 0U; index < rows.size(); ++index) {
     rows[index].lineNumber = i_range.first + index;
     rows[index].id = {0U, i_range.first + index};
+    rows[index].line = std::to_string(i_range.first + index);
   }
   return {i_ticket, i_range.first, i_rowCount, rows};
 }
@@ -375,6 +377,74 @@ TEST_CASE("A reveal during a reload waits for the new rows") {
   apply(state, found(wanted, 40U, 900U));
   REQUIRE(cursorOf(state) == 40U);
   REQUIRE(state.rowCount == 900U);
+}
+
+// A report of a screen from i_view with these rows selected.
+RowsReported selecting(const uint64_t i_view,
+                       const ui::TableSelection& i_selection) {
+  RowsReported report = at(i_view);
+  report.selection = i_selection;
+  return report;
+}
+
+// What copying a range of rows asks of the parent.
+RowsCopy copyOf(RowListState& o_state, const ui::RowRange& i_rows) {
+  const auto out =
+      mvu::Compose::child<RowListUpdate>(o_state, RowsCopyPressed{i_rows});
+  REQUIRE(out.size() == 1U);
+  return std::get<RowsCopy>(out.front());
+}
+
+TEST_CASE("Selected lines are kept as they are seen, while they stay so") {
+  RowListState state = settled();  // holds rows 0 to 79
+  apply(state, selecting(0U, {10U, 12U}));
+  REQUIRE(state.picked.size() == 3U);
+  REQUIRE(state.picked.at(11U) == "11");
+
+  // Scrolled far away, the lines are still there.
+  const RowsWanted far = asks(state, selecting(50'000U, {10U, 12U}));
+  apply(state, answer(far));
+  REQUIRE(state.picked.size() == 3U);
+
+  apply(state, selecting(50'000U, {11U, 11U}));
+  REQUIRE(state.picked.size() == 1U);
+  apply(state, at(50'000U));
+  REQUIRE(state.picked.empty());
+}
+
+TEST_CASE("A copy has the lines kept, and says which rows it lacks") {
+  RowListState state = settled();
+  apply(state, selecting(0U, {10U, 12U}));
+  // The selection is extended to a row far off, as Shift-click does.
+  const RowsWanted far = asks(state, selecting(5000U, {10U, 5020U}));
+  apply(state, answer(far));
+
+  const RowsCopy copy = copyOf(state, {10U, 5011U});
+  REQUIRE(!copy.cut);
+  // Rows 10 to 79 were held, and the screen at 5000.
+  REQUIRE(copy.lines.size() == 70U + 21U);
+  REQUIRE(copy.missing.size() == 1U);
+  REQUIRE(copy.missing[0].first == 80U);
+  REQUIRE(copy.missing[0].count == 5000U - 80U);
+}
+
+TEST_CASE("A copy takes ten thousand rows at most") {
+  RowListState state = settled();
+  apply(state, selecting(0U, {0U, 25'000U}));
+  const RowsCopy copy = copyOf(state, {0U, 25'001U});
+  REQUIRE(copy.cut);
+  uint64_t rows = copy.lines.size();
+  for (const RowSpan& span : copy.missing) {
+    rows += span.count;
+  }
+  REQUIRE(rows == 10'000U);
+}
+
+TEST_CASE("Nothing is copied while the rows are being read again") {
+  RowListState state = at500();
+  asks(state, RowsReload{});
+  REQUIRE(state.picked.empty());
+  REQUIRE(!apply(state, RowsCopyPressed{{500U, 3U}}).has_value());
 }
 
 }  // namespace

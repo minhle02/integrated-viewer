@@ -99,6 +99,22 @@ TEST_CASE("InputManager checks searches and result fetches") {
   CHECK(waitingIn(looper).size() == 3U);
 }
 
+TEST_CASE("InputManager checks the rows of a copy") {
+  Looper looper;
+  InputManager input(looper);
+  const auto copy = [&input](std::vector<RowSpan> i_spans) {
+    return input.post(FetchCopy{COPY_SOURCE_LOG, std::move(i_spans), 1U})
+        .has_value();
+  };
+  CHECK(copy({{0U, 10000U}}));
+  CHECK(copy({{0U, 5U}, {5U, 1U}, {90U, 4000U}}));
+  CHECK_FALSE(copy({}));
+  CHECK_FALSE(copy({{3U, 0U}}));
+  CHECK_FALSE(copy({{0U, 5U}, {4U, 1U}}));           // one over another
+  CHECK_FALSE(copy({{9U, 1U}, {2U, 1U}}));           // out of order
+  CHECK_FALSE(copy({{0U, 6000U}, {9000U, 4001U}}));  // too many
+}
+
 TEST_CASE("InputManager counts a pid or tid pattern as a condition") {
   Looper looper;
   InputManager input(looper);

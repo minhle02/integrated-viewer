@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. Built: the runtime (section 4), `ui-table`, and the files, filters, log, search and rows features with the root that joins them. Not built: copying, bookmarks and devices, and any view.
+**Status:** approved on 2026-12-03. The runtime (section 4), `ui-table` and the app layer of task 3.5 are built: files, filters, log, search, copy and rows, with the root that joins them. Not built: bookmarks, devices, and any view.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
@@ -365,9 +365,11 @@ class Runtime {
 | log | a rows list, the line for the detail panel | those of rows | built |
 | filters | the user's filters, the quick filters, the set the engine has | Editing, Applying, Rejected | built |
 | search | pattern, progress, a rows list of results | Idle, Starting, Running, Done, Stopped | built |
-| copy | text of selected lines, the copy being collected | Idle, Collecting | 3.5 |
+| copy | the copy being collected | Idle, Collecting, Done, Incomplete | built |
 | bookmarks | lines and a copy of their text | none: a plain list | M5 |
 | device | devices, the chosen one, the stream | Idle, Starting, Running, Stopping, Failed | M4 |
+
+The text of the selected lines is kept by each rows list, which has both the selection and the rows held (`SelectedLines`). A copy takes what is there; the copy feature fetches the rest in one request, and fills the clipboard when it arrives.
 
 ```mermaid
 stateDiagram-v2
@@ -536,11 +538,10 @@ struct ToFiles   { FilesMsg msg; };
 struct ToFilters { FiltersMsg msg; };
 struct ToLog     { LogMsg msg; };
 struct ToSearch  { SearchMsg msg; };
-struct ToCopy    { CopyMsg msg; };
 struct EngineEvent    { Event event; };
 struct RequestReplied { RequestOrigin origin; bool startedLoad;
                         std::optional<RequestError> error; };
-using AppMsg = std::variant<ToFiles, ToFilters, ToLog, ToSearch, ToCopy,
+using AppMsg = std::variant<ToFiles, ToFilters, ToLog, ToSearch,
                             EngineEvent, RequestReplied>;
 
 // app/Cmd.h
@@ -576,7 +577,8 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
             // Drops events of a run older than i_state.run.
             onEngine(i_event.event, i_state, cmds);
           },
-          // ToFiles, ToSearch, ToCopy likewise
+          // ToFiles and ToSearch likewise. Copy has no view of its own: the
+          // lists hand it what to copy.
           [&](const RequestReplied& i_reply) {
             // A load started: count it, files Reloading, log RowsReload.
             onReply(i_reply, i_state, cmds);
@@ -642,7 +644,7 @@ while (window->frame([&] {
 | Where | Change | Why it is needed |
 |---|---|---|
 | engine (built) | `FetchRows` and `FetchResults` carry a ticket, which their answers repeat | the answer to a jump cannot otherwise be told from an older answer still on its way |
-| engine | a request for the lines to copy | a newer `FetchRows` replaces one still waiting |
+| engine (built) | `FetchCopy`, answered by `CopyReady`: several stretches of rows at once | a newer `FetchRows` replaces one still waiting |
 | engine (M5) | which of a list of lines are shown | to disable the bookmarks of hidden lines |
 | new `modules/ui-table` | `TableTypes`, `TableScroll`, `TableSelect` move there from the UI kit | the app holds these types and must not depend on the kit |
 | new `modules/mvu` | section 4 | |

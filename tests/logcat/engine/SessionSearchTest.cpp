@@ -426,5 +426,28 @@ TEST_CASE("Session ends a search whose pattern cannot be compiled") {
   CHECK(outcomeOf(harness.events(), 1U).errors.empty());
 }
 
+TEST_CASE("Session reads the rows of a copy of the search results") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+  harness.search("3$");
+  harness.runToEnd();
+  const std::vector<Row> found = everyResult(harness, {1U, 1U}).rows;
+  REQUIRE(found.size() > 3U);
+
+  harness.copy(FetchCopy{COPY_SOURCE_RESULTS, {{0U, 1U}, {2U, 2U}}, 8U});
+  harness.runToEnd();
+
+  const auto* const copy = std::get_if<CopyReady>(&harness.events().back());
+  REQUIRE(copy != nullptr);
+  CHECK(copy->ticket == 8U);
+  REQUIRE(copy->rows.size() == 3U);
+  CHECK(copy->rows[0].line == found[0].line);
+  CHECK(copy->rows[1].line == found[2].line);
+  CHECK(copy->rows[2].line == found[3].line);
+}
+
 }  // namespace
 }  // namespace iv::logcat

@@ -17,6 +17,20 @@ bool isFetchCount(const uint32_t i_count) {
   return i_count > 0U && i_count <= MAX_FETCH_COUNT;
 }
 
+// Spans in row order, none over another, with a fetch's worth of rows at most.
+bool areCopySpans(const std::vector<RowSpan>& i_spans) {
+  uint64_t rows = 0U;
+  uint64_t end = 0U;
+  for (const RowSpan& span : i_spans) {
+    if (span.count == 0U || span.count > MAX_FETCH_COUNT || span.first < end) {
+      return false;
+    }
+    end = span.first + span.count;
+    rows += span.count;
+  }
+  return rows > 0U && rows <= MAX_FETCH_COUNT;
+}
+
 }  // namespace
 
 InputManager::InputManager(Looper& i_looper) : m_looper(i_looper) {}
@@ -34,6 +48,13 @@ std::expected<void, RequestError> InputManager::post(Request i_request) {
     return std::unexpected(RequestError{
         std::nullopt,
         {base::ERROR_CODE_INVALID_ARGUMENT, "a fetch is 1 to 10000 rows"}});
+  }
+  if (const auto* const copy = std::get_if<FetchCopy>(&i_request);
+      copy != nullptr && !areCopySpans(copy->spans)) {
+    return std::unexpected(
+        RequestError{std::nullopt,
+                     {base::ERROR_CODE_INVALID_ARGUMENT,
+                      "a copy is 1 to 10000 rows, in order"}});
   }
   if (const auto* const search = std::get_if<StartSearch>(&i_request)) {
     if (search->pattern.pattern.empty()) {

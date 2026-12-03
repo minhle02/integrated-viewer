@@ -53,6 +53,11 @@ void Search::fail(base::Error i_error) {
   fetchNext();  // a fetch may be waiting for a line that will not come
 }
 
+void Search::copy(const FetchCopy& i_request) {
+  m_view.copy(i_request);
+  fetchNext();
+}
+
 void Search::fetch(const FetchRows& i_request) {
   m_view.fetch(i_request);
   fetchNext();
@@ -96,9 +101,14 @@ void Search::on(ResultsRead i_result) {
                                   batch.error->fileIndex,
                                   std::move(batch.error->error)});
   }
-  m_events->publish(ResultsReady{m_plan.run, m_plan.search, selection.firstRow,
-                                 selection.rowCount, selection.anchorRow,
-                                 std::move(batch.rows), selection.ticket});
+  if (selection.forCopy) {
+    m_events->publish(
+        CopyReady{m_plan.run, selection.ticket, std::move(batch.rows)});
+  } else {
+    m_events->publish(ResultsReady{
+        m_plan.run, m_plan.search, selection.firstRow, selection.rowCount,
+        selection.anchorRow, std::move(batch.rows), selection.ticket});
+  }
   fetchNext();
 }
 

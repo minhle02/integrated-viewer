@@ -875,6 +875,7 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 |---|---|
 | `OpenFiles` (ordered paths) | `RowCountChanged`, `LoadProgress`, `LoadFinished` |
 | `FetchRows` (first row or line, count, ticket) | `RowsReady`, with the same ticket |
+| `FetchCopy` (log or results, stretches of rows, ticket) | `CopyReady`, with the rows in order. A `FetchRows` does not replace it |
 | `CloseSession` | `RowCountChanged` (0) |
 | `SetFilters` (a filter set) | as for `OpenFiles`, if something is open |
 | any of them, on failure | `EngineError` |
@@ -1049,7 +1050,7 @@ class TableSource {
 - The scrollbar's range is frozen while it is dragged. Dragging the thumb to the bottom goes to the newest row, and pressing the track brings the thumb there.
 - **Wheel and trackpad** are told apart by their values, since neither Dear ImGui nor SDL says which sent them (`TableWheel`): a mouse wheel gives whole numbers and scrolls 3 rows a notch, and a gesture with a fraction in it is a trackpad's and follows the fingers. This holds for macOS only.
 - What the widget remembers between frames, such as a drag, is kept by the caller in a `TableMemory`.
-- Copying is the app's job, since a selection may hold rows never fetched. It needs a request of its own in the engine, because a newer `FetchRows` replaces one still waiting. It is limited to 10,000 rows, as a fetch is. Copied text should come from memory: reading the files to copy is highly discouraged. So the app keeps the selected lines that are loaded in a buffer, as the selection grows, and ⌘C writes the buffer. It also remembers them by `LineId`, since a new filter renumbers rows. A selection can hold rows never fetched, whose text is only in the files: just those are read, at ⌘C (decided 2026-12-03).
+- Copying is the app's job, since a selection may hold rows never fetched. Reading the files to copy is highly discouraged, so each list keeps the text of the selected lines it has held, as the selection grows. At ⌘C only the lines never held are read, all in one `FetchCopy`, which a newer `FetchRows` does not replace. A copy is limited to 10,000 rows: of a longer selection the first 10,000 are copied. If some cannot be read, nothing is copied. A new filter or file list clears the selection and the lines kept with it.
 - **Clicking a line stops following** (decided 2026-12-03), as dragging does.
 
 ### 5.4 UI kit
@@ -1352,7 +1353,7 @@ modules/logcat/engine/
 | `log/` | the log's rows, and the selected line | exists |
 | `filters/` | the user's filters, applying them, and a row's color | exists |
 | `search/` | entering a pattern, following the search, its list of results | exists |
-| `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
+| `copy/` | putting selected lines on the clipboard | exists |
 | **`modules/logcat/ui`** | ImGui views | |
 | `LogView` | log table | M3 |
 | `FilterPanel`, `SearchPanel`, `FileListPanel` | filters, results, load order | M3 |

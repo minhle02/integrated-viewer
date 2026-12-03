@@ -66,6 +66,8 @@ void Session::handleRequest(Request i_request) {
     m_run->search(search->pattern);
   } else if (std::holds_alternative<ClearSearch>(i_request)) {
     m_run->clearSearch();
+  } else if (const auto* const copy = std::get_if<FetchCopy>(&i_request)) {
+    m_run->copy(*copy);
   } else if (const auto* const results =
                  std::get_if<FetchResults>(&i_request)) {
     m_run->fetchResults(

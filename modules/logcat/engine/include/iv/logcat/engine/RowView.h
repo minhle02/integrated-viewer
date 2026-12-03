@@ -48,6 +48,9 @@ class RowView {
   // It replaces a fetch that is still waiting.
   void fetch(const FetchRows& i_request);
 
+  // It replaces a copy that is still waiting, and is read before the fetch.
+  void copy(const FetchCopy& i_request);
+
   // What to read now. Nothing if rows are being read, none are asked for, or
   // the line asked for may still be added.
   std::optional<RowJob> next(const RowGrowth i_growth);
@@ -56,6 +59,9 @@ class RowView {
   void done(std::unique_ptr<RowReader> i_reader);
 
  private:
+  // The rows of a copy. It never waits: rows not there are left out.
+  RowSelection select(const FetchCopy& i_request) const;
+
   // The rows that answer i_request, or nothing if it has to wait for them.
   std::optional<RowSelection> select(const FetchRows& i_request,
                                      const RowGrowth i_growth) const;
@@ -64,6 +70,7 @@ class RowView {
   // Null while a job has it.
   std::unique_ptr<RowReader> m_reader;
   std::optional<FetchRows> m_fetch;  // not yet part of a job
+  std::optional<FetchCopy> m_copy;   // not yet part of a job
 };
 
 }  // namespace iv::logcat

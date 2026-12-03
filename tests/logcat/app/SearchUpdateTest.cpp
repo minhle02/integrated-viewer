@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <optional>
@@ -18,6 +19,14 @@ std::vector<SearchOut> apply(SearchState& o_state, const SearchMsg& i_msg) {
 template <class T>
 const T* only(const std::vector<SearchOut>& i_out) {
   return i_out.size() == 1U ? std::get_if<T>(&i_out.front()) : nullptr;
+}
+
+// Whether something of a kind is among what is asked.
+template <class T>
+bool asksFor(const std::vector<SearchOut>& i_out) {
+  return std::ranges::any_of(i_out, [](const SearchOut& i_one) {
+    return std::holds_alternative<T>(i_one);
+  });
 }
 
 template <class Phase>
@@ -131,7 +140,9 @@ TEST_CASE("A pressed result opens its line, if the result is held") {
 TEST_CASE("Clearing cancels the search, and a reset only forgets it") {
   SearchState state = withResults();
   const auto out = apply(state, SearchClearPressed{});
-  REQUIRE(only<SearchCancelled>(out) != nullptr);
+  REQUIRE(asksFor<SearchCancelled>(out));
+  // What was being copied from the results goes with them.
+  REQUIRE(asksFor<SearchResultsDropped>(out));
   REQUIRE(is<SearchIdle>(state));
   REQUIRE(state.results.rowCount == 0U);
   REQUIRE(state.entered.pattern == "boom");
@@ -139,7 +150,8 @@ TEST_CASE("Clearing cancels the search, and a reset only forgets it") {
 
   state = withResults();
   apply(state, SearchPressed{});
-  REQUIRE(apply(state, SearchReset{}).empty());
+  const auto reset = apply(state, SearchReset{});
+  REQUIRE(only<SearchResultsDropped>(reset) != nullptr);
   REQUIRE(is<SearchIdle>(state));
   // The answer to what the reset dropped changes nothing.
   apply(state, SearchReplied{});

@@ -63,6 +63,7 @@ target_compile_definitions(iv_integration_tests
 iv_add_test(iv_logcat_app_tests
   SOURCES
     logcat/app/AppUpdateTest.cpp
+    logcat/app/CopyUpdateTest.cpp
     logcat/app/FilesUpdateTest.cpp
     logcat/app/FiltersUpdateTest.cpp
     logcat/app/LogUpdateTest.cpp

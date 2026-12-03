@@ -267,6 +267,36 @@ TEST_CASE("A pressed result has the log look for its line") {
   REQUIRE(std::get<LineId>(jump->start).line == 321U);
 }
 
+TEST_CASE("Copying reads what is lacking, and then fills the clipboard") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  const auto cmds = apply(state, ToLog{RowsCopyPressed{{3U, 2U}}});
+  const auto* const fetch = posted<FetchCopy>(cmds);
+  REQUIRE(fetch != nullptr);
+  REQUIRE(fetch->from == COPY_SOURCE_LOG);
+  REQUIRE(fetch->spans.size() == 1U);
+
+  std::vector<Row> rows(2U);
+  rows[0].line = "c";
+  rows[1].line = "d";
+  const auto done =
+      apply(state, EngineEvent{CopyReady{1U, fetch->ticket, rows}});
+  REQUIRE(done.size() == 1U);
+  const auto* const clipboard = std::get_if<SetClipboard>(&done.front());
+  REQUIRE(clipboard != nullptr);
+  REQUIRE(clipboard->text == "c\nd");
+}
+
+TEST_CASE("Opening other files drops a copy being collected") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, ToLog{RowsCopyPressed{{3U, 2U}}});
+  open(state);
+  REQUIRE(std::holds_alternative<CopyIdle>(state.copy.phase));
+}
+
 TEST_CASE("A message that does not fit does nothing") {
   AppState state;
   REQUIRE(apply(state, ToFiles{FilesOpenPressed{}}).empty());

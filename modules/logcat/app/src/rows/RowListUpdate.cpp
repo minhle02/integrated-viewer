@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "iv/logcat/app/rows/RowList.h"
+#include "iv/logcat/app/rows/SelectedLines.h"
 
 namespace iv::logcat {
 namespace {
@@ -270,6 +271,14 @@ void on(const RowsReveal& i_msg, RowListState& o_state, Outs& o_out) {
   seek(i_msg.line, SEEK_PURPOSE_REVEAL, stale, rowCount, o_state, o_out);
 }
 
+void on(const RowsCopyPressed& i_msg, RowListState& o_state, Outs& o_out) {
+  // While the rows are being read again, their numbers are not to be trusted.
+  const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase);
+  if (sought == nullptr || !sought->stale) {
+    o_out.emplace_back(SelectedLines::gather(o_state, i_msg.rows));
+  }
+}
+
 void on(const RowsClear&, RowListState& o_state, Outs&) {
   const uint64_t lastTicket = o_state.lastTicket;
   o_state = RowListState{};
@@ -283,6 +292,7 @@ mvu::Step<RowListState, RowListOut> RowListUpdate::apply(
   Outs out;
   std::visit([&i_state, &out](const auto& i_one) { on(i_one, i_state, out); },
              i_msg);
+  SelectedLines::keep(i_state);
   // Kept up with, so that a reload knows where the user was.
   if (std::holds_alternative<RowsShowing>(i_state.phase)) {
     if (const Row* const top =

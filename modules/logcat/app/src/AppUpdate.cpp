@@ -5,6 +5,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/copy/CopyUpdate.h"
 #include "iv/logcat/app/files/FilesUpdate.h"
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
@@ -15,6 +16,7 @@
 
 namespace iv::logcat {
 
+static_assert(mvu::Feature<CopyUpdate>);
 static_assert(mvu::Feature<FilesUpdate>);
 static_assert(mvu::Feature<FiltersUpdate>);
 static_assert(mvu::Feature<LogUpdate>);
@@ -25,18 +27,43 @@ namespace {
 
 using Cmds = std::vector<Cmd>;
 
-void onLog(const LogOut& i_out, Cmds& o_cmds) {
-  std::visit(
-      [&o_cmds](const RowsWanted& i_wanted) {
-        o_cmds.emplace_back(PostRequest{
-            FetchRows{i_wanted.start, i_wanted.count, i_wanted.ticket}});
-      },
-      i_out);
+void toCopy(const CopyMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const CopyOut& out :
+       mvu::Compose::child<CopyUpdate>(o_state.copy, i_msg)) {
+    std::visit(mvu::Overloaded{
+                   [&o_cmds](const CopyRowsWanted& i_wanted) {
+                     o_cmds.emplace_back(PostRequest{i_wanted.fetch});
+                   },
+                   [&o_cmds](const CopyTextReady& i_ready) {
+                     o_cmds.emplace_back(SetClipboard{i_ready.text});
+                   },
+               },
+               out);
+  }
+}
+
+void startCopy(const CopySource i_from, const RowsCopy& i_copy,
+               AppState& o_state, Cmds& o_cmds) {
+  toCopy(CopyStarted{i_from, i_copy.lines, i_copy.missing, i_copy.cut}, o_state,
+         o_cmds);
+}
+
+void onLog(const LogOut& i_out, AppState& o_state, Cmds& o_cmds) {
+  std::visit(mvu::Overloaded{
+                 [&o_cmds](const RowsWanted& i_wanted) {
+                   o_cmds.emplace_back(PostRequest{FetchRows{
+                       i_wanted.start, i_wanted.count, i_wanted.ticket}});
+                 },
+                 [&o_state, &o_cmds](const RowsCopy& i_copy) {
+                   startCopy(COPY_SOURCE_LOG, i_copy, o_state, o_cmds);
+                 },
+             },
+             i_out);
 }
 
 void toLog(const LogMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   for (const LogOut& out : mvu::Compose::child<LogUpdate>(o_state.log, i_msg)) {
-    onLog(out, o_cmds);
+    onLog(out, o_state, o_cmds);
   }
 }
 
@@ -57,6 +84,13 @@ void onSearch(const SearchOut& i_out, AppState& o_state, Cmds& o_cmds) {
                 FetchResults{i_wanted.wanted.start, i_wanted.wanted.count,
                              i_wanted.wanted.ticket}});
           },
+          [&o_state, &o_cmds](const SearchCopyWanted& i_wanted) {
+            startCopy(COPY_SOURCE_RESULTS, i_wanted.copy, o_state, o_cmds);
+          },
+          // What was being copied from them will not be answered.
+          [&o_state, &o_cmds](const SearchResultsDropped&) {
+            toCopy(CopyDropped{COPY_SOURCE_RESULTS}, o_state, o_cmds);
+          },
           [&o_state, &o_cmds](const SearchResultOpened& i_opened) {
             toLog(RowsReveal{i_opened.line}, o_state, o_cmds);
           },
@@ -76,6 +110,7 @@ void newLoad(AppState& o_state, Cmds& o_cmds) {
   ++o_state.run;
   o_state.searchNumber = 0U;
   toSearch(SearchReset{}, o_state, o_cmds);
+  toCopy(CopyDropped{COPY_SOURCE_LOG}, o_state, o_cmds);
 }
 
 // Each request that starts a load is counted here, as the engine will count it.
@@ -182,6 +217,9 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
                 RowsArrived{i_ready.ticket, i_ready.firstRow, i_ready.rowCount,
                             i_ready.rows, i_ready.anchorRow},
                 o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const CopyReady& i_ready) {
+            toCopy(CopyArrived{i_ready.ticket, i_ready.rows}, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const SearchProgress& i_progress) {
             if (isNewest(i_progress.search, o_state)) {

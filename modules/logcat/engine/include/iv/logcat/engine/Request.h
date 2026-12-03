@@ -50,8 +50,29 @@ struct FetchResults {
   uint64_t ticket = 0U;  // as in FetchRows
 };
 
+// Rows one after another.
+struct RowSpan {
+  uint64_t first = 0U;
+  uint32_t count = 0U;
+};
+
+enum CopySource : uint8_t {
+  COPY_SOURCE_LOG = 0,
+  COPY_SOURCE_RESULTS,
+  COPY_SOURCE_MAX,
+};
+
+// Asks for rows to copy, from several places of the log or of the search
+// results at once. A fetch of rows to show does not take its place. A newer one
+// of these from the same list does, if it is still waiting.
+struct FetchCopy {
+  CopySource from = COPY_SOURCE_LOG;
+  std::vector<RowSpan> spans;  // in row order, none over another
+  uint64_t ticket = 0U;        // as in FetchRows
+};
+
 // What the app can ask of the engine.
 using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetFilters,
-                             StartSearch, ClearSearch, FetchResults>;
+                             StartSearch, ClearSearch, FetchResults, FetchCopy>;
 
 }  // namespace iv::logcat
