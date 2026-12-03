@@ -153,6 +153,22 @@ bool click(const Area& i_body, const TableExtent& i_extent,
   return true;
 }
 
+// A right-click on a row asks for a menu. It keeps a selection that has the
+// row, and otherwise selects the row alone.
+void rightClick(const Area& i_body, const TableExtent& i_extent,
+                TableResult& o_result) {
+  const uint64_t row =
+      rowAt(o_result.scroll.position, ImGui::GetIO().MousePos.y - i_body.min.y);
+  if (row >= i_extent.rowCount) {
+    return;
+  }
+  if (!o_result.selection || !TableSelect::contains(*o_result.selection, row)) {
+    o_result.selection = TableSelect::click(o_result.selection, row, false);
+  }
+  o_result.scroll.following = false;
+  o_result.menu = true;
+}
+
 // Scrolls toward a mouse held above or below the rows. Whether it moved.
 bool scrollToward(const Area& i_body, const TableExtent& i_extent,
                   ScrollState& o_scroll) {
@@ -206,6 +222,12 @@ void bodyInput(const Area& i_body, const TableExtent& i_extent,
     }
     if (ImGui::IsItemActivated()) {
       o_memory.pressedRow = click(i_body, i_extent, o_result);
+    }
+    // On release, so that a right-click elsewhere first closes the menu there
+    // is, and then brings up the next.
+    if (ImGui::IsItemHovered() &&
+        ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+      rightClick(i_body, i_extent, o_result);
     }
     // Only once the mouse has moved: a click held while rows arrive is a click.
     if (ImGui::IsItemActive() && o_memory.pressedRow &&

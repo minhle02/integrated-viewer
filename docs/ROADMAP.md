@@ -301,8 +301,7 @@ Android itself can discard lines before ADB delivers them. That loss is outside 
 
 **Deliverables:**
 
-- Bookmarks panel, and jumping to a bookmark.
-- An engine request that says which bookmarked lines the filters hide.
+- Bookmarks panel, and jumping to a bookmark. **Built early, on 2026-12-03**: from a right-click menu, up to 20, the hidden ones greyed out by the app itself, so no engine request is needed. Not yet tried by hand: items 20 to 23 of the [checklist](features/desktop/CHECKLIST.md).
 - `SaveStream`: write all streamed logs to a file.
 - Whatever storing of filters and bookmarks is decided.
 
@@ -320,7 +319,9 @@ Android itself can discard lines before ADB delivers them. That loss is outside 
 - Update tests for adding, removing and jumping to bookmarks, and for a hidden one.
 - Manual: the web app's functions, one by one.
 
-**Decide before starting:** are filters and bookmarks kept after a restart, and where?
+**Last check (2026-12-03, bookmarks, `macos-debug` only):** 396 of 396 tests pass. `format-check` is clean, and `tidy` is clean on every source file, with no suppressions. The release and sanitizer presets have not been run since.
+
+**Decide before starting:** are filters and bookmarks kept after a restart, and where? For now bookmarks are not.
 
 ## M6: Web build
 

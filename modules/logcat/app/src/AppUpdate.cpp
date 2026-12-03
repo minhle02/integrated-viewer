@@ -5,6 +5,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/bookmarks/BookmarksUpdate.h"
 #include "iv/logcat/app/copy/CopyUpdate.h"
 #include "iv/logcat/app/files/FilesUpdate.h"
 #include "iv/logcat/app/filters/FiltersUpdate.h"
@@ -16,6 +17,7 @@
 
 namespace iv::logcat {
 
+static_assert(mvu::Feature<BookmarksUpdate>);
 static_assert(mvu::Feature<CopyUpdate>);
 static_assert(mvu::Feature<FilesUpdate>);
 static_assert(mvu::Feature<FiltersUpdate>);
@@ -105,6 +107,17 @@ void toSearch(const SearchMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+void toBookmarks(const BookmarksMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const BookmarksOut& out :
+       mvu::Compose::child<BookmarksUpdate>(o_state.bookmarks, i_msg)) {
+    std::visit(
+        [&o_state, &o_cmds](const BookmarkOpened& i_opened) {
+          toLog(RowsReveal{i_opened.line}, o_state, o_cmds);
+        },
+        out);
+  }
+}
+
 // A load is on its way: count it, and drop the search, as the engine does.
 void newLoad(AppState& o_state, Cmds& o_cmds) {
   ++o_state.run;
@@ -119,14 +132,18 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                  [&o_cmds](const FilesBrowseWanted&) {
                    o_cmds.emplace_back(ChooseFiles{});
                  },
+                 // A line is named by its place in the file list, so with
+                 // another list no bookmark means anything.
                  [&o_state, &o_cmds](const FilesOpenWanted& i_wanted) {
                    newLoad(o_state, o_cmds);
                    toLog(RowsClear{}, o_state, o_cmds);
+                   toBookmarks(BookmarksCleared{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.paths}});
                  },
                  [&o_state, &o_cmds](const FilesCloseWanted&) {
                    newLoad(o_state, o_cmds);
                    toLog(RowsClear{}, o_state, o_cmds);
+                   toBookmarks(BookmarksCleared{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{CloseSession{}});
                  },
              },
@@ -163,6 +180,9 @@ void toFilters(const FiltersMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 void onReply(const RequestReplied& i_reply, AppState& o_state, Cmds& o_cmds) {
   if (i_reply.origin == REQUEST_ORIGIN_FILTERS) {
     toFilters(FiltersReplied{i_reply.error}, o_state, o_cmds);
+    if (!i_reply.error) {
+      toBookmarks(BookmarksFiltered{o_state.filters.applied}, o_state, o_cmds);
+    }
     if (i_reply.startedLoad) {
       newLoad(o_state, o_cmds);
       toFiles(FilesReloading{}, o_state, o_cmds);
@@ -258,6 +278,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                                           const AppMsg& i_msg) {
   Cmds cmds;
   std::visit(mvu::Overloaded{
+                 [&i_state, &cmds](const ToBookmarks& i_to) {
+                   toBookmarks(i_to.msg, i_state, cmds);
+                 },
                  [&i_state, &cmds](const ToFiles& i_to) {
                    toFiles(i_to.msg, i_state, cmds);
                  },

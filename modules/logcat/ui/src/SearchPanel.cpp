@@ -74,26 +74,27 @@ void header(const SearchState& i_state, const ui::Look& i_look,
 
 }  // namespace
 
-bool SearchPanel::draw(const SearchState& i_state,
-                       const std::vector<FilterItem>& i_filters,
-                       const ui::Look& i_look, RowTableMemory& o_memory,
-                       const mvu::Dispatch<SearchMsg>& i_dispatch) {
-  header(i_state, i_look, i_dispatch);
-  if (i_state.refusal) {
+bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
+                       RowTableMemory& o_memory,
+                       const mvu::Dispatch<SearchMsg>& i_dispatch,
+                       const mvu::Dispatch<BookmarksMsg>& i_bookmarks) {
+  const SearchState& state = i_input.search;
+  header(state, i_look, i_dispatch);
+  if (state.refusal) {
     const std::string refused =
-        std::format("Not searched: {}", i_state.refusal->error.message);
+        std::format("Not searched: {}", state.refusal->error.message);
     ui::Text::draw({.text = refused,
                     .kind = ui::TEXT_KIND_ERROR,
                     .wrap = true,
                     .margin = ui::SPACING_8},
                    i_look);
   }
-  if (std::holds_alternative<SearchIdle>(i_state.phase)) {
+  if (std::holds_alternative<SearchIdle>(state.phase)) {
     ui::EmptyState::draw({.message = "No search yet"}, i_look);
     return false;
   }
-  if (i_state.results.rowCount == 0U) {
-    const bool done = std::holds_alternative<SearchDone>(i_state.phase);
+  if (state.results.rowCount == 0U) {
+    const bool done = std::holds_alternative<SearchDone>(state.phase);
     ui::EmptyState::draw({.message = done ? "No matches" : "Searching\u2026"},
                          i_look);
     return false;
@@ -102,9 +103,9 @@ bool SearchPanel::draw(const SearchState& i_state,
   constexpr std::array<LogColumn, 5> COLUMNS = {
       LOG_COLUMN_LINE, LOG_COLUMN_TIME, LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,
       LOG_COLUMN_MESSAGE};
-  const RowTableResult result =
-      RowTable::draw({"results", COLUMNS, {i_state.pattern, {}, {}, {}, {}}},
-                     i_state.results, i_filters, i_look, o_memory);
+  const RowTableResult result = RowTable::draw(
+      {"results", COLUMNS, {state.pattern, {}, {}, {}, {}}, i_input.bookmarks},
+      state.results, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {
     i_dispatch.send(SearchRows{*result.report});
@@ -114,6 +115,9 @@ bool SearchPanel::draw(const SearchState& i_state,
   }
   if (result.pressed) {
     i_dispatch.send(SearchResultPressed{*result.pressed});
+  }
+  if (result.bookmark) {
+    i_bookmarks.send(BookmarkAdded{*result.bookmark});
   }
   return result.animating;
 }

@@ -9,6 +9,7 @@
 
 #include "iv/ui/Button.h"
 #include "iv/ui/Checkbox.h"
+#include "iv/ui/ContextMenu.h"
 #include "iv/ui/Dialog.h"
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/Icons.h"
@@ -81,6 +82,7 @@ void ComponentsPage::draw(const ui::Look& i_look) {
                        i_look);
   drawFilters(i_look);
   drawFiles(i_look);
+  drawBookmarks(i_look);
   ui::SidePanel::end();
 
   ImGui::SameLine(0.0F, 0.0F);
@@ -115,6 +117,7 @@ void ComponentsPage::draw(const ui::Look& i_look) {
 
   drawStatus(i_look);
   drawDialog(i_look);
+  drawMenu(i_look);
 }
 
 void ComponentsPage::drawToolbar(const ui::Look& i_look) {
@@ -210,6 +213,23 @@ void ComponentsPage::drawFiles(const ui::Look& i_look) {
   }
 }
 
+void ComponentsPage::drawBookmarks(const ui::Look& i_look) {
+  ui::SidePanel::header("Bookmarks", i_look);
+  ui::ListRow::draw({.id = "shown",
+                     .label = "MNLD: sample warning message",
+                     .prefix = "4,007",
+                     .monospace = true,
+                     .removable = true},
+                    i_look);
+  ui::ListRow::draw({.id = "hidden",
+                     .label = "HeatmapThread: one the filters hide",
+                     .prefix = "3,112",
+                     .monospace = true,
+                     .disabled = true,
+                     .removable = true},
+                    i_look);
+}
+
 void ComponentsPage::drawControls(const ui::Look& i_look) {
   heading("Level buttons and match case", i_look);
   for (size_t i = 0U; i < LEVELS.size(); ++i) {
@@ -280,7 +300,21 @@ void ComponentsPage::drawFields(const ui::Look& i_look) {
     m_dialog = true;
   }
   ImGui::SameLine(0.0F, ui::SPACING_16);
+  if (ui::Button::draw({.id = "menu", .label = "Menu"}, i_look)) {
+    m_menu = true;
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_16);
   ui::Progress::draw({.done = 0.62}, i_look);
+}
+
+void ComponentsPage::drawMenu(const ui::Look& i_look) {
+  constexpr std::array<ui::MenuItem, 3> ITEMS = {
+      ui::MenuItem{.label = "Copy 1 line", .shortcut = "⌘C"},
+      ui::MenuItem{.label = "Bookmark line", .separated = true},
+      ui::MenuItem{.label = "Already bookmarked", .disabled = true}};
+  ui::ContextMenu::draw(
+      {.id = "menu", .open = std::exchange(m_menu, false), .items = ITEMS},
+      i_look);
 }
 
 void ComponentsPage::drawStatus(const ui::Look& i_look) const {

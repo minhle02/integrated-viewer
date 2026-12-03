@@ -789,19 +789,19 @@ sequenceDiagram
     participant IM as InputManager
     participant S as Session
 
-    U->>UI: bookmark a line
-    UI->>A: BookmarkToggled
-    A->>A: keep LineId and a copy of the text
-    A-->>UI: marked
-    Note over UI: a bookmark whose line is hidden cannot be clicked
+    U->>UI: right-click a line, choose Bookmark line
+    UI->>A: BookmarkAdded(the row)
+    A->>A: keep a copy of the row, and judge it by the applied filters
+    A-->>UI: listed
+    Note over UI: a bookmark whose line is hidden is greyed out
     U->>UI: click a bookmark
-    UI->>A: BookmarkClicked
+    UI->>A: BookmarkPressed
     A->>IM: FetchRows (main view, anchored on LineId)
     IM->>S: FetchRows
     S-->>A: RowsReady at that line
 ```
 
-The engine knows nothing about bookmarks. It will be asked which of a list of lines the filters hide (M5).
+The engine knows nothing about bookmarks. There are at most 20, so the app asks of each whether the filters hide it, with the parser and the `FilterEvaluator` the engine uses, when one is added and when new filters are applied.
 
 ### 3.12 Save the streamed log
 
@@ -994,7 +994,7 @@ draw the frame
 - Short-lived widget state, such as column widths during a drag, may stay inside ImGui.
 - The scroll position is anchored to a `LineId`.
 - Filters and bookmarks belong here, not in the engine. Storing them is not designed yet, and must go through an interface so this layer makes no OS calls.
-- Bookmarks keep a copy of the line text, so they can be shown without the engine.
+- Bookmarks keep a copy of their rows, so they can be shown and judged without the engine.
 - The runtime and the features are described in [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md).
 - The app redraws only when something happens, with a few extra frames for ImGui to settle. `Window::frame` does this: it waits for input or a wake, and while a text field has the cursor it also draws every 250 ms so that the cursor blinks. A view that waits for time to pass, as the quick filter does for typing to stop, asks for a frame with `Window::redrawWithin`.
 
@@ -1040,6 +1040,7 @@ class TableSource {
 
 - A cell's highlights are byte ranges of its text, in order. Cut text that hides a highlight has its "…" highlighted.
 - A click selects a row, and is told as `pressed`, also on a row selected already. Shift-click or dragging selects a range. Dragging above or below the rows scrolls them, by less than a screen a frame, so that every row passed is shown. While it scrolls, the table asks for further frames (`animating`). The arrows move the selection, or scroll when there is none. ⌘↑ and ⌘↓ go to the ends, and ⌘C asks to copy.
+- A right-click asks for a menu (`menu`), after selecting the row alone if the selection does not have it. The menu is the view's, drawn with the kit's `ContextMenu`.
 - `jumpTo`, given for one frame, brings a row to the middle if it is out of view, and stops following. Go-to-line by a line number is the app's: it asks the engine which row the line is.
 - The kit defines `TableSource`; the gallery, and later the log view and the search results, implement it. It answers at once from memory, never reading the disk or waiting for the engine.
 - The table takes the position, selection and column widths, and returns what changed, the rows in view, and any request to copy.
@@ -1314,7 +1315,7 @@ modules/logcat/engine/
 | `VirtualTable`, `TextCut` | large table, and cutting text to a width | exists |
 | `Button`, `ToggleButton`, `SegmentedControl`, `SwatchPicker`, `Checkbox`, `TextField`, `Tooltip` | controls | exists |
 | `Text` | words in a view: ordinary, dim, wrong, wrapped | exists |
-| `ListRow`, `Dialog`, `Progress`, `EmptyState` | composite pieces | exists |
+| `ListRow`, `ContextMenu`, `Dialog`, `Progress`, `EmptyState` | composite pieces | exists |
 | `Toolbar`, `StatusBar`, `SidePanel`, `Splitter` | layout | exists |
 | `src/Draw` | private: what the components are drawn from | exists |
 | **`modules/ui-window`** | window and renderer | |
@@ -1356,11 +1357,13 @@ modules/logcat/engine/
 | `filters/` | the user's filters, applying them, and a row's color | exists |
 | `search/` | entering a pattern, following the search, its list of results | exists |
 | `copy/` | putting selected lines on the clipboard | exists |
+| `bookmarks/` | the bookmarked lines, and which of them the filters hide | exists |
 | **`modules/logcat/ui`** | ImGui views | |
 | `AppView` | lays out the window and keeps what is on screen only | exists |
 | `TopBar` | opening files, level buttons, the quick filter and search tabs, the theme | exists |
 | `LogView`, `SearchPanel`, `DetailPanel` | the log, the search results and the selected line | exists |
 | `FilterPanel`, `FilterDialog`, `FilesPanel` | the filters, editing one, the files and their order | exists |
+| `BookmarkPanel`, `RowMenu` | the bookmarks, and the right-click menu of a list of rows | exists |
 | `StatusLine` | what is open, how far it has got and what was copied | exists |
 | `RowTable`, `RowSource`, `Highlighter`, `Format` | a list of rows as a table, what to mark in it, and wording | exists |
 | `DevicePanel` | device selection and stream control | M4 |

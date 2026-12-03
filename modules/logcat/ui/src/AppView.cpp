@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "iv/logcat/ui/BookmarkPanel.h"
 #include "iv/logcat/ui/DetailPanel.h"
 #include "iv/logcat/ui/FilesPanel.h"
 #include "iv/logcat/ui/LogView.h"
@@ -25,6 +26,7 @@ constexpr float NARROWEST_RESULTS = 240.0F;
 
 // The dispatchers of the features, made once a frame.
 struct Features {
+  mvu::Dispatch<BookmarksMsg> bookmarks;
   mvu::Dispatch<FilesMsg> files;
   mvu::Dispatch<FiltersMsg> filters;
   mvu::Dispatch<LogMsg> log;
@@ -35,11 +37,15 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
                AppViewMemory& o_memory, const Features& i_features) {
   ui::SidePanel::begin({.id = "side", .width = o_memory.sideWidth}, i_look);
   const float files = FilesPanel::height(i_state.files);
-  const float filters =
-      std::max(LOWEST_LOG, ImGui::GetContentRegionAvail().y - files);
+  const float bookmarks = BookmarkPanel::height();
+  const float filters = std::max(
+      LOWEST_LOG, ImGui::GetContentRegionAvail().y - bookmarks - files);
   ImGui::BeginChild("filters", ImVec2(0.0F, filters));
   FilterPanel::draw(i_state.filters, i_look, o_memory.filters,
                     o_memory.filterDialog, i_features.filters);
+  ImGui::EndChild();
+  ImGui::BeginChild("bookmarks", ImVec2(0.0F, bookmarks));
+  BookmarkPanel::draw(i_state.bookmarks, i_look, i_features.bookmarks);
   ImGui::EndChild();
   ImGui::BeginChild("files", ImVec2(0.0F, 0.0F));
   FilesPanel::draw(i_state.files, i_look, i_features.files);
@@ -57,9 +63,9 @@ bool bottom(const AppState& i_state, const ui::Look& i_look,
       std::clamp(o_memory.detailWidth, NARROWEST_DETAIL, widest);
   ImGui::BeginChild("search",
                     ImVec2(std::max(1.0F, width - detail - SPLITTER), 0.0F));
-  const bool animating =
-      SearchPanel::draw(i_state.search, i_state.filters.items, i_look,
-                        o_memory.results, i_features.search);
+  const bool animating = SearchPanel::draw(
+      {i_state.search, i_state.filters, i_state.bookmarks}, i_look,
+      o_memory.results, i_features.search, i_features.bookmarks);
   ImGui::EndChild();
   ImGui::SameLine(0.0F, 0.0F);
   o_memory.detailWidth = ui::Splitter::draw({.id = "detail-edge",
@@ -84,9 +90,9 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
   const float lower = std::clamp(o_memory.bottomHeight, LOWEST_BOTTOM, highest);
   ImGui::BeginChild("log",
                     ImVec2(0.0F, std::max(1.0F, height - lower - SPLITTER)));
-  bool animating =
-      LogView::draw({i_state.log, i_state.files, i_state.filters}, i_look,
-                    o_memory.log, i_features.log, i_features.files);
+  bool animating = LogView::draw(
+      {i_state.log, i_state.files, i_state.filters, i_state.bookmarks}, i_look,
+      o_memory.log, i_features.log, i_features.files, i_features.bookmarks);
   ImGui::EndChild();
   o_memory.bottomHeight = ui::Splitter::draw({.id = "bottom-edge",
                                               .kind = ui::SPLITTER_KIND_STACKED,
@@ -108,8 +114,9 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
                             AppViewMemory& o_memory,
                             const mvu::Dispatch<AppMsg>& i_dispatch) {
   const Features features{
-      i_dispatch.child<ToFiles>(), i_dispatch.child<ToFilters>(),
-      i_dispatch.child<ToLog>(), i_dispatch.child<ToSearch>()};
+      i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToFiles>(),
+      i_dispatch.child<ToFilters>(), i_dispatch.child<ToLog>(),
+      i_dispatch.child<ToSearch>()};
   const ImGuiViewport& viewport = *ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport.WorkPos);
   ImGui::SetNextWindowSize(viewport.WorkSize);

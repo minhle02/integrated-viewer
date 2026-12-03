@@ -3,6 +3,7 @@
 iv_add_module(iv_logcat_ui
   SOURCES
     src/AppView.cpp
+    src/BookmarkPanel.cpp
     src/DetailPanel.cpp
     src/FilesPanel.cpp
     src/FilterDialog.cpp
@@ -10,6 +11,7 @@ iv_add_module(iv_logcat_ui
     src/Format.cpp
     src/Highlighter.cpp
     src/LogView.cpp
+    src/RowMenu.cpp
     src/RowSource.cpp
     src/RowTable.cpp
     src/SearchPanel.cpp

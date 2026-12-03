@@ -57,6 +57,9 @@ struct TableResult {
   // Rows the user asked to copy. The caller does the copying, since they need
   // not be rows the table has seen.
   std::optional<RowRange> copy;
+  // A right-click asked for a menu about the selection. A row that was not in
+  // it is now selected alone.
+  bool menu = false;
   // A column the user is giving a new width, for the caller to keep.
   std::optional<ColumnResize> resize;
   // The table is scrolling by itself, so it needs another frame although no
@@ -73,10 +76,11 @@ class VirtualTable {
   // Draws into the space left in the current window.
   //
   // Wheel and trackpad scroll it under the mouse. A click selects a row,
-  // Shift-click or dragging a range; dragging above or below the rows scrolls
-  // them, faster the farther out. Once clicked it takes the keys: arrows move
-  // the selection (Shift extends), or scroll when nothing is selected; Page,
-  // Home and End scroll; ⌘↑ and ⌘↓ go to the ends, and ⌘C asks to copy.
+  // Shift-click or dragging a range, and a right-click asks for a menu;
+  // dragging above or below the rows scrolls them, faster the farther out. Once
+  // clicked it takes the keys: arrows move the selection (Shift extends), or
+  // scroll when nothing is selected; Page, Home and End scroll; ⌘↑ and ⌘↓ go to
+  // the ends, and ⌘C asks to copy.
   static TableResult draw(const TableSpec& i_spec, const TableSource& i_source,
                           const Look& i_look, TableMemory& o_memory);
 };

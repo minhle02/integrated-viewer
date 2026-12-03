@@ -1,5 +1,7 @@
 #pragma once
 
+#include "iv/logcat/app/bookmarks/BookmarksMsg.h"
+#include "iv/logcat/app/bookmarks/BookmarksState.h"
 #include "iv/logcat/app/files/FilesMsg.h"
 #include "iv/logcat/app/files/FilesState.h"
 #include "iv/logcat/app/filters/FiltersState.h"
@@ -16,6 +18,7 @@ struct LogViewInput {
   const LogState& log;
   const FilesState& files;
   const FiltersState& filters;  // row colors, and what to highlight
+  const BookmarksState& bookmarks;
 };
 
 // The log table, in the space left.
@@ -24,7 +27,8 @@ class LogView {
   // Whether it needs another frame although no input may come.
   static bool draw(const LogViewInput& i_input, const ui::Look& i_look,
                    RowTableMemory& o_memory, const mvu::Dispatch<LogMsg>& i_log,
-                   const mvu::Dispatch<FilesMsg>& i_files);
+                   const mvu::Dispatch<FilesMsg>& i_files,
+                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks);
 };
 
 }  // namespace iv::logcat

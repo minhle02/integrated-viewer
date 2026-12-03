@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cmath>
+#include <utility>
 
+#include "iv/logcat/ui/RowMenu.h"
 #include "iv/logcat/ui/RowSource.h"
 
 namespace iv::logcat {
@@ -69,13 +71,19 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
   if (drawn.resize && drawn.resize->column < o_memory.widths.size()) {
     o_memory.widths[drawn.resize->column] = drawn.resize->width;
   }
+  const bool openMenu = std::exchange(o_memory.menuAsked, drawn.menu);
+  const RowMenuResult menu =
+      RowMenu::draw({openMenu, i_list, i_spec.bookmarks}, i_look);
+
   RowTableResult result;
   if (isNews(drawn, i_list)) {
     result.report = RowsReported{drawn.scroll, drawn.visible, drawn.selection};
   }
-  result.copy = drawn.copy;
+  result.copy = drawn.copy ? drawn.copy : menu.copy;
   result.pressed = drawn.pressed;
-  result.animating = drawn.animating;
+  result.bookmark = menu.bookmark;
+  // The frame that brings the menu up must come although no input may.
+  result.animating = drawn.animating || drawn.menu;
   return result;
 }
 

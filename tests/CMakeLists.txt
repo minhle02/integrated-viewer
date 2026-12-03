@@ -64,6 +64,7 @@ target_compile_definitions(iv_integration_tests
 iv_add_test(iv_logcat_app_tests
   SOURCES
     logcat/app/AppUpdateTest.cpp
+    logcat/app/BookmarksUpdateTest.cpp
     logcat/app/CopyUpdateTest.cpp
     logcat/app/FilesUpdateTest.cpp
     logcat/app/FiltersUpdateTest.cpp
@@ -236,10 +237,15 @@ iv_add_desktop_test(desktop_draws_filters dark --color-tag MNLD --hide-tag wpa
   --quick sample "${IV_SAMPLE}")
 iv_add_desktop_test(desktop_draws_the_filter_dialog dark filter "${IV_SAMPLE}")
 iv_add_desktop_test(desktop_draws_the_file_order dark order "${IV_SAMPLE}")
+iv_add_desktop_test(desktop_draws_bookmarks dark bookmark --quick warning
+  "${IV_SAMPLE}")
 
 add_test(NAME ui_gallery_draws_the_dialog
   COMMAND iv_ui_gallery
     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-dialog.png" dark dialog)
+add_test(NAME ui_gallery_draws_the_menu
+  COMMAND iv_ui_gallery
+    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-menu.png" dark menu)
 
 iv_add_test(iv_logcat_ui_tests
   SOURCES logcat/ui/HighlighterTest.cpp

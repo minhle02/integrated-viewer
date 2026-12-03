@@ -103,6 +103,7 @@ class Screen {
     if (result.pressed) {
       pressed = result.pressed;
     }
+    menus += result.menu ? 1U : 0U;
     if (result.resize) {
       columns.at(result.resize->column).width = result.resize->width;
     }
@@ -127,6 +128,15 @@ class Screen {
     return settle();
   }
 
+  TableResult rightClickAt(const float i_x, const float i_y) {
+    ImGui::GetIO().AddMousePosEvent(i_x, i_y);
+    settle();
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    settle();
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    return settle();
+  }
+
   TableResult press(const ImGuiKey i_key) {
     ImGui::GetIO().AddKeyEvent(i_key, true);
     ImGui::GetIO().AddKeyEvent(i_key, false);
@@ -143,6 +153,7 @@ class Screen {
   std::optional<uint64_t> jumpTo;
   std::optional<RowRange> copied;
   std::optional<uint64_t> pressed;
+  uint32_t menus = 0U;  // right-clicks that asked for a menu
 
  private:
   Look m_look;
@@ -231,6 +242,43 @@ TEST_CASE("A click selects a row, and Shift-click a range") {
   selection = selected(screen.clickAt(OVER_ROWS_X, rowY(7U)));
   REQUIRE(selection.anchor == 3U);
   REQUIRE(selection.cursor == 7U);
+}
+
+TEST_CASE("A right-click asks for a menu about the row under it") {
+  Screen screen;
+  screen.settle();
+  const TableResult result = screen.rightClickAt(OVER_ROWS_X, rowY(3U));
+  REQUIRE(screen.menus == 1U);
+  REQUIRE(selected(result).anchor == 3U);
+  REQUIRE(selected(result).cursor == 3U);
+  // It is not a click on the row.
+  REQUIRE(!screen.pressed.has_value());
+}
+
+TEST_CASE("A right-click keeps a selection that has its row, else replaces") {
+  Screen screen;
+  screen.settle();
+  screen.clickAt(OVER_ROWS_X, rowY(2U));
+  screen.hold(ImGuiMod_Shift, true);
+  screen.clickAt(OVER_ROWS_X, rowY(5U));
+  screen.hold(ImGuiMod_Shift, false);
+
+  TableResult result = screen.rightClickAt(OVER_ROWS_X, rowY(4U));
+  REQUIRE(selected(result).anchor == 2U);
+  REQUIRE(selected(result).cursor == 5U);
+  result = screen.rightClickAt(OVER_ROWS_X, rowY(9U));
+  REQUIRE(selected(result).anchor == 9U);
+  REQUIRE(selected(result).cursor == 9U);
+  REQUIRE(screen.menus == 2U);
+}
+
+TEST_CASE("A right-click where there is no row asks for nothing") {
+  Screen screen;
+  screen.rows.setCount(5U);
+  screen.settle();
+  const TableResult result = screen.rightClickAt(OVER_ROWS_X, rowY(9U));
+  REQUIRE(screen.menus == 0U);
+  REQUIRE(!result.selection.has_value());
 }
 
 // Presses on a row and moves with the button held. The button stays down.

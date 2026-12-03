@@ -62,6 +62,12 @@ constexpr Point DIALOG_TAG{739.0F, 530.0F};
 constexpr Point FIRST_ROW{600.0F, 74.0F};
 constexpr float ROW = 20.0F;
 constexpr Point FIRST_RESULT{536.0F, 696.0F};
+// The bookmark panel, and its first row.
+constexpr Point FIRST_BOOKMARK{120.0F, 666.0F};
+constexpr Point FIRST_BOOKMARK_REMOVE{249.0F, 666.0F};
+// The items of a right-click menu, from where it was asked for.
+constexpr Point MENU_COPY{60.0F, 16.0F};
+constexpr Point MENU_BOOKMARK{60.0F, 49.0F};
 
 constexpr uint32_t LINES = 600U;
 
@@ -193,6 +199,23 @@ class Viewer {
     frames(2U);
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     frames(3U);
+  }
+
+  void rightClick(const Point& i_at) {
+    frames(30U);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(i_at.x, i_at.y);
+    frames(2U);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    frames(2U);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    frames(5U);
+  }
+
+  // Right-clicks at i_at, and clicks the item that is i_item from there.
+  void menu(const Point& i_at, const Point& i_item) {
+    rightClick(i_at);
+    click({i_at.x + i_item.x, i_at.y + i_item.y});
   }
 
   void type(const char* const i_text) {
@@ -379,6 +402,87 @@ TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {
   REQUIRE(rows.visible.first <= 403U);
   REQUIRE(rows.visible.first + rows.visible.count > 403U);
   REQUIRE(!rows.jumpTo.has_value());
+}
+
+TEST_CASE("UI: the right-click menu copies, and bookmarks one line") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+
+  // One line: both groups.
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW}, MENU_COPY);
+  REQUIRE(viewer.clipboard() == written(2U));
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + ROW}, MENU_BOOKMARK);
+  REQUIRE(viewer.state().bookmarks.items.size() == 1U);
+  REQUIRE(viewer.state().bookmarks.items[0].line.id.line == 1U);
+  // Again: the item is there, and does nothing.
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + ROW}, MENU_BOOKMARK);
+  REQUIRE(viewer.state().bookmarks.items.size() == 1U);
+  viewer.press(ImGuiKey_Escape);
+
+  // A right-click on another row, with the menu still up, moves the menu there.
+  viewer.rightClick({FIRST_ROW.x, FIRST_ROW.y + ROW});
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 8.0F * ROW}, MENU_COPY);
+  REQUIRE(viewer.clipboard() == written(8U));
+
+  // Several lines: copy only.
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 6.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_BOOKMARK);
+  REQUIRE(viewer.state().bookmarks.items.size() == 1U);
+  viewer.press(ImGuiKey_Escape);
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_COPY);
+  REQUIRE(viewer.clipboard() ==
+          written(4U) + "\n" + written(5U) + "\n" + written(6U));
+}
+
+TEST_CASE("UI: a bookmark goes to its line, greys out, and is removed") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + ROW}, MENU_BOOKMARK);
+  REQUIRE(viewer.state().bookmarks.items.size() == 1U);
+
+  // Far from it, then back by the bookmark.
+  viewer.click(FIRST_ROW);
+  viewer.press(ImGuiKey_End);
+  viewer.click(FIRST_BOOKMARK);
+  REQUIRE(viewer.until(
+      [](const AppState& i_state) { return detail(i_state) == "line 1"; }));
+  REQUIRE(viewer.state().log.rows.visible.first <= 1U);
+
+  // Line 1 is not a warning.
+  viewer.click(LEVEL_W);
+  REQUIRE(viewer.shows(LINES / 3U));
+  REQUIRE(viewer.state().bookmarks.items[0].hidden);
+  viewer.click(FIRST_BOOKMARK);
+  REQUIRE(viewer.state().log.rows.selection == std::nullopt);
+
+  viewer.click(FIRST_BOOKMARK_REMOVE);
+  REQUIRE(viewer.state().bookmarks.items.empty());
+}
+
+TEST_CASE("UI: a search result is bookmarked by its menu") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  viewer.click(SEARCH_TAB);
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line 4[0-9][0-9]$");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           !i_state.search.results.held.empty() &&
+           !i_state.search.results.pending;
+  }));
+  const Point result{FIRST_RESULT.x, FIRST_RESULT.y + 2.0F * ROW};
+  viewer.menu(result, MENU_BOOKMARK);
+  REQUIRE(viewer.state().bookmarks.items.size() == 1U);
+  REQUIRE(viewer.state().bookmarks.items[0].line.id.line == 402U);
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
 }
 
 TEST_CASE("UI: once settled, nothing asks to be drawn again") {

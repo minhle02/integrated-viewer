@@ -34,6 +34,8 @@ std::optional<Options> OptionsParser::parse(
       options.theme = logcat::THEME_CHOICE_LIGHT;
     } else if (setsUp && word == "select") {
       options.select = true;
+    } else if (setsUp && word == "bookmark") {
+      options.bookmark = true;
     } else if (setsUp && word == "filter") {
       options.filterDialog = true;
     } else if (setsUp && word == "order") {

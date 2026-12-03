@@ -22,6 +22,7 @@ struct Options {
   std::optional<std::string> colorTag;  // a color filter on this tag
   std::optional<std::string> hideTag;   // a negative filter on this tag
   bool select = false;                  // a line selected
+  bool bookmark = false;                // the first two lines bookmarked
   bool filterDialog = false;            // the dialog for a new filter, open
   bool order = false;                   // the files chosen, not opened yet
 };
@@ -29,7 +30,8 @@ struct Options {
 class OptionsParser {
  public:
   // Files; or --screenshot and a file for the picture, then any of dark, light,
-  // select, filter, order, --quick TEXT, --search TEXT, --color-tag TEXT,
+  // select, bookmark, filter, order, --quick TEXT, --search TEXT, --color-tag
+  // TEXT,
   // --hide-tag TEXT and files. Nothing if the words make no sense.
   static std::optional<Options> parse(
       const std::span<const char* const> i_arguments);

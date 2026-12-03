@@ -9,7 +9,8 @@ namespace iv::logcat {
 
 bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
                    RowTableMemory& o_memory, const mvu::Dispatch<LogMsg>& i_log,
-                   const mvu::Dispatch<FilesMsg>& i_files) {
+                   const mvu::Dispatch<FilesMsg>& i_files,
+                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks) {
   if (i_input.files.open.empty()) {
     if (ui::EmptyState::draw(
             {.message = "No files open", .action = "Open files"}, i_look)) {
@@ -31,7 +32,8 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
   const RowTableResult result = RowTable::draw(
       {"log",
        COLUMNS,
-       {std::nullopt, quick.pid, quick.tid, quick.tag, quick.message}},
+       {std::nullopt, quick.pid, quick.tid, quick.tag, quick.message},
+       i_input.bookmarks},
       i_input.log.rows, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {
@@ -39,6 +41,9 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
   }
   if (result.copy) {
     i_log.send(RowsCopyPressed{*result.copy});
+  }
+  if (result.bookmark) {
+    i_bookmarks.send(BookmarkAdded{*result.bookmark});
   }
   return result.animating;
 }

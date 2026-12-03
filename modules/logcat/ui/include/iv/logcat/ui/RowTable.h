@@ -5,9 +5,11 @@
 #include <span>
 #include <vector>
 
+#include "iv/logcat/app/bookmarks/BookmarksState.h"
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/rows/RowListMsg.h"
 #include "iv/logcat/app/rows/RowListState.h"
+#include "iv/logcat/engine/Row.h"
 #include "iv/logcat/ui/Highlighter.h"
 #include "iv/logcat/ui/LogColumn.h"
 #include "iv/ui/Look.h"
@@ -20,6 +22,9 @@ struct RowTableMemory {
   ui::TableMemory table;
   // The width of each column shown, once drawn.
   std::vector<float> widths;
+  // A right-click in the last frame: the menu comes up in this one, when the
+  // list knows what is selected.
+  bool menuAsked = false;
   Highlighter highlighter;
 };
 
@@ -27,6 +32,8 @@ struct RowTableSpec {
   const char* id = "rows";
   std::span<const LogColumn> columns;
   HighlightPatterns highlight;
+  // What is bookmarked already, for the right-click menu.
+  const BookmarksState& bookmarks;
 };
 
 // What the user did, for the view to send on.
@@ -35,6 +42,7 @@ struct RowTableResult {
   std::optional<RowsReported> report;
   std::optional<ui::RowRange> copy;
   std::optional<uint64_t> pressed;
+  std::optional<Row> bookmark;  // a line to bookmark
   // It is scrolling by itself, and needs another frame.
   bool animating = false;
 };

@@ -97,6 +97,7 @@ Evaluation order, for enabled filters:
 - The user can scroll, fling, drag the scrollbar and jump to any line, including while loading continues.
 - A panel shows the whole of the selected line.
 - A click selects one line, and Shift-click a range of lines. **⌘C** copies them, up to 10,000 lines at once.
+- A **right-click** on a line, in the log or the search results, opens a menu about the selection: copying it, and, when it is one line, bookmarking it. A line outside the selection is selected first.
 - A view at the bottom follows the newest line, also while files are loading, until the user scrolls up or clicks a line.
 - New filters clear the selection, with the text taken from it for copying.
 - Copying takes selected lines from memory, and reads from the files only those never loaded.
@@ -118,9 +119,10 @@ Evaluation order, for enabled filters:
 
 ### 5.7 Filters and bookmarks belong to the UI client
 
-- Lines can be bookmarked.
+- Lines can be bookmarked, one at a time, from the right-click menu. Up to 20 at once.
+- A bookmark jumps to its line, and is removed with its **×**. Bookmarks are not kept after a restart, for now.
 - The UI client manages filters and bookmarks, including any storing of them. The engine only applies the filters it is given, and knows nothing about bookmarks.
-- A bookmark whose line the filters hide cannot be clicked.
+- A bookmark whose line the filters hide is greyed out and cannot be clicked. The filters that count are those applied.
 - Bookmarks are cleared when other files are opened.
 - A panel has one set of filters. Another panel with other filters has its own engine.
 

@@ -39,6 +39,8 @@ class Gallery {
 
   // Opens the components page's dialog, for a picture of it.
   void openDialog() { m_components.openDialog(); }
+  // The same for its right-click menu.
+  void openMenu() { m_components.openMenu(); }
 
   // Whether something goes on by itself, so that frames are needed without
   // input.

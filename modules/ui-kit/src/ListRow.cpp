@@ -46,7 +46,7 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
 
   if (i_spec.selected) {
     Draw::fill(row, Draw::color(i_look, COLOR_TOKEN_SELECTED));
-  } else if (ImGui::IsMouseHoveringRect(row.min, row.max) &&
+  } else if (!i_spec.disabled && ImGui::IsMouseHoveringRect(row.min, row.max) &&
              ImGui::IsWindowHovered()) {
     Draw::fill(row, Draw::color(i_look, COLOR_TOKEN_HOVER));
   }
@@ -72,6 +72,15 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
     Draw::fill({ImVec2(left, top), ImVec2(left + MARK, top + MARK)},
                Draw::mark(i_look, *i_spec.mark));
     left += MARK + SPACING_8;
+  }
+  if (!i_spec.prefix.empty()) {
+    const float prefix = Draw::width(i_look.fonts.log, i_spec.prefix) + 1.0F;
+    Draw::text(
+        {ImVec2(left, at.y), ImVec2(left + prefix, at.y + CONTROL_HEIGHT)},
+        {i_spec.prefix, i_look.fonts.log,
+         Draw::color(i_look,
+                     i_spec.disabled ? COLOR_TOKEN_FAINT : COLOR_TOKEN_DIM)});
+    left += prefix + SPACING_8;
   }
 
   float right = row.max.x - SPACING_4;
@@ -109,12 +118,17 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
   ImGui::SetCursorScreenPos(ImVec2(left, at.y));
   const Press press = Draw::press(
       "label", ImVec2(std::max(1.0F, right - left), CONTROL_HEIGHT));
-  result.clicked = press.clicked;
-  result.opened =
-      press.hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-  Draw::text(press.area,
-             {i_spec.label, i_look.fonts.text,
-              Draw::color(i_look, off ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT)});
+  result.clicked = !i_spec.disabled && press.clicked;
+  result.opened = !i_spec.disabled && press.hovered &&
+                  ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+  ColorToken ink = off ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT;
+  if (i_spec.disabled) {
+    ink = COLOR_TOKEN_FAINT;
+  }
+  Draw::text(
+      press.area,
+      {i_spec.label, i_spec.monospace ? i_look.fonts.log : i_look.fonts.text,
+       Draw::color(i_look, ink)});
 
   Draw::fill({ImVec2(row.min.x, row.max.y - 1.0F), row.max},
              Draw::color(i_look, COLOR_TOKEN_LINE));

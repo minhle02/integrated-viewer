@@ -4,6 +4,7 @@
 #include <variant>
 
 #include "iv/logcat/app/RequestOrigin.h"
+#include "iv/logcat/app/bookmarks/BookmarksMsg.h"
 #include "iv/logcat/app/files/FilesMsg.h"
 #include "iv/logcat/app/filters/FiltersMsg.h"
 #include "iv/logcat/app/log/LogMsg.h"
@@ -16,6 +17,9 @@
 
 namespace iv::logcat {
 
+struct ToBookmarks {
+  BookmarksMsg msg;
+};
 struct ToFiles {
   FilesMsg msg;
 };
@@ -39,7 +43,7 @@ struct RequestReplied {
   std::optional<RequestError> error;
 };
 
-using AppMsg = std::variant<ToFiles, ToFilters, ToLog, ToSearch, EngineEvent,
-                            RequestReplied>;
+using AppMsg = std::variant<ToBookmarks, ToFiles, ToFilters, ToLog, ToSearch,
+                            EngineEvent, RequestReplied>;
 
 }  // namespace iv::logcat

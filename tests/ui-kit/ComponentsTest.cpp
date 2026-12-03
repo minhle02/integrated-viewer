@@ -11,9 +11,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "iv/ui/Button.h"
 #include "iv/ui/Checkbox.h"
+#include "iv/ui/ContextMenu.h"
 #include "iv/ui/Dialog.h"
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/ListRow.h"
@@ -220,6 +222,68 @@ TEST_CASE("A list row's edit button is told apart from its other buttons") {
   REQUIRE(seen.edited);
   REQUIRE(!seen.removed);
   REQUIRE(!seen.clicked);
+}
+
+TEST_CASE("A disabled list row takes no click, and can still be removed") {
+  ListRowResult seen;
+  Screen screen([&](const Look& i_look) {
+    const ListRowResult result = ListRow::draw({.label = "Net: up",
+                                                .prefix = "4,007",
+                                                .monospace = true,
+                                                .disabled = true,
+                                                .removable = true},
+                                               i_look);
+    seen.clicked = seen.clicked || result.clicked;
+    seen.removed = seen.removed || result.removed;
+  });
+  screen.click(200.0F, MIDDLE);
+  REQUIRE(!seen.clicked);
+  screen.click(WIDTH - SPACING_4 - 10.0F, MIDDLE);
+  REQUIRE(seen.removed);
+}
+
+TEST_CASE("A context menu opens at the mouse, and one choice closes it") {
+  constexpr std::array<MenuItem, 3> ITEMS = {
+      MenuItem{.label = "Copy"},
+      MenuItem{.label = "Bookmark", .separated = true},
+      MenuItem{.label = "Gone", .disabled = true}};
+  bool open = false;
+  bool visible = false;
+  std::optional<size_t> chosen;
+  Screen screen([&](const Look& i_look) {
+    const ContextMenuResult result = ContextMenu::draw(
+        {.open = std::exchange(open, false), .items = ITEMS}, i_look);
+    visible = result.visible;
+    chosen = result.chosen ? result.chosen : chosen;
+  });
+  const auto openAt = [&](const float i_x, const float i_y) {
+    screen.moveTo(i_x, i_y);
+    open = true;
+    screen.settle();
+  };
+  // Items are as high as a control, under a margin of SPACING_4, and a group
+  // adds 9 for its line.
+  constexpr float FIRST = SPACING_4 + MIDDLE;
+  constexpr float SECOND = FIRST + CONTROL_HEIGHT + 9.0F;
+
+  openAt(100.0F, 100.0F);
+  REQUIRE(visible);
+  screen.click(150.0F, 100.0F + SECOND);
+  REQUIRE(chosen == 1U);
+  REQUIRE(!visible);
+
+  chosen.reset();
+  openAt(100.0F, 100.0F);
+  screen.click(150.0F, 100.0F + SECOND + CONTROL_HEIGHT);  // the disabled one
+  REQUIRE(!chosen.has_value());
+  REQUIRE(visible);
+  screen.press(ImGuiKey_Escape);
+  REQUIRE(!visible);
+
+  openAt(100.0F, 100.0F);
+  screen.click(600.0F, 500.0F);  // outside
+  REQUIRE(!visible);
+  REQUIRE(!chosen.has_value());
 }
 
 TEST_CASE("A splitter sizes the pane while dragged, within its limits") {

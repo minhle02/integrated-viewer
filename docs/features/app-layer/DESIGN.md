@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. The runtime (section 4), `ui-table` and the app layer of task 3.5 are built: files, filters, log, search, copy and rows, with the root that joins them. The views and the desktop app are built too (task 3.6). Not built: bookmarks and devices.
+**Status:** approved on 2026-12-03. The runtime (section 4), `ui-table` and the app layer of task 3.5 are built: files, filters, log, search, copy and rows, with the root that joins them. The views and the desktop app are built too (task 3.6), and bookmarks (2026-12-03, ahead of M5). Not built: devices.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
@@ -40,10 +40,10 @@ modules/logcat/app/
   filters/    FiltersState, FiltersMsg, FiltersUpdate
   search/     SearchState, SearchMsg, SearchUpdate
   copy/       CopyState, CopyMsg, CopyUpdate
-  bookmarks/  (M5)
+  bookmarks/  BookmarksState, BookmarksMsg, BookmarksUpdate, BookmarkList
   device/     (M4)
 modules/logcat/ui/
-  app/AppView, files/FilesPanel, log/LogView, filters/FilterPanel, search/SearchPanel, ...
+  app/AppView, files/FilesPanel, log/LogView, filters/FilterPanel, search/SearchPanel, BookmarkPanel, ...
 ```
 
 ## 3. How a user action is handled
@@ -194,9 +194,9 @@ sequenceDiagram
 
 A change of color, order or name, or switching a color filter off, only changes how rows are drawn. No request is made, and Apply has nothing to do.
 
-### 3.5 Jumping to a bookmark (M5)
+### 3.5 Bookmarks
 
-A bookmark whose line the filters hide cannot be clicked.
+A line is bookmarked from the right-click menu, with `BookmarkAdded`. A bookmark whose line the filters hide is greyed out and cannot be clicked.
 
 ```mermaid
 sequenceDiagram
@@ -226,7 +226,7 @@ sequenceDiagram
 
 A click on a search result is the same, starting at `RowsReveal`. Scrolling, or selecting another row, cancels the jump.
 
-To disable a bookmark, the app asks the engine which bookmarked lines are shown, after new filters and as the load goes on. A bookmark can be clicked once the engine says its line is shown. The request is designed with M5.
+Which bookmarks to disable, the app works out itself: there are at most 20, and each keeps a copy of its row. When one is added, and when the engine takes new filters (`BookmarksFiltered`), each is parsed and put to a `FilterEvaluator`, the code the engine uses. Opening or closing files clears them (`BookmarksCleared`).
 
 ## 4. The Elm runtime
 
@@ -366,7 +366,7 @@ class Runtime {
 | filters | the user's filters, the quick filters, the set the engine has | Editing, Applying, Rejected | built |
 | search | pattern, progress, a rows list of results | Idle, Starting, Running, Done, Stopped | built |
 | copy | the copy being collected | Idle, Collecting, Done, Incomplete | built |
-| bookmarks | lines and a copy of their text | none: a plain list | M5 |
+| bookmarks | up to 20 rows, which of them are hidden, the applied filters | none: a plain list | built |
 | device | devices, the chosen one, the stream | Idle, Starting, Running, Stopping, Failed | M4 |
 
 The text of the selected lines is kept by each rows list, which has both the selection and the rows held (`SelectedLines`). A copy takes what is there; the copy feature fetches the rest in one request, and fills the clipboard when it arrives.
@@ -646,13 +646,12 @@ while (window->frame([&] {
 |---|---|---|
 | engine (built) | `FetchRows` and `FetchResults` carry a ticket, which their answers repeat | the answer to a jump cannot otherwise be told from an older answer still on its way |
 | engine (built) | `FetchCopy`, answered by `CopyReady`: several stretches of rows at once | a newer `FetchRows` replaces one still waiting |
-| engine (M5) | which of a list of lines are shown | to disable the bookmarks of hidden lines |
 | new `modules/ui-table` | `TableTypes`, `TableScroll`, `TableSelect` move there from the UI kit | the app holds these types and must not depend on the kit |
 | new `modules/mvu` | section 4 | |
 | `VirtualTable` (built) | a click stops following | decided on 2026-12-03 |
 | `VirtualTable` (built) | it says which row was clicked | clicking a result again must jump again, which a changed selection does not tell |
 
-**Later, not designed here:** a right-click menu, copying by field, and making a filter from a line. They add messages to the log feature and a state for the open menu.
+**Later, not designed here:** copying by field, and making a filter from a line. They add items to the right-click menu and messages for them. The menu that is built keeps no app state: which menu is open is the widget's own.
 
 ## 8. Decisions
 
@@ -660,7 +659,7 @@ Made on 2026-12-03.
 
 | Question | Decided |
 |---|---|
-| A bookmarked line that the filters hide | its bookmark cannot be clicked |
+| A bookmarked line that the filters hide | its bookmark is greyed out and cannot be clicked |
 | Level buttons | apply as they are pressed |
 | Selection after new filters | cleared, with the text already taken for copying |
 | Bookmarks when other files are opened | cleared, since a line is named by its place in the file list |

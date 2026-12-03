@@ -28,6 +28,7 @@ struct Options {
   ThemeChoice theme = THEME_CHOICE_SYSTEM;
   GalleryPage page = GALLERY_PAGE_TOKENS;
   bool dialog = false;
+  bool menu = false;
 };
 
 int32_t fail(const base::Error& i_error) {
@@ -53,6 +54,9 @@ int32_t run(const Options& i_options) {
   Gallery gallery(*fonts, i_options.theme, i_options.page);
   if (i_options.dialog) {
     gallery.openDialog();
+  }
+  if (i_options.menu) {
+    gallery.openMenu();
   }
   const auto draw = [&gallery, &screen] {
     gallery.draw(screen.systemPrefersDark());
@@ -100,6 +104,9 @@ std::optional<Options> parse(const std::span<const char* const> i_arguments) {
     } else if (word == "dialog") {
       options.page = GALLERY_PAGE_COMPONENTS;
       options.dialog = true;
+    } else if (word == "menu") {
+      options.page = GALLERY_PAGE_COMPONENTS;
+      options.menu = true;
     } else {
       return std::nullopt;
     }
@@ -120,7 +127,7 @@ int main(const int argc, const char* const argv[]) {
     }
     std::fputs(
         "usage: iv_ui_gallery [--screenshot FILE.png [dark|light] "
-        "[table|components|dialog]]\n",
+        "[table|components|dialog|menu]]\n",
         stderr);
   } catch (const std::exception& error) {
     std::fputs("iv_ui_gallery: ", stderr);

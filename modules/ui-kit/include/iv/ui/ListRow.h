@@ -16,11 +16,17 @@ struct ListRowSpec {
   std::string_view sign = {};
   // A square of this color, if any.
   std::optional<MarkColor> mark = {};
+  // A few words before the label, in the log's font, such as a line number.
+  std::string_view prefix = {};
   // A few words at the right end, such as how a file is doing.
   std::string_view note = {};
   // The note says something has gone wrong.
   bool noteWrong = false;
   bool selected = false;
+  // The label is in the log's font, as text from a log is.
+  bool monospace = false;
+  // Drawn faint, and the row cannot be clicked. Its buttons still work.
+  bool disabled = false;
   bool removable = false;
   // A button that asks to edit it.
   bool editable = false;
@@ -39,7 +45,7 @@ struct ListRowResult {
   bool movedDown = false;
 };
 
-// A line of a list in a panel: a filter, a file, later a bookmark. It takes the
+// A line of a list in a panel: a filter, a file, a bookmark. It takes the
 // width there is.
 class ListRow {
  public:

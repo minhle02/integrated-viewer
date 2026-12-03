@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -89,6 +90,15 @@ int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
   Options loading = i_options;
   loading.search.reset();
   bool reached = until([&] { return isReady(o_runtime.state(), loading); });
+  // Before any filter, so that one it hides is greyed out.
+  if (i_options.bookmark) {
+    const auto& held = o_runtime.state().log.rows.held;
+    for (size_t index = 0U; index < std::min<size_t>(held.size(), 2U);
+         ++index) {
+      o_runtime.dispatch(
+          logcat::ToBookmarks{logcat::BookmarkAdded{held[index]}});
+    }
+  }
   const auto addFilter = [&o_runtime](const logcat::FilterKind i_kind,
                                       const std::string& i_tag) {
     logcat::FilterItem item;
@@ -225,6 +235,7 @@ int main(const int argc, const char* const argv[]) {
     std::fputs(
         "usage: iv_desktop [FILE...]\n"
         "       iv_desktop --screenshot OUT.png [dark|light] [select] "
+        "[bookmark] "
         "[filter] [order] [--quick TEXT] [--search TEXT]\n"
         "       [--color-tag TEXT] [--hide-tag TEXT] [FILE...]\n",
         stderr);

@@ -20,6 +20,7 @@ class ComponentsPage {
   void draw(const ui::Look& i_look);
 
   void openDialog() { m_dialog = true; }
+  void openMenu() { m_menu = true; }
 
  private:
   struct Filter {
@@ -31,10 +32,12 @@ class ComponentsPage {
   void drawToolbar(const ui::Look& i_look);
   void drawFilters(const ui::Look& i_look);
   void drawFiles(const ui::Look& i_look);
+  void drawBookmarks(const ui::Look& i_look);
   void drawControls(const ui::Look& i_look);
   void drawFields(const ui::Look& i_look);
   void drawStatus(const ui::Look& i_look) const;
   void drawDialog(const ui::Look& i_look);
+  void drawMenu(const ui::Look& i_look);
 
   std::vector<Filter> m_filters;
   std::vector<std::string> m_files;
@@ -47,6 +50,7 @@ class ComponentsPage {
   std::string m_tag;
   std::string m_pattern = "(timeout";
   bool m_dialog = false;
+  bool m_menu = false;  // asked for, and not yet opened
   std::string m_name;
   std::string m_message;
   float m_panelWidth = 260.0F;

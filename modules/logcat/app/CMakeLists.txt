@@ -5,6 +5,8 @@ iv_add_module(iv_logcat_app
     src/AppUpdate.cpp
     src/EngineSource.cpp
     src/LogcatEffects.cpp
+    src/bookmarks/BookmarkList.cpp
+    src/bookmarks/BookmarksUpdate.cpp
     src/copy/CopyUpdate.cpp
     src/files/FilesUpdate.cpp
     src/filters/FilterChanges.cpp
@@ -15,4 +17,4 @@ iv_add_module(iv_logcat_app
     src/rows/RowListUpdate.cpp
     src/rows/SelectedLines.cpp
     src/search/SearchUpdate.cpp
-  DEPS iv_logcat_engine iv_mvu iv_ui_table)
+  DEPS iv_logcat_core iv_logcat_engine iv_mvu iv_ui_table)

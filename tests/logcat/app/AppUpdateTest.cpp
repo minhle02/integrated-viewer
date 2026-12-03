@@ -297,6 +297,67 @@ TEST_CASE("Opening other files drops a copy being collected") {
   REQUIRE(std::holds_alternative<CopyIdle>(state.copy.phase));
 }
 
+// A line of the first file that is at level I, to bookmark.
+Row infoLine(const uint64_t i_line) {
+  Row row;
+  row.id = {0U, i_line};
+  row.line = "11-29 09:21:04.103  1  2 I Net: up";
+  return row;
+}
+
+// Whether the only bookmark is greyed out, failing the test if there is none.
+bool greyed(const AppState& i_state) {
+  if (i_state.bookmarks.items.size() != 1U) {
+    throw std::logic_error("not one bookmark");
+  }
+  return i_state.bookmarks.items.front().hidden;
+}
+
+TEST_CASE("Bookmarks are judged by the filters the engine takes") {
+  AppState state;
+  open(state);
+  apply(state, ToBookmarks{BookmarkAdded{infoLine(3U)}});
+  REQUIRE(!greyed(state));
+
+  // Only warnings: asked for, and not yet answered.
+  apply(state, ToFilters{LevelToggled{LOG_LEVEL_WARNING}});
+  REQUIRE(!greyed(state));
+  apply(state, RequestReplied{
+                   REQUEST_ORIGIN_FILTERS, false,
+                   RequestError{std::nullopt,
+                                {base::ERROR_CODE_INVALID_ARGUMENT, "no"}}});
+  REQUIRE(!greyed(state));
+
+  apply(state, ToFilters{LevelToggled{LOG_LEVEL_ERROR}});
+  apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, true, std::nullopt});
+  REQUIRE(greyed(state));
+}
+
+TEST_CASE("A pressed bookmark has the log look for its line") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, screenAtTop());
+  apply(state, ToBookmarks{BookmarkAdded{infoLine(300U)}});
+
+  const auto cmds = apply(state, ToBookmarks{BookmarkPressed{{0U, 300U}}});
+  const auto* const fetch = posted<FetchRows>(cmds);
+  REQUIRE(fetch != nullptr);
+  REQUIRE(std::get<LineId>(fetch->start).line == 300U);
+}
+
+TEST_CASE("Other files, or none, drop the bookmarks") {
+  AppState state;
+  open(state);
+  apply(state, ToBookmarks{BookmarkAdded{infoLine(3U)}});
+  open(state);
+  REQUIRE(state.bookmarks.items.empty());
+
+  apply(state, ToBookmarks{BookmarkAdded{infoLine(3U)}});
+  apply(state, ToFiles{FilesClosePressed{}});
+  REQUIRE(state.bookmarks.items.empty());
+}
+
 TEST_CASE("A message that does not fit does nothing") {
   AppState state;
   REQUIRE(apply(state, ToFiles{FilesOpenPressed{}}).empty());

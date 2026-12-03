@@ -1,6 +1,6 @@
 # Desktop viewer: manual checklist
 
-Step 7 of task 3.6. These need a person, a real window and real logs. The rest is covered by `ctest`: the views are driven with mouse and key events over the real engine, and the app draws each of its states in a hidden window.
+Step 7 of task 3.6, and the bookmarks (items 20 to 23). These need a person, a real window and real logs. The rest is covered by `ctest`: the views are driven with mouse and key events over the real engine, and the app draws each of its states in a hidden window.
 
 Use a release build, which is the one to judge speed by:
 
@@ -30,3 +30,7 @@ build/macos-release/apps/desktop/iv_desktop
 | 17 | Switch the theme, and change the system's while on **System** | the window follows | |
 | 18 | Resize the window and drag the three dividers | nothing is cut off or overlaps | |
 | 19 | Leave it idle and look at Activity Monitor | no processor use | |
+| 20 | Right-click a line with the trackpad, a mouse and Ctrl-click | a menu at the pointer: **Copy 1 line**, **Bookmark line** | |
+| 21 | Select several lines, right-click inside them | **Copy N lines** only; it copies them | |
+| 22 | Bookmark lines from the log and the search results, then click each | the log jumps to the line and selects it | |
+| 23 | Filter some bookmarked lines out, then clear the filter | their bookmarks grey out and do nothing, then come back; **×** removes one | |
