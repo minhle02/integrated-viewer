@@ -47,7 +47,7 @@ flowchart TB
 | Layer | Owns | Responsible for | Never |
 |---|---|---|---|
 | UI | widget-only state | drawing, turning input into `Msg` | reads files, holds more log data than it shows |
-| App | filter list, file order, scroll position, search text, selection, bookmarks, visible rows | `Update::apply`, sending requests | parses or filters |
+| App | filter list, file order, scroll position, search text, selection, bookmarks, visible rows | the update functions, sending requests | parses or filters |
 | `InputManager` | nothing | rejecting requests that are wrong in themselves, posting the others to the looper | blocks the caller, touches log data |
 | `Session` | the current run: its filtered blocks and, later, filters and search hits | handling messages one at a time, replacing runs, adding blocks in order, serving rows, publishing events | parses or filters itself, creates threads |
 | `BlockProcessor` | nothing between calls | filtering and searching one block, reading rows | keeps state, starts threads |
@@ -69,6 +69,8 @@ flowchart TB
     LENG["iv_logcat_engine"]
     LCORE["iv_logcat_core"]
     KIT["iv_ui_kit"]
+    MVU["iv_mvu"]
+    TABLE["iv_ui_table"]
     WIN["iv_ui_window"]
     PORTS["iv_ports"]
     DEV["iv_device"]
@@ -79,8 +81,12 @@ flowchart TB
     APPS --> PLAT
     APPS --> DEV
     APPS --> WIN
+    APPS --> MVU
     LUI --> LAPP
     LUI --> KIT
+    LAPP --> MVU
+    LAPP --> TABLE
+    KIT --> TABLE
     LAPP --> LENG
     LENG --> LCORE
     LENG --> PORTS
@@ -96,9 +102,11 @@ flowchart TB
 | `iv_ports` | nothing else | implementations |
 | `iv_logcat_core` | regex library | I/O, threads, UI |
 | `iv_logcat_engine` | `iv_logcat_core`, `iv_ports` | UI, OS calls |
-| `iv_logcat_app` | `iv_logcat_engine` public API | ImGui, OS calls |
+| `iv_mvu` | nothing else | logcat, ImGui, OS calls |
+| `iv_ui_table` (planned) | nothing else | ImGui, anything logcat-specific |
+| `iv_logcat_app` | `iv_logcat_engine` public API, `iv_mvu`, `iv_ui_table` | ImGui, OS calls |
 | `iv_logcat_ui` | `iv_logcat_app`, `iv_ui_kit`, Dear ImGui | log processing |
-| `iv_ui_kit` | Dear ImGui | anything logcat-specific |
+| `iv_ui_kit` | Dear ImGui, `iv_ui_table` | anything logcat-specific |
 | `iv_ui_window` | SDL3, Dear ImGui | anything logcat-specific, OS calls |
 | `iv_adb` | nothing else; defines the transport interface it needs | anything feature-specific, OS calls |
 | `iv_device` | `iv_ports`, `iv_adb` | anything feature-specific, OS calls |
@@ -452,63 +460,11 @@ classDiagram
 
 ### 2.4 App and UI
 
-```mermaid
-classDiagram
-    direction LR
+The app layer follows the Elm Architecture. Its runtime, the state of each feature and the wiring to the views are in [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md):
 
-    class Model {
-        <<struct>>
-        +files
-        +filters FilterSet
-        +searchPattern TextMatch
-        +scrollAnchor LineId
-        +rows vector~Row~
-        +selection
-        +bookmarks
-        +progress
-        +devices
-        +following bool
-    }
-    class Msg {
-        <<variant>>
-    }
-    class Cmd {
-        <<variant>>
-    }
-    class Update {
-        +apply(Model, Msg) pair$
-    }
-    class Runtime {
-        +Runtime(InputManager, Session)
-        +dispatch(Msg) void
-        +step() void
-        +model() Model
-    }
-    class LogView {
-        +draw(Model, Dispatch) void$
-    }
-    class VirtualTable {
-        <<widget>>
-    }
-    class Window {
-        +create(WindowSettings) expected~Window~$
-        +frame(draw) bool
-        +saveFrame(draw, path) expected~void~
-        +waker() function
-    }
-
-    Runtime *-- Model
-    Runtime ..> Update : calls
-    Runtime ..> Cmd : executes
-    Update ..> Msg : reads
-    Update ..> Cmd : returns
-    LogView ..> Model : reads
-    LogView ..> Msg : emits
-    LogView ..> VirtualTable : draws with
-    Window ..> LogView : calls, through the draw function
-```
-
-`Update::apply` returns `std::pair<Model, std::vector<Cmd>>`.
+- `iv::mvu::Runtime` holds the state, applies queued messages and runs their commands. It is built, and knows nothing of logcat.
+- Each feature has a state, messages and an `apply` of its own. The root is `AppUpdate`, whose outputs are the commands.
+- Views read the state and send messages. `Window::frame` calls them through a draw function.
 
 ## 3. Sequence diagrams
 
@@ -837,18 +793,15 @@ sequenceDiagram
     UI->>A: BookmarkToggled
     A->>A: keep LineId and a copy of the text
     A-->>UI: marked
+    Note over UI: a bookmark whose line is hidden cannot be clicked
     U->>UI: click a bookmark
     UI->>A: BookmarkClicked
     A->>IM: FetchRows (main view, anchored on LineId)
     IM->>S: FetchRows
-    alt line is visible
-        S-->>A: RowsReady at that line
-    else hidden by the filters
-        S-->>A: RowsReady at the next visible line
-    end
+    S-->>A: RowsReady at that line
 ```
 
-The engine knows nothing about bookmarks.
+The engine knows nothing about bookmarks. It will be asked which of a list of lines the filters hide (M5).
 
 ### 3.12 Save the streamed log
 
@@ -1029,18 +982,19 @@ Everything before the read is in memory.
 
 ```
 wait for input or engine wake
-turn both into Msg values -> Update::apply -> run Cmds
+turn both into Msg values -> apply them -> run Cmds
 draw the frame
 ```
 
 - **The Model holds UI state only.** The log stays in the engine, so updating the Model stays cheap.
 - A **Cmd** describes an effect. `Runtime` executes it, usually by posting a request.
-- Session events become `Msg` values, so `Update::apply` is the only place state changes, and can be tested without a window or a device.
+- Session events become `Msg` values, so the update functions are the only place state changes, and can be tested without a window or a device.
 - File order is decided here: alphabetical by default, changeable by the user. A new order means opening the files again.
 - Short-lived widget state, such as column widths during a drag, may stay inside ImGui.
 - The scroll position is anchored to a `LineId`.
 - Filters and bookmarks belong here, not in the engine. Storing them is not designed yet, and must go through an interface so this layer makes no OS calls.
 - Bookmarks keep a copy of the line text, so they can be shown without the engine.
+- The runtime and the features are described in [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md).
 - The app redraws only when something happens, with a few extra frames for ImGui to settle. `Window::frame` does this: it waits for input or a wake, and while a text field has the cursor it also draws every 250 ms so that the cursor blinks.
 
 ### 5.2 UI (Dear ImGui)
@@ -1095,7 +1049,8 @@ class TableSource {
 - The scrollbar's range is frozen while it is dragged. Dragging the thumb to the bottom goes to the newest row, and pressing the track brings the thumb there.
 - **Wheel and trackpad** are told apart by their values, since neither Dear ImGui nor SDL says which sent them (`TableWheel`): a mouse wheel gives whole numbers and scrolls 3 rows a notch, and a gesture with a fraction in it is a trackpad's and follows the fingers. This holds for macOS only.
 - What the widget remembers between frames, such as a drag, is kept by the caller in a `TableMemory`.
-- Copying is the app's job, since a selection may hold rows never fetched. It needs a request of its own in the engine, because a newer `FetchRows` replaces one still waiting. It is limited to 10,000 rows, as a fetch is. Copied text should come from memory: reading the files to copy is highly discouraged. So the app keeps the selected lines that are loaded in a buffer, as the selection grows, and ⌘C writes the buffer. It also remembers them by `LineId`, since a new filter renumbers rows. **Open, for task 3.5:** a selection can hold rows never fetched, whose text is only in the files: read just those at ⌘C, or refuse.
+- Copying is the app's job, since a selection may hold rows never fetched. It needs a request of its own in the engine, because a newer `FetchRows` replaces one still waiting. It is limited to 10,000 rows, as a fetch is. Copied text should come from memory: reading the files to copy is highly discouraged. So the app keeps the selected lines that are loaded in a buffer, as the selection grows, and ⌘C writes the buffer. It also remembers them by `LineId`, since a new filter renumbers rows. A selection can hold rows never fetched, whose text is only in the files: just those are read, at ⌘C (decided 2026-12-03).
+- **Clicking a line stops following** (decided 2026-12-03). Dragging already does; a plain click does from task 3.5.
 
 ### 5.4 UI kit
 
@@ -1236,13 +1191,16 @@ int main(const int argc, const char* const argv[]) {
       logcat::Ports{*files, *spool, *devices, *pool}, looper, window->waker());
   const auto input = Provider<logcat::InputManager>::create(*looper);
   logcat::LooperThread thread(*looper, *session);
-  logcat::Runtime runtime(*input, *session);
+  logcat::LogcatEffects effects(*input, *host);
+  logcat::EngineSource source(*session);
+  mvu::Runtime<logcat::AppUpdate> runtime({}, effects, {source},
+                                          window->waker());
 
   // 6. Run, then shut down
   thread.start();
   while (window->frame([&] {
     runtime.step();
-    LogView::draw(runtime.model(), [&](Msg msg) { runtime.dispatch(msg); });
+    AppView::draw(runtime.state(), look, memory, runtime.dispatcher());
   })) {
   }
   thread.shutdown();
@@ -1324,6 +1282,11 @@ modules/logcat/engine/
 |---|---|---|
 | **`modules/base`** | small utilities for every module | |
 | `Error.h` | error code and message | exists |
+| **`modules/mvu`** | the Elm runtime, templates only | |
+| `Runtime.h` | holds the state, applies messages, runs commands | exists |
+| `Feature.h`, `Step.h`, `Compose.h` | what a feature is, what applying a message gives, and holding children | exists |
+| `Dispatch.h`, `EffectRunner.h`, `Source.h` | sending messages, carrying out commands, bringing in news | exists |
+| `Overloaded.h` | one branch per message type | exists |
 | **`modules/ports`** | interfaces to the outside world | |
 | `ByteSource.h` | random-access reading | exists |
 | `FileSystem.h` | opens a `ByteSource`, later creates a `ByteSink` for saving | exists |
@@ -1380,10 +1343,8 @@ modules/logcat/engine/
 | `RowReader` | reads the rows chosen for a fetch, and finds the filters that match them | exists |
 | `RowView` | a list of rows and the fetches made of it: chooses what to read next | exists |
 | `Search`, `SearchReader` | one search and its results, and reading blocks again for it | exists |
-| **`modules/logcat/app`** | Elm layer, no ImGui | |
-| `Model.h`, `Msg.h`, `Cmd.h` | state, inputs, effects | M3 |
-| `Update` | the only place state changes | M3 |
-| `Runtime` | runs commands, turns events into messages | M3 |
+| **`modules/logcat/app`** | Elm layer, no ImGui, one folder per feature | |
+| `app`, `rows`, `files`, `log`, `filters`, `search`, `copy` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
 | **`modules/logcat/ui`** | ImGui views | |
 | `LogView` | log table | M3 |
 | `FilterPanel`, `SearchPanel`, `FileListPanel` | filters, results, load order | M3 |

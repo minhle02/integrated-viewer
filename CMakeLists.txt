@@ -21,6 +21,7 @@ include(Dependencies)
 
 add_subdirectory(modules/base)
 add_subdirectory(modules/ports)
+add_subdirectory(modules/mvu)
 add_subdirectory(modules/platform)
 add_subdirectory(modules/logcat/core)
 add_subdirectory(modules/logcat/engine)

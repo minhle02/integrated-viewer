@@ -9,6 +9,12 @@ function(iv_add_test name)
   catch_discover_tests(${name})
 endfunction()
 
+iv_add_test(iv_mvu_tests
+  SOURCES
+    mvu/ComposeTest.cpp
+    mvu/RuntimeTest.cpp
+  DEPS iv_mvu)
+
 iv_add_test(iv_platform_tests
   SOURCES
     platform/StdFileSystemTest.cpp

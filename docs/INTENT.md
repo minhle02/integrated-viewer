@@ -75,7 +75,7 @@ Evaluation order, for enabled filters:
 - A filter that is on must have at least one condition. A set with a blank filter is rejected, since it would match every line.
 - About 10 filters are on at once, and up to 20.
 - The engine tells which color and positive filters match a line. The UI picks the one that colors it, by the order above, and colors belong to the UI.
-- A change that affects which lines are shown takes effect on **Apply** or **Enter**. Typing alone starts nothing.
+- A change that affects which lines are shown takes effect on **Apply** or **Enter**. Typing alone starts nothing. A level button applies as it is pressed.
 - Changing a filter's color or the order of filters, or switching a color filter off, only redraws.
 - Changing what a color filter matches, adding one, or switching on one that the engine was not given reads the files again.
 
@@ -93,7 +93,9 @@ Evaluation order, for enabled filters:
 - The user can scroll, fling, drag the scrollbar and jump to any line, including while loading continues.
 - A panel shows the whole of the selected line.
 - A click selects one line, and Shift-click a range of lines. **⌘C** copies them, up to 10,000 lines at once.
-- A view at the bottom follows the newest line, also while files are loading, until the user scrolls up.
+- A view at the bottom follows the newest line, also while files are loading, until the user scrolls up or clicks a line.
+- New filters clear the selection, with the text taken from it for copying.
+- Copying takes selected lines from memory, and reads from the files only those never loaded.
 - Lines do not scroll sideways: what does not fit is cut with "…". Column widths can be dragged, and are not kept after a restart for now.
 - The time column shows the full timestamp.
 
@@ -114,6 +116,8 @@ Evaluation order, for enabled filters:
 
 - Lines can be bookmarked.
 - The UI client manages filters and bookmarks, including any storing of them. The engine only applies the filters it is given, and knows nothing about bookmarks.
+- A bookmark whose line the filters hide cannot be clicked.
+- Bookmarks are cleared when other files are opened.
 - A panel has one set of filters. Another panel with other filters has its own engine.
 
 ### 5.8 Appearance and text
