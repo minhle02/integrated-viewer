@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "iv/logcat/app/files/FilesUpdate.h"
+#include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/mvu/Feature.h"
@@ -14,6 +15,7 @@
 namespace iv::logcat {
 
 static_assert(mvu::Feature<FilesUpdate>);
+static_assert(mvu::Feature<FiltersUpdate>);
 static_assert(mvu::Feature<LogUpdate>);
 static_assert(mvu::Feature<AppUpdate>);
 
@@ -25,7 +27,7 @@ void onLog(const LogOut& i_out, Cmds& o_cmds) {
   std::visit(
       [&o_cmds](const RowsWanted& i_wanted) {
         o_cmds.emplace_back(PostRequest{
-            FetchRows{i_wanted.first, i_wanted.count, i_wanted.ticket}});
+            FetchRows{i_wanted.start, i_wanted.count, i_wanted.ticket}});
       },
       i_out);
 }
@@ -63,6 +65,38 @@ void toFiles(const FilesMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
+  std::visit(
+      [&i_state, &o_cmds](const FiltersSubmitted& i_submitted) {
+        // With nothing open the engine only keeps the set.
+        o_cmds.emplace_back(PostRequest{SetFilters{i_submitted.filters},
+                                        REQUEST_ORIGIN_FILTERS,
+                                        !i_state.files.open.empty()});
+      },
+      i_out);
+}
+
+void toFilters(const FiltersMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const FiltersOut& out :
+       mvu::Compose::child<FiltersUpdate>(o_state.filters, i_msg)) {
+    onFilters(out, o_state, o_cmds);
+  }
+}
+
+// The load a request starts is counted once the engine has taken it. Until then
+// the load there is goes on, and its events are wanted.
+void onReply(const RequestReplied& i_reply, AppState& o_state, Cmds& o_cmds) {
+  if (i_reply.origin != REQUEST_ORIGIN_FILTERS) {
+    return;
+  }
+  toFilters(FiltersReplied{i_reply.error}, o_state, o_cmds);
+  if (i_reply.startedLoad) {
+    ++o_state.run;
+    toFiles(FilesReloading{}, o_state, o_cmds);
+    toLog(RowsReload{}, o_state, o_cmds);
+  }
+}
+
 void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
   const uint64_t run =
       std::visit([](const auto& i_one) { return i_one.run; }, i_event);
@@ -87,7 +121,8 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
                  },
                  [&o_state, &o_cmds](const RowsReady& i_ready) {
                    toLog(RowsArrived{i_ready.ticket, i_ready.firstRow,
-                                     i_ready.rowCount, i_ready.rows},
+                                     i_ready.rowCount, i_ready.rows,
+                                     i_ready.anchorRow},
                          o_state, o_cmds);
                  },
                  // For the search, which is not built yet.
@@ -108,11 +143,17 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                  [&i_state, &cmds](const ToFiles& i_to) {
                    toFiles(i_to.msg, i_state, cmds);
                  },
+                 [&i_state, &cmds](const ToFilters& i_to) {
+                   toFilters(i_to.msg, i_state, cmds);
+                 },
                  [&i_state, &cmds](const ToLog& i_to) {
                    toLog(i_to.msg, i_state, cmds);
                  },
                  [&i_state, &cmds](const EngineEvent& i_event) {
                    onEvent(i_event.event, i_state, cmds);
+                 },
+                 [&i_state, &cmds](const RequestReplied& i_reply) {
+                   onReply(i_reply, i_state, cmds);
                  },
              },
              i_msg);

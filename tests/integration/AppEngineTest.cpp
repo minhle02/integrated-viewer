@@ -8,6 +8,7 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <random>
 #include <semaphore>
 #include <stdexcept>
@@ -63,6 +64,11 @@ class Viewer {
     m_chooser.willChoose(std::move(i_paths));
     send(FilesBrowsePressed{});
     send(FilesOpenPressed{});
+  }
+
+  void send(const FiltersMsg& i_msg) {
+    m_runtime.dispatch(ToFilters{i_msg});
+    m_runtime.step();
   }
 
   void send(const LogMsg& i_msg) {
@@ -155,7 +161,8 @@ class NumberedLog {
                std::format("iv-app-{}.log", std::random_device{}())) {
     std::ofstream out(m_path, std::ios::binary);
     for (uint32_t line = 0U; line < i_lineCount; ++line) {
-      out << std::format("11-29 09:21:04.103  1  2 D Tag: line {}\n", line);
+      out << std::format("11-29 09:21:04.103  1  2 D {}: line {}\n",
+                         line % 2U == 0U ? "Even" : "Odd", line);
     }
   }
   NumberedLog(const NumberedLog&) = delete;
@@ -198,6 +205,66 @@ TEST_CASE("App: the rows in view are fetched, wherever the log is scrolled") {
       return holds(i_state.log.rows, first, 40U);
     }));
   }
+}
+
+// A row of the log, and the line of the file expected there.
+struct Place {
+  uint64_t row = 0U;
+  uint64_t line = 0U;
+};
+
+// Whether the row is held and says it is that line.
+bool isAt(const AppState& i_state, const Place& i_place) {
+  const Row* const row = RowList::at(i_state.log.rows, i_place.row);
+  return row != nullptr && RowText::of(*row, row->message) ==
+                               std::format("line {}", i_place.line);
+}
+
+// A filter that hides the lines of a tag.
+FilterAdded hiding(const std::string& i_tag) {
+  FilterItem item;
+  item.filter.kind = FILTER_KIND_NEGATIVE;
+  item.filter.when.tag = TextMatch{i_tag, false};
+  return {item};
+}
+
+TEST_CASE("App: new filters keep the line that was at the top") {
+  const NumberedLog log(20'000U);
+  Viewer viewer;
+  viewer.open({log.path()});
+  REQUIRE(viewer.waitForLoad());
+  viewer.send(RowsReported{{{5001U, 0.0}, false}, {5001U, 40U}, {}});
+  REQUIRE(viewer.waitFor(
+      [](const AppState& i_state) { return isAt(i_state, {5001U, 5001U}); }));
+
+  // Line 5001 is hidden by this, so the next one takes its place.
+  viewer.send(hiding("^Odd$"));
+  viewer.send(FiltersApplyPressed{});
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return i_state.log.rows.scroll.position.row == 2501U &&
+           isAt(i_state, {2501U, 5002U});
+  }));
+  REQUIRE(viewer.waitForLoad());
+  REQUIRE(viewer.state().log.rows.rowCount == 10'000U);
+  // The app and the engine still count loads the same.
+  REQUIRE(progressOf(viewer.state().files).run == 2U);
+  REQUIRE(viewer.state().run == 2U);
+}
+
+TEST_CASE("App: a filter the engine refuses is said which, and harms nothing") {
+  const NumberedLog log(100U);
+  Viewer viewer;
+  viewer.open({log.path()});
+  REQUIRE(viewer.waitForLoad());
+  viewer.send(hiding("("));
+  viewer.send(FiltersApplyPressed{});
+
+  const auto* const rejected =
+      std::get_if<FiltersRejected>(&viewer.state().filters.phase);
+  REQUIRE(rejected != nullptr);
+  REQUIRE(rejected->error.filterId == std::optional<FilterId>(1U));
+  REQUIRE(viewer.state().run == 1U);
+  REQUIRE(viewer.state().log.rows.rowCount == 100U);
 }
 
 }  // namespace

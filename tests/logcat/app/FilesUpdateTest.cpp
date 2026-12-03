@@ -155,6 +155,19 @@ TEST_CASE("An error without a file stops the load, until files are opened") {
   REQUIRE(state.problems.empty());
 }
 
+TEST_CASE("Files read again are loading again, with nothing carried over") {
+  FilesState state = loading();
+  apply(state, FilesErrored{0U, {base::ERROR_CODE_IO, "gone"}});
+  apply(state, FilesFinished{});
+  apply(state, FilesReloading{});
+  REQUIRE(is<FilesLoading>(state));
+  REQUIRE(state.problems.empty());
+
+  FilesState closed;
+  apply(closed, FilesReloading{});
+  REQUIRE(is<FilesClosed>(closed));
+}
+
 TEST_CASE("Closing forgets the files, and what is said about them later") {
   FilesState state = loading();
   apply(state, FilesErrored{0U, {base::ERROR_CODE_IO, "gone"}});

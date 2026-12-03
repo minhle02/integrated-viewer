@@ -16,6 +16,11 @@ constexpr uint64_t MANY = 100'000U;
 // What the table says a screen holds.
 constexpr uint64_t SCREEN = 40U;
 
+// The row a fetch starts at.
+uint64_t rowOf(const RowsWanted& i_wanted) {
+  return std::get<uint64_t>(i_wanted.start);
+}
+
 // What a message asks for, if anything.
 std::optional<RowsWanted> apply(RowListState& o_state,
                                 const RowListMsg& i_msg) {
@@ -47,12 +52,13 @@ RowsArrived rowsFrom(const uint64_t i_ticket, const ui::RowRange& i_range,
   std::vector<Row> rows(static_cast<size_t>(i_range.count));
   for (size_t index = 0U; index < rows.size(); ++index) {
     rows[index].lineNumber = i_range.first + index;
+    rows[index].id = {0U, i_range.first + index};
   }
   return {i_ticket, i_range.first, i_rowCount, rows};
 }
 
 RowsArrived answer(const RowsWanted& i_wanted) {
-  return rowsFrom(i_wanted.ticket, {i_wanted.first, i_wanted.count});
+  return rowsFrom(i_wanted.ticket, {rowOf(i_wanted), i_wanted.count});
 }
 
 bool shows(const RowListState& i_state, const uint64_t i_row) {
@@ -74,7 +80,7 @@ TEST_CASE("Nothing is asked until the table says what is in view") {
   RowListState state;
   REQUIRE(!apply(state, RowsCounted{MANY}).has_value());
   const RowsWanted wanted = asks(state, at(0U));
-  REQUIRE(wanted.first == 0U);
+  REQUIRE(rowOf(wanted) == 0U);
   REQUIRE(wanted.count == SCREEN);
   // Asked once, however often the table says the same.
   REQUIRE(!apply(state, at(0U)).has_value());
@@ -85,7 +91,7 @@ TEST_CASE("The screen is fetched first, and the margin around it after") {
   apply(state, RowsCounted{MANY});
   const RowsWanted screen = asks(state, at(5000U));
   const RowsWanted margin = asks(state, answer(screen));
-  REQUIRE(margin.first == 5000U - SCREEN);
+  REQUIRE(rowOf(margin) == 5000U - SCREEN);
   REQUIRE(margin.count == 3U * SCREEN);
   REQUIRE(margin.ticket > screen.ticket);
   REQUIRE(shows(state, 5000U));
@@ -100,7 +106,7 @@ TEST_CASE("Scrolling asks again only near the edge of what is held") {
   RowListState state = settled();  // holds rows 0 to 79
   REQUIRE(!apply(state, at(15U)).has_value());
   const RowsWanted more = asks(state, at(30U));
-  REQUIRE(more.first == 0U);
+  REQUIRE(rowOf(more) == 0U);
   REQUIRE(more.count == 30U + 2U * SCREEN);
   // Nothing further while that is on its way.
   REQUIRE(!apply(state, at(35U)).has_value());
@@ -110,7 +116,7 @@ TEST_CASE("A jump asks for the screen alone, and older answers do no harm") {
   RowListState state = settled();
   const RowsWanted near = asks(state, at(30U));
   const RowsWanted far = asks(state, at(50'000U));
-  REQUIRE(far.first == 50'000U);
+  REQUIRE(rowOf(far) == 50'000U);
   REQUIRE(far.count == SCREEN);
   // The fetch still on its way arrives: nothing new is asked.
   REQUIRE(!apply(state, answer(near)).has_value());
@@ -175,6 +181,111 @@ TEST_CASE("Clearing forgets the rows, and does not reuse a ticket") {
   REQUIRE(!state.pending.has_value());
   apply(state, RowsCounted{MANY});
   REQUIRE(asks(state, at(0U)).ticket > last);
+}
+
+// A long list with row 500 at the top, and a bit above the edge.
+RowListState at500() {
+  RowListState state = settled();
+  const RowsReported report{{{500U, 0.5}, false}, {500U, SCREEN}, std::nullopt};
+  const RowsWanted screen = asks(state, report);
+  apply(state, answer(asks(state, answer(screen))));
+  return state;
+}
+
+// The answer to a fetch of a line: it is at i_row now.
+RowsArrived found(const RowsWanted& i_wanted, const uint64_t i_row,
+                  const uint64_t i_rowCount) {
+  RowsArrived arrived =
+      rowsFrom(i_wanted.ticket, {i_row, i_wanted.count}, i_rowCount);
+  arrived.anchorRow = i_row;
+  return arrived;
+}
+
+TEST_CASE("A reload looks for the line at the top, and shows the old rows") {
+  RowListState state = at500();
+  state.selection = ui::TableSelection{501U, 501U};
+  const RowsWanted wanted = asks(state, RowsReload{});
+  REQUIRE(std::get<LineId>(wanted.start).line == 500U);
+  REQUIRE(wanted.count == 2U * SCREEN);
+  REQUIRE(!state.selection.has_value());
+
+  // News of the new rows changes nothing yet, and nothing else is asked for,
+  // since it would take the place of the fetch of the line.
+  REQUIRE(!apply(state, RowsCounted{0U}).has_value());
+  REQUIRE(!apply(state, RowsCounted{300U}).has_value());
+  REQUIRE(state.rowCount == MANY);
+  REQUIRE(shows(state, 500U));
+  // A change of size is not scrolling, and a click selects no new row.
+  REQUIRE(!apply(state, RowsReported{{{500U, 0.5}, false},
+                                     {500U, SCREEN + 1U},
+                                     ui::TableSelection{502U, 502U}})
+               .has_value());
+  REQUIRE(!state.selection.has_value());
+  // An older answer is not the one waited for.
+  REQUIRE(!apply(state, rowsFrom(1U, {0U, SCREEN})).has_value());
+  REQUIRE(std::holds_alternative<RowsSeeking>(state.phase));
+}
+
+TEST_CASE("The line found goes where it was, at the top") {
+  RowListState state = at500();
+  const RowsWanted wanted = asks(state, RowsReload{});
+  const std::optional<RowsWanted> margin =
+      apply(state, found(wanted, 120U, 900U));
+
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
+  REQUIRE(state.rowCount == 900U);
+  REQUIRE(state.scroll.position.row == 120U);
+  REQUIRE(state.scroll.position.offset == 0.5);
+  REQUIRE(!state.scroll.following);
+  REQUIRE(shows(state, 120U));
+  // The rows above it are fetched next.
+  REQUIRE(margin.has_value());
+}
+
+TEST_CASE("With no line left at or after it, a reload shows the end") {
+  RowListState state = at500();
+  const RowsWanted wanted = asks(state, RowsReload{});
+  apply(state, rowsFrom(wanted.ticket, {220U, wanted.count}, 300U));
+  REQUIRE(state.rowCount == 300U);
+  REQUIRE(state.scroll.position.row == 300U - SCREEN);
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
+}
+
+TEST_CASE("Scrolling gives up the line, and shows the new rows") {
+  RowListState state = at500();
+  asks(state, RowsReload{});
+  apply(state, RowsCounted{300U});
+  const RowsWanted wanted = asks(state, at(40U));
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
+  REQUIRE(state.rowCount == 300U);
+  REQUIRE(state.held.empty());
+  REQUIRE(rowOf(wanted) == 40U);
+}
+
+TEST_CASE("A second reload looks for the same line") {
+  RowListState state = at500();
+  const RowsWanted first = asks(state, RowsReload{});
+  const RowsWanted second = asks(state, RowsReload{});
+  REQUIRE(std::get<LineId>(second.start).line == 500U);
+  REQUIRE(second.ticket > first.ticket);
+  REQUIRE(!apply(state, found(first, 9U, 900U)).has_value());
+  REQUIRE(std::holds_alternative<RowsSeeking>(state.phase));
+}
+
+TEST_CASE("A reload while following starts over, and keeps following") {
+  RowListState state = at500();
+  apply(state, RowsReported{{{500U, 0.0}, true}, {500U, SCREEN}, std::nullopt});
+  REQUIRE(!apply(state, RowsReload{}).has_value());
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
+  REQUIRE(state.rowCount == 0U);
+  REQUIRE(state.held.empty());
+  REQUIRE(state.scroll.following);
+}
+
+TEST_CASE("A reload with nothing shown has nowhere to return to") {
+  RowListState state;
+  REQUIRE(!apply(state, RowsReload{}).has_value());
+  REQUIRE(std::holds_alternative<RowsShowing>(state.phase));
 }
 
 }  // namespace

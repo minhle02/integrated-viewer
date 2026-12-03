@@ -137,6 +137,62 @@ TEST_CASE("Opening or closing empties the log, also of rows on their way") {
   REQUIRE(state.log.rows.rowCount == 0U);
 }
 
+// Adds a filter and presses Apply.
+std::vector<Cmd> applyFilter(AppState& o_state) {
+  FilterItem item;
+  item.filter.kind = FILTER_KIND_NEGATIVE;
+  item.filter.when.tag = TextMatch{"B", false};
+  apply(o_state, ToFilters{FilterAdded{item}});
+  return apply(o_state, ToFilters{FiltersApplyPressed{}});
+}
+
+RequestReplied taken(const bool i_startedLoad) {
+  return {REQUEST_ORIGIN_FILTERS, i_startedLoad, std::nullopt};
+}
+
+TEST_CASE("With nothing open, filters are only given to the engine") {
+  AppState state;
+  const auto cmds = applyFilter(state);
+  REQUIRE(posted<SetFilters>(cmds) != nullptr);
+  const auto& post = std::get<PostRequest>(cmds.front());
+  REQUIRE(post.origin == REQUEST_ORIGIN_FILTERS);
+  REQUIRE(!post.startsLoad);
+  apply(state, taken(false));
+  REQUIRE(state.run == 0U);
+  REQUIRE(state.filters.applied.filters.size() == 1U);
+}
+
+TEST_CASE("Filters the engine takes start a load, from when it says so") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  const auto cmds = applyFilter(state);
+  REQUIRE(std::get<PostRequest>(cmds.front()).startsLoad);
+  // The load there is goes on until the answer.
+  apply(state, EngineEvent{LoadFinished{1U}});
+  REQUIRE(std::holds_alternative<FilesLoaded>(state.files.phase));
+
+  apply(state, taken(true));
+  REQUIRE(state.run == 2U);
+  REQUIRE(isLoading(state));
+  apply(state, EngineEvent{RowCountChanged{1U, 999U}});  // of the old load
+  REQUIRE(state.log.rows.rowCount == 0U);
+}
+
+TEST_CASE("Refused filters change nothing but what is said about them") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, EngineEvent{LoadFinished{1U}});
+  applyFilter(state);
+  apply(state,
+        RequestReplied{REQUEST_ORIGIN_FILTERS, false, RequestError{1U, {}}});
+  REQUIRE(state.run == 1U);
+  REQUIRE(std::holds_alternative<FilesLoaded>(state.files.phase));
+  REQUIRE(state.log.rows.rowCount == 500U);
+  REQUIRE(std::holds_alternative<FiltersRejected>(state.filters.phase));
+}
+
 TEST_CASE("A message that does not fit does nothing") {
   AppState state;
   REQUIRE(apply(state, ToFiles{FilesOpenPressed{}}).empty());

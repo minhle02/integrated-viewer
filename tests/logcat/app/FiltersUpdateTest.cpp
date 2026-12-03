@@ -1,0 +1,224 @@
+#include <catch2/catch_test_macros.hpp>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "iv/logcat/app/filters/FilterChanges.h"
+#include "iv/logcat/app/filters/FiltersUpdate.h"
+#include "iv/logcat/app/filters/RowColor.h"
+#include "iv/mvu/Compose.h"
+
+namespace iv::logcat {
+namespace {
+
+std::vector<FiltersOut> apply(FiltersState& o_state, const FiltersMsg& i_msg) {
+  return mvu::Compose::child<FiltersUpdate>(o_state, i_msg);
+}
+
+// A filter on a tag. Its ID is given when it is added.
+FilterItem onTag(const FilterKind i_kind, const std::string& i_tag,
+                 const std::optional<uint8_t> i_color = std::nullopt) {
+  FilterItem item;
+  item.filter.kind = i_kind;
+  item.filter.when.tag = TextMatch{i_tag, false};
+  item.color = i_color;
+  return item;
+}
+
+// Applies, and answers that the engine took the set.
+void applyAll(FiltersState& o_state) {
+  apply(o_state, FiltersApplyPressed{});
+  apply(o_state, FiltersReplied{});
+}
+
+// A positive, a negative and a color filter, with IDs 1 to 3, applied.
+FiltersState three() {
+  FiltersState state;
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A", 4U)});
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "C", 7U)});
+  applyAll(state);
+  return state;
+}
+
+std::vector<FilterId> ids(const std::vector<FilterItem>& i_items) {
+  std::vector<FilterId> found;
+  found.reserve(i_items.size());
+  for (const FilterItem& item : i_items) {
+    found.push_back(item.filter.id);
+  }
+  return found;
+}
+
+// The set submitted, if one is.
+std::optional<FilterSet> submitted(const std::vector<FiltersOut>& i_out) {
+  if (i_out.empty()) {
+    return std::nullopt;
+  }
+  return std::get<FiltersSubmitted>(i_out.front()).filters;
+}
+
+bool needsReading(const FiltersState& i_state) {
+  return FilterChanges::needsReading(i_state);
+}
+
+TEST_CASE("Filters get IDs, which are not used again") {
+  FiltersState state = three();
+  REQUIRE(ids(state.items) == std::vector<FilterId>{1U, 2U, 3U});
+  apply(state, FilterRemoved{3U});
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "D")});
+  REQUIRE(ids(state.items) == std::vector<FilterId>{1U, 2U, 4U});
+  apply(state, FilterMoved{4U, FILTER_STEP_UP});
+  apply(state, FilterMoved{1U, FILTER_STEP_UP});
+  apply(state, FilterMoved{9U, FILTER_STEP_DOWN});
+  REQUIRE(ids(state.items) == std::vector<FilterId>{1U, 4U, 2U});
+}
+
+TEST_CASE("Apply submits every filter, in order, with the quick filters") {
+  FiltersState state;
+  REQUIRE(apply(state, FiltersApplyPressed{}).empty());
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
+  apply(state, QuickEdited{.pid = std::nullopt,
+                           .tid = std::nullopt,
+                           .tag = std::nullopt,
+                           .message = TextMatch{"boot", true}});
+  const auto set = submitted(apply(state, FiltersApplyPressed{}));
+  REQUIRE(set.has_value());
+  REQUIRE(set.value_or(FilterSet{}).filters.size() == 1U);
+  REQUIRE(set.value_or(FilterSet{}).quick.message.has_value());
+  REQUIRE(std::holds_alternative<FiltersApplying>(state.phase));
+  // One set at a time.
+  REQUIRE(apply(state, FiltersApplyPressed{}).empty());
+  apply(state, FiltersReplied{});
+  REQUIRE(std::holds_alternative<FiltersEditing>(state.phase));
+  REQUIRE(state.applied.filters.size() == 1U);
+  REQUIRE(!needsReading(state));
+}
+
+TEST_CASE("A refused set is told, and the engine keeps the one before") {
+  FiltersState state = three();
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "(")});
+  apply(state, FiltersApplyPressed{});
+  apply(state, FiltersReplied{RequestError{
+                   4U, {base::ERROR_CODE_INVALID_ARGUMENT, "invalid"}}});
+  const auto* const rejected = std::get_if<FiltersRejected>(&state.phase);
+  REQUIRE(rejected != nullptr);
+  REQUIRE(rejected->error.filterId == std::optional<FilterId>(4U));
+  REQUIRE(state.applied.filters.size() == 3U);
+  REQUIRE(state.items.size() == 4U);
+  apply(state, FilterRemoved{4U});
+  REQUIRE(std::holds_alternative<FiltersEditing>(state.phase));
+}
+
+TEST_CASE("What only changes how rows are drawn needs no reading") {
+  FiltersState state = three();
+  FilterItem renamed = state.items[0];
+  renamed.name = "errors";
+  renamed.color = 2U;
+  apply(state, FilterChanged{renamed});
+  apply(state, FilterMoved{3U, FILTER_STEP_UP});
+  apply(state, FilterToggled{3U, false});
+  REQUIRE(!needsReading(state));
+  // Back on: the engine still has it.
+  apply(state, FilterToggled{3U, true});
+  REQUIRE(!needsReading(state));
+  apply(state, FilterRemoved{3U});
+  REQUIRE(!needsReading(state));
+  // A filter that is added but off changes nothing either.
+  FilterItem off = onTag(FILTER_KIND_NEGATIVE, "D");
+  off.filter.enabled = false;
+  apply(state, FilterAdded{off});
+  REQUIRE(!needsReading(state));
+}
+
+TEST_CASE("A change to what is shown or matched needs reading") {
+  const FiltersState applied = three();
+  const auto changed = [&applied](const FiltersMsg& i_msg) {
+    FiltersState state = applied;
+    apply(state, i_msg);
+    return needsReading(state);
+  };
+  REQUIRE(changed(FilterAdded{onTag(FILTER_KIND_NEGATIVE, "D")}));
+  REQUIRE(changed(FilterAdded{onTag(FILTER_KIND_COLOR, "D")}));
+  REQUIRE(changed(FilterRemoved{1U}));
+  REQUIRE(changed(FilterRemoved{2U}));
+  REQUIRE(changed(FilterToggled{2U, false}));
+  REQUIRE(changed(FiltersAllToggled{false}));
+  REQUIRE(changed(QuickEdited{.pid = TextMatch{"1", false},
+                              .tid = std::nullopt,
+                              .tag = std::nullopt,
+                              .message = std::nullopt}));
+
+  FilterItem other = applied.items[2];
+  other.filter.when.tag = TextMatch{"C", true};  // case now ignored
+  REQUIRE(changed(FilterChanged{other}));
+  other = applied.items[0];
+  other.filter.kind = FILTER_KIND_COLOR;
+  REQUIRE(changed(FilterChanged{other}));
+}
+
+TEST_CASE("A color filter the engine was given off needs reading to go on") {
+  FiltersState state;
+  FilterItem off = onTag(FILTER_KIND_COLOR, "C", 1U);
+  off.filter.enabled = false;
+  apply(state, FilterAdded{off});
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
+  applyAll(state);
+  apply(state, FilterToggled{1U, true});
+  REQUIRE(needsReading(state));
+}
+
+TEST_CASE("A level button applies itself, and nothing else pending") {
+  FiltersState state = three();
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "D")});
+  const auto set = submitted(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
+  REQUIRE(set.has_value());
+  REQUIRE(set.value_or(FilterSet{}).quick.levels == 1U << LOG_LEVEL_ERROR);
+  REQUIRE(set.value_or(FilterSet{}).filters.size() == 3U);
+  apply(state, FiltersReplied{});
+  REQUIRE(needsReading(state));  // the filter added still waits
+
+  const auto again = submitted(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
+  REQUIRE(again.value_or(FilterSet{}).quick.levels == 0U);
+  apply(state, FiltersReplied{});
+  REQUIRE(submitted(apply(state, LevelToggled{LOG_LEVEL_UNKNOWN})) ==
+          std::nullopt);
+}
+
+TEST_CASE("One checkbox sets all of them") {
+  FiltersState state = three();
+  apply(state, FiltersAllToggled{false});
+  for (const FilterItem& item : state.items) {
+    REQUIRE(!item.filter.enabled);
+  }
+}
+
+TEST_CASE("A row takes the first color filter's color, else the positive's") {
+  FiltersState state;
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A", 4U)});  // 1
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "B", 7U)});     // 2
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "C", 8U)});     // 3
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "D")});      // 4
+  const auto color = [&state](const std::vector<FilterId>& i_matching) {
+    return RowColor::of(state.items, i_matching);
+  };
+  REQUIRE(color({}) == std::nullopt);
+  REQUIRE(color({1U}) == std::optional<uint8_t>(4U));
+  REQUIRE(color({1U, 2U, 3U}) == std::optional<uint8_t>(7U));
+  // The user's order decides, as it is now.
+  apply(state, FilterMoved{3U, FILTER_STEP_UP});
+  REQUIRE(color({1U, 2U, 3U}) == std::optional<uint8_t>(8U));
+  apply(state, FilterToggled{3U, false});
+  apply(state, FilterToggled{2U, false});
+  REQUIRE(color({1U, 2U, 3U}) == std::optional<uint8_t>(4U));
+  // The first positive filter matching supplies the color, even none.
+  apply(state, FilterMoved{4U, FILTER_STEP_UP});
+  apply(state, FilterMoved{4U, FILTER_STEP_UP});
+  apply(state, FilterMoved{4U, FILTER_STEP_UP});
+  REQUIRE(color({1U, 4U}) == std::nullopt);
+}
+
+}  // namespace
+}  // namespace iv::logcat

@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. built so far are `modules/mvu` (section 4), `modules/ui-table`, the click that stops following, the files feature, the rows list without its Seeking phase, the log feature, the fetch tickets, and the root's handling of these. The rest is not.
+**Status:** approved on 2026-12-03. Built: the runtime (section 4), `ui-table`, and the files, filters, log and rows features with the root that joins them. Not built: search, jumping to a line, copying, bookmarks and devices.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
@@ -76,7 +76,7 @@ sequenceDiagram
 
 In the diagrams below, `Runtime` is left out where it only passes a message on. "Engine" stands for `InputManager` and `Session`.
 
-**The app counts loads.** The engine numbers its loads from 1: one for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same as it posts them, and drops events with a lower number. So what is left of a replaced load is ignored, even before the new one has said anything.
+**The app counts loads.** The engine numbers its loads from 1: one for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same, and drops events with a lower number. It counts an `OpenFiles` or `CloseSession` as it posts it, and a `SetFilters` once the engine has taken it, so that a refused set changes nothing. So what is left of a replaced load is ignored, even before the new one has said anything.
 
 ### 3.2 Loading new log files
 
@@ -164,8 +164,8 @@ sequenceDiagram
     participant N as Engine
 
     U->>V: edit a filter
-    V->>A: FilterEdited
-    A->>F: change the draft only
+    V->>A: FilterChanged
+    A->>F: change the user's list only
     U->>V: Apply or Enter
     V->>A: FiltersApplyPressed
     A->>F: state Applying
@@ -174,10 +174,11 @@ sequenceDiagram
     E->>N: SetFilters
     alt rejected, such as a bad regex
         E-->>A: RequestReplied(error)
-        A->>F: state Rejected, draft kept
+        A->>F: state Rejected, the user's list kept
     else accepted
-        E-->>A: RequestReplied(ok)
-        A->>F: draft becomes applied
+        E-->>A: RequestReplied(ok, a load started)
+        A->>F: the set sent becomes applied
+        A->>A: count the load
         A->>L: RowsReload
         Note over L: Seeking. The old rows stay on screen
         L-->>A: RowsWanted(line at the top of the screen)
@@ -189,7 +190,7 @@ sequenceDiagram
     end
 ```
 
-A change of color or order, or switching a color filter off, only changes the applied list. No request is made.
+A change of color, order or name, or switching a color filter off, only changes how rows are drawn. No request is made, and Apply has nothing to do.
 
 ### 3.5 Jumping to a bookmark (M5)
 
@@ -358,9 +359,9 @@ class Runtime {
 | Feature | Owns | Phases | Built in |
 |---|---|---|---|
 | files | paths, their order, progress | Closed, Loading, Loaded, Failed. A new order can be arranged beside any of them | built |
-| rows (shared) | row count, scroll, selection, rows held | Showing, Seeking | Showing built, Seeking in steps 5 and 6 |
+| rows (shared) | row count, scroll, selection, rows held | Showing, Seeking | built; seeking to jump comes in step 6 |
 | log | a rows list, the line for the detail panel | those of rows | built |
-| filters | draft and applied filters, quick filters | Editing, Applying, Rejected | 3.5 |
+| filters | the user's filters, the quick filters, the set the engine has | Editing, Applying, Rejected | built |
 | search | pattern, progress, a rows list of results | Idle, Starting, Running, Done, Failed | 3.5 |
 | copy | text of selected lines, the copy being collected | Idle, Collecting | 3.5 |
 | bookmarks | lines and a copy of their text | none: a plain list | M5 |
@@ -408,7 +409,7 @@ Pause is a flag of `Running`, since it freezes the view only.
 
 ### 6.1 The shared rows list
 
-Built, apart from what is for seeking: `Seeking` itself, `RowsReload`, `RowsReveal`, `jumpTo`, and fetching by `LineId`. Those come in steps 5 and 6.
+Built, apart from what is for jumping to a line: the purpose of a seek, `RowsReveal` and `jumpTo`. Those come in step 6.
 
 ```cpp
 // rows/RowListState.h
@@ -471,6 +472,7 @@ RowListUpdate::apply(state, msg):
                    want(state)
                  if Seeking and the ticket is the seek's:
                    hold the rows, take the count, phase = Showing
+                   (no line at or after the one sought: show the end)
                    KEEP_PLACE: scroll to the anchor row
                    REVEAL: select it, jumpTo it, stop following
                  if Seeking and another ticket: ignore
@@ -488,31 +490,28 @@ want(state):
 
 ```cpp
 // filters/FiltersState.h
-struct FilterItem { Filter filter; std::string name; uint8_t color; };
-struct Editing {};
-struct Applying { std::vector<FilterItem> sent; };
-struct Rejected { RequestError error; };
+struct FilterItem { Filter filter; std::string name;
+                    std::optional<uint8_t> color; };
+struct FiltersEditing {};
+struct FiltersApplying { FilterSet sent; };
+struct FiltersRejected { RequestError error; };
 struct FiltersState {
-  std::vector<FilterItem> draft;
-  std::vector<FilterItem> applied;
-  std::variant<Editing, Applying, Rejected> phase;
+  std::vector<FilterItem> items;  // in the user's order
+  Predicate quick;                // as entered
+  FilterSet applied;              // what the engine has
+  std::variant<FiltersEditing, FiltersApplying, FiltersRejected> phase;
+  FilterId lastId;
 };
 
 // filters/FiltersMsg.h
-using FiltersMsg = std::variant<FilterAdded, FilterEdited, FilterRemoved,
-                                FilterMoved, FilterRecolored,
+using FiltersMsg = std::variant<FilterAdded, FilterChanged, FilterRemoved,
+                                FilterMoved, FilterToggled, FiltersAllToggled,
+                                QuickEdited, LevelToggled,
                                 FiltersApplyPressed, FiltersReplied>;
-using FiltersOut = std::variant<FiltersSubmitted, FiltersAccepted>;
-
-// filters/FiltersUpdate.h
-class FiltersUpdate {
- public:
-  using State = FiltersState;
-  using Msg = FiltersMsg;
-  using Out = FiltersOut;
-  static mvu::Step<State, Out> apply(State i_state, const Msg& i_msg);
-};
+using FiltersOut = std::variant<FiltersSubmitted>;
 ```
+
+There is one list of filters, not a draft and an applied copy. Whether Apply has anything to do is worked out by `FilterChanges::needsReading`: whether the engine would show different lines, or have a color filter match differently. A level button sends the applied set with the new levels, so other changes keep waiting. `RowColor::of` picks a row's color from the filters that match it.
 
 ### 6.3 The root
 
@@ -534,13 +533,14 @@ struct ToLog     { LogMsg msg; };
 struct ToSearch  { SearchMsg msg; };
 struct ToCopy    { CopyMsg msg; };
 struct EngineEvent    { Event event; };
-struct RequestReplied { RequestOrigin origin;
+struct RequestReplied { RequestOrigin origin; bool startedLoad;
                         std::optional<RequestError> error; };
 using AppMsg = std::variant<ToFiles, ToFilters, ToLog, ToSearch, ToCopy,
                             EngineEvent, RequestReplied>;
 
 // app/Cmd.h
-struct PostRequest  { Request request; RequestOrigin origin; };
+struct PostRequest  { Request request; RequestOrigin origin;
+                      bool startsLoad; };
 struct SetClipboard { std::string text; };
 struct ChooseFiles  {};
 using Cmd = std::variant<PostRequest, SetClipboard, ChooseFiles>;
@@ -564,7 +564,6 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                  mvu::Compose::child<FiltersUpdate>(i_state.filters,
                                                     i_to.msg)) {
               // FiltersSubmitted -> SetFilters
-              // FiltersAccepted  -> log RowsReload, search cleared
               onFilters(out, i_state, cmds);
             }
           },
@@ -572,7 +571,11 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
             // Drops events of a run older than i_state.run.
             onEngine(i_event.event, i_state, cmds);
           },
-          // ToFiles, ToSearch, ToCopy, RequestReplied likewise
+          // ToFiles, ToSearch, ToCopy likewise
+          [&](const RequestReplied& i_reply) {
+            // A load started: count it, files Reloading, log RowsReload.
+            onReply(i_reply, i_state, cmds);
+          },
       },
       i_msg);
   return {std::move(i_state), std::move(cmds)};

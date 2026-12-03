@@ -64,6 +64,7 @@ iv_add_test(iv_logcat_app_tests
   SOURCES
     logcat/app/AppUpdateTest.cpp
     logcat/app/FilesUpdateTest.cpp
+    logcat/app/FiltersUpdateTest.cpp
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
   DEPS iv_logcat_app)

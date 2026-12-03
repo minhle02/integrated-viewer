@@ -1,0 +1,43 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "iv/logcat/core/Filter.h"
+#include "iv/logcat/engine/RequestError.h"
+
+namespace iv::logcat {
+
+// A filter as the user has it.
+struct FilterItem {
+  Filter filter;     // what the engine is given
+  std::string name;  // may be empty
+  // The color it gives its lines, as the number of a mark color.
+  std::optional<uint8_t> color;
+};
+
+// Nothing is being waited for.
+struct FiltersEditing {};
+// A set has been sent, and its answer has not come.
+struct FiltersApplying {
+  FilterSet sent;
+};
+// The engine refused the last set. It still has the one before.
+struct FiltersRejected {
+  RequestError error;
+};
+using FiltersPhase =
+    std::variant<FiltersEditing, FiltersApplying, FiltersRejected>;
+
+struct FiltersState {
+  std::vector<FilterItem> items;  // in the user's order
+  Predicate quick;                // the quick filters, as entered
+  FilterSet applied;              // what the engine has
+  FiltersPhase phase;
+  FilterId lastId = 0U;  // never goes back, so none is reused
+};
+
+}  // namespace iv::logcat

@@ -884,7 +884,7 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 - `OpenFiles` carries files already in time order, oldest first. The engine never sorts.
 - `FetchRows` says where to start, as a row number or a line, and how many rows. A start past the end gives the last page, because the row count changes during loading. The full rules are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md), section 5.3.
 - Events carry copies, never references into engine memory.
-- Every load has a run number, counted from 1: one load for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same as it posts them, and ignores events of an older load.
+- Every load has a run number, counted from 1: one load for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same, and ignores events of an older load.
 - Of `LoadProgress` and `RowCountChanged`, only the newest uncollected one is kept. The app is woken when an event arrives in an empty outbox.
 - An `EngineError` without a file means the load has stopped.
 
@@ -1350,7 +1350,8 @@ modules/logcat/engine/
 | `files/` | choosing, ordering, opening and closing files, and following their load | exists |
 | `rows/` | the shared list of rows: scrolling, selection and which rows to fetch | exists |
 | `log/` | the log's rows, and the selected line | exists |
-| `filters/`, `search/`, `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
+| `filters/` | the user's filters, applying them, and a row's color | exists |
+| `search/`, `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
 | **`modules/logcat/ui`** | ImGui views | |
 | `LogView` | log table | M3 |
 | `FilterPanel`, `SearchPanel`, `FileListPanel` | filters, results, load order | M3 |

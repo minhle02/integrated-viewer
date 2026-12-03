@@ -6,6 +6,9 @@ iv_add_module(iv_logcat_app
     src/EngineSource.cpp
     src/LogcatEffects.cpp
     src/files/FilesUpdate.cpp
+    src/filters/FilterChanges.cpp
+    src/filters/FiltersUpdate.cpp
+    src/filters/RowColor.cpp
     src/log/LogUpdate.cpp
     src/rows/RowList.cpp
     src/rows/RowListUpdate.cpp

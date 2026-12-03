@@ -26,11 +26,14 @@ struct RowsArrived {
   uint64_t firstRow = 0U;
   uint64_t rowCount = 0U;  // all rows there were
   std::vector<Row> rows;
+  std::optional<uint64_t> anchorRow = std::nullopt;  // of a line asked for
 };
+// New filters: the same files are being read again.
+struct RowsReload {};
 // These rows are gone: other files, or none.
 struct RowsClear {};
 
 using RowListMsg =
-    std::variant<RowsReported, RowsCounted, RowsArrived, RowsClear>;
+    std::variant<RowsReported, RowsCounted, RowsArrived, RowsReload, RowsClear>;
 
 }  // namespace iv::logcat
