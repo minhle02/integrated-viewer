@@ -201,7 +201,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 3.2 | Design tokens, dark and light themes, fonts, icons | every semantic token set in both themes, text readable on its background, Korean shown | built on 2026-12-03, awaiting review |
 | 3.3 | `VirtualTable`, tried in the gallery with 75 million made-up rows | scrollbar arithmetic, text with Korean cut between characters | done on 2026-12-03 |
 | 3.4 | The other components, each in the gallery | by eye in the gallery, in both themes | built on 2026-12-03, awaiting your check |
-| 3.5 | The app layer, in the seven steps below ([design](features/app-layer/DESIGN.md)) | update tests, listed below | steps 1 and 2 built |
+| 3.5 | The app layer, in the seven steps below ([design](features/app-layer/DESIGN.md)) | update tests, listed below | steps 1 to 3 built |
 | 3.6 | `logcat/ui` (log view, level buttons and quick filters, filter panel, selected-line panel, search panel, file list with ordering) and `apps/desktop` with its providers | manual checklist | |
 | 3.7 | Measurements, and the open scrolling case of DESIGN.md 9.8 | the targets | |
 | 3.8 | Windows: build, run and adapt, after the viewer works on macOS | all tests with MSVC; files with Korean names; typing Korean; display scaling; `MappedFile` for Windows | |
@@ -209,8 +209,8 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 **Steps of 3.5** (design approved on 2026-12-03):
 
 1. `mvu`, the Elm runtime. Done on 2026-12-03.
-2. `ui-table` taken out of the UI kit, and a click stops following. Built on 2026-12-03, awaiting your review.
-3. Files and loading, with the check for events of an older run.
+2. `ui-table` taken out of the UI kit, and a click stops following. Done on 2026-12-03.
+3. Files and loading, with the check for events of an older run. Built on 2026-12-03, awaiting your review.
 4. The shared rows list: scrolling, selection and fetching, with a ticket on each fetch.
 5. Filters, keeping the place after a reload.
 6. Search, and jumping to a result.

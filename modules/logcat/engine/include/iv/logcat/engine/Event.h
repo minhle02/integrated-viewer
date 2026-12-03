@@ -9,8 +9,11 @@
 #include "iv/logcat/engine/Row.h"
 
 // What the engine tells the app. `run` is the number of the load an event
-// belongs to: a newer load has a higher one. `search` is the number of a search
-// within its run: again, a newer one is higher, and 0 is no search yet.
+// belongs to: a newer load has a higher one. Loads are numbered from 1, one for
+// each OpenFiles and CloseSession, and each SetFilters while files are open, so
+// that the app can tell which load its request starts. `search` is the number
+// of a search within its run: again, a newer one is higher, and 0 is no search
+// yet.
 
 namespace iv::logcat {
 

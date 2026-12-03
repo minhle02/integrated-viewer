@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. `modules/mvu` (section 4) and `modules/ui-table` are built, and a click stops following. The rest is not.
+**Status:** approved on 2026-12-03. built so far are `modules/mvu` (section 4), `modules/ui-table`, the click that stops following, and the files feature with the root's handling of engine events. The rest is not.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
@@ -33,7 +33,7 @@ modules/mvu/                 the Elm runtime: no logcat, no ImGui
 modules/ui-table/            table scroll and selection: no ImGui
 modules/ui-kit/              components
 modules/logcat/app/
-  app/        AppState, AppMsg, AppUpdate, Cmd, LogcatEffects, EngineSource
+              AppState, AppMsg, AppUpdate, Cmd, Host, LogcatEffects, EngineSource
   rows/       RowList: a list of fetched rows, used by log and search
   files/      FilesState, FilesMsg, FilesUpdate
   log/        LogState, LogMsg, LogUpdate
@@ -76,6 +76,8 @@ sequenceDiagram
 
 In the diagrams below, `Runtime` is left out where it only passes a message on. "Engine" stands for `InputManager` and `Session`.
 
+**The app counts loads.** The engine numbers its loads from 1: one for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same as it posts them, and drops events with a lower number. So what is left of a replaced load is ignored, even before the new one has said anything.
+
 ### 3.2 Loading new log files
 
 ```mermaid
@@ -93,7 +95,7 @@ sequenceDiagram
     A->>F: apply
     A->>E: ChooseFiles
     E-->>A: FilesChosen(paths)
-    A->>F: sort by name, state Ordering
+    A->>F: sort by name, hold them for ordering
     U->>V: reorder if needed, confirm
     V->>A: FilesOpenPressed
     A->>F: state Loading
@@ -178,12 +180,10 @@ sequenceDiagram
         A->>F: draft becomes applied
         A->>L: RowsReload
         Note over L: Seeking. The old rows stay on screen
-        N-->>A: RowCountChanged(run n+1, 0)
-        A->>L: RowsNewRun
         L-->>A: RowsWanted(line at the top of the screen)
         A->>E: PostRequest(FetchRows)
-        E->>N: FetchRows, waits until that line is loaded
-        N-->>A: RowsReady(anchor row)
+        E->>N: FetchRows, waits in the new load until that line is there
+        N-->>A: RowsReady(run n+1, anchor row)
         A->>L: RowsArrived
         Note over L: Showing, the same line at the top
     end
@@ -357,7 +357,7 @@ class Runtime {
 
 | Feature | Owns | Phases | Built in |
 |---|---|---|---|
-| files | paths, their order, progress | Closed, Ordering, Loading, Loaded, Failed | 3.5 |
+| files | paths, their order, progress | Closed, Loading, Loaded, Failed. A new order can be arranged beside any of them | built |
 | rows (shared) | row count, scroll, selection, rows held | Showing, Seeking | 3.5 |
 | log | a rows list, the line for the detail panel | those of rows | 3.5 |
 | filters | draft and applied filters, quick filters | Editing, Applying, Rejected | 3.5 |
@@ -420,7 +420,6 @@ struct Seeking {
   LineId line;
   SeekPurpose purpose;
   uint64_t ticket;
-  bool awaitingRun;  // new filters were sent, their run is not here yet
 };
 struct RowListState {
   uint64_t rowCount = 0U;
@@ -440,11 +439,10 @@ struct RowsReported { ui::ScrollState scroll; ui::RowRange visible;
 struct RowsCounted { uint64_t rowCount; };
 struct RowsArrived { RowsReady answer; };
 struct RowsReload {};
-struct RowsNewRun {};
 struct RowsReveal { LineId line; };
 struct RowsClear {};
 using RowListMsg = std::variant<RowsReported, RowsCounted, RowsArrived,
-                                RowsReload, RowsNewRun, RowsReveal, RowsClear>;
+                                RowsReload, RowsReveal, RowsClear>;
 
 // rows/RowListOut.h
 struct RowsWanted { std::variant<uint64_t, LineId> start; uint32_t count;
@@ -460,8 +458,8 @@ RowListUpdate::apply(state, msg):
   RowsCounted    if Showing: take the count; want(state)
                  if Seeking: nothing, the screen stays as it is
   RowsReload     if there are rows and not following:
-                   phase = Seeking(top line, KEEP_PLACE, awaitingRun)
-  RowsNewRun     if Seeking: out RowsWanted(its line)
+                   phase = Seeking(top line, KEEP_PLACE)
+                   out RowsWanted(that line)
                  else: drop the held rows, count = 0
   RowsReveal     phase = Seeking(line, REVEAL); out RowsWanted(line)
   RowsArrived    if Showing: hold the rows; want(state)
@@ -518,7 +516,7 @@ struct AppState {
   LogState log;        // holds a RowListState
   SearchState search;  // holds another
   CopyState copy;
-  uint64_t run = 0U;   // newest seen
+  uint64_t run = 0U;   // newest load asked for or heard of
 };
 
 // app/AppMsg.h: a feature is added with one line here and one branch below.
@@ -563,7 +561,7 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
             }
           },
           [&](const EngineEvent& i_event) {
-            // Drops an older run. A newer one first sends RowsNewRun.
+            // Drops events of a run older than i_state.run.
             onEngine(i_event.event, i_state, cmds);
           },
           // ToFiles, ToSearch, ToCopy, RequestReplied likewise

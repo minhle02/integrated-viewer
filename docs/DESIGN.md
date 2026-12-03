@@ -884,7 +884,7 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 - `OpenFiles` carries files already in time order, oldest first. The engine never sorts.
 - `FetchRows` says where to start, as a row number or a line, and how many rows. A start past the end gives the last page, because the row count changes during loading. The full rules are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md), section 5.3.
 - Events carry copies, never references into engine memory.
-- Every load has a run number. The app ignores events older than the newest it has seen.
+- Every load has a run number, counted from 1: one load for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same as it posts them, and ignores events of an older load.
 - Of `LoadProgress` and `RowCountChanged`, only the newest uncollected one is kept. The app is woken when an event arrives in an empty outbox.
 - An `EngineError` without a file means the load has stopped.
 
@@ -1345,7 +1345,10 @@ modules/logcat/engine/
 | `RowView` | a list of rows and the fetches made of it: chooses what to read next | exists |
 | `Search`, `SearchReader` | one search and its results, and reading blocks again for it | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui, one folder per feature | |
-| `app`, `rows`, `files`, `log`, `filters`, `search`, `copy` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
+| `AppState`, `AppMsg`, `AppUpdate`, `Cmd` | the root: its state, messages, update and commands | exists |
+| `Host.h`, `LogcatEffects`, `EngineSource` | what the system must do, carrying out commands, bringing in engine events | exists |
+| `files/` | choosing, ordering, opening and closing files, and following their load | exists |
+| `rows/`, `log/`, `filters/`, `search/`, `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
 | **`modules/logcat/ui`** | ImGui views | |
 | `LogView` | log table | M3 |
 | `FilterPanel`, `SearchPanel`, `FileListPanel` | filters, results, load order | M3 |
@@ -1360,7 +1363,7 @@ modules/logcat/engine/
 | `apps/ui-gallery/` | shows every UI kit component: `Gallery` draws, `Main.cpp` and `Provider` wire it | exists, no components yet |
 | `apps/web/` | web viewer | M6 |
 | `tests/<module>/` | unit tests, one executable per module | exists |
-| `tests/integration/` | the engine on its own thread, with the real pool and files | exists |
+| `tests/integration/` | the engine on its own thread, with the real pool and files, alone and under the app | exists |
 | `tests/data/` | small sample logs, and a few kilobytes from the log generator | exists |
 | `tests/boundaries/` | checks that forbidden code fails to compile | exists |
 

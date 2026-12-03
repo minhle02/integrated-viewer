@@ -53,8 +53,18 @@ iv_add_test(iv_logcat_engine_tests
 
 # Across modules: the engine on its own thread, with the real platform.
 iv_add_test(iv_integration_tests
-  SOURCES integration/SessionThreadsTest.cpp
-  DEPS iv_logcat_engine iv_platform)
+  SOURCES
+    integration/AppEngineTest.cpp
+    integration/SessionThreadsTest.cpp
+  DEPS iv_logcat_app iv_logcat_engine iv_platform)
+target_compile_definitions(iv_integration_tests
+  PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+
+iv_add_test(iv_logcat_app_tests
+  SOURCES
+    logcat/app/AppUpdateTest.cpp
+    logcat/app/FilesUpdateTest.cpp
+  DEPS iv_logcat_app)
 
 # End to end: providers, platform, engine and core together. Runs the tool and
 # checks its exit code, output and error output. i_arguments are separated by '|'.

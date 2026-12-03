@@ -1,0 +1,9 @@
+# The app layer of logcat: its state, messages and updates, on the Elm runtime.
+# No Dear ImGui, and no calls to the operating system.
+iv_add_module(iv_logcat_app
+  SOURCES
+    src/AppUpdate.cpp
+    src/EngineSource.cpp
+    src/LogcatEffects.cpp
+    src/files/FilesUpdate.cpp
+  DEPS iv_logcat_engine iv_mvu)
