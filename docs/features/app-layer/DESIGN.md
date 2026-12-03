@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. built so far are `modules/mvu` (section 4), `modules/ui-table`, the click that stops following, and the files feature with the root's handling of engine events. The rest is not.
+**Status:** approved on 2026-12-03. built so far are `modules/mvu` (section 4), `modules/ui-table`, the click that stops following, the files feature, the rows list without its Seeking phase, the log feature, the fetch tickets, and the root's handling of these. The rest is not.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 
@@ -358,8 +358,8 @@ class Runtime {
 | Feature | Owns | Phases | Built in |
 |---|---|---|---|
 | files | paths, their order, progress | Closed, Loading, Loaded, Failed. A new order can be arranged beside any of them | built |
-| rows (shared) | row count, scroll, selection, rows held | Showing, Seeking | 3.5 |
-| log | a rows list, the line for the detail panel | those of rows | 3.5 |
+| rows (shared) | row count, scroll, selection, rows held | Showing, Seeking | Showing built, Seeking in steps 5 and 6 |
+| log | a rows list, the line for the detail panel | those of rows | built |
 | filters | draft and applied filters, quick filters | Editing, Applying, Rejected | 3.5 |
 | search | pattern, progress, a rows list of results | Idle, Starting, Running, Done, Failed | 3.5 |
 | copy | text of selected lines, the copy being collected | Idle, Collecting | 3.5 |
@@ -408,6 +408,8 @@ Pause is a flag of `Running`, since it freezes the view only.
 
 ### 6.1 The shared rows list
 
+Built, apart from what is for seeking: `Seeking` itself, `RowsReload`, `RowsReveal`, `jumpTo`, and fetching by `LineId`. Those come in steps 5 and 6.
+
 ```cpp
 // rows/RowListState.h
 enum SeekPurpose : uint8_t {
@@ -437,7 +439,8 @@ struct RowListState {
 struct RowsReported { ui::ScrollState scroll; ui::RowRange visible;
                       std::optional<ui::TableSelection> selection; };
 struct RowsCounted { uint64_t rowCount; };
-struct RowsArrived { RowsReady answer; };
+struct RowsArrived { uint64_t ticket; uint64_t firstRow; uint64_t rowCount;
+                     std::vector<Row> rows; };  // from either kind of answer
 struct RowsReload {};
 struct RowsReveal { LineId line; };
 struct RowsClear {};
@@ -462,7 +465,10 @@ RowListUpdate::apply(state, msg):
                    out RowsWanted(that line)
                  else: drop the held rows, count = 0
   RowsReveal     phase = Seeking(line, REVEAL); out RowsWanted(line)
-  RowsArrived    if Showing: hold the rows; want(state)
+  RowsArrived    if Showing: hold the rows, unless those held fill the screen
+                   and these do not
+                   if fewer came than were asked for: stop, the next move asks
+                   want(state)
                  if Seeking and the ticket is the seek's:
                    hold the rows, take the count, phase = Showing
                    KEEP_PLACE: scroll to the anchor row
@@ -472,8 +478,10 @@ RowListUpdate::apply(state, msg):
 
 want(state):
   if Seeking: return
-  if the rows in view are neither held nor pending: out RowsWanted(view)
-  else if a page around the view is neither: out RowsWanted(that)
+  if the rows in view are not held:
+    if not pending either: out RowsWanted(view)
+  else if half a screen on each side is neither held nor pending:
+    out RowsWanted(view and a screen on each side)
 ```
 
 ### 6.2 A feature with its own phases
@@ -625,7 +633,7 @@ while (window->frame([&] {
 
 | Where | Change | Why it is needed |
 |---|---|---|
-| engine | `FetchRows` and `FetchResults` carry a ticket, which their answers repeat | the answer to a jump cannot otherwise be told from an older answer still on its way |
+| engine (built) | `FetchRows` and `FetchResults` carry a ticket, which their answers repeat | the answer to a jump cannot otherwise be told from an older answer still on its way |
 | engine | a request for the lines to copy | a newer `FetchRows` replaces one still waiting |
 | engine (M5) | which of a list of lines are shown | to disable the bookmarks of hidden lines |
 | new `modules/ui-table` | `TableTypes`, `TableScroll`, `TableSelect` move there from the UI kit | the app holds these types and must not depend on the kit |

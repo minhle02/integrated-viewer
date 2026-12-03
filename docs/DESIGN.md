@@ -874,7 +874,7 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 | Request | Events back |
 |---|---|
 | `OpenFiles` (ordered paths) | `RowCountChanged`, `LoadProgress`, `LoadFinished` |
-| `FetchRows` (first row or line, count) | `RowsReady` |
+| `FetchRows` (first row or line, count, ticket) | `RowsReady`, with the same ticket |
 | `CloseSession` | `RowCountChanged` (0) |
 | `SetFilters` (a filter set) | as for `OpenFiles`, if something is open |
 | any of them, on failure | `EngineError` |
@@ -1021,7 +1021,7 @@ dragging:     firstRow = thumbTop / (track - thumbHeight) * (total - visible)
 
 There is no scrollbar when `total <= visible`. ImGui's internal `ScrollbarEx` accepts 64-bit values, though internal functions can change between versions.
 
-The rows on screen are fetched first, and the margin around them afterwards. A fetch with the margin could be three times the screen, and the cost grows with the rows (9.8).
+The rows on screen are fetched first, and the margin around them afterwards: a screen above and below, fetched again only when the view comes within half a screen of what is held. A fetch with the margin is three times the screen, and the cost grows with the rows (9.8).
 
 ### 5.3.1 The table
 
@@ -1348,7 +1348,9 @@ modules/logcat/engine/
 | `AppState`, `AppMsg`, `AppUpdate`, `Cmd` | the root: its state, messages, update and commands | exists |
 | `Host.h`, `LogcatEffects`, `EngineSource` | what the system must do, carrying out commands, bringing in engine events | exists |
 | `files/` | choosing, ordering, opening and closing files, and following their load | exists |
-| `rows/`, `log/`, `filters/`, `search/`, `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
+| `rows/` | the shared list of rows: scrolling, selection and which rows to fetch | exists |
+| `log/` | the log's rows, and the selected line | exists |
+| `filters/`, `search/`, `copy/` | [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md) | M3 |
 | **`modules/logcat/ui`** | ImGui views | |
 | `LogView` | log table | M3 |
 | `FilterPanel`, `SearchPanel`, `FileListPanel` | filters, results, load order | M3 |

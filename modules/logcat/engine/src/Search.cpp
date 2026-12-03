@@ -98,7 +98,7 @@ void Search::on(ResultsRead i_result) {
   }
   m_events->publish(ResultsReady{m_plan.run, m_plan.search, selection.firstRow,
                                  selection.rowCount, selection.anchorRow,
-                                 std::move(batch.rows)});
+                                 std::move(batch.rows), selection.ticket});
   fetchNext();
 }
 

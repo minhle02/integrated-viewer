@@ -42,6 +42,7 @@ std::optional<RowSelection> RowView::select(const FetchRows& i_request,
                                             const RowGrowth i_growth) const {
   RowSelection selection;
   selection.rowCount = m_rows.rowCount();
+  selection.ticket = i_request.ticket;
   uint64_t first = 0U;
   if (const auto* const line = std::get_if<LineId>(&i_request.start)) {
     // A hidden line has the row of the next visible one.

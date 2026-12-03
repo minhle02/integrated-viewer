@@ -125,7 +125,8 @@ void Run::on(RowsRead i_result) {
                                   std::move(batch.error->error)});
   }
   m_events->publish(RowsReady{m_number, selection.firstRow, selection.rowCount,
-                              selection.anchorRow, std::move(batch.rows)});
+                              selection.anchorRow, std::move(batch.rows),
+                              selection.ticket});
   fetchNext();
 }
 

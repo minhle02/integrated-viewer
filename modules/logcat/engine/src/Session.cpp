@@ -68,7 +68,8 @@ void Session::handleRequest(Request i_request) {
     m_run->clearSearch();
   } else if (const auto* const results =
                  std::get_if<FetchResults>(&i_request)) {
-    m_run->fetchResults(FetchRows{results->start, results->count});
+    m_run->fetchResults(
+        FetchRows{results->start, results->count, results->ticket});
   } else {
     m_run->fetch(std::get<FetchRows>(i_request));
   }

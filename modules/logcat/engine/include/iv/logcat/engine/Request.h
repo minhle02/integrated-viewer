@@ -21,6 +21,8 @@ struct OpenFiles {
 struct FetchRows {
   std::variant<uint64_t, LineId> start;  // a row number, or a line
   uint32_t count = 0U;
+  // The asker's own number, which the answer repeats.
+  uint64_t ticket = 0U;
 };
 
 // Closes what is open.
@@ -45,6 +47,7 @@ struct ClearSearch {};
 struct FetchResults {
   std::variant<uint64_t, LineId> start;  // a result number, or a line
   uint32_t count = 0U;
+  uint64_t ticket = 0U;  // as in FetchRows
 };
 
 // What the app can ask of the engine.

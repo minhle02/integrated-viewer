@@ -228,6 +228,23 @@ TEST_CASE("Session covers only the rows shown so far, with filters on") {
               hitsAmong(shown, covered, endsInThree));
 }
 
+TEST_CASE("Session says which fetch of results it answers") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+  harness.search("3$");
+  harness.runToEnd();
+  harness.fetchResults(FetchResults{uint64_t{0}, 2U, 21U});
+  harness.runToEnd();
+
+  const auto* const answer =
+      std::get_if<ResultsReady>(&harness.events().back());
+  REQUIRE(answer != nullptr);
+  CHECK(answer->ticket == 21U);
+}
+
 TEST_CASE("Session drops a search that is replaced, at any moment") {
   const uint32_t stepCount = GENERATE(range(0U, 30U));
   const uint32_t how = GENERATE(range(0U, 4U));

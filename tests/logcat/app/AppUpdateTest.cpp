@@ -98,6 +98,45 @@ TEST_CASE("Closing asks the engine to, and drops what was loading") {
   REQUIRE(std::holds_alternative<FilesClosed>(state.files.phase));
 }
 
+// A screen of 40 rows at the top, as the log table reports it.
+ToLog screenAtTop() { return {RowsReported{{}, {0U, 40U}, std::nullopt}}; }
+
+TEST_CASE("The log's rows are fetched as the table shows them") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  REQUIRE(state.log.rows.rowCount == 500U);
+
+  const auto cmds = apply(state, screenAtTop());
+  const auto* const fetch = posted<FetchRows>(cmds);
+  REQUIRE(fetch != nullptr);
+  REQUIRE(std::get<uint64_t>(fetch->start) == 0U);
+  REQUIRE(fetch->count == 40U);
+
+  const RowsReady ready{
+      1U, 0U, 500U, std::nullopt, std::vector<Row>(40U), fetch->ticket};
+  apply(state, EngineEvent{ready});
+  REQUIRE(state.log.rows.held.size() == 40U);
+}
+
+TEST_CASE("Opening or closing empties the log, also of rows on their way") {
+  AppState state;
+  open(state);
+  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, screenAtTop());
+  open(state);
+  REQUIRE(state.log.rows.rowCount == 0U);
+
+  const RowsReady old{1U, 0U, 500U, std::nullopt, std::vector<Row>(40U), 1U};
+  apply(state, EngineEvent{old});
+  REQUIRE(state.log.rows.held.empty());
+  REQUIRE(state.log.rows.rowCount == 0U);
+
+  apply(state, EngineEvent{RowCountChanged{2U, 7U}});
+  apply(state, ToFiles{FilesClosePressed{}});
+  REQUIRE(state.log.rows.rowCount == 0U);
+}
+
 TEST_CASE("A message that does not fit does nothing") {
   AppState state;
   REQUIRE(apply(state, ToFiles{FilesOpenPressed{}}).empty());

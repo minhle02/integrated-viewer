@@ -165,6 +165,21 @@ TEST_CASE("Session answers only the newest fetch that is waiting") {
   CHECK(answers[1].firstRow == 4U);
 }
 
+TEST_CASE("Session says which fetch it answers") {
+  Loaded loaded;
+  SessionHarness& harness = loaded.harness();
+
+  harness.fetch(FetchRows{uint64_t{1}, 1U, 11U});
+  harness.fetch(FetchRows{uint64_t{2}, 1U, 12U});  // replaced while it waits
+  harness.fetch(FetchRows{LineId{0U, 8U}, 1U, 13U});
+  harness.runToEnd();
+
+  const std::vector<RowsReady> answers = answersOf(harness.events());
+  REQUIRE(answers.size() == 2U);
+  CHECK(answers[0].ticket == 11U);
+  CHECK(answers[1].ticket == 13U);
+}
+
 TEST_CASE("Session starts at the line asked for, or the next visible one") {
   Loaded loaded;
   const std::vector<ExpectedRow> expected = rowsOf(loaded.data());

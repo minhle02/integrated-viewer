@@ -38,6 +38,7 @@ struct RowsReady {
   uint64_t rowCount = 0U;             // all rows there are
   std::optional<uint64_t> anchorRow;  // row of the line asked for, if one was
   std::vector<Row> rows;
+  uint64_t ticket = 0U;  // that of the fetch answered
 };
 
 struct LoadFinished {
@@ -75,6 +76,7 @@ struct ResultsReady {
   std::optional<uint64_t>
       anchorRow;  // result of the line asked for, if one was
   std::vector<Row> rows;
+  uint64_t ticket = 0U;  // that of the fetch answered
 };
 
 // Without a file, the search has stopped. With one, it goes on with the others.

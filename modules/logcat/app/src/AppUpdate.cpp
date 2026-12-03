@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "iv/logcat/app/files/FilesUpdate.h"
+#include "iv/logcat/app/log/LogUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/mvu/Feature.h"
 #include "iv/mvu/Overloaded.h"
@@ -13,11 +14,27 @@
 namespace iv::logcat {
 
 static_assert(mvu::Feature<FilesUpdate>);
+static_assert(mvu::Feature<LogUpdate>);
 static_assert(mvu::Feature<AppUpdate>);
 
 namespace {
 
 using Cmds = std::vector<Cmd>;
+
+void onLog(const LogOut& i_out, Cmds& o_cmds) {
+  std::visit(
+      [&o_cmds](const RowsWanted& i_wanted) {
+        o_cmds.emplace_back(PostRequest{
+            FetchRows{i_wanted.first, i_wanted.count, i_wanted.ticket}});
+      },
+      i_out);
+}
+
+void toLog(const LogMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const LogOut& out : mvu::Compose::child<LogUpdate>(o_state.log, i_msg)) {
+    onLog(out, o_cmds);
+  }
+}
 
 // Each request that starts a load is counted here, as the engine will count it.
 void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
@@ -27,10 +44,12 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                  },
                  [&o_state, &o_cmds](const FilesOpenWanted& i_wanted) {
                    ++o_state.run;
+                   toLog(RowsClear{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.paths}});
                  },
                  [&o_state, &o_cmds](const FilesCloseWanted&) {
                    ++o_state.run;
+                   toLog(RowsClear{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{CloseSession{}});
                  },
              },
@@ -52,27 +71,32 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
   }
   o_state.run = run;
 
-  std::visit(
-      mvu::Overloaded{
-          [&o_state, &o_cmds](const LoadProgress& i_progress) {
-            toFiles(FilesProgressed{i_progress}, o_state, o_cmds);
-          },
-          [&o_state, &o_cmds](const LoadFinished&) {
-            toFiles(FilesFinished{}, o_state, o_cmds);
-          },
-          [&o_state, &o_cmds](const EngineError& i_error) {
-            toFiles(FilesErrored{i_error.fileIndex, i_error.error}, o_state,
-                    o_cmds);
-          },
-          // For the lists of rows and the search, which are not built yet.
-          [](const RowCountChanged&) {},
-          [](const RowsReady&) {},
-          [](const SearchProgress&) {},
-          [](const SearchFinished&) {},
-          [](const ResultsReady&) {},
-          [](const SearchError&) {},
-      },
-      i_event);
+  std::visit(mvu::Overloaded{
+                 [&o_state, &o_cmds](const LoadProgress& i_progress) {
+                   toFiles(FilesProgressed{i_progress}, o_state, o_cmds);
+                 },
+                 [&o_state, &o_cmds](const LoadFinished&) {
+                   toFiles(FilesFinished{}, o_state, o_cmds);
+                 },
+                 [&o_state, &o_cmds](const EngineError& i_error) {
+                   toFiles(FilesErrored{i_error.fileIndex, i_error.error},
+                           o_state, o_cmds);
+                 },
+                 [&o_state, &o_cmds](const RowCountChanged& i_changed) {
+                   toLog(RowsCounted{i_changed.rowCount}, o_state, o_cmds);
+                 },
+                 [&o_state, &o_cmds](const RowsReady& i_ready) {
+                   toLog(RowsArrived{i_ready.ticket, i_ready.firstRow,
+                                     i_ready.rowCount, i_ready.rows},
+                         o_state, o_cmds);
+                 },
+                 // For the search, which is not built yet.
+                 [](const SearchProgress&) {},
+                 [](const SearchFinished&) {},
+                 [](const ResultsReady&) {},
+                 [](const SearchError&) {},
+             },
+             i_event);
 }
 
 }  // namespace
@@ -83,6 +107,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
   std::visit(mvu::Overloaded{
                  [&i_state, &cmds](const ToFiles& i_to) {
                    toFiles(i_to.msg, i_state, cmds);
+                 },
+                 [&i_state, &cmds](const ToLog& i_to) {
+                   toLog(i_to.msg, i_state, cmds);
                  },
                  [&i_state, &cmds](const EngineEvent& i_event) {
                    onEvent(i_event.event, i_state, cmds);

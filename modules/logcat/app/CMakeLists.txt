@@ -6,4 +6,7 @@ iv_add_module(iv_logcat_app
     src/EngineSource.cpp
     src/LogcatEffects.cpp
     src/files/FilesUpdate.cpp
-  DEPS iv_logcat_engine iv_mvu)
+    src/log/LogUpdate.cpp
+    src/rows/RowList.cpp
+    src/rows/RowListUpdate.cpp
+  DEPS iv_logcat_engine iv_mvu iv_ui_table)
