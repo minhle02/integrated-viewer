@@ -59,7 +59,7 @@ Evaluation order, for enabled filters:
 1. A line matching any negative filter is hidden.
 2. If there are positive filters, they are tried in order until the first match, which supplies the color. A line matching none of them is hidden.
 3. The first matching color filter overrides that color.
-4. The quick filters (level, PID, TID, tag, message) narrow the result further. Levels are chosen with a button each.
+4. The quick filter narrows the result further: a line must pass the above and match it too.
 
 - A filter can test the level, PID, TID, tag and message. All conditions set in one filter must match. A condition on an empty field does not match.
 
@@ -68,6 +68,8 @@ Evaluation order, for enabled filters:
 | Level | the line's level is one of the chosen ones. None chosen means any. |
 | PID, TID, tag, message | a regular expression (RE2 syntax) is found anywhere in the field. So `12` also matches the PID 1277, and `^12$` only 12. Case-sensitive or not, **(assumed)** chosen for each field separately. Ignoring case covers accented and other non-English letters. Look-aheads, look-behinds and back-references are not supported. |
 
+- There is one **quick filter**: level, PID, TID, tag and message, in the top bar. Levels are chosen with a button each. It has no name, shows in the filter panel while it is on, and can be cleared there.
+- The text the quick filter matched is highlighted in the log. Other filters are not highlighted for now.
 - A filter may be given a name. Without one it is shown as a summary of its conditions.
 - A single checkbox enables or disables all filters at once.
 - There are no ready-made filters for the levels. Warnings, errors and fatals are colored without a filter.
@@ -75,12 +77,14 @@ Evaluation order, for enabled filters:
 - A filter that is on must have at least one condition. A set with a blank filter is rejected, since it would match every line.
 - About 10 filters are on at once, and up to 20.
 - The engine tells which color and positive filters match a line. The UI picks the one that colors it, by the order above, and colors belong to the UI.
-- A change that affects which lines are shown takes effect on **Apply** or **Enter**. Typing alone starts nothing. A level button applies as it is pressed.
+- A change to the filter list that affects which lines are shown takes effect on **Apply** or **Enter**.
+- The quick filter takes effect on **Enter**, and by itself **(assumed)** once typing pauses. A level button applies as it is pressed. Neither applies changes waiting in the filter list.
 - Changing a filter's color or the order of filters, or switching a color filter off, only redraws.
 - Changing what a color filter matches, adding one, or switching on one that the engine was not given reads the files again.
 
 ### 5.3 Search
 
+- The top bar has two tabs, **Quick filter** and **Search**.
 - Search lists the matching lines separately. Pressing a result jumps to that line in the log.
 - A search is one regular expression (RE2 syntax), case-sensitive or not, matched against the line as written in the file.
 - The matched text is highlighted, which is the UI's job.

@@ -15,6 +15,8 @@ struct TextFieldSpec {
   std::string_view hint = {};
   // If not empty, the field is marked wrong and this is shown under it.
   std::string_view error = {};
+  // Marked wrong without words under it, where there is no room for them.
+  bool wrong = false;
   // In logical units. 0 takes the width there is.
   float width = 0.0F;
   // In the log's font, as for a pattern.

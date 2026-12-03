@@ -5,7 +5,9 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "iv/base/Error.h"
 
@@ -56,15 +58,35 @@ class Window {
   // Makes frame() draw again. It may be called from any thread.
   std::function<void()> waker() const;
 
+  using FilesChosen = std::function<void(std::vector<std::filesystem::path>)>;
+
+  // Shows the system's chooser of files, several at once, and returns without
+  // waiting. i_done is called once, on this thread, during a later frame(),
+  // with none if the choice was given up.
+  void chooseFiles(FilesChosen i_done);
+
+  // Puts UTF-8 text on the clipboard.
+  void setClipboard(const std::string& i_text);
+
+  // Makes the next frame() draw within this long even if nothing happens.
+  // Call it after a frame(), for that one wait.
+  void redrawWithin(const uint32_t i_milliseconds);
+
   // Whether the system is set to a dark mode. True also where it does not say.
   // A change of it makes frame() draw again.
   bool systemPrefersDark() const;
 
  private:
+  // What other threads hand to this one. Shared, so that an answer that comes
+  // after the window is gone finds somewhere to go.
+  struct Inbox;
+
   Window() = default;
 
   std::expected<void, base::Error> open(const WindowSettings& i_settings);
   void waitForWork();
+  // Runs what has been handed over, such as the answer of a chooser.
+  void runInbox();
   void handle(const SDL_Event& i_event);
   // Draws a frame without showing it.
   void render(const std::function<void()>& i_draw);
@@ -81,6 +103,8 @@ class Window {
   uint32_t m_framesLeft = 0U;
   // What the input method is composing, as UTF-8.
   std::string m_composition;
+  std::shared_ptr<Inbox> m_inbox;
+  std::optional<uint32_t> m_redrawWithin;
 };
 
 }  // namespace iv::ui

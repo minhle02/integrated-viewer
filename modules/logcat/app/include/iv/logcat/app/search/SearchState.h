@@ -28,8 +28,8 @@ using SearchPhase = std::variant<SearchIdle, SearchStarting, SearchRunning,
                                  SearchDone, SearchStopped>;
 
 struct SearchState {
-  TextMatch entered;                    // what is in the search field
-  std::optional<TextMatch> sent;        // waiting to hear whether it is taken
+  TextMatch entered{"", true};    // in the search field, case ignored at first
+  std::optional<TextMatch> sent;  // waiting to hear whether it is taken
   std::optional<RequestError> refusal;  // why the last one sent was not
   TextMatch pattern;                    // that of the results, to highlight
   SearchPhase phase;

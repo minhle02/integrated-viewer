@@ -49,6 +49,11 @@ struct QuickEdited {
   std::optional<TextMatch> tag;
   std::optional<TextMatch> message;
 };
+// Apply the quick filter alone: Enter in one of its fields, or a pause in
+// typing. Changes waiting in the list of filters keep waiting.
+struct QuickApplyPressed {};
+// Drop the quick filter, levels and all, at once.
+struct QuickCleared {};
 // A level button. It applies as it is pressed.
 struct LevelToggled {
   LogLevel level = LOG_LEVEL_UNKNOWN;
@@ -62,7 +67,8 @@ struct FiltersReplied {
 
 using FiltersMsg =
     std::variant<FilterAdded, FilterChanged, FilterRemoved, FilterMoved,
-                 FilterToggled, FiltersAllToggled, QuickEdited, LevelToggled,
+                 FilterToggled, FiltersAllToggled, QuickEdited,
+                 QuickApplyPressed, QuickCleared, LevelToggled,
                  FiltersApplyPressed, FiltersReplied>;
 
 }  // namespace iv::logcat

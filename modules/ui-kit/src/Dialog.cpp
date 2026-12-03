@@ -42,7 +42,9 @@ DialogResult Dialog::begin(const DialogSpec& i_spec, const Look& i_look) {
   // Escape in a text field only leaves the field.
   const bool dismissed =
       !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
-  return {true, dismissed};
+  const bool accepted =
+      !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+  return {true, dismissed, accepted};
 }
 
 void Dialog::end() {

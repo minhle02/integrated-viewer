@@ -49,11 +49,18 @@ FilterSet FilterChanges::setOf(const FiltersState& i_state) {
 }
 
 bool FilterChanges::needsReading(const FiltersState& i_state) {
+  return quickNeedsReading(i_state) || listNeedsReading(i_state);
+}
+
+bool FilterChanges::quickNeedsReading(const FiltersState& i_state) {
+  return !same(i_state.quick, i_state.applied.quick);
+}
+
+bool FilterChanges::listNeedsReading(const FiltersState& i_state) {
   const FilterSet wanted = setOf(i_state);
   const FilterSet& applied = i_state.applied;
-  if (!same(wanted.quick, applied.quick) ||
-      std::ranges::count_if(wanted.filters, narrows) !=
-          std::ranges::count_if(applied.filters, narrows)) {
+  if (std::ranges::count_if(wanted.filters, narrows) !=
+      std::ranges::count_if(applied.filters, narrows)) {
     return true;
   }
   // Every filter that is on must be one the engine has on. A color filter the
@@ -61,6 +68,11 @@ bool FilterChanges::needsReading(const FiltersState& i_state) {
   return std::ranges::any_of(wanted.filters, [&applied](const Filter& i_one) {
     return i_one.enabled && !has(applied, i_one);
   });
+}
+
+bool FilterChanges::isSet(const Predicate& i_quick) {
+  return i_quick.levels != 0U || i_quick.pid || i_quick.tid || i_quick.tag ||
+         i_quick.message;
 }
 
 }  // namespace iv::logcat

@@ -12,6 +12,7 @@ namespace {
 constexpr float MARK = 8.0F;
 constexpr float ICON_BUTTON = 20.0F;
 constexpr float CHECK_WIDTH = 14.0F;
+constexpr float SIGN_WIDTH = 8.0F;
 
 // Named, so that the two texts cannot be swapped unnoticed.
 struct IconSpec {
@@ -59,6 +60,13 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
         Checkbox::draw({.id = "on", .checked = *i_spec.checked}, i_look);
     left += CHECK_WIDTH + SPACING_8;
   }
+  if (!i_spec.sign.empty()) {
+    Draw::text(
+        {ImVec2(left, at.y),
+         ImVec2(left + SIGN_WIDTH + SPACING_4, at.y + CONTROL_HEIGHT)},
+        {i_spec.sign, i_look.fonts.log, Draw::color(i_look, COLOR_TOKEN_DIM)});
+    left += SIGN_WIDTH + SPACING_8;
+  }
   if (i_spec.mark) {
     const float top = at.y + (CONTROL_HEIGHT - MARK) / 2.0F;
     Draw::fill({ImVec2(left, top), ImVec2(left + MARK, top + MARK)},
@@ -72,6 +80,11 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
     result.removed =
         iconButton({"remove", ICON_X}, ImVec2(right, at.y), i_look);
   }
+  if (i_spec.editable) {
+    right -= ICON_BUTTON;
+    result.edited =
+        iconButton({"edit", ICON_PENCIL}, ImVec2(right, at.y), i_look);
+  }
   if (i_spec.movable) {
     right -= ICON_BUTTON;
     result.movedDown =
@@ -79,6 +92,18 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
     right -= ICON_BUTTON;
     result.movedUp =
         iconButton({"up", ICON_CHEVRON_UP}, ImVec2(right, at.y), i_look);
+  }
+
+  if (!i_spec.note.empty()) {
+    const FontRef small{i_look.fonts.text.font, i_look.fonts.header.size};
+    const float note = Draw::width(small, i_spec.note) + 1.0F;
+    right -= note + SPACING_4;
+    Draw::text(
+        {ImVec2(right, at.y), ImVec2(right + note, at.y + CONTROL_HEIGHT)},
+        {i_spec.note, small,
+         i_spec.noteWrong ? Draw::mark(i_look, MARK_COLOR_RED)
+                          : Draw::color(i_look, COLOR_TOKEN_DIM)});
+    right -= SPACING_4;
   }
 
   ImGui::SetCursorScreenPos(ImVec2(left, at.y));

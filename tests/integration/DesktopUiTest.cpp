@@ -1,0 +1,451 @@
+// The viewer as the user works it: its views drawn by Dear ImGui without a
+// window, at the size and with the fonts of the desktop app, and given mouse
+// and key events, over the real engine and real files. The places clicked are
+// those of that layout.
+
+#include <imgui.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <memory>
+#include <random>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "iv/logcat/app/AppUpdate.h"
+#include "iv/logcat/app/EngineSource.h"
+#include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/engine/InputManager.h"
+#include "iv/logcat/engine/LooperThread.h"
+#include "iv/logcat/engine/RowText.h"
+#include "iv/logcat/engine/Session.h"
+#include "iv/logcat/ui/AppView.h"
+#include "iv/mvu/Runtime.h"
+#include "iv/platform/MappedFile.h"
+#include "iv/platform/StdFileSystem.h"
+#include "iv/platform/ThreadPool.h"
+#include "iv/ui/Fonts.h"
+#include "iv/ui/Theme.h"
+
+namespace iv::logcat {
+namespace {
+
+struct Point {
+  float x = 0.0F;
+  float y = 0.0F;
+};
+
+// The top bar.
+constexpr Point OPEN_FILES{56.0F, 20.0F};
+constexpr Point LEVEL_W{233.0F, 20.0F};
+constexpr Point SEARCH_TAB{486.0F, 20.0F};
+constexpr Point TAG_FIELD{832.0F, 20.0F};
+constexpr Point MESSAGE_FIELD{1118.0F, 20.0F};
+constexpr Point SEARCH_FIELD{892.0F, 20.0F};
+// The filter panel.
+constexpr Point ADD_FILTER{111.0F, 56.0F};
+constexpr Point APPLY_LIST{159.0F, 56.0F};
+constexpr Point FIRST_CHECKBOX{15.0F, 84.0F};
+constexpr Point SECOND_ROW_REMOVE{249.0F, 108.0F};
+// The filter dialog.
+constexpr Point DIALOG_NEGATIVE{678.0F, 370.0F};
+constexpr Point DIALOG_TAG{739.0F, 530.0F};
+// The tables: the first row of the log, and of the search results.
+constexpr Point FIRST_ROW{600.0F, 74.0F};
+constexpr float ROW = 20.0F;
+constexpr Point FIRST_RESULT{536.0F, 696.0F};
+
+constexpr uint32_t LINES = 600U;
+
+// Lines alternate between two tags, and every third one is a warning.
+class Log {
+ public:
+  Log()
+      : m_path(std::filesystem::temp_directory_path() /
+               std::format("iv-ui-{}.log", std::random_device{}())) {
+    std::ofstream out(m_path, std::ios::binary);
+    for (uint32_t line = 0U; line < LINES; ++line) {
+      out << std::format("11-29 09:21:04.103  1  2 {} {}: line {}\n",
+                         line % 3U == 0U ? "W" : "I",
+                         line % 2U == 0U ? "Even" : "Odd", line);
+    }
+  }
+  Log(const Log&) = delete;
+  Log& operator=(const Log&) = delete;
+  ~Log() {
+    std::error_code ignored;
+    std::filesystem::remove(m_path, ignored);
+  }
+
+  const std::filesystem::path& path() const { return m_path; }
+
+ private:
+  std::filesystem::path m_path;
+};
+
+class Desk final : public Host {
+ public:
+  void chooseFiles(FilesDone i_done) override { i_done(m_files); }
+  void setClipboard(const std::string& i_text) override {
+    m_clipboard = i_text;
+  }
+
+  void willChoose(std::vector<std::filesystem::path> i_files) {
+    m_files = std::move(i_files);
+  }
+  const std::string& clipboard() const { return m_clipboard; }
+
+ private:
+  std::vector<std::filesystem::path> m_files;
+  std::string m_clipboard;
+};
+
+class Fonts {
+ public:
+  Fonts() {
+    const std::filesystem::path folder =
+        std::filesystem::path(IV_ASSET_DIR) / "fonts";
+    for (const char* const name : {"Inter-Regular.ttf", "Inter-SemiBold.ttf",
+                                   "JetBrainsMono-Regular.ttf",
+                                   "JetBrainsMono-Bold.ttf", "lucide.ttf"}) {
+      auto file = platform::MappedFile::open(folder / name);
+      REQUIRE(file.has_value());
+      m_files.push_back(std::move(*file));
+    }
+  }
+
+  ui::FontData data() const {
+    return {m_files[0]->bytes(), m_files[1]->bytes(), m_files[2]->bytes(),
+            m_files[3]->bytes(), m_files[4]->bytes(), {}};
+  }
+
+ private:
+  std::vector<std::unique_ptr<platform::MappedFile>> m_files;
+};
+
+class Viewer {
+ public:
+  Viewer() {
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.BackendFlags = ImGuiBackendFlags_RendererHasTextures;
+    io.DisplaySize = ImVec2(1440.0F, 900.0F);
+    // So that Ctrl is the command key on every system the tests run on.
+    io.ConfigMacOSXBehaviors = false;
+    const auto fonts = ui::Fonts::load(m_fontFiles.data());
+    REQUIRE(fonts.has_value());
+    m_look.fonts = *fonts;
+    m_thread.start();
+    frames(3U);
+  }
+  Viewer(const Viewer&) = delete;
+  Viewer& operator=(const Viewer&) = delete;
+  ~Viewer() {
+    m_thread.shutdown();
+    m_pool.shutdown();
+    ImGui::DestroyContext();
+  }
+
+  void frames(const uint32_t i_count) {
+    for (uint32_t i = 0U; i < i_count; ++i) {
+      ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
+      ImGui::NewFrame();
+      m_runtime.step();
+      ui::Theme::apply(m_look.mode);
+      AppView::draw(m_runtime.state(), m_look, m_memory,
+                    m_runtime.dispatcher());
+      ImGui::EndFrame();
+    }
+  }
+
+  // Draws until i_done accepts the state. False after 10 seconds.
+  template <class Predicate>
+  bool until(const Predicate& i_done) {
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline) {
+      frames(2U);
+      if (i_done(state())) {
+        frames(5U);  // let the views catch up
+        return true;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return false;
+  }
+
+  void click(const Point& i_at) {
+    // Long enough since the last click that this is not its second.
+    frames(30U);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(i_at.x, i_at.y);
+    frames(2U);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frames(2U);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frames(3U);
+  }
+
+  void type(const char* const i_text) {
+    ImGui::GetIO().AddInputCharactersUTF8(i_text);
+    frames(3U);
+  }
+
+  void press(const ImGuiKey i_key) {
+    ImGui::GetIO().AddKeyEvent(i_key, true);
+    frames(2U);
+    ImGui::GetIO().AddKeyEvent(i_key, false);
+    frames(3U);
+  }
+
+  void copy() {
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    frames(2U);
+    press(ImGuiKey_C);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    frames(2U);
+  }
+
+  // Opens the log with the button, and Enter in the dialog that follows.
+  bool open(const Log& i_log) {
+    m_desk.willChoose({i_log.path()});
+    click(OPEN_FILES);
+    if (!state().files.ordering) {
+      return false;
+    }
+    press(ImGuiKey_Enter);
+    return until([](const AppState& i_state) {
+      return std::holds_alternative<FilesLoaded>(i_state.files.phase) &&
+             !i_state.log.rows.held.empty();
+    });
+  }
+
+  // Waits for the log to show this many rows, loaded and drawn.
+  bool shows(const uint64_t i_rows) {
+    return until([i_rows](const AppState& i_state) {
+      return std::holds_alternative<FilesLoaded>(i_state.files.phase) &&
+             std::holds_alternative<RowsShowing>(i_state.log.rows.phase) &&
+             i_state.log.rows.rowCount == i_rows && !i_state.log.rows.pending;
+    });
+  }
+
+  // How often the app has asked to be drawn again. An idle window that keeps
+  // asking would use the processor without end.
+  uint32_t wakesWhileIdle() {
+    frames(30U);
+    const uint32_t before = m_wakes;
+    frames(60U);
+    return m_wakes - before;
+  }
+
+  const AppState& state() const { return m_runtime.state(); }
+  const std::string& clipboard() const { return m_desk.clipboard(); }
+
+ private:
+  Fonts m_fontFiles;
+  ui::Look m_look;
+  platform::StdFileSystem m_files;
+  platform::ThreadPool m_pool{4U};
+  std::shared_ptr<Looper> m_looper = std::make_shared<Looper>();
+  Session m_session{Ports{m_files, m_pool}, m_looper, SessionSettings{}, [] {}};
+  InputManager m_input{*m_looper};
+  LooperThread m_thread{*m_looper, m_session};
+  Desk m_desk;
+  LogcatEffects m_effects{m_input, m_desk};
+  EngineSource m_source{m_session};
+  uint32_t m_wakes = 0U;
+  mvu::Runtime<AppUpdate> m_runtime{
+      {}, m_effects, {m_source}, [this] { ++m_wakes; }};
+  AppViewMemory m_memory;
+};
+
+std::string written(const uint32_t i_line) {
+  return std::format("11-29 09:21:04.103  1  2 {} {}: line {}",
+                     i_line % 3U == 0U ? "W" : "I",
+                     i_line % 2U == 0U ? "Even" : "Odd", i_line);
+}
+
+// The message of the line in the detail panel.
+std::string detail(const AppState& i_state) {
+  if (!i_state.log.detail) {
+    return {};
+  }
+  const Row& row = i_state.log.detail->line;
+  return std::string(RowText::of(row, row.message));
+}
+
+TEST_CASE("UI: files are opened, a line clicked, and lines copied") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  REQUIRE(detail(viewer.state()) == "line 2");
+  // Shift and the arrows extend the selection, and ⌘C copies it.
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.press(ImGuiKey_DownArrow);
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+  viewer.copy();
+  REQUIRE(viewer.clipboard() == written(2U) + "\n" + written(3U));
+}
+
+TEST_CASE("UI: a level button applies at once, and again lets go") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  viewer.click(LEVEL_W);
+  REQUIRE(viewer.shows(LINES / 3U));
+  viewer.click(LEVEL_W);
+  REQUIRE(viewer.shows(LINES));
+}
+
+TEST_CASE("UI: the quick filter applies on Enter, or once typing pauses") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(TAG_FIELD);
+  viewer.type("even");
+  // Not at once: typing may go on.
+  REQUIRE(viewer.state().filters.applied.quick.tag == std::nullopt);
+  viewer.frames(40U);  // two thirds of a second
+  REQUIRE(viewer.shows(LINES / 2U));
+
+  viewer.click(MESSAGE_FIELD);
+  viewer.type("line 1");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.state().filters.applied.quick.message.has_value());
+  // Even tags, and a message holding "line 1": 10, 12, ... and 100 to 198.
+  REQUIRE(viewer.shows(55U));
+
+  // The quick filter's row in the panel drops it.
+  viewer.click({SECOND_ROW_REMOVE.x, SECOND_ROW_REMOVE.y - 24.0F});
+  REQUIRE(viewer.shows(LINES));
+}
+
+TEST_CASE("UI: a filter is added in the dialog, unticked and applied") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(ADD_FILTER);
+  viewer.click(DIALOG_NEGATIVE);
+  viewer.click(DIALOG_TAG);
+  viewer.type("Odd");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.state().filters.items.size() == 1U);
+  REQUIRE(viewer.state().filters.items[0].filter.kind == FILTER_KIND_NEGATIVE);
+  REQUIRE(viewer.shows(LINES / 2U));
+
+  // Unticking waits for Apply.
+  viewer.click(FIRST_CHECKBOX);
+  REQUIRE(!viewer.state().filters.items[0].filter.enabled);
+  REQUIRE(viewer.state().log.rows.rowCount == LINES / 2U);
+  viewer.click(APPLY_LIST);
+  REQUIRE(viewer.shows(LINES));
+}
+
+TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(SEARCH_TAB);
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line 4[0-9][0-9]$");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           i_state.search.results.rowCount == 100U &&
+           !i_state.search.results.held.empty() &&
+           !i_state.search.results.pending;
+  }));
+
+  viewer.click({FIRST_RESULT.x, FIRST_RESULT.y + 3.0F * ROW});
+  REQUIRE(viewer.until(
+      [](const AppState& i_state) { return detail(i_state) == "line 403"; }));
+  // The log has brought it into view.
+  const RowListState& rows = viewer.state().log.rows;
+  REQUIRE(rows.visible.first <= 403U);
+  REQUIRE(rows.visible.first + rows.visible.count > 403U);
+  REQUIRE(!rows.jumpTo.has_value());
+}
+
+TEST_CASE("UI: once settled, nothing asks to be drawn again") {
+  const Log log;
+  Viewer viewer;
+  CAPTURE("nothing open");
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+
+  // A line selected, and the view at the last row, following.
+  viewer.click(FIRST_ROW);
+  viewer.press(ImGuiKey_End);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.log.rows.scroll.following && !i_state.log.rows.pending;
+  }));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+
+  // Search results, and a jump from one.
+  viewer.click(SEARCH_TAB);
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line 4[0-9][0-9]$");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           !i_state.search.results.held.empty() &&
+           !i_state.search.results.pending;
+  }));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+  viewer.click(FIRST_RESULT);
+  REQUIRE(viewer.until(
+      [](const AppState& i_state) { return detail(i_state) == "line 400"; }));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+
+  // A level button, which reloads and keeps the place.
+  viewer.click(LEVEL_W);
+  REQUIRE(viewer.shows(LINES / 3U));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+}
+
+TEST_CASE("UI: a list of a few rows, or none, settles too") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  viewer.click(MESSAGE_FIELD);
+  viewer.type("line 59[0-9]$");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.shows(10U));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+
+  // Enter left the field.
+  viewer.click(MESSAGE_FIELD);
+  viewer.press(ImGuiKey_End);
+  viewer.type(" and nothing");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.shows(0U));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+
+  // A pattern that is not right changes no rows, and is not tried again.
+  viewer.click(TAG_FIELD);
+  viewer.type("(");
+  viewer.frames(60U);
+  REQUIRE(
+      std::holds_alternative<FiltersRejected>(viewer.state().filters.phase));
+  REQUIRE(viewer.wakesWhileIdle() == 0U);
+}
+
+}  // namespace
+}  // namespace iv::logcat

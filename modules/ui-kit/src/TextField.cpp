@@ -38,6 +38,8 @@ TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
     const FontRef small{i_look.fonts.text.font, i_look.fonts.header.size};
     Draw::text({at, ImVec2(at.x + width, at.y + small.size)},
                {i_spec.error, small, Draw::mark(i_look, MARK_COLOR_RED)});
+  } else if (i_spec.wrong) {
+    Draw::border(field, Draw::mark(i_look, MARK_COLOR_RED), CORNER_RADIUS);
   } else if (ImGui::IsItemActive()) {
     Draw::border(field, Draw::color(i_look, COLOR_TOKEN_FOCUS), CORNER_RADIUS);
   }

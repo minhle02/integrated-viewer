@@ -25,6 +25,15 @@ void Toolbar::begin(const char* const i_id, const Look& i_look) {
       at.x + SPACING_8, at.y + (TOOLBAR_HEIGHT - CONTROL_HEIGHT) / 2.0F));
 }
 
+void Toolbar::divider(const Look& i_look) {
+  ImGui::SameLine(0.0F, SPACING_12);
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  Draw::fill({at, ImVec2(at.x + 1.0F, at.y + CONTROL_HEIGHT)},
+             Draw::color(i_look, COLOR_TOKEN_STRONG));
+  ImGui::Dummy(ImVec2(1.0F, CONTROL_HEIGHT));
+  ImGui::SameLine(0.0F, SPACING_12);
+}
+
 void Toolbar::end() { ImGui::EndChild(); }
 
 }  // namespace iv::ui

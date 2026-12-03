@@ -1,6 +1,6 @@
 # App layer: design
 
-**Status:** approved on 2026-12-03. The runtime (section 4), `ui-table` and the app layer of task 3.5 are built: files, filters, log, search, copy and rows, with the root that joins them. Not built: bookmarks, devices, and any view.
+**Status:** approved on 2026-12-03. The runtime (section 4), `ui-table` and the app layer of task 3.5 are built: files, filters, log, search, copy and rows, with the root that joins them. The views and the desktop app are built too (task 3.6). Not built: bookmarks and devices.
 
 Covers the Elm runtime, the state of each feature, and how views are wired to it. Requirements are in [../../INTENT.md](../../INTENT.md). The code below is pseudocode: it fixes names and shapes, not every detail.
 

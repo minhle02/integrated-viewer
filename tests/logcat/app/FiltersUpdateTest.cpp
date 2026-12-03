@@ -187,6 +187,42 @@ TEST_CASE("A level button applies itself, and nothing else pending") {
           std::nullopt);
 }
 
+TEST_CASE("The quick filter applies alone, apart from the list's changes") {
+  FiltersState state = three();
+  apply(state, FilterToggled{2U, false});  // waits for the list's Apply
+  REQUIRE(apply(state, QuickApplyPressed{}).empty());  // nothing typed
+  apply(state, QuickEdited{.pid = std::nullopt,
+                           .tid = std::nullopt,
+                           .tag = TextMatch{"Gps", true},
+                           .message = std::nullopt});
+  REQUIRE(FilterChanges::quickNeedsReading(state));
+  const auto set = submitted(apply(state, QuickApplyPressed{}));
+  REQUIRE(set.has_value());
+  const FilterSet sent = set.value_or(FilterSet{});
+  REQUIRE(sent.quick.tag.has_value());
+  REQUIRE(sent.filters.size() == 3U);
+  REQUIRE(sent.filters[1].enabled);  // as the engine has it
+  apply(state, FiltersReplied{});
+  REQUIRE(!FilterChanges::quickNeedsReading(state));
+  REQUIRE(FilterChanges::listNeedsReading(state));
+}
+
+TEST_CASE("Clearing the quick filter applies at once, levels and all") {
+  FiltersState state = three();
+  apply(state, LevelToggled{LOG_LEVEL_ERROR});
+  apply(state, FiltersReplied{});
+  apply(state, QuickEdited{.pid = TextMatch{"1", true},
+                           .tid = std::nullopt,
+                           .tag = std::nullopt,
+                           .message = std::nullopt});
+  const auto set = submitted(apply(state, QuickCleared{}));
+  REQUIRE(set.has_value());
+  REQUIRE(!FilterChanges::isSet(set.value_or(FilterSet{}).quick));
+  REQUIRE(!FilterChanges::isSet(state.quick));
+  apply(state, FiltersReplied{});
+  REQUIRE(apply(state, QuickCleared{}).empty());
+}
+
 TEST_CASE("One checkbox sets all of them") {
   FiltersState state = three();
   apply(state, FiltersAllToggled{false});

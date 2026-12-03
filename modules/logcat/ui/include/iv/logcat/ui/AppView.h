@@ -1,0 +1,48 @@
+#pragma once
+
+#include <optional>
+
+#include "iv/logcat/app/AppMsg.h"
+#include "iv/logcat/app/AppState.h"
+#include "iv/logcat/ui/FilterDialog.h"
+#include "iv/logcat/ui/FilterPanel.h"
+#include "iv/logcat/ui/RowTable.h"
+#include "iv/logcat/ui/TopBar.h"
+#include "iv/mvu/Dispatch.h"
+#include "iv/ui/Look.h"
+#include "iv/ui/Splitter.h"
+
+namespace iv::logcat {
+
+// All that the views keep from frame to frame. None of it is app state.
+struct AppViewMemory {
+  TopBarMemory top;
+  FilterPanelMemory filters;
+  FilterDialogMemory filterDialog;
+  RowTableMemory log;
+  RowTableMemory results;
+  ui::SplitterMemory sideSplitter;
+  ui::SplitterMemory bottomSplitter;
+  ui::SplitterMemory detailSplitter;
+  float sideWidth = 264.0F;
+  float bottomHeight = 248.0F;
+  float detailWidth = 440.0F;
+};
+
+// What the loop must do after a frame.
+struct AppViewResult {
+  // Something is moving by itself: draw again at once.
+  bool animating = false;
+  // Draw again after this many seconds even if nothing happens.
+  std::optional<double> redrawAfter;
+};
+
+// The whole window.
+class AppView {
+ public:
+  static AppViewResult draw(const AppState& i_state, const ui::Look& i_look,
+                            AppViewMemory& o_memory,
+                            const mvu::Dispatch<AppMsg>& i_dispatch);
+};
+
+}  // namespace iv::logcat

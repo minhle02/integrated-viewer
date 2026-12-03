@@ -30,6 +30,7 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/LineBitsTest.cpp
     logcat/core/LineIndexTest.cpp
     logcat/core/LogLineParserTest.cpp
+    logcat/core/TextFinderTest.cpp
     logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
 
@@ -220,9 +221,36 @@ foreach(theme dark light)
       --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-components-${theme}.png"
       ${theme} components)
 endforeach()
+# The desktop app opens a log in a hidden window and saves what it drew: the
+# providers, the engine, the app, the views and the kit together. Like the
+# gallery's, these need a desktop session.
+function(iv_add_desktop_test name)
+  add_test(NAME ${name}
+    COMMAND iv_desktop --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${name}.png"
+      ${ARGN})
+endfunction()
+iv_add_desktop_test(desktop_draws_nothing_open dark)
+iv_add_desktop_test(desktop_draws_a_log light select "${IV_SAMPLE}")
+iv_add_desktop_test(desktop_draws_a_search dark --search sample "${IV_SAMPLE}")
+iv_add_desktop_test(desktop_draws_filters dark --color-tag MNLD --hide-tag wpa
+  --quick sample "${IV_SAMPLE}")
+iv_add_desktop_test(desktop_draws_the_filter_dialog dark filter "${IV_SAMPLE}")
+iv_add_desktop_test(desktop_draws_the_file_order dark order "${IV_SAMPLE}")
+
 add_test(NAME ui_gallery_draws_the_dialog
   COMMAND iv_ui_gallery
     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-dialog.png" dark dialog)
+
+iv_add_test(iv_logcat_ui_tests
+  SOURCES logcat/ui/HighlighterTest.cpp
+  DEPS iv_logcat_ui)
+
+# The views over the real engine, without a window.
+iv_add_test(iv_desktop_ui_tests
+  SOURCES integration/DesktopUiTest.cpp
+  DEPS iv_logcat_ui iv_ui_kit iv_platform iv_imgui)
+target_compile_definitions(iv_desktop_ui_tests
+  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
 iv_add_test(iv_ui_table_tests
   SOURCES

@@ -6,9 +6,19 @@
 #include <imgui_impl_sdlrenderer3.h>
 #include <imgui_internal.h>  // for where the text cursor is
 
+#include <algorithm>
+#include <mutex>
 #include <string_view>
+#include <utility>
 
 namespace iv::ui {
+
+struct Window::Inbox {
+  std::mutex mutex;
+  std::vector<std::function<void()>> tasks;
+  uint32_t wakeEvent = 0U;
+};
+
 namespace {
 
 // Dear ImGui needs a few frames to settle after something happens.
@@ -25,6 +35,14 @@ std::unexpected<base::Error> failure(const std::string_view i_what) {
 std::string utf8(const std::filesystem::path& i_path) {
   const std::u8string name = i_path.u8string();
   return {name.begin(), name.end()};
+}
+
+// Safe from any thread. It fails only if the window is gone, and then there is
+// nobody to wake.
+void wake(const uint32_t i_eventType) {
+  SDL_Event event{};
+  event.type = i_eventType;
+  SDL_PushEvent(&event);
 }
 
 }  // namespace
@@ -80,6 +98,8 @@ std::expected<void, base::Error> Window::open(
     return failure("cannot start Dear ImGui");
   }
   m_wakeEvent = SDL_RegisterEvents(1);
+  m_inbox = std::make_shared<Inbox>();
+  m_inbox->wakeEvent = m_wakeEvent;
   m_framesLeft = SETTLE_FRAMES;
   return {};
 }
@@ -110,6 +130,7 @@ bool Window::frame(const std::function<void()>& i_draw) {
   if (m_closed) {
     return false;
   }
+  runInbox();
   render(i_draw);
   SDL_RenderPresent(m_renderer);
   return true;
@@ -117,6 +138,7 @@ bool Window::frame(const std::function<void()>& i_draw) {
 
 std::expected<void, base::Error> Window::saveFrame(
     const std::function<void()>& i_draw, const std::filesystem::path& i_path) {
+  runInbox();
   render(i_draw);
   // Read before it is shown, since it is gone afterwards.
   SDL_Surface* const picture = SDL_RenderReadPixels(m_renderer, nullptr);
@@ -137,24 +159,72 @@ bool Window::systemPrefersDark() const {
 }
 
 std::function<void()> Window::waker() const {
-  return [type = m_wakeEvent] {
-    SDL_Event event{};
-    event.type = type;
-    // Safe from any thread. It fails only if the window is gone, and then
-    // there is nobody to wake.
-    SDL_PushEvent(&event);
+  return [type = m_wakeEvent] { wake(type); };
+}
+
+void Window::chooseFiles(FilesChosen i_done) {
+  // Handed to SDL, and taken back by the callback, which it calls once.
+  struct Choice {
+    std::shared_ptr<Inbox> inbox;
+    FilesChosen done;
   };
+  auto choice = std::make_unique<Choice>(m_inbox, std::move(i_done));
+  // SDL's types, `int` among them. It may call this on another thread.
+  const auto chosen = [](void* const i_choice, const char* const* i_files,
+                         const int /*i_filter*/) {
+    const std::unique_ptr<Choice> taken(static_cast<Choice*>(i_choice));
+    std::vector<std::filesystem::path> paths;
+    for (const char* const* file = i_files; file != nullptr && *file != nullptr;
+         ++file) {
+      // SDL gives names as UTF-8, on Windows too.
+      paths.emplace_back(reinterpret_cast<const char8_t*>(*file));
+    }
+    {
+      const std::lock_guard lock(taken->inbox->mutex);
+      taken->inbox->tasks.emplace_back(
+          [done = std::move(taken->done), paths = std::move(paths)] {
+            done(paths);
+          });
+    }
+    wake(taken->inbox->wakeEvent);
+  };
+  SDL_ShowOpenFileDialog(chosen, choice.release(), m_window, nullptr, 0,
+                         nullptr, true);
+}
+
+void Window::setClipboard(const std::string& i_text) {
+  SDL_SetClipboardText(i_text.c_str());
+}
+
+void Window::redrawWithin(const uint32_t i_milliseconds) {
+  m_redrawWithin = i_milliseconds;
+}
+
+void Window::runInbox() {
+  std::vector<std::function<void()>> tasks;
+  {
+    const std::lock_guard lock(m_inbox->mutex);
+    tasks = std::exchange(m_inbox->tasks, {});
+  }
+  for (const std::function<void()>& task : tasks) {
+    task();
+  }
 }
 
 void Window::waitForWork() {
   SDL_Event event;
   if (m_framesLeft == 0U) {
     // -1 waits for as long as it takes.
-    const int32_t timeout = ImGui::GetIO().WantTextInput ? BLINK_WAIT_MS : -1;
+    int32_t timeout = ImGui::GetIO().WantTextInput ? BLINK_WAIT_MS : -1;
+    if (m_redrawWithin) {
+      const auto wanted = static_cast<int32_t>(*m_redrawWithin);
+      timeout = timeout < 0 ? wanted : std::min(timeout, wanted);
+    }
     if (SDL_WaitEventTimeout(&event, timeout)) {
       handle(event);
     }
   }
+  m_redrawWithin.reset();
   while (SDL_PollEvent(&event)) {
     handle(event);
   }

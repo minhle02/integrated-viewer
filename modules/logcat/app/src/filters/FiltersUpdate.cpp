@@ -96,8 +96,33 @@ void on(const QuickEdited& i_msg, FiltersState& o_state, Outs&) {
   o_state.quick.message = i_msg.message;
 }
 
-// Only the levels go to the engine: what else has been changed and not applied
-// stays that way.
+// The quick filter goes to the engine with the set it has: what has been
+// changed in the list and not applied stays that way.
+void submitQuick(FiltersState& o_state, Outs& o_out) {
+  FilterSet set = o_state.applied;
+  set.quick = o_state.quick;
+  submit(std::move(set), o_state, o_out);
+}
+
+void on(const QuickApplyPressed&, FiltersState& o_state, Outs& o_out) {
+  if (!isApplying(o_state) && FilterChanges::quickNeedsReading(o_state)) {
+    submitQuick(o_state, o_out);
+  }
+}
+
+void on(const QuickCleared&, FiltersState& o_state, Outs& o_out) {
+  if (isApplying(o_state)) {
+    return;
+  }
+  edited(o_state);
+  o_state.quick = Predicate{};
+  if (FilterChanges::quickNeedsReading(o_state)) {
+    submitQuick(o_state, o_out);
+  }
+}
+
+// Only the levels go to the engine: what has been typed and not applied stays
+// that way too.
 void on(const LevelToggled& i_msg, FiltersState& o_state, Outs& o_out) {
   if (isApplying(o_state) || i_msg.level == LOG_LEVEL_UNKNOWN ||
       i_msg.level >= LOG_LEVEL_MAX) {

@@ -1,0 +1,63 @@
+#include "Options.h"
+
+#include <string_view>
+
+namespace iv::desktop {
+
+std::optional<Options> OptionsParser::parse(
+    const std::span<const char* const> i_arguments) {
+  Options options;
+  size_t index = 0U;
+  const auto next = [&i_arguments, &index]() -> std::optional<std::string> {
+    if (index + 1U >= i_arguments.size()) {
+      return std::nullopt;
+    }
+    return i_arguments[++index];
+  };
+
+  if (!i_arguments.empty() &&
+      std::string_view(i_arguments[0]) == "--screenshot") {
+    const auto file = next();
+    if (!file) {
+      return std::nullopt;
+    }
+    options.screenshot = *file;
+    ++index;
+  }
+  for (; index < i_arguments.size(); ++index) {
+    const std::string_view word = i_arguments[index];
+    // Without a picture to set up, every word is a file.
+    const bool setsUp = options.screenshot.has_value();
+    if (setsUp && word == "dark") {
+      options.theme = logcat::THEME_CHOICE_DARK;
+    } else if (setsUp && word == "light") {
+      options.theme = logcat::THEME_CHOICE_LIGHT;
+    } else if (setsUp && word == "select") {
+      options.select = true;
+    } else if (setsUp && word == "filter") {
+      options.filterDialog = true;
+    } else if (setsUp && word == "order") {
+      options.order = true;
+    } else if (setsUp && (word == "--quick" || word == "--search" ||
+                          word == "--color-tag" || word == "--hide-tag")) {
+      const auto text = next();
+      if (!text) {
+        return std::nullopt;
+      }
+      if (word == "--quick") {
+        options.quickMessage = *text;
+      } else if (word == "--search") {
+        options.search = *text;
+      } else if (word == "--color-tag") {
+        options.colorTag = *text;
+      } else {
+        options.hideTag = *text;
+      }
+    } else {
+      options.files.emplace_back(word);
+    }
+  }
+  return options;
+}
+
+}  // namespace iv::desktop

@@ -19,6 +19,8 @@ struct DialogResult {
   bool visible = false;
   // Escape was pressed, which asks for it to be closed.
   bool dismissed = false;
+  // Enter was pressed outside a text field, which asks for its main action.
+  bool accepted = false;
 };
 
 // A box in the middle of the window that takes all input while it is there.

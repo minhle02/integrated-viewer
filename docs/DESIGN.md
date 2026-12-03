@@ -996,7 +996,7 @@ draw the frame
 - Filters and bookmarks belong here, not in the engine. Storing them is not designed yet, and must go through an interface so this layer makes no OS calls.
 - Bookmarks keep a copy of the line text, so they can be shown without the engine.
 - The runtime and the features are described in [features/app-layer/DESIGN.md](features/app-layer/DESIGN.md).
-- The app redraws only when something happens, with a few extra frames for ImGui to settle. `Window::frame` does this: it waits for input or a wake, and while a text field has the cursor it also draws every 250 ms so that the cursor blinks.
+- The app redraws only when something happens, with a few extra frames for ImGui to settle. `Window::frame` does this: it waits for input or a wake, and while a text field has the cursor it also draws every 250 ms so that the cursor blinks. A view that waits for time to pass, as the quick filter does for typing to stop, asks for a frame with `Window::redrawWithin`.
 
 ### 5.2 UI (Dear ImGui)
 
@@ -1313,11 +1313,12 @@ modules/logcat/engine/
 | `TableSource.h`, `TableWheel`, `Look.h` | what a table asks for, wheel movements, and what a component is drawn with | exists |
 | `VirtualTable`, `TextCut` | large table, and cutting text to a width | exists |
 | `Button`, `ToggleButton`, `SegmentedControl`, `SwatchPicker`, `Checkbox`, `TextField`, `Tooltip` | controls | exists |
+| `Text` | words in a view: ordinary, dim, wrong, wrapped | exists |
 | `ListRow`, `Dialog`, `Progress`, `EmptyState` | composite pieces | exists |
 | `Toolbar`, `StatusBar`, `SidePanel`, `Splitter` | layout | exists |
 | `src/Draw` | private: what the components are drawn from | exists |
 | **`modules/ui-window`** | window and renderer | |
-| `Window` | the SDL3 window, its renderer, the Dear ImGui frame and the text being composed | exists |
+| `Window` | the SDL3 window, its renderer, the Dear ImGui frame, the text being composed, the system's file chooser and the clipboard | exists |
 | **`modules/logcat/core`** | pure logic: no I/O, no threads | |
 | `LogLine.h` | one parsed line and `LogLevel` | exists |
 | `LogLineParser` | parses `threadtime` | exists |
@@ -1325,6 +1326,7 @@ modules/logcat/engine/
 | `LineBits` | one bit per line: set, count, find | exists |
 | `Filter.h` | `Filter`, `FilterSet`, `Predicate` | exists |
 | `TextMatch.h`, `TextMatcher` | a regular expression, compiled, and matching it | exists |
+| `TextFinder` | where a pattern matched, to highlight it | exists |
 | `FilterEvaluator` | visibility of a line, and which filters match it | exists |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
@@ -1355,8 +1357,12 @@ modules/logcat/engine/
 | `search/` | entering a pattern, following the search, its list of results | exists |
 | `copy/` | putting selected lines on the clipboard | exists |
 | **`modules/logcat/ui`** | ImGui views | |
-| `LogView` | log table | M3 |
-| `FilterPanel`, `SearchPanel`, `FileListPanel` | filters, results, load order | M3 |
+| `AppView` | lays out the window and keeps what is on screen only | exists |
+| `TopBar` | opening files, level buttons, the quick filter and search tabs, the theme | exists |
+| `LogView`, `SearchPanel`, `DetailPanel` | the log, the search results and the selected line | exists |
+| `FilterPanel`, `FilterDialog`, `FilesPanel` | the filters, editing one, the files and their order | exists |
+| `StatusLine` | what is open, how far it has got and what was copied | exists |
+| `RowTable`, `RowSource`, `Highlighter`, `Format` | a list of rows as a table, what to mark in it, and wording | exists |
 | `DevicePanel` | device selection and stream control | M4 |
 
 ### 8.4 Apps and tests
@@ -1364,8 +1370,9 @@ modules/logcat/engine/
 | Path | Responsibility | State |
 |---|---|---|
 | `apps/cli/` | command-line tool: `Arguments` reads the command line, `Report` prints what the engine says, `Main.cpp` and `Provider` wire it | exists |
-| `apps/desktop/` | desktop viewer: also `ProviderMacos.cpp`, `ProviderWindows.cpp` | M3 |
-| `apps/ui-gallery/` | shows every UI kit component: `Gallery` draws, `Main.cpp` and `Provider` wire it | exists, no components yet |
+| `apps/desktop/` | desktop viewer: `Main.cpp`, `Provider`, `DesktopHost` (chooser and clipboard) and `Options`. `ProviderWindows.cpp` comes with Windows | exists |
+| `apps/common/` | what the apps with a window share: where their fonts come from | exists |
+| `apps/ui-gallery/` | shows every UI kit component: `Gallery` draws, `Main.cpp` and `Provider` wire it | exists |
 | `apps/web/` | web viewer | M6 |
 | `tests/<module>/` | unit tests, one executable per module | exists |
 | `tests/integration/` | the engine on its own thread, with the real pool and files, alone and under the app | exists |

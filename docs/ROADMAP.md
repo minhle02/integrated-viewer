@@ -202,7 +202,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 | 3.3 | `VirtualTable`, tried in the gallery with 75 million made-up rows | scrollbar arithmetic, text with Korean cut between characters | done on 2026-12-03 |
 | 3.4 | The other components, each in the gallery | by eye in the gallery, in both themes | built on 2026-12-03, awaiting your check |
 | 3.5 | The app layer, in the seven steps below ([design](features/app-layer/DESIGN.md)) | update tests, listed below | all seven steps built |
-| 3.6 | `logcat/ui` (log view, level buttons and quick filters, filter panel, selected-line panel, search panel, file list with ordering) and `apps/desktop` with its providers | manual checklist | |
+| 3.6 | `logcat/ui` (log view, level buttons and quick filters, filter panel, selected-line panel, search panel, file list with ordering) and `apps/desktop` with its providers | manual checklist | built, awaiting your check |
 | 3.7 | Measurements, and the open scrolling case of DESIGN.md 9.8 | the targets | |
 | 3.8 | Windows: build, run and adapt, after the viewer works on macOS | all tests with MSVC; files with Korean names; typing Korean; display scaling; `MappedFile` for Windows | |
 
@@ -214,7 +214,21 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 4. The shared rows list: scrolling, selection and fetching, with a ticket on each fetch. Done on 2026-12-03.
 5. Filters, keeping the place after a reload. Done on 2026-12-03.
 6. Search, and jumping to a result. Done on 2026-12-03.
-7. Copying, with its new engine request. Built on 2026-12-03, awaiting your review.
+7. Copying, with its new engine request. Done on 2026-12-03.
+
+**Steps of 3.6** (main window as in the [mock](https://claude.ai/artifact/DRfuzRFkAy6XycWeJwDzZf)):
+
+1. App layer: the quick filter applies on its own, leaving the filter list's changes waiting. Built.
+2. `apps/desktop` with its providers, file chooser and clipboard: open files, and see and scroll the log. Built.
+3. The top bar: the two tabs, quick filter fields and level buttons, applying when typing pauses, and highlights. Core says where a pattern matched. Built.
+4. The filter panel and its dialog. A list row in the UI kit shows a filter's kind and has an edit button. Built.
+5. The search tab and results, and jumping to a result, with highlights. Built.
+6. The files list and ordering dialog, the selected line, the status bar and copying. Built.
+7. The [manual checklist](features/desktop/CHECKLIST.md), on real logs. Yours to run.
+
+Steps 1 to 6 were built on 2026-12-03 and await your review.
+
+**Not built:** going to a line by its number (INTENT 5.4). Scrolling, the scrollbar and search jumps reach any line. By number needs an engine request, and was in neither the mock nor these steps.
 
 **Done when:**
 
@@ -237,7 +251,7 @@ Results are in DESIGN.md, section 9.4: first rows in under 10 ms, 10 GB loaded i
 - Frame time recorded while scrolling during a load.
 - Windows is checked on a real Windows machine. I can't run it from your Mac, so you or a CI service would.
 
-**Last check (2026-12-03, tasks 3.1 to 3.4):** 254 of 254 tests pass with all four presets, and `format-check` is clean, with no suppressions. `tidy` was run on the changed files of each task, not on the whole project.
+**Last check (2026-12-03, tasks 3.1 to 3.6):** 378 of 378 tests pass with all four presets. `format-check` is clean, and `tidy` is clean on every source file, with no suppressions. The manual checklist has not been run.
 
 **Decided (2026-12-02):** SDL3 and Dear ImGui, drawn with SDL's renderer (OpenGL 3 was tried first and needed more memory); dark and light modes; the kit rule is checked in review, not by the build.
 

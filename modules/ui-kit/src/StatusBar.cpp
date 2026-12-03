@@ -28,9 +28,16 @@ void StatusBar::begin(const char* const i_id, const Look& i_look) {
              at.y + (STATUS_BAR_HEIGHT - i_look.fonts.header.size) / 2.0F));
 }
 
-void StatusBar::text(const std::string_view i_text) {
+void StatusBar::text(const std::string_view i_text, const Look& i_look,
+                     const bool i_wrong) {
+  if (i_wrong) {
+    ImGui::PushStyleColor(ImGuiCol_Text, Draw::mark(i_look, MARK_COLOR_RED));
+  }
   ImGui::TextUnformatted(std::to_address(i_text.begin()),
                          std::to_address(i_text.end()));
+  if (i_wrong) {
+    ImGui::PopStyleColor();
+  }
 }
 
 void StatusBar::end() {

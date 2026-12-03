@@ -12,7 +12,9 @@ namespace iv::ui {
 class StatusBar {
  public:
   static void begin(const char* const i_id, const Look& i_look);
-  static void text(const std::string_view i_text);
+  // i_wrong draws it as something that has gone wrong.
+  static void text(const std::string_view i_text, const Look& i_look,
+                   const bool i_wrong = false);
   static void end();
 };
 

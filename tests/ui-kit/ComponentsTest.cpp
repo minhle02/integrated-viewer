@@ -202,6 +202,26 @@ TEST_CASE("A list row reports its checkbox, buttons and label apart") {
   REQUIRE(seen.clicked);
 }
 
+TEST_CASE("A list row's edit button is told apart from its other buttons") {
+  ListRowResult seen;
+  Screen screen([&](const Look& i_look) {
+    const ListRowResult result = ListRow::draw({.label = "tag: Gps",
+                                                .sign = "+",
+                                                .note = "quick",
+                                                .removable = true,
+                                                .editable = true},
+                                               i_look);
+    seen.edited = seen.edited || result.edited;
+    seen.removed = seen.removed || result.removed;
+    seen.clicked = seen.clicked || result.clicked;
+  });
+  const float right = WIDTH - SPACING_4;
+  screen.click(right - 30.0F, MIDDLE);
+  REQUIRE(seen.edited);
+  REQUIRE(!seen.removed);
+  REQUIRE(!seen.clicked);
+}
+
 TEST_CASE("A splitter sizes the pane while dragged, within its limits") {
   float size = 200.0F;
   bool sizesNext = false;

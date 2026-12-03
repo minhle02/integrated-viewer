@@ -43,6 +43,16 @@ build/macos-debug/apps/cli/iv_cli --search-i warning --rows 0 20 tests/data/Samp
 
 `--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. All but `--level` take a regular expression, found anywhere in the field; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. `--search` takes a regular expression, matched against each line the filters show, as written (`--search-i` ignores case). It prints the number of hits, and `--rows` then prints hits instead of rows. Run `iv_cli` without arguments for the details.
 
+The desktop viewer. Open files with its button, or name them on the command line. Use a release build for real logs:
+
+```sh
+build/macos-debug/apps/desktop/iv_desktop
+cmake --preset macos-release && cmake --build --preset macos-release
+build/macos-release/apps/desktop/iv_desktop path/to/*.log
+```
+
+The top bar has the level buttons and two tabs. **Quick filter** narrows the log by PID, TID, tag and message, on Enter or once typing pauses. **Search** lists the lines matching a regular expression; click one to jump to it. Filters are on the left (**+** adds one, double-click edits it), with the open files under them. ⌘C copies the selected lines. Filters are not kept between runs yet. `--screenshot FILE.png` draws one picture in a hidden window, as the tests do.
+
 The UI gallery, which will show every component of the interface. It has pages for the design tokens, the log table with 75 million made-up rows, and the other components, each in both themes. It reads the fonts from `assets/` beside the program, where the build copies them:
 
 ```sh
@@ -50,7 +60,7 @@ build/macos-debug/apps/ui-gallery/iv_ui_gallery
 build/macos-debug/apps/ui-gallery/iv_ui_gallery --screenshot gallery.png light   # hidden window, one picture
 ```
 
-One test draws the gallery in a hidden window, so `ctest` needs a desktop session.
+Some tests draw the gallery and the viewer in a hidden window, so `ctest` needs a desktop session.
 
 Test logs and the Python scripts, using [uv](https://docs.astral.sh/uv/):
 

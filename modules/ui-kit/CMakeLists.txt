@@ -18,6 +18,7 @@ iv_add_module(iv_ui_kit
     src/Toolbar.cpp
     src/Tooltip.cpp
     src/TableWheel.cpp
+    src/Text.cpp
     src/TextCut.cpp
     src/Theme.cpp
     src/VirtualTable.cpp

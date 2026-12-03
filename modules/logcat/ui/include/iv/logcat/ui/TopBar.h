@@ -1,0 +1,64 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+
+#include "iv/logcat/app/files/FilesMsg.h"
+#include "iv/logcat/app/filters/FiltersMsg.h"
+#include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/app/search/SearchMsg.h"
+#include "iv/logcat/app/search/SearchState.h"
+#include "iv/mvu/Dispatch.h"
+#include "iv/ui/Look.h"
+
+namespace iv::logcat {
+
+enum TopTab : uint8_t {
+  TOP_TAB_QUICK = 0,
+  TOP_TAB_SEARCH,
+  TOP_TAB_MAX,
+};
+
+// The theme the user chose. It is not remembered between runs.
+enum ThemeChoice : uint8_t {
+  THEME_CHOICE_SYSTEM = 0,
+  THEME_CHOICE_DARK,
+  THEME_CHOICE_LIGHT,
+  THEME_CHOICE_MAX,
+};
+
+struct TopBarMemory {
+  TopTab tab = TOP_TAB_QUICK;
+  ThemeChoice theme = THEME_CHOICE_SYSTEM;
+  // Whether each quick field matches case, while it is empty.
+  std::array<bool, 4> matchCase = {};
+  // When a quick field was last typed in, until that has been applied.
+  std::optional<double> typedAt;
+};
+
+struct TopBarInput {
+  const FiltersState& filters;
+  const SearchState& search;
+};
+
+// Where the top bar's messages go.
+struct TopBarOutput {
+  mvu::Dispatch<FilesMsg> files;
+  mvu::Dispatch<FiltersMsg> filters;
+  mvu::Dispatch<SearchMsg> search;
+};
+
+// The bar across the top: opening files, the level buttons, the quick filter or
+// the search, and the theme.
+class TopBar {
+ public:
+  // The seconds after which it needs a frame, if it is waiting for typing to
+  // pause.
+  static std::optional<double> draw(const TopBarInput& i_input,
+                                    const ui::Look& i_look,
+                                    TopBarMemory& o_memory,
+                                    const TopBarOutput& i_output);
+};
+
+}  // namespace iv::logcat

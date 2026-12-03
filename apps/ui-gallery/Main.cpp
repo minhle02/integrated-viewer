@@ -10,6 +10,7 @@
 #include <span>
 #include <string_view>
 
+#include "BundledFonts.h"
 #include "Gallery.h"
 #include "Provider.h"
 #include "iv/ui/Fonts.h"
@@ -29,14 +30,6 @@ struct Options {
   bool dialog = false;
 };
 
-ui::FontData fontData(const FontFiles& i_files) {
-  const auto korean =
-      i_files.korean ? i_files.korean->bytes() : std::span<const std::byte>();
-  return {i_files.text->bytes(),  i_files.textStrong->bytes(),
-          i_files.log->bytes(),   i_files.logStrong->bytes(),
-          i_files.icons->bytes(), korean};
-}
-
 int32_t fail(const base::Error& i_error) {
   std::println(stderr, "iv_ui_gallery: {}", i_error.message);
   return EXIT_FAILURE;
@@ -44,7 +37,7 @@ int32_t fail(const base::Error& i_error) {
 
 int32_t run(const Options& i_options) {
   // Declared before the window, which reads from them for as long as it lives.
-  const auto files = Provider<FontFiles>::create();
+  const auto files = apps::BundledFonts::open();
   if (!files) {
     return fail(files.error());
   }
@@ -52,7 +45,7 @@ int32_t run(const Options& i_options) {
   if (!window) {
     return fail(window.error());
   }
-  const auto fonts = ui::Fonts::load(fontData(*files));
+  const auto fonts = ui::Fonts::load(apps::BundledFonts::data(*files));
   if (!fonts) {
     return fail(fonts.error());
   }

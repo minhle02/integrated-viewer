@@ -1,0 +1,38 @@
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "iv/logcat/ui/TopBar.h"
+
+namespace iv::desktop {
+
+// What the command line asks for.
+struct Options {
+  std::vector<std::filesystem::path> files;  // to open at the start
+  // Where to save one picture of the window, drawn hidden, then quit. The rest
+  // sets up what it shows.
+  std::optional<std::filesystem::path> screenshot;
+  logcat::ThemeChoice theme = logcat::THEME_CHOICE_SYSTEM;
+  std::optional<std::string> quickMessage;  // quick filter on the message
+  std::optional<std::string> search;
+  std::optional<std::string> colorTag;  // a color filter on this tag
+  std::optional<std::string> hideTag;   // a negative filter on this tag
+  bool select = false;                  // a line selected
+  bool filterDialog = false;            // the dialog for a new filter, open
+  bool order = false;                   // the files chosen, not opened yet
+};
+
+class OptionsParser {
+ public:
+  // Files; or --screenshot and a file for the picture, then any of dark, light,
+  // select, filter, order, --quick TEXT, --search TEXT, --color-tag TEXT,
+  // --hide-tag TEXT and files. Nothing if the words make no sense.
+  static std::optional<Options> parse(
+      const std::span<const char* const> i_arguments);
+};
+
+}  // namespace iv::desktop

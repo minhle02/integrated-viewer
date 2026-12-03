@@ -18,6 +18,7 @@
 #include "iv/ui/SidePanel.h"
 #include "iv/ui/StatusBar.h"
 #include "iv/ui/SwatchPicker.h"
+#include "iv/ui/Text.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/Toolbar.h"
@@ -165,9 +166,11 @@ void ComponentsPage::drawFilters(const ui::Look& i_look) {
         ui::ListRow::draw({.id = id.c_str(),
                            .label = filter.name,
                            .checked = filter.on,
+                           .sign = filter.mark ? "+" : "-",
                            .mark = filter.mark,
                            .selected = i == m_selected,
-                           .removable = true},
+                           .removable = i == m_selected,
+                           .editable = i == m_selected},
                           i_look);
     if (result.toggled) {
       filter.on = !filter.on;
@@ -175,7 +178,7 @@ void ComponentsPage::drawFilters(const ui::Look& i_look) {
     if (result.clicked) {
       m_selected = i;
     }
-    if (result.opened) {
+    if (result.opened || result.edited) {
       m_dialog = true;
     }
     if (result.removed) {
@@ -191,8 +194,13 @@ void ComponentsPage::drawFiles(const ui::Look& i_look) {
   ui::SidePanel::header("Files, in time order", i_look);
   for (size_t i = 0U; i < m_files.size(); ++i) {
     const std::string id = std::format("file{}", i);
-    const ui::ListRowResult result = ui::ListRow::draw(
-        {.id = id.c_str(), .label = m_files[i], .movable = true}, i_look);
+    const ui::ListRowResult result =
+        ui::ListRow::draw({.id = id.c_str(),
+                           .label = m_files[i],
+                           .note = i == 1U ? "could not be read" : "",
+                           .noteWrong = i == 1U,
+                           .movable = true},
+                          i_look);
     if (result.movedUp && i > 0U) {
       std::swap(m_files[i], m_files[i - 1U]);
     }
@@ -223,6 +231,16 @@ void ComponentsPage::drawControls(const ui::Look& i_look) {
                              i_look)) {
     m_matchCase = !m_matchCase;
   }
+
+  heading("Text: ordinary, dim, wrong, and in the log's font", i_look);
+  ui::Text::draw({.text = "A label"}, i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::Text::draw({.text = "a note", .kind = ui::TEXT_KIND_DIM}, i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::Text::draw({.text = "what went wrong", .kind = ui::TEXT_KIND_ERROR},
+                 i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::Text::draw({.text = "mnld_main_thread: n=2", .monospace = true}, i_look);
 
   heading("Filter kind and color", i_look);
   m_kind = ui::SegmentedControl::draw(
@@ -267,13 +285,13 @@ void ComponentsPage::drawFields(const ui::Look& i_look) {
 
 void ComponentsPage::drawStatus(const ui::Look& i_look) const {
   ui::StatusBar::begin("status", i_look);
-  ui::StatusBar::text(std::format("{} files", m_files.size()));
+  ui::StatusBar::text(std::format("{} files", m_files.size()), i_look);
   ImGui::SameLine(0.0F, ui::SPACING_16);
-  ui::StatusBar::text("4,318 lines");
+  ui::StatusBar::text("4,318 lines", i_look);
   ImGui::SameLine(0.0F, ui::SPACING_16);
-  ui::StatusBar::text("4,062 shown");
+  ui::StatusBar::text("4,062 shown", i_look);
   ImGui::SameLine(0.0F, ui::SPACING_16);
-  ui::StatusBar::text("Loading 62%");
+  ui::StatusBar::text("Loading 62%", i_look);
   ImGui::SameLine();
   ui::Progress::draw(
       {.done = 0.62, .width = 120.0F, .height = ImGui::GetFontSize()}, i_look);
