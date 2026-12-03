@@ -23,8 +23,6 @@ namespace {
 
 // Dear ImGui needs a few frames to settle after something happens.
 constexpr uint32_t SETTLE_FRAMES = 3U;
-// How often to draw while a text field has the cursor, so that it blinks.
-constexpr int32_t BLINK_WAIT_MS = 250;
 
 std::unexpected<base::Error> failure(const std::string_view i_what) {
   return std::unexpected(base::Error{
@@ -73,6 +71,9 @@ std::expected<void, base::Error> Window::open(
   if (!i_settings.visible) {
     flags |= SDL_WINDOW_HIDDEN;
   }
+  if (i_settings.fillPage) {
+    flags |= SDL_WINDOW_FILL_DOCUMENT;
+  }
   m_window = SDL_CreateWindow(i_settings.title.c_str(),
                               static_cast<int>(i_settings.width),
                               static_cast<int>(i_settings.height), flags);
@@ -97,6 +98,7 @@ std::expected<void, base::Error> Window::open(
   if (!m_inputStarted || !m_rendererStarted) {
     return failure("cannot start Dear ImGui");
   }
+  setUpPlatform();  // after Dear ImGui's backend, whose settings it replaces
   m_wakeEvent = SDL_RegisterEvents(1);
   m_inbox = std::make_shared<Inbox>();
   m_inbox->wakeEvent = m_wakeEvent;
@@ -126,9 +128,12 @@ Window::~Window() {
 }
 
 bool Window::frame(const std::function<void()>& i_draw) {
-  waitForWork();
+  const bool draws = waitForWork();
   if (m_closed) {
     return false;
+  }
+  if (!draws) {
+    return true;
   }
   runInbox();
   render(i_draw);
@@ -192,10 +197,6 @@ void Window::chooseFiles(FilesChosen i_done) {
                          nullptr, true);
 }
 
-void Window::setClipboard(const std::string& i_text) {
-  SDL_SetClipboardText(i_text.c_str());
-}
-
 void Window::redrawWithin(const uint32_t i_milliseconds) {
   m_redrawWithin = i_milliseconds;
 }
@@ -208,28 +209,6 @@ void Window::runInbox() {
   }
   for (const std::function<void()>& task : tasks) {
     task();
-  }
-}
-
-void Window::waitForWork() {
-  SDL_Event event;
-  if (m_framesLeft == 0U) {
-    // -1 waits for as long as it takes.
-    int32_t timeout = ImGui::GetIO().WantTextInput ? BLINK_WAIT_MS : -1;
-    if (m_redrawWithin) {
-      const auto wanted = static_cast<int32_t>(*m_redrawWithin);
-      timeout = timeout < 0 ? wanted : std::min(timeout, wanted);
-    }
-    if (SDL_WaitEventTimeout(&event, timeout)) {
-      handle(event);
-    }
-  }
-  m_redrawWithin.reset();
-  while (SDL_PollEvent(&event)) {
-    handle(event);
-  }
-  if (m_framesLeft > 0U) {
-    --m_framesLeft;
   }
 }
 

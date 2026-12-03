@@ -24,11 +24,13 @@ struct WindowSettings {
   uint32_t height = 800U;
   // A hidden window still draws, which is enough to save a frame to a file.
   bool visible = true;
+  // The window takes the whole page, in a browser. Ignored elsewhere.
+  bool fillPage = false;
 };
 
 // The window, its renderer and the Dear ImGui frame. The renderer is SDL's,
-// over the system's own graphics: Metal on macOS. It draws only when there is
-// something new: input, a wake, or a blinking text cursor.
+// over the system's own graphics: Metal on macOS, WebGL in a browser. It draws
+// only when there is something new: input, a wake, or a blinking text cursor.
 //
 // It also draws the text an input method is still composing, such as a Korean
 // syllable, which neither SDL nor Dear ImGui shows.
@@ -49,6 +51,9 @@ class Window {
 
   // Waits until there is something to do, then draws one frame with i_draw.
   // False once the user has closed the window, and then nothing is drawn.
+  //
+  // In a browser nothing may wait: it is called once per animation frame, and
+  // returns at once, drawing nothing, while there is nothing to do.
   bool frame(const std::function<void()>& i_draw);
 
   // Draws one frame and writes it to a PNG file.
@@ -65,7 +70,8 @@ class Window {
   // with none if the choice was given up.
   void chooseFiles(FilesChosen i_done);
 
-  // Puts UTF-8 text on the clipboard.
+  // Puts UTF-8 text on the clipboard. A browser may refuse, if the page does
+  // not have the focus.
   void setClipboard(const std::string& i_text);
 
   // Makes the next frame() draw within this long even if nothing happens.
@@ -84,7 +90,11 @@ class Window {
   Window() = default;
 
   std::expected<void, base::Error> open(const WindowSettings& i_settings);
-  void waitForWork();
+  // What differs by platform, in WindowDesktop.cpp and web/WindowWeb.cpp.
+  void setUpPlatform();
+  // Takes in what has happened. Returns false if there is nothing to draw,
+  // which only a browser does: elsewhere it waits until there is.
+  bool waitForWork();
   // Runs what has been handed over, such as the answer of a chooser.
   void runInbox();
   void handle(const SDL_Event& i_event);
@@ -105,6 +115,10 @@ class Window {
   std::string m_composition;
   std::shared_ptr<Inbox> m_inbox;
   std::optional<uint32_t> m_redrawWithin;
+  // In a browser, which cannot sleep: when to draw even if nothing happens, and
+  // when a frame was last drawn, both in SDL's milliseconds.
+  std::optional<uint64_t> m_redrawAt;
+  uint64_t m_drawnAt = 0U;
 };
 
 }  // namespace iv::ui

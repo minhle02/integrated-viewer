@@ -25,8 +25,8 @@ TEST_CASE("LineBits counts and finds set bits across words") {
   uint64_t expectedBefore = 0U;
   for (uint64_t line = 0U; line < 200U; ++line) {
     CAPTURE(line);
-    const bool isSet =
-        expectedBefore < lines.size() && lines[expectedBefore] == line;
+    const bool isSet = expectedBefore < lines.size() &&
+                       lines[static_cast<size_t>(expectedBefore)] == line;
     CHECK(LineBits::test(bits, line) == isSet);
     CHECK(LineBits::countBefore(bits, line) == expectedBefore);
     expectedBefore += isSet ? 1U : 0U;

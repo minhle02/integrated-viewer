@@ -1,0 +1,15 @@
+{
+  "name": "iv-web-server",
+  "private": true,
+  "type": "module",
+  "description": "Serves dist/web over HTTPS for testing. Not part of what is deployed.",
+  "scripts": {
+    "build": "cd ../../.. && cmake --preset web-release && cmake --build --preset web-release && cmake --install build/web-release --component web --prefix dist/web",
+    "serve": "vite preview",
+    "serve:plain": "vite preview --mode plain"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "2.3.0",
+    "vite": "8.4.1"
+  }
+}

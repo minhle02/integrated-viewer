@@ -11,3 +11,7 @@ compile_commands.json
 .venv/
 __pycache__/
 .pytest_cache/
+
+# Web build output and its server
+dist/
+node_modules/

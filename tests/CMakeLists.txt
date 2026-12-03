@@ -6,6 +6,13 @@ function(iv_add_test name)
   cmake_parse_arguments(ARG "" "" "SOURCES;DEPS" ${ARGN})
   add_executable(${name} ${ARG_SOURCES})
   target_link_libraries(${name} PRIVATE ${ARG_DEPS} Catch2::Catch2WithMain iv_warnings)
+  # In a browser build the tests run under Node. main() runs on a thread of its
+  # own, so that the main thread can answer reads and start threads, and files
+  # are the real ones.
+  if(EMSCRIPTEN)
+    target_link_options(${name} PRIVATE
+      -sPROXY_TO_PTHREAD -sEXIT_RUNTIME -sNODERAWFS -sPTHREAD_POOL_SIZE=8)
+  endif()
   catch_discover_tests(${name})
 endfunction()
 
@@ -22,6 +29,11 @@ iv_add_test(iv_platform_tests
   DEPS iv_platform)
 if(UNIX)
   target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
+endif()
+if(EMSCRIPTEN)
+  target_sources(iv_platform_tests PRIVATE platform/web/BrowserFileSystemTest.cpp)
+  target_link_options(iv_platform_tests PRIVATE
+    "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/platform/web/BrowserTestFiles.js\"")
 endif()
 
 iv_add_test(iv_logcat_core_tests
@@ -72,6 +84,40 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/RowListUpdateTest.cpp
     logcat/app/SearchUpdateTest.cpp
   DEPS iv_logcat_app)
+
+iv_add_test(iv_logcat_ui_tests
+  SOURCES logcat/ui/HighlighterTest.cpp
+  DEPS iv_logcat_ui)
+
+# The views over the real engine, without a window.
+iv_add_test(iv_desktop_ui_tests
+  SOURCES integration/DesktopUiTest.cpp
+  DEPS iv_logcat_ui iv_ui_kit iv_platform iv_imgui)
+target_compile_definitions(iv_desktop_ui_tests
+  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
+iv_add_test(iv_ui_table_tests
+  SOURCES
+    ui-table/TableScrollTest.cpp
+    ui-table/TableSelectTest.cpp
+  DEPS iv_ui_table)
+
+iv_add_test(iv_ui_kit_tests
+  SOURCES
+    ui-kit/ComponentsTest.cpp
+    ui-kit/FontsTest.cpp
+    ui-kit/TableWheelTest.cpp
+    ui-kit/TextCutTest.cpp
+    ui-kit/VirtualTableTest.cpp
+    ui-kit/ThemeTest.cpp
+  DEPS iv_ui_kit iv_platform iv_imgui)
+target_compile_definitions(iv_ui_kit_tests
+  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
+# The rest needs programs that a browser build does not have.
+if(EMSCRIPTEN)
+  return()
+endif()
 
 # End to end: providers, platform, engine and core together. Runs the tool and
 # checks its exit code, output and error output. i_arguments are separated by '|'.
@@ -246,32 +292,3 @@ add_test(NAME ui_gallery_draws_the_dialog
 add_test(NAME ui_gallery_draws_the_menu
   COMMAND iv_ui_gallery
     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-menu.png" dark menu)
-
-iv_add_test(iv_logcat_ui_tests
-  SOURCES logcat/ui/HighlighterTest.cpp
-  DEPS iv_logcat_ui)
-
-# The views over the real engine, without a window.
-iv_add_test(iv_desktop_ui_tests
-  SOURCES integration/DesktopUiTest.cpp
-  DEPS iv_logcat_ui iv_ui_kit iv_platform iv_imgui)
-target_compile_definitions(iv_desktop_ui_tests
-  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
-
-iv_add_test(iv_ui_table_tests
-  SOURCES
-    ui-table/TableScrollTest.cpp
-    ui-table/TableSelectTest.cpp
-  DEPS iv_ui_table)
-
-iv_add_test(iv_ui_kit_tests
-  SOURCES
-    ui-kit/ComponentsTest.cpp
-    ui-kit/FontsTest.cpp
-    ui-kit/TableWheelTest.cpp
-    ui-kit/TextCutTest.cpp
-    ui-kit/VirtualTableTest.cpp
-    ui-kit/ThemeTest.cpp
-  DEPS iv_ui_kit iv_platform iv_imgui)
-target_compile_definitions(iv_ui_kit_tests
-  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")

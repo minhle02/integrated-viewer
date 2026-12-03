@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Integrated Viewer</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #1e1e1e; }
+    canvas { display: block; outline: none; }
+    #status {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; white-space: pre-wrap;
+      font: 14px/1.5 system-ui, sans-serif; color: #d4d4d4;
+    }
+    #status[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="status">Loading…</div>
+  <script>
+    const status = document.getElementById('status');
+    const say = (text) => { status.textContent = text; status.hidden = false; };
+    const errors = [];
+
+    // Threads need the page to be cross-origin isolated. A server can say so with
+    // two headers. For one that does not, a service worker adds them, and the
+    // page is loaded again through it. Returns whether to start the app.
+    const isolate = async () => {
+      const TRIED = 'ivIsolationTried';
+      if (window.crossOriginIsolated) {
+        sessionStorage.removeItem(TRIED);
+        return true;
+      }
+      if (!window.isSecureContext) {
+        say('This viewer needs HTTPS (or localhost).');
+        return false;
+      }
+      if (!('serviceWorker' in navigator) || sessionStorage.getItem(TRIED)) {
+        say('This viewer cannot start threads here.\n' +
+            'Reload the page, or have the server send:\n' +
+            'Cross-Origin-Opener-Policy: same-origin\n' +
+            'Cross-Origin-Embedder-Policy: require-corp');
+        return false;
+      }
+      await navigator.serviceWorker.register('CoiServiceWorker.js');
+      await navigator.serviceWorker.ready;
+      sessionStorage.setItem(TRIED, '1');
+      location.reload();
+      return false;
+    };
+
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      setStatus: (text) => { if (text) say(text); },
+      printErr: (text) => { console.error(text); errors.push(text); },
+      onRuntimeInitialized: () => { status.hidden = true; },
+      // main() has run by now: if it failed, say why.
+      postRun: () => {
+        const failed = errors.filter((line) => line.startsWith('iv_web:'));
+        if (failed.length) say(failed.join('\n'));
+      },
+      onAbort: (what) => say('The viewer stopped: ' + what),
+    };
+
+    isolate().then((ready) => {
+      if (!ready) return;
+      const script = document.createElement('script');
+      script.src = 'iv_web.js';
+      script.onerror = () => say('Could not load iv_web.js.');
+      document.body.appendChild(script);
+    }).catch((error) => say('Could not start: ' + error));
+  </script>
+</body>
+</html>

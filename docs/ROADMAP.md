@@ -319,7 +319,7 @@ Android itself can discard lines before ADB delivers them. That loss is outside 
 - Update tests for adding, removing and jumping to bookmarks, and for a hidden one.
 - Manual: the web app's functions, one by one.
 
-**Last check (2026-12-03, bookmarks, `macos-debug` only):** 396 of 396 tests pass. `format-check` is clean, and `tidy` is clean on every source file, with no suppressions. The release and sanitizer presets have not been run since.
+**Last check (2026-12-03, bookmarks):** 396 of 396 tests pass with all four presets. `format-check` is clean, and `tidy` is clean on every source file, with no suppressions.
 
 **Decide before starting:** are filters and bookmarks kept after a restart, and where? For now bookmarks are not.
 
