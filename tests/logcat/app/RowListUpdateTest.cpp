@@ -203,20 +203,21 @@ RowsArrived found(const RowsWanted& i_wanted, const uint64_t i_row,
   return arrived;
 }
 
-TEST_CASE("A reload looks for the line at the top, and shows the old rows") {
+TEST_CASE("A reload looks for the line at the top, and drops the old rows") {
   RowListState state = at500();
   state.selection = ui::TableSelection{501U, 501U};
   const RowsWanted wanted = asks(state, RowsReload{});
   REQUIRE(std::get<LineId>(wanted.start).line == 500U);
   REQUIRE(wanted.count == 2U * SCREEN);
   REQUIRE(!state.selection.has_value());
+  // They are of the old filters, so none is drawn while the line is sought.
+  REQUIRE(state.held.empty());
 
   // News of the new rows changes nothing yet, and nothing else is asked for,
   // since it would take the place of the fetch of the line.
   REQUIRE(!apply(state, RowsCounted{0U}).has_value());
   REQUIRE(!apply(state, RowsCounted{300U}).has_value());
-  REQUIRE(state.rowCount == MANY);
-  REQUIRE(shows(state, 500U));
+  REQUIRE(state.rowCount == MANY);  // the scrollbar stays where it was
   // A change of size is not scrolling, and a click selects no new row.
   REQUIRE(!apply(state, RowsReported{{{500U, 0.5}, false},
                                      {500U, SCREEN + 1U},

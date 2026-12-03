@@ -21,7 +21,7 @@ build/macos-release/apps/desktop/iv_desktop
 | 8 | Scroll to the bottom during a load | it follows, until you scroll up or click | |
 | 9 | Drag a column's edge | the column resizes | |
 | 10 | Click, Shift-click and drag to select, ⌘C, paste elsewhere | the lines, as in the files | |
-| 11 | Press the level buttons | the log narrows at once, keeping the line at the top | |
+| 11 | Scroll into the middle of a large log, then press a level button | the old rows go at once; the log narrows, with the same place at the top | |
 | 12 | Type in a quick filter field and stop | it applies after half a second, with the match highlighted | |
 | 13 | Add, edit, reorder, untick and remove filters | Apply lights up only when the files must be read again | |
 | 14 | Apply a filter during a load | the load starts again | |

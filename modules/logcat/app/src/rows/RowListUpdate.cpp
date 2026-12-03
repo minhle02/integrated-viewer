@@ -255,6 +255,10 @@ void on(const RowsReload&, RowListState& o_state, Outs& o_out) {
     o_state.phase = RowsShowing{};
     return;
   }
+  // The rows held are of the old filters, so they are not drawn any more. The
+  // count and the scroll stay until the line is found, or the table would
+  // report a move, which gives the line up.
+  o_state.held.clear();
   // None of the new rows have been heard of.
   seek(*line, purpose, true, 0U, o_state, o_out);
 }

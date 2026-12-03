@@ -182,7 +182,7 @@ sequenceDiagram
         A->>F: the set sent becomes applied
         A->>A: count the load
         A->>L: RowsReload
-        Note over L: Seeking. The old rows stay on screen
+        Note over L: Seeking. The old rows are cleared at once
         L-->>A: RowsWanted(line at the top of the screen)
         A->>E: PostRequest(FetchRows)
         E->>N: FetchRows, waits in the new load until that line is there
@@ -426,7 +426,7 @@ struct Seeking {
   SeekPurpose purpose;
   uint64_t ticket;
   uint64_t rowCount;  // the newest count heard
-  bool stale;         // the rows shown are being read again
+  bool stale;         // the rows are being read again: none are shown
 };
 struct RowListState {
   uint64_t rowCount = 0U;
@@ -468,6 +468,7 @@ RowListUpdate::apply(state, msg):
   RowsCounted    if Showing: take the count; want(state)
                  if Seeking: note it, and show it unless the rows are stale
   RowsReload     if there are rows and not following:
+                   drop the held rows, keep count and scroll
                    phase = Seeking(top line, KEEP_PLACE)
                    out RowsWanted(that line)
                  else: drop the held rows, count = 0

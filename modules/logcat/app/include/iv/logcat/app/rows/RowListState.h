@@ -33,7 +33,7 @@ struct RowsSeeking {
   SeekPurpose purpose = SEEK_PURPOSE_KEEP_PLACE;
   uint64_t ticket = 0U;    // that of the fetch of the line
   uint64_t rowCount = 0U;  // the newest count heard
-  // The rows shown are being read again: their numbers no longer hold.
+  // The rows are being read again. None are held, and the count is the old one.
   bool stale = false;
 };
 using RowsPhase = std::variant<RowsShowing, RowsSeeking>;
