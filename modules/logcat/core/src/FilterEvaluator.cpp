@@ -45,10 +45,11 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
 
   // isVisible needs the quick, negative and positive filters.
   Patterns shownPatterns;
+  Patterns quickPatterns;
   std::optional<Rule> quick;
   const Predicate& narrow = i_filters.quick;
   if (narrow.levels != 0U || patternCount(narrow) != 0U) {
-    quick = addRule(narrow, std::nullopt, shownPatterns);
+    quick = addRule(narrow, std::nullopt, quickPatterns);
   }
   std::vector<Rule> negatives;
   std::vector<Rule> positives;
@@ -80,6 +81,10 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
           .push_back(addRule(filter.when, filter.id, shownPatterns));
     }
   }
+  auto quickMatchers = compile(quickPatterns);
+  if (!quickMatchers) {
+    return std::unexpected(std::move(quickMatchers.error()));
+  }
   auto shownNegatives = compile(plainNegatives);
   if (!shownNegatives) {
     return std::unexpected(std::move(shownNegatives.error()));
@@ -100,6 +105,7 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
                             std::move(*shownPositives), std::move(*shown),
                             std::move(*matching));
   evaluator.m_quick = quick;
+  evaluator.m_quickPatterns = std::move(*quickMatchers);
   evaluator.m_negatives = std::move(negatives);
   evaluator.m_positives = std::move(positives);
   evaluator.m_hasPositives = hasPositives;
@@ -116,11 +122,11 @@ FilterEvaluator::FilterEvaluator(Matchers i_plainNegatives,
       m_matching(std::move(i_matching)) {}
 
 bool FilterEvaluator::isVisible(const LogLine& i_line) {
-  LineSearch search{i_line, m_shown};
   // The quick filter first: it often rejects a line without any text search.
-  if (m_quick && !matches(*m_quick, search)) {
+  if (!passesQuick(i_line)) {
     return false;
   }
+  LineSearch search{i_line, m_shown};
   if (anyFound(m_plainNegatives, i_line) || anyMatches(m_negatives, search)) {
     return false;
   }
@@ -204,6 +210,26 @@ bool FilterEvaluator::anyMatches(const std::span<const Rule> i_rules,
   return std::ranges::any_of(i_rules, [&o_search](const Rule& i_rule) {
     return matches(i_rule, o_search);
   });
+}
+
+bool FilterEvaluator::passesQuick(const LogLine& i_line) const {
+  if (!m_quick) {
+    return true;
+  }
+  if (m_quick->levels != 0U && (m_quick->levels & (1U << i_line.level)) == 0U) {
+    return false;
+  }
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    if (!m_quick->patterns[field]) {
+      continue;
+    }
+    // A condition on a field the line leaves empty does not match.
+    const std::string_view text = i_line.*FIELDS[field].text;
+    if (text.empty() || !m_quickPatterns.fields[field].matchesAny(text)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool FilterEvaluator::isPlain(const Predicate& i_predicate) {

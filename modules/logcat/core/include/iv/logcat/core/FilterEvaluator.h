@@ -27,7 +27,8 @@ struct FilterError {
 //
 // To decide whether a line is shown, filters that are one pattern and nothing
 // else are only asked "does any match?", which is much cheaper than asking
-// which ones do. Negative and positive ones are searched apart.
+// which ones do. Negative and positive ones are searched apart. The quick
+// filter has one pattern a field, so it is asked the same cheap question.
 //
 // One thread at a time may use it, as with TextMatcher.
 class FilterEvaluator {
@@ -88,16 +89,20 @@ class FilterEvaluator {
   static bool matches(const Rule& i_rule, LineSearch& o_search);
   static bool anyMatches(const std::span<const Rule> i_rules,
                          LineSearch& o_search);
+  // Whether the line meets every condition of the quick filter, if there is
+  // one.
+  bool passesQuick(const LogLine& i_line) const;
   // Whether a predicate is one pattern, and nothing else.
   static bool isPlain(const Predicate& i_predicate);
   // Whether any pattern is found in the line, of plain filters.
   static bool anyFound(const Matchers& i_matchers, const LogLine& i_line);
 
-  // For isVisible: the plain filters, and all the others.
+  // For isVisible: the quick filter, the plain filters, and all the others.
+  std::optional<Rule> m_quick;
+  Matchers m_quickPatterns;  // a field's pattern alone, if it has one
   Matchers m_plainNegatives;
   Matchers m_plainPositives;
   Matchers m_shown;
-  std::optional<Rule> m_quick;
   std::vector<Rule> m_negatives;
   std::vector<Rule> m_positives;
   bool m_hasPositives = false;  // plain or not
