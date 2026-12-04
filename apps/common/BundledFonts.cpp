@@ -8,6 +8,8 @@
 #include <span>
 #include <utility>
 
+#include "iv/base/Log.h"
+
 namespace iv::apps {
 namespace {
 
@@ -39,14 +41,19 @@ std::expected<FontFiles, base::Error> BundledFonts::open() {
   for (const auto& [file, name] : bundled) {
     auto opened = platform::MappedFile::open(folder / name);
     if (!opened) {
+      IV_LOG_ERROR("missing bundled font: {}", opened.error().message);
       return std::unexpected(opened.error());
     }
     *file = std::move(*opened);
   }
 
+  // Expected to fail on anything but macOS: there is no bundled replacement,
+  // so logging it as an error would just be noise on every other run.
   auto korean = platform::MappedFile::open(HANGUL_FONT);
   if (korean) {
     files.korean = std::move(*korean);
+  } else {
+    IV_LOG_DEBUG("no Hangul font available, continuing without one");
   }
   return files;
 }
