@@ -7,3 +7,4 @@ target_link_libraries(iv_ui_gallery PRIVATE
   iv_imgui
   iv_warnings)
 iv_copy_assets(iv_ui_gallery)
+iv_windows_gui_app(iv_ui_gallery)

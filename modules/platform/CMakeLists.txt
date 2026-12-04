@@ -6,7 +6,6 @@ iv_add_module(iv_platform
     src/TempFileName.cpp
     src/ThreadPool.cpp
   DEPS iv_adb iv_ports)
-# Windows gets its own implementation in ROADMAP.md task 3.8.
 if(UNIX)
   target_sources(iv_platform PRIVATE src/MappedFilePosix.cpp)
 endif()
@@ -16,6 +15,14 @@ if(UNIX AND NOT EMSCRIPTEN)
     src/ExecutablePathPosix.cpp
     src/ProcessServerLauncherPosix.cpp
     src/SocketTransportPosix.cpp)
+endif()
+if(WIN32)
+  target_sources(iv_platform PRIVATE
+    src/MappedFileWindows.cpp
+    src/ExecutablePathWindows.cpp
+    src/ProcessServerLauncherWindows.cpp
+    src/SocketTransportWindows.cpp)
+  target_link_libraries(iv_platform PRIVATE ws2_32)
 endif()
 # The bridges to what a browser offers: the files picked in it, the devices of
 # the page, and its private file system.

@@ -74,6 +74,13 @@
       "displayName": "Windows Release (not yet verified)",
       "inherits": "windows-base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "windows-xwin",
+      "displayName": "Windows, cross-compiled with clang-cl + xwin (checks a Windows build without a Windows machine; see cmake/ClangXwin.cmake)",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/ClangXwin.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
   "buildPresets": [
@@ -83,7 +90,8 @@
     { "name": "macos-tsan", "configurePreset": "macos-tsan" },
     { "name": "web-release", "configurePreset": "web-release" },
     { "name": "windows-debug", "configurePreset": "windows-debug" },
-    { "name": "windows-release", "configurePreset": "windows-release" }
+    { "name": "windows-release", "configurePreset": "windows-release" },
+    { "name": "windows-xwin", "configurePreset": "windows-xwin" }
   ],
   "testPresets": [
     {

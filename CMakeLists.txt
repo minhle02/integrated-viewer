@@ -6,6 +6,14 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(WIN32)
+  # Static, so the desktop apps need nothing from the machine beyond what
+  # Windows itself ships: they are a plain, unsigned zip, with no installer
+  # to carry a Visual C++ Redistributable in. (cmake/ClangXwin.cmake sets the
+  # equivalent for its own cross-compiler driver separately.)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 option(IV_WARNINGS_AS_ERRORS "Treat warnings in project code as errors" ON)
 set(IV_SANITIZER "" CACHE STRING "Sanitizers to enable, such as 'address,undefined' or 'thread'")
 
@@ -16,6 +24,7 @@ include(Sanitizers)
 include(Web)
 include(Warnings)
 include(Module)
+include(WindowsGuiApp)
 
 include(CTest)  # defines BUILD_TESTING
 include(Dependencies)

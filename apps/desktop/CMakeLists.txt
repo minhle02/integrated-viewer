@@ -7,3 +7,4 @@ target_link_libraries(iv_desktop PRIVATE
   iv_ui_window
   iv_warnings)
 iv_copy_assets(iv_desktop)
+iv_windows_gui_app(iv_desktop)

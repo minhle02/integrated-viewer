@@ -7,6 +7,12 @@ include(FetchContent)
 set(ABSL_PROPAGATE_CXX_STD ON)
 set(ABSL_ENABLE_INSTALL OFF)
 set(RE2_INSTALL OFF CACHE BOOL "" FORCE)
+if(WIN32)
+  # Off by default, Abseil sets CMAKE_MSVC_RUNTIME_LIBRARY to the dynamic CRT
+  # itself regardless of what the rest of the project asked for, which then
+  # conflicts at link time with everything else's choice of runtime.
+  set(ABSL_MSVC_STATIC_RUNTIME ON)
+endif()
 FetchContent_Declare(absl
   URL https://github.com/abseil/abseil-cpp/releases/download/20250814.2/abseil-cpp-20250814.2.tar.gz
   URL_HASH SHA256=f9148fb00ec98a2396bdf875c99a78e6a70afa662b107862d92b285d857a8320
