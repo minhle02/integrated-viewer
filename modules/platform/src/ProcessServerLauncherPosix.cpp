@@ -17,6 +17,7 @@
 #include <thread>
 #include <utility>
 
+#include "iv/base/Log.h"
 #include "iv/platform/ProcessServerLauncher.h"
 
 #ifndef __APPLE__
@@ -37,6 +38,7 @@ char** environment() {
 }
 
 base::Error startError(const std::string& i_why) {
+  IV_LOG_ERROR("cannot start the adb server: {}", i_why);
   return {base::ERROR_CODE_IO, "cannot start the adb server: " + i_why};
 }
 
@@ -90,6 +92,7 @@ std::expected<void, base::Error> ProcessServerLauncher::startServer() {
                                         nullptr};
   const SpawnSettings settings;
   pid_t child = 0;
+  IV_LOG_DEBUG("starting process: {}", program);
   const int32_t failure =
       ::posix_spawn(&child, program.c_str(), settings.actions(),
                     settings.attributes(), arguments.data(), environment());
@@ -119,6 +122,7 @@ std::expected<void, base::Error> ProcessServerLauncher::startServer() {
   if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
     return std::unexpected(startError("adb start-server failed"));
   }
+  IV_LOG_DEBUG("adb start-server finished");
   return {};
 }
 

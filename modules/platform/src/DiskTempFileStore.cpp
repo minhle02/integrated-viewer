@@ -8,6 +8,7 @@
 #include <system_error>
 #include <utility>
 
+#include "iv/base/Log.h"
 #include "iv/platform/TempFileName.h"
 
 #if defined(_WIN32)
@@ -26,6 +27,7 @@ namespace {
 constexpr uint32_t NAME_TRIES = 100U;
 
 base::Error ioError(const std::string& i_what, const std::error_code& i_why) {
+  IV_LOG_ERROR("{}: {}", i_what, i_why.message());
   return {base::ERROR_CODE_IO, std::format("{}: {}", i_what, i_why.message())};
 }
 
@@ -138,6 +140,7 @@ DiskTempFileStore::create() {
                   std::error_code(errno, std::generic_category())));
     }
 #endif
+    IV_LOG_DEBUG("created temp file {}", path.string());
     return std::make_unique<DiskTempFile>(std::move(path), std::move(file));
   }
   return std::unexpected(ioError("cannot make " + path.string(),

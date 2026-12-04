@@ -10,6 +10,7 @@
 #include "DeviceCommands.h"
 #include "Provider.h"
 #include "Report.h"
+#include "iv/base/Log.h"
 #include "iv/logcat/engine/LooperThread.h"
 #include "iv/platform/ThreadPool.h"
 
@@ -88,10 +89,21 @@ int main(const int argc, const char* const argv[]) {
     }
     return iv::cli::run(*options);
   } catch (const std::exception& error) {
+    // Logging might itself throw (formatting, allocation); nothing may escape
+    // main(), so that is swallowed and fputs, which cannot throw, is kept as
+    // the guaranteed path.
+    try {
+      IV_LOG_FATAL("{}", error.what());
+    } catch (...) {
+    }
     std::fputs("iv_cli: ", stderr);
     std::fputs(error.what(), stderr);
     std::fputs("\n", stderr);
   } catch (...) {
+    try {
+      IV_LOG_FATAL("unknown error");
+    } catch (...) {
+    }
     std::fputs("iv_cli: unknown error\n", stderr);
   }
   return EXIT_FAILURE;

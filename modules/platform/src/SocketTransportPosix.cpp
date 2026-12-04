@@ -14,9 +14,11 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <string>
 #include <system_error>
 #include <utility>
 
+#include "iv/base/Log.h"
 #include "iv/platform/SocketTransport.h"
 
 namespace iv::platform {
@@ -32,9 +34,10 @@ constexpr int32_t SEND_FLAGS = 0;  // SO_NOSIGPIPE is set instead
 #endif
 
 base::Error systemError(const char* const i_what) {
-  return {
-      base::ERROR_CODE_IO,
-      std::format("{}: {}", i_what, std::generic_category().message(errno))};
+  const std::string message =
+      std::format("{}: {}", i_what, std::generic_category().message(errno));
+  IV_LOG_WARNING("{}", message);
+  return {base::ERROR_CODE_IO, message};
 }
 
 // A file descriptor that is closed with its owner.
@@ -189,6 +192,7 @@ SocketTransport::open() {
   if (::pipe(ends.data()) != 0) {
     return std::unexpected(systemError("cannot make a pipe"));
   }
+  IV_LOG_DEBUG("connected to the adb server on port {}", m_port);
   return std::make_unique<SocketStream>(
       std::move(connection), Descriptor(ends[0]), Descriptor(ends[1]));
 }

@@ -9,12 +9,14 @@
 #include <system_error>
 #include <utility>
 
+#include "iv/base/Log.h"
 #include "iv/platform/ProcessServerLauncher.h"
 
 namespace iv::platform {
 namespace {
 
 base::Error startError(const std::string& i_why) {
+  IV_LOG_ERROR("cannot start the adb server: {}", i_why);
   return {base::ERROR_CODE_IO, "cannot start the adb server: " + i_why};
 }
 
@@ -85,6 +87,7 @@ std::expected<void, base::Error> ProcessServerLauncher::startServer() {
   startup.hStdError = nulOut.value();
 
   PROCESS_INFORMATION created{};
+  IV_LOG_DEBUG("starting process: {}", m_adb->string());
   // No window: adb would otherwise flash a console open for its server.
   const BOOL started =
       ::CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
@@ -110,6 +113,7 @@ std::expected<void, base::Error> ProcessServerLauncher::startServer() {
   if (::GetExitCodeProcess(process.value(), &exitCode) == 0 || exitCode != 0U) {
     return std::unexpected(startError("adb start-server failed"));
   }
+  IV_LOG_DEBUG("adb start-server finished");
   return {};
 }
 

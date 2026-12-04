@@ -18,6 +18,7 @@
 #include "Options.h"
 #include "Provider.h"
 #include "PruneTask.h"
+#include "iv/base/Log.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
@@ -35,6 +36,7 @@ namespace {
 using Runtime = mvu::Runtime<logcat::AppUpdate>;
 
 int32_t fail(const base::Error& i_error) {
+  IV_LOG_ERROR("{}", i_error.message);
   std::println(stderr, "iv_desktop: {}", i_error.message);
   return EXIT_FAILURE;
 }
@@ -368,10 +370,21 @@ int main(const int argc, const char* const argv[]) {
         "       [--color-tag TEXT] [--hide-tag TEXT] [FILE...]\n",
         stderr);
   } catch (const std::exception& error) {
+    // Logging might itself throw (formatting, allocation); nothing may escape
+    // main(), so that is swallowed and fputs, which cannot throw, is kept as
+    // the guaranteed path.
+    try {
+      IV_LOG_FATAL("{}", error.what());
+    } catch (...) {
+    }
     std::fputs("iv_desktop: ", stderr);
     std::fputs(error.what(), stderr);
     std::fputs("\n", stderr);
   } catch (...) {
+    try {
+      IV_LOG_FATAL("unknown error");
+    } catch (...) {
+    }
     std::fputs("iv_desktop: unknown error\n", stderr);
   }
   return EXIT_FAILURE;

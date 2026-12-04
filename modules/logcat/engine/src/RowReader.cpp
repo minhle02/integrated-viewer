@@ -6,6 +6,7 @@
 #include <memory>
 #include <utility>
 
+#include "iv/base/Log.h"
 #include "iv/logcat/engine/BlockProcessor.h"
 
 namespace iv::logcat {
@@ -69,6 +70,7 @@ RowBatch RowReader::read(const std::span<const RowLocation> i_locations) {
       }
       std::ranges::move(*rows, std::back_inserter(batch.rows));
     } catch (const std::exception& error) {
+      IV_LOG_ERROR("reading rows from file {} failed: {}", file, error.what());
       failed({base::ERROR_CODE_UNKNOWN, error.what()});
       break;
     }

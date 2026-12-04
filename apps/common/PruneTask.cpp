@@ -4,14 +4,21 @@
 #include <cstdio>
 #include <exception>
 
+#include "iv/base/Log.h"
+
 namespace iv::apps {
 namespace {
 
 // How long a capture is kept after it was last written.
 constexpr std::chrono::hours KEPT{72};
 
-// fputs is used because it cannot throw.
+// fputs is used because it cannot throw. PruneTask::run() is noexcept, so
+// logging, which might itself throw, is swallowed rather than let escape.
 void report(const char* const i_message) {
+  try {
+    IV_LOG_ERROR("{}", i_message);
+  } catch (...) {
+  }
   std::fputs("iv: old captures: ", stderr);
   std::fputs(i_message, stderr);
   std::fputs("\n", stderr);

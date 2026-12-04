@@ -13,6 +13,7 @@
 #include "BundledFonts.h"
 #include "Gallery.h"
 #include "Provider.h"
+#include "iv/base/Log.h"
 #include "iv/ui/Fonts.h"
 
 namespace iv::gallery {
@@ -130,10 +131,21 @@ int main(const int argc, const char* const argv[]) {
         "[table|components|dialog|menu]]\n",
         stderr);
   } catch (const std::exception& error) {
+    // Logging might itself throw (formatting, allocation); nothing may escape
+    // main(), so that is swallowed and fputs, which cannot throw, is kept as
+    // the guaranteed path.
+    try {
+      IV_LOG_FATAL("{}", error.what());
+    } catch (...) {
+    }
     std::fputs("iv_ui_gallery: ", stderr);
     std::fputs(error.what(), stderr);
     std::fputs("\n", stderr);
   } catch (...) {
+    try {
+      IV_LOG_FATAL("unknown error");
+    } catch (...) {
+    }
     std::fputs("iv_ui_gallery: unknown error\n", stderr);
   }
   return EXIT_FAILURE;

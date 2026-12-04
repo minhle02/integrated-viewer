@@ -10,9 +10,11 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <string>
 #include <system_error>
 #include <utility>
 
+#include "iv/base/Log.h"
 #include "iv/platform/SocketTransport.h"
 
 #pragma comment(lib, "Ws2_32.lib")
@@ -38,9 +40,11 @@ class WinsockInit {
 void ensureStarted() { static const WinsockInit init; }
 
 base::Error systemError(const char* const i_what) {
-  return {base::ERROR_CODE_IO,
-          std::format("{}: {}", i_what,
-                      std::system_category().message(::WSAGetLastError()))};
+  const std::string message =
+      std::format("{}: {}", i_what,
+                  std::system_category().message(::WSAGetLastError()));
+  IV_LOG_WARNING("{}", message);
+  return {base::ERROR_CODE_IO, message};
 }
 
 // A socket that closes with its owner.
@@ -233,6 +237,7 @@ SocketTransport::open() {
   if (!wake) {
     return std::unexpected(wake.error());
   }
+  IV_LOG_DEBUG("connected to the adb server on port {}", m_port);
   return std::make_unique<SocketStream>(
       std::move(connection), std::move(wake->first), std::move(wake->second));
 }

@@ -8,6 +8,7 @@
 #include "iv/adb/DeviceListDecoder.h"
 #include "iv/adb/Handshake.h"
 #include "iv/adb/ServiceName.h"
+#include "iv/base/Log.h"
 #include "iv/base/ReadResult.h"
 
 namespace iv::device {
@@ -171,12 +172,16 @@ std::expected<std::unique_ptr<ports::LiveSource>, base::Error>
 AdbDeviceService::openLogcat(const std::string& i_serial) {
   auto stream = connect(true);
   if (!stream) {
+    IV_LOG_WARNING("cannot connect to adb for device {}: {}", i_serial,
+                   stream.error().message);
     return std::unexpected(std::move(stream.error()));
   }
   adb::Handshake handshake(
       {adb::ServiceName::transport(i_serial), adb::ServiceName::logcat()});
   auto first = shake(**stream, handshake, m_times.reply);
   if (!first) {
+    IV_LOG_WARNING("logcat handshake failed for device {}: {}", i_serial,
+                   first.error().message);
     return std::unexpected(std::move(first.error()));
   }
   return std::make_unique<LogcatSource>(std::move(*stream), std::move(*first));
@@ -194,20 +199,27 @@ AdbDeviceService::connect(const bool i_mayStart) {
   if (stream) {
     return stream;
   }
+  IV_LOG_INFO("starting the adb server");
   if (auto started = m_launcher->startServer(); !started) {
+    IV_LOG_WARNING("cannot start the adb server: {}", started.error().message);
     return std::unexpected(std::move(started.error()));
   }
   return m_transport.open();
 }
 
 void AdbDeviceService::watchDevices() {
+  IV_LOG_DEBUG("device watcher thread starting");
   bool mayStart = true;  // on the first try
   std::chrono::milliseconds pause = m_times.firstPause;
   while (!isStopping()) {
     bool listed = false;
     base::Error error = follow(mayStart, listed);
     if (isStopping()) {
+      IV_LOG_DEBUG("device watcher thread ending");
       return;
+    }
+    if (!error.message.empty()) {
+      IV_LOG_WARNING("device watch lost: {}", error.message);
     }
     publish(ports::DeviceSnapshot{{}, std::move(error)});
     if (listed) {
@@ -237,6 +249,7 @@ base::Error AdbDeviceService::follow(const bool i_mayStart, bool& o_listed) {
   adb::Handshake handshake({adb::ServiceName::trackDevices()});
   auto first = shake(**stream, handshake, m_times.reply);
   if (!first) {
+    IV_LOG_WARNING("track-devices handshake failed: {}", first.error().message);
     return std::move(first.error());
   }
 

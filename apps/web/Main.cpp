@@ -7,12 +7,20 @@
 #include <string>
 
 #include "WebApp.h"
+#include "iv/base/Log.h"
 
 namespace iv::web {
 namespace {
 
 // fputs is used because it cannot throw. The page shows what is printed.
 void report(const char* const i_message) {
+  // Logging might itself throw (formatting, allocation); callers of report()
+  // must not throw either, so that is swallowed and fputs is kept as the
+  // guaranteed path.
+  try {
+    IV_LOG_FATAL("{}", i_message);
+  } catch (...) {
+  }
   std::fputs("iv_web: ", stderr);
   std::fputs(i_message, stderr);
   std::fputs("\n", stderr);

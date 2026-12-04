@@ -4,6 +4,8 @@
 #include <utility>
 #include <variant>
 
+#include "iv/base/Log.h"
+
 namespace iv::logcat {
 
 Session::Session(const Ports i_ports, std::shared_ptr<Looper> i_looper,
@@ -43,6 +45,7 @@ void Session::handle(Message i_message) noexcept {
             try {
               owner->on(std::move(i_result));
             } catch (const std::exception& error) {
+              IV_LOG_ERROR("worker result failed: {}", error.what());
               owner->fail({base::ERROR_CODE_UNKNOWN, error.what()});
             }
           },
@@ -51,6 +54,7 @@ void Session::handle(Message i_message) noexcept {
       try {
         std::visit([this](auto& i_one) { on(std::move(i_one)); }, *input);
       } catch (const std::exception& error) {
+        IV_LOG_ERROR("live input failed: {}", error.what());
         m_run->fail({base::ERROR_CODE_UNKNOWN, error.what()});
       }
     } else {
@@ -58,10 +62,12 @@ void Session::handle(Message i_message) noexcept {
         handleRequest(std::move(std::get<Request>(i_message)));
       } catch (const std::exception& error) {
         // A request is about the current run.
+        IV_LOG_ERROR("request failed: {}", error.what());
         m_run->fail({base::ERROR_CODE_UNKNOWN, error.what()});
       }
     }
   } catch (...) {
+    IV_LOG_FATAL("unrecoverable failure handling a message");
     std::terminate();  // the failure itself cannot be reported
   }
 }
@@ -107,6 +113,7 @@ void Session::handleRequest(Request i_request) {
 }
 
 void Session::reload() {
+  IV_LOG_INFO("reloading run {}", m_runNumber + 1U);
   std::shared_ptr<Run> next;
   if (m_capture) {
     // A capture is read through the store it was written to.
@@ -125,6 +132,7 @@ void Session::reload() {
 
 // It starts a load whatever happens, since the app counts one.
 void Session::startStream(const std::string& i_serial) {
+  IV_LOG_INFO("starting stream for device {}", i_serial);
   closeCapture();
   m_paths.clear();
   m_streamed = true;
@@ -138,6 +146,8 @@ void Session::startStream(const std::string& i_serial) {
     error = std::move(made.error());
   }
   if (!file) {
+    IV_LOG_ERROR("cannot start stream for device {}: {}", i_serial,
+                 error ? error->message : std::string("no temp file"));
     reload();
     m_outbox.publish(
         StreamChanged{m_runNumber, STREAM_STATUS_STOPPED, std::move(error)});
@@ -162,6 +172,7 @@ void Session::startStream(const std::string& i_serial) {
 
 void Session::stopStream() {
   if (m_capture && !m_capture->extent.ended && m_capture->ingest) {
+    IV_LOG_INFO("stopping stream, capture {}", m_capture->number);
     m_capture->ingest->cancel();
   }
 }

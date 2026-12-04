@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "iv/base/Log.h"
 #include "iv/base/ReadResult.h"
 #include "iv/logcat/core/LineAssembler.h"
 #include "iv/logcat/engine/LiveInput.h"
@@ -47,17 +48,24 @@ void IngestThread::cancel() {
 }
 
 void IngestThread::run() noexcept {
+  IV_LOG_DEBUG("ingest thread starting, capture {}, device {}", m_capture,
+              m_serial);
   try {
     std::optional<base::Error> error;
     try {
       error = ingest();
     } catch (const std::exception& failure) {
+      IV_LOG_ERROR("ingest failed, capture {}: {}", m_capture, failure.what());
       error = base::Error{base::ERROR_CODE_UNKNOWN, failure.what()};
     }
     // Before the news, so that an empty file is gone by then.
     m_file.reset();
+    IV_LOG_DEBUG("ingest thread ending, capture {}, {} bytes written",
+                m_capture, m_size);
     m_looper->post(LiveInput(IngestEnded{m_capture, m_size, std::move(error)}));
   } catch (...) {
+    IV_LOG_FATAL("unrecoverable failure in ingest thread, capture {}",
+                m_capture);
     std::terminate();  // the failure itself cannot be reported
   }
 }
@@ -68,6 +76,10 @@ std::optional<base::Error> IngestThread::ingest() {
   }
   auto source = m_devices.openLogcat(m_serial);
   if (!source) {
+    if (!isCancelled()) {
+      IV_LOG_WARNING("cannot open logcat on device {}: {}", m_serial,
+                     source.error().message);
+    }
     return isCancelled() ? std::nullopt
                          : std::optional(std::move(source.error()));
   }
@@ -124,8 +136,13 @@ std::optional<base::Error> IngestThread::follow(ports::LiveSource& o_source) {
     if (isCancelled()) {
       return std::nullopt;
     }
-    return result ? base::Error{base::ERROR_CODE_IO, "the device's log ended"}
-                  : result.error();
+    if (result) {
+      IV_LOG_WARNING("device {} log ended, capture {}", m_serial, m_capture);
+      return base::Error{base::ERROR_CODE_IO, "the device's log ended"};
+    }
+    IV_LOG_WARNING("device {} read failed, capture {}: {}", m_serial,
+                   m_capture, result.error().message);
+    return result.error();
   }
 }
 

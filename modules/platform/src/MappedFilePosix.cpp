@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "iv/base/Log.h"
 #include "iv/platform/MappedFile.h"
 
 namespace iv::platform {
@@ -13,6 +14,7 @@ namespace {
 std::unexpected<base::Error> failure(const base::ErrorCode i_code,
                                      const std::string& i_what,
                                      const std::filesystem::path& i_path) {
+  IV_LOG_ERROR("{}: {}", i_what, i_path.string());
   return std::unexpected(base::Error{i_code, i_what + ": " + i_path.string()});
 }
 
