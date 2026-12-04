@@ -10,6 +10,15 @@
 
 #include "iv/platform/TempFileName.h"
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 namespace iv::platform {
 namespace {
 
@@ -91,18 +100,48 @@ DiskTempFileStore::create() {
   std::filesystem::path path;
   for (uint32_t attempt = 0U; attempt < NAME_TRIES; ++attempt, ++time) {
     path = m_folder / TempFileName::make(m_prefix, time);
+#if defined(_WIN32)
+    // CreateFileW with CREATE_NEW: the real primitive for exclusive creation
+    // on Windows, used directly instead of fopen's own "x" modifier, which
+    // crashes outright in this cross-compiled CRT for reasons not otherwise
+    // chased down.
+    const HANDLE handle =
+        ::CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                     CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+      if (::GetLastError() == ERROR_FILE_EXISTS) {
+        continue;
+      }
+      return std::unexpected(ioError(
+          "cannot make " + path.string(),
+          std::error_code(static_cast<int>(::GetLastError()),
+                          std::system_category())));
+    }
+    const int descriptor =
+        ::_open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_BINARY);
+    FileHandle file(descriptor != -1 ? ::_fdopen(descriptor, "wb") : nullptr);
+    if (!file) {
+      ::CloseHandle(handle);  // _open_osfhandle did not take ownership of it
+      return std::unexpected(
+          ioError("cannot make " + path.string(),
+                  std::error_code(errno, std::generic_category())));
+    }
+#else
     // "x": fails if there is such a file, which is then left as it is.
     FileHandle file(std::fopen(path.string().c_str(), "wbx"));
-    if (file) {
-      return std::make_unique<DiskTempFile>(std::move(path), std::move(file));
+    if (!file) {
+      if (errno == EEXIST) {
+        continue;
+      }
+      return std::unexpected(
+          ioError("cannot make " + path.string(),
+                  std::error_code(errno, std::generic_category())));
     }
-    if (errno != EEXIST) {
-      break;
-    }
+#endif
+    return std::make_unique<DiskTempFile>(std::move(path), std::move(file));
   }
-  return std::unexpected(
-      ioError("cannot make " + path.string(),
-              std::error_code(errno, std::generic_category())));
+  return std::unexpected(ioError("cannot make " + path.string(),
+                                 std::make_error_code(std::errc::file_exists)));
 }
 
 std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(

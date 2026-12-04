@@ -135,6 +135,10 @@ execute_process(COMMAND "${IV_XWIN_CLANGXX}" -print-resource-dir
 
 set(IV_XWIN_FLAGS
   "-B${IV_XWIN_TOOLBIN}" -fuse-ld=lld -fms-compatibility
+  # CodeView debug info, gathered into a PDB by the link flag below: lets a
+  # crash address from a machine with no debugger be looked up against the
+  # matching .pdb, without it costing anything in the .exe itself.
+  -g -gcodeview
   # Static, matching CMAKE_MSVC_RUNTIME_LIBRARY in the root CMakeLists.txt for
   # a real MSVC or clang-cl build: the executable then needs nothing from the
   # machine beyond what Windows itself ships, with no installer to carry a
@@ -157,7 +161,7 @@ set(IV_XWIN_LIBPATH
   "-L${IV_XWIN_SDK}/crt/lib/x86_64"
   "-L${IV_XWIN_SDK}/sdk/lib/ucrt/x86_64"
   "-L${IV_XWIN_SDK}/sdk/lib/um/x86_64")
-string(JOIN " " IV_XWIN_LIBPATH_STR ${IV_XWIN_LIBPATH})
+string(JOIN " " IV_XWIN_LIBPATH_STR ${IV_XWIN_LIBPATH} "-Wl,/DEBUG")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "${IV_XWIN_LIBPATH_STR}")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "${IV_XWIN_LIBPATH_STR}")
 set(CMAKE_MODULE_LINKER_FLAGS_INIT "${IV_XWIN_LIBPATH_STR}")

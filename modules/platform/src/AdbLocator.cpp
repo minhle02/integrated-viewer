@@ -10,8 +10,13 @@
 namespace iv::platform {
 namespace {
 
+#if defined(_WIN32)
+constexpr const char* const PROGRAM = "adb.exe";
+constexpr char PATH_SEPARATOR = ';';
+#else
 constexpr const char* const PROGRAM = "adb";
 constexpr char PATH_SEPARATOR = ':';
+#endif
 constexpr uint16_t SERVER_PORT = 5037U;
 
 bool isFile(const std::filesystem::path& i_path) {
@@ -38,8 +43,16 @@ std::optional<std::filesystem::path> AdbLocator::find(
                       "platform-tools");
   }
   if (!i_search.home.empty()) {
+#if defined(_WIN32)
+    // Android Studio's default SDK location on Windows; i_search.home is
+    // %LOCALAPPDATA% there instead of the user's profile folder, since that is
+    // what it actually installs into.
+    folders.push_back(std::filesystem::path(i_search.home) /
+                      "Android/Sdk/platform-tools");
+#else
     folders.push_back(std::filesystem::path(i_search.home) /
                       "Library/Android/sdk/platform-tools");
+#endif
   }
   std::string_view rest = i_search.path;
   while (!rest.empty()) {
@@ -75,7 +88,14 @@ uint16_t AdbLocator::serverPort() {
 }
 
 AdbSearch AdbLocator::environment() {
+#if defined(_WIN32)
+  // Android Studio installs the SDK under %LOCALAPPDATA%, not the user's
+  // profile folder, and HOME is not normally set at all outside a shell such
+  // as Git Bash that sets it itself.
+  return {variable("ANDROID_HOME"), variable("LOCALAPPDATA"), variable("PATH")};
+#else
   return {variable("ANDROID_HOME"), variable("HOME"), variable("PATH")};
+#endif
 }
 
 }  // namespace iv::platform

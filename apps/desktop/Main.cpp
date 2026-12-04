@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cwchar>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <print>
 #include <string>
@@ -263,8 +265,94 @@ int32_t run(const Options& i_options) {
 }  // namespace
 }  // namespace iv::desktop
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+std::filesystem::path crashLogPath() {
+  wchar_t exePath[MAX_PATH]{};
+  ::GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+  return std::filesystem::path(exePath).parent_path() / "iv_desktop_crash.log";
+}
+
+void writeAndShow(const std::wstring& i_text) {
+  if (FILE* const file = _wfopen(crashLogPath().c_str(), L"w");
+      file != nullptr) {
+    std::fputws(i_text.c_str(), file);
+    std::fclose(file);
+  }
+  ::MessageBoxW(nullptr, i_text.c_str(), L"iv_desktop crashed",
+               MB_OK | MB_ICONERROR);
+}
+
+// A crash (an access violation, for instance) is not a C++ exception: the
+// try/catch in main() below never sees it, so it would otherwise leave no
+// trace at all. This writes what Windows knows about it next to the exe
+// before the process dies, so a report of "it crashed" can become an exact
+// line in the source once the address is looked up against the matching .pdb.
+LONG WINAPI onUnhandledException(EXCEPTION_POINTERS* const i_info) {
+  const auto address =
+      reinterpret_cast<uintptr_t>(i_info->ExceptionRecord->ExceptionAddress);
+  HMODULE module = nullptr;
+  ::GetModuleHandleExW(
+      GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+      reinterpret_cast<LPCWSTR>(address), &module);
+  wchar_t modulePath[MAX_PATH]{};
+  if (module != nullptr) {
+    ::GetModuleFileNameW(module, modulePath, MAX_PATH);
+  }
+  const auto base = reinterpret_cast<uintptr_t>(module);
+
+  const std::wstring text = std::format(
+      L"exception code=0x{:08X}\nfaulting address=0x{:016X}\nmodule={}\n"
+      L"module base=0x{:016X}\noffset into module=0x{:X}\n",
+      static_cast<uint32_t>(i_info->ExceptionRecord->ExceptionCode), address,
+      module != nullptr ? modulePath : L"(unknown)", base,
+      module != nullptr ? address - base : address);
+  writeAndShow(text);
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+
+// std::terminate() (an exception that escaped a noexcept function, or one of
+// the places in this codebase that calls it directly because a failure truly
+// cannot be reported any other way) is not reported by the handler above: the
+// UCRT's abort(), which the default terminate handler calls, kills the
+// process through __fastfail, which deliberately bypasses
+// SetUnhandledExceptionFilter and every other exception handler. This is
+// installed instead, ahead of that default handler, to get a message out
+// first. [[noreturn]] is not written on it: std::terminate_handler must still
+// be a plain function pointer compatible with void(), and it must never
+// return either way, by calling abort() itself at the end.
+void onTerminate() {
+  std::wstring why = L"(no exception was active)";
+  if (std::current_exception()) {
+    try {
+      std::rethrow_exception(std::current_exception());
+    } catch (const std::exception& error) {
+      int32_t length = ::MultiByteToWideChar(CP_UTF8, 0, error.what(), -1,
+                                             nullptr, 0);
+      std::wstring wide(static_cast<size_t>(length > 0 ? length - 1 : 0), L'\0');
+      if (length > 0) {
+        ::MultiByteToWideChar(CP_UTF8, 0, error.what(), -1, wide.data(),
+                              length);
+      }
+      why = L"std::exception::what(): " + wide;
+    } catch (...) {
+      why = L"an exception not derived from std::exception";
+    }
+  }
+  writeAndShow(L"std::terminate() was called.\n" + why + L"\n");
+  std::abort();
+}
+#endif
+
 // `int` appears only because the language requires it for main().
 int main(const int argc, const char* const argv[]) {
+#if defined(_WIN32)
+  ::SetUnhandledExceptionFilter(&onUnhandledException);
+  std::set_terminate(&onTerminate);
+#endif
   // Nothing may escape main(). fputs is used because it cannot throw.
   try {
     const auto options =
