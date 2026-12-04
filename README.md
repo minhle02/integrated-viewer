@@ -43,6 +43,13 @@ build/macos-debug/apps/cli/iv_cli --search-i warning --rows 0 20 tests/data/Samp
 
 `--positive`, `--negative`, `--color` and `--quick` start a filter, and the conditions after it belong to it: `--level`, `--pid`, `--tid`, `--tag`, `--message`. All but `--level` take a regular expression, found anywhere in the field; `--tag-i` and `--message-i` ignore case. A printed row ends with the numbers of the color and positive filters that match it, counting filters in the order given. `--search` takes a regular expression, matched against each line the filters show, as written (`--search-i` ignores case). It prints the number of hits, and `--rows` then prints hits instead of rows. Run `iv_cli` without arguments for the details.
 
+Devices, over ADB (macOS for now). `devices` lists them, and `logcat` prints the log of one as it comes, from its newest line on. The ADB server is started if need be, with `adb` found through `--adb PATH`, `ANDROID_HOME`, the Android Studio SDK or `PATH`:
+
+```sh
+build/macos-debug/apps/cli/iv_cli devices
+build/macos-debug/apps/cli/iv_cli logcat            # or: logcat SERIAL, if several are ready
+```
+
 The desktop viewer. Open files with its button, or name them on the command line. Use a release build for real logs:
 
 ```sh

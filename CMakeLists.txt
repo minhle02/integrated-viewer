@@ -22,6 +22,8 @@ include(Dependencies)
 
 add_subdirectory(modules/base)
 add_subdirectory(modules/ports)
+add_subdirectory(modules/adb)
+add_subdirectory(modules/device)
 add_subdirectory(modules/mvu)
 add_subdirectory(modules/platform)
 add_subdirectory(modules/logcat/core)

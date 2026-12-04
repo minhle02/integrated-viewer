@@ -16,6 +16,16 @@ function(iv_add_test name)
   catch_discover_tests(${name})
 endfunction()
 
+iv_add_test(iv_adb_tests
+  SOURCES
+    adb/DeviceListDecoderTest.cpp
+    adb/HandshakeTest.cpp
+  DEPS iv_adb)
+
+iv_add_test(iv_device_tests
+  SOURCES device/AdbDeviceServiceTest.cpp
+  DEPS iv_device)
+
 iv_add_test(iv_mvu_tests
   SOURCES
     mvu/ComposeTest.cpp
@@ -24,11 +34,17 @@ iv_add_test(iv_mvu_tests
 
 iv_add_test(iv_platform_tests
   SOURCES
+    platform/DiskTempFileStoreTest.cpp
     platform/StdFileSystemTest.cpp
     platform/ThreadPoolTest.cpp
   DEPS iv_platform)
 if(UNIX)
   target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
+endif()
+if(UNIX AND NOT EMSCRIPTEN)
+  target_sources(iv_platform_tests PRIVATE
+    platform/ProcessServerLauncherTest.cpp
+    platform/SocketTransportTest.cpp)
 endif()
 if(EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE platform/web/BrowserFileSystemTest.cpp)
@@ -39,6 +55,7 @@ endif()
 iv_add_test(iv_logcat_core_tests
   SOURCES
     logcat/core/FilterEvaluatorTest.cpp
+    logcat/core/LineAssemblerTest.cpp
     logcat/core/LineBitsTest.cpp
     logcat/core/LineIndexTest.cpp
     logcat/core/LogLineParserTest.cpp
@@ -50,6 +67,7 @@ iv_add_test(iv_logcat_engine_tests
   SOURCES
     logcat/engine/BlockProcessorTest.cpp
     logcat/engine/BlockReaderTest.cpp
+    logcat/engine/CaptureReaderTest.cpp
     logcat/engine/EventOutboxTest.cpp
     logcat/engine/FileSetReaderTest.cpp
     logcat/engine/InputManagerTest.cpp
@@ -61,6 +79,7 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/SessionFetchTest.cpp
     logcat/engine/SessionFilterTest.cpp
     logcat/engine/SessionSearchTest.cpp
+    logcat/engine/SessionStreamTest.cpp
     logcat/engine/SessionTest.cpp
   DEPS iv_logcat_engine)
 
@@ -69,6 +88,7 @@ iv_add_test(iv_integration_tests
   SOURCES
     integration/AppEngineTest.cpp
     integration/SessionThreadsTest.cpp
+    integration/StreamThreadsTest.cpp
   DEPS iv_logcat_app iv_logcat_engine iv_platform)
 target_compile_definitions(iv_integration_tests
   PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -197,6 +217,12 @@ iv_add_cli_test(cli_rejects_a_bad_search "--search|(|${IV_SAMPLE}"
   1 "rows: 3[\r\n]+$" "search: invalid pattern")
 iv_add_cli_test(cli_needs_a_search_pattern "--search|${IV_SAMPLE}" 1 "^$" "usage:")
 iv_add_cli_test(cli_rejects_two_searches "--search|a|--search|b|${IV_SAMPLE}" 1 "^$" "usage:")
+
+# The commands about devices. Their work needs an adb server, so only what is
+# wrong with the arguments is tested here.
+iv_add_cli_test(cli_devices_takes_no_serial "devices|abc" 1 "^$" "usage:")
+iv_add_cli_test(cli_logcat_takes_one_serial "logcat|abc|def" 1 "^$" "usage:")
+iv_add_cli_test(cli_adb_needs_a_path "devices|--adb" 1 "^$" "usage:")
 
 # The hits in the generated logs, compared with a plain reading of the files.
 # The pattern is on the marker at the end of every row.

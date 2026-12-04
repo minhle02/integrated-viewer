@@ -8,7 +8,7 @@
 
 #include "EngineTask.h"
 #include "iv/logcat/core/Filter.h"
-#include "iv/logcat/engine/FileSetReader.h"
+#include "iv/logcat/engine/BlockSource.h"
 #include "iv/logcat/engine/ReadBuffer.h"
 #include "iv/logcat/engine/WorkerResult.h"
 
@@ -20,14 +20,14 @@ using RunTask = EngineTask<Run, LoadFailed>;
 class ReadTask final : public RunTask {
  public:
   ReadTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
-           std::unique_ptr<FileSetReader> i_reader, ReadBuffer i_buffer);
+           std::unique_ptr<BlockSource> i_reader, ReadBuffer i_buffer);
 
   ports::TaskPriority priority() const override;
 
  private:
   WorkerResult work() override;
 
-  std::unique_ptr<FileSetReader> m_reader;
+  std::unique_ptr<BlockSource> m_reader;
   ReadBuffer m_buffer;
 };
 

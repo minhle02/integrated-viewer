@@ -69,6 +69,12 @@ std::expected<void, RequestError> InputManager::post(Request i_request) {
           RequestError{std::nullopt, std::move(compiled.error().error)});
     }
   }
+  if (const auto* const stream = std::get_if<StartStream>(&i_request);
+      stream != nullptr && stream->serial.empty()) {
+    return std::unexpected(RequestError{
+        std::nullopt,
+        {base::ERROR_CODE_INVALID_ARGUMENT, "no device to stream from"}});
+  }
   if (const auto* const set = std::get_if<SetFilters>(&i_request)) {
     if (auto checked = check(set->filters); !checked) {
       return checked;

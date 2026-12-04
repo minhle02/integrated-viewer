@@ -1,0 +1,163 @@
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <cstddef>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+
+#include "iv/platform/DiskTempFileStore.h"
+
+namespace iv::platform {
+namespace {
+
+// A folder of its own, removed when the test ends.
+class Folder {
+ public:
+  Folder()
+      : m_path(std::filesystem::temp_directory_path() /
+               std::format("iv-temp-{}-{}", std::random_device{}(),
+                           std::random_device{}())) {}
+  Folder(const Folder&) = delete;
+  Folder& operator=(const Folder&) = delete;
+  ~Folder() {
+    std::error_code ignored;
+    std::filesystem::remove_all(m_path, ignored);
+  }
+
+  const std::filesystem::path& path() const { return m_path; }
+
+ private:
+  std::filesystem::path m_path;
+};
+
+std::span<const std::byte> bytesOf(const std::string_view i_text) {
+  return std::as_bytes(std::span(i_text));
+}
+
+std::string contentOf(const std::filesystem::path& i_file) {
+  std::ifstream stream(i_file, std::ios::binary);
+  return {std::istreambuf_iterator<char>(stream),
+          std::istreambuf_iterator<char>()};
+}
+
+// A file last written this long ago.
+std::filesystem::path makeAged(const std::filesystem::path& i_folder,
+                               const std::string& i_name,
+                               const std::chrono::hours i_age) {
+  const std::filesystem::path file = i_folder / i_name;
+  std::ofstream(file) << "line\n";
+  std::filesystem::last_write_time(
+      file, std::filesystem::file_time_type::clock::now() - i_age);
+  return file;
+}
+
+TEST_CASE("DiskTempFileStore makes files that can be read as they grow") {
+  const Folder folder;
+  DiskTempFileStore store(folder.path() / "temp-live-run", "logcat");
+
+  auto file = store.create();
+  REQUIRE(file.has_value());
+  const std::filesystem::path path = (*file)->path();
+
+  CHECK(path.parent_path() == folder.path() / "temp-live-run");
+  const std::string name = path.filename().string();
+  CHECK(name.starts_with("logcat-"));
+  CHECK(name.ends_with(".log"));
+  CHECK(name.size() == std::string("logcat-.log").size() + 19U);
+
+  REQUIRE((*file)->append(bytesOf("one\n")).has_value());
+  auto early = store.open(path);
+  REQUIRE(early.has_value());
+  CHECK((*early)->size() == 4U);
+  REQUIRE((*file)->append(bytesOf("two\n")).has_value());
+  auto later = store.open(path);
+  REQUIRE(later.has_value());
+  CHECK((*later)->size() == 8U);
+
+  file->reset();
+  CHECK(contentOf(path) == "one\ntwo\n");  // it stays
+}
+
+TEST_CASE("DiskTempFileStore gives every file a name of its own") {
+  const Folder folder;
+  DiskTempFileStore store(folder.path(), "logcat");
+
+  auto first = store.create();
+  auto second = store.create();
+
+  REQUIRE(first.has_value());
+  REQUIRE(second.has_value());
+  CHECK((*first)->path() != (*second)->path());
+}
+
+TEST_CASE("DiskTempFileStore removes a file that nothing was written to") {
+  const Folder folder;
+  DiskTempFileStore store(folder.path(), "logcat");
+  auto file = store.create();
+  REQUIRE(file.has_value());
+  const std::filesystem::path path = (*file)->path();
+  REQUIRE((*file)->append({}).has_value());
+
+  file->reset();
+
+  CHECK_FALSE(std::filesystem::exists(path));
+}
+
+TEST_CASE("DiskTempFileStore deletes only its own files that are old") {
+  const Folder folder;
+  std::filesystem::create_directories(folder.path() / "logcat-5.log");
+  DiskTempFileStore store(folder.path(), "logcat");
+  const std::chrono::hours old{73};
+  const std::chrono::hours young{71};
+  const auto aged = makeAged(folder.path(), "logcat-100.log", old);
+  const auto recent = makeAged(folder.path(), "logcat-200.log", young);
+  // Old, but not names the store gives.
+  const auto others = {
+      makeAged(folder.path(), "logcat-.log", old),
+      makeAged(folder.path(), "logcat-12a.log", old),
+      makeAged(folder.path(), "logcat-12.txt", old),
+      makeAged(folder.path(), "other-12.log", old),
+      makeAged(folder.path(), "notes.log", old),
+  };
+
+  const auto removed = store.removeOlderThan(std::chrono::system_clock::now() -
+                                             std::chrono::hours(72));
+
+  CHECK(removed.has_value());
+  CHECK_FALSE(std::filesystem::exists(aged));
+  CHECK(std::filesystem::exists(recent));
+  for (const std::filesystem::path& other : others) {
+    CAPTURE(other);
+    CHECK(std::filesystem::exists(other));
+  }
+  CHECK(std::filesystem::is_directory(folder.path() / "logcat-5.log"));
+}
+
+TEST_CASE("DiskTempFileStore has nothing to delete before its folder is made") {
+  const Folder folder;
+  DiskTempFileStore store(folder.path() / "missing", "logcat");
+
+  CHECK(store.removeOlderThan(std::chrono::system_clock::now()).has_value());
+  CHECK_FALSE(std::filesystem::exists(folder.path() / "missing"));
+}
+
+TEST_CASE("DiskTempFileStore says why it cannot make a file") {
+  const Folder folder;
+  std::filesystem::create_directories(folder.path());
+  std::ofstream(folder.path() / "file") << "in the way\n";
+  DiskTempFileStore store(folder.path() / "file" / "temp-live-run", "logcat");
+
+  const auto file = store.create();
+
+  REQUIRE_FALSE(file.has_value());
+  CHECK(file.error().message.starts_with("cannot make the folder"));
+}
+
+}  // namespace
+}  // namespace iv::platform

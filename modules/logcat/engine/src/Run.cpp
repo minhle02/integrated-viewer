@@ -4,13 +4,16 @@
 #include <utility>
 
 #include "RunTasks.h"
+#include "iv/logcat/engine/CaptureReader.h"
+#include "iv/logcat/engine/FileSetReader.h"
 
 namespace iv::logcat {
 
 Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
          std::shared_ptr<const FilterSet> i_filters, const Ports i_ports,
          std::shared_ptr<Looper> i_looper, EventSink& i_events,
-         const SessionSettings& i_settings)
+         const SessionSettings& i_settings,
+         const std::optional<CaptureExtent> i_capture)
     : m_number(i_number),
       m_ports(i_ports),
       m_looper(std::move(i_looper)),
@@ -21,12 +24,18 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
       m_bufferCount(i_settings.bufferCount),
       m_paths(std::move(i_paths)),
       m_filters(std::move(i_filters)),
+      m_capture(i_capture),
       m_fileCount(static_cast<uint32_t>(m_paths.size())),
       m_view(m_fileCount,
              std::make_unique<RowReader>(i_ports.files, m_paths, m_filters)),
       m_fileStarts(m_fileCount) {
   assert(i_settings.bufferCount > 0U);
-  if (m_paths.empty()) {
+  if (m_capture) {
+    assert(m_paths.size() == 1U);
+    m_catchUpSize = m_capture->size;
+    m_reader = std::make_unique<CaptureReader>(i_ports.files, m_paths.front(),
+                                               i_settings.blockSize);
+  } else if (m_paths.empty()) {
     m_blockCount = 0U;  // there is nothing to load
   } else {
     m_reader = std::make_unique<FileSetReader>(i_ports.files, m_paths,
@@ -40,6 +49,15 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
 void Run::start() {
   m_events->publish(RowCountChanged{m_number, 0U});
   readNext();
+}
+
+void Run::grow(const CaptureExtent& i_capture) {
+  if (!m_capture) {
+    return;
+  }
+  m_capture = i_capture;
+  readNext();
+  fetchNext();
 }
 
 void Run::detach() {
@@ -100,12 +118,21 @@ void Run::on(ReadFailed i_result) {
   m_freeBuffers.push_back(std::move(i_result.buffer));
   m_events->publish(EngineError{m_number, i_result.error.fileIndex,
                                 std::move(i_result.error.error)});
+  // A capture that failed gives nothing more, so no line is waited for.
+  m_catchUpSize = 0U;
   readNext();
 }
 
-void Run::on(const ReadDone& /*i_result*/) {
-  m_blockCount = m_nextNumber;
-  finishIfComplete();
+void Run::on(ReadDone i_result) {
+  m_freeBuffers.push_back(std::move(i_result.buffer));
+  if (m_capture) {
+    m_reader = std::move(i_result.reader);
+    m_drainedSize = m_askedSize;
+    readNext();
+  } else {
+    m_blockCount = m_nextNumber;
+    finishIfComplete();
+  }
   fetchNext();
 }
 
@@ -147,8 +174,23 @@ void Run::on(RowsRead i_result) {
 void Run::on(const LoadFailed& i_result) { fail(i_result.error); }
 
 void Run::readNext() {
-  if (!m_reader || m_freeBuffers.empty()) {
-    return;  // a read is under way or all is read, or no buffer is free
+  if (!m_reader) {
+    return;  // a read is under way, or all is read
+  }
+  if (m_capture && m_drainedSize == m_capture->size) {
+    if (m_capture->ended) {
+      m_reader.reset();
+      m_blockCount = m_nextNumber;
+      finishIfComplete();
+    }
+    return;  // the capture may still grow
+  }
+  if (m_freeBuffers.empty()) {
+    return;
+  }
+  if (m_capture) {
+    m_askedSize = m_capture->size;
+    m_reader->extendTo(m_askedSize);
   }
   ReadBuffer buffer = std::move(m_freeBuffers.back());
   m_freeBuffers.pop_back();
@@ -167,6 +209,7 @@ void Run::commit(EarlyBlock i_early) {
   block.position.firstLine = m_fileLines;
   m_fileLines += block.lines->lineCount();
   m_lineCount += block.lines->lineCount();
+  m_addedSize = block.position.offset + block.byteCount;
 
   const LoadProgress progress{
       m_number,         m_fileIndex,
@@ -188,7 +231,13 @@ void Run::finishIfComplete() {
 }
 
 bool Run::isLoading() const {
-  return m_loadWorkers != &m_nullWorkers && m_blockCount != m_commitNumber;
+  if (m_loadWorkers == &m_nullWorkers) {
+    return false;
+  }
+  if (m_capture) {
+    return m_addedSize < m_catchUpSize;
+  }
+  return m_blockCount != m_commitNumber;
 }
 
 void Run::fetchNext() {

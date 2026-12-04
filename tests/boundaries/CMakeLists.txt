@@ -23,5 +23,5 @@ iv_add_compile_failure_test(core_cannot_include_engine
 iv_add_compile_failure_test(missing_provider_fails_build
   "no provider for this type"
   SOURCES MissingProvider.cpp
-  DEPS iv_logcat_engine
+  DEPS iv_logcat_engine iv_adb
   INCLUDES ${PROJECT_SOURCE_DIR}/apps/cli)

@@ -166,8 +166,17 @@ class SessionHarness {
   size_t m_taskLimit = SETTINGS.bufferCount + 1U;  // tasks that may wait
 };
 
+// The load an event belongs to, or 0 for one that belongs to none.
 inline uint64_t runOf(const Event& i_event) {
-  return std::visit([](const auto& i_value) { return i_value.run; }, i_event);
+  return std::visit(
+      [](const auto& i_value) -> uint64_t {
+        if constexpr (requires { i_value.run; }) {
+          return i_value.run;
+        } else {
+          return 0U;
+        }
+      },
+      i_event);
 }
 
 // What one run reported.

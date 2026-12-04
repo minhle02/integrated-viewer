@@ -11,6 +11,13 @@ namespace {
 
 constexpr const char* const USAGE =
     "usage: iv_cli [options] <log-file>...\n"
+    "       iv_cli devices [--adb PATH]\n"
+    "       iv_cli logcat [--adb PATH] [SERIAL]\n"
+    "  devices lists the devices, and logcat prints the log of one as it "
+    "comes.\n"
+    "  The adb server is started if need be, with the adb at --adb PATH or "
+    "the\n"
+    "  one found.\n"
     "  --rows FIRST COUNT  print rows after the load. FIRST counts from 0, "
     "and\n"
     "                      past the end gives the last page.\n"
@@ -145,6 +152,41 @@ std::optional<Options> Arguments::parse(
   }
   const auto files = i_arguments.subspan(index);
   options.paths.assign(files.begin(), files.end());
+  return options;
+}
+
+bool Arguments::isDeviceCommand(std::span<const char* const> i_arguments) {
+  if (i_arguments.empty()) {
+    return false;
+  }
+  const std::string_view first = i_arguments.front();
+  return first == "devices" || first == "logcat";
+}
+
+std::optional<DeviceOptions> Arguments::parseDevice(
+    std::span<const char* const> i_arguments) {
+  if (!isDeviceCommand(i_arguments)) {
+    return std::nullopt;
+  }
+  DeviceOptions options;
+  options.command = std::string_view(i_arguments.front()) == "devices"
+                        ? DEVICE_COMMAND_LIST
+                        : DEVICE_COMMAND_LOGCAT;
+  size_t index = 1U;
+  while (index < i_arguments.size()) {
+    const std::string_view argument = i_arguments[index++];
+    if (argument == "--adb") {
+      if (index >= i_arguments.size() || options.adb) {
+        return std::nullopt;
+      }
+      options.adb = i_arguments[index++];
+    } else if (options.command == DEVICE_COMMAND_LOGCAT && !options.serial &&
+               !argument.starts_with("--")) {
+      options.serial = std::string(argument);
+    } else {
+      return std::nullopt;
+    }
+  }
   return options;
 }
 

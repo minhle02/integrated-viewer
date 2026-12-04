@@ -207,8 +207,21 @@ bool isNewest(const uint64_t i_search, AppState& o_state) {
 }
 
 void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
-  const uint64_t run =
-      std::visit([](const auto& i_one) { return i_one.run; }, i_event);
+  // The app does not show streaming yet. The devices belong to no load, and a
+  // stream is told of by the load it began with.
+  if (std::holds_alternative<DeviceList>(i_event) ||
+      std::holds_alternative<StreamChanged>(i_event)) {
+    return;
+  }
+  const uint64_t run = std::visit(
+      [](const auto& i_one) -> uint64_t {
+        if constexpr (requires { i_one.run; }) {
+          return i_one.run;
+        } else {
+          return 0U;
+        }
+      },
+      i_event);
   if (run < o_state.run) {
     return;  // left over from a load that has been replaced
   }
@@ -268,6 +281,9 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
                        o_cmds);
             }
           },
+          // Returned above.
+          [](const DeviceList&) {},
+          [](const StreamChanged&) {},
       },
       i_event);
 }

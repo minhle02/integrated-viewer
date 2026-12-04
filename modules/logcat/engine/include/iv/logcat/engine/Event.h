@@ -7,11 +7,13 @@
 
 #include "iv/base/Error.h"
 #include "iv/logcat/engine/Row.h"
+#include "iv/ports/DeviceService.h"
 
 // What the engine tells the app. `run` is the number of the load an event
 // belongs to: a newer load has a higher one. Loads are numbered from 1, one for
-// each OpenFiles and CloseSession, and each SetFilters while files are open, so
-// that the app can tell which load its request starts. `search` is the number
+// each OpenFiles, CloseSession and StartStream, and each SetFilters while files
+// or a stream are open, so that the app can tell which load its request starts.
+// DeviceList belongs to no load. `search` is the number
 // of a search within its run: again, a newer one is higher, and 0 is no search
 // yet.
 
@@ -95,9 +97,29 @@ struct SearchError {
   base::Error error;
 };
 
+// The devices there are now. It is sent when that changes.
+struct DeviceList {
+  std::vector<ports::Device> devices;
+  std::optional<base::Error> error;  // why they cannot be known
+};
+
+enum StreamStatus : uint8_t {
+  STREAM_STATUS_STARTING = 0,
+  STREAM_STATUS_RUNNING,
+  STREAM_STATUS_STOPPED,
+  STREAM_STATUS_MAX,
+};
+
+// How a stream is doing.
+struct StreamChanged {
+  uint64_t run = 0U;  // the load the stream began with, not the newest
+  StreamStatus status = STREAM_STATUS_STARTING;
+  std::optional<base::Error> error;  // why it stopped, if not asked to
+};
+
 using Event =
     std::variant<LoadProgress, RowCountChanged, RowsReady, LoadFinished,
                  EngineError, SearchProgress, SearchFinished, ResultsReady,
-                 SearchError, CopyReady>;
+                 SearchError, CopyReady, DeviceList, StreamChanged>;
 
 }  // namespace iv::logcat

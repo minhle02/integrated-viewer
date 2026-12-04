@@ -7,6 +7,7 @@
 #include <semaphore>
 
 #include "Arguments.h"
+#include "DeviceCommands.h"
 #include "Provider.h"
 #include "Report.h"
 #include "iv/logcat/engine/LooperThread.h"
@@ -56,6 +57,14 @@ int32_t run(const Options& i_options) {
   return status;
 }
 
+int32_t runDevice(const DeviceOptions& i_options) {
+  const auto transport = Provider<adb::Transport>::create();
+  const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
+  const auto devices =
+      Provider<ports::DeviceService>::create(*transport, *launcher);
+  return DeviceCommands::run(*devices, i_options);
+}
+
 }  // namespace
 }  // namespace iv::cli
 
@@ -63,6 +72,15 @@ int32_t run(const Options& i_options) {
 int main(const int argc, const char* const argv[]) {
   // Nothing may escape main(). fputs is used because it cannot throw.
   try {
+    if (iv::cli::Arguments::isDeviceCommand({argv + 1, argv + argc})) {
+      const auto device =
+          iv::cli::Arguments::parseDevice({argv + 1, argv + argc});
+      if (!device) {
+        std::fputs(iv::cli::Arguments::usage(), stderr);
+        return EXIT_FAILURE;
+      }
+      return iv::cli::runDevice(*device);
+    }
     const auto options = iv::cli::Arguments::parse({argv + 1, argv + argc});
     if (!options) {
       std::fputs(iv::cli::Arguments::usage(), stderr);

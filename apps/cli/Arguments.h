@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -21,6 +23,19 @@ struct Options {
   std::vector<std::filesystem::path> paths;
 };
 
+enum DeviceCommand : uint8_t {
+  DEVICE_COMMAND_LIST = 0,
+  DEVICE_COMMAND_LOGCAT,
+  DEVICE_COMMAND_MAX,
+};
+
+// What a command about devices asks for.
+struct DeviceOptions {
+  DeviceCommand command = DEVICE_COMMAND_LIST;
+  std::optional<std::filesystem::path> adb;  // the adb program to use
+  std::optional<std::string> serial;         // of the device whose log
+};
+
 // A condition option and its value, such as "--tag" and "Net".
 struct ConditionOption {
   std::string_view name;
@@ -35,6 +50,13 @@ class Arguments {
   // The arguments after the program's name, or nothing if they are not right.
   // Filters get the ids 1, 2, ... in the order given.
   static std::optional<Options> parse(std::span<const char* const> i_arguments);
+
+  // Whether the arguments name a command about devices, and not log files.
+  static bool isDeviceCommand(std::span<const char* const> i_arguments);
+
+  // Those of such a command, or nothing if they are not right.
+  static std::optional<DeviceOptions> parseDevice(
+      std::span<const char* const> i_arguments);
 
  private:
   // Adds one condition. False if the name or the value is not right, or the

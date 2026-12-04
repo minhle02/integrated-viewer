@@ -1,11 +1,19 @@
 iv_add_module(iv_platform
   SOURCES
+    src/AdbLocator.cpp
+    src/DiskTempFileStore.cpp
     src/StdFileSystem.cpp
     src/ThreadPool.cpp
-  DEPS iv_ports)
+  DEPS iv_adb iv_ports)
 # Windows gets its own implementation in ROADMAP.md task 3.8.
 if(UNIX)
   target_sources(iv_platform PRIVATE src/MappedFilePosix.cpp)
+endif()
+# A browser has no sockets and runs no programs.
+if(UNIX AND NOT EMSCRIPTEN)
+  target_sources(iv_platform PRIVATE
+    src/ProcessServerLauncherPosix.cpp
+    src/SocketTransportPosix.cpp)
 endif()
 # The bridge to the files picked in a browser.
 if(EMSCRIPTEN)

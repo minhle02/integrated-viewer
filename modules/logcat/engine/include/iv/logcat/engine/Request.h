@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -71,8 +72,21 @@ struct FetchCopy {
   uint64_t ticket = 0U;        // as in FetchRows
 };
 
+// Closes what is open and shows the log of a device as it comes, writing it to
+// a temporary file. That file stays when the stream ends.
+struct StartStream {
+  std::string serial;
+};
+
+// Ends the stream. What it brought stays open.
+struct StopStream {};
+
+// Tries to reach the devices again, starting their server if need be.
+struct RetryDevices {};
+
 // What the app can ask of the engine.
 using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetFilters,
-                             StartSearch, ClearSearch, FetchResults, FetchCopy>;
+                             StartSearch, ClearSearch, FetchResults, FetchCopy,
+                             StartStream, StopStream, RetryDevices>;
 
 }  // namespace iv::logcat

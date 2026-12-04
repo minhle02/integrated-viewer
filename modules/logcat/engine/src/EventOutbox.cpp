@@ -13,7 +13,8 @@ void EventOutbox::publish(Event i_event) {
   const bool wasEmpty = m_events.empty();
   if (std::holds_alternative<LoadProgress>(i_event) ||
       std::holds_alternative<RowCountChanged>(i_event) ||
-      std::holds_alternative<SearchProgress>(i_event)) {
+      std::holds_alternative<SearchProgress>(i_event) ||
+      std::holds_alternative<DeviceList>(i_event)) {
     std::erase_if(m_events, [&i_event](const Event& i_waiting) {
       return i_waiting.index() == i_event.index();
     });

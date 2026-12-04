@@ -259,6 +259,19 @@ Steps 1 to 6 were built on 2026-12-03 and await your review.
 
 ## M4: Live streaming
 
+Designed in [features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md), which also adds streaming to the web build. Its steps:
+
+| Step | Delivers | State |
+|---|---|---|
+| 1 | `iv_adb`, the protocol | built, awaiting review |
+| 2 | socket transport, server launcher, device service, `iv_cli devices` and `logcat` | built, awaiting review |
+| 3 | temporary files, the capture, a run that grows | built, awaiting review |
+| 4 | the stream panel in the viewer | |
+| 5 | the web host's tunnel | |
+| 6 | the viewer on the web | |
+
+**Last check (2026-12-04, steps 1 to 3):** 449 of 449 tests pass with all four presets, and 389 in the web build under Node. `format-check` is clean, and `tidy` is clean on every source file built on macOS, with no suppressions. The ingest rate target has not been measured.
+
 **Target:** capture from a device without losing anything the tool receives.
 
 | Target | Value |
@@ -269,7 +282,7 @@ Steps 1 to 6 were built on 2026-12-03 and await your review.
 **Deliverables:**
 
 - `adb` client, `SocketTransport`, `AdbDeviceService`.
-- `ByteSink`, `SpoolStore`, `TempSpoolStore`.
+- `TempFile`, `TempFileStore`, `DiskTempFileStore`.
 - Ingest, writing only whole lines to temporary storage, the requests `StartStream` and `StopStream`, device selection, pause and resume.
 
 **Done when:**

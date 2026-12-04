@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
-#include "iv/logcat/engine/FileSetReader.h"
+#include "iv/logcat/engine/BlockSource.h"
 #include "iv/logcat/engine/FilteredBlock.h"
 #include "iv/logcat/engine/ReadBuffer.h"
 #include "iv/logcat/engine/RowReader.h"
@@ -25,7 +25,7 @@ class Search;
 // A block was read.
 struct BlockLoaded {
   std::shared_ptr<Run> owner;
-  std::unique_ptr<FileSetReader> reader;
+  std::unique_ptr<BlockSource> reader;
   ReadBuffer buffer;  // the block is the first byteCount of its bytes
   size_t byteCount = 0U;
   uint32_t fileIndex = 0U;
@@ -36,14 +36,16 @@ struct BlockLoaded {
 // A file cannot be opened or read.
 struct ReadFailed {
   std::shared_ptr<Run> owner;
-  std::unique_ptr<FileSetReader> reader;
+  std::unique_ptr<BlockSource> reader;
   ReadBuffer buffer;
   FileError error;
 };
 
-// There is nothing left to read.
+// There is nothing to read, now or ever.
 struct ReadDone {
   std::shared_ptr<Run> owner;
+  std::unique_ptr<BlockSource> reader;
+  ReadBuffer buffer;
 };
 
 // A block was parsed.

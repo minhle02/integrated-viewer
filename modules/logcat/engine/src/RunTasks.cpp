@@ -10,7 +10,7 @@
 namespace iv::logcat {
 
 ReadTask::ReadTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
-                   std::unique_ptr<FileSetReader> i_reader, ReadBuffer i_buffer)
+                   std::unique_ptr<BlockSource> i_reader, ReadBuffer i_buffer)
     : RunTask(std::move(i_looper), std::move(i_run)),
       m_reader(std::move(i_reader)),
       m_buffer(std::move(i_buffer)) {}
@@ -27,7 +27,7 @@ WorkerResult ReadTask::work() {
   }
   const std::optional<FileBlock>& next = *result;
   if (!next) {
-    return ReadDone{owner()};
+    return ReadDone{owner(), std::move(m_reader), std::move(m_buffer)};
   }
   assert(next->block.bytes.data() == m_buffer.bytes.data());
   return BlockLoaded{owner(),

@@ -109,13 +109,15 @@ Evaluation order, for enabled filters:
 - The user selects a device, then starts and stops the stream.
 - The view follows the newest line until the user scrolls up.
 - **Pause freezes the view only.** Capture continues.
-- Streamed logs are written to a temporary file.
+- Streamed logs are written to a temporary file, one for each stream: `temp-live-run/logcat-<timestamp in ns>.log`, beside the program on desktop, and in the browser's private file system on the web.
+- A new stream starts fresh, from the newest line the device holds.
+- The files stay after the stream. At app start, those last written more than 3 days ago are deleted. Viewing and downloading them comes later, and so does deleting them by hand.
 
 ### 5.6 Saving
 
 - **Save** writes all streamed logs to a file the user chooses. Filters do not change what is saved.
 - **(assumed)** Saving while the stream runs covers what had arrived when Save was pressed.
-- **(proposed)** The tool warns before an unsaved capture is discarded.
+- A new stream, or opening files, does not warn: the earlier stream's file stays.
 
 ### 5.7 Filters and bookmarks belong to the UI client
 

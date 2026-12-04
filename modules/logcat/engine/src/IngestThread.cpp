@@ -1,0 +1,150 @@
+#include "iv/logcat/engine/IngestThread.h"
+
+#include <algorithm>
+#include <chrono>
+#include <exception>
+#include <utility>
+#include <vector>
+
+#include "iv/base/ReadResult.h"
+#include "iv/logcat/core/LineAssembler.h"
+#include "iv/logcat/engine/LiveInput.h"
+
+namespace iv::logcat {
+namespace {
+
+constexpr size_t READ_SIZE = size_t{64} << 10U;
+constexpr std::chrono::milliseconds PUBLISH_EVERY{100};
+// With this much waiting, it is written without waiting for the time.
+constexpr size_t PUBLISH_SIZE = size_t{1} << 20U;
+// How long a read waits when there is nothing left to write.
+constexpr std::chrono::milliseconds IDLE_WAIT{1000};
+
+}  // namespace
+
+IngestThread::IngestThread(const uint64_t i_capture, std::string i_serial,
+                           ports::DeviceService& i_devices,
+                           std::unique_ptr<ports::TempFile> i_file,
+                           std::shared_ptr<Looper> i_looper)
+    : m_capture(i_capture),
+      m_serial(std::move(i_serial)),
+      m_devices(i_devices),
+      m_file(std::move(i_file)),
+      m_looper(std::move(i_looper)) {
+  m_thread = std::jthread([this] { run(); });
+}
+
+IngestThread::~IngestThread() { cancel(); }
+
+uint64_t IngestThread::capture() const { return m_capture; }
+
+void IngestThread::cancel() {
+  const std::lock_guard lock(m_mutex);
+  m_cancelled = true;
+  if (m_source != nullptr) {
+    m_source->cancel();
+  }
+}
+
+void IngestThread::run() noexcept {
+  try {
+    std::optional<base::Error> error;
+    try {
+      error = ingest();
+    } catch (const std::exception& failure) {
+      error = base::Error{base::ERROR_CODE_UNKNOWN, failure.what()};
+    }
+    // Before the news, so that an empty file is gone by then.
+    m_file.reset();
+    m_looper->post(LiveInput(IngestEnded{m_capture, m_size, std::move(error)}));
+  } catch (...) {
+    std::terminate();  // the failure itself cannot be reported
+  }
+}
+
+std::optional<base::Error> IngestThread::ingest() {
+  if (isCancelled()) {
+    return std::nullopt;
+  }
+  auto source = m_devices.openLogcat(m_serial);
+  if (!source) {
+    return isCancelled() ? std::nullopt
+                         : std::optional(std::move(source.error()));
+  }
+  {
+    const std::lock_guard lock(m_mutex);
+    if (m_cancelled) {
+      return std::nullopt;
+    }
+    m_source = source->get();
+  }
+  // Stops cancel from reaching the source before it is destroyed, however this
+  // ends.
+  const std::unique_ptr<IngestThread, void (*)(IngestThread*)> following(
+      this, [](IngestThread* const i_thread) {
+        const std::lock_guard lock(i_thread->m_mutex);
+        i_thread->m_source = nullptr;
+      });
+  m_looper->post(LiveInput(IngestStarted{m_capture}));
+  return follow(**source);
+}
+
+std::optional<base::Error> IngestThread::follow(ports::LiveSource& o_source) {
+  LineAssembler assembler;
+  std::vector<std::byte> buffer(READ_SIZE);
+  auto next = std::chrono::steady_clock::now();  // when to write again
+  while (true) {
+    const auto left = std::chrono::ceil<std::chrono::milliseconds>(
+        next - std::chrono::steady_clock::now());
+    const auto result = o_source.read(
+        buffer, assembler.lines().empty()
+                    ? IDLE_WAIT
+                    : std::max(left, std::chrono::milliseconds::zero()));
+    if (result && result->state == base::READ_STATE_DATA) {
+      assembler.add(std::span<const std::byte>(buffer).first(result->size));
+    }
+    const bool ended = !result || result->state == base::READ_STATE_END;
+
+    const auto now = std::chrono::steady_clock::now();
+    if (!assembler.lines().empty() &&
+        (ended || now >= next || assembler.lines().size() >= PUBLISH_SIZE)) {
+      if (auto written = write(assembler.lines()); !written) {
+        return std::move(written.error());
+      }
+      assembler.takeLines();
+      next = now + PUBLISH_EVERY;
+    }
+    if (!ended) {
+      continue;
+    }
+
+    if (auto written = write(assembler.unfinished()); !written) {
+      return std::move(written.error());
+    }
+    if (isCancelled()) {
+      return std::nullopt;
+    }
+    return result ? base::Error{base::ERROR_CODE_IO, "the device's log ended"}
+                  : result.error();
+  }
+}
+
+std::expected<void, base::Error> IngestThread::write(
+    const std::span<const std::byte> i_bytes) {
+  if (i_bytes.empty()) {
+    return {};
+  }
+  if (auto appended = m_file->append(i_bytes); !appended) {
+    return appended;
+  }
+  m_size += i_bytes.size();
+  m_looper->post(LiveInput(CaptureGrew{m_capture, m_size}));
+  return {};
+}
+
+bool IngestThread::isCancelled() {
+  const std::lock_guard lock(m_mutex);
+  return m_cancelled;
+}
+
+}  // namespace iv::logcat

@@ -2,7 +2,7 @@
 
 How the tool meets [INTENT.md](INTENT.md). The order of work is in [ROADMAP.md](ROADMAP.md).
 
-**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Of the interface there is only a window and an empty gallery. Most of what follows about it is planned. Section 8 says which files exist.
+**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Of the interface there is only a window and an empty gallery. Most of what follows about it is planned. Streaming is built in the engine and the command-line tool, not yet in the viewer ([features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md)). Section 8 says which files exist.
 
 **Contents:** [1 Layers](#1-layers) · [2 Class diagrams](#2-class-diagrams) · [3 Sequence diagrams](#3-sequence-diagrams) · [4 Engine](#4-engine) · [5 App and UI](#5-app-and-ui) · [6 Bootstrap](#6-bootstrap) · [7 Ownership and errors](#7-ownership-and-errors) · [8 Files and folders](#8-files-and-folders-roles-and-responsibilities) · [9 Performance](#9-performance) · [10 Toolchain](#10-toolchain)
 
@@ -99,7 +99,7 @@ flowchart TB
 | Library | May depend on | Must not contain |
 |---|---|---|
 | `iv_base` | standard library only | feature-specific code |
-| `iv_ports` | nothing else | implementations |
+| `iv_ports` | `iv_base` | implementations |
 | `iv_logcat_core` | regex library | I/O, threads, UI |
 | `iv_logcat_engine` | `iv_logcat_core`, `iv_ports` | UI, OS calls |
 | `iv_mvu` | nothing else | logcat, ImGui, OS calls |
@@ -108,7 +108,7 @@ flowchart TB
 | `iv_logcat_ui` | `iv_logcat_app`, `iv_ui_kit`, Dear ImGui | log processing |
 | `iv_ui_kit` | Dear ImGui, `iv_ui_table` | anything logcat-specific |
 | `iv_ui_window` | SDL3, Dear ImGui | anything logcat-specific, OS calls |
-| `iv_adb` | nothing else; defines the transport interface it needs | anything feature-specific, OS calls |
+| `iv_adb` | `iv_base`; defines the transport interface it needs | anything feature-specific, OS calls, I/O, threads |
 | `iv_device` | `iv_ports`, `iv_adb` | anything feature-specific, OS calls |
 | `iv_platform` | `iv_ports`, `iv_adb`, OS | anything feature-specific, UI |
 
@@ -474,7 +474,7 @@ One per user action. In all of them:
 - A solid arrow is a call or a request. A dotted arrow is a reply or an event.
 - "Event" arrows are collected by `Session::drain()` after the engine wakes the UI.
 - Requests and worker results reach `Session` through its `Looper`, which is not drawn.
-- Filters, search, streaming and saving are not built. Their diagrams show the intent.
+- Saving is not built, and neither is the viewer's side of streaming. Their diagrams show the intent.
 
 ### 3.1 Start the app
 
@@ -698,24 +698,27 @@ sequenceDiagram
     participant A as App
     participant IM as InputManager
     participant S as Session
-    participant I as Ingest thread
+    participant I as IngestThread
     participant P as Ports
     participant W as Thread pool
 
     S-->>A: DeviceList (whenever devices change)
     U->>UI: select a device, press Start
     UI->>A: StreamStartClicked
-    A->>IM: StartStream (device)
+    A->>IM: StartStream (serial)
     IM->>S: StartStream
-    S->>S: drop old state, new run number
+    S->>P: make a temporary file
     S->>I: start
+    S->>S: new run over that file
+    S-->>A: StreamChanged (starting)
     I->>P: open logcat on the device
-    S-->>A: StreamState (running)
+    I-->>S: IngestStarted
+    S-->>A: StreamChanged (running)
     loop while the device sends
         P-->>I: bytes
-        I->>P: append whole lines to the spool (ByteSink)
-        I-->>S: new lines
-        S->>W: filter the new block
+        I->>P: append whole lines to the file
+        I-->>S: CaptureGrew (size)
+        S->>W: read and filter the new block
         W-->>S: FilteredBlock
         S-->>A: RowCountChanged (only the newest is kept)
         opt following the newest line
@@ -725,9 +728,9 @@ sequenceDiagram
             A-->>UI: updated Model
         end
     end
-    opt device disconnects or adb fails
-        I-->>S: stream ended
-        S-->>A: StreamState (stopped, reason)
+    opt device disconnects, adb fails or the disk is full
+        I-->>S: IngestEnded (reason)
+        S-->>A: StreamChanged (stopped, reason)
     end
 ```
 
@@ -765,15 +768,15 @@ sequenceDiagram
     participant A as App
     participant IM as InputManager
     participant S as Session
-    participant I as Ingest thread
+    participant I as IngestThread
 
     U->>UI: Stop
     UI->>A: StreamStopClicked
     A->>IM: StopStream
     IM->>S: StopStream
-    S->>I: request stop
-    I-->>S: last complete lines
-    S-->>A: StreamState (stopped)
+    S->>I: cancel
+    I-->>S: CaptureGrew (the last lines), then IngestEnded
+    S-->>A: StreamChanged (stopped)
     A-->>UI: captured log stays open
 ```
 
@@ -877,7 +880,10 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 | `FetchRows` (first row or line, count, ticket) | `RowsReady`, with the same ticket |
 | `FetchCopy` (log or results, stretches of rows, ticket) | `CopyReady`, with the rows in order. A `FetchRows` does not replace it |
 | `CloseSession` | `RowCountChanged` (0) |
-| `SetFilters` (a filter set) | as for `OpenFiles`, if something is open |
+| `SetFilters` (a filter set) | as for `OpenFiles`, if files or a stream are open |
+| `StartStream` (serial) | `StreamChanged`, then as for `OpenFiles` while the stream lasts |
+| `StopStream` | `StreamChanged`, `LoadFinished` once all is read |
+| `RetryDevices` | `DeviceList`, which also comes by itself when the devices change |
 | any of them, on failure | `EngineError` |
 
 - `InputManager` rejects what is wrong in itself: an empty file list, a fetch of no rows or more than 10,000, and a filter set with an invalid pattern, a repeated ID or an enabled filter without conditions. The error names the filter. A rejected set leaves the current load running.
@@ -885,7 +891,7 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 - `OpenFiles` carries files already in time order, oldest first. The engine never sorts.
 - `FetchRows` says where to start, as a row number or a line, and how many rows. A start past the end gives the last page, because the row count changes during loading. The full rules are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md), section 5.3.
 - Events carry copies, never references into engine memory.
-- Every load has a run number, counted from 1: one load for each `OpenFiles` and `CloseSession`, and each `SetFilters` while files are open. The app counts the same, and ignores events of an older load.
+- Every load has a run number, counted from 1: one load for each `OpenFiles`, `CloseSession` and `StartStream`, and each `SetFilters` while files or a stream are open. The app counts the same, and ignores events of an older load.
 - Of `LoadProgress` and `RowCountChanged`, only the newest uncollected one is kept. The app is woken when an event arrives in an empty outbox.
 - An `EngineError` without a file means the load has stopped.
 
@@ -895,7 +901,6 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 
 Planned:
 
-- `StartStream` will use the latest filter set, as `OpenFiles` does.
 - `SaveStream` copies the captured stream. It is not filtered.
 
 ### 4.2 Loading
@@ -959,7 +964,8 @@ Everything before the read is in memory.
 | UI | 1, the app's own | runs the app loop, only posts requests and drains events |
 | Session (`LooperThread`) | 1 per engine | handles requests and worker results, one at a time. Sole owner of a run's state |
 | Pool | 4 by default, shared between engines | one block read, parsing, row reads, search. Later saving |
-| Ingest (planned) | 1 per stream | reads ADB bytes, appends them to the spool, reports new data |
+| `IngestThread` | 1 per stream | reads the device's log, appends it to the temporary file, reports the new size |
+| Devices (`AdbDeviceService`) | 1, once devices are watched | follows the list of devices |
 
 - **A replaced run is not stopped but detached:** its events and further tasks go to objects that drop them. Work already queued or running finishes and is wasted, at most one block per read buffer.
 - Tasks never wait for each other, so the pool cannot deadlock.
@@ -970,12 +976,13 @@ Everything before the read is in memory.
 
 ### 4.8 Live streaming
 
-- Incoming bytes are appended to temporary files (the spool) and processed like file blocks.
+The details are in [features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md).
+
+- A stream is written to one temporary file, `temp-live-run/logcat-<ns>.log`, and processed like file blocks as it grows.
 - **Only whole lines are appended.** The unfinished end of what arrived is held until its newline comes, and written as it is only when the stream stops. Otherwise a half-received line would be read as a complete one.
-- The spool is split into segments of 100 MB, cut at line boundaries, like opened files. Saving joins them into one file.
-- **(proposed)** Nothing is dropped, so that Save always writes the whole capture. If the disk fills up, the stream stops with a message and what was captured stays.
-- The spool is deleted when the session is closed or replaced, and on quit. A running save finishes before a close or replace deletes it.
-- **(proposed)** On desktop, speak the ADB server's socket protocol instead of parsing the output of an `adb` child process. It gives device tracking directly and can later serve shell and scrcpy. `adb` must still be installed to start the server.
+- Nothing is dropped. If the disk fills up, the stream stops with a message and what was captured stays.
+- The file stays when the stream ends. Files last written more than 3 days ago are deleted at app start (the viewer will do this, with its streaming panel).
+- The ADB server's socket protocol is spoken directly. `adb` must still be installed to start the server.
 
 ## 5. App and UI
 
@@ -1291,21 +1298,21 @@ modules/logcat/engine/
 | `Overloaded.h` | one branch per message type | exists |
 | **`modules/ports`** | interfaces to the outside world | |
 | `ByteSource.h` | random-access reading | exists |
-| `FileSystem.h` | opens a `ByteSource`, later creates a `ByteSink` for saving | exists |
-| `ByteSink.h` | appending bytes | M4 |
-| `SpoolStore.h` | temporary storage for a stream | M4 |
-| `DeviceService.h` | device list and logcat streams | M4 |
+| `FileSystem.h` | opens a `ByteSource` | exists |
+| `TempFile.h`, `TempFileStore.h` | temporary files that are read as they grow, for streams | exists |
+| `DeviceService.h`, `LiveSource.h`, `ServerLauncher.h` | the devices, a device's log, and starting the server they are reached through | exists |
 | `Executor.h` | running work on threads | exists |
 | **`modules/platform`** | OS implementations of the ports | |
 | `StdFileSystem` | files through the standard library | exists |
 | `ThreadPool` | `Executor` | exists |
 | `MappedFile` | a file's bytes without copying them, such as a font's | exists, macOS only |
-| `TempSpoolStore` | `SpoolStore` | M4 |
-| `SocketTransport` | sockets for ADB | M4 |
+| `DiskTempFileStore` | `TempFileStore` on disk, and deleting old files | exists |
+| `SocketTransport`, `ProcessServerLauncher`, `AdbLocator` | sockets for ADB, running `adb start-server`, and finding `adb` | exists, macOS only |
 | **`modules/adb`** | the ADB protocol | |
-| `Client`, `Transport.h` | talking to the ADB server | M4 |
+| `Transport.h`, `Stream.h` | the way to the server, which others implement | exists |
+| `Handshake`, `DeviceListDecoder`, `ServiceName` | the server's protocol, without I/O | exists |
 | **`modules/device`** | devices, shared between features | |
-| `AdbDeviceService` | `DeviceService` over ADB | M4 |
+| `AdbDeviceService` | `DeviceService` over ADB | exists |
 | **`modules/ui-table`** | table logic without ImGui, for the kit and the app | |
 | `TableTypes.h`, `TableScroll`, `TableSelect` | a table's position and selection, and the arithmetic of both | exists |
 | **`modules/ui-kit`** | ImGui pieces not tied to logcat | |
@@ -1328,6 +1335,7 @@ modules/logcat/engine/
 | `Filter.h` | `Filter`, `FilterSet`, `Predicate` | exists |
 | `TextMatch.h`, `TextMatcher` | a regular expression, compiled, and matching it | exists |
 | `TextFinder` | where a pattern matched, to highlight it | exists |
+| `LineAssembler` | whole lines out of pieces of a stream | exists |
 | `FilterEvaluator` | visibility of a line, and which filters match it | exists |
 | **`modules/logcat/engine`** | log state, jobs and threads | |
 | `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
@@ -1340,10 +1348,11 @@ modules/logcat/engine/
 | `Message.h`, `Handler.h` | what a looper carries, and what receives it | exists |
 | `Looper`, `LooperThread` | the message queue and its loop, and a thread running it | exists |
 | `InputManager` | accepts requests | exists |
-| `FileSetReader` | reads the files one after another | exists |
+| `BlockSource.h`, `FileSetReader`, `CaptureReader` | where a load gets its blocks: files one after another, or a capture as it grows | exists |
+| `IngestThread`, `DeviceFeed`, `LiveInput.h`, `CaptureExtent.h` | writing a device's log to a file, and what reaches the session from the device threads | exists |
 | `EventSink.h`, `EventOutbox` | where events go, and what holds them for the app | exists |
 | `NullEventSink.h`, `NullExecutor.h` | what a replaced run is switched to | exists |
-| `Session` | handles messages and replaces runs | exists |
+| `Session` | handles messages, replaces runs and holds the capture | exists |
 | `Run`, `WorkerResult.h`, `RunTasks` | one load, its tasks and their results | exists |
 | `RowReader` | reads the rows chosen for a fetch, and finds the filters that match them | exists |
 | `RowView` | a list of rows and the fetches made of it: chooses what to read next | exists |
@@ -1372,7 +1381,7 @@ modules/logcat/engine/
 
 | Path | Responsibility | State |
 |---|---|---|
-| `apps/cli/` | command-line tool: `Arguments` reads the command line, `Report` prints what the engine says, `Main.cpp` and `Provider` wire it | exists |
+| `apps/cli/` | command-line tool: `Arguments` reads the command line, `DeviceCommands` does `devices` and `logcat`, `Report` prints what the engine says, `Main.cpp` and `Provider` wire it | exists |
 | `apps/desktop/` | desktop viewer: `Main.cpp`, `Provider`, `DesktopHost` (chooser and clipboard) and `Options`. `ProviderWindows.cpp` comes with Windows | exists |
 | `apps/common/` | what the apps with a window share: where their fonts come from | exists |
 | `apps/ui-gallery/` | shows every UI kit component: `Gallery` draws, `Main.cpp` and `Provider` wire it | exists |

@@ -2,8 +2,11 @@ iv_add_module(iv_logcat_engine
   SOURCES
     src/BlockProcessor.cpp
     src/BlockReader.cpp
+    src/CaptureReader.cpp
+    src/DeviceFeed.cpp
     src/EventOutbox.cpp
     src/FileSetReader.cpp
+    src/IngestThread.cpp
     src/InputManager.cpp
     src/Looper.cpp
     src/LooperThread.cpp
