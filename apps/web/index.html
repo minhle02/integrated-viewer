@@ -64,8 +64,16 @@
       onAbort: (what) => say('The viewer stopped: ' + what),
     };
 
-    isolate().then((ready) => {
+    // A site that offers devices puts host.js next to this page: it sets
+    // window.ivAdbHost, which must be there before the viewer starts. Without
+    // it, the viewer works with files.
+    const loadHost = () => import('./host.js').catch((error) => {
+      console.info('No devices: could not load host.js.', error);
+    });
+
+    isolate().then(async (ready) => {
       if (!ready) return;
+      await loadHost();
       const script = document.createElement('script');
       script.src = 'iv_web.js';
       script.onerror = () => say('Could not load iv_web.js.');

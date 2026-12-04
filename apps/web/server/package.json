@@ -2,14 +2,23 @@
   "name": "iv-web-server",
   "private": true,
   "type": "module",
-  "description": "Serves dist/web over HTTPS for testing. Not part of what is deployed.",
+  "description": "The host site: gives the viewer its ADB connections (host.js), and serves dist/web for testing.",
   "scripts": {
-    "build": "cd ../../.. && cmake --preset web-release && cmake --build --preset web-release && cmake --install build/web-release --component web --prefix dist/web",
+    "build": "cd ../../.. && cmake --preset web-release && cmake --build --preset web-release && cmake --install build/web-release --component web --prefix dist/web && cd apps/web/server && npm run build:host",
+    "build:host": "vite build",
     "serve": "vite preview",
-    "serve:plain": "vite preview --mode plain"
+    "serve:plain": "vite preview --mode plain",
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "packetmux": "https://github.com/minhle02/packetmux/releases/download/v0.3.0/packetmux-0.3.0.tgz"
   },
   "devDependencies": {
+    "@types/node": "24.19.2",
     "@vitejs/plugin-basic-ssl": "2.3.0",
-    "vite": "8.4.1"
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vitest": "4.1.12"
   }
 }
