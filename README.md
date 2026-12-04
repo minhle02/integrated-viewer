@@ -62,6 +62,16 @@ To stream a device's log, pick it next to **Open files** and press **Start**. Th
 
 The top bar has the level buttons and two tabs. **Quick filter** narrows the log by PID, TID, tag and message, on Enter or once typing pauses. **Search** lists the lines matching a regular expression; click one to jump to it. Filters are on the left (**+** adds one, double-click edits it), with the bookmarks and the open files under them. ⌘C copies the selected lines. Right-click a line to copy or bookmark it. Filters and bookmarks are not kept between runs yet. `--screenshot FILE.png` draws one picture in a hidden window, as the tests do.
 
+The web viewer, built with Emscripten (`EMSDK` set) and served by a small Vite project that is also its host site. The host gives the viewer its devices, through a backend at `http://127.0.0.1:7878`; without one, files still work:
+
+```sh
+cd apps/web/server
+npm install
+npm run build           # the viewer and host.js, into dist/web
+npm run serve           # https://localhost:8443; serve:plain for http://localhost:8080
+npm test                # the host's specs
+```
+
 The UI gallery, which will show every component of the interface. It has pages for the design tokens, the log table with 75 million made-up rows, and the other components, each in both themes. It reads the fonts from `assets/` beside the program, where the build copies them:
 
 ```sh

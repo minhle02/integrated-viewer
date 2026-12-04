@@ -197,7 +197,7 @@ int32_t run(const Options& i_options) {
   }
   const auto pool = Provider<platform::ThreadPool>::create();
   if (captures) {
-    pool->post(std::make_unique<PruneTask>(*captures));
+    pool->post(std::make_unique<apps::PruneTask>(*captures));
   }
   const auto looper = std::make_shared<logcat::Looper>();
   const auto session = Provider<logcat::Session>::create(

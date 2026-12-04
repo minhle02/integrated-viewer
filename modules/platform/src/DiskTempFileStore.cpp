@@ -1,19 +1,18 @@
 #include "iv/platform/DiskTempFileStore.h"
 
-#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <format>
-#include <string_view>
 #include <system_error>
 #include <utility>
+
+#include "iv/platform/TempFileName.h"
 
 namespace iv::platform {
 namespace {
 
-constexpr std::string_view SUFFIX = ".log";
 // How many names are tried before giving up.
 constexpr uint32_t NAME_TRIES = 100U;
 
@@ -91,7 +90,7 @@ DiskTempFileStore::create() {
                      .count();
   std::filesystem::path path;
   for (uint32_t attempt = 0U; attempt < NAME_TRIES; ++attempt, ++time) {
-    path = m_folder / std::format("{}-{}{}", m_prefix, time, SUFFIX);
+    path = m_folder / TempFileName::make(m_prefix, time);
     // "x": fails if there is such a file, which is then left as it is.
     FileHandle file(std::fopen(path.string().c_str(), "wbx"));
     if (file) {
@@ -128,7 +127,7 @@ std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
           ioError("cannot read the folder " + m_folder.string(), status));
     }
     std::error_code failure;
-    if (!isOwnName(entry->path().filename().string()) ||
+    if (!TempFileName::isOwn(m_prefix, entry->path().filename().string()) ||
         entry->is_symlink(failure) || !entry->is_regular_file(failure)) {
       continue;
     }
@@ -144,20 +143,6 @@ std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
     }
   }
   return result;
-}
-
-bool DiskTempFileStore::isOwnName(const std::string& i_name) const {
-  const std::string_view name = i_name;
-  const std::string start = m_prefix + "-";
-  if (!name.starts_with(start) || !name.ends_with(SUFFIX) ||
-      name.size() <= start.size() + SUFFIX.size()) {
-    return false;
-  }
-  const std::string_view digits =
-      name.substr(start.size(), name.size() - start.size() - SUFFIX.size());
-  return std::ranges::all_of(digits, [](const char i_character) {
-    return i_character >= '0' && i_character <= '9';
-  });
 }
 
 }  // namespace iv::platform

@@ -3,9 +3,9 @@
 #include "iv/ports/Executor.h"
 #include "iv/ports/TempFileStore.h"
 
-namespace iv::desktop {
+namespace iv::apps {
 
-// Deletes the captures last written more than 3 days ago. The app runs it once,
+// Deletes the captures last written more than 3 days ago. An app runs it once,
 // at the start, on its pool, so that the window does not wait for it.
 class PruneTask final : public ports::Task {
  public:
@@ -19,4 +19,4 @@ class PruneTask final : public ports::Task {
   ports::TempFileStore& m_captures;
 };
 
-}  // namespace iv::desktop
+}  // namespace iv::apps

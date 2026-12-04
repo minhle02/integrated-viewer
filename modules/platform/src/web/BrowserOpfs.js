@@ -1,0 +1,158 @@
+// The browser's side of OpfsTempFileStore. It all runs on the store's thread.
+addToLibrary({
+  // The files being written, by "folder/name": {handle, size}.
+  $ivOpfsWriters: {},
+
+  $ivOpfsFolder: (folder, create) => navigator.storage.getDirectory()
+      .then((root) => root.getDirectoryHandle(folder, {create})),
+
+  // Answers the call with what i_work resolves to.
+  $ivOpfsAnswer__deps: ['$ivSucceed', '$ivFail'],
+  $ivOpfsAnswer: (context, value, error, work) => {
+    new Promise((resolve) => resolve(work())).then(
+        (result) => ivSucceed(context, value, result),
+        (why) => ivFail(context, value, error, why));
+  },
+
+  ivWebOpfsCreate__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsCreate: (folderText, nameText, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      const directory = await ivOpfsFolder(folder, true);
+      try {
+        await directory.getFileHandle(name);
+        return -1;  // taken
+      } catch (why) {
+        if (why.name !== 'NotFoundError') throw why;
+      }
+      const file = await directory.getFileHandle(name, {create: true});
+      try {
+        const handle = await file.createSyncAccessHandle();
+        ivOpfsWriters[`${folder}/${name}`] = {handle, size: 0};
+      } catch (why) {
+        await directory.removeEntry(name);
+        throw why;
+      }
+      return 0;
+    });
+  },
+
+  ivWebOpfsAppend__deps: ['$ivOpfsWriters', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsAppend: (folderText, nameText, source, length, context, value, error) => {
+    const path = `${UTF8ToString(folderText)}/${UTF8ToString(nameText)}`;
+    ivOpfsAnswer(context, value, error, () => {
+      const writer = ivOpfsWriters[path];
+      if (!writer) throw new Error('the file is not open');
+      // A copy, as not every browser writes from shared memory. Addresses past
+      // 2 GB arrive as negative numbers.
+      const bytes = HEAPU8.slice(source >>> 0, (source >>> 0) + length);
+      let done = 0;
+      while (done < bytes.length) {
+        const count = writer.handle.write(bytes.subarray(done), {at: writer.size});
+        if (!(count > 0)) throw new Error('there is no room left');
+        done += count;
+        writer.size += count;
+      }
+      writer.handle.flush();
+      return 0;
+    });
+  },
+
+  ivWebOpfsClose__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsClose: (folderText, nameText, remove, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      const writer = ivOpfsWriters[`${folder}/${name}`];
+      if (!writer) return 0;
+      delete ivOpfsWriters[`${folder}/${name}`];
+      writer.handle.close();
+      if (remove) await (await ivOpfsFolder(folder, false)).removeEntry(name);
+      return 0;
+    });
+  },
+
+  ivWebOpfsSize__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsSize: (folderText, nameText, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      const writer = ivOpfsWriters[`${folder}/${name}`];
+      if (writer) return writer.size;
+      try {
+        const directory = await ivOpfsFolder(folder, false);
+        return (await (await directory.getFileHandle(name)).getFile()).size;
+      } catch (why) {
+        if (why.name === 'NotFoundError') return -1;
+        throw why;
+      }
+    });
+  },
+
+  ivWebOpfsRead__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsRead: (folderText, nameText, offset, target, length, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      // A file being written is read through its handle, and any other as a
+      // File, which locks nothing. Both go through a plain buffer, as not every
+      // browser reads into shared memory.
+      const writer = ivOpfsWriters[`${folder}/${name}`];
+      let bytes;
+      if (writer) {
+        bytes = new Uint8Array(length);
+        bytes = bytes.subarray(0, writer.handle.read(bytes, {at: offset}));
+      } else {
+        const directory = await ivOpfsFolder(folder, false);
+        const file = await (await directory.getFileHandle(name)).getFile();
+        bytes = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+      }
+      HEAPU8.set(bytes, target >>> 0);
+      return bytes.length;
+    });
+  },
+
+  ivWebOpfsList__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString', '$stringToNewUTF8', 'free', 'ivWebOpfsListed'],
+  ivWebOpfsList: (folderText, list, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    ivOpfsAnswer(context, value, error, async () => {
+      let directory;
+      try {
+        directory = await ivOpfsFolder(folder, false);
+      } catch (why) {
+        if (why.name === 'NotFoundError') return 0;  // no file was made yet
+        throw why;
+      }
+      for await (const [name, entry] of directory.entries()) {
+        if (entry.kind !== 'file') continue;
+        let written;
+        try {
+          written = (await entry.getFile()).lastModified;
+        } catch (why) {
+          console.warn(why);  // it is left for a later start
+          continue;
+        }
+        const text = stringToNewUTF8(name);
+        _ivWebOpfsListed(list, text, written);
+        _free(text);
+      }
+      return 0;
+    });
+  },
+
+  ivWebOpfsRemove__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsRemove: (folderText, nameText, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      try {
+        await (await ivOpfsFolder(folder, false)).removeEntry(name);
+      } catch (why) {
+        // Held open, such as by another tab, or already gone.
+        if (why.name !== 'NoModificationAllowedError' && why.name !== 'NotFoundError') throw why;
+      }
+      return 0;
+    });
+  },
+});

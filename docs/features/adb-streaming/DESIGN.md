@@ -1,6 +1,6 @@
 # Streaming logs over ADB: design
 
-**State: steps 1 to 4 are built (2026-12-04), awaiting review. Steps 5 and 6 are not.** Requirements are INTENT.md 5.5, and this is ROADMAP M4, plus streaming in the web build, which no milestone covers yet.
+**State: all six steps are built (2026-12-04), awaiting review. The web viewer has not been run in a browser yet: [checklist](../web/CHECKLIST.md).** Requirements are INTENT.md 5.5, and this is ROADMAP M4, plus streaming in the web build, which no milestone covers yet.
 
 **Contents:** [1 Philosophy](#1-philosophy) · [2 Decisions](#2-decisions) · [3 Layers](#3-layers) · [4 Class diagrams](#4-class-diagrams) · [5 ADB and transports](#5-adb-client-and-transports) · [6 Web](#6-web) · [7 Capture and engine](#7-capture-and-engine) · [8 Sequences](#8-sequence-diagrams) · [9 App](#9-app-states-messages-views-update) · [10 Steps](#10-steps) · [11 Open](#11-open)
 
@@ -98,13 +98,12 @@ classDiagram
     DeviceService <|.. AdbDeviceService
     DeviceService ..> LiveSource : opens
     AdbDeviceService --> Transport
-    AdbDeviceService --> ServerLauncher
+    AdbDeviceService --> ServerLauncher : desktop only
     AdbDeviceService ..> Handshake
     AdbDeviceService ..> DeviceListDecoder
     Transport <|.. SocketTransport
     Transport <|.. BrowserTransport
     ServerLauncher <|.. ProcessServerLauncher
-    ServerLauncher <|.. NoServerLauncher
 ```
 
 - `Stream::read` waits at most the timeout, and answers data, timeout or end. `cancel` may be called from any thread and wakes a waiting read.
@@ -211,7 +210,9 @@ class TempFileStore : public FileSystem {
 - The folder is `temp-live-run` in the origin's private file system.
 - The browser refuses to delete a file another tab still has open. Such a file is left for a later start.
 - When the browser's quota is full, `append` fails, and the stream stops as for a full disk.
-- **To check in Chrome (step 6):** whether handles accept views of the shared WASM memory. If not, bytes are copied through a plain buffer.
+- Bytes go through a plain buffer, as not every browser reads or writes shared WASM memory through a handle.
+- A file being written is read through its handle, any other as a `File`, which locks nothing. A write is flushed at once.
+- Names are made and checked by `TempFileName`, which the desktop store uses too.
 
 ## 5. ADB client and transports
 
@@ -269,7 +270,7 @@ Reads block, as `ByteSource::read` does, and are made only on the device and ing
 - The launcher runs `<adb> start-server` with `posix_spawn`, without a shell, and with its output sent to the null device. The daemon it leaves behind would hold a pipe open.
 - Finding `adb` (`AdbLocator`): the `--adb` option, then `ANDROID_HOME`, then `~/Library/Android/sdk/platform-tools`, then `PATH`. An app opened from Finder does not get the shell's `PATH`.
 - A `FAIL` reply never starts the server.
-- On the web, `NoServerLauncher` reports that the server on the host cannot be reached.
+- On the web there is nothing to start: `AdbDeviceService` is made without a launcher, and the host's own reason is shown. A launcher that only said "cannot reach the server" would have hidden it.
 
 ## 6. Web
 
@@ -318,17 +319,18 @@ interface IvAdbHost {
 }
 ```
 
-- Without `ivAdbHost`, the viewer works with files, and the device list says that the page offers no devices.
+- Without `ivAdbHost`, the viewer works with files and shows no device controls.
 - Another hosting site sets its own `ivAdbHost`. Nothing in the viewer changes.
-- The bridge is the one `BrowserFileSystem` uses: `proxySyncWithCtx`, finished when the promise settles.
+- The bridge works as `BrowserFileSystem` does: `proxySyncWithCtx`, finished when the promise settles. `BrowserCall` does this for the transport and the file store.
+- `BrowserTransport` gives `open` 15 s. A piece larger than the reader's buffer is kept in the page until the next read.
 - Bytes are copied out of the WASM memory before `write`: WebSockets and data channels refuse shared memory.
 
 ### 6.3 The host site, `apps/web/server`
 
 | File in `src/` | From RemoteDevice `adb/core` | Change |
 |---|---|---|
-| `tunnel/WebSocketTransport.ts` | `v3/WebSocketTransport.ts` | none expected |
-| `tunnel/WebRtcTransport.ts` | `v3/WebRtcTransport.ts` | none expected |
+| `tunnel/WebSocketTransport.ts` | `v3/WebSocketTransport.ts` | none |
+| `tunnel/WebRtcTransport.ts` | `v3/WebRtcTransport.ts` | none |
 | `tunnel/SessionManager.ts` | `v3/SessionManager.ts` | sets the receive window |
 | `tunnel/AdbHost.ts` | `v3/V3ServerConnector.ts` | returns an `IvAdbStream`, without the `yume-chan` types |
 | `host.ts` | `createWebConnector.ts` | builds same-origin URLs and sets `window.ivAdbHost` |
@@ -338,11 +340,14 @@ interface IvAdbHost {
 - WebRTC is tried first, with the fallback to the WebSocket, which is RemoteDevice's default. `?tunnel=websocket` forces the WebSocket.
 - No token is needed locally. The URL builder keeps its place for one.
 - `packetmux` 0.3.0 comes from its GitHub release, the version the backend uses.
-- Receive window 2 MB (proposed). The default 256 KB limits one stream to about 5 MB/s at a 50 ms round trip.
+- Receive window 2 MB. The default 256 KB limits one stream to about 5 MB/s at a 50 ms round trip.
+- `open` waits until the backend has accepted the stream, one round trip, so that a host without an ADB server fails there and says why.
+- One session per page, made at the first connection. Leaving the page ends it, which frees the backend's WebRTC slot at once.
+- `npm test` runs the specs. With `IV_BACKEND_URL` set, three more run against a real backend. `npm run typecheck` checks the types.
 
 **Build and serve:**
 
-- The server project gains a build step: `vite build` writes `host.js` into `dist/web`, without emptying it, after `cmake --install`.
+- `npm run build` in the server project builds the viewer, installs it into `dist/web`, and writes `host.js` there as one file (`npm run build:host` writes only that).
 - `vite preview` forwards `/api`, WebSockets included, to `http://127.0.0.1:7878`. The page stays on one origin, so it needs no CORS and no mixed content.
 - The viewer's `index.html` imports `host.js` if it is there, then starts.
 - The thread pool in `apps/web` grows from 7 to 10: device, ingest and file threads.
@@ -619,8 +624,10 @@ parent, on engine events: DeviceList and StreamChanged go to the stream;
 
 - `StreamControls` and `StreamPanel` in `logcat/ui`. The UI kit gained `Dropdown`.
 - With the stream controls on the bar, PID, TID and tag fields give up width so that the message field keeps room.
-- Only an app that can reach devices shows any of it (`AppViewMemory::offersDevices`): the desktop app does, the web app not yet.
-- `apps/desktop` deletes old captures at start on its pool (`PruneTask`), takes `--adb PATH`, and honours adb's `ANDROID_ADB_SERVER_PORT`.
+- Only an app that can reach devices shows any of it (`AppViewMemory::offersDevices`): the desktop app, and the web app on a page with `ivAdbHost`.
+- Both apps delete old captures at start on their pool (`PruneTask`, in `apps/common`).
+- `apps/desktop` takes `--adb PATH`, and honours adb's `ANDROID_ADB_SERVER_PORT`.
+- `apps/web` makes the transport, the service and the store only if the page offers devices, and starts 10 threads in advance.
 
 ## 10. Steps
 
@@ -633,9 +640,10 @@ parent, on engine events: DeviceList and StreamChanged go to the stream;
 | 5 | Host site: the ported tunnel, `host.js`, the Vite proxy | the ported specs; `host:version` from the browser console against your backend |
 | 6 | Viewer on the web: `BrowserTransport`, `OpfsTempFileStore` | under Node with a fake `ivAdbHost`; OPFS and the whole path in Chrome |
 
-- Steps 1 to 4 are built. A quiet device sent about 20 lines a second, which says nothing about the rate under load (INTENT.md 7, question 1, still open).
+- All six steps are built. A quiet device sent about 20 lines a second, which says nothing about the rate under load (INTENT.md 7, question 1, still open).
 - The desktop viewer streamed from a real device on 2026-12-04. Unplugging, a restarted server, a long capture and a busy device are items 24 to 34 of the [checklist](../desktop/CHECKLIST.md).
-- Step 5 does not depend on steps 1 to 4, and can come earlier.
+- Step 5: 114 specs pass, and three more against the real backend, directly and through the proxy over HTTP and HTTPS. Those ran in Node, so over the WebSocket only.
+- Step 6: under Node, a fake `ivAdbHost` and a fake OPFS in memory. **Not yet run in a browser:** OPFS, WebRTC, the screens, and how fast a capture is written and read again. These are in the [web checklist](../web/CHECKLIST.md).
 - Saving stays in M5. Windows sockets and process start come with task 3.8.
 
 ## 11. Open

@@ -1,8 +1,8 @@
 # What the apps with a window share.
-add_library(iv_apps_common STATIC BundledFonts.cpp)
+add_library(iv_apps_common STATIC BundledFonts.cpp PruneTask.cpp)
 target_include_directories(iv_apps_common PUBLIC .)
 target_link_libraries(iv_apps_common
-  PUBLIC iv_ui_kit iv_platform
+  PUBLIC iv_ui_kit iv_platform iv_ports
   PRIVATE SDL3::SDL3 iv_warnings)
 
 # The fonts are read from beside the program.

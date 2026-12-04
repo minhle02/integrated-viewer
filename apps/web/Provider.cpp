@@ -5,8 +5,11 @@
 #include <thread>
 #include <utility>
 
+#include "iv/device/AdbDeviceService.h"
 #include "iv/logcat/engine/SessionSettings.h"
 #include "iv/platform/BrowserFileSystem.h"
+#include "iv/platform/BrowserTransport.h"
+#include "iv/platform/OpfsTempFileStore.h"
 
 namespace iv::web {
 namespace {
@@ -58,6 +61,21 @@ std::unique_ptr<logcat::Session> Provider<logcat::Session>::create(
   settings.bufferCount = workerCount() + 1U;
   return std::make_unique<logcat::Session>(i_ports, std::move(i_looper),
                                            settings, std::move(i_wake));
+}
+
+std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {
+  return std::make_unique<platform::BrowserTransport>();
+}
+
+std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
+    adb::Transport& i_transport) {
+  return std::make_unique<device::AdbDeviceService>(i_transport,
+                                                    device::AdbTimes{});
+}
+
+std::unique_ptr<ports::TempFileStore> Provider<ports::TempFileStore>::create() {
+  return std::make_unique<platform::OpfsTempFileStore>("temp-live-run",
+                                                       "logcat");
 }
 
 }  // namespace iv::web

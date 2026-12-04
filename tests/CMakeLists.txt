@@ -46,10 +46,20 @@ if(UNIX AND NOT EMSCRIPTEN)
     platform/ProcessServerLauncherTest.cpp
     platform/SocketTransportTest.cpp)
 endif()
+# Adds a JavaScript library of the web tests to what the test links.
+function(iv_add_test_js_library name file)
+  set(path "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/${file}")
+  target_link_options(${name} PRIVATE "SHELL:--js-library \"${path}\"")
+  set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS "${path}")
+endfunction()
 if(EMSCRIPTEN)
-  target_sources(iv_platform_tests PRIVATE platform/web/BrowserFileSystemTest.cpp)
-  target_link_options(iv_platform_tests PRIVATE
-    "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/platform/web/BrowserTestFiles.js\"")
+  target_sources(iv_platform_tests PRIVATE
+    platform/web/BrowserFileSystemTest.cpp
+    platform/web/BrowserTransportTest.cpp
+    platform/web/OpfsTempFileStoreTest.cpp)
+  iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
+  iv_add_test_js_library(iv_platform_tests FakeAdbHost.js)
+  iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
 endif()
 
 iv_add_test(iv_logcat_core_tests
@@ -92,6 +102,12 @@ iv_add_test(iv_integration_tests
   DEPS iv_logcat_app iv_logcat_engine iv_platform)
 target_compile_definitions(iv_integration_tests
   PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+if(EMSCRIPTEN)
+  target_sources(iv_integration_tests PRIVATE integration/web/WebStreamTest.cpp)
+  target_link_libraries(iv_integration_tests PRIVATE iv_device)
+  iv_add_test_js_library(iv_integration_tests FakeAdbHost.js)
+  iv_add_test_js_library(iv_integration_tests FakeOpfs.js)
+endif()
 
 iv_add_test(iv_logcat_app_tests
   SOURCES

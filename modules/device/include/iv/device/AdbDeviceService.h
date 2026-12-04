@@ -29,6 +29,8 @@ struct AdbTimes {
 
 // The devices of an adb server. If the server cannot be reached it is started:
 // when a log is opened, on the first try to watch the devices, and on retry.
+// Without a launcher there is nothing to start, such as when the server is a
+// web host's to run, and the transport's reason is passed on.
 //
 // The devices are watched on a thread of its own, which starts with the first
 // listener.
@@ -37,6 +39,8 @@ class AdbDeviceService final : public ports::DeviceService {
   // Both must outlive this object.
   AdbDeviceService(adb::Transport& i_transport,
                    ports::ServerLauncher& i_launcher, const AdbTimes& i_times);
+  // i_transport must outlive this object.
+  AdbDeviceService(adb::Transport& i_transport, const AdbTimes& i_times);
   AdbDeviceService(const AdbDeviceService&) = delete;
   AdbDeviceService& operator=(const AdbDeviceService&) = delete;
   // Stops watching. It waits for a server that is being started.
@@ -70,7 +74,7 @@ class AdbDeviceService final : public ports::DeviceService {
   bool isStopping();
 
   adb::Transport& m_transport;
-  ports::ServerLauncher& m_launcher;
+  ports::ServerLauncher* m_launcher = nullptr;  // none: nothing to start
   AdbTimes m_times;
   std::mutex m_startMutex;  // so that the server is started once at a time
 

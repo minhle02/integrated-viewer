@@ -4,6 +4,8 @@
 #include <utility>
 
 #include "Provider.h"
+#include "PruneTask.h"
+#include "iv/platform/BrowserTransport.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::web {
@@ -51,17 +53,32 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_picked(Provider<platform::PickedFiles>::create()),
       m_picker(Provider<platform::BrowserFilePicker>::create(*m_picked)),
       m_files(Provider<ports::FileSystem>::create(*m_picked)),
+      // index.html has loaded the page's host.js, if it has one, before this.
+      m_transport(platform::BrowserTransport::isOffered()
+                      ? Provider<adb::Transport>::create()
+                      : nullptr),
+      m_devices(m_transport
+                    ? Provider<ports::DeviceService>::create(*m_transport)
+                    : nullptr),
+      m_captures(m_transport ? Provider<ports::TempFileStore>::create()
+                             : nullptr),
       m_pool(Provider<platform::ThreadPool>::create()),
       m_looper(std::make_shared<logcat::Looper>()),
       m_session(Provider<logcat::Session>::create(
-          logcat::Ports{*m_files, *m_pool}, m_looper, m_window->waker())),
+          logcat::Ports{*m_files, *m_pool, m_devices.get(), m_captures.get()},
+          m_looper, m_window->waker())),
       m_input(Provider<logcat::InputManager>::create(*m_looper)),
       m_thread(*m_looper, *m_session),
       m_host(*m_picker, *m_window),
       m_effects(*m_input, m_host),
       m_source(*m_session),
       m_runtime({}, m_effects, {m_source}, m_window->waker()),
-      m_wake(m_window->waker()) {}
+      m_wake(m_window->waker()) {
+  m_memory.offersDevices = m_devices != nullptr;
+  if (m_captures) {
+    m_pool->post(std::make_unique<apps::PruneTask>(*m_captures));
+  }
+}
 
 void WebApp::tick() {
   const auto draw = [this] {

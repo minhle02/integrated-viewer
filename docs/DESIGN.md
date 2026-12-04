@@ -2,7 +2,7 @@
 
 How the tool meets [INTENT.md](INTENT.md). The order of work is in [ROADMAP.md](ROADMAP.md).
 
-**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Of the interface there is only a window and an empty gallery. Most of what follows about it is planned. Streaming is built in the engine, the command-line tool and the desktop viewer, not yet on the web ([features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md)). Section 8 says which files exist.
+**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Of the interface there is only a window and an empty gallery. Most of what follows about it is planned. Streaming is built in the engine, the command-line tool, the desktop viewer and the web viewer, the last not yet tried in a browser ([features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md)). Section 8 says which files exist.
 
 **Contents:** [1 Layers](#1-layers) · [2 Class diagrams](#2-class-diagrams) · [3 Sequence diagrams](#3-sequence-diagrams) · [4 Engine](#4-engine) · [5 App and UI](#5-app-and-ui) · [6 Bootstrap](#6-bootstrap) · [7 Ownership and errors](#7-ownership-and-errors) · [8 Files and folders](#8-files-and-folders-roles-and-responsibilities) · [9 Performance](#9-performance) · [10 Toolchain](#10-toolchain)
 
@@ -981,7 +981,7 @@ The details are in [features/adb-streaming/DESIGN.md](features/adb-streaming/DES
 - A stream is written to one temporary file, `temp-live-run/logcat-<ns>.log`, and processed like file blocks as it grows.
 - **Only whole lines are appended.** The unfinished end of what arrived is held until its newline comes, and written as it is only when the stream stops. Otherwise a half-received line would be read as a complete one.
 - Nothing is dropped. If the disk fills up, the stream stops with a message and what was captured stays.
-- The file stays when the stream ends. Files last written more than 3 days ago are deleted at app start (the viewer will do this, with its streaming panel).
+- The file stays when the stream ends. Files last written more than 3 days ago are deleted at app start. In a browser the file is in the origin's private file system.
 - The ADB server's socket protocol is spoken directly. `adb` must still be installed to start the server.
 
 ## 5. App and UI

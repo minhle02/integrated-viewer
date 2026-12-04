@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <exception>
 
-namespace iv::desktop {
+namespace iv::apps {
 namespace {
 
 // How long a capture is kept after it was last written.
@@ -12,7 +12,7 @@ constexpr std::chrono::hours KEPT{72};
 
 // fputs is used because it cannot throw.
 void report(const char* const i_message) {
-  std::fputs("iv_desktop: old captures: ", stderr);
+  std::fputs("iv: old captures: ", stderr);
   std::fputs(i_message, stderr);
   std::fputs("\n", stderr);
 }
@@ -40,4 +40,4 @@ void PruneTask::run() noexcept {
   }
 }
 
-}  // namespace iv::desktop
+}  // namespace iv::apps

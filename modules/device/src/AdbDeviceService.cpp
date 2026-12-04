@@ -126,7 +126,11 @@ ports::DeviceSnapshot snapshotOf(
 AdbDeviceService::AdbDeviceService(adb::Transport& i_transport,
                                    ports::ServerLauncher& i_launcher,
                                    const AdbTimes& i_times)
-    : m_transport(i_transport), m_launcher(i_launcher), m_times(i_times) {}
+    : m_transport(i_transport), m_launcher(&i_launcher), m_times(i_times) {}
+
+AdbDeviceService::AdbDeviceService(adb::Transport& i_transport,
+                                   const AdbTimes& i_times)
+    : m_transport(i_transport), m_times(i_times) {}
 
 AdbDeviceService::~AdbDeviceService() {
   {
@@ -181,7 +185,7 @@ AdbDeviceService::openLogcat(const std::string& i_serial) {
 std::expected<std::unique_ptr<adb::Stream>, base::Error>
 AdbDeviceService::connect(const bool i_mayStart) {
   auto stream = m_transport.open();
-  if (stream || !i_mayStart) {
+  if (stream || !i_mayStart || m_launcher == nullptr) {
     return stream;
   }
   const std::lock_guard lock(m_startMutex);
@@ -190,7 +194,7 @@ AdbDeviceService::connect(const bool i_mayStart) {
   if (stream) {
     return stream;
   }
-  if (auto started = m_launcher.startServer(); !started) {
+  if (auto started = m_launcher->startServer(); !started) {
     return std::unexpected(std::move(started.error()));
   }
   return m_transport.open();

@@ -6,6 +6,7 @@
 
 #include "BundledFonts.h"
 #include "WebHost.h"
+#include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
@@ -19,7 +20,9 @@
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/TempFileStore.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Window.h"
 
@@ -51,6 +54,10 @@ class WebApp {
   std::unique_ptr<platform::PickedFiles> m_picked;
   std::unique_ptr<platform::BrowserFilePicker> m_picker;
   std::unique_ptr<ports::FileSystem> m_files;
+  // For streams. All three are null on a page that offers no devices.
+  std::unique_ptr<adb::Transport> m_transport;
+  std::unique_ptr<ports::DeviceService> m_devices;
+  std::unique_ptr<ports::TempFileStore> m_captures;
   std::unique_ptr<platform::ThreadPool> m_pool;
   std::shared_ptr<logcat::Looper> m_looper;
   std::unique_ptr<logcat::Session> m_session;

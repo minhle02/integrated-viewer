@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 
+#include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/engine/InputManager.h"
 #include "iv/logcat/engine/Looper.h"
@@ -15,7 +16,9 @@
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/TempFileStore.h"
 #include "iv/ui/Window.h"
 
 namespace iv::web {
@@ -70,6 +73,29 @@ class Provider<logcat::Session> {
   static std::unique_ptr<logcat::Session> create(
       const logcat::Ports i_ports, std::shared_ptr<logcat::Looper> i_looper,
       std::function<void()> i_wake);
+};
+
+// The page's connections to an adb server, through window.ivAdbHost.
+template <>
+class Provider<adb::Transport> {
+ public:
+  static std::unique_ptr<adb::Transport> create();
+};
+
+// The server is the host's to run, so the service starts none.
+template <>
+class Provider<ports::DeviceService> {
+ public:
+  static std::unique_ptr<ports::DeviceService> create(
+      adb::Transport& i_transport);
+};
+
+// Where streams are written: temp-live-run, in the origin's private file
+// system.
+template <>
+class Provider<ports::TempFileStore> {
+ public:
+  static std::unique_ptr<ports::TempFileStore> create();
 };
 
 }  // namespace iv::web

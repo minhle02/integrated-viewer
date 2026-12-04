@@ -3,6 +3,7 @@ iv_add_module(iv_platform
     src/AdbLocator.cpp
     src/DiskTempFileStore.cpp
     src/StdFileSystem.cpp
+    src/TempFileName.cpp
     src/ThreadPool.cpp
   DEPS iv_adb iv_ports)
 # Windows gets its own implementation in ROADMAP.md task 3.8.
@@ -16,11 +17,18 @@ if(UNIX AND NOT EMSCRIPTEN)
     src/ProcessServerLauncherPosix.cpp
     src/SocketTransportPosix.cpp)
 endif()
-# The bridge to the files picked in a browser.
+# The bridges to what a browser offers: the files picked in it, the devices of
+# the page, and its private file system.
 if(EMSCRIPTEN)
   target_sources(iv_platform PRIVATE
+    src/web/BrowserCall.cpp
     src/web/BrowserFilePicker.cpp
     src/web/BrowserFileSystem.cpp
+    src/web/BrowserTransport.cpp
+    src/web/OpfsTempFileStore.cpp
     src/web/PickedFiles.cpp)
+  iv_add_js_library(iv_platform src/web/BrowserAdb.js)
+  iv_add_js_library(iv_platform src/web/BrowserCall.js)
   iv_add_js_library(iv_platform src/web/BrowserFiles.js)
+  iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
 endif()
