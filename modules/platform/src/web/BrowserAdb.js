@@ -2,8 +2,9 @@
 // window.ivAdbHost opens. It all runs on the main thread. globalThis is that
 // thread's window.
 addToLibrary({
-  // Each connection by its number: {stream, rest, closed, abort}. rest is what
-  // was read and not yet taken, and abort stops the read that waits.
+  // Each connection by its number: {stream, rest, closed, abort, endWrite}.
+  // rest is what was read and not yet taken. abort stops the read that waits,
+  // and endWrite the write.
   $ivAdbStreams: [],
 
   $ivAdbClose__deps: ['$ivAdbStreams'],
@@ -12,8 +13,10 @@ addToLibrary({
     if (!entry || entry.closed) return;
     entry.closed = true;
     entry.rest = null;
-    // The host ends a waiting read itself. This is for one that does not.
+    // The host ends a waiting read and write itself. This is for one that does
+    // not.
     entry.abort?.abort();
+    entry.endWrite?.('the connection was closed');
     try {
       entry.stream.close();
     } catch (why) {
@@ -35,7 +38,7 @@ addToLibrary({
         .then(() => globalThis.ivAdbHost.open({signal: patience.signal}))
         .then(
             (stream) => {
-              const entry = {stream, rest: null, closed: false, abort: null};
+              const entry = {stream, rest: null, closed: false, abort: null, endWrite: null};
               ivSucceed(context, value, ivAdbStreams.push(entry) - 1);
             },
             (why) => ivFail(context, value, error, why))
@@ -82,8 +85,8 @@ addToLibrary({
         .finally(() => clearTimeout(timer));
   },
 
-  ivWebAdbWrite__deps: ['$ivAdbStreams', '$ivSucceed', '$ivFail'],
-  ivWebAdbWrite: (number, source, length, context, value, error) => {
+  ivWebAdbWrite__deps: ['$ivAdbStreams', '$ivAdbClose', '$ivSucceed', '$ivFail'],
+  ivWebAdbWrite: (number, source, length, patienceMs, context, value, error) => {
     const entry = ivAdbStreams[number];
     if (!entry || entry.closed) {
       ivFail(context, value, error, 'the connection is closed');
@@ -91,11 +94,27 @@ addToLibrary({
     }
     // A copy: WebSockets and data channels refuse shared memory.
     const bytes = HEAPU8.slice(source >>> 0, (source >>> 0) + length);
+    // The sleeping thread is answered once, by whatever comes first. What the
+    // host does after that is ignored.
+    let answered = false;
+    let timer = null;
+    const answer = (how) => {
+      if (answered) return;
+      answered = true;
+      clearTimeout(timer);
+      entry.endWrite = null;
+      how();
+    };
+    const fail = (why) => answer(() => ivFail(context, value, error, why));
+    entry.endWrite = fail;
+    timer = setTimeout(() => {
+      fail('the host did not take the data in time');
+      // How much of it was sent is not known, so the connection is of no use.
+      ivAdbClose(number);
+    }, patienceMs);
     Promise.resolve()
         .then(() => entry.stream.write(bytes))
-        .then(
-            () => ivSucceed(context, value, 0),
-            (why) => ivFail(context, value, error, why));
+        .then(() => answer(() => ivSucceed(context, value, 0)), fail);
   },
 
   ivWebAdbCancel__deps: ['$ivAdbClose'],

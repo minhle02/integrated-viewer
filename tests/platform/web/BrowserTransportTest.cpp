@@ -24,6 +24,8 @@ namespace {
 
 constexpr std::chrono::milliseconds SHORT{20};
 constexpr std::chrono::milliseconds LONG{10000};
+// When the fake host takes what is written as "slow". In FakeAdbHost.js.
+constexpr std::chrono::milliseconds TAKEN_AFTER{500};
 
 std::string textOf(const std::span<const std::byte> i_bytes) {
   std::string text;
@@ -58,7 +60,7 @@ TEST_CASE("BrowserTransport knows whether the page offers devices") {
 TEST_CASE(
     "BrowserTransport carries bytes both ways until the other side ends") {
   ivTestAddAdbHost(0U);
-  BrowserTransport transport;
+  BrowserTransport transport(BrowserTimes{});
   auto stream = transport.open();
   REQUIRE(stream.has_value());
   std::array<std::byte, 64U> buffer{};
@@ -85,7 +87,7 @@ TEST_CASE(
 TEST_CASE("BrowserTransport keeps what did not fit for the next read") {
   constexpr size_t SIZE = 100000U;
   ivTestAddAdbHost(0U);
-  BrowserTransport transport;
+  BrowserTransport transport(BrowserTimes{});
   auto stream = transport.open();
   REQUIRE(stream.has_value());
   REQUIRE(send(**stream, "big:100000"));
@@ -108,7 +110,7 @@ TEST_CASE("BrowserTransport keeps what did not fit for the next read") {
 
 TEST_CASE("BrowserTransport wakes a read that is cancelled") {
   ivTestAddAdbHost(0U);
-  BrowserTransport transport;
+  BrowserTransport transport(BrowserTimes{});
   auto stream = transport.open();
   REQUIRE(stream.has_value());
   std::array<std::byte, 64U> buffer{};
@@ -129,9 +131,53 @@ TEST_CASE("BrowserTransport wakes a read that is cancelled") {
   CHECK(allClose());
 }
 
+TEST_CASE("BrowserTransport gives up a write that the host is slow to take") {
+  ivTestAddAdbHost(0U);
+  BrowserTransport transport(BrowserTimes{.write = SHORT});
+  auto stream = transport.open();
+  REQUIRE(stream.has_value());
+  std::array<std::byte, 64U> buffer{};
+
+  const std::string_view slow = "slow";
+  const auto written = (*stream)->write(std::as_bytes(std::span(slow)));
+
+  REQUIRE_FALSE(written.has_value());
+  CHECK(written.error().message == "the host did not take the data in time");
+  CHECK(allClose());  // by the page, as the stream is still here
+  const auto after = (*stream)->read(buffer, LONG);
+  REQUIRE(after.has_value());
+  CHECK(after->state == base::READ_STATE_END);
+
+  // The host takes it after all, which must not answer the call again.
+  std::this_thread::sleep_for(TAKEN_AFTER * 2);
+  auto next = transport.open();
+  REQUIRE(next.has_value());
+  CHECK(send(**next, "echo:still well"));
+}
+
+TEST_CASE("BrowserTransport wakes a write that is cancelled") {
+  ivTestAddAdbHost(0U);
+  BrowserTransport transport(BrowserTimes{.write = LONG});
+  auto stream = transport.open();
+  REQUIRE(stream.has_value());
+
+  std::jthread canceller([&stream] {
+    std::this_thread::sleep_for(SHORT);
+    (*stream)->cancel();
+  });
+  const auto started = std::chrono::steady_clock::now();
+  const bool taken = send(**stream, "slow");
+  const auto waited = std::chrono::steady_clock::now() - started;
+  canceller.join();
+
+  CHECK_FALSE(taken);
+  CHECK(waited < TAKEN_AFTER);  // before the host took it
+  CHECK(allClose());
+}
+
 TEST_CASE("BrowserTransport passes on the host's reasons") {
   ivTestAddAdbHost(0U);
-  BrowserTransport transport;
+  BrowserTransport transport(BrowserTimes{});
   auto stream = transport.open();
   REQUIRE(stream.has_value());
   std::array<std::byte, 64U> buffer{};

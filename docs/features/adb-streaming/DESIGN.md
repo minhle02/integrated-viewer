@@ -322,7 +322,7 @@ interface IvAdbHost {
 - Without `ivAdbHost`, the viewer works with files and shows no device controls.
 - Another hosting site sets its own `ivAdbHost`. Nothing in the viewer changes.
 - The bridge works as `BrowserFileSystem` does: `proxySyncWithCtx`, finished when the promise settles. `BrowserCall` does this for the transport and the file store.
-- `BrowserTransport` gives `open` 15 s. A piece larger than the reader's buffer is kept in the page until the next read.
+- `BrowserTransport` gives `open` 15 s and `write` 10 s (`BrowserTimes`). A write not taken by then fails and closes its stream, as does `cancel` for a waiting one. A host's own promise cannot be taken back, so what it does later is ignored. A piece larger than the reader's buffer is kept in the page until the next read.
 - Bytes are copied out of the WASM memory before `write`: WebSockets and data channels refuse shared memory.
 
 ### 6.3 The host site, `apps/web/server`

@@ -12,7 +12,10 @@ export interface IvAdbStream {
    * loses nothing.
    */
   read(options: {signal: AbortSignal}): Promise<Uint8Array | null>;
-  /** Resolves once the bytes are taken. They must not change before that. */
+  /**
+   * Resolves once the bytes are taken. They must not change before that. The
+   * viewer gives up after 10 s, and closes the connection.
+   */
   write(bytes: Uint8Array): Promise<void>;
   /** Drops the connection. A waiting read resolves to null. */
   close(): void;

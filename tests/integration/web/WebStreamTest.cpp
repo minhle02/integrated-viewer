@@ -59,7 +59,8 @@ StreamStatus statusOf(const Heard& i_heard) {
 class Viewer {
  public:
   Viewer()
-      : m_devices(m_transport, device::AdbTimes{}),
+      : m_transport(platform::BrowserTimes{}),
+        m_devices(m_transport, device::AdbTimes{}),
         m_captures("temp-live-run", "logcat"),
         m_pool(3U),
         m_looper(std::make_shared<Looper>()),

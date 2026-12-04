@@ -4,8 +4,8 @@
 // ends at once.
 //
 // For the transport's own tests it also takes: "echo:TEXT" gives TEXT back,
-// "big:N" gives N bytes in one piece, "end" ends the connection and "break"
-// loses it.
+// "big:N" gives N bytes in one piece, "slow" is a write taken only after half a
+// second, closed or not, "end" ends the connection and "break" loses it.
 addToLibrary({
   $ivTestAdb: {open: 0, refusal: ''},
 
@@ -94,6 +94,10 @@ addToLibrary({
           }
           // Requests come with their length, 4 hex digits, one per write.
           const text = decoder.decode(bytes);
+          if (text === 'slow') {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            return;
+          }
           answer(/^[0-9a-f]{4}/.test(text) ? text.slice(4) : text);
         },
         close: () => {

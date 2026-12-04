@@ -64,7 +64,7 @@ std::unique_ptr<logcat::Session> Provider<logcat::Session>::create(
 }
 
 std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {
-  return std::make_unique<platform::BrowserTransport>();
+  return std::make_unique<platform::BrowserTransport>(platform::BrowserTimes{});
 }
 
 std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(

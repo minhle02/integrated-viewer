@@ -114,13 +114,13 @@ class MyAdbStream implements IvAdbStream {
 
   async write(bytes: Uint8Array): Promise<void> {
     // send all of bytes; resolve once they are accepted, throw if they cannot be
-    // never wait for ever: the viewer sets no time limit on a write
+    // within 10 s, or the viewer gives up and closes the stream
     await this.connection.send(bytes);
   }
 
   close(): void {
     // drop the connection now; a waiting read returns null,
-    // and a waiting write rejects
+    // and a waiting write should reject
     this.connection.drop();
   }
 }
@@ -139,7 +139,7 @@ window.ivAdbHost = new MyAdbHost();
 
 ### Rules the viewer depends on
 
-A thread of the viewer sleeps until your promise settles, so **a promise that never settles hangs that part of the viewer**.
+A thread of the viewer sleeps while it waits for your promise. For `open` and `read`, it waits until you settle it, so **one that ignores its signal and never settles hangs that part of the viewer**.
 
 | Rule | Why |
 |---|---|
@@ -147,8 +147,8 @@ A thread of the viewer sleeps until your promise settles, so **a promise that ne
 | `read` rejects when its signal aborts, and loses no bytes | reads are aborted all the time, as often as ten times a second. Any rejection of an aborted read means "nothing yet" |
 | `read` never returns an empty array | the viewer would ask again at once, in a busy loop |
 | Do not reuse an array that `read` has returned | the viewer may keep part of it for later calls |
-| `write` settles by itself, with a time limit of your own if need be | it has no signal, and the viewer sets no limit. Writes happen while a stream opens, when **Stop** cannot end them |
-| `close` ends a waiting `read` (with `null`) and a waiting `write` (by rejecting) | it is how the viewer ends a stream |
+| `write` settles within 10 s | after that the viewer fails it and closes the stream. It has no signal |
+| `close` ends a waiting `read` (with `null`) and a waiting `write` (by rejecting) | it is how the viewer ends a stream. The viewer does not wait for either |
 | Several streams are open at once | one watches the device list for as long as the page lives, and one carries the log |
 | Receive from your server only as fast as `read` is called | otherwise memory grows without limit under a busy log |
 | Error messages are for people | they are shown in the viewer |
@@ -275,8 +275,8 @@ Then follow the [checklist](CHECKLIST.md).
 | "This viewer cannot start threads here." | not cross-origin isolated: the headers are missing, or the page around a frame is not isolated |
 | No device controls | `ivAdbHost` was not set before the start. Look for "No devices" in the console |
 | "adb not reachable" | `open` rejects, or the connection ends. The status line says why |
-| The device list never arrives | `open` or `read` ignores its signal, or `write` never settles |
-| A stream stays "starting", even after **Stop** | a `write` never settles |
+| The device list never arrives | `open` or `read` ignores its signal |
+| "the host did not take the data in time" | `write` took more than 10 s, or never settled |
 
 ## 7. What the viewer stores
 
