@@ -5,6 +5,7 @@ iv_add_module(iv_ui_kit
     src/ContextMenu.cpp
     src/Dialog.cpp
     src/Draw.cpp
+    src/Dropdown.cpp
     src/EmptyState.cpp
     src/Fonts.cpp
     src/ListRow.cpp

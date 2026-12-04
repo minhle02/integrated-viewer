@@ -15,9 +15,14 @@ constexpr const char* ICON_GRIP_VERTICAL = "\xee\x83\xab";
 constexpr const char* ICON_LIST_FILTER = "\xee\x91\xa0";
 constexpr const char* ICON_MONITOR = "\xee\x84\x9d";
 constexpr const char* ICON_MOON = "\xee\x84\x9e";
+constexpr const char* ICON_PAUSE = "\xee\x84\xae";
 constexpr const char* ICON_PENCIL = "\xee\x87\xb9";
+constexpr const char* ICON_PLAY = "\xee\x84\xbc";
 constexpr const char* ICON_PLUS = "\xee\x84\xbd";
+constexpr const char* ICON_ROTATE_CW = "\xee\x85\x89";
 constexpr const char* ICON_SEARCH = "\xee\x85\x91";
+constexpr const char* ICON_SMARTPHONE = "\xee\x85\xa3";
+constexpr const char* ICON_SQUARE = "\xee\x85\xa7";
 constexpr const char* ICON_SUN = "\xee\x85\xb8";
 constexpr const char* ICON_X = "\xee\x86\xb2";
 

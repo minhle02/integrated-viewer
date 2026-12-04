@@ -17,7 +17,6 @@
 namespace iv::cli {
 namespace {
 
-constexpr uint16_t ADB_PORT = 5037U;
 // How long "adb start-server" may take.
 constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 
@@ -53,7 +52,8 @@ std::unique_ptr<logcat::Session> Provider<logcat::Session>::create(
 }
 
 std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {
-  return std::make_unique<platform::SocketTransport>(ADB_PORT);
+  return std::make_unique<platform::SocketTransport>(
+      platform::AdbLocator::serverPort());
 }
 
 std::unique_ptr<ports::ServerLauncher> Provider<ports::ServerLauncher>::create(

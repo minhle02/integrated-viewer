@@ -91,6 +91,16 @@ TEST_CASE("ProcessServerLauncher reports what goes wrong") {
   CHECK(late.error().message.ends_with("did not finish"));
 }
 
+TEST_CASE("AdbLocator takes the server's port from the environment") {
+  CHECK(AdbLocator::serverPort("") == 5037U);
+  CHECK(AdbLocator::serverPort("5038") == 5038U);
+  CHECK(AdbLocator::serverPort("65535") == 65535U);
+  for (const char* const wrong : {"0", "65536", "50a", " 5038", "-1"}) {
+    CAPTURE(wrong);
+    CHECK(AdbLocator::serverPort(wrong) == 5037U);
+  }
+}
+
 TEST_CASE("AdbLocator looks in the chosen place, then in the usual ones") {
   const Folder folder;
   const auto chosen = folder.make({"chosen", ""});

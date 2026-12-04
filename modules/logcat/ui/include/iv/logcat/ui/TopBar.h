@@ -9,6 +9,8 @@
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/search/SearchMsg.h"
 #include "iv/logcat/app/search/SearchState.h"
+#include "iv/logcat/app/stream/StreamMsg.h"
+#include "iv/logcat/app/stream/StreamState.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
 
@@ -40,6 +42,9 @@ struct TopBarMemory {
 struct TopBarInput {
   const FiltersState& filters;
   const SearchState& search;
+  const StreamState& stream;
+  bool following = false;      // whether the log is
+  bool offersDevices = false;  // whether to show the devices at all
 };
 
 // Where the top bar's messages go.
@@ -47,10 +52,11 @@ struct TopBarOutput {
   mvu::Dispatch<FilesMsg> files;
   mvu::Dispatch<FiltersMsg> filters;
   mvu::Dispatch<SearchMsg> search;
+  mvu::Dispatch<StreamMsg> stream;
 };
 
-// The bar across the top: opening files, the level buttons, the quick filter or
-// the search, and the theme.
+// The bar across the top: opening files, the device and its stream, the level
+// buttons, the quick filter or the search, and the theme.
 class TopBar {
  public:
   // The seconds after which it needs a frame, if it is waiting for typing to

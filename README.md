@@ -58,6 +58,8 @@ cmake --preset macos-release && cmake --build --preset macos-release
 build/macos-release/apps/desktop/iv_desktop path/to/*.log
 ```
 
+To stream a device's log, pick it next to **Open files** and press **Start**. The ADB server is started if need be; `--adb PATH` names the `adb` to use. Each stream is also written to `temp-live-run/` beside the program, where files older than 3 days are deleted at start.
+
 The top bar has the level buttons and two tabs. **Quick filter** narrows the log by PID, TID, tag and message, on Enter or once typing pauses. **Search** lists the lines matching a regular expression; click one to jump to it. Filters are on the left (**+** adds one, double-click edits it), with the bookmarks and the open files under them. ⌘C copies the selected lines. Right-click a line to copy or bookmark it. Filters and bookmarks are not kept between runs yet. `--screenshot FILE.png` draws one picture in a hidden window, as the tests do.
 
 The UI gallery, which will show every component of the interface. It has pages for the design tokens, the log table with 75 million made-up rows, and the other components, each in both themes. It reads the fonts from `assets/` beside the program, where the build copies them:

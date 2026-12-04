@@ -1,6 +1,8 @@
 #include "iv/platform/AdbLocator.h"
 
+#include <charconv>
 #include <cstdlib>
+#include <memory>
 #include <string_view>
 #include <system_error>
 #include <vector>
@@ -10,6 +12,7 @@ namespace {
 
 constexpr const char* const PROGRAM = "adb";
 constexpr char PATH_SEPARATOR = ':';
+constexpr uint16_t SERVER_PORT = 5037U;
 
 bool isFile(const std::filesystem::path& i_path) {
   std::error_code ignored;
@@ -53,6 +56,22 @@ std::optional<std::filesystem::path> AdbLocator::find(
     }
   }
   return std::nullopt;
+}
+
+uint16_t AdbLocator::serverPort(const std::string& i_chosen) {
+  uint16_t port = 0U;
+  const std::string_view text = i_chosen;
+  const char* const end = std::to_address(text.end());
+  const auto [stop, error] =
+      std::from_chars(std::to_address(text.begin()), end, port);
+  if (error != std::errc{} || stop != end || port == 0U) {
+    return SERVER_PORT;
+  }
+  return port;
+}
+
+uint16_t AdbLocator::serverPort() {
+  return serverPort(variable("ANDROID_ADB_SERVER_PORT"));
 }
 
 AdbSearch AdbLocator::environment() {

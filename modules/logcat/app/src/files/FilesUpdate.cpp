@@ -93,6 +93,14 @@ void on(const FilesClosePressed&, FilesState& o_state, Outs& o_out) {
   o_out.emplace_back(FilesCloseWanted{});
 }
 
+// Nothing is asked of the engine: starting the stream closes them there.
+void on(const FilesReplaced&, FilesState& o_state, Outs&) {
+  o_state.open.clear();
+  o_state.ordering.reset();
+  o_state.phase = FilesClosed{};
+  clearLoad(o_state);
+}
+
 void on(const FilesReloading&, FilesState& o_state, Outs&) {
   if (!std::holds_alternative<FilesClosed>(o_state.phase)) {
     o_state.phase = FilesLoading{};

@@ -80,7 +80,7 @@ void Session::handleRequest(Request i_request) {
   } else if (auto* const set = std::get_if<SetFilters>(&i_request)) {
     m_filters = std::make_shared<const FilterSet>(std::move(set->filters));
     // With nothing open, they are only kept for the next load.
-    if (!m_paths.empty() || m_capture) {
+    if (!m_paths.empty() || m_streamed) {
       reload();
     }
   } else if (const auto* const stream = std::get_if<StartStream>(&i_request)) {
@@ -127,6 +127,7 @@ void Session::reload() {
 void Session::startStream(const std::string& i_serial) {
   closeCapture();
   m_paths.clear();
+  m_streamed = true;
   std::optional<base::Error> error;
   std::unique_ptr<ports::TempFile> file;
   if (m_ports.devices == nullptr || m_ports.captures == nullptr) {
@@ -155,7 +156,8 @@ void Session::startStream(const std::string& i_serial) {
               std::make_unique<IngestThread>(number, i_serial, *m_ports.devices,
                                              std::move(file), m_looper)};
   reload();
-  m_outbox.publish(StreamChanged{run, STREAM_STATUS_STARTING, std::nullopt});
+  m_outbox.publish(
+      StreamChanged{run, STREAM_STATUS_STARTING, std::nullopt, path});
 }
 
 void Session::stopStream() {
@@ -165,6 +167,7 @@ void Session::stopStream() {
 }
 
 void Session::closeCapture() {
+  m_streamed = false;
   if (!m_capture) {
     return;
   }
@@ -172,16 +175,16 @@ void Session::closeCapture() {
     m_capture->ingest->cancel();
     // Not waited for: it may still be opening the log.
     m_ending.push_back(std::move(m_capture->ingest));
-    m_outbox.publish(
-        StreamChanged{m_capture->run, STREAM_STATUS_STOPPED, std::nullopt});
+    m_outbox.publish(StreamChanged{m_capture->run, STREAM_STATUS_STOPPED,
+                                   std::nullopt, m_capture->path});
   }
   m_capture.reset();
 }
 
 void Session::on(const IngestStarted& i_input) {
   if (const Capture* const capture = shown(i_input.capture)) {
-    m_outbox.publish(
-        StreamChanged{capture->run, STREAM_STATUS_RUNNING, std::nullopt});
+    m_outbox.publish(StreamChanged{capture->run, STREAM_STATUS_RUNNING,
+                                   std::nullopt, capture->path});
   }
 }
 
@@ -205,7 +208,7 @@ void Session::on(IngestEnded i_input) {
   capture->ingest.reset();
   m_run->grow(capture->extent);
   m_outbox.publish(StreamChanged{capture->run, STREAM_STATUS_STOPPED,
-                                 std::move(i_input.error)});
+                                 std::move(i_input.error), capture->path});
 }
 
 void Session::on(DevicesChanged i_input) {

@@ -11,6 +11,7 @@
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
 #include "iv/logcat/app/search/SearchUpdate.h"
+#include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/mvu/Feature.h"
 #include "iv/mvu/Overloaded.h"
@@ -23,6 +24,7 @@ static_assert(mvu::Feature<FilesUpdate>);
 static_assert(mvu::Feature<FiltersUpdate>);
 static_assert(mvu::Feature<LogUpdate>);
 static_assert(mvu::Feature<SearchUpdate>);
+static_assert(mvu::Feature<StreamUpdate>);
 static_assert(mvu::Feature<AppUpdate>);
 
 namespace {
@@ -126,6 +128,12 @@ void newLoad(AppState& o_state, Cmds& o_cmds) {
   toCopy(CopyDropped{COPY_SOURCE_LOG}, o_state, o_cmds);
 }
 
+// Applies a message to the stream feature. What it asks of the others is done
+// by onStream.
+std::vector<StreamOut> updateStream(const StreamMsg& i_msg, AppState& o_state) {
+  return mvu::Compose::child<StreamUpdate>(o_state.stream, i_msg);
+}
+
 // Each request that starts a load is counted here, as the engine will count it.
 void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(mvu::Overloaded{
@@ -136,12 +144,14 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                  // another list no bookmark means anything.
                  [&o_state, &o_cmds](const FilesOpenWanted& i_wanted) {
                    newLoad(o_state, o_cmds);
+                   updateStream(StreamClosed{}, o_state);
                    toLog(RowsClear{}, o_state, o_cmds);
                    toBookmarks(BookmarksCleared{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.paths}});
                  },
                  [&o_state, &o_cmds](const FilesCloseWanted&) {
                    newLoad(o_state, o_cmds);
+                   updateStream(StreamClosed{}, o_state);
                    toLog(RowsClear{}, o_state, o_cmds);
                    toBookmarks(BookmarksCleared{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{CloseSession{}});
@@ -157,13 +167,46 @@ void toFiles(const FilesMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+// A stream takes the place of what was open, and is followed from the start.
+void onStream(const StreamOut& i_out, AppState& o_state, Cmds& o_cmds) {
+  std::visit(
+      mvu::Overloaded{
+          [&o_state, &o_cmds](const StreamStartWanted& i_wanted) {
+            newLoad(o_state, o_cmds);
+            toFiles(FilesReplaced{}, o_state, o_cmds);
+            toLog(RowsClear{}, o_state, o_cmds);
+            toLog(RowsFollow{true}, o_state, o_cmds);
+            toBookmarks(BookmarksCleared{}, o_state, o_cmds);
+            updateStream(StreamBegan{o_state.run}, o_state);
+            o_cmds.emplace_back(PostRequest{StartStream{i_wanted.serial}});
+          },
+          [&o_cmds](const StreamStopWanted&) {
+            o_cmds.emplace_back(PostRequest{StopStream{}});
+          },
+          [&o_cmds](const DevicesRetryWanted&) {
+            o_cmds.emplace_back(PostRequest{RetryDevices{}});
+          },
+          [&o_state, &o_cmds](const StreamFollowWanted& i_wanted) {
+            toLog(RowsFollow{i_wanted.following}, o_state, o_cmds);
+          },
+      },
+      i_out);
+}
+
+void toStream(const StreamMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const StreamOut& out : updateStream(i_msg, o_state)) {
+    onStream(out, o_state, o_cmds);
+  }
+}
+
 void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
   std::visit(
       [&i_state, &o_cmds](const FiltersSubmitted& i_submitted) {
         // With nothing open the engine only keeps the set.
-        o_cmds.emplace_back(PostRequest{SetFilters{i_submitted.filters},
-                                        REQUEST_ORIGIN_FILTERS,
-                                        !i_state.files.open.empty()});
+        o_cmds.emplace_back(
+            PostRequest{SetFilters{i_submitted.filters}, REQUEST_ORIGIN_FILTERS,
+                        !i_state.files.open.empty() ||
+                            StreamUpdate::isShown(i_state.stream)});
       },
       i_out);
 }
@@ -186,6 +229,7 @@ void onReply(const RequestReplied& i_reply, AppState& o_state, Cmds& o_cmds) {
     if (i_reply.startedLoad) {
       newLoad(o_state, o_cmds);
       toFiles(FilesReloading{}, o_state, o_cmds);
+      updateStream(StreamReloading{}, o_state);
       toLog(RowsReload{}, o_state, o_cmds);
     }
   } else if (i_reply.origin == REQUEST_ORIGIN_SEARCH) {
@@ -206,14 +250,9 @@ bool isNewest(const uint64_t i_search, AppState& o_state) {
   return true;
 }
 
-void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
-  // The app does not show streaming yet. The devices belong to no load, and a
-  // stream is told of by the load it began with.
-  if (std::holds_alternative<DeviceList>(i_event) ||
-      std::holds_alternative<StreamChanged>(i_event)) {
-    return;
-  }
-  const uint64_t run = std::visit(
+// The load an event belongs to, or 0 for one that belongs to none.
+uint64_t runOf(const Event& i_event) {
+  return std::visit(
       [](const auto& i_one) -> uint64_t {
         if constexpr (requires { i_one.run; }) {
           return i_one.run;
@@ -222,6 +261,20 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
         }
       },
       i_event);
+}
+
+void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
+  // The devices belong to no load, and a stream is told of by the load it began
+  // with, which a change of filters leaves behind.
+  if (const auto* const list = std::get_if<DeviceList>(&i_event)) {
+    toStream(DevicesListed{*list}, o_state, o_cmds);
+    return;
+  }
+  if (const auto* const change = std::get_if<StreamChanged>(&i_event)) {
+    toStream(StreamReported{*change}, o_state, o_cmds);
+    return;
+  }
+  const uint64_t run = runOf(i_event);
   if (run < o_state.run) {
     return;  // left over from a load that has been replaced
   }
@@ -232,15 +285,26 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
 
   std::visit(
       mvu::Overloaded{
+          // A load is of files or of a stream, whichever is shown.
           [&o_state, &o_cmds](const LoadProgress& i_progress) {
-            toFiles(FilesProgressed{i_progress}, o_state, o_cmds);
+            if (StreamUpdate::isShown(o_state.stream)) {
+              toStream(StreamCounted{i_progress.lineCount}, o_state, o_cmds);
+            } else {
+              toFiles(FilesProgressed{i_progress}, o_state, o_cmds);
+            }
           },
+          // This ends a load of files. A stream is told of apart, and the files
+          // have nothing loading while one is shown.
           [&o_state, &o_cmds](const LoadFinished&) {
             toFiles(FilesFinished{}, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const EngineError& i_error) {
-            toFiles(FilesErrored{i_error.fileIndex, i_error.error}, o_state,
-                    o_cmds);
+            if (StreamUpdate::isShown(o_state.stream)) {
+              toStream(StreamReadFailed{i_error.error}, o_state, o_cmds);
+            } else {
+              toFiles(FilesErrored{i_error.fileIndex, i_error.error}, o_state,
+                      o_cmds);
+            }
           },
           [&o_state, &o_cmds](const RowCountChanged& i_changed) {
             toLog(RowsCounted{i_changed.rowCount}, o_state, o_cmds);
@@ -308,6 +372,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                  },
                  [&i_state, &cmds](const ToSearch& i_to) {
                    toSearch(i_to.msg, i_state, cmds);
+                 },
+                 [&i_state, &cmds](const ToStream& i_to) {
+                   toStream(i_to.msg, i_state, cmds);
                  },
                  [&i_state, &cmds](const EngineEvent& i_event) {
                    onEvent(i_event.event, i_state, cmds);

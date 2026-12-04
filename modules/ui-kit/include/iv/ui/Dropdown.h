@@ -1,0 +1,45 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string_view>
+
+#include "iv/ui/Look.h"
+
+namespace iv::ui {
+
+struct DropdownOption {
+  std::string_view label;
+  // Shown at the right, such as why it cannot be chosen.
+  std::string_view note = {};
+  bool disabled = false;
+};
+
+struct DropdownSpec {
+  const char* id = "dropdown";
+  // On the button: an icon, and what is chosen or what there is to do.
+  std::string_view icon = {};
+  std::string_view label = {};
+  std::span<const DropdownOption> options = {};
+  std::optional<size_t> chosen = {};  // marked in the list
+  // Said in the list when there are no options.
+  std::string_view empty = {};
+  float width = 160.0F;
+  float listWidth = 300.0F;
+  bool monospace = false;  // the options are in the log's font
+  bool wrong = false;      // the button says that something has gone wrong
+  bool disabled = false;
+};
+
+// A button that shows one of several, and lists them under it when pressed. A
+// click outside the list or Escape closes it. Call it every frame from the same
+// place.
+class Dropdown {
+ public:
+  // The option clicked, which closes the list.
+  static std::optional<size_t> draw(const DropdownSpec& i_spec,
+                                    const Look& i_look);
+};
+
+}  // namespace iv::ui

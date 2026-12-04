@@ -4,13 +4,17 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <span>
 
+#include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/BookmarkPanel.h"
 #include "iv/logcat/ui/DetailPanel.h"
 #include "iv/logcat/ui/FilesPanel.h"
 #include "iv/logcat/ui/LogView.h"
 #include "iv/logcat/ui/SearchPanel.h"
 #include "iv/logcat/ui/StatusLine.h"
+#include "iv/logcat/ui/StreamPanel.h"
 #include "iv/ui/SidePanel.h"
 
 namespace iv::logcat {
@@ -31,12 +35,15 @@ struct Features {
   mvu::Dispatch<FiltersMsg> filters;
   mvu::Dispatch<LogMsg> log;
   mvu::Dispatch<SearchMsg> search;
+  mvu::Dispatch<StreamMsg> stream;
 };
 
 void sidePanel(const AppState& i_state, const ui::Look& i_look,
                AppViewMemory& o_memory, const Features& i_features) {
   ui::SidePanel::begin({.id = "side", .width = o_memory.sideWidth}, i_look);
-  const float files = FilesPanel::height(i_state.files);
+  const bool streamed = StreamUpdate::isShown(i_state.stream);
+  const float files =
+      streamed ? StreamPanel::height() : FilesPanel::height(i_state.files);
   const float bookmarks = BookmarkPanel::height();
   const float filters = std::max(
       LOWEST_LOG, ImGui::GetContentRegionAvail().y - bookmarks - files);
@@ -48,7 +55,11 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
   BookmarkPanel::draw(i_state.bookmarks, i_look, i_features.bookmarks);
   ImGui::EndChild();
   ImGui::BeginChild("files", ImVec2(0.0F, 0.0F));
-  FilesPanel::draw(i_state.files, i_look, i_features.files);
+  if (streamed) {
+    StreamPanel::draw(i_state.stream, i_look);
+  } else {
+    FilesPanel::draw(i_state.files, i_look, i_features.files);
+  }
   ImGui::EndChild();
   ui::SidePanel::end();
 }
@@ -77,7 +88,12 @@ bool bottom(const AppState& i_state, const ui::Look& i_look,
                              .value_or(o_memory.detailWidth);
   ImGui::SameLine(0.0F, 0.0F);
   ui::SidePanel::begin({.id = "detail", .width = 0.0F}, i_look);
-  DetailPanel::draw(i_state.log, i_state.files.open, i_look);
+  // A stream is one file.
+  const std::span<const std::filesystem::path> shown =
+      StreamUpdate::isShown(i_state.stream)
+          ? std::span<const std::filesystem::path>(&i_state.stream.file, 1U)
+          : std::span<const std::filesystem::path>(i_state.files.open);
+  DetailPanel::draw(i_state.log, shown, i_look);
   ui::SidePanel::end();
   return animating;
 }
@@ -90,9 +106,11 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
   const float lower = std::clamp(o_memory.bottomHeight, LOWEST_BOTTOM, highest);
   ImGui::BeginChild("log",
                     ImVec2(0.0F, std::max(1.0F, height - lower - SPLITTER)));
-  bool animating = LogView::draw(
-      {i_state.log, i_state.files, i_state.filters, i_state.bookmarks}, i_look,
-      o_memory.log, i_features.log, i_features.files, i_features.bookmarks);
+  bool animating =
+      LogView::draw({i_state.log, i_state.files, i_state.filters,
+                     i_state.bookmarks, i_state.stream, o_memory.offersDevices},
+                    i_look, o_memory.log, i_features.log, i_features.files,
+                    i_features.bookmarks);
   ImGui::EndChild();
   o_memory.bottomHeight = ui::Splitter::draw({.id = "bottom-edge",
                                               .kind = ui::SPLITTER_KIND_STACKED,
@@ -115,8 +133,8 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
                             const mvu::Dispatch<AppMsg>& i_dispatch) {
   const Features features{
       i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToFiles>(),
-      i_dispatch.child<ToFilters>(), i_dispatch.child<ToLog>(),
-      i_dispatch.child<ToSearch>()};
+      i_dispatch.child<ToFilters>(),   i_dispatch.child<ToLog>(),
+      i_dispatch.child<ToSearch>(),    i_dispatch.child<ToStream>()};
   const ImGuiViewport& viewport = *ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport.WorkPos);
   ImGui::SetNextWindowSize(viewport.WorkSize);
@@ -133,9 +151,11 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
 
   AppViewResult result;
-  result.redrawAfter =
-      TopBar::draw({i_state.filters, i_state.search}, i_look, o_memory.top,
-                   {features.files, features.filters, features.search});
+  result.redrawAfter = TopBar::draw(
+      {i_state.filters, i_state.search, i_state.stream,
+       i_state.log.rows.scroll.following, o_memory.offersDevices},
+      i_look, o_memory.top,
+      {features.files, features.filters, features.search, features.stream});
 
   const float body =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
@@ -154,7 +174,7 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   ImGui::EndChild();
   ImGui::EndChild();
 
-  StatusLine::draw(i_state, i_look);
+  StatusLine::draw(i_state, o_memory.offersDevices, i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
   FilterDialog::draw(i_look, o_memory.filterDialog, features.filters);
   ImGui::PopStyleVar();

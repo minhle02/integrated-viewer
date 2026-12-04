@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -115,6 +116,8 @@ struct StreamChanged {
   uint64_t run = 0U;  // the load the stream began with, not the newest
   StreamStatus status = STREAM_STATUS_STARTING;
   std::optional<base::Error> error;  // why it stopped, if not asked to
+  // The file the stream is written to. Empty if none could be made.
+  std::filesystem::path file = {};
 };
 
 using Event =

@@ -4,16 +4,22 @@
 // header; modules receive dependencies through their constructors.
 
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 
+#include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/engine/InputManager.h"
 #include "iv/logcat/engine/Looper.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/engine/Session.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/ServerLauncher.h"
+#include "iv/ports/TempFileStore.h"
 #include "iv/ui/Window.h"
 
 namespace iv::desktop {
@@ -56,6 +62,34 @@ class Provider<logcat::Session> {
   static std::unique_ptr<logcat::Session> create(
       const logcat::Ports i_ports, std::shared_ptr<logcat::Looper> i_looper,
       std::function<void()> i_wake);
+};
+
+template <>
+class Provider<adb::Transport> {
+ public:
+  static std::unique_ptr<adb::Transport> create();
+};
+
+template <>
+class Provider<ports::ServerLauncher> {
+ public:
+  // i_adb is the program to use, or nothing to look for one.
+  static std::unique_ptr<ports::ServerLauncher> create(
+      const std::optional<std::filesystem::path>& i_adb);
+};
+
+template <>
+class Provider<ports::DeviceService> {
+ public:
+  static std::unique_ptr<ports::DeviceService> create(
+      adb::Transport& i_transport, ports::ServerLauncher& i_launcher);
+};
+
+// Where streams are written: temp-live-run, beside the program.
+template <>
+class Provider<ports::TempFileStore> {
+ public:
+  static std::unique_ptr<ports::TempFileStore> create();
 };
 
 }  // namespace iv::desktop

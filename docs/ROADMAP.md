@@ -266,11 +266,11 @@ Designed in [features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md)
 | 1 | `iv_adb`, the protocol | built, awaiting review |
 | 2 | socket transport, server launcher, device service, `iv_cli devices` and `logcat` | built, awaiting review |
 | 3 | temporary files, the capture, a run that grows | built, awaiting review |
-| 4 | the stream panel in the viewer | |
+| 4 | the stream controls in the desktop viewer | built, awaiting your check |
 | 5 | the web host's tunnel | |
 | 6 | the viewer on the web | |
 
-**Last check (2026-12-04, steps 1 to 3):** 449 of 449 tests pass with all four presets, and 389 in the web build under Node. `format-check` is clean, and `tidy` is clean on every source file built on macOS, with no suppressions. The ingest rate target has not been measured.
+**Last check (2026-12-04, steps 1 to 4):** 464 of 464 tests pass with all four presets, and 403 in the web build under Node. The manual checklist's items 24 to 34 have not been run. `format-check` is clean, and `tidy` is clean on every source file built on macOS, with no suppressions. The ingest rate target has not been measured.
 
 **Target:** capture from a device without losing anything the tool receives.
 

@@ -15,13 +15,15 @@ constexpr float NARROWEST = 28.0F;
 bool ToggleButton::draw(const ToggleButtonSpec& i_spec, const Look& i_look) {
   const float text = Draw::width(i_look.fonts.text, i_spec.label);
   const float width = std::max(NARROWEST, text + SPACING_8 * 2.0F);
+  ImGui::BeginDisabled(i_spec.disabled);
   const Press press = Draw::press(i_spec.id, ImVec2(width, CONTROL_HEIGHT));
   Tooltip::show(i_spec.tooltip);
+  ImGui::EndDisabled();
 
   if (i_spec.on) {
     Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_SELECTED),
                CORNER_RADIUS);
-  } else if (press.hovered) {
+  } else if (press.hovered && !i_spec.disabled) {
     Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_HOVER),
                CORNER_RADIUS);
   }
@@ -29,7 +31,8 @@ bool ToggleButton::draw(const ToggleButtonSpec& i_spec, const Look& i_look) {
       press.area,
       Draw::color(i_look, i_spec.on ? COLOR_TOKEN_FOCUS : COLOR_TOKEN_LINE),
       CORNER_RADIUS);
-  uint32_t color = Draw::color(i_look, COLOR_TOKEN_DIM);
+  uint32_t color = Draw::color(
+      i_look, i_spec.disabled ? COLOR_TOKEN_FAINT : COLOR_TOKEN_DIM);
   if (i_spec.on) {
     color = i_spec.mark ? Draw::mark(i_look, *i_spec.mark)
                         : Draw::color(i_look, COLOR_TOKEN_TEXT);

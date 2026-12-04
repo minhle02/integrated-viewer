@@ -28,7 +28,17 @@ std::optional<Options> OptionsParser::parse(
     const std::string_view word = i_arguments[index];
     // Without a picture to set up, every word is a file.
     const bool setsUp = options.screenshot.has_value();
-    if (setsUp && word == "dark") {
+    if (word == "--adb") {
+      const auto adb = next();
+      if (!adb) {
+        return std::nullopt;
+      }
+      options.adb = *adb;
+    } else if (setsUp && word == "stream") {
+      options.stream = true;
+    } else if (setsUp && word == "pause") {
+      options.pause = true;
+    } else if (setsUp && word == "dark") {
       options.theme = logcat::THEME_CHOICE_DARK;
     } else if (setsUp && word == "light") {
       options.theme = logcat::THEME_CHOICE_LIGHT;

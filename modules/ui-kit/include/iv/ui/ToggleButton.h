@@ -14,6 +14,7 @@ struct ToggleButtonSpec {
   // Colors the label while on, such as a log level's.
   std::optional<MarkColor> mark = {};
   std::string_view tooltip = {};
+  bool disabled = false;
 };
 
 // A button that stays pressed: a level, or matching case.

@@ -7,6 +7,7 @@
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/log/LogMsg.h"
 #include "iv/logcat/app/log/LogState.h"
+#include "iv/logcat/app/stream/StreamState.h"
 #include "iv/logcat/ui/RowTable.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -19,6 +20,8 @@ struct LogViewInput {
   const FilesState& files;
   const FiltersState& filters;  // row colors, and what to highlight
   const BookmarksState& bookmarks;
+  const StreamState& stream;
+  bool offersDevices = false;
 };
 
 // The log table, in the space left.

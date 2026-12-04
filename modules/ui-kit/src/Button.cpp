@@ -46,7 +46,9 @@ bool Button::draw(const ButtonSpec& i_spec, const Look& i_look) {
   }
   content += i_spec.label;
   const float text = Draw::width(i_look.fonts.text, content);
-  const float width = std::max(CONTROL_HEIGHT, text + SPACING_8 * 2.0F);
+  const float width = i_spec.width > 0.0F
+                          ? i_spec.width
+                          : std::max(CONTROL_HEIGHT, text + SPACING_8 * 2.0F);
 
   ImGui::BeginDisabled(i_spec.disabled);
   const Press press = Draw::press(i_spec.id, ImVec2(width, CONTROL_HEIGHT));

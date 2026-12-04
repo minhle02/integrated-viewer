@@ -1,0 +1,42 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "iv/base/Error.h"
+#include "iv/logcat/engine/Event.h"
+
+namespace iv::logcat {
+
+// No stream is shown: files are open, or nothing is.
+struct StreamNone {};
+// The device's log is being opened.
+struct StreamStarting {};
+struct StreamRunning {};
+// The stream is over. What it brought stays shown.
+struct StreamStopped {
+  std::optional<base::Error> error;  // why, if the user did not ask for it
+};
+using StreamPhase =
+    std::variant<StreamNone, StreamStarting, StreamRunning, StreamStopped>;
+
+// The devices, and the stream shown if there is one. Whether the view is paused
+// is not here: it is whether the log is being followed.
+struct StreamState {
+  std::vector<ports::Device> devices;
+  std::optional<base::Error> devicesError;  // why they cannot be known
+  std::optional<std::string> chosen;        // the serial of the device picked
+  StreamPhase phase;
+  // Of the stream shown.
+  std::string serial;
+  std::filesystem::path file;  // what it is written to, once told
+  uint64_t run = 0U;           // the load it began with
+  uint64_t lineCount = 0U;     // lines of it read so far
+  std::optional<base::Error> readError;
+};
+
+}  // namespace iv::logcat

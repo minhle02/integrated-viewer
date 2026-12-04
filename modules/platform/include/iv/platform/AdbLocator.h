@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -25,6 +26,14 @@ class AdbLocator {
 
   // The search as this process's environment has it.
   static AdbSearch environment();
+
+  // The port of the adb server: i_chosen, which is what
+  // ANDROID_ADB_SERVER_PORT holds, if it is a port, and otherwise 5037. adb
+  // itself uses the same variable.
+  static uint16_t serverPort(const std::string& i_chosen);
+
+  // That of this process's environment.
+  static uint16_t serverPort();
 };
 
 }  // namespace iv::platform

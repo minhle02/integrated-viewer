@@ -9,6 +9,7 @@
 #include "iv/logcat/app/filters/FiltersMsg.h"
 #include "iv/logcat/app/log/LogMsg.h"
 #include "iv/logcat/app/search/SearchMsg.h"
+#include "iv/logcat/app/stream/StreamMsg.h"
 #include "iv/logcat/engine/Event.h"
 #include "iv/logcat/engine/RequestError.h"
 
@@ -32,6 +33,9 @@ struct ToLog {
 struct ToSearch {
   SearchMsg msg;
 };
+struct ToStream {
+  StreamMsg msg;
+};
 struct EngineEvent {
   Event event;
 };
@@ -44,6 +48,6 @@ struct RequestReplied {
 };
 
 using AppMsg = std::variant<ToBookmarks, ToFiles, ToFilters, ToLog, ToSearch,
-                            EngineEvent, RequestReplied>;
+                            ToStream, EngineEvent, RequestReplied>;
 
 }  // namespace iv::logcat

@@ -23,6 +23,8 @@ struct ButtonSpec {
   ButtonKind kind = BUTTON_KIND_NORMAL;
   bool disabled = false;
   std::string_view tooltip = {};
+  // 0 fits what it says. A button whose words change keeps its place with one.
+  float width = 0.0F;
 };
 
 class Button {

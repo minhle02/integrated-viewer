@@ -15,9 +15,11 @@
 #include "DesktopHost.h"
 #include "Options.h"
 #include "Provider.h"
+#include "PruneTask.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/engine/LooperThread.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/FilterDialog.h"
@@ -48,8 +50,14 @@ ui::ThemeMode modeOf(const logcat::ThemeChoice i_choice,
 }
 
 // Whether the load, and the search if one was asked for, are over and the rows
-// in view have arrived.
+// in view have arrived. A stream is never over: it is ready once it has rows.
 bool isReady(const logcat::AppState& i_state, const Options& i_options) {
+  if (logcat::StreamUpdate::isShown(i_state.stream)) {
+    return i_state.log.rows.rowCount > 0U && !i_state.log.rows.pending &&
+           std::holds_alternative<logcat::RowsShowing>(
+               i_state.log.rows.phase) &&
+           !i_state.log.rows.held.empty();
+  }
   if (i_state.files.open.empty()) {
     return true;
   }
@@ -90,6 +98,17 @@ int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
   Options loading = i_options;
   loading.search.reset();
   bool reached = until([&] { return isReady(o_runtime.state(), loading); });
+  if (i_options.stream) {
+    reached = until([&] {
+      return logcat::StreamUpdate::canStart(o_runtime.state().stream);
+    });
+    o_runtime.dispatch(logcat::ToStream{logcat::StreamStartPressed{}});
+    reached =
+        reached && until([&] {
+          return logcat::StreamUpdate::isShown(o_runtime.state().stream) &&
+                 isReady(o_runtime.state(), loading);
+        });
+  }
   // Before any filter, so that one it hides is greyed out.
   if (i_options.bookmark) {
     const auto& held = o_runtime.state().log.rows.held;
@@ -137,6 +156,10 @@ int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
         rows.scroll, rows.visible, ui::TableSelection{1U, 1U}}});
     reached = until(ready);
   }
+  if (i_options.pause) {
+    o_runtime.dispatch(logcat::ToStream{logcat::StreamPausePressed{}});
+    reached = until(ready);
+  }
   if (!reached) {
     return fail({base::ERROR_CODE_UNKNOWN, "the window never became ready"});
   }
@@ -161,10 +184,25 @@ int32_t run(const Options& i_options) {
   }
 
   const auto files = Provider<ports::FileSystem>::create();
+  // A picture leaves adb and the captures alone, unless it is of a stream.
+  const bool streams = !i_options.screenshot || i_options.stream;
+  // Before the pool and the session, which use them as long as they live.
+  const auto transport = Provider<adb::Transport>::create();
+  const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
+  std::unique_ptr<ports::DeviceService> devices;
+  std::unique_ptr<ports::TempFileStore> captures;
+  if (streams) {
+    devices = Provider<ports::DeviceService>::create(*transport, *launcher);
+    captures = Provider<ports::TempFileStore>::create();
+  }
   const auto pool = Provider<platform::ThreadPool>::create();
+  if (captures) {
+    pool->post(std::make_unique<PruneTask>(*captures));
+  }
   const auto looper = std::make_shared<logcat::Looper>();
   const auto session = Provider<logcat::Session>::create(
-      logcat::Ports{*files, *pool}, looper, screen.waker());
+      logcat::Ports{*files, *pool, devices.get(), captures.get()}, looper,
+      screen.waker());
   const auto input = Provider<logcat::InputManager>::create(*looper);
   logcat::LooperThread thread(*looper, *session);
   DesktopHost host(screen);
@@ -174,6 +212,8 @@ int32_t run(const Options& i_options) {
 
   logcat::AppViewMemory memory;
   memory.top.theme = i_options.theme;
+  // The buttons are drawn in every picture, as the window has them.
+  memory.offersDevices = true;
   if (i_options.screenshot && i_options.colorTag) {
     memory.filters.selected = 1U;  // so that its buttons show
   }
@@ -233,10 +273,10 @@ int main(const int argc, const char* const argv[]) {
       return iv::desktop::run(*options);
     }
     std::fputs(
-        "usage: iv_desktop [FILE...]\n"
+        "usage: iv_desktop [--adb PATH] [FILE...]\n"
         "       iv_desktop --screenshot OUT.png [dark|light] [select] "
         "[bookmark] "
-        "[filter] [order] [--quick TEXT] [--search TEXT]\n"
+        "[filter] [order] [stream] [pause] [--quick TEXT] [--search TEXT]\n"
         "       [--color-tag TEXT] [--hide-tag TEXT] [FILE...]\n",
         stderr);
   } catch (const std::exception& error) {

@@ -90,6 +90,9 @@ class Session final : public Handler {
 
   uint64_t m_captureNumber = 0U;
   std::optional<Capture> m_capture;
+  // A stream was asked for and is what is shown, even if it could not begin. A
+  // change of filters then starts a load, which the app counts on.
+  bool m_streamed = false;
   // Threads of captures no longer shown, until each says it has ended.
   std::vector<std::unique_ptr<IngestThread>> m_ending;
   std::unique_ptr<DeviceFeed> m_deviceFeed;  // while the devices are watched

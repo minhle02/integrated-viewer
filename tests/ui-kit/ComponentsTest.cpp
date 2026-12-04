@@ -17,6 +17,7 @@
 #include "iv/ui/Checkbox.h"
 #include "iv/ui/ContextMenu.h"
 #include "iv/ui/Dialog.h"
+#include "iv/ui/Dropdown.h"
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
@@ -107,6 +108,38 @@ TEST_CASE("A button reports one click, and none while disabled") {
   disabled = true;
   screen.click(10.0F, MIDDLE);
   REQUIRE(clicks == 1U);
+}
+
+TEST_CASE("A dropdown lists its options, and reports the one chosen") {
+  constexpr std::array<DropdownOption, 3> OPTIONS = {
+      DropdownOption{.label = "one"}, DropdownOption{.label = "two"},
+      DropdownOption{.label = "three", .disabled = true}};
+  std::optional<size_t> picked;
+  uint32_t picks = 0U;
+  Screen screen([&](const Look& i_look) {
+    const auto clicked = Dropdown::draw({.options = OPTIONS}, i_look);
+    if (clicked) {
+      picked = clicked;
+      ++picks;
+    }
+  });
+  // The list starts under the button, with room above its first line.
+  const auto line = [](const float i_index) {
+    return CONTROL_HEIGHT + SPACING_2 + SPACING_4 +
+           CONTROL_HEIGHT * (i_index + 0.5F);
+  };
+  screen.click(20.0F, line(1.0F));
+  REQUIRE(picks == 0U);  // closed
+
+  screen.click(20.0F, MIDDLE);
+  screen.click(20.0F, line(2.0F));
+  REQUIRE(picks == 0U);  // disabled
+  screen.click(20.0F, line(1.0F));
+  REQUIRE(picks == 1U);
+  REQUIRE(picked.value_or(0U) == 1U);
+
+  screen.click(20.0F, line(1.0F));
+  REQUIRE(picks == 1U);  // closed again
 }
 
 TEST_CASE("A toggle button and a checkbox report their clicks") {

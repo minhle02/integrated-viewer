@@ -7,6 +7,7 @@
 #include <string>
 #include <variant>
 
+#include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/Progress.h"
 #include "iv/ui/StatusBar.h"
@@ -73,13 +74,82 @@ std::string copyNote(const CopyState& i_copy) {
                      done->lineCount == 1U ? "line" : "lines");
 }
 
+// What the stream is doing, in a word or two and a color.
+void streamPhase(const AppState& i_state, const ui::Look& i_look) {
+  const StreamState& stream = i_state.stream;
+  if (std::holds_alternative<StreamStarting>(stream.phase)) {
+    item(std::format("Opening the log of {}\u2026", stream.serial), i_look);
+    return;
+  }
+  if (const auto* const stopped = std::get_if<StreamStopped>(&stream.phase)) {
+    if (stopped->error) {
+      item(std::format("Stream stopped: {}", stopped->error->message), i_look,
+           true);
+    } else {
+      item("Stream stopped", i_look);
+    }
+    return;
+  }
+  if (i_state.log.rows.scroll.following) {
+    ui::StatusBar::dot(ui::MARK_COLOR_GREEN, i_look);
+    item(std::format("Streaming from {}", stream.serial), i_look);
+  } else {
+    ui::StatusBar::dot(ui::MARK_COLOR_YELLOW, i_look);
+    ui::StatusBar::marked("View paused, still capturing", ui::MARK_COLOR_YELLOW,
+                          i_look);
+    ImGui::SameLine(0.0F, ui::SPACING_16);
+  }
+}
+
+void streamed(const AppState& i_state, const ui::Look& i_look) {
+  const StreamState& stream = i_state.stream;
+  streamPhase(i_state, i_look);
+  if (stream.readError) {
+    item(std::format("Cannot read the capture: {}", stream.readError->message),
+         i_look, true);
+  }
+  if (std::holds_alternative<StreamStarting>(stream.phase)) {
+    return;
+  }
+  item(std::format("{} lines", Format::count(stream.lineCount)), i_look);
+  item(std::format("{} shown", Format::count(i_state.log.rows.rowCount)),
+       i_look);
+  if (std::holds_alternative<RowsSeeking>(i_state.log.rows.phase)) {
+    item("Finding your line\u2026", i_look);
+  }
+  if (StreamUpdate::isActive(stream) && i_state.log.rows.scroll.following) {
+    item("Following the newest line", i_look);
+  }
+}
+
+// With nothing open: that, and what there is to stream from.
+void nothingOpen(const StreamState& i_stream, const bool i_offersDevices,
+                 const ui::Look& i_look) {
+  if (i_offersDevices && i_stream.devicesError) {
+    item(std::format("Cannot reach the devices: {}",
+                     i_stream.devicesError->message),
+         i_look, true);
+    return;
+  }
+  item("No files open", i_look);
+  const auto ready = std::ranges::count(
+      i_stream.devices, ports::DEVICE_STATUS_READY, &ports::Device::status);
+  if (i_offersDevices && ready > 0) {
+    item(std::format("{} {} ready", ready, ready == 1 ? "device" : "devices"),
+         i_look);
+  }
+}
+
 }  // namespace
 
-void StatusLine::draw(const AppState& i_state, const ui::Look& i_look) {
+void StatusLine::draw(const AppState& i_state, const bool i_offersDevices,
+                      const ui::Look& i_look) {
   ui::StatusBar::begin("status", i_look);
   const FilesState& files = i_state.files;
-  if (files.open.empty()) {
-    item("No files open", i_look);
+  if (StreamUpdate::isShown(i_state.stream)) {
+    streamed(i_state, i_look);
+  } else if (files.open.empty()) {
+    nothingOpen(i_state.stream, i_offersDevices, i_look);
   } else {
     item(std::format("{} {}", Format::count(files.open.size()),
                      files.open.size() == 1U ? "file" : "files"),

@@ -199,6 +199,9 @@ TEST_CASE("Session shows a stream as it arrives, and keeps what arrived") {
   CHECK(changes[1].status == STREAM_STATUS_RUNNING);
   CHECK_FALSE(changes[2].error.has_value());  // it was asked to stop
   CHECK(changes[2].run == 1U);
+  for (const StreamChanged& change : changes) {
+    CHECK(change.file == "logcat-1.log");
+  }
   const Outcome outcome = outcomeOf(harness.events(), 1U);
   CHECK(outcome.errors.empty());
   CHECK(outcome.finishedCount == 1U);
@@ -374,7 +377,13 @@ TEST_CASE("Session counts a load for a stream it cannot start") {
     CHECK(changes[0].status == STREAM_STATUS_STOPPED);
     CHECK(changes[0].run == 1U);
     CHECK(changes[0].error.has_value());
+    CHECK(changes[0].file.empty());
     CHECK(outcomeOf(harness->events(), 1U).rowCounts ==
+          std::vector<uint64_t>{0U});
+
+    // The app counts a load for new filters, so there must be one.
+    harness->post(SetFilters{FilterSet{}});
+    CHECK(outcomeOf(harness->events(), 2U).rowCounts ==
           std::vector<uint64_t>{0U});
   }
 }

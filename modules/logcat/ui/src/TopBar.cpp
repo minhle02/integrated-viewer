@@ -10,6 +10,7 @@
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/ui/Format.h"
+#include "iv/logcat/ui/StreamControls.h"
 #include "iv/ui/Button.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/SegmentedControl.h"
@@ -25,6 +26,10 @@ constexpr double PAUSE = 0.5;
 
 constexpr float ID_WIDTH = 72.0F;
 constexpr float TAG_WIDTH = 160.0F;
+// Where room is short, PID, TID and tag give up width to the message.
+constexpr float NARROWEST_ID = 52.0F;
+constexpr float NARROWEST_TAG = 96.0F;
+constexpr float WANTED_MESSAGE = 160.0F;
 constexpr float NARROWEST_MESSAGE = 100.0F;
 constexpr float CASE_WIDTH = 30.0F;
 // The three themes side by side.
@@ -127,11 +132,16 @@ void quickField(const size_t i_index, const float i_width,
 void quickFields(const float i_room, const TopBarInput& i_input,
                  const ui::Look& i_look, TopBarMemory& o_memory,
                  const TopBarOutput& i_output) {
-  const float fixed = ID_WIDTH * 2.0F + TAG_WIDTH + CASE_WIDTH * 4.0F +
-                      ui::SPACING_2 * 4.0F + ui::SPACING_8 * 3.0F;
+  const float around =
+      CASE_WIDTH * 4.0F + ui::SPACING_2 * 4.0F + ui::SPACING_8 * 3.0F;
+  const float room = i_room - around;
+  // The tag gives way first, then PID and TID.
+  const float tag = std::clamp(room - ID_WIDTH * 2.0F - WANTED_MESSAGE,
+                               NARROWEST_TAG, TAG_WIDTH);
+  const float id =
+      std::clamp((room - tag - WANTED_MESSAGE) / 2.0F, NARROWEST_ID, ID_WIDTH);
   const std::array<float, 4> widths = {
-      ID_WIDTH, ID_WIDTH, TAG_WIDTH,
-      std::max(NARROWEST_MESSAGE, i_room - fixed)};
+      id, id, tag, std::max(NARROWEST_MESSAGE, room - id * 2.0F - tag)};
   for (size_t index = 0U; index < widths.size(); ++index) {
     if (index > 0U) {
       ImGui::SameLine(0.0F, ui::SPACING_8);
@@ -175,6 +185,11 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
           {.id = "open", .icon = ui::ICON_FOLDER_OPEN, .label = "Open files"},
           i_look)) {
     i_output.files.send(FilesBrowsePressed{});
+  }
+  if (i_input.offersDevices) {
+    ImGui::SameLine(0.0F, ui::SPACING_8);
+    StreamControls::draw({i_input.stream, i_input.following}, i_look,
+                         i_output.stream);
   }
   ui::Toolbar::divider(i_look);
   levels(i_input.filters, i_look, i_output.filters);

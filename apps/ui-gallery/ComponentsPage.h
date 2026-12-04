@@ -34,6 +34,7 @@ class ComponentsPage {
   void drawFiles(const ui::Look& i_look);
   void drawBookmarks(const ui::Look& i_look);
   void drawControls(const ui::Look& i_look);
+  void drawDevices(const ui::Look& i_look);
   void drawFields(const ui::Look& i_look);
   void drawStatus(const ui::Look& i_look) const;
   void drawDialog(const ui::Look& i_look);
@@ -49,6 +50,7 @@ class ComponentsPage {
   ui::MarkColor m_color = ui::MARK_COLOR_TEAL;
   std::string m_tag;
   std::string m_pattern = "(timeout";
+  size_t m_device = 0U;
   bool m_dialog = false;
   bool m_menu = false;  // asked for, and not yet opened
   std::string m_name;

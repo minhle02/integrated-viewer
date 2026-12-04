@@ -27,6 +27,8 @@ struct AppViewMemory {
   float sideWidth = 264.0F;
   float bottomHeight = 248.0F;
   float detailWidth = 440.0F;
+  // Whether this app can reach devices. Without it nothing about them is shown.
+  bool offersDevices = false;
 };
 
 // What the loop must do after a frame.

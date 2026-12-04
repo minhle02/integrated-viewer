@@ -11,6 +11,7 @@
 #include "iv/ui/Checkbox.h"
 #include "iv/ui/ContextMenu.h"
 #include "iv/ui/Dialog.h"
+#include "iv/ui/Dropdown.h"
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/ListRow.h"
@@ -252,6 +253,8 @@ void ComponentsPage::drawControls(const ui::Look& i_look) {
     m_matchCase = !m_matchCase;
   }
 
+  drawDevices(i_look);
+
   heading("Text: ordinary, dim, wrong, and in the log's font", i_look);
   ui::Text::draw({.text = "A label"}, i_look);
   ImGui::SameLine(0.0F, ui::SPACING_16);
@@ -270,6 +273,42 @@ void ComponentsPage::drawControls(const ui::Look& i_look) {
   m_color = ui::SwatchPicker::draw({.id = "color", .chosen = m_color}, i_look)
                 .value_or(m_color);
   drawFields(i_look);
+}
+
+void ComponentsPage::drawDevices(const ui::Look& i_look) {
+  heading("Dropdown, and a toggle that cannot be pressed", i_look);
+  constexpr std::array<ui::DropdownOption, 3> DEVICES = {
+      ui::DropdownOption{.label = "R5CT4021ABC"},
+      ui::DropdownOption{.label = "emulator-5554"},
+      ui::DropdownOption{.label = "HT7A1C902112",
+                         .note = "allow this computer on the device",
+                         .disabled = true}};
+  m_device = ui::Dropdown::draw({.id = "device",
+                                 .icon = ui::ICON_SMARTPHONE,
+                                 .label = DEVICES.at(m_device).label,
+                                 .options = DEVICES,
+                                 .chosen = m_device,
+                                 .monospace = true},
+                                i_look)
+                 .value_or(m_device);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  ui::Dropdown::draw({.id = "none",
+                      .icon = ui::ICON_CIRCLE_ALERT,
+                      .label = "adb not reachable",
+                      .empty = "No devices connected",
+                      .wrong = true},
+                     i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  ui::Button::draw(
+      {.id = "start", .icon = ui::ICON_PLAY, .label = "Start", .width = 72.0F},
+      i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  ui::Button::draw(
+      {.id = "stop", .icon = ui::ICON_SQUARE, .label = "Stop", .width = 72.0F},
+      i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  ui::ToggleButton::draw(
+      {.id = "pause", .label = ui::ICON_PAUSE, .disabled = true}, i_look);
 }
 
 void ComponentsPage::drawFields(const ui::Look& i_look) {
@@ -319,6 +358,11 @@ void ComponentsPage::drawMenu(const ui::Look& i_look) {
 
 void ComponentsPage::drawStatus(const ui::Look& i_look) const {
   ui::StatusBar::begin("status", i_look);
+  ui::StatusBar::dot(ui::MARK_COLOR_GREEN, i_look);
+  ui::StatusBar::text("Streaming", i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  ui::StatusBar::marked("View paused", ui::MARK_COLOR_YELLOW, i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_16);
   ui::StatusBar::text(std::format("{} files", m_files.size()), i_look);
   ImGui::SameLine(0.0F, ui::SPACING_16);
   ui::StatusBar::text("4,318 lines", i_look);

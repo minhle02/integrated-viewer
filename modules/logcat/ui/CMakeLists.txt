@@ -16,6 +16,8 @@ iv_add_module(iv_logcat_ui
     src/RowTable.cpp
     src/SearchPanel.cpp
     src/StatusLine.cpp
+    src/StreamControls.cpp
+    src/StreamPanel.cpp
     src/TopBar.cpp
   DEPS iv_logcat_app iv_ui_kit)
 # For laying out only: what is drawn comes from the kit.

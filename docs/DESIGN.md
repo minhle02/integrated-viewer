@@ -2,7 +2,7 @@
 
 How the tool meets [INTENT.md](INTENT.md). The order of work is in [ROADMAP.md](ROADMAP.md).
 
-**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Of the interface there is only a window and an empty gallery. Most of what follows about it is planned. Streaming is built in the engine and the command-line tool, not yet in the viewer ([features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md)). Section 8 says which files exist.
+**State of the code:** the engine loads log files and serves rows, and a command-line tool drives it. Of the interface there is only a window and an empty gallery. Most of what follows about it is planned. Streaming is built in the engine, the command-line tool and the desktop viewer, not yet on the web ([features/adb-streaming/DESIGN.md](features/adb-streaming/DESIGN.md)). Section 8 says which files exist.
 
 **Contents:** [1 Layers](#1-layers) · [2 Class diagrams](#2-class-diagrams) · [3 Sequence diagrams](#3-sequence-diagrams) · [4 Engine](#4-engine) · [5 App and UI](#5-app-and-ui) · [6 Bootstrap](#6-bootstrap) · [7 Ownership and errors](#7-ownership-and-errors) · [8 Files and folders](#8-files-and-folders-roles-and-responsibilities) · [9 Performance](#9-performance) · [10 Toolchain](#10-toolchain)
 
@@ -474,7 +474,7 @@ One per user action. In all of them:
 - A solid arrow is a call or a request. A dotted arrow is a reply or an event.
 - "Event" arrows are collected by `Session::drain()` after the engine wakes the UI.
 - Requests and worker results reach `Session` through its `Looper`, which is not drawn.
-- Saving is not built, and neither is the viewer's side of streaming. Their diagrams show the intent.
+- Saving is not built. Its diagram shows the intent.
 
 ### 3.1 Start the app
 
@@ -1307,6 +1307,7 @@ modules/logcat/engine/
 | `ThreadPool` | `Executor` | exists |
 | `MappedFile` | a file's bytes without copying them, such as a font's | exists, macOS only |
 | `DiskTempFileStore` | `TempFileStore` on disk, and deleting old files | exists |
+| `ExecutablePath` | the folder of the running program, which captures are written beside | exists, macOS only |
 | `SocketTransport`, `ProcessServerLauncher`, `AdbLocator` | sockets for ADB, running `adb start-server`, and finding `adb` | exists, macOS only |
 | **`modules/adb`** | the ADB protocol | |
 | `Transport.h`, `Stream.h` | the way to the server, which others implement | exists |
@@ -1322,6 +1323,7 @@ modules/logcat/engine/
 | `VirtualTable`, `TextCut` | large table, and cutting text to a width | exists |
 | `Button`, `ToggleButton`, `SegmentedControl`, `SwatchPicker`, `Checkbox`, `TextField`, `Tooltip` | controls | exists |
 | `Text` | words in a view: ordinary, dim, wrong, wrapped | exists |
+| `Dropdown` | one of several, listed under a button | exists |
 | `ListRow`, `ContextMenu`, `Dialog`, `Progress`, `EmptyState` | composite pieces | exists |
 | `Toolbar`, `StatusBar`, `SidePanel`, `Splitter` | layout | exists |
 | `src/Draw` | private: what the components are drawn from | exists |
@@ -1367,6 +1369,7 @@ modules/logcat/engine/
 | `search/` | entering a pattern, following the search, its list of results | exists |
 | `copy/` | putting selected lines on the clipboard | exists |
 | `bookmarks/` | the bookmarked lines, and which of them the filters hide | exists |
+| `stream/` | the devices, starting and stopping a stream, and following how it goes | exists |
 | **`modules/logcat/ui`** | ImGui views | |
 | `AppView` | lays out the window and keeps what is on screen only | exists |
 | `TopBar` | opening files, level buttons, the quick filter and search tabs, the theme | exists |
@@ -1375,7 +1378,7 @@ modules/logcat/engine/
 | `BookmarkPanel`, `RowMenu` | the bookmarks, and the right-click menu of a list of rows | exists |
 | `StatusLine` | what is open, how far it has got and what was copied | exists |
 | `RowTable`, `RowSource`, `Highlighter`, `Format` | a list of rows as a table, what to mark in it, and wording | exists |
-| `DevicePanel` | device selection and stream control | M4 |
+| `StreamControls`, `StreamPanel` | the device, Start, Stop and pause on the top bar, and the stream's file | exists |
 
 ### 8.4 Apps and tests
 

@@ -6,6 +6,11 @@
 #include "Draw.h"
 
 namespace iv::ui {
+namespace {
+
+constexpr float DOT = 6.0F;
+
+}  // namespace
 
 void StatusBar::begin(const char* const i_id, const Look& i_look) {
   const auto flags = static_cast<ImGuiWindowFlags>(
@@ -38,6 +43,23 @@ void StatusBar::text(const std::string_view i_text, const Look& i_look,
   if (i_wrong) {
     ImGui::PopStyleColor();
   }
+}
+
+void StatusBar::marked(const std::string_view i_text, const MarkColor i_mark,
+                       const Look& i_look) {
+  ImGui::PushStyleColor(ImGuiCol_Text, Draw::mark(i_look, i_mark));
+  ImGui::TextUnformatted(std::to_address(i_text.begin()),
+                         std::to_address(i_text.end()));
+  ImGui::PopStyleColor();
+}
+
+void StatusBar::dot(const MarkColor i_mark, const Look& i_look) {
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  const float top = at.y + (i_look.fonts.header.size - DOT) / 2.0F;
+  Draw::fill({ImVec2(at.x, top), ImVec2(at.x + DOT, top + DOT)},
+             Draw::mark(i_look, i_mark));
+  ImGui::Dummy(ImVec2(DOT, i_look.fonts.header.size));
+  ImGui::SameLine(0.0F, SPACING_4 + SPACING_2);
 }
 
 void StatusBar::end() {

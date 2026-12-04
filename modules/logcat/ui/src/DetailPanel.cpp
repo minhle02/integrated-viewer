@@ -34,7 +34,7 @@ void field(const float i_at, const Field& i_field, const ui::Look& i_look) {
 }  // namespace
 
 void DetailPanel::draw(const LogState& i_log,
-                       const std::vector<std::filesystem::path>& i_files,
+                       const std::span<const std::filesystem::path> i_files,
                        const ui::Look& i_look) {
   if (!i_log.detail) {
     ui::SidePanel::header("Selected line", i_look);

@@ -1,6 +1,6 @@
 # Streaming logs over ADB: design
 
-**State: steps 1 to 3 are built (2026-12-04), awaiting review. Steps 4 to 6 are not.** Requirements are INTENT.md 5.5, and this is ROADMAP M4, plus streaming in the web build, which no milestone covers yet.
+**State: steps 1 to 4 are built (2026-12-04), awaiting review. Steps 5 and 6 are not.** Requirements are INTENT.md 5.5, and this is ROADMAP M4, plus streaming in the web build, which no milestone covers yet.
 
 **Contents:** [1 Philosophy](#1-philosophy) · [2 Decisions](#2-decisions) · [3 Layers](#3-layers) · [4 Class diagrams](#4-class-diagrams) · [5 ADB and transports](#5-adb-client-and-transports) · [6 Web](#6-web) · [7 Capture and engine](#7-capture-and-engine) · [8 Sequences](#8-sequence-diagrams) · [9 App](#9-app-states-messages-views-update) · [10 Steps](#10-steps) · [11 Open](#11-open)
 
@@ -566,46 +566,61 @@ A stopped stream is not resumed by itself. Streams do not survive a lost PacketM
 
 ## 9. App: states, messages, views, update
 
-A new panel, `stream`, in `logcat/app`. It is the same on desktop and web.
+A feature, `stream`, in `logcat/app`. It is the same on desktop and web. The layout is boards 10 to 15 of the [mock](https://claude.ai/artifact/DRfuzRFkAy6XycWeJwDzZf).
 
 ```
 state StreamState:
   devices: list of Device
-  listError: optional error
-  serial: optional string          // chosen
-  status: IDLE | STARTING | RUNNING | STOPPED
-  error: optional error
-  captureRun: number              // the run the capture began in
+  devicesError: optional error
+  chosen: optional string          // the device picked
+  phase: None | Starting | Running | Stopped(optional error)
+  serial, file, run, lineCount, readError     // of the stream shown
 
 message StreamMsg:
-  DevicesListed(list, error) | DeviceChosen(serial) | StartPressed
-  | StopPressed | RetryPressed | PausePressed | ResumePressed
-  | StreamChanged(run, status, error)
+  // the user
+  DeviceChosen(serial) | StartPressed | StopPressed | RetryPressed
+  | PausePressed | ResumePressed
+  // the parent
+  | Began(run) | Closed | Reloading
+  // the engine
+  | DevicesListed(list) | Reported(change) | Counted(lines) | ReadFailed(error)
 
-view topBar(state):
-  deviceChooser(state.devices, state.serial)      // offline and unauthorized greyed out
-  if state.status in {STARTING, RUNNING}:
-    button "Stop"   -> StopPressed
-    button following ? "Pause" : "Resume"
-  else:
-    button "Start", enabled if the chosen device is ready -> StartPressed
-  if state.listError: text, button "Retry"
+view topBar(state, following):
+  chooser(state.devices, state.chosen)   // what is not ready is greyed out, with why
+  if Starting or Running: "Stop"
+  else if devicesError:   "Retry", and the chooser says "adb not reachable"
+  else:                   "Start", enabled if the chosen device is ready
+  pause toggle, on while Running and not following
 
-view statusLine(state): status, device, error
+view sidePanel:  if a stream is shown, its file, instead of the open files
+view statusLine: phase, lines, shown, and following or "View paused, still capturing"
+view log:        while a stream has no row: what it is waiting for
 
 update(state, msg):
-  DevicesListed:  keep them; choose the only one if none is chosen
-  DeviceChosen:   serial = it
-  StartPressed:   status = STARTING; run += 1; captureRun = run
-                  -> PostRequest(StartStream{serial}, startsLoad)
-                  -> out: new log (rows, selection, search, bookmarks cleared; follow)
-  StopPressed:    -> PostRequest(StopStream)
-  RetryPressed:   -> PostRequest(RetryDevices)
-  Pause/Resume:   -> out: following off / on, to the log panel
-  StreamChanged:  ignore if msg.run != captureRun; status, error = msg's
+  DevicesListed:  keep the chosen one while listed; else pick the only ready one
+  StartPressed:   -> out: StartWanted(chosen)
+  Reported:       ignore unless msg.run == state.run
+  Pause/Resume:   -> out: FollowWanted(false | true)
+
+parent, on StartWanted:
+  new load (run += 1); files give way; rows and bookmarks cleared; follow
+  stream.Began(run); post StartStream(serial)
+parent, on opening or closing files: stream.Closed
+parent, on engine events: DeviceList and StreamChanged go to the stream;
+  LoadProgress and EngineError go to the stream if one is shown, else to files
 ```
 
-A filter change starts a new run but not a new capture, so these events are matched by `captureRun`, not by the newest run.
+- A filter change starts a new run but not a new capture, so `StreamChanged` is matched by the run the stream began with.
+- Pausing is the log's `following`, so scrolling up or clicking a line pauses too.
+- The app counts a load for new filters whenever a stream is shown. So the engine starts one then, even for a stream that could not begin.
+- `StreamChanged` carries the file's path, which the side panel and the selected line show.
+
+**Views and wiring:**
+
+- `StreamControls` and `StreamPanel` in `logcat/ui`. The UI kit gained `Dropdown`.
+- With the stream controls on the bar, PID, TID and tag fields give up width so that the message field keeps room.
+- Only an app that can reach devices shows any of it (`AppViewMemory::offersDevices`): the desktop app does, the web app not yet.
+- `apps/desktop` deletes old captures at start on its pool (`PruneTask`), takes `--adb PATH`, and honours adb's `ANDROID_ADB_SERVER_PORT`.
 
 ## 10. Steps
 
@@ -614,12 +629,12 @@ A filter change starts a new run but not a new capture, so these events are matc
 | 1 | `iv_adb`: `Handshake`, `DeviceListDecoder` | bytes split at every position, `FAIL`, cut-off and invalid replies |
 | 2 | `SocketTransport`, launcher, `AdbDeviceService`, `devices` and `logcat` in `iv_cli` | a scripted fake transport, then your device |
 | 3 | `TempFile`, `DiskTempFileStore`, `LineAssembler`, `IngestThread`, `CaptureReader`, a growing `Run` | a fake device replaying generated logs: captured bytes equal sent bytes; only captures over 3 days old deleted, and nothing else; filter change under TSan |
-| 4 | The `stream` panel and its views, after a layout mock | update tests, then by hand |
+| 4 | The `stream` feature and its views, after a layout mock | update tests, then by hand |
 | 5 | Host site: the ported tunnel, `host.js`, the Vite proxy | the ported specs; `host:version` from the browser console against your backend |
 | 6 | Viewer on the web: `BrowserTransport`, `OpfsTempFileStore` | under Node with a fake `ivAdbHost`; OPFS and the whole path in Chrome |
 
-- Steps 1 to 3 are built. A quiet device sent about 20 lines a second, which says nothing about the rate under load (INTENT.md 7, question 1, still open).
-- No app makes captures yet, and none deletes old ones: step 4 wires the store into the desktop viewer, with `removeOlderThan` at start.
+- Steps 1 to 4 are built. A quiet device sent about 20 lines a second, which says nothing about the rate under load (INTENT.md 7, question 1, still open).
+- The desktop viewer streamed from a real device on 2026-12-04. Unplugging, a restarted server, a long capture and a busy device are items 24 to 34 of the [checklist](../desktop/CHECKLIST.md).
 - Step 5 does not depend on steps 1 to 4, and can come earlier.
 - Saving stays in M5. Windows sockets and process start come with task 3.8.
 

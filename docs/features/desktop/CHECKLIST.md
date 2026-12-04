@@ -34,3 +34,22 @@ build/macos-release/apps/desktop/iv_desktop
 | 21 | Select several lines, right-click inside them | **Copy N lines** only; it copies them | |
 | 22 | Bookmark lines from the log and the search results, then click each | the log jumps to the line and selects it | |
 | 23 | Filter some bookmarked lines out, then clear the filter | their bookmarks grey out and do nothing, then come back; **×** removes one | |
+
+## Streaming over ADB
+
+Items 24 to 34 need a device with USB debugging on. The layout is boards 10 to 15 of the [mock](https://claude.ai/artifact/DRfuzRFkAy6XycWeJwDzZf).
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 24 | Run `adb kill-server`, then start the app | the window appears at once, and the device soon after | |
+| 25 | Start the app with `--adb /nowhere` while no server runs | **adb not reachable**, with the reason on the status line; **Retry** tries again | |
+| 26 | Plug in a second device, and one that has not allowed this computer | the list shows all, and says why one cannot be picked | |
+| 27 | Press **Start** | new lines appear and are followed; a `logcat-<number>.log` grows in `temp-live-run`, beside the program | |
+| 28 | Scroll up, or press pause; then press it again | the view freezes while the line count grows; then it follows again | |
+| 29 | Filter, search, bookmark and copy while streaming | they work as on files; new filters read the stream again from its start | |
+| 30 | Press **Stop**, then **Start** | the lines stay after Stop; Start begins an empty log and a new file | |
+| 31 | Unplug the device while streaming | **Stream stopped**, with the reason; what arrived stays | |
+| 32 | Open files after, or while, streaming | the files replace the stream, and its file stays in `temp-live-run` | |
+| 33 | Set a capture's date back 4 days with `touch -t`, then restart | it is deleted; newer captures and other files stay | |
+| 34 | Stream a busy device for 10 minutes | no lines lost against `adb logcat`, and memory stays under 500 MB in Activity Monitor | |
+

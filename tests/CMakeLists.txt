@@ -103,6 +103,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
     logcat/app/SearchUpdateTest.cpp
+    logcat/app/StreamUpdateTest.cpp
   DEPS iv_logcat_app)
 
 iv_add_test(iv_logcat_ui_tests
@@ -115,6 +116,9 @@ iv_add_test(iv_desktop_ui_tests
   DEPS iv_logcat_ui iv_ui_kit iv_platform iv_imgui)
 target_compile_definitions(iv_desktop_ui_tests
   PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+# The fake devices that the engine's tests use.
+target_include_directories(iv_desktop_ui_tests
+  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 
 iv_add_test(iv_ui_table_tests
   SOURCES

@@ -13,6 +13,7 @@ namespace iv::desktop {
 // What the command line asks for.
 struct Options {
   std::vector<std::filesystem::path> files;  // to open at the start
+  std::optional<std::filesystem::path> adb;  // the adb program to use
   // Where to save one picture of the window, drawn hidden, then quit. The rest
   // sets up what it shows.
   std::optional<std::filesystem::path> screenshot;
@@ -25,14 +26,16 @@ struct Options {
   bool bookmark = false;                // the first two lines bookmarked
   bool filterDialog = false;            // the dialog for a new filter, open
   bool order = false;                   // the files chosen, not opened yet
+  bool stream = false;                  // a stream from the device picked
+  bool pause = false;                   // that stream's view paused
 };
 
 class OptionsParser {
  public:
   // Files; or --screenshot and a file for the picture, then any of dark, light,
-  // select, bookmark, filter, order, --quick TEXT, --search TEXT, --color-tag
-  // TEXT,
-  // --hide-tag TEXT and files. Nothing if the words make no sense.
+  // select, bookmark, filter, order, stream, pause, --quick TEXT, --search
+  // TEXT, --color-tag TEXT, --hide-tag TEXT and files. --adb PATH may be given
+  // either way. Nothing if the words make no sense.
   static std::optional<Options> parse(
       const std::span<const char* const> i_arguments);
 };

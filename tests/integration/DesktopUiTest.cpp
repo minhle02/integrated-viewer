@@ -20,9 +20,11 @@
 #include <variant>
 #include <vector>
 
+#include "FakeDevices.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/engine/InputManager.h"
 #include "iv/logcat/engine/LooperThread.h"
 #include "iv/logcat/engine/RowText.h"
@@ -45,6 +47,12 @@ struct Point {
 
 // The top bar.
 constexpr Point OPEN_FILES{56.0F, 20.0F};
+// With devices offered: the chooser, its second line, Start or Stop or Retry,
+// and pausing the view.
+constexpr Point DEVICE{192.0F, 20.0F};
+constexpr Point SECOND_DEVICE{192.0F, 74.0F};
+constexpr Point STREAM_ACTION{315.0F, 20.0F};
+constexpr Point PAUSE{374.0F, 20.0F};
 constexpr Point LEVEL_W{233.0F, 20.0F};
 constexpr Point SEARCH_TAB{486.0F, 20.0F};
 constexpr Point TAG_FIELD{832.0F, 20.0F};
@@ -137,9 +145,17 @@ class Fonts {
   std::vector<std::unique_ptr<platform::MappedFile>> m_files;
 };
 
+// Whether an app under test offers devices, as the desktop app does.
+enum Devices : uint8_t {
+  DEVICES_NONE = 0,
+  DEVICES_OFFERED,
+  DEVICES_MAX,
+};
+
 class Viewer {
  public:
-  Viewer() {
+  explicit Viewer(const Devices i_devices = DEVICES_NONE) {
+    m_memory.offersDevices = i_devices == DEVICES_OFFERED;
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -270,6 +286,8 @@ class Viewer {
     return m_wakes - before;
   }
 
+  FakeDeviceService& devices() { return m_devices; }
+  MemoryTempFileStore& captures() { return m_captures; }
   const AppState& state() const { return m_runtime.state(); }
   const std::string& clipboard() const { return m_desk.clipboard(); }
 
@@ -278,8 +296,11 @@ class Viewer {
   ui::Look m_look;
   platform::StdFileSystem m_files;
   platform::ThreadPool m_pool{4U};
+  FakeDeviceService m_devices;
+  MemoryTempFileStore m_captures;
   std::shared_ptr<Looper> m_looper = std::make_shared<Looper>();
-  Session m_session{Ports{m_files, m_pool}, m_looper, SessionSettings{}, [] {}};
+  Session m_session{Ports{m_files, m_pool, &m_devices, &m_captures}, m_looper,
+                    SessionSettings{}, [] {}};
   InputManager m_input{*m_looper};
   LooperThread m_thread{*m_looper, m_session};
   Desk m_desk;
@@ -549,6 +570,95 @@ TEST_CASE("UI: a list of a few rows, or none, settles too") {
   REQUIRE(
       std::holds_alternative<FiltersRejected>(viewer.state().filters.phase));
   REQUIRE(viewer.wakesWhileIdle() == 0U);
+}
+
+// The rows of the stream, loaded and drawn.
+bool streams(Viewer& o_viewer, const uint64_t i_rows) {
+  return o_viewer.until([i_rows](const AppState& i_state) {
+    return i_state.log.rows.rowCount == i_rows &&
+           !i_state.log.rows.held.empty() && !i_state.log.rows.pending;
+  });
+}
+
+std::string streamedLines(const uint32_t i_count) {
+  std::string text;
+  for (uint32_t line = 0U; line < i_count; ++line) {
+    text += written(line) + "\n";
+  }
+  return text;
+}
+
+TEST_CASE("UI: a device is picked, streamed from, paused and stopped") {
+  Viewer viewer(DEVICES_OFFERED);
+  viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY},
+                          {"xyz", ports::DEVICE_STATUS_READY}},
+                         std::nullopt});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.stream.devices.size() == 2U;
+  }));
+  // Of two, none is picked, and so nothing can start.
+  viewer.click(STREAM_ACTION);
+  REQUIRE_FALSE(StreamUpdate::isShown(viewer.state().stream));
+  viewer.click(DEVICE);
+  viewer.click(SECOND_DEVICE);
+  REQUIRE(viewer.state().stream.chosen == "xyz");
+
+  const auto device = viewer.devices().addLog();
+  viewer.click(STREAM_ACTION);
+  REQUIRE(StreamUpdate::isActive(viewer.state().stream));
+  device->send(streamedLines(200U));
+  REQUIRE(streams(viewer, 200U));
+  CHECK(viewer.state().stream.serial == "xyz");
+  CHECK(viewer.state().log.rows.scroll.following);
+
+  viewer.click(PAUSE);
+  CHECK_FALSE(viewer.state().log.rows.scroll.following);
+  CHECK(StreamUpdate::isActive(viewer.state().stream));
+  viewer.click(PAUSE);
+  CHECK(viewer.state().log.rows.scroll.following);
+
+  viewer.click(STREAM_ACTION);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<StreamStopped>(i_state.stream.phase);
+  }));
+  CHECK(viewer.state().log.rows.rowCount == 200U);
+  CHECK(viewer.captures().content("logcat-1.log") == streamedLines(200U));
+  CHECK(viewer.wakesWhileIdle() == 0U);
+}
+
+TEST_CASE("UI: devices that cannot be reached can be tried again") {
+  Viewer viewer(DEVICES_OFFERED);
+  viewer.devices().tell(
+      {{}, base::Error{base::ERROR_CODE_IO, "adb was not found"}});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.stream.devicesError.has_value();
+  }));
+
+  viewer.click(STREAM_ACTION);
+
+  CHECK(viewer.until([&viewer](const AppState&) {
+    return viewer.devices().retryCount() == 1U;
+  }));
+}
+
+TEST_CASE("UI: opening files takes the place of a stream") {
+  const Log log;
+  Viewer viewer(DEVICES_OFFERED);
+  viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return StreamUpdate::canStart(i_state.stream);
+  }));
+  const auto device = viewer.devices().addLog();
+  viewer.click(STREAM_ACTION);
+  device->send(streamedLines(10U));
+  REQUIRE(streams(viewer, 10U));
+
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+
+  CHECK_FALSE(StreamUpdate::isShown(viewer.state().stream));
+  CHECK(viewer.until(
+      [&device](const AppState&) { return device->isCancelled(); }));
 }
 
 }  // namespace

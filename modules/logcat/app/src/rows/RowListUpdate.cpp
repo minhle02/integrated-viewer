@@ -289,6 +289,16 @@ void on(const RowsClear&, RowListState& o_state, Outs&) {
   o_state.lastTicket = lastTicket;
 }
 
+void on(const RowsFollow& i_msg, RowListState& o_state, Outs& o_out) {
+  // Following gives up a line being sought. Pausing leaves it be.
+  if (const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase);
+      sought != nullptr && i_msg.following) {
+    abandon(RowsSeeking{*sought}, o_state);
+  }
+  o_state.scroll.following = i_msg.following;
+  want(o_state, o_out);
+}
+
 }  // namespace
 
 mvu::Step<RowListState, RowListOut> RowListUpdate::apply(

@@ -12,6 +12,7 @@ endif()
 # A browser has no sockets and runs no programs.
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE
+    src/ExecutablePathPosix.cpp
     src/ProcessServerLauncherPosix.cpp
     src/SocketTransportPosix.cpp)
 endif()

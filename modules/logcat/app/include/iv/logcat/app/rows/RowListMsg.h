@@ -41,9 +41,14 @@ struct RowsCopyPressed {
 };
 // These rows are gone: other files, or none.
 struct RowsClear {};
+// Follow the newest row, or stay where the view is, as the user asks with a
+// button.
+struct RowsFollow {
+  bool following = false;
+};
 
 using RowListMsg =
     std::variant<RowsReported, RowsCounted, RowsArrived, RowsReload, RowsReveal,
-                 RowsCopyPressed, RowsClear>;
+                 RowsCopyPressed, RowsClear, RowsFollow>;
 
 }  // namespace iv::logcat
