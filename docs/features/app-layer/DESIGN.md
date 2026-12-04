@@ -151,7 +151,7 @@ sequenceDiagram
     end
 ```
 
-A view that follows the newest line works the same way: the count grows, the table reports a new visible range, and the tail is fetched.
+A view that follows the newest line goes the other way round, so that it never shows placeholders for rows just added: the tail is fetched first, and the list takes the new count only when those rows arrive. One such fetch is on its way at a time.
 
 ### 3.4 Changing a filter
 
@@ -465,7 +465,8 @@ RowListUpdate::apply(state, msg):
                    is not stale: phase = Showing
                  take scroll, visible, selection; clear jumpTo
                  want(state)
-  RowsCounted    if Showing: take the count; want(state)
+  RowsCounted    if Showing: take the count, or while following keep it
+                   as `ahead`; want(state)
                  if Seeking: note it, and show it unless the rows are stale
   RowsReload     if there are rows and not following:
                    drop the held rows, keep count and scroll
@@ -476,6 +477,8 @@ RowListUpdate::apply(state, msg):
                  phase = Seeking(line, REVEAL); out RowsWanted(line)
   RowsArrived    if Showing: hold the rows, unless those held fill the screen
                    and these do not
+                   if following and these fill a screen further on: hold them,
+                   and take the count up to the last of them
                    if fewer came than were asked for: stop, the next move asks
                    want(state)
                  if Seeking and the ticket is the seek's:
@@ -490,6 +493,8 @@ want(state):
   if Seeking: return
   if the rows in view are not held:
     if not pending either: out RowsWanted(view)
+  else if there is an `ahead`:
+    if nothing is pending: out RowsWanted(the rows ending at `ahead`)
   else if half a screen on each side is neither held nor pending:
     out RowsWanted(view and a screen on each side)
 ```

@@ -21,6 +21,10 @@ using Outs = std::vector<RowListOut>;
 // or its rows would be asked for again and again.
 constexpr uint64_t TALLEST_VIEW = 3000U;
 
+// The fewest rows asked for at a new end while following. A list shorter than
+// the screen does not say how tall the screen is.
+constexpr uint64_t FEWEST_AT_END = 128U;
+
 // Less than this, in rows, is rounding and not the user scrolling.
 constexpr double STILL = 0.01;
 
@@ -81,6 +85,13 @@ void forgetRows(RowListState& o_state) {
   o_state.pending.reset();
   o_state.selection.reset();
   o_state.jumpTo.reset();
+  o_state.ahead.reset();
+}
+
+// Counts every row heard of, whether or not it is here to be drawn.
+void catchUp(RowListState& o_state) {
+  o_state.rowCount = o_state.ahead.value_or(o_state.rowCount);
+  o_state.ahead.reset();
 }
 
 // The rows in view that there are.
@@ -88,6 +99,11 @@ ui::RowRange inView(const RowListState& i_state) {
   ui::RowRange view = within(i_state.visible, i_state.rowCount);
   view.count = std::min(view.count, TALLEST_VIEW);
   return view;
+}
+
+// Whether there are rows on screen that must follow the end of the list.
+bool isFollowing(const RowListState& i_state) {
+  return i_state.scroll.following && inView(i_state).count > 0U;
 }
 
 // Asks for what is missing, if it has not been asked for already.
@@ -102,6 +118,16 @@ void want(RowListState& o_state, Outs& o_out) {
       ask(view, o_state, o_out);
     }
     return;  // nothing more until the screen is filled
+  }
+  if (o_state.ahead) {
+    // One at a time: a newer fetch would take the place of the one on its way,
+    // and with rows coming fast none would ever be the newest.
+    if (!o_state.pending) {
+      const uint64_t count =
+          std::min(*o_state.ahead, std::max(view.count * 2U, FEWEST_AT_END));
+      ask({*o_state.ahead - count, count}, o_state, o_out);
+    }
+    return;
   }
   const ui::RowRange near = around(view, view.count / 2U, o_state.rowCount);
   if (!covers(heldRows(o_state), near) && !isAsked(o_state, near)) {
@@ -153,6 +179,9 @@ void on(const RowsReported& i_msg, RowListState& o_state, Outs& o_out) {
   o_state.scroll = i_msg.scroll;
   o_state.visible = i_msg.visible;
   o_state.selection = i_msg.selection;
+  if (!o_state.scroll.following) {
+    catchUp(o_state);
+  }
   want(o_state, o_out);
 }
 
@@ -164,7 +193,12 @@ void on(const RowsCounted& i_msg, RowListState& o_state, Outs& o_out) {
     }
     return;
   }
-  o_state.rowCount = i_msg.rowCount;
+  if (isFollowing(o_state) && i_msg.rowCount > o_state.rowCount) {
+    o_state.ahead = i_msg.rowCount;
+  } else {
+    o_state.rowCount = i_msg.rowCount;
+    o_state.ahead.reset();
+  }
   want(o_state, o_out);
 }
 
@@ -213,20 +247,41 @@ void on(const RowsArrived& i_msg, RowListState& o_state, Outs& o_out) {
     answered = std::exchange(o_state.pending, std::nullopt);
   }
   // The answer can be ahead of the news of the count.
-  o_state.rowCount = std::max(o_state.rowCount, i_msg.rowCount);
+  const uint64_t newest =
+      std::max(o_state.ahead.value_or(o_state.rowCount), i_msg.rowCount);
+  const bool follows = isFollowing(o_state);
+  if (!follows) {
+    o_state.rowCount = newest;
+    o_state.ahead.reset();
+  }
 
   // An older answer must not take the place of rows that fill the screen.
   const ui::RowRange view = inView(o_state);
   const ui::RowRange arrived{i_msg.firstRow, i_msg.rows.size()};
+  const uint64_t end = arrived.first + arrived.count;
+  // Following, rows further on that fill the screen move the end to theirs.
+  const bool onward =
+      follows && end > o_state.rowCount && arrived.count >= view.count;
   if (view.count == 0U || !covers(heldRows(o_state), view) ||
-      covers(arrived, view)) {
+      covers(arrived, view) || onward) {
     o_state.firstHeld = i_msg.firstRow;
     o_state.held = i_msg.rows;
+  }
+  if (follows) {
+    if (onward) {
+      o_state.rowCount = end;
+      // Where the table will put the view, so that no row left behind is asked
+      // for.
+      o_state.visible.first = end - std::min<uint64_t>(view.count, end);
+    }
+    o_state.ahead =
+        newest > o_state.rowCount ? std::optional(newest) : std::nullopt;
   }
 
   // Fewer rows than asked for means they could not be read. Asking again at
   // once would go on for ever, so the next move or new count asks.
   if (answered && !covers(arrived, within(answered->rows, i_msg.rowCount))) {
+    catchUp(o_state);  // the end is not held back for rows that will not come
     return;
   }
   want(o_state, o_out);
@@ -272,6 +327,10 @@ void on(const RowsReveal& i_msg, RowListState& o_state, Outs& o_out) {
   }
   // Rows arriving must not move the view while the line is sought.
   o_state.scroll.following = false;
+  if (!stale) {
+    catchUp(o_state);
+    rowCount = o_state.rowCount;
+  }
   seek(i_msg.line, SEEK_PURPOSE_REVEAL, stale, rowCount, o_state, o_out);
 }
 
@@ -296,6 +355,9 @@ void on(const RowsFollow& i_msg, RowListState& o_state, Outs& o_out) {
     abandon(RowsSeeking{*sought}, o_state);
   }
   o_state.scroll.following = i_msg.following;
+  if (!i_msg.following) {
+    catchUp(o_state);
+  }
   want(o_state, o_out);
 }
 

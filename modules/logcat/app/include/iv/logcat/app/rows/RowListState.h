@@ -42,6 +42,9 @@ using RowsPhase = std::variant<RowsShowing, RowsSeeking>;
 // it, and the few rows held to draw. The log and the search results are two.
 struct RowListState {
   uint64_t rowCount = 0U;  // all rows there are, held or not
+  // A higher count heard while following. rowCount takes it once the rows at
+  // that end are here, so that the table is never moved to rows it cannot draw.
+  std::optional<uint64_t> ahead;
   ui::ScrollState scroll;
   std::optional<ui::TableSelection> selection;
   // The selected lines seen so far, by row. See SelectedLines.

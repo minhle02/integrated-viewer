@@ -448,5 +448,78 @@ TEST_CASE("Nothing is copied while the rows are being read again") {
   REQUIRE(!apply(state, RowsCopyPressed{{500U, 3U}}).has_value());
 }
 
+// What the table reports while it follows a list of i_rowCount rows.
+RowsReported tailOf(const uint64_t i_rowCount) {
+  const uint64_t first = i_rowCount - SCREEN;
+  return {{{first, 0.0}, true}, {first, SCREEN}, std::nullopt};
+}
+
+// A list followed at its end, with the rows there held.
+RowListState following() {
+  RowListState state;
+  apply(state, RowsFollow{true});
+  apply(state, RowsCounted{1000U});
+  const RowsWanted screen = asks(state, tailOf(1000U));
+  const RowsWanted margin = asks(
+      state, rowsFrom(screen.ticket, {rowOf(screen), screen.count}, 1000U));
+  apply(state, rowsFrom(margin.ticket, {rowOf(margin), margin.count}, 1000U));
+  return state;
+}
+
+// Whether every row the following table would draw is held.
+bool showsTail(const RowListState& i_state) {
+  for (uint64_t row = i_state.rowCount - SCREEN; row < i_state.rowCount;
+       ++row) {
+    if (!shows(i_state, row)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+TEST_CASE("While following, the list grows only once its new end has arrived") {
+  RowListState state = following();
+  // Far more than a screen is added between one answer and the next.
+  const RowsWanted tail = asks(state, RowsCounted{50'000U});
+  CHECK(state.rowCount == 1000U);
+  CHECK(showsTail(state));
+  CHECK(rowOf(tail) + tail.count == 50'000U);
+  // Later counts do not take the place of the fetch on its way.
+  CHECK(!apply(state, RowsCounted{90'000U}).has_value());
+  CHECK(state.rowCount == 1000U);
+
+  const RowsWanted next =
+      asks(state, rowsFrom(tail.ticket, {rowOf(tail), tail.count}, 90'000U));
+  CHECK(state.rowCount == 50'000U);
+  CHECK(showsTail(state));
+  CHECK(rowOf(next) + next.count == 90'000U);
+  // The table moving to the new end asks for nothing else.
+  CHECK(!apply(state, tailOf(50'000U)).has_value());
+
+  apply(state, rowsFrom(next.ticket, {rowOf(next), next.count}, 90'000U));
+  CHECK(state.rowCount == 90'000U);
+  CHECK(showsTail(state));
+}
+
+TEST_CASE("Leaving the end shows every row there is") {
+  RowListState state = following();
+  asks(state, RowsCounted{50'000U});
+  apply(state, at(900U));
+  CHECK(state.rowCount == 50'000U);
+
+  state = following();
+  asks(state, RowsCounted{50'000U});
+  apply(state, RowsFollow{false});
+  CHECK(state.rowCount == 50'000U);
+}
+
+TEST_CASE("A new end that cannot be read is counted all the same") {
+  RowListState state = following();
+  const RowsWanted tail = asks(state, RowsCounted{50'000U});
+  CHECK(!apply(state, rowsFrom(tail.ticket, {rowOf(tail), 0U}, 50'000U))
+             .has_value());
+  CHECK(state.rowCount == 50'000U);
+}
+
 }  // namespace
 }  // namespace iv::logcat
