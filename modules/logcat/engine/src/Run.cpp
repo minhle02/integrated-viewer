@@ -26,8 +26,7 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
       m_filters(std::move(i_filters)),
       m_capture(i_capture),
       m_fileCount(static_cast<uint32_t>(m_paths.size())),
-      m_view(m_fileCount,
-             std::make_unique<RowReader>(i_ports.files, m_paths, m_filters)),
+      m_view(m_fileCount, std::make_unique<RowReader>(i_ports.files, m_paths)),
       m_fileStarts(m_fileCount) {
   assert(i_settings.bufferCount > 0U);
   if (m_capture) {
@@ -42,8 +41,8 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
                                                i_settings.blockSize);
   }
   m_search = std::make_shared<Search>(
-      SearchPlan{m_number, m_searchNumber, nullptr, {}, m_filters, {}, {}},
-      m_ports, m_looper, *m_events, m_bufferCount);
+      SearchPlan{m_number, m_searchNumber, nullptr, {}, {}, {}}, m_ports,
+      m_looper, *m_events, m_bufferCount);
 }
 
 void Run::start() {
@@ -90,13 +89,12 @@ void Run::fetch(const FetchRows& i_request) {
 void Run::search(const TextMatch& i_pattern) {
   replaceSearch(SearchPlan{m_number, ++m_searchNumber,
                            std::make_shared<const TextMatch>(i_pattern),
-                           m_paths, m_filters, m_view.blocks(), m_fileStarts});
+                           m_paths, m_view.blocks(), m_fileStarts});
   m_search->start();
 }
 
 void Run::clearSearch() {
-  replaceSearch(
-      SearchPlan{m_number, ++m_searchNumber, nullptr, {}, m_filters, {}, {}});
+  replaceSearch(SearchPlan{m_number, ++m_searchNumber, nullptr, {}, {}, {}});
   // So that the app can drop what it still gets of the earlier one.
   m_events->publish(SearchProgress{m_number, m_searchNumber, 0U, 0U, 0U});
 }

@@ -2,10 +2,8 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "iv/logcat/api/LineId.h"
-#include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/LogLine.h"
 
 namespace iv::logcat {
@@ -29,8 +27,6 @@ struct Row {
   TextRange message;
   LogLevel level = LOG_LEVEL_UNKNOWN;
   uint64_t lineNumber = 0U;  // among the lines of all files, from 0
-  // The color and positive filters that match, in the order of the set.
-  std::vector<FilterId> matchingFilters;
 };
 
 }  // namespace iv::logcat

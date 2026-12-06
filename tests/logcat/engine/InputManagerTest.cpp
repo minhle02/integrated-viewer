@@ -138,6 +138,26 @@ TEST_CASE("InputManager counts a pid or tid pattern as a condition") {
   CHECK(waitingIn(looper).size() == 1U);
 }
 
+TEST_CASE("InputManager rejects a set with a color filter, on or off") {
+  Looper looper;
+  InputManager input(looper);
+  Filter color = filterOn(5U, "a");
+  color.kind = FILTER_KIND_COLOR;
+  Filter off = color;
+  off.id = 6U;
+  off.enabled = false;
+
+  const auto on = input.post(SetFilters{{{filterOn(1U, "a"), color}, {}}});
+  const auto disabled = input.post(SetFilters{{{off}, {}}});
+
+  REQUIRE_FALSE(on.has_value());
+  CHECK(on.error().filterId == std::optional<FilterId>(5U));
+  CHECK(on.error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
+  REQUIRE_FALSE(disabled.has_value());
+  CHECK(disabled.error().filterId == std::optional<FilterId>(6U));
+  CHECK(waitingIn(looper).empty());
+}
+
 TEST_CASE("InputManager rejects a wrong filter set and names the filter") {
   Looper looper;
   InputManager input(looper);

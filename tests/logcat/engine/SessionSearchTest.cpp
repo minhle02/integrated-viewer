@@ -311,17 +311,14 @@ TEST_CASE("Session has no results without a search, or with nothing open") {
   checkSearch(harness, {0U, 1U}, 0U, {});
 }
 
-TEST_CASE("Session searches only the rows shown, and says what matches them") {
+TEST_CASE("Session searches only the rows shown") {
   ThreeFiles data;
   ManualExecutor executor;
   SessionHarness harness(data.files(), executor);
   Predicate fives;
   fives.message = TextMatch{"[05]$", false};
-  Predicate last;
-  last.message = TextMatch{"^last", false};
-  harness.setFilters(FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, fives},
-                                Filter{2U, FILTER_KIND_COLOR, true, last}},
-                               {}});
+  harness.setFilters(
+      FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, fives}}, {}});
   harness.open(ThreeFiles::paths());
   harness.runToEnd();
 
@@ -336,12 +333,6 @@ TEST_CASE("Session searches only the rows shown, and says what matches them") {
         return i_line.find(" 1") != std::string::npos;
       });
   checkSearch(harness, {1U, 1U}, shown.size(), hits);
-  const ResultsReady results = everyResult(harness, {1U, 1U});
-  for (const Row& row : results.rows) {
-    CHECK(row.matchingFilters == (row.id.segment == 2U
-                                      ? std::vector<FilterId>{2U}
-                                      : std::vector<FilterId>{}));
-  }
 
   // Filters that hide everything leave a search nothing to do.
   Predicate all;

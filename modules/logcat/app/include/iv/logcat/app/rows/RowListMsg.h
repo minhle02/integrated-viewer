@@ -7,6 +7,7 @@
 
 #include "iv/logcat/api/LineId.h"
 #include "iv/logcat/api/Row.h"
+#include "iv/logcat/core/Filter.h"
 #include "iv/ui/TableTypes.h"
 
 namespace iv::logcat {
@@ -28,6 +29,13 @@ struct RowsArrived {
   uint64_t rowCount = 0U;  // all rows there were
   std::vector<Row> rows;
   std::optional<uint64_t> anchorRow = std::nullopt;  // of a line asked for
+  // One per row. A row without any is marked by no filter.
+  std::vector<std::vector<FilterId>> marks = {};
+};
+// The filters that match the rows held have changed: these are the new marks of
+// those rows, one per row.
+struct RowsMarked {
+  std::vector<std::vector<FilterId>> marks;
 };
 // New filters: the same files are being read again.
 struct RowsReload {};
@@ -49,6 +57,6 @@ struct RowsFollow {
 
 using RowListMsg =
     std::variant<RowsReported, RowsCounted, RowsArrived, RowsReload, RowsReveal,
-                 RowsCopyPressed, RowsClear, RowsFollow>;
+                 RowsCopyPressed, RowsClear, RowsFollow, RowsMarked>;
 
 }  // namespace iv::logcat

@@ -31,7 +31,6 @@ struct SearchPlan {
   uint64_t search = 0U;                      // number within the run
   std::shared_ptr<const TextMatch> pattern;  // not used if there are no blocks
   std::vector<std::filesystem::path> paths;
-  std::shared_ptr<const FilterSet> filters;  // those of the run
   // The blocks to search: by file, and then in file order.
   std::vector<std::shared_ptr<const FilteredBlock>> blocks;
   std::vector<uint64_t> fileStarts;  // lines before each file

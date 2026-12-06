@@ -20,7 +20,8 @@ class InputManager {
 
  private:
   // A filter set must compile, and each enabled filter must have a condition:
-  // one without would match every line.
+  // one without would match every line. It must have no color filter: colors
+  // are the app's.
   static std::expected<void, RequestError> check(const FilterSet& i_filters);
 
   Looper& m_looper;

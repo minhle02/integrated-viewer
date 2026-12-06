@@ -101,7 +101,6 @@ TEST_CASE("RowMap finds every row of several files, in file order") {
   }
 
   uint64_t row = 0U;
-  FilterEvaluator filters = noFilters();
   for (uint32_t file = 0U; file < files.size(); ++file) {
     MemoryByteSource source(files[file].content);
     for (size_t index = 0U; index < files[file].visibleLines.size(); ++index) {
@@ -111,7 +110,7 @@ TEST_CASE("RowMap finds every row of several files, in file order") {
       const RowLocation location = found.value_or(RowLocation{});
       const std::vector<uint64_t> lines{location.line};
       const auto rows =
-          BlockProcessor::readRows(source, *location.block, lines, filters);
+          BlockProcessor::readRows(source, *location.block, lines);
       REQUIRE(rows.has_value());
       const auto read = rows.value_or(std::vector<Row>{});
       REQUIRE(read.size() == 1U);

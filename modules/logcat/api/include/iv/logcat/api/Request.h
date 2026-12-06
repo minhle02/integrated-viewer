@@ -30,7 +30,8 @@ struct FetchRows {
 struct CloseSession {};
 
 // Shows only what these filters let through, from now on. What is open is read
-// again. They also apply to what is opened later.
+// again. They also apply to what is opened later. A color filter is refused:
+// the engine never sees one.
 struct SetFilters {
   FilterSet filters;
 };

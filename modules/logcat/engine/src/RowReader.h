@@ -10,7 +10,6 @@
 #include "FileSetReader.h"
 #include "RowMap.h"
 #include "iv/logcat/api/Row.h"
-#include "iv/logcat/core/FilterEvaluator.h"
 #include "iv/ports/FileSystem.h"
 
 namespace iv::logcat {
@@ -31,15 +30,13 @@ struct RowBatch {
   std::optional<FileError> error;
 };
 
-// Reads rows from the files of a load, and finds which filters match them. One
-// thread at a time may use it.
+// Reads rows from the files of a load. One thread at a time may use it.
 class RowReader {
  public:
-  // i_paths and i_filterSet are those the rows were loaded with. i_files must
-  // outlive the reader.
+  // i_paths are those the rows were loaded from. i_files must outlive the
+  // reader.
   RowReader(ports::FileSystem& i_files,
-            std::vector<std::filesystem::path> i_paths,
-            std::shared_ptr<const FilterSet> i_filterSet);
+            std::vector<std::filesystem::path> i_paths);
 
   // Reads the rows at i_locations, which must be in row order. Their line
   // numbers across all files are not set. Does not throw for a file that
@@ -49,8 +46,6 @@ class RowReader {
  private:
   ports::FileSystem& m_files;
   std::vector<std::filesystem::path> m_paths;
-  std::shared_ptr<const FilterSet> m_filterSet;
-  std::optional<FilterEvaluator> m_filters;  // compiled by the first read
 };
 
 }  // namespace iv::logcat

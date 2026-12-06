@@ -18,8 +18,7 @@ Search::Search(SearchPlan i_plan, const Ports i_ports,
       m_searchWorkers(&i_ports.executor),
       m_rowWorkers(&i_ports.executor),
       m_view(static_cast<uint32_t>(m_plan.paths.size()),
-             std::make_unique<RowReader>(i_ports.files, m_plan.paths,
-                                         m_plan.filters)) {
+             std::make_unique<RowReader>(i_ports.files, m_plan.paths)) {
   assert(i_bufferCount > 0U);
   for (const auto& block : m_plan.blocks) {
     m_rowsCovered += LineBits::count(block->visibleBits);

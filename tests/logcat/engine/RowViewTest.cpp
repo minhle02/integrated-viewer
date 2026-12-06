@@ -49,8 +49,7 @@ class OneFile {
  private:
   MemoryFileSystem m_files;
   RowView m_view{1U, std::make_unique<RowReader>(
-                         m_files, std::vector<std::filesystem::path>{"a"},
-                         std::make_shared<const FilterSet>())};
+                         m_files, std::vector<std::filesystem::path>{"a"})};
 };
 
 TEST_CASE("RowView has nothing to read until rows are asked for") {

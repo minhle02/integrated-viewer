@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -47,16 +48,19 @@ RowsReported at(const uint64_t i_first, const uint64_t i_count = SCREEN) {
   return {{{i_first, 0.0}, false}, {i_first, i_count}, std::nullopt};
 }
 
-// Rows that say which they are by their line number.
+// Rows that say which they are by their line number. Their marks say it too: a
+// row is marked by the filter with its own number.
 RowsArrived rowsFrom(const uint64_t i_ticket, const ui::RowRange& i_range,
                      const uint64_t i_rowCount = MANY) {
   std::vector<Row> rows(static_cast<size_t>(i_range.count));
+  std::vector<std::vector<FilterId>> marks(rows.size());
   for (size_t index = 0U; index < rows.size(); ++index) {
     rows[index].lineNumber = i_range.first + index;
     rows[index].id = {0U, i_range.first + index};
     rows[index].line = std::to_string(i_range.first + index);
+    marks[index] = {static_cast<FilterId>(i_range.first + index)};
   }
-  return {i_ticket, i_range.first, i_rowCount, rows};
+  return {i_ticket, i_range.first, i_rowCount, rows, std::nullopt, marks};
 }
 
 RowsArrived answer(const RowsWanted& i_wanted) {
@@ -66,6 +70,12 @@ RowsArrived answer(const RowsWanted& i_wanted) {
 bool shows(const RowListState& i_state, const uint64_t i_row) {
   const Row* const row = RowList::at(i_state, i_row);
   return row != nullptr && row->lineNumber == i_row;
+}
+
+// Whether the row is held with the marks rowsFrom gives it.
+bool marked(const RowListState& i_state, const uint64_t i_row) {
+  const std::span<const FilterId> marks = RowList::marksAt(i_state, i_row);
+  return marks.size() == 1U && marks.front() == i_row;
 }
 
 // A long list at its top, with the screen and its margin held.
@@ -180,9 +190,61 @@ TEST_CASE("Clearing forgets the rows, and does not reuse a ticket") {
   REQUIRE(!apply(state, RowsClear{}).has_value());
   REQUIRE(state.rowCount == 0U);
   REQUIRE(state.held.empty());
+  REQUIRE(state.marks.empty());
   REQUIRE(!state.pending.has_value());
   apply(state, RowsCounted{MANY});
   REQUIRE(asks(state, at(0U)).ticket > last);
+}
+
+TEST_CASE("Marks are held with the rows they came with") {
+  RowListState state = settled();  // holds rows 0 to 79
+  REQUIRE(state.marks.size() == state.held.size());
+  REQUIRE(marked(state, 0U));
+  REQUIRE(marked(state, 79U));
+  REQUIRE(RowList::marksAt(state, 80U).empty());
+
+  // Rows far away take the place of those held, marks and all.
+  const RowsWanted far = asks(state, at(50'000U));
+  const RowsWanted margin = asks(state, answer(far));
+  apply(state, answer(margin));
+  REQUIRE(state.marks.size() == state.held.size());
+  REQUIRE(marked(state, 50'000U));
+  REQUIRE(RowList::marksAt(state, 0U).empty());
+}
+
+TEST_CASE("Rows that are not given up keep their marks") {
+  RowListState state = settled();
+  REQUIRE(!apply(state, rowsFrom(1U, {3000U, SCREEN})).has_value());
+  REQUIRE(marked(state, 0U));
+  REQUIRE(RowList::marksAt(state, 3000U).empty());
+}
+
+TEST_CASE("New marks replace those of the rows held, and no row is asked for") {
+  RowListState state = settled();
+  const std::vector<Row> held = state.held;
+  std::vector<std::vector<FilterId>> marks(state.held.size());
+  marks[3] = {7U, 9U};
+
+  REQUIRE(!apply(state, RowsMarked{marks}).has_value());
+
+  CHECK(RowList::marksAt(state, 3U).size() == 2U);
+  CHECK(RowList::marksAt(state, 3U).front() == 7U);
+  CHECK(RowList::marksAt(state, 0U).empty());
+  CHECK(state.held.size() == held.size());
+  CHECK(shows(state, 3U));
+  CHECK(!state.pending.has_value());
+}
+
+TEST_CASE("A row without marks, as when none came, has none") {
+  RowListState state;
+  apply(state, RowsCounted{10U});
+  asks(state, at(0U, 10U));
+  RowsArrived arrived = rowsFrom(1U, {0U, 10U}, 10U);
+  arrived.marks.clear();
+  apply(state, arrived);
+
+  REQUIRE(shows(state, 4U));
+  REQUIRE(RowList::marksAt(state, 4U).empty());
 }
 
 // A long list with row 500 at the top, and a bit above the edge.
@@ -212,6 +274,7 @@ TEST_CASE("A reload looks for the line at the top, and drops the old rows") {
   REQUIRE(!state.selection.has_value());
   // They are of the old filters, so none is drawn while the line is sought.
   REQUIRE(state.held.empty());
+  REQUIRE(state.marks.empty());
 
   // News of the new rows changes nothing yet, and nothing else is asked for,
   // since it would take the place of the fetch of the line.
@@ -241,6 +304,7 @@ TEST_CASE("The line found goes where it was, at the top") {
   REQUIRE(state.scroll.position.offset == 0.5);
   REQUIRE(!state.scroll.following);
   REQUIRE(shows(state, 120U));
+  REQUIRE(marked(state, 120U));
   // The rows above it are fetched next.
   REQUIRE(margin.has_value());
 }

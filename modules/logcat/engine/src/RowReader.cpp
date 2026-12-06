@@ -12,11 +12,8 @@
 namespace iv::logcat {
 
 RowReader::RowReader(ports::FileSystem& i_files,
-                     std::vector<std::filesystem::path> i_paths,
-                     std::shared_ptr<const FilterSet> i_filterSet)
-    : m_files(i_files),
-      m_paths(std::move(i_paths)),
-      m_filterSet(std::move(i_filterSet)) {}
+                     std::vector<std::filesystem::path> i_paths)
+    : m_files(i_files), m_paths(std::move(i_paths)) {}
 
 RowBatch RowReader::read(const std::span<const RowLocation> i_locations) {
   RowBatch batch;
@@ -40,15 +37,6 @@ RowBatch RowReader::read(const std::span<const RowLocation> i_locations) {
       batch.error = FileError{file, std::move(i_error)};
     };
     try {
-      if (!m_filters) {
-        // The load compiled the same set before it had any row to give.
-        auto compiled = FilterEvaluator::create(*m_filterSet);
-        if (!compiled) {
-          failed(std::move(compiled.error().error));
-          break;
-        }
-        m_filters.emplace(std::move(*compiled));
-      }
       if (openFile != file) {
         auto opened = m_files.open(m_paths.at(file));
         if (!opened) {
@@ -58,7 +46,7 @@ RowBatch RowReader::read(const std::span<const RowLocation> i_locations) {
         source = std::move(*opened);
         openFile = file;
       }
-      auto rows = BlockProcessor::readRows(*source, *block, lines, *m_filters);
+      auto rows = BlockProcessor::readRows(*source, *block, lines);
       if (!rows) {
         failed(std::move(rows.error()));
         break;

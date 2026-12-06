@@ -299,18 +299,14 @@ TEST_CASE("Threads: rows fetched during a load are right") {
   CHECK(totals.errorCount == 0U);
 }
 
-// Drops the rows whose line number ends in 7, and marks those ending in 1. With
-// a second condition, a filter writes what it finds, so ThreadSanitizer would
-// notice two threads using the same copy.
+// Drops the rows whose line number ends in 7. With a second condition, a filter
+// writes what it finds, so ThreadSanitizer would notice two threads using the
+// same copy.
 FilterSet withoutSevens() {
   Predicate sevens;
   sevens.levels = 1U << LOG_LEVEL_DEBUG;  // every line of the test
   sevens.message = TextMatch{"7$", false};
-  Predicate ones = sevens;
-  ones.message = TextMatch{"1$", false};
-  return FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, sevens},
-                    Filter{2U, FILTER_KIND_COLOR, true, ones}},
-                   {}};
+  return FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, sevens}}, {}};
 }
 
 TEST_CASE("Threads: filters changed during loads leave the newest right") {
@@ -332,7 +328,6 @@ TEST_CASE("Threads: filters changed during loads leave the newest right") {
   ++run;
   REQUIRE(panel.waitForEndOf(run));
   std::vector<std::string> rows;
-  size_t wronglyMarked = 0U;
   uint64_t served = 0U;
   const uint64_t rowCount = totalsOf(panel.events(), logs, run).rowCount;
   while (served < rowCount) {
@@ -345,10 +340,6 @@ TEST_CASE("Threads: filters changed during loads leave the newest right") {
       for (const Row& row : ready->rows) {
         const std::string_view message = RowText::of(row, row.message);
         rows.emplace_back(message);
-        const std::vector<FilterId> marks = message.ends_with('1')
-                                                ? std::vector<FilterId>{2U}
-                                                : std::vector<FilterId>{};
-        wronglyMarked += row.matchingFilters == marks ? 0U : 1U;
       }
       served += ready->rows.size();
       return true;
@@ -356,7 +347,6 @@ TEST_CASE("Threads: filters changed during loads leave the newest right") {
   }
 
   CHECK(rows == logs.messagesNotEndingIn('7'));
-  CHECK(wronglyMarked == 0U);
 }
 
 // What the search numbered i_search of run i_run last said it had found.

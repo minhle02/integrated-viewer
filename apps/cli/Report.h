@@ -11,6 +11,7 @@
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/Row.h"
+#include "iv/logcat/core/FilterMarker.h"
 
 namespace iv::cli {
 
@@ -34,9 +35,10 @@ class Report {
                          const std::span<const std::filesystem::path> i_paths);
 
   // One line each: the file and line it is on, counting from 1, the line as
-  // written, and the filters that match it, if any.
+  // written, and the filters that match it, if any. o_marker finds those.
   static void print(const std::vector<logcat::Row>& i_rows,
-                    const std::span<const std::filesystem::path> i_paths);
+                    const std::span<const std::filesystem::path> i_paths,
+                    logcat::FilterMarker& o_marker);
 };
 
 }  // namespace iv::cli

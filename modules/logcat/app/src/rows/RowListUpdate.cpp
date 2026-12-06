@@ -81,6 +81,7 @@ bool same(const std::optional<ui::TableSelection>& i_left,
 // Drops the rows, which no longer are what their numbers say.
 void forgetRows(RowListState& o_state) {
   o_state.held.clear();
+  o_state.marks.clear();
   o_state.firstHeld = 0U;
   o_state.pending.reset();
   o_state.selection.reset();
@@ -210,6 +211,7 @@ void land(const RowsArrived& i_msg, const RowsSeeking& i_seek,
   o_state.rowCount = std::max(i_seek.rowCount, i_msg.rowCount);
   o_state.firstHeld = i_msg.firstRow;
   o_state.held = i_msg.rows;
+  o_state.marks = i_msg.marks;
   o_state.phase = RowsShowing{};
   const uint64_t shown = std::min(o_state.visible.count, o_state.rowCount);
 
@@ -266,6 +268,7 @@ void on(const RowsArrived& i_msg, RowListState& o_state, Outs& o_out) {
       covers(arrived, view) || onward) {
     o_state.firstHeld = i_msg.firstRow;
     o_state.held = i_msg.rows;
+    o_state.marks = i_msg.marks;
   }
   if (follows) {
     if (onward) {
@@ -314,6 +317,7 @@ void on(const RowsReload&, RowListState& o_state, Outs& o_out) {
   // count and the scroll stay until the line is found, or the table would
   // report a move, which gives the line up.
   o_state.held.clear();
+  o_state.marks.clear();
   // None of the new rows have been heard of.
   seek(*line, purpose, true, 0U, o_state, o_out);
 }
@@ -346,6 +350,10 @@ void on(const RowsClear&, RowListState& o_state, Outs&) {
   const uint64_t lastTicket = o_state.lastTicket;
   o_state = RowListState{};
   o_state.lastTicket = lastTicket;
+}
+
+void on(const RowsMarked& i_msg, RowListState& o_state, Outs&) {
+  o_state.marks = i_msg.marks;
 }
 
 void on(const RowsFollow& i_msg, RowListState& o_state, Outs& o_out) {

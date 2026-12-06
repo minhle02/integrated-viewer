@@ -51,8 +51,6 @@ class BlockProcessor {
    * @param[in] i_source The file the block came from.
    * @param[in] i_block The block.
    * @param[in] i_lines Line numbers within the block, from 0.
-   * @param[in,out] o_filters Says which filters match each row. No other thread
-   *                may use it meanwhile.
    *
    * @return One row per line asked for. A line that does not exist or does not
    *         parse is left out. An error if the source cannot be read or has
@@ -60,7 +58,7 @@ class BlockProcessor {
    */
   static std::expected<std::vector<Row>, base::Error> readRows(
       ports::ByteSource& i_source, const FilteredBlock& i_block,
-      const std::span<const uint64_t> i_lines, FilterEvaluator& o_filters);
+      const std::span<const uint64_t> i_lines);
 };
 
 }  // namespace iv::logcat

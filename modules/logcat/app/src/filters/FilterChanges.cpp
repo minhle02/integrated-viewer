@@ -42,7 +42,9 @@ FilterSet FilterChanges::setOf(const FiltersState& i_state) {
   FilterSet set;
   set.filters.reserve(i_state.items.size());
   for (const FilterItem& item : i_state.items) {
-    set.filters.push_back(item.filter);
+    if (item.filter.kind != FILTER_KIND_COLOR) {
+      set.filters.push_back(item.filter);
+    }
   }
   set.quick = i_state.quick;
   return set;
@@ -63,11 +65,15 @@ bool FilterChanges::listNeedsReading(const FiltersState& i_state) {
       std::ranges::count_if(applied.filters, narrows)) {
     return true;
   }
-  // Every filter that is on must be one the engine has on. A color filter the
-  // engine has and the user switched off does no harm.
+  // Every filter that is on must be one the engine has on.
   return std::ranges::any_of(wanted.filters, [&applied](const Filter& i_one) {
-    return i_one.enabled && !has(applied, i_one);
+    return narrows(i_one) && !has(applied, i_one);
   });
+}
+
+bool FilterChanges::samePredicate(const Predicate& i_left,
+                                  const Predicate& i_right) {
+  return same(i_left, i_right);
 }
 
 bool FilterChanges::isSet(const Predicate& i_quick) {

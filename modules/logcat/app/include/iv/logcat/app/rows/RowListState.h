@@ -9,6 +9,7 @@
 
 #include "iv/logcat/api/LineId.h"
 #include "iv/logcat/api/Row.h"
+#include "iv/logcat/core/Filter.h"
 #include "iv/ui/TableTypes.h"
 
 namespace iv::logcat {
@@ -53,6 +54,9 @@ struct RowListState {
   ui::RowRange visible;            // the rows in view, as the table last said
   uint64_t firstHeld = 0U;         // row number of held[0]
   std::vector<Row> held;
+  // The ids of the filters that match each held row, by index, as RowMarks
+  // finds them.
+  std::vector<std::vector<FilterId>> marks;
   std::optional<PendingFetch> pending;  // the newest fetch sent
   uint64_t lastTicket = 0U;             // never goes back, so none is reused
   // The line last seen at the top, which a reload looks for.

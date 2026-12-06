@@ -1,7 +1,9 @@
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <iterator>
 #include <memory>
 #include <print>
 #include <semaphore>
@@ -18,10 +20,22 @@
 namespace iv::cli {
 namespace {
 
+// The filters the engine is given: it never sees a color filter.
+logcat::FilterSet withoutColor(const logcat::FilterSet& i_filters) {
+  logcat::FilterSet set;
+  set.quick = i_filters.quick;
+  std::ranges::copy_if(i_filters.filters, std::back_inserter(set.filters),
+                       [](const logcat::Filter& i_filter) {
+                         return i_filter.kind != logcat::FILTER_KIND_COLOR;
+                       });
+  return set;
+}
+
 // Sends the filters and the files to the engine. False if either is rejected.
 bool open(logcat::Engine& i_engine, const Options& i_options) {
   if (i_options.filters) {
-    const auto set = i_engine.post(logcat::SetFilters{*i_options.filters});
+    const auto set =
+        i_engine.post(logcat::SetFilters{withoutColor(*i_options.filters)});
     if (!set) {
       const auto& id = set.error().filterId;
       std::println(stderr, "iv_cli: {}: {}",

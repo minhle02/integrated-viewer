@@ -29,21 +29,18 @@ struct FilterError {
 // else are only asked "does any match?", which is much cheaper than asking
 // which ones do. Negative and positive ones are searched apart. The quick
 // filter has one pattern a field, so it is asked the same cheap question.
+// Color filters take no part: they never show or hide a line.
 //
 // One thread at a time may use it, as with TextMatcher.
 class FilterEvaluator {
  public:
-  // Fails on a repeated id, or on a pattern that is not valid. Disabled filters
-  // take no part, and their patterns are not checked.
+  // Fails on a repeated id, or on a pattern that is not valid. Disabled and
+  // color filters take no part, and their patterns are not checked.
   static std::expected<FilterEvaluator, FilterError> create(
       const FilterSet& i_filters);
 
   // Whether the filters show the line.
   bool isVisible(const LogLine& i_line);
-
-  // The color and positive filters that match the line, in the order of the
-  // set. Which of them colors the line is for the UI to decide.
-  std::vector<FilterId> matchingFilters(const LogLine& i_line);
 
  private:
   // The fields a pattern can be on: pid, tid, tag and message.
@@ -80,7 +77,7 @@ class FilterEvaluator {
   };
 
   FilterEvaluator(Matchers i_plainNegatives, Matchers i_plainPositives,
-                  Matchers i_shown, Matchers i_matching);
+                  Matchers i_shown);
 
   static Rule addRule(const Predicate& i_predicate,
                       const std::optional<FilterId> i_id, Patterns& o_patterns);
@@ -106,9 +103,6 @@ class FilterEvaluator {
   std::vector<Rule> m_negatives;
   std::vector<Rule> m_positives;
   bool m_hasPositives = false;  // plain or not
-
-  Matchers m_matching;                // for matchingFilters
-  std::vector<Rule> m_matchingRules;  // the color and positive filters
 };
 
 }  // namespace iv::logcat

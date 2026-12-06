@@ -26,7 +26,8 @@ std::optional<ui::RowStyle> RowSource::style(const uint64_t i_row) const {
     return std::nullopt;
   }
   ui::RowStyle style;
-  if (const auto color = RowColor::of(m_filters, row->matchingFilters)) {
+  if (const auto color =
+          RowColor::of(m_filters, RowList::marksAt(m_list, i_row))) {
     // A filter's color takes the whole row.
     style.mark = static_cast<ui::MarkColor>(*color % ui::MARK_COLOR_MAX);
     style.wholeRow = true;

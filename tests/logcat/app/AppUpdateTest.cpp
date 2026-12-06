@@ -1,10 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <stdexcept>
+#include <string>
 #include <variant>
 #include <vector>
 
 #include "iv/logcat/app/AppUpdate.h"
+#include "iv/logcat/app/rows/RowList.h"
 #include "iv/mvu/Compose.h"
 
 namespace iv::logcat {
@@ -356,6 +358,151 @@ TEST_CASE("Other files, or none, drop the bookmarks") {
   apply(state, ToBookmarks{BookmarkAdded{infoLine(3U)}});
   apply(state, ToFiles{FilesClosePressed{}});
   REQUIRE(state.bookmarks.items.empty());
+}
+
+// A color filter on a tag, which is added and applied, as its Apply does.
+std::vector<Cmd> addColor(AppState& o_state, const std::string& i_tag) {
+  FilterItem item;
+  item.filter.kind = FILTER_KIND_COLOR;
+  item.filter.when.tag = TextMatch{i_tag, false};
+  item.color = 3U;
+  const auto added = apply(o_state, ToFilters{FilterAdded{item}});
+  const auto pressed = apply(o_state, ToFilters{FiltersApplyPressed{}});
+  return added.empty() ? pressed : added;
+}
+
+// Holds the first rows of the log, and then of the search results.
+void holdLines(AppState& o_state, const std::vector<Row>& i_rows) {
+  apply(o_state, EngineEvent{RowCountChanged{1U, 500U}});
+  const auto cmds = apply(o_state, screenAtTop());
+  const auto* const fetch = posted<FetchRows>(cmds);
+  REQUIRE(fetch != nullptr);
+  apply(o_state, EngineEvent{RowsReady{1U, 0U, 500U, std::nullopt, i_rows,
+                                       fetch->ticket}});
+}
+
+void holdResults(AppState& o_state, const std::vector<Row>& i_rows) {
+  search(o_state);
+  apply(o_state, hits(1U, 1U, i_rows.size()));
+  const auto cmds =
+      apply(o_state, ToSearch{SearchRows{RowsReported{{}, {0U, 40U}, {}}}});
+  const auto* const fetch = posted<FetchResults>(cmds);
+  REQUIRE(fetch != nullptr);
+  apply(o_state,
+        EngineEvent{ResultsReady{1U, 1U, 0U, i_rows.size(), std::nullopt,
+                                 i_rows, fetch->ticket}});
+}
+
+TEST_CASE("A color filter is never sent to the engine") {
+  AppState state;
+  open(state);
+
+  REQUIRE(addColor(state, "Net").empty());
+  REQUIRE(apply(state, ToFilters{FilterToggled{1U, false}}).empty());
+  REQUIRE(apply(state, ToFilters{FilterToggled{1U, true}}).empty());
+  REQUIRE(apply(state, ToFilters{FilterRemoved{1U}}).empty());
+  REQUIRE(state.run == 1U);
+  REQUIRE(state.filters.applied.filters.empty());
+}
+
+TEST_CASE("Rows arrive marked by the color filters there are") {
+  AppState state;
+  open(state);
+  addColor(state, "Net");
+  addColor(state, "Gps");
+
+  holdLines(state, {infoLine(1U), infoLine(2U)});
+
+  REQUIRE(state.log.rows.marks.size() == 2U);
+  REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{1U});
+  REQUIRE(state.log.rows.marks[1] == std::vector<FilterId>{1U});
+  REQUIRE(RowList::marksAt(state.log.rows, 1U).size() == 1U);
+
+  holdResults(state, {infoLine(7U)});
+  REQUIRE(state.search.results.marks.size() == 1U);
+  REQUIRE(state.search.results.marks[0] == std::vector<FilterId>{1U});
+}
+
+TEST_CASE("A color edit marks the rows held again, of the log and the search") {
+  AppState state;
+  open(state);
+  holdLines(state, {infoLine(1U), infoLine(2U)});
+  holdResults(state, {infoLine(7U)});
+  REQUIRE(state.log.rows.marks[0].empty());
+  REQUIRE(state.search.results.marks[0].empty());
+
+  // A new color filter.
+  REQUIRE(addColor(state, "Net").empty());
+  REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{1U});
+  REQUIRE(state.log.rows.marks[1] == std::vector<FilterId>{1U});
+  REQUIRE(state.search.results.marks[0] == std::vector<FilterId>{1U});
+
+  // Edited to look for another tag.
+  FilterItem other = state.filters.items.front();
+  other.filter.when.tag = TextMatch{"Gps", false};
+  REQUIRE(apply(state, ToFilters{FilterChanged{other}}).empty());
+  REQUIRE(state.log.rows.marks[0].empty());
+  REQUIRE(state.search.results.marks[0].empty());
+
+  // Edited back, and switched off.
+  other.filter.when.tag = TextMatch{"Net", false};
+  apply(state, ToFilters{FilterChanged{other}});
+  REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{1U});
+  apply(state, ToFilters{FilterToggled{1U, false}});
+  REQUIRE(state.log.rows.marks[0].empty());
+  apply(state, ToFilters{FilterToggled{1U, true}});
+  REQUIRE(state.log.rows.marks[1] == std::vector<FilterId>{1U});
+  apply(state, ToFilters{FilterRemoved{1U}});
+  REQUIRE(state.log.rows.marks[1].empty());
+  REQUIRE(state.search.results.marks[0].empty());
+}
+
+TEST_CASE("Marks are not made again for a change that does not mark") {
+  AppState state;
+  open(state);
+  addColor(state, "Net");
+  holdLines(state, {infoLine(1U)});
+  holdResults(state, {infoLine(7U)});
+  // Marks no filter made, so that a new making would show.
+  state.log.rows.marks[0] = {99U};
+  state.search.results.marks[0] = {99U};
+
+  FilterItem negative;
+  negative.filter.kind = FILTER_KIND_NEGATIVE;
+  negative.filter.when.tag = TextMatch{"B", false};
+  apply(state, ToFilters{FilterAdded{negative}});  // 2
+  apply(state, ToFilters{FilterMoved{2U, FILTER_STEP_UP}});
+  apply(state, ToFilters{FilterToggled{2U, false}});
+  apply(state, ToFilters{QuickEdited{std::nullopt, std::nullopt,
+                                     TextMatch{"Net", false}, std::nullopt}});
+  apply(state, ToFilters{LevelToggled{LOG_LEVEL_ERROR}});
+  apply(state, ToFilters{FilterRemoved{2U}});
+
+  REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{99U});
+  REQUIRE(state.search.results.marks[0] == std::vector<FilterId>{99U});
+
+  // A color edit does, and then both are right again.
+  FilterItem other = state.filters.items.front();
+  other.name = "renamed";
+  other.filter.when.tag = TextMatch{"Net", true};
+  apply(state, ToFilters{FilterChanged{other}});
+  REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{1U});
+}
+
+TEST_CASE("The positive filters the engine takes mark rows from then on") {
+  AppState state;
+  open(state);
+  holdLines(state, {infoLine(1U)});
+  FilterItem positive;
+  positive.filter.kind = FILTER_KIND_POSITIVE;
+  positive.filter.when.tag = TextMatch{"Net", false};
+  apply(state, ToFilters{FilterAdded{positive}});
+  apply(state, ToFilters{FiltersApplyPressed{}});
+  // Asked for, and not yet taken: the engine still has the filters before.
+  REQUIRE(state.log.rows.marks[0].empty());
+
+  apply(state, taken(false));
+  REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{1U});
 }
 
 TEST_CASE("A message that does not fit does nothing") {

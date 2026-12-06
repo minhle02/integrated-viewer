@@ -15,6 +15,7 @@ iv_add_module(iv_logcat_app
     src/log/LogUpdate.cpp
     src/rows/RowList.cpp
     src/rows/RowListUpdate.cpp
+    src/rows/RowMarks.cpp
     src/rows/SelectedLines.cpp
     src/search/SearchUpdate.cpp
     src/stream/StreamUpdate.cpp

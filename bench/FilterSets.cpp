@@ -86,9 +86,6 @@ logcat::FilterSet FilterSets::mixed() {
       message("failed|timeout", levels(logcat::LOG_LEVEL_WARNING)));
   add(set, logcat::FILTER_KIND_POSITIVE,
       message("retry", levels(logcat::LOG_LEVEL_DEBUG)));
-  // 2 that color what is shown.
-  add(set, logcat::FILTER_KIND_COLOR, message("error:"));
-  add(set, logcat::FILTER_KIND_COLOR, message("socket closed"));
   return set;
 }
 

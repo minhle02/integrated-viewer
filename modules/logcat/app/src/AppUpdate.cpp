@@ -10,6 +10,7 @@
 #include "iv/logcat/app/files/FilesUpdate.h"
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
+#include "iv/logcat/app/rows/RowMarks.h"
 #include "iv/logcat/app/search/SearchUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/mvu/Compose.h"
@@ -211,11 +212,26 @@ void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
       i_out);
 }
 
+// Makes the marks of the rows held again, if the filters now mark differently.
+void remark(AppState& o_state, Cmds& o_cmds) {
+  MarkRules rules = RowMarks::rulesOf(o_state.filters);
+  if (RowMarks::same(rules, o_state.marking)) {
+    return;
+  }
+  o_state.marking = std::move(rules);
+  toLog(RowsMarked{RowMarks::of(o_state.marking, o_state.log.rows.held)},
+        o_state, o_cmds);
+  toSearch(SearchRows{RowsMarked{
+               RowMarks::of(o_state.marking, o_state.search.results.held)}},
+           o_state, o_cmds);
+}
+
 void toFilters(const FiltersMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   for (const FiltersOut& out :
        mvu::Compose::child<FiltersUpdate>(o_state.filters, i_msg)) {
     onFilters(out, o_state, o_cmds);
   }
+  remark(o_state, o_cmds);
 }
 
 // The load a request starts is counted once the engine has taken it. Until then
@@ -310,10 +326,10 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
             toLog(RowsCounted{i_changed.rowCount}, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const RowsReady& i_ready) {
-            toLog(
-                RowsArrived{i_ready.ticket, i_ready.firstRow, i_ready.rowCount,
-                            i_ready.rows, i_ready.anchorRow},
-                o_state, o_cmds);
+            toLog(RowsArrived{i_ready.ticket, i_ready.firstRow,
+                              i_ready.rowCount, i_ready.rows, i_ready.anchorRow,
+                              RowMarks::of(o_state.marking, i_ready.rows)},
+                  o_state, o_cmds);
           },
           [&o_state, &o_cmds](const CopyReady& i_ready) {
             toCopy(CopyArrived{i_ready.ticket, i_ready.rows}, o_state, o_cmds);
@@ -333,9 +349,10 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
           },
           [&o_state, &o_cmds](const ResultsReady& i_ready) {
             if (isNewest(i_ready.search, o_state)) {
-              toSearch(SearchRows{RowsArrived{i_ready.ticket, i_ready.firstRow,
-                                              i_ready.rowCount, i_ready.rows,
-                                              i_ready.anchorRow}},
+              toSearch(SearchRows{RowsArrived{
+                           i_ready.ticket, i_ready.firstRow, i_ready.rowCount,
+                           i_ready.rows, i_ready.anchorRow,
+                           RowMarks::of(o_state.marking, i_ready.rows)}},
                        o_state, o_cmds);
             }
           },

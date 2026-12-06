@@ -7,6 +7,7 @@
 #include "iv/logcat/app/files/FilesState.h"
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/log/LogState.h"
+#include "iv/logcat/app/rows/RowMarks.h"
 #include "iv/logcat/app/search/SearchState.h"
 #include "iv/logcat/app/stream/StreamState.h"
 
@@ -27,6 +28,9 @@ struct AppState {
   uint64_t run = 0U;
   // The same for searches, which the engine numbers from 1 within each load.
   uint64_t searchNumber = 0U;
+  // The rules the marks of the rows held were made with. When the filters give
+  // others, the marks are made again.
+  MarkRules marking;
 };
 
 }  // namespace iv::logcat

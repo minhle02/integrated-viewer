@@ -1,12 +1,19 @@
 #include "Report.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
+#include <iterator>
+#include <optional>
 #include <print>
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
+
+#include "iv/logcat/core/FilterMarker.h"
+#include "iv/logcat/core/LogLineParser.h"
 
 namespace iv::cli {
 namespace {
@@ -23,11 +30,33 @@ std::string toText(const std::vector<logcat::FilterId>& i_ids) {
   return text;
 }
 
+// The color and positive filters, in the order given: those a row is marked
+// with.
+std::vector<logcat::Filter> markingOf(
+    const std::optional<logcat::FilterSet>& i_filters) {
+  std::vector<logcat::Filter> marking;
+  if (i_filters) {
+    std::ranges::copy_if(i_filters->filters, std::back_inserter(marking),
+                         [](const logcat::Filter& i_filter) {
+                           return i_filter.kind != logcat::FILTER_KIND_NEGATIVE;
+                         });
+  }
+  return marking;
+}
+
 }  // namespace
 
 int32_t Report::follow(logcat::Engine& i_engine,
                        std::counting_semaphore<>& i_wake,
                        const Options& i_options) {
+  // The engine never sees a color filter, so the rows are marked here.
+  auto marker = logcat::FilterMarker::create(markingOf(i_options.filters));
+  if (!marker) {
+    std::println(stderr, "iv_cli: filter {}: {}",
+                 marker.error().filterId.value_or(0U),
+                 marker.error().error.message);
+    return EXIT_FAILURE;
+  }
   int32_t status = EXIT_SUCCESS;
   uint64_t lineCount = 0U;
   uint64_t rowCount = 0U;
@@ -83,11 +112,11 @@ int32_t Report::follow(logcat::Engine& i_engine,
         }
       } else if (const auto* const ready =
                      std::get_if<logcat::RowsReady>(&event)) {
-        print(ready->rows, i_options.paths);
+        print(ready->rows, i_options.paths, *marker);
         return status;
       } else if (const auto* const results =
                      std::get_if<logcat::ResultsReady>(&event)) {
-        print(results->rows, i_options.paths);
+        print(results->rows, i_options.paths, *marker);
         return status;
       }
     }
@@ -116,10 +145,15 @@ void Report::printError(const std::optional<uint32_t> i_fileIndex,
 }
 
 void Report::print(const std::vector<logcat::Row>& i_rows,
-                   const std::span<const std::filesystem::path> i_paths) {
+                   const std::span<const std::filesystem::path> i_paths,
+                   logcat::FilterMarker& o_marker) {
   for (const logcat::Row& row : i_rows) {
+    // Every row parsed when it was loaded.
+    const std::optional<logcat::LogLine> parsed =
+        logcat::LogLineParser::parse(row.line);
     std::println("{}:{}: {}{}", i_paths[row.id.segment].string(),
-                 row.id.line + 1U, row.line, toText(row.matchingFilters));
+                 row.id.line + 1U, row.line,
+                 parsed ? toText(o_marker.matching(*parsed)) : std::string{});
   }
 }
 

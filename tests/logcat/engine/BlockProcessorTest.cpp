@@ -32,9 +32,7 @@ FilteredBlock filterText(const BlockPosition& i_position,
 std::vector<Row> readValid(ports::ByteSource& i_source,
                            const FilteredBlock& i_block,
                            const std::vector<uint64_t>& i_lines) {
-  FilterEvaluator filters = noFilters();
-  const auto rows =
-      BlockProcessor::readRows(i_source, i_block, i_lines, filters);
+  const auto rows = BlockProcessor::readRows(i_source, i_block, i_lines);
   REQUIRE(rows.has_value());
   return rows.value_or(std::vector<Row>{});
 }
@@ -150,25 +148,6 @@ TEST_CASE(
   CHECK(rows[2].message.offset == noMessage.size());
 }
 
-TEST_CASE("BlockProcessor says which filters match each row") {
-  const std::string text = logLine(1U) + logLine(2U);
-  MemoryByteSource source(text);
-  const FilteredBlock block = filterText(BlockPosition{}, text);
-  Predicate two;
-  two.message = TextMatch{"message 2", false};
-  auto filters = FilterEvaluator::create(
-      FilterSet{{Filter{4U, FILTER_KIND_COLOR, true, two}}, {}});
-  REQUIRE(filters.has_value());
-
-  const auto rows = BlockProcessor::readRows(
-      source, block, std::vector<uint64_t>{0U, 1U}, *filters);
-
-  REQUIRE(rows.has_value());
-  REQUIRE(rows->size() == 2U);
-  CHECK(rows->at(0U).matchingFilters.empty());
-  CHECK(rows->at(1U).matchingFilters == std::vector<FilterId>{4U});
-}
-
 TEST_CASE("BlockProcessor searches the lines shown, each as written") {
   // Lines ending in "\r\n", one that does not parse, and one that is hidden.
   const std::string text =
@@ -231,8 +210,7 @@ TEST_CASE("BlockProcessor reports a file that cannot be read any more") {
   SECTION("shorter than before") { source.truncate(10U); }
   SECTION("failing") { source.failFrom(0U); }
 
-  FilterEvaluator filters = noFilters();
-  const auto rows = BlockProcessor::readRows(source, block, lines, filters);
+  const auto rows = BlockProcessor::readRows(source, block, lines);
 
   REQUIRE_FALSE(rows.has_value());
   CHECK(rows.error().code == base::ERROR_CODE_IO);

@@ -30,7 +30,7 @@ std::vector<RowLocation> bothRows() {
 
 TEST_CASE("RowReader reports a file that is gone") {
   MemoryFileSystem files;
-  RowReader reader(files, {"gone"}, std::make_shared<const FilterSet>());
+  RowReader reader(files, {"gone"});
 
   const RowBatch batch = reader.read(bothRows());
 
@@ -46,7 +46,7 @@ TEST_CASE("RowReader reports a line that no longer parses") {
   std::string changed(CONTENT);
   changed.replace(0U, 5U, "-----");  // same length, but not a log line
   files.add("a", changed);
-  RowReader reader(files, {"a"}, std::make_shared<const FilterSet>());
+  RowReader reader(files, {"a"});
 
   const RowBatch batch = reader.read(bothRows());
 

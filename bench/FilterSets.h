@@ -15,7 +15,8 @@ class FilterSets {
   //   none    no filters
   //   plain   10 filters that are one text pattern, none of which matches, so
   //           that every one is tried on every line and every line is shown
-  //   mixed   20 of every kind, on level, pid, tag and message: the heaviest
+  //   mixed   18 negative and positive ones, on level, pid, tag and message:
+  //           the heaviest. Color filters are the app's, not the engine's.
   //   sparse  10 filters that together show under 1% of the lines
   static std::optional<logcat::FilterSet> named(const std::string_view i_name);
 

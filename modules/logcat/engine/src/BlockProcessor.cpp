@@ -100,7 +100,7 @@ std::expected<void, base::Error> BlockProcessor::readExactly(
 
 std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     ports::ByteSource& i_source, const FilteredBlock& i_block,
-    const std::span<const uint64_t> i_lines, FilterEvaluator& o_filters) {
+    const std::span<const uint64_t> i_lines) {
   std::vector<Row> rows;
   rows.reserve(i_lines.size());
 
@@ -145,8 +145,7 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
         .levelText = rangeOf(parsed->levelText),
         .tag = rangeOf(parsed->tag),
         .message = rangeOf(parsed->message),
-        .level = parsed->level,
-        .matchingFilters = o_filters.matchingFilters(*parsed)});
+        .level = parsed->level});
   }
   return rows;
 }

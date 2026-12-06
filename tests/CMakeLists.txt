@@ -65,6 +65,7 @@ endif()
 iv_add_test(iv_logcat_core_tests
   SOURCES
     logcat/core/FilterEvaluatorTest.cpp
+    logcat/core/FilterMarkerTest.cpp
     logcat/core/LineAssemblerTest.cpp
     logcat/core/LineBitsTest.cpp
     logcat/core/LineIndexTest.cpp
@@ -122,6 +123,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/FiltersUpdateTest.cpp
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
+    logcat/app/RowMarksTest.cpp
     logcat/app/SearchUpdateTest.cpp
     logcat/app/StreamUpdateTest.cpp
   DEPS iv_logcat_app)

@@ -106,7 +106,7 @@ TEST_CASE("A refused set is told, and the engine keeps the one before") {
   const auto* const rejected = std::get_if<FiltersRejected>(&state.phase);
   REQUIRE(rejected != nullptr);
   REQUIRE(rejected->error.filterId == std::optional<FilterId>(4U));
-  REQUIRE(state.applied.filters.size() == 3U);
+  REQUIRE(state.applied.filters.size() == 2U);  // the color one is not sent
   REQUIRE(state.items.size() == 4U);
   apply(state, FilterRemoved{4U});
   REQUIRE(std::holds_alternative<FiltersEditing>(state.phase));
@@ -121,7 +121,6 @@ TEST_CASE("What only changes how rows are drawn needs no reading") {
   apply(state, FilterMoved{3U, FILTER_STEP_UP});
   apply(state, FilterToggled{3U, false});
   REQUIRE(!needsReading(state));
-  // Back on: the engine still has it.
   apply(state, FilterToggled{3U, true});
   REQUIRE(!needsReading(state));
   apply(state, FilterRemoved{3U});
@@ -133,7 +132,7 @@ TEST_CASE("What only changes how rows are drawn needs no reading") {
   REQUIRE(!needsReading(state));
 }
 
-TEST_CASE("A change to what is shown or matched needs reading") {
+TEST_CASE("A change to what is shown needs reading") {
   const FiltersState applied = three();
   const auto changed = [&applied](const FiltersMsg& i_msg) {
     FiltersState state = applied;
@@ -141,7 +140,6 @@ TEST_CASE("A change to what is shown or matched needs reading") {
     return needsReading(state);
   };
   REQUIRE(changed(FilterAdded{onTag(FILTER_KIND_NEGATIVE, "D")}));
-  REQUIRE(changed(FilterAdded{onTag(FILTER_KIND_COLOR, "D")}));
   REQUIRE(changed(FilterRemoved{1U}));
   REQUIRE(changed(FilterRemoved{2U}));
   REQUIRE(changed(FilterToggled{2U, false}));
@@ -151,23 +149,66 @@ TEST_CASE("A change to what is shown or matched needs reading") {
                               .tag = std::nullopt,
                               .message = std::nullopt}));
 
-  FilterItem other = applied.items[2];
-  other.filter.when.tag = TextMatch{"C", true};  // case now ignored
+  FilterItem other = applied.items[1];
+  other.filter.when.tag = TextMatch{"B", true};  // case now ignored
   REQUIRE(changed(FilterChanged{other}));
   other = applied.items[0];
   other.filter.kind = FILTER_KIND_COLOR;
   REQUIRE(changed(FilterChanged{other}));
 }
 
-TEST_CASE("A color filter the engine was given off needs reading to go on") {
+TEST_CASE("Nothing about a color filter needs reading or is sent") {
+  FiltersState state = three();
+  const auto nothingSent = [&state]() {
+    return apply(state, FiltersApplyPressed{}).empty() && !needsReading(state);
+  };
+
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "D", 1U)});  // 4
+  REQUIRE(nothingSent());
+  FilterItem edited = state.items[3];
+  edited.filter.when.tag = TextMatch{"E", true};
+  edited.color = 2U;
+  apply(state, FilterChanged{edited});
+  REQUIRE(nothingSent());
+  apply(state, FilterToggled{4U, false});
+  REQUIRE(nothingSent());
+  apply(state, FilterToggled{4U, true});
+  REQUIRE(nothingSent());
+  apply(state, FiltersAllToggled{true});
+  REQUIRE(nothingSent());
+  apply(state, FilterRemoved{4U});
+  REQUIRE(nothingSent());
+  REQUIRE(std::holds_alternative<FiltersEditing>(state.phase));
+}
+
+TEST_CASE("A color filter is left out of every set sent") {
   FiltersState state;
-  FilterItem off = onTag(FILTER_KIND_COLOR, "C", 1U);
-  off.filter.enabled = false;
-  apply(state, FilterAdded{off});
-  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
-  applyAll(state);
-  apply(state, FilterToggled{1U, true});
-  REQUIRE(needsReading(state));
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "C", 7U)});     // 1
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});      // 2
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A", 4U)});  // 3
+
+  const auto applying = submitted(apply(state, FiltersApplyPressed{}));
+  REQUIRE(applying.has_value());
+  const FilterSet sent = applying.value_or(FilterSet{});
+  REQUIRE(FilterChanges::setOf(state).filters.size() == 2U);
+  REQUIRE(sent.filters.size() == 2U);
+  REQUIRE(sent.filters[0].id == 2U);
+  REQUIRE(sent.filters[1].id == 3U);
+  apply(state, FiltersReplied{});
+  REQUIRE(state.applied.filters.size() == 2U);
+
+  // The quick filter and the levels go with the same set.
+  const auto level = submitted(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
+  REQUIRE(level.has_value());
+  REQUIRE(level.value_or(FilterSet{}).filters.size() == 2U);
+  apply(state, FiltersReplied{});
+  apply(state, QuickEdited{.pid = std::nullopt,
+                           .tid = std::nullopt,
+                           .tag = TextMatch{"Gps", true},
+                           .message = std::nullopt});
+  const auto quick = submitted(apply(state, QuickApplyPressed{}));
+  REQUIRE(quick.has_value());
+  REQUIRE(quick.value_or(FilterSet{}).filters.size() == 2U);
 }
 
 TEST_CASE("A level button applies itself, and nothing else pending") {
@@ -176,7 +217,7 @@ TEST_CASE("A level button applies itself, and nothing else pending") {
   const auto set = submitted(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
   REQUIRE(set.has_value());
   REQUIRE(set.value_or(FilterSet{}).quick.levels == 1U << LOG_LEVEL_ERROR);
-  REQUIRE(set.value_or(FilterSet{}).filters.size() == 3U);
+  REQUIRE(set.value_or(FilterSet{}).filters.size() == 2U);
   apply(state, FiltersReplied{});
   REQUIRE(needsReading(state));  // the filter added still waits
 
@@ -200,7 +241,7 @@ TEST_CASE("The quick filter applies alone, apart from the list's changes") {
   REQUIRE(set.has_value());
   const FilterSet sent = set.value_or(FilterSet{});
   REQUIRE(sent.quick.tag.has_value());
-  REQUIRE(sent.filters.size() == 3U);
+  REQUIRE(sent.filters.size() == 2U);
   REQUIRE(sent.filters[1].enabled);  // as the engine has it
   apply(state, FiltersReplied{});
   REQUIRE(!FilterChanges::quickNeedsReading(state));

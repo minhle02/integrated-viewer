@@ -87,6 +87,12 @@ std::expected<void, RequestError> InputManager::post(Request i_request) {
 std::expected<void, RequestError> InputManager::check(
     const FilterSet& i_filters) {
   for (const Filter& filter : i_filters.filters) {
+    if (filter.kind == FILTER_KIND_COLOR) {
+      return std::unexpected(
+          RequestError{filter.id,
+                       {base::ERROR_CODE_INVALID_ARGUMENT,
+                        "a color filter is for the app, not for the engine"}});
+    }
     const Predicate& when = filter.when;
     if (filter.enabled && when.levels == 0U && !when.pid && !when.tid &&
         !when.tag && !when.message) {

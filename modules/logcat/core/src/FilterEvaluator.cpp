@@ -56,16 +56,9 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
   Patterns plainNegatives;
   Patterns plainPositives;
   bool hasPositives = false;
-  // matchingFilters needs the color and positive filters.
-  Patterns matchingPatterns;
-  std::vector<Rule> matchingRules;
   for (const Filter& filter : i_filters.filters) {
     if (!filter.enabled) {
       continue;
-    }
-    if (filter.kind != FILTER_KIND_NEGATIVE) {
-      matchingRules.push_back(
-          addRule(filter.when, filter.id, matchingPatterns));
     }
     if (filter.kind == FILTER_KIND_COLOR) {
       continue;
@@ -97,29 +90,21 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
   if (!shown) {
     return std::unexpected(std::move(shown.error()));
   }
-  auto matching = compile(matchingPatterns);
-  if (!matching) {
-    return std::unexpected(std::move(matching.error()));
-  }
   FilterEvaluator evaluator(std::move(*shownNegatives),
-                            std::move(*shownPositives), std::move(*shown),
-                            std::move(*matching));
+                            std::move(*shownPositives), std::move(*shown));
   evaluator.m_quick = quick;
   evaluator.m_quickPatterns = std::move(*quickMatchers);
   evaluator.m_negatives = std::move(negatives);
   evaluator.m_positives = std::move(positives);
   evaluator.m_hasPositives = hasPositives;
-  evaluator.m_matchingRules = std::move(matchingRules);
   return evaluator;
 }
 
 FilterEvaluator::FilterEvaluator(Matchers i_plainNegatives,
-                                 Matchers i_plainPositives, Matchers i_shown,
-                                 Matchers i_matching)
+                                 Matchers i_plainPositives, Matchers i_shown)
     : m_plainNegatives(std::move(i_plainNegatives)),
       m_plainPositives(std::move(i_plainPositives)),
-      m_shown(std::move(i_shown)),
-      m_matching(std::move(i_matching)) {}
+      m_shown(std::move(i_shown)) {}
 
 bool FilterEvaluator::isVisible(const LogLine& i_line) {
   // The quick filter first: it often rejects a line without any text search.
@@ -132,17 +117,6 @@ bool FilterEvaluator::isVisible(const LogLine& i_line) {
   }
   return !m_hasPositives || anyFound(m_plainPositives, i_line) ||
          anyMatches(m_positives, search);
-}
-
-std::vector<FilterId> FilterEvaluator::matchingFilters(const LogLine& i_line) {
-  LineSearch search{i_line, m_matching};
-  std::vector<FilterId> ids;
-  for (const Rule& rule : m_matchingRules) {
-    if (matches(rule, search)) {
-      ids.push_back(rule.id);
-    }
-  }
-  return ids;
 }
 
 FilterEvaluator::Rule FilterEvaluator::addRule(
