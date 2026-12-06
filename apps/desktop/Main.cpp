@@ -23,7 +23,6 @@
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
-#include "iv/logcat/engine/LooperThread.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/mvu/Runtime.h"
@@ -190,7 +189,7 @@ int32_t run(const Options& i_options) {
   const auto files = Provider<ports::FileSystem>::create();
   // A picture leaves adb and the captures alone, unless it is of a stream.
   const bool streams = !i_options.screenshot || i_options.stream;
-  // Before the pool and the session, which use them as long as they live.
+  // Before the pool and the engine, which use them as long as they live.
   const auto transport = Provider<adb::Transport>::create();
   const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
   std::unique_ptr<ports::DeviceService> devices;
@@ -203,15 +202,12 @@ int32_t run(const Options& i_options) {
   if (captures) {
     pool->post(std::make_unique<apps::PruneTask>(*captures));
   }
-  const auto looper = std::make_shared<logcat::Looper>();
-  const auto session = Provider<logcat::Session>::create(
-      logcat::Ports{*files, *pool, devices.get(), captures.get()}, looper,
+  auto engine = Provider<logcat::Engine>::create(
+      logcat::Ports{*files, *pool, devices.get(), captures.get()},
       screen.waker());
-  const auto input = Provider<logcat::InputManager>::create(*looper);
-  logcat::LooperThread thread(*looper, *session);
   DesktopHost host(screen);
-  logcat::LogcatEffects effects(*input, host);
-  logcat::EngineSource source(*session);
+  logcat::LogcatEffects effects(*engine, host);
+  logcat::EngineSource source(*engine);
   Runtime runtime({}, effects, {source}, screen.waker());
 
   logcat::AppViewMemory memory;
@@ -243,7 +239,6 @@ int32_t run(const Options& i_options) {
                                   runtime.dispatcher());
   };
 
-  thread.start();
   int32_t code = EXIT_SUCCESS;
   if (i_options.screenshot) {
     code = screenshot(screen, runtime, i_options, *i_options.screenshot, draw);
@@ -259,7 +254,7 @@ int32_t run(const Options& i_options) {
       }
     }
   }
-  thread.shutdown();
+  engine.reset();  // the runtime, effects and source are done with it by now
   pool->shutdown();
   return code;
 }
@@ -285,7 +280,7 @@ void writeAndShow(const std::wstring& i_text) {
     std::fclose(file);
   }
   ::MessageBoxW(nullptr, i_text.c_str(), L"iv_desktop crashed",
-               MB_OK | MB_ICONERROR);
+                MB_OK | MB_ICONERROR);
 }
 
 // A crash (an access violation, for instance) is not a C++ exception: the
@@ -297,9 +292,9 @@ LONG WINAPI onUnhandledException(EXCEPTION_POINTERS* const i_info) {
   const auto address =
       reinterpret_cast<uintptr_t>(i_info->ExceptionRecord->ExceptionAddress);
   HMODULE module = nullptr;
-  ::GetModuleHandleExW(
-      GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-      reinterpret_cast<LPCWSTR>(address), &module);
+  ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(address), &module);
   wchar_t modulePath[MAX_PATH]{};
   if (module != nullptr) {
     ::GetModuleFileNameW(module, modulePath, MAX_PATH);
@@ -332,9 +327,10 @@ void onTerminate() {
     try {
       std::rethrow_exception(std::current_exception());
     } catch (const std::exception& error) {
-      int32_t length = ::MultiByteToWideChar(CP_UTF8, 0, error.what(), -1,
-                                             nullptr, 0);
-      std::wstring wide(static_cast<size_t>(length > 0 ? length - 1 : 0), L'\0');
+      int32_t length =
+          ::MultiByteToWideChar(CP_UTF8, 0, error.what(), -1, nullptr, 0);
+      std::wstring wide(static_cast<size_t>(length > 0 ? length - 1 : 0),
+                        L'\0');
       if (length > 0) {
         ::MultiByteToWideChar(CP_UTF8, 0, error.what(), -1, wide.data(),
                               length);

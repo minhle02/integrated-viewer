@@ -1,4 +1,4 @@
-#include "iv/logcat/engine/LooperThread.h"
+#include "LooperThread.h"
 
 #include <cassert>
 

@@ -7,11 +7,11 @@
 #include <string_view>
 #include <vector>
 
+#include "BlockProcessor.h"
 #include "MemoryByteSource.h"
 #include "NoFilters.h"
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/core/LineBits.h"
-#include "iv/logcat/engine/BlockProcessor.h"
-#include "iv/logcat/engine/RowText.h"
 
 namespace iv::logcat {
 namespace {

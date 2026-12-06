@@ -1,8 +1,8 @@
-#include "iv/logcat/engine/DeviceFeed.h"
+#include "DeviceFeed.h"
 
 #include <utility>
 
-#include "iv/logcat/engine/LiveInput.h"
+#include "LiveInput.h"
 
 namespace iv::logcat {
 

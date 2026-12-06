@@ -1,18 +1,18 @@
-#include "iv/logcat/engine/Run.h"
+#include "Run.h"
 
 #include <cassert>
 #include <utility>
 
+#include "CaptureReader.h"
+#include "FileSetReader.h"
 #include "RunTasks.h"
-#include "iv/logcat/engine/CaptureReader.h"
-#include "iv/logcat/engine/FileSetReader.h"
 
 namespace iv::logcat {
 
 Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
          std::shared_ptr<const FilterSet> i_filters, const Ports i_ports,
          std::shared_ptr<Looper> i_looper, EventSink& i_events,
-         const SessionSettings& i_settings,
+         const EngineSettings& i_settings,
          const std::optional<CaptureExtent> i_capture)
     : m_number(i_number),
       m_ports(i_ports),

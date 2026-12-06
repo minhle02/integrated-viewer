@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "FunctionHandler.h"
-#include "iv/logcat/engine/Looper.h"
+#include "Looper.h"
 
 namespace iv::logcat {
 namespace {

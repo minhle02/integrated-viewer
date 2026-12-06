@@ -1,4 +1,4 @@
-#include "iv/logcat/engine/RowView.h"
+#include "RowView.h"
 
 #include <algorithm>
 #include <utility>

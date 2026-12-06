@@ -1,4 +1,4 @@
-#include "iv/logcat/engine/RowMap.h"
+#include "RowMap.h"
 
 #include <algorithm>
 #include <cassert>

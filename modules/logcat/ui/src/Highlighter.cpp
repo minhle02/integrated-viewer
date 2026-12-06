@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "iv/logcat/engine/RowText.h"
+#include "iv/logcat/api/RowText.h"
 
 namespace iv::logcat {
 namespace {

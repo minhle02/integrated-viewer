@@ -4,11 +4,11 @@
 #include <optional>
 #include <variant>
 
+#include "iv/logcat/api/RequestError.h"
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/TextMatch.h"
-#include "iv/logcat/engine/RequestError.h"
 
 namespace iv::logcat {
 

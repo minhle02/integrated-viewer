@@ -18,14 +18,15 @@
 #include <variant>
 #include <vector>
 
+#include "iv/bridge/LocalBridge.h"
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/app/rows/RowList.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/LooperThread.h"
-#include "iv/logcat/engine/RowText.h"
-#include "iv/logcat/engine/Session.h"
+#include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/engine/Ports.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
@@ -52,11 +53,11 @@ class Chooser final : public Host {
 
 class Viewer {
  public:
-  Viewer() { m_thread.start(); }
+  Viewer() = default;
   Viewer(const Viewer&) = delete;
   Viewer& operator=(const Viewer&) = delete;
   ~Viewer() {
-    m_thread.shutdown();
+    m_engine.reset();
     m_pool.shutdown();
   }
 
@@ -114,14 +115,11 @@ class Viewer {
   std::counting_semaphore<> m_wake{0};
   platform::StdFileSystem m_files;
   platform::ThreadPool m_pool{4U};
-  std::shared_ptr<Looper> m_looper = std::make_shared<Looper>();
-  Session m_session{Ports{m_files, m_pool}, m_looper, SessionSettings{},
-                    [this] { m_wake.release(); }};
-  InputManager m_input{*m_looper};
-  LooperThread m_thread{*m_looper, m_session};
+  std::unique_ptr<Engine> m_engine = bridge::LocalBridge::connect(
+      Ports{m_files, m_pool}, EngineSettings{}, [this] { m_wake.release(); });
   Chooser m_chooser;
-  LogcatEffects m_effects{m_input, m_chooser};
-  EngineSource m_source{m_session};
+  LogcatEffects m_effects{*m_engine, m_chooser};
+  EngineSource m_source{*m_engine};
   mvu::Runtime<AppUpdate> m_runtime{
       {}, m_effects, {m_source}, [this] { m_wake.release(); }};
 };

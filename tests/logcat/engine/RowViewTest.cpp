@@ -8,10 +8,10 @@
 #include <utility>
 #include <vector>
 
+#include "BlockProcessor.h"
 #include "MemoryFileSystem.h"
 #include "NoFilters.h"
-#include "iv/logcat/engine/BlockProcessor.h"
-#include "iv/logcat/engine/RowView.h"
+#include "RowView.h"
 
 namespace iv::logcat {
 namespace {

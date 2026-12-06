@@ -7,9 +7,9 @@
 #include <memory>
 #include <utility>
 
-#include "iv/logcat/engine/Looper.h"
-#include "iv/logcat/engine/RowReader.h"
-#include "iv/logcat/engine/WorkerResult.h"
+#include "Looper.h"
+#include "RowReader.h"
+#include "WorkerResult.h"
 #include "iv/ports/Executor.h"
 
 namespace iv::logcat {

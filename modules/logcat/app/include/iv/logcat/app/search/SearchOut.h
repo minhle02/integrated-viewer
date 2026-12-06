@@ -2,9 +2,9 @@
 
 #include <variant>
 
+#include "iv/logcat/api/LineId.h"
 #include "iv/logcat/app/rows/RowListOut.h"
 #include "iv/logcat/core/TextMatch.h"
-#include "iv/logcat/engine/LineId.h"
 
 // What the search feature asks of its parent.
 

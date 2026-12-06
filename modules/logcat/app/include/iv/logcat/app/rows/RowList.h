@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
+#include "iv/logcat/api/Row.h"
 #include "iv/logcat/app/rows/RowListState.h"
-#include "iv/logcat/engine/Row.h"
 
 namespace iv::logcat {
 

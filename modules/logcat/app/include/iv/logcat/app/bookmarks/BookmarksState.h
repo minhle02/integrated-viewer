@@ -2,8 +2,8 @@
 
 #include <vector>
 
+#include "iv/logcat/api/Row.h"
 #include "iv/logcat/core/Filter.h"
-#include "iv/logcat/engine/Row.h"
 
 namespace iv::logcat {
 

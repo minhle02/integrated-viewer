@@ -21,14 +21,15 @@
 #include <vector>
 
 #include "FakeDevices.h"
+#include "iv/bridge/LocalBridge.h"
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/LooperThread.h"
-#include "iv/logcat/engine/RowText.h"
-#include "iv/logcat/engine/Session.h"
+#include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/MappedFile.h"
@@ -166,13 +167,12 @@ class Viewer {
     const auto fonts = ui::Fonts::load(m_fontFiles.data());
     REQUIRE(fonts.has_value());
     m_look.fonts = *fonts;
-    m_thread.start();
     frames(3U);
   }
   Viewer(const Viewer&) = delete;
   Viewer& operator=(const Viewer&) = delete;
   ~Viewer() {
-    m_thread.shutdown();
+    m_engine.reset();
     m_pool.shutdown();
     ImGui::DestroyContext();
   }
@@ -298,14 +298,11 @@ class Viewer {
   platform::ThreadPool m_pool{4U};
   FakeDeviceService m_devices;
   MemoryTempFileStore m_captures;
-  std::shared_ptr<Looper> m_looper = std::make_shared<Looper>();
-  Session m_session{Ports{m_files, m_pool, &m_devices, &m_captures}, m_looper,
-                    SessionSettings{}, [] {}};
-  InputManager m_input{*m_looper};
-  LooperThread m_thread{*m_looper, m_session};
+  std::unique_ptr<Engine> m_engine = bridge::LocalBridge::connect(
+      Ports{m_files, m_pool, &m_devices, &m_captures}, EngineSettings{}, [] {});
   Desk m_desk;
-  LogcatEffects m_effects{m_input, m_desk};
-  EngineSource m_source{m_session};
+  LogcatEffects m_effects{*m_engine, m_desk};
+  EngineSource m_source{*m_engine};
   uint32_t m_wakes = 0U;
   mvu::Runtime<AppUpdate> m_runtime{
       {}, m_effects, {m_source}, [this] { ++m_wakes; }};

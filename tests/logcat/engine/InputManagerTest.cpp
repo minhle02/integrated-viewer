@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "FunctionHandler.h"
-#include "iv/logcat/engine/InputManager.h"
+#include "InputManager.h"
 
 namespace iv::logcat {
 namespace {

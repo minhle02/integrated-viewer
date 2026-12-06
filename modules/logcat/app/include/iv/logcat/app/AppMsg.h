@@ -3,6 +3,8 @@
 #include <optional>
 #include <variant>
 
+#include "iv/logcat/api/Event.h"
+#include "iv/logcat/api/RequestError.h"
 #include "iv/logcat/app/RequestOrigin.h"
 #include "iv/logcat/app/bookmarks/BookmarksMsg.h"
 #include "iv/logcat/app/files/FilesMsg.h"
@@ -10,8 +12,6 @@
 #include "iv/logcat/app/log/LogMsg.h"
 #include "iv/logcat/app/search/SearchMsg.h"
 #include "iv/logcat/app/stream/StreamMsg.h"
-#include "iv/logcat/engine/Event.h"
-#include "iv/logcat/engine/RequestError.h"
 
 // Everything that can happen to the app. A feature is added with one line here
 // and one branch in AppUpdate.

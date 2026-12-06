@@ -91,7 +91,11 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/SessionSearchTest.cpp
     logcat/engine/SessionStreamTest.cpp
     logcat/engine/SessionTest.cpp
+    logcat/engine/ThreadedEngineTest.cpp
   DEPS iv_logcat_engine)
+# The only target besides the engine that sees its internal headers.
+target_include_directories(iv_logcat_engine_tests
+  PRIVATE ${PROJECT_SOURCE_DIR}/modules/logcat/engine/src)
 
 # Across modules: the engine on its own thread, with the real platform.
 iv_add_test(iv_integration_tests
@@ -99,7 +103,7 @@ iv_add_test(iv_integration_tests
     integration/AppEngineTest.cpp
     integration/SessionThreadsTest.cpp
     integration/StreamThreadsTest.cpp
-  DEPS iv_logcat_app iv_logcat_engine iv_platform)
+  DEPS iv_logcat_app iv_bridge_local iv_platform)
 target_compile_definitions(iv_integration_tests
   PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 if(EMSCRIPTEN)
@@ -129,7 +133,7 @@ iv_add_test(iv_logcat_ui_tests
 # The views over the real engine, without a window.
 iv_add_test(iv_desktop_ui_tests
   SOURCES integration/DesktopUiTest.cpp
-  DEPS iv_logcat_ui iv_ui_kit iv_platform iv_imgui)
+  DEPS iv_logcat_ui iv_bridge_local iv_ui_kit iv_platform iv_imgui)
 target_compile_definitions(iv_desktop_ui_tests
   PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 # The fake devices that the engine's tests use.

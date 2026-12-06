@@ -21,10 +21,11 @@
 #include <variant>
 #include <vector>
 
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/LooperThread.h"
-#include "iv/logcat/engine/RowText.h"
-#include "iv/logcat/engine/Session.h"
+#include "iv/bridge/LocalBridge.h"
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/RowText.h"
+#include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/engine/Ports.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 
@@ -32,7 +33,7 @@ namespace iv::logcat {
 namespace {
 
 // Small enough that every file takes many blocks.
-constexpr SessionSettings SETTINGS{4096U, 5U};
+constexpr EngineSettings SETTINGS{4096U, 5U};
 constexpr uint32_t FILE_COUNT = 4U;
 constexpr uint32_t LINES_PER_FILE = 8000U;
 
@@ -152,19 +153,15 @@ class HeldFileSystem final : public ports::FileSystem {
 class Panel {
  public:
   Panel(ports::FileSystem& i_files, ports::Executor& i_executor)
-      : m_looper(std::make_shared<Looper>()),
-        m_session(Ports{i_files, i_executor}, m_looper, SETTINGS,
-                  [this] { m_wake.release(); }),
-        m_input(*m_looper),
-        m_thread(*m_looper, m_session) {
-    m_thread.start();
-  }
+      : m_engine(bridge::LocalBridge::connect(Ports{i_files, i_executor},
+                                              SETTINGS,
+                                              [this] { m_wake.release(); })) {}
   Panel(const Panel&) = delete;
   Panel& operator=(const Panel&) = delete;
-  ~Panel() { m_thread.shutdown(); }
+  ~Panel() { m_engine.reset(); }
 
   void post(Request i_request) {
-    const auto posted = m_input.post(std::move(i_request));
+    const auto posted = m_engine->post(std::move(i_request));
     REQUIRE(posted.has_value());
   }
 
@@ -179,7 +176,7 @@ class Panel {
         continue;
       }
       bool done = false;
-      for (Event& event : m_session.drain()) {
+      for (Event& event : m_engine->drain()) {
         done = done || i_done(event);
         m_events.push_back(std::move(event));
       }
@@ -199,7 +196,7 @@ class Panel {
 
   // Whether any load has finished, without waiting.
   bool hasFinished() {
-    for (Event& event : m_session.drain()) {
+    for (Event& event : m_engine->drain()) {
       m_events.push_back(std::move(event));
     }
     return std::ranges::any_of(m_events, [](const Event& i_event) {
@@ -210,11 +207,8 @@ class Panel {
   const std::vector<Event>& events() const { return m_events; }
 
  private:
-  std::counting_semaphore<> m_wake{0};  // used by m_session
-  std::shared_ptr<Looper> m_looper;
-  Session m_session;
-  InputManager m_input;
-  LooperThread m_thread;
+  std::counting_semaphore<> m_wake{0};  // used by m_engine
+  std::unique_ptr<Engine> m_engine;
   std::vector<Event> m_events;
 };
 

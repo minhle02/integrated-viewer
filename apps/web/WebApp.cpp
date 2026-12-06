@@ -41,7 +41,6 @@ std::expected<std::unique_ptr<WebApp>, base::Error> WebApp::create() {
   // Not make_unique, since the constructor is private.
   std::unique_ptr<WebApp> app(
       new WebApp(std::move(*fontFiles), std::move(*window), *fonts));
-  app->m_thread.start();
   return app;
 }
 
@@ -63,15 +62,12 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_captures(m_transport ? Provider<ports::TempFileStore>::create()
                              : nullptr),
       m_pool(Provider<platform::ThreadPool>::create()),
-      m_looper(std::make_shared<logcat::Looper>()),
-      m_session(Provider<logcat::Session>::create(
+      m_engine(Provider<logcat::Engine>::create(
           logcat::Ports{*m_files, *m_pool, m_devices.get(), m_captures.get()},
-          m_looper, m_window->waker())),
-      m_input(Provider<logcat::InputManager>::create(*m_looper)),
-      m_thread(*m_looper, *m_session),
+          m_window->waker())),
       m_host(*m_picker, *m_window),
-      m_effects(*m_input, m_host),
-      m_source(*m_session),
+      m_effects(*m_engine, m_host),
+      m_source(*m_engine),
       m_runtime({}, m_effects, {m_source}, m_window->waker()),
       m_wake(m_window->waker()) {
   m_memory.offersDevices = m_devices != nullptr;

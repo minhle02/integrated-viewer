@@ -22,10 +22,11 @@
 #include <variant>
 #include <vector>
 
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/LooperThread.h"
-#include "iv/logcat/engine/RowText.h"
-#include "iv/logcat/engine/Session.h"
+#include "iv/bridge/LocalBridge.h"
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/RowText.h"
+#include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/engine/Ports.h"
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
@@ -34,7 +35,7 @@ namespace iv::logcat {
 namespace {
 
 // Small enough that the stream takes many blocks.
-constexpr SessionSettings SETTINGS{4096U, 5U};
+constexpr EngineSettings SETTINGS{4096U, 5U};
 constexpr uint32_t LINE_COUNT = 40000U;
 constexpr std::chrono::seconds PATIENCE{60};
 
@@ -147,15 +148,12 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   platform::DiskTempFileStore store(folder.path(), "logcat");
   ReplayService devices(log.content);
   platform::ThreadPool pool(4U);
-  const auto looper = std::make_shared<Looper>();
   std::counting_semaphore<> wake(0);
-  Session session(Ports{files, pool, &devices, &store}, looper, SETTINGS,
-                  [&wake] { wake.release(); });
-  InputManager input(*looper);
-  LooperThread thread(*looper, session);
-  thread.start();
+  auto engine =
+      bridge::LocalBridge::connect(Ports{files, pool, &devices, &store},
+                                   SETTINGS, [&wake] { wake.release(); });
 
-  REQUIRE(input.post(StartStream{"abc"}).has_value());
+  REQUIRE(engine->post(StartStream{"abc"}).has_value());
   uint64_t newestRun = 1U;
   uint64_t rowCount = 0U;
   uint32_t changeCount = 0U;
@@ -167,7 +165,7 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   while (!fetched && std::chrono::steady_clock::now() < deadline) {
     [[maybe_unused]] const bool woken =
         wake.try_acquire_for(std::chrono::milliseconds(20));
-    for (Event& event : session.drain()) {
+    for (Event& event : engine->drain()) {
       if (const auto* const change = std::get_if<StreamChanged>(&event)) {
         stopped = change->status == STREAM_STATUS_STOPPED;
       } else if (const auto* const counted =
@@ -177,8 +175,8 @@ TEST_CASE("A stream is written whole and read right while filters change") {
         }
         // New filters while the device is still sending.
         if (!stopped && changeCount < 6U && counted->rowCount > 200U) {
-          REQUIRE(input
-                      .post(SetFilters{hidingThoseEndingIn(
+          REQUIRE(engine
+                      ->post(SetFilters{hidingThoseEndingIn(
                           static_cast<char>('0' + changeCount))})
                       .has_value());
           ++changeCount;
@@ -186,12 +184,13 @@ TEST_CASE("A stream is written whole and read right while filters change") {
           finished = false;
         }
         if (changeCount > 0U) {
-          REQUIRE(input.post(StartSearch{TextMatch{"7$", false}}).has_value());
+          REQUIRE(
+              engine->post(StartSearch{TextMatch{"7$", false}}).has_value());
         }
       } else if (const auto* const done = std::get_if<LoadFinished>(&event)) {
         if (done->run == newestRun) {
           finished = true;
-          REQUIRE(input.post(FetchRows{uint64_t{0}, 10000U, 1U}).has_value());
+          REQUIRE(engine->post(FetchRows{uint64_t{0}, 10000U, 1U}).has_value());
         }
       } else if (auto* const ready = std::get_if<RowsReady>(&event)) {
         if (ready->run == newestRun && finished) {
@@ -203,7 +202,7 @@ TEST_CASE("A stream is written whole and read right while filters change") {
       }
     }
   }
-  thread.shutdown();
+  engine.reset();
   pool.shutdown();
 
   REQUIRE(fetched);

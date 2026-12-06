@@ -2,9 +2,9 @@
 
 #include <optional>
 
+#include "iv/logcat/api/Row.h"
 #include "iv/logcat/app/bookmarks/BookmarksState.h"
 #include "iv/logcat/app/rows/RowListState.h"
-#include "iv/logcat/engine/Row.h"
 #include "iv/ui/Look.h"
 #include "iv/ui/TableTypes.h"
 

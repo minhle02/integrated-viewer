@@ -6,8 +6,8 @@
 #include <variant>
 #include <vector>
 
-#include "iv/logcat/engine/Request.h"
-#include "iv/logcat/engine/Row.h"
+#include "iv/logcat/api/Request.h"
+#include "iv/logcat/api/Row.h"
 
 namespace iv::logcat {
 

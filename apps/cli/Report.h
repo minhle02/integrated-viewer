@@ -9,9 +9,8 @@
 
 #include "Arguments.h"
 #include "iv/base/Error.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/Row.h"
-#include "iv/logcat/engine/Session.h"
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/Row.h"
 
 namespace iv::cli {
 
@@ -21,14 +20,13 @@ class Report {
   // Waits for the load to end, then for the search and the rows asked for,
   // printing what arrives. i_wake is released when events are waiting. Returns
   // the exit code.
-  static int32_t follow(logcat::Session& i_session,
-                        logcat::InputManager& i_input,
+  static int32_t follow(logcat::Engine& i_engine,
                         std::counting_semaphore<>& i_wake,
                         const Options& i_options);
 
  private:
   // Posts a request. False, after saying why, if it is rejected.
-  static bool send(logcat::InputManager& i_input, logcat::Request i_request);
+  static bool send(logcat::Engine& i_engine, logcat::Request i_request);
 
   // Says what went wrong, with the file if one is to blame.
   static void printError(const std::optional<uint32_t> i_fileIndex,

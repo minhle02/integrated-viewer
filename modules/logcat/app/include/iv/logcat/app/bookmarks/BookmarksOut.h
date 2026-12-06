@@ -2,7 +2,7 @@
 
 #include <variant>
 
-#include "iv/logcat/engine/LineId.h"
+#include "iv/logcat/api/LineId.h"
 
 // What the bookmarks ask of their parent.
 

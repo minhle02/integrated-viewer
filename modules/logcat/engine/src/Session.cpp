@@ -1,4 +1,4 @@
-#include "iv/logcat/engine/Session.h"
+#include "Session.h"
 
 #include <exception>
 #include <utility>
@@ -9,8 +9,7 @@
 namespace iv::logcat {
 
 Session::Session(const Ports i_ports, std::shared_ptr<Looper> i_looper,
-                 const SessionSettings& i_settings,
-                 std::function<void()> i_wake)
+                 const EngineSettings& i_settings, std::function<void()> i_wake)
     : m_ports(i_ports),
       m_looper(std::move(i_looper)),
       m_settings(i_settings),

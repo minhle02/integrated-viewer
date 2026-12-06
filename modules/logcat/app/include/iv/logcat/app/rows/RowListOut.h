@@ -6,8 +6,8 @@
 #include <variant>
 #include <vector>
 
-#include "iv/logcat/engine/LineId.h"
-#include "iv/logcat/engine/Request.h"
+#include "iv/logcat/api/LineId.h"
+#include "iv/logcat/api/Request.h"
 
 // What a list of rows asks of its parent.
 

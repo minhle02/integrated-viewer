@@ -1,4 +1,4 @@
-#include "iv/logcat/engine/IngestThread.h"
+#include "IngestThread.h"
 
 #include <algorithm>
 #include <chrono>
@@ -6,10 +6,10 @@
 #include <utility>
 #include <vector>
 
+#include "LiveInput.h"
 #include "iv/base/Log.h"
 #include "iv/base/ReadResult.h"
 #include "iv/logcat/core/LineAssembler.h"
-#include "iv/logcat/engine/LiveInput.h"
 
 namespace iv::logcat {
 namespace {
@@ -49,7 +49,7 @@ void IngestThread::cancel() {
 
 void IngestThread::run() noexcept {
   IV_LOG_DEBUG("ingest thread starting, capture {}, device {}", m_capture,
-              m_serial);
+               m_serial);
   try {
     std::optional<base::Error> error;
     try {
@@ -61,11 +61,11 @@ void IngestThread::run() noexcept {
     // Before the news, so that an empty file is gone by then.
     m_file.reset();
     IV_LOG_DEBUG("ingest thread ending, capture {}, {} bytes written",
-                m_capture, m_size);
+                 m_capture, m_size);
     m_looper->post(LiveInput(IngestEnded{m_capture, m_size, std::move(error)}));
   } catch (...) {
     IV_LOG_FATAL("unrecoverable failure in ingest thread, capture {}",
-                m_capture);
+                 m_capture);
     std::terminate();  // the failure itself cannot be reported
   }
 }
@@ -140,8 +140,8 @@ std::optional<base::Error> IngestThread::follow(ports::LiveSource& o_source) {
       IV_LOG_WARNING("device {} log ended, capture {}", m_serial, m_capture);
       return base::Error{base::ERROR_CODE_IO, "the device's log ended"};
     }
-    IV_LOG_WARNING("device {} read failed, capture {}: {}", m_serial,
-                   m_capture, result.error().message);
+    IV_LOG_WARNING("device {} read failed, capture {}: {}", m_serial, m_capture,
+                   result.error().message);
     return result.error();
   }
 }

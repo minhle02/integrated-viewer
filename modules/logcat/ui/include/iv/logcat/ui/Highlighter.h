@@ -5,9 +5,9 @@
 #include <optional>
 #include <vector>
 
+#include "iv/logcat/api/Row.h"
 #include "iv/logcat/core/TextFinder.h"
 #include "iv/logcat/core/TextMatch.h"
-#include "iv/logcat/engine/Row.h"
 #include "iv/logcat/ui/LogColumn.h"
 #include "iv/ui/TableSource.h"
 

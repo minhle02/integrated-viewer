@@ -1,9 +1,9 @@
 #include "iv/logcat/ui/RowSource.h"
 
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/filters/RowColor.h"
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/core/LogLine.h"
-#include "iv/logcat/engine/RowText.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/Tokens.h"
 

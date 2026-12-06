@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "iv/logcat/engine/RowText.h"
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/SidePanel.h"

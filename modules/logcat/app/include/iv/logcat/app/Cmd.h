@@ -3,8 +3,8 @@
 #include <string>
 #include <variant>
 
+#include "iv/logcat/api/Request.h"
 #include "iv/logcat/app/RequestOrigin.h"
-#include "iv/logcat/engine/Request.h"
 
 // What the app wants done, as data. LogcatEffects does it.
 

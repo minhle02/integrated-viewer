@@ -1,11 +1,11 @@
-#include "iv/logcat/engine/Search.h"
+#include "Search.h"
 
 #include <cassert>
 #include <utility>
 
+#include "BlockProcessor.h"
 #include "SearchTasks.h"
 #include "iv/logcat/core/LineBits.h"
-#include "iv/logcat/engine/BlockProcessor.h"
 
 namespace iv::logcat {
 

@@ -11,15 +11,15 @@
 
 namespace iv::logcat {
 
-LogcatEffects::LogcatEffects(InputManager& i_input, Host& i_host)
-    : m_input(i_input), m_host(i_host) {}
+LogcatEffects::LogcatEffects(Engine& i_engine, Host& i_host)
+    : m_engine(i_engine), m_host(i_host) {}
 
 void LogcatEffects::run(const Cmd& i_cmd,
                         const mvu::Dispatch<AppMsg>& i_dispatch) {
   std::visit(
       mvu::Overloaded{
           [this, &i_dispatch](const PostRequest& i_post) {
-            auto posted = m_input.post(i_post.request);
+            auto posted = m_engine.post(i_post.request);
             if (i_post.origin == REQUEST_ORIGIN_APP) {
               // The app sends only what is taken: a refusal is a bug.
               assert(posted.has_value());

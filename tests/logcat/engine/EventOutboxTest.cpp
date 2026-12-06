@@ -6,7 +6,7 @@
 #include <variant>
 #include <vector>
 
-#include "iv/logcat/engine/EventOutbox.h"
+#include "EventOutbox.h"
 
 namespace iv::logcat {
 namespace {

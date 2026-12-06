@@ -55,7 +55,7 @@ flowchart TB
 | Ports | interfaces only | describing what the engine needs from outside | contain implementations |
 
 - Requests go down through `InputManager`. Events come back from `Session` directly.
-- `InputManager`, `Session` and `BlockProcessor` are classes in one module, `logcat/engine`.
+- `InputManager`, `Session` and `BlockProcessor` are classes in one module, `logcat/engine`. They are internal to it: the app sees only the `Engine` interface of `logcat/api`, and `ThreadedEngine` is the engine's one front door.
 
 ### 1.3 Module dependencies
 
@@ -66,7 +66,9 @@ flowchart TB
     APPS["apps/*"]
     LUI["iv_logcat_ui"]
     LAPP["iv_logcat_app"]
+    LAPI["iv_logcat_api"]
     LENG["iv_logcat_engine"]
+    LOCAL["iv_bridge_local"]
     LCORE["iv_logcat_core"]
     KIT["iv_ui_kit"]
     MVU["iv_mvu"]
@@ -82,14 +84,20 @@ flowchart TB
     APPS --> DEV
     APPS --> WIN
     APPS --> MVU
+    APPS --> LOCAL
     LUI --> LAPP
     LUI --> KIT
     LAPP --> MVU
     LAPP --> TABLE
     KIT --> TABLE
-    LAPP --> LENG
+    LAPP --> LAPI
+    LOCAL --> LAPI
+    LOCAL --> LENG
+    LENG --> LAPI
+    LAPI --> LCORE
     LENG --> LCORE
     LENG --> PORTS
+    LAPI --> PORTS
     DEV --> PORTS
     DEV --> ADB
     PLAT --> PORTS
@@ -101,10 +109,12 @@ flowchart TB
 | `iv_base` | standard library only | feature-specific code |
 | `iv_ports` | `iv_base` | implementations |
 | `iv_logcat_core` | regex library | I/O, threads, UI |
-| `iv_logcat_engine` | `iv_logcat_core`, `iv_ports` | UI, OS calls |
+| `iv_logcat_api` | `iv_logcat_core`, `iv_ports` | implementations; header-only: the `Engine` interface, requests, events and rows |
+| `iv_logcat_engine` | `iv_logcat_api`, `iv_logcat_core`, `iv_ports` | UI, OS calls; public headers other than `ThreadedEngine.h`, `Ports.h` and `EngineSettings.h` |
+| `iv_bridge_local` | `iv_logcat_api`, `iv_logcat_engine` | anything but giving the app an engine in its own process |
 | `iv_mvu` | nothing else | logcat, ImGui, OS calls |
 | `iv_ui_table` | nothing else | ImGui, anything logcat-specific |
-| `iv_logcat_app` | `iv_logcat_engine` public API, `iv_mvu`, `iv_ui_table` | ImGui, OS calls |
+| `iv_logcat_app` | `iv_logcat_api`, `iv_mvu`, `iv_ui_table` | ImGui, OS calls |
 | `iv_logcat_ui` | `iv_logcat_app`, `iv_ui_kit`, Dear ImGui | log processing |
 | `iv_ui_kit` | Dear ImGui, `iv_ui_table` | anything logcat-specific |
 | `iv_ui_window` | SDL3, Dear ImGui | anything logcat-specific, OS calls |
@@ -115,7 +125,7 @@ flowchart TB
 - Features depend on `ports`, never on `platform`. `platform` depends on no feature.
 - `iv_device` provides device tracking and streams. Logcat uses it now, shell and scrcpy can later.
 - A new UI toolkit can reuse everything from `iv_logcat_app` down, or only the engine.
-- The command-line tool uses the engine directly, which also proves the separation.
+- The command-line tool uses the engine through the same bridge as the apps, which also proves the separation. Only `apps/` link `iv_bridge_local` and choose where an engine runs.
 
 ## 2. Class diagrams
 
@@ -145,7 +155,7 @@ classDiagram
         +handle(Message) void
     }
     class Session {
-        +Session(Ports, Looper, SessionSettings, wake)
+        +Session(Ports, Looper, EngineSettings, wake)
         +handle(Message) void
         +drain() vector~Event~
     }
@@ -1151,11 +1161,10 @@ class Provider<platform::ThreadPool> {
 };
 
 template <>
-class Provider<logcat::Session> {
+class Provider<logcat::Engine> {
  public:
-  static std::unique_ptr<logcat::Session> create(
-      const logcat::Ports i_ports, std::shared_ptr<logcat::Looper> i_looper,
-      std::function<void()> i_wake);
+  static std::unique_ptr<logcat::Engine> create(const logcat::Ports i_ports,
+                                                std::function<void()> i_wake);
 };
 // ...one specialization per service
 ```
@@ -1195,29 +1204,25 @@ int main(const int argc, const char* const argv[]) {
   const auto devices = Provider<ports::DeviceService>::create(*adb, *pool);
 
   // 5. Features, one set per panel
-  const auto looper = std::make_shared<logcat::Looper>();
-  const auto session = Provider<logcat::Session>::create(
-      logcat::Ports{*files, *spool, *devices, *pool}, looper, window->waker());
-  const auto input = Provider<logcat::InputManager>::create(*looper);
-  logcat::LooperThread thread(*looper, *session);
-  logcat::LogcatEffects effects(*input, *host);
-  logcat::EngineSource source(*session);
+  auto engine = Provider<logcat::Engine>::create(
+      logcat::Ports{*files, *spool, *devices, *pool}, window->waker());
+  logcat::LogcatEffects effects(*engine, *host);
+  logcat::EngineSource source(*engine);
   mvu::Runtime<logcat::AppUpdate> runtime({}, effects, {source},
                                           window->waker());
 
   // 6. Run, then shut down
-  thread.start();
   while (window->frame([&] {
     runtime.step();
     AppView::draw(runtime.state(), look, memory, runtime.dispatcher());
   })) {
   }
-  thread.shutdown();
+  engine.reset();  // stops the engine's thread, before the pool it uses
   pool->shutdown();
 }  // objects are destroyed in reverse order
 ```
 
-- Services are created through providers. Plain objects, such as `Config`, `Looper`, `LooperThread` and `Runtime`, are constructed directly.
+- Services are created through providers. Plain objects, such as `Config` and `Runtime`, are constructed directly.
 - Each panel with its own filters has its own engine. Engines share the file system and the pool.
 - Anything that owns threads has an explicit `shutdown()`. Destructors are a backstop only.
 - A missing `adb` does not stop startup. File viewing works, and the device list shows the error.
@@ -1274,8 +1279,8 @@ int main(const int argc, const char* const argv[]) {
 ```
 modules/logcat/engine/
 ├── CMakeLists.txt
-├── include/iv/logcat/engine/    # public headers
-└── src/                         # implementation and private headers
+├── include/iv/logcat/engine/    # public headers: only what another module includes
+└── src/                         # implementation and internal headers
 ```
 
 - A module sees only the headers of libraries it links to.
@@ -1339,17 +1344,21 @@ modules/logcat/engine/
 | `TextFinder` | where a pattern matched, to highlight it | exists |
 | `LineAssembler` | whole lines out of pieces of a stream | exists |
 | `FilterEvaluator` | visibility of a line, and which filters match it | exists |
-| **`modules/logcat/engine`** | log state, jobs and threads | |
-| `Ports.h`, `SessionSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
+| **`modules/logcat/api`** | what the app and an engine share: header-only | |
+| `Engine.h` | the interface of an engine: post a request, drain the events | exists |
+| `Request.h`, `Event.h` | what goes in and what comes out | exists |
+| `LineId.h`, `Row.h`, `RowText.h` | line identity, a line sent to the app, and the text of its parts | exists |
+| `RequestError.h` | why a request was rejected | exists |
+| **`modules/logcat/engine`** | log state, jobs and threads. Public: `ThreadedEngine.h`, `Ports.h` and `EngineSettings.h`; the rest is in `src/` | |
+| `ThreadedEngine` | the engine's front door: owns the looper, session, input and thread, and starts and stops the thread | exists |
+| `Ports.h`, `EngineSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
 | `BlockReader` | reads a source in blocks ending on line boundaries | exists |
 | `BlockProcessor`, `FilteredBlock.h` | work on one block, and its result | exists |
 | `RowMap` | maps row numbers to lines and back, across files | exists |
-| `LineId.h`, `Row.h` | line identity, and a line sent to the app | exists |
-| `Request.h`, `Event.h` | what goes in and what comes out | exists |
-| `RequestError.h`, `ReadBuffer.h` | why a request was rejected, and a read buffer with its filters | exists |
+| `ReadBuffer.h` | a read buffer with its filters | exists |
 | `Message.h`, `Handler.h` | what a looper carries, and what receives it | exists |
-| `Looper`, `LooperThread` | the message queue and its loop, and a thread running it | exists |
-| `InputManager` | accepts requests | exists |
+| `Looper`, `LooperThread` | the message queue and its loop, and a thread running it. Internal to the engine | exists |
+| `InputManager` | accepts requests. Internal to the engine | exists |
 | `BlockSource.h`, `FileSetReader`, `CaptureReader` | where a load gets its blocks: files one after another, or a capture as it grows | exists |
 | `IngestThread`, `DeviceFeed`, `LiveInput.h`, `CaptureExtent.h` | writing a device's log to a file, and what reaches the session from the device threads | exists |
 | `EventSink.h`, `EventOutbox` | where events go, and what holds them for the app | exists |
@@ -1359,6 +1368,8 @@ modules/logcat/engine/
 | `RowReader` | reads the rows chosen for a fetch, and finds the filters that match them | exists |
 | `RowView` | a list of rows and the fetches made of it: chooses what to read next | exists |
 | `Search`, `SearchReader` | one search and its results, and reading blocks again for it | exists |
+| **`modules/bridge/local`** | where an engine runs | |
+| `LocalBridge` | gives the app a `ThreadedEngine` in its own process, as an `Engine`. Only `apps/` use it | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui, one folder per feature | |
 | `AppState`, `AppMsg`, `AppUpdate`, `Cmd` | the root: its state, messages, update and commands | exists |
 | `Host.h`, `LogcatEffects`, `EngineSource` | what the system must do, carrying out commands, bringing in engine events | exists |

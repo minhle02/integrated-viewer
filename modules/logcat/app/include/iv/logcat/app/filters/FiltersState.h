@@ -6,8 +6,8 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/api/RequestError.h"
 #include "iv/logcat/core/Filter.h"
-#include "iv/logcat/engine/RequestError.h"
 
 namespace iv::logcat {
 

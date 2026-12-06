@@ -3,8 +3,8 @@
 #include <span>
 #include <utility>
 
+#include "BlockProcessor.h"
 #include "iv/logcat/core/TextMatcher.h"
-#include "iv/logcat/engine/BlockProcessor.h"
 
 namespace iv::logcat {
 

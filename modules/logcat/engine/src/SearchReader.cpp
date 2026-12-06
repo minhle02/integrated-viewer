@@ -1,8 +1,8 @@
-#include "iv/logcat/engine/SearchReader.h"
+#include "SearchReader.h"
 
 #include <utility>
 
-#include "iv/logcat/engine/BlockProcessor.h"
+#include "BlockProcessor.h"
 
 namespace iv::logcat {
 

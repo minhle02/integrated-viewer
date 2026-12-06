@@ -1,4 +1,4 @@
-#include "iv/logcat/engine/BlockProcessor.h"
+#include "BlockProcessor.h"
 
 #include <algorithm>
 #include <memory>

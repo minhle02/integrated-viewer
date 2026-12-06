@@ -25,8 +25,7 @@ std::string toText(const std::vector<logcat::FilterId>& i_ids) {
 
 }  // namespace
 
-int32_t Report::follow(logcat::Session& i_session,
-                       logcat::InputManager& i_input,
+int32_t Report::follow(logcat::Engine& i_engine,
                        std::counting_semaphore<>& i_wake,
                        const Options& i_options) {
   int32_t status = EXIT_SUCCESS;
@@ -35,7 +34,7 @@ int32_t Report::follow(logcat::Session& i_session,
   uint64_t hitCount = 0U;
   while (true) {
     i_wake.acquire();
-    for (const logcat::Event& event : i_session.drain()) {
+    for (const logcat::Event& event : i_engine.drain()) {
       if (const auto* const progress =
               std::get_if<logcat::LoadProgress>(&event)) {
         lineCount = progress->lineCount;
@@ -54,12 +53,12 @@ int32_t Report::follow(logcat::Session& i_session,
         std::println("lines: {}", lineCount);
         std::println("rows: {}", rowCount);
         if (i_options.search) {
-          if (!send(i_input, logcat::StartSearch{*i_options.search})) {
+          if (!send(i_engine, logcat::StartSearch{*i_options.search})) {
             return EXIT_FAILURE;
           }
         } else if (!i_options.rows) {
           return status;
-        } else if (!send(i_input, *i_options.rows)) {
+        } else if (!send(i_engine, *i_options.rows)) {
           return EXIT_FAILURE;
         }
       } else if (const auto* const searched =
@@ -78,8 +77,8 @@ int32_t Report::follow(logcat::Session& i_session,
         if (!i_options.rows) {
           return status;
         }
-        if (!send(i_input, logcat::FetchResults{i_options.rows->start,
-                                                i_options.rows->count})) {
+        if (!send(i_engine, logcat::FetchResults{i_options.rows->start,
+                                                 i_options.rows->count})) {
           return EXIT_FAILURE;
         }
       } else if (const auto* const ready =
@@ -95,9 +94,9 @@ int32_t Report::follow(logcat::Session& i_session,
   }
 }
 
-bool Report::send(logcat::InputManager& i_input, logcat::Request i_request) {
+bool Report::send(logcat::Engine& i_engine, logcat::Request i_request) {
   const bool search = std::holds_alternative<logcat::StartSearch>(i_request);
-  const auto sent = i_input.post(std::move(i_request));
+  const auto sent = i_engine.post(std::move(i_request));
   if (!sent) {
     std::println(stderr, "iv_cli: {}{}", search ? "search: " : "",
                  sent.error().error.message);

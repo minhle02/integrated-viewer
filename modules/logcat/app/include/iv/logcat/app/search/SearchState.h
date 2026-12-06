@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/api/RequestError.h"
 #include "iv/logcat/app/files/FilesState.h"
 #include "iv/logcat/app/rows/RowListState.h"
 #include "iv/logcat/core/TextMatch.h"
-#include "iv/logcat/engine/RequestError.h"
 
 namespace iv::logcat {
 

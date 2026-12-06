@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 
-#include "iv/logcat/engine/Request.h"
+#include "iv/logcat/api/Request.h"
 #include "iv/ui/TableSelect.h"
 
 namespace iv::logcat {

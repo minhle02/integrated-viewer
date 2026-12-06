@@ -4,10 +4,10 @@
 
 namespace iv::logcat {
 
-EngineSource::EngineSource(Session& i_session) : m_session(i_session) {}
+EngineSource::EngineSource(Engine& i_engine) : m_engine(i_engine) {}
 
 void EngineSource::poll(const mvu::Dispatch<AppMsg>& i_dispatch) {
-  for (Event& event : m_session.drain()) {
+  for (Event& event : m_engine.drain()) {
     i_dispatch.send(EngineEvent{std::move(event)});
   }
 }

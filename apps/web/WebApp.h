@@ -8,13 +8,10 @@
 #include "WebHost.h"
 #include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
+#include "iv/logcat/api/Engine.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/Looper.h"
-#include "iv/logcat/engine/LooperThread.h"
-#include "iv/logcat/engine/Session.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserFilePicker.h"
@@ -59,10 +56,8 @@ class WebApp {
   std::unique_ptr<ports::DeviceService> m_devices;
   std::unique_ptr<ports::TempFileStore> m_captures;
   std::unique_ptr<platform::ThreadPool> m_pool;
-  std::shared_ptr<logcat::Looper> m_looper;
-  std::unique_ptr<logcat::Session> m_session;
-  std::unique_ptr<logcat::InputManager> m_input;
-  logcat::LooperThread m_thread;
+  // After the pool, which it uses, and before what holds a reference to it.
+  std::unique_ptr<logcat::Engine> m_engine;
   WebHost m_host;
   logcat::LogcatEffects m_effects;
   logcat::EngineSource m_source;

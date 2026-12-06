@@ -33,11 +33,12 @@
 
 #include "FilterSets.h"
 #include "RowChecker.h"
+#include "iv/bridge/LocalBridge.h"
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/core/TextMatcher.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/LooperThread.h"
-#include "iv/logcat/engine/RowText.h"
-#include "iv/logcat/engine/Session.h"
+#include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/engine/Ports.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 
@@ -63,7 +64,7 @@ constexpr std::chrono::seconds STALLED_AFTER{60};
 
 struct Settings {
   uint32_t workers = 6U;
-  logcat::SessionSettings session;
+  logcat::EngineSettings session;
   uint32_t fetches = 1000U;
   uint64_t seed = 1U;
   uint32_t rows = 60U;  // per fetch
@@ -174,22 +175,19 @@ class LoadRun {
       : m_settings(i_settings),
         m_paths(std::move(i_paths)),
         m_pool(i_settings.workers),
-        m_looper(std::make_shared<logcat::Looper>()),
-        m_session(logcat::Ports{m_files, m_pool}, m_looper, i_settings.session,
-                  [this] { m_wake.release(); }),
-        m_input(*m_looper),
-        m_thread(*m_looper, m_session),
+        m_engine(bridge::LocalBridge::connect(logcat::Ports{m_files, m_pool},
+                                              i_settings.session,
+                                              [this] { m_wake.release(); })),
         m_random(i_settings.seed) {}
 
   // Returns false if anything is not as it should be.
   bool run() {
-    m_thread.start();
     bool loaded = post(logcat::SetFilters{m_settings.filters}) && load();
     if (loaded) {
       fetchAfterLoad();
       loaded = !m_settings.search || search();
     }
-    m_thread.shutdown();
+    m_engine.reset();
     m_pool.shutdown();
     return loaded && report();
   }
@@ -245,7 +243,7 @@ class LoadRun {
         continue;
       }
       m_lastEvent = Clock::now();
-      for (const logcat::Event& event : m_session.drain()) {
+      for (const logcat::Event& event : m_engine->drain()) {
         if (const auto* const progress =
                 std::get_if<logcat::SearchProgress>(&event)) {
           m_hitCount = progress->hitCount;
@@ -322,7 +320,7 @@ class LoadRun {
       return true;
     }
     m_lastEvent = Clock::now();
-    for (const logcat::Event& event : m_session.drain()) {
+    for (const logcat::Event& event : m_engine->drain()) {
       if (const auto* const progress =
               std::get_if<logcat::LoadProgress>(&event)) {
         m_lineCount = progress->lineCount;
@@ -377,7 +375,7 @@ class LoadRun {
   }
 
   bool post(logcat::Request i_request) {
-    const auto posted = m_input.post(std::move(i_request));
+    const auto posted = m_engine->post(std::move(i_request));
     if (!posted) {
       std::println(stderr, "iv_bench: {}", posted.error().error.message);
     }
@@ -448,10 +446,7 @@ class LoadRun {
   platform::StdFileSystem m_files;
   platform::ThreadPool m_pool;
   std::counting_semaphore<> m_wake{0};
-  std::shared_ptr<logcat::Looper> m_looper;
-  logcat::Session m_session;
-  logcat::InputManager m_input;
-  logcat::LooperThread m_thread;
+  std::unique_ptr<logcat::Engine> m_engine;
   std::mt19937_64 m_random;
 
   Clock::time_point m_start;

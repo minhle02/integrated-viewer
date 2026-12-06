@@ -1,7 +1,7 @@
 #pragma once
 
+#include "iv/logcat/api/LineId.h"
 #include "iv/logcat/app/bookmarks/BookmarksState.h"
-#include "iv/logcat/engine/LineId.h"
 
 namespace iv::logcat {
 

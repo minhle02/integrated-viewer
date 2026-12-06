@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "CaptureReader.h"
 #include "FakeDevices.h"
-#include "iv/logcat/engine/CaptureReader.h"
 
 namespace iv::logcat {
 namespace {

@@ -8,9 +8,9 @@
 #include <string_view>
 #include <vector>
 
+#include "iv/logcat/api/Request.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/TextMatch.h"
-#include "iv/logcat/engine/Request.h"
 
 namespace iv::cli {
 

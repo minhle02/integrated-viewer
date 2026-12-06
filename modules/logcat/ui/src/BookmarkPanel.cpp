@@ -5,8 +5,8 @@
 #include <format>
 #include <string>
 
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/bookmarks/BookmarkLimit.h"
-#include "iv/logcat/engine/RowText.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SidePanel.h"

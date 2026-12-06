@@ -18,16 +18,16 @@
 #include <variant>
 #include <vector>
 
+#include "InputManager.h"
 #include "ManualExecutor.h"
 #include "MemoryFileSystem.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/RowText.h"
-#include "iv/logcat/engine/Session.h"
+#include "Session.h"
+#include "iv/logcat/api/RowText.h"
 
 namespace iv::logcat {
 
 // Small enough that the test files take many blocks.
-constexpr SessionSettings SETTINGS{256U, 3U};
+constexpr EngineSettings SETTINGS{256U, 3U};
 
 struct LogFile {
   std::string content;

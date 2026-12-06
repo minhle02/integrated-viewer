@@ -6,8 +6,8 @@
 #include <utility>
 #include <variant>
 
-#include "iv/logcat/engine/Handler.h"
-#include "iv/logcat/engine/Request.h"
+#include "Handler.h"
+#include "iv/logcat/api/Request.h"
 
 namespace iv::logcat {
 

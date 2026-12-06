@@ -1,4 +1,4 @@
-#include "iv/logcat/engine/CaptureReader.h"
+#include "CaptureReader.h"
 
 #include <algorithm>
 #include <utility>

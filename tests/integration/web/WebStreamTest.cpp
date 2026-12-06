@@ -16,11 +16,12 @@
 #include <variant>
 #include <vector>
 
+#include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/LooperThread.h"
-#include "iv/logcat/engine/RowText.h"
-#include "iv/logcat/engine/Session.h"
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/RowText.h"
+#include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/StdFileSystem.h"
@@ -36,7 +37,7 @@ namespace iv::logcat {
 namespace {
 
 // Small enough that the stream takes many blocks.
-constexpr SessionSettings SETTINGS{4096U, 4U};
+constexpr EngineSettings SETTINGS{4096U, 4U};
 constexpr uint32_t LINE_COUNT = 5000U;
 constexpr std::chrono::seconds PATIENCE{60};
 
@@ -63,23 +64,19 @@ class Viewer {
         m_devices(m_transport, device::AdbTimes{}),
         m_captures("temp-live-run", "logcat"),
         m_pool(3U),
-        m_looper(std::make_shared<Looper>()),
-        m_session(Ports{m_files, m_pool, &m_devices, &m_captures}, m_looper,
-                  SETTINGS, [this] { m_wake.release(); }),
-        m_input(*m_looper),
-        m_thread(*m_looper, m_session) {
-    m_thread.start();
-  }
+        m_engine(bridge::LocalBridge::connect(
+            Ports{m_files, m_pool, &m_devices, &m_captures}, SETTINGS,
+            [this] { m_wake.release(); })) {}
   Viewer(const Viewer&) = delete;
   Viewer& operator=(const Viewer&) = delete;
   ~Viewer() {
-    m_thread.shutdown();
+    m_engine.reset();
     m_pool.shutdown();
   }
 
   template <class Request>
   bool post(Request i_request) {
-    return m_input.post(std::move(i_request)).has_value();
+    return m_engine->post(std::move(i_request)).has_value();
   }
 
   // Listens until i_done, or gives up.
@@ -89,7 +86,7 @@ class Viewer {
     while (!i_done(o_heard) && std::chrono::steady_clock::now() < deadline) {
       [[maybe_unused]] const bool woken =
           m_wake.try_acquire_for(std::chrono::milliseconds(20));
-      for (Event& event : m_session.drain()) {
+      for (Event& event : m_engine->drain()) {
         hear(std::move(event), o_heard);
       }
     }
@@ -118,11 +115,8 @@ class Viewer {
   device::AdbDeviceService m_devices;
   platform::OpfsTempFileStore m_captures;
   platform::ThreadPool m_pool;
-  std::shared_ptr<Looper> m_looper;
   std::counting_semaphore<> m_wake{0};
-  Session m_session;
-  InputManager m_input;
-  LooperThread m_thread;
+  std::unique_ptr<Engine> m_engine;
 };
 
 TEST_CASE("A device's log streams through the page into the browser's files") {

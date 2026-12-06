@@ -7,7 +7,7 @@
 #include <string>
 #include <system_error>
 
-#include "iv/logcat/engine/RowText.h"
+#include "iv/logcat/api/RowText.h"
 
 namespace iv::bench {
 namespace {

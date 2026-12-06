@@ -11,10 +11,8 @@
 
 #include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
-#include "iv/logcat/engine/InputManager.h"
-#include "iv/logcat/engine/Looper.h"
+#include "iv/logcat/api/Engine.h"
 #include "iv/logcat/engine/Ports.h"
-#include "iv/logcat/engine/Session.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
@@ -50,18 +48,13 @@ class Provider<ui::Window> {
       const bool i_visible);
 };
 
+// An engine in this process. It starts its thread when it is created. i_ports
+// must outlive it, so destroy it before shutting the pool down.
 template <>
-class Provider<logcat::InputManager> {
+class Provider<logcat::Engine> {
  public:
-  static std::unique_ptr<logcat::InputManager> create(logcat::Looper& i_looper);
-};
-
-template <>
-class Provider<logcat::Session> {
- public:
-  static std::unique_ptr<logcat::Session> create(
-      const logcat::Ports i_ports, std::shared_ptr<logcat::Looper> i_looper,
-      std::function<void()> i_wake);
+  static std::unique_ptr<logcat::Engine> create(const logcat::Ports i_ports,
+                                                std::function<void()> i_wake);
 };
 
 template <>

@@ -15,13 +15,20 @@ endfunction()
 
 # core must not be able to include the engine's headers.
 iv_add_compile_failure_test(core_cannot_include_engine
-  "(Session\\.h' file not found|Cannot open include file.*Session\\.h|Session\\.h: No such file)"
+  "(ThreadedEngine\\.h' file not found|Cannot open include file.*ThreadedEngine\\.h|ThreadedEngine\\.h: No such file)"
   SOURCES CoreIncludesEngine.cpp
   DEPS iv_logcat_core)
+
+# The app layer must not be able to include the engine's headers: it sees the
+# api only.
+iv_add_compile_failure_test(app_cannot_include_engine
+  "(ThreadedEngine\\.h' file not found|Cannot open include file.*ThreadedEngine\\.h|ThreadedEngine\\.h: No such file)"
+  SOURCES AppIncludesEngine.cpp
+  DEPS iv_logcat_app)
 
 # Asking for a type that has no provider must stop the build.
 iv_add_compile_failure_test(missing_provider_fails_build
   "no provider for this type"
   SOURCES MissingProvider.cpp
-  DEPS iv_logcat_engine iv_adb
+  DEPS iv_bridge_local iv_adb
   INCLUDES ${PROJECT_SOURCE_DIR}/apps/cli)

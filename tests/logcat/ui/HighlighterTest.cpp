@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include "iv/logcat/engine/RowText.h"
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/logcat/ui/Highlighter.h"
 

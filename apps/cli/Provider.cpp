@@ -6,8 +6,9 @@
 #include <thread>
 #include <utility>
 
+#include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
-#include "iv/logcat/engine/SessionSettings.h"
+#include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/SocketTransport.h"
@@ -37,18 +38,11 @@ std::unique_ptr<platform::ThreadPool> Provider<platform::ThreadPool>::create() {
   return std::make_unique<platform::ThreadPool>(workerCount());
 }
 
-std::unique_ptr<logcat::InputManager> Provider<logcat::InputManager>::create(
-    logcat::Looper& i_looper) {
-  return std::make_unique<logcat::InputManager>(i_looper);
-}
-
-std::unique_ptr<logcat::Session> Provider<logcat::Session>::create(
-    const logcat::Ports i_ports, std::shared_ptr<logcat::Looper> i_looper,
-    std::function<void()> i_wake) {
-  logcat::SessionSettings settings;
+std::unique_ptr<logcat::Engine> Provider<logcat::Engine>::create(
+    const logcat::Ports i_ports, std::function<void()> i_wake) {
+  logcat::EngineSettings settings;
   settings.bufferCount = workerCount() + 1U;
-  return std::make_unique<logcat::Session>(i_ports, std::move(i_looper),
-                                           settings, std::move(i_wake));
+  return bridge::LocalBridge::connect(i_ports, settings, std::move(i_wake));
 }
 
 std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {

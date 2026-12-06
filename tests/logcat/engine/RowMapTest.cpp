@@ -9,12 +9,12 @@
 #include <utility>
 #include <vector>
 
+#include "BlockProcessor.h"
+#include "BlockReader.h"
 #include "MemoryByteSource.h"
 #include "NoFilters.h"
-#include "iv/logcat/engine/BlockProcessor.h"
-#include "iv/logcat/engine/BlockReader.h"
-#include "iv/logcat/engine/RowMap.h"
-#include "iv/logcat/engine/RowText.h"
+#include "RowMap.h"
+#include "iv/logcat/api/RowText.h"
 
 namespace iv::logcat {
 namespace {
