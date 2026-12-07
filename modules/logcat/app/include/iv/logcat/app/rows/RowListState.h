@@ -48,7 +48,8 @@ struct RowListState {
   std::optional<uint64_t> ahead;
   ui::ScrollState scroll;
   std::optional<ui::TableSelection> selection;
-  // The selected lines seen so far, by row. See SelectedLines.
+  // The copy text (CopyLine) of the selected lines seen so far, by row. See
+  // SelectedLines.
   std::map<uint64_t, std::string> picked;
   std::optional<uint64_t> jumpTo;  // a row for the table to bring into view
   ui::RowRange visible;            // the rows in view, as the table last said

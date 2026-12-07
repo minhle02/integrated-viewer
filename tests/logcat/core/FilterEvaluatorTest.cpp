@@ -8,13 +8,18 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "iv/logcat/core/FilterEvaluator.h"
+#include "iv/logcat/core/ShownRow.h"
 
 namespace iv::logcat {
 namespace {
+
+// The letter of each level, by its number.
+constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
 
 LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                const LogLevel i_level = LOG_LEVEL_INFO,
@@ -26,7 +31,7 @@ LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                  .pid = i_pid,
                  .tid = i_tid,
                  .level = i_level,
-                 .levelText = {},  // filters use the level itself
+                 .levelText = LEVEL_LETTERS.substr(i_level, 1U),
                  .tag = i_tag,
                  .message = i_message,
                  .text = i_text};
@@ -263,7 +268,7 @@ TEST_CASE("Filters: a layer of one filter is as narrow as its conditions") {
       lineOf("Tag", "disk error", LOG_LEVEL_INFO, "9")));  // pid
 }
 
-TEST_CASE("Filters: a line pattern is found anywhere in the whole line") {
+TEST_CASE("Filters: a line pattern is found in the row as shown") {
   const std::string_view text = "11-29 09:21:04.103  100  101 I Tag: message";
   const auto line = [text](const LogLevel i_level = LOG_LEVEL_INFO) {
     return lineOf("Tag", "message", i_level, "100", "101", text);
@@ -277,17 +282,21 @@ TEST_CASE("Filters: a line pattern is found anywhere in the whole line") {
     return evaluatorOf({positive(1U, when)});
   };
 
-  // Across fields, and from the start of the line.
-  FilterEvaluator across = evaluatorFor("101 I Tag: mess");
+  // Across fields, joined by one space, and from the start of the row.
+  FilterEvaluator across = evaluatorFor("101 I Tag mess");
   CHECK(across.isVisible(line()));
-  FilterEvaluator start = evaluatorFor("^11-29 .*Tag");
+  FilterEvaluator start = evaluatorFor("^11-29 09:21:04.103 100 101");
   CHECK(start.isVisible(line()));
   FilterEvaluator end = evaluatorFor("age$");
   CHECK(end.isVisible(line()));
-  FilterEvaluator absent = evaluatorFor("Tag:message");
-  CHECK_FALSE(absent.isVisible(line()));
-  // A line the file has as another, or without its text, is not matched.
-  CHECK_FALSE(across.isVisible(lineOf("Tag", "message")));
+  // Not the line as written: no ':' and no padding.
+  FilterEvaluator written = evaluatorFor("Tag: mess");
+  CHECK_FALSE(written.isVisible(line()));
+  FilterEvaluator padded = evaluatorFor("  100");
+  CHECK_FALSE(padded.isVisible(line()));
+  // Built from the fields, not the text.
+  CHECK_FALSE(across.isVisible(
+      lineOf("Tag", "message", LOG_LEVEL_INFO, "100", "102", text)));
 
   const Predicate negated = lineIs("I Tag");
   FilterEvaluator hides = evaluatorOf({negative(1U, negated)});
@@ -341,13 +350,19 @@ TEST_CASE("Filters: an invalid pattern is reported with its filter") {
 // The rules again, written the plainest way: each condition by itself.
 class Reference {
  public:
+  static std::string shown(const LogLine& i_line) {
+    std::string row;
+    ShownRow::build(i_line, row);
+    return row;
+  }
+
   static bool matches(const Predicate& i_when, const LogLine& i_line) {
     return (i_when.levels == 0U ||
             (i_when.levels & (1U << i_line.level)) != 0U) &&
            found(i_when.pid, i_line.pid) && found(i_when.tid, i_line.tid) &&
            found(i_when.tag, i_line.tag) &&
            found(i_when.message, i_line.message) &&
-           found(i_when.line, i_line.text);
+           found(i_when.line, shown(i_line));
   }
 
   // Whether one layer lets the line through.

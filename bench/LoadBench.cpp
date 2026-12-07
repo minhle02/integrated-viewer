@@ -37,6 +37,7 @@
 #include "iv/bridge/LocalBridge.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/RowText.h"
+#include "iv/logcat/core/ShownRow.h"
 #include "iv/logcat/core/TextMatcher.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
@@ -345,8 +346,10 @@ class LoadRun {
     m_checkedRows += i_rows.size();
     m_wrongRows += static_cast<uint64_t>(
         std::ranges::count_if(i_rows, [&i_pattern](const logcat::Row& i_row) {
-          return !RowChecker::isRight(i_row) ||
-                 !i_pattern.matchesAny(i_row.line);
+          // The search matches the row as shown.
+          std::string shown;
+          logcat::ShownRow::build(logcat::RowText::logLine(i_row), shown);
+          return !RowChecker::isRight(i_row) || !i_pattern.matchesAny(shown);
         }));
   }
 

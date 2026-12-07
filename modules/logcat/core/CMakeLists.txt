@@ -5,7 +5,9 @@ iv_add_module(iv_logcat_core
     src/LineAssembler.cpp
     src/LineBits.cpp
     src/LineIndex.cpp
+    src/LogcatLine.cpp
     src/LogLineParser.cpp
+    src/ShownRow.cpp
     src/TextFinder.cpp
     src/TextMatcher.cpp
   DEPS iv_base)

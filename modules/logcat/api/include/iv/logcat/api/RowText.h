@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "iv/logcat/api/Row.h"
+#include "iv/logcat/core/LogLine.h"
 
 namespace iv::logcat {
 
@@ -29,6 +30,22 @@ class RowText {
   // The whole timestamp, as timeRange says. Valid as long as of's result is.
   static std::string_view time(const Row& i_row) {
     return of(i_row, timeRange(i_row));
+  }
+
+  // The row's fields as a line, for ShownRow and LogcatLine. Valid as long as
+  // of's result is.
+  static LogLine logLine(const Row& i_row) {
+    LogLine line;
+    line.date = of(i_row, i_row.date);
+    line.clockTime = of(i_row, i_row.clockTime);
+    line.pid = of(i_row, i_row.pid);
+    line.tid = of(i_row, i_row.tid);
+    line.level = i_row.level;
+    line.levelText = of(i_row, i_row.levelText);
+    line.tag = of(i_row, i_row.tag);
+    line.message = of(i_row, i_row.message);
+    line.text = i_row.line;
+    return line;
   }
 };
 

@@ -15,6 +15,9 @@
 namespace iv::logcat {
 namespace {
 
+// The letter of each level, by its number.
+constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
+
 LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                const LogLevel i_level = LOG_LEVEL_INFO,
                const std::string_view i_pid = "100",
@@ -25,7 +28,7 @@ LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                  .pid = i_pid,
                  .tid = i_tid,
                  .level = i_level,
-                 .levelText = {},  // filters use the level itself
+                 .levelText = LEVEL_LETTERS.substr(i_level, 1U),
                  .tag = i_tag,
                  .message = i_message,
                  .text = i_text};
@@ -73,15 +76,14 @@ FilterMarker markerOf(const std::vector<Filter>& i_filters) {
 
 using Ids = std::vector<FilterId>;
 
-TEST_CASE("FilterMarker: a line pattern is found in the whole line") {
+TEST_CASE("FilterMarker: a line pattern is found in the row as shown") {
   Predicate when;
-  when.line = TextMatch{"101 I Tag: mess", false};
+  when.line = TextMatch{"101 I Tag mess", false};
   FilterMarker marker = markerOf({positive(1U, when)});
-  const std::string_view text = "11-29 09:21:04.103  100  101 I Tag: message";
 
-  CHECK(marker.matching(lineOf("Tag", "message", LOG_LEVEL_INFO, "100", "101",
-                               text)) == Ids{1U});
-  CHECK(marker.matching(lineOf("Tag", "message")).empty());
+  CHECK(marker.matching(lineOf("Tag", "message")) == Ids{1U});
+  CHECK(marker.matching(lineOf("Tag", "message", LOG_LEVEL_INFO, "100", "102"))
+            .empty());
 }
 
 TEST_CASE("FilterMarker: without any filter nothing matches") {

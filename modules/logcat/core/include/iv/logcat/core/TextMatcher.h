@@ -38,6 +38,9 @@ class TextMatcher {
   TextMatcher& operator=(TextMatcher&& i_other) noexcept;
   ~TextMatcher();
 
+  // Whether it has no pattern.
+  bool empty() const;
+
   // Whether any of the patterns is found. False if there are none.
   bool matchesAny(const std::string_view i_text) const;
 

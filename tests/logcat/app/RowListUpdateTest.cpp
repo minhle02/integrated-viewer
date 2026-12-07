@@ -58,6 +58,8 @@ RowsArrived rowsFrom(const uint64_t i_ticket, const ui::RowRange& i_range,
     rows[index].lineNumber = i_range.first + index;
     rows[index].id = {0U, i_range.first + index};
     rows[index].line = std::to_string(i_range.first + index);
+    // Not logcat, so it is copied as it is.
+    rows[index].message = {0U, static_cast<uint32_t>(rows[index].line.size())};
     marks[index] = {static_cast<FilterId>(i_range.first + index)};
   }
   return {i_ticket, i_range.first, i_rowCount, rows, std::nullopt, marks};

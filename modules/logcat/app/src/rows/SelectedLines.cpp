@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "iv/logcat/api/Request.h"
+#include "iv/logcat/app/copy/CopyLine.h"
 #include "iv/ui/TableSelect.h"
 
 namespace iv::logcat {
@@ -22,8 +23,11 @@ void SelectedLines::keep(RowListState& o_state) {
   const uint64_t heldEnd = o_state.firstHeld + o_state.held.size();
   for (uint64_t row = std::max(selected.first, o_state.firstHeld);
        row < std::min(end, heldEnd); ++row) {
-    o_state.picked.try_emplace(
-        row, o_state.held[static_cast<size_t>(row - o_state.firstHeld)].line);
+    if (!o_state.picked.contains(row)) {
+      o_state.picked.emplace(
+          row, CopyLine::of(
+                   o_state.held[static_cast<size_t>(row - o_state.firstHeld)]));
+    }
   }
 }
 

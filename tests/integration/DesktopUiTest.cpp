@@ -310,7 +310,7 @@ class Viewer {
 };
 
 std::string written(const uint32_t i_line) {
-  return std::format("11-29 09:21:04.103  1  2 {} {}: line {}",
+  return std::format("11-29 09:21:04.103     1     2 {} {:<8}: line {}",
                      i_line % 3U == 0U ? "W" : "I",
                      i_line % 2U == 0U ? "Even" : "Odd", i_line);
 }

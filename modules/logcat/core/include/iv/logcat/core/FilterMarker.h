@@ -6,6 +6,7 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "iv/logcat/core/Filter.h"
@@ -31,7 +32,8 @@ class FilterMarker {
   std::vector<FilterId> matching(const LogLine& i_line);
 
  private:
-  // The fields a pattern can be on: pid, tid, tag, message and the whole line.
+  // The fields a pattern can be on: pid, tid, tag, message and the whole row
+  // as shown.
   static constexpr size_t FIELD_COUNT = 5U;
   template <class Value>
   using PerField = std::array<Value, FIELD_COUNT>;
@@ -54,6 +56,8 @@ class FilterMarker {
   struct LineSearch {
     const LogLine& line;
     Matchers& matchers;
+    std::string& row;  // the row as shown, built when first needed
+    bool rowBuilt = false;
     PerField<bool> searched{};
   };
 
@@ -73,6 +77,7 @@ class FilterMarker {
 
   Matchers m_matchers;
   std::vector<Rule> m_rules;  // the enabled filters, in order
+  std::string m_row;          // kept to not allocate for each line
 };
 
 }  // namespace iv::logcat

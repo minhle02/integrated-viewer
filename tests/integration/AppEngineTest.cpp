@@ -170,7 +170,7 @@ class NumberedLog {
                std::format("iv-app-{}.log", std::random_device{}())) {
     std::ofstream out(m_path, std::ios::binary);
     for (uint32_t line = 0U; line < i_lineCount; ++line) {
-      out << std::format("11-29 09:21:04.103  1  2 D {}: line {}\n",
+      out << std::format("11-29 09:21:04.103     1     2 D {:<8}: line {}\n",
                          line % 2U == 0U ? "Even" : "Odd", line);
     }
   }
@@ -338,7 +338,7 @@ struct Lines {
 std::string written(const Lines& i_lines) {
   std::string text;
   for (uint32_t line = i_lines.first; line <= i_lines.last; ++line) {
-    text += std::format("{}11-29 09:21:04.103  1  2 D {}: line {}",
+    text += std::format("{}11-29 09:21:04.103     1     2 D {:<8}: line {}",
                         text.empty() ? "" : "\n",
                         line % 2U == 0U ? "Even" : "Odd", line);
   }

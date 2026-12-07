@@ -3,9 +3,11 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "iv/logcat/api/Row.h"
+#include "iv/logcat/core/ShownRow.h"
 #include "iv/logcat/core/TextFinder.h"
 #include "iv/logcat/core/TextMatch.h"
 #include "iv/logcat/ui/LogColumn.h"
@@ -13,8 +15,8 @@
 
 namespace iv::logcat {
 
-// What is to be marked in a table: a pattern on the whole line, as a search
-// has, or patterns on fields, as the quick filter has.
+// What is to be marked in a table: a pattern on the whole row as shown, as a
+// search has, or patterns on fields, as the quick filter has.
 struct HighlightPatterns {
   std::optional<TextMatch> line;
   std::optional<TextMatch> pid;
@@ -52,6 +54,8 @@ class Highlighter {
   std::array<Compiled, SLOT_MAX> m_slots;
   // Kept between calls so as not to allocate each time.
   mutable std::vector<MatchSpan> m_found;
+  mutable std::string m_shown;  // the row as shown, for the line's pattern
+  mutable ShownParts m_parts;
 };
 
 }  // namespace iv::logcat

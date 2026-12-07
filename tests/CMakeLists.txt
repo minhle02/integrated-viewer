@@ -69,7 +69,9 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/LineAssemblerTest.cpp
     logcat/core/LineBitsTest.cpp
     logcat/core/LineIndexTest.cpp
+    logcat/core/LogcatLineTest.cpp
     logcat/core/LogLineParserTest.cpp
+    logcat/core/ShownRowTest.cpp
     logcat/core/TextFinderTest.cpp
     logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
@@ -236,8 +238,10 @@ iv_add_cli_test(cli_prints_hits "--search|sample|--rows|1|5|${IV_SAMPLE}"
   0 "hits: 3[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_search_heeds_case "--search|SAMPLE|${IV_SAMPLE}" 0 "hits: 0" "^$")
 iv_add_cli_test(cli_search_can_ignore_case "--search-i|SAMPLE|${IV_SAMPLE}" 0 "hits: 3" "^$")
-iv_add_cli_test(cli_searches_the_line_as_written "--search|D MNLD    : sample|${IV_SAMPLE}"
+iv_add_cli_test(cli_searches_the_row_as_shown "--search|D MNLD sample|${IV_SAMPLE}"
   0 "hits: 1" "^$")
+iv_add_cli_test(cli_does_not_search_the_line_as_written "--search|D MNLD    : sample|${IV_SAMPLE}"
+  0 "hits: 0" "^$")
 # Only the lines shown are searched, across files, and hits say what matches them.
 iv_add_cli_test(cli_searches_only_shown_lines
   "--negative|--tag|MNLD|--color|--level|I|--search|sample|--rows|0|9|${IV_SAMPLE}|${IV_SAMPLE}"

@@ -440,8 +440,11 @@ TEST_CASE("Copying reads what is lacking, and then fills the clipboard") {
   REQUIRE(fetch->spans.size() == 1U);
 
   std::vector<Row> rows(2U);
+  // Lines that are not logcat, copied as they are.
   rows[0].line = "c";
+  rows[0].message = {0U, 1U};
   rows[1].line = "d";
+  rows[1].message = {0U, 1U};
   const auto done =
       apply(state, EngineEvent{CopyReady{1U, fetch->ticket, rows}});
   REQUIRE(done.size() == 1U);

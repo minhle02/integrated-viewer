@@ -87,6 +87,8 @@ TextMatcher::TextMatcher(TextMatcher&& i_other) noexcept = default;
 TextMatcher& TextMatcher::operator=(TextMatcher&& i_other) noexcept = default;
 TextMatcher::~TextMatcher() = default;
 
+bool TextMatcher::empty() const { return m_compiled->patterns.empty(); }
+
 bool TextMatcher::matchesAny(const std::string_view i_text) const {
   if (m_compiled->joined) {
     re2::RE2::Set::ErrorInfo info{};

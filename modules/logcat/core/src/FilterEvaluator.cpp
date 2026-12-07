@@ -5,10 +5,13 @@
 #include <set>
 #include <utility>
 
+#include "iv/logcat/core/ShownRow.h"
+
 namespace iv::logcat {
 namespace {
 
-// A field that can hold a pattern: where a predicate has it, and a line.
+// A field that can hold a pattern: where a predicate has it, and a line. The
+// whole line has no member: it is the row as shown (ShownRow).
 struct Field {
   std::optional<TextMatch> Predicate::* match;
   std::string_view LogLine::* text;
@@ -20,7 +23,7 @@ constexpr std::array FIELDS{
     Field{&Predicate::tid, &LogLine::tid},
     Field{&Predicate::tag, &LogLine::tag},
     Field{&Predicate::message, &LogLine::message},
-    Field{&Predicate::line, &LogLine::text},
+    Field{&Predicate::line, nullptr},
 };
 
 size_t patternCount(const Predicate& i_predicate) {
@@ -31,6 +34,18 @@ size_t patternCount(const Predicate& i_predicate) {
 }
 
 }  // namespace
+
+std::string_view FilterEvaluator::textOf(const size_t i_field,
+                                         LineSearch& o_search) {
+  if (FIELDS.at(i_field).text != nullptr) {
+    return o_search.line.*FIELDS.at(i_field).text;
+  }
+  if (!o_search.rowBuilt) {
+    ShownRow::build(o_search.line, o_search.row);
+    o_search.rowBuilt = true;
+  }
+  return o_search.row;
+}
 
 std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
     const std::span<const Filter> i_layer) {
@@ -96,11 +111,11 @@ FilterEvaluator::FilterEvaluator(Matchers i_plainNegatives,
       m_shown(std::move(i_shown)) {}
 
 bool FilterEvaluator::isVisible(const LogLine& i_line) {
-  LineSearch search{i_line, m_shown};
-  if (anyFound(m_plainNegatives, i_line) || anyMatches(m_negatives, search)) {
+  LineSearch search{i_line, m_shown, m_row};
+  if (anyFound(m_plainNegatives, search) || anyMatches(m_negatives, search)) {
     return false;
   }
-  return !m_hasPositives || anyFound(m_plainPositives, i_line) ||
+  return !m_hasPositives || anyFound(m_plainPositives, search) ||
          anyMatches(m_positives, search);
 }
 
@@ -137,10 +152,10 @@ std::expected<FilterEvaluator::Matchers, FilterError> FilterEvaluator::compile(
 }
 
 bool FilterEvaluator::matches(const Rule& i_rule, LineSearch& o_search) {
-  const LogLine& line = o_search.line;
   Matchers& matchers = o_search.matchers;
   // The level comes first, as it costs next to nothing.
-  if (i_rule.levels != 0U && (i_rule.levels & (1U << line.level)) == 0U) {
+  if (i_rule.levels != 0U &&
+      (i_rule.levels & (1U << o_search.line.level)) == 0U) {
     return false;
   }
   for (size_t field = 0U; field < FIELD_COUNT; ++field) {
@@ -149,7 +164,7 @@ bool FilterEvaluator::matches(const Rule& i_rule, LineSearch& o_search) {
       continue;
     }
     // A condition on a field the line leaves empty does not match.
-    const std::string_view text = line.*FIELDS[field].text;
+    const std::string_view text = textOf(field, o_search);
     if (text.empty()) {
       return false;
     }
@@ -176,10 +191,13 @@ bool FilterEvaluator::isPlain(const Predicate& i_predicate) {
 }
 
 bool FilterEvaluator::anyFound(const Matchers& i_matchers,
-                               const LogLine& i_line) {
+                               LineSearch& o_search) {
   for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    if (i_matchers.fields[field].empty()) {
+      continue;
+    }
     // A condition on a field the line leaves empty does not match.
-    const std::string_view text = i_line.*FIELDS[field].text;
+    const std::string_view text = textOf(field, o_search);
     if (!text.empty() && i_matchers.fields[field].matchesAny(text)) {
       return true;
     }

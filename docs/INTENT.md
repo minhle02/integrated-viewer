@@ -87,7 +87,7 @@ The filter list and the quick filter are two layers, which a line passes one aft
 
 - The top bar has two tabs, **Quick filter** and **Search**.
 - Search lists the matching lines separately. Pressing a result jumps to that line in the log.
-- A search is one regular expression (RE2 syntax), case-sensitive or not, matched against the line as written in the file.
+- A search is one regular expression (RE2 syntax), case-sensitive or not, matched against the row as shown: its time, PID, TID, level, tag and message joined by one space, with no `:` and no padding. The line number is not part of it. A line that is not logcat is its text.
 - The matched text is highlighted, which is the UI's job.
 - Only lines that the log shows are searched: those that pass the filter list and the quick filter.
 - A search is a snapshot. It covers the lines the log shows at the moment **Enter** is pressed, including during loading or streaming, and no line that loads later. Pressing **Enter** again searches again, and takes in the lines loaded since. The tool says how much was covered.
@@ -103,6 +103,7 @@ The filter list and the quick filter are two layers, which a line passes one aft
 - A view at the bottom follows the newest line, also while files are loading, until the user scrolls up or clicks a line.
 - New filters clear the selection, with the text taken from it for copying.
 - Copying takes selected lines from memory, and reads from the files only those never loaded.
+- A copied line is a logcat line rebuilt from its fields, in logcat's `threadtime` layout: PID and TID right-aligned to 5, the tag padded to 8, then `: `. A line logcat wrote copies byte for byte.
 - Lines do not scroll sideways: what does not fit is cut with "…". Column widths can be dragged, and are not kept after a restart for now.
 - The time column shows the full timestamp.
 

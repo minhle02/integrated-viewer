@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "SessionHarness.h"
+#include "iv/logcat/core/LogLineParser.h"
+#include "iv/logcat/core/ShownRow.h"
 
 namespace iv::logcat {
 namespace {
@@ -86,6 +88,15 @@ struct Query {
   Wanted wanted;
 };
 
+// The lines whose row as shown holds i_text, which must outlive the result.
+Wanted showing(const std::string_view i_text) {
+  return [i_text](const std::string& i_line) {
+    std::string row;
+    ShownRow::build(LogLineParser::read(i_line), row);
+    return row.find(i_text) != std::string::npos;
+  };
+}
+
 // The lines that hold i_text, which must outlive the result.
 Wanted holding(const std::string_view i_text) {
   return [i_text](const std::string& i_line) {
@@ -97,10 +108,10 @@ std::vector<Query> queries() {
   return {
       {"3$", false, endsInThree},
       // Across fields, and from the start of the line.
-      {"D Tag: last 1", false, holding("D Tag: last 1")},
+      {"D Tag last 1", false, showing("D Tag last 1")},
       {"^11-29 .*first 4", false, holding("first 4")},
-      {"TAG: LAST", true, holding("Tag: last")},
-      {"TAG: LAST", false, holding("TAG: LAST")},
+      {"TAG LAST", true, showing("Tag last")},
+      {"TAG LAST", false, showing("TAG LAST")},
       {"09:21", false, holding("09:21")},
       // The marker, which is not logcat, is searched as written too.
       {"beginning of main", false, holding("beginning of main")},

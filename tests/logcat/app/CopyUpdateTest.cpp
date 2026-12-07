@@ -24,10 +24,12 @@ std::string textOf(const std::vector<CopyOut>& i_out) {
   return ready == nullptr ? std::string() : ready->text;
 }
 
+// Rows of lines that are not logcat, which copy as they are.
 std::vector<Row> rows(const std::vector<std::string>& i_lines) {
   std::vector<Row> made(i_lines.size());
   for (size_t index = 0U; index < i_lines.size(); ++index) {
     made[index].line = i_lines[index];
+    made[index].message = {0U, static_cast<uint32_t>(i_lines[index].size())};
   }
   return made;
 }
@@ -60,6 +62,28 @@ TEST_CASE("Lines not at hand are asked for, and put in their places") {
   const auto out =
       apply(state, CopyArrived{fetch.ticket, rows({"five", "six", "eight"})});
   REQUIRE(textOf(out) == "four\nfive\nsix\nseven\neight");
+}
+
+TEST_CASE("A row arrived is copied as a logcat line rebuilt from its fields") {
+  CopyState state;
+  const auto asked =
+      apply(state, CopyStarted{PANEL_LOG, {}, {{0U, 1U}}, false});
+  const FetchCopy& fetch = std::get<CopyRowsWanted>(asked.front()).fetch;
+  // As a cache gives it: one space between the fields.
+  Row row;
+  row.line = "11-29 09:21:04.101 1277 1356 D MNLD sample";
+  row.date = {0U, 5U};
+  row.clockTime = {6U, 12U};
+  row.pid = {19U, 4U};
+  row.tid = {24U, 4U};
+  row.levelText = {29U, 1U};
+  row.level = LOG_LEVEL_DEBUG;
+  row.tag = {31U, 4U};
+  row.message = {36U, 6U};
+
+  const auto out = apply(state, CopyArrived{fetch.ticket, {row}});
+
+  REQUIRE(textOf(out) == "11-29 09:21:04.101  1277  1356 D MNLD    : sample");
 }
 
 TEST_CASE("If some lines cannot be read, nothing is copied") {

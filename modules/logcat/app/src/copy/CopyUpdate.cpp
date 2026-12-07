@@ -7,6 +7,8 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/copy/CopyLine.h"
+
 namespace iv::logcat {
 namespace {
 
@@ -56,7 +58,7 @@ void on(const CopyArrived& i_msg, CopyState& o_state, Outs& o_out) {
         o_state.phase = CopyIncomplete{};
         return;
       }
-      lines.insert_or_assign(row, i_msg.rows[next].line);
+      lines.insert_or_assign(row, CopyLine::of(i_msg.rows[next]));
       ++next;
     }
   }

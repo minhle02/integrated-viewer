@@ -3,10 +3,13 @@
 #include <string_view>
 #include <utility>
 
+#include "iv/logcat/core/ShownRow.h"
+
 namespace iv::logcat {
 namespace {
 
-// A field that can hold a pattern: where a predicate has it, and a line.
+// A field that can hold a pattern: where a predicate has it, and a line. The
+// whole line has no member: it is the row as shown (ShownRow).
 struct Field {
   std::optional<TextMatch> Predicate::* match;
   std::string_view LogLine::* text;
@@ -18,7 +21,7 @@ constexpr std::array FIELDS{
     Field{&Predicate::tid, &LogLine::tid},
     Field{&Predicate::tag, &LogLine::tag},
     Field{&Predicate::message, &LogLine::message},
-    Field{&Predicate::line, &LogLine::text},
+    Field{&Predicate::line, nullptr},
 };
 
 }  // namespace
@@ -43,7 +46,7 @@ FilterMarker::FilterMarker(Matchers i_matchers, std::vector<Rule> i_rules)
     : m_matchers(std::move(i_matchers)), m_rules(std::move(i_rules)) {}
 
 std::vector<FilterId> FilterMarker::matching(const LogLine& i_line) {
-  LineSearch search{i_line, m_matchers};
+  LineSearch search{i_line, m_matchers, m_row};
   std::vector<FilterId> ids;
   for (const Rule& rule : m_rules) {
     if (matches(rule, search)) {
@@ -85,10 +88,10 @@ std::expected<FilterMarker::Matchers, FilterError> FilterMarker::compile(
 }
 
 bool FilterMarker::matches(const Rule& i_rule, LineSearch& o_search) {
-  const LogLine& line = o_search.line;
   Matchers& matchers = o_search.matchers;
   // The level comes first, as it costs next to nothing.
-  if (i_rule.levels != 0U && (i_rule.levels & (1U << line.level)) == 0U) {
+  if (i_rule.levels != 0U &&
+      (i_rule.levels & (1U << o_search.line.level)) == 0U) {
     return false;
   }
   for (size_t field = 0U; field < FIELD_COUNT; ++field) {
@@ -97,7 +100,14 @@ bool FilterMarker::matches(const Rule& i_rule, LineSearch& o_search) {
       continue;
     }
     // A condition on a field the line leaves empty does not match.
-    const std::string_view text = line.*FIELDS[field].text;
+    std::string_view text = o_search.row;
+    if (FIELDS.at(field).text != nullptr) {
+      text = o_search.line.*FIELDS.at(field).text;
+    } else if (!o_search.rowBuilt) {
+      ShownRow::build(o_search.line, o_search.row);
+      o_search.rowBuilt = true;
+      text = o_search.row;
+    }
     if (text.empty()) {
       return false;
     }

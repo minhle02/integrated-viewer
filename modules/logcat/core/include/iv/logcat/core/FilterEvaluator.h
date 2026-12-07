@@ -6,6 +6,7 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -44,7 +45,8 @@ class FilterEvaluator {
   bool isVisible(const LogLine& i_line);
 
  private:
-  // The fields a pattern can be on: pid, tid, tag, message and the whole line.
+  // The fields a pattern can be on: pid, tid, tag, message and the whole row
+  // as shown.
   static constexpr size_t FIELD_COUNT = 5U;
   template <class Value>
   using PerField = std::array<Value, FIELD_COUNT>;
@@ -63,10 +65,13 @@ class FilterEvaluator {
     PerField<std::vector<uint8_t>> found;
   };
 
-  // The search of one line. A field is searched when a rule first needs it.
+  // The search of one line. A field is searched when a rule first needs it,
+  // and the row as shown is built then.
   struct LineSearch {
     const LogLine& line;
     Matchers& matchers;
+    std::string& row;
+    bool rowBuilt = false;
     PerField<bool> searched{};
   };
 
@@ -90,7 +95,9 @@ class FilterEvaluator {
   // Whether a predicate is one pattern, and nothing else.
   static bool isPlain(const Predicate& i_predicate);
   // Whether any pattern is found in the line, of plain filters.
-  static bool anyFound(const Matchers& i_matchers, const LogLine& i_line);
+  static bool anyFound(const Matchers& i_matchers, LineSearch& o_search);
+  // A field's text, the row as shown built if it is that one.
+  static std::string_view textOf(size_t i_field, LineSearch& o_search);
 
   // For isVisible: the plain filters, and all the others.
   Matchers m_plainNegatives;
@@ -99,6 +106,7 @@ class FilterEvaluator {
   std::vector<Rule> m_negatives;
   std::vector<Rule> m_positives;
   bool m_hasPositives = false;  // plain or not
+  std::string m_row;            // the row as shown, kept to not allocate
 };
 
 }  // namespace iv::logcat

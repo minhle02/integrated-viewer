@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "iv/logcat/api/RowText.h"
+#include "iv/logcat/core/ShownRow.h"
 
 namespace iv::logcat {
 namespace {
@@ -32,6 +33,26 @@ std::optional<TextRange> rangeOf(const Row& i_row, const LogColumn i_column) {
       return i_row.tag;
     case LOG_COLUMN_MESSAGE:
       return i_row.message;
+    default:
+      return std::nullopt;
+  }
+}
+
+// The part of the shown row a column is.
+std::optional<ShownField> shownFieldOf(const LogColumn i_column) {
+  switch (i_column) {
+    case LOG_COLUMN_TIME:
+      return SHOWN_FIELD_TIME;
+    case LOG_COLUMN_PID:
+      return SHOWN_FIELD_PID;
+    case LOG_COLUMN_TID:
+      return SHOWN_FIELD_TID;
+    case LOG_COLUMN_LEVEL:
+      return SHOWN_FIELD_LEVEL;
+    case LOG_COLUMN_TAG:
+      return SHOWN_FIELD_TAG;
+    case LOG_COLUMN_MESSAGE:
+      return SHOWN_FIELD_MESSAGE;
     default:
       return std::nullopt;
   }
@@ -67,14 +88,23 @@ void Highlighter::find(const Row& i_row, const LogColumn i_column,
   }
   m_found.clear();
   if (const auto& line = m_slots.at(SLOT_LINE).finder) {
-    // Found in the line as written, and cut to this column's part of it.
-    line->find(i_row.line, m_found);
+    // Found in the row as shown, as the search is, and cut to this column's
+    // part of it.
+    const std::optional<ShownField> field = shownFieldOf(i_column);
+    if (!field) {
+      return;
+    }
+    ShownRow::build(RowText::logLine(i_row), m_shown, &m_parts);
+    const ShownParts::Part part = m_parts.parts.at(*field);
+    line->find(m_shown, m_found);
     for (const MatchSpan& span : m_found) {
-      const uint32_t from = std::max(span.offset, range->offset);
-      const uint32_t to =
-          std::min(span.offset + span.length, range->offset + range->length);
+      const size_t from = std::max<size_t>(span.offset, part.offset);
+      const size_t to = std::min<size_t>({span.offset + span.length,
+                                          part.offset + part.length,
+                                          part.offset + range->length});
       if (from < to) {
-        o_spans.push_back({from - range->offset, to - from});
+        o_spans.push_back({static_cast<uint32_t>(from - part.offset),
+                           static_cast<uint32_t>(to - from)});
       }
     }
     return;
