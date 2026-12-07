@@ -113,11 +113,18 @@ A file whose timestamps have no year would get one by this rule. It need not be 
 
 ### 5.4 Search and copy text
 
-- Search and copy work on a **rebuilt line**. That line has the same fields and message as the original, with spacing in one fixed format. It may differ from the file in spacing only.
-- Search matches the rebuilt line. This replaces "matched against the line as written in the file" in [../INTENT.md §5.3](../INTENT.md#53-search).
+- **Search matches the row as the user sees it**, not the line as written in the file (decided 2026-12-07). It is a convenience for finding rows, not an exact match of file lines.
+  - The row's fields are joined by one space, in the order of the table: `2026-11-29 00:00:00.001 16320 16329 I WindowManager …`. There is no `:` after the tag, and no padding.
+  - A row that is not logcat is its message.
+  - The line number column is not part of it (confirmed 2026-12-07).
+- **Copy gives a logcat line**, rebuilt from the fields in logcat's own `threadtime` layout: `date time  PID  TID L TAG     : message`. PID and TID are right-aligned to 5 characters, and the tag is padded to 8, then `: `. A line that is not logcat is its text. It is a real logcat line, but not necessarily the file's exact bytes. On both emulator dumps measured (§8), every line rebuilt byte for byte.
+- This replaces "matched against the line as written in the file" in [../INTENT.md §5.3](../INTENT.md#53-search). A pattern copied from the file, such as `WindowManager: Start`, no longer matches; `WindowManager Start` does.
+- Both pipelines, text and cache, build the searched row the same way, from the line's fields.
 - The exact original line can always be read again while its source file exists, because the cache stores each line's byte position in the file.
 
 ## 6. The cache
+
+The engine works from plain text and from the cache alike (decided 2026-12-07). Some machines cannot spare the disk space, and some users do not want files added beside their logs. So the cache can be switched off, and then the engine reads text as it does today. The cache is **on by default**. The setting to switch it off is later UI work, not part of phase 4.
 
 ### 6.1 Format
 
@@ -142,23 +149,65 @@ A file whose timestamps have no year would get one by this rule. It need not be 
 
 | Platform | Cache folder for a log file `name` |
 |---|---|
-| Desktop | `.iv_cache/name/`, in the folder that holds the log file |
-| Web | `.iv_cache/name-<hash>/`, in the browser's private file system (OPFS) |
+| Desktop | `.iv_cache/name/<identity>/`, in the folder that holds the log file |
+| Web | `.iv_cache/name/<identity>/`, in the browser's private file system (OPFS) |
+| A stream | `.iv_cache/` beside its temporary file, laid out the same way |
 
-- The web hash is made from the file's size, its first 1,000 bytes and its last 1,000 bytes. It avoids name collisions; it does not detect tampering.
-- Blocks are files named `blob-<number>.data`.
+- `<identity>` is a hash of the source file's size, last-modified time, first 1,000 bytes and last 1,000 bytes. A file that changes gets a new folder, so a window still reading the old cache is never broken. It avoids collisions; it does not detect tampering.
 - **(proposed)** If the log's folder cannot be written to, the desktop falls back to a cache folder beside the program.
 
-### 6.3 Manifest
+### 6.3 Files of a cache
 
-- A cache is complete only when its manifest file exists. It replaces the `done.lock` of USER-INTENT.md.
-- The manifest lists:
-  - all blocks, in order;
-  - the source file's size, last-modified time, and a hash of its first and last 1,000 bytes;
-  - the cache format version.
-- It is written to a temporary name and then renamed, so it is never seen half-written.
-- While a cache is being built, a marker in its folder stops a second window from building it too.
-- On opening a file, the engine uses the cache only if the manifest exists and the source file and format version still match. Otherwise it builds the cache again.
+Each cache folder holds three files. They replace the `blob-<number>.data` files and the `done.lock` of USER-INTENT.md (decided 2026-12-07).
+
+| File | Holds |
+|---|---|
+| `blocks.pack` | Every block, one after another. Only ever appended to. |
+| `journal` | A header (source identity, cache format version), then one record per block: where it is in the pack, its size, line count, date and summary. Each record carries its own checksum. A last **sealed** record says the cache is complete. Only ever appended to. |
+| `writer.lock` | Held by whoever writes the cache (§6.6). |
+
+- A reader reads the journal once, at open. From then on it only reads what is appended to it.
+- From the journal, any block can be read directly from the pack, at its offset.
+- A crash leaves at most a torn last record. It fails its checksum and is ignored, and the cache resumes from the last good block.
+- Reading the journal of 20 GB of logs (about 20,000 records) takes well under a second.
+- One pack per source file is enough: source files are about 100 MB. A long stream simply grows its pack.
+
+### 6.4 Opening and building
+
+- On opening a file, the app shows a loading popup while the engine checks the cache. The check must take **under 5 s for 20 GB**. It reads the journal and compares the source's identity and the format version; it never reads the blocks.
+- With a sealed cache, rows come from the cache.
+- Without one, or while it is being built (first open, or after the file changed), **rows are shown up to the latest block in the cache, and no further**. Each block is parsed, encoded and written, and only then added to what is shown. The load's progress is the build's progress.
+- An unsealed cache whose writer is gone is resumed from its last good block, not built again from the start.
+
+### 6.5 Streams
+
+- A stream is written to its temporary text file as today, and is also cached as it arrives, beside that file (§6.2).
+- A block is written to the cache when it reaches 1 MB, or when the date changes. Lines that are not logcat stay inline (§6.1); they do not end a block.
+- The **open tail**, the lines not in a block yet, is read from the temporary text file. Filters and search cover it as well as the cached blocks. When the tail becomes a block, it is served from the cache.
+- The journal is appended to block by block. It is sealed when the stream ends.
+
+### 6.6 Locks and several engines
+
+Two engines, in two windows or two tabs, may open the same source file.
+
+- Whoever builds or appends to a cache holds `writer.lock`. The lock is an operating-system lock, so it is released when its holder exits or crashes:
+  - `flock` on macOS and Linux;
+  - an exclusive file handle on Windows;
+  - an OPFS sync access handle in the browser, which is exclusive across tabs.
+- **While another engine holds the lock, an engine must not write anything to that cache** (decided 2026-12-07). It follows the cache as it grows: it reads the journal's new records and the blocks they point to.
+- A `writer.lock` file that exists but is not held belongs to a writer that is gone. The next engine takes the lock and resumes the cache.
+- A sealed cache never changes, so it is read without any lock.
+- **(proposed)** On a network share, OS locks are unreliable. There the cache is not used, and the engine reads text.
+
+### 6.7 Removal
+
+Only the cache of the file that is open is handled. A global registry of caches, in a central store also used for user preferences, is later work and not part of phase 4 (decided 2026-12-07).
+
+- A cache is removed only:
+  - when the user asks to remove it (the UI for that is later work);
+  - when its source file has changed, so the cache is no longer valid.
+- An old cache that another engine still has open is left, and removed at a later open.
+- In the browser, caches are removed when the app closes. Browsers do not reliably run code when a tab closes, so leftovers are also removed at the next start, as old stream files are pruned today.
 
 ## 7. Remote engine
 
@@ -177,6 +226,25 @@ Measured, with zstd level 3 on 1 MiB of logcat from an AAOS emulator, on one App
 | 256 KiB | 1:9.30 | 1,196 MiB/s | 3,073 MiB/s |
 
 zstd is not the bottleneck: it is faster than the disk.
+
+Measured with the block format prototype ([../../bench/proto/CacheProto.cpp](../../bench/proto/CacheProto.cpp)). Each block has three frames, each compressed with zstd level 3: metadata, filter columns and messages. Results on one Apple Silicon core, on 2026-12-07:
+
+| Log | Ratio (whole text in zstd) | Parse | Encode | Build (parse + encode) | Decode columns | Decode and rebuild lines |
+|---|---|---|---|---|---|---|
+| AAOS emulator, 29.5 MiB, 33 blocks | 1:22.50 (1:16.93) | 2,925 MiB/s | 1,446 MiB/s | 968 MiB/s | 15,221 MiB/s | 571 MiB/s |
+| AAOS emulator, 33.1 MiB, 37 blocks | 1:20.72 (1:16.11) | 2,821 MiB/s | 1,358 MiB/s | 917 MiB/s | 14,494 MiB/s | 560 MiB/s |
+
+- Every line round-trips with the same fields and source offset.
+- **Building the cache** runs at about the disk's speed on one core, so a few workers keep up with any disk.
+- **Filtering on level, PID, TID or tag** reads only the metadata and column frames, which are about a quarter of what is stored. They decode about 15 times faster than the disk reads text.
+- **Rebuilding lines as text** ran at about 560 MiB/s per core with a `std::format` call per line. Written with plain appends instead, it runs at **about 1.7 GiB/s**.
+- **Searching rebuilt lines** (2026-12-07, `--search`):
+  - **Same hits.** On both emulator dumps (about 400,000 lines), every line rebuilt **byte for byte** as written, so a search of the rebuilt lines finds exactly the lines a search of the file finds. That held for every pattern tried, including patterns on spacing.
+  - **Only one case differs:** a file whose spacing is not logcat's own. `scripts/log_gen.py` writes two spaces before a 5-digit PID; logcat writes one. There, only a pattern about that spacing finds other lines. Patterns on content find the same.
+  - **Speed:** about 470 to 640 MiB/s per core, decoding included, against about 700 for the text as written. The regular expression is now most of the cost, not the rebuilding. The text path also reads about 20 times more from disk.
+  - **The messages frame alone** searches at about 860 MiB/s per core, with no rebuilding at all.
+  - **Rows as the table shows them** (§5.4), fields joined by one space, search at about 490 to 555 MiB/s per core, decoding included. That is the same cost as rebuilt lines, about 1.7 times slower than messages alone.
+- The Windows run is still to do (§10).
 
 Targets (proposed):
 
@@ -197,9 +265,8 @@ Targets (proposed):
 
 ## 10. Open questions
 
-1. How fast is the conversion to the column format, and the rebuilding of text? The earlier figure of under 100 ms per MB must be almost all conversion. Measure it before step 4, on macOS and on Windows.
-2. While a cache is being built on first open, does the user see rows from the raw file as today?
-3. How does the cache work for a live ADB stream, which never finishes?
-4. When are old caches removed, on disk and in the browser's storage, whose space is limited?
-5. Which network transport and sign-in does the remote engine use?
-6. What will layers 4 and 5 hold?
+1. How fast are the conversion to the column format and the rebuilding of text on Windows? On macOS it has been measured (§8). Run `iv_cache_proto` on the Windows machine.
+2. Which network transport and sign-in does the remote engine use?
+3. What will layers 4 and 5 hold?
+
+Answered on 2026-12-07: what the user sees while a cache is built (§6.4), streams (§6.5), removal (§6.7), and several engines on one file (§6.6).

@@ -28,6 +28,24 @@ FetchContent_Declare(re2
   SYSTEM)
 FetchContent_MakeAvailable(absl re2)
 
+# Compression of the log cache: zstd, as a static library and nothing else.
+# Each block is worked on by one thread, so zstd's own threads are left out.
+set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
+set(ZSTD_LEGACY_SUPPORT OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zstd
+  URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
+  URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+  SOURCE_SUBDIR build/cmake
+  EXCLUDE_FROM_ALL
+  SYSTEM)
+FetchContent_MakeAvailable(zstd)
+
 # The window and its input, for the desktop apps: SDL3, with only the parts of
 # it that a window needs.
 set(SDL_SHARED OFF)

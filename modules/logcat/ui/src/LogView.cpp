@@ -55,8 +55,10 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
     return false;
   }
 
+  // The line number first, as in the search results: it is not part of the
+  // log line, so it does not sit between its fields.
   constexpr std::array<LogColumn, 7> COLUMNS = {
-      LOG_COLUMN_TIME,  LOG_COLUMN_LINE, LOG_COLUMN_PID,    LOG_COLUMN_TID,
+      LOG_COLUMN_LINE,  LOG_COLUMN_TIME, LOG_COLUMN_PID,    LOG_COLUMN_TID,
       LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,  LOG_COLUMN_MESSAGE};
   // What is highlighted is what the rows were chosen by.
   const Predicate& quick = i_input.filters.applied.quick;
