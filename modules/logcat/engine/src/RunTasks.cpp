@@ -59,7 +59,8 @@ WorkerResult ReadTask::work() {
                   next->fileSize,
                   next->offset,
                   next->packed,
-                  next->endsFile};
+                  next->endsFile,
+                  next->tail};
 }
 
 BuildTask::BuildTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
@@ -92,7 +93,7 @@ WorkerResult BuildTask::work() {
                                                   rules, m_layers->versions);
     return BlockParsed{owner(),         m_number,         std::move(buffer),
                        m_unit.fileSize, std::move(block), std::nullopt,
-                       m_unit.endsFile};
+                       m_unit.endsFile, m_unit.tail};
   }
   // Every line is parsed once, for the layers and for the cache.
   BlockProcessor::parse(bytes, buffer.parsed, buffer.lengths);
@@ -112,7 +113,7 @@ WorkerResult BuildTask::work() {
   }
   return BlockParsed{owner(),         m_number,         std::move(buffer),
                      m_unit.fileSize, std::move(block), std::move(kept),
-                     m_unit.endsFile};
+                     m_unit.endsFile, m_unit.tail};
 }
 
 DecodeTask::DecodeTask(std::shared_ptr<Looper> i_looper,

@@ -25,6 +25,11 @@ class RowMap {
   // Blocks of one file must be added in file order.
   void add(std::shared_ptr<const FilteredBlock> i_block);
 
+  // Replaces the last block added by one of the same file that starts at the
+  // same line and has at least its lines, with the same of them visible: the
+  // open tail of a capture that grew. Rows before it do not move.
+  void replaceLast(std::shared_ptr<const FilteredBlock> i_block);
+
   uint64_t rowCount() const;
 
   // The line shown on a row, counting from 0.

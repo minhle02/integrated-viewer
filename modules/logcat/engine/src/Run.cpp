@@ -9,6 +9,7 @@
 #include "CaptureReader.h"
 #include "EngineTask.h"
 #include "RunTasks.h"
+#include "cache/CacheIdentity.h"
 #include "iv/base/Log.h"
 
 namespace iv::logcat {
@@ -47,8 +48,10 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
   if (m_capture) {
     assert(m_paths.size() == 1U);
     m_catchUpSize = m_capture->size;
+    m_tails = i_settings.useCache && i_ports.caches != nullptr &&
+              startCaptureCache(*i_ports.caches);
     m_reader = std::make_unique<CaptureReader>(i_ports.files, m_paths.front(),
-                                               i_settings.blockSize);
+                                               i_settings.blockSize, m_tails);
   } else if (m_paths.empty()) {
     m_blockCount = 0U;  // there is nothing to load
   } else {
@@ -72,6 +75,32 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
       panel.finished = true;
     }
   }
+}
+
+bool Run::startCaptureCache(ports::CacheStore& i_caches) {
+  const std::filesystem::path& path = m_paths.front();
+  const std::string identity = CacheIdentity::ofCapture(path);
+  std::shared_ptr<ports::CacheFolder> folder = i_caches.open(path, identity);
+  if (!folder) {
+    return false;
+  }
+  std::unique_ptr<ports::WriterLock> lock = folder->tryLock();
+  if (!lock) {
+    return false;
+  }
+  auto writer = CacheWriter::create(std::move(lock), *folder, identity);
+  if (!writer) {
+    IV_LOG_WARNING("no cache for the capture {}: {}", path.string(),
+                   writer.error().message);
+    return false;
+  }
+  (*m_caches)[0] = std::move(folder);
+  FileCache& cache = m_fileCaches[0];
+  cache.state = CACHE_STATE_BUILT;
+  cache.identity = identity;
+  cache.writer = std::move(*writer);
+  cache.writes = true;
+  return true;
 }
 
 void Run::start() {
@@ -262,7 +291,10 @@ void Run::on(UnitRead i_result) {
     m_loadWorkers->post(std::make_unique<DecodeTask>(
         m_looper, number, std::move(i_result), m_layers));
   } else {
-    const bool encode = i_result.fileIndex < m_fileCaches.size() &&
+    // A capture's tail is not kept: what comes after it, which has its lines
+    // too, will be.
+    const bool encode = !i_result.tail &&
+                        i_result.fileIndex < m_fileCaches.size() &&
                         m_fileCaches[i_result.fileIndex].writes;
     m_loadWorkers->post(std::make_unique<BuildTask>(
         m_looper, number, std::move(i_result), m_layers, encode));
@@ -317,6 +349,7 @@ void Run::on(ReadDone i_result) {
   } else if (m_capture) {
     m_reader = std::move(i_result.reader);
     m_drainedSize = m_askedSize;
+    m_drainedEnded = m_askedEnded;
     readNext();
   } else {
     m_blockCount = m_nextNumber;
@@ -329,7 +362,8 @@ void Run::on(BlockParsed i_result) {
   m_freeBuffers.push_back(std::move(i_result.buffer));
   m_early.emplace(i_result.number,
                   EarlyBlock{std::move(i_result.block), i_result.fileSize,
-                             std::move(i_result.encoded), i_result.endsFile});
+                             std::move(i_result.encoded), i_result.endsFile,
+                             false, i_result.tail});
   commitReady();
   // The block may have been parsed with layers that are no longer the newest.
   recheckNext();
@@ -387,8 +421,10 @@ void Run::on(RecheckReadFailed i_result) {
     --m_recheckCount;
   }
   m_recheckBuffers.push_back(std::move(i_result.buffer));
-  // Unless newer layers came meanwhile, whose scan will look at it again.
-  if (LayerSets::lowestChanged(*i_result.layers, *m_layers) == LAYER_MAX) {
+  // Unless newer layers came meanwhile, whose scan will look at it again, or
+  // the block was a capture's tail that has been replaced.
+  if (LayerSets::lowestChanged(*i_result.layers, *m_layers) == LAYER_MAX &&
+      isCurrent(i_result.index, *i_result.block)) {
     const LayeredBlock& block = *i_result.block;
     const Layer from = LayeredBlocks::firstStale(block, *m_layers);
     const uint32_t file = block.position.fileIndex;
@@ -415,8 +451,10 @@ void Run::on(BlockRechecked i_result) {
   }
   m_recheckBuffers.push_back(std::move(i_result.buffer));
   // A result of layers that have been replaced is dropped. The scan that came
-  // with the newer ones looks at the block again.
-  if (LayerSets::lowestChanged(*i_result.layers, *m_layers) == LAYER_MAX) {
+  // with the newer ones looks at the block again. So is one of a capture's
+  // tail that has been replaced since, which is looked at again too.
+  if (LayerSets::lowestChanged(*i_result.layers, *m_layers) == LAYER_MAX &&
+      isCurrent(i_result.index, i_result.block)) {
     setBlock(i_result.index,
              std::make_shared<const LayeredBlock>(std::move(i_result.block)));
   }
@@ -455,7 +493,7 @@ void Run::commitReady() {
         return;  // the writer is busy with a block before
       }
       early.encoded.reset();  // the cache was given up
-    } else if (!early.block.packed) {
+    } else if (!early.block.packed && !early.tail) {
       // A block of text that was not encoded: the cache, which must have no
       // gap, ends before it.
       FileCache& cache = m_fileCaches.at(early.block.position.fileIndex);
@@ -477,7 +515,8 @@ void Run::readNext() {
   if (m_waiting) {
     return;  // until a followed cache grows
   }
-  if (m_capture && m_drainedSize == m_capture->size) {
+  if (m_capture && m_drainedSize == m_capture->size &&
+      (m_drainedEnded || !m_capture->ended)) {
     if (m_capture->ended) {
       m_reader.reset();
       m_blockCount = m_nextNumber;
@@ -491,6 +530,10 @@ void Run::readNext() {
   if (m_capture) {
     m_askedSize = m_capture->size;
     m_reader->extendTo(m_askedSize);
+    if (m_capture->ended) {
+      m_reader->end();
+      m_askedEnded = true;
+    }
   }
   ReadBuffer buffer = std::move(m_freeBuffers.back());
   m_freeBuffers.pop_back();
@@ -499,6 +542,14 @@ void Run::readNext() {
 }
 
 void Run::commit(EarlyBlock i_early) {
+  // A capture's tail is replaced by what comes after it: the same lines and
+  // more.
+  const bool replaces = m_lastIsTail;
+  m_lastIsTail = i_early.tail;
+  if (replaces) {
+    replaceLast(std::move(i_early));
+    return;
+  }
   LayeredBlock& block = i_early.block;
   // Files are added in order, so a new index means the next file.
   if (block.position.fileIndex != m_fileIndex) {
@@ -527,9 +578,66 @@ void Run::commit(EarlyBlock i_early) {
   m_events->publish(progress);
 }
 
+void Run::replaceLast(EarlyBlock i_early) {
+  LayeredBlock& block = i_early.block;
+  const size_t index = m_blocks.size() - 1U;
+  const std::shared_ptr<const LayeredBlock> old = m_blocks[index];
+  assert(block.position.offset == old->position.offset);
+  block.position.firstLine = old->position.firstLine;
+  const uint64_t added = block.lines->lineCount() - old->lines->lineCount();
+  m_fileLines += added;
+  m_lineCount += added;
+  m_addedSize = block.position.offset + block.byteCount;
+  const auto next = std::make_shared<const LayeredBlock>(std::move(block));
+  m_blocks[index] = next;
+  for (uint8_t panel = 0U; panel < PANEL_MAX; ++panel) {
+    PanelState& state = m_panels[panel];
+    const Layer top = Panels::topLayer(static_cast<Panel>(panel));
+    if (isCovered(state, index)) {
+      state.linesToCheck -= readyLines(top, *old);
+      state.linesToCheck += readyLines(top, *next);
+    }
+    // A panel that took the old one takes this one in its place. It is current
+    // for the panel's layers: a change of them would have made the panel
+    // start again, and take no block.
+    if (state.added > index &&
+        LayeredBlocks::firstStale(*next, *m_layers) > top) {
+      state.rows.replaceLast(std::make_shared<const FilteredBlock>(
+          LayeredBlocks::filtered(*next, top)));
+      state.linesChecked += next->counts[top - 1U] - old->counts[top - 1U];
+      publishProgress(static_cast<Panel>(panel));
+    }
+  }
+  // It may be stale for layers that changed since it was built.
+  m_recheckNext = std::min(m_recheckNext, index);
+  if (added > 0U) {
+    m_events->publish(LoadProgress{m_number, m_fileIndex, m_fileCount,
+                                   m_addedSize, i_early.fileSize, m_lineCount});
+  }
+}
+
+bool Run::isCurrent(const size_t i_index, const LayeredBlock& i_block) const {
+  const LayeredBlock& now = *m_blocks.at(i_index);
+  return now.position.offset == i_block.position.offset &&
+         now.byteCount == i_block.byteCount;
+}
+
 void Run::finishIfComplete() {
   if (m_blockCount != m_commitNumber) {
     return;
+  }
+  // A capture whose end was in a block written before it ended: its cache is
+  // sealed now.
+  if (m_tails) {
+    FileCache& cache = m_fileCaches[0];
+    if (cache.writes && cache.writer) {
+      if (auto sealed = cache.writer->seal(m_addedSize); !sealed) {
+        IV_LOG_WARNING("cannot seal the cache of the capture: {}",
+                       sealed.error().message);
+      }
+      cache.writer.reset();
+      cache.writes = false;
+    }
   }
   // A finished load needs its rows, not the memory it read them with.
   m_freeBuffers.clear();

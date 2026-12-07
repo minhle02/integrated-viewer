@@ -25,6 +25,9 @@ struct Unit {
   std::shared_ptr<const BlockRecord> packed;
   // A block of text that reaches the end of the file as it was read.
   bool endsFile = false;
+  // The open tail of a capture that grows: it is read again, longer, as the
+  // capture grows, and each time replaces the block before.
+  bool tail = false;
 };
 
 // Why a file could not be read.
@@ -57,6 +60,9 @@ class UnitSource {
   // For a source that grows: from now on it may read up to i_size bytes, which
   // end where a line does, or where the source ends for good.
   virtual void extendTo(const uint64_t /*i_size*/) {}
+
+  // For a source that grows: it has ended at the size given last.
+  virtual void end() {}
 };
 
 }  // namespace iv::logcat

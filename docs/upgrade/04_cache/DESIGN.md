@@ -1,6 +1,6 @@
 # Phase 4: the compressed cache — design
 
-**Status:** approved.
+**Status:** approved; implemented in steps A to E.
 
 Step 4 of [../INTENT.md §9](../INTENT.md#9-order-of-work): the cache of [../INTENT.md §6](../INTENT.md#6-the-cache), and the search and copy text of [§5.4](../INTENT.md#54-search-and-copy-text). The block format is the one the prototype measured ([../../../bench/proto/CacheProto.cpp](../../../bench/proto/CacheProto.cpp), [§8](../INTENT.md#8-performance)). The code below is pseudocode: it fixes names and shapes, not every detail.
 

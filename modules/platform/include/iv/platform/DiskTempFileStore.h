@@ -22,8 +22,8 @@ class DiskTempFileStore final : public ports::TempFileStore {
       const std::filesystem::path& i_path) override;
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override;
-  // Only files with the names this store gives are deleted. Anything else in
-  // the folder is left alone.
+  // Only files with the names this store gives are deleted, with their caches
+  // (DiskCacheStore). Anything else in the folder is left alone.
   std::expected<void, base::Error> removeOlderThan(
       const std::chrono::system_clock::time_point i_limit) override;
 

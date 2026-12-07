@@ -46,6 +46,7 @@ struct UnitRead {
   uint64_t offset = 0U;  // where the block starts in the file
   std::shared_ptr<const BlockRecord> packed;  // for a block of the cache
   bool endsFile = false;
+  bool tail = false;  // the open tail of a capture
 };
 
 // A file cannot be opened or read.
@@ -74,6 +75,7 @@ struct BlockParsed {
   // be written before it is added.
   std::optional<EncodedBlock> encoded;
   bool endsFile = false;  // it reaches the end of its file
+  bool tail = false;      // the open tail of a capture
 };
 
 // A block was written to its file's cache, or could not be.

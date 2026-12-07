@@ -14,6 +14,10 @@ void RowView::add(std::shared_ptr<const FilteredBlock> i_block) {
   m_rows.add(std::move(i_block));
 }
 
+void RowView::replaceLast(std::shared_ptr<const FilteredBlock> i_block) {
+  m_rows.replaceLast(std::move(i_block));
+}
+
 uint64_t RowView::rowCount() const { return m_rows.rowCount(); }
 
 void RowView::fetch(const FetchRows& i_request) { m_fetch = i_request; }

@@ -110,11 +110,13 @@ void Session::reload() {
   m_layers = LayerSets::forNewLoad(*m_layers);
   std::shared_ptr<Run> next;
   if (m_capture) {
-    // A capture is read through the store it was written to.
+    // A capture is read through the store it was written to, and its cache
+    // is kept beside it, as it arrives.
     next = std::make_shared<Run>(
         ++m_runNumber, std::vector{m_capture->path}, m_layers,
-        Ports{*m_ports.captures, m_ports.executor}, m_looper, m_outbox,
-        m_settings, m_capture->extent);
+        Ports{*m_ports.captures, m_ports.executor, nullptr, nullptr,
+              m_ports.caches},
+        m_looper, m_outbox, m_settings, m_capture->extent);
   } else {
     next = std::make_shared<Run>(++m_runNumber, m_paths, m_layers, m_ports,
                                  m_looper, m_outbox, m_settings, std::nullopt);

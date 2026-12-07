@@ -40,6 +40,9 @@ class RowView {
   // Blocks of one file must be added in file order.
   void add(std::shared_ptr<const FilteredBlock> i_block);
 
+  // As RowMap::replaceLast.
+  void replaceLast(std::shared_ptr<const FilteredBlock> i_block);
+
   uint64_t rowCount() const;
 
   // It replaces a fetch that is still waiting.

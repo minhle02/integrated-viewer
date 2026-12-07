@@ -20,7 +20,9 @@ class DiskCacheStore final : public ports::CacheStore {
                     std::string_view i_identity) override;
 
   // The folder that holds the source's caches, one per identity.
-  static std::filesystem::path cachesOf(const std::filesystem::path& i_source);
+  static std::filesystem::path cachesOf(const std::filesystem::path& i_source) {
+    return i_source.parent_path() / ".iv_cache" / i_source.filename();
+  }
 };
 
 }  // namespace iv::platform

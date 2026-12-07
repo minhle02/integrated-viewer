@@ -938,7 +938,7 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 
 | Request | Events back |
 |---|---|
-| `OpenFiles` (ordered paths) | `PanelProgress`, `LoadProgress`, `LoadFinished`, `PanelFinished` |
+| `OpenFiles` (ordered paths) | `CacheChecking` (one per file, while the caches are checked), `CacheChecked`, then `PanelProgress`, `LoadProgress`, `LoadFinished`, `PanelFinished` |
 | `FetchRows` (panel, first row or line, count, ticket) | `RowsReady`, with the same ticket, panel and view |
 | `FetchCopy` (panel, stretches of rows, ticket) | `CopyReady`, with the rows in order. A `FetchRows` does not replace it |
 | `CloseSession` | `PanelProgress` (0) |
@@ -970,7 +970,7 @@ Planned:
 The detail is in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
 
 - **Files are read with `read()` in 1 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block ends on a line boundary. A line longer than a block is still read whole.
-- **One block is read at a time, in file order, and each block is parsed by one worker.** Blocks are added in the order they were read, so rows are only ever appended.
+- **One unit is read at a time, in file order, and each is parsed or decoded by one worker.** A unit is a block of text or a block of a file's cache (section 4.9). Blocks are added in the order they were read, so rows are only ever appended; only a capture's open tail is replaced, by a block with the same lines and more (section 4.8).
 - A session is an ordered list of **segments** (files). `LineId` is `(segment, line within segment)`, and rows are ordered by segment, then line.
 - Each block produces one `LayeredBlock`, which never changes once it is committed: its line index, and for each layer the bits of the lines that pass it and every layer below. A panel keeps a `FilteredBlock` of it, which shares the bits of its top layer. `RowMap` holds them as `std::shared_ptr<const FilteredBlock>`, and a row read keeps the ones it needs alive.
 - The log text itself is never kept in memory.
@@ -990,8 +990,8 @@ The rules are in INTENT.md, section 5.2, and in docs/upgrade/INTENT.md, section 
 - There are three layers: the filter list, the quick filter and the search. Each block keeps one bitset per layer, `passed[k]`, of the lines that pass layers 1 to k + 1. **An empty layer shares the bitset below it**, so it costs no memory. Every line can pass, also one that does not parse.
 - A layer is evaluated only on the lines that passed the layer below. Evaluating is parsing the line and asking the layer's `FilterEvaluator`.
 - `LayerSet` holds the filters of every layer, a version for each, and each layer's limit. It never changes: a `SetLayer` makes a new one, with the layer's version one higher. A block records the versions it was evaluated with, so a block is **stale** from the lowest layer whose version is not the newest.
-- `ParseTask` evaluates all three layers, with the `LayerSet` there was when it was posted. A block that comes back stale is rechecked like any other.
-- A filter that is one pattern, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check the level first, then search PID, TID, tag and message in that order, stopping at the first that fails. The search layer's pattern is on the whole line.
+- `BuildTask` (a block of text) and `DecodeTask` (a block of a cache) evaluate all three layers, with the `LayerSet` there was when they were posted. A block that comes back stale is rechecked like any other.
+- A filter that is one pattern, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check the level first, then search PID, TID, tag and message in that order, stopping at the first that fails. The search layer's pattern is on the row as shown: its fields joined by one space (`ShownRow`), not the line as written.
 - A condition on a field the line leaves empty does not match. A filter without any condition matches every line.
 - Disabled filters take no part, and their patterns are not checked. A repeated ID is rejected, also among disabled filters.
 
@@ -1019,7 +1019,7 @@ Everything before the read is in memory.
 - **Row reads take priority over loading.** They are high-priority tasks, so one waits only for a worker to finish its current task.
 - One row read runs at a time per engine, and the newest request waits.
 - Rows in the same 64-line group share one read.
-- Nothing is cached or read ahead, and the files are opened for each fetch.
+- Nothing is read ahead, and the files are opened for each fetch. Rows of a block of a cache are decoded from its pack, and their text is a logcat line rebuilt from the fields; `RowReader` keeps the last two blocks it decoded.
 - Rows are read from the original files. **Later, if measurements justify it,** matches may also be written to a temporary file while they are sparse (starting guess: under 5% of a file's lines), so scattered rows become adjacent.
 
 ### 4.7 Threads and cancellation
@@ -1030,6 +1030,7 @@ Everything before the read is in memory.
 | Session (`LooperThread`) | 1 per engine | handles requests and worker results, one at a time. Sole owner of a run's state |
 | Pool | 4 by default, shared between engines | one block read, parsing, rereads and rechecks, row reads. Later saving |
 | `IngestThread` | 1 per stream | reads the device's log, appends it to the temporary file, reports the new size |
+| `JournalWatcher` | 1 per run that follows a cache another engine writes | reads the new records of its journal every 200 ms, and takes the cache over if that engine is gone |
 | Devices (`AdbDeviceService`) | 1, once devices are watched | follows the list of devices |
 
 - **A replaced run is not stopped but detached:** its events and further tasks go to objects that drop them. Work already queued or running finishes and is wasted, at most one block per read buffer.
@@ -1049,6 +1050,20 @@ The details are in [features/adb-streaming/DESIGN.md](features/adb-streaming/DES
 - Nothing is dropped. If the disk fills up, the stream stops with a message and what was captured stays.
 - The file stays when the stream ends. Files last written more than 3 days ago are deleted at app start. In a browser the file is in the origin's private file system.
 - The ADB server's socket protocol is spoken directly. `adb` must still be installed to start the server.
+- **With a cache store, a capture is cached as it arrives,** in `.iv_cache/<capture name>/<capture name>/` beside it, by the session that streams, which holds its lock for the whole stream. The capture is read as whole blocks, which end at the block size or a change of date and are encoded and written, and the **open tail** after them, which is read again from the text each time the capture grows. The tail is filtered and searched like any block, and replaces the panels' last block; it is the only block ever replaced, and only by one with the same lines and more, so no row moves. When the stream ends, the last block is written and the journal sealed. A capture deleted at app start takes its cache with it.
+
+### 4.9 The cache
+
+The requirements are in docs/upgrade/INTENT.md, section 6, and the design in [upgrade/04_cache/DESIGN.md](upgrade/04_cache/DESIGN.md).
+
+- Each source has a folder `.iv_cache/<name>/<identity>/` beside it, or in the browser's private file system, with an append-only `blocks.pack`, a `journal` and `writer.lock`. The identity is a hash of the size, the time and the first and last 1,000 bytes, so a changed file gets a new folder, and the old one is removed at the next open. A folder that cannot be written means the file is read as text, which is no error.
+- A block of the cache is complete on its own, in three zstd frames: meta (dictionaries of PID, TID and tag, and the block's one date), filter columns (levels, numbers, time differences in ms, line lengths) and messages. A filter on the level, PID, TID or tag decodes only the first two.
+- The journal has a header, a checksummed record per block, and a sealed record. It is read once at open, and only what is appended after. A record that is torn or fails its checksum ends what is trusted.
+- **The check:** before a load, `CheckTask` looks at each file in turn and gives it a plan. Sealed: read the pack. Resumed: a writer stopped part way; the cache is cut to its last good block and built on from there. Built: there was none. Followed: another engine holds `writer.lock`; its blocks are read as its journal grows, and if it dies its lock is free, and this engine takes over. Text: no cache.
+- A block built from text is **written before it is added**, one write at a time in block order, so no row is shown past the newest block of the cache. A block of text whose lines are of two dates is never made: text blocks of a file being cached end at a change of date.
+- The locks are the operating system's: `flock` on macOS and Linux, a handle opened without sharing on Windows, an OPFS sync access handle in the browser. They end with their process. A sealed cache is read without any lock.
+- `EngineSettings::useCache` turns it off; so does `--no-cache` in the command-line tool and the bench. The tests read `tests/data` without it, so no cache is written in the sources.
+- The browser removes the caches no tab holds when the app starts. A request to remove caches by hand is later work.
 
 ## 5. App and UI
 

@@ -25,7 +25,6 @@
 namespace iv::platform {
 namespace {
 
-constexpr std::string_view CACHES_FOLDER = ".iv_cache";
 constexpr std::string_view LOCK_NAME = "writer.lock";
 constexpr std::array<std::string_view, ports::CACHE_FILE_MAX> FILE_NAMES = {
     "journal", "blocks.pack"};
@@ -184,11 +183,6 @@ class DiskCacheFolder final : public ports::CacheFolder {
 };
 
 }  // namespace
-
-std::filesystem::path DiskCacheStore::cachesOf(
-    const std::filesystem::path& i_source) {
-  return i_source.parent_path() / CACHES_FOLDER / i_source.filename();
-}
 
 std::unique_ptr<ports::CacheFolder> DiskCacheStore::open(
     const std::filesystem::path& i_source, const std::string_view i_identity) {

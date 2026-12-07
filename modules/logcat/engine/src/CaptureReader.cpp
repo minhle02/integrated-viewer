@@ -47,9 +47,11 @@ class CaptureReader::GrowingSource final : public ports::ByteSource {
 
 CaptureReader::CaptureReader(ports::FileSystem& i_files,
                              std::filesystem::path i_path,
-                             const size_t i_blockSize)
+                             const size_t i_blockSize, const bool i_tails)
     : m_source(std::make_unique<GrowingSource>(i_files, std::move(i_path))),
-      m_reader(*m_source, i_blockSize) {}
+      m_reader(*m_source, i_blockSize),
+      m_blockSize(i_blockSize),
+      m_tails(i_tails) {}
 
 CaptureReader::~CaptureReader() = default;
 
@@ -57,6 +59,9 @@ std::expected<std::optional<Unit>, FileError> CaptureReader::next(
     std::vector<std::byte>& o_buffer) {
   if (m_failed) {
     return std::nullopt;
+  }
+  if (m_tails) {
+    return nextOfTails(o_buffer);
   }
   auto block = m_reader.next(o_buffer);
   if (!block) {
@@ -74,8 +79,48 @@ std::expected<std::optional<Unit>, FileError> CaptureReader::next(
               .endsFile = false};
 }
 
+std::expected<std::optional<Unit>, FileError> CaptureReader::nextOfTails(
+    std::vector<std::byte>& o_buffer) {
+  const uint64_t size = m_source->size();
+  // Nothing after the last whole block, or only the tail given already.
+  if (m_tailStart >= size || m_givenTailEnd == size) {
+    return std::nullopt;
+  }
+  BlockReader reader(*m_source, m_blockSize, m_tailStart, true);
+  auto block = reader.next(o_buffer);
+  if (!block) {
+    m_failed = true;
+    return std::unexpected(FileError{0U, std::move(block.error())});
+  }
+  if (!*block) {
+    return std::nullopt;
+  }
+  const uint64_t end = (*block)->offset + (*block)->bytes.size();
+  // Cut short by its size or a date, or the capture has ended.
+  const bool whole = end < size || m_ended;
+  if (whole) {
+    m_tailStart = end;
+    m_givenTailEnd = 0U;
+  } else {
+    m_givenTailEnd = end;
+  }
+  return Unit{.fileIndex = 0U,
+              .fileSize = size,
+              .offset = (*block)->offset,
+              .bytes = (*block)->bytes,
+              .packed = nullptr,
+              .endsFile = whole && m_ended && end == size,
+              .tail = !whole};
+}
+
 void CaptureReader::extendTo(const uint64_t i_size) {
   m_source->extendTo(i_size);
+}
+
+void CaptureReader::end() {
+  m_ended = true;
+  // The tail given last is whole now, and is given again as such.
+  m_givenTailEnd = 0U;
 }
 
 }  // namespace iv::logcat

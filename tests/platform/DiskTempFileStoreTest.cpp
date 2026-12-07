@@ -126,12 +126,22 @@ TEST_CASE("DiskTempFileStore deletes only its own files that are old") {
       makeAged(folder.path(), "notes.log", old),
   };
 
+  // Their caches, as a stream makes them.
+  const std::filesystem::path agedCache =
+      folder.path() / ".iv_cache" / aged.filename() / aged.filename();
+  const std::filesystem::path recentCache =
+      folder.path() / ".iv_cache" / recent.filename() / recent.filename();
+  std::filesystem::create_directories(agedCache);
+  std::filesystem::create_directories(recentCache);
+
   const auto removed = store.removeOlderThan(std::chrono::system_clock::now() -
                                              std::chrono::hours(72));
 
   CHECK(removed.has_value());
   CHECK_FALSE(std::filesystem::exists(aged));
   CHECK(std::filesystem::exists(recent));
+  CHECK_FALSE(std::filesystem::exists(agedCache.parent_path()));
+  CHECK(std::filesystem::exists(recentCache));
   for (const std::filesystem::path& other : others) {
     CAPTURE(other);
     CHECK(std::filesystem::exists(other));

@@ -124,6 +124,7 @@ class Run : public std::enable_shared_from_this<Run> {
     std::optional<EncodedBlock> encoded;  // until it is written
     bool endsFile = false;
     bool writing = false;  // a WriteTask has it
+    bool tail = false;     // the open tail of a capture
   };
 
   // The cache of one file.
@@ -146,6 +147,17 @@ class Run : public std::enable_shared_from_this<Run> {
 
   // Gives the reader what came of the caches it follows.
   void updatePlans();
+
+  // Makes the cache of a capture, to write as it arrives. False if it cannot
+  // be kept, or another writes it.
+  bool startCaptureCache(ports::CacheStore& i_caches);
+
+  // Puts a capture's block in place of its tail, which it covers and more.
+  void replaceLast(EarlyBlock i_early);
+
+  // Whether the block at the index is still the one i_block was made from:
+  // a capture's tail may have been replaced since.
+  bool isCurrent(const size_t i_index, const LayeredBlock& i_block) const;
 
   // Reads the next block, if the reader is here, a buffer is free and there is
   // more to read.
@@ -242,6 +254,12 @@ class Run : public std::enable_shared_from_this<Run> {
   std::optional<CaptureExtent> m_capture;  // if the run is of one
   uint64_t m_askedSize = 0U;    // of the capture, as the reader was last told
   uint64_t m_drainedSize = 0U;  // all of it up to here has been read
+  bool m_askedEnded = false;    // the reader was told it ended
+  bool m_drainedEnded = false;  // and has read all of it since
+  // It is cached as it arrives, in whole blocks, and its tail is replaced as
+  // it grows.
+  bool m_tails = false;
+  bool m_lastIsTail = false;    // the last block added is the tail
   uint64_t m_catchUpSize = 0U;  // its size when the run began
   uint64_t m_addedSize = 0U;    // bytes of it added to the blocks
 

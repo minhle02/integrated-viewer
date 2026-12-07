@@ -25,6 +25,19 @@ void RowMap::add(std::shared_ptr<const FilteredBlock> i_block) {
   m_rowCount += rowCount;
 }
 
+void RowMap::replaceLast(std::shared_ptr<const FilteredBlock> i_block) {
+  assert(i_block && i_block->position.fileIndex < m_files.size());
+  std::vector<Entry>& entries = m_files[i_block->position.fileIndex];
+  assert(!entries.empty() && entries.back().block->position.firstLine ==
+                                 i_block->position.firstLine);
+  Entry& last = entries.back();
+  const uint64_t rowCount = LineBits::count(*i_block->visible);
+  assert(rowCount >= last.rowCount);
+  m_rowCount += rowCount - last.rowCount;
+  last.rowCount = rowCount;
+  last.block = std::move(i_block);
+}
+
 uint64_t RowMap::rowCount() const { return m_rowCount; }
 
 std::optional<RowLocation> RowMap::find(const uint64_t i_row) const {

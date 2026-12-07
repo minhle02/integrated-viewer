@@ -9,15 +9,15 @@
 #include <utility>
 
 #include "iv/base/Log.h"
+#include "iv/platform/DiskCacheStore.h"
 #include "iv/platform/TempFileName.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <windows.h>
-
 #include <fcntl.h>
 #include <io.h>
+#include <windows.h>
 #endif
 
 namespace iv::platform {
@@ -109,15 +109,15 @@ DiskTempFileStore::create() {
     // chased down.
     const HANDLE handle =
         ::CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                     CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+                      CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
       if (::GetLastError() == ERROR_FILE_EXISTS) {
         continue;
       }
-      return std::unexpected(ioError(
-          "cannot make " + path.string(),
-          std::error_code(static_cast<int>(::GetLastError()),
-                          std::system_category())));
+      return std::unexpected(
+          ioError("cannot make " + path.string(),
+                  std::error_code(static_cast<int>(::GetLastError()),
+                                  std::system_category())));
     }
     const int descriptor =
         ::_open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_BINARY);
@@ -178,6 +178,12 @@ std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
       continue;
     }
     std::filesystem::remove(entry->path(), failure);
+    if (!failure) {
+      // The cache made of it as it arrived goes with it.
+      std::error_code ignored;
+      std::filesystem::remove_all(DiskCacheStore::cachesOf(entry->path()),
+                                  ignored);
+    }
     if (failure) {
       // The others are still tried.
       result = std::unexpected(
