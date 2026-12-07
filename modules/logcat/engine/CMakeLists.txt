@@ -3,6 +3,9 @@ iv_add_module(iv_logcat_engine
     src/BlockProcessor.cpp
     src/BlockReader.cpp
     src/BlockRereader.cpp
+    src/cache/BlockCodec.cpp
+    src/cache/CacheIdentity.cpp
+    src/cache/Journal.cpp
     src/CaptureReader.cpp
     src/DeviceFeed.cpp
     src/EventOutbox.cpp
@@ -21,3 +24,5 @@ iv_add_module(iv_logcat_engine
     src/Session.cpp
     src/ThreadedEngine.cpp
   DEPS iv_logcat_api iv_logcat_core iv_ports)
+# Private: zstd does not show in the headers.
+target_link_libraries(iv_logcat_engine PRIVATE libzstd_static)

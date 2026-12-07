@@ -84,6 +84,9 @@ iv_add_test(iv_logcat_engine_tests
   SOURCES
     logcat/engine/BlockProcessorTest.cpp
     logcat/engine/BlockReaderTest.cpp
+    logcat/engine/cache/BlockCodecTest.cpp
+    logcat/engine/cache/CacheIdentityTest.cpp
+    logcat/engine/cache/JournalTest.cpp
     logcat/engine/CaptureReaderTest.cpp
     logcat/engine/EventOutboxTest.cpp
     logcat/engine/FileSetReaderTest.cpp

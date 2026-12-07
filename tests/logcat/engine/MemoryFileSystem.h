@@ -34,6 +34,11 @@ class MemoryFileSystem final : public ports::FileSystem {
     }
   }
 
+  // The time info gives for the file.
+  void setModified(const std::string& i_path, const int64_t i_modifiedMs) {
+    m_files.at(i_path).modifiedMs = i_modifiedMs;
+  }
+
   // Reads of the file fail from i_offset on.
   void failFrom(const std::string& i_path, const uint64_t i_offset) {
     m_files.at(i_path).failOffset = i_offset;
@@ -54,11 +59,23 @@ class MemoryFileSystem final : public ports::FileSystem {
     return source;
   }
 
+  std::expected<ports::FileInfo, base::Error> info(
+      const std::filesystem::path& i_path) override {
+    const auto found = m_files.find(i_path.string());
+    if (found == m_files.end()) {
+      return std::unexpected(
+          base::Error{base::ERROR_CODE_NOT_FOUND, "no such file"});
+    }
+    return ports::FileInfo{found->second.content.size(),
+                           found->second.modifiedMs};
+  }
+
  private:
   struct File {
     std::string content;
     uint64_t failOffset = std::numeric_limits<uint64_t>::max();
     std::atomic<uint64_t> reads{0U};
+    int64_t modifiedMs = 0;
   };
 
   // Nodes stay where they are, so a source may count in its file.

@@ -19,6 +19,10 @@ struct LineLocation {
 // 64th line is stored, to save memory. A final line without '\n' still counts.
 class LineIndex {
  public:
+  // The index of lines of these lengths, each with its line ending, such as
+  // a block decoded from the cache has. Every line counts as ended.
+  static LineIndex fromLengths(const std::span<const uint32_t> i_lengths);
+
   void feed(const std::span<const std::byte> i_chunk);
 
   uint64_t lineCount() const;

@@ -57,6 +57,33 @@ struct CountCase {
   uint64_t lineCount;
 };
 
+TEST_CASE("LineIndex made from lengths locates lines as one fed the text") {
+  std::vector<uint32_t> lengths;
+  std::string text;
+  for (uint32_t line = 0U; line < 200U; ++line) {
+    const std::string one = std::string(line % 7U, 'x') + "\n";
+    lengths.push_back(static_cast<uint32_t>(one.size()));
+    text += one;
+  }
+  LineIndex fed;
+  fed.feed(std::as_bytes(std::span(text)));
+
+  const LineIndex made = LineIndex::fromLengths(lengths);
+
+  REQUIRE(made.lineCount() == fed.lineCount());
+  for (uint64_t line = 0U; line <= 200U; ++line) {
+    CAPTURE(line);
+    const auto left = made.locate(line);
+    const auto right = fed.locate(line);
+    REQUIRE(left.has_value() == right.has_value());
+    if (left) {
+      CHECK(left->offset == right->offset);
+      CHECK(left->endOffset == right->endOffset);
+      CHECK(left->skipCount == right->skipCount);
+    }
+  }
+}
+
 TEST_CASE("LineIndex counts lines") {
   const CountCase testCase = GENERATE(values<CountCase>({
       {"", 0U},

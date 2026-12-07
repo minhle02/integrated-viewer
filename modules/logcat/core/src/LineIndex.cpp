@@ -11,6 +11,18 @@ constexpr std::byte NEWLINE{'\n'};
 
 }  // namespace
 
+LineIndex LineIndex::fromLengths(const std::span<const uint32_t> i_lengths) {
+  LineIndex index;
+  for (const uint32_t length : i_lengths) {
+    index.m_byteCount += length;
+    ++index.m_newlineCount;
+    if (index.m_newlineCount % LINES_PER_CHECKPOINT == 0U) {
+      index.m_checkpoints.push_back(index.m_byteCount);
+    }
+  }
+  return index;
+}
+
 void LineIndex::feed(const std::span<const std::byte> i_chunk) {
   if (i_chunk.empty()) {
     return;
