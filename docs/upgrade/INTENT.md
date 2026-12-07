@@ -20,7 +20,7 @@ The current engine reads logs at up to 1.1 GB/s on Windows, which is the disk's 
 3. Filters and search use one model: numbered layers.
 4. Each module has a small public interface.
 5. Lines that are not logcat are kept and shown.
-6. Timestamps without a year get a year, by a rule that is roughly right.
+6. Timestamps are stored without loss and without guessing a year (§6.1). Guessing a year waits for a feature that needs real dates (§4.1).
 
 ## 3. Structure
 
@@ -64,9 +64,11 @@ Changes to [../INTENT.md §4](../INTENT.md#4-log-input):
 | Filtering lines that do not parse | **(proposed)** Only conditions on the message can match them. A filter with a tag, PID, TID or level condition does not. |
 | Timestamp format | Consistent within one file, **(assumed)**. Files in one group may differ: some with a year, some without. |
 
-### 4.1 Guessing the year
+### 4.1 Guessing the year (deferred)
 
-A file whose timestamps have no year gets one by this rule. It need not be exact; it must be stable, so that the cache stays valid.
+**Deferred** (decided 2026-12-07). Nothing shows, sorts, filters or jumps by date today, and the cache stores times without a year (§6.1). So no year is guessed. When a feature needs real dates, such as merging files by time, filtering by time or jumping to a time, a year is worked out then from each block's date. The rule below is kept as the starting point for that.
+
+A file whose timestamps have no year would get one by this rule. It need not be exact; it must be stable.
 
 1. The anchor is the file's last-modified time, not today's date.
 2. The file's last line takes the anchor's year. If that line's date is after the anchor's date by at most 2 days, it still takes the anchor's year: the logs come from Korea and are read in Vietnam. If it is later than that, it takes the year before.
@@ -120,15 +122,21 @@ A file whose timestamps have no year gets one by this rule. It need not be exact
 ### 6.1 Format
 
 - Each file is cut into blocks of about 1 MB of log, each ending at a line end.
+- **A block holds lines of one date only.** A new block starts whenever the date changes:
+  - at midnight;
+  - at a clock jump, such as a device that logs `01-01` at boot before its clock syncs.
+
+  Lines that do not parse have no date. They stay in the block where they fall, so line order is kept.
+- Each block stores its date once, as written: `MM-DD` or `YYYY-MM-DD`. No year is guessed, and no calendar is needed: a timestamp is rebuilt as the block's date followed by the time of day.
 - Each block stores its lines in columns:
-  - time, as integers, each a difference from the line before;
+  - time of day, in milliseconds, each a signed difference from the line before;
   - PID, TID and tag, as numbers into a dictionary held by the block;
-  - level, in 3 bits;
+  - level, in 3 bits; 0 (unknown) marks a line that does not parse, whose whole text is its message;
   - each line's byte position in the source file;
   - messages, compressed with zstd level 3.
 - Each block can be read on its own, so blocks decode in parallel.
-- Each block has a summary that lets a filter skip it without decompressing it: line count, time range, the levels present, and which tags are present.
-- The time format of each file is recorded, so the conversion loses nothing.
+- Each block has a summary that lets a filter skip it without decompressing it: line count, date and time range, the levels present, and which tags are present.
+- Lines that are a few milliseconds out of order around midnight can switch the date back and forth, which makes a few small blocks. That is accepted. A minimum block size can be added if a file ever makes too many.
 
 ### 6.2 Location
 
@@ -183,7 +191,7 @@ Targets (proposed):
 
 1. Shrink the public interfaces (§3.2), and define the bridge interface with `bridge/local` (§3.1). Behaviour does not change.
 2. Filter layers, panels, and colour in the app (§5.1 to §5.3).
-3. Parsing changes: lines that do not parse, and the year (§4).
+3. Parsing changes: lines that do not parse (§4). The year is deferred (§4.1).
 4. The compressed cache (§6).
 5. The remote engine (§7).
 

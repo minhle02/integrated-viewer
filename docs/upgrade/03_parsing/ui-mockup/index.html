@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 3 mockup: lines that do not parse</title>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --line:#343434;
+           --text:#dbdbdb; --dim:#a1a1a1; --faint:#696969;
+           --red:#f2a39c; --yellow:#d2b871; --blue:#86c1f4; --selected:#253645; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --line:#dcdcdc;
+           --text:#242424; --dim:#5d5d5d; --faint:#929292;
+           --red:#b3261e; --yellow:#8a6a00; --blue:#1f5f99; --selected:#d0e6f9; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  p.lead { margin:0 0 20px; color:#a1a1a1; max-width:900px; }
+  .frame { background:var(--panel); border:1px solid var(--line);
+           border-radius:6px; overflow:hidden; margin-bottom:28px; max-width:1100px; }
+  .caption { padding:6px 10px; background:var(--bar); color:var(--dim);
+             border-bottom:1px solid var(--line); font-size:12px; }
+  table { width:100%; border-collapse:collapse; background:var(--table);
+          font:12px/1.6 "SF Mono", Menlo, Consolas, monospace; color:var(--text); }
+  th { text-align:left; font-weight:500; color:var(--dim); background:var(--bar);
+       padding:3px 8px; border-bottom:1px solid var(--line); }
+  td { padding:1px 8px; white-space:nowrap; }
+  td.num, th.num { text-align:right; }
+  td.msg { width:100%; }
+  tr.dim td   { color:var(--dim); }
+  tr.warn td.lv, tr.warn td.msg { color:var(--yellow); }
+  tr.err td.lv, tr.err td.msg   { color:var(--red); }
+  /* New: a line that does not parse. Its whole text is in the message
+     column, in the faint color, and its other columns are empty. */
+  tr.raw td { color:var(--faint); }
+  tr.sel td { background:var(--selected); }
+  .note { max-width:1100px; color:#a1a1a1; }
+  .note li { margin:4px 0; }
+  .tag { display:inline-block; padding:0 6px; border-radius:3px;
+         background:#2c2c2c; color:#dbdbdb; font-size:11px; }
+</style>
+</head>
+<body>
+<h1>Phase 3: lines that do not parse are shown</h1>
+<p class="lead">Rows marked <span class="tag">new</span> are lines that are not logcat. Today they are dropped. They take the
+faint color, not the dim one of verbose and debug lines, so the two stay apart. Their whole text goes in the message
+column; time, PID, TID, level and tag are empty. The line number counts them, as it does today.</p>
+
+<div class="frame dark">
+  <div class="caption">Dark mode — log panel</div>
+  <table>
+    <tr><th class="num">Line</th><th>Time</th><th class="num">PID</th><th class="num">TID</th><th>L</th><th>Tag</th><th>Message</th></tr>
+    <tr class="raw"><td class="num">1</td><td></td><td></td><td></td><td></td><td></td><td class="msg">--------- beginning of main</td></tr>
+    <tr><td class="num">2</td><td>12-06 00:03:18.043</td><td class="num">4349</td><td class="num">4349</td><td class="lv">I</td><td>WifiManager</td><td class="msg">registerTrafficStateCallback: callback=WifiTrafficStateCallback@961b8b0</td></tr>
+    <tr class="dim"><td class="num">3</td><td>12-06 00:03:18.044</td><td class="num">4612</td><td class="num">4679</td><td class="lv">D</td><td>BluetoothKeystoreService</td><td class="msg">ComputeDataThread: Stop, doEncrypt: false</td></tr>
+    <tr class="warn"><td class="num">4</td><td>12-06 00:03:18.051</td><td class="num">1277</td><td class="num">1356</td><td class="lv">W</td><td>HvacController</td><td class="msg">fan speed request ignored: zone 2 is off</td></tr>
+    <tr class="raw"><td class="num">5</td><td></td><td></td><td></td><td></td><td></td><td class="msg">--------- beginning of crash</td></tr>
+    <tr class="err"><td class="num">6</td><td>12-06 00:03:18.117</td><td class="num">4628</td><td class="num">4628</td><td class="lv">F</td><td>libc</td><td class="msg">Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0 in tid 4628</td></tr>
+    <tr class="err sel"><td class="num">7</td><td>12-06 00:03:18.118</td><td class="num">4628</td><td class="num">4628</td><td class="lv">F</td><td>DEBUG</td><td class="msg">*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***</td></tr>
+    <tr class="raw"><td class="num">8</td><td></td><td></td><td></td><td></td><td></td><td class="msg">    at com.android.car.hvac.HvacController.onFanSpeed(HvacController.java:212)</td></tr>
+    <tr class="dim"><td class="num">9</td><td>12-06 00:03:18.120</td><td class="num">4349</td><td class="num">4350</td><td class="lv">V</td><td>ResourcesCompat</td><td class="msg">getDrawable resId=0x7f0a0042</td></tr>
+  </table>
+</div>
+
+<div class="frame light">
+  <div class="caption">Light mode — the same rows</div>
+  <table>
+    <tr><th class="num">Line</th><th>Time</th><th class="num">PID</th><th class="num">TID</th><th>L</th><th>Tag</th><th>Message</th></tr>
+    <tr class="raw"><td class="num">1</td><td></td><td></td><td></td><td></td><td></td><td class="msg">--------- beginning of main</td></tr>
+    <tr><td class="num">2</td><td>12-06 00:03:18.043</td><td class="num">4349</td><td class="num">4349</td><td class="lv">I</td><td>WifiManager</td><td class="msg">registerTrafficStateCallback: callback=WifiTrafficStateCallback@961b8b0</td></tr>
+    <tr class="dim"><td class="num">3</td><td>12-06 00:03:18.044</td><td class="num">4612</td><td class="num">4679</td><td class="lv">D</td><td>BluetoothKeystoreService</td><td class="msg">ComputeDataThread: Stop, doEncrypt: false</td></tr>
+    <tr class="warn"><td class="num">4</td><td>12-06 00:03:18.051</td><td class="num">1277</td><td class="num">1356</td><td class="lv">W</td><td>HvacController</td><td class="msg">fan speed request ignored: zone 2 is off</td></tr>
+    <tr class="raw"><td class="num">5</td><td></td><td></td><td></td><td></td><td></td><td class="msg">--------- beginning of crash</td></tr>
+    <tr class="err"><td class="num">6</td><td>12-06 00:03:18.117</td><td class="num">4628</td><td class="num">4628</td><td class="lv">F</td><td>libc</td><td class="msg">Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0 in tid 4628</td></tr>
+    <tr class="raw"><td class="num">7</td><td></td><td></td><td></td><td></td><td></td><td class="msg">    at com.android.car.hvac.HvacController.onFanSpeed(HvacController.java:212)</td></tr>
+    <tr class="dim"><td class="num">8</td><td>12-06 00:03:18.120</td><td class="num">4349</td><td class="num">4350</td><td class="lv">V</td><td>ResourcesCompat</td><td class="msg">getDrawable resId=0x7f0a0042</td></tr>
+  </table>
+</div>
+
+<ul class="note">
+  <li>A filter on the message, or a search, can match these rows. A filter on time, PID, TID, level or tag never does, and the level buttons hide them as soon as one is pressed.</li>
+  <li>A colour filter that matches one colours it as any row: the mark takes the place of the faint color.</li>
+  <li>Selected and copied, the row gives its line exactly as written.</li>
+</ul>
+</body>
+</html>
