@@ -31,9 +31,9 @@ std::string readAll(CaptureReader& o_reader, uint64_t& o_offset) {
       return text;
     }
     CHECK((*block)->fileIndex == 0U);
-    CHECK((*block)->block.offset == o_offset);
-    o_offset += (*block)->block.bytes.size();
-    text += textOf((*block)->block.bytes);
+    CHECK((*block)->offset == o_offset);
+    o_offset += (*block)->bytes.size();
+    text += textOf((*block)->bytes);
   }
 }
 

@@ -219,6 +219,19 @@ void Session::on(DevicesChanged i_input) {
                               std::move(i_input.snapshot.error)});
 }
 
+// Of a run that was replaced, it is dropped.
+void Session::on(JournalGrew i_input) {
+  if (m_run->number() == i_input.run) {
+    m_run->on(std::move(i_input));
+  }
+}
+
+void Session::on(WriterGone i_input) {
+  if (m_run->number() == i_input.run) {
+    m_run->on(std::move(i_input));
+  }
+}
+
 Session::Capture* Session::shown(const uint64_t i_number) {
   if (m_capture && m_capture->number == i_number) {
     return &*m_capture;

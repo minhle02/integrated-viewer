@@ -9,6 +9,7 @@
 
 #include "iv/logcat/core/LineBits.h"
 #include "iv/logcat/core/LogLineParser.h"
+#include "iv/logcat/core/LogcatLine.h"
 
 namespace iv::logcat {
 namespace {
@@ -46,6 +47,45 @@ LayeredBlock BlockProcessor::index(const BlockPosition& i_position,
   lines->feed(i_bytes);
   block.lines = std::move(lines);
   return block;
+}
+
+LayeredBlock BlockProcessor::index(const BlockPosition& i_position,
+                                   const DecodedBlock& i_decoded) {
+  LayeredBlock block;
+  block.position = i_position;
+  auto lines =
+      std::make_shared<LineIndex>(LineIndex::fromLengths(i_decoded.lengths));
+  for (const uint32_t length : i_decoded.lengths) {
+    block.byteCount += length;
+  }
+  block.lines = std::move(lines);
+  return block;
+}
+
+void BlockProcessor::parse(const std::span<const std::byte> i_bytes,
+                           std::vector<LogLine>& o_lines,
+                           std::vector<uint32_t>& o_lengths) {
+  o_lines.clear();
+  o_lengths.clear();
+  std::string_view rest = asText(i_bytes);
+  while (!rest.empty()) {
+    const size_t before = rest.size();
+    o_lines.push_back(LogLineParser::read(takeLine(rest)));
+    o_lengths.push_back(static_cast<uint32_t>(before - rest.size()));
+  }
+}
+
+DecodePart BlockProcessor::partFor(const LayerSet& i_layers,
+                                   const Layer i_from) {
+  for (uint8_t layer = i_from; layer < LAYER_MAX; ++layer) {
+    for (const Filter& filter : i_layers.filters[layer]) {
+      if (filter.enabled && filter.kind != FILTER_KIND_COLOR &&
+          (filter.when.message || filter.when.line)) {
+        return DECODE_ALL;
+      }
+    }
+  }
+  return DECODE_COLUMNS;
 }
 
 LayerRules BlockProcessor::rulesOf(const LayerSet& i_layers,
@@ -102,10 +142,10 @@ bool BlockProcessor::needsBytes(const LayeredBlock& i_block, const Layer i_from,
   return false;
 }
 
-LayeredBlock BlockProcessor::evaluate(
-    const LayeredBlock& i_block, const std::span<const std::byte> i_bytes,
-    const Layer i_from, const LayerRules& i_rules,
-    const std::array<uint64_t, LAYER_MAX>& i_versions) {
+template <class Next>
+LayeredBlock BlockProcessor::evaluateLines(
+    const LayeredBlock& i_block, const Layer i_from, const LayerRules& i_rules,
+    const std::array<uint64_t, LAYER_MAX>& i_versions, Next i_next) {
   LayeredBlock block = i_block;
   block.versions = i_versions;
   const uint64_t lineCount = i_block.lines->lineCount();
@@ -134,21 +174,23 @@ LayeredBlock BlockProcessor::evaluate(
     // Only the lines that passed the layer below are looked at.
     const BlockBits& below =
         i_from > LAYER_FILTERS ? i_block.passed[i_from - 1U] : BlockBits{};
-    std::string_view rest = asText(i_bytes);
-    for (uint64_t line = 0U; line < lineCount && !rest.empty(); ++line) {
-      const std::string_view text = takeLine(rest);
-      if (below && !LineBits::test(*below, line)) {
+    for (uint64_t line = 0U; line < lineCount; ++line) {
+      const bool wanted = !below || LineBits::test(*below, line);
+      const std::optional<LogLine> parsed = i_next(wanted);
+      if (!parsed) {
+        break;  // no more lines
+      }
+      if (!wanted) {
         continue;
       }
       // Every line counts. One that is not logcat has only a message, so only
       // conditions on the message, or on the whole line, can match it.
-      const LogLine parsed = LogLineParser::read(text);
       for (uint8_t layer = i_from; layer < firstNone; ++layer) {
         if (!own[layer]) {
           continue;  // it shares the bits of the layer below
         }
         FilterEvaluator* const evaluator = i_rules[layer].evaluator;
-        if (evaluator != nullptr && !evaluator->isVisible(parsed)) {
+        if (evaluator != nullptr && !evaluator->isVisible(*parsed)) {
           break;
         }
         LineBits::set(*own[layer], line);
@@ -170,6 +212,36 @@ LayeredBlock BlockProcessor::evaluate(
     }
   }
   return block;
+}
+
+LayeredBlock BlockProcessor::evaluate(
+    const LayeredBlock& i_block, const std::span<const std::byte> i_bytes,
+    const Layer i_from, const LayerRules& i_rules,
+    const std::array<uint64_t, LAYER_MAX>& i_versions) {
+  std::string_view rest = asText(i_bytes);
+  return evaluateLines(i_block, i_from, i_rules, i_versions,
+                       [&rest](const bool i_wanted) -> std::optional<LogLine> {
+                         if (rest.empty()) {
+                           return std::nullopt;
+                         }
+                         const std::string_view text = takeLine(rest);
+                         return i_wanted ? LogLineParser::read(text)
+                                         : LogLine{};
+                       });
+}
+
+LayeredBlock BlockProcessor::evaluate(
+    const LayeredBlock& i_block, const std::span<const LogLine> i_lines,
+    const Layer i_from, const LayerRules& i_rules,
+    const std::array<uint64_t, LAYER_MAX>& i_versions) {
+  size_t next = 0U;
+  return evaluateLines(i_block, i_from, i_rules, i_versions,
+                       [&i_lines, &next](const bool) -> std::optional<LogLine> {
+                         if (next == i_lines.size()) {
+                           return std::nullopt;
+                         }
+                         return i_lines[next++];
+                       });
 }
 
 std::expected<void, base::Error> BlockProcessor::readExactly(
@@ -243,6 +315,42 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
         .tag = rangeOf(parsed.tag),
         .message = rangeOf(parsed.message),
         .level = parsed.level});
+  }
+  return rows;
+}
+
+std::vector<Row> BlockProcessor::rowsOf(
+    const DecodedBlock& i_decoded, const FilteredBlock& i_block,
+    const std::span<const uint64_t> i_lines) {
+  std::vector<Row> rows;
+  rows.reserve(i_lines.size());
+  for (const uint64_t line : i_lines) {
+    if (line >= i_decoded.lines.size()) {
+      continue;
+    }
+    Row row;
+    row.id = {i_block.position.fileIndex, i_block.position.firstLine + line};
+    LogcatLine::build(i_decoded.lines[static_cast<size_t>(line)], row.line);
+    // The rebuilt line reads back as the same fields, so the ranges are found
+    // as for a line of text.
+    const LogLine parsed = LogLineParser::read(row.line);
+    const std::string_view text = row.line;
+    const auto rangeOf = [&text](const std::string_view i_field) {
+      if (i_field.data() == nullptr) {
+        return TextRange{};
+      }
+      return TextRange{static_cast<uint32_t>(i_field.data() - text.data()),
+                       static_cast<uint32_t>(i_field.size())};
+    };
+    row.date = rangeOf(parsed.date);
+    row.clockTime = rangeOf(parsed.clockTime);
+    row.pid = rangeOf(parsed.pid);
+    row.tid = rangeOf(parsed.tid);
+    row.levelText = rangeOf(parsed.levelText);
+    row.tag = rangeOf(parsed.tag);
+    row.message = rangeOf(parsed.message);
+    row.level = parsed.level;
+    rows.push_back(std::move(row));
   }
   return rows;
 }

@@ -4,6 +4,7 @@
 
 #include "iv/logcat/app/AppMsg.h"
 #include "iv/logcat/app/AppState.h"
+#include "iv/logcat/ui/CacheCheckDialog.h"
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/logcat/ui/FilterPanel.h"
 #include "iv/logcat/ui/RowTable.h"
@@ -19,6 +20,7 @@ struct AppViewMemory {
   TopBarMemory top;
   FilterPanelMemory filters;
   FilterDialogMemory filterDialog;
+  CacheCheckMemory cacheCheck;
   RowTableMemory log;
   RowTableMemory results;
   ui::SplitterMemory sideSplitter;

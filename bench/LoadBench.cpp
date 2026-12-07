@@ -41,6 +41,7 @@
 #include "iv/logcat/core/TextMatcher.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
+#include "iv/platform/DiskCacheStore.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 
@@ -54,6 +55,7 @@ constexpr const char* const USAGE =
     "  --workers N     pool threads (default 6)\n"
     "  --buffers N     blocks in memory at once (default 7)\n"
     "  --block-size N  bytes read at a time (default 1048576)\n"
+    "  --no-cache      read the files as text, without their caches\n"
     "  --fetches N     row fetches after the load (default 1000)\n"
     "  --seed N        which rows are fetched (default 1)\n"
     "  --rows N        rows per fetch, about a screen (default 60)\n"
@@ -95,6 +97,11 @@ std::optional<Settings> parse(const std::span<const char* const> i_arguments) {
   size_t index = 0U;
   for (; index + 1U < i_arguments.size(); index += 2U) {
     const std::string_view name = i_arguments[index];
+    if (name == "--no-cache") {
+      settings.session.useCache = false;
+      --index;  // it takes no value
+      continue;
+    }
     if (name == "--filters") {
       settings.filterName = i_arguments[index + 1U];
       std::optional<logcat::FilterSet> set =
@@ -183,9 +190,9 @@ class LoadRun {
       : m_settings(i_settings),
         m_paths(std::move(i_paths)),
         m_pool(i_settings.workers),
-        m_engine(bridge::LocalBridge::connect(logcat::Ports{m_files, m_pool},
-                                              i_settings.session,
-                                              [this] { m_wake.release(); })),
+        m_engine(bridge::LocalBridge::connect(
+            logcat::Ports{m_files, m_pool, nullptr, nullptr, &m_caches},
+            i_settings.session, [this] { m_wake.release(); })),
         m_random(i_settings.seed) {}
 
   // Returns false if anything is not as it should be.
@@ -518,6 +525,7 @@ class LoadRun {
   const Settings& m_settings;
   std::vector<std::filesystem::path> m_paths;
   platform::StdFileSystem m_files;
+  platform::DiskCacheStore m_caches;
   platform::ThreadPool m_pool;
   std::counting_semaphore<> m_wake{0};
   std::unique_ptr<logcat::Engine> m_engine;

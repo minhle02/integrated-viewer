@@ -87,9 +87,10 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/cache/BlockCodecTest.cpp
     logcat/engine/cache/CacheIdentityTest.cpp
     logcat/engine/cache/JournalTest.cpp
+    logcat/engine/cache/PlanSourceTest.cpp
+    logcat/engine/cache/SessionCacheTest.cpp
     logcat/engine/CaptureReaderTest.cpp
     logcat/engine/EventOutboxTest.cpp
-    logcat/engine/FileSetReaderTest.cpp
     logcat/engine/InputManagerTest.cpp
     logcat/engine/LooperTest.cpp
     logcat/engine/LooperThreadTest.cpp
@@ -176,7 +177,12 @@ endif()
 
 # End to end: providers, platform, engine and core together. Runs the tool and
 # checks its exit code, output and error output. i_arguments are separated by '|'.
+# The files are read as text: a cache would be written beside them, in the
+# sources. The tests of caches copy the files first.
 function(iv_add_cli_test name i_arguments code output error)
+  if(NOT i_arguments MATCHES "^(devices|logcat)")
+    set(i_arguments "--no-cache|${i_arguments}")
+  endif()
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND}
       "-DTOOL=$<TARGET_FILE:iv_cli>" "-DARGS=${i_arguments}" "-DCODE=${code}"
@@ -258,6 +264,12 @@ iv_add_cli_test(cli_rejects_a_bad_search "--search|(|${IV_SAMPLE}"
 iv_add_cli_test(cli_needs_a_search_pattern "--search|${IV_SAMPLE}" 1 "^$" "usage:")
 iv_add_cli_test(cli_rejects_two_searches "--search|a|--search|b|${IV_SAMPLE}" 1 "^$" "usage:")
 
+# A file read twice: its cache is built, then read, and the rows are the same.
+add_test(NAME cli_builds_then_reads_a_cache
+  COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_cli>" "-DSAMPLE=${IV_SAMPLE}"
+    "-DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/cli-cache"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/CliCache.cmake")
+
 # The commands about devices. Their work needs an adb server, so only what is
 # wrong with the arguments is tested here.
 iv_add_cli_test(cli_devices_takes_no_serial "devices|abc" 1 "^$" "usage:")
@@ -276,7 +288,7 @@ add_test(NAME cli_search_agrees_with_a_plain_reading
 set(IV_GENERATED "${CMAKE_CURRENT_SOURCE_DIR}/data/generated")
 add_test(NAME bench_checks_generated_logs
   COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_bench>"
-    "-DARGS=--block-size|512|--fetches|200|${IV_GENERATED}" -DCODE=0
+    "-DARGS=--no-cache|--block-size|512|--fetches|200|${IV_GENERATED}" -DCODE=0
     "-DOUTPUT=rows checked: [1-9][0-9]*, wrong: 0[\r\n]+counts: match" "-DERROR=^$"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 
@@ -284,7 +296,7 @@ add_test(NAME bench_checks_generated_logs
 function(iv_add_bench_test name i_arguments output)
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:iv_bench>"
-      "-DARGS=${i_arguments}|${IV_GENERATED}" -DCODE=0 "-DOUTPUT=${output}" "-DERROR=^$"
+      "-DARGS=--no-cache|${i_arguments}|${IV_GENERATED}" -DCODE=0 "-DOUTPUT=${output}" "-DERROR=^$"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 endfunction()
 iv_add_bench_test(bench_runs_plain_filters "--filters|plain|--block-size|512"

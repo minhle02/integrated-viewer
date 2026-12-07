@@ -21,10 +21,12 @@ constexpr const char* const USAGE =
     "  --rows FIRST COUNT  print rows after the load. FIRST counts from 0, "
     "and\n"
     "                      past the end gives the last page.\n"
-    "  --search RE         search the lines shown, as written, and count the "
-    "hits\n"
-    "                      (--search-i ignores case). --rows then prints "
-    "hits.\n"
+    "  --no-cache          read the files as text, without their caches\n"
+    "  --search RE         search the rows shown, fields joined by one "
+    "space, and\n"
+    "                      count the hits"
+    " (--search-i ignores case). --rows then\n"
+    "                      prints hits.\n"
     "  --positive          start a filter that keeps the lines it matches\n"
     "  --negative          start a filter that removes the lines it matches\n"
     "  --color             start a filter that only marks the lines it "
@@ -97,6 +99,11 @@ std::optional<Options> Arguments::parse(
          std::string_view(i_arguments[index]).starts_with("--")) {
     const std::string_view name = i_arguments[index++];
     const size_t left = i_arguments.size() - index;
+
+    if (name == "--no-cache") {
+      options.useCache = false;
+      continue;
+    }
 
     if (name == "--rows") {
       if (left < 2U) {

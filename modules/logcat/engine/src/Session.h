@@ -74,6 +74,8 @@ class Session final : public Handler {
   void on(const CaptureGrew& i_input);
   void on(IngestEnded i_input);
   void on(DevicesChanged i_input);
+  void on(JournalGrew i_input);
+  void on(WriterGone i_input);
 
   // The capture of that number, if it is the one shown, or nullptr.
   Capture* shown(const uint64_t i_number);

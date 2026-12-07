@@ -427,6 +427,12 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
           [&o_state, &o_cmds](const CopyReady& i_ready) {
             toCopy(CopyArrived{i_ready.ticket, i_ready.rows}, o_state, o_cmds);
           },
+          [&o_state, &o_cmds](const CacheChecking& i_checking) {
+            toFiles(FilesCheckProgressed{i_checking}, o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const CacheChecked&) {
+            toFiles(FilesChecked{}, o_state, o_cmds);
+          },
           // Returned above.
           [](const DeviceList&) {},
           [](const StreamChanged&) {},

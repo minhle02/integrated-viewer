@@ -177,6 +177,10 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   StatusLine::draw(i_state, o_memory.offersDevices, i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
   FilterDialog::draw(i_look, o_memory.filterDialog, features.filters);
+  if (const std::optional<double> later =
+          CacheCheckDialog::draw(i_state.files, i_look, o_memory.cacheCheck)) {
+    result.redrawAfter = std::min(result.redrawAfter.value_or(*later), *later);
+  }
   ImGui::PopStyleVar();
   ImGui::End();
   return result;

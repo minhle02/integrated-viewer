@@ -2,13 +2,14 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <utility>
 
 #include "BlockProcessor.h"
 #include "CaptureReader.h"
 #include "EngineTask.h"
-#include "FileSetReader.h"
 #include "RunTasks.h"
+#include "iv/base/Log.h"
 
 namespace iv::logcat {
 namespace {
@@ -34,11 +35,14 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
       m_rowWorkers(&i_ports.executor),
       m_freeBuffers(i_settings.bufferCount),
       m_bufferCount(i_settings.bufferCount),
+      m_followPeriod(i_settings.followPeriod),
       m_paths(std::move(i_paths)),
       m_layers(std::move(i_layers)),
       m_capture(i_capture),
       m_fileCount(static_cast<uint32_t>(m_paths.size())),
       m_fileStarts(m_fileCount) {
+  m_caches = std::make_shared<CacheFolders>(m_fileCount);
+  m_fileCaches.resize(m_fileCount);
   assert(i_settings.bufferCount > 0U);
   if (m_capture) {
     assert(m_paths.size() == 1U);
@@ -48,11 +52,15 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
   } else if (m_paths.empty()) {
     m_blockCount = 0U;  // there is nothing to load
   } else {
-    m_reader = std::make_unique<FileSetReader>(i_ports.files, m_paths,
-                                               i_settings.blockSize);
+    auto plans = std::make_unique<PlanSource>(i_ports.files, m_paths,
+                                              i_settings.blockSize);
+    m_plans = plans.get();
+    m_reader = std::move(plans);
+    m_usesCaches = i_settings.useCache && i_ports.caches != nullptr;
   }
   if (!m_paths.empty()) {
-    m_rereader = std::make_unique<BlockRereader>(i_ports.files, m_paths);
+    m_rereader =
+        std::make_unique<BlockRereader>(i_ports.files, m_paths, m_caches);
   }
   for (uint8_t panel = 0U; panel < PANEL_MAX; ++panel) {
     m_panels.push_back(makePanel(static_cast<Panel>(panel), 0U));
@@ -68,8 +76,119 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
 
 void Run::start() {
   publishProgress(PANEL_LOG);
-  readNext();
+  if (m_usesCaches) {
+    checkNext();
+  } else {
+    if (m_plans != nullptr) {
+      m_checked = m_fileCount;
+      m_events->publish(CacheChecked{
+          m_number, std::vector<CacheState>(m_fileCount, CACHE_STATE_TEXT)});
+    }
+    readNext();
+  }
   advancePanels();
+}
+
+void Run::checkNext() {
+  if (m_checked < m_fileCount) {
+    m_events->publish(CacheChecking{m_number, m_checked, m_fileCount});
+    m_loadWorkers->post(std::make_unique<CheckTask>(
+        m_looper, shared_from_this(), m_ports.files, *m_ports.caches,
+        m_paths[m_checked], m_checked));
+    return;
+  }
+  std::vector<CacheState> states;
+  for (const FileCache& cache : m_fileCaches) {
+    states.push_back(cache.state);
+  }
+  m_events->publish(CacheChecked{m_number, std::move(states)});
+  readNext();
+}
+
+void Run::on(FileChecked i_result) {
+  const uint32_t file = i_result.fileIndex;
+  FileCheck& check = i_result.check;
+  FileCache& cache = m_fileCaches[file];
+  cache.state = check.state;
+  cache.identity = check.identity;
+  cache.writer = std::move(check.writer);
+  cache.writes = cache.writer != nullptr;
+  (*m_caches)[file] = check.folder;
+
+  FilePlan plan;
+  plan.folder = check.folder;
+  plan.fileSize = check.fileSize;
+  for (const BlockRecord& record : check.records) {
+    plan.records.push_back(std::make_shared<const BlockRecord>(record));
+  }
+  if (check.state == CACHE_STATE_SEALED) {
+    plan.textAfter = false;
+  } else if (check.state == CACHE_STATE_FOLLOWED) {
+    plan.following = true;
+    plan.textAfter = false;
+    cache.records = check.records;
+    if (!m_watcher) {
+      m_watcher =
+          std::make_unique<JournalWatcher>(m_looper, m_number, m_followPeriod);
+    }
+    m_watcher->watch(file, check.folder, std::move(check.journal));
+  } else if (cache.writes) {
+    plan.splitDates = true;
+  }
+  m_plans->setPlan(file, std::move(plan));
+  ++m_checked;
+  checkNext();
+  advancePanels();
+}
+
+void Run::on(JournalGrew i_input) {
+  FileCache& cache = m_fileCaches.at(i_input.file);
+  PlanUpdate& update = m_planUpdates[i_input.file];
+  for (BlockRecord& record : i_input.records) {
+    cache.records.push_back(record);
+    update.records.push_back(
+        std::make_shared<const BlockRecord>(std::move(record)));
+  }
+  update.sealed = update.sealed || i_input.sealed;
+  m_waiting = false;
+  readNext();
+}
+
+void Run::on(WriterGone i_input) {
+  FileCache& cache = m_fileCaches.at(i_input.file);
+  const std::shared_ptr<ports::CacheFolder>& folder =
+      m_caches->at(i_input.file);
+  IV_LOG_INFO("the writer of the cache of {} is gone: going on with it",
+              m_paths.at(i_input.file).string());
+  auto writer = cache.records.empty()
+                    ? CacheWriter::create(std::move(i_input.lock), *folder,
+                                          cache.identity)
+                    : CacheWriter::resume(std::move(i_input.lock), *folder,
+                                          cache.identity, cache.records);
+  if (writer) {
+    cache.writer = std::move(*writer);
+    cache.writes = true;
+  } else {
+    // The rest is read as text, and not kept.
+    IV_LOG_WARNING("cannot go on with the cache of {}: {}",
+                   m_paths.at(i_input.file).string(), writer.error().message);
+  }
+  m_planUpdates[i_input.file].resume = true;
+  m_waiting = false;
+  readNext();
+}
+
+void Run::updatePlans() {
+  if (m_plans == nullptr) {
+    return;
+  }
+  for (auto& [file, update] : m_planUpdates) {
+    m_plans->follow(file, std::move(update.records), update.sealed);
+    if (update.resume) {
+      m_plans->resume(file);
+    }
+  }
+  m_planUpdates.clear();
 }
 
 void Run::grow(const CaptureExtent& i_capture) {
@@ -125,7 +244,8 @@ void Run::setLayer(std::shared_ptr<const LayerSet> i_layers) {
     m_recheckCount = 0U;
     m_recheckBuffers.clear();
     if (!m_paths.empty()) {
-      m_rereader = std::make_unique<BlockRereader>(m_ports.files, m_paths);
+      m_rereader =
+          std::make_unique<BlockRereader>(m_ports.files, m_paths, m_caches);
     }
   }
   recheckNext();
@@ -134,11 +254,46 @@ void Run::setLayer(std::shared_ptr<const LayerSet> i_layers) {
 
 uint64_t Run::shownBlocks() const { return m_panels[PANEL_LOG].added; }
 
-void Run::on(BlockLoaded i_result) {
+void Run::on(UnitRead i_result) {
   m_reader = std::move(i_result.reader);
   // The number is given now, so that a read without a block leaves no gap.
-  m_loadWorkers->post(std::make_unique<ParseTask>(
-      m_looper, m_nextNumber++, std::move(i_result), m_layers));
+  const uint64_t number = m_nextNumber++;
+  if (i_result.packed) {
+    m_loadWorkers->post(std::make_unique<DecodeTask>(
+        m_looper, number, std::move(i_result), m_layers));
+  } else {
+    const bool encode = i_result.fileIndex < m_fileCaches.size() &&
+                        m_fileCaches[i_result.fileIndex].writes;
+    m_loadWorkers->post(std::make_unique<BuildTask>(
+        m_looper, number, std::move(i_result), m_layers, encode));
+  }
+  readNext();
+}
+
+void Run::on(BlockWritten i_result) {
+  FileCache& cache = m_fileCaches.at(i_result.fileIndex);
+  EarlyBlock& early = m_early.at(i_result.number);
+  early.writing = false;
+  early.encoded.reset();
+  if (i_result.record) {
+    early.block.packed =
+        std::make_shared<const BlockRecord>(std::move(*i_result.record));
+    if (i_result.sealed) {
+      cache.writes = false;  // done: its lock is let go with the writer
+    } else {
+      cache.writer = std::move(i_result.writer);
+    }
+  } else {
+    // The block is added from its text, and so is the rest of the file.
+    IV_LOG_WARNING("cannot write the cache of {}: {}",
+                   m_paths.at(i_result.fileIndex).string(),
+                   i_result.record.error().message);
+    cache.writes = false;
+  }
+  commitReady();
+  recheckNext();
+  advancePanels();
+  finishIfComplete();
   readNext();
 }
 
@@ -155,7 +310,11 @@ void Run::on(ReadFailed i_result) {
 
 void Run::on(ReadDone i_result) {
   m_freeBuffers.push_back(std::move(i_result.buffer));
-  if (m_capture) {
+  if (i_result.reader->isWaiting()) {
+    m_reader = std::move(i_result.reader);
+    m_waiting = m_planUpdates.empty();
+    readNext();
+  } else if (m_capture) {
     m_reader = std::move(i_result.reader);
     m_drainedSize = m_askedSize;
     readNext();
@@ -169,11 +328,9 @@ void Run::on(ReadDone i_result) {
 void Run::on(BlockParsed i_result) {
   m_freeBuffers.push_back(std::move(i_result.buffer));
   m_early.emplace(i_result.number,
-                  EarlyBlock{std::move(i_result.block), i_result.fileSize});
-  while (m_early.contains(m_commitNumber)) {
-    commit(std::move(m_early.extract(m_commitNumber).mapped()));
-    ++m_commitNumber;
-  }
+                  EarlyBlock{std::move(i_result.block), i_result.fileSize,
+                             std::move(i_result.encoded), i_result.endsFile});
+  commitReady();
   // The block may have been parsed with layers that are no longer the newest.
   recheckNext();
   advancePanels();
@@ -269,9 +426,56 @@ void Run::on(BlockRechecked i_result) {
 
 void Run::on(const RecheckFailed& i_result) { failRechecks(i_result.error); }
 
+void Run::commitReady() {
+  while (true) {
+    const auto found = m_early.find(m_commitNumber);
+    if (found == m_early.end()) {
+      return;
+    }
+    EarlyBlock& early = found->second;
+    if (early.writing) {
+      return;
+    }
+    if (early.encoded) {
+      FileCache& cache = m_fileCaches.at(early.block.position.fileIndex);
+      if (cache.writes && cache.writer) {
+        const LayeredBlock& block = early.block;
+        const std::optional<uint64_t> sealAt =
+            early.endsFile
+                ? std::optional(block.position.offset + block.byteCount)
+                : std::nullopt;
+        early.writing = true;
+        m_loadWorkers->post(std::make_unique<WriteTask>(
+            m_looper, shared_from_this(), std::move(cache.writer),
+            m_commitNumber, block.position.fileIndex, std::move(*early.encoded),
+            sealAt));
+        return;
+      }
+      if (cache.writes) {
+        return;  // the writer is busy with a block before
+      }
+      early.encoded.reset();  // the cache was given up
+    } else if (!early.block.packed) {
+      // A block of text that was not encoded: the cache, which must have no
+      // gap, ends before it.
+      FileCache& cache = m_fileCaches.at(early.block.position.fileIndex);
+      cache.writes = false;
+    }
+    commit(std::move(m_early.extract(m_commitNumber).mapped()));
+    ++m_commitNumber;
+  }
+}
+
 void Run::readNext() {
   if (!m_reader) {
     return;  // a read is under way, or all is read
+  }
+  if (m_usesCaches && m_checked < m_fileCount) {
+    return;  // the plans are not all known yet
+  }
+  updatePlans();
+  if (m_waiting) {
+    return;  // until a followed cache grows
   }
   if (m_capture && m_drainedSize == m_capture->size) {
     if (m_capture->ended) {
@@ -362,7 +566,8 @@ void Run::recheckNext() {
       // What the layers let through is known without reading the block.
       setBlock(m_recheckNext,
                std::make_shared<const LayeredBlock>(BlockProcessor::evaluate(
-                   *block, {}, from, rules, m_layers->versions)));
+                   *block, std::span<const std::byte>{}, from, rules,
+                   m_layers->versions)));
     } else if (m_rereader && m_recheckCount < m_bufferCount) {
       ReadBuffer buffer;
       if (!m_recheckBuffers.empty()) {
@@ -406,8 +611,9 @@ void Run::setUnread(const size_t i_index, const LayeredBlock& i_block,
     rules[layer].covers = false;
   }
   setBlock(i_index,
-           std::make_shared<const LayeredBlock>(BlockProcessor::evaluate(
-               i_block, {}, from, rules, i_layers.versions)));
+           std::make_shared<const LayeredBlock>(
+               BlockProcessor::evaluate(i_block, std::span<const std::byte>{},
+                                        from, rules, i_layers.versions)));
 }
 
 void Run::failRechecks(const base::Error& i_error) {
@@ -434,10 +640,11 @@ uint64_t Run::readyLines(const Layer i_top, const LayeredBlock& i_block) const {
 
 PanelState Run::makePanel(const Panel i_panel, const uint64_t i_view) const {
   const Layer top = Panels::topLayer(i_panel);
-  PanelState panel{.view = i_view,
-                   .rows = RowView(m_fileCount, std::make_unique<RowReader>(
-                                                    m_ports.files, m_paths)),
-                   .limit = m_layers->limits[top]};
+  PanelState panel{
+      .view = i_view,
+      .rows = RowView(m_fileCount, std::make_unique<RowReader>(
+                                       m_ports.files, m_paths, m_caches)),
+      .limit = m_layers->limits[top]};
   for (size_t index = 0U; index < m_blocks.size(); ++index) {
     if (isCovered(panel, index)) {
       panel.linesToCheck += readyLines(top, *m_blocks[index]);

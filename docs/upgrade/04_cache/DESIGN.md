@@ -242,10 +242,11 @@ classDiagram
 | `BlockRecord` | Pack offset and the three frames' sizes, the block's first source offset, source byte count, line count, date, levels present, first and last time, and a 64-bit bloom of its tags. |
 | `PlanSource` | A `UnitSource` that walks the files in order, each by its plan: packed units from the journal's records, then text units from where the last cached block ends. |
 | `CacheWriter` | Holds the lock and both append files of one source. Writes a block's frames to the pack, then its record to the journal. |
-| `JournalWatcher` | A thread for followed caches. It reads new records every 200 ms and posts `JournalGrew`. When the writer's lock is free and the journal is not sealed, it posts `WriterGone`. |
+| `JournalWatcher` | A thread for followed caches. It reads new records every `EngineSettings::followPeriod` (200 ms) and posts `JournalGrew`. When the writer's lock is free and the journal is not sealed, it takes the lock and posts `WriterGone` with it. Both are `LiveInput` messages with the run's number, so a replaced run never gets them. |
+| `CacheCheck` | The check of one file (§4.1), run by a `CheckTask`, one file after another. |
 | `LayeredBlock` | Gains `std::optional<BlockRecord> packed`: where a cached block is. A block from text has none. |
 | `BlockRereader`, `RowReader` | Read a packed block from the pack, a text block from the source. `RowReader` keeps the last two decoded blocks, so a scroll does not decode the same block again. |
-| `EngineSettings` | Gains `bool useCache = true`. |
+| `EngineSettings` | Gains `bool useCache = true`, and `followPeriod`. |
 
 Block numbering stays one count across the run, as today. One `ReadTask` reads at a time, and one `WriteTask` writes at a time, each in block order. Each block is decoded, built or evaluated by one worker.
 
@@ -411,9 +412,9 @@ The work is in five steps. Each one builds, passes every test, and can be commit
 | `engine/src/LayeredBlock.h`, `BlockRereader.*`, `RowReader.*`, `BlockProcessor.*` | Packed blocks (§3.2) |
 | `engine/include/iv/logcat/engine/EngineSettings.h` | `useCache` |
 | `api/…/Event.h` | `CacheChecking`, `CacheChecked` |
-| `app/…/files/*`, `AppUpdate.cpp` | Files phase `FilesChecking`, with the check's progress |
+| `app/…/files/*`, `AppUpdate.cpp` | `FilesState::checking` (the phase stays `FilesLoading`), with the check's progress; it ends at `CacheChecked`, or the load's first progress |
 | `ui/src/…` (a `CacheCheckDialog`, drawn by the app view) | The dialog of the mockup |
-| `apps/cli`, `bench` | Report `CacheChecked`; `--no-cache` |
+| `apps/cli`, `bench` | Report `CacheChecked` (`cache: built, sealed`); `--no-cache`. The tests read `tests/data` with `--no-cache`, so no cache is written in the sources; one test reads a copy twice. The desktop app keeps no cache when it only takes a screenshot. `.iv_cache/` is in `.gitignore`. |
 
 ### Step E: streams
 

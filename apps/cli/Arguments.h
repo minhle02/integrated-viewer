@@ -21,6 +21,7 @@ struct Options {
   // Rows to print: of the search results if there is a search, else of the log.
   std::optional<logcat::FetchRows> rows;
   std::vector<std::filesystem::path> paths;
+  bool useCache = true;  // read and build the files' caches
 };
 
 enum DeviceCommand : uint8_t {

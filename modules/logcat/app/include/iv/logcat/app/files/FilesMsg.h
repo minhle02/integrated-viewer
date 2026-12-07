@@ -45,6 +45,10 @@ struct FilesClosePressed {};
 struct FilesReplaced {};
 
 // From the engine, about the load.
+struct FilesCheckProgressed {
+  CacheChecking checking;
+};
+struct FilesChecked {};
 struct FilesProgressed {
   LoadProgress progress;
 };
@@ -59,6 +63,7 @@ using FilesMsg =
     std::variant<FilesBrowsePressed, FilesChosen, FilesArrangePressed,
                  FilesMoved, FilesRemoved, FilesOpenPressed, FilesCancelPressed,
                  FilesClosePressed, FilesProgressed, FilesFinished,
-                 FilesErrored, FilesReplaced>;
+                 FilesErrored, FilesReplaced, FilesCheckProgressed,
+                 FilesChecked>;
 
 }  // namespace iv::logcat

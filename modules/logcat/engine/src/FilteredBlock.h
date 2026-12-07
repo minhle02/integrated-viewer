@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "cache/BlockRecord.h"
 #include "iv/logcat/core/LineIndex.h"
 
 namespace iv::logcat {
@@ -26,6 +27,8 @@ struct FilteredBlock {
   // Offsets count from the block's start.
   std::shared_ptr<const LineIndex> lines;
   BlockBits visible;  // the lines that are rows
+  // Where it is in the cache, if it is there: its rows are read from it.
+  std::shared_ptr<const BlockRecord> packed;
 };
 
 }  // namespace iv::logcat

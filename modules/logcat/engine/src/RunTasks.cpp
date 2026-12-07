@@ -6,11 +6,32 @@
 #include <utility>
 
 #include "BlockProcessor.h"
+#include "cache/CacheCheck.h"
+#include "iv/base/Log.h"
 
 namespace iv::logcat {
 
+CheckTask::CheckTask(std::shared_ptr<Looper> i_looper,
+                     std::shared_ptr<Run> i_run, ports::FileSystem& i_files,
+                     ports::CacheStore& i_caches, std::filesystem::path i_path,
+                     const uint32_t i_fileIndex)
+    : RunTask(std::move(i_looper), std::move(i_run)),
+      m_files(i_files),
+      m_caches(i_caches),
+      m_path(std::move(i_path)),
+      m_fileIndex(i_fileIndex) {}
+
+ports::TaskPriority CheckTask::priority() const {
+  return ports::TASK_PRIORITY_NORMAL;
+}
+
+WorkerResult CheckTask::work() {
+  return FileChecked{owner(), m_fileIndex,
+                     CacheCheck::run(m_files, m_caches, m_path)};
+}
+
 ReadTask::ReadTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
-                   std::unique_ptr<BlockSource> i_reader, ReadBuffer i_buffer)
+                   std::unique_ptr<UnitSource> i_reader, ReadBuffer i_buffer)
     : RunTask(std::move(i_looper), std::move(i_run)),
       m_reader(std::move(i_reader)),
       m_buffer(std::move(i_buffer)) {}
@@ -25,34 +46,37 @@ WorkerResult ReadTask::work() {
     return ReadFailed{owner(), std::move(m_reader), std::move(m_buffer),
                       std::move(result.error())};
   }
-  const std::optional<FileBlock>& next = *result;
+  const std::optional<Unit>& next = *result;
   if (!next) {
     return ReadDone{owner(), std::move(m_reader), std::move(m_buffer)};
   }
-  assert(next->block.bytes.data() == m_buffer.bytes.data());
-  return BlockLoaded{owner(),
-                     std::move(m_reader),
-                     std::move(m_buffer),
-                     next->block.bytes.size(),
-                     next->fileIndex,
-                     next->fileSize,
-                     next->block.offset};
+  assert(next->bytes.data() == m_buffer.bytes.data());
+  return UnitRead{owner(),
+                  std::move(m_reader),
+                  std::move(m_buffer),
+                  next->bytes.size(),
+                  next->fileIndex,
+                  next->fileSize,
+                  next->offset,
+                  next->packed,
+                  next->endsFile};
 }
 
-ParseTask::ParseTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
-                     BlockLoaded i_block,
-                     std::shared_ptr<const LayerSet> i_layers)
-    : RunTask(std::move(i_looper), i_block.owner),
+BuildTask::BuildTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
+                     UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers,
+                     const bool i_encode)
+    : RunTask(std::move(i_looper), i_unit.owner),
       m_number(i_number),
-      m_block(std::move(i_block)),
-      m_layers(std::move(i_layers)) {}
+      m_unit(std::move(i_unit)),
+      m_layers(std::move(i_layers)),
+      m_encode(i_encode) {}
 
-ports::TaskPriority ParseTask::priority() const {
+ports::TaskPriority BuildTask::priority() const {
   return ports::TASK_PRIORITY_LOW;
 }
 
-WorkerResult ParseTask::work() {
-  ReadBuffer& buffer = m_block.buffer;
+WorkerResult BuildTask::work() {
+  ReadBuffer& buffer = m_unit.buffer;
   LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_number);
   const auto compiled =
       BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
@@ -60,13 +84,109 @@ WorkerResult ParseTask::work() {
     return LoadFailed{owner(), compiled.error().error};
   }
   const std::span<const std::byte> bytes =
-      std::span<const std::byte>(buffer.bytes).first(m_block.byteCount);
+      std::span<const std::byte>(buffer.bytes).first(m_unit.byteCount);
   const LayeredBlock indexed = BlockProcessor::index(
-      BlockPosition{m_block.fileIndex, m_block.offset, 0U}, bytes);
-  LayeredBlock block = BlockProcessor::evaluate(indexed, bytes, LAYER_FILTERS,
-                                                rules, m_layers->versions);
-  return BlockParsed{owner(), m_number, std::move(m_block.buffer),
-                     m_block.fileSize, std::move(block)};
+      BlockPosition{m_unit.fileIndex, m_unit.offset, 0U}, bytes);
+  if (!m_encode) {
+    LayeredBlock block = BlockProcessor::evaluate(indexed, bytes, LAYER_FILTERS,
+                                                  rules, m_layers->versions);
+    return BlockParsed{owner(),         m_number,         std::move(buffer),
+                       m_unit.fileSize, std::move(block), std::nullopt,
+                       m_unit.endsFile};
+  }
+  // Every line is parsed once, for the layers and for the cache.
+  BlockProcessor::parse(bytes, buffer.parsed, buffer.lengths);
+  LayeredBlock block =
+      BlockProcessor::evaluate(indexed, std::span<const LogLine>(buffer.parsed),
+                               LAYER_FILTERS, rules, m_layers->versions);
+  auto encoded =
+      buffer.codec.encode(buffer.parsed, buffer.lengths, m_unit.offset);
+  // A block that cannot be encoded is still shown: the cache of its file
+  // stops before it.
+  std::optional<EncodedBlock> kept;
+  if (encoded) {
+    kept = std::move(*encoded);
+  } else {
+    IV_LOG_WARNING("cannot encode a block of file {}: {}", m_unit.fileIndex,
+                   encoded.error().message);
+  }
+  return BlockParsed{owner(),         m_number,         std::move(buffer),
+                     m_unit.fileSize, std::move(block), std::move(kept),
+                     m_unit.endsFile};
+}
+
+DecodeTask::DecodeTask(std::shared_ptr<Looper> i_looper,
+                       const uint64_t i_number, UnitRead i_unit,
+                       std::shared_ptr<const LayerSet> i_layers)
+    : RunTask(std::move(i_looper), i_unit.owner),
+      m_number(i_number),
+      m_unit(std::move(i_unit)),
+      m_layers(std::move(i_layers)) {}
+
+ports::TaskPriority DecodeTask::priority() const {
+  return ports::TASK_PRIORITY_LOW;
+}
+
+WorkerResult DecodeTask::work() {
+  ReadBuffer& buffer = m_unit.buffer;
+  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_number);
+  const auto compiled =
+      BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
+  if (!compiled) {
+    return LoadFailed{owner(), compiled.error().error};
+  }
+  const BlockRecord& record = *m_unit.packed;
+  const auto decoded = buffer.codec.decode(
+      std::span<const std::byte>(buffer.bytes).first(m_unit.byteCount), record,
+      BlockProcessor::partFor(*m_layers, LAYER_FILTERS), buffer.decoded);
+  if (!decoded) {
+    return LoadFailed{owner(), decoded.error()};
+  }
+  LayeredBlock indexed = BlockProcessor::index(
+      BlockPosition{m_unit.fileIndex, record.sourceOffset, 0U}, buffer.decoded);
+  indexed.packed = m_unit.packed;
+  LayeredBlock block = BlockProcessor::evaluate(
+      indexed, std::span<const LogLine>(buffer.decoded.lines), LAYER_FILTERS,
+      rules, m_layers->versions);
+  return BlockParsed{owner(),
+                     m_number,
+                     std::move(buffer),
+                     m_unit.fileSize,
+                     std::move(block),
+                     std::nullopt,
+                     false};
+}
+
+WriteTask::WriteTask(std::shared_ptr<Looper> i_looper,
+                     std::shared_ptr<Run> i_run,
+                     std::unique_ptr<CacheWriter> i_writer,
+                     const uint64_t i_number, const uint32_t i_fileIndex,
+                     EncodedBlock i_block,
+                     const std::optional<uint64_t> i_sealAt)
+    : RunTask(std::move(i_looper), std::move(i_run)),
+      m_writer(std::move(i_writer)),
+      m_number(i_number),
+      m_fileIndex(i_fileIndex),
+      m_block(std::move(i_block)),
+      m_sealAt(i_sealAt) {}
+
+ports::TaskPriority WriteTask::priority() const {
+  return ports::TASK_PRIORITY_NORMAL;
+}
+
+WorkerResult WriteTask::work() {
+  auto record = m_writer->write(m_block);
+  bool sealed = false;
+  if (record && m_sealAt) {
+    if (auto done = m_writer->seal(*m_sealAt); !done) {
+      record = std::unexpected(std::move(done.error()));
+    } else {
+      sealed = true;
+    }
+  }
+  return BlockWritten{owner(),           m_number,
+                      m_fileIndex,       std::move(m_writer),
+                      std::move(record), sealed};
 }
 
 RecheckReadTask::RecheckReadTask(std::shared_ptr<Looper> i_looper,
@@ -112,16 +232,32 @@ ports::TaskPriority RecheckTask::priority() const {
 WorkerResult RecheckTask::work() {
   const LayerSet& layers = *m_read.layers;
   const LayeredBlock& block = *m_read.block;
+  ReadBuffer& buffer = m_read.buffer;
   const Layer from = LayeredBlocks::firstStale(block, layers);
   LayerRules rules = BlockProcessor::rulesOf(layers, m_read.index);
-  const auto compiled =
-      BlockProcessor::compile(layers, from, m_read.buffer, rules);
+  const auto compiled = BlockProcessor::compile(layers, from, buffer, rules);
   if (!compiled) {
     return RecheckFailed{owner(), compiled.error().error};
   }
+  if (!block.packed) {
+    LayeredBlock rechecked = BlockProcessor::evaluate(
+        block, std::span<const std::byte>(buffer.bytes), from, rules,
+        layers.versions);
+    return BlockRechecked{owner(), std::move(buffer), m_read.index,
+                          std::move(m_read.layers), std::move(rechecked)};
+  }
+  // A block of the cache: filters on the level, PID, TID and tag need only
+  // its columns.
+  const auto decoded = buffer.codec.decode(
+      buffer.bytes, *block.packed, BlockProcessor::partFor(layers, from),
+      buffer.decoded);
+  if (!decoded) {
+    return RecheckFailed{owner(), decoded.error()};
+  }
   LayeredBlock rechecked = BlockProcessor::evaluate(
-      block, m_read.buffer.bytes, from, rules, layers.versions);
-  return BlockRechecked{owner(), std::move(m_read.buffer), m_read.index,
+      block, std::span<const LogLine>(buffer.decoded.lines), from, rules,
+      layers.versions);
+  return BlockRechecked{owner(), std::move(buffer), m_read.index,
                         std::move(m_read.layers), std::move(rechecked)};
 }
 

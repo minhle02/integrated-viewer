@@ -11,6 +11,7 @@
 #include "LayerSet.h"
 #include "LayeredBlock.h"
 #include "ReadBuffer.h"
+#include "cache/BlockCodec.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Row.h"
 #include "iv/logcat/core/FilterEvaluator.h"
@@ -37,6 +38,21 @@ class BlockProcessor {
   // lines, as BlockReader returns them.
   static LayeredBlock index(const BlockPosition& i_position,
                             const std::span<const std::byte> i_bytes);
+
+  // A block of the cache, decoded, with its lines indexed and no bits yet.
+  static LayeredBlock index(const BlockPosition& i_position,
+                            const DecodedBlock& i_decoded);
+
+  // Parses every line of a block of text, as BlockReader returns them, and
+  // says how long each is with its line ending, which a block needs to be
+  // encoded.
+  static void parse(const std::span<const std::byte> i_bytes,
+                    std::vector<LogLine>& o_lines,
+                    std::vector<uint32_t>& o_lengths);
+
+  // How much of a block of the cache the layers from i_from up need: the
+  // messages only if a filter looks at them, or at the whole line.
+  static DecodePart partFor(const LayerSet& i_layers, const Layer i_from);
 
   // What each layer does with the block of this number, from 0 in its load.
   // Evaluators are not set.
@@ -79,6 +95,13 @@ class BlockProcessor {
       const Layer i_from, const LayerRules& i_rules,
       const std::array<uint64_t, LAYER_MAX>& i_versions);
 
+  // As evaluate, on the lines of a block already parsed or decoded, one for
+  // each line of the block.
+  static LayeredBlock evaluate(
+      const LayeredBlock& i_block, const std::span<const LogLine> i_lines,
+      const Layer i_from, const LayerRules& i_rules,
+      const std::array<uint64_t, LAYER_MAX>& i_versions);
+
   // Fills o_buffer from i_offset, or fails.
   static std::expected<void, base::Error> readExactly(
       ports::ByteSource& i_source, const uint64_t i_offset,
@@ -101,6 +124,21 @@ class BlockProcessor {
   static std::expected<std::vector<Row>, base::Error> readRows(
       ports::ByteSource& i_source, const FilteredBlock& i_block,
       const std::span<const uint64_t> i_lines);
+
+  // The rows of lines of a block of the cache, decoded whole. Their text is a
+  // logcat line rebuilt from the fields.
+  static std::vector<Row> rowsOf(const DecodedBlock& i_decoded,
+                                 const FilteredBlock& i_block,
+                                 const std::span<const uint64_t> i_lines);
+
+ private:
+  // evaluate, for lines given in order by i_next(wanted), which returns the
+  // next line, parsed if it is wanted.
+  template <class Next>
+  static LayeredBlock evaluateLines(
+      const LayeredBlock& i_block, const Layer i_from,
+      const LayerRules& i_rules,
+      const std::array<uint64_t, LAYER_MAX>& i_versions, Next i_next);
 };
 
 }  // namespace iv::logcat

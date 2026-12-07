@@ -6,15 +6,15 @@
 #include <string>
 #include <vector>
 
-#include "FileSetReader.h"
-#include "MemoryFileSystem.h"
+#include "../MemoryFileSystem.h"
+#include "cache/PlanSource.h"
 
 namespace iv::logcat {
 namespace {
 
 // Reads everything, writing each result as "file@offset/size:bytes" or
 // "file!code".
-std::vector<std::string> readAll(FileSetReader& o_reader) {
+std::vector<std::string> readAll(PlanSource& o_reader) {
   std::vector<std::string> results;
   std::vector<std::byte> buffer;
   while (true) {
@@ -30,11 +30,11 @@ std::vector<std::string> readAll(FileSetReader& o_reader) {
       return results;
     }
     std::string text;
-    for (const std::byte byte : next->block.bytes) {
+    for (const std::byte byte : next->bytes) {
       text += static_cast<char>(byte);
     }
-    results.push_back(std::format("{}@{}/{}:{}", next->fileIndex,
-                                  next->block.offset, next->fileSize, text));
+    results.push_back(std::format("{}@{}/{}:{}", next->fileIndex, next->offset,
+                                  next->fileSize, text));
   }
 }
 
@@ -42,11 +42,11 @@ std::string failure(const uint32_t i_file, const base::ErrorCode i_code) {
   return std::format("{}!{}", i_file, static_cast<uint32_t>(i_code));
 }
 
-TEST_CASE("FileSetReader reads the files in order, block by block") {
+TEST_CASE("PlanSource reads the files in order, block by block") {
   MemoryFileSystem files;
   files.add("a", "one\ntwo\n");
   files.add("b", "three");
-  FileSetReader reader(files, {"a", "b"}, 5U);
+  PlanSource reader(files, {"a", "b"}, 5U);
 
   const std::vector<std::string> expected{"0@0/8:one\n", "0@4/8:two\n",
                                           "1@0/5:three"};
@@ -55,24 +55,24 @@ TEST_CASE("FileSetReader reads the files in order, block by block") {
   CHECK_FALSE(reader.next(buffer).value_or(std::nullopt).has_value());
 }
 
-TEST_CASE("FileSetReader passes over empty files") {
+TEST_CASE("PlanSource passes over empty files") {
   MemoryFileSystem files;
   files.add("empty", "");
   files.add("a", "one\n");
 
-  FileSetReader some(files, {"empty", "a", "empty"}, 8U);
+  PlanSource some(files, {"empty", "a", "empty"}, 8U);
   CHECK(readAll(some) == std::vector<std::string>{"1@0/4:one\n"});
-  FileSetReader allEmpty(files, {"empty", "empty"}, 8U);
+  PlanSource allEmpty(files, {"empty", "empty"}, 8U);
   CHECK(readAll(allEmpty).empty());
-  FileSetReader noFiles(files, {}, 8U);
+  PlanSource noFiles(files, {}, 8U);
   CHECK(readAll(noFiles).empty());
 }
 
-TEST_CASE("FileSetReader goes on after a file that is missing") {
+TEST_CASE("PlanSource goes on after a file that is missing") {
   MemoryFileSystem files;
   files.add("a", "one\n");
   files.add("b", "two\n");
-  FileSetReader reader(files, {"a", "gone", "b", "gone"}, 8U);
+  PlanSource reader(files, {"a", "gone", "b", "gone"}, 8U);
 
   const std::vector<std::string> expected{
       "0@0/4:one\n", failure(1U, base::ERROR_CODE_NOT_FOUND), "2@0/4:two\n",
@@ -80,12 +80,12 @@ TEST_CASE("FileSetReader goes on after a file that is missing") {
   CHECK(readAll(reader) == expected);
 }
 
-TEST_CASE("FileSetReader goes on after a file that stops being readable") {
+TEST_CASE("PlanSource goes on after a file that stops being readable") {
   MemoryFileSystem files;
   files.add("bad", "one\ntwo\nthree\n");
   files.failFrom("bad", 4U);
   files.add("b", "four\n");
-  FileSetReader reader(files, {"bad", "b"}, 4U);
+  PlanSource reader(files, {"bad", "b"}, 4U);
 
   const std::vector<std::string> expected{
       "0@0/14:one\n", failure(0U, base::ERROR_CODE_IO), "1@0/5:four\n"};

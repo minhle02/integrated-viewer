@@ -198,7 +198,9 @@ int32_t run(const Options& i_options) {
     devices = Provider<ports::DeviceService>::create(*transport, *launcher);
     captures = Provider<ports::TempFileStore>::create();
   }
-  const auto caches = Provider<ports::CacheStore>::create();
+  // A picture of the window leaves no cache beside the files it shows.
+  const auto caches =
+      i_options.screenshot ? nullptr : Provider<ports::CacheStore>::create();
   const auto pool = Provider<platform::ThreadPool>::create();
   if (captures) {
     pool->post(std::make_unique<apps::PruneTask>(*captures));

@@ -4,6 +4,7 @@ iv_add_module(iv_logcat_ui
   SOURCES
     src/AppView.cpp
     src/BookmarkPanel.cpp
+    src/CacheCheckDialog.cpp
     src/DetailPanel.cpp
     src/FilesPanel.cpp
     src/FilterDialog.cpp

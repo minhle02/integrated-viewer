@@ -75,7 +75,8 @@ int32_t run(const Options& i_options) {
   // Declared in the order they depend on each other, so that they are destroyed
   // safely also if something throws.
   const auto files = Provider<ports::FileSystem>::create();
-  const auto caches = Provider<ports::CacheStore>::create();
+  const auto caches =
+      i_options.useCache ? Provider<ports::CacheStore>::create() : nullptr;
   const auto pool = Provider<platform::ThreadPool>::create();
   std::counting_semaphore<> wake(0);
   auto engine = Provider<logcat::Engine>::create(

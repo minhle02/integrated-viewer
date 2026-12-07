@@ -288,8 +288,8 @@ TEST_CASE("BlockProcessor needs no bytes when nothing is left to evaluate") {
   ++next.versions[LAYER_QUICK];
   const LayerRules rules = BlockProcessor::rulesOf(next, 0U);
   CHECK_FALSE(BlockProcessor::needsBytes(hidden, LAYER_QUICK, rules));
-  const LayeredBlock after =
-      BlockProcessor::evaluate(hidden, {}, LAYER_QUICK, rules, next.versions);
+  const LayeredBlock after = BlockProcessor::evaluate(
+      hidden, std::span<const std::byte>{}, LAYER_QUICK, rules, next.versions);
   CHECK(after.counts[LAYER_QUICK] == 0U);
   CHECK(after.counts[LAYER_SEARCH] == 0U);
   CHECK(after.versions[LAYER_QUICK] == 1U);

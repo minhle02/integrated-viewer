@@ -17,7 +17,7 @@ if(expected STREQUAL "")
   message(FATAL_ERROR "the pattern finds nothing, so nothing is compared")
 endif()
 
-execute_process(COMMAND "${TOOL}" --search "${PATTERN}" --rows 0 10000 ${logs}
+execute_process(COMMAND "${TOOL}" --no-cache --search "${PATTERN}" --rows 0 10000 ${logs}
   RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE error)
 if(NOT code STREQUAL 0)
   message(FATAL_ERROR "exit code ${code}\n${error}")

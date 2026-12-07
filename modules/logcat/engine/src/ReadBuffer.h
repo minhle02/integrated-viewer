@@ -6,8 +6,10 @@
 #include <optional>
 #include <vector>
 
+#include "cache/BlockCodec.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/FilterEvaluator.h"
+#include "iv/logcat/core/LogLine.h"
 
 namespace iv::logcat {
 
@@ -25,6 +27,12 @@ struct ReadBuffer {
   // Compiled by the first block checked, and again when a layer's version is
   // another.
   std::array<std::optional<CompiledLayer>, LAYER_MAX> layers;
+  // For blocks of the cache: what decodes and encodes them, a decoded block,
+  // and the lines of a block of text parsed to be encoded.
+  BlockCodec codec;
+  DecodedBlock decoded;
+  std::vector<LogLine> parsed;
+  std::vector<uint32_t> lengths;
 };
 
 }  // namespace iv::logcat

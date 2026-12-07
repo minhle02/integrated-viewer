@@ -15,7 +15,7 @@ Layer LayeredBlocks::firstStale(const LayeredBlock& i_block,
 FilteredBlock LayeredBlocks::filtered(const LayeredBlock& i_block,
                                       const Layer i_top) {
   return FilteredBlock{i_block.position, i_block.byteCount, i_block.lines,
-                       i_block.passed[i_top]};
+                       i_block.passed[i_top], i_block.packed};
 }
 
 }  // namespace iv::logcat

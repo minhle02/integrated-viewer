@@ -2,17 +2,21 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <variant>
 #include <vector>
 
 #include "BlockRereader.h"
-#include "BlockSource.h"
 #include "LayerSet.h"
 #include "LayeredBlock.h"
 #include "ReadBuffer.h"
 #include "RowReader.h"
+#include "UnitSource.h"
+#include "cache/BlockCodec.h"
+#include "cache/CacheCheck.h"
+#include "cache/CacheWriter.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Panel.h"
 
@@ -24,39 +28,64 @@ namespace iv::logcat {
 
 class Run;
 
-// A block was read.
-struct BlockLoaded {
+// A file's cache was checked.
+struct FileChecked {
   std::shared_ptr<Run> owner;
-  std::unique_ptr<BlockSource> reader;
-  ReadBuffer buffer;  // the block is the first byteCount of its bytes
+  uint32_t fileIndex = 0U;
+  FileCheck check;
+};
+
+// A unit was read: a block of text, or of the cache.
+struct UnitRead {
+  std::shared_ptr<Run> owner;
+  std::unique_ptr<UnitSource> reader;
+  ReadBuffer buffer;  // the unit is the first byteCount of its bytes
   size_t byteCount = 0U;
   uint32_t fileIndex = 0U;
   uint64_t fileSize = 0U;
   uint64_t offset = 0U;  // where the block starts in the file
+  std::shared_ptr<const BlockRecord> packed;  // for a block of the cache
+  bool endsFile = false;
 };
 
 // A file cannot be opened or read.
 struct ReadFailed {
   std::shared_ptr<Run> owner;
-  std::unique_ptr<BlockSource> reader;
+  std::unique_ptr<UnitSource> reader;
   ReadBuffer buffer;
   FileError error;
 };
 
-// There is nothing to read, now or ever.
+// There is nothing to read now: ever, unless the reader waits for more.
 struct ReadDone {
   std::shared_ptr<Run> owner;
-  std::unique_ptr<BlockSource> reader;
+  std::unique_ptr<UnitSource> reader;
   ReadBuffer buffer;
 };
 
-// A block was parsed, and every layer evaluated.
+// A block was parsed or decoded, and every layer evaluated.
 struct BlockParsed {
   std::shared_ptr<Run> owner;
   uint64_t number = 0U;  // position of the block in the load, from 0
   ReadBuffer buffer;
   uint64_t fileSize = 0U;
   LayeredBlock block;  // its first line number is not set yet
+  // For a block of text whose file has a cache being written: the block, to
+  // be written before it is added.
+  std::optional<EncodedBlock> encoded;
+  bool endsFile = false;  // it reaches the end of its file
+};
+
+// A block was written to its file's cache, or could not be.
+struct BlockWritten {
+  std::shared_ptr<Run> owner;
+  uint64_t number = 0U;
+  uint32_t fileIndex = 0U;
+  std::unique_ptr<CacheWriter> writer;
+  // Where it is in the cache, or why it could not be written, which ends the
+  // cache of the file.
+  std::expected<BlockRecord, base::Error> record;
+  bool sealed = false;  // the cache was sealed after it
 };
 
 // Rows were read for a fetch of a panel, at the view it had then.
@@ -113,8 +142,8 @@ struct RecheckFailed {
 };
 
 using WorkerResult =
-    std::variant<BlockLoaded, ReadFailed, ReadDone, BlockParsed, RowsRead,
-                 LoadFailed, RecheckRead, RecheckReadFailed, BlockRechecked,
-                 RecheckFailed>;
+    std::variant<FileChecked, UnitRead, ReadFailed, ReadDone, BlockParsed,
+                 BlockWritten, RowsRead, LoadFailed, RecheckRead,
+                 RecheckReadFailed, BlockRechecked, RecheckFailed>;
 
 }  // namespace iv::logcat

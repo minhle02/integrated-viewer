@@ -24,8 +24,12 @@ class BlockReader {
  public:
   // Reads in blocks of 4 MB. i_source must outlive the reader.
   explicit BlockReader(ports::ByteSource& i_source);
-  // i_blockSize must not be 0.
-  BlockReader(ports::ByteSource& i_source, const size_t i_blockSize);
+  // i_blockSize must not be 0. Reading starts at i_offset, which must be the
+  // start of a line. With i_splitDates, a block also ends before a line of
+  // another date than the logcat lines before it, so that the logcat lines of
+  // a block are all of one date, as the cache keeps them.
+  BlockReader(ports::ByteSource& i_source, const size_t i_blockSize,
+              const uint64_t i_offset = 0U, const bool i_splitDates = false);
 
   /**
    * @brief Reads the next block into a buffer.
@@ -51,9 +55,14 @@ class BlockReader {
   std::expected<size_t, base::Error> fill(const uint64_t i_offset,
                                           const std::span<std::byte> o_space);
 
+  // Where a block that starts with these bytes must end for its logcat lines
+  // to be of one date.
+  static size_t dateEnd(const std::span<const std::byte> i_bytes);
+
   ports::ByteSource& m_source;
   size_t m_blockSize;
-  std::vector<std::byte> m_carry;  // the unfinished line of the last block
+  bool m_splitDates;
+  std::vector<std::byte> m_carry;  // read, and not given yet
   uint64_t m_offset = 0U;          // source offset of the next block
 };
 

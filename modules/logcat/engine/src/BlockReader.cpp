@@ -4,6 +4,7 @@
 #include <cassert>
 #include <iterator>
 #include <ranges>
+#include <string_view>
 
 namespace iv::logcat {
 namespace {
@@ -23,9 +24,41 @@ size_t wholeLinesSize(const std::span<const std::byte> i_bytes) {
 BlockReader::BlockReader(ports::ByteSource& i_source)
     : BlockReader(i_source, DEFAULT_BLOCK_SIZE) {}
 
-BlockReader::BlockReader(ports::ByteSource& i_source, const size_t i_blockSize)
-    : m_source(i_source), m_blockSize(i_blockSize) {
+BlockReader::BlockReader(ports::ByteSource& i_source, const size_t i_blockSize,
+                         const uint64_t i_offset, const bool i_splitDates)
+    : m_source(i_source),
+      m_blockSize(i_blockSize),
+      m_splitDates(i_splitDates),
+      m_offset(i_offset) {
   assert(i_blockSize > 0U);
+}
+
+size_t BlockReader::dateEnd(const std::span<const std::byte> i_bytes) {
+  const std::string_view text(reinterpret_cast<const char*>(i_bytes.data()),
+                              i_bytes.size());
+  std::string_view date;
+  size_t start = 0U;
+  while (start < text.size()) {
+    // A logcat line starts with its date: digits and '-', 5 or 10 of them.
+    // Another line that looks so ends a block too, which does no harm.
+    const size_t end = text.find_first_not_of("0123456789-", start);
+    const size_t length =
+        (end == std::string_view::npos ? text.size() : end) - start;
+    if (length == 5U || length == 10U) {
+      const std::string_view found = text.substr(start, length);
+      if (date.empty()) {
+        date = found;
+      } else if (found != date) {
+        return start;
+      }
+    }
+    const size_t newline = text.find('\n', start);
+    if (newline == std::string_view::npos) {
+      break;
+    }
+    start = newline + 1U;
+  }
+  return text.size();
 }
 
 std::expected<std::optional<Block>, base::Error> BlockReader::next(
@@ -48,9 +81,11 @@ std::expected<std::optional<Block>, base::Error> BlockReader::next(
 
     const auto data = std::span<const std::byte>(o_buffer).first(filled);
     // A buffer that is not full means the source has ended.
-    const size_t blockSize =
-        filled < o_buffer.size() ? filled : wholeLinesSize(data);
+    size_t blockSize = filled < o_buffer.size() ? filled : wholeLinesSize(data);
     if (blockSize > 0U) {
+      if (m_splitDates) {
+        blockSize = dateEnd(data.first(blockSize));
+      }
       const auto rest = data.subspan(blockSize);
       m_carry.assign(rest.begin(), rest.end());
       const Block block{m_offset, data.first(blockSize)};

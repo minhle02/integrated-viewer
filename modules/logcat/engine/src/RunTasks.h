@@ -4,44 +4,71 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
+#include <optional>
 
 #include "BlockRereader.h"
-#include "BlockSource.h"
 #include "EngineTask.h"
 #include "LayerSet.h"
 #include "LayeredBlock.h"
 #include "ReadBuffer.h"
+#include "UnitSource.h"
 #include "WorkerResult.h"
+#include "cache/BlockCodec.h"
+#include "cache/CacheWriter.h"
+#include "iv/ports/CacheStore.h"
+#include "iv/ports/FileSystem.h"
 
 namespace iv::logcat {
 
 using RunTask = EngineTask<Run, LoadFailed>;
 using RecheckBase = EngineTask<Run, RecheckFailed>;
 
-// Reads the next block.
-class ReadTask final : public RunTask {
+// Checks the cache of one file.
+class CheckTask final : public RunTask {
  public:
-  ReadTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
-           std::unique_ptr<BlockSource> i_reader, ReadBuffer i_buffer);
+  // i_files and i_caches must outlive the task.
+  CheckTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
+            ports::FileSystem& i_files, ports::CacheStore& i_caches,
+            std::filesystem::path i_path, const uint32_t i_fileIndex);
 
   ports::TaskPriority priority() const override;
 
  private:
   WorkerResult work() override;
 
-  std::unique_ptr<BlockSource> m_reader;
+  ports::FileSystem& m_files;
+  ports::CacheStore& m_caches;
+  std::filesystem::path m_path;
+  uint32_t m_fileIndex;
+};
+
+// Reads the next unit.
+class ReadTask final : public RunTask {
+ public:
+  ReadTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
+           std::unique_ptr<UnitSource> i_reader, ReadBuffer i_buffer);
+
+  ports::TaskPriority priority() const override;
+
+ private:
+  WorkerResult work() override;
+
+  std::unique_ptr<UnitSource> m_reader;
   ReadBuffer m_buffer;
 };
 
-// Indexes one block and evaluates every layer on it.
-class ParseTask final : public RunTask {
+// Indexes one block of text and evaluates every layer on it, and encodes it
+// for the cache if asked to.
+class BuildTask final : public RunTask {
  public:
-  // i_block is the result of the read. Its reader has been taken out.
+  // i_unit is the result of the read. Its reader has been taken out.
   // i_number is the position of the block in the load, from 0. The filters of
   // i_layers are compiled into the block's buffer if it has not got them yet.
-  ParseTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
-            BlockLoaded i_block, std::shared_ptr<const LayerSet> i_layers);
+  BuildTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
+            UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers,
+            const bool i_encode);
 
   ports::TaskPriority priority() const override;
 
@@ -49,8 +76,45 @@ class ParseTask final : public RunTask {
   WorkerResult work() override;
 
   uint64_t m_number;
-  BlockLoaded m_block;
+  UnitRead m_unit;
   std::shared_ptr<const LayerSet> m_layers;
+  bool m_encode;
+};
+
+// Decodes one block of the cache and evaluates every layer on it.
+class DecodeTask final : public RunTask {
+ public:
+  DecodeTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
+             UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers);
+
+  ports::TaskPriority priority() const override;
+
+ private:
+  WorkerResult work() override;
+
+  uint64_t m_number;
+  UnitRead m_unit;
+  std::shared_ptr<const LayerSet> m_layers;
+};
+
+// Writes one block to its file's cache, and seals the cache after it if asked.
+class WriteTask final : public RunTask {
+ public:
+  WriteTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
+            std::unique_ptr<CacheWriter> i_writer, const uint64_t i_number,
+            const uint32_t i_fileIndex, EncodedBlock i_block,
+            const std::optional<uint64_t> i_sealAt);
+
+  ports::TaskPriority priority() const override;
+
+ private:
+  WorkerResult work() override;
+
+  std::unique_ptr<CacheWriter> m_writer;
+  uint64_t m_number;
+  uint32_t m_fileIndex;
+  EncodedBlock m_block;
+  std::optional<uint64_t> m_sealAt;  // the size of the source, to seal
 };
 
 // Reads one block again.

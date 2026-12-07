@@ -84,11 +84,18 @@ inline size_t oldest(const size_t /*i_count*/) { return 0U; }
 class SessionHarness {
  public:
   // i_files and i_executor must outlive the harness and the executor's tasks.
-  SessionHarness(ports::FileSystem& i_files, ManualExecutor& i_executor)
+  // With i_caches, files are read through their caches, as i_settings say.
+  SessionHarness(ports::FileSystem& i_files, ManualExecutor& i_executor,
+                 ports::CacheStore* const i_caches = nullptr,
+                 const EngineSettings& i_settings = SETTINGS)
       : m_executor(i_executor),
         m_looper(std::make_shared<Looper>()),
-        m_session(Ports{i_files, i_executor}, m_looper, SETTINGS, [] {}),
+        m_session(Ports{i_files, i_executor, nullptr, nullptr, i_caches},
+                  m_looper, i_settings, [] {}),
         m_input(*m_looper) {}
+
+  // Handles what other threads posted meanwhile.
+  void handlePosted() { handleMessages(); }
 
   void open(std::vector<std::filesystem::path> i_paths) {
     const auto posted = m_input.post(OpenFiles{std::move(i_paths)});
@@ -152,6 +159,8 @@ class SessionHarness {
     REQUIRE(m_input.post(CloseSession{}).has_value());
     handleMessages();
   }
+
+  ManualExecutor& executor() { return m_executor; }
 
   // Runs one task and handles its result. Returns false if none was waiting.
   bool step(const Pick& i_pick) {

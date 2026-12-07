@@ -24,6 +24,9 @@ struct LayeredBlock {
   std::array<uint64_t, LAYER_MAX> counts{};  // set bits of each
   // The versions of the layers the bits were computed with.
   std::array<uint64_t, LAYER_MAX> versions{};
+  // Where it is in the cache, if it is there: it is read from it again. A
+  // block from text has none.
+  std::shared_ptr<const BlockRecord> packed;
 };
 
 class LayeredBlocks {

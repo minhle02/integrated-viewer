@@ -53,7 +53,7 @@ CaptureReader::CaptureReader(ports::FileSystem& i_files,
 
 CaptureReader::~CaptureReader() = default;
 
-std::expected<std::optional<FileBlock>, FileError> CaptureReader::next(
+std::expected<std::optional<Unit>, FileError> CaptureReader::next(
     std::vector<std::byte>& o_buffer) {
   if (m_failed) {
     return std::nullopt;
@@ -66,7 +66,12 @@ std::expected<std::optional<FileBlock>, FileError> CaptureReader::next(
   if (!*block) {
     return std::nullopt;
   }
-  return FileBlock{0U, m_source->size(), **block};
+  return Unit{.fileIndex = 0U,
+              .fileSize = m_source->size(),
+              .offset = (*block)->offset,
+              .bytes = (*block)->bytes,
+              .packed = nullptr,
+              .endsFile = false};
 }
 
 void CaptureReader::extendTo(const uint64_t i_size) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -9,17 +10,22 @@
 #include <vector>
 
 #include "BlockRereader.h"
-#include "BlockSource.h"
 #include "CaptureExtent.h"
 #include "EventSink.h"
 #include "LayerSet.h"
 #include "LayeredBlock.h"
+#include "LiveInput.h"
 #include "Looper.h"
 #include "NullEventSink.h"
 #include "NullExecutor.h"
 #include "PanelState.h"
 #include "ReadBuffer.h"
+#include "UnitSource.h"
 #include "WorkerResult.h"
+#include "cache/CacheFolders.h"
+#include "cache/CacheWriter.h"
+#include "cache/JournalWatcher.h"
+#include "cache/PlanSource.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Panel.h"
 #include "iv/logcat/api/Request.h"
@@ -35,10 +41,15 @@ namespace iv::logcat {
 // The load may instead be of a capture, one file that grows: the run is told as
 // it does, and finishes once the capture has ended and all of it is read.
 //
-// Blocks are read one at a time and numbered. Several are parsed at once, with
-// every layer evaluated, and they are committed in number order. Each panel
-// takes the committed blocks that are current for its layers, in order, and
-// fetches are served from the rows it has.
+// The files' caches are checked first, one file after another, which gives
+// each file a plan: read from its cache, from its text while the cache is
+// built, or both. Units are read one at a time and numbered: blocks of text,
+// or blocks of a cache. Several are parsed or decoded at once, with every layer
+// evaluated, and they are committed in number order. A block of text whose
+// file has a cache being written is written to it first, one write at a time
+// in number order, so no row is shown past the newest block of the cache. Each
+// panel takes the committed blocks that are current for its layers, in order,
+// and fetches are served from the rows it has.
 //
 // A new set of layers does not start a new load. It makes the committed blocks
 // stale from its lowest changed layer, and the panels that show that layer or
@@ -60,6 +71,8 @@ class Run : public std::enable_shared_from_this<Run> {
 
   // Publishes a row count of 0 and starts loading.
   void start();
+
+  uint64_t number() const { return m_number; }
 
   // The capture goes further now, or has ended. Does nothing for a run of
   // files.
@@ -87,7 +100,12 @@ class Run : public std::enable_shared_from_this<Run> {
   // asked to cover what is shown.
   uint64_t shownBlocks() const;
 
-  void on(BlockLoaded i_result);
+  void on(FileChecked i_result);
+  void on(UnitRead i_result);
+  void on(BlockWritten i_result);
+  // From the JournalWatcher, about a cache another engine writes.
+  void on(JournalGrew i_input);
+  void on(WriterGone i_input);
   void on(ReadFailed i_result);
   void on(ReadDone i_result);
   void on(BlockParsed i_result);
@@ -99,11 +117,35 @@ class Run : public std::enable_shared_from_this<Run> {
   void on(const RecheckFailed& i_result);
 
  private:
-  // A parsed block waiting for those before it.
+  // A parsed block waiting for those before it, and to be written.
   struct EarlyBlock {
     LayeredBlock block;
     uint64_t fileSize = 0U;
+    std::optional<EncodedBlock> encoded;  // until it is written
+    bool endsFile = false;
+    bool writing = false;  // a WriteTask has it
   };
+
+  // The cache of one file.
+  struct FileCache {
+    CacheState state = CACHE_STATE_TEXT;
+    std::string identity;
+    // While the cache is written, between writes: blocks of text of the file
+    // are encoded while writes is true.
+    std::unique_ptr<CacheWriter> writer;
+    bool writes = false;
+    std::vector<BlockRecord> records;  // of a followed cache, so far
+  };
+
+  // Checks the cache of the next file, or starts reading once all are.
+  void checkNext();
+
+  // Commits the blocks that come next in number order, writing them first if
+  // they are to be.
+  void commitReady();
+
+  // Gives the reader what came of the caches it follows.
+  void updatePlans();
 
   // Reads the next block, if the reader is here, a buffer is free and there is
   // more to read.
@@ -168,9 +210,28 @@ class Run : public std::enable_shared_from_this<Run> {
   ports::Executor* m_rowWorkers;
 
   // Null while a read task has it, and once everything is read.
-  std::unique_ptr<BlockSource> m_reader;
+  std::unique_ptr<UnitSource> m_reader;
+  // The reader, as a reader of plans, if it is one. Used only while it is
+  // here.
+  PlanSource* m_plans = nullptr;
+  bool m_waiting = false;  // it waits for a followed cache to grow
+
+  // The caches of the files, used if there is a store and they are wanted.
+  bool m_usesCaches = false;
+  std::shared_ptr<CacheFolders> m_caches;  // shared with the readers
+  std::vector<FileCache> m_fileCaches;     // one per file
+  uint32_t m_checked = 0U;                 // files checked
+  // What a followed cache brought, for the reader when it is back.
+  struct PlanUpdate {
+    std::vector<std::shared_ptr<const BlockRecord>> records;
+    bool sealed = false;
+    bool resume = false;
+  };
+  std::map<uint32_t, PlanUpdate> m_planUpdates;
+  std::unique_ptr<JournalWatcher> m_watcher;  // while caches are followed
   std::vector<ReadBuffer> m_freeBuffers;
   uint32_t m_bufferCount;  // also for the rechecks
+  std::chrono::milliseconds m_followPeriod;
   std::vector<std::filesystem::path> m_paths;
   std::shared_ptr<const LayerSet> m_layers;
   uint64_t m_nextNumber = 0U;            // number of the next block to be read

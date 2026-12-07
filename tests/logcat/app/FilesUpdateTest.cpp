@@ -172,5 +172,38 @@ TEST_CASE("Closing forgets the files, and what is said about them later") {
   REQUIRE(apply(state, FilesClosePressed{}).empty());
 }
 
+TEST_CASE("Opening files checks their caches first, until the load begins") {
+  FilesState state;
+  apply(state, FilesChosen{{"a", "b"}});
+  apply(state, FilesOpenPressed{});
+  REQUIRE(state.checking.has_value());
+  CHECK(state.checking->fileIndex == 0U);
+  CHECK(state.checking->fileCount == 2U);
+
+  apply(state, FilesCheckProgressed{CacheChecking{1U, 1U, 2U}});
+  REQUIRE(state.checking.has_value());
+  CHECK(state.checking->fileIndex == 1U);
+
+  apply(state, FilesChecked{});
+  CHECK_FALSE(state.checking.has_value());
+  CHECK(is<FilesLoading>(state));
+  // Late news of the check does not bring it back.
+  apply(state, FilesCheckProgressed{CacheChecking{1U, 1U, 2U}});
+  CHECK_FALSE(state.checking.has_value());
+}
+
+TEST_CASE("The check ends with the load's first progress, or its end") {
+  FilesState state;
+  apply(state, FilesChosen{{"a"}});
+  apply(state, FilesOpenPressed{});
+  apply(state, FilesProgressed{LoadProgress{1U, 0U, 1U, 10U, 100U, 1U}});
+  CHECK_FALSE(state.checking.has_value());
+
+  apply(state, FilesChosen{{"a"}});
+  apply(state, FilesOpenPressed{});
+  apply(state, FilesFinished{});
+  CHECK_FALSE(state.checking.has_value());
+}
+
 }  // namespace
 }  // namespace iv::logcat

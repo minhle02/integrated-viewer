@@ -13,6 +13,7 @@ using Outs = std::vector<FilesOut>;
 
 // Forgets how the last load went.
 void clearLoad(FilesState& o_state) {
+  o_state.checking.reset();
   o_state.progress.reset();
   o_state.problems.clear();
 }
@@ -75,6 +76,8 @@ void on(const FilesOpenPressed&, FilesState& o_state, Outs& o_out) {
   o_state.ordering.reset();
   o_state.phase = FilesLoading{};
   clearLoad(o_state);
+  // The engine checks the caches first.
+  o_state.checking = FilesCheck{0U, static_cast<uint32_t>(o_state.open.size())};
   o_out.emplace_back(FilesOpenWanted{o_state.open});
 }
 
@@ -101,14 +104,28 @@ void on(const FilesReplaced&, FilesState& o_state, Outs&) {
   clearLoad(o_state);
 }
 
+void on(const FilesCheckProgressed& i_msg, FilesState& o_state, Outs&) {
+  if (o_state.checking) {
+    o_state.checking =
+        FilesCheck{i_msg.checking.fileIndex, i_msg.checking.fileCount};
+  }
+}
+
+void on(const FilesChecked&, FilesState& o_state, Outs&) {
+  o_state.checking.reset();
+}
+
+// The load has begun, so the check is over.
 void on(const FilesProgressed& i_msg, FilesState& o_state, Outs&) {
   if (std::holds_alternative<FilesLoading>(o_state.phase)) {
+    o_state.checking.reset();
     o_state.progress = i_msg.progress;
   }
 }
 
 void on(const FilesFinished&, FilesState& o_state, Outs&) {
   if (std::holds_alternative<FilesLoading>(o_state.phase)) {
+    o_state.checking.reset();
     o_state.phase = FilesLoaded{};
   }
 }
@@ -119,6 +136,7 @@ void on(const FilesErrored& i_msg, FilesState& o_state, Outs&) {
     return;
   }
   if (!i_msg.file) {
+    o_state.checking.reset();
     o_state.phase = FilesFailed{i_msg.error};
   } else if (!std::ranges::contains(o_state.problems, *i_msg.file,
                                     &FileProblem::file)) {

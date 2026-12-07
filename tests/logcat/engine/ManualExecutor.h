@@ -19,6 +19,11 @@ class ManualExecutor final : public ports::Executor {
 
   size_t waitingCount() const { return m_tasks.size(); }
 
+  // The waiting task at i_index, to see what it is.
+  const ports::Task& at(const size_t i_index) const {
+    return *m_tasks.at(i_index);
+  }
+
   // Runs the waiting task at i_index, counting in posting order.
   void run(const size_t i_index) {
     const auto position =

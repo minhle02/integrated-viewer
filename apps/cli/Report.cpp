@@ -1,6 +1,7 @@
 #include "Report.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
@@ -8,6 +9,7 @@
 #include <optional>
 #include <print>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -17,6 +19,22 @@
 
 namespace iv::cli {
 namespace {
+
+// How each file is read, if any cache is used: "cache: built, sealed".
+void printCaches(const logcat::CacheChecked& i_checked) {
+  constexpr std::array<std::string_view, logcat::CACHE_STATE_MAX> NAMES = {
+      "sealed", "resumed", "built", "followed", "text"};
+  std::string text;
+  bool any = false;
+  for (const logcat::CacheState state : i_checked.files) {
+    text += text.empty() ? "" : ", ";
+    text += NAMES.at(state);
+    any = any || state != logcat::CACHE_STATE_TEXT;
+  }
+  if (any) {
+    std::println("cache: {}", text);
+  }
+}
 
 // " [filters 1,3]", or nothing if there are none.
 std::string toText(const std::vector<logcat::FilterId>& i_ids) {
@@ -82,8 +100,11 @@ int32_t Report::follow(logcat::Engine& i_engine,
       if (runOf(event) == 0U) {
         continue;
       }
-      if (const auto* const progress =
-              std::get_if<logcat::LoadProgress>(&event)) {
+      if (const auto* const checked =
+              std::get_if<logcat::CacheChecked>(&event)) {
+        printCaches(*checked);
+      } else if (const auto* const progress =
+                     std::get_if<logcat::LoadProgress>(&event)) {
         lineCount = progress->lineCount;
       } else if (const auto* const panel =
                      std::get_if<logcat::PanelProgress>(&event)) {
