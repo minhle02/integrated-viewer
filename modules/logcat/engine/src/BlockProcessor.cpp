@@ -94,7 +94,7 @@ bool BlockProcessor::needsBytes(const LayeredBlock& i_block, const Layer i_from,
     if (!i_rules[layer].covers) {
       return false;  // this layer and those above it have no bits set
     }
-    // The first layer also says which lines parse.
+    // The first layer has no bits below it to share, so it is always computed.
     if (layer == LAYER_FILTERS || !i_rules[layer].isEmpty) {
       return true;
     }
@@ -140,16 +140,15 @@ LayeredBlock BlockProcessor::evaluate(
       if (below && !LineBits::test(*below, line)) {
         continue;
       }
-      const std::optional<LogLine> parsed = LogLineParser::parse(text);
-      if (!parsed) {
-        continue;
-      }
+      // Every line counts. One that is not logcat has only a message, so only
+      // conditions on the message, or on the whole line, can match it.
+      const LogLine parsed = LogLineParser::read(text);
       for (uint8_t layer = i_from; layer < firstNone; ++layer) {
         if (!own[layer]) {
           continue;  // it shares the bits of the layer below
         }
         FilterEvaluator* const evaluator = i_rules[layer].evaluator;
-        if (evaluator != nullptr && !evaluator->isVisible(*parsed)) {
+        if (evaluator != nullptr && !evaluator->isVisible(parsed)) {
           break;
         }
         LineBits::set(*own[layer], line);
@@ -220,12 +219,15 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
       takeLine(rest);
     }
     const std::string_view text = takeText(rest);
-    const std::optional<LogLine> parsed = LogLineParser::parse(text);
-    if (!parsed) {
-      continue;
-    }
-    // Where a field of the parsed line is in it.
+    // Every line is a row: one that is not logcat has only a message.
+    const LogLine parsed = LogLineParser::read(text);
+    // Where a field of the line is in it. An empty field of a logcat line is
+    // still at its place; one a line that is not logcat does not have points
+    // nowhere, and is the empty range at the start.
     const auto rangeOf = [&text](const std::string_view i_field) {
+      if (i_field.data() == nullptr) {
+        return TextRange{};
+      }
       return TextRange{static_cast<uint32_t>(i_field.data() - text.data()),
                        static_cast<uint32_t>(i_field.size())};
     };
@@ -233,13 +235,14 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
     rows.push_back(Row{
         .id = {i_block.position.fileIndex, i_block.position.firstLine + line},
         .line = std::string(text),
-        .time = rangeOf(parsed->time),
-        .pid = rangeOf(parsed->pid),
-        .tid = rangeOf(parsed->tid),
-        .levelText = rangeOf(parsed->levelText),
-        .tag = rangeOf(parsed->tag),
-        .message = rangeOf(parsed->message),
-        .level = parsed->level});
+        .date = rangeOf(parsed.date),
+        .clockTime = rangeOf(parsed.clockTime),
+        .pid = rangeOf(parsed.pid),
+        .tid = rangeOf(parsed.tid),
+        .levelText = rangeOf(parsed.levelText),
+        .tag = rangeOf(parsed.tag),
+        .message = rangeOf(parsed.message),
+        .level = parsed.level});
   }
   return rows;
 }

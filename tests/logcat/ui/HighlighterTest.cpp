@@ -14,7 +14,7 @@ namespace {
 Row row() {
   Row made;
   made.line = "09:00 12 34 W Gps: lost fix";
-  made.time = {0U, 5U};
+  made.clockTime = {0U, 5U};  // no date: it starts the line
   made.pid = {6U, 2U};
   made.tid = {9U, 2U};
   made.levelText = {12U, 1U};

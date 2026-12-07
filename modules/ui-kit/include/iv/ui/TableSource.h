@@ -35,6 +35,9 @@ struct RowStyle {
   bool wholeRow = false;
   // A row of little importance, drawn dim. A mark takes its place.
   bool dim = false;
+  // A row apart from the others, drawn fainter than dim in every column. A
+  // mark takes its place.
+  bool faint = false;
 };
 
 // Which cell: named fields, so that row and column cannot be swapped.

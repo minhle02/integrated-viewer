@@ -19,7 +19,9 @@ namespace {
 
 // The line of a row of ThreeFiles, as written in its file.
 std::string lineOf(const ExpectedRow& i_row) {
-  return "11-29 09:21:04.103  1  2 D Tag: " + i_row.message;
+  // The marker is not logcat: its message is its whole line.
+  return i_row.logcat ? "11-29 09:21:04.103  1  2 D Tag: " + i_row.message
+                      : i_row.message;
 }
 
 using Wanted = std::function<bool(const std::string&)>;
@@ -43,8 +45,10 @@ void checkAnswer(const RowsReady& i_ready,
                  const std::vector<ExpectedRow>& i_hits) {
   checkContent(i_ready, i_hits);
   for (const Row& row : i_ready.rows) {
-    CHECK(row.line == "11-29 09:21:04.103  1  2 D Tag: " +
-                          std::string(RowText::of(row, row.message)));
+    const std::string message(RowText::of(row, row.message));
+    CHECK(row.line == (row.level == LOG_LEVEL_UNKNOWN
+                           ? message
+                           : "11-29 09:21:04.103  1  2 D Tag: " + message));
   }
 }
 
@@ -98,11 +102,13 @@ std::vector<Query> queries() {
       {"TAG: LAST", true, holding("Tag: last")},
       {"TAG: LAST", false, holding("TAG: LAST")},
       {"09:21", false, holding("09:21")},
+      // The marker, which is not logcat, is searched as written too.
+      {"beginning of main", false, holding("beginning of main")},
   };
 }
 
 TEST_CASE("Session finds the rows whose line holds a pattern") {
-  const size_t number = GENERATE(range(size_t{0}, size_t{6}));
+  const size_t number = GENERATE(range(size_t{0}, size_t{7}));
   const Query query = queries().at(number);
   CAPTURE(query.pattern, query.ignoreCase);
   ThreeFiles data;
@@ -180,8 +186,9 @@ TEST_CASE("Session covers only the rows shown so far, with filters on") {
   }
 
   std::vector<ExpectedRow> shown = rowsOf(data);
-  std::erase_if(shown,
-                [](const ExpectedRow& i_row) { return i_row.line % 5U == 0U; });
+  std::erase_if(shown, [](const ExpectedRow& i_row) {
+    return i_row.logcat && i_row.line % 5U == 0U;
+  });
   checkSearch(harness, {1U, PANEL_SEARCH, 1U}, covered,
               hitsAmong(shown, covered, endsInThree));
 }
@@ -289,8 +296,9 @@ TEST_CASE("Session searches only the rows shown") {
   harness.runToEnd();
 
   std::vector<ExpectedRow> shown = rowsOf(data);
-  std::erase_if(shown,
-                [](const ExpectedRow& i_row) { return i_row.line % 5U == 0U; });
+  std::erase_if(shown, [](const ExpectedRow& i_row) {
+    return i_row.logcat && i_row.line % 5U == 0U;
+  });
   const std::vector<ExpectedRow> hits =
       hitsAmong(shown, shown.size(), [](const std::string& i_line) {
         return i_line.find(" 1") != std::string::npos;
@@ -517,8 +525,9 @@ TEST_CASE("Session searches again over the new rows when a filter changes") {
   harness.runToEnd();
 
   std::vector<ExpectedRow> shown = rowsOf(data);
-  std::erase_if(shown,
-                [](const ExpectedRow& i_row) { return i_row.line % 5U == 0U; });
+  std::erase_if(shown, [](const ExpectedRow& i_row) {
+    return i_row.logcat && i_row.line % 5U == 0U;
+  });
   // The log has them already, and the search is a new view of the same run.
   checkSearch(harness, {1U, PANEL_SEARCH, 2U}, shown.size(),
               hitsAmong(shown, shown.size(), endsInThree));

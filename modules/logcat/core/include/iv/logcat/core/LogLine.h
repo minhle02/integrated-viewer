@@ -17,9 +17,12 @@ enum LogLevel : uint8_t {
   LOG_LEVEL_MAX,
 };
 
+// The fields of one line. A line that is not logcat has only its text, which is
+// also its message, and level unknown; its other fields are empty.
 struct LogLine {
-  std::string_view time;
-  std::string_view pid;  // digits, as written
+  std::string_view date;       // "MM-DD" or "YYYY-MM-DD", as written
+  std::string_view clockTime;  // "HH:MM:SS.mmm", as written
+  std::string_view pid;        // digits, as written
   std::string_view tid;
   LogLevel level = LOG_LEVEL_UNKNOWN;
   std::string_view levelText;  // the letter the level was read from

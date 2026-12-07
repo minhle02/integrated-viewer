@@ -56,7 +56,7 @@ void DetailPanel::draw(const LogState& i_log,
                                ? Format::fileName(i_files[row.id.segment])
                                : std::string();
 
-  field(left, {"Time", RowText::of(row, row.time)}, i_look);
+  field(left, {"Time", RowText::time(row)}, i_look);
   ImGui::SameLine();
   field(right, {"Level", RowText::of(row, row.levelText)}, i_look);
   field(left, {"PID", RowText::of(row, row.pid)}, i_look);

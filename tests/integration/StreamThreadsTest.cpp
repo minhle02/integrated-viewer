@@ -68,8 +68,11 @@ struct DeviceLog {
 DeviceLog makeDeviceLog() {
   DeviceLog log;
   for (uint32_t line = 0U; line < LINE_COUNT; ++line) {
+    // Not logcat, but a row too, whose message is its whole line. The filters
+    // here hide messages by their last digit, so they never hide it.
     if (line % 11U == 0U) {
       log.content += "--------- beginning of main\n";
+      log.messages.emplace_back("--------- beginning of main");
       continue;
     }
     const std::string message = std::format("line {}", line);

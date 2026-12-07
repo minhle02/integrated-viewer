@@ -32,7 +32,7 @@ Integrated Viewer is a support tool for Android development. It starts as a **Lo
 | Format | `threadtime`, with or without a year |
 | File order | The user decides. Files are sorted alphabetically by default and can be reordered. The chosen order is taken to be time order. |
 | Line boundaries | A line is never split across two files |
-| Lines that do not parse | Ignored: never shown, filtered or searched. They still count towards line numbers. |
+| Lines that do not parse | Shown greyed out, where they are, with their whole text as the message and level unknown. Only conditions on the message, and search, can match them: a filter on time, PID, TID, level or tag, or a level button, hides them. Example: `--------- beginning of crash`. They count towards line numbers. |
 | Line length | Very long lines are assumed not to occur, and nothing limits them. A file without line breaks would be held in memory whole. |
 | Live input | From a device over ADB. The rate is limited by ADB and has not been measured. |
 

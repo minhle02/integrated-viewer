@@ -33,7 +33,7 @@ constexpr std::chrono::milliseconds QUIET{100};
 
 // A log of i_lineCount rows, whose lines say which file they are in.
 std::string makeLog(const std::string& i_name, const uint32_t i_lineCount) {
-  std::string content = "--------- beginning of main\n";
+  std::string content;
   for (uint32_t line = 0U; line < i_lineCount; ++line) {
     content +=
         std::format("11-29 09:21:04.103  1  2 D Tag: {} {}\n", i_name, line);

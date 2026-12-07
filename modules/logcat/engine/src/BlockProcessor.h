@@ -61,8 +61,9 @@ class BlockProcessor {
    * @brief Evaluates the layers from one up.
    *
    * Each layer is evaluated only on the lines that passed the one below. A line
-   * that does not parse passes none. An empty layer shares the bits below it,
-   * and a layer that does not cover the block has none set.
+   * that is not logcat has only a message, so only conditions on the message or
+   * the whole line can match it. An empty layer shares the bits below it, and a
+   * layer that does not cover the block has none set.
    *
    * @param[in] i_block The block, with its bits for the layers below i_from.
    * @param[in] i_bytes The bytes of the block. They may be empty if
@@ -93,9 +94,9 @@ class BlockProcessor {
    * @param[in] i_block The block.
    * @param[in] i_lines Line numbers within the block, from 0.
    *
-   * @return One row per line asked for. A line that does not exist or does not
-   *         parse is left out. An error if the source cannot be read or has
-   *         become shorter.
+   * @return One row per line asked for. A line that does not exist is left
+   *         out; one that is not logcat is a row with only a message. An error
+   *         if the source cannot be read or has become shorter.
    */
   static std::expected<std::vector<Row>, base::Error> readRows(
       ports::ByteSource& i_source, const FilteredBlock& i_block,

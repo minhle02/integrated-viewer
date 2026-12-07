@@ -20,6 +20,13 @@ constexpr uint32_t CRC_POLYNOMIAL = 0xEDB88320U;
 
 bool RowChecker::isRight(const logcat::Row& i_row) {
   const std::string_view message = logcat::RowText::of(i_row, i_row.message);
+  // A line that is not logcat has no marker. It is right if it has only a
+  // message, which is its whole line.
+  if (i_row.level == logcat::LOG_LEVEL_UNKNOWN) {
+    return i_row.clockTime.length == 0U && i_row.pid.length == 0U &&
+           i_row.tid.length == 0U && i_row.tag.length == 0U &&
+           message == i_row.line;
+  }
   const size_t marker = message.rfind(" @");
   const size_t hash = message.rfind('#');
   if (marker == std::string_view::npos || hash == std::string_view::npos ||
@@ -43,7 +50,7 @@ bool RowChecker::isRight(const logcat::Row& i_row) {
   }
 
   const std::string fields = std::format(
-      "{}|{}|{}|{}|{}|", logcat::RowText::of(i_row, i_row.time),
+      "{}|{}|{}|{}|{}|", logcat::RowText::time(i_row),
       logcat::RowText::of(i_row, i_row.pid),
       logcat::RowText::of(i_row, i_row.tid), LEVEL_LETTERS[i_row.level],
       logcat::RowText::of(i_row, i_row.tag));

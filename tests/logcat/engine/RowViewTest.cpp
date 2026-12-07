@@ -22,14 +22,17 @@ struct BlockSpec {
   uint32_t rowCount = 0U;
 };
 
-// A block of a line that does not parse, then rows.
+// A block of a hidden line, then rows.
 std::shared_ptr<const FilteredBlock> blockOf(const BlockSpec& i_spec) {
-  std::string text = "--------- beginning of main\n";
+  std::string text = "11-29 09:21:04.103  1  2 D Tag: hidden\n";
   for (uint32_t row = 0U; row < i_spec.rowCount; ++row) {
     text += "11-29 09:21:04.103  1  2 D Tag: message\n";
   }
+  Predicate hidden;
+  hidden.message = TextMatch{"^hidden$", false};
   return std::make_shared<const FilteredBlock>(
-      filteredBlockOf(BlockPosition{0U, 0U, i_spec.firstLine}, text));
+      filteredBlockOf(BlockPosition{0U, 0U, i_spec.firstLine}, text,
+                      {Filter{1U, FILTER_KIND_NEGATIVE, true, hidden}}));
 }
 
 // The job there must be.

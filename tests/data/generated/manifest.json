@@ -6,17 +6,17 @@
   {
    "name": "000.log",
    "lines": 26,
-   "rows": 25,
+   "rows": 26,
    "bytes": 3141
   },
   {
    "name": "001.log",
    "lines": 24,
-   "rows": 23,
+   "rows": 24,
    "bytes": 3051
   }
  ],
  "lines": 50,
- "rows": 48,
+ "rows": 50,
  "bytes": 6192
 }

@@ -1,7 +1,6 @@
 #include "iv/logcat/app/bookmarks/BookmarksUpdate.h"
 
 #include <expected>
-#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -21,9 +20,9 @@ using Outs = std::vector<BookmarksOut>;
 // Whether the layer lets the line through, as the engine decides it. A layer
 // that does not compile, which one the engine took does not, lets every line
 // through.
-bool passes(const std::optional<LogLine>& i_parsed,
+bool passes(const LogLine& i_parsed,
             std::expected<FilterEvaluator, FilterError>& o_layer) {
-  return !o_layer || (i_parsed && o_layer->isVisible(*i_parsed));
+  return !o_layer || o_layer->isVisible(i_parsed);
 }
 
 // Says of each bookmark whether the filters hide it: a line shown has passed
@@ -34,8 +33,7 @@ void judge(BookmarksState& o_state) {
   auto quick =
       FilterEvaluator::create(FilterLayers::quickLayer(o_state.filters.quick));
   for (Bookmark& bookmark : o_state.items) {
-    const std::optional<LogLine> parsed =
-        LogLineParser::parse(bookmark.line.line);
+    const LogLine parsed = LogLineParser::read(bookmark.line.line);
     bookmark.hidden =
         (list || quick) && !(passes(parsed, list) && passes(parsed, quick));
   }

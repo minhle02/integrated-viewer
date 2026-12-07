@@ -175,40 +175,43 @@ function(iv_add_cli_test name i_arguments code output error)
       -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 endfunction()
 
-# Four lines, of which the first does not parse.
+# Four lines, of which the first is not logcat. Every line is a row.
 set(IV_SAMPLE "${CMAKE_CURRENT_SOURCE_DIR}/data/Sample.log")
 iv_add_cli_test(cli_loads_a_file "${IV_SAMPLE}"
-  0 "files: 1[\r\n]+lines: 4[\r\n]+rows: 3" "^$")
+  0 "files: 1[\r\n]+lines: 4[\r\n]+rows: 4" "^$")
 iv_add_cli_test(cli_loads_several_files "${IV_SAMPLE}|${IV_SAMPLE}"
-  0 "files: 2[\r\n]+lines: 8[\r\n]+rows: 6" "^$")
+  0 "files: 2[\r\n]+lines: 8[\r\n]+rows: 8" "^$")
 iv_add_cli_test(cli_reports_a_missing_file "${IV_SAMPLE}|missing.log|${IV_SAMPLE}"
-  1 "files: 3[\r\n]+lines: 8[\r\n]+rows: 6" "missing\.log")
+  1 "files: 3[\r\n]+lines: 8[\r\n]+rows: 8" "missing\.log")
 iv_add_cli_test(cli_needs_a_file "" 1 "^$" "usage:")
 
-# The rows of the sample are its lines 2, 3 and 4.
+# The rows of the sample are its lines 1 to 4. Line 1 is not logcat: it has only
+# a message, and only conditions on the message can match it.
+set(IV_MARKER_ROW "Sample\\.log:1: --------- beginning of main")
 set(IV_DEBUG_ROW "Sample\\.log:2: 11-29 09:21:04\\.101  1277  1356 D MNLD    : sample debug message")
 set(IV_WARNING_ROW "Sample\\.log:3: 11-29 09:21:04\\.102  1277  1356 W MNLD    : sample warning message")
 set(IV_INFO_ROW "Sample\\.log:4: 11-29 09:21:04\\.103  2040  2040 I wpa_supplicant: sample info message")
 iv_add_cli_test(cli_prints_rows "--rows|1|2|${IV_SAMPLE}"
-  0 "rows: 3[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+  0 "rows: 4[\r\n]+[^\r\n]*${IV_DEBUG_ROW}[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_prints_the_last_page "--rows|999|1|${IV_SAMPLE}"
-  0 "rows: 3[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
-iv_add_cli_test(cli_prints_rows_across_files "--rows|2|2|${IV_SAMPLE}|${IV_SAMPLE}"
-  0 "rows: 6[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+[^\r\n]*${IV_DEBUG_ROW}[\r\n]+$" "^$")
+  0 "rows: 4[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+iv_add_cli_test(cli_prints_rows_across_files "--rows|3|2|${IV_SAMPLE}|${IV_SAMPLE}"
+  0 "rows: 8[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+[^\r\n]*${IV_MARKER_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_rejects_too_many_rows "--rows|0|20000|${IV_SAMPLE}"
-  1 "rows: 3[\r\n]+$" "1 to 10000")
+  1 "rows: 4[\r\n]+$" "1 to 10000")
 iv_add_cli_test(cli_rejects_a_bad_row_number "--rows|first|1|${IV_SAMPLE}" 1 "^$" "usage:")
 iv_add_cli_test(cli_needs_a_row_count "--rows|1" 1 "^$" "usage:")
 
-# Filters. The sample's rows: D MNLD debug, W MNLD warning, I wpa_supplicant.
+# Filters. The sample's rows: the marker, D MNLD debug, W MNLD warning,
+# I wpa_supplicant. The marker has no tag, so a negative tag filter leaves it.
 iv_add_cli_test(cli_filters_out_a_tag "--negative|--tag|MNLD|--rows|0|9|${IV_SAMPLE}"
-  0 "rows: 1[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+  0 "rows: 2[\r\n]+[^\r\n]*${IV_MARKER_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_filters_positive "--positive|--level|W|--positive|--tag-i|WPA|--rows|0|9|${IV_SAMPLE}"
   0 "rows: 2[\r\n]+[^\r\n]*${IV_WARNING_ROW} \\[filters 1\\][\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+$" "^$")
 # A color filter hides nothing, and a row lists every filter that matches it.
 iv_add_cli_test(cli_marks_matching_rows
   "--color|--level|W|--color|--tag|MNLD|--rows|0|9|${IV_SAMPLE}"
-  0 "rows: 3[\r\n]+[^\r\n]*${IV_DEBUG_ROW} \\[filters 2\\][\r\n]+[^\r\n]*${IV_WARNING_ROW} \\[filters 1,2\\][\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
+  0 "rows: 4[\r\n]+[^\r\n]*${IV_MARKER_ROW}[\r\n]+[^\r\n]*${IV_DEBUG_ROW} \\[filters 2\\][\r\n]+[^\r\n]*${IV_WARNING_ROW} \\[filters 1,2\\][\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_filters_quick_and_negative
   "--negative|--message|debug|--quick|--pid|^1277$|--tid|356|--rows|0|9|${IV_SAMPLE}"
   0 "rows: 1[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+$" "^$")
@@ -228,7 +231,7 @@ iv_add_cli_test(cli_rejects_a_repeated_condition "--positive|--tag|a|--tag|b|${I
 
 # Search. --rows then pages through the hits.
 iv_add_cli_test(cli_counts_hits "--search|warning|${IV_SAMPLE}"
-  0 "rows: 3[\r\n]+hits: 1[\r\n]+$" "^$")
+  0 "rows: 4[\r\n]+hits: 1[\r\n]+$" "^$")
 iv_add_cli_test(cli_prints_hits "--search|sample|--rows|1|5|${IV_SAMPLE}"
   0 "hits: 3[\r\n]+[^\r\n]*${IV_WARNING_ROW}[\r\n]+[^\r\n]*${IV_INFO_ROW}[\r\n]+$" "^$")
 iv_add_cli_test(cli_search_heeds_case "--search|SAMPLE|${IV_SAMPLE}" 0 "hits: 0" "^$")
@@ -238,9 +241,9 @@ iv_add_cli_test(cli_searches_the_line_as_written "--search|D MNLD    : sample|${
 # Only the lines shown are searched, across files, and hits say what matches them.
 iv_add_cli_test(cli_searches_only_shown_lines
   "--negative|--tag|MNLD|--color|--level|I|--search|sample|--rows|0|9|${IV_SAMPLE}|${IV_SAMPLE}"
-  0 "rows: 2[\r\n]+hits: 2[\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+$" "^$")
+  0 "rows: 4[\r\n]+hits: 2[\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+[^\r\n]*${IV_INFO_ROW} \\[filters 2\\][\r\n]+$" "^$")
 iv_add_cli_test(cli_rejects_a_bad_search "--search|(|${IV_SAMPLE}"
-  1 "rows: 3[\r\n]+$" "search: invalid pattern")
+  1 "rows: 4[\r\n]+$" "search: invalid pattern")
 iv_add_cli_test(cli_needs_a_search_pattern "--search|${IV_SAMPLE}" 1 "^$" "usage:")
 iv_add_cli_test(cli_rejects_two_searches "--search|a|--search|b|${IV_SAMPLE}" 1 "^$" "usage:")
 
@@ -274,7 +277,7 @@ function(iv_add_bench_test name i_arguments output)
       -P "${CMAKE_CURRENT_SOURCE_DIR}/RunCli.cmake")
 endfunction()
 iv_add_bench_test(bench_runs_plain_filters "--filters|plain|--block-size|512"
-  "rows: 48 .*wrong: 0[\r\n]+counts: match")
+  "rows: 50 .*wrong: 0[\r\n]+counts: match")
 iv_add_bench_test(bench_runs_mixed_filters "--filters|mixed|--block-size|512"
   "rows: [1-9][0-9]* .*wrong: 0[\r\n]+counts: match")
 iv_add_bench_test(bench_runs_sparse_filters "--filters|sparse|--block-size|512"

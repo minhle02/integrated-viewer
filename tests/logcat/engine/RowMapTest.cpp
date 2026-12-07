@@ -37,7 +37,7 @@ TestFile makeFile(const FileSpec& i_spec) {
   for (uint32_t number = 0U; number < i_spec.lineCount; ++number) {
     // Runs of hidden lines long enough to leave whole blocks without rows.
     if (number % 7U == 0U || (number >= 100U && number < 160U)) {
-      file.content += "--------- beginning of main\n";
+      file.content += "11-29 09:21:04.103  1  2 D Tag: hidden\n";
       continue;
     }
     const std::string message =
@@ -69,8 +69,11 @@ std::vector<std::shared_ptr<const FilteredBlock>> loadBlocks(
     }
     const std::string_view text(
         reinterpret_cast<const char*>(next->bytes.data()), next->bytes.size());
+    Predicate hidden;
+    hidden.message = TextMatch{"^hidden$", false};
     auto block = std::make_shared<const FilteredBlock>(
-        filteredBlockOf(BlockPosition{i_file, next->offset, firstLine}, text));
+        filteredBlockOf(BlockPosition{i_file, next->offset, firstLine}, text,
+                        {Filter{1U, FILTER_KIND_NEGATIVE, true, hidden}}));
     firstLine += block->lines->lineCount();
     blocks.push_back(std::move(block));
   }

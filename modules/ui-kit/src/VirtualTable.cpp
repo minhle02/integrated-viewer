@@ -436,6 +436,10 @@ void placeholder(const std::span<const TableColumn> i_columns,
 
 uint32_t textColor(const Look& i_look, const RowStyle& i_style,
                    const TableColumn& i_column) {
+  // A faint row is faint in every column, unless a mark takes its place.
+  if (i_style.faint && !i_style.mark) {
+    return packed(i_look, COLOR_TOKEN_FAINT);
+  }
   const bool secondary =
       i_column.secondary && !(i_style.mark && i_style.wholeRow);
   if (secondary) {

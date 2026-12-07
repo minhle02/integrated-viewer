@@ -65,7 +65,7 @@ std::vector<Row> readValid(ports::ByteSource& i_source,
   return rows.value_or(std::vector<Row>{});
 }
 
-TEST_CASE("BlockProcessor hides lines that do not parse but numbers them") {
+TEST_CASE("BlockProcessor shows lines that do not parse, and numbers them") {
   const std::string text = "--------- beginning of main\n" + logLine(1U) +
                            "damaged\n\n" + logLine(2U);
 
@@ -73,9 +73,8 @@ TEST_CASE("BlockProcessor hides lines that do not parse but numbers them") {
 
   CHECK(block.byteCount == text.size());
   CHECK(block.lines->lineCount() == 5U);
-  CHECK(LineBits::count(*block.visible) == 2U);
-  CHECK(LineBits::test(*block.visible, 1U));
-  CHECK(LineBits::test(*block.visible, 4U));
+  // Every line passes when there are no filters, logcat or not.
+  CHECK(LineBits::count(*block.visible) == 5U);
 }
 
 TEST_CASE("BlockProcessor marks only the lines the filters show") {
@@ -86,10 +85,12 @@ TEST_CASE("BlockProcessor marks only the lines the filters show") {
 
   const FilteredBlock block = filteredBlockOf(BlockPosition{}, text, hidden);
 
-  // Hidden lines are still counted.
+  // Hidden lines are still counted. The damaged line is not logcat, and its
+  // message, which is its whole text, is not one the filter hides.
   CHECK(block.lines->lineCount() == 5U);
-  CHECK(LineBits::count(*block.visible) == 2U);
+  CHECK(LineBits::count(*block.visible) == 3U);
   CHECK(LineBits::test(*block.visible, 0U));
+  CHECK(LineBits::test(*block.visible, 1U));
   CHECK(LineBits::test(*block.visible, 4U));
 }
 
@@ -127,7 +128,7 @@ TEST_CASE("BlockProcessor reads rows from anywhere in a block") {
     CHECK(RowText::of(rows[index], rows[index].message) ==
           std::format("message {}", expected[index]));
   }
-  CHECK(RowText::of(rows[0], rows[0].time) == "11-29 09:21:04.103");
+  CHECK(RowText::time(rows[0]) == "11-29 09:21:04.103");
   CHECK(RowText::of(rows[0], rows[0].tid) == "1356");
   CHECK(rows[0].level == LOG_LEVEL_INFO);
   CHECK(RowText::of(rows[0], rows[0].tag) == "Tag");
@@ -154,8 +155,9 @@ TEST_CASE(
   REQUIRE(rows.size() == 3U);
   const auto fields = [](const Row& i_row) {
     std::string all;
-    for (const TextRange range : {i_row.time, i_row.pid, i_row.tid,
-                                  i_row.levelText, i_row.tag, i_row.message}) {
+    for (const TextRange range :
+         {RowText::timeRange(i_row), i_row.pid, i_row.tid, i_row.levelText,
+          i_row.tag, i_row.message}) {
       all += std::format("[{}]", RowText::of(i_row, range));
     }
     return all;
@@ -171,7 +173,7 @@ TEST_CASE(
   CHECK(rows[2].message.offset == noMessage.size());
 }
 
-// Lines ending in "\r\n", one that does not parse, and one that is hidden.
+// Lines ending in "\r\n", one that is not logcat, and one that is hidden.
 constexpr std::string_view SEARCHED_TEXT =
     "11-29 09:21:04.103  7  8 W Net: lost\r\n"
     "not a log line: lost\r\n"
@@ -194,7 +196,8 @@ TEST_CASE("BlockProcessor searches the lines shown, each as written") {
   };
 
   // "$" is the end of the text, before the line ending.
-  CHECK(found("lost$") == std::vector<uint64_t>{0U, 4U});
+  // The line that is not logcat is searched as written too.
+  CHECK(found("lost$") == std::vector<uint64_t>{0U, 1U, 4U});
   // Across fields, from the start of the line.
   CHECK(found("^11-29 .* E Net: lost") == std::vector<uint64_t>{3U});
   CHECK(found("W Net|Audio") == std::vector<uint64_t>{0U, 4U});
@@ -213,10 +216,11 @@ TEST_CASE("BlockProcessor lets a layer pass only what the layers below pass") {
   const LayeredBlock block =
       layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers);
 
-  CHECK(linesOf(block, LAYER_FILTERS) == std::vector<uint64_t>{0U, 2U, 4U});
-  CHECK(linesOf(block, LAYER_QUICK) == std::vector<uint64_t>{0U, 2U, 4U});
+  // Line 1 is not logcat: its message, its whole text, holds "lost".
+  CHECK(linesOf(block, LAYER_FILTERS) == std::vector<uint64_t>{0U, 1U, 2U, 4U});
+  CHECK(linesOf(block, LAYER_QUICK) == std::vector<uint64_t>{0U, 1U, 2U, 4U});
   CHECK(linesOf(block, LAYER_SEARCH) == std::vector<uint64_t>{4U});
-  CHECK(block.counts[LAYER_FILTERS] == 3U);
+  CHECK(block.counts[LAYER_FILTERS] == 4U);
   CHECK(block.counts[LAYER_SEARCH] == 1U);
 }
 
@@ -231,11 +235,11 @@ TEST_CASE("BlockProcessor makes an empty layer share the bits below it") {
   CHECK(block.passed[LAYER_QUICK] == block.passed[LAYER_FILTERS]);
   CHECK(block.passed[LAYER_SEARCH] == block.passed[LAYER_FILTERS]);
   CHECK(block.counts[LAYER_SEARCH] == block.counts[LAYER_FILTERS]);
-  // With no filters at all, the lines that parse pass.
+  // With no filters at all, every line passes, logcat or not.
   const LayeredBlock plain =
       layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, LayerSet{});
   CHECK(plain.passed[LAYER_SEARCH] == plain.passed[LAYER_FILTERS]);
-  CHECK(plain.counts[LAYER_FILTERS] == 4U);
+  CHECK(plain.counts[LAYER_FILTERS] == 5U);
 }
 
 TEST_CASE("BlockProcessor evaluates only the layers asked for") {
@@ -315,21 +319,29 @@ TEST_CASE("BlockProcessor evaluates no line of a block after a layer's limit") {
   const LayeredBlock outside =
       layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers, 1U);
 
-  CHECK(inside.counts[LAYER_SEARCH] == 4U);
+  // Every line holds "lost", also the one that is not logcat.
+  CHECK(inside.counts[LAYER_SEARCH] == 5U);
   CHECK(outside.counts[LAYER_SEARCH] == 0U);
   // The layers below are not limited.
-  CHECK(outside.counts[LAYER_QUICK] == 4U);
+  CHECK(outside.counts[LAYER_QUICK] == 5U);
 }
 
-TEST_CASE("BlockProcessor leaves out lines it cannot give") {
+TEST_CASE("BlockProcessor leaves out lines that are not there") {
   const std::string text = "damaged\n" + logLine(1U);
   MemoryByteSource source(text);
   const FilteredBlock block = filterText(BlockPosition{}, text);
 
+  // Line 2 is past the block's end. Line 0 is not logcat, and still a row.
   const std::vector<Row> rows = readValid(source, block, {0U, 1U, 2U});
 
-  REQUIRE(rows.size() == 1U);
-  CHECK(rows[0].id.line == 1U);
+  REQUIRE(rows.size() == 2U);
+  CHECK(rows[0].id.line == 0U);
+  CHECK(rows[0].line == "damaged");
+  CHECK(rows[0].level == LOG_LEVEL_UNKNOWN);
+  CHECK(RowText::of(rows[0], rows[0].message) == "damaged");
+  CHECK(RowText::time(rows[0]).empty());
+  CHECK(RowText::of(rows[0], rows[0].tag).empty());
+  CHECK(rows[1].id.line == 1U);
 }
 
 TEST_CASE("BlockProcessor reports a file that cannot be read any more") {

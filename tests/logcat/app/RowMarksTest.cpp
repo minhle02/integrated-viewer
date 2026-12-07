@@ -158,5 +158,21 @@ TEST_CASE("A filter that does not compile marks nothing, and the rest do") {
   CHECK(marks[1].empty());
 }
 
+TEST_CASE("A line that is not logcat is marked by its message alone") {
+  Row marker;
+  marker.line = "--------- beginning of crash";
+  Filter crash;
+  crash.id = 1U;
+  crash.kind = FILTER_KIND_COLOR;
+  crash.when.message = TextMatch{"crash", false};
+  const MarkRules rules = rulesOf({crash, on(2U, FILTER_KIND_COLOR, ".")});
+
+  const Marks marks = RowMarks::of(rules, std::vector<Row>{marker});
+
+  // The tag filter matches any tag, but this line has none.
+  REQUIRE(marks.size() == 1U);
+  CHECK(marks[0] == std::vector<FilterId>{1U});
+}
+
 }  // namespace
 }  // namespace iv::logcat

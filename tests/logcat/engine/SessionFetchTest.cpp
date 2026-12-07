@@ -184,16 +184,18 @@ TEST_CASE("Session starts at the line asked for, or the next visible one") {
   Loaded loaded;
   const std::vector<ExpectedRow> expected = rowsOf(loaded.data());
 
-  // Line 7 does not parse, so line 8 is the next one shown.
+  // Line 7 is not logcat, but shown all the same: it is a row of its own.
   const RowsReady visible = loaded.fetch(FetchRows{LineId{0U, 8U}, 3U});
-  const RowsReady hidden = loaded.fetch(FetchRows{LineId{0U, 7U}, 3U});
+  const RowsReady marker = loaded.fetch(FetchRows{LineId{0U, 7U}, 3U});
   const RowsReady lastFile = loaded.fetch(FetchRows{LineId{2U, 1U}, 3U});
 
   REQUIRE(visible.rows.size() == 3U);
   CHECK(visible.rows[0].id.line == 8U);
   CHECK(visible.anchorRow == std::optional<uint64_t>(visible.firstRow));
-  CHECK(hidden.firstRow == visible.firstRow);
-  CHECK(hidden.anchorRow == visible.anchorRow);
+  REQUIRE_FALSE(marker.rows.empty());
+  CHECK(marker.rows[0].id.line == 7U);
+  CHECK(marker.firstRow + 1U == visible.firstRow);
+  CHECK(marker.anchorRow == std::optional<uint64_t>(marker.firstRow));
   REQUIRE_FALSE(lastFile.rows.empty());
   CHECK(lastFile.rows[0].id.segment == 2U);
   CHECK(lastFile.rows[0].id.line == 1U);
@@ -265,7 +267,10 @@ TEST_CASE("Session serves rows after a load has failed") {
   CHECK(answers[0].rows.size() == 2U);
   CHECK_FALSE(answers[0].anchorRow.has_value());
   REQUIRE(answers[1].rows.size() == 2U);
-  const Row& row = answers[1].rows[0];
+  // Line 0 is the marker, which is a row too.
+  const Row& marker = answers[1].rows[0];
+  CHECK(RowText::of(marker, marker.message) == MARKER_LINE);
+  const Row& row = answers[1].rows[1];
   CHECK(RowText::of(row, row.message) == "log 1");
 }
 

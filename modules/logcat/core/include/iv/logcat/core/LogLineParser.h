@@ -31,12 +31,27 @@ class LogLineParser {
    * @return The parsed fields, or `std::nullopt` if the line does not match,
    *         such as `--------- beginning of main`.
    *
-   * `text` is the whole line, without a trailing `'\r'`.
+   * `date` is `MM-DD` or `YYYY-MM-DD`, and `clockTime` the field after it, as
+   * written. `text` is the whole line, without a trailing `'\r'`.
    *
-   * @warning `time`, `tag`, `message` and `text` are views into `i_line`. They
-   * are valid only while the text behind `i_line` is alive and unchanged.
+   * @warning The fields are views into `i_line`. They are valid only while the
+   * text behind `i_line` is alive and unchanged.
    */
   static std::optional<LogLine> parse(const std::string_view i_line);
+
+  /**
+   * @brief Reads any line: as parse does if it is logcat, and otherwise as a
+   * line with only a message.
+   *
+   * A line that is not logcat, such as `--------- beginning of crash`, has
+   * level unknown, its whole text, without a trailing `'\r'`, as both `text`
+   * and `message`, and every other field empty.
+   *
+   * @param[in] i_line One line, without its `'\n'`.
+   *
+   * @return The fields, which are views into `i_line`, as with parse.
+   */
+  static LogLine read(const std::string_view i_line);
 };
 
 }  // namespace iv::logcat

@@ -179,12 +179,10 @@ void Report::print(const std::vector<logcat::Row>& i_rows,
                    const std::span<const std::filesystem::path> i_paths,
                    logcat::FilterMarker& o_marker) {
   for (const logcat::Row& row : i_rows) {
-    // Every row parsed when it was loaded.
-    const std::optional<logcat::LogLine> parsed =
-        logcat::LogLineParser::parse(row.line);
-    std::println("{}:{}: {}{}", i_paths[row.id.segment].string(),
-                 row.id.line + 1U, row.line,
-                 parsed ? toText(o_marker.matching(*parsed)) : std::string{});
+    std::println(
+        "{}:{}: {}{}", i_paths[row.id.segment].string(), row.id.line + 1U,
+        row.line,
+        toText(o_marker.matching(logcat::LogLineParser::read(row.line))));
   }
 }
 

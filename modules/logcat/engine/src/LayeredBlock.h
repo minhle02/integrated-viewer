@@ -17,8 +17,9 @@ struct LayeredBlock {
   BlockPosition position;
   uint64_t byteCount = 0U;
   std::shared_ptr<const LineIndex> lines;
-  // The lines that pass layers 1 to k + 1. A line that does not parse passes
-  // none. An empty layer shares the bits below it, and costs no memory.
+  // The lines that pass layers 1 to k + 1. Every line can pass, also one that
+  // is not logcat. An empty layer shares the bits below it, and costs no
+  // memory.
   std::array<BlockBits, LAYER_MAX> passed;
   std::array<uint64_t, LAYER_MAX> counts{};  // set bits of each
   // The versions of the layers the bits were computed with.

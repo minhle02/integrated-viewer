@@ -6,7 +6,6 @@
 
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/core/FilterMarker.h"
-#include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/LogLineParser.h"
 
 namespace iv::logcat {
@@ -69,11 +68,7 @@ std::vector<std::vector<FilterId>> RowMarks::of(
     return marks;
   }
   for (size_t index = 0U; index < i_rows.size(); ++index) {
-    const std::optional<LogLine> parsed =
-        LogLineParser::parse(i_rows[index].line);
-    if (parsed) {
-      marks[index] = marker->matching(*parsed);
-    }
+    marks[index] = marker->matching(LogLineParser::read(i_rows[index].line));
   }
   return marks;
 }

@@ -978,16 +978,16 @@ The detail is in [features/session-engine/DESIGN.md](features/session-engine/DES
 
 ### 4.3 Parsing
 
-- `LogLineParser` returns views into the block, without allocating.
-- `time`, PID and TID stay as text. PID and TID must be digits, but are never converted. A time would be converted only if a feature needed to compare times.
-- A line that does not parse is ignored without a warning, including `--------- beginning of main` and damaged lines.
+- `LogLineParser` returns views into the block, without allocating. `parse` says whether a line is logcat; `read` never fails, and is what the engine, the app and the CLI use.
+- The timestamp is two fields, `date` (`MM-DD` or `YYYY-MM-DD`, as written) and `clockTime` (`HH:MM:SS.mmm`). `RowText::time` gives both as one for display. PID and TID must be digits, but are never converted. A time would be converted only if a feature needed to compare times; the cache stores times by date, without a year (docs/upgrade/INTENT.md, section 6.1).
+- A line that does not parse, such as `--------- beginning of main` or a damaged line, is a row with level unknown and its whole text as the message. Its other fields are empty, so only conditions on the message or the whole line can match it. The table draws it in the faint color.
 - Lines are never sorted by time, since the year is often missing. The order is segment order, then line order.
 
 ### 4.4 Layers
 
 The rules are in INTENT.md, section 5.2, and in docs/upgrade/INTENT.md, section 5.
 
-- There are three layers: the filter list, the quick filter and the search. Each block keeps one bitset per layer, `passed[k]`, of the lines that pass layers 1 to k + 1. **An empty layer shares the bitset below it**, so it costs no memory. A line that does not parse passes none.
+- There are three layers: the filter list, the quick filter and the search. Each block keeps one bitset per layer, `passed[k]`, of the lines that pass layers 1 to k + 1. **An empty layer shares the bitset below it**, so it costs no memory. Every line can pass, also one that does not parse.
 - A layer is evaluated only on the lines that passed the layer below. Evaluating is parsing the line and asking the layer's `FilterEvaluator`.
 - `LayerSet` holds the filters of every layer, a version for each, and each layer's limit. It never changes: a `SetLayer` makes a new one, with the layer's version one higher. A block records the versions it was evaluated with, so a block is **stale** from the lowest layer whose version is not the newest.
 - `ParseTask` evaluates all three layers, with the `LayerSet` there was when it was posted. A block that comes back stale is rechecked like any other.

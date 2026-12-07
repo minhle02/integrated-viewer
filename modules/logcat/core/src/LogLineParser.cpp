@@ -113,9 +113,8 @@ std::optional<LogLine> LogLineParser::parse(const std::string_view i_line) {
 
   LogLine line{};
   line.text = text;
-  // One view from the start of the date to the end of the clock.
-  line.time = text.substr(
-      0, static_cast<size_t>(clock.data() - text.data()) + clock.size());
+  line.date = text.substr(0, dateEndIdx);
+  line.clockTime = clock;
 
   line.pid = takeField(rest);
   line.tid = takeField(rest);
@@ -148,6 +147,20 @@ std::optional<LogLine> LogLineParser::parse(const std::string_view i_line) {
   // Skip ':' and one space only, to keep the indentation of stack traces.
   line.message = rest.substr(std::min(separatorIdx + 2, rest.size()));
 
+  return line;
+}
+
+LogLine LogLineParser::read(const std::string_view i_line) {
+  if (std::optional<LogLine> parsed = parse(i_line)) {
+    return *parsed;
+  }
+  std::string_view text = i_line;
+  if (text.ends_with('\r')) {
+    text.remove_suffix(1);
+  }
+  LogLine line{};
+  line.text = text;
+  line.message = text;
   return line;
 }
 

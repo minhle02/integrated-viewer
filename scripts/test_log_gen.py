@@ -37,10 +37,11 @@ def test_manifest_matches_the_files(logs):
     for entry in manifest["files"]:
         lines = lines_of(folder / entry["name"])
         assert entry["lines"] == len(lines)
-        assert entry["rows"] == sum(1 for line in lines
-                                    if THREADTIME.fullmatch(line))
+        # Every line is a row, and some of them are not logcat.
+        assert entry["rows"] == entry["lines"]
         assert entry["bytes"] == (folder / entry["name"]).stat().st_size
-        assert 0 < entry["rows"] < entry["lines"]
+        assert 0 < sum(1 for line in lines
+                       if THREADTIME.fullmatch(line)) < entry["lines"]
     for key in ("lines", "rows", "bytes"):
         assert manifest[key] == sum(entry[key] for entry in manifest["files"])
     assert json.loads((folder / "manifest.json").read_text()) == manifest

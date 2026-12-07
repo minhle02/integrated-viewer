@@ -21,7 +21,7 @@ bool same(const std::optional<TextMatch>& i_left,
 std::optional<TextRange> rangeOf(const Row& i_row, const LogColumn i_column) {
   switch (i_column) {
     case LOG_COLUMN_TIME:
-      return i_row.time;
+      return RowText::timeRange(i_row);
     case LOG_COLUMN_PID:
       return i_row.pid;
     case LOG_COLUMN_TID:

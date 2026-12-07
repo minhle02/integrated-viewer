@@ -49,8 +49,10 @@ class LogFiles {
       m_paths.push_back(m_folder / std::format("{}.log", file));
       std::ofstream out(m_paths.back(), std::ios::binary);
       for (uint32_t line = 0U; line < LINES_PER_FILE; ++line) {
+        // Not logcat, but a row too, whose message is its whole line.
         if (line % 11U == 0U) {
           out << "--------- beginning of main\n";
+          m_messages.emplace_back("--------- beginning of main");
           continue;
         }
         const std::string message = std::format("file {} line {}", file, line);

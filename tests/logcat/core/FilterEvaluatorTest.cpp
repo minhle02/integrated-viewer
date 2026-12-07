@@ -21,7 +21,8 @@ LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                const std::string_view i_pid = "100",
                const std::string_view i_tid = "101",
                const std::string_view i_text = {}) {
-  return LogLine{.time = "11-29 09:21:04.103",
+  return LogLine{.date = "11-29",
+                 .clockTime = "09:21:04.103",
                  .pid = i_pid,
                  .tid = i_tid,
                  .level = i_level,
@@ -82,6 +83,38 @@ TEST_CASE("Filters: without any, every line is shown") {
   FilterEvaluator evaluator = evaluatorOf({});
 
   CHECK(evaluator.isVisible(lineOf("Tag", "message")));
+}
+
+// A line that is not logcat, as LogLineParser::read gives it.
+LogLine markerLine() {
+  constexpr std::string_view TEXT = "--------- beginning of crash";
+  LogLine line;
+  line.message = TEXT;
+  line.text = TEXT;
+  return line;
+}
+
+// Whether one layer of these filters shows the line.
+bool visible(const std::vector<Filter>& i_layer, const LogLine& i_line) {
+  FilterEvaluator evaluator = evaluatorOf(i_layer);
+  return evaluator.isVisible(i_line);
+}
+
+TEST_CASE("Filters: a line that is not logcat matches only on its message") {
+  const LogLine marker = markerLine();
+
+  CHECK(visible({}, marker));
+  CHECK(visible({positive(1U, messageIs("crash"))}, marker));
+  CHECK(visible({positive(1U, lineIs("^-+ beginning"))}, marker));
+  CHECK_FALSE(visible({positive(1U, tagIs("."))}, marker));
+  CHECK_FALSE(visible({positive(1U, pidIs("."))}, marker));
+  CHECK_FALSE(visible({positive(1U, tidIs("."))}, marker));
+  Predicate warnings;
+  warnings.levels = static_cast<LevelMask>(1U << LOG_LEVEL_WARNING);
+  CHECK_FALSE(visible({positive(1U, warnings)}, marker));
+  // A negative filter on a field it does not have leaves it.
+  CHECK(visible({negative(1U, tagIs("."))}, marker));
+  CHECK_FALSE(visible({negative(1U, messageIs("crash"))}, marker));
 }
 
 TEST_CASE("Filters: all conditions of a filter must match") {

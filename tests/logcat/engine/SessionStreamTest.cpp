@@ -164,7 +164,8 @@ std::vector<std::string> messagesOf(const std::string& i_name,
   std::vector<std::string> messages;
   messages.reserve(i_log.rowLines.size());
   for (const uint64_t line : i_log.rowLines) {
-    messages.push_back(std::format("{} {}", i_name, line));
+    messages.push_back(isMarker(line) ? std::string(MARKER_LINE)
+                                      : std::format("{} {}", i_name, line));
   }
   return messages;
 }
@@ -307,8 +308,9 @@ TEST_CASE("Session answers a fetch of a hidden line during a stream") {
   device->send(log.content);
   harness.untilRows(1U, log.rowCount);
 
-  // Everything is hidden, so no line to anchor on will come soon.
-  harness.post(hiding("dev"));
+  // Everything is hidden, the markers too, so no line to anchor on will come
+  // soon.
+  harness.post(hiding("dev|beginning of main"));
   harness.post(FetchRows{LineId{0U, 50U}, 10U, 77U});
   harness.until([&harness] { return harness.answerOf(77U).has_value(); });
 

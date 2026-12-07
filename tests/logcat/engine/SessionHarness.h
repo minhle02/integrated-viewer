@@ -32,22 +32,29 @@ constexpr EngineSettings SETTINGS{256U, 3U};
 struct LogFile {
   std::string content;
   uint64_t lineCount = 0U;
-  uint64_t rowCount = 0U;          // lines that parse
+  uint64_t rowCount = 0U;          // every line is a row
   std::vector<uint64_t> rowLines;  // their line numbers
 };
 
-// Every seventh line does not parse. The others say who and where they are.
+// The line that is not logcat, every seventh of makeLog's.
+inline constexpr std::string_view MARKER_LINE = "--------- beginning of main";
+
+// Whether a line of makeLog is the marker rather than a logcat line.
+inline bool isMarker(const uint64_t i_line) { return i_line % 7U == 0U; }
+
+// Every seventh line is not logcat, but a row all the same. The others say who
+// and where they are.
 inline LogFile makeLog(const std::string& i_name, const uint32_t i_lineCount) {
   LogFile log;
   for (uint32_t line = 0U; line < i_lineCount; ++line) {
-    if (line % 7U == 0U) {
-      log.content += "--------- beginning of main\n";
+    if (isMarker(line)) {
+      log.content += std::format("{}\n", MARKER_LINE);
     } else {
       log.content +=
           std::format("11-29 09:21:04.103  1  2 D Tag: {} {}\n", i_name, line);
-      ++log.rowCount;
-      log.rowLines.push_back(line);
     }
+    ++log.rowCount;
+    log.rowLines.push_back(line);
   }
   log.lineCount = i_lineCount;
   return log;
@@ -364,14 +371,18 @@ struct ExpectedRow {
   uint64_t line = 0U;
   uint64_t lineNumber = 0U;
   std::string message;
+  bool logcat = true;  // false: the marker, with only a message
 };
 
 inline void append(std::vector<ExpectedRow>& o_rows, const uint32_t i_segment,
                    const std::string& i_name, const LogFile& i_log,
                    const uint64_t i_linesBefore) {
   for (const uint64_t line : i_log.rowLines) {
-    o_rows.push_back(ExpectedRow{i_segment, line, i_linesBefore + line,
-                                 i_name + " " + std::to_string(line)});
+    const bool marker = isMarker(line);
+    o_rows.push_back(ExpectedRow{
+        i_segment, line, i_linesBefore + line,
+        marker ? std::string(MARKER_LINE) : i_name + " " + std::to_string(line),
+        !marker});
   }
 }
 
@@ -444,9 +455,15 @@ inline void checkContent(const RowsReady& i_ready,
     CHECK(row.id.line == expected.line);
     CHECK(row.lineNumber == expected.lineNumber);
     CHECK(RowText::of(row, row.message) == expected.message);
-    CHECK(RowText::of(row, row.tag) == "Tag");
-    CHECK(RowText::of(row, row.time) == "11-29 09:21:04.103");
-    CHECK(row.level == LOG_LEVEL_DEBUG);
+    if (expected.logcat) {
+      CHECK(RowText::of(row, row.tag) == "Tag");
+      CHECK(RowText::time(row) == "11-29 09:21:04.103");
+      CHECK(row.level == LOG_LEVEL_DEBUG);
+    } else {
+      CHECK(RowText::of(row, row.tag).empty());
+      CHECK(RowText::time(row).empty());
+      CHECK(row.level == LOG_LEVEL_UNKNOWN);
+    }
   }
 }
 

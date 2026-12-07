@@ -39,7 +39,7 @@ TEST_CASE("RowReader reports a file that is gone") {
   CHECK(batch.rows.empty());
 }
 
-TEST_CASE("RowReader reports a line that no longer parses") {
+TEST_CASE("RowReader reads a line changed in place as it is now") {
   MemoryFileSystem files;
   std::string changed(CONTENT);
   changed.replace(0U, 5U, "-----");  // same length, but not a log line
@@ -48,9 +48,13 @@ TEST_CASE("RowReader reports a line that no longer parses") {
 
   const RowBatch batch = reader.read(bothRows());
 
-  REQUIRE(batch.error.has_value());
-  CHECK(batch.error.value_or(FileError{}).error.code == base::ERROR_CODE_IO);
-  CHECK(batch.rows.empty());
+  // Every line is a row, so a line that is no longer logcat is read as one
+  // with only a message.
+  CHECK_FALSE(batch.error.has_value());
+  REQUIRE(batch.rows.size() == 2U);
+  CHECK(batch.rows[0].level == LOG_LEVEL_UNKNOWN);
+  CHECK(batch.rows[0].line == changed.substr(0U, changed.find('\n')));
+  CHECK(batch.rows[1].level == LOG_LEVEL_DEBUG);
 }
 
 }  // namespace

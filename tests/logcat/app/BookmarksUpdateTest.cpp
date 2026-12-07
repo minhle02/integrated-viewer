@@ -157,5 +157,30 @@ TEST_CASE("Clearing drops the bookmarks and keeps the filters") {
   REQUIRE(hidden(state, 2U) == true);
 }
 
+TEST_CASE("A line that is not logcat can be bookmarked, and filtered") {
+  BookmarksState state;
+  Row marker;
+  marker.id = {0U, 1U};
+  marker.lineNumber = 1U;
+  marker.line = "--------- beginning of crash";
+  apply(state, BookmarkAdded{marker});
+  REQUIRE(hidden(state, 1U) == false);
+
+  // It has no tag, so a negative tag filter leaves it, and a positive one
+  // hides it.
+  FilterSet list;
+  Predicate net;
+  net.tag = TextMatch{"Net", false};
+  list.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, net});
+  apply(state, BookmarksFiltered{list});
+  CHECK(hidden(state, 1U) == false);
+  list.filters[0].kind = FILTER_KIND_POSITIVE;
+  apply(state, BookmarksFiltered{list});
+  CHECK(hidden(state, 1U) == true);
+  // A level button hides it too: it has no level.
+  apply(state, BookmarksFiltered{diskErrors()});
+  CHECK(hidden(state, 1U) == true);
+}
+
 }  // namespace
 }  // namespace iv::logcat

@@ -51,7 +51,7 @@ RowBatch RowReader::read(const std::span<const RowLocation> i_locations) {
         failed(std::move(rows.error()));
         break;
       }
-      // Every line asked for parsed when it was loaded.
+      // Every line asked for was there when it was loaded.
       if (rows->size() != lines.size()) {
         failed({base::ERROR_CODE_IO, "file has changed since it was loaded"});
         break;

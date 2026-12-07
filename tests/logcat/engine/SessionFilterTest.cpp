@@ -38,7 +38,8 @@ std::vector<ExpectedRow> filteredRowsOf(const ThreeFiles& i_data) {
   std::erase_if(rows, [](const ExpectedRow& i_row) {
     const bool first = i_row.segment == 0U;
     const bool lastWanted = std::to_string(i_row.line).starts_with('1');
-    return !(first || lastWanted) || i_row.line % 5U == 0U;
+    // The marker matches no positive filter, so the filters hide it.
+    return !i_row.logcat || !(first || lastWanted) || i_row.line % 5U == 0U;
   });
   return rows;
 }

@@ -26,7 +26,8 @@ TEST_CASE("LogLineParser parses a line without year") {
   const LogLine line = parseValid(
       "11-29 09:21:04.103  1277  1356 I wpa_supplicant: sample info message");
 
-  CHECK(line.time == "11-29 09:21:04.103");
+  CHECK(line.date == "11-29");
+  CHECK(line.clockTime == "09:21:04.103");
   CHECK(line.pid == "1277");
   CHECK(line.tid == "1356");
   CHECK(line.level == LOG_LEVEL_INFO);
@@ -39,7 +40,8 @@ TEST_CASE("LogLineParser parses a line with year") {
   const LogLine line = parseValid(
       "2026-11-29 09:21:04.103 29884  7734 W CpEventLog(u0): request");
 
-  CHECK(line.time == "2026-11-29 09:21:04.103");
+  CHECK(line.date == "2026-11-29");
+  CHECK(line.clockTime == "09:21:04.103");
   CHECK(line.pid == "29884");
   CHECK(line.tid == "7734");
   CHECK(line.level == LOG_LEVEL_WARNING);
@@ -155,6 +157,47 @@ TEST_CASE("LogLineParser rejects a line that is not in threadtime format") {
 
   CAPTURE(input);
   CHECK_FALSE(LogLineParser::parse(input).has_value());
+}
+
+TEST_CASE("LogLineParser reads a logcat line as it parses it") {
+  constexpr std::string_view TEXT =
+      "2026-11-29 09:21:04.103 29884  7734 W CpEventLog(u0): request\r";
+  const LogLine line = LogLineParser::read(TEXT);
+  const LogLine parsed = parseValid(TEXT);
+
+  CHECK(line.date == parsed.date);
+  CHECK(line.clockTime == parsed.clockTime);
+  CHECK(line.pid == parsed.pid);
+  CHECK(line.level == parsed.level);
+  CHECK(line.tag == parsed.tag);
+  CHECK(line.message == parsed.message);
+  CHECK(line.text == parsed.text);
+}
+
+TEST_CASE("LogLineParser reads a line that is not logcat as a message") {
+  const std::string_view input = GENERATE(
+      as<std::string_view>{}, "--------- beginning of crash", "",
+      "    at Foo.bar(Foo.java:1)", "11-29 09:21", "11-29 09:21:04.103  1277");
+  CAPTURE(input);
+
+  const LogLine line = LogLineParser::read(input);
+
+  CHECK(line.level == LOG_LEVEL_UNKNOWN);
+  CHECK(line.text == input);
+  CHECK(line.message == input);
+  CHECK(line.date.empty());
+  CHECK(line.clockTime.empty());
+  CHECK(line.pid.empty());
+  CHECK(line.tid.empty());
+  CHECK(line.levelText.empty());
+  CHECK(line.tag.empty());
+}
+
+TEST_CASE("LogLineParser drops a Windows line ending of a line not logcat") {
+  const LogLine line = LogLineParser::read("--------- beginning of main\r");
+
+  CHECK(line.text == "--------- beginning of main");
+  CHECK(line.message == "--------- beginning of main");
 }
 
 }  // namespace

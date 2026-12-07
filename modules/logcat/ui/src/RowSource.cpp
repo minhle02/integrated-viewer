@@ -35,6 +35,9 @@ std::optional<ui::RowStyle> RowSource::style(const uint64_t i_row) const {
     style.mark = ui::MARK_COLOR_YELLOW;
   } else if (row->level == LOG_LEVEL_ERROR || row->level == LOG_LEVEL_FATAL) {
     style.mark = ui::MARK_COLOR_RED;
+  } else if (row->level == LOG_LEVEL_UNKNOWN) {
+    // A line that is not logcat, kept apart from verbose and debug ones.
+    style.faint = true;
   } else {
     style.dim =
         row->level == LOG_LEVEL_VERBOSE || row->level == LOG_LEVEL_DEBUG;
@@ -51,7 +54,7 @@ ui::TableCell RowSource::cell(const ui::CellId& i_cell) const {
   m_highlighter.find(*row, column, m_spans);
   switch (column) {
     case LOG_COLUMN_TIME:
-      return {RowText::of(*row, row->time), m_spans};
+      return {RowText::time(*row), m_spans};
     case LOG_COLUMN_LINE:
       m_number = Format::count(row->lineNumber + 1U);
       return {m_number, {}};

@@ -4,9 +4,11 @@
 
 Files are named 000.log, 001.log, ... in time order. manifest.json gives their
 line and row counts, and totals.txt the totals, which the benchmark compares
-with what it loads. A row is a line that parses.
+with what it loads. Every line is a row, as the viewer shows lines that are not
+logcat too, so the two counts are the same.
 
-Every row can be checked on its own, without the files it came from. Its message
+Every logcat row can be checked on its own, without the files it came from. Its
+message
 ends with " @FILE:LINE#CRC": the file's position in the list and the line number
 in it, both from 0, then the CRC-32 of
 
@@ -97,7 +99,7 @@ def write_file(folder, name, index, target_bytes, seed, line_length, with_year):
     # One line per millisecond, in a window no other file reaches.
     milliseconds = index * (target_bytes // MIN_LINE_BYTES + 1)
 
-    line = rows = size = 0
+    line = size = 0
     second, second_text = -1, ""
     chunk = []
     with open(folder / name, "wb") as out:
@@ -120,14 +122,14 @@ def write_file(folder, name, index, target_bytes, seed, line_length, with_year):
                     time = f"{second_text}.{millisecond:03d}"
                     crc = zlib.crc32((time + checked).encode("ascii"))
                     text = f"{time}{middle} @{index}:{line}#{crc:08x}"
-                    rows += 1
                 chunk.append(text)
                 size += len(text) + 1
                 line += 1
             if chunk:
                 out.write(("\n".join(chunk) + "\n").encode("ascii"))
                 chunk.clear()
-    return {"name": name, "lines": line, "rows": rows, "bytes": size}
+    # Every line is a row, also one that is not logcat.
+    return {"name": name, "lines": line, "rows": line, "bytes": size}
 
 
 def generate(folder, size, files, line_length=135, seed=1, with_year=False,

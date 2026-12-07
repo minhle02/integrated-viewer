@@ -15,11 +15,14 @@ struct TextRange {
   uint32_t length = 0U;
 };
 
-// A parsed line sent out of the engine. Unlike LogLine it owns its text.
+// A line sent out of the engine. Unlike LogLine it owns its text. A line that
+// is not logcat has level unknown, a message that is its whole line, and empty
+// ranges for the other fields.
 struct Row {
   LineId id;
-  std::string line;  // as written in the file, without the line ending
-  TextRange time;
+  std::string line;     // as written in the file, without the line ending
+  TextRange date;       // "MM-DD" or "YYYY-MM-DD"
+  TextRange clockTime;  // "HH:MM:SS.mmm", after the date
   TextRange pid;
   TextRange tid;
   TextRange levelText;
