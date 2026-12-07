@@ -198,12 +198,13 @@ int32_t run(const Options& i_options) {
     devices = Provider<ports::DeviceService>::create(*transport, *launcher);
     captures = Provider<ports::TempFileStore>::create();
   }
+  const auto caches = Provider<ports::CacheStore>::create();
   const auto pool = Provider<platform::ThreadPool>::create();
   if (captures) {
     pool->post(std::make_unique<apps::PruneTask>(*captures));
   }
   auto engine = Provider<logcat::Engine>::create(
-      logcat::Ports{*files, *pool, devices.get(), captures.get()},
+      logcat::Ports{*files, *pool, devices.get(), captures.get(), caches.get()},
       screen.waker());
   DesktopHost host(screen);
   logcat::LogcatEffects effects(*engine, host);

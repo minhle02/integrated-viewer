@@ -23,6 +23,28 @@ ui::ThemeMode modeOf(const logcat::ThemeChoice i_choice,
                                       : ui::THEME_MODE_LIGHT;
 }
 
+// Removes the caches no tab holds. It runs once, at the start, on the pool,
+// since the main thread may not wait for the browser.
+class ClearCachesTask final : public ports::Task {
+ public:
+  explicit ClearCachesTask(platform::OpfsCacheStore& i_caches)
+      : m_caches(i_caches) {}
+
+  ports::TaskPriority priority() const override {
+    return ports::TASK_PRIORITY_LOW;
+  }
+  void run() noexcept override {
+    try {
+      m_caches.removeAll();
+    } catch (...) {
+      // They are tried again at the next start.
+    }
+  }
+
+ private:
+  platform::OpfsCacheStore& m_caches;
+};
+
 }  // namespace
 
 std::expected<std::unique_ptr<WebApp>, base::Error> WebApp::create() {
@@ -61,9 +83,11 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                     : nullptr),
       m_captures(m_transport ? Provider<ports::TempFileStore>::create()
                              : nullptr),
+      m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
       m_engine(Provider<logcat::Engine>::create(
-          logcat::Ports{*m_files, *m_pool, m_devices.get(), m_captures.get()},
+          logcat::Ports{*m_files, *m_pool, m_devices.get(), m_captures.get(),
+                        m_caches.get()},
           m_window->waker())),
       m_host(*m_picker, *m_window),
       m_effects(*m_engine, m_host),
@@ -74,6 +98,9 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
   if (m_captures) {
     m_pool->post(std::make_unique<apps::PruneTask>(*m_captures));
   }
+  // The browser's caches last only while the app is open. Those of a run that
+  // ended are removed now, as the page could not wait for that as it closed.
+  m_pool->post(std::make_unique<ClearCachesTask>(*m_caches));
 }
 
 void WebApp::tick() {

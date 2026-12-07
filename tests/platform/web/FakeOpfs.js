@@ -42,6 +42,12 @@ addToLibrary({
             target.set(part);
             return part.length;
           },
+          getSize: () => this.bytes.length,
+          truncate: (size) => {
+            room += Math.max(0, this.bytes.length - size);
+            this.bytes = this.bytes.slice(0, size);
+            this.modified = Date.now();
+          },
           flush: () => {},
           close: () => {
             this.held = false;
@@ -72,9 +78,17 @@ addToLibrary({
         return this.child(name, create, File);
       }
 
-      async removeEntry(name) {
+      // Whether a file under it is held open.
+      get held() {
+        return [...this.children.values()].some((child) => child.held);
+      }
+
+      async removeEntry(name, {recursive} = {}) {
         const found = this.child(name, false);
         if (found.held) throw failure('NoModificationAllowedError');
+        if (found.kind === 'directory' && found.children.size > 0 && !recursive) {
+          throw failure('InvalidModificationError');
+        }
         this.children.delete(name);
       }
 

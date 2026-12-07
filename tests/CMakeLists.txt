@@ -41,6 +41,9 @@ iv_add_test(iv_platform_tests
 if(UNIX)
   target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
 endif()
+if(NOT EMSCRIPTEN)
+  target_sources(iv_platform_tests PRIVATE platform/DiskCacheStoreTest.cpp)
+endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/ProcessServerLauncherTest.cpp
@@ -56,6 +59,7 @@ if(EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/web/BrowserFileSystemTest.cpp
     platform/web/BrowserTransportTest.cpp
+    platform/web/OpfsCacheStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
   iv_add_test_js_library(iv_platform_tests FakeAdbHost.js)

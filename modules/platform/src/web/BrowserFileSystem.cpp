@@ -87,4 +87,14 @@ BrowserFileSystem::open(const std::filesystem::path& i_path) {
   return std::make_unique<BrowserByteSource>(*file, m_queue);
 }
 
+std::expected<ports::FileInfo, base::Error> BrowserFileSystem::info(
+    const std::filesystem::path& i_path) {
+  const auto file = m_files.find(i_path);
+  if (!file) {
+    return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
+                                       "not a file: " + i_path.string()});
+  }
+  return ports::FileInfo{file->size, file->modifiedMs};
+}
+
 }  // namespace iv::platform

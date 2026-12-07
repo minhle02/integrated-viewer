@@ -12,6 +12,7 @@
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserFilePicker.h"
+#include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
@@ -44,6 +45,13 @@ class Provider<ports::FileSystem> {
  public:
   static std::unique_ptr<ports::FileSystem> create(
       const platform::PickedFiles& i_files);
+};
+
+// The concrete store, because the app clears it when it starts.
+template <>
+class Provider<platform::OpfsCacheStore> {
+ public:
+  static std::unique_ptr<platform::OpfsCacheStore> create();
 };
 
 template <>

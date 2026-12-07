@@ -15,6 +15,7 @@
 #include "iv/logcat/ui/AppView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserFilePicker.h"
+#include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
@@ -55,6 +56,7 @@ class WebApp {
   std::unique_ptr<adb::Transport> m_transport;
   std::unique_ptr<ports::DeviceService> m_devices;
   std::unique_ptr<ports::TempFileStore> m_captures;
+  std::unique_ptr<platform::OpfsCacheStore> m_caches;
   std::unique_ptr<platform::ThreadPool> m_pool;
   // After the pool, which it uses, and before what holds a reference to it.
   std::unique_ptr<logcat::Engine> m_engine;

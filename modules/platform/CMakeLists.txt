@@ -9,6 +9,10 @@ iv_add_module(iv_platform
 if(UNIX)
   target_sources(iv_platform PRIVATE src/MappedFilePosix.cpp)
 endif()
+# The browser keeps its caches in its private file system instead.
+if(NOT EMSCRIPTEN)
+  target_sources(iv_platform PRIVATE src/DiskCacheStore.cpp)
+endif()
 # A browser has no sockets and runs no programs.
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE
@@ -32,6 +36,7 @@ if(EMSCRIPTEN)
     src/web/BrowserFilePicker.cpp
     src/web/BrowserFileSystem.cpp
     src/web/BrowserTransport.cpp
+    src/web/OpfsCacheStore.cpp
     src/web/OpfsTempFileStore.cpp
     src/web/PickedFiles.cpp)
   iv_add_js_library(iv_platform src/web/BrowserAdb.js)

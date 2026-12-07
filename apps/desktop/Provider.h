@@ -14,6 +14,7 @@
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/CacheStore.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
 #include "iv/ports/ServerLauncher.h"
@@ -34,6 +35,13 @@ class Provider<ports::FileSystem> {
 };
 
 // The concrete pool, because the app has to shut it down.
+// Caches beside the files they are of.
+template <>
+class Provider<ports::CacheStore> {
+ public:
+  static std::unique_ptr<ports::CacheStore> create();
+};
+
 template <>
 class Provider<platform::ThreadPool> {
  public:

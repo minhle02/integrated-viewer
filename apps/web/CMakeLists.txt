@@ -7,9 +7,9 @@ target_link_libraries(iv_web PRIVATE
   iv_ui_window
   iv_warnings)
 target_link_options(iv_web PRIVATE
-  # Started before main(): the pool's 6 workers, the session's thread, and for
-  # streams the device, ingest and file threads.
-  -sPTHREAD_POOL_SIZE=10
+  # Started before main(): the pool's 6 workers, the session's thread, the
+  # cache store's thread, and for streams the device, ingest and file threads.
+  -sPTHREAD_POOL_SIZE=11
   -sENVIRONMENT=web,worker
   # The fonts, where BundledFonts looks for them.
   "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/fonts@/assets/fonts\"")

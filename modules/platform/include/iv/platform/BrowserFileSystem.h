@@ -24,6 +24,9 @@ class BrowserFileSystem final : public ports::FileSystem {
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
       const std::filesystem::path& i_path) override;
+  // From the File itself: its size and lastModified.
+  std::expected<ports::FileInfo, base::Error> info(
+      const std::filesystem::path& i_path) override;
 
  private:
   const PickedFiles& m_files;

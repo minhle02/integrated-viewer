@@ -1,10 +1,33 @@
-// The browser's side of OpfsTempFileStore. It all runs on the store's thread.
+// The browser's side of OpfsTempFileStore and OpfsCacheStore. It all runs on
+// the store's thread.
 addToLibrary({
   // The files being written, by "folder/name": {handle, size}.
   $ivOpfsWriters: {},
+  // The locks held, by number: the handles that hold them.
+  $ivOpfsLocks: {next: 0, held: {}},
 
-  $ivOpfsFolder: (folder, create) => navigator.storage.getDirectory()
-      .then((root) => root.getDirectoryHandle(folder, {create})),
+  // A folder, given as "a/b/c" from the root.
+  $ivOpfsFolder: async (folder, create) => {
+    let directory = await navigator.storage.getDirectory();
+    for (const part of folder.split('/')) {
+      if (part) directory = await directory.getDirectoryHandle(part, {create});
+    }
+    return directory;
+  },
+
+  // Whether a lock file is free: it is when a handle on it can be had.
+  $ivOpfsLockIsFree: async (directory, name) => {
+    let handle;
+    try {
+      handle = await (await directory.getFileHandle(name, {create: true}))
+          .createSyncAccessHandle();
+    } catch (why) {
+      if (why.name === 'NoModificationAllowedError') return false;
+      throw why;
+    }
+    handle.close();
+    return true;
+  },
 
   // Answers the call with what i_work resolves to.
   $ivOpfsAnswer__deps: ['$ivSucceed', '$ivFail'],
@@ -151,6 +174,92 @@ addToLibrary({
       } catch (why) {
         // Held open, such as by another tab, or already gone.
         if (why.name !== 'NoModificationAllowedError' && why.name !== 'NotFoundError') throw why;
+      }
+      return 0;
+    });
+  },
+
+  ivWebOpfsOpenAppend__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsOpenAppend: (folderText, nameText, keep, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      const path = `${folder}/${name}`;
+      if (ivOpfsWriters[path]) throw new Error('the file is open already');
+      const directory = await ivOpfsFolder(folder, true);
+      const handle = await (await directory.getFileHandle(name, {create: true}))
+          .createSyncAccessHandle();
+      let size = handle.getSize();
+      if (size > keep) {
+        handle.truncate(keep);
+        handle.flush();
+        size = keep;
+      }
+      ivOpfsWriters[path] = {handle, size};
+      return size;
+    });
+  },
+
+  ivWebOpfsLock__deps: ['$ivOpfsLocks', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsLock: (folderText, nameText, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      const directory = await ivOpfsFolder(folder, true);
+      let handle;
+      try {
+        handle = await (await directory.getFileHandle(name, {create: true}))
+            .createSyncAccessHandle();
+      } catch (why) {
+        if (why.name === 'NoModificationAllowedError') return -1;  // held
+        throw why;
+      }
+      const number = ivOpfsLocks.next++;
+      ivOpfsLocks.held[number] = handle;
+      return number;
+    });
+  },
+
+  ivWebOpfsUnlock__deps: ['$ivOpfsLocks', '$ivOpfsAnswer'],
+  ivWebOpfsUnlock: (number, context, value, error) => {
+    ivOpfsAnswer(context, value, error, () => {
+      const handle = ivOpfsLocks.held[number];
+      delete ivOpfsLocks.held[number];
+      if (handle) handle.close();
+      return 0;
+    });
+  },
+
+  ivWebOpfsRemoveCaches__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$ivOpfsLockIsFree', '$UTF8ToString'],
+  ivWebOpfsRemoveCaches: (folderText, keepText, depth, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const keep = UTF8ToString(keepText);
+    ivOpfsAnswer(context, value, error, async () => {
+      // Removes the caches in a folder of them, but those in use.
+      const removeIn = async (directory, keep) => {
+        for await (const [name, entry] of directory.entries()) {
+          if (entry.kind !== 'directory' || name === keep) continue;
+          try {
+            if (!(await ivOpfsLockIsFree(entry, 'writer.lock'))) continue;
+            await directory.removeEntry(name, {recursive: true});
+          } catch (why) {
+            console.warn(why);  // it is left for a later start
+          }
+        }
+      };
+      let directory;
+      try {
+        directory = await ivOpfsFolder(folder, false);
+      } catch (why) {
+        if (why.name === 'NotFoundError') return 0;  // there is none
+        throw why;
+      }
+      if (depth === 1) {
+        await removeIn(directory, keep);
+        return 0;
+      }
+      for await (const [, entry] of directory.entries()) {
+        if (entry.kind === 'directory') await removeIn(entry, '');
       }
       return 0;
     });

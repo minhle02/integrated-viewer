@@ -10,6 +10,7 @@
 #include "iv/device/AdbDeviceService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/AdbLocator.h"
+#include "iv/platform/DiskCacheStore.h"
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ExecutablePath.h"
 #include "iv/platform/ProcessServerLauncher.h"
@@ -33,6 +34,10 @@ uint32_t workerCount() {
 
 std::unique_ptr<ports::FileSystem> Provider<ports::FileSystem>::create() {
   return std::make_unique<platform::StdFileSystem>();
+}
+
+std::unique_ptr<ports::CacheStore> Provider<ports::CacheStore>::create() {
+  return std::make_unique<platform::DiskCacheStore>();
 }
 
 std::unique_ptr<platform::ThreadPool> Provider<platform::ThreadPool>::create() {

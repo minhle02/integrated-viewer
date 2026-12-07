@@ -29,7 +29,8 @@ addToLibrary({
         .then((picked) => {
           for (const file of picked) {
             const name = stringToNewUTF8(file.name);
-            _ivWebFilePicked(choice, ivFiles.push(file) - 1, name, file.size);
+            _ivWebFilePicked(choice, ivFiles.push(file) - 1, name, file.size,
+                             file.lastModified);
             _free(name);
           }
           _ivWebPickDone(choice);

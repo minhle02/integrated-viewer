@@ -1,6 +1,7 @@
 #include "iv/platform/StdFileSystem.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -59,6 +60,25 @@ StdFileSystem::open(const std::filesystem::path& i_path) {
   }
   return std::make_unique<StdByteSource>(std::move(stream),
                                          static_cast<uint64_t>(size));
+}
+
+std::expected<ports::FileInfo, base::Error> StdFileSystem::info(
+    const std::filesystem::path& i_path) {
+  std::error_code status;
+  const uintmax_t size = std::filesystem::file_size(i_path, status);
+  if (status) {
+    return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
+                                       "not a file: " + i_path.string()});
+  }
+  const auto written = std::filesystem::last_write_time(i_path, status);
+  if (status) {
+    return std::unexpected(base::Error{
+        base::ERROR_CODE_IO, "cannot read the time of " + i_path.string()});
+  }
+  return ports::FileInfo{static_cast<uint64_t>(size),
+                         std::chrono::duration_cast<std::chrono::milliseconds>(
+                             written.time_since_epoch())
+                             .count()};
 }
 
 }  // namespace iv::platform

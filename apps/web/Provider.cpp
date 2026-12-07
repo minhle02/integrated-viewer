@@ -10,6 +10,7 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/BrowserTransport.h"
+#include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/OpfsTempFileStore.h"
 
 namespace iv::web {
@@ -36,6 +37,11 @@ Provider<platform::BrowserFilePicker>::create(platform::PickedFiles& o_files) {
 std::unique_ptr<ports::FileSystem> Provider<ports::FileSystem>::create(
     const platform::PickedFiles& i_files) {
   return std::make_unique<platform::BrowserFileSystem>(i_files);
+}
+
+std::unique_ptr<platform::OpfsCacheStore>
+Provider<platform::OpfsCacheStore>::create() {
+  return std::make_unique<platform::OpfsCacheStore>("iv_cache");
 }
 
 std::unique_ptr<platform::ThreadPool> Provider<platform::ThreadPool>::create() {

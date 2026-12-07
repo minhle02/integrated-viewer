@@ -28,10 +28,13 @@ void ivWebPickFiles(void* const i_choice);
 EMSCRIPTEN_KEEPALIVE void ivWebFilePicked(void* const o_choice,
                                           const uint32_t i_browserId,
                                           const char* const i_name,
-                                          const double i_size) {
+                                          const double i_size,
+                                          const double i_modifiedMs) {
   auto& choice = *static_cast<iv::platform::Choice*>(o_choice);
-  choice.paths.push_back(choice.files.add(
-      {i_browserId, static_cast<uint64_t>(i_size)}, std::string(i_name)));
+  choice.paths.push_back(
+      choice.files.add({i_browserId, static_cast<uint64_t>(i_size),
+                        static_cast<int64_t>(i_modifiedMs)},
+                       std::string(i_name)));
 }
 
 EMSCRIPTEN_KEEPALIVE void ivWebPickDone(void* const i_choice) {

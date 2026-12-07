@@ -13,6 +13,7 @@ namespace iv::platform {
 struct PickedFile {
   uint32_t browserId = 0U;  // its place in the page's table of File objects
   uint64_t size = 0U;
+  int64_t modifiedMs = 0;  // its lastModified, in ms since 1970
 };
 
 // The files picked in the browser, each under a made-up path, which is how the
