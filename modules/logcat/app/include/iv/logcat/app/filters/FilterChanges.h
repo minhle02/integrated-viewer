@@ -13,14 +13,13 @@ class FilterChanges {
   // out: the engine never sees one.
   static FilterSet setOf(const FiltersState& i_state);
 
-  // Whether the engine must read the files again to show what the user has
+  // Whether the engine must check the lines again to show what the user has
   // asked for: the lines shown would differ. Order, names and colors only
-  // change how rows are drawn, and so does anything about a color filter. This
-  // is when Apply has something to do.
+  // change how rows are drawn, and so does anything about a color filter.
   static bool needsReading(const FiltersState& i_state);
 
   // The same, of the list of filters alone: this is when its Apply button has
-  // something to do. The quick filter applies by itself.
+  // something to do, and layer 1 is sent. The quick filter applies by itself.
   static bool listNeedsReading(const FiltersState& i_state);
 
   // Whether the quick filter as entered is not the one the engine has.

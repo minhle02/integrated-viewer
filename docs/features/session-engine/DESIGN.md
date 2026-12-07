@@ -75,7 +75,7 @@ class LooperThread {
 | `Search` | one search of a run: the same steps as a load over the blocks there were, with a `RowView` of the results (DESIGN.md 4.5) | session thread |
 | `SearchReader` | reading blocks again for a search | one read task at a time |
 | `RowView` | a list of rows: its `RowMap`, the waiting fetch, and which rows to read next. Posts nothing | session thread |
-| `RowReader` | reading the rows chosen for one fetch, and finding the filters that match them | one row task at a time |
+| `RowReader` | reading the rows chosen for one fetch | one row task at a time |
 | `FileSetReader` | reading the files one after another, with a `BlockReader` for the current one | one read task at a time |
 | Thread pool | row reads, block reads, parsing and matching. Created by the app, borrowed through `Ports` | pool threads |
 | `EventSink`, `EventOutbox` | what the UI collects. The outbox keeps the newest progress and wakes the UI | shared, locked |

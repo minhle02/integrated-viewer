@@ -15,7 +15,8 @@ namespace iv::logcat {
 
 // There is no search.
 struct SearchIdle {};
-// The engine has taken a search, and nothing has been heard of it yet.
+// The engine has taken a search, and nothing has been heard of it yet: also
+// when it checks the lines again, after new filters.
 struct SearchStarting {};
 struct SearchRunning {};
 // Everything the search covers has been searched.

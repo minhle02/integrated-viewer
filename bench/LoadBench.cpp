@@ -2,7 +2,8 @@
 //
 //   iv_bench [options] <folder made by scripts/log_gen.py>
 //
-// A search, if asked for, runs after the load and its fetches.
+// A quick filter change, if asked for, runs after the load and its fetches, and
+// then a search, if asked for.
 //
 // For a load from the disk, first drop the files from the cache with
 // scripts/evict_cache.py. Peak memory is measured from outside, on macOS with
@@ -56,6 +57,7 @@ constexpr const char* const USAGE =
     "  --seed N        which rows are fetched (default 1)\n"
     "  --rows N        rows per fetch, about a screen (default 60)\n"
     "  --filters NAME  none, plain, mixed or sparse (default none)\n"
+    "  --quick RE      then time a quick filter on the message, case ignored\n"
     "  --search RE     then time a search for this pattern\n";
 
 // While loading, the next fetch is sent no sooner than a frame after the last.
@@ -70,6 +72,7 @@ struct Settings {
   uint32_t rows = 60U;  // per fetch
   std::string filterName = "none";
   logcat::FilterSet filters;
+  std::optional<logcat::TextMatch> quick;
   std::optional<logcat::TextMatch> search;
   std::filesystem::path folder;
 };
@@ -103,6 +106,10 @@ std::optional<Settings> parse(const std::span<const char* const> i_arguments) {
     }
     if (name == "--search") {
       settings.search = logcat::TextMatch{i_arguments[index + 1U], false};
+      continue;
+    }
+    if (name == "--quick") {
+      settings.quick = logcat::TextMatch{i_arguments[index + 1U], true};
       continue;
     }
     const std::optional<uint64_t> value = toNumber(i_arguments[index + 1U]);
@@ -182,10 +189,14 @@ class LoadRun {
 
   // Returns false if anything is not as it should be.
   bool run() {
-    bool loaded = post(logcat::SetFilters{m_settings.filters}) && load();
+    bool loaded =
+        post(logcat::SetLayer{logcat::LAYER_FILTERS, m_settings.filters.filters,
+                              logcat::LAYER_EXTENT_ALL}) &&
+        load();
     if (loaded) {
       fetchAfterLoad();
-      loaded = !m_settings.search || search();
+      loaded =
+          (!m_settings.quick || quick()) && (!m_settings.search || search());
     }
     m_engine.reset();
     m_pool.shutdown();
@@ -222,6 +233,48 @@ class LoadRun {
     }
   }
 
+  // Changes the quick filter of what is loaded, and times how long the log
+  // takes to be built again: from the request to the last block checked.
+  bool quick() {
+    logcat::Predicate when;
+    when.message = m_settings.quick;
+    const auto start = Clock::now();
+    m_lastEvent = start;
+    if (!post(logcat::SetLayer{
+            logcat::LAYER_QUICK,
+            {logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, when}},
+            logcat::LAYER_EXTENT_ALL})) {
+      return false;
+    }
+    while (!m_quickTime) {
+      if (!m_wake.try_acquire_for(std::chrono::milliseconds(100))) {
+        if (Clock::now() - m_lastEvent > STALLED_AFTER) {
+          std::println(stderr, "iv_bench: no answer from the engine");
+          return false;
+        }
+        continue;
+      }
+      m_lastEvent = Clock::now();
+      for (const logcat::Event& event : m_engine->drain()) {
+        const auto* const progress = std::get_if<logcat::PanelProgress>(&event);
+        if (progress != nullptr && progress->panel == logcat::PANEL_LOG) {
+          m_quickRows = progress->rowCount;
+        } else if (const auto* const finished =
+                       std::get_if<logcat::PanelFinished>(&event);
+                   finished != nullptr &&
+                   finished->panel == logcat::PANEL_LOG &&
+                   finished->view > 0U) {
+          m_quickTime = millisecondsSince(start);
+        } else if (const auto* const failure =
+                       std::get_if<logcat::PanelError>(&event)) {
+          std::println(stderr, "iv_bench: {}", failure->error.message);
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   // Searches what is loaded, fetching the first screen of hits as soon as there
   // is one, and checks those rows.
   bool search() {
@@ -229,7 +282,13 @@ class LoadRun {
         logcat::TextMatcher::create(std::span(&*m_settings.search, 1U));
     const auto start = Clock::now();
     m_lastEvent = start;
-    if (!post(logcat::StartSearch{*m_settings.search}) || !matcher) {
+    logcat::Predicate when;
+    when.line = m_settings.search;
+    if (!post(logcat::SetLayer{
+            logcat::LAYER_SEARCH,
+            {logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, when}},
+            logcat::LAYER_EXTENT_ALL}) ||
+        !matcher) {
       return false;
     }
     bool asked = false;
@@ -244,26 +303,34 @@ class LoadRun {
       }
       m_lastEvent = Clock::now();
       for (const logcat::Event& event : m_engine->drain()) {
-        if (const auto* const progress =
-                std::get_if<logcat::SearchProgress>(&event)) {
-          m_hitCount = progress->hitCount;
-        } else if (std::holds_alternative<logcat::SearchFinished>(event)) {
+        // The search is the panel's view after the load's first.
+        const auto* const progress = std::get_if<logcat::PanelProgress>(&event);
+        if (progress != nullptr && progress->panel == logcat::PANEL_SEARCH &&
+            progress->view > 0U) {
+          m_hitCount = progress->rowCount;
+        } else if (const auto* const finished =
+                       std::get_if<logcat::PanelFinished>(&event);
+                   finished != nullptr &&
+                   finished->panel == logcat::PANEL_SEARCH &&
+                   finished->view > 0U) {
           m_searchTime = millisecondsSince(start);
         } else if (const auto* const found =
-                       std::get_if<logcat::ResultsReady>(&event)) {
+                       std::get_if<logcat::RowsReady>(&event);
+                   found != nullptr && found->panel == logcat::PANEL_SEARCH) {
           answered = true;
           if (!found->rows.empty()) {
             m_firstHits = millisecondsSince(start);
           }
           check(found->rows, *matcher);
         } else if (const auto* const failure =
-                       std::get_if<logcat::SearchError>(&event)) {
+                       std::get_if<logcat::PanelError>(&event)) {
           std::println(stderr, "iv_bench: {}", failure->error.message);
           return false;
         }
       }
       if (m_hitCount > 0U && !asked) {
-        asked = post(logcat::FetchResults{uint64_t{0}, m_settings.rows});
+        asked = post(logcat::FetchRows{uint64_t{0}, m_settings.rows, 0U,
+                                       logcat::PANEL_SEARCH});
         if (!asked) {
           return false;
         }
@@ -325,7 +392,7 @@ class LoadRun {
               std::get_if<logcat::LoadProgress>(&event)) {
         m_lineCount = progress->lineCount;
       } else if (const auto* const rows =
-                     std::get_if<logcat::RowCountChanged>(&event)) {
+                     std::get_if<logcat::PanelProgress>(&event)) {
         m_rowCount = rows->rowCount;
         // The first rows are asked for as soon as there are any.
         if (m_rowCount > 0U && !m_firstRows && !m_fetchSent) {
@@ -406,6 +473,10 @@ class LoadRun {
     std::println("load: {:.2f} s, {:.2f} GB/s", seconds, gigabytes / seconds);
     printTimes({"fetches during the load", m_settings.rows}, m_duringLoad);
     printTimes({"fetches after the load", m_settings.rows}, m_afterLoad);
+    if (m_quickTime) {
+      std::println("quick filter: {:.2f} ms, rows: {}", *m_quickTime,
+                   m_quickRows);
+    }
     if (m_searchTime) {
       std::println("search: {:.2f} s, hits: {}", *m_searchTime / 1000.0,
                    m_hitCount);
@@ -461,6 +532,8 @@ class LoadRun {
   std::optional<double> m_loadTime;   // milliseconds
   std::optional<double> m_firstHits;  // milliseconds from the search
   std::optional<double> m_searchTime;
+  std::optional<double> m_quickTime;  // milliseconds
+  uint64_t m_quickRows = 0U;
   uint64_t m_hitCount = 0U;
   std::vector<double> m_duringLoad;  // milliseconds per fetch
   std::vector<double> m_afterLoad;

@@ -253,11 +253,13 @@ TEST_CASE("App: new filters keep the line that was at the top") {
     return i_state.log.rows.scroll.position.row == 2501U &&
            isAt(i_state, {2501U, 5002U});
   }));
-  REQUIRE(viewer.waitForLoad());
-  REQUIRE(viewer.state().log.rows.rowCount == 10'000U);
-  // The app and the engine still count loads the same.
-  REQUIRE(progressOf(viewer.state().files).run == 2U);
-  REQUIRE(viewer.state().run == 2U);
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return !i_state.log.building && i_state.log.rows.rowCount == 10'000U;
+  }));
+  // New filters start no load, and the app and the engine count the same.
+  REQUIRE(progressOf(viewer.state().files).run == 1U);
+  REQUIRE(viewer.state().run == 1U);
+  REQUIRE(std::holds_alternative<FilesLoaded>(viewer.state().files.phase));
 }
 
 TEST_CASE("App: a filter the engine refuses is said which, and harms nothing") {
@@ -313,11 +315,15 @@ TEST_CASE("App: a search lists its lines, and a pressed one is shown") {
   REQUIRE(searchFor(viewer, "line 7$"));
   REQUIRE(viewer.state().search.results.rowCount == 1U);
 
-  // New filters drop the search, and the next one counts in the new load.
-  viewer.send(hiding("^Even$"));
+  // New filters search again over the lines the log has now: line 7 is gone.
+  viewer.send(hiding("^Odd$"));
   viewer.send(FiltersApplyPressed{});
-  REQUIRE(viewer.waitForLoad());
-  REQUIRE(std::holds_alternative<SearchIdle>(viewer.state().search.phase));
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           !i_state.log.building;
+  }));
+  REQUIRE(viewer.state().search.pattern.pattern == "line 7$");
+  REQUIRE(viewer.state().search.results.rowCount == 0U);
   REQUIRE(searchFor(viewer, "line 1[0-9]$"));
   REQUIRE(viewer.state().search.results.rowCount == 5U);
 }

@@ -35,12 +35,12 @@ TEST_CASE("EventOutbox keeps only the newest progress and row count") {
   EventOutbox outbox([] {});
 
   outbox.publish(progress(1U));
-  outbox.publish(RowCountChanged{1U, 10U});
+  outbox.publish(PanelProgress{1U, PANEL_LOG, 0U, 10U, 0U, 0U});
   outbox.publish(EngineError{1U, std::nullopt, {}});
   outbox.publish(RowsReady{});
   outbox.publish(progress(2U));
   outbox.publish(RowsReady{});
-  outbox.publish(RowCountChanged{1U, 20U});
+  outbox.publish(PanelProgress{1U, PANEL_LOG, 0U, 20U, 0U, 0U});
 
   const std::vector<Event> events = outbox.drain();
   REQUIRE(events.size() == 5U);
@@ -48,20 +48,22 @@ TEST_CASE("EventOutbox keeps only the newest progress and row count") {
   CHECK(std::holds_alternative<RowsReady>(events[1]));
   CHECK(std::get<LoadProgress>(events[2]).lineCount == 2U);
   CHECK(std::holds_alternative<RowsReady>(events[3]));
-  CHECK(std::get<RowCountChanged>(events[4]).rowCount == 20U);
+  CHECK(std::get<PanelProgress>(events[4]).rowCount == 20U);
 }
 
-TEST_CASE("EventOutbox keeps only the newest search progress") {
+TEST_CASE("EventOutbox keeps the newest progress of each panel") {
   EventOutbox outbox([] {});
 
-  outbox.publish(SearchProgress{1U, 1U, 9U, 1U, 0U});
-  outbox.publish(SearchProgress{1U, 1U, 9U, 5U, 2U});
-  outbox.publish(SearchFinished{1U, 1U});
+  outbox.publish(PanelProgress{1U, PANEL_SEARCH, 1U, 1U, 1U, 9U});
+  outbox.publish(PanelProgress{1U, PANEL_LOG, 0U, 7U, 7U, 9U});
+  outbox.publish(PanelProgress{1U, PANEL_SEARCH, 1U, 2U, 5U, 9U});
+  outbox.publish(PanelFinished{1U, PANEL_SEARCH, 1U});
 
   const std::vector<Event> events = outbox.drain();
-  REQUIRE(events.size() == 2U);
-  CHECK(std::get<SearchProgress>(events[0]).rowsSearched == 5U);
-  CHECK(std::holds_alternative<SearchFinished>(events[1]));
+  REQUIRE(events.size() == 3U);
+  CHECK(std::get<PanelProgress>(events[0]).panel == PANEL_LOG);
+  CHECK(std::get<PanelProgress>(events[1]).linesChecked == 5U);
+  CHECK(std::holds_alternative<PanelFinished>(events[2]));
 }
 
 TEST_CASE("EventOutbox wakes only when it was empty") {

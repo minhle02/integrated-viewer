@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -7,35 +8,75 @@
 #include <vector>
 
 #include "FilteredBlock.h"
+#include "LayerSet.h"
+#include "LayeredBlock.h"
+#include "ReadBuffer.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Row.h"
 #include "iv/logcat/core/FilterEvaluator.h"
-#include "iv/logcat/core/TextMatcher.h"
 #include "iv/ports/ByteSource.h"
 
 namespace iv::logcat {
+
+// How one layer treats the lines of one block.
+struct LayerRule {
+  // False if the block is after the layer's limit: every line fails.
+  bool covers = true;
+  bool isEmpty = true;  // the layer lets every line through
+  // For a layer that is not empty: the compiled filters, which must be set
+  // before lines are checked. They belong to a ReadBuffer.
+  FilterEvaluator* evaluator = nullptr;
+};
+using LayerRules = std::array<LayerRule, LAYER_MAX>;
 
 // The work on one block. It keeps nothing between calls, so any thread may use
 // it.
 class BlockProcessor {
  public:
-  // Indexes the lines of a block and marks the visible ones: those that parse
-  // and that the filters show. i_bytes must hold whole lines, as BlockReader
-  // returns them. o_filters is used for searching, so no other thread may use
-  // it meanwhile.
-  static FilteredBlock filterBlock(const BlockPosition& i_position,
-                                   const std::span<const std::byte> i_bytes,
-                                   FilterEvaluator& o_filters);
+  // The block with its lines indexed, and no bits yet. i_bytes must hold whole
+  // lines, as BlockReader returns them.
+  static LayeredBlock index(const BlockPosition& i_position,
+                            const std::span<const std::byte> i_bytes);
 
-  // The block with only the rows of i_block whose line the pattern is found in.
-  // A line is searched as written, without its line ending. i_bytes are those
-  // of i_block. No other thread may use i_pattern meanwhile.
-  static FilteredBlock searchBlock(const FilteredBlock& i_block,
-                                   const std::span<const std::byte> i_bytes,
-                                   const TextMatcher& i_pattern);
+  // What each layer does with the block of this number, from 0 in its load.
+  // Evaluators are not set.
+  static LayerRules rulesOf(const LayerSet& i_layers, const uint64_t i_block);
 
-  // The block with no rows.
-  static FilteredBlock withoutRows(const FilteredBlock& i_block);
+  // Compiles the filters of the layers from i_from up into o_buffer, unless it
+  // has them already, and sets the evaluators of o_rules. A failure names the
+  // filter.
+  static std::expected<void, FilterError> compile(const LayerSet& i_layers,
+                                                  const Layer i_from,
+                                                  ReadBuffer& o_buffer,
+                                                  LayerRules& o_rules);
+
+  // Whether the lines of the block must be read to evaluate the layers from
+  // i_from up. They need not be if no line passes the layer below, or if the
+  // layers are empty or do not cover the block: what they let through is
+  // known.
+  static bool needsBytes(const LayeredBlock& i_block, const Layer i_from,
+                         const LayerRules& i_rules);
+
+  /**
+   * @brief Evaluates the layers from one up.
+   *
+   * Each layer is evaluated only on the lines that passed the one below. A line
+   * that does not parse passes none. An empty layer shares the bits below it,
+   * and a layer that does not cover the block has none set.
+   *
+   * @param[in] i_block The block, with its bits for the layers below i_from.
+   * @param[in] i_bytes The bytes of the block. They may be empty if
+   *            needsBytes is false.
+   * @param[in] i_from The lowest layer to evaluate.
+   * @param[in] i_rules Those of the block, with their evaluators set.
+   * @param[in] i_versions The versions of the layers, to record in the result.
+   *
+   * @return The block with new bits for the layers from i_from up.
+   */
+  static LayeredBlock evaluate(
+      const LayeredBlock& i_block, const std::span<const std::byte> i_bytes,
+      const Layer i_from, const LayerRules& i_rules,
+      const std::array<uint64_t, LAYER_MAX>& i_versions);
 
   // Fills o_buffer from i_offset, or fails.
   static std::expected<void, base::Error> readExactly(

@@ -66,45 +66,88 @@ Filter filterOn(const FilterId i_id, const std::string& i_pattern) {
   return Filter{i_id, FILTER_KIND_NEGATIVE, true, when};
 }
 
-TEST_CASE("InputManager posts a filter set that is right") {
+// A layer of one search filter, as the app makes it.
+std::vector<Filter> searchFor(const std::string& i_pattern,
+                              const bool i_ignoreCase = false) {
+  Predicate when;
+  when.line = TextMatch{i_pattern, i_ignoreCase};
+  return {Filter{0U, FILTER_KIND_POSITIVE, true, when}};
+}
+
+TEST_CASE("InputManager posts a layer that is right") {
   Looper looper;
   InputManager input(looper);
   Filter blankButOff{2U, FILTER_KIND_POSITIVE, false, {}};
 
-  CHECK(input.post(SetFilters{}).has_value());  // no filters at all
-  CHECK(input.post(SetFilters{{{filterOn(1U, "a"), blankButOff}, {}}})
+  CHECK(input.post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL})
+            .has_value());  // no filters at all
+  CHECK(input
+            .post(SetLayer{LAYER_FILTERS,
+                           {filterOn(1U, "a"), blankButOff},
+                           LAYER_EXTENT_ALL})
+            .has_value());
+  CHECK(input.post(SetLayer{LAYER_QUICK, {filterOn(0U, "a")}, LAYER_EXTENT_ALL})
+            .has_value());
+  CHECK(input
+            .post(SetLayer{LAYER_SEARCH, searchFor("a|b", true),
+                           LAYER_EXTENT_SHOWN})
             .has_value());
 
-  CHECK(waitingIn(looper).size() == 2U);
+  CHECK(waitingIn(looper).size() == 4U);
 }
 
-TEST_CASE("InputManager checks searches and result fetches") {
+TEST_CASE("InputManager checks a search and the fetch of its results") {
   Looper looper;
   InputManager input(looper);
 
-  const auto empty = input.post(StartSearch{TextMatch{"", false}});
-  const auto invalid = input.post(StartSearch{TextMatch{"(", false}});
-  const auto noRows = input.post(FetchResults{uint64_t{0}, 0U});
-  const auto tooMany = input.post(FetchResults{uint64_t{0}, 10001U});
+  const auto empty =
+      input.post(SetLayer{LAYER_SEARCH, searchFor(""), LAYER_EXTENT_SHOWN});
+  const auto invalid =
+      input.post(SetLayer{LAYER_SEARCH, searchFor("("), LAYER_EXTENT_SHOWN});
+  const auto noRows = input.post(FetchRows{uint64_t{0}, 0U, 0U, PANEL_SEARCH});
+  const auto tooMany =
+      input.post(FetchRows{uint64_t{0}, 10001U, 0U, PANEL_SEARCH});
 
   for (const auto* const rejected : {&empty, &invalid, &noRows, &tooMany}) {
     REQUIRE_FALSE(rejected->has_value());
     CHECK(rejected->error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
   }
+  // The search is not a filter of the list: none is named.
+  CHECK_FALSE(invalid.error().filterId.has_value());
   CHECK(waitingIn(looper).empty());
 
-  CHECK(input.post(StartSearch{TextMatch{"a|b", true}}).has_value());
-  CHECK(input.post(FetchResults{uint64_t{0}, 10000U}).has_value());
-  CHECK(input.post(ClearSearch{}).has_value());
-  CHECK(waitingIn(looper).size() == 3U);
+  CHECK(
+      input.post(FetchRows{uint64_t{0}, 10000U, 0U, PANEL_SEARCH}).has_value());
+  CHECK(input.post(SetLayer{LAYER_SEARCH, {}, LAYER_EXTENT_ALL}).has_value());
+  CHECK(waitingIn(looper).size() == 2U);
+}
+
+TEST_CASE("InputManager rejects a layer or a panel there is not") {
+  Looper looper;
+  InputManager input(looper);
+
+  const auto layer = input.post(SetLayer{LAYER_MAX, {}, LAYER_EXTENT_ALL});
+  const auto extent = input.post(
+      SetLayer{LAYER_QUICK, {}, static_cast<LayerExtent>(LAYER_EXTENT_MAX)});
+  const auto rows =
+      input.post(FetchRows{uint64_t{0}, 1U, 0U, static_cast<Panel>(PANEL_MAX)});
+  const auto copy =
+      input.post(FetchCopy{static_cast<Panel>(PANEL_MAX), {{0U, 1U}}, 1U});
+
+  for (const auto* const rejected : {&layer, &extent}) {
+    REQUIRE_FALSE(rejected->has_value());
+    CHECK(rejected->error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
+  }
+  REQUIRE_FALSE(rows.has_value());
+  REQUIRE_FALSE(copy.has_value());
+  CHECK(waitingIn(looper).empty());
 }
 
 TEST_CASE("InputManager checks the rows of a copy") {
   Looper looper;
   InputManager input(looper);
   const auto copy = [&input](std::vector<RowSpan> i_spans) {
-    return input.post(FetchCopy{COPY_SOURCE_LOG, std::move(i_spans), 1U})
-        .has_value();
+    return input.post(FetchCopy{PANEL_LOG, std::move(i_spans), 1U}).has_value();
   };
   CHECK(copy({{0U, 10000U}}));
   CHECK(copy({{0U, 5U}, {5U, 1U}, {90U, 4000U}}));
@@ -126,19 +169,22 @@ TEST_CASE("InputManager counts a pid or tid pattern as a condition") {
   bad.tid = TextMatch{"(", false};
 
   CHECK(input
-            .post(SetFilters{{{Filter{1U, FILTER_KIND_NEGATIVE, true, pid},
-                               Filter{2U, FILTER_KIND_NEGATIVE, true, tid}},
-                              {}}})
+            .post(SetLayer{LAYER_FILTERS,
+                           {Filter{1U, FILTER_KIND_NEGATIVE, true, pid},
+                            Filter{2U, FILTER_KIND_NEGATIVE, true, tid}},
+                           LAYER_EXTENT_ALL})
             .has_value());
-  const auto rejected = input.post(
-      SetFilters{{{Filter{3U, FILTER_KIND_NEGATIVE, true, bad}}, {}}});
+  const auto rejected =
+      input.post(SetLayer{LAYER_FILTERS,
+                          {Filter{3U, FILTER_KIND_NEGATIVE, true, bad}},
+                          LAYER_EXTENT_ALL});
 
   REQUIRE_FALSE(rejected.has_value());
   CHECK(rejected.error().filterId == std::optional<FilterId>(3U));
   CHECK(waitingIn(looper).size() == 1U);
 }
 
-TEST_CASE("InputManager rejects a set with a color filter, on or off") {
+TEST_CASE("InputManager rejects a layer with a color filter, on or off") {
   Looper looper;
   InputManager input(looper);
   Filter color = filterOn(5U, "a");
@@ -147,8 +193,10 @@ TEST_CASE("InputManager rejects a set with a color filter, on or off") {
   off.id = 6U;
   off.enabled = false;
 
-  const auto on = input.post(SetFilters{{{filterOn(1U, "a"), color}, {}}});
-  const auto disabled = input.post(SetFilters{{{off}, {}}});
+  const auto on = input.post(
+      SetLayer{LAYER_FILTERS, {filterOn(1U, "a"), color}, LAYER_EXTENT_ALL});
+  const auto disabled =
+      input.post(SetLayer{LAYER_FILTERS, {off}, LAYER_EXTENT_ALL});
 
   REQUIRE_FALSE(on.has_value());
   CHECK(on.error().filterId == std::optional<FilterId>(5U));
@@ -158,20 +206,23 @@ TEST_CASE("InputManager rejects a set with a color filter, on or off") {
   CHECK(waitingIn(looper).empty());
 }
 
-TEST_CASE("InputManager rejects a wrong filter set and names the filter") {
+TEST_CASE("InputManager rejects a wrong layer and names the filter") {
   Looper looper;
   InputManager input(looper);
   const Filter blank{4U, FILTER_KIND_NEGATIVE, true, {}};
   Predicate badQuick;
   badQuick.tag = TextMatch{"(", false};
 
-  const auto noCondition =
-      input.post(SetFilters{{{filterOn(1U, "a"), blank}, {}}});
-  const auto badPattern =
-      input.post(SetFilters{{{filterOn(1U, "a"), filterOn(2U, "(")}, {}}});
-  const auto repeated =
-      input.post(SetFilters{{{filterOn(3U, "a"), filterOn(3U, "b")}, {}}});
-  const auto quick = input.post(SetFilters{{{}, badQuick}});
+  const auto noCondition = input.post(
+      SetLayer{LAYER_FILTERS, {filterOn(1U, "a"), blank}, LAYER_EXTENT_ALL});
+  const auto badPattern = input.post(SetLayer{
+      LAYER_FILTERS, {filterOn(1U, "a"), filterOn(2U, "(")}, LAYER_EXTENT_ALL});
+  const auto repeated = input.post(SetLayer{
+      LAYER_FILTERS, {filterOn(3U, "a"), filterOn(3U, "b")}, LAYER_EXTENT_ALL});
+  const auto quick =
+      input.post(SetLayer{LAYER_QUICK,
+                          {Filter{0U, FILTER_KIND_POSITIVE, true, badQuick}},
+                          LAYER_EXTENT_ALL});
 
   REQUIRE_FALSE(noCondition.has_value());
   CHECK(noCondition.error().filterId == std::optional<FilterId>(4U));

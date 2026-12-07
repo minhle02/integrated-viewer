@@ -1,6 +1,7 @@
 #include "iv/logcat/app/AppUpdate.h"
 
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "iv/logcat/app/bookmarks/BookmarksUpdate.h"
 #include "iv/logcat/app/copy/CopyUpdate.h"
 #include "iv/logcat/app/files/FilesUpdate.h"
+#include "iv/logcat/app/filters/FilterLayers.h"
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
 #include "iv/logcat/app/rows/RowMarks.h"
@@ -47,8 +49,8 @@ void toCopy(const CopyMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
-void startCopy(const CopySource i_from, const RowsCopy& i_copy,
-               AppState& o_state, Cmds& o_cmds) {
+void startCopy(const Panel i_from, const RowsCopy& i_copy, AppState& o_state,
+               Cmds& o_cmds) {
   toCopy(CopyStarted{i_from, i_copy.lines, i_copy.missing, i_copy.cut}, o_state,
          o_cmds);
 }
@@ -60,7 +62,7 @@ void onLog(const LogOut& i_out, AppState& o_state, Cmds& o_cmds) {
                        i_wanted.start, i_wanted.count, i_wanted.ticket}});
                  },
                  [&o_state, &o_cmds](const RowsCopy& i_copy) {
-                   startCopy(COPY_SOURCE_LOG, i_copy, o_state, o_cmds);
+                   startCopy(PANEL_LOG, i_copy, o_state, o_cmds);
                  },
              },
              i_out);
@@ -75,26 +77,31 @@ void toLog(const LogMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 void onSearch(const SearchOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(
       mvu::Overloaded{
+          // It covers the lines the log has: the engine says which they are.
           [&o_cmds](const SearchSubmitted& i_submitted) {
-            o_cmds.emplace_back(PostRequest{StartSearch{i_submitted.pattern},
-                                            REQUEST_ORIGIN_SEARCH});
+            o_cmds.emplace_back(PostRequest{
+                SetLayer{LAYER_SEARCH,
+                         FilterLayers::searchLayer(i_submitted.pattern),
+                         LAYER_EXTENT_SHOWN},
+                REQUEST_ORIGIN_SEARCH});
           },
-          // The engine counts a clearing as a search of its own.
+          // The engine takes an empty layer always, and gives a new view.
           [&o_state, &o_cmds](const SearchCancelled&) {
-            ++o_state.searchNumber;
-            o_cmds.emplace_back(PostRequest{ClearSearch{}});
+            ++o_state.views[PANEL_SEARCH];
+            o_cmds.emplace_back(
+                PostRequest{SetLayer{LAYER_SEARCH, {}, LAYER_EXTENT_ALL}});
           },
           [&o_cmds](const SearchRowsWanted& i_wanted) {
             o_cmds.emplace_back(PostRequest{
-                FetchResults{i_wanted.wanted.start, i_wanted.wanted.count,
-                             i_wanted.wanted.ticket}});
+                FetchRows{i_wanted.wanted.start, i_wanted.wanted.count,
+                          i_wanted.wanted.ticket, PANEL_SEARCH}});
           },
           [&o_state, &o_cmds](const SearchCopyWanted& i_wanted) {
-            startCopy(COPY_SOURCE_RESULTS, i_wanted.copy, o_state, o_cmds);
+            startCopy(PANEL_SEARCH, i_wanted.copy, o_state, o_cmds);
           },
           // What was being copied from them will not be answered.
           [&o_state, &o_cmds](const SearchResultsDropped&) {
-            toCopy(CopyDropped{COPY_SOURCE_RESULTS}, o_state, o_cmds);
+            toCopy(CopyDropped{PANEL_SEARCH}, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const SearchResultOpened& i_opened) {
             toLog(RowsReveal{i_opened.line}, o_state, o_cmds);
@@ -121,12 +128,14 @@ void toBookmarks(const BookmarksMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
-// A load is on its way: count it, and drop the search, as the engine does.
+// A load is on its way: count it, and drop the search, as the engine does. The
+// views of the panels start again.
 void newLoad(AppState& o_state, Cmds& o_cmds) {
   ++o_state.run;
-  o_state.searchNumber = 0U;
+  o_state.views = {};
+  o_state.log.building.reset();
   toSearch(SearchReset{}, o_state, o_cmds);
-  toCopy(CopyDropped{COPY_SOURCE_LOG}, o_state, o_cmds);
+  toCopy(CopyDropped{PANEL_LOG}, o_state, o_cmds);
 }
 
 // Applies a message to the stream feature. What it asks of the others is done
@@ -200,14 +209,14 @@ void toStream(const StreamMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
-void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
+// The layers are all of the same extent: the engine checks them on every line,
+// now and later.
+void onFilters(const FiltersOut& i_out, Cmds& o_cmds) {
   std::visit(
-      [&i_state, &o_cmds](const FiltersSubmitted& i_submitted) {
-        // With nothing open the engine only keeps the set.
-        o_cmds.emplace_back(
-            PostRequest{SetFilters{i_submitted.filters}, REQUEST_ORIGIN_FILTERS,
-                        !i_state.files.open.empty() ||
-                            StreamUpdate::isShown(i_state.stream)});
+      [&o_cmds](const FiltersSubmitted& i_submitted) {
+        o_cmds.emplace_back(PostRequest{
+            SetLayer{i_submitted.layer, i_submitted.filters, LAYER_EXTENT_ALL},
+            REQUEST_ORIGIN_FILTERS});
       },
       i_out);
 }
@@ -229,41 +238,48 @@ void remark(AppState& o_state, Cmds& o_cmds) {
 void toFilters(const FiltersMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   for (const FiltersOut& out :
        mvu::Compose::child<FiltersUpdate>(o_state.filters, i_msg)) {
-    onFilters(out, o_state, o_cmds);
+    onFilters(out, o_cmds);
   }
   remark(o_state, o_cmds);
 }
 
-// The load a request starts is counted once the engine has taken it. Until then
-// the load there is goes on, and its events are wanted.
+// The engine took a layer: the panels that show it, or one above it, start
+// again with a new view. The log is built again where the user is, and a search
+// goes on with the same pattern over the same lines.
+void layerTaken(const Layer i_layer, AppState& o_state, Cmds& o_cmds) {
+  for (uint8_t panel = 0U; panel < PANEL_MAX; ++panel) {
+    if (Panels::topLayer(static_cast<Panel>(panel)) >= i_layer) {
+      ++o_state.views[panel];
+    }
+  }
+  toBookmarks(BookmarksFiltered{o_state.filters.applied}, o_state, o_cmds);
+  toCopy(CopyDropped{PANEL_LOG}, o_state, o_cmds);
+  toLog(RowsReload{}, o_state, o_cmds);
+  o_state.log.building = LogBuilding{};
+  toSearch(SearchRestarted{}, o_state, o_cmds);
+}
+
+// What the engine said of a request. The views count only what it takes: until
+// then the panels' events are of the view there was, and are wanted.
 void onReply(const RequestReplied& i_reply, AppState& o_state, Cmds& o_cmds) {
   if (i_reply.origin == REQUEST_ORIGIN_FILTERS) {
-    toFilters(FiltersReplied{i_reply.error}, o_state, o_cmds);
-    if (!i_reply.error) {
-      toBookmarks(BookmarksFiltered{o_state.filters.applied}, o_state, o_cmds);
+    // The layer sent is in the phase that the answer ends.
+    std::optional<Layer> layer;
+    if (const auto* const applying =
+            std::get_if<FiltersApplying>(&o_state.filters.phase)) {
+      layer = applying->layer;
     }
-    if (i_reply.startedLoad) {
-      newLoad(o_state, o_cmds);
-      toFiles(FilesReloading{}, o_state, o_cmds);
-      updateStream(StreamReloading{}, o_state);
-      toLog(RowsReload{}, o_state, o_cmds);
+    toFilters(FiltersReplied{i_reply.error}, o_state, o_cmds);
+    if (layer && !i_reply.error) {
+      layerTaken(*layer, o_state, o_cmds);
     }
   } else if (i_reply.origin == REQUEST_ORIGIN_SEARCH) {
     // A search likewise. None is waited for if a new load dropped it.
     if (o_state.search.sent && !i_reply.error) {
-      ++o_state.searchNumber;
+      ++o_state.views[PANEL_SEARCH];
     }
     toSearch(SearchReplied{i_reply.error}, o_state, o_cmds);
   }
-}
-
-// Whether an event of a search is of the newest one.
-bool isNewest(const uint64_t i_search, AppState& o_state) {
-  if (i_search < o_state.searchNumber) {
-    return false;
-  }
-  o_state.searchNumber = i_search;
-  return true;
 }
 
 // The load an event belongs to, or 0 for one that belongs to none.
@@ -279,9 +295,74 @@ uint64_t runOf(const Event& i_event) {
       i_event);
 }
 
+// The panel an event with a view belongs to.
+Panel panelOf(const Event& i_event) {
+  return std::visit(
+      [](const auto& i_one) -> Panel {
+        if constexpr (requires { i_one.panel; }) {
+          return i_one.panel;
+        } else {
+          return PANEL_LOG;
+        }
+      },
+      i_event);
+}
+
+// The view an event of a panel belongs to, or nothing for an event that does
+// not belong to one.
+std::optional<uint64_t> viewOf(const Event& i_event) {
+  return std::visit(
+      [](const auto& i_one) -> std::optional<uint64_t> {
+        if constexpr (requires { i_one.view; }) {
+          return i_one.view;
+        } else {
+          return std::nullopt;
+        }
+      },
+      i_event);
+}
+
+void onPanelProgress(const PanelProgress& i_progress, AppState& o_state,
+                     Cmds& o_cmds) {
+  if (i_progress.panel == PANEL_SEARCH) {
+    toSearch(SearchProgressed{i_progress.linesToCheck, i_progress.linesChecked,
+                              i_progress.rowCount},
+             o_state, o_cmds);
+    return;
+  }
+  toLog(RowsCounted{i_progress.rowCount}, o_state, o_cmds);
+  if (o_state.log.building) {
+    o_state.log.building =
+        LogBuilding{i_progress.linesChecked, i_progress.linesToCheck};
+  }
+}
+
+void onRowsReady(const RowsReady& i_ready, AppState& o_state, Cmds& o_cmds) {
+  RowsArrived arrived{
+      i_ready.ticket,    i_ready.firstRow,
+      i_ready.rowCount,  i_ready.rows,
+      i_ready.anchorRow, RowMarks::of(o_state.marking, i_ready.rows)};
+  if (i_ready.panel == PANEL_SEARCH) {
+    toSearch(SearchRows{std::move(arrived)}, o_state, o_cmds);
+  } else {
+    toLog(std::move(arrived), o_state, o_cmds);
+  }
+}
+
+// A problem with files, of the load or of the log built from it: whichever of
+// files and a stream is shown hears of it.
+void onFileError(const std::optional<uint32_t> i_file,
+                 const base::Error& i_error, AppState& o_state, Cmds& o_cmds) {
+  if (StreamUpdate::isShown(o_state.stream)) {
+    toStream(StreamReadFailed{i_error}, o_state, o_cmds);
+  } else {
+    toFiles(FilesErrored{i_file, i_error}, o_state, o_cmds);
+  }
+}
+
 void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
   // The devices belong to no load, and a stream is told of by the load it began
-  // with, which a change of filters leaves behind.
+  // with.
   if (const auto* const list = std::get_if<DeviceList>(&i_event)) {
     toStream(DevicesListed{*list}, o_state, o_cmds);
     return;
@@ -296,7 +377,12 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
   }
   if (run > o_state.run) {
     o_state.run = run;
-    o_state.searchNumber = 0U;
+    o_state.views = {};
+  }
+  // Events of an earlier view are left over from rows that were built again.
+  if (const std::optional<uint64_t> view = viewOf(i_event);
+      view && *view < o_state.views[panelOf(i_event)]) {
+    return;
   }
 
   std::visit(
@@ -315,52 +401,31 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
             toFiles(FilesFinished{}, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const EngineError& i_error) {
-            if (StreamUpdate::isShown(o_state.stream)) {
-              toStream(StreamReadFailed{i_error.error}, o_state, o_cmds);
+            onFileError(i_error.fileIndex, i_error.error, o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const PanelProgress& i_progress) {
+            onPanelProgress(i_progress, o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const PanelFinished& i_finished) {
+            if (i_finished.panel == PANEL_SEARCH) {
+              toSearch(SearchEnded{}, o_state, o_cmds);
             } else {
-              toFiles(FilesErrored{i_error.fileIndex, i_error.error}, o_state,
-                      o_cmds);
+              o_state.log.building.reset();
             }
           },
-          [&o_state, &o_cmds](const RowCountChanged& i_changed) {
-            toLog(RowsCounted{i_changed.rowCount}, o_state, o_cmds);
+          [&o_state, &o_cmds](const PanelError& i_error) {
+            if (i_error.panel == PANEL_SEARCH) {
+              toSearch(SearchErrored{i_error.fileIndex, i_error.error}, o_state,
+                       o_cmds);
+            } else {
+              onFileError(i_error.fileIndex, i_error.error, o_state, o_cmds);
+            }
           },
           [&o_state, &o_cmds](const RowsReady& i_ready) {
-            toLog(RowsArrived{i_ready.ticket, i_ready.firstRow,
-                              i_ready.rowCount, i_ready.rows, i_ready.anchorRow,
-                              RowMarks::of(o_state.marking, i_ready.rows)},
-                  o_state, o_cmds);
+            onRowsReady(i_ready, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const CopyReady& i_ready) {
             toCopy(CopyArrived{i_ready.ticket, i_ready.rows}, o_state, o_cmds);
-          },
-          [&o_state, &o_cmds](const SearchProgress& i_progress) {
-            if (isNewest(i_progress.search, o_state)) {
-              toSearch(SearchProgressed{i_progress.rowsCovered,
-                                        i_progress.rowsSearched,
-                                        i_progress.hitCount},
-                       o_state, o_cmds);
-            }
-          },
-          [&o_state, &o_cmds](const SearchFinished& i_finished) {
-            if (isNewest(i_finished.search, o_state)) {
-              toSearch(SearchEnded{}, o_state, o_cmds);
-            }
-          },
-          [&o_state, &o_cmds](const ResultsReady& i_ready) {
-            if (isNewest(i_ready.search, o_state)) {
-              toSearch(SearchRows{RowsArrived{
-                           i_ready.ticket, i_ready.firstRow, i_ready.rowCount,
-                           i_ready.rows, i_ready.anchorRow,
-                           RowMarks::of(o_state.marking, i_ready.rows)}},
-                       o_state, o_cmds);
-            }
-          },
-          [&o_state, &o_cmds](const SearchError& i_error) {
-            if (isNewest(i_error.search, o_state)) {
-              toSearch(SearchErrored{i_error.fileIndex, i_error.error}, o_state,
-                       o_cmds);
-            }
           },
           // Returned above.
           [](const DeviceList&) {},

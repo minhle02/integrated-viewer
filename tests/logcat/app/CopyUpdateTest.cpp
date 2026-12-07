@@ -34,16 +34,14 @@ std::vector<Row> rows(const std::vector<std::string>& i_lines) {
 
 // Rows 4 and 7 are at hand; 5, 6 and 8 are not.
 CopyStarted withGaps() {
-  return {COPY_SOURCE_LOG,
-          {{4U, "four"}, {7U, "seven"}},
-          {{5U, 2U}, {8U, 1U}},
-          false};
+  return {
+      PANEL_LOG, {{4U, "four"}, {7U, "seven"}}, {{5U, 2U}, {8U, 1U}}, false};
 }
 
 TEST_CASE("Lines all at hand are copied at once, in row order") {
   CopyState state;
-  const auto out = apply(
-      state, CopyStarted{COPY_SOURCE_LOG, {{9U, "b"}, {2U, "a"}}, {}, false});
+  const auto out =
+      apply(state, CopyStarted{PANEL_LOG, {{9U, "b"}, {2U, "a"}}, {}, false});
   REQUIRE(textOf(out) == "a\nb");
   const auto* const done = std::get_if<CopyDone>(&state.phase);
   REQUIRE(done != nullptr);
@@ -78,9 +76,9 @@ TEST_CASE("A new copy replaces one being collected, and so does a drop") {
   REQUIRE(apply(state, CopyArrived{1U, rows({"a", "b", "c"})}).empty());
   REQUIRE(std::holds_alternative<CopyCollecting>(state.phase));
 
-  apply(state, CopyDropped{COPY_SOURCE_RESULTS});
+  apply(state, CopyDropped{PANEL_SEARCH});
   REQUIRE(std::holds_alternative<CopyCollecting>(state.phase));
-  apply(state, CopyDropped{COPY_SOURCE_LOG});
+  apply(state, CopyDropped{PANEL_LOG});
   REQUIRE(std::holds_alternative<CopyIdle>(state.phase));
   REQUIRE(apply(state, CopyArrived{2U, rows({"a", "b", "c"})}).empty());
 }

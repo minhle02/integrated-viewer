@@ -2,12 +2,15 @@ iv_add_module(iv_logcat_engine
   SOURCES
     src/BlockProcessor.cpp
     src/BlockReader.cpp
+    src/BlockRereader.cpp
     src/CaptureReader.cpp
     src/DeviceFeed.cpp
     src/EventOutbox.cpp
     src/FileSetReader.cpp
     src/IngestThread.cpp
     src/InputManager.cpp
+    src/LayerSet.cpp
+    src/LayeredBlock.cpp
     src/Looper.cpp
     src/LooperThread.cpp
     src/RowMap.cpp
@@ -15,9 +18,6 @@ iv_add_module(iv_logcat_engine
     src/RowView.cpp
     src/Run.cpp
     src/RunTasks.cpp
-    src/Search.cpp
-    src/SearchReader.cpp
-    src/SearchTasks.cpp
     src/Session.cpp
     src/ThreadedEngine.cpp
   DEPS iv_logcat_api iv_logcat_core iv_ports)

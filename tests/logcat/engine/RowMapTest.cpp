@@ -11,8 +11,8 @@
 
 #include "BlockProcessor.h"
 #include "BlockReader.h"
+#include "LayeredText.h"
 #include "MemoryByteSource.h"
-#include "NoFilters.h"
 #include "RowMap.h"
 #include "iv/logcat/api/RowText.h"
 
@@ -60,7 +60,6 @@ std::vector<std::shared_ptr<const FilteredBlock>> loadBlocks(
   std::vector<std::shared_ptr<const FilteredBlock>> blocks;
   std::vector<std::byte> buffer;
   uint64_t firstLine = 0U;
-  FilterEvaluator filters = noFilters();
   while (true) {
     const auto result = reader.next(buffer);
     REQUIRE(result.has_value());
@@ -68,10 +67,10 @@ std::vector<std::shared_ptr<const FilteredBlock>> loadBlocks(
     if (!next) {
       return blocks;
     }
-    auto block =
-        std::make_shared<const FilteredBlock>(BlockProcessor::filterBlock(
-            BlockPosition{i_file, next->offset, firstLine}, next->bytes,
-            filters));
+    const std::string_view text(
+        reinterpret_cast<const char*>(next->bytes.data()), next->bytes.size());
+    auto block = std::make_shared<const FilteredBlock>(
+        filteredBlockOf(BlockPosition{i_file, next->offset, firstLine}, text));
     firstLine += block->lines->lineCount();
     blocks.push_back(std::move(block));
   }

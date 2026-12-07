@@ -62,8 +62,11 @@ class StreamHarness {
     }
   }
 
-  void untilRows(const uint64_t i_run, const uint64_t i_count) {
-    until([this, i_run, i_count] { return rowCount(i_run) == i_count; });
+  void untilRows(const uint64_t i_run, const uint64_t i_count,
+                 const uint64_t i_view = 0U) {
+    until([this, i_run, i_count, i_view] {
+      return rowCount(i_run, i_view) == i_count;
+    });
   }
 
   void untilStatus(const StreamStatus i_status) {
@@ -79,10 +82,17 @@ class StreamHarness {
     });
   }
 
-  // The newest row count of a load, or 0 if it has told none.
-  uint64_t rowCount(const uint64_t i_run) const {
-    const Outcome outcome = outcomeOf(m_events, i_run);
+  // The newest row count of a view of the log, or 0 if it has told none.
+  uint64_t rowCount(const uint64_t i_run, const uint64_t i_view = 0U) const {
+    const Outcome outcome = outcomeOf(m_events, {i_run, PANEL_LOG, i_view});
     return outcome.rowCounts.empty() ? 0U : outcome.rowCounts.back();
+  }
+
+  // Runs until the log has been checked as far as it can be.
+  void untilCaughtUp(const uint64_t i_run, const uint64_t i_view) {
+    until([this, i_run, i_view] {
+      return foundBy(m_events, {i_run, PANEL_LOG, i_view}).finishedCount > 0U;
+    });
   }
 
   std::vector<StreamChanged> changesOf() const {
@@ -166,12 +176,8 @@ void sendInPieces(FakeLog& o_log, const std::string& i_text,
   }
 }
 
-FilterSet hiding(const std::string& i_message) {
-  FilterSet set;
-  Predicate when;
-  when.message = TextMatch{i_message, false};
-  set.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, when});
-  return set;
+SetLayer hiding(const std::string& i_message) {
+  return SetLayer{LAYER_FILTERS, hidingMessage(i_message), LAYER_EXTENT_ALL};
 }
 
 TEST_CASE("Session shows a stream as it arrives, and keeps what arrived") {
@@ -256,7 +262,7 @@ TEST_CASE("Session says why a stream ended by itself") {
   CHECK(harness.rowCount(1U) == log.rowCount);
 }
 
-TEST_CASE("Session reads a stream again for new filters, and goes on") {
+TEST_CASE("Session checks a stream again for new filters, and goes on") {
   StreamHarness harness;
   const auto device = harness.devices().addLog();
   const LogFile log = makeLog("dev", 200U);
@@ -267,27 +273,30 @@ TEST_CASE("Session reads a stream again for new filters, and goes on") {
   harness.until([&harness, half] {
     return harness.store().content("logcat-1.log").size() == half;
   });
-  harness.post(SetFilters{hiding("1$")});
+  harness.post(hiding("1$"));
   sendInPieces(*device, log.content.substr(half), 111U);
 
   std::vector<std::string> shown = messagesOf("dev", log);
   std::erase_if(shown, [](const std::string& i_message) {
     return i_message.ends_with('1');
   });
-  harness.untilRows(2U, shown.size());
+  harness.untilRows(1U, shown.size(), 1U);
   CHECK(harness.fetchMessages(500U) == shown);
   CHECK(harness.store().content("logcat-1.log") == log.content);
 
-  // The stream is the same one, known by the load it began with.
+  // The same load and the same stream: no other run came.
+  CHECK(std::ranges::all_of(harness.events(), [](const Event& i_event) {
+    return runOf(i_event) <= 1U;
+  }));
   harness.post(StopStream{});
   harness.untilStatus(STREAM_STATUS_STOPPED);
-  harness.untilFinished(2U);
+  harness.untilFinished(1U);
   CHECK(harness.changesOf().back().run == 1U);
 
-  // And a set that is changed after the end reads it all once more.
-  harness.post(SetFilters{FilterSet{}});
-  harness.untilFinished(3U);
-  CHECK(harness.rowCount(3U) == log.rowCount);
+  // And a layer that is changed after the end checks it all once more.
+  harness.post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL});
+  harness.untilCaughtUp(1U, 2U);
+  CHECK(harness.rowCount(1U, 2U) == log.rowCount);
 }
 
 TEST_CASE("Session answers a fetch of a hidden line during a stream") {
@@ -299,7 +308,7 @@ TEST_CASE("Session answers a fetch of a hidden line during a stream") {
   harness.untilRows(1U, log.rowCount);
 
   // Everything is hidden, so no line to anchor on will come soon.
-  harness.post(SetFilters{hiding("dev")});
+  harness.post(hiding("dev"));
   harness.post(FetchRows{LineId{0U, 50U}, 10U, 77U});
   harness.until([&harness] { return harness.answerOf(77U).has_value(); });
 
@@ -316,21 +325,50 @@ TEST_CASE("Session searches what a stream has brought") {
   device->send(log.content);
   harness.untilRows(1U, log.rowCount);
 
-  harness.post(StartSearch{TextMatch{"dev 4.$", false}});
+  harness.post(
+      SetLayer{LAYER_SEARCH, searchFor("dev 4.$"), LAYER_EXTENT_SHOWN});
   harness.until([&harness] {
-    return std::ranges::any_of(harness.events(), [](const Event& i_event) {
-      return std::holds_alternative<SearchFinished>(i_event);
-    });
+    return foundBy(harness.events(), {1U, PANEL_SEARCH, 1U}).finishedCount > 0U;
   });
 
-  uint64_t hits = 0U;
-  for (const Event& event : harness.events()) {
-    if (const auto* const progress = std::get_if<SearchProgress>(&event)) {
-      hits = progress->hitCount;
-    }
-  }
+  const Found found = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U});
   // Lines 40 to 49, of which 42 and 49 do not parse.
-  CHECK(hits == 8U);
+  CHECK(found.progress.back().rowCount == 8U);
+}
+
+TEST_CASE(
+    "Session's search of a stream stops where it was when Enter was hit") {
+  StreamHarness harness;
+  const auto device = harness.devices().addLog();
+  const LogFile first = makeLog("dev", 100U);
+  const LogFile later = makeLog("dev", 100U);
+  harness.post(StartStream{"abc"});
+  device->send(first.content);
+  harness.untilRows(1U, first.rowCount);
+
+  harness.post(
+      SetLayer{LAYER_SEARCH, searchFor("dev 4.$"), LAYER_EXTENT_SHOWN});
+  harness.until([&harness] {
+    return foundBy(harness.events(), {1U, PANEL_SEARCH, 1U}).finishedCount > 0U;
+  });
+  // Lines keep arriving, and the log takes them. The search does not.
+  device->send(later.content);
+  harness.untilRows(1U, first.rowCount + later.rowCount);
+
+  const Found found = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U});
+  CHECK(found.finishedCount == 1U);
+  CHECK(found.progress.back().rowCount == 8U);
+  CHECK(found.progress.back().linesToCheck == first.rowCount);
+
+  // Another Enter takes in what came since.
+  harness.post(
+      SetLayer{LAYER_SEARCH, searchFor("dev 4.$"), LAYER_EXTENT_SHOWN});
+  harness.until([&harness] {
+    return foundBy(harness.events(), {1U, PANEL_SEARCH, 2U}).finishedCount > 0U;
+  });
+  CHECK(foundBy(harness.events(), {1U, PANEL_SEARCH, 2U})
+            .progress.back()
+            .rowCount == 16U);
 }
 
 TEST_CASE("Session reports a log that cannot be opened, and leaves no file") {
@@ -381,9 +419,10 @@ TEST_CASE("Session counts a load for a stream it cannot start") {
     CHECK(outcomeOf(harness->events(), 1U).rowCounts ==
           std::vector<uint64_t>{0U});
 
-    // The app counts a load for new filters, so there must be one.
-    harness->post(SetFilters{FilterSet{}});
-    CHECK(outcomeOf(harness->events(), 2U).rowCounts ==
+    // New filters start no load: the log is a new view of the same one.
+    harness->post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL});
+    CHECK(outcomeOf(harness->events(), 2U).rowCounts.empty());
+    CHECK(outcomeOf(harness->events(), {1U, PANEL_LOG, 1U}).rowCounts ==
           std::vector<uint64_t>{0U});
   }
 }

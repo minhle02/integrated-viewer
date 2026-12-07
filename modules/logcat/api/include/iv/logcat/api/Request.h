@@ -7,8 +7,8 @@
 #include <vector>
 
 #include "iv/logcat/api/LineId.h"
+#include "iv/logcat/api/Panel.h"
 #include "iv/logcat/core/Filter.h"
-#include "iv/logcat/core/TextMatch.h"
 
 namespace iv::logcat {
 
@@ -18,38 +18,42 @@ struct OpenFiles {
   std::vector<std::filesystem::path> paths;
 };
 
-// Asks for rows to show.
+// Asks for rows of a panel to show.
 struct FetchRows {
   std::variant<uint64_t, LineId> start;  // a row number, or a line
   uint32_t count = 0U;
   // The asker's own number, which the answer repeats.
   uint64_t ticket = 0U;
+  Panel panel = PANEL_LOG;
 };
 
 // Closes what is open.
 struct CloseSession {};
 
-// Shows only what these filters let through, from now on. What is open is read
-// again. They also apply to what is opened later. A color filter is refused:
-// the engine never sees one.
-struct SetFilters {
-  FilterSet filters;
+// Which lines a layer covers.
+enum LayerExtent : uint8_t {
+  // Every line, now and later.
+  LAYER_EXTENT_ALL = 0,
+  // The lines the log panel has when the engine takes the request, and no later
+  // ones: a snapshot. Lines loaded or streamed afterwards are left out until
+  // the request is made again.
+  LAYER_EXTENT_SHOWN,
+  LAYER_EXTENT_MAX,
 };
 
-// Looks for a pattern in the rows there are now, in each line as written. It
-// replaces an earlier search. New filters or files drop it.
-struct StartSearch {
-  TextMatch pattern;
-};
-
-// Stops the search and drops its results.
-struct ClearSearch {};
-
-// Asks for rows of the search results, as FetchRows does for the log.
-struct FetchResults {
-  std::variant<uint64_t, LineId> start;  // a result number, or a line
-  uint32_t count = 0U;
-  uint64_t ticket = 0U;  // as in FetchRows
+// Sets the filters of a layer, from now on. What is open is checked again in
+// place, and what is loaded or streamed meanwhile goes on. Every panel whose
+// top layer is this one or above it starts again, with a new view number. The
+// layers also apply to what is opened later, except the search layer, which an
+// open starts empty.
+//
+// A color filter is refused: the engine never sees one. An empty list is an
+// empty layer, which lets every line through and covers every line whatever
+// the extent.
+struct SetLayer {
+  Layer layer = LAYER_FILTERS;
+  std::vector<Filter> filters;
+  LayerExtent extent = LAYER_EXTENT_ALL;
 };
 
 // Rows one after another.
@@ -58,17 +62,11 @@ struct RowSpan {
   uint32_t count = 0U;
 };
 
-enum CopySource : uint8_t {
-  COPY_SOURCE_LOG = 0,
-  COPY_SOURCE_RESULTS,
-  COPY_SOURCE_MAX,
-};
-
-// Asks for rows to copy, from several places of the log or of the search
-// results at once. A fetch of rows to show does not take its place. A newer one
-// of these from the same list does, if it is still waiting.
+// Asks for rows to copy, from several places of a panel at once. A fetch of
+// rows to show does not take its place. A newer one of these from the same
+// panel does, if it is still waiting.
 struct FetchCopy {
-  CopySource from = COPY_SOURCE_LOG;
+  Panel from = PANEL_LOG;
   std::vector<RowSpan> spans;  // in row order, none over another
   uint64_t ticket = 0U;        // as in FetchRows
 };
@@ -86,8 +84,7 @@ struct StopStream {};
 struct RetryDevices {};
 
 // What the app can ask of the engine.
-using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetFilters,
-                             StartSearch, ClearSearch, FetchResults, FetchCopy,
-                             StartStream, StopStream, RetryDevices>;
+using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetLayer,
+                             FetchCopy, StartStream, StopStream, RetryDevices>;
 
 }  // namespace iv::logcat

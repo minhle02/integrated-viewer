@@ -20,7 +20,8 @@ bool same(const std::optional<TextMatch>& i_left,
 bool same(const Predicate& i_left, const Predicate& i_right) {
   return i_left.levels == i_right.levels && same(i_left.pid, i_right.pid) &&
          same(i_left.tid, i_right.tid) && same(i_left.tag, i_right.tag) &&
-         same(i_left.message, i_right.message);
+         same(i_left.message, i_right.message) &&
+         same(i_left.line, i_right.line);
 }
 
 // Whether a set has this filter, on, and doing the same.

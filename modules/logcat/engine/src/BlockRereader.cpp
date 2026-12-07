@@ -1,4 +1,4 @@
-#include "SearchReader.h"
+#include "BlockRereader.h"
 
 #include <utility>
 
@@ -6,14 +6,19 @@
 
 namespace iv::logcat {
 
-SearchReader::SearchReader(ports::FileSystem& i_files,
-                           std::vector<std::filesystem::path> i_paths)
+BlockRereader::BlockRereader(ports::FileSystem& i_files,
+                             std::vector<std::filesystem::path> i_paths)
     : m_files(i_files), m_paths(std::move(i_paths)) {}
 
-std::expected<void, base::Error> SearchReader::read(
-    const FilteredBlock& i_block, std::vector<std::byte>& o_bytes) {
+std::expected<void, base::Error> BlockRereader::read(
+    const LayeredBlock& i_block, std::vector<std::byte>& o_bytes) {
   const uint32_t file = i_block.position.fileIndex;
-  if (m_openFile != file) {
+  // A capture may have grown since the file was opened, and an open file may
+  // not see what was added after.
+  const bool grown =
+      m_source != nullptr &&
+      i_block.position.offset + i_block.byteCount > m_source->size();
+  if (m_openFile != file || grown) {
     auto opened = m_files.open(m_paths.at(file));
     if (!opened) {
       return std::unexpected(std::move(opened.error()));

@@ -101,13 +101,6 @@ void on(const FilesReplaced&, FilesState& o_state, Outs&) {
   clearLoad(o_state);
 }
 
-void on(const FilesReloading&, FilesState& o_state, Outs&) {
-  if (!std::holds_alternative<FilesClosed>(o_state.phase)) {
-    o_state.phase = FilesLoading{};
-    clearLoad(o_state);
-  }
-}
-
 void on(const FilesProgressed& i_msg, FilesState& o_state, Outs&) {
   if (std::holds_alternative<FilesLoading>(o_state.phase)) {
     o_state.progress = i_msg.progress;

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "iv/logcat/app/filters/FilterChanges.h"
+#include "iv/logcat/app/filters/FilterLayers.h"
 
 namespace iv::logcat {
 namespace {
@@ -30,9 +31,15 @@ bool isApplying(const FiltersState& i_state) {
   return std::holds_alternative<FiltersApplying>(i_state.phase);
 }
 
-void submit(FilterSet i_set, FiltersState& o_state, Outs& o_out) {
-  o_out.emplace_back(FiltersSubmitted{i_set});
-  o_state.phase = FiltersApplying{std::move(i_set)};
+// Sends one layer of i_set. Only the engine's own part of the set changes when
+// it takes it: the rest stays as the engine has it.
+void submit(FilterSet i_set, const Layer i_layer, FiltersState& o_state,
+            Outs& o_out) {
+  o_out.emplace_back(
+      FiltersSubmitted{i_layer, i_layer == LAYER_FILTERS
+                                    ? FilterLayers::filtersLayer(i_set)
+                                    : FilterLayers::quickLayer(i_set.quick)});
+  o_state.phase = FiltersApplying{std::move(i_set), i_layer};
 }
 
 // One function for each message. A message without one stops the build.
@@ -96,12 +103,12 @@ void on(const QuickEdited& i_msg, FiltersState& o_state, Outs&) {
   o_state.quick.message = i_msg.message;
 }
 
-// The quick filter goes to the engine with the set it has: what has been
-// changed in the list and not applied stays that way.
+// The quick filter goes to the engine alone: what has been changed in the list
+// and not applied stays that way.
 void submitQuick(FiltersState& o_state, Outs& o_out) {
   FilterSet set = o_state.applied;
   set.quick = o_state.quick;
-  submit(std::move(set), o_state, o_out);
+  submit(std::move(set), LAYER_QUICK, o_state, o_out);
 }
 
 void on(const QuickApplyPressed&, FiltersState& o_state, Outs& o_out) {
@@ -132,12 +139,15 @@ void on(const LevelToggled& i_msg, FiltersState& o_state, Outs& o_out) {
       static_cast<LevelMask>(o_state.quick.levels ^ (1U << i_msg.level));
   FilterSet set = o_state.applied;
   set.quick.levels = o_state.quick.levels;
-  submit(std::move(set), o_state, o_out);
+  submit(std::move(set), LAYER_QUICK, o_state, o_out);
 }
 
+// The list goes alone: the quick filter is applied by itself.
 void on(const FiltersApplyPressed&, FiltersState& o_state, Outs& o_out) {
-  if (!isApplying(o_state) && FilterChanges::needsReading(o_state)) {
-    submit(FilterChanges::setOf(o_state), o_state, o_out);
+  if (!isApplying(o_state) && FilterChanges::listNeedsReading(o_state)) {
+    FilterSet set = o_state.applied;
+    set.filters = FilterChanges::setOf(o_state).filters;
+    submit(std::move(set), LAYER_FILTERS, o_state, o_out);
   }
 }
 

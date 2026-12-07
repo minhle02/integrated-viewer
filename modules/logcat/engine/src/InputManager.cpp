@@ -1,11 +1,10 @@
 #include "InputManager.h"
 
-#include <span>
+#include <optional>
 #include <utility>
 #include <variant>
 
 #include "iv/logcat/core/FilterEvaluator.h"
-#include "iv/logcat/core/TextMatcher.h"
 
 namespace iv::logcat {
 namespace {
@@ -41,32 +40,27 @@ std::expected<void, RequestError> InputManager::post(Request i_request) {
     return std::unexpected(RequestError{
         std::nullopt, {base::ERROR_CODE_INVALID_ARGUMENT, "no files to open"}});
   }
-  const auto* const rows = std::get_if<FetchRows>(&i_request);
-  const auto* const results = std::get_if<FetchResults>(&i_request);
-  if ((rows != nullptr && !isFetchCount(rows->count)) ||
-      (results != nullptr && !isFetchCount(results->count))) {
-    return std::unexpected(RequestError{
-        std::nullopt,
-        {base::ERROR_CODE_INVALID_ARGUMENT, "a fetch is 1 to 10000 rows"}});
-  }
-  if (const auto* const copy = std::get_if<FetchCopy>(&i_request);
-      copy != nullptr && !areCopySpans(copy->spans)) {
-    return std::unexpected(
-        RequestError{std::nullopt,
-                     {base::ERROR_CODE_INVALID_ARGUMENT,
-                      "a copy is 1 to 10000 rows, in order"}});
-  }
-  if (const auto* const search = std::get_if<StartSearch>(&i_request)) {
-    if (search->pattern.pattern.empty()) {
+  if (const auto* const rows = std::get_if<FetchRows>(&i_request)) {
+    if (!isFetchCount(rows->count)) {
       return std::unexpected(RequestError{
           std::nullopt,
-          {base::ERROR_CODE_INVALID_ARGUMENT, "nothing to search for"}});
+          {base::ERROR_CODE_INVALID_ARGUMENT, "a fetch is 1 to 10000 rows"}});
     }
-    // Compiled here only to find what is wrong.
-    auto compiled = TextMatcher::create(std::span(&search->pattern, 1U));
-    if (!compiled) {
+    if (rows->panel >= PANEL_MAX) {
+      return std::unexpected(RequestError{
+          std::nullopt, {base::ERROR_CODE_INVALID_ARGUMENT, "no such panel"}});
+    }
+  }
+  if (const auto* const copy = std::get_if<FetchCopy>(&i_request)) {
+    if (!areCopySpans(copy->spans)) {
       return std::unexpected(
-          RequestError{std::nullopt, std::move(compiled.error().error)});
+          RequestError{std::nullopt,
+                       {base::ERROR_CODE_INVALID_ARGUMENT,
+                        "a copy is 1 to 10000 rows, in order"}});
+    }
+    if (copy->from >= PANEL_MAX) {
+      return std::unexpected(RequestError{
+          std::nullopt, {base::ERROR_CODE_INVALID_ARGUMENT, "no such panel"}});
     }
   }
   if (const auto* const stream = std::get_if<StartStream>(&i_request);
@@ -75,8 +69,8 @@ std::expected<void, RequestError> InputManager::post(Request i_request) {
         std::nullopt,
         {base::ERROR_CODE_INVALID_ARGUMENT, "no device to stream from"}});
   }
-  if (const auto* const set = std::get_if<SetFilters>(&i_request)) {
-    if (auto checked = check(set->filters); !checked) {
+  if (const auto* const set = std::get_if<SetLayer>(&i_request)) {
+    if (auto checked = check(*set); !checked) {
       return checked;
     }
   }
@@ -84,28 +78,44 @@ std::expected<void, RequestError> InputManager::post(Request i_request) {
   return {};
 }
 
-std::expected<void, RequestError> InputManager::check(
-    const FilterSet& i_filters) {
-  for (const Filter& filter : i_filters.filters) {
+std::expected<void, RequestError> InputManager::check(const SetLayer& i_set) {
+  if (i_set.layer >= LAYER_MAX || i_set.extent >= LAYER_EXTENT_MAX) {
+    return std::unexpected(RequestError{
+        std::nullopt, {base::ERROR_CODE_INVALID_ARGUMENT, "no such layer"}});
+  }
+  // Only the filters of the list are named: the other layers hold one filter
+  // that the user does not know by its id.
+  const auto fault = [&i_set](const FilterId i_id) {
+    return i_set.layer == LAYER_FILTERS ? std::optional<FilterId>(i_id)
+                                        : std::nullopt;
+  };
+  for (const Filter& filter : i_set.filters) {
     if (filter.kind == FILTER_KIND_COLOR) {
       return std::unexpected(
-          RequestError{filter.id,
+          RequestError{fault(filter.id),
                        {base::ERROR_CODE_INVALID_ARGUMENT,
                         "a color filter is for the app, not for the engine"}});
     }
     const Predicate& when = filter.when;
     if (filter.enabled && when.levels == 0U && !when.pid && !when.tid &&
-        !when.tag && !when.message) {
+        !when.tag && !when.message && !when.line) {
       return std::unexpected(RequestError{
-          filter.id, {base::ERROR_CODE_INVALID_ARGUMENT, "has no condition"}});
+          fault(filter.id),
+          {base::ERROR_CODE_INVALID_ARGUMENT, "has no condition"}});
+    }
+    if (filter.enabled && when.line && when.line->pattern.empty()) {
+      return std::unexpected(RequestError{
+          fault(filter.id),
+          {base::ERROR_CODE_INVALID_ARGUMENT, "nothing to search for"}});
     }
   }
-  // Compiled here only to find what is wrong, so that a bad set never reaches
+  // Compiled here only to find what is wrong, so that a bad layer never reaches
   // the load that is running.
-  auto compiled = FilterEvaluator::create(i_filters);
+  auto compiled = FilterEvaluator::create(i_set.filters);
   if (!compiled) {
-    return std::unexpected(RequestError{compiled.error().filterId,
-                                        std::move(compiled.error().error)});
+    return std::unexpected(RequestError{
+        i_set.layer == LAYER_FILTERS ? compiled.error().filterId : std::nullopt,
+        std::move(compiled.error().error)});
   }
   return {};
 }

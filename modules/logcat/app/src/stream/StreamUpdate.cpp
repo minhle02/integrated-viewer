@@ -74,11 +74,6 @@ void on(const StreamBegan& i_msg, StreamState& o_state, Outs&) {
 
 void on(const StreamClosed&, StreamState& o_state, Outs&) { forget(o_state); }
 
-void on(const StreamReloading&, StreamState& o_state, Outs&) {
-  o_state.lineCount = 0U;
-  o_state.readError.reset();
-}
-
 // The device to pick is the one picked before, while it is listed. Otherwise it
 // is the only one that is ready, if there is just one.
 void on(const DevicesListed& i_msg, StreamState& o_state, Outs&) {
@@ -97,7 +92,7 @@ void on(const DevicesListed& i_msg, StreamState& o_state, Outs&) {
 }
 
 // News of another stream than the one shown is dropped. The run is that the
-// stream began with, so it stays through changes of filters.
+// stream began with, which stays the stream's own.
 void on(const StreamReported& i_msg, StreamState& o_state, Outs&) {
   const StreamChanged& change = i_msg.change;
   if (!StreamUpdate::isShown(o_state) || change.run != o_state.run) {

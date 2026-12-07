@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -13,8 +14,8 @@
 
 namespace iv::logcat {
 
-// A ByteSource over a string, for tests. It can return short reads and can fail
-// from a given offset on.
+// A ByteSource over a string, for tests. It can return short reads, can fail
+// from a given offset on, and can count its reads.
 class MemoryByteSource final : public ports::ByteSource {
  public:
   explicit MemoryByteSource(std::string i_content)
@@ -23,11 +24,18 @@ class MemoryByteSource final : public ports::ByteSource {
   void limitReads(const size_t i_maxBytes) { m_maxBytes = i_maxBytes; }
   void failFrom(const uint64_t i_offset) { m_failOffset = i_offset; }
   void truncate(const size_t i_size) { m_content.resize(i_size); }
+  // Adds one to the counter at each read, which must outlive the source.
+  void countReadsIn(std::atomic<uint64_t>* const o_counter) {
+    m_readCounter = o_counter;
+  }
 
   uint64_t size() const override { return m_content.size(); }
 
   std::expected<size_t, base::Error> read(
       const uint64_t i_offset, const std::span<std::byte> o_buffer) override {
+    if (m_readCounter != nullptr) {
+      ++*m_readCounter;
+    }
     if (i_offset >= m_failOffset) {
       return std::unexpected(
           base::Error{base::ERROR_CODE_IO, "injected failure"});
@@ -47,6 +55,7 @@ class MemoryByteSource final : public ports::ByteSource {
   std::string m_content;
   size_t m_maxBytes = std::numeric_limits<size_t>::max();
   uint64_t m_failOffset = std::numeric_limits<uint64_t>::max();
+  std::atomic<uint64_t>* m_readCounter = nullptr;
 };
 
 }  // namespace iv::logcat

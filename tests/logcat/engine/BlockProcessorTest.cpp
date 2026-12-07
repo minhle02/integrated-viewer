@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "BlockProcessor.h"
+#include "LayeredText.h"
 #include "MemoryByteSource.h"
-#include "NoFilters.h"
 #include "iv/logcat/api/RowText.h"
 #include "iv/logcat/core/LineBits.h"
 
@@ -21,11 +21,39 @@ std::string logLine(const uint32_t i_number) {
                      i_number, i_number);
 }
 
+// What the log panel keeps of the text, with no filters.
 FilteredBlock filterText(const BlockPosition& i_position,
                          const std::string_view i_text) {
-  FilterEvaluator filters = noFilters();
-  return BlockProcessor::filterBlock(i_position,
-                                     std::as_bytes(std::span(i_text)), filters);
+  return filteredBlockOf(i_position, i_text);
+}
+
+Filter filterOf(const FilterId i_id, const FilterKind i_kind,
+                const Predicate& i_when) {
+  return Filter{i_id, i_kind, true, i_when};
+}
+
+Predicate messageIs(const std::string& i_pattern) {
+  Predicate when;
+  when.message = TextMatch{i_pattern, false};
+  return when;
+}
+
+Predicate lineIs(const std::string& i_pattern) {
+  Predicate when;
+  when.line = TextMatch{i_pattern, false};
+  return when;
+}
+
+// The lines of a block that pass a layer.
+std::vector<uint64_t> linesOf(const LayeredBlock& i_block,
+                              const Layer i_layer) {
+  std::vector<uint64_t> lines;
+  for (uint64_t line = 0U; line < i_block.lines->lineCount(); ++line) {
+    if (LineBits::test(*i_block.passed[i_layer], line)) {
+      lines.push_back(line);
+    }
+  }
+  return lines;
 }
 
 // Reads rows that must succeed.
@@ -45,29 +73,24 @@ TEST_CASE("BlockProcessor hides lines that do not parse but numbers them") {
 
   CHECK(block.byteCount == text.size());
   CHECK(block.lines->lineCount() == 5U);
-  CHECK(LineBits::count(block.visibleBits) == 2U);
-  CHECK(LineBits::test(block.visibleBits, 1U));
-  CHECK(LineBits::test(block.visibleBits, 4U));
+  CHECK(LineBits::count(*block.visible) == 2U);
+  CHECK(LineBits::test(*block.visible, 1U));
+  CHECK(LineBits::test(*block.visible, 4U));
 }
 
 TEST_CASE("BlockProcessor marks only the lines the filters show") {
   const std::string text =
       logLine(1U) + "damaged\n" + logLine(2U) + logLine(3U) + logLine(12U);
-  FilterSet set;
-  Predicate hidden;
-  hidden.message = TextMatch{"message (2|3)$", false};
-  set.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, hidden});
-  auto filters = FilterEvaluator::create(set);
-  REQUIRE(filters.has_value());
+  const std::vector<Filter> hidden{
+      filterOf(1U, FILTER_KIND_NEGATIVE, messageIs("message (2|3)$"))};
 
-  const FilteredBlock block = BlockProcessor::filterBlock(
-      BlockPosition{}, std::as_bytes(std::span(text)), *filters);
+  const FilteredBlock block = filteredBlockOf(BlockPosition{}, text, hidden);
 
   // Hidden lines are still counted.
   CHECK(block.lines->lineCount() == 5U);
-  CHECK(LineBits::count(block.visibleBits) == 2U);
-  CHECK(LineBits::test(block.visibleBits, 0U));
-  CHECK(LineBits::test(block.visibleBits, 4U));
+  CHECK(LineBits::count(*block.visible) == 2U);
+  CHECK(LineBits::test(*block.visible, 0U));
+  CHECK(LineBits::test(*block.visible, 4U));
 }
 
 TEST_CASE("BlockProcessor shows a last line without a newline") {
@@ -76,7 +99,7 @@ TEST_CASE("BlockProcessor shows a last line without a newline") {
 
   const FilteredBlock block = filterText(BlockPosition{}, text);
 
-  CHECK(LineBits::count(block.visibleBits) == 1U);
+  CHECK(LineBits::count(*block.visible) == 1U);
 }
 
 TEST_CASE("BlockProcessor reads rows from anywhere in a block") {
@@ -148,38 +171,26 @@ TEST_CASE(
   CHECK(rows[2].message.offset == noMessage.size());
 }
 
+// Lines ending in "\r\n", one that does not parse, and one that is hidden.
+constexpr std::string_view SEARCHED_TEXT =
+    "11-29 09:21:04.103  7  8 W Net: lost\r\n"
+    "not a log line: lost\r\n"
+    "11-29 09:21:04.103  7  8 D Hidden: lost\r\n"
+    "11-29 09:21:04.103  7  8 E Net: lost again\r\n"
+    "11-29 09:21:04.103  7  8 E Audio: lost";
+
 TEST_CASE("BlockProcessor searches the lines shown, each as written") {
-  // Lines ending in "\r\n", one that does not parse, and one that is hidden.
-  const std::string text =
-      "11-29 09:21:04.103  7  8 W Net: lost\r\n"
-      "not a log line: lost\r\n"
-      "11-29 09:21:04.103  7  8 D Hidden: lost\r\n"
-      "11-29 09:21:04.103  7  8 E Net: lost again\r\n"
-      "11-29 09:21:04.103  7  8 E Audio: lost";
-  FilterSet set;
   Predicate hidden;
   hidden.tag = TextMatch{"Hidden", false};
-  set.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, hidden});
-  auto filters = FilterEvaluator::create(set);
-  REQUIRE(filters.has_value());
-  const auto bytes = std::as_bytes(std::span(text));
-  const FilteredBlock block =
-      BlockProcessor::filterBlock(BlockPosition{}, bytes, *filters);
-
-  const auto found = [&block, bytes](const std::string& i_pattern) {
-    auto matcher = TextMatcher::create(
-        std::vector<TextMatch>{TextMatch{i_pattern, false}});
-    REQUIRE(matcher.has_value());
-    const FilteredBlock result =
-        BlockProcessor::searchBlock(block, bytes, *matcher);
-    CHECK(result.lines == block.lines);  // shared, not copied
-    std::vector<uint64_t> lines;
-    for (uint64_t line = 0U; line < result.lines->lineCount(); ++line) {
-      if (LineBits::test(result.visibleBits, line)) {
-        lines.push_back(line);
-      }
-    }
-    return lines;
+  const auto found = [&hidden](const std::string& i_pattern) {
+    LayerSet layers;
+    layers.filters[LAYER_FILTERS] = {
+        filterOf(1U, FILTER_KIND_NEGATIVE, hidden)};
+    layers.filters[LAYER_SEARCH] = {
+        filterOf(0U, FILTER_KIND_POSITIVE, lineIs(i_pattern))};
+    const LayeredBlock block =
+        layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers);
+    return linesOf(block, LAYER_SEARCH);
   };
 
   // "$" is the end of the text, before the line ending.
@@ -188,6 +199,126 @@ TEST_CASE("BlockProcessor searches the lines shown, each as written") {
   CHECK(found("^11-29 .* E Net: lost") == std::vector<uint64_t>{3U});
   CHECK(found("W Net|Audio") == std::vector<uint64_t>{0U, 4U});
   CHECK(found("absent").empty());
+}
+
+TEST_CASE("BlockProcessor lets a layer pass only what the layers below pass") {
+  LayerSet layers;
+  layers.filters[LAYER_FILTERS] = {
+      filterOf(1U, FILTER_KIND_NEGATIVE, messageIs("again"))};
+  layers.filters[LAYER_QUICK] = {
+      filterOf(0U, FILTER_KIND_POSITIVE, messageIs("lost"))};
+  layers.filters[LAYER_SEARCH] = {
+      filterOf(0U, FILTER_KIND_POSITIVE, lineIs("E "))};
+
+  const LayeredBlock block =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers);
+
+  CHECK(linesOf(block, LAYER_FILTERS) == std::vector<uint64_t>{0U, 2U, 4U});
+  CHECK(linesOf(block, LAYER_QUICK) == std::vector<uint64_t>{0U, 2U, 4U});
+  CHECK(linesOf(block, LAYER_SEARCH) == std::vector<uint64_t>{4U});
+  CHECK(block.counts[LAYER_FILTERS] == 3U);
+  CHECK(block.counts[LAYER_SEARCH] == 1U);
+}
+
+TEST_CASE("BlockProcessor makes an empty layer share the bits below it") {
+  LayerSet layers;
+  layers.filters[LAYER_FILTERS] = {
+      filterOf(1U, FILTER_KIND_NEGATIVE, messageIs("again"))};
+
+  const LayeredBlock block =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers);
+
+  CHECK(block.passed[LAYER_QUICK] == block.passed[LAYER_FILTERS]);
+  CHECK(block.passed[LAYER_SEARCH] == block.passed[LAYER_FILTERS]);
+  CHECK(block.counts[LAYER_SEARCH] == block.counts[LAYER_FILTERS]);
+  // With no filters at all, the lines that parse pass.
+  const LayeredBlock plain =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, LayerSet{});
+  CHECK(plain.passed[LAYER_SEARCH] == plain.passed[LAYER_FILTERS]);
+  CHECK(plain.counts[LAYER_FILTERS] == 4U);
+}
+
+TEST_CASE("BlockProcessor evaluates only the layers asked for") {
+  LayerSet layers;
+  layers.filters[LAYER_FILTERS] = {
+      filterOf(1U, FILTER_KIND_NEGATIVE, messageIs("again"))};
+  layers.filters[LAYER_QUICK] = {
+      filterOf(0U, FILTER_KIND_POSITIVE, messageIs("lost"))};
+  const LayeredBlock before =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers);
+
+  // Another search, which leaves the bits of the layers below as they are.
+  LayerSet next = layers;
+  next.filters[LAYER_SEARCH] = {
+      filterOf(0U, FILTER_KIND_POSITIVE, lineIs("Audio"))};
+  ++next.versions[LAYER_SEARCH];
+  ReadBuffer buffer;
+  LayerRules rules = BlockProcessor::rulesOf(next, 0U);
+  REQUIRE(
+      BlockProcessor::compile(next, LAYER_SEARCH, buffer, rules).has_value());
+  const auto bytes = std::as_bytes(std::span(SEARCHED_TEXT));
+  REQUIRE(BlockProcessor::needsBytes(before, LAYER_SEARCH, rules));
+  const LayeredBlock after = BlockProcessor::evaluate(
+      before, bytes, LAYER_SEARCH, rules, next.versions);
+
+  CHECK(after.passed[LAYER_FILTERS] == before.passed[LAYER_FILTERS]);
+  CHECK(after.passed[LAYER_QUICK] == before.passed[LAYER_QUICK]);
+  CHECK(linesOf(after, LAYER_SEARCH) == std::vector<uint64_t>{4U});
+  CHECK(after.versions[LAYER_SEARCH] == 1U);
+  CHECK(after.versions[LAYER_FILTERS] == 0U);
+}
+
+TEST_CASE("BlockProcessor needs no bytes when nothing is left to evaluate") {
+  LayerSet layers;
+  layers.filters[LAYER_FILTERS] = {
+      filterOf(1U, FILTER_KIND_NEGATIVE, messageIs("lost"))};
+  const LayeredBlock hidden =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers);
+  REQUIRE(hidden.counts[LAYER_FILTERS] == 0U);
+
+  // No line passes layer 1, so a layer above it is known without a read.
+  LayerSet next = layers;
+  next.filters[LAYER_QUICK] = {
+      filterOf(0U, FILTER_KIND_POSITIVE, messageIs("lost"))};
+  ++next.versions[LAYER_QUICK];
+  const LayerRules rules = BlockProcessor::rulesOf(next, 0U);
+  CHECK_FALSE(BlockProcessor::needsBytes(hidden, LAYER_QUICK, rules));
+  const LayeredBlock after =
+      BlockProcessor::evaluate(hidden, {}, LAYER_QUICK, rules, next.versions);
+  CHECK(after.counts[LAYER_QUICK] == 0U);
+  CHECK(after.counts[LAYER_SEARCH] == 0U);
+  CHECK(after.versions[LAYER_QUICK] == 1U);
+
+  // An empty layer, or one that does not cover the block, needs none either.
+  const LayeredBlock shown =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, LayerSet{});
+  CHECK_FALSE(BlockProcessor::needsBytes(
+      shown, LAYER_QUICK, BlockProcessor::rulesOf(LayerSet{}, 0U)));
+  LayerSet limited;
+  limited.filters[LAYER_SEARCH] = {
+      filterOf(0U, FILTER_KIND_POSITIVE, lineIs("lost"))};
+  limited.limits[LAYER_SEARCH] = 2U;
+  CHECK(BlockProcessor::needsBytes(shown, LAYER_SEARCH,
+                                   BlockProcessor::rulesOf(limited, 1U)));
+  CHECK_FALSE(BlockProcessor::needsBytes(shown, LAYER_SEARCH,
+                                         BlockProcessor::rulesOf(limited, 2U)));
+}
+
+TEST_CASE("BlockProcessor evaluates no line of a block after a layer's limit") {
+  LayerSet layers;
+  layers.filters[LAYER_SEARCH] = {
+      filterOf(0U, FILTER_KIND_POSITIVE, lineIs("lost"))};
+  layers.limits[LAYER_SEARCH] = 1U;
+
+  const LayeredBlock inside =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers, 0U);
+  const LayeredBlock outside =
+      layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, layers, 1U);
+
+  CHECK(inside.counts[LAYER_SEARCH] == 4U);
+  CHECK(outside.counts[LAYER_SEARCH] == 0U);
+  // The layers below are not limited.
+  CHECK(outside.counts[LAYER_QUICK] == 4U);
 }
 
 TEST_CASE("BlockProcessor leaves out lines it cannot give") {

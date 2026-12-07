@@ -19,10 +19,10 @@ class InputManager {
   std::expected<void, RequestError> post(Request i_request);
 
  private:
-  // A filter set must compile, and each enabled filter must have a condition:
-  // one without would match every line. It must have no color filter: colors
-  // are the app's.
-  static std::expected<void, RequestError> check(const FilterSet& i_filters);
+  // The layer must be one there is, its filters must compile, and each enabled
+  // filter must have a condition: one without would match every line. It must
+  // have no color filter: colors are the app's. A search has no empty pattern.
+  static std::expected<void, RequestError> check(const SetLayer& i_set);
 
   Looper& m_looper;
 };

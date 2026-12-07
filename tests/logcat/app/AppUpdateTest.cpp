@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -44,6 +45,20 @@ bool isLoading(const AppState& i_state) {
   return std::holds_alternative<FilesLoading>(i_state.files.phase);
 }
 
+// The log has this many rows, in its first view.
+EngineEvent rowsCounted(const uint64_t i_run, const uint64_t i_count,
+                        const uint64_t i_view = 0U) {
+  return {PanelProgress{i_run, PANEL_LOG, i_view, i_count, 0U, 0U}};
+}
+
+// An answer to a fetch of the rows of a panel, in a view of it.
+EngineEvent rowsOf(const Panel i_panel, const uint64_t i_view,
+                   const uint64_t i_rowCount, std::vector<Row> i_rows,
+                   const uint64_t i_ticket) {
+  return {RowsReady{1U, i_panel, i_view, 0U, i_rowCount, std::nullopt,
+                    std::move(i_rows), i_ticket}};
+}
+
 TEST_CASE("Browsing becomes a command to choose files") {
   AppState state;
   const auto cmds = apply(state, ToFiles{FilesBrowsePressed{}});
@@ -65,7 +80,7 @@ TEST_CASE("Opening asks the engine for the files, and counts its load") {
 TEST_CASE("What is left of an older load is dropped") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 0U}});
+  apply(state, rowsCounted(1U, 0U));
   open(state);
 
   // The first load finishes, before the second has said anything.
@@ -106,7 +121,7 @@ ToLog screenAtTop() { return {RowsReported{{}, {0U, 40U}, std::nullopt}}; }
 TEST_CASE("The log's rows are fetched as the table shows them") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   REQUIRE(state.log.rows.rowCount == 500U);
 
   const auto cmds = apply(state, screenAtTop());
@@ -115,26 +130,24 @@ TEST_CASE("The log's rows are fetched as the table shows them") {
   REQUIRE(std::get<uint64_t>(fetch->start) == 0U);
   REQUIRE(fetch->count == 40U);
 
-  const RowsReady ready{
-      1U, 0U, 500U, std::nullopt, std::vector<Row>(40U), fetch->ticket};
-  apply(state, EngineEvent{ready});
+  apply(state,
+        rowsOf(PANEL_LOG, 0U, 500U, std::vector<Row>(40U), fetch->ticket));
   REQUIRE(state.log.rows.held.size() == 40U);
 }
 
 TEST_CASE("Opening or closing empties the log, also of rows on their way") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   apply(state, screenAtTop());
   open(state);
   REQUIRE(state.log.rows.rowCount == 0U);
 
-  const RowsReady old{1U, 0U, 500U, std::nullopt, std::vector<Row>(40U), 1U};
-  apply(state, EngineEvent{old});
+  apply(state, rowsOf(PANEL_LOG, 0U, 500U, std::vector<Row>(40U), 1U));
   REQUIRE(state.log.rows.held.empty());
   REQUIRE(state.log.rows.rowCount == 0U);
 
-  apply(state, EngineEvent{RowCountChanged{2U, 7U}});
+  apply(state, rowsCounted(2U, 7U));
   apply(state, ToFiles{FilesClosePressed{}});
   REQUIRE(state.log.rows.rowCount == 0U);
 }
@@ -148,50 +161,117 @@ std::vector<Cmd> applyFilter(AppState& o_state) {
   return apply(o_state, ToFilters{FiltersApplyPressed{}});
 }
 
-RequestReplied taken(const bool i_startedLoad) {
-  return {REQUEST_ORIGIN_FILTERS, i_startedLoad, std::nullopt};
-}
+RequestReplied taken() { return {REQUEST_ORIGIN_FILTERS, std::nullopt}; }
 
 TEST_CASE("With nothing open, filters are only given to the engine") {
   AppState state;
   const auto cmds = applyFilter(state);
-  REQUIRE(posted<SetFilters>(cmds) != nullptr);
+  const auto* const layer = posted<SetLayer>(cmds);
+  REQUIRE(layer != nullptr);
+  REQUIRE(layer->layer == LAYER_FILTERS);
+  REQUIRE(layer->extent == LAYER_EXTENT_ALL);
+  REQUIRE(layer->filters.size() == 1U);
   const auto& post = std::get<PostRequest>(cmds.front());
   REQUIRE(post.origin == REQUEST_ORIGIN_FILTERS);
-  REQUIRE(!post.startsLoad);
-  apply(state, taken(false));
+  apply(state, taken());
   REQUIRE(state.run == 0U);
   REQUIRE(state.filters.applied.filters.size() == 1U);
+  // The engine says when its log is built, with nothing open too.
+  REQUIRE(state.log.building.has_value());
+  apply(state, EngineEvent{PanelFinished{0U, PANEL_LOG, 1U}});
+  REQUIRE(!state.log.building.has_value());
 }
 
-TEST_CASE("Filters the engine takes start a load, from when it says so") {
+TEST_CASE("Filters the engine takes start no load, but a new view of the log") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   const auto cmds = applyFilter(state);
-  REQUIRE(std::get<PostRequest>(cmds.front()).startsLoad);
-  // The load there is goes on until the answer.
+  REQUIRE(posted<SetLayer>(cmds) != nullptr);
+  // The load there is goes on, and the views stay until the answer.
   apply(state, EngineEvent{LoadFinished{1U}});
   REQUIRE(std::holds_alternative<FilesLoaded>(state.files.phase));
+  REQUIRE(state.views[PANEL_LOG] == 0U);
 
-  apply(state, taken(true));
-  REQUIRE(state.run == 2U);
-  REQUIRE(isLoading(state));
-  apply(state, EngineEvent{RowCountChanged{1U, 999U}});  // of the old load
+  const auto reply = apply(state, taken());
+  REQUIRE(state.run == 1U);
+  REQUIRE(std::holds_alternative<FilesLoaded>(state.files.phase));
+  REQUIRE(state.views[PANEL_LOG] == 1U);
+  REQUIRE(state.views[PANEL_SEARCH] == 1U);
+  // The log is built again, from where the user was: nothing is held.
   REQUIRE(state.log.rows.rowCount == 0U);
+  REQUIRE(state.log.building.has_value());
+  REQUIRE(reply.empty());
+  apply(state, rowsCounted(1U, 999U));  // of the first view: left over
+  REQUIRE(state.log.rows.rowCount == 0U);
+}
+
+TEST_CASE("The log is built again as the engine says, and then it is done") {
+  AppState state;
+  open(state);
+  apply(state, rowsCounted(1U, 500U));
+  applyFilter(state);
+  apply(state, taken());
+
+  apply(state, EngineEvent{PanelProgress{1U, PANEL_LOG, 1U, 40U, 30U, 120U}});
+  REQUIRE(state.log.rows.rowCount == 40U);
+  REQUIRE(state.log.building.has_value());
+  REQUIRE(state.log.building.value_or(LogBuilding{}).linesChecked == 30U);
+  REQUIRE(state.log.building.value_or(LogBuilding{}).linesToCheck == 120U);
+  // A finished panel of the view before it says nothing.
+  apply(state, EngineEvent{PanelFinished{1U, PANEL_LOG, 0U}});
+  REQUIRE(state.log.building.has_value());
+
+  apply(state, EngineEvent{PanelFinished{1U, PANEL_LOG, 1U}});
+  REQUIRE(!state.log.building.has_value());
+  // Later progress, as of a stream, goes on counting, and is not building.
+  apply(state, EngineEvent{PanelProgress{1U, PANEL_LOG, 1U, 45U, 40U, 160U}});
+  REQUIRE(state.log.rows.rowCount == 45U);
+  REQUIRE(!state.log.building.has_value());
+}
+
+std::vector<Cmd> search(AppState& o_state);
+
+TEST_CASE("A layer is sent for each kind of change, and counts its panels") {
+  AppState state;
+  open(state);
+
+  // The list: both panels are above layer 1.
+  applyFilter(state);
+  apply(state, taken());
+  REQUIRE(state.views[PANEL_LOG] == 1U);
+  REQUIRE(state.views[PANEL_SEARCH] == 1U);
+
+  // The quick filter, which a level button sends as it is pressed.
+  const auto level = apply(state, ToFilters{LevelToggled{LOG_LEVEL_ERROR}});
+  const auto* const quick = posted<SetLayer>(level);
+  REQUIRE(quick != nullptr);
+  REQUIRE(quick->layer == LAYER_QUICK);
+  REQUIRE(quick->filters.size() == 1U);
+  REQUIRE(quick->filters.front().when.levels == 1U << LOG_LEVEL_ERROR);
+  REQUIRE(quick->filters.front().kind == FILTER_KIND_POSITIVE);
+  apply(state, taken());
+  REQUIRE(state.views[PANEL_LOG] == 2U);
+  REQUIRE(state.views[PANEL_SEARCH] == 2U);
+
+  // The search is the top of its panel alone.
+  search(state);
+  REQUIRE(state.views[PANEL_LOG] == 2U);
+  REQUIRE(state.views[PANEL_SEARCH] == 3U);
 }
 
 TEST_CASE("Refused filters change nothing but what is said about them") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   apply(state, EngineEvent{LoadFinished{1U}});
   applyFilter(state);
-  apply(state,
-        RequestReplied{REQUEST_ORIGIN_FILTERS, false, RequestError{1U, {}}});
+  apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, RequestError{1U, {}}});
   REQUIRE(state.run == 1U);
   REQUIRE(std::holds_alternative<FilesLoaded>(state.files.phase));
   REQUIRE(state.log.rows.rowCount == 500U);
+  REQUIRE(state.views[PANEL_LOG] == 0U);
+  REQUIRE(!state.log.building.has_value());
   REQUIRE(std::holds_alternative<FiltersRejected>(state.filters.phase));
 }
 
@@ -199,23 +279,35 @@ TEST_CASE("Refused filters change nothing but what is said about them") {
 std::vector<Cmd> search(AppState& o_state) {
   apply(o_state, ToSearch{SearchEdited{{"boom", false}}});
   const auto cmds = apply(o_state, ToSearch{SearchPressed{}});
-  apply(o_state, RequestReplied{REQUEST_ORIGIN_SEARCH, false, std::nullopt});
+  apply(o_state, RequestReplied{REQUEST_ORIGIN_SEARCH, std::nullopt});
   return cmds;
 }
 
-EngineEvent hits(const uint64_t i_run, const uint64_t i_search,
+// The search of a view of the search panel has this many hits.
+EngineEvent hits(const uint64_t i_run, const uint64_t i_view,
                  const uint64_t i_count) {
-  return {SearchProgress{i_run, i_search, 10U, 10U, i_count}};
+  return {PanelProgress{i_run, PANEL_SEARCH, i_view, i_count, 10U, 10U}};
 }
 
 TEST_CASE("A search is asked of the engine, and its news followed") {
   AppState state;
   open(state);
   const auto cmds = search(state);
-  REQUIRE(posted<StartSearch>(cmds) != nullptr);
-  REQUIRE(state.searchNumber == 1U);
+  const auto* const layer = posted<SetLayer>(cmds);
+  REQUIRE(layer != nullptr);
+  REQUIRE(layer->layer == LAYER_SEARCH);
+  // It covers what the log has when the engine takes it.
+  REQUIRE(layer->extent == LAYER_EXTENT_SHOWN);
+  REQUIRE(layer->filters.size() == 1U);
+  REQUIRE(layer->filters.front().when.line.has_value());
+  REQUIRE(layer->filters.front().when.line.value_or(TextMatch{}).pattern ==
+          "boom");
+  REQUIRE(state.views[PANEL_SEARCH] == 1U);
+  REQUIRE(state.views[PANEL_LOG] == 0U);
   apply(state, hits(1U, 1U, 2U));
   REQUIRE(state.search.results.rowCount == 2U);
+  apply(state, EngineEvent{PanelFinished{1U, PANEL_SEARCH, 1U}});
+  REQUIRE(std::holds_alternative<SearchDone>(state.search.phase));
 }
 
 TEST_CASE("What is left of an older search is dropped") {
@@ -228,40 +320,108 @@ TEST_CASE("What is left of an older search is dropped") {
   apply(state, hits(1U, 2U, 3U));
   REQUIRE(state.search.results.rowCount == 3U);
 
+  // Clearing is the empty layer, taken at once, and makes a view of its own.
   const auto cmds = apply(state, ToSearch{SearchClearPressed{}});
-  REQUIRE(posted<ClearSearch>(cmds) != nullptr);
-  REQUIRE(state.searchNumber == 3U);
+  const auto* const layer = posted<SetLayer>(cmds);
+  REQUIRE(layer != nullptr);
+  REQUIRE(layer->layer == LAYER_SEARCH);
+  REQUIRE(layer->filters.empty());
+  REQUIRE(state.views[PANEL_SEARCH] == 3U);
 }
 
-TEST_CASE("New filters or other files drop the search, and count anew") {
+TEST_CASE("New filters search again, and other files drop the search") {
   AppState state;
   open(state);
   search(state);
   apply(state, hits(1U, 1U, 2U));
+  REQUIRE(state.search.results.rowCount == 2U);
   applyFilter(state);
-  apply(state, taken(true));
-  REQUIRE(std::holds_alternative<SearchIdle>(state.search.phase));
+  const auto cmds = apply(state, taken());
+
+  // The results are gone for now, and the pattern is still there.
+  REQUIRE(cmds.empty());  // the engine redoes the search by itself
+  REQUIRE(std::holds_alternative<SearchStarting>(state.search.phase));
+  REQUIRE(state.search.pattern.pattern == "boom");
   REQUIRE(state.search.results.rowCount == 0U);
-  search(state);
-  REQUIRE(state.searchNumber == 1U);
+  REQUIRE(state.views[PANEL_SEARCH] == 2U);
+  apply(state, hits(1U, 1U, 5U));  // of the view before: left over
+  REQUIRE(state.search.results.rowCount == 0U);
+  apply(state, hits(1U, 2U, 3U));
+  REQUIRE(state.search.results.rowCount == 3U);
+
   open(state);
-  REQUIRE(state.searchNumber == 0U);
+  REQUIRE(std::holds_alternative<SearchIdle>(state.search.phase));
+  REQUIRE(state.views[PANEL_SEARCH] == 0U);
+  REQUIRE(state.views[PANEL_LOG] == 0U);
+}
+
+TEST_CASE("Filters taken with no search leave none") {
+  AppState state;
+  open(state);
+  applyFilter(state);
+  apply(state, taken());
+  REQUIRE(std::holds_alternative<SearchIdle>(state.search.phase));
+}
+
+TEST_CASE("Events of a panel go where they belong, in the view it has") {
+  AppState state;
+  open(state);
+  search(state);
+  applyFilter(state);
+  apply(state, taken());  // views: log 1, search 2
+
+  // The log's events go to the log, the search's to the search.
+  apply(state, EngineEvent{PanelProgress{1U, PANEL_SEARCH, 2U, 4U, 1U, 2U}});
+  REQUIRE(state.search.results.rowCount == 4U);
+  REQUIRE(state.log.rows.rowCount == 0U);
+  apply(state, rowsCounted(1U, 50U, 1U));
+  REQUIRE(state.log.rows.rowCount == 50U);
+  REQUIRE(state.search.results.rowCount == 4U);
+  // A view the panel has left is not heard.
+  apply(state, rowsCounted(1U, 70U, 0U));
+  REQUIRE(state.log.rows.rowCount == 50U);
+  // Each panel counts its own: the log's view 1 is the search's view 1 too.
+  apply(state, EngineEvent{PanelProgress{1U, PANEL_SEARCH, 1U, 9U, 1U, 2U}});
+  REQUIRE(state.search.results.rowCount == 4U);
+  // Errors of a panel are about its own rows.
+  apply(state, EngineEvent{PanelError{
+                   1U, PANEL_SEARCH, 2U, 0U, {base::ERROR_CODE_IO, "gone"}}});
+  REQUIRE(state.search.problems.size() == 1U);
+  REQUIRE(state.files.problems.empty());
+  apply(state, EngineEvent{PanelError{
+                   1U, PANEL_LOG, 1U, 0U, {base::ERROR_CODE_IO, "gone"}}});
+  REQUIRE(state.files.problems.size() == 1U);
+}
+
+TEST_CASE("A newer run starts the views of the panels again") {
+  AppState state;
+  open(state);
+  applyFilter(state);
+  apply(state, taken());
+  REQUIRE(state.views[PANEL_LOG] == 1U);
+
+  // News of a load the app has not asked for: it counts it.
+  apply(state, rowsCounted(2U, 7U, 0U));
+
+  REQUIRE(state.run == 2U);
+  REQUIRE(state.views[PANEL_LOG] == 0U);
+  REQUIRE(state.log.rows.rowCount == 7U);
 }
 
 TEST_CASE("A pressed result has the log look for its line") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   search(state);
   apply(state, hits(1U, 1U, 1U));
   const auto fetch =
       apply(state, ToSearch{SearchRows{RowsReported{{}, {0U, 1U}, {}}}});
-  const auto* const results = posted<FetchResults>(fetch);
+  const auto* const results = posted<FetchRows>(fetch);
   REQUIRE(results != nullptr);
+  REQUIRE(results->panel == PANEL_SEARCH);
   std::vector<Row> rows(1U);
   rows.front().id = {0U, 321U};
-  apply(state, EngineEvent{ResultsReady{1U, 1U, 0U, 1U, std::nullopt, rows,
-                                        results->ticket}});
+  apply(state, rowsOf(PANEL_SEARCH, 1U, 1U, rows, results->ticket));
 
   const auto cmds = apply(state, ToSearch{SearchResultPressed{0U}});
   const auto* const jump = posted<FetchRows>(cmds);
@@ -272,11 +432,11 @@ TEST_CASE("A pressed result has the log look for its line") {
 TEST_CASE("Copying reads what is lacking, and then fills the clipboard") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   const auto cmds = apply(state, ToLog{RowsCopyPressed{{3U, 2U}}});
   const auto* const fetch = posted<FetchCopy>(cmds);
   REQUIRE(fetch != nullptr);
-  REQUIRE(fetch->from == COPY_SOURCE_LOG);
+  REQUIRE(fetch->from == PANEL_LOG);
   REQUIRE(fetch->spans.size() == 1U);
 
   std::vector<Row> rows(2U);
@@ -293,7 +453,7 @@ TEST_CASE("Copying reads what is lacking, and then fills the clipboard") {
 TEST_CASE("Opening other files drops a copy being collected") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   apply(state, ToLog{RowsCopyPressed{{3U, 2U}}});
   open(state);
   REQUIRE(std::holds_alternative<CopyIdle>(state.copy.phase));
@@ -325,20 +485,20 @@ TEST_CASE("Bookmarks are judged by the filters the engine takes") {
   apply(state, ToFilters{LevelToggled{LOG_LEVEL_WARNING}});
   REQUIRE(!greyed(state));
   apply(state, RequestReplied{
-                   REQUEST_ORIGIN_FILTERS, false,
+                   REQUEST_ORIGIN_FILTERS,
                    RequestError{std::nullopt,
                                 {base::ERROR_CODE_INVALID_ARGUMENT, "no"}}});
   REQUIRE(!greyed(state));
 
   apply(state, ToFilters{LevelToggled{LOG_LEVEL_ERROR}});
-  apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, true, std::nullopt});
+  apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, std::nullopt});
   REQUIRE(greyed(state));
 }
 
 TEST_CASE("A pressed bookmark has the log look for its line") {
   AppState state;
   open(state);
-  apply(state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(state, rowsCounted(1U, 500U));
   apply(state, screenAtTop());
   apply(state, ToBookmarks{BookmarkAdded{infoLine(300U)}});
 
@@ -373,12 +533,11 @@ std::vector<Cmd> addColor(AppState& o_state, const std::string& i_tag) {
 
 // Holds the first rows of the log, and then of the search results.
 void holdLines(AppState& o_state, const std::vector<Row>& i_rows) {
-  apply(o_state, EngineEvent{RowCountChanged{1U, 500U}});
+  apply(o_state, rowsCounted(1U, 500U));
   const auto cmds = apply(o_state, screenAtTop());
   const auto* const fetch = posted<FetchRows>(cmds);
   REQUIRE(fetch != nullptr);
-  apply(o_state, EngineEvent{RowsReady{1U, 0U, 500U, std::nullopt, i_rows,
-                                       fetch->ticket}});
+  apply(o_state, rowsOf(PANEL_LOG, 0U, 500U, i_rows, fetch->ticket));
 }
 
 void holdResults(AppState& o_state, const std::vector<Row>& i_rows) {
@@ -386,11 +545,10 @@ void holdResults(AppState& o_state, const std::vector<Row>& i_rows) {
   apply(o_state, hits(1U, 1U, i_rows.size()));
   const auto cmds =
       apply(o_state, ToSearch{SearchRows{RowsReported{{}, {0U, 40U}, {}}}});
-  const auto* const fetch = posted<FetchResults>(cmds);
+  const auto* const fetch = posted<FetchRows>(cmds);
   REQUIRE(fetch != nullptr);
   apply(o_state,
-        EngineEvent{ResultsReady{1U, 1U, 0U, i_rows.size(), std::nullopt,
-                                 i_rows, fetch->ticket}});
+        rowsOf(PANEL_SEARCH, 1U, i_rows.size(), i_rows, fetch->ticket));
 }
 
 TEST_CASE("A color filter is never sent to the engine") {
@@ -500,8 +658,15 @@ TEST_CASE("The positive filters the engine takes mark rows from then on") {
   apply(state, ToFilters{FiltersApplyPressed{}});
   // Asked for, and not yet taken: the engine still has the filters before.
   REQUIRE(state.log.rows.marks[0].empty());
+  REQUIRE(state.marking.filters.empty());
 
-  apply(state, taken(false));
+  apply(state, taken());
+  // The log is built again, so the rows held are no more. Those that come are
+  // marked by the filters the engine has taken.
+  REQUIRE(state.marking.filters.size() == 1U);
+  apply(state,
+        rowsOf(PANEL_LOG, 1U, 500U, {infoLine(1U)}, state.log.rows.lastTicket));
+  REQUIRE(state.log.rows.marks.size() == 1U);
   REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{1U});
 }
 

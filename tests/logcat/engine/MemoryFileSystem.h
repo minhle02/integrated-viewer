@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -21,6 +22,18 @@ class MemoryFileSystem final : public ports::FileSystem {
     m_files[i_path].content = std::move(i_content);
   }
 
+  // How many reads of the file there have been since the last reset, from any
+  // thread.
+  uint64_t readCount(const std::string& i_path) const {
+    return m_files.at(i_path).reads;
+  }
+
+  void resetReadCounts() {
+    for (auto& [path, file] : m_files) {
+      file.reads = 0U;
+    }
+  }
+
   // Reads of the file fail from i_offset on.
   void failFrom(const std::string& i_path, const uint64_t i_offset) {
     m_files.at(i_path).failOffset = i_offset;
@@ -35,6 +48,9 @@ class MemoryFileSystem final : public ports::FileSystem {
     }
     auto source = std::make_unique<MemoryByteSource>(found->second.content);
     source->failFrom(found->second.failOffset);
+    // Counted in the file, which outlives the source, so that a test can read
+    // it after.
+    source->countReadsIn(&found->second.reads);
     return source;
   }
 
@@ -42,8 +58,10 @@ class MemoryFileSystem final : public ports::FileSystem {
   struct File {
     std::string content;
     uint64_t failOffset = std::numeric_limits<uint64_t>::max();
+    std::atomic<uint64_t> reads{0U};
   };
 
+  // Nodes stay where they are, so a source may count in its file.
   std::map<std::string, File> m_files;
 };
 

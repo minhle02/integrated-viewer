@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "BlockProcessor.h"
+#include "LayeredText.h"
 #include "MemoryFileSystem.h"
-#include "NoFilters.h"
 #include "RowView.h"
 
 namespace iv::logcat {
@@ -28,10 +28,8 @@ std::shared_ptr<const FilteredBlock> blockOf(const BlockSpec& i_spec) {
   for (uint32_t row = 0U; row < i_spec.rowCount; ++row) {
     text += "11-29 09:21:04.103  1  2 D Tag: message\n";
   }
-  FilterEvaluator filters = noFilters();
   return std::make_shared<const FilteredBlock>(
-      BlockProcessor::filterBlock(BlockPosition{0U, 0U, i_spec.firstLine},
-                                  std::as_bytes(std::span(text)), filters));
+      filteredBlockOf(BlockPosition{0U, 0U, i_spec.firstLine}, text));
 }
 
 // The job there must be.

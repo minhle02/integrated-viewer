@@ -14,8 +14,6 @@ namespace iv::logcat {
 struct PostRequest {
   Request request;
   RequestOrigin origin = REQUEST_ORIGIN_APP;
-  // Whether the engine starts a load if it takes it. The answer repeats this.
-  bool startsLoad = false;
 };
 // Let the user choose files.
 struct ChooseFiles {};

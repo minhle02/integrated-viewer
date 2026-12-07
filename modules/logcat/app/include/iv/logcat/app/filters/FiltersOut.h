@@ -1,6 +1,7 @@
 #pragma once
 
 #include <variant>
+#include <vector>
 
 #include "iv/logcat/core/Filter.h"
 
@@ -8,9 +9,11 @@
 
 namespace iv::logcat {
 
-// Give the engine this set, and send FiltersReplied with its answer.
+// Give the engine these filters as this layer, and send FiltersReplied with its
+// answer.
 struct FiltersSubmitted {
-  FilterSet filters;
+  Layer layer = LAYER_FILTERS;
+  std::vector<Filter> filters;
 };
 
 using FiltersOut = std::variant<FiltersSubmitted>;

@@ -7,16 +7,17 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/api/Panel.h"
 #include "iv/logcat/api/Row.h"
 #include "iv/ports/DeviceService.h"
 
 // What the engine tells the app. `run` is the number of the load an event
 // belongs to: a newer load has a higher one. Loads are numbered from 1, one for
-// each OpenFiles, CloseSession and StartStream, and each SetFilters while files
-// or a stream are open, so that the app can tell which load its request starts.
-// DeviceList belongs to no load. `search` is the number
-// of a search within its run: again, a newer one is higher, and 0 is no search
-// yet.
+// each OpenFiles, CloseSession and StartStream, so that the app can tell which
+// load its request starts. A change of filters starts no load. DeviceList
+// belongs to no load. `view` is the number of a panel's view within its run: a
+// SetLayer that changes what a panel shows gives it a new view, which is
+// higher. The first view is 0.
 
 namespace iv::logcat {
 
@@ -29,14 +30,40 @@ struct LoadProgress {
   uint64_t lineCount = 0U;  // lines loaded so far, in all files
 };
 
-struct RowCountChanged {
+// How far a panel has got: the lines it has checked of those it must, and the
+// rows that passed. Lines are counted among those that passed the layer below
+// the panel's top layer.
+struct PanelProgress {
   uint64_t run = 0U;
+  Panel panel = PANEL_LOG;
+  uint64_t view = 0U;
   uint64_t rowCount = 0U;
+  uint64_t linesChecked = 0U;
+  uint64_t linesToCheck = 0U;
+};
+
+// Everything the panel covers has been checked. A panel that follows a stream
+// says this once it has caught up, and goes on growing after.
+struct PanelFinished {
+  uint64_t run = 0U;
+  Panel panel = PANEL_LOG;
+  uint64_t view = 0U;
+};
+
+// Without a file, the panel has stopped. With one, it goes on with the others.
+struct PanelError {
+  uint64_t run = 0U;
+  Panel panel = PANEL_LOG;
+  uint64_t view = 0U;
+  std::optional<uint32_t> fileIndex;
+  base::Error error;
 };
 
 // The answer to FetchRows.
 struct RowsReady {
   uint64_t run = 0U;
+  Panel panel = PANEL_LOG;
+  uint64_t view = 0U;
   uint64_t firstRow = 0U;             // row number of rows[0]
   uint64_t rowCount = 0U;             // all rows there are
   std::optional<uint64_t> anchorRow;  // row of the line asked for, if one was
@@ -55,47 +82,12 @@ struct EngineError {
   base::Error error;
 };
 
-// How far a search has got.
-struct SearchProgress {
-  uint64_t run = 0U;
-  uint64_t search = 0U;
-  uint64_t rowsCovered = 0U;  // the rows there were when it started
-  uint64_t rowsSearched = 0U;
-  uint64_t hitCount = 0U;  // rows of the results so far
-};
-
-// Everything the search covers has been searched.
-struct SearchFinished {
-  uint64_t run = 0U;
-  uint64_t search = 0U;
-};
-
-// The answer to FetchResults.
-struct ResultsReady {
-  uint64_t run = 0U;
-  uint64_t search = 0U;
-  uint64_t firstRow = 0U;  // result number of rows[0]
-  uint64_t rowCount = 0U;  // all results there are
-  std::optional<uint64_t>
-      anchorRow;  // result of the line asked for, if one was
-  std::vector<Row> rows;
-  uint64_t ticket = 0U;  // that of the fetch answered
-};
-
 // The answer to FetchCopy: the rows of its spans, one after another. There are
 // fewer if some are not there, or could not be read.
 struct CopyReady {
   uint64_t run = 0U;
   uint64_t ticket = 0U;
   std::vector<Row> rows;
-};
-
-// Without a file, the search has stopped. With one, it goes on with the others.
-struct SearchError {
-  uint64_t run = 0U;
-  uint64_t search = 0U;
-  std::optional<uint32_t> fileIndex;
-  base::Error error;
 };
 
 // The devices there are now. It is sent when that changes.
@@ -120,9 +112,8 @@ struct StreamChanged {
   std::filesystem::path file = {};
 };
 
-using Event =
-    std::variant<LoadProgress, RowCountChanged, RowsReady, LoadFinished,
-                 EngineError, SearchProgress, SearchFinished, ResultsReady,
-                 SearchError, CopyReady, DeviceList, StreamChanged>;
+using Event = std::variant<LoadProgress, PanelProgress, PanelFinished,
+                           PanelError, RowsReady, LoadFinished, EngineError,
+                           CopyReady, DeviceList, StreamChanged>;
 
 }  // namespace iv::logcat

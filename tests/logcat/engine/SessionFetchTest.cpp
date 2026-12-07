@@ -347,7 +347,7 @@ TEST_CASE("Session reads the rows of a copy, whatever else is fetched") {
   const size_t before = answersOf(harness.events()).size();
 
   harness.fetch(FetchRows{uint64_t{0}, 1U});  // being read
-  harness.copy(FetchCopy{COPY_SOURCE_LOG, {{2U, 3U}, {20U, 2U}}, 5U});
+  harness.copy(FetchCopy{PANEL_LOG, {{2U, 3U}, {20U, 2U}}, 5U});
   harness.fetch(FetchRows{uint64_t{1}, 1U});  // would replace a fetch
   harness.fetch(FetchRows{uint64_t{7}, 1U});
   harness.runToEnd();
@@ -366,7 +366,7 @@ TEST_CASE("Session leaves out the rows of a copy that are not there") {
   SessionHarness& harness = loaded.harness();
   const uint64_t count = rowsOf(loaded.data()).size();
 
-  harness.copy(FetchCopy{COPY_SOURCE_LOG, {{count - 2U, 5U}}, 1U});
+  harness.copy(FetchCopy{PANEL_LOG, {{count - 2U, 5U}}, 1U});
   harness.runToEnd();
 
   const std::vector<CopyReady> copies = copiesOf(harness.events());

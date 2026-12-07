@@ -31,8 +31,10 @@ class LogLineParser {
    * @return The parsed fields, or `std::nullopt` if the line does not match,
    *         such as `--------- beginning of main`.
    *
-   * @warning `time`, `tag` and `message` are views into `i_line`. They are
-   *          valid only while the text behind `i_line` is alive and unchanged.
+   * `text` is the whole line, without a trailing `'\r'`.
+   *
+   * @warning `time`, `tag`, `message` and `text` are views into `i_line`. They
+   * are valid only while the text behind `i_line` is alive and unchanged.
    */
   static std::optional<LogLine> parse(const std::string_view i_line);
 };

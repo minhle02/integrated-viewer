@@ -29,9 +29,7 @@ void LogcatEffects::run(const Cmd& i_cmd,
             if (!posted) {
               error = std::move(posted.error());
             }
-            i_dispatch.send(RequestReplied{
-                i_post.origin, i_post.startsLoad && posted.has_value(),
-                std::move(error)});
+            i_dispatch.send(RequestReplied{i_post.origin, std::move(error)});
           },
           [this](const SetClipboard& i_clipboard) {
             m_host.setClipboard(i_clipboard.text);

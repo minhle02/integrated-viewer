@@ -42,9 +42,6 @@ class RowView {
 
   uint64_t rowCount() const;
 
-  // Every block added, by file and then in file order.
-  std::vector<std::shared_ptr<const FilteredBlock>> blocks() const;
-
   // It replaces a fetch that is still waiting.
   void fetch(const FetchRows& i_request);
 

@@ -13,12 +13,12 @@
 #include "EventOutbox.h"
 #include "Handler.h"
 #include "IngestThread.h"
+#include "LayerSet.h"
 #include "LiveInput.h"
 #include "Looper.h"
 #include "Message.h"
 #include "Run.h"
 #include "iv/logcat/api/Event.h"
-#include "iv/logcat/core/Filter.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
 
@@ -59,7 +59,7 @@ class Session final : public Handler {
   void handleRequest(Request i_request);
 
   // Replaces the current run with a load of what is open, which may be
-  // nothing, through the current filters.
+  // nothing, through the current layers. The search does not go on to it.
   void reload();
 
   void startStream(const std::string& i_serial);
@@ -84,15 +84,13 @@ class Session final : public Handler {
   EventOutbox m_outbox;
   uint64_t m_runNumber = 0U;
   std::vector<std::filesystem::path> m_paths;  // what is open
-  // Shared with the tasks of a run, which compile their copies from it.
-  std::shared_ptr<const FilterSet> m_filters;
+  // Kept across runs, and shared with the tasks of a run, which compile their
+  // copies from it.
+  std::shared_ptr<const LayerSet> m_layers;
   std::shared_ptr<Run> m_run;  // never null
 
   uint64_t m_captureNumber = 0U;
   std::optional<Capture> m_capture;
-  // A stream was asked for and is what is shown, even if it could not begin. A
-  // change of filters then starts a load, which the app counts on.
-  bool m_streamed = false;
   // Threads of captures no longer shown, until each says it has ended.
   std::vector<std::unique_ptr<IngestThread>> m_ending;
   std::unique_ptr<DeviceFeed> m_deviceFeed;  // while the devices are watched

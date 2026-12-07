@@ -37,7 +37,7 @@ struct RowsArrived {
 struct RowsMarked {
   std::vector<std::vector<FilterId>> marks;
 };
-// New filters: the same files are being read again.
+// New filters: the engine builds the log again from the same lines.
 struct RowsReload {};
 // Go to this line, or to the next one there is.
 struct RowsReveal {

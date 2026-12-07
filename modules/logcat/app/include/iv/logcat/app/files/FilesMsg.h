@@ -41,8 +41,6 @@ struct FilesOpenPressed {};
 struct FilesCancelPressed {};
 // Close what is open.
 struct FilesClosePressed {};
-// What is open is being read again, as new filters make the engine do.
-struct FilesReloading {};
 // A stream takes the place of what is open.
 struct FilesReplaced {};
 
@@ -61,6 +59,6 @@ using FilesMsg =
     std::variant<FilesBrowsePressed, FilesChosen, FilesArrangePressed,
                  FilesMoved, FilesRemoved, FilesOpenPressed, FilesCancelPressed,
                  FilesClosePressed, FilesProgressed, FilesFinished,
-                 FilesErrored, FilesReloading, FilesReplaced>;
+                 FilesErrored, FilesReplaced>;
 
 }  // namespace iv::logcat

@@ -31,8 +31,8 @@ class FilterMarker {
   std::vector<FilterId> matching(const LogLine& i_line);
 
  private:
-  // The fields a pattern can be on: pid, tid, tag and message.
-  static constexpr size_t FIELD_COUNT = 4U;
+  // The fields a pattern can be on: pid, tid, tag, message and the whole line.
+  static constexpr size_t FIELD_COUNT = 5U;
   template <class Value>
   using PerField = std::array<Value, FIELD_COUNT>;
 

@@ -162,8 +162,32 @@ classDiagram
     class Run {
         +start() void
         +detach() void
+        +setLayer(LayerSet) void
         +fetch(FetchRows) void
+        +copy(FetchCopy) void
         +on(WorkerResult) void
+    }
+    class LayerSet {
+        <<struct>>
+        +filters array~vector~Filter~~
+        +versions array~uint64_t~
+        +limits array~optional~uint64_t~~
+    }
+    class LayeredBlock {
+        <<struct>>
+        +position BlockPosition
+        +byteCount uint64_t
+        +lines LineIndex
+        +passed array~BlockBits~
+        +versions array~uint64_t~
+    }
+    class PanelState {
+        <<struct>>
+        +view uint64_t
+        +rows RowView
+        +added size_t
+        +linesChecked uint64_t
+        +linesToCheck uint64_t
     }
     class EventSink {
         <<interface>>
@@ -180,6 +204,9 @@ classDiagram
         +BlockReader(ByteSource, blockSize)
         +next(buffer) expected~Block~
     }
+    class BlockRereader {
+        +read(LayeredBlock, bytes) expected~void~
+    }
     class RowReader {
         +read(locations) RowBatch
     }
@@ -191,7 +218,8 @@ classDiagram
         +done(RowReader) void
     }
     class BlockProcessor {
-        +filterBlock(BlockPosition, bytes, FilterEvaluator) FilteredBlock$
+        +index(BlockPosition, bytes) LayeredBlock$
+        +evaluate(LayeredBlock, bytes, from, rules) LayeredBlock$
         +readRows(ByteSource, FilteredBlock, lines) expected~vector~$
     }
     class RowMap {
@@ -205,7 +233,7 @@ classDiagram
         +position BlockPosition
         +byteCount uint64_t
         +lines LineIndex
-        +visibleBits vector~uint64_t~
+        +visible BlockBits
     }
     class Ports {
         <<struct>>
@@ -222,22 +250,19 @@ classDiagram
         OpenFiles
         FetchRows
         CloseSession
-        SetFilters
-        StartSearch
-        ClearSearch
-        FetchResults
+        SetLayer
+        FetchCopy
     }
     class Event {
         <<variant>>
         LoadProgress
-        RowCountChanged
+        PanelProgress
+        PanelFinished
+        PanelError
         RowsReady
         LoadFinished
         EngineError
-        SearchProgress
-        SearchFinished
-        ResultsReady
-        SearchError
+        CopyReady
     }
 
     InputManager ..> Looper : posts to
@@ -248,30 +273,32 @@ classDiagram
     Handler <|.. Session
     Session *-- Run : current one, shared with its tasks
     Session *-- EventOutbox
+    Session *-- LayerSet : kept across runs
     Session --> Ports : borrows
     EventSink <|.. EventOutbox
     Run --> EventSink : publishes to
     EventSink ..> Event
-    Run *-- RowView
-    Run *-- Search : never null, shared with its tasks
-    Search *-- RowView : of the results
-    Search ..> SearchReader : lends to read tasks
-    Search ..> BlockProcessor : match tasks use
-    Search --> EventSink : publishes to
+    Run o-- LayeredBlock : committed, in order
+    Run --> LayerSet : the newest
+    Run *-- PanelState : one for the log, one for the search
+    PanelState *-- RowView
     RowView *-- RowMap
     RowView o-- RowReader : lends in a job
     Run ..> FileSetReader : lends to read tasks
+    Run ..> BlockRereader : lends to recheck read tasks
     Run ..> RowReader : lends to row tasks
-    Run ..> BlockProcessor : parse tasks use
+    Run ..> BlockProcessor : parse and recheck tasks use
     FileSetReader *-- BlockReader
     RowReader ..> BlockProcessor
-    RowReader *-- FilterEvaluator
     RowMap o-- FilteredBlock : shared, immutable
-    BlockProcessor ..> FilteredBlock : creates
+    BlockProcessor ..> LayeredBlock : creates
+    LayeredBlock ..> FilteredBlock : a panel takes the bits of its top layer
 ```
 
 - The diagram shows what is built. The tasks and their results are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md).
-- Planned: the requests `StartStream`, `StopStream` and `SaveStream`, the events `DeviceList`, `StreamState` and `SaveDone`, and the ports `SpoolStore` and `DeviceService`.
+- There is one `Run`, and no search object: a search is the third layer of the run, and its results are the rows of the second panel (4.5).
+- A `RowReader` only reads rows. It does not find filters: colors belong to the app.
+- Planned: the requests `SaveStream`, the events `SaveDone`, and the port `SpoolStore`.
 
 ### 2.2 Core and shared data
 
@@ -293,6 +320,7 @@ classDiagram
         +levelText string_view
         +tag string_view
         +message string_view
+        +text string_view
     }
     class LineIndex {
         +feed(span chunk) void
@@ -332,6 +360,13 @@ classDiagram
         +tid optional~TextMatch~
         +tag optional~TextMatch~
         +message optional~TextMatch~
+        +line optional~TextMatch~
+    }
+    class Layer {
+        <<enum>>
+        LAYER_FILTERS
+        LAYER_QUICK
+        LAYER_SEARCH
     }
     class TextMatch {
         <<struct>>
@@ -344,9 +379,12 @@ classDiagram
         +findAll(string_view, found) void
     }
     class FilterEvaluator {
-        +create(FilterSet) expected~FilterEvaluator~$
+        +create(span~Filter~) expected~FilterEvaluator~$
         +isVisible(LogLine) bool
-        +matchingFilters(LogLine) vector~FilterId~
+    }
+    class FilterMarker {
+        +create(span~Filter~) expected~FilterMarker~$
+        +matching(LogLine) vector~FilterId~
     }
     class LineId {
         <<struct>>
@@ -373,7 +411,6 @@ classDiagram
         +message TextRange
         +level LogLevel
         +lineNumber uint64_t
-        +matchingFilters vector~FilterId~
     }
 
     LogLineParser ..> LogLine : returns
@@ -381,8 +418,10 @@ classDiagram
     FilterSet *-- Filter
     Filter *-- Predicate
     Predicate *-- TextMatch
-    FilterEvaluator ..> FilterSet : compiled from
+    FilterEvaluator ..> Filter : compiled from the filters of a layer
     FilterEvaluator *-- TextMatcher
+    FilterMarker ..> Filter : compiled from
+    FilterMarker *-- TextMatcher
     Row *-- LineId
     Row *-- TextRange
     RowText ..> Row : slices
@@ -390,12 +429,11 @@ classDiagram
 
 - `LogLine` holds views into the block being read. `Row` leaves the engine, so it owns a copy of the line, without its line ending.
 - A `Row` says where each field is as positions, not views, since views into its own line would break when it is copied. A position found by searching the line can be compared with them directly.
-- `FilterEvaluator` compiles each regex when it is created. A search needs only a `TextMatcher` of its one pattern.
-- A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so parsing and search tasks cannot share one: each read buffer carries its own `FilterEvaluator` or `TextMatcher`.
+- `FilterEvaluator` compiles the filters of **one layer**, each regex when it is created. The search is a layer of one positive filter with a pattern on `Predicate::line`, the whole line as written, which `LogLine::text` holds.
+- A `TextMatcher` holds several patterns compiled together, so a field is searched once for all of them. **Only one thread may use it at a time**, so tasks cannot share one: each read buffer carries its own `FilterEvaluator` for each layer, with the version of the layer it was compiled from.
 - `LevelMask` has one bit per `LogLevel`.
-- A line is visible if it parses and the filters show it.
-- `isVisible` and `matchingFilters` are separate questions: a line shown may match nothing, and a hidden one may match a color filter.
-- Colors belong to the UI: `Row::matchingFilters` lists every color and positive filter that matches, and the UI picks one.
+- A line passes a layer if it parses and the layer's filters let it through, and it passes every layer below. An empty layer lets every line through.
+- `FilterMarker` says which of its filters match a line, in their order, whatever their kind. It is used by the app, never by the engine: the engine never sees a color filter, and `Row` carries no list of matching filters.
 
 ### 2.3 Ports and implementations
 
@@ -506,8 +544,8 @@ sequenceDiagram
     M->>IM: create (looper)
     M->>S: start the looper thread
     M->>A: construct Runtime (input, session)
-    A->>IM: SetFilters (the initial filter set)
-    IM->>S: SetFilters, stored for the next run
+    A->>IM: SetLayer (layer 1, the initial filters)
+    IM->>S: SetLayer, kept for the next run
     S-->>A: DeviceList (empty or an error if adb is missing)
     loop every frame that has something to do
         M->>W: frame(draw)
@@ -536,7 +574,7 @@ sequenceDiagram
     A->>IM: OpenFiles (ordered paths)
     IM->>S: OpenFiles
     S->>S: detach the old run, create a new one
-    S-->>A: RowCountChanged (0)
+    S-->>A: PanelProgress (log, 0 rows)
     loop until everything is read and added
         S->>W: read the next block
         W->>P: read 1 MB
@@ -545,9 +583,9 @@ sequenceDiagram
         S->>W: parse this block
         W-->>S: BlockParsed
         S->>S: add blocks in number order
-        S-->>A: RowCountChanged, LoadProgress
+        S-->>A: LoadProgress, PanelProgress (log)
     end
-    S-->>A: LoadFinished
+    S-->>A: LoadFinished, PanelFinished (log)
     A->>IM: FetchRows (the visible window)
     IM->>S: FetchRows
     S-->>A: RowsReady
@@ -558,7 +596,7 @@ Several blocks are parsed at once while the next one is read. The first `FetchRo
 
 ### 3.3 Apply a filter change
 
-Adding, editing, enabling or disabling a positive, negative or quick filter.
+Adding, editing, enabling or disabling a positive, negative or quick filter. The list is layer 1 and the quick filter is layer 2.
 
 ```mermaid
 sequenceDiagram
@@ -568,22 +606,33 @@ sequenceDiagram
     participant IM as InputManager
     participant S as Session
     participant W as Thread pool
+    participant P as Ports
 
     U->>UI: edit a filter, press Apply or Enter
-    UI->>A: FiltersApplied
-    A->>IM: SetFilters (the whole set)
+    UI->>A: FiltersApplyPressed
+    A->>IM: SetLayer (the layer, its filters)
     alt invalid, such as a bad regex
         IM-->>A: error
         A-->>UI: show it, keep the current results
     else valid
-        IM->>S: SetFilters
-        S->>S: detach the old run, create one with the new filter
-        S-->>A: RowCountChanged (0, new run)
-        S->>W: read from the first byte of the first file
-        W-->>S: late result of the old run
-        S->>S: the old run takes it, nothing leaves
-        W-->>S: BlockParsed
-        S-->>A: RowCountChanged (new run)
+        IM->>S: SetLayer
+        A->>A: views of the panels above the layer + 1, RowsReload, building
+        S->>S: layer version + 1, new panels (view + 1), every block is stale
+        S-->>A: PanelProgress (log, 0 rows), PanelProgress (search)
+        loop each stale block, in order
+            alt no line passed the layer below
+                S->>S: bits are known, nothing is read
+            else
+                S->>W: read the block again
+                W->>P: read
+                P-->>W: bytes
+                W->>W: evaluate the stale layers, on the lines that passed below
+                W-->>S: BlockRechecked
+            end
+            S->>S: each panel takes the block, in order
+            S-->>A: PanelProgress
+        end
+        S-->>A: PanelFinished (log), PanelFinished (search)
         A->>IM: FetchRows (anchored on the line in view)
         IM->>S: FetchRows
         S-->>A: RowsReady
@@ -591,7 +640,9 @@ sequenceDiagram
     end
 ```
 
-`Session` does not wait for the old tasks. A detached run's events and further tasks are dropped. During streaming, the new run reads the spool from its start and then continues with new data.
+- No new run starts. A load or a stream goes on, and blocks that arrive meanwhile are evaluated with the layers there are. One parsed with older layers is checked again like any stale block.
+- A result of a check whose layers were replaced meanwhile is dropped. The scan of the newer layers comes to the block again.
+- A panel that shows the layer or a layer above it starts again, so a change of layer 2 makes a new view of the log and of the search, and a change of layer 3 only of the search. Events of an earlier view are dropped, by the engine and by the app.
 
 ### 3.4 Change a color or reorder filters
 
@@ -601,13 +652,14 @@ sequenceDiagram
     participant UI
     participant A as App
 
-    U->>UI: change a color, the order, or switch a color filter off
-    UI->>A: StylesChanged
+    U->>UI: change a color, the order, or any color filter
+    UI->>A: FilterChanged
+    A->>A: mark the rows held again
     A-->>UI: updated Model, same rows
-    Note over UI: each row lists the filters that match it, so the UI picks again
+    Note over UI: each held row has the ids of the filters that match it, so the UI picks again
 ```
 
-The engine is not told. Each row's color is the first color filter in `matchingFilters`, by the user's order, or else the first positive one. A change to what a color filter matches is sent with `SetFilters`, which loads again (3.3).
+The engine is not told. The app finds which color and positive filters match each row it holds, with a `FilterMarker` made in its update functions. A row's color is the first color filter that matches, by the user's order, or else the first positive one.
 
 ### 3.5 Scroll, drag the scrollbar or go to a line
 
@@ -650,33 +702,33 @@ sequenceDiagram
     participant P as Ports
 
     U->>UI: type a pattern, press Enter
-    UI->>A: SearchStarted
-    A->>IM: StartSearch (pattern)
+    UI->>A: SearchPressed
+    A->>IM: SetLayer (layer 3, the pattern, the lines shown)
     alt invalid or empty pattern
         IM-->>A: error, the earlier search stays
     else valid
-        IM->>S: StartSearch
-        S->>S: detach the earlier search, copy the list of blocks
-        S-->>A: SearchProgress (rows covered, 0 searched)
-        loop each copied block that has rows
+        IM->>S: SetLayer
+        S->>S: limit = blocks the log has taken, new search panel (view + 1)
+        S-->>A: PanelProgress (search, 0 rows)
+        loop each block before the limit that has rows
             S->>W: read it again
             W->>P: read
             P-->>W: bytes
-            S->>W: match
-            W->>W: BlockProcessor searchBlock
-            W-->>S: BlockSearched
-            S-->>A: SearchProgress (rows searched, hits)
+            W->>W: evaluate layer 3
+            W-->>S: BlockRechecked
+            S-->>A: PanelProgress (search: lines checked, hits)
         end
-        S-->>A: SearchFinished
-        A->>IM: FetchResults (first, count)
-        IM->>S: FetchResults
-        S-->>A: ResultsReady
+        S-->>A: PanelFinished (search), at the limit
+        A->>IM: FetchRows (search, first, count)
+        IM->>S: FetchRows
+        S-->>A: RowsReady (search)
         A-->>UI: results panel
     end
 ```
 
-- Blocks that finish loading after Enter was pressed are not part of this search.
-- `FetchResults` can be sent at any time, also while searching.
+- The search is a snapshot. Blocks that finish loading after Enter was pressed are not part of it, and the panel finishes at its limit while the load goes on. Pressing Enter again gives a new limit and a new view.
+- A change of filters keeps the limit: the search is run again over the same blocks, under the new filters.
+- `FetchRows` of the search panel can be sent at any time, also while searching.
 
 ### 3.7 Click a search result
 
@@ -730,7 +782,7 @@ sequenceDiagram
         I-->>S: CaptureGrew (size)
         S->>W: read and filter the new block
         W-->>S: FilteredBlock
-        S-->>A: RowCountChanged (only the newest is kept)
+        S-->>A: PanelProgress (only the newest is kept)
         opt following the newest line
             A->>IM: FetchRows (last rows)
             IM->>S: FetchRows
@@ -758,7 +810,7 @@ sequenceDiagram
     UI->>A: Paused
     A->>A: following = false
     Note over S: capture and filtering continue
-    S-->>A: RowCountChanged
+    S-->>A: PanelProgress
     A-->>UI: scrollbar updates, rows stay still
     U->>UI: Resume
     UI->>A: Resumed
@@ -867,7 +919,7 @@ sequenceDiagram
         A->>IM: CloseSession
         IM->>S: CloseSession
         S->>S: detach the run, switch to an empty one
-        S-->>A: RowCountChanged (0)
+        S-->>A: PanelProgress (log, 0 rows)
     else quit
         U->>M: close the window
         M->>T: shutdown (quit the looper, join)
@@ -886,28 +938,28 @@ The app posts requests to `InputManager` and drains events from `Session`. No ca
 
 | Request | Events back |
 |---|---|
-| `OpenFiles` (ordered paths) | `RowCountChanged`, `LoadProgress`, `LoadFinished` |
-| `FetchRows` (first row or line, count, ticket) | `RowsReady`, with the same ticket |
-| `FetchCopy` (log or results, stretches of rows, ticket) | `CopyReady`, with the rows in order. A `FetchRows` does not replace it |
-| `CloseSession` | `RowCountChanged` (0) |
-| `SetFilters` (a filter set) | as for `OpenFiles`, if files or a stream are open |
+| `OpenFiles` (ordered paths) | `PanelProgress`, `LoadProgress`, `LoadFinished`, `PanelFinished` |
+| `FetchRows` (panel, first row or line, count, ticket) | `RowsReady`, with the same ticket, panel and view |
+| `FetchCopy` (panel, stretches of rows, ticket) | `CopyReady`, with the rows in order. A `FetchRows` does not replace it |
+| `CloseSession` | `PanelProgress` (0) |
+| `SetLayer` (layer, filters, extent) | `PanelProgress` and `PanelFinished` of each panel that starts again, with a new view. No new load |
 | `StartStream` (serial) | `StreamChanged`, then as for `OpenFiles` while the stream lasts |
 | `StopStream` | `StreamChanged`, `LoadFinished` once all is read |
 | `RetryDevices` | `DeviceList`, which also comes by itself when the devices change |
-| any of them, on failure | `EngineError` |
+| any of them, on failure | `EngineError`, or `PanelError` for a panel |
 
-- `InputManager` rejects what is wrong in itself: an empty file list, a fetch of no rows or more than 10,000, and a filter set with an invalid pattern, a repeated ID or an enabled filter without conditions. The error names the filter. A rejected set leaves the current load running.
-- Nothing is replaced while it waits in the queue. Of several fetches, `Run` keeps the newest.
+- `InputManager` rejects what is wrong in itself: an empty file list, a fetch of no rows or more than 10,000, a panel or layer there is not, and a layer with a color filter, an invalid pattern, a repeated ID, an enabled filter without conditions or an empty search pattern. The error names the filter, for layer 1. A rejected layer leaves everything as it is.
+- Nothing is replaced while it waits in the queue. Of several fetches of a panel, `Run` keeps the newest.
 - `OpenFiles` carries files already in time order, oldest first. The engine never sorts.
 - `FetchRows` says where to start, as a row number or a line, and how many rows. A start past the end gives the last page, because the row count changes during loading. The full rules are in [features/session-engine/DESIGN.md](features/session-engine/DESIGN.md), section 5.3.
 - Events carry copies, never references into engine memory.
-- Every load has a run number, counted from 1: one load for each `OpenFiles`, `CloseSession` and `StartStream`, and each `SetFilters` while files or a stream are open. The app counts the same, and ignores events of an older load.
-- Of `LoadProgress` and `RowCountChanged`, only the newest uncollected one is kept. The app is woken when an event arrives in an empty outbox.
-- An `EngineError` without a file means the load has stopped.
+- Every load has a run number, counted from 1: one load for each `OpenFiles`, `CloseSession` and `StartStream`. A change of layers starts none. The app counts the same, and ignores events of an older load.
+- Every panel has a view number within its run, from 0. Each `SetLayer` the engine takes adds 1 to the view of each panel whose top layer is at or above the layer, also with nothing open. The app counts them the same, and ignores events of an earlier view. A new run starts the views again.
+- Of `LoadProgress` and `PanelProgress` (of each panel), only the newest uncollected one is kept. The app is woken when an event arrives in an empty outbox.
+- An `EngineError` without a file means the load has stopped. A `PanelError` without a file means a panel's checking has stopped.
 
-- `SetFilters` starts a new run over the open files. With nothing open the filters are only kept. `Session` holds the latest set, and every load uses it, also after a close. The engine never stores filters.
-- `StartSearch`, `ClearSearch` and `FetchResults` act on the current run (4.5). `FetchResults` is separate from `FetchRows`, so each view has its own waiting request. `InputManager` rejects an empty or invalid pattern.
-- Search events carry the run number and the search number within it. A search error is a `SearchError`, so it cannot be taken for a failed load.
+- `SetLayer` sets the filters of one layer. `Session` holds the layers, and every load uses them, also after a close, except the search layer, which an open empties. The app sends `LAYER_EXTENT_ALL` for layers 1 and 2. The search sends `LAYER_EXTENT_SHOWN`, which the engine turns into a **limit**: the number of blocks the log panel has taken, counted from the first of the run. It does this itself, since the app's counts always trail the engine's. Lines of a block at or after a layer's limit fail it, and are never evaluated. An empty layer has no limit.
+- `FetchRows` and `FetchCopy` say which panel they are for, so each panel has its own waiting request.
 
 Planned:
 
@@ -920,7 +972,7 @@ The detail is in [features/session-engine/DESIGN.md](features/session-engine/DES
 - **Files are read with `read()` in 1 MB blocks**, not memory-mapped. An unfinished last line is carried into the next block, so a block ends on a line boundary. A line longer than a block is still read whole.
 - **One block is read at a time, in file order, and each block is parsed by one worker.** Blocks are added in the order they were read, so rows are only ever appended.
 - A session is an ordered list of **segments** (files). `LineId` is `(segment, line within segment)`, and rows are ordered by segment, then line.
-- Each block produces one `FilteredBlock`, which never changes once it is added. `RowMap` holds them as `std::shared_ptr<const FilteredBlock>`, and a row read keeps the ones it needs alive.
+- Each block produces one `LayeredBlock`, which never changes once it is committed: its line index, and for each layer the bits of the lines that pass it and every layer below. A panel keeps a `FilteredBlock` of it, which shares the bits of its top layer. `RowMap` holds them as `std::shared_ptr<const FilteredBlock>`, and a row read keeps the ones it needs alive.
 - The log text itself is never kept in memory.
 - `LineIndex` is built per block and stores the offset of every 64th line. Reaching a line means reading from the nearest one and skipping at most 63 lines. `locate` returns where that group starts and ends, so it can be read in one call.
 
@@ -931,26 +983,29 @@ The detail is in [features/session-engine/DESIGN.md](features/session-engine/DES
 - A line that does not parse is ignored without a warning, including `--------- beginning of main` and damaged lines.
 - Lines are never sorted by time, since the year is often missing. The order is segment order, then line order.
 
-### 4.4 Filtering
+### 4.4 Layers
 
-The rules are in INTENT.md, section 5.2.
+The rules are in INTENT.md, section 5.2, and in docs/upgrade/INTENT.md, section 5.
 
-- Visibility is computed once per line during the load and stored as one bit.
-- Which filters match a row is found only when the row is read for a fetch, not during the load. `RowReader` compiles its own `FilterEvaluator` at its first read, since a run's filters never change.
-- A filter that is one pattern, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check the level first, then search PID, TID, tag and message in that order, stopping at the first that fails.
+- There are three layers: the filter list, the quick filter and the search. Each block keeps one bitset per layer, `passed[k]`, of the lines that pass layers 1 to k + 1. **An empty layer shares the bitset below it**, so it costs no memory. A line that does not parse passes none.
+- A layer is evaluated only on the lines that passed the layer below. Evaluating is parsing the line and asking the layer's `FilterEvaluator`.
+- `LayerSet` holds the filters of every layer, a version for each, and each layer's limit. It never changes: a `SetLayer` makes a new one, with the layer's version one higher. A block records the versions it was evaluated with, so a block is **stale** from the lowest layer whose version is not the newest.
+- `ParseTask` evaluates all three layers, with the `LayerSet` there was when it was posted. A block that comes back stale is rechecked like any other.
+- A filter that is one pattern, and nothing else, only has to answer "does any match?". Negative ones are searched together, and positive ones together. Filters with more conditions check the level first, then search PID, TID, tag and message in that order, stopping at the first that fails. The search layer's pattern is on the whole line.
 - A condition on a field the line leaves empty does not match. A filter without any condition matches every line.
 - Disabled filters take no part, and their patterns are not checked. A repeated ID is rejected, also among disabled filters.
 
-### 4.5 Search
+### 4.5 Panels and rechecks
 
-- A search is one regular expression, matched against each shown line as written, without its line ending. A line is not parsed again.
-- `Search` works as `Run` does: **one block is read at a time, several are matched at once, and they are added to the results in order.** The reading and matching are tasks of the same priorities as loading, so the two slow each other down.
-- Blocks without rows are not read. The others are read again, since text is not kept.
-- Results are blocks like the log's, whose bits mark the lines found. They **share the line index** of the log's block, so a search costs about one bit per line. A second `RowView` serves them, with its own waiting fetch.
-- A search covers the blocks there were when it started. Results are only appended, so a result's number never changes.
-- A file that cannot be read is reported once with `SearchError`, and its remaining blocks count as searched without hits.
-- A search has a number within its run. A new search or `ClearSearch` detaches the earlier one. A new filter or file list replaces the run, and its search with it.
-- A failed load can still be searched.
+- A **panel** is a list of rows over one layer's bits: the log is layer 2, the search is layer 3. `Run` has one `PanelState` of each. It takes the committed blocks in order, and only those that are current for its top layer. Each block it takes is a `FilteredBlock` that shares the block's bits. A panel starts again, empty and with a higher view, when a layer it shows changes.
+- A new `LayerSet` makes every committed block stale from the lowest layer that changed. **Stale blocks are read again, one at a time and in order, and evaluated by tasks, several at once.** Only the layers a block is stale for are evaluated, and only on lines set in the layer below. The reading and evaluating are tasks of the same priorities as loading, so the two slow each other down.
+- **A block with no line left by the layer below is never read.** Nor is one whose stale layers are empty or do not cover it: the bits they share or lack are known without the text. A change of the quick filter therefore reads only blocks that have lines passing the filter list.
+- A result of a recheck made with layers that are no longer the newest is dropped. A `SetLayer` starts the scan from the first block again.
+- A load goes on while blocks are rechecked, and so does a stream. The limit of a layer counts blocks, not lines, because a block's first line number is not known while blocks are parsed out of order, and a limit always falls between blocks.
+- **A search is a snapshot.** Its limit is the number of blocks the log panel has taken when the engine takes the request. Blocks at or after it are never evaluated for layer 3, and the search panel finishes when it reaches it, while the load goes on. A change of a lower layer keeps the limit, so the search is run again over the same lines. Pressing Enter again sends a new `SetLayer`: a new limit, a new view.
+- A panel says it has finished once nothing more can come: it has reached its limit, or it has taken every block and the load is over. A stream has no end, so its panel says so once it has caught up with the stream as it was, and goes on taking blocks after.
+- A file that cannot be read again is reported once for each file with `PanelError`, and its remaining blocks count as checked without rows. A check that cannot be done at all, such as one whose filters do not compile, stops the rechecks with a `PanelError` without a file, until the next `SetLayer`.
+- A failed load can still be checked again, and its rows fetched.
 
 ### 4.6 Reading rows
 
@@ -973,11 +1028,12 @@ Everything before the read is in memory.
 |---|---|---|
 | UI | 1, the app's own | runs the app loop, only posts requests and drains events |
 | Session (`LooperThread`) | 1 per engine | handles requests and worker results, one at a time. Sole owner of a run's state |
-| Pool | 4 by default, shared between engines | one block read, parsing, row reads, search. Later saving |
+| Pool | 4 by default, shared between engines | one block read, parsing, rereads and rechecks, row reads. Later saving |
 | `IngestThread` | 1 per stream | reads the device's log, appends it to the temporary file, reports the new size |
 | Devices (`AdbDeviceService`) | 1, once devices are watched | follows the list of devices |
 
 - **A replaced run is not stopped but detached:** its events and further tasks go to objects that drop them. Work already queued or running finishes and is wasted, at most one block per read buffer.
+- A panel that starts again is not stopped either: the row reads it had under way finish, and their results are dropped, since they carry the view they were asked in.
 - Tasks never wait for each other, so the pool cannot deadlock.
 - The only locked objects are the looper's queue, the pool's queues and the event outbox.
 - Tasks keep their engine's `Looper` alive, so closing one engine is safe while the pool runs on.
@@ -1353,9 +1409,10 @@ modules/logcat/engine/
 | `ThreadedEngine` | the engine's front door: owns the looper, session, input and thread, and starts and stops the thread | exists |
 | `Ports.h`, `EngineSettings.h` | what the engine needs from outside, and its sizes | exists, grows |
 | `BlockReader` | reads a source in blocks ending on line boundaries | exists |
-| `BlockProcessor`, `FilteredBlock.h` | work on one block, and its result | exists |
+| `BlockProcessor`, `FilteredBlock.h`, `LayeredBlock` | work on one block (indexing it, evaluating its layers), what a panel keeps of it, and what a run keeps | exists |
+| `LayerSet` | the filters, versions and limits of the layers | exists |
 | `RowMap` | maps row numbers to lines and back, across files | exists |
-| `ReadBuffer.h` | a read buffer with its filters | exists |
+| `ReadBuffer.h` | a read buffer with one compiled evaluator for each layer | exists |
 | `Message.h`, `Handler.h` | what a looper carries, and what receives it | exists |
 | `Looper`, `LooperThread` | the message queue and its loop, and a thread running it. Internal to the engine | exists |
 | `InputManager` | accepts requests. Internal to the engine | exists |
@@ -1364,10 +1421,10 @@ modules/logcat/engine/
 | `EventSink.h`, `EventOutbox` | where events go, and what holds them for the app | exists |
 | `NullEventSink.h`, `NullExecutor.h` | what a replaced run is switched to | exists |
 | `Session` | handles messages, replaces runs and holds the capture | exists |
-| `Run`, `WorkerResult.h`, `RunTasks` | one load, its tasks and their results | exists |
-| `RowReader` | reads the rows chosen for a fetch, and finds the filters that match them | exists |
+| `Run`, `PanelState`, `WorkerResult.h`, `RunTasks` | one load, its two panels and the rechecks of blocks, with their tasks and results | exists |
+| `RowReader` | reads the rows chosen for a fetch | exists |
 | `RowView` | a list of rows and the fetches made of it: chooses what to read next | exists |
-| `Search`, `SearchReader` | one search and its results, and reading blocks again for it | exists |
+| `BlockRereader` | reads blocks of a load again, to evaluate layers on them | exists |
 | **`modules/bridge/local`** | where an engine runs | |
 | `LocalBridge` | gives the app a `ThreadedEngine` in its own process, as an `Engine`. Only `apps/` use it | exists |
 | **`modules/logcat/app`** | Elm layer, no ImGui, one folder per feature | |

@@ -1,7 +1,7 @@
 #pragma once
 
-// What the tasks of runs and searches share. Tasks run on worker threads, so
-// they never call into their owner: they only carry it back with their result.
+// What the tasks of a run share. Tasks run on worker threads, so they never
+// call into their owner: they only carry it back with their result.
 
 #include <exception>
 #include <memory>
@@ -46,15 +46,18 @@ class EngineTask : public ports::Task {
   std::shared_ptr<Owner> m_owner;
 };
 
-// Reads the rows of a fetch, ahead of any load or search.
-template <class Owner, class Failure>
-class RowTask final : public EngineTask<Owner, Failure> {
+// Reads the rows of a fetch, ahead of any load or recheck.
+class RowTask final : public EngineTask<Run, LoadFailed> {
  public:
-  RowTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Owner> i_owner,
-          std::unique_ptr<RowReader> i_reader, RowSelection i_selection)
-      : EngineTask<Owner, Failure>(std::move(i_looper), std::move(i_owner)),
+  // The rows are of the panel, at the view it had when they were asked for.
+  RowTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_owner,
+          std::unique_ptr<RowReader> i_reader, RowSelection i_selection,
+          const Panel i_panel, const uint64_t i_view)
+      : EngineTask(std::move(i_looper), std::move(i_owner)),
         m_reader(std::move(i_reader)),
-        m_selection(std::move(i_selection)) {}
+        m_selection(std::move(i_selection)),
+        m_panel(i_panel),
+        m_view(i_view) {}
 
   ports::TaskPriority priority() const override {
     return ports::TASK_PRIORITY_HIGH;
@@ -63,12 +66,18 @@ class RowTask final : public EngineTask<Owner, Failure> {
  private:
   WorkerResult work() override {
     RowBatch batch = m_reader->read(m_selection.locations);
-    return RowsReadBy<Owner>{this->owner(), std::move(m_reader),
-                             std::move(m_selection), std::move(batch)};
+    return RowsRead{owner(),
+                    m_panel,
+                    m_view,
+                    std::move(m_reader),
+                    std::move(m_selection),
+                    std::move(batch)};
   }
 
   std::unique_ptr<RowReader> m_reader;
   RowSelection m_selection;
+  Panel m_panel;
+  uint64_t m_view;
 };
 
 }  // namespace iv::logcat

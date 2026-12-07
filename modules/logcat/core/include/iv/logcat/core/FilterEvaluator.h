@@ -16,35 +16,36 @@
 
 namespace iv::logcat {
 
-// Why a FilterSet cannot be used.
+// Why a list of filters cannot be used.
 struct FilterError {
-  std::optional<FilterId> filterId;  // empty: the quick filter
+  std::optional<FilterId> filterId;  // the filter at fault, if one is
   base::Error error;
 };
 
-// A FilterSet compiled to be used on lines. Patterns are searched together, so
-// the cost hardly grows with the number of filters.
+// The filters of one layer compiled to be used on lines. Patterns are searched
+// together, so the cost hardly grows with the number of filters.
 //
-// To decide whether a line is shown, filters that are one pattern and nothing
+// To decide whether a line passes, filters that are one pattern and nothing
 // else are only asked "does any match?", which is much cheaper than asking
-// which ones do. Negative and positive ones are searched apart. The quick
-// filter has one pattern a field, so it is asked the same cheap question.
-// Color filters take no part: they never show or hide a line.
+// which ones do. Negative and positive ones are searched apart. Color filters
+// take no part: they never show or hide a line.
 //
 // One thread at a time may use it, as with TextMatcher.
 class FilterEvaluator {
  public:
   // Fails on a repeated id, or on a pattern that is not valid. Disabled and
-  // color filters take no part, and their patterns are not checked.
+  // color filters take no part, and their patterns are not checked. A negative
+  // match hides a line, and if there are positive filters one of them must
+  // match. No filters let every line through.
   static std::expected<FilterEvaluator, FilterError> create(
-      const FilterSet& i_filters);
+      std::span<const Filter> i_layer);
 
-  // Whether the filters show the line.
+  // Whether the layer lets the line through.
   bool isVisible(const LogLine& i_line);
 
  private:
-  // The fields a pattern can be on: pid, tid, tag and message.
-  static constexpr size_t FIELD_COUNT = 4U;
+  // The fields a pattern can be on: pid, tid, tag, message and the whole line.
+  static constexpr size_t FIELD_COUNT = 5U;
   template <class Value>
   using PerField = std::array<Value, FIELD_COUNT>;
 
@@ -73,30 +74,25 @@ class FilterEvaluator {
   struct Patterns {
     PerField<std::vector<TextMatch>> matches;
     // Who each one came from.
-    PerField<std::vector<std::optional<FilterId>>> owners;
+    PerField<std::vector<FilterId>> owners;
   };
 
   FilterEvaluator(Matchers i_plainNegatives, Matchers i_plainPositives,
                   Matchers i_shown);
 
-  static Rule addRule(const Predicate& i_predicate,
-                      const std::optional<FilterId> i_id, Patterns& o_patterns);
+  static Rule addRule(const Predicate& i_predicate, const FilterId i_id,
+                      Patterns& o_patterns);
   static std::expected<Matchers, FilterError> compile(
       const Patterns& i_patterns);
   static bool matches(const Rule& i_rule, LineSearch& o_search);
   static bool anyMatches(const std::span<const Rule> i_rules,
                          LineSearch& o_search);
-  // Whether the line meets every condition of the quick filter, if there is
-  // one.
-  bool passesQuick(const LogLine& i_line) const;
   // Whether a predicate is one pattern, and nothing else.
   static bool isPlain(const Predicate& i_predicate);
   // Whether any pattern is found in the line, of plain filters.
   static bool anyFound(const Matchers& i_matchers, const LogLine& i_line);
 
-  // For isVisible: the quick filter, the plain filters, and all the others.
-  std::optional<Rule> m_quick;
-  Matchers m_quickPatterns;  // a field's pattern alone, if it has one
+  // For isVisible: the plain filters, and all the others.
   Matchers m_plainNegatives;
   Matchers m_plainPositives;
   Matchers m_shown;

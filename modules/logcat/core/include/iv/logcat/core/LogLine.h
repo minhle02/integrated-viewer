@@ -25,6 +25,7 @@ struct LogLine {
   std::string_view levelText;  // the letter the level was read from
   std::string_view tag;
   std::string_view message;
+  std::string_view text;  // the whole line, without its line ending
 };
 
 }  // namespace iv::logcat

@@ -86,11 +86,12 @@ class Rig {
 
   const std::vector<Event>& events() const { return m_events; }
 
-  // The row count of the newest RowCountChanged, if there is one.
+  // The row count of the newest PanelProgress of the log, if there is one.
   std::optional<uint64_t> lastRowCount() const {
     std::optional<uint64_t> count;
     for (const Event& event : m_events) {
-      if (const auto* const changed = std::get_if<RowCountChanged>(&event)) {
+      const auto* const changed = std::get_if<PanelProgress>(&event);
+      if (changed != nullptr && changed->panel == PANEL_LOG) {
         count = changed->rowCount;
       }
     }
@@ -131,7 +132,7 @@ TEST_CASE("ThreadedEngine opens files through the interface") {
   size_t counted = 0U;
   size_t finished = 0U;
   for (size_t index = 0U; index < rig.events().size(); ++index) {
-    if (std::holds_alternative<RowCountChanged>(rig.events()[index])) {
+    if (std::holds_alternative<PanelProgress>(rig.events()[index])) {
       counted = index;
     } else if (std::holds_alternative<LoadFinished>(rig.events()[index])) {
       finished = index;
@@ -151,7 +152,8 @@ TEST_CASE("ThreadedEngine refuses a request that is wrong in itself") {
   Rig rig(files, executor);
   const Filter blank{4U, FILTER_KIND_NEGATIVE, true, {}};
 
-  const auto refused = rig.engine().post(SetFilters{{{blank}, {}}});
+  const auto refused =
+      rig.engine().post(SetLayer{LAYER_FILTERS, {blank}, LAYER_EXTENT_ALL});
 
   REQUIRE_FALSE(refused.has_value());
   CHECK(refused.error().filterId == std::optional<FilterId>(4U));

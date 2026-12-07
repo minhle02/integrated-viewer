@@ -161,7 +161,7 @@ TEST_CASE("Pause stops following the log, and resume follows it again") {
   CHECK(state.log.rows.scroll.following);
 }
 
-TEST_CASE("New filters read the stream again, and its news still counts") {
+TEST_CASE("New filters check the stream in place, and its news goes on") {
   AppState state = running();
   apply(state, EngineEvent{LoadProgress{1U, 0U, 1U, 10U, 10U, 42U}});
 
@@ -170,12 +170,14 @@ TEST_CASE("New filters read the stream again, and its news still counts") {
   REQUIRE(cmds.size() == 1U);
   const auto* const post = std::get_if<PostRequest>(&cmds.front());
   REQUIRE(post != nullptr);
-  CHECK(post->startsLoad);
-  apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, true, std::nullopt});
-  CHECK(state.run == 2U);
-  CHECK(state.stream.lineCount == 0U);
+  CHECK(std::holds_alternative<SetLayer>(post->request));
+  apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, std::nullopt});
+  // The stream is not read again: it is the same load, and goes on counting.
+  CHECK(state.run == 1U);
+  CHECK(state.stream.lineCount == 42U);
+  apply(state, EngineEvent{LoadProgress{1U, 0U, 1U, 20U, 20U, 60U}});
+  CHECK(state.stream.lineCount == 60U);
 
-  // The stream is still the one that began with load 1.
   report(state, 1U, STREAM_STATUS_STOPPED);
   CHECK(std::holds_alternative<StreamStopped>(state.stream.phase));
 }

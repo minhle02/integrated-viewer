@@ -15,6 +15,16 @@ namespace iv::logcat {
 using LevelMask = uint8_t;
 static_assert(LOG_LEVEL_MAX <= 8, "LevelMask has too few bits");
 
+// The lists of filters a line passes one after the other: a line passes a layer
+// only if it passed every layer below it. An empty layer lets every line
+// through. Layers 4 and 5 are added when something needs them.
+enum Layer : uint8_t {
+  LAYER_FILTERS = 0,  // the enabled positive and negative filters of the list
+  LAYER_QUICK,        // the quick filter, as one positive filter
+  LAYER_SEARCH,       // the search, as one positive filter on the whole line
+  LAYER_MAX,
+};
+
 // Conditions on a line. A line matches if it matches all that are given.
 struct Predicate {
   LevelMask levels = 0U;  // no bit set: any level
@@ -22,6 +32,8 @@ struct Predicate {
   std::optional<TextMatch> tid;
   std::optional<TextMatch> tag;
   std::optional<TextMatch> message;
+  // The whole line, as written in the file, without its line ending.
+  std::optional<TextMatch> line;
 };
 
 enum FilterKind : uint8_t {

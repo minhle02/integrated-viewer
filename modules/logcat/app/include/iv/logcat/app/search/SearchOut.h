@@ -10,11 +10,12 @@
 
 namespace iv::logcat {
 
-// Give the engine this search, and send SearchReplied with its answer.
+// Give the engine this search, and send SearchReplied with its answer. It
+// covers the lines the log has now.
 struct SearchSubmitted {
   TextMatch pattern;
 };
-// Have the engine drop the search.
+// Have the engine drop the search: its layer is empty again.
 struct SearchCancelled {};
 // Fetch these results, and send them back in SearchRows.
 struct SearchRowsWanted {

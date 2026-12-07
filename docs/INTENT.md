@@ -42,7 +42,7 @@ Integrated Viewer is a support tool for Android development. It starts as a **Lo
 
 - The user opens the tool and selects files. The latest filters are applied as the files load.
 - Results appear as each part of the input is finished. Nothing waits for the whole load.
-- A new filter, applied while loading or afterwards, cancels the work in progress and reads all files again.
+- A new filter, applied while loading or afterwards, does not stop the load or the stream. What is loaded is checked again with the new filter, and what loads meanwhile is checked with it at once.
 
 ### 5.2 Filters
 
@@ -61,6 +61,8 @@ Evaluation order, for enabled filters:
 3. The first matching color filter overrides that color.
 4. The quick filter narrows the result further: a line must pass the above and match it too.
 
+The filter list and the quick filter are two layers, which a line passes one after the other. The quick filter is checked only on lines that passed the list, so a change to it checks only those lines again, and a block with no such line is not read again. A change to the list checks every block again. Neither reads the files from the start or stops what is loading.
+
 - A filter can test the level, PID, TID, tag and message. All conditions set in one filter must match. A condition on an empty field does not match.
 
 | Condition | Matches when |
@@ -76,11 +78,10 @@ Evaluation order, for enabled filters:
 - Each filter has an ID, made by the UI. A set of filters with a repeated ID, or with a pattern that is not valid, is rejected whole. **(assumed)** The patterns of disabled filters are not checked.
 - A filter that is on must have at least one condition. A set with a blank filter is rejected, since it would match every line.
 - About 10 filters are on at once, and up to 20.
-- The engine tells which color and positive filters match a line. The UI picks the one that colors it, by the order above, and colors belong to the UI.
+- The engine knows nothing of colors. The UI finds which color and positive filters match each line it shows, and picks the one that colors it, by the order above.
 - A change to the filter list that affects which lines are shown takes effect on **Apply** or **Enter**.
 - The quick filter takes effect on **Enter**, and by itself **(assumed)** once typing pauses. A level button applies as it is pressed. Neither applies changes waiting in the filter list.
-- Changing a filter's color or the order of filters, or switching a color filter off, only redraws.
-- Changing what a color filter matches, adding one, or switching on one that the engine was not given reads the files again.
+- Any change to a color filter, to a filter's color, or to the order of filters only redraws, at once and without Apply. No file is read for it.
 
 ### 5.3 Search
 
@@ -88,9 +89,10 @@ Evaluation order, for enabled filters:
 - Search lists the matching lines separately. Pressing a result jumps to that line in the log.
 - A search is one regular expression (RE2 syntax), case-sensitive or not, matched against the line as written in the file.
 - The matched text is highlighted, which is the UI's job.
-- Only lines that pass the filters are searched.
-- A search covers what has been filtered at the moment **Enter** is pressed, including during loading or streaming. The tool says how much was covered.
-- A new search cancels the previous one. A new filter cancels the search and clears its results.
+- Only lines that the log shows are searched: those that pass the filter list and the quick filter.
+- A search is a snapshot. It covers the lines the log shows at the moment **Enter** is pressed, including during loading or streaming, and no line that loads later. Pressing **Enter** again searches again, and takes in the lines loaded since. The tool says how much was covered.
+- A new search cancels the previous one.
+- A new filter does not cancel the search. It is run again over the same lines, with the new filters, and its results are built again.
 
 ### 5.4 Moving through the log
 

@@ -29,8 +29,6 @@ struct StreamBegan {
 };
 // From the parent: files take its place, or nothing does.
 struct StreamClosed {};
-// From the parent: it is being read again, as new filters make the engine do.
-struct StreamReloading {};
 
 // From the engine.
 struct DevicesListed {
@@ -50,7 +48,7 @@ struct StreamReadFailed {
 using StreamMsg =
     std::variant<DeviceChosen, StreamStartPressed, StreamStopPressed,
                  DevicesRetryPressed, StreamPausePressed, StreamResumePressed,
-                 StreamBegan, StreamClosed, StreamReloading, DevicesListed,
-                 StreamReported, StreamCounted, StreamReadFailed>;
+                 StreamBegan, StreamClosed, DevicesListed, StreamReported,
+                 StreamCounted, StreamReadFailed>;
 
 }  // namespace iv::logcat

@@ -112,6 +112,7 @@ std::optional<LogLine> LogLineParser::parse(const std::string_view i_line) {
   }
 
   LogLine line{};
+  line.text = text;
   // One view from the start of the date to the end of the clock.
   line.time = text.substr(
       0, static_cast<size_t>(clock.data() - text.data()) + clock.size());

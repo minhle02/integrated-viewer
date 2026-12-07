@@ -3,24 +3,26 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <variant>
 #include <vector>
 
+#include "BlockRereader.h"
 #include "BlockSource.h"
-#include "FilteredBlock.h"
+#include "LayerSet.h"
+#include "LayeredBlock.h"
 #include "ReadBuffer.h"
 #include "RowReader.h"
-#include "SearchReader.h"
 #include "iv/base/Error.h"
+#include "iv/logcat/api/Panel.h"
 
-// What a task sends back to its owner, which is a run or a search. A task posts
-// exactly one of these. The reader and the buffer it was given come back with
-// it, so holding one shows that no task is using it.
+// What a task sends back to its owner, which is a run. A task posts exactly one
+// of these. The reader and the buffer it was given come back with it, so
+// holding one shows that no task is using it.
 
 namespace iv::logcat {
 
 class Run;
-class Search;
 
 // A block was read.
 struct BlockLoaded {
@@ -48,25 +50,24 @@ struct ReadDone {
   ReadBuffer buffer;
 };
 
-// A block was parsed.
+// A block was parsed, and every layer evaluated.
 struct BlockParsed {
   std::shared_ptr<Run> owner;
   uint64_t number = 0U;  // position of the block in the load, from 0
   ReadBuffer buffer;
   uint64_t fileSize = 0U;
-  FilteredBlock block;  // its first line number is not set yet
+  LayeredBlock block;  // its first line number is not set yet
 };
 
-// Rows were read for a fetch.
-template <class Owner>
-struct RowsReadBy {
-  std::shared_ptr<Owner> owner;
+// Rows were read for a fetch of a panel, at the view it had then.
+struct RowsRead {
+  std::shared_ptr<Run> owner;
+  Panel panel = PANEL_LOG;
+  uint64_t view = 0U;
   std::unique_ptr<RowReader> reader;
   RowSelection selection;
   RowBatch batch;
 };
-using RowsRead = RowsReadBy<Run>;        // rows of the log
-using ResultsRead = RowsReadBy<Search>;  // rows of search results
 
 // A task of a run could not do its work at all, such as for lack of memory.
 struct LoadFailed {
@@ -74,40 +75,46 @@ struct LoadFailed {
   base::Error error;
 };
 
-// A block of a search was read again.
-struct SearchBlockRead {
-  std::shared_ptr<Search> owner;
-  std::unique_ptr<SearchReader> reader;
-  SearchBuffer buffer;
-  size_t block = 0U;  // position of the block in the search, from 0
+// A block was read again, to evaluate layers on it.
+struct RecheckRead {
+  std::shared_ptr<Run> owner;
+  std::unique_ptr<BlockRereader> reader;
+  ReadBuffer buffer;
+  size_t index = 0U;  // position of the block in the run, from 0
+  std::shared_ptr<const LayeredBlock> block;
+  std::shared_ptr<const LayerSet> layers;  // those it is to be checked with
 };
 
-// A block of a search cannot be read.
-struct SearchReadFailed {
-  std::shared_ptr<Search> owner;
-  std::unique_ptr<SearchReader> reader;
-  SearchBuffer buffer;
-  size_t block = 0U;
+// A block cannot be read again.
+struct RecheckReadFailed {
+  std::shared_ptr<Run> owner;
+  std::unique_ptr<BlockRereader> reader;
+  ReadBuffer buffer;
+  size_t index = 0U;
+  std::shared_ptr<const LayeredBlock> block;
+  std::shared_ptr<const LayerSet> layers;
   base::Error error;
 };
 
-// A block was searched.
-struct BlockSearched {
-  std::shared_ptr<Search> owner;
-  SearchBuffer buffer;
-  size_t block = 0U;
-  FilteredBlock found;  // its rows are the lines found
+// A block was checked again, with the layers it was given.
+struct BlockRechecked {
+  std::shared_ptr<Run> owner;
+  ReadBuffer buffer;
+  size_t index = 0U;
+  std::shared_ptr<const LayerSet> layers;
+  LayeredBlock block;
 };
 
-// A task of a search could not do its work at all.
-struct SearchFailed {
-  std::shared_ptr<Search> owner;
+// A task of the rechecks could not do its work at all, such as for filters that
+// do not compile.
+struct RecheckFailed {
+  std::shared_ptr<Run> owner;
   base::Error error;
 };
 
 using WorkerResult =
     std::variant<BlockLoaded, ReadFailed, ReadDone, BlockParsed, RowsRead,
-                 LoadFailed, SearchBlockRead, SearchReadFailed, BlockSearched,
-                 ResultsRead, SearchFailed>;
+                 LoadFailed, RecheckRead, RecheckReadFailed, BlockRechecked,
+                 RecheckFailed>;
 
 }  // namespace iv::logcat

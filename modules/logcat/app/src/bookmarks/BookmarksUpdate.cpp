@@ -1,5 +1,6 @@
 #include "iv/logcat/app/bookmarks/BookmarksUpdate.h"
 
+#include <expected>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -7,7 +8,9 @@
 
 #include "iv/logcat/app/bookmarks/BookmarkLimit.h"
 #include "iv/logcat/app/bookmarks/BookmarkList.h"
+#include "iv/logcat/app/filters/FilterLayers.h"
 #include "iv/logcat/core/FilterEvaluator.h"
+#include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/LogLineParser.h"
 
 namespace iv::logcat {
@@ -15,18 +18,26 @@ namespace {
 
 using Outs = std::vector<BookmarksOut>;
 
-// Whether the filters show the line, as the engine decides it.
-bool isShown(const Row& i_line, FilterEvaluator& o_filters) {
-  const std::optional<LogLine> parsed = LogLineParser::parse(i_line.line);
-  return parsed && o_filters.isVisible(*parsed);
+// Whether the layer lets the line through, as the engine decides it. A layer
+// that does not compile, which one the engine took does not, lets every line
+// through.
+bool passes(const std::optional<LogLine>& i_parsed,
+            std::expected<FilterEvaluator, FilterError>& o_layer) {
+  return !o_layer || (i_parsed && o_layer->isVisible(*i_parsed));
 }
 
-// Says of each bookmark whether the filters hide it. The set is one the engine
-// took, so it compiles. Were it not to, nothing is greyed out.
+// Says of each bookmark whether the filters hide it: a line shown has passed
+// layer 1 and layer 2, each with an evaluator of its own, as in the engine.
 void judge(BookmarksState& o_state) {
-  auto filters = FilterEvaluator::create(o_state.filters);
+  auto list =
+      FilterEvaluator::create(FilterLayers::filtersLayer(o_state.filters));
+  auto quick =
+      FilterEvaluator::create(FilterLayers::quickLayer(o_state.filters.quick));
   for (Bookmark& bookmark : o_state.items) {
-    bookmark.hidden = filters && !isShown(bookmark.line, *filters);
+    const std::optional<LogLine> parsed =
+        LogLineParser::parse(bookmark.line.line);
+    bookmark.hidden =
+        (list || quick) && !(passes(parsed, list) && passes(parsed, quick));
   }
 }
 

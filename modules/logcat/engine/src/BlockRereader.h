@@ -8,24 +8,25 @@
 #include <optional>
 #include <vector>
 
-#include "FilteredBlock.h"
+#include "LayeredBlock.h"
 #include "iv/base/Error.h"
 #include "iv/ports/ByteSource.h"
 #include "iv/ports/FileSystem.h"
 
 namespace iv::logcat {
 
-// Reads blocks of a load again, for a search. It keeps the file it read last
-// open. One thread at a time may use it.
-class SearchReader {
+// Reads blocks of a load again, to evaluate layers on them. It keeps the file
+// it read last open, and opens it again if a block reaches past what it saw.
+// One thread at a time may use it.
+class BlockRereader {
  public:
   // i_paths is the list the blocks were loaded from. i_files must outlive the
   // reader.
-  SearchReader(ports::FileSystem& i_files,
-               std::vector<std::filesystem::path> i_paths);
+  BlockRereader(ports::FileSystem& i_files,
+                std::vector<std::filesystem::path> i_paths);
 
   // Fills o_bytes with the bytes of the block.
-  std::expected<void, base::Error> read(const FilteredBlock& i_block,
+  std::expected<void, base::Error> read(const LayeredBlock& i_block,
                                         std::vector<std::byte>& o_bytes);
 
  private:

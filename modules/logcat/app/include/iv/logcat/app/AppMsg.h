@@ -43,7 +43,6 @@ struct EngineEvent {
 // Whether the engine took a request, for whoever asked to hear.
 struct RequestReplied {
   RequestOrigin origin = REQUEST_ORIGIN_APP;
-  bool startedLoad = false;
   std::optional<RequestError> error;
 };
 

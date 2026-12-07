@@ -37,8 +37,12 @@ struct SearchErrored {
   base::Error error;
 };
 
-// The engine has dropped the search: other files, or new filters.
+// The engine has dropped the search: other files.
 struct SearchReset {};
+// New filters: the engine checks the same lines again, so the results are gone
+// for now, and the search goes on with the pattern it has. Nothing happens if
+// there is no search.
+struct SearchRestarted {};
 // Something about the list of results.
 struct SearchRows {
   RowListMsg msg;
@@ -51,6 +55,6 @@ struct SearchResultPressed {
 using SearchMsg =
     std::variant<SearchEdited, SearchPressed, SearchClearPressed, SearchReplied,
                  SearchProgressed, SearchEnded, SearchErrored, SearchReset,
-                 SearchRows, SearchResultPressed>;
+                 SearchRestarted, SearchRows, SearchResultPressed>;
 
 }  // namespace iv::logcat

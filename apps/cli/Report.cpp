@@ -44,6 +44,19 @@ std::vector<logcat::Filter> markingOf(
   return marking;
 }
 
+// The load an event belongs to, or 0 if it belongs to none.
+uint64_t runOf(const logcat::Event& i_event) {
+  return std::visit(
+      [](const auto& i_one) -> uint64_t {
+        if constexpr (requires { i_one.run; }) {
+          return i_one.run;
+        } else {
+          return 0U;
+        }
+      },
+      i_event);
+}
+
 }  // namespace
 
 int32_t Report::follow(logcat::Engine& i_engine,
@@ -64,12 +77,23 @@ int32_t Report::follow(logcat::Engine& i_engine,
   while (true) {
     i_wake.acquire();
     for (const logcat::Event& event : i_engine.drain()) {
+      // What the engine says of the layers before there is a load is not about
+      // the files.
+      if (runOf(event) == 0U) {
+        continue;
+      }
       if (const auto* const progress =
               std::get_if<logcat::LoadProgress>(&event)) {
         lineCount = progress->lineCount;
-      } else if (const auto* const rows =
-                     std::get_if<logcat::RowCountChanged>(&event)) {
-        rowCount = rows->rowCount;
+      } else if (const auto* const panel =
+                     std::get_if<logcat::PanelProgress>(&event)) {
+        // The search is the second view of its panel: the first is that of the
+        // run before any search.
+        if (panel->panel == logcat::PANEL_LOG) {
+          rowCount = panel->rowCount;
+        } else if (panel->view > 0U) {
+          hitCount = panel->rowCount;
+        }
       } else if (const auto* const failure =
                      std::get_if<logcat::EngineError>(&event)) {
         status = EXIT_FAILURE;
@@ -82,7 +106,7 @@ int32_t Report::follow(logcat::Engine& i_engine,
         std::println("lines: {}", lineCount);
         std::println("rows: {}", rowCount);
         if (i_options.search) {
-          if (!send(i_engine, logcat::StartSearch{*i_options.search})) {
+          if (!send(i_engine, searchOf(*i_options.search))) {
             return EXIT_FAILURE;
           }
         } else if (!i_options.rows) {
@@ -90,41 +114,48 @@ int32_t Report::follow(logcat::Engine& i_engine,
         } else if (!send(i_engine, *i_options.rows)) {
           return EXIT_FAILURE;
         }
-      } else if (const auto* const searched =
-                     std::get_if<logcat::SearchProgress>(&event)) {
-        hitCount = searched->hitCount;
-      } else if (const auto* const searchFailure =
-                     std::get_if<logcat::SearchError>(&event)) {
+      } else if (const auto* const panelFailure =
+                     std::get_if<logcat::PanelError>(&event)) {
         status = EXIT_FAILURE;
-        printError(searchFailure->fileIndex, searchFailure->error,
+        printError(panelFailure->fileIndex, panelFailure->error,
                    i_options.paths);
-        if (!searchFailure->fileIndex) {
+        if (!panelFailure->fileIndex) {
           return status;  // the search has stopped
         }
-      } else if (std::holds_alternative<logcat::SearchFinished>(event)) {
+      } else if (const auto* const finished =
+                     std::get_if<logcat::PanelFinished>(&event);
+                 finished != nullptr &&
+                 finished->panel == logcat::PANEL_SEARCH &&
+                 finished->view > 0U) {
         std::println("hits: {}", hitCount);
         if (!i_options.rows) {
           return status;
         }
-        if (!send(i_engine, logcat::FetchResults{i_options.rows->start,
-                                                 i_options.rows->count})) {
+        if (!send(i_engine, logcat::FetchRows{i_options.rows->start,
+                                              i_options.rows->count, 0U,
+                                              logcat::PANEL_SEARCH})) {
           return EXIT_FAILURE;
         }
       } else if (const auto* const ready =
                      std::get_if<logcat::RowsReady>(&event)) {
         print(ready->rows, i_options.paths, *marker);
         return status;
-      } else if (const auto* const results =
-                     std::get_if<logcat::ResultsReady>(&event)) {
-        print(results->rows, i_options.paths, *marker);
-        return status;
       }
     }
   }
 }
 
+logcat::Request Report::searchOf(const logcat::TextMatch& i_pattern) {
+  logcat::Predicate when;
+  when.line = i_pattern;
+  return logcat::SetLayer{
+      logcat::LAYER_SEARCH,
+      {logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, when}},
+      logcat::LAYER_EXTENT_ALL};
+}
+
 bool Report::send(logcat::Engine& i_engine, logcat::Request i_request) {
-  const bool search = std::holds_alternative<logcat::StartSearch>(i_request);
+  const bool search = std::holds_alternative<logcat::SetLayer>(i_request);
   const auto sent = i_engine.post(std::move(i_request));
   if (!sent) {
     std::println(stderr, "iv_cli: {}{}", search ? "search: " : "",

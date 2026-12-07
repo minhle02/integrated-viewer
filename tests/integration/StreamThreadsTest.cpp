@@ -133,12 +133,21 @@ std::string contentOf(const std::filesystem::path& i_file) {
           std::istreambuf_iterator<char>()};
 }
 
-FilterSet hidingThoseEndingIn(const char i_last) {
-  FilterSet set;
+SetLayer hidingThoseEndingIn(const char i_last) {
   Predicate when;
   when.message = TextMatch{std::string{i_last, '$'}, false};
-  set.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, when});
-  return set;
+  return SetLayer{LAYER_FILTERS,
+                  {Filter{1U, FILTER_KIND_NEGATIVE, true, when}},
+                  LAYER_EXTENT_ALL};
+}
+
+// A search of the lines the log has, for lines that end in 7.
+SetLayer searchingSevens() {
+  Predicate when;
+  when.line = TextMatch{"7$", false};
+  return SetLayer{LAYER_SEARCH,
+                  {Filter{0U, FILTER_KIND_POSITIVE, true, when}},
+                  LAYER_EXTENT_SHOWN};
 }
 
 TEST_CASE("A stream is written whole and read right while filters change") {
@@ -154,11 +163,23 @@ TEST_CASE("A stream is written whole and read right while filters change") {
                                    SETTINGS, [&wake] { wake.release(); });
 
   REQUIRE(engine->post(StartStream{"abc"}).has_value());
-  uint64_t newestRun = 1U;
+  // Filters start no load: the stream is run 1 throughout, and the log has a
+  // new view for each change.
+  uint64_t view = 0U;
   uint64_t rowCount = 0U;
   uint32_t changeCount = 0U;
   bool stopped = false;
-  bool finished = false;
+  bool loadFinished = false;
+  bool asked = false;
+  // The rows that are shown when the last change has had its way with all of
+  // the log.
+  const auto shownCount = [&log](const uint32_t i_changes) {
+    const char hidden = static_cast<char>('0' + i_changes - 1U);
+    return static_cast<uint64_t>(std::ranges::count_if(
+        log.messages, [hidden](const std::string& i_message) {
+          return i_message.back() != hidden;
+        }));
+  };
   std::vector<Row> rows;
   bool fetched = false;
   const auto deadline = std::chrono::steady_clock::now() + PATIENCE;
@@ -169,37 +190,39 @@ TEST_CASE("A stream is written whole and read right while filters change") {
       if (const auto* const change = std::get_if<StreamChanged>(&event)) {
         stopped = change->status == STREAM_STATUS_STOPPED;
       } else if (const auto* const counted =
-                     std::get_if<RowCountChanged>(&event)) {
-        if (counted->run == newestRun) {
-          rowCount = counted->rowCount;
+                     std::get_if<PanelProgress>(&event)) {
+        if (counted->panel != PANEL_LOG || counted->view != view) {
+          continue;  // of the search, or of a view the log has left
         }
+        rowCount = counted->rowCount;
         // New filters while the device is still sending.
         if (!stopped && changeCount < 6U && counted->rowCount > 200U) {
           REQUIRE(engine
-                      ->post(SetFilters{hidingThoseEndingIn(
-                          static_cast<char>('0' + changeCount))})
+                      ->post(hidingThoseEndingIn(
+                          static_cast<char>('0' + changeCount)))
                       .has_value());
           ++changeCount;
-          ++newestRun;
-          finished = false;
+          ++view;
         }
         if (changeCount > 0U) {
-          REQUIRE(
-              engine->post(StartSearch{TextMatch{"7$", false}}).has_value());
+          REQUIRE(engine->post(searchingSevens()).has_value());
         }
       } else if (const auto* const done = std::get_if<LoadFinished>(&event)) {
-        if (done->run == newestRun) {
-          finished = true;
-          REQUIRE(engine->post(FetchRows{uint64_t{0}, 10000U, 1U}).has_value());
-        }
+        loadFinished = done->run == 1U;
       } else if (auto* const ready = std::get_if<RowsReady>(&event)) {
-        if (ready->run == newestRun && finished) {
+        if (ready->panel == PANEL_LOG && ready->view == view && asked) {
           rows = std::move(ready->rows);
           fetched = true;
         }
       } else {
         CHECK_FALSE(std::holds_alternative<EngineError>(event));
       }
+    }
+    // The stream has ended and the log has all it shows: read it.
+    if (loadFinished && changeCount > 0U &&
+        rowCount == shownCount(changeCount) && !asked) {
+      asked = true;
+      REQUIRE(engine->post(FetchRows{uint64_t{0}, 10000U, 1U}).has_value());
     }
   }
   engine.reset();

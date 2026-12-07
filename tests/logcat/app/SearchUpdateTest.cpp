@@ -158,5 +158,42 @@ TEST_CASE("Clearing cancels the search, and a reset only forgets it") {
   REQUIRE(is<SearchIdle>(state));
 }
 
+TEST_CASE("A restarted search clears its results and keeps its pattern") {
+  SearchState state = withResults();
+  apply(state, SearchEnded{});
+  REQUIRE(is<SearchDone>(state));
+
+  const auto out = apply(state, SearchRestarted{});
+
+  // As it is after a new search is taken, but the pattern is the same.
+  REQUIRE(is<SearchStarting>(state));
+  REQUIRE(state.pattern.pattern == "boom");
+  REQUIRE(state.entered.pattern == "boom");
+  REQUIRE(state.results.rowCount == 0U);
+  REQUIRE(state.results.held.empty());
+  REQUIRE(state.rowsCovered == 0U);
+  REQUIRE(state.rowsSearched == 0U);
+  // What was being copied from the results goes with them.
+  REQUIRE(asksFor<SearchResultsDropped>(out));
+  // The new rows are counted as the engine tells of them.
+  apply(state, SearchProgressed{50U, 10U, 2U});
+  REQUIRE(is<SearchRunning>(state));
+  REQUIRE(state.results.rowCount == 2U);
+}
+
+TEST_CASE("A search that is not there is not restarted") {
+  SearchState state;
+  apply(state, typed("boom"));
+
+  REQUIRE(apply(state, SearchRestarted{}).empty());
+
+  REQUIRE(is<SearchIdle>(state));
+  // Nor is one that was cleared, which asks for nothing more.
+  state = withResults();
+  apply(state, SearchClearPressed{});
+  REQUIRE(apply(state, SearchRestarted{}).empty());
+  REQUIRE(is<SearchIdle>(state));
+}
+
 }  // namespace
 }  // namespace iv::logcat

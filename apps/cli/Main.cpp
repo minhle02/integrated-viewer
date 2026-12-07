@@ -7,6 +7,8 @@
 #include <memory>
 #include <print>
 #include <semaphore>
+#include <utility>
+#include <vector>
 
 #include "Arguments.h"
 #include "CliLogHandler.h"
@@ -20,29 +22,47 @@
 namespace iv::cli {
 namespace {
 
-// The filters the engine is given: it never sees a color filter.
-logcat::FilterSet withoutColor(const logcat::FilterSet& i_filters) {
-  logcat::FilterSet set;
-  set.quick = i_filters.quick;
-  std::ranges::copy_if(i_filters.filters, std::back_inserter(set.filters),
+// The filters of the list the engine is given: it never sees a color filter.
+std::vector<logcat::Filter> listOf(const logcat::FilterSet& i_filters) {
+  std::vector<logcat::Filter> list;
+  std::ranges::copy_if(i_filters.filters, std::back_inserter(list),
                        [](const logcat::Filter& i_filter) {
                          return i_filter.kind != logcat::FILTER_KIND_COLOR;
                        });
-  return set;
+  return list;
+}
+
+// The quick filter as the one filter of its layer, or none if it has no
+// condition.
+std::vector<logcat::Filter> quickOf(const logcat::Predicate& i_quick) {
+  if (i_quick.levels == 0U && !i_quick.pid && !i_quick.tid && !i_quick.tag &&
+      !i_quick.message) {
+    return {};
+  }
+  return {logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, i_quick}};
+}
+
+// Sends a layer to the engine. False, after saying why, if it is rejected.
+bool send(logcat::Engine& i_engine, const logcat::Layer i_layer,
+          std::vector<logcat::Filter> i_filters) {
+  const auto set = i_engine.post(logcat::SetLayer{i_layer, std::move(i_filters),
+                                                  logcat::LAYER_EXTENT_ALL});
+  if (!set) {
+    const auto& id = set.error().filterId;
+    std::println(stderr, "iv_cli: {}: {}",
+                 id ? std::format("filter {}", *id) : "quick filter",
+                 set.error().error.message);
+  }
+  return set.has_value();
 }
 
 // Sends the filters and the files to the engine. False if either is rejected.
 bool open(logcat::Engine& i_engine, const Options& i_options) {
-  if (i_options.filters) {
-    const auto set =
-        i_engine.post(logcat::SetFilters{withoutColor(*i_options.filters)});
-    if (!set) {
-      const auto& id = set.error().filterId;
-      std::println(stderr, "iv_cli: {}: {}",
-                   id ? std::format("filter {}", *id) : "quick filter",
-                   set.error().error.message);
-      return false;
-    }
+  if (i_options.filters &&
+      !(send(i_engine, logcat::LAYER_FILTERS, listOf(*i_options.filters)) &&
+        send(i_engine, logcat::LAYER_QUICK,
+             quickOf(i_options.filters->quick)))) {
+    return false;
   }
   const auto opened = i_engine.post(logcat::OpenFiles{i_options.paths});
   if (!opened) {

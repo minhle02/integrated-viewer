@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 
+#include "iv/logcat/api/Panel.h"
 #include "iv/logcat/app/bookmarks/BookmarksState.h"
 #include "iv/logcat/app/copy/CopyState.h"
 #include "iv/logcat/app/files/FilesState.h"
@@ -26,8 +28,11 @@ struct AppState {
   // loads from 1, one for each request that starts one, so the app knows a
   // load's number as it asks for it, and drops what is left of earlier loads.
   uint64_t run = 0U;
-  // The same for searches, which the engine numbers from 1 within each load.
-  uint64_t searchNumber = 0U;
+  // The same for the views of each panel, which the engine numbers from 0
+  // within each load: a layer it takes gives a new view to the panels above it.
+  // The app counts them as the engine takes the layers, and drops the events of
+  // earlier views.
+  std::array<uint64_t, PANEL_MAX> views{};
   // The rules the marks of the rows held were made with. When the filters give
   // others, the marks are made again.
   MarkRules marking;

@@ -11,9 +11,9 @@
 
 namespace iv::logcat {
 
-// The user copies rows of a list. It replaces a copy still being collected.
+// The user copies rows of a panel. It replaces a copy still being collected.
 struct CopyStarted {
-  CopySource from = COPY_SOURCE_LOG;
+  Panel from = PANEL_LOG;
   std::map<uint64_t, std::string> lines;  // by row: those at hand
   std::vector<RowSpan> missing;           // the others, in row order
   bool cut = false;
@@ -23,9 +23,9 @@ struct CopyArrived {
   uint64_t ticket = 0U;
   std::vector<Row> rows;
 };
-// A list is gone, with what was being copied from it.
+// A panel's rows are gone, with what was being copied from them.
 struct CopyDropped {
-  CopySource from = COPY_SOURCE_LOG;
+  Panel from = PANEL_LOG;
 };
 
 using CopyMsg = std::variant<CopyStarted, CopyArrived, CopyDropped>;

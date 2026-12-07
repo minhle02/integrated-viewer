@@ -18,6 +18,7 @@ constexpr std::array FIELDS{
     Field{&Predicate::tid, &LogLine::tid},
     Field{&Predicate::tag, &LogLine::tag},
     Field{&Predicate::message, &LogLine::message},
+    Field{&Predicate::line, &LogLine::text},
 };
 
 }  // namespace

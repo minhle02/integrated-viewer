@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "BlockProcessor.h"
+#include "LayeredText.h"
 #include "MemoryFileSystem.h"
-#include "NoFilters.h"
 #include "RowReader.h"
 
 namespace iv::logcat {
@@ -21,10 +21,8 @@ constexpr std::string_view CONTENT =
 
 // Both rows of CONTENT, as one block of the first file.
 std::vector<RowLocation> bothRows() {
-  FilterEvaluator filters = noFilters();
   const auto block = std::make_shared<const FilteredBlock>(
-      BlockProcessor::filterBlock(BlockPosition{0U, 0U, 0U},
-                                  std::as_bytes(std::span(CONTENT)), filters));
+      filteredBlockOf(BlockPosition{0U, 0U, 0U}, CONTENT));
   return {RowLocation{block, 0U}, RowLocation{block, 1U}};
 }
 

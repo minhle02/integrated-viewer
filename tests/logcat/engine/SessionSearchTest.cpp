@@ -38,51 +38,10 @@ std::vector<ExpectedRow> hitsAmong(std::vector<ExpectedRow> i_rows,
   return i_rows;
 }
 
-// Which search: both numbers together name it.
-struct Which {
-  uint64_t run = 0U;
-  uint64_t search = 0U;
-};
-
-// What one search reported.
-struct Found {
-  std::vector<SearchProgress> progress;
-  std::vector<SearchError> errors;
-  std::vector<ResultsReady> answers;
-  uint32_t finishedCount = 0U;
-};
-
-Found foundBy(const std::vector<Event>& i_events, const Which i_which) {
-  Found found;
-  for (const Event& event : i_events) {
-    const auto isThis = [i_which](const auto& i_value) {
-      return i_value.run == i_which.run && i_value.search == i_which.search;
-    };
-    if (const auto* const progress = std::get_if<SearchProgress>(&event)) {
-      if (isThis(*progress)) {
-        found.progress.push_back(*progress);
-      }
-    } else if (const auto* const error = std::get_if<SearchError>(&event)) {
-      if (isThis(*error)) {
-        found.errors.push_back(*error);
-      }
-    } else if (const auto* const ready = std::get_if<ResultsReady>(&event)) {
-      if (isThis(*ready)) {
-        found.answers.push_back(*ready);
-      }
-    } else if (const auto* const done = std::get_if<SearchFinished>(&event)) {
-      found.finishedCount += isThis(*done) ? 1U : 0U;
-    }
-  }
-  return found;
-}
-
 // The rows of an answer must be the results at their place.
-void checkAnswer(const ResultsReady& i_ready,
+void checkAnswer(const RowsReady& i_ready,
                  const std::vector<ExpectedRow>& i_hits) {
-  checkContent(RowsReady{i_ready.run, i_ready.firstRow, i_ready.rowCount,
-                         i_ready.anchorRow, i_ready.rows},
-               i_hits);
+  checkContent(i_ready, i_hits);
   for (const Row& row : i_ready.rows) {
     CHECK(row.line == "11-29 09:21:04.103  1  2 D Tag: " +
                           std::string(RowText::of(row, row.message)));
@@ -90,9 +49,9 @@ void checkAnswer(const ResultsReady& i_ready,
 }
 
 // Every result, fetched after the search.
-ResultsReady everyResult(SessionHarness& o_harness, const Which i_which) {
+RowsReady everyResult(SessionHarness& o_harness, const Which i_which) {
   const size_t before = foundBy(o_harness.events(), i_which).answers.size();
-  o_harness.fetchResults(FetchResults{uint64_t{0}, 10000U});
+  o_harness.fetchResults(FetchRows{uint64_t{0}, 10000U});
   o_harness.runToEnd();
   const Found found = foundBy(o_harness.events(), i_which);
   REQUIRE(found.answers.size() == before + 1U);
@@ -103,15 +62,15 @@ ResultsReady everyResult(SessionHarness& o_harness, const Which i_which) {
 void checkSearch(SessionHarness& o_harness, const Which i_which,
                  const uint64_t i_covered,
                  const std::vector<ExpectedRow>& i_hits) {
-  const ResultsReady results = everyResult(o_harness, i_which);
+  const RowsReady results = everyResult(o_harness, i_which);
   const Found found = foundBy(o_harness.events(), i_which);
   CHECK(found.errors.empty());
   CHECK(found.finishedCount == 1U);
   REQUIRE_FALSE(found.progress.empty());
-  CHECK(found.progress.front().rowsSearched == 0U);
-  CHECK(found.progress.back().rowsCovered == i_covered);
-  CHECK(found.progress.back().rowsSearched == i_covered);
-  CHECK(found.progress.back().hitCount == i_hits.size());
+  CHECK(found.progress.front().linesChecked == 0U);
+  CHECK(found.progress.back().linesToCheck == i_covered);
+  CHECK(found.progress.back().linesChecked == i_covered);
+  CHECK(found.progress.back().rowCount == i_hits.size());
   CHECK(results.rowCount == i_hits.size());
   REQUIRE(results.rows.size() == i_hits.size());
   checkAnswer(results, i_hits);
@@ -155,11 +114,11 @@ TEST_CASE("Session finds the rows whose line holds a pattern") {
   harness.search(query.pattern, query.ignoreCase);
   harness.runToEnd();
 
-  checkSearch(harness, {1U, 1U}, data.rowCount(),
+  checkSearch(harness, {1U, PANEL_SEARCH, 1U}, data.rowCount(),
               hitsAmong(rowsOf(data), data.rowCount(), query.wanted));
 }
 
-TEST_CASE("Session covers the rows there are, whatever order tasks finish in") {
+TEST_CASE("Session covers the rows shown, whatever order tasks finish in") {
   const uint32_t seed = GENERATE(range(0U, 200U));
   CAPTURE(seed);
   std::mt19937 random(seed);
@@ -181,17 +140,17 @@ TEST_CASE("Session covers the rows there are, whatever order tasks finish in") {
   harness.search("3$");
   do {
     if (random() % 3U == 0U) {
-      harness.fetchResults(FetchResults{uint64_t{random() % 12U}, 4U});
+      harness.fetchResults(FetchRows{uint64_t{random() % 12U}, 4U});
     }
   } while (harness.step(pick));
 
   const std::vector<ExpectedRow> hits =
       hitsAmong(rowsOf(data), covered, endsInThree);
-  for (const ResultsReady& answer :
-       foundBy(harness.events(), {1U, 1U}).answers) {
+  for (const RowsReady& answer :
+       foundBy(harness.events(), {1U, PANEL_SEARCH, 1U}).answers) {
     checkAnswer(answer, hits);
   }
-  checkSearch(harness, {1U, 1U}, covered, hits);
+  checkSearch(harness, {1U, PANEL_SEARCH, 1U}, covered, hits);
   data.checkLoaded(outcomeOf(harness.events(), 1U));  // the load goes on
 }
 
@@ -207,8 +166,7 @@ TEST_CASE("Session covers only the rows shown so far, with filters on") {
   };
   Predicate fives;
   fives.message = TextMatch{"[05]$", false};
-  harness.setFilters(
-      FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, fives}}, {}});
+  harness.setFilters({Filter{1U, FILTER_KIND_NEGATIVE, true, fives}});
   harness.open(ThreeFiles::paths());
 
   // Somewhere in the load, or after it.
@@ -224,7 +182,7 @@ TEST_CASE("Session covers only the rows shown so far, with filters on") {
   std::vector<ExpectedRow> shown = rowsOf(data);
   std::erase_if(shown,
                 [](const ExpectedRow& i_row) { return i_row.line % 5U == 0U; });
-  checkSearch(harness, {1U, 1U}, covered,
+  checkSearch(harness, {1U, PANEL_SEARCH, 1U}, covered,
               hitsAmong(shown, covered, endsInThree));
 }
 
@@ -236,11 +194,10 @@ TEST_CASE("Session says which fetch of results it answers") {
   harness.runToEnd();
   harness.search("3$");
   harness.runToEnd();
-  harness.fetchResults(FetchResults{uint64_t{0}, 2U, 21U});
+  harness.fetchResults(FetchRows{uint64_t{0}, 2U, 21U});
   harness.runToEnd();
 
-  const auto* const answer =
-      std::get_if<ResultsReady>(&harness.events().back());
+  const auto* const answer = std::get_if<RowsReady>(&harness.events().back());
   REQUIRE(answer != nullptr);
   CHECK(answer->ticket == 21U);
 }
@@ -255,7 +212,7 @@ TEST_CASE("Session drops a search that is replaced, at any moment") {
   harness.open(ThreeFiles::paths());
   harness.runToEnd();
   harness.search("3$");
-  harness.fetchResults(FetchResults{LineId{2U, 40U}, 4U});
+  harness.fetchResults(FetchRows{LineId{2U, 40U}, 4U});
   for (uint32_t step = 0U; step < stepCount; ++step) {
     harness.step(oldest);
   }
@@ -266,34 +223,41 @@ TEST_CASE("Session drops a search that is replaced, at any moment") {
   } else if (how == 1U) {
     harness.clearSearch();
   } else if (how == 2U) {
-    harness.setFilters(FilterSet{});
+    harness.setFilters({});
   } else {
     harness.open(ThreeFiles::paths());
   }
   harness.runToEnd();
 
-  // Nothing more of the first search.
+  // Nothing more of the first view.
   const std::vector<Event> after(
       harness.events().begin() + static_cast<std::ptrdiff_t>(eventsBefore),
       harness.events().end());
-  const Found old = foundBy(after, {1U, 1U});
+  const Found old = foundBy(after, {1U, PANEL_SEARCH, 1U});
   CHECK(old.progress.empty());
   CHECK(old.answers.empty());
   CHECK(old.errors.empty());
   CHECK(old.finishedCount == 0U);
   if (how == 0U) {
     checkSearch(
-        harness, {1U, 2U}, data.rowCount(),
+        harness, {1U, PANEL_SEARCH, 2U}, data.rowCount(),
         hitsAmong(rowsOf(data), data.rowCount(), [](const std::string& i_line) {
           return i_line.ends_with('4');
         }));
   } else if (how == 1U) {
-    CHECK(everyResult(harness, {1U, 2U}).rowCount == 0U);
-    CHECK(foundBy(harness.events(), {1U, 2U}).finishedCount == 0U);
+    // An empty layer lets every row through: the panel has the log's.
+    CHECK(everyResult(harness, {1U, PANEL_SEARCH, 2U}).rowCount ==
+          data.rowCount());
+    CHECK(foundBy(harness.events(), {1U, PANEL_SEARCH, 2U}).finishedCount ==
+          1U);
+  } else if (how == 2U) {
+    // New filters check the same lines again.
+    checkSearch(harness, {1U, PANEL_SEARCH, 2U}, data.rowCount(),
+                hitsAmong(rowsOf(data), data.rowCount(), endsInThree));
   } else {
     // A new run has no search.
-    CHECK(everyResult(harness, {2U, 0U}).rowCount == 0U);
-    CHECK(foundBy(harness.events(), {2U, 0U}).progress.empty());
+    CHECK(everyResult(harness, {2U, PANEL_SEARCH, 0U}).rowCount ==
+          data.rowCount());
   }
 }
 
@@ -302,13 +266,13 @@ TEST_CASE("Session has no results without a search, or with nothing open") {
   ManualExecutor executor;
   SessionHarness harness(data.files(), executor);
 
-  harness.fetchResults(FetchResults{uint64_t{5}, 4U});
+  harness.fetchResults(FetchRows{uint64_t{5}, 4U});
   harness.runToEnd();
-  CHECK(everyResult(harness, {0U, 0U}).rows.empty());
+  CHECK(everyResult(harness, {0U, PANEL_SEARCH, 0U}).rows.empty());
 
   harness.search("3$");
   harness.runToEnd();
-  checkSearch(harness, {0U, 1U}, 0U, {});
+  checkSearch(harness, {0U, PANEL_SEARCH, 1U}, 0U, {});
 }
 
 TEST_CASE("Session searches only the rows shown") {
@@ -317,8 +281,7 @@ TEST_CASE("Session searches only the rows shown") {
   SessionHarness harness(data.files(), executor);
   Predicate fives;
   fives.message = TextMatch{"[05]$", false};
-  harness.setFilters(
-      FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, fives}}, {}});
+  harness.setFilters({Filter{1U, FILTER_KIND_NEGATIVE, true, fives}});
   harness.open(ThreeFiles::paths());
   harness.runToEnd();
 
@@ -332,17 +295,16 @@ TEST_CASE("Session searches only the rows shown") {
       hitsAmong(shown, shown.size(), [](const std::string& i_line) {
         return i_line.find(" 1") != std::string::npos;
       });
-  checkSearch(harness, {1U, 1U}, shown.size(), hits);
+  checkSearch(harness, {1U, PANEL_SEARCH, 1U}, shown.size(), hits);
 
   // Filters that hide everything leave a search nothing to do.
   Predicate all;
   all.message = TextMatch{".", false};
-  harness.setFilters(
-      FilterSet{{Filter{1U, FILTER_KIND_NEGATIVE, true, all}}, {}});
+  harness.setFilters({Filter{1U, FILTER_KIND_NEGATIVE, true, all}});
   harness.runToEnd();
   harness.search(" 1");
   harness.runToEnd();
-  checkSearch(harness, {2U, 1U}, 0U, {});
+  checkSearch(harness, {1U, PANEL_SEARCH, 3U}, 0U, {});
 }
 
 TEST_CASE("Session answers a result fetch by line once the line is searched") {
@@ -353,12 +315,13 @@ TEST_CASE("Session answers a result fetch by line once the line is searched") {
   harness.runToEnd();
 
   harness.search("3$");
-  harness.fetchResults(FetchResults{LineId{2U, 20U}, 2U});
-  CHECK(foundBy(harness.events(), {1U, 1U}).answers.empty());  // not there yet
+  harness.fetchResults(FetchRows{LineId{2U, 20U}, 2U});
+  CHECK(foundBy(harness.events(), {1U, PANEL_SEARCH, 1U})
+            .answers.empty());  // not there yet
   harness.runToEnd();
 
-  const std::vector<ResultsReady> answers =
-      foundBy(harness.events(), {1U, 1U}).answers;
+  const std::vector<RowsReady> answers =
+      foundBy(harness.events(), {1U, PANEL_SEARCH, 1U}).answers;
   REQUIRE(answers.size() == 1U);
   REQUIRE_FALSE(answers[0].rows.empty());
   CHECK(answers[0].rows[0].id.segment == 2U);
@@ -380,18 +343,18 @@ TEST_CASE("Session goes on searching past a file that cannot be read") {
   harness.search("3$");
   harness.runToEnd();
 
-  const Found found = foundBy(harness.events(), {1U, 1U});
+  const Found found = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U});
   REQUIRE(found.errors.size() == 1U);  // once, not once per block
   CHECK(found.errors[0].fileIndex == std::optional<uint32_t>(0U));
   CHECK(found.finishedCount == 1U);
-  CHECK(found.progress.back().rowsSearched == data.rowCount());
+  CHECK(found.progress.back().linesChecked == data.rowCount());
   // All hits of the last file, and those of the first read before it failed.
   const uint64_t inLast =
       hitsAmong(rowsOf(data), data.rowCount(), [](const std::string& i_line) {
         return i_line.ends_with('3') &&
                i_line.find("last") != std::string::npos;
       }).size();
-  const uint64_t hitCount = found.progress.back().hitCount;
+  const uint64_t hitCount = found.progress.back().rowCount;
   CHECK(hitCount >= inLast);
   CHECK((offset == 0U) == (hitCount == inLast));
 }
@@ -404,15 +367,16 @@ TEST_CASE("Session ends a search whose pattern cannot be compiled") {
   harness.runToEnd();
 
   // InputManager would reject this.
-  harness.postUnchecked(StartSearch{TextMatch{"(", false}});
+  harness.postUnchecked(
+      SetLayer{LAYER_SEARCH, searchFor("("), LAYER_EXTENT_SHOWN});
   harness.runToEnd();
 
-  const Found found = foundBy(harness.events(), {1U, 1U});
+  const Found found = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U});
   REQUIRE_FALSE(found.errors.empty());
   CHECK_FALSE(found.errors[0].fileIndex.has_value());
   CHECK(found.errors[0].error.code == base::ERROR_CODE_INVALID_ARGUMENT);
   CHECK(found.finishedCount == 0U);
-  CHECK(everyResult(harness, {1U, 1U}).rows.empty());
+  CHECK(everyResult(harness, {1U, PANEL_SEARCH, 1U}).rows.empty());
   // The log is not touched.
   CHECK(outcomeOf(harness.events(), 1U).errors.empty());
 }
@@ -425,10 +389,11 @@ TEST_CASE("Session reads the rows of a copy of the search results") {
   harness.runToEnd();
   harness.search("3$");
   harness.runToEnd();
-  const std::vector<Row> found = everyResult(harness, {1U, 1U}).rows;
+  const std::vector<Row> found =
+      everyResult(harness, {1U, PANEL_SEARCH, 1U}).rows;
   REQUIRE(found.size() > 3U);
 
-  harness.copy(FetchCopy{COPY_SOURCE_RESULTS, {{0U, 1U}, {2U, 2U}}, 8U});
+  harness.copy(FetchCopy{PANEL_SEARCH, {{0U, 1U}, {2U, 2U}}, 8U});
   harness.runToEnd();
 
   const auto* const copy = std::get_if<CopyReady>(&harness.events().back());
@@ -438,6 +403,131 @@ TEST_CASE("Session reads the rows of a copy of the search results") {
   CHECK(copy->rows[0].line == found[0].line);
   CHECK(copy->rows[1].line == found[2].line);
   CHECK(copy->rows[2].line == found[3].line);
+}
+
+// The lines of the results, as "segment:line".
+std::vector<std::string> placesOf(const std::vector<Row>& i_rows) {
+  std::vector<std::string> places;
+  places.reserve(i_rows.size());
+  for (const Row& row : i_rows) {
+    places.push_back(std::format("{}:{}", row.id.segment, row.id.line));
+  }
+  return places;
+}
+
+// ThreeBlocks with the first block in the log, and the load still going.
+class MidLoad {
+ public:
+  MidLoad() : m_harness(m_data.files(), m_executor) {
+    m_harness.open(ThreeBlocks::paths());
+    // The first block has three rows, and none of the others is added yet.
+    while (lastRowCount(outcomeOf(m_harness.events(), 1U)) < 3U) {
+      REQUIRE(m_harness.step(oldest));
+    }
+  }
+
+  SessionHarness& harness() { return m_harness; }
+
+  // Runs tasks until the search of this view has finished.
+  void untilSearchFinished(const uint64_t i_view) {
+    while (
+        foundBy(m_harness.events(), {1U, PANEL_SEARCH, i_view}).finishedCount ==
+        0U) {
+      REQUIRE(m_harness.step(oldest));
+    }
+  }
+
+ private:
+  ThreeBlocks m_data;
+  ManualExecutor m_executor;
+  SessionHarness m_harness;
+};
+
+TEST_CASE("Session searches only what the log had at Enter, while loading") {
+  MidLoad load;
+  SessionHarness& harness = load.harness();
+
+  harness.search(" 1$");
+  load.untilSearchFinished(1U);
+
+  // The search is over, and the load is not.
+  CHECK(outcomeOf(harness.events(), 1U).finishedCount == 0U);
+  harness.runToEnd();
+  const Outcome outcome = outcomeOf(harness.events(), 1U);
+  CHECK(outcome.finishedCount == 1U);
+  CHECK(lastRowCount(outcome) == 9U);
+
+  // Only the first block was searched: the others hold hits it never found.
+  const Found found = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U});
+  CHECK(found.finishedCount == 1U);
+  CHECK(found.progress.back().linesToCheck == 3U);
+  CHECK(found.progress.back().linesChecked == 3U);
+  CHECK(found.progress.back().rowCount == 1U);
+  CHECK(placesOf(everyResult(harness, {1U, PANEL_SEARCH, 1U}).rows) ==
+        std::vector<std::string>{"0:1"});
+}
+
+TEST_CASE("Session searches again to catch up with what has loaded since") {
+  MidLoad load;
+  SessionHarness& harness = load.harness();
+  harness.search(" 1$");
+  harness.runToEnd();
+
+  harness.search(" 1$");
+  harness.runToEnd();
+
+  // A new view, which covers all that there is now.
+  const Found again = foundBy(harness.events(), {1U, PANEL_SEARCH, 2U});
+  CHECK(again.finishedCount == 1U);
+  CHECK(again.progress.back().linesToCheck == 9U);
+  CHECK(placesOf(everyResult(harness, {1U, PANEL_SEARCH, 2U}).rows) ==
+        std::vector<std::string>{"0:1", "1:1", "2:1"});
+}
+
+TEST_CASE("Session keeps what a search covers when a filter changes") {
+  MidLoad load;
+  SessionHarness& harness = load.harness();
+  harness.search(" 1$");
+  harness.runToEnd();
+
+  // The log has the first row of the first block less. The search is redone.
+  harness.setFilters(hidingMessage("a 0"));
+  harness.runToEnd();
+
+  const Found redone = foundBy(harness.events(), {1U, PANEL_SEARCH, 2U});
+  CHECK(redone.finishedCount == 1U);
+  CHECK(redone.progress.back().linesToCheck == 2U);  // not the other blocks
+  CHECK(placesOf(everyResult(harness, {1U, PANEL_SEARCH, 2U}).rows) ==
+        std::vector<std::string>{"0:1"});
+}
+
+TEST_CASE("Session searches again over the new rows when a filter changes") {
+  ThreeFiles data;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor);
+  harness.open(ThreeFiles::paths());
+  harness.runToEnd();
+  harness.search("3$");
+  harness.runToEnd();
+
+  // Rows numbered ...0 or ...5 go, none of which a search for 3 found.
+  Predicate fives;
+  fives.message = TextMatch{"[05]$", false};
+  harness.setFilters({Filter{1U, FILTER_KIND_NEGATIVE, true, fives}});
+  harness.runToEnd();
+
+  std::vector<ExpectedRow> shown = rowsOf(data);
+  std::erase_if(shown,
+                [](const ExpectedRow& i_row) { return i_row.line % 5U == 0U; });
+  // The log has them already, and the search is a new view of the same run.
+  checkSearch(harness, {1U, PANEL_SEARCH, 2U}, shown.size(),
+              hitsAmong(shown, shown.size(), endsInThree));
+  // Filters that hide the hits take them out of the results.
+  Predicate threes;
+  threes.message = TextMatch{"3$", false};
+  harness.setFilters({Filter{1U, FILTER_KIND_NEGATIVE, true, threes}});
+  harness.runToEnd();
+  CHECK(everyResult(harness, {1U, PANEL_SEARCH, 3U}).rowCount == 0U);
 }
 
 }  // namespace

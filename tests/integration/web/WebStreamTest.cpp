@@ -45,7 +45,7 @@ constexpr std::chrono::seconds PATIENCE{60};
 struct Heard {
   std::vector<ports::Device> devices;
   std::optional<StreamChanged> stream;
-  uint64_t run = 0U;  // of the last count
+  uint64_t view = 0U;  // of the log panel, at the last count
   uint64_t rowCount = 0U;
   std::vector<Row> rows;
   uint32_t errorCount = 0U;
@@ -99,9 +99,9 @@ class Viewer {
       o_heard.devices = std::move(list->devices);
     } else if (auto* const change = std::get_if<StreamChanged>(&i_event)) {
       o_heard.stream = std::move(*change);
-    } else if (const auto* const counted =
-                   std::get_if<RowCountChanged>(&i_event)) {
-      o_heard.run = counted->run;
+    } else if (const auto* const counted = std::get_if<PanelProgress>(&i_event);
+               counted != nullptr && counted->panel == PANEL_LOG) {
+      o_heard.view = counted->view;
       o_heard.rowCount = counted->rowCount;
     } else if (auto* const ready = std::get_if<RowsReady>(&i_event)) {
       o_heard.rows = std::move(ready->rows);
@@ -140,16 +140,16 @@ TEST_CASE("A device's log streams through the page into the browser's files") {
   CHECK(running.status == STREAM_STATUS_RUNNING);
   CHECK(running.file.parent_path() == "temp-live-run");
 
-  // New filters read the capture again, while it is still being written.
+  // New filters recheck the capture in place, while it is still being written:
+  // the log panel is rebuilt as a new view of the same run.
   Predicate when;
   when.message = TextMatch{"7$", false};
-  FilterSet filters;
-  filters.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, when});
-  const uint64_t run = heard.run;
-  REQUIRE(viewer.post(SetFilters{filters}));
+  const uint64_t view = heard.view;
+  REQUIRE(viewer.post(
+      SetLayer{LAYER_FILTERS, {Filter{1U, FILTER_KIND_NEGATIVE, true, when}}}));
   constexpr uint64_t SHOWN = LINE_COUNT - (LINE_COUNT / 10U);
-  REQUIRE(viewer.until(heard, [run](const Heard& i_heard) {
-    return i_heard.run > run && i_heard.rowCount == SHOWN;
+  REQUIRE(viewer.until(heard, [view](const Heard& i_heard) {
+    return i_heard.view > view && i_heard.rowCount == SHOWN;
   }));
 
   REQUIRE(viewer.post(StopStream{}));

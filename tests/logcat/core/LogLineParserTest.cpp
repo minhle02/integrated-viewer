@@ -111,6 +111,19 @@ TEST_CASE("LogLineParser ignores a trailing carriage return") {
   CHECK(line.message == "from Windows");
 }
 
+TEST_CASE("LogLineParser gives the whole line as written, without its end") {
+  const std::string_view written =
+      "11-29 09:21:04.103  1277  1356 D MNLD    : at the start";
+
+  CHECK(parseValid(written).text == written);
+  // With the "\r" of a file written on Windows, and without it.
+  const std::string windows = std::string(written) + "\r";
+  CHECK(parseValid(windows).text == written);
+  // A line with no message still has its text.
+  const std::string_view empty = "11-29 09:21:04.103  1277  1356 D MNLD:";
+  CHECK(parseValid(empty).text == empty);
+}
+
 TEST_CASE("LogLineParser keeps the indentation of a message") {
   const LogLine line = parseValid(
       "11-29 09:21:04.103  1277  1356 E AndroidRuntime: \tat com.foo.Bar");

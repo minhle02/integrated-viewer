@@ -53,6 +53,21 @@ inline LogFile makeLog(const std::string& i_name, const uint32_t i_lineCount) {
   return log;
 }
 
+// The layer of a search, as the app makes it: one filter on the whole line.
+inline std::vector<Filter> searchFor(const std::string& i_pattern,
+                                     const bool i_ignoreCase = false) {
+  Predicate when;
+  when.line = TextMatch{i_pattern, i_ignoreCase};
+  return {Filter{0U, FILTER_KIND_POSITIVE, true, when}};
+}
+
+// A layer of one negative filter on the message.
+inline std::vector<Filter> hidingMessage(const std::string& i_pattern) {
+  Predicate when;
+  when.message = TextMatch{i_pattern, false};
+  return {Filter{1U, FILTER_KIND_NEGATIVE, true, when}};
+}
+
 // Which of the waiting tasks to run next.
 using Pick = std::function<size_t(size_t)>;
 
@@ -83,39 +98,45 @@ class SessionHarness {
   void copy(const FetchCopy& i_request) {
     const auto posted = m_input.post(i_request);
     REQUIRE(posted.has_value());
-    allowSearchTasks();  // one more row read
+    allowMoreTasks();  // one more row read
     handleMessages();
   }
 
-  void setFilters(const FilterSet& i_filters) {
-    const auto posted = m_input.post(SetFilters{i_filters});
-    REQUIRE(posted.has_value());
-    handleMessages();
-  }
-
-  void search(const std::string& i_pattern, const bool i_ignoreCase = false) {
+  // Sets a layer, which also makes the blocks of the load stale for it.
+  void setLayer(const Layer i_layer, std::vector<Filter> i_filters,
+                const LayerExtent i_extent = LAYER_EXTENT_ALL) {
     const auto posted =
-        m_input.post(StartSearch{TextMatch{i_pattern, i_ignoreCase}});
+        m_input.post(SetLayer{i_layer, std::move(i_filters), i_extent});
     REQUIRE(posted.has_value());
-    allowSearchTasks();
+    allowMoreTasks();
     handleMessages();
   }
 
-  void clearSearch() {
-    REQUIRE(m_input.post(ClearSearch{}).has_value());
-    handleMessages();
+  // The filters of the list, which is layer 1.
+  void setFilters(std::vector<Filter> i_filters) {
+    setLayer(LAYER_FILTERS, std::move(i_filters));
   }
 
-  void fetchResults(const FetchResults& i_request) {
+  // A search of the lines the log has now, as the app makes it.
+  void search(const std::string& i_pattern, const bool i_ignoreCase = false) {
+    setLayer(LAYER_SEARCH, searchFor(i_pattern, i_ignoreCase),
+             LAYER_EXTENT_SHOWN);
+  }
+
+  void clearSearch() { setLayer(LAYER_SEARCH, {}); }
+
+  // The rows of the search results.
+  void fetchResults(FetchRows i_request) {
+    i_request.panel = PANEL_SEARCH;
     const auto posted = m_input.post(i_request);
     REQUIRE(posted.has_value());
-    allowSearchTasks();  // one row read
+    allowMoreTasks();  // one row read
     handleMessages();
   }
 
   // Sends a request past InputManager's checks.
   void postUnchecked(Request i_request) {
-    allowSearchTasks();
+    allowMoreTasks();
     m_looper->post(std::move(i_request));
     handleMessages();
   }
@@ -137,8 +158,8 @@ class SessionHarness {
 
   void runToEnd(const Pick& i_pick = oldest) {
     while (step(i_pick)) {
-      // Each waiting load or search task holds a buffer, and one row task may
-      // wait for each view.
+      // Each waiting load or recheck task holds a buffer, and one row task may
+      // wait for each panel.
       REQUIRE(m_executor.waitingCount() <= m_taskLimit);
     }
   }
@@ -147,7 +168,7 @@ class SessionHarness {
   const std::vector<Event>& events() const { return m_events; }
 
  private:
-  void allowSearchTasks() { m_taskLimit += SETTINGS.bufferCount + 1U; }
+  void allowMoreTasks() { m_taskLimit += SETTINGS.bufferCount + 2U; }
 
   // Collecting after each message keeps the outbox from replacing progress.
   void handleMessages() {
@@ -163,7 +184,7 @@ class SessionHarness {
   Session m_session;
   InputManager m_input;
   std::vector<Event> m_events;
-  size_t m_taskLimit = SETTINGS.bufferCount + 1U;  // tasks that may wait
+  size_t m_taskLimit = SETTINGS.bufferCount + 2U;  // tasks that may wait
 };
 
 // The load an event belongs to, or 0 for one that belongs to none.
@@ -179,7 +200,14 @@ inline uint64_t runOf(const Event& i_event) {
       i_event);
 }
 
-// What one run reported.
+// Which view of a panel, in which run: both numbers together name it.
+struct Which {
+  uint64_t run = 0U;
+  Panel panel = PANEL_LOG;
+  uint64_t view = 0U;
+};
+
+// What one run reported. The row counts are those of one view of a panel.
 struct Outcome {
   std::vector<uint64_t> rowCounts;
   std::vector<LoadProgress> progress;
@@ -188,14 +216,16 @@ struct Outcome {
 };
 
 inline Outcome outcomeOf(const std::vector<Event>& i_events,
-                         const uint64_t i_run) {
+                         const Which& i_which) {
   Outcome outcome;
   for (const Event& event : i_events) {
-    if (runOf(event) != i_run) {
+    if (runOf(event) != i_which.run) {
       continue;
     }
-    if (const auto* const rows = std::get_if<RowCountChanged>(&event)) {
-      outcome.rowCounts.push_back(rows->rowCount);
+    if (const auto* const rows = std::get_if<PanelProgress>(&event)) {
+      if (rows->panel == i_which.panel && rows->view == i_which.view) {
+        outcome.rowCounts.push_back(rows->rowCount);
+      }
     } else if (const auto* const progress = std::get_if<LoadProgress>(&event)) {
       outcome.progress.push_back(*progress);
     } else if (const auto* const error = std::get_if<EngineError>(&event)) {
@@ -205,6 +235,12 @@ inline Outcome outcomeOf(const std::vector<Event>& i_events,
     }
   }
   return outcome;
+}
+
+// What a run reported, with the first view of its log.
+inline Outcome outcomeOf(const std::vector<Event>& i_events,
+                         const uint64_t i_run) {
+  return outcomeOf(i_events, Which{i_run, PANEL_LOG, 0U});
 }
 
 inline uint64_t lastRowCount(const Outcome& i_outcome) {
@@ -261,6 +297,32 @@ class ThreeFiles {
   MemoryFileSystem m_files;
   LogFile m_first;
   LogFile m_last;
+};
+
+// Three files of one block each, of the tags Net, Audio and Net.
+class ThreeBlocks {
+ public:
+  ThreeBlocks() {
+    m_files.add("a", blockOf("Net", "a"));
+    m_files.add("b", blockOf("Audio", "b"));
+    m_files.add("c", blockOf("Net", "c"));
+  }
+
+  MemoryFileSystem& files() { return m_files; }
+  static std::vector<std::filesystem::path> paths() { return {"a", "b", "c"}; }
+
+ private:
+  static std::string blockOf(const std::string& i_tag,
+                             const std::string& i_name) {
+    std::string text;
+    for (uint32_t line = 0U; line < 3U; ++line) {
+      text += std::format("11-29 09:21:04.103  1  2 D {}: {} {}\n", i_tag,
+                          i_name, line);
+    }
+    return text;
+  }
+
+  MemoryFileSystem m_files;
 };
 
 // A file system whose files throw when read past 1000 bytes.
@@ -321,14 +383,51 @@ inline std::vector<ExpectedRow> rowsOf(const ThreeFiles& i_data) {
   return rows;
 }
 
-inline std::vector<RowsReady> answersOf(const std::vector<Event>& i_events) {
+// The answers to fetches of the rows of a panel.
+inline std::vector<RowsReady> answersOf(const std::vector<Event>& i_events,
+                                        const Panel i_panel = PANEL_LOG) {
   std::vector<RowsReady> answers;
   for (const Event& event : i_events) {
-    if (const auto* const ready = std::get_if<RowsReady>(&event)) {
+    const auto* const ready = std::get_if<RowsReady>(&event);
+    if (ready != nullptr && ready->panel == i_panel) {
       answers.push_back(*ready);
     }
   }
   return answers;
+}
+
+// What one view of a panel reported.
+struct Found {
+  std::vector<PanelProgress> progress;
+  std::vector<PanelError> errors;
+  std::vector<RowsReady> answers;
+  uint32_t finishedCount = 0U;
+};
+
+inline Found foundBy(const std::vector<Event>& i_events, const Which i_which) {
+  Found found;
+  for (const Event& event : i_events) {
+    const auto isThis = [i_which](const auto& i_value) {
+      return i_value.run == i_which.run && i_value.panel == i_which.panel &&
+             i_value.view == i_which.view;
+    };
+    if (const auto* const progress = std::get_if<PanelProgress>(&event)) {
+      if (isThis(*progress)) {
+        found.progress.push_back(*progress);
+      }
+    } else if (const auto* const error = std::get_if<PanelError>(&event)) {
+      if (isThis(*error)) {
+        found.errors.push_back(*error);
+      }
+    } else if (const auto* const ready = std::get_if<RowsReady>(&event)) {
+      if (isThis(*ready)) {
+        found.answers.push_back(*ready);
+      }
+    } else if (const auto* const done = std::get_if<PanelFinished>(&event)) {
+      found.finishedCount += isThis(*done) ? 1U : 0U;
+    }
+  }
+  return found;
 }
 
 // Rows only get appended, so a row number means the same line at any time.

@@ -103,6 +103,37 @@ TEST_CASE("The bookmarks the filters hide are marked, and shown again") {
   REQUIRE(hidden(state, 5U) == false);
 }
 
+TEST_CASE("A bookmark is hidden by the list or by the quick filter alone") {
+  BookmarksState state;
+  apply(state, BookmarkAdded{row(1U, "E Net: disk")});
+  apply(state, BookmarkAdded{row(2U, "E Gps: disk")});
+  apply(state, BookmarkAdded{row(3U, "I Net: disk")});
+
+  // Layer 1: the list hides one tag, with a color filter that hides nothing.
+  FilterSet list;
+  Predicate gps;
+  gps.tag = TextMatch{"Gps", false};
+  list.filters.push_back(Filter{1U, FILTER_KIND_NEGATIVE, true, gps});
+  list.filters.push_back(Filter{2U, FILTER_KIND_COLOR, true, gps});
+  apply(state, BookmarksFiltered{list});
+  REQUIRE(hidden(state, 1U) == false);
+  REQUIRE(hidden(state, 2U) == true);
+  REQUIRE(hidden(state, 3U) == false);
+
+  // Layer 2: the quick filter narrows what the list shows.
+  list.quick.levels = 1U << LOG_LEVEL_ERROR;
+  apply(state, BookmarksFiltered{list});
+  REQUIRE(hidden(state, 1U) == false);
+  REQUIRE(hidden(state, 2U) == true);
+  REQUIRE(hidden(state, 3U) == true);
+
+  // A filter that is off hides nothing.
+  list.filters[0].enabled = false;
+  apply(state, BookmarksFiltered{list});
+  REQUIRE(hidden(state, 2U) == false);
+  REQUIRE(hidden(state, 3U) == true);
+}
+
 TEST_CASE("A bookmark opens its line, unless the line is hidden") {
   BookmarksState state;
   apply(state, BookmarkAdded{row(1U, "E Net: disk")});

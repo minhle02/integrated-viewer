@@ -18,14 +18,16 @@ namespace {
 LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                const LogLevel i_level = LOG_LEVEL_INFO,
                const std::string_view i_pid = "100",
-               const std::string_view i_tid = "101") {
+               const std::string_view i_tid = "101",
+               const std::string_view i_text = {}) {
   return LogLine{.time = "11-29 09:21:04.103",
                  .pid = i_pid,
                  .tid = i_tid,
                  .level = i_level,
                  .levelText = {},  // filters use the level itself
                  .tag = i_tag,
-                 .message = i_message};
+                 .message = i_message,
+                 .text = i_text};
 }
 
 Predicate messageIs(const std::string& i_pattern) {
@@ -69,6 +71,17 @@ FilterMarker markerOf(const std::vector<Filter>& i_filters) {
 }
 
 using Ids = std::vector<FilterId>;
+
+TEST_CASE("FilterMarker: a line pattern is found in the whole line") {
+  Predicate when;
+  when.line = TextMatch{"101 I Tag: mess", false};
+  FilterMarker marker = markerOf({positive(1U, when)});
+  const std::string_view text = "11-29 09:21:04.103  100  101 I Tag: message";
+
+  CHECK(marker.matching(lineOf("Tag", "message", LOG_LEVEL_INFO, "100", "101",
+                               text)) == Ids{1U});
+  CHECK(marker.matching(lineOf("Tag", "message")).empty());
+}
 
 TEST_CASE("FilterMarker: without any filter nothing matches") {
   FilterMarker marker = markerOf({});

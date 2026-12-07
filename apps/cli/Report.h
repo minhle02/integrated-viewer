@@ -26,6 +26,10 @@ class Report {
                         const Options& i_options);
 
  private:
+  // The request that has the engine look for the pattern in every line the
+  // filters show.
+  static logcat::Request searchOf(const logcat::TextMatch& i_pattern);
+
   // Posts a request. False, after saying why, if it is rejected.
   static bool send(logcat::Engine& i_engine, logcat::Request i_request);
 

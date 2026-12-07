@@ -21,11 +21,14 @@ struct FilterItem {
 
 // Nothing is being waited for.
 struct FiltersEditing {};
-// A set has been sent, and its answer has not come.
+// A layer has been sent, and its answer has not come.
 struct FiltersApplying {
+  // What the engine will have once it takes the layer: the set it had, with
+  // that layer's part replaced.
   FilterSet sent;
+  Layer layer = LAYER_FILTERS;
 };
-// The engine refused the last set. It still has the one before.
+// The engine refused the last layer. It still has the one before.
 struct FiltersRejected {
   RequestError error;
 };
@@ -35,7 +38,7 @@ using FiltersPhase =
 struct FiltersState {
   std::vector<FilterItem> items;  // in the user's order
   Predicate quick;                // the quick filters, as entered
-  FilterSet applied;              // what the engine has
+  FilterSet applied;              // what the engine has, as the user sees it
   FiltersPhase phase;
   FilterId lastId = 0U;  // never goes back, so none is reused
 };

@@ -14,8 +14,8 @@ Session::Session(const Ports i_ports, std::shared_ptr<Looper> i_looper,
       m_looper(std::move(i_looper)),
       m_settings(i_settings),
       m_outbox(std::move(i_wake)),
-      m_filters(std::make_shared<const FilterSet>()),
-      m_run(std::make_shared<Run>(m_runNumber, m_paths, m_filters, m_ports,
+      m_layers(std::make_shared<const LayerSet>()),
+      m_run(std::make_shared<Run>(m_runNumber, m_paths, m_layers, m_ports,
                                   m_looper, m_outbox, m_settings,
                                   std::nullopt)) {
   if (m_ports.devices != nullptr) {
@@ -82,12 +82,14 @@ void Session::handleRequest(Request i_request) {
     closeCapture();
     m_paths.clear();
     reload();
-  } else if (auto* const set = std::get_if<SetFilters>(&i_request)) {
-    m_filters = std::make_shared<const FilterSet>(std::move(set->filters));
-    // With nothing open, they are only kept for the next load.
-    if (!m_paths.empty() || m_streamed) {
-      reload();
-    }
+  } else if (auto* const set = std::get_if<SetLayer>(&i_request)) {
+    // An empty layer covers every line, whatever was asked.
+    const bool shown =
+        set->extent == LAYER_EXTENT_SHOWN && !set->filters.empty();
+    m_layers = LayerSets::with(
+        *m_layers, set->layer, std::move(set->filters),
+        shown ? std::optional<uint64_t>(m_run->shownBlocks()) : std::nullopt);
+    m_run->setLayer(m_layers);
   } else if (const auto* const stream = std::get_if<StartStream>(&i_request)) {
     startStream(stream->serial);
   } else if (std::holds_alternative<StopStream>(i_request)) {
@@ -96,16 +98,8 @@ void Session::handleRequest(Request i_request) {
     if (m_ports.devices != nullptr) {
       m_ports.devices->retry();
     }
-  } else if (const auto* const search = std::get_if<StartSearch>(&i_request)) {
-    m_run->search(search->pattern);
-  } else if (std::holds_alternative<ClearSearch>(i_request)) {
-    m_run->clearSearch();
   } else if (const auto* const copy = std::get_if<FetchCopy>(&i_request)) {
     m_run->copy(*copy);
-  } else if (const auto* const results =
-                 std::get_if<FetchResults>(&i_request)) {
-    m_run->fetchResults(
-        FetchRows{results->start, results->count, results->ticket});
   } else {
     m_run->fetch(std::get<FetchRows>(i_request));
   }
@@ -113,15 +107,16 @@ void Session::handleRequest(Request i_request) {
 
 void Session::reload() {
   IV_LOG_INFO("reloading run {}", m_runNumber + 1U);
+  m_layers = LayerSets::forNewLoad(*m_layers);
   std::shared_ptr<Run> next;
   if (m_capture) {
     // A capture is read through the store it was written to.
     next = std::make_shared<Run>(
-        ++m_runNumber, std::vector{m_capture->path}, m_filters,
+        ++m_runNumber, std::vector{m_capture->path}, m_layers,
         Ports{*m_ports.captures, m_ports.executor}, m_looper, m_outbox,
         m_settings, m_capture->extent);
   } else {
-    next = std::make_shared<Run>(++m_runNumber, m_paths, m_filters, m_ports,
+    next = std::make_shared<Run>(++m_runNumber, m_paths, m_layers, m_ports,
                                  m_looper, m_outbox, m_settings, std::nullopt);
   }
   m_run->detach();
@@ -134,7 +129,6 @@ void Session::startStream(const std::string& i_serial) {
   IV_LOG_INFO("starting stream for device {}", i_serial);
   closeCapture();
   m_paths.clear();
-  m_streamed = true;
   std::optional<base::Error> error;
   std::unique_ptr<ports::TempFile> file;
   if (m_ports.devices == nullptr || m_ports.captures == nullptr) {
@@ -177,7 +171,6 @@ void Session::stopStream() {
 }
 
 void Session::closeCapture() {
-  m_streamed = false;
   if (!m_capture) {
     return;
   }

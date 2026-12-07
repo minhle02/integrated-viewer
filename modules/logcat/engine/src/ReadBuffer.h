@@ -1,26 +1,30 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
+#include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/FilterEvaluator.h"
-#include "iv/logcat/core/TextMatcher.h"
 
 namespace iv::logcat {
 
-// What a block is read into, and the filters of whoever parses it. It is lent
-// to one task at a time, so the filters are never used by two threads at once.
+// What a block is read into, and the compiled filters of whoever checks it. It
+// is lent to one task at a time, so the evaluators are never used by two
+// threads at once.
 struct ReadBuffer {
-  std::vector<std::byte> bytes;
-  std::optional<FilterEvaluator> filters;  // compiled by the first parse
-};
+  // The filters of a layer as they were when compiled.
+  struct CompiledLayer {
+    uint64_t version = 0U;
+    FilterEvaluator evaluator;
+  };
 
-// The same for a search: what a block is read into again, and the matcher of
-// whoever searches it.
-struct SearchBuffer {
   std::vector<std::byte> bytes;
-  std::optional<TextMatcher> matcher;  // compiled by the first match
+  // Compiled by the first block checked, and again when a layer's version is
+  // another.
+  std::array<std::optional<CompiledLayer>, LAYER_MAX> layers;
 };
 
 }  // namespace iv::logcat

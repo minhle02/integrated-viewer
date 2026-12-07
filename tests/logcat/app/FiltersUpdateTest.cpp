@@ -52,12 +52,19 @@ std::vector<FilterId> ids(const std::vector<FilterItem>& i_items) {
   return found;
 }
 
-// The set submitted, if one is.
-std::optional<FilterSet> submitted(const std::vector<FiltersOut>& i_out) {
+// The layer submitted, if one is.
+std::optional<FiltersSubmitted> submitted(
+    const std::vector<FiltersOut>& i_out) {
   if (i_out.empty()) {
     return std::nullopt;
   }
-  return std::get<FiltersSubmitted>(i_out.front()).filters;
+  return std::get<FiltersSubmitted>(i_out.front());
+}
+
+// The one layer that was submitted.
+FiltersSubmitted sent(const std::vector<FiltersOut>& i_out) {
+  REQUIRE(i_out.size() == 1U);
+  return std::get<FiltersSubmitted>(i_out.front());
 }
 
 bool needsReading(const FiltersState& i_state) {
@@ -76,25 +83,60 @@ TEST_CASE("Filters get IDs, which are not used again") {
   REQUIRE(ids(state.items) == std::vector<FilterId>{1U, 4U, 2U});
 }
 
-TEST_CASE("Apply submits every filter, in order, with the quick filters") {
+TEST_CASE("Apply submits the list as layer 1, in order, and no quick filter") {
   FiltersState state;
   REQUIRE(apply(state, FiltersApplyPressed{}).empty());
   apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A", 2U)});
   apply(state, QuickEdited{.pid = std::nullopt,
                            .tid = std::nullopt,
                            .tag = std::nullopt,
                            .message = TextMatch{"boot", true}});
-  const auto set = submitted(apply(state, FiltersApplyPressed{}));
-  REQUIRE(set.has_value());
-  REQUIRE(set.value_or(FilterSet{}).filters.size() == 1U);
-  REQUIRE(set.value_or(FilterSet{}).quick.message.has_value());
+  const FiltersSubmitted layer = sent(apply(state, FiltersApplyPressed{}));
+  REQUIRE(layer.layer == LAYER_FILTERS);
+  REQUIRE(layer.filters.size() == 2U);
+  REQUIRE(layer.filters[0].id == 1U);
+  REQUIRE(layer.filters[1].id == 2U);
   REQUIRE(std::holds_alternative<FiltersApplying>(state.phase));
-  // One set at a time.
+  // One layer at a time.
   REQUIRE(apply(state, FiltersApplyPressed{}).empty());
   apply(state, FiltersReplied{});
   REQUIRE(std::holds_alternative<FiltersEditing>(state.phase));
-  REQUIRE(state.applied.filters.size() == 1U);
-  REQUIRE(!needsReading(state));
+  REQUIRE(state.applied.filters.size() == 2U);
+  // What was typed in the quick filter waits for its own apply.
+  REQUIRE(!FilterChanges::listNeedsReading(state));
+  REQUIRE(FilterChanges::quickNeedsReading(state));
+  REQUIRE(!state.applied.quick.message.has_value());
+}
+
+TEST_CASE("Only the filters that are on are sent, and a quick filter is one") {
+  FiltersState state;
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
+  FilterItem off = onTag(FILTER_KIND_POSITIVE, "A");
+  off.filter.enabled = false;
+  apply(state, FilterAdded{off});
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "C")});
+
+  const FiltersSubmitted list = sent(apply(state, FiltersApplyPressed{}));
+  REQUIRE(list.filters.size() == 2U);
+  REQUIRE(list.filters[0].id == 1U);
+  REQUIRE(list.filters[1].id == 3U);
+  apply(state, FiltersReplied{});
+  // The list as the user has it is what the app calls applied.
+  REQUIRE(state.applied.filters.size() == 3U);
+
+  apply(state, QuickEdited{.pid = TextMatch{"12", false},
+                           .tid = std::nullopt,
+                           .tag = TextMatch{"Gps", true},
+                           .message = std::nullopt});
+  const FiltersSubmitted quick = sent(apply(state, QuickApplyPressed{}));
+  REQUIRE(quick.layer == LAYER_QUICK);
+  // One positive filter with all the conditions, which has no id of its own.
+  REQUIRE(quick.filters.size() == 1U);
+  REQUIRE(quick.filters[0].kind == FILTER_KIND_POSITIVE);
+  REQUIRE(quick.filters[0].enabled);
+  REQUIRE(quick.filters[0].when.pid.has_value());
+  REQUIRE(quick.filters[0].when.tag.has_value());
 }
 
 TEST_CASE("A refused set is told, and the engine keeps the one before") {
@@ -187,42 +229,46 @@ TEST_CASE("A color filter is left out of every set sent") {
   apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});      // 2
   apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A", 4U)});  // 3
 
-  const auto applying = submitted(apply(state, FiltersApplyPressed{}));
-  REQUIRE(applying.has_value());
-  const FilterSet sent = applying.value_or(FilterSet{});
+  const FiltersSubmitted applying = sent(apply(state, FiltersApplyPressed{}));
+  REQUIRE(applying.layer == LAYER_FILTERS);
   REQUIRE(FilterChanges::setOf(state).filters.size() == 2U);
-  REQUIRE(sent.filters.size() == 2U);
-  REQUIRE(sent.filters[0].id == 2U);
-  REQUIRE(sent.filters[1].id == 3U);
+  REQUIRE(applying.filters.size() == 2U);
+  REQUIRE(applying.filters[0].id == 2U);
+  REQUIRE(applying.filters[1].id == 3U);
   apply(state, FiltersReplied{});
   REQUIRE(state.applied.filters.size() == 2U);
 
-  // The quick filter and the levels go with the same set.
-  const auto level = submitted(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
-  REQUIRE(level.has_value());
-  REQUIRE(level.value_or(FilterSet{}).filters.size() == 2U);
+  // The quick filter and the levels go in a layer of their own.
+  const FiltersSubmitted level =
+      sent(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
+  REQUIRE(level.layer == LAYER_QUICK);
+  REQUIRE(level.filters.size() == 1U);
   apply(state, FiltersReplied{});
+  REQUIRE(state.applied.filters.size() == 2U);
   apply(state, QuickEdited{.pid = std::nullopt,
                            .tid = std::nullopt,
                            .tag = TextMatch{"Gps", true},
                            .message = std::nullopt});
-  const auto quick = submitted(apply(state, QuickApplyPressed{}));
-  REQUIRE(quick.has_value());
-  REQUIRE(quick.value_or(FilterSet{}).filters.size() == 2U);
+  const FiltersSubmitted quick = sent(apply(state, QuickApplyPressed{}));
+  REQUIRE(quick.layer == LAYER_QUICK);
+  REQUIRE(quick.filters.size() == 1U);
 }
 
 TEST_CASE("A level button applies itself, and nothing else pending") {
   FiltersState state = three();
   apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "D")});
-  const auto set = submitted(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
-  REQUIRE(set.has_value());
-  REQUIRE(set.value_or(FilterSet{}).quick.levels == 1U << LOG_LEVEL_ERROR);
-  REQUIRE(set.value_or(FilterSet{}).filters.size() == 2U);
+  const FiltersSubmitted set =
+      sent(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
+  REQUIRE(set.layer == LAYER_QUICK);
+  REQUIRE(set.filters.size() == 1U);
+  REQUIRE(set.filters[0].when.levels == 1U << LOG_LEVEL_ERROR);
   apply(state, FiltersReplied{});
   REQUIRE(needsReading(state));  // the filter added still waits
 
-  const auto again = submitted(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
-  REQUIRE(again.value_or(FilterSet{}).quick.levels == 0U);
+  const FiltersSubmitted again =
+      sent(apply(state, LevelToggled{LOG_LEVEL_ERROR}));
+  REQUIRE(again.layer == LAYER_QUICK);
+  REQUIRE(again.filters.empty());  // no condition left: an empty layer
   apply(state, FiltersReplied{});
   REQUIRE(submitted(apply(state, LevelToggled{LOG_LEVEL_UNKNOWN})) ==
           std::nullopt);
@@ -237,12 +283,16 @@ TEST_CASE("The quick filter applies alone, apart from the list's changes") {
                            .tag = TextMatch{"Gps", true},
                            .message = std::nullopt});
   REQUIRE(FilterChanges::quickNeedsReading(state));
-  const auto set = submitted(apply(state, QuickApplyPressed{}));
-  REQUIRE(set.has_value());
-  const FilterSet sent = set.value_or(FilterSet{});
-  REQUIRE(sent.quick.tag.has_value());
-  REQUIRE(sent.filters.size() == 2U);
-  REQUIRE(sent.filters[1].enabled);  // as the engine has it
+  const FiltersSubmitted layer = sent(apply(state, QuickApplyPressed{}));
+  REQUIRE(layer.layer == LAYER_QUICK);
+  REQUIRE(layer.filters.size() == 1U);
+  REQUIRE(layer.filters[0].when.tag.has_value());
+  // What the engine will have: the list it has now, and this quick filter.
+  const auto* const applying = std::get_if<FiltersApplying>(&state.phase);
+  REQUIRE(applying != nullptr);
+  REQUIRE(applying->sent.filters.size() == 2U);
+  REQUIRE(applying->sent.filters[1].enabled);  // as the engine has it
+  REQUIRE(applying->sent.quick.tag.has_value());
   apply(state, FiltersReplied{});
   REQUIRE(!FilterChanges::quickNeedsReading(state));
   REQUIRE(FilterChanges::listNeedsReading(state));
@@ -256,9 +306,9 @@ TEST_CASE("Clearing the quick filter applies at once, levels and all") {
                            .tid = std::nullopt,
                            .tag = std::nullopt,
                            .message = std::nullopt});
-  const auto set = submitted(apply(state, QuickCleared{}));
-  REQUIRE(set.has_value());
-  REQUIRE(!FilterChanges::isSet(set.value_or(FilterSet{}).quick));
+  const FiltersSubmitted set = sent(apply(state, QuickCleared{}));
+  REQUIRE(set.layer == LAYER_QUICK);
+  REQUIRE(set.filters.empty());
   REQUIRE(!FilterChanges::isSet(state.quick));
   apply(state, FiltersReplied{});
   REQUIRE(apply(state, QuickCleared{}).empty());

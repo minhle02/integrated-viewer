@@ -14,7 +14,7 @@ namespace iv::logcat {
 struct CopyIdle {};
 // Waiting for the lines that were not at hand.
 struct CopyCollecting {
-  CopySource from = COPY_SOURCE_LOG;
+  Panel from = PANEL_LOG;
   uint64_t ticket = 0U;
   std::vector<RowSpan> wanted;            // the rows asked for
   std::map<uint64_t, std::string> lines;  // by row: those there are so far

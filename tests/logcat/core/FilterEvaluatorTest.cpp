@@ -4,6 +4,7 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <random>
 #include <string>
@@ -18,14 +19,16 @@ namespace {
 LogLine lineOf(const std::string_view i_tag, const std::string_view i_message,
                const LogLevel i_level = LOG_LEVEL_INFO,
                const std::string_view i_pid = "100",
-               const std::string_view i_tid = "101") {
+               const std::string_view i_tid = "101",
+               const std::string_view i_text = {}) {
   return LogLine{.time = "11-29 09:21:04.103",
                  .pid = i_pid,
                  .tid = i_tid,
                  .level = i_level,
                  .levelText = {},  // filters use the level itself
                  .tag = i_tag,
-                 .message = i_message};
+                 .message = i_message,
+                 .text = i_text};
 }
 
 Predicate messageIs(const std::string& i_pattern) {
@@ -52,6 +55,12 @@ Predicate tidIs(const std::string& i_pattern) {
   return predicate;
 }
 
+Predicate lineIs(const std::string& i_pattern) {
+  Predicate predicate;
+  predicate.line = TextMatch{i_pattern, false};
+  return predicate;
+}
+
 Filter positive(const FilterId i_id, Predicate i_when) {
   return Filter{i_id, FILTER_KIND_POSITIVE, true, std::move(i_when)};
 }
@@ -62,18 +71,15 @@ Filter color(const FilterId i_id, Predicate i_when) {
   return Filter{i_id, FILTER_KIND_COLOR, true, std::move(i_when)};
 }
 
-FilterEvaluator evaluatorOf(const FilterSet& i_filters) {
-  auto evaluator = FilterEvaluator::create(i_filters);
+// The evaluator of one layer.
+FilterEvaluator evaluatorOf(const std::vector<Filter>& i_layer) {
+  auto evaluator = FilterEvaluator::create(i_layer);
   REQUIRE(evaluator.has_value());
   return std::move(*evaluator);
 }
 
-FilterEvaluator evaluatorOf(std::vector<Filter> i_filters) {
-  return evaluatorOf(FilterSet{std::move(i_filters), {}});
-}
-
 TEST_CASE("Filters: without any, every line is shown") {
-  FilterEvaluator evaluator = evaluatorOf(FilterSet{});
+  FilterEvaluator evaluator = evaluatorOf({});
 
   CHECK(evaluator.isVisible(lineOf("Tag", "message")));
 }
@@ -190,8 +196,10 @@ TEST_CASE("Filters: a color filter alone shows every line") {
 }
 
 TEST_CASE("Filters: the pattern of a color filter is not checked") {
-  const auto evaluator = FilterEvaluator::create(FilterSet{
-      {color(1U, messageIs("(")), positive(2U, messageIs("ok"))}, {}});
+  const std::vector<Filter> layer{color(1U, messageIs("(")),
+                                  positive(2U, messageIs("ok"))};
+
+  const auto evaluator = FilterEvaluator::create(layer);
 
   REQUIRE(evaluator.has_value());
 }
@@ -203,23 +211,54 @@ TEST_CASE("Filters: disabled filters take no part") {
   for (Filter& filter : filters) {
     filter.enabled = false;
   }
-  FilterEvaluator evaluator = evaluatorOf(std::move(filters));
+  FilterEvaluator evaluator = evaluatorOf(filters);
 
   CHECK(evaluator.isVisible(lineOf("Tag", "unwanted")));
 }
 
-TEST_CASE("Filters: the quick filter narrows what the others show") {
+TEST_CASE("Filters: a layer of one filter is as narrow as its conditions") {
+  // As the quick filter is: one positive filter with several conditions.
   Predicate quick;
   quick.pid = TextMatch{"^100$", false};
   quick.message = TextMatch{"DISK", true};
-  FilterEvaluator evaluator =
-      evaluatorOf(FilterSet{{positive(1U, messageIs("error"))}, quick});
+  FilterEvaluator evaluator = evaluatorOf({positive(1U, quick)});
 
   CHECK(evaluator.isVisible(lineOf("Tag", "disk error")));
-  CHECK_FALSE(evaluator.isVisible(lineOf("Tag", "disk fine")));  // positive
+  CHECK(evaluator.isVisible(lineOf("Tag", "disk fine")));
   CHECK_FALSE(evaluator.isVisible(lineOf("Tag", "net error")));  // message
   CHECK_FALSE(evaluator.isVisible(
       lineOf("Tag", "disk error", LOG_LEVEL_INFO, "9")));  // pid
+}
+
+TEST_CASE("Filters: a line pattern is found anywhere in the whole line") {
+  const std::string_view text = "11-29 09:21:04.103  100  101 I Tag: message";
+  const auto line = [text](const LogLevel i_level = LOG_LEVEL_INFO) {
+    return lineOf("Tag", "message", i_level, "100", "101", text);
+  };
+  // Alone it is a plain filter. With a level it is not.
+  const LevelMask levels = GENERATE(LevelMask{0U}, LevelMask{0xFFU});
+  CAPTURE(levels);
+  const auto evaluatorFor = [levels](const std::string& i_pattern) {
+    Predicate when = lineIs(i_pattern);
+    when.levels = levels;
+    return evaluatorOf({positive(1U, when)});
+  };
+
+  // Across fields, and from the start of the line.
+  FilterEvaluator across = evaluatorFor("101 I Tag: mess");
+  CHECK(across.isVisible(line()));
+  FilterEvaluator start = evaluatorFor("^11-29 .*Tag");
+  CHECK(start.isVisible(line()));
+  FilterEvaluator end = evaluatorFor("age$");
+  CHECK(end.isVisible(line()));
+  FilterEvaluator absent = evaluatorFor("Tag:message");
+  CHECK_FALSE(absent.isVisible(line()));
+  // A line the file has as another, or without its text, is not matched.
+  CHECK_FALSE(across.isVisible(lineOf("Tag", "message")));
+
+  const Predicate negated = lineIs("I Tag");
+  FilterEvaluator hides = evaluatorOf({negative(1U, negated)});
+  CHECK_FALSE(hides.isVisible(line()));
 }
 
 TEST_CASE("Filters: a filter without conditions matches every line") {
@@ -233,8 +272,9 @@ TEST_CASE("Filters: a repeated id is rejected, also on a disabled filter") {
   Filter second = negative(7U, messageIs("b"));
   second.enabled = false;
 
-  const auto evaluator = FilterEvaluator::create(
-      FilterSet{{positive(7U, messageIs("a")), second}, {}});
+  const std::vector<Filter> layer{positive(7U, messageIs("a")), second};
+
+  const auto evaluator = FilterEvaluator::create(layer);
 
   REQUIRE_FALSE(evaluator.has_value());
   CHECK(evaluator.error().filterId == std::optional<FilterId>(7U));
@@ -242,20 +282,21 @@ TEST_CASE("Filters: a repeated id is rejected, also on a disabled filter") {
 }
 
 TEST_CASE("Filters: an invalid pattern is reported with its filter") {
-  // In a tag, a message and the quick filter.
+  // In a tag, a message and a whole line.
   const uint32_t where = GENERATE(0U, 1U, 2U);
   CAPTURE(where);
-  FilterSet filters{
-      {positive(1U, messageIs("fine")), negative(2U, tagIs("ok"))}, {}};
+  std::vector<Filter> filters{positive(1U, messageIs("fine")),
+                              negative(2U, tagIs("ok"))};
   const TextMatch invalid{"(", false};
   if (where == 0U) {
-    filters.filters[1].when.tag = invalid;
+    filters[1].when.tag = invalid;
   } else if (where == 1U) {
-    filters.filters[0].when.message = invalid;
+    filters[0].when.message = invalid;
   } else {
-    filters.quick = messageIs("(");
+    filters[1].when.tag.reset();
+    filters[1].when.line = invalid;
   }
-  const std::optional<FilterId> expected[] = {2U, 1U, std::nullopt};
+  const std::optional<FilterId> expected[] = {2U, 1U, 2U};
 
   const auto evaluator = FilterEvaluator::create(filters);
 
@@ -272,13 +313,16 @@ class Reference {
             (i_when.levels & (1U << i_line.level)) != 0U) &&
            found(i_when.pid, i_line.pid) && found(i_when.tid, i_line.tid) &&
            found(i_when.tag, i_line.tag) &&
-           found(i_when.message, i_line.message);
+           found(i_when.message, i_line.message) &&
+           found(i_when.line, i_line.text);
   }
 
-  static bool isVisible(const FilterSet& i_set, const LogLine& i_line) {
+  // Whether one layer lets the line through.
+  static bool isVisible(const std::vector<Filter>& i_layer,
+                        const LogLine& i_line) {
     bool anyPositive = false;
     bool positiveMatched = false;
-    for (const Filter& filter : i_set.filters) {
+    for (const Filter& filter : i_layer) {
       if (!filter.enabled || filter.kind == FILTER_KIND_COLOR) {
         continue;
       }
@@ -291,7 +335,7 @@ class Reference {
         positiveMatched = positiveMatched || matched;
       }
     }
-    return (!anyPositive || positiveMatched) && matches(i_set.quick, i_line);
+    return !anyPositive || positiveMatched;
   }
 
  private:
@@ -341,20 +385,30 @@ class Random {
     if (number(2U) == 0U) {
       when.message = TextMatch{patterns[number(8U)], number(2U) == 0U};
     }
+    if (number(5U) == 0U) {
+      when.line = TextMatch{patterns[number(8U)], number(2U) == 0U};
+    }
     return when;
   }
 
-  FilterSet filters() {
-    FilterSet set;
+  // One layer: any number of filters of any kind.
+  std::vector<Filter> filters() {
+    std::vector<Filter> layer;
     const uint32_t count = number(8U);
+    layer.reserve(count);
     for (uint32_t id = 0U; id < count; ++id) {
-      set.filters.push_back(Filter{id, static_cast<FilterKind>(number(3U)),
-                                   number(5U) != 0U, predicate()});
+      layer.push_back(Filter{id, static_cast<FilterKind>(number(3U)),
+                             number(5U) != 0U, predicate()});
     }
+    return layer;
+  }
+
+  // A layer as the quick filter makes it: none, or one positive filter.
+  std::vector<Filter> single() {
     if (number(3U) == 0U) {
-      set.quick = predicate();
+      return {};
     }
-    return set;
+    return {Filter{0U, FILTER_KIND_POSITIVE, true, predicate()}};
   }
 
   uint32_t number(const uint32_t i_below) {
@@ -365,23 +419,31 @@ class Random {
   std::mt19937 m_engine;
 };
 
-TEST_CASE("Filters: random sets agree with the plain reading of the rules") {
+TEST_CASE("Filters: random layers agree with the plain reading of the rules") {
   const uint32_t seed = GENERATE(range(0U, 300U));
   CAPTURE(seed);
   Random random(seed);
-  const FilterSet filters = random.filters();
-  FilterEvaluator evaluator = evaluatorOf(filters);
+  // The list, the quick filter and the search, each as a layer of its own.
+  const std::vector<Filter> layers[] = {random.filters(), random.single(),
+                                        random.single()};
+  FilterEvaluator evaluators[] = {
+      evaluatorOf(layers[0]), evaluatorOf(layers[1]), evaluatorOf(layers[2])};
 
   for (uint32_t index = 0U; index < 60U; ++index) {
     const std::string tag = random.word();
     const std::string message = random.word() + " " + random.word();
+    const std::string text = std::format("11-29 {}: {}", tag, message);
     const LogLine line = lineOf(
         tag, index % 7U == 0U ? std::string_view{} : std::string_view{message},
-        static_cast<LogLevel>(1U + random.number(7U)), random.id(),
-        random.id());
+        static_cast<LogLevel>(1U + random.number(7U)), random.id(), random.id(),
+        text);
     CAPTURE(index, tag, line.message);
 
-    CHECK(evaluator.isVisible(line) == Reference::isVisible(filters, line));
+    for (size_t layer = 0U; layer < 3U; ++layer) {
+      CAPTURE(layer);
+      CHECK(evaluators[layer].isVisible(line) ==
+            Reference::isVisible(layers[layer], line));
+    }
   }
 }
 

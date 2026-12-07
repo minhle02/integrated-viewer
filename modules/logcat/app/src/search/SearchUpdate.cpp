@@ -125,6 +125,14 @@ void on(const SearchReset&, SearchState& o_state, Outs& o_out) {
   clearFound(o_state, o_out);
 }
 
+void on(const SearchRestarted&, SearchState& o_state, Outs& o_out) {
+  if (isIdle(o_state)) {
+    return;
+  }
+  o_state.phase = SearchStarting{};
+  clearFound(o_state, o_out);
+}
+
 void on(const SearchRows& i_msg, SearchState& o_state, Outs& o_out) {
   toResults(i_msg.msg, o_state, o_out);
 }
