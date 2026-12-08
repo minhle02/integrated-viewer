@@ -9,6 +9,8 @@
 #include <system_error>
 #include <utility>
 
+#include "EdgeIdentity.h"
+
 namespace iv::platform {
 namespace {
 
@@ -62,23 +64,22 @@ StdFileSystem::open(const std::filesystem::path& i_path) {
                                          static_cast<uint64_t>(size));
 }
 
-std::expected<ports::FileInfo, base::Error> StdFileSystem::info(
+std::expected<std::string, base::Error> StdFileSystem::identity(
     const std::filesystem::path& i_path) {
   std::error_code status;
-  const uintmax_t size = std::filesystem::file_size(i_path, status);
-  if (status) {
-    return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
-                                       "not a file: " + i_path.string()});
-  }
   const auto written = std::filesystem::last_write_time(i_path, status);
   if (status) {
     return std::unexpected(base::Error{
         base::ERROR_CODE_IO, "cannot read the time of " + i_path.string()});
   }
-  return ports::FileInfo{static_cast<uint64_t>(size),
-                         std::chrono::duration_cast<std::chrono::milliseconds>(
-                             written.time_since_epoch())
-                             .count()};
+  auto source = open(i_path);
+  if (!source) {
+    return std::unexpected(std::move(source.error()));
+  }
+  return edgeIdentity(**source,
+                      std::chrono::duration_cast<std::chrono::milliseconds>(
+                          written.time_since_epoch())
+                          .count());
 }
 
 }  // namespace iv::platform

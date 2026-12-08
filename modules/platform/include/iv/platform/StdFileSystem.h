@@ -3,6 +3,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <string>
 
 #include "iv/ports/FileSystem.h"
 
@@ -13,7 +14,8 @@ class StdFileSystem final : public ports::FileSystem {
  public:
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
       const std::filesystem::path& i_path) override;
-  std::expected<ports::FileInfo, base::Error> info(
+  // Its size, its time, and its first and last 1,000 bytes.
+  std::expected<std::string, base::Error> identity(
       const std::filesystem::path& i_path) override;
 };
 

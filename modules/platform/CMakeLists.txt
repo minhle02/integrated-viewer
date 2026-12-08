@@ -2,10 +2,13 @@ iv_add_module(iv_platform
   SOURCES
     src/AdbLocator.cpp
     src/DiskTempFileStore.cpp
+    src/EdgeIdentity.cpp
     src/StdFileSystem.cpp
     src/TempFileName.cpp
     src/ThreadPool.cpp
   DEPS iv_adb iv_ports)
+# Its private headers, for the sources in its folders.
+target_include_directories(iv_platform PRIVATE src)
 if(UNIX)
   target_sources(iv_platform PRIVATE src/MappedFilePosix.cpp)
 endif()

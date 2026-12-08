@@ -121,6 +121,12 @@ class HeldFileSystem final : public ports::FileSystem {
     return std::make_unique<HeldSource>(std::move(*source), m_gate);
   }
 
+  // Not held: the identity of a file does not wait for it.
+  std::expected<std::string, base::Error> identity(
+      const std::filesystem::path& i_path) override {
+    return m_files.identity(i_path);
+  }
+
  private:
   class HeldSource final : public ports::ByteSource {
    public:

@@ -1,6 +1,7 @@
 #include "cache/PlanSource.h"
 
 #include <cassert>
+#include <span>
 #include <utility>
 
 #include "BlockProcessor.h"
@@ -63,18 +64,17 @@ std::expected<std::optional<Unit>, FileError> PlanSource::next(
               FileError{fileIndex, std::move(source.error())});
         }
         m_source = std::move(*source);
-        const uint64_t offset = file.plan.records.empty()
-                                    ? 0U
-                                    : file.plan.records.back()->sourceEnd();
-        m_reader.emplace(*m_source, m_blockSize, offset, file.plan.splitDates);
+        m_reader.emplace(*m_source, m_blockSize, textStart(file),
+                         file.plan.splitDates);
       }
       auto block = m_reader->next(o_buffer);
       if (!block) {
         closeFile();
         return std::unexpected(FileError{fileIndex, std::move(block.error())});
       }
+      const uint64_t size = m_source->size();
       if (*block) {
-        const uint64_t size = m_source->size();
+        file.gaveText = true;
         return Unit{
             .fileIndex = fileIndex,
             .fileSize = size,
@@ -82,6 +82,15 @@ std::expected<std::optional<Unit>, FileError> PlanSource::next(
             .bytes = (*block)->bytes,
             .packed = nullptr,
             .endsFile = (*block)->offset + (*block)->bytes.size() == size};
+      }
+      if (file.plan.splitDates && !file.gaveText && textStart(file) == size) {
+        closeFile();
+        return Unit{.fileIndex = fileIndex,
+                    .fileSize = size,
+                    .offset = size,
+                    .bytes = std::span(o_buffer).first(0U),
+                    .packed = nullptr,
+                    .endsFile = true};
       }
     }
     closeFile();  // this file has no more
@@ -114,12 +123,18 @@ std::expected<std::optional<Unit>, FileError> PlanSource::nextPacked(
     return std::unexpected(FileError{fileIndex, std::move(read.error())});
   }
   ++o_file.nextRecord;
+  // The file is not opened for its cache: it is as long as its cache knows.
   return Unit{.fileIndex = fileIndex,
-              .fileSize = o_file.plan.fileSize,
+              .fileSize = textStart(o_file),
               .offset = record->sourceOffset,
               .bytes = o_buffer,
               .packed = record,
               .endsFile = false};
+}
+
+uint64_t PlanSource::textStart(const FileState& i_file) {
+  const auto& records = i_file.plan.records;
+  return records.empty() ? 0U : records.back()->sourceEnd();
 }
 
 void PlanSource::closeFile() {

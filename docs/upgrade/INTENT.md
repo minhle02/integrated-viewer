@@ -153,7 +153,7 @@ The engine works from plain text and from the cache alike (decided 2026-12-07). 
 | Web | `.iv_cache/name/<identity>/`, in the browser's private file system (OPFS) |
 | A stream | `.iv_cache/` beside its temporary file, laid out the same way |
 
-- `<identity>` is a hash of the source file's size, last-modified time, first 1,000 bytes and last 1,000 bytes. A file that changes gets a new folder, so a window still reading the old cache is never broken. It avoids collisions; it does not detect tampering.
+- `<identity>` is a 16-hex-digit hash of the identity the file system gives the source. For a file on disk or picked in a browser, that is its size, last-modified time, first 1,000 bytes and last 1,000 bytes; for a capture, its name; for a file served by a host (phase 5), whatever the host says. A file that changes gets a new folder, so a window still reading the old cache is never broken. It avoids collisions; it does not detect tampering.
 - **(proposed)** If the log's folder cannot be written to, the desktop falls back to a cache folder beside the program.
 
 ### 6.3 Files of a cache

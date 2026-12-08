@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <limits>
 #include <map>
 #include <memory>
@@ -11,6 +12,7 @@
 #include <utility>
 
 #include "MemoryByteSource.h"
+#include "iv/base/Hash.h"
 #include "iv/ports/FileSystem.h"
 
 namespace iv::logcat {
@@ -34,7 +36,7 @@ class MemoryFileSystem final : public ports::FileSystem {
     }
   }
 
-  // The time info gives for the file.
+  // The time its identity holds.
   void setModified(const std::string& i_path, const int64_t i_modifiedMs) {
     m_files.at(i_path).modifiedMs = i_modifiedMs;
   }
@@ -59,15 +61,20 @@ class MemoryFileSystem final : public ports::FileSystem {
     return source;
   }
 
-  std::expected<ports::FileInfo, base::Error> info(
+  // Its size, its time, and a hash of all of it: none of which is counted as a
+  // read.
+  std::expected<std::string, base::Error> identity(
       const std::filesystem::path& i_path) override {
     const auto found = m_files.find(i_path.string());
     if (found == m_files.end()) {
       return std::unexpected(
           base::Error{base::ERROR_CODE_NOT_FOUND, "no such file"});
     }
-    return ports::FileInfo{found->second.content.size(),
-                           found->second.modifiedMs};
+    const File& file = found->second;
+    base::Hash hash;
+    hash.add(file.content);
+    return std::format("{}:{}:{}", file.content.size(), file.modifiedMs,
+                       hash.hex());
   }
 
  private:

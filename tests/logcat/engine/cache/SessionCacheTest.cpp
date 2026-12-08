@@ -11,7 +11,7 @@
 #include "../SessionHarness.h"
 #include "BlockRereader.h"
 #include "RunTasks.h"
-#include "cache/CacheIdentity.h"
+#include "cache/CacheCheck.h"
 #include "cache/Journal.h"
 
 namespace iv::logcat {
@@ -86,10 +86,8 @@ TEST_CASE("Cache: a load builds the caches, and the next reads them") {
   ManualExecutor executor;
   SessionHarness building(data.files(), executor, &caches);
   const std::vector<std::string> built = load(building, ThreeFiles::paths());
-  // The empty file has nothing to read: its cache is sealed at once.
   CHECK(statesOf(building.events(), 1U) ==
-        std::vector<CacheState>{CACHE_STATE_BUILT, CACHE_STATE_SEALED,
-                                CACHE_STATE_BUILT});
+        std::vector<CacheState>(3U, CACHE_STATE_BUILT));
   data.checkLoaded(outcomeOf(building.events(), 1U));
   CHECK(built.size() == data.rowCount());
   const JournalRead journal =
@@ -105,8 +103,65 @@ TEST_CASE("Cache: a load builds the caches, and the next reads them") {
         std::vector<CacheState>(ALL_SEALED.begin(), ALL_SEALED.end()));
   data.checkLoaded(outcomeOf(reading.events(), 1U));
   CHECK(read == built);
-  // Only to know the file's identity: its first and last bytes.
-  CHECK(data.files().readCount("first") <= 2U);
+  // The file system knows the identity: no byte of the files is read.
+  CHECK(data.files().readCount("first") == 0U);
+  CHECK(data.files().readCount("last") == 0U);
+}
+
+TEST_CASE("Cache: the check opens no file, and an empty file's is sealed") {
+  ThreeFiles data;
+  MemoryCacheStore caches;
+  ManualExecutor executor;
+  SessionHarness harness(data.files(), executor, &caches);
+  harness.open(ThreeFiles::paths());
+  // Only the checks: the first read is posted once the last is done.
+  for (size_t check = 0U; check < 3U; ++check) {
+    REQUIRE(executor.waitingCount() == 1U);
+    REQUIRE(dynamic_cast<const CheckTask*>(&executor.at(0U)) != nullptr);
+    executor.run(0U);
+    harness.handlePosted();
+  }
+  CHECK(data.files().readCount("first") == 0U);
+  CHECK(data.files().readCount("last") == 0U);
+
+  harness.runToEnd();
+  data.checkLoaded(outcomeOf(harness.events(), 1U));
+  // The empty file gave no block, but its end: its cache is sealed on it.
+  const JournalRead empty =
+      journalOf(caches.content("empty", ports::CACHE_FILE_JOURNAL));
+  CHECK(empty.sealed);
+  CHECK(empty.sealedSourceSize == 0U);
+  CHECK(empty.records.empty());
+}
+
+TEST_CASE("Cache: a cache that holds its file, but is not sealed, is then") {
+  ThreeFiles data;
+  MemoryCacheStore caches;
+  ManualExecutor executor;
+  SessionHarness first(data.files(), executor, &caches);
+  const std::vector<std::string> built = load(first, ThreeFiles::paths());
+  // As a writer that died before its last record would leave it.
+  const std::string journal =
+      caches.content("first", ports::CACHE_FILE_JOURNAL);
+  const size_t sealBytes = Journal::sealed(data.first().content.size()).size();
+  caches.setContent("first", ports::CACHE_FILE_JOURNAL,
+                    journal.substr(0U, journal.size() - sealBytes));
+  REQUIRE_FALSE(
+      journalOf(caches.content("first", ports::CACHE_FILE_JOURNAL)).sealed);
+
+  data.files().resetReadCounts();
+  SessionHarness second(data.files(), executor, &caches);
+  const std::vector<std::string> read = load(second, ThreeFiles::paths());
+
+  CHECK(statesOf(second.events(), 1U)[0] == CACHE_STATE_RESUMED);
+  data.checkLoaded(outcomeOf(second.events(), 1U));
+  CHECK(read == built);
+  const JournalRead after =
+      journalOf(caches.content("first", ports::CACHE_FILE_JOURNAL));
+  CHECK(after.sealed);
+  CHECK(after.sealedSourceSize == data.first().content.size());
+  CHECK(after.records.size() ==
+        journalOf(journal).records.size());  // no block written again
 }
 
 TEST_CASE("Cache: rows of a cached block are logcat lines rebuilt") {
@@ -239,10 +294,11 @@ TEST_CASE("Cache: one that another engine writes is followed to its end") {
 TEST_CASE("Cache: when its writer is gone, a follower goes on with it") {
   ThreeFiles data;
   MemoryCacheStore caches;
-  const auto identity = CacheIdentity::of(data.files(), "first");
+  const auto identity = data.files().identity("first");
   REQUIRE(identity.has_value());
   // Another engine holds the lock, and has written nothing.
-  std::shared_ptr<void> other = caches.hold("first", *identity);
+  std::shared_ptr<void> other =
+      caches.hold("first", CacheCheck::keyOf(*identity));
 
   ManualExecutor executor;
   SessionHarness harness(data.files(), executor, &caches, following());

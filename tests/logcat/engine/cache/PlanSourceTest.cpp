@@ -68,6 +68,22 @@ TEST_CASE("PlanSource passes over empty files") {
   CHECK(readAll(noFiles).empty());
 }
 
+TEST_CASE("PlanSource ends a file whose cache it writes, if it gave no text") {
+  MemoryFileSystem files;
+  files.add("empty", "");
+  files.add("a", "one\n");
+  PlanSource reader(files, {"empty", "a", "empty"}, 8U);
+  FilePlan written;
+  written.splitDates = true;
+  for (const uint32_t file : {0U, 1U}) {
+    reader.setPlan(file, written);
+  }
+
+  // The first empty file gives its end, a unit of no bytes. The file with text
+  // does not, nor does the empty file whose cache is not written.
+  CHECK(readAll(reader) == std::vector<std::string>{"0@0/0:", "1@0/4:one\n"});
+}
+
 TEST_CASE("PlanSource goes on after a file that is missing") {
   MemoryFileSystem files;
   files.add("a", "one\n");

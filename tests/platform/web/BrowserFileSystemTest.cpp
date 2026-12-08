@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
@@ -73,6 +74,30 @@ TEST_CASE("BrowserFileSystem reads from any offset") {
   const auto past = (*source)->read(6U, buffer);
   REQUIRE(past.has_value());
   REQUIRE(*past == 0U);
+}
+
+TEST_CASE("BrowserFileSystem: the identity is of the size and the edges") {
+  const std::string text(5000U, 'a');
+  std::string edge = text;
+  edge[4500] = 'b';
+  std::string middle = text;
+  middle[2500] = 'b';
+  PickedFiles files;
+  const auto first = files.add(addBytes(text), "a.log");
+  const auto edged = files.add(addBytes(edge), "a.log");
+  const auto middled = files.add(addBytes(middle), "a.log");
+  const auto longer = files.add(addBytes(text + "a"), "a.log");
+  BrowserFileSystem fileSystem(files);
+  const auto identityOf = [&fileSystem](const std::filesystem::path& i_path) {
+    const auto identity = fileSystem.identity(i_path);
+    REQUIRE(identity.has_value());
+    return *identity;
+  };
+
+  CHECK(identityOf(edged) != identityOf(first));
+  CHECK(identityOf(longer) != identityOf(first));
+  CHECK(identityOf(middled) == identityOf(first));  // the middle is not read
+  CHECK_FALSE(fileSystem.identity("/picked/0/missing.log").has_value());
 }
 
 TEST_CASE("BrowserFileSystem reports a read that fails") {

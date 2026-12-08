@@ -152,6 +152,11 @@ class Run : public std::enable_shared_from_this<Run> {
   // be kept, or another writes it.
   bool startCaptureCache(ports::CacheStore& i_caches);
 
+  // Seals the cache of the file at i_path, if it is written, as covering
+  // i_size bytes of it. On the session thread: it is one record.
+  void sealCache(FileCache& o_cache, uint64_t i_size,
+                 const std::filesystem::path& i_path);
+
   // Puts a capture's block in place of its tail, which it covers and more.
   void replaceLast(EarlyBlock i_early);
 

@@ -14,7 +14,8 @@
 namespace iv::logcat {
 
 // What a load reads at a time, of one file: a block of its text, or a block
-// of its cache.
+// of its cache. A unit of no bytes is the end of a file whose cache is written,
+// with no block: its cache is sealed at its offset.
 struct Unit {
   uint32_t fileIndex = 0U;  // position of the file in the list, from 0
   uint64_t fileSize = 0U;

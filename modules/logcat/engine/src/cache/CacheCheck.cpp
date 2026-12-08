@@ -2,7 +2,7 @@
 
 #include <utility>
 
-#include "cache/CacheIdentity.h"
+#include "iv/base/Hash.h"
 #include "iv/base/Log.h"
 
 namespace iv::logcat {
@@ -31,13 +31,11 @@ FileCheck CacheCheck::run(ports::FileSystem& i_files,
                           ports::CacheStore& i_caches,
                           const std::filesystem::path& i_path) {
   FileCheck check;
-  auto identity = CacheIdentity::of(i_files, i_path);
-  auto info = i_files.info(i_path);
-  if (!identity || !info) {
+  const auto identity = i_files.identity(i_path);
+  if (!identity) {
     return check;  // reading it as text says what is wrong
   }
-  check.identity = std::move(*identity);
-  check.fileSize = info->size;
+  check.identity = keyOf(*identity);
   std::unique_ptr<ports::CacheFolder> folder =
       i_caches.open(i_path, check.identity);
   if (!folder) {
@@ -95,16 +93,15 @@ FileCheck CacheCheck::run(ports::FileSystem& i_files,
     return check;
   }
   check.state = records.empty() ? CACHE_STATE_BUILT : CACHE_STATE_RESUMED;
-  const uint64_t cachedEnd = records.empty() ? 0U : records.back().sourceEnd();
-  // Nothing is left to read as text: it is sealed now.
-  if (cachedEnd == check.fileSize && (*writer)->seal(check.fileSize)) {
-    check.state = CACHE_STATE_SEALED;
-    check.records = std::move(records);
-    return check;
-  }
   check.records = std::move(records);
   check.writer = std::move(*writer);
   return check;
+}
+
+std::string CacheCheck::keyOf(const std::string_view i_identity) {
+  base::Hash hash;
+  hash.add(i_identity);
+  return hash.hex();
 }
 
 }  // namespace iv::logcat

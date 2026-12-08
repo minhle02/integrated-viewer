@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "iv/platform/DiskCacheStore.h"
-#include "iv/platform/StdFileSystem.h"
 
 #if !defined(_WIN32)
 #include <sys/wait.h>
@@ -193,22 +192,6 @@ TEST_CASE(
   CHECK_FALSE(std::filesystem::exists(caches / "old"));
   CHECK(std::filesystem::exists(caches / "held"));
   CHECK(std::filesystem::exists(caches / "new"));
-}
-
-TEST_CASE("StdFileSystem: info gives the size, and a time that changes") {
-  const Folder folder;
-  StdFileSystem files;
-
-  const auto before = files.info(folder.source());
-  REQUIRE(before.has_value());
-  CHECK(before->size == 45U);
-  std::filesystem::last_write_time(
-      folder.source(), std::filesystem::last_write_time(folder.source()) +
-                           std::chrono::hours(1));
-  const auto after = files.info(folder.source());
-  REQUIRE(after.has_value());
-  CHECK(after->modifiedMs - before->modifiedMs == 3'600'000);
-  CHECK_FALSE(files.info(folder.path() / "absent.log").has_value());
 }
 
 }  // namespace

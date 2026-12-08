@@ -30,13 +30,17 @@ struct FilePlan {
   bool following = false;
   // After the records, the rest of the file as text.
   bool textAfter = true;
-  // Its text blocks end at a change of date, as the cache needs.
+  // The cache is written here: its text blocks end at a change of date, as
+  // the cache needs, and if its text gives no block, it gives an end unit.
   bool splitDates = false;
-  uint64_t fileSize = 0U;  // as checked, for blocks read from the cache
 };
 
 // Reads a list of files one after another, each by its plan. A unit never
 // holds parts of two files.
+//
+// A file whose cache is written here, and whose text gives no block at all,
+// gives an end unit: one of no bytes, at the file's end, so that its cache is
+// sealed. It is an empty file, or one whose cache held all of it already.
 class PlanSource final : public UnitSource {
  public:
   // i_files must outlive the reader. i_blockSize must not be 0.
@@ -65,8 +69,9 @@ class PlanSource final : public UnitSource {
    *
    * @return The unit, or `std::nullopt` after the last file, or while a
    *         followed file waits for more (isWaiting says which). Files without
-   *         any bytes are passed over. An error means one file cannot be
-   *         opened or read: the next call goes on with the file after it.
+   *         any bytes are passed over, but for their end unit. An error means
+   * one file cannot be opened or read: the next call goes on with the file
+   * after it.
    */
   std::expected<std::optional<Unit>, FileError> next(
       std::vector<std::byte>& o_buffer) override;
@@ -77,10 +82,15 @@ class PlanSource final : public UnitSource {
   struct FileState {
     FilePlan plan;
     size_t nextRecord = 0U;
+    bool gaveText = false;  // a block of its text
   };
 
   std::expected<std::optional<Unit>, FileError> nextPacked(
       FileState& o_file, std::vector<std::byte>& o_buffer);
+
+  // Where the file's text starts: where its records end, as far as they are
+  // known.
+  static uint64_t textStart(const FileState& i_file);
 
   // Leaves the current file for the next one.
   void closeFile();

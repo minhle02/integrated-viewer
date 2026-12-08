@@ -80,12 +80,16 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
 
+iv_add_test(iv_logcat_api_tests
+  SOURCES
+    logcat/api/RequestCheckTest.cpp
+  DEPS iv_logcat_api)
+
 iv_add_test(iv_logcat_engine_tests
   SOURCES
     logcat/engine/BlockProcessorTest.cpp
     logcat/engine/BlockReaderTest.cpp
     logcat/engine/cache/BlockCodecTest.cpp
-    logcat/engine/cache/CacheIdentityTest.cpp
     logcat/engine/cache/JournalTest.cpp
     logcat/engine/cache/PlanSourceTest.cpp
     logcat/engine/cache/SessionCacheTest.cpp

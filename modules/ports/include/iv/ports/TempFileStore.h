@@ -2,7 +2,9 @@
 
 #include <chrono>
 #include <expected>
+#include <filesystem>
 #include <memory>
+#include <string>
 
 #include "iv/base/Error.h"
 #include "iv/ports/FileSystem.h"
@@ -14,6 +16,13 @@ namespace iv::ports {
 // being written. Any thread may call it.
 class TempFileStore : public FileSystem {
  public:
+  // A file's name, which no other file of the store has had: its size and time
+  // change while it is written, so they cannot tell it apart.
+  std::expected<std::string, base::Error> identity(
+      const std::filesystem::path& i_path) override {
+    return i_path.filename().string();
+  }
+
   // A new, empty file, named after the time it is made.
   virtual std::expected<std::unique_ptr<TempFile>, base::Error> create() = 0;
 

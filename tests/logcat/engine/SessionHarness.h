@@ -352,6 +352,11 @@ class ThrowingFileSystem final : public ports::FileSystem {
     return std::make_unique<Source>(m_content);
   }
 
+  std::expected<std::string, base::Error> identity(
+      const std::filesystem::path& /*i_path*/) override {
+    return "throwing";
+  }
+
  private:
   class Source final : public ports::ByteSource {
    public:

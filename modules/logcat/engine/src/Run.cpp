@@ -9,7 +9,7 @@
 #include "CaptureReader.h"
 #include "EngineTask.h"
 #include "RunTasks.h"
-#include "cache/CacheIdentity.h"
+#include "cache/CacheCheck.h"
 #include "iv/base/Log.h"
 
 namespace iv::logcat {
@@ -79,7 +79,11 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
 
 bool Run::startCaptureCache(ports::CacheStore& i_caches) {
   const std::filesystem::path& path = m_paths.front();
-  const std::string identity = CacheIdentity::ofCapture(path);
+  const auto fileIdentity = m_ports.files.identity(path);
+  if (!fileIdentity) {
+    return false;
+  }
+  const std::string identity = CacheCheck::keyOf(*fileIdentity);
   std::shared_ptr<ports::CacheFolder> folder = i_caches.open(path, identity);
   if (!folder) {
     return false;
@@ -146,7 +150,6 @@ void Run::on(FileChecked i_result) {
 
   FilePlan plan;
   plan.folder = check.folder;
-  plan.fileSize = check.fileSize;
   for (const BlockRecord& record : check.records) {
     plan.records.push_back(std::make_shared<const BlockRecord>(record));
   }
@@ -285,6 +288,15 @@ uint64_t Run::shownBlocks() const { return m_panels[PANEL_LOG].added; }
 
 void Run::on(UnitRead i_result) {
   m_reader = std::move(i_result.reader);
+  if (i_result.byteCount == 0U) {
+    // The end of a file that gave no block of text, so none of it is being
+    // written: its cache is sealed now, and it adds no block.
+    m_freeBuffers.push_back(std::move(i_result.buffer));
+    sealCache(m_fileCaches.at(i_result.fileIndex), i_result.offset,
+              m_paths.at(i_result.fileIndex));
+    readNext();
+    return;
+  }
   // The number is given now, so that a read without a block leaves no gap.
   const uint64_t number = m_nextNumber++;
   if (i_result.packed) {
@@ -616,6 +628,19 @@ void Run::replaceLast(EarlyBlock i_early) {
   }
 }
 
+void Run::sealCache(FileCache& o_cache, const uint64_t i_size,
+                    const std::filesystem::path& i_path) {
+  if (!o_cache.writes || !o_cache.writer) {
+    return;
+  }
+  if (auto sealed = o_cache.writer->seal(i_size); !sealed) {
+    IV_LOG_WARNING("cannot seal the cache of {}: {}", i_path.string(),
+                   sealed.error().message);
+  }
+  o_cache.writer.reset();  // which lets go of its lock
+  o_cache.writes = false;
+}
+
 bool Run::isCurrent(const size_t i_index, const LayeredBlock& i_block) const {
   const LayeredBlock& now = *m_blocks.at(i_index);
   return now.position.offset == i_block.position.offset &&
@@ -629,15 +654,7 @@ void Run::finishIfComplete() {
   // A capture whose end was in a block written before it ended: its cache is
   // sealed now.
   if (m_tails) {
-    FileCache& cache = m_fileCaches[0];
-    if (cache.writes && cache.writer) {
-      if (auto sealed = cache.writer->seal(m_addedSize); !sealed) {
-        IV_LOG_WARNING("cannot seal the cache of the capture: {}",
-                       sealed.error().message);
-      }
-      cache.writer.reset();
-      cache.writes = false;
-    }
+    sealCache(m_fileCaches[0], m_addedSize, m_paths.front());
   }
   // A finished load needs its rows, not the memory it read them with.
   m_freeBuffers.clear();

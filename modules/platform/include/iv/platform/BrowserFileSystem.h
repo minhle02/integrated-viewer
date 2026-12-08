@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <string>
 
 #include "iv/platform/PickedFiles.h"
 #include "iv/ports/FileSystem.h"
@@ -24,8 +25,8 @@ class BrowserFileSystem final : public ports::FileSystem {
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
       const std::filesystem::path& i_path) override;
-  // From the File itself: its size and lastModified.
-  std::expected<ports::FileInfo, base::Error> info(
+  // Its size and lastModified, and its first and last 1,000 bytes.
+  std::expected<std::string, base::Error> identity(
       const std::filesystem::path& i_path) override;
 
  private:

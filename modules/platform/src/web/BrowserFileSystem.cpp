@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <string>
 
+#include "EdgeIdentity.h"
+
 extern "C" {
 
 // In BrowserFiles.js. Reads a slice of a picked file into o_target, then calls
@@ -87,14 +89,15 @@ BrowserFileSystem::open(const std::filesystem::path& i_path) {
   return std::make_unique<BrowserByteSource>(*file, m_queue);
 }
 
-std::expected<ports::FileInfo, base::Error> BrowserFileSystem::info(
+std::expected<std::string, base::Error> BrowserFileSystem::identity(
     const std::filesystem::path& i_path) {
   const auto file = m_files.find(i_path);
   if (!file) {
     return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
                                        "not a file: " + i_path.string()});
   }
-  return ports::FileInfo{file->size, file->modifiedMs};
+  BrowserByteSource source(*file, m_queue);
+  return edgeIdentity(source, file->modifiedMs);
 }
 
 }  // namespace iv::platform

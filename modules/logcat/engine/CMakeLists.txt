@@ -5,7 +5,6 @@ iv_add_module(iv_logcat_engine
     src/BlockRereader.cpp
     src/cache/BlockCodec.cpp
     src/cache/CacheCheck.cpp
-    src/cache/CacheIdentity.cpp
     src/cache/CacheWriter.cpp
     src/cache/Journal.cpp
     src/cache/JournalWatcher.cpp
