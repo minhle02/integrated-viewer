@@ -161,6 +161,23 @@ void on(const NodeTicked& i_msg, ExplorerState& o_state, Outs&) {
   }
 }
 
+// By file name as written, then by path: as the files are put in order to be
+// opened.
+void on(const SaveTickedPressed&, ExplorerState& o_state, Outs& o_out) {
+  // Only what the app wrote itself: the captures of earlier streams.
+  if (!ExplorerRows::savable(o_state)) {
+    return;
+  }
+  std::vector<std::filesystem::path> files(o_state.ticked.begin(),
+                                           o_state.ticked.end());
+  std::ranges::sort(files, [](const std::filesystem::path& i_left,
+                              const std::filesystem::path& i_right) {
+    return std::pair(i_left.filename(), i_left) <
+           std::pair(i_right.filename(), i_right);
+  });
+  o_out.emplace_back(ExplorerSaveWanted{std::move(files)});
+}
+
 void on(const FileOpened& i_msg, ExplorerState& o_state, Outs& o_out) {
   if (isFile(o_state, i_msg.path)) {
     o_out.emplace_back(ExplorerOpenWanted{{i_msg.path}});

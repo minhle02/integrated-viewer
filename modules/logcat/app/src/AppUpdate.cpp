@@ -16,6 +16,7 @@
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
 #include "iv/logcat/app/rows/RowMarks.h"
+#include "iv/logcat/app/save/SaveUpdate.h"
 #include "iv/logcat/app/search/SearchUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/mvu/Compose.h"
@@ -30,6 +31,7 @@ static_assert(mvu::Feature<ExplorerUpdate>);
 static_assert(mvu::Feature<FilesUpdate>);
 static_assert(mvu::Feature<FiltersUpdate>);
 static_assert(mvu::Feature<LogUpdate>);
+static_assert(mvu::Feature<SaveUpdate>);
 static_assert(mvu::Feature<SearchUpdate>);
 static_assert(mvu::Feature<StreamUpdate>);
 static_assert(mvu::Feature<AppUpdate>);
@@ -132,11 +134,29 @@ void toBookmarks(const BookmarksMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+// Saving: asking where, and writing, are the host's.
+void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const SaveOut& out : mvu::Compose::child<SaveUpdate>(o_state.save, i_msg)) {
+    std::visit(mvu::Overloaded{
+                   [&o_cmds](const SaveChooseWanted& i_wanted) {
+                     o_cmds.emplace_back(ChooseSaveFile{i_wanted.suggestedName});
+                   },
+                   [&o_cmds](const SaveWriteWanted& i_wanted) {
+                     o_cmds.emplace_back(
+                         SaveFiles{i_wanted.sources, i_wanted.destination});
+                   },
+               },
+               out);
+  }
+}
+
 // A load is on its way: count it, and drop the search, as the engine does. The
 // views of the panels start again.
 void newLoad(AppState& o_state, Cmds& o_cmds) {
   ++o_state.run;
   o_state.views = {};
+  // What was said of the last save is of other logs now.
+  toSave(SaveDismissed{}, o_state, o_cmds);
   o_state.log.building.reset();
   toSearch(SearchReset{}, o_state, o_cmds);
   toCopy(CopyDropped{PANEL_LOG}, o_state, o_cmds);
@@ -195,6 +215,9 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                    },
                    [&o_cmds](const CacheDeleteWanted& i_wanted) {
                      o_cmds.emplace_back(DeleteFolder{i_wanted.path});
+                   },
+                   [&o_state, &o_cmds](const ExplorerSaveWanted& i_wanted) {
+                     toSave(SavePressed{i_wanted.paths}, o_state, o_cmds);
                    },
                    [&o_cmds](const CapturesDeleteWanted& i_wanted) {
                      o_cmds.emplace_back(DeleteCaptures{i_wanted.paths});
@@ -505,6 +528,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                  },
                  [&i_state, &cmds](const ToLog& i_to) {
                    toLog(i_to.msg, i_state, cmds);
+                 },
+                 [&i_state, &cmds](const ToSave& i_to) {
+                   toSave(i_to.msg, i_state, cmds);
                  },
                  [&i_state, &cmds](const ToSearch& i_to) {
                    toSearch(i_to.msg, i_state, cmds);

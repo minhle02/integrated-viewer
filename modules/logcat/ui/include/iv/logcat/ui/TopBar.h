@@ -8,6 +8,8 @@
 #include "iv/logcat/app/files/FilesMsg.h"
 #include "iv/logcat/app/filters/FiltersMsg.h"
 #include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/app/save/SaveMsg.h"
+#include "iv/logcat/app/save/SaveState.h"
 #include "iv/logcat/app/search/SearchMsg.h"
 #include "iv/logcat/app/search/SearchState.h"
 #include "iv/logcat/app/stream/StreamMsg.h"
@@ -42,6 +44,7 @@ struct TopBarInput {
   const FiltersState& filters;
   const SearchState& search;
   const StreamState& stream;
+  const SaveState& save;
   bool following = false;      // whether the log is
   bool offersDevices = false;  // whether to show the devices at all
 };
@@ -50,6 +53,7 @@ struct TopBarInput {
 struct TopBarOutput {
   mvu::Dispatch<FilesMsg> files;
   mvu::Dispatch<FiltersMsg> filters;
+  mvu::Dispatch<SaveMsg> save;
   mvu::Dispatch<SearchMsg> search;
   mvu::Dispatch<StreamMsg> stream;
 };

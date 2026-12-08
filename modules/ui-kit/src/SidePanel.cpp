@@ -34,8 +34,10 @@ void SidePanel::header(const std::string_view i_title, const Look& i_look,
       {i_title, i_look.fonts.header, Draw::color(i_look, COLOR_TOKEN_TEXT)});
   if (i_controls) {
     // In the middle of the bar's height, after the title.
-    ImGui::SetCursorScreenPos(
-        ImVec2(at.x + SPACING_8 + title + SPACING_12, at.y + SPACING_4));
+    // Under no title, the controls start where a title would.
+    const float start =
+        i_title.empty() ? SPACING_8 : SPACING_8 + title + SPACING_12;
+    ImGui::SetCursorScreenPos(ImVec2(at.x + start, at.y + SPACING_4));
     ImGui::BeginGroup();
     i_controls();
     ImGui::EndGroup();

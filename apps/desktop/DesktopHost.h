@@ -33,6 +33,12 @@ class DesktopHost final : public logcat::Host {
                     DeleteDone i_done) override;
   void deleteCaptures(const std::vector<std::filesystem::path>& i_paths,
                       CapturesDone i_done) override;
+  bool canSave() const override { return true; }
+  void chooseSaveFile(const std::string& i_suggestedName,
+                      FileNamed i_done) override;
+  void saveFiles(const std::vector<std::filesystem::path>& i_sources,
+                 const std::filesystem::path& i_destination,
+                 Saved i_done) override;
   void setClipboard(const std::string& i_text) override;
 
  private:

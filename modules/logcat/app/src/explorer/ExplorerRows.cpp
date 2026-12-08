@@ -106,6 +106,10 @@ bool ExplorerRows::deletable(const ExplorerState& i_state) {
          });
 }
 
+bool ExplorerRows::savable(const ExplorerState& i_state) {
+  return deletable(i_state);
+}
+
 std::vector<std::filesystem::path> ExplorerRows::filesUnder(
     const ExplorerState& i_state, const std::filesystem::path& i_folder) {
   std::vector<std::filesystem::path> files;

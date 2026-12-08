@@ -503,4 +503,36 @@ TEST_CASE("Only one deletion is asked about at a time") {
   REQUIRE(!state.deletingCaptures);
 }
 
+TEST_CASE("Saving sends the ticked captures by name, then by folder") {
+  ExplorerState state = withCaptures();
+  // Two folders, as a root of earlier streams does not have: names that repeat
+  // are told apart by their folder.
+  REQUIRE(apply(state, SaveTickedPressed{}).empty());  // nothing ticked
+  apply(state, NodeTicked{"/app/temp-live-run/c3.log"});
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  const auto out = apply(state, SaveTickedPressed{});
+  const auto* const wanted = find<ExplorerSaveWanted>(out);
+  REQUIRE(wanted != nullptr);
+  REQUIRE(wanted->paths == std::vector<fs::path>{"/app/temp-live-run/c1.log",
+                                                 "/app/temp-live-run/c3.log"});
+  // Saving changes nothing here: the ticks stay.
+  REQUIRE(state.ticked.size() == 2U);
+}
+
+TEST_CASE("Saving is for past streaming data only") {
+  ExplorerState state = withCaptures();
+  REQUIRE(ExplorerRows::savable(state) == false);
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  REQUIRE(ExplorerRows::savable(state));
+  // A file of another folder among them forbids it.
+  apply(state, NodeTicked{"/logs/a.log"});
+  REQUIRE_FALSE(ExplorerRows::savable(state));
+  REQUIRE(apply(state, SaveTickedPressed{}).empty());
+  // And where there is no folder of earlier streams, nothing can be saved.
+  ExplorerState plain = opened();
+  apply(plain, NodeTicked{"/logs/a.log"});
+  REQUIRE_FALSE(ExplorerRows::savable(plain));
+  REQUIRE(apply(plain, SaveTickedPressed{}).empty());
+}
+
 }  // namespace iv::logcat

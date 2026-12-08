@@ -64,6 +64,22 @@ void LogcatEffects::run(const Cmd& i_cmd,
                   explorer.send(CapturesDeleted{std::move(i_result)});
                 });
           },
+          [this, &i_dispatch](const ChooseSaveFile& i_choose) {
+            m_host.chooseSaveFile(
+                i_choose.suggestedName,
+                [save = i_dispatch.child<ToSave>()](
+                    std::optional<std::filesystem::path> i_path) {
+                  save.send(SaveDestinationChosen{std::move(i_path)});
+                });
+          },
+          [this, &i_dispatch](const SaveFiles& i_save) {
+            m_host.saveFiles(
+                i_save.sources, i_save.destination,
+                [save = i_dispatch.child<ToSave>()](
+                    std::expected<uint64_t, base::Error> i_written) {
+                  save.send(SaveFinished{std::move(i_written)});
+                });
+          },
           [this, &i_dispatch](const ChooseFiles&) {
             m_host.chooseFiles([files = i_dispatch.child<ToFiles>()](
                                    std::vector<std::filesystem::path> i_paths) {

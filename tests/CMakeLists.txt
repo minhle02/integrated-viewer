@@ -53,7 +53,8 @@ if(UNIX)
 endif()
 if(NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE platform/DiskCacheStoreTest.cpp
-    platform/DiskFoldersTest.cpp)
+    platform/DiskFoldersTest.cpp
+    platform/FileConcatTest.cpp)
 endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
@@ -176,6 +177,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
     logcat/app/RowMarksTest.cpp
+    logcat/app/SaveUpdateTest.cpp
     logcat/app/SearchPatternTest.cpp
     logcat/app/SearchUpdateTest.cpp
     logcat/app/StreamUpdateTest.cpp

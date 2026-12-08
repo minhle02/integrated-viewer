@@ -10,6 +10,8 @@
 #include <variant>
 
 #include "iv/logcat/app/filters/FilterChanges.h"
+#include "iv/logcat/app/save/SaveUpdate.h"
+#include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/logcat/ui/StreamControls.h"
@@ -35,6 +37,8 @@ constexpr float NARROWEST_TAG = 96.0F;
 constexpr float WANTED_MESSAGE = 160.0F;
 constexpr float NARROWEST_MESSAGE = 100.0F;
 constexpr float CASE_WIDTH = 30.0F;
+// Open files, and Save under it, are as wide as each other.
+constexpr float FILE_BUTTON_WIDTH = 96.0F;
 // The group of the theme: the three modes side by side take 114, and the
 // drop-down under them is a little wider.
 constexpr float THEME_GROUP_WIDTH = 140.0F;
@@ -217,6 +221,33 @@ void searchKey(TopBarMemory& o_memory) {
   o_memory.focusSearch = true;
 }
 
+// Saves the log of the stream that is running.
+void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
+                const TopBarOutput& i_output) {
+  const StreamState& stream = i_input.stream;
+  const bool streaming =
+      StreamUpdate::isActive(stream) && !stream.file.empty();
+  const bool busy = SaveUpdate::isBusy(i_input.save);
+  const char* why = "Save the log of this stream to a file";
+  if (!i_input.save.available) {
+    why = "Saving is not available in the browser";
+  } else if (!streaming) {
+    why = "Saving is possible while a stream is running";
+  } else if (busy) {
+    why = "Saving\u2026";
+  }
+  if (ui::Button::draw({.id = "save",
+                        .icon = ui::ICON_SAVE,
+                        .label = "Save",
+                        .disabled = !i_input.save.available || !streaming ||
+                                    busy,
+                        .tooltip = why,
+                        .width = FILE_BUTTON_WIDTH},
+                       i_look)) {
+    i_output.save.send(SavePressed{{stream.file}});
+  }
+}
+
 // The theme: the choice of the mode in the first row, and under it the look.
 void themeGroup(const ui::Look& i_look, TopBarMemory& o_memory) {
   ImGui::BeginGroup();
@@ -271,11 +302,17 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
   ui::Toolbar::begin("top", i_look, ROWS);
 
   ImGui::BeginGroup();
-  if (ui::Button::draw(
-          {.id = "open", .icon = ui::ICON_FOLDER_OPEN, .label = "Open files"},
-          i_look)) {
+  const ImVec2 start = ImGui::GetCursorScreenPos();
+  if (ui::Button::draw({.id = "open",
+                        .icon = ui::ICON_FOLDER_OPEN,
+                        .label = "Open files",
+                        .width = FILE_BUTTON_WIDTH},
+                       i_look)) {
     i_output.files.send(FilesBrowsePressed{});
   }
+  // Under it, what is done with the log of a stream.
+  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  saveButton(i_input, i_look, i_output);
   ImGui::EndGroup();
 
   if (i_input.offersDevices) {

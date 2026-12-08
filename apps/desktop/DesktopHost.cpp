@@ -11,6 +11,7 @@
 #include "iv/base/Error.h"
 #include "iv/logcat/app/explorer/ExplorerState.h"
 #include "iv/platform/DiskFolders.h"
+#include "iv/platform/FileConcat.h"
 
 namespace iv::desktop {
 
@@ -116,6 +117,25 @@ void DesktopHost::deleteCaptures(
     logcat::CaptureDeleteResult result = apps::CaptureDeletion::run(*store, paths);
     return [done = std::move(done), result = std::move(result)]() mutable {
       done(std::move(result));
+    };
+  });
+}
+
+void DesktopHost::chooseSaveFile(const std::string& i_suggestedName,
+                                 FileNamed i_done) {
+  m_window.saveFile(i_suggestedName, std::move(i_done));
+}
+
+void DesktopHost::saveFiles(const std::vector<std::filesystem::path>& i_sources,
+                            const std::filesystem::path& i_destination,
+                            Saved i_done) {
+  // Copying waits for the disk, and a log may be large: not on the window's
+  // thread.
+  onPool([sources = i_sources, destination = i_destination,
+          done = std::move(i_done)]() mutable {
+    auto saved = platform::FileConcat::write(sources, destination);
+    return [done = std::move(done), saved = std::move(saved)]() mutable {
+      done(std::move(saved));
     };
   });
 }

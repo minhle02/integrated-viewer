@@ -9,6 +9,7 @@
 
 #include "iv/base/PathText.h"
 #include "iv/logcat/app/explorer/ExplorerRows.h"
+#include "iv/logcat/app/save/SaveUpdate.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/Button.h"
 #include "iv/ui/Dialog.h"
@@ -26,9 +27,17 @@ constexpr float INDENT = 14.0F;
 // Names of captures said in the question before "and n more".
 constexpr size_t NAMES_SHOWN = 5U;
 
-void header(const ExplorerState& i_state, const ui::Look& i_look,
+// The width of the delete button, which stands at the right edge.
+constexpr float DELETE_WIDTH = 56.0F;
+
+void header(const ExplorerState& i_state, const SaveState& i_save,
+            const ui::Look& i_look,
             const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
-  ui::SidePanel::header("Explorer", i_look, [&] {
+  const float right = ImGui::GetCursorScreenPos().x +
+                      ImGui::GetContentRegionAvail().x - ui::SPACING_8;
+  // No title: the tab above says it.
+  ui::SidePanel::header("", i_look, [&] {
+    const float top = ImGui::GetCursorScreenPos().y;
     if (i_state.canOpenFolders) {
       if (ui::Button::draw({.id = "folder",
                             .icon = ui::ICON_FOLDER_OPEN,
@@ -50,6 +59,28 @@ void header(const ExplorerState& i_state, const ui::Look& i_look,
       i_dispatch.send(OpenPressed{});
     }
     ImGui::SameLine(0.0F, ui::SPACING_8);
+    const char* saveWhy = "Save the ticked captures as one file, by name";
+    if (!i_save.available) {
+      saveWhy = "Saving is not available in the browser";
+    } else if (i_state.ticked.empty()) {
+      saveWhy = "Tick past streaming data to save it as one file";
+    } else if (!ExplorerRows::savable(i_state)) {
+      saveWhy = "Only past streaming data can be saved";
+    } else if (SaveUpdate::isBusy(i_save)) {
+      saveWhy = "Saving\u2026";
+    }
+    if (ui::Button::draw({.id = "save",
+                          .icon = ui::ICON_SAVE,
+                          .disabled = !i_save.available ||
+                                      !ExplorerRows::savable(i_state) ||
+                                      SaveUpdate::isBusy(i_save),
+                          .tooltip = saveWhy},
+                         i_look)) {
+      i_dispatch.send(SaveTickedPressed{});
+    }
+
+    // Delete stands apart, at the right edge, as it cannot be undone.
+    ImGui::SetCursorScreenPos(ImVec2(right - DELETE_WIDTH, top));
     const bool deletable = ExplorerRows::deletable(i_state);
     const std::string count =
         i_state.ticked.empty() ? "" : std::format("{}", i_state.ticked.size());
@@ -63,7 +94,8 @@ void header(const ExplorerState& i_state, const ui::Look& i_look,
                           .icon = ui::ICON_TRASH_2,
                           .label = count,
                           .disabled = !deletable,
-                          .tooltip = why},
+                          .tooltip = why,
+                          .width = DELETE_WIDTH},
                          i_look)) {
       i_dispatch.send(DeletePressed{});
     }
@@ -145,9 +177,10 @@ void row(const ExplorerRow& i_row, const size_t i_index,
 
 }  // namespace
 
-void ExplorerPanel::draw(const ExplorerState& i_state, const ui::Look& i_look,
+void ExplorerPanel::draw(const ExplorerState& i_state, const SaveState& i_save,
+                         const ui::Look& i_look,
                          const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
-  header(i_state, i_look, i_dispatch);
+  header(i_state, i_save, i_look, i_dispatch);
   problem(i_state, i_look, i_dispatch);
   if (i_state.roots.empty()) {
     const bool open = ui::EmptyState::draw(

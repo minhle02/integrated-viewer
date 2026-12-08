@@ -29,8 +29,13 @@ struct CapturesDeleteWanted {
   std::vector<std::filesystem::path> paths;
 };
 
+// Save these files, in this order, as one file: the save feature asks where.
+struct ExplorerSaveWanted {
+  std::vector<std::filesystem::path> paths;
+};
+
 using ExplorerOut =
     std::variant<FolderChoiceWanted, FolderListWanted, ExplorerOpenWanted,
-                 CacheDeleteWanted, CapturesDeleteWanted>;
+                 CacheDeleteWanted, CapturesDeleteWanted, ExplorerSaveWanted>;
 
 }  // namespace iv::logcat

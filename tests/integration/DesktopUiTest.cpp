@@ -72,6 +72,8 @@ constexpr Point SECOND_ROW_REMOVE{249.0F, 172.0F};
 // The filter dialog.
 constexpr Point DIALOG_NEGATIVE{678.0F, 370.0F};
 constexpr Point DIALOG_TAG{739.0F, 530.0F};
+// Open files has Save under it.
+constexpr Point SAVE_BUTTON{56.0F, 48.0F};
 // The tables: the first row of the log, and of the search results.
 constexpr Point FIRST_ROW{600.0F, 106.0F};
 constexpr float ROW = 20.0F;
@@ -123,9 +125,34 @@ class Desk final : public Host {
   }
   const std::string& clipboard() const { return m_clipboard; }
 
+  // Saving: the user names this file, and what was asked is kept.
+  bool canSave() const override { return true; }
+  void chooseSaveFile(const std::string& i_suggestedName,
+                      FileNamed i_done) override {
+    m_suggested = i_suggestedName;
+    i_done(m_saveTo);
+  }
+  void saveFiles(const std::vector<std::filesystem::path>& i_sources,
+                 const std::filesystem::path& i_destination,
+                 Saved i_done) override {
+    m_saved = i_sources;
+    m_savedTo = i_destination;
+    i_done(uint64_t{4321U});
+  }
+  void willSaveTo(std::optional<std::filesystem::path> i_file) {
+    m_saveTo = std::move(i_file);
+  }
+  const std::string& suggested() const { return m_suggested; }
+  const std::vector<std::filesystem::path>& saved() const { return m_saved; }
+  const std::filesystem::path& savedTo() const { return m_savedTo; }
+
  private:
   std::vector<std::filesystem::path> m_files;
   std::string m_clipboard;
+  std::optional<std::filesystem::path> m_saveTo;
+  std::string m_suggested;
+  std::vector<std::filesystem::path> m_saved;
+  std::filesystem::path m_savedTo;
 };
 
 class Fonts {
@@ -319,6 +346,12 @@ class Viewer {
   MemoryTempFileStore& captures() { return m_captures; }
   const AppState& state() const { return m_runtime.state(); }
   const std::string& clipboard() const { return m_desk.clipboard(); }
+  Desk& desk() { return m_desk; }
+
+  void send(const AppMsg& i_msg) {
+    m_runtime.dispatch(i_msg);
+    frames(2U);
+  }
 
  private:
   Fonts m_fontFiles;
@@ -744,6 +777,40 @@ TEST_CASE("UI: the results of a search of a stream scroll, and fill in") {
     busy();
     return held(i_state);
   }));
+}
+
+TEST_CASE("UI: the log of a running stream is saved, and not before") {
+  Viewer viewer(DEVICES_OFFERED);
+  viewer.send(ToSave{SaveAvailable{true}});
+  viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return StreamUpdate::canStart(i_state.stream);
+  }));
+  // No stream is running: the button is off.
+  viewer.desk().willSaveTo(std::filesystem::path("/out/mine.log"));
+  viewer.click(SAVE_BUTTON);
+  REQUIRE(viewer.desk().saved().empty());
+  REQUIRE(std::holds_alternative<SaveIdle>(viewer.state().save.phase));
+
+  const auto device = viewer.devices().addLog();
+  viewer.click(STREAM_ACTION);
+  device->send(streamedLines(50U));
+  REQUIRE(streams(viewer, 50U));
+  viewer.click(SAVE_BUTTON);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SaveSaved>(i_state.save.phase);
+  }));
+  // The capture, under its own name, to the file named.
+  REQUIRE(viewer.desk().saved().size() == 1U);
+  CHECK(viewer.desk().saved().front().filename() == "logcat-1.log");
+  CHECK(viewer.desk().suggested() == "logcat-1.log");
+  CHECK(viewer.desk().savedTo() == std::filesystem::path("/out/mine.log"));
+  CHECK(std::get<SaveSaved>(viewer.state().save.phase).bytes == 4321U);
+
+  // A choice given up saves nothing more.
+  viewer.desk().willSaveTo(std::nullopt);
+  viewer.click(SAVE_BUTTON);
+  CHECK(std::holds_alternative<SaveIdle>(viewer.state().save.phase));
 }
 
 TEST_CASE("UI: devices that cannot be reached can be tried again") {

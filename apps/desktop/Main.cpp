@@ -218,6 +218,7 @@ int32_t run(const Options& i_options) {
   logcat::EngineSource source(*engine);
   Runtime runtime({}, effects, {source}, screen.waker());
 
+  runtime.dispatch(logcat::ToSave{logcat::SaveAvailable{host.canSave()}});
   runtime.dispatch(logcat::ToExplorer{logcat::ExplorerStarted{
       host.canOpenFolders(),
       streams ? std::optional(Provider<ports::TempFileStore>::folder())

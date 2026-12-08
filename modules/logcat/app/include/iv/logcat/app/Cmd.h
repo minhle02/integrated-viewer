@@ -29,6 +29,15 @@ struct ListFolder {
 struct DeleteFolder {
   std::filesystem::path path;
 };
+// Let the user name a file to write.
+struct ChooseSaveFile {
+  std::string suggestedName;
+};
+// Write the content of these files, one after the other, to a file.
+struct SaveFiles {
+  std::vector<std::filesystem::path> sources;
+  std::filesystem::path destination;
+};
 // Delete these captures.
 struct DeleteCaptures {
   std::vector<std::filesystem::path> paths;
@@ -38,6 +47,7 @@ struct SetClipboard {
 };
 
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
-                         DeleteFolder, DeleteCaptures, SetClipboard>;
+                         DeleteFolder, DeleteCaptures, ChooseSaveFile, SaveFiles,
+                         SetClipboard>;
 
 }  // namespace iv::logcat

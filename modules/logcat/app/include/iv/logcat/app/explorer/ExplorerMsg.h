@@ -46,6 +46,8 @@ struct Refreshed {
 };
 // The ticked files are opened.
 struct OpenPressed {};
+// The ticked files are saved as one file.
+struct SaveTickedPressed {};
 // From the host: what is in a folder, or why it cannot be said.
 struct FolderListed {
   std::filesystem::path path;
@@ -82,6 +84,6 @@ using ExplorerMsg =
                  FolderListed, CacheDeletePressed, CacheDeleteConfirmed,
                  CacheDeleteCancelled, CacheDeleted, ExplorerProblemDismissed,
                  DeletePressed, CapturesDeleteConfirmed, CapturesDeleteCancelled,
-                 CapturesDeleted, ExplorerBusyChanged>;
+                 CapturesDeleted, ExplorerBusyChanged, SaveTickedPressed>;
 
 }  // namespace iv::logcat

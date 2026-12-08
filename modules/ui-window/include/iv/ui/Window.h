@@ -70,6 +70,15 @@ class Window {
   // with none if the choice was given up.
   void chooseFiles(FilesChosen i_done);
 
+  using FileNamed = std::function<void(std::optional<std::filesystem::path>)>;
+
+  // Shows the system's dialog for naming a file to write, which starts with
+  // i_suggestedName, and returns without waiting. The system asks about
+  // replacing a file that is there. i_done is called once, on this thread,
+  // during a later frame(), with none if the choice was given up. Not in a
+  // browser.
+  void saveFile(const std::string& i_suggestedName, FileNamed i_done);
+
   using FolderChosen = std::function<void(std::optional<std::filesystem::path>)>;
 
   // Shows the system's chooser of a folder, and returns without waiting.

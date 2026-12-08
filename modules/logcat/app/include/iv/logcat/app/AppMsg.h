@@ -11,6 +11,7 @@
 #include "iv/logcat/app/files/FilesMsg.h"
 #include "iv/logcat/app/filters/FiltersMsg.h"
 #include "iv/logcat/app/log/LogMsg.h"
+#include "iv/logcat/app/save/SaveMsg.h"
 #include "iv/logcat/app/search/SearchMsg.h"
 #include "iv/logcat/app/stream/StreamMsg.h"
 
@@ -34,6 +35,9 @@ struct ToFilters {
 struct ToLog {
   LogMsg msg;
 };
+struct ToSave {
+  SaveMsg msg;
+};
 struct ToSearch {
   SearchMsg msg;
 };
@@ -50,7 +54,7 @@ struct RequestReplied {
   std::optional<RequestError> error;
 };
 
-using AppMsg = std::variant<ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog, ToSearch,
+using AppMsg = std::variant<ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog, ToSave, ToSearch,
                             ToStream, EngineEvent, RequestReplied>;
 
 }  // namespace iv::logcat

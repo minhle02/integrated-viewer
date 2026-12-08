@@ -204,6 +204,37 @@ void Window::chooseFiles(FilesChosen i_done) {
                          nullptr, true);
 }
 
+void Window::saveFile(const std::string& i_suggestedName, FileNamed i_done) {
+  struct Choice {
+    std::shared_ptr<Inbox> inbox;
+    FileNamed done;
+    std::string suggested;  // kept until the dialog is done with it
+  };
+  auto choice = std::make_unique<Choice>(m_inbox, std::move(i_done),
+                                         i_suggestedName);
+  const char* const suggested = choice->suggested.c_str();
+  // SDL's types, `int` among them. It may call this on another thread.
+  const auto chosen = [](void* const i_choice, const char* const* i_files,
+                         const int /*i_filter*/) {
+    const std::unique_ptr<Choice> taken(static_cast<Choice*>(i_choice));
+    std::optional<std::filesystem::path> path;
+    if (i_files != nullptr && *i_files != nullptr) {
+      // SDL gives names as UTF-8, on Windows too.
+      path = std::filesystem::path(reinterpret_cast<const char8_t*>(*i_files));
+    }
+    {
+      const std::lock_guard lock(taken->inbox->mutex);
+      taken->inbox->tasks.emplace_back(
+          [done = std::move(taken->done), path = std::move(path)] {
+            done(path);
+          });
+    }
+    wake(taken->inbox->wakeEvent);
+  };
+  SDL_ShowSaveFileDialog(chosen, choice.release(), m_window, nullptr, 0,
+                         suggested);
+}
+
 void Window::chooseFolder(FolderChosen i_done) {
   struct Choice {
     std::shared_ptr<Inbox> inbox;

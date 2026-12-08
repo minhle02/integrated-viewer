@@ -132,6 +132,50 @@ TEST_CASE("Deleting captures becomes a command for the host") {
   REQUIRE(wanted->paths == std::vector<std::filesystem::path>{"t/c.log"});
 }
 
+TEST_CASE("Saving the ticked files asks where, then has the host write them") {
+  AppState state;
+  apply(state, ToSave{SaveAvailable{true}});
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("/cap")}});
+  apply(state, ToExplorer{NodeToggled{"/cap"}});
+  apply(state, ToExplorer{FolderListed{
+                   "/cap", FolderListing{{{"b.log", false, 1U},
+                                          {"a.log", false, 1U}}}}});
+  apply(state, ToExplorer{NodeTicked{"/cap"}});
+  const auto ask = apply(state, ToExplorer{SaveTickedPressed{}});
+  REQUIRE(ask.size() == 1U);
+  const auto* const choose = std::get_if<ChooseSaveFile>(&ask.front());
+  REQUIRE(choose != nullptr);
+  REQUIRE(choose->suggestedName == "combined.log");
+
+  const auto write =
+      apply(state, ToSave{SaveDestinationChosen{std::filesystem::path("/o/x")}});
+  REQUIRE(write.size() == 1U);
+  const auto* const save = std::get_if<SaveFiles>(&write.front());
+  REQUIRE(save != nullptr);
+  REQUIRE(save->destination == std::filesystem::path("/o/x"));
+  REQUIRE(save->sources ==
+          std::vector<std::filesystem::path>{"/cap/a.log", "/cap/b.log"});
+
+  apply(state, ToSave{SaveFinished{42U}});
+  REQUIRE(std::holds_alternative<SaveSaved>(state.save.phase));
+  // Other logs, other note.
+  open(state);
+  REQUIRE(std::holds_alternative<SaveIdle>(state.save.phase));
+}
+
+TEST_CASE("The file of a stream is saved as one, under its own name") {
+  AppState state;
+  apply(state, ToSave{SaveAvailable{true}});
+  apply(state, ToStream{StreamBegan{1U}});
+  state.stream.file = "temp-live-run/logcat-9.log";
+  const auto ask = apply(
+      state, ToSave{SavePressed{{state.stream.file}}});
+  REQUIRE(ask.size() == 1U);
+  const auto* const choose = std::get_if<ChooseSaveFile>(&ask.front());
+  REQUIRE(choose != nullptr);
+  REQUIRE(choose->suggestedName == "logcat-9.log");
+}
+
 TEST_CASE("Files ticked in the explorer go to be put in order") {
   AppState state;
   apply(state, ToExplorer{FolderChosen{"/logs"}});

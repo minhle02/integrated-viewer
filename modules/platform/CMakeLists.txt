@@ -16,7 +16,8 @@ endif()
 # The browser keeps its caches in its private file system instead.
 if(NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE src/DiskCacheStore.cpp
-    src/DiskFolders.cpp)
+    src/DiskFolders.cpp
+    src/FileConcat.cpp)
 endif()
 # A browser has no sockets and runs no programs.
 if(UNIX AND NOT EMSCRIPTEN)

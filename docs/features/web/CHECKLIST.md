@@ -20,6 +20,7 @@ Keep the browser's console open: send what it prints if anything fails.
 | 4 | Scroll up or press pause, then press it again | the view freezes while the line count grows; then it follows again | |
 | 5 | Filter, search, bookmark and copy while streaming | they work as on files; new filters read the stream again from its start | |
 | 5a | Press Ctrl+F (⌘F on a Mac) with the page in focus | the search field (second row of the top bar) has the keyboard; the browser's own find bar does **not** open | |
+| 5c | Look at **Save** under Open files, and the save icon in the Explorer | both are off, and their tooltips say that saving is not available in the browser | |
 | 5b | Search `a.b` with **Re** off, then on | off: found as typed; on: `.` matches any character | |
 | 6 | Press **Stop**, then **Start** | the lines stay after Stop; Start begins an empty log and a new file | |
 | 7 | Start and Stop 15 times in a row | it keeps working | |

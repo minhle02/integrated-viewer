@@ -56,3 +56,9 @@ Items 24 to 34 need a device with USB debugging on. The layout is boards 10 to 1
 | 37 | Look at the top bar | two rows in four groups with lines between them: Open files; device (chooser, then Start and pause); quick filter with the levels, then search; theme (System, Dark, Light, then a **Theme: Default** drop-down) | |
 | 38 | Narrow the window to about 1200 px | the quick filter boxes shrink, tag first; nothing overlaps | |
 | 36 | Search `a.b` or `(`, with **Re** off, then on | off: the text is found as typed, `(` is no error; on: `.` matches any character and `(` is refused as a wrong pattern | |
+| 39 | While streaming, press **Save** (under Open files) and name a file | the system's save dialog starts with `logcat-….log`; the file has the whole stream so far; the status bar says "Saved … to …" | |
+| 40 | Press **Save** with no stream running | the button is off, with a tooltip that says why | |
+| 41 | Tick three captures of past-streaming-data, press the Explorer's **Save** icon, name a file | one file with the three, in the order of their names | |
+| 41a | Tick a file of another folder (alone, or with captures) | the **Save** icon is off, and says only past streaming data can be saved | |
+| 42 | Save over one of the ticked files | the app refuses, and the file is as it was | |
+| 43 | The Explorer header | folder, **Open**, the save icon on the left; **Delete** alone at the right edge | |

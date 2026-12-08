@@ -41,6 +41,7 @@ struct Features {
   mvu::Dispatch<FilesMsg> files;
   mvu::Dispatch<FiltersMsg> filters;
   mvu::Dispatch<LogMsg> log;
+  mvu::Dispatch<SaveMsg> save;
   mvu::Dispatch<SearchMsg> search;
   mvu::Dispatch<StreamMsg> stream;
 };
@@ -73,7 +74,8 @@ void explorerTab(const AppState& i_state, const ui::Look& i_look,
   const float tree =
       std::max(LOWEST_TREE, ImGui::GetContentRegionAvail().y - below);
   ImGui::BeginChild("tree", ImVec2(0.0F, tree));
-  ExplorerPanel::draw(i_state.explorer, i_look, i_features.explorer);
+  ExplorerPanel::draw(i_state.explorer, i_state.save, i_look,
+                      i_features.explorer);
   ImGui::EndChild();
   ImGui::BeginChild("files", ImVec2(0.0F, 0.0F));
   if (streamed) {
@@ -170,8 +172,8 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   const Features features{
       i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToExplorer>(),
       i_dispatch.child<ToFiles>(),     i_dispatch.child<ToFilters>(),
-      i_dispatch.child<ToLog>(),       i_dispatch.child<ToSearch>(),
-      i_dispatch.child<ToStream>()};
+      i_dispatch.child<ToLog>(),       i_dispatch.child<ToSave>(),
+      i_dispatch.child<ToSearch>(),    i_dispatch.child<ToStream>()};
   const ImGuiViewport& viewport = *ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport.WorkPos);
   ImGui::SetNextWindowSize(viewport.WorkSize);
@@ -189,10 +191,11 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
 
   AppViewResult result;
   result.redrawAfter = TopBar::draw(
-      {i_state.filters, i_state.search, i_state.stream,
+      {i_state.filters, i_state.search, i_state.stream, i_state.save,
        i_state.log.rows.scroll.following, o_memory.offersDevices},
       i_look, o_memory.top,
-      {features.files, features.filters, features.search, features.stream});
+      {features.files, features.filters, features.save, features.search,
+       features.stream});
 
   const float body =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);

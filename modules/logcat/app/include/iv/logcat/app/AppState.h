@@ -11,6 +11,7 @@
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/log/LogState.h"
 #include "iv/logcat/app/rows/RowMarks.h"
+#include "iv/logcat/app/save/SaveState.h"
 #include "iv/logcat/app/search/SearchState.h"
 #include "iv/logcat/app/stream/StreamState.h"
 
@@ -23,6 +24,7 @@ struct AppState {
   FiltersState filters;
   LogState log;
   SearchState search;
+  SaveState save;
   BookmarksState bookmarks;
   CopyState copy;
   StreamState stream;

@@ -99,6 +99,19 @@ std::string copyNote(const CopyState& i_copy) {
                      done->lineCount == 1U ? "line" : "lines");
 }
 
+// How the last save went, if there was one.
+void saved(const SaveState& i_save, const ui::Look& i_look) {
+  if (std::holds_alternative<SaveWriting>(i_save.phase)) {
+    item("Saving\u2026", i_look);
+  } else if (const auto* const done = std::get_if<SaveSaved>(&i_save.phase)) {
+    item(std::format("Saved {} to {}", Format::size(done->bytes),
+                     Format::fileName(done->destination)),
+         i_look);
+  } else if (const auto* const failed = std::get_if<SaveFailed>(&i_save.phase)) {
+    item(std::format("Not saved: {}", failed->error.message), i_look, true);
+  }
+}
+
 // What the stream is doing, in a word or two and a color.
 void streamPhase(const AppState& i_state, const ui::Look& i_look) {
   const StreamState& stream = i_state.stream;
@@ -195,6 +208,7 @@ void StatusLine::draw(const AppState& i_state, const bool i_offersDevices,
       item("Following the newest line", i_look);
     }
   }
+  saved(i_state.save, i_look);
   const std::string copied = copyNote(i_state.copy);
   if (!copied.empty()) {
     item(copied, i_look);

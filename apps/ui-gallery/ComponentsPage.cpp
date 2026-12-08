@@ -140,7 +140,10 @@ void ComponentsPage::draw(const ui::Look& i_look) {
 }
 
 void ComponentsPage::drawExplorer(const ui::Look& i_look) {
-  ui::SidePanel::header("Explorer", i_look, [&i_look] {
+  const float right = ImGui::GetCursorScreenPos().x +
+                      ImGui::GetContentRegionAvail().x - ui::SPACING_8;
+  ui::SidePanel::header("", i_look, [&] {
+    const float top = ImGui::GetCursorScreenPos().y;
     ui::Button::draw({.id = "folder",
                       .icon = ui::ICON_FOLDER_OPEN,
                       .tooltip = "Open folder"},
@@ -151,8 +154,13 @@ void ComponentsPage::drawExplorer(const ui::Look& i_look) {
                       .kind = ui::BUTTON_KIND_PRIMARY},
                      i_look);
     ImGui::SameLine(0.0F, ui::SPACING_8);
-    ui::Button::draw(
-        {.id = "delete", .icon = ui::ICON_TRASH_2, .label = "2"}, i_look);
+    ui::Button::draw({.id = "save", .icon = ui::ICON_SAVE}, i_look);
+    ImGui::SetCursorScreenPos(ImVec2(right - 56.0F, top));
+    ui::Button::draw({.id = "delete",
+                      .icon = ui::ICON_TRASH_2,
+                      .label = "2",
+                      .width = 56.0F},
+                     i_look);
   });
   const float files =
       ui::CONTROL_HEIGHT * (static_cast<float>(m_files.size()) + 1.0F) +

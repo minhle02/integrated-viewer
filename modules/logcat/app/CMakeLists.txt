@@ -20,6 +20,7 @@ iv_add_module(iv_logcat_app
     src/rows/RowListUpdate.cpp
     src/rows/RowMarks.cpp
     src/rows/SelectedLines.cpp
+    src/save/SaveUpdate.cpp
     src/search/SearchPattern.cpp
     src/search/SearchUpdate.cpp
     src/stream/StreamUpdate.cpp

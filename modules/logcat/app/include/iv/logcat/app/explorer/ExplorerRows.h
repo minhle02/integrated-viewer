@@ -48,6 +48,10 @@ class ExplorerRows {
   // capture, which is a file of the folder of earlier streams.
   static bool deletable(const ExplorerState& i_state);
 
+  // Whether Save may be pressed: the same files as for Delete, those of the
+  // folder of earlier streams, and no others.
+  static bool savable(const ExplorerState& i_state);
+
   // The files of a folder that are listed, under it, folders in it included, and not those in use.
   static std::vector<std::filesystem::path> filesUnder(
       const ExplorerState& i_state, const std::filesystem::path& i_folder);

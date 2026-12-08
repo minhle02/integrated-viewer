@@ -23,6 +23,7 @@ constexpr const char* ICON_PENCIL = "\xee\x87\xb9";
 constexpr const char* ICON_PLAY = "\xee\x84\xbc";
 constexpr const char* ICON_PLUS = "\xee\x84\xbd";
 constexpr const char* ICON_ROTATE_CW = "\xee\x85\x89";
+constexpr const char* ICON_SAVE = "\xee\x85\x8d";
 constexpr const char* ICON_SEARCH = "\xee\x85\x91";
 constexpr const char* ICON_SMARTPHONE = "\xee\x85\xa3";
 constexpr const char* ICON_SQUARE = "\xee\x85\xa7";
