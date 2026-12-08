@@ -158,8 +158,8 @@ classDiagram
 
 | Type | Role |
 |---|---|
-| `logcat.fbs` (new, `modules/logcat/wire/`) | One table per request and per event, as the C++ structs are. Unions `Request` and `Event`. Roots `RequestMessage { request }` and `EventBatch { events: [Event] }`. Rows carry their text and ranges. |
-| `Wire` (new, `iv_logcat_wire`) | Encodes and decodes between the structs and the messages. Decoding checks the buffer with FlatBuffers' verifier first: bytes that are not a message are an error, never a crash. |
+| `logcat.fbs` (new, `modules/logcat/wire/schema/`) | One table per request and per event, as the C++ structs are, and enums with the C++ values. Unions `Request` and `Event`. One root, `Message { body }` with identifier `IVLC`, whose `Body` union is a `RequestBody { request }`, an `EventBatch { events: [EventItem { event }] }` or a `RequestErrorBody`. Each event is in a table because not every language has vectors of unions. Rows carry their text, and their ranges as one inline struct. |
+| `Wire` (new, `iv_logcat_wire`) | Encodes and decodes between the structs and the messages. Decoding checks the buffer with FlatBuffers' verifier first, then the body's kind and every enum value: bytes that are not a message of the kind asked for are an error, never a crash. Bytes cut short only in the padding at the end still hold the whole message, and decode. |
 | `RequestCheck` (new, api) | What `InputManager` checks a request for in itself, moved out of the engine: the empty file list, the size of a fetch, the layers. `InputManager` and `RpcBridge` both call it, so the app hears of a wrong request at once, from either. |
 | `ports::ByteLink` (new) | What sends a message's bytes: one call per message. The bridge is given received bytes back by whoever owns the link. |
 | `RpcBridge` (new, `modules/bridge/rpc`) | An `Engine` over a `ByteLink`. Received batches are decoded and queued for `drain`; each one wakes the app. A link that closes gives an `EngineError` without a file: "the connection to the engine was lost". |

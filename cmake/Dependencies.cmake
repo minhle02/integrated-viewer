@@ -88,6 +88,51 @@ target_include_directories(iv_imgui SYSTEM PUBLIC
 target_compile_definitions(iv_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(iv_imgui PUBLIC SDL3::SDL3)
 
+# The messages between an app and an engine at the other end of a connection:
+# FlatBuffers. Its library is headers only. Its compiler, flatc, makes the code
+# of the schema, so it runs on the machine that builds: in a cross build, such
+# as for the browser, it is built apart with that machine's own compiler.
+FetchContent_Declare(flatbuffers
+  URL https://github.com/google/flatbuffers/archive/refs/tags/v25.12.19.tar.gz
+  URL_HASH SHA256=f81c3162b1046fe8b84b9a0dbdd383e24fdbcf88583b9cb6028f90d04d90696a
+  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+  SOURCE_SUBDIR iv-none  # fetched only: what is built of it is chosen below
+  SYSTEM)
+FetchContent_MakeAvailable(flatbuffers)
+add_library(iv_flatbuffers INTERFACE)
+target_include_directories(iv_flatbuffers SYSTEM INTERFACE
+  ${flatbuffers_SOURCE_DIR}/include)
+set(IV_FLATC_OPTIONS
+  -DFLATBUFFERS_BUILD_TESTS=OFF
+  -DFLATBUFFERS_BUILD_FLATLIB=OFF
+  -DFLATBUFFERS_BUILD_FLATC=ON
+  -DFLATBUFFERS_INSTALL=OFF
+  -DFLATBUFFERS_LIBCXX_WITH_CLANG=OFF)
+if(CMAKE_CROSSCOMPILING)
+  include(ExternalProject)
+  set(IV_FLATC_DIR ${CMAKE_BINARY_DIR}/flatc-host)
+  set(IV_FLATC ${IV_FLATC_DIR}/flatc${CMAKE_HOST_EXECUTABLE_SUFFIX})
+  # No toolchain file is passed on, so the machine's own compiler is used.
+  ExternalProject_Add(iv_flatc_host
+    SOURCE_DIR ${flatbuffers_SOURCE_DIR}
+    BINARY_DIR ${IV_FLATC_DIR}
+    CMAKE_ARGS ${IV_FLATC_OPTIONS} -DCMAKE_BUILD_TYPE=Release
+    BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target flatc
+    INSTALL_COMMAND ""
+    BUILD_BYPRODUCTS ${IV_FLATC}
+    EXCLUDE_FROM_ALL TRUE)
+  set(IV_FLATC_TARGET iv_flatc_host)
+else()
+  foreach(option IN LISTS IV_FLATC_OPTIONS)
+    string(REGEX MATCH "^-D([^=]+)=(.*)$" ignored ${option})
+    set(${CMAKE_MATCH_1} ${CMAKE_MATCH_2} CACHE BOOL "" FORCE)
+  endforeach()
+  add_subdirectory(${flatbuffers_SOURCE_DIR} ${flatbuffers_BINARY_DIR}
+    EXCLUDE_FROM_ALL SYSTEM)
+  set(IV_FLATC $<TARGET_FILE:flatc>)
+  set(IV_FLATC_TARGET flatc)
+endif()
+
 if(BUILD_TESTING)
   FetchContent_Declare(Catch2
     URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz

@@ -1,0 +1,273 @@
+// The messages between an app and an engine at the other end of a connection:
+// the requests of modules/logcat/api/Request.h, the events of Event.h, and why
+// a request was rejected. Each table is the C++ struct of the same name; the
+// comments there say what the fields mean. Enums have the C++ values, and a
+// value the reader does not know makes the message wrong.
+//
+// Fields are only ever added at the end of a table, and members at the end of
+// a union, so that an older reader still reads what it knows.
+
+namespace iv.logcat.wire.fb;
+
+file_identifier "IVLC";
+
+// Base.
+
+enum ErrorCode : ubyte { Unknown, NotFound, Io, InvalidArgument }
+
+table Error {
+  code: ErrorCode;
+  message: string;
+}
+
+// Filters.
+
+enum Layer : ubyte { Filters, Quick, Search }
+enum LayerExtent : ubyte { All, Shown }
+enum FilterKind : ubyte { Positive, Negative, Color }
+
+table TextMatch {
+  pattern: string;
+  ignore_case: bool;
+}
+
+table Predicate {
+  levels: ubyte;  // one bit per LogLevel
+  pid: TextMatch;
+  tid: TextMatch;
+  tag: TextMatch;
+  message: TextMatch;
+  line: TextMatch;
+}
+
+table Filter {
+  id: uint;
+  kind: FilterKind;
+  enabled: bool = true;
+  when: Predicate;
+}
+
+// Requests.
+
+enum Panel : ubyte { Log, Search }
+
+struct LineId {
+  segment: uint;
+  line: ulong;
+}
+
+struct RowSpan {
+  first: ulong;
+  count: uint;
+}
+
+table OpenFiles {
+  paths: [string];  // UTF-8
+}
+
+// Starts at start_line if it is there, or else at start_row.
+table FetchRows {
+  start_row: ulong;
+  start_line: LineId;
+  count: uint;
+  ticket: ulong;
+  panel: Panel;
+}
+
+table CloseSession {}
+
+table SetLayer {
+  layer: Layer;
+  filters: [Filter];
+  extent: LayerExtent;
+}
+
+table FetchCopy {
+  from: Panel;
+  spans: [RowSpan];
+  ticket: ulong;
+}
+
+table StartStream {
+  serial: string;
+}
+
+table StopStream {}
+
+table RetryDevices {}
+
+union Request {
+  OpenFiles,
+  FetchRows,
+  CloseSession,
+  SetLayer,
+  FetchCopy,
+  StartStream,
+  StopStream,
+  RetryDevices,
+}
+
+// Events.
+
+enum LogLevel : ubyte {
+  Unknown, Verbose, Debug, Info, Warning, Error, Fatal, Silent
+}
+enum CacheState : ubyte { Sealed, Resumed, Built, Followed, Text }
+enum DeviceStatus : ubyte { Ready, Offline, Unauthorized, Other }
+enum StreamStatus : ubyte { Starting, Running, Stopped }
+
+struct TextRange {
+  offset: uint;
+  length: uint;
+}
+
+// Where the fields of a row are in its line, inline so that a row costs little.
+struct RowRanges {
+  date: TextRange;
+  clock_time: TextRange;
+  pid: TextRange;
+  tid: TextRange;
+  level_text: TextRange;
+  tag: TextRange;
+  message: TextRange;
+}
+
+table Row {
+  id: LineId;
+  line: string;
+  ranges: RowRanges;
+  level: LogLevel;
+  line_number: ulong;
+}
+
+table LoadProgress {
+  run: ulong;
+  file_index: uint;
+  file_count: uint;
+  file_bytes_done: ulong;
+  file_size: ulong;
+  line_count: ulong;
+}
+
+table PanelProgress {
+  run: ulong;
+  panel: Panel;
+  view: ulong;
+  row_count: ulong;
+  lines_checked: ulong;
+  lines_to_check: ulong;
+}
+
+table PanelFinished {
+  run: ulong;
+  panel: Panel;
+  view: ulong;
+}
+
+table PanelError {
+  run: ulong;
+  panel: Panel;
+  view: ulong;
+  file_index: uint = null;
+  error: Error (required);
+}
+
+table RowsReady {
+  run: ulong;
+  panel: Panel;
+  view: ulong;
+  first_row: ulong;
+  row_count: ulong;
+  anchor_row: ulong = null;
+  rows: [Row];
+  ticket: ulong;
+}
+
+table LoadFinished {
+  run: ulong;
+}
+
+table EngineError {
+  run: ulong;
+  file_index: uint = null;
+  error: Error (required);
+}
+
+table CopyReady {
+  run: ulong;
+  ticket: ulong;
+  rows: [Row];
+}
+
+table Device {
+  serial: string;
+  status: DeviceStatus;
+}
+
+table DeviceList {
+  devices: [Device];
+  error: Error;
+}
+
+table StreamChanged {
+  run: ulong;
+  status: StreamStatus;
+  error: Error;
+  file: string;  // UTF-8
+}
+
+table CacheChecking {
+  run: ulong;
+  file_index: uint;
+  file_count: uint;
+}
+
+table CacheChecked {
+  run: ulong;
+  files: [CacheState];
+}
+
+union Event {
+  LoadProgress,
+  PanelProgress,
+  PanelFinished,
+  PanelError,
+  RowsReady,
+  LoadFinished,
+  EngineError,
+  CopyReady,
+  DeviceList,
+  StreamChanged,
+  CacheChecking,
+  CacheChecked,
+}
+
+// A union cannot be the element of a vector in every language, so each event
+// is held in a table.
+table EventItem {
+  event: Event (required);
+}
+
+// Messages.
+
+table RequestBody {
+  request: Request (required);
+}
+
+// The events of one drain, in order.
+table EventBatch {
+  events: [EventItem];
+}
+
+table RequestErrorBody {
+  filter_id: uint = null;
+  error: Error (required);
+}
+
+union Body { RequestBody, EventBatch, RequestErrorBody }
+
+table Message {
+  body: Body (required);
+}
+
+root_type Message;

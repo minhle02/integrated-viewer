@@ -85,6 +85,11 @@ iv_add_test(iv_logcat_api_tests
     logcat/api/RequestCheckTest.cpp
   DEPS iv_logcat_api)
 
+iv_add_test(iv_logcat_wire_tests
+  SOURCES
+    logcat/wire/WireTest.cpp
+  DEPS iv_logcat_wire)
+
 iv_add_test(iv_logcat_engine_tests
   SOURCES
     logcat/engine/BlockProcessorTest.cpp
