@@ -22,6 +22,12 @@
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     },
     {
+      "name": "linux-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
       "name": "macos-debug",
       "inherits": "macos-base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
@@ -64,6 +70,18 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "linux-x64-debug",
+      "displayName": "Linux x64 Debug (not yet verified)",
+      "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "linux-x64-release",
+      "displayName": "Linux x64 Release (not yet verified)",
+      "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
       "name": "windows-debug",
       "displayName": "Windows Debug (not yet verified)",
       "inherits": "windows-base",
@@ -74,6 +92,22 @@
       "displayName": "Windows Release (not yet verified)",
       "inherits": "windows-base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "windows-profile",
+      "displayName": "Windows Release with symbols, for profiling (clang; not yet verified)",
+      "description": "Release optimisation plus CodeView debug info and a .pdb, so that samply, WPA or Visual Studio show function names. Built with clang's GNU-style driver, whose flags these are: run it from a Visual Studio developer prompt.",
+      "inherits": "windows-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG -g -gcodeview",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -g -gcodeview",
+        "CMAKE_EXE_LINKER_FLAGS_RELEASE": "-Wl,/DEBUG",
+        "CMAKE_SHARED_LINKER_FLAGS_RELEASE": "-Wl,/DEBUG",
+        "CMAKE_MODULE_LINKER_FLAGS_RELEASE": "-Wl,/DEBUG"
+      }
     },
     {
       "name": "windows-xwin",
@@ -89,8 +123,11 @@
     { "name": "macos-asan", "configurePreset": "macos-asan" },
     { "name": "macos-tsan", "configurePreset": "macos-tsan" },
     { "name": "web-release", "configurePreset": "web-release" },
+    { "name": "linux-x64-debug", "configurePreset": "linux-x64-debug" },
+    { "name": "linux-x64-release", "configurePreset": "linux-x64-release" },
     { "name": "windows-debug", "configurePreset": "windows-debug" },
     { "name": "windows-release", "configurePreset": "windows-release" },
+    { "name": "windows-profile", "configurePreset": "windows-profile" },
     { "name": "windows-xwin", "configurePreset": "windows-xwin" }
   ],
   "testPresets": [
@@ -105,7 +142,10 @@
     { "name": "macos-asan", "inherits": "base", "configurePreset": "macos-asan" },
     { "name": "macos-tsan", "inherits": "base", "configurePreset": "macos-tsan" },
     { "name": "web-release", "inherits": "base", "configurePreset": "web-release" },
+    { "name": "linux-x64-debug", "inherits": "base", "configurePreset": "linux-x64-debug" },
+    { "name": "linux-x64-release", "inherits": "base", "configurePreset": "linux-x64-release" },
     { "name": "windows-debug", "inherits": "base", "configurePreset": "windows-debug" },
-    { "name": "windows-release", "inherits": "base", "configurePreset": "windows-release" }
+    { "name": "windows-release", "inherits": "base", "configurePreset": "windows-release" },
+    { "name": "windows-profile", "inherits": "base", "configurePreset": "windows-profile" }
   ]
 }
