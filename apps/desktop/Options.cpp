@@ -2,6 +2,8 @@
 
 #include <string_view>
 
+#include "iv/base/PathText.h"
+
 namespace iv::desktop {
 
 std::optional<Options> OptionsParser::parse(
@@ -21,7 +23,7 @@ std::optional<Options> OptionsParser::parse(
     if (!file) {
       return std::nullopt;
     }
-    options.screenshot = *file;
+    options.screenshot = base::PathText::fromUtf8(*file);
     ++index;
   }
   for (; index < i_arguments.size(); ++index) {
@@ -33,7 +35,7 @@ std::optional<Options> OptionsParser::parse(
       if (!adb) {
         return std::nullopt;
       }
-      options.adb = *adb;
+      options.adb = base::PathText::fromUtf8(*adb);
     } else if (setsUp && word == "stream") {
       options.stream = true;
     } else if (setsUp && word == "pause") {
@@ -66,7 +68,7 @@ std::optional<Options> OptionsParser::parse(
         options.hideTag = *text;
       }
     } else {
-      options.files.emplace_back(word);
+      options.files.push_back(base::PathText::fromUtf8(word));
     }
   }
   return options;

@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "iv/base/Log.h"
+#include "iv/base/PathText.h"
 #include "iv/platform/StdFileSystem.h"
 
 #if defined(_WIN32)
@@ -99,6 +100,16 @@ struct FileCloser {
 };
 using FileHandle = std::unique_ptr<std::FILE, FileCloser>;
 
+// Opens to add at the end, made if missing. On Windows with the path's UTF-16
+// name: fopen takes the system's code page, which cannot name every file.
+FileHandle openToAppend(const std::filesystem::path& i_path) {
+#if defined(_WIN32)
+  return FileHandle(::_wfopen(i_path.c_str(), L"ab"));
+#else
+  return FileHandle(std::fopen(i_path.c_str(), "ab"));
+#endif
+}
+
 class DiskAppendFile final : public ports::AppendFile {
  public:
   DiskAppendFile(std::filesystem::path i_path, FileHandle i_file,
@@ -117,7 +128,7 @@ class DiskAppendFile final : public ports::AppendFile {
             i_bytes.size() ||
         std::fflush(m_file.get()) != 0) {
       return std::unexpected(
-          ioError("cannot write " + m_path.string(),
+          ioError("cannot write " + base::PathText::utf8(m_path),
                   std::error_code(errno, std::generic_category())));
     }
     m_size += i_bytes.size();
@@ -162,13 +173,14 @@ class DiskCacheFolder final : public ports::CacheFolder {
         size = i_keepBytes;
       }
       if (status) {
-        return std::unexpected(ioError("cannot cut " + path.string(), status));
+        return std::unexpected(
+            ioError("cannot cut " + base::PathText::utf8(path), status));
       }
     }
-    FileHandle file(std::fopen(path.string().c_str(), "ab"));
+    FileHandle file = openToAppend(path);
     if (!file) {
       return std::unexpected(
-          ioError("cannot open " + path.string(),
+          ioError("cannot open " + base::PathText::utf8(path),
                   std::error_code(errno, std::generic_category())));
     }
     return std::make_unique<DiskAppendFile>(path, std::move(file), size);
@@ -190,15 +202,15 @@ std::unique_ptr<ports::CacheFolder> DiskCacheStore::open(
   std::error_code status;
   std::filesystem::create_directories(folder, status);
   if (status) {
-    IV_LOG_INFO("no cache for {}: {}", i_source.string(), status.message());
+    IV_LOG_INFO("no cache for {}: {}", base::PathText::utf8(i_source),
+                status.message());
     return nullptr;
   }
   // A folder that can be made but not written, such as on some shares.
-  const FileHandle probe(
-      std::fopen((folder / LOCK_NAME).string().c_str(), "ab"));
+  const FileHandle probe = openToAppend(folder / LOCK_NAME);
   if (!probe) {
-    IV_LOG_INFO("no cache for {}: cannot write in {}", i_source.string(),
-                folder.string());
+    IV_LOG_INFO("no cache for {}: cannot write in {}",
+                base::PathText::utf8(i_source), base::PathText::utf8(folder));
     return nullptr;
   }
   return std::make_unique<DiskCacheFolder>(folder);
@@ -223,8 +235,8 @@ void DiskCacheStore::removeOthers(const std::filesystem::path& i_source,
     }
     std::filesystem::remove_all(entry->path(), failure);
     if (failure) {
-      IV_LOG_WARNING("cannot remove the cache {}: {}", entry->path().string(),
-                     failure.message());
+      IV_LOG_WARNING("cannot remove the cache {}: {}",
+                     base::PathText::utf8(entry->path()), failure.message());
     }
   }
 }

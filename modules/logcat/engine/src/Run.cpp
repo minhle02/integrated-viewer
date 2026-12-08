@@ -11,6 +11,7 @@
 #include "RunTasks.h"
 #include "cache/CacheCheck.h"
 #include "iv/base/Log.h"
+#include "iv/base/PathText.h"
 
 namespace iv::logcat {
 namespace {
@@ -94,8 +95,8 @@ bool Run::startCaptureCache(ports::CacheStore& i_caches) {
   }
   auto writer = CacheWriter::create(std::move(lock), *folder, identity);
   if (!writer) {
-    IV_LOG_WARNING("no cache for the capture {}: {}", path.string(),
-                   writer.error().message);
+    IV_LOG_WARNING("no cache for the capture {}: {}",
+                   base::PathText::utf8(path), writer.error().message);
     return false;
   }
   (*m_caches)[0] = std::move(folder);
@@ -191,7 +192,7 @@ void Run::on(WriterGone i_input) {
   const std::shared_ptr<ports::CacheFolder>& folder =
       m_caches->at(i_input.file);
   IV_LOG_INFO("the writer of the cache of {} is gone: going on with it",
-              m_paths.at(i_input.file).string());
+              base::PathText::utf8(m_paths.at(i_input.file)));
   auto writer = cache.records.empty()
                     ? CacheWriter::create(std::move(i_input.lock), *folder,
                                           cache.identity)
@@ -203,7 +204,8 @@ void Run::on(WriterGone i_input) {
   } else {
     // The rest is read as text, and not kept.
     IV_LOG_WARNING("cannot go on with the cache of {}: {}",
-                   m_paths.at(i_input.file).string(), writer.error().message);
+                   base::PathText::utf8(m_paths.at(i_input.file)),
+                   writer.error().message);
   }
   m_planUpdates[i_input.file].resume = true;
   m_waiting = false;
@@ -330,7 +332,7 @@ void Run::on(BlockWritten i_result) {
   } else {
     // The block is added from its text, and so is the rest of the file.
     IV_LOG_WARNING("cannot write the cache of {}: {}",
-                   m_paths.at(i_result.fileIndex).string(),
+                   base::PathText::utf8(m_paths.at(i_result.fileIndex)),
                    i_result.record.error().message);
     cache.writes = false;
   }
@@ -634,8 +636,8 @@ void Run::sealCache(FileCache& o_cache, const uint64_t i_size,
     return;
   }
   if (auto sealed = o_cache.writer->seal(i_size); !sealed) {
-    IV_LOG_WARNING("cannot seal the cache of {}: {}", i_path.string(),
-                   sealed.error().message);
+    IV_LOG_WARNING("cannot seal the cache of {}: {}",
+                   base::PathText::utf8(i_path), sealed.error().message);
   }
   o_cache.writer.reset();  // which lets go of its lock
   o_cache.writes = false;

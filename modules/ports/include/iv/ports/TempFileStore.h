@@ -7,6 +7,7 @@
 #include <string>
 
 #include "iv/base/Error.h"
+#include "iv/base/PathText.h"
 #include "iv/ports/FileSystem.h"
 #include "iv/ports/TempFile.h"
 
@@ -20,7 +21,7 @@ class TempFileStore : public FileSystem {
   // change while it is written, so they cannot tell it apart.
   std::expected<std::string, base::Error> identity(
       const std::filesystem::path& i_path) override {
-    return i_path.filename().string();
+    return base::PathText::utf8(i_path.filename());
   }
 
   // A new, empty file, named after the time it is made.

@@ -6,6 +6,8 @@
 #include <memory>
 #include <system_error>
 
+#include "iv/base/PathText.h"
+
 namespace iv::cli {
 namespace {
 
@@ -157,8 +159,9 @@ std::optional<Options> Arguments::parse(
   if (index >= i_arguments.size()) {
     return std::nullopt;  // no files
   }
-  const auto files = i_arguments.subspan(index);
-  options.paths.assign(files.begin(), files.end());
+  for (const char* const file : i_arguments.subspan(index)) {
+    options.paths.push_back(base::PathText::fromUtf8(file));
+  }
   return options;
 }
 
@@ -186,7 +189,7 @@ std::optional<DeviceOptions> Arguments::parseDevice(
       if (index >= i_arguments.size() || options.adb) {
         return std::nullopt;
       }
-      options.adb = i_arguments[index++];
+      options.adb = base::PathText::fromUtf8(i_arguments[index++]);
     } else if (options.command == DEVICE_COMMAND_LOGCAT && !options.serial &&
                !argument.starts_with("--")) {
       options.serial = std::string(argument);

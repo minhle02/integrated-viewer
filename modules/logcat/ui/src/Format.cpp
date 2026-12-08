@@ -3,6 +3,7 @@
 #include <array>
 #include <format>
 
+#include "iv/base/PathText.h"
 #include "iv/logcat/core/LogLine.h"
 
 namespace iv::logcat {
@@ -27,8 +28,7 @@ std::string Format::count(const uint64_t i_count) {
 }
 
 std::string Format::fileName(const std::filesystem::path& i_path) {
-  const std::u8string name = i_path.filename().u8string();
-  return {name.begin(), name.end()};
+  return base::PathText::utf8(i_path.filename());
 }
 
 std::string Format::conditions(const Predicate& i_predicate) {

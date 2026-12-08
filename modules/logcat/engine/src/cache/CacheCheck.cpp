@@ -4,6 +4,7 @@
 
 #include "iv/base/Hash.h"
 #include "iv/base/Log.h"
+#include "iv/base/PathText.h"
 
 namespace iv::logcat {
 namespace {
@@ -48,7 +49,7 @@ FileCheck CacheCheck::run(ports::FileSystem& i_files,
   auto source = folder->read(ports::CACHE_FILE_JOURNAL);
   auto pack = folder->read(ports::CACHE_FILE_PACK);
   if (!source || !pack || !Journal::read(**source, journal)) {
-    IV_LOG_WARNING("cannot read the cache of {}", i_path.string());
+    IV_LOG_WARNING("cannot read the cache of {}", base::PathText::utf8(i_path));
     return check;
   }
   const bool ours = !journal.foreign && journal.identity == check.identity;
@@ -87,8 +88,8 @@ FileCheck CacheCheck::run(ports::FileSystem& i_files,
           : CacheWriter::resume(std::move(lock), *check.folder, check.identity,
                                 records);
   if (!writer) {
-    IV_LOG_WARNING("cannot write the cache of {}: {}", i_path.string(),
-                   writer.error().message);
+    IV_LOG_WARNING("cannot write the cache of {}: {}",
+                   base::PathText::utf8(i_path), writer.error().message);
     check.folder.reset();
     return check;
   }

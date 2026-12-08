@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "iv/base/PathText.h"
 #include "iv/platform/MappedFile.h"
 
 namespace iv::platform {
@@ -16,7 +17,8 @@ namespace {
 std::unexpected<base::Error> failure(const base::ErrorCode i_code,
                                      const std::string& i_what,
                                      const std::filesystem::path& i_path) {
-  return std::unexpected(base::Error{i_code, i_what + ": " + i_path.string()});
+  return std::unexpected(
+      base::Error{i_code, i_what + ": " + base::PathText::utf8(i_path)});
 }
 
 }  // namespace

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "iv/base/Log.h"
+#include "iv/base/PathText.h"
 #include "iv/platform/DiskCacheStore.h"
 #include "iv/platform/TempFileName.h"
 
@@ -65,7 +66,7 @@ class DiskTempFile final : public ports::TempFile {
             i_bytes.size() ||
         std::fflush(m_file.get()) != 0) {
       return std::unexpected(
-          ioError("cannot write " + m_path.string(),
+          ioError("cannot write " + base::PathText::utf8(m_path),
                   std::error_code(errno, std::generic_category())));
     }
     return {};
@@ -93,8 +94,8 @@ DiskTempFileStore::create() {
   std::error_code status;
   std::filesystem::create_directories(m_folder, status);
   if (status) {
-    return std::unexpected(
-        ioError("cannot make the folder " + m_folder.string(), status));
+    return std::unexpected(ioError(
+        "cannot make the folder " + base::PathText::utf8(m_folder), status));
   }
   int64_t time = std::chrono::duration_cast<std::chrono::nanoseconds>(
                      std::chrono::system_clock::now().time_since_epoch())
@@ -115,7 +116,7 @@ DiskTempFileStore::create() {
         continue;
       }
       return std::unexpected(
-          ioError("cannot make " + path.string(),
+          ioError("cannot make " + base::PathText::utf8(path),
                   std::error_code(static_cast<int>(::GetLastError()),
                                   std::system_category())));
     }
@@ -125,25 +126,25 @@ DiskTempFileStore::create() {
     if (!file) {
       ::CloseHandle(handle);  // _open_osfhandle did not take ownership of it
       return std::unexpected(
-          ioError("cannot make " + path.string(),
+          ioError("cannot make " + base::PathText::utf8(path),
                   std::error_code(errno, std::generic_category())));
     }
 #else
     // "x": fails if there is such a file, which is then left as it is.
-    FileHandle file(std::fopen(path.string().c_str(), "wbx"));
+    FileHandle file(std::fopen(path.c_str(), "wbx"));
     if (!file) {
       if (errno == EEXIST) {
         continue;
       }
       return std::unexpected(
-          ioError("cannot make " + path.string(),
+          ioError("cannot make " + base::PathText::utf8(path),
                   std::error_code(errno, std::generic_category())));
     }
 #endif
-    IV_LOG_DEBUG("created temp file {}", path.string());
+    IV_LOG_DEBUG("created temp file {}", base::PathText::utf8(path));
     return std::make_unique<DiskTempFile>(std::move(path), std::move(file));
   }
-  return std::unexpected(ioError("cannot make " + path.string(),
+  return std::unexpected(ioError("cannot make " + base::PathText::utf8(path),
                                  std::make_error_code(std::errc::file_exists)));
 }
 
@@ -155,8 +156,8 @@ std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
   }
   std::filesystem::directory_iterator entry(m_folder, status);
   if (status) {
-    return std::unexpected(
-        ioError("cannot read the folder " + m_folder.string(), status));
+    return std::unexpected(ioError(
+        "cannot read the folder " + base::PathText::utf8(m_folder), status));
   }
   // A file's times have a clock of their own, so ages are compared.
   const auto limitAge = std::chrono::system_clock::now() - i_limit;
@@ -165,11 +166,12 @@ std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
   for (const std::filesystem::directory_iterator end; entry != end;
        entry.increment(status)) {
     if (status) {
-      return std::unexpected(
-          ioError("cannot read the folder " + m_folder.string(), status));
+      return std::unexpected(ioError(
+          "cannot read the folder " + base::PathText::utf8(m_folder), status));
     }
     std::error_code failure;
-    if (!TempFileName::isOwn(m_prefix, entry->path().filename().string()) ||
+    if (!TempFileName::isOwn(m_prefix,
+                             base::PathText::utf8(entry->path().filename())) ||
         entry->is_symlink(failure) || !entry->is_regular_file(failure)) {
       continue;
     }
@@ -186,8 +188,8 @@ std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
     }
     if (failure) {
       // The others are still tried.
-      result = std::unexpected(
-          ioError("cannot delete " + entry->path().string(), failure));
+      result = std::unexpected(ioError(
+          "cannot delete " + base::PathText::utf8(entry->path()), failure));
     }
   }
   return result;

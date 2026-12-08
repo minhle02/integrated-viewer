@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "EdgeIdentity.h"
+#include "iv/base/PathText.h"
 
 namespace iv::platform {
 namespace {
@@ -51,14 +52,15 @@ std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
 StdFileSystem::open(const std::filesystem::path& i_path) {
   std::error_code status;
   if (!std::filesystem::is_regular_file(i_path, status)) {
-    return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
-                                       "not a file: " + i_path.string()});
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_NOT_FOUND,
+                    "not a file: " + base::PathText::utf8(i_path)});
   }
   const uintmax_t size = std::filesystem::file_size(i_path, status);
   std::ifstream stream(i_path, std::ios::binary);
   if (status || !stream) {
-    return std::unexpected(
-        base::Error{base::ERROR_CODE_IO, "cannot open: " + i_path.string()});
+    return std::unexpected(base::Error{
+        base::ERROR_CODE_IO, "cannot open: " + base::PathText::utf8(i_path)});
   }
   return std::make_unique<StdByteSource>(std::move(stream),
                                          static_cast<uint64_t>(size));
@@ -69,8 +71,9 @@ std::expected<std::string, base::Error> StdFileSystem::identity(
   std::error_code status;
   const auto written = std::filesystem::last_write_time(i_path, status);
   if (status) {
-    return std::unexpected(base::Error{
-        base::ERROR_CODE_IO, "cannot read the time of " + i_path.string()});
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_IO,
+                    "cannot read the time of " + base::PathText::utf8(i_path)});
   }
   auto source = open(i_path);
   if (!source) {

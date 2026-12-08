@@ -107,6 +107,31 @@ TEST_CASE("DiskCacheStore: files are appended to, and cut to what is kept") {
   CHECK(contentOf(*cache, ports::CACHE_FILE_PACK).empty());
 }
 
+// On Windows a name outside the system's code page once kept the cache from
+// being written: its files were opened by narrow name. The emoji is in no
+// code page, Korean ones included.
+TEST_CASE("DiskCacheStore: a source named in Korean has a cache") {
+  const Folder folder;
+  const std::filesystem::path inside = folder.path() / u8"로그 😀";
+  std::filesystem::create_directories(inside);
+  const std::filesystem::path source = inside / u8"한글.log";
+  std::ofstream(source) << "11-29 09:21:04.101  1277  1356 D MNLD    : a\n";
+  DiskCacheStore store;
+
+  const auto cache = store.open(source, "abc123");
+
+  REQUIRE(cache != nullptr);
+  CHECK(cache->tryLock() != nullptr);
+  {
+    auto pack = cache->append(ports::CACHE_FILE_PACK, 0U);
+    REQUIRE(pack.has_value());
+    REQUIRE((*pack)->append(bytesOf("블록")).has_value());
+  }
+  CHECK(contentOf(*cache, ports::CACHE_FILE_PACK) == "블록");
+  CHECK(std::filesystem::is_regular_file(inside / ".iv_cache" / u8"한글.log" /
+                                         "abc123" / "blocks.pack"));
+}
+
 TEST_CASE("DiskCacheStore: one writer lock at a time, also in one process") {
   const Folder folder;
   DiskCacheStore store;

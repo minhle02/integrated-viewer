@@ -14,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/base/PathText.h"
 #include "iv/logcat/core/FilterMarker.h"
 #include "iv/logcat/core/LogLineParser.h"
 
@@ -189,8 +190,8 @@ void Report::printError(const std::optional<uint32_t> i_fileIndex,
                         const base::Error& i_error,
                         const std::span<const std::filesystem::path> i_paths) {
   if (i_fileIndex) {
-    std::println(stderr, "iv_cli: {}: {}", i_paths[*i_fileIndex].string(),
-                 i_error.message);
+    std::println(stderr, "iv_cli: {}: {}",
+                 base::PathText::utf8(i_paths[*i_fileIndex]), i_error.message);
   } else {
     std::println(stderr, "iv_cli: {}", i_error.message);
   }
@@ -201,8 +202,8 @@ void Report::print(const std::vector<logcat::Row>& i_rows,
                    logcat::FilterMarker& o_marker) {
   for (const logcat::Row& row : i_rows) {
     std::println(
-        "{}:{}: {}{}", i_paths[row.id.segment].string(), row.id.line + 1U,
-        row.line,
+        "{}:{}: {}{}", base::PathText::utf8(i_paths[row.id.segment]),
+        row.id.line + 1U, row.line,
         toText(o_marker.matching(logcat::LogLineParser::read(row.line))));
   }
 }

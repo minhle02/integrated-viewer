@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 #include <variant>
+#include <vector>
 
 #include "BundledFonts.h"
 #include "DesktopHost.h"
@@ -26,6 +27,7 @@
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/CommandLine.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Theme.h"
 
@@ -356,8 +358,13 @@ int main(const int argc, const char* const argv[]) {
 #endif
   // Nothing may escape main(). fputs is used because it cannot throw.
   try {
-    const auto options =
-        iv::desktop::OptionsParser::parse({argv + 1, argv + argc});
+    const std::vector<std::string> arguments =
+        iv::platform::CommandLine::arguments({argv, argv + argc});
+    std::vector<const char*> words;
+    for (const std::string& argument : arguments) {
+      words.push_back(argument.c_str());
+    }
+    const auto options = iv::desktop::OptionsParser::parse(words);
     if (options) {
       return iv::desktop::run(*options);
     }

@@ -19,17 +19,20 @@ endif()
 # A browser has no sockets and runs no programs.
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE
+    src/CommandLinePosix.cpp
     src/ExecutablePathPosix.cpp
     src/ProcessServerLauncherPosix.cpp
     src/SocketTransportPosix.cpp)
 endif()
 if(WIN32)
   target_sources(iv_platform PRIVATE
+    src/CommandLineWindows.cpp
     src/MappedFileWindows.cpp
     src/ExecutablePathWindows.cpp
     src/ProcessServerLauncherWindows.cpp
     src/SocketTransportWindows.cpp)
-  target_link_libraries(iv_platform PRIVATE ws2_32)
+  # shell32: CommandLineToArgvW.
+  target_link_libraries(iv_platform PRIVATE shell32 ws2_32)
 endif()
 # The bridges to what a browser offers: the files picked in it, the devices of
 # the page, and its private file system.

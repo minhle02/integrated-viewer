@@ -7,6 +7,7 @@
 #include <memory>
 #include <print>
 #include <semaphore>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "Report.h"
 #include "iv/base/Log.h"
 #include "iv/base/LogHandler.h"
+#include "iv/platform/CommandLine.h"
 #include "iv/platform/ThreadPool.h"
 
 namespace iv::cli {
@@ -109,16 +111,21 @@ int main(const int argc, const char* const argv[]) {
   try {
     iv::base::LogHandler::setHandler(
         std::make_shared<iv::cli::CliLogHandler>());
-    if (iv::cli::Arguments::isDeviceCommand({argv + 1, argv + argc})) {
-      const auto device =
-          iv::cli::Arguments::parseDevice({argv + 1, argv + argc});
+    const std::vector<std::string> arguments =
+        iv::platform::CommandLine::arguments({argv, argv + argc});
+    std::vector<const char*> words;
+    for (const std::string& argument : arguments) {
+      words.push_back(argument.c_str());
+    }
+    if (iv::cli::Arguments::isDeviceCommand(words)) {
+      const auto device = iv::cli::Arguments::parseDevice(words);
       if (!device) {
         std::fputs(iv::cli::Arguments::usage(), stderr);
         return EXIT_FAILURE;
       }
       return iv::cli::runDevice(*device);
     }
-    const auto options = iv::cli::Arguments::parse({argv + 1, argv + argc});
+    const auto options = iv::cli::Arguments::parse(words);
     if (!options) {
       std::fputs(iv::cli::Arguments::usage(), stderr);
       return EXIT_FAILURE;

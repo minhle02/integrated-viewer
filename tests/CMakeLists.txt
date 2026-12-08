@@ -22,6 +22,10 @@ iv_add_test(iv_adb_tests
     adb/HandshakeTest.cpp
   DEPS iv_adb)
 
+iv_add_test(iv_base_tests
+  SOURCES base/PathTextTest.cpp
+  DEPS iv_base)
+
 iv_add_test(iv_device_tests
   SOURCES device/AdbDeviceServiceTest.cpp
   DEPS iv_device)
