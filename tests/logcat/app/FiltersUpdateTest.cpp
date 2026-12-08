@@ -139,6 +139,29 @@ TEST_CASE("Only the filters that are on are sent, and a quick filter is one") {
   REQUIRE(quick.filters[0].when.tag.has_value());
 }
 
+TEST_CASE("A color filter whose pattern is not right is told at once") {
+  FiltersState state = three();
+  CHECK_FALSE(state.colorError.has_value());
+
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "(", 2U)});
+  REQUIRE(state.colorError.has_value());
+  CHECK(state.colorError->filterId == std::optional<FilterId>(4U));
+  CHECK_FALSE(state.colorError->error.message.empty());
+  // Nothing goes to the engine for it: colors are the app's.
+  CHECK(std::holds_alternative<FiltersEditing>(state.phase));
+
+  // Off, it is not used, so nothing is wrong.
+  apply(state, FilterToggled{4U, false});
+  CHECK_FALSE(state.colorError.has_value());
+  apply(state, FilterToggled{4U, true});
+  CHECK(state.colorError.has_value());
+
+  FilterItem fixed = onTag(FILTER_KIND_COLOR, "D", 2U);
+  fixed.filter.id = 4U;
+  apply(state, FilterChanged{fixed});
+  CHECK_FALSE(state.colorError.has_value());
+}
+
 TEST_CASE("A refused set is told, and the engine keeps the one before") {
   FiltersState state = three();
   apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "(")});

@@ -40,6 +40,10 @@ struct FiltersState {
   Predicate quick;                // the quick filters, as entered
   FilterSet applied;              // what the engine has, as the user sees it
   FiltersPhase phase;
+  // A color filter that is on and cannot be used, as its pattern is not
+  // right: the first of them. The app colors rows itself, so the engine never
+  // sees it to refuse it. The others still color.
+  std::optional<RequestError> colorError;
   FilterId lastId = 0U;  // never goes back, so none is reused
 };
 

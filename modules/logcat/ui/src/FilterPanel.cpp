@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <format>
 #include <string>
+#include <string_view>
 
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/ui/Format.h"
@@ -57,25 +58,33 @@ void header(const FiltersState& i_state, const ui::Look& i_look,
   });
 }
 
-// Why the engine refused the last set.
-void refusal(const FiltersState& i_state, const ui::Look& i_look) {
-  const auto* const rejected = std::get_if<FiltersRejected>(&i_state.phase);
-  if (rejected == nullptr) {
-    return;
-  }
+// Says what is wrong with a filter, or the quick filter if it names none.
+void problem(const FiltersState& i_state, const std::string_view i_what,
+             const RequestError& i_error, const ui::Look& i_look) {
   std::string which = "Quick filter";
   for (const FilterItem& item : i_state.items) {
-    if (rejected->error.filterId == item.filter.id) {
+    if (i_error.filterId == item.filter.id) {
       which = labelOf(item);
     }
   }
   const std::string text =
-      std::format("Not applied. {}: {}", which, rejected->error.error.message);
+      std::format("{} {}: {}", i_what, which, i_error.error.message);
   ui::Text::draw({.text = text,
                   .kind = ui::TEXT_KIND_ERROR,
                   .wrap = true,
                   .margin = ui::SPACING_8},
                  i_look);
+}
+
+// Why the engine refused the last set, and which color filter is not used.
+void refusal(const FiltersState& i_state, const ui::Look& i_look) {
+  if (const auto* const rejected =
+          std::get_if<FiltersRejected>(&i_state.phase)) {
+    problem(i_state, "Not applied.", rejected->error, i_look);
+  }
+  if (i_state.colorError) {
+    problem(i_state, "Not used.", *i_state.colorError, i_look);
+  }
 }
 
 void filterRow(const FilterItem& i_item, const ui::Look& i_look,

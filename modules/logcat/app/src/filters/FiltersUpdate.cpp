@@ -1,12 +1,15 @@
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 
 #include <algorithm>
+#include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/app/filters/FilterLayers.h"
+#include "iv/logcat/core/FilterMarker.h"
 
 namespace iv::logcat {
 namespace {
@@ -40,6 +43,20 @@ void submit(FilterSet i_set, const Layer i_layer, FiltersState& o_state,
                                     ? FilterLayers::filtersLayer(i_set)
                                     : FilterLayers::quickLayer(i_set.quick)});
   o_state.phase = FiltersApplying{std::move(i_set), i_layer};
+}
+
+// The first color filter that is on and does not compile.
+std::optional<RequestError> colorErrorOf(const FiltersState& i_state) {
+  for (const FilterItem& item : i_state.items) {
+    if (!item.filter.enabled || item.filter.kind != FILTER_KIND_COLOR) {
+      continue;
+    }
+    auto marker = FilterMarker::create(std::span(&item.filter, 1U));
+    if (!marker) {
+      return RequestError{item.filter.id, std::move(marker.error().error)};
+    }
+  }
+  return std::nullopt;
 }
 
 // One function for each message. A message without one stops the build.
@@ -171,6 +188,8 @@ mvu::Step<FiltersState, FiltersOut> FiltersUpdate::apply(
   Outs out;
   std::visit([&i_state, &out](const auto& i_one) { on(i_one, i_state, out); },
              i_msg);
+  // Color filters take effect at once, so they are checked at once.
+  i_state.colorError = colorErrorOf(i_state);
   return {std::move(i_state), std::move(out)};
 }
 
