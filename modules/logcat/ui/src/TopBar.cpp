@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 #include "iv/logcat/app/filters/FilterChanges.h"
@@ -150,17 +151,29 @@ void quickFields(const float i_room, const TopBarInput& i_input,
   }
 }
 
+bool regexButton(const bool i_on, const ui::Look& i_look) {
+  return ui::ToggleButton::draw({.id = "regex",
+                                 .label = "Re",
+                                 .on = i_on,
+                                 .tooltip = "Regular expression"},
+                                i_look);
+}
+
 void searchField(const float i_room, const TopBarInput& i_input,
-                 const ui::Look& i_look, const TopBarOutput& i_output) {
+                 const ui::Look& i_look, TopBarMemory& o_memory,
+                 const TopBarOutput& i_output) {
   const TextMatch& entered = i_input.search.entered;
+  const bool regex = i_input.search.regex;
   const ui::TextFieldResult typed = ui::TextField::draw(
       {.id = "search",
        .value = entered.pattern,
-       .hint = "Search the whole line: regex, Enter searches",
+       .hint = regex ? "Search the whole line with a regex, Enter searches"
+                     : "Search the whole line, Enter searches",
        .wrong = i_input.search.refusal.has_value(),
-       .width =
-           std::max(NARROWEST_MESSAGE, i_room - CASE_WIDTH - ui::SPACING_2),
-       .monospace = true},
+       .width = std::max(NARROWEST_MESSAGE,
+                         i_room - CASE_WIDTH * 2.0F - ui::SPACING_2 * 2.0F),
+       .monospace = true,
+       .focus = std::exchange(o_memory.focusSearch, false)},
       i_look);
   if (typed.changed) {
     i_output.search.send(SearchEdited{{*typed.changed, entered.ignoreCase}});
@@ -172,6 +185,25 @@ void searchField(const float i_room, const TopBarInput& i_input,
   if (caseButton(!entered.ignoreCase, i_look)) {
     i_output.search.send(SearchEdited{{entered.pattern, !entered.ignoreCase}});
   }
+  ImGui::SameLine(0.0F, ui::SPACING_2);
+  if (regexButton(regex, i_look)) {
+    i_output.search.send(SearchRegexSet{!regex});
+  }
+}
+
+// Ctrl+F, which is ⌘F on macOS, goes to the search field.
+void searchKey(TopBarMemory& o_memory) {
+  // On macOS Dear ImGui reports ⌘ as Ctrl.
+  if (!ImGui::GetIO().KeyCtrl || !ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+    return;
+  }
+  // A dialog takes all the keys while it is there.
+  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId |
+                                 ImGuiPopupFlags_AnyPopupLevel)) {
+    return;
+  }
+  o_memory.tab = TOP_TAB_SEARCH;
+  o_memory.focusSearch = true;
 }
 
 }  // namespace
@@ -180,6 +212,7 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
                                    const ui::Look& i_look,
                                    TopBarMemory& o_memory,
                                    const TopBarOutput& i_output) {
+  searchKey(o_memory);
   ui::Toolbar::begin("top", i_look);
   if (ui::Button::draw(
           {.id = "open", .icon = ui::ICON_FOLDER_OPEN, .label = "Open files"},
@@ -209,7 +242,7 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
   if (o_memory.tab == TOP_TAB_QUICK) {
     quickFields(room, i_input, i_look, o_memory, i_output);
   } else {
-    searchField(room, i_input, i_look, i_output);
+    searchField(room, i_input, i_look, o_memory, i_output);
   }
 
   ImGui::SetCursorScreenPos(ImVec2(end, top));

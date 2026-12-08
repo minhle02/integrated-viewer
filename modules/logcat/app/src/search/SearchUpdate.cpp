@@ -7,6 +7,7 @@
 
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/rows/RowListUpdate.h"
+#include "iv/logcat/app/search/SearchPattern.h"
 #include "iv/mvu/Compose.h"
 #include "iv/mvu/Overloaded.h"
 
@@ -56,12 +57,23 @@ void on(const SearchEdited& i_msg, SearchState& o_state, Outs&) {
   o_state.refusal.reset();
 }
 
+void on(const SearchRegexSet& i_msg, SearchState& o_state, Outs&) {
+  o_state.regex = i_msg.regex;
+  o_state.refusal.reset();
+}
+
+// What goes to the engine is a pattern either way: typed as it is if it is a
+// regular expression, and with its punctuation escaped if not.
 void on(const SearchPressed&, SearchState& o_state, Outs& o_out) {
   if (o_state.sent || o_state.entered.pattern.empty()) {
     return;
   }
-  o_state.sent = o_state.entered;
-  o_out.emplace_back(SearchSubmitted{o_state.entered});
+  TextMatch pattern{o_state.regex
+                        ? o_state.entered.pattern
+                        : SearchPattern::literal(o_state.entered.pattern),
+                    o_state.entered.ignoreCase};
+  o_state.sent = pattern;
+  o_out.emplace_back(SearchSubmitted{std::move(pattern)});
 }
 
 void on(const SearchClearPressed&, SearchState& o_state, Outs& o_out) {

@@ -87,7 +87,9 @@ The filter list and the quick filter are two layers, which a line passes one aft
 
 - The top bar has two tabs, **Quick filter** and **Search**.
 - Search lists the matching lines separately. Pressing a result jumps to that line in the log.
-- A search is one regular expression (RE2 syntax), case-sensitive or not, matched against the row as shown: its time, PID, TID, level, tag and message joined by one space, with no `:` and no padding. The line number is not part of it. A line that is not logcat is its text.
+- **Ctrl+F** (⌘F on macOS) goes to the search: it shows the Search tab, puts the keyboard in the search field and selects what is in it.
+- The **Re** button next to the search field says whether the search is a regular expression. It is off at the start, and then what is typed is searched as it is, every punctuation mark of it meaning just itself. With it on, the text is a regular expression. Pressing the button searches nothing: Enter does, as for the case button.
+- A search is one pattern (RE2 syntax), case-sensitive or not, matched against the row as shown: its time, PID, TID, level, tag and message joined by one space, with no `:` and no padding. The line number is not part of it. A line that is not logcat is its text.
 - The matched text is highlighted, which is the UI's job.
 - Only lines that the log shows are searched: those that pass the filter list and the quick filter.
 - A search is a snapshot. It covers the lines the log shows at the moment **Enter** is pressed, including during loading or streaming, and no line that loads later. Pressing **Enter** again searches again, and takes in the lines loaded since. The tool says how much was covered.

@@ -328,13 +328,44 @@ TEST_CASE("App: a filter the engine refuses is said which, and harms nothing") {
   REQUIRE(viewer.state().log.rows.rowCount == 100U);
 }
 
-// Enters a pattern, presses Enter, and waits for the search to end.
+// Enters a pattern, presses Enter, and waits for the search to end. The pattern
+// is a regular expression, as a few of the tests below need.
 bool searchFor(Viewer& i_viewer, const std::string& i_pattern) {
+  i_viewer.send(SearchRegexSet{true});
   i_viewer.send(SearchEdited{{i_pattern, false}});
   i_viewer.send(SearchPressed{});
   return i_viewer.waitFor([](const AppState& i_state) {
     return std::holds_alternative<SearchDone>(i_state.search.phase);
   });
+}
+
+TEST_CASE("App: a search of text as it is escapes what a regex would read") {
+  const NumberedLog log(20'000U);
+  Viewer viewer(IV_EACH_ENGINE_KIND);
+  viewer.open({log.path()});
+  REQUIRE(viewer.waitForLoad());
+
+  // Not a regular expression: the "." and "$" are characters, and no line has
+  // them. The engine takes the pattern, which is not wrong, and finds nothing.
+  viewer.send(SearchEdited{{"line 1500.$", false}});
+  viewer.send(SearchPressed{});
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase);
+  }));
+  REQUIRE(!viewer.state().search.refusal.has_value());
+  REQUIRE(viewer.state().search.results.rowCount == 0U);
+
+  // A bracket that would be an error as a regular expression is just a bracket.
+  viewer.send(SearchEdited{{"line (1", false}});
+  viewer.send(SearchPressed{});
+  REQUIRE(viewer.waitFor([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase);
+  }));
+  REQUIRE(!viewer.state().search.refusal.has_value());
+
+  // As a regular expression the same text finds the ten lines 15000 to 15009.
+  REQUIRE(searchFor(viewer, "line 1500.$"));
+  REQUIRE(viewer.state().search.results.rowCount == 10U);
 }
 
 TEST_CASE("App: a search lists its lines, and a pressed one is shown") {

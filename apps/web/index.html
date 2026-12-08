@@ -24,6 +24,14 @@
     const say = (text) => { status.textContent = text; status.hidden = false; };
     const errors = [];
 
+    // The viewer has a search of its own, which Ctrl+F (or Cmd+F) goes to: keep
+    // the browser's find bar from opening over it.
+    window.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+      }
+    });
+
     // Threads need the page to be cross-origin isolated. A server can say so with
     // two headers. For one that does not, a service worker adds them, and the
     // page is loaded again through it. Returns whether to start the app.

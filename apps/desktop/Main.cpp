@@ -150,6 +150,8 @@ int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
     reached = until([&] { return isReady(o_runtime.state(), loading); });
   }
   if (i_options.search) {
+    // As the option has always been: a regular expression.
+    o_runtime.dispatch(logcat::ToSearch{logcat::SearchRegexSet{true}});
     o_runtime.dispatch(
         logcat::ToSearch{logcat::SearchEdited{{*i_options.search, true}}});
     o_runtime.dispatch(logcat::ToSearch{logcat::SearchPressed{}});

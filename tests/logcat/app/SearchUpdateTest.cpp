@@ -196,4 +196,72 @@ TEST_CASE("A search that is not there is not restarted") {
 }
 
 }  // namespace
+TEST_CASE("A search is not a regular expression until the user says so") {
+  SearchState state;
+  REQUIRE(!state.regex);
+  apply(state, typed("a.b (c)"));
+  const auto out = apply(state, SearchPressed{});
+  const auto* const submitted = only<SearchSubmitted>(out);
+  REQUIRE(submitted != nullptr);
+  // The punctuation is escaped for the engine, and the field is left as typed.
+  REQUIRE(submitted->pattern.pattern == "a\\.b \\(c\\)");
+  REQUIRE(state.entered.pattern == "a.b (c)");
+  REQUIRE(state.sent->pattern == "a\\.b \\(c\\)");
+}
+
+TEST_CASE("The results are highlighted by the pattern that was searched") {
+  SearchState state;
+  apply(state, typed("a.b"));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{});
+  REQUIRE(state.pattern.pattern == "a\\.b");
+}
+
+TEST_CASE("As a regular expression, the pattern goes as it was typed") {
+  SearchState state;
+  apply(state, SearchRegexSet{true});
+  REQUIRE(state.regex);
+  apply(state, typed("a.b (c)"));
+  const auto out = apply(state, SearchPressed{});
+  const auto* const submitted = only<SearchSubmitted>(out);
+  REQUIRE(submitted != nullptr);
+  REQUIRE(submitted->pattern.pattern == "a.b (c)");
+  apply(state, SearchReplied{});
+  REQUIRE(state.pattern.pattern == "a.b (c)");
+}
+
+TEST_CASE("Case is kept with the pattern in both modes") {
+  SearchState state;
+  apply(state, SearchEdited{{"a.b", true}});
+  const auto text = apply(state, SearchPressed{});
+  REQUIRE(only<SearchSubmitted>(text)->pattern.ignoreCase);
+  apply(state, SearchReplied{});
+  apply(state, SearchRegexSet{true});
+  const auto regex = apply(state, SearchPressed{});
+  REQUIRE(only<SearchSubmitted>(regex)->pattern.ignoreCase);
+}
+
+TEST_CASE("Switching the mode searches nothing, and forgets a refusal") {
+  SearchState state;
+  apply(state, SearchRegexSet{true});
+  apply(state, typed("("));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{RequestError{}});
+  REQUIRE(state.refusal.has_value());
+  const auto out = apply(state, SearchRegexSet{false});
+  REQUIRE(out.empty());
+  REQUIRE(!state.refusal.has_value());
+  REQUIRE(is<SearchIdle>(state));
+  // Typed again as text, the same "(" is a plain character.
+  const auto again = apply(state, SearchPressed{});
+  REQUIRE(only<SearchSubmitted>(again)->pattern.pattern == "\\(");
+}
+
+TEST_CASE("The mode stays through a search, and its clearing") {
+  SearchState state = taken("a.b");
+  apply(state, SearchRegexSet{true});
+  apply(state, SearchClearPressed{});
+  REQUIRE(state.regex);
+}
+
 }  // namespace iv::logcat

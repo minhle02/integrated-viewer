@@ -59,6 +59,8 @@ constexpr Point SEARCH_TAB{486.0F, 20.0F};
 constexpr Point TAG_FIELD{832.0F, 20.0F};
 constexpr Point MESSAGE_FIELD{1118.0F, 20.0F};
 constexpr Point SEARCH_FIELD{892.0F, 20.0F};
+// The "Re" button, after the field and the case button.
+constexpr Point REGEX_BUTTON{1294.0F, 20.0F};
 // The filter panel, under the tab bar of the side panel.
 constexpr Point ADD_FILTER{111.0F, 88.0F};
 constexpr Point APPLY_LIST{159.0F, 88.0F};
@@ -251,6 +253,15 @@ class Viewer {
     frames(3U);
   }
 
+  // Ctrl+F, which Dear ImGui reports for ⌘F on macOS.
+  void find() {
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    frames(2U);
+    press(ImGuiKey_F);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    frames(2U);
+  }
+
   void copy() {
     ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
     frames(2U);
@@ -407,6 +418,7 @@ TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {
   REQUIRE(viewer.open(log));
 
   viewer.click(SEARCH_TAB);
+  viewer.click(REGEX_BUTTON);  // the pattern is a regular expression
   viewer.click(SEARCH_FIELD);
   viewer.type("line 4[0-9][0-9]$");
   viewer.press(ImGuiKey_Enter);
@@ -425,6 +437,40 @@ TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {
   REQUIRE(rows.visible.first <= 403U);
   REQUIRE(rows.visible.first + rows.visible.count > 403U);
   REQUIRE(!rows.jumpTo.has_value());
+}
+
+TEST_CASE("UI: Ctrl+F goes to the search, which takes what is typed as it is") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  // From the quick filter, with no click: the search field takes the keys.
+  viewer.find();
+  viewer.type("line 4$");
+  REQUIRE(viewer.state().search.entered.pattern == "line 4$");
+  REQUIRE(!viewer.state().search.regex);
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase);
+  }));
+  // "$" is a character here: no line ends with "line 4$".
+  REQUIRE(viewer.state().search.results.rowCount == 0U);
+  REQUIRE(viewer.state().search.pattern.pattern == "line 4\\$");
+
+  // As a regular expression it is the end of a line, and finds line 4.
+  viewer.click(REGEX_BUTTON);
+  REQUIRE(viewer.state().search.regex);
+  viewer.click(SEARCH_FIELD);
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           i_state.search.results.rowCount == 1U;
+  }));
+
+  // Ctrl+F again selects what is in the field, so typing replaces it.
+  viewer.find();
+  viewer.type("line 5");
+  REQUIRE(viewer.state().search.entered.pattern == "line 5");
 }
 
 TEST_CASE("UI: the right-click menu copies, and bookmarks one line") {
@@ -493,6 +539,7 @@ TEST_CASE("UI: a search result is bookmarked by its menu") {
   Viewer viewer;
   REQUIRE(viewer.open(log));
   viewer.click(SEARCH_TAB);
+  viewer.click(REGEX_BUTTON);  // the pattern is a regular expression
   viewer.click(SEARCH_FIELD);
   viewer.type("line 4[0-9][0-9]$");
   viewer.press(ImGuiKey_Enter);
@@ -527,6 +574,7 @@ TEST_CASE("UI: once settled, nothing asks to be drawn again") {
 
   // Search results, and a jump from one.
   viewer.click(SEARCH_TAB);
+  viewer.click(REGEX_BUTTON);  // the pattern is a regular expression
   viewer.click(SEARCH_FIELD);
   viewer.type("line 4[0-9][0-9]$");
   viewer.press(ImGuiKey_Enter);

@@ -37,6 +37,9 @@ struct TopBarMemory {
   std::array<bool, 4> matchCase = {};
   // When a quick field was last typed in, until that has been applied.
   std::optional<double> typedAt;
+  // The user asked to go to the search field, which takes the keyboard in the
+  // next frame that draws it.
+  bool focusSearch = false;
 };
 
 struct TopBarInput {

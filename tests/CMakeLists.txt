@@ -176,6 +176,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
     logcat/app/RowMarksTest.cpp
+    logcat/app/SearchPatternTest.cpp
     logcat/app/SearchUpdateTest.cpp
     logcat/app/StreamUpdateTest.cpp
   DEPS iv_logcat_app)

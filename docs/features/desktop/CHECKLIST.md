@@ -52,4 +52,5 @@ Items 24 to 34 need a device with USB debugging on. The layout is boards 10 to 1
 | 32 | Open files after, or while, streaming | the files replace the stream, and its file stays in `temp-live-run` | |
 | 33 | Set a capture's date back 4 days with `touch -t`, then restart | it is deleted; newer captures and other files stay | |
 | 34 | Stream a busy device for 10 minutes | no lines lost against `adb logcat`, and memory stays under 500 MB in Activity Monitor | |
-
+| 35 | Press ⌘F (Ctrl+F on Windows), from the quick filter, then type | the Search tab shows, the field has the keyboard, and typing goes into it; pressing it again selects the text | |
+| 36 | Search `a.b` or `(`, with **Re** off, then on | off: the text is found as typed, `(` is no error; on: `.` matches any character and `(` is refused as a wrong pattern | |

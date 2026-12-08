@@ -30,6 +30,9 @@ using SearchPhase = std::variant<SearchIdle, SearchStarting, SearchRunning,
 
 struct SearchState {
   TextMatch entered{"", true};    // in the search field, case ignored at first
+  // Whether the field holds a regular expression. If not, what is typed is
+  // searched as it is: it is made a pattern that means just those characters.
+  bool regex = false;
   std::optional<TextMatch> sent;  // waiting to hear whether it is taken
   std::optional<RequestError> refusal;  // why the last one sent was not
   TextMatch pattern;                    // that of the results, to highlight

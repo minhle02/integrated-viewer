@@ -15,6 +15,11 @@ namespace iv::logcat {
 struct SearchEdited {
   TextMatch entered;
 };
+// The user switches between searching a regular expression and the text as it
+// is. Nothing is searched until Enter.
+struct SearchRegexSet {
+  bool regex = false;
+};
 // Enter.
 struct SearchPressed {};
 // Stop searching and drop the results.
@@ -53,7 +58,7 @@ struct SearchResultPressed {
 };
 
 using SearchMsg =
-    std::variant<SearchEdited, SearchPressed, SearchClearPressed, SearchReplied,
+    std::variant<SearchEdited, SearchRegexSet, SearchPressed, SearchClearPressed, SearchReplied,
                  SearchProgressed, SearchEnded, SearchErrored, SearchReset,
                  SearchRestarted, SearchRows, SearchResultPressed>;
 
