@@ -136,7 +136,7 @@ addToLibrary({
     });
   },
 
-  ivWebOpfsList__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString', '$stringToNewUTF8', 'free', 'ivWebOpfsListed'],
+  ivWebOpfsList__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString', '$stringToNewUTF8', 'free', 'ivWebOpfsListed'],
   ivWebOpfsList: (folderText, list, context, value, error) => {
     const folder = UTF8ToString(folderText);
     ivOpfsAnswer(context, value, error, async () => {
@@ -150,14 +150,20 @@ addToLibrary({
       for await (const [name, entry] of directory.entries()) {
         if (entry.kind !== 'file') continue;
         let written;
+        let size;
         try {
-          written = (await entry.getFile()).lastModified;
+          const file = await entry.getFile();
+          written = file.lastModified;
+          size = file.size;
         } catch (why) {
           console.warn(why);  // it is left for a later start
           continue;
         }
+        // A file this page is writing is as long as its writer says.
+        const writer = ivOpfsWriters[`${folder}/${name}`];
+        if (writer) size = writer.size;
         const text = stringToNewUTF8(name);
-        _ivWebOpfsListed(list, text, written);
+        _ivWebOpfsListed(list, text, written, size);
         _free(text);
       }
       return 0;

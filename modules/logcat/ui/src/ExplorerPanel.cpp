@@ -166,8 +166,8 @@ void ExplorerPanel::drawDialogs(const ExplorerState& i_state,
     return;
   }
   ui::Text::draw({.text = base::PathText::utf8(i_state.deleting->path),
-                  .wrap = true,
-                  .monospace = true},
+                  .monospace = true,
+                  .wrap = true},
                  i_look);
   ui::Text::draw({.text = "Everything in this folder is deleted. The caches "
                           "are made again when a file is opened.",

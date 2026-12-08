@@ -21,6 +21,7 @@ namespace {
 struct Listed {
   std::string name;
   double writtenMs = 0.0;  // when it was last written, in ms since 1970
+  double sizeBytes = 0.0;
 };
 
 }  // namespace
@@ -30,9 +31,10 @@ extern "C" {
 
 EMSCRIPTEN_KEEPALIVE void ivWebOpfsListed(void* const o_list,
                                           const char* const i_name,
-                                          const double i_writtenMs) {
+                                          const double i_writtenMs,
+                                          const double i_sizeBytes) {
   static_cast<std::vector<iv::platform::Listed>*>(o_list)->push_back(
-      {i_name, i_writtenMs});
+      {i_name, i_writtenMs, i_sizeBytes});
 }
 
 }  // extern "C"
@@ -166,6 +168,31 @@ OpfsTempFileStore::create() {
   return std::unexpected(base::Error{
       base::ERROR_CODE_IO,
       std::format("cannot make {}/{}: it is there already", m_folder, name)});
+}
+
+std::expected<std::vector<ports::StoredFile>, base::Error>
+OpfsTempFileStore::list() {
+  std::vector<Listed> files;
+  const auto listed = BrowserCall::make(
+      m_queue, m_thread.native_handle(),
+      [this, &files](const BrowserCall::Answer& i_answer) {
+        ivWebOpfsList(m_folder.c_str(), &files, i_answer.context,
+                      i_answer.value, i_answer.error);
+      });
+  if (!listed) {
+    return std::unexpected(listed.error());
+  }
+  std::vector<ports::StoredFile> own;
+  for (const Listed& file : files) {
+    if (!TempFileName::isOwn(m_prefix, file.name)) {
+      continue;
+    }
+    own.push_back(
+        {file.name, static_cast<uint64_t>(file.sizeBytes),
+         std::chrono::system_clock::time_point(
+             std::chrono::milliseconds(static_cast<int64_t>(file.writtenMs)))});
+  }
+  return own;
 }
 
 std::expected<void, base::Error> OpfsTempFileStore::removeOlderThan(

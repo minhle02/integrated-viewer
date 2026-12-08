@@ -5,40 +5,12 @@
 #include <optional>
 #include <utility>
 
+#include "WindowTask.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/app/explorer/ExplorerState.h"
 #include "iv/platform/DiskFolders.h"
 
 namespace iv::desktop {
-namespace {
-
-// Work for the pool: it makes what the window's thread is to run next.
-class FolderTask final : public ports::Task {
- public:
-  using Work = std::function<std::function<void()>()>;
-
-  FolderTask(Work i_work,
-             std::function<void(std::function<void()>)> i_post)
-      : m_work(std::move(i_work)), m_post(std::move(i_post)) {}
-
-  ports::TaskPriority priority() const override {
-    return ports::TASK_PRIORITY_HIGH;
-  }
-  void run() noexcept override {
-    try {
-      m_post(m_work());
-    } catch (...) {
-      // A folder that cannot be read says so with an error. Anything else is
-      // dropped: the answer is not given.
-    }
-  }
-
- private:
-  Work m_work;
-  std::function<void(std::function<void()>)> m_post;
-};
-
-}  // namespace
 
 DesktopHost::DesktopHost(ui::Window& i_window, ports::Executor& i_pool)
     : m_window(i_window), m_pool(i_pool), m_post(i_window.poster()) {}
@@ -52,7 +24,7 @@ void DesktopHost::chooseFolder(FolderDone i_done) {
 }
 
 void DesktopHost::onPool(std::function<std::function<void()>()> i_work) {
-  m_pool.post(std::make_unique<FolderTask>(std::move(i_work), m_post));
+  m_pool.post(std::make_unique<apps::WindowTask>(std::move(i_work), m_post));
 }
 
 void DesktopHost::listFolder(const std::filesystem::path& i_folder,

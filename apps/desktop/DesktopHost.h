@@ -27,8 +27,7 @@ class DesktopHost final : public logcat::Host {
   void setClipboard(const std::string& i_text) override;
 
  private:
-  // Runs i_work on the pool, and then i_done with what it made, on the window's
-  // thread.
+  // Runs i_work on the pool, and what it makes on the window's thread.
   void onPool(std::function<std::function<void()>()> i_work);
 
   ui::Window& m_window;

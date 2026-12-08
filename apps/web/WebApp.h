@@ -19,6 +19,7 @@
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/RemoteFilePicker.h"
+#include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
@@ -57,11 +58,14 @@ class WebApp {
   std::unique_ptr<platform::RemoteFilePicker> m_remotePicker;
   std::unique_ptr<platform::PickedFiles> m_picked;
   std::unique_ptr<platform::BrowserFilePicker> m_picker;
-  std::unique_ptr<ports::FileSystem> m_files;
+  std::unique_ptr<ports::FileSystem> m_pickedFiles;
   // For streams. All three are null on a page that offers no devices.
   std::unique_ptr<adb::Transport> m_transport;
   std::unique_ptr<ports::DeviceService> m_devices;
   std::unique_ptr<ports::TempFileStore> m_captures;
+  // What the engine opens: the picked files, and the captures of earlier
+  // streams by their paths under the capture folder.
+  std::unique_ptr<platform::RoutedFileSystem> m_files;
   std::unique_ptr<platform::OpfsCacheStore> m_caches;
   std::unique_ptr<platform::ThreadPool> m_pool;
   // After the pool, which it uses, and before what holds a reference to it.

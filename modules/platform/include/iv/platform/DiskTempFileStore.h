@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/platform/StdFileSystem.h"
@@ -22,6 +23,7 @@ class DiskTempFileStore final : public ports::TempFileStore {
       const std::filesystem::path& i_path) override;
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override;
+  std::expected<std::vector<ports::StoredFile>, base::Error> list() override;
   // Only files with the names this store gives are deleted, with their caches
   // (DiskCacheStore). Anything else in the folder is left alone.
   std::expected<void, base::Error> removeOlderThan(

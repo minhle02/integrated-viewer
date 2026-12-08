@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/ports/TempFileStore.h"
@@ -35,6 +36,9 @@ class OpfsTempFileStore final : public ports::TempFileStore {
       const std::filesystem::path& i_path) override;
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override;
+  // Files that cannot be read for their time and size, such as one another tab
+  // holds, are left out. Like all calls it waits for the browser.
+  std::expected<std::vector<ports::StoredFile>, base::Error> list() override;
   // A file that another tab holds open cannot be deleted, and is left.
   std::expected<void, base::Error> removeOlderThan(
       const std::chrono::system_clock::time_point i_limit) override;

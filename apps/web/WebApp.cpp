@@ -79,7 +79,7 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                               : nullptr),
       m_picked(Provider<platform::PickedFiles>::create()),
       m_picker(Provider<platform::BrowserFilePicker>::create(*m_picked)),
-      m_files(Provider<ports::FileSystem>::create(*m_picked)),
+      m_pickedFiles(Provider<ports::FileSystem>::create(*m_picked)),
       m_transport(!m_remote && platform::BrowserTransport::isOffered()
                       ? Provider<adb::Transport>::create()
                       : nullptr),
@@ -88,6 +88,8 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                     : nullptr),
       m_captures(m_transport ? Provider<ports::TempFileStore>::create()
                              : nullptr),
+      m_files(Provider<platform::RoutedFileSystem>::create(*m_pickedFiles,
+                                                           m_captures.get())),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
       m_engine(m_remote ? Provider<logcat::Engine>::create(*m_remote,
@@ -104,12 +106,19 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
               m_picker->choose(std::move(i_done));
             }
           },
-          *m_window),
+          *m_window, *m_pool, m_captures.get(),
+          Provider<ports::TempFileStore>::folder()),
       m_effects(*m_engine, m_host),
       m_source(*m_engine),
       m_runtime({}, m_effects, {m_source}, m_window->waker()),
       m_wake(m_window->waker()) {
   m_memory.offersDevices = m_devices != nullptr;
+  // The captures of earlier streams are a root of the explorer. A browser
+  // opens no folder of its own.
+  m_runtime.dispatch(logcat::ToExplorer{logcat::ExplorerStarted{
+      m_host.canOpenFolders(),
+      m_captures ? std::optional(Provider<ports::TempFileStore>::folder())
+                 : std::nullopt}});
   if (m_captures) {
     m_pool->post(std::make_unique<apps::PruneTask>(*m_captures));
   }

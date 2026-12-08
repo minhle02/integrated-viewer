@@ -4,6 +4,7 @@
 // header; modules receive dependencies through their constructors.
 
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
 
@@ -16,6 +17,7 @@
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/RemoteFilePicker.h"
+#include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
@@ -40,6 +42,15 @@ class Provider<platform::BrowserFilePicker> {
  public:
   static std::unique_ptr<platform::BrowserFilePicker> create(
       platform::PickedFiles& o_files);
+};
+
+template <>
+class Provider<platform::RoutedFileSystem> {
+ public:
+  // The files the engine opens: those under the capture folder go to the
+  // store, if there is one, and all others to i_picked. Both must outlive it.
+  static std::unique_ptr<platform::RoutedFileSystem> create(
+      ports::FileSystem& i_picked, ports::TempFileStore* i_captures);
 };
 
 template <>
@@ -117,6 +128,9 @@ class Provider<ports::DeviceService> {
 template <>
 class Provider<ports::TempFileStore> {
  public:
+  // The folder, at the root of the private file system, which is also the first
+  // part of the path of each capture.
+  static std::filesystem::path folder();
   static std::unique_ptr<ports::TempFileStore> create();
 };
 

@@ -109,6 +109,31 @@ TEST_CASE("DiskTempFileStore removes a file that nothing was written to") {
   CHECK_FALSE(std::filesystem::exists(path));
 }
 
+TEST_CASE("DiskTempFileStore lists its own files with sizes and times") {
+  const Folder folder;
+  DiskTempFileStore store(folder.path() / "temp-live-run", "logcat");
+  // The folder is not made until a file is.
+  const auto none = store.list();
+  REQUIRE(none.has_value());
+  CHECK(none->empty());
+
+  auto file = store.create();
+  REQUIRE(file.has_value());
+  REQUIRE((*file)->append(bytesOf("one\n")).has_value());
+  std::ofstream(folder.path() / "temp-live-run" / "notes.txt") << "not ours";
+  std::filesystem::create_directories(folder.path() / "temp-live-run" /
+                                      "logcat-5.log");
+
+  const auto listed = store.list();
+  REQUIRE(listed.has_value());
+  REQUIRE(listed->size() == 1U);
+  CHECK(listed->front().name == (*file)->path().filename());
+  CHECK(listed->front().size == 4U);
+  const auto age = std::chrono::system_clock::now() - listed->front().written;
+  CHECK(age < std::chrono::minutes(1));
+  CHECK(age > -std::chrono::minutes(1));
+}
+
 TEST_CASE("DiskTempFileStore deletes only its own files that are old") {
   const Folder folder;
   std::filesystem::create_directories(folder.path() / "logcat-5.log");

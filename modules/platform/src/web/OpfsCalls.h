@@ -43,7 +43,8 @@ void ivWebOpfsRead(const char* const i_folder, const char* const i_name,
                    const double i_offset, void* const o_target,
                    const uint32_t i_length, em_proxying_ctx* const i_context,
                    double* const o_value, char* const o_error);
-// Calls ivWebOpfsListed for every file of the folder.
+// Calls ivWebOpfsListed, with the name, time and size, for every file of the
+// folder.
 void ivWebOpfsList(const char* const i_folder, void* const o_list,
                    em_proxying_ctx* const i_context, double* const o_value,
                    char* const o_error);

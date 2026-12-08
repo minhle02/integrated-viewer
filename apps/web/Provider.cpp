@@ -38,6 +38,16 @@ Provider<platform::BrowserFilePicker>::create(platform::PickedFiles& o_files) {
   return std::make_unique<platform::BrowserFilePicker>(o_files);
 }
 
+std::unique_ptr<platform::RoutedFileSystem>
+Provider<platform::RoutedFileSystem>::create(ports::FileSystem& i_picked,
+                                             ports::TempFileStore* i_captures) {
+  auto files = std::make_unique<platform::RoutedFileSystem>(i_picked);
+  if (i_captures != nullptr) {
+    files->route(Provider<ports::TempFileStore>::folder(), *i_captures);
+  }
+  return files;
+}
+
 std::unique_ptr<ports::FileSystem> Provider<ports::FileSystem>::create(
     const platform::PickedFiles& i_files) {
   return std::make_unique<platform::BrowserFileSystem>(i_files);
@@ -100,8 +110,12 @@ std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
                                                     device::AdbTimes{});
 }
 
+std::filesystem::path Provider<ports::TempFileStore>::folder() {
+  return "temp-live-run";
+}
+
 std::unique_ptr<ports::TempFileStore> Provider<ports::TempFileStore>::create() {
-  return std::make_unique<platform::OpfsTempFileStore>("temp-live-run",
+  return std::make_unique<platform::OpfsTempFileStore>(folder().string(),
                                                        "logcat");
 }
 

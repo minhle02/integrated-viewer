@@ -30,6 +30,10 @@ iv_add_test(iv_device_tests
   SOURCES device/AdbDeviceServiceTest.cpp
   DEPS iv_device)
 
+iv_add_test(iv_apps_common_tests
+  SOURCES apps/CaptureListingTest.cpp apps/WindowTaskTest.cpp
+  DEPS iv_apps_common)
+
 iv_add_test(iv_mvu_tests
   SOURCES
     mvu/ComposeTest.cpp
@@ -39,6 +43,7 @@ iv_add_test(iv_mvu_tests
 iv_add_test(iv_platform_tests
   SOURCES
     platform/DiskTempFileStoreTest.cpp
+    platform/RoutedFileSystemTest.cpp
     platform/StdFileSystemTest.cpp
     platform/ThreadPoolTest.cpp
   DEPS iv_platform)

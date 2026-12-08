@@ -12,7 +12,10 @@
 #include <thread>
 #include <vector>
 
+#include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/OpfsTempFileStore.h"
+#include "iv/platform/PickedFiles.h"
+#include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/TempFileName.h"
 
 // In FakeOpfs.js. Referring to it puts the fake in place.
@@ -108,6 +111,62 @@ TEST_CASE("OpfsTempFileStore removes a file that nothing was written to") {
   const auto source = store.get().open(path);
   REQUIRE_FALSE(source.has_value());
   CHECK(source.error().code == base::ERROR_CODE_NOT_FOUND);
+}
+
+TEST_CASE("OpfsTempFileStore lists its files with sizes and times") {
+  Store store;
+  // Nothing was made yet, not even the folder.
+  const auto none = store.get().list();
+  REQUIRE(none.has_value());
+  CHECK(none->empty());
+
+  auto first = store.get().create();
+  auto second = store.get().create();
+  REQUIRE(first.has_value());
+  REQUIRE(second.has_value());
+  REQUIRE((*first)->append(bytesOf("one\n")).has_value());
+  REQUIRE((*second)->append(bytesOf("three\nlines\n")).has_value());
+  // One is closed, and one is still being written.
+  second->reset();
+
+  const auto listed = store.get().list();
+  REQUIRE(listed.has_value());
+  REQUIRE(listed->size() == 2U);
+  for (const ports::StoredFile& file : *listed) {
+    CHECK(TempFileName::isOwn("logcat", file.name.string()));
+    const auto age = std::chrono::system_clock::now() - file.written;
+    CHECK(age < std::chrono::hours(1));
+    CHECK(age > -std::chrono::hours(1));
+    if (file.name == (*first)->path().filename()) {
+      CHECK(file.size == 4U);
+    } else {
+      CHECK(file.size == 12U);
+    }
+  }
+}
+
+TEST_CASE("A capture is opened by its path under the folder, as a file") {
+  Store store;
+  auto file = store.get().create();
+  REQUIRE(file.has_value());
+  const std::string name = (*file)->path().filename().string();
+  REQUIRE((*file)->append(bytesOf("one\ntwo\n")).has_value());
+
+  PickedFiles picked;
+  BrowserFileSystem browser(picked);
+  RoutedFileSystem files(browser);
+  files.route("temp-live-run", store.get());
+
+  // The path the explorer gives: the folder of the root, and the listed name.
+  const std::filesystem::path path = std::filesystem::path("temp-live-run") / name;
+  auto source = files.open(path);
+  REQUIRE(source.has_value());
+  std::vector<std::byte> buffer(static_cast<size_t>((*source)->size()));
+  REQUIRE((*source)->read(0U, buffer).has_value());
+  CHECK(buffer.size() == 8U);
+  CHECK(files.identity(path) == name);
+  // A path of a picked file still goes to the browser, which does not know it.
+  CHECK_FALSE(files.open("/picked/9/other.log").has_value());
 }
 
 TEST_CASE("OpfsTempFileStore deletes what is old and not held open") {

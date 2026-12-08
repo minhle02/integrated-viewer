@@ -1,6 +1,6 @@
 # File explorer and tabbed side panel: design
 
-**Status: questions answered 2026-12-08. Steps 1-5 built on desktop (2026-12-08), awaiting your check by hand. Not built: past-streaming-data on the web (see section 5), and the host-engine root.**
+**Status: questions answered 2026-12-08. Steps 1-5 built on desktop (2026-12-08), awaiting your check by hand. past-streaming-data on the web: built, not yet seen in a browser (section 7). Not built: the host-engine root.**
 
 ## 1. What the user asked for
 
@@ -101,3 +101,80 @@ Outs: `FolderChoiceWanted`, `FolderListWanted{path}`, and `FilesChosen` to the f
 - Two tabs, **File Explorer** and **Filter & Bookmark**. The open files are the lower stack of the File Explorer (2026-12-08).
 - The limit is 2,000 entries per folder.
 - Open folders are not remembered between runs for now. Later work.
+
+## 7. past-streaming-data on the web (steps 1-4 built 2026-12-08, awaiting a check in a browser)
+
+**Goal.** In the web viewer that runs its engine in the page, the tree has the same first root as on desktop. It lists the captures of earlier streams, which are kept in the browser's private file system (OPFS), and the user can tick some and open them.
+
+**Where it applies.** Only where the page has a capture store: the engine runs in the page, and the page can reach ADB (`m_captures` in WebApp). With a host's engine (`window.ivRemote`) the captures are on the host, and that is the host-engine root, not this. Without a store the root is not offered, as on a desktop that cannot stream.
+
+### 7.1 The problem
+
+The engine opens a file through one `FileSystem`. In the page that is `BrowserFileSystem`, which knows only the paths it made up for picked files (`/picked/<id>/<name>`). A capture is read through `OpfsTempFileStore`, which the engine uses only for the stream it is showing. So a path of a capture given to `OpenFiles` is not known to the file system, and fails. And nothing can list the captures: the store lists them only inside its cleanup, on its own thread.
+
+### 7.2 The idea: route by folder, and change no engine code
+
+A capture path is `temp-live-run/<name>`. A new `RoutedFileSystem` is the `FileSystem` the engine gets in the page. It sends paths under `temp-live-run` to the capture store, which is already a `FileSystem` (`open` reads by file name, `identity` is the name), and every other path to `BrowserFileSystem`.
+
+```mermaid
+classDiagram
+    class FileSystem {
+        <<interface>>
+        +open(path) expected~ByteSource~
+        +identity(path) expected~string~
+    }
+    class RoutedFileSystem {
+        +RoutedFileSystem(fallback)
+        +route(folder, FileSystem) void
+    }
+    class BrowserFileSystem
+    class TempFileStore {
+        <<interface>>
+        +list() expected~vector~StoredFile~~
+    }
+    FileSystem <|-- RoutedFileSystem
+    FileSystem <|-- BrowserFileSystem
+    FileSystem <|-- TempFileStore
+    RoutedFileSystem --> BrowserFileSystem : other paths
+    RoutedFileSystem --> TempFileStore : temp-live-run/...
+    TempFileStore <|.. OpfsTempFileStore
+    TempFileStore <|.. DiskTempFileStore
+```
+
+- `RoutedFileSystem` has no browser code, so it lives in `iv_platform` for all builds and is tested natively. A path is routed if its first component is the folder given. Anything else, and `identity`, follow the same rule.
+- The engine, the caches and the app layer do not change. A capture opened this way is a file like any other: its cache is kept by its name, `.iv_cache/<name>/<identity>/`, in the browser's cache store.
+
+### 7.3 Listing
+
+- `ports::TempFileStore` gets `list()`: the store's own files, as name, size and time of writing. `OpfsTempFileStore` does it with the call it already has, `ivWebOpfsList`, which also reports the size (the `File` is already got there for its time). `DiskTempFileStore` does it from its folder, so the two are alike.
+- A call of the store sleeps until the browser answers, so **it is never made on the main thread**. `WebHost::listFolder` runs it as a task on the pool, and the answer returns to the main thread through `Window::poster()`, as on desktop. The small task class that `DesktopHost` has moves to `apps/common`, so that both hosts use it.
+- `WebHost::listFolder` answers only for `temp-live-run`, and an error for any other folder. `canOpenFolders()` stays false, so Open folder stays off. `deleteFolder` stays "cannot": the browser's caches are removed by the app itself at the start.
+- The app sends `ExplorerStarted` with `pastStreaming = "temp-live-run"` where there is a store, so the tree needs no new message. A folder that is not made yet is empty, as on desktop.
+
+### 7.4 Files and what stays the same
+
+| Change | Where |
+|---|---|
+| `RoutedFileSystem` + native test | `iv_platform`, `tests/platform` |
+| `TempFileStore::list()`, both stores | `ports`, `iv_platform`; web test in `tests/platform/web` |
+| `ivWebOpfsList` reports the size | `BrowserOpfs.js` |
+| Shared folder task | `apps/common` |
+| `WebHost` lists the folder; `Provider<ports::FileSystem>` gives the routed one | `apps/web` |
+| `ExplorerStarted` with the folder | `WebApp` |
+
+### 7.5 Risks to check in a browser
+
+- **A capture of another tab.** OPFS is shared by tabs. A file another tab is still writing is listed, and read through a `File` snapshot, which locks nothing, so it opens as it was at that moment. The time and size shown are of the listing.
+- **The capture of this tab, while streaming.** Opening files ends the stream (the app already does this), so the capture is finished first. To be tried: the cache the stream's session holds is let go before the file's own cache is made.
+- **Pruning.** Captures older than 3 days are deleted at the start, on the pool. A listing made before that finishes may show a file that is then gone; opening it gives "could not be read", as for any file that is gone.
+- **Two pool threads at once.** The store has one thread of its own and queues calls, so a listing waits for a write in progress and no more.
+
+### 7.6 Steps
+
+1. `RoutedFileSystem`, with tests, and `TempFileStore::list()` for the disk store, with a test.
+2. The OPFS list and its size, with a test for the browser.
+3. The shared folder task, and `WebHost` listing it.
+4. The routed file system in the web provider, and `ExplorerStarted` in `WebApp`.
+5. Your check in a browser, then a line in [the web checklist](../web/CHECKLIST.md).
+
+Steps 1 and 3 are checked by the compiler and tests on this Mac. Steps 2 and 4, and the risks, only in a browser.

@@ -3,6 +3,7 @@ iv_add_module(iv_platform
     src/AdbLocator.cpp
     src/DiskTempFileStore.cpp
     src/EdgeIdentity.cpp
+    src/RoutedFileSystem.cpp
     src/StdFileSystem.cpp
     src/TempFileName.cpp
     src/ThreadPool.cpp

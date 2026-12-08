@@ -148,6 +148,45 @@ DiskTempFileStore::create() {
                                  std::make_error_code(std::errc::file_exists)));
 }
 
+std::expected<std::vector<ports::StoredFile>, base::Error>
+DiskTempFileStore::list() {
+  std::error_code status;
+  if (!std::filesystem::exists(m_folder, status)) {
+    return std::vector<ports::StoredFile>{};
+  }
+  std::filesystem::directory_iterator entry(m_folder, status);
+  if (status) {
+    return std::unexpected(ioError(
+        "cannot read the folder " + base::PathText::utf8(m_folder), status));
+  }
+  // A file's times have a clock of their own, so ages are compared.
+  const auto now = std::filesystem::file_time_type::clock::now();
+  const auto systemNow = std::chrono::system_clock::now();
+  std::vector<ports::StoredFile> files;
+  for (const std::filesystem::directory_iterator end; entry != end;
+       entry.increment(status)) {
+    if (status) {
+      return std::unexpected(ioError(
+          "cannot read the folder " + base::PathText::utf8(m_folder), status));
+    }
+    std::error_code failure;
+    if (!TempFileName::isOwn(m_prefix,
+                             base::PathText::utf8(entry->path().filename())) ||
+        entry->is_symlink(failure) || !entry->is_regular_file(failure)) {
+      continue;
+    }
+    const uint64_t size = entry->file_size(failure);
+    const auto written = entry->last_write_time(failure);
+    if (failure) {
+      continue;
+    }
+    files.push_back(
+        {entry->path().filename(), size,
+         systemNow + std::chrono::duration_cast<std::chrono::system_clock::duration>(written - now)});
+  }
+  return files;
+}
+
 std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
     const std::chrono::system_clock::time_point i_limit) {
   std::error_code status;
