@@ -110,6 +110,9 @@ class Window {
   // Runs what has been handed over, such as the answer of a chooser.
   void runInbox();
   void handle(const SDL_Event& i_event);
+  // A line in the log about how the window and its pixels stand: for finding
+  // out why a window looks blurry on one of several displays.
+  void logScale(const char* i_why) const;
   // Draws a frame without showing it.
   void render(const std::function<void()>& i_draw);
   void drawComposition();
@@ -123,6 +126,9 @@ class Window {
   uint32_t m_wakeEvent = 0U;
   // Frames still to draw before waiting again.
   uint32_t m_framesLeft = 0U;
+  // After the window moves to a display of another scale: frames to draw a
+  // little later, in case the system has not told the whole of it at once.
+  uint32_t m_lateRedraws = 0U;
   // What the input method is composing, as UTF-8.
   std::string m_composition;
   std::shared_ptr<Inbox> m_inbox;

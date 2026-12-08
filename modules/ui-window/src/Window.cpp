@@ -11,6 +11,9 @@
 #include <string_view>
 #include <utility>
 
+#include "WindowTiming.h"
+#include "iv/base/Log.h"
+
 namespace iv::ui {
 
 struct Window::Inbox {
@@ -99,6 +102,10 @@ std::expected<void, base::Error> Window::open(
     return failure("cannot start Dear ImGui");
   }
   setUpPlatform();  // after Dear ImGui's backend, whose settings it replaces
+  IV_LOG_INFO("renderer {}", SDL_GetRendererName(m_renderer) != nullptr
+                                 ? SDL_GetRendererName(m_renderer)
+                                 : "unknown");
+  logScale("opened");
   m_wakeEvent = SDL_RegisterEvents(1);
   m_inbox = std::make_shared<Inbox>();
   m_inbox->wakeEvent = m_wakeEvent;
@@ -266,9 +273,42 @@ void Window::handle(const SDL_Event& i_event) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
       m_composition.clear();
       break;
+    // The window went to a display of another scale, or its pixels changed: all
+    // that is drawn is drawn again, now and a little later, and the numbers are
+    // logged.
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+      m_lateRedraws = RESCALE_REDRAWS;
+      logScale("display changed");
+      break;
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+      m_lateRedraws = RESCALE_REDRAWS;
+      logScale("display scale changed");
+      break;
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+      m_lateRedraws = RESCALE_REDRAWS;
+      logScale("pixel size changed");
+      break;
     default:
       break;
   }
+}
+
+// The log may be left out of a build, as it is in the browser.
+void Window::logScale([[maybe_unused]] const char* const i_why) const {
+  int width = 0;
+  int height = 0;
+  int pixelWidth = 0;
+  int pixelHeight = 0;
+  SDL_GetWindowSize(m_window, &width, &height);
+  SDL_GetWindowSizeInPixels(m_window, &pixelWidth, &pixelHeight);
+  [[maybe_unused]] const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+  IV_LOG_INFO(
+      "window {}: {}x{} units, {}x{} pixels, display scale {:.3f}, pixel "
+      "density {:.3f}, Dear ImGui's scale {:.3f}x{:.3f}",
+      i_why, width, height, pixelWidth, pixelHeight,
+      static_cast<double>(SDL_GetWindowDisplayScale(m_window)),
+      static_cast<double>(SDL_GetWindowPixelDensity(m_window)),
+      static_cast<double>(scale.x), static_cast<double>(scale.y));
 }
 
 void Window::render(const std::function<void()>& i_draw) {

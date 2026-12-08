@@ -25,8 +25,14 @@ bool Window::waitForWork() {
       const auto wanted = static_cast<int32_t>(*m_redrawWithin);
       timeout = timeout < 0 ? wanted : std::min(timeout, wanted);
     }
+    // After a change of display, a short wait, to draw once more.
+    if (m_lateRedraws > 0U) {
+      timeout = timeout < 0 ? RESCALE_WAIT_MS : std::min(timeout, RESCALE_WAIT_MS);
+    }
     if (SDL_WaitEventTimeout(&event, timeout)) {
       handle(event);
+    } else if (m_lateRedraws > 0U) {
+      --m_lateRedraws;
     }
   }
   m_redrawWithin.reset();
