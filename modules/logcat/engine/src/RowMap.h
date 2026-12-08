@@ -30,6 +30,10 @@ class RowMap {
   // open tail of a capture that grew. Rows before it do not move.
   void replaceLast(std::shared_ptr<const FilteredBlock> i_block);
 
+  // Takes away the last block added of a file, and its rows. For a panel that
+  // took the open tail of a capture, and cannot take it as it is now.
+  void removeLast(const uint32_t i_fileIndex);
+
   uint64_t rowCount() const;
 
   // The line shown on a row, counting from 0.

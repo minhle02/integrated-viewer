@@ -252,6 +252,10 @@ class Run : public std::enable_shared_from_this<Run> {
   std::vector<std::filesystem::path> m_paths;
   std::shared_ptr<const LayerSet> m_layers;
   uint64_t m_nextNumber = 0U;            // number of the next block to be read
+  // The place in the load of the next block to be read, which the limits of the
+  // layers count. It is the number, but for a capture's tail: that is read again
+  // as it grows, each time with a number of its own, and keeps one place.
+  uint64_t m_nextIndex = 0U;
   uint64_t m_commitNumber = 0U;          // number of the next block to be added
   std::optional<uint64_t> m_blockCount;  // set once everything is read
   std::map<uint64_t, EarlyBlock> m_early;

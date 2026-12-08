@@ -20,6 +20,9 @@ struct PanelState {
   std::optional<uint64_t> limit;
   uint64_t linesChecked = 0U;  // those that passed the layer below, in blocks
                                // taken
+  // What the last block taken adds to linesChecked, which a tail replaced by a
+  // longer one, or taken back, changes.
+  uint64_t lastChecked = 0U;
   uint64_t linesToCheck = 0U;  // the same, in the blocks to take
   bool finished = false;
 };

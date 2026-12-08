@@ -68,6 +68,20 @@ class StreamHarness {
     }
   }
 
+  // Runs up to i_tasks waiting tasks, with the messages between them, and no
+  // more: a test that wants layers to change while work is half done.
+  void spin(const uint32_t i_tasks) {
+    handleMessages();
+    for (uint32_t task = 0U; task < i_tasks; ++task) {
+      if (m_executor.waitingCount() == 0U) {
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+      } else {
+        m_executor.run(0U);
+      }
+      handleMessages();
+    }
+  }
+
   void untilRows(const uint64_t i_run, const uint64_t i_count,
                  const uint64_t i_view = 0U) {
     until([this, i_run, i_count, i_view] {
@@ -602,6 +616,160 @@ TEST_CASE("Cached stream: rows do not move as the tail grows into blocks") {
   }
   harness.untilRows(1U, log.rowCount);
   CHECK(harness.fetchMessages(200U) == all);
+}
+
+TEST_CASE("Cached stream: rows only grow as the tail crosses a change of date") {
+  StreamHarness harness(true, true);
+  const auto device = harness.devices().addLog();
+
+  harness.post(StartStream{"abc"});
+  uint64_t lines = 0U;
+  uint64_t last = 0U;
+  // Three dates, as a device's buffer holds when it has run over midnight, and
+  // lines of an odd length, so that blocks end in different places.
+  for (uint32_t day = 28U; day <= 30U; ++day) {
+    for (uint32_t line = 0U; line < 40U; ++line) {
+      device->send(std::format("11-{} 23:59:{:02}.103  1  2 D Tag: {} {}\n", day,
+                               line % 60U, std::string(line % 17U, 'x'), line));
+      ++lines;
+      if (line % 5U == 0U) {
+        harness.untilRows(1U, lines);
+        const uint64_t now = harness.rowCount(1U);
+        CHECK(now >= last);
+        last = now;
+      }
+    }
+  }
+  harness.untilRows(1U, lines);
+  CHECK(harness.fetchMessages(200U).size() == 120U);
+}
+
+TEST_CASE("Cached stream: a buffer dumped at once, then more, only adds rows") {
+  StreamHarness harness(true, true);
+  const auto device = harness.devices().addLog();
+
+  harness.post(StartStream{"abc"});
+  std::string dump;
+  uint64_t lines = 0U;
+  for (uint32_t day = 28U; day <= 29U; ++day) {
+    for (uint32_t line = 0U; line < 3000U; ++line) {
+      dump += std::format("11-{} 10:00:{:02}.103  1  2 D Tag: {} {}\n", day,
+                          line % 60U, std::string(line % 13U, 'y'), line);
+      ++lines;
+    }
+  }
+  device->send(dump);
+  uint64_t last = 0U;
+  // Then lines trickle in, as they do once the device has caught up.
+  for (uint32_t line = 0U; line < 200U; ++line) {
+    device->send(std::format("11-29 10:01:{:02}.103  1  2 I Live: {}\n",
+                             line % 60U, line));
+    ++lines;
+    if (line % 10U == 0U) {
+      harness.until([&] { return harness.rowCount(1U) >= last; });
+      last = harness.rowCount(1U);
+    }
+  }
+  harness.untilRows(1U, lines);
+  CHECK(harness.rowCount(1U) == lines);
+}
+
+TEST_CASE("Cached stream: layers that change as the tail grows keep the rows") {
+  // Layers change at every turn of work that is half done, and lines go on
+  // arriving. A debug build stops if a panel's rows ever lose a line's worth.
+  for (uint32_t seed = 1U; seed <= 40U; ++seed) {
+  CAPTURE(seed);
+  StreamHarness harness(true, true);
+  const auto device = harness.devices().addLog();
+  harness.post(StartStream{"abc"});
+
+  uint32_t state = seed * 2654435761U;
+  const auto next = [&state](const uint32_t i_below) {
+    state = state * 1664525U + 1013904223U;
+    return (state >> 16U) % i_below;
+  };
+  uint64_t lines = 0U;
+  for (uint32_t turn = 0U; turn < 300U; ++turn) {
+    const uint32_t batch = 1U + next(4U);
+    for (uint32_t one = 0U; one < batch; ++one) {
+      device->send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
+                               lines % 60U, lines));
+      ++lines;
+    }
+    switch (next(8U)) {
+      case 5:
+        harness.post(SetLayer{LAYER_QUICK, hidingMessage("line 7"),
+                              LAYER_EXTENT_ALL});
+        break;
+      case 6:
+        harness.post(SetLayer{LAYER_QUICK, {}, LAYER_EXTENT_ALL});
+        break;
+      case 0:
+        harness.post(SetLayer{LAYER_SEARCH, searchFor("line 1"),
+                              LAYER_EXTENT_SHOWN});
+        break;
+      case 1:
+        harness.post(SetLayer{LAYER_SEARCH, searchFor("nothing like it"),
+                              LAYER_EXTENT_SHOWN});
+        break;
+      case 2:
+        harness.post(SetLayer{LAYER_SEARCH, {}, LAYER_EXTENT_ALL});
+        break;
+      case 3:
+        harness.post(hiding("line 3"));
+        break;
+      case 4:
+        harness.post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL});
+        break;
+      default:
+        break;
+    }
+    harness.spin(next(6U));
+  }
+  harness.spin(20U);
+  }
+}
+
+TEST_CASE("Cached stream: a search keeps the lines of the tail as it grows") {
+  StreamHarness harness(true, true);
+  const auto device = harness.devices().addLog();
+  harness.post(StartStream{"abc"});
+
+  uint64_t lines = 0U;
+  const auto send = [&] {
+    device->send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
+                             lines % 60U, lines));
+    ++lines;
+    harness.untilRows(1U, lines);
+  };
+  send();
+  send();
+  // A search of what is shown, which is the one block the stream has so far:
+  // its tail, which is read again each time the capture grows.
+  harness.post(SetLayer{LAYER_SEARCH, searchFor("Tag"), LAYER_EXTENT_SHOWN});
+  harness.until([&harness] {
+    return foundBy(harness.events(), {1U, PANEL_SEARCH, 1U}).finishedCount > 0U;
+  });
+  uint64_t found = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U})
+                       .progress.back()
+                       .rowCount;
+  CHECK(found == 2U);
+
+  // Each line is a new read of the tail. The tail is still the block the search
+  // covers, so its lines are searched, and the results never shrink.
+  for (uint32_t more = 0U; more < 12U; ++more) {
+    send();
+    harness.spin(30U);
+    const uint64_t now = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U})
+                             .progress.back()
+                             .rowCount;
+    CHECK(now >= found);
+    found = now;
+  }
+  // The tail's lines are searched as it grows, but the blocks that came after
+  // the block the search covered are not: it is a snapshot.
+  CHECK(found > 2U);
+  CHECK(found < lines);
 }
 
 }  // namespace

@@ -301,9 +301,15 @@ void Run::on(UnitRead i_result) {
   }
   // The number is given now, so that a read without a block leaves no gap.
   const uint64_t number = m_nextNumber++;
+  // A tail takes the place of the block it covers, and a whole block that comes
+  // after one takes it too. The next place is of the one after a whole block.
+  const uint64_t index = m_nextIndex;
+  if (!i_result.tail) {
+    ++m_nextIndex;
+  }
   if (i_result.packed) {
     m_loadWorkers->post(std::make_unique<DecodeTask>(
-        m_looper, number, std::move(i_result), m_layers));
+        m_looper, number, index, std::move(i_result), m_layers));
   } else {
     // A capture's tail is not kept: what comes after it, which has its lines
     // too, will be.
@@ -311,7 +317,7 @@ void Run::on(UnitRead i_result) {
                         i_result.fileIndex < m_fileCaches.size() &&
                         m_fileCaches[i_result.fileIndex].writes;
     m_loadWorkers->post(std::make_unique<BuildTask>(
-        m_looper, number, std::move(i_result), m_layers, encode));
+        m_looper, number, index, std::move(i_result), m_layers, encode));
   }
   readNext();
 }
@@ -611,16 +617,27 @@ void Run::replaceLast(EarlyBlock i_early) {
       state.linesToCheck -= readyLines(top, *old);
       state.linesToCheck += readyLines(top, *next);
     }
-    // A panel that took the old one takes this one in its place. It is current
-    // for the panel's layers: a change of them would have made the panel
-    // start again, and take no block.
-    if (state.added > index &&
-        LayeredBlocks::firstStale(*next, *m_layers) > top) {
+    if (state.added <= index) {
+      continue;
+    }
+    if (LayeredBlocks::firstStale(*next, *m_layers) > top) {
+      // A panel that took the old one takes this one in its place.
       state.rows.replaceLast(std::make_shared<const FilteredBlock>(
           LayeredBlocks::filtered(*next, top)));
-      state.linesChecked += next->counts[top - 1U] - old->counts[top - 1U];
-      publishProgress(static_cast<Panel>(panel));
+      state.linesChecked =
+          state.linesChecked - state.lastChecked + next->counts[top - 1U];
+      state.lastChecked = next->counts[top - 1U];
+    } else {
+      // The panel has the tail as it was checked for its layers, and this one
+      // was checked for older ones. The panel gives its tail back, and takes
+      // the new one when it has been checked again: it would else be left with
+      // the lines of before, and the blocks after it would not follow.
+      state.rows.removeLast(next->position.fileIndex);
+      state.linesChecked -= state.lastChecked;
+      state.lastChecked = 0U;
+      state.added = index;
     }
+    publishProgress(static_cast<Panel>(panel));
   }
   // It may be stale for layers that changed since it was built.
   m_recheckNext = std::min(m_recheckNext, index);
@@ -803,6 +820,7 @@ void Run::advancePanels() {
       state.rows.add(std::make_shared<const FilteredBlock>(
           LayeredBlocks::filtered(block, top)));
       state.linesChecked += block.counts[top - 1U];
+      state.lastChecked = block.counts[top - 1U];
       ++state.added;
       publishProgress(panel);
     }

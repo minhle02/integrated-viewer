@@ -18,6 +18,10 @@ void RowView::replaceLast(std::shared_ptr<const FilteredBlock> i_block) {
   m_rows.replaceLast(std::move(i_block));
 }
 
+void RowView::removeLast(const uint32_t i_fileIndex) {
+  m_rows.removeLast(i_fileIndex);
+}
+
 uint64_t RowView::rowCount() const { return m_rows.rowCount(); }
 
 void RowView::fetch(const FetchRows& i_request) { m_fetch = i_request; }

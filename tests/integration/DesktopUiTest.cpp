@@ -265,6 +265,16 @@ class Viewer {
     frames(2U);
   }
 
+  // Turns the wheel at i_at, by i_notches, a negative number being down.
+  void wheel(const Point& i_at, const float i_notches) {
+    frames(30U);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(i_at.x, i_at.y);
+    frames(3U);
+    io.AddMouseWheelEvent(0.0F, i_notches);
+    frames(5U);
+  }
+
   void copy() {
     ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
     frames(2U);
@@ -674,6 +684,66 @@ TEST_CASE("UI: a device is picked, streamed from, paused and stopped") {
   CHECK(viewer.state().log.rows.rowCount == 200U);
   CHECK(viewer.captures().content("logcat-1.log") == streamedLines(200U));
   CHECK(viewer.wakesWhileIdle() == 0U);
+}
+
+TEST_CASE("UI: the results of a search of a stream scroll, and fill in") {
+  Viewer viewer(DEVICES_OFFERED);
+  viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return StreamUpdate::canStart(i_state.stream);
+  }));
+  const auto device = viewer.devices().addLog();
+  viewer.click(STREAM_ACTION);
+  constexpr uint32_t BIG = 150000U;
+  device->send(streamedLines(BIG));
+  REQUIRE(streams(viewer, BIG));
+
+  // The device goes on writing all the while, as a real one does.
+  const auto busy = [&device] { device->send(streamedLines(20U)); };
+  const auto held = [](const AppState& i_state) {
+    const RowListState& rows = i_state.search.results;
+    return !rows.pending && !rows.held.empty() &&
+           rows.visible.first >= rows.firstHeld &&
+           rows.visible.first + rows.visible.count <=
+               rows.firstHeld + rows.held.size();
+  };
+
+  viewer.click(SEARCH_FIELD);
+  viewer.type("Odd");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([&busy](const AppState& i_state) {
+    busy();
+    return i_state.search.results.rowCount >= BIG / 2U &&
+           !i_state.search.results.held.empty() &&
+           !i_state.search.results.pending;
+  }));
+
+  const RowListState& results = viewer.state().search.results;
+  CAPTURE(results.rowCount, results.firstHeld, results.held.size(),
+          results.visible.first, results.visible.count,
+          results.scroll.position.row);
+  busy();
+  viewer.wheel(FIRST_RESULT, -10.0F);
+  busy();
+  REQUIRE(viewer.until([&busy](const AppState& i_state) {
+    busy();
+    return i_state.search.results.scroll.position.row > 0U;
+  }));
+  const uint64_t top = viewer.state().search.results.scroll.position.row;
+  CAPTURE(top);
+  REQUIRE(viewer.until([&](const AppState& i_state) {
+    busy();
+    return held(i_state);
+  }));
+  viewer.wheel(FIRST_RESULT, -200.0F);
+  REQUIRE(viewer.until([&busy, top](const AppState& i_state) {
+    busy();
+    return i_state.search.results.scroll.position.row > top + 100U;
+  }));
+  REQUIRE(viewer.until([&](const AppState& i_state) {
+    busy();
+    return held(i_state);
+  }));
 }
 
 TEST_CASE("UI: devices that cannot be reached can be tried again") {

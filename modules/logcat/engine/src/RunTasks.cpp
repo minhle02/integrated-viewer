@@ -64,10 +64,12 @@ WorkerResult ReadTask::work() {
 }
 
 BuildTask::BuildTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
-                     UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers,
+                     const uint64_t i_index, UnitRead i_unit,
+                     std::shared_ptr<const LayerSet> i_layers,
                      const bool i_encode)
     : RunTask(std::move(i_looper), i_unit.owner),
       m_number(i_number),
+      m_index(i_index),
       m_unit(std::move(i_unit)),
       m_layers(std::move(i_layers)),
       m_encode(i_encode) {}
@@ -78,7 +80,7 @@ ports::TaskPriority BuildTask::priority() const {
 
 WorkerResult BuildTask::work() {
   ReadBuffer& buffer = m_unit.buffer;
-  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_number);
+  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_index);
   const auto compiled =
       BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
   if (!compiled) {
@@ -117,10 +119,11 @@ WorkerResult BuildTask::work() {
 }
 
 DecodeTask::DecodeTask(std::shared_ptr<Looper> i_looper,
-                       const uint64_t i_number, UnitRead i_unit,
-                       std::shared_ptr<const LayerSet> i_layers)
+                       const uint64_t i_number, const uint64_t i_index,
+                       UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers)
     : RunTask(std::move(i_looper), i_unit.owner),
       m_number(i_number),
+      m_index(i_index),
       m_unit(std::move(i_unit)),
       m_layers(std::move(i_layers)) {}
 
@@ -130,7 +133,7 @@ ports::TaskPriority DecodeTask::priority() const {
 
 WorkerResult DecodeTask::work() {
   ReadBuffer& buffer = m_unit.buffer;
-  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_number);
+  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_index);
   const auto compiled =
       BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
   if (!compiled) {

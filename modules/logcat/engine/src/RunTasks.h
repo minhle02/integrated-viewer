@@ -64,11 +64,15 @@ class ReadTask final : public RunTask {
 class BuildTask final : public RunTask {
  public:
   // i_unit is the result of the read. Its reader has been taken out.
-  // i_number is the position of the block in the load, from 0. The filters of
-  // i_layers are compiled into the block's buffer if it has not got them yet.
+  // i_number is the number of the read, from 0, which says in what order the
+  // blocks are added. i_index is the block's place in the load, from 0, which
+  // is what the limits of the layers count: a capture's tail is read again as
+  // it grows, each time with a number of its own and always with the same
+  // index. The filters of i_layers are compiled into the block's buffer if it
+  // has not got them yet.
   BuildTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
-            UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers,
-            const bool i_encode);
+            const uint64_t i_index, UnitRead i_unit,
+            std::shared_ptr<const LayerSet> i_layers, const bool i_encode);
 
   ports::TaskPriority priority() const override;
 
@@ -76,6 +80,7 @@ class BuildTask final : public RunTask {
   WorkerResult work() override;
 
   uint64_t m_number;
+  uint64_t m_index;
   UnitRead m_unit;
   std::shared_ptr<const LayerSet> m_layers;
   bool m_encode;
@@ -84,8 +89,10 @@ class BuildTask final : public RunTask {
 // Decodes one block of the cache and evaluates every layer on it.
 class DecodeTask final : public RunTask {
  public:
+  // The number and the index are as for BuildTask.
   DecodeTask(std::shared_ptr<Looper> i_looper, const uint64_t i_number,
-             UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers);
+             const uint64_t i_index, UnitRead i_unit,
+             std::shared_ptr<const LayerSet> i_layers);
 
   ports::TaskPriority priority() const override;
 
@@ -93,6 +100,7 @@ class DecodeTask final : public RunTask {
   WorkerResult work() override;
 
   uint64_t m_number;
+  uint64_t m_index;
   UnitRead m_unit;
   std::shared_ptr<const LayerSet> m_layers;
 };

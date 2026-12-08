@@ -43,6 +43,9 @@ class RowView {
   // As RowMap::replaceLast.
   void replaceLast(std::shared_ptr<const FilteredBlock> i_block);
 
+  // As RowMap::removeLast.
+  void removeLast(const uint32_t i_fileIndex);
+
   uint64_t rowCount() const;
 
   // It replaces a fetch that is still waiting.

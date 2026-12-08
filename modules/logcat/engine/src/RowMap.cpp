@@ -6,6 +6,7 @@
 #include <iterator>
 #include <utility>
 
+#include "iv/base/Log.h"
 #include "iv/logcat/core/LineBits.h"
 
 namespace iv::logcat {
@@ -32,10 +33,28 @@ void RowMap::replaceLast(std::shared_ptr<const FilteredBlock> i_block) {
                                  i_block->position.firstLine);
   Entry& last = entries.back();
   const uint64_t rowCount = LineBits::count(*i_block->visible);
+  if (rowCount < last.rowCount) {
+    // A tail only gains lines, so it should only gain rows. Said before the
+    // check below stops a debug build.
+    IV_LOG_ERROR(
+        "the tail of file {} at byte {} was replaced by one with fewer rows: "
+        "{} rows of {} lines before, {} rows of {} lines now, {} bytes before "
+        "and {} now",
+        i_block->position.fileIndex, i_block->position.offset, last.rowCount,
+        last.block->lines->lineCount(), rowCount, i_block->lines->lineCount(),
+        last.block->byteCount, i_block->byteCount);
+  }
   assert(rowCount >= last.rowCount);
   m_rowCount += rowCount - last.rowCount;
   last.rowCount = rowCount;
   last.block = std::move(i_block);
+}
+
+void RowMap::removeLast(const uint32_t i_fileIndex) {
+  assert(i_fileIndex < m_files.size() && !m_files[i_fileIndex].empty());
+  std::vector<Entry>& entries = m_files[i_fileIndex];
+  m_rowCount -= entries.back().rowCount;
+  entries.pop_back();
 }
 
 uint64_t RowMap::rowCount() const { return m_rowCount; }
