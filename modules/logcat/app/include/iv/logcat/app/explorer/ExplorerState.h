@@ -1,0 +1,79 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <set>
+#include <variant>
+#include <vector>
+
+#include "iv/base/Error.h"
+
+namespace iv::logcat {
+
+// The most entries of one folder that are kept. The rest are counted.
+constexpr size_t EXPLORER_ENTRY_LIMIT = 2000U;
+
+// The name of a folder of caches, which may be deleted from the tree.
+inline const std::filesystem::path& cacheFolderName() {
+  static const std::filesystem::path NAME = ".iv_cache";
+  return NAME;
+}
+
+// How the folder of earlier streams is shown, in place of its path.
+inline constexpr const char* PAST_STREAMING_LABEL = "past-streaming-data";
+
+// One thing in a folder, as the host lists it.
+struct ExplorerEntry {
+  std::filesystem::path name;  // the name alone, not the path
+  bool folder = false;
+  uint64_t size = 0U;  // of a file, in bytes
+};
+
+// What a host says of a folder.
+struct FolderListing {
+  std::vector<ExplorerEntry> entries;
+};
+
+// The folder is being listed.
+struct ListingLoading {};
+// What is in the folder: folders first, then by name, and no more than the
+// limit.
+struct ListingDone {
+  std::vector<ExplorerEntry> entries;
+  size_t hidden = 0U;  // entries left out because of the limit
+};
+struct ListingFailed {
+  base::Error error;
+};
+using Listing = std::variant<ListingLoading, ListingDone, ListingFailed>;
+
+// A folder of caches the user asked to delete.
+struct CacheDelete {
+  std::filesystem::path path;
+  // Confirmed, and the host is deleting it. Before that, the user is asked.
+  bool started = false;
+};
+
+// What the tree shows, and what is ticked in it.
+struct ExplorerState {
+  // Set once: whether this app can ask the user for a folder. Not the web.
+  bool canOpenFolders = false;
+  // Where the captures of earlier streams are, if the app keeps them in a
+  // folder of its own. It is the first root, shown as past-streaming-data, and
+  // cannot be closed.
+  std::optional<std::filesystem::path> pastStreaming;
+  std::vector<std::filesystem::path> roots;  // in the order they were added
+  // A folder that was asked for, by its path. A folder never expanded is not
+  // here.
+  std::map<std::filesystem::path, Listing> listings;
+  std::set<std::filesystem::path> expanded;  // folders, roots too
+  std::set<std::filesystem::path> ticked;    // files
+  std::optional<CacheDelete> deleting;
+  // The last thing that went wrong with a deletion, for the user to read.
+  std::optional<base::Error> problem;
+};
+
+}  // namespace iv::logcat

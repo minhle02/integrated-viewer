@@ -90,6 +90,8 @@ class Provider<ports::DeviceService> {
 template <>
 class Provider<ports::TempFileStore> {
  public:
+  // The folder itself.
+  static std::filesystem::path folder();
   static std::unique_ptr<ports::TempFileStore> create();
 };
 

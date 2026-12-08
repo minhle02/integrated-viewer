@@ -3,19 +3,24 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
+#include <string_view>
 
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/BookmarkPanel.h"
 #include "iv/logcat/ui/DetailPanel.h"
+#include "iv/logcat/ui/ExplorerPanel.h"
 #include "iv/logcat/ui/FilesPanel.h"
 #include "iv/logcat/ui/LogView.h"
 #include "iv/logcat/ui/SearchPanel.h"
 #include "iv/logcat/ui/StatusLine.h"
 #include "iv/logcat/ui/StreamPanel.h"
 #include "iv/ui/SidePanel.h"
+#include "iv/ui/TabBar.h"
 
 namespace iv::logcat {
 namespace {
@@ -24,6 +29,7 @@ constexpr float SPLITTER = 4.0F;
 constexpr float NARROWEST_SIDE = 220.0F;
 constexpr float WIDEST_SIDE = 480.0F;
 constexpr float LOWEST_LOG = 120.0F;
+constexpr float LOWEST_TREE = 120.0F;
 constexpr float LOWEST_BOTTOM = 96.0F;
 constexpr float NARROWEST_DETAIL = 240.0F;
 constexpr float NARROWEST_RESULTS = 240.0F;
@@ -31,6 +37,7 @@ constexpr float NARROWEST_RESULTS = 240.0F;
 // The dispatchers of the features, made once a frame.
 struct Features {
   mvu::Dispatch<BookmarksMsg> bookmarks;
+  mvu::Dispatch<ExplorerMsg> explorer;
   mvu::Dispatch<FilesMsg> files;
   mvu::Dispatch<FiltersMsg> filters;
   mvu::Dispatch<LogMsg> log;
@@ -38,21 +45,35 @@ struct Features {
   mvu::Dispatch<StreamMsg> stream;
 };
 
-void sidePanel(const AppState& i_state, const ui::Look& i_look,
+constexpr std::array<std::string_view, SIDE_TAB_MAX> SIDE_TABS = {
+    "File Explorer", "Filter & Bookmark"};
+
+// The filters, taking the height there is, and the bookmarks under them.
+void filterTab(const AppState& i_state, const ui::Look& i_look,
                AppViewMemory& o_memory, const Features& i_features) {
-  ui::SidePanel::begin({.id = "side", .width = o_memory.sideWidth}, i_look);
-  const bool streamed = StreamUpdate::isShown(i_state.stream);
-  const float files =
-      streamed ? StreamPanel::height() : FilesPanel::height(i_state.files);
   const float bookmarks = BookmarkPanel::height();
   const float filters = std::max(
-      LOWEST_LOG, ImGui::GetContentRegionAvail().y - bookmarks - files);
+      LOWEST_LOG, ImGui::GetContentRegionAvail().y - bookmarks);
   ImGui::BeginChild("filters", ImVec2(0.0F, filters));
   FilterPanel::draw(i_state.filters, i_look, o_memory.filters,
                     o_memory.filterDialog, i_features.filters);
   ImGui::EndChild();
-  ImGui::BeginChild("bookmarks", ImVec2(0.0F, bookmarks));
+  ImGui::BeginChild("bookmarks", ImVec2(0.0F, 0.0F));
   BookmarkPanel::draw(i_state.bookmarks, i_look, i_features.bookmarks);
+  ImGui::EndChild();
+}
+
+// The tree of folders, taking the height there is, and under it what is open,
+// or the stream.
+void explorerTab(const AppState& i_state, const ui::Look& i_look,
+                 const Features& i_features) {
+  const bool streamed = StreamUpdate::isShown(i_state.stream);
+  const float below =
+      streamed ? StreamPanel::height() : FilesPanel::height(i_state.files);
+  const float tree =
+      std::max(LOWEST_TREE, ImGui::GetContentRegionAvail().y - below);
+  ImGui::BeginChild("tree", ImVec2(0.0F, tree));
+  ExplorerPanel::draw(i_state.explorer, i_look, i_features.explorer);
   ImGui::EndChild();
   ImGui::BeginChild("files", ImVec2(0.0F, 0.0F));
   if (streamed) {
@@ -61,6 +82,21 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
     FilesPanel::draw(i_state.files, i_look, i_features.files);
   }
   ImGui::EndChild();
+}
+
+void sidePanel(const AppState& i_state, const ui::Look& i_look,
+               AppViewMemory& o_memory, const Features& i_features) {
+  ui::SidePanel::begin({.id = "side", .width = o_memory.sideWidth}, i_look);
+  const auto tab = static_cast<uint32_t>(o_memory.sideTab);
+  if (const std::optional<uint32_t> clicked = ui::TabBar::draw(
+          {.id = "side-tabs", .labels = SIDE_TABS, .chosen = tab}, i_look)) {
+    o_memory.sideTab = static_cast<SideTab>(*clicked);
+  }
+  if (o_memory.sideTab == SIDE_TAB_EXPLORER) {
+    explorerTab(i_state, i_look, i_features);
+  } else {
+    filterTab(i_state, i_look, o_memory, i_features);
+  }
   ui::SidePanel::end();
 }
 
@@ -132,9 +168,10 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
                             AppViewMemory& o_memory,
                             const mvu::Dispatch<AppMsg>& i_dispatch) {
   const Features features{
-      i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToFiles>(),
-      i_dispatch.child<ToFilters>(),   i_dispatch.child<ToLog>(),
-      i_dispatch.child<ToSearch>(),    i_dispatch.child<ToStream>()};
+      i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToExplorer>(),
+      i_dispatch.child<ToFiles>(),     i_dispatch.child<ToFilters>(),
+      i_dispatch.child<ToLog>(),       i_dispatch.child<ToSearch>(),
+      i_dispatch.child<ToStream>()};
   const ImGuiViewport& viewport = *ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport.WorkPos);
   ImGui::SetNextWindowSize(viewport.WorkSize);
@@ -176,6 +213,7 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
 
   StatusLine::draw(i_state, o_memory.offersDevices, i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
+  ExplorerPanel::drawDialogs(i_state.explorer, i_look, features.explorer);
   FilterDialog::draw(i_look, o_memory.filterDialog, features.filters);
   if (const std::optional<double> later =
           CacheCheckDialog::draw(i_state.files, i_look, o_memory.cacheCheck)) {

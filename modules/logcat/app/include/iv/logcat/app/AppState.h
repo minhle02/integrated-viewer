@@ -6,6 +6,7 @@
 #include "iv/logcat/api/Panel.h"
 #include "iv/logcat/app/bookmarks/BookmarksState.h"
 #include "iv/logcat/app/copy/CopyState.h"
+#include "iv/logcat/app/explorer/ExplorerState.h"
 #include "iv/logcat/app/files/FilesState.h"
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/log/LogState.h"
@@ -17,6 +18,7 @@ namespace iv::logcat {
 
 // Everything the app shows and decides by. The log itself stays in the engine.
 struct AppState {
+  ExplorerState explorer;
   FilesState files;
   FiltersState filters;
   LogState log;

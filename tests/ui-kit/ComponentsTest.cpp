@@ -21,6 +21,8 @@
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
+#include "iv/ui/TabBar.h"
+#include "iv/ui/TreeRow.h"
 #include "iv/ui/Splitter.h"
 #include "iv/ui/SwatchPicker.h"
 #include "iv/ui/TextField.h"
@@ -387,6 +389,42 @@ TEST_CASE("An empty state's button is in the middle") {
       (HEIGHT - height) / 2.0F + CONTROL_HEIGHT + SPACING_8 + MIDDLE;
   screen.click(WIDTH / 2.0F, button);
   REQUIRE(clicks == 1U);
+}
+
+
+TEST_CASE("A tab bar reports a tab other than the chosen one") {
+  constexpr std::array<std::string_view, 2> TABS = {"File Explorer",
+                                                    "Filter & Bookmark"};
+  std::optional<uint32_t> picked;
+  Screen screen([&](const Look& i_look) {
+    const auto clicked = TabBar::draw({.labels = TABS, .chosen = 0U}, i_look);
+    picked = clicked ? clicked : picked;
+  });
+  screen.click(10.0F, MIDDLE);
+  REQUIRE(!picked.has_value());
+  screen.click(WIDTH - 10.0F, MIDDLE);
+  REQUIRE(!picked.has_value());  // the bar is wider than the tabs
+  screen.click(150.0F, MIDDLE);
+  REQUIRE(picked.value_or(0U) == 1U);
+}
+
+TEST_CASE("A tree row reports its arrow, checkbox and label apart") {
+  TreeRowResult seen;
+  Screen screen([&](const Look& i_look) {
+    const TreeRowResult result =
+        TreeRow::draw({.label = "logs", .kind = TREE_ROW_KIND_FOLDER}, i_look);
+    seen.clicked = seen.clicked || result.clicked;
+    seen.toggled = seen.toggled || result.toggled;
+    seen.expandToggled = seen.expandToggled || result.expandToggled;
+  });
+  screen.click(SPACING_4 + 8.0F, MIDDLE);
+  REQUIRE(seen.expandToggled);
+  REQUIRE(!seen.toggled);
+  screen.click(SPACING_4 + 16.0F + SPACING_4 + 7.0F, MIDDLE);
+  REQUIRE(seen.toggled);
+  REQUIRE(!seen.clicked);
+  screen.click(100.0F, MIDDLE);
+  REQUIRE(seen.clicked);
 }
 
 }  // namespace

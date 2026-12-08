@@ -70,6 +70,18 @@ class Window {
   // with none if the choice was given up.
   void chooseFiles(FilesChosen i_done);
 
+  using FolderChosen = std::function<void(std::optional<std::filesystem::path>)>;
+
+  // Shows the system's chooser of a folder, and returns without waiting.
+  // i_done is called once, on this thread, during a later frame(), with none if
+  // the choice was given up. Not in a browser.
+  void chooseFolder(FolderChosen i_done);
+
+  // Hands a task to this thread, which runs it during a later frame(), and
+  // wakes the window. The function it returns may be called from any thread,
+  // and after the window is gone, when the task is dropped.
+  std::function<void(std::function<void()>)> poster() const;
+
   // Puts UTF-8 text on the clipboard. A browser may refuse, if the page does
   // not have the focus.
   void setClipboard(const std::string& i_text);

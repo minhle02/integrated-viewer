@@ -8,6 +8,8 @@ iv_add_module(iv_logcat_app
     src/bookmarks/BookmarkList.cpp
     src/bookmarks/BookmarksUpdate.cpp
     src/copy/CopyUpdate.cpp
+    src/explorer/ExplorerRows.cpp
+    src/explorer/ExplorerUpdate.cpp
     src/files/FilesUpdate.cpp
     src/filters/FilterChanges.cpp
     src/filters/FilterLayers.cpp

@@ -46,7 +46,8 @@ if(UNIX)
   target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
 endif()
 if(NOT EMSCRIPTEN)
-  target_sources(iv_platform_tests PRIVATE platform/DiskCacheStoreTest.cpp)
+  target_sources(iv_platform_tests PRIVATE platform/DiskCacheStoreTest.cpp
+    platform/DiskFoldersTest.cpp)
 endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
@@ -163,6 +164,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/AppUpdateTest.cpp
     logcat/app/BookmarksUpdateTest.cpp
     logcat/app/CopyUpdateTest.cpp
+    logcat/app/ExplorerUpdateTest.cpp
     logcat/app/FilesUpdateTest.cpp
     logcat/app/FiltersUpdateTest.cpp
     logcat/app/LogUpdateTest.cpp

@@ -1,0 +1,192 @@
+#include "iv/logcat/ui/ExplorerPanel.h"
+
+#include <imgui.h>
+
+#include <format>
+#include <string>
+#include <vector>
+
+#include "iv/base/PathText.h"
+#include "iv/logcat/app/explorer/ExplorerRows.h"
+#include "iv/logcat/ui/Format.h"
+#include "iv/ui/Button.h"
+#include "iv/ui/Dialog.h"
+#include "iv/ui/EmptyState.h"
+#include "iv/ui/Icons.h"
+#include "iv/ui/SidePanel.h"
+#include "iv/ui/Text.h"
+#include "iv/ui/TreeRow.h"
+
+namespace iv::logcat {
+namespace {
+
+constexpr float DIALOG_WIDTH = 420.0F;
+constexpr float INDENT = 14.0F;
+
+void header(const ExplorerState& i_state, const ui::Look& i_look,
+            const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+  ui::SidePanel::header("Explorer", i_look, [&] {
+    if (i_state.canOpenFolders) {
+      if (ui::Button::draw({.id = "folder",
+                            .icon = ui::ICON_FOLDER_OPEN,
+                            .tooltip = "Open a folder"},
+                           i_look)) {
+        i_dispatch.send(FolderPressed{});
+      }
+      ImGui::SameLine(0.0F, ui::SPACING_8);
+    }
+    const std::string label =
+        i_state.ticked.empty() ? "Open"
+                               : std::format("Open {}", i_state.ticked.size());
+    if (ui::Button::draw({.id = "open",
+                          .label = label,
+                          .kind = ui::BUTTON_KIND_PRIMARY,
+                          .disabled = i_state.ticked.empty(),
+                          .tooltip = "Open the ticked files"},
+                         i_look)) {
+      i_dispatch.send(OpenPressed{});
+    }
+  });
+}
+
+void problem(const ExplorerState& i_state, const ui::Look& i_look,
+             const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+  if (!i_state.problem) {
+    return;
+  }
+  ui::Text::draw({.text = i_state.problem->message,
+                  .kind = ui::TEXT_KIND_ERROR,
+                  .wrap = true,
+                  .margin = ui::SPACING_8},
+                 i_look);
+  if (ui::Button::draw({.id = "dismiss", .label = "Dismiss"}, i_look)) {
+    i_dispatch.send(ExplorerProblemDismissed{});
+  }
+}
+
+void row(const ExplorerRow& i_row, const size_t i_index,
+         const ui::Look& i_look, const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+  const std::string id = std::format("node{}", i_index);
+  const float indent = static_cast<float>(i_row.depth) * INDENT;
+  if (i_row.kind == EXPLORER_ROW_MORE) {
+    ui::Text::draw({.text = std::format("{} more, not shown",
+                                        Format::count(i_row.hidden)),
+                    .kind = ui::TEXT_KIND_DIM,
+                    .margin = ui::SPACING_8 + indent + ui::SPACING_16},
+                   i_look);
+    return;
+  }
+  if (i_row.kind == EXPLORER_ROW_FAILED) {
+    ui::Text::draw({.text = i_row.error ? i_row.error->message : std::string(),
+                    .kind = ui::TEXT_KIND_ERROR,
+                    .margin = ui::SPACING_8 + indent},
+                   i_look);
+    return;
+  }
+  const bool folder = i_row.kind == EXPLORER_ROW_FOLDER;
+  const std::string name = base::PathText::utf8(i_row.name);
+  const std::string note = folder ? (i_row.loading ? "loading" : "")
+                                  : Format::size(i_row.size);
+  const ui::TreeRowResult result = ui::TreeRow::draw(
+      {.id = id.c_str(),
+       .label = name,
+       .kind = folder ? ui::TREE_ROW_KIND_FOLDER : ui::TREE_ROW_KIND_FILE,
+       .depth = i_row.depth,
+       .expanded = i_row.expanded,
+       .checked = i_row.ticked,
+       .note = note,
+       .refreshable = i_row.root,
+       .closable = i_row.root && !i_row.permanent,
+       .deletable = i_row.deletable},
+      i_look);
+  if (result.expandToggled || (folder && result.clicked)) {
+    i_dispatch.send(NodeToggled{i_row.path});
+  } else if (result.toggled || (!folder && result.clicked)) {
+    i_dispatch.send(NodeTicked{i_row.path});
+  }
+  if (result.opened && !folder) {
+    i_dispatch.send(FileOpened{i_row.path});
+  }
+  if (result.refreshed) {
+    i_dispatch.send(Refreshed{i_row.path});
+  }
+  if (result.closed) {
+    i_dispatch.send(RootRemoved{i_row.path});
+  }
+  if (result.deleted) {
+    i_dispatch.send(CacheDeletePressed{i_row.path});
+  }
+}
+
+}  // namespace
+
+void ExplorerPanel::draw(const ExplorerState& i_state, const ui::Look& i_look,
+                         const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+  header(i_state, i_look, i_dispatch);
+  problem(i_state, i_look, i_dispatch);
+  if (i_state.roots.empty()) {
+    const bool open = ui::EmptyState::draw(
+        {.message = i_state.canOpenFolders ? "No folder open"
+                                           : "Folders cannot be browsed here",
+         .action = i_state.canOpenFolders ? "Open a folder" : ""},
+        i_look);
+    if (open) {
+      i_dispatch.send(FolderPressed{});
+    }
+    return;
+  }
+  const std::vector<ExplorerRow> rows = ExplorerRows::of(i_state);
+  ImGuiListClipper clipper;
+  clipper.Begin(static_cast<int>(rows.size()), ui::CONTROL_HEIGHT);
+  while (clipper.Step()) {
+    for (int index = clipper.DisplayStart; index < clipper.DisplayEnd;
+         ++index) {
+      const auto at = static_cast<size_t>(index);
+      row(rows[at], at, i_look, i_dispatch);
+    }
+  }
+}
+
+void ExplorerPanel::drawDialogs(const ExplorerState& i_state,
+                                const ui::Look& i_look,
+                                const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+  const bool asking = i_state.deleting && !i_state.deleting->started;
+  const ui::DialogResult dialog =
+      ui::Dialog::begin({.id = "delete-caches",
+                         .title = "Delete caches",
+                         .open = asking,
+                         .width = DIALOG_WIDTH},
+                        i_look);
+  if (!dialog.visible) {
+    return;
+  }
+  // Visible only while a deletion is asked about.
+  if (!asking) {
+    ui::Dialog::end();
+    return;
+  }
+  ui::Text::draw({.text = base::PathText::utf8(i_state.deleting->path),
+                  .wrap = true,
+                  .monospace = true},
+                 i_look);
+  ui::Text::draw({.text = "Everything in this folder is deleted. The caches "
+                          "are made again when a file is opened.",
+                  .kind = ui::TEXT_KIND_DIM,
+                  .wrap = true},
+                 i_look);
+  ImGui::Dummy(ImVec2(0.0F, ui::SPACING_4));
+  const bool cancel =
+      ui::Button::draw({.id = "cancel", .label = "Cancel"}, i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  const bool remove = ui::Button::draw(
+      {.id = "delete", .label = "Delete", .kind = ui::BUTTON_KIND_PRIMARY},
+      i_look);
+  if (remove) {
+    i_dispatch.send(CacheDeleteConfirmed{});
+  } else if (cancel || dialog.dismissed) {
+    i_dispatch.send(CacheDeleteCancelled{});
+  }
+  ui::Dialog::end();
+}
+
+}  // namespace iv::logcat

@@ -27,6 +27,23 @@ std::string Format::count(const uint64_t i_count) {
   return grouped;
 }
 
+std::string Format::size(const uint64_t i_bytes) {
+  constexpr uint64_t KILO = 1000U;
+  constexpr std::array<const char*, 4> UNITS = {"KB", "MB", "GB", "TB"};
+  if (i_bytes < KILO) {
+    return std::format("{} B", i_bytes);
+  }
+  // One decimal below 10, as "1.5 MB", and none above.
+  auto value = static_cast<double>(i_bytes);
+  size_t unit = 0U;
+  do {
+    value /= static_cast<double>(KILO);
+    ++unit;
+  } while (value >= static_cast<double>(KILO) && unit < UNITS.size());
+  return value < 10.0 ? std::format("{:.1f} {}", value, UNITS.at(unit - 1U))
+                      : std::format("{:.0f} {}", value, UNITS.at(unit - 1U));
+}
+
 std::string Format::fileName(const std::filesystem::path& i_path) {
   return base::PathText::utf8(i_path.filename());
 }

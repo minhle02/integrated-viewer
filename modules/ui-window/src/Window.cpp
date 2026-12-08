@@ -197,6 +197,43 @@ void Window::chooseFiles(FilesChosen i_done) {
                          nullptr, true);
 }
 
+void Window::chooseFolder(FolderChosen i_done) {
+  struct Choice {
+    std::shared_ptr<Inbox> inbox;
+    FolderChosen done;
+  };
+  auto choice = std::make_unique<Choice>(m_inbox, std::move(i_done));
+  // SDL's types, `int` among them. It may call this on another thread.
+  const auto chosen = [](void* const i_choice, const char* const* i_folders,
+                         const int /*i_filter*/) {
+    const std::unique_ptr<Choice> taken(static_cast<Choice*>(i_choice));
+    std::optional<std::filesystem::path> path;
+    if (i_folders != nullptr && *i_folders != nullptr) {
+      // SDL gives names as UTF-8, on Windows too.
+      path = std::filesystem::path(reinterpret_cast<const char8_t*>(*i_folders));
+    }
+    {
+      const std::lock_guard lock(taken->inbox->mutex);
+      taken->inbox->tasks.emplace_back(
+          [done = std::move(taken->done), path = std::move(path)] {
+            done(path);
+          });
+    }
+    wake(taken->inbox->wakeEvent);
+  };
+  SDL_ShowOpenFolderDialog(chosen, choice.release(), m_window, nullptr, false);
+}
+
+std::function<void(std::function<void()>)> Window::poster() const {
+  return [inbox = m_inbox](std::function<void()> i_task) {
+    {
+      const std::lock_guard lock(inbox->mutex);
+      inbox->tasks.push_back(std::move(i_task));
+    }
+    wake(inbox->wakeEvent);
+  };
+}
+
 void Window::redrawWithin(const uint32_t i_milliseconds) {
   m_redrawWithin = i_milliseconds;
 }

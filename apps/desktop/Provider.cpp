@@ -79,13 +79,14 @@ std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
                                                     device::AdbTimes{});
 }
 
-std::unique_ptr<ports::TempFileStore> Provider<ports::TempFileStore>::create() {
+std::filesystem::path Provider<ports::TempFileStore>::folder() {
   // Should the system not say where the program is, the folder it was started
   // in is used.
-  const std::filesystem::path beside =
-      platform::ExecutablePath::folder().value_or(".");
-  return std::make_unique<platform::DiskTempFileStore>(beside / "temp-live-run",
-                                                       "logcat");
+  return platform::ExecutablePath::folder().value_or(".") / "temp-live-run";
+}
+
+std::unique_ptr<ports::TempFileStore> Provider<ports::TempFileStore>::create() {
+  return std::make_unique<platform::DiskTempFileStore>(folder(), "logcat");
 }
 
 }  // namespace iv::desktop

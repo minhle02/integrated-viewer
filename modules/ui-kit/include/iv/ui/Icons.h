@@ -8,8 +8,11 @@ namespace iv::ui {
 constexpr const char* ICON_CASE_SENSITIVE = "\xee\x8f\x99";
 constexpr const char* ICON_CHECK = "\xee\x81\xac";
 constexpr const char* ICON_CHEVRON_DOWN = "\xee\x81\xad";
+constexpr const char* ICON_CHEVRON_RIGHT = "\xee\x81\xaf";
 constexpr const char* ICON_CHEVRON_UP = "\xee\x81\xb0";
 constexpr const char* ICON_CIRCLE_ALERT = "\xee\x81\xb7";
+constexpr const char* ICON_FILE_TEXT = "\xee\x83\x8c";
+constexpr const char* ICON_FOLDER = "\xee\x83\x97";
 constexpr const char* ICON_FOLDER_OPEN = "\xee\x89\x87";
 constexpr const char* ICON_GRIP_VERTICAL = "\xee\x83\xab";
 constexpr const char* ICON_LIST_FILTER = "\xee\x91\xa0";
@@ -24,6 +27,7 @@ constexpr const char* ICON_SEARCH = "\xee\x85\x91";
 constexpr const char* ICON_SMARTPHONE = "\xee\x85\xa3";
 constexpr const char* ICON_SQUARE = "\xee\x85\xa7";
 constexpr const char* ICON_SUN = "\xee\x85\xb8";
+constexpr const char* ICON_TRASH_2 = "\xee\x86\x8e";
 constexpr const char* ICON_X = "\xee\x86\xb2";
 
 }  // namespace iv::ui

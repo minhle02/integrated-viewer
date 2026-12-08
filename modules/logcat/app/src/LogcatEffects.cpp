@@ -34,6 +34,28 @@ void LogcatEffects::run(const Cmd& i_cmd,
           [this](const SetClipboard& i_clipboard) {
             m_host.setClipboard(i_clipboard.text);
           },
+          [this, &i_dispatch](const ChooseFolder&) {
+            m_host.chooseFolder([explorer = i_dispatch.child<ToExplorer>()](
+                                    std::optional<std::filesystem::path> i_path) {
+              explorer.send(FolderChosen{std::move(i_path)});
+            });
+          },
+          [this, &i_dispatch](const ListFolder& i_list) {
+            m_host.listFolder(
+                i_list.path,
+                [explorer = i_dispatch.child<ToExplorer>(), path = i_list.path](
+                    std::expected<FolderListing, base::Error> i_listing) {
+                  explorer.send(FolderListed{path, std::move(i_listing)});
+                });
+          },
+          [this, &i_dispatch](const DeleteFolder& i_delete) {
+            m_host.deleteFolder(
+                i_delete.path,
+                [explorer = i_dispatch.child<ToExplorer>(),
+                 path = i_delete.path](std::optional<base::Error> i_error) {
+                  explorer.send(CacheDeleted{path, std::move(i_error)});
+                });
+          },
           [this, &i_dispatch](const ChooseFiles&) {
             m_host.chooseFiles([files = i_dispatch.child<ToFiles>()](
                                    std::vector<std::filesystem::path> i_paths) {

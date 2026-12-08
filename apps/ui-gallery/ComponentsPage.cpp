@@ -23,11 +23,15 @@
 #include "iv/ui/Text.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
+#include "iv/ui/TabBar.h"
 #include "iv/ui/Toolbar.h"
+#include "iv/ui/TreeRow.h"
 
 namespace iv::gallery {
 namespace {
 
+constexpr std::array<std::string_view, 2> TABS = {"File Explorer",
+                                                  "Filter & Bookmark"};
 constexpr std::array<std::string_view, 3> KINDS = {"Positive", "Negative",
                                                    "Color"};
 constexpr float FIELD_WIDTH = 260.0F;
@@ -71,7 +75,14 @@ ComponentsPage::ComponentsPage()
                 {"message: heartbeat", false, std::nullopt},
                 {"pid: ^1277$ with a long summary of its conditions", true,
                  ui::MARK_COLOR_VIOLET}},
-      m_files{"main_000.log", "main_001.log", "main_002.log"} {
+      m_files{"main_000.log", "main_001.log", "main_002.log"},
+      m_nodes{{"logs", 0U, true, true, false, ""},
+              {".iv_cache", 1U, true, false, false, ""},
+              {"2026-12", 1U, true, true, false, ""},
+              {"main_000.log", 2U, false, false, true, "12 MB"},
+              {"main_001.log", 2U, false, false, true, "10 MB"},
+              {"notes.txt", 2U, false, false, false, "1 KB"},
+              {"past-streaming-data", 0U, true, false, false, ""}} {
   m_levels.fill(true);
 }
 
@@ -81,9 +92,15 @@ void ComponentsPage::draw(const ui::Look& i_look) {
   const float middle = ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT;
   ui::SidePanel::begin({.id = "side", .width = m_panelWidth, .height = middle},
                        i_look);
-  drawFilters(i_look);
-  drawFiles(i_look);
-  drawBookmarks(i_look);
+  m_tab = ui::TabBar::draw({.id = "tabs", .labels = TABS, .chosen = m_tab},
+                           i_look)
+              .value_or(m_tab);
+  if (m_tab == 0U) {
+    drawExplorer(i_look);
+  } else {
+    drawFilters(i_look);
+    drawBookmarks(i_look);
+  }
   ui::SidePanel::end();
 
   ImGui::SameLine(0.0F, 0.0F);
@@ -119,6 +136,53 @@ void ComponentsPage::draw(const ui::Look& i_look) {
   drawStatus(i_look);
   drawDialog(i_look);
   drawMenu(i_look);
+}
+
+void ComponentsPage::drawExplorer(const ui::Look& i_look) {
+  ui::SidePanel::header("Explorer", i_look, [&i_look] {
+    ui::Button::draw({.id = "folder",
+                      .icon = ui::ICON_FOLDER_OPEN,
+                      .tooltip = "Open folder"},
+                     i_look);
+    ImGui::SameLine(0.0F, ui::SPACING_8);
+    ui::Button::draw({.id = "open",
+                      .label = "Open",
+                      .kind = ui::BUTTON_KIND_PRIMARY},
+                     i_look);
+  });
+  const float files =
+      ui::CONTROL_HEIGHT * (static_cast<float>(m_files.size()) + 1.0F) +
+      ui::SPACING_8;
+  ImGui::BeginChild("tree", ImVec2(0.0F, ImGui::GetContentRegionAvail().y - files));
+  // Children of a folder that is closed are not drawn.
+  uint32_t hiddenBelow = UINT32_MAX;
+  for (size_t i = 0U; i < m_nodes.size(); ++i) {
+    Node& node = m_nodes[i];
+    if (node.depth > hiddenBelow) {
+      continue;
+    }
+    hiddenBelow = node.folder && !node.expanded ? node.depth : UINT32_MAX;
+    const std::string id = std::format("node{}", i);
+    const ui::TreeRowResult result = ui::TreeRow::draw(
+        {.id = id.c_str(),
+         .label = node.name,
+         .kind = node.folder ? ui::TREE_ROW_KIND_FOLDER : ui::TREE_ROW_KIND_FILE,
+         .depth = node.depth,
+         .expanded = node.expanded,
+         .checked = node.checked,
+         .note = node.size,
+         .selected = i == m_selected},
+        i_look);
+    m_selected = result.clicked ? i : m_selected;
+    if (result.expandToggled || (result.opened && node.folder)) {
+      node.expanded = !node.expanded;
+    }
+    if (result.toggled) {
+      node.checked = !node.checked;
+    }
+  }
+  ImGui::EndChild();
+  drawFiles(i_look);
 }
 
 void ComponentsPage::drawToolbar(const ui::Look& i_look) {

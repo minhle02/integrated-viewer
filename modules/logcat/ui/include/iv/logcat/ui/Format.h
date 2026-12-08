@@ -14,6 +14,9 @@ class Format {
   // With a comma every three digits.
   static std::string count(const uint64_t i_count);
 
+  // A size of a file in a few characters, such as "12 MB".
+  static std::string size(const uint64_t i_bytes);
+
   // A file's name without its folder, as UTF-8.
   static std::string fileName(const std::filesystem::path& i_path);
 

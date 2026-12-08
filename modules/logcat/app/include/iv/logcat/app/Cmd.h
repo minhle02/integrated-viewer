@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <variant>
 
@@ -17,10 +18,21 @@ struct PostRequest {
 };
 // Let the user choose files.
 struct ChooseFiles {};
+// Let the user choose a folder.
+struct ChooseFolder {};
+// List a folder.
+struct ListFolder {
+  std::filesystem::path path;
+};
+// Delete a folder of caches.
+struct DeleteFolder {
+  std::filesystem::path path;
+};
 struct SetClipboard {
   std::string text;
 };
 
-using Cmd = std::variant<PostRequest, ChooseFiles, SetClipboard>;
+using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
+                         DeleteFolder, SetClipboard>;
 
 }  // namespace iv::logcat

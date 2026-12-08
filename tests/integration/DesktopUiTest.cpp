@@ -59,11 +59,11 @@ constexpr Point SEARCH_TAB{486.0F, 20.0F};
 constexpr Point TAG_FIELD{832.0F, 20.0F};
 constexpr Point MESSAGE_FIELD{1118.0F, 20.0F};
 constexpr Point SEARCH_FIELD{892.0F, 20.0F};
-// The filter panel.
-constexpr Point ADD_FILTER{111.0F, 56.0F};
-constexpr Point APPLY_LIST{159.0F, 56.0F};
-constexpr Point FIRST_CHECKBOX{15.0F, 84.0F};
-constexpr Point SECOND_ROW_REMOVE{249.0F, 108.0F};
+// The filter panel, under the tab bar of the side panel.
+constexpr Point ADD_FILTER{111.0F, 88.0F};
+constexpr Point APPLY_LIST{159.0F, 88.0F};
+constexpr Point FIRST_CHECKBOX{15.0F, 116.0F};
+constexpr Point SECOND_ROW_REMOVE{249.0F, 140.0F};
 // The filter dialog.
 constexpr Point DIALOG_NEGATIVE{678.0F, 370.0F};
 constexpr Point DIALOG_TAG{739.0F, 530.0F};
@@ -72,8 +72,8 @@ constexpr Point FIRST_ROW{600.0F, 74.0F};
 constexpr float ROW = 20.0F;
 constexpr Point FIRST_RESULT{536.0F, 696.0F};
 // The bookmark panel, and its first row.
-constexpr Point FIRST_BOOKMARK{120.0F, 666.0F};
-constexpr Point FIRST_BOOKMARK_REMOVE{249.0F, 666.0F};
+constexpr Point FIRST_BOOKMARK{120.0F, 722.0F};
+constexpr Point FIRST_BOOKMARK_REMOVE{249.0F, 722.0F};
 // The items of a right-click menu, from where it was asked for.
 constexpr Point MENU_COPY{60.0F, 16.0F};
 constexpr Point MENU_BOOKMARK{60.0F, 49.0F};

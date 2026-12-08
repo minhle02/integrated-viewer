@@ -6,6 +6,7 @@ iv_add_module(iv_logcat_ui
     src/BookmarkPanel.cpp
     src/CacheCheckDialog.cpp
     src/DetailPanel.cpp
+    src/ExplorerPanel.cpp
     src/FilesPanel.cpp
     src/FilterDialog.cpp
     src/FilterPanel.cpp

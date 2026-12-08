@@ -15,10 +15,12 @@ iv_add_module(iv_ui_kit
     src/Splitter.cpp
     src/StatusBar.cpp
     src/SwatchPicker.cpp
+    src/TabBar.cpp
     src/TextField.cpp
     src/ToggleButton.cpp
     src/Toolbar.cpp
     src/Tooltip.cpp
+    src/TreeRow.cpp
     src/TableWheel.cpp
     src/Text.cpp
     src/TextCut.cpp

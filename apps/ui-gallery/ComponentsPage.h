@@ -29,6 +29,16 @@ class ComponentsPage {
     std::optional<ui::MarkColor> mark;
   };
 
+  struct Node {
+    std::string name;
+    uint32_t depth = 0U;
+    bool folder = false;
+    bool expanded = false;
+    bool checked = false;
+    std::string size;
+  };
+
+  void drawExplorer(const ui::Look& i_look);
   void drawToolbar(const ui::Look& i_look);
   void drawFilters(const ui::Look& i_look);
   void drawFiles(const ui::Look& i_look);
@@ -42,6 +52,8 @@ class ComponentsPage {
 
   std::vector<Filter> m_filters;
   std::vector<std::string> m_files;
+  std::vector<Node> m_nodes;
+  uint32_t m_tab = 0U;
   size_t m_selected = 0U;
   // V, D, I, W, E, F and S.
   std::array<bool, 7> m_levels = {};

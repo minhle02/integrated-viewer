@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
 #include "iv/logcat/app/AppMsg.h"
@@ -15,6 +16,13 @@
 
 namespace iv::logcat {
 
+// The tabs of the side panel, in the order they are drawn.
+enum SideTab : uint8_t {
+  SIDE_TAB_EXPLORER = 0,
+  SIDE_TAB_FILTERS,
+  SIDE_TAB_MAX,
+};
+
 // All that the views keep from frame to frame. None of it is app state.
 struct AppViewMemory {
   TopBarMemory top;
@@ -26,6 +34,7 @@ struct AppViewMemory {
   ui::SplitterMemory sideSplitter;
   ui::SplitterMemory bottomSplitter;
   ui::SplitterMemory detailSplitter;
+  SideTab sideTab = SIDE_TAB_FILTERS;
   float sideWidth = 264.0F;
   float bottomHeight = 248.0F;
   float detailWidth = 440.0F;

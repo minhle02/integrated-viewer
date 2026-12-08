@@ -210,10 +210,15 @@ int32_t run(const Options& i_options) {
   auto engine = Provider<logcat::Engine>::create(
       logcat::Ports{*files, *pool, devices.get(), captures.get(), caches.get()},
       screen.waker());
-  DesktopHost host(screen);
+  DesktopHost host(screen, *pool);
   logcat::LogcatEffects effects(*engine, host);
   logcat::EngineSource source(*engine);
   Runtime runtime({}, effects, {source}, screen.waker());
+
+  runtime.dispatch(logcat::ToExplorer{logcat::ExplorerStarted{
+      host.canOpenFolders(),
+      streams ? std::optional(Provider<ports::TempFileStore>::folder())
+              : std::nullopt}});
 
   logcat::AppViewMemory memory;
   memory.top.theme = i_options.theme;

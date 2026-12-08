@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -64,6 +65,42 @@ TEST_CASE("Browsing becomes a command to choose files") {
   const auto cmds = apply(state, ToFiles{FilesBrowsePressed{}});
   REQUIRE(cmds.size() == 1U);
   REQUIRE(std::holds_alternative<ChooseFiles>(cmds.front()));
+}
+
+TEST_CASE("The explorer's requests become commands for the host") {
+  AppState state;
+  apply(state, ToExplorer{ExplorerStarted{true, std::nullopt}});
+  const auto choose = apply(state, ToExplorer{FolderPressed{}});
+  REQUIRE(choose.size() == 1U);
+  REQUIRE(std::holds_alternative<ChooseFolder>(choose.front()));
+
+  const auto list = apply(state, ToExplorer{FolderChosen{"/logs"}});
+  REQUIRE(list.size() == 1U);
+  const auto* const listed = std::get_if<ListFolder>(&list.front());
+  REQUIRE(listed != nullptr);
+  REQUIRE(listed->path == std::filesystem::path("/logs"));
+
+  apply(state, ToExplorer{FolderListed{
+                   "/logs", FolderListing{{{"a.log", false, 1U},
+                                           {".iv_cache", true, 0U}}}}});
+  apply(state, ToExplorer{CacheDeletePressed{"/logs/.iv_cache"}});
+  const auto removed = apply(state, ToExplorer{CacheDeleteConfirmed{}});
+  REQUIRE(removed.size() == 1U);
+  REQUIRE(std::holds_alternative<DeleteFolder>(removed.front()));
+}
+
+TEST_CASE("Files ticked in the explorer go to be put in order") {
+  AppState state;
+  apply(state, ToExplorer{FolderChosen{"/logs"}});
+  apply(state, ToExplorer{FolderListed{
+                   "/logs", FolderListing{{{"b.log", false, 1U},
+                                           {"a.log", false, 1U}}}}});
+  apply(state, ToExplorer{NodeTicked{"/logs"}});
+  apply(state, ToExplorer{OpenPressed{}});
+  REQUIRE(state.files.ordering.has_value());
+  REQUIRE(state.files.ordering->size() == 2U);
+  REQUIRE(state.files.ordering->front() == std::filesystem::path("/logs/a.log"));
+  REQUIRE(state.explorer.ticked.empty());
 }
 
 TEST_CASE("Opening asks the engine for the files, and counts its load") {

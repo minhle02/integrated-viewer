@@ -8,6 +8,7 @@
 
 #include "iv/logcat/app/bookmarks/BookmarksUpdate.h"
 #include "iv/logcat/app/copy/CopyUpdate.h"
+#include "iv/logcat/app/explorer/ExplorerUpdate.h"
 #include "iv/logcat/app/files/FilesUpdate.h"
 #include "iv/logcat/app/filters/FilterLayers.h"
 #include "iv/logcat/app/filters/FiltersUpdate.h"
@@ -23,6 +24,7 @@ namespace iv::logcat {
 
 static_assert(mvu::Feature<BookmarksUpdate>);
 static_assert(mvu::Feature<CopyUpdate>);
+static_assert(mvu::Feature<ExplorerUpdate>);
 static_assert(mvu::Feature<FilesUpdate>);
 static_assert(mvu::Feature<FiltersUpdate>);
 static_assert(mvu::Feature<LogUpdate>);
@@ -174,6 +176,29 @@ void toFiles(const FilesMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   for (const FilesOut& out :
        mvu::Compose::child<FilesUpdate>(o_state.files, i_msg)) {
     onFiles(out, o_state, o_cmds);
+  }
+}
+
+// What the explorer asks of the host is done as it is. The files it opens go to
+// the files feature, which puts them in order.
+void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const ExplorerOut& out :
+       mvu::Compose::child<ExplorerUpdate>(o_state.explorer, i_msg)) {
+    std::visit(mvu::Overloaded{
+                   [&o_cmds](const FolderChoiceWanted&) {
+                     o_cmds.emplace_back(ChooseFolder{});
+                   },
+                   [&o_cmds](const FolderListWanted& i_wanted) {
+                     o_cmds.emplace_back(ListFolder{i_wanted.path});
+                   },
+                   [&o_cmds](const CacheDeleteWanted& i_wanted) {
+                     o_cmds.emplace_back(DeleteFolder{i_wanted.path});
+                   },
+                   [&o_state, &o_cmds](const ExplorerOpenWanted& i_wanted) {
+                     toFiles(FilesChosen{i_wanted.paths}, o_state, o_cmds);
+                   },
+               },
+               out);
   }
 }
 
@@ -448,6 +473,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
   std::visit(mvu::Overloaded{
                  [&i_state, &cmds](const ToBookmarks& i_to) {
                    toBookmarks(i_to.msg, i_state, cmds);
+                 },
+                 [&i_state, &cmds](const ToExplorer& i_to) {
+                   toExplorer(i_to.msg, i_state, cmds);
                  },
                  [&i_state, &cmds](const ToFiles& i_to) {
                    toFiles(i_to.msg, i_state, cmds);
