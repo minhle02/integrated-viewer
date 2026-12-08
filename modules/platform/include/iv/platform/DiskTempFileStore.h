@@ -24,6 +24,11 @@ class DiskTempFileStore final : public ports::TempFileStore {
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override;
   std::expected<std::vector<ports::StoredFile>, base::Error> list() override;
+  // The file and its cache (DiskCacheStore). Another process that has the file
+  // open is not noticed on macOS and Linux, where it goes on writing to a file
+  // nobody sees. Windows refuses, and the file is then in use.
+  std::expected<ports::RemoveOutcome, base::Error> remove(
+      const std::filesystem::path& i_path) override;
   // Only files with the names this store gives are deleted, with their caches
   // (DiskCacheStore). Anything else in the folder is left alone.
   std::expected<void, base::Error> removeOlderThan(

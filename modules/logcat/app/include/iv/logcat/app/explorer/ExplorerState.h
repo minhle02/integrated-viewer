@@ -57,6 +57,21 @@ struct CacheDelete {
   bool started = false;
 };
 
+// Captures the user asked to delete, ticked in the folder of earlier streams.
+struct CaptureDelete {
+  std::vector<std::filesystem::path> paths;
+  uint64_t bytes = 0U;  // what they take, for the question
+  // Confirmed, and the host is deleting them. Before that, the user is asked.
+  bool started = false;
+};
+
+// What the host says of captures it was asked to delete.
+struct CaptureDeleteResult {
+  std::vector<std::filesystem::path> removed;  // gone, also those already gone
+  uint32_t kept = 0U;  // left because someone holds them open
+  std::optional<base::Error> error;  // the first thing that went wrong
+};
+
 // What the tree shows, and what is ticked in it.
 struct ExplorerState {
   // Set once: whether this app can ask the user for a folder. Not the web.
@@ -72,6 +87,10 @@ struct ExplorerState {
   std::set<std::filesystem::path> expanded;  // folders, roots too
   std::set<std::filesystem::path> ticked;    // files
   std::optional<CacheDelete> deleting;
+  std::optional<CaptureDelete> deletingCaptures;
+  // Files in use: open, or the one a stream writes to. They cannot be ticked.
+  // The app tells the explorer, which cannot see the other features.
+  std::set<std::filesystem::path> busy;
   // The last thing that went wrong with a deletion, for the user to read.
   std::optional<base::Error> problem;
 };

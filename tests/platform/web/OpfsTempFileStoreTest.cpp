@@ -145,6 +145,39 @@ TEST_CASE("OpfsTempFileStore lists its files with sizes and times") {
   }
 }
 
+TEST_CASE("OpfsTempFileStore removes a file, but not one that is held open") {
+  Store store;
+  auto closed = store.get().create();
+  auto held = store.get().create();
+  REQUIRE(closed.has_value());
+  REQUIRE(held.has_value());
+  const std::filesystem::path closedPath = (*closed)->path();
+  const std::filesystem::path heldPath = (*held)->path();
+  REQUIRE((*closed)->append(bytesOf("line\n")).has_value());
+  REQUIRE((*held)->append(bytesOf("line\n")).has_value());
+  closed->reset();
+
+  const auto removed = store.get().remove(closedPath);
+  REQUIRE(removed.has_value());
+  CHECK(*removed == ports::REMOVE_OUTCOME_REMOVED);
+  CHECK_FALSE(store.get().open(closedPath).has_value());
+  const auto again = store.get().remove(closedPath);
+  REQUIRE(again.has_value());
+  CHECK(*again == ports::REMOVE_OUTCOME_GONE);
+
+  const auto inUse = store.get().remove(heldPath);
+  REQUIRE(inUse.has_value());
+  CHECK(*inUse == ports::REMOVE_OUTCOME_IN_USE);
+  CHECK(contentOf(store.get(), heldPath) == "line\n");
+}
+
+TEST_CASE("OpfsTempFileStore removes only the files it names, in its folder") {
+  Store store;
+  CHECK_FALSE(store.get().remove("temp-live-run/notes.txt").has_value());
+  CHECK_FALSE(store.get().remove("other/logcat-1.log").has_value());
+  CHECK_FALSE(store.get().remove("logcat-1.log").has_value());
+}
+
 TEST_CASE("A capture is opened by its path under the folder, as a file") {
   Store store;
   auto file = store.get().create();

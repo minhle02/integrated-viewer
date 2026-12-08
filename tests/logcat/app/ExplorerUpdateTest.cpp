@@ -55,6 +55,23 @@ ExplorerState deeper() {
   return state;
 }
 
+// The folder of earlier streams, open and listed, with a folder of another
+// root beside it:
+//   /app/temp-live-run/ c1.log (10) c2.log (20) c3.log (30)
+//   /logs/ a.log
+ExplorerState withCaptures() {
+  ExplorerState state;
+  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run")});
+  apply(state, NodeToggled{"/app/temp-live-run"});
+  apply(state, FolderListed{"/app/temp-live-run",
+                            FolderListing{{file("c1.log", 10U),
+                                           file("c2.log", 20U),
+                                           file("c3.log", 30U)}}});
+  apply(state, FolderChosen{fs::path("/logs")});
+  apply(state, FolderListed{"/logs", FolderListing{{file("a.log")}}});
+  return state;
+}
+
 std::vector<std::string> shown(const ExplorerState& i_state) {
   std::vector<std::string> names;
   for (const ExplorerRow& row : ExplorerRows::of(i_state)) {
@@ -320,6 +337,170 @@ TEST_CASE("A reply about a deletion nobody asked for is ignored") {
   ExplorerState state = opened();
   apply(state, CacheDeleted{"/logs/.iv_cache", std::nullopt});
   REQUIRE(shown(state).size() == 5U);
+}
+
+TEST_CASE("Delete is possible only for ticked captures, and nothing else") {
+  ExplorerState state = withCaptures();
+  REQUIRE(!ExplorerRows::deletable(state));  // nothing ticked
+  apply(state, DeletePressed{});
+  REQUIRE(!state.deletingCaptures);
+
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  REQUIRE(ExplorerRows::deletable(state));
+  // One file of another folder among them is enough to forbid it.
+  apply(state, NodeTicked{"/logs/a.log"});
+  REQUIRE(!ExplorerRows::deletable(state));
+  apply(state, DeletePressed{});
+  REQUIRE(!state.deletingCaptures);
+  apply(state, NodeTicked{"/logs/a.log"});
+  REQUIRE(ExplorerRows::deletable(state));
+}
+
+TEST_CASE("Delete is not possible where there is no folder of earlier streams") {
+  ExplorerState state = opened();
+  apply(state, NodeTicked{"/logs/a.log"});
+  REQUIRE(!ExplorerRows::deletable(state));
+}
+
+TEST_CASE("Delete asks first, and asks nothing of the host until confirmed") {
+  ExplorerState state = withCaptures();
+  apply(state, NodeTicked{"/app/temp-live-run"});  // all of them
+  REQUIRE(apply(state, DeletePressed{}).empty());
+  REQUIRE(state.deletingCaptures.has_value());
+  REQUIRE(state.deletingCaptures->paths.size() == 3U);
+  REQUIRE(state.deletingCaptures->bytes == 60U);
+
+  apply(state, CapturesDeleteCancelled{});
+  REQUIRE(!state.deletingCaptures);
+  REQUIRE(state.ticked.size() == 3U);  // the ticks stay
+  REQUIRE(apply(state, CapturesDeleteConfirmed{}).empty());
+
+  apply(state, DeletePressed{});
+  const auto out = apply(state, CapturesDeleteConfirmed{});
+  const auto* const wanted = find<CapturesDeleteWanted>(out);
+  REQUIRE(wanted != nullptr);
+  REQUIRE(wanted->paths.size() == 3U);
+  // Once under way, it cannot be cancelled or asked again.
+  apply(state, CapturesDeleteCancelled{});
+  REQUIRE(state.deletingCaptures.has_value());
+  REQUIRE(apply(state, CapturesDeleteConfirmed{}).empty());
+  apply(state, DeletePressed{});
+  REQUIRE(state.deletingCaptures->started);
+}
+
+TEST_CASE("Deleted captures leave the ticks, and the folder is listed again") {
+  ExplorerState state = withCaptures();
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  apply(state, NodeTicked{"/app/temp-live-run/c2.log"});
+  apply(state, DeletePressed{});
+  apply(state, CapturesDeleteConfirmed{});
+  CaptureDeleteResult result;
+  result.removed = {"/app/temp-live-run/c1.log", "/app/temp-live-run/c2.log"};
+  const auto out = apply(state, CapturesDeleted{result});
+  const auto* const wanted = find<FolderListWanted>(out);
+  REQUIRE(wanted != nullptr);
+  REQUIRE(wanted->path == fs::path("/app/temp-live-run"));
+  REQUIRE(!state.deletingCaptures);
+  REQUIRE(state.ticked.empty());
+  REQUIRE(!state.problem);
+  apply(state, FolderListed{"/app/temp-live-run",
+                            FolderListing{{file("c3.log", 30U)}}});
+  REQUIRE(shown(state).size() == 4U);  // root, c3, /logs, a.log
+}
+
+TEST_CASE("Captures that were kept, or could not be deleted, are said") {
+  ExplorerState state = withCaptures();
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  apply(state, NodeTicked{"/app/temp-live-run/c2.log"});
+  apply(state, DeletePressed{});
+  apply(state, CapturesDeleteConfirmed{});
+  CaptureDeleteResult kept;
+  kept.removed = {"/app/temp-live-run/c1.log"};
+  kept.kept = 1U;
+  apply(state, CapturesDeleted{kept});
+  REQUIRE(state.problem->message == "1 kept: in use by another window.");
+  // The file that stayed is still ticked, to try again.
+  REQUIRE(state.ticked == std::set<fs::path>{"/app/temp-live-run/c2.log"});
+
+  apply(state, DeletePressed{});
+  apply(state, CapturesDeleteConfirmed{});
+  CaptureDeleteResult failed;
+  failed.error = base::Error{base::ERROR_CODE_IO, "disk error"};
+  apply(state, CapturesDeleted{failed});
+  REQUIRE(state.problem->message == "disk error");
+  REQUIRE(!state.deletingCaptures);
+}
+
+TEST_CASE("A reply about captures nobody asked to delete is ignored") {
+  ExplorerState state = withCaptures();
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  CaptureDeleteResult result;
+  result.removed = {"/app/temp-live-run/c1.log"};
+  REQUIRE(apply(state, CapturesDeleted{result}).empty());
+  REQUIRE(state.ticked.size() == 1U);
+}
+
+TEST_CASE("A file in use cannot be ticked, and ticking a folder skips it") {
+  ExplorerState state = withCaptures();
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c2.log"}});
+  apply(state, NodeTicked{"/app/temp-live-run/c2.log"});
+  REQUIRE(state.ticked.empty());
+  apply(state, NodeTicked{"/app/temp-live-run"});
+  REQUIRE(state.ticked == std::set<fs::path>{"/app/temp-live-run/c1.log",
+                                             "/app/temp-live-run/c3.log"});
+  // The folder counts as ticked when all it can offer is.
+  REQUIRE(ExplorerRows::of(state).front().ticked);
+  bool busyShown = false;
+  for (const ExplorerRow& row : ExplorerRows::of(state)) {
+    busyShown = busyShown || (row.busy && row.name == fs::path("c2.log"));
+  }
+  REQUIRE(busyShown);
+}
+
+TEST_CASE("A file that becomes in use is no longer ticked") {
+  ExplorerState state = withCaptures();
+  apply(state, NodeTicked{"/app/temp-live-run"});
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log"}});
+  REQUIRE(state.ticked.size() == 2U);
+  apply(state, ExplorerBusyChanged{{}});
+  REQUIRE(state.busy.empty());
+  REQUIRE(state.ticked.size() == 2U);  // not ticked again by itself
+}
+
+TEST_CASE("A question about captures drops those that become in use") {
+  ExplorerState state = withCaptures();
+  apply(state, NodeTicked{"/app/temp-live-run"});
+  apply(state, DeletePressed{});
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c3.log"}});
+  REQUIRE(state.deletingCaptures->paths.size() == 2U);
+  REQUIRE(state.deletingCaptures->bytes == 30U);
+  // All of them in use: nothing is left to ask about.
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log",
+                                    "/app/temp-live-run/c2.log",
+                                    "/app/temp-live-run/c3.log"}});
+  REQUIRE(!state.deletingCaptures);
+  // Once confirmed it goes on as it was asked.
+  state = withCaptures();
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  apply(state, DeletePressed{});
+  apply(state, CapturesDeleteConfirmed{});
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log"}});
+  REQUIRE(state.deletingCaptures.has_value());
+}
+
+TEST_CASE("Only one deletion is asked about at a time") {
+  ExplorerState state = withCaptures();
+  apply(state, FolderChosen{fs::path("/other")});
+  apply(state, FolderListed{"/other", FolderListing{{folder(".iv_cache")}}});
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  apply(state, DeletePressed{});
+  apply(state, CacheDeletePressed{"/other/.iv_cache"});
+  REQUIRE(!state.deleting);
+  apply(state, CapturesDeleteCancelled{});
+  apply(state, CacheDeletePressed{"/other/.iv_cache"});
+  REQUIRE(state.deleting.has_value());
+  apply(state, DeletePressed{});
+  REQUIRE(!state.deletingCaptures);
 }
 
 }  // namespace iv::logcat

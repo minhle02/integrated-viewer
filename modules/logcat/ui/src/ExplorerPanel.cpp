@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <vector>
@@ -22,6 +23,8 @@ namespace {
 
 constexpr float DIALOG_WIDTH = 420.0F;
 constexpr float INDENT = 14.0F;
+// Names of captures said in the question before "and n more".
+constexpr size_t NAMES_SHOWN = 5U;
 
 void header(const ExplorerState& i_state, const ui::Look& i_look,
             const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
@@ -45,6 +48,24 @@ void header(const ExplorerState& i_state, const ui::Look& i_look,
                           .tooltip = "Open the ticked files"},
                          i_look)) {
       i_dispatch.send(OpenPressed{});
+    }
+    ImGui::SameLine(0.0F, ui::SPACING_8);
+    const bool deletable = ExplorerRows::deletable(i_state);
+    const std::string count =
+        i_state.ticked.empty() ? "" : std::format("{}", i_state.ticked.size());
+    // Ticked files that are not captures are told apart from nothing ticked.
+    const char* const why = i_state.ticked.empty()
+                                ? "Tick captures to delete them"
+                            : deletable
+                                ? "Delete the ticked captures"
+                                : "Only past streaming data can be deleted";
+    if (ui::Button::draw({.id = "delete",
+                          .icon = ui::ICON_TRASH_2,
+                          .label = count,
+                          .disabled = !deletable,
+                          .tooltip = why},
+                         i_look)) {
+      i_dispatch.send(DeletePressed{});
     }
   });
 }
@@ -85,8 +106,11 @@ void row(const ExplorerRow& i_row, const size_t i_index,
   }
   const bool folder = i_row.kind == EXPLORER_ROW_FOLDER;
   const std::string name = base::PathText::utf8(i_row.name);
-  const std::string note = folder ? (i_row.loading ? "loading" : "")
-                                  : Format::size(i_row.size);
+  std::string note = folder ? (i_row.loading ? "loading" : "")
+                            : Format::size(i_row.size);
+  if (i_row.busy) {
+    note = "in use";
+  }
   const ui::TreeRowResult result = ui::TreeRow::draw(
       {.id = id.c_str(),
        .label = name,
@@ -95,6 +119,7 @@ void row(const ExplorerRow& i_row, const size_t i_index,
        .expanded = i_row.expanded,
        .checked = i_row.ticked,
        .note = note,
+       .disabled = i_row.busy,
        .refreshable = i_row.root,
        .closable = i_row.root && !i_row.permanent,
        .deletable = i_row.deletable},
@@ -147,9 +172,68 @@ void ExplorerPanel::draw(const ExplorerState& i_state, const ui::Look& i_look,
   }
 }
 
+namespace {
+
+// The question about captures: what is deleted and what it takes.
+void captureQuestion(const ExplorerState& i_state, const ui::Look& i_look,
+                     const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+  const bool asking =
+      i_state.deletingCaptures && !i_state.deletingCaptures->started;
+  const ui::DialogResult dialog =
+      ui::Dialog::begin({.id = "delete-captures",
+                         .title = "Delete captures",
+                         .open = asking,
+                         .width = DIALOG_WIDTH},
+                        i_look);
+  if (!dialog.visible) {
+    return;
+  }
+  // Visible only while a deletion is asked about.
+  if (!asking) {
+    ui::Dialog::end();
+    return;
+  }
+  const CaptureDelete& asked = *i_state.deletingCaptures;
+  const size_t total = asked.paths.size();
+  ui::Text::draw({.text = std::format("Delete {} {} ({})?", total,
+                                      total == 1U ? "capture" : "captures",
+                                      Format::size(asked.bytes)),
+                  .wrap = true},
+                 i_look);
+  std::string names;
+  for (size_t index = 0U; index < std::min(total, NAMES_SHOWN); ++index) {
+    names += names.empty() ? "" : ", ";
+    names += Format::fileName(asked.paths[index]);
+  }
+  if (total > NAMES_SHOWN) {
+    names += std::format(", and {} more", total - NAMES_SHOWN);
+  }
+  ui::Text::draw({.text = names, .monospace = true, .wrap = true}, i_look);
+  ui::Text::draw({.text = "Their caches are deleted too. This cannot be undone.",
+                  .kind = ui::TEXT_KIND_DIM,
+                  .wrap = true},
+                 i_look);
+  ImGui::Dummy(ImVec2(0.0F, ui::SPACING_4));
+  const bool cancel =
+      ui::Button::draw({.id = "cancel", .label = "Cancel"}, i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  const bool remove = ui::Button::draw(
+      {.id = "delete", .label = "Delete", .kind = ui::BUTTON_KIND_PRIMARY},
+      i_look);
+  if (remove || dialog.accepted) {
+    i_dispatch.send(CapturesDeleteConfirmed{});
+  } else if (cancel || dialog.dismissed) {
+    i_dispatch.send(CapturesDeleteCancelled{});
+  }
+  ui::Dialog::end();
+}
+
+}  // namespace
+
 void ExplorerPanel::drawDialogs(const ExplorerState& i_state,
                                 const ui::Look& i_look,
                                 const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+  captureQuestion(i_state, i_look, i_dispatch);
   const bool asking = i_state.deleting && !i_state.deleting->started;
   const ui::DialogResult dialog =
       ui::Dialog::begin({.id = "delete-caches",

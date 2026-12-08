@@ -11,6 +11,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "iv/platform/DiskCacheStore.h"
 #include "iv/platform/DiskTempFileStore.h"
 
 namespace iv::platform {
@@ -132,6 +133,66 @@ TEST_CASE("DiskTempFileStore lists its own files with sizes and times") {
   const auto age = std::chrono::system_clock::now() - listed->front().written;
   CHECK(age < std::chrono::minutes(1));
   CHECK(age > -std::chrono::minutes(1));
+}
+
+TEST_CASE("DiskTempFileStore removes a file with its cache, and says if gone") {
+  const Folder folder;
+  DiskTempFileStore store(folder.path() / "temp-live-run", "logcat");
+  auto file = store.create();
+  REQUIRE(file.has_value());
+  REQUIRE((*file)->append(bytesOf("line\n")).has_value());
+  const std::filesystem::path path = (*file)->path();
+  file->reset();
+  const auto cache = DiskCacheStore::cachesOf(path) / "identity";
+  std::filesystem::create_directories(cache);
+  std::ofstream(cache / "blocks.pack") << "data";
+  const auto other = folder.path() / "temp-live-run" / "logcat-9.log";
+  std::ofstream(other) << "other";
+
+  const auto removed = store.remove(path);
+  REQUIRE(removed.has_value());
+  CHECK(*removed == ports::REMOVE_OUTCOME_REMOVED);
+  CHECK_FALSE(std::filesystem::exists(path));
+  CHECK_FALSE(std::filesystem::exists(DiskCacheStore::cachesOf(path)));
+  CHECK(std::filesystem::exists(other));  // not touched
+  // A second time, it is gone.
+  const auto again = store.remove(path);
+  REQUIRE(again.has_value());
+  CHECK(*again == ports::REMOVE_OUTCOME_GONE);
+}
+
+TEST_CASE("DiskTempFileStore removes only plain files it names, in its folder") {
+  const Folder folder;
+  const auto folderPath = folder.path() / "temp-live-run";
+  std::filesystem::create_directories(folderPath);
+  DiskTempFileStore store(folderPath, "logcat");
+  std::ofstream(folderPath / "notes.txt") << "mine";
+  std::filesystem::create_directories(folderPath / "logcat-5.log");
+  std::ofstream(folder.path() / "logcat-7.log") << "elsewhere";
+  std::ofstream(folderPath / "target.log") << "target";
+  std::error_code ignored;
+  std::filesystem::create_symlink(folderPath / "target.log",
+                                  folderPath / "logcat-8.log", ignored);
+
+  // A name the store does not give.
+  CHECK_FALSE(store.remove(folderPath / "notes.txt").has_value());
+  CHECK(std::filesystem::exists(folderPath / "notes.txt"));
+  // A folder with its kind of name.
+  CHECK_FALSE(store.remove(folderPath / "logcat-5.log").has_value());
+  CHECK(std::filesystem::exists(folderPath / "logcat-5.log"));
+  // Right name, other folder.
+  CHECK_FALSE(store.remove(folder.path() / "logcat-7.log").has_value());
+  CHECK(std::filesystem::exists(folder.path() / "logcat-7.log"));
+  // A link is not removed, nor what it leads to.
+  if (!ignored) {
+    CHECK_FALSE(store.remove(folderPath / "logcat-8.log").has_value());
+    CHECK(std::filesystem::exists(folderPath / "target.log"));
+  }
+  // The folder spelled another way is the same folder.
+  std::ofstream(folderPath / "logcat-6.log") << "x";
+  const auto spelled = store.remove(folderPath / "." / "logcat-6.log");
+  REQUIRE(spelled.has_value());
+  CHECK(*spelled == ports::REMOVE_OUTCOME_REMOVED);
 }
 
 TEST_CASE("DiskTempFileStore deletes only its own files that are old") {

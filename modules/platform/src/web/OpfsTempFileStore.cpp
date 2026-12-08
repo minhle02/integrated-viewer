@@ -45,6 +45,9 @@ namespace {
 // How many names are tried before giving up.
 constexpr uint32_t NAME_TRIES = 100U;
 constexpr double CREATE_ANSWER_TAKEN = -1.0;
+// What ivWebOpfsRemove answers besides 0, which is removed.
+constexpr double OPFS_REMOVE_HELD = 1.0;
+constexpr double OPFS_REMOVE_ABSENT = 2.0;
 
 // An open file of the store, which is deleted again if left empty.
 class OpfsTempFile final : public ports::TempFile {
@@ -193,6 +196,31 @@ OpfsTempFileStore::list() {
              std::chrono::milliseconds(static_cast<int64_t>(file.writtenMs)))});
   }
   return own;
+}
+
+std::expected<ports::RemoveOutcome, base::Error> OpfsTempFileStore::remove(
+    const std::filesystem::path& i_path) {
+  const std::string name = i_path.filename().string();
+  if (i_path.parent_path() != std::filesystem::path(m_folder) ||
+      !TempFileName::isOwn(m_prefix, name)) {
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
+                    "not a file of this store: " + i_path.string()});
+  }
+  const auto answer = BrowserCall::make(
+      m_queue, m_thread.native_handle(),
+      [this, &name](const BrowserCall::Answer& i_answer) {
+        ivWebOpfsRemove(m_folder.c_str(), name.c_str(), i_answer.context,
+                        i_answer.value, i_answer.error);
+      });
+  if (!answer) {
+    return std::unexpected(answer.error());
+  }
+  if (*answer == OPFS_REMOVE_HELD) {
+    return ports::REMOVE_OUTCOME_IN_USE;
+  }
+  return *answer == OPFS_REMOVE_ABSENT ? ports::REMOVE_OUTCOME_GONE
+                                       : ports::REMOVE_OUTCOME_REMOVED;
 }
 
 std::expected<void, base::Error> OpfsTempFileStore::removeOlderThan(

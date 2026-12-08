@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "iv/logcat/api/Request.h"
 #include "iv/logcat/app/RequestOrigin.h"
@@ -28,11 +29,15 @@ struct ListFolder {
 struct DeleteFolder {
   std::filesystem::path path;
 };
+// Delete these captures.
+struct DeleteCaptures {
+  std::vector<std::filesystem::path> paths;
+};
 struct SetClipboard {
   std::string text;
 };
 
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
-                         DeleteFolder, SetClipboard>;
+                         DeleteFolder, DeleteCaptures, SetClipboard>;
 
 }  // namespace iv::logcat

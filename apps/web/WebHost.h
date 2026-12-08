@@ -31,6 +31,8 @@ class WebHost final : public logcat::Host {
   void chooseFiles(FilesDone i_done) override;
   void listFolder(const std::filesystem::path& i_folder,
                   ListDone i_done) override;
+  void deleteCaptures(const std::vector<std::filesystem::path>& i_paths,
+                      CapturesDone i_done) override;
   void setClipboard(const std::string& i_text) override;
 
  private:

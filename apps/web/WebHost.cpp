@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "CaptureDeletion.h"
 #include "CaptureListing.h"
 #include "WindowTask.h"
 #include "iv/base/Error.h"
@@ -48,6 +49,25 @@ void WebHost::listFolder(const std::filesystem::path& i_folder,
         }
         return [done = std::move(done), listing = std::move(listing)]() mutable {
           done(std::move(listing));
+        };
+      },
+      m_post));
+}
+
+void WebHost::deleteCaptures(const std::vector<std::filesystem::path>& i_paths,
+                             CapturesDone i_done) {
+  if (m_captures == nullptr) {
+    Host::deleteCaptures(i_paths, std::move(i_done));
+    return;
+  }
+  // The store waits for the browser, which the main thread must not.
+  m_pool.post(std::make_unique<apps::WindowTask>(
+      [store = m_captures, paths = i_paths,
+       done = std::move(i_done)]() mutable {
+        logcat::CaptureDeleteResult result =
+            apps::CaptureDeletion::run(*store, paths);
+        return [done = std::move(done), result = std::move(result)]() mutable {
+          done(std::move(result));
         };
       },
       m_post));

@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -87,6 +88,48 @@ TEST_CASE("The explorer's requests become commands for the host") {
   const auto removed = apply(state, ToExplorer{CacheDeleteConfirmed{}});
   REQUIRE(removed.size() == 1U);
   REQUIRE(std::holds_alternative<DeleteFolder>(removed.front()));
+}
+
+TEST_CASE("The explorer is told which files are in use") {
+  AppState state;
+  REQUIRE(state.explorer.busy.empty());
+  open(state);  // a.log
+  REQUIRE(state.explorer.busy ==
+          std::set<std::filesystem::path>{"a.log"});
+  // Spelled as the explorer spells paths.
+  apply(state, ToFiles{FilesChosen{{"./temp-live-run/b.log"}}});
+  apply(state, ToFiles{FilesOpenPressed{}});
+  REQUIRE(state.explorer.busy ==
+          std::set<std::filesystem::path>{"temp-live-run/b.log"});
+  apply(state, ToFiles{FilesClosePressed{}});
+  REQUIRE(state.explorer.busy.empty());
+}
+
+TEST_CASE("The file of a stream shown is in use, until the stream goes") {
+  AppState state;
+  apply(state, ToStream{StreamBegan{1U}});
+  state.stream.file = "temp-live-run/logcat-1.log";
+  // Told with the next message, as for any change.
+  apply(state, ToExplorer{ExplorerProblemDismissed{}});
+  REQUIRE(state.explorer.busy ==
+          std::set<std::filesystem::path>{"temp-live-run/logcat-1.log"});
+  open(state);  // files take the place of the stream
+  REQUIRE(state.explorer.busy ==
+          std::set<std::filesystem::path>{"a.log"});
+}
+
+TEST_CASE("Deleting captures becomes a command for the host") {
+  AppState state;
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("t")}});
+  apply(state, ToExplorer{NodeToggled{"t"}});
+  apply(state, ToExplorer{FolderListed{"t", FolderListing{{{"c.log", false, 5U}}}}});
+  apply(state, ToExplorer{NodeTicked{"t/c.log"}});
+  apply(state, ToExplorer{DeletePressed{}});
+  const auto cmds = apply(state, ToExplorer{CapturesDeleteConfirmed{}});
+  REQUIRE(cmds.size() == 1U);
+  const auto* const wanted = std::get_if<DeleteCaptures>(&cmds.front());
+  REQUIRE(wanted != nullptr);
+  REQUIRE(wanted->paths == std::vector<std::filesystem::path>{"t/c.log"});
 }
 
 TEST_CASE("Files ticked in the explorer go to be put in order") {

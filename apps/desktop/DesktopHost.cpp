@@ -5,6 +5,8 @@
 #include <optional>
 #include <utility>
 
+#include "CaptureDeletion.h"
+#include "CaptureListing.h"
 #include "WindowTask.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/app/explorer/ExplorerState.h"
@@ -12,8 +14,28 @@
 
 namespace iv::desktop {
 
-DesktopHost::DesktopHost(ui::Window& i_window, ports::Executor& i_pool)
-    : m_window(i_window), m_pool(i_pool), m_post(i_window.poster()) {}
+namespace {
+
+// "./a" and "a" are one folder.
+bool sameFolder(const std::filesystem::path& i_left,
+                const std::filesystem::path& i_right) {
+  const auto plain = [](const std::filesystem::path& i_folder) {
+    std::filesystem::path folder = i_folder.lexically_normal();
+    return folder.has_filename() ? folder : folder.parent_path();
+  };
+  return plain(i_left) == plain(i_right);
+}
+
+}  // namespace
+
+DesktopHost::DesktopHost(ui::Window& i_window, ports::Executor& i_pool,
+                         ports::TempFileStore* i_captures,
+                         std::filesystem::path i_capturesFolder)
+    : m_window(i_window),
+      m_pool(i_pool),
+      m_captures(i_captures),
+      m_capturesFolder(std::move(i_capturesFolder)),
+      m_post(i_window.poster()) {}
 
 void DesktopHost::chooseFiles(FilesDone i_done) {
   m_window.chooseFiles(std::move(i_done));
@@ -29,6 +51,22 @@ void DesktopHost::onPool(std::function<std::function<void()>()> i_work) {
 
 void DesktopHost::listFolder(const std::filesystem::path& i_folder,
                              ListDone i_done) {
+  // The folder of the captures lists what the store gave, and no more: not the
+  // caches beside them, and not what is not a capture.
+  if (m_captures != nullptr && sameFolder(i_folder, m_capturesFolder)) {
+    onPool([store = m_captures, done = std::move(i_done)]() mutable {
+      std::expected<logcat::FolderListing, base::Error> listing;
+      if (auto files = store->list()) {
+        listing = apps::CaptureListing::of(*files);
+      } else {
+        listing = std::unexpected(std::move(files.error()));
+      }
+      return [done = std::move(done), listing = std::move(listing)]() mutable {
+        done(std::move(listing));
+      };
+    });
+    return;
+  }
   onPool([folder = i_folder, done = std::move(i_done)]() mutable {
     std::expected<logcat::FolderListing, base::Error> listing;
     if (auto entries = platform::DiskFolders::list(folder)) {
@@ -63,6 +101,21 @@ void DesktopHost::deleteFolder(const std::filesystem::path& i_folder,
     }
     return [done = std::move(done), error = std::move(error)]() mutable {
       done(std::move(error));
+    };
+  });
+}
+
+void DesktopHost::deleteCaptures(
+    const std::vector<std::filesystem::path>& i_paths, CapturesDone i_done) {
+  if (m_captures == nullptr) {
+    Host::deleteCaptures(i_paths, std::move(i_done));
+    return;
+  }
+  onPool([store = m_captures, paths = i_paths,
+          done = std::move(i_done)]() mutable {
+    logcat::CaptureDeleteResult result = apps::CaptureDeletion::run(*store, paths);
+    return [done = std::move(done), result = std::move(result)]() mutable {
+      done(std::move(result));
     };
   });
 }

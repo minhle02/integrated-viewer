@@ -36,6 +36,10 @@ class OpfsTempFileStore final : public ports::TempFileStore {
       const std::filesystem::path& i_path) override;
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override;
+  // A file that another tab holds open is left, and is in use. Its cache is the
+  // browser's own, removed when the app next starts.
+  std::expected<ports::RemoveOutcome, base::Error> remove(
+      const std::filesystem::path& i_path) override;
   // Files that cannot be read for their time and size, such as one another tab
   // holds, are left out. Like all calls it waits for the browser.
   std::expected<std::vector<ports::StoredFile>, base::Error> list() override;

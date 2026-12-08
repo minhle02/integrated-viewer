@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <iterator>
 #include <utility>
 #include <variant>
@@ -152,7 +153,7 @@ void on(const NodeTicked& i_msg, ExplorerState& o_state, Outs&) {
     }
     return;
   }
-  if (!isFile(o_state, i_msg.path)) {
+  if (!isFile(o_state, i_msg.path) || o_state.busy.contains(i_msg.path)) {
     return;
   }
   if (o_state.ticked.erase(i_msg.path) == 0U) {
@@ -226,7 +227,8 @@ void on(const FolderListed& i_msg, ExplorerState& o_state, Outs&) {
 }
 
 void on(const CacheDeletePressed& i_msg, ExplorerState& o_state, Outs&) {
-  if (o_state.deleting || i_msg.path.filename() != cacheFolderName() ||
+  if (o_state.deleting || o_state.deletingCaptures ||
+      i_msg.path.filename() != cacheFolderName() ||
       !isFolder(o_state, i_msg.path)) {
     return;
   }
@@ -272,6 +274,83 @@ void on(const CacheDeleted& i_msg, ExplorerState& o_state, Outs& o_out) {
 
 void on(const ExplorerProblemDismissed&, ExplorerState& o_state, Outs&) {
   o_state.problem.reset();
+}
+
+// What the listing of the folder of earlier streams says of a file's size.
+uint64_t sizeOf(const ExplorerState& i_state,
+                const std::filesystem::path& i_file) {
+  const ExplorerEntry* const entry = entryOf(i_state, i_file);
+  return entry == nullptr ? 0U : entry->size;
+}
+
+void on(const DeletePressed&, ExplorerState& o_state, Outs&) {
+  if (o_state.deleting || o_state.deletingCaptures ||
+      !ExplorerRows::deletable(o_state)) {
+    return;
+  }
+  CaptureDelete asked;
+  for (const std::filesystem::path& file : o_state.ticked) {
+    asked.paths.push_back(file);
+    asked.bytes += sizeOf(o_state, file);
+  }
+  o_state.problem.reset();
+  o_state.deletingCaptures = std::move(asked);
+}
+
+void on(const CapturesDeleteConfirmed&, ExplorerState& o_state, Outs& o_out) {
+  if (!o_state.deletingCaptures || o_state.deletingCaptures->started) {
+    return;
+  }
+  o_state.deletingCaptures->started = true;
+  o_out.emplace_back(CapturesDeleteWanted{o_state.deletingCaptures->paths});
+}
+
+void on(const CapturesDeleteCancelled&, ExplorerState& o_state, Outs&) {
+  if (o_state.deletingCaptures && !o_state.deletingCaptures->started) {
+    o_state.deletingCaptures.reset();
+  }
+}
+
+void on(const CapturesDeleted& i_msg, ExplorerState& o_state, Outs& o_out) {
+  if (!o_state.deletingCaptures || !o_state.deletingCaptures->started) {
+    return;
+  }
+  o_state.deletingCaptures.reset();
+  for (const std::filesystem::path& file : i_msg.result.removed) {
+    o_state.ticked.erase(file);
+  }
+  if (i_msg.result.error) {
+    o_state.problem = i_msg.result.error;
+  } else if (i_msg.result.kept > 0U) {
+    o_state.problem = base::Error{
+        base::ERROR_CODE_IO,
+        std::format("{} kept: in use by another window.", i_msg.result.kept)};
+  }
+  // The folder has fewer files now.
+  if (o_state.pastStreaming && o_state.listings.contains(*o_state.pastStreaming)) {
+    list(o_state, *o_state.pastStreaming, o_out);
+  }
+}
+
+void on(const ExplorerBusyChanged& i_msg, ExplorerState& o_state, Outs&) {
+  o_state.busy = i_msg.busy;
+  std::erase_if(o_state.ticked, [&](const std::filesystem::path& i_file) {
+    return o_state.busy.contains(i_file);
+  });
+  // What is asked about, and not yet confirmed, leaves out what is in use now.
+  if (o_state.deletingCaptures && !o_state.deletingCaptures->started) {
+    CaptureDelete& asked = *o_state.deletingCaptures;
+    std::erase_if(asked.paths, [&](const std::filesystem::path& i_file) {
+      if (!o_state.busy.contains(i_file)) {
+        return false;
+      }
+      asked.bytes -= std::min(asked.bytes, sizeOf(o_state, i_file));
+      return true;
+    });
+    if (asked.paths.empty()) {
+      o_state.deletingCaptures.reset();
+    }
+  }
 }
 
 }  // namespace

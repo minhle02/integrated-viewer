@@ -1,6 +1,8 @@
 #include "iv/logcat/app/AppUpdate.h"
 
 #include <cstdint>
+#include <filesystem>
+#include <set>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -193,6 +195,9 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                    },
                    [&o_cmds](const CacheDeleteWanted& i_wanted) {
                      o_cmds.emplace_back(DeleteFolder{i_wanted.path});
+                   },
+                   [&o_cmds](const CapturesDeleteWanted& i_wanted) {
+                     o_cmds.emplace_back(DeleteCaptures{i_wanted.paths});
                    },
                    [&o_state, &o_cmds](const ExplorerOpenWanted& i_wanted) {
                      toFiles(FilesChosen{i_wanted.paths}, o_state, o_cmds);
@@ -465,6 +470,21 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
       i_event);
 }
 
+// The files in use: those open, and the one a stream is written to. The
+// explorer cannot see them, so it is told when they change.
+void tellBusy(AppState& o_state, Cmds& o_cmds) {
+  std::set<std::filesystem::path> busy;
+  for (const std::filesystem::path& file : o_state.files.open) {
+    busy.insert(file.lexically_normal());
+  }
+  if (StreamUpdate::isShown(o_state.stream) && !o_state.stream.file.empty()) {
+    busy.insert(o_state.stream.file.lexically_normal());
+  }
+  if (busy != o_state.explorer.busy) {
+    toExplorer(ExplorerBusyChanged{std::move(busy)}, o_state, o_cmds);
+  }
+}
+
 }  // namespace
 
 mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
@@ -500,6 +520,7 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                  },
              },
              i_msg);
+  tellBusy(i_state, cmds);
   return {std::move(i_state), std::move(cmds)};
 }
 

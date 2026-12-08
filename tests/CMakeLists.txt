@@ -31,7 +31,8 @@ iv_add_test(iv_device_tests
   DEPS iv_device)
 
 iv_add_test(iv_apps_common_tests
-  SOURCES apps/CaptureListingTest.cpp apps/WindowTaskTest.cpp
+  SOURCES apps/CaptureDeletionTest.cpp apps/CaptureListingTest.cpp
+          apps/WindowTaskTest.cpp
   DEPS iv_apps_common)
 
 iv_add_test(iv_mvu_tests

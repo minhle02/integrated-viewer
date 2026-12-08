@@ -48,7 +48,8 @@ void ivWebOpfsRead(const char* const i_folder, const char* const i_name,
 void ivWebOpfsList(const char* const i_folder, void* const o_list,
                    em_proxying_ctx* const i_context, double* const o_value,
                    char* const o_error);
-// A file that is held open is left, which is not a failure.
+// Answers 0 if the file was removed, 1 if it is held open and so left, and 2 if
+// it was not there. Neither of the last two is a failure.
 void ivWebOpfsRemove(const char* const i_folder, const char* const i_name,
                      em_proxying_ctx* const i_context, double* const o_value,
                      char* const o_error);

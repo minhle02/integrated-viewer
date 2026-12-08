@@ -22,6 +22,7 @@ class Host {
   using ListDone =
       std::function<void(std::expected<FolderListing, base::Error>)>;
   using DeleteDone = std::function<void(std::optional<base::Error>)>;
+  using CapturesDone = std::function<void(CaptureDeleteResult)>;
 
   virtual ~Host() = default;
 
@@ -50,6 +51,18 @@ class Host {
                             DeleteDone i_done) {
     i_done(base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
                        "Folders cannot be deleted here."});
+  }
+
+  // Deletes captures of earlier streams with their caches, without waiting. A
+  // host deletes only files of its own capture folder, and leaves those that
+  // are held open. i_done is called once, on the UI thread.
+  virtual void deleteCaptures(const std::vector<std::filesystem::path>& i_paths,
+                              CapturesDone i_done) {
+    CaptureDeleteResult result;
+    result.kept = static_cast<uint32_t>(i_paths.size());
+    result.error = base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
+                               "Captures cannot be deleted here."};
+    i_done(std::move(result));
   }
 
   // Puts text, in UTF-8, on the clipboard.

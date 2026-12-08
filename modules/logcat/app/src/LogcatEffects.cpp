@@ -56,6 +56,14 @@ void LogcatEffects::run(const Cmd& i_cmd,
                   explorer.send(CacheDeleted{path, std::move(i_error)});
                 });
           },
+          [this, &i_dispatch](const DeleteCaptures& i_delete) {
+            m_host.deleteCaptures(
+                i_delete.paths,
+                [explorer = i_dispatch.child<ToExplorer>()](
+                    CaptureDeleteResult i_result) {
+                  explorer.send(CapturesDeleted{std::move(i_result)});
+                });
+          },
           [this, &i_dispatch](const ChooseFiles&) {
             m_host.chooseFiles([files = i_dispatch.child<ToFiles>()](
                                    std::vector<std::filesystem::path> i_paths) {

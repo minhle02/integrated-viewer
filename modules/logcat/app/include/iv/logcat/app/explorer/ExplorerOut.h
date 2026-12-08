@@ -24,7 +24,13 @@ struct CacheDeleteWanted {
   std::filesystem::path path;
 };
 
-using ExplorerOut = std::variant<FolderChoiceWanted, FolderListWanted,
-                                 ExplorerOpenWanted, CacheDeleteWanted>;
+// Delete these captures, and send CapturesDeleted.
+struct CapturesDeleteWanted {
+  std::vector<std::filesystem::path> paths;
+};
+
+using ExplorerOut =
+    std::variant<FolderChoiceWanted, FolderListWanted, ExplorerOpenWanted,
+                 CacheDeleteWanted, CapturesDeleteWanted>;
 
 }  // namespace iv::logcat

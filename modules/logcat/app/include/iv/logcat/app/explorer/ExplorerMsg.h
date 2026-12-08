@@ -3,6 +3,7 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <variant>
 #include <vector>
 
@@ -62,11 +63,25 @@ struct CacheDeleted {
   std::optional<base::Error> error;
 };
 struct ExplorerProblemDismissed {};
+// The user asks to delete the ticked captures.
+struct DeletePressed {};
+struct CapturesDeleteConfirmed {};
+struct CapturesDeleteCancelled {};
+// From the host: what became of the captures.
+struct CapturesDeleted {
+  CaptureDeleteResult result;
+};
+// From the app: these files are in use now, and no others.
+struct ExplorerBusyChanged {
+  std::set<std::filesystem::path> busy;
+};
 
 using ExplorerMsg =
     std::variant<ExplorerStarted, FolderPressed, FolderChosen, RootRemoved,
                  NodeToggled, NodeTicked, FileOpened, Refreshed, OpenPressed,
                  FolderListed, CacheDeletePressed, CacheDeleteConfirmed,
-                 CacheDeleteCancelled, CacheDeleted, ExplorerProblemDismissed>;
+                 CacheDeleteCancelled, CacheDeleted, ExplorerProblemDismissed,
+                 DeletePressed, CapturesDeleteConfirmed, CapturesDeleteCancelled,
+                 CapturesDeleted, ExplorerBusyChanged>;
 
 }  // namespace iv::logcat

@@ -210,7 +210,8 @@ int32_t run(const Options& i_options) {
   auto engine = Provider<logcat::Engine>::create(
       logcat::Ports{*files, *pool, devices.get(), captures.get(), caches.get()},
       screen.waker());
-  DesktopHost host(screen, *pool);
+  DesktopHost host(screen, *pool, captures.get(),
+                   Provider<ports::TempFileStore>::folder());
   logcat::LogcatEffects effects(*engine, host);
   logcat::EngineSource source(*engine);
   Runtime runtime({}, effects, {source}, screen.waker());

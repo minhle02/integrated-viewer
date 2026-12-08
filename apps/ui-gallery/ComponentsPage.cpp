@@ -82,6 +82,7 @@ ComponentsPage::ComponentsPage()
               {"main_000.log", 2U, false, false, true, "12 MB"},
               {"main_001.log", 2U, false, false, true, "10 MB"},
               {"notes.txt", 2U, false, false, false, "1 KB"},
+              {"logcat-1733650000.log", 2U, false, false, false, "in use"},
               {"past-streaming-data", 0U, true, false, false, ""}} {
   m_levels.fill(true);
 }
@@ -146,9 +147,12 @@ void ComponentsPage::drawExplorer(const ui::Look& i_look) {
                      i_look);
     ImGui::SameLine(0.0F, ui::SPACING_8);
     ui::Button::draw({.id = "open",
-                      .label = "Open",
+                      .label = "Open 2",
                       .kind = ui::BUTTON_KIND_PRIMARY},
                      i_look);
+    ImGui::SameLine(0.0F, ui::SPACING_8);
+    ui::Button::draw(
+        {.id = "delete", .icon = ui::ICON_TRASH_2, .label = "2"}, i_look);
   });
   const float files =
       ui::CONTROL_HEIGHT * (static_cast<float>(m_files.size()) + 1.0F) +
@@ -171,7 +175,8 @@ void ComponentsPage::drawExplorer(const ui::Look& i_look) {
          .expanded = node.expanded,
          .checked = node.checked,
          .note = node.size,
-         .selected = i == m_selected},
+         .selected = i == m_selected,
+         .disabled = node.size == "in use"},
         i_look);
     m_selected = result.clicked ? i : m_selected;
     if (result.expandToggled || (result.opened && node.folder)) {

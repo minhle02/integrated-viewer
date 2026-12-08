@@ -69,6 +69,7 @@ struct Walk {
       row.path = path;
       row.name = entry.name;
       row.depth = i_depth;
+      row.busy = state.busy.contains(path);
       row.ticked = state.ticked.contains(path);
       row.size = entry.size;
       rows.push_back(std::move(row));
@@ -98,6 +99,13 @@ std::vector<ExplorerRow> ExplorerRows::of(const ExplorerState& i_state) {
   return rows;
 }
 
+bool ExplorerRows::deletable(const ExplorerState& i_state) {
+  return i_state.pastStreaming && !i_state.ticked.empty() &&
+         std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
+           return i_file.parent_path() == *i_state.pastStreaming;
+         });
+}
+
 std::vector<std::filesystem::path> ExplorerRows::filesUnder(
     const ExplorerState& i_state, const std::filesystem::path& i_folder) {
   std::vector<std::filesystem::path> files;
@@ -107,7 +115,7 @@ std::vector<std::filesystem::path> ExplorerRows::filesUnder(
       continue;
     }
     for (const ExplorerEntry& entry : done->entries) {
-      if (!entry.folder) {
+      if (!entry.folder && !i_state.busy.contains(path / entry.name)) {
         files.push_back(path / entry.name);
       }
     }

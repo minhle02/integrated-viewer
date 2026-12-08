@@ -187,6 +187,48 @@ DiskTempFileStore::list() {
   return files;
 }
 
+std::expected<ports::RemoveOutcome, base::Error> DiskTempFileStore::remove(
+    const std::filesystem::path& i_path) {
+  const std::string name = base::PathText::utf8(i_path.filename());
+  // The folder spelled as the caller spells it: "./a" is "a".
+  const auto plain = [](const std::filesystem::path& i_folder) {
+    std::filesystem::path folder = i_folder.lexically_normal();
+    return folder.has_filename() ? folder : folder.parent_path();
+  };
+  if (plain(i_path.parent_path()) != plain(m_folder) ||
+      !TempFileName::isOwn(m_prefix, name)) {
+    return std::unexpected(base::Error{
+        base::ERROR_CODE_INVALID_ARGUMENT,
+        "not a file of this store: " + base::PathText::utf8(i_path)});
+  }
+  const std::filesystem::path path = m_folder / i_path.filename();
+  std::error_code status;
+  const auto kind = std::filesystem::symlink_status(path, status);
+  if (kind.type() == std::filesystem::file_type::not_found) {
+    return ports::REMOVE_OUTCOME_GONE;
+  }
+  if (status || kind.type() != std::filesystem::file_type::regular) {
+    return std::unexpected(base::Error{
+        base::ERROR_CODE_INVALID_ARGUMENT,
+        "not a plain file: " + base::PathText::utf8(path)});
+  }
+  std::filesystem::remove(path, status);
+  if (status) {
+#if defined(_WIN32)
+    if (status.value() == ERROR_SHARING_VIOLATION) {
+      return ports::REMOVE_OUTCOME_IN_USE;
+    }
+#endif
+    return std::unexpected(
+        ioError("cannot delete " + base::PathText::utf8(path), status));
+  }
+  // The cache made of it as it arrived goes with it. A cache that cannot be
+  // removed is left, as the cleanup leaves it.
+  std::error_code ignored;
+  std::filesystem::remove_all(DiskCacheStore::cachesOf(path), ignored);
+  return ports::REMOVE_OUTCOME_REMOVED;
+}
+
 std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
     const std::chrono::system_clock::time_point i_limit) {
   std::error_code status;

@@ -30,6 +30,7 @@ struct ExplorerRow {
   bool permanent = false;  // a root that cannot be closed
   bool expanded = false;  // a folder, and it is open
   bool loading = false;   // a folder, and it is being listed
+  bool busy = false;      // a file in use: it cannot be ticked
   bool ticked = false;    // a folder is ticked when all its listed files are
   bool deletable = false;  // a folder of caches
   uint64_t size = 0U;      // of a file
@@ -43,7 +44,11 @@ class ExplorerRows {
   // is in the folders that are open.
   static std::vector<ExplorerRow> of(const ExplorerState& i_state);
 
-  // The files of a folder that are listed, under it, folders in it included.
+  // Whether Delete may be pressed: files are ticked, and every one of them is a
+  // capture, which is a file of the folder of earlier streams.
+  static bool deletable(const ExplorerState& i_state);
+
+  // The files of a folder that are listed, under it, folders in it included, and not those in use.
   static std::vector<std::filesystem::path> filesUnder(
       const ExplorerState& i_state, const std::filesystem::path& i_folder);
 };

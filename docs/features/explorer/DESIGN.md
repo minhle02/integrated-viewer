@@ -1,6 +1,6 @@
 # File explorer and tabbed side panel: design
 
-**Status: questions answered 2026-12-08. Steps 1-5 built on desktop (2026-12-08), awaiting your check by hand. past-streaming-data on the web: built, not yet seen in a browser (section 7). Not built: the host-engine root.**
+**Status: questions answered 2026-12-08. Steps 1-5 built on desktop (2026-12-08), awaiting your check by hand. past-streaming-data on the web: built, not yet seen in a browser (section 7). Not built: the host-engine root. Deleting past streaming data (section 8) is built, awaiting your check.**
 
 ## 1. What the user asked for
 
@@ -178,3 +178,78 @@ classDiagram
 5. Your check in a browser, then a line in [the web checklist](../web/CHECKLIST.md).
 
 Steps 1 and 3 are checked by the compiler and tests on this Mac. Steps 2 and 4, and the risks, only in a browser.
+
+## 8. Deleting past streaming data (built 2026-12-08, awaiting your check on desktop and in a browser)
+
+**Goal.** The user ticks captures in the past-streaming-data root, presses **Delete**, and confirms in a popup. It works on desktop and on the web. Today captures leave only by age: the app removes those last written more than 3 days ago at each start.
+
+### 8.1 What the user sees
+
+```
+ [folder] [Open 2] [trash 2]                <- header: Delete is new
+ ▾ past-streaming-data        [refresh]
+    ☑ logcat-1733650000.log  12 MB
+    ☑ logcat-1733660000.log  3 MB
+    ☐ logcat-1733670000.log  in use         <- no checkbox
+```
+
+- **The tickboxes stay as they are.** Ticking a file ticks it. Ticking the root, or a folder, ticks all the files listed under it, so ticking past-streaming-data selects every capture: that is "delete all".
+- **Delete** is a button in the header, beside Open. It shows the count of what is ticked, and is enabled only when **every ticked file is a capture** of this root. If any ticked file is from another folder, it is disabled, with the tooltip "Only past streaming data can be deleted". Open and Delete act on the same ticks.
+- A capture that is **in use** has no checkbox and says "in use". In use means the stream shown is writing to it or showing it, or it is among the open files. A tick of a folder skips these. (Open files in the other roots are marked the same way: this also builds the "files that are open already" mark that is not built yet.)
+- **The popup** opens when Delete is pressed. It says:
+
+  > **Delete captures**
+  > Delete 3 captures (47 MB)?
+  > logcat-1733650000.log, logcat-1733660000.log, and 1 more
+  > Their caches are deleted too. This cannot be undone.
+  > [Cancel] [Delete]
+
+  Up to 5 names are listed, then "and n more". Escape and Cancel close it, and nothing is deleted. Enter and Delete confirm.
+- Afterwards the folder is listed again. If some could not be deleted, the line under the header (where `.iv_cache` reports its problems) says "*k* kept: in use by another window." or the host's error. The ticks of the deleted files go.
+- The `.iv_cache` trash button of section 3 stays, and uses the same popup style.
+
+### 8.2 One list, from the store, on both platforms
+
+Section 7 lists the web captures through `TempFileStore::list()`. Desktop lists this root with `DiskFolders`, which shows everything in the folder, `.iv_cache` included. A user could then tick and delete a file that is not a capture, or a capture and leave its cache. So **desktop lists this root through the store too**, as the web does: only the files with the store's names, and no `.iv_cache` folder. The cache of a capture goes with it, as the 3-day cleanup already does. Every other root still lists through `DiskFolders`.
+
+### 8.3 Changes
+
+| Layer | Change |
+|---|---|
+| `ports::TempFileStore` | `remove(name)` answers removed, in use, or already gone. |
+| `DiskTempFileStore` | Removes the file and its cache (`DiskCacheStore::cachesOf`). A failure to delete is an error. |
+| `OpfsTempFileStore` | `ivWebOpfsRemove` already leaves a file another tab holds, and says nothing. It now answers 1 for that, which the cleanup ignores, so `remove` can say "in use". Its cache is the browser's own, removed at the next start, so nothing else. |
+| `Host` | `deleteCaptures(paths, done)`. The host keeps to its capture folder and to the store's own names, and refuses any other path, as `deleteFolder` does. `done` gets what was removed, how many were kept, and the first error. |
+| `ExplorerState` | `deletingCaptures` (the paths, their total size, whether it started), and `busy`, the paths in use. |
+| `ExplorerMsg` | `DeletePressed`, `CapturesDeleteConfirmed`, `CapturesDeleteCancelled`, `CapturesDeleted{removed, kept, error}`, `ExplorerBusyChanged{paths}`. |
+| `ExplorerOut` | `CapturesDeleteWanted{paths}`; the parent turns it into a `Cmd` and the host's call. |
+| `ExplorerRows` | A row in use says so, and `filesUnder` leaves such files out, so ticking a folder skips them. A new `ExplorerRows::deletable(state)` says whether the ticks can all be deleted: they are not empty, and each is a file of the past-streaming-data folder. |
+| `AppUpdate` | After each message it works out the paths in use (the open files, and the stream's file if one is shown) and tells the explorer when they change. The explorer cannot read the other features, so the parent tells it. |
+| Views | The Delete button of the header, the "in use" rows, and the popup, which `.iv_cache` shares. |
+
+Only one deletion is asked about at a time: the cache folder of section 3 and this one share the popup and exclude each other.
+
+### 8.4 Rules the tests hold
+
+- Nothing is asked of the host before the user confirms.
+- Delete does nothing when no file is ticked, or when one ticked file is not a capture.
+- A capture in use cannot be ticked, and ticking its folder skips it. A capture that becomes in use while ticked is dropped from the ticks.
+- After the answer the folder is listed again, and the ticks of the deleted files go.
+- The host refuses a path outside the capture folder, and a name the store does not give.
+- A link, or a folder, in the capture folder is never touched.
+
+### 8.5 Risks
+
+- **The header is narrow.** The folder button, Open n and Delete n have to fit in a panel as narrow as 220 px. Delete shows the trash icon and the count. I would first show it in the gallery for your look.
+- **Another window of the app on the same machine.** Desktop captures have no lock, so a second window streaming into a capture would be deleted under it, and go on writing into a file nobody sees. The window that writes it shows it as in use, and only that one. The popup says what it deletes, and I do not add a lock for this.
+- **A stale list.** A capture can be deleted by the cleanup at the start, or by another tab, between listing and the click. `remove` says "already gone", which is a success.
+- **The web.** `remove` of a file another tab holds is left, and counted as kept. Checked only in a browser.
+- **Windows.** A file a window has open cannot be deleted there, which is an error, not "in use": the message is the system's. Unchecked here, as the other Windows code.
+
+### 8.6 Steps
+
+1. `TempFileStore::remove`, both stores, with tests (a native one for the disk store and its cache, the fake-OPFS one for the web).
+2. The explorer feature: state, messages, update and rows, with tests, and the parent's work of telling it what is in use, with a test in `AppUpdateTest`.
+3. The hosts: `deleteCaptures`, and desktop listing this root through the store.
+4. The views: the Delete button, the "in use" rows and the popup. The header goes into the gallery first, to check that it fits.
+5. Your check, on desktop and in a browser, then lines in the checklists.

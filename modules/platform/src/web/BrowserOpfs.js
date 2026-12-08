@@ -175,11 +175,14 @@ addToLibrary({
     const folder = UTF8ToString(folderText);
     const name = UTF8ToString(nameText);
     ivOpfsAnswer(context, value, error, async () => {
+      // 0 if it was removed, 1 if it is held open, such as by another tab, and
+      // 2 if it was not there.
       try {
         await (await ivOpfsFolder(folder, false)).removeEntry(name);
       } catch (why) {
-        // Held open, such as by another tab, or already gone.
-        if (why.name !== 'NoModificationAllowedError' && why.name !== 'NotFoundError') throw why;
+        if (why.name === 'NoModificationAllowedError') return 1;
+        if (why.name === 'NotFoundError') return 2;
+        throw why;
       }
       return 0;
     });
