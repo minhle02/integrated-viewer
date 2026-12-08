@@ -1,7 +1,8 @@
 """An example host: serves the logs of a local zip to viewers over WebSocket.
 
-A ticket here is a zip of logs, each a .tar.gz holding one log, as
-android-logs.zip is. The host lists the logs from the zip's directory at once,
+A ticket here is a zip of logs, each a zip holding one log, as
+android-logs.zip is: log01.zip, log02.zip, ... Some tickets have each log's zip
+encrypted with AES-GCM instead: log01.zip.enc, ... The host lists the logs from the zip's directory at once,
 so that the viewer can put them in order, and unpacks each only when an engine
 asks for it, slowed down as a download would be.
 
@@ -14,22 +15,27 @@ the engine's, both ways. Text messages are this host's own API, as JSON:
     -> {"ticket": "android-logs"}      the ticket to open (the zip's name)
     <- {"names": ["android-logs/first-log", ...]}
 
-The logs here are not encrypted. A real host decrypts each once it has it,
-before it completes it.
+An encrypted log is decrypted by Tickets.decrypt, which a real host gives its
+own: how the key is had, and where the nonce and tag are, are its business.
+This example has none, so such a log fails, and the engine reports it.
 """
 
 import argparse
 import asyncio
+import io
 import json
 import pathlib
 import shutil
-import tarfile
 import tempfile
 import zipfile
 
 import websockets
 
 import ivlogcat
+
+
+# The logs a ticket's zip holds: a zip each, or one encrypted.
+LOG_SUFFIXES = (".zip.enc", ".zip")
 
 
 class Tickets:
@@ -41,7 +47,7 @@ class Tickets:
         self.delay = delay
         self.files = ivlogcat.VirtualFileSystem()
         self.files.on_open(self.on_open)
-        self.entries = {}  # name: the zip's entry of its .tar.gz
+        self.entries = {}  # name: the zip's entry of its log's zip
         self.getting = {}  # name: its task
         self.loop = None
 
@@ -52,9 +58,11 @@ class Tickets:
         names = []
         with zipfile.ZipFile(self.zip_path) as archive:
             for entry in archive.infolist():
-                if entry.is_dir() or not entry.filename.endswith(".tar.gz"):
+                base = pathlib.PurePosixPath(entry.filename).name
+                suffix = next((end for end in LOG_SUFFIXES if base.endswith(end)), None)
+                if entry.is_dir() or suffix is None:
                     continue
-                stem = pathlib.PurePosixPath(entry.filename).name[: -len(".tar.gz")]
+                stem = base[: -len(suffix)]
                 name = f"{ticket}/{stem}"
                 if name not in self.entries:
                     self.entries[name] = entry.filename
@@ -84,25 +92,32 @@ class Tickets:
             del self.getting[name]
 
     def unpack(self, name):
-        """The log inside the log's .tar.gz, written to its path on disk.
+        """The log inside the log's zip, decrypted first if it is encrypted,
+        written to its path on disk.
 
-        Only the first file of the archive is read, and it is written where
-        this host chooses: names inside the archive are never used as paths.
+        Only the first file of the log's zip is read, and it is written where
+        this host chooses: names inside the zip are never used as paths.
         """
+        entry = self.entries[name]
+        with zipfile.ZipFile(self.zip_path) as archive:
+            packed = archive.read(entry)  # as a download would give it
+        if entry.endswith(".enc"):
+            packed = self.decrypt(name, packed)
         target = self.work / f"{name}.log"
         target.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(self.zip_path) as archive:
-            with archive.open(self.entries[name]) as packed:
-                with tarfile.open(fileobj=packed, mode="r|gz") as logs:
-                    for member in logs:
-                        if member.isfile():
-                            source = logs.extractfile(member)
-                            partial = target.with_suffix(".part")
-                            with open(partial, "wb") as out:
-                                shutil.copyfileobj(source, out)
-                            partial.replace(target)  # whole, or not there
-                            return
+        with zipfile.ZipFile(io.BytesIO(packed)) as logs:
+            for member in logs.infolist():
+                if not member.is_dir():
+                    partial = target.with_suffix(".part")
+                    with logs.open(member) as source, open(partial, "wb") as out:
+                        shutil.copyfileobj(source, out)
+                    partial.replace(target)  # whole, or not there
+                    return
         raise ValueError(f"{name} holds no log")
+
+    def decrypt(self, name, data):
+        """The log's zip, from its AES-GCM encryption. A host gives its own."""
+        raise ValueError(f"{name} is encrypted, and this host has no key")
 
 
 async def viewer(socket, tickets, cache_folder):
@@ -141,7 +156,7 @@ async def viewer(socket, tickets, cache_folder):
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("zip", help="a zip of .tar.gz logs")
+    parser.add_argument("zip", help="a zip of logs, each a zip")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--delay", type=float, default=1.0,
                         help="seconds each log takes to come")

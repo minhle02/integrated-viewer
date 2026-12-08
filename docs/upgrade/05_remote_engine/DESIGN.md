@@ -17,7 +17,7 @@ The UI does not change: files on the server are chosen and put in order in the d
 | Wire format | None | FlatBuffers, one schema shared by C++, Python and the host |
 | Network, sign-in, access | — | The host's: the engine and the app only pass bytes |
 | Hosting the engine | C++ apps only | A Python SDK (`ivlogcat`), built with nanobind |
-| A ticket's logs | — | `android-logs.zip`, one `.tar.gz` per log, each log encrypted inside. The host lists them from the zip's directory, and downloads, unpacks and decrypts each one |
+| A ticket's logs | — | `android-logs.zip`, one zip per log (`log01.zip`), or in some tickets one zip encrypted with AES-GCM per log (`log01.zip.enc`). The host lists them from the zip's directory, and downloads, decrypts and unpacks each one |
 | What is known up front | — | Only the logs' names, for the user to put them in order |
 | Opening a log not downloaded yet | — | `open` waits until the host has it whole; the engine reads files in order, so it waits for one at a time |
 | What tells a cache is still its file's | `FileSystem::info` (size, time) and the first and last 1,000 bytes | `FileSystem::identity`: a unique string, which each file system makes its own way |
@@ -117,7 +117,7 @@ sequenceDiagram
     Note over E,Host: the engine reads it while the host gets the next log
 ```
 
-- **Names first.** The zip's central directory gives every log's name, and the CRC-32 and size of its `.tar.gz`. The host adds them all before any is downloaded, so the user puts them in order at once.
+- **Names first.** The zip's central directory gives every log's name, and the CRC-32 and size of its zip, encrypted or not. The host adds them all before any is downloaded, so the user puts them in order at once.
 - **Identity without reading.** The host gives each log a unique string, such as `<ticket>:<crc32>:<size>`. The cache check asks only for it, so it answers at once, whatever is downloaded, and the "Opening files" dialog never waits for a download.
 - **`open` waits for the whole log.** When it returns, the log is a plain file on disk, of a fixed size, read as any other. The engine opens files one after another, in order, so it waits for one at a time.
 - **Downloads on demand.** `on_open` tells the host which log the engine wants. A host may download every log at once, or each when it is opened. A log whose cache is sealed is never opened, so a ticket opened again needs no download at all.
@@ -320,7 +320,7 @@ async def open_ticket(ticket):                    # the host's own API
     return [entry.name for entry in entries]       # to the page, to put in order
 
 def on_open(name):                                # from an engine thread
-    loop.call_soon_threadsafe(start_getting, name)  # download, unpack, decrypt, then
+    loop.call_soon_threadsafe(start_getting, name)  # download, decrypt, unpack, then
                                                     # vfs.complete(name), or vfs.fail(name, why)
 vfs.on_open(on_open)
 ```
@@ -357,7 +357,7 @@ The work is in five steps. Each one builds, passes every test, and can be commit
 |---|---|
 | `modules/host/include/iv/host/VirtualFileSystem.h`, `RootedCacheStore.h`, `HostEngine.h`, `src/…` (new) | §3.3 |
 | `cmake/Dependencies.cmake` | nanobind (pinned), only when Python is found and `IV_BUILD_PYTHON` is on |
-| `sdk/python/` (new): `CMakeLists.txt`, `src/Module.cpp`, `ivlogcat/__init__.py`, `pyproject.toml`, `examples/host.py` | §3.3. The example serves a local `android-logs.zip` of `.tar.gz` logs over WebSocket (the `websockets` package), as §4.3 does: the names from the zip's directory, each log unpacked when it is opened, slowed down. Binary messages are the engine's; text ones are its own API, as JSON: `{"ticket": name}` gets `{"names": [...]}`. Its logs are not encrypted |
+| `sdk/python/` (new): `CMakeLists.txt`, `src/Module.cpp`, `ivlogcat/__init__.py`, `pyproject.toml`, `examples/host.py` | §3.3. The example serves a local `android-logs.zip` of logs, each a `.zip` or an encrypted `.zip.enc`, over WebSocket (the `websockets` package), as §4.3 does: the names from the zip's directory, each log unpacked when it is opened, slowed down. Binary messages are the engine's; text ones are its own API, as JSON: `{"ticket": name}` gets `{"names": [...]}`. It decrypts with `Tickets.decrypt`, a hook a real host gives its own, since how the key is had and where the nonce and tag are is the host's: without one, an encrypted log fails and the engine reports it |
 | `tests/host/VirtualFileSystemTest.cpp`, `HostEngineTest.cpp` (new), `sdk/python/tests/test_engine.py` (new) | §6.3 |
 
 ### Step D: the web app as a remote client
