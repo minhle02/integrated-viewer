@@ -2,7 +2,9 @@
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <span>
@@ -12,6 +14,7 @@
 #include "iv/platform/MappedFile.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Icons.h"
+#include "iv/ui/Tokens.h"
 
 namespace iv::ui {
 namespace {
@@ -49,27 +52,22 @@ constexpr std::array<const char*, 15> ICONS = {
     ICON_MOON,           ICON_PENCIL,       ICON_PLUS,
     ICON_SEARCH,         ICON_SUN,          ICON_X};
 
-// The system's font has its own characters where the icons are, so it is
-// loaded too when it is there.
-constexpr const char* HANGUL_FONT =
-    "/System/Library/Fonts/Supplemental/AppleGothic.ttf";
-
 TEST_CASE("The bundled fonts load, and the icons come from the icon font") {
   const auto text = asset("Inter-Regular.ttf");
   const auto textStrong = asset("Inter-SemiBold.ttf");
   const auto log = asset("JetBrainsMono-Regular.ttf");
   const auto logStrong = asset("JetBrainsMono-Bold.ttf");
   const auto icons = asset("lucide.ttf");
-  const auto korean = platform::MappedFile::open(HANGUL_FONT);
+  const auto korean = asset("NotoSansCJKkr-Hangul.otf");
+  const auto arabic = asset("NotoSansArabic-Regular.ttf");
   // Destroyed before the files, which it reads from.
   const Context context;
   // Lets glyphs be looked up without a renderer.
   ImGui::GetIO().BackendFlags = ImGuiBackendFlags_RendererHasTextures;
 
-  const auto fonts =
-      Fonts::load({text->bytes(), textStrong->bytes(), log->bytes(),
-                   logStrong->bytes(), icons->bytes(),
-                   korean ? (*korean)->bytes() : std::span<const std::byte>()});
+  const auto fonts = Fonts::load(
+      {text->bytes(), textStrong->bytes(), log->bytes(), logStrong->bytes(),
+       icons->bytes(), korean->bytes(), arabic->bytes()});
   REQUIRE(fonts.has_value());
   REQUIRE(ImGui::GetStyle().FontSizeBase == fonts->text.size);
   REQUIRE(fonts->log.font->IsGlyphInFont(L'0'));
@@ -87,6 +85,27 @@ TEST_CASE("The bundled fonts load, and the icons come from the icon font") {
     }
     REQUIRE(baked->FindGlyphNoFallback(L'A')->SourceIdx == 0U);
   }
+
+  // Hangul and Arabic come from their own fonts, after the icons where a face
+  // has them, at the face's em: 한 is 0.92 em wide, and ب 0.993 em.
+  struct Expected {
+    FontRef face;
+    float em;
+    uint32_t hangulSource;
+  };
+  for (const Expected& expected : {Expected{fonts->text, FONT_SIZE_TEXT, 2U},
+                                   Expected{fonts->log, FONT_SIZE_LOG, 1U}}) {
+    ImFontBaked* const baked =
+        expected.face.font->GetFontBaked(expected.face.size);
+    const ImFontGlyph* const hangulGlyph = baked->FindGlyphNoFallback(0xD55C);
+    const ImFontGlyph* const arabicGlyph = baked->FindGlyphNoFallback(0x0628);
+    REQUIRE(hangulGlyph != nullptr);
+    REQUIRE(arabicGlyph != nullptr);
+    CHECK(hangulGlyph->SourceIdx == expected.hangulSource);
+    CHECK(arabicGlyph->SourceIdx == expected.hangulSource + 1U);
+    CHECK(std::abs(hangulGlyph->AdvanceX - 0.92F * expected.em) < 0.25F);
+    CHECK(std::abs(arabicGlyph->AdvanceX - 0.993F * expected.em) < 0.25F);
+  }
 }
 
 TEST_CASE("Fonts that cannot be read are reported") {
@@ -94,8 +113,8 @@ TEST_CASE("Fonts that cannot be read are reported") {
   const std::array<std::byte, 200> garbage{};
   const Context context;
   REQUIRE(!Fonts::load({}).has_value());
-  REQUIRE(!Fonts::load({tiny, tiny, tiny, tiny, tiny, {}}).has_value());
-  REQUIRE(!Fonts::load({garbage, garbage, garbage, garbage, garbage, {}})
+  REQUIRE(!Fonts::load({tiny, tiny, tiny, tiny, tiny, {}, {}}).has_value());
+  REQUIRE(!Fonts::load({garbage, garbage, garbage, garbage, garbage, {}, {}})
                .has_value());
 }
 

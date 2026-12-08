@@ -138,8 +138,13 @@ class Fonts {
   }
 
   ui::FontData data() const {
-    return {m_files[0]->bytes(), m_files[1]->bytes(), m_files[2]->bytes(),
-            m_files[3]->bytes(), m_files[4]->bytes(), {}};
+    return {m_files[0]->bytes(),
+            m_files[1]->bytes(),
+            m_files[2]->bytes(),
+            m_files[3]->bytes(),
+            m_files[4]->bytes(),
+            {},
+            {}};
   }
 
  private:

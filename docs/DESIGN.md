@@ -1183,7 +1183,9 @@ A component takes values and returns what happened, such as a click or a changed
 **Fonts and Korean text:**
 
 - Inter for the interface and JetBrains Mono for log text, each in two weights, and Lucide for icons. All are in `assets/`, with their licences. `Fonts::load` adds them to Dear ImGui.
-- Korean is rare in the logs, so no font is bundled for it: the macOS system font AppleGothic fills in.
+- Two fonts fill in the letters those lack, after the icons: Noto Sans CJK KR cut down to Hangul, kana and symbols (1.6 MB, made by `scripts/subset_hangul_font.py`; Chinese characters, Hanja included, are left out for size), and Noto Sans Arabic (0.14 MB). If the Hangul file is missing, the system's font is used: AppleGothic on macOS, Malgun Gothic on Windows.
+- Each is sized so that its em matches the face's own: Dear ImGui sizes a file by its height, and these are taller than Inter and JetBrains Mono. The height is read from the file's `head` and `hhea` tables, so a system font is sized right too.
+- Dear ImGui does no shaping and no right-to-left layout: Arabic letters show in their isolated forms, left to right. Shaping (HarfBuzz) would be work of its own.
 - Dear ImGui sizes a font by its line height, not its em square, so `Fonts` converts each size.
 - Icons come before other fonts in the order of looking up a character, since Inter and the system's font have characters of their own at the same codes.
 - A font file is mapped into memory (`platform::MappedFile`), not copied: the app maps it, from `assets/` beside the program, and gives the kit the bytes, which must outlive the window. Mapping is not written for Windows yet.

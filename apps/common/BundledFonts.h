@@ -17,14 +17,17 @@ struct FontFiles {
   std::unique_ptr<platform::MappedFile> log;
   std::unique_ptr<platform::MappedFile> logStrong;
   std::unique_ptr<platform::MappedFile> icons;
-  // The system's font with Hangul, or null where there is none to use.
+  // Hangul: the bundled font, else the system's; null if neither opens.
   std::unique_ptr<platform::MappedFile> korean;
+  // Arabic, bundled; null if it is missing.
+  std::unique_ptr<platform::MappedFile> arabic;
 };
 
 // What the apps with a window share: where their fonts come from.
 class BundledFonts {
  public:
-  // The bundled fonts, from beside the program. Fails if one is missing.
+  // The bundled fonts, from beside the program. Fails if one of the Latin or
+  // icon fonts is missing.
   static std::expected<FontFiles, base::Error> open();
 
   // Their bytes, as the UI kit takes them.

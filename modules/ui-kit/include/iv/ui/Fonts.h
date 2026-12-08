@@ -19,8 +19,10 @@ struct FontData {
   std::span<const std::byte> log;         // JetBrains Mono Regular
   std::span<const std::byte> logStrong;   // JetBrains Mono Bold
   std::span<const std::byte> icons;       // Lucide
-  // A font with Hangul, for the letters the others lack. It may be empty.
-  std::span<const std::byte> korean;
+  // Fonts of other scripts, for the letters the others lack. Either may be
+  // empty.
+  std::span<const std::byte> korean;  // Hangul
+  std::span<const std::byte> arabic;
 };
 
 // A font and the size to draw it at, as Dear ImGui's PushFont takes them.

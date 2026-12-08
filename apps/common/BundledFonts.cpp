@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <span>
 #include <utility>
@@ -13,10 +14,19 @@
 namespace iv::apps {
 namespace {
 
-// A macOS system font with Hangul. Korean is rare in the logs, so none is
-// bundled.
-constexpr const char* HANGUL_FONT =
-    "/System/Library/Fonts/Supplemental/AppleGothic.ttf";
+// System fonts with Hangul, for when the bundled one is missing.
+#if defined(_WIN32)
+std::filesystem::path systemHangulFont() {
+  // Malgun Gothic: on every Windows since Vista.
+  const char* const windows = std::getenv("WINDIR");
+  return std::filesystem::path(windows != nullptr ? windows : "C:\\Windows") /
+         "Fonts" / "malgun.ttf";
+}
+#else
+std::filesystem::path systemHangulFont() {
+  return "/System/Library/Fonts/Supplemental/AppleGothic.ttf";
+}
+#endif
 
 }  // namespace
 
@@ -47,23 +57,39 @@ std::expected<FontFiles, base::Error> BundledFonts::open() {
     *file = std::move(*opened);
   }
 
-  // Expected to fail on anything but macOS: there is no bundled replacement,
-  // so logging it as an error would just be noise on every other run.
-  auto korean = platform::MappedFile::open(HANGUL_FONT);
-  if (korean) {
-    files.korean = std::move(*korean);
+  // The fonts of other scripts are not needed to start: without them, their
+  // letters are missing.
+  auto hangul = platform::MappedFile::open(folder / "NotoSansCJKkr-Hangul.otf");
+  if (!hangul) {
+    IV_LOG_WARNING("missing bundled font: {}", hangul.error().message);
+    hangul = platform::MappedFile::open(systemHangulFont());
+  }
+  if (hangul) {
+    files.korean = std::move(*hangul);
   } else {
-    IV_LOG_DEBUG("no Hangul font available, continuing without one");
+    IV_LOG_WARNING("no Hangul font: {}", hangul.error().message);
+  }
+  auto arabic =
+      platform::MappedFile::open(folder / "NotoSansArabic-Regular.ttf");
+  if (arabic) {
+    files.arabic = std::move(*arabic);
+  } else {
+    IV_LOG_WARNING("missing bundled font: {}", arabic.error().message);
   }
   return files;
 }
 
 ui::FontData BundledFonts::data(const FontFiles& i_files) {
-  const auto korean =
-      i_files.korean ? i_files.korean->bytes() : std::span<const std::byte>();
-  return {i_files.text->bytes(),  i_files.textStrong->bytes(),
-          i_files.log->bytes(),   i_files.logStrong->bytes(),
-          i_files.icons->bytes(), korean};
+  const auto bytesOf = [](const std::unique_ptr<platform::MappedFile>& i_file) {
+    return i_file ? i_file->bytes() : std::span<const std::byte>();
+  };
+  return {.text = i_files.text->bytes(),
+          .textStrong = i_files.textStrong->bytes(),
+          .log = i_files.log->bytes(),
+          .logStrong = i_files.logStrong->bytes(),
+          .icons = i_files.icons->bytes(),
+          .korean = bytesOf(i_files.korean),
+          .arabic = bytesOf(i_files.arabic)};
 }
 
 }  // namespace iv::apps

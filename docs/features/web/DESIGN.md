@@ -280,7 +280,7 @@ int main() {
 | Command key on a Mac | set `ConfigMacOSXBehaviors` at run time |
 | Browser shortcuts (Ctrl+F, Ctrl+V) | check which reach the app, and that paste events still fire |
 | Wheel and trackpad | check scroll speed in the table, adjust in `TableWheel` if needed |
-| Hangul | **no system font:** missing glyphs unless one is bundled |
+| Hangul | no system font: the bundled one is used (1.6 MB, Hangul only) |
 | Typing Korean or Chinese | **does not work:** SDL reports no composition. Pasting works |
 
 **To prove early, as browsers differ:**

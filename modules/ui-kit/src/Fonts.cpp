@@ -6,6 +6,8 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <span>
 #include <string>
 
 #include "iv/ui/Tokens.h"
@@ -69,31 +71,101 @@ ImFont* add(const std::span<const std::byte> i_data, const float i_size,
       static_cast<int32_t>(i_data.size()), i_size, &config);
 }
 
+// A font's height from its highest to its lowest point, in ems, read from its
+// tables as Dear ImGui reads them, or nothing if they cannot be read. Of a
+// collection, the first font's.
+std::optional<float> heightInEms(const std::span<const std::byte> i_data) {
+  const auto u16 = [i_data](const size_t i_at) -> std::optional<uint32_t> {
+    if (i_at + 2U > i_data.size()) {
+      return std::nullopt;
+    }
+    return (std::to_integer<uint32_t>(i_data[i_at]) << 8U) |
+           std::to_integer<uint32_t>(i_data[i_at + 1U]);
+  };
+  const auto u32 = [&u16](const size_t i_at) -> std::optional<uint32_t> {
+    const auto high = u16(i_at);
+    const auto low = u16(i_at + 2U);
+    if (!high || !low) {
+      return std::nullopt;
+    }
+    return (*high << 16U) | *low;
+  };
+  // A table's offset in the data.
+  const auto table = [&](const size_t i_font,
+                         const uint32_t i_tag) -> std::optional<size_t> {
+    const auto count = u16(i_font + 4U);
+    for (uint32_t index = 0U; count && index < *count; ++index) {
+      const size_t record = i_font + 12U + 16U * index;
+      if (u32(record) == i_tag) {
+        const auto offset = u32(record + 8U);
+        return offset ? std::optional<size_t>(*offset) : std::nullopt;
+      }
+    }
+    return std::nullopt;
+  };
+  constexpr uint32_t COLLECTION = 0x74746366U;  // "ttcf"
+  constexpr uint32_t HEAD = 0x68656164U;        // "head"
+  constexpr uint32_t HHEA = 0x68686561U;        // "hhea"
+  size_t font = 0U;
+  if (u32(0U) == COLLECTION) {
+    const auto first = u32(12U);
+    if (!first) {
+      return std::nullopt;
+    }
+    font = *first;
+  }
+  const auto head = table(font, HEAD);
+  const auto hhea = table(font, HHEA);
+  if (!head || !hhea) {
+    return std::nullopt;
+  }
+  const auto unitsPerEm = u16(*head + 18U);
+  const auto ascender = u16(*hhea + 4U);
+  const auto descender = u16(*hhea + 6U);
+  if (!unitsPerEm || *unitsPerEm == 0U || !ascender || !descender) {
+    return std::nullopt;
+  }
+  // Both are signed: the descender is below the baseline, so negative.
+  const int32_t height =
+      static_cast<int16_t>(*ascender) - static_cast<int16_t>(*descender);
+  return static_cast<float>(height) / static_cast<float>(*unitsPerEm);
+}
+
+// One face: its own font at i_em pixels to the em, then the icons if it has
+// them, then the fonts of other scripts, for the letters it lacks.
 std::expected<FontRef, base::Error> face(
     const std::string& i_name, const std::span<const std::byte> i_data,
-    const float i_size, const std::span<const std::byte> i_korean,
-    const std::span<const std::byte> i_icons) {
+    const float i_em, const float i_heightInEms, const FontData& i_fonts,
+    const bool i_withIcons) {
   const auto failure = [&i_name] {
     return std::unexpected(base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
                                        "cannot load the " + i_name + " font"});
   };
-  const bool withIcons = !i_icons.empty();
-  ImFont* const font = add(i_data, i_size, false, 0.0F,
-                           withIcons ? PRIVATE_USE.data() : nullptr);
+  const float size = i_em * i_heightInEms;
+  ImFont* const font = add(i_data, size, false, 0.0F,
+                           i_withIcons ? PRIVATE_USE.data() : nullptr);
   if (font == nullptr) {
     return failure();
   }
-  // Before the Korean font, so that the icons come from their own.
-  if (withIcons &&
-      add(i_icons, ICON_SIZE, true, ICON_DROP, nullptr) == nullptr) {
+  // Before the other scripts, so that the icons come from their own font.
+  if (i_withIcons &&
+      add(i_fonts.icons, ICON_SIZE, true, ICON_DROP, nullptr) == nullptr) {
     return failure();
   }
-  // A size of 0 is the size of the font it is added to.
-  if (!i_korean.empty() &&
-      add(i_korean, 0.0F, true, 0.0F, nullptr) == nullptr) {
-    return failure();
+  // Sized so that an em is as wide as the face's own: Dear ImGui sizes each
+  // file by its height, and these are taller than Latin fonts. A size of 0 is
+  // the face's, for a font whose height cannot be read.
+  for (const std::span<const std::byte> script :
+       {i_fonts.korean, i_fonts.arabic}) {
+    if (script.empty()) {
+      continue;
+    }
+    const float scriptSize = i_em * heightInEms(script).value_or(0.0F);
+    if (add(script, scriptSize, true, 0.0F, nullptr) == nullptr) {
+      return failure();
+    }
   }
-  return FontRef{font, i_size};
+  return FontRef{font, size};
 }
 
 }  // namespace
@@ -104,26 +176,23 @@ std::expected<FontSet, base::Error> Fonts::load(const FontData& i_data) {
                                        "cannot load the icon font"});
   }
   // The text font comes first, which makes it Dear ImGui's default.
-  const auto text = face("text", i_data.text, FONT_SIZE_TEXT * INTER_HEIGHT,
-                         i_data.korean, i_data.icons);
+  const auto text =
+      face("text", i_data.text, FONT_SIZE_TEXT, INTER_HEIGHT, i_data, true);
   if (!text) {
     return std::unexpected(text.error());
   }
-  const auto header =
-      face("header", i_data.textStrong, FONT_SIZE_HEADER * INTER_HEIGHT,
-           i_data.korean, i_data.icons);
+  const auto header = face("header", i_data.textStrong, FONT_SIZE_HEADER,
+                           INTER_HEIGHT, i_data, true);
   if (!header) {
     return std::unexpected(header.error());
   }
-  const auto log =
-      face("log", i_data.log, FONT_SIZE_LOG * JETBRAINS_MONO_HEIGHT,
-           i_data.korean, {});
+  const auto log = face("log", i_data.log, FONT_SIZE_LOG, JETBRAINS_MONO_HEIGHT,
+                        i_data, false);
   if (!log) {
     return std::unexpected(log.error());
   }
-  const auto logStrong =
-      face("bold log", i_data.logStrong, FONT_SIZE_LOG * JETBRAINS_MONO_HEIGHT,
-           i_data.korean, {});
+  const auto logStrong = face("bold log", i_data.logStrong, FONT_SIZE_LOG,
+                              JETBRAINS_MONO_HEIGHT, i_data, false);
   if (!logStrong) {
     return std::unexpected(logStrong.error());
   }
