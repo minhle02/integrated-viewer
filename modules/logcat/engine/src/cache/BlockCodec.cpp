@@ -248,10 +248,20 @@ std::expected<EncodedBlock, base::Error> BlockCodec::encode(
   return encoded;
 }
 
+uint64_t BlockCodec::bytesFor(const BlockRecord& i_record,
+                              const DecodePart i_part) {
+  if (i_part == DECODE_ALL) {
+    return i_record.packBytes();
+  }
+  return uint64_t{i_record.frameSizes[BLOCK_FRAME_META]} +
+         i_record.frameSizes[BLOCK_FRAME_COLUMNS];
+}
+
 std::expected<void, base::Error> BlockCodec::decode(
     const std::span<const std::byte> i_frames, const BlockRecord& i_record,
     const DecodePart i_part, DecodedBlock& o_block) {
-  if (i_frames.size() != i_record.packBytes()) {
+  if (i_frames.size() < bytesFor(i_record, i_part) ||
+      i_frames.size() > i_record.packBytes()) {
     return std::unexpected(notABlock("its size is not the one recorded"));
   }
   const uint8_t frameCount =

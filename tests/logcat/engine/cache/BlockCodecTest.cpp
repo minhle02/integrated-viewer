@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <format>
 #include <random>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -167,6 +168,29 @@ TEST_CASE("BlockCodec: a block holds one date") {
       "11-29 23:59:59.999  1  2 I A: x\n11-30 00:00:00.000  1  2 I A: y\n");
   BlockCodec codec;
   CHECK_FALSE(codec.encode(parsed.lines, parsed.lengths, 0U).has_value());
+}
+
+TEST_CASE("BlockCodec: the columns decode from their frames alone") {
+  const Parsed parsed = parse(EMULATOR);
+  BlockCodec codec;
+  const auto encoded = codec.encode(parsed.lines, parsed.lengths, 0U);
+  REQUIRE(encoded.has_value());
+  const uint64_t needed = BlockCodec::bytesFor(encoded->record, DECODE_COLUMNS);
+  CHECK(needed < encoded->record.packBytes());
+  CHECK(BlockCodec::bytesFor(encoded->record, DECODE_ALL) ==
+        encoded->record.packBytes());
+  const std::span<const std::byte> columns =
+      std::span<const std::byte>(encoded->bytes)
+          .first(static_cast<size_t>(needed));
+
+  DecodedBlock decoded;
+  REQUIRE(codec.decode(columns, encoded->record, DECODE_COLUMNS, decoded));
+  REQUIRE(decoded.lines.size() == parsed.lines.size());
+  for (size_t index = 0U; index < parsed.lines.size(); ++index) {
+    checkSame(decoded.lines[index], parsed.lines[index], false);
+  }
+  // The messages are not in them.
+  CHECK_FALSE(codec.decode(columns, encoded->record, DECODE_ALL, decoded));
 }
 
 TEST_CASE("BlockCodec: damaged bytes are found, and not read past") {

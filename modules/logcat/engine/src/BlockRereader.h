@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "LayeredBlock.h"
+#include "cache/BlockCodec.h"
 #include "cache/CacheFolders.h"
 #include "iv/base/Error.h"
 #include "iv/ports/ByteSource.h"
@@ -28,8 +29,11 @@ class BlockRereader {
                 std::vector<std::filesystem::path> i_paths,
                 std::shared_ptr<const CacheFolders> i_caches);
 
-  // Fills o_bytes with the bytes of the block, or its frames.
+  // Fills o_bytes with the bytes of the block, or for a block of the cache
+  // with the frames that decoding i_part needs: without the messages, a
+  // quarter of the block or so is read.
   std::expected<void, base::Error> read(const LayeredBlock& i_block,
+                                        const DecodePart i_part,
                                         std::vector<std::byte>& o_bytes);
 
  private:

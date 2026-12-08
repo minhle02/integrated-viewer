@@ -9,6 +9,7 @@
 
 #include "../MemoryCacheStore.h"
 #include "../SessionHarness.h"
+#include "BlockRereader.h"
 #include "RunTasks.h"
 #include "cache/CacheIdentity.h"
 #include "cache/Journal.h"
@@ -343,6 +344,31 @@ TEST_CASE("Cache: a file across midnight makes a block for each date") {
   CHECK(journal.records[0].date == "11-29");
   CHECK(journal.records[1].date == "11-30");
   CHECK(journal.records[0].lineCount == 7U);  // the marker stays with it
+}
+
+TEST_CASE(
+    "Cache: a block is read again without its messages if none is needed") {
+  MemoryFileSystem files;
+  files.add("log", makeLog("log", 30U).content);
+  MemoryCacheStore caches;
+  ManualExecutor executor;
+  SessionHarness harness(files, executor, &caches);
+  load(harness, {"log"});
+  const JournalRead journal =
+      journalOf(caches.content("log", ports::CACHE_FILE_JOURNAL));
+  REQUIRE_FALSE(journal.records.empty());
+  auto block = std::make_shared<LayeredBlock>();
+  block->position.fileIndex = 0U;
+  block->packed = std::make_shared<const BlockRecord>(journal.records[0]);
+  auto folders = std::make_shared<CacheFolders>(1U);
+  (*folders)[0] = caches.open("log", caches.identities("log").front());
+  BlockRereader reader(files, {"log"}, folders);
+  std::vector<std::byte> bytes;
+
+  REQUIRE(reader.read(*block, DECODE_COLUMNS, bytes).has_value());
+  CHECK(bytes.size() == BlockCodec::bytesFor(*block->packed, DECODE_COLUMNS));
+  REQUIRE(reader.read(*block, DECODE_ALL, bytes).has_value());
+  CHECK(bytes.size() == block->packed->packBytes());
 }
 
 }  // namespace

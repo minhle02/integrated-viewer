@@ -208,7 +208,10 @@ ports::TaskPriority RecheckReadTask::priority() const {
 }
 
 WorkerResult RecheckReadTask::work() {
-  auto read = m_reader->read(*m_block, m_buffer.bytes);
+  // The same part as RecheckTask decodes, from the same layers.
+  const DecodePart part = BlockProcessor::partFor(
+      *m_layers, LayeredBlocks::firstStale(*m_block, *m_layers));
+  auto read = m_reader->read(*m_block, part, m_buffer.bytes);
   if (!read) {
     return RecheckReadFailed{owner(),
                              std::move(m_reader),

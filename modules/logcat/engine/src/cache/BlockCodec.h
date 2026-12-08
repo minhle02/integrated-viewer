@@ -61,8 +61,12 @@ class BlockCodec {
       std::span<const LogLine> i_lines, std::span<const uint32_t> i_lengths,
       uint64_t i_sourceOffset);
 
-  // i_frames are the block's bytes in the pack, as i_record says. Fails if
-  // they are not a block.
+  // How many of the block's bytes in the pack decoding this part needs: the
+  // frames from its start up to the last one used.
+  static uint64_t bytesFor(const BlockRecord& i_record, DecodePart i_part);
+
+  // i_frames are the block's bytes in the pack, as i_record says, or only as
+  // many as bytesFor says for the part. Fails if they are not a block.
   std::expected<void, base::Error> decode(std::span<const std::byte> i_frames,
                                           const BlockRecord& i_record,
                                           DecodePart i_part,
