@@ -216,9 +216,10 @@ classDiagram
 
 | Type | Role |
 |---|---|
-| `VirtualFileSystem` (new, `modules/host`) | The files a host serves by name, each with its path on disk, its identity, and whether it is complete or failed. `identity` gives the host's string at once. `open` calls `onOpen` with the name, then waits on a condition variable until the file is complete, failed or removed, or the timeout if the host set one. Complete, it opens the file on disk with `StdFileSystem`. Any thread may call it. |
-| `HostEngine` (new, `modules/host`) | An engine and its pool, through `LocalBridge`, behind bytes: `post` decodes and posts, and gives an encoded `RequestError` or nothing; `drain` encodes the waiting events as one `EventBatch`, or nothing if there are none. `onWake` is called on an engine thread. |
-| `ivlogcat` (new, `sdk/python`) | nanobind module: `VirtualFileSystem`, `Engine` (a `HostEngine`, with a `DiskCacheStore`), and the generated FlatBuffers Python code, for a host that wants to look into a request, such as at the names in `OpenFiles`. Callbacks into Python take the GIL; nothing else does. |
+| `VirtualFileSystem` (new, `modules/host`) | The files a host serves by name, each a `ServedFile { diskPath, identity }`, and whether it is complete or failed. `identity` gives the host's string at once. `open` of a file not complete calls `onOpen` with the name, then waits on a condition variable until the file is complete, failed or removed, the timeout if the host set one, or the engine's stop. A complete file is not told of, since the engine opens files again to read their rows. Complete, it opens the file on disk with `StdFileSystem`. Any thread may call it. A name names one file for all the host's engines, since caches are kept by name: a host puts the ticket in it, as `T123/first.log`. |
+| `RootedCacheStore` (new, `modules/host`) | Keeps the caches of a name under a folder of the host's: those of `T123/first.log` as `DiskCacheStore` keeps those of `<root>/T123/first.log`. They are found by name, before the log is on disk. A name that leaves the folder gets no cache. |
+| `HostEngine` (new, `modules/host`) | An engine and its pool, through `LocalBridge`, behind bytes: `post` decodes and posts, and gives an encoded `RequestError` or nothing; `drain` encodes the waiting events as one `EventBatch`, or nothing if there are none. `onWake` is called on an engine thread. It opens the host's files with a stop token, which its destructor stops first, so that an engine that goes away while a log is waited for does not hang. |
+| `ivlogcat` (new, `sdk/python`) | nanobind module: `VirtualFileSystem`, `Engine(files, on_wake, cache_folder=None, threads=4)` (a `HostEngine`, with a `RootedCacheStore` over a `DiskCacheStore` when given a folder) with `post`, `drain` and `close`, and `ivlogcat.wire`, the classes of the generated FlatBuffers Python code, for a host that wants to look into a message. Callbacks into Python take the GIL, and so does letting go of a Python object on an engine thread; calls from Python let the GIL go while they may wait for an engine thread, and `close` does too. In the build folder the package is laid out with FlatBuffers' Python library of the same version; installed, that is a dependency. |
 
 A waiting `open` holds the pool thread of the load's one read. Rows of what is loaded, rechecks and other engines' work go on, on the other threads.
 
@@ -354,9 +355,9 @@ The work is in five steps. Each one builds, passes every test, and can be commit
 
 | File | Change |
 |---|---|
-| `modules/host/include/iv/host/VirtualFileSystem.h`, `HostEngine.h`, `src/…` (new) | §3.3 |
+| `modules/host/include/iv/host/VirtualFileSystem.h`, `RootedCacheStore.h`, `HostEngine.h`, `src/…` (new) | §3.3 |
 | `cmake/Dependencies.cmake` | nanobind (pinned), only when Python is found and `IV_BUILD_PYTHON` is on |
-| `sdk/python/` (new): `CMakeLists.txt`, `src/Module.cpp`, `ivlogcat/__init__.py`, `pyproject.toml`, `examples/host.py` | §3.3. The example serves a local `android-logs.zip` of `.tar.gz` logs over WebSocket, as §4.3 does: the names from the zip's directory, each log unpacked when it is opened, slowed down. Its logs are not encrypted |
+| `sdk/python/` (new): `CMakeLists.txt`, `src/Module.cpp`, `ivlogcat/__init__.py`, `pyproject.toml`, `examples/host.py` | §3.3. The example serves a local `android-logs.zip` of `.tar.gz` logs over WebSocket (the `websockets` package), as §4.3 does: the names from the zip's directory, each log unpacked when it is opened, slowed down. Binary messages are the engine's; text ones are its own API, as JSON: `{"ticket": name}` gets `{"names": [...]}`. Its logs are not encrypted |
 | `tests/host/VirtualFileSystemTest.cpp`, `HostEngineTest.cpp` (new), `sdk/python/tests/test_engine.py` (new) | §6.3 |
 
 ### Step D: the web app as a remote client

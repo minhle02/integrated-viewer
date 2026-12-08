@@ -1,0 +1,26 @@
+# ivlogcat, for a host's server: pip install ./sdk/python
+#
+# It builds with the CMake of the whole repository, and only its Python
+# targets. Its dependencies, FlatBuffers among them, are pinned there.
+[build-system]
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "ivlogcat"
+version = "0.1.0"
+description = "The IntegratedViewer logcat engine, for a host's server"
+requires-python = ">=3.9"
+# The Python library of the FlatBuffers version that makes the wire's code.
+dependencies = ["flatbuffers==25.12.19"]
+
+[tool.scikit-build]
+cmake.source-dir = "../.."
+cmake.build-type = "Release"
+build.targets = ["_ivlogcat", "ivlogcat_package"]
+install.components = ["python"]
+wheel.packages = []
+
+[tool.scikit-build.cmake.define]
+IV_BUILD_PYTHON = "ON"
+BUILD_TESTING = "OFF"

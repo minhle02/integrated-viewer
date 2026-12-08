@@ -117,6 +117,15 @@ iv_add_test(iv_logcat_engine_tests
 target_include_directories(iv_logcat_engine_tests
   PRIVATE ${PROJECT_SOURCE_DIR}/modules/logcat/engine/src)
 
+# The host's side of a remote engine: for a server, not the browser.
+if(NOT EMSCRIPTEN)
+  iv_add_test(iv_host_tests
+    SOURCES
+      host/HostEngineTest.cpp
+      host/VirtualFileSystemTest.cpp
+    DEPS iv_host)
+endif()
+
 # Across modules: the engine on its own thread, with the real platform.
 iv_add_test(iv_integration_tests
   SOURCES

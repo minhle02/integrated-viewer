@@ -1,0 +1,55 @@
+"""ivlogcat: the IntegratedViewer logcat engine, for a host's server.
+
+A host serves logs to viewers in the browser. It keeps one Engine per
+connected viewer, and passes bytes between the two: what the viewer sends goes
+to Engine.post, and what Engine.drain gives goes to the viewer. How the bytes
+travel, and who may connect, is the host's to choose.
+
+The engine reads the host's logs through a VirtualFileSystem. The host adds
+each log by name with an identity, before it has the log, then completes it
+once it is whole on disk. The engine asks for an identity at once, to find the
+log's cache, and opens a log only when its cache does not hold all of it:
+opening waits until the host completes the log, and on_open tells the host
+that one is wanted.
+
+    files = ivlogcat.VirtualFileSystem()
+    files.on_open(lambda name: start_getting(name))
+    files.add("T123/first.log", "/data/T123/first.log", identity="T123:9f3c:52114")
+    engine = ivlogcat.Engine(files, on_wake=wake, cache_folder="/data/caches")
+
+on_open and on_wake are called on the engine's own threads, and must not
+block for long: hand the work to the host's own loop. Engine.close stops the
+engine; a log it waits for is given up.
+
+The messages are FlatBuffers of the schema logcat.fbs. ivlogcat.wire holds
+the classes of its Python code, for a host that wants to look into them:
+
+    message = ivlogcat.wire.Message.GetRootAs(data)
+    if message.BodyType() == ivlogcat.wire.Body.RequestBody: ...
+
+A host that makes messages, rather than passing on the viewer's, uses the
+builder functions of the modules of iv.logcat.wire.fb, such as
+OpenFiles.Start, with a flatbuffers.Builder, and ends each with the file
+identifier b"IVLC".
+"""
+
+import importlib
+import pkgutil
+import types
+
+import iv.logcat.wire.fb
+from ivlogcat._ivlogcat import Engine, VirtualFileSystem
+
+
+def _classes_of(package):
+    """Each class of the schema, from the module of the same name."""
+    classes = types.SimpleNamespace()
+    for module in pkgutil.iter_modules(package.__path__):
+        loaded = importlib.import_module(f"{package.__name__}.{module.name}")
+        setattr(classes, module.name, getattr(loaded, module.name))
+    return classes
+
+
+wire = _classes_of(iv.logcat.wire.fb)
+
+__all__ = ["Engine", "VirtualFileSystem", "wire"]
