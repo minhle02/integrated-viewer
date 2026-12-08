@@ -158,6 +158,10 @@ constexpr float ROW_HEIGHT = 20.0F;
 constexpr float CONTROL_HEIGHT = 24.0F;
 constexpr float STATUS_BAR_HEIGHT = 22.0F;
 constexpr float TOOLBAR_HEIGHT = 40.0F;
+// Between the rows of a toolbar of more than one.
+constexpr float TOOLBAR_ROW_GAP = 4.0F;
+// From the top of a row to the top of the next.
+constexpr float TOOLBAR_ROW_STEP = CONTROL_HEIGHT + TOOLBAR_ROW_GAP;
 constexpr float TABLE_HEADER_HEIGHT = 24.0F;
 constexpr float SCROLLBAR_WIDTH = 12.0F;
 // A scrollbar's thumb is never shorter, so that it can still be grabbed.

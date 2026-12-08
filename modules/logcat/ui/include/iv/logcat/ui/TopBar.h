@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -16,12 +17,6 @@
 
 namespace iv::logcat {
 
-enum TopTab : uint8_t {
-  TOP_TAB_QUICK = 0,
-  TOP_TAB_SEARCH,
-  TOP_TAB_MAX,
-};
-
 // The theme the user chose. It is not remembered between runs.
 enum ThemeChoice : uint8_t {
   THEME_CHOICE_SYSTEM = 0,
@@ -31,8 +26,9 @@ enum ThemeChoice : uint8_t {
 };
 
 struct TopBarMemory {
-  TopTab tab = TOP_TAB_QUICK;
   ThemeChoice theme = THEME_CHOICE_SYSTEM;
+  // Which look, of those the theme drop-down lists. For now there is one.
+  size_t themeName = 0U;
   // Whether each quick field matches case, while it is empty.
   std::array<bool, 4> matchCase = {};
   // When a quick field was last typed in, until that has been applied.
@@ -58,8 +54,9 @@ struct TopBarOutput {
   mvu::Dispatch<StreamMsg> stream;
 };
 
-// The bar across the top: opening files, the device and its stream, the level
-// buttons, the quick filter or the search, and the theme.
+// The bar across the top, in two rows and four groups: opening files; the device
+// and its stream; the quick filter with the level buttons, and the search; and
+// the theme.
 class TopBar {
  public:
   // The seconds after which it needs a frame, if it is waiting for typing to

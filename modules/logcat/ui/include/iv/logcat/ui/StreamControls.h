@@ -14,8 +14,8 @@ struct StreamControlsInput {
   bool following = false;
 };
 
-// On the top bar's line: the device, Start, Stop or Retry, and pausing the
-// view.
+// In a group of the top bar, in two rows: the device on the first, and under it
+// Start, Stop or Retry, and pausing the view.
 class StreamControls {
  public:
   static void draw(const StreamControlsInput& i_input, const ui::Look& i_look,

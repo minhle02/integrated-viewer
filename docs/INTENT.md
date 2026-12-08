@@ -85,9 +85,9 @@ The filter list and the quick filter are two layers, which a line passes one aft
 
 ### 5.3 Search
 
-- The top bar has two tabs, **Quick filter** and **Search**.
+- The top bar has two rows in four groups, side by side: **Open files**; the device (the chooser, and under it Start or Stop, and pause); the **quick filter** with the seven level buttons on the first row and the **search** under it; and the theme (System, Dark or Light, and under it a drop-down of looks, which holds only Default for now). Both the quick filter and the search are always there.
 - Search lists the matching lines separately. Pressing a result jumps to that line in the log.
-- **Ctrl+F** (⌘F on macOS) goes to the search: it shows the Search tab, puts the keyboard in the search field and selects what is in it.
+- **Ctrl+F** (⌘F on macOS) goes to the search field, which is always on the second row: it takes the keyboard and selects what is in it.
 - The **Re** button next to the search field says whether the search is a regular expression. It is off at the start, and then what is typed is searched as it is, every punctuation mark of it meaning just itself. With it on, the text is a regular expression. Pressing the button searches nothing: Enter does, as for the case button.
 - A search is one pattern (RE2 syntax), case-sensitive or not, matched against the row as shown: its time, PID, TID, level, tag and message joined by one space, with no `:` and no padding. The line number is not part of it. A line that is not logcat is its text.
 - The matched text is highlighted, which is the UI's job.

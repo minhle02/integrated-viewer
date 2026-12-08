@@ -233,9 +233,6 @@ int32_t run(const Options& i_options) {
   if (i_options.filterDialog) {
     logcat::FilterDialog::openNew(memory.filterDialog);
   }
-  if (i_options.search) {
-    memory.top.tab = logcat::TOP_TAB_SEARCH;
-  }
   if (!i_options.files.empty()) {
     runtime.dispatch(logcat::ToFiles{logcat::FilesChosen{i_options.files}});
     if (!i_options.order) {

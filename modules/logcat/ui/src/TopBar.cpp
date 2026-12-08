@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -13,6 +14,7 @@
 #include "iv/logcat/ui/Format.h"
 #include "iv/logcat/ui/StreamControls.h"
 #include "iv/ui/Button.h"
+#include "iv/ui/Dropdown.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/TextField.h"
@@ -33,8 +35,18 @@ constexpr float NARROWEST_TAG = 96.0F;
 constexpr float WANTED_MESSAGE = 160.0F;
 constexpr float NARROWEST_MESSAGE = 100.0F;
 constexpr float CASE_WIDTH = 30.0F;
-// The three themes side by side.
-constexpr float THEMES_WIDTH = 114.0F;
+// The group of the theme: the three modes side by side take 114, and the
+// drop-down under them is a little wider.
+constexpr float THEME_GROUP_WIDTH = 140.0F;
+// The seven level buttons, as wide as ToggleButton makes them, and the space
+// between them.
+constexpr float LEVEL_WIDTH = 28.0F;
+constexpr float LEVELS_WIDTH =
+    LEVEL_WIDTH * 7.0F + ui::SPACING_2 * 6.0F;
+
+// The looks the user can choose from. Dark and light are chosen apart.
+constexpr std::array<ui::DropdownOption, 1> THEME_NAMES = {
+    ui::DropdownOption{.label = "Default"}};
 
 constexpr std::array<const char*, 4> NAMES = {"PID", "TID", "Tag", "Message"};
 constexpr std::array<std::optional<TextMatch> Predicate::*, 4> MEMBERS = {
@@ -191,7 +203,7 @@ void searchField(const float i_room, const TopBarInput& i_input,
   }
 }
 
-// Ctrl+F, which is ⌘F on macOS, goes to the search field.
+// Ctrl+F, which is ⌘F on macOS, goes to the search field, which is always there.
 void searchKey(TopBarMemory& o_memory) {
   // On macOS Dear ImGui reports ⌘ as Ctrl.
   if (!ImGui::GetIO().KeyCtrl || !ImGui::IsKeyPressed(ImGuiKey_F, false)) {
@@ -202,8 +214,50 @@ void searchKey(TopBarMemory& o_memory) {
                                  ImGuiPopupFlags_AnyPopupLevel)) {
     return;
   }
-  o_memory.tab = TOP_TAB_SEARCH;
   o_memory.focusSearch = true;
+}
+
+// The theme: the choice of the mode in the first row, and under it the look.
+void themeGroup(const ui::Look& i_look, TopBarMemory& o_memory) {
+  ImGui::BeginGroup();
+  const ImVec2 start = ImGui::GetCursorScreenPos();
+  constexpr std::array<std::string_view, THEME_CHOICE_MAX> MODES = {
+      ui::ICON_MONITOR, ui::ICON_MOON, ui::ICON_SUN};
+  if (const auto mode = ui::SegmentedControl::draw(
+          {.id = "theme", .labels = MODES, .chosen = o_memory.theme},
+          i_look)) {
+    o_memory.theme = static_cast<ThemeChoice>(*mode);
+  }
+  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  const std::string label =
+      std::format("Theme: {}", THEME_NAMES.at(o_memory.themeName).label);
+  if (const auto picked = ui::Dropdown::draw(
+          {.id = "theme-name",
+           .label = label,
+           .options = THEME_NAMES,
+           .chosen = o_memory.themeName,
+           .width = THEME_GROUP_WIDTH,
+           .listWidth = THEME_GROUP_WIDTH},
+          i_look)) {
+    o_memory.themeName = *picked;
+  }
+  ImGui::EndGroup();
+}
+
+// The quick filter and the levels in the first row, and the search under them.
+// Both rows are i_room wide.
+void filterGroup(const float i_room, const TopBarInput& i_input,
+                 const ui::Look& i_look, TopBarMemory& o_memory,
+                 const TopBarOutput& i_output) {
+  ImGui::BeginGroup();
+  const ImVec2 start = ImGui::GetCursorScreenPos();
+  quickFields(i_room - LEVELS_WIDTH - ui::SPACING_8, i_input, i_look, o_memory,
+              i_output);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  levels(i_input.filters, i_look, i_output.filters);
+  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  searchField(i_room, i_input, i_look, o_memory, i_output);
+  ImGui::EndGroup();
 }
 
 }  // namespace
@@ -212,47 +266,35 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
                                    const ui::Look& i_look,
                                    TopBarMemory& o_memory,
                                    const TopBarOutput& i_output) {
+  constexpr uint32_t ROWS = 2U;
   searchKey(o_memory);
-  ui::Toolbar::begin("top", i_look);
+  ui::Toolbar::begin("top", i_look, ROWS);
+
+  ImGui::BeginGroup();
   if (ui::Button::draw(
           {.id = "open", .icon = ui::ICON_FOLDER_OPEN, .label = "Open files"},
           i_look)) {
     i_output.files.send(FilesBrowsePressed{});
   }
+  ImGui::EndGroup();
+
   if (i_input.offersDevices) {
-    ImGui::SameLine(0.0F, ui::SPACING_8);
+    ui::Toolbar::divider(i_look, ROWS);
+    ImGui::BeginGroup();
     StreamControls::draw({i_input.stream, i_input.following}, i_look,
                          i_output.stream);
-  }
-  ui::Toolbar::divider(i_look);
-  levels(i_input.filters, i_look, i_output.filters);
-  ui::Toolbar::divider(i_look);
-
-  constexpr std::array<std::string_view, TOP_TAB_MAX> TABS = {"Quick filter",
-                                                              "Search"};
-  if (const auto tab = ui::SegmentedControl::draw(
-          {.id = "tabs", .labels = TABS, .chosen = o_memory.tab}, i_look)) {
-    o_memory.tab = static_cast<TopTab>(*tab);
-  }
-  ImGui::SameLine(0.0F, ui::SPACING_8);
-  const float room =
-      ImGui::GetContentRegionAvail().x - THEMES_WIDTH - ui::SPACING_8 * 2.0F;
-  const float end = ImGui::GetCursorScreenPos().x + room + ui::SPACING_8;
-  const float top = ImGui::GetCursorScreenPos().y;
-  if (o_memory.tab == TOP_TAB_QUICK) {
-    quickFields(room, i_input, i_look, o_memory, i_output);
-  } else {
-    searchField(room, i_input, i_look, o_memory, i_output);
+    ImGui::EndGroup();
   }
 
-  ImGui::SetCursorScreenPos(ImVec2(end, top));
-  constexpr std::array<std::string_view, THEME_CHOICE_MAX> THEMES = {
-      ui::ICON_MONITOR, ui::ICON_MOON, ui::ICON_SUN};
-  if (const auto theme = ui::SegmentedControl::draw(
-          {.id = "theme", .labels = THEMES, .chosen = o_memory.theme},
-          i_look)) {
-    o_memory.theme = static_cast<ThemeChoice>(*theme);
-  }
+  ui::Toolbar::divider(i_look, ROWS);
+  // The filters take what the others leave: the divider, the theme and the
+  // space at the right end.
+  const float room = ImGui::GetContentRegionAvail().x - THEME_GROUP_WIDTH -
+                     ui::SPACING_12 * 2.0F - 1.0F - ui::SPACING_8;
+  filterGroup(room, i_input, i_look, o_memory, i_output);
+
+  ui::Toolbar::divider(i_look, ROWS);
+  themeGroup(i_look, o_memory);
   ui::Toolbar::end();
 
   if (!o_memory.typedAt) {

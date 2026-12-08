@@ -1457,13 +1457,13 @@ modules/logcat/engine/
 | `stream/` | the devices, starting and stopping a stream, and following how it goes | exists |
 | **`modules/logcat/ui`** | ImGui views | |
 | `AppView` | lays out the window and keeps what is on screen only | exists |
-| `TopBar` | opening files, level buttons, the quick filter and search tabs, the theme | exists |
+| `TopBar` | two rows in four groups: opening files; the device; the quick filter with the level buttons, and the search; the theme | exists |
 | `LogView`, `SearchPanel`, `DetailPanel` | the log, the search results and the selected line | exists |
 | `FilterPanel`, `FilterDialog`, `FilesPanel` | the filters, editing one, the files and their order | exists |
 | `BookmarkPanel`, `RowMenu` | the bookmarks, and the right-click menu of a list of rows | exists |
 | `StatusLine` | what is open, how far it has got and what was copied | exists |
 | `RowTable`, `RowSource`, `Highlighter`, `Format` | a list of rows as a table, what to mark in it, and wording | exists |
-| `StreamControls`, `StreamPanel` | the device, Start, Stop and pause on the top bar, and the stream's file | exists |
+| `StreamControls`, `StreamPanel` | the device, Start, Stop and pause in the top bar's second group, and the stream's file | exists |
 
 ### 8.4 Apps and tests
 

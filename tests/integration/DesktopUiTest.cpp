@@ -46,31 +46,34 @@ struct Point {
   float y = 0.0F;
 };
 
-// The top bar.
+// The top bar, in two rows and four groups: Open files; the chooser of the
+// device with Start or Stop or Retry and pausing under it; the quick filter
+// with the levels, and the search under it; and the theme.
 constexpr Point OPEN_FILES{56.0F, 20.0F};
-// With devices offered: the chooser, its second line, Start or Stop or Retry,
-// and pausing the view.
-constexpr Point DEVICE{192.0F, 20.0F};
-constexpr Point SECOND_DEVICE{192.0F, 74.0F};
-constexpr Point STREAM_ACTION{315.0F, 20.0F};
-constexpr Point PAUSE{374.0F, 20.0F};
-constexpr Point LEVEL_W{233.0F, 20.0F};
-constexpr Point SEARCH_TAB{486.0F, 20.0F};
-constexpr Point TAG_FIELD{832.0F, 20.0F};
-constexpr Point MESSAGE_FIELD{1118.0F, 20.0F};
-constexpr Point SEARCH_FIELD{892.0F, 20.0F};
+// With devices offered: the chooser, its second item in the list, and the
+// second row.
+constexpr Point DEVICE{209.0F, 20.0F};
+constexpr Point SECOND_DEVICE{209.0F, 74.0F};
+constexpr Point STREAM_ACTION{165.0F, 48.0F};
+constexpr Point PAUSE{224.0F, 48.0F};
+// Of the group of the filters, without devices offered, which is how most of
+// the tests start: it begins at the left, and its right end stays where it is.
+constexpr Point LEVEL_W{1161.0F, 20.0F};
+constexpr Point TAG_FIELD{429.0F, 20.0F};
+constexpr Point MESSAGE_FIELD{782.0F, 20.0F};
+constexpr Point SEARCH_FIELD{760.0F, 48.0F};
 // The "Re" button, after the field and the case button.
-constexpr Point REGEX_BUTTON{1294.0F, 20.0F};
-// The filter panel, under the tab bar of the side panel.
-constexpr Point ADD_FILTER{111.0F, 88.0F};
-constexpr Point APPLY_LIST{159.0F, 88.0F};
-constexpr Point FIRST_CHECKBOX{15.0F, 116.0F};
-constexpr Point SECOND_ROW_REMOVE{249.0F, 140.0F};
+constexpr Point REGEX_BUTTON{1250.0F, 48.0F};
+// The filter panel, under the top bar and the tab bar of the side panel.
+constexpr Point ADD_FILTER{111.0F, 120.0F};
+constexpr Point APPLY_LIST{159.0F, 120.0F};
+constexpr Point FIRST_CHECKBOX{15.0F, 148.0F};
+constexpr Point SECOND_ROW_REMOVE{249.0F, 172.0F};
 // The filter dialog.
 constexpr Point DIALOG_NEGATIVE{678.0F, 370.0F};
 constexpr Point DIALOG_TAG{739.0F, 530.0F};
 // The tables: the first row of the log, and of the search results.
-constexpr Point FIRST_ROW{600.0F, 74.0F};
+constexpr Point FIRST_ROW{600.0F, 106.0F};
 constexpr float ROW = 20.0F;
 constexpr Point FIRST_RESULT{536.0F, 696.0F};
 // The bookmark panel, and its first row.
@@ -417,7 +420,6 @@ TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {
   Viewer viewer;
   REQUIRE(viewer.open(log));
 
-  viewer.click(SEARCH_TAB);
   viewer.click(REGEX_BUTTON);  // the pattern is a regular expression
   viewer.click(SEARCH_FIELD);
   viewer.type("line 4[0-9][0-9]$");
@@ -444,7 +446,7 @@ TEST_CASE("UI: Ctrl+F goes to the search, which takes what is typed as it is") {
   Viewer viewer;
   REQUIRE(viewer.open(log));
 
-  // From the quick filter, with no click: the search field takes the keys.
+  // With no click: the search field takes the keys.
   viewer.find();
   viewer.type("line 4$");
   REQUIRE(viewer.state().search.entered.pattern == "line 4$");
@@ -538,7 +540,6 @@ TEST_CASE("UI: a search result is bookmarked by its menu") {
   const Log log;
   Viewer viewer;
   REQUIRE(viewer.open(log));
-  viewer.click(SEARCH_TAB);
   viewer.click(REGEX_BUTTON);  // the pattern is a regular expression
   viewer.click(SEARCH_FIELD);
   viewer.type("line 4[0-9][0-9]$");
@@ -573,7 +574,6 @@ TEST_CASE("UI: once settled, nothing asks to be drawn again") {
   REQUIRE(viewer.wakesWhileIdle() == 0U);
 
   // Search results, and a jump from one.
-  viewer.click(SEARCH_TAB);
   viewer.click(REGEX_BUTTON);  // the pattern is a regular expression
   viewer.click(SEARCH_FIELD);
   viewer.type("line 4[0-9][0-9]$");
