@@ -15,8 +15,10 @@
 #include "iv/logcat/ui/AppView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserFilePicker.h"
+#include "iv/platform/BrowserRemote.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
+#include "iv/platform/RemoteFilePicker.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
@@ -49,6 +51,10 @@ class WebApp {
   apps::FontFiles m_fontFiles;  // the window reads from them
   std::unique_ptr<ui::Window> m_window;
   ui::FontSet m_fonts;
+  // With a page that offers a remote engine, its connection and its files.
+  // Then the engine is that one, and there are no devices.
+  std::unique_ptr<platform::BrowserRemote> m_remote;
+  std::unique_ptr<platform::RemoteFilePicker> m_remotePicker;
   std::unique_ptr<platform::PickedFiles> m_picked;
   std::unique_ptr<platform::BrowserFilePicker> m_picker;
   std::unique_ptr<ports::FileSystem> m_files;

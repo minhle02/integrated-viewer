@@ -1,7 +1,11 @@
 // The app on its runtime, with the real engine, threads and files: what the
-// desktop app will wire, without a window.
+// desktop app will wire, without a window. Natively, each test also runs with
+// the engine at the other end of a connection, as the web app reaches a host's:
+// everything it checks must hold through the wire too.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -31,8 +35,30 @@
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 
+#ifdef IV_TEST_REMOTE
+#include "RemoteRig.h"
+#endif
+
 namespace iv::logcat {
 namespace {
+
+// Where the app's engine runs.
+enum EngineKind : uint8_t {
+  ENGINE_KIND_LOCAL = 0,  // in this process, through LocalBridge
+  ENGINE_KIND_REMOTE,     // a host's, through RpcBridge and the wire
+};
+
+// The kinds this build can run.
+std::vector<EngineKind> engineKinds() {
+#ifdef IV_TEST_REMOTE
+  return {ENGINE_KIND_LOCAL, ENGINE_KIND_REMOTE};
+#else
+  return {ENGINE_KIND_LOCAL};
+#endif
+}
+
+// Each test runs once for each kind.
+#define IV_EACH_ENGINE_KIND GENERATE(from_range(engineKinds()))
 
 // A user who chooses these files at once.
 class Chooser final : public Host {
@@ -53,11 +79,14 @@ class Chooser final : public Host {
 
 class Viewer {
  public:
-  Viewer() = default;
+  explicit Viewer(const EngineKind i_kind) : m_engine(makeEngine(i_kind)) {}
   Viewer(const Viewer&) = delete;
   Viewer& operator=(const Viewer&) = delete;
   ~Viewer() {
     m_engine.reset();
+#ifdef IV_TEST_REMOTE
+    m_remote.reset();
+#endif
     m_pool.shutdown();
   }
 
@@ -67,6 +96,11 @@ class Viewer {
   }
 
   void open(std::vector<std::filesystem::path> i_paths) {
+#ifdef IV_TEST_REMOTE
+    if (m_remote) {
+      m_remote->serve(i_paths);
+    }
+#endif
     m_chooser.willChoose(std::move(i_paths));
     send(FilesBrowsePressed{});
     send(FilesOpenPressed{});
@@ -112,11 +146,27 @@ class Viewer {
   const std::string& clipboard() const { return m_chooser.clipboard(); }
 
  private:
+  std::shared_ptr<Engine> makeEngine(const EngineKind i_kind) {
+    const auto wake = [this] { m_wake.release(); };
+#ifdef IV_TEST_REMOTE
+    if (i_kind == ENGINE_KIND_REMOTE) {
+      m_remote = std::make_shared<RemoteRig>(wake);
+      // The engine keeps the rig alive, and goes with it.
+      return {m_remote, &m_remote->engine()};
+    }
+#endif
+    static_cast<void>(i_kind);
+    return bridge::LocalBridge::connect(Ports{m_files, m_pool},
+                                        EngineSettings{}, wake);
+  }
+
   std::counting_semaphore<> m_wake{0};
   platform::StdFileSystem m_files;
   platform::ThreadPool m_pool{4U};
-  std::unique_ptr<Engine> m_engine = bridge::LocalBridge::connect(
-      Ports{m_files, m_pool}, EngineSettings{}, [this] { m_wake.release(); });
+#ifdef IV_TEST_REMOTE
+  std::shared_ptr<RemoteRig> m_remote;
+#endif
+  std::shared_ptr<Engine> m_engine;
   Chooser m_chooser;
   LogcatEffects m_effects{*m_engine, m_chooser};
   EngineSource m_source{*m_engine};
@@ -137,7 +187,7 @@ LoadProgress progressOf(const FilesState& i_state) {
 }
 
 TEST_CASE("App: files are chosen, opened and loaded") {
-  Viewer viewer;
+  Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({sample(), sample()});
   REQUIRE(viewer.waitForLoad());
   const FilesState& files = viewer.state().files;
@@ -149,7 +199,7 @@ TEST_CASE("App: files are chosen, opened and loaded") {
 }
 
 TEST_CASE("App: files opened one load after another stay in step") {
-  Viewer viewer;
+  Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({sample()});
   viewer.open({sample(), sample()});
   viewer.send(FilesClosePressed{});
@@ -202,7 +252,7 @@ bool holds(const RowListState& i_state, const uint64_t i_first,
 
 TEST_CASE("App: the rows in view are fetched, wherever the log is scrolled") {
   const NumberedLog log(20'000U);
-  Viewer viewer;
+  Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({log.path()});
   REQUIRE(viewer.waitForLoad());
   REQUIRE(viewer.state().log.rows.rowCount == 20'000U);
@@ -239,7 +289,7 @@ FilterAdded hiding(const std::string& i_tag) {
 
 TEST_CASE("App: new filters keep the line that was at the top") {
   const NumberedLog log(20'000U);
-  Viewer viewer;
+  Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({log.path()});
   REQUIRE(viewer.waitForLoad());
   viewer.send(RowsReported{{{5001U, 0.0}, false}, {5001U, 40U}, {}});
@@ -264,7 +314,7 @@ TEST_CASE("App: new filters keep the line that was at the top") {
 
 TEST_CASE("App: a filter the engine refuses is said which, and harms nothing") {
   const NumberedLog log(100U);
-  Viewer viewer;
+  Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({log.path()});
   REQUIRE(viewer.waitForLoad());
   viewer.send(hiding("("));
@@ -289,7 +339,7 @@ bool searchFor(Viewer& i_viewer, const std::string& i_pattern) {
 
 TEST_CASE("App: a search lists its lines, and a pressed one is shown") {
   const NumberedLog log(20'000U);
-  Viewer viewer;
+  Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({log.path()});
   REQUIRE(viewer.waitForLoad());
   REQUIRE(searchFor(viewer, "line 150[0-9][0-9]$"));
@@ -347,7 +397,7 @@ std::string written(const Lines& i_lines) {
 
 TEST_CASE("App: a selection is copied, also lines that were never shown") {
   const NumberedLog log(20'000U);
-  Viewer viewer;
+  Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({log.path()});
   REQUIRE(viewer.waitForLoad());
   viewer.send(RowsReported{{{0U, 0.0}, false}, {0U, 40U}, {}});

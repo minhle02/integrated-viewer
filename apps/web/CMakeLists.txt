@@ -2,6 +2,7 @@ add_executable(iv_web Main.cpp Provider.cpp WebApp.cpp WebHost.cpp)
 target_link_libraries(iv_web PRIVATE
   iv_apps_common
   iv_bridge_local
+  iv_bridge_rpc
   iv_device
   iv_logcat_ui
   iv_ui_window

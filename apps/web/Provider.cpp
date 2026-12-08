@@ -1,11 +1,15 @@
 #include "Provider.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <string>
 #include <thread>
 #include <utility>
 
 #include "iv/bridge/LocalBridge.h"
+#include "iv/bridge/RpcBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/BrowserFileSystem.h"
@@ -61,6 +65,29 @@ std::unique_ptr<logcat::Engine> Provider<logcat::Engine>::create(
   logcat::EngineSettings settings;
   settings.bufferCount = workerCount() + 1U;
   return bridge::LocalBridge::connect(i_ports, settings, std::move(i_wake));
+}
+
+std::unique_ptr<logcat::Engine> Provider<logcat::Engine>::create(
+    platform::BrowserRemote& i_remote, std::function<void()> i_wake) {
+  auto engine =
+      std::make_unique<bridge::RpcBridge>(i_remote, std::move(i_wake));
+  bridge::RpcBridge& bridge = *engine;
+  i_remote.listen(
+      [&bridge](const std::span<const std::byte> i_message) {
+        bridge.received(i_message);
+      },
+      [&bridge](const std::string& i_why) { bridge.closed(i_why); });
+  return engine;
+}
+
+std::unique_ptr<platform::BrowserRemote>
+Provider<platform::BrowserRemote>::create() {
+  return std::make_unique<platform::BrowserRemote>();
+}
+
+std::unique_ptr<platform::RemoteFilePicker>
+Provider<platform::RemoteFilePicker>::create() {
+  return std::make_unique<platform::RemoteFilePicker>();
 }
 
 std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {

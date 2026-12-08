@@ -38,12 +38,15 @@ if(EMSCRIPTEN)
     src/web/BrowserCall.cpp
     src/web/BrowserFilePicker.cpp
     src/web/BrowserFileSystem.cpp
+    src/web/BrowserRemote.cpp
     src/web/BrowserTransport.cpp
     src/web/OpfsCacheStore.cpp
     src/web/OpfsTempFileStore.cpp
-    src/web/PickedFiles.cpp)
+    src/web/PickedFiles.cpp
+    src/web/RemoteFilePicker.cpp)
   iv_add_js_library(iv_platform src/web/BrowserAdb.js)
   iv_add_js_library(iv_platform src/web/BrowserCall.js)
   iv_add_js_library(iv_platform src/web/BrowserFiles.js)
   iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
+  iv_add_js_library(iv_platform src/web/BrowserRemote.js)
 endif()

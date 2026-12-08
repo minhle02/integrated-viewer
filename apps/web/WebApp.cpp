@@ -71,11 +71,16 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
     : m_fontFiles(std::move(i_fontFiles)),
       m_window(std::move(i_window)),
       m_fonts(i_fonts),
+      // index.html has loaded the page's host.js, if it has one, before this.
+      m_remote(platform::BrowserRemote::isOffered()
+                   ? Provider<platform::BrowserRemote>::create()
+                   : nullptr),
+      m_remotePicker(m_remote ? Provider<platform::RemoteFilePicker>::create()
+                              : nullptr),
       m_picked(Provider<platform::PickedFiles>::create()),
       m_picker(Provider<platform::BrowserFilePicker>::create(*m_picked)),
       m_files(Provider<ports::FileSystem>::create(*m_picked)),
-      // index.html has loaded the page's host.js, if it has one, before this.
-      m_transport(platform::BrowserTransport::isOffered()
+      m_transport(!m_remote && platform::BrowserTransport::isOffered()
                       ? Provider<adb::Transport>::create()
                       : nullptr),
       m_devices(m_transport
@@ -85,11 +90,21 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                              : nullptr),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
-      m_engine(Provider<logcat::Engine>::create(
-          logcat::Ports{*m_files, *m_pool, m_devices.get(), m_captures.get(),
-                        m_caches.get()},
-          m_window->waker())),
-      m_host(*m_picker, *m_window),
+      m_engine(m_remote ? Provider<logcat::Engine>::create(*m_remote,
+                                                           m_window->waker())
+                        : Provider<logcat::Engine>::create(
+                              logcat::Ports{*m_files, *m_pool, m_devices.get(),
+                                            m_captures.get(), m_caches.get()},
+                              m_window->waker())),
+      m_host(
+          [this](platform::BrowserFilePicker::Done i_done) {
+            if (m_remotePicker) {
+              m_remotePicker->choose(std::move(i_done));
+            } else {
+              m_picker->choose(std::move(i_done));
+            }
+          },
+          *m_window),
       m_effects(*m_engine, m_host),
       m_source(*m_engine),
       m_runtime({}, m_effects, {m_source}, m_window->waker()),

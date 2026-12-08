@@ -58,12 +58,14 @@ endfunction()
 if(EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/web/BrowserFileSystemTest.cpp
+    platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserTransportTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
   iv_add_test_js_library(iv_platform_tests FakeAdbHost.js)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
+  iv_add_test_js_library(iv_platform_tests FakeRemote.js)
 endif()
 
 iv_add_test(iv_logcat_core_tests
@@ -89,6 +91,11 @@ iv_add_test(iv_logcat_wire_tests
   SOURCES
     logcat/wire/WireTest.cpp
   DEPS iv_logcat_wire)
+
+iv_add_test(iv_bridge_rpc_tests
+  SOURCES
+    bridge/RpcBridgeTest.cpp
+  DEPS iv_bridge_rpc)
 
 iv_add_test(iv_logcat_engine_tests
   SOURCES
@@ -135,6 +142,11 @@ iv_add_test(iv_integration_tests
   DEPS iv_logcat_app iv_bridge_local iv_platform)
 target_compile_definitions(iv_integration_tests
   PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+# Natively, the app's tests also run with an engine that a host runs.
+if(NOT EMSCRIPTEN)
+  target_link_libraries(iv_integration_tests PRIVATE iv_bridge_rpc iv_host)
+  target_compile_definitions(iv_integration_tests PRIVATE IV_TEST_REMOTE)
+endif()
 if(EMSCRIPTEN)
   target_sources(iv_integration_tests PRIVATE integration/web/WebStreamTest.cpp)
   target_link_libraries(iv_integration_tests PRIVATE iv_device)

@@ -229,10 +229,10 @@ The engine has no devices on a server: `StartStream` gets "streaming is not avai
 
 | Type | Role |
 |---|---|
-| `IvRemote` (JS, given by the page) | `{ send(bytes), onReceive(handler), onClose(handler), chooseFiles(): Promise<[name]> }`. The page's `host.js` sets `window.ivRemote`, as it sets the ADB host now. |
-| `platform::BrowserRemote` (new, web only) | A `ByteLink` over `IvRemote`, on the browser's main thread: hands received bytes to the `RpcBridge`. |
+| `IvRemote` (JS, given by the page; `apps/web/server/src/IvRemote.ts`) | `{ send(bytes), onReceive(handler), onClose(handler), chooseFiles(): Promise<[name]> }`. The page's `host.js` sets `window.ivRemote`, as it sets the ADB host now. Ours does when the page's address names a ticket, `?ticket=android-logs`, over a WebSocket to `/remote` on the page's own origin, which the dev server forwards to the example host (`remote.ts`). A link cannot point the viewer at another server. |
+| `platform::BrowserRemote` (new, web only) | A `ByteLink` over `IvRemote`, on the browser's main thread, where the app posts: hands received bytes to the `RpcBridge`. Its JS is proxied to the main thread when called from another, as in the tests. |
 | `platform::RemoteFilePicker` (new, web only) | Asks `IvRemote.chooseFiles` and gives the names as the files chosen, as `BrowserFilePicker` gives picked ones. |
-| `apps/web/Provider` | With `window.ivRemote`, the engine is an `RpcBridge` over `BrowserRemote`, and files are chosen with `RemoteFilePicker`. Without it, as now. |
+| `apps/web/Provider`, `WebApp`, `WebHost` | With `window.ivRemote`, the engine is an `RpcBridge` over `BrowserRemote`, files are chosen with `RemoteFilePicker`, and there are no devices: the host's engine streams from none. Without it, as now. `WebHost` takes a function that chooses files, so either picker serves. |
 
 ### 3.5 Prefetch
 
@@ -266,7 +266,7 @@ void RpcBridge::closed(std::string why) {
 }
 ```
 
-A request the engine refuses after a check that passed on the client cannot happen, as both run `RequestCheck`; if it does, `HostEngine::post` gives the error back and the host sends it as an `EngineError`.
+A request the engine refuses after a check that passed on the client cannot happen, as both run `RequestCheck`. If it does, as with a newer engine, `HostEngine::post` gives the `RequestError`'s bytes back, the host sends them as they are, and the bridge makes an `EngineError` of the newest load of them. The bridge counts loads as the engine does: one for each `OpenFiles`, `CloseSession` and `StartStream` it sends.
 
 ### 4.2 VirtualFileSystem's open
 
@@ -369,7 +369,7 @@ The work is in five steps. Each one builds, passes every test, and can be commit
 | `modules/platform/…/BrowserRemote.*`, `RemoteFilePicker.*`, `src/web/BrowserRemote.js` (new) | §3.4 |
 | `apps/web/Provider.*`, `WebApp.*`, `WebHost.*` | Remote when the page offers it |
 | `apps/web/server/src/remote.ts` (new) | An `IvRemote` over WebSocket, for the example host |
-| `tests/bridge/RpcBridgeTest.cpp` (new), `tests/integration/RemoteEngineTest.cpp` (new) | §6.4 |
+| `tests/bridge/RpcBridgeTest.cpp` (new), `tests/integration/AppEngineTest.cpp`, `RemoteRig.h` (new), `tests/platform/web/BrowserRemoteTest.cpp`, `FakeRemote.js` (new), `apps/web/server/src/remote.spec.ts` (new) | §6.4 |
 
 ### Step E: prefetch
 
@@ -412,7 +412,9 @@ Unit tests use fakes: `MemoryFileSystem`, `MemoryCacheStore`, `ManualExecutor`, 
 | Test | Checks |
 |---|---|
 | `RpcBridgeTest` | Requests are checked, encoded and sent; received batches are drained in order and wake the app; a closed link gives one `EngineError` and refuses further requests |
-| `RemoteEngineTest` | The app's session tests' main flows (load, filter, search, fetch, copy) through `RpcBridge` and a `LoopbackLink` give the same rows as through `LocalBridge` |
+| `AppEngineTest` | Natively, each of the app's flows (load, loads one after another, scroll and fetch, filter, refused filter, search, copy) runs twice: through `LocalBridge`, and through `RpcBridge` and a `RemoteRig`, whose link hands each message to a `HostEngine` in the process and drains it back. Every check holds both ways: the same rows, positions and copied text |
+| `BrowserRemoteTest` (web, under Node) | With a fake `window.ivRemote`: offered or not; messages sent and given back; a lost connection told; `RemoteFilePicker` gives the host's names, also not ASCII |
+| `remote.spec.ts` | The page's remote: messages wait for the socket; names come back to `chooseFiles`, or its error; a lost connection is told once, also to a handler set after |
 
 ### 6.5 Prefetch (step E)
 

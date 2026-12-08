@@ -1,12 +1,15 @@
 /**
  * This site's side of the viewer, built into `host.js`, which `index.html` loads
- * before the viewer starts. It sets `window.ivAdbHost`.
+ * before the viewer starts. It sets `window.ivAdbHost`, and `window.ivRemote`
+ * when the page's address names a ticket, as `?ticket=android-logs`: the logs
+ * are then the host's, and its engine reads them.
  *
  * The backend is reached on the page's own origin, under `/api`, so there is no
  * CORS and no mixed content: whatever serves the page forwards it. WebRTC is
  * tried first, and `?tunnel=websocket` in the page's address skips it.
  */
 import type {IvAdbHost} from './IvAdbHost';
+import {createRemote, remoteUrl, ticketOf} from './remote';
 import {AdbHost} from './tunnel/AdbHost';
 import {SessionManager, type SessionManagerConfig} from './tunnel/SessionManager';
 import {RTC_OFFER_PATH} from './tunnel/WebRtcTransport';
@@ -52,6 +55,13 @@ export function createAdbHost(
 
 // There is no window in the tests.
 if (typeof window !== 'undefined') {
+  const ticket = ticketOf(window.location.href);
+  if (ticket !== null) {
+    window.ivRemote ??= createRemote(
+      ticket,
+      new WebSocket(remoteUrl(window.location.href)),
+    );
+  }
   window.ivAdbHost ??= createAdbHost(
     window,
     () => new SessionManager(sessionConfig(window.location.href)),

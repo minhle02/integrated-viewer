@@ -12,8 +12,10 @@
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserFilePicker.h"
+#include "iv/platform/BrowserRemote.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
+#include "iv/platform/RemoteFilePicker.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
@@ -74,6 +76,25 @@ class Provider<logcat::Engine> {
  public:
   static std::unique_ptr<logcat::Engine> create(const logcat::Ports i_ports,
                                                 std::function<void()> i_wake);
+  // An engine that the page's host runs, reached through i_remote, which must
+  // outlive it.
+  static std::unique_ptr<logcat::Engine> create(
+      platform::BrowserRemote& i_remote, std::function<void()> i_wake);
+};
+
+// The page's connection to an engine that its host runs, through
+// window.ivRemote, if the page offers one.
+template <>
+class Provider<platform::BrowserRemote> {
+ public:
+  static std::unique_ptr<platform::BrowserRemote> create();
+};
+
+// The host's files of that engine, as window.ivRemote lists them.
+template <>
+class Provider<platform::RemoteFilePicker> {
+ public:
+  static std::unique_ptr<platform::RemoteFilePicker> create();
 };
 
 // The page's connections to an adb server, through window.ivAdbHost.

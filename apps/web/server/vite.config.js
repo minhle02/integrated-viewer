@@ -6,7 +6,8 @@
 //                        this app: the service worker has to add them
 //
 // Serving changes nothing in the folder. It forwards /api, WebSockets too, to
-// the backend, so that the page has one origin. The HTTPS certificate is made on
+// the backend, and /remote to the example host of the Python SDK, so that the
+// page has one origin. The HTTPS certificate is made on
 // the spot and signed by nobody, so the browser warns once. Browsers refuse
 // service workers under such a certificate, which is why the headers are sent
 // here.
@@ -14,6 +15,8 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 import {defineConfig} from 'vite';
 
 const BACKEND = 'http://127.0.0.1:7878';
+// The example host of the Python SDK, for a page opened with ?ticket=.
+const REMOTE_HOST = 'http://127.0.0.1:8765';
 
 export default defineConfig(({mode}) => {
   const plain = mode === 'plain';
@@ -32,7 +35,10 @@ export default defineConfig(({mode}) => {
       host: 'localhost',
       port: plain ? 8080 : 8443,
       strictPort: true,
-      proxy: {'/api': {target: BACKEND, ws: true, changeOrigin: true}},
+      proxy: {
+        '/api': {target: BACKEND, ws: true, changeOrigin: true},
+        '/remote': {target: REMOTE_HOST, ws: true, changeOrigin: true},
+      },
       headers: plain ? {} : {
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Embedder-Policy': 'require-corp',
