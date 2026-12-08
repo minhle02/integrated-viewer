@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "iv/logcat/app/Host.h"
+#include "iv/platform/BrowserDownload.h"
 #include "iv/ports/Executor.h"
 #include "iv/ports/TempFileStore.h"
 #include "iv/ui/Window.h"
@@ -23,16 +24,26 @@ class WebHost final : public logcat::Host {
   // i_window and i_pool must outlive this object, and what i_choose uses too.
   // i_captures is where streams are written, or null if none are, and
   // i_capturesFolder is the folder of its files in paths. The browser cannot
-  // list its folders, so this is the only one that can be browsed.
+  // list its folders, so this is the only one that can be browsed. i_saves is
+  // where the files to download are made, and i_download hands them over: logs
+  // can be saved where both are given, as a download.
   WebHost(Choose i_choose, ui::Window& i_window, ports::Executor& i_pool,
           ports::TempFileStore* i_captures,
-          std::filesystem::path i_capturesFolder);
+          std::filesystem::path i_capturesFolder,
+          ports::TempFileStore* i_saves, platform::BrowserDownload* i_download,
+          std::filesystem::path i_savesFolder);
 
   void chooseFiles(FilesDone i_done) override;
   void listFolder(const std::filesystem::path& i_folder,
                   ListDone i_done) override;
   void deleteCaptures(const std::vector<std::filesystem::path>& i_paths,
                       CapturesDone i_done) override;
+  bool canSave() const override;
+  void chooseSaveFile(const std::string& i_suggestedName,
+                      FileNamed i_done) override;
+  void saveFiles(const std::vector<std::filesystem::path>& i_sources,
+                 const std::filesystem::path& i_destination,
+                 Saved i_done) override;
   void setClipboard(const std::string& i_text) override;
 
  private:
@@ -41,6 +52,9 @@ class WebHost final : public logcat::Host {
   ports::Executor& m_pool;
   ports::TempFileStore* m_captures;
   std::filesystem::path m_capturesFolder;
+  ports::TempFileStore* m_saves;
+  platform::BrowserDownload* m_download;
+  std::filesystem::path m_savesFolder;
   std::function<void(std::function<void()>)> m_post;
 };
 

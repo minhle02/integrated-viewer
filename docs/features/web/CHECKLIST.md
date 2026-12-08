@@ -20,7 +20,10 @@ Keep the browser's console open: send what it prints if anything fails.
 | 4 | Scroll up or press pause, then press it again | the view freezes while the line count grows; then it follows again | |
 | 5 | Filter, search, bookmark and copy while streaming | they work as on files; new filters read the stream again from its start | |
 | 5a | Press Ctrl+F (⌘F on a Mac) with the page in focus | the search field (second row of the top bar) has the keyboard; the browser's own find bar does **not** open | |
-| 5c | Look at **Save** under Open files, and the save icon in the Explorer | both are off, and their tooltips say that saving is not available in the browser | |
+| 5c | Stream, then press **Save** under Open files | a file `logcat-….log` is downloaded, with every line so far; the status bar says "Saved … as …" | |
+| 5d | Tick two captures of past-streaming-data, press the Explorer's **Save** icon | one file `combined.log` is downloaded, with the two in the order of their names | |
+| 5e | Press **Save** with no stream running, and open the page with no devices | the button is off, with a tooltip that says why | |
+| 5f | Save in Chrome, Firefox and Safari; reload the page a day later | the file downloads in each; Safari is the one that may refuse a download that comes late; the files made for it (`temp-save`) are gone after a day | |
 | 5b | Search `a.b` with **Re** off, then on | off: found as typed; on: `.` matches any character | |
 | 6 | Press **Stop**, then **Start** | the lines stay after Stop; Start begins an empty log and a new file | |
 | 7 | Start and Stop 15 times in a row | it keeps working | |

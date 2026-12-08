@@ -120,7 +120,7 @@ The filter list and the quick filter are two layers, which a line passes one aft
 
 ### 5.6 Saving
 
-- **Save** writes all streamed logs to a file the user chooses. Filters do not change what is saved. The button is under **Open files** in the top bar, and is on only while a stream runs. The system's save dialog starts with the capture's name. Desktop only: in a browser it is off.
+- **Save** writes all streamed logs to a file the user chooses. Filters do not change what is saved. The button is under **Open files** in the top bar, and is on only while a stream runs. The system's save dialog starts with the capture's name. On desktop the system asks for the file. In a browser there is no dialog: the log is **downloaded**, to the browser's download folder, as a file named like the capture. Where a page has no devices, or talks to a host's engine, Save is off.
 - The **Explorer** has a **Save** button too, next to Open: it writes the content of all the ticked files into one file, in the order of their file names. It is on only when every ticked file is **past streaming data**, the logs the app captured itself; with any other file ticked it is off. The status bar says how it went.
 - **(assumed)** Saving while the stream runs covers what had arrived when Save was pressed.
 - A new stream, or opening files, does not warn: the earlier stream's file stays.

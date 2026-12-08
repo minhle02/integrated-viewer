@@ -1,5 +1,6 @@
 #include "WebApp.h"
 
+#include <chrono>
 #include <cstdint>
 #include <utility>
 
@@ -88,6 +89,8 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                     : nullptr),
       m_captures(m_transport ? Provider<ports::TempFileStore>::create()
                              : nullptr),
+      m_saves(m_captures ? Provider<ports::TempFileStore>::createSaves()
+                         : nullptr),
       m_files(Provider<platform::RoutedFileSystem>::create(*m_pickedFiles,
                                                            m_captures.get())),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
@@ -107,7 +110,8 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
             }
           },
           *m_window, *m_pool, m_captures.get(),
-          Provider<ports::TempFileStore>::folder()),
+          Provider<ports::TempFileStore>::folder(), m_saves.get(), &m_download,
+          Provider<ports::TempFileStore>::savesFolder()),
       m_effects(*m_engine, m_host),
       m_source(*m_engine),
       m_runtime({}, m_effects, {m_source}, m_window->waker()),
@@ -122,6 +126,13 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
   if (m_captures) {
     m_pool->post(std::make_unique<apps::PruneTask>(*m_captures));
   }
+  if (m_saves) {
+    // The files made for downloads cannot be removed as the browser takes them,
+    // as it is not known when it is done: they go at a later start.
+    m_pool->post(std::make_unique<apps::PruneTask>(*m_saves,
+                                                   std::chrono::hours{24}));
+  }
+  m_runtime.dispatch(logcat::ToSave{logcat::SaveAvailable{m_host.canSave()}});
   // The browser's caches last only while the app is open. Those of a run that
   // ended are removed now, as the page could not wait for that as it closed.
   m_pool->post(std::make_unique<ClearCachesTask>(*m_caches));

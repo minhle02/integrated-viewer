@@ -9,9 +9,6 @@
 namespace iv::apps {
 namespace {
 
-// How long a capture is kept after it was last written.
-constexpr std::chrono::hours KEPT{72};
-
 // fputs is used because it cannot throw. PruneTask::run() is noexcept, so
 // logging, which might itself throw, is swallowed rather than let escape.
 void report(const char* const i_message) {
@@ -26,8 +23,9 @@ void report(const char* const i_message) {
 
 }  // namespace
 
-PruneTask::PruneTask(ports::TempFileStore& i_captures)
-    : m_captures(i_captures) {}
+PruneTask::PruneTask(ports::TempFileStore& i_captures,
+                     const std::chrono::hours i_kept)
+    : m_captures(i_captures), m_kept(i_kept) {}
 
 ports::TaskPriority PruneTask::priority() const {
   return ports::TASK_PRIORITY_LOW;
@@ -36,7 +34,7 @@ ports::TaskPriority PruneTask::priority() const {
 void PruneTask::run() noexcept {
   try {
     const auto removed =
-        m_captures.removeOlderThan(std::chrono::system_clock::now() - KEPT);
+        m_captures.removeOlderThan(std::chrono::system_clock::now() - m_kept);
     if (!removed) {
       report(removed.error().message.c_str());
     }

@@ -1,6 +1,7 @@
 iv_add_module(iv_platform
   SOURCES
     src/AdbLocator.cpp
+    src/ConcatToTemp.cpp
     src/DiskTempFileStore.cpp
     src/EdgeIdentity.cpp
     src/RoutedFileSystem.cpp
@@ -42,6 +43,7 @@ endif()
 if(EMSCRIPTEN)
   target_sources(iv_platform PRIVATE
     src/web/BrowserCall.cpp
+    src/web/BrowserDownload.cpp
     src/web/BrowserFilePicker.cpp
     src/web/BrowserFileSystem.cpp
     src/web/BrowserRemote.cpp
@@ -52,6 +54,7 @@ if(EMSCRIPTEN)
     src/web/RemoteFilePicker.cpp)
   iv_add_js_library(iv_platform src/web/BrowserAdb.js)
   iv_add_js_library(iv_platform src/web/BrowserCall.js)
+  iv_add_js_library(iv_platform src/web/BrowserDownload.js)
   iv_add_js_library(iv_platform src/web/BrowserFiles.js)
   iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
   iv_add_js_library(iv_platform src/web/BrowserRemote.js)

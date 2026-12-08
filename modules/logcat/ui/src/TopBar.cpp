@@ -230,7 +230,7 @@ void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
   const bool busy = SaveUpdate::isBusy(i_input.save);
   const char* why = "Save the log of this stream to a file";
   if (!i_input.save.available) {
-    why = "Saving is not available in the browser";
+    why = "Saving is not available on this page";
   } else if (!streaming) {
     why = "Saving is possible while a stream is running";
   } else if (busy) {

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "iv/platform/BrowserFileSystem.h"
+#include "iv/platform/ConcatToTemp.h"
 #include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/RoutedFileSystem.h"
@@ -200,6 +201,39 @@ TEST_CASE("A capture is opened by its path under the folder, as a file") {
   CHECK(files.identity(path) == name);
   // A path of a picked file still goes to the browser, which does not know it.
   CHECK_FALSE(files.open("/picked/9/other.log").has_value());
+}
+
+TEST_CASE("A capture still being written is copied to a file to download") {
+  Store captures;
+  // The files made to be downloaded are in a folder, and a store, of their own.
+  OpfsTempFileStore saves("temp-save", "save");
+
+  auto live = captures.get().create();
+  auto closed = captures.get().create();
+  REQUIRE(live.has_value());
+  REQUIRE(closed.has_value());
+  REQUIRE((*closed)->append(bytesOf("first\nsecond\n")).has_value());
+  const std::filesystem::path closedPath = (*closed)->path();
+  closed->reset();
+  REQUIRE((*live)->append(bytesOf("one\ntwo\n")).has_value());
+
+  // The one being written is read through its writer, and then goes on.
+  const auto joined = ConcatToTemp::run(
+      captures.get(), {closedPath, (*live)->path()}, saves);
+  REQUIRE(joined.has_value());
+  CHECK(joined->bytes == 21U);
+  CHECK(joined->path.parent_path() == std::filesystem::path("temp-save"));
+  CHECK(joined->path.filename().string().starts_with("save-"));
+  CHECK(contentOf(saves, joined->path) == "first\nsecond\none\ntwo\n");
+  REQUIRE((*live)->append(bytesOf("three\n")).has_value());
+
+  // A source that is not there fails, and leaves no file behind.
+  const auto missing = ConcatToTemp::run(
+      captures.get(), {closedPath, "temp-live-run/logcat-1.log"}, saves);
+  CHECK_FALSE(missing.has_value());
+  const auto left = saves.list();
+  REQUIRE(left.has_value());
+  CHECK(left->size() == 1U);
 }
 
 TEST_CASE("OpfsTempFileStore deletes what is old and not held open") {

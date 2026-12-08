@@ -132,6 +132,10 @@ class Provider<ports::TempFileStore> {
   // part of the path of each capture.
   static std::filesystem::path folder();
   static std::unique_ptr<ports::TempFileStore> create();
+
+  // Where the files made to be downloaded are kept, in a folder of its own.
+  static std::filesystem::path savesFolder();
+  static std::unique_ptr<ports::TempFileStore> createSaves();
 };
 
 }  // namespace iv::web

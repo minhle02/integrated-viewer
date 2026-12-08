@@ -43,6 +43,7 @@ iv_add_test(iv_mvu_tests
 
 iv_add_test(iv_platform_tests
   SOURCES
+    platform/ConcatToTempTest.cpp
     platform/DiskTempFileStoreTest.cpp
     platform/RoutedFileSystemTest.cpp
     platform/StdFileSystemTest.cpp

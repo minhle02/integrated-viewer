@@ -14,6 +14,7 @@
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserDownload.h"
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/platform/OpfsCacheStore.h"
@@ -63,6 +64,9 @@ class WebApp {
   std::unique_ptr<adb::Transport> m_transport;
   std::unique_ptr<ports::DeviceService> m_devices;
   std::unique_ptr<ports::TempFileStore> m_captures;
+  // Where the files to download are made, with the captures: null without them.
+  std::unique_ptr<ports::TempFileStore> m_saves;
+  platform::BrowserDownload m_download;
   // What the engine opens: the picked files, and the captures of earlier
   // streams by their paths under the capture folder.
   std::unique_ptr<platform::RoutedFileSystem> m_files;

@@ -61,7 +61,7 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
     ImGui::SameLine(0.0F, ui::SPACING_8);
     const char* saveWhy = "Save the ticked captures as one file, by name";
     if (!i_save.available) {
-      saveWhy = "Saving is not available in the browser";
+      saveWhy = "Saving is not available on this page";
     } else if (i_state.ticked.empty()) {
       saveWhy = "Tick past streaming data to save it as one file";
     } else if (!ExplorerRows::savable(i_state)) {

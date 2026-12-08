@@ -119,4 +119,14 @@ std::unique_ptr<ports::TempFileStore> Provider<ports::TempFileStore>::create() {
                                                        "logcat");
 }
 
+std::filesystem::path Provider<ports::TempFileStore>::savesFolder() {
+  return "temp-save";
+}
+
+std::unique_ptr<ports::TempFileStore>
+Provider<ports::TempFileStore>::createSaves() {
+  return std::make_unique<platform::OpfsTempFileStore>(savesFolder().string(),
+                                                       "save");
+}
+
 }  // namespace iv::web
