@@ -234,11 +234,9 @@ The engine has no devices on a server: `StartStream` gets "streaming is not avai
 | `platform::RemoteFilePicker` (new, web only) | Asks `IvRemote.chooseFiles` and gives the names as the files chosen, as `BrowserFilePicker` gives picked ones. |
 | `apps/web/Provider`, `WebApp`, `WebHost` | With `window.ivRemote`, the engine is an `RpcBridge` over `BrowserRemote`, files are chosen with `RemoteFilePicker`, and there are no devices: the host's engine streams from none. Without it, as now. `WebHost` takes a function that chooses files, so either picker serves. |
 
-### 3.5 Prefetch
+### 3.5 Prefetch: already there
 
-| Type | Change |
-|---|---|
-| `RowListUpdate` | Asks for the rows in view and a screen above and below, at most 10,000. It asks again when the view comes within half a screen of the edge of the rows held. |
+`RowListUpdate` already asks for the rows in view and a screen above and below, and asks again when the view comes within half a screen of the edge of the rows held. So a scroll waits for no answer that comes within half a screen of scrolling. A jump far away, as a drag of the scroll bar or a search result, waits one round trip and about 40 rows, which no prefetch can guess: a few milliseconds on a LAN, about 100 ms over the internet, within the 300 ms the app allows a scroll. No change is made; step E is dropped (2026-12-08).
 
 ## 4. Pseudocode
 
@@ -327,7 +325,7 @@ vfs.on_open(on_open)
 
 ## 5. Files to change
 
-The work is in five steps. Each one builds, passes every test, and can be committed alone.
+The work is in five steps, of which four were needed: E turned out to be there already. Each one builds, passes every test, and can be committed alone.
 
 ### Step A: request checks and file identity
 
@@ -371,12 +369,9 @@ The work is in five steps. Each one builds, passes every test, and can be commit
 | `apps/web/server/src/remote.ts` (new) | An `IvRemote` over WebSocket, for the example host |
 | `tests/bridge/RpcBridgeTest.cpp` (new), `tests/integration/AppEngineTest.cpp`, `RemoteRig.h` (new), `tests/platform/web/BrowserRemoteTest.cpp`, `FakeRemote.js` (new), `apps/web/server/src/remote.spec.ts` (new) | §6.4 |
 
-### Step E: prefetch
+### Step E: prefetch (dropped)
 
-| File | Change |
-|---|---|
-| `modules/logcat/app/src/rows/RowListUpdate.cpp` | §3.5 |
-| `tests/logcat/app/RowListUpdateTest.cpp` | §6.5 |
+The app already prefetches (§3.5). Nothing to change.
 
 Docs: [../INTENT.md](../INTENT.md) §6.2 (identity) and §7, §10 Q2 (answered), and [../../DESIGN.md](../../DESIGN.md) §1, §4 and §4.9.
 
@@ -416,11 +411,9 @@ Unit tests use fakes: `MemoryFileSystem`, `MemoryCacheStore`, `ManualExecutor`, 
 | `BrowserRemoteTest` (web, under Node) | With a fake `window.ivRemote`: offered or not; messages sent and given back; a lost connection told; `RemoteFilePicker` gives the host's names, also not ASCII |
 | `remote.spec.ts` | The page's remote: messages wait for the socket; names come back to `chooseFiles`, or its error; a lost connection is told once, also to a handler set after |
 
-### 6.5 Prefetch (step E)
+### 6.5 Prefetch (step E, dropped)
 
-| Test | Checks |
-|---|---|
-| `RowListUpdateTest` | The rows asked for include a screen above and below; scrolling within the rows held asks for nothing; nearing their edge asks again |
+`RowListUpdateTest` already covers the rows the app asks for as it scrolls.
 
 ### 6.6 By hand (you)
 
