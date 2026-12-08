@@ -62,3 +62,6 @@ Items 24 to 34 need a device with USB debugging on. The layout is boards 10 to 1
 | 41a | Tick a file of another folder (alone, or with captures) | the **Save** icon is off, and says only past streaming data can be saved | |
 | 42 | Save over one of the ticked files | the app refuses, and the file is as it was | |
 | 43 | The Explorer header | folder, **Open**, the save icon on the left; **Delete** alone at the right edge | |
+| 44 | Stream, then press **Stop**; open the Explorer and look at the newest capture of past-streaming-data | it is no longer "in use": it has a checkbox | |
+| 45 | Tick that capture and press **Save**; then tick it again and press **Delete** | the save writes it; the popup for Delete says that the log on screen is closed; after it the log is empty and the capture is gone | |
+

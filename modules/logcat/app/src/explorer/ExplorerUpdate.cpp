@@ -351,6 +351,7 @@ void on(const CapturesDeleted& i_msg, ExplorerState& o_state, Outs& o_out) {
 
 void on(const ExplorerBusyChanged& i_msg, ExplorerState& o_state, Outs&) {
   o_state.busy = i_msg.busy;
+  o_state.viewed = i_msg.viewed;
   std::erase_if(o_state.ticked, [&](const std::filesystem::path& i_file) {
     return o_state.busy.contains(i_file);
   });

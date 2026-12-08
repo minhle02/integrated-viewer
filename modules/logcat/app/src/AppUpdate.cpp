@@ -1,5 +1,6 @@
 #include "iv/logcat/app/AppUpdate.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <set>
@@ -168,6 +169,15 @@ std::vector<StreamOut> updateStream(const StreamMsg& i_msg, AppState& o_state) {
   return mvu::Compose::child<StreamUpdate>(o_state.stream, i_msg);
 }
 
+// Shows nothing: what is open or streamed is closed, and the log is empty.
+void closeLog(AppState& o_state, Cmds& o_cmds) {
+  newLoad(o_state, o_cmds);
+  updateStream(StreamClosed{}, o_state);
+  toLog(RowsClear{}, o_state, o_cmds);
+  toBookmarks(BookmarksCleared{}, o_state, o_cmds);
+  o_cmds.emplace_back(PostRequest{CloseSession{}});
+}
+
 // Each request that starts a load is counted here, as the engine will count it.
 void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(mvu::Overloaded{
@@ -184,11 +194,7 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                    o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.paths}});
                  },
                  [&o_state, &o_cmds](const FilesCloseWanted&) {
-                   newLoad(o_state, o_cmds);
-                   updateStream(StreamClosed{}, o_state);
-                   toLog(RowsClear{}, o_state, o_cmds);
-                   toBookmarks(BookmarksCleared{}, o_state, o_cmds);
-                   o_cmds.emplace_back(PostRequest{CloseSession{}});
+                   closeLog(o_state, o_cmds);
                  },
              },
              i_out);
@@ -219,7 +225,17 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                    [&o_state, &o_cmds](const ExplorerSaveWanted& i_wanted) {
                      toSave(SavePressed{i_wanted.paths}, o_state, o_cmds);
                    },
-                   [&o_cmds](const CapturesDeleteWanted& i_wanted) {
+                   [&o_state, &o_cmds](const CapturesDeleteWanted& i_wanted) {
+                     // The log reads the capture of a stream that stopped, and
+                     // would lose its rows: it is closed first, as with Close.
+                     const bool shown = std::ranges::any_of(
+                         i_wanted.paths, [&](const std::filesystem::path& i_path) {
+                           return o_state.explorer.viewed.contains(
+                               i_path.lexically_normal());
+                         });
+                     if (shown) {
+                       closeLog(o_state, o_cmds);
+                     }
                      o_cmds.emplace_back(DeleteCaptures{i_wanted.paths});
                    },
                    [&o_state, &o_cmds](const ExplorerOpenWanted& i_wanted) {
@@ -497,14 +513,21 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
 // explorer cannot see them, so it is told when they change.
 void tellBusy(AppState& o_state, Cmds& o_cmds) {
   std::set<std::filesystem::path> busy;
+  std::set<std::filesystem::path> viewed;
   for (const std::filesystem::path& file : o_state.files.open) {
     busy.insert(file.lexically_normal());
   }
-  if (StreamUpdate::isShown(o_state.stream) && !o_state.stream.file.empty()) {
-    busy.insert(o_state.stream.file.lexically_normal());
+  const StreamState& stream = o_state.stream;
+  if (StreamUpdate::isShown(stream) && !stream.file.empty()) {
+    // While the stream runs its file is written. Once it has stopped, the file
+    // is whole and nothing writes to it: it is free to be opened and saved. The
+    // log goes on showing it, so it is not deleted.
+    (StreamUpdate::isActive(stream) ? busy : viewed)
+        .insert(stream.file.lexically_normal());
   }
-  if (busy != o_state.explorer.busy) {
-    toExplorer(ExplorerBusyChanged{std::move(busy)}, o_state, o_cmds);
+  if (busy != o_state.explorer.busy || viewed != o_state.explorer.viewed) {
+    toExplorer(ExplorerBusyChanged{std::move(busy), std::move(viewed)}, o_state,
+               o_cmds);
   }
 }
 

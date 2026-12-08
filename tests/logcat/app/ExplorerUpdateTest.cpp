@@ -442,7 +442,7 @@ TEST_CASE("A reply about captures nobody asked to delete is ignored") {
 
 TEST_CASE("A file in use cannot be ticked, and ticking a folder skips it") {
   ExplorerState state = withCaptures();
-  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c2.log"}});
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c2.log"}, {}});
   apply(state, NodeTicked{"/app/temp-live-run/c2.log"});
   REQUIRE(state.ticked.empty());
   apply(state, NodeTicked{"/app/temp-live-run"});
@@ -460,9 +460,9 @@ TEST_CASE("A file in use cannot be ticked, and ticking a folder skips it") {
 TEST_CASE("A file that becomes in use is no longer ticked") {
   ExplorerState state = withCaptures();
   apply(state, NodeTicked{"/app/temp-live-run"});
-  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log"}});
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log"}, {}});
   REQUIRE(state.ticked.size() == 2U);
-  apply(state, ExplorerBusyChanged{{}});
+  apply(state, ExplorerBusyChanged{{}, {}});
   REQUIRE(state.busy.empty());
   REQUIRE(state.ticked.size() == 2U);  // not ticked again by itself
 }
@@ -471,20 +471,21 @@ TEST_CASE("A question about captures drops those that become in use") {
   ExplorerState state = withCaptures();
   apply(state, NodeTicked{"/app/temp-live-run"});
   apply(state, DeletePressed{});
-  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c3.log"}});
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c3.log"}, {}});
   REQUIRE(state.deletingCaptures->paths.size() == 2U);
   REQUIRE(state.deletingCaptures->bytes == 30U);
   // All of them in use: nothing is left to ask about.
   apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log",
                                     "/app/temp-live-run/c2.log",
-                                    "/app/temp-live-run/c3.log"}});
+                                    "/app/temp-live-run/c3.log"},
+                                   {}});
   REQUIRE(!state.deletingCaptures);
   // Once confirmed it goes on as it was asked.
   state = withCaptures();
   apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
   apply(state, DeletePressed{});
   apply(state, CapturesDeleteConfirmed{});
-  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log"}});
+  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log"}, {}});
   REQUIRE(state.deletingCaptures.has_value());
 }
 
@@ -533,6 +534,20 @@ TEST_CASE("Saving is for past streaming data only") {
   apply(plain, NodeTicked{"/logs/a.log"});
   REQUIRE_FALSE(ExplorerRows::savable(plain));
   REQUIRE(apply(plain, SaveTickedPressed{}).empty());
+}
+
+TEST_CASE("A capture the log shows can be ticked, saved and deleted") {
+  ExplorerState state = withCaptures();
+  apply(state, ExplorerBusyChanged{{}, {"/app/temp-live-run/c2.log"}});
+  // Not in use, so it can be ticked, and the folder's tick takes it too.
+  apply(state, NodeTicked{"/app/temp-live-run"});
+  REQUIRE(state.ticked.size() == 3U);
+  REQUIRE(ExplorerRows::savable(state));
+  REQUIRE(find<ExplorerSaveWanted>(apply(state, SaveTickedPressed{})) != nullptr);
+  REQUIRE(ExplorerRows::deletable(state));
+  apply(state, DeletePressed{});
+  REQUIRE(state.deletingCaptures.has_value());
+  REQUIRE(state.deletingCaptures->paths.size() == 3U);
 }
 
 }  // namespace iv::logcat

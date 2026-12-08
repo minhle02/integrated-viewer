@@ -44,12 +44,12 @@ class ExplorerRows {
   // is in the folders that are open.
   static std::vector<ExplorerRow> of(const ExplorerState& i_state);
 
-  // Whether Delete may be pressed: files are ticked, and every one of them is a
-  // capture, which is a file of the folder of earlier streams.
+  // Whether Delete may be pressed: as for Save. A capture that the log shows
+  // may be deleted too: the log is closed first.
   static bool deletable(const ExplorerState& i_state);
 
-  // Whether Save may be pressed: the same files as for Delete, those of the
-  // folder of earlier streams, and no others.
+  // Whether Save may be pressed: files are ticked, and every one of them is a
+  // capture. One that the log shows may be saved.
   static bool savable(const ExplorerState& i_state);
 
   // The files of a folder that are listed, under it, folders in it included, and not those in use.

@@ -195,7 +195,7 @@ Steps 1 and 3 are checked by the compiler and tests on this Mac. Steps 2 and 4, 
 
 - **The tickboxes stay as they are.** Ticking a file ticks it. Ticking the root, or a folder, ticks all the files listed under it, so ticking past-streaming-data selects every capture: that is "delete all".
 - **Delete** is a button in the header, beside Open. It shows the count of what is ticked, and is enabled only when **every ticked file is a capture** of this root. If any ticked file is from another folder, it is disabled, with the tooltip "Only past streaming data can be deleted". Open and Delete act on the same ticks.
-- A capture that is **in use** has no checkbox and says "in use". In use means the stream shown is writing to it or showing it, or it is among the open files. A tick of a folder skips these. (Open files in the other roots are marked the same way: this also builds the "files that are open already" mark that is not built yet.)
+- A capture that is **in use** has no checkbox and says "in use". In use means the stream that is running is writing to it, or it is among the open files. **When the stream stops, its capture is free**: it can be ticked, opened, saved and deleted. The log still shows it, so deleting it closes the log first, as Close does, and the popup says so. Only the app knows what is in use, so it is part of the app state (8.3).
 - **The popup** opens when Delete is pressed. It says:
 
   > **Delete captures**

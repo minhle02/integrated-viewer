@@ -85,11 +85,12 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
     const std::string count =
         i_state.ticked.empty() ? "" : std::format("{}", i_state.ticked.size());
     // Ticked files that are not captures are told apart from nothing ticked.
-    const char* const why = i_state.ticked.empty()
-                                ? "Tick captures to delete them"
-                            : deletable
-                                ? "Delete the ticked captures"
-                                : "Only past streaming data can be deleted";
+    const char* why = "Delete the ticked captures";
+    if (i_state.ticked.empty()) {
+      why = "Tick captures to delete them";
+    } else if (!ExplorerRows::savable(i_state)) {
+      why = "Only past streaming data can be deleted";
+    }
     if (ui::Button::draw({.id = "delete",
                           .icon = ui::ICON_TRASH_2,
                           .label = count,
@@ -242,6 +243,14 @@ void captureQuestion(const ExplorerState& i_state, const ui::Look& i_look,
     names += std::format(", and {} more", total - NAMES_SHOWN);
   }
   ui::Text::draw({.text = names, .monospace = true, .wrap = true}, i_look);
+  if (std::ranges::any_of(asked.paths, [&](const std::filesystem::path& i_path) {
+        return i_state.viewed.contains(i_path);
+      })) {
+    ui::Text::draw({.text = "The log on screen shows one of these, and is "
+                            "closed.",
+                    .wrap = true},
+                   i_look);
+  }
   ui::Text::draw({.text = "Their caches are deleted too. This cannot be undone.",
                   .kind = ui::TEXT_KIND_DIM,
                   .wrap = true},

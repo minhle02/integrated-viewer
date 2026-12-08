@@ -73,9 +73,11 @@ struct CapturesDeleteCancelled {};
 struct CapturesDeleted {
   CaptureDeleteResult result;
 };
-// From the app: these files are in use now, and no others.
+// From the app: these files are in use now, and no others; and these are
+// shown by the log without anything being written to them.
 struct ExplorerBusyChanged {
   std::set<std::filesystem::path> busy;
+  std::set<std::filesystem::path> viewed;
 };
 
 using ExplorerMsg =

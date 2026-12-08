@@ -10,6 +10,7 @@
 
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/rows/RowList.h"
+#include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/mvu/Compose.h"
 
 namespace iv::logcat {
@@ -105,7 +106,7 @@ TEST_CASE("The explorer is told which files are in use") {
   REQUIRE(state.explorer.busy.empty());
 }
 
-TEST_CASE("The file of a stream shown is in use, until the stream goes") {
+TEST_CASE("The file of a running stream is in use, and free once it stops") {
   AppState state;
   apply(state, ToStream{StreamBegan{1U}});
   state.stream.file = "temp-live-run/logcat-1.log";
@@ -113,9 +114,59 @@ TEST_CASE("The file of a stream shown is in use, until the stream goes") {
   apply(state, ToExplorer{ExplorerProblemDismissed{}});
   REQUIRE(state.explorer.busy ==
           std::set<std::filesystem::path>{"temp-live-run/logcat-1.log"});
-  open(state);  // files take the place of the stream
+  REQUIRE(state.explorer.viewed.empty());
+
+  // Stopped: nothing writes to it, so it can be opened and saved. The log still
+  // shows it, so it cannot be deleted.
+  state.stream.phase = StreamStopped{};
+  apply(state, ToExplorer{ExplorerProblemDismissed{}});
+  REQUIRE(state.explorer.busy.empty());
+  REQUIRE(state.explorer.viewed ==
+          std::set<std::filesystem::path>{"temp-live-run/logcat-1.log"});
+
+  // Files take the place of the stream: its file is neither.
+  open(state);
   REQUIRE(state.explorer.busy ==
           std::set<std::filesystem::path>{"a.log"});
+  REQUIRE(state.explorer.viewed.empty());
+}
+
+TEST_CASE("Deleting the capture the log shows closes the log first") {
+  AppState state;
+  apply(state, ToStream{StreamBegan{1U}});
+  state.stream.file = "temp-live-run/logcat-1.log";
+  state.stream.phase = StreamStopped{};
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("temp-live-run")}});
+  apply(state, ToExplorer{NodeToggled{"temp-live-run"}});
+  apply(state, ToExplorer{FolderListed{
+                   "temp-live-run",
+                   FolderListing{{{"logcat-1.log", false, 5U},
+                                  {"logcat-0.log", false, 5U}}}}});
+  REQUIRE(state.explorer.viewed.size() == 1U);
+
+  // A capture that is not shown is deleted as it is: no log is closed.
+  apply(state, ToExplorer{NodeTicked{"temp-live-run/logcat-0.log"}});
+  apply(state, ToExplorer{DeletePressed{}});
+  const auto plain = apply(state, ToExplorer{CapturesDeleteConfirmed{}});
+  REQUIRE(plain.size() == 1U);
+  REQUIRE(std::holds_alternative<DeleteCaptures>(plain.front()));
+  REQUIRE(StreamUpdate::isShown(state.stream));
+  apply(state, ToExplorer{CapturesDeleted{{{"temp-live-run/logcat-0.log"}, 0U, std::nullopt}}});
+  // The folder is listed again, with one capture less.
+  apply(state, ToExplorer{FolderListed{
+                   "temp-live-run",
+                   FolderListing{{{"logcat-1.log", false, 5U}}}}});
+
+  // The one shown: the engine is told to close, then the host to delete.
+  apply(state, ToExplorer{NodeTicked{"temp-live-run/logcat-1.log"}});
+  apply(state, ToExplorer{DeletePressed{}});
+  const auto shown = apply(state, ToExplorer{CapturesDeleteConfirmed{}});
+  REQUIRE(shown.size() == 2U);
+  const auto* const close = posted<CloseSession>({shown.front()});
+  REQUIRE(close != nullptr);
+  REQUIRE(std::holds_alternative<DeleteCaptures>(shown.back()));
+  REQUIRE_FALSE(StreamUpdate::isShown(state.stream));
+  REQUIRE(state.explorer.viewed.empty());
 }
 
 TEST_CASE("Deleting captures becomes a command for the host") {

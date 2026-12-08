@@ -99,15 +99,15 @@ std::vector<ExplorerRow> ExplorerRows::of(const ExplorerState& i_state) {
   return rows;
 }
 
-bool ExplorerRows::deletable(const ExplorerState& i_state) {
+bool ExplorerRows::savable(const ExplorerState& i_state) {
   return i_state.pastStreaming && !i_state.ticked.empty() &&
          std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
            return i_file.parent_path() == *i_state.pastStreaming;
          });
 }
 
-bool ExplorerRows::savable(const ExplorerState& i_state) {
-  return deletable(i_state);
+bool ExplorerRows::deletable(const ExplorerState& i_state) {
+  return savable(i_state);
 }
 
 std::vector<std::filesystem::path> ExplorerRows::filesUnder(

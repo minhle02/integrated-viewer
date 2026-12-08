@@ -91,6 +91,10 @@ struct ExplorerState {
   // Files in use: open, or the one a stream writes to. They cannot be ticked.
   // The app tells the explorer, which cannot see the other features.
   std::set<std::filesystem::path> busy;
+  // The capture of a stream that has stopped while the log still shows it: it
+  // may be opened, saved and deleted, but the log, which reads it, is closed
+  // when it is deleted.
+  std::set<std::filesystem::path> viewed;
   // The last thing that went wrong with a deletion, for the user to read.
   std::optional<base::Error> problem;
 };
