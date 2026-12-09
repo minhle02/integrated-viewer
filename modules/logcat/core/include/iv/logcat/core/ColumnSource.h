@@ -75,6 +75,12 @@ class ColumnSource {
       ColumnField i_field) const = 0;
   // Only if messages were decoded.
   virtual std::string_view columnMessage(size_t i_line) const = 0;
+  // Also only if messages were decoded: all of them as they are kept, joined by
+  // '\n', and where the message of each line is in it, which is from its start
+  // to before its end. A line's message has no '\n'.
+  virtual std::string_view columnMessages() const = 0;
+  virtual std::span<const uint32_t> columnMessageStarts() const = 0;
+  virtual std::span<const uint32_t> columnMessageEnds() const = 0;
   // The whole line as the decoded fields have it, which is the line only if
   // all the columns were decoded. o_clock holds the time's text, and must stay
   // as long as the line is used.

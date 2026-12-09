@@ -5,8 +5,11 @@ iv_add_module(iv_logcat_core
     src/LineAssembler.cpp
     src/LineBits.cpp
     src/LineIndex.cpp
+    src/LiteralMatcher.cpp
     src/LogcatLine.cpp
+    src/MessagePatterns.cpp
     src/LogLineParser.cpp
+    src/PatternPlan.cpp
     src/ShownRow.cpp
     src/TextFinder.cpp
     src/TextMatcher.cpp

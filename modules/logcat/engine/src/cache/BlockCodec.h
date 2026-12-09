@@ -121,6 +121,13 @@ struct ColumnBlock final : ColumnSource {
   std::string_view columnMessage(const size_t i_line) const override {
     return message(i_line);
   }
+  std::string_view columnMessages() const override { return messages; }
+  std::span<const uint32_t> columnMessageStarts() const override {
+    return messageStarts;
+  }
+  std::span<const uint32_t> columnMessageEnds() const override {
+    return messageEnds;
+  }
   LogLine columnLine(
       const size_t i_line,
       std::array<char, CLOCK_TEXT_SIZE>& o_clock) const override {

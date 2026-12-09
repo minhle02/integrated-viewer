@@ -88,8 +88,10 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/LineAssemblerTest.cpp
     logcat/core/LineBitsTest.cpp
     logcat/core/LineIndexTest.cpp
+    logcat/core/LiteralMatcherTest.cpp
     logcat/core/LogcatLineTest.cpp
     logcat/core/LogLineParserTest.cpp
+    logcat/core/PatternPlanTest.cpp
     logcat/core/ShownRowTest.cpp
     logcat/core/TextFinderTest.cpp
     logcat/core/TextMatcherTest.cpp

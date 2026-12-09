@@ -120,6 +120,12 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
       needs.clocks = true;
     }
   }
+  evaluator.m_messagePlainNegatives =
+      MessagePatterns(plainNegatives.matches[MESSAGE_FIELD]);
+  evaluator.m_messagePlainPositives =
+      MessagePatterns(plainPositives.matches[MESSAGE_FIELD]);
+  evaluator.m_messageShown =
+      MessagePatterns(shownPatterns.matches[MESSAGE_FIELD]);
   evaluator.m_negatives = std::move(negatives);
   evaluator.m_positives = std::move(positives);
   evaluator.m_hasPositives = hasPositives;
@@ -313,6 +319,16 @@ bool FilterEvaluator::columnMatches(
       }
       continue;
     }
+    if (field == MESSAGE_FIELD) {
+      // A plan may know without the engine: a literal found or not, or no atom.
+      const Answer answer = m_messageShown.ask(*pattern, o_search.line);
+      if (answer == Answer::No) {
+        return false;
+      }
+      if (answer == Answer::Yes) {
+        continue;
+      }
+    }
     const std::string_view text = columnText(field, o_search);
     if (text.empty()) {
       return false;
@@ -330,7 +346,7 @@ bool FilterEvaluator::columnMatches(
 }
 
 bool FilterEvaluator::columnAnyFound(
-    const Matchers& i_matchers,
+    const Matchers& i_matchers, const MessagePatterns& i_message,
     const std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX>& i_tables,
     ColumnSearch& o_search,
     const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers) {
@@ -344,6 +360,15 @@ bool FilterEvaluator::columnAnyFound(
         return true;
       }
       continue;
+    }
+    if (field == MESSAGE_FIELD) {
+      const Answer answer = i_message.askAny(o_search.line);
+      if (answer == Answer::Yes) {
+        return true;
+      }
+      if (answer == Answer::No) {
+        continue;
+      }
     }
     const std::string_view text = columnText(field, o_search);
     if (!text.empty() && i_matchers.fields[field].matchesAny(text)) {
@@ -361,14 +386,14 @@ bool FilterEvaluator::columnVisible(
       return columnMatches(i_rule, o_search, i_numbers);
     });
   };
-  if (columnAnyFound(m_plainNegatives, m_tables.plainNegative, o_search,
-                     i_numbers) ||
+  if (columnAnyFound(m_plainNegatives, m_messagePlainNegatives,
+                     m_tables.plainNegative, o_search, i_numbers) ||
       anyMatches(m_negatives)) {
     return false;
   }
   return !m_hasPositives ||
-         columnAnyFound(m_plainPositives, m_tables.plainPositive, o_search,
-                        i_numbers) ||
+         columnAnyFound(m_plainPositives, m_messagePlainPositives,
+                        m_tables.plainPositive, o_search, i_numbers) ||
          anyMatches(m_positives);
 }
 
@@ -381,6 +406,19 @@ std::expected<void, base::Error> FilterEvaluator::evaluate(
                     "the block has not decoded a column the filters need"});
   }
   buildTables(i_block);
+  if (m_needs.messages) {
+    // The messages of the block, for the patterns on them, as one text. The
+    // plans are used where enough of the lines are looked at to be worth it.
+    const MessageBlock messages(i_block.columnMessages(),
+                                i_block.columnMessageStarts(),
+                                i_block.columnMessageEnds());
+    const size_t looked = i_alive.empty()
+                              ? messages.lineCount()
+                              : static_cast<size_t>(LineBits::count(i_alive));
+    m_messagePlainNegatives.prepare(messages, looked, m_messageStats);
+    m_messagePlainPositives.prepare(messages, looked, m_messageStats);
+    m_messageShown.prepare(messages, looked, m_messageStats);
+  }
   std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX> numbers;
   for (size_t field = 0U; field < COLUMN_FIELD_MAX; ++field) {
     numbers[field] = i_block.columnNumbers(static_cast<ColumnField>(field));

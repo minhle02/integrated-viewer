@@ -38,7 +38,8 @@ const char* pick(Random& o_random,
 // A block of text with logcat lines of few tags, PIDs and TIDs, lines that are
 // not logcat, lines with an empty tag or message, and levels of every kind.
 std::string blockText(Random& o_random, const size_t i_lines,
-                      const std::string_view i_levels = "VDIWEF") {
+                      const std::string_view i_levels = "VDIWEF",
+                      const bool i_ascii = false) {
   constexpr std::array<const char*, 9> TAGS = {
       "Tag0", "Tag1", "Tag2", "Tag3", "WifiManager", "Cursor", "r", "Gx3", ""};
   constexpr std::array<const char*, 5> PIDS = {"12", "2345", "19", "290", "1"};
@@ -53,7 +54,19 @@ std::string blockText(Random& o_random, const size_t i_lines,
     } else if (kind == 2U) {
       text += "\n";
     } else {
-      const char* const message = o_random() % 8U == 0U ? "" : " message m";
+      // Messages of words the patterns look for: some in other cases, some with
+      // the letters the engine folds beyond ASCII (U+017F and U+212A), and some
+      // with other letters beyond it.
+      constexpr std::array<const char*, 12> MESSAGES = {
+          " message m",     " message m",         " sk m",
+          " Sk m",          " \xC5\xBFk m",       " s\xE2\x84\xAA m",
+          " caf\xC3\xA9 m", " connect timeout m", " connected  timeout m",
+          " foo bar m",     " hello world m",     " MESSAGE m"};
+      // The first eight are of ASCII.
+      const char* const message =
+          o_random() % 8U == 0U
+              ? ""
+              : MESSAGES.at(o_random() % (i_ascii ? 8U : 12U));
       text += std::format(
           "11-29 {:02}:{:02}:{:02}.{:03} {:>5} {:>5} {} {:<8}:{}{}\n",
           o_random() % 24U, o_random() % 60U, o_random() % 60U,
@@ -72,8 +85,27 @@ Predicate randomPredicate(Random& o_random) {
   constexpr std::array<const char*, 3> TID = {"3", "^1", "5$"};
   constexpr std::array<const char*, 5> TAG = {"Tag1", "g[0-3]", "^Wifi", "r$",
                                               "x"};
-  constexpr std::array<const char*, 5> MESSAGE = {"m1", "[0-9]{3}", "a|z", "^m",
-                                                  "foo"};
+  // Literals, alternations of up to and of more than a plan takes, patterns
+  // that need atoms, patterns that are the engine's only, and some that fold
+  // letters beyond ASCII.
+  constexpr std::array<const char*, 18> MESSAGE = {"m1",
+                                                   "[0-9]{3}",
+                                                   "a|z",
+                                                   "^m",
+                                                   "foo",
+                                                   "message",
+                                                   "(?i)MESSAGE",
+                                                   "\\bm1\\b",
+                                                   "m1|m2",
+                                                   "m1|m2|m3|m4",
+                                                   "mess.ge m",
+                                                   "(?i)sk",
+                                                   "\xC3\xA9",
+                                                   "(?i)k",
+                                                   "connect\\w* timeout",
+                                                   "hello.+world|foo",
+                                                   "\\bfoo\\b|\\bhello\\b",
+                                                   "sk|SK"};
   constexpr std::array<const char*, 6> LINE = {"W T",   "Tag2 m", "I 4",
                                                "plain", "^11-29", ":.*m1"};
   Predicate when;
@@ -148,9 +180,12 @@ std::optional<std::vector<uint64_t>> randomAlive(Random& o_random,
   if (o_random() % 3U == 0U) {
     return std::nullopt;
   }
+  // Most of the lines, or a few: the plans are used for the one and not the
+  // other.
+  const bool few = o_random() % 3U == 0U;
   std::vector<uint64_t> alive = LineBits::create(i_lines);
   for (size_t line = 0U; line < i_lines; ++line) {
-    if (o_random() % 4U != 0U) {
+    if (few ? o_random() % 20U == 0U : o_random() % 4U != 0U) {
       LineBits::set(alive, line);
     }
   }
@@ -175,6 +210,9 @@ TEST_CASE("FilterEvaluator on columns: the answers it gives on lines") {
   // Rounds in which some lines pass and some do not, so that the test is not
   // one of filters that do nothing, or hide everything.
   uint32_t telling = 0U;
+  // Patterns on the message that were answered by a plan, so that the test is
+  // not only of the engine.
+  uint64_t byPlans = 0U;
   for (uint32_t round = 0U; round < 25U; ++round) {
     CAPTURE(round);
     const std::vector<Filter> filters = randomFilters(random, 1U);
@@ -205,8 +243,16 @@ TEST_CASE("FilterEvaluator on columns: the answers it gives on lines") {
     }
     const uint64_t passed = LineBits::count(bits);
     telling += passed > 0U && passed < decoded.lineCount ? 1U : 0U;
+    byPlans +=
+        tested->messageStats().literals + tested->messageStats().candidates;
   }
   CHECK(telling >= 8U);
+  // All the seeds run in one process: the plans are used in many of them.
+  static uint64_t byPlansInAll = 0U;
+  byPlansInAll += byPlans;
+  if (seed == 59U) {
+    CHECK(byPlansInAll >= 100U);
+  }
 }
 
 TEST_CASE("FilterEvaluator on columns: a block without a column it needs") {
@@ -413,6 +459,153 @@ TEST_CASE("BlockProcessor: a block is not looked at for a level it lacks") {
     // And nothing needs reading to know it.
     CHECK_FALSE(BlockProcessor::needsBytes(start, LAYER_QUICK, testedRules));
   }
+}
+
+namespace {
+
+// 400 lines of messages that are known: every tenth "connect timeout x", every
+// seventh (the others) "timeout", every eleventh with the letters the engine
+// folds beyond ASCII, and the rest of words that have none of the patterns.
+std::string knownText() {
+  std::string text;
+  for (uint32_t line = 0U; line < 400U; ++line) {
+    std::string message = "other words here";
+    if (line % 10U == 0U) {
+      message = "connect timeout x";
+    } else if (line % 7U == 0U) {
+      message = "timeout";
+    } else if (line % 11U == 0U) {
+      message = line % 2U == 0U ? "s\xE2\x84\xAA ok" : "\xC5\xBFk ok";
+    }
+    text += std::format("11-29 09:21:04.103  1  2 D Tag: {}\n", message);
+  }
+  return text;
+}
+
+Filter positiveMessage(const std::string& i_pattern, const bool i_ignoreCase,
+                       const FilterId i_id = 1U) {
+  Predicate when;
+  when.message = TextMatch{i_pattern, i_ignoreCase};
+  return Filter{i_id, FILTER_KIND_POSITIVE, true, when};
+}
+
+// Evaluates on columns, checks every line against the engine's answer on the
+// lines, and says how the patterns on the message were answered.
+MessageStats checkedStats(
+    const std::string& i_text, const std::vector<Filter>& i_filters,
+    const std::optional<std::vector<uint64_t>>& i_alive = std::nullopt) {
+  auto oracle = FilterEvaluator::create(i_filters);
+  auto tested = FilterEvaluator::create(i_filters);
+  REQUIRE(oracle.has_value());
+  REQUIRE(tested.has_value());
+  Decoded decoded;
+  const ColumnParts all = ColumnParts::all();
+  decode(decoded, i_text, &all);
+  std::vector<uint64_t> bits = LineBits::create(decoded.lineCount);
+  REQUIRE(tested->evaluate(decoded.columns,
+                           i_alive ? std::span<const uint64_t>(*i_alive)
+                                   : std::span<const uint64_t>{},
+                           bits));
+  size_t passed = 0U;
+  for (size_t line = 0U; line < decoded.lineCount; ++line) {
+    const bool wanted = !i_alive || LineBits::test(*i_alive, line);
+    const bool expected =
+        wanted && oracle->isVisible(decoded.lines.lines[line]);
+    CAPTURE(line, decoded.lines.lines[line].message);
+    CHECK(LineBits::test(bits, line) == expected);
+    passed += expected ? 1U : 0U;
+  }
+  CHECK(passed > 0U);  // the case is not one where nothing is found
+  return tested->messageStats();
+}
+
+}  // namespace
+
+TEST_CASE(
+    "FilterEvaluator on columns: a message pattern is answered by its plan") {
+  const std::string text = knownText();
+
+  // A literal: found by a search of the text.
+  MessageStats stats = checkedStats(text, {positiveMessage("timeout", false)});
+  CHECK(stats.literals == 1U);
+  CHECK(stats.candidates == 0U);
+  CHECK(stats.regexes == 0U);
+
+  // A literal ignoring the case, with a boundary of a word, and as a negative
+  // filter: the same answers, by plans too.
+  stats = checkedStats(text, {positiveMessage("(?i)TIMEOUT", false)});
+  CHECK(stats.literals == 1U);
+  stats = checkedStats(text, {positiveMessage("\\btimeout\\b", false)});
+  CHECK(stats.literals == 1U);
+  Filter hiding = positiveMessage("connect", false);
+  hiding.kind = FILTER_KIND_NEGATIVE;
+  stats = checkedStats(text, {hiding});
+  CHECK(stats.literals == 1U);
+
+  // A pattern that needs atoms: the lines that have them are tried.
+  stats = checkedStats(text, {positiveMessage("connect\\w* timeout", false)});
+  CHECK(stats.candidates == 1U);
+  CHECK(stats.literals == 0U);
+
+  // Up to three literals; four are the engine's.
+  stats = checkedStats(text, {positiveMessage("timeout|connect|ok", false)});
+  CHECK(stats.literals == 1U);
+  stats = checkedStats(text, {positiveMessage("timeout|connect|ok|x", false)});
+  CHECK(stats.literals == 0U);
+  CHECK(stats.regexes == 1U);
+
+  // Patterns that no plan helps with.
+  stats = checkedStats(text, {positiveMessage("t\\w+t", false)});
+  CHECK(stats.regexes == 1U);
+  stats = checkedStats(text, {positiveMessage("^timeout$", false)});
+  CHECK(stats.regexes == 1U);
+
+  // Several at once, as rules of one layer, and one plain: each by its plan.
+  stats = checkedStats(text, {positiveMessage("timeout", false, 1U),
+                              positiveMessage("connect\\w* timeout", false, 2U),
+                              positiveMessage("t\\w+t", false, 3U)});
+  CHECK(stats.literals >= 1U);
+  CHECK(stats.candidates >= 1U);
+  CHECK(stats.regexes >= 1U);
+}
+
+TEST_CASE("FilterEvaluator on columns: where the plans are not used") {
+  const std::string text = knownText();
+
+  // A few lines looked at: asking the engine for each costs less than a pass of
+  // the text. Every fiftieth line.
+  std::vector<uint64_t> few = LineBits::create(400U);
+  for (size_t line = 0U; line < 400U; line += 50U) {
+    LineBits::set(few, line);
+  }
+  const MessageStats sparse =
+      checkedStats(text, {positiveMessage("timeout", false)}, few);
+  CHECK(sparse.literals == 0U);
+  CHECK(sparse.regexes == 1U);
+  // More lines looked at, and the plan is used.
+  std::vector<uint64_t> many = LineBits::create(400U);
+  for (size_t line = 0U; line < 400U; line += 2U) {
+    LineBits::set(many, line);
+  }
+  CHECK(
+      checkedStats(text, {positiveMessage("timeout", false)}, many).literals ==
+      1U);
+
+  // An atom that is in many lines (a tenth or more): the engine is asked.
+  const MessageStats busy =
+      checkedStats(text, {positiveMessage("oth\\w+ words", false)});
+  CHECK(busy.candidates == 0U);
+  CHECK(busy.regexes == 1U);
+
+  // The letters the engine folds beyond ASCII, in the text: a pattern that
+  // ignores the case and has `s` or `k` is the engine's for the block. The
+  // answers are the engine's, as the check says: it finds U+017F and U+212A.
+  const MessageStats folded =
+      checkedStats(text, {positiveMessage("(?i)sk ok", false)});
+  CHECK(folded.literals == 0U);
+  CHECK(folded.regexes == 1U);
+  // Where the case counts, the engine does not fold, and the plan is used.
+  CHECK(checkedStats(text, {positiveMessage("timeout", false)}).literals == 1U);
 }
 
 }  // namespace iv::logcat

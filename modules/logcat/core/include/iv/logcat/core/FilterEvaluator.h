@@ -14,6 +14,7 @@
 #include "iv/logcat/core/ColumnSource.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/LogLine.h"
+#include "iv/logcat/core/MessagePatterns.h"
 #include "iv/logcat/core/TextMatcher.h"
 
 namespace iv::logcat {
@@ -61,6 +62,10 @@ class FilterEvaluator {
 
   // The columns evaluate reads.
   const ColumnSet& needs() const { return m_needs; }
+
+  // How the patterns on the message were answered by evaluate so far: by their
+  // plans, or by the engine.
+  const MessageStats& messageStats() const { return m_messageStats; }
 
  private:
   // The fields a pattern can be on: pid, tid, tag, message and the whole row
@@ -134,7 +139,7 @@ class FilterEvaluator {
       const Rule& i_rule, ColumnSearch& o_search,
       const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
   bool columnAnyFound(
-      const Matchers& i_matchers,
+      const Matchers& i_matchers, const MessagePatterns& i_message,
       const std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX>& i_tables,
       ColumnSearch& o_search,
       const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
@@ -165,6 +170,12 @@ class FilterEvaluator {
   std::string m_row;            // the row as shown, kept to not allocate
   ColumnSet m_needs;            // what evaluate reads of a block
   Tables m_tables;              // of the block last evaluated
+  // The patterns on the message of each group, answered by their plans where
+  // they can be, for the block last evaluated.
+  MessagePatterns m_messagePlainNegatives;
+  MessagePatterns m_messagePlainPositives;
+  MessagePatterns m_messageShown;
+  MessageStats m_messageStats;
 };
 
 }  // namespace iv::logcat

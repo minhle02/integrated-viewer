@@ -68,7 +68,9 @@ constexpr const char* const USAGE =
     "                  and report the fastest and the median (default 1)\n"
     "  --quick-levels N  the same, on the levels: a mask with a bit for each,\n"
     "                  1 << level, from Verbose 1 to Silent 7 (Error is 32)\n"
-    "  --search RE     then time a search for this pattern\n";
+    "  --search RE     then time a search for this pattern\n"
+    "  --search-repeat N  do the search N times, with it off between, and\n"
+    "                  report the fastest and the median (default 1)\n";
 
 // While loading, the next fetch is sent no sooner than a frame after the last.
 constexpr std::chrono::milliseconds FRAME{16};
@@ -86,6 +88,7 @@ struct Settings {
   std::optional<logcat::Predicate> quick;
   uint32_t quickRepeat = 1U;
   std::optional<logcat::TextMatch> search;
+  uint32_t searchRepeat = 1U;
   std::filesystem::path folder;
 };
 
@@ -140,7 +143,9 @@ std::optional<Settings> parse(const std::span<const char* const> i_arguments) {
     if (!value) {
       return std::nullopt;
     }
-    if (name == "--quick-repeat") {
+    if (name == "--search-repeat") {
+      settings.searchRepeat = static_cast<uint32_t>(*value);
+    } else if (name == "--quick-repeat") {
       settings.quickRepeat = static_cast<uint32_t>(*value);
     } else if (name == "--quick-levels") {
       logcat::Predicate& when =
@@ -226,7 +231,7 @@ class LoadRun {
     if (loaded) {
       fetchAfterLoad();
       loaded = (!m_settings.quick || quickRepeated()) &&
-               (!m_settings.search || search());
+               (!m_settings.search || searchRepeated());
     }
     m_engine.reset();
     m_pool.shutdown();
@@ -327,25 +332,50 @@ class LoadRun {
     return true;
   }
 
+  // Does the search as many times as asked, taking it off between, and keeps
+  // the time of each.
+  bool searchRepeated() {
+    for (uint32_t time = 0U; time < m_settings.searchRepeat; ++time) {
+      if (time > 0U && !search(false)) {
+        return false;
+      }
+      m_searchTime.reset();
+      m_firstHits.reset();
+      m_hitCount = 0U;
+      if (!search(true)) {
+        return false;
+      }
+      m_searchTimes.push_back(*m_searchTime);
+    }
+    return true;
+  }
+
   // Searches what is loaded, fetching the first screen of hits as soon as there
-  // is one, and checks those rows.
-  bool search() {
+  // is one, and checks those rows. Or takes the search off, and waits for the
+  // panel to say so.
+  bool search(const bool i_apply) {
     auto matcher =
         logcat::TextMatcher::create(std::span(&*m_settings.search, 1U));
     const auto start = Clock::now();
     m_lastEvent = start;
-    logcat::Predicate when;
-    when.line = m_settings.search;
-    if (!post(logcat::SetLayer{
-            logcat::LAYER_SEARCH,
-            {logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, when}},
-            logcat::LAYER_EXTENT_ALL}) ||
+    // The views of the search panel before this one are finished.
+    const uint64_t before = m_searchView;
+    std::vector<logcat::Filter> filters;
+    if (i_apply) {
+      logcat::Predicate when;
+      when.line = m_settings.search;
+      filters.push_back(
+          logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, when});
+    }
+    if (!post(logcat::SetLayer{logcat::LAYER_SEARCH, std::move(filters),
+                               logcat::LAYER_EXTENT_ALL}) ||
         !matcher) {
       return false;
     }
     bool asked = false;
     bool answered = false;
-    while (!m_searchTime || (m_hitCount > 0U && !answered)) {
+    bool finishedNow = false;
+    while (!finishedNow || (i_apply && m_hitCount > 0U && !answered)) {
       if (!m_wake.try_acquire_for(std::chrono::milliseconds(100))) {
         if (Clock::now() - m_lastEvent > STALLED_AFTER) {
           std::println(stderr, "iv_bench: no answer from the engine");
@@ -358,17 +388,22 @@ class LoadRun {
         // The search is the panel's view after the load's first.
         const auto* const progress = std::get_if<logcat::PanelProgress>(&event);
         if (progress != nullptr && progress->panel == logcat::PANEL_SEARCH &&
-            progress->view > 0U) {
+            progress->view > before) {
           m_hitCount = progress->rowCount;
         } else if (const auto* const finished =
                        std::get_if<logcat::PanelFinished>(&event);
                    finished != nullptr &&
                    finished->panel == logcat::PANEL_SEARCH &&
-                   finished->view > 0U) {
-          m_searchTime = millisecondsSince(start);
+                   finished->view > before) {
+          finishedNow = true;
+          m_searchView = finished->view;
+          if (i_apply) {
+            m_searchTime = millisecondsSince(start);
+          }
         } else if (const auto* const found =
                        std::get_if<logcat::RowsReady>(&event);
-                   found != nullptr && found->panel == logcat::PANEL_SEARCH) {
+                   found != nullptr && found->panel == logcat::PANEL_SEARCH &&
+                   i_apply) {
           answered = true;
           if (!found->rows.empty()) {
             m_firstHits = millisecondsSince(start);
@@ -380,7 +415,7 @@ class LoadRun {
           return false;
         }
       }
-      if (m_hitCount > 0U && !asked) {
+      if (i_apply && m_hitCount > 0U && !asked) {
         asked = post(logcat::FetchRows{uint64_t{0}, m_settings.rows, 0U,
                                        logcat::PANEL_SEARCH});
         if (!asked) {
@@ -546,6 +581,15 @@ class LoadRun {
       if (m_firstHits) {
         std::println("first hits: {:.1f} ms", *m_firstHits);
       }
+      if (m_searchTimes.size() > 1U) {
+        std::vector<double> sorted = m_searchTimes;
+        std::ranges::sort(sorted);
+        std::println(
+            "search, {} times: fastest {:.0f} ms, median {:.0f} ms, "
+            "slowest {:.0f} ms",
+            sorted.size(), sorted.front(), sorted[sorted.size() / 2U],
+            sorted.back());
+      }
     }
     std::println("rows checked: {}, wrong: {}", m_checkedRows, m_wrongRows);
 
@@ -596,6 +640,8 @@ class LoadRun {
   std::optional<double> m_loadTime;   // milliseconds
   std::optional<double> m_firstHits;  // milliseconds from the search
   std::optional<double> m_searchTime;
+  std::vector<double> m_searchTimes;  // of each search
+  uint64_t m_searchView = 0U;         // the newest view of the search panel
   std::optional<double> m_quickTime;  // milliseconds
   std::vector<double> m_quickTimes;   // of each application
   uint64_t m_quickRows = 0U;
