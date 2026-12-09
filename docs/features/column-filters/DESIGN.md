@@ -1,6 +1,6 @@
 # Filtering on the columns of a cached block: design
 
-**Status:** draft. Step 0, the measurement, is done (2026-12-09, section 2.1) and says to go on, for the level, PID, TID and tag boxes. Steps 1 and 2 are built (section 2.2): the quick filter on a cached log is 2 to 3 times faster for the level, PID and tag boxes. Steps 3 and later are not built. The speed-ups are estimates from that profile, not measurements.
+**Status:** draft. Step 0, the measurement, is done (2026-12-09, section 2.1) and says to go on, for the level, PID, TID and tag boxes. Steps 1 to 3 are built (sections 2.2 and 2.3): the quick filter on a cached log is 2 to 3 times faster for the level, PID and tag boxes, a level no line of a block has costs nothing, and a cached load decodes only the columns it needs. Step 4 and later are not built. ASan and TSan are for the end of the feature. The speed-ups are estimates from that profile, not measurements.
 
 ## 1. What the user gets
 
@@ -92,6 +92,28 @@ The tag box is at its target. The level and PID boxes are not, and the profile s
 - **The message box** went from 858 to 740 ms, the 15% predicted, as only the fill and the calls left it. RE2 and the zstd of the messages frame are the rest.
 
 Checked: the differential tests (`ColumnEvaluatorTest`) compare the new evaluation with `isVisible` on 60 random blocks times 25 random filter sets, once with every column decoded and once with only what `needs()` says; and the bits of every layer through `BlockProcessor::evaluate`, from the filter layer and from the quick layer, on 40 blocks times 15 layer sets. All tests pass on debug, release, ASan and the web build; TSan has only its known failure in `VirtualFileSystemTest`.
+
+### 2.3 After step 3
+
+`DecodeTask` (a cached block loaded) now decodes columns, with the lengths, and evaluates on them, like `RecheckTask`. `BlockProcessor::excludeByLevels` makes a layer not cover a block when every positive filter of the layer is on levels the block's record says it has no line of; `Run::recheckNext` uses it before posting a read, so such a block is not read, and the two tasks use it so the layer is not compiled or evaluated. `ReadBuffer::decoded` is gone: nothing uses it.
+
+Same bench, same set, after a cool-down (medians of 11 for the quick filters):
+
+| | Before | After |
+|---|---|---|
+| load, no filters (caches sealed) | 0.17 to 0.25 s | **0.12 s**, 17.9 GB/s |
+| load with the `plain` filter set | not measured | 0.75 s |
+| load with the `mixed` filter set | not measured | 1.55 s |
+| quick filter, a level no block has (Silent, 128) | 95 ms | **0.85 ms** |
+| quick filter, level Error | 95 ms | 94 ms |
+| quick filter, tag `ActivityManager` | 100 ms | 98 ms |
+| quick filter, PID `16320` | 129 ms | 128 ms |
+
+- **The load with no filters** went from decoding a `LogLine` for every line to decoding the lengths only.
+- **The level skip does nothing for the generator's logs**: every 1 MB block has every level but Silent (about 8,000 lines, with Fatal about 0.9%), so the Error and Fatal filters read every block. It pays where a level is rare enough to miss whole blocks, as in a real log with a few Fatal or Error lines, and it is measured here only for a level that no line has. The proof that it reads nothing is `Cache: a level no line has reads none of the blocks`, which counts the reads of the pack.
+- **The `plain` and `mixed` load times have no "before"**: the earlier build is not kept. They are the baseline for later steps.
+
+Checked as before, with new tests: the rule itself (`passesNothingByLevels`: filters that are off, color or negative, a filter on no level, a block with the level unknown), the bits of the layers with and without the exclusion against the line-by-line oracle, and the pack reads of a session. Debug 732, release 732 and the web build 670 tests pass. ASan passed with 731 tests; TSan was not run for this step.
 
 ## 3. Choices made
 
@@ -195,7 +217,7 @@ Each builds, passes every test, and can be committed alone.
 0. **Measure.** Done: section 2.1. The bench options and the profile are there. Not done: the same on a 7.5 GB or 10 GB set, and on the real AAOS dumps, which compress better than these. The result can only move the estimates, not the order of work.
 1. **First, the small fix: `TextMatcher::empty()` inline** (or asked once per evaluator, not once a line). Then **`ColumnBlock` and `decodeColumns`**, with `materialize`. A test decodes generated blocks both ways, and every line from `materialize` equals the line from `decode`.
 2. **Column evaluation** in `FilterEvaluator`, used by `RecheckTask`. This is the step the user feels. **Done** (section 2.2). The evaluation is a loop over the lines with table lookups, not yet bitmap operations.
-3. **`DecodeTask`** too, so a cached load with filters gets the same, and **block skipping** by the level mask.
+3. **`DecodeTask`** too, so a cached load with filters gets the same, and **block skipping** by the level mask. **Done** (section 2.3).
 4. **Review of the numbers** against step 0, and what to do next: a faster message matcher, SIMD in the table loops, or neither.
 5. **(separate, small) The host's thread count.** `EngineSettings` and the Python `Engine(threads=)` let a host with many cores use them: more workers, and buffers = workers + 1. The desktop keeps its cap of 6.
 

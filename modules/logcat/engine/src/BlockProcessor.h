@@ -43,6 +43,11 @@ class BlockProcessor {
   static LayeredBlock index(const BlockPosition& i_position,
                             const DecodedBlock& i_decoded);
 
+  // As above, from the lengths of the block's lines in its source, with their
+  // endings, which is all it needs of the block.
+  static LayeredBlock index(const BlockPosition& i_position,
+                            const std::span<const uint32_t> i_lengths);
+
   // Parses every line of a block of text, as BlockReader returns them, and
   // says how long each is with its line ending, which a block needs to be
   // encoded.
@@ -60,6 +65,19 @@ class BlockProcessor {
   // that is checked again has indexed already.
   static ColumnParts columnPartsFor(const LayerSet& i_layers,
                                     const Layer i_from);
+
+  // Whether a layer lets no line of a block through, by the levels the block
+  // has alone: it has positive filters that are on, and each is on levels the
+  // block has no line of. i_blockLevels has a bit for each level it has, as a
+  // BlockRecord does.
+  static bool passesNothingByLevels(const std::span<const Filter> i_layer,
+                                    const uint8_t i_blockLevels);
+
+  // Makes the layers of a block of the cache that pass nothing by its levels
+  // not cover it, so that its lines are not looked at, nor read again.
+  static void excludeByLevels(const LayerSet& i_layers,
+                              const BlockRecord& i_record,
+                              LayerRules& io_rules);
 
   // What each layer does with the block of this number, from 0 in its load.
   // Evaluators are not set.

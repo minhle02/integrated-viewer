@@ -374,6 +374,39 @@ TEST_CASE("Cache: a filter change reads the caches, not the files") {
   CHECK(lastRowCount(outcome) == data.last().rowCount + 15U);  // the markers
 }
 
+TEST_CASE("Cache: a level no line has reads none of the blocks") {
+  ThreeFiles data;
+  MemoryCacheStore caches;
+  ManualExecutor executor;
+  SessionHarness first(data.files(), executor, &caches);
+  load(first, ThreeFiles::paths());
+  SessionHarness second(data.files(), executor, &caches);
+  load(second, ThreeFiles::paths());
+  const uint64_t packReads = caches.packReads();
+
+  // The lines are of one level, Debug, and some are not logcat.
+  Predicate errors;
+  errors.levels = static_cast<LevelMask>(1U << LOG_LEVEL_ERROR);
+  second.setLayer(LAYER_QUICK,
+                  {Filter{0U, FILTER_KIND_POSITIVE, true, errors}});
+  second.runToEnd();
+  CHECK(caches.packReads() == packReads);
+  const Outcome none = outcomeOf(second.events(), Which{1U, PANEL_LOG, 1U});
+  CHECK(none.errors.empty());
+  CHECK(lastRowCount(none) == 0U);
+
+  // A level they have is read, and its lines are the rows.
+  Predicate debug;
+  debug.levels = static_cast<LevelMask>(1U << LOG_LEVEL_DEBUG);
+  second.setLayer(LAYER_QUICK, {Filter{0U, FILTER_KIND_POSITIVE, true, debug}});
+  second.runToEnd();
+  CHECK(caches.packReads() > packReads);
+  const Outcome some = outcomeOf(second.events(), Which{1U, PANEL_LOG, 2U});
+  CHECK(some.errors.empty());
+  // Every line but the markers, which are not logcat, has the level.
+  CHECK(lastRowCount(some) == data.rowCount() - 15U - 8U);
+}
+
 TEST_CASE("Cache: a file across midnight makes a block for each date") {
   MemoryFileSystem files;
   std::string text;

@@ -703,7 +703,12 @@ void Run::recheckNext() {
       ++m_recheckNext;
       continue;
     }
-    const LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_recheckNext);
+    LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_recheckNext);
+    if (block->packed) {
+      // The levels of a block of the cache are in its record: a layer that
+      // none of its lines can pass, by them, needs no read of the block.
+      BlockProcessor::excludeByLevels(*m_layers, *block->packed, rules);
+    }
     if (block->position.fileIndex == m_failedFile) {
       setUnread(m_recheckNext, *block, *m_layers);
     } else if (!BlockProcessor::needsBytes(*block, from, rules)) {

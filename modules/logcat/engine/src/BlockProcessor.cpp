@@ -51,11 +51,15 @@ LayeredBlock BlockProcessor::index(const BlockPosition& i_position,
 
 LayeredBlock BlockProcessor::index(const BlockPosition& i_position,
                                    const DecodedBlock& i_decoded) {
+  return index(i_position, std::span<const uint32_t>(i_decoded.lengths));
+}
+
+LayeredBlock BlockProcessor::index(const BlockPosition& i_position,
+                                   const std::span<const uint32_t> i_lengths) {
   LayeredBlock block;
   block.position = i_position;
-  auto lines =
-      std::make_shared<LineIndex>(LineIndex::fromLengths(i_decoded.lengths));
-  for (const uint32_t length : i_decoded.lengths) {
+  auto lines = std::make_shared<LineIndex>(LineIndex::fromLengths(i_lengths));
+  for (const uint32_t length : i_lengths) {
     block.byteCount += length;
   }
   block.lines = std::move(lines);
@@ -115,6 +119,33 @@ ColumnParts BlockProcessor::columnPartsFor(const LayerSet& i_layers,
   parts.messages = needs.messages;
   parts.clocks = needs.clocks;
   return parts;
+}
+
+bool BlockProcessor::passesNothingByLevels(
+    const std::span<const Filter> i_layer, const uint8_t i_blockLevels) {
+  bool anyPositive = false;
+  for (const Filter& filter : i_layer) {
+    if (!filter.enabled || filter.kind != FILTER_KIND_POSITIVE) {
+      continue;  // only a positive filter can let a line through
+    }
+    anyPositive = true;
+    // A filter on no level, or on one the block has, may match a line.
+    if (filter.when.levels == 0U ||
+        (filter.when.levels & i_blockLevels) != 0U) {
+      return false;
+    }
+  }
+  return anyPositive;
+}
+
+void BlockProcessor::excludeByLevels(const LayerSet& i_layers,
+                                     const BlockRecord& i_record,
+                                     LayerRules& io_rules) {
+  for (uint8_t layer = 0U; layer < LAYER_MAX; ++layer) {
+    if (passesNothingByLevels(i_layers.filters[layer], i_record.levels)) {
+      io_rules[layer].covers = false;
+    }
+  }
 }
 
 LayerRules BlockProcessor::rulesOf(const LayerSet& i_layers,

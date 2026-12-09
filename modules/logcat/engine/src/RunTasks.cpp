@@ -134,30 +134,40 @@ ports::TaskPriority DecodeTask::priority() const {
 
 WorkerResult DecodeTask::work() {
   ReadBuffer& buffer = m_unit.buffer;
+  const BlockRecord& record = *m_unit.packed;
   LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_index);
+  // A layer that no line of the block can pass, by its levels, is not
+  // compiled nor evaluated.
+  BlockProcessor::excludeByLevels(*m_layers, record, rules);
   const auto compiled =
       BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
   if (!compiled) {
     return LoadFailed{owner(), compiled.error().error};
   }
-  const BlockRecord& record = *m_unit.packed;
-  const auto decoded = buffer.codec.decode(
+  // The lengths index the block, and the columns the filters read are decoded:
+  // no line is built for the rest.
+  ColumnParts parts = BlockProcessor::columnPartsFor(*m_layers, LAYER_FILTERS);
+  parts.lengths = true;
+  const auto decoded = buffer.codec.decodeColumns(
       std::span<const std::byte>(buffer.bytes).first(m_unit.byteCount), record,
-      BlockProcessor::partFor(*m_layers, LAYER_FILTERS), buffer.decoded);
+      parts, buffer.columns);
   if (!decoded) {
     return LoadFailed{owner(), decoded.error()};
   }
   LayeredBlock indexed = BlockProcessor::index(
-      BlockPosition{m_unit.fileIndex, record.sourceOffset, 0U}, buffer.decoded);
+      BlockPosition{m_unit.fileIndex, record.sourceOffset, 0U},
+      std::span<const uint32_t>(buffer.columns.lengths));
   indexed.packed = m_unit.packed;
-  LayeredBlock block = BlockProcessor::evaluate(
-      indexed, std::span<const LogLine>(buffer.decoded.lines), LAYER_FILTERS,
-      rules, m_layers->versions);
+  auto block = BlockProcessor::evaluate(indexed, buffer.columns, LAYER_FILTERS,
+                                        rules, m_layers->versions);
+  if (!block) {
+    return LoadFailed{owner(), std::move(block.error())};
+  }
   return BlockParsed{owner(),
                      m_number,
                      std::move(buffer),
                      m_unit.fileSize,
-                     std::move(block),
+                     std::move(*block),
                      std::nullopt,
                      false};
 }
@@ -243,6 +253,9 @@ WorkerResult RecheckTask::work() {
   ReadBuffer& buffer = m_read.buffer;
   const Layer from = LayeredBlocks::firstStale(block, layers);
   LayerRules rules = BlockProcessor::rulesOf(layers, m_read.index);
+  if (block.packed) {
+    BlockProcessor::excludeByLevels(layers, *block.packed, rules);
+  }
   const auto compiled = BlockProcessor::compile(layers, from, buffer, rules);
   if (!compiled) {
     return RecheckFailed{owner(), compiled.error().error};

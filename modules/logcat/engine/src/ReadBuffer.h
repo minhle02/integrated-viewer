@@ -27,11 +27,10 @@ struct ReadBuffer {
   // Compiled by the first block checked, and again when a layer's version is
   // another.
   std::array<std::optional<CompiledLayer>, LAYER_MAX> layers;
-  // For blocks of the cache: what decodes and encodes them, a decoded block,
-  // and the lines of a block of text parsed to be encoded.
+  // For blocks of the cache: what decodes and encodes them, a block decoded
+  // into columns, which filters look at, and the lines of a block of text
+  // parsed to be encoded.
   BlockCodec codec;
-  DecodedBlock decoded;
-  // A block of the cache decoded into columns, which filters look at.
   ColumnBlock columns;
   std::vector<LogLine> parsed;
   std::vector<uint32_t> lengths;

@@ -37,7 +37,8 @@ const char* pick(Random& o_random,
 
 // A block of text with logcat lines of few tags, PIDs and TIDs, lines that are
 // not logcat, lines with an empty tag or message, and levels of every kind.
-std::string blockText(Random& o_random, const size_t i_lines) {
+std::string blockText(Random& o_random, const size_t i_lines,
+                      const std::string_view i_levels = "VDIWEF") {
   constexpr std::array<const char*, 9> TAGS = {
       "Tag0", "Tag1", "Tag2", "Tag3", "WifiManager", "Cursor", "r", "Gx3", ""};
   constexpr std::array<const char*, 5> PIDS = {"12", "2345", "19", "290", "1"};
@@ -57,7 +58,7 @@ std::string blockText(Random& o_random, const size_t i_lines) {
           "11-29 {:02}:{:02}:{:02}.{:03} {:>5} {:>5} {} {:<8}:{}{}\n",
           o_random() % 24U, o_random() % 60U, o_random() % 60U,
           o_random() % 1000U, pick(o_random, PIDS), pick(o_random, TIDS),
-          "VDIWEF"[o_random() % 6U], pick(o_random, TAGS), message,
+          i_levels[o_random() % i_levels.size()], pick(o_random, TAGS), message,
           message[0] == '\0' ? 0U : o_random() % 400U);
     }
   }
@@ -306,6 +307,111 @@ TEST_CASE("BlockProcessor on columns: the bits of every layer are the same") {
                                               testedRules, layers.versions);
     REQUIRE(got.has_value());
     checkSameBits(expected, *got, from);
+  }
+}
+
+namespace {
+
+Filter positiveOnLevels(const LevelMask i_levels) {
+  Predicate when;
+  when.levels = i_levels;
+  return Filter{1U, FILTER_KIND_POSITIVE, true, when};
+}
+
+constexpr LevelMask bit(const LogLevel i_level) {
+  return static_cast<LevelMask>(1U << i_level);
+}
+
+}  // namespace
+
+TEST_CASE("BlockProcessor: a layer passes nothing by the levels of a block") {
+  constexpr uint8_t block = bit(LOG_LEVEL_DEBUG) | bit(LOG_LEVEL_UNKNOWN);
+  const auto nothing = [](const std::vector<Filter>& i_layer) {
+    return BlockProcessor::passesNothingByLevels(i_layer, block);
+  };
+
+  // Every positive filter is on levels the block has none of.
+  CHECK(nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR))}));
+  CHECK(
+      nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR)),
+               positiveOnLevels(bit(LOG_LEVEL_FATAL) | bit(LOG_LEVEL_INFO))}));
+  // One level the block has, a filter on no level, or none that is positive:
+  // some line may pass.
+  CHECK_FALSE(nothing({positiveOnLevels(bit(LOG_LEVEL_DEBUG))}));
+  CHECK_FALSE(nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR)),
+                       positiveOnLevels(bit(LOG_LEVEL_DEBUG))}));
+  CHECK_FALSE(nothing({positiveOnLevels(0U)}));
+  CHECK_FALSE(nothing({}));
+  // A line that is not logcat has the level unknown, which counts as a level.
+  CHECK_FALSE(nothing({positiveOnLevels(bit(LOG_LEVEL_UNKNOWN))}));
+
+  // Filters that are off, or colors, or negative, are not the ones that let
+  // lines through.
+  Filter off = positiveOnLevels(bit(LOG_LEVEL_DEBUG));
+  off.enabled = false;
+  Filter color = positiveOnLevels(bit(LOG_LEVEL_DEBUG));
+  color.kind = FILTER_KIND_COLOR;
+  Filter negative = positiveOnLevels(bit(LOG_LEVEL_DEBUG));
+  negative.kind = FILTER_KIND_NEGATIVE;
+  CHECK_FALSE(nothing({off}));
+  CHECK_FALSE(nothing({color, negative}));
+  // They do not make a positive one possible either.
+  CHECK(
+      nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR)), off, color, negative}));
+}
+
+TEST_CASE("BlockProcessor: a block is not looked at for a level it lacks") {
+  const uint32_t seed = GENERATE(range(0U, 30U));
+  CAPTURE(seed);
+  Random random(seed);
+  // The lines have Debug and Info only, and some are not logcat.
+  const std::string text = blockText(random, 200U, "DI");
+  Decoded decoded;
+  const ColumnParts parts = ColumnParts::all();
+  decode(decoded, text, &parts);
+  const BlockRecord& record = decoded.encoded.record;
+  REQUIRE((record.levels & bit(LOG_LEVEL_ERROR)) == 0U);
+
+  LayerSet layers;
+  layers.versions = {1U, 1U, 1U};
+  // The quick filter wants a level the block lacks, or one it has: the layer
+  // above it is searched in either case.
+  const LevelMask wanted = random() % 2U == 0U
+                               ? bit(LOG_LEVEL_ERROR) | bit(LOG_LEVEL_FATAL)
+                               : bit(LOG_LEVEL_ERROR) | bit(LOG_LEVEL_INFO);
+  layers.filters[LAYER_QUICK] = {positiveOnLevels(wanted)};
+  Predicate search;
+  search.message = TextMatch{"m1", false};
+  layers.filters[LAYER_SEARCH] = {
+      Filter{2U, FILTER_KIND_POSITIVE, true, search}};
+
+  const LayeredBlock start =
+      BlockProcessor::index(BlockPosition{}, decoded.lines);
+  ReadBuffer oracleBuffer;
+  ReadBuffer testedBuffer;
+  LayerRules oracleRules = BlockProcessor::rulesOf(layers, 0U);
+  LayerRules testedRules = oracleRules;
+  REQUIRE(BlockProcessor::compile(layers, LAYER_FILTERS, oracleBuffer,
+                                  oracleRules));
+  BlockProcessor::excludeByLevels(layers, record, testedRules);
+  const bool excluded = (wanted & record.levels) == 0U;
+  CHECK(testedRules[LAYER_QUICK].covers == !excluded);
+  REQUIRE(BlockProcessor::compile(layers, LAYER_FILTERS, testedBuffer,
+                                  testedRules));
+
+  // Excluded or not, what passes is what the lines say.
+  const LayeredBlock expected = BlockProcessor::evaluate(
+      start, std::span<const LogLine>(decoded.lines.lines), LAYER_FILTERS,
+      oracleRules, layers.versions);
+  const auto got = BlockProcessor::evaluate(
+      start, decoded.columns, LAYER_FILTERS, testedRules, layers.versions);
+  REQUIRE(got.has_value());
+  checkSameBits(expected, *got, LAYER_FILTERS);
+  if (excluded) {
+    CHECK(got->counts[LAYER_QUICK] == 0U);
+    CHECK(got->counts[LAYER_SEARCH] == 0U);
+    // And nothing needs reading to know it.
+    CHECK_FALSE(BlockProcessor::needsBytes(start, LAYER_QUICK, testedRules));
   }
 }
 
