@@ -17,6 +17,11 @@ void setBit(std::vector<uint64_t>& o_bits, const size_t i_line) {
   o_bits[i_line / 64U] |= uint64_t{1} << (i_line % 64U);
 }
 
+bool anyBit(const std::vector<uint64_t>& i_bits) {
+  return std::ranges::any_of(
+      i_bits, [](const uint64_t i_word) { return i_word != 0U; });
+}
+
 }  // namespace
 
 bool MessageBlock::ascii() const {
@@ -60,15 +65,16 @@ MessagePatterns::MessagePatterns(const std::span<const TextMatch> i_patterns) {
     m_entries.push_back(std::move(entry));
   }
   m_modes.assign(m_entries.size(), MODE_REGEX);
+  m_possible.assign(m_entries.size(), 1U);
+  m_skip.assign(m_entries.size(), 0U);
   m_lines.resize(m_entries.size());
 }
 
-void MessagePatterns::findLiterals(const Entry& i_entry,
-                                   const MessageBlock& i_block,
-                                   std::vector<uint64_t>& o_lines) const {
+void markLinesWithHit(const LiteralMatcher& i_matcher,
+                      const MessageBlock& i_block,
+                      std::vector<uint64_t>& o_lines) {
   const size_t lines = i_block.lineCount();
-  o_lines.assign((lines + 63U) / 64U, 0U);
-  LiteralMatcher::Scan scan = i_entry.matcher->scan(i_block.text());
+  LiteralMatcher::Scan scan = i_matcher.scan(i_block.text());
   size_t line = 0U;
   while (const auto hit = scan.next()) {
     // The hits come as the text goes on, so the line does too.
@@ -84,6 +90,13 @@ void MessagePatterns::findLiterals(const Entry& i_entry,
     // The line is known to have it: go on to the next.
     scan.skipTo(static_cast<size_t>(i_block.ends()[line]) + 1U);
   }
+}
+
+void MessagePatterns::findLiterals(const Entry& i_entry,
+                                   const MessageBlock& i_block,
+                                   std::vector<uint64_t>& o_lines) const {
+  o_lines.assign((i_block.lineCount() + 63U) / 64U, 0U);
+  markLinesWithHit(*i_entry.matcher, i_block, o_lines);
 }
 
 bool MessagePatterns::findCandidates(const Entry& i_entry,
@@ -146,20 +159,38 @@ void MessagePatterns::prepare(const MessageBlock& i_block,
   for (size_t index = 0U; index < m_entries.size(); ++index) {
     const Entry& entry = m_entries[index];
     m_modes[index] = MODE_REGEX;
+    m_possible[index] = 1U;
+    if (m_skip[index] > 0U) {
+      --m_skip[index];  // it was busy in the blocks before
+      ++io_stats.regexes;
+      continue;
+    }
     const bool usable = worth && entry.matcher &&
                         (!entry.plan.needsAsciiText() || i_block.ascii());
     if (usable && entry.plan.kind() == PLAN_LITERALS) {
       findLiterals(entry, i_block, m_lines[index]);
       m_modes[index] = MODE_LITERALS;
+      m_possible[index] = anyBit(m_lines[index]) ? 1U : 0U;
       ++io_stats.literals;
     } else if (usable && entry.plan.kind() == PLAN_PREFILTER &&
                findCandidates(entry, i_block, m_lines[index])) {
       m_modes[index] = MODE_CANDIDATES;
+      m_possible[index] = anyBit(m_lines[index]) ? 1U : 0U;
       ++io_stats.candidates;
     } else {
+      // A pattern that needs atoms and has too many lines with them is not
+      // tried again at once.
+      if (usable && entry.plan.kind() == PLAN_PREFILTER) {
+        m_skip[index] = SKIP_BLOCKS;
+      }
       ++io_stats.regexes;
     }
   }
+}
+
+bool MessagePatterns::anyPossible() const {
+  return std::ranges::any_of(m_possible,
+                             [](const uint8_t i_one) { return i_one != 0U; });
 }
 
 Answer MessagePatterns::ask(const size_t i_pattern, const size_t i_line) const {

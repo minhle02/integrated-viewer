@@ -10,6 +10,7 @@ iv_add_module(iv_logcat_core
     src/MessagePatterns.cpp
     src/LogLineParser.cpp
     src/PatternPlan.cpp
+    src/RowPatterns.cpp
     src/ShownRow.cpp
     src/TextFinder.cpp
     src/TextMatcher.cpp

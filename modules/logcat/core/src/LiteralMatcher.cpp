@@ -284,8 +284,15 @@ void LiteralMatcher::Scan::skipTo(const size_t i_offset) {
 }
 
 bool LiteralMatcher::contains(const std::string_view i_text) const {
-  Scan scanning = scan(i_text);
-  return scanning.next().has_value();
+  // A short text, which is looked at often, is searched for each literal with
+  // nothing to allocate; a long one is sampled first, as a scan does.
+  if (i_text.size() >= Scan::SAMPLE_FROM) {
+    Scan scanning = scan(i_text);
+    return scanning.next().has_value();
+  }
+  return std::ranges::any_of(m_literals, [i_text](const Prepared& i_literal) {
+    return findBegin(i_literal, i_literal.probe, i_text, 0U) != NONE;
+  });
 }
 
 }  // namespace iv::logcat

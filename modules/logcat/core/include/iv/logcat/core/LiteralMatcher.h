@@ -53,6 +53,12 @@ class LiteralMatcher {
   // is least often in it.
   class Scan {
    public:
+    // A text of at least this many bytes is sampled in this many parts of this
+    // size.
+    static constexpr size_t SAMPLE_FROM = 16U * 1024U;
+    static constexpr size_t SAMPLE_PARTS = 4U;
+    static constexpr size_t SAMPLE_PART = 1024U;
+
     // The next hit of any literal, by where it begins and then by literal, or
     // nothing when there is none left. Hits of different literals may overlap,
     // and one literal may be found at overlapping places ("aa" in "aaa").
@@ -75,11 +81,6 @@ class LiteralMatcher {
     void find(size_t i_literal);
 
     static constexpr size_t NONE = static_cast<size_t>(-1);
-    // A text of at least this many bytes is sampled in this many parts of this
-    // size.
-    static constexpr size_t SAMPLE_FROM = 16U * 1024U;
-    static constexpr size_t SAMPLE_PARTS = 4U;
-    static constexpr size_t SAMPLE_PART = 1024U;
 
     const LiteralMatcher* m_matcher;
     std::string_view m_text;

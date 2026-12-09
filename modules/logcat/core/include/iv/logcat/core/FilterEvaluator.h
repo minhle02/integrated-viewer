@@ -15,6 +15,7 @@
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/MessagePatterns.h"
+#include "iv/logcat/core/RowPatterns.h"
 #include "iv/logcat/core/TextMatcher.h"
 
 namespace iv::logcat {
@@ -66,6 +67,14 @@ class FilterEvaluator {
   // How the patterns on the message were answered by evaluate so far: by their
   // plans, or by the engine.
   const MessageStats& messageStats() const { return m_messageStats; }
+
+  // The same for the patterns on the whole row, which are answered from the
+  // dictionaries and the messages, without building rows.
+  const MessageStats& rowStats() const { return m_rowStats; }
+
+  // How many blocks evaluate found, from the columns and the plans alone, to
+  // have no line that the filters let through, and so looked at no line of.
+  uint64_t rejectedBlocks() const { return m_rejectedBlocks; }
 
  private:
   // The fields a pattern can be on: pid, tid, tag, message and the whole row
@@ -132,6 +141,10 @@ class FilterEvaluator {
                   Matchers i_shown);
 
   void buildTables(const ColumnSource& i_block);
+  // Whether the positive filters may match some line of the block: false means
+  // none can, and no line passes. With i_tables false the fields that have a
+  // dictionary are taken to be possible, as their tables are not made yet.
+  bool mayPass(bool i_tables) const;
   bool columnVisible(
       ColumnSearch& o_search,
       const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
@@ -140,6 +153,7 @@ class FilterEvaluator {
       const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
   bool columnAnyFound(
       const Matchers& i_matchers, const MessagePatterns& i_message,
+      const RowPatterns& i_row,
       const std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX>& i_tables,
       ColumnSearch& o_search,
       const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
@@ -176,6 +190,12 @@ class FilterEvaluator {
   MessagePatterns m_messagePlainPositives;
   MessagePatterns m_messageShown;
   MessageStats m_messageStats;
+  // The same for the patterns on the whole row.
+  RowPatterns m_rowPlainNegatives;
+  RowPatterns m_rowPlainPositives;
+  RowPatterns m_rowShown;
+  MessageStats m_rowStats;
+  uint64_t m_rejectedBlocks = 0U;
 };
 
 }  // namespace iv::logcat

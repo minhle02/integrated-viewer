@@ -36,6 +36,13 @@ class MessageBlock {
   mutable std::optional<bool> m_ascii;
 };
 
+// Sets the bit of each line of the block whose message has a hit of the
+// matcher, in o_lines, which is made for the lines of the block. Goes on to the
+// next line after a hit.
+void markLinesWithHit(const LiteralMatcher& i_matcher,
+                      const MessageBlock& i_block,
+                      std::vector<uint64_t>& o_lines);
+
 // What is said of a pattern and a line without the regular expression engine.
 enum class Answer : uint8_t {
   No,   // the line does not match
@@ -78,11 +85,20 @@ class MessagePatterns {
   static constexpr size_t BUSY_LINES_IN = 10U;
   // The plans are used where at least one line in this many is looked at.
   static constexpr size_t LOOKED_AT_IN = 8U;
+  // A pattern that needs atoms and was found busy is not tried for this many of
+  // the blocks after: it is likely to be busy in them too.
+  static constexpr uint8_t SKIP_BLOCKS = 8U;
 
   // Finds what the plans can for a block, of which i_aliveLines lines are to be
   // looked at, and adds to i_stats what was done.
   void prepare(const MessageBlock& i_block, size_t i_aliveLines,
                MessageStats& io_stats);
+
+  // Whether the pattern may match some line of the block prepared: false only
+  // if its plan found that no line has it, or can.
+  bool possible(size_t i_pattern) const { return m_possible[i_pattern] != 0U; }
+  // Whether any of the patterns may match some line of the block prepared.
+  bool anyPossible() const;
 
   // The answer for one pattern and one line of the block prepared.
   Answer ask(size_t i_pattern, size_t i_line) const;
@@ -110,6 +126,8 @@ class MessagePatterns {
 
   std::vector<Entry> m_entries;
   std::vector<Mode> m_modes;
+  std::vector<uint8_t> m_possible;  // for each entry
+  std::vector<uint8_t> m_skip;      // blocks to go before trying an entry again
   std::vector<std::vector<uint64_t>> m_lines;  // for each entry
 };
 

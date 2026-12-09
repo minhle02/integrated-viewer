@@ -30,6 +30,7 @@ constexpr std::array FIELDS{
 static_assert(COLUMN_PID == 0U && COLUMN_TID == 1U && COLUMN_TAG == 2U,
               "the columns are the first fields of a predicate");
 constexpr size_t MESSAGE_FIELD = 3U;
+constexpr size_t LINE_FIELD = 4U;  // the row as shown
 
 size_t patternCount(const Predicate& i_predicate) {
   return static_cast<size_t>(
@@ -126,6 +127,11 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
       MessagePatterns(plainPositives.matches[MESSAGE_FIELD]);
   evaluator.m_messageShown =
       MessagePatterns(shownPatterns.matches[MESSAGE_FIELD]);
+  evaluator.m_rowPlainNegatives =
+      RowPatterns(plainNegatives.matches[LINE_FIELD]);
+  evaluator.m_rowPlainPositives =
+      RowPatterns(plainPositives.matches[LINE_FIELD]);
+  evaluator.m_rowShown = RowPatterns(shownPatterns.matches[LINE_FIELD]);
   evaluator.m_negatives = std::move(negatives);
   evaluator.m_positives = std::move(positives);
   evaluator.m_hasPositives = hasPositives;
@@ -319,9 +325,11 @@ bool FilterEvaluator::columnMatches(
       }
       continue;
     }
-    if (field == MESSAGE_FIELD) {
+    if (field == MESSAGE_FIELD || field == LINE_FIELD) {
       // A plan may know without the engine: a literal found or not, or no atom.
-      const Answer answer = m_messageShown.ask(*pattern, o_search.line);
+      const Answer answer = field == MESSAGE_FIELD
+                                ? m_messageShown.ask(*pattern, o_search.line)
+                                : m_rowShown.ask(*pattern, o_search.line);
       if (answer == Answer::No) {
         return false;
       }
@@ -347,6 +355,7 @@ bool FilterEvaluator::columnMatches(
 
 bool FilterEvaluator::columnAnyFound(
     const Matchers& i_matchers, const MessagePatterns& i_message,
+    const RowPatterns& i_row,
     const std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX>& i_tables,
     ColumnSearch& o_search,
     const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers) {
@@ -361,8 +370,10 @@ bool FilterEvaluator::columnAnyFound(
       }
       continue;
     }
-    if (field == MESSAGE_FIELD) {
-      const Answer answer = i_message.askAny(o_search.line);
+    if (field == MESSAGE_FIELD || field == LINE_FIELD) {
+      const Answer answer = field == MESSAGE_FIELD
+                                ? i_message.askAny(o_search.line)
+                                : i_row.askAny(o_search.line);
       if (answer == Answer::Yes) {
         return true;
       }
@@ -387,14 +398,72 @@ bool FilterEvaluator::columnVisible(
     });
   };
   if (columnAnyFound(m_plainNegatives, m_messagePlainNegatives,
-                     m_tables.plainNegative, o_search, i_numbers) ||
+                     m_rowPlainNegatives, m_tables.plainNegative, o_search,
+                     i_numbers) ||
       anyMatches(m_negatives)) {
     return false;
   }
   return !m_hasPositives ||
          columnAnyFound(m_plainPositives, m_messagePlainPositives,
-                        m_tables.plainPositive, o_search, i_numbers) ||
+                        m_rowPlainPositives, m_tables.plainPositive, o_search,
+                        i_numbers) ||
          anyMatches(m_positives);
+}
+
+bool FilterEvaluator::mayPass(const bool i_tables) const {
+  // A negative filter only hides lines: with no positive one, lines may pass.
+  if (!m_hasPositives) {
+    return true;
+  }
+  // Whether the dictionary of a field has a text that its table says is found.
+  const auto found = [](const std::vector<uint8_t>& i_table,
+                        const size_t i_stride, const size_t i_offset) {
+    for (size_t at = i_offset; at < i_table.size(); at += i_stride) {
+      if (i_table[at] != 0U) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // The plain positive filters: any one pattern on one field.
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    if (m_plainPositives.fields[field].empty()) {
+      continue;
+    }
+    if (field < COLUMN_FIELD_MAX) {
+      if (!i_tables || found(m_tables.plainPositive[field], 1U, 0U)) {
+        return true;
+      }
+    } else if (field == MESSAGE_FIELD) {
+      if (m_messagePlainPositives.anyPossible()) {
+        return true;
+      }
+    } else if (m_rowPlainPositives.anyPossible()) {
+      return true;
+    }
+  }
+  // The others: all that a filter asks for must be possible.
+  for (const Rule& rule : m_positives) {
+    bool possible = true;
+    for (size_t field = 0U; field < FIELD_COUNT && possible; ++field) {
+      const std::optional<size_t> pattern = rule.patterns[field];
+      if (!pattern) {
+        continue;
+      }
+      if (field < COLUMN_FIELD_MAX) {
+        possible = !i_tables || found(m_tables.shown[field],
+                                      m_tables.shownCount[field], *pattern);
+      } else if (field == MESSAGE_FIELD) {
+        possible = m_messageShown.possible(*pattern);
+      } else {
+        possible = m_rowShown.possible(*pattern);
+      }
+    }
+    if (possible) {
+      return true;
+    }
+  }
+  return false;
 }
 
 std::expected<void, base::Error> FilterEvaluator::evaluate(
@@ -405,7 +474,6 @@ std::expected<void, base::Error> FilterEvaluator::evaluate(
         base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
                     "the block has not decoded a column the filters need"});
   }
-  buildTables(i_block);
   if (m_needs.messages) {
     // The messages of the block, for the patterns on them, as one text. The
     // plans are used where enough of the lines are looked at to be worth it.
@@ -418,6 +486,25 @@ std::expected<void, base::Error> FilterEvaluator::evaluate(
     m_messagePlainNegatives.prepare(messages, looked, m_messageStats);
     m_messagePlainPositives.prepare(messages, looked, m_messageStats);
     m_messageShown.prepare(messages, looked, m_messageStats);
+    // The rows as shown need the other columns as well, which are all decoded
+    // when a pattern is on them.
+    if (m_needs.clocks) {
+      m_rowPlainNegatives.prepare(i_block, messages, looked, m_rowStats);
+      m_rowPlainPositives.prepare(i_block, messages, looked, m_rowStats);
+      m_rowShown.prepare(i_block, messages, looked, m_rowStats);
+    }
+  }
+  // The fields with a dictionary are asked once for each of its texts, which
+  // is as much work as many lines: so first see whether the messages alone say
+  // that no line can pass, and then whether the dictionaries do.
+  if (!mayPass(false)) {
+    ++m_rejectedBlocks;
+    return {};
+  }
+  buildTables(i_block);
+  if (!mayPass(true)) {
+    ++m_rejectedBlocks;
+    return {};
   }
   std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX> numbers;
   for (size_t field = 0U; field < COLUMN_FIELD_MAX; ++field) {

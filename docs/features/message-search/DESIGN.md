@@ -1,6 +1,6 @@
 # Faster message filters and search: design
 
-**Status:** draft. Step 0, the baseline, is done (2026-12-09, section 2): `iv_bench` has `--search-repeat`, and the numbers are medians after a cool-down. Steps 1 and 2, `PatternPlan` and `LiteralMatcher`, are built (2026-12-10) and nothing uses them yet. The speed-ups of section 6 are estimates from the profile.
+**Status:** draft. Step 0, the baseline, is done (2026-12-09, section 2): `iv_bench` has `--search-repeat`, and the numbers are medians after a cool-down. Steps 1 to 5 are built (2026-12-10): the message box of the quick filter and the search of the whole row use the plans and reject blocks that cannot match. Step 6 (SIMD) is not built, and the numbers say it is not the next thing to do. The speed-ups of section 6 are estimates from the profile.
 
 Follows [column-filters](../column-filters/DESIGN.md), which made the level, PID, TID and tag boxes 2 to 3 times faster on a cached log. What is left is the **message box** of the quick filter and the **search**, which are now the slowest things the user types into.
 
@@ -130,6 +130,103 @@ Speed, `iv_literal_proto` (`bench/proto/LiteralBench.cpp`), one thread of the M4
 - **For step 3:** use plan A for one to three literals, and give a longer alternation to RE2 as plan C until a matcher that looks for many at once (Teddy, or Aho–Corasick) is built. `PatternPlan::MOST_LITERALS` is 8 now; the planner of step 3 should cap what it hands to this matcher lower, or measure the pattern. A pattern of plan B whose atoms are words uses the matcher as plan A does, ignoring case.
 - **A message that matches often is hit-bound:** this is the case where the lines matching are a fifth or more of all, and what the rows cost after it (not the search) is the larger part.
 
+### 4.6 What step 3 built and measured
+
+`MessagePatterns` (`modules/logcat/core/.../MessagePatterns.h`) holds the patterns on the message of one group of a `FilterEvaluator` (the plain negative filters, the plain positive ones, and the rules). Before the lines of a block are looked at, `prepare` makes for each pattern what its plan allows, from the messages of the block as one text (`ColumnSource::columnMessages()`, with where each line's message starts and ends):
+
+- **Plan A:** a bitmap of the lines that have a hit, which is the answer. `Answer::Yes` or `No`.
+- **Plan B:** the atoms are searched ignoring the case, each line's atoms found are kept, and `FilteredRE2` says which lines may have the pattern. Those are `Ask`, and the others `No`.
+- **Plan C, and what a plan is not used for:** `Ask` for every line.
+
+The evaluator asks `ask(pattern, line)` for a rule's pattern and `askAny(line)` for the plain patterns of a group; on `Ask` it does what it did before, with the engine on the line, so the answers are the engine's. The plans are not used where:
+
+- **fewer than one line in 8 is looked at** (a layer on top of a narrow one: asking the engine for each of a few lines costs less than a pass of the text);
+- the pattern is **more than 3 literals** (`MessagePatterns::MOST_LITERALS`, from 4.5), or more than 64 atoms;
+- the plan **depends on how the engine folds `s` and `k` beyond ASCII** and the block has a byte of 0x80 or more (`PatternPlan::needsAsciiText()`);
+- more than **one line in ten has an atom** (plan B), where the engine is no slower.
+
+`FilterEvaluator::messageStats()` says how many patterns of the blocks looked at were answered by each plan. The tests use it to see that the plans ran, and `LiteralMatcher::Scan::skipLiteralTo` was added to go on in a line for the other atoms.
+
+Tests: the differential test of the column evaluator against `isVisible` now has 18 patterns on the message (literals, alternations of up to and over three, patterns that need atoms, patterns of the engine only, `(?i)` ones with `s` and `k`, a letter beyond ASCII), messages with U+017F and U+212A, and sets of lines looked at that are most or few; a block of known text checks that each plan is the one used for its pattern, and where each is not. Debug and release pass 753 tests, and web 691. The web build found what the others cannot: `LineBits::count` is 64 bits and `size_t` 32 on wasm32.
+
+Speed, `iv_bench --quick-repeat 9`, the 2 GB set, after a 2.5 minute rest, medians (before: section 2):
+
+| Quick filter on the message | Before | After | Plan |
+|---|---|---|---|
+| `timeout` | 824 ms | **421 ms** | A |
+| `zzzzqq` (found nowhere) | 873 ms | **357 ms** | A |
+| `(?i)activity\|error` | 829 ms | **620 ms** | A, two literals ignoring the case |
+| `timeout\|connect\|ok\|x` | not measured | 600 ms | the engine (four literals) |
+| `connect\w+ timeout` | 878 ms | 862 ms | B, then the engine |
+
+- **A word or two is twice as fast**, near the 400 ms estimated, and what is left of it is zstd and the rest (a floor of about 300 ms).
+- **`(?i)activity|error` is hit-bound**: a quarter of the lines have a hit, as in 4.5, so it gains a third.
+- **`connect\w+ timeout` gains nothing here**: `connect` is in a tenth of the lines of the generator's text, and `timeout` in a quarter, so the atoms are in too many lines and the block goes to the engine, as it should (this is the limit of one line in ten). A rarer atom is where plan B pays; the generator's text has few such patterns.
+- **The search did not change**, as expected: 1.25 s for `timeout` and 1.31 s for `Timeout` (found nowhere), which wait for step 5.
+
+### 4.7 What step 4 built and measured
+
+`FilterEvaluator::evaluate` now decides, before it looks at any line, whether the positive filters can match any line of the block, and if they cannot it sets no bit and goes on (`mayPass`, `rejectedBlocks()` counts them). It is decided in two stages:
+
+1. **From the messages alone**, as soon as `MessagePatterns::prepare` has run: a plain positive filter on the message cannot match if its plan found no hit (or no line with its atoms), and a filter on several fields cannot if any of its message patterns cannot. This is before the tables of the dictionaries are made, which are as much work as many lines.
+2. **With the dictionaries**: a pattern on the PID, TID or tag cannot match if none of the block's texts is found by it.
+
+Positive filters are alternatives, so one that may match is enough; a filter that only hides never rejects a block; and a pattern on the whole row, a pattern whose plan is not used (a few lines looked at, four literals or more, text that needs ASCII), and the levels, are all taken as possible. A block is rejected only where its plans have proved that no line can pass, so the answers are the same.
+
+Tests: a block of known text for each case (a message found nowhere, found, needing atoms that are not there, as an alternative to a filter that can match, with a tag or a PID that is not in the dictionary, a filter that only hides, a pattern on the whole row, a few lines looked at); and the random differential test, now with patterns found nowhere, which rejects 30 or more blocks across its seeds and still gives the answers of the line-by-line evaluation. Debug and release pass 754 tests, and the web build 692.
+
+Speed, `iv_bench --quick-repeat 9`, the 2 GB set, after a rest, medians (a run later in the sequence is a little slower: the machine warms up):
+
+| Quick filter on the message | Step 3 | Step 4 |
+|---|---|---|
+| `timeout` (in every block) | 421 ms | 409 ms, 443 ms |
+| `zzzzqq` (found nowhere) | 357 ms | **311 ms**, 333 ms |
+| `@7:` (in the 5% of the blocks that are file 7) | not measured | 357 ms |
+
+- **A word that is nowhere is about 40 ms faster**, a tenth: it was the loop over the lines, and the tables of the dictionaries, of every block. What is left is zstd, the reads and the one pass of the text, about 300 ms.
+- **A word that is in every block is unchanged**, as it should be.
+- **`@7:` costs about what `zzzzqq` does**, plus the blocks of file 7, where every line has it and so it is hit-bound. The 19 files without it are rejected by their blocks alone.
+- **So rejecting a block saves the evaluation, not the decode.** Not decoding the messages of a block needs something known without them: a Bloom filter of the text of each block, in the cache. That is the next thing to try if a rare word must be faster still, and it needs a new frame and a format number (as section 10 says).
+
+### 4.8 What step 5 built and measured
+
+**By another way than 5.4.** 5.4 had a table for each distinct header (PID, TID, level and tag joined) of a block. The test data has thousands of those in a block (random PIDs and TIDs), nearly as many as lines, so building and testing a header text for each would cost as much as building the rows. A cheaper way is as exact: a text with **no space** can only be inside **one part** of a row, as a space ends a part. So `RowPatterns` (`modules/logcat/core/.../RowPatterns.h`) looks for it in the parts, one by one:
+
+- in the **messages**, joined into one text, by the pass of 4.6 (which is also the whole row of a line that is not logcat);
+- in the **tag**, once for each text of the block's dictionary, and then by the line's tag number;
+- in the **letter of the level**.
+
+It is **not** looked for in the PID and TID: they are digits (the parser takes a line with others as not logcat), and a word of a pattern has a byte that is not. It is not looked for in the date or the clock either, because a word with a byte that is not a digit, `:`, `.` or `-` cannot be in them. That is exact: a line matches a word of letters if and only if one of those has it, with the word's boundaries, whose neighbours in a row are spaces or its ends.
+
+What has a space in it (`D MyTag`, `MyTag message`, across two parts), and the atoms of a pattern that needs some, are **narrowed**: the longest word of each that has a byte that is not of the date or the clock is looked for as above; a row without it is ruled out (No), and the others are Ask, so the engine says on the built row, and the answers are the engine's. A pattern of only digits, colons, dots and hyphens (a PID, `09:21`, `11-29`) may be in the date or the clock, which are not looked at, so it is not helped, and every row is Ask, as before.
+
+The same rules as for the message hold: not where few lines are looked at, not for more than three literals, not for a pattern that depends on the folding beyond ASCII where the text (here also the dictionaries) has a byte of 0x80 or more, and not for a pattern that needs atoms where too many lines have a word. `FilterEvaluator::rowStats()` says how many patterns were answered by each plan, and a block is rejected by the same `mayPass`.
+
+Two things were found by measuring, and are in the code:
+
+- **A first run was slower for two patterns** (`connect\w+ timeout` from 1.33 s to 2.14 s, `(?i)activity|error` from 1.22 s to 1.35 s). `LiteralMatcher::contains`, asked for every text of the dictionaries of a block (thousands in the test data), built a `Scan` with three vectors each time. It now searches each literal without allocating, and the PID and TID are not scanned at all.
+- **A pattern that needs atoms and is found busy** (more than a tenth of the lines have a word) is no longer looked for again in the next 8 blocks, for the rows and for the message, and the words of one are given up as soon as the count is over the limit.
+
+Tests: the differential test of the column evaluator has 24 patterns on the whole row (a word in the tag and the level and the message, across two parts, with a space at the start, of digits and of the date, three and four literals, atoms, and a tag with U+017F or é); explicit cases check each plan and where it is not used, a tag with `Taſk` against `(?i)task`, and the block rejected for a word found in no part. Debug and release pass 756 tests, and the web build 694.
+
+Speed, `iv_bench --search-repeat 5`, the 2 GB set, after a rest, medians (before: section 2):
+
+| Search | Before | After | How |
+|---|---|---|---|
+| `timeout` | 1,112 ms | **420 ms** | a word, in the messages |
+| `#a1f` | 1,232 ms | **430 ms** | a word, in the messages |
+| `zzzzqq` (found nowhere) | 1,273 ms | **318 ms** | a word, rejected by block |
+| `ActivityManager` (a tag) | 1,321 ms | **385 ms** | a word, in the tag dictionary |
+| `D ActivityManager` (across two parts) | 1,375 ms | **443 ms** | narrowed to `ActivityManager`, then the engine on its rows |
+| `(?i)activity\|error` | 1,221 ms | **603 ms** | two words, ignoring the case; many hits |
+| `connect\w+ timeout` | 1,332 ms | 1,246 ms | atoms in too many lines: the engine, as before |
+| `16320` (a PID) | 1,378 ms | 1,284 ms | digits: the engine, as before |
+
+- **A word is 2.6 to 4 times faster**, and the three targets of section 6 (`timeout`, `#a1f` and `ActivityManager` under 0.6 s) are met with room. What is left of it is zstd, the other columns and the one pass of the text, about 300 ms (`zzzzqq`).
+- **Across two parts is 3 times faster**, as the narrowing leaves the rows that have the tag, which are asked.
+- **Where it is not helped it is not slower**: a PID or another text of digits, and a pattern whose atoms are in too many lines, cost what they did.
+- **A PID or a number is the case still to do.** It is common (a PID, an error code, a time), and takes 1.3 s. A word of digits may be in the clock, which is not decoded as text; looking at the PID and TID dictionaries, and the clock as numbers, would make it exact, and is the next thing if it is wanted.
+
 ## 5. Where it is used
 
 ### 5.1 The message field
@@ -152,7 +249,7 @@ Before any line is looked at, a layer whose message patterns are all plan A or B
 
 The quick filter's message box is `Predicate::message`, and the search is a positive filter on `Predicate::line`. Both go through the evaluator, so 5.1 serves the first at once. The second is 5.4.
 
-### 5.4 The search of the whole row
+### 5.4 The search of the whole row (as first designed; 4.8 is what was built)
 
 Today a search builds the row of every line (`ShownRow::build`: about a sixth of the time) and runs RE2 on it. A row is, for a logcat line:
 
@@ -204,9 +301,9 @@ Each builds, passes the tests on debug, release and web, and can be committed al
 0. **Baseline.** Done: section 2 and `--search-repeat`. Not done: a log of a different shape, as the generator's text is more random than real logs, and a larger set.
 1. **`PatternPlan`.** Done: `modules/logcat/core/.../PatternPlan.h`, with `PatternPlan::of(TextMatch)`, `kind()`, `literals()`, `atoms()`, `potentialMatch(foundAtoms)` and `needsAsciiText()`. The recognizer and the atoms are tested, and nothing uses them yet. What the tests showed is in 4.4.
 2. **`LiteralMatcher`, plain.** Done: `modules/logcat/core/.../LiteralMatcher.h`. Its tests are against a plain definition of a hit and against RE2 line by line, and its speed is in 4.5.
-3. **The message field**, plans A and B and C, in the column evaluator (5.1). This is the step the quick filter and the search of the message feel.
-4. **The block that cannot match** (5.2).
-5. **The search of the whole row** (5.4), so the row is built for fallbacks only.
+3. **The message field**, plans A and B and C, in the column evaluator (5.1). **Done** (4.6). The quick filter's message box feels it; the search is a pattern on the whole row, so it waits for step 5.
+4. **The block that cannot match** (5.2). **Done** (4.7).
+5. **The search of the whole row** (5.4), so the row is built for fallbacks only. **Done** (4.8), by another way than 5.4 first says.
 6. **SIMD** per instruction set, if the step 3 to 5 numbers show the matcher is still what costs.
 
 ## 9. Verification

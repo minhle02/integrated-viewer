@@ -40,8 +40,9 @@ const char* pick(Random& o_random,
 std::string blockText(Random& o_random, const size_t i_lines,
                       const std::string_view i_levels = "VDIWEF",
                       const bool i_ascii = false) {
-  constexpr std::array<const char*, 9> TAGS = {
-      "Tag0", "Tag1", "Tag2", "Tag3", "WifiManager", "Cursor", "r", "Gx3", ""};
+  constexpr std::array<const char*, 11> TAGS = {
+      "Tag0", "Tag1", "Tag2", "Tag3",        "WifiManager", "Cursor",
+      "r",    "Gx3",  "",     "Ta\xC5\xBFk", "Caf\xC3\xA9"};
   constexpr std::array<const char*, 5> PIDS = {"12", "2345", "19", "290", "1"};
   constexpr std::array<const char*, 4> TIDS = {"13", "1345", "5", "21"};
   std::string text;
@@ -81,14 +82,16 @@ std::string blockText(Random& o_random, const size_t i_lines,
 // A predicate of some conditions, each from a small set of patterns, which
 // find things in different places: inside one field, and across fields.
 Predicate randomPredicate(Random& o_random) {
-  constexpr std::array<const char*, 4> PID = {"1", "^2", "9$", "[0-4]{2}"};
+  // Some patterns are found nowhere in the text: "999", "Nothere", "zzzzqq".
+  constexpr std::array<const char*, 5> PID = {"1", "^2", "9$", "[0-4]{2}",
+                                              "999"};
   constexpr std::array<const char*, 3> TID = {"3", "^1", "5$"};
-  constexpr std::array<const char*, 5> TAG = {"Tag1", "g[0-3]", "^Wifi", "r$",
-                                              "x"};
+  constexpr std::array<const char*, 6> TAG = {"Tag1", "g[0-3]", "^Wifi",
+                                              "r$",   "x",      "Nothere"};
   // Literals, alternations of up to and of more than a plan takes, patterns
   // that need atoms, patterns that are the engine's only, and some that fold
   // letters beyond ASCII.
-  constexpr std::array<const char*, 18> MESSAGE = {"m1",
+  constexpr std::array<const char*, 21> MESSAGE = {"m1",
                                                    "[0-9]{3}",
                                                    "a|z",
                                                    "^m",
@@ -105,9 +108,37 @@ Predicate randomPredicate(Random& o_random) {
                                                    "connect\\w* timeout",
                                                    "hello.+world|foo",
                                                    "\\bfoo\\b|\\bhello\\b",
-                                                   "sk|SK"};
-  constexpr std::array<const char*, 6> LINE = {"W T",   "Tag2 m", "I 4",
-                                               "plain", "^11-29", ":.*m1"};
+                                                   "sk|SK",
+                                                   "zzzzqq",
+                                                   "(?i)ZZZZQQ",
+                                                   "zzzz\\w+ qqqq"};
+  // Words in a part of the row, across two parts, of digits and of the date,
+  // with a space at the start, of patterns that need atoms, and that fold
+  // letters beyond ASCII, with a tag that has one.
+  constexpr std::array<const char*, 24> LINE = {"W T",
+                                                "Tag2 m",
+                                                "I 4",
+                                                "plain",
+                                                "^11-29",
+                                                ":.*m1",
+                                                "Tag2",
+                                                "Tag",
+                                                "WifiManager",
+                                                "(?i)tag3",
+                                                "Tag3 message",
+                                                "\\bTag1\\b",
+                                                "D Tag0",
+                                                "Tag0|Cursor|r",
+                                                "Tag0|Cursor|r|Gx3",
+                                                "tag[0-9] m",
+                                                "connect\\w* timeout",
+                                                " m1",
+                                                "1",
+                                                "11-29",
+                                                "(?i)task",
+                                                "Caf\xC3\xA9",
+                                                "zzzzqq",
+                                                "Cursor message"};
   Predicate when;
   const auto maybe = [&o_random](auto& o_field, const auto& i_pool) {
     if (o_random() % 100U < 30U) {
@@ -213,6 +244,8 @@ TEST_CASE("FilterEvaluator on columns: the answers it gives on lines") {
   // Patterns on the message that were answered by a plan, so that the test is
   // not only of the engine.
   uint64_t byPlans = 0U;
+  uint64_t rejected = 0U;
+  uint64_t rowsByPlans = 0U;
   for (uint32_t round = 0U; round < 25U; ++round) {
     CAPTURE(round);
     const std::vector<Filter> filters = randomFilters(random, 1U);
@@ -245,13 +278,23 @@ TEST_CASE("FilterEvaluator on columns: the answers it gives on lines") {
     telling += passed > 0U && passed < decoded.lineCount ? 1U : 0U;
     byPlans +=
         tested->messageStats().literals + tested->messageStats().candidates;
+    rejected += tested->rejectedBlocks();
+    rowsByPlans += tested->rowStats().literals + tested->rowStats().candidates;
   }
   CHECK(telling >= 8U);
   // All the seeds run in one process: the plans are used in many of them.
   static uint64_t byPlansInAll = 0U;
+  static uint64_t rejectedInAll = 0U;
+  static uint64_t rowsInAll = 0U;
   byPlansInAll += byPlans;
+  rejectedInAll += rejected;
+  rowsInAll += rowsByPlans;
   if (seed == 59U) {
     CHECK(byPlansInAll >= 100U);
+    // Blocks decided without looking at a line, and still the same answers.
+    CHECK(rejectedInAll >= 30U);
+    // Patterns on the whole row answered without building its rows.
+    CHECK(rowsInAll >= 100U);
   }
 }
 
@@ -606,6 +649,263 @@ TEST_CASE("FilterEvaluator on columns: where the plans are not used") {
   CHECK(folded.regexes == 1U);
   // Where the case counts, the engine does not fold, and the plan is used.
   CHECK(checkedStats(text, {positiveMessage("timeout", false)}).literals == 1U);
+}
+
+namespace {
+
+// Evaluates on columns, checks every line against the engine's answer on the
+// lines, and says how many lines pass and whether the block was rejected.
+struct Rejection {
+  size_t passed = 0U;
+  uint64_t rejected = 0U;
+};
+
+Rejection checkedRejection(
+    const std::string& i_text, const std::vector<Filter>& i_filters,
+    const std::optional<std::vector<uint64_t>>& i_alive = std::nullopt) {
+  auto oracle = FilterEvaluator::create(i_filters);
+  auto tested = FilterEvaluator::create(i_filters);
+  REQUIRE(oracle.has_value());
+  REQUIRE(tested.has_value());
+  Decoded decoded;
+  const ColumnParts all = ColumnParts::all();
+  decode(decoded, i_text, &all);
+  std::vector<uint64_t> bits = LineBits::create(decoded.lineCount);
+  REQUIRE(tested->evaluate(decoded.columns,
+                           i_alive ? std::span<const uint64_t>(*i_alive)
+                                   : std::span<const uint64_t>{},
+                           bits));
+  Rejection result;
+  for (size_t line = 0U; line < decoded.lineCount; ++line) {
+    const bool wanted = !i_alive || LineBits::test(*i_alive, line);
+    const bool expected =
+        wanted && oracle->isVisible(decoded.lines.lines[line]);
+    CAPTURE(line, decoded.lines.lines[line].message);
+    CHECK(LineBits::test(bits, line) == expected);
+    result.passed += expected ? 1U : 0U;
+  }
+  result.rejected = tested->rejectedBlocks();
+  return result;
+}
+
+Filter positiveOn(const std::optional<TextMatch>& i_pid,
+                  const std::optional<TextMatch>& i_tag,
+                  const std::optional<TextMatch>& i_message,
+                  const FilterId i_id = 1U) {
+  Predicate when;
+  when.pid = i_pid;
+  when.tag = i_tag;
+  when.message = i_message;
+  return Filter{i_id, FILTER_KIND_POSITIVE, true, when};
+}
+
+}  // namespace
+
+TEST_CASE("FilterEvaluator on columns: a block no line of which can pass") {
+  const std::string text = knownText();  // PID 1, tag "Tag", 400 lines
+  const TextMatch absent{"zzzzqq", false};
+  const TextMatch word{"timeout", false};
+  const TextMatch tag{"Tag", false};
+  const TextMatch noTag{"Nothere", false};
+  const TextMatch noPid{"999", false};
+
+  // A message found nowhere, by a plain positive filter: no line passes, and
+  // none was looked at.
+  Rejection result = checkedRejection(text, {positiveMessage("zzzzqq", false)});
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 1U);
+
+  // One that is found: it is looked at.
+  result = checkedRejection(text, {positiveMessage("timeout", false)});
+  CHECK(result.passed > 0U);
+  CHECK(result.rejected == 0U);
+
+  // A pattern that needs atoms, and none of them is in the block.
+  result = checkedRejection(text, {positiveMessage("zzzz\\w+ qqqq", false)});
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 1U);
+
+  // Positive filters are alternatives: one that may match is enough.
+  result = checkedRejection(text,
+                            {positiveOn(std::nullopt, std::nullopt, absent, 1U),
+                             positiveOn(std::nullopt, tag, std::nullopt, 2U)});
+  CHECK(result.passed == 400U);
+  CHECK(result.rejected == 0U);
+
+  // One filter on the message and the tag asks for both.
+  result = checkedRejection(text, {positiveOn(std::nullopt, tag, absent)});
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 1U);
+  // A message that is there, and a tag that is not: the dictionary says so.
+  result = checkedRejection(text, {positiveOn(std::nullopt, noTag, word)});
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 1U);
+  // On the PID alone, with the dictionary of the block.
+  Predicate pid;
+  pid.pid = noPid;
+  result =
+      checkedRejection(text, {Filter{1U, FILTER_KIND_POSITIVE, true, pid}});
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 1U);
+
+  // A filter that only hides never rejects a block.
+  Filter hiding = positiveMessage("zzzzqq", false);
+  hiding.kind = FILTER_KIND_NEGATIVE;
+  result = checkedRejection(text, {hiding});
+  CHECK(result.passed == 400U);
+  CHECK(result.rejected == 0U);
+  // A word on the whole row that is found in no part of it: no line passes,
+  // and no row was built.
+  Predicate row;
+  row.line = absent;
+  result =
+      checkedRejection(text, {Filter{1U, FILTER_KIND_POSITIVE, true, row}});
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 1U);
+  // Not one of digits, which may be in the date or the clock, which are not
+  // looked at before the rows are built.
+  row.line = TextMatch{"9999", false};
+  result =
+      checkedRejection(text, {Filter{1U, FILTER_KIND_POSITIVE, true, row}});
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 0U);
+  // Nor a block of which few lines are looked at: the plans are not used there,
+  // and nothing is known of the message.
+  std::vector<uint64_t> few = LineBits::create(400U);
+  for (size_t line = 0U; line < 400U; line += 50U) {
+    LineBits::set(few, line);
+  }
+  result = checkedRejection(text, {positiveMessage("zzzzqq", false)}, few);
+  CHECK(result.passed == 0U);
+  CHECK(result.rejected == 0U);
+}
+
+namespace {
+
+// What a check of the rows says: how many lines pass, and what the plans did.
+struct RowCheck {
+  size_t passed = 0U;
+  MessageStats stats;
+  uint64_t rejected = 0U;
+};
+
+RowCheck checkedRow(
+    const std::string& i_text, const std::string& i_pattern,
+    const bool i_ignoreCase = false,
+    const std::optional<std::vector<uint64_t>>& i_alive = std::nullopt) {
+  Predicate when;
+  when.line = TextMatch{i_pattern, i_ignoreCase};
+  const std::vector<Filter> filters{
+      Filter{1U, FILTER_KIND_POSITIVE, true, when}};
+  auto oracle = FilterEvaluator::create(filters);
+  auto tested = FilterEvaluator::create(filters);
+  REQUIRE(oracle.has_value());
+  REQUIRE(tested.has_value());
+  Decoded decoded;
+  const ColumnParts all = ColumnParts::all();
+  decode(decoded, i_text, &all);
+  std::vector<uint64_t> bits = LineBits::create(decoded.lineCount);
+  REQUIRE(tested->evaluate(decoded.columns,
+                           i_alive ? std::span<const uint64_t>(*i_alive)
+                                   : std::span<const uint64_t>{},
+                           bits));
+  RowCheck check;
+  for (size_t line = 0U; line < decoded.lineCount; ++line) {
+    const bool wanted = !i_alive || LineBits::test(*i_alive, line);
+    const bool expected =
+        wanted && oracle->isVisible(decoded.lines.lines[line]);
+    CAPTURE(i_pattern, line, decoded.lines.lines[line].message);
+    CHECK(LineBits::test(bits, line) == expected);
+    check.passed += expected ? 1U : 0U;
+  }
+  check.stats = tested->rowStats();
+  check.rejected = tested->rejectedBlocks();
+  return check;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "FilterEvaluator on columns: a pattern on the whole row, by its parts") {
+  const std::string text = knownText();  // PID 1, TID 2, level D, tag "Tag"
+
+  // A word in the tag, which every line has: found in the dictionary, with no
+  // row built.
+  RowCheck check = checkedRow(text, "Tag");
+  CHECK(check.passed == 400U);
+  CHECK(check.stats.literals == 1U);
+  CHECK(check.stats.regexes == 0U);
+  // The same in the message, ignoring the case, and with a boundary of a word.
+  check = checkedRow(text, "(?i)TIMEOUT");
+  CHECK(check.passed > 0U);
+  CHECK(check.stats.literals == 1U);
+  check = checkedRow(text, "\\btimeout\\b");
+  CHECK(check.stats.literals == 1U);
+  // The level, which is one letter of the row.
+  check = checkedRow(text, "\\bD\\b");
+  CHECK(check.passed == 400U);
+  CHECK(check.stats.literals == 1U);
+  // Nowhere in the row: the block is rejected.
+  check = checkedRow(text, "zzzzqq");
+  CHECK(check.passed == 0U);
+  CHECK(check.rejected == 1U);
+
+  // Across two parts, with a space: narrowed by its longest word, and then the
+  // engine says on the rows that have it.
+  check = checkedRow(text, "D Tag");
+  CHECK(check.passed == 400U);
+  CHECK(check.stats.literals == 1U);
+  check = checkedRow(text, "Tag timeout");  // the tag and the message after it
+  CHECK(check.passed > 0U);
+  CHECK(check.passed < 400U);
+  CHECK(check.stats.literals == 1U);
+  check = checkedRow(text, "2 D Tag");  // the TID, the level and the tag
+  CHECK(check.passed == 400U);
+  // A space at its start, and digits, but the letter `D` is a word that is not
+  // of the date or the clock: the rows with it are asked.
+  check = checkedRow(text, " 1 2 D");
+  CHECK(check.passed == 400U);
+  CHECK(check.stats.literals == 1U);
+
+  // A pattern that needs atoms: the rows that have its words are asked.
+  check = checkedRow(text, "connect\\w* timeout");
+  CHECK(check.stats.candidates + check.stats.regexes == 1U);
+
+  // Of digits, which may be of the date or the clock, or of a PID: not helped,
+  // and the rows are built.
+  for (const char* const digits : {"1", "09:21", "11-29", "04.103"}) {
+    check = checkedRow(text, digits);
+    CAPTURE(digits);
+    CHECK(check.stats.literals == 0U);
+    CHECK(check.stats.regexes == 1U);
+    CHECK(check.rejected == 0U);
+  }
+  // A few lines looked at: the plans are not used.
+  std::vector<uint64_t> few = LineBits::create(400U);
+  for (size_t line = 0U; line < 400U; line += 50U) {
+    LineBits::set(few, line);
+  }
+  check = checkedRow(text, "Tag", false, few);
+  CHECK(check.stats.literals == 0U);
+  CHECK(check.stats.regexes == 1U);
+}
+
+TEST_CASE("FilterEvaluator on columns: a tag with letters the engine folds") {
+  // "Taſk" has U+017F, which `(?i)task` finds, and the others have not. A
+  // search of ASCII would not find it, so a block with one is the engine's.
+  std::string text;
+  for (uint32_t line = 0U; line < 200U; ++line) {
+    text += std::format("11-29 09:21:04.103  1  2 D {}: hello {}\n",
+                        line % 5U == 0U ? "Ta\xC5\xBFk" : "Tag", line);
+  }
+  RowCheck check = checkedRow(text, "(?i)task");
+  CHECK(check.passed == 40U);  // the engine finds the long s
+  CHECK(check.stats.literals == 0U);
+  CHECK(check.stats.regexes == 1U);
+  // Where the case counts, and without `s` or `k` that fold, the plan is used.
+  check = checkedRow(text, "Tag");
+  CHECK(check.passed == 160U);
+  CHECK(check.stats.literals == 1U);
 }
 
 }  // namespace iv::logcat
