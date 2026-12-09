@@ -51,7 +51,8 @@ if(EMSCRIPTEN)
     src/web/OpfsCacheStore.cpp
     src/web/OpfsTempFileStore.cpp
     src/web/PickedFiles.cpp
-    src/web/RemoteFilePicker.cpp)
+    src/web/RemoteFilePicker.cpp
+    src/web/RemoteHostFiles.cpp)
   iv_add_js_library(iv_platform src/web/BrowserAdb.js)
   iv_add_js_library(iv_platform src/web/BrowserCall.js)
   iv_add_js_library(iv_platform src/web/BrowserDownload.js)

@@ -222,7 +222,8 @@ int32_t run(const Options& i_options) {
   runtime.dispatch(logcat::ToExplorer{logcat::ExplorerStarted{
       host.canOpenFolders(),
       streams ? std::optional(Provider<ports::TempFileStore>::folder())
-              : std::nullopt}});
+              : std::nullopt,
+      std::nullopt}});
 
   logcat::AppViewMemory memory;
   memory.top.theme = i_options.theme;

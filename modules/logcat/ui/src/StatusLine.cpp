@@ -104,8 +104,11 @@ void saved(const SaveState& i_save, const ui::Look& i_look) {
   if (std::holds_alternative<SaveWriting>(i_save.phase)) {
     item("Saving\u2026", i_look);
   } else if (const auto* const done = std::get_if<SaveSaved>(&i_save.phase)) {
-    item(std::format("Saved {} to {}", Format::size(done->bytes),
-                     Format::fileName(done->destination)),
+    // A host that makes the download itself does not say how big it is.
+    item(done->bytes == 0U
+             ? std::format("Saved to {}", Format::fileName(done->destination))
+             : std::format("Saved {} to {}", Format::size(done->bytes),
+                           Format::fileName(done->destination)),
          i_look);
   } else if (const auto* const failed = std::get_if<SaveFailed>(&i_save.phase)) {
     item(std::format("Not saved: {}", failed->error.message), i_look, true);

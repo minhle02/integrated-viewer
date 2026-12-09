@@ -5,11 +5,18 @@
  *
  *     -> {"ticket": "android-logs"}
  *     <- {"names": ["android-logs/log01", ...]}   or   {"error": "..."}
+ *     -> {"list": "android-logs"}
+ *     <- {"entries": [{"name": "...", "folder": false, "size": 1}]}
+ *     -> {"save": ["android-logs/log01", ...]}
+ *     <- {"url": "/remote/save/<token>"}
+ *
+ * The answer to a save is a link, which the browser fetches as a download: the
+ * logs do not pass through the socket.
  *
  * The host is reached on the page's own origin, under `/remote`, as the ADB
  * backend is under `/api`: whatever serves the page forwards it.
  */
-import type {IvRemote} from './IvRemote';
+import type {IvRemote, IvRemoteEntry} from './IvRemote';
 
 export const REMOTE_PATH = '/remote';
 
@@ -26,6 +33,28 @@ export interface RemoteSocket {
 }
 
 const OPEN = 1;
+
+/** What the host's text answers hold. */
+interface Answer {
+  names?: string[];
+  entries?: IvRemoteEntry[];
+  url?: string;
+  error?: string;
+}
+
+/** Starts a download of `url` as a file named `fileName`. */
+export type Download = (url: string, fileName: string) => void;
+
+/** The browser's: a link that is clicked, and not shown. */
+export const browserDownload: Download = (url, fileName) => {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.append(link);
+  link.click();
+  link.remove();
+};
 
 /** The address of the host for the page at `pageUrl`. */
 export function remoteUrl(pageUrl: string): string {
@@ -46,6 +75,7 @@ export function ticketOf(pageUrl: string): string | null {
 export function createRemote(
   ticket: string,
   socket: RemoteSocket,
+  download: Download = browserDownload,
 ): IvRemote {
   socket.binaryType = 'arraybuffer';
   const waiting: Array<string | Uint8Array> = [];
@@ -54,7 +84,7 @@ export function createRemote(
   let closedWhy: string | null = null;
   // Answers of the host's API come in the order they were asked.
   const answers: Array<{
-    resolve: (names: string[]) => void;
+    resolve: (answer: Answer) => void;
     reject: (why: Error) => void;
   }> = [];
 
@@ -70,6 +100,17 @@ export function createRemote(
     close?.(why);
   };
 
+  /** Sends a question of the host's API, and waits for its answer. */
+  const ask = (question: object) =>
+    new Promise<Answer>((resolve, reject) => {
+      if (closedWhy !== null) {
+        reject(new Error(closedWhy));
+        return;
+      }
+      answers.push({resolve, reject});
+      send(JSON.stringify(question));
+    });
+
   socket.addEventListener('open', () => {
     for (const data of waiting.splice(0)) socket.send(data);
   });
@@ -77,9 +118,9 @@ export function createRemote(
     if (typeof data === 'string') {
       const answer = answers.shift();
       try {
-        const parsed = JSON.parse(data) as {names?: string[]; error?: string};
-        if (Array.isArray(parsed.names)) answer?.resolve(parsed.names);
-        else answer?.reject(new Error(parsed.error ?? 'the host gave no names'));
+        const parsed = JSON.parse(data) as Answer;
+        if (typeof parsed.error === 'string') answer?.reject(new Error(parsed.error));
+        else answer?.resolve(parsed);
       } catch (why) {
         answer?.reject(why instanceof Error ? why : new Error(String(why)));
       }
@@ -100,13 +141,20 @@ export function createRemote(
       if (closedWhy !== null) handler(closedWhy);
     },
     chooseFiles: () =>
-      new Promise<string[]>((resolve, reject) => {
-        if (closedWhy !== null) {
-          reject(new Error(closedWhy));
-          return;
-        }
-        answers.push({resolve, reject});
-        send(JSON.stringify({ticket}));
+      ask({ticket}).then((answer) => {
+        if (!Array.isArray(answer.names)) throw new Error('the host gave no names');
+        return answer.names;
+      }),
+    rootFolder: ticket,
+    list: (folder) =>
+      ask({list: folder}).then((answer) => {
+        if (!Array.isArray(answer.entries)) throw new Error('the host gave no list');
+        return answer.entries;
+      }),
+    save: (names, fileName) =>
+      ask({save: names}).then((answer) => {
+        if (typeof answer.url !== 'string') throw new Error('the host gave no download');
+        download(answer.url, fileName);
       }),
   };
 }

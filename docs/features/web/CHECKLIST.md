@@ -24,6 +24,10 @@ Keep the browser's console open: send what it prints if anything fails.
 | 5d | Tick two captures of past-streaming-data, press the Explorer's **Save** icon | one file `combined.log` is downloaded, with the two in the order of their names | |
 | 5e | Press **Save** with no stream running, and open the page with no devices | the button is off, with a tooltip that says why | |
 | 5f | Save in Chrome, Firefox and Safari; reload the page a day later | the file downloads in each; Safari is the one that may refuse a download that comes late; the files made for it (`temp-save`) are gone after a day | |
+| 5g | With a host engine (`?ticket=…`, the example host), open the **File Explorer** tab | one root, named after the ticket, which opens to the logs with their sizes; it has no close button | |
+| 5h | Tick two of the host's logs, press **Open** | the "put in order" dialog, then the rows | |
+| 5i | Tick two of the host's logs, press the Explorer's **Save** icon | one download, with both logs in the order of their names; the status bar says "Saved to …" (no size) | |
+| 5j | Tick host logs, look at **Delete**; then tick a capture and a host log together | Delete is off, "Files of the host are not deleted here"; with both kinds ticked Save is off too | |
 | 5b | Search `a.b` with **Re** off, then on | off: found as typed; on: `.` matches any character | |
 | 6 | Press **Stop**, then **Start** | the lines stay after Stop; Start begins an empty log and a new file | |
 | 7 | Start and Stop 15 times in a row | it keeps working | |

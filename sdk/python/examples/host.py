@@ -10,10 +10,21 @@ asks for it, slowed down as a download would be.
     python host.py /path/to/android-logs.zip --port 8765
 
 Each WebSocket connection is one viewer, with one engine. Binary messages are
-the engine's, both ways. Text messages are this host's own API, as JSON:
+the engine's, both ways. Text messages are this host's own API, as JSON, and
+each is answered in the order it was asked:
 
     -> {"ticket": "android-logs"}      the ticket to open (the zip's name)
     <- {"names": ["android-logs/first-log", ...]}
+    -> {"list": "android-logs"}        what is in a folder: only the ticket's
+    <- {"entries": [{"name": "android-logs/first-log", "folder": false, "size": 1}]}
+    -> {"save": ["android-logs/first-log", ...]}   these logs, as one download
+    <- {"url": "/remote/save/<token>"}
+
+Any message may be answered by {"error": "..."} instead. A save is a link that
+the page fetches as a download: it answers a GET, over the same port, with the
+logs one after another. Only names this host listed are saved, so a name that
+is another ticket's, or a path, is refused. The example keeps the joined logs
+in memory while it sends them; a host with large logs streams them instead.
 
 An encrypted log is decrypted by Tickets.decrypt, which a real host gives its
 own: how the key is had, and where the nonce and tag are, are its business.
@@ -22,20 +33,23 @@ This example has none, so such a log fails, and the engine reports it.
 
 import argparse
 import asyncio
+import http
 import io
 import json
 import pathlib
 import shutil
+import secrets
 import tempfile
 import zipfile
-
-import websockets
 
 import ivlogcat
 
 
 # The logs a ticket's zip holds: a zip each, or one encrypted.
 LOG_SUFFIXES = (".zip.enc", ".zip")
+
+# Where a save is fetched from: the page's /remote, which reaches this host.
+SAVE_PATH = "/remote/save/"
 
 
 class Tickets:
@@ -48,6 +62,8 @@ class Tickets:
         self.files = ivlogcat.VirtualFileSystem()
         self.files.on_open(self.on_open)
         self.entries = {}  # name: the zip's entry of its log's zip
+        self.sizes = {}  # name: that entry's size, which is of the log's zip
+        self.saves = {}  # token: the names of a save that was asked for
         self.getting = {}  # name: its task
         self.loop = None
 
@@ -66,6 +82,7 @@ class Tickets:
                 name = f"{ticket}/{stem}"
                 if name not in self.entries:
                     self.entries[name] = entry.filename
+                    self.sizes[name] = entry.file_size
                     self.files.add(
                         name,
                         str(self.work / ticket / f"{stem}.log"),
@@ -73,6 +90,45 @@ class Tickets:
                     )
                 names.append(name)
         return names
+
+    def list(self, folder):
+        """What is in a folder. A ticket is one folder of logs, and no more."""
+        if folder != self.zip_path.stem:
+            raise KeyError(f"no folder {folder}")
+        return [
+            {"name": name, "folder": False, "size": self.sizes[name]}
+            for name in self.open(folder)
+        ]
+
+    def save(self, names):
+        """The link that a save of these logs, in this order, is fetched from.
+
+        Names that this host did not list are refused: they are the page's, and
+        the page may be anyone's.
+        """
+        if not isinstance(names, list) or not names:
+            raise ValueError("nothing to save")
+        if not all(isinstance(name, str) and name in self.entries for name in names):
+            raise KeyError("a name that is not one of this host's logs")
+        token = secrets.token_urlsafe(16)
+        self.saves[token] = list(names)
+        return SAVE_PATH + token
+
+    async def joined(self, token):
+        """The logs of a save, one after another, each got first if it is not
+        yet. The link works once. None if there is no such save."""
+        names = self.saves.pop(token, None)
+        if names is None:
+            return None
+        parts = []
+        for name in names:
+            self.start_getting(name)
+            await self.getting[name]  # a failed one is gone by then: no file
+            target = self.work / f"{name}.log"
+            if not target.is_file():
+                raise ValueError(f"{name} could not be got")
+            parts.append(await asyncio.to_thread(target.read_bytes))
+        return b"".join(parts)
 
     def on_open(self, name):
         """From an engine thread: the engine waits for the log."""
@@ -120,6 +176,45 @@ class Tickets:
         raise ValueError(f"{name} is encrypted, and this host has no key")
 
 
+def answer(tickets, message):
+    """The answer to one text message, the host's own API."""
+    try:
+        asked = json.loads(message)
+        if "ticket" in asked:
+            return {"names": tickets.open(asked["ticket"])}
+        if "list" in asked:
+            return {"entries": tickets.list(asked["list"])}
+        if "save" in asked:
+            return {"url": tickets.save(asked["save"])}
+        return {"error": "not a question of this host"}
+    except (KeyError, ValueError, TypeError, zipfile.BadZipFile) as error:
+        # A KeyError's text has quotes around it.
+        return {"error": error.args[0] if isinstance(error, KeyError) and error.args
+                else str(error)}
+
+
+async def fetch(tickets, connection, request):
+    """The GET of a save. Anything else is a viewer's WebSocket handshake."""
+    if not request.path.startswith(SAVE_PATH):
+        return None
+    try:
+        data = await tickets.joined(request.path[len(SAVE_PATH):])
+    except ValueError as error:
+        return connection.respond(http.HTTPStatus.INTERNAL_SERVER_ERROR, f"{error}\n")
+    if data is None:
+        return connection.respond(http.HTTPStatus.NOT_FOUND, "no such save\n")
+    response = connection.respond(http.HTTPStatus.OK, "")
+    # Headers add to a name rather than replace it, so the ones made for the
+    # empty body go first: two Content-Lengths are refused by a proxy.
+    del response.headers["Content-Length"]
+    del response.headers["Content-Type"]
+    response.headers["Content-Length"] = str(len(data))
+    response.headers["Content-Type"] = "application/octet-stream"
+    response.headers["Content-Disposition"] = "attachment"
+    response.body = data
+    return response
+
+
 async def viewer(socket, tickets, cache_folder):
     """One connected viewer: an engine, fed and drained."""
     loop = asyncio.get_running_loop()
@@ -144,11 +239,7 @@ async def viewer(socket, tickets, cache_folder):
                 if (refused := engine.post(message)) is not None:
                     await socket.send(refused)
             else:
-                try:
-                    names = tickets.open(json.loads(message)["ticket"])
-                    await socket.send(json.dumps({"names": names}))
-                except (KeyError, ValueError, zipfile.BadZipFile) as error:
-                    await socket.send(json.dumps({"error": str(error)}))
+                await socket.send(json.dumps(answer(tickets, message)))
     finally:
         pumping.cancel()
         await asyncio.to_thread(engine.close)
@@ -168,8 +259,12 @@ async def main():
     tickets.loop = asyncio.get_running_loop()
     caches = str(work / "caches")
     print(f"serving {options.zip} on ws://localhost:{options.port}, in {work}")
+    import websockets  # here, so that the rest is used without it
+
     async with websockets.serve(lambda socket: viewer(socket, tickets, caches),
-                                "localhost", options.port, max_size=None):
+                                "localhost", options.port, max_size=None,
+                                process_request=lambda connection, request:
+                                    fetch(tickets, connection, request)):
         await asyncio.get_running_loop().create_future()
 
 

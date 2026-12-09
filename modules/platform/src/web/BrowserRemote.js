@@ -87,4 +87,75 @@ addToLibrary({
           _ivWebRemoteChooseDone(choice);
         });
   },
+
+  // The host's files, besides choosing them: RemoteHostFiles.
+  ivWebRemoteOffersList__proxy: 'sync',
+  ivWebRemoteOffersList__sig: 'i',
+  ivWebRemoteOffersList: () => {
+    const remote = globalThis.ivRemote;
+    return typeof remote?.list === 'function' &&
+        typeof remote?.rootFolder === 'string' ? 1 : 0;
+  },
+
+  ivWebRemoteOffersSave__proxy: 'sync',
+  ivWebRemoteOffersSave__sig: 'i',
+  ivWebRemoteOffersSave: () =>
+      typeof globalThis.ivRemote?.save === 'function' ? 1 : 0,
+
+  ivWebRemoteRootFolder__proxy: 'sync',
+  ivWebRemoteRootFolder__sig: 'ipi',
+  ivWebRemoteRootFolder__deps: ['$lengthBytesUTF8', '$stringToUTF8'],
+  ivWebRemoteRootFolder: (buffer, capacity) => {
+    const folder = globalThis.ivRemote?.rootFolder;
+    if (typeof folder !== 'string') return -1;
+    const length = lengthBytesUTF8(folder);
+    if (length < capacity) stringToUTF8(folder, buffer, capacity);
+    return length;
+  },
+
+  ivWebRemoteList__proxy: 'sync',
+  ivWebRemoteList__sig: 'vpp',
+  ivWebRemoteList__deps: ['$UTF8ToString', '$stringToNewUTF8', 'free',
+                          'ivWebRemoteListed', 'ivWebRemoteListDone'],
+  ivWebRemoteList: (listing, folderText) => {
+    const folder = UTF8ToString(folderText);
+    Promise.resolve()
+        .then(() => globalThis.ivRemote.list(folder))
+        .then((entries) => {
+          if (!Array.isArray(entries)) throw new Error('the host gave no list');
+          for (const entry of entries) {
+            const text = stringToNewUTF8(String(entry.name));
+            _ivWebRemoteListed(listing, text, entry.folder ? 1 : 0,
+                               Number(entry.size) || 0);
+            _free(text);
+          }
+          _ivWebRemoteListDone(listing, 0);
+        })
+        .catch((why) => {
+          const text = stringToNewUTF8(String((why && why.message) || why));
+          _ivWebRemoteListDone(listing, text);
+          _free(text);
+        });
+  },
+
+  ivWebRemoteSave__proxy: 'sync',
+  ivWebRemoteSave__sig: 'vppip',
+  ivWebRemoteSave__deps: ['$UTF8ToString', '$stringToNewUTF8', 'free',
+                          'ivWebRemoteSaveDone'],
+  ivWebRemoteSave: (saving, namesAt, count, fileNameText) => {
+    // Read now: the caller's memory is its own once this returns.
+    const names = [];
+    for (let i = 0; i < count; ++i) {
+      names.push(UTF8ToString(HEAPU32[(namesAt >>> 2) + i]));
+    }
+    const fileName = UTF8ToString(fileNameText);
+    Promise.resolve()
+        .then(() => globalThis.ivRemote.save(names, fileName))
+        .then(() => _ivWebRemoteSaveDone(saving, 0))
+        .catch((why) => {
+          const text = stringToNewUTF8(String((why && why.message) || why));
+          _ivWebRemoteSaveDone(saving, text);
+          _free(text);
+        });
+  },
 });

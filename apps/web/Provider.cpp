@@ -100,6 +100,11 @@ Provider<platform::RemoteFilePicker>::create() {
   return std::make_unique<platform::RemoteFilePicker>();
 }
 
+std::unique_ptr<platform::RemoteHostFiles>
+Provider<platform::RemoteHostFiles>::create() {
+  return std::make_unique<platform::RemoteHostFiles>();
+}
+
 std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {
   return std::make_unique<platform::BrowserTransport>(platform::BrowserTimes{});
 }

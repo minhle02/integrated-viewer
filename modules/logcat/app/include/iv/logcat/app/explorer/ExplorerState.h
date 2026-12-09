@@ -80,6 +80,11 @@ struct ExplorerState {
   // folder of its own. It is the first root, shown as past-streaming-data, and
   // cannot be closed.
   std::optional<std::filesystem::path> pastStreaming;
+  // The root of the files the host of a remote engine serves, named as the
+  // engine opens them: the folder is the ticket's name. It comes before the
+  // other roots, shown by its name, and cannot be closed. Its files can be
+  // opened and saved, not deleted.
+  std::optional<std::filesystem::path> hostFiles;
   std::vector<std::filesystem::path> roots;  // in the order they were added
   // A folder that was asked for, by its path. A folder never expanded is not
   // here.

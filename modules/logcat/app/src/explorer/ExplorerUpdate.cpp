@@ -85,13 +85,20 @@ void list(ExplorerState& o_state, const std::filesystem::path& i_folder,
 
 void on(const ExplorerStarted& i_msg, ExplorerState& o_state, Outs&) {
   o_state.canOpenFolders = i_msg.canOpenFolders;
-  if (!i_msg.pastStreaming || o_state.pastStreaming) {
-    return;
-  }
-  o_state.pastStreaming = plain(*i_msg.pastStreaming);
-  if (!isRoot(o_state, *o_state.pastStreaming)) {
-    o_state.roots.insert(o_state.roots.begin(), *o_state.pastStreaming);
-  }
+  // Each is a root that is there from the start, before those the user opens.
+  const auto addFirst = [&o_state](
+                            const std::optional<std::filesystem::path>& i_given,
+                            std::optional<std::filesystem::path>& o_root) {
+    if (!i_given || o_root) {
+      return;
+    }
+    o_root = plain(*i_given);
+    if (!isRoot(o_state, *o_root)) {
+      o_state.roots.insert(o_state.roots.begin(), *o_root);
+    }
+  };
+  addFirst(i_msg.pastStreaming, o_state.pastStreaming);
+  addFirst(i_msg.hostFiles, o_state.hostFiles);
 }
 
 void on(const FolderPressed&, ExplorerState& o_state, Outs& o_out) {
@@ -114,7 +121,8 @@ void on(const FolderChosen& i_msg, ExplorerState& o_state, Outs& o_out) {
 }
 
 void on(const RootRemoved& i_msg, ExplorerState& o_state, Outs&) {
-  if (!isRoot(o_state, i_msg.path) || i_msg.path == o_state.pastStreaming) {
+  if (!isRoot(o_state, i_msg.path) || i_msg.path == o_state.pastStreaming ||
+      i_msg.path == o_state.hostFiles) {
     return;
   }
   std::erase(o_state.roots, i_msg.path);
@@ -164,7 +172,8 @@ void on(const NodeTicked& i_msg, ExplorerState& o_state, Outs&) {
 // By file name as written, then by path: as the files are put in order to be
 // opened.
 void on(const SaveTickedPressed&, ExplorerState& o_state, Outs& o_out) {
-  // Only what the app wrote itself: the captures of earlier streams.
+  // Only what the app wrote itself, the captures of earlier streams, or what
+  // a host serves.
   if (!ExplorerRows::savable(o_state)) {
     return;
   }

@@ -93,4 +93,74 @@ describe('createRemote', () => {
     expect(socket.sent).toEqual([JSON.stringify({ticket: 't1'})]);
     await expect(remote.chooseFiles()).rejects.toThrow('cannot be reached');
   });
+
+  it('lists a folder of the host, in the order asked', async () => {
+    const socket = new FakeSocket();
+    const remote = createRemote('t1', socket);
+    socket.fire('open');
+    expect(remote.rootFolder).toBe('t1');
+
+    const first = remote.list!('t1');
+    const second = remote.list!('t1/sub');
+    expect(socket.sent).toEqual([
+      JSON.stringify({list: 't1'}),
+      JSON.stringify({list: 't1/sub'}),
+    ]);
+    socket.fire('message', JSON.stringify({entries: [{name: 't1/a', folder: false, size: 5}]}));
+    socket.fire('message', JSON.stringify({error: 'no folder t1/sub'}));
+
+    await expect(first).resolves.toEqual([{name: 't1/a', folder: false, size: 5}]);
+    await expect(second).rejects.toThrow('no folder t1/sub');
+  });
+
+  it('rejects a list that is not one', async () => {
+    const socket = new FakeSocket();
+    const remote = createRemote('t1', socket);
+    socket.fire('open');
+    const entries = remote.list!('t1');
+    socket.fire('message', JSON.stringify({names: []}));
+    await expect(entries).rejects.toThrow('no list');
+  });
+
+  it('starts the download the host gives, once it answers', async () => {
+    const socket = new FakeSocket();
+    const downloads: Array<[string, string]> = [];
+    const remote = createRemote('t1', socket, (url, name) => downloads.push([url, name]));
+    socket.fire('open');
+
+    const saved = remote.save!(['t1/a', 't1/b'], 'combined.log');
+    expect(socket.sent).toEqual([JSON.stringify({save: ['t1/a', 't1/b']})]);
+    expect(downloads).toEqual([]);
+    socket.fire('message', JSON.stringify({url: '/remote/save/abc'}));
+
+    await expect(saved).resolves.toBeUndefined();
+    expect(downloads).toEqual([['/remote/save/abc', 'combined.log']]);
+  });
+
+  it('does not download when the host refuses or gives no link', async () => {
+    const socket = new FakeSocket();
+    const downloads: string[] = [];
+    const remote = createRemote('t1', socket, (url) => downloads.push(url));
+    socket.fire('open');
+
+    const refused = remote.save!(['t2/a'], 'a.log');
+    socket.fire('message', JSON.stringify({error: 'not of this ticket'}));
+    await expect(refused).rejects.toThrow('not of this ticket');
+
+    const empty = remote.save!(['t1/a'], 'a.log');
+    socket.fire('message', JSON.stringify({}));
+    await expect(empty).rejects.toThrow('no download');
+    expect(downloads).toEqual([]);
+  });
+
+  it('rejects list and save after a lost connection', async () => {
+    const socket = new FakeSocket();
+    const remote = createRemote('t1', socket);
+    socket.fire('open');
+    const waiting = remote.save!(['t1/a'], 'a.log');
+    socket.fire('close');
+    await expect(waiting).rejects.toThrow('closed');
+    await expect(remote.list!('t1')).rejects.toThrow('closed');
+    await expect(remote.save!(['t1/a'], 'a.log')).rejects.toThrow('closed');
+  });
 });

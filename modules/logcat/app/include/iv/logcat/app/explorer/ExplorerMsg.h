@@ -17,6 +17,9 @@ struct ExplorerStarted {
   bool canOpenFolders = false;
   // The folder of the captures of earlier streams, if there is one.
   std::optional<std::filesystem::path> pastStreaming;
+  // The root folder of the files a host serves to a remote engine, if there is
+  // one. Its files are named as the engine opens them.
+  std::optional<std::filesystem::path> hostFiles;
 };
 // The user asks to choose a folder.
 struct FolderPressed {};

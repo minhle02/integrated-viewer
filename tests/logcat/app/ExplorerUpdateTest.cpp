@@ -38,7 +38,7 @@ ExplorerEntry folder(const std::string& i_name) { return {i_name, true, 0U}; }
 //   /logs/2026-12/ x.log  y.log
 ExplorerState opened() {
   ExplorerState state;
-  apply(state, ExplorerStarted{true, std::nullopt});
+  apply(state, ExplorerStarted{true, std::nullopt, std::nullopt});
   apply(state, FolderChosen{fs::path("/logs")});
   apply(state, FolderListed{"/logs",
                             FolderListing{{file("b.log"), folder("2026-12"),
@@ -61,7 +61,7 @@ ExplorerState deeper() {
 //   /logs/ a.log
 ExplorerState withCaptures() {
   ExplorerState state;
-  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run")});
+  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
   apply(state, NodeToggled{"/app/temp-live-run"});
   apply(state, FolderListed{"/app/temp-live-run",
                             FolderListing{{file("c1.log", 10U),
@@ -87,7 +87,7 @@ using Names = std::vector<std::string>;
 TEST_CASE("A folder is asked for only where folders can be chosen") {
   ExplorerState state;
   REQUIRE(apply(state, FolderPressed{}).empty());
-  apply(state, ExplorerStarted{true, std::nullopt});
+  apply(state, ExplorerStarted{true, std::nullopt, std::nullopt});
   REQUIRE(find<FolderChoiceWanted>(apply(state, FolderPressed{})) != nullptr);
 }
 
@@ -246,7 +246,7 @@ TEST_CASE("Closing a root forgets all under it") {
 TEST_CASE("The folder of earlier streams is the first root, and stays") {
   ExplorerState state;
   apply(state, FolderChosen{fs::path("/logs")});
-  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run")});
+  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
   REQUIRE(state.roots.size() == 2U);
   const auto rows = ExplorerRows::of(state);
   REQUIRE(rows.front().name == fs::path(PAST_STREAMING_LABEL));
@@ -261,7 +261,7 @@ TEST_CASE("The folder of earlier streams is the first root, and stays") {
 
 TEST_CASE("The folder of earlier streams is empty before the first stream") {
   ExplorerState state;
-  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run")});
+  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
   apply(state, NodeToggled{"/app/temp-live-run"});
   apply(state, FolderListed{"/app/temp-live-run",
                             std::unexpected(base::Error{
@@ -548,6 +548,85 @@ TEST_CASE("A capture the log shows can be ticked, saved and deleted") {
   apply(state, DeletePressed{});
   REQUIRE(state.deletingCaptures.has_value());
   REQUIRE(state.deletingCaptures->paths.size() == 3U);
+}
+
+// A host's files: a root named by the ticket, whose files are named as the
+// engine opens them.
+ExplorerState withHostFiles() {
+  ExplorerState state;
+  apply(state, ExplorerStarted{false, std::nullopt, fs::path("android-logs")});
+  apply(state, NodeToggled{"android-logs"});
+  apply(state, FolderListed{"android-logs",
+                            FolderListing{{file("log01", 10U), file("log02", 20U),
+                                           folder("sub")}}});
+  apply(state, NodeToggled{"android-logs/sub"});
+  apply(state, FolderListed{"android-logs/sub",
+                            FolderListing{{file("log03", 30U)}}});
+  return state;
+}
+
+TEST_CASE("The host's files are a root that stays, by the ticket's name") {
+  ExplorerState state = withHostFiles();
+  REQUIRE(state.roots == std::vector<fs::path>{"android-logs"});
+  const auto rows = ExplorerRows::of(state);
+  REQUIRE(rows[0].root);
+  REQUIRE(rows[0].permanent);
+  REQUIRE(rows[0].name == "android-logs");
+  // Closing it does nothing.
+  apply(state, RootRemoved{"android-logs"});
+  REQUIRE(state.roots.size() == 1U);
+}
+
+TEST_CASE("Ticked files of the host open by the names the engine knows") {
+  ExplorerState state = withHostFiles();
+  apply(state, NodeTicked{"android-logs"});
+  REQUIRE(state.ticked == std::set<fs::path>{"android-logs/log01",
+                                             "android-logs/log02",
+                                             "android-logs/sub/log03"});
+  const auto out = apply(state, OpenPressed{});
+  const auto* const wanted = find<ExplorerOpenWanted>(out);
+  REQUIRE(wanted != nullptr);
+  REQUIRE(wanted->paths.size() == 3U);
+}
+
+TEST_CASE("The host's files can be saved, in file-name order, not deleted") {
+  ExplorerState state = withHostFiles();
+  REQUIRE_FALSE(ExplorerRows::savable(state));  // nothing ticked
+  apply(state, NodeTicked{"android-logs/sub/log03"});
+  apply(state, NodeTicked{"android-logs/log02"});
+  apply(state, NodeTicked{"android-logs/log01"});
+  REQUIRE(ExplorerRows::savable(state));
+  REQUIRE_FALSE(ExplorerRows::deletable(state));
+  const auto out = apply(state, SaveTickedPressed{});
+  const auto* const wanted = find<ExplorerSaveWanted>(out);
+  REQUIRE(wanted != nullptr);
+  REQUIRE(wanted->paths == std::vector<fs::path>{"android-logs/log01",
+                                                 "android-logs/log02",
+                                                 "android-logs/sub/log03"});
+  // And a delete asks nothing.
+  apply(state, DeletePressed{});
+  REQUIRE_FALSE(state.deletingCaptures);
+}
+
+TEST_CASE("Files of the host and of the folder of captures are not saved "
+          "together") {
+  ExplorerState state;
+  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"),
+                               fs::path("android-logs")});
+  apply(state, NodeToggled{"/app/temp-live-run"});
+  apply(state, FolderListed{"/app/temp-live-run",
+                            FolderListing{{file("c1.log", 10U)}}});
+  apply(state, NodeToggled{"android-logs"});
+  apply(state, FolderListed{"android-logs", FolderListing{{file("log01", 10U)}}});
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  REQUIRE(ExplorerRows::savable(state));
+  REQUIRE(ExplorerRows::deletable(state));
+  apply(state, NodeTicked{"android-logs/log01"});
+  REQUIRE_FALSE(ExplorerRows::savable(state));
+  REQUIRE_FALSE(ExplorerRows::deletable(state));
+  apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
+  REQUIRE(ExplorerRows::savable(state));
+  REQUIRE_FALSE(ExplorerRows::deletable(state));
 }
 
 }  // namespace iv::logcat

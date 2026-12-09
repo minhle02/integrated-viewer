@@ -17,6 +17,7 @@
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/RemoteFilePicker.h"
+#include "iv/platform/RemoteHostFiles.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
@@ -35,6 +36,12 @@ template <>
 class Provider<platform::PickedFiles> {
  public:
   static std::unique_ptr<platform::PickedFiles> create();
+};
+
+template <>
+class Provider<platform::RemoteHostFiles> {
+ public:
+  static std::unique_ptr<platform::RemoteHostFiles> create();
 };
 
 template <>

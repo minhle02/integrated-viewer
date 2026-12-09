@@ -50,7 +50,7 @@
 |---|---|---|---|
 | A folder the user opened | yes | no | no |
 | past-streaming-data (the `temp-live-run` folder on the host) | yes | yes (OPFS) | no |
-| The host's served names | no | no | yes, needs a new `ivRemote.list()` |
+| The host's served names (the ticket's folder) | no | no | yes, by `ivRemote.list()`: [remote-files](../remote-files/DESIGN.md) |
 
 **past-streaming-data** is the folder of earlier stream captures on the host, not the Android device. Browsing the device over ADB is not part of this.
 

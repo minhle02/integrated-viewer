@@ -2,6 +2,8 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <string>
 #include <utility>
 
 #include "Provider.h"
@@ -46,6 +48,15 @@ class ClearCachesTask final : public ports::Task {
   platform::OpfsCacheStore& m_caches;
 };
 
+// The root folder of the host's files, or none if it offers no listing.
+std::filesystem::path hostFolderOf(const platform::RemoteHostFiles* const i_files) {
+  if (i_files == nullptr || !platform::RemoteHostFiles::offersList()) {
+    return {};
+  }
+  const std::string folder = platform::RemoteHostFiles::rootFolder();
+  return std::u8string(folder.begin(), folder.end());
+}
+
 }  // namespace
 
 std::expected<std::unique_ptr<WebApp>, base::Error> WebApp::create() {
@@ -78,6 +89,10 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                    : nullptr),
       m_remotePicker(m_remote ? Provider<platform::RemoteFilePicker>::create()
                               : nullptr),
+      m_hostFiles(m_remote && (platform::RemoteHostFiles::offersList() ||
+                               platform::RemoteHostFiles::offersSave())
+                      ? Provider<platform::RemoteHostFiles>::create()
+                      : nullptr),
       m_picked(Provider<platform::PickedFiles>::create()),
       m_picker(Provider<platform::BrowserFilePicker>::create(*m_picked)),
       m_pickedFiles(Provider<ports::FileSystem>::create(*m_picked)),
@@ -111,7 +126,8 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
           },
           *m_window, *m_pool, m_captures.get(),
           Provider<ports::TempFileStore>::folder(), m_saves.get(), &m_download,
-          Provider<ports::TempFileStore>::savesFolder()),
+          Provider<ports::TempFileStore>::savesFolder(), m_hostFiles.get(),
+          hostFolderOf(m_hostFiles.get())),
       m_effects(*m_engine, m_host),
       m_source(*m_engine),
       m_runtime({}, m_effects, {m_source}, m_window->waker()),
@@ -119,10 +135,12 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
   m_memory.offersDevices = m_devices != nullptr;
   // The captures of earlier streams are a root of the explorer. A browser
   // opens no folder of its own.
+  const std::filesystem::path hostFolder = hostFolderOf(m_hostFiles.get());
   m_runtime.dispatch(logcat::ToExplorer{logcat::ExplorerStarted{
       m_host.canOpenFolders(),
       m_captures ? std::optional(Provider<ports::TempFileStore>::folder())
-                 : std::nullopt}});
+                 : std::nullopt,
+      hostFolder.empty() ? std::nullopt : std::optional(hostFolder)}});
   if (m_captures) {
     m_pool->post(std::make_unique<apps::PruneTask>(*m_captures));
   }

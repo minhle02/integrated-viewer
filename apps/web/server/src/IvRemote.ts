@@ -15,6 +15,24 @@ export interface IvRemote {
   onClose(handler: (why: string) => void): void;
   /** The names of the host's logs the user may open: the "Open" button. */
   chooseFiles(): Promise<string[]>;
+  /** The ticket's name: the root folder of `list`. Without it, no root. */
+  rootFolder?: string;
+  /** What is in a folder of the host: `rootFolder`, or one of its folders. */
+  list?(folder: string): Promise<IvRemoteEntry[]>;
+  /**
+   * Starts a download of these files, one after another, as one file named
+   * `fileName`. Resolves once it has started, rejects with why it cannot.
+   */
+  save?(names: string[], fileName: string): Promise<void>;
+}
+
+/** One entry of a folder of the host. */
+export interface IvRemoteEntry {
+  /** The whole name, as the engine opens it: `android-logs/log01`. */
+  name: string;
+  folder: boolean;
+  /** In bytes, if the host knows it. */
+  size?: number;
 }
 
 declare global {

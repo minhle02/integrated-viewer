@@ -22,7 +22,7 @@ struct SaveWriting {
 };
 // The last save went well, until the user does something else with the logs.
 struct SaveSaved {
-  uint64_t bytes = 0U;
+  uint64_t bytes = 0U;  // 0 if the size is not known
   std::filesystem::path destination;
 };
 struct SaveFailed {

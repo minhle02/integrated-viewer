@@ -71,7 +71,7 @@ TEST_CASE("Browsing becomes a command to choose files") {
 
 TEST_CASE("The explorer's requests become commands for the host") {
   AppState state;
-  apply(state, ToExplorer{ExplorerStarted{true, std::nullopt}});
+  apply(state, ToExplorer{ExplorerStarted{true, std::nullopt, std::nullopt}});
   const auto choose = apply(state, ToExplorer{FolderPressed{}});
   REQUIRE(choose.size() == 1U);
   REQUIRE(std::holds_alternative<ChooseFolder>(choose.front()));
@@ -136,7 +136,7 @@ TEST_CASE("Deleting the capture the log shows closes the log first") {
   apply(state, ToStream{StreamBegan{1U}});
   state.stream.file = "temp-live-run/logcat-1.log";
   state.stream.phase = StreamStopped{};
-  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("temp-live-run")}});
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("temp-live-run"), std::nullopt}});
   apply(state, ToExplorer{NodeToggled{"temp-live-run"}});
   apply(state, ToExplorer{FolderListed{
                    "temp-live-run",
@@ -171,7 +171,7 @@ TEST_CASE("Deleting the capture the log shows closes the log first") {
 
 TEST_CASE("Deleting captures becomes a command for the host") {
   AppState state;
-  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("t")}});
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("t"), std::nullopt}});
   apply(state, ToExplorer{NodeToggled{"t"}});
   apply(state, ToExplorer{FolderListed{"t", FolderListing{{{"c.log", false, 5U}}}}});
   apply(state, ToExplorer{NodeTicked{"t/c.log"}});
@@ -186,7 +186,7 @@ TEST_CASE("Deleting captures becomes a command for the host") {
 TEST_CASE("Saving the ticked files asks where, then has the host write them") {
   AppState state;
   apply(state, ToSave{SaveAvailable{true}});
-  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("/cap")}});
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("/cap"), std::nullopt}});
   apply(state, ToExplorer{NodeToggled{"/cap"}});
   apply(state, ToExplorer{FolderListed{
                    "/cap", FolderListing{{{"b.log", false, 1U},

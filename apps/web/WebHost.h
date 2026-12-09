@@ -7,6 +7,7 @@
 
 #include "iv/logcat/app/Host.h"
 #include "iv/platform/BrowserDownload.h"
+#include "iv/platform/RemoteHostFiles.h"
 #include "iv/ports/Executor.h"
 #include "iv/ports/TempFileStore.h"
 #include "iv/ui/Window.h"
@@ -26,12 +27,17 @@ class WebHost final : public logcat::Host {
   // i_capturesFolder is the folder of its files in paths. The browser cannot
   // list its folders, so this is the only one that can be browsed. i_saves is
   // where the files to download are made, and i_download hands them over: logs
-  // can be saved where both are given, as a download.
+  // can be saved where both are given, as a download. i_hostFiles is what a
+  // remote engine's host lets the page do with its files, or null: its folder
+  // is i_hostFolder, and its files can be listed and saved where it offers
+  // those. The caller says which it offers, by giving i_hostFolder or not.
   WebHost(Choose i_choose, ui::Window& i_window, ports::Executor& i_pool,
           ports::TempFileStore* i_captures,
           std::filesystem::path i_capturesFolder,
           ports::TempFileStore* i_saves, platform::BrowserDownload* i_download,
-          std::filesystem::path i_savesFolder);
+          std::filesystem::path i_savesFolder,
+          platform::RemoteHostFiles* i_hostFiles = nullptr,
+          std::filesystem::path i_hostFolder = {});
 
   void chooseFiles(FilesDone i_done) override;
   void listFolder(const std::filesystem::path& i_folder,
@@ -47,6 +53,9 @@ class WebHost final : public logcat::Host {
   void setClipboard(const std::string& i_text) override;
 
  private:
+  // Whether a path is the host's folder or inside it.
+  bool isHostPath(const std::filesystem::path& i_path) const;
+
   Choose m_choose;
   ui::Window& m_window;
   ports::Executor& m_pool;
@@ -55,6 +64,8 @@ class WebHost final : public logcat::Host {
   ports::TempFileStore* m_saves;
   platform::BrowserDownload* m_download;
   std::filesystem::path m_savesFolder;
+  platform::RemoteHostFiles* m_hostFiles;
+  std::filesystem::path m_hostFolder;
   std::function<void(std::function<void()>)> m_post;
 };
 

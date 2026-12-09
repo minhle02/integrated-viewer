@@ -30,7 +30,8 @@ struct Walk {
     row.name = i_name;
     row.depth = i_depth;
     row.root = i_root;
-    row.permanent = i_root && state.pastStreaming == i_path;
+    row.permanent = i_root && (state.pastStreaming == i_path ||
+                               state.hostFiles == i_path);
     row.expanded = expanded;
     row.loading = listing != state.listings.end() &&
                   std::holds_alternative<ListingLoading>(listing->second);
@@ -100,14 +101,30 @@ std::vector<ExplorerRow> ExplorerRows::of(const ExplorerState& i_state) {
 }
 
 bool ExplorerRows::savable(const ExplorerState& i_state) {
+  if (i_state.ticked.empty()) {
+    return false;
+  }
+  // All of one kind: a mix is neither, as no one host has both.
+  const bool captures =
+      i_state.pastStreaming &&
+      std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
+        return i_file.parent_path() == *i_state.pastStreaming;
+      });
+  const bool hosts =
+      i_state.hostFiles &&
+      std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
+        return std::ranges::mismatch(*i_state.hostFiles, i_file).in1 ==
+               i_state.hostFiles->end();
+      });
+  return captures || hosts;
+}
+
+bool ExplorerRows::deletable(const ExplorerState& i_state) {
+  // Only what the app wrote itself: a host's files are the host's.
   return i_state.pastStreaming && !i_state.ticked.empty() &&
          std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
            return i_file.parent_path() == *i_state.pastStreaming;
          });
-}
-
-bool ExplorerRows::deletable(const ExplorerState& i_state) {
-  return savable(i_state);
 }
 
 std::vector<std::filesystem::path> ExplorerRows::filesUnder(

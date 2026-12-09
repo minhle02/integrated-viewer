@@ -23,6 +23,32 @@ addToLibrary({
         close = handler;
       },
       chooseFiles: async () => ['T1/log01', 'T1/로그02'],
+      rootFolder: 'T1',
+      list: async (folder) => {
+        if (folder === 'T1') {
+          return [{name: 'T1/log01', folder: false, size: 5000000000},
+                  {name: 'T1/로그', folder: true}];
+        }
+        throw new Error('no folder ' + folder);
+      },
+      // Refuses with what it was given, so that a test can see it.
+      save: async (names, fileName) => {
+        if (fileName !== 'ok.log') {
+          throw new Error(names.join('|') + ' as ' + fileName);
+        }
+      },
+    };
+  },
+
+  // A page whose host offers neither listing nor saving.
+  ivTestAddBareRemote__proxy: 'sync',
+  ivTestAddBareRemote__sig: 'v',
+  ivTestAddBareRemote: () => {
+    globalThis.ivRemote = {
+      send: () => {},
+      onReceive: () => {},
+      onClose: () => {},
+      chooseFiles: async () => [],
     };
   },
 

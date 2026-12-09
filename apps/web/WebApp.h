@@ -57,6 +57,9 @@ class WebApp {
   // Then the engine is that one, and there are no devices.
   std::unique_ptr<platform::BrowserRemote> m_remote;
   std::unique_ptr<platform::RemoteFilePicker> m_remotePicker;
+  // What the host of a remote engine lets the page do with its files, if it
+  // offers a listing or saving.
+  std::unique_ptr<platform::RemoteHostFiles> m_hostFiles;
   std::unique_ptr<platform::PickedFiles> m_picked;
   std::unique_ptr<platform::BrowserFilePicker> m_picker;
   std::unique_ptr<ports::FileSystem> m_pickedFiles;
