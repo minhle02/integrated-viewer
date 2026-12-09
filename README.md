@@ -108,3 +108,7 @@ cmake --build --preset macos-debug --target tidy
 ```
 
 See [docs/INTENT.md](docs/INTENT.md) for the requirements, [docs/DESIGN.md](docs/DESIGN.md) for the design, [docs/ROADMAP.md](docs/ROADMAP.md) for the milestones and [STYLE.md](STYLE.md) for the code style.
+
+## License
+
+[MIT](LICENSE).
