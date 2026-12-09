@@ -17,7 +17,9 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// What an open gave, read whole, or its error.
+// What an open gave, read whole, or its error. It runs on threads of its own as
+// well as the test's, and Catch2's assertions are for the test's alone, so a
+// failure to read is returned as text for the test to compare.
 std::string readAll(
     std::expected<std::unique_ptr<ports::ByteSource>, base::Error> i_source) {
   if (!i_source) {
@@ -26,7 +28,9 @@ std::string readAll(
   std::string text(static_cast<size_t>((*i_source)->size()), '\0');
   const auto count = (*i_source)->read(
       0U, std::as_writable_bytes(std::span(text.data(), text.size())));
-  REQUIRE(count.has_value());
+  if (!count) {
+    return "error reading: " + count.error().message;
+  }
   text.resize(*count);
   return text;
 }
