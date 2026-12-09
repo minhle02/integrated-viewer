@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/core/ColumnSource.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/TextMatcher.h"
@@ -43,6 +44,23 @@ class FilterEvaluator {
 
   // Whether the layer lets the line through.
   bool isVisible(const LogLine& i_line);
+
+  // The same answer as isVisible for each line of a block, from its columns,
+  // without building a line for each: a pattern on the PID, TID or tag is
+  // tried once for each text of the block's dictionary, and a line looks its
+  // answer up by number. A line is built only for one that reaches a pattern on
+  // the whole row.
+  //
+  // i_alive has a bit for each line to look at, or is empty to look at all of
+  // them. A line it leaves out is never set. o_bits, made for the lines of the
+  // block, gets a bit for each line that passes; lines past its size are not
+  // looked at. Fails if the block has not decoded a column in needs().
+  std::expected<void, base::Error> evaluate(const ColumnSource& i_block,
+                                            std::span<const uint64_t> i_alive,
+                                            std::vector<uint64_t>& o_bits);
+
+  // The columns evaluate reads.
+  const ColumnSet& needs() const { return m_needs; }
 
  private:
   // The fields a pattern can be on: pid, tid, tag, message and the whole row
@@ -82,8 +100,46 @@ class FilterEvaluator {
     PerField<std::vector<FilterId>> owners;
   };
 
+  // What a line asks of a block's columns: its numbers, and the text of the
+  // fields that are not numbers, found when first wanted.
+  struct ColumnSearch {
+    const ColumnSource& block;
+    size_t line = 0U;
+    uint8_t level = 0U;
+    std::string& row;
+    Matchers& matchers;
+    std::array<char, CLOCK_TEXT_SIZE> clock{};
+    bool rowBuilt = false;
+    PerField<bool> searched{};
+  };
+
+  // For the PID, TID and tag of a block, what each text of its dictionary is
+  // asked once: whether any plain negative or positive pattern is found in it,
+  // and which of the shown patterns are.
+  struct Tables {
+    std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX> plainNegative;
+    std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX> plainPositive;
+    std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX> shown;  // entry, pattern
+    std::array<size_t, COLUMN_FIELD_MAX> shownCount{};
+  };
+
   FilterEvaluator(Matchers i_plainNegatives, Matchers i_plainPositives,
                   Matchers i_shown);
+
+  void buildTables(const ColumnSource& i_block);
+  bool columnVisible(
+      ColumnSearch& o_search,
+      const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
+  bool columnMatches(
+      const Rule& i_rule, ColumnSearch& o_search,
+      const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
+  bool columnAnyFound(
+      const Matchers& i_matchers,
+      const std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX>& i_tables,
+      ColumnSearch& o_search,
+      const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
+  // The text of the message, or the row as shown, of the line searched.
+  static std::string_view columnText(size_t i_field, ColumnSearch& o_search);
 
   static Rule addRule(const Predicate& i_predicate, const FilterId i_id,
                       Patterns& o_patterns);
@@ -107,6 +163,8 @@ class FilterEvaluator {
   std::vector<Rule> m_positives;
   bool m_hasPositives = false;  // plain or not
   std::string m_row;            // the row as shown, kept to not allocate
+  ColumnSet m_needs;            // what evaluate reads of a block
+  Tables m_tables;              // of the block last evaluated
 };
 
 }  // namespace iv::logcat

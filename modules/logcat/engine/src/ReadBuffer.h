@@ -31,6 +31,8 @@ struct ReadBuffer {
   // and the lines of a block of text parsed to be encoded.
   BlockCodec codec;
   DecodedBlock decoded;
+  // A block of the cache decoded into columns, which filters look at.
+  ColumnBlock columns;
   std::vector<LogLine> parsed;
   std::vector<uint32_t> lengths;
 };

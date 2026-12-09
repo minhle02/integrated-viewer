@@ -99,6 +99,49 @@ std::string_view asText(const std::span<const std::byte> i_bytes) {
   return {reinterpret_cast<const char*>(i_bytes.data()), i_bytes.size()};
 }
 
+// What a block's meta frame says.
+struct Meta {
+  uint64_t count = 0U;
+  uint64_t sourceOffset = 0U;
+  uint8_t flags = 0U;
+  std::string_view date;
+};
+
+// Reads the meta frame: the line count, where the block starts in its source,
+// the flags, the date, and the three dictionaries, which point into the frame.
+std::expected<Meta, base::Error> readMeta(
+    const std::span<const std::byte> i_raw, const BlockRecord& i_record,
+    std::array<std::vector<std::string_view>, COLUMN_FIELD_MAX>&
+        o_dictionaries) {
+  ByteReader meta(i_raw);
+  Meta read;
+  read.count = meta.varint();
+  read.sourceOffset = meta.varint();
+  read.flags = meta.u8();
+  read.date = meta.text();
+  for (std::vector<std::string_view>& dictionary : o_dictionaries) {
+    const uint64_t size = meta.varint();
+    // Each text takes a byte at least.
+    if (size > meta.left()) {
+      return std::unexpected(notABlock("a dictionary is too long"));
+    }
+    dictionary.resize(static_cast<size_t>(size));
+    for (std::string_view& text : dictionary) {
+      text = meta.text();
+    }
+  }
+  if (meta.failed() || read.count != i_record.lineCount) {
+    return std::unexpected(notABlock("its meta frame is not right"));
+  }
+  return read;
+}
+
+// A level number as the block holds it, or unknown if it is not one.
+LogLevel levelOf(const uint8_t i_number) {
+  return i_number < LOG_LEVEL_MAX ? static_cast<LogLevel>(i_number)
+                                  : LOG_LEVEL_UNKNOWN;
+}
+
 }  // namespace
 
 struct BlockCodec::Zstd {
@@ -280,26 +323,16 @@ std::expected<void, base::Error> BlockCodec::decode(
     o_block.raw[BLOCK_FRAME_MESSAGES].clear();
   }
 
-  ByteReader meta(o_block.raw[BLOCK_FRAME_META]);
-  const uint64_t count = meta.varint();
-  o_block.sourceOffset = meta.varint();
-  const uint8_t flags = meta.u8();
-  const std::string_view date = meta.text();
-  std::array<std::vector<std::string_view>, 3U> dictionaries;
-  for (std::vector<std::string_view>& dictionary : dictionaries) {
-    const uint64_t size = meta.varint();
-    // Each text takes a byte at least.
-    if (size > meta.left()) {
-      return std::unexpected(notABlock("a dictionary is too long"));
-    }
-    dictionary.resize(static_cast<size_t>(size));
-    for (std::string_view& text : dictionary) {
-      text = meta.text();
-    }
+  std::array<std::vector<std::string_view>, COLUMN_FIELD_MAX> dictionaries;
+  const auto meta =
+      readMeta(o_block.raw[BLOCK_FRAME_META], i_record, dictionaries);
+  if (!meta) {
+    return std::unexpected(meta.error());
   }
-  if (meta.failed() || count != i_record.lineCount) {
-    return std::unexpected(notABlock("its meta frame is not right"));
-  }
+  const uint64_t count = meta->count;
+  o_block.sourceOffset = meta->sourceOffset;
+  const uint8_t flags = meta->flags;
+  const std::string_view date = meta->date;
 
   ByteReader columns(o_block.raw[BLOCK_FRAME_COLUMNS]);
   const auto lineCount = static_cast<size_t>(count);
@@ -309,8 +342,7 @@ std::expected<void, base::Error> BlockCodec::decode(
   o_block.lines.assign(lineCount, LogLine{});
   for (LogLine& line : o_block.lines) {
     const uint8_t level = columns.u8();
-    line.level = level < LOG_LEVEL_MAX ? static_cast<LogLevel>(level)
-                                       : LOG_LEVEL_UNKNOWN;
+    line.level = levelOf(level);
   }
   for (size_t field = 0U; field < dictionaries.size(); ++field) {
     std::string_view LogLine::* const member = field == 0U   ? &LogLine::pid
@@ -408,6 +440,158 @@ std::expected<void, base::Error> BlockCodec::decompress(
                                          : "a frame is short"));
   }
   return {};
+}
+
+std::expected<void, base::Error> BlockCodec::decodeColumns(
+    const std::span<const std::byte> i_frames, const BlockRecord& i_record,
+    const ColumnParts& i_parts, ColumnBlock& o_block) {
+  if (i_frames.size() < bytesFor(i_record, i_parts) ||
+      i_frames.size() > i_record.packBytes()) {
+    return std::unexpected(notABlock("its size is not the one recorded"));
+  }
+  const uint8_t frameCount =
+      i_parts.messages ? BLOCK_FRAME_MAX : BLOCK_FRAME_MESSAGES;
+  size_t at = 0U;
+  for (uint8_t frame = 0U; frame < frameCount; ++frame) {
+    const uint32_t size = i_record.frameSizes.at(frame);
+    if (auto done =
+            decompress(i_frames.subspan(at, size), o_block.raw.at(frame));
+        !done) {
+      return std::unexpected(std::move(done.error()));
+    }
+    at += size;
+  }
+  if (!i_parts.messages) {
+    o_block.raw[BLOCK_FRAME_MESSAGES].clear();
+  }
+
+  const auto meta =
+      readMeta(o_block.raw[BLOCK_FRAME_META], i_record, o_block.dictionaries);
+  if (!meta) {
+    return std::unexpected(meta.error());
+  }
+  const auto lineCount = static_cast<size_t>(meta->count);
+  o_block.lineCount = lineCount;
+  o_block.sourceOffset = meta->sourceOffset;
+  o_block.date = meta->date;
+  o_block.parts = i_parts;
+  o_block.clocksAsText = (meta->flags & BLOCK_FLAG_CLOCK_TEXT) != 0U;
+
+  ByteReader columns(o_block.raw[BLOCK_FRAME_COLUMNS]);
+  if (columns.left() < lineCount) {
+    return std::unexpected(notABlock("its columns are too short"));
+  }
+  o_block.levels.resize(lineCount);
+  for (uint8_t& level : o_block.levels) {
+    level = static_cast<uint8_t>(levelOf(columns.u8()));
+  }
+  // A column that is not wanted is passed over without reading its values.
+  for (size_t field = 0U; field < COLUMN_FIELD_MAX; ++field) {
+    std::vector<uint32_t>& numbers = o_block.numbers[field];
+    if (!i_parts.fields[field]) {
+      numbers.clear();
+      columns.skipVarints(lineCount);
+      continue;
+    }
+    numbers.resize(lineCount);
+    const size_t dictionarySize = o_block.dictionaries[field].size();
+    for (size_t line = 0U; line < lineCount; ++line) {
+      const uint64_t number = columns.varint();
+      if (o_block.levels[line] == LOG_LEVEL_UNKNOWN) {
+        numbers[line] = NO_FIELD_NUMBER;
+      } else if (number >= dictionarySize) {
+        return std::unexpected(notABlock("a number is not in its dictionary"));
+      } else {
+        numbers[line] = static_cast<uint32_t>(number);
+      }
+    }
+  }
+  o_block.clockMs.clear();
+  o_block.clockTexts.clear();
+  if (!i_parts.clocks) {
+    if (o_block.clocksAsText) {
+      for (size_t line = 0U; line < lineCount; ++line) {
+        columns.text();
+      }
+    } else {
+      columns.skipVarints(lineCount);
+    }
+  } else if (o_block.clocksAsText) {
+    o_block.clockTexts.resize(lineCount);
+    for (std::string_view& clock : o_block.clockTexts) {
+      clock = columns.text();
+    }
+  } else {
+    o_block.clockMs.resize(lineCount);
+    int64_t ms = 0;
+    for (int32_t& clock : o_block.clockMs) {
+      ms += columns.signedVarint();
+      clock = static_cast<int32_t>(ms < 0 ? 0 : ms);
+    }
+  }
+  o_block.lengths.clear();
+  if (i_parts.lengths) {
+    o_block.lengths.resize(lineCount);
+    for (uint32_t& length : o_block.lengths) {
+      length = static_cast<uint32_t>(columns.varint());
+    }
+  }
+  if (columns.failed()) {
+    return std::unexpected(notABlock("its columns are not right"));
+  }
+
+  // The messages are joined by newlines. A line past the last one is empty.
+  o_block.messages = {};
+  o_block.messageStarts.clear();
+  o_block.messageEnds.clear();
+  if (i_parts.messages) {
+    o_block.messages = asText(o_block.raw[BLOCK_FRAME_MESSAGES]);
+    o_block.messageStarts.resize(lineCount);
+    o_block.messageEnds.resize(lineCount);
+    size_t start = 0U;
+    for (size_t line = 0U; line < lineCount; ++line) {
+      const size_t end =
+          std::min(o_block.messages.find('\n', start), o_block.messages.size());
+      o_block.messageStarts[line] = static_cast<uint32_t>(start);
+      o_block.messageEnds[line] = static_cast<uint32_t>(end);
+      start = std::min(end + 1U, o_block.messages.size());
+    }
+  }
+  return {};
+}
+
+LogLine ColumnBlock::line(const size_t i_line,
+                          std::array<char, CLOCK_TEXT_SIZE>& o_clock) const {
+  LogLine line;
+  line.level = levelOf(levels[i_line]);
+  if (parts.messages) {
+    line.message = message(i_line);
+  }
+  if (line.level == LOG_LEVEL_UNKNOWN) {
+    line.text = line.message;
+    return line;
+  }
+  line.date = date;
+  line.levelText = LEVEL_LETTERS.substr(line.level, 1U);
+  for (size_t field = 0U; field < COLUMN_FIELD_MAX; ++field) {
+    if (numbers[field].empty()) {
+      continue;
+    }
+    std::string_view LogLine::* const member =
+        field == COLUMN_PID   ? &LogLine::pid
+        : field == COLUMN_TID ? &LogLine::tid
+                              : &LogLine::tag;
+    line.*member = dictionaries[field][numbers[field][i_line]];
+  }
+  if (parts.clocks) {
+    if (clocksAsText) {
+      line.clockTime = clockTexts[i_line];
+    } else {
+      writeClock(clockMs[i_line], o_clock.data());
+      line.clockTime = {o_clock.data(), CLOCK_TEXT_SIZE};
+    }
+  }
+  return line;
 }
 
 }  // namespace iv::logcat

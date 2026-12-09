@@ -5,6 +5,7 @@
 #include <set>
 #include <utility>
 
+#include "iv/logcat/core/LineBits.h"
 #include "iv/logcat/core/ShownRow.h"
 
 namespace iv::logcat {
@@ -25,6 +26,10 @@ constexpr std::array FIELDS{
     Field{&Predicate::message, &LogLine::message},
     Field{&Predicate::line, nullptr},
 };
+
+static_assert(COLUMN_PID == 0U && COLUMN_TID == 1U && COLUMN_TAG == 2U,
+              "the columns are the first fields of a predicate");
+constexpr size_t MESSAGE_FIELD = 3U;
 
 size_t patternCount(const Predicate& i_predicate) {
   return static_cast<size_t>(
@@ -98,6 +103,23 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
   }
   FilterEvaluator evaluator(std::move(*shownNegatives),
                             std::move(*shownPositives), std::move(*shown));
+  for (const Filter& filter : i_layer) {
+    if (!filter.enabled || filter.kind == FILTER_KIND_COLOR) {
+      continue;
+    }
+    const Predicate& when = filter.when;
+    ColumnSet& needs = evaluator.m_needs;
+    needs.fields[COLUMN_PID] = needs.fields[COLUMN_PID] || when.pid.has_value();
+    needs.fields[COLUMN_TID] = needs.fields[COLUMN_TID] || when.tid.has_value();
+    needs.fields[COLUMN_TAG] = needs.fields[COLUMN_TAG] || when.tag.has_value();
+    needs.messages = needs.messages || when.message.has_value();
+    if (when.line) {
+      // The row as shown is made of every field.
+      needs.fields = {true, true, true};
+      needs.messages = true;
+      needs.clocks = true;
+    }
+  }
   evaluator.m_negatives = std::move(negatives);
   evaluator.m_positives = std::move(positives);
   evaluator.m_hasPositives = hasPositives;
@@ -203,6 +225,183 @@ bool FilterEvaluator::anyFound(const Matchers& i_matchers,
     }
   }
   return false;
+}
+
+std::string_view FilterEvaluator::columnText(const size_t i_field,
+                                             ColumnSearch& o_search) {
+  if (i_field == MESSAGE_FIELD) {
+    return o_search.block.columnMessage(o_search.line);
+  }
+  if (!o_search.rowBuilt) {
+    ShownRow::build(o_search.block.columnLine(o_search.line, o_search.clock),
+                    o_search.row);
+    o_search.rowBuilt = true;
+  }
+  return o_search.row;
+}
+
+void FilterEvaluator::buildTables(const ColumnSource& i_block) {
+  for (size_t field = 0U; field < COLUMN_FIELD_MAX; ++field) {
+    const std::span<const std::string_view> dictionary =
+        i_block.columnDictionary(static_cast<ColumnField>(field));
+    const auto plain = [&dictionary, field](const Matchers& i_matchers,
+                                            std::vector<uint8_t>& o_table) {
+      o_table.assign(dictionary.size(), 0U);
+      const TextMatcher& matcher = i_matchers.fields[field];
+      if (matcher.empty()) {
+        return;
+      }
+      for (size_t entry = 0U; entry < dictionary.size(); ++entry) {
+        // A field a line leaves empty matches nothing.
+        if (!dictionary[entry].empty() &&
+            matcher.matchesAny(dictionary[entry])) {
+          o_table[entry] = 1U;
+        }
+      }
+    };
+    plain(m_plainNegatives, m_tables.plainNegative[field]);
+    plain(m_plainPositives, m_tables.plainPositive[field]);
+
+    // The patterns of the shown rules on this field are numbered from 0.
+    size_t count = 0U;
+    for (const std::span<const Rule> rules :
+         {std::span<const Rule>(m_negatives),
+          std::span<const Rule>(m_positives)}) {
+      for (const Rule& rule : rules) {
+        if (rule.patterns[field]) {
+          count = std::max(count, *rule.patterns[field] + 1U);
+        }
+      }
+    }
+    m_tables.shownCount[field] = count;
+    std::vector<uint8_t>& table = m_tables.shown[field];
+    table.assign(dictionary.size() * count, 0U);
+    if (count == 0U) {
+      continue;
+    }
+    for (size_t entry = 0U; entry < dictionary.size(); ++entry) {
+      if (dictionary[entry].empty()) {
+        continue;
+      }
+      m_shown.fields[field].findAll(dictionary[entry], m_shown.found[field]);
+      std::copy_n(m_shown.found[field].begin(), count,
+                  table.begin() + static_cast<std::ptrdiff_t>(entry * count));
+    }
+  }
+}
+
+bool FilterEvaluator::columnMatches(
+    const Rule& i_rule, ColumnSearch& o_search,
+    const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers) {
+  // The level comes first, as it costs next to nothing.
+  if (i_rule.levels != 0U && (i_rule.levels & (1U << o_search.level)) == 0U) {
+    return false;
+  }
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    const std::optional<size_t> pattern = i_rule.patterns[field];
+    if (!pattern) {
+      continue;
+    }
+    if (field < COLUMN_FIELD_MAX) {
+      // A line that is not logcat has no such field, and an empty one has a
+      // dictionary entry that nothing was found in.
+      const uint32_t number = i_numbers[field][o_search.line];
+      if (number == NO_FIELD_NUMBER ||
+          m_tables.shown[field][number * m_tables.shownCount[field] +
+                                *pattern] == 0U) {
+        return false;
+      }
+      continue;
+    }
+    const std::string_view text = columnText(field, o_search);
+    if (text.empty()) {
+      return false;
+    }
+    if (!o_search.searched[field]) {
+      o_search.matchers.fields[field].findAll(text,
+                                              o_search.matchers.found[field]);
+      o_search.searched[field] = true;
+    }
+    if (o_search.matchers.found[field][*pattern] == 0U) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool FilterEvaluator::columnAnyFound(
+    const Matchers& i_matchers,
+    const std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX>& i_tables,
+    ColumnSearch& o_search,
+    const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers) {
+  for (size_t field = 0U; field < FIELD_COUNT; ++field) {
+    if (i_matchers.fields[field].empty()) {
+      continue;
+    }
+    if (field < COLUMN_FIELD_MAX) {
+      const uint32_t number = i_numbers[field][o_search.line];
+      if (number != NO_FIELD_NUMBER && i_tables[field][number] != 0U) {
+        return true;
+      }
+      continue;
+    }
+    const std::string_view text = columnText(field, o_search);
+    if (!text.empty() && i_matchers.fields[field].matchesAny(text)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool FilterEvaluator::columnVisible(
+    ColumnSearch& o_search,
+    const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers) {
+  const auto anyMatches = [&](const std::span<const Rule> i_rules) {
+    return std::ranges::any_of(i_rules, [&](const Rule& i_rule) {
+      return columnMatches(i_rule, o_search, i_numbers);
+    });
+  };
+  if (columnAnyFound(m_plainNegatives, m_tables.plainNegative, o_search,
+                     i_numbers) ||
+      anyMatches(m_negatives)) {
+    return false;
+  }
+  return !m_hasPositives ||
+         columnAnyFound(m_plainPositives, m_tables.plainPositive, o_search,
+                        i_numbers) ||
+         anyMatches(m_positives);
+}
+
+std::expected<void, base::Error> FilterEvaluator::evaluate(
+    const ColumnSource& i_block, const std::span<const uint64_t> i_alive,
+    std::vector<uint64_t>& o_bits) {
+  if (!i_block.columnsDecoded().has(m_needs)) {
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
+                    "the block has not decoded a column the filters need"});
+  }
+  buildTables(i_block);
+  std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX> numbers;
+  for (size_t field = 0U; field < COLUMN_FIELD_MAX; ++field) {
+    numbers[field] = i_block.columnNumbers(static_cast<ColumnField>(field));
+  }
+  const std::span<const uint8_t> levels = i_block.columnLevels();
+  const size_t count = std::min(i_block.columnLineCount(), o_bits.size() * 64U);
+  ColumnSearch search{i_block, 0U, 0U, m_row, m_shown};
+  for (size_t line = 0U; line < count; ++line) {
+    if (!i_alive.empty() &&
+        (line / 64U >= i_alive.size() || !LineBits::test(i_alive, line))) {
+      continue;
+    }
+    search.line = line;
+    search.level = levels[line];
+    search.rowBuilt = false;
+    search.searched = {};
+    if (columnVisible(search, numbers)) {
+      LineBits::set(o_bits, line);
+    }
+  }
+  return {};
 }
 
 }  // namespace iv::logcat

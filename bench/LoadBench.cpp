@@ -61,6 +61,13 @@ constexpr const char* const USAGE =
     "  --rows N        rows per fetch, about a screen (default 60)\n"
     "  --filters NAME  none, plain, mixed or sparse (default none)\n"
     "  --quick RE      then time a quick filter on the message, case ignored\n"
+    "  --quick-tag RE  the same, on the tag; these four go together\n"
+    "  --quick-pid RE  the same, on the PID\n"
+    "  --quick-tid RE  the same, on the TID\n"
+    "  --quick-repeat N  apply the quick filter N times, with it off between,\n"
+    "                  and report the fastest and the median (default 1)\n"
+    "  --quick-levels N  the same, on the levels: a mask with a bit for each,\n"
+    "                  1 << level, from Verbose 1 to Silent 7 (Error is 32)\n"
     "  --search RE     then time a search for this pattern\n";
 
 // While loading, the next fetch is sent no sooner than a frame after the last.
@@ -75,7 +82,9 @@ struct Settings {
   uint32_t rows = 60U;  // per fetch
   std::string filterName = "none";
   logcat::FilterSet filters;
-  std::optional<logcat::TextMatch> quick;
+  // The quick filter to time, if any of its options was given.
+  std::optional<logcat::Predicate> quick;
+  uint32_t quickRepeat = 1U;
   std::optional<logcat::TextMatch> search;
   std::filesystem::path folder;
 };
@@ -116,15 +125,28 @@ std::optional<Settings> parse(const std::span<const char* const> i_arguments) {
       settings.search = logcat::TextMatch{i_arguments[index + 1U], false};
       continue;
     }
-    if (name == "--quick") {
-      settings.quick = logcat::TextMatch{i_arguments[index + 1U], true};
+    if (name == "--quick" || name == "--quick-tag" || name == "--quick-pid" ||
+        name == "--quick-tid") {
+      logcat::Predicate& when =
+          settings.quick.emplace(settings.quick.value_or(logcat::Predicate{}));
+      const logcat::TextMatch match{i_arguments[index + 1U], true};
+      (name == "--quick"       ? when.message
+       : name == "--quick-tag" ? when.tag
+       : name == "--quick-pid" ? when.pid
+                               : when.tid) = match;
       continue;
     }
     const std::optional<uint64_t> value = toNumber(i_arguments[index + 1U]);
     if (!value) {
       return std::nullopt;
     }
-    if (name == "--workers") {
+    if (name == "--quick-repeat") {
+      settings.quickRepeat = static_cast<uint32_t>(*value);
+    } else if (name == "--quick-levels") {
+      logcat::Predicate& when =
+          settings.quick.emplace(settings.quick.value_or(logcat::Predicate{}));
+      when.levels = static_cast<logcat::LevelMask>(*value);
+    } else if (name == "--workers") {
       settings.workers = static_cast<uint32_t>(*value);
     } else if (name == "--buffers") {
       settings.session.bufferCount = static_cast<uint32_t>(*value);
@@ -203,8 +225,8 @@ class LoadRun {
         load();
     if (loaded) {
       fetchAfterLoad();
-      loaded =
-          (!m_settings.quick || quick()) && (!m_settings.search || search());
+      loaded = (!m_settings.quick || quickRepeated()) &&
+               (!m_settings.search || search());
     }
     m_engine.reset();
     m_pool.shutdown();
@@ -241,17 +263,39 @@ class LoadRun {
     }
   }
 
-  // Changes the quick filter of what is loaded, and times how long the log
-  // takes to be built again: from the request to the last block checked.
-  bool quick() {
-    logcat::Predicate when;
-    when.message = m_settings.quick;
+  // Applies the quick filter as many times as asked, taking it off between,
+  // and keeps the time of each application.
+  bool quickRepeated() {
+    for (uint32_t time = 0U; time < m_settings.quickRepeat; ++time) {
+      if (time > 0U) {
+        m_quickTime.reset();
+        if (!quick(false)) {
+          return false;
+        }
+      }
+      m_quickTime.reset();
+      if (!quick(true)) {
+        return false;
+      }
+      m_quickTimes.push_back(*m_quickTime);
+    }
+    return true;
+  }
+
+  // Changes the quick filter of what is loaded, or takes it off, and times how
+  // long the log takes to be built again: from the request to the last block
+  // checked.
+  bool quick(const bool i_apply) {
+    const logcat::Predicate& when = *m_settings.quick;
     const auto start = Clock::now();
     m_lastEvent = start;
-    if (!post(logcat::SetLayer{
-            logcat::LAYER_QUICK,
-            {logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, when}},
-            logcat::LAYER_EXTENT_ALL})) {
+    std::vector<logcat::Filter> filters;
+    if (i_apply) {
+      filters.push_back(
+          logcat::Filter{0U, logcat::FILTER_KIND_POSITIVE, true, when});
+    }
+    if (!post(logcat::SetLayer{logcat::LAYER_QUICK, std::move(filters),
+                               logcat::LAYER_EXTENT_ALL})) {
       return false;
     }
     while (!m_quickTime) {
@@ -483,9 +527,18 @@ class LoadRun {
     std::println("load: {:.2f} s, {:.2f} GB/s", seconds, gigabytes / seconds);
     printTimes({"fetches during the load", m_settings.rows}, m_duringLoad);
     printTimes({"fetches after the load", m_settings.rows}, m_afterLoad);
-    if (m_quickTime) {
-      std::println("quick filter: {:.2f} ms, rows: {}", *m_quickTime,
+    if (!m_quickTimes.empty()) {
+      std::vector<double> sorted = m_quickTimes;
+      std::ranges::sort(sorted);
+      std::println("quick filter: {:.2f} ms, rows: {}", sorted.front(),
                    m_quickRows);
+      if (sorted.size() > 1U) {
+        std::println(
+            "quick filter, {} times: fastest {:.2f} ms, median {:.2f} "
+            "ms, slowest {:.2f} ms",
+            sorted.size(), sorted.front(), sorted[sorted.size() / 2U],
+            sorted.back());
+      }
     }
     if (m_searchTime) {
       std::println("search: {:.2f} s, hits: {}", *m_searchTime / 1000.0,
@@ -544,6 +597,7 @@ class LoadRun {
   std::optional<double> m_firstHits;  // milliseconds from the search
   std::optional<double> m_searchTime;
   std::optional<double> m_quickTime;  // milliseconds
+  std::vector<double> m_quickTimes;   // of each application
   uint64_t m_quickRows = 0U;
   uint64_t m_hitCount = 0U;
   std::vector<double> m_duringLoad;  // milliseconds per fetch

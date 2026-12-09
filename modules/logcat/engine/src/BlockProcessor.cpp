@@ -88,6 +88,35 @@ DecodePart BlockProcessor::partFor(const LayerSet& i_layers,
   return DECODE_COLUMNS;
 }
 
+ColumnParts BlockProcessor::columnPartsFor(const LayerSet& i_layers,
+                                           const Layer i_from) {
+  ColumnSet needs;
+  for (uint8_t layer = i_from; layer < LAYER_MAX; ++layer) {
+    for (const Filter& filter : i_layers.filters[layer]) {
+      if (!filter.enabled || filter.kind == FILTER_KIND_COLOR) {
+        continue;
+      }
+      const Predicate& when = filter.when;
+      ColumnSet one;
+      one.fields = {when.pid.has_value(), when.tid.has_value(),
+                    when.tag.has_value()};
+      one.messages = when.message.has_value();
+      if (when.line) {
+        // The row as shown is made of every field.
+        one.fields = {true, true, true};
+        one.messages = true;
+        one.clocks = true;
+      }
+      needs.add(one);
+    }
+  }
+  ColumnParts parts;
+  parts.fields = needs.fields;
+  parts.messages = needs.messages;
+  parts.clocks = needs.clocks;
+  return parts;
+}
+
 LayerRules BlockProcessor::rulesOf(const LayerSet& i_layers,
                                    const uint64_t i_block) {
   LayerRules rules;
@@ -142,39 +171,63 @@ bool BlockProcessor::needsBytes(const LayeredBlock& i_block, const Layer i_from,
   return false;
 }
 
+BlockProcessor::Evaluation BlockProcessor::begin(
+    const LayeredBlock& i_block, const Layer i_from, const LayerRules& i_rules,
+    const std::array<uint64_t, LAYER_MAX>& i_versions) {
+  Evaluation evaluation;
+  evaluation.block = i_block;
+  evaluation.block.versions = i_versions;
+  evaluation.lineCount = i_block.lines->lineCount();
+  evaluation.read = needsBytes(i_block, i_from, i_rules);
+
+  // The layers that get bits of their own, and the first that has none set.
+  BlockBits none;
+  for (uint8_t layer = i_from; layer < LAYER_MAX; ++layer) {
+    const LayerRule& rule = i_rules[layer];
+    if (evaluation.firstNone == LAYER_MAX && !rule.covers) {
+      evaluation.firstNone = layer;
+      none = std::make_shared<const std::vector<uint64_t>>(
+          LineBits::create(evaluation.lineCount));
+    }
+    if (evaluation.firstNone <= layer) {
+      evaluation.block.passed[layer] = none;
+    } else if (evaluation.read && (layer == LAYER_FILTERS || !rule.isEmpty)) {
+      evaluation.own[layer] = std::make_shared<std::vector<uint64_t>>(
+          LineBits::create(evaluation.lineCount));
+    }
+  }
+  return evaluation;
+}
+
+LayeredBlock BlockProcessor::end(Evaluation&& i_evaluation,
+                                 const Layer i_from) {
+  LayeredBlock block = std::move(i_evaluation.block);
+  // The layers with no bits of their own share those below them, which are
+  // known now.
+  for (uint8_t layer = i_from; layer < LAYER_MAX; ++layer) {
+    if (i_evaluation.own[layer]) {
+      block.passed[layer] = std::move(i_evaluation.own[layer]);
+      block.counts[layer] = LineBits::count(*block.passed[layer]);
+    } else if (i_evaluation.firstNone <= layer) {
+      block.counts[layer] = 0U;
+    } else {
+      block.passed[layer] = block.passed[layer - 1U];
+      block.counts[layer] = block.counts[layer - 1U];
+    }
+  }
+  return block;
+}
+
 template <class Next>
 LayeredBlock BlockProcessor::evaluateLines(
     const LayeredBlock& i_block, const Layer i_from, const LayerRules& i_rules,
     const std::array<uint64_t, LAYER_MAX>& i_versions, Next i_next) {
-  LayeredBlock block = i_block;
-  block.versions = i_versions;
-  const uint64_t lineCount = i_block.lines->lineCount();
-  const bool read = needsBytes(i_block, i_from, i_rules);
-
-  // The layers that get bits of their own, and the first that has none set.
-  std::array<std::shared_ptr<std::vector<uint64_t>>, LAYER_MAX> own;
-  BlockBits none;
-  uint8_t firstNone = LAYER_MAX;
-  for (uint8_t layer = i_from; layer < LAYER_MAX; ++layer) {
-    const LayerRule& rule = i_rules[layer];
-    if (firstNone == LAYER_MAX && !rule.covers) {
-      firstNone = layer;
-      none = std::make_shared<const std::vector<uint64_t>>(
-          LineBits::create(lineCount));
-    }
-    if (firstNone <= layer) {
-      block.passed[layer] = none;
-    } else if (read && (layer == LAYER_FILTERS || !rule.isEmpty)) {
-      own[layer] =
-          std::make_shared<std::vector<uint64_t>>(LineBits::create(lineCount));
-    }
-  }
-
-  if (read) {
+  Evaluation evaluation = begin(i_block, i_from, i_rules, i_versions);
+  if (evaluation.read) {
     // Only the lines that passed the layer below are looked at.
     const BlockBits& below =
         i_from > LAYER_FILTERS ? i_block.passed[i_from - 1U] : BlockBits{};
-    for (uint64_t line = 0U; line < lineCount; ++line) {
+    for (uint64_t line = 0U; line < evaluation.lineCount; ++line) {
       const bool wanted = !below || LineBits::test(*below, line);
       const std::optional<LogLine> parsed = i_next(wanted);
       if (!parsed) {
@@ -185,33 +238,57 @@ LayeredBlock BlockProcessor::evaluateLines(
       }
       // Every line counts. One that is not logcat has only a message, so only
       // conditions on the message, or on the whole line, can match it.
-      for (uint8_t layer = i_from; layer < firstNone; ++layer) {
-        if (!own[layer]) {
+      for (uint8_t layer = i_from; layer < evaluation.firstNone; ++layer) {
+        if (!evaluation.own[layer]) {
           continue;  // it shares the bits of the layer below
         }
         FilterEvaluator* const evaluator = i_rules[layer].evaluator;
         if (evaluator != nullptr && !evaluator->isVisible(*parsed)) {
           break;
         }
-        LineBits::set(*own[layer], line);
+        LineBits::set(*evaluation.own[layer], line);
       }
     }
   }
+  return end(std::move(evaluation), i_from);
+}
 
-  // The layers with no bits of their own share those below them, which are
-  // known now.
-  for (uint8_t layer = i_from; layer < LAYER_MAX; ++layer) {
-    if (own[layer]) {
-      block.passed[layer] = std::move(own[layer]);
-      block.counts[layer] = LineBits::count(*block.passed[layer]);
-    } else if (firstNone <= layer) {
-      block.counts[layer] = 0U;
-    } else {
-      block.passed[layer] = block.passed[layer - 1U];
-      block.counts[layer] = block.counts[layer - 1U];
+std::expected<LayeredBlock, base::Error> BlockProcessor::evaluate(
+    const LayeredBlock& i_block, const ColumnSource& i_columns,
+    const Layer i_from, const LayerRules& i_rules,
+    const std::array<uint64_t, LAYER_MAX>& i_versions) {
+  Evaluation evaluation = begin(i_block, i_from, i_rules, i_versions);
+  if (evaluation.read) {
+    // Each layer looks only at the lines that passed those below it, as above.
+    const BlockBits below =
+        i_from > LAYER_FILTERS ? i_block.passed[i_from - 1U] : BlockBits{};
+    std::span<const uint64_t> alive;
+    if (below) {
+      alive = *below;
+    }
+    const uint64_t lines =
+        std::min<uint64_t>(i_columns.columnLineCount(), evaluation.lineCount);
+    for (uint8_t layer = i_from; layer < evaluation.firstNone; ++layer) {
+      std::vector<uint64_t>* const bits = evaluation.own[layer].get();
+      if (bits == nullptr) {
+        continue;  // it shares the bits of the layer below
+      }
+      FilterEvaluator* const evaluator = i_rules[layer].evaluator;
+      if (evaluator == nullptr) {
+        // The layer lets every line through that it is asked about.
+        for (uint64_t line = 0U; line < lines; ++line) {
+          if (alive.empty() || LineBits::test(alive, line)) {
+            LineBits::set(*bits, line);
+          }
+        }
+      } else if (auto done = evaluator->evaluate(i_columns, alive, *bits);
+                 !done) {
+        return std::unexpected(std::move(done.error()));
+      }
+      alive = *bits;
     }
   }
-  return block;
+  return end(std::move(evaluation), i_from);
 }
 
 LayeredBlock BlockProcessor::evaluate(

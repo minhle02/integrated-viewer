@@ -54,6 +54,13 @@ class BlockProcessor {
   // messages only if a filter looks at them, or at the whole line.
   static DecodePart partFor(const LayerSet& i_layers, const Layer i_from);
 
+  // The columns of a block of the cache that the layers from i_from up read,
+  // for BlockCodec::decodeColumns: those of the fields their filters are on,
+  // and all of them if one is on the whole row. Not the lengths, which a block
+  // that is checked again has indexed already.
+  static ColumnParts columnPartsFor(const LayerSet& i_layers,
+                                    const Layer i_from);
+
   // What each layer does with the block of this number, from 0 in its load.
   // Evaluators are not set.
   static LayerRules rulesOf(const LayerSet& i_layers, const uint64_t i_block);
@@ -102,6 +109,14 @@ class BlockProcessor {
       const Layer i_from, const LayerRules& i_rules,
       const std::array<uint64_t, LAYER_MAX>& i_versions);
 
+  // As evaluate, on the columns of a block of the cache, without building a
+  // line for each: the bits are the same. Fails if the columns lack what the
+  // filters read: see columnPartsFor.
+  static std::expected<LayeredBlock, base::Error> evaluate(
+      const LayeredBlock& i_block, const ColumnSource& i_columns,
+      const Layer i_from, const LayerRules& i_rules,
+      const std::array<uint64_t, LAYER_MAX>& i_versions);
+
   // Fills o_buffer from i_offset, or fails.
   static std::expected<void, base::Error> readExactly(
       ports::ByteSource& i_source, const uint64_t i_offset,
@@ -132,6 +147,23 @@ class BlockProcessor {
                                  const std::span<const uint64_t> i_lines);
 
  private:
+  // An evaluation under way: the block, and the bits the layers get.
+  struct Evaluation {
+    LayeredBlock block;
+    // The layers that get bits of their own.
+    std::array<std::shared_ptr<std::vector<uint64_t>>, LAYER_MAX> own;
+    // The first layer that has no bit set, or LAYER_MAX.
+    uint8_t firstNone = LAYER_MAX;
+    bool read = false;  // the lines must be looked at
+    uint64_t lineCount = 0U;
+  };
+
+  static Evaluation begin(const LayeredBlock& i_block, const Layer i_from,
+                          const LayerRules& i_rules,
+                          const std::array<uint64_t, LAYER_MAX>& i_versions);
+  // The block with its bits and counts, when the lines have been looked at.
+  static LayeredBlock end(Evaluation&& i_evaluation, const Layer i_from);
+
   // evaluate, for lines given in order by i_next(wanted), which returns the
   // next line, parsed if it is wanted.
   template <class Next>

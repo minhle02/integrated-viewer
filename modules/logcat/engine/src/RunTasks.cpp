@@ -120,7 +120,8 @@ WorkerResult BuildTask::work() {
 
 DecodeTask::DecodeTask(std::shared_ptr<Looper> i_looper,
                        const uint64_t i_number, const uint64_t i_index,
-                       UnitRead i_unit, std::shared_ptr<const LayerSet> i_layers)
+                       UnitRead i_unit,
+                       std::shared_ptr<const LayerSet> i_layers)
     : RunTask(std::move(i_looper), i_unit.owner),
       m_number(i_number),
       m_index(i_index),
@@ -253,19 +254,22 @@ WorkerResult RecheckTask::work() {
     return BlockRechecked{owner(), std::move(buffer), m_read.index,
                           std::move(m_read.layers), std::move(rechecked)};
   }
-  // A block of the cache: filters on the level, PID, TID and tag need only
-  // its columns.
-  const auto decoded = buffer.codec.decode(
-      buffer.bytes, *block.packed, BlockProcessor::partFor(layers, from),
-      buffer.decoded);
+  // A block of the cache: filters look at its columns, and a line is built
+  // only for one that a pattern on the whole row asks about. The frames read
+  // are those of partFor, which are those these columns come from.
+  const auto decoded = buffer.codec.decodeColumns(
+      buffer.bytes, *block.packed, BlockProcessor::columnPartsFor(layers, from),
+      buffer.columns);
   if (!decoded) {
     return RecheckFailed{owner(), decoded.error()};
   }
-  LayeredBlock rechecked = BlockProcessor::evaluate(
-      block, std::span<const LogLine>(buffer.decoded.lines), from, rules,
-      layers.versions);
+  auto rechecked = BlockProcessor::evaluate(block, buffer.columns, from, rules,
+                                            layers.versions);
+  if (!rechecked) {
+    return RecheckFailed{owner(), std::move(rechecked.error())};
+  }
   return BlockRechecked{owner(), std::move(buffer), m_read.index,
-                        std::move(m_read.layers), std::move(rechecked)};
+                        std::move(m_read.layers), std::move(*rechecked)};
 }
 
 }  // namespace iv::logcat

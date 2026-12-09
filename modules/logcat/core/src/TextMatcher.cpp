@@ -82,12 +82,11 @@ std::expected<TextMatcher, TextMatchError> TextMatcher::create(
 }
 
 TextMatcher::TextMatcher(std::unique_ptr<Compiled> i_compiled)
-    : m_compiled(std::move(i_compiled)) {}
+    : m_compiled(std::move(i_compiled)),
+      m_empty(m_compiled->patterns.empty()) {}
 TextMatcher::TextMatcher(TextMatcher&& i_other) noexcept = default;
 TextMatcher& TextMatcher::operator=(TextMatcher&& i_other) noexcept = default;
 TextMatcher::~TextMatcher() = default;
-
-bool TextMatcher::empty() const { return m_compiled->patterns.empty(); }
 
 bool TextMatcher::matchesAny(const std::string_view i_text) const {
   if (m_compiled->joined) {

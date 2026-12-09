@@ -38,8 +38,8 @@ class TextMatcher {
   TextMatcher& operator=(TextMatcher&& i_other) noexcept;
   ~TextMatcher();
 
-  // Whether it has no pattern.
-  bool empty() const;
+  // Whether it has no pattern. Cheap: it is asked once a line.
+  bool empty() const { return m_empty; }
 
   // Whether any of the patterns is found. False if there are none.
   bool matchesAny(const std::string_view i_text) const;
@@ -55,6 +55,7 @@ class TextMatcher {
   explicit TextMatcher(std::unique_ptr<Compiled> i_compiled);
 
   std::unique_ptr<Compiled> m_compiled;
+  bool m_empty;  // known at once, so that asking is not a call
 };
 
 }  // namespace iv::logcat

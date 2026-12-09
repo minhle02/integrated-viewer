@@ -88,6 +88,23 @@ class ByteReader {
     return 0U;
   }
 
+  // Passes i_count numbers written by varint, without reading their values:
+  // each ends at the first byte with its high bit clear.
+  void skipVarints(const size_t i_count) {
+    size_t seen = 0U;
+    size_t at = 0U;
+    while (seen < i_count && at < m_in.size()) {
+      if ((static_cast<uint8_t>(m_in[at]) & 0x80U) == 0U) {
+        ++seen;
+      }
+      ++at;
+    }
+    m_in = m_in.subspan(at);
+    if (seen < i_count) {
+      m_failed = true;
+    }
+  }
+
   int64_t signedVarint() {
     const uint64_t value = varint();
     return static_cast<int64_t>(value >> 1U) ^
