@@ -45,7 +45,8 @@ class RemoteRig final : public ports::ByteLink {
   // The host serves the files that are there, by their paths, whole.
   void serve(const std::vector<std::filesystem::path>& i_paths) {
     for (const std::filesystem::path& path : i_paths) {
-      if (const auto identity = m_disk.identity(path)) {
+      if (const auto identity =
+              m_disk.identity({ports::VOLUME_ID_FILES, path})) {
         m_files.add(path, {path, *identity});
         m_files.complete(path);
       }

@@ -18,6 +18,13 @@ class SaveUpdate {
   // Whether a save is under way: the user is naming the file, or it is written.
   static bool isBusy(const SaveState& i_state);
 
+  // How the files of a volume are saved.
+  static SaveKind kindOf(const SaveState& i_state,
+                         const ports::VolumeId i_volume);
+
+  // Whether any files can be saved.
+  static bool savesAny(const SaveState& i_state);
+
   static mvu::Step<State, Out> apply(State i_state, const Msg& i_msg);
 };
 

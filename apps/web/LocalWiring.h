@@ -1,0 +1,60 @@
+#pragma once
+
+#include <memory>
+#include <optional>
+
+#include "Wiring.h"
+#include "iv/adb/Transport.h"
+#include "iv/platform/BrowserDownload.h"
+#include "iv/platform/BrowserFilePicker.h"
+#include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/PickedFiles.h"
+#include "iv/platform/RoutedFileSystem.h"
+#include "iv/platform/ThreadPool.h"
+#include "iv/ports/DeviceService.h"
+#include "iv/ports/FileSystem.h"
+#include "iv/ports/TempFileStore.h"
+#include "iv/ui/Window.h"
+
+namespace iv::web {
+
+// A page with an engine of its own. It opens the files picked in the browser,
+// and where the page offers devices, streams from them into captures.
+class LocalWiring final : public Wiring {
+ public:
+  // Starts the engine's thread. i_window, i_pool and i_caches must outlive
+  // this object.
+  LocalWiring(ui::Window& i_window, platform::ThreadPool& i_pool,
+              platform::OpfsCacheStore& i_caches);
+
+  logcat::Engine& engine() override { return *m_engine; }
+  void chooseFiles(logcat::Host::FilesDone i_done) override;
+  void addVolumes(logcat::Volumes& o_volumes) override;
+  bool offersDevices() const override { return m_devices.has_value(); }
+
+ private:
+  // What streaming takes: a page has all of it or none.
+  struct DeviceParts {
+    std::unique_ptr<adb::Transport> transport;
+    std::unique_ptr<ports::DeviceService> service;
+    std::unique_ptr<ports::TempFileStore> captures;
+    // Where the files to download are made.
+    std::unique_ptr<ports::TempFileStore> saves;
+  };
+
+  static std::optional<DeviceParts> makeDeviceParts();
+
+  ui::Window& m_window;
+  platform::ThreadPool& m_pool;
+  std::unique_ptr<platform::PickedFiles> m_picked;
+  std::unique_ptr<platform::BrowserFilePicker> m_picker;
+  std::unique_ptr<ports::FileSystem> m_pickedFiles;
+  std::optional<DeviceParts> m_devices;
+  platform::BrowserDownload m_download;
+  // What the engine opens: the picked files, and the captures.
+  std::unique_ptr<platform::RoutedFileSystem> m_files;
+  // Last, as it uses what is above.
+  std::unique_ptr<logcat::Engine> m_engine;
+};
+
+}  // namespace iv::web

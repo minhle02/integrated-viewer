@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -25,29 +26,63 @@ bool is(const SaveState& i_state) {
   return std::holds_alternative<Phase>(i_state.phase);
 }
 
+VolumeSpec volume(const ports::VolumeId i_id, const SaveKind i_save) {
+  VolumeSpec spec;
+  spec.id = i_id;
+  spec.save = i_save;
+  return spec;
+}
+
+// The captures are saved to a file, the host's files as a download, and the
+// others not at all.
 SaveState available() {
   SaveState state;
-  apply(state, SaveAvailable{true});
+  apply(state, SaveStarted{{
+                   volume(ports::VOLUME_ID_CAPTURES, SAVE_KIND_FILE),
+                   volume(ports::VOLUME_ID_HOST, SAVE_KIND_DOWNLOAD),
+                   volume(ports::VOLUME_ID_FILES, SAVE_KIND_NONE),
+               }});
   return state;
+}
+
+VolumeFiles captures(std::vector<fs::path> i_paths) {
+  return {ports::VOLUME_ID_CAPTURES, std::move(i_paths)};
 }
 
 }  // namespace
 
 TEST_CASE("Nothing is saved where saving is not available") {
   SaveState state;
-  REQUIRE(apply(state, SavePressed{{"/a/x.log"}}).empty());
+  REQUIRE(apply(state, SavePressed{captures({"/a/x.log"})}).empty());
   REQUIRE(is<SaveIdle>(state));
+}
+
+TEST_CASE("Nothing is saved of a volume that does not save") {
+  SaveState state = available();
+  REQUIRE(apply(state, SavePressed{{ports::VOLUME_ID_FILES, {"/a/x.log"}}})
+              .empty());
+  REQUIRE(is<SaveIdle>(state));
+}
+
+TEST_CASE("A download is written at once, to its name alone") {
+  SaveState state = available();
+  const auto out = apply(
+      state, SavePressed{{ports::VOLUME_ID_HOST, {"android-logs/log01"}}});
+  const auto* const write = only<SaveWriteWanted>(out);
+  REQUIRE(write != nullptr);
+  REQUIRE(write->destination == fs::path("log01"));
+  REQUIRE(is<SaveWriting>(state));
 }
 
 TEST_CASE("Nothing is saved of no files") {
   SaveState state = available();
-  REQUIRE(apply(state, SavePressed{{}}).empty());
+  REQUIRE(apply(state, SavePressed{captures({})}).empty());
   REQUIRE(is<SaveIdle>(state));
 }
 
 TEST_CASE("One file is asked about under its own name") {
   SaveState state = available();
-  const auto out = apply(state, SavePressed{{"/cap/logcat-1.log"}});
+  const auto out = apply(state, SavePressed{captures({"/cap/logcat-1.log"})});
   const auto* const choose = only<SaveChooseWanted>(out);
   REQUIRE(choose != nullptr);
   REQUIRE(choose->suggestedName == "logcat-1.log");
@@ -56,7 +91,8 @@ TEST_CASE("One file is asked about under its own name") {
 
 TEST_CASE("Several files are asked about under a name for them all") {
   SaveState state = available();
-  const auto out = apply(state, SavePressed{{"/a/x.log", "/a/y.log"}});
+  const auto out =
+      apply(state, SavePressed{captures({"/a/x.log", "/a/y.log"})});
   const auto* const choose = only<SaveChooseWanted>(out);
   REQUIRE(choose != nullptr);
   REQUIRE(choose->suggestedName == "combined.log");
@@ -64,19 +100,19 @@ TEST_CASE("Several files are asked about under a name for them all") {
 
 TEST_CASE("A name chosen is written to, in the order the files were given") {
   SaveState state = available();
-  apply(state, SavePressed{{"/a/y.log", "/b/x.log"}});
+  apply(state, SavePressed{captures({"/a/y.log", "/b/x.log"})});
   const auto out =
       apply(state, SaveDestinationChosen{fs::path("/out/all.log")});
   const auto* const write = only<SaveWriteWanted>(out);
   REQUIRE(write != nullptr);
   REQUIRE(write->destination == fs::path("/out/all.log"));
-  REQUIRE(write->sources == std::vector<fs::path>{"/a/y.log", "/b/x.log"});
+  REQUIRE(write->files == captures({"/a/y.log", "/b/x.log"}));
   REQUIRE(is<SaveWriting>(state));
 }
 
 TEST_CASE("A choice given up saves nothing") {
   SaveState state = available();
-  apply(state, SavePressed{{"/a/x.log"}});
+  apply(state, SavePressed{captures({"/a/x.log"})});
   REQUIRE(apply(state, SaveDestinationChosen{std::nullopt}).empty());
   REQUIRE(is<SaveIdle>(state));
 }
@@ -89,7 +125,7 @@ TEST_CASE("A choice nobody asked for is ignored") {
 
 TEST_CASE("The bytes written, or why not, are kept") {
   SaveState state = available();
-  apply(state, SavePressed{{"/a/x.log"}});
+  apply(state, SavePressed{captures({"/a/x.log"})});
   apply(state, SaveDestinationChosen{fs::path("/out/x.log")});
   apply(state, SaveFinished{12345U});
   const auto* const saved = std::get_if<SaveSaved>(&state.phase);
@@ -97,7 +133,7 @@ TEST_CASE("The bytes written, or why not, are kept") {
   REQUIRE(saved->bytes == 12345U);
   REQUIRE(saved->destination == fs::path("/out/x.log"));
 
-  apply(state, SavePressed{{"/a/x.log"}});
+  apply(state, SavePressed{captures({"/a/x.log"})});
   apply(state, SaveDestinationChosen{fs::path("/out/x.log")});
   apply(state, SaveFinished{std::unexpected(
                    base::Error{base::ERROR_CODE_IO, "disk full"})});
@@ -108,12 +144,12 @@ TEST_CASE("The bytes written, or why not, are kept") {
 
 TEST_CASE("One save at a time") {
   SaveState state = available();
-  apply(state, SavePressed{{"/a/x.log"}});
+  apply(state, SavePressed{captures({"/a/x.log"})});
   REQUIRE(SaveUpdate::isBusy(state));
-  REQUIRE(apply(state, SavePressed{{"/a/y.log"}}).empty());
+  REQUIRE(apply(state, SavePressed{captures({"/a/y.log"})}).empty());
   apply(state, SaveDestinationChosen{fs::path("/out/x.log")});
   REQUIRE(SaveUpdate::isBusy(state));
-  REQUIRE(apply(state, SavePressed{{"/a/y.log"}}).empty());
+  REQUIRE(apply(state, SavePressed{captures({"/a/y.log"})}).empty());
   // And the note of one that is under way is not dismissed.
   apply(state, SaveDismissed{});
   REQUIRE(is<SaveWriting>(state));
@@ -123,7 +159,7 @@ TEST_CASE("One save at a time") {
 
 TEST_CASE("The note goes when dismissed") {
   SaveState state = available();
-  apply(state, SavePressed{{"/a/x.log"}});
+  apply(state, SavePressed{captures({"/a/x.log"})});
   apply(state, SaveDestinationChosen{fs::path("/out/x.log")});
   apply(state, SaveFinished{1U});
   apply(state, SaveDismissed{});

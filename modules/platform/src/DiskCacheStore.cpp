@@ -158,7 +158,7 @@ class DiskCacheFolder final : public ports::CacheFolder {
       return std::make_unique<EmptySource>();
     }
     StdFileSystem files;
-    return files.open(path);
+    return files.open(ports::FileRef{ports::VOLUME_ID_FILES, path});
   }
 
   std::expected<std::unique_ptr<ports::AppendFile>, base::Error> append(
@@ -197,12 +197,12 @@ class DiskCacheFolder final : public ports::CacheFolder {
 }  // namespace
 
 std::unique_ptr<ports::CacheFolder> DiskCacheStore::open(
-    const std::filesystem::path& i_source, const std::string_view i_identity) {
-  const std::filesystem::path folder = cachesOf(i_source) / i_identity;
+    const ports::FileRef& i_source, const std::string_view i_identity) {
+  const std::filesystem::path folder = cachesOf(i_source.path) / i_identity;
   std::error_code status;
   std::filesystem::create_directories(folder, status);
   if (status) {
-    IV_LOG_INFO("no cache for {}: {}", base::PathText::utf8(i_source),
+    IV_LOG_INFO("no cache for {}: {}", base::PathText::utf8(i_source.path),
                 status.message());
     return nullptr;
   }
@@ -210,15 +210,16 @@ std::unique_ptr<ports::CacheFolder> DiskCacheStore::open(
   const FileHandle probe = openToAppend(folder / LOCK_NAME);
   if (!probe) {
     IV_LOG_INFO("no cache for {}: cannot write in {}",
-                base::PathText::utf8(i_source), base::PathText::utf8(folder));
+                base::PathText::utf8(i_source.path),
+                base::PathText::utf8(folder));
     return nullptr;
   }
   return std::make_unique<DiskCacheFolder>(folder);
 }
 
-void DiskCacheStore::removeOthers(const std::filesystem::path& i_source,
+void DiskCacheStore::removeOthers(const ports::FileRef& i_source,
                                   const std::string_view i_identity) {
-  const std::filesystem::path caches = cachesOf(i_source);
+  const std::filesystem::path caches = cachesOf(i_source.path);
   std::error_code status;
   std::filesystem::directory_iterator entry(caches, status);
   for (const std::filesystem::directory_iterator end; !status && entry != end;

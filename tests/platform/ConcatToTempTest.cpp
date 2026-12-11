@@ -10,6 +10,7 @@
 #include "iv/platform/ConcatToTemp.h"
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/StdFileSystem.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::platform {
 namespace {
@@ -54,7 +55,10 @@ TEST_CASE("ConcatToTemp joins files, in the order given, into a new file") {
   DiskTempFileStore target(folder.path() / "saves", "save");
 
   const auto joined = ConcatToTemp::run(
-      files, {folder.path() / "a.log", folder.path() / "b.log"}, target);
+      files,
+      ports::FileRefs::of(ports::VOLUME_ID_FILES,
+                          {folder.path() / "a.log", folder.path() / "b.log"}),
+      target);
   REQUIRE(joined.has_value());
   CHECK(joined->bytes == 6U);
   CHECK(read(joined->path) == "aa\nbb\n");
@@ -71,8 +75,10 @@ TEST_CASE("ConcatToTemp copies a file of many pieces, with any bytes") {
   StdFileSystem files;
   DiskTempFileStore target(folder.path() / "saves", "save");
 
-  const auto joined =
-      ConcatToTemp::run(files, {folder.path() / "big.bin"}, target);
+  const auto joined = ConcatToTemp::run(
+      files,
+      ports::FileRefs::of(ports::VOLUME_ID_FILES, {folder.path() / "big.bin"}),
+      target);
   REQUIRE(joined.has_value());
   CHECK(joined->bytes == big.size());
   CHECK(read(joined->path) == big);
@@ -85,7 +91,11 @@ TEST_CASE("ConcatToTemp leaves no file when a source cannot be read") {
   DiskTempFileStore target(folder.path() / "saves", "save");
 
   const auto joined = ConcatToTemp::run(
-      files, {folder.path() / "a.log", folder.path() / "missing.log"}, target);
+      files,
+      ports::FileRefs::of(
+          ports::VOLUME_ID_FILES,
+          {folder.path() / "a.log", folder.path() / "missing.log"}),
+      target);
   REQUIRE_FALSE(joined.has_value());
   const auto left = target.list();
   REQUIRE(left.has_value());

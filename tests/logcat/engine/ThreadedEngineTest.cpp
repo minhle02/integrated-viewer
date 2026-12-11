@@ -17,6 +17,7 @@
 #include "MemoryFileSystem.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/engine/ThreadedEngine.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::logcat {
 namespace {
@@ -125,7 +126,10 @@ TEST_CASE("ThreadedEngine opens files through the interface") {
   InlineExecutor executor;
   Rig rig(files, executor);
 
-  REQUIRE(rig.engine().post(OpenFiles{{"a.log"}}).has_value());
+  REQUIRE(rig.engine()
+              .post(OpenFiles{
+                  ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})})
+              .has_value());
   REQUIRE(rig.waitForLoad());
 
   CHECK(rig.lastRowCount() == std::optional<uint64_t>(10U));
@@ -188,8 +192,14 @@ TEST_CASE("ThreadedEngine engines do not share anything") {
   Rig first(files, executor);
   Rig second(files, executor);
 
-  REQUIRE(first.engine().post(OpenFiles{{"a.log"}}).has_value());
-  REQUIRE(second.engine().post(OpenFiles{{"b.log"}}).has_value());
+  REQUIRE(first.engine()
+              .post(OpenFiles{
+                  ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})})
+              .has_value());
+  REQUIRE(second.engine()
+              .post(OpenFiles{
+                  ports::FileRefs::of(ports::VOLUME_ID_FILES, {"b.log"})})
+              .has_value());
   REQUIRE(first.waitForLoad());
   REQUIRE(second.waitForLoad());
 
@@ -211,8 +221,14 @@ TEST_CASE("ThreadedEngine, destroyed while loading, leaves another engine be") {
   executor.hold();
   auto doomed = std::make_unique<Rig>(files, executor);
   Rig other(files, executor);
-  REQUIRE(doomed->engine().post(OpenFiles{{"a.log"}}).has_value());
-  REQUIRE(other.engine().post(OpenFiles{{"b.log"}}).has_value());
+  REQUIRE(doomed->engine()
+              .post(OpenFiles{
+                  ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})})
+              .has_value());
+  REQUIRE(other.engine()
+              .post(OpenFiles{
+                  ports::FileRefs::of(ports::VOLUME_ID_FILES, {"b.log"})})
+              .has_value());
   REQUIRE(executor.waitForWaiting(2U, PATIENCE));
 
   doomed.reset();
@@ -229,7 +245,10 @@ TEST_CASE("ThreadedEngine stops promptly, and its late tasks post nowhere") {
   InlineExecutor executor;
   executor.hold();
   auto rig = std::make_unique<Rig>(files, executor);
-  REQUIRE(rig->engine().post(OpenFiles{{"a.log"}}).has_value());
+  REQUIRE(rig->engine()
+              .post(OpenFiles{
+                  ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})})
+              .has_value());
   REQUIRE(executor.waitForWaiting(1U, PATIENCE));
 
   rig->destroyEngine();

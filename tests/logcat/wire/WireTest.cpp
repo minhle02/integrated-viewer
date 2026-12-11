@@ -66,11 +66,16 @@ std::string show(const std::vector<Row>& i_rows) {
   return text;
 }
 
+std::string show(const ports::FileRef& i_file) {
+  return std::format("{}:{}", static_cast<int>(i_file.volume),
+                     utf8(i_file.path));
+}
+
 struct Shower {
   std::string operator()(const OpenFiles& i_open) const {
     std::string text = "open:";
-    for (const auto& path : i_open.paths) {
-      text += utf8(path) + ";";
+    for (const ports::FileRef& file : i_open.files) {
+      text += show(file) + ";";
     }
     return text;
   }
@@ -157,7 +162,7 @@ struct Shower {
   std::string operator()(const StreamChanged& i_event) const {
     return std::format("stream({},{},{},{})", i_event.run,
                        static_cast<int>(i_event.status), show(i_event.error),
-                       utf8(i_event.file));
+                       show(i_event.file));
   }
   std::string operator()(const CacheChecking& i_event) const {
     return std::format("checking({},{},{})", i_event.run, i_event.fileIndex,
@@ -193,8 +198,10 @@ std::vector<Request> allRequests() {
   Predicate some;
   some.tag = match("only", true);
   return {
-      OpenFiles{{"/logs/a.log", std::filesystem::path(u8"/logs/한글 b.log"),
-                 "relative.log"}},
+      OpenFiles{
+          {{ports::VOLUME_ID_FILES, "/logs/a.log"},
+           {ports::VOLUME_ID_HOST, std::filesystem::path(u8"/logs/한글 b.log")},
+           {ports::VOLUME_ID_CAPTURES, "relative.log"}}},
       FetchRows{uint64_t{42}, 100U, 7U, PANEL_SEARCH},
       FetchRows{LineId{3U, 5'000'000'000ULL}, 10000U, 8U, PANEL_LOG},
       CloseSession{},
@@ -246,8 +253,11 @@ std::vector<Event> allEvents() {
                   {"b", ports::DEVICE_STATUS_UNAUTHORIZED}},
                  std::nullopt},
       DeviceList{{}, base::Error{base::ERROR_CODE_UNKNOWN, "no adb"}},
-      StreamChanged{28U, STREAM_STATUS_STOPPED, fault, "/tmp/logcat-1.log"},
-      StreamChanged{29U, STREAM_STATUS_RUNNING, std::nullopt, ""},
+      StreamChanged{28U,
+                    STREAM_STATUS_STOPPED,
+                    fault,
+                    {ports::VOLUME_ID_CAPTURES, "/tmp/logcat-1.log"}},
+      StreamChanged{29U, STREAM_STATUS_RUNNING, std::nullopt, {}},
       CacheChecking{30U, 31U, 32U},
       CacheChecked{
           33U, {CACHE_STATE_SEALED, CACHE_STATE_TEXT, CACHE_STATE_FOLLOWED}},
@@ -287,9 +297,15 @@ TEST_CASE("Wire: an empty batch, and a request error") {
   }
 }
 
+TEST_CASE("Wire: a file of a volume nobody knows is refused") {
+  const ports::FileRef unknown{ports::VOLUME_ID_MAX, "a.log"};
+  CHECK_FALSE(Wire::decodeRequest(Wire::encode(Request{OpenFiles{{unknown}}}))
+                  .has_value());
+}
+
 TEST_CASE("Wire: bytes that are not a message are an error") {
   const std::vector<std::byte> request =
-      Wire::encode(Request{OpenFiles{{"a.log"}}});
+      Wire::encode(Request{OpenFiles{{{ports::VOLUME_ID_FILES, "a.log"}}}});
   const std::vector<std::byte> events = Wire::encode(allEvents());
 
   CHECK_FALSE(Wire::decodeRequest({}).has_value());
@@ -298,7 +314,8 @@ TEST_CASE("Wire: bytes that are not a message are an error") {
 
   // Cut short anywhere: an error, unless only the padding at the end was cut,
   // which leaves the whole message.
-  const std::string sent = show(Request{OpenFiles{{"a.log"}}});
+  const std::string sent =
+      show(Request{OpenFiles{{{ports::VOLUME_ID_FILES, "a.log"}}}});
   size_t whole = 0U;
   for (size_t size = 0U; size < request.size(); ++size) {
     const auto cut = Wire::decodeRequest(std::span(request).first(size));

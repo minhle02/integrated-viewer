@@ -32,10 +32,11 @@ class StreamHarness {
   explicit StreamHarness(const bool i_canStream = true,
                          const bool i_cached = false)
       : m_looper(std::make_shared<Looper>()),
-        m_session(Ports{m_files, m_executor, i_canStream ? &m_devices : nullptr,
-                        i_canStream ? &m_store : nullptr,
-                        i_cached ? &m_caches : nullptr},
-                  m_looper, SETTINGS, [] {}),
+        m_session(
+            Ports{m_routed, m_executor, i_canStream ? &m_devices : nullptr,
+                  i_canStream ? &m_store : nullptr,
+                  i_cached ? &m_caches : nullptr},
+            m_looper, SETTINGS, [] {}),
         m_input(*m_looper) {}
 
   StreamHarness(const StreamHarness&) = delete;
@@ -165,6 +166,7 @@ class StreamHarness {
 
   MemoryFileSystem m_files;
   MemoryTempFileStore m_store;
+  StreamingFiles m_routed{m_files, m_store};
   MemoryCacheStore m_caches;
   FakeDeviceService m_devices;
   ManualExecutor m_executor;
@@ -231,7 +233,8 @@ TEST_CASE("Session shows a stream as it arrives, and keeps what arrived") {
   CHECK_FALSE(changes[2].error.has_value());  // it was asked to stop
   CHECK(changes[2].run == 1U);
   for (const StreamChanged& change : changes) {
-    CHECK(change.file == "logcat-1.log");
+    CHECK(change.file ==
+          ports::FileRef{ports::VOLUME_ID_CAPTURES, "logcat-1.log"});
   }
   const Outcome outcome = outcomeOf(harness.events(), 1U);
   CHECK(outcome.errors.empty());
@@ -447,7 +450,7 @@ TEST_CASE("Session counts a load for a stream it cannot start") {
     CHECK(changes[0].status == STREAM_STATUS_STOPPED);
     CHECK(changes[0].run == 1U);
     CHECK(changes[0].error.has_value());
-    CHECK(changes[0].file.empty());
+    CHECK(changes[0].file.path.empty());
     CHECK(outcomeOf(harness->events(), 1U).rowCounts ==
           std::vector<uint64_t>{0U});
 
@@ -469,7 +472,7 @@ TEST_CASE("Session ends a stream when files are opened, and keeps its file") {
   device->send(streamed.content);
   harness.untilRows(1U, streamed.rowCount);
 
-  harness.post(OpenFiles{{"file"}});
+  harness.post(OpenFiles{{{ports::VOLUME_ID_FILES, "file"}}});
   harness.untilFinished(2U);
   harness.until([&device] { return device->isCancelled(); });
 

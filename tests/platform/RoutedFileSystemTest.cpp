@@ -1,6 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
 #include <expected>
-#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -15,13 +14,13 @@ class Named final : public ports::FileSystem {
   explicit Named(std::string i_name) : m_name(std::move(i_name)) {}
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_path) override {
+      const ports::FileRef& i_file) override {
     return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
-                                       m_name + ":" + i_path.string()});
+                                       m_name + ":" + i_file.path.string()});
   }
   std::expected<std::string, base::Error> identity(
-      const std::filesystem::path& i_path) override {
-    return m_name + ":" + i_path.string();
+      const ports::FileRef& i_file) override {
+    return m_name + ":" + i_file.path.string();
   }
 
  private:
@@ -30,46 +29,31 @@ class Named final : public ports::FileSystem {
 
 }  // namespace
 
-TEST_CASE("Paths inside a routed folder go to its file system") {
-  Named fallback("picked");
+TEST_CASE("A file goes to the file system of its volume") {
+  Named files("files");
   Named captures("captures");
-  RoutedFileSystem files(fallback);
-  files.route("temp-live-run", captures);
+  RoutedFileSystem routed;
+  routed.route(ports::VOLUME_ID_FILES, files);
+  routed.route(ports::VOLUME_ID_CAPTURES, captures);
 
-  CHECK(files.identity("temp-live-run/logcat-1.log") ==
-        "captures:temp-live-run/logcat-1.log");
-  CHECK(files.identity("temp-live-run/deep/er.log") ==
-        "captures:temp-live-run/deep/er.log");
-  const auto opened = files.open("temp-live-run/logcat-1.log");
+  CHECK(routed.identity({ports::VOLUME_ID_FILES, "a.log"}) == "files:a.log");
+  // The path says nothing: only the volume does.
+  CHECK(routed.identity({ports::VOLUME_ID_CAPTURES, "a.log"}) ==
+        "captures:a.log");
+  const auto opened = routed.open({ports::VOLUME_ID_CAPTURES, "a.log"});
   REQUIRE(!opened.has_value());
-  CHECK(opened.error().message == "captures:temp-live-run/logcat-1.log");
+  CHECK(opened.error().message == "captures:a.log");
 }
 
-TEST_CASE("Other paths go to the fallback") {
-  Named fallback("picked");
-  Named captures("captures");
-  RoutedFileSystem files(fallback);
-  files.route("temp-live-run", captures);
+TEST_CASE("A file of a volume with no route is not found") {
+  Named files("files");
+  RoutedFileSystem routed;
+  routed.route(ports::VOLUME_ID_FILES, files);
 
-  CHECK(files.identity("/picked/3/a.log") == "picked:/picked/3/a.log");
-  // Not the folder itself, and not a folder that only starts the same.
-  CHECK(files.identity("temp-live-run") == "picked:temp-live-run");
-  CHECK(files.identity("temp-live-run-2/a.log") ==
-        "picked:temp-live-run-2/a.log");
-  CHECK(files.identity("other/temp-live-run/a.log") ==
-        "picked:other/temp-live-run/a.log");
-}
-
-TEST_CASE("The first route that fits decides, and none leaves the fallback") {
-  Named fallback("picked");
-  Named wide("wide");
-  Named narrow("narrow");
-  RoutedFileSystem files(fallback);
-  CHECK(files.identity("a/b/c.log") == "picked:a/b/c.log");
-  files.route("a/b", narrow);
-  files.route("a", wide);
-  CHECK(files.identity("a/b/c.log") == "narrow:a/b/c.log");
-  CHECK(files.identity("a/x.log") == "wide:a/x.log");
+  const auto identity = routed.identity({ports::VOLUME_ID_HOST, "a.log"});
+  REQUIRE(!identity.has_value());
+  CHECK(identity.error().code == base::ERROR_CODE_NOT_FOUND);
+  CHECK_FALSE(routed.open({ports::VOLUME_ID_HOST, "a.log"}).has_value());
 }
 
 }  // namespace iv::platform

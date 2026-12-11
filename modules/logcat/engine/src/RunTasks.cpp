@@ -13,12 +13,12 @@ namespace iv::logcat {
 
 CheckTask::CheckTask(std::shared_ptr<Looper> i_looper,
                      std::shared_ptr<Run> i_run, ports::FileSystem& i_files,
-                     ports::CacheStore& i_caches, std::filesystem::path i_path,
+                     ports::CacheStore& i_caches, ports::FileRef i_file,
                      const uint32_t i_fileIndex)
     : RunTask(std::move(i_looper), std::move(i_run)),
       m_files(i_files),
       m_caches(i_caches),
-      m_path(std::move(i_path)),
+      m_ref(std::move(i_file)),
       m_fileIndex(i_fileIndex) {}
 
 ports::TaskPriority CheckTask::priority() const {
@@ -27,7 +27,7 @@ ports::TaskPriority CheckTask::priority() const {
 
 WorkerResult CheckTask::work() {
   return FileChecked{owner(), m_fileIndex,
-                     CacheCheck::run(m_files, m_caches, m_path)};
+                     CacheCheck::run(m_files, m_caches, m_ref)};
 }
 
 ReadTask::ReadTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,

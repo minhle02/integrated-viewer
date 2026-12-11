@@ -39,8 +39,8 @@ VSCode extension draws the UI while the C++ app decides it.
 |---|---|
 | Two panels and three layers in the API | No third panel is planned. Generic views wait until one is |
 | PIMPL only where it is now (`ThreadedEngine`) | All modules are static libraries of one build: there is no ABI to protect. The wire is the ABI boundary |
+| The shape of the engine API | It is the contract of the remote engine, and of the VSCode extension. Its files become `FileRef`s in step 2, and `logcat.fbs` with them |
 | The folder layout under `modules/` | It already follows the layers. Moving files does not untie `Run` |
-| The engine API and `logcat.fbs` | They are the contract of the remote engine, and of the VSCode extension |
 | The pattern stages in core (`LiteralMatcher`, `PatternPlan`, `MessagePatterns`, `RowPatterns`) | They are already in one module, behind `FilterEvaluator` |
 
 ### 1.3 Philosophy

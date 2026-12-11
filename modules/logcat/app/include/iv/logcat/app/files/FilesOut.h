@@ -1,8 +1,9 @@
 #pragma once
 
-#include <filesystem>
 #include <variant>
 #include <vector>
+
+#include "iv/ports/FileRef.h"
 
 // What the files feature asks of its parent.
 
@@ -12,7 +13,7 @@ namespace iv::logcat {
 struct FilesBrowseWanted {};
 // Load these files in place of what is open.
 struct FilesOpenWanted {
-  std::vector<std::filesystem::path> paths;  // in time order, oldest first
+  std::vector<ports::FileRef> files;  // in time order, oldest first
 };
 // Close what is open.
 struct FilesCloseWanted {};

@@ -11,8 +11,13 @@
 
 namespace iv::logcat {
 
-LogcatEffects::LogcatEffects(Engine& i_engine, Host& i_host)
-    : m_engine(i_engine), m_host(i_host) {}
+LogcatEffects::LogcatEffects(Engine& i_engine, Host& i_host,
+                             const Volumes& i_volumes,
+                             FileDialogs* const i_dialogs)
+    : m_engine(i_engine),
+      m_host(i_host),
+      m_volumes(i_volumes),
+      m_dialogs(i_dialogs) {}
 
 void LogcatEffects::run(const Cmd& i_cmd,
                         const mvu::Dispatch<AppMsg>& i_dispatch) {
@@ -35,37 +40,64 @@ void LogcatEffects::run(const Cmd& i_cmd,
             m_host.setClipboard(i_clipboard.text);
           },
           [this, &i_dispatch](const ChooseFolder&) {
-            m_host.chooseFolder(
+            // Asked for only where the volumes say folders can be opened.
+            assert(m_dialogs != nullptr);
+            if (m_dialogs == nullptr) {
+              return;
+            }
+            m_dialogs->chooseFolder(
                 [explorer = i_dispatch.child<ToExplorer>()](
                     std::optional<std::filesystem::path> i_path) {
                   explorer.send(FolderChosen{std::move(i_path)});
                 });
           },
+          // The rest are asked for only of a volume that says it can.
           [this, &i_dispatch](const ListFolder& i_list) {
-            m_host.listFolder(
-                i_list.path,
-                [explorer = i_dispatch.child<ToExplorer>(), path = i_list.path](
+            const VolumeOps& ops = m_volumes.ops(i_list.folder.volume);
+            assert(ops.list);
+            if (!ops.list) {
+              return;
+            }
+            ops.list(
+                i_list.folder.path,
+                [explorer = i_dispatch.child<ToExplorer>(),
+                 folder = i_list.folder](
                     std::expected<FolderListing, base::Error> i_listing) {
-                  explorer.send(FolderListed{path, std::move(i_listing)});
+                  explorer.send(FolderListed{folder, std::move(i_listing)});
                 });
           },
           [this, &i_dispatch](const DeleteFolder& i_delete) {
-            m_host.deleteFolder(
-                i_delete.path,
+            const VolumeOps& ops = m_volumes.ops(i_delete.folder.volume);
+            assert(ops.removeCaches);
+            if (!ops.removeCaches) {
+              return;
+            }
+            ops.removeCaches(
+                i_delete.folder.path,
                 [explorer = i_dispatch.child<ToExplorer>(),
-                 path = i_delete.path](std::optional<base::Error> i_error) {
-                  explorer.send(CacheDeleted{path, std::move(i_error)});
+                 folder = i_delete.folder](std::optional<base::Error> i_error) {
+                  explorer.send(CacheDeleted{folder, std::move(i_error)});
                 });
           },
-          [this, &i_dispatch](const DeleteCaptures& i_delete) {
-            m_host.deleteCaptures(
-                i_delete.paths, [explorer = i_dispatch.child<ToExplorer>()](
-                                    CaptureDeleteResult i_result) {
+          [this, &i_dispatch](const DeleteFiles& i_delete) {
+            const VolumeOps& ops = m_volumes.ops(i_delete.files.volume);
+            assert(ops.removeFiles);
+            if (!ops.removeFiles) {
+              return;
+            }
+            ops.removeFiles(
+                i_delete.files.paths,
+                [explorer = i_dispatch.child<ToExplorer>()](
+                    CaptureDeleteResult i_result) {
                   explorer.send(CapturesDeleted{std::move(i_result)});
                 });
           },
           [this, &i_dispatch](const ChooseSaveFile& i_choose) {
-            m_host.chooseSaveFile(
+            assert(m_dialogs != nullptr);
+            if (m_dialogs == nullptr) {
+              return;
+            }
+            m_dialogs->chooseSaveFile(
                 i_choose.suggestedName,
                 [save = i_dispatch.child<ToSave>()](
                     std::optional<std::filesystem::path> i_path) {
@@ -73,17 +105,21 @@ void LogcatEffects::run(const Cmd& i_cmd,
                 });
           },
           [this, &i_dispatch](const SaveFiles& i_save) {
-            m_host.saveFiles(
-                i_save.sources, i_save.destination,
-                [save = i_dispatch.child<ToSave>()](
-                    std::expected<uint64_t, base::Error> i_written) {
-                  save.send(SaveFinished{std::move(i_written)});
-                });
+            const VolumeOps& ops = m_volumes.ops(i_save.sources.volume);
+            assert(ops.save);
+            if (!ops.save) {
+              return;
+            }
+            ops.save(i_save.sources.paths, i_save.destination,
+                     [save = i_dispatch.child<ToSave>()](
+                         std::expected<uint64_t, base::Error> i_written) {
+                       save.send(SaveFinished{std::move(i_written)});
+                     });
           },
           [this, &i_dispatch](const ChooseFiles&) {
             m_host.chooseFiles([files = i_dispatch.child<ToFiles>()](
-                                   std::vector<std::filesystem::path> i_paths) {
-              files.send(FilesChosen{std::move(i_paths)});
+                                   std::vector<ports::FileRef> i_files) {
+              files.send(FilesChosen{std::move(i_files)});
             });
           },
       },

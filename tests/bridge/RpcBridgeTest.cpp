@@ -10,6 +10,7 @@
 #include "iv/bridge/RpcBridge.h"
 #include "iv/logcat/wire/Wire.h"
 #include "iv/ports/ByteLink.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::bridge {
 namespace {
@@ -35,13 +36,17 @@ struct Rig {
 
 TEST_CASE("RpcBridge: a request is checked, then sent as a message") {
   Rig rig;
-  REQUIRE(rig.bridge.post(logcat::OpenFiles{{"T1/a.log"}}).has_value());
+  REQUIRE(rig.bridge
+              .post(logcat::OpenFiles{
+                  ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log"})})
+              .has_value());
   REQUIRE(rig.link.sent.size() == 1U);
   const auto sent = Wire::decodeRequest(rig.link.sent[0]);
   REQUIRE(sent.has_value());
   const auto* const open = std::get_if<logcat::OpenFiles>(&sent.value());
   REQUIRE(open != nullptr);
-  CHECK(open->paths == std::vector<std::filesystem::path>{"T1/a.log"});
+  CHECK(open->files ==
+        ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log"}));
 
   // Refused here, as an engine in this process would: nothing is sent.
   const auto wrong = rig.bridge.post(logcat::FetchRows{uint64_t{0}, 0U});
@@ -70,7 +75,8 @@ TEST_CASE("RpcBridge: received batches are drained in order, and wake") {
 
 TEST_CASE("RpcBridge: a request the host refused is an error of the load") {
   Rig rig;
-  REQUIRE(rig.bridge.post(logcat::OpenFiles{{"a.log"}}));
+  REQUIRE(rig.bridge.post(logcat::OpenFiles{
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"a.log"})}));
   REQUIRE(rig.bridge.post(logcat::CloseSession{}));
   REQUIRE(rig.bridge.post(logcat::FetchRows{uint64_t{0}, 5U}));
   rig.bridge.received(Wire::encode(logcat::RequestError{
@@ -86,7 +92,8 @@ TEST_CASE("RpcBridge: a request the host refused is an error of the load") {
 
 TEST_CASE("RpcBridge: a lost connection is told once, and refuses requests") {
   Rig rig;
-  REQUIRE(rig.bridge.post(logcat::OpenFiles{{"a.log"}}));
+  REQUIRE(rig.bridge.post(logcat::OpenFiles{
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"a.log"})}));
   rig.bridge.closed("the host went away");
   rig.bridge.closed("again");
   rig.bridge.received(

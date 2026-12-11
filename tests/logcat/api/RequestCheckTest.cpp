@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "iv/logcat/api/RequestCheck.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::logcat {
 namespace {
@@ -24,7 +25,9 @@ std::vector<Filter> searchFor(const std::string& i_pattern,
 }
 
 TEST_CASE("RequestCheck passes requests that are right") {
-  CHECK(RequestCheck::check(OpenFiles{{"a.log"}}).has_value());
+  CHECK(RequestCheck::check(
+            OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})})
+            .has_value());
   CHECK(RequestCheck::check(FetchRows{uint64_t{0}, 10000U}).has_value());
   CHECK(RequestCheck::check(StartStream{"serial"}).has_value());
   CHECK(RequestCheck::check(CloseSession{}).has_value());

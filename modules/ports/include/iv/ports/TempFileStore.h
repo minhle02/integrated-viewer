@@ -10,8 +10,8 @@
 
 #include "iv/base/Error.h"
 #include "iv/base/PathText.h"
+#include "iv/ports/CaptureStore.h"
 #include "iv/ports/FileSystem.h"
-#include "iv/ports/TempFile.h"
 
 namespace iv::ports {
 
@@ -32,35 +32,27 @@ struct StoredFile {
 };
 
 // The temporary files of one folder. open() reads any of them, also one still
-// being written. Any thread may call it.
-class TempFileStore : public FileSystem {
+// being written. Any thread may call it. An engine is given it only to make
+// files: it reads them through the app's file system.
+class TempFileStore : public FileSystem, public CaptureStore {
  public:
   // A file's name, which no other file of the store has had: its size and time
   // change while it is written, so they cannot tell it apart.
   std::expected<std::string, base::Error> identity(
-      const std::filesystem::path& i_path) override {
-    return base::PathText::utf8(i_path.filename());
+      const FileRef& i_file) override {
+    return base::PathText::utf8(i_file.path.filename());
   }
-
-  // A new, empty file, named after the time it is made.
-  virtual std::expected<std::unique_ptr<TempFile>, base::Error> create() = 0;
 
   // The store's own files, in no order: only those with names it gives. A
   // folder not made yet has none. A store that cannot say gives an error.
-  virtual std::expected<std::vector<StoredFile>, base::Error> list() {
-    return std::unexpected(base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
-                                       "This store cannot list its files."});
-  }
+  virtual std::expected<std::vector<StoredFile>, base::Error> list() = 0;
 
   // Removes one of the store's own files, with what was made of it as it was
   // read, such as its cache. i_path is the file as the store lists it: its
   // folder and its name. A path that is not of the store, a name it does not
   // give, or anything but a plain file, is an error, and nothing is touched.
   virtual std::expected<RemoveOutcome, base::Error> remove(
-      const std::filesystem::path& /*i_path*/) {
-    return std::unexpected(base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
-                                       "This store cannot remove files."});
-  }
+      const std::filesystem::path& i_path) = 0;
 
   // Deletes the store's files last written before i_limit.
   virtual std::expected<void, base::Error> removeOlderThan(

@@ -15,7 +15,7 @@ Session::Session(const Ports i_ports, std::shared_ptr<Looper> i_looper,
       m_settings(i_settings),
       m_outbox(std::move(i_wake)),
       m_layers(std::make_shared<const LayerSet>()),
-      m_run(std::make_shared<Run>(m_runNumber, m_paths, m_layers, m_ports,
+      m_run(std::make_shared<Run>(m_runNumber, m_refs, m_layers, m_ports,
                                   m_looper, m_outbox, m_settings,
                                   std::nullopt)) {
   if (m_ports.devices != nullptr) {
@@ -76,11 +76,11 @@ std::vector<Event> Session::drain() { return m_outbox.drain(); }
 void Session::handleRequest(Request i_request) {
   if (auto* const openFiles = std::get_if<OpenFiles>(&i_request)) {
     closeCapture();
-    m_paths = std::move(openFiles->paths);
+    m_refs = std::move(openFiles->files);
     reload();
   } else if (std::holds_alternative<CloseSession>(i_request)) {
     closeCapture();
-    m_paths.clear();
+    m_refs.clear();
     reload();
   } else if (auto* const set = std::get_if<SetLayer>(&i_request)) {
     // An empty layer covers every line, whatever was asked.
@@ -110,15 +110,12 @@ void Session::reload() {
   m_layers = LayerSets::forNewLoad(*m_layers);
   std::shared_ptr<Run> next;
   if (m_capture) {
-    // A capture is read through the store it was written to, and its cache
-    // is kept beside it, as it arrives.
-    next = std::make_shared<Run>(
-        ++m_runNumber, std::vector{m_capture->path}, m_layers,
-        Ports{*m_ports.captures, m_ports.executor, nullptr, nullptr,
-              m_ports.caches},
-        m_looper, m_outbox, m_settings, m_capture->extent);
+    // Its cache is kept beside it, as it arrives.
+    next = std::make_shared<Run>(++m_runNumber, std::vector{m_capture->file},
+                                 m_layers, m_ports, m_looper, m_outbox,
+                                 m_settings, m_capture->extent);
   } else {
-    next = std::make_shared<Run>(++m_runNumber, m_paths, m_layers, m_ports,
+    next = std::make_shared<Run>(++m_runNumber, m_refs, m_layers, m_ports,
                                  m_looper, m_outbox, m_settings, std::nullopt);
   }
   m_run->detach();
@@ -130,7 +127,7 @@ void Session::reload() {
 void Session::startStream(const std::string& i_serial) {
   IV_LOG_INFO("starting stream for device {}", i_serial);
   closeCapture();
-  m_paths.clear();
+  m_refs.clear();
   std::optional<base::Error> error;
   std::unique_ptr<ports::TempFile> file;
   if (m_ports.devices == nullptr || m_ports.captures == nullptr) {
@@ -151,18 +148,19 @@ void Session::startStream(const std::string& i_serial) {
 
   const uint64_t number = ++m_captureNumber;
   const uint64_t run = m_runNumber + 1U;  // the load that reload() makes
-  const std::filesystem::path path = file->path();
+  // What the store makes is, to all others, a file of the captures.
+  const ports::FileRef capture{ports::VOLUME_ID_CAPTURES, file->path()};
   // What the thread says is handled only after this has returned.
   m_capture =
       Capture{number,
               run,
-              path,
+              capture,
               {},
               std::make_unique<IngestThread>(number, i_serial, *m_ports.devices,
                                              std::move(file), m_looper)};
   reload();
   m_outbox.publish(
-      StreamChanged{run, STREAM_STATUS_STARTING, std::nullopt, path});
+      StreamChanged{run, STREAM_STATUS_STARTING, std::nullopt, capture});
 }
 
 void Session::stopStream() {
@@ -181,7 +179,7 @@ void Session::closeCapture() {
     // Not waited for: it may still be opening the log.
     m_ending.push_back(std::move(m_capture->ingest));
     m_outbox.publish(StreamChanged{m_capture->run, STREAM_STATUS_STOPPED,
-                                   std::nullopt, m_capture->path});
+                                   std::nullopt, m_capture->file});
   }
   m_capture.reset();
 }
@@ -189,7 +187,7 @@ void Session::closeCapture() {
 void Session::on(const IngestStarted& i_input) {
   if (const Capture* const capture = shown(i_input.capture)) {
     m_outbox.publish(StreamChanged{capture->run, STREAM_STATUS_RUNNING,
-                                   std::nullopt, capture->path});
+                                   std::nullopt, capture->file});
   }
 }
 
@@ -213,7 +211,7 @@ void Session::on(IngestEnded i_input) {
   capture->ingest.reset();
   m_run->grow(capture->extent);
   m_outbox.publish(StreamChanged{capture->run, STREAM_STATUS_STOPPED,
-                                 std::move(i_input.error), capture->path});
+                                 std::move(i_input.error), capture->file});
 }
 
 void Session::on(DevicesChanged i_input) {

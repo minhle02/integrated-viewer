@@ -49,33 +49,35 @@ class StdByteSource final : public ports::ByteSource {
 }  // namespace
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
-StdFileSystem::open(const std::filesystem::path& i_path) {
+StdFileSystem::open(const ports::FileRef& i_file) {
+  const std::filesystem::path& path = i_file.path;
   std::error_code status;
-  if (!std::filesystem::is_regular_file(i_path, status)) {
+  if (!std::filesystem::is_regular_file(path, status)) {
     return std::unexpected(
         base::Error{base::ERROR_CODE_NOT_FOUND,
-                    "not a file: " + base::PathText::utf8(i_path)});
+                    "not a file: " + base::PathText::utf8(path)});
   }
-  const uintmax_t size = std::filesystem::file_size(i_path, status);
-  std::ifstream stream(i_path, std::ios::binary);
+  const uintmax_t size = std::filesystem::file_size(path, status);
+  std::ifstream stream(path, std::ios::binary);
   if (status || !stream) {
     return std::unexpected(base::Error{
-        base::ERROR_CODE_IO, "cannot open: " + base::PathText::utf8(i_path)});
+        base::ERROR_CODE_IO, "cannot open: " + base::PathText::utf8(path)});
   }
   return std::make_unique<StdByteSource>(std::move(stream),
                                          static_cast<uint64_t>(size));
 }
 
 std::expected<std::string, base::Error> StdFileSystem::identity(
-    const std::filesystem::path& i_path) {
+    const ports::FileRef& i_file) {
+  const std::filesystem::path& path = i_file.path;
   std::error_code status;
-  const auto written = std::filesystem::last_write_time(i_path, status);
+  const auto written = std::filesystem::last_write_time(path, status);
   if (status) {
     return std::unexpected(
         base::Error{base::ERROR_CODE_IO,
-                    "cannot read the time of " + base::PathText::utf8(i_path)});
+                    "cannot read the time of " + base::PathText::utf8(path)});
   }
-  auto source = open(i_path);
+  auto source = open(i_file);
   if (!source) {
     return std::unexpected(std::move(source.error()));
   }

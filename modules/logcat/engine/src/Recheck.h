@@ -27,12 +27,11 @@ namespace iv::logcat {
 // such line is not read.
 class Recheck {
  public:
-  // i_context, i_blocks, i_panels, i_files, i_paths and i_workers must outlive
+  // i_context, i_blocks, i_panels, i_files, i_refs and i_workers must outlive
   // this object. i_bufferCount is how many blocks are read or evaluated at
   // once.
   Recheck(RunContext& i_context, BlockList& i_blocks, PanelSet& i_panels,
-          ports::FileSystem& i_files,
-          const std::vector<std::filesystem::path>& i_paths,
+          ports::FileSystem& i_files, const std::vector<ports::FileRef>& i_refs,
           std::shared_ptr<const CacheFolders> i_folders,
           ports::Executor& i_workers, const uint32_t i_bufferCount);
   Recheck(const Recheck&) = delete;
@@ -83,7 +82,7 @@ class Recheck {
   BlockList& m_blocks;
   PanelSet& m_panels;
   ports::FileSystem& m_files;
-  const std::vector<std::filesystem::path>& m_paths;
+  const std::vector<ports::FileRef>& m_refs;
   std::shared_ptr<const CacheFolders> m_folders;
   ports::Executor& m_workers;
   uint32_t m_bufferCount;

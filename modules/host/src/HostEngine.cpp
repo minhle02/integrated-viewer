@@ -2,23 +2,38 @@
 
 #include <utility>
 
+#include "iv/base/PathText.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/wire/Wire.h"
 
 namespace iv::host {
+namespace {
+
+base::Error notHosts(const ports::FileRef& i_file) {
+  return {base::ERROR_CODE_NOT_FOUND,
+          "not a file of the host: " + base::PathText::utf8(i_file.path)};
+}
+
+}  // namespace
 
 HostEngine::Files::Files(VirtualFileSystem& i_files, std::stop_token i_stop)
     : m_files(i_files), m_stop(std::move(i_stop)) {}
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
-HostEngine::Files::open(const std::filesystem::path& i_name) {
-  return m_files.open(i_name, m_stop);
+HostEngine::Files::open(const ports::FileRef& i_file) {
+  if (i_file.volume != ports::VOLUME_ID_HOST) {
+    return std::unexpected(notHosts(i_file));
+  }
+  return m_files.open(i_file.path, m_stop);
 }
 
 std::expected<std::string, base::Error> HostEngine::Files::identity(
-    const std::filesystem::path& i_name) {
-  return m_files.identity(i_name);
+    const ports::FileRef& i_file) {
+  if (i_file.volume != ports::VOLUME_ID_HOST) {
+    return std::unexpected(notHosts(i_file));
+  }
+  return m_files.identity(i_file.path);
 }
 
 HostEngine::HostEngine(VirtualFileSystem& i_files, ports::CacheStore* i_caches,

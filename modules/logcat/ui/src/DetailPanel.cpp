@@ -34,7 +34,7 @@ void field(const float i_at, const Field& i_field, const ui::Look& i_look) {
 }  // namespace
 
 void DetailPanel::draw(const LogState& i_log,
-                       const std::span<const std::filesystem::path> i_files,
+                       const std::span<const ports::FileRef> i_files,
                        const ui::Look& i_look) {
   if (!i_log.detail) {
     ui::SidePanel::header("Selected line", i_look);
@@ -53,7 +53,7 @@ void DetailPanel::draw(const LogState& i_log,
   const float left = ImGui::GetCursorPosX();
   const float right = left + ImGui::GetContentRegionAvail().x / 2.0F;
   const std::string file = row.id.segment < i_files.size()
-                               ? Format::fileName(i_files[row.id.segment])
+                               ? Format::fileName(i_files[row.id.segment].path)
                                : std::string();
 
   field(left, {"Time", RowText::time(row)}, i_look);

@@ -9,11 +9,11 @@
 namespace iv::logcat {
 
 PlanSource::PlanSource(ports::FileSystem& i_files,
-                       std::vector<std::filesystem::path> i_paths,
+                       std::vector<ports::FileRef> i_refs,
                        const size_t i_blockSize)
     : m_files(i_files),
-      m_paths(std::move(i_paths)),
-      m_states(m_paths.size()),
+      m_refs(std::move(i_refs)),
+      m_states(m_refs.size()),
       m_blockSize(i_blockSize) {
   assert(i_blockSize > 0U);
 }
@@ -45,7 +45,7 @@ void PlanSource::resume(const uint32_t i_file) {
 std::expected<std::optional<Unit>, FileError> PlanSource::next(
     std::vector<std::byte>& o_buffer) {
   m_waiting = false;
-  while (m_index < m_paths.size()) {
+  while (m_index < m_refs.size()) {
     const auto fileIndex = static_cast<uint32_t>(m_index);
     FileState& file = m_states[m_index];
     if (file.nextRecord < file.plan.records.size()) {
@@ -57,7 +57,7 @@ std::expected<std::optional<Unit>, FileError> PlanSource::next(
     }
     if (file.plan.textAfter) {
       if (!m_reader) {
-        auto source = m_files.open(m_paths[m_index]);
+        auto source = m_files.open(m_refs[m_index]);
         if (!source) {
           closeFile();
           return std::unexpected(

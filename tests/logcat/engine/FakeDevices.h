@@ -198,13 +198,40 @@ class FakeDeviceService final : public ports::DeviceService {
   bool m_held = false;
 };
 
+// The files of a test that streams: the captures are read from their store,
+// and all others from i_files.
+class StreamingFiles final : public ports::FileSystem {
+ public:
+  // Both must outlive this object.
+  StreamingFiles(ports::FileSystem& i_files, ports::TempFileStore& i_captures)
+      : m_files(i_files), m_captures(i_captures) {}
+
+  std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
+      const ports::FileRef& i_file) override {
+    return of(i_file).open(i_file);
+  }
+
+  std::expected<std::string, base::Error> identity(
+      const ports::FileRef& i_file) override {
+    return of(i_file).identity(i_file);
+  }
+
+ private:
+  ports::FileSystem& of(const ports::FileRef& i_file) {
+    return i_file.volume == ports::VOLUME_ID_CAPTURES ? m_captures : m_files;
+  }
+
+  ports::FileSystem& m_files;
+  ports::FileSystem& m_captures;
+};
+
 // Temporary files that are strings, named logcat-1.log and so on.
 class MemoryTempFileStore final : public ports::TempFileStore {
  public:
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_path) override {
+      const ports::FileRef& i_file) override {
     const std::lock_guard lock(m_mutex);
-    const auto found = m_files.find(i_path.string());
+    const auto found = m_files.find(i_file.path.string());
     if (found == m_files.end()) {
       return std::unexpected(
           base::Error{base::ERROR_CODE_NOT_FOUND, "no such file"});
@@ -223,6 +250,14 @@ class MemoryTempFileStore final : public ports::TempFileStore {
     Entry& entry = m_files[path.string()];
     entry.open = true;
     return std::make_unique<File>(*this, std::move(path), entry);
+  }
+
+  std::expected<std::vector<ports::StoredFile>, base::Error> list() override {
+    return std::vector<ports::StoredFile>{};
+  }
+  std::expected<ports::RemoveOutcome, base::Error> remove(
+      const std::filesystem::path& /*i_path*/) override {
+    return ports::REMOVE_OUTCOME_GONE;
   }
 
   std::expected<void, base::Error> removeOlderThan(

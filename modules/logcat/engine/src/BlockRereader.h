@@ -23,10 +23,9 @@ namespace iv::logcat {
 // thread at a time may use it.
 class BlockRereader {
  public:
-  // i_paths is the list the blocks were loaded from. i_files must outlive the
+  // i_refs is the list the blocks were loaded from. i_files must outlive the
   // reader.
-  BlockRereader(ports::FileSystem& i_files,
-                std::vector<std::filesystem::path> i_paths,
+  BlockRereader(ports::FileSystem& i_files, std::vector<ports::FileRef> i_refs,
                 std::shared_ptr<const CacheFolders> i_caches);
 
   // Fills o_bytes with the bytes of the block, or for a block of the cache
@@ -38,7 +37,7 @@ class BlockRereader {
 
  private:
   ports::FileSystem& m_files;
-  std::vector<std::filesystem::path> m_paths;
+  std::vector<ports::FileRef> m_refs;
   std::unique_ptr<ports::ByteSource> m_source;
   std::optional<uint32_t> m_openFile;  // the file m_source reads
   std::shared_ptr<const CacheFolders> m_caches;

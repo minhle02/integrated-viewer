@@ -50,7 +50,7 @@ class TempFile {
 TEST_CASE("StdFileSystem reads from any offset") {
   const TempFile file;
   StdFileSystem files;
-  const auto source = files.open(file.path());
+  const auto source = files.open({ports::VOLUME_ID_FILES, file.path()});
   REQUIRE(source.has_value());
   REQUIRE((*source)->size() == 6U);
 
@@ -72,7 +72,8 @@ TEST_CASE("StdFileSystem reads from any offset") {
 
 TEST_CASE("StdFileSystem reports a missing file") {
   StdFileSystem files;
-  const auto source = files.open("does-not-exist.log");
+  const auto source =
+      files.open({ports::VOLUME_ID_FILES, "does-not-exist.log"});
   REQUIRE_FALSE(source.has_value());
   REQUIRE(source.error().code == base::ERROR_CODE_NOT_FOUND);
 }
@@ -80,7 +81,7 @@ TEST_CASE("StdFileSystem reports a missing file") {
 // The identity of the file as it is now.
 std::string identityOf(const TempFile& i_file) {
   StdFileSystem files;
-  const auto identity = files.identity(i_file.path());
+  const auto identity = files.identity({ports::VOLUME_ID_FILES, i_file.path()});
   REQUIRE(identity.has_value());
   return *identity;
 }
@@ -123,7 +124,8 @@ TEST_CASE("StdFileSystem: the identity of a short file, an empty one, none") {
   file.write("");
   CHECK_FALSE(identityOf(file).empty());
   StdFileSystem files;
-  CHECK_FALSE(files.identity("does-not-exist.log").has_value());
+  CHECK_FALSE(files.identity({ports::VOLUME_ID_FILES, "does-not-exist.log"})
+                  .has_value());
 }
 
 }  // namespace

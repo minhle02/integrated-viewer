@@ -23,6 +23,7 @@
 #include "MemoryFileSystem.h"
 #include "Session.h"
 #include "iv/logcat/api/RowText.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::logcat {
 
@@ -98,7 +99,8 @@ class SessionHarness {
   void handlePosted() { handleMessages(); }
 
   void open(std::vector<std::filesystem::path> i_paths) {
-    const auto posted = m_input.post(OpenFiles{std::move(i_paths)});
+    const auto posted = m_input.post(
+        OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, i_paths)});
     REQUIRE(posted.has_value());
     handleMessages();
   }
@@ -348,12 +350,12 @@ class ThrowingFileSystem final : public ports::FileSystem {
       : m_content(std::move(i_content)) {}
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& /*i_path*/) override {
+      const ports::FileRef& /*i_file*/) override {
     return std::make_unique<Source>(m_content);
   }
 
   std::expected<std::string, base::Error> identity(
-      const std::filesystem::path& /*i_path*/) override {
+      const ports::FileRef& /*i_file*/) override {
     return "throwing";
   }
 

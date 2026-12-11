@@ -1,4 +1,5 @@
-add_executable(iv_web Main.cpp Provider.cpp WebApp.cpp WebHost.cpp)
+add_executable(iv_web LocalWiring.cpp Main.cpp Provider.cpp RemoteWiring.cpp
+  WebApp.cpp WebHost.cpp WebVolumes.cpp)
 target_link_libraries(iv_web PRIVATE
   iv_apps_common
   iv_bridge_local

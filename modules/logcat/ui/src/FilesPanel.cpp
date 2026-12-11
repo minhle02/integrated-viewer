@@ -56,7 +56,7 @@ void FilesPanel::draw(const FilesState& i_state, const ui::Look& i_look,
   const bool loading = std::holds_alternative<FilesLoading>(i_state.phase);
   for (size_t index = 0U; index < i_state.open.size(); ++index) {
     const std::string id = std::format("file{}", index);
-    const std::string name = Format::fileName(i_state.open[index]);
+    const std::string name = Format::fileName(i_state.open[index].path);
     const bool failed = std::ranges::contains(
         i_state.problems, static_cast<uint32_t>(index), &FileProblem::file);
     const bool now =
@@ -99,7 +99,7 @@ void FilesPanel::drawOrdering(const FilesState& i_state, const ui::Look& i_look,
   ImGui::BeginChild("chosen", ImVec2(0.0F, rows * ui::CONTROL_HEIGHT));
   for (size_t index = 0U; index < paths.size(); ++index) {
     const std::string id = std::format("chosen{}", index);
-    const std::string name = Format::fileName(paths[index]);
+    const std::string name = Format::fileName(paths[index].path);
     const ui::ListRowResult row = ui::ListRow::draw(
         {.id = id.c_str(), .label = name, .removable = true, .movable = true},
         i_look);

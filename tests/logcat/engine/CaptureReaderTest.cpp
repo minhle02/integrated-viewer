@@ -41,7 +41,8 @@ TEST_CASE("CaptureReader goes on from where it was as the file grows") {
   MemoryTempFileStore store;
   auto file = store.create();
   REQUIRE(file.has_value());
-  CaptureReader reader(store, (*file)->path(), 16U);
+  CaptureReader reader(store, {ports::VOLUME_ID_CAPTURES, (*file)->path()},
+                       16U);
   uint64_t offset = 0U;
   CHECK(readAll(reader, offset).empty());  // nothing yet, and nothing opened
 
@@ -66,7 +67,8 @@ TEST_CASE("CaptureReader reads no further than it is told") {
   REQUIRE(file.has_value());
   const std::string text = "one\ntwo\nthree\n";
   REQUIRE((*file)->append(std::as_bytes(std::span(text))).has_value());
-  CaptureReader reader(store, (*file)->path(), 1024U);
+  CaptureReader reader(store, {ports::VOLUME_ID_CAPTURES, (*file)->path()},
+                       1024U);
   uint64_t offset = 0U;
 
   reader.extendTo(8U);
@@ -82,7 +84,8 @@ TEST_CASE("CaptureReader fails once if the file is not as long as said") {
   REQUIRE(file.has_value());
   const std::string text = "one\n";
   REQUIRE((*file)->append(std::as_bytes(std::span(text))).has_value());
-  CaptureReader reader(store, (*file)->path(), 1024U);
+  CaptureReader reader(store, {ports::VOLUME_ID_CAPTURES, (*file)->path()},
+                       1024U);
   reader.extendTo(100U);
   std::vector<std::byte> buffer;
 
@@ -98,7 +101,7 @@ TEST_CASE("CaptureReader fails once if the file is not as long as said") {
 
 TEST_CASE("CaptureReader reports a file that cannot be opened") {
   MemoryTempFileStore store;
-  CaptureReader reader(store, "missing", 1024U);
+  CaptureReader reader(store, {ports::VOLUME_ID_CAPTURES, "missing"}, 1024U);
   std::vector<std::byte> buffer;
   reader.extendTo(10U);
 

@@ -65,10 +65,9 @@ void ivWebOpfsLock(const char* const i_folder, const char* const i_name,
                    char* const o_error);
 void ivWebOpfsUnlock(const double i_lock, em_proxying_ctx* const i_context,
                      double* const o_value, char* const o_error);
-// Removes the caches under i_folder, but i_keep, whose lock is free. At depth
-// 1 the folder holds caches; at depth 2 it holds folders of them.
-void ivWebOpfsRemoveCaches(const char* const i_folder, const char* const i_keep,
-                           const int32_t i_depth,
+// Removes the caches whose lock is free from the folders in i_root, each of
+// which holds the caches of files of one name.
+void ivWebOpfsRemoveCaches(const char* const i_root,
                            em_proxying_ctx* const i_context,
                            double* const o_value, char* const o_error);
 

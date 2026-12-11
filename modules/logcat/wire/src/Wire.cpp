@@ -54,6 +54,12 @@ Offset<flatbuffers::String> pathText(Builder& o_builder,
                                 utf8.size());
 }
 
+Offset<fb::FileRef> fileRef(Builder& o_builder, const ports::FileRef& i_file) {
+  const auto path = pathText(o_builder, i_file.path);
+  return fb::CreateFileRef(o_builder, toWire<fb::VolumeId>(i_file.volume),
+                           path);
+}
+
 Offset<fb::Error> error(Builder& o_builder, const base::Error& i_error) {
   return fb::CreateError(o_builder, toWire<fb::ErrorCode>(i_error.code),
                          text(o_builder, i_error.message));
@@ -90,13 +96,13 @@ struct RequestEncoder {
   Builder& builder;
 
   std::pair<fb::Request, Offset<void>> operator()(const OpenFiles& i_open) {
-    std::vector<Offset<flatbuffers::String>> paths;
-    paths.reserve(i_open.paths.size());
-    for (const std::filesystem::path& path : i_open.paths) {
-      paths.push_back(pathText(builder, path));
+    std::vector<Offset<fb::FileRef>> files;
+    files.reserve(i_open.files.size());
+    for (const ports::FileRef& file : i_open.files) {
+      files.push_back(fileRef(builder, file));
     }
     return {fb::Request::OpenFiles,
-            fb::CreateOpenFiles(builder, builder.CreateVector(paths)).Union()};
+            fb::CreateOpenFiles(builder, builder.CreateVector(files)).Union()};
   }
 
   std::pair<fb::Request, Offset<void>> operator()(const FetchRows& i_fetch) {
@@ -264,7 +270,7 @@ struct EventEncoder {
 
   std::pair<fb::Event, Offset<void>> operator()(const StreamChanged& i_event) {
     const auto fault = error(builder, i_event.error);
-    const auto file = pathText(builder, i_event.file);
+    const auto file = fileRef(builder, i_event.file);
     return {fb::Event::StreamChanged,
             fb::CreateStreamChanged(builder, i_event.run,
                                     toWire<fb::StreamStatus>(i_event.status),
@@ -331,6 +337,15 @@ class Reader {
     return {utf8};
   }
 
+  ports::FileRef file(const fb::FileRef* const i_file) {
+    if (i_file == nullptr) {
+      fail("a file without its fields");
+      return {};
+    }
+    return {value(i_file->volume(), ports::VOLUME_ID_MAX, "volume"),
+            path(i_file->path())};
+  }
+
   base::Error error(const fb::Error* const i_error) {
     if (i_error == nullptr) {
       fail("an error without its fields");
@@ -375,9 +390,9 @@ class Reader {
     switch (i_body.request_type()) {
       case fb::Request::OpenFiles: {
         OpenFiles open;
-        if (const auto* const paths = i_body.request_as_OpenFiles()->paths()) {
-          for (const flatbuffers::String* const each : *paths) {
-            open.paths.push_back(path(each));
+        if (const auto* const files = i_body.request_as_OpenFiles()->files()) {
+          for (const fb::FileRef* const each : *files) {
+            open.files.push_back(file(each));
           }
         }
         return open;
@@ -526,7 +541,7 @@ class Reader {
         return StreamChanged{
             event.run(),
             value(event.status(), STREAM_STATUS_MAX, "stream status"),
-            optionalError(event.error()), path(event.file())};
+            optionalError(event.error()), file(event.file())};
       }
       case fb::Event::CacheChecking: {
         const fb::CacheChecking& event = *i_item.event_as_CacheChecking();

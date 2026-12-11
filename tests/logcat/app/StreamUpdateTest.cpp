@@ -10,6 +10,7 @@
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/mvu/Compose.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::logcat {
 namespace {
@@ -45,8 +46,11 @@ ports::Device ready(const std::string& i_serial) {
 void report(AppState& o_state, const uint64_t i_run,
             const StreamStatus i_status,
             std::optional<base::Error> i_error = std::nullopt) {
-  apply(o_state, EngineEvent{StreamChanged{i_run, i_status, std::move(i_error),
-                                           "logcat-7.log"}});
+  apply(o_state, EngineEvent{StreamChanged{
+                     i_run,
+                     i_status,
+                     std::move(i_error),
+                     {ports::VOLUME_ID_CAPTURES, "logcat-7.log"}}});
 }
 
 // A stream from device "abc", running.
@@ -97,7 +101,8 @@ TEST_CASE("Of several devices the user picks a ready one") {
 
 TEST_CASE("Starting a stream takes the place of what is open") {
   AppState state;
-  apply(state, ToFiles{FilesChosen{{"a.log"}}});
+  apply(state, ToFiles{FilesChosen{
+                   ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})}});
   apply(state, ToFiles{FilesOpenPressed{}});
   list(state, {ready("abc")});
 
@@ -120,7 +125,7 @@ TEST_CASE("Starting a stream takes the place of what is open") {
 TEST_CASE("The engine's news says how the stream is doing") {
   AppState state = running();
   CHECK(isRunning(state));
-  CHECK(state.stream.file == "logcat-7.log");
+  CHECK(state.stream.file.path == "logcat-7.log");
 
   apply(state, EngineEvent{LoadProgress{1U, 0U, 1U, 10U, 10U, 42U}});
   CHECK(state.stream.lineCount == 42U);
@@ -184,7 +189,8 @@ TEST_CASE("New filters check the stream in place, and its news goes on") {
 
 TEST_CASE("Opening files closes the stream, whose later news is dropped") {
   AppState state = running();
-  apply(state, ToFiles{FilesChosen{{"a.log"}}});
+  apply(state, ToFiles{FilesChosen{
+                   ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})}});
   apply(state, ToFiles{FilesOpenPressed{}});
 
   CHECK_FALSE(StreamUpdate::isShown(state.stream));

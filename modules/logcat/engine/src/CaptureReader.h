@@ -28,7 +28,7 @@ class CaptureReader final : public UnitSource {
   // i_files must outlive the reader. i_blockSize must not be 0. Nothing is
   // opened until there is something to read. With i_tails, it gives whole
   // blocks and tails, as for a cached capture.
-  CaptureReader(ports::FileSystem& i_files, std::filesystem::path i_path,
+  CaptureReader(ports::FileSystem& i_files, ports::FileRef i_file,
                 const size_t i_blockSize, const bool i_tails = false);
   CaptureReader(const CaptureReader&) = delete;
   CaptureReader& operator=(const CaptureReader&) = delete;

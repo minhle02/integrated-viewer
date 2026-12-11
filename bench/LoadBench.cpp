@@ -44,6 +44,7 @@
 #include "iv/platform/DiskCacheStore.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::bench {
 namespace {
@@ -242,7 +243,8 @@ class LoadRun {
   bool load() {
     m_start = Clock::now();
     m_lastEvent = m_start;
-    if (!post(logcat::OpenFiles{m_paths})) {
+    if (!post(logcat::OpenFiles{
+            ports::FileRefs::of(ports::VOLUME_ID_FILES, m_paths)})) {
       return false;
     }
     while (!m_loadTime) {

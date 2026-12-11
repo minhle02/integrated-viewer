@@ -51,7 +51,7 @@ class Session final : public Handler {
   struct Capture {
     uint64_t number = 0U;  // from 1, one for each
     uint64_t run = 0U;     // the load it began with
-    std::filesystem::path path;
+    ports::FileRef file;
     CaptureExtent extent;
     std::unique_ptr<IngestThread> ingest;
   };
@@ -85,7 +85,7 @@ class Session final : public Handler {
   EngineSettings m_settings;
   EventOutbox m_outbox;
   uint64_t m_runNumber = 0U;
-  std::vector<std::filesystem::path> m_paths;  // what is open
+  std::vector<ports::FileRef> m_refs;  // what is open
   // Kept across runs, and shared with the tasks of a run, which compile their
   // copies from it.
   std::shared_ptr<const LayerSet> m_layers;

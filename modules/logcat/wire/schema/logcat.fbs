@@ -9,7 +9,9 @@
 
 namespace iv.logcat.wire.fb;
 
-file_identifier "IVLC";
+// The identifier changes when a field changes what it means, so that a peer of
+// another version is refused rather than misread.
+file_identifier "IVLD";
 
 // Base.
 
@@ -18,6 +20,15 @@ enum ErrorCode : ubyte { Unknown, NotFound, Io, InvalidArgument }
 table Error {
   code: ErrorCode;
   message: string;
+}
+
+// Files.
+
+enum VolumeId : ubyte { Files, Captures, Host }
+
+table FileRef {
+  volume: VolumeId;
+  path: string;  // UTF-8
 }
 
 // Filters.
@@ -62,7 +73,7 @@ struct RowSpan {
 }
 
 table OpenFiles {
-  paths: [string];  // UTF-8
+  files: [FileRef];
 }
 
 // Starts at start_line if it is there, or else at start_row.
@@ -213,7 +224,7 @@ table StreamChanged {
   run: ulong;
   status: StreamStatus;
   error: Error;
-  file: string;  // UTF-8
+  file: FileRef;
 }
 
 table CacheChecking {

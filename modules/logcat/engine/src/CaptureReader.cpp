@@ -7,8 +7,8 @@ namespace iv::logcat {
 
 class CaptureReader::GrowingSource final : public ports::ByteSource {
  public:
-  GrowingSource(ports::FileSystem& i_files, std::filesystem::path i_path)
-      : m_files(i_files), m_path(std::move(i_path)) {}
+  GrowingSource(ports::FileSystem& i_files, ports::FileRef i_file)
+      : m_files(i_files), m_ref(std::move(i_file)) {}
 
   uint64_t size() const override { return m_size; }
 
@@ -21,7 +21,7 @@ class CaptureReader::GrowingSource final : public ports::ByteSource {
         std::min<uint64_t>(o_buffer.size(), m_size - i_offset));
     // An open file may not see what was added after it was opened.
     if (!m_file || i_offset + wanted > m_file->size()) {
-      auto opened = m_files.open(m_path);
+      auto opened = m_files.open(m_ref);
       if (!opened) {
         return std::unexpected(std::move(opened.error()));
       }
@@ -40,15 +40,14 @@ class CaptureReader::GrowingSource final : public ports::ByteSource {
 
  private:
   ports::FileSystem& m_files;
-  std::filesystem::path m_path;
+  ports::FileRef m_ref;
   std::unique_ptr<ports::ByteSource> m_file;
   uint64_t m_size = 0U;  // as far as it may be read
 };
 
-CaptureReader::CaptureReader(ports::FileSystem& i_files,
-                             std::filesystem::path i_path,
+CaptureReader::CaptureReader(ports::FileSystem& i_files, ports::FileRef i_file,
                              const size_t i_blockSize, const bool i_tails)
-    : m_source(std::make_unique<GrowingSource>(i_files, std::move(i_path))),
+    : m_source(std::make_unique<GrowingSource>(i_files, std::move(i_file))),
       m_reader(*m_source, i_blockSize),
       m_blockSize(i_blockSize),
       m_tails(i_tails) {}

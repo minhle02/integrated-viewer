@@ -20,7 +20,7 @@ class DiskTempFileStore final : public ports::TempFileStore {
   DiskTempFileStore(std::filesystem::path i_folder, std::string i_prefix);
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_path) override;
+      const ports::FileRef& i_file) override;
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override;
   std::expected<std::vector<ports::StoredFile>, base::Error> list() override;

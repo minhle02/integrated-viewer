@@ -27,15 +27,15 @@ void on(const FilesBrowsePressed&, FilesState&, Outs& o_out) {
 // By name and not by folder. Names are compared as written, so "log10" comes
 // before "log2".
 void on(const FilesChosen& i_msg, FilesState& o_state, Outs&) {
-  if (i_msg.paths.empty()) {
+  if (i_msg.files.empty()) {
     return;
   }
-  std::vector<std::filesystem::path> sorted = i_msg.paths;
-  std::ranges::sort(sorted, [](const std::filesystem::path& i_left,
-                               const std::filesystem::path& i_right) {
-    return std::pair(i_left.filename(), i_left) <
-           std::pair(i_right.filename(), i_right);
-  });
+  std::vector<ports::FileRef> sorted = i_msg.files;
+  std::ranges::sort(
+      sorted, [](const ports::FileRef& i_left, const ports::FileRef& i_right) {
+        return std::pair(i_left.path.filename(), i_left) <
+               std::pair(i_right.path.filename(), i_right);
+      });
   o_state.ordering = std::move(sorted);
 }
 
@@ -49,7 +49,7 @@ void on(const FilesMoved& i_msg, FilesState& o_state, Outs&) {
   if (!o_state.ordering || i_msg.index >= o_state.ordering->size()) {
     return;
   }
-  std::vector<std::filesystem::path>& paths = *o_state.ordering;
+  std::vector<ports::FileRef>& paths = *o_state.ordering;
   if (i_msg.step == FILE_STEP_UP && i_msg.index > 0U) {
     std::swap(paths[i_msg.index], paths[i_msg.index - 1U]);
   } else if (i_msg.step == FILE_STEP_DOWN && i_msg.index + 1U < paths.size()) {

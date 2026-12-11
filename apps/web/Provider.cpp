@@ -41,9 +41,10 @@ Provider<platform::BrowserFilePicker>::create(platform::PickedFiles& o_files) {
 std::unique_ptr<platform::RoutedFileSystem>
 Provider<platform::RoutedFileSystem>::create(ports::FileSystem& i_picked,
                                              ports::TempFileStore* i_captures) {
-  auto files = std::make_unique<platform::RoutedFileSystem>(i_picked);
+  auto files = std::make_unique<platform::RoutedFileSystem>();
+  files->route(ports::VOLUME_ID_FILES, i_picked);
   if (i_captures != nullptr) {
-    files->route(Provider<ports::TempFileStore>::folder(), *i_captures);
+    files->route(ports::VOLUME_ID_CAPTURES, *i_captures);
   }
   return files;
 }

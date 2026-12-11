@@ -23,7 +23,7 @@ bool isReady(const StreamState& i_state, const std::string& i_serial) {
 void forget(StreamState& o_state) {
   o_state.phase = StreamNone{};
   o_state.serial.clear();
-  o_state.file.clear();
+  o_state.file = {};
   o_state.run = 0U;
   o_state.lineCount = 0U;
   o_state.readError.reset();
@@ -98,7 +98,7 @@ void on(const StreamReported& i_msg, StreamState& o_state, Outs&) {
   if (!StreamUpdate::isShown(o_state) || change.run != o_state.run) {
     return;
   }
-  if (!change.file.empty()) {
+  if (!change.file.path.empty()) {
     o_state.file = change.file;
   }
   if (change.status == STREAM_STATUS_RUNNING) {

@@ -19,14 +19,14 @@ void StreamPanel::draw(const StreamState& i_state, const ui::Look& i_look) {
   ui::SidePanel::header("Stream", i_look);
   const bool active = StreamUpdate::isActive(i_state);
   // A stream that brought nothing leaves no file.
-  if (i_state.file.empty() || (!active && i_state.lineCount == 0U)) {
+  if (i_state.file.path.empty() || (!active && i_state.lineCount == 0U)) {
     ui::Text::draw({.text = "Nothing was written.",
                     .kind = ui::TEXT_KIND_DIM,
                     .margin = ui::SPACING_8},
                    i_look);
     return;
   }
-  const std::string name = Format::fileName(i_state.file);
+  const std::string name = Format::fileName(i_state.file.path);
   ui::ListRow::draw({.id = "capture",
                      .label = name,
                      .note = active ? "writing" : "kept 3 days"},

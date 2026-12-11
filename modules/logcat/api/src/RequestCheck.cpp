@@ -42,7 +42,7 @@ std::unexpected<RequestError> wrong(const char* const i_message) {
 std::expected<void, RequestError> RequestCheck::check(
     const Request& i_request) {
   if (const auto* const open = std::get_if<OpenFiles>(&i_request);
-      open != nullptr && open->paths.empty()) {
+      open != nullptr && open->files.empty()) {
     return wrong("no files to open");
   }
   if (const auto* const rows = std::get_if<FetchRows>(&i_request)) {

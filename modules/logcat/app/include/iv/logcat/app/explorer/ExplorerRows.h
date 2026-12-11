@@ -23,6 +23,7 @@ enum ExplorerRowKind : uint8_t {
 // One line of the tree, as it is drawn.
 struct ExplorerRow {
   ExplorerRowKind kind = EXPLORER_ROW_FILE;
+  ports::VolumeId volume = ports::VOLUME_ID_FILES;
   std::filesystem::path path;  // of the node. Of a "more" row, its folder.
   std::filesystem::path name;  // what is shown
   uint32_t depth = 0U;
@@ -44,18 +45,31 @@ class ExplorerRows {
   // is in the folders that are open.
   static std::vector<ExplorerRow> of(const ExplorerState& i_state);
 
-  // Whether Delete may be pressed: as for Save. A capture that the log shows
-  // may be deleted too: the log is closed first.
+  // Whether a folder can be opened: a volume takes the folders the user
+  // chooses.
+  static bool canOpenFolders(const ExplorerState& i_state);
+
+  // The volume of that id, if the tree shows it, or null.
+  static const VolumeSpec* volumeOf(const ExplorerState& i_state,
+                                    const ports::VolumeId i_id);
+
+  // The one volume of all the ticked files, if there are some and they are of
+  // one, or null.
+  static const VolumeSpec* tickedVolume(const ExplorerState& i_state);
+
+  // Whether Delete may be pressed: files are ticked, of a volume that deletes
+  // them. A capture that the log shows may be deleted too: the log is closed
+  // first.
   static bool deletable(const ExplorerState& i_state);
 
-  // Whether Save may be pressed: files are ticked, and every one of them is a
-  // capture. One that the log shows may be saved.
+  // Whether Save may be pressed: files are ticked, of a volume that saves them.
+  // One that the log shows may be saved.
   static bool savable(const ExplorerState& i_state);
 
   // The files of a folder that are listed, under it, folders in it included,
   // and not those in use.
-  static std::vector<std::filesystem::path> filesUnder(
-      const ExplorerState& i_state, const std::filesystem::path& i_folder);
+  static std::vector<ports::FileRef> filesUnder(const ExplorerState& i_state,
+                                                const FolderRef& i_folder);
 };
 
 }  // namespace iv::logcat

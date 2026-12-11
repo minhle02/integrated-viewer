@@ -30,26 +30,27 @@ void keepWhole(std::vector<BlockRecord>& o_records, const uint64_t i_packSize) {
 
 FileCheck CacheCheck::run(ports::FileSystem& i_files,
                           ports::CacheStore& i_caches,
-                          const std::filesystem::path& i_path) {
+                          const ports::FileRef& i_file) {
   FileCheck check;
-  const auto identity = i_files.identity(i_path);
+  const auto identity = i_files.identity(i_file);
   if (!identity) {
     return check;  // reading it as text says what is wrong
   }
   check.identity = keyOf(*identity);
   std::unique_ptr<ports::CacheFolder> folder =
-      i_caches.open(i_path, check.identity);
+      i_caches.open(i_file, check.identity);
   if (!folder) {
     return check;
   }
-  i_caches.removeOthers(i_path, check.identity);
+  i_caches.removeOthers(i_file, check.identity);
 
   std::unique_ptr<ports::WriterLock> lock = folder->tryLock();
   JournalRead journal;
   auto source = folder->read(ports::CACHE_FILE_JOURNAL);
   auto pack = folder->read(ports::CACHE_FILE_PACK);
   if (!source || !pack || !Journal::read(**source, journal)) {
-    IV_LOG_WARNING("cannot read the cache of {}", base::PathText::utf8(i_path));
+    IV_LOG_WARNING("cannot read the cache of {}",
+                   base::PathText::utf8(i_file.path));
     return check;
   }
   const bool ours = !journal.foreign && journal.identity == check.identity;
@@ -89,7 +90,7 @@ FileCheck CacheCheck::run(ports::FileSystem& i_files,
                                 records);
   if (!writer) {
     IV_LOG_WARNING("cannot write the cache of {}: {}",
-                   base::PathText::utf8(i_path), writer.error().message);
+                   base::PathText::utf8(i_file.path), writer.error().message);
     check.folder.reset();
     return check;
   }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -10,6 +9,7 @@
 #include "iv/logcat/api/Panel.h"
 #include "iv/logcat/api/Row.h"
 #include "iv/ports/DeviceService.h"
+#include "iv/ports/FileRef.h"
 
 // What the engine tells the app. `run` is the number of the load an event
 // belongs to: a newer load has a higher one. Loads are numbered from 1, one for
@@ -132,8 +132,9 @@ struct StreamChanged {
   uint64_t run = 0U;  // the load the stream began with, not the newest
   StreamStatus status = STREAM_STATUS_STARTING;
   std::optional<base::Error> error;  // why it stopped, if not asked to
-  // The file the stream is written to. Empty if none could be made.
-  std::filesystem::path file = {};
+  // The file the stream is written to, of the CAPTURES volume. Its path is
+  // empty if none could be made.
+  ports::FileRef file = {};
 };
 
 using Event =

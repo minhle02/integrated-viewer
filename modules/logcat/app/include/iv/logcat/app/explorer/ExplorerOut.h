@@ -1,8 +1,11 @@
 #pragma once
 
-#include <filesystem>
 #include <variant>
 #include <vector>
+
+#include "iv/logcat/app/volumes/FolderRef.h"
+#include "iv/logcat/app/volumes/VolumeFiles.h"
+#include "iv/ports/FileRef.h"
 
 // What the explorer asks of its parent.
 
@@ -12,26 +15,26 @@ namespace iv::logcat {
 struct FolderChoiceWanted {};
 // List a folder, and send FolderListed.
 struct FolderListWanted {
-  std::filesystem::path path;
+  FolderRef folder;
 };
 // Open these files in place of what is open: they go to the files feature,
 // which puts them in order.
 struct ExplorerOpenWanted {
-  std::vector<std::filesystem::path> paths;
+  std::vector<ports::FileRef> files;
 };
 // Delete this folder of caches with all it holds, and send CacheDeleted.
 struct CacheDeleteWanted {
-  std::filesystem::path path;
+  FolderRef folder;
 };
 
 // Delete these captures, and send CapturesDeleted.
 struct CapturesDeleteWanted {
-  std::vector<std::filesystem::path> paths;
+  VolumeFiles files;
 };
 
 // Save these files, in this order, as one file: the save feature asks where.
 struct ExplorerSaveWanted {
-  std::vector<std::filesystem::path> paths;
+  VolumeFiles files;
 };
 
 using ExplorerOut =

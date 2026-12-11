@@ -240,14 +240,13 @@ addToLibrary({
   },
 
   ivWebOpfsRemoveCaches__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$ivOpfsLockIsFree', '$UTF8ToString'],
-  ivWebOpfsRemoveCaches: (folderText, keepText, depth, context, value, error) => {
-    const folder = UTF8ToString(folderText);
-    const keep = UTF8ToString(keepText);
+  ivWebOpfsRemoveCaches: (rootText, context, value, error) => {
+    const root = UTF8ToString(rootText);
     ivOpfsAnswer(context, value, error, async () => {
       // Removes the caches in a folder of them, but those in use.
-      const removeIn = async (directory, keep) => {
+      const removeIn = async (directory) => {
         for await (const [name, entry] of directory.entries()) {
-          if (entry.kind !== 'directory' || name === keep) continue;
+          if (entry.kind !== 'directory') continue;
           try {
             if (!(await ivOpfsLockIsFree(entry, 'writer.lock'))) continue;
             await directory.removeEntry(name, {recursive: true});
@@ -258,17 +257,13 @@ addToLibrary({
       };
       let directory;
       try {
-        directory = await ivOpfsFolder(folder, false);
+        directory = await ivOpfsFolder(root, false);
       } catch (why) {
         if (why.name === 'NotFoundError') return 0;  // there is none
         throw why;
       }
-      if (depth === 1) {
-        await removeIn(directory, keep);
-        return 0;
-      }
       for await (const [, entry] of directory.entries()) {
-        if (entry.kind === 'directory') await removeIn(entry, '');
+        if (entry.kind === 'directory') await removeIn(entry);
       }
       return 0;
     });

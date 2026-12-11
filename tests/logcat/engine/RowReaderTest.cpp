@@ -28,7 +28,7 @@ std::vector<RowLocation> bothRows() {
 
 TEST_CASE("RowReader reports a file that is gone") {
   MemoryFileSystem files;
-  RowReader reader(files, {"gone"});
+  RowReader reader(files, {{ports::VOLUME_ID_FILES, "gone"}});
 
   const RowBatch batch = reader.read(bothRows());
 
@@ -44,7 +44,7 @@ TEST_CASE("RowReader reads a line changed in place as it is now") {
   std::string changed(CONTENT);
   changed.replace(0U, 5U, "-----");  // same length, but not a log line
   files.add("a", changed);
-  RowReader reader(files, {"a"});
+  RowReader reader(files, {{ports::VOLUME_ID_FILES, "a"}});
 
   const RowBatch batch = reader.read(bothRows());
 

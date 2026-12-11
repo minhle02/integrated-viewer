@@ -28,6 +28,7 @@
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::logcat {
 namespace {
@@ -113,9 +114,9 @@ class HeldFileSystem final : public ports::FileSystem {
   void release() { m_release.set_value(); }
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_path) override {
-    auto source = m_files.open(i_path);
-    if (!source || i_path != m_held) {
+      const ports::FileRef& i_file) override {
+    auto source = m_files.open(i_file);
+    if (!source || i_file.path != m_held) {
       return source;
     }
     return std::make_unique<HeldSource>(std::move(*source), m_gate);
@@ -123,8 +124,8 @@ class HeldFileSystem final : public ports::FileSystem {
 
   // Not held: the identity of a file does not wait for it.
   std::expected<std::string, base::Error> identity(
-      const std::filesystem::path& i_path) override {
-    return m_files.identity(i_path);
+      const ports::FileRef& i_file) override {
+    return m_files.identity(i_file);
   }
 
  private:
@@ -280,7 +281,8 @@ TEST_CASE("Threads: every row of a load is served with its content") {
   platform::ThreadPool pool(4U);
   Wired panel(files, pool);
 
-  panel.post(OpenFiles{logs.paths()});
+  panel.post(
+      OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
   REQUIRE(panel.waitForEndOf(1U));
   uint64_t served = 0U;
   while (served < logs.rowCount()) {
@@ -308,7 +310,8 @@ TEST_CASE("Threads: rows fetched during a load are right") {
   platform::ThreadPool pool(4U);
   Wired panel(files, pool);
 
-  panel.post(OpenFiles{logs.paths()});
+  panel.post(
+      OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
   uint32_t number = 0U;
   // The load cannot finish yet, so rows answered now are rows of a load under
   // way. Each answer brings the next fetch.
@@ -346,7 +349,8 @@ TEST_CASE("Threads: filters changed during loads leave the newest right") {
   platform::StdFileSystem files;
   platform::ThreadPool pool(4U);
   Wired panel(files, pool);
-  panel.post(OpenFiles{logs.paths()});
+  panel.post(
+      OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
 
   // Each change makes the blocks loaded so far stale, and tasks of the load
   // and of the checks of blocks use filters of their own. No change starts a
@@ -413,7 +417,8 @@ TEST_CASE("Threads: searches replaced during a load leave the newest right") {
   platform::StdFileSystem files;
   platform::ThreadPool pool(4U);
   Wired panel(files, pool);
-  panel.post(OpenFiles{logs.paths()});
+  panel.post(
+      OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
 
   uint64_t view = 0U;
   for (uint32_t round = 0U; round < 30U; ++round) {
@@ -476,7 +481,8 @@ TEST_CASE("Threads: loads replaced at any moment leave the newest right") {
 
   uint64_t run = 0U;
   for (uint32_t round = 0U; round < 30U; ++round) {
-    panel.post(OpenFiles{logs.paths()});
+    panel.post(
+        OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
     ++run;
     panel.post(fetchNumber(round));
     std::this_thread::sleep_for(std::chrono::microseconds(round * 150U));
@@ -485,7 +491,8 @@ TEST_CASE("Threads: loads replaced at any moment leave the newest right") {
       ++run;
     }
   }
-  panel.post(OpenFiles{logs.paths()});
+  panel.post(
+      OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
   ++run;
   REQUIRE(panel.waitForEndOf(run));
   panel.post(FetchRows{uint64_t{0}, 100U});
@@ -505,13 +512,15 @@ TEST_CASE("Threads: closing an engine mid-load leaves the others working") {
   platform::StdFileSystem files;
   platform::ThreadPool pool(4U);
   Wired keeper(files, pool);
-  keeper.post(OpenFiles{logs.paths()});
+  keeper.post(
+      OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
 
   // Most close while their tasks are queued or running on the shared pool.
   uint32_t closedMidLoad = 0U;
   for (uint32_t round = 0U; round < 30U; ++round) {
     Wired closing(files, pool);
-    closing.post(OpenFiles{logs.paths()});
+    closing.post(
+        OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
     closing.post(searchOf("3$"));
     closing.post(fetchNumber(round));
     std::this_thread::sleep_for(std::chrono::microseconds(round * 100U));
@@ -532,7 +541,8 @@ TEST_CASE("Threads: an app can shut down in the middle of a load") {
   for (uint32_t round = 0U; round < 20U; ++round) {
     platform::ThreadPool pool(4U);
     auto panel = std::make_unique<Wired>(files, pool);
-    panel->post(OpenFiles{logs.paths()});
+    panel->post(
+        OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, logs.paths())});
     panel->post(searchOf("3$"));
     panel->post(fetchNumber(round));
     std::this_thread::sleep_for(std::chrono::microseconds(round * 200U));

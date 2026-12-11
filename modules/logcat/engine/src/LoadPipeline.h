@@ -44,11 +44,11 @@ struct EarlyBlock {
 // no row is shown past the newest block of the cache.
 class LoadPipeline {
  public:
-  // i_context, i_caches, i_files, i_paths and i_workers must outlive this
-  // object. With i_capture, i_paths is the one file of that capture.
+  // i_context, i_caches, i_files, i_refs and i_workers must outlive this
+  // object. With i_capture, i_refs is the one file of that capture.
   LoadPipeline(RunContext& i_context, FileCaches& i_caches,
                ports::FileSystem& i_files,
-               const std::vector<std::filesystem::path>& i_paths,
+               const std::vector<ports::FileRef>& i_refs,
                ports::Executor& i_workers, const EngineSettings& i_settings,
                const std::optional<CaptureExtent>& i_capture);
   LoadPipeline(const LoadPipeline&) = delete;
@@ -119,7 +119,7 @@ class LoadPipeline {
 
   RunContext& m_context;
   FileCaches& m_caches;
-  const std::vector<std::filesystem::path>& m_paths;
+  const std::vector<ports::FileRef>& m_refs;
   ports::Executor& m_workers;
 
   // Null while a read task has it, and once everything is read.

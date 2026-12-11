@@ -57,7 +57,8 @@ class OneCache {
 
  private:
   MemoryCacheStore m_store;
-  std::unique_ptr<ports::CacheFolder> m_folder = m_store.open("a", IDENTITY);
+  std::unique_ptr<ports::CacheFolder> m_folder =
+      m_store.open({ports::VOLUME_ID_FILES, "a"}, IDENTITY);
 };
 
 template <class State>

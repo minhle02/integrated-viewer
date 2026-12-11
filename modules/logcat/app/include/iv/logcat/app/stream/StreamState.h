@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <variant>
@@ -9,6 +8,7 @@
 
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Event.h"
+#include "iv/ports/FileRef.h"
 
 namespace iv::logcat {
 
@@ -33,9 +33,9 @@ struct StreamState {
   StreamPhase phase;
   // Of the stream shown.
   std::string serial;
-  std::filesystem::path file;  // what it is written to, once told
-  uint64_t run = 0U;           // the load it began with
-  uint64_t lineCount = 0U;     // lines of it read so far
+  ports::FileRef file;      // what it is written to, once told
+  uint64_t run = 0U;        // the load it began with
+  uint64_t lineCount = 0U;  // lines of it read so far
   std::optional<base::Error> readError;
 };
 

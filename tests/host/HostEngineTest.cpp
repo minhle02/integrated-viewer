@@ -15,6 +15,7 @@
 #include "iv/host/RootedCacheStore.h"
 #include "iv/logcat/wire/Wire.h"
 #include "iv/platform/DiskCacheStore.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::host {
 namespace {
@@ -129,7 +130,8 @@ TEST_CASE("HostEngine: requests as bytes load files, and events come back") {
   files.complete("T1/b.log");
 
   Viewer viewer(files);
-  CHECK_FALSE(viewer.post(logcat::OpenFiles{{"T1/a.log", "T1/b.log"}}));
+  CHECK_FALSE(viewer.post(logcat::OpenFiles{
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log", "T1/b.log"})}));
   CHECK(viewer.rowsWhenLoaded() == 500U);
   CHECK(viewer.wakes() > 0U);
   CHECK_FALSE(Viewer::has<logcat::EngineError>(viewer.events()));
@@ -153,7 +155,8 @@ TEST_CASE("HostEngine: a refused request comes back as an error's bytes") {
             .has_value());
 
   // A name the host does not serve: the load reports it.
-  CHECK_FALSE(viewer.post(logcat::OpenFiles{{"T1/unknown.log"}}));
+  CHECK_FALSE(viewer.post(logcat::OpenFiles{
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/unknown.log"})}));
   CHECK(viewer.waitFor([](const std::vector<Event>& i_events) {
     return Viewer::has<logcat::EngineError>(i_events);
   }));
@@ -169,7 +172,8 @@ TEST_CASE("HostEngine: logs come one by one, and are shown as they do") {
   files.complete("T1/a.log");
 
   Viewer viewer(files);
-  CHECK_FALSE(viewer.post(logcat::OpenFiles{{"T1/a.log", "T1/b.log"}}));
+  CHECK_FALSE(viewer.post(logcat::OpenFiles{
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log", "T1/b.log"})}));
   // All of the first is shown while the second is waited for.
   REQUIRE(viewer.waitFor([](const std::vector<Event>& i_events) {
     for (const Event& event : i_events) {
@@ -210,7 +214,8 @@ TEST_CASE("HostEngine: a ticket opened again reads its caches, no log") {
     files.complete("T1/a.log");
     files.complete("T1/b.log");
     Viewer first(files, &caches);
-    CHECK_FALSE(first.post(logcat::OpenFiles{{"T1/a.log", "T1/b.log"}}));
+    CHECK_FALSE(first.post(logcat::OpenFiles{
+        ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log", "T1/b.log"})}));
     CHECK(first.rowsWhenLoaded() == 500U);
   }
   CHECK(std::filesystem::exists(folder.path() / "caches" / "T1" / ".iv_cache"));
@@ -222,7 +227,8 @@ TEST_CASE("HostEngine: a ticket opened again reads its caches, no log") {
   files.add("T1/a.log", {folder.path() / "never-a.log", "T1:a"});
   files.add("T1/b.log", {folder.path() / "never-b.log", "T1:b"});
   Viewer again(files, &caches);
-  CHECK_FALSE(again.post(logcat::OpenFiles{{"T1/a.log", "T1/b.log"}}));
+  CHECK_FALSE(again.post(logcat::OpenFiles{
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log", "T1/b.log"})}));
   CHECK(again.rowsWhenLoaded() == 500U);
   CHECK(opens == 0);
 }
@@ -234,7 +240,8 @@ TEST_CASE("HostEngine: going away while a log is waited for") {
   files.onOpen([&opens](const std::filesystem::path&) { ++opens; });
   {
     Viewer viewer(files);
-    CHECK_FALSE(viewer.post(logcat::OpenFiles{{"T1/a.log"}}));
+    CHECK_FALSE(viewer.post(logcat::OpenFiles{
+        ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log"})}));
     const auto deadline = std::chrono::steady_clock::now() + 10s;
     while (opens == 0 && std::chrono::steady_clock::now() < deadline) {
       std::this_thread::sleep_for(1ms);
@@ -248,11 +255,16 @@ TEST_CASE("RootedCacheStore: no cache for a name that leaves its folder") {
   const TempFolder folder;
   platform::DiskCacheStore disk;
   RootedCacheStore caches(disk, folder.path() / "caches");
-  CHECK(caches.open("T1/a.log", "0123456789abcdef") != nullptr);
-  CHECK(caches.open("../a.log", "0123456789abcdef") == nullptr);
-  CHECK(caches.open("T1/../../a.log", "0123456789abcdef") == nullptr);
-  CHECK(caches.open("/etc/a.log", "0123456789abcdef") == nullptr);
-  CHECK(caches.open("", "0123456789abcdef") == nullptr);
+  CHECK(caches.open({ports::VOLUME_ID_HOST, "T1/a.log"}, "0123456789abcdef") !=
+        nullptr);
+  CHECK(caches.open({ports::VOLUME_ID_HOST, "../a.log"}, "0123456789abcdef") ==
+        nullptr);
+  CHECK(caches.open({ports::VOLUME_ID_HOST, "T1/../../a.log"},
+                    "0123456789abcdef") == nullptr);
+  CHECK(caches.open({ports::VOLUME_ID_HOST, "/etc/a.log"},
+                    "0123456789abcdef") == nullptr);
+  CHECK(caches.open({ports::VOLUME_ID_HOST, ""}, "0123456789abcdef") ==
+        nullptr);
   CHECK_FALSE(std::filesystem::exists(folder.path() / ".iv_cache"));
 }
 

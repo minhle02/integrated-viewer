@@ -127,10 +127,10 @@ bool bottom(const AppState& i_state, const ui::Look& i_look,
   ImGui::SameLine(0.0F, 0.0F);
   ui::SidePanel::begin({.id = "detail", .width = 0.0F}, i_look);
   // A stream is one file.
-  const std::span<const std::filesystem::path> shown =
+  const std::span<const ports::FileRef> shown =
       StreamUpdate::isShown(i_state.stream)
-          ? std::span<const std::filesystem::path>(&i_state.stream.file, 1U)
-          : std::span<const std::filesystem::path>(i_state.files.open);
+          ? std::span<const ports::FileRef>(&i_state.stream.file, 1U)
+          : std::span<const ports::FileRef>(i_state.files.open);
   DetailPanel::draw(i_state.log, shown, i_look);
   ui::SidePanel::end();
   return animating;

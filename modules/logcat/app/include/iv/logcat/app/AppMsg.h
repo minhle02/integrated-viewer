@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <variant>
+#include <vector>
 
 #include "iv/logcat/api/Event.h"
 #include "iv/logcat/api/RequestError.h"
@@ -14,6 +15,7 @@
 #include "iv/logcat/app/save/SaveMsg.h"
 #include "iv/logcat/app/search/SearchMsg.h"
 #include "iv/logcat/app/stream/StreamMsg.h"
+#include "iv/logcat/app/volumes/VolumeSpec.h"
 
 // Everything that can happen to the app. A feature is added with one line here
 // and one branch in AppUpdate.
@@ -44,6 +46,10 @@ struct ToSearch {
 struct ToStream {
   StreamMsg msg;
 };
+// The app has started, with these volumes. Sent once, before all else.
+struct AppStarted {
+  std::vector<VolumeSpec> volumes;
+};
 struct EngineEvent {
   Event event;
 };
@@ -55,7 +61,7 @@ struct RequestReplied {
 };
 
 using AppMsg =
-    std::variant<ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog, ToSave,
-                 ToSearch, ToStream, EngineEvent, RequestReplied>;
+    std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
+                 ToSave, ToSearch, ToStream, EngineEvent, RequestReplied>;
 
 }  // namespace iv::logcat

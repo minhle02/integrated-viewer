@@ -47,8 +47,8 @@ class MemoryFileSystem final : public ports::FileSystem {
   }
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_path) override {
-    const auto found = m_files.find(i_path.string());
+      const ports::FileRef& i_file) override {
+    const auto found = m_files.find(i_file.path.string());
     if (found == m_files.end()) {
       return std::unexpected(
           base::Error{base::ERROR_CODE_NOT_FOUND, "no such file"});
@@ -64,16 +64,16 @@ class MemoryFileSystem final : public ports::FileSystem {
   // Its size, its time, and a hash of all of it: none of which is counted as a
   // read.
   std::expected<std::string, base::Error> identity(
-      const std::filesystem::path& i_path) override {
-    const auto found = m_files.find(i_path.string());
+      const ports::FileRef& i_file) override {
+    const auto found = m_files.find(i_file.path.string());
     if (found == m_files.end()) {
       return std::unexpected(
           base::Error{base::ERROR_CODE_NOT_FOUND, "no such file"});
     }
-    const File& file = found->second;
+    const File& entry = found->second;
     base::Hash hash;
-    hash.add(file.content);
-    return std::format("{}:{}:{}", file.content.size(), file.modifiedMs,
+    hash.add(entry.content);
+    return std::format("{}:{}:{}", entry.content.size(), entry.modifiedMs,
                        hash.hex());
   }
 

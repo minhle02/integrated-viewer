@@ -14,9 +14,8 @@ namespace iv::platform {
 class DiskCacheStore final : public ports::CacheStore {
  public:
   std::unique_ptr<ports::CacheFolder> open(
-      const std::filesystem::path& i_source,
-      std::string_view i_identity) override;
-  void removeOthers(const std::filesystem::path& i_source,
+      const ports::FileRef& i_source, std::string_view i_identity) override;
+  void removeOthers(const ports::FileRef& i_source,
                     std::string_view i_identity) override;
 
   // The folder that holds the source's caches, one per identity.

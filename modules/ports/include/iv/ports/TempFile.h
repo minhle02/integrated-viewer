@@ -15,7 +15,7 @@ class TempFile {
  public:
   virtual ~TempFile() = default;
 
-  // What the store's open() takes.
+  // What the store calls it: the path of its FileRef.
   virtual const std::filesystem::path& path() const = 0;
 
   // Adds bytes at the end. A reader opened afterwards sees them. One thread at

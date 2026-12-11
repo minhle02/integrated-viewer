@@ -19,9 +19,6 @@ constexpr std::string_view LOCK_NAME = "writer.lock";
 constexpr std::array<const char*, ports::CACHE_FILE_MAX> FILE_NAMES = {
     "journal", "blocks.pack"};
 constexpr double LOCK_ANSWER_HELD = -1.0;
-// The depths ivWebOpfsRemoveCaches takes.
-constexpr int32_t REMOVE_IN_CACHES = 1;
-constexpr int32_t REMOVE_IN_SOURCES = 2;
 
 class OpfsWriterLock final : public ports::WriterLock {
  public:
@@ -185,8 +182,9 @@ std::string OpfsCacheStore::folderOf(
 }
 
 std::unique_ptr<ports::CacheFolder> OpfsCacheStore::open(
-    const std::filesystem::path& i_source, const std::string_view i_identity) {
-  const std::string path = std::format("{}/{}", folderOf(i_source), i_identity);
+    const ports::FileRef& i_source, const std::string_view i_identity) {
+  const std::string path =
+      std::format("{}/{}", folderOf(i_source.path), i_identity);
   // Whether it can be written at all: its lock file can be made, and held or
   // found held.
   const auto number = BrowserCall::make(
@@ -196,7 +194,7 @@ std::unique_ptr<ports::CacheFolder> OpfsCacheStore::open(
                       i_answer.value, i_answer.error);
       });
   if (!number) {
-    IV_LOG_INFO("no cache for {}: {}", i_source.string(),
+    IV_LOG_INFO("no cache for {}: {}", i_source.path.string(),
                 number.error().message);
     return nullptr;
   }
@@ -207,27 +205,18 @@ std::unique_ptr<ports::CacheFolder> OpfsCacheStore::open(
                                            m_thread.native_handle());
 }
 
-void OpfsCacheStore::removeOthers(const std::filesystem::path& i_source,
-                                  const std::string_view i_identity) {
-  const std::string folder = folderOf(i_source);
-  const std::string keep(i_identity);
-  const auto removed = BrowserCall::make(
-      m_queue, m_thread.native_handle(),
-      [&folder, &keep](const BrowserCall::Answer& i_answer) {
-        ivWebOpfsRemoveCaches(folder.c_str(), keep.c_str(), REMOVE_IN_CACHES,
-                              i_answer.context, i_answer.value, i_answer.error);
-      });
-  if (!removed) {
-    IV_LOG_WARNING("cannot remove old caches: {}", removed.error().message);
-  }
-}
+// A folder is named by the file's name, which other files may have too, so
+// which of its caches are of older versions of this file cannot be told. All of
+// them stay until removeAll.
+void OpfsCacheStore::removeOthers(const ports::FileRef& /*i_source*/,
+                                  const std::string_view /*i_identity*/) {}
 
 void OpfsCacheStore::removeAll() {
   const auto removed = BrowserCall::make(
       m_queue, m_thread.native_handle(),
       [this](const BrowserCall::Answer& i_answer) {
-        ivWebOpfsRemoveCaches(m_root.c_str(), "", REMOVE_IN_SOURCES,
-                              i_answer.context, i_answer.value, i_answer.error);
+        ivWebOpfsRemoveCaches(m_root.c_str(), i_answer.context, i_answer.value,
+                              i_answer.error);
       });
   if (!removed) {
     IV_LOG_WARNING("cannot remove the caches: {}", removed.error().message);

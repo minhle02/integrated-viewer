@@ -7,6 +7,8 @@
 
 #include "iv/logcat/api/Request.h"
 #include "iv/logcat/app/RequestOrigin.h"
+#include "iv/logcat/app/volumes/FolderRef.h"
+#include "iv/logcat/app/volumes/VolumeFiles.h"
 
 // What the app wants done, as data. LogcatEffects does it.
 
@@ -23,31 +25,32 @@ struct ChooseFiles {};
 struct ChooseFolder {};
 // List a folder.
 struct ListFolder {
-  std::filesystem::path path;
+  FolderRef folder;
 };
 // Delete a folder of caches.
 struct DeleteFolder {
-  std::filesystem::path path;
+  FolderRef folder;
 };
 // Let the user name a file to write.
 struct ChooseSaveFile {
   std::string suggestedName;
 };
-// Write the content of these files, one after the other, to a file.
+// Write the content of these files, one after the other, to a file, or to a
+// download of that name.
 struct SaveFiles {
-  std::vector<std::filesystem::path> sources;
+  VolumeFiles sources;
   std::filesystem::path destination;
 };
-// Delete these captures.
-struct DeleteCaptures {
-  std::vector<std::filesystem::path> paths;
+// Delete these files.
+struct DeleteFiles {
+  VolumeFiles files;
 };
 struct SetClipboard {
   std::string text;
 };
 
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
-                         DeleteFolder, DeleteCaptures, ChooseSaveFile,
-                         SaveFiles, SetClipboard>;
+                         DeleteFolder, DeleteFiles, ChooseSaveFile, SaveFiles,
+                         SetClipboard>;
 
 }  // namespace iv::logcat

@@ -25,24 +25,25 @@ namespace iv::logcat {
 class MemoryCacheStore final : public ports::CacheStore {
  public:
   std::unique_ptr<ports::CacheFolder> open(
-      const std::filesystem::path& i_source,
+      const ports::FileRef& i_file,
       const std::string_view i_identity) override {
+    const std::filesystem::path& source = i_file.path;
     const std::lock_guard lock(m_mutex);
     if (m_refused) {
       return nullptr;
     }
-    const std::string name = nameOf(i_source, i_identity);
+    const std::string name = nameOf(source, i_identity);
     m_folders.try_emplace(name);
     return std::make_unique<Folder>(*this, name);
   }
 
-  void removeOthers(const std::filesystem::path& i_source,
+  void removeOthers(const ports::FileRef& i_file,
                     const std::string_view i_identity) override {
     const std::lock_guard lock(m_mutex);
-    const std::string prefix = i_source.string() + "/";
+    const std::string prefix = i_file.path.string() + "/";
     std::erase_if(m_folders, [&](const auto& i_entry) {
       return i_entry.first.starts_with(prefix) &&
-             i_entry.first != nameOf(i_source, i_identity) &&
+             i_entry.first != nameOf(i_file.path, i_identity) &&
              !i_entry.second.locked;
     });
   }

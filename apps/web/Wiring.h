@@ -1,0 +1,28 @@
+#pragma once
+
+#include "iv/logcat/api/Engine.h"
+#include "iv/logcat/app/Host.h"
+#include "iv/logcat/app/volumes/Volumes.h"
+
+namespace iv::web {
+
+// What differs between a page that runs its own engine and one whose host runs
+// it: the engine, the files to choose and to show, and whether there are
+// devices. A page gets one of the two, once.
+class Wiring {
+ public:
+  virtual ~Wiring() = default;
+
+  virtual logcat::Engine& engine() = 0;
+
+  // As Host::chooseFiles, but the caller wakes the window for the answer.
+  virtual void chooseFiles(logcat::Host::FilesDone i_done) = 0;
+
+  // Adds the volumes the explorer shows on this page. This object must outlive
+  // them.
+  virtual void addVolumes(logcat::Volumes& o_volumes) = 0;
+
+  virtual bool offersDevices() const = 0;
+};
+
+}  // namespace iv::web

@@ -49,9 +49,9 @@ namespace iv::logcat {
 class Run : public std::enable_shared_from_this<Run> {
  public:
   // A run without paths has nothing to load. i_events, and what i_ports refers
-  // to, are used until the run is detached. With i_capture, i_paths is the one
+  // to, are used until the run is detached. With i_capture, i_refs is the one
   // file of that capture, and i_capture is how far it goes so far.
-  Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
+  Run(const uint64_t i_number, std::vector<ports::FileRef> i_refs,
       std::shared_ptr<const LayerSet> i_layers, const Ports i_ports,
       std::shared_ptr<Looper> i_looper, EventSink& i_events,
       const EngineSettings& i_settings,
@@ -133,7 +133,7 @@ class Run : public std::enable_shared_from_this<Run> {
   // Reports how far the load has got, in a file of i_fileSize bytes.
   void publishProgress(const uint64_t i_fileSize);
 
-  uint32_t fileCount() const { return static_cast<uint32_t>(m_paths.size()); }
+  uint32_t fileCount() const { return static_cast<uint32_t>(m_refs.size()); }
 
   // The parts refer to the members above them.
   RunContext m_context;
@@ -142,7 +142,7 @@ class Run : public std::enable_shared_from_this<Run> {
   GatedExecutor m_loadWorkers;
   GatedExecutor m_recheckWorkers;
   GatedExecutor m_rowWorkers;
-  std::vector<std::filesystem::path> m_paths;
+  std::vector<ports::FileRef> m_refs;
   FileCaches m_caches;
   BlockList m_blocks;
   PanelSet m_panels;

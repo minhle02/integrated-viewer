@@ -13,8 +13,7 @@ constexpr size_t PIECE = size_t{1} << 20;
 }  // namespace
 
 std::expected<ConcatToTemp::Result, base::Error> ConcatToTemp::run(
-    ports::FileSystem& o_files,
-    const std::vector<std::filesystem::path>& i_sources,
+    ports::FileSystem& o_files, const std::vector<ports::FileRef>& i_sources,
     ports::TempFileStore& o_target) {
   if (i_sources.empty()) {
     return std::unexpected(base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
@@ -35,7 +34,7 @@ std::expected<ConcatToTemp::Result, base::Error> ConcatToTemp::run(
 
   std::vector<std::byte> piece(PIECE);
   uint64_t total = 0U;
-  for (const std::filesystem::path& source : i_sources) {
+  for (const ports::FileRef& source : i_sources) {
     auto opened = o_files.open(source);
     if (!opened) {
       return fail(std::move(opened.error()));

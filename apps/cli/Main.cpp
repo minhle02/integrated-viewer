@@ -20,6 +20,7 @@
 #include "iv/base/LogHandler.h"
 #include "iv/platform/CommandLine.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::cli {
 namespace {
@@ -66,7 +67,8 @@ bool open(logcat::Engine& i_engine, const Options& i_options) {
              quickOf(i_options.filters->quick)))) {
     return false;
   }
-  const auto opened = i_engine.post(logcat::OpenFiles{i_options.paths});
+  const auto opened = i_engine.post(logcat::OpenFiles{
+      ports::FileRefs::of(ports::VOLUME_ID_FILES, i_options.paths)});
   if (!opened) {
     std::println(stderr, "iv_cli: {}", opened.error().error.message);
   }

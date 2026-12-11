@@ -6,7 +6,7 @@
 
 namespace iv::logcat {
 
-Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
+Run::Run(const uint64_t i_number, std::vector<ports::FileRef> i_refs,
          std::shared_ptr<const LayerSet> i_layers, const Ports i_ports,
          std::shared_ptr<Looper> i_looper, EventSink& i_events,
          const EngineSettings& i_settings,
@@ -17,18 +17,18 @@ Run::Run(const uint64_t i_number, std::vector<std::filesystem::path> i_paths,
       m_loadWorkers(i_ports.executor),
       m_recheckWorkers(i_ports.executor),
       m_rowWorkers(i_ports.executor),
-      m_paths(std::move(i_paths)),
+      m_refs(std::move(i_refs)),
       m_caches(i_ports.files, i_settings.useCache ? i_ports.caches : nullptr,
-               m_paths, i_capture.has_value(), m_context.looper, i_number,
+               m_refs, i_capture.has_value(), m_context.looper, i_number,
                i_settings.followPeriod),
       m_blocks(fileCount()),
-      m_panels(m_context, m_blocks, i_ports.files, m_paths, m_caches.folders(),
+      m_panels(m_context, m_blocks, i_ports.files, m_refs, m_caches.folders(),
                m_rowWorkers),
-      m_pipeline(m_context, m_caches, i_ports.files, m_paths, m_loadWorkers,
+      m_pipeline(m_context, m_caches, i_ports.files, m_refs, m_loadWorkers,
                  i_settings, i_capture),
-      m_recheck(m_context, m_blocks, m_panels, i_ports.files, m_paths,
+      m_recheck(m_context, m_blocks, m_panels, i_ports.files, m_refs,
                 m_caches.folders(), m_recheckWorkers, i_settings.bufferCount) {
-  if (m_paths.empty()) {
+  if (m_refs.empty()) {
     m_panels.finishAll();  // there is nothing to load
   }
 }
@@ -172,7 +172,7 @@ void Run::checkOrRead() {
         CacheChecking{m_context.number, *file, fileCount()});
     m_loadWorkers.post(std::make_unique<CheckTask>(
         m_context.looper, shared_from_this(), m_ports.files, *m_ports.caches,
-        m_paths[*file], *file));
+        m_refs[*file], *file));
     return;
   }
   if (m_pipeline.readsFiles()) {

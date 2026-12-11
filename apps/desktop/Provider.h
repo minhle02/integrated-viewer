@@ -13,6 +13,7 @@
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/engine/Ports.h"
+#include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/CacheStore.h"
 #include "iv/ports/DeviceService.h"
@@ -32,6 +33,15 @@ template <>
 class Provider<ports::FileSystem> {
  public:
   static std::unique_ptr<ports::FileSystem> create();
+};
+
+// What the engine opens files through: those of the disk go to i_disk, and the
+// captures to their store, if there is one. Both must outlive it.
+template <>
+class Provider<platform::RoutedFileSystem> {
+ public:
+  static std::unique_ptr<platform::RoutedFileSystem> create(
+      ports::FileSystem& i_disk, ports::TempFileStore* const i_captures);
 };
 
 // The concrete pool, because the app has to shut it down.

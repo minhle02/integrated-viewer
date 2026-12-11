@@ -24,6 +24,7 @@
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/OpfsTempFileStore.h"
+#include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 
@@ -65,8 +66,12 @@ class Viewer {
         m_captures("temp-live-run", "logcat"),
         m_pool(3U),
         m_engine(bridge::LocalBridge::connect(
-            Ports{m_files, m_pool, &m_devices, &m_captures}, SETTINGS,
-            [this] { m_wake.release(); })) {}
+            Ports{m_routed, m_pool, &m_devices, &m_captures}, SETTINGS,
+            [this] { m_wake.release(); })) {
+    // Before anything is opened.
+    m_routed.route(ports::VOLUME_ID_FILES, m_files);
+    m_routed.route(ports::VOLUME_ID_CAPTURES, m_captures);
+  }
   Viewer(const Viewer&) = delete;
   Viewer& operator=(const Viewer&) = delete;
   ~Viewer() {
@@ -114,6 +119,7 @@ class Viewer {
   platform::BrowserTransport m_transport;
   device::AdbDeviceService m_devices;
   platform::OpfsTempFileStore m_captures;
+  platform::RoutedFileSystem m_routed;
   platform::ThreadPool m_pool;
   std::counting_semaphore<> m_wake{0};
   std::unique_ptr<Engine> m_engine;
@@ -138,7 +144,8 @@ TEST_CASE("A device's log streams through the page into the browser's files") {
   // Without news, this stays as made, which is not running.
   const StreamChanged running = heard.stream.value_or(StreamChanged{});
   CHECK(running.status == STREAM_STATUS_RUNNING);
-  CHECK(running.file.parent_path() == "temp-live-run");
+  CHECK(running.file.volume == ports::VOLUME_ID_CAPTURES);
+  CHECK(running.file.path.parent_path() == "temp-live-run");
 
   // New filters recheck the capture in place, while it is still being written:
   // the log panel is rebuilt as a new view of the same run.

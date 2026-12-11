@@ -36,6 +36,17 @@ std::unique_ptr<ports::FileSystem> Provider<ports::FileSystem>::create() {
   return std::make_unique<platform::StdFileSystem>();
 }
 
+std::unique_ptr<platform::RoutedFileSystem>
+Provider<platform::RoutedFileSystem>::create(
+    ports::FileSystem& i_disk, ports::TempFileStore* const i_captures) {
+  auto files = std::make_unique<platform::RoutedFileSystem>();
+  files->route(ports::VOLUME_ID_FILES, i_disk);
+  if (i_captures != nullptr) {
+    files->route(ports::VOLUME_ID_CAPTURES, *i_captures);
+  }
+  return files;
+}
+
 std::unique_ptr<ports::CacheStore> Provider<ports::CacheStore>::create() {
   return std::make_unique<platform::DiskCacheStore>();
 }

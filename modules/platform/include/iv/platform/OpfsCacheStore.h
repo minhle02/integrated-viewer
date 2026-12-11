@@ -31,9 +31,8 @@ class OpfsCacheStore final : public ports::CacheStore {
   ~OpfsCacheStore() override;
 
   std::unique_ptr<ports::CacheFolder> open(
-      const std::filesystem::path& i_source,
-      std::string_view i_identity) override;
-  void removeOthers(const std::filesystem::path& i_source,
+      const ports::FileRef& i_source, std::string_view i_identity) override;
+  void removeOthers(const ports::FileRef& i_source,
                     std::string_view i_identity) override;
 
   // Removes every cache whose lock is free. The browser's caches last only

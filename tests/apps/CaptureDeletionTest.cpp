@@ -14,12 +14,15 @@ namespace {
 class FakeStore final : public ports::TempFileStore {
  public:
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path&) override {
+      const ports::FileRef&) override {
     return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND, "none"});
   }
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override {
     return std::unexpected(base::Error{base::ERROR_CODE_IO, "none"});
+  }
+  std::expected<std::vector<ports::StoredFile>, base::Error> list() override {
+    return std::vector<ports::StoredFile>{};
   }
   std::expected<void, base::Error> removeOlderThan(
       const std::chrono::system_clock::time_point) override {

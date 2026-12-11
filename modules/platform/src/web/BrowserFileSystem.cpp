@@ -80,21 +80,21 @@ BrowserFileSystem::BrowserFileSystem(const PickedFiles& i_files)
     : m_files(i_files) {}
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
-BrowserFileSystem::open(const std::filesystem::path& i_path) {
-  const auto file = m_files.find(i_path);
+BrowserFileSystem::open(const ports::FileRef& i_file) {
+  const auto file = m_files.find(i_file.path);
   if (!file) {
     return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
-                                       "not a file: " + i_path.string()});
+                                       "not a file: " + i_file.path.string()});
   }
   return std::make_unique<BrowserByteSource>(*file, m_queue);
 }
 
 std::expected<std::string, base::Error> BrowserFileSystem::identity(
-    const std::filesystem::path& i_path) {
-  const auto file = m_files.find(i_path);
+    const ports::FileRef& i_file) {
+  const auto file = m_files.find(i_file.path);
   if (!file) {
     return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
-                                       "not a file: " + i_path.string()});
+                                       "not a file: " + i_file.path.string()});
   }
   BrowserByteSource source(*file, m_queue);
   return edgeIdentity(source, file->modifiedMs);

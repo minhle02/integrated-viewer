@@ -11,24 +11,24 @@ namespace iv::logcat {
 
 FileCaches::FileCaches(ports::FileSystem& i_files,
                        ports::CacheStore* const i_store,
-                       const std::vector<std::filesystem::path>& i_paths,
+                       const std::vector<ports::FileRef>& i_refs,
                        const bool i_capture, std::shared_ptr<Looper> i_looper,
                        const uint64_t i_run,
                        const std::chrono::milliseconds i_followPeriod)
-    : m_paths(i_paths),
+    : m_refs(i_refs),
       m_looper(std::move(i_looper)),
       m_run(i_run),
       m_followPeriod(i_followPeriod),
-      m_folders(std::make_shared<CacheFolders>(i_paths.size())),
-      m_found(i_paths.size(), CACHE_STATE_TEXT) {
+      m_folders(std::make_shared<CacheFolders>(i_refs.size())),
+      m_found(i_refs.size(), CACHE_STATE_TEXT) {
   const bool check = i_store != nullptr && !i_capture;
-  m_files.reserve(i_paths.size());
-  for (size_t file = 0U; file < i_paths.size(); ++file) {
+  m_files.reserve(i_refs.size());
+  for (size_t file = 0U; file < i_refs.size(); ++file) {
     m_files.emplace_back(check ? CacheStatus{CacheUnchecked{}}
                                : CacheStatus{CacheText{}});
   }
   if (check) {
-    m_checkCount = static_cast<uint32_t>(i_paths.size());
+    m_checkCount = static_cast<uint32_t>(i_refs.size());
   }
   if (i_capture && i_store != nullptr) {
     startCapture(i_files, *i_store);
@@ -72,25 +72,25 @@ FilePlan FileCaches::checked(const uint32_t i_file, FileCheck i_check) {
 
 void FileCaches::writerGone(const uint32_t i_file,
                             std::shared_ptr<ports::WriterLock> i_lock) {
-  const std::filesystem::path& path = m_paths.at(i_file);
+  const std::filesystem::path& path = m_refs.at(i_file).path;
   IV_LOG_INFO("the writer of the cache of {} is gone: going on with it",
               base::PathText::utf8(path));
   m_files.at(i_file).takeOver(std::move(i_lock), *m_folders->at(i_file), path);
 }
 
 void FileCaches::seal(const uint32_t i_file, const uint64_t i_size) {
-  m_files.at(i_file).seal(i_size, m_paths.at(i_file));
+  m_files.at(i_file).seal(i_size, m_refs.at(i_file).path);
 }
 
 void FileCaches::startCapture(ports::FileSystem& i_files,
                               ports::CacheStore& i_store) {
-  const std::filesystem::path& path = m_paths.front();
-  const auto fileIdentity = i_files.identity(path);
+  const ports::FileRef& file = m_refs.front();
+  const auto fileIdentity = i_files.identity(file);
   if (!fileIdentity) {
     return;
   }
   const std::string identity = CacheCheck::keyOf(*fileIdentity);
-  std::shared_ptr<ports::CacheFolder> folder = i_store.open(path, identity);
+  std::shared_ptr<ports::CacheFolder> folder = i_store.open(file, identity);
   if (!folder) {
     return;
   }
@@ -101,7 +101,7 @@ void FileCaches::startCapture(ports::FileSystem& i_files,
   auto writer = CacheWriter::create(std::move(lock), *folder, identity);
   if (!writer) {
     IV_LOG_WARNING("no cache for the capture {}: {}",
-                   base::PathText::utf8(path), writer.error().message);
+                   base::PathText::utf8(file.path), writer.error().message);
     return;
   }
   m_folders->front() = std::move(folder);

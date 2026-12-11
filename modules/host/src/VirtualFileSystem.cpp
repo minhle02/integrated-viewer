@@ -130,7 +130,7 @@ VirtualFileSystem::open(const std::filesystem::path& i_name,
   }
   const std::filesystem::path diskPath = file->served.diskPath;
   lock.unlock();
-  return m_disk.open(diskPath);
+  return m_disk.open({ports::VOLUME_ID_FILES, diskPath});
 }
 
 std::expected<std::string, base::Error> VirtualFileSystem::identity(

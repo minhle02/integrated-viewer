@@ -33,7 +33,7 @@ class OpfsTempFileStore final : public ports::TempFileStore {
   ~OpfsTempFileStore() override;
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_path) override;
+      const ports::FileRef& i_file) override;
   std::expected<std::unique_ptr<ports::TempFile>, base::Error> create()
       override;
   // A file that another tab holds open is left, and is in use. Its cache is the

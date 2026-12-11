@@ -14,6 +14,7 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/CacheStore.h"
+#include "iv/ports/FileSystem.h"
 
 namespace iv::host {
 
@@ -44,14 +45,15 @@ class HostEngine {
   std::optional<std::vector<std::byte>> drain();
 
  private:
-  // The host's files, as this engine sees them: its waits end when it goes.
+  // The host's files, as this engine sees them: the HOST volume, whose paths
+  // are the host's names. Its waits end when the engine goes.
   class Files final : public ports::FileSystem {
    public:
     Files(VirtualFileSystem& i_files, std::stop_token i_stop);
     std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-        const std::filesystem::path& i_name) override;
+        const ports::FileRef& i_file) override;
     std::expected<std::string, base::Error> identity(
-        const std::filesystem::path& i_name) override;
+        const ports::FileRef& i_file) override;
 
    private:
     VirtualFileSystem& m_files;

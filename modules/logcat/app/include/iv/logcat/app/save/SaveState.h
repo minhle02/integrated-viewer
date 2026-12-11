@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/app/volumes/VolumeFiles.h"
+#include "iv/logcat/app/volumes/VolumeSpec.h"
 
 namespace iv::logcat {
 
@@ -13,11 +15,11 @@ namespace iv::logcat {
 struct SaveIdle {};
 // The user is naming the file to write.
 struct SaveChoosing {
-  std::vector<std::filesystem::path> sources;
+  VolumeFiles files;
 };
 // The files are being written.
 struct SaveWriting {
-  std::vector<std::filesystem::path> sources;
+  VolumeFiles files;
   std::filesystem::path destination;
 };
 // The last save went well, until the user does something else with the logs.
@@ -33,8 +35,9 @@ using SavePhase =
 
 // Saving logs to a file of the system.
 struct SaveState {
-  // Set once: whether this app can write a file the user names. Not the web.
-  bool available = false;
+  // Set once, as the app starts: the volumes, each of which saves in its own
+  // way or not at all.
+  std::vector<VolumeSpec> volumes;
   SavePhase phase;
 };
 

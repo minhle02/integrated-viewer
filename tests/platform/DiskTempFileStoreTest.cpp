@@ -73,11 +73,11 @@ TEST_CASE("DiskTempFileStore makes files that can be read as they grow") {
   CHECK(name.size() == std::string("logcat-.log").size() + 19U);
 
   REQUIRE((*file)->append(bytesOf("one\n")).has_value());
-  auto early = store.open(path);
+  auto early = store.open({ports::VOLUME_ID_CAPTURES, path});
   REQUIRE(early.has_value());
   CHECK((*early)->size() == 4U);
   REQUIRE((*file)->append(bytesOf("two\n")).has_value());
-  auto later = store.open(path);
+  auto later = store.open({ports::VOLUME_ID_CAPTURES, path});
   REQUIRE(later.has_value());
   CHECK((*later)->size() == 8U);
 

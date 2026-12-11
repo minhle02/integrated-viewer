@@ -54,8 +54,8 @@ class Provider<platform::BrowserFilePicker> {
 template <>
 class Provider<platform::RoutedFileSystem> {
  public:
-  // The files the engine opens: those under the capture folder go to the
-  // store, if there is one, and all others to i_picked. Both must outlive it.
+  // What the engine opens files through: the picked files go to i_picked, and
+  // the captures to their store, if there is one. Both must outlive it.
   static std::unique_ptr<platform::RoutedFileSystem> create(
       ports::FileSystem& i_picked, ports::TempFileStore* i_captures);
 };

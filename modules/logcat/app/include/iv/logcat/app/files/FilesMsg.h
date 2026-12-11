@@ -2,13 +2,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <variant>
 #include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Event.h"
+#include "iv/ports/FileRef.h"
 
 namespace iv::logcat {
 
@@ -22,7 +22,7 @@ enum FileStep : uint8_t {
 struct FilesBrowsePressed {};
 // What was chosen, in any order. None if the choice was given up.
 struct FilesChosen {
-  std::vector<std::filesystem::path> paths;
+  std::vector<ports::FileRef> files;
 };
 // The user asks to change the order of what is open.
 struct FilesArrangePressed {};

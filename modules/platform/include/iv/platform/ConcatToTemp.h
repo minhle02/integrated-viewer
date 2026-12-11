@@ -18,8 +18,7 @@ namespace iv::platform {
 class ConcatToTemp {
  public:
   struct Result {
-    std::filesystem::path
-        path;  // of the new file, as the target's open() takes it
+    std::filesystem::path path;  // of the new file, as the target calls it
     uint64_t bytes = 0U;
   };
 
@@ -28,8 +27,7 @@ class ConcatToTemp {
   // then. The new file is closed when this returns, and stays. If it fails, the
   // new file is removed again.
   static std::expected<Result, base::Error> run(
-      ports::FileSystem& o_files,
-      const std::vector<std::filesystem::path>& i_sources,
+      ports::FileSystem& o_files, const std::vector<ports::FileRef>& i_sources,
       ports::TempFileStore& o_target);
 };
 

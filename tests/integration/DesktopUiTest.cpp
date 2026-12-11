@@ -35,6 +35,7 @@
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/FileRefs.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Theme.h"
 
@@ -113,9 +114,11 @@ class Log {
   std::filesystem::path m_path;
 };
 
-class Desk final : public Host {
+class Desk final : public Host, public FileDialogs {
  public:
-  void chooseFiles(FilesDone i_done) override { i_done(m_files); }
+  void chooseFiles(FilesDone i_done) override {
+    i_done(ports::FileRefs::of(ports::VOLUME_ID_FILES, m_files));
+  }
   void setClipboard(const std::string& i_text) override {
     m_clipboard = i_text;
   }
@@ -126,18 +129,27 @@ class Desk final : public Host {
   const std::string& clipboard() const { return m_clipboard; }
 
   // Saving: the user names this file, and what was asked is kept.
-  bool canSave() const override { return true; }
+  void chooseFolder(FolderDone i_done) override { i_done(std::nullopt); }
   void chooseSaveFile(const std::string& i_suggestedName,
                       FileNamed i_done) override {
     m_suggested = i_suggestedName;
     i_done(m_saveTo);
   }
-  void saveFiles(const std::vector<std::filesystem::path>& i_sources,
-                 const std::filesystem::path& i_destination,
-                 Saved i_done) override {
-    m_saved = i_sources;
-    m_savedTo = i_destination;
-    i_done(uint64_t{4321U});
+  // The captures, whose save writes nothing.
+  VolumeOps captures() {
+    VolumeOps ops;
+    ops.list = [](const std::filesystem::path&,
+                  const VolumeOps::ListDone& i_done) {
+      i_done(FolderListing{});
+    };
+    ops.save = [this](const std::vector<std::filesystem::path>& i_sources,
+                      const std::filesystem::path& i_destination,
+                      const VolumeOps::Saved& i_done) {
+      m_saved = i_sources;
+      m_savedTo = i_destination;
+      i_done(uint64_t{4321U});
+    };
+    return ops;
   }
   void willSaveTo(std::optional<std::filesystem::path> i_file) {
     m_saveTo = std::move(i_file);
@@ -348,6 +360,15 @@ class Viewer {
   const std::string& clipboard() const { return m_desk.clipboard(); }
   Desk& desk() { return m_desk; }
 
+  // The captures, saved to a file the user names.
+  void startVolumes() {
+    VolumeSpec spec;
+    spec.id = ports::VOLUME_ID_CAPTURES;
+    spec.save = SAVE_KIND_FILE;
+    m_volumes.add(spec, m_desk.captures());
+    send(AppStarted{m_volumes.specs()});
+  }
+
   void send(const AppMsg& i_msg) {
     m_runtime.dispatch(i_msg);
     frames(2U);
@@ -360,10 +381,13 @@ class Viewer {
   platform::ThreadPool m_pool{4U};
   FakeDeviceService m_devices;
   MemoryTempFileStore m_captures;
+  StreamingFiles m_routed{m_files, m_captures};
   std::unique_ptr<Engine> m_engine = bridge::LocalBridge::connect(
-      Ports{m_files, m_pool, &m_devices, &m_captures}, EngineSettings{}, [] {});
+      Ports{m_routed, m_pool, &m_devices, &m_captures}, EngineSettings{},
+      [] {});
   Desk m_desk;
-  LogcatEffects m_effects{*m_engine, m_desk};
+  Volumes m_volumes;  // given what the desk saves with, when a test starts it
+  LogcatEffects m_effects{*m_engine, m_desk, m_volumes, &m_desk};
   EngineSource m_source{*m_engine};
   uint32_t m_wakes = 0U;
   mvu::Runtime<AppUpdate> m_runtime{
@@ -781,7 +805,7 @@ TEST_CASE("UI: the results of a search of a stream scroll, and fill in") {
 
 TEST_CASE("UI: the log of a running stream is saved, and not before") {
   Viewer viewer(DEVICES_OFFERED);
-  viewer.send(ToSave{SaveAvailable{true}});
+  viewer.startVolumes();
   viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
   REQUIRE(viewer.until([](const AppState& i_state) {
     return StreamUpdate::canStart(i_state.stream);

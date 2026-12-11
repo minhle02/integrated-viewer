@@ -17,13 +17,13 @@ bool isCovered(const PanelState& i_panel, const size_t i_index) {
 
 PanelSet::PanelSet(RunContext& i_context, const BlockList& i_blocks,
                    ports::FileSystem& i_files,
-                   const std::vector<std::filesystem::path>& i_paths,
+                   const std::vector<ports::FileRef>& i_refs,
                    std::shared_ptr<const CacheFolders> i_folders,
                    ports::Executor& i_workers)
     : m_context(i_context),
       m_blocks(i_blocks),
       m_files(i_files),
-      m_paths(i_paths),
+      m_refs(i_refs),
       m_folders(std::move(i_folders)),
       m_workers(i_workers) {
   for (uint8_t panel = 0U; panel < PANEL_MAX; ++panel) {
@@ -228,8 +228,8 @@ PanelState PanelSet::makePanel(const Panel i_panel,
   const Layer top = Panels::topLayer(i_panel);
   PanelState panel{
       .view = i_view,
-      .rows = RowView(static_cast<uint32_t>(m_paths.size()),
-                      std::make_unique<RowReader>(m_files, m_paths, m_folders)),
+      .rows = RowView(static_cast<uint32_t>(m_refs.size()),
+                      std::make_unique<RowReader>(m_files, m_refs, m_folders)),
       .limit = m_context.layers->limits[top]};
   for (size_t index = 0U; index < m_blocks.size(); ++index) {
     if (isCovered(panel, index)) {

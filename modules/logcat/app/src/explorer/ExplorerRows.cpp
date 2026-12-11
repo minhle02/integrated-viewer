@@ -12,32 +12,42 @@ bool within(const std::filesystem::path& i_path,
   return ends.in1 == i_folder.end();
 }
 
+// Whether a root is the one its volume always shows.
+bool isFixed(const ExplorerState& i_state, const FolderRef& i_root) {
+  const VolumeSpec* const volume =
+      ExplorerRows::volumeOf(i_state, i_root.volume);
+  return volume != nullptr && volume->root == i_root.path;
+}
+
 struct Walk {
   const ExplorerState& state;
   std::vector<ExplorerRow>& rows;
 
-  void folder(const std::filesystem::path& i_path,
-              const std::filesystem::path& i_name, const uint32_t i_depth,
-              const bool i_root) const {
-    const auto listing = state.listings.find(i_path);
-    const bool expanded = state.expanded.contains(i_path);
-    const std::vector<std::filesystem::path> files =
-        ExplorerRows::filesUnder(state, i_path);
+  void folder(const FolderRef& i_folder, const std::filesystem::path& i_name,
+              const uint32_t i_depth, const bool i_root) const {
+    const auto listing = state.listings.find(i_folder);
+    const bool expanded = state.expanded.contains(i_folder);
+    const std::vector<ports::FileRef> files =
+        ExplorerRows::filesUnder(state, i_folder);
+    const VolumeSpec* const volume =
+        ExplorerRows::volumeOf(state, i_folder.volume);
     ExplorerRow row;
     row.kind = EXPLORER_ROW_FOLDER;
-    row.path = i_path;
+    row.volume = i_folder.volume;
+    row.path = i_folder.path;
     row.name = i_name;
     row.depth = i_depth;
     row.root = i_root;
-    row.permanent =
-        i_root && (state.pastStreaming == i_path || state.hostFiles == i_path);
+    row.permanent = i_root && isFixed(state, i_folder);
     row.expanded = expanded;
     row.loading = listing != state.listings.end() &&
                   std::holds_alternative<ListingLoading>(listing->second);
-    row.ticked = !files.empty() && std::ranges::all_of(files, [this](auto& i) {
-      return state.ticked.contains(i);
-    });
-    row.deletable = i_name == cacheFolderName();
+    row.ticked = !files.empty() &&
+                 std::ranges::all_of(files, [this](const auto& i_file) {
+                   return state.ticked.contains(i_file);
+                 });
+    row.deletable = volume != nullptr && volume->deletesCaches &&
+                    i_name == cacheFolderName();
     rows.push_back(std::move(row));
     if (!expanded || listing == state.listings.end()) {
       return;
@@ -46,39 +56,42 @@ struct Walk {
             std::get_if<ListingFailed>(&listing->second)) {
       ExplorerRow bad;
       bad.kind = EXPLORER_ROW_FAILED;
-      bad.path = i_path;
+      bad.volume = i_folder.volume;
+      bad.path = i_folder.path;
       bad.depth = i_depth + 1U;
       bad.error = failed->error;
       rows.push_back(std::move(bad));
       return;
     }
     if (const auto* const done = std::get_if<ListingDone>(&listing->second)) {
-      children(i_path, *done, i_depth + 1U);
+      children(i_folder, *done, i_depth + 1U);
     }
   }
 
-  void children(const std::filesystem::path& i_path, const ListingDone& i_done,
+  void children(const FolderRef& i_folder, const ListingDone& i_done,
                 const uint32_t i_depth) const {
     for (const ExplorerEntry& entry : i_done.entries) {
-      const std::filesystem::path path = i_path / entry.name;
+      const std::filesystem::path path = i_folder.path / entry.name;
       if (entry.folder) {
-        folder(path, entry.name, i_depth, false);
+        folder(FolderRef{i_folder.volume, path}, entry.name, i_depth, false);
         continue;
       }
       ExplorerRow row;
       row.kind = EXPLORER_ROW_FILE;
+      row.volume = i_folder.volume;
       row.path = path;
       row.name = entry.name;
       row.depth = i_depth;
       row.busy = state.busy.contains(path);
-      row.ticked = state.ticked.contains(path);
+      row.ticked = state.ticked.contains(ports::FileRef{i_folder.volume, path});
       row.size = entry.size;
       rows.push_back(std::move(row));
     }
     if (i_done.hidden > 0U) {
       ExplorerRow more;
       more.kind = EXPLORER_ROW_MORE;
-      more.path = i_path;
+      more.volume = i_folder.volume;
+      more.path = i_folder.path;
       more.depth = i_depth;
       more.hidden = i_done.hidden;
       rows.push_back(std::move(more));
@@ -91,53 +104,60 @@ struct Walk {
 std::vector<ExplorerRow> ExplorerRows::of(const ExplorerState& i_state) {
   std::vector<ExplorerRow> rows;
   const Walk walk{i_state, rows};
-  for (const std::filesystem::path& root : i_state.roots) {
-    // A root is shown by its whole path, so two with one name differ.
-    const bool past = i_state.pastStreaming == root;
-    walk.folder(root, past ? std::filesystem::path(PAST_STREAMING_LABEL) : root,
+  for (const FolderRef& root : i_state.roots) {
+    // A root is shown by its whole path, so two with one name differ, unless
+    // its volume has a name for it.
+    const VolumeSpec* const volume = volumeOf(i_state, root.volume);
+    const bool named = isFixed(i_state, root) && !volume->label.empty();
+    walk.folder(root, named ? std::filesystem::path(volume->label) : root.path,
                 0U, true);
   }
   return rows;
 }
 
-bool ExplorerRows::savable(const ExplorerState& i_state) {
-  if (i_state.ticked.empty()) {
-    return false;
+bool ExplorerRows::canOpenFolders(const ExplorerState& i_state) {
+  return std::ranges::any_of(i_state.volumes, &VolumeSpec::opensFolders);
+}
+
+const VolumeSpec* ExplorerRows::volumeOf(const ExplorerState& i_state,
+                                         const ports::VolumeId i_id) {
+  const auto found = std::ranges::find(i_state.volumes, i_id, &VolumeSpec::id);
+  return found == i_state.volumes.end() ? nullptr : &*found;
+}
+
+const VolumeSpec* ExplorerRows::tickedVolume(const ExplorerState& i_state) {
+  // The ticks are in the order of their volumes, so the first and the last
+  // tell.
+  if (i_state.ticked.empty() ||
+      i_state.ticked.begin()->volume != i_state.ticked.rbegin()->volume) {
+    return nullptr;
   }
-  // All of one kind: a mix is neither, as no one host has both.
-  const bool captures =
-      i_state.pastStreaming &&
-      std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
-        return i_file.parent_path() == *i_state.pastStreaming;
-      });
-  const bool hosts =
-      i_state.hostFiles &&
-      std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
-        return std::ranges::mismatch(*i_state.hostFiles, i_file).in1 ==
-               i_state.hostFiles->end();
-      });
-  return captures || hosts;
+  return volumeOf(i_state, i_state.ticked.begin()->volume);
+}
+
+bool ExplorerRows::savable(const ExplorerState& i_state) {
+  const VolumeSpec* const volume = tickedVolume(i_state);
+  return volume != nullptr && volume->save != SAVE_KIND_NONE;
 }
 
 bool ExplorerRows::deletable(const ExplorerState& i_state) {
-  // Only what the app wrote itself: a host's files are the host's.
-  return i_state.pastStreaming && !i_state.ticked.empty() &&
-         std::ranges::all_of(i_state.ticked, [&](const auto& i_file) {
-           return i_file.parent_path() == *i_state.pastStreaming;
-         });
+  const VolumeSpec* const volume = tickedVolume(i_state);
+  return volume != nullptr && volume->deletesFiles;
 }
 
-std::vector<std::filesystem::path> ExplorerRows::filesUnder(
-    const ExplorerState& i_state, const std::filesystem::path& i_folder) {
-  std::vector<std::filesystem::path> files;
-  for (const auto& [path, listing] : i_state.listings) {
+std::vector<ports::FileRef> ExplorerRows::filesUnder(
+    const ExplorerState& i_state, const FolderRef& i_folder) {
+  std::vector<ports::FileRef> files;
+  for (const auto& [folder, listing] : i_state.listings) {
     const auto* const done = std::get_if<ListingDone>(&listing);
-    if (done == nullptr || !within(path, i_folder)) {
+    if (done == nullptr || folder.volume != i_folder.volume ||
+        !within(folder.path, i_folder.path)) {
       continue;
     }
     for (const ExplorerEntry& entry : done->entries) {
-      if (!entry.folder && !i_state.busy.contains(path / entry.name)) {
-        files.push_back(path / entry.name);
+      const std::filesystem::path path = folder.path / entry.name;
+      if (!entry.folder && !i_state.busy.contains(path)) {
+        files.push_back(ports::FileRef{folder.volume, path});
       }
     }
   }

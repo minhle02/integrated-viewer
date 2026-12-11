@@ -294,7 +294,8 @@ TEST_CASE("Cache: one that another engine writes is followed to its end") {
 TEST_CASE("Cache: when its writer is gone, a follower goes on with it") {
   ThreeFiles data;
   MemoryCacheStore caches;
-  const auto identity = data.files().identity("first");
+  const auto identity =
+      data.files().identity({ports::VOLUME_ID_FILES, "first"});
   REQUIRE(identity.has_value());
   // Another engine holds the lock, and has written nothing.
   std::shared_ptr<void> other =
@@ -450,8 +451,9 @@ TEST_CASE(
   block->position.fileIndex = 0U;
   block->packed = std::make_shared<const BlockRecord>(journal.records[0]);
   auto folders = std::make_shared<CacheFolders>(1U);
-  (*folders)[0] = caches.open("log", caches.identities("log").front());
-  BlockRereader reader(files, {"log"}, folders);
+  (*folders)[0] = caches.open({ports::VOLUME_ID_FILES, "log"},
+                              caches.identities("log").front());
+  BlockRereader reader(files, {{ports::VOLUME_ID_FILES, "log"}}, folders);
   std::vector<std::byte> bytes;
 
   REQUIRE(reader.read(*block, DECODE_COLUMNS, bytes).has_value());

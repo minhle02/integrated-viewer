@@ -146,7 +146,7 @@ void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
             },
             [&o_cmds](const SaveWriteWanted& i_wanted) {
               o_cmds.emplace_back(
-                  SaveFiles{i_wanted.sources, i_wanted.destination});
+                  SaveFiles{i_wanted.files, i_wanted.destination});
             },
         },
         out);
@@ -193,7 +193,7 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                    updateStream(StreamClosed{}, o_state);
                    toLog(RowsClear{}, o_state, o_cmds);
                    toBookmarks(BookmarksCleared{}, o_state, o_cmds);
-                   o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.paths}});
+                   o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.files}});
                  },
                  [&o_state, &o_cmds](const FilesCloseWanted&) {
                    closeLog(o_state, o_cmds);
@@ -219,19 +219,19 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                      o_cmds.emplace_back(ChooseFolder{});
                    },
                    [&o_cmds](const FolderListWanted& i_wanted) {
-                     o_cmds.emplace_back(ListFolder{i_wanted.path});
+                     o_cmds.emplace_back(ListFolder{i_wanted.folder});
                    },
                    [&o_cmds](const CacheDeleteWanted& i_wanted) {
-                     o_cmds.emplace_back(DeleteFolder{i_wanted.path});
+                     o_cmds.emplace_back(DeleteFolder{i_wanted.folder});
                    },
                    [&o_state, &o_cmds](const ExplorerSaveWanted& i_wanted) {
-                     toSave(SavePressed{i_wanted.paths}, o_state, o_cmds);
+                     toSave(SavePressed{i_wanted.files}, o_state, o_cmds);
                    },
                    [&o_state, &o_cmds](const CapturesDeleteWanted& i_wanted) {
                      // The log reads the capture of a stream that stopped, and
                      // would lose its rows: it is closed first, as with Close.
                      const bool shown = std::ranges::any_of(
-                         i_wanted.paths,
+                         i_wanted.files.paths,
                          [&](const std::filesystem::path& i_path) {
                            return o_state.explorer.viewed.contains(
                                i_path.lexically_normal());
@@ -239,10 +239,10 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                      if (shown) {
                        closeLog(o_state, o_cmds);
                      }
-                     o_cmds.emplace_back(DeleteCaptures{i_wanted.paths});
+                     o_cmds.emplace_back(DeleteFiles{i_wanted.files});
                    },
                    [&o_state, &o_cmds](const ExplorerOpenWanted& i_wanted) {
-                     toFiles(FilesChosen{i_wanted.paths}, o_state, o_cmds);
+                     toFiles(FilesChosen{i_wanted.files}, o_state, o_cmds);
                    },
                },
                out);
@@ -517,16 +517,16 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
 void tellBusy(AppState& o_state, Cmds& o_cmds) {
   std::set<std::filesystem::path> busy;
   std::set<std::filesystem::path> viewed;
-  for (const std::filesystem::path& file : o_state.files.open) {
-    busy.insert(file.lexically_normal());
+  for (const ports::FileRef& file : o_state.files.open) {
+    busy.insert(file.path.lexically_normal());
   }
   const StreamState& stream = o_state.stream;
-  if (StreamUpdate::isShown(stream) && !stream.file.empty()) {
+  if (StreamUpdate::isShown(stream) && !stream.file.path.empty()) {
     // While the stream runs its file is written. Once it has stopped, the file
     // is whole and nothing writes to it: it is free to be opened and saved. The
     // log goes on showing it, so it is not deleted.
     (StreamUpdate::isActive(stream) ? busy : viewed)
-        .insert(stream.file.lexically_normal());
+        .insert(stream.file.path.lexically_normal());
   }
   if (busy != o_state.explorer.busy || viewed != o_state.explorer.viewed) {
     toExplorer(ExplorerBusyChanged{std::move(busy), std::move(viewed)}, o_state,
@@ -540,6 +540,11 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                                           const AppMsg& i_msg) {
   Cmds cmds;
   std::visit(mvu::Overloaded{
+                 [&i_state, &cmds](const AppStarted& i_started) {
+                   toExplorer(ExplorerStarted{i_started.volumes}, i_state,
+                              cmds);
+                   toSave(SaveStarted{i_started.volumes}, i_state, cmds);
+                 },
                  [&i_state, &cmds](const ToBookmarks& i_to) {
                    toBookmarks(i_to.msg, i_state, cmds);
                  },

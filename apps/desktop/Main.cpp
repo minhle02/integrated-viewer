@@ -16,6 +16,7 @@
 
 #include "BundledFonts.h"
 #include "DesktopHost.h"
+#include "DesktopVolumes.h"
 #include "Options.h"
 #include "Provider.h"
 #include "PruneTask.h"
@@ -28,6 +29,7 @@
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/CommandLine.h"
+#include "iv/ports/FileRefs.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Theme.h"
 
@@ -190,7 +192,7 @@ int32_t run(const Options& i_options) {
     return fail(fonts.error());
   }
 
-  const auto files = Provider<ports::FileSystem>::create();
+  const auto disk = Provider<ports::FileSystem>::create();
   // A picture leaves adb and the captures alone, unless it is of a stream.
   const bool streams = !i_options.screenshot || i_options.stream;
   // Before the pool and the engine, which use them as long as they live.
@@ -202,6 +204,8 @@ int32_t run(const Options& i_options) {
     devices = Provider<ports::DeviceService>::create(*transport, *launcher);
     captures = Provider<ports::TempFileStore>::create();
   }
+  const auto files =
+      Provider<platform::RoutedFileSystem>::create(*disk, captures.get());
   // A picture of the window leaves no cache beside the files it shows.
   const auto caches =
       i_options.screenshot ? nullptr : Provider<ports::CacheStore>::create();
@@ -212,18 +216,15 @@ int32_t run(const Options& i_options) {
   auto engine = Provider<logcat::Engine>::create(
       logcat::Ports{*files, *pool, devices.get(), captures.get(), caches.get()},
       screen.waker());
-  DesktopHost host(screen, *pool, captures.get(),
-                   Provider<ports::TempFileStore>::folder());
-  logcat::LogcatEffects effects(*engine, host);
+  DesktopHost host(screen);
+  logcat::Volumes volumes;
+  DesktopVolumes::addTo(volumes, *pool, screen.poster(), captures.get(),
+                        Provider<ports::TempFileStore>::folder());
+  logcat::LogcatEffects effects(*engine, host, volumes, &host);
   logcat::EngineSource source(*engine);
   Runtime runtime({}, effects, {source}, screen.waker());
 
-  runtime.dispatch(logcat::ToSave{logcat::SaveAvailable{host.canSave()}});
-  runtime.dispatch(logcat::ToExplorer{logcat::ExplorerStarted{
-      host.canOpenFolders(),
-      streams ? std::optional(Provider<ports::TempFileStore>::folder())
-              : std::nullopt,
-      std::nullopt}});
+  runtime.dispatch(logcat::AppStarted{volumes.specs()});
 
   logcat::AppViewMemory memory;
   memory.top.theme = i_options.theme;
@@ -236,7 +237,8 @@ int32_t run(const Options& i_options) {
     logcat::FilterDialog::openNew(memory.filterDialog);
   }
   if (!i_options.files.empty()) {
-    runtime.dispatch(logcat::ToFiles{logcat::FilesChosen{i_options.files}});
+    runtime.dispatch(logcat::ToFiles{logcat::FilesChosen{
+        ports::FileRefs::of(ports::VOLUME_ID_FILES, i_options.files)}});
     if (!i_options.order) {
       runtime.dispatch(logcat::ToFiles{logcat::FilesOpenPressed{}});
     }

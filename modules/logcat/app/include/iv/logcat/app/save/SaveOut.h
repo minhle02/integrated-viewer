@@ -5,6 +5,8 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/volumes/VolumeFiles.h"
+
 // What the save feature asks of its parent.
 
 namespace iv::logcat {
@@ -17,7 +19,7 @@ struct SaveChooseWanted {
 // Write the files, one after the other, to the destination, and send
 // SaveFinished.
 struct SaveWriteWanted {
-  std::vector<std::filesystem::path> sources;
+  VolumeFiles files;
   std::filesystem::path destination;
 };
 

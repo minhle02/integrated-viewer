@@ -34,6 +34,7 @@
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/FileRefs.h"
 
 #ifdef IV_TEST_REMOTE
 #include "RemoteRig.h"
@@ -63,17 +64,23 @@ std::vector<EngineKind> engineKinds() {
 // A user who chooses these files at once.
 class Chooser final : public Host {
  public:
-  void chooseFiles(FilesDone i_done) override { i_done(m_paths); }
+  void chooseFiles(FilesDone i_done) override {
+    i_done(ports::FileRefs::of(m_volume, m_paths));
+  }
   void setClipboard(const std::string& i_text) override {
     m_clipboard = i_text;
   }
-  void willChoose(std::vector<std::filesystem::path> i_paths) {
+  // The files of a remote engine's host are its own volume.
+  void willChoose(std::vector<std::filesystem::path> i_paths,
+                  const ports::VolumeId i_volume) {
     m_paths = std::move(i_paths);
+    m_volume = i_volume;
   }
   const std::string& clipboard() const { return m_clipboard; }
 
  private:
   std::vector<std::filesystem::path> m_paths;
+  ports::VolumeId m_volume = ports::VOLUME_ID_FILES;
   std::string m_clipboard;
 };
 
@@ -96,12 +103,14 @@ class Viewer {
   }
 
   void open(std::vector<std::filesystem::path> i_paths) {
+    ports::VolumeId volume = ports::VOLUME_ID_FILES;
 #ifdef IV_TEST_REMOTE
     if (m_remote) {
       m_remote->serve(i_paths);
+      volume = ports::VOLUME_ID_HOST;
     }
 #endif
-    m_chooser.willChoose(std::move(i_paths));
+    m_chooser.willChoose(std::move(i_paths), volume);
     send(FilesBrowsePressed{});
     send(FilesOpenPressed{});
   }
@@ -168,7 +177,8 @@ class Viewer {
 #endif
   std::shared_ptr<Engine> m_engine;
   Chooser m_chooser;
-  LogcatEffects m_effects{*m_engine, m_chooser};
+  const Volumes m_volumes;  // none: files are only chosen
+  LogcatEffects m_effects{*m_engine, m_chooser, m_volumes};
   EngineSource m_source{*m_engine};
   mvu::Runtime<AppUpdate> m_runtime{
       {}, m_effects, {m_source}, [this] { m_wake.release(); }};

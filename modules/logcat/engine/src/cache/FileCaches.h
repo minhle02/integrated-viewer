@@ -29,13 +29,12 @@ namespace iv::logcat {
 // be.
 class FileCaches {
  public:
-  // i_files, i_store and i_paths must outlive this object. i_store may be null.
-  // With i_capture, i_paths is the one file of a capture. i_run is the number
+  // i_files, i_store and i_refs must outlive this object. i_store may be null.
+  // With i_capture, i_refs is the one file of a capture. i_run is the number
   // of the load, which what is watched is reported with.
   FileCaches(ports::FileSystem& i_files, ports::CacheStore* const i_store,
-             const std::vector<std::filesystem::path>& i_paths,
-             const bool i_capture, std::shared_ptr<Looper> i_looper,
-             const uint64_t i_run,
+             const std::vector<ports::FileRef>& i_refs, const bool i_capture,
+             std::shared_ptr<Looper> i_looper, const uint64_t i_run,
              const std::chrono::milliseconds i_followPeriod);
   FileCaches(const FileCaches&) = delete;
   FileCaches& operator=(const FileCaches&) = delete;
@@ -65,7 +64,7 @@ class FileCaches {
   // it.
   void startCapture(ports::FileSystem& i_files, ports::CacheStore& i_store);
 
-  const std::vector<std::filesystem::path>& m_paths;
+  const std::vector<ports::FileRef>& m_refs;
   std::shared_ptr<Looper> m_looper;
   uint64_t m_run;
   std::chrono::milliseconds m_followPeriod;

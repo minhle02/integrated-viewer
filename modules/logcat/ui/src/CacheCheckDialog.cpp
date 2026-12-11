@@ -41,7 +41,7 @@ std::optional<double> CacheCheckDialog::draw(const FilesState& i_files,
     const uint32_t count = std::max(checking->fileCount, 1U);
     const uint32_t index = std::min(checking->fileIndex, count - 1U);
     const std::string name = index < i_files.open.size()
-                                 ? Format::fileName(i_files.open[index])
+                                 ? Format::fileName(i_files.open[index].path)
                                  : std::string("the files");
     ui::Text::draw({.text = std::format("Checking the cache of {}", name),
                     .kind = ui::TEXT_KIND_DIM},

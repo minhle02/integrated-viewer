@@ -14,7 +14,7 @@
 
 #include "iv/base/Error.h"
 #include "iv/platform/StdFileSystem.h"
-#include "iv/ports/FileSystem.h"
+#include "iv/ports/ByteSource.h"
 
 namespace iv::host {
 
@@ -33,7 +33,8 @@ struct ServedFile {
   std::string identity;            // unique to this version of it
 };
 
-class VirtualFileSystem final : public ports::FileSystem {
+// An engine reaches it as the files of the HOST volume, through HostEngine.
+class VirtualFileSystem final {
  public:
   // Called with the name of a file an engine opens while the file is not
   // complete, on that engine's thread, before it waits. Two engines may both
@@ -46,7 +47,7 @@ class VirtualFileSystem final : public ports::FileSystem {
       std::optional<std::chrono::milliseconds> i_timeout = std::nullopt);
   VirtualFileSystem(const VirtualFileSystem&) = delete;
   VirtualFileSystem& operator=(const VirtualFileSystem&) = delete;
-  ~VirtualFileSystem() override;
+  ~VirtualFileSystem();
 
   // Serves a file, not complete yet. Adding a name again starts it over.
   void add(const std::filesystem::path& i_name, ServedFile i_file);
@@ -65,7 +66,7 @@ class VirtualFileSystem final : public ports::FileSystem {
 
   // Waits until the file is complete, then opens it on disk.
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_name) override;
+      const std::filesystem::path& i_name);
 
   // The same, but also gives up once i_stop is asked to stop: for an engine
   // that is going away.
@@ -74,7 +75,7 @@ class VirtualFileSystem final : public ports::FileSystem {
 
   // The identity the host gave. Never waits.
   std::expected<std::string, base::Error> identity(
-      const std::filesystem::path& i_name) override;
+      const std::filesystem::path& i_name);
 
  private:
   enum FileState : uint8_t {

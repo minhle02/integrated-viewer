@@ -19,15 +19,15 @@ std::optional<std::filesystem::path> RootedCacheStore::place(
 }
 
 std::unique_ptr<ports::CacheFolder> RootedCacheStore::open(
-    const std::filesystem::path& i_name, const std::string_view i_identity) {
-  const auto source = place(i_name);
-  return source ? m_store.open(*source, i_identity) : nullptr;
+    const ports::FileRef& i_file, const std::string_view i_identity) {
+  const auto source = place(i_file.path);
+  return source ? m_store.open({i_file.volume, *source}, i_identity) : nullptr;
 }
 
-void RootedCacheStore::removeOthers(const std::filesystem::path& i_name,
+void RootedCacheStore::removeOthers(const ports::FileRef& i_file,
                                     const std::string_view i_identity) {
-  if (const auto source = place(i_name)) {
-    m_store.removeOthers(*source, i_identity);
+  if (const auto source = place(i_file.path)) {
+    m_store.removeOthers({i_file.volume, *source}, i_identity);
   }
 }
 

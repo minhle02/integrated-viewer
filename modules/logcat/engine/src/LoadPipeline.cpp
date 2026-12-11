@@ -12,28 +12,28 @@ namespace iv::logcat {
 
 LoadPipeline::LoadPipeline(RunContext& i_context, FileCaches& i_caches,
                            ports::FileSystem& i_files,
-                           const std::vector<std::filesystem::path>& i_paths,
+                           const std::vector<ports::FileRef>& i_refs,
                            ports::Executor& i_workers,
                            const EngineSettings& i_settings,
                            const std::optional<CaptureExtent>& i_capture)
     : m_context(i_context),
       m_caches(i_caches),
-      m_paths(i_paths),
+      m_refs(i_refs),
       m_workers(i_workers),
       m_freeBuffers(i_settings.bufferCount) {
   assert(i_settings.bufferCount > 0U);
   if (i_capture) {
-    assert(m_paths.size() == 1U);
+    assert(m_refs.size() == 1U);
     m_tail.emplace(*i_capture);
     // A capture that is cached is read in whole blocks, and its open tail.
-    m_reader = std::make_unique<CaptureReader>(i_files, m_paths.front(),
+    m_reader = std::make_unique<CaptureReader>(i_files, m_refs.front(),
                                                i_settings.blockSize,
                                                m_caches.at(0U).isBuilding());
-  } else if (m_paths.empty()) {
+  } else if (m_refs.empty()) {
     m_blockCount = 0U;  // there is nothing to load
   } else {
     auto plans =
-        std::make_unique<PlanSource>(i_files, m_paths, i_settings.blockSize);
+        std::make_unique<PlanSource>(i_files, m_refs, i_settings.blockSize);
     m_plans = plans.get();
     m_reader = std::move(plans);
   }
@@ -179,7 +179,7 @@ void LoadPipeline::written(BlockWritten i_result) {
   } else {
     // The block is added from its text, and so is the rest of the file.
     IV_LOG_WARNING("cannot write the cache of {}: {}",
-                   base::PathText::utf8(m_paths.at(i_result.fileIndex)),
+                   base::PathText::utf8(m_refs.at(i_result.fileIndex).path),
                    i_result.record.error().message);
     cache.writeFailed();
   }

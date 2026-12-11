@@ -85,8 +85,8 @@ DiskTempFileStore::DiskTempFileStore(std::filesystem::path i_folder,
     : m_folder(std::move(i_folder)), m_prefix(std::move(i_prefix)) {}
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
-DiskTempFileStore::open(const std::filesystem::path& i_path) {
-  return m_files.open(i_path);
+DiskTempFileStore::open(const ports::FileRef& i_file) {
+  return m_files.open(i_file);
 }
 
 std::expected<std::unique_ptr<ports::TempFile>, base::Error>

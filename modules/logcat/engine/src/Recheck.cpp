@@ -11,14 +11,14 @@ namespace iv::logcat {
 
 Recheck::Recheck(RunContext& i_context, BlockList& i_blocks, PanelSet& i_panels,
                  ports::FileSystem& i_files,
-                 const std::vector<std::filesystem::path>& i_paths,
+                 const std::vector<ports::FileRef>& i_refs,
                  std::shared_ptr<const CacheFolders> i_folders,
                  ports::Executor& i_workers, const uint32_t i_bufferCount)
     : m_context(i_context),
       m_blocks(i_blocks),
       m_panels(i_panels),
       m_files(i_files),
-      m_paths(i_paths),
+      m_refs(i_refs),
       m_folders(std::move(i_folders)),
       m_workers(i_workers),
       m_bufferCount(i_bufferCount),
@@ -163,10 +163,10 @@ void Recheck::giveBack(ReadBuffer i_buffer) {
 }
 
 std::unique_ptr<BlockRereader> Recheck::makeReader() const {
-  if (m_paths.empty()) {
+  if (m_refs.empty()) {
     return nullptr;
   }
-  return std::make_unique<BlockRereader>(m_files, m_paths, m_folders);
+  return std::make_unique<BlockRereader>(m_files, m_refs, m_folders);
 }
 
 }  // namespace iv::logcat

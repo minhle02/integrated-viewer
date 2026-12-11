@@ -44,8 +44,7 @@ struct FilePlan {
 class PlanSource final : public UnitSource {
  public:
   // i_files must outlive the reader. i_blockSize must not be 0.
-  PlanSource(ports::FileSystem& i_files,
-             std::vector<std::filesystem::path> i_paths,
+  PlanSource(ports::FileSystem& i_files, std::vector<ports::FileRef> i_refs,
              const size_t i_blockSize);
   PlanSource(const PlanSource&) = delete;
   PlanSource& operator=(const PlanSource&) = delete;
@@ -96,7 +95,7 @@ class PlanSource final : public UnitSource {
   void closeFile();
 
   ports::FileSystem& m_files;
-  std::vector<std::filesystem::path> m_paths;
+  std::vector<ports::FileRef> m_refs;
   std::vector<FileState> m_states;  // one per path
   size_t m_blockSize;
   size_t m_index = 0U;  // the current file

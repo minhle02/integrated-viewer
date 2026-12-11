@@ -20,9 +20,8 @@ class RootedCacheStore final : public ports::CacheStore {
   RootedCacheStore(ports::CacheStore& i_store, std::filesystem::path i_root);
 
   std::unique_ptr<ports::CacheFolder> open(
-      const std::filesystem::path& i_name,
-      std::string_view i_identity) override;
-  void removeOthers(const std::filesystem::path& i_name,
+      const ports::FileRef& i_file, std::string_view i_identity) override;
+  void removeOthers(const ports::FileRef& i_file,
                     std::string_view i_identity) override;
 
  private:

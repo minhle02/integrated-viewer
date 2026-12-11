@@ -7,10 +7,10 @@
 namespace iv::logcat {
 
 BlockRereader::BlockRereader(ports::FileSystem& i_files,
-                             std::vector<std::filesystem::path> i_paths,
+                             std::vector<ports::FileRef> i_refs,
                              std::shared_ptr<const CacheFolders> i_caches)
     : m_files(i_files),
-      m_paths(std::move(i_paths)),
+      m_refs(std::move(i_refs)),
       m_caches(std::move(i_caches)) {}
 
 std::expected<void, base::Error> BlockRereader::read(
@@ -36,7 +36,7 @@ std::expected<void, base::Error> BlockRereader::read(
       m_source != nullptr &&
       i_block.position.offset + i_block.byteCount > m_source->size();
   if (m_openFile != file || grown) {
-    auto opened = m_files.open(m_paths.at(file));
+    auto opened = m_files.open(m_refs.at(file));
     if (!opened) {
       return std::unexpected(std::move(opened.error()));
     }

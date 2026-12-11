@@ -8,6 +8,7 @@
 
 #include "iv/logcat/app/files/FilesUpdate.h"
 #include "iv/mvu/Compose.h"
+#include "iv/ports/FileRefs.h"
 
 namespace iv::logcat {
 namespace {
@@ -19,10 +20,10 @@ std::vector<FilesOut> apply(FilesState& o_state, const FilesMsg& i_msg) {
 }
 
 // Paths as text, which a failed check can print.
-Names names(const std::vector<std::filesystem::path>& i_paths) {
+Names names(const std::vector<ports::FileRef>& i_files) {
   Names text;
-  for (const std::filesystem::path& path : i_paths) {
-    text.push_back(path.generic_string());
+  for (const ports::FileRef& file : i_files) {
+    text.push_back(file.path.generic_string());
   }
   return text;
 }
@@ -34,7 +35,8 @@ Names ordering(const FilesState& i_state) {
 // Two files opened, and loading.
 FilesState loading() {
   FilesState state;
-  apply(state, FilesChosen{{"a.log", "b.log"}});
+  apply(state, FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES,
+                                               {"a.log", "b.log"})});
   apply(state, FilesOpenPressed{});
   return state;
 }
@@ -63,7 +65,9 @@ TEST_CASE("Browsing asks for the chooser and changes nothing") {
 
 TEST_CASE("Chosen files are sorted by name, whatever their folder") {
   FilesState state;
-  apply(state, FilesChosen{{"z/log2", "a/log3", "m/log10", "a/log2"}});
+  apply(state, FilesChosen{ports::FileRefs::of(
+                   ports::VOLUME_ID_FILES,
+                   {"z/log2", "a/log3", "m/log10", "a/log2"})});
   REQUIRE(ordering(state) == Names{"m/log10", "a/log2", "z/log2", "a/log3"});
   // A choice given up keeps what was there.
   apply(state, FilesChosen{});
@@ -72,7 +76,8 @@ TEST_CASE("Chosen files are sorted by name, whatever their folder") {
 
 TEST_CASE("Files being put in order can be moved and left out") {
   FilesState state;
-  apply(state, FilesChosen{{"a", "b", "c"}});
+  apply(state, FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES,
+                                               {"a", "b", "c"})});
   apply(state, FilesMoved{2U, FILE_STEP_UP});
   REQUIRE(ordering(state) == Names{"a", "c", "b"});
   apply(state, FilesMoved{0U, FILE_STEP_DOWN});
@@ -93,14 +98,15 @@ TEST_CASE("Files being put in order can be moved and left out") {
 TEST_CASE("Opening hands over the files in the order arranged") {
   FilesState state;
   REQUIRE(apply(state, FilesOpenPressed{}).empty());
-  apply(state, FilesChosen{{"a", "b"}});
+  apply(state,
+        FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a", "b"})});
   apply(state, FilesMoved{1U, FILE_STEP_UP});
   const auto out = apply(state, FilesOpenPressed{});
 
   REQUIRE(out.size() == 1U);
   const auto* const wanted = std::get_if<FilesOpenWanted>(&out.front());
   REQUIRE(wanted != nullptr);
-  REQUIRE(names(wanted->paths) == Names{"b", "a"});
+  REQUIRE(names(wanted->files) == Names{"b", "a"});
   REQUIRE(names(state.open) == Names{"b", "a"});
   REQUIRE(!state.ordering.has_value());
   REQUIRE(is<FilesLoading>(state));
@@ -149,7 +155,8 @@ TEST_CASE("An error without a file stops the load, until files are opened") {
   apply(state, FilesFinished{});
   REQUIRE(is<FilesFailed>(state));
 
-  apply(state, FilesChosen{{"c.log"}});
+  apply(state,
+        FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"c.log"})});
   apply(state, FilesOpenPressed{});
   REQUIRE(is<FilesLoading>(state));
   REQUIRE(state.problems.empty());
@@ -174,7 +181,8 @@ TEST_CASE("Closing forgets the files, and what is said about them later") {
 
 TEST_CASE("Opening files checks their caches first, until the load begins") {
   FilesState state;
-  apply(state, FilesChosen{{"a", "b"}});
+  apply(state,
+        FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a", "b"})});
   apply(state, FilesOpenPressed{});
   REQUIRE(state.checking.has_value());
   CHECK(state.checking->fileIndex == 0U);
@@ -194,12 +202,12 @@ TEST_CASE("Opening files checks their caches first, until the load begins") {
 
 TEST_CASE("The check ends with the load's first progress, or its end") {
   FilesState state;
-  apply(state, FilesChosen{{"a"}});
+  apply(state, FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a"})});
   apply(state, FilesOpenPressed{});
   apply(state, FilesProgressed{LoadProgress{1U, 0U, 1U, 10U, 100U, 1U}});
   CHECK_FALSE(state.checking.has_value());
 
-  apply(state, FilesChosen{{"a"}});
+  apply(state, FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a"})});
   apply(state, FilesOpenPressed{});
   apply(state, FilesFinished{});
   CHECK_FALSE(state.checking.has_value());

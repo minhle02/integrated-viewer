@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <string>
 #include <variant>
 #include <vector>
@@ -9,13 +8,14 @@
 #include "iv/logcat/api/LineId.h"
 #include "iv/logcat/api/Panel.h"
 #include "iv/logcat/core/Filter.h"
+#include "iv/ports/FileRef.h"
 
 namespace iv::logcat {
 
 // Closes what is open and loads these files. They are in time order, oldest
 // first.
 struct OpenFiles {
-  std::vector<std::filesystem::path> paths;
+  std::vector<ports::FileRef> files;
 };
 
 // Asks for rows of a panel to show.

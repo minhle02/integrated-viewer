@@ -19,10 +19,10 @@ constexpr size_t KEPT_BLOCKS = 2U;
 }  // namespace
 
 RowReader::RowReader(ports::FileSystem& i_files,
-                     std::vector<std::filesystem::path> i_paths,
+                     std::vector<ports::FileRef> i_refs,
                      std::shared_ptr<const CacheFolders> i_caches)
     : m_files(i_files),
-      m_paths(std::move(i_paths)),
+      m_refs(std::move(i_refs)),
       m_caches(std::move(i_caches)) {}
 
 std::expected<const DecodedBlock*, base::Error> RowReader::decoded(
@@ -94,7 +94,7 @@ RowBatch RowReader::read(const std::span<const RowLocation> i_locations) {
         continue;
       }
       if (openFile != file) {
-        auto opened = m_files.open(m_paths.at(file));
+        auto opened = m_files.open(m_refs.at(file));
         if (!opened) {
           failed(std::move(opened.error()));
           break;

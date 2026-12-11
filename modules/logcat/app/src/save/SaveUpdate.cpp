@@ -1,5 +1,6 @@
 #include "iv/logcat/app/save/SaveUpdate.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <variant>
@@ -13,26 +14,40 @@ namespace {
 using Outs = std::vector<SaveOut>;
 
 // What the file starts as: the name of the one file, or a name for several.
-std::string suggestedNameOf(const std::vector<std::filesystem::path>& i_files) {
-  if (i_files.size() == 1U && i_files.front().has_filename()) {
-    return base::PathText::utf8(i_files.front().filename());
+std::string suggestedNameOf(const VolumeFiles& i_files) {
+  if (i_files.paths.size() == 1U && i_files.paths.front().has_filename()) {
+    return base::PathText::utf8(i_files.paths.front().filename());
   }
   return "combined.log";
 }
 
+// Has the files written to the destination.
+void write(VolumeFiles i_files, std::filesystem::path i_destination,
+           SaveState& o_state, Outs& o_out) {
+  o_out.emplace_back(SaveWriteWanted{i_files, i_destination});
+  o_state.phase = SaveWriting{std::move(i_files), std::move(i_destination)};
+}
+
 // One function for each message. A message without one stops the build.
 
-void on(const SaveAvailable& i_msg, SaveState& o_state, Outs&) {
-  o_state.available = i_msg.available;
+void on(const SaveStarted& i_msg, SaveState& o_state, Outs&) {
+  o_state.volumes = i_msg.volumes;
 }
 
 void on(const SavePressed& i_msg, SaveState& o_state, Outs& o_out) {
-  if (!o_state.available || SaveUpdate::isBusy(o_state) ||
-      i_msg.sources.empty()) {
+  const SaveKind kind = SaveUpdate::kindOf(o_state, i_msg.files.volume);
+  if (kind == SAVE_KIND_NONE || SaveUpdate::isBusy(o_state) ||
+      i_msg.files.paths.empty()) {
     return;
   }
-  o_state.phase = SaveChoosing{i_msg.sources};
-  o_out.emplace_back(SaveChooseWanted{suggestedNameOf(i_msg.sources)});
+  const std::string name = suggestedNameOf(i_msg.files);
+  if (kind == SAVE_KIND_FILE) {
+    o_state.phase = SaveChoosing{i_msg.files};
+    o_out.emplace_back(SaveChooseWanted{name});
+  } else {
+    // A download has no destination to ask for, only a name.
+    write(i_msg.files, std::u8string(name.begin(), name.end()), o_state, o_out);
+  }
 }
 
 void on(const SaveDestinationChosen& i_msg, SaveState& o_state, Outs& o_out) {
@@ -44,9 +59,9 @@ void on(const SaveDestinationChosen& i_msg, SaveState& o_state, Outs& o_out) {
     o_state.phase = SaveIdle{};  // given up
     return;
   }
-  SaveWriting writing{choosing->sources, *i_msg.destination};
-  o_out.emplace_back(SaveWriteWanted{writing.sources, writing.destination});
-  o_state.phase = std::move(writing);
+  // Copied: the choosing phase goes as the writing one takes its place.
+  const VolumeFiles files = choosing->files;
+  write(files, *i_msg.destination, o_state, o_out);
 }
 
 void on(const SaveFinished& i_msg, SaveState& o_state, Outs&) {
@@ -72,6 +87,19 @@ void on(const SaveDismissed&, SaveState& o_state, Outs&) {
 bool SaveUpdate::isBusy(const SaveState& i_state) {
   return std::holds_alternative<SaveChoosing>(i_state.phase) ||
          std::holds_alternative<SaveWriting>(i_state.phase);
+}
+
+SaveKind SaveUpdate::kindOf(const SaveState& i_state,
+                            const ports::VolumeId i_volume) {
+  const auto found =
+      std::ranges::find(i_state.volumes, i_volume, &VolumeSpec::id);
+  return found == i_state.volumes.end() ? SAVE_KIND_NONE : found->save;
+}
+
+bool SaveUpdate::savesAny(const SaveState& i_state) {
+  return std::ranges::any_of(i_state.volumes, [](const VolumeSpec& i_volume) {
+    return i_volume.save != SAVE_KIND_NONE;
+  });
 }
 
 mvu::Step<SaveState, SaveOut> SaveUpdate::apply(SaveState i_state,

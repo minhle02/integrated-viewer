@@ -1,39 +1,38 @@
 #include "iv/platform/RoutedFileSystem.h"
 
-#include <algorithm>
-#include <utility>
+#include "iv/base/PathText.h"
 
 namespace iv::platform {
+namespace {
 
-RoutedFileSystem::RoutedFileSystem(ports::FileSystem& i_fallback)
-    : m_fallback(i_fallback) {}
-
-void RoutedFileSystem::route(std::filesystem::path i_folder,
-                             ports::FileSystem& i_target) {
-  m_routes.push_back({std::move(i_folder), &i_target});
+base::Error noVolume(const ports::FileRef& i_file) {
+  return {base::ERROR_CODE_NOT_FOUND,
+          "this app has no such files: " + base::PathText::utf8(i_file.path)};
 }
 
-ports::FileSystem& RoutedFileSystem::targetOf(
-    const std::filesystem::path& i_path) const {
-  for (const Route& route : m_routes) {
-    // The folder's names must all be the path's first, and the path must go on
-    // after them: the folder itself is not a file.
-    const auto ends = std::ranges::mismatch(route.folder, i_path);
-    if (ends.in1 == route.folder.end() && ends.in2 != i_path.end()) {
-      return *route.target;
-    }
-  }
-  return m_fallback;
+}  // namespace
+
+void RoutedFileSystem::route(const ports::VolumeId i_volume,
+                             ports::FileSystem& i_target) {
+  m_targets.at(i_volume) = &i_target;
 }
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
-RoutedFileSystem::open(const std::filesystem::path& i_path) {
-  return targetOf(i_path).open(i_path);
+RoutedFileSystem::open(const ports::FileRef& i_file) {
+  ports::FileSystem* const target = m_targets.at(i_file.volume);
+  if (target == nullptr) {
+    return std::unexpected(noVolume(i_file));
+  }
+  return target->open(i_file);
 }
 
 std::expected<std::string, base::Error> RoutedFileSystem::identity(
-    const std::filesystem::path& i_path) {
-  return targetOf(i_path).identity(i_path);
+    const ports::FileRef& i_file) {
+  ports::FileSystem* const target = m_targets.at(i_file.volume);
+  if (target == nullptr) {
+    return std::unexpected(noVolume(i_file));
+  }
+  return target->identity(i_file);
 }
 
 }  // namespace iv::platform

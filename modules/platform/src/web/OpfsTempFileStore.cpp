@@ -120,11 +120,12 @@ OpfsTempFileStore::~OpfsTempFileStore() {
 }
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
-OpfsTempFileStore::open(const std::filesystem::path& i_path) {
-  const std::string name = i_path.filename().string();
-  if (i_path.parent_path() != std::filesystem::path(m_folder) || name.empty()) {
+OpfsTempFileStore::open(const ports::FileRef& i_file) {
+  const std::filesystem::path& path = i_file.path;
+  const std::string name = path.filename().string();
+  if (path.parent_path() != std::filesystem::path(m_folder) || name.empty()) {
     return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
-                                       "not a file: " + i_path.string()});
+                                       "not a file: " + path.string()});
   }
   const auto size = BrowserCall::make(
       m_queue, m_thread.native_handle(),
@@ -137,7 +138,7 @@ OpfsTempFileStore::open(const std::filesystem::path& i_path) {
   }
   if (*size == OPFS_SIZE_NO_FILE) {
     return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
-                                       "not a file: " + i_path.string()});
+                                       "not a file: " + path.string()});
   }
   return std::make_unique<OpfsByteSource>(m_folder, name,
                                           static_cast<uint64_t>(*size), m_queue,

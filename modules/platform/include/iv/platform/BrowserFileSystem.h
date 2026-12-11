@@ -24,10 +24,10 @@ class BrowserFileSystem final : public ports::FileSystem {
   explicit BrowserFileSystem(const PickedFiles& i_files);
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
-      const std::filesystem::path& i_path) override;
+      const ports::FileRef& i_file) override;
   // Its size and lastModified, and its first and last 1,000 bytes.
   std::expected<std::string, base::Error> identity(
-      const std::filesystem::path& i_path) override;
+      const ports::FileRef& i_file) override;
 
  private:
   const PickedFiles& m_files;

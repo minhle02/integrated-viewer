@@ -48,7 +48,8 @@ TEST_CASE("BrowserFileSystem refuses a path that was not picked") {
   const PickedFiles files;
   BrowserFileSystem fileSystem(files);
 
-  const auto source = fileSystem.open("/picked/0/missing.log");
+  const auto source =
+      fileSystem.open({ports::VOLUME_ID_FILES, "/picked/0/missing.log"});
 
   REQUIRE_FALSE(source.has_value());
   REQUIRE(source.error().code == base::ERROR_CODE_NOT_FOUND);
@@ -58,7 +59,7 @@ TEST_CASE("BrowserFileSystem reads from any offset") {
   PickedFiles files;
   const auto path = files.add(addBytes("abcdef"), "six.log");
   BrowserFileSystem fileSystem(files);
-  const auto source = fileSystem.open(path);
+  const auto source = fileSystem.open({ports::VOLUME_ID_FILES, path});
   REQUIRE(source.has_value());
   REQUIRE((*source)->size() == 6U);
 
@@ -89,7 +90,7 @@ TEST_CASE("BrowserFileSystem: the identity is of the size and the edges") {
   const auto longer = files.add(addBytes(text + "a"), "a.log");
   BrowserFileSystem fileSystem(files);
   const auto identityOf = [&fileSystem](const std::filesystem::path& i_path) {
-    const auto identity = fileSystem.identity(i_path);
+    const auto identity = fileSystem.identity({ports::VOLUME_ID_FILES, i_path});
     REQUIRE(identity.has_value());
     return *identity;
   };
@@ -97,7 +98,9 @@ TEST_CASE("BrowserFileSystem: the identity is of the size and the edges") {
   CHECK(identityOf(edged) != identityOf(first));
   CHECK(identityOf(longer) != identityOf(first));
   CHECK(identityOf(middled) == identityOf(first));  // the middle is not read
-  CHECK_FALSE(fileSystem.identity("/picked/0/missing.log").has_value());
+  CHECK_FALSE(
+      fileSystem.identity({ports::VOLUME_ID_FILES, "/picked/0/missing.log"})
+          .has_value());
 }
 
 TEST_CASE("BrowserFileSystem reports a read that fails") {
@@ -110,7 +113,7 @@ TEST_CASE("BrowserFileSystem reports a read that fails") {
   std::array<std::byte, 4> buffer{};
 
   for (const auto& path : {gone, shortened}) {
-    const auto source = fileSystem.open(path);
+    const auto source = fileSystem.open({ports::VOLUME_ID_FILES, path});
     REQUIRE(source.has_value());
     const auto read = (*source)->read(0U, buffer);
     REQUIRE_FALSE(read.has_value());
@@ -136,7 +139,7 @@ TEST_CASE("BrowserFileSystem answers several threads at once") {
     threads.reserve(THREAD_COUNT);
     for (uint32_t thread = 0U; thread < THREAD_COUNT; ++thread) {
       threads.emplace_back([&fileSystem, &path, &bytes, &wrong, thread] {
-        const auto source = fileSystem.open(path);
+        const auto source = fileSystem.open({ports::VOLUME_ID_FILES, path});
         std::vector<std::byte> buffer(4096U);
         for (uint32_t read = 0U; read < READ_COUNT; ++read) {
           const size_t offset = ((thread * 7919U) + (read * 104729U)) %

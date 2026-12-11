@@ -38,7 +38,7 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
   // No title: the tab above says it.
   ui::SidePanel::header("", i_look, [&] {
     const float top = ImGui::GetCursorScreenPos().y;
-    if (i_state.canOpenFolders) {
+    if (ExplorerRows::canOpenFolders(i_state)) {
       if (ui::Button::draw({.id = "folder",
                             .icon = ui::ICON_FOLDER_OPEN,
                             .tooltip = "Open a folder"},
@@ -60,7 +60,7 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
     }
     ImGui::SameLine(0.0F, ui::SPACING_8);
     const char* saveWhy = "Save the ticked captures as one file, by name";
-    if (!i_save.available) {
+    if (!SaveUpdate::savesAny(i_save)) {
       saveWhy = "Saving is not available on this page";
     } else if (i_state.ticked.empty()) {
       saveWhy = "Tick past streaming data to save it as one file";
@@ -71,13 +71,12 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
     } else if (SaveUpdate::isBusy(i_save)) {
       saveWhy = "Saving\u2026";
     }
-    if (ui::Button::draw(
-            {.id = "save",
-             .icon = ui::ICON_SAVE,
-             .disabled = !i_save.available || !ExplorerRows::savable(i_state) ||
-                         SaveUpdate::isBusy(i_save),
-             .tooltip = saveWhy},
-            i_look)) {
+    if (ui::Button::draw({.id = "save",
+                          .icon = ui::ICON_SAVE,
+                          .disabled = !ExplorerRows::savable(i_state) ||
+                                      SaveUpdate::isBusy(i_save),
+                          .tooltip = saveWhy},
+                         i_look)) {
       i_dispatch.send(SaveTickedPressed{});
     }
 
@@ -161,22 +160,28 @@ void row(const ExplorerRow& i_row, const size_t i_index, const ui::Look& i_look,
        .closable = i_row.root && !i_row.permanent,
        .deletable = i_row.deletable},
       i_look);
+  const FolderRef folderRef{i_row.volume, i_row.path};
+  const ports::FileRef fileRef{i_row.volume, i_row.path};
   if (result.expandToggled || (folder && result.clicked)) {
-    i_dispatch.send(NodeToggled{i_row.path});
+    i_dispatch.send(FolderToggled{folderRef});
   } else if (result.toggled || (!folder && result.clicked)) {
-    i_dispatch.send(NodeTicked{i_row.path});
+    if (folder) {
+      i_dispatch.send(FolderTicked{folderRef});
+    } else {
+      i_dispatch.send(FileTicked{fileRef});
+    }
   }
   if (result.opened && !folder) {
-    i_dispatch.send(FileOpened{i_row.path});
+    i_dispatch.send(FileOpened{fileRef});
   }
   if (result.refreshed) {
-    i_dispatch.send(Refreshed{i_row.path});
+    i_dispatch.send(Refreshed{folderRef});
   }
   if (result.closed) {
-    i_dispatch.send(RootRemoved{i_row.path});
+    i_dispatch.send(RootRemoved{folderRef});
   }
   if (result.deleted) {
-    i_dispatch.send(CacheDeletePressed{i_row.path});
+    i_dispatch.send(CacheDeletePressed{folderRef});
   }
 }
 
@@ -188,10 +193,11 @@ void ExplorerPanel::draw(const ExplorerState& i_state, const SaveState& i_save,
   header(i_state, i_save, i_look, i_dispatch);
   problem(i_state, i_look, i_dispatch);
   if (i_state.roots.empty()) {
+    const bool canOpen = ExplorerRows::canOpenFolders(i_state);
     const bool open = ui::EmptyState::draw(
-        {.message = i_state.canOpenFolders ? "No folder open"
-                                           : "Folders cannot be browsed here",
-         .action = i_state.canOpenFolders ? "Open a folder" : ""},
+        {.message =
+             canOpen ? "No folder open" : "Folders cannot be browsed here",
+         .action = canOpen ? "Open a folder" : ""},
         i_look);
     if (open) {
       i_dispatch.send(FolderPressed{});
@@ -231,7 +237,7 @@ void captureQuestion(const ExplorerState& i_state, const ui::Look& i_look,
     return;
   }
   const CaptureDelete& asked = *i_state.deletingCaptures;
-  const size_t total = asked.paths.size();
+  const size_t total = asked.files.paths.size();
   ui::Text::draw({.text = std::format("Delete {} {} ({})?", total,
                                       total == 1U ? "capture" : "captures",
                                       Format::size(asked.bytes)),
@@ -240,13 +246,13 @@ void captureQuestion(const ExplorerState& i_state, const ui::Look& i_look,
   std::string names;
   for (size_t index = 0U; index < std::min(total, NAMES_SHOWN); ++index) {
     names += names.empty() ? "" : ", ";
-    names += Format::fileName(asked.paths[index]);
+    names += Format::fileName(asked.files.paths[index]);
   }
   if (total > NAMES_SHOWN) {
     names += std::format(", and {} more", total - NAMES_SHOWN);
   }
   ui::Text::draw({.text = names, .monospace = true, .wrap = true}, i_look);
-  if (std::ranges::any_of(asked.paths,
+  if (std::ranges::any_of(asked.files.paths,
                           [&](const std::filesystem::path& i_path) {
                             return i_state.viewed.contains(i_path);
                           })) {
@@ -295,7 +301,7 @@ void ExplorerPanel::drawDialogs(const ExplorerState& i_state,
     ui::Dialog::end();
     return;
   }
-  ui::Text::draw({.text = base::PathText::utf8(i_state.deleting->path),
+  ui::Text::draw({.text = base::PathText::utf8(i_state.deleting->folder.path),
                   .monospace = true,
                   .wrap = true},
                  i_look);

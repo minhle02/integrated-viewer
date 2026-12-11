@@ -44,7 +44,7 @@ struct FileCheck {
 class CacheCheck {
  public:
   static FileCheck run(ports::FileSystem& i_files, ports::CacheStore& i_caches,
-                       const std::filesystem::path& i_path);
+                       const ports::FileRef& i_file);
 
   // 16 hex digits, a hash of a file system's identity: a safe folder name,
   // whatever the identity holds.

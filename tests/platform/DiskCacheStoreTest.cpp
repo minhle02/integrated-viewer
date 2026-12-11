@@ -73,7 +73,8 @@ TEST_CASE("DiskCacheStore: the folder is beside the source, by identity") {
   const Folder folder;
   DiskCacheStore store;
 
-  const auto cache = store.open(folder.source(), "abc123");
+  const auto cache =
+      store.open({ports::VOLUME_ID_FILES, folder.source()}, "abc123");
 
   REQUIRE(cache != nullptr);
   CHECK(DiskCacheStore::cachesOf(folder.source()) ==
@@ -85,7 +86,8 @@ TEST_CASE("DiskCacheStore: the folder is beside the source, by identity") {
 TEST_CASE("DiskCacheStore: files are appended to, and cut to what is kept") {
   const Folder folder;
   DiskCacheStore store;
-  const auto cache = store.open(folder.source(), "abc123");
+  const auto cache =
+      store.open({ports::VOLUME_ID_FILES, folder.source()}, "abc123");
   REQUIRE(cache != nullptr);
   CHECK(contentOf(*cache, ports::CACHE_FILE_JOURNAL).empty());
 
@@ -118,7 +120,7 @@ TEST_CASE("DiskCacheStore: a source named in Korean has a cache") {
   std::ofstream(source) << "11-29 09:21:04.101  1277  1356 D MNLD    : a\n";
   DiskCacheStore store;
 
-  const auto cache = store.open(source, "abc123");
+  const auto cache = store.open({ports::VOLUME_ID_FILES, source}, "abc123");
 
   REQUIRE(cache != nullptr);
   CHECK(cache->tryLock() != nullptr);
@@ -135,8 +137,10 @@ TEST_CASE("DiskCacheStore: a source named in Korean has a cache") {
 TEST_CASE("DiskCacheStore: one writer lock at a time, also in one process") {
   const Folder folder;
   DiskCacheStore store;
-  const auto cache = store.open(folder.source(), "abc123");
-  const auto again = store.open(folder.source(), "abc123");
+  const auto cache =
+      store.open({ports::VOLUME_ID_FILES, folder.source()}, "abc123");
+  const auto again =
+      store.open({ports::VOLUME_ID_FILES, folder.source()}, "abc123");
   REQUIRE(cache != nullptr);
   REQUIRE(again != nullptr);
 
@@ -159,14 +163,16 @@ TEST_CASE("DiskCacheStore: a folder that cannot be written gives no cache") {
 
   // Root may write anywhere, so this says nothing when run as root.
   if (::geteuid() != 0) {
-    CHECK(store.open(folder.source(), "abc123") == nullptr);
+    CHECK(store.open({ports::VOLUME_ID_FILES, folder.source()}, "abc123") ==
+          nullptr);
   }
 }
 
 TEST_CASE("DiskCacheStore: the lock of a process that dies is let go") {
   const Folder folder;
   DiskCacheStore store;
-  const auto cache = store.open(folder.source(), "abc123");
+  const auto cache =
+      store.open({ports::VOLUME_ID_FILES, folder.source()}, "abc123");
   REQUIRE(cache != nullptr);
 
   int ready[2] = {-1, -1};
@@ -201,16 +207,18 @@ TEST_CASE(
     "DiskCacheStore: caches of other identities are removed, unless held") {
   const Folder folder;
   DiskCacheStore store;
-  const auto old = store.open(folder.source(), "old");
-  const auto held = store.open(folder.source(), "held");
-  const auto current = store.open(folder.source(), "new");
+  const auto old = store.open({ports::VOLUME_ID_FILES, folder.source()}, "old");
+  const auto held =
+      store.open({ports::VOLUME_ID_FILES, folder.source()}, "held");
+  const auto current =
+      store.open({ports::VOLUME_ID_FILES, folder.source()}, "new");
   REQUIRE(old != nullptr);
   REQUIRE(held != nullptr);
   REQUIRE(current != nullptr);
   const auto lock = held->tryLock();
   REQUIRE(lock != nullptr);
 
-  store.removeOthers(folder.source(), "new");
+  store.removeOthers({ports::VOLUME_ID_FILES, folder.source()}, "new");
 
   const std::filesystem::path caches =
       DiskCacheStore::cachesOf(folder.source());

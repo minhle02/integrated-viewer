@@ -13,7 +13,13 @@ sys.path.insert(0, os.environ["IV_PY_PACKAGE"])
 import flatbuffers  # noqa: E402
 
 import ivlogcat  # noqa: E402
-from iv.logcat.wire.fb import FetchRows, Message, OpenFiles, RequestBody  # noqa: E402
+from iv.logcat.wire.fb import (  # noqa: E402
+    FetchRows,
+    FileRef,
+    Message,
+    OpenFiles,
+    RequestBody,
+)
 
 wire = ivlogcat.wire
 
@@ -35,19 +41,28 @@ def message(builder, request_type, request):
     Message.Start(builder)
     Message.AddBodyType(builder, wire.Body.RequestBody)
     Message.AddBody(builder, body)
-    builder.Finish(Message.End(builder), file_identifier=b"IVLC")
+    builder.Finish(Message.End(builder), file_identifier=b"IVLD")
     return bytes(builder.Output())
+
+
+def file_ref(builder, name):
+    """One file of the host."""
+    path = builder.CreateString(name)
+    FileRef.Start(builder)
+    FileRef.AddVolume(builder, wire.VolumeId.Host)
+    FileRef.AddPath(builder, path)
+    return FileRef.End(builder)
 
 
 def open_files(names):
     builder = flatbuffers.Builder(256)
-    paths = [builder.CreateString(name) for name in names]
-    OpenFiles.StartPathsVector(builder, len(paths))
-    for path in reversed(paths):
-        builder.PrependUOffsetTRelative(path)
+    files = [file_ref(builder, name) for name in names]
+    OpenFiles.StartFilesVector(builder, len(files))
+    for each in reversed(files):
+        builder.PrependUOffsetTRelative(each)
     vector = builder.EndVector()
     OpenFiles.Start(builder)
-    OpenFiles.AddPaths(builder, vector)
+    OpenFiles.AddFiles(builder, vector)
     return message(builder, wire.Request.OpenFiles, OpenFiles.End(builder))
 
 

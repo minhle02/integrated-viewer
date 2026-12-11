@@ -3,13 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <filesystem>
 #include <memory>
 #include <span>
 #include <string_view>
 
 #include "iv/base/Error.h"
 #include "iv/ports/ByteSource.h"
+#include "iv/ports/FileRef.h"
 
 namespace iv::ports {
 
@@ -68,12 +68,13 @@ class CacheStore {
   // The folder of the source's cache of this identity, made if there is none.
   // Nothing where caches cannot be kept, such as a folder that cannot be
   // written: the source is then read as text, which is no error.
-  virtual std::unique_ptr<CacheFolder> open(
-      const std::filesystem::path& i_source, std::string_view i_identity) = 0;
+  virtual std::unique_ptr<CacheFolder> open(const FileRef& i_source,
+                                            std::string_view i_identity) = 0;
 
   // Removes the source's caches of other identities: those of the file before
-  // it changed. One whose writer lock is held is left.
-  virtual void removeOthers(const std::filesystem::path& i_source,
+  // it changed. One whose writer lock is held is left. A store that cannot tell
+  // them from another file's caches leaves them all.
+  virtual void removeOthers(const FileRef& i_source,
                             std::string_view i_identity) = 0;
 };
 

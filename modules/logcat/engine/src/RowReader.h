@@ -37,10 +37,9 @@ struct RowBatch {
 // thread at a time may use it.
 class RowReader {
  public:
-  // i_paths are those the rows were loaded from. i_files must outlive the
+  // i_refs are those the rows were loaded from. i_files must outlive the
   // reader.
-  RowReader(ports::FileSystem& i_files,
-            std::vector<std::filesystem::path> i_paths,
+  RowReader(ports::FileSystem& i_files, std::vector<ports::FileRef> i_refs,
             std::shared_ptr<const CacheFolders> i_caches = nullptr);
 
   // Reads the rows at i_locations, which must be in row order. Their line
@@ -61,7 +60,7 @@ class RowReader {
       const FilteredBlock& i_block);
 
   ports::FileSystem& m_files;
-  std::vector<std::filesystem::path> m_paths;
+  std::vector<ports::FileRef> m_refs;
   std::shared_ptr<const CacheFolders> m_caches;
   BlockCodec m_codec;
   std::vector<Decoded> m_decoded;  // the newest last

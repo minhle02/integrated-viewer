@@ -1,13 +1,13 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <variant>
 #include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Event.h"
+#include "iv/ports/FileRef.h"
 
 namespace iv::logcat {
 
@@ -38,10 +38,10 @@ struct FilesCheck {
 
 // What is open, and how its load is going.
 struct FilesState {
-  std::vector<std::filesystem::path> open;  // in the order the engine was given
+  std::vector<ports::FileRef> open;  // in the order the engine was given
   // Files being put in order, not opened yet. What is open stays as it is, and
   // goes on loading, until they are.
-  std::optional<std::vector<std::filesystem::path>> ordering;
+  std::optional<std::vector<ports::FileRef>> ordering;
   FilesPhase phase;
   // While loading, until the check of the caches is over.
   std::optional<FilesCheck> checking;

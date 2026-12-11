@@ -31,7 +31,7 @@ class CheckTask final : public RunTask {
   // i_files and i_caches must outlive the task.
   CheckTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
             ports::FileSystem& i_files, ports::CacheStore& i_caches,
-            std::filesystem::path i_path, const uint32_t i_fileIndex);
+            ports::FileRef i_file, const uint32_t i_fileIndex);
 
   ports::TaskPriority priority() const override;
 
@@ -40,7 +40,7 @@ class CheckTask final : public RunTask {
 
   ports::FileSystem& m_files;
   ports::CacheStore& m_caches;
-  std::filesystem::path m_path;
+  ports::FileRef m_ref;
   uint32_t m_fileIndex;
 };
 

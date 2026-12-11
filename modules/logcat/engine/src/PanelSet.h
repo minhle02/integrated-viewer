@@ -30,11 +30,11 @@ struct PanelOutlook {
 // its layers, in order, and serves fetches from the rows it has.
 class PanelSet {
  public:
-  // The panels start with no rows. i_context, i_blocks, i_files, i_paths and
+  // The panels start with no rows. i_context, i_blocks, i_files, i_refs and
   // i_workers must outlive this object.
   PanelSet(RunContext& i_context, const BlockList& i_blocks,
            ports::FileSystem& i_files,
-           const std::vector<std::filesystem::path>& i_paths,
+           const std::vector<ports::FileRef>& i_refs,
            std::shared_ptr<const CacheFolders> i_folders,
            ports::Executor& i_workers);
   PanelSet(const PanelSet&) = delete;
@@ -101,7 +101,7 @@ class PanelSet {
   RunContext& m_context;
   const BlockList& m_blocks;
   ports::FileSystem& m_files;
-  const std::vector<std::filesystem::path>& m_paths;
+  const std::vector<ports::FileRef>& m_refs;
   std::shared_ptr<const CacheFolders> m_folders;
   ports::Executor& m_workers;
   std::vector<PanelState> m_panels;  // one per Panel

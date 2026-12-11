@@ -28,6 +28,7 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/DiskTempFileStore.h"
+#include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 
@@ -158,11 +159,14 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   const DeviceLog log = makeDeviceLog();
   platform::StdFileSystem files;
   platform::DiskTempFileStore store(folder.path(), "logcat");
+  platform::RoutedFileSystem routed;
+  routed.route(ports::VOLUME_ID_FILES, files);
+  routed.route(ports::VOLUME_ID_CAPTURES, store);
   ReplayService devices(log.content);
   platform::ThreadPool pool(4U);
   std::counting_semaphore<> wake(0);
   auto engine =
-      bridge::LocalBridge::connect(Ports{files, pool, &devices, &store},
+      bridge::LocalBridge::connect(Ports{routed, pool, &devices, &store},
                                    SETTINGS, [&wake] { wake.release(); });
 
   REQUIRE(engine->post(StartStream{"abc"}).has_value());

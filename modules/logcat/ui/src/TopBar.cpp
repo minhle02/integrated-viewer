@@ -225,25 +225,29 @@ void searchKey(TopBarMemory& o_memory) {
 void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
                 const TopBarOutput& i_output) {
   const StreamState& stream = i_input.stream;
-  const bool streaming = StreamUpdate::isActive(stream) && !stream.file.empty();
+  const bool streaming =
+      StreamUpdate::isActive(stream) && !stream.file.path.empty();
   const bool busy = SaveUpdate::isBusy(i_input.save);
+  const bool saves =
+      SaveUpdate::kindOf(i_input.save, ports::VOLUME_ID_CAPTURES) !=
+      SAVE_KIND_NONE;
   const char* why = "Save the log of this stream to a file";
-  if (!i_input.save.available) {
+  if (!saves) {
     why = "Saving is not available on this page";
   } else if (!streaming) {
     why = "Saving is possible while a stream is running";
   } else if (busy) {
     why = "Saving\u2026";
   }
-  if (ui::Button::draw(
-          {.id = "save",
-           .icon = ui::ICON_SAVE,
-           .label = "Save",
-           .disabled = !i_input.save.available || !streaming || busy,
-           .tooltip = why,
-           .width = FILE_BUTTON_WIDTH},
-          i_look)) {
-    i_output.save.send(SavePressed{{stream.file}});
+  if (ui::Button::draw({.id = "save",
+                        .icon = ui::ICON_SAVE,
+                        .label = "Save",
+                        .disabled = !saves || !streaming || busy,
+                        .tooltip = why,
+                        .width = FILE_BUTTON_WIDTH},
+                       i_look)) {
+    i_output.save.send(
+        SavePressed{VolumeFiles{stream.file.volume, {stream.file.path}}});
   }
 }
 
