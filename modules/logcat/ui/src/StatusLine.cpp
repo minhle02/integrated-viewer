@@ -110,7 +110,8 @@ void saved(const SaveState& i_save, const ui::Look& i_look) {
              : std::format("Saved {} to {}", Format::size(done->bytes),
                            Format::fileName(done->destination)),
          i_look);
-  } else if (const auto* const failed = std::get_if<SaveFailed>(&i_save.phase)) {
+  } else if (const auto* const failed =
+                 std::get_if<SaveFailed>(&i_save.phase)) {
     item(std::format("Not saved: {}", failed->error.message), i_look, true);
   }
 }
