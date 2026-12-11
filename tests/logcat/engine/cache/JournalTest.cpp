@@ -16,7 +16,7 @@ BlockRecord recordOf(const uint64_t i_number) {
   record.sourceOffset = i_number * 20'000U;
   record.sourceBytes = 20'000U;
   record.lineCount = 150U + static_cast<uint32_t>(i_number);
-  record.levels = 0x1EU;
+  record.summary.levels = 0x1EU;
   record.firstMs = 1000;
   record.lastMs = -1;
   record.tagBloom = 0xF0F0U;

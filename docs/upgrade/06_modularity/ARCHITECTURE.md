@@ -21,7 +21,7 @@ VSCode extension draws the UI while the C++ app decides it.
 | 1 | Engine: `Run` | One class, 51 fields: loading, caches, the capture's tail, rechecks, panels and fetches. 15 `on(...)` handlers | `Run` only wires `FileCaches` (one `FileCache` per file), `LoadPipeline`, `BlockList`, `Recheck` and `PanelSet` | One reason to change per class. Each part can be read and tested alone |
 | 2 | Engine: cache or not | `useCache` and `m_usesCaches` branch the load into two paths | No cache is the `Text` state of each file, which a file with no store starts in | One path to read, trace and test |
 | 3 | Engine: a file's cache state | Flags: `writes`, and `writer == nullptr` meaning "a write is under way" | An explicit `std::variant<Unchecked, Sealed, Idle, Writing, Following, Text>` | The states and their transitions are in the types, not in a moved-from pointer |
-| 4 | Filter rules | `FilterEvaluator` in core, and `BlockProcessor::excludeByLevels` in the engine, called from 3 places | Core's `FilterEvaluator::mayPass(BlockSummary)`. The codec only makes the summary | One owner of which lines pass. The cache format does not know what the filters need |
+| 4 | Filter rules | `FilterEvaluator` in core, and `BlockProcessor::excludeByLevels` in the engine, called from 3 places | Core's static `FilterEvaluator::mayPass(filters, BlockSummary)`. The codec only makes the summary | One owner of which lines pass. The cache format does not know what the filters need |
 | 5 | Devices | `Session` owns `DeviceFeed` and the ingest thread. `RetryDevices`, `DeviceList` and `StartStream` are engine messages | A device service beside the engine writes the capture. The engine opens it as a growing file | The log engine only queries logs. A host that has no devices gives none |
 | 6 | File references | A bare `std::filesystem::path`, whose meaning depends on its prefix: the capture folder, the host's folder, `/download/`. Routed in 4 places | `FileRef{volume, path}`. One registry of volumes routes it | One routing point, and no prefix checks |
 | 7 | Explorer roots | `roots`, plus `pastStreaming` and `hostFiles` handled apart in `ExplorerUpdate` and `ExplorerRows` | A list of volumes, each with capabilities: list, open, delete, save, permanent, label | The explorer treats every root one way. A new kind of root adds no branch |
@@ -211,7 +211,7 @@ flowchart TB
 ### 3.1 Inside the engine, then
 
 Step 1 built this: see [01_run_split/DESIGN.md](01_run_split/DESIGN.md).
-`mayPass` is step 3.
+Step 3 added `mayPass`: see [03_may_pass/DESIGN.md](03_may_pass/DESIGN.md).
 
 ```mermaid
 flowchart LR

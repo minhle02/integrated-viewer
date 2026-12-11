@@ -36,12 +36,10 @@ void Recheck::next(const std::shared_ptr<Run>& i_owner) {
       ++m_next;
       continue;
     }
-    LayerRules rules = BlockProcessor::rulesOf(layers, m_next);
-    if (block->packed) {
-      // The levels of a block of the cache are in its record: a layer that
-      // none of its lines can pass, by them, needs no read of the block.
-      BlockProcessor::excludeByLevels(layers, *block->packed, rules);
-    }
+    // A layer that no line of a block of the cache may pass, by its summary,
+    // needs no read of the block.
+    LayerRules rules = BlockProcessor::rulesOf(
+        layers, m_next, LayeredBlocks::summaryOf(*block));
     if (block->position.fileIndex == m_failedFile) {
       setUnread(m_next, *block, layers);
     } else if (!BlockProcessor::needsBytes(*block, from, rules)) {
@@ -145,7 +143,7 @@ void Recheck::setBlock(const size_t i_index,
 void Recheck::setUnread(const size_t i_index, const LayeredBlock& i_block,
                         const LayerSet& i_layers) {
   const Layer from = LayeredBlocks::firstStale(i_block, i_layers);
-  LayerRules rules = BlockProcessor::rulesOf(i_layers, i_index);
+  LayerRules rules = BlockProcessor::rulesOf(i_layers, i_index, nullptr);
   for (uint8_t layer = from; layer < LAYER_MAX; ++layer) {
     rules[layer].covers = false;
   }

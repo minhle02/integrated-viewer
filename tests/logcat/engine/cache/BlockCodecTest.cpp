@@ -123,10 +123,11 @@ TEST_CASE("BlockCodec: the record sums the block up") {
   CHECK(record.date == "12-06");
   CHECK(record.firstMs == 198'043);
   CHECK(record.lastMs == 86'399'999);
-  CHECK(record.levels == ((1U << LOG_LEVEL_UNKNOWN) |
-                          (1U << LOG_LEVEL_VERBOSE) | (1U << LOG_LEVEL_DEBUG) |
-                          (1U << LOG_LEVEL_INFO) | (1U << LOG_LEVEL_WARNING) |
-                          (1U << LOG_LEVEL_ERROR) | (1U << LOG_LEVEL_FATAL)));
+  CHECK(record.summary.levels ==
+        ((1U << LOG_LEVEL_UNKNOWN) | (1U << LOG_LEVEL_VERBOSE) |
+         (1U << LOG_LEVEL_DEBUG) | (1U << LOG_LEVEL_INFO) |
+         (1U << LOG_LEVEL_WARNING) | (1U << LOG_LEVEL_ERROR) |
+         (1U << LOG_LEVEL_FATAL)));
   CHECK(record.tagBloom != 0U);
 }
 

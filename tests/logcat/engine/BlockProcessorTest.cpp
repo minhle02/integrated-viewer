@@ -258,7 +258,7 @@ TEST_CASE("BlockProcessor evaluates only the layers asked for") {
       filterOf(0U, FILTER_KIND_POSITIVE, lineIs("Audio"))};
   ++next.versions[LAYER_SEARCH];
   ReadBuffer buffer;
-  LayerRules rules = BlockProcessor::rulesOf(next, 0U);
+  LayerRules rules = BlockProcessor::rulesOf(next, 0U, nullptr);
   REQUIRE(
       BlockProcessor::compile(next, LAYER_SEARCH, buffer, rules).has_value());
   const auto bytes = std::as_bytes(std::span(SEARCHED_TEXT));
@@ -286,7 +286,7 @@ TEST_CASE("BlockProcessor needs no bytes when nothing is left to evaluate") {
   next.filters[LAYER_QUICK] = {
       filterOf(0U, FILTER_KIND_POSITIVE, messageIs("lost"))};
   ++next.versions[LAYER_QUICK];
-  const LayerRules rules = BlockProcessor::rulesOf(next, 0U);
+  const LayerRules rules = BlockProcessor::rulesOf(next, 0U, nullptr);
   CHECK_FALSE(BlockProcessor::needsBytes(hidden, LAYER_QUICK, rules));
   const LayeredBlock after = BlockProcessor::evaluate(
       hidden, std::span<const std::byte>{}, LAYER_QUICK, rules, next.versions);
@@ -298,15 +298,36 @@ TEST_CASE("BlockProcessor needs no bytes when nothing is left to evaluate") {
   const LayeredBlock shown =
       layeredBlockOf(BlockPosition{}, SEARCHED_TEXT, LayerSet{});
   CHECK_FALSE(BlockProcessor::needsBytes(
-      shown, LAYER_QUICK, BlockProcessor::rulesOf(LayerSet{}, 0U)));
+      shown, LAYER_QUICK, BlockProcessor::rulesOf(LayerSet{}, 0U, nullptr)));
   LayerSet limited;
   limited.filters[LAYER_SEARCH] = {
       filterOf(0U, FILTER_KIND_POSITIVE, lineIs("lost"))};
   limited.limits[LAYER_SEARCH] = 2U;
-  CHECK(BlockProcessor::needsBytes(shown, LAYER_SEARCH,
-                                   BlockProcessor::rulesOf(limited, 1U)));
-  CHECK_FALSE(BlockProcessor::needsBytes(shown, LAYER_SEARCH,
-                                         BlockProcessor::rulesOf(limited, 2U)));
+  CHECK(BlockProcessor::needsBytes(
+      shown, LAYER_SEARCH, BlockProcessor::rulesOf(limited, 1U, nullptr)));
+  CHECK_FALSE(BlockProcessor::needsBytes(
+      shown, LAYER_SEARCH, BlockProcessor::rulesOf(limited, 2U, nullptr)));
+}
+
+TEST_CASE("BlockProcessor: a layer covers no block its summary rules out") {
+  Predicate errors;
+  errors.levels = static_cast<LevelMask>(1U << LOG_LEVEL_ERROR);
+  LayerSet layers;
+  layers.filters[LAYER_QUICK] = {filterOf(0U, FILTER_KIND_POSITIVE, errors)};
+  const BlockSummary debugOnly{static_cast<LevelMask>(1U << LOG_LEVEL_DEBUG)};
+
+  // Without a summary only the limit says.
+  CHECK(BlockProcessor::rulesOf(layers, 0U, nullptr)[LAYER_QUICK].covers);
+  const LayerRules rules = BlockProcessor::rulesOf(layers, 0U, &debugOnly);
+  CHECK_FALSE(rules[LAYER_QUICK].covers);
+  CHECK(rules[LAYER_FILTERS].covers);
+
+  // A summary does not widen a limit.
+  const BlockSummary withErrors{errors.levels};
+  CHECK(BlockProcessor::rulesOf(layers, 1U, &withErrors)[LAYER_QUICK].covers);
+  layers.limits[LAYER_QUICK] = 1U;
+  CHECK_FALSE(
+      BlockProcessor::rulesOf(layers, 1U, &withErrors)[LAYER_QUICK].covers);
 }
 
 TEST_CASE("BlockProcessor evaluates no line of a block after a layer's limit") {

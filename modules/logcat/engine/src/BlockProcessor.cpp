@@ -121,39 +121,15 @@ ColumnParts BlockProcessor::columnPartsFor(const LayerSet& i_layers,
   return parts;
 }
 
-bool BlockProcessor::passesNothingByLevels(
-    const std::span<const Filter> i_layer, const uint8_t i_blockLevels) {
-  bool anyPositive = false;
-  for (const Filter& filter : i_layer) {
-    if (!filter.enabled || filter.kind != FILTER_KIND_POSITIVE) {
-      continue;  // only a positive filter can let a line through
-    }
-    anyPositive = true;
-    // A filter on no level, or on one the block has, may match a line.
-    if (filter.when.levels == 0U ||
-        (filter.when.levels & i_blockLevels) != 0U) {
-      return false;
-    }
-  }
-  return anyPositive;
-}
-
-void BlockProcessor::excludeByLevels(const LayerSet& i_layers,
-                                     const BlockRecord& i_record,
-                                     LayerRules& io_rules) {
-  for (uint8_t layer = 0U; layer < LAYER_MAX; ++layer) {
-    if (passesNothingByLevels(i_layers.filters[layer], i_record.levels)) {
-      io_rules[layer].covers = false;
-    }
-  }
-}
-
 LayerRules BlockProcessor::rulesOf(const LayerSet& i_layers,
-                                   const uint64_t i_block) {
+                                   const uint64_t i_block,
+                                   const BlockSummary* const i_summary) {
   LayerRules rules;
   for (uint8_t layer = 0U; layer < LAYER_MAX; ++layer) {
     rules[layer].covers =
-        LayerSets::covers(i_layers, static_cast<Layer>(layer), i_block);
+        LayerSets::covers(i_layers, static_cast<Layer>(layer), i_block) &&
+        (i_summary == nullptr ||
+         FilterEvaluator::mayPass(i_layers.filters[layer], *i_summary));
     // Only filters that are on and not color ones can change what passes.
     rules[layer].isEmpty = std::ranges::none_of(
         i_layers.filters[layer], [](const Filter& i_filter) {

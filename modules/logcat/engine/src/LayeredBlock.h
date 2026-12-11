@@ -36,6 +36,9 @@ class LayeredBlocks {
   static Layer firstStale(const LayeredBlock& i_block,
                           const LayerSet& i_layers);
 
+  // The summary of a block of the cache, or null for one that has none.
+  static const BlockSummary* summaryOf(const LayeredBlock& i_block);
+
   // What a panel keeps of the block, if its top layer is i_top.
   static FilteredBlock filtered(const LayeredBlock& i_block, const Layer i_top);
 };

@@ -5,6 +5,8 @@
 #include <numeric>
 #include <string>
 
+#include "iv/logcat/core/BlockSummary.h"
+
 namespace iv::logcat {
 
 // The three frames of a cached block, in the order they are in the pack.
@@ -23,7 +25,7 @@ struct BlockRecord {
   uint64_t sourceOffset = 0U;  // where its first line starts in the source
   uint64_t sourceBytes = 0U;   // of its lines, with their line endings
   uint32_t lineCount = 0U;
-  uint8_t levels = 0U;  // a bit for each level its lines have
+  BlockSummary summary;  // what the filters may skip it by
   // The time of day of its first and last logcat lines, in ms, or -1 if it
   // has none or they are not written as HH:MM:SS.mmm.
   int32_t firstMs = -1;

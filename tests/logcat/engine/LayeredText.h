@@ -23,7 +23,7 @@ inline LayeredBlock layeredBlockOf(const BlockPosition& i_position,
                                    const uint64_t i_number = 0U) {
   const auto bytes = std::as_bytes(std::span(i_text));
   ReadBuffer buffer;
-  LayerRules rules = BlockProcessor::rulesOf(i_layers, i_number);
+  LayerRules rules = BlockProcessor::rulesOf(i_layers, i_number, nullptr);
   REQUIRE(BlockProcessor::compile(i_layers, LAYER_FILTERS, buffer, rules)
               .has_value());
   return BlockProcessor::evaluate(BlockProcessor::index(i_position, bytes),

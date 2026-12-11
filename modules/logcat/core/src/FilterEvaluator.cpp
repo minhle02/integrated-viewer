@@ -144,6 +144,23 @@ FilterEvaluator::FilterEvaluator(Matchers i_plainNegatives,
       m_plainPositives(std::move(i_plainPositives)),
       m_shown(std::move(i_shown)) {}
 
+bool FilterEvaluator::mayPass(const std::span<const Filter> i_layer,
+                              const BlockSummary& i_summary) {
+  bool anyPositive = false;
+  for (const Filter& filter : i_layer) {
+    if (!filter.enabled || filter.kind != FILTER_KIND_POSITIVE) {
+      continue;  // only a positive filter can let a line through
+    }
+    anyPositive = true;
+    // A filter on no level, or on one the block has, may match a line.
+    if (filter.when.levels == 0U ||
+        (filter.when.levels & i_summary.levels) != 0U) {
+      return true;
+    }
+  }
+  return !anyPositive;
+}
+
 bool FilterEvaluator::isVisible(const LogLine& i_line) {
   LineSearch search{i_line, m_shown, m_row};
   if (anyFound(m_plainNegatives, search) || anyMatches(m_negatives, search)) {
@@ -410,7 +427,7 @@ bool FilterEvaluator::columnVisible(
          anyMatches(m_positives);
 }
 
-bool FilterEvaluator::mayPass(const bool i_tables) const {
+bool FilterEvaluator::anyLinePossible(const bool i_tables) const {
   // A negative filter only hides lines: with no positive one, lines may pass.
   if (!m_hasPositives) {
     return true;
@@ -497,12 +514,12 @@ std::expected<void, base::Error> FilterEvaluator::evaluate(
   // The fields with a dictionary are asked once for each of its texts, which
   // is as much work as many lines: so first see whether the messages alone say
   // that no line can pass, and then whether the dictionaries do.
-  if (!mayPass(false)) {
+  if (!anyLinePossible(false)) {
     ++m_rejectedBlocks;
     return {};
   }
   buildTables(i_block);
-  if (!mayPass(true)) {
+  if (!anyLinePossible(true)) {
     ++m_rejectedBlocks;
     return {};
   }

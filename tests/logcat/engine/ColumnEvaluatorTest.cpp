@@ -376,7 +376,7 @@ TEST_CASE("BlockProcessor on columns: the bits of every layer are the same") {
     LayeredBlock start = BlockProcessor::index(BlockPosition{}, decoded.lines);
     ReadBuffer oracleBuffer;
     ReadBuffer testedBuffer;
-    LayerRules oracleRules = BlockProcessor::rulesOf(layers, 0U);
+    LayerRules oracleRules = BlockProcessor::rulesOf(layers, 0U, nullptr);
     LayerRules testedRules = oracleRules;
     REQUIRE(BlockProcessor::compile(layers, LAYER_FILTERS, oracleBuffer,
                                     oracleRules));
@@ -413,42 +413,6 @@ constexpr LevelMask bit(const LogLevel i_level) {
 
 }  // namespace
 
-TEST_CASE("BlockProcessor: a layer passes nothing by the levels of a block") {
-  constexpr uint8_t block = bit(LOG_LEVEL_DEBUG) | bit(LOG_LEVEL_UNKNOWN);
-  const auto nothing = [](const std::vector<Filter>& i_layer) {
-    return BlockProcessor::passesNothingByLevels(i_layer, block);
-  };
-
-  // Every positive filter is on levels the block has none of.
-  CHECK(nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR))}));
-  CHECK(
-      nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR)),
-               positiveOnLevels(bit(LOG_LEVEL_FATAL) | bit(LOG_LEVEL_INFO))}));
-  // One level the block has, a filter on no level, or none that is positive:
-  // some line may pass.
-  CHECK_FALSE(nothing({positiveOnLevels(bit(LOG_LEVEL_DEBUG))}));
-  CHECK_FALSE(nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR)),
-                       positiveOnLevels(bit(LOG_LEVEL_DEBUG))}));
-  CHECK_FALSE(nothing({positiveOnLevels(0U)}));
-  CHECK_FALSE(nothing({}));
-  // A line that is not logcat has the level unknown, which counts as a level.
-  CHECK_FALSE(nothing({positiveOnLevels(bit(LOG_LEVEL_UNKNOWN))}));
-
-  // Filters that are off, or colors, or negative, are not the ones that let
-  // lines through.
-  Filter off = positiveOnLevels(bit(LOG_LEVEL_DEBUG));
-  off.enabled = false;
-  Filter color = positiveOnLevels(bit(LOG_LEVEL_DEBUG));
-  color.kind = FILTER_KIND_COLOR;
-  Filter negative = positiveOnLevels(bit(LOG_LEVEL_DEBUG));
-  negative.kind = FILTER_KIND_NEGATIVE;
-  CHECK_FALSE(nothing({off}));
-  CHECK_FALSE(nothing({color, negative}));
-  // They do not make a positive one possible either.
-  CHECK(
-      nothing({positiveOnLevels(bit(LOG_LEVEL_ERROR)), off, color, negative}));
-}
-
 TEST_CASE("BlockProcessor: a block is not looked at for a level it lacks") {
   const uint32_t seed = GENERATE(range(0U, 30U));
   CAPTURE(seed);
@@ -459,7 +423,7 @@ TEST_CASE("BlockProcessor: a block is not looked at for a level it lacks") {
   const ColumnParts parts = ColumnParts::all();
   decode(decoded, text, &parts);
   const BlockRecord& record = decoded.encoded.record;
-  REQUIRE((record.levels & bit(LOG_LEVEL_ERROR)) == 0U);
+  REQUIRE((record.summary.levels & bit(LOG_LEVEL_ERROR)) == 0U);
 
   LayerSet layers;
   layers.versions = {1U, 1U, 1U};
@@ -478,12 +442,11 @@ TEST_CASE("BlockProcessor: a block is not looked at for a level it lacks") {
       BlockProcessor::index(BlockPosition{}, decoded.lines);
   ReadBuffer oracleBuffer;
   ReadBuffer testedBuffer;
-  LayerRules oracleRules = BlockProcessor::rulesOf(layers, 0U);
-  LayerRules testedRules = oracleRules;
+  LayerRules oracleRules = BlockProcessor::rulesOf(layers, 0U, nullptr);
+  LayerRules testedRules = BlockProcessor::rulesOf(layers, 0U, &record.summary);
   REQUIRE(BlockProcessor::compile(layers, LAYER_FILTERS, oracleBuffer,
                                   oracleRules));
-  BlockProcessor::excludeByLevels(layers, record, testedRules);
-  const bool excluded = (wanted & record.levels) == 0U;
+  const bool excluded = (wanted & record.summary.levels) == 0U;
   CHECK(testedRules[LAYER_QUICK].covers == !excluded);
   REQUIRE(BlockProcessor::compile(layers, LAYER_FILTERS, testedBuffer,
                                   testedRules));

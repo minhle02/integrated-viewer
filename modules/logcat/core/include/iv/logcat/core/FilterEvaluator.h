@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/core/BlockSummary.h"
 #include "iv/logcat/core/ColumnSource.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/LogLine.h"
@@ -43,6 +44,14 @@ class FilterEvaluator {
   // match. No filters let every line through.
   static std::expected<FilterEvaluator, FilterError> create(
       std::span<const Filter> i_layer);
+
+  // Whether the layer may let some line of such a block through. False means
+  // that none can pass, so the block need not be read for it: the layer has
+  // positive filters that are on, and each is on levels the block has no line
+  // of. It needs no compiled pattern, so it is asked of the filters as they
+  // are.
+  static bool mayPass(std::span<const Filter> i_layer,
+                      const BlockSummary& i_summary);
 
   // Whether the layer lets the line through.
   bool isVisible(const LogLine& i_line);
@@ -144,7 +153,7 @@ class FilterEvaluator {
   // Whether the positive filters may match some line of the block: false means
   // none can, and no line passes. With i_tables false the fields that have a
   // dictionary are taken to be possible, as their tables are not made yet.
-  bool mayPass(bool i_tables) const;
+  bool anyLinePossible(bool i_tables) const;
   bool columnVisible(
       ColumnSearch& o_search,
       const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);

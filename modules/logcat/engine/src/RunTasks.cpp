@@ -80,7 +80,8 @@ ports::TaskPriority BuildTask::priority() const {
 
 WorkerResult BuildTask::work() {
   ReadBuffer& buffer = m_unit.buffer;
-  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_index);
+  // The block is read whether a layer may let it through or not.
+  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_index, nullptr);
   const auto compiled =
       BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
   if (!compiled) {
@@ -135,10 +136,9 @@ ports::TaskPriority DecodeTask::priority() const {
 WorkerResult DecodeTask::work() {
   ReadBuffer& buffer = m_unit.buffer;
   const BlockRecord& record = *m_unit.packed;
-  LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_index);
-  // A layer that no line of the block can pass, by its levels, is not
-  // compiled nor evaluated.
-  BlockProcessor::excludeByLevels(*m_layers, record, rules);
+  // A layer that no line of the block may pass is not compiled nor evaluated.
+  LayerRules rules =
+      BlockProcessor::rulesOf(*m_layers, m_index, &record.summary);
   const auto compiled =
       BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
   if (!compiled) {
@@ -252,10 +252,8 @@ WorkerResult RecheckTask::work() {
   const LayeredBlock& block = *m_read.block;
   ReadBuffer& buffer = m_read.buffer;
   const Layer from = LayeredBlocks::firstStale(block, layers);
-  LayerRules rules = BlockProcessor::rulesOf(layers, m_read.index);
-  if (block.packed) {
-    BlockProcessor::excludeByLevels(layers, *block.packed, rules);
-  }
+  LayerRules rules = BlockProcessor::rulesOf(layers, m_read.index,
+                                             LayeredBlocks::summaryOf(block));
   const auto compiled = BlockProcessor::compile(layers, from, buffer, rules);
   if (!compiled) {
     return RecheckFailed{owner(), compiled.error().error};

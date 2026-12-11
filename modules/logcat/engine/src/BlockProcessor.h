@@ -21,7 +21,8 @@ namespace iv::logcat {
 
 // How one layer treats the lines of one block.
 struct LayerRule {
-  // False if the block is after the layer's limit: every line fails.
+  // False if every line fails: the block is after the layer's limit, or its
+  // summary says that none of its lines may pass.
   bool covers = true;
   bool isEmpty = true;  // the layer lets every line through
   // For a layer that is not empty: the compiled filters, which must be set
@@ -66,22 +67,13 @@ class BlockProcessor {
   static ColumnParts columnPartsFor(const LayerSet& i_layers,
                                     const Layer i_from);
 
-  // Whether a layer lets no line of a block through, by the levels the block
-  // has alone: it has positive filters that are on, and each is on levels the
-  // block has no line of. i_blockLevels has a bit for each level it has, as a
-  // BlockRecord does.
-  static bool passesNothingByLevels(const std::span<const Filter> i_layer,
-                                    const uint8_t i_blockLevels);
-
-  // Makes the layers of a block of the cache that pass nothing by its levels
-  // not cover it, so that its lines are not looked at, nor read again.
-  static void excludeByLevels(const LayerSet& i_layers,
-                              const BlockRecord& i_record,
-                              LayerRules& io_rules);
-
   // What each layer does with the block of this number, from 0 in its load.
+  // A layer does not cover a block whose lines it cannot let through, by what
+  // i_summary says of them, so that they are not looked at, nor read again.
+  // i_summary is null for a block that has none, such as one from text.
   // Evaluators are not set.
-  static LayerRules rulesOf(const LayerSet& i_layers, const uint64_t i_block);
+  static LayerRules rulesOf(const LayerSet& i_layers, const uint64_t i_block,
+                            const BlockSummary* const i_summary);
 
   // Compiles the filters of the layers from i_from up into o_buffer, unless it
   // has them already, and sets the evaluators of o_rules. A failure names the

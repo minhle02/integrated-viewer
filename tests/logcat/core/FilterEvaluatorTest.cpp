@@ -495,5 +495,75 @@ TEST_CASE("Filters: random layers agree with the plain reading of the rules") {
   }
 }
 
+TEST_CASE("Filters: a layer may pass nothing of a block, by its levels") {
+  const auto levelBit = [](const LogLevel i_level) {
+    return static_cast<LevelMask>(1U << i_level);
+  };
+  const auto on = [](const LevelMask i_levels) {
+    Predicate when;
+    when.levels = i_levels;
+    return when;
+  };
+  const BlockSummary block{static_cast<LevelMask>(levelBit(LOG_LEVEL_DEBUG) |
+                                                  levelBit(LOG_LEVEL_UNKNOWN))};
+  const auto mayPass = [&block](const std::vector<Filter>& i_layer) {
+    return FilterEvaluator::mayPass(i_layer, block);
+  };
+  const Filter errors = positive(1U, on(levelBit(LOG_LEVEL_ERROR)));
+  const Filter debugs = positive(2U, on(levelBit(LOG_LEVEL_DEBUG)));
+
+  // Every positive filter is on levels the block has none of.
+  CHECK_FALSE(mayPass({errors}));
+  CHECK_FALSE(mayPass({errors, positive(3U, on(levelBit(LOG_LEVEL_FATAL) |
+                                               levelBit(LOG_LEVEL_INFO)))}));
+  // One level the block has, a filter on no level, or none that is positive:
+  // some line may pass.
+  CHECK(mayPass({debugs}));
+  CHECK(mayPass({errors, debugs}));
+  CHECK(mayPass({positive(1U, on(0U))}));
+  CHECK(mayPass({}));
+  // A line that is not logcat has the level unknown, which counts as a level.
+  CHECK(mayPass({positive(1U, on(levelBit(LOG_LEVEL_UNKNOWN)))}));
+
+  // Filters that are off, or colors, or negative, are not the ones that let
+  // lines through.
+  Filter off = debugs;
+  off.enabled = false;
+  const Filter marks = color(4U, on(levelBit(LOG_LEVEL_DEBUG)));
+  const Filter hides = negative(5U, on(levelBit(LOG_LEVEL_DEBUG)));
+  CHECK(mayPass({off}));
+  CHECK(mayPass({marks, hides}));
+  // They do not make a positive one possible either.
+  CHECK_FALSE(mayPass({errors, off, marks, hides}));
+}
+
+TEST_CASE("Filters: no line of a block that may not pass is shown") {
+  uint32_t ruledOut = 0U;
+  for (uint32_t seed = 0U; seed < 1000U; ++seed) {
+    CAPTURE(seed);
+    Random random(seed);
+    const std::vector<Filter> layer =
+        seed % 2U == 0U ? random.filters() : random.single();
+    FilterEvaluator evaluator = evaluatorOf(layer);
+    // Few lines, so that a block often lacks the levels asked for.
+    BlockSummary summary;
+    bool shown = false;
+    for (uint32_t index = 0U; index < 3U; ++index) {
+      const std::string tag = random.word();
+      const std::string message = random.word();
+      const auto level = static_cast<LogLevel>(1U + random.number(7U));
+      const LogLine line =
+          lineOf(tag, message, level, random.id(), random.id(), message);
+      summary.levels = static_cast<LevelMask>(summary.levels | (1U << level));
+      shown = evaluator.isVisible(line) || shown;
+    }
+    const bool may = FilterEvaluator::mayPass(layer, summary);
+    ruledOut += may ? 0U : 1U;
+    CHECK((may || !shown));
+  }
+  // Or the check above said nothing.
+  CHECK(ruledOut > 0U);
+}
+
 }  // namespace
 }  // namespace iv::logcat

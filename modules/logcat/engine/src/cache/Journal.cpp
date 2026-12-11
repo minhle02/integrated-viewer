@@ -70,7 +70,7 @@ std::optional<BlockRecord> blockOf(ByteReader& io_in) {
   record.sourceOffset = io_in.u64();
   record.sourceBytes = io_in.u64();
   record.lineCount = io_in.u32();
-  record.levels = io_in.u8();
+  record.summary.levels = io_in.u8();
   record.firstMs = static_cast<int32_t>(io_in.u32());
   record.lastMs = static_cast<int32_t>(io_in.u32());
   record.tagBloom = io_in.u64();
@@ -176,7 +176,7 @@ std::vector<std::byte> Journal::record(const BlockRecord& i_record) {
   out.u64(i_record.sourceOffset);
   out.u64(i_record.sourceBytes);
   out.u32(i_record.lineCount);
-  out.u8(i_record.levels);
+  out.u8(i_record.summary.levels);
   out.u32(static_cast<uint32_t>(i_record.firstMs));
   out.u32(static_cast<uint32_t>(i_record.lastMs));
   out.u64(i_record.tagBloom);

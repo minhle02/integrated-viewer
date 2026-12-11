@@ -188,7 +188,8 @@ std::expected<EncodedBlock, base::Error> BlockCodec::encode(
   std::string_view date;
   bool clocksAsMs = true;
   for (const LogLine& line : i_lines) {
-    record.levels = static_cast<uint8_t>(record.levels | (1U << line.level));
+    record.summary.levels =
+        static_cast<LevelMask>(record.summary.levels | (1U << line.level));
     if (line.level == LOG_LEVEL_UNKNOWN) {
       continue;
     }
