@@ -114,15 +114,18 @@ iv_add_test(iv_bridge_rpc_tests
 
 iv_add_test(iv_logcat_engine_tests
   SOURCES
+    logcat/engine/BlockListTest.cpp
     logcat/engine/BlockProcessorTest.cpp
     logcat/engine/BlockReaderTest.cpp
     logcat/engine/ColumnEvaluatorTest.cpp
     logcat/engine/cache/BlockCodecTest.cpp
     logcat/engine/cache/ColumnBlockTest.cpp
+    logcat/engine/cache/FileCacheTest.cpp
     logcat/engine/cache/JournalTest.cpp
     logcat/engine/cache/PlanSourceTest.cpp
     logcat/engine/cache/SessionCacheTest.cpp
     logcat/engine/CaptureReaderTest.cpp
+    logcat/engine/CaptureTailTest.cpp
     logcat/engine/EventOutboxTest.cpp
     logcat/engine/InputManagerTest.cpp
     logcat/engine/LooperTest.cpp

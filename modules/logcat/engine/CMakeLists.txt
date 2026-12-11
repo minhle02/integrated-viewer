@@ -1,23 +1,30 @@
 iv_add_module(iv_logcat_engine
   SOURCES
+    src/BlockList.cpp
     src/BlockProcessor.cpp
     src/BlockReader.cpp
     src/BlockRereader.cpp
     src/cache/BlockCodec.cpp
     src/cache/CacheCheck.cpp
     src/cache/CacheWriter.cpp
+    src/cache/FileCache.cpp
+    src/cache/FileCaches.cpp
     src/cache/Journal.cpp
     src/cache/JournalWatcher.cpp
     src/cache/PlanSource.cpp
     src/CaptureReader.cpp
+    src/CaptureTail.cpp
     src/DeviceFeed.cpp
     src/EventOutbox.cpp
     src/IngestThread.cpp
     src/InputManager.cpp
     src/LayerSet.cpp
     src/LayeredBlock.cpp
+    src/LoadPipeline.cpp
     src/Looper.cpp
     src/LooperThread.cpp
+    src/PanelSet.cpp
+    src/Recheck.cpp
     src/RowMap.cpp
     src/RowReader.cpp
     src/RowView.cpp
