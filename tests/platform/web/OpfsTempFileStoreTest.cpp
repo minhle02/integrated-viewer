@@ -192,7 +192,8 @@ TEST_CASE("A capture is opened by its path under the folder, as a file") {
   files.route("temp-live-run", store.get());
 
   // The path the explorer gives: the folder of the root, and the listed name.
-  const std::filesystem::path path = std::filesystem::path("temp-live-run") / name;
+  const std::filesystem::path path =
+      std::filesystem::path("temp-live-run") / name;
   auto source = files.open(path);
   REQUIRE(source.has_value());
   std::vector<std::byte> buffer(static_cast<size_t>((*source)->size()));
@@ -218,8 +219,8 @@ TEST_CASE("A capture still being written is copied to a file to download") {
   REQUIRE((*live)->append(bytesOf("one\ntwo\n")).has_value());
 
   // The one being written is read through its writer, and then goes on.
-  const auto joined = ConcatToTemp::run(
-      captures.get(), {closedPath, (*live)->path()}, saves);
+  const auto joined =
+      ConcatToTemp::run(captures.get(), {closedPath, (*live)->path()}, saves);
   REQUIRE(joined.has_value());
   CHECK(joined->bytes == 21U);
   CHECK(joined->path.parent_path() == std::filesystem::path("temp-save"));

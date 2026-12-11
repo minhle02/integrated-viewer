@@ -49,7 +49,8 @@ class ClearCachesTask final : public ports::Task {
 };
 
 // The root folder of the host's files, or none if it offers no listing.
-std::filesystem::path hostFolderOf(const platform::RemoteHostFiles* const i_files) {
+std::filesystem::path hostFolderOf(
+    const platform::RemoteHostFiles* const i_files) {
   if (i_files == nullptr || !platform::RemoteHostFiles::offersList()) {
     return {};
   }
@@ -147,8 +148,8 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
   if (m_saves) {
     // The files made for downloads cannot be removed as the browser takes them,
     // as it is not known when it is done: they go at a later start.
-    m_pool->post(std::make_unique<apps::PruneTask>(*m_saves,
-                                                   std::chrono::hours{24}));
+    m_pool->post(
+        std::make_unique<apps::PruneTask>(*m_saves, std::chrono::hours{24}));
   }
   m_runtime.dispatch(logcat::ToSave{logcat::SaveAvailable{m_host.canSave()}});
   // The browser's caches last only while the app is open. Those of a run that

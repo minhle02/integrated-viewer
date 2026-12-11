@@ -68,7 +68,7 @@ struct CaptureDelete {
 // What the host says of captures it was asked to delete.
 struct CaptureDeleteResult {
   std::vector<std::filesystem::path> removed;  // gone, also those already gone
-  uint32_t kept = 0U;  // left because someone holds them open
+  uint32_t kept = 0U;                // left because someone holds them open
   std::optional<base::Error> error;  // the first thing that went wrong
 };
 

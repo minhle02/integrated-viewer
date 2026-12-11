@@ -28,10 +28,10 @@ struct ExplorerRow {
   uint32_t depth = 0U;
   bool root = false;
   bool permanent = false;  // a root that cannot be closed
-  bool expanded = false;  // a folder, and it is open
-  bool loading = false;   // a folder, and it is being listed
-  bool busy = false;      // a file in use: it cannot be ticked
-  bool ticked = false;    // a folder is ticked when all its listed files are
+  bool expanded = false;   // a folder, and it is open
+  bool loading = false;    // a folder, and it is being listed
+  bool busy = false;       // a file in use: it cannot be ticked
+  bool ticked = false;     // a folder is ticked when all its listed files are
   bool deletable = false;  // a folder of caches
   uint64_t size = 0U;      // of a file
   size_t hidden = 0U;      // of a "more" row
@@ -52,7 +52,8 @@ class ExplorerRows {
   // capture. One that the log shows may be saved.
   static bool savable(const ExplorerState& i_state);
 
-  // The files of a folder that are listed, under it, folders in it included, and not those in use.
+  // The files of a folder that are listed, under it, folders in it included,
+  // and not those in use.
   static std::vector<std::filesystem::path> filesUnder(
       const ExplorerState& i_state, const std::filesystem::path& i_folder);
 };

@@ -54,7 +54,8 @@ struct RequestReplied {
   std::optional<RequestError> error;
 };
 
-using AppMsg = std::variant<ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog, ToSave, ToSearch,
-                            ToStream, EngineEvent, RequestReplied>;
+using AppMsg =
+    std::variant<ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog, ToSave,
+                 ToSearch, ToStream, EngineEvent, RequestReplied>;
 
 }  // namespace iv::logcat

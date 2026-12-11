@@ -618,7 +618,8 @@ TEST_CASE("Cached stream: rows do not move as the tail grows into blocks") {
   CHECK(harness.fetchMessages(200U) == all);
 }
 
-TEST_CASE("Cached stream: rows only grow as the tail crosses a change of date") {
+TEST_CASE(
+    "Cached stream: rows only grow as the tail crosses a change of date") {
   StreamHarness harness(true, true);
   const auto device = harness.devices().addLog();
 
@@ -629,8 +630,9 @@ TEST_CASE("Cached stream: rows only grow as the tail crosses a change of date") 
   // lines of an odd length, so that blocks end in different places.
   for (uint32_t day = 28U; day <= 30U; ++day) {
     for (uint32_t line = 0U; line < 40U; ++line) {
-      device->send(std::format("11-{} 23:59:{:02}.103  1  2 D Tag: {} {}\n", day,
-                               line % 60U, std::string(line % 17U, 'x'), line));
+      device->send(std::format("11-{} 23:59:{:02}.103  1  2 D Tag: {} {}\n",
+                               day, line % 60U, std::string(line % 17U, 'x'),
+                               line));
       ++lines;
       if (line % 5U == 0U) {
         harness.untilRows(1U, lines);
@@ -678,55 +680,55 @@ TEST_CASE("Cached stream: layers that change as the tail grows keep the rows") {
   // Layers change at every turn of work that is half done, and lines go on
   // arriving. A debug build stops if a panel's rows ever lose a line's worth.
   for (uint32_t seed = 1U; seed <= 40U; ++seed) {
-  CAPTURE(seed);
-  StreamHarness harness(true, true);
-  const auto device = harness.devices().addLog();
-  harness.post(StartStream{"abc"});
+    CAPTURE(seed);
+    StreamHarness harness(true, true);
+    const auto device = harness.devices().addLog();
+    harness.post(StartStream{"abc"});
 
-  uint32_t state = seed * 2654435761U;
-  const auto next = [&state](const uint32_t i_below) {
-    state = state * 1664525U + 1013904223U;
-    return (state >> 16U) % i_below;
-  };
-  uint64_t lines = 0U;
-  for (uint32_t turn = 0U; turn < 300U; ++turn) {
-    const uint32_t batch = 1U + next(4U);
-    for (uint32_t one = 0U; one < batch; ++one) {
-      device->send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
-                               lines % 60U, lines));
-      ++lines;
+    uint32_t state = seed * 2654435761U;
+    const auto next = [&state](const uint32_t i_below) {
+      state = state * 1664525U + 1013904223U;
+      return (state >> 16U) % i_below;
+    };
+    uint64_t lines = 0U;
+    for (uint32_t turn = 0U; turn < 300U; ++turn) {
+      const uint32_t batch = 1U + next(4U);
+      for (uint32_t one = 0U; one < batch; ++one) {
+        device->send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
+                                 lines % 60U, lines));
+        ++lines;
+      }
+      switch (next(8U)) {
+        case 5:
+          harness.post(
+              SetLayer{LAYER_QUICK, hidingMessage("line 7"), LAYER_EXTENT_ALL});
+          break;
+        case 6:
+          harness.post(SetLayer{LAYER_QUICK, {}, LAYER_EXTENT_ALL});
+          break;
+        case 0:
+          harness.post(
+              SetLayer{LAYER_SEARCH, searchFor("line 1"), LAYER_EXTENT_SHOWN});
+          break;
+        case 1:
+          harness.post(SetLayer{LAYER_SEARCH, searchFor("nothing like it"),
+                                LAYER_EXTENT_SHOWN});
+          break;
+        case 2:
+          harness.post(SetLayer{LAYER_SEARCH, {}, LAYER_EXTENT_ALL});
+          break;
+        case 3:
+          harness.post(hiding("line 3"));
+          break;
+        case 4:
+          harness.post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL});
+          break;
+        default:
+          break;
+      }
+      harness.spin(next(6U));
     }
-    switch (next(8U)) {
-      case 5:
-        harness.post(SetLayer{LAYER_QUICK, hidingMessage("line 7"),
-                              LAYER_EXTENT_ALL});
-        break;
-      case 6:
-        harness.post(SetLayer{LAYER_QUICK, {}, LAYER_EXTENT_ALL});
-        break;
-      case 0:
-        harness.post(SetLayer{LAYER_SEARCH, searchFor("line 1"),
-                              LAYER_EXTENT_SHOWN});
-        break;
-      case 1:
-        harness.post(SetLayer{LAYER_SEARCH, searchFor("nothing like it"),
-                              LAYER_EXTENT_SHOWN});
-        break;
-      case 2:
-        harness.post(SetLayer{LAYER_SEARCH, {}, LAYER_EXTENT_ALL});
-        break;
-      case 3:
-        harness.post(hiding("line 3"));
-        break;
-      case 4:
-        harness.post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL});
-        break;
-      default:
-        break;
-    }
-    harness.spin(next(6U));
-  }
-  harness.spin(20U);
+    harness.spin(20U);
   }
 }
 

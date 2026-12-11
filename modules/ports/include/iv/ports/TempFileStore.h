@@ -26,8 +26,8 @@ enum RemoveOutcome : uint8_t {
 
 // A file of a store, as the store lists it.
 struct StoredFile {
-  std::filesystem::path name;  // the name alone
-  uint64_t size = 0U;          // in bytes, for now
+  std::filesystem::path name;                     // the name alone
+  uint64_t size = 0U;                             // in bytes, for now
   std::chrono::system_clock::time_point written;  // when it last changed
 };
 

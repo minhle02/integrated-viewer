@@ -53,8 +53,8 @@ constexpr std::array<std::string_view, SIDE_TAB_MAX> SIDE_TABS = {
 void filterTab(const AppState& i_state, const ui::Look& i_look,
                AppViewMemory& o_memory, const Features& i_features) {
   const float bookmarks = BookmarkPanel::height();
-  const float filters = std::max(
-      LOWEST_LOG, ImGui::GetContentRegionAvail().y - bookmarks);
+  const float filters =
+      std::max(LOWEST_LOG, ImGui::GetContentRegionAvail().y - bookmarks);
   ImGui::BeginChild("filters", ImVec2(0.0F, filters));
   FilterPanel::draw(i_state.filters, i_look, o_memory.filters,
                     o_memory.filterDialog, i_features.filters);

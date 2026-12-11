@@ -65,18 +65,19 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
     } else if (i_state.ticked.empty()) {
       saveWhy = "Tick past streaming data to save it as one file";
     } else if (!ExplorerRows::savable(i_state)) {
-      saveWhy = "Only past streaming data, or the files of the host, can be "
-                "saved, and not both together";
+      saveWhy =
+          "Only past streaming data, or the files of the host, can be "
+          "saved, and not both together";
     } else if (SaveUpdate::isBusy(i_save)) {
       saveWhy = "Saving\u2026";
     }
-    if (ui::Button::draw({.id = "save",
-                          .icon = ui::ICON_SAVE,
-                          .disabled = !i_save.available ||
-                                      !ExplorerRows::savable(i_state) ||
-                                      SaveUpdate::isBusy(i_save),
-                          .tooltip = saveWhy},
-                         i_look)) {
+    if (ui::Button::draw(
+            {.id = "save",
+             .icon = ui::ICON_SAVE,
+             .disabled = !i_save.available || !ExplorerRows::savable(i_state) ||
+                         SaveUpdate::isBusy(i_save),
+             .tooltip = saveWhy},
+            i_look)) {
       i_dispatch.send(SaveTickedPressed{});
     }
 
@@ -121,16 +122,16 @@ void problem(const ExplorerState& i_state, const ui::Look& i_look,
   }
 }
 
-void row(const ExplorerRow& i_row, const size_t i_index,
-         const ui::Look& i_look, const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
+void row(const ExplorerRow& i_row, const size_t i_index, const ui::Look& i_look,
+         const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
   const std::string id = std::format("node{}", i_index);
   const float indent = static_cast<float>(i_row.depth) * INDENT;
   if (i_row.kind == EXPLORER_ROW_MORE) {
-    ui::Text::draw({.text = std::format("{} more, not shown",
-                                        Format::count(i_row.hidden)),
-                    .kind = ui::TEXT_KIND_DIM,
-                    .margin = ui::SPACING_8 + indent + ui::SPACING_16},
-                   i_look);
+    ui::Text::draw(
+        {.text = std::format("{} more, not shown", Format::count(i_row.hidden)),
+         .kind = ui::TEXT_KIND_DIM,
+         .margin = ui::SPACING_8 + indent + ui::SPACING_16},
+        i_look);
     return;
   }
   if (i_row.kind == EXPLORER_ROW_FAILED) {
@@ -142,8 +143,8 @@ void row(const ExplorerRow& i_row, const size_t i_index,
   }
   const bool folder = i_row.kind == EXPLORER_ROW_FOLDER;
   const std::string name = base::PathText::utf8(i_row.name);
-  std::string note = folder ? (i_row.loading ? "loading" : "")
-                            : Format::size(i_row.size);
+  std::string note =
+      folder ? (i_row.loading ? "loading" : "") : Format::size(i_row.size);
   if (i_row.busy) {
     note = "in use";
   }
@@ -216,12 +217,11 @@ void captureQuestion(const ExplorerState& i_state, const ui::Look& i_look,
                      const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
   const bool asking =
       i_state.deletingCaptures && !i_state.deletingCaptures->started;
-  const ui::DialogResult dialog =
-      ui::Dialog::begin({.id = "delete-captures",
-                         .title = "Delete captures",
-                         .open = asking,
-                         .width = DIALOG_WIDTH},
-                        i_look);
+  const ui::DialogResult dialog = ui::Dialog::begin({.id = "delete-captures",
+                                                     .title = "Delete captures",
+                                                     .open = asking,
+                                                     .width = DIALOG_WIDTH},
+                                                    i_look);
   if (!dialog.visible) {
     return;
   }
@@ -246,18 +246,20 @@ void captureQuestion(const ExplorerState& i_state, const ui::Look& i_look,
     names += std::format(", and {} more", total - NAMES_SHOWN);
   }
   ui::Text::draw({.text = names, .monospace = true, .wrap = true}, i_look);
-  if (std::ranges::any_of(asked.paths, [&](const std::filesystem::path& i_path) {
-        return i_state.viewed.contains(i_path);
-      })) {
+  if (std::ranges::any_of(asked.paths,
+                          [&](const std::filesystem::path& i_path) {
+                            return i_state.viewed.contains(i_path);
+                          })) {
     ui::Text::draw({.text = "The log on screen shows one of these, and is "
                             "closed.",
                     .wrap = true},
                    i_look);
   }
-  ui::Text::draw({.text = "Their caches are deleted too. This cannot be undone.",
-                  .kind = ui::TEXT_KIND_DIM,
-                  .wrap = true},
-                 i_look);
+  ui::Text::draw(
+      {.text = "Their caches are deleted too. This cannot be undone.",
+       .kind = ui::TEXT_KIND_DIM,
+       .wrap = true},
+      i_look);
   ImGui::Dummy(ImVec2(0.0F, ui::SPACING_4));
   const bool cancel =
       ui::Button::draw({.id = "cancel", .label = "Cancel"}, i_look);
@@ -280,12 +282,11 @@ void ExplorerPanel::drawDialogs(const ExplorerState& i_state,
                                 const mvu::Dispatch<ExplorerMsg>& i_dispatch) {
   captureQuestion(i_state, i_look, i_dispatch);
   const bool asking = i_state.deleting && !i_state.deleting->started;
-  const ui::DialogResult dialog =
-      ui::Dialog::begin({.id = "delete-caches",
-                         .title = "Delete caches",
-                         .open = asking,
-                         .width = DIALOG_WIDTH},
-                        i_look);
+  const ui::DialogResult dialog = ui::Dialog::begin({.id = "delete-caches",
+                                                     .title = "Delete caches",
+                                                     .open = asking,
+                                                     .width = DIALOG_WIDTH},
+                                                    i_look);
   if (!dialog.visible) {
     return;
   }

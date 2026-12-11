@@ -88,7 +88,8 @@ using ExplorerMsg =
                  NodeToggled, NodeTicked, FileOpened, Refreshed, OpenPressed,
                  FolderListed, CacheDeletePressed, CacheDeleteConfirmed,
                  CacheDeleteCancelled, CacheDeleted, ExplorerProblemDismissed,
-                 DeletePressed, CapturesDeleteConfirmed, CapturesDeleteCancelled,
-                 CapturesDeleted, ExplorerBusyChanged, SaveTickedPressed>;
+                 DeletePressed, CapturesDeleteConfirmed,
+                 CapturesDeleteCancelled, CapturesDeleted, ExplorerBusyChanged,
+                 SaveTickedPressed>;
 
 }  // namespace iv::logcat

@@ -83,9 +83,9 @@ class Host {
 
   // Writes the content of the files, one after the other, to the file
   // i_destination, without waiting. i_done is called once, on the UI thread.
-  virtual void saveFiles(const std::vector<std::filesystem::path>& /*i_sources*/,
-                         const std::filesystem::path& /*i_destination*/,
-                         Saved i_done) {
+  virtual void saveFiles(
+      const std::vector<std::filesystem::path>& /*i_sources*/,
+      const std::filesystem::path& /*i_destination*/, Saved i_done) {
     i_done(std::unexpected(base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
                                        "Logs cannot be saved here."}));
   }

@@ -161,7 +161,8 @@ TEST_CASE("DiskTempFileStore removes a file with its cache, and says if gone") {
   CHECK(*again == ports::REMOVE_OUTCOME_GONE);
 }
 
-TEST_CASE("DiskTempFileStore removes only plain files it names, in its folder") {
+TEST_CASE(
+    "DiskTempFileStore removes only plain files it names, in its folder") {
   const Folder folder;
   const auto folderPath = folder.path() / "temp-live-run";
   std::filesystem::create_directories(folderPath);

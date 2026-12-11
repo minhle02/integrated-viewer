@@ -65,7 +65,8 @@ TEST_CASE("Several files are asked about under a name for them all") {
 TEST_CASE("A name chosen is written to, in the order the files were given") {
   SaveState state = available();
   apply(state, SavePressed{{"/a/y.log", "/b/x.log"}});
-  const auto out = apply(state, SaveDestinationChosen{fs::path("/out/all.log")});
+  const auto out =
+      apply(state, SaveDestinationChosen{fs::path("/out/all.log")});
   const auto* const write = only<SaveWriteWanted>(out);
   REQUIRE(write != nullptr);
   REQUIRE(write->destination == fs::path("/out/all.log"));

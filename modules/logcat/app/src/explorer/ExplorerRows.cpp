@@ -8,8 +8,7 @@ namespace {
 
 bool within(const std::filesystem::path& i_path,
             const std::filesystem::path& i_folder) {
-  const auto ends =
-      std::ranges::mismatch(i_folder, i_path);
+  const auto ends = std::ranges::mismatch(i_folder, i_path);
   return ends.in1 == i_folder.end();
 }
 
@@ -30,8 +29,8 @@ struct Walk {
     row.name = i_name;
     row.depth = i_depth;
     row.root = i_root;
-    row.permanent = i_root && (state.pastStreaming == i_path ||
-                               state.hostFiles == i_path);
+    row.permanent =
+        i_root && (state.pastStreaming == i_path || state.hostFiles == i_path);
     row.expanded = expanded;
     row.loading = listing != state.listings.end() &&
                   std::holds_alternative<ListingLoading>(listing->second);
@@ -43,7 +42,8 @@ struct Walk {
     if (!expanded || listing == state.listings.end()) {
       return;
     }
-    if (const auto* const failed = std::get_if<ListingFailed>(&listing->second)) {
+    if (const auto* const failed =
+            std::get_if<ListingFailed>(&listing->second)) {
       ExplorerRow bad;
       bad.kind = EXPLORER_ROW_FAILED;
       bad.path = i_path;

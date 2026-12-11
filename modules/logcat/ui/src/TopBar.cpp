@@ -45,8 +45,7 @@ constexpr float THEME_GROUP_WIDTH = 140.0F;
 // The seven level buttons, as wide as ToggleButton makes them, and the space
 // between them.
 constexpr float LEVEL_WIDTH = 28.0F;
-constexpr float LEVELS_WIDTH =
-    LEVEL_WIDTH * 7.0F + ui::SPACING_2 * 6.0F;
+constexpr float LEVELS_WIDTH = LEVEL_WIDTH * 7.0F + ui::SPACING_2 * 6.0F;
 
 // The looks the user can choose from. Dark and light are chosen apart.
 constexpr std::array<ui::DropdownOption, 1> THEME_NAMES = {
@@ -207,15 +206,16 @@ void searchField(const float i_room, const TopBarInput& i_input,
   }
 }
 
-// Ctrl+F, which is ⌘F on macOS, goes to the search field, which is always there.
+// Ctrl+F, which is ⌘F on macOS, goes to the search field, which is always
+// there.
 void searchKey(TopBarMemory& o_memory) {
   // On macOS Dear ImGui reports ⌘ as Ctrl.
   if (!ImGui::GetIO().KeyCtrl || !ImGui::IsKeyPressed(ImGuiKey_F, false)) {
     return;
   }
   // A dialog takes all the keys while it is there.
-  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId |
-                                 ImGuiPopupFlags_AnyPopupLevel)) {
+  if (ImGui::IsPopupOpen(
+          "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
     return;
   }
   o_memory.focusSearch = true;
@@ -225,8 +225,7 @@ void searchKey(TopBarMemory& o_memory) {
 void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
                 const TopBarOutput& i_output) {
   const StreamState& stream = i_input.stream;
-  const bool streaming =
-      StreamUpdate::isActive(stream) && !stream.file.empty();
+  const bool streaming = StreamUpdate::isActive(stream) && !stream.file.empty();
   const bool busy = SaveUpdate::isBusy(i_input.save);
   const char* why = "Save the log of this stream to a file";
   if (!i_input.save.available) {
@@ -236,14 +235,14 @@ void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
   } else if (busy) {
     why = "Saving\u2026";
   }
-  if (ui::Button::draw({.id = "save",
-                        .icon = ui::ICON_SAVE,
-                        .label = "Save",
-                        .disabled = !i_input.save.available || !streaming ||
-                                    busy,
-                        .tooltip = why,
-                        .width = FILE_BUTTON_WIDTH},
-                       i_look)) {
+  if (ui::Button::draw(
+          {.id = "save",
+           .icon = ui::ICON_SAVE,
+           .label = "Save",
+           .disabled = !i_input.save.available || !streaming || busy,
+           .tooltip = why,
+           .width = FILE_BUTTON_WIDTH},
+          i_look)) {
     i_output.save.send(SavePressed{{stream.file}});
   }
 }
@@ -255,21 +254,19 @@ void themeGroup(const ui::Look& i_look, TopBarMemory& o_memory) {
   constexpr std::array<std::string_view, THEME_CHOICE_MAX> MODES = {
       ui::ICON_MONITOR, ui::ICON_MOON, ui::ICON_SUN};
   if (const auto mode = ui::SegmentedControl::draw(
-          {.id = "theme", .labels = MODES, .chosen = o_memory.theme},
-          i_look)) {
+          {.id = "theme", .labels = MODES, .chosen = o_memory.theme}, i_look)) {
     o_memory.theme = static_cast<ThemeChoice>(*mode);
   }
   ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
   const std::string label =
       std::format("Theme: {}", THEME_NAMES.at(o_memory.themeName).label);
-  if (const auto picked = ui::Dropdown::draw(
-          {.id = "theme-name",
-           .label = label,
-           .options = THEME_NAMES,
-           .chosen = o_memory.themeName,
-           .width = THEME_GROUP_WIDTH,
-           .listWidth = THEME_GROUP_WIDTH},
-          i_look)) {
+  if (const auto picked = ui::Dropdown::draw({.id = "theme-name",
+                                              .label = label,
+                                              .options = THEME_NAMES,
+                                              .chosen = o_memory.themeName,
+                                              .width = THEME_GROUP_WIDTH,
+                                              .listWidth = THEME_GROUP_WIDTH},
+                                             i_look)) {
     o_memory.themeName = *picked;
   }
   ImGui::EndGroup();

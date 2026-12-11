@@ -95,8 +95,7 @@ TEST_CASE("The explorer is told which files are in use") {
   AppState state;
   REQUIRE(state.explorer.busy.empty());
   open(state);  // a.log
-  REQUIRE(state.explorer.busy ==
-          std::set<std::filesystem::path>{"a.log"});
+  REQUIRE(state.explorer.busy == std::set<std::filesystem::path>{"a.log"});
   // Spelled as the explorer spells paths.
   apply(state, ToFiles{FilesChosen{{"./temp-live-run/b.log"}}});
   apply(state, ToFiles{FilesOpenPressed{}});
@@ -126,8 +125,7 @@ TEST_CASE("The file of a running stream is in use, and free once it stops") {
 
   // Files take the place of the stream: its file is neither.
   open(state);
-  REQUIRE(state.explorer.busy ==
-          std::set<std::filesystem::path>{"a.log"});
+  REQUIRE(state.explorer.busy == std::set<std::filesystem::path>{"a.log"});
   REQUIRE(state.explorer.viewed.empty());
 }
 
@@ -136,12 +134,14 @@ TEST_CASE("Deleting the capture the log shows closes the log first") {
   apply(state, ToStream{StreamBegan{1U}});
   state.stream.file = "temp-live-run/logcat-1.log";
   state.stream.phase = StreamStopped{};
-  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("temp-live-run"), std::nullopt}});
+  apply(state,
+        ToExplorer{ExplorerStarted{
+            false, std::filesystem::path("temp-live-run"), std::nullopt}});
   apply(state, ToExplorer{NodeToggled{"temp-live-run"}});
-  apply(state, ToExplorer{FolderListed{
-                   "temp-live-run",
-                   FolderListing{{{"logcat-1.log", false, 5U},
-                                  {"logcat-0.log", false, 5U}}}}});
+  apply(state,
+        ToExplorer{FolderListed{"temp-live-run",
+                                FolderListing{{{"logcat-1.log", false, 5U},
+                                               {"logcat-0.log", false, 5U}}}}});
   REQUIRE(state.explorer.viewed.size() == 1U);
 
   // A capture that is not shown is deleted as it is: no log is closed.
@@ -151,11 +151,12 @@ TEST_CASE("Deleting the capture the log shows closes the log first") {
   REQUIRE(plain.size() == 1U);
   REQUIRE(std::holds_alternative<DeleteCaptures>(plain.front()));
   REQUIRE(StreamUpdate::isShown(state.stream));
-  apply(state, ToExplorer{CapturesDeleted{{{"temp-live-run/logcat-0.log"}, 0U, std::nullopt}}});
+  apply(state, ToExplorer{CapturesDeleted{
+                   {{"temp-live-run/logcat-0.log"}, 0U, std::nullopt}}});
   // The folder is listed again, with one capture less.
-  apply(state, ToExplorer{FolderListed{
-                   "temp-live-run",
-                   FolderListing{{{"logcat-1.log", false, 5U}}}}});
+  apply(state,
+        ToExplorer{FolderListed{"temp-live-run",
+                                FolderListing{{{"logcat-1.log", false, 5U}}}}});
 
   // The one shown: the engine is told to close, then the host to delete.
   apply(state, ToExplorer{NodeTicked{"temp-live-run/logcat-1.log"}});
@@ -171,9 +172,11 @@ TEST_CASE("Deleting the capture the log shows closes the log first") {
 
 TEST_CASE("Deleting captures becomes a command for the host") {
   AppState state;
-  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("t"), std::nullopt}});
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("t"),
+                                          std::nullopt}});
   apply(state, ToExplorer{NodeToggled{"t"}});
-  apply(state, ToExplorer{FolderListed{"t", FolderListing{{{"c.log", false, 5U}}}}});
+  apply(state,
+        ToExplorer{FolderListed{"t", FolderListing{{{"c.log", false, 5U}}}}});
   apply(state, ToExplorer{NodeTicked{"t/c.log"}});
   apply(state, ToExplorer{DeletePressed{}});
   const auto cmds = apply(state, ToExplorer{CapturesDeleteConfirmed{}});
@@ -186,11 +189,12 @@ TEST_CASE("Deleting captures becomes a command for the host") {
 TEST_CASE("Saving the ticked files asks where, then has the host write them") {
   AppState state;
   apply(state, ToSave{SaveAvailable{true}});
-  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("/cap"), std::nullopt}});
+  apply(state, ToExplorer{ExplorerStarted{false, std::filesystem::path("/cap"),
+                                          std::nullopt}});
   apply(state, ToExplorer{NodeToggled{"/cap"}});
   apply(state, ToExplorer{FolderListed{
-                   "/cap", FolderListing{{{"b.log", false, 1U},
-                                          {"a.log", false, 1U}}}}});
+                   "/cap", FolderListing{
+                               {{"b.log", false, 1U}, {"a.log", false, 1U}}}}});
   apply(state, ToExplorer{NodeTicked{"/cap"}});
   const auto ask = apply(state, ToExplorer{SaveTickedPressed{}});
   REQUIRE(ask.size() == 1U);
@@ -198,8 +202,8 @@ TEST_CASE("Saving the ticked files asks where, then has the host write them") {
   REQUIRE(choose != nullptr);
   REQUIRE(choose->suggestedName == "combined.log");
 
-  const auto write =
-      apply(state, ToSave{SaveDestinationChosen{std::filesystem::path("/o/x")}});
+  const auto write = apply(
+      state, ToSave{SaveDestinationChosen{std::filesystem::path("/o/x")}});
   REQUIRE(write.size() == 1U);
   const auto* const save = std::get_if<SaveFiles>(&write.front());
   REQUIRE(save != nullptr);
@@ -219,8 +223,7 @@ TEST_CASE("The file of a stream is saved as one, under its own name") {
   apply(state, ToSave{SaveAvailable{true}});
   apply(state, ToStream{StreamBegan{1U}});
   state.stream.file = "temp-live-run/logcat-9.log";
-  const auto ask = apply(
-      state, ToSave{SavePressed{{state.stream.file}}});
+  const auto ask = apply(state, ToSave{SavePressed{{state.stream.file}}});
   REQUIRE(ask.size() == 1U);
   const auto* const choose = std::get_if<ChooseSaveFile>(&ask.front());
   REQUIRE(choose != nullptr);
@@ -230,14 +233,15 @@ TEST_CASE("The file of a stream is saved as one, under its own name") {
 TEST_CASE("Files ticked in the explorer go to be put in order") {
   AppState state;
   apply(state, ToExplorer{FolderChosen{"/logs"}});
-  apply(state, ToExplorer{FolderListed{
-                   "/logs", FolderListing{{{"b.log", false, 1U},
-                                           {"a.log", false, 1U}}}}});
+  apply(state, ToExplorer{FolderListed{"/logs",
+                                       FolderListing{{{"b.log", false, 1U},
+                                                      {"a.log", false, 1U}}}}});
   apply(state, ToExplorer{NodeTicked{"/logs"}});
   apply(state, ToExplorer{OpenPressed{}});
   REQUIRE(state.files.ordering.has_value());
   REQUIRE(state.files.ordering->size() == 2U);
-  REQUIRE(state.files.ordering->front() == std::filesystem::path("/logs/a.log"));
+  REQUIRE(state.files.ordering->front() ==
+          std::filesystem::path("/logs/a.log"));
   REQUIRE(state.explorer.ticked.empty());
 }
 

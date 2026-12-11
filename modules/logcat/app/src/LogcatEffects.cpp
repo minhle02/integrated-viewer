@@ -35,10 +35,11 @@ void LogcatEffects::run(const Cmd& i_cmd,
             m_host.setClipboard(i_clipboard.text);
           },
           [this, &i_dispatch](const ChooseFolder&) {
-            m_host.chooseFolder([explorer = i_dispatch.child<ToExplorer>()](
-                                    std::optional<std::filesystem::path> i_path) {
-              explorer.send(FolderChosen{std::move(i_path)});
-            });
+            m_host.chooseFolder(
+                [explorer = i_dispatch.child<ToExplorer>()](
+                    std::optional<std::filesystem::path> i_path) {
+                  explorer.send(FolderChosen{std::move(i_path)});
+                });
           },
           [this, &i_dispatch](const ListFolder& i_list) {
             m_host.listFolder(
@@ -58,9 +59,8 @@ void LogcatEffects::run(const Cmd& i_cmd,
           },
           [this, &i_dispatch](const DeleteCaptures& i_delete) {
             m_host.deleteCaptures(
-                i_delete.paths,
-                [explorer = i_dispatch.child<ToExplorer>()](
-                    CaptureDeleteResult i_result) {
+                i_delete.paths, [explorer = i_dispatch.child<ToExplorer>()](
+                                    CaptureDeleteResult i_result) {
                   explorer.send(CapturesDeleted{std::move(i_result)});
                 });
           },

@@ -40,13 +40,12 @@ const ExplorerEntry* entryOf(const ExplorerState& i_state,
   if (done == nullptr) {
     return nullptr;
   }
-  const auto found = std::ranges::find(done->entries, i_path.filename(),
-                                       &ExplorerEntry::name);
+  const auto found =
+      std::ranges::find(done->entries, i_path.filename(), &ExplorerEntry::name);
   return found == done->entries.end() ? nullptr : &*found;
 }
 
-bool isRoot(const ExplorerState& i_state,
-            const std::filesystem::path& i_path) {
+bool isRoot(const ExplorerState& i_state, const std::filesystem::path& i_path) {
   return std::ranges::contains(i_state.roots, i_path);
 }
 
@@ -67,8 +66,9 @@ bool isFile(const ExplorerState& i_state, const std::filesystem::path& i_path) {
 
 // Forgets a folder and all that is under it.
 void forget(ExplorerState& o_state, const std::filesystem::path& i_folder) {
-  std::erase_if(o_state.listings,
-                [&](const auto& i_one) { return within(i_one.first, i_folder); });
+  std::erase_if(o_state.listings, [&](const auto& i_one) {
+    return within(i_one.first, i_folder);
+  });
   std::erase_if(o_state.expanded,
                 [&](const auto& i_path) { return within(i_path, i_folder); });
   std::erase_if(o_state.ticked,
@@ -150,8 +150,9 @@ void on(const NodeTicked& i_msg, ExplorerState& o_state, Outs&) {
   if (o_state.listings.contains(i_msg.path)) {
     const std::vector<std::filesystem::path> files =
         ExplorerRows::filesUnder(o_state, i_msg.path);
-    const bool all = std::ranges::all_of(
-        files, [&](const auto& i_file) { return o_state.ticked.contains(i_file); });
+    const bool all = std::ranges::all_of(files, [&](const auto& i_file) {
+      return o_state.ticked.contains(i_file);
+    });
     for (const std::filesystem::path& file : files) {
       if (all) {
         o_state.ticked.erase(file);
@@ -203,20 +204,20 @@ void on(const OpenPressed&, ExplorerState& o_state, Outs& o_out) {
   if (o_state.ticked.empty()) {
     return;
   }
-  o_out.emplace_back(ExplorerOpenWanted{
-      {o_state.ticked.begin(), o_state.ticked.end()}});
+  o_out.emplace_back(
+      ExplorerOpenWanted{{o_state.ticked.begin(), o_state.ticked.end()}});
   o_state.ticked.clear();
 }
 
 // Folders first, then by name as written.
 void sortEntries(std::vector<ExplorerEntry>& o_entries) {
-  std::ranges::sort(o_entries, [](const ExplorerEntry& i_left,
-                                  const ExplorerEntry& i_right) {
-    if (i_left.folder != i_right.folder) {
-      return i_left.folder;
-    }
-    return i_left.name < i_right.name;
-  });
+  std::ranges::sort(
+      o_entries, [](const ExplorerEntry& i_left, const ExplorerEntry& i_right) {
+        if (i_left.folder != i_right.folder) {
+          return i_left.folder;
+        }
+        return i_left.name < i_right.name;
+      });
 }
 
 void on(const FolderListed& i_msg, ExplorerState& o_state, Outs&) {
@@ -353,7 +354,8 @@ void on(const CapturesDeleted& i_msg, ExplorerState& o_state, Outs& o_out) {
         std::format("{} kept: in use by another window.", i_msg.result.kept)};
   }
   // The folder has fewer files now.
-  if (o_state.pastStreaming && o_state.listings.contains(*o_state.pastStreaming)) {
+  if (o_state.pastStreaming &&
+      o_state.listings.contains(*o_state.pastStreaming)) {
     list(o_state, *o_state.pastStreaming, o_out);
   }
 }

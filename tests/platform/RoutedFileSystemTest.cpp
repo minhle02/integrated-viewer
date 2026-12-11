@@ -16,8 +16,8 @@ class Named final : public ports::FileSystem {
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
       const std::filesystem::path& i_path) override {
-    return std::unexpected(
-        base::Error{base::ERROR_CODE_NOT_FOUND, m_name + ":" + i_path.string()});
+    return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
+                                       m_name + ":" + i_path.string()});
   }
   std::expected<std::string, base::Error> identity(
       const std::filesystem::path& i_path) override {

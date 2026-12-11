@@ -18,7 +18,8 @@ namespace iv::platform {
 class ConcatToTemp {
  public:
   struct Result {
-    std::filesystem::path path;  // of the new file, as the target's open() takes it
+    std::filesystem::path
+        path;  // of the new file, as the target's open() takes it
     uint64_t bytes = 0U;
   };
 

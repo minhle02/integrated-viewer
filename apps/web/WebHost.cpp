@@ -11,12 +11,12 @@
 #include "CaptureDeletion.h"
 #include "CaptureListing.h"
 #include "WindowTask.h"
-#include "iv/platform/ConcatToTemp.h"
 #include "iv/base/Error.h"
+#include "iv/platform/ConcatToTemp.h"
 namespace iv::web {
 
-WebHost::WebHost(Choose i_choose, ui::Window& i_window,
-                 ports::Executor& i_pool, ports::TempFileStore* i_captures,
+WebHost::WebHost(Choose i_choose, ui::Window& i_window, ports::Executor& i_pool,
+                 ports::TempFileStore* i_captures,
                  std::filesystem::path i_capturesFolder,
                  ports::TempFileStore* i_saves,
                  platform::BrowserDownload* i_download,
@@ -54,10 +54,10 @@ void WebHost::listFolder(const std::filesystem::path& i_folder,
   if (isHostPath(i_folder)) {
     // The page's host answers between frames, so the window is woken for it.
     m_hostFiles->list(
-        i_folder, [done = std::move(i_done), wake = m_window.waker()](
-                      std::expected<std::vector<platform::RemoteEntry>,
-                                    base::Error>
-                          i_entries) mutable {
+        i_folder,
+        [done = std::move(i_done), wake = m_window.waker()](
+            std::expected<std::vector<platform::RemoteEntry>, base::Error>
+                i_entries) mutable {
           if (!i_entries) {
             done(std::unexpected(std::move(i_entries.error())));
           } else {
@@ -87,9 +87,10 @@ void WebHost::listFolder(const std::filesystem::path& i_folder,
         } else {
           listing = std::unexpected(std::move(files.error()));
         }
-        return [done = std::move(done), listing = std::move(listing)]() mutable {
-          done(std::move(listing));
-        };
+        return
+            [done = std::move(done), listing = std::move(listing)]() mutable {
+              done(std::move(listing));
+            };
       },
       m_post));
 }
@@ -134,22 +135,22 @@ void WebHost::saveFiles(const std::vector<std::filesystem::path>& i_sources,
     return;
   }
   if (!i_sources.empty() &&
-      std::ranges::all_of(i_sources, [this](const std::filesystem::path& i_one) {
-        return isHostPath(i_one);
-      })) {
+      std::ranges::all_of(i_sources,
+                          [this](const std::filesystem::path& i_one) {
+                            return isHostPath(i_one);
+                          })) {
     // The host makes the download of its own files: the page only starts it,
     // and cannot say how many bytes come, so none are told of (0).
-    m_hostFiles->save(
-        i_sources, i_destination.filename().string(),
-        [done = std::move(i_done), wake = m_window.waker()](
-            std::expected<void, base::Error> i_result) mutable {
-          if (i_result) {
-            done(uint64_t{0});
-          } else {
-            done(std::unexpected(std::move(i_result.error())));
-          }
-          wake();
-        });
+    m_hostFiles->save(i_sources, i_destination.filename().string(),
+                      [done = std::move(i_done), wake = m_window.waker()](
+                          std::expected<void, base::Error> i_result) mutable {
+                        if (i_result) {
+                          done(uint64_t{0});
+                        } else {
+                          done(std::unexpected(std::move(i_result.error())));
+                        }
+                        wake();
+                      });
     return;
   }
   // The copy waits for the browser, which the main thread must not. The
@@ -157,7 +158,8 @@ void WebHost::saveFiles(const std::vector<std::filesystem::path>& i_sources,
   m_pool.post(std::make_unique<apps::WindowTask>(
       [this, sources = i_sources, name = i_destination.filename().string(),
        done = std::move(i_done)]() mutable {
-        auto joined = platform::ConcatToTemp::run(*m_captures, sources, *m_saves);
+        auto joined =
+            platform::ConcatToTemp::run(*m_captures, sources, *m_saves);
         return [this, name = std::move(name), done = std::move(done),
                 joined = std::move(joined)]() mutable {
           if (!joined) {

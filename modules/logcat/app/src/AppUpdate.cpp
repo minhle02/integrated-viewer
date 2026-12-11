@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
-#include <set>
 #include <optional>
+#include <set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -137,17 +137,19 @@ void toBookmarks(const BookmarksMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 
 // Saving: asking where, and writing, are the host's.
 void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
-  for (const SaveOut& out : mvu::Compose::child<SaveUpdate>(o_state.save, i_msg)) {
-    std::visit(mvu::Overloaded{
-                   [&o_cmds](const SaveChooseWanted& i_wanted) {
-                     o_cmds.emplace_back(ChooseSaveFile{i_wanted.suggestedName});
-                   },
-                   [&o_cmds](const SaveWriteWanted& i_wanted) {
-                     o_cmds.emplace_back(
-                         SaveFiles{i_wanted.sources, i_wanted.destination});
-                   },
-               },
-               out);
+  for (const SaveOut& out :
+       mvu::Compose::child<SaveUpdate>(o_state.save, i_msg)) {
+    std::visit(
+        mvu::Overloaded{
+            [&o_cmds](const SaveChooseWanted& i_wanted) {
+              o_cmds.emplace_back(ChooseSaveFile{i_wanted.suggestedName});
+            },
+            [&o_cmds](const SaveWriteWanted& i_wanted) {
+              o_cmds.emplace_back(
+                  SaveFiles{i_wanted.sources, i_wanted.destination});
+            },
+        },
+        out);
   }
 }
 
@@ -229,7 +231,8 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                      // The log reads the capture of a stream that stopped, and
                      // would lose its rows: it is closed first, as with Close.
                      const bool shown = std::ranges::any_of(
-                         i_wanted.paths, [&](const std::filesystem::path& i_path) {
+                         i_wanted.paths,
+                         [&](const std::filesystem::path& i_path) {
                            return o_state.explorer.viewed.contains(
                                i_path.lexically_normal());
                          });

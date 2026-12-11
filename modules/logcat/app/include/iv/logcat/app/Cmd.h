@@ -47,7 +47,7 @@ struct SetClipboard {
 };
 
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
-                         DeleteFolder, DeleteCaptures, ChooseSaveFile, SaveFiles,
-                         SetClipboard>;
+                         DeleteFolder, DeleteCaptures, ChooseSaveFile,
+                         SaveFiles, SetClipboard>;
 
 }  // namespace iv::logcat

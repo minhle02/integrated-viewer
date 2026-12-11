@@ -96,8 +96,7 @@ void DesktopHost::deleteFolder(const std::filesystem::path& i_folder,
   }
   onPool([folder = i_folder, done = std::move(i_done)]() mutable {
     std::optional<base::Error> error;
-    if (auto removed = platform::DiskFolders::removeCaches(folder);
-        !removed) {
+    if (auto removed = platform::DiskFolders::removeCaches(folder); !removed) {
       error = std::move(removed.error());
     }
     return [done = std::move(done), error = std::move(error)]() mutable {
@@ -114,7 +113,8 @@ void DesktopHost::deleteCaptures(
   }
   onPool([store = m_captures, paths = i_paths,
           done = std::move(i_done)]() mutable {
-    logcat::CaptureDeleteResult result = apps::CaptureDeletion::run(*store, paths);
+    logcat::CaptureDeleteResult result =
+        apps::CaptureDeletion::run(*store, paths);
     return [done = std::move(done), result = std::move(result)]() mutable {
       done(std::move(result));
     };

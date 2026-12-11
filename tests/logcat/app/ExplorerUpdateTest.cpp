@@ -13,7 +13,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::vector<ExplorerOut> apply(ExplorerState& o_state, const ExplorerMsg& i_msg) {
+std::vector<ExplorerOut> apply(ExplorerState& o_state,
+                               const ExplorerMsg& i_msg) {
   return mvu::Compose::child<ExplorerUpdate>(o_state, i_msg);
 }
 
@@ -40,9 +41,10 @@ ExplorerState opened() {
   ExplorerState state;
   apply(state, ExplorerStarted{true, std::nullopt, std::nullopt});
   apply(state, FolderChosen{fs::path("/logs")});
-  apply(state, FolderListed{"/logs",
-                            FolderListing{{file("b.log"), folder("2026-12"),
-                                           file("a.log"), folder(".iv_cache")}}});
+  apply(state,
+        FolderListed{"/logs",
+                     FolderListing{{file("b.log"), folder("2026-12"),
+                                    file("a.log"), folder(".iv_cache")}}});
   return state;
 }
 
@@ -61,12 +63,13 @@ ExplorerState deeper() {
 //   /logs/ a.log
 ExplorerState withCaptures() {
   ExplorerState state;
-  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
+  apply(state,
+        ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
   apply(state, NodeToggled{"/app/temp-live-run"});
-  apply(state, FolderListed{"/app/temp-live-run",
-                            FolderListing{{file("c1.log", 10U),
-                                           file("c2.log", 20U),
-                                           file("c3.log", 30U)}}});
+  apply(state,
+        FolderListed{"/app/temp-live-run",
+                     FolderListing{{file("c1.log", 10U), file("c2.log", 20U),
+                                    file("c3.log", 30U)}}});
   apply(state, FolderChosen{fs::path("/logs")});
   apply(state, FolderListed{"/logs", FolderListing{{file("a.log")}}});
   return state;
@@ -121,7 +124,8 @@ TEST_CASE("A listing that nobody asked for is dropped") {
   REQUIRE(shown(state).size() == 5U);
 }
 
-TEST_CASE("A listing past the limit keeps the first entries and counts the rest") {
+TEST_CASE(
+    "A listing past the limit keeps the first entries and counts the rest") {
   ExplorerState state;
   apply(state, FolderChosen{fs::path("/big")});
   FolderListing listing;
@@ -181,7 +185,8 @@ TEST_CASE("Ticking a file, and ticking it again") {
   REQUIRE(state.ticked.empty());
 }
 
-TEST_CASE("Ticking a folder ticks the files listed under it, then unticks them") {
+TEST_CASE(
+    "Ticking a folder ticks the files listed under it, then unticks them") {
   ExplorerState state = deeper();
   apply(state, NodeTicked{"/logs"});
   REQUIRE(state.ticked.size() == 4U);
@@ -246,7 +251,8 @@ TEST_CASE("Closing a root forgets all under it") {
 TEST_CASE("The folder of earlier streams is the first root, and stays") {
   ExplorerState state;
   apply(state, FolderChosen{fs::path("/logs")});
-  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
+  apply(state,
+        ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
   REQUIRE(state.roots.size() == 2U);
   const auto rows = ExplorerRows::of(state);
   REQUIRE(rows.front().name == fs::path(PAST_STREAMING_LABEL));
@@ -261,7 +267,8 @@ TEST_CASE("The folder of earlier streams is the first root, and stays") {
 
 TEST_CASE("The folder of earlier streams is empty before the first stream") {
   ExplorerState state;
-  apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
+  apply(state,
+        ExplorerStarted{true, fs::path("/app/temp-live-run"), std::nullopt});
   apply(state, NodeToggled{"/app/temp-live-run"});
   apply(state, FolderListed{"/app/temp-live-run",
                             std::unexpected(base::Error{
@@ -322,9 +329,9 @@ TEST_CASE("A folder of caches that cannot be deleted stays, with the reason") {
   ExplorerState state = opened();
   apply(state, CacheDeletePressed{"/logs/.iv_cache"});
   apply(state, CacheDeleteConfirmed{});
-  const auto out = apply(
-      state, CacheDeleted{"/logs/.iv_cache",
-                          base::Error{base::ERROR_CODE_IO, "in use"}});
+  const auto out =
+      apply(state, CacheDeleted{"/logs/.iv_cache",
+                                base::Error{base::ERROR_CODE_IO, "in use"}});
   REQUIRE(out.empty());
   REQUIRE(!state.deleting);
   REQUIRE(state.problem->message == "in use");
@@ -356,7 +363,8 @@ TEST_CASE("Delete is possible only for ticked captures, and nothing else") {
   REQUIRE(ExplorerRows::deletable(state));
 }
 
-TEST_CASE("Delete is not possible where there is no folder of earlier streams") {
+TEST_CASE(
+    "Delete is not possible where there is no folder of earlier streams") {
   ExplorerState state = opened();
   apply(state, NodeTicked{"/logs/a.log"});
   REQUIRE(!ExplorerRows::deletable(state));
@@ -475,10 +483,10 @@ TEST_CASE("A question about captures drops those that become in use") {
   REQUIRE(state.deletingCaptures->paths.size() == 2U);
   REQUIRE(state.deletingCaptures->bytes == 30U);
   // All of them in use: nothing is left to ask about.
-  apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c1.log",
-                                    "/app/temp-live-run/c2.log",
-                                    "/app/temp-live-run/c3.log"},
-                                   {}});
+  apply(state, ExplorerBusyChanged{
+                   {"/app/temp-live-run/c1.log", "/app/temp-live-run/c2.log",
+                    "/app/temp-live-run/c3.log"},
+                   {}});
   REQUIRE(!state.deletingCaptures);
   // Once confirmed it goes on as it was asked.
   state = withCaptures();
@@ -543,7 +551,8 @@ TEST_CASE("A capture the log shows can be ticked, saved and deleted") {
   apply(state, NodeTicked{"/app/temp-live-run"});
   REQUIRE(state.ticked.size() == 3U);
   REQUIRE(ExplorerRows::savable(state));
-  REQUIRE(find<ExplorerSaveWanted>(apply(state, SaveTickedPressed{})) != nullptr);
+  REQUIRE(find<ExplorerSaveWanted>(apply(state, SaveTickedPressed{})) !=
+          nullptr);
   REQUIRE(ExplorerRows::deletable(state));
   apply(state, DeletePressed{});
   REQUIRE(state.deletingCaptures.has_value());
@@ -556,12 +565,12 @@ ExplorerState withHostFiles() {
   ExplorerState state;
   apply(state, ExplorerStarted{false, std::nullopt, fs::path("android-logs")});
   apply(state, NodeToggled{"android-logs"});
-  apply(state, FolderListed{"android-logs",
-                            FolderListing{{file("log01", 10U), file("log02", 20U),
-                                           folder("sub")}}});
+  apply(state, FolderListed{"android-logs", FolderListing{{file("log01", 10U),
+                                                           file("log02", 20U),
+                                                           folder("sub")}}});
   apply(state, NodeToggled{"android-logs/sub"});
-  apply(state, FolderListed{"android-logs/sub",
-                            FolderListing{{file("log03", 30U)}}});
+  apply(state,
+        FolderListed{"android-logs/sub", FolderListing{{file("log03", 30U)}}});
   return state;
 }
 
@@ -608,8 +617,9 @@ TEST_CASE("The host's files can be saved, in file-name order, not deleted") {
   REQUIRE_FALSE(state.deletingCaptures);
 }
 
-TEST_CASE("Files of the host and of the folder of captures are not saved "
-          "together") {
+TEST_CASE(
+    "Files of the host and of the folder of captures are not saved "
+    "together") {
   ExplorerState state;
   apply(state, ExplorerStarted{true, fs::path("/app/temp-live-run"),
                                fs::path("android-logs")});
@@ -617,7 +627,8 @@ TEST_CASE("Files of the host and of the folder of captures are not saved "
   apply(state, FolderListed{"/app/temp-live-run",
                             FolderListing{{file("c1.log", 10U)}}});
   apply(state, NodeToggled{"android-logs"});
-  apply(state, FolderListed{"android-logs", FolderListing{{file("log01", 10U)}}});
+  apply(state,
+        FolderListed{"android-logs", FolderListing{{file("log01", 10U)}}});
   apply(state, NodeTicked{"/app/temp-live-run/c1.log"});
   REQUIRE(ExplorerRows::savable(state));
   REQUIRE(ExplorerRows::deletable(state));

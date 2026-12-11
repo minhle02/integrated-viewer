@@ -182,7 +182,9 @@ DiskTempFileStore::list() {
     }
     files.push_back(
         {entry->path().filename(), size,
-         systemNow + std::chrono::duration_cast<std::chrono::system_clock::duration>(written - now)});
+         systemNow +
+             std::chrono::duration_cast<std::chrono::system_clock::duration>(
+                 written - now)});
   }
   return files;
 }
@@ -208,9 +210,9 @@ std::expected<ports::RemoveOutcome, base::Error> DiskTempFileStore::remove(
     return ports::REMOVE_OUTCOME_GONE;
   }
   if (status || kind.type() != std::filesystem::file_type::regular) {
-    return std::unexpected(base::Error{
-        base::ERROR_CODE_INVALID_ARGUMENT,
-        "not a plain file: " + base::PathText::utf8(path)});
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
+                    "not a plain file: " + base::PathText::utf8(path)});
   }
   std::filesystem::remove(path, status);
   if (status) {

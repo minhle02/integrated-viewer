@@ -33,8 +33,8 @@ class WebHost final : public logcat::Host {
   // those. The caller says which it offers, by giving i_hostFolder or not.
   WebHost(Choose i_choose, ui::Window& i_window, ports::Executor& i_pool,
           ports::TempFileStore* i_captures,
-          std::filesystem::path i_capturesFolder,
-          ports::TempFileStore* i_saves, platform::BrowserDownload* i_download,
+          std::filesystem::path i_capturesFolder, ports::TempFileStore* i_saves,
+          platform::BrowserDownload* i_download,
           std::filesystem::path i_savesFolder,
           platform::RemoteHostFiles* i_hostFiles = nullptr,
           std::filesystem::path i_hostFolder = {});
