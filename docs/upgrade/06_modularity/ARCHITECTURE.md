@@ -1,6 +1,6 @@
 # Phase 6: modularity and layering — architecture
 
-**Status:** draft, awaiting review. This is the target picture, not the
+**Status:** steps 1 to 4 are built (§5). This is the target picture, not the
 design of a step: each step gets its own DESIGN.md, as
 [../AGENT.md](../AGENT.md) says.
 
@@ -29,9 +29,9 @@ VSCode extension draws the UI while the C++ app decides it.
 | 9 | File ports | `FileSystem`, `TempFileStore` (a `FileSystem` whose `list`/`remove` fail by default), `CacheStore`, `RoutedFileSystem`, `VirtualFileSystem`, `RemoteHostFiles`, `PickedFiles` | Engine side: `FileSystem` and `CacheStore`. App side: `Volume`. Each platform gives volumes | Two small abstractions, each with one user |
 | 10 | App wiring | The `WebApp` constructor picks local or remote engine, and transport or none, with nested ternaries. `WebHost` takes 10 parameters, with nullable pairs that must agree | A `Topology` value chosen once, and wiring for each topology | The app's mode is explicit and in one place |
 | 11 | Drawing | `logcat/ui` reads `AppState` directly, every frame | A new `logcat/presenter` makes a view-model per panel. ImGui and TS draw from them | One path for every frontend. The C++ UI policy is reused |
-| 12 | Frontends | Desktop (ImGui), web (WASM + ImGui) | And VSCode: the extension host runs the app and engine in WASM, the webview draws in TS | A small webview, and no second copy of the UI policy |
+| 12 | Frontends | Desktop (ImGui), web (WASM + ImGui) | And VSCode: the webview runs the app and presenter in WASM and draws in TS; the engine is a native process beside the extension host | No second copy of the UI policy, and one platform layer for the engine |
 | 13 | `iv_ui_table` | Named UI, but has no UI code: the app uses it for scrolling and selection | Renamed `iv_table_model` | The name says which layer it is in |
-| 14 | Layer checks | The app cannot include the engine, nor core the engine | Also: the presenter cannot include ImGui, nor the engine adb. A build of the app without ImGui, and an engine-only WASM target | Each layer is verified on its own |
+| 14 | Layer checks | The app cannot include the engine, nor core the engine | Also: the presenter cannot include ImGui, nor the engine adb. A build without ImGui, and a static engine build for Linux | Each layer is verified on its own |
 
 ### 1.2 What does not change
 
@@ -183,12 +183,12 @@ flowchart TB
     end
 
     subgraph Services["Beside the engine"]
-        DevSvc["device service<br/>writes captures"]
+        DevSvc["CaptureService<br/>writes captures"]
     end
 
     subgraph Platform["Platform: backs ports and volumes"]
         Ports["ports<br/>FileSystem, CacheStore"]
-        Plat["platform<br/>desktop, browser, Node"]
+        Plat["platform<br/>desktop, browser"]
         Adb["adb"]
     end
 
@@ -256,47 +256,69 @@ stateDiagram-v2
 
 ## 4. VSCode
 
-The app and the engine are the C++ ones, built to WASM without ImGui. They run
-in the extension host, where Node gives threads and `SharedArrayBuffer`
-without cross-origin isolation. The webview only draws.
+Two processes, joined by the wire that exists now. The webview is the app of a
+remote engine: the presenter and the app, built to WASM without threads, with
+TS drawing the view-models. The engine is a native program that the extension
+starts, with `CaptureService` beside it for the streams of devices.
 
 ```mermaid
 flowchart LR
-    subgraph Webview["Webview (TS)"]
-        Draw["draws view-models"]
+    subgraph Webview["Webview"]
+        Draw["TS: draws view-models,<br/>sends intents"]
+        Wasm["WASM: presenter + app<br/>RpcBridge, no threads"]
     end
     subgraph ExtHost["Extension host (Node)"]
-        Wasm["WASM<br/>presenter + app + engine"]
-        Cmds["TS: runs Cmds<br/>showOpenDialog, workspace.fs,<br/>env.clipboard"]
-        NodeFs["TS: Node volumes<br/>and FileSystem"]
+        Relay["TS: relays the bytes,<br/>dialogs, clipboard"]
     end
-    Draw -->|"intents"| Wasm
-    Wasm -->|"view-models"| Draw
-    Wasm -->|"Cmd"| Cmds
-    Cmds -->|"AppMsg"| Wasm
-    Wasm <-->|"read files"| NodeFs
+    subgraph Host["Native host process (C++)"]
+        Engine["engine"]
+        Capture["CaptureService"]
+        Plat["platform: files, caches,<br/>captures, adb"]
+    end
+    Draw <--> Wasm
+    Wasm <-->|"postMessage"| Relay
+    Relay <-->|"wire, over stdin and stdout"| Engine
+    Relay <-->|"stream messages"| Capture
+    Engine --> Plat
+    Capture --> Plat
 ```
 
-Instead of a WASM engine, the extension may talk to a native `HostEngine`
-over the wire that exists now.
+On Linux the host program is linked statically against musl, so that one
+binary for each CPU runs on every distribution: a build on Ubuntu 24.04 asked
+for a newer glibc than Ubuntu 20.04 has. macOS and Windows build as they do
+now. The extension is packaged once for each platform.
+
+A WASM engine in a Node worker would also have run everywhere, as one file. It
+was not chosen: files, caches, captures and adb would each need a platform
+layer over Node, and it could not map files into memory.
+
+The webview needs no `SharedArrayBuffer`, and so no cross-origin isolation.
+
+The Python SDK starts the same program, one process for each engine, in place
+of its native module. A crash then ends one viewer, and the SDK has nothing
+that is built against a glibc or a Python version. See
+[06_host_program/DESIGN.md](06_host_program/DESIGN.md).
 
 ## 5. Order of work
 
-| Step | What | Depends on |
-|---|---|---|
-| 1 | Split `Run`, and make each file's cache state a variant (rows 1-3) | — |
-| 2 | `Volume` and `FileRef`: explorer roots, `Host`, file ports, web wiring (rows 6-10) | — |
-| 3 | `BlockSummary` and `mayPass` in core (row 4) | 1 |
-| 4 | Devices out of the engine (row 5) | 1 |
-| 5 | `logcat/presenter`, and `logcat/ui` drawing from it (row 11) | 2 |
-| 6 | VSCode extension (row 12) | 5 |
-| — | Rename `ui-table`, and the new layer checks (rows 13-14) | with the step that touches them |
+| Step | What | Depends on | State |
+|---|---|---|---|
+| 1 | Split `Run`, and make each file's cache state a variant (rows 1-3) | — | Built |
+| 2 | `Volume` and `FileRef`: explorer roots, `Host`, file ports, web wiring (rows 6-10) | — | Built |
+| 3 | `BlockSummary` and `mayPass` in core (row 4) | 1 | Built |
+| 4 | Devices out of the engine (row 5) | 1 | Built |
+| 5 | The engine side builds statically against musl, and is measured: [05_musl_build/DESIGN.md](05_musl_build/DESIGN.md) | 4 | Designed |
+| 6 | The host program, for the extension and the Python SDK: [06_host_program/DESIGN.md](06_host_program/DESIGN.md) | 5 | Wire format agreed |
+| 7 | `logcat/presenter`, and `logcat/ui` drawing from it (row 11) | 2 | |
+| 8 | VSCode extension (row 12) | 6, 7 | |
+| — | Rename `ui-table`, and the new layer checks (rows 13-14) | with the step that touches them | |
 
 ## 6. Open questions
 
-- The size of the WASM of app, core and engine without ImGui. Not measured yet.
-- Whether a VSCode webview can be cross-origin isolated. If it can, everything
-  may run in the webview, without the hop to the extension host.
+- How the speed of a musl build compares with a glibc one. Step 5 measures it.
+- Which of the explorer's work, such as listing, deleting and saving, goes over
+  the wire to the host process, and which uses VSCode's own API. For step 6.
+- Where every platform's package is built: there is no CI yet. Before step 8.
 - Step 4 answered whether a capture keeps its own request: it is an
   `OpenFiles` of a file that grows. See
   [04_devices/DESIGN.md](04_devices/DESIGN.md).
