@@ -423,7 +423,7 @@ Compiling a `FilterMarker` costs about as much as compiling a filter set. That h
 
 ### 4.6 Status line
 
-`StatusLine::load` shows "Loading, N%" while the files load, as today. It also shows it while `log.building` is set, with N = `linesChecked / linesToCheck`. Text, bar and place are the same as today's reload.
+The status line shows one "Loading, N%" bar, whose N `LoadBar` of the app gives. While the files load it is the share of them loaded. While `log.building` is set it is `linesChecked / linesToCheck`. While both, it is the product, so that new filters start the bar again also during a load. Text, bar and place are the same as today's reload.
 
 ## 5. Files to change
 

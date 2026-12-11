@@ -4,9 +4,11 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <string>
 #include <variant>
 
+#include "iv/logcat/app/LoadBar.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/Progress.h"
@@ -21,17 +23,6 @@ void item(const std::string& i_text, const ui::Look& i_look,
   ImGui::SameLine(0.0F, ui::SPACING_16);
 }
 
-// How much of all the files is loaded, from 0 to 1.
-double loaded(const LoadProgress& i_progress) {
-  const double file = i_progress.fileSize == 0U
-                          ? 0.0
-                          : static_cast<double>(i_progress.fileBytesDone) /
-                                static_cast<double>(i_progress.fileSize);
-  return std::clamp((static_cast<double>(i_progress.fileIndex) + file) /
-                        std::max<uint32_t>(1U, i_progress.fileCount),
-                    0.0, 1.0);
-}
-
 // The text and bar of a load that is i_done through, from 0 to 1.
 void loading(const double i_done, const ui::Look& i_look) {
   ui::StatusBar::text(
@@ -44,26 +35,15 @@ void loading(const double i_done, const ui::Look& i_look) {
   ImGui::SameLine(0.0F, ui::SPACING_16);
 }
 
-// How much of the lines the log has to check, from 0 to 1.
-double checked(const LogBuilding& i_building) {
-  if (i_building.linesToCheck == 0U) {
-    return 0.0;
-  }
-  return std::clamp(static_cast<double>(i_building.linesChecked) /
-                        static_cast<double>(i_building.linesToCheck),
-                    0.0, 1.0);
-}
-
-// The same bar as a load of files, for the log being built again after new
-// filters. A load of files has its own.
-void building(const AppState& i_state, const ui::Look& i_look) {
-  if (i_state.log.building &&
-      !std::holds_alternative<FilesLoading>(i_state.files.phase)) {
-    loading(checked(*i_state.log.building), i_look);
+// The one bar, of a load of files or of the log built again after new filters.
+void progress(const AppState& i_state, const ui::Look& i_look) {
+  if (const std::optional<double> done = LoadBar::done(i_state)) {
+    loading(*done, i_look);
   }
 }
 
-void load(const FilesState& i_files, const ui::Look& i_look) {
+// What went wrong with a load of files.
+void problems(const FilesState& i_files, const ui::Look& i_look) {
   if (const auto* const failed = std::get_if<FilesFailed>(&i_files.phase)) {
     item(std::format("Loading stopped: {}", failed->error.message), i_look,
          true);
@@ -74,10 +54,6 @@ void load(const FilesState& i_files, const ui::Look& i_look) {
                      i_files.problems.front().error.message),
          i_look, true);
   }
-  if (!std::holds_alternative<FilesLoading>(i_files.phase)) {
-    return;
-  }
-  loading(i_files.progress ? loaded(*i_files.progress) : 0.0, i_look);
 }
 
 std::string copyNote(const CopyState& i_copy) {
@@ -156,7 +132,7 @@ void streamed(const AppState& i_state, const ui::Look& i_look) {
   item(std::format("{} lines", Format::count(stream.lineCount)), i_look);
   item(std::format("{} shown", Format::count(i_state.log.rows.rowCount)),
        i_look);
-  building(i_state, i_look);
+  progress(i_state, i_look);
   if (std::holds_alternative<RowsSeeking>(i_state.log.rows.phase)) {
     item("Finding your line\u2026", i_look);
   }
@@ -203,8 +179,8 @@ void StatusLine::draw(const AppState& i_state, const bool i_offersDevices,
     }
     item(std::format("{} shown", Format::count(i_state.log.rows.rowCount)),
          i_look);
-    load(files, i_look);
-    building(i_state, i_look);
+    problems(files, i_look);
+    progress(i_state, i_look);
     if (std::holds_alternative<RowsSeeking>(i_state.log.rows.phase)) {
       item("Finding your line\u2026", i_look);
     }

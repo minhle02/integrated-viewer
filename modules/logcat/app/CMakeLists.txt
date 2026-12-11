@@ -4,6 +4,7 @@ iv_add_module(iv_logcat_app
   SOURCES
     src/AppUpdate.cpp
     src/EngineSource.cpp
+    src/LoadBar.cpp
     src/LogcatEffects.cpp
     src/StreamSource.cpp
     src/bookmarks/BookmarkList.cpp

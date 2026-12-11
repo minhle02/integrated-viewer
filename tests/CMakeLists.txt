@@ -191,6 +191,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/ExplorerUpdateTest.cpp
     logcat/app/FilesUpdateTest.cpp
     logcat/app/FiltersUpdateTest.cpp
+    logcat/app/LoadBarTest.cpp
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
     logcat/app/RowMarksTest.cpp
