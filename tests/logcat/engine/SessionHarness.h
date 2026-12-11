@@ -91,8 +91,8 @@ class SessionHarness {
                  const EngineSettings& i_settings = SETTINGS)
       : m_executor(i_executor),
         m_looper(std::make_shared<Looper>()),
-        m_session(Ports{i_files, i_executor, nullptr, nullptr, i_caches},
-                  m_looper, i_settings, [] {}),
+        m_session(Ports{i_files, i_executor, nullptr, i_caches}, m_looper,
+                  i_settings, [] {}),
         m_input(*m_looper) {}
 
   // Handles what other threads posted meanwhile.

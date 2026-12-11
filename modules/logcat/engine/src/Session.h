@@ -1,18 +1,14 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <string>
 #include <vector>
 
-#include "CaptureExtent.h"
-#include "DeviceFeed.h"
 #include "EventOutbox.h"
+#include "GrowthFeed.h"
 #include "Handler.h"
-#include "IngestThread.h"
 #include "LayerSet.h"
 #include "LiveInput.h"
 #include "Looper.h"
@@ -27,8 +23,8 @@ namespace iv::logcat {
 // The engine of one view of the logs. It handles the messages of its looper,
 // and everything but drain is called by whoever runs that looper.
 //
-// What it shows is either a list of files or a capture: the log of a device,
-// written to a temporary file by a thread of its own while it is read here.
+// What it shows is a list of files. One that is opened alone and is still being
+// written is followed as it grows, until it ends.
 class Session final : public Handler {
  public:
   // What i_ports refers to must outlive the session, and the tasks it posts.
@@ -37,8 +33,7 @@ class Session final : public Handler {
           const EngineSettings& i_settings, std::function<void()> i_wake);
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
-  // Quits the looper and ends the stream. Whatever runs the looper must have
-  // stopped. It waits for a log that is still being opened.
+  // Quits the looper. Whatever runs the looper must have stopped.
   ~Session() override;
 
   void handle(Message i_message) noexcept override;
@@ -47,38 +42,21 @@ class Session final : public Handler {
   std::vector<Event> drain();
 
  private:
-  // A capture that is shown. It stays shown after its stream has ended.
-  struct Capture {
-    uint64_t number = 0U;  // from 1, one for each
-    uint64_t run = 0U;     // the load it began with
-    ports::FileRef file;
-    CaptureExtent extent;
-    std::unique_ptr<IngestThread> ingest;
-  };
-
   void handleRequest(Request i_request);
 
-  // Replaces the current run with a load of what is open, which may be
-  // nothing, through the current layers. The search does not go on to it.
+  // Shows these files, which may be none, following one that grows.
+  void open(std::vector<ports::FileRef> i_files);
+
+  // Replaces the current run with a load of what is open, through the current
+  // layers. The search does not go on to it.
   void reload();
 
-  void startStream(const std::string& i_serial);
+  // Stops following, if a file is followed.
+  void unfollow();
 
-  // Tells the capture's thread to stop, if it still runs.
-  void stopStream();
-
-  // Stops showing the capture, if one is shown. Its file stays.
-  void closeCapture();
-
-  void on(const IngestStarted& i_input);
-  void on(const CaptureGrew& i_input);
-  void on(IngestEnded i_input);
-  void on(DevicesChanged i_input);
+  void on(const FileGrew& i_input);
   void on(JournalGrew i_input);
   void on(WriterGone i_input);
-
-  // The capture of that number, if it is the one shown, or nullptr.
-  Capture* shown(const uint64_t i_number);
 
   Ports m_ports;
   std::shared_ptr<Looper> m_looper;
@@ -91,11 +69,10 @@ class Session final : public Handler {
   std::shared_ptr<const LayerSet> m_layers;
   std::shared_ptr<Run> m_run;  // never null
 
-  uint64_t m_captureNumber = 0U;
-  std::optional<Capture> m_capture;
-  // Threads of captures no longer shown, until each says it has ended.
-  std::vector<std::unique_ptr<IngestThread>> m_ending;
-  std::unique_ptr<DeviceFeed> m_deviceFeed;  // while the devices are watched
+  uint64_t m_followNumber = 0U;
+  // While the open file is followed: how far it goes, and who is told.
+  std::optional<ports::FileExtent> m_extent;
+  std::unique_ptr<GrowthFeed> m_feed;
 };
 
 }  // namespace iv::logcat

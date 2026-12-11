@@ -10,7 +10,7 @@ Run::Run(const uint64_t i_number, std::vector<ports::FileRef> i_refs,
          std::shared_ptr<const LayerSet> i_layers, const Ports i_ports,
          std::shared_ptr<Looper> i_looper, EventSink& i_events,
          const EngineSettings& i_settings,
-         const std::optional<CaptureExtent> i_capture)
+         const std::optional<ports::FileExtent> i_capture)
     : m_context{i_number, std::move(i_looper), std::move(i_layers),
                 GatedEventSink(i_events)},
       m_ports(i_ports),
@@ -39,7 +39,7 @@ void Run::start() {
   advancePanels();
 }
 
-void Run::grow(const CaptureExtent& i_capture) {
+void Run::grow(const ports::FileExtent& i_capture) {
   if (!m_pipeline.isCapture()) {
     return;
   }

@@ -1,5 +1,5 @@
-// A session streaming from a fake device. The device's log is read on a thread
-// of its own, and all else happens here, one step at a time.
+// A session following a capture as it grows. All happens here, one step at a
+// time.
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -15,7 +15,7 @@
 #include <variant>
 #include <vector>
 
-#include "FakeDevices.h"
+#include "FakeGrowingFiles.h"
 #include "MemoryCacheStore.h"
 #include "SessionHarness.h"
 #include "cache/Journal.h"
@@ -23,31 +23,82 @@
 namespace iv::logcat {
 namespace {
 
-// Long enough that a test waiting this long has failed.
-constexpr std::chrono::seconds PATIENCE{10};
+// Long enough that a test waiting this long has failed. Under a sanitizer and
+// beside other tests, the longest of these takes over 10 s.
+constexpr std::chrono::seconds PATIENCE{60};
+
+// The captures from the fake, and all other files from i_files.
+class CapturedFiles final : public ports::FileSystem {
+ public:
+  CapturedFiles(ports::FileSystem& i_files, FakeGrowingFiles& i_captures)
+      : m_files(i_files), m_captures(i_captures) {}
+
+  std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
+      const ports::FileRef& i_file) override {
+    return of(i_file).open(i_file);
+  }
+
+  std::expected<std::string, base::Error> identity(
+      const ports::FileRef& i_file) override {
+    return of(i_file).identity(i_file);
+  }
+
+ private:
+  ports::FileSystem& of(const ports::FileRef& i_file) {
+    return i_file.volume == ports::VOLUME_ID_CAPTURES ? m_captures : m_files;
+  }
+
+  ports::FileSystem& m_files;
+  ports::FileSystem& m_captures;
+};
 
 class StreamHarness {
  public:
   // With i_cached, the capture is cached as it arrives.
-  explicit StreamHarness(const bool i_canStream = true,
-                         const bool i_cached = false)
+  explicit StreamHarness(const bool i_cached = false)
       : m_looper(std::make_shared<Looper>()),
-        m_session(
-            Ports{m_routed, m_executor, i_canStream ? &m_devices : nullptr,
-                  i_canStream ? &m_store : nullptr,
-                  i_cached ? &m_caches : nullptr},
-            m_looper, SETTINGS, [] {}),
+        m_session(Ports{m_routed, m_executor, &m_captures,
+                        i_cached ? &m_caches : nullptr},
+                  m_looper, SETTINGS, [] {}),
         m_input(*m_looper) {}
 
   StreamHarness(const StreamHarness&) = delete;
   StreamHarness& operator=(const StreamHarness&) = delete;
 
-  // A thread may still be opening a log when the test ends.
-  ~StreamHarness() { m_devices.release(); }
-
   void post(Request i_request) {
     const bool posted = m_input.post(std::move(i_request)).has_value();
     REQUIRE(posted);
+    handleMessages();
+  }
+
+  // Posts a request without handling it: what is sent next waits behind it.
+  void queue(Request i_request) {
+    const bool posted = m_input.post(std::move(i_request)).has_value();
+    REQUIRE(posted);
+  }
+
+  void handle() { handleMessages(); }
+
+  // Opens a new capture of that name, as the app does when a stream starts.
+  void stream(const std::string& i_name = "logcat-1.log") {
+    post(OpenFiles{{m_captures.add(i_name)}});
+  }
+
+  // The device writes, and the session hears of it.
+  void send(const std::string& i_bytes) {
+    m_captures.send(i_bytes);
+    handleMessages();
+  }
+
+  void sendInPieces(const std::string& i_text, const size_t i_size) {
+    for (size_t start = 0U; start < i_text.size(); start += i_size) {
+      send(i_text.substr(start, i_size));
+    }
+  }
+
+  // The stream ends.
+  void end() {
+    m_captures.end();
     handleMessages();
   }
 
@@ -90,13 +141,6 @@ class StreamHarness {
     });
   }
 
-  void untilStatus(const StreamStatus i_status) {
-    until([this, i_status] {
-      const auto changes = changesOf();
-      return !changes.empty() && changes.back().status == i_status;
-    });
-  }
-
   void untilFinished(const uint64_t i_run) {
     until([this, i_run] {
       return outcomeOf(m_events, i_run).finishedCount > 0U;
@@ -114,16 +158,6 @@ class StreamHarness {
     until([this, i_run, i_view] {
       return foundBy(m_events, {i_run, PANEL_LOG, i_view}).finishedCount > 0U;
     });
-  }
-
-  std::vector<StreamChanged> changesOf() const {
-    std::vector<StreamChanged> changes;
-    for (const Event& event : m_events) {
-      if (const auto* const change = std::get_if<StreamChanged>(&event)) {
-        changes.push_back(*change);
-      }
-    }
-    return changes;
   }
 
   // The messages of the rows there are, as a fetch of them answers.
@@ -149,8 +183,7 @@ class StreamHarness {
     return std::nullopt;
   }
 
-  FakeDeviceService& devices() { return m_devices; }
-  MemoryTempFileStore& store() { return m_store; }
+  FakeGrowingFiles& captures() { return m_captures; }
   MemoryCacheStore& caches() { return m_caches; }
   MemoryFileSystem& files() { return m_files; }
   const std::vector<Event>& events() const { return m_events; }
@@ -165,10 +198,9 @@ class StreamHarness {
   }
 
   MemoryFileSystem m_files;
-  MemoryTempFileStore m_store;
-  StreamingFiles m_routed{m_files, m_store};
+  FakeGrowingFiles m_captures;
+  CapturedFiles m_routed{m_files, m_captures};
   MemoryCacheStore m_caches;
-  FakeDeviceService m_devices;
   ManualExecutor m_executor;
   std::shared_ptr<Looper> m_looper;
   Session m_session;
@@ -176,11 +208,6 @@ class StreamHarness {
   std::vector<Event> m_events;
   uint64_t m_ticket = 0U;
 };
-
-// What went wrong, or nothing if all was well.
-std::string messageOf(const std::optional<base::Error>& i_error) {
-  return i_error.value_or(base::Error{}).message;
-}
 
 // The messages of the rows of a log made by makeLog.
 std::vector<std::string> messagesOf(const std::string& i_name,
@@ -194,48 +221,28 @@ std::vector<std::string> messagesOf(const std::string& i_name,
   return messages;
 }
 
-void sendInPieces(FakeLog& o_log, const std::string& i_text,
-                  const size_t i_size) {
-  for (size_t start = 0U; start < i_text.size(); start += i_size) {
-    o_log.send(i_text.substr(start, i_size));
-  }
-}
-
 SetLayer hiding(const std::string& i_message) {
   return SetLayer{LAYER_FILTERS, hidingMessage(i_message), LAYER_EXTENT_ALL};
 }
 
-TEST_CASE("Session shows a stream as it arrives, and keeps what arrived") {
+TEST_CASE("Session shows a capture as it grows, and finishes when it ends") {
   const bool cached = GENERATE(false, true);
   CAPTURE(cached);
-  StreamHarness harness(true, cached);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(cached);
   const LogFile first = makeLog("first", 100U);
   const LogFile second = makeLog("second", 50U);
 
-  harness.post(StartStream{"abc"});
-  sendInPieces(*device, first.content, 37U);
+  harness.stream();
+  harness.sendInPieces(first.content, 37U);
   harness.untilRows(1U, first.rowCount);
   CHECK(harness.fetchMessages(200U) == messagesOf("first", first));
-  sendInPieces(*device, second.content, 1000U);
+  harness.sendInPieces(second.content, 1000U);
   harness.untilRows(1U, first.rowCount + second.rowCount);
+  CHECK(outcomeOf(harness.events(), 1U).finishedCount == 0U);
 
-  harness.post(StopStream{});
-  harness.untilStatus(STREAM_STATUS_STOPPED);
+  harness.end();
   harness.untilFinished(1U);
 
-  CHECK(harness.store().content("logcat-1.log") ==
-        first.content + second.content);
-  const auto changes = harness.changesOf();
-  REQUIRE(changes.size() == 3U);
-  CHECK(changes[0].status == STREAM_STATUS_STARTING);
-  CHECK(changes[1].status == STREAM_STATUS_RUNNING);
-  CHECK_FALSE(changes[2].error.has_value());  // it was asked to stop
-  CHECK(changes[2].run == 1U);
-  for (const StreamChanged& change : changes) {
-    CHECK(change.file ==
-          ports::FileRef{ports::VOLUME_ID_CAPTURES, "logcat-1.log"});
-  }
   const Outcome outcome = outcomeOf(harness.events(), 1U);
   CHECK(outcome.errors.empty());
   CHECK(outcome.finishedCount == 1U);
@@ -250,63 +257,86 @@ TEST_CASE("Session shows a stream as it arrives, and keeps what arrived") {
   CHECK(harness.fetchMessages(200U) == all);
 }
 
-TEST_CASE("Session never shows half a line") {
-  const bool cached = GENERATE(false, true);
-  CAPTURE(cached);
-  StreamHarness harness(true, cached);
-  const auto device = harness.devices().addLog();
-  const std::string line = "11-29 09:21:04.103  1  2 D Tag: ";
+TEST_CASE(
+    "Session reads a capture that ended with nothing, and never opens it") {
+  StreamHarness harness;
+  harness.captures().add("logcat-1.log");
+  harness.end();
 
-  harness.post(StartStream{"abc"});
-  device->send(std::format("{0}one\n{0}tw", line));
-  harness.untilRows(1U, 1U);
-  CHECK(harness.store().content("logcat-1.log") == line + "one\n");
-
-  device->send(std::format("o\n{}no end", line));
-  harness.untilRows(1U, 2U);
-  CHECK(harness.fetchMessages(9U) == std::vector<std::string>{"one", "two"});
-
-  // Only when the stream stops is the unfinished line written, as it is.
-  harness.until([&device] { return device->isRead(); });
-  harness.post(StopStream{});
+  harness.post(OpenFiles{{{ports::VOLUME_ID_CAPTURES, "logcat-1.log"}}});
   harness.untilFinished(1U);
-  CHECK(harness.store().content("logcat-1.log") ==
-        std::format("{0}one\n{0}two\n{0}no end", line));
-  CHECK(harness.fetchMessages(9U) ==
-        std::vector<std::string>{"one", "two", "no end"});
+
+  CHECK(harness.rowCount(1U) == 0U);
+  CHECK(outcomeOf(harness.events(), 1U).errors.empty());
 }
 
-TEST_CASE("Session says why a stream ended by itself") {
+TEST_CASE("Session follows a capture only when it is opened alone") {
   StreamHarness harness;
-  const auto device = harness.devices().addLog();
   const LogFile log = makeLog("dev", 20U);
+  const LogFile opened = makeLog("file", 10U);
+  harness.files().add("file", opened.content);
+  const ports::FileRef capture = harness.captures().add("logcat-1.log");
+  harness.send(log.content);
 
-  harness.post(StartStream{"abc"});
-  device->send(log.content);
-  device->end();
-  harness.untilStatus(STREAM_STATUS_STOPPED);
+  harness.post(OpenFiles{{{ports::VOLUME_ID_FILES, "file"}, capture}});
   harness.untilFinished(1U);
 
-  const auto changes = harness.changesOf();
-  CHECK(messageOf(changes.back().error) == "the device's log ended");
-  CHECK(harness.rowCount(1U) == log.rowCount);
+  CHECK_FALSE(harness.captures().isFollowed());
+  CHECK(harness.rowCount(1U) == opened.rowCount + log.rowCount);
+}
+
+TEST_CASE("Session stops following a capture when other files are opened") {
+  StreamHarness harness;
+  const LogFile streamed = makeLog("dev", 30U);
+  const LogFile opened = makeLog("file", 10U);
+  harness.files().add("file", opened.content);
+  harness.stream();
+  harness.send(streamed.content);
+  harness.untilRows(1U, streamed.rowCount);
+  REQUIRE(harness.captures().isFollowed());
+
+  harness.post(OpenFiles{{{ports::VOLUME_ID_FILES, "file"}}});
+  CHECK_FALSE(harness.captures().isFollowed());
+  harness.untilFinished(2U);
+
+  CHECK(harness.fetchMessages(100U) == messagesOf("file", opened));
+  CHECK(outcomeOf(harness.events(), 1U).finishedCount == 0U);
+}
+
+TEST_CASE("Session drops news of a capture it no longer follows") {
+  StreamHarness harness;
+  const ports::FileRef first = harness.captures().add("logcat-1.log");
+  const ports::FileRef second = harness.captures().add("logcat-2.log");
+  harness.post(OpenFiles{{first}});
+  harness.captures().writeTo("logcat-1.log");
+
+  // The first grows when another is asked for already: the news of it comes
+  // after, when the second is the one followed.
+  harness.queue(OpenFiles{{second}});
+  harness.captures().send(makeLog("dev", 30U).content);
+  harness.handle();
+  harness.captures().writeTo("logcat-2.log");
+  harness.end();
+  harness.untilFinished(2U);
+
+  // Taken for the second's, it would be a file shorter than it said.
+  CHECK(outcomeOf(harness.events(), 2U).errors.empty());
+  CHECK(harness.rowCount(2U) == 0U);
 }
 
 TEST_CASE("Session checks a stream again for new filters, and goes on") {
   const bool cached = GENERATE(false, true);
   CAPTURE(cached);
-  StreamHarness harness(true, cached);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(cached);
   const LogFile log = makeLog("dev", 200U);
   const size_t half = log.content.find('\n', log.content.size() / 2U) + 1U;
 
-  harness.post(StartStream{"abc"});
-  sendInPieces(*device, log.content.substr(0U, half), 111U);
-  harness.until([&harness, half] {
-    return harness.store().content("logcat-1.log").size() == half;
-  });
+  harness.stream();
+  harness.sendInPieces(log.content.substr(0U, half), 111U);
+  harness.until(
+      [&harness, half] { return harness.captures().content().size() == half; });
   harness.post(hiding("1$"));
-  sendInPieces(*device, log.content.substr(half), 111U);
+  harness.sendInPieces(log.content.substr(half), 111U);
 
   std::vector<std::string> shown = messagesOf("dev", log);
   std::erase_if(shown, [](const std::string& i_message) {
@@ -314,16 +344,14 @@ TEST_CASE("Session checks a stream again for new filters, and goes on") {
   });
   harness.untilRows(1U, shown.size(), 1U);
   CHECK(harness.fetchMessages(500U) == shown);
-  CHECK(harness.store().content("logcat-1.log") == log.content);
+  CHECK(harness.captures().content() == log.content);
 
   // The same load and the same stream: no other run came.
   CHECK(std::ranges::all_of(harness.events(), [](const Event& i_event) {
     return runOf(i_event) <= 1U;
   }));
-  harness.post(StopStream{});
-  harness.untilStatus(STREAM_STATUS_STOPPED);
+  harness.end();
   harness.untilFinished(1U);
-  CHECK(harness.changesOf().back().run == 1U);
 
   // And a layer that is changed after the end checks it all once more.
   harness.post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL});
@@ -333,10 +361,9 @@ TEST_CASE("Session checks a stream again for new filters, and goes on") {
 
 TEST_CASE("Session answers a fetch of a hidden line during a stream") {
   StreamHarness harness;
-  const auto device = harness.devices().addLog();
   const LogFile log = makeLog("dev", 100U);
-  harness.post(StartStream{"abc"});
-  device->send(log.content);
+  harness.stream();
+  harness.send(log.content);
   harness.untilRows(1U, log.rowCount);
 
   // Everything is hidden, the markers too, so no line to anchor on will come
@@ -353,11 +380,10 @@ TEST_CASE("Session answers a fetch of a hidden line during a stream") {
 TEST_CASE("Session searches what a stream has brought") {
   const bool cached = GENERATE(false, true);
   CAPTURE(cached);
-  StreamHarness harness(true, cached);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(cached);
   const LogFile log = makeLog("dev", 100U);
-  harness.post(StartStream{"abc"});
-  device->send(log.content);
+  harness.stream();
+  harness.send(log.content);
   harness.untilRows(1U, log.rowCount);
 
   harness.post(
@@ -374,11 +400,10 @@ TEST_CASE("Session searches what a stream has brought") {
 TEST_CASE(
     "Session's search of a stream stops where it was when Enter was hit") {
   StreamHarness harness;
-  const auto device = harness.devices().addLog();
   const LogFile first = makeLog("dev", 100U);
   const LogFile later = makeLog("dev", 100U);
-  harness.post(StartStream{"abc"});
-  device->send(first.content);
+  harness.stream();
+  harness.send(first.content);
   harness.untilRows(1U, first.rowCount);
 
   harness.post(
@@ -387,7 +412,7 @@ TEST_CASE(
     return foundBy(harness.events(), {1U, PANEL_SEARCH, 1U}).finishedCount > 0U;
   });
   // Lines keep arriving, and the log takes them. The search does not.
-  device->send(later.content);
+  harness.send(later.content);
   harness.untilRows(1U, first.rowCount + later.rowCount);
 
   const Found found = foundBy(harness.events(), {1U, PANEL_SEARCH, 1U});
@@ -406,135 +431,6 @@ TEST_CASE(
             .rowCount == 16U);
 }
 
-TEST_CASE("Session reports a log that cannot be opened, and leaves no file") {
-  StreamHarness harness;
-
-  harness.post(StartStream{"gone"});
-  harness.untilStatus(STREAM_STATUS_STOPPED);
-  harness.untilFinished(1U);
-
-  const auto changes = harness.changesOf();
-  REQUIRE(changes.size() == 2U);
-  CHECK(messageOf(changes.back().error) == "no such device");
-  CHECK_FALSE(harness.store().has("logcat-1.log"));
-  CHECK(harness.rowCount(1U) == 0U);
-}
-
-TEST_CASE("Session stops a stream whose file cannot take more") {
-  StreamHarness harness;
-  const auto device = harness.devices().addLog();
-  const LogFile log = makeLog("dev", 20U);
-  harness.store().limit(log.content.size());
-
-  harness.post(StartStream{"abc"});
-  device->send(log.content);
-  harness.untilRows(1U, log.rowCount);
-  device->send("one more line\n");
-  harness.untilStatus(STREAM_STATUS_STOPPED);
-
-  CHECK(messageOf(harness.changesOf().back().error) == "no space left");
-  CHECK(harness.fetchMessages(100U) == messagesOf("dev", log));
-}
-
-TEST_CASE("Session counts a load for a stream it cannot start") {
-  const bool canStream = false;
-  StreamHarness unable(canStream);
-  StreamHarness broken;
-  broken.store().breakCreating();
-
-  for (StreamHarness* const harness : {&unable, &broken}) {
-    harness->post(StartStream{"abc"});
-
-    const auto changes = harness->changesOf();
-    REQUIRE(changes.size() == 1U);
-    CHECK(changes[0].status == STREAM_STATUS_STOPPED);
-    CHECK(changes[0].run == 1U);
-    CHECK(changes[0].error.has_value());
-    CHECK(changes[0].file.path.empty());
-    CHECK(outcomeOf(harness->events(), 1U).rowCounts ==
-          std::vector<uint64_t>{0U});
-
-    // New filters start no load: the log is a new view of the same one.
-    harness->post(SetLayer{LAYER_FILTERS, {}, LAYER_EXTENT_ALL});
-    CHECK(outcomeOf(harness->events(), 2U).rowCounts.empty());
-    CHECK(outcomeOf(harness->events(), {1U, PANEL_LOG, 1U}).rowCounts ==
-          std::vector<uint64_t>{0U});
-  }
-}
-
-TEST_CASE("Session ends a stream when files are opened, and keeps its file") {
-  StreamHarness harness;
-  const auto device = harness.devices().addLog();
-  const LogFile streamed = makeLog("dev", 30U);
-  const LogFile opened = makeLog("file", 10U);
-  harness.files().add("file", opened.content);
-  harness.post(StartStream{"abc"});
-  device->send(streamed.content);
-  harness.untilRows(1U, streamed.rowCount);
-
-  harness.post(OpenFiles{{{ports::VOLUME_ID_FILES, "file"}}});
-  harness.untilFinished(2U);
-  harness.until([&device] { return device->isCancelled(); });
-
-  CHECK(harness.changesOf().back().status == STREAM_STATUS_STOPPED);
-  CHECK(harness.changesOf().back().run == 1U);
-  CHECK(harness.fetchMessages(100U) == messagesOf("file", opened));
-  CHECK(harness.store().content("logcat-1.log") == streamed.content);
-  CHECK(outcomeOf(harness.events(), 1U).finishedCount == 0U);
-}
-
-TEST_CASE("Session starts each stream in a file of its own") {
-  StreamHarness harness;
-  const auto one = harness.devices().addLog();
-  const auto two = harness.devices().addLog();
-  const LogFile first = makeLog("one", 20U);
-  const LogFile second = makeLog("two", 10U);
-  harness.post(StartStream{"abc"});
-  one->send(first.content);
-  harness.untilRows(1U, first.rowCount);
-
-  harness.post(StartStream{"abc"});
-  two->send(second.content);
-  harness.untilRows(2U, second.rowCount);
-
-  CHECK(one->isCancelled());
-  CHECK(harness.fetchMessages(100U) == messagesOf("two", second));
-  CHECK(harness.store().content("logcat-1.log") == first.content);
-  CHECK(harness.store().content("logcat-2.log") == second.content);
-}
-
-TEST_CASE("Session does not wait for a log that is slow to open") {
-  StreamHarness harness;
-  harness.devices().hold();
-  const auto device = harness.devices().addLog();
-
-  harness.post(StartStream{"abc"});
-  harness.devices().waitUntilOpening();
-  // Both are handled while the log is still being opened.
-  harness.post(StopStream{});
-  harness.post(CloseSession{});
-  CHECK(harness.changesOf().back().status == STREAM_STATUS_STOPPED);
-  harness.devices().release();
-  device->send("too late\n");
-
-  CHECK(outcomeOf(harness.events(), 2U).rowCounts == std::vector<uint64_t>{0U});
-}
-
-TEST_CASE("Session passes on the devices, and a wish to try again") {
-  StreamHarness harness;
-  REQUIRE(harness.devices().isWatched());
-
-  harness.devices().tell(
-      {{ports::Device{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
-  harness.post(RetryDevices{});
-
-  const auto* const list = std::get_if<DeviceList>(&harness.events().back());
-  REQUIRE(list != nullptr);
-  REQUIRE(list->devices.size() == 1U);
-  CHECK(list->devices[0].serial == "abc");
-  CHECK(harness.devices().retryCount() == 1U);
-}
-
 // The journal of the capture's cache.
 JournalRead captureJournal(StreamHarness& o_harness) {
   MemoryByteSource source(
@@ -545,12 +441,11 @@ JournalRead captureJournal(StreamHarness& o_harness) {
 }
 
 TEST_CASE("Cached stream: whole blocks are written, and sealed at the end") {
-  StreamHarness harness(true, true);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(true);
   const LogFile log = makeLog("dev", 100U);
 
-  harness.post(StartStream{"abc"});
-  sendInPieces(*device, log.content, 50U);
+  harness.stream();
+  harness.sendInPieces(log.content, 50U);
   harness.untilRows(1U, log.rowCount);
   // Blocks of the block size are in the cache, and the rest is the tail.
   const JournalRead running = captureJournal(harness);
@@ -563,7 +458,7 @@ TEST_CASE("Cached stream: whole blocks are written, and sealed at the end") {
   }
   CHECK(cached < log.content.size());
 
-  harness.post(StopStream{});
+  harness.end();
   harness.untilFinished(1U);
   const JournalRead ended = captureJournal(harness);
   CHECK(ended.sealed);
@@ -574,12 +469,11 @@ TEST_CASE("Cached stream: whole blocks are written, and sealed at the end") {
 
 TEST_CASE(
     "Cached stream: the tail is filtered and searched before it is kept") {
-  StreamHarness harness(true, true);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(true);
   const LogFile log = makeLog("dev", 4U);  // less than a block
 
-  harness.post(StartStream{"abc"});
-  device->send(log.content);
+  harness.stream();
+  harness.send(log.content);
   harness.untilRows(1U, log.rowCount);
   CHECK(captureJournal(harness).records.empty());
 
@@ -597,17 +491,16 @@ TEST_CASE(
 }
 
 TEST_CASE("Cached stream: rows do not move as the tail grows into blocks") {
-  StreamHarness harness(true, true);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(true);
   const LogFile log = makeLog("dev", 60U);
   const std::vector<std::string> all = messagesOf("dev", log);
 
-  harness.post(StartStream{"abc"});
+  harness.stream();
   std::string sent;
   size_t lines = 0U;
   for (size_t start = 0U; start < log.content.size();) {
     const size_t end = log.content.find('\n', start) + 1U;
-    device->send(log.content.substr(start, end - start));
+    harness.send(log.content.substr(start, end - start));
     start = end;
     ++lines;
     if (lines % 6U == 0U) {
@@ -623,17 +516,16 @@ TEST_CASE("Cached stream: rows do not move as the tail grows into blocks") {
 
 TEST_CASE(
     "Cached stream: rows only grow as the tail crosses a change of date") {
-  StreamHarness harness(true, true);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(true);
 
-  harness.post(StartStream{"abc"});
+  harness.stream();
   uint64_t lines = 0U;
   uint64_t last = 0U;
   // Three dates, as a device's buffer holds when it has run over midnight, and
   // lines of an odd length, so that blocks end in different places.
   for (uint32_t day = 28U; day <= 30U; ++day) {
     for (uint32_t line = 0U; line < 40U; ++line) {
-      device->send(std::format("11-{} 23:59:{:02}.103  1  2 D Tag: {} {}\n",
+      harness.send(std::format("11-{} 23:59:{:02}.103  1  2 D Tag: {} {}\n",
                                day, line % 60U, std::string(line % 17U, 'x'),
                                line));
       ++lines;
@@ -650,10 +542,9 @@ TEST_CASE(
 }
 
 TEST_CASE("Cached stream: a buffer dumped at once, then more, only adds rows") {
-  StreamHarness harness(true, true);
-  const auto device = harness.devices().addLog();
+  StreamHarness harness(true);
 
-  harness.post(StartStream{"abc"});
+  harness.stream();
   std::string dump;
   uint64_t lines = 0U;
   for (uint32_t day = 28U; day <= 29U; ++day) {
@@ -663,11 +554,11 @@ TEST_CASE("Cached stream: a buffer dumped at once, then more, only adds rows") {
       ++lines;
     }
   }
-  device->send(dump);
+  harness.send(dump);
   uint64_t last = 0U;
   // Then lines trickle in, as they do once the device has caught up.
   for (uint32_t line = 0U; line < 200U; ++line) {
-    device->send(std::format("11-29 10:01:{:02}.103  1  2 I Live: {}\n",
+    harness.send(std::format("11-29 10:01:{:02}.103  1  2 I Live: {}\n",
                              line % 60U, line));
     ++lines;
     if (line % 10U == 0U) {
@@ -684,9 +575,8 @@ TEST_CASE("Cached stream: layers that change as the tail grows keep the rows") {
   // arriving. A debug build stops if a panel's rows ever lose a line's worth.
   for (uint32_t seed = 1U; seed <= 40U; ++seed) {
     CAPTURE(seed);
-    StreamHarness harness(true, true);
-    const auto device = harness.devices().addLog();
-    harness.post(StartStream{"abc"});
+    StreamHarness harness(true);
+    harness.stream();
 
     uint32_t state = seed * 2654435761U;
     const auto next = [&state](const uint32_t i_below) {
@@ -697,7 +587,7 @@ TEST_CASE("Cached stream: layers that change as the tail grows keep the rows") {
     for (uint32_t turn = 0U; turn < 300U; ++turn) {
       const uint32_t batch = 1U + next(4U);
       for (uint32_t one = 0U; one < batch; ++one) {
-        device->send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
+        harness.send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
                                  lines % 60U, lines));
         ++lines;
       }
@@ -736,13 +626,12 @@ TEST_CASE("Cached stream: layers that change as the tail grows keep the rows") {
 }
 
 TEST_CASE("Cached stream: a search keeps the lines of the tail as it grows") {
-  StreamHarness harness(true, true);
-  const auto device = harness.devices().addLog();
-  harness.post(StartStream{"abc"});
+  StreamHarness harness(true);
+  harness.stream();
 
   uint64_t lines = 0U;
   const auto send = [&] {
-    device->send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
+    harness.send(std::format("11-29 09:21:{:02}.103  1  2 D Tag: line {}\n",
                              lines % 60U, lines));
     ++lines;
     harness.untilRows(1U, lines);

@@ -25,6 +25,7 @@
 #include "iv/bridge/LocalBridge.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/RowText.h"
+#include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/DiskTempFileStore.h"
@@ -165,11 +166,12 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   ReplayService devices(log.content);
   platform::ThreadPool pool(4U);
   std::counting_semaphore<> wake(0);
-  auto engine =
-      bridge::LocalBridge::connect(Ports{routed, pool, &devices, &store},
-                                   SETTINGS, [&wake] { wake.release(); });
+  // Before the engine, which follows its files.
+  CaptureService streamer(devices, store, [&wake] { wake.release(); });
+  auto engine = bridge::LocalBridge::connect(
+      Ports{routed, pool, &streamer}, SETTINGS, [&wake] { wake.release(); });
 
-  REQUIRE(engine->post(StartStream{"abc"}).has_value());
+  streamer.start("abc", 1U);
   // Filters start no load: the stream is run 1 throughout, and the log has a
   // new view for each change.
   uint64_t view = 0U;
@@ -193,11 +195,17 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   while (!fetched && std::chrono::steady_clock::now() < deadline) {
     [[maybe_unused]] const bool woken =
         wake.try_acquire_for(std::chrono::milliseconds(20));
-    for (Event& event : engine->drain()) {
+    // As the app does: the capture is opened once it is made.
+    for (const StreamEvent& event : streamer.drain()) {
       if (const auto* const change = std::get_if<StreamChanged>(&event)) {
         stopped = change->status == STREAM_STATUS_STOPPED;
-      } else if (const auto* const counted =
-                     std::get_if<PanelProgress>(&event)) {
+        if (change->status == STREAM_STATUS_STARTING) {
+          REQUIRE(engine->post(OpenFiles{{change->file}}).has_value());
+        }
+      }
+    }
+    for (Event& event : engine->drain()) {
+      if (const auto* const counted = std::get_if<PanelProgress>(&event)) {
         if (counted->panel != PANEL_LOG || counted->view != view) {
           continue;  // of the search, or of a view the log has left
         }

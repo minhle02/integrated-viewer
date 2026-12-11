@@ -27,7 +27,9 @@
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
+#include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/ui/AppView.h"
@@ -382,16 +384,17 @@ class Viewer {
   FakeDeviceService m_devices;
   MemoryTempFileStore m_captures;
   StreamingFiles m_routed{m_files, m_captures};
+  CaptureService m_streamer{m_devices, m_captures, [] {}};
   std::unique_ptr<Engine> m_engine = bridge::LocalBridge::connect(
-      Ports{m_routed, m_pool, &m_devices, &m_captures}, EngineSettings{},
-      [] {});
+      Ports{m_routed, m_pool, &m_streamer}, EngineSettings{}, [] {});
   Desk m_desk;
   Volumes m_volumes;  // given what the desk saves with, when a test starts it
-  LogcatEffects m_effects{*m_engine, m_desk, m_volumes, &m_desk};
+  LogcatEffects m_effects{*m_engine, m_desk, m_volumes, &m_desk, &m_streamer};
   EngineSource m_source{*m_engine};
+  StreamSource m_streamSource{m_streamer};
   uint32_t m_wakes = 0U;
   mvu::Runtime<AppUpdate> m_runtime{
-      {}, m_effects, {m_source}, [this] { ++m_wakes; }};
+      {}, m_effects, {m_source, m_streamSource}, [this] { ++m_wakes; }};
   AppViewMemory m_memory;
 };
 

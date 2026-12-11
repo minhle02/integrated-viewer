@@ -20,6 +20,7 @@
 #include "iv/device/AdbDeviceService.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/RowText.h"
+#include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserTransport.h"
@@ -65,8 +66,9 @@ class Viewer {
         m_devices(m_transport, device::AdbTimes{}),
         m_captures("temp-live-run", "logcat"),
         m_pool(3U),
+        m_streamer(m_devices, m_captures, [this] { m_wake.release(); }),
         m_engine(bridge::LocalBridge::connect(
-            Ports{m_routed, m_pool, &m_devices, &m_captures}, SETTINGS,
+            Ports{m_routed, m_pool, &m_streamer}, SETTINGS,
             [this] { m_wake.release(); })) {
     // Before anything is opened.
     m_routed.route(ports::VOLUME_ID_FILES, m_files);
@@ -84,6 +86,9 @@ class Viewer {
     return m_engine->post(std::move(i_request)).has_value();
   }
 
+  void start(const std::string& i_serial) { m_streamer.start(i_serial, 1U); }
+  void stop() { m_streamer.stop(); }
+
   // Listens until i_done, or gives up.
   template <class Done>
   bool until(Heard& o_heard, const Done& i_done) {
@@ -91,6 +96,18 @@ class Viewer {
     while (!i_done(o_heard) && std::chrono::steady_clock::now() < deadline) {
       [[maybe_unused]] const bool woken =
           m_wake.try_acquire_for(std::chrono::milliseconds(20));
+      // As the app does: the capture is opened once it is made.
+      for (StreamEvent& event : m_streamer.drain()) {
+        if (auto* const list = std::get_if<DeviceList>(&event)) {
+          o_heard.devices = std::move(list->devices);
+        } else if (auto* const change = std::get_if<StreamChanged>(&event)) {
+          if (change->status == STREAM_STATUS_STARTING &&
+              !post(OpenFiles{{change->file}})) {
+            ++o_heard.errorCount;
+          }
+          o_heard.stream = std::move(*change);
+        }
+      }
       for (Event& event : m_engine->drain()) {
         hear(std::move(event), o_heard);
       }
@@ -100,12 +117,8 @@ class Viewer {
 
  private:
   static void hear(Event i_event, Heard& o_heard) {
-    if (auto* const list = std::get_if<DeviceList>(&i_event)) {
-      o_heard.devices = std::move(list->devices);
-    } else if (auto* const change = std::get_if<StreamChanged>(&i_event)) {
-      o_heard.stream = std::move(*change);
-    } else if (const auto* const counted = std::get_if<PanelProgress>(&i_event);
-               counted != nullptr && counted->panel == PANEL_LOG) {
+    if (const auto* const counted = std::get_if<PanelProgress>(&i_event);
+        counted != nullptr && counted->panel == PANEL_LOG) {
       o_heard.view = counted->view;
       o_heard.rowCount = counted->rowCount;
     } else if (auto* const ready = std::get_if<RowsReady>(&i_event)) {
@@ -122,6 +135,7 @@ class Viewer {
   platform::RoutedFileSystem m_routed;
   platform::ThreadPool m_pool;
   std::counting_semaphore<> m_wake{0};
+  CaptureService m_streamer;  // before the engine, which follows its files
   std::unique_ptr<Engine> m_engine;
 };
 
@@ -137,7 +151,7 @@ TEST_CASE("A device's log streams through the page into the browser's files") {
   CHECK(heard.devices.front().serial == "good");
   CHECK(heard.devices.front().status == ports::DEVICE_STATUS_READY);
 
-  REQUIRE(viewer.post(StartStream{"good"}));
+  viewer.start("good");
   REQUIRE(viewer.until(heard, [](const Heard& i_heard) {
     return i_heard.rowCount == LINE_COUNT;
   }));
@@ -159,7 +173,7 @@ TEST_CASE("A device's log streams through the page into the browser's files") {
     return i_heard.view > view && i_heard.rowCount == SHOWN;
   }));
 
-  REQUIRE(viewer.post(StopStream{}));
+  viewer.stop();
   REQUIRE(viewer.until(heard, [](const Heard& i_heard) {
     return statusOf(i_heard) == STREAM_STATUS_STOPPED;
   }));
@@ -183,7 +197,7 @@ TEST_CASE("A device's log that ends is reported, with why") {
   REQUIRE(viewer.until(
       heard, [](const Heard& i_heard) { return !i_heard.devices.empty(); }));
 
-  REQUIRE(viewer.post(StartStream{"gone"}));
+  viewer.start("gone");
   REQUIRE(viewer.until(heard, [](const Heard& i_heard) {
     return statusOf(i_heard) == STREAM_STATUS_STOPPED;
   }));

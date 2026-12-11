@@ -140,7 +140,7 @@ TEST_CASE("The explorer is told which files are in use") {
 
 TEST_CASE("The file of a running stream is in use, and free once it stops") {
   AppState state;
-  apply(state, ToStream{StreamBegan{1U}});
+  apply(state, ToStream{StreamBegan{}});
   state.stream.file = {ports::VOLUME_ID_CAPTURES, "temp-live-run/logcat-1.log"};
   // Told with the next message, as for any change.
   apply(state, ToExplorer{ExplorerProblemDismissed{}});
@@ -164,7 +164,7 @@ TEST_CASE("The file of a running stream is in use, and free once it stops") {
 
 TEST_CASE("Deleting the capture the log shows closes the log first") {
   AppState state;
-  apply(state, ToStream{StreamBegan{1U}});
+  apply(state, ToStream{StreamBegan{}});
   state.stream.file = {ports::VOLUME_ID_CAPTURES, "temp-live-run/logcat-1.log"};
   state.stream.phase = StreamStopped{};
   apply(state, ToExplorer{ExplorerStarted{{captures("temp-live-run")}}});
@@ -250,7 +250,7 @@ TEST_CASE("Saving the ticked files asks where, then has the host write them") {
 TEST_CASE("The file of a stream is saved as one, under its own name") {
   AppState state;
   apply(state, AppStarted{{captures("temp-live-run")}});
-  apply(state, ToStream{StreamBegan{1U}});
+  apply(state, ToStream{StreamBegan{}});
   state.stream.file = {ports::VOLUME_ID_CAPTURES, "temp-live-run/logcat-9.log"};
   const auto ask =
       apply(state, ToSave{SavePressed{

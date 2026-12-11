@@ -12,7 +12,6 @@
 #include <variant>
 #include <vector>
 
-#include "FakeDevices.h"
 #include "InlineExecutor.h"
 #include "MemoryFileSystem.h"
 #include "iv/logcat/api/Engine.h"
@@ -45,10 +44,9 @@ std::string makeLog(const std::string& i_name, const uint32_t i_lineCount) {
 // An engine, and what it has said so far.
 class Rig {
  public:
-  Rig(ports::FileSystem& i_files, ports::Executor& i_executor,
-      ports::DeviceService* const i_devices = nullptr)
+  Rig(ports::FileSystem& i_files, ports::Executor& i_executor)
       : m_engine(std::make_unique<ThreadedEngine>(
-            Ports{i_files, i_executor, i_devices}, SETTINGS,
+            Ports{i_files, i_executor}, SETTINGS,
             [this] { m_wake.release(); })) {}
 
   Engine& engine() { return *m_engine; }
@@ -164,24 +162,6 @@ TEST_CASE("ThreadedEngine refuses a request that is wrong in itself") {
   CHECK(refused.error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);
   CHECK_FALSE(rig.wakesWithinQuiet());
   CHECK(rig.engine().drain().empty());
-}
-
-TEST_CASE("ThreadedEngine wakes its owner when events wait") {
-  MemoryFileSystem files;
-  FakeDeviceService devices;
-  InlineExecutor executor;
-  Rig rig(files, executor, &devices);
-
-  devices.tell({{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
-
-  // Rig::waitFor looks at the events only after a wake.
-  REQUIRE(rig.waitFor([](const Event& i_event) {
-    return std::holds_alternative<DeviceList>(i_event);
-  }));
-  const auto* const list = std::get_if<DeviceList>(&rig.events().back());
-  REQUIRE(list != nullptr);
-  REQUIRE(list->devices.size() == 1U);
-  CHECK(list->devices.front().serial == "abc");
 }
 
 TEST_CASE("ThreadedEngine engines do not share anything") {

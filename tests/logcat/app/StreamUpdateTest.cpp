@@ -1,5 +1,5 @@
 // Streaming as the whole app handles it: the user's actions, what is asked of
-// the engine, and what the engine says.
+// the streamer and the engine, and what they say.
 
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
@@ -33,27 +33,42 @@ const T* posted(const std::vector<Cmd>& i_cmds) {
   return post == nullptr ? nullptr : std::get_if<T>(&post->request);
 }
 
+// The command of that kind, or nullptr.
+template <class T>
+const T* commanded(const std::vector<Cmd>& i_cmds) {
+  for (const Cmd& cmd : i_cmds) {
+    if (const T* const found = std::get_if<T>(&cmd)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
 void list(AppState& o_state, std::vector<ports::Device> i_devices,
           std::optional<base::Error> i_error = std::nullopt) {
-  apply(o_state,
-        EngineEvent{DeviceList{std::move(i_devices), std::move(i_error)}});
+  press(o_state,
+        DevicesListed{DeviceList{std::move(i_devices), std::move(i_error)}});
 }
 
 ports::Device ready(const std::string& i_serial) {
   return {i_serial, ports::DEVICE_STATUS_READY};
 }
 
-void report(AppState& o_state, const uint64_t i_run,
-            const StreamStatus i_status,
-            std::optional<base::Error> i_error = std::nullopt) {
-  apply(o_state, EngineEvent{StreamChanged{
-                     i_run,
-                     i_status,
-                     std::move(i_error),
-                     {ports::VOLUME_ID_CAPTURES, "logcat-7.log"}}});
+// The file of the stream in these tests.
+ports::FileRef captured() {
+  return {ports::VOLUME_ID_CAPTURES, "logcat-7.log"};
 }
 
-// A stream from device "abc", running.
+std::vector<Cmd> report(AppState& o_state, const uint64_t i_ticket,
+                        const StreamStatus i_status,
+                        std::optional<base::Error> i_error = std::nullopt) {
+  return press(o_state,
+               StreamReported{StreamChanged{i_ticket, i_status,
+                                            std::move(i_error), captured()}});
+}
+
+// A stream from device "abc", running. Its capture is the second load: the
+// first closed what there was.
 AppState running() {
   AppState state;
   list(state, {ready("abc")});
@@ -108,11 +123,13 @@ TEST_CASE("Starting a stream takes the place of what is open") {
 
   const auto cmds = press(state, StreamStartPressed{});
 
-  const auto* const request = posted<StartStream>(cmds);
-  REQUIRE(request != nullptr);
-  CHECK(request->serial == "abc");
+  REQUIRE(cmds.size() == 2U);
+  CHECK(posted<CloseSession>({cmds.front()}) != nullptr);
+  const auto* const start = std::get_if<StartStream>(&cmds.back());
+  REQUIRE(start != nullptr);
+  CHECK(start->serial == "abc");
+  CHECK(start->ticket == 1U);
   CHECK(state.run == 2U);
-  CHECK(state.stream.run == 2U);
   CHECK(state.stream.serial == "abc");
   CHECK(std::holds_alternative<StreamStarting>(state.stream.phase));
   CHECK(state.files.open.empty());
@@ -122,16 +139,49 @@ TEST_CASE("Starting a stream takes the place of what is open") {
   CHECK(press(state, StreamStartPressed{}).empty());
 }
 
-TEST_CASE("The engine's news says how the stream is doing") {
+TEST_CASE("The capture is loaded once its file is made") {
+  AppState state;
+  list(state, {ready("abc")});
+  press(state, StreamStartPressed{});
+
+  const auto cmds = report(state, 1U, STREAM_STATUS_STARTING);
+
+  const auto* const open = posted<OpenFiles>(cmds);
+  REQUIRE(open != nullptr);
+  CHECK(open->files == std::vector<ports::FileRef>{captured()});
+  CHECK(state.run == 2U);
+  CHECK(state.stream.file == captured());
+  CHECK(report(state, 1U, STREAM_STATUS_RUNNING).empty());
+  CHECK(isRunning(state));
+}
+
+TEST_CASE("A stream whose file cannot be made loads nothing") {
+  AppState state;
+  list(state, {ready("abc")});
+  press(state, StreamStartPressed{});
+
+  const auto cmds = press(
+      state,
+      StreamReported{StreamChanged{1U,
+                                   STREAM_STATUS_STOPPED,
+                                   base::Error{base::ERROR_CODE_IO, "no space"},
+                                   {}}});
+
+  CHECK(cmds.empty());
+  CHECK(std::holds_alternative<StreamStopped>(state.stream.phase));
+  CHECK(state.stream.file.path.empty());
+}
+
+TEST_CASE("The stream's news says how it is doing") {
   AppState state = running();
   CHECK(isRunning(state));
   CHECK(state.stream.file.path == "logcat-7.log");
 
-  apply(state, EngineEvent{LoadProgress{1U, 0U, 1U, 10U, 10U, 42U}});
+  apply(state, EngineEvent{LoadProgress{2U, 0U, 1U, 10U, 10U, 42U}});
   CHECK(state.stream.lineCount == 42U);
   CHECK_FALSE(state.files.progress.has_value());
 
-  apply(state, EngineEvent{EngineError{1U, 0U, {base::ERROR_CODE_IO, "read"}}});
+  apply(state, EngineEvent{EngineError{2U, 0U, {base::ERROR_CODE_IO, "read"}}});
   CHECK(state.stream.readError.has_value());
   CHECK(state.files.problems.empty());
 
@@ -143,10 +193,10 @@ TEST_CASE("The engine's news says how the stream is doing") {
   CHECK(StreamUpdate::isShown(state.stream));
 }
 
-TEST_CASE("Stop asks the engine to, and only while there is a stream") {
+TEST_CASE("Stop asks the streamer to, and only while there is a stream") {
   AppState state = running();
 
-  CHECK(posted<StopStream>(press(state, StreamStopPressed{})) != nullptr);
+  CHECK(commanded<StopStream>(press(state, StreamStopPressed{})) != nullptr);
 
   report(state, 1U, STREAM_STATUS_STOPPED);
   CHECK(press(state, StreamStopPressed{}).empty());
@@ -168,7 +218,7 @@ TEST_CASE("Pause stops following the log, and resume follows it again") {
 
 TEST_CASE("New filters check the stream in place, and its news goes on") {
   AppState state = running();
-  apply(state, EngineEvent{LoadProgress{1U, 0U, 1U, 10U, 10U, 42U}});
+  apply(state, EngineEvent{LoadProgress{2U, 0U, 1U, 10U, 10U, 42U}});
 
   const auto cmds = apply(state, ToFilters{LevelToggled{LOG_LEVEL_ERROR}});
 
@@ -178,26 +228,27 @@ TEST_CASE("New filters check the stream in place, and its news goes on") {
   CHECK(std::holds_alternative<SetLayer>(post->request));
   apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, std::nullopt});
   // The stream is not read again: it is the same load, and goes on counting.
-  CHECK(state.run == 1U);
+  CHECK(state.run == 2U);
   CHECK(state.stream.lineCount == 42U);
-  apply(state, EngineEvent{LoadProgress{1U, 0U, 1U, 20U, 20U, 60U}});
+  apply(state, EngineEvent{LoadProgress{2U, 0U, 1U, 20U, 20U, 60U}});
   CHECK(state.stream.lineCount == 60U);
 
   report(state, 1U, STREAM_STATUS_STOPPED);
   CHECK(std::holds_alternative<StreamStopped>(state.stream.phase));
 }
 
-TEST_CASE("Opening files closes the stream, whose later news is dropped") {
+TEST_CASE("Opening files stops the stream, whose later news is dropped") {
   AppState state = running();
   apply(state, ToFiles{FilesChosen{
                    ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})}});
-  apply(state, ToFiles{FilesOpenPressed{}});
+  const auto cmds = apply(state, ToFiles{FilesOpenPressed{}});
 
+  CHECK(commanded<StopStream>(cmds) != nullptr);
   CHECK_FALSE(StreamUpdate::isShown(state.stream));
   report(state, 1U, STREAM_STATUS_STOPPED,
          base::Error{base::ERROR_CODE_IO, "old"});
   CHECK_FALSE(StreamUpdate::isShown(state.stream));
-  apply(state, EngineEvent{LoadProgress{2U, 0U, 1U, 5U, 10U, 7U}});
+  apply(state, EngineEvent{LoadProgress{3U, 0U, 1U, 5U, 10U, 7U}});
   CHECK(state.files.progress.has_value());
 }
 
@@ -205,8 +256,9 @@ TEST_CASE("An earlier stream's news does not touch the new one") {
   AppState state = running();
   report(state, 1U, STREAM_STATUS_STOPPED);
   press(state, StreamStartPressed{});
-  REQUIRE(state.stream.run == 2U);
+  REQUIRE(state.stream.ticket == 2U);
 
+  CHECK(report(state, 1U, STREAM_STATUS_STARTING).empty());
   report(state, 1U, STREAM_STATUS_STOPPED);
 
   CHECK(std::holds_alternative<StreamStarting>(state.stream.phase));
@@ -218,7 +270,8 @@ TEST_CASE("Devices that cannot be reached say why, and can be tried again") {
   list(state, {}, base::Error{base::ERROR_CODE_IO, "adb was not found"});
 
   CHECK(state.stream.devicesError.has_value());
-  CHECK(posted<RetryDevices>(press(state, DevicesRetryPressed{})) != nullptr);
+  CHECK(commanded<RetryDevices>(press(state, DevicesRetryPressed{})) !=
+        nullptr);
   list(state, {ready("abc")});
   CHECK_FALSE(state.stream.devicesError.has_value());
 }

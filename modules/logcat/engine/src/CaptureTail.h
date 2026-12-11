@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
-#include "CaptureExtent.h"
 #include "UnitSource.h"
+#include "iv/ports/GrowingFiles.h"
 
 namespace iv::logcat {
 
@@ -19,10 +19,10 @@ enum CaptureStep : uint8_t {
 class CaptureTail {
  public:
   // i_extent is how far the capture goes as the load begins.
-  explicit CaptureTail(const CaptureExtent& i_extent);
+  explicit CaptureTail(const ports::FileExtent& i_extent);
 
   // The capture goes further now, or has ended.
-  void grow(const CaptureExtent& i_extent) { m_extent = i_extent; }
+  void grow(const ports::FileExtent& i_extent) { m_extent = i_extent; }
 
   CaptureStep step() const;
 
@@ -41,7 +41,7 @@ class CaptureTail {
   }
 
  private:
-  CaptureExtent m_extent;
+  ports::FileExtent m_extent;
   uint64_t m_catchUpSize;       // its size when the load began
   uint64_t m_askedSize = 0U;    // as the reader was last told
   uint64_t m_drainedSize = 0U;  // all of it up to here has been read

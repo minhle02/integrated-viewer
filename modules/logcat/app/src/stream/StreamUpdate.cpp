@@ -24,7 +24,6 @@ void forget(StreamState& o_state) {
   o_state.phase = StreamNone{};
   o_state.serial.clear();
   o_state.file = {};
-  o_state.run = 0U;
   o_state.lineCount = 0U;
   o_state.readError.reset();
 }
@@ -65,14 +64,19 @@ void on(const StreamResumePressed&, const StreamState& i_state, Outs& o_out) {
   }
 }
 
-void on(const StreamBegan& i_msg, StreamState& o_state, Outs&) {
+void on(const StreamBegan&, StreamState& o_state, Outs&) {
   forget(o_state);
   o_state.phase = StreamStarting{};
   o_state.serial = o_state.chosen.value_or("");
-  o_state.run = i_msg.run;
+  ++o_state.ticket;
 }
 
-void on(const StreamClosed&, StreamState& o_state, Outs&) { forget(o_state); }
+void on(const StreamClosed&, StreamState& o_state, Outs& o_out) {
+  if (StreamUpdate::isActive(o_state)) {
+    o_out.emplace_back(StreamStopWanted{});
+  }
+  forget(o_state);
+}
 
 // The device to pick is the one picked before, while it is listed. Otherwise it
 // is the only one that is ready, if there is just one.
@@ -91,15 +95,18 @@ void on(const DevicesListed& i_msg, StreamState& o_state, Outs&) {
   }
 }
 
-// News of another stream than the one shown is dropped. The run is that the
-// stream began with, which stays the stream's own.
-void on(const StreamReported& i_msg, StreamState& o_state, Outs&) {
+// News of another stream than the one shown is dropped. A stream starts once
+// its file is made, and that is when the file is loaded.
+void on(const StreamReported& i_msg, StreamState& o_state, Outs& o_out) {
   const StreamChanged& change = i_msg.change;
-  if (!StreamUpdate::isShown(o_state) || change.run != o_state.run) {
+  if (!StreamUpdate::isShown(o_state) || change.ticket != o_state.ticket) {
     return;
   }
   if (!change.file.path.empty()) {
     o_state.file = change.file;
+    if (change.status == STREAM_STATUS_STARTING) {
+      o_out.emplace_back(StreamLoadWanted{change.file});
+    }
   }
   if (change.status == STREAM_STATUS_RUNNING) {
     o_state.phase = StreamRunning{};

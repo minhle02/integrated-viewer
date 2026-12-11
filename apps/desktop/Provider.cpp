@@ -100,4 +100,12 @@ std::unique_ptr<ports::TempFileStore> Provider<ports::TempFileStore>::create() {
   return std::make_unique<platform::DiskTempFileStore>(folder(), "logcat");
 }
 
+std::unique_ptr<logcat::CaptureService>
+Provider<logcat::CaptureService>::create(ports::DeviceService& i_devices,
+                                         ports::CaptureStore& i_captures,
+                                         std::function<void()> i_wake) {
+  return std::make_unique<logcat::CaptureService>(i_devices, i_captures,
+                                                  std::move(i_wake));
+}
+
 }  // namespace iv::desktop

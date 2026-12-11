@@ -2,7 +2,7 @@
 
 namespace iv::logcat {
 
-CaptureTail::CaptureTail(const CaptureExtent& i_extent)
+CaptureTail::CaptureTail(const ports::FileExtent& i_extent)
     : m_extent(i_extent), m_catchUpSize(i_extent.size) {}
 
 CaptureStep CaptureTail::step() const {

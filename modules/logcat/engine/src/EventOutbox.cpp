@@ -17,8 +17,7 @@ void EventOutbox::publish(Event i_event) {
       const auto* const waiting = std::get_if<PanelProgress>(&i_waiting);
       return waiting != nullptr && waiting->panel == progress->panel;
     });
-  } else if (std::holds_alternative<LoadProgress>(i_event) ||
-             std::holds_alternative<DeviceList>(i_event)) {
+  } else if (std::holds_alternative<LoadProgress>(i_event)) {
     std::erase_if(m_events, [&i_event](const Event& i_waiting) {
       return i_waiting.index() == i_event.index();
     });

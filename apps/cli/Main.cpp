@@ -84,7 +84,7 @@ int32_t run(const Options& i_options) {
   const auto pool = Provider<platform::ThreadPool>::create();
   std::counting_semaphore<> wake(0);
   auto engine = Provider<logcat::Engine>::create(
-      logcat::Ports{*files, *pool, nullptr, nullptr, caches.get()},
+      logcat::Ports{*files, *pool, nullptr, caches.get()},
       [&wake] { wake.release(); });
 
   const int32_t status = open(*engine, i_options)

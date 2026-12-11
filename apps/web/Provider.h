@@ -11,6 +11,7 @@
 #include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Engine.h"
+#include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/BrowserRemote.h"
@@ -143,6 +144,16 @@ class Provider<ports::TempFileStore> {
   // Where the files made to be downloaded are kept, in a folder of its own.
   static std::filesystem::path savesFolder();
   static std::unique_ptr<ports::TempFileStore> createSaves();
+};
+
+// The streams of the devices' logs, written into the captures. Both ports must
+// outlive it, and it the engine that follows its files.
+template <>
+class Provider<logcat::CaptureService> {
+ public:
+  static std::unique_ptr<logcat::CaptureService> create(
+      ports::DeviceService& i_devices, ports::CaptureStore& i_captures,
+      std::function<void()> i_wake);
 };
 
 }  // namespace iv::web

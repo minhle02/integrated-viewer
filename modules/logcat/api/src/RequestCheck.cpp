@@ -61,10 +61,6 @@ std::expected<void, RequestError> RequestCheck::check(
       return wrong("no such panel");
     }
   }
-  if (const auto* const stream = std::get_if<StartStream>(&i_request);
-      stream != nullptr && stream->serial.empty()) {
-    return wrong("no device to stream from");
-  }
   if (const auto* const set = std::get_if<SetLayer>(&i_request)) {
     return checkLayer(*set);
   }

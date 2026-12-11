@@ -1,10 +1,9 @@
 #pragma once
 
 #include "iv/ports/CacheStore.h"
-#include "iv/ports/CaptureStore.h"
-#include "iv/ports/DeviceService.h"
 #include "iv/ports/Executor.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/GrowingFiles.h"
 
 namespace iv::logcat {
 
@@ -12,10 +11,9 @@ namespace iv::logcat {
 struct Ports {
   ports::FileSystem& files;
   ports::Executor& executor;
-  // For streaming. Without both of them there is none, and StartStream says so.
-  // What captures makes, files opens, as the files of the CAPTURES volume.
-  ports::DeviceService* devices = nullptr;
-  ports::CaptureStore* captures = nullptr;  // where streams are written
+  // Which files are still being written. A file it knows, opened alone, is
+  // followed as it grows. Without it every file is read as it is.
+  ports::GrowingFiles* growing = nullptr;
   // Where caches are kept. Without it every file is read as text.
   ports::CacheStore* caches = nullptr;
 };

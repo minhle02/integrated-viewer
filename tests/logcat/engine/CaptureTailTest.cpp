@@ -30,10 +30,10 @@ class ToldSource final : public UnitSource {
 
 TEST_CASE("CaptureTail waits while all of the capture is read") {
   ToldSource source;
-  CaptureTail tail(CaptureExtent{0U, false});
+  CaptureTail tail(ports::FileExtent{0U, false});
   CHECK(tail.step() == CAPTURE_STEP_WAIT);
 
-  tail.grow(CaptureExtent{100U, false});
+  tail.grow(ports::FileExtent{100U, false});
   CHECK(tail.step() == CAPTURE_STEP_READ);
 
   tail.extend(source);
@@ -45,11 +45,11 @@ TEST_CASE("CaptureTail waits while all of the capture is read") {
 
 TEST_CASE("CaptureTail reads once more when the capture ends") {
   ToldSource source;
-  CaptureTail tail(CaptureExtent{100U, false});
+  CaptureTail tail(ports::FileExtent{100U, false});
   tail.extend(source);
   tail.drained();
 
-  tail.grow(CaptureExtent{100U, true});
+  tail.grow(ports::FileExtent{100U, true});
   CHECK(tail.step() == CAPTURE_STEP_READ);
 
   tail.extend(source);
@@ -59,8 +59,8 @@ TEST_CASE("CaptureTail reads once more when the capture ends") {
 }
 
 TEST_CASE("CaptureTail catches up with what there was when it began") {
-  CaptureTail tail(CaptureExtent{100U, false});
-  tail.grow(CaptureExtent{200U, false});
+  CaptureTail tail(ports::FileExtent{100U, false});
+  tail.grow(ports::FileExtent{200U, false});
 
   CHECK(tail.isCatchingUp(99U));
   CHECK_FALSE(tail.isCatchingUp(100U));

@@ -65,11 +65,6 @@ Offset<fb::Error> error(Builder& o_builder, const base::Error& i_error) {
                          text(o_builder, i_error.message));
 }
 
-Offset<fb::Error> error(Builder& o_builder,
-                        const std::optional<base::Error>& i_error) {
-  return i_error ? error(o_builder, *i_error) : Offset<fb::Error>();
-}
-
 // Requests.
 
 Offset<fb::TextMatch> textMatch(Builder& o_builder,
@@ -148,20 +143,6 @@ struct RequestEncoder {
         fb::CreateFetchCopy(builder, toWire<fb::Panel>(i_copy.from),
                             builder.CreateVectorOfStructs(spans), i_copy.ticket)
             .Union()};
-  }
-
-  std::pair<fb::Request, Offset<void>> operator()(const StartStream& i_start) {
-    return {
-        fb::Request::StartStream,
-        fb::CreateStartStream(builder, text(builder, i_start.serial)).Union()};
-  }
-
-  std::pair<fb::Request, Offset<void>> operator()(const StopStream&) {
-    return {fb::Request::StopStream, fb::CreateStopStream(builder).Union()};
-  }
-
-  std::pair<fb::Request, Offset<void>> operator()(const RetryDevices&) {
-    return {fb::Request::RetryDevices, fb::CreateRetryDevices(builder).Union()};
   }
 };
 
@@ -251,30 +232,6 @@ struct EventEncoder {
     const auto each = rows(builder, i_event.rows);
     return {fb::Event::CopyReady,
             fb::CreateCopyReady(builder, i_event.run, i_event.ticket, each)
-                .Union()};
-  }
-
-  std::pair<fb::Event, Offset<void>> operator()(const DeviceList& i_event) {
-    std::vector<Offset<fb::Device>> devices;
-    devices.reserve(i_event.devices.size());
-    for (const ports::Device& device : i_event.devices) {
-      devices.push_back(
-          fb::CreateDevice(builder, text(builder, device.serial),
-                           toWire<fb::DeviceStatus>(device.status)));
-    }
-    const auto all = builder.CreateVector(devices);
-    return {fb::Event::DeviceList,
-            fb::CreateDeviceList(builder, all, error(builder, i_event.error))
-                .Union()};
-  }
-
-  std::pair<fb::Event, Offset<void>> operator()(const StreamChanged& i_event) {
-    const auto fault = error(builder, i_event.error);
-    const auto file = fileRef(builder, i_event.file);
-    return {fb::Event::StreamChanged,
-            fb::CreateStreamChanged(builder, i_event.run,
-                                    toWire<fb::StreamStatus>(i_event.status),
-                                    fault, file)
                 .Union()};
   }
 
@@ -431,12 +388,6 @@ class Reader {
         }
         return copy;
       }
-      case fb::Request::StartStream:
-        return StartStream{text(i_body.request_as_StartStream()->serial())};
-      case fb::Request::StopStream:
-        return StopStream{};
-      case fb::Request::RetryDevices:
-        return RetryDevices{};
       case fb::Request::NONE:
         break;
     }
@@ -522,26 +473,6 @@ class Reader {
       case fb::Event::CopyReady: {
         const fb::CopyReady& event = *i_item.event_as_CopyReady();
         return CopyReady{event.run(), event.ticket(), rows(event.rows())};
-      }
-      case fb::Event::DeviceList: {
-        const fb::DeviceList& event = *i_item.event_as_DeviceList();
-        DeviceList list{{}, optionalError(event.error())};
-        if (const auto* const devices = event.devices()) {
-          for (const fb::Device* const device : *devices) {
-            list.devices.push_back(
-                ports::Device{text(device->serial()),
-                              value(device->status(), ports::DEVICE_STATUS_MAX,
-                                    "device status")});
-          }
-        }
-        return list;
-      }
-      case fb::Event::StreamChanged: {
-        const fb::StreamChanged& event = *i_item.event_as_StreamChanged();
-        return StreamChanged{
-            event.run(),
-            value(event.status(), STREAM_STATUS_MAX, "stream status"),
-            optionalError(event.error()), file(event.file())};
       }
       case fb::Event::CacheChecking: {
         const fb::CacheChecking& event = *i_item.event_as_CacheChecking();

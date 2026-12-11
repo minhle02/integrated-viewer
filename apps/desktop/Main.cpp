@@ -7,10 +7,13 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <print>
 #include <string>
 #include <thread>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -24,6 +27,7 @@
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/FilterDialog.h"
@@ -200,9 +204,13 @@ int32_t run(const Options& i_options) {
   const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
   std::unique_ptr<ports::DeviceService> devices;
   std::unique_ptr<ports::TempFileStore> captures;
+  // Before the engine, which follows its files.
+  std::unique_ptr<logcat::CaptureService> streamer;
   if (streams) {
     devices = Provider<ports::DeviceService>::create(*transport, *launcher);
     captures = Provider<ports::TempFileStore>::create();
+    streamer = Provider<logcat::CaptureService>::create(*devices, *captures,
+                                                        screen.waker());
   }
   const auto files =
       Provider<platform::RoutedFileSystem>::create(*disk, captures.get());
@@ -214,15 +222,21 @@ int32_t run(const Options& i_options) {
     pool->post(std::make_unique<apps::PruneTask>(*captures));
   }
   auto engine = Provider<logcat::Engine>::create(
-      logcat::Ports{*files, *pool, devices.get(), captures.get(), caches.get()},
+      logcat::Ports{*files, *pool, streamer.get(), caches.get()},
       screen.waker());
   DesktopHost host(screen);
   logcat::Volumes volumes;
   DesktopVolumes::addTo(volumes, *pool, screen.poster(), captures.get(),
                         Provider<ports::TempFileStore>::folder());
-  logcat::LogcatEffects effects(*engine, host, volumes, &host);
+  logcat::LogcatEffects effects(*engine, host, volumes, &host, streamer.get());
   logcat::EngineSource source(*engine);
-  Runtime runtime({}, effects, {source}, screen.waker());
+  std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources{
+      source};
+  std::optional<logcat::StreamSource> streamSource;
+  if (streamer) {
+    sources.emplace_back(streamSource.emplace(*streamer));
+  }
+  Runtime runtime({}, effects, std::move(sources), screen.waker());
 
   runtime.dispatch(logcat::AppStarted{volumes.specs()});
 

@@ -13,8 +13,7 @@ namespace {
 // Whether the engine starts a load for the request, which it numbers.
 bool startsLoad(const logcat::Request& i_request) {
   return std::holds_alternative<logcat::OpenFiles>(i_request) ||
-         std::holds_alternative<logcat::CloseSession>(i_request) ||
-         std::holds_alternative<logcat::StartStream>(i_request);
+         std::holds_alternative<logcat::CloseSession>(i_request);
 }
 
 base::Error lost(const std::string& i_why) {

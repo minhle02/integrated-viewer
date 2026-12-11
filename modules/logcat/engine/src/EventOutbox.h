@@ -10,7 +10,7 @@ namespace iv::logcat {
 
 // Holds events until the app collects them. Any thread may publish and drain.
 //
-// Of LoadProgress, PanelProgress of each panel, and DeviceList only the newest
+// Of LoadProgress, and of PanelProgress of each panel, only the newest
 // uncollected one is kept. Every other event is kept.
 class EventOutbox final : public EventSink {
  public:

@@ -106,12 +106,6 @@ struct Shower {
     }
     return text;
   }
-  std::string operator()(const StartStream& i_start) const {
-    return "start " + i_start.serial;
-  }
-  std::string operator()(const StopStream&) const { return "stop"; }
-  std::string operator()(const RetryDevices&) const { return "retry"; }
-
   std::string operator()(const LoadProgress& i_event) const {
     return std::format("load({},{},{},{},{},{})", i_event.run,
                        i_event.fileIndex, i_event.fileCount,
@@ -150,19 +144,6 @@ struct Shower {
   std::string operator()(const CopyReady& i_event) const {
     return std::format("copied({},{}):{}", i_event.run, i_event.ticket,
                        show(i_event.rows));
-  }
-  std::string operator()(const DeviceList& i_event) const {
-    std::string text = "devices(" + show(i_event.error) + "):";
-    for (const ports::Device& device : i_event.devices) {
-      text +=
-          std::format("{}/{};", device.serial, static_cast<int>(device.status));
-    }
-    return text;
-  }
-  std::string operator()(const StreamChanged& i_event) const {
-    return std::format("stream({},{},{},{})", i_event.run,
-                       static_cast<int>(i_event.status), show(i_event.error),
-                       show(i_event.file));
   }
   std::string operator()(const CacheChecking& i_event) const {
     return std::format("checking({},{},{})", i_event.run, i_event.fileIndex,
@@ -211,9 +192,6 @@ std::vector<Request> allRequests() {
                LAYER_EXTENT_SHOWN},
       SetLayer{LAYER_SEARCH, {}, LAYER_EXTENT_ALL},
       FetchCopy{PANEL_SEARCH, {{1U, 2U}, {9'000'000'000ULL, 3U}}, 11U},
-      StartStream{"emulator-5554"},
-      StopStream{},
-      RetryDevices{},
   };
 }
 
@@ -249,15 +227,6 @@ std::vector<Event> allEvents() {
       EngineError{24U, 25U, base::Error{base::ERROR_CODE_NOT_FOUND, "gone"}},
       EngineError{24U, std::nullopt, fault},
       CopyReady{26U, 27U, {row(3U)}},
-      DeviceList{{{"a", ports::DEVICE_STATUS_READY},
-                  {"b", ports::DEVICE_STATUS_UNAUTHORIZED}},
-                 std::nullopt},
-      DeviceList{{}, base::Error{base::ERROR_CODE_UNKNOWN, "no adb"}},
-      StreamChanged{28U,
-                    STREAM_STATUS_STOPPED,
-                    fault,
-                    {ports::VOLUME_ID_CAPTURES, "/tmp/logcat-1.log"}},
-      StreamChanged{29U, STREAM_STATUS_RUNNING, std::nullopt, {}},
       CacheChecking{30U, 31U, 32U},
       CacheChecked{
           33U, {CACHE_STATE_SEALED, CACHE_STATE_TEXT, CACHE_STATE_FOLLOWED}},

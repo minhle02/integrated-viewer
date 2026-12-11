@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
-#include "iv/logcat/api/Event.h"
+#include "iv/logcat/api/Streamer.h"
 
 namespace iv::logcat {
 
@@ -23,20 +23,19 @@ struct DevicesRetryPressed {};
 struct StreamPausePressed {};
 struct StreamResumePressed {};
 
-// From the parent: the stream is being asked for, and this is its load.
-struct StreamBegan {
-  uint64_t run = 0U;
-};
+// From the parent: the stream is being asked for, with the next ticket.
+struct StreamBegan {};
 // From the parent: files take its place, or nothing does.
 struct StreamClosed {};
 
-// From the engine.
+// From the streamer.
 struct DevicesListed {
   DeviceList list;
 };
 struct StreamReported {
   StreamChanged change;
 };
+// From the engine.
 struct StreamCounted {
   uint64_t lineCount = 0U;
 };

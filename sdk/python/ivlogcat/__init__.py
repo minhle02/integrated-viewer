@@ -30,7 +30,7 @@ the classes of its Python code, for a host that wants to look into them:
 A host that makes messages, rather than passing on the viewer's, uses the
 builder functions of the modules of iv.logcat.wire.fb, such as
 OpenFiles.Start, with a flatbuffers.Builder, and ends each with the file
-identifier b"IVLD".
+identifier b"IVLE".
 
 The files a viewer opens are FileRefs: the host's are those of the volume
 wire.VolumeId.Host, whose path is the name the host added.

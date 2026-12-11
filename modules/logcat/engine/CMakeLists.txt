@@ -14,9 +14,8 @@ iv_add_module(iv_logcat_engine
     src/cache/PlanSource.cpp
     src/CaptureReader.cpp
     src/CaptureTail.cpp
-    src/DeviceFeed.cpp
     src/EventOutbox.cpp
-    src/IngestThread.cpp
+    src/GrowthFeed.cpp
     src/InputManager.cpp
     src/LayerSet.cpp
     src/LayeredBlock.cpp

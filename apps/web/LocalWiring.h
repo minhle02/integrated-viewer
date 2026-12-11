@@ -1,10 +1,12 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 
 #include "Wiring.h"
 #include "iv/adb/Transport.h"
+#include "iv/logcat/capture/CaptureService.h"
 #include "iv/platform/BrowserDownload.h"
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/OpfsCacheStore.h"
@@ -30,7 +32,9 @@ class LocalWiring final : public Wiring {
   logcat::Engine& engine() override { return *m_engine; }
   void chooseFiles(logcat::Host::FilesDone i_done) override;
   void addVolumes(logcat::Volumes& o_volumes) override;
-  bool offersDevices() const override { return m_devices.has_value(); }
+  logcat::Streamer* streamer() override {
+    return m_devices ? m_devices->streamer.get() : nullptr;
+  }
 
  private:
   // What streaming takes: a page has all of it or none.
@@ -40,9 +44,12 @@ class LocalWiring final : public Wiring {
     std::unique_ptr<ports::TempFileStore> captures;
     // Where the files to download are made.
     std::unique_ptr<ports::TempFileStore> saves;
+    // Last, as it uses what is above.
+    std::unique_ptr<logcat::CaptureService> streamer;
   };
 
-  static std::optional<DeviceParts> makeDeviceParts();
+  static std::optional<DeviceParts> makeDeviceParts(
+      std::function<void()> i_wake);
 
   ui::Window& m_window;
   platform::ThreadPool& m_pool;

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "CaptureReader.h"
-#include "FakeDevices.h"
+#include "MemoryTempFileStore.h"
 
 namespace iv::logcat {
 namespace {

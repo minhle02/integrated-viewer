@@ -29,14 +29,13 @@ TEST_CASE("RequestCheck passes requests that are right") {
             OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})})
             .has_value());
   CHECK(RequestCheck::check(FetchRows{uint64_t{0}, 10000U}).has_value());
-  CHECK(RequestCheck::check(StartStream{"serial"}).has_value());
   CHECK(RequestCheck::check(CloseSession{}).has_value());
 }
 
 TEST_CASE("RequestCheck rejects a request that cannot be right") {
   for (const Request& request :
        {Request{OpenFiles{}}, Request{FetchRows{uint64_t{0}, 0U}},
-        Request{FetchRows{uint64_t{0}, 10001U}}, Request{StartStream{""}}}) {
+        Request{FetchRows{uint64_t{0}, 10001U}}}) {
     const auto checked = RequestCheck::check(request);
     REQUIRE_FALSE(checked.has_value());
     CHECK(checked.error().error.code == base::ERROR_CODE_INVALID_ARGUMENT);

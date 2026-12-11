@@ -4,6 +4,7 @@ target_link_libraries(iv_desktop PRIVATE
   iv_apps_common
   iv_bridge_local
   iv_device
+  iv_logcat_capture
   iv_logcat_ui
   iv_ui_window
   iv_warnings)

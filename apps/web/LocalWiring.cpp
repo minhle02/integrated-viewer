@@ -20,13 +20,12 @@ LocalWiring::LocalWiring(ui::Window& i_window, platform::ThreadPool& i_pool,
       m_picked(Provider<platform::PickedFiles>::create()),
       m_picker(Provider<platform::BrowserFilePicker>::create(*m_picked)),
       m_pickedFiles(Provider<ports::FileSystem>::create(*m_picked)),
-      m_devices(makeDeviceParts()),
+      m_devices(makeDeviceParts(i_window.waker())),
       m_files(Provider<platform::RoutedFileSystem>::create(
           *m_pickedFiles, m_devices ? m_devices->captures.get() : nullptr)) {
   m_engine = Provider<logcat::Engine>::create(
       logcat::Ports{*m_files, m_pool,
-                    m_devices ? m_devices->service.get() : nullptr,
-                    m_devices ? m_devices->captures.get() : nullptr, &i_caches},
+                    m_devices ? m_devices->streamer.get() : nullptr, &i_caches},
       m_window.waker());
   if (m_devices) {
     m_pool.post(std::make_unique<apps::PruneTask>(*m_devices->captures));
@@ -58,7 +57,8 @@ void LocalWiring::addVolumes(logcat::Volumes& o_volumes) {
       m_pool, m_window.poster(), m_window.waker());
 }
 
-std::optional<LocalWiring::DeviceParts> LocalWiring::makeDeviceParts() {
+std::optional<LocalWiring::DeviceParts> LocalWiring::makeDeviceParts(
+    std::function<void()> i_wake) {
   if (!platform::BrowserTransport::isOffered()) {
     return std::nullopt;
   }
@@ -67,6 +67,8 @@ std::optional<LocalWiring::DeviceParts> LocalWiring::makeDeviceParts() {
   parts.service = Provider<ports::DeviceService>::create(*parts.transport);
   parts.captures = Provider<ports::TempFileStore>::create();
   parts.saves = Provider<ports::TempFileStore>::createSaves();
+  parts.streamer = Provider<logcat::CaptureService>::create(
+      *parts.service, *parts.captures, std::move(i_wake));
   return parts;
 }
 

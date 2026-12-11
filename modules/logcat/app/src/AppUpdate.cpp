@@ -171,10 +171,19 @@ std::vector<StreamOut> updateStream(const StreamMsg& i_msg, AppState& o_state) {
   return mvu::Compose::child<StreamUpdate>(o_state.stream, i_msg);
 }
 
+// Forgets the stream shown, and ends it if it runs.
+void closeStream(AppState& o_state, Cmds& o_cmds) {
+  for (const StreamOut& out : updateStream(StreamClosed{}, o_state)) {
+    if (std::holds_alternative<StreamStopWanted>(out)) {
+      o_cmds.emplace_back(StopStream{});
+    }
+  }
+}
+
 // Shows nothing: what is open or streamed is closed, and the log is empty.
 void closeLog(AppState& o_state, Cmds& o_cmds) {
   newLoad(o_state, o_cmds);
-  updateStream(StreamClosed{}, o_state);
+  closeStream(o_state, o_cmds);
   toLog(RowsClear{}, o_state, o_cmds);
   toBookmarks(BookmarksCleared{}, o_state, o_cmds);
   o_cmds.emplace_back(PostRequest{CloseSession{}});
@@ -190,7 +199,7 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                  // another list no bookmark means anything.
                  [&o_state, &o_cmds](const FilesOpenWanted& i_wanted) {
                    newLoad(o_state, o_cmds);
-                   updateStream(StreamClosed{}, o_state);
+                   closeStream(o_state, o_cmds);
                    toLog(RowsClear{}, o_state, o_cmds);
                    toBookmarks(BookmarksCleared{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.files}});
@@ -250,29 +259,32 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 }
 
 // A stream takes the place of what was open, and is followed from the start.
+// Its file is loaded once it is made.
 void onStream(const StreamOut& i_out, AppState& o_state, Cmds& o_cmds) {
-  std::visit(
-      mvu::Overloaded{
-          [&o_state, &o_cmds](const StreamStartWanted& i_wanted) {
-            newLoad(o_state, o_cmds);
-            toFiles(FilesReplaced{}, o_state, o_cmds);
-            toLog(RowsClear{}, o_state, o_cmds);
-            toLog(RowsFollow{true}, o_state, o_cmds);
-            toBookmarks(BookmarksCleared{}, o_state, o_cmds);
-            updateStream(StreamBegan{o_state.run}, o_state);
-            o_cmds.emplace_back(PostRequest{StartStream{i_wanted.serial}});
-          },
-          [&o_cmds](const StreamStopWanted&) {
-            o_cmds.emplace_back(PostRequest{StopStream{}});
-          },
-          [&o_cmds](const DevicesRetryWanted&) {
-            o_cmds.emplace_back(PostRequest{RetryDevices{}});
-          },
-          [&o_state, &o_cmds](const StreamFollowWanted& i_wanted) {
-            toLog(RowsFollow{i_wanted.following}, o_state, o_cmds);
-          },
-      },
-      i_out);
+  std::visit(mvu::Overloaded{
+                 [&o_state, &o_cmds](const StreamStartWanted& i_wanted) {
+                   closeLog(o_state, o_cmds);
+                   toFiles(FilesReplaced{}, o_state, o_cmds);
+                   toLog(RowsFollow{true}, o_state, o_cmds);
+                   updateStream(StreamBegan{}, o_state);
+                   o_cmds.emplace_back(
+                       StartStream{i_wanted.serial, o_state.stream.ticket});
+                 },
+                 [&o_cmds](const StreamStopWanted&) {
+                   o_cmds.emplace_back(StopStream{});
+                 },
+                 [&o_state, &o_cmds](const StreamLoadWanted& i_wanted) {
+                   newLoad(o_state, o_cmds);
+                   o_cmds.emplace_back(PostRequest{OpenFiles{{i_wanted.file}}});
+                 },
+                 [&o_cmds](const DevicesRetryWanted&) {
+                   o_cmds.emplace_back(RetryDevices{});
+                 },
+                 [&o_state, &o_cmds](const StreamFollowWanted& i_wanted) {
+                   toLog(RowsFollow{i_wanted.following}, o_state, o_cmds);
+                 },
+             },
+             i_out);
 }
 
 void toStream(const StreamMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
@@ -354,17 +366,9 @@ void onReply(const RequestReplied& i_reply, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
-// The load an event belongs to, or 0 for one that belongs to none.
+// The load an event belongs to.
 uint64_t runOf(const Event& i_event) {
-  return std::visit(
-      [](const auto& i_one) -> uint64_t {
-        if constexpr (requires { i_one.run; }) {
-          return i_one.run;
-        } else {
-          return 0U;
-        }
-      },
-      i_event);
+  return std::visit([](const auto& i_one) { return i_one.run; }, i_event);
 }
 
 // The panel an event with a view belongs to.
@@ -433,16 +437,6 @@ void onFileError(const std::optional<uint32_t> i_file,
 }
 
 void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
-  // The devices belong to no load, and a stream is told of by the load it began
-  // with.
-  if (const auto* const list = std::get_if<DeviceList>(&i_event)) {
-    toStream(DevicesListed{*list}, o_state, o_cmds);
-    return;
-  }
-  if (const auto* const change = std::get_if<StreamChanged>(&i_event)) {
-    toStream(StreamReported{*change}, o_state, o_cmds);
-    return;
-  }
   const uint64_t run = runOf(i_event);
   if (run < o_state.run) {
     return;  // left over from a load that has been replaced
@@ -505,9 +499,6 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
           [&o_state, &o_cmds](const CacheChecked&) {
             toFiles(FilesChecked{}, o_state, o_cmds);
           },
-          // Returned above.
-          [](const DeviceList&) {},
-          [](const StreamChanged&) {},
       },
       i_event);
 }

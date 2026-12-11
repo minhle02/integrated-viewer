@@ -86,16 +86,27 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
             m_wiring->chooseFiles(std::move(i_done));
           },
           *m_window),
-      m_effects(m_wiring->engine(), m_host, m_volumes),
+      m_effects(m_wiring->engine(), m_host, m_volumes, nullptr,
+                m_wiring->streamer()),
       m_source(m_wiring->engine()),
-      m_runtime({}, m_effects, {m_source}, m_window->waker()),
+      m_runtime({}, m_effects, sources(), m_window->waker()),
       m_wake(m_window->waker()) {
-  m_memory.offersDevices = m_wiring->offersDevices();
+  m_memory.offersDevices = m_wiring->streamer() != nullptr;
   m_wiring->addVolumes(m_volumes);
   m_runtime.dispatch(logcat::AppStarted{m_volumes.specs()});
   // The browser's caches last only while the app is open. Those of a run that
   // ended are removed now, as the page could not wait for that as it closed.
   m_pool->post(std::make_unique<ClearCachesTask>(*m_caches));
+}
+
+std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>>
+WebApp::sources() {
+  std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources{
+      m_source};
+  if (logcat::Streamer* const streamer = m_wiring->streamer()) {
+    sources.emplace_back(m_streamSource.emplace(*streamer));
+  }
+  return sources;
 }
 
 void WebApp::tick() {

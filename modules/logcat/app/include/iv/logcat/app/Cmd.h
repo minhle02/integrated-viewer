@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <variant>
@@ -48,9 +49,18 @@ struct DeleteFiles {
 struct SetClipboard {
   std::string text;
 };
+// Stream the log of this device.
+struct StartStream {
+  std::string serial;
+  uint64_t ticket = 0U;  // what the stream's news is told with
+};
+// End the stream. What it brought stays.
+struct StopStream {};
+// Try to reach the devices again.
+struct RetryDevices {};
 
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
                          DeleteFolder, DeleteFiles, ChooseSaveFile, SaveFiles,
-                         SetClipboard>;
+                         SetClipboard, StartStream, StopStream, RetryDevices>;
 
 }  // namespace iv::logcat

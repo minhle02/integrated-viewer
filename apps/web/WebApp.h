@@ -3,6 +3,8 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <vector>
 
 #include "BundledFonts.h"
 #include "WebHost.h"
@@ -11,6 +13,7 @@
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/mvu/Runtime.h"
@@ -40,6 +43,10 @@ class WebApp {
   WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
          const ui::FontSet i_fonts);
 
+  // Where the app's messages come from: the engine, and the streamer if the
+  // page has one.
+  std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources();
+
   // In the order they depend on each other.
   apps::FontFiles m_fontFiles;  // the window reads from them
   std::unique_ptr<ui::Window> m_window;
@@ -54,6 +61,7 @@ class WebApp {
   logcat::Volumes m_volumes;  // filled before anything is asked of them
   logcat::LogcatEffects m_effects;
   logcat::EngineSource m_source;
+  std::optional<logcat::StreamSource> m_streamSource;
   Runtime m_runtime;
   std::function<void()> m_wake;
   logcat::AppViewMemory m_memory;

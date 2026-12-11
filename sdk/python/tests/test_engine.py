@@ -41,7 +41,7 @@ def message(builder, request_type, request):
     Message.Start(builder)
     Message.AddBodyType(builder, wire.Body.RequestBody)
     Message.AddBody(builder, body)
-    builder.Finish(Message.End(builder), file_identifier=b"IVLD")
+    builder.Finish(Message.End(builder), file_identifier=b"IVLE")
     return bytes(builder.Output())
 
 

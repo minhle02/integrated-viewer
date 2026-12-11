@@ -13,7 +13,8 @@
 namespace iv::logcat {
 
 // Closes what is open and loads these files. They are in time order, oldest
-// first.
+// first. One that is opened alone and is still being written, as a stream's is,
+// is followed as it grows.
 struct OpenFiles {
   std::vector<ports::FileRef> files;
 };
@@ -71,20 +72,8 @@ struct FetchCopy {
   uint64_t ticket = 0U;        // as in FetchRows
 };
 
-// Closes what is open and shows the log of a device as it comes, writing it to
-// a temporary file. That file stays when the stream ends.
-struct StartStream {
-  std::string serial;
-};
-
-// Ends the stream. What it brought stays open.
-struct StopStream {};
-
-// Tries to reach the devices again, starting their server if need be.
-struct RetryDevices {};
-
 // What the app can ask of the engine.
-using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetLayer,
-                             FetchCopy, StartStream, StopStream, RetryDevices>;
+using Request =
+    std::variant<OpenFiles, FetchRows, CloseSession, SetLayer, FetchCopy>;
 
 }  // namespace iv::logcat

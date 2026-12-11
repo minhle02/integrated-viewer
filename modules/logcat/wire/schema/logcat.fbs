@@ -11,7 +11,7 @@ namespace iv.logcat.wire.fb;
 
 // The identifier changes when a field changes what it means, so that a peer of
 // another version is refused rather than misread.
-file_identifier "IVLD";
+file_identifier "IVLE";
 
 // Base.
 
@@ -99,23 +99,12 @@ table FetchCopy {
   ticket: ulong;
 }
 
-table StartStream {
-  serial: string;
-}
-
-table StopStream {}
-
-table RetryDevices {}
-
 union Request {
   OpenFiles,
   FetchRows,
   CloseSession,
   SetLayer,
   FetchCopy,
-  StartStream,
-  StopStream,
-  RetryDevices,
 }
 
 // Events.
@@ -124,8 +113,6 @@ enum LogLevel : ubyte {
   Unknown, Verbose, Debug, Info, Warning, Error, Fatal, Silent
 }
 enum CacheState : ubyte { Sealed, Resumed, Built, Followed, Text }
-enum DeviceStatus : ubyte { Ready, Offline, Unauthorized, Other }
-enum StreamStatus : ubyte { Starting, Running, Stopped }
 
 struct TextRange {
   offset: uint;
@@ -210,23 +197,6 @@ table CopyReady {
   rows: [Row];
 }
 
-table Device {
-  serial: string;
-  status: DeviceStatus;
-}
-
-table DeviceList {
-  devices: [Device];
-  error: Error;
-}
-
-table StreamChanged {
-  run: ulong;
-  status: StreamStatus;
-  error: Error;
-  file: FileRef;
-}
-
 table CacheChecking {
   run: ulong;
   file_index: uint;
@@ -247,8 +217,6 @@ union Event {
   LoadFinished,
   EngineError,
   CopyReady,
-  DeviceList,
-  StreamChanged,
   CacheChecking,
   CacheChecked,
 }

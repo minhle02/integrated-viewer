@@ -21,7 +21,7 @@ class RemoteWiring final : public Wiring {
   logcat::Engine& engine() override { return *m_engine; }
   void chooseFiles(logcat::Host::FilesDone i_done) override;
   void addVolumes(logcat::Volumes& o_volumes) override;
-  bool offersDevices() const override { return false; }
+  logcat::Streamer* streamer() override { return nullptr; }
 
  private:
   ui::Window& m_window;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/Streamer.h"
 #include "iv/logcat/app/Host.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 
@@ -22,7 +23,8 @@ class Wiring {
   // them.
   virtual void addVolumes(logcat::Volumes& o_volumes) = 0;
 
-  virtual bool offersDevices() const = 0;
+  // The way to the page's devices, or null where it has none.
+  virtual logcat::Streamer* streamer() = 0;
 };
 
 }  // namespace iv::web

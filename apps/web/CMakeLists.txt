@@ -5,6 +5,7 @@ target_link_libraries(iv_web PRIVATE
   iv_bridge_local
   iv_bridge_rpc
   iv_device
+  iv_logcat_capture
   iv_logcat_ui
   iv_ui_window
   iv_warnings)

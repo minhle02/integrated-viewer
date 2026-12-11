@@ -8,14 +8,12 @@
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Panel.h"
 #include "iv/logcat/api/Row.h"
-#include "iv/ports/DeviceService.h"
-#include "iv/ports/FileRef.h"
 
 // What the engine tells the app. `run` is the number of the load an event
 // belongs to: a newer load has a higher one. Loads are numbered from 1, one for
-// each OpenFiles, CloseSession and StartStream, so that the app can tell which
-// load its request starts. A change of filters starts no load. DeviceList
-// belongs to no load. `view` is the number of a panel's view within its run: a
+// each OpenFiles and CloseSession, so that the app can tell which load its
+// request starts. A change of filters starts no load. `view` is the number of a
+// panel's view within its run: a
 // SetLayer that changes what a panel shows gives it a new view, which is
 // higher. The first view is 0.
 
@@ -114,32 +112,8 @@ struct CopyReady {
   std::vector<Row> rows;
 };
 
-// The devices there are now. It is sent when that changes.
-struct DeviceList {
-  std::vector<ports::Device> devices;
-  std::optional<base::Error> error;  // why they cannot be known
-};
-
-enum StreamStatus : uint8_t {
-  STREAM_STATUS_STARTING = 0,
-  STREAM_STATUS_RUNNING,
-  STREAM_STATUS_STOPPED,
-  STREAM_STATUS_MAX,
-};
-
-// How a stream is doing.
-struct StreamChanged {
-  uint64_t run = 0U;  // the load the stream began with, not the newest
-  StreamStatus status = STREAM_STATUS_STARTING;
-  std::optional<base::Error> error;  // why it stopped, if not asked to
-  // The file the stream is written to, of the CAPTURES volume. Its path is
-  // empty if none could be made.
-  ports::FileRef file = {};
-};
-
-using Event =
-    std::variant<LoadProgress, PanelProgress, PanelFinished, PanelError,
-                 RowsReady, LoadFinished, EngineError, CopyReady, DeviceList,
-                 StreamChanged, CacheChecking, CacheChecked>;
+using Event = std::variant<LoadProgress, PanelProgress, PanelFinished,
+                           PanelError, RowsReady, LoadFinished, EngineError,
+                           CopyReady, CacheChecking, CacheChecked>;
 
 }  // namespace iv::logcat

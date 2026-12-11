@@ -5,6 +5,7 @@ iv_add_module(iv_logcat_app
     src/AppUpdate.cpp
     src/EngineSource.cpp
     src/LogcatEffects.cpp
+    src/StreamSource.cpp
     src/bookmarks/BookmarkList.cpp
     src/bookmarks/BookmarksUpdate.cpp
     src/copy/CopyUpdate.cpp

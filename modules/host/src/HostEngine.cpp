@@ -42,10 +42,10 @@ HostEngine::HostEngine(VirtualFileSystem& i_files, ports::CacheStore* i_caches,
                        std::function<void()> i_wake)
     : m_files(i_files, m_stop.get_token()),
       m_pool(i_threadCount),
-      // No devices: a server streams from none, and StartStream says so.
+      // A host writes no file that its engine would follow.
       m_engine(bridge::LocalBridge::connect(
-          logcat::Ports{m_files, m_pool, nullptr, nullptr, i_caches},
-          i_settings, std::move(i_wake))) {}
+          logcat::Ports{m_files, m_pool, nullptr, i_caches}, i_settings,
+          std::move(i_wake))) {}
 
 HostEngine::~HostEngine() {
   m_stop.request_stop();

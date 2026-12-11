@@ -15,7 +15,7 @@ LoadPipeline::LoadPipeline(RunContext& i_context, FileCaches& i_caches,
                            const std::vector<ports::FileRef>& i_refs,
                            ports::Executor& i_workers,
                            const EngineSettings& i_settings,
-                           const std::optional<CaptureExtent>& i_capture)
+                           const std::optional<ports::FileExtent>& i_capture)
     : m_context(i_context),
       m_caches(i_caches),
       m_refs(i_refs),
@@ -62,7 +62,7 @@ void LoadPipeline::resume(const uint32_t i_file) {
   m_waiting = false;
 }
 
-void LoadPipeline::grow(const CaptureExtent& i_capture) {
+void LoadPipeline::grow(const ports::FileExtent& i_capture) {
   assert(m_tail);
   m_tail->grow(i_capture);
 }

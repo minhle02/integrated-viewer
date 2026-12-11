@@ -297,5 +297,6 @@ over the wire that exists now.
 - The size of the WASM of app, core and engine without ImGui. Not measured yet.
 - Whether a VSCode webview can be cross-origin isolated. If it can, everything
   may run in the webview, without the hop to the extension host.
-- For step 4: whether a capture keeps its own request (`OpenCapture`), or is
-  an `OpenFiles` of a file that grows.
+- Step 4 answered whether a capture keeps its own request: it is an
+  `OpenFiles` of a file that grows. See
+  [04_devices/DESIGN.md](04_devices/DESIGN.md).

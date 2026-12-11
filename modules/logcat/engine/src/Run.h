@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "BlockList.h"
-#include "CaptureExtent.h"
 #include "EventSink.h"
 #include "GatedExecutor.h"
 #include "LayerSet.h"
@@ -23,6 +22,7 @@
 #include "iv/logcat/api/Request.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
+#include "iv/ports/GrowingFiles.h"
 
 namespace iv::logcat {
 
@@ -55,7 +55,7 @@ class Run : public std::enable_shared_from_this<Run> {
       std::shared_ptr<const LayerSet> i_layers, const Ports i_ports,
       std::shared_ptr<Looper> i_looper, EventSink& i_events,
       const EngineSettings& i_settings,
-      const std::optional<CaptureExtent> i_capture);
+      const std::optional<ports::FileExtent> i_capture);
   Run(const Run&) = delete;
   Run& operator=(const Run&) = delete;
 
@@ -66,7 +66,7 @@ class Run : public std::enable_shared_from_this<Run> {
 
   // The capture goes further now, or has ended. Does nothing for a run of
   // files.
-  void grow(const CaptureExtent& i_capture);
+  void grow(const ports::FileExtent& i_capture);
 
   // From now on, nothing leaves the run: its events and tasks are dropped.
   // Results still to come can be handled as before.

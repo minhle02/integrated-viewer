@@ -6,7 +6,6 @@
 #include <utility>
 #include <vector>
 
-#include "LiveInput.h"
 #include "iv/base/Log.h"
 #include "iv/base/ReadResult.h"
 #include "iv/logcat/core/LineAssembler.h"
@@ -25,19 +24,17 @@ constexpr std::chrono::milliseconds IDLE_WAIT{1000};
 
 IngestThread::IngestThread(const uint64_t i_capture, std::string i_serial,
                            ports::DeviceService& i_devices,
-                           std::unique_ptr<ports::TempFile> i_file,
-                           std::shared_ptr<Looper> i_looper)
+                           ports::CaptureStore& i_store,
+                           IngestListener& i_listener)
     : m_capture(i_capture),
       m_serial(std::move(i_serial)),
       m_devices(i_devices),
-      m_file(std::move(i_file)),
-      m_looper(std::move(i_looper)) {
+      m_store(i_store),
+      m_listener(i_listener) {
   m_thread = std::jthread([this] { run(); });
 }
 
 IngestThread::~IngestThread() { cancel(); }
-
-uint64_t IngestThread::capture() const { return m_capture; }
 
 void IngestThread::cancel() {
   const std::lock_guard lock(m_mutex);
@@ -62,7 +59,7 @@ void IngestThread::run() noexcept {
     m_file.reset();
     IV_LOG_DEBUG("ingest thread ending, capture {}, {} bytes written",
                  m_capture, m_size);
-    m_looper->post(LiveInput(IngestEnded{m_capture, m_size, std::move(error)}));
+    m_listener.ended(m_capture, {m_size, true}, std::move(error));
   } catch (...) {
     IV_LOG_FATAL("unrecoverable failure in ingest thread, capture {}",
                  m_capture);
@@ -71,6 +68,15 @@ void IngestThread::run() noexcept {
 }
 
 std::optional<base::Error> IngestThread::ingest() {
+  // Made even if a stop is asked for already: every stream has a file.
+  auto file = m_store.create();
+  if (!file) {
+    IV_LOG_ERROR("cannot make a file, capture {}: {}", m_capture,
+                 file.error().message);
+    return std::move(file.error());
+  }
+  m_file = std::move(*file);
+  m_listener.made(m_capture, m_file->path());
   if (isCancelled()) {
     return std::nullopt;
   }
@@ -97,7 +103,7 @@ std::optional<base::Error> IngestThread::ingest() {
         const std::lock_guard lock(i_thread->m_mutex);
         i_thread->m_source = nullptr;
       });
-  m_looper->post(LiveInput(IngestStarted{m_capture}));
+  m_listener.started(m_capture);
   return follow(**source);
 }
 
@@ -155,7 +161,7 @@ std::expected<void, base::Error> IngestThread::write(
     return appended;
   }
   m_size += i_bytes.size();
-  m_looper->post(LiveInput(CaptureGrew{m_capture, m_size}));
+  m_listener.grew(m_capture, {m_size, false});
   return {};
 }
 

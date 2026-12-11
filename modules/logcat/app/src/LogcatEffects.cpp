@@ -13,11 +13,13 @@ namespace iv::logcat {
 
 LogcatEffects::LogcatEffects(Engine& i_engine, Host& i_host,
                              const Volumes& i_volumes,
-                             FileDialogs* const i_dialogs)
+                             FileDialogs* const i_dialogs,
+                             Streamer* const i_streamer)
     : m_engine(i_engine),
       m_host(i_host),
       m_volumes(i_volumes),
-      m_dialogs(i_dialogs) {}
+      m_dialogs(i_dialogs),
+      m_streamer(i_streamer) {}
 
 void LogcatEffects::run(const Cmd& i_cmd,
                         const mvu::Dispatch<AppMsg>& i_dispatch) {
@@ -38,6 +40,25 @@ void LogcatEffects::run(const Cmd& i_cmd,
           },
           [this](const SetClipboard& i_clipboard) {
             m_host.setClipboard(i_clipboard.text);
+          },
+          // Asked for only where there are devices.
+          [this](const StartStream& i_start) {
+            assert(m_streamer != nullptr);
+            if (m_streamer != nullptr) {
+              m_streamer->start(i_start.serial, i_start.ticket);
+            }
+          },
+          [this](const StopStream&) {
+            assert(m_streamer != nullptr);
+            if (m_streamer != nullptr) {
+              m_streamer->stop();
+            }
+          },
+          [this](const RetryDevices&) {
+            assert(m_streamer != nullptr);
+            if (m_streamer != nullptr) {
+              m_streamer->retry();
+            }
           },
           [this, &i_dispatch](const ChooseFolder&) {
             // Asked for only where the volumes say folders can be opened.

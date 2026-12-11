@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
-#include "iv/logcat/api/Event.h"
+#include "iv/logcat/api/Streamer.h"
 #include "iv/ports/FileRef.h"
 
 namespace iv::logcat {
@@ -34,7 +34,7 @@ struct StreamState {
   // Of the stream shown.
   std::string serial;
   ports::FileRef file;      // what it is written to, once told
-  uint64_t run = 0U;        // the load it began with
+  uint64_t ticket = 0U;     // of the stream asked for last
   uint64_t lineCount = 0U;  // lines of it read so far
   std::optional<base::Error> readError;
 };

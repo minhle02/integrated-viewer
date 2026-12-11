@@ -219,7 +219,7 @@ class LoadRun {
         m_paths(std::move(i_paths)),
         m_pool(i_settings.workers),
         m_engine(bridge::LocalBridge::connect(
-            logcat::Ports{m_files, m_pool, nullptr, nullptr, &m_caches},
+            logcat::Ports{m_files, m_pool, nullptr, &m_caches},
             i_settings.session, [this] { m_wake.release(); })),
         m_random(i_settings.seed) {}
 

@@ -8,7 +8,6 @@
 #include <optional>
 #include <vector>
 
-#include "CaptureExtent.h"
 #include "CaptureTail.h"
 #include "LayeredBlock.h"
 #include "ReadBuffer.h"
@@ -22,6 +21,7 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/ports/Executor.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/GrowingFiles.h"
 
 namespace iv::logcat {
 
@@ -50,7 +50,7 @@ class LoadPipeline {
                ports::FileSystem& i_files,
                const std::vector<ports::FileRef>& i_refs,
                ports::Executor& i_workers, const EngineSettings& i_settings,
-               const std::optional<CaptureExtent>& i_capture);
+               const std::optional<ports::FileExtent>& i_capture);
   LoadPipeline(const LoadPipeline&) = delete;
   LoadPipeline& operator=(const LoadPipeline&) = delete;
 
@@ -71,7 +71,7 @@ class LoadPipeline {
   void resume(const uint32_t i_file);
 
   // The capture goes further now, or has ended.
-  void grow(const CaptureExtent& i_capture);
+  void grow(const ports::FileExtent& i_capture);
 
   // Reads the next block, if the reader is here, the plans are known, a buffer
   // is free and there is more to read. True if this found that there is nothing
