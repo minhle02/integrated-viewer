@@ -1,0 +1,65 @@
+// The messages of a Streamer at the other end of a connection: the app's
+// requests to it, and its news. Fields are only ever added at the end of a
+// table, and members at the end of a union, so that an older reader still
+// reads what it knows.
+
+namespace iv.logcat.stream.fb;
+
+// The identifier changes when a field changes what it means, so that a peer of
+// another version is refused rather than misread.
+file_identifier "IVST";
+
+// The values of DeviceStatus in iv/ports/DeviceService.h.
+enum DeviceStatus : ubyte { Ready, Offline, Unauthorized, Other }
+
+// The values of StreamStatus in iv/logcat/api/Streamer.h.
+enum StreamStatus : ubyte { Starting, Running, Stopped }
+
+// The values of ErrorCode in iv/base/Error.h.
+table StreamError {
+  code: ubyte;
+  message: string (required);
+}
+
+table Device {
+  serial: string (required);
+  status: DeviceStatus;
+}
+
+// To the streamer.
+
+table StartStream {
+  serial: string (required);
+  ticket: ulong;
+}
+table StopStream {}
+table RetryDevices {}
+
+// From the streamer.
+
+table DevicesChanged {
+  devices: [Device];
+  error: StreamError;  // why they cannot be known
+}
+table StreamChanged {
+  ticket: ulong;
+  status: StreamStatus;
+  error: StreamError;  // why it stopped, if not asked to
+  // The file of the CAPTURES volume that it is written to, UTF-8. Empty if none
+  // could be made.
+  file_path: string;
+}
+
+union Body {
+  StartStream,
+  StopStream,
+  RetryDevices,
+  DevicesChanged,
+  StreamChanged
+}
+
+table Message {
+  body: Body (required);
+}
+
+root_type Message;

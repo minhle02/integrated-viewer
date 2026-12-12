@@ -1,18 +1,26 @@
 // The program that holds one engine for a host: see
 // docs/upgrade/06_modularity/06_host_program/DESIGN.md.
+#include <chrono>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "HostArguments.h"
+#include "iv/base/Log.h"
+#include "iv/device/AdbDeviceService.h"
 #include "iv/host/HostProgram.h"
 #include "iv/host/RootedCacheStore.h"
 #include "iv/host/VolumeCacheStore.h"
+#include "iv/platform/AdbLocator.h"
 #include "iv/platform/CommandLine.h"
 #include "iv/platform/DiskCacheStore.h"
+#include "iv/platform/DiskTempFileStore.h"
+#include "iv/platform/ProcessServerLauncher.h"
+#include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/StdioPipes.h"
 
@@ -20,6 +28,29 @@ namespace iv::engine {
 namespace {
 
 constexpr int EXIT_BAD_ARGUMENTS = 2;
+
+// How long "adb start-server" may take.
+constexpr std::chrono::seconds ADB_START_PATIENCE{15};
+
+// A stream's file is kept this long after it was last written, as at the
+// desktop.
+constexpr std::chrono::hours CAPTURES_KEPT{72};
+
+// The devices of this machine, and the folder their logs are written to.
+struct Streams {
+  explicit Streams(const std::filesystem::path& i_folder)
+      : captures(i_folder, "logcat"),
+        transport(platform::AdbLocator::serverPort()),
+        launcher(platform::AdbLocator::find(
+                     std::nullopt, platform::AdbLocator::environment()),
+                 ADB_START_PATIENCE),
+        devices(transport, launcher, device::AdbTimes{}) {}
+
+  platform::DiskTempFileStore captures;
+  platform::SocketTransport transport;
+  platform::ProcessServerLauncher launcher;
+  device::AdbDeviceService devices;  // last: it uses what is above
+};
 
 int serve(const HostOptions& i_options) {
   // First, before anything else uses stdin and stdout.
@@ -36,16 +67,33 @@ int serve(const HostOptions& i_options) {
   if (i_options.cacheFolder) {
     rooted.emplace(disk, *i_options.cacheFolder);
   }
-  host::VolumeCacheStore caches({.files = i_options.openPaths ? &disk : nullptr,
-                                 .host = rooted ? &*rooted : nullptr});
+  // The logs of streams are beside their caches too.
+  host::VolumeCacheStore caches(
+      {.files = i_options.openPaths ? &disk : nullptr,
+       .host = rooted ? &*rooted : nullptr,
+       .captures = i_options.streams ? &disk : nullptr});
   platform::StdFileSystem files;
+
+  std::optional<Streams> streams;
+  if (i_options.streams && i_options.captureFolder) {
+    streams.emplace(*i_options.captureFolder);
+    if (const auto pruned = streams->captures.removeOlderThan(
+            std::chrono::system_clock::now() - CAPTURES_KEPT);
+        !pruned) {
+      IV_LOG_WARNING("the old streams were not removed: {}",
+                     pruned.error().message);
+    }
+  }
 
   const host::HostSettings settings{.threads = i_options.threads,
                                     .openTimeout = i_options.openTimeout,
                                     .logLevel = i_options.logLevel};
   host::HostProgram program(
       **pipes, **pipes,
-      {.caches = &caches, .disk = i_options.openPaths ? &files : nullptr},
+      {.caches = &caches,
+       .disk = i_options.openPaths ? &files : nullptr,
+       .streams = {.devices = streams ? &streams->devices : nullptr,
+                   .captures = streams ? &streams->captures : nullptr}},
       settings);
   return program.run();
 }

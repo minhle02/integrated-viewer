@@ -15,8 +15,20 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/CacheStore.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/GrowingFiles.h"
 
 namespace iv::host {
+
+// What a viewer may reach besides the files the host serves, each only if the
+// host that makes the engine gives it. All must outlive the engine.
+struct HostEngineExtras {
+  // The files of this machine, as the FILES volume.
+  ports::FileSystem* disk = nullptr;
+  // The logs of streams, as the CAPTURES volume, and which of them are still
+  // being written: the engine follows those as they grow.
+  ports::FileSystem* captures = nullptr;
+  ports::GrowingFiles* growing = nullptr;
+};
 
 // An engine for one viewer at the other end of a connection, behind the bytes
 // of the wire: requests in, events out. It has threads of its own, and never
@@ -27,12 +39,13 @@ class HostEngine {
   // object. Without caches every file is read as text. i_wake is called on an
   // engine thread when events are waiting, to drain them. It must not throw.
   //
-  // A viewer may name only the files of the host. With i_disk it may also name
-  // the files of this machine, as the files of the FILES volume: the one way
-  // that a viewer reaches them, so a host that must not give them passes none.
+  // A viewer may name only the files of the host. With i_extras it may also
+  // name those of this machine, or the logs of streams: the one way that a
+  // viewer reaches them, so a host that must not give them passes none.
   HostEngine(VirtualFileSystem& i_files, ports::CacheStore* i_caches,
              const logcat::EngineSettings& i_settings, uint32_t i_threadCount,
-             std::function<void()> i_wake, ports::FileSystem* i_disk = nullptr);
+             std::function<void()> i_wake,
+             const HostEngineExtras& i_extras = {});
   HostEngine(const HostEngine&) = delete;
   HostEngine& operator=(const HostEngine&) = delete;
 
@@ -55,7 +68,7 @@ class HostEngine {
   // are the host's names. Its waits end when the engine goes.
   class Files final : public ports::FileSystem {
    public:
-    Files(VirtualFileSystem& i_files, ports::FileSystem* i_disk,
+    Files(VirtualFileSystem& i_files, const HostEngineExtras& i_extras,
           std::stop_token i_stop);
     std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
         const ports::FileRef& i_file) override;
@@ -63,8 +76,12 @@ class HostEngine {
         const ports::FileRef& i_file) override;
 
    private:
+    // The file system of the volume, or null if the viewer may not reach it.
+    ports::FileSystem* other(const ports::FileRef& i_file) const;
+
     VirtualFileSystem& m_files;
     ports::FileSystem* m_disk;
+    ports::FileSystem* m_captures;
     std::stop_token m_stop;
   };
 

@@ -7,6 +7,7 @@ target_link_libraries(iv_engine_arguments PUBLIC iv_base PRIVATE iv_warnings)
 add_executable(iv_engine Main.cpp)
 target_link_libraries(iv_engine PRIVATE
   iv_engine_arguments
+  iv_device
   iv_host
   iv_platform
   iv_warnings)

@@ -52,14 +52,30 @@ void fit(const std::span<logcat::Event> i_events, const uint32_t i_maxBytes,
 
 }  // namespace
 
-HostEngine::Files::Files(VirtualFileSystem& i_files, ports::FileSystem* i_disk,
+HostEngine::Files::Files(VirtualFileSystem& i_files,
+                         const HostEngineExtras& i_extras,
                          std::stop_token i_stop)
-    : m_files(i_files), m_disk(i_disk), m_stop(std::move(i_stop)) {}
+    : m_files(i_files),
+      m_disk(i_extras.disk),
+      m_captures(i_extras.captures),
+      m_stop(std::move(i_stop)) {}
+
+ports::FileSystem* HostEngine::Files::other(
+    const ports::FileRef& i_file) const {
+  switch (i_file.volume) {
+    case ports::VOLUME_ID_FILES:
+      return m_disk;
+    case ports::VOLUME_ID_CAPTURES:
+      return m_captures;
+    default:
+      return nullptr;
+  }
+}
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
 HostEngine::Files::open(const ports::FileRef& i_file) {
-  if (i_file.volume == ports::VOLUME_ID_FILES && m_disk != nullptr) {
-    return m_disk->open(i_file);
+  if (ports::FileSystem* const system = other(i_file)) {
+    return system->open(i_file);
   }
   if (i_file.volume != ports::VOLUME_ID_HOST) {
     return std::unexpected(notHosts(i_file));
@@ -69,8 +85,8 @@ HostEngine::Files::open(const ports::FileRef& i_file) {
 
 std::expected<std::string, base::Error> HostEngine::Files::identity(
     const ports::FileRef& i_file) {
-  if (i_file.volume == ports::VOLUME_ID_FILES && m_disk != nullptr) {
-    return m_disk->identity(i_file);
+  if (ports::FileSystem* const system = other(i_file)) {
+    return system->identity(i_file);
   }
   if (i_file.volume != ports::VOLUME_ID_HOST) {
     return std::unexpected(notHosts(i_file));
@@ -81,13 +97,13 @@ std::expected<std::string, base::Error> HostEngine::Files::identity(
 HostEngine::HostEngine(VirtualFileSystem& i_files, ports::CacheStore* i_caches,
                        const logcat::EngineSettings& i_settings,
                        const uint32_t i_threadCount,
-                       std::function<void()> i_wake, ports::FileSystem* i_disk)
-    : m_files(i_files, i_disk, m_stop.get_token()),
+                       std::function<void()> i_wake,
+                       const HostEngineExtras& i_extras)
+    : m_files(i_files, i_extras, m_stop.get_token()),
       m_pool(i_threadCount),
-      // A host writes no file that its engine would follow.
       m_engine(bridge::LocalBridge::connect(
-          logcat::Ports{m_files, m_pool, nullptr, i_caches}, i_settings,
-          std::move(i_wake))) {}
+          logcat::Ports{m_files, m_pool, i_extras.growing, i_caches},
+          i_settings, std::move(i_wake))) {}
 
 HostEngine::~HostEngine() {
   m_stop.request_stop();

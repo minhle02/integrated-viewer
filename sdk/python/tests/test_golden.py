@@ -51,6 +51,16 @@ class GoldenTest(unittest.TestCase):
             self.assertEqual(frame.kind, FrameKind.VIRTUAL_FILE_MESSAGE, label)
             self.assertEqual(files.decode(frame.payload), message, label)
 
+    def test_the_messages_of_streams_are_frames_of_their_own_kind(self):
+        # The SDK has no use for them, but a program that streams writes them,
+        # and a reader that is given them finds them whole, with their id.
+        labels = [label for label in golden() if label.startswith("stream ")]
+        self.assertGreaterEqual(len(labels), 7)
+        for label in labels:
+            frame = frame_of(label)
+            self.assertEqual(frame.kind, FrameKind.STREAM_MESSAGE, label)
+            self.assertEqual(frame.payload[4:8], b"IVST", label)
+
     def test_the_log_record_reads(self):
         frame = frame_of("log")
         self.assertEqual(frame.kind, FrameKind.LOG_MESSAGE)

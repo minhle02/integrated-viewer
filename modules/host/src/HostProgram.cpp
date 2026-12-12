@@ -12,6 +12,7 @@
 #include "iv/host/FrameLogHandler.h"
 #include "iv/host/VirtualFileWire.h"
 #include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/wire/StreamWire.h"
 
 namespace iv::host {
 namespace {
@@ -47,6 +48,41 @@ struct FilesApplier {
   }
 };
 
+// What the app's requests do to the streams.
+struct StreamsApplier {
+  logcat::Streamer& streams;
+
+  void operator()(const logcat::StartStream& i_start) const {
+    streams.start(i_start.serial, i_start.ticket);
+  }
+  void operator()(const logcat::StopStream&) const { streams.stop(); }
+  void operator()(const logcat::RetryDevices&) const { streams.retry(); }
+};
+
+// What a program that was not asked to stream answers, so that the app shows
+// why and does not wait.
+struct StreamsRefuser {
+  FrameWriter& writer;
+
+  static base::Error why() {
+    return {base::ERROR_CODE_NOT_FOUND, "this program streams nothing"};
+  }
+  void send(const logcat::StreamEvent& i_event) const {
+    writer.send(FRAME_KIND_STREAM_MESSAGE, logcat::StreamWire::encode(i_event));
+  }
+  void operator()(const logcat::StartStream& i_start) const {
+    logcat::StreamChanged stopped;
+    stopped.ticket = i_start.ticket;
+    stopped.status = logcat::STREAM_STATUS_STOPPED;
+    stopped.error = why();
+    send(stopped);
+  }
+  void operator()(const logcat::StopStream&) const {}
+  void operator()(const logcat::RetryDevices&) const {
+    send(logcat::DeviceList{{}, why()});
+  }
+};
+
 }  // namespace
 
 HostProgram::HostProgram(ports::PipeIn& i_in, ports::PipeOut& i_out,
@@ -74,12 +110,25 @@ int HostProgram::run() {
     m_writer->send(FRAME_KIND_VIRTUAL_FILE_MESSAGE,
                    VirtualFileWire::encode(FileWanted{wireName(i_name)}));
   });
+  // The streams first: the engine follows their files.
+  if (m_ports.streams.devices != nullptr &&
+      m_ports.streams.captures != nullptr) {
+    auto streams = std::make_unique<logcat::CaptureService>(
+        *m_ports.streams.devices, *m_ports.streams.captures,
+        [this] { pumpStreams(); });
+    const std::scoped_lock lock(m_streamMutex);
+    m_streams = std::move(streams);
+  }
   {
     const std::scoped_lock lock(m_pumpMutex);
     m_engine = std::make_unique<HostEngine>(
         *m_files, m_ports.caches, logcat::EngineSettings{},
-        std::max(m_settings.threads, 1U), [this] { pump(); }, m_ports.disk);
+        std::max(m_settings.threads, 1U), [this] { pump(); },
+        HostEngineExtras{.disk = m_ports.disk,
+                         .captures = m_ports.streams.captures,
+                         .growing = m_streams.get()});
   }
+  pumpStreams();  // what came before it could be sent
   // Last, so that nothing comes before what handles it.
   m_loop = std::make_unique<ReadLoop>(
       m_in, [this](Frame i_frame) { onFrame(std::move(i_frame)); },
@@ -102,6 +151,14 @@ int HostProgram::run() {
     engine = std::move(m_engine);
   }
   engine.reset();
+  // After the engine, which follows the files it writes. It waits for a log
+  // that is still being opened, so no lock is held.
+  std::unique_ptr<logcat::CaptureService> streams;
+  {
+    const std::scoped_lock lock(m_streamMutex);
+    streams = std::move(m_streams);
+  }
+  streams.reset();
   m_files.reset();
   m_writer->finish();
   base::LogHandler::setHandler(before);
@@ -140,6 +197,17 @@ void HostProgram::pump() {
   }
 }
 
+void HostProgram::pumpStreams() {
+  const std::scoped_lock lock(m_streamMutex);
+  if (!m_streams) {
+    return;  // not yet, or the program is ending
+  }
+  for (const logcat::StreamEvent& event : m_streams->drain()) {
+    m_writer->send(FRAME_KIND_STREAM_MESSAGE,
+                   logcat::StreamWire::encode(event));
+  }
+}
+
 void HostProgram::onFrame(Frame i_frame) {
   switch (i_frame.kind) {
     case FRAME_KIND_ENGINE_MESSAGE:
@@ -150,6 +218,9 @@ void HostProgram::onFrame(Frame i_frame) {
       break;
     case FRAME_KIND_VIRTUAL_FILE_MESSAGE:
       onFilesMessage(i_frame);
+      break;
+    case FRAME_KIND_STREAM_MESSAGE:
+      onStreamMessage(i_frame);
       break;
     case FRAME_KIND_LOG_MESSAGE:
       IV_LOG_WARNING("a log frame came from the host: skipped");
@@ -169,6 +240,25 @@ void HostProgram::onFilesMessage(const Frame& i_frame) {
     return;
   }
   std::visit(FilesApplier{*m_files}, *message);
+}
+
+void HostProgram::onStreamMessage(const Frame& i_frame) {
+  const auto message = logcat::StreamWire::decode(i_frame.payload);
+  const auto* const request =
+      message ? std::get_if<logcat::StreamRequest>(&*message) : nullptr;
+  if (request == nullptr) {
+    IV_LOG_FATAL(
+        "the host sent a wrong message about streams: {}",
+        message ? std::string("news, not a request") : message.error().message);
+    finish(1);
+    return;
+  }
+  // m_streams is set before this thread starts, and let go after it ends.
+  if (m_streams) {
+    std::visit(StreamsApplier{*m_streams}, *request);
+  } else {
+    std::visit(StreamsRefuser{*m_writer}, *request);
+  }
 }
 
 }  // namespace iv::host

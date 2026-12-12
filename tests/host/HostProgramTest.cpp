@@ -8,13 +8,16 @@
 #include <variant>
 #include <vector>
 
+#include "FakeDevices.h"
 #include "FakePipes.h"
 #include "TempFolder.h"
 #include "iv/host/FrameReader.h"
 #include "iv/host/HostProgram.h"
 #include "iv/host/LogWire.h"
 #include "iv/host/VirtualFileWire.h"
+#include "iv/logcat/wire/StreamWire.h"
 #include "iv/logcat/wire/Wire.h"
+#include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/ports/FileRefs.h"
 
@@ -52,6 +55,9 @@ class Conversation {
     sendFrame(FRAME_KIND_VIRTUAL_FILE_MESSAGE,
               VirtualFileWire::encode(i_message));
   }
+  void send(const logcat::StreamRequest& i_request) {
+    sendFrame(FRAME_KIND_STREAM_MESSAGE, logcat::StreamWire::encode(i_request));
+  }
   // A host's file: added with its disk path, and complete.
   void serve(const std::string& i_name, const std::filesystem::path& i_disk) {
     send(FileAdded{i_name, i_disk.string(), "id:" + i_name});
@@ -75,6 +81,17 @@ class Conversation {
   bool waitForEvent(const std::function<bool(const Event&)>& i_is) {
     return waitFor([&] {
       for (const Event& event : m_events) {
+        if (i_is(event)) {
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+  bool waitForStream(
+      const std::function<bool(const logcat::StreamEvent&)>& i_is) {
+    return waitFor([&] {
+      for (const logcat::StreamEvent& event : m_streamEvents) {
         if (i_is(event)) {
           return true;
         }
@@ -118,6 +135,9 @@ class Conversation {
     return number;
   }
 
+  const std::vector<logcat::StreamEvent>& streamEvents() const {
+    return m_streamEvents;
+  }
   const std::vector<Event>& events() const { return m_events; }
   const std::vector<VirtualFileMessage>& files() const { return m_files; }
   const std::vector<LogRecord>& logs() const { return m_logs; }
@@ -142,6 +162,12 @@ class Conversation {
       } else if (frame->kind == FRAME_KIND_VIRTUAL_FILE_MESSAGE) {
         m_files.push_back(
             VirtualFileWire::decode(frame->payload).value_or(FileRemoved{}));
+      } else if (frame->kind == FRAME_KIND_STREAM_MESSAGE) {
+        const auto message = logcat::StreamWire::decode(frame->payload);
+        REQUIRE(message.has_value());
+        const auto* const event = std::get_if<logcat::StreamEvent>(&*message);
+        REQUIRE(event != nullptr);
+        m_streamEvents.push_back(*event);
       } else if (frame->kind == FRAME_KIND_LOG_MESSAGE) {
         m_logs.push_back(LogWire::decode(frame->payload).value_or(LogRecord{}));
       }
@@ -155,6 +181,7 @@ class Conversation {
   size_t m_seen = 0U;
   std::vector<Frame> m_frames;
   std::vector<Event> m_events;
+  std::vector<logcat::StreamEvent> m_streamEvents;
   std::vector<std::vector<std::byte>> m_refusals;
   std::vector<VirtualFileMessage> m_files;
   std::vector<LogRecord> m_logs;
@@ -172,6 +199,12 @@ HostSettings limitOf(const uint32_t i_maxFrameBytes) {
   HostSettings settings;
   settings.maxFrameBytes = i_maxFrameBytes;
   return settings;
+}
+
+HostPorts portsWithDisk(ports::FileSystem& i_disk) {
+  HostPorts ports;
+  ports.disk = &i_disk;
+  return ports;
 }
 
 logcat::OpenFiles openHost(const std::vector<std::string>& i_names) {
@@ -266,7 +299,7 @@ TEST_CASE("HostProgram: files of the machine need the port for them",
   }
   SECTION("with it, the file is read") {
     platform::StdFileSystem disk;
-    Conversation talk({.caches = nullptr, .disk = &disk});
+    Conversation talk(portsWithDisk(disk));
     talk.send(open);
     CHECK(talk.waitForEvent([](const Event& i_event) {
       return std::holds_alternative<logcat::LoadFinished>(i_event);
@@ -386,6 +419,196 @@ TEST_CASE("HostProgram: no frame out is above the limit", "[host][program]") {
   }
   CHECK(talk.logsWith("sent without its rows") == 1U);
   CHECK(talk.end() == 0);
+}
+
+// The streams: a fake device service, and a folder of the test's own for the
+// logs that are written.
+namespace {
+
+struct StreamRig {
+  StreamRig() : captures(folder.path() / "captures", "logcat") {}
+
+  HostPorts ports() {
+    return {.streams = {.devices = &devices, .captures = &captures}};
+  }
+
+  TempFolder folder;
+  platform::DiskTempFileStore captures;
+  logcat::FakeDeviceService devices;
+};
+
+bool isStream(const logcat::StreamEvent& i_event, const uint64_t i_ticket,
+              const logcat::StreamStatus i_status) {
+  const auto* const changed = std::get_if<logcat::StreamChanged>(&i_event);
+  return changed != nullptr && changed->ticket == i_ticket &&
+         changed->status == i_status;
+}
+
+logcat::StreamChanged streamOf(const Conversation& i_talk,
+                               const logcat::StreamStatus i_status) {
+  for (const logcat::StreamEvent& event : i_talk.streamEvents()) {
+    if (const auto* const changed = std::get_if<logcat::StreamChanged>(&event);
+        changed != nullptr && changed->status == i_status) {
+      return *changed;
+    }
+  }
+  return {};
+}
+
+}  // namespace
+
+TEST_CASE("HostProgram: the devices are told of, and a retry is passed on",
+          "[host][program][stream]") {
+  StreamRig rig;
+  Conversation talk(rig.ports());
+  REQUIRE(talk.waitFor([&] { return rig.devices.isWatched(); }));
+
+  rig.devices.tell({{ports::Device{"abc", ports::DEVICE_STATUS_READY}}, {}});
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    const auto* const list = std::get_if<logcat::DeviceList>(&i_event);
+    return list != nullptr && list->devices.size() == 1U &&
+           list->devices[0].serial == "abc";
+  }));
+
+  talk.send(logcat::RetryDevices{});
+  CHECK(talk.waitFor([&] { return rig.devices.retryCount() == 1U; }));
+  CHECK(talk.end() == 0);
+}
+
+TEST_CASE(
+    "HostProgram: a stream is written to a file the engine reads as it grows",
+    "[host][program][stream]") {
+  StreamRig rig;
+  const auto log = rig.devices.addLog();
+  Conversation talk(rig.ports());
+
+  talk.send(logcat::StartStream{"abc", 7U});
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return isStream(i_event, 7U, logcat::STREAM_STATUS_STARTING);
+  }));
+  const logcat::StreamChanged starting =
+      streamOf(talk, logcat::STREAM_STATUS_STARTING);
+  CHECK(starting.file.volume == ports::VOLUME_ID_CAPTURES);
+  CHECK(starting.file.path.string().starts_with(
+      (rig.folder.path() / "captures").string()));
+
+  // The file is opened, as the app does once it is told of it.
+  talk.send(logcat::OpenFiles{{starting.file}});
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return isStream(i_event, 7U, logcat::STREAM_STATUS_RUNNING);
+  }));
+  log->send(logLines("live", 40));
+  log->end();
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return isStream(i_event, 7U, logcat::STREAM_STATUS_STOPPED);
+  }));
+  REQUIRE(talk.waitForEvent([](const Event& i_event) {
+    return std::holds_alternative<logcat::LoadFinished>(i_event);
+  }));
+
+  talk.send(logcat::FetchRows{uint64_t{0}, 100U});
+  REQUIRE(talk.waitForEvent([](const Event& i_event) {
+    return std::holds_alternative<logcat::RowsReady>(i_event);
+  }));
+  for (const Event& event : talk.events()) {
+    if (const auto* const ready = std::get_if<logcat::RowsReady>(&event)) {
+      CHECK(ready->rowCount == 40U);
+    }
+    CHECK_FALSE(std::holds_alternative<logcat::EngineError>(event));
+  }
+  CHECK(talk.end() == 0);
+}
+
+TEST_CASE(
+    "HostProgram: a stream that is stopped ends, and keeps what it brought",
+    "[host][program][stream]") {
+  StreamRig rig;
+  const auto log = rig.devices.addLog();
+  Conversation talk(rig.ports());
+  talk.send(logcat::StartStream{"abc", 1U});
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return isStream(i_event, 1U, logcat::STREAM_STATUS_RUNNING);
+  }));
+  log->send(logLines("kept", 10));
+  talk.send(logcat::StopStream{});
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return isStream(i_event, 1U, logcat::STREAM_STATUS_STOPPED);
+  }));
+  const logcat::StreamChanged stopped =
+      streamOf(talk, logcat::STREAM_STATUS_STOPPED);
+  CHECK_FALSE(stopped.error.has_value());
+  CHECK(talk.end() == 0);
+}
+
+TEST_CASE("HostProgram: streams that were not asked for are refused in words",
+          "[host][program][stream]") {
+  Conversation talk;  // no streams
+  talk.send(logcat::RetryDevices{});
+  talk.send(logcat::StartStream{"abc", 9U});
+  talk.send(logcat::StopStream{});
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return isStream(i_event, 9U, logcat::STREAM_STATUS_STOPPED);
+  }));
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return std::holds_alternative<logcat::DeviceList>(i_event);
+  }));
+  const logcat::StreamChanged stopped =
+      streamOf(talk, logcat::STREAM_STATUS_STOPPED);
+  REQUIRE(stopped.error.has_value());
+  CHECK(stopped.error.value_or(base::Error{})
+            .message.contains("streams nothing"));
+  CHECK(talk.streamEvents().size() == 2U);  // and nothing for the stop
+  CHECK(talk.end() == 0);
+}
+
+TEST_CASE(
+    "HostProgram: a file of the captures is the host's to give, not a viewer's",
+    "[host][program][stream]") {
+  const TempFolder folder;
+  const auto path = folder.write("logcat-1.log", logLines("x", 5));
+  Conversation talk;  // no streams
+  talk.send(logcat::OpenFiles{{{ports::VOLUME_ID_CAPTURES, path}}});
+  REQUIRE(talk.waitForEvent([](const Event& i_event) {
+    return std::holds_alternative<logcat::EngineError>(i_event);
+  }));
+  for (const Event& event : talk.events()) {
+    if (const auto* const error = std::get_if<logcat::EngineError>(&event)) {
+      CHECK(error->error.message.contains("not a file of the host"));
+    }
+  }
+  CHECK(talk.end() == 0);
+}
+
+TEST_CASE(
+    "HostProgram: what is wrong in a message about streams ends the program",
+    "[host][program][stream]") {
+  SECTION("bytes that are not a message") {
+    Conversation talk;
+    talk.sendFrame(FRAME_KIND_STREAM_MESSAGE, std::vector<std::byte>(30U));
+    CHECK(talk.codeAfterItEnds() == 1);
+    CHECK(talk.logsWith("wrong message about streams") == 1U);
+  }
+  SECTION("news, which only the program may send") {
+    Conversation talk;
+    talk.sendFrame(FRAME_KIND_STREAM_MESSAGE,
+                   logcat::StreamWire::encode(logcat::DeviceList{}));
+    CHECK(talk.codeAfterItEnds() == 1);
+    CHECK(talk.logsWith("wrong message about streams") == 1U);
+  }
+}
+
+TEST_CASE("HostProgram: the input ending while a stream runs stops it",
+          "[host][program][stream]") {
+  StreamRig rig;
+  const auto log = rig.devices.addLog();
+  Conversation talk(rig.ports());
+  talk.send(logcat::StartStream{"abc", 1U});
+  REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
+    return isStream(i_event, 1U, logcat::STREAM_STATUS_RUNNING);
+  }));
+  CHECK(talk.end() == 0);
+  CHECK(log->isCancelled());
+  CHECK_FALSE(rig.devices.isWatched());
 }
 
 }  // namespace iv::host

@@ -12,6 +12,7 @@
 #include "iv/host/LogWire.h"
 #include "iv/host/VirtualFileWire.h"
 #include "iv/logcat/api/Request.h"
+#include "iv/logcat/wire/StreamWire.h"
 #include "iv/logcat/wire/Wire.h"
 
 namespace iv::host {
@@ -77,6 +78,32 @@ TEST_CASE("Golden frames: what is written is what the file says, and it reads",
        VirtualFileWire::encode(FileRemoved{"T1/first.log"})},
       {"file wanted", FRAME_KIND_VIRTUAL_FILE_MESSAGE,
        VirtualFileWire::encode(FileWanted{"T1/first.log"})},
+      {"stream start", FRAME_KIND_STREAM_MESSAGE,
+       logcat::StreamWire::encode(logcat::StartStream{"emulator-5554", 7U})},
+      {"stream stop", FRAME_KIND_STREAM_MESSAGE,
+       logcat::StreamWire::encode(logcat::StopStream{})},
+      {"stream retry", FRAME_KIND_STREAM_MESSAGE,
+       logcat::StreamWire::encode(logcat::RetryDevices{})},
+      {"stream devices", FRAME_KIND_STREAM_MESSAGE,
+       logcat::StreamWire::encode(
+           logcat::DeviceList{{{"emulator-5554", ports::DEVICE_STATUS_READY},
+                               {"R5CT1234", ports::DEVICE_STATUS_UNAUTHORIZED}},
+                              std::nullopt})},
+      {"stream devices failed", FRAME_KIND_STREAM_MESSAGE,
+       logcat::StreamWire::encode(logcat::DeviceList{
+           {}, base::Error{base::ERROR_CODE_IO, "no adb server"}})},
+      {"stream changed", FRAME_KIND_STREAM_MESSAGE,
+       logcat::StreamWire::encode(logcat::StreamChanged{
+           7U,
+           logcat::STREAM_STATUS_RUNNING,
+           std::nullopt,
+           {ports::VOLUME_ID_CAPTURES, "/captures/logcat-1.log"}})},
+      {"stream stopped", FRAME_KIND_STREAM_MESSAGE,
+       logcat::StreamWire::encode(logcat::StreamChanged{
+           7U,
+           logcat::STREAM_STATUS_STOPPED,
+           base::Error{base::ERROR_CODE_NOT_FOUND, "no such device"},
+           {}})},
       {"log", FRAME_KIND_LOG_MESSAGE,
        LogWire::encode(LogRecord{3U, 1'765'000'000'123U,
                                  "[Main.cpp:12][main] started", 2U})},

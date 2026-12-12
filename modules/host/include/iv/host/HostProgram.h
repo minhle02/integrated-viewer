@@ -13,10 +13,13 @@
 #include "iv/host/HostEngine.h"
 #include "iv/host/ReadLoop.h"
 #include "iv/host/VirtualFileSystem.h"
+#include "iv/logcat/capture/CaptureService.h"
 #include "iv/ports/CacheStore.h"
+#include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
 #include "iv/ports/PipeIn.h"
 #include "iv/ports/PipeOut.h"
+#include "iv/ports/TempFileStore.h"
 
 namespace iv::host {
 
@@ -29,12 +32,21 @@ struct HostSettings {
   uint32_t maxFrameBytes = MAX_FRAME_BYTES;
 };
 
+// The devices of this machine, and where the logs of their streams are
+// written. A viewer may then stream, and read what was streamed.
+struct StreamPorts {
+  ports::DeviceService* devices = nullptr;
+  ports::TempFileStore* captures = nullptr;
+};
+
 // What the caller decides on: the machine that the program may reach.
 struct HostPorts {
   ports::CacheStore* caches = nullptr;  // none: files are read as text
   // The files of this machine, which a viewer may then name. None: it may
   // name only the files the host serves.
   ports::FileSystem* disk = nullptr;
+  // Streams of the devices. None: a request for one is answered with an error.
+  StreamPorts streams;
 };
 
 // The program that holds one engine for a host at the other end of two pipes:
@@ -56,9 +68,14 @@ class HostProgram {
  private:
   void onFrame(Frame i_frame);
   void onFilesMessage(const Frame& i_frame);
+  void onStreamMessage(const Frame& i_frame);
   void onEnd(const std::optional<base::Error>& i_why);
   // Sends the waiting events of the engine, in the order they came.
   void pump();
+  // The same for the news of the streams. Apart from pump, which takes the
+  // engine's locks: the streams call the engine, and so may be the one that
+  // wakes it.
+  void pumpStreams();
   // The first call sets the exit code, and wakes run.
   void finish(int i_code);
 
@@ -75,6 +92,8 @@ class HostProgram {
   std::unique_ptr<VirtualFileSystem> m_files;
   std::mutex m_pumpMutex;  // also guards m_engine
   std::unique_ptr<HostEngine> m_engine;
+  std::mutex m_streamMutex;  // guards m_streams, and the order of its news
+  std::unique_ptr<logcat::CaptureService> m_streams;  // if there are streams
   std::unique_ptr<ReadLoop> m_loop;
 };
 

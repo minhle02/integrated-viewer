@@ -9,8 +9,9 @@ namespace iv::host {
 
 // The stores that the volumes use: none for a volume that has no cache.
 struct VolumeCaches {
-  ports::CacheStore* files = nullptr;  // FILES: beside each file
-  ports::CacheStore* host = nullptr;   // HOST: by the host's names
+  ports::CacheStore* files = nullptr;     // FILES: beside each file
+  ports::CacheStore* host = nullptr;      // HOST: by the host's names
+  ports::CacheStore* captures = nullptr;  // CAPTURES: beside each file
 };
 
 // A cache store that gives each volume its own store, as the files of a volume

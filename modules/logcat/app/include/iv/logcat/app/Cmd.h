@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "iv/logcat/api/Request.h"
+#include "iv/logcat/api/Streamer.h"
 #include "iv/logcat/app/RequestOrigin.h"
 #include "iv/logcat/app/volumes/FolderRef.h"
 #include "iv/logcat/app/volumes/VolumeFiles.h"
@@ -49,16 +50,6 @@ struct DeleteFiles {
 struct SetClipboard {
   std::string text;
 };
-// Stream the log of this device.
-struct StartStream {
-  std::string serial;
-  uint64_t ticket = 0U;  // what the stream's news is told with
-};
-// End the stream. What it brought stays.
-struct StopStream {};
-// Try to reach the devices again.
-struct RetryDevices {};
-
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
                          DeleteFolder, DeleteFiles, ChooseSaveFile, SaveFiles,
                          SetClipboard, StartStream, StopStream, RetryDevices>;

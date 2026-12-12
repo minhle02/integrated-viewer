@@ -1,12 +1,11 @@
 # Phase 6, step 6: the host program — design
 
-**Status:** the wire format (§2) is agreed. Part 6a, the codec (§4), and part
-6b, the program (§5), are built and committed. Part 6c, the Python SDK (§6), is
-built: 58 Python tests on the real program and on fakes, on Python 3.15 and
-3.9; debug ctest 853. Not yet done for any part: ThreadSanitizer and
-AddressSanitizer (at the end of step 6), the builds on Linux, and the Windows
-sources, which no compiler here has seen. 6d is named in §4.1 and designed when
-its turn comes.
+**Status:** the wire format (§2) is agreed. Parts 6a (§4), 6b (§5) and 6c (§6)
+are built and committed. Part 6d, the streams (§7), is built: debug and release
+879 tests, web 738, 59 Python tests, clang-tidy clean. Not yet done for any
+part: ThreadSanitizer and AddressSanitizer (at the end of step 6), the builds on
+Linux, the Windows sources, which no compiler here has seen, and a stream from
+a real device through the program, which the user tries.
 
 Step 6 of [../ARCHITECTURE.md §5](../ARCHITECTURE.md#5-order-of-work).
 
@@ -170,7 +169,7 @@ for a bigger buffer, which 6b measures.
 | **6a** | The codec: frames, the two new schemas, and the two ends of the pipes. No engine in it | here |
 | 6b | The program: arguments, the engine, the files and the logs wired to the codec; real paths only if an argument says so; frames that stay under the limit | §5 |
 | 6c | The Python SDK on the program, and the end of the native module | §6 |
-| 6d | The streams: the messages of `Streamer` and a `CaptureService` in the program | later |
+| 6d | The streams: the messages of `Streamer` and a `CaptureService` in the program | §7 |
 
 6a is first because 6b to 6d, a Python client and the TypeScript of the
 extension all stand on its bytes. Nothing in 6a starts a process.
@@ -1045,3 +1044,303 @@ adds a handler to the logger.
   process ends, stdin closes and the program ends, so only a long-lived host
   with a leak sees it. `Engine` has `__enter__` and `__exit__`.
 - **`threads`** stays per engine, 4 by default, as before.
+
+## 7. Part 6d: the streams
+
+### 7.1 Summary
+
+| | As-is | To-be |
+|---|---|---|
+| Devices for a remote app | None: `RemoteWiring::streamer()` is null, and the web host's adb is the browser's | The program talks to adb and writes the captures; the app drives it over the pipes |
+| `Streamer` | `CaptureService`, in the process of the app | The same class, in the program, and `RemoteStreamer` in the app: a `Streamer` over a `ByteLink` |
+| Messages of a stream | None on a wire (step 4 took them out of the engine's wire) | Their own: `stream.fbs`, in `iv_logcat_wire`, as frames of kind `STREAM_MESSAGE = 3` |
+| What the engine follows | A host writes no file that its engine follows (`HostEngine` has no `GrowingFiles`) | The engine follows the captures that the program's `CaptureService` writes |
+| Volumes the engine reads | `HOST`, and `FILES` with `--open-paths` | Also `CAPTURES`, with `--streams` |
+| Caches of a capture | None in the program | Beside the capture, as `FILES` has them |
+| Who may stream | Nobody | Only a program started with `--streams`: a viewer far away must not read the devices of the machine, as it must not read its files (§3). The SDK never passes it |
+| Listing, saving and deleting past captures | In the app, over the capture store | Not here: see §7.9 |
+
+### 7.2 Philosophy
+
+- A stream is the app's to drive, the program's to run. The program decides
+  nothing about when to start.
+- The request is a message, and nothing answers it but the events of the
+  stream. No call waits for a device (the `Streamer` contract).
+- The program that was not asked for streams refuses them in words, and does
+  not stay silent.
+- The engine reads a capture as it does any file: through the file system of
+  its volume, and followed through `GrowingFiles`.
+- The messages of `Streamer` are a schema of their own: the engine's wire
+  does not change.
+- A frame of the wrong direction, or a payload that is not what its kind says,
+  ends the connection, as the messages about files do (§2.1).
+- The shutdown has an order: no more requests, then the engine, then the
+  streams, then the devices, then the writer.
+- What is built for one platform is checked on it, and said if it is not.
+
+### 7.3 The wire
+
+`modules/logcat/wire/schema/stream.fbs`, namespace `iv.logcat.stream.fb` (the
+names `Message` and `Body` are those of `logcat.fbs` too), file identifier
+`IVST` (it is in `iv_logcat_wire` because it carries the messages of
+an api type, and the app's WASM needs it):
+
+```fbs
+enum DeviceStatus : ubyte { Ready, Offline, Unauthorized, Other }
+enum StreamStatus : ubyte { Starting, Running, Stopped }
+
+table StreamError { code: ubyte; message: string (required); }  // ErrorCode of iv/base/Error.h
+table Device { serial: string (required); status: DeviceStatus; }
+
+// To the program.
+table StartStream { serial: string (required); ticket: ulong; }
+table StopStream {}
+table RetryDevices {}
+
+// From the program.
+table DevicesChanged { devices: [Device]; error: StreamError; }
+table StreamChanged {
+  ticket: ulong;
+  status: StreamStatus;
+  error: StreamError;     // why it stopped, if not asked to
+  file_path: string;      // of the CAPTURES volume; empty if none was made
+}
+
+union Body { StartStream, StopStream, RetryDevices, DevicesChanged, StreamChanged }
+table Message { body: Body (required); }
+root_type Message;
+```
+
+- A frame of kind 3 holds one `Message`. Requests go to the program, events
+  come from it; a message in the wrong direction ends the connection.
+- `StreamWire` (static, in `iv/logcat/wire/StreamWire.h`) has `encode` and
+  `decode` for the two variants `StreamRequest = variant<StartStream, StopStream,
+  RetryDevices>` (new structs, beside `Streamer`) and `StreamEvent` (the type
+  `Streamer.h` has: `DeviceList`, `StreamChanged`).
+- `file_path` is a path of the program's machine: the viewer of a program with
+  `--streams` is the user's own (the extension), so it may see it.
+- The golden file `frames.hex` gets a frame of each message, for the Python and
+  TypeScript readers.
+
+### 7.4 High-level design
+
+```mermaid
+flowchart LR
+    subgraph app [The app: WASM or native]
+        A[app: StreamSource] --> RS[RemoteStreamer]
+        AE[RpcBridge]
+    end
+    subgraph program [iv_engine --streams]
+        HP[HostProgram]
+        CS[CaptureService]
+        HE[HostEngine]
+        DS[AdbDeviceService]
+        ST[DiskTempFileStore: captures]
+        HP -- StartStream, StopStream, RetryDevices --> CS
+        CS -- StreamEvent --> HP
+        CS --> DS
+        CS -- creates, appends --> ST
+        CS -- follow, grew --> HE
+        HE -- reads CAPTURES --> ST
+        HP --> HE
+    end
+    RS <-- STREAM_MESSAGE --> HP
+    AE <-- ENGINE_MESSAGE --> HP
+    DS --> ADB[(adb server)]
+```
+
+```mermaid
+sequenceDiagram
+    participant A as App
+    participant P as HostProgram
+    participant C as CaptureService
+    participant E as HostEngine
+
+    A->>P: STREAM: RetryDevices
+    P->>C: retry()
+    C-->>P: wake, then drain gives DeviceList
+    P-->>A: STREAM: DevicesChanged
+    A->>P: STREAM: StartStream(serial, ticket)
+    P->>C: start(serial, ticket)
+    C-->>P: StreamChanged(STARTING, file)
+    P-->>A: STREAM: StreamChanged
+    A->>P: ENGINE: OpenFiles(file)
+    P->>E: post
+    E->>C: follow(file)
+    C-->>P: StreamChanged(RUNNING)
+    P-->>A: STREAM: StreamChanged
+    loop whole lines arrive
+        C-->>E: grew(extent)
+        E-->>P: wake, then the events
+        P-->>A: ENGINE: EventBatch
+    end
+    A->>P: STREAM: StopStream
+    P->>C: stop()
+    C-->>P: StreamChanged(STOPPED)
+```
+
+### 7.5 Low-level design
+
+```mermaid
+classDiagram
+    class StreamWire { <<static, iv_logcat_wire>> +encode(StreamRequest) +encode(StreamEvent) +decodeRequest(bytes) +decodeEvent(bytes) }
+    class StreamRequest { <<variant>> StartStream StopStream RetryDevices }
+    class RemoteStreamer {
+        +RemoteStreamer(ByteLink, wake)
+        +start(serial, ticket)
+        +stop()
+        +retry()
+        +drain() vector~StreamEvent~
+        +received(bytes)
+        +closed(why)
+    }
+    class Streamer { <<api>> }
+    class HostProgram { -onStreamMessage(Frame) }
+    class HostEngine { +HostEngine(files, caches, settings, threads, wake, HostEngineExtras) }
+    class HostEngineExtras { <<struct>> disk captures growing }
+    class VolumeCaches { <<struct>> files host captures }
+    RemoteStreamer ..|> Streamer
+    RemoteStreamer ..> StreamWire
+    HostProgram ..> StreamWire
+    HostProgram --> HostEngine
+    HostEngine --> HostEngineExtras
+```
+
+- **`RemoteStreamer`** (`iv_bridge_rpc`, beside `RpcBridge`): a `Streamer` over a
+  `ByteLink`, as `RpcBridge` is an `Engine`. `start`, `stop`, `retry` encode a
+  request and send it. `received` takes a message from the program: a
+  `DevicesChanged` or a `StreamChanged`, into a list of events; anything else
+  ends the connection. `drain` gives the events and keeps only the newest
+  `DeviceList`, as the contract says. `closed(why)` is the connection lost: the
+  app is told once, with a `DeviceList` whose error says why and a
+  `StreamChanged(STOPPED)` with the error for the stream it knows of, and later
+  calls do nothing. Any thread may call it; the wake is called on the thread
+  that handed the message in, and must not throw.
+- **`HostEngineExtras`** replaces the `i_disk` argument of `HostEngine`:
+  `disk` (`FILES`), `captures` (`CAPTURES`, a `FileSystem`) and `growing`, each
+  optional. `Files` routes `CAPTURES` to `captures` when there is one. `growing`
+  goes into the engine's `Ports`.
+- **`VolumeCaches`** gets `captures`, the cache store of the `CAPTURES` volume.
+  `Main` gives it the same `DiskCacheStore` as `files`: a capture's cache is
+  beside it, and `DiskTempFileStore::remove` removes both.
+- **`HostPorts`** gets `streams`: a struct `StreamPorts {devices, captures}`
+  with the `DeviceService` and the `TempFileStore`; none means no streams.
+  `captures` is also the `CAPTURES` file system of the engine.
+- **`HostProgram`** with streams makes a `CaptureService(devices, captures,
+  wake)` before the engine, and passes it to the engine as `growing`. Its wake
+  is its own: `pumpStreams()` drains it, under a lock of its own. The service
+  tells the engine of growth with its lock held, and so may be the one that
+  wakes the engine; a single pump that took both locks could meet itself from
+  both ends. `pump()`, the engine's, never touches the service.
+  - `onFrame` takes kind 3 to `onStreamMessage`: decode; a request calls
+    `start`, `stop` or `retry` of the service; an event, or a payload that is
+    not a message, ends the program (exit 1, a fatal record), as for files.
+  - Without streams the same requests are answered at once: `retry` by a
+    `DevicesChanged` with no device and the error "this program streams
+    nothing", `start` by a `StreamChanged(STOPPED)` with that error and the
+    ticket it came with, `stop` by nothing.
+  - `pumpStreams()` sends each event of the service as a kind 3 frame.
+  - The order of the shutdown is `ReadLoop`, engine, `CaptureService`, the
+    files, the writer (§5.3), with the device service and the store living in
+    `Main` until after `HostProgram` is gone.
+- **`apps/engine`:** two options. `--streams` turns streams on, and needs
+  `--capture-folder <path>`, where captures are written: an error (exit 2)
+  without it, and `--capture-folder` alone is an error as well. `Main` then
+  makes `SocketTransport(AdbLocator::serverPort())`, `ProcessServerLauncher`,
+  `AdbDeviceService` with the default `AdbTimes`, and
+  `DiskTempFileStore(folder, "logcat")`, as the desktop's `Provider` does. Before it
+  serves it calls `removeOlderThan` of the store with 3 days, which is what
+  `PruneTask` of `apps/common` does at the desktop (that class is the app's, so
+  the program does not link it).
+
+### 7.6 Pseudo code
+
+```cpp
+// HostProgram::onStreamMessage(frame)
+auto message = StreamWire::decode(frame.payload);          // a request or an event
+if (!message || !std::holds_alternative<StreamRequest>(*message)) fatalWrongFrame();
+if (!m_capture) {                                          // no --streams
+  std::visit(overloaded{
+    [&](const StartStream& s) { send(StreamChanged{s.ticket, STOPPED, notOn(), {}}); },
+    [&](const RetryDevices&)  { send(DeviceList{{}, notOn()}); },
+    [&](const StopStream&)    {}},
+    request);
+  return;
+}
+std::visit(overloaded{
+  [&](const StartStream& s) { m_capture->start(s.serial, s.ticket); },
+  [&](const StopStream&)    { m_capture->stop(); },
+  [&](const RetryDevices&)  { m_capture->retry(); }},
+  request);
+
+// HostProgram::pump()                       under m_pumpMutex
+for (auto& batch : m_engine->drainFrames(max)) writer.send(ENGINE_MESSAGE, batch);
+if (m_capture) for (auto& event : m_capture->drain())
+  writer.send(STREAM_MESSAGE, StreamWire::encode(event));
+
+// RemoteStreamer::received(bytes)
+auto event = StreamWire::decodeEvent(bytes);
+if (!event) { close("a message of streams that is wrong"); return; }
+lock; m_events.push_back(std::move(*event)); unlock; m_wake();
+
+// RemoteStreamer::drain()
+lock; take all; keep only the newest DeviceList; return in order.
+```
+
+### 7.7 Files to change
+
+| File | What |
+|---|---|
+| `modules/logcat/wire/schema/stream.fbs` | New |
+| `modules/logcat/wire/include/iv/logcat/wire/StreamWire.h`, `src/StreamWire.cpp`, `CMakeLists.txt` | New; the schema made like `logcat.fbs` |
+| `modules/logcat/api/include/iv/logcat/api/Streamer.h` | `StartStream`, `StopStream`, `RetryDevices` and `StreamRequest`: plain data |
+| `modules/bridge/rpc/include/iv/bridge/RemoteStreamer.h`, `src/RemoteStreamer.cpp`, `CMakeLists.txt` | New |
+| `modules/host/include/iv/host/Frame.h` | `FRAME_KIND_STREAM_MESSAGE = 3` |
+| `modules/host/include/iv/host/HostEngine.h`, `src/HostEngine.cpp` | `HostEngineExtras`; `CAPTURES` routed; `growing` |
+| `modules/host/include/iv/host/VolumeCacheStore.h`, `src/VolumeCacheStore.cpp` | `captures` |
+| `modules/host/include/iv/host/HostProgram.h`, `src/HostProgram.cpp` | `StreamPorts`; `CaptureService`; `onStreamMessage`; pump; shutdown |
+| `modules/host/CMakeLists.txt` | `iv_logcat_capture` and `iv_bridge_rpc` are linked |
+| `apps/engine/HostArguments.h`, `.cpp`, `Main.cpp`, `CMakeLists.txt` | `--streams`, `--capture-folder`; the adb parts; `iv_device` |
+| `tests/host/GoldenFramesTest.cpp`, `tests/data/host/frames.hex` | Frames of kind 3 |
+| `tests/logcat/wire/StreamWireTest.cpp`, `tests/bridge/RemoteStreamerTest.cpp` | New |
+| `tests/host/HostProgramTest.cpp` | Cases of §7.8 |
+| `tests/host/HostEngineTest.cpp`, `VolumeCacheStoreTest.cpp`, `tests/engine/HostArgumentsTest.cpp`, `EngineProgramTest.cpp` | Cases of §7.8 |
+| `modules/logcat/app/include/iv/logcat/app/Cmd.h` | `StartStream`, `StopStream` and `RetryDevices` left it: the app's commands are now those of `Streamer.h` |
+| `sdk/python/ivlogcat/_frames.py`, `tests/test_golden.py` | `FrameKind.STREAM_MESSAGE = 3` for the sake of the name; the SDK never sends or reads it, and a test finds the frames of kind 3 whole |
+| `docs/upgrade/06_modularity/ARCHITECTURE.md`, this file | State |
+
+### 7.8 Verification
+
+| Test | What it proves |
+|---|---|
+| `StreamWireTest` | Each message goes round, with its fields; the devices of each status; an error with its code and text; a request is not an event; bytes that are not a message are an error; a changed byte never crashes |
+| Golden | The frames of kind 3 in `frames.hex` are what is written, and read |
+| `RemoteStreamerTest` with a fake link | `start`, `stop`, `retry` send the request; events come back in order; only the newest `DeviceList` is kept; a message that is wrong closes it once, with an error to the app; later calls are quiet; the wake is called |
+| `HostProgramTest` with fake pipes, the real `CaptureService` and `FakeDeviceService` (`tests/logcat/capture/FakeDevices.h`), a temp folder | `RetryDevices` gives a `DevicesChanged`; `StartStream` gives `StreamChanged(STARTING, file)`; a fake device's lines are in the capture; `OpenFiles` of the file loads, follows the growth, and gives the rows as they come; `StopStream` ends it with `STOPPED` and the whole file loads; the cache of the capture is beside it |
+| | Without `--streams`: `RetryDevices` and `StartStream` are answered with the error, with the ticket kept; `OpenFiles` of a `CAPTURES` file gives an error of the engine |
+| | An event in a request frame, and bytes that are no message: exit 1 and a fatal record |
+| | The end of stdin while streaming: exit 0, the device's log is closed, the threads are gone |
+| `HostEngineTest` | `CAPTURES` is read through `captures`, and with none it is refused as not the host's |
+| `VolumeCacheStoreTest` | A `CAPTURES` ref is cached beside its file |
+| `HostArgumentsTest` | `--streams` with and without `--capture-folder`; `--capture-folder` alone |
+| `EngineProgramTest` (POSIX) | The built `iv_engine --streams --capture-folder` against a fake adb server of the test (a socket that answers `host:devices`), for one conversation: devices listed over the pipes. With no adb: a `DevicesChanged` with an error, and no hang |
+| Sanitizers | At the end of step 6, over these tests too |
+| By hand | A real device, `iv_engine --streams` driven by `RemoteStreamer` from `iv_cli`, which the user does |
+
+### 7.9 Open points
+
+- **Past captures in a remote app.** Listing, deleting and saving them (the
+  `past-streaming-data` volume of the explorer) need the capture store. They
+  are another pair of messages, and belong with the explorer of the webview:
+  step 8 decides them. The program already has the store, so adding them here
+  later is a schema change only.
+- **The folder pruned at start** uses the 3 days that `PruneTask` has. If the
+  extension keeps its captures in VSCode's storage, the extension chooses
+  `--capture-folder`.
+- **A capture's path crosses the pipe** (§7.3). That is fine for the user's own
+  extension; a host that wants streams for a viewer far away must send a name
+  and keep the path, which this schema can do later with a `name` field.
+- **One stream** at a time, as `CaptureService` has: a second `StartStream`
+  ends the first.
+- **`DeviceStatus` and `StreamStatus` are copied** into the schema, as
+  `Severity` is: a test checks that each value matches the C++ enum.

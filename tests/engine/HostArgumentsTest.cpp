@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,8 @@ TEST_CASE("HostArguments: nothing given is the defaults",
   CHECK_FALSE(options->openTimeout.has_value());
   CHECK(options->logLevel == IV_LOG_LEVEL_WARNING);
   CHECK_FALSE(options->openPaths);
+  CHECK_FALSE(options->streams);
+  CHECK_FALSE(options->captureFolder.has_value());
   CHECK_FALSE(options->help);
 }
 
@@ -68,6 +71,23 @@ TEST_CASE("HostArguments: what is not right is refused, and says why",
   // A value is the next word, even if it looks like an option.
   CHECK_FALSE(parse({"--cache-folder", "--open-paths"}).value().openPaths);
   CHECK(parse({"--threads", "0"}).error().contains("--threads"));
+}
+
+TEST_CASE("HostArguments: streams need a folder to write to, and no other does",
+          "[engine][arguments]") {
+  const auto streams = parse({"--streams", "--capture-folder", "/captures"});
+  REQUIRE(streams.has_value());
+  CHECK(streams->streams);
+  CHECK(streams->captureFolder == std::filesystem::path("/captures"));
+
+  CHECK_FALSE(parse({"--streams"}).has_value());
+  CHECK_FALSE(parse({"--capture-folder", "/captures"}).has_value());
+  CHECK_FALSE(parse({"--streams", "--capture-folder"}).has_value());
+  CHECK_FALSE(parse({"--streams", "--capture-folder", ""}).has_value());
+  CHECK_FALSE(
+      parse({"--streams", "--streams", "--capture-folder", "/c"}).has_value());
+  // Help is asked for alone, and needs no more.
+  CHECK(parse({"--help", "--streams"})->help);
 }
 
 }  // namespace iv::engine

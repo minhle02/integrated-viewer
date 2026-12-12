@@ -25,6 +25,9 @@ class FrameKind(enum.IntEnum):
     ENGINE_MESSAGE = 0  # a Message of logcat.fbs
     VIRTUAL_FILE_MESSAGE = 1  # a Message of virtual_files.fbs
     LOG_MESSAGE = 2  # a LogRecord of log.fbs, only from the program
+    # A Message of stream.fbs. A program that streams sends and reads them; the
+    # SDK never starts one that does, and has no use for them.
+    STREAM_MESSAGE = 3
 
 
 class FrameError(Exception):

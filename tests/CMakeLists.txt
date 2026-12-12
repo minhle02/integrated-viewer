@@ -108,11 +108,13 @@ iv_add_test(iv_logcat_api_tests
 
 iv_add_test(iv_logcat_wire_tests
   SOURCES
+    logcat/wire/StreamWireTest.cpp
     logcat/wire/WireTest.cpp
   DEPS iv_logcat_wire)
 
 iv_add_test(iv_bridge_rpc_tests
   SOURCES
+    bridge/RemoteStreamerTest.cpp
     bridge/RpcBridgeTest.cpp
   DEPS iv_bridge_rpc)
 
@@ -174,6 +176,10 @@ if(NOT EMSCRIPTEN)
     DEPS iv_host)
   target_compile_definitions(iv_host_tests
     PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+  # The fake devices and the bytes in memory that they use.
+  target_include_directories(iv_host_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/capture"
+    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 endif()
 
 # The engine program: its arguments, and the program itself as a process.

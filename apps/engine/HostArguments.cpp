@@ -56,6 +56,9 @@ const char* HostArguments::usage() {
          "  --log-level <name>       fatal, error, warning, info, debug or "
          "verbose (default warning)\n"
          "  --open-paths             a viewer may name files of this machine\n"
+         "  --streams                a viewer may stream the logs of the "
+         "devices of this machine (needs --capture-folder)\n"
+         "  --capture-folder <path>  where the logs of streams are written\n"
          "  --help                   this text\n";
 }
 
@@ -76,8 +79,13 @@ std::expected<HostOptions, std::string> HostArguments::parse(
       options.openPaths = true;
       continue;
     }
-    if (word != "--cache-folder" && word != "--threads" &&
-        word != "--open-timeout" && word != "--log-level") {
+    if (word == "--streams") {
+      options.streams = true;
+      continue;
+    }
+    if (word != "--cache-folder" && word != "--capture-folder" &&
+        word != "--threads" && word != "--open-timeout" &&
+        word != "--log-level") {
       return std::unexpected("unknown option " + std::string(word));
     }
     if (index + 1U >= i_words.size()) {
@@ -89,6 +97,11 @@ std::expected<HostOptions, std::string> HostArguments::parse(
         return std::unexpected("--cache-folder needs a path");
       }
       options.cacheFolder = base::PathText::fromUtf8(value);
+    } else if (word == "--capture-folder") {
+      if (value.empty()) {
+        return std::unexpected("--capture-folder needs a path");
+      }
+      options.captureFolder = base::PathText::fromUtf8(value);
     } else if (word == "--threads") {
       const auto threads = number(value, MOST_THREADS);
       if (!threads) {
@@ -116,6 +129,11 @@ std::expected<HostOptions, std::string> HostArguments::parse(
             "debug or verbose");
       }
     }
+  }
+  if (!options.help && options.streams != options.captureFolder.has_value()) {
+    return std::unexpected(options.streams
+                               ? "--streams needs --capture-folder"
+                               : "--capture-folder is for --streams");
   }
   return options;
 }

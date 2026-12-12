@@ -11,7 +11,8 @@ namespace iv::host {
 enum FrameKind : uint8_t {
   FRAME_KIND_ENGINE_MESSAGE = 0,        // a Message of logcat.fbs
   FRAME_KIND_VIRTUAL_FILE_MESSAGE = 1,  // a Message of virtual_files.fbs
-  FRAME_KIND_LOG_MESSAGE = 2,  // a LogRecord of log.fbs; from the process
+  FRAME_KIND_LOG_MESSAGE = 2,     // a LogRecord of log.fbs; from the process
+  FRAME_KIND_STREAM_MESSAGE = 3,  // a Message of stream.fbs
   FRAME_KIND_MAX,
 };
 

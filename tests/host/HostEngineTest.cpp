@@ -31,7 +31,7 @@ class Viewer {
  public:
   explicit Viewer(VirtualFileSystem& i_files,
                   ports::CacheStore* i_caches = nullptr,
-                  ports::FileSystem* i_disk = nullptr)
+                  const HostEngineExtras& i_extras = {})
       : m_engine(
             i_files, i_caches, logcat::EngineSettings{}, 3U,
             [this] {
@@ -41,7 +41,7 @@ class Viewer {
               }
               m_woken.notify_all();
             },
-            i_disk) {}
+            i_extras) {}
 
   // From now on the events are drained as frames of at most this many bytes.
   void limitFrames(const uint32_t i_maxBytes) { m_maxFrame = i_maxBytes; }
@@ -200,9 +200,38 @@ TEST_CASE(
   }
   SECTION("with one, they are read") {
     platform::StdFileSystem disk;
-    Viewer viewer(files, nullptr, &disk);
+    Viewer viewer(files, nullptr, {.disk = &disk});
     CHECK_FALSE(viewer.post(open));
     CHECK(viewer.rowsWhenLoaded() == 120U);
+  }
+}
+
+TEST_CASE(
+    "HostEngine: the logs of streams are read only if the host gives them") {
+  const TempFolder folder;
+  const auto path = folder.write("logcat-1.log", logLines("cap", 90));
+  const logcat::OpenFiles open{
+      ports::FileRefs::of(ports::VOLUME_ID_CAPTURES, {path})};
+  VirtualFileSystem files;
+
+  SECTION("without a file system for them, they are refused") {
+    platform::StdFileSystem disk;
+    Viewer viewer(files, nullptr, {.disk = &disk});  // the disk is not them
+    CHECK_FALSE(viewer.post(open));
+    CHECK(viewer.waitFor([](const std::vector<Event>& i_events) {
+      return Viewer::has<logcat::EngineError>(i_events);
+    }));
+    for (const Event& event : viewer.events()) {
+      if (const auto* const error = std::get_if<logcat::EngineError>(&event)) {
+        CHECK(error->error.message.contains("not a file of the host"));
+      }
+    }
+  }
+  SECTION("with one, they are read") {
+    platform::StdFileSystem captures;
+    Viewer viewer(files, nullptr, {.captures = &captures});
+    CHECK_FALSE(viewer.post(open));
+    CHECK(viewer.rowsWhenLoaded() == 90U);
   }
 }
 

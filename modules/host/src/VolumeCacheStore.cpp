@@ -12,6 +12,8 @@ ports::CacheStore* VolumeCacheStore::storeOf(
       return m_caches.files;
     case ports::VOLUME_ID_HOST:
       return m_caches.host;
+    case ports::VOLUME_ID_CAPTURES:
+      return m_caches.captures;
     default:
       return nullptr;
   }

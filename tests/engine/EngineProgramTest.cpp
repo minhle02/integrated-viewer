@@ -1,8 +1,13 @@
 // The built program, as a process, over its pipes.
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
 #include <signal.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
@@ -10,9 +15,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <variant>
 #include <vector>
@@ -21,6 +28,7 @@
 #include "iv/host/FrameReader.h"
 #include "iv/host/LogWire.h"
 #include "iv/host/VirtualFileWire.h"
+#include "iv/logcat/wire/StreamWire.h"
 #include "iv/logcat/wire/Wire.h"
 #include "iv/ports/FileRefs.h"
 
@@ -77,10 +85,18 @@ class Collector {
   std::thread m_thread;  // last
 };
 
+// The whole environment of a program, "NAME=value" each. None is not empty: it
+// is that of the test.
+struct Environment {
+  std::vector<std::string> variables;
+};
+
 // The program, started with arguments, its three descriptors ours.
 class Program {
  public:
-  explicit Program(const std::vector<std::string>& i_arguments) {
+  // i_environment, if there is any, is the whole environment: "NAME=value".
+  explicit Program(const std::vector<std::string>& i_arguments,
+                   const Environment& i_environment = {}) {
     std::array<int, 2> in{};
     std::array<int, 2> out{};
     std::array<int, 2> err{};
@@ -96,6 +112,18 @@ class Program {
     }
     argv.push_back(nullptr);
 
+    // Made before the fork: a child of a program with threads may not
+    // allocate. With none given, the child has the environment of this
+    // process; else only these.
+    std::vector<std::string> variables = i_environment.variables;
+    std::vector<char*> envp;
+    envp.reserve(variables.size() + 1U);
+    for (std::string& variable : variables) {
+      envp.push_back(variable.data());
+    }
+    envp.push_back(nullptr);
+    const bool ownEnvironment = !i_environment.variables.empty();
+
     m_pid = ::fork();
     REQUIRE(m_pid >= 0);
     if (m_pid == 0) {
@@ -105,7 +133,11 @@ class Program {
       for (const int fd : {in[0], in[1], out[0], out[1], err[0], err[1]}) {
         ::close(fd);
       }
-      ::execv(argv[0], argv.data());
+      if (ownEnvironment) {
+        ::execve(argv[0], argv.data(), envp.data());
+      } else {
+        ::execv(argv[0], argv.data());
+      }
       ::_exit(127);
     }
     ::close(in[0]);
@@ -137,6 +169,9 @@ class Program {
   }
   void send(const VirtualFileMessage& i_message) {
     send(FRAME_KIND_VIRTUAL_FILE_MESSAGE, VirtualFileWire::encode(i_message));
+  }
+  void send(const logcat::StreamRequest& i_request) {
+    send(FRAME_KIND_STREAM_MESSAGE, logcat::StreamWire::encode(i_request));
   }
 
   void closeInput() {
@@ -188,7 +223,14 @@ class Program {
 
   std::string errorText() { return m_stderr->text(); }
   std::string outputText() { return m_stdout->text(); }
+  bool waitForStream(
+      const std::function<bool(const logcat::StreamEvent&)>& i_is) {
+    return waitFor([&] { return std::ranges::any_of(m_streamEvents, i_is); });
+  }
   const std::vector<Event>& events() const { return m_events; }
+  const std::vector<logcat::StreamEvent>& streamEvents() const {
+    return m_streamEvents;
+  }
   const std::vector<LogRecord>& logs() const { return m_logs; }
 
  private:
@@ -200,6 +242,13 @@ class Program {
       if (frame->kind == FRAME_KIND_ENGINE_MESSAGE) {
         if (auto events = logcat::Wire::decodeEvents(frame->payload)) {
           m_events.insert(m_events.end(), events->begin(), events->end());
+        }
+      } else if (frame->kind == FRAME_KIND_STREAM_MESSAGE) {
+        const auto message = logcat::StreamWire::decode(frame->payload);
+        REQUIRE(message.has_value());
+        if (const auto* const event =
+                std::get_if<logcat::StreamEvent>(&*message)) {
+          m_streamEvents.push_back(*event);
         }
       } else if (frame->kind == FRAME_KIND_LOG_MESSAGE) {
         m_logs.push_back(LogWire::decode(frame->payload).value_or(LogRecord{}));
@@ -214,7 +263,75 @@ class Program {
   FrameReader m_reader;
   size_t m_seen = 0U;
   std::vector<Event> m_events;
+  std::vector<logcat::StreamEvent> m_streamEvents;
   std::vector<LogRecord> m_logs;
+};
+
+// An adb server of the test's own, on a port that the OS chose: it answers one
+// request for the devices, and keeps the connection.
+class FakeAdbServer {
+ public:
+  explicit FakeAdbServer(std::string i_devices)
+      : m_devices(std::move(i_devices)) {
+    m_listen = ::socket(AF_INET, SOCK_STREAM, 0);
+    REQUIRE(m_listen >= 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    REQUIRE(::bind(m_listen, reinterpret_cast<sockaddr*>(&address),
+                   sizeof address) == 0);
+    REQUIRE(::listen(m_listen, 1) == 0);
+    socklen_t size = sizeof address;
+    REQUIRE(::getsockname(m_listen, reinterpret_cast<sockaddr*>(&address),
+                          &size) == 0);
+    m_port = ntohs(address.sin_port);
+    m_thread = std::thread([this] { serve(); });
+  }
+  FakeAdbServer(const FakeAdbServer&) = delete;
+  FakeAdbServer& operator=(const FakeAdbServer&) = delete;
+  ~FakeAdbServer() {
+    m_stop = true;
+    m_thread.join();
+    ::close(m_listen);
+  }
+
+  uint16_t port() const { return m_port; }
+
+ private:
+  void serve() {
+    pollfd waiting{m_listen, POLLIN, 0};
+    while (!m_stop) {
+      if (::poll(&waiting, 1, 20) <= 0) {
+        continue;
+      }
+      const int client = ::accept(m_listen, nullptr, nullptr);
+      if (client < 0) {
+        continue;
+      }
+      // "LLLLhost:track-devices": the length in four hex digits, then it.
+      std::array<char, 4> length{};
+      if (::read(client, length.data(), length.size()) == 4) {
+        std::string request(
+            std::stoul(std::string(length.data(), length.size()), nullptr, 16),
+            ' ');
+        static_cast<void>(::read(client, request.data(), request.size()));
+        const std::string reply =
+            std::format("OKAY{:04x}{}", m_devices.size(), m_devices);
+        static_cast<void>(::write(client, reply.data(), reply.size()));
+        // Held until the program goes: its end closes the connection.
+        std::array<char, 64> sink{};
+        while (!m_stop && ::read(client, sink.data(), sink.size()) > 0) {
+        }
+      }
+      ::close(client);
+    }
+  }
+
+  std::string m_devices;
+  int m_listen = -1;
+  uint16_t m_port = 0U;
+  std::atomic<bool> m_stop = false;
+  std::thread m_thread;  // last
 };
 
 bool isLoadFinished(const Event& i_event) {
@@ -307,6 +424,66 @@ TEST_CASE("iv_engine: --help is told on stdout", "[engine][process]") {
   program.closeInput();
   CHECK(program.exitCode() == 0);
   CHECK(program.outputText().contains("usage:"));
+}
+
+TEST_CASE("iv_engine: with --streams the devices of an adb server are told",
+          "[engine][process][stream]") {
+  const FakeAdbServer adb("emulator-5554\tdevice\nR5CT1234\tunauthorized\n");
+  const std::filesystem::path folder =
+      std::filesystem::temp_directory_path() /
+      std::format("iv-engine-streams-{}", ::getpid());
+  Program program(
+      {"--streams", "--capture-folder", folder.string()},
+      Environment{{std::format("ANDROID_ADB_SERVER_PORT={}", adb.port())}});
+  REQUIRE(program.waitForStream([](const logcat::StreamEvent& i_event) {
+    const auto* const list = std::get_if<logcat::DeviceList>(&i_event);
+    return list != nullptr && list->devices.size() == 2U &&
+           list->devices[0].serial == "emulator-5554" &&
+           list->devices[0].status == ports::DEVICE_STATUS_READY &&
+           list->devices[1].status == ports::DEVICE_STATUS_UNAUTHORIZED;
+  }));
+  program.closeInput();
+  CHECK(program.exitCode() == 0);
+  CHECK(program.stdoutIsFramesOnly());
+  std::error_code ignored;
+  std::filesystem::remove_all(folder, ignored);
+}
+
+TEST_CASE(
+    "iv_engine: with --streams and no adb the error is told, with no hang",
+    "[engine][process][stream]") {
+  const std::filesystem::path folder =
+      std::filesystem::temp_directory_path() /
+      std::format("iv-engine-noadb-{}", ::getpid());
+  // Nowhere to look for adb, so that none is started on this machine; and a
+  // port that nothing listens on.
+  Program program({"--streams", "--capture-folder", folder.string()},
+                  Environment{{"PATH=", "HOME=", "ANDROID_HOME=",
+                               "ANDROID_ADB_SERVER_PORT=1"}});
+  REQUIRE(program.waitForStream([](const logcat::StreamEvent& i_event) {
+    const auto* const list = std::get_if<logcat::DeviceList>(&i_event);
+    return list != nullptr && list->error.has_value();
+  }));
+  program.send(logcat::RetryDevices{});  // and it still takes requests
+  program.closeInput();
+  CHECK(program.exitCode() == 0);
+  std::error_code ignored;
+  std::filesystem::remove_all(folder, ignored);
+}
+
+TEST_CASE(
+    "iv_engine: without --streams a request to stream is refused in words",
+    "[engine][process][stream]") {
+  Program program({});
+  program.send(logcat::StartStream{"abc", 4U});
+  REQUIRE(program.waitForStream([](const logcat::StreamEvent& i_event) {
+    const auto* const changed = std::get_if<logcat::StreamChanged>(&i_event);
+    return changed != nullptr && changed->ticket == 4U &&
+           changed->status == logcat::STREAM_STATUS_STOPPED &&
+           changed->error.has_value();
+  }));
+  program.closeInput();
+  CHECK(program.exitCode() == 0);
 }
 
 }  // namespace iv::host

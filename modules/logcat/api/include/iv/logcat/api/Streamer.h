@@ -40,6 +40,21 @@ struct StreamChanged {
 
 using StreamEvent = std::variant<DeviceList, StreamChanged>;
 
+// What the app asks of a Streamer, as data: for a Streamer at the other end of
+// a connection, and for the app's commands.
+
+// Stream the log of this device.
+struct StartStream {
+  std::string serial;
+  uint64_t ticket = 0U;  // what the stream's news is told with
+};
+// End the stream. What it brought stays.
+struct StopStream {};
+// Try to reach the devices again.
+struct RetryDevices {};
+
+using StreamRequest = std::variant<StartStream, StopStream, RetryDevices>;
+
 // No call waits for a device or a file. Any thread may call it.
 class Streamer {
  public:
