@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -70,8 +72,10 @@ TEST_CASE("StdioPipes: what is written is read, whatever the size",
   for (size_t index = 0U; index < sent.size(); ++index) {
     sent[index] = static_cast<std::byte>(index * 31U);
   }
+  // Catch's assertions belong to one thread: this one only takes the answer.
+  bool written = false;
   std::thread writer([&] {
-    REQUIRE(pipes.write(sent).has_value());
+    written = pipes.write(sent).has_value();
     pipe.closeWrite();
   });
   std::vector<std::byte> got;
@@ -86,6 +90,7 @@ TEST_CASE("StdioPipes: what is written is read, whatever the size",
     got.insert(got.end(), part.begin(), part.end());
   }
   writer.join();
+  CHECK(written);
   CHECK(got == sent);
 }
 
@@ -106,13 +111,17 @@ TEST_CASE("StdioPipes: cancel wakes a read that waits, and later reads",
           "[platform][pipes]") {
   const Pipe pipe;  // nothing is ever written
   StdioPipes pipes({pipe.readEnd, pipe.writeEnd});
+  std::optional<size_t> woken;
   std::thread reader([&] {
     std::array<std::byte, 16> buffer{};
-    CHECK(pipes.read(buffer).value() == 0U);
+    if (const auto read = pipes.read(buffer)) {
+      woken = *read;
+    }
   });
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
   pipes.cancel();
   reader.join();
+  CHECK(woken == 0U);
 
   std::array<std::byte, 16> buffer{};
   CHECK(pipes.read(buffer).value() == 0U);
