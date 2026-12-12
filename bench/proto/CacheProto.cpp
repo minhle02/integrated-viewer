@@ -527,7 +527,7 @@ void compareSearches(const std::vector<Block>& i_blocks,
   for (const iv::logcat::TextMatch& query : i_queries) {
     const auto matcher = iv::logcat::TextMatcher::create(std::span(&query, 1U));
     if (!matcher) {
-      std::println("{:?}: not a valid pattern", query.pattern);
+      std::println("'{}': not a valid pattern", query.pattern);
       continue;
     }
     std::vector<uint8_t> written;
@@ -604,7 +604,7 @@ void compareSearches(const std::vector<Block>& i_blocks,
     std::println(
         "{:<40} {:>7} / {:>7} / {:>7} / {:>7}   {:6.0f} / {:6.0f} / {:6.0f} / "
         "{:6.0f}   differ: {} only as written, {} only rebuilt",
-        std::format("{:?}{}", query.pattern, query.ignoreCase ? " (i)" : ""),
+        std::format("'{}'{}", query.pattern, query.ignoreCase ? " (i)" : ""),
         hits(written), hits(rebuilt), shownHits, messageHits,
         i_mib / writtenSeconds, i_mib / rebuiltSeconds, i_mib / shownSeconds,
         i_mib / messageSeconds, onlyWritten, onlyRebuilt);
@@ -619,8 +619,8 @@ void compareSearches(const std::vector<Block>& i_blocks,
           for (size_t skip = 0U; skip <= index; ++skip) {
             std::getline(lines, line);
           }
-          std::println("    written: {:?}", i_blocks[block].lines[index].text);
-          std::println("    rebuilt: {:?}", line);
+          std::println("    written: '{}'", i_blocks[block].lines[index].text);
+          std::println("    rebuilt: '{}'", line);
           break;
         }
         index -= i_blocks[block].lines.size();

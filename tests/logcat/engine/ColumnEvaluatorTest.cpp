@@ -47,7 +47,7 @@ std::string blockText(Random& o_random, const size_t i_lines,
   constexpr std::array<const char*, 4> TIDS = {"13", "1345", "5", "21"};
   std::string text;
   for (size_t line = 0U; line < i_lines; ++line) {
-    const uint32_t kind = o_random() % 14U;
+    const auto kind = static_cast<uint32_t>(o_random() % 14U);
     if (kind == 0U) {
       text += std::format("plain note {} a\n", o_random() % 50U);
     } else if (kind == 1U) {

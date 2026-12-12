@@ -43,7 +43,7 @@ std::expected<ConcatToTemp::Result, base::Error> ConcatToTemp::run(
     for (uint64_t offset = 0U; offset < size;) {
       const auto count = (*opened)->read(offset, piece);
       if (!count) {
-        return fail(std::move(count.error()));
+        return fail(count.error());
       }
       if (*count == 0U) {
         break;  // shorter than it said

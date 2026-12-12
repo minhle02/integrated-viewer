@@ -1,6 +1,7 @@
 # Phase 6, step 5: a static musl build — design
 
-**Status:** approved; being built.
+**Status:** built and measured on arm64 (§7). x64 is not built yet, and the
+sparse filters are still more than 10% slower: to be decided.
 
 Step 5 of [../ARCHITECTURE.md §5](../ARCHITECTURE.md#5-order-of-work). It is
 the first step towards the VSCode extension (§4).
@@ -184,3 +185,39 @@ still slower, we decide together. The table goes in a §7 of this document.
 
 **By hand, by you:** on a real Linux machine with a device, `iv_cli devices`
 and `iv_cli logcat` from the static binary.
+
+## 7. Results
+
+On 2026-12-11, arm64, in a virtual machine on a Mac (10 CPUs, 4 GB), with GCC
+14.2.0 and 6 workers, over 1 GB in 10 files and 8.1 million lines.
+
+**Built and run.** All 694 tests pass in Alpine, and in the glibc build on
+Ubuntu 24.04. Every binary is statically linked, and the 15 test binaries and
+`iv_cli` of the static build (before mimalloc) run on Ubuntu 20.04 and 24.04.
+
+**What GCC refused**, each met in the code: `{:?}` in a format (bench/proto),
+a conditional of a number and an enum (`BlockCodec`), a `std::move` of a const
+(`ConcatToTemp`), and, with glibc only, `std::mt19937` giving a 64-bit number
+(a test).
+
+**Speed**, in seconds, the middle of three rounds. "x" is against glibc in the
+same rounds.
+
+| Case | glibc | musl alone, x | musl with mimalloc | x |
+|---|---|---|---|---|
+| Building the cache | 1.13 | 1.67 | 1.21 | 1.07 |
+| Loading from it | 0.07 | 1.00 | 0.06 | 0.86 |
+| Plain filters | 0.51 | 1.09 | 0.57 | 1.12 |
+| Mixed filters | 0.85 | 1.16 | 0.95 | 1.12 |
+| Sparse filters | 0.39 | 1.31 | 0.56 | 1.44 |
+| Search | 0.54 | 1.04 | 0.56 | 1.04 |
+
+mimalloc (3.7.2, `IV_MIMALLOC`) is in the musl preset: it takes the cost of
+building the cache from 67% to 7%. Three cases stay above 10%, sparse filters
+well above.
+
+The likely cause of the rest, not yet profiled: `LiteralMatcher` scans with
+`std::memchr`, which musl writes in C and glibc with vector instructions.
+
+**Not done:** x64, and `iv_cli devices` and `logcat` with a device.
+

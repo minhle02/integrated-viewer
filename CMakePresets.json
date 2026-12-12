@@ -82,6 +82,27 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "linux-glibc-release",
+      "displayName": "Linux without a window, against glibc: what the musl build is measured against",
+      "inherits": "linux-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "IV_BUILD_UI": "OFF",
+        "IV_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "linux-musl-release",
+      "displayName": "Linux without a window, static against musl",
+      "description": "For Alpine: see scripts/linux_build.sh. musl gives a thread 128 KB of stack unless the binary says more.",
+      "inherits": "linux-glibc-release",
+      "cacheVariables": {
+        "CMAKE_EXE_LINKER_FLAGS": "-static -Wl,-z,stack-size=8388608",
+        "IV_MIMALLOC": "ON",
+        "MI_LIBC_MUSL": "ON"
+      }
+    },
+    {
       "name": "windows-debug",
       "displayName": "Windows Debug (not yet verified)",
       "inherits": "windows-base",
@@ -125,6 +146,8 @@
     { "name": "web-release", "configurePreset": "web-release" },
     { "name": "linux-x64-debug", "configurePreset": "linux-x64-debug" },
     { "name": "linux-x64-release", "configurePreset": "linux-x64-release" },
+    { "name": "linux-glibc-release", "configurePreset": "linux-glibc-release" },
+    { "name": "linux-musl-release", "configurePreset": "linux-musl-release" },
     { "name": "windows-debug", "configurePreset": "windows-debug" },
     { "name": "windows-release", "configurePreset": "windows-release" },
     { "name": "windows-profile", "configurePreset": "windows-profile" },
@@ -144,6 +167,8 @@
     { "name": "web-release", "inherits": "base", "configurePreset": "web-release" },
     { "name": "linux-x64-debug", "inherits": "base", "configurePreset": "linux-x64-debug" },
     { "name": "linux-x64-release", "inherits": "base", "configurePreset": "linux-x64-release" },
+    { "name": "linux-glibc-release", "inherits": "base", "configurePreset": "linux-glibc-release" },
+    { "name": "linux-musl-release", "inherits": "base", "configurePreset": "linux-musl-release" },
     { "name": "windows-debug", "inherits": "base", "configurePreset": "windows-debug" },
     { "name": "windows-release", "inherits": "base", "configurePreset": "windows-release" },
     { "name": "windows-profile", "inherits": "base", "configurePreset": "windows-profile" }

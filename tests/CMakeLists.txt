@@ -30,11 +30,13 @@ iv_add_test(iv_device_tests
   SOURCES device/AdbDeviceServiceTest.cpp
   DEPS iv_device)
 
-iv_add_test(iv_apps_common_tests
-  SOURCES apps/CaptureDeletionTest.cpp apps/CaptureListingTest.cpp
-          apps/CaptureVolumeTest.cpp
-          apps/WindowTaskTest.cpp
-  DEPS iv_apps_common)
+if(IV_BUILD_UI)
+  iv_add_test(iv_apps_common_tests
+    SOURCES apps/CaptureDeletionTest.cpp apps/CaptureListingTest.cpp
+            apps/CaptureVolumeTest.cpp
+            apps/WindowTaskTest.cpp
+    DEPS iv_apps_common)
+endif()
 
 iv_add_test(iv_mvu_tests
   SOURCES
@@ -202,21 +204,23 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/VolumesTest.cpp
   DEPS iv_logcat_app)
 
-iv_add_test(iv_logcat_ui_tests
-  SOURCES logcat/ui/HighlighterTest.cpp
-  DEPS iv_logcat_ui)
+if(IV_BUILD_UI)
+  iv_add_test(iv_logcat_ui_tests
+    SOURCES logcat/ui/HighlighterTest.cpp
+    DEPS iv_logcat_ui)
 
-# The views over the real engine, without a window.
-iv_add_test(iv_desktop_ui_tests
-  SOURCES integration/DesktopUiTest.cpp
-  DEPS iv_logcat_ui iv_logcat_capture iv_bridge_local iv_ui_kit iv_platform
-       iv_imgui)
-target_compile_definitions(iv_desktop_ui_tests
-  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
-# The fake devices that the capture service's tests use.
-target_include_directories(iv_desktop_ui_tests
-  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/logcat/capture"
-          "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
+  # The views over the real engine, without a window.
+  iv_add_test(iv_desktop_ui_tests
+    SOURCES integration/DesktopUiTest.cpp
+    DEPS iv_logcat_ui iv_logcat_capture iv_bridge_local iv_ui_kit iv_platform
+         iv_imgui)
+  target_compile_definitions(iv_desktop_ui_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+  # The fake devices that the capture service's tests use.
+  target_include_directories(iv_desktop_ui_tests
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/logcat/capture"
+            "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
+endif()
 
 iv_add_test(iv_ui_table_tests
   SOURCES
@@ -224,17 +228,19 @@ iv_add_test(iv_ui_table_tests
     ui-table/TableSelectTest.cpp
   DEPS iv_ui_table)
 
-iv_add_test(iv_ui_kit_tests
-  SOURCES
-    ui-kit/ComponentsTest.cpp
-    ui-kit/FontsTest.cpp
-    ui-kit/TableWheelTest.cpp
-    ui-kit/TextCutTest.cpp
-    ui-kit/VirtualTableTest.cpp
-    ui-kit/ThemeTest.cpp
-  DEPS iv_ui_kit iv_platform iv_imgui)
-target_compile_definitions(iv_ui_kit_tests
-  PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+if(IV_BUILD_UI)
+  iv_add_test(iv_ui_kit_tests
+    SOURCES
+      ui-kit/ComponentsTest.cpp
+      ui-kit/FontsTest.cpp
+      ui-kit/TableWheelTest.cpp
+      ui-kit/TextCutTest.cpp
+      ui-kit/VirtualTableTest.cpp
+      ui-kit/ThemeTest.cpp
+    DEPS iv_ui_kit iv_platform iv_imgui)
+  target_compile_definitions(iv_ui_kit_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+endif()
 
 # The rest needs programs that a browser build does not have.
 if(EMSCRIPTEN)
@@ -395,44 +401,46 @@ add_test(NAME bench_notices_changed_rows
 
 add_subdirectory(boundaries)
 
-# The gallery draws a frame in a hidden window and saves it, in each theme. This
-# covers the window, the renderer, the UI kit and its fonts together. It needs a
-# desktop session.
-foreach(theme dark light)
-  add_test(NAME ui_gallery_draws_the_${theme}_theme
+if(IV_BUILD_UI)
+  # The gallery draws a frame in a hidden window and saves it, in each theme. This
+  # covers the window, the renderer, the UI kit and its fonts together. It needs a
+  # desktop session.
+  foreach(theme dark light)
+    add_test(NAME ui_gallery_draws_the_${theme}_theme
+      COMMAND iv_ui_gallery
+        --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-${theme}.png" ${theme})
+  endforeach()
+  add_test(NAME ui_gallery_draws_the_table
     COMMAND iv_ui_gallery
-      --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-${theme}.png" ${theme})
-endforeach()
-add_test(NAME ui_gallery_draws_the_table
-  COMMAND iv_ui_gallery
-    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-table.png" dark table)
-foreach(theme dark light)
-  add_test(NAME ui_gallery_draws_the_components_${theme}
-    COMMAND iv_ui_gallery
-      --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-components-${theme}.png"
-      ${theme} components)
-endforeach()
-# The desktop app opens a log in a hidden window and saves what it drew: the
-# providers, the engine, the app, the views and the kit together. Like the
-# gallery's, these need a desktop session.
-function(iv_add_desktop_test name)
-  add_test(NAME ${name}
-    COMMAND iv_desktop --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${name}.png"
-      ${ARGN})
-endfunction()
-iv_add_desktop_test(desktop_draws_nothing_open dark)
-iv_add_desktop_test(desktop_draws_a_log light select "${IV_SAMPLE}")
-iv_add_desktop_test(desktop_draws_a_search dark --search sample "${IV_SAMPLE}")
-iv_add_desktop_test(desktop_draws_filters dark --color-tag MNLD --hide-tag wpa
-  --quick sample "${IV_SAMPLE}")
-iv_add_desktop_test(desktop_draws_the_filter_dialog dark filter "${IV_SAMPLE}")
-iv_add_desktop_test(desktop_draws_the_file_order dark order "${IV_SAMPLE}")
-iv_add_desktop_test(desktop_draws_bookmarks dark bookmark --quick warning
-  "${IV_SAMPLE}")
+      --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-table.png" dark table)
+  foreach(theme dark light)
+    add_test(NAME ui_gallery_draws_the_components_${theme}
+      COMMAND iv_ui_gallery
+        --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-components-${theme}.png"
+        ${theme} components)
+  endforeach()
+  # The desktop app opens a log in a hidden window and saves what it drew: the
+  # providers, the engine, the app, the views and the kit together. Like the
+  # gallery's, these need a desktop session.
+  function(iv_add_desktop_test name)
+    add_test(NAME ${name}
+      COMMAND iv_desktop --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${name}.png"
+        ${ARGN})
+  endfunction()
+  iv_add_desktop_test(desktop_draws_nothing_open dark)
+  iv_add_desktop_test(desktop_draws_a_log light select "${IV_SAMPLE}")
+  iv_add_desktop_test(desktop_draws_a_search dark --search sample "${IV_SAMPLE}")
+  iv_add_desktop_test(desktop_draws_filters dark --color-tag MNLD --hide-tag wpa
+    --quick sample "${IV_SAMPLE}")
+  iv_add_desktop_test(desktop_draws_the_filter_dialog dark filter "${IV_SAMPLE}")
+  iv_add_desktop_test(desktop_draws_the_file_order dark order "${IV_SAMPLE}")
+  iv_add_desktop_test(desktop_draws_bookmarks dark bookmark --quick warning
+    "${IV_SAMPLE}")
 
-add_test(NAME ui_gallery_draws_the_dialog
-  COMMAND iv_ui_gallery
-    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-dialog.png" dark dialog)
-add_test(NAME ui_gallery_draws_the_menu
-  COMMAND iv_ui_gallery
-    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-menu.png" dark menu)
+  add_test(NAME ui_gallery_draws_the_dialog
+    COMMAND iv_ui_gallery
+      --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-dialog.png" dark dialog)
+  add_test(NAME ui_gallery_draws_the_menu
+    COMMAND iv_ui_gallery
+      --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-menu.png" dark menu)
+endif()

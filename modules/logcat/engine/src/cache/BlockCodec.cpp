@@ -256,7 +256,8 @@ std::expected<EncodedBlock, base::Error> BlockCodec::encode(
   ByteWriter metaOut(meta);
   metaOut.varint(i_lines.size());
   metaOut.varint(i_sourceOffset);
-  metaOut.u8(clocksAsMs ? 0U : BLOCK_FLAG_CLOCK_TEXT);
+  metaOut.u8(clocksAsMs ? uint8_t{0}
+                        : static_cast<uint8_t>(BLOCK_FLAG_CLOCK_TEXT));
   metaOut.text(date);
   for (const auto* const dictionary : {&pids, &tids, &tags}) {
     metaOut.varint(dictionary->size());
