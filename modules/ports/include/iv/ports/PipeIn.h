@@ -18,6 +18,10 @@ class PipeIn {
   // Returns how many, which is 0 only when the other side has closed.
   virtual std::expected<size_t, base::Error> read(
       std::span<std::byte> o_buffer) = 0;
+
+  // Makes a read that waits, and every read after it, give 0 as at the end of
+  // the pipe. Any thread may call it, and it may be called again.
+  virtual void cancel() = 0;
 };
 
 }  // namespace iv::ports

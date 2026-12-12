@@ -23,12 +23,16 @@ namespace iv::host {
 // touches the connection. Any thread may call it.
 class HostEngine {
  public:
-  // i_files, and i_caches if there is one, must outlive this object. Without
-  // caches every file is read as text. i_wake is called on an engine thread
-  // when events are waiting, to drain them. It must not throw.
+  // i_files, and i_caches and i_disk if there are any, must outlive this
+  // object. Without caches every file is read as text. i_wake is called on an
+  // engine thread when events are waiting, to drain them. It must not throw.
+  //
+  // A viewer may name only the files of the host. With i_disk it may also name
+  // the files of this machine, as the files of the FILES volume: the one way
+  // that a viewer reaches them, so a host that must not give them passes none.
   HostEngine(VirtualFileSystem& i_files, ports::CacheStore* i_caches,
              const logcat::EngineSettings& i_settings, uint32_t i_threadCount,
-             std::function<void()> i_wake);
+             std::function<void()> i_wake, ports::FileSystem* i_disk = nullptr);
   HostEngine(const HostEngine&) = delete;
   HostEngine& operator=(const HostEngine&) = delete;
 
@@ -44,12 +48,19 @@ class HostEngine {
   // none.
   std::optional<std::vector<std::byte>> drain();
 
+  // The waiting events as batches of at most i_maxBytes each, in order, or none
+  // if there are no events. A batch that is too large is split between its
+  // events. An event that alone is too large is a RowsReady or a CopyReady, the
+  // only ones that hold text: it goes without its rows, and an error is logged.
+  std::vector<std::vector<std::byte>> drainFrames(uint32_t i_maxBytes);
+
  private:
   // The host's files, as this engine sees them: the HOST volume, whose paths
   // are the host's names. Its waits end when the engine goes.
   class Files final : public ports::FileSystem {
    public:
-    Files(VirtualFileSystem& i_files, std::stop_token i_stop);
+    Files(VirtualFileSystem& i_files, ports::FileSystem* i_disk,
+          std::stop_token i_stop);
     std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
         const ports::FileRef& i_file) override;
     std::expected<std::string, base::Error> identity(
@@ -57,6 +68,7 @@ class HostEngine {
 
    private:
     VirtualFileSystem& m_files;
+    ports::FileSystem* m_disk;
     std::stop_token m_stop;
   };
 

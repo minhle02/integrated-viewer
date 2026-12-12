@@ -130,7 +130,15 @@ VirtualFileSystem::open(const std::filesystem::path& i_name,
   }
   const std::filesystem::path diskPath = file->served.diskPath;
   lock.unlock();
-  return m_disk.open({ports::VOLUME_ID_FILES, diskPath});
+  // The error of the disk names the path, which is the host's to know and not
+  // a viewer's. The viewer is told the name it knows.
+  auto opened = m_disk.open({ports::VOLUME_ID_FILES, diskPath});
+  if (!opened) {
+    return std::unexpected(
+        base::Error{opened.error().code,
+                    "cannot open the file " + i_name.generic_string()});
+  }
+  return opened;
 }
 
 std::expected<std::string, base::Error> VirtualFileSystem::identity(

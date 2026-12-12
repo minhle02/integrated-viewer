@@ -1,0 +1,81 @@
+#pragma once
+
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <optional>
+
+#include "iv/base/Log.h"
+#include "iv/host/Frame.h"
+#include "iv/host/FrameWriter.h"
+#include "iv/host/HostEngine.h"
+#include "iv/host/ReadLoop.h"
+#include "iv/host/VirtualFileSystem.h"
+#include "iv/ports/CacheStore.h"
+#include "iv/ports/FileSystem.h"
+#include "iv/ports/PipeIn.h"
+#include "iv/ports/PipeOut.h"
+
+namespace iv::host {
+
+struct HostSettings {
+  uint32_t threads = 4U;  // that read and parse, at least 1
+  // How long an open waits for a file that is not complete: no longer than
+  // that, or for ever.
+  std::optional<std::chrono::milliseconds> openTimeout;
+  uint8_t logLevel = IV_LOG_LEVEL_WARNING;  // the most chatty that is sent
+  uint32_t maxFrameBytes = MAX_FRAME_BYTES;
+};
+
+// What the caller decides on: the machine that the program may reach.
+struct HostPorts {
+  ports::CacheStore* caches = nullptr;  // none: files are read as text
+  // The files of this machine, which a viewer may then name. None: it may
+  // name only the files the host serves.
+  ports::FileSystem* disk = nullptr;
+};
+
+// The program that holds one engine for a host at the other end of two pipes:
+// the host's frames in, the engine's events and the logs out. It runs until the
+// input ends or the output breaks, then ends in order.
+class HostProgram {
+ public:
+  // The pipes and the ports must outlive this object.
+  HostProgram(ports::PipeIn& i_in, ports::PipeOut& i_out, HostPorts i_ports,
+              const HostSettings& i_settings);
+  HostProgram(const HostProgram&) = delete;
+  HostProgram& operator=(const HostProgram&) = delete;
+
+  // Serves the host until the program is over, and returns the exit code: 0 if
+  // the input ended, 1 if a read or a write failed or a frame of the host was
+  // wrong. Once: not to be called again.
+  int run();
+
+ private:
+  void onFrame(Frame i_frame);
+  void onFilesMessage(const Frame& i_frame);
+  void onEnd(const std::optional<base::Error>& i_why);
+  // Sends the waiting events of the engine, in the order they came.
+  void pump();
+  // The first call sets the exit code, and wakes run.
+  void finish(int i_code);
+
+  ports::PipeIn& m_in;
+  ports::PipeOut& m_out;
+  HostPorts m_ports;
+  HostSettings m_settings;
+
+  std::mutex m_mutex;
+  std::condition_variable m_finished;
+  std::optional<int> m_code;  // set when the program is over
+
+  std::shared_ptr<FrameWriter> m_writer;
+  std::unique_ptr<VirtualFileSystem> m_files;
+  std::mutex m_pumpMutex;  // also guards m_engine
+  std::unique_ptr<HostEngine> m_engine;
+  std::unique_ptr<ReadLoop> m_loop;
+};
+
+}  // namespace iv::host

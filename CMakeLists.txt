@@ -20,6 +20,10 @@ option(IV_WARNINGS_AS_ERRORS "Treat warnings in project code as errors" ON)
 option(IV_BUILD_UI "Build the window, the views and the apps with a window" ON)
 # For a static musl build: musl's allocator is slow with many threads.
 option(IV_MIMALLOC "Allocate with mimalloc, not with the libc's allocator" OFF)
+# The most chatty log call that is compiled in, as a number of iv/base/Log.h
+# (1 fatal ... 6 verbose). Empty: that header's own, warning in a release build.
+# The engine program builds it in to debug, so that --log-level has what to send.
+set(IV_LOG_LEVEL "" CACHE STRING "Most chatty log level compiled in, 1 to 6")
 set(IV_SANITIZER "" CACHE STRING "Sanitizers to enable, such as 'address,undefined' or 'thread'")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -30,6 +34,10 @@ include(Web)
 include(Warnings)
 include(Module)
 include(WindowsGuiApp)
+
+if(IV_LOG_LEVEL)
+  add_compile_definitions(IV_LOG_LEVEL=${IV_LOG_LEVEL})
+endif()
 
 include(CTest)  # defines BUILD_TESTING
 include(Dependencies)
@@ -67,6 +75,7 @@ if(EMSCRIPTEN)
 else()
   add_subdirectory(modules/host)
   add_subdirectory(apps/cli)
+  add_subdirectory(apps/engine)
   if(IV_BUILD_UI)
     add_subdirectory(apps/ui-gallery)
     add_subdirectory(apps/desktop)

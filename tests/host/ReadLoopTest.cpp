@@ -113,6 +113,23 @@ TEST_CASE("ReadLoop: a read that fails ends it with the error",
   CHECK(report.frames.size() == 1U);
 }
 
+TEST_CASE("ReadLoop: destroying it ends a read that waits", "[host][frame]") {
+  QueuePipeIn in;
+  Report report;
+  {
+    const ReadLoop loop(
+        in, [&](Frame i_frame) { report.frames.push_back(std::move(i_frame)); },
+        [&](const std::optional<base::Error>& i_why) {
+          report.why = i_why;
+          report.ended = true;
+        });
+    in.push(frameBytes(0U, bytesOf("one")));
+    // Nothing more comes, and nobody closes: the loop's end has to wake it.
+  }
+  CHECK(report.ended);
+  CHECK_FALSE(report.why.has_value());
+}
+
 TEST_CASE("ReadLoop: a pipe that closes in a frame ends with an error",
           "[host][frame]") {
   SECTION("in the payload") {

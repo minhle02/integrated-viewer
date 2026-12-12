@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <expected>
 #include <memory>
@@ -45,12 +46,23 @@ class StdioPipes final : public ports::PipeIn, public ports::PipeOut {
   std::expected<size_t, base::Error> read(
       std::span<std::byte> o_buffer) override;
 
+  // A read that waits is woken, and every read after it gives 0.
+  void cancel() override;
+
   // Goes on after a short write, until all is written.
   std::expected<void, base::Error> write(
       std::span<const std::byte> i_bytes) override;
 
  private:
+  // Whether what cancel needs could be made.
+  bool canCancel() const;
+
   StdioHandles m_handles;
+#ifndef _WIN32
+  StdioHandle m_wakeRead = -1;  // a pipe of its own, which cancel writes to
+  StdioHandle m_wakeWrite = -1;
+#endif
+  std::atomic<bool> m_cancelled{false};
   bool m_owns = false;  // the handles were moved by takeOver: closed at the end
 };
 

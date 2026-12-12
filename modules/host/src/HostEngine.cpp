@@ -1,7 +1,10 @@
 #include "iv/host/HostEngine.h"
 
+#include <span>
 #include <utility>
+#include <variant>
 
+#include "iv/base/Log.h"
 #include "iv/base/PathText.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/logcat/engine/Ports.h"
@@ -15,13 +18,49 @@ base::Error notHosts(const ports::FileRef& i_file) {
           "not a file of the host: " + base::PathText::utf8(i_file.path)};
 }
 
+// Takes the rows out of an event that holds them, which is how an event that
+// is too large is made smaller.
+void withoutRows(logcat::Event& o_event) {
+  if (auto* const ready = std::get_if<logcat::RowsReady>(&o_event)) {
+    ready->rows.clear();
+  } else if (auto* const copy = std::get_if<logcat::CopyReady>(&o_event)) {
+    copy->rows.clear();
+  }
+}
+
+// Adds the events as batches of at most i_maxBytes to o_batches: the whole
+// batch if it fits, else each half of it.
+void fit(const std::span<logcat::Event> i_events, const uint32_t i_maxBytes,
+         std::vector<std::vector<std::byte>>& o_batches) {
+  std::vector<std::byte> bytes = logcat::Wire::encode(i_events);
+  if (bytes.size() <= i_maxBytes) {
+    o_batches.push_back(std::move(bytes));
+    return;
+  }
+  if (i_events.size() > 1U) {
+    const size_t half = i_events.size() / 2U;
+    fit(i_events.first(half), i_maxBytes, o_batches);
+    fit(i_events.subspan(half), i_maxBytes, o_batches);
+    return;
+  }
+  IV_LOG_ERROR(
+      "an event of {} bytes is more than a frame of {}: sent without its rows",
+      bytes.size(), i_maxBytes);
+  withoutRows(i_events.front());
+  o_batches.push_back(logcat::Wire::encode(i_events));
+}
+
 }  // namespace
 
-HostEngine::Files::Files(VirtualFileSystem& i_files, std::stop_token i_stop)
-    : m_files(i_files), m_stop(std::move(i_stop)) {}
+HostEngine::Files::Files(VirtualFileSystem& i_files, ports::FileSystem* i_disk,
+                         std::stop_token i_stop)
+    : m_files(i_files), m_disk(i_disk), m_stop(std::move(i_stop)) {}
 
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
 HostEngine::Files::open(const ports::FileRef& i_file) {
+  if (i_file.volume == ports::VOLUME_ID_FILES && m_disk != nullptr) {
+    return m_disk->open(i_file);
+  }
   if (i_file.volume != ports::VOLUME_ID_HOST) {
     return std::unexpected(notHosts(i_file));
   }
@@ -30,6 +69,9 @@ HostEngine::Files::open(const ports::FileRef& i_file) {
 
 std::expected<std::string, base::Error> HostEngine::Files::identity(
     const ports::FileRef& i_file) {
+  if (i_file.volume == ports::VOLUME_ID_FILES && m_disk != nullptr) {
+    return m_disk->identity(i_file);
+  }
   if (i_file.volume != ports::VOLUME_ID_HOST) {
     return std::unexpected(notHosts(i_file));
   }
@@ -39,8 +81,8 @@ std::expected<std::string, base::Error> HostEngine::Files::identity(
 HostEngine::HostEngine(VirtualFileSystem& i_files, ports::CacheStore* i_caches,
                        const logcat::EngineSettings& i_settings,
                        const uint32_t i_threadCount,
-                       std::function<void()> i_wake)
-    : m_files(i_files, m_stop.get_token()),
+                       std::function<void()> i_wake, ports::FileSystem* i_disk)
+    : m_files(i_files, i_disk, m_stop.get_token()),
       m_pool(i_threadCount),
       // A host writes no file that its engine would follow.
       m_engine(bridge::LocalBridge::connect(
@@ -72,6 +114,16 @@ std::optional<std::vector<std::byte>> HostEngine::drain() {
     return std::nullopt;
   }
   return logcat::Wire::encode(events);
+}
+
+std::vector<std::vector<std::byte>> HostEngine::drainFrames(
+    const uint32_t i_maxBytes) {
+  std::vector<logcat::Event> events = m_engine->drain();
+  std::vector<std::vector<std::byte>> batches;
+  if (!events.empty()) {
+    fit(events, i_maxBytes, batches);
+  }
+  return batches;
 }
 
 }  // namespace iv::host

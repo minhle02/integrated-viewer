@@ -65,9 +65,66 @@ class ScriptedPipeIn final : public ports::PipeIn {
     return take;
   }
 
+  void cancel() override {}  // a read here never waits
+
  private:
   std::deque<std::vector<std::byte>> m_chunks;
   std::optional<base::Error> m_failAtEnd;
+};
+
+// What a pipe gives as the test puts it in, while the reader waits: after
+// close() or cancel() the reads give 0.
+class QueuePipeIn final : public ports::PipeIn {
+ public:
+  void push(std::vector<std::byte> i_bytes) {
+    {
+      const std::scoped_lock lock(m_mutex);
+      m_chunks.push_back(std::move(i_bytes));
+    }
+    m_changed.notify_all();
+  }
+
+  // The other side closes: the reads give what is queued, then 0.
+  void close() {
+    {
+      const std::scoped_lock lock(m_mutex);
+      m_closed = true;
+    }
+    m_changed.notify_all();
+  }
+
+  std::expected<size_t, base::Error> read(
+      const std::span<std::byte> o_buffer) override {
+    std::unique_lock lock(m_mutex);
+    m_changed.wait(
+        lock, [&] { return m_cancelled || m_closed || !m_chunks.empty(); });
+    if (m_cancelled || m_chunks.empty()) {
+      return size_t{0};
+    }
+    std::vector<std::byte>& chunk = m_chunks.front();
+    const size_t take = std::min(chunk.size(), o_buffer.size());
+    std::copy_n(chunk.begin(), take, o_buffer.begin());
+    chunk.erase(chunk.begin(), chunk.begin() + static_cast<ptrdiff_t>(take));
+    if (chunk.empty()) {
+      m_chunks.pop_front();
+    }
+    return take;
+  }
+
+  void cancel() override {
+    {
+      const std::scoped_lock lock(m_mutex);
+      m_cancelled = true;
+    }
+    m_changed.notify_all();
+  }
+
+ private:
+  std::mutex m_mutex;
+  std::condition_variable m_changed;
+  std::deque<std::vector<std::byte>> m_chunks;
+  bool m_closed = false;
+  bool m_cancelled = false;
 };
 
 // What a pipe takes, kept. It can be made to wait, and to fail.

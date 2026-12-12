@@ -15,6 +15,7 @@
 #include "iv/host/RootedCacheStore.h"
 #include "iv/logcat/wire/Wire.h"
 #include "iv/platform/DiskCacheStore.h"
+#include "iv/platform/StdFileSystem.h"
 #include "iv/ports/FileRefs.h"
 
 namespace iv::host {
@@ -28,14 +29,24 @@ using logcat::Event;
 class Viewer {
  public:
   explicit Viewer(VirtualFileSystem& i_files,
-                  ports::CacheStore* i_caches = nullptr)
-      : m_engine(i_files, i_caches, logcat::EngineSettings{}, 3U, [this] {
-          {
-            const std::scoped_lock lock(m_mutex);
-            ++m_wakes;
-          }
-          m_woken.notify_all();
-        }) {}
+                  ports::CacheStore* i_caches = nullptr,
+                  ports::FileSystem* i_disk = nullptr)
+      : m_engine(
+            i_files, i_caches, logcat::EngineSettings{}, 3U,
+            [this] {
+              {
+                const std::scoped_lock lock(m_mutex);
+                ++m_wakes;
+              }
+              m_woken.notify_all();
+            },
+            i_disk) {}
+
+  // From now on the events are drained as frames of at most this many bytes.
+  void limitFrames(const uint32_t i_maxBytes) { m_maxFrame = i_maxBytes; }
+
+  // The sizes of the batches drained so far, in order.
+  const std::vector<size_t>& batchSizes() const { return m_batchSizes; }
 
   std::optional<std::vector<std::byte>> post(const logcat::Request& i_request) {
     return m_engine.post(logcat::Wire::encode(i_request));
@@ -50,16 +61,26 @@ class Viewer {
   bool waitFor(const std::function<bool(const std::vector<Event>&)>& i_done) {
     const auto deadline = std::chrono::steady_clock::now() + 10s;
     while (true) {
-      while (auto batch = m_engine.drain()) {
-        auto events = logcat::Wire::decodeEvents(*batch);
-        REQUIRE(events.has_value());
-        m_events.insert(m_events.end(), events->begin(), events->end());
+      // Before the drain, so that a wake during it is not missed.
+      const uint64_t seen = wakes();
+      if (m_maxFrame) {
+        for (const auto& batch : m_engine.drainFrames(*m_maxFrame)) {
+          m_batchSizes.push_back(batch.size());
+          auto events = logcat::Wire::decodeEvents(batch);
+          REQUIRE(events.has_value());
+          m_events.insert(m_events.end(), events->begin(), events->end());
+        }
+      } else {
+        while (auto batch = m_engine.drain()) {
+          auto events = logcat::Wire::decodeEvents(*batch);
+          REQUIRE(events.has_value());
+          m_events.insert(m_events.end(), events->begin(), events->end());
+        }
       }
       if (i_done(m_events)) {
         return true;
       }
       std::unique_lock lock(m_mutex);
-      const uint64_t seen = m_wakes;
       if (!m_woken.wait_until(lock, deadline,
                               [&] { return m_wakes != seen; })) {
         return false;
@@ -118,6 +139,8 @@ class Viewer {
   std::condition_variable m_woken;
   uint64_t m_wakes = 0U;
   std::vector<Event> m_events;
+  std::optional<uint32_t> m_maxFrame;
+  std::vector<size_t> m_batchSizes;
   HostEngine m_engine;  // last: its threads call the members above
 };
 
@@ -160,6 +183,75 @@ TEST_CASE("HostEngine: a refused request comes back as an error's bytes") {
   CHECK(viewer.waitFor([](const std::vector<Event>& i_events) {
     return Viewer::has<logcat::EngineError>(i_events);
   }));
+}
+
+TEST_CASE(
+    "HostEngine: files of the machine are named only if the host allows") {
+  const TempFolder folder;
+  const auto path = folder.write("own.log", logLines("own", 120));
+  const logcat::OpenFiles open{
+      ports::FileRefs::of(ports::VOLUME_ID_FILES, {path})};
+  VirtualFileSystem files;
+
+  SECTION("without a file system of the disk, they are refused") {
+    Viewer viewer(files);
+    CHECK_FALSE(viewer.post(open));
+    CHECK(viewer.waitFor([](const std::vector<Event>& i_events) {
+      return Viewer::has<logcat::EngineError>(i_events);
+    }));
+    for (const Event& event : viewer.events()) {
+      if (const auto* const error = std::get_if<logcat::EngineError>(&event)) {
+        CHECK(error->error.message.contains("not a file of the host"));
+      }
+    }
+  }
+  SECTION("with one, they are read") {
+    platform::StdFileSystem disk;
+    Viewer viewer(files, nullptr, &disk);
+    CHECK_FALSE(viewer.post(open));
+    CHECK(viewer.rowsWhenLoaded() == 120U);
+  }
+}
+
+TEST_CASE("HostEngine: the events come out in batches that fit a frame") {
+  const TempFolder folder;
+  VirtualFileSystem files;
+  files.add("T1/a.log", {folder.write("a.log", logLines("a", 400)), "a"});
+  files.complete("T1/a.log");
+
+  SECTION("many events are split between batches, in order") {
+    Viewer viewer(files);
+    viewer.limitFrames(300U);
+    CHECK_FALSE(viewer.post(logcat::OpenFiles{
+        ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log"})}));
+    CHECK(viewer.rowsWhenLoaded() == 400U);
+    for (const size_t size : viewer.batchSizes()) {
+      CHECK(size <= 300U);
+    }
+    CHECK(viewer.batchSizes().size() > 1U);
+  }
+  SECTION("an event of rows that alone is too large goes without its rows") {
+    Viewer viewer(files);
+    CHECK_FALSE(viewer.post(logcat::OpenFiles{
+        ports::FileRefs::of(ports::VOLUME_ID_HOST, {"T1/a.log"})}));
+    REQUIRE(viewer.waitFor([](const std::vector<Event>& i_events) {
+      return Viewer::has<logcat::LoadFinished>(i_events);
+    }));
+    viewer.limitFrames(2000U);  // the 400 rows are far more than this
+    CHECK_FALSE(viewer.post(logcat::FetchRows{uint64_t{0}, 400U}));
+    REQUIRE(viewer.waitFor([](const std::vector<Event>& i_events) {
+      return Viewer::has<logcat::RowsReady>(i_events);
+    }));
+    for (const Event& event : viewer.events()) {
+      if (const auto* const ready = std::get_if<logcat::RowsReady>(&event)) {
+        CHECK(ready->rows.empty());
+        CHECK(ready->rowCount == 400U);
+      }
+    }
+    for (const size_t size : viewer.batchSizes()) {
+      CHECK(size <= 2000U);
+    }
+  }
 }
 
 TEST_CASE("HostEngine: logs come one by one, and are shown as they do") {

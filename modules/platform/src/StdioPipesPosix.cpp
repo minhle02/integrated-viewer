@@ -1,7 +1,9 @@
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <unistd.h>
 
+#include <array>
 #include <cerrno>
 #include <cstring>
 #include <string>
@@ -53,21 +55,61 @@ std::expected<std::unique_ptr<StdioPipes>, base::Error> StdioPipes::takeOver() {
   ::close(none);
   auto pipes = std::make_unique<StdioPipes>(StdioHandles{*in, *out});
   pipes->m_owns = true;
+  if (!pipes->canCancel()) {
+    return std::unexpected(failure("cannot make a pipe to wake a read"));
+  }
   return pipes;
 }
 
-StdioPipes::StdioPipes(const StdioHandles i_handles) : m_handles(i_handles) {}
+StdioPipes::StdioPipes(const StdioHandles i_handles) : m_handles(i_handles) {
+  std::array<int, 2> wake{-1, -1};
+  if (::pipe(wake.data()) == 0) {
+    for (const int end : wake) {
+      ::fcntl(end, F_SETFD, FD_CLOEXEC);
+    }
+    m_wakeRead = wake[0];
+    m_wakeWrite = wake[1];
+  }
+}
 
 StdioPipes::~StdioPipes() {
+  if (m_wakeRead >= 0) {
+    ::close(m_wakeRead);
+    ::close(m_wakeWrite);
+  }
   if (m_owns) {
     ::close(m_handles.in);
     ::close(m_handles.out);
   }
 }
 
+bool StdioPipes::canCancel() const { return m_wakeRead >= 0; }
+
+void StdioPipes::cancel() {
+  // One byte, once: the pipe stays readable, so every read after it wakes.
+  if (m_wakeWrite >= 0 && !m_cancelled.exchange(true)) {
+    const char byte = 0;
+    ::write(m_wakeWrite, &byte, 1);
+  }
+}
+
 std::expected<size_t, base::Error> StdioPipes::read(
     const std::span<std::byte> o_buffer) {
   while (true) {
+    if (m_wakeRead >= 0) {
+      std::array<pollfd, 2> waiting{
+          {{m_handles.in, POLLIN, 0}, {m_wakeRead, POLLIN, 0}}};
+      if (::poll(waiting.data(), waiting.size(), -1) < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        return std::unexpected(failure("cannot wait for the pipe"));
+      }
+      if ((static_cast<unsigned>(waiting[1].revents) &
+           static_cast<unsigned>(POLLIN)) != 0U) {
+        return size_t{0};  // cancelled
+      }
+    }
     const ssize_t got = ::read(m_handles.in, o_buffer.data(), o_buffer.size());
     if (got >= 0) {
       return static_cast<size_t>(got);

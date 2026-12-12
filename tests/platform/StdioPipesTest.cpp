@@ -4,6 +4,7 @@
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <string>
@@ -98,6 +99,24 @@ TEST_CASE("StdioPipes: the end of the pipe is a read of nothing",
   pipe.closeWrite();
   std::array<std::byte, 16> buffer{};
   CHECK(pipes.read(buffer).value() == 3U);
+  CHECK(pipes.read(buffer).value() == 0U);
+}
+
+TEST_CASE("StdioPipes: cancel wakes a read that waits, and later reads",
+          "[platform][pipes]") {
+  const Pipe pipe;  // nothing is ever written
+  StdioPipes pipes({pipe.readEnd, pipe.writeEnd});
+  std::thread reader([&] {
+    std::array<std::byte, 16> buffer{};
+    CHECK(pipes.read(buffer).value() == 0U);
+  });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  pipes.cancel();
+  reader.join();
+
+  std::array<std::byte, 16> buffer{};
+  CHECK(pipes.read(buffer).value() == 0U);
+  pipes.cancel();  // again: no harm
   CHECK(pipes.read(buffer).value() == 0U);
 }
 

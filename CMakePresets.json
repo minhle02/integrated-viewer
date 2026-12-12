@@ -88,7 +88,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "IV_BUILD_UI": "OFF",
-        "IV_BUILD_PYTHON": "OFF"
+        "IV_BUILD_PYTHON": "OFF",
+        "IV_LOG_LEVEL": "5"
       }
     },
     {

@@ -20,6 +20,7 @@ ReadLoop::ReadLoop(ports::PipeIn& i_in, OnFrame i_onFrame, OnEnd i_onEnd,
       m_thread([this] { run(); }) {}
 
 ReadLoop::~ReadLoop() {
+  m_in.cancel();
   if (m_thread.joinable()) {
     m_thread.join();
   }

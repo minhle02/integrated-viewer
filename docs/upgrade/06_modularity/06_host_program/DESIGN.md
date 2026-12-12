@@ -1,10 +1,11 @@
 # Phase 6, step 6: the host program — design
 
-**Status:** the wire format (§2) is agreed. Part 6a, the codec (§4 on), is
-built: debug and release 821 tests, web 724, clang-tidy clean on the new
-sources. Not yet done: ThreadSanitizer and AddressSanitizer (at the end of step
-6), the build on Linux, and the Windows source, which no compiler here has
-seen. Parts 6b to 6d are named in §4.1 and designed when their turn comes.
+**Status:** the wire format (§2) is agreed. Part 6a, the codec (§4), is built
+and committed. Part 6b, the program (§5), is built: debug and release 853
+tests, web 724, clang-tidy clean on the new sources. Not yet done for either:
+ThreadSanitizer and AddressSanitizer (at the end of step 6), the builds on
+Linux, and the Windows sources, which no compiler here has seen. 6c and 6d are
+named in §4.1 and designed when their turn comes.
 
 Step 6 of [../ARCHITECTURE.md §5](../ARCHITECTURE.md#5-order-of-work).
 
@@ -46,7 +47,9 @@ Step 6 of [../ARCHITECTURE.md §5](../ARCHITECTURE.md#5-order-of-work).
 They are the wire that exists, passed through. A request goes in. Event
 batches come out, and so does the `RequestErrorBody` of a request that is
 refused, when it is refused. Nothing answers a request that is taken, and
-nobody waits for an answer.
+nobody waits for an answer. Bytes of this kind that are not a request are
+refused the same way, and do not end the connection: the viewer behind it may be
+anyone's. (A wrong message about files comes from the host, and does.)
 
 ### 2.3 The files' messages
 
@@ -164,7 +167,7 @@ for a bigger buffer, which 6b measures.
 | Part | What | Designed |
 |---|---|---|
 | **6a** | The codec: frames, the two new schemas, and the two ends of the pipes. No engine in it | here |
-| 6b | The program: arguments, the engine, the files and the logs wired to the codec; real paths only if an argument says so; the cap on a copy | later |
+| 6b | The program: arguments, the engine, the files and the logs wired to the codec; real paths only if an argument says so; frames that stay under the limit | §5 |
 | 6c | The Python SDK on the program, and the end of the native module | later |
 | 6d | The streams: the messages of `Streamer` and a `CaptureService` in the program | later |
 
@@ -293,8 +296,7 @@ class PipeOut {
   called once, with nothing for the end of the input, and the error for a read
   that failed, a frame that was wrong, or a pipe that closed in the middle of a
   frame (`FrameReader::midFrame`). The destructor waits for the thread and does
-  not interrupt a read that waits (a pipe cannot be): the owner has the pipe
-  closed first, as 6b does when stdin ends.
+  not interrupt a read that waits; 6b adds `PipeIn::cancel` for that (§5.3).
 - `FrameWriter`: a thread that writes. Frames wait in a queue; logs in another
   of a fixed length (`FrameWriterLimits::logCapacity`, 1024). The thread takes a frame and a log
   in turn, so neither starves the other.
@@ -425,3 +427,316 @@ the POSIX one and is said to be unchecked when it is committed.
   messages' dispatch.
 - **6d:** whether the streams are `STREAM_MESSAGE = 3`. A kind that a reader
   does not know is skipped (§2.1), so adding it later breaks nobody.
+
+## 5. Part 6b: the program
+
+### 5.1 Summary
+
+| | As-is | To-be |
+|---|---|---|
+| What serves an engine | `HostEngine`, called from Python's native module | The same, in `iv_engine`, a program that speaks the frames of 6a |
+| Who runs `HostEngine` | nanobind code, with callbacks into Python | `HostProgram`: a class that reads frames and calls it |
+| Settings | Arguments of the Python call | The command line of the program (§5.4) |
+| Real paths of the machine | Not reachable: the engine knows only `HOST` files | The same, unless `--open-paths` is given (§5.5) |
+| Logs | The default handler, to stderr and stdout | Frames of kind `LOG_MESSAGE`, by `--log-level` |
+| An error that a file's open gives | Names the real path: `not a file: /real/path` | Names the file as the viewer knows it (§5.6) |
+| A batch of events | One message, of any size | Frames of at most the limit (§5.7) |
+| Ending | Python lets go of the engine | stdin ends, or stdout breaks: the program stops in order and exits |
+| A read that waits | Cannot be stopped from outside | `PipeIn::cancel` wakes it (§5.3) |
+
+### 5.2 Philosophy
+
+- A program is arguments, the real parts, and a class that does the work: the
+  class is tested without a process, and the process is tested once.
+- What a viewer may reach is what the host gave it. More needs an argument,
+  and the SDK never gives that argument.
+- A message that is wrong from a viewer is refused, and the program goes on. A
+  message that is wrong from the host ends it.
+- Nothing a viewer sees names a file of the machine.
+- A frame is never above the limit, and nothing waits to make it so.
+- The program ends in order: engine, then pipes. It never needs to be killed.
+- The same code runs in the tests, in Python's package and in the extension.
+
+### 5.3 What 6a gets
+
+`PipeIn` gets `cancel()`: a read that waits returns 0, as at the end, and so
+does every read after it. Any thread may call it. `ReadLoop`'s destructor calls
+it, then waits for the thread, so that it can always be destroyed. `StdioPipes`
+reads with `poll` on stdin and on a pipe of its own that `cancel` writes to; on
+Windows, `CancelIoEx` on the handle. The fakes of the tests do it with a flag.
+6a's wording, "the owner has the pipe closed first", is dropped.
+
+### 5.4 The command line
+
+`iv_engine [options]`; each option takes its value as the next word.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--cache-folder <path>` | Where the caches of the host's files (`HOST` volume) are kept, as `RootedCacheStore` keeps them: by name, so a sealed cache is read before the file is unzipped | none: those files are read as text |
+| `--threads <n>` | Threads that read and parse, at least 1 | 4 |
+| `--open-timeout <seconds>` | How long an open waits for a file that is not complete | none: it waits |
+| `--log-level <name>` | `fatal`, `error`, `warning`, `info`, `debug`, `verbose` | `warning` |
+| `--open-paths` | A viewer may name files of this machine (§5.5) | off |
+| `--help` | The usage, on stdout, and exit 0 | |
+
+A wrong option, a missing or wrong value, or an option twice: the usage on
+stderr, exit 2. The arguments are read before the pipes are taken, so nothing
+of it goes to stdout but `--help`.
+
+### 5.5 Files of the machine
+
+`HostEngine` serves the `HOST` volume. With `--open-paths`, `FILES` too: the
+program gives `HostEngine` a `StdFileSystem` for it, which is the only way in.
+Without the argument the pointer is null, and a ref of the `FILES` volume fails
+to open, as one of any volume the host does not serve does. The `CAPTURES`
+volume belongs to 6d.
+
+**Caches.** A file of the machine keeps its cache beside it, in `.iv_cache/`, as
+the desktop app does: `--open-paths` brings that with it, and
+`--cache-folder` is not for it. A file the host serves has a virtual name, and
+a path on disk that may be temporary or not made yet, so its cache goes under
+`--cache-folder` by name, or is not kept if there is none. A `VolumeCacheStore`
+(in `iv_host`) picks the store by the volume of the ref: `HOST` the rooted one,
+`FILES` the plain disk one, and the others none.
+
+The SDK never passes the argument: a viewer far away could else open any file
+the process may read. The VSCode extension passes it, because the viewer is the
+user's own.
+
+### 5.6 No path in what a viewer sees
+
+`VirtualFileSystem::open` passes on the error of `StdFileSystem`, which names
+the file on disk (`not a file: /real/path`, `cannot open: /real/path`). It now
+says what the viewer can use instead: `cannot open the file T1/first.log`, with
+the name it was added under. The host's own `FileFailed.why` is its own text,
+and 6c checks that the SDK's does not name a path either.
+
+### 5.7 Frames stay under the limit
+
+An engine's events come out as one batch, whose size nobody bounds, and a line
+has no longest length. `HostEngine` gets `drainFrames(maxBytes)`, which gives
+the waiting events as one or more encoded batches:
+
+- All of them in one if they fit.
+- Else split in half, each half again, until each fits.
+- An event that alone does not fit is a `RowsReady` or a `CopyReady`, the only
+  ones that hold text. It is sent again with its rows left out, and an error is
+  logged with its size. The app already takes a copy with fewer rows than
+  asked, so a copy is short, not stuck.
+
+`drain()` stays, for the module of Python until 6c ends it. The limit a program
+uses is `MAX_FRAME_BYTES`; a test makes it small.
+
+The 10,000-rows constant that two places repeat (`RequestCheck.cpp`,
+`SelectedLines.h`) is not touched by this step.
+
+### 5.8 High-level design
+
+```mermaid
+sequenceDiagram
+    participant H as Host
+    participant R as ReadLoop
+    participant P as HostProgram
+    participant E as HostEngine
+    participant V as VirtualFileSystem
+    participant W as FrameWriter
+
+    H->>R: frame: FileAdded, FileCompleted
+    R->>P: onFrame
+    P->>V: add, complete
+    H->>R: frame: engine request (OpenFiles)
+    R->>P: onFrame
+    P->>E: post(bytes)
+    E->>V: open(name) on a pool thread
+    V-->>W: FileWanted, if it is not complete
+    E-->>P: wake (engine thread)
+    P->>E: drainFrames
+    P->>W: send(ENGINE, batch)
+    W->>H: frame
+    H->>R: stdin ends
+    R->>P: onEnd(none)
+    P->>R: cancel, join
+    P->>E: stop
+    P->>W: finish
+    P-->>H: exit 0
+```
+
+### 5.9 Low-level design
+
+```mermaid
+classDiagram
+    class HostSettings {
+        +cacheFolder
+        +threads
+        +openTimeout
+        +logLevel
+        +maxFrameBytes
+    }
+    class HostPorts {
+        +caches: CacheStore*
+        +disk: FileSystem*
+    }
+    class HostProgram {
+        +HostProgram(PipeIn, PipeOut, HostPorts, HostSettings)
+        +run() int
+    }
+    class FrameLogHandler { <<LogHandler>> }
+    class HostArguments { <<static>> +parse(args) expected~HostOptions,string~ +usage() }
+    HostProgram --> ReadLoop
+    HostProgram --> FrameWriter
+    HostProgram --> HostEngine
+    HostProgram --> VirtualFileSystem
+    HostProgram --> FrameLogHandler
+    FrameLogHandler --> FrameWriter
+    Main --> HostArguments
+    Main --> StdioPipes
+    Main --> HostProgram
+```
+
+- **`HostProgram`** (`iv_host`). The constructor takes the two pipes, the ports
+  the caller decides on (`caches`: the `VolumeCacheStore`, may be
+  null; `disk`: null unless `--open-paths`) and the settings. `run()` blocks until the program is over,
+  then returns the exit code. It makes, in this order: the log handler, the
+  `FrameWriter`, the `VirtualFileSystem`, the `HostEngine`, and last the
+  `ReadLoop`, so that no frame comes before what handles it exists.
+  - `onFrame` runs on the read thread: `ENGINE_MESSAGE` goes to `post`, and a
+    refusal it gives goes back as a frame; `VIRTUAL_FILE_MESSAGE` is decoded and
+    applied to the files; a `LOG_MESSAGE`, or a kind not known, is skipped with
+    a warning.
+  - The wake of the engine runs on an engine thread: it drains and sends,
+    under a lock so that two wakes never send their batches out of order. It
+    never waits for the pipe, so the engine never does.
+  - `VirtualFileSystem::onOpen` sends `FileWanted`.
+  - A `FrameWriter` that breaks, or a `ReadLoop` that ends, wakes `run`.
+- **`FrameLogHandler`** (`iv_host`) is a `base::LogHandler` that makes a
+  `LogRecord` of each message of a level the setting lets through and queues it
+  with `sendLog`; the time is the clock's. A fatal message also goes to stderr,
+  before the process ends. It holds the writer by `shared_ptr`, so a thread that
+  logs while the program ends never reaches a writer that is gone.
+- **`HostArguments`** (`apps/engine`) reads the words, with the usage text.
+- **`Main`** (`apps/engine`): arguments, then `StdioPipes::takeOver`, then
+  a `DiskCacheStore`, a `RootedCacheStore` over it if there is a folder, and a
+  `StdFileSystem` if `--open-paths`, joined as a `VolumeCacheStore`, then
+  `HostProgram(...).run()`.
+- **Exit codes:** 0, stdin ended. 1, a read or a write failed, or a frame from
+  the host was wrong. 2, the arguments were wrong.
+- **The level of the logs built in.** The libraries decide at compile time what
+  a log call is. A CMake variable `IV_LOG_LEVEL` is passed on as a definition
+  of every target, and the two Linux presets set it to 5 (debug), so that
+  `--log-level debug` has something to send. Other builds are as they were.
+
+### 5.10 Pseudo code
+
+```text
+HostProgram::run():
+    previous = LogHandler::get()
+    writer   = shared FrameWriter(out, onBroken = [] { finish(1) })
+    LogHandler::setHandler(FrameLogHandler(writer, settings.logLevel))
+    files    = VirtualFileSystem(settings.openTimeout)
+    files.onOpen(name -> writer.send(VIRTUAL_FILE, encode(FileWanted{utf8(name)})))
+    engine   = HostEngine(files, ports.caches, ports.disk, EngineSettings{},
+                          settings.threads, wake = pump)
+    loop     = ReadLoop(in, onFrame, onEnd = why -> finish(why ? 1 : 0))
+    wait until finish(code) was called
+    loop.reset()                 // cancels the read, then joins
+    engine.reset()               // an open that waits gives up
+    writer.finish()              // what is queued is written, if the pipe still takes it
+    LogHandler::setHandler(previous)
+    return code
+
+finish(code):            // the first call counts
+    lock; if code not set: set it; wake run
+
+pump():                  // on an engine thread
+    lock sendLock
+    for batch in engine.drainFrames(settings.maxFrameBytes):
+        writer.send(ENGINE_MESSAGE, batch)
+
+onFrame(frame):          // on the read thread
+    switch frame.kind:
+      ENGINE_MESSAGE:
+          if refusal = engine.post(frame.payload): writer.send(ENGINE_MESSAGE, refusal)
+      VIRTUAL_FILE_MESSAGE:
+          message = VirtualFileWire::decode(frame.payload)
+          if error: log fatal "a wrong message about files"; finish(1); return
+          visit message:
+              FileAdded     -> files.add(fromUtf8(name), {fromUtf8(diskPath), identity})
+              FileCompleted -> files.complete(fromUtf8(name))
+              FileFailed    -> files.fail(fromUtf8(name), {IO, why})
+              FileRemoved   -> files.remove(fromUtf8(name))
+              FileWanted    -> log warning "from the wrong side"
+      other: log warning "a frame of a kind not known"
+
+HostEngine::drainFrames(max):
+    events = bridge.drain()
+    return fit(events, max)
+
+fit(events, max):
+    bytes = Wire::encode(events)
+    if bytes.size <= max: return [bytes]
+    if events.size > 1: return fit(first half) + fit(second half)
+    event = withoutRows(events[0])            // RowsReady, CopyReady
+    log error "rows of N bytes do not fit a frame"
+    return [Wire::encode([event])]
+
+VirtualFileSystem::open(name):
+    disk = StdFileSystem.open(path of name)
+    if error: return Error{code, "cannot open the file " + name}
+```
+
+### 5.11 Files to change
+
+| File | What |
+|---|---|
+| `modules/ports/include/iv/ports/PipeIn.h` | `cancel()` |
+| `modules/host/src/ReadLoop.cpp`, `include/.../ReadLoop.h` | The destructor cancels, then joins |
+| `modules/platform/{include/iv/platform/StdioPipes.h,src/StdioPipesPosix.cpp,src/StdioPipesWindows.cpp}` | `cancel()`; `poll` and a pipe of its own |
+| `modules/host/include/iv/host/HostProgram.h`, `src/HostProgram.cpp` | New |
+| `modules/host/include/iv/host/FrameLogHandler.h`, `src/FrameLogHandler.cpp` | New |
+| `modules/host/include/iv/host/VolumeCacheStore.h`, `src/VolumeCacheStore.cpp` | New: a `CacheStore` that gives each volume its own store, or none |
+| `modules/host/include/iv/host/HostEngine.h`, `src/HostEngine.cpp` | A `disk` file system for `FILES`; `drainFrames` |
+| `modules/host/src/VirtualFileSystem.cpp` | The error of an open names the file by its name |
+| `modules/host/CMakeLists.txt` | The new sources |
+| `apps/engine/{CMakeLists.txt,Main.cpp,HostArguments.h,HostArguments.cpp}` | New: the program `iv_engine` |
+| `CMakeLists.txt`, `CMakePresets.json` | `apps/engine` is built without `IV_BUILD_UI`; `IV_LOG_LEVEL`, set to 5 by the two Linux presets |
+| `tests/host/FakePipes.h` | `cancel()` in the fakes; a pipe that the test feeds while the program runs |
+| `tests/host/HostProgramTest.cpp`, `FrameLogHandlerTest.cpp` | New |
+| `tests/host/HostEngineTest.cpp`, `VirtualFileSystemTest.cpp` | Cases for `drainFrames`, for `disk`, and for the error without a path |
+| `tests/engine/EngineProgramTest.cpp`, `tests/engine/HostArgumentsTest.cpp` | New: the program as a process (POSIX); the arguments |
+| `tests/platform/StdioPipesTest.cpp` | `cancel` |
+| `sdk/python`, `apps/web/server` | None. They move in 6c |
+
+### 5.12 Verification
+
+| Test | What it proves |
+|---|---|
+| `HostProgramTest` with fake pipes, the real engine and `tests/data/Sample.log` | `FileAdded` and `FileCompleted`, then an `OpenFiles` of the name: the events of the load come back as frames and decode |
+| | An open before `FileCompleted` sends `FileWanted`, and the load ends after `FileCompleted` |
+| | `FileFailed`: the load's error says why, with no path in it |
+| | A `FILES` ref fails without `disk`, and loads with it |
+| | Bytes that are not a request: a `RequestError` frame, and the program goes on and takes the next request |
+| | A wrong message about files: exit 1, and a fatal record before it |
+| | A frame of a kind not known, and a `LOG_MESSAGE` from the host: skipped, with a warning record at `warning` and none at `error` |
+| | The end of stdin: exit 0, the queued frames are out, and the engine's threads are gone |
+| | A stdout that breaks: exit 1, with no hang, though stdin stays open |
+| | A small `maxFrameBytes`: every frame is at most that; a row that alone is too large comes with no rows, and an error record |
+| `VolumeCacheStoreTest` | A `HOST` ref is cached under the folder by its name; a `FILES` ref beside its file, in `.iv_cache`; a volume with no store gets none |
+| `FrameLogHandlerTest` | Each severity and the level; fatal also on stderr; a log after the writer finished is dropped, not a crash |
+| `HostEngineTest`, `VirtualFileSystemTest` | `drainFrames` splits and keeps the order; `disk`; the error of an open has the name and no path |
+| `HostArgumentsTest` | Each option; the defaults; a missing value, a value that is wrong, a twice, an unknown option |
+| `EngineProgramTest` (POSIX) | The built `iv_engine` as a process: a conversation over its pipes opens a file and gets rows; stdout holds only frames, though a library prints; stdin closed gives exit 0; a wrong option gives exit 2 and the usage on stderr; `--open-paths` is what lets a `FILES` ref load |
+| `StdioPipesTest` | `cancel` wakes a read that waits, from another thread, and later reads give 0 |
+| Linux | The musl and glibc builds of step 5 build it and run the same tests. On this Mac only after the rest is done, at 2 jobs |
+
+ThreadSanitizer and AddressSanitizer run once, at the end of step 6, over the
+host's tests and `EngineProgramTest`.
+
+### 5.13 Open points
+
+- **The row of a frame that is too large** is sent with no rows (§5.7). The
+  other way is to refuse in the engine, by a cap on a copy's bytes, which needs
+  the engine to count them and a request error to tell the app. Taken here: it
+  costs one function, and a line of 256 MiB is far from a log.
+- **The program's name** is `iv_engine`. It is the one the Python package and
+  the extension will ship.
+- **One engine per process**, as decided: no request names an engine.

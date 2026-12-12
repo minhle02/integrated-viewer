@@ -67,13 +67,26 @@ StdioPipes::~StdioPipes() {
   }
 }
 
+bool StdioPipes::canCancel() const { return true; }
+
+// A read that has not started yet is not woken by this: it checks the flag
+// first, and a cancel that comes between the two is the one case that waits.
+void StdioPipes::cancel() {
+  m_cancelled = true;
+  ::CancelIoEx(m_handles.in, nullptr);
+}
+
 std::expected<size_t, base::Error> StdioPipes::read(
     const std::span<std::byte> o_buffer) {
+  if (m_cancelled) {
+    return size_t{0};
+  }
   DWORD got = 0;
   if (!::ReadFile(m_handles.in, o_buffer.data(),
                   static_cast<DWORD>(o_buffer.size()), &got, nullptr)) {
-    if (::GetLastError() == ERROR_BROKEN_PIPE) {
-      return size_t{0};  // the other side closed
+    const DWORD why = ::GetLastError();
+    if (why == ERROR_BROKEN_PIPE || why == ERROR_OPERATION_ABORTED) {
+      return size_t{0};  // the other side closed, or cancelled
     }
     return std::unexpected(failure("cannot read the pipe"));
   }

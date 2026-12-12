@@ -30,9 +30,8 @@ class ReadLoop {
   ReadLoop(const ReadLoop&) = delete;
   ReadLoop& operator=(const ReadLoop&) = delete;
 
-  // Waits for the thread, which ends with the pipe: a read that waits cannot be
-  // stopped from here, so the owner closes the pipe first, or has its other
-  // end closed.
+  // Cancels the pipe's reads, so that a read that waits ends, and waits for the
+  // thread. Not to be called from the callbacks.
   ~ReadLoop();
 
  private:

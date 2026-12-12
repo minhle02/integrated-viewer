@@ -4,13 +4,16 @@
 iv_add_module(iv_host
   SOURCES
     src/FrameLink.cpp
+    src/FrameLogHandler.cpp
     src/FrameReader.cpp
     src/FrameWriter.cpp
     src/HostEngine.cpp
+    src/HostProgram.cpp
     src/LogWire.cpp
     src/ReadLoop.cpp
     src/RootedCacheStore.cpp
     src/VirtualFileSystem.cpp
+    src/VolumeCacheStore.cpp
     src/VirtualFileWire.cpp
   DEPS iv_bridge_local iv_logcat_wire iv_platform)
 

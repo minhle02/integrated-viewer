@@ -160,17 +160,36 @@ target_include_directories(iv_logcat_capture_tests
 if(NOT EMSCRIPTEN)
   iv_add_test(iv_host_tests
     SOURCES
+      host/FrameLogHandlerTest.cpp
       host/FrameReaderTest.cpp
       host/FrameWriterTest.cpp
       host/GoldenFramesTest.cpp
       host/HostEngineTest.cpp
+      host/HostProgramTest.cpp
       host/LogWireTest.cpp
       host/ReadLoopTest.cpp
       host/VirtualFileSystemTest.cpp
       host/VirtualFileWireTest.cpp
+      host/VolumeCacheStoreTest.cpp
     DEPS iv_host)
   target_compile_definitions(iv_host_tests
     PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+endif()
+
+# The engine program: its arguments, and the program itself as a process.
+if(NOT EMSCRIPTEN)
+  iv_add_test(iv_engine_arguments_tests
+    SOURCES engine/HostArgumentsTest.cpp
+    DEPS iv_engine_arguments)
+  if(UNIX)
+    iv_add_test(iv_engine_program_tests
+      SOURCES engine/EngineProgramTest.cpp
+      DEPS iv_host)
+    add_dependencies(iv_engine_program_tests iv_engine)
+    target_compile_definitions(iv_engine_program_tests PRIVATE
+      IV_ENGINE_PROGRAM="$<TARGET_FILE:iv_engine>"
+      IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+  endif()
 endif()
 
 # Across modules: the engine on its own thread, with the real platform.

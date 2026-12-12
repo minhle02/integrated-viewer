@@ -126,5 +126,15 @@ TEST_CASE("VirtualFileSystem: a name added again starts over") {
   CHECK(readAll(files.open("a.log")) == "new\n");
 }
 
+TEST_CASE("VirtualFileSystem: an error of the disk does not name its path") {
+  VirtualFileSystem files;
+  files.add("T1/gone.log", {"/secret/place/gone.log", "T1:1"});
+  files.complete("T1/gone.log");
+  const auto opened = files.open("T1/gone.log");
+  REQUIRE_FALSE(opened.has_value());
+  CHECK(opened.error().message == "cannot open the file T1/gone.log");
+  CHECK_FALSE(opened.error().message.contains("secret"));
+}
+
 }  // namespace
 }  // namespace iv::host
