@@ -26,7 +26,8 @@ if(UNIX AND NOT EMSCRIPTEN)
     src/CommandLinePosix.cpp
     src/ExecutablePathPosix.cpp
     src/ProcessServerLauncherPosix.cpp
-    src/SocketTransportPosix.cpp)
+    src/SocketTransportPosix.cpp
+    src/StdioPipesPosix.cpp)
 endif()
 if(WIN32)
   target_sources(iv_platform PRIVATE
@@ -34,7 +35,8 @@ if(WIN32)
     src/MappedFileWindows.cpp
     src/ExecutablePathWindows.cpp
     src/ProcessServerLauncherWindows.cpp
-    src/SocketTransportWindows.cpp)
+    src/SocketTransportWindows.cpp
+    src/StdioPipesWindows.cpp)
   # shell32: CommandLineToArgvW.
   target_link_libraries(iv_platform PRIVATE shell32 ws2_32)
 endif()

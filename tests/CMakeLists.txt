@@ -63,7 +63,8 @@ endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/ProcessServerLauncherTest.cpp
-    platform/SocketTransportTest.cpp)
+    platform/SocketTransportTest.cpp
+    platform/StdioPipesTest.cpp)
 endif()
 # Adds a JavaScript library of the web tests to what the test links.
 function(iv_add_test_js_library name file)
@@ -159,9 +160,17 @@ target_include_directories(iv_logcat_capture_tests
 if(NOT EMSCRIPTEN)
   iv_add_test(iv_host_tests
     SOURCES
+      host/FrameReaderTest.cpp
+      host/FrameWriterTest.cpp
+      host/GoldenFramesTest.cpp
       host/HostEngineTest.cpp
+      host/LogWireTest.cpp
+      host/ReadLoopTest.cpp
       host/VirtualFileSystemTest.cpp
+      host/VirtualFileWireTest.cpp
     DEPS iv_host)
+  target_compile_definitions(iv_host_tests
+    PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 endif()
 
 # Across modules: the engine on its own thread, with the real platform.

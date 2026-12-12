@@ -1,0 +1,37 @@
+// The files a host serves, as messages between the host and the process that
+// holds the engines. A name is relative, with '/' between its parts; a path is
+// as the machine writes it. All are UTF-8.
+//
+// Fields are only ever added at the end of a table, and members at the end of
+// a union, so that an older reader still reads what it knows.
+
+namespace iv.host.fb;
+
+// The identifier changes when a field changes what it means, so that a peer of
+// another version is refused rather than misread.
+file_identifier "IVVF";
+
+// To the process.
+
+table FileAdded {
+  name: string (required);
+  disk_path: string (required);
+  identity: string (required);  // unique to this version of the file
+}
+table FileCompleted { name: string (required); }
+table FileFailed {
+  name: string (required);
+  why: string (required);
+}
+table FileRemoved { name: string (required); }
+
+// From the process: an engine waits for this file, which is not complete.
+table FileWanted { name: string (required); }
+
+union Body { FileAdded, FileCompleted, FileFailed, FileRemoved, FileWanted }
+
+table Message {
+  body: Body (required);
+}
+
+root_type Message;

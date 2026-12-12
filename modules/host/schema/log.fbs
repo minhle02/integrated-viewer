@@ -1,0 +1,18 @@
+// A line of the log of the process that holds the engines, for its host to
+// keep. The fields are only ever added at the end of the table.
+
+namespace iv.host.fb;
+
+file_identifier "IVLG";
+
+// The values of IV_LOG_LEVEL_* in iv/base/Log.h.
+enum Severity : ubyte { Unused, Fatal, Error, Warning, Info, Debug, Verbose }
+
+table LogRecord {
+  severity: Severity;
+  time_ms: ulong;           // since 1970, UTC, when it was logged
+  text: string (required);  // "[file:line][function] message", UTF-8
+  dropped: uint;            // records lost just before this one
+}
+
+root_type LogRecord;
