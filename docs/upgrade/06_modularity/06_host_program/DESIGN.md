@@ -1,11 +1,12 @@
 # Phase 6, step 6: the host program — design
 
-**Status:** the wire format (§2) is agreed. Part 6a, the codec (§4), is built
-and committed. Part 6b, the program (§5), is built: debug and release 853
-tests, web 724, clang-tidy clean on the new sources. Not yet done for either:
-ThreadSanitizer and AddressSanitizer (at the end of step 6), the builds on
-Linux, and the Windows sources, which no compiler here has seen. 6c and 6d are
-named in §4.1 and designed when their turn comes.
+**Status:** the wire format (§2) is agreed. Part 6a, the codec (§4), and part
+6b, the program (§5), are built and committed. Part 6c, the Python SDK (§6), is
+built: 58 Python tests on the real program and on fakes, on Python 3.15 and
+3.9; debug ctest 853. Not yet done for any part: ThreadSanitizer and
+AddressSanitizer (at the end of step 6), the builds on Linux, and the Windows
+sources, which no compiler here has seen. 6d is named in §4.1 and designed when
+its turn comes.
 
 Step 6 of [../ARCHITECTURE.md §5](../ARCHITECTURE.md#5-order-of-work).
 
@@ -168,7 +169,7 @@ for a bigger buffer, which 6b measures.
 |---|---|---|
 | **6a** | The codec: frames, the two new schemas, and the two ends of the pipes. No engine in it | here |
 | 6b | The program: arguments, the engine, the files and the logs wired to the codec; real paths only if an argument says so; frames that stay under the limit | §5 |
-| 6c | The Python SDK on the program, and the end of the native module | later |
+| 6c | The Python SDK on the program, and the end of the native module | §6 |
 | 6d | The streams: the messages of `Streamer` and a `CaptureService` in the program | later |
 
 6a is first because 6b to 6d, a Python client and the TypeScript of the
@@ -524,7 +525,7 @@ the waiting events as one or more encoded batches:
   logged with its size. The app already takes a copy with fewer rows than
   asked, so a copy is short, not stuck.
 
-`drain()` stays, for the module of Python until 6c ends it. The limit a program
+`HostEngine::drain` (one batch of any size) was removed in 6c: `drainFrames` is the one way out. The limit a program
 uses is `MAX_FRAME_BYTES`; a test makes it small.
 
 The 10,000-rows constant that two places repeat (`RequestCheck.cpp`,
@@ -740,3 +741,307 @@ host's tests and `EngineProgramTest`.
 - **The program's name** is `iv_engine`. It is the one the Python package and
   the extension will ship.
 - **One engine per process**, as decided: no request names an engine.
+
+## 6. Part 6c: the Python SDK on the program
+
+### 6.1 Summary
+
+| | As-is | To-be |
+|---|---|---|
+| What `ivlogcat` is | A Python package with a native module (nanobind), which holds the engine in the host's process | Plain Python, which starts `iv_engine` and speaks the frames of §2 |
+| Build of the package | Python's headers, nanobind, and a build for each Python version and glibc | Copies of `.py` files, the code `flatc` makes, and the program. One wheel for each platform, any Python 3 |
+| A crash in the engine | Ends the host's process, and every viewer in it | Ends one engine's process: its calls raise `EngineError` |
+| `VirtualFileSystem` | The C++ class, with Python callbacks from engine threads | A table in Python, which sends each change to the programs that hold an engine |
+| `Engine.post` | Returns the bytes of a refused request | Returns nothing: a refusal comes through `drain`, in order with the events |
+| `on_open`, `on_wake` | Called on an engine's thread, with the GIL taken there | Called on the thread that reads that engine's stdout |
+| Logs of the engine | stderr of the host's process | Python's `logging`, logger `ivlogcat.engine` |
+| `FileFailed.why` of the example host | `str(error)`, which may name a path of the host's disk | A text that names none (§5.6) |
+| Tests | One test of the module; the engine runs in the test's process | The real program, a fake one written in Python, and the golden frames of 6a |
+
+### 6.2 Philosophy
+
+- The package is Python only: nothing in it is built for a Python version.
+- The names of the classes and their calls stay as they were, unless a process
+  makes it wrong (§6.1, `post`).
+- One `Engine` is one process. It is never shared, and it ends when the `Engine`
+  is closed or its host's process ends.
+- A thread of the package always reads stdout, another always reads stderr
+  (§2.5). A call from the host only writes.
+- One writer at a time on each stdin.
+- A callback of the host never runs with a lock of the package held.
+- A process that ends when it should not is an error that the host sees at its
+  next call, after the events it had sent.
+- What a viewer may see holds no path of the host's disk.
+- The tests use a fake program over a mock, and the real program over both.
+
+### 6.3 High-level design
+
+```mermaid
+flowchart LR
+    subgraph host [Host process: Python]
+        H[host code] -- post, add, complete --> E[Engine]
+        H -- drain --> Q[queue of batches]
+        VFS[VirtualFileSystem: the table]
+        E -- stdin writer, one lock --> IN
+        RD[reader thread] --> Q
+        RD -- FileWanted --> VFS
+        RD -- LogRecord --> LG[logging: ivlogcat.engine]
+        ER[stderr thread] --> LG
+        VFS -- FileAdded and the rest --> E
+        RD -. on_wake .-> H
+        VFS -. on_open .-> H
+    end
+    subgraph program [iv_engine, one for each Engine]
+        IN[(stdin)] --> P[HostProgram]
+        P --> OUT[(stdout)]
+        P --> ERR[(stderr)]
+    end
+    OUT --> RD
+    ERR --> ER
+```
+
+```mermaid
+sequenceDiagram
+    participant H as Host
+    participant F as VirtualFileSystem
+    participant E as Engine (Python)
+    participant P as iv_engine
+
+    H->>F: add(name, path, identity)
+    H->>E: Engine(files, on_wake)
+    E->>P: start, --threads, --cache-folder, ...
+    E->>F: attach(E)
+    F->>P: FileAdded (and FileCompleted) for each file already there
+    H->>E: post(OpenFiles)
+    E->>P: ENGINE_MESSAGE
+    P-->>E: FileWanted(name)
+    E->>F: wanted(name)
+    F->>H: on_open(name)
+    H->>F: complete(name)
+    F->>P: FileCompleted(name), to each engine
+    P-->>E: ENGINE_MESSAGE: EventBatch
+    E->>H: on_wake, once the queue was empty
+    H->>E: drain() gives the batch
+    H->>E: close()
+    E->>P: stdin closed
+    P-->>E: stdout ends, exit 0
+```
+
+### 6.4 Low-level design
+
+```mermaid
+classDiagram
+    class Engine {
+        +Engine(files, on_wake, cache_folder, threads, program, log_level)
+        +post(request: bytes)
+        +drain() bytes|None
+        +close()
+    }
+    class VirtualFileSystem {
+        +VirtualFileSystem(timeout)
+        +add(name, disk_path, identity)
+        +complete(name) bool
+        +fail(name, why) bool
+        +remove(name) bool
+        +on_open(callback)
+        +identity(name) str
+        -attach(engine)
+        -detach(engine)
+        -wanted(name)
+    }
+    class FrameParser { +feed(bytes) +next() Frame|None }
+    class FileMessage { <<module _file_wire>> +encode(msg) +decode(bytes) }
+    class LogRecord { <<module _log>> +decode(bytes) }
+    class EngineError { <<exception>> }
+    Engine --> VirtualFileSystem
+    Engine --> FrameParser
+    Engine ..> FileMessage
+    Engine ..> LogRecord
+    Engine ..> EngineError
+```
+
+**The modules of `ivlogcat`** (the leading underscore says a host does not use
+them; `__init__` exports `Engine`, `VirtualFileSystem`, `EngineError`, `wire`):
+
+- `_frames.py`: `FrameKind`, an `enum.IntEnum` (`ENGINE_MESSAGE`,
+  `VIRTUAL_FILE_MESSAGE`, `LOG_MESSAGE`, as in C++), `Frame`, `MAX_FRAME_BYTES`;
+  `encode_frame(kind, payload)`; `FrameParser` (`feed`, `next`), which keeps the
+  bytes of a frame that is not whole, never reserves an announced length at
+  once, and raises `FrameError` for a length above the limit. It is the
+  Python twin of `FrameReader` (§4.5).
+- `_file_wire.py`: the five messages as `NamedTuple`s (`FileAdded`, ...),
+  `encode(message)` and `decode(payload)`, over the Python code `flatc` makes
+  of `virtual_files.fbs`. A payload that is not one raises `FrameError`.
+- `_log.py`: `decode(payload)` gives `(severity, time_ms, text, dropped)`.
+- `_engine.py`: `Engine`, and `find_program` (the `program` argument, else the
+  `IV_ENGINE_PROGRAM` variable, else `ivlogcat/bin/iv_engine`, `.exe` on
+  Windows; `EngineError` if none is there).
+- `_virtual_files.py`: the class `VirtualFileSystem`.
+
+**`Engine(files, on_wake, cache_folder=None, threads=4, program=None, log_level=None)`**
+
+- `program` is a path or a list of words (a fake in a test is `[sys.executable,
+  "fake.py"]`). `files` gives `--open-timeout`, rounded up to whole seconds.
+- `log_level` is `"fatal"` ... `"verbose"`. None takes the level of the logger
+  `ivlogcat.engine` as it is when the engine starts: critical is fatal, error,
+  warning, info, and debug is debug.
+- It never passes `--open-paths`. A viewer reaches the files the host added, and
+  no others (§3).
+- `post(request)` writes one `ENGINE_MESSAGE` frame. It returns nothing and
+  raises `ValueError` if the engine is closed, `EngineError` if the process has
+  ended or the pipe is broken.
+- `drain()` gives the next batch, or None if there is none. A batch is the
+  payload of an `ENGINE_MESSAGE` frame: an `EventBatch`, or the
+  `RequestErrorBody` of a request that was refused. After `close` it raises
+  `ValueError`. After the process ended it gives what was queued, then raises
+  `EngineError`.
+- `on_wake()` is called when the queue goes from empty to not empty, and once
+  when the process ends. A host drains until None each time it wakes, so no wake
+  is lost.
+- `close()` closes stdin, waits up to 10 seconds for the program to end, and
+  kills it after that. Both reader threads are joined. It may be called twice,
+  and from `__exit__`.
+- An `EngineError` has the exit code and the last lines of stderr in its
+  message.
+
+**`VirtualFileSystem(timeout=None)`** keeps `name -> entry` under one lock. An
+entry is `disk_path`, `identity` and a state: pending, complete, or failed with
+its text.
+
+- `add`, `complete`, `fail`, `remove` change the table and, still under the lock,
+  write the frame to each attached engine: the writes have the order of the
+  changes. `complete`, `fail`, `remove` give False for a name not in the table.
+  `identity(name)` raises `KeyError`.
+- `attach(engine)` takes the lock, writes `FileAdded` for each entry, then
+  `FileCompleted` or `FileFailed` for those that are not pending, and adds the
+  engine to the set. A file added during the attach is not lost and not twice.
+- `wanted(name)` is the reader thread's call for a `FileWanted`. If the entry
+  is pending it calls `on_open(name)`, after the lock is let go. A complete,
+  failed or unknown name is ignored: its message is already on the way.
+  Two engines may both ask; the host handles that, as before.
+- The lock is held while a frame is written to a pipe, which the program always
+  reads (§2.5), so the wait is short and ends.
+
+### 6.5 Pseudo code
+
+```python
+def Engine.__init__(files, on_wake, ...):
+    argv = [*find_program(program), "--threads", n, "--log-level", level]
+    argv += ["--cache-folder", folder] if folder
+    argv += ["--open-timeout", ceil(files.timeout)] if files.timeout
+    process = Popen(argv, stdin=PIPE, stdout=PIPE, stderr=PIPE, bufsize=0)
+    start thread read_stdout, thread read_stderr
+    files.attach(self)             # replays the table
+
+def write(kind, payload):          # post, and the files' messages
+    with write_lock:
+        if closed or failed: raise
+        try: write_all(process.stdin, encode_frame(kind, payload))
+        except BrokenPipeError: fail("the pipe to the program broke"); raise
+
+def read_stdout():
+    parser = FrameParser()
+    while chunk := os.read(process.stdout, 1 MiB):
+        parser.feed(chunk)
+        while frame := parser.next():
+            match frame.kind:
+                ENGINE_MESSAGE: push(frame.payload)            # wakes if the queue was empty
+                VIRTUAL_FILE_MESSAGE: m = decode(frame.payload)       # FileWanted only
+                        files.wanted(m.name)
+                LOG_MESSAGE: log(decode(frame.payload))
+                other:  logger.warning("frame of unknown kind skipped")
+    # the end of the pipe, or an error of the parser
+    code = process.wait()
+    if not closing: fail(f"the program ended with code {code}")
+    files.detach(self); on_wake()
+
+def read_stderr():
+    for line in process.stderr: logger.error("stderr: %s", line)
+
+def close():
+    closing = True
+    process.stdin.close()
+    if process.wait(10) times out: process.kill()
+    join both threads; files.detach(self)
+```
+
+A wrong frame from the program (a length above the limit, a payload that is not
+a message of its kind) fails the engine like a death does, and kills the
+process: the host cannot trust what follows.
+
+### 6.6 What the program's logs become
+
+A record goes to `logging.getLogger("ivlogcat.engine")` at the level of its
+severity (§2.4), with `created` set from `time_ms`, so that a handler shows the
+program's time. A record with `dropped` above 0 is followed by a warning that
+says how many were lost. stderr is read by its own thread and logged line by
+line as `ivlogcat.engine.stderr`, at error. A host that wants the file of §2.4
+adds a handler to the logger.
+
+### 6.7 The package, and what goes away
+
+- `sdk/python/CMakeLists.txt` no longer builds a module. It copies the `.py`
+  files, runs `flatc --python` on `logcat.fbs`, `virtual_files.fbs` and
+  `log.fbs`, copies FlatBuffers' Python library, and puts `iv_engine` in
+  `package/ivlogcat/bin/`. The folder `package/` can be put on a path and used.
+- `cmake/Dependencies.cmake`: nanobind and `Development.Module` go. `Python`
+  needs only the interpreter, for the test.
+- `pyproject.toml`: scikit-build-core stays, to build `iv_engine` with the CMake
+  of the repository and install it in `ivlogcat/bin`. The wheel is tagged
+  `py3-none-<platform>` (`wheel.py-api = "py3"`), and the floor of Python is 3.9.
+  A wheel for Linux that must run on every distribution takes the program
+  of the musl build; how it gets there is left (§6.10).
+- `HostEngine::drain` (one batch, for the module) goes: `drainFrames` is the
+  one way out.
+- `apps/web/server` changes nothing: the WebSocket of the example host speaks the
+  same binary messages. Only the refusals now arrive through `drain`, in order.
+- The example host: `engine.post` has no answer to send; the pump sends only
+  what `drain` gives. `Tickets.get` reports a failure to the engine as one
+  fixed text (`the log could not be got`) and logs the real error, except a
+  `ValueError` of its own, whose text it wrote. `engine.close` stays in a
+  thread.
+
+### 6.8 Files to change
+
+| File | What |
+|---|---|
+| `sdk/python/ivlogcat/__init__.py` | Imports from the new modules; `EngineError`; the doc is about a process, and says `post` has no answer |
+| `sdk/python/ivlogcat/_frames.py`, `_file_wire.py`, `_virtual_files.py`, `_log.py`, `_engine.py` | New |
+| `sdk/python/src/Module.cpp` | Deleted |
+| `sdk/python/CMakeLists.txt`, `pyproject.toml` | As §6.7 |
+| `cmake/Dependencies.cmake`, `CMakeLists.txt`, `CMakePresets.json` | No nanobind. `IV_BUILD_PYTHON` needs a Python interpreter, and no more |
+| `modules/host/include/iv/host/HostEngine.h`, `src/HostEngine.cpp` | `drain` removed |
+| `sdk/python/examples/host.py` | As §6.7 |
+| `sdk/python/tests/test_frames.py` | New |
+| `sdk/python/tests/test_golden.py` | New: the frames of `tests/data/host/frames.hex` |
+| `sdk/python/tests/test_virtual_files.py` | New: the table, with a fake engine that records what it is sent |
+| `sdk/python/tests/test_engine.py` | The real program; `test_engine_fake.py` a fake one (below) |
+| `sdk/python/tests/test_host.py` | The text of a failure |
+| `docs/upgrade/06_modularity/ARCHITECTURE.md`, this file | State |
+
+### 6.9 Verification
+
+| Test | What it proves |
+|---|---|
+| `test_frames`: a stream cut at every byte, a zero-length frame, many frames in one chunk, a length above the limit, a 4 MiB payload in 1 KiB pieces | The parser gives the same frames for any cut and refuses garbage without reserving it |
+| `test_golden`: each frame of `frames.hex` | Python reads what C++ wrote: the fields are those of 6a's test; and what `_file_wire.encode` gives, `decode` reads back, and the C++ program reads (in `test_engine`) |
+| `test_virtual_files` with a fake engine | `add` before and after an attach gives every engine each message once, in order; `complete`, `fail`, `remove` of a name that is not there give False; `wanted` calls `on_open` only for a pending entry and after the lock is let go; `identity` |
+| `test_engine`, the real `iv_engine` | The test that loaded logs through the host's files (two files, one still to come, `on_open`, `complete`), now through a process; the same files read again from caches with no `on_open`; a refused request comes through `drain` as `InvalidArgument`; bytes that are not a request too; closing while a file is waited for does not hang; an `Engine` closed gives `ValueError`; two engines on one `VirtualFileSystem` both load |
+| `test_engine_fake`, a fake program in Python | A program that dies: the queued batches come first, then `EngineError` with the exit code and stderr; `on_wake` is called; a program that writes a frame of a wrong length or a wrong payload: `EngineError`, process killed; stderr is drained: a fake that writes 1 MiB to stderr does not block; log records reach the logger with the level, the time and the drop warning; a fake that never ends: `close` kills it after the wait (the wait is a parameter, short in the test); a program that is not found: `EngineError` before any thread starts; a frame of an unknown kind is skipped with a warning |
+| `test_host` | A failure's text holds no path |
+| Build | `ivlogcat_package` builds with no Python on the machine; the `package/` folder works on a Python 3.9 and on 3.15, if both are at hand |
+| Wheel | One build of the wheel, at 2 jobs, on this Mac, said before it runs: it holds `iv_engine` and no `.so`, and its tag is `py3-none-macosx_*` |
+| Sanitizers | Not in 6c: the Python code is not built with them. The program's run is covered at the end of step 6 |
+
+### 6.10 Open points
+
+- **A Linux wheel that is static.** Built on the host's compiler the program
+  needs its glibc. The musl program of step 5 must be what goes in the wheel; a
+  script that builds the wheel in that container is left until the wheel is
+  published.
+- **Windows.** `subprocess` and `os.read` on a pipe work there, but the pipe is
+  4 KiB (§2.5): a large frame is slow. Not measured: no Windows here.
+- **A host that never closes an `Engine`** keeps a process. When the host's own
+  process ends, stdin closes and the program ends, so only a long-lived host
+  with a leak sees it. `Engine` has `__enter__` and `__exit__`.
+- **`threads`** stays per engine, 4 by default, as before.

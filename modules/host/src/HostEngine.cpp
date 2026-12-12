@@ -108,14 +108,6 @@ std::optional<std::vector<std::byte>> HostEngine::post(
   return std::nullopt;
 }
 
-std::optional<std::vector<std::byte>> HostEngine::drain() {
-  const std::vector<logcat::Event> events = m_engine->drain();
-  if (events.empty()) {
-    return std::nullopt;
-  }
-  return logcat::Wire::encode(events);
-}
-
 std::vector<std::vector<std::byte>> HostEngine::drainFrames(
     const uint32_t i_maxBytes) {
   std::vector<logcat::Event> events = m_engine->drain();

@@ -1,22 +1,22 @@
-# ivlogcat: the Python SDK for a host's server. Its native part, _ivlogcat, is
-# laid out with the rest of the package in the build folder, so that a test or
-# a host can use it from there:
+# ivlogcat: the Python SDK for a host's server. It is Python only, and starts
+# the program iv_engine. The package is laid out in the build folder, so that a
+# test or a host can use it from there:
 #
-#   package/ivlogcat/     the package, and its native part
-#   package/iv/           the code of the wire schema, made by flatc
-#   package/flatbuffers/  FlatBuffers' Python library, of the same version
+#   package/ivlogcat/      the package
+#   package/ivlogcat/bin/  the program iv_engine
+#   package/iv/            the code of the wire schemas, made by flatc
+#   package/flatbuffers/   FlatBuffers' Python library, of the same version
 #
 # Installed, as pyproject.toml makes it, the last is a dependency instead.
 set(IV_PY_PACKAGE ${CMAKE_CURRENT_BINARY_DIR}/package)
 
-nanobind_add_module(_ivlogcat NB_STATIC src/Module.cpp)
-# Its headers, and Python's, are not ours to warn about.
-set_target_properties(nanobind-static PROPERTIES SYSTEM ON)
-target_link_libraries(_ivlogcat PRIVATE iv_host iv_warnings)
-set_target_properties(_ivlogcat PROPERTIES
-  LIBRARY_OUTPUT_DIRECTORY ${IV_PY_PACKAGE}/ivlogcat)
-
-set(IV_PY_SOURCES ivlogcat/__init__.py)
+set(IV_PY_SOURCES
+  ivlogcat/__init__.py
+  ivlogcat/_engine.py
+  ivlogcat/_file_wire.py
+  ivlogcat/_frames.py
+  ivlogcat/_log.py
+  ivlogcat/_virtual_files.py)
 set(IV_PY_COPIED)
 foreach(source IN LISTS IV_PY_SOURCES)
   add_custom_command(
@@ -28,12 +28,20 @@ foreach(source IN LISTS IV_PY_SOURCES)
   list(APPEND IV_PY_COPIED ${IV_PY_PACKAGE}/${source})
 endforeach()
 
-set(IV_PY_SCHEMA ${PROJECT_SOURCE_DIR}/modules/logcat/wire/schema/logcat.fbs)
+# The Python code of the three schemas of the wire.
+set(IV_PY_SCHEMAS
+  ${PROJECT_SOURCE_DIR}/modules/logcat/wire/schema/logcat.fbs
+  ${PROJECT_SOURCE_DIR}/modules/host/schema/virtual_files.fbs
+  ${PROJECT_SOURCE_DIR}/modules/host/schema/log.fbs)
+set(IV_PY_WIRE
+  ${IV_PY_PACKAGE}/iv/logcat/wire/fb/Message.py
+  ${IV_PY_PACKAGE}/iv/host/fb/Message.py
+  ${IV_PY_PACKAGE}/iv/host/fb/LogRecord.py)
 add_custom_command(
-  OUTPUT ${IV_PY_PACKAGE}/iv/logcat/wire/fb/Message.py
-  COMMAND ${IV_FLATC} --python -o ${IV_PY_PACKAGE} ${IV_PY_SCHEMA}
-  DEPENDS ${IV_PY_SCHEMA} ${IV_FLATC_TARGET}
-  COMMENT "Making the Python code of the wire schema"
+  OUTPUT ${IV_PY_WIRE}
+  COMMAND ${IV_FLATC} --python -o ${IV_PY_PACKAGE} ${IV_PY_SCHEMAS}
+  DEPENDS ${IV_PY_SCHEMAS} ${IV_FLATC_TARGET}
+  COMMENT "Making the Python code of the wire schemas"
   VERBATIM)
 add_custom_command(
   OUTPUT ${IV_PY_PACKAGE}/flatbuffers/__init__.py
@@ -41,22 +49,33 @@ add_custom_command(
           ${flatbuffers_SOURCE_DIR}/python/flatbuffers
           ${IV_PY_PACKAGE}/flatbuffers
   VERBATIM)
+# The program, next to the package's code.
+set(IV_PY_PROGRAM ${IV_PY_PACKAGE}/ivlogcat/bin/iv_engine${CMAKE_EXECUTABLE_SUFFIX})
+add_custom_command(
+  OUTPUT ${IV_PY_PROGRAM}
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:iv_engine> ${IV_PY_PROGRAM}
+  DEPENDS iv_engine
+  VERBATIM)
 add_custom_target(ivlogcat_package ALL DEPENDS
   ${IV_PY_COPIED}
-  ${IV_PY_PACKAGE}/iv/logcat/wire/fb/Message.py
-  ${IV_PY_PACKAGE}/flatbuffers/__init__.py)
-add_dependencies(_ivlogcat ivlogcat_package)
+  ${IV_PY_WIRE}
+  ${IV_PY_PACKAGE}/flatbuffers/__init__.py
+  ${IV_PY_PROGRAM})
 
 if(BUILD_TESTING)
-  add_test(NAME "Python: the engine loads files through the host's files"
+  file(GLOB IV_PY_TESTS CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.py)
+  add_test(NAME "Python: the SDK over the program iv_engine"
     COMMAND ${Python_EXECUTABLE} -I -B -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests -t ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-  set_tests_properties("Python: the engine loads files through the host's files"
-    PROPERTIES ENVIRONMENT "IV_PY_PACKAGE=${IV_PY_PACKAGE}" TIMEOUT 60)
+  set_tests_properties("Python: the SDK over the program iv_engine"
+    PROPERTIES
+      ENVIRONMENT "IV_PY_PACKAGE=${IV_PY_PACKAGE};IV_TEST_DATA=${PROJECT_SOURCE_DIR}/tests/data"
+      TIMEOUT 120)
 endif()
 
-# What pyproject.toml's build puts in the wheel.
-install(TARGETS _ivlogcat LIBRARY DESTINATION ivlogcat COMPONENT python
+# What pyproject.toml's build puts in the wheel: the program too.
+install(TARGETS iv_engine RUNTIME DESTINATION ivlogcat/bin COMPONENT python
   EXCLUDE_FROM_ALL)
 install(DIRECTORY ${IV_PY_PACKAGE}/ivlogcat ${IV_PY_PACKAGE}/iv DESTINATION .
   COMPONENT python EXCLUDE_FROM_ALL FILES_MATCHING PATTERN "*.py")

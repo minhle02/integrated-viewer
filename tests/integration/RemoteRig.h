@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "iv/bridge/RpcBridge.h"
+#include "iv/host/Frame.h"
 #include "iv/host/HostEngine.h"
 #include "iv/host/VirtualFileSystem.h"
 #include "iv/platform/StdFileSystem.h"
@@ -64,8 +65,8 @@ class RemoteRig final : public ports::ByteLink {
     while (!i_stop.stop_requested()) {
       static_cast<void>(
           m_pending.try_acquire_for(std::chrono::milliseconds(50)));
-      while (auto batch = m_host->drain()) {
-        m_bridge.received(*batch);
+      for (const auto& batch : m_host->drainFrames(host::MAX_FRAME_BYTES)) {
+        m_bridge.received(batch);
       }
     }
   }

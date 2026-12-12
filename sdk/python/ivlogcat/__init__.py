@@ -1,9 +1,12 @@
 """ivlogcat: the IntegratedViewer logcat engine, for a host's server.
 
-A host serves logs to viewers in the browser. It keeps one Engine per
+A host serves logs to viewers in the browser. It keeps one Engine for each
 connected viewer, and passes bytes between the two: what the viewer sends goes
 to Engine.post, and what Engine.drain gives goes to the viewer. How the bytes
 travel, and who may connect, is the host's to choose.
+
+An Engine is a process: the program iv_engine, which the package holds. A
+crash in it ends one viewer, and not the host.
 
 The engine reads the host's logs through a VirtualFileSystem. The host adds
 each log by name with an identity, before it has the log, then completes it
@@ -15,11 +18,18 @@ that one is wanted.
     files = ivlogcat.VirtualFileSystem()
     files.on_open(lambda name: start_getting(name))
     files.add("T123/first.log", "/data/T123/first.log", identity="T123:9f3c:52114")
-    engine = ivlogcat.Engine(files, on_wake=wake, cache_folder="/data/caches")
+    with ivlogcat.Engine(files, on_wake=wake, cache_folder="/data/caches") as engine:
+        engine.post(request)  # a viewer's bytes
+        while (batch := engine.drain()) is not None:
+            send_to_viewer(batch)
 
-on_open and on_wake are called on the engine's own threads, and must not
-block for long: hand the work to the host's own loop. Engine.close stops the
-engine; a log it waits for is given up.
+on_open and on_wake are called on the thread that reads the engine, and must
+not block for long: hand the work to the host's own loop. Engine.close stops
+the engine; a log it waits for is given up. If the process ends when it should
+not, post and drain raise EngineError.
+
+The program's log goes to Python's logging, as the logger "ivlogcat.engine",
+and what it writes to stderr as "ivlogcat.engine.stderr".
 
 The messages are FlatBuffers of the schema logcat.fbs. ivlogcat.wire holds
 the classes of its Python code, for a host that wants to look into them:
@@ -41,7 +51,8 @@ import pkgutil
 import types
 
 import iv.logcat.wire.fb
-from ivlogcat._ivlogcat import Engine, VirtualFileSystem
+from ivlogcat._engine import Engine, EngineError
+from ivlogcat._virtual_files import VirtualFileSystem
 
 
 def _classes_of(package):
@@ -55,4 +66,4 @@ def _classes_of(package):
 
 wire = _classes_of(iv.logcat.wire.fb)
 
-__all__ = ["Engine", "VirtualFileSystem", "wire"]
+__all__ = ["Engine", "EngineError", "VirtualFileSystem", "wire"]

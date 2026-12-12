@@ -1,108 +1,53 @@
-"""ivlogcat as a host uses it: logs served by name, an engine behind bytes."""
+"""ivlogcat as a host uses it: logs served by name, an engine behind bytes.
 
-import os
+The engine here is the real program, iv_engine, which the package holds.
+"""
+
 import pathlib
-import sys
 import tempfile
 import threading
 import unittest
 
-# Run isolated, so the package of the build is put on the path by hand.
-sys.path.insert(0, os.environ["IV_PY_PACKAGE"])
+import support
+from support import Waker, fetch_rows, log_lines, open_files, wire
 
-import flatbuffers  # noqa: E402
-
-import ivlogcat  # noqa: E402
-from iv.logcat.wire.fb import (  # noqa: E402
-    FetchRows,
-    FileRef,
-    Message,
-    OpenFiles,
-    RequestBody,
-)
-
-wire = ivlogcat.wire
-
-
-def log_lines(name, count):
-    return "".join(
-        f"11-29 09:21:{line // 1000 % 60:02}.{line % 1000:03}  1234  5678 "
-        f"D Tag: {name} {line}\n"
-        for line in range(count)
-    )
-
-
-def message(builder, request_type, request):
-    """Ends a request as a whole message."""
-    RequestBody.Start(builder)
-    RequestBody.AddRequestType(builder, request_type)
-    RequestBody.AddRequest(builder, request)
-    body = RequestBody.End(builder)
-    Message.Start(builder)
-    Message.AddBodyType(builder, wire.Body.RequestBody)
-    Message.AddBody(builder, body)
-    builder.Finish(Message.End(builder), file_identifier=b"IVLE")
-    return bytes(builder.Output())
-
-
-def file_ref(builder, name):
-    """One file of the host."""
-    path = builder.CreateString(name)
-    FileRef.Start(builder)
-    FileRef.AddVolume(builder, wire.VolumeId.Host)
-    FileRef.AddPath(builder, path)
-    return FileRef.End(builder)
-
-
-def open_files(names):
-    builder = flatbuffers.Builder(256)
-    files = [file_ref(builder, name) for name in names]
-    OpenFiles.StartFilesVector(builder, len(files))
-    for each in reversed(files):
-        builder.PrependUOffsetTRelative(each)
-    vector = builder.EndVector()
-    OpenFiles.Start(builder)
-    OpenFiles.AddFiles(builder, vector)
-    return message(builder, wire.Request.OpenFiles, OpenFiles.End(builder))
-
-
-def fetch_rows(count):
-    builder = flatbuffers.Builder(64)
-    FetchRows.Start(builder)
-    FetchRows.AddCount(builder, count)
-    return message(builder, wire.Request.FetchRows, FetchRows.End(builder))
+import ivlogcat
 
 
 class Viewer:
-    """Drains an engine as it wakes, and reads its events."""
+    """Drains an engine as it wakes, and reads what it gives."""
 
     def __init__(self, files, **options):
-        self.woken = threading.Condition()
-        self.wakes = 0
+        self.waker = Waker()
         self.events = []  # (type, table)
-        self.engine = ivlogcat.Engine(files, on_wake=self.wake, **options)
+        self.refusals = []  # RequestErrorBody, as ErrorCode
+        self.engine = ivlogcat.Engine(files, on_wake=self.waker, **options)
 
-    def wake(self):
-        with self.woken:
-            self.wakes += 1
-            self.woken.notify_all()
+    def drain(self):
+        while (batch := self.engine.drain()) is not None:
+            parsed = wire.Message.GetRootAs(batch)
+            if parsed.BodyType() == wire.Body.RequestErrorBody:
+                error = wire.RequestErrorBody()
+                error.Init(parsed.Body().Bytes, parsed.Body().Pos)
+                self.refusals.append(error.Error().Code())
+                continue
+            assert parsed.BodyType() == wire.Body.EventBatch
+            events = wire.EventBatch()
+            events.Init(parsed.Body().Bytes, parsed.Body().Pos)
+            for index in range(events.EventsLength()):
+                item = events.Events(index)
+                self.events.append((item.EventType(), item.Event()))
 
-    def wait_for(self, done, timeout=10.0):
+    def wait_for(self, done, timeout=20.0):
+        """Drains at each wake until done() is true."""
+        wakes = -1
         while True:
-            while (batch := self.engine.drain()) is not None:
-                parsed = wire.Message.GetRootAs(batch)
-                assert parsed.BodyType() == wire.Body.EventBatch
-                events = wire.EventBatch()
-                events.Init(parsed.Body().Bytes, parsed.Body().Pos)
-                for index in range(events.EventsLength()):
-                    item = events.Events(index)
-                    self.events.append((item.EventType(), item.Event()))
+            self.drain()
             if done():
                 return True
-            with self.woken:
-                seen = self.wakes
-                if not self.woken.wait_for(lambda: self.wakes != seen, timeout):
-                    return False
+            if not self.waker.wait_for(lambda: self.waker.wakes != wakes, timeout):
+                return False
+            wakes = self.waker.wakes
 
     def has(self, event_type):
         return any(kind == event_type for kind, _ in self.events)
@@ -110,7 +55,7 @@ class Viewer:
     def row_count(self):
         """Waits for the load to finish, then fetches the log's rows."""
         assert self.wait_for(lambda: self.has(wire.Event.LoadFinished))
-        assert self.engine.post(fetch_rows(10000)) is None
+        self.engine.post(fetch_rows(10000))
         assert self.wait_for(lambda: self.has(wire.Event.RowsReady))
         table = [table for kind, table in self.events if kind == wire.Event.RowsReady][-1]
         rows = wire.RowsReady()
@@ -122,9 +67,17 @@ class EngineTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.folder.name)
+        self.viewers = []
 
     def tearDown(self):
+        for viewer in self.viewers:
+            viewer.engine.close()
         self.folder.cleanup()
+
+    def viewer(self, files, **options):
+        viewer = Viewer(files, **options)
+        self.viewers.append(viewer)
+        return viewer
 
     def test_loads_logs_through_the_host_files(self):
         (self.root / "a.log").write_text(log_lines("a", 300))
@@ -143,15 +96,15 @@ class EngineTest(unittest.TestCase):
         files.complete("T1/a.log")
         self.assertEqual(files.identity("T1/b.log"), "T1:b")
 
-        viewer = Viewer(files, cache_folder=str(self.root / "caches"))
-        self.assertIsNone(viewer.engine.post(open_files(["T1/a.log", "T1/b.log"])))
+        viewer = self.viewer(files, cache_folder=str(self.root / "caches"))
+        viewer.engine.post(open_files(["T1/a.log", "T1/b.log"]))
         count, first = viewer.row_count()
         viewer.engine.close()
 
         self.assertEqual(count, 500)
         self.assertIn("a 0", first)
         self.assertEqual(asked, ["T1/b.log"])
-        self.assertGreater(viewer.wakes, 0)
+        self.assertGreater(viewer.waker.wakes, 0)
         self.assertFalse(viewer.has(wire.Event.EngineError))
 
         # Opened again: the caches are read, and no log is asked for.
@@ -159,33 +112,79 @@ class EngineTest(unittest.TestCase):
         again.on_open(lambda name: self.fail(f"{name} was asked for"))
         again.add("T1/a.log", str(self.root / "gone-a.log"), "T1:a")
         again.add("T1/b.log", str(self.root / "gone-b.log"), "T1:b")
-        reopened = Viewer(again, cache_folder=str(self.root / "caches"))
-        self.assertIsNone(reopened.engine.post(open_files(["T1/a.log", "T1/b.log"])))
+        reopened = self.viewer(again, cache_folder=str(self.root / "caches"))
+        reopened.engine.post(open_files(["T1/a.log", "T1/b.log"]))
         self.assertEqual(reopened.row_count()[0], 500)
-        reopened.engine.close()
 
-    def test_a_refused_request_comes_back_as_bytes(self):
-        viewer = Viewer(ivlogcat.VirtualFileSystem())
-        refused = viewer.engine.post(fetch_rows(0))
-        self.assertIsNotNone(refused)
-        parsed = wire.Message.GetRootAs(refused)
-        self.assertEqual(parsed.BodyType(), wire.Body.RequestErrorBody)
-        error = wire.RequestErrorBody()
-        error.Init(parsed.Body().Bytes, parsed.Body().Pos)
-        self.assertEqual(error.Error().Code(), wire.ErrorCode.InvalidArgument)
-        self.assertIsNotNone(viewer.engine.post(b"not a message"))
+    def test_a_file_added_after_the_engine_started_is_served(self):
+        files = ivlogcat.VirtualFileSystem()
+        viewer = self.viewer(files)
+        (self.root / "late.log").write_text(log_lines("late", 50))
+        files.add("T2/late.log", str(self.root / "late.log"), "T2:late")
+        files.complete("T2/late.log")
+        viewer.engine.post(open_files(["T2/late.log"]))
+        self.assertEqual(viewer.row_count()[0], 50)
+
+    def test_two_engines_serve_one_table(self):
+        (self.root / "a.log").write_text(log_lines("a", 120))
+        files = ivlogcat.VirtualFileSystem()
+        files.add("T1/a.log", str(self.root / "a.log"), "T1:a")
+        files.complete("T1/a.log")
+        first = self.viewer(files)
+        second = self.viewer(files)
+        for viewer in (first, second):
+            viewer.engine.post(open_files(["T1/a.log"]))
+        self.assertEqual(first.row_count()[0], 120)
+        self.assertEqual(second.row_count()[0], 120)
+
+    def test_a_file_that_failed_is_reported_without_a_path(self):
+        files = ivlogcat.VirtualFileSystem()
+        files.add("T1/a.log", str(self.root / "never.log"), "T1:a")
+        files.fail("T1/a.log", "the log could not be got")
+        viewer = self.viewer(files)
+        viewer.engine.post(open_files(["T1/a.log"]))
+        self.assertTrue(viewer.wait_for(lambda: viewer.has(wire.Event.EngineError)))
+        errors = [table for kind, table in viewer.events if kind == wire.Event.EngineError]
+        error = wire.EngineError()
+        error.Init(errors[0].Bytes, errors[0].Pos)
+        text = error.Error().Message().decode()
+        self.assertIn("the log could not be got", text)
+        self.assertNotIn(str(self.root), text)
+
+    def test_a_refused_request_comes_back_through_drain(self):
+        viewer = self.viewer(ivlogcat.VirtualFileSystem())
+        viewer.engine.post(fetch_rows(0))
+        viewer.engine.post(b"not a message")
+        self.assertTrue(viewer.wait_for(lambda: len(viewer.refusals) == 2))
+        self.assertEqual(viewer.refusals[0], wire.ErrorCode.InvalidArgument)
 
     def test_closing_while_a_log_is_waited_for(self):
         files = ivlogcat.VirtualFileSystem()
         asked = threading.Event()
         files.on_open(lambda name: asked.set())
         files.add("T1/a.log", str(self.root / "never.log"), "T1:a")
-        viewer = Viewer(files)
+        viewer = self.viewer(files)
         viewer.engine.post(open_files(["T1/a.log"]))
-        self.assertTrue(asked.wait(10))
+        self.assertTrue(asked.wait(20))
         viewer.engine.close()  # gives up the wait, and does not hang
         with self.assertRaises(ValueError):
             viewer.engine.drain()
+        with self.assertRaises(ValueError):
+            viewer.engine.post(fetch_rows(1))
+        viewer.engine.close()  # twice is no harm
+
+    def test_the_timeout_of_the_files_ends_a_wait(self):
+        files = ivlogcat.VirtualFileSystem(timeout=1)
+        files.add("T1/a.log", str(self.root / "never.log"), "T1:a")
+        viewer = self.viewer(files)
+        viewer.engine.post(open_files(["T1/a.log"]))
+        self.assertTrue(viewer.wait_for(lambda: viewer.has(wire.Event.EngineError)))
+
+    def test_a_context_closes_the_engine(self):
+        with ivlogcat.Engine(ivlogcat.VirtualFileSystem(), on_wake=lambda: None) as engine:
+            process = engine._process
+        self.assertIsNotNone(process.poll())
+        self.assertEqual(process.returncode, 0)  # stdin ended: the program ends well
 
 
 if __name__ == "__main__":

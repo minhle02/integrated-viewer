@@ -44,10 +44,6 @@ class HostEngine {
   std::optional<std::vector<std::byte>> post(
       std::span<const std::byte> i_bytes);
 
-  // The bytes of an EventBatch of the waiting events, or nothing if there are
-  // none.
-  std::optional<std::vector<std::byte>> drain();
-
   // The waiting events as batches of at most i_maxBytes each, in order, or none
   // if there are no events. A batch that is too large is split between its
   // events. An event that alone is too large is a RowsReady or a CopyReady, the

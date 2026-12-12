@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "TempFolder.h"
+#include "iv/host/Frame.h"
 #include "iv/host/HostEngine.h"
 #include "iv/host/RootedCacheStore.h"
 #include "iv/logcat/wire/Wire.h"
@@ -63,19 +64,11 @@ class Viewer {
     while (true) {
       // Before the drain, so that a wake during it is not missed.
       const uint64_t seen = wakes();
-      if (m_maxFrame) {
-        for (const auto& batch : m_engine.drainFrames(*m_maxFrame)) {
-          m_batchSizes.push_back(batch.size());
-          auto events = logcat::Wire::decodeEvents(batch);
-          REQUIRE(events.has_value());
-          m_events.insert(m_events.end(), events->begin(), events->end());
-        }
-      } else {
-        while (auto batch = m_engine.drain()) {
-          auto events = logcat::Wire::decodeEvents(*batch);
-          REQUIRE(events.has_value());
-          m_events.insert(m_events.end(), events->begin(), events->end());
-        }
+      for (const auto& batch : m_engine.drainFrames(m_maxFrame)) {
+        m_batchSizes.push_back(batch.size());
+        auto events = logcat::Wire::decodeEvents(batch);
+        REQUIRE(events.has_value());
+        m_events.insert(m_events.end(), events->begin(), events->end());
       }
       if (i_done(m_events)) {
         return true;
@@ -139,7 +132,7 @@ class Viewer {
   std::condition_variable m_woken;
   uint64_t m_wakes = 0U;
   std::vector<Event> m_events;
-  std::optional<uint32_t> m_maxFrame;
+  uint32_t m_maxFrame = iv::host::MAX_FRAME_BYTES;
   std::vector<size_t> m_batchSizes;
   HostEngine m_engine;  // last: its threads call the members above
 };

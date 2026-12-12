@@ -36,6 +36,7 @@ import asyncio
 import http
 import io
 import json
+import logging
 import pathlib
 import shutil
 import secrets
@@ -44,6 +45,7 @@ import zipfile
 
 import ivlogcat
 
+LOGGER = logging.getLogger("host")
 
 # The logs a ticket's zip holds: a zip each, or one encrypted.
 LOG_SUFFIXES = (".zip.enc", ".zip")
@@ -143,8 +145,12 @@ class Tickets:
             await asyncio.sleep(self.delay)  # as a download takes time
             await asyncio.to_thread(self.unpack, name)
             self.files.complete(name)
-        except Exception as error:  # the engine reports the log, and goes on
+        except ValueError as error:  # this host's own text: it names no path
             self.files.fail(name, str(error))
+            del self.getting[name]
+        except Exception:  # what a viewer sees names no path of this machine
+            LOGGER.exception("%s could not be got", name)
+            self.files.fail(name, "the log could not be got")
             del self.getting[name]
 
     def unpack(self, name):
@@ -226,20 +232,26 @@ async def viewer(socket, tickets, cache_folder):
     )
 
     async def pump():
-        while True:
-            await woke.wait()
-            woke.clear()
-            while (batch := engine.drain()) is not None:
-                await socket.send(batch)
+        try:
+            while True:
+                await woke.wait()
+                woke.clear()
+                while (batch := engine.drain()) is not None:
+                    await socket.send(batch)
+        except ivlogcat.EngineError as error:
+            # The engine's process ended: this viewer is done, the others are not.
+            LOGGER.error("the engine of a viewer ended: %s", error)
+            await socket.close(1011, "the engine ended")
 
     pumping = asyncio.create_task(pump())
     try:
         async for message in socket:
             if isinstance(message, bytes):
-                if (refused := engine.post(message)) is not None:
-                    await socket.send(refused)
+                engine.post(message)  # a refusal comes back through drain
             else:
                 await socket.send(json.dumps(answer(tickets, message)))
+    except ivlogcat.EngineError:
+        pass  # the pump closes the socket, and says why
     finally:
         pumping.cancel()
         await asyncio.to_thread(engine.close)

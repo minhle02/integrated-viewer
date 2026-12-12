@@ -1,7 +1,8 @@
 # ivlogcat, for a host's server: pip install ./sdk/python
 #
-# It builds with the CMake of the whole repository, and only its Python
-# targets. Its dependencies, FlatBuffers among them, are pinned there.
+# It is Python, and holds the program iv_engine, which it starts. The program
+# is built with the CMake of the whole repository, and only the targets it
+# needs. Its dependencies, FlatBuffers among them, are pinned there.
 [build-system]
 requires = ["scikit-build-core>=0.10"]
 build-backend = "scikit_build_core.build"
@@ -17,10 +18,14 @@ dependencies = ["flatbuffers==25.12.19"]
 [tool.scikit-build]
 cmake.source-dir = "../.."
 cmake.build-type = "Release"
-build.targets = ["_ivlogcat", "ivlogcat_package"]
+build.targets = ["ivlogcat_package"]
 install.components = ["python"]
 wheel.packages = []
+# Any Python 3: the wheel is for a platform, and nothing in it is built for a
+# version of Python.
+wheel.py-api = "py3"
 
 [tool.scikit-build.cmake.define]
 IV_BUILD_PYTHON = "ON"
+IV_BUILD_UI = "OFF"
 BUILD_TESTING = "OFF"

@@ -152,26 +152,15 @@ else()
   set(IV_FLATC_TARGET flatc)
 endif()
 
-# The Python SDK, for a host's server: nanobind, from its source release, which
-# holds what it needs. Not where the module could not be loaded by a plain
-# Python: in a cross build, or with sanitizers.
-if(NOT CMAKE_CROSSCOMPILING AND NOT IV_SANITIZER)
-  find_package(Python 3.9 COMPONENTS Interpreter Development.Module)
+# The Python SDK, for a host's server: Python only, with the program iv_engine.
+# The interpreter is for its tests. Not in a cross build: the program there is
+# not one this machine runs.
+if(NOT CMAKE_CROSSCOMPILING)
+  find_package(Python 3.9 COMPONENTS Interpreter)
 endif()
 include(CMakeDependentOption)
 cmake_dependent_option(IV_BUILD_PYTHON "Build the Python SDK, ivlogcat" ON
-  "Python_FOUND;NOT CMAKE_CROSSCOMPILING;NOT IV_SANITIZER" OFF)
-if(IV_BUILD_PYTHON)
-  FetchContent_Declare(nanobind
-    URL https://files.pythonhosted.org/packages/c7/1f/e28fae715401e8f57400e72aeaff4fde12046d31828164f34f61f0816da8/nanobind-3.1.0.tar.gz
-    URL_HASH SHA256=6661e3dc1434d78781ccf7913442d90361dab395c3424efadb63bbb6ddea7ea3
-    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
-    SOURCE_SUBDIR iv-none  # its CMake package is used, not its build
-    SYSTEM)
-  FetchContent_MakeAvailable(nanobind)
-  find_package(nanobind CONFIG REQUIRED
-    PATHS ${nanobind_SOURCE_DIR}/cmake NO_DEFAULT_PATH)
-endif()
+  "Python_FOUND;NOT CMAKE_CROSSCOMPILING" OFF)
 
 if(BUILD_TESTING)
   FetchContent_Declare(Catch2

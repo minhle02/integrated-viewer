@@ -308,7 +308,7 @@ that is built against a glibc or a Python version. See
 | 3 | `BlockSummary` and `mayPass` in core (row 4) | 1 | Built |
 | 4 | Devices out of the engine (row 5) | 1 | Built |
 | 5 | The engine side builds statically against musl, and is measured: [05_musl_build/DESIGN.md](05_musl_build/DESIGN.md) | 4 | Designed |
-| 6 | The host program, for the extension and the Python SDK: [06_host_program/DESIGN.md](06_host_program/DESIGN.md) | 5 | Wire format agreed. In four parts, 6a (the codec) first |
+| 6 | The host program, for the extension and the Python SDK: [06_host_program/DESIGN.md](06_host_program/DESIGN.md) | 5 | Wire format agreed. In four parts: 6a (codec), 6b (program) and 6c (Python SDK) built; 6d (streams) to do |
 | 7 | `logcat/presenter`, and `logcat/ui` drawing from it (row 11) | 2 | |
 | 8 | VSCode extension (row 12) | 6, 7 | |
 | — | Rename `ui-table`, and the new layer checks (rows 13-14) | with the step that touches them | |
