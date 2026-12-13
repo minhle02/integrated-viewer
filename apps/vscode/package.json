@@ -29,6 +29,61 @@
         "command": "ivlogcat.showTimings",
         "title": "Show Scroll Timings",
         "category": "Log Viewer"
+      },
+      {
+        "command": "ivlogcat.focusSearch",
+        "title": "Search the Log",
+        "category": "Log Viewer"
+      },
+      {
+        "command": "ivlogcat.copy",
+        "title": "Copy",
+        "category": "Log Viewer"
+      },
+      {
+        "command": "ivlogcat.bookmarkRow",
+        "title": "Bookmark Line",
+        "category": "Log Viewer"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "ivlogcat.focusSearch",
+          "when": "ivlogcat.viewerFocused"
+        },
+        {
+          "command": "ivlogcat.copy",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.bookmarkRow",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.showTimings",
+          "when": "ivlogcat.viewerFocused"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "ivlogcat.copy",
+          "group": "1_copy@1",
+          "when": "webviewId =~ /^ivlogcat\\./ && webviewSection == 'row' && canCopy"
+        },
+        {
+          "command": "ivlogcat.bookmarkRow",
+          "group": "2_bookmark@1",
+          "when": "webviewId =~ /^ivlogcat\\./ && webviewSection == 'row' && canBookmark"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "ivlogcat.focusSearch",
+        "key": "ctrl+f",
+        "mac": "cmd+f",
+        "when": "ivlogcat.viewerFocused"
       }
     ],
     "configuration": {
@@ -58,6 +113,7 @@
     "@types/vscode": "1.90.0",
     "@vscode/codicons": "0.0.36",
     "esbuild": "0.25.12",
+    "flatbuffers": "25.9.23",
     "typescript": "5.9.3"
   }
 }

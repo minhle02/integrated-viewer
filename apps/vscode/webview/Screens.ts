@@ -1,14 +1,20 @@
-// What a tab shows: a toolbar, the log and a status line. Each part draws the
-// newest section it reads, once per task however many came.
+// What a tab shows: the toolbar, the log and the pane beside it, the search
+// results and the selected line under them, and the status line. Each part
+// draws the newest sections, once per task however many came.
 
 import {type Intent, type Section, view, type Viewer} from 'ivlogcat/web';
 
-import type {TabCommand, TabSummary} from '../src/core/Protocol.js';
+import type {Panel, TabCommand, TabSummary} from '../src/core/Protocol.js';
 
 import {sameSummary, summaryOf} from './core/Summary.js';
 import {Timings} from './core/Timings.js';
-import {button, count, el} from './Dom.js';
+import {button, el} from './Dom.js';
+import {ArrangeDialog, CacheCheckDialog} from './FileDialogs.js';
+import {searchEmpty, searchNote, statusItems} from './core/Status.js';
+import {DetailPane, drawStatus} from './Panels.js';
 import {RowTable} from './RowTable.js';
+import {SidePane} from './SidePane.js';
+import {Toolbar} from './Toolbar.js';
 
 /** What the screens need of the page around them. */
 export interface ScreensHost {
@@ -19,8 +25,12 @@ export interface ScreensHost {
 /** The newest of each section. */
 interface Latest {
   files?: view.FilesSection;
+  filters?: view.FiltersSection;
   log?: view.LogSection;
+  search?: view.SearchSection;
   stream?: view.StreamSection;
+  bookmarks?: view.BookmarksSection;
+  notices?: view.NoticesSection;
 }
 
 const EMPTINESS: Partial<Record<view.Emptiness, string>> = {
@@ -32,43 +42,122 @@ const EMPTINESS: Partial<Record<view.Emptiness, string>> = {
   [view.Emptiness.NotYet]: 'No lines to show yet',
 };
 
+/** The lowest the results may be, and the least the log keeps. */
+const LOWEST_BOTTOM = 96;
+const LOWEST_LOG = 120;
+
 export class Screens {
+  readonly toolbar: Toolbar;
   readonly #viewer: Viewer;
   readonly #host: ScreensHost;
+  readonly #streams: boolean;
   readonly #timings = new Timings();
+  readonly #screen: HTMLElement;
   readonly #log: RowTable;
+  readonly #results: RowTable;
+  readonly #resultsNote: HTMLElement;
+  readonly #resultsMeter: HTMLElement;
+  readonly #resultsClear: HTMLButtonElement;
+  readonly #refusal: HTMLElement;
+  readonly #pane: SidePane;
+  readonly #detail = new DetailPane();
   readonly #status: HTMLElement;
+  readonly #arrange: ArrangeDialog;
+  readonly #check: CacheCheckDialog;
   readonly #latest: Latest = {};
   #drawQueued = false;
+  #paneShown = true;
+  #focused: Panel = view.PanelId.Log;
   #summary: TabSummary|undefined;
 
-  constructor(root: HTMLElement, viewer: Viewer, host: ScreensHost) {
+  constructor(
+      root: HTMLElement, viewer: Viewer, host: ScreensHost, streams: boolean) {
     this.#viewer = viewer;
     this.#host = host;
+    this.#streams = streams;
     const send = (intent: Intent) => this.#viewer.send(intent);
+    const onInput = (at: number) => this.#timings.input(at);
+
+    this.toolbar = new Toolbar({send, togglePane: () => this.#togglePane()});
+    if (!streams) {
+      this.toolbar.source.append(button(
+          {icon: 'new-file', text: 'Open', title: 'Open Files…',
+           className: 'button primary'},
+          () => send(new view.FilesBrowseT())));
+    }
+
+    const onRowMenu = (panel: Panel) => (row: bigint, event: MouseEvent) =>
+        this.#rowMenu(panel, row, event);
     this.#log = new RowTable({
       panel: view.PanelId.Log,
       label: 'Log',
       send,
-      onInput: (at) => this.#timings.input(at),
+      onInput,
+      onRowMenu: onRowMenu(view.PanelId.Log),
     });
-    const toolbar = el(
-        'div', 'toolbar',
-        button(
-            {icon: 'new-file', text: 'Open', title: 'Open Files…',
-             className: 'button primary'},
-            () => send(new view.FilesBrowseT())));
+    this.#results = new RowTable({
+      panel: view.PanelId.Search,
+      label: 'Search results',
+      send,
+      onInput,
+      onRowMenu: onRowMenu(view.PanelId.Search),
+    });
+    this.#pane = new SidePane(root, send);
+
+    this.#resultsNote = el('span', 'note');
+    const fill = el('span');
+    this.#resultsMeter = el('span', 'meter', fill);
+    this.#resultsClear = button(
+        {icon: 'close', title: 'Clear the search', className: 'icon'},
+        () => send(new view.SearchClearT()));
+    this.#refusal = el('p', 'error refusal');
+    const results = el(
+        'div', 'results',
+        el('div', 'caption', el('span', '', 'SEARCH RESULTS'),
+           this.#resultsNote, this.#resultsMeter, el('span', 'grow'),
+           this.#resultsClear),
+        this.#refusal, this.#results.element);
+
+    const splitter = el('div', 'splitter');
+    splitter.title = 'Drag to resize';
     this.#status = el('div', 'status');
-    root.append(el('div', 'screen', toolbar, this.#log.element, this.#status));
+    this.#screen = el(
+        'div', 'screen', this.toolbar.element,
+        el('div', 'middle', this.#log.element, this.#pane.element), splitter,
+        el('div', 'bottom', results, this.#detail.element), this.#status);
+    root.append(this.#screen);
+    this.#arrange = new ArrangeDialog(root, send);
+    this.#check = new CacheCheckDialog(root);
+    this.#dragToResize(splitter);
+
+    const tables = [
+      [view.PanelId.Log, this.#log],
+      [view.PanelId.Search, this.#results],
+    ] as const;
+    for (const [panel, table] of tables) {
+      table.element.addEventListener('focusin', () => {
+        this.#focused = panel;
+      });
+    }
+    document.addEventListener('copy', (event) => this.#onCopy(event));
   }
 
   state(section: Section): void {
+    const latest = this.#latest;
     if (section instanceof view.FilesSection) {
-      this.#latest.files = section;
+      latest.files = section;
+    } else if (section instanceof view.FiltersSection) {
+      latest.filters = section;
     } else if (section instanceof view.LogSection) {
-      this.#latest.log = section;
+      latest.log = section;
+    } else if (section instanceof view.SearchSection) {
+      latest.search = section;
     } else if (section instanceof view.StreamSection) {
-      this.#latest.stream = section;
+      latest.stream = section;
+    } else if (section instanceof view.BookmarksSection) {
+      latest.bookmarks = section;
+    } else if (section instanceof view.NoticesSection) {
+      latest.notices = section;
     }
     if (!this.#drawQueued) {
       this.#drawQueued = true;
@@ -76,26 +165,72 @@ export class Screens {
     }
   }
 
+  /** The newest sections, for parts that the screens do not draw. */
+  get latest(): Readonly<Latest> {
+    return this.#latest;
+  }
+
   command(command: TabCommand): void {
-    if (command.kind === 'timings') {
-      this.#host.timings(this.#timings.report());
+    switch (command.kind) {
+      case 'focusSearch':
+        this.toolbar.focusSearch();
+        break;
+      case 'copy':
+        if (command.panel === undefined) {
+          this.#viewer.send(new view.CopySelectionT(this.#focused));
+        }
+        break;
+      case 'timings':
+        this.#host.timings(this.#timings.report());
+        break;
+      default:
+        break;
     }
   }
 
   #draw(): void {
     this.#drawQueued = false;
-    const {files, log, stream} = this.#latest;
+    const {files, filters, log, search, stream, bookmarks, notices} =
+        this.#latest;
+
+    this.toolbar.render(filters, search, log, this.#paneShown);
+
     const emptiness = log?.emptiness() ?? view.Emptiness.NotYet;
     this.#log.setEmpty(
         emptiness === view.Emptiness.None ? undefined : EMPTINESS[emptiness],
-        emptiness === view.Emptiness.NothingOpen ?
+        emptiness === view.Emptiness.NothingOpen && !this.#streams ?
             button(
                 {text: 'Open files', title: 'Open Files…',
                  className: 'button primary'},
                 () => this.#viewer.send(new view.FilesBrowseT())) :
             undefined);
     this.#log.render(log?.rows() ?? null);
-    this.#drawStatus();
+
+    this.#results.setEmpty(searchEmpty(search));
+    this.#results.render(search?.rows() ?? null);
+    this.#resultsNote.textContent = searchNote(search);
+    const running = search?.phase() === view.SearchPhaseKind.Running &&
+        search.rowsCovered() > 0n;
+    this.#resultsMeter.hidden = !running;
+    if (running) {
+      const done = Number(search.rowsSearched()) / Number(search.rowsCovered());
+      (this.#resultsMeter.firstElementChild as HTMLElement).style.width =
+          `${Math.round(done * 100)}%`;
+    }
+    this.#resultsClear.hidden =
+        (search?.phase() ?? view.SearchPhaseKind.Idle) ===
+        view.SearchPhaseKind.Idle;
+    const refusal = search?.refusal() ?? null;
+    this.#refusal.hidden = refusal === null;
+    this.#refusal.textContent =
+        refusal === null ? '' : `Not searched: ${refusal}`;
+
+    this.#pane.render(filters, bookmarks);
+    this.#detail.render(log?.detail() ?? null);
+    drawStatus(this.#status, statusItems(
+        {files, log, stream, notices, streams: this.#streams}));
+    this.#arrange.render(files);
+    this.#check.render(files);
     this.#timings.drawn(performance.now());
 
     const summary = summaryOf(files, stream);
@@ -105,24 +240,67 @@ export class Screens {
     }
   }
 
-  #drawStatus(): void {
-    const {files, log} = this.#latest;
-    const items: string[] = [];
-    const open = files?.openLength() ?? 0;
-    if (open === 0) {
-      items.push('No files open');
-    } else {
-      items.push(`${count(open)} ${open === 1 ? 'file' : 'files'}`);
-      const lines = files?.lineCount() ?? null;
-      if (lines !== null) {
-        items.push(`${count(lines)} lines`);
-      }
-      items.push(`${count(log?.rows()?.rowCount() ?? 0n)} shown`);
-      const done = files?.loadDone() ?? null;
-      if (files?.phase() === view.FilesPhaseKind.Loading && done !== null) {
-        items.push(`Loading, ${Math.floor(done * 100)}%`);
-      }
+  #togglePane(): void {
+    this.#paneShown = !this.#paneShown;
+    this.#pane.element.hidden = !this.#paneShown;
+    this.#screen.classList.toggle('no-pane', !this.#paneShown);
+    this.#draw();
+  }
+
+  /**
+   * VSCode's menu for the row: the app was told of the right-click, and the
+   * state came back in the same call, so what the menu offers is known before
+   * VSCode reads it from the row.
+   */
+  #rowMenu(panel: Panel, row: bigint, event: MouseEvent): void {
+    const section =
+        panel === view.PanelId.Log ? this.#latest.log : this.#latest.search;
+    const menu = section?.rows()?.menu() ?? null;
+    const target = event.target instanceof Element ?
+        event.target.closest('.row') :
+        null;
+    if (!(target instanceof HTMLElement)) {
+      return;
     }
-    this.#status.replaceChildren(...items.map((text) => el('span', '', text)));
+    target.dataset['vscodeContext'] = JSON.stringify({
+      webviewSection: 'row',
+      panel,
+      row: Number(row),
+      canCopy: (menu?.copyCount() ?? 0n) > 0n,
+      canBookmark: menu?.bookmark() === view.BookmarkChoice.Add,
+      preventDefaultContextMenuItems: true,
+    });
+  }
+
+  #onCopy(event: ClipboardEvent): void {
+    const inTable = document.activeElement instanceof HTMLElement &&
+        document.activeElement.closest('.table') !== null;
+    if (inTable) {
+      event.preventDefault();
+      this.#viewer.send(new view.CopySelectionT(this.#focused));
+    }
+  }
+
+  #dragToResize(splitter: HTMLElement): void {
+    let from: {y: number; height: number}|undefined;
+    const bottom = () => this.#screen.querySelector('.bottom') as HTMLElement;
+    splitter.addEventListener('pointerdown', (event) => {
+      const height = bottom().getBoundingClientRect().height;
+      from = {y: event.clientY, height};
+      splitter.setPointerCapture(event.pointerId);
+    });
+    splitter.addEventListener('pointermove', (event) => {
+      if (!from) {
+        return;
+      }
+      const room = this.#screen.getBoundingClientRect().height;
+      const wanted = from.height + from.y - event.clientY;
+      const height =
+          Math.max(LOWEST_BOTTOM, Math.min(room - LOWEST_LOG - 120, wanted));
+      this.#screen.style.setProperty('--bottom', `${height}px`);
+    });
+    splitter.addEventListener('pointerup', () => {
+      from = undefined;
+    });
   }
 }

@@ -24,7 +24,7 @@ async function start(): Promise<void> {
   screens = new Screens(document.body, viewer, {
     summary: (summary) => post({type: 'summary', summary}),
     timings: (text) => post({type: 'timings', text}),
-  });
+  }, config.stream);
   viewer.onState((section) => screens?.state(section));
   window.addEventListener(
       'message', (event: MessageEvent<ToView>) => bridge.received(event.data));

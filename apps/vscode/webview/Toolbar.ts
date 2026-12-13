@@ -1,0 +1,237 @@
+// The bar over the log: where the files come from, the levels and the quick
+// filter, the search, and the buttons that follow the end and show the pane.
+
+import {type Intent, view} from 'ivlogcat/web';
+
+import {CHOSEN_LEVELS, LEVEL_LETTERS} from './core/Words.js';
+import {button, el, icon} from './Dom.js';
+
+/** How long typing must pause before the quick filter is applied. */
+const QUICK_PAUSE_MS = 300;
+
+/** A toggle drawn as a small button, such as "Aa". */
+function toggle(text: string, title: string, onClick: () => void):
+    HTMLButtonElement {
+  const element = el('button', 'toggle', text);
+  element.type = 'button';
+  element.title = title;
+  element.setAttribute('aria-pressed', 'false');
+  element.addEventListener('click', onClick);
+  return element;
+}
+
+function setOn(element: HTMLElement, on: boolean): void {
+  element.classList.toggle('on', on);
+  element.setAttribute('aria-pressed', String(on));
+}
+
+/** A text field with toggles inside it. */
+class Field {
+  readonly element: HTMLElement;
+  readonly input: HTMLInputElement;
+
+  constructor(id: string, placeholder: string, ...toggles: HTMLElement[]) {
+    this.input = el('input');
+    this.input.id = id;
+    this.input.type = 'text';
+    this.input.placeholder = placeholder;
+    this.input.spellcheck = false;
+    this.input.setAttribute('aria-label', placeholder);
+    this.element = el('label', 'field', this.input, ...toggles);
+  }
+
+  /** Shows what the app holds, unless the user is typing in it. */
+  show(value: string): void {
+    if (document.activeElement !== this.input && this.input.value !== value) {
+      this.input.value = value;
+    }
+  }
+}
+
+/** One field of the quick filter, and whether it matches case. */
+class QuickField extends Field {
+  readonly #case: HTMLButtonElement;
+  #ignoreCase = true;
+
+  constructor(id: string, name: string, changed: (now: boolean) => void) {
+    const matchCase = toggle('Aa', 'Match case', () => {
+      this.#ignoreCase = !this.#ignoreCase;
+      setOn(this.#case, !this.#ignoreCase);
+      changed(true);
+    });
+    super(id, name, matchCase);
+    this.#case = matchCase;
+    this.input.addEventListener('input', () => changed(false));
+    this.input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        changed(true);
+      }
+    });
+  }
+
+  get match(): view.MatchT|null {
+    return this.input.value === '' ?
+        null :
+        new view.MatchT(this.input.value, this.#ignoreCase);
+  }
+
+  showMatch(match: view.Match|null): void {
+    this.show(match?.pattern() ?? '');
+    if (document.activeElement !== this.input) {
+      this.#ignoreCase = match?.ignoreCase() ?? true;
+      setOn(this.#case, !this.#ignoreCase);
+    }
+  }
+}
+
+export interface ToolbarActions {
+  send(intent: Intent): void;
+  togglePane(): void;
+}
+
+export class Toolbar {
+  readonly element: HTMLElement;
+  /** Where a tab of files has Open, and a tab of a stream its controls. */
+  readonly source: HTMLElement;
+  readonly #actions: ToolbarActions;
+  readonly #levels: HTMLButtonElement[];
+  readonly #quick: QuickField[];
+  readonly #quickClear: HTMLButtonElement;
+  readonly #search: Field;
+  readonly #searchCase: HTMLButtonElement;
+  readonly #searchRegex: HTMLButtonElement;
+  readonly #follow: HTMLButtonElement;
+  readonly #pane: HTMLButtonElement;
+  #quickTimer: ReturnType<typeof setTimeout>|undefined;
+  #searchIgnoreCase = true;
+  #regex = false;
+
+  constructor(actions: ToolbarActions) {
+    this.#actions = actions;
+    const send = actions.send;
+    this.source = el('div', 'group');
+
+    this.#levels = CHOSEN_LEVELS.map((level) => {
+      const letter = LEVEL_LETTERS[level]!;
+      const mark = level === 4 ? ' m2' : level >= 5 && level <= 6 ? ' m0' : '';
+      const element =
+          toggle(letter, `Show level ${letter}`,
+                 () => send(new view.LevelToggleT(level)));
+      element.className = `toggle level${mark}`;
+      return element;
+    });
+
+    const quickChanged = (now: boolean) => this.#quickChanged(now);
+    this.#quick = [
+      new QuickField('quick-pid', 'PID', quickChanged),
+      new QuickField('quick-tid', 'TID', quickChanged),
+      new QuickField('quick-tag', 'Tag', quickChanged),
+      new QuickField('quick-message', 'Message', quickChanged),
+    ];
+    this.#quick[0]!.element.classList.add('narrow');
+    this.#quick[1]!.element.classList.add('narrow');
+    this.#quick[3]!.element.classList.add('grow');
+    this.#quickClear = button(
+        {icon: 'clear-all', title: 'Clear the quick filter',
+         className: 'icon'},
+        () => {
+          for (const field of this.#quick) {
+            field.input.value = '';
+          }
+          clearTimeout(this.#quickTimer);
+          send(new view.QuickClearT());
+        });
+
+    this.#searchCase = toggle('Aa', 'Match case', () => {
+      this.#searchIgnoreCase = !this.#searchIgnoreCase;
+      this.#searchEdited();
+    });
+    this.#searchRegex = toggle('.*', 'Regular expression', () => {
+      send(new view.SearchRegexT(!this.#regex));
+    });
+    this.#search = new Field(
+        'search', 'Search the whole line', icon('search'), this.#searchCase,
+        this.#searchRegex);
+    this.#search.element.classList.add('search');
+    this.#search.input.addEventListener('input', () => this.#searchEdited());
+    this.#search.input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        send(new view.SearchT());
+      } else if (event.key === 'Escape' && this.#search.input.value !== '') {
+        event.stopPropagation();
+        this.#search.input.value = '';
+        send(new view.SearchClearT());
+      }
+    });
+
+    this.#follow = button(
+        {icon: 'fold-down', title: 'Follow the newest line', className: 'icon'},
+        () => send(new view.TableToEndT(view.PanelId.Log, true)));
+    this.#pane = button(
+        {icon: 'filter', title: 'Filters and bookmarks', className: 'icon'},
+        () => actions.togglePane());
+
+    this.element = el(
+        'div', 'toolbar', this.source, el('span', 'separator'),
+        el('div', 'levels', ...this.#levels),
+        ...this.#quick.map((field) => field.element),
+        this.#quickClear, el('span', 'separator'), this.#search.element,
+        this.#follow, this.#pane);
+  }
+
+  focusSearch(): void {
+    this.#search.input.focus();
+    this.#search.input.select();
+  }
+
+  render(
+      filters: view.FiltersSection|undefined,
+      search: view.SearchSection|undefined, log: view.LogSection|undefined,
+      paneShown: boolean): void {
+    const quick = filters?.quick() ?? null;
+    const levels = quick?.levels() ?? 0;
+    for (const [index, element] of this.#levels.entries()) {
+      setOn(element, (levels & (1 << CHOSEN_LEVELS[index]!)) !== 0);
+    }
+    this.#quick[0]!.showMatch(quick?.pid() ?? null);
+    this.#quick[1]!.showMatch(quick?.tid() ?? null);
+    this.#quick[2]!.showMatch(quick?.tag() ?? null);
+    this.#quick[3]!.showMatch(quick?.message() ?? null);
+    const rejected = filters?.quickRejected() ?? false;
+    for (const field of this.#quick) {
+      field.element.classList.toggle('invalid', rejected);
+    }
+    this.#quickClear.hidden = !(filters?.quickSet() ?? false) &&
+        this.#quick.every((field) => field.input.value === '');
+
+    this.#search.show(search?.pattern() ?? '');
+    if (document.activeElement !== this.#search.input) {
+      this.#searchIgnoreCase = search?.ignoreCase() ?? true;
+    }
+    this.#regex = search?.regex() ?? false;
+    setOn(this.#searchCase, !this.#searchIgnoreCase);
+    setOn(this.#searchRegex, this.#regex);
+    this.#search.element.classList.toggle(
+        'invalid', (search?.refusal() ?? null) !== null);
+
+    setOn(this.#follow, log?.rows()?.following() ?? false);
+    setOn(this.#pane, paneShown);
+  }
+
+  #quickChanged(now: boolean): void {
+    const [pid, tid, tag, message] = this.#quick.map((field) => field.match);
+    this.#actions.send(new view.QuickEditT(pid, tid, tag, message));
+    clearTimeout(this.#quickTimer);
+    if (now) {
+      this.#actions.send(new view.QuickApplyT());
+    } else {
+      this.#quickTimer = setTimeout(
+          () => this.#actions.send(new view.QuickApplyT()), QUICK_PAUSE_MS);
+    }
+  }
+
+  #searchEdited(): void {
+    this.#actions.send(new view.SearchEditT(
+        this.#search.input.value, this.#searchIgnoreCase));
+  }
+}

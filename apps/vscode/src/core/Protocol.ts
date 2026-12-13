@@ -42,10 +42,10 @@ export type FromView =
  */
 export type TabCommand =
     | {kind: 'openPaths'; paths: string[]; arrange: boolean}
-    | {kind: 'removeFile'; index: number}
+    | {kind: 'closeFiles'}
     | {kind: 'arrangeFiles'}
     | {kind: 'focusSearch'}
-    | {kind: 'copy'; panel: Panel}
+    | {kind: 'copy'; panel?: Panel}  // none: the table that has the focus
     | {kind: 'bookmarkRow'; panel: Panel; row: number}
     | {kind: 'chooseDevice'}
     | {kind: 'streamStop'}

@@ -34,8 +34,3 @@ export function button(
   element.addEventListener('click', onClick);
   return element;
 }
-
-/** A whole number with separators, as the desktop app writes them. */
-export function count(value: bigint|number): string {
-  return value.toLocaleString('en-US');
-}
