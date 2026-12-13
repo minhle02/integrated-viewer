@@ -6,6 +6,7 @@
 import {type Intent, view} from 'ivlogcat/web';
 
 import {cellParts} from './core/CellText.js';
+import {dragRows, outside} from './core/DragScroll.js';
 import {rowSlots} from './core/RowSlots.js';
 import {el} from './Dom.js';
 
@@ -62,6 +63,9 @@ export class RowTable {
   #wheel = 0;
   #wheelQueued = false;
   #pressed: bigint|undefined;
+  /** While a drag is out of the rows: where the pointer is, and since when. */
+  #dragY: number|undefined;
+  #dragFrameAt: number|undefined;
   #thumbGrab: number|undefined;
 
   constructor(options: RowTableOptions) {
@@ -85,9 +89,12 @@ export class RowTable {
     this.element.addEventListener('keydown', (e) => this.#onKey(e));
     this.#body.addEventListener('pointerdown', (e) => this.#onPress(e));
     this.#body.addEventListener('pointermove', (e) => this.#onDrag(e));
-    this.#body.addEventListener('pointerup', () => {
+    const release = () => {
       this.#pressed = undefined;
-    });
+      this.#dragY = undefined;
+    };
+    this.#body.addEventListener('pointerup', release);
+    this.#body.addEventListener('pointercancel', release);
     this.#body.addEventListener('contextmenu', (e) => this.#onMenu(e));
     this.#track.addEventListener('pointerdown', (e) => this.#onThumbPress(e));
     this.#track.addEventListener('pointermove', (e) => this.#onThumbDrag(e));
@@ -195,13 +202,19 @@ export class RowTable {
             column.right ? ' right' : ''}`)));
   }
 
-  /** The row under a point of the body, or none past the last. */
-  #rowAt(clientY: number): bigint|undefined {
+  /**
+   * The row under a point of the body, or none past the last. With `clamp`, a
+   * point above or below the rows is taken as the first or last row shown.
+   */
+  #rowAt(clientY: number, clamp = false): bigint|undefined {
     const rows = this.#rows;
     if (!rows || this.#rowHeight === 0) {
       return undefined;
     }
-    const y = clientY - this.#body.getBoundingClientRect().top;
+    const box = this.#body.getBoundingClientRect();
+    const y = clamp ?
+        Math.min(Math.max(clientY - box.top, 0), Math.max(0, box.height - 1)) :
+        clientY - box.top;
     const index = Math.floor(y / this.#rowHeight + rows.topOffset());
     const row = rows.topRow() + BigInt(Math.max(0, index));
     return row < rows.rowCount() ? row : undefined;
@@ -273,11 +286,44 @@ export class RowTable {
     if (this.#pressed === undefined) {
       return;
     }
-    const row = this.#rowAt(event.clientY);
+    this.#dragY = event.clientY;
+    this.#dragTo(event.clientY);
+    const box = this.#body.getBoundingClientRect();
+    if (outside(event.clientY, box.top, box.bottom) !== 0 &&
+        this.#dragFrameAt === undefined) {
+      this.#dragFrameAt = performance.now();
+      requestAnimationFrame((now) => this.#dragFrame(now));
+    }
+  }
+
+  /** The selection's end to the row by the pointer, the edge's if out. */
+  #dragTo(clientY: number): void {
+    const row = this.#rowAt(clientY, true);
     if (row !== undefined && row !== this.#pressed) {
       this.#pressed = row;
       this.#options.send(new view.RowDraggedT(this.#options.panel, row));
     }
+  }
+
+  /** A frame of a drag out of the rows: scrolls toward the pointer. */
+  #dragFrame(now: number): void {
+    const y = this.#dragY;
+    const box = this.#body.getBoundingClientRect();
+    const out = y === undefined || this.#pressed === undefined ?
+        0 :
+        outside(y, box.top, box.bottom);
+    if (out === 0) {
+      this.#dragFrameAt = undefined;
+      return;
+    }
+    const seconds = (now - (this.#dragFrameAt ?? now)) / 1000;
+    this.#dragFrameAt = now;
+    const rows = dragRows(out, seconds, this.#fit);
+    if (rows !== 0) {
+      this.#options.send(new view.TableScrolledT(this.#options.panel, rows));
+    }
+    this.#dragTo(y!);
+    requestAnimationFrame((next) => this.#dragFrame(next));
   }
 
   #onMenu(event: MouseEvent): void {

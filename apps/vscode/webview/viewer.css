@@ -89,6 +89,12 @@ body {
   min-height: 0;
 }
 
+/* The third row also while the refusal above it is hidden, which takes no
+   row: in the second, sized to what it holds, the table had no height. */
+.results > .table {
+  grid-row: 3;
+}
+
 .caption {
   height: 26px;
   display: flex;
