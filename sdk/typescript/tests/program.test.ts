@@ -135,6 +135,20 @@ test('a program that ends by itself says so, with its words', {skip},
        assert.match(why, /unknown option --not-an-option/);
      });
 
+test('the threads are passed on', {skip}, async () => {
+  const refused = Program.start({program: ENGINE, threads: 0});
+  const why =
+      await new Promise<string>((resolve) => refused.onClose(resolve));
+  assert.match(why, /--threads is a number from 1 to 256/);
+
+  const ends: string[] = [];
+  const program = Program.start({program: ENGINE, threads: 2});
+  program.onClose((why) => ends.push(why));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  await program.close();
+  assert.deepEqual(ends, []);
+});
+
 test('a program that cannot run says so', async () => {
   const program = Program.start({program: '/nowhere/iv_engine'});
   const why =

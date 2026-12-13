@@ -19,6 +19,11 @@ export interface ProgramOptions {
   /** The most chatty that is logged. */
   logLevel?: LogLevel;
   /**
+   * Threads that read and parse, from 1 to 256. Without it, the program's
+   * default.
+   */
+  threads?: number;
+  /**
    * The path of iv_engine, or the words that start it. Without it: the variable
    * IV_ENGINE_PROGRAM, else the program in the package.
    */
@@ -52,6 +57,9 @@ export class Program {
   static start(options: ProgramOptions = {}): Program {
     const [command, ...words] = findProgram(options.program);
     words.push('--open-paths', '--log-level', options.logLevel ?? 'warning');
+    if (options.threads !== undefined) {
+      words.push('--threads', String(options.threads));
+    }
     if (options.cacheFolder !== undefined) {
       words.push('--cache-folder', options.cacheFolder);
     }

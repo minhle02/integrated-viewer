@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Log Viewer extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/apps/vscode"
+      ],
+      "env": {
+        "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/macos-release/apps/engine/iv_engine"
+      },
+      "outFiles": [
+        "${workspaceFolder}/apps/vscode/dist/**/*.cjs"
+      ],
+      "preLaunchTask": "Build the Log Viewer extension"
+    }
+  ]
+}

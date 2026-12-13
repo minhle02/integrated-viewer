@@ -1,0 +1,4 @@
+# What the build makes
+out/
+bin/
+*.vsix

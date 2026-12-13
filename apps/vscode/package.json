@@ -1,0 +1,63 @@
+{
+  "name": "ivlogcat-vscode",
+  "displayName": "Log Viewer",
+  "description": "Views, filters and searches Android logcat files and device streams.",
+  "version": "0.1.0",
+  "publisher": "integratedviewer",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ivlogcat.openFiles",
+        "title": "Open Files…",
+        "category": "Log Viewer",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "ivlogcat.showTimings",
+        "title": "Show Scroll Timings",
+        "category": "Log Viewer"
+      }
+    ],
+    "configuration": {
+      "title": "Log Viewer",
+      "properties": {
+        "ivlogcat.threads": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "default": "auto",
+          "markdownDescription": "Threads that read and parse, for each tab. `auto`: between 2 and 6, by the number of cores."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p . --noEmit && tsc -p webview --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test out/tests/*.test.js"
+  },
+  "dependencies": {
+    "ivlogcat": "file:../../sdk/typescript"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/vscode": "1.90.0",
+    "@vscode/codicons": "0.0.36",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
+  }
+}
