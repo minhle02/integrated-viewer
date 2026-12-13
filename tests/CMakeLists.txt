@@ -183,6 +183,7 @@ if(NOT EMSCRIPTEN)
       host/HostEngineTest.cpp
       host/HostProgramTest.cpp
       host/LogWireTest.cpp
+      host/ProgressPacerTest.cpp
       host/ReadLoopTest.cpp
       host/VirtualFileSystemTest.cpp
       host/VirtualFileWireTest.cpp

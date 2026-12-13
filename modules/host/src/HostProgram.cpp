@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <stop_token>
 #include <string>
 #include <utility>
 #include <variant>
@@ -88,7 +89,11 @@ struct StreamsRefuser {
 HostProgram::HostProgram(ports::PipeIn& i_in, ports::PipeOut& i_out,
                          const HostPorts i_ports,
                          const HostSettings& i_settings)
-    : m_in(i_in), m_out(i_out), m_ports(i_ports), m_settings(i_settings) {}
+    : m_in(i_in),
+      m_out(i_out),
+      m_ports(i_ports),
+      m_settings(i_settings),
+      m_pacer(i_settings.progressInterval) {}
 
 int HostProgram::run() {
   const std::shared_ptr<base::LogHandler> before = base::LogHandler::get();
@@ -119,6 +124,8 @@ int HostProgram::run() {
     const std::scoped_lock lock(m_streamMutex);
     m_streams = std::move(streams);
   }
+  m_pacing =
+      std::jthread([this](const std::stop_token i_stop) { pace(i_stop); });
   {
     const std::scoped_lock lock(m_pumpMutex);
     m_engine = std::make_unique<HostEngine>(
@@ -151,6 +158,9 @@ int HostProgram::run() {
     engine = std::move(m_engine);
   }
   engine.reset();
+  // Progress that still waits is not sent: the program is ending.
+  m_pacing.request_stop();
+  m_pacing.join();
   // After the engine, which follows the files it writes. It waits for a log
   // that is still being opened, so no lock is held.
   std::unique_ptr<logcat::CaptureService> streams;
@@ -191,9 +201,45 @@ void HostProgram::pump() {
   if (!m_engine) {
     return;  // the program is ending
   }
+  std::vector<logcat::Event> sending =
+      m_pacer.take(m_engine->drainEvents(), ProgressPacer::Clock::now());
   for (std::vector<std::byte>& batch :
-       m_engine->drainFrames(m_settings.maxFrameBytes)) {
+       HostEngine::frames(std::move(sending), m_settings.maxFrameBytes)) {
     m_writer->send(FRAME_KIND_ENGINE_MESSAGE, std::move(batch));
+  }
+  setDue(m_pacer.due());
+}
+
+void HostProgram::setDue(
+    const std::optional<ProgressPacer::Clock::time_point> i_due) {
+  {
+    const std::scoped_lock lock(m_dueMutex);
+    if (m_due == i_due) {
+      return;
+    }
+    m_due = i_due;
+  }
+  m_dueChanged.notify_all();
+}
+
+void HostProgram::pace(const std::stop_token i_stop) {
+  std::unique_lock lock(m_dueMutex);
+  while (!i_stop.stop_requested()) {
+    if (!m_due) {
+      m_dueChanged.wait(lock, i_stop, [this] { return m_due.has_value(); });
+      continue;
+    }
+    const ProgressPacer::Clock::time_point due = *m_due;
+    const bool changed = m_dueChanged.wait_until(
+        lock, i_stop, due, [this, due] { return m_due != due; });
+    if (changed || i_stop.stop_requested()) {
+      continue;
+    }
+    m_due.reset();
+    // pump takes the pump's lock, then this one.
+    lock.unlock();
+    pump();
+    lock.lock();
   }
 }
 

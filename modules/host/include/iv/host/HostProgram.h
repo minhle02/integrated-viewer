@@ -6,11 +6,14 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stop_token>
+#include <thread>
 
 #include "iv/base/Log.h"
 #include "iv/host/Frame.h"
 #include "iv/host/FrameWriter.h"
 #include "iv/host/HostEngine.h"
+#include "iv/host/ProgressPacer.h"
 #include "iv/host/ReadLoop.h"
 #include "iv/host/VirtualFileSystem.h"
 #include "iv/logcat/capture/CaptureService.h"
@@ -30,6 +33,8 @@ struct HostSettings {
   std::optional<std::chrono::milliseconds> openTimeout;
   uint8_t logLevel = IV_LOG_LEVEL_WARNING;  // the most chatty that is sent
   uint32_t maxFrameBytes = MAX_FRAME_BYTES;
+  // The least time between two sends of progress alone: see ProgressPacer.
+  std::chrono::milliseconds progressInterval{200};
 };
 
 // The devices of this machine, and where the logs of their streams are
@@ -70,8 +75,13 @@ class HostProgram {
   void onFilesMessage(const Frame& i_frame);
   void onStreamMessage(const Frame& i_frame);
   void onEnd(const std::optional<base::Error>& i_why);
-  // Sends the waiting events of the engine, in the order they came.
+  // Sends the waiting events of the engine, in the order they came, but for
+  // progress that must wait: the pacing thread sends it when it is due.
   void pump();
+  // Tells the pacing thread when the waiting progress is due, if any is.
+  void setDue(std::optional<ProgressPacer::Clock::time_point> i_due);
+  // The pacing thread: pumps when the waiting progress is due.
+  void pace(std::stop_token i_stop);
   // The same for the news of the streams. Apart from pump, which takes the
   // engine's locks: the streams call the engine, and so may be the one that
   // wakes it.
@@ -90,8 +100,13 @@ class HostProgram {
 
   std::shared_ptr<FrameWriter> m_writer;
   std::unique_ptr<VirtualFileSystem> m_files;
-  std::mutex m_pumpMutex;  // also guards m_engine
+  std::mutex m_pumpMutex;  // also guards m_engine and m_pacer
   std::unique_ptr<HostEngine> m_engine;
+  ProgressPacer m_pacer;
+  std::mutex m_dueMutex;  // guards m_due
+  std::condition_variable_any m_dueChanged;
+  std::optional<ProgressPacer::Clock::time_point> m_due;
+  std::jthread m_pacing;
   std::mutex m_streamMutex;  // guards m_streams, and the order of its news
   std::unique_ptr<logcat::CaptureService> m_streams;  // if there are streams
   std::unique_ptr<ReadLoop> m_loop;

@@ -11,6 +11,7 @@
 
 #include "iv/host/VirtualFileSystem.h"
 #include "iv/logcat/api/Engine.h"
+#include "iv/logcat/api/Event.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/CacheStore.h"
@@ -62,6 +63,13 @@ class HostEngine {
   // events. An event that alone is too large is a RowsReady or a CopyReady, the
   // only ones that hold text: it goes without its rows, and an error is logged.
   std::vector<std::vector<std::byte>> drainFrames(uint32_t i_maxBytes);
+
+  // The waiting events, oldest first: drainFrames before they are made bytes.
+  std::vector<logcat::Event> drainEvents();
+
+  // Events as drainFrames makes them into batches.
+  static std::vector<std::vector<std::byte>> frames(
+      std::vector<logcat::Event> i_events, uint32_t i_maxBytes);
 
  private:
   // The host's files, as this engine sees them: the HOST volume, whose paths

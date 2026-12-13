@@ -10,6 +10,7 @@ iv_add_module(iv_host
     src/HostEngine.cpp
     src/HostProgram.cpp
     src/LogWire.cpp
+    src/ProgressPacer.cpp
     src/ReadLoop.cpp
     src/RootedCacheStore.cpp
     src/VirtualFileSystem.cpp

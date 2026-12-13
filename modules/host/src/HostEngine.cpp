@@ -126,10 +126,18 @@ std::optional<std::vector<std::byte>> HostEngine::post(
 
 std::vector<std::vector<std::byte>> HostEngine::drainFrames(
     const uint32_t i_maxBytes) {
-  std::vector<logcat::Event> events = m_engine->drain();
+  return frames(drainEvents(), i_maxBytes);
+}
+
+std::vector<logcat::Event> HostEngine::drainEvents() {
+  return m_engine->drain();
+}
+
+std::vector<std::vector<std::byte>> HostEngine::frames(
+    std::vector<logcat::Event> i_events, const uint32_t i_maxBytes) {
   std::vector<std::vector<std::byte>> batches;
-  if (!events.empty()) {
-    fit(events, i_maxBytes, batches);
+  if (!i_events.empty()) {
+    fit(i_events, i_maxBytes, batches);
   }
   return batches;
 }

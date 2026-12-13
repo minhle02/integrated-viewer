@@ -527,6 +527,28 @@ the waiting events as one or more encoded batches:
 `HostEngine::drain` (one batch of any size) was removed in 6c: `drainFrames` is the one way out. The limit a program
 uses is `MAX_FRAME_BYTES`; a test makes it small.
 
+**Progress is paced** (added in step 8, for the VSCode extension). The engine
+says how far a load or a panel has got after every block: with 16 logs of
+100 MB, about 800 times in one pass of a filter. The engine's outbox keeps only
+the newest of each, but the program drained it as soon as it woke, so each one
+went as a frame. In VSCode each frame is a `postMessage` and a turn of the app
+in WASM, and the page froze for up to 1.5 s.
+
+`ProgressPacer` sits between `HostEngine::drainEvents` and
+`HostEngine::frames`, in `HostProgram::pump`:
+
+- `LoadProgress`, and `PanelProgress` of each panel, wait; the newest of each
+  kind replaces the older, as in the outbox.
+- Any other event (rows, an error, the end of a load or a panel) goes at once,
+  after the progress that waits, in order. A scroll is not slowed.
+- Progress alone goes at once if none went for `progressInterval`
+  (`HostSettings`, 200 ms), else when it has: a thread of the program wakes then
+  and pumps.
+- Progress that waits when the program ends is not sent.
+
+With the 16 logs, a filter now gives about 5 frames where it gave about 3,300
+in 4 s.
+
 The 10,000-rows constant that two places repeat (`RequestCheck.cpp`,
 `SelectedLines.h`) is not touched by this step.
 
