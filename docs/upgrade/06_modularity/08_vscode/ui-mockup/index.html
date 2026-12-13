@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VSCode log viewer mockup</title>
+<meta name="claude:search" content="A mockup of a VSCode extension that views Android logcat files: an activity bar icon, a sidebar tree of open viewer tabs and their files, and an editor tab with a log table, filters, bookmarks, search results, line detail and a status line. Clicking the tree switches tabs, and other panels show the empty sidebar, the device picker and the Explorer menu. It looks like VSCode's Dark Modern and Light Modern themes.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.36/dist/codicon.css">
+<style>
+/* Every color below stands for the --vscode-* variable of the same name: the
+   webview reads those, so it follows whatever theme the user has. The values
+   are those of Dark Modern and Light Modern. */
+:root{color-scheme:light dark;
+  --editor-background:light-dark(#ffffff,#1f1f1f);
+  --sideBar-background:light-dark(#f8f8f8,#181818);
+  --activityBar-background:light-dark(#f8f8f8,#181818);
+  --activityBar-activeBorder:light-dark(#005fb8,#0078d4);
+  --activityBar-inactiveForeground:light-dark(#868686,#868686);
+  --tab-inactiveBackground:light-dark(#f8f8f8,#181818);
+  --panel-border:light-dark(#e5e5e5,#2b2b2b);
+  --foreground:light-dark(#3b3b3b,#cccccc);
+  --descriptionForeground:light-dark(#717171,#9d9d9d);
+  --disabledForeground:light-dark(#a0a0a0,#6b6b6b);
+  --focusBorder:light-dark(#005fb8,#0078d4);
+  --input-background:light-dark(#ffffff,#313131);
+  --input-border:light-dark(#cecece,#3c3c3c);
+  --button-background:light-dark(#005fb8,#0078d4);
+  --button-foreground:#ffffff;
+  --button-secondaryBackground:light-dark(#e5e5e5,#313131);
+  --list-hoverBackground:light-dark(#f2f2f2,#2a2d2e);
+  --list-activeSelectionBackground:light-dark(#e4e6f1,#04395e);
+  --list-inactiveSelectionBackground:light-dark(#e4e6f1,#37373d);
+  --editor-findMatchHighlightBackground:light-dark(#ea5c0055,#ea5c0055);
+  --statusBar-background:light-dark(#f8f8f8,#181818);
+  --menu-background:light-dark(#ffffff,#1f1f1f);
+  --widget-shadow:light-dark(#00000029,#0000005c);
+  --charts-red:light-dark(#e51400,#f14c4c);
+  --charts-orange:light-dark(#d18616,#d18616);
+  --charts-yellow:light-dark(#bf8803,#cca700);
+  --charts-green:light-dark(#388a34,#89d185);
+  --charts-blue:light-dark(#1a85ff,#3794ff);
+  --charts-purple:light-dark(#652d90,#b180d7);
+  --terminal-ansiCyan:light-dark(#0598bc,#11a8cd);
+  --terminal-ansiMagenta:light-dark(#bc05bc,#bc3fbc);
+  --mono:Menlo,Consolas,"DejaVu Sans Mono",monospace;
+  --page:light-dark(#ececec,#0f0f0f);
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--foreground);font:13px/1.45 -apple-system,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:24px max(16px,3vw) 48px}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:600}
+h2{font-size:18px;margin:36px 0 6px;font-weight:600}
+p{max-width:72ch;font-size:15px;margin:0 0 14px;color:var(--descriptionForeground)}
+.scroll{overflow-x:auto;padding-bottom:6px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--focusBorder);outline-offset:-1px}
+.codicon{font-size:16px;vertical-align:middle}
+
+/* The window. */
+.win{width:1180px;height:720px;display:grid;grid-template-columns:48px 250px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 22px;border:1px solid var(--panel-border);background:var(--editor-background);box-shadow:0 8px 30px var(--widget-shadow)}
+.act{grid-row:1;background:var(--activityBar-background);border-right:1px solid var(--panel-border);display:flex;flex-direction:column;align-items:center;padding-top:4px}
+.act span{width:48px;height:48px;display:grid;place-items:center;color:var(--activityBar-inactiveForeground)}
+.act span .codicon{font-size:24px}
+.act span.on{color:var(--foreground);box-shadow:inset 2px 0 var(--activityBar-activeBorder)}
+.side{background:var(--sideBar-background);border-right:1px solid var(--panel-border);display:flex;flex-direction:column}
+.side header{height:35px;display:flex;align-items:center;padding:0 8px 0 20px;font-size:11px;font-weight:600;letter-spacing:.02em}
+.side header b{flex:1;font-weight:600}
+.side header button,.row-actions button{width:22px;height:22px;display:grid;place-items:center;border-radius:4px;color:var(--foreground)}
+.side header button:hover,.row-actions button:hover{background:var(--list-hoverBackground)}
+.tree{flex:1;overflow:auto}
+.ti{height:22px;display:flex;align-items:center;gap:4px;padding-right:6px;cursor:pointer;white-space:nowrap}
+.ti:hover{background:var(--list-hoverBackground)}
+.ti.on{background:var(--list-inactiveSelectionBackground)}
+.ti .name{overflow:hidden;text-overflow:ellipsis}
+.ti .desc{color:var(--descriptionForeground);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.ti .row-actions{margin-left:auto;display:none}
+.ti:hover .row-actions{display:flex}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--charts-red);flex:none}
+.status{grid-column:1/-1;background:var(--statusBar-background);border-top:1px solid var(--panel-border);display:flex;align-items:center;gap:14px;padding:0 10px;font-size:12px;color:var(--descriptionForeground)}
+.status .rec{color:var(--foreground);display:flex;gap:5px;align-items:center}
+
+/* The editor: tabs, then the webview. */
+.ed{display:grid;grid-template-rows:35px minmax(0,1fr)}
+.tabs{display:flex;background:var(--tab-inactiveBackground);border-bottom:1px solid var(--panel-border)}
+.tab{display:flex;align-items:center;gap:6px;padding:0 10px 0 12px;border-right:1px solid var(--panel-border);color:var(--descriptionForeground);white-space:nowrap}
+.tab.on{background:var(--editor-background);color:var(--foreground);box-shadow:inset 0 1px var(--focusBorder);margin-bottom:-1px}
+.tab .codicon-close{font-size:14px;opacity:.7}
+.wv{display:grid;grid-template-rows:auto minmax(0,1fr) 6px 190px 22px;min-height:0}
+
+/* Webview: toolbar. */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--panel-border)}
+.btn{height:24px;padding:0 9px;border-radius:2px;background:var(--button-background);color:var(--button-foreground);display:inline-flex;align-items:center;gap:4px}
+.btn.sec{background:var(--button-secondaryBackground);color:var(--foreground)}
+.icon{width:24px;height:24px;display:inline-grid;place-items:center;border-radius:4px}
+.icon:hover,.icon.on{background:var(--list-hoverBackground)}
+.icon.on{outline:1px solid var(--input-border)}
+.sep{width:1px;height:18px;background:var(--panel-border);margin:0 2px}
+.lv{display:flex;border:1px solid var(--input-border);border-radius:2px;overflow:hidden}
+.lv button{width:22px;height:22px;font-family:var(--mono);font-size:12px;color:var(--disabledForeground)}
+.lv button.on{color:var(--foreground);background:var(--list-hoverBackground)}
+.field{height:24px;display:flex;align-items:center;gap:4px;background:var(--input-background);border:1px solid var(--input-border);border-radius:2px;padding:0 6px;color:var(--descriptionForeground)}
+.field input{all:unset;width:100%;color:var(--foreground);font-size:13px}
+.field .opt{font-size:12px;padding:0 3px;border-radius:3px}
+.field .opt.on{background:var(--list-activeSelectionBackground);color:var(--foreground)}
+.grow{flex:1}
+
+/* Webview: log and the side pane. */
+.mid{display:grid;grid-template-columns:minmax(0,1fr) 260px;min-height:0}
+.mid.nopane{grid-template-columns:minmax(0,1fr) 0}
+.log{position:relative;overflow:hidden;font-family:var(--mono);font-size:12px}
+.hd,.lr{display:grid;grid-template-columns:52px 96px 52px 52px 22px 140px minmax(0,1fr);gap:0 10px;padding:0 18px 0 8px;height:20px;align-items:center;white-space:nowrap}
+.hd{position:sticky;top:0;background:var(--editor-background);border-bottom:1px solid var(--panel-border);color:var(--descriptionForeground);font-family:-apple-system,"Segoe UI",sans-serif;font-size:12px}
+.lr span{overflow:hidden;text-overflow:ellipsis}
+.lr .ln{color:var(--disabledForeground);text-align:right}
+.lr .sub{color:var(--descriptionForeground)}
+.lr.dim span{color:var(--disabledForeground)}
+.lr.sel{background:var(--list-activeSelectionBackground)}
+.lr mark{background:var(--editor-findMatchHighlightBackground);color:inherit}
+.lr.bm .ln{color:var(--charts-blue)}
+.m0{color:var(--charts-red)}.m1{color:var(--charts-orange)}.m2{color:var(--charts-yellow)}
+.m4{color:var(--charts-green)}.m5{color:var(--terminal-ansiCyan)}.m6{color:var(--charts-blue)}.m7{color:var(--charts-purple)}.m8{color:var(--terminal-ansiMagenta)}
+.whole span{color:inherit}
+.sb{position:absolute;top:21px;right:0;bottom:0;width:12px;border-left:1px solid var(--panel-border)}
+.sb i{position:absolute;left:2px;right:2px;top:46%;height:30px;background:var(--descriptionForeground);opacity:.35;border-radius:0}
+.pane{border-left:1px solid var(--panel-border);display:flex;flex-direction:column;overflow:hidden}
+.ptabs{display:flex;gap:14px;padding:0 10px;height:30px;align-items:center;border-bottom:1px solid var(--panel-border);font-size:11px;font-weight:600;letter-spacing:.02em}
+.ptabs button{height:30px;color:var(--descriptionForeground)}
+.ptabs button.on{color:var(--foreground);box-shadow:inset 0 -1px var(--focusBorder)}
+.plist{flex:1;overflow:auto;padding:4px 0}
+.fi{display:flex;align-items:center;gap:6px;height:24px;padding:0 10px;white-space:nowrap}
+.fi:hover{background:var(--list-hoverBackground)}
+.fi input{margin:0;accent-color:var(--button-background)}
+.fi .sw{width:10px;height:10px;border-radius:2px;flex:none;background:currentColor}
+.fi .k{font-size:11px;color:var(--descriptionForeground);margin-left:auto;font-family:var(--mono)}
+.fi .t{overflow:hidden;text-overflow:ellipsis}
+.pfoot{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--panel-border)}
+
+/* Webview: search results and the selected line. */
+.split{border-top:1px solid var(--panel-border);cursor:row-resize}
+.bot{display:grid;grid-template-columns:minmax(0,1fr) 330px;min-height:0;border-top:1px solid var(--panel-border)}
+.res{display:flex;flex-direction:column;min-height:0;overflow:hidden;font-family:var(--mono);font-size:12px}
+.res .cap,.det .cap{font-family:-apple-system,"Segoe UI",sans-serif;height:26px;display:flex;align-items:center;gap:8px;padding:0 8px;font-size:11px;font-weight:600;letter-spacing:.02em;border-bottom:1px solid var(--panel-border)}
+.cap .n{font-weight:400;color:var(--descriptionForeground);letter-spacing:0}
+.det{border-left:1px solid var(--panel-border);overflow:auto}
+.det dl{margin:0;padding:6px 10px;display:grid;grid-template-columns:62px minmax(0,1fr);gap:3px 8px;font-size:12px}
+.det dt{color:var(--descriptionForeground)}
+.det dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.wst{display:flex;align-items:center;gap:16px;padding:0 8px;font-size:12px;color:var(--descriptionForeground);border-top:1px solid var(--panel-border)}
+.wst .r{margin-left:auto}
+.meter{width:90px;height:4px;background:var(--panel-border)}
+.meter i{display:block;height:100%;width:100%;background:var(--focusBorder)}
+
+/* Smaller frames under the window. */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:20px;margin-top:10px}
+.card h3{font-size:14px;margin:0 0 4px}
+.card p{font-size:13px;margin:0 0 10px}
+.frame{border:1px solid var(--panel-border);background:var(--sideBar-background);box-shadow:0 4px 16px var(--widget-shadow);min-height:220px;position:relative;overflow:hidden}
+.welcome{padding:10px 20px;display:flex;flex-direction:column;gap:8px}
+.welcome p{font-size:13px;color:var(--foreground);margin:6px 0}
+.welcome .btn{justify-content:center;height:28px}
+.welcome a{color:var(--charts-blue)}
+.qp{position:absolute;left:50%;top:10px;width:88%;transform:translateX(-50%);background:var(--menu-background);border:1px solid var(--panel-border);box-shadow:0 4px 16px var(--widget-shadow);border-radius:6px;padding:6px}
+.qp .field{height:26px;margin-bottom:4px}
+.qi{height:24px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:3px}
+.qi.on{background:var(--list-activeSelectionBackground)}
+.qi .desc{color:var(--descriptionForeground);font-size:12px;margin-left:auto}
+.menu{position:absolute;left:120px;top:58px;width:220px;background:var(--menu-background);border:1px solid var(--panel-border);box-shadow:0 4px 16px var(--widget-shadow);border-radius:6px;padding:4px}
+.menu div{height:24px;display:flex;align-items:center;padding:0 10px;border-radius:3px}
+.menu div.on{background:var(--button-background);color:var(--button-foreground)}
+.menu hr{border:0;border-top:1px solid var(--panel-border);margin:4px 0}
+.small{font-size:12px;color:var(--descriptionForeground);margin-top:16px}
+@media (prefers-reduced-motion:no-preference){.dot.live{animation:p 1.4s ease-in-out infinite}@keyframes p{50%{opacity:.35}}}
+</style>
+</head>
+<body>
+<main>
+<h1>Log viewer in VSCode</h1>
+<p>Phase 6, step 8. The sidebar takes you to a tab; the work happens in the tab. Click a viewer or a file in the tree to switch tabs,
+the filter icon in the toolbar to hide the side pane, and a log line to see it in full.</p>
+
+<div class="scroll">
+<div class="win" id="win">
+  <nav class="act" aria-label="Activity bar">
+    <span><i class="codicon codicon-files"></i></span>
+    <span><i class="codicon codicon-search"></i></span>
+    <span><i class="codicon codicon-source-control"></i></span>
+    <span class="on" title="Log Viewer"><i class="codicon codicon-output"></i></span>
+    <span><i class="codicon codicon-extensions"></i></span>
+  </nav>
+
+  <aside class="side">
+    <header><b>LOG VIEWER</b>
+      <button title="Open Files…"><i class="codicon codicon-new-file"></i></button>
+      <button title="Open Folder…"><i class="codicon codicon-folder-opened"></i></button>
+      <button title="Stream from Device…"><i class="codicon codicon-device-mobile"></i></button>
+    </header>
+    <div class="tree" id="tree" role="tree"></div>
+  </aside>
+
+  <section class="ed">
+    <div class="tabs" id="tabs"></div>
+    <div class="wv">
+      <div class="bar" id="bar"></div>
+      <div class="mid" id="mid">
+        <div class="log" id="log"></div>
+        <div class="pane">
+          <div class="ptabs"><button class="on" id="pt-f">FILTERS</button><button id="pt-b">BOOKMARKS</button></div>
+          <div class="plist" id="plist"></div>
+          <div class="pfoot" id="pfoot"></div>
+        </div>
+      </div>
+      <div class="split" title="Drag to resize"></div>
+      <div class="bot">
+        <div class="res">
+          <div class="cap">SEARCH RESULTS <span class="n" id="rn"></span></div>
+          <div id="res"></div>
+        </div>
+        <div class="det">
+          <div class="cap">LINE <span class="n" id="dn"></span></div>
+          <dl id="det"></dl>
+        </div>
+      </div>
+      <div class="wst" id="wst"></div>
+    </div>
+  </section>
+
+  <footer class="status" id="vsst"></footer>
+</div>
+</div>
+<p class="small">Sample log lines, made up for the mockup.</p>
+
+<h2>Around the tab</h2>
+<div class="cards">
+  <div class="card">
+    <h3>Nothing open yet</h3>
+    <p>Clicking the icon opens no tab. The sidebar offers the three ways in.</p>
+    <div class="frame"><div class="side" style="border:0">
+      <header><b>LOG VIEWER</b></header>
+      <div class="welcome">
+        <p>Open log files to view, filter and search them.</p>
+        <button class="btn"><i class="codicon codicon-new-file"></i> Open Files…</button>
+        <button class="btn sec"><i class="codicon codicon-folder-opened"></i> Open Folder…</button>
+        <button class="btn sec"><i class="codicon codicon-device-mobile"></i> Stream from Device…</button>
+        <p>Or select files in the Explorer and choose <a>Open in Log Viewer</a>.</p>
+      </div>
+    </div></div>
+  </div>
+  <div class="card">
+    <h3>Choosing a device</h3>
+    <p>VSCode's own quick pick, filled from the stream section of the new tab.</p>
+    <div class="frame" style="background:var(--editor-background)">
+      <div class="qp">
+        <div class="field"><input value="" placeholder="Choose a device to stream from" aria-label="Device"></div>
+        <div class="qi on"><i class="codicon codicon-device-mobile"></i>Pixel 7 <span class="desc">28181FDH2005XY · ready</span></div>
+        <div class="qi"><i class="codicon codicon-device-mobile"></i>emulator-5554 <span class="desc">ready</span></div>
+        <div class="qi" style="color:var(--disabledForeground)"><i class="codicon codicon-warning"></i>R58N91 <span class="desc">unauthorized</span></div>
+        <div class="qi"><i class="codicon codicon-refresh"></i>Look again</div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>From VSCode's Explorer</h3>
+    <p>The files selected open together in one new tab, in name order.</p>
+    <div class="frame">
+      <div class="tree" style="padding-top:8px">
+        <div class="ti" style="padding-left:12px"><i class="codicon codicon-chevron-down"></i>logs</div>
+        <div class="ti on" style="padding-left:30px"><i class="codicon codicon-file"></i>bugreport_part1.log</div>
+        <div class="ti on" style="padding-left:30px"><i class="codicon codicon-file"></i>bugreport_part2.log</div>
+        <div class="ti on" style="padding-left:30px"><i class="codicon codicon-file"></i>bugreport_part3.log</div>
+        <div class="ti" style="padding-left:30px"><i class="codicon codicon-file"></i>notes.md</div>
+      </div>
+      <div class="menu">
+        <div class="on">Open in Log Viewer</div>
+        <div>Open With…</div>
+        <hr>
+        <div>Copy Path</div>
+        <div>Reveal in Finder</div>
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tabs=[
+  {id:'br',label:'bugreport',icon:'output',files:['bugreport_part1.log','bugreport_part2.log','bugreport_part3.log'],lines:'1,284,512',stream:false},
+  {id:'px',label:'Pixel 7',icon:'device-mobile',files:['capture-2026-12-13-1042.log'],lines:'48,310',stream:true}
+];
+const rows=[
+  [1204381,'10:42:07.114','1873','1873','I','ActivityManager','Start proc 21544:com.example.app/u0a231 for top-activity',null],
+  [1204382,'10:42:07.130','21544','21544','D','AppStartup','attachBaseContext took 4 ms',null,'dim'],
+  [1204383,'10:42:07.161','21544','21561','W','OkHttp','A connection to https://api.example.com was leaked. Did you forget to close a response body?',2],
+  [1204384,'10:42:07.205','21544','21544','I','Choreographer','Skipped 38 frames!  The application may be doing too much work on its main thread.',null],
+  [1204385,'10:42:07.219','21544','21573','D','SyncWorker','sync started, 14 items pending',null,'dim'],
+  [1204386,'10:42:07.402','21544','21573','E','SyncWorker','sync failed: java.net.SocketTimeoutException: timeout',0,'bm'],
+  [1204387,'10:42:07.403','21544','21573','E','SyncWorker','    at okhttp3.internal.http2.Http2Stream$StreamTimeout.newTimeoutException(Http2Stream.kt:675)',0],
+  [1204388,'10:42:07.403','21544','21573','E','SyncWorker','    at com.example.sync.SyncWorker.doWork(SyncWorker.kt:88)',0],
+  [1204389,'10:42:07.517','1873','2011','I','WindowManager','Changing focus from Window{splash} to Window{com.example.app/.MainActivity}',null],
+  [1204390,'10:42:07.533','21544','21544','I','MainActivity','onResume, restored 3 tabs',6,'whole'],
+  [1204391,'10:42:07.548','21544','21580','D','ImageLoader','cache hit: avatar_128.webp (12 KB)',null,'dim'],
+  [1204392,'10:42:07.610','21544','21573','W','SyncWorker','retry 1 of 5 in 2000 ms',2],
+  [1204393,'10:42:07.702','932','958','I','netd','DNS lookup api.example.com took 41 ms',null],
+  [1204394,'10:42:07.844','21544','21544','D','ViewRoot','draw took 21 ms',null,'dim'],
+  [1204395,'10:42:08.001','1873','1890','I','ActivityTaskManager','Displayed com.example.app/.MainActivity: +887ms',null],
+  [1204396,'10:42:09.612','21544','21573','I','SyncWorker','sync started, 14 items pending',null],
+  [1204397,'10:42:09.913','21544','21573','E','SyncWorker','sync failed: java.net.SocketTimeoutException: timeout',0],
+  [1204398,'10:42:09.915','21544','21573','W','SyncWorker','retry 2 of 5 in 4000 ms',2],
+  [1204399,'10:42:10.240','1873','2203','I','PowerManager','Screen dimming in 8000 ms',null,'dim'],
+  [1204400,'10:42:10.551','21544','21580','D','ImageLoader','cache miss: banner_hero.webp, fetching',null,'dim'],
+  [1204401,'10:42:11.006','21544','21544','I','Choreographer','Skipped 12 frames!  The application may be doing too much work on its main thread.',null],
+  [1204402,'10:42:13.920','21544','21573','I','SyncWorker','sync started, 14 items pending',null],
+  [1204403,'10:42:14.221','21544','21573','E','SyncWorker','sync failed: java.net.SocketTimeoutException: timeout',0],
+  [1204404,'10:42:14.223','21544','21573','W','SyncWorker','retry 3 of 5 in 8000 ms',2],
+  [1204405,'10:42:15.118','1873','1873','I','ActivityManager','Killing 20981:com.example.helper/u0a98 (adj 905): empty for 1801s',null],
+  [1204406,'10:42:15.300','21544','21544','D','AppStartup','idle handlers ran: 6',null,'dim'],
+  [1204407,'10:42:15.640','932','958','I','netd','DNS lookup api.example.com took 38 ms',null],
+  [1204408,'10:42:16.002','21544','21544','I','MainActivity','onPause',6,'whole']
+];
+const filters=[
+  {on:true,kind:'Color',name:'Sync errors',when:'tag:SyncWorker level:E',c:0},
+  {on:true,kind:'Color',name:'Retries',when:'msg:retry',c:2},
+  {on:true,kind:'Color',name:'Activity lifecycle',when:'msg:/onResume|onPause/',c:6},
+  {on:true,kind:'Exclude',name:'Binder noise',when:'tag:binder',c:null},
+  {on:false,kind:'Include',name:'Only the app',when:'pid:21544',c:null}
+];
+const marks=['','Bookmark: sync failed (1,204,386)','Bookmark: first frame (1,204,395)'];
+let cur='br',sel=1204386,pane='f',showPane=true;
+const search='timeout';
+const hl=t=>esc(t).split(search).join('<mark>'+search+'</mark>');
+
+function drawTree(){
+  document.getElementById('tree').innerHTML=tabs.map(t=>`
+    <div class="ti ${t.id===cur?'on':''}" data-tab="${t.id}" role="treeitem" tabindex="0" style="padding-left:8px">
+      <i class="codicon codicon-chevron-down"></i><i class="codicon codicon-${t.icon}"></i>
+      <span class="name">${esc(t.label)}</span>${t.stream?'<span class="dot live" title="Recording"></span>':''}
+      <span class="desc">${t.stream?'streaming':t.files.length+' files'}</span>
+      <span class="row-actions">${t.stream?'':'<button title="Add Files…"><i class="codicon codicon-add"></i></button>'}<button title="Close"><i class="codicon codicon-close"></i></button></span>
+    </div>`+t.files.map(f=>`
+    <div class="ti" data-tab="${t.id}" role="treeitem" tabindex="0" style="padding-left:44px">
+      <i class="codicon codicon-file"></i><span class="name">${esc(f)}</span>
+      <span class="row-actions">${t.stream?'<button title="Save Capture As…"><i class="codicon codicon-save"></i></button>':'<button title="Remove from Viewer"><i class="codicon codicon-remove"></i></button>'}</span>
+    </div>`).join('')).join('');
+}
+function drawTabs(){
+  document.getElementById('tabs').innerHTML=tabs.map(t=>`
+    <div class="tab ${t.id===cur?'on':''}" data-tab="${t.id}"><i class="codicon codicon-${t.icon}"></i>${esc(t.label)}${t.stream?' <span class="dot live"></span>':''}<i class="codicon codicon-close"></i></div>`).join('')+
+    `<div class="tab"><i class="codicon codicon-symbol-class"></i>SyncWorker.kt<i class="codicon codicon-close"></i></div>`;
+}
+function drawBar(){
+  const t=tabs.find(x=>x.id===cur);
+  const src=t.stream
+    ?`<button class="btn sec" title="Choose Device…"><i class="codicon codicon-device-mobile"></i>Pixel 7</button>
+      <button class="icon" title="Pause"><i class="codicon codicon-debug-pause"></i></button>
+      <button class="icon" title="Stop"><i class="codicon codicon-debug-stop"></i></button>
+      <button class="icon" title="Save Capture As…"><i class="codicon codicon-save"></i></button>`
+    :`<button class="btn" title="Open Files…"><i class="codicon codicon-new-file"></i>Open</button>`;
+  document.getElementById('bar').innerHTML=src+`
+    <span class="sep"></span>
+    <div class="lv" title="Levels">${['V','D','I','W','E','F'].map((l,i)=>`<button class="${i?'on':''}">${l}</button>`).join('')}</div>
+    <div class="field" style="width:80px"><input id="q-pid" placeholder="pid" aria-label="pid"></div>
+    <div class="field" style="width:120px"><input id="q-tag" placeholder="tag" aria-label="tag"></div>
+    <div class="field grow" style="min-width:140px"><input id="q-msg" placeholder="message" aria-label="message"><span class="opt" title="Match case">Aa</span><span class="opt" title="Regular expression">.*</span></div>
+    <span class="sep"></span>
+    <div class="field" style="width:220px"><i class="codicon codicon-search"></i><input id="q-search" value="${search}" aria-label="Search"><span class="opt" title="Match case">Aa</span><span class="opt" title="Regular expression">.*</span></div>
+    <button class="icon ${t.stream?'on':''}" title="Follow the end"><i class="codicon codicon-fold-down"></i></button>
+    <button class="icon ${showPane?'on':''}" id="tg" title="Filters and bookmarks"><i class="codicon codicon-filter"></i></button>`;
+  document.getElementById('tg').onclick=()=>{showPane=!showPane;drawAll()};
+}
+function rowHtml(r,withSel){
+  const [ln,time,pid,tid,lv,tag,msg,m,kind]=r;
+  const cls=['lr',kind==='dim'&&m==null?'dim':'',kind==='bm'?'bm':'',kind==='whole'?'whole':'',withSel&&ln===sel?'sel':'',m!=null&&kind==='whole'?'m'+m:''].join(' ');
+  const mc=m!=null?'m'+m:'';
+  return `<div class="${cls}" data-ln="${ln}"><span class="ln">${ln.toLocaleString('en')}</span><span class="sub">${time}</span><span class="sub">${pid}</span><span class="sub">${tid}</span><span class="${mc}">${lv}</span><span class="${mc}">${esc(tag)}</span><span class="${mc}">${hl(msg)}</span></div>`;
+}
+function drawLog(){
+  const t=tabs.find(x=>x.id===cur);
+  const list=t.stream?rows.slice(4):rows;
+  document.getElementById('log').innerHTML=`<div class="hd"><span style="text-align:right">Line</span><span>Time</span><span>PID</span><span>TID</span><span></span><span>Tag</span><span>Message</span></div>`+
+    list.map(r=>rowHtml(r,true)).join('')+`<div class="sb"><i style="${t.stream?'top:auto;bottom:2px':''}"></i></div>`;
+  const hits=rows.filter(r=>r[6].includes(search));
+  document.getElementById('res').innerHTML=hits.map(r=>rowHtml(r,true)).join('');
+  document.getElementById('rn').textContent=t.stream?'3 matches so far':'1,206 matches in 1,284,512 lines';
+}
+function drawPane(){
+  document.getElementById('mid').className='mid'+(showPane?'':' nopane');
+  document.getElementById('pt-f').className=pane==='f'?'on':'';
+  document.getElementById('pt-b').className=pane==='b'?'on':'';
+  document.getElementById('plist').innerHTML=pane==='f'
+    ?filters.map((f,i)=>`<label class="fi"><input type="checkbox" id="flt-${i}" ${f.on?'checked':''}>${f.c!=null?`<span class="sw m${f.c}"></span>`:`<i class="codicon codicon-${f.kind==='Exclude'?'circle-slash':'filter'}" style="font-size:12px"></i>`}<span class="t">${esc(f.name)}</span><span class="k">${esc(f.when)}</span></label>`).join('')
+    :marks.slice(1).map(b=>`<div class="fi"><i class="codicon codicon-bookmark" style="color:var(--charts-blue)"></i><span class="t">${esc(b)}</span></div>`).join('');
+  document.getElementById('pfoot').innerHTML=pane==='f'
+    ?`<button class="btn sec"><i class="codicon codicon-add"></i>Add</button><span class="grow"></span><button class="btn">Apply</button>`
+    :`<span style="color:var(--descriptionForeground);font-size:12px">2 of 64 · right-click a line to add</span>`;
+}
+function drawDetail(){
+  const r=rows.find(x=>x[0]===sel);if(!r)return;
+  const t=tabs.find(x=>x.id===cur);
+  document.getElementById('dn').textContent=r[0].toLocaleString('en');
+  const f=t.stream?t.files[0]:'bugreport_part3.log';
+  document.getElementById('det').innerHTML=[['File',f],['Time','2026-12-13 '+r[1]],['PID / TID',r[2]+' / '+r[3]],['Level',r[4]],['Tag',r[5]],['Message',r[6]]].map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+}
+function drawStatus(){
+  const t=tabs.find(x=>x.id===cur);
+  document.getElementById('wst').innerHTML=t.stream
+    ?`<span><span class="dot live" style="display:inline-block"></span> Recording Pixel 7</span><span>${t.lines} lines</span><span>Following the end</span><span class="r">6 threads</span>`
+    :`<span>3 files</span><span>${t.lines} lines</span><span>412,880 shown after filters</span><span>Cache ready</span><span class="r">Selected 1 line</span><span>6 threads</span>`;
+  document.getElementById('vsst').innerHTML=`<span><i class="codicon codicon-source-control" style="font-size:14px"></i> main</span><span>0 problems</span><span style="margin-left:auto" class="rec"><span class="dot live"></span>Recording Pixel 7</span>`;
+}
+function drawAll(){drawTree();drawTabs();drawBar();drawLog();drawPane();drawDetail();drawStatus()}
+
+const win=document.getElementById('win');
+win.addEventListener('click',e=>{
+  const tab=e.target.closest('[data-tab]');
+  if(tab){cur=tab.dataset.tab;drawAll();return}
+  const row=e.target.closest('.lr');
+  if(row){sel=+row.dataset.ln;drawLog();drawDetail();return}
+  if(e.target.id==='pt-f'){pane='f';drawPane()}
+  if(e.target.id==='pt-b'){pane='b';drawPane()}
+});
+win.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const tab=e.target.closest('[data-tab]');if(tab){cur=tab.dataset.tab;drawAll()}}
+});
+drawAll();
+}
+</script>
+</body>
+</html>

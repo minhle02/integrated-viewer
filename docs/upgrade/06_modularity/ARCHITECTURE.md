@@ -312,7 +312,7 @@ that is built against a glibc or a Python version. See
 | 5 | The engine side builds statically against musl, and is measured: [05_musl_build/DESIGN.md](05_musl_build/DESIGN.md) | 4 | Designed |
 | 6 | The host program, for the extension and the Python SDK: [06_host_program/DESIGN.md](06_host_program/DESIGN.md) | 5 | Wire format agreed. In four parts, all built: 6a (codec), 6b (program), 6c (Python SDK), 6d (streams). Sanitizers and a real device are left |
 | 7 | The app client and the TypeScript SDK (row 11): [07_app_client/DESIGN.md](07_app_client/DESIGN.md) | 2, 6 | Built |
-| 8 | VSCode extension (row 12) | 6, 7 | |
+| 8 | VSCode extension (row 12): [08_vscode/DESIGN.md](08_vscode/DESIGN.md) | 6, 7 | Designed |
 | — | Rename `ui-table`, and the new layer checks (rows 13-14) | with the step that touches them | Renamed, and the client's checks, in step 7 |
 
 ## 6. Open questions
