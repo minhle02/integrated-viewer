@@ -78,7 +78,8 @@ struct Encoder {
                   fb::CreateDevicesChanged(builder, list, error).Union());
   }
   std::vector<std::byte> operator()(const StreamChanged& i_changed) {
-    const std::u8string utf8 = i_changed.file.path.u8string();
+    // With '/' also on Windows: a client in WebAssembly splits on nothing else.
+    const std::u8string utf8 = i_changed.file.path.generic_u8string();
     const auto path = builder.CreateString(
         reinterpret_cast<const char*>(utf8.data()), utf8.size());
     const auto error = optionalError(builder, i_changed.error);

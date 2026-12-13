@@ -9,6 +9,8 @@
 #include <array>
 #include <cstdint>
 
+#include "iv/ui/RowStyle.h"
+
 namespace iv::ui {
 
 struct Color {
@@ -59,22 +61,6 @@ enum ColorToken : uint8_t {
   COLOR_TOKEN_HIT,
   COLOR_TOKEN_HIT_TEXT,
   COLOR_TOKEN_MAX,
-};
-
-// The colors a filter can give its rows. Errors are RED, warnings YELLOW and
-// success GREEN.
-enum MarkColor : uint8_t {
-  MARK_COLOR_RED = 0,
-  MARK_COLOR_ORANGE,
-  MARK_COLOR_YELLOW,
-  MARK_COLOR_OLIVE,
-  MARK_COLOR_GREEN,
-  MARK_COLOR_TEAL,
-  MARK_COLOR_BLUE,
-  MARK_COLOR_VIOLET,
-  MARK_COLOR_PINK,
-  MARK_COLOR_BROWN,
-  MARK_COLOR_MAX,
 };
 
 inline constexpr auto DARK_COLORS = std::to_array<Color>({

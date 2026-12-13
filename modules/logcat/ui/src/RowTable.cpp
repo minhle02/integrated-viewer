@@ -1,9 +1,9 @@
 #include "iv/logcat/ui/RowTable.h"
 
 #include <array>
-#include <cmath>
 #include <utility>
 
+#include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/ui/RowMenu.h"
 #include "iv/logcat/ui/RowSource.h"
 
@@ -20,25 +20,6 @@ constexpr std::array<ui::TableColumn, LOG_COLUMN_MAX> COLUMNS = {{
     {"Tag", 132.0F, ui::TEXT_ALIGN_LEFT, false, false},
     {"Message", 0.0F, ui::TEXT_ALIGN_LEFT, false, false},
 }};
-
-// Less than this, in rows, is rounding and not the view moving.
-constexpr double STILL = 0.0001;
-
-bool isNews(const ui::TableResult& i_result, const RowListState& i_list) {
-  const ui::ScrollState& now = i_result.scroll;
-  const ui::ScrollState& then = i_list.scroll;
-  if (i_list.jumpTo || now.following != then.following ||
-      now.position.row != then.position.row ||
-      std::abs(now.position.offset - then.position.offset) > STILL ||
-      i_result.visible.first != i_list.visible.first ||
-      i_result.visible.count != i_list.visible.count ||
-      i_result.selection.has_value() != i_list.selection.has_value()) {
-    return true;
-  }
-  return i_result.selection &&
-         (i_result.selection->anchor != i_list.selection->anchor ||
-          i_result.selection->cursor != i_list.selection->cursor);
-}
 
 }  // namespace
 
@@ -76,9 +57,8 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
       RowMenu::draw({openMenu, i_list, i_spec.bookmarks}, i_look);
 
   RowTableResult result;
-  if (isNews(drawn, i_list)) {
-    result.report = RowsReported{drawn.scroll, drawn.visible, drawn.selection};
-  }
+  result.report =
+      RowList::news(i_list, {drawn.scroll, drawn.visible, drawn.selection});
   result.copy = drawn.copy ? drawn.copy : menu.copy;
   result.pressed = drawn.pressed;
   result.bookmark = menu.bookmark;

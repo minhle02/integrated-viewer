@@ -5,7 +5,9 @@
 #include <array>
 #include <optional>
 #include <string_view>
+#include <utility>
 
+#include "iv/logcat/app/filters/FilterRules.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/Button.h"
@@ -111,19 +113,7 @@ FilterItem itemOf(const FilterDialogMemory& i_memory) {
           TextMatch{i_memory.patterns.at(index), !i_memory.matchCase.at(index)};
     }
   }
-  // A color filter is there to color.
-  if (item.filter.kind == FILTER_KIND_COLOR && !item.color) {
-    item.color = static_cast<uint8_t>(ui::MARK_COLOR_TEAL);
-  }
-  if (item.filter.kind == FILTER_KIND_NEGATIVE) {
-    item.color.reset();
-  }
-  return item;
-}
-
-bool hasCondition(const Predicate& i_when) {
-  return i_when.levels != 0U || i_when.pid || i_when.tid || i_when.tag ||
-         i_when.message;
+  return FilterRules::normalized(std::move(item));
 }
 
 // Draws the content. Whether to apply, or nothing if the dialog stays.
@@ -157,9 +147,7 @@ std::optional<bool> content(const ui::Look& i_look,
   levelRow(i_look, o_memory.item.filter.when);
   const bool entered = patternRows(i_look, o_memory) || name.entered;
 
-  const Predicate when = itemOf(o_memory).filter.when;
-  // A filter that is on and has no condition would match every line.
-  const bool blank = o_memory.item.filter.enabled && !hasCondition(when);
+  const bool blank = FilterRules::isBlank(itemOf(o_memory));
   std::optional<bool> done;
   if (ui::Button::draw({.id = "cancel", .label = "Cancel"}, i_look)) {
     done = false;

@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {FrameKind, type Section, view, Viewer} from '../src/web/index.js';
+
+import {FakeHost, sectionThat, WASM} from './support.js';
+
+test('each section is told, and at once to one who comes later', async () => {
+  const viewer =
+      await Viewer.create(WASM, new FakeHost(), {streams: false});
+  const told = new Set<Function>();
+  viewer.onState((section) => told.add(section.constructor));
+  assert.equal(told.size, 7);
+  viewer.dispose();
+});
+
+test('paths of Windows are given with slashes, and put in order', async () => {
+  const viewer =
+      await Viewer.create(WASM, new FakeHost(), {streams: false});
+  viewer.send(new view.OpenPathsT(
+      ['C:\\logs\\b.log', 'C:\\logs\\a.log'], true));
+  const files = await sectionThat(
+      viewer, view.FilesSection, (section) => section.arranging());
+  assert.equal(files.ordering(0), 'C:/logs/a.log');
+  assert.equal(files.ordering(1), 'C:/logs/b.log');
+  viewer.dispose();
+});
+
+test('the files asked of the host are taken', async () => {
+  const host = new FakeHost();
+  host.files = ['/logs/a.log'];
+  const viewer = await Viewer.create(WASM, host, {streams: false});
+  viewer.send(new view.FilesBrowseT());
+  const files = await sectionThat(
+      viewer, view.FilesSection, (section) => section.arranging());
+  assert.equal(files.ordering(0), '/logs/a.log');
+  viewer.dispose();
+});
+
+test('to open is to ask the program', async () => {
+  const host = new FakeHost();
+  const viewer = await Viewer.create(WASM, host, {streams: false});
+  assert.equal(host.sent.length, 0);
+  viewer.send(new view.OpenPathsT(['/logs/a.log'], false));
+  assert.equal(host.sent.length, 1);
+  assert.equal(host.sent[0]!.kind, FrameKind.EngineMessage);
+  viewer.closed('the test');
+  viewer.dispose();
+});
+
+test('a listener may dispose, and nothing is told or asked after', async () => {
+  const host = new FakeHost();
+  const viewer = await Viewer.create(WASM, host, {streams: false});
+  let count = 0;
+  let replayed = false;
+  viewer.onState((section: Section) => {
+    if (replayed && section instanceof view.FilesSection) {
+      viewer.dispose();
+    }
+    count += replayed ? 1 : 0;
+  });
+  replayed = true;
+  viewer.send(new view.OpenPathsT(['/logs/a.log'], true));
+  assert.equal(count, 1);
+  viewer.send(new view.OpenPathsT(['/logs/b.log'], false));
+  assert.equal(count, 1);
+  assert.equal(host.sent.length, 0);
+});
+
+test('what is not an intent is refused', async () => {
+  const viewer =
+      await Viewer.create(WASM, new FakeHost(), {streams: false});
+  assert.throws(() => viewer.send(new view.TrackT(1, 1) as never), TypeError);
+  viewer.dispose();
+});

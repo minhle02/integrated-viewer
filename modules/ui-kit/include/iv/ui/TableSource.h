@@ -7,6 +7,7 @@
 #include <span>
 #include <string_view>
 
+#include "iv/ui/RowStyle.h"
 #include "iv/ui/Tokens.h"
 
 namespace iv::ui {
@@ -27,30 +28,10 @@ struct TableColumn {
   bool strong = false;
 };
 
-// How a row is colored.
-struct RowStyle {
-  // Colors the row. Without it the text has the usual color.
-  std::optional<MarkColor> mark;
-  // The mark colors the secondary columns too, as a filter's does.
-  bool wholeRow = false;
-  // A row of little importance, drawn dim. A mark takes its place.
-  bool dim = false;
-  // A row apart from the others, drawn fainter than dim in every column. A
-  // mark takes its place.
-  bool faint = false;
-};
-
 // Which cell: named fields, so that row and column cannot be swapped.
 struct CellId {
   uint64_t row = 0U;
   uint32_t column = 0U;
-};
-
-// A part of a cell's text, in bytes, from the start of a character to the end
-// of one.
-struct TextSpan {
-  uint32_t offset = 0U;
-  uint32_t length = 0U;
 };
 
 struct TableCell {

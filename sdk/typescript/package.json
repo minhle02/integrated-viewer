@@ -1,0 +1,34 @@
+{
+  "name": "ivlogcat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IntegratedViewer's logcat app for TypeScript hosts: a UI talks to the app in WebAssembly (ivlogcat/web), which talks to the program iv_engine (ivlogcat/node).",
+  "exports": {
+    "./web": {
+      "types": "./dist/src/web/index.d.ts",
+      "default": "./dist/src/web/index.js"
+    },
+    "./node": {
+      "types": "./dist/src/node/index.d.ts",
+      "default": "./dist/src/node/index.js"
+    },
+    "./iv_client.wasm": "./dist/src/generated/iv_client.wasm"
+  },
+  "files": ["dist/src"],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "cd ../.. && cmake --preset webview-release && cmake --build --preset webview-release && cd sdk/typescript && node scripts/build.mjs",
+    "test": "node --test dist/tests/*.test.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "flatbuffers": "25.9.23"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  }
+}

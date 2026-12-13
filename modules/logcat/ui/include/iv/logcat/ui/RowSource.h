@@ -7,9 +7,9 @@
 #include <vector>
 
 #include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/app/rows/Highlighter.h"
+#include "iv/logcat/app/rows/LogColumn.h"
 #include "iv/logcat/app/rows/RowListState.h"
-#include "iv/logcat/ui/Highlighter.h"
-#include "iv/logcat/ui/LogColumn.h"
 #include "iv/ui/TableSource.h"
 
 namespace iv::logcat {

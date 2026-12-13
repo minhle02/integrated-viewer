@@ -70,6 +70,18 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "webview-release",
+      "displayName": "Webview (WASM) Release",
+      "description": "The app without a UI and without threads, for sdk/typescript. Needs Emscripten, as web-release does.",
+      "inherits": "web-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "IV_WEB_THREADS": "OFF",
+        "IV_BUILD_UI": "OFF",
+        "BUILD_TESTING": "OFF"
+      }
+    },
+    {
       "name": "linux-x64-debug",
       "displayName": "Linux x64 Debug (not yet verified)",
       "inherits": "linux-base",
@@ -145,6 +157,7 @@
     { "name": "macos-asan", "configurePreset": "macos-asan" },
     { "name": "macos-tsan", "configurePreset": "macos-tsan" },
     { "name": "web-release", "configurePreset": "web-release" },
+    { "name": "webview-release", "configurePreset": "webview-release" },
     { "name": "linux-x64-debug", "configurePreset": "linux-x64-debug" },
     { "name": "linux-x64-release", "configurePreset": "linux-x64-release" },
     { "name": "linux-glibc-release", "configurePreset": "linux-glibc-release" },

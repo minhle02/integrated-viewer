@@ -1,0 +1,415 @@
+// The view bridge: what a UI in TypeScript and the app in WebAssembly say to
+// each other, in one page. Intents go in: what a user can do. State comes out,
+// in sections, each sent whole when it has changed.
+//
+// Both ends are built from this file at the same time, so it may change freely.
+// Text of the log is bytes, as it need not be UTF-8, and spans count bytes.
+
+namespace iv.logcat.view.fb;
+
+file_identifier "IVVW";
+
+// Shared.
+
+// The values of Panel in iv/logcat/api/Panel.h.
+enum PanelId : ubyte { Log, Search }
+
+table Match {
+  pattern: string (required);
+  ignore_case: bool;
+}
+
+table Predicate {
+  levels: ubyte;  // one bit per LogLevel, at the position of its value
+  pid: Match;
+  tid: Match;
+  tag: Match;
+  message: Match;
+}
+
+// The values of FilterKind in iv/logcat/core/Filter.h.
+enum FilterKind : ubyte { Positive, Negative, Color }
+
+// A filter as the user has it.
+table FilterSpec {
+  id: uint;  // the app's; not read for a filter being added
+  kind: FilterKind;
+  enabled: bool;
+  name: string;
+  color: ubyte = null;  // a MarkColor
+  when: Predicate (required);
+}
+
+// Intents: from the UI to the app.
+
+table OpenPaths {
+  paths: [string] (required);
+  arrange: bool;  // put them in order first, or open them as they are sorted
+}
+table FilesBrowse {}
+table FilesArrange {}
+table FilesMove {
+  index: uint;
+  up: bool;
+}
+table FilesRemove {
+  index: uint;
+}
+table FilesOpen {}
+table FilesCancel {}
+table FilesClose {}
+
+table FilterAdd {
+  filter: FilterSpec (required);
+}
+table FilterChange {
+  filter: FilterSpec (required);
+}
+table FilterRemove {
+  id: uint;
+}
+table FilterMove {
+  id: uint;
+  up: bool;
+}
+table FilterToggle {
+  id: uint;
+  enabled: bool;
+}
+table FiltersToggleAll {
+  enabled: bool;
+}
+table FiltersApply {}
+
+table QuickEdit {
+  pid: Match;
+  tid: Match;
+  tag: Match;
+  message: Match;
+}
+table QuickApply {}
+table QuickClear {}
+table LevelToggle {
+  level: ubyte;  // a LogLevel
+}
+
+table SearchEdit {
+  pattern: string (required);
+  ignore_case: bool;
+}
+table SearchRegex {
+  regex: bool;
+}
+table Search {}
+table SearchClear {}
+
+// The scrollbar's track, in the units the UI draws in.
+table Track {
+  length: double;
+  minimum_thumb: double;
+}
+// How many rows fit, which need not be whole. Sent once a table is shown, and
+// whenever it changes size.
+table TableResized {
+  panel: PanelId;
+  visible_rows: double;
+  track: Track (required);
+}
+table TableScrolled {
+  panel: PanelId;
+  rows: double;  // negative is up, and it need not be whole
+}
+table TablePaged {
+  panel: PanelId;
+  up: bool;
+}
+table TableToEnd {
+  panel: PanelId;
+  bottom: bool;
+}
+// The scrollbar's thumb is dragged to here, or the track pressed.
+table ThumbDragged {
+  panel: PanelId;
+  top: double;
+}
+table ThumbReleased {
+  panel: PanelId;
+}
+// A row is clicked, with Shift if extend.
+table RowPressed {
+  panel: PanelId;
+  row: ulong;
+  extend: bool;
+}
+// The mouse is dragged to a row from the one pressed.
+table RowDragged {
+  panel: PanelId;
+  row: ulong;
+}
+// A row is right-clicked: it is selected, unless the selection has it.
+table RowMenuOpened {
+  panel: PanelId;
+  row: ulong;
+}
+table SelectionStepped {
+  panel: PanelId;
+  up: bool;
+  extend: bool;
+}
+table CopySelection {
+  panel: PanelId;
+}
+table BookmarkRow {
+  panel: PanelId;
+  row: ulong;
+}
+
+table BookmarkPress {
+  segment: uint;
+  line: ulong;
+}
+table BookmarkRemove {
+  segment: uint;
+  line: ulong;
+}
+
+table DeviceChoose {
+  serial: string (required);
+}
+table StreamStart {}
+table StreamStop {}
+table DevicesRetry {}
+table StreamPause {}
+table StreamResume {}
+table StreamSave {}
+
+union IntentBody {
+  OpenPaths, FilesBrowse, FilesArrange, FilesMove, FilesRemove, FilesOpen,
+  FilesCancel, FilesClose, FilterAdd, FilterChange, FilterRemove, FilterMove,
+  FilterToggle, FiltersToggleAll, FiltersApply, QuickEdit, QuickApply,
+  QuickClear, LevelToggle, SearchEdit, SearchRegex, Search, SearchClear,
+  TableResized, TableScrolled, TablePaged, TableToEnd, ThumbDragged,
+  ThumbReleased, RowPressed, RowDragged, RowMenuOpened, SelectionStepped,
+  CopySelection, BookmarkRow, BookmarkPress, BookmarkRemove, DeviceChoose,
+  StreamStart, StreamStop, DevicesRetry, StreamPause, StreamResume, StreamSave
+}
+
+table Intent {
+  body: IntentBody (required);
+}
+
+// State: from the app to the UI.
+
+table FileProblem {
+  file: uint;  // its place among the open files, from 0
+  message: string;
+}
+
+enum FilesPhaseKind : ubyte { Closed, Loading, Loaded, Failed }
+
+table FilesCheck {
+  file_index: uint;
+  file_count: uint;
+}
+
+table FilesSection {
+  open: [string];  // paths, oldest first
+  arranging: bool;
+  ordering: [string];  // the files being put in order, while arranging
+  phase: FilesPhaseKind;
+  failure: string;  // why the load stopped
+  check: FilesCheck;  // while the caches are checked
+  loading_file: uint = null;  // the file being loaded now
+  line_count: ulong = null;   // lines loaded so far
+  load_done: double = null;   // the one load bar, from 0 to 1
+  problems: [FileProblem];
+}
+
+table FilterProblem {
+  filter_id: uint = null;  // none: the quick filter
+  message: string;
+}
+
+table FiltersSection {
+  items: [FilterSpec];
+  quick: Predicate;  // as entered
+  quick_set: bool;
+  quick_rejected: bool;  // a quick field is at fault
+  applying: bool;
+  rejected: FilterProblem;     // why the engine refused the last set
+  color_error: FilterProblem;  // the first color filter that cannot be used
+  can_apply: bool;             // whether the list's Apply does anything
+}
+
+struct Span {
+  offset: uint;
+  length: uint;
+}
+
+table Cell {
+  text: [ubyte];
+  spans: [Span];  // to highlight, in order, not overlapping
+}
+
+table Row {
+  line: ulong;  // its number among all lines, from 1
+  mark: ubyte = null;  // a MarkColor
+  whole_row: bool;     // the mark colors the secondary columns too
+  dim: bool;
+  faint: bool;
+  time: Cell;
+  pid: Cell;
+  tid: Cell;
+  level: Cell;
+  tag: Cell;
+  message: Cell;
+}
+
+table Selection {
+  first: ulong;
+  count: ulong;
+  cursor: ulong;  // the row chosen last
+}
+
+table Thumb {
+  top: double;
+  height: double;
+}
+
+// The values of BookmarkChoice in iv/logcat/app/bookmarks/BookmarkList.h.
+enum BookmarkChoice : ubyte { Add, Already, Full, NotLoaded }
+
+// What a right-click menu about the selection offers.
+table RowMenu {
+  copy_count: ulong;
+  copy_most: ulong;  // as many rows as one copy takes
+  bookmark: BookmarkChoice = null;  // only when one row is selected
+}
+
+// A table of rows: the rows the app holds, and where the view is in all of
+// them. A row in view that is not held is drawn as a placeholder.
+table RowsView {
+  row_count: ulong;
+  top_row: ulong;      // the row at the view's top edge
+  top_offset: double;  // how much of it is above the edge, from 0 to 1
+  following: bool;
+  seeking: bool;  // a line is being looked for
+  selection: Selection;
+  thumb: Thumb;  // none when every row fits
+  first_held: ulong;  // the row number of rows[0]
+  rows: [Row];
+  menu: RowMenu;  // none when nothing is selected
+}
+
+// The line shown whole.
+table Detail {
+  row: ulong;
+  line: ulong;  // from 1
+  file: string;
+  time: [ubyte];
+  level: [ubyte];
+  pid: [ubyte];
+  tid: [ubyte];
+  tag: [ubyte];
+  message: [ubyte];
+}
+
+// The log is being built again, after new filters.
+table Building {
+  lines_checked: ulong;
+  lines_to_check: ulong;
+}
+
+// The values of LogEmptiness in iv/logcat/app/log/EmptyLog.h.
+enum Emptiness : ubyte {
+  None, NothingOpen, NothingCaptured, FilteredOut, OpeningDevice,
+  WaitingFirstLine, NotYet
+}
+
+table LogSection {
+  rows: RowsView;
+  detail: Detail;
+  building: Building;
+  emptiness: Emptiness;
+}
+
+enum SearchPhaseKind : ubyte { Idle, Starting, Running, Done, Stopped }
+
+table SearchSection {
+  pattern: string;  // the field
+  ignore_case: bool;
+  regex: bool;
+  refusal: string;  // why the last search was not taken
+  phase: SearchPhaseKind;
+  failure: string;  // why it stopped
+  rows_covered: ulong;
+  rows_searched: ulong;
+  problems: [FileProblem];
+  rows: RowsView;  // its row count is the number of matches
+}
+
+// The values of DeviceStatus in iv/ports/DeviceService.h.
+enum DeviceStatus : ubyte { Ready, Offline, Unauthorized, Other }
+
+table Device {
+  serial: string;
+  status: DeviceStatus;
+}
+
+enum StreamPhaseKind : ubyte { None, Starting, Running, Stopped }
+
+table StreamSection {
+  offered: bool;  // whether there are devices at all
+  devices: [Device];
+  devices_error: string;  // why they cannot be known
+  chosen: string;         // the serial picked
+  phase: StreamPhaseKind;
+  failure: string;     // why it stopped, if not asked to
+  read_error: string;  // why the capture cannot be read
+  serial: string;      // of the stream shown
+  file: string;        // what it is written to
+  line_count: ulong;
+  shown: bool;   // a stream is what the log shows
+  active: bool;  // it is starting or running
+  can_start: bool;
+  can_save: bool;
+}
+
+table Bookmark {
+  segment: uint;  // the two name the line
+  line: ulong;
+  number: ulong;  // its number among all lines, from 1
+  tag: [ubyte];
+  message: [ubyte];
+  hidden: bool;  // the filters hide it
+}
+
+table BookmarksSection {
+  items: [Bookmark];
+  most: uint;
+}
+
+enum CopyNotice : ubyte { None, Collecting, Done, Incomplete }
+enum SaveNotice : ubyte { None, Writing, Saved, Failed }
+
+// How the last copy and save went.
+table NoticesSection {
+  copy: CopyNotice;
+  copied_lines: ulong;
+  copy_cut: bool;  // more were selected than copied
+  save: SaveNotice;
+  saved_bytes: ulong;  // 0 if not known
+  destination: string;
+  save_error: string;
+}
+
+union Section {
+  FilesSection, FiltersSection, LogSection, SearchSection, StreamSection,
+  BookmarksSection, NoticesSection
+}
+
+table State {
+  section: Section (required);
+}
+
+root_type Intent;

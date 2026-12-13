@@ -29,24 +29,24 @@ std::string copyLabel(const uint64_t i_count) {
 }
 
 // How the item that bookmarks is to be worded, and whether it can be chosen.
-struct BookmarkChoice {
+struct BookmarkItem {
   std::string label;
   bool disabled = false;
 };
 
 // For i_line, which is null if its row has not arrived.
-BookmarkChoice bookmarkChoice(const Row* const i_line,
-                              const BookmarksState& i_bookmarks) {
-  if (i_line != nullptr &&
-      BookmarkList::find(i_bookmarks, i_line->id) != nullptr) {
+BookmarkItem bookmarkItem(const Row* const i_line,
+                          const BookmarksState& i_bookmarks) {
+  const BookmarkChoice choice = BookmarkList::choiceFor(i_bookmarks, i_line);
+  if (choice == BOOKMARK_CHOICE_ALREADY) {
     return {"Already bookmarked", true};
   }
-  if (i_bookmarks.items.size() >= MOST_BOOKMARKS) {
+  if (choice == BOOKMARK_CHOICE_FULL) {
     return {std::format("Bookmarks full ({} of {})", MOST_BOOKMARKS,
                         MOST_BOOKMARKS),
             true};
   }
-  return {"Bookmark line", i_line == nullptr};
+  return {"Bookmark line", choice == BOOKMARK_CHOICE_NOT_LOADED};
 }
 
 }  // namespace
@@ -57,14 +57,14 @@ RowMenuResult RowMenu::draw(const RowMenuInput& i_input,
   ui::RowRange rows;
   const Row* line = nullptr;  // the one line selected, if it is one
   std::string copy;
-  BookmarkChoice bookmark;
+  BookmarkItem bookmark;
   if (i_input.list.selection) {
     rows = ui::TableSelect::rows(*i_input.list.selection);
     copy = copyLabel(rows.count);
     items.push_back({.label = copy, .shortcut = "⌘C"});
     if (rows.count == 1U) {
       line = RowList::at(i_input.list, rows.first);
-      bookmark = bookmarkChoice(line, i_input.bookmarks);
+      bookmark = bookmarkItem(line, i_input.bookmarks);
       items.push_back({.label = bookmark.label,
                        .disabled = bookmark.disabled,
                        .separated = true});

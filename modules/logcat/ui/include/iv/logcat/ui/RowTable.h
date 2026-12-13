@@ -8,10 +8,10 @@
 #include "iv/logcat/api/Row.h"
 #include "iv/logcat/app/bookmarks/BookmarksState.h"
 #include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/app/rows/Highlighter.h"
+#include "iv/logcat/app/rows/LogColumn.h"
 #include "iv/logcat/app/rows/RowListMsg.h"
 #include "iv/logcat/app/rows/RowListState.h"
-#include "iv/logcat/ui/Highlighter.h"
-#include "iv/logcat/ui/LogColumn.h"
 #include "iv/ui/Look.h"
 #include "iv/ui/VirtualTable.h"
 

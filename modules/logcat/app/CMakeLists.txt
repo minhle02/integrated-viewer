@@ -15,16 +15,20 @@ iv_add_module(iv_logcat_app
     src/files/FilesUpdate.cpp
     src/filters/FilterChanges.cpp
     src/filters/FilterLayers.cpp
+    src/filters/FilterRules.cpp
     src/filters/FiltersUpdate.cpp
     src/filters/RowColor.cpp
+    src/log/EmptyLog.cpp
     src/log/LogUpdate.cpp
+    src/rows/Highlighter.cpp
     src/rows/RowList.cpp
     src/rows/RowListUpdate.cpp
     src/rows/RowMarks.cpp
+    src/rows/RowStyles.cpp
     src/rows/SelectedLines.cpp
     src/save/SaveUpdate.cpp
     src/search/SearchPattern.cpp
     src/search/SearchUpdate.cpp
     src/stream/StreamUpdate.cpp
     src/volumes/Volumes.cpp
-  DEPS iv_logcat_core iv_logcat_api iv_mvu iv_ports iv_ui_table)
+  DEPS iv_logcat_core iv_logcat_api iv_mvu iv_ports iv_table_model)

@@ -11,8 +11,8 @@ The module graph is already layered and without cycles, and
 behind a message API (`post`/`drain`), and the app is MVU with its effects as
 data. What is coupled is inside a few places: `Run` in the engine, the paths
 that mean different things by their prefix, and the two file abstractions
-side by side. This phase fixes those, and adds a presenter layer so that a
-VSCode extension draws the UI while the C++ app decides it.
+side by side. This phase fixes those, and adds an app client so that a
+VSCode extension draws its own UI while the C++ app decides what it shows.
 
 ### 1.1 As-is / to-be
 
@@ -28,10 +28,10 @@ VSCode extension draws the UI while the C++ app decides it.
 | 8 | `Host` | 9 methods, with defaults that say "cannot", and `canOpenFolders`/`canSave` flags | The file methods move to volumes. `Host` keeps picking files, naming a save, and the clipboard | No fake implementations: a capability is data |
 | 9 | File ports | `FileSystem`, `TempFileStore` (a `FileSystem` whose `list`/`remove` fail by default), `CacheStore`, `RoutedFileSystem`, `VirtualFileSystem`, `RemoteHostFiles`, `PickedFiles` | Engine side: `FileSystem` and `CacheStore`. App side: `Volume`. Each platform gives volumes | Two small abstractions, each with one user |
 | 10 | App wiring | The `WebApp` constructor picks local or remote engine, and transport or none, with nested ternaries. `WebHost` takes 10 parameters, with nullable pairs that must agree | A `Topology` value chosen once, and wiring for each topology | The app's mode is explicit and in one place |
-| 11 | Drawing | `logcat/ui` reads `AppState` directly, every frame | A new `logcat/presenter` makes a view-model per panel. ImGui and TS draw from them | One path for every frontend. The C++ UI policy is reused |
-| 12 | Frontends | Desktop (ImGui), web (WASM + ImGui) | And VSCode: the webview runs the app and presenter in WASM and draws in TS; the engine is a native process beside the extension host | No second copy of the UI policy, and one platform layer for the engine |
+| 11 | Drawing | Only ImGui can use the app: highlighting and level colors are in `logcat/ui` | That logic moves to `logcat/app`. A new `logcat/client` gives the app to a UI in another language: intents in, state out | A UI made for its platform, on one app logic |
+| 12 | Frontends | Desktop (ImGui), web (WASM + ImGui) | And VSCode: the webview runs the app in WASM and draws in TS; the engine is a native process beside the extension host | No second copy of the app logic, and one platform layer for the engine |
 | 13 | `iv_ui_table` | Named UI, but has no UI code: the app uses it for scrolling and selection | Renamed `iv_table_model` | The name says which layer it is in |
-| 14 | Layer checks | The app cannot include the engine, nor core the engine | Also: the presenter cannot include ImGui, nor the engine adb. A build without ImGui, and a static engine build for Linux | Each layer is verified on its own |
+| 14 | Layer checks | The app cannot include the engine, nor core the engine | Also: the client cannot include ImGui, nor the engine adb. A build without ImGui, and a static engine build for Linux | Each layer is verified on its own |
 
 ### 1.2 What does not change
 
@@ -163,8 +163,8 @@ flowchart TB
         VSC["VSCode webview<br/>TS"]
     end
 
-    subgraph Pres["Presenter"]
-        Presenter["logcat/presenter<br/>view-model per panel,<br/>intents in"]
+    subgraph Client["For a UI in another language"]
+        AppClient["logcat/client<br/>intents in,<br/>state out"]
     end
 
     subgraph AppState["App state: decides"]
@@ -192,8 +192,9 @@ flowchart TB
         Adb["adb"]
     end
 
-    Desktop & Web & VSC --> Presenter
-    Presenter --> LApp
+    Desktop & Web --> LApp
+    VSC --> AppClient
+    AppClient --> LApp
     LApp --> Vol & Mvu & TM & Api
     LApp --> Bridges
     Bridges --> Eng & Wire
@@ -204,7 +205,7 @@ flowchart TB
 
     classDef new fill:#d1e7dd,stroke:#146c43,color:#000
     classDef changed fill:#fff3cd,stroke:#997404,color:#000
-    class Presenter,Vol,VSC,DevSvc new
+    class AppClient,Vol,VSC,DevSvc new
     class Eng,Core,LApp,TM,Plat changed
 ```
 
@@ -257,15 +258,16 @@ stateDiagram-v2
 ## 4. VSCode
 
 Two processes, joined by the wire that exists now. The webview is the app of a
-remote engine: the presenter and the app, built to WASM without threads, with
-TS drawing the view-models. The engine is a native program that the extension
+remote engine: the app and its client, built to WASM without threads, with
+TS drawing from the state it sends. The TypeScript SDK holds the client, and
+starts the engine. The engine is a native program that the extension
 starts, with `CaptureService` beside it for the streams of devices.
 
 ```mermaid
 flowchart LR
     subgraph Webview["Webview"]
-        Draw["TS: draws view-models,<br/>sends intents"]
-        Wasm["WASM: presenter + app<br/>RpcBridge, no threads"]
+        Draw["TS: draws the state,<br/>sends intents"]
+        Wasm["WASM: client + app<br/>RpcBridge, no threads"]
     end
     subgraph ExtHost["Extension host (Node)"]
         Relay["TS: relays the bytes,<br/>dialogs, clipboard"]
@@ -309,9 +311,9 @@ that is built against a glibc or a Python version. See
 | 4 | Devices out of the engine (row 5) | 1 | Built |
 | 5 | The engine side builds statically against musl, and is measured: [05_musl_build/DESIGN.md](05_musl_build/DESIGN.md) | 4 | Designed |
 | 6 | The host program, for the extension and the Python SDK: [06_host_program/DESIGN.md](06_host_program/DESIGN.md) | 5 | Wire format agreed. In four parts, all built: 6a (codec), 6b (program), 6c (Python SDK), 6d (streams). Sanitizers and a real device are left |
-| 7 | `logcat/presenter`, and `logcat/ui` drawing from it (row 11) | 2 | |
+| 7 | The app client and the TypeScript SDK (row 11): [07_app_client/DESIGN.md](07_app_client/DESIGN.md) | 2, 6 | Built |
 | 8 | VSCode extension (row 12) | 6, 7 | |
-| — | Rename `ui-table`, and the new layer checks (rows 13-14) | with the step that touches them | |
+| — | Rename `ui-table`, and the new layer checks (rows 13-14) | with the step that touches them | Renamed, and the client's checks, in step 7 |
 
 ## 6. Open questions
 

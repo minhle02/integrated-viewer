@@ -11,7 +11,6 @@ iv_add_module(iv_logcat_ui
     src/FilterDialog.cpp
     src/FilterPanel.cpp
     src/Format.cpp
-    src/Highlighter.cpp
     src/LogView.cpp
     src/RowMenu.cpp
     src/RowSource.cpp

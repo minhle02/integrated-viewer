@@ -1,9 +1,10 @@
-#include "iv/logcat/ui/Highlighter.h"
+#include "iv/logcat/app/rows/Highlighter.h"
 
 #include <algorithm>
 #include <utility>
 
 #include "iv/logcat/api/RowText.h"
+#include "iv/logcat/app/rows/RowCells.h"
 #include "iv/logcat/core/ShownRow.h"
 
 namespace iv::logcat {
@@ -16,26 +17,6 @@ bool same(const std::optional<TextMatch>& i_left,
   }
   return i_left->pattern == i_right->pattern &&
          i_left->ignoreCase == i_right->ignoreCase;
-}
-
-// Where a column's text is in the line, if it is part of it.
-std::optional<TextRange> rangeOf(const Row& i_row, const LogColumn i_column) {
-  switch (i_column) {
-    case LOG_COLUMN_TIME:
-      return RowText::timeRange(i_row);
-    case LOG_COLUMN_PID:
-      return i_row.pid;
-    case LOG_COLUMN_TID:
-      return i_row.tid;
-    case LOG_COLUMN_LEVEL:
-      return i_row.levelText;
-    case LOG_COLUMN_TAG:
-      return i_row.tag;
-    case LOG_COLUMN_MESSAGE:
-      return i_row.message;
-    default:
-      return std::nullopt;
-  }
 }
 
 // The part of the shown row a column is.
@@ -60,6 +41,15 @@ std::optional<ShownField> shownFieldOf(const LogColumn i_column) {
 
 }  // namespace
 
+HighlightPatterns Highlighter::patternsOf(const FiltersState& i_filters) {
+  const Predicate& quick = i_filters.applied.quick;
+  return {std::nullopt, quick.pid, quick.tid, quick.tag, quick.message};
+}
+
+HighlightPatterns Highlighter::patternsOf(const SearchState& i_search) {
+  return {i_search.pattern, {}, {}, {}, {}};
+}
+
 void Highlighter::use(const HighlightPatterns& i_patterns) {
   const std::array<const std::optional<TextMatch>*, SLOT_MAX> wanted = {
       &i_patterns.line, &i_patterns.pid, &i_patterns.tid, &i_patterns.tag,
@@ -82,7 +72,7 @@ void Highlighter::use(const HighlightPatterns& i_patterns) {
 void Highlighter::find(const Row& i_row, const LogColumn i_column,
                        std::vector<ui::TextSpan>& o_spans) const {
   o_spans.clear();
-  const std::optional<TextRange> range = rangeOf(i_row, i_column);
+  const std::optional<TextRange> range = RowCells::range(i_row, i_column);
   if (!range || range->length == 0U) {
     return;
   }

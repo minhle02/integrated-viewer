@@ -26,6 +26,17 @@ iv_add_compile_failure_test(app_cannot_include_engine
   SOURCES AppIncludesEngine.cpp
   DEPS iv_logcat_app)
 
+# The client is what a UI in another language holds: it sees neither the engine
+# nor Dear ImGui.
+iv_add_compile_failure_test(client_cannot_include_engine
+  "(ThreadedEngine\\.h' file not found|Cannot open include file.*ThreadedEngine\\.h|ThreadedEngine\\.h: No such file)"
+  SOURCES ClientIncludesEngine.cpp
+  DEPS iv_logcat_client)
+iv_add_compile_failure_test(client_cannot_include_imgui
+  "(imgui\\.h' file not found|Cannot open include file.*imgui\\.h|imgui\\.h: No such file)"
+  SOURCES ClientIncludesImGui.cpp
+  DEPS iv_logcat_client)
+
 # Asking for a type that has no provider must stop the build.
 iv_add_compile_failure_test(missing_provider_fails_build
   "no provider for this type"

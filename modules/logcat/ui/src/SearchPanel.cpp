@@ -104,7 +104,7 @@ bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
       LOG_COLUMN_LINE, LOG_COLUMN_TIME, LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,
       LOG_COLUMN_MESSAGE};
   const RowTableResult result = RowTable::draw(
-      {"results", COLUMNS, {state.pattern, {}, {}, {}, {}}, i_input.bookmarks},
+      {"results", COLUMNS, Highlighter::patternsOf(state), i_input.bookmarks},
       state.results, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {

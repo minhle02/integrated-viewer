@@ -7,11 +7,13 @@
 #include <vector>
 
 #include "iv/logcat/api/Row.h"
+#include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/app/rows/LogColumn.h"
+#include "iv/logcat/app/search/SearchState.h"
 #include "iv/logcat/core/ShownRow.h"
 #include "iv/logcat/core/TextFinder.h"
 #include "iv/logcat/core/TextMatch.h"
-#include "iv/logcat/ui/LogColumn.h"
-#include "iv/ui/TableSource.h"
+#include "iv/ui/RowStyle.h"
 
 namespace iv::logcat {
 
@@ -29,6 +31,13 @@ struct HighlightPatterns {
 // compiled from one frame to the next.
 class Highlighter {
  public:
+  // What the log highlights: what its rows were chosen by, the quick filter
+  // as applied.
+  static HighlightPatterns patternsOf(const FiltersState& i_filters);
+
+  // What the search results highlight: the pattern they were found with.
+  static HighlightPatterns patternsOf(const SearchState& i_search);
+
   void use(const HighlightPatterns& i_patterns);
 
   // The parts of a column's text of this row to mark, in order, counted from

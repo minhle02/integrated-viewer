@@ -112,6 +112,20 @@ iv_add_test(iv_logcat_wire_tests
     logcat/wire/WireTest.cpp
   DEPS iv_logcat_wire)
 
+# The client's tests make intents and read state with the view schema's code.
+get_property(IV_VIEW_GENERATED GLOBAL PROPERTY IV_VIEW_GENERATED)
+iv_add_test(iv_logcat_client_tests
+  SOURCES
+    logcat/client/AppClientTest.cpp
+    logcat/client/TableControlTest.cpp
+  DEPS iv_logcat_client iv_logcat_wire iv_flatbuffers)
+add_dependencies(iv_logcat_client_tests iv_view_schema)
+target_include_directories(iv_logcat_client_tests SYSTEM
+  PRIVATE ${IV_VIEW_GENERATED})
+# For the values of the frames' kinds only.
+target_include_directories(iv_logcat_client_tests
+  PRIVATE ${PROJECT_SOURCE_DIR}/modules/host/include)
+
 iv_add_test(iv_bridge_rpc_tests
   SOURCES
     bridge/RemoteStreamerTest.cpp
@@ -211,6 +225,18 @@ target_compile_definitions(iv_integration_tests
 if(NOT EMSCRIPTEN)
   target_link_libraries(iv_integration_tests PRIVATE iv_bridge_rpc iv_host)
   target_compile_definitions(iv_integration_tests PRIVATE IV_TEST_REMOTE)
+  # A view's client through the host program, with the client's fake port.
+  target_sources(iv_integration_tests PRIVATE integration/ClientHostTest.cpp)
+  target_link_libraries(iv_integration_tests PRIVATE iv_logcat_client
+                                                     iv_flatbuffers)
+  add_dependencies(iv_integration_tests iv_view_schema)
+  target_include_directories(iv_integration_tests SYSTEM
+    PRIVATE ${IV_VIEW_GENERATED})
+  target_include_directories(iv_integration_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/client"
+    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/capture"
+    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host")
 endif()
 if(EMSCRIPTEN)
   target_sources(iv_integration_tests PRIVATE integration/web/WebStreamTest.cpp)
@@ -226,11 +252,14 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/CopyUpdateTest.cpp
     logcat/app/ExplorerUpdateTest.cpp
     logcat/app/FilesUpdateTest.cpp
+    logcat/app/FilterRulesTest.cpp
     logcat/app/FiltersUpdateTest.cpp
+    logcat/app/HighlighterTest.cpp
     logcat/app/LoadBarTest.cpp
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
     logcat/app/RowMarksTest.cpp
+    logcat/app/RowStylesTest.cpp
     logcat/app/SaveUpdateTest.cpp
     logcat/app/SearchPatternTest.cpp
     logcat/app/SearchUpdateTest.cpp
@@ -240,7 +269,7 @@ iv_add_test(iv_logcat_app_tests
 
 if(IV_BUILD_UI)
   iv_add_test(iv_logcat_ui_tests
-    SOURCES logcat/ui/HighlighterTest.cpp
+    SOURCES logcat/ui/FormatTest.cpp
     DEPS iv_logcat_ui)
 
   # The views over the real engine, without a window.
@@ -256,11 +285,11 @@ if(IV_BUILD_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 endif()
 
-iv_add_test(iv_ui_table_tests
+iv_add_test(iv_table_model_tests
   SOURCES
-    ui-table/TableScrollTest.cpp
-    ui-table/TableSelectTest.cpp
-  DEPS iv_ui_table)
+    table-model/TableScrollTest.cpp
+    table-model/TableSelectTest.cpp
+  DEPS iv_table_model)
 
 if(IV_BUILD_UI)
   iv_add_test(iv_ui_kit_tests

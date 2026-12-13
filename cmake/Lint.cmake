@@ -22,23 +22,31 @@ if(IV_CLANG_FORMAT)
     VERBATIM)
 endif()
 
-if(IV_CLANG_TIDY AND BUILD_TESTING)
+# A webview build has no tests, and is linted all the same.
+if(IV_CLANG_TIDY AND (BUILD_TESTING OR (EMSCRIPTEN AND NOT IV_WEB_THREADS)))
   # tests/boundaries holds code that must not compile.
   set(IV_TIDY_SOURCES ${IV_SOURCES})
   list(FILTER IV_TIDY_SOURCES EXCLUDE REGEX "/tests/boundaries/")
   # A build knows how to compile only its own platform's files. Those for the
-  # browser are in folders named web, and the web build's tidy checks them.
-  set(IV_WEB_FILES "/(apps|src|tests/[^/]+)/web/")
+  # browser are in folders named web, and the web build's tidy checks them;
+  # those of the webview build are in apps/webview.
+  set(IV_WEB_FILES "/(apps|src|tests/[^/]+)/(web|webview)/")
   set(IV_TIDY_ARGS)
   if(EMSCRIPTEN)
-    list(FILTER IV_TIDY_SOURCES INCLUDE REGEX "${IV_WEB_FILES}")
+    if(IV_WEB_THREADS)
+      list(FILTER IV_TIDY_SOURCES INCLUDE REGEX "/(apps|src|tests/[^/]+)/web/")
+    else()
+      list(FILTER IV_TIDY_SOURCES INCLUDE REGEX "/apps/webview/")
+    endif()
     # clang-tidy is not Emscripten's own clang, so it is told what em++ would
     # have added.
     set(IV_TIDY_ARGS
       --extra-arg=--target=wasm32-unknown-emscripten
       --extra-arg=--sysroot=${EMSCRIPTEN_SYSROOT}
-      --extra-arg=-D__EMSCRIPTEN_SHARED_MEMORY__=1
       --extra-arg=-Xclang --extra-arg=-iwithsysroot/include/compat)
+    if(IV_WEB_THREADS)
+      list(APPEND IV_TIDY_ARGS --extra-arg=-D__EMSCRIPTEN_SHARED_MEMORY__=1)
+    endif()
   else()
     list(FILTER IV_TIDY_SOURCES EXCLUDE REGEX "${IV_WEB_FILES}")
   endif()

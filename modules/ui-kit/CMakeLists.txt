@@ -26,6 +26,6 @@ iv_add_module(iv_ui_kit
     src/TextCut.cpp
     src/Theme.cpp
     src/VirtualTable.cpp
-  DEPS iv_base iv_ui_table)
+  DEPS iv_base iv_table_model)
 # Not in the public headers, so users of the kit do not get it from here.
 target_link_libraries(iv_ui_kit PRIVATE iv_imgui)
