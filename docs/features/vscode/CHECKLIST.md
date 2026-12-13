@@ -8,15 +8,15 @@ engine, but not the page's drawing or VSCode's own API.
 Try the package, as a user gets it:
 
 ```sh
-cmake --build --preset macos-release
+cmake --build --preset macos-release   # or linux-musl-release, windows-release
 (cd sdk/typescript && npm run build)
 (cd apps/vscode && npm run package)
-code --install-extension apps/vscode/ivlogcat-vscode-darwin-arm64-0.1.0.vsix
+code --install-extension apps/vscode/ivlogcat-vscode-<target>-0.1.0.vsix
 ```
 
 Or, while changing the code, run **Log Viewer extension** from Run and Debug
-(F5). It takes `iv_engine` from `build/macos-release` through
-`IV_ENGINE_PROGRAM`.
+(F5). It takes `iv_engine` from the build of the machine's release preset
+through `IV_ENGINE_PROGRAM`.
 
 | # | Do | Expect | OK |
 |---|---|---|---|

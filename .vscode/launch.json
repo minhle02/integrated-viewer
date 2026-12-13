@@ -8,8 +8,20 @@
       "args": [
         "--extensionDevelopmentPath=${workspaceFolder}/apps/vscode"
       ],
-      "env": {
-        "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/macos-release/apps/engine/iv_engine"
+      "osx": {
+        "env": {
+          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/macos-release/apps/engine/iv_engine"
+        }
+      },
+      "linux": {
+        "env": {
+          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/linux-musl-release/apps/engine/iv_engine"
+        }
+      },
+      "windows": {
+        "env": {
+          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/windows-release/apps/engine/iv_engine.exe"
+        }
       },
       "outFiles": [
         "${workspaceFolder}/apps/vscode/dist/**/*.cjs"

@@ -6,28 +6,55 @@ Design: [docs/upgrade/06_modularity/08_vscode/DESIGN.md](../../docs/upgrade/06_m
 
 ## Build and run
 
+The engine comes from the release preset of the machine: `macos-release`,
+`linux-musl-release` (static, so one binary runs on every distribution), or
+`windows-release`.
+
 ```sh
-cmake --build --preset macos-release          # iv_engine
+cmake --preset macos-release && cmake --build --preset macos-release --target iv_engine
 (cd sdk/typescript && npm install && npm run build)
 cd apps/vscode
 npm install
 npm run build     # dist/
-npm test          # takes the program of macos-release, or IV_ENGINE_PROGRAM
+npm test          # takes the program of the preset, or IV_ENGINE_PROGRAM
 ```
 
-To package it for macOS on Apple silicon:
+## Packages
+
+One `.vsix` for each platform, with that platform's `iv_engine` in `bin/`:
+
+| Target | Engine |
+|---|---|
+| `darwin-arm64` | `build/macos-release/apps/engine/iv_engine` |
+| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/engine/iv_engine` |
+| `win32-x64` | `build/windows-release/apps/engine/iv_engine.exe` |
 
 ```sh
-npm run package   # builds dist/, copies iv_engine into bin/, makes the .vsix
-code --install-extension ivlogcat-vscode-darwin-arm64-0.1.0.vsix
+npm run package                     # for this machine
+node scripts/package.mjs --target linux-arm64 --engine <path to iv_engine>
+code --install-extension ivlogcat-vscode-<target>-0.1.0.vsix
 ```
+
+The script checks that the engine is a program for the target (from its
+header). A target other than the machine's needs `--engine`: for example the
+musl build of `scripts/linux_build.sh musl arm64`, which stays in the Docker
+volume `iv-linux-musl-arm64`:
+
+```sh
+docker run --rm -v iv-linux-musl-arm64:/build alpine \
+  cat /build/apps/engine/iv_engine > iv_engine
+```
+
+Package for Linux on Linux or macOS: on Windows the engine loses its
+executable mode. Only `darwin-arm64` has been packaged and tried so far.
 
 The checks to do by hand are in
 [docs/features/vscode/CHECKLIST.md](../../docs/features/vscode/CHECKLIST.md).
 
 To try it, open the repository in VSCode and run **Log Viewer extension** from
 Run and Debug (F5). It builds the extension, and starts a window with it, which
-finds `iv_engine` through `IV_ENGINE_PROGRAM`.
+finds `iv_engine` through `IV_ENGINE_PROGRAM`, set in `.vscode/launch.json`
+for each OS to the preset's build.
 
 ## Ways in
 

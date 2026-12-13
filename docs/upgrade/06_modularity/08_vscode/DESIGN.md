@@ -687,7 +687,7 @@ Each part builds and passes on its own, and can be one commit.
 
 | What | Why |
 |---|---|
-| Packages for Linux and Windows | Linux waits on the musl build of step 5, Windows on a build machine. ARCHITECTURE.md §6 |
+| Packages for Linux and Windows, tried | `scripts/package.mjs` takes `--target` (`linux-x64`, `linux-arm64`, `win32-x64`) and `--engine`; it was run only for `darwin-arm64`. Linux takes the musl build of step 5; Windows waits on a build machine. ARCHITECTURE.md §6 |
 | Filters restored after a reload | Only paths are kept. Filters come in a later sprint, the one that keeps user data |
 | Past captures: listing and deleting | Step 7, §11: a command, later |
 | Streaming from a laptop's device in a remote window | The engine uses the remote machine's `adb` server. A tunnel of the laptop's `adb` port is a manual setup, and then the remote's own emulators are not seen |
