@@ -689,7 +689,7 @@ p.note {
 /* Tables. */
 
 .table {
-  --columns: 9ch 18ch 6ch 6ch 2ch 20ch minmax(0, 1fr);
+  --columns: 11ch 18ch 6ch 6ch 2ch 20ch minmax(0, 1fr);
   --scrollbar: 12px;
   position: relative;
   display: grid;
@@ -729,6 +729,44 @@ p.note {
 
 .table .right {
   text-align: right;
+}
+
+/* A title holds the edge that resizes its column: in the middle of the gap
+   after it, so the title lets it out. */
+.table .head .title {
+  position: relative;
+  overflow: visible;
+}
+
+.table .head .label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table .head .grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -9px;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 1;
+}
+
+.table .head .grip::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 3px;
+  width: 1px;
+  background: var(--border);
+}
+
+.table .head .grip:hover::after,
+.table .head .grip.active::after {
+  background: var(--vscode-focusBorder);
 }
 
 .table .body {
@@ -851,4 +889,58 @@ p.note {
 
 .button.wrong {
   color: var(--vscode-errorForeground);
+}
+
+/* The page's own right-click menu, in VSCode's menu colors. */
+.menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 180px;
+  padding: 4px 0;
+  background: var(--vscode-menu-background);
+  color: var(--vscode-menu-foreground);
+  border: 1px solid var(--vscode-menu-border, transparent);
+  border-radius: 5px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+.menu-item {
+  display: flex;
+  width: 100%;
+  gap: 24px;
+  align-items: center;
+  padding: 3px 12px 3px 20px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  text-align: left;
+  cursor: default;
+}
+
+.menu-item:focus {
+  outline: none;
+  color: var(--vscode-menu-selectionForeground);
+  background: var(--vscode-menu-selectionBackground);
+  border-color: var(--vscode-menu-selectionBorder, transparent);
+}
+
+.menu-item:disabled {
+  opacity: 0.5;
+}
+
+.menu-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.menu-key {
+  opacity: 0.7;
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--vscode-menu-separatorBackground);
 }

@@ -6,8 +6,10 @@
 import {type Intent, view} from 'ivlogcat/web';
 
 import {cellParts} from './core/CellText.js';
+import {dragged, template} from './core/ColumnWidths.js';
 import {dragRows, outside} from './core/DragScroll.js';
 import {rowSlots} from './core/RowSlots.js';
+import {count} from './core/Words.js';
 import {el} from './Dom.js';
 
 /** The fewest pixels of a thumb, as the desktop app has. */
@@ -63,6 +65,10 @@ export class RowTable {
   #wheel = 0;
   #wheelQueued = false;
   #pressed: bigint|undefined;
+  /** The column titles, whose widths a drag starts from. */
+  readonly #titles: HTMLElement[];
+  /** The fixed columns' widths in pixels, once one was dragged. */
+  #widths: number[]|undefined;
   /** While a drag is out of the rows: where the pointer is, and since when. */
   #dragY: number|undefined;
   #dragFrameAt: number|undefined;
@@ -70,8 +76,16 @@ export class RowTable {
 
   constructor(options: RowTableOptions) {
     this.#options = options;
-    const head = el('div', 'head', ...COLUMNS.map(
-        (column) => el('span', column.right ? 'right' : '', column.title)));
+    this.#titles = COLUMNS.map((column, index) => {
+      const title = el('span', `title${column.right ? ' right' : ''}`,
+                       el('span', 'label', column.title));
+      // All but the message, which takes the rest, are dragged by an edge.
+      if (index < COLUMNS.length - 1) {
+        title.append(this.#grip(index));
+      }
+      return title;
+    });
+    const head = el('div', 'head', ...this.#titles);
     this.#body = el('div', 'body');
     this.#thumb = el('div', 'thumb');
     this.#track = el('div', 'track', this.#thumb);
@@ -160,11 +174,43 @@ export class RowTable {
       if (row === null) {
         cell.replaceChildren();
       } else if (index === 0) {
-        cell.textContent = String(row.line());
+        cell.textContent = count(row.line());
       } else {
         fill(cell, column.cell(row));
       }
     }
+  }
+
+  /** The edge after a column's title, which resizes it when dragged. */
+  #grip(column: number): HTMLElement {
+    const grip = el('span', 'grip');
+    grip.title = 'Drag to resize';
+    let from: {x: number; width: number}|undefined;
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      this.#widths ??= this.#titles.slice(0, -1).map(
+          (title) => title.getBoundingClientRect().width);
+      from = {x: event.clientX, width: this.#widths[column]!};
+      grip.setPointerCapture(event.pointerId);
+      grip.classList.add('active');
+    });
+    grip.addEventListener('pointermove', (event) => {
+      if (from && this.#widths) {
+        this.#widths[column] = dragged(from.width, event.clientX - from.x);
+        this.element.style.setProperty('--columns', template(this.#widths));
+      }
+    });
+    const release = () => {
+      from = undefined;
+      grip.classList.remove('active');
+    };
+    grip.addEventListener('pointerup', release);
+    grip.addEventListener('pointercancel', release);
+    return grip;
   }
 
   #layout(): void {
@@ -327,6 +373,8 @@ export class RowTable {
   }
 
   #onMenu(event: MouseEvent): void {
+    // The page's menu, not VSCode's.
+    event.preventDefault();
     const row = this.#rowAt(event.clientY);
     if (row === undefined) {
       return;

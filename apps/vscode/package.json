@@ -79,16 +79,6 @@
         "category": "Log Viewer"
       },
       {
-        "command": "ivlogcat.copy",
-        "title": "Copy",
-        "category": "Log Viewer"
-      },
-      {
-        "command": "ivlogcat.bookmarkRow",
-        "title": "Bookmark Line",
-        "category": "Log Viewer"
-      },
-      {
         "command": "ivlogcat.openFolder",
         "title": "Open Folder…",
         "category": "Log Viewer",
@@ -160,14 +150,6 @@
           "when": "ivlogcat.viewerFocused"
         },
         {
-          "command": "ivlogcat.copy",
-          "when": "false"
-        },
-        {
-          "command": "ivlogcat.bookmarkRow",
-          "when": "false"
-        },
-        {
           "command": "ivlogcat.showTimings",
           "when": "ivlogcat.viewerFocused"
         },
@@ -206,18 +188,6 @@
         {
           "command": "ivlogcat.saveCapture",
           "when": "false"
-        }
-      ],
-      "webview/context": [
-        {
-          "command": "ivlogcat.copy",
-          "group": "1_copy@1",
-          "when": "webviewId =~ /^ivlogcat\\./ && webviewSection == 'row' && canCopy"
-        },
-        {
-          "command": "ivlogcat.bookmarkRow",
-          "group": "2_bookmark@1",
-          "when": "webviewId =~ /^ivlogcat\\./ && webviewSection == 'row' && canBookmark"
         }
       ],
       "explorer/context": [

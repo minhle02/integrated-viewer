@@ -1,20 +1,13 @@
 // The commands of the extension: from the palette, the sidebar, the Explorer's
-// menu, the row menu and keys.
+// menu and keys.
 
 import * as vscode from 'vscode';
 
 import {folderFiles} from '../core/FolderFiles.js';
-import type {Panel} from '../core/Protocol.js';
 import {type TreeNode, without} from '../core/TreeModel.js';
 
 import type {TabRegistry} from './TabRegistry.js';
 import type {ViewerTab} from './ViewerTab.js';
-
-/** What the page puts on a row for VSCode's menu. */
-interface RowContext {
-  panel: Panel;
-  row: number;
-}
 
 /** Schemes of paths that the program, beside this extension host, can open. */
 const LOCAL_SCHEMES = new Set(['file', 'vscode-remote']);
@@ -140,14 +133,5 @@ export function registerCommands(registry: TabRegistry): vscode.Disposable[] {
     }),
     // From the row menu, with what the page put on the row; from a key, with
     // nothing, and the page copies from the table that has the focus.
-    command('ivlogcat.copy', (context?: Partial<RowContext>) => {
-      registry.active()?.command({kind: 'copy', panel: context?.panel});
-    }),
-    command('ivlogcat.bookmarkRow', (context?: Partial<RowContext>) => {
-      if (context?.panel !== undefined && context.row !== undefined) {
-        const {panel, row} = context;
-        registry.active()?.command({kind: 'bookmarkRow', panel, row});
-      }
-    }),
   ];
 }

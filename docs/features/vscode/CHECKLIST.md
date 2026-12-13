@@ -26,7 +26,7 @@ Or, while changing the code, run **Log Viewer extension** from Run and Debug
 | 4 | **Open With… → Log Viewer** on a `.log` | the file in a tab | |
 | 5 | Scroll with the trackpad and a wheel, drag the scrollbar to both ends | smooth; the first and last line are reached | |
 | 6 | Click, Shift-click, ⌘C, paste elsewhere | the lines, as in the files | |
-| 7 | Right-click a row | VSCode's menu: **Copy**, **Bookmark Line**; both work | |
+| 7 | Right-click a row, then a selection of rows | the page's menu, in VSCode's colors: **Copy 1 line** and **Bookmark line**, then **Copy N lines** only; both work, and Escape or a click elsewhere closes it | |
 | 8 | ⌘F in the tab | the search field takes the focus, not VSCode's find | |
 | 9 | Filters: add, edit, untick, remove; a quick filter | as in the desktop app | |
 | 10 | Switch to a source file and back | the tree keeps the tab, and selects it again | |

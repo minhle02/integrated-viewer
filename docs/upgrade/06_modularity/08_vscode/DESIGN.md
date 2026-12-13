@@ -765,6 +765,9 @@ under it are tested.
 | Opening time | Measured once | A tab made with files writes, to the output channel, when its first rows came and when the load ended (`OpenTimes`) | So that it is read at every opening, as the scroll time |
 | `package.mjs` | `vsce package --target darwin-arm64` | Also `--no-dependencies` (the bundles hold the SDK), `--allow-missing-repository` and `--no-rewrite-relative-links` (no public repository); copies the repository's `LICENSE` in | vsce asks, or fails, without them |
 | The toolbar | One row of groups, which wrapped | Two rows, as the desktop app's top bar: the quick filter and the levels over the search, which end together; a stream's device over Start, Pause and Save | The user found the one row hard to read. Wrapping also changed the bar's height when the quick filter's clear button showed, which resized the table |
+| Row menu | VSCode's menu, with `data-vscode-context` written during `contextmenu` (§3.2) | A menu drawn by the page in VSCode's `menu-*` colors (`ContextMenu`, `RowMenuItems`), worded as the desktop's: **Copy N lines** or **Copy first 10,000 lines**, and **Bookmark line**, **Already bookmarked** or **Bookmarks full** | VSCode's menu titles are fixed: it cannot say how many lines a copy takes. The fallback §11 named |
+| Columns | Fixed widths | Each edge between titles is dragged, as on desktop, down to 16 px; the message takes the rest. Per table, not kept after a reload | Asked for |
+| Line numbers | Plain | Grouped by thousands, 1,234,567 | Asked for |
 | The by-hand checklist | `docs/features/vscode/CHECKLIST.md`, part by part | Written in part E, for the package | It was not written with A to D |
 
 ### 12.2 Tests

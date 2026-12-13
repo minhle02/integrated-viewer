@@ -14,12 +14,6 @@ export function intentsOf(command: TabCommand): Intent[] {
       return [new view.FilesCloseT()];
     case 'arrangeFiles':
       return [new view.FilesArrangeT()];
-    case 'copy':
-      return command.panel === undefined ?
-          [] :
-          [new view.CopySelectionT(command.panel)];
-    case 'bookmarkRow':
-      return [new view.BookmarkRowT(command.panel, BigInt(command.row))];
     case 'streamStop':
       return [new view.StreamStopT()];
     case 'saveCapture':

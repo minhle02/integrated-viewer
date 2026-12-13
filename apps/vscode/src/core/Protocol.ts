@@ -45,8 +45,6 @@ export type TabCommand =
     | {kind: 'closeFiles'}
     | {kind: 'arrangeFiles'}
     | {kind: 'focusSearch'}
-    | {kind: 'copy'; panel?: Panel}  // none: the table that has the focus
-    | {kind: 'bookmarkRow'; panel: Panel; row: number}
     | {kind: 'chooseDevice'}
     | {kind: 'streamStop'}
     | {kind: 'saveCapture'}

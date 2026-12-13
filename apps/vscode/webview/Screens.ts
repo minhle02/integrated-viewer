@@ -7,11 +7,13 @@ import {type Intent, type Section, view, type Viewer} from 'ivlogcat/web';
 import type {Ask, Panel, TabCommand, TabSummary} from '../src/core/Protocol.js';
 
 import {asDeviceAnswer, devicesOf, mayAsk} from './core/Devices.js';
+import {rowMenuItems} from './core/RowMenuItems.js';
 import {sameSummary, summaryOf} from './core/Summary.js';
 import {Timings} from './core/Timings.js';
 import {button, el} from './Dom.js';
 import {ArrangeDialog, CacheCheckDialog} from './FileDialogs.js';
 import {searchEmpty, searchNote, statusItems} from './core/Status.js';
+import {ContextMenu} from './ContextMenu.js';
 import {DetailPane, drawStatus} from './Panels.js';
 import {RowTable} from './RowTable.js';
 import {SidePane} from './SidePane.js';
@@ -47,6 +49,8 @@ const EMPTINESS: Partial<Record<view.Emptiness, string>> = {
 };
 
 /** The lowest the results may be, and the least the log keeps. */
+/** The key that copies, as the menu shows it. */
+const COPY_KEY = navigator.platform.startsWith('Mac') ? '⌘C' : 'Ctrl+C';
 const LOWEST_BOTTOM = 96;
 const LOWEST_LOG = 120;
 
@@ -58,6 +62,7 @@ export class Screens {
   readonly #timings = new Timings();
   readonly #screen: HTMLElement;
   readonly #log: RowTable;
+  readonly #menu: ContextMenu;
   readonly #results: RowTable;
   readonly #resultsNote: HTMLElement;
   readonly #resultsMeter: HTMLElement;
@@ -116,6 +121,7 @@ export class Screens {
       onRowMenu: onRowMenu(view.PanelId.Search),
     });
     this.#pane = new SidePane(root, send);
+    this.#menu = new ContextMenu(root);
 
     this.#resultsNote = el('span', 'note');
     const fill = el('span');
@@ -187,11 +193,6 @@ export class Screens {
     switch (command.kind) {
       case 'focusSearch':
         this.toolbar.focusSearch();
-        break;
-      case 'copy':
-        if (command.panel === undefined) {
-          this.#viewer.send(new view.CopySelectionT(this.#focused));
-        }
         break;
       case 'timings':
         this.#host.timings(this.#timings.report());
@@ -292,27 +293,19 @@ export class Screens {
   }
 
   /**
-   * VSCode's menu for the row: the app was told of the right-click, and the
-   * state came back in the same call, so what the menu offers is known before
-   * VSCode reads it from the row.
+   * The row's menu: the app was told of the right-click, and the state came
+   * back in the same call, so what the menu offers is known.
    */
   #rowMenu(panel: Panel, row: bigint, event: MouseEvent): void {
     const section =
         panel === view.PanelId.Log ? this.#latest.log : this.#latest.search;
-    const menu = section?.rows()?.menu() ?? null;
-    const target = event.target instanceof Element ?
-        event.target.closest('.row') :
-        null;
-    if (!(target instanceof HTMLElement)) {
-      return;
-    }
-    target.dataset['vscodeContext'] = JSON.stringify({
-      webviewSection: 'row',
-      panel,
-      row: Number(row),
-      canCopy: (menu?.copyCount() ?? 0n) > 0n,
-      canBookmark: menu?.bookmark() === view.BookmarkChoice.Add,
-      preventDefaultContextMenuItems: true,
+    const items = rowMenuItems(
+        section?.rows()?.menu() ?? null, this.#latest.bookmarks?.most() ?? 0,
+        COPY_KEY);
+    this.#menu.open(event.clientX, event.clientY, items, (item) => {
+      this.#viewer.send(
+          item.action === 'copy' ? new view.CopySelectionT(panel) :
+                                   new view.BookmarkRowT(panel, row));
     });
   }
 
