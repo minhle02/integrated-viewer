@@ -1,53 +1,30 @@
-// The extension: viewer tabs of log files and of devices' streams.
+// The extension: viewer tabs of log files and of devices' streams, and the
+// sidebar that lists them.
 
 import * as vscode from 'vscode';
 
-import type {Panel} from './core/Protocol.js';
+import {registerCommands} from './vscode/Commands.js';
 import {Output} from './vscode/Output.js';
+import {
+  LOG_FILE_EDITOR, LogFileEditor, ViewerSerializer,
+} from './vscode/Restore.js';
+import {SessionsTree} from './vscode/SessionsTree.js';
 import {TabRegistry} from './vscode/TabRegistry.js';
-
-/** What the page puts on a row for VSCode's menu. */
-interface RowContext {
-  panel: Panel;
-  row: number;
-}
-
-async function chooseFiles(): Promise<string[]> {
-  const uris = await vscode.window.showOpenDialog(
-      {canSelectMany: true, openLabel: 'Open', title: 'Open log files'});
-  return (uris ?? []).map((uri) => uri.fsPath);
-}
+import {VIEW_TYPE} from './vscode/ViewerTab.js';
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = new Output();
   const registry = new TabRegistry(context, output);
   context.subscriptions.push(
-      output, registry,
-      vscode.commands.registerCommand('ivlogcat.openFiles', async () => {
-        const paths = await chooseFiles();
-        if (paths.length > 0) {
-          registry.open({kind: 'files', paths});
-        }
-      }),
-      vscode.commands.registerCommand('ivlogcat.showTimings', () => {
-        registry.active()?.command({kind: 'timings'});
-      }),
-      vscode.commands.registerCommand('ivlogcat.focusSearch', () => {
-        registry.active()?.command({kind: 'focusSearch'});
-      }),
-      // From the row menu, with what the page put on the row; from a key, with
-      // nothing, and the page copies from the table that has the focus.
-      vscode.commands.registerCommand(
-          'ivlogcat.copy', (context?: Partial<RowContext>) => {
-            registry.active()?.command({kind: 'copy', panel: context?.panel});
+      output, registry, new SessionsTree(registry),
+      ...registerCommands(registry),
+      vscode.window.registerCustomEditorProvider(
+          LOG_FILE_EDITOR, new LogFileEditor(registry), {
+            webviewOptions: {retainContextWhenHidden: true},
+            supportsMultipleEditorsPerDocument: true,
           }),
-      vscode.commands.registerCommand(
-          'ivlogcat.bookmarkRow', (context?: Partial<RowContext>) => {
-            if (context?.panel !== undefined && context.row !== undefined) {
-              const {panel, row} = context;
-              registry.active()?.command({kind: 'bookmarkRow', panel, row});
-            }
-          }));
+      vscode.window.registerWebviewPanelSerializer(
+          VIEW_TYPE, new ViewerSerializer(registry)));
 }
 
 export function deactivate(): void {}

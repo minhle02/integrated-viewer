@@ -14,10 +14,53 @@
   "extensionKind": [
     "workspace"
   ],
+  "activationEvents": [
+    "onWebviewPanel:ivlogcat.viewer"
+  ],
   "categories": [
     "Other"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ivlogcat",
+          "title": "Log Viewer",
+          "icon": "media/logo.svg"
+        }
+      ]
+    },
+    "views": {
+      "ivlogcat": [
+        {
+          "id": "ivlogcat.sessions",
+          "name": "Viewers",
+          "icon": "media/logo.svg",
+          "contextualTitle": "Log Viewer"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "ivlogcat.sessions",
+        "contents": "Open log files to view, filter and search them.\n[Open Files…](command:ivlogcat.openFiles)\n[Open Folder…](command:ivlogcat.openFolder)\nOr select files in the Explorer, and choose Open in Log Viewer."
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "ivlogcat.logFile",
+        "displayName": "Log Viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.log"
+          },
+          {
+            "filenamePattern": "*.logcat"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
     "commands": [
       {
         "command": "ivlogcat.openFiles",
@@ -44,6 +87,46 @@
         "command": "ivlogcat.bookmarkRow",
         "title": "Bookmark Line",
         "category": "Log Viewer"
+      },
+      {
+        "command": "ivlogcat.openFolder",
+        "title": "Open Folder…",
+        "category": "Log Viewer",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "ivlogcat.openInViewer",
+        "title": "Open in Log Viewer",
+        "category": "Log Viewer"
+      },
+      {
+        "command": "ivlogcat.revealTab",
+        "title": "Show",
+        "category": "Log Viewer"
+      },
+      {
+        "command": "ivlogcat.closeTab",
+        "title": "Close",
+        "category": "Log Viewer",
+        "icon": "$(close)"
+      },
+      {
+        "command": "ivlogcat.addFiles",
+        "title": "Add Files…",
+        "category": "Log Viewer",
+        "icon": "$(add)"
+      },
+      {
+        "command": "ivlogcat.removeFile",
+        "title": "Remove from Viewer",
+        "category": "Log Viewer",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "ivlogcat.arrangeFiles",
+        "title": "Put Files in Order…",
+        "category": "Log Viewer",
+        "icon": "$(list-ordered)"
       }
     ],
     "menus": {
@@ -63,6 +146,30 @@
         {
           "command": "ivlogcat.showTimings",
           "when": "ivlogcat.viewerFocused"
+        },
+        {
+          "command": "ivlogcat.openInViewer",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.revealTab",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.closeTab",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.addFiles",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.removeFile",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.arrangeFiles",
+          "when": "false"
         }
       ],
       "webview/context": [
@@ -75,6 +182,61 @@
           "command": "ivlogcat.bookmarkRow",
           "group": "2_bookmark@1",
           "when": "webviewId =~ /^ivlogcat\\./ && webviewSection == 'row' && canBookmark"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "ivlogcat.openInViewer",
+          "group": "navigation@20"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ivlogcat.openFiles",
+          "when": "view == ivlogcat.sessions",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ivlogcat.openFolder",
+          "when": "view == ivlogcat.sessions",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "ivlogcat.addFiles",
+          "when": "view == ivlogcat.sessions && viewItem == tab.files",
+          "group": "inline@1"
+        },
+        {
+          "command": "ivlogcat.closeTab",
+          "when": "view == ivlogcat.sessions && viewItem =~ /^tab\\./",
+          "group": "inline@9"
+        },
+        {
+          "command": "ivlogcat.addFiles",
+          "when": "view == ivlogcat.sessions && viewItem == tab.files",
+          "group": "1_files@1"
+        },
+        {
+          "command": "ivlogcat.arrangeFiles",
+          "when": "view == ivlogcat.sessions && viewItem == tab.files",
+          "group": "1_files@2"
+        },
+        {
+          "command": "ivlogcat.closeTab",
+          "when": "view == ivlogcat.sessions && viewItem =~ /^tab\\./",
+          "group": "9_close@1"
+        },
+        {
+          "command": "ivlogcat.removeFile",
+          "when": "view == ivlogcat.sessions && viewItem == file",
+          "group": "inline@1"
+        },
+        {
+          "command": "ivlogcat.removeFile",
+          "when": "view == ivlogcat.sessions && viewItem == file",
+          "group": "1_files@1"
         }
       ]
     },

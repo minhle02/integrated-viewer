@@ -93,3 +93,53 @@ test('a tab opens its files, and asks the extension', {skip}, async () => {
     rmSync(folder, {recursive: true, force: true});
   }
 });
+
+test('a tab given more files keeps its filters', {skip}, async () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'iv-vscode-'));
+  const first = path.join(folder, 'a.log');
+  const second = path.join(folder, 'b.log');
+  writeLog(first, 200);
+  writeLog(second, 50);
+
+  const program = Program.start({program: ENGINE, threads: 2});
+  let bridge: ViewBridge|undefined;
+  const relay = new TabRelay(
+      {
+        post: across((message) => bridge!.received(message)),
+        toProgram: (kind, bytes) => program.send(kind, bytes),
+        answer: async () => undefined,
+        setClipboard: () => {},
+        summary: () => {},
+        timings: () => {},
+      },
+      {kind: 'files', paths: [first]});
+  program.onMessage((kind, bytes) => relay.fromProgram(kind, bytes));
+  bridge =
+      new ViewBridge(across((message) => relay.fromView(message)), () => {});
+  const viewer = await Viewer.create(WASM, bridge, {streams: false});
+  bridge.attach(viewer);
+  try {
+    viewer.send(new view.TableResizedT(
+        view.PanelId.Log, 10, new view.TrackT(200, 20)));
+    relay.fromView({type: 'ready'});
+    await sectionThat(
+        viewer, view.LogSection, (log) => log.rows()!.rowCount() === 200n);
+
+    // Lines "a 1", "a 10".."a 19" and "a 100".."a 199" of the first file.
+    viewer.send(new view.QuickEditT(
+        null, null, null, new view.MatchT('a 1', true)));
+    viewer.send(new view.QuickApplyT());
+    await sectionThat(
+        viewer, view.LogSection, (log) => log.rows()!.rowCount() === 111n);
+
+    // As Add Files does: the files there, and the new one.
+    relay.command({kind: 'openPaths', paths: [first, second], arrange: false});
+    // And 11 of the second's 50 lines.
+    await sectionThat(
+        viewer, view.LogSection, (log) => log.rows()!.rowCount() === 122n);
+  } finally {
+    viewer.dispose();
+    await program.close();
+    rmSync(folder, {recursive: true, force: true});
+  }
+});

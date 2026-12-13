@@ -72,6 +72,8 @@ export class ViewerTab implements TabHost {
     this.#program.onClose((why) => this.#programClosed(why));
 
     panel.title = this.title;
+    const logo = vscode.Uri.joinPath(parent.extensionUri, 'media', 'logo.svg');
+    panel.iconPath = {light: logo, dark: logo};
     panel.webview.options = panelOptions(parent.extensionUri);
     panel.webview.html = viewerHtml(
         panel.webview, parent.extensionUri, source.kind === 'stream');

@@ -8,7 +8,11 @@ import type {FromView, ToView, ViewConfig} from '../src/core/Protocol.js';
 import {ViewBridge} from './core/ViewBridge.js';
 import {Screens} from './Screens.js';
 
-declare function acquireVsCodeApi(): {postMessage(message: FromView): void};
+declare function acquireVsCodeApi(): {
+  postMessage(message: FromView): void;
+  /** Kept by VSCode for the tab, and given back after a reload. */
+  setState(state: {paths: string[]}): void;
+};
 
 async function start(): Promise<void> {
   const config = JSON.parse(
@@ -22,7 +26,11 @@ async function start(): Promise<void> {
       await Viewer.create(config.wasmUri, bridge, {streams: config.stream});
   bridge.attach(viewer);
   screens = new Screens(document.body, viewer, {
-    summary: (summary) => post({type: 'summary', summary}),
+    summary: (summary) => {
+      post({type: 'summary', summary});
+      // A stream does not come back after a reload.
+      vscode.setState({paths: summary.stream ? [] : summary.files});
+    },
     timings: (text) => post({type: 'timings', text}),
   }, config.stream);
   viewer.onState((section) => screens?.state(section));

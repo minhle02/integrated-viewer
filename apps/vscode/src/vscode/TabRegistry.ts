@@ -59,7 +59,11 @@ export class TabRegistry implements TabParent, vscode.Disposable {
   }
 
   /** Takes a panel that VSCode made: restored, or of a custom editor. */
-  adopt(panel: vscode.WebviewPanel, source: TabSource): ViewerTab {
+  adopt(panel: vscode.WebviewPanel, source: TabSource): ViewerTab|undefined {
+    if (!this.#hasEngine()) {
+      panel.webview.html = '<!DOCTYPE html><p>The engine is not there.</p>';
+      return undefined;
+    }
     const tab = new ViewerTab(this, panel, source);
     this.#tabs.set(tab.id, tab);
     if (panel.active) {
@@ -75,6 +79,10 @@ export class TabRegistry implements TabParent, vscode.Disposable {
 
   active(): ViewerTab|undefined {
     return this.#active;
+  }
+
+  byId(id: number): ViewerTab|undefined {
+    return this.#tabs.get(id);
   }
 
   /** The asks that the tab leaves to someone else, such as for a device. */
