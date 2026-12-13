@@ -29,6 +29,15 @@ finds `iv_engine` through `IV_ENGINE_PROGRAM`.
 
 A tab of files comes back after **Developer: Reload Window**, with its files.
 
+## Streams
+
+**Stream from Device…** opens a tab that asks for a device in a quick pick,
+and streams from it through `adb`: the one of the machine the extension runs
+on, so in a remote window that of the remote machine. While a tab records,
+the status bar says so. Captures are kept in the extension's global storage;
+**Save Capture As…** copies one out. The engine's logs are in the output
+channel **Log Viewer**.
+
 **Log Viewer: Show Scroll Timings** writes, to the output channel
 **Log Viewer**, how long the active tab takes from a wheel event to the end of
 drawing it.

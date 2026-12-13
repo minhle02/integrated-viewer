@@ -786,3 +786,16 @@ p.note {
 .table .empty p {
   margin: 0;
 }
+
+/* The controls of a stream. */
+
+.device-label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+}
+
+.button.wrong {
+  color: var(--vscode-errorForeground);
+}

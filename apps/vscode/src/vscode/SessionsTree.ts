@@ -49,7 +49,9 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>,
       item.iconPath = new vscode.ThemeIcon(
           node.stream ? 'device-mobile' : 'output',
           node.recording ? new vscode.ThemeColor('charts.red') : undefined);
-      item.contextValue = node.stream ? 'tab.stream' : 'tab.files';
+      item.contextValue = !node.stream ? 'tab.files' :
+          node.recording               ? 'tab.stream.recording' :
+                                         'tab.stream';
       item.command = {
         command: 'ivlogcat.revealTab',
         title: 'Show',

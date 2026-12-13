@@ -1,6 +1,8 @@
 # Phase 6, step 8: the VSCode extension — design
 
-**Status:** proposed, awaiting review.
+**Status:** approved. Parts A to D are built and committed; E (packaging and
+measures) is not started. Nothing was tried in VSCode by hand yet. §12 has
+where the code differs from this design.
 
 Step 8 of [../ARCHITECTURE.md §5](../ARCHITECTURE.md#5-order-of-work): row 12
 of its table. It uses what step 7 built: the app in WASM behind `Viewer`, and
@@ -742,3 +744,33 @@ under it are tested.
 | Several tabs streaming one device | Each engine runs its own `adb logcat`. `adb` allows it. Not tried |
 | `retainContextWhenHidden` memory | Measured in part E. If it is too much, a hidden tab could drop its webview and keep its engine, at the cost of the app's state |
 | Remote windows | The extension and the engine run remote. Files work, and so do the remote machine's emulators and devices, if the remote VSCode server's environment finds `adb` (`ANDROID_HOME`, `PATH`, or the SDK under the home folder). Not tried |
+
+## 12. As built (parts A to D)
+
+### 12.1 Where the code differs
+
+| What | Designed | Built | Why |
+|---|---|---|---|
+| Taking a file out of a tab | `TabCommand` `removeFile`, sent as `FilesRemove` | The extension sends `openPaths` with the other files, or `closeFiles` for the last one | `FilesRemove` only acts on the files being put in order |
+| `copy` | Always names a panel | May name none: the page copies from the table that has the focus | Ctrl+C has no row to name |
+| The device's quick pick | A serial, or nothing | Also **Look again**, which sends `DevicesRetry` and asks again once the devices are known | The desktop app's Retry, in the pick |
+| `TabRegistry.adopt` | Always makes a tab | Makes none, and says so in the panel, when there is no `iv_engine` | A restored tab or a custom editor with no program |
+| A tab's icon | A codicon | `media/logo.svg` | `@types/vscode` 1.90 takes only a file for a panel's icon |
+| An empty filter | The app's `FilterRules::isBlank` | The dialog's Apply is off when it has no level and no pattern, as the desktop dialog's | `view.fbs` does not say it of a filter not yet sent |
+| Words of the status line and the search | In the screens | `webview/core/Status.ts`, without the DOM | So that the tests run them |
+| Scroll time | Measured once | **Log Viewer: Show Scroll Timings** writes it for the active tab | To measure in VSCode, in part E or at any time |
+| Test dependencies | — | `flatbuffers` 25.9.23, as the SDK's, to pack sections in tests | |
+
+### 12.2 Tests
+
+`npm test` in `apps/vscode`: 46 tests, of which three run `iv_engine` of
+`macos-release`: a tab that opens files and asks the extension; a tab given
+more files that keeps its filters; and a tab that streams a fake device and
+saves its log. The webview's DOM and VSCode's API are not run: they are for
+the by-hand checks of §9.
+
+### 12.3 Sizes
+
+`dist/` of a release build: `webview.js` 164 KB, `extension.cjs` 32 KB,
+`iv_client.wasm` 902 KB, `viewer.css` 14 KB, and the codicons.
+

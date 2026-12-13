@@ -43,7 +43,7 @@
     "viewsWelcome": [
       {
         "view": "ivlogcat.sessions",
-        "contents": "Open log files to view, filter and search them.\n[Open Files…](command:ivlogcat.openFiles)\n[Open Folder…](command:ivlogcat.openFolder)\nOr select files in the Explorer, and choose Open in Log Viewer."
+        "contents": "Open log files to view, filter and search them.\n[Open Files…](command:ivlogcat.openFiles)\n[Open Folder…](command:ivlogcat.openFolder)\n[Stream from Device…](command:ivlogcat.streamDevice)\nOr select files in the Explorer, and choose Open in Log Viewer."
       }
     ],
     "customEditors": [
@@ -127,6 +127,30 @@
         "title": "Put Files in Order…",
         "category": "Log Viewer",
         "icon": "$(list-ordered)"
+      },
+      {
+        "command": "ivlogcat.streamDevice",
+        "title": "Stream from Device…",
+        "category": "Log Viewer",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "ivlogcat.chooseDevice",
+        "title": "Choose Device…",
+        "category": "Log Viewer",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "ivlogcat.stopStream",
+        "title": "Stop Streaming",
+        "category": "Log Viewer",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "ivlogcat.saveCapture",
+        "title": "Save Capture As…",
+        "category": "Log Viewer",
+        "icon": "$(save)"
       }
     ],
     "menus": {
@@ -170,6 +194,18 @@
         {
           "command": "ivlogcat.arrangeFiles",
           "when": "false"
+        },
+        {
+          "command": "ivlogcat.chooseDevice",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.stopStream",
+          "when": "false"
+        },
+        {
+          "command": "ivlogcat.saveCapture",
+          "when": "false"
         }
       ],
       "webview/context": [
@@ -200,6 +236,11 @@
           "command": "ivlogcat.openFolder",
           "when": "view == ivlogcat.sessions",
           "group": "navigation@2"
+        },
+        {
+          "command": "ivlogcat.streamDevice",
+          "when": "view == ivlogcat.sessions",
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -237,6 +278,36 @@
           "command": "ivlogcat.removeFile",
           "when": "view == ivlogcat.sessions && viewItem == file",
           "group": "1_files@1"
+        },
+        {
+          "command": "ivlogcat.stopStream",
+          "when": "view == ivlogcat.sessions && viewItem == tab.stream.recording",
+          "group": "inline@1"
+        },
+        {
+          "command": "ivlogcat.saveCapture",
+          "when": "view == ivlogcat.sessions && viewItem =~ /^tab\\.stream/",
+          "group": "inline@2"
+        },
+        {
+          "command": "ivlogcat.chooseDevice",
+          "when": "view == ivlogcat.sessions && viewItem == tab.stream",
+          "group": "1_stream@1"
+        },
+        {
+          "command": "ivlogcat.stopStream",
+          "when": "view == ivlogcat.sessions && viewItem == tab.stream.recording",
+          "group": "1_stream@2"
+        },
+        {
+          "command": "ivlogcat.saveCapture",
+          "when": "view == ivlogcat.sessions && viewItem =~ /^tab\\.stream/",
+          "group": "1_stream@3"
+        },
+        {
+          "command": "ivlogcat.saveCapture",
+          "when": "view == ivlogcat.sessions && viewItem == file.capture",
+          "group": "inline@1"
         }
       ]
     },

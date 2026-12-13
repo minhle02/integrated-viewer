@@ -4,8 +4,9 @@
 
 import {type Intent, type Section, view, type Viewer} from 'ivlogcat/web';
 
-import type {Panel, TabCommand, TabSummary} from '../src/core/Protocol.js';
+import type {Ask, Panel, TabCommand, TabSummary} from '../src/core/Protocol.js';
 
+import {asDeviceAnswer, devicesOf, mayAsk} from './core/Devices.js';
 import {sameSummary, summaryOf} from './core/Summary.js';
 import {Timings} from './core/Timings.js';
 import {button, el} from './Dom.js';
@@ -14,12 +15,15 @@ import {searchEmpty, searchNote, statusItems} from './core/Status.js';
 import {DetailPane, drawStatus} from './Panels.js';
 import {RowTable} from './RowTable.js';
 import {SidePane} from './SidePane.js';
+import {StreamControls} from './StreamControls.js';
 import {Toolbar} from './Toolbar.js';
 
 /** What the screens need of the page around them. */
 export interface ScreensHost {
   summary(summary: TabSummary): void;
   timings(text: string): void;
+  /** Asks the extension, and settles with its answer. */
+  ask(ask: Ask): Promise<unknown>;
 }
 
 /** The newest of each section. */
@@ -64,11 +68,15 @@ export class Screens {
   readonly #status: HTMLElement;
   readonly #arrange: ArrangeDialog;
   readonly #check: CacheCheckDialog;
+  readonly #streamControls: StreamControls|undefined;
   readonly #latest: Latest = {};
   #drawQueued = false;
   #paneShown = true;
   #focused: Panel = view.PanelId.Log;
   #summary: TabSummary|undefined;
+  /** Whether to ask for a device once the devices are known. */
+  #askForDevice: boolean;
+  #asking = false;
 
   constructor(
       root: HTMLElement, viewer: Viewer, host: ScreensHost, streams: boolean) {
@@ -79,7 +87,12 @@ export class Screens {
     const onInput = (at: number) => this.#timings.input(at);
 
     this.toolbar = new Toolbar({send, togglePane: () => this.#togglePane()});
-    if (!streams) {
+    this.#askForDevice = streams;
+    if (streams) {
+      this.#streamControls =
+          new StreamControls(send, () => void this.#chooseDevice());
+      this.toolbar.source.append(this.#streamControls.element);
+    } else {
       this.toolbar.source.append(button(
           {icon: 'new-file', text: 'Open', title: 'Open Files…',
            className: 'button primary'},
@@ -183,6 +196,9 @@ export class Screens {
       case 'timings':
         this.#host.timings(this.#timings.report());
         break;
+      case 'chooseDevice':
+        void this.#chooseDevice();
+        break;
       default:
         break;
     }
@@ -194,6 +210,11 @@ export class Screens {
         this.#latest;
 
     this.toolbar.render(filters, search, log, this.#paneShown);
+    this.#streamControls?.render(stream, log?.rows()?.following() ?? false);
+    if (this.#askForDevice && mayAsk(stream)) {
+      this.#askForDevice = false;
+      void this.#chooseDevice();
+    }
 
     const emptiness = log?.emptiness() ?? view.Emptiness.NotYet;
     this.#log.setEmpty(
@@ -237,6 +258,29 @@ export class Screens {
     if (!sameSummary(this.#summary, summary)) {
       this.#summary = summary;
       this.#host.summary(summary);
+    }
+  }
+
+  /** VSCode's quick pick of the devices, and the stream started on one. */
+  async #chooseDevice(): Promise<void> {
+    if (this.#asking) {
+      return;
+    }
+    this.#asking = true;
+    try {
+      const devices = devicesOf(this.#latest.stream);
+      const answer = asDeviceAnswer(
+          await this.#host.ask({kind: 'chooseDevice', devices}));
+      if (answer && 'retry' in answer) {
+        // Asked again once the devices are known again.
+        this.#askForDevice = true;
+        this.#viewer.send(new view.DevicesRetryT());
+      } else if (answer) {
+        this.#viewer.send(new view.DeviceChooseT(answer.serial));
+        this.#viewer.send(new view.StreamStartT());
+      }
+    } finally {
+      this.#asking = false;
     }
   }
 

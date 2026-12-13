@@ -91,6 +91,20 @@ export function registerCommands(registry: TabRegistry): vscode.Disposable[] {
           const chosen = uris && uris.length > 0 ? uris : uri ? [uri] : [];
           openPaths(await expand(chosen), 'what was chosen');
         }),
+    command('ivlogcat.streamDevice', () => {
+      registry.open({kind: 'stream'});
+    }),
+    command('ivlogcat.chooseDevice', (node?: TreeNode) => {
+      const tab = tabOf(node);
+      tab?.reveal();
+      tab?.command({kind: 'chooseDevice'});
+    }),
+    command('ivlogcat.stopStream', (node?: TreeNode) => {
+      tabOf(node)?.command({kind: 'streamStop'});
+    }),
+    command('ivlogcat.saveCapture', (node?: TreeNode) => {
+      tabOf(node)?.command({kind: 'saveCapture'});
+    }),
     command('ivlogcat.revealTab', (node?: TreeNode) => tabOf(node)?.reveal()),
     command('ivlogcat.closeTab', (node?: TreeNode) => {
       tabOf(node)?.panel.dispose();

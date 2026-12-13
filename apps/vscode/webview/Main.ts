@@ -32,6 +32,7 @@ async function start(): Promise<void> {
       vscode.setState({paths: summary.stream ? [] : summary.files});
     },
     timings: (text) => post({type: 'timings', text}),
+    ask: (ask) => bridge.ask(ask),
   }, config.stream);
   viewer.onState((section) => screens?.state(section));
   window.addEventListener(
