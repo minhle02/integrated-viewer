@@ -8,6 +8,7 @@ import {type FrameKind, Program} from 'ivlogcat/node';
 import * as vscode from 'vscode';
 
 import {filesOf, titleOf} from '../core/Labels.js';
+import {OpenTimes} from '../core/OpenTimes.js';
 import type {
   Ask, FromView, TabCommand, TabSummary, ToView,
 } from '../core/Protocol.js';
@@ -54,6 +55,11 @@ export class ViewerTab implements TabHost {
   readonly #relay: TabRelay;
   readonly #program: Program;
   #summary: TabSummary|undefined;
+  /**
+   * Only a tab made with files is timed: a stream has no end of loading, and
+   * an empty tab waits for the user.
+   */
+  readonly #times: OpenTimes|undefined;
   #closed = false;
 
   /** Takes the panel, whether new, restored or of a custom editor. */
@@ -62,6 +68,9 @@ export class ViewerTab implements TabHost {
     this.#parent = parent;
     this.panel = panel;
     this.source = source;
+    this.#times = source.kind === 'files' && source.paths.length > 0 ?
+        new OpenTimes(performance.now()) :
+        undefined;
     this.#relay = new TabRelay(this, source);
 
     const settings = parent.programFor(source);
@@ -151,6 +160,10 @@ export class ViewerTab implements TabHost {
 
   summary(summary: TabSummary): void {
     this.#summary = summary;
+    const time = this.#times?.seen(summary, performance.now());
+    if (time !== undefined) {
+      this.#parent.output.channel.info(`[${this.title}] ${time}`);
+    }
     this.panel.title = this.title;
     this.#parent.changed(this);
   }

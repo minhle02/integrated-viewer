@@ -15,6 +15,16 @@ npm run build     # dist/
 npm test          # takes the program of macos-release, or IV_ENGINE_PROGRAM
 ```
 
+To package it for macOS on Apple silicon:
+
+```sh
+npm run package   # builds dist/, copies iv_engine into bin/, makes the .vsix
+code --install-extension ivlogcat-vscode-darwin-arm64-0.1.0.vsix
+```
+
+The checks to do by hand are in
+[docs/features/vscode/CHECKLIST.md](../../docs/features/vscode/CHECKLIST.md).
+
 To try it, open the repository in VSCode and run **Log Viewer extension** from
 Run and Debug (F5). It builds the extension, and starts a window with it, which
 finds `iv_engine` through `IV_ENGINE_PROGRAM`.
@@ -40,4 +50,5 @@ channel **Log Viewer**.
 
 **Log Viewer: Show Scroll Timings** writes, to the output channel
 **Log Viewer**, how long the active tab takes from a wheel event to the end of
-drawing it.
+drawing it. A tab of files writes there, too, how long it took to its first
+rows and to the end of loading.

@@ -2,3 +2,5 @@
 out/
 bin/
 *.vsix
+# Copied from the repository's root by scripts/package.mjs
+LICENSE

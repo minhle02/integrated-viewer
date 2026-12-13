@@ -1,8 +1,10 @@
 # Phase 6, step 8: the VSCode extension — design
 
-**Status:** approved. Parts A to D are built and committed; E (packaging and
-measures) is not started. Nothing was tried in VSCode by hand yet. §12 has
-where the code differs from this design.
+**Status:** approved. Parts A to E are built and committed. The package
+installs, but nothing was tried in VSCode by hand yet: the checks and the
+measures taken in VSCode are in
+[docs/features/vscode/CHECKLIST.md](../../features/vscode/CHECKLIST.md). §12
+has where the code differs from this design.
 
 Step 8 of [../ARCHITECTURE.md §5](../ARCHITECTURE.md#5-order-of-work): row 12
 of its table. It uses what step 7 built: the app in WASM behind `Viewer`, and
@@ -730,9 +732,9 @@ under it are tested.
 | What | Where |
 |---|---|
 | One scroll, from wheel to drawn | Part A, in VSCode (step 7 measured 0.6 ms median under node) |
-| From the command to the first rows | Part E |
-| Memory: extension host, each webview, each `iv_engine` | Part E |
-| `.vsix` size | Part E |
+| From the command to the first rows | Part E: the tab writes it to the output channel; taken by hand, §12.4 |
+| Memory: extension host, each webview, each `iv_engine` | Part E, by hand with Activity Monitor; §12.4 |
+| `.vsix` size | Part E: 1.39 MB, §12.3 |
 
 ## 11. Risks and open points
 
@@ -745,7 +747,7 @@ under it are tested.
 | `retainContextWhenHidden` memory | Measured in part E. If it is too much, a hidden tab could drop its webview and keep its engine, at the cost of the app's state |
 | Remote windows | The extension and the engine run remote. Files work, and so do the remote machine's emulators and devices, if the remote VSCode server's environment finds `adb` (`ANDROID_HOME`, `PATH`, or the SDK under the home folder). Not tried |
 
-## 12. As built (parts A to D)
+## 12. As built (parts A to E)
 
 ### 12.1 Where the code differs
 
@@ -760,10 +762,13 @@ under it are tested.
 | Words of the status line and the search | In the screens | `webview/core/Status.ts`, without the DOM | So that the tests run them |
 | Scroll time | Measured once | **Log Viewer: Show Scroll Timings** writes it for the active tab | To measure in VSCode, in part E or at any time |
 | Test dependencies | — | `flatbuffers` 25.9.23, as the SDK's, to pack sections in tests | |
+| Opening time | Measured once | A tab made with files writes, to the output channel, when its first rows came and when the load ended (`OpenTimes`) | So that it is read at every opening, as the scroll time |
+| `package.mjs` | `vsce package --target darwin-arm64` | Also `--no-dependencies` (the bundles hold the SDK), `--allow-missing-repository` and `--no-rewrite-relative-links` (no public repository); copies the repository's `LICENSE` in | vsce asks, or fails, without them |
+| The by-hand checklist | `docs/features/vscode/CHECKLIST.md`, part by part | Written in part E, for the package | It was not written with A to D |
 
 ### 12.2 Tests
 
-`npm test` in `apps/vscode`: 46 tests, of which three run `iv_engine` of
+`npm test` in `apps/vscode`: 48 tests, of which three run `iv_engine` of
 `macos-release`: a tab that opens files and asks the extension; a tab given
 more files that keeps its filters; and a tab that streams a fake device and
 saves its log. The webview's DOM and VSCode's API are not run: they are for
@@ -774,3 +779,20 @@ the by-hand checks of §9.
 `dist/` of a release build: `webview.js` 164 KB, `extension.cjs` 32 KB,
 `iv_client.wasm` 902 KB, `viewer.css` 14 KB, and the codicons.
 
+The package, `ivlogcat-vscode-darwin-arm64-0.1.0.vsix`, is 1.39 MB (13
+files): `iv_engine` 2.49 MB and `iv_client.wasm` 880 KB before compression,
+the bundles, the codicons and the logo. The source maps stay out.
+
+### 12.4 The package, tried
+
+- `code --extensions-dir <a scratch folder> --install-extension` installs it;
+  `bin/iv_engine` keeps its mode, `rwxr-xr-x`.
+- The three tests that run the engine pass with the installed `iv_engine`
+  (`IV_ENGINE_PROGRAM` pointing to it).
+- `iv_engine` of `macos-release` links only system libraries, but is built
+  for macOS 26.0 and later (`minos` of `LC_BUILD_VERSION`): the package does
+  not run on an older macOS.
+- `vsce-sign`'s install script was not run (npm's `allowScripts`). It only
+  signs for the Marketplace, which `vsce package` does not need.
+- Opening time and memory need VSCode: the checklist's measures, not yet
+  taken.

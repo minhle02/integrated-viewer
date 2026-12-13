@@ -336,7 +336,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p . --noEmit && tsc -p webview --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test out/tests/*.test.js"
+    "test": "tsc -p tsconfig.test.json && node --test out/tests/*.test.js",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "ivlogcat": "file:../../sdk/typescript"
@@ -345,6 +346,7 @@
     "@types/node": "24.19.2",
     "@types/vscode": "1.90.0",
     "@vscode/codicons": "0.0.36",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "0.25.12",
     "flatbuffers": "25.9.23",
     "typescript": "5.9.3"

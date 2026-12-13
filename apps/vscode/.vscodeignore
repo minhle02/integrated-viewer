@@ -1,0 +1,14 @@
+# The package holds only what runs: the bundles, the engine and the icon. vsce
+# keeps a file that any `!` names, whatever else says, so the maps of dist/ are
+# left out by naming only the rest.
+**
+!dist/*.cjs
+!dist/*.js
+!dist/*.wasm
+!dist/*.css
+!dist/codicons/**
+!bin/**
+!media/**
+!package.json
+!README.md
+!LICENSE
