@@ -1,5 +1,6 @@
-// The bar over the log: where the files come from, the levels and the quick
-// filter, the search, and the buttons that follow the end and show the pane.
+// The bar over the log, in two rows as the desktop app's: where the files come
+// from; then the quick filter and the levels over the search, which end
+// together; then the buttons that follow the end and show the pane.
 
 import {type Intent, view} from 'ivlogcat/web';
 
@@ -171,12 +172,15 @@ export class Toolbar {
         {icon: 'filter', title: 'Filters and bookmarks', className: 'icon'},
         () => actions.togglePane());
 
+    this.#search.element.classList.add('grow');
+
     this.element = el(
         'div', 'toolbar', this.source, el('span', 'separator'),
-        el('div', 'levels', ...this.#levels),
-        ...this.#quick.map((field) => field.element),
-        this.#quickClear, el('span', 'separator'), this.#search.element,
-        this.#follow, this.#pane);
+        el('div', 'find',
+           el('div', 'find-row', ...this.#quick.map((field) => field.element),
+              this.#quickClear, el('div', 'levels', ...this.#levels)),
+           el('div', 'find-row', this.#search.element)),
+        el('span', 'separator'), el('div', 'group', this.#follow, this.#pane));
   }
 
   focusSearch(): void {

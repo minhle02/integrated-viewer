@@ -56,8 +56,10 @@ export class StreamControls {
         {icon: 'save', title: 'Save the log of this stream to a file',
          className: 'icon'},
         () => send(new view.StreamSaveT()));
+    // Two rows, as the desktop app's: the device over what is done with it.
     this.element = el(
-        'div', 'group', this.#device, this.#action, this.#pause, this.#save);
+        'div', 'stack', this.#device,
+        el('div', 'group', this.#action, this.#pause, this.#save));
   }
 
   render(stream: view.StreamSection|undefined, following: boolean): void {

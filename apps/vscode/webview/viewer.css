@@ -210,7 +210,7 @@ p.note {
 }
 
 .field.search {
-  width: 240px;
+  width: auto;
 }
 
 .field.invalid {
@@ -574,11 +574,51 @@ p.note {
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
+}
+
+/* Lines between the groups, as high as the two rows. */
+.toolbar > .separator {
+  align-self: stretch;
+  height: auto;
+}
+
+/* The quick filter and the levels over the search; the rows end together. */
+.find {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* When the bar is narrow the fields give way, the tag's first. */
+.find .field {
+  min-width: 52px;
+}
+
+.find-row > .levels,
+.find-row > button {
+  flex: none;
+}
+
+.find .field:nth-child(3) {
+  flex-shrink: 4;
+  min-width: 96px;
+}
+
+.find .field.grow {
+  min-width: 100px;
 }
 
 .status {
@@ -788,6 +828,13 @@ p.note {
 }
 
 /* The controls of a stream. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
 
 .device-label {
   max-width: 180px;

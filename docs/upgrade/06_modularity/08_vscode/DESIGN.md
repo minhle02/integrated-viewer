@@ -764,6 +764,7 @@ under it are tested.
 | Test dependencies | — | `flatbuffers` 25.9.23, as the SDK's, to pack sections in tests | |
 | Opening time | Measured once | A tab made with files writes, to the output channel, when its first rows came and when the load ended (`OpenTimes`) | So that it is read at every opening, as the scroll time |
 | `package.mjs` | `vsce package --target darwin-arm64` | Also `--no-dependencies` (the bundles hold the SDK), `--allow-missing-repository` and `--no-rewrite-relative-links` (no public repository); copies the repository's `LICENSE` in | vsce asks, or fails, without them |
+| The toolbar | One row of groups, which wrapped | Two rows, as the desktop app's top bar: the quick filter and the levels over the search, which end together; a stream's device over Start, Pause and Save | The user found the one row hard to read. Wrapping also changed the bar's height when the quick filter's clear button showed, which resized the table |
 | The by-hand checklist | `docs/features/vscode/CHECKLIST.md`, part by part | Written in part E, for the package | It was not written with A to D |
 
 ### 12.2 Tests
