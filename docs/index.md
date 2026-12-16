@@ -112,7 +112,7 @@ This section lists the languages, tools and libraries that the project uses.
 | Web | Emscripten, Vite |
 | Tests | Catch2, Node's test runner, Vitest, Python `unittest` and pytest |
 
-The code style is in [STYLE.md](../STYLE.md). To build, test and package each target, read [development.md](development.md). For Linux and Windows, also read [development.linux.md](development.linux.md) and [development.windows.md](development.windows.md). To put the web viewer on your website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
+The code style is in [STYLE.md](../STYLE.md). To build, test and package each target, read [development.md](development.md). For Linux and Windows, also read [development.linux.md](development.linux.md) and [development.windows.md](development.windows.md). To put the web viewer on your website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md). To serve logs from a Python server, read [guides/how-to-use-remote-engine-python-sdk.md](guides/how-to-use-remote-engine-python-sdk.md). To put the viewer into a TypeScript UI, read [guides/how-to-use-remote-engine-typescript-sdk.md](guides/how-to-use-remote-engine-typescript-sdk.md).
 
 ## Mockups
 

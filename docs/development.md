@@ -212,6 +212,8 @@ python sdk/python/examples/host.py /path/to/android-logs.zip --port 8765
 
 **Release files:** the wheel that `pip wheel ./sdk/python` makes. The wheel is for one platform and for any Python 3.
 
+To write a host with the SDK, read [guides/how-to-use-remote-engine-python-sdk.md](guides/how-to-use-remote-engine-python-sdk.md).
+
 ### TypeScript SDK
 
 This section shows how to build and test the TypeScript SDK. `ivlogcat`, in `sdk/typescript`, has two parts:
@@ -226,6 +228,8 @@ npm run build       # builds webview-release, then the package, into dist/
 npm test
 npm run typecheck
 ```
+
+To use the SDK in your own UI, read [guides/how-to-use-remote-engine-typescript-sdk.md](guides/how-to-use-remote-engine-typescript-sdk.md).
 
 ## UI gallery
 
