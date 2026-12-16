@@ -1,99 +1,137 @@
-# Streaming logs over ADB: design
+# ADB streaming: design
 
-**State: all six steps are built (2026-12-04), awaiting review. The web viewer has not been run in a browser yet: [checklist](../web/CHECKLIST.md).** Requirements are INTENT.md 5.5, and this is ROADMAP M4, plus streaming in the web build, which no milestone covers yet.
+This document describes how the tool meets the needs in [INTENT.md](INTENT.md).
 
-**Contents:** [1 Philosophy](#1-philosophy) · [2 Decisions](#2-decisions) · [3 Layers](#3-layers) · [4 Class diagrams](#4-class-diagrams) · [5 ADB and transports](#5-adb-client-and-transports) · [6 Web](#6-web) · [7 Capture and engine](#7-capture-and-engine) · [8 Sequences](#8-sequence-diagrams) · [9 App](#9-app-states-messages-views-update) · [10 Steps](#10-steps) · [11 Open](#11-open)
+## 1. Summary
 
-## 1. Philosophy
+This section gives the main idea of the design and its key terms.
 
-- The ADB client turns bytes into meaning. It opens no sockets, starts no threads and reads no clock.
-- A transport gives byte streams to an ADB server. One ADB connection is one stream.
-- The web host owns the network: addresses, tokens, WebRTC, WebSocket and PacketMux.
-- The viewer asks its host for a stream, and knows nothing about how it is carried.
-- The tool speaks to the ADB server, not to the device's USB protocol.
-- A capture is one growing file. Filters, search and rows work on it unchanged.
-- Capture never waits for filtering. Filtering reads the capture at its own pace.
-- Only whole lines enter a capture.
-- A new stream starts fresh: new lines, new file.
-- Captures outlive their stream and the app. Only age removes them.
-- Pause is the view's business. The engine does not know about it.
+The engine only indexes, caches and queries logs. A **capture service** runs beside the engine. It talks to the devices. It writes each stream to a file. The engine opens that file as a growing file.
 
-## 2. Decisions
+- A **stream** is the live log of one device, which the app gets over ADB.
+- A **capture** is the file that the app writes for one stream.
+- A **growing file** is a file that still gets new data.
+- A **port** is an interface that one module gives to another.
+- A **ticket** is a number that names one start of a stream.
 
-| Topic | Decided |
+| Need | How the design meets it |
 |---|---|
-| ADB client | pure logic, with a stream-based transport |
-| Desktop server | run `adb start-server` when the client cannot connect |
-| Web tunnel | PacketMux in JS with its SDK, ported from RemoteDevice |
-| Web negotiation | WebRTC and WebSocket are the host's. For now the host is `apps/web/server` |
-| Web address | supplied by the hosting site |
-| Local testing | the backend is at `http://127.0.0.1:7878`, and Vite forwards `/api` to it |
-| Capture storage | temporary files behind a `TempFile` interface: beside the binary on desktop, OPFS on the web |
-| Capture file | `temp-live-run/logcat-<timestamp in ns>.log`, one per capture |
-| Retention | at app start, captures older than 3 days are deleted |
-| **Start**, or opening files | the earlier capture stays on disk, so nothing warns |
-| Later | viewing and downloading earlier captures |
-| Log command | `logcat -v threadtime -T 1` |
+| Devices, on desktop and web | One ADB client. It holds pure logic and uses a `Transport`. On desktop, the transport is a TCP socket. On the web, the website's host is the transport. |
+| A stream that the engine can filter and search | The stream is one growing file. The engine opens it with `OpenFiles`. It follows the file through the `GrowingFiles` port. |
+| An app or page without devices | It has no `Streamer` and no `GrowingFiles` port. Nothing asks it for devices. |
+| Pause | The view stops following the newest line. The engine and the capture service do not know about pause. |
 
-This replaced two things written earlier: a warning before a capture is discarded, and 100 MB segments deleted with their session. Deleting captures by hand is for later, outside this work.
+**Philosophy**
 
-**Checked on 2026-12-04:** through the local backend, unchanged, a `tcp-forward` stream to port 5037 answered `host:version` and `host:devices` without a token. No device was attached.
+- The ADB client turns bytes into meaning. It opens no sockets. It starts no threads. It reads no clock.
+- A transport gives byte streams to an ADB server. One ADB connection is one stream.
+- The tool speaks to the ADB server, not to the USB protocol of the device.
+- On the web, the website's host owns the network. The host handles addresses, tokens, WebRTC, WebSocket and PacketMux. The viewer asks its host for a stream. The viewer knows nothing about how the host carries it.
+- The engine queries logs. It does not manage devices.
+- The app decides what shows. The capture service only writes. The data does not pass through the app.
+- A growing file is a file. The engine has no other way to open one. Only the first open of a capture follows it.
+- Only whole lines enter a capture. The capture never waits for filtering.
+- A missing capability is a null port. It is never a port that fails.
+- A call from the app never waits.
+
+## 2. High-level design
+
+This section shows the order of events, from Start to Stop.
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant A as App
+    participant C as CaptureService
+    participant I as IngestThread
+    participant D as DeviceService
+    participant E as Engine
+
+    U->>A: Start
+    A->>E: CloseSession
+    A->>C: start(serial, ticket)
+    C->>I: start
+    I->>I: CaptureStore::create()
+    C-->>A: StreamChanged STARTING, with the file
+    A->>E: OpenFiles(file)
+    E->>C: follow(file)
+    C-->>E: its extent so far
+    I->>D: openLogcat(serial)
+    C-->>A: StreamChanged RUNNING
+    loop whole lines arrive
+        I->>I: TempFile::append
+        C-->>E: grew(extent)
+        E-->>A: progress and rows, as for files
+    end
+    U->>A: Stop
+    A->>C: stop()
+    C-->>E: grew(extent, ended)
+    C-->>A: StreamChanged STOPPED
+```
+
+`openLogcat` and `follow` run on different threads. Either one can come first. Only the engine's `follow` is certain to come after the file exists.
 
 ## 3. Layers
 
-| Module | New or changed | Holds | Depends on |
-|---|---|---|---|
-| `iv_adb` | new | protocol encoding and decoding, `Stream`, `Transport` | `iv_base` |
-| `iv_ports` | changed | `DeviceService`, `LiveSource`, `ServerLauncher`, `TempFileStore`, `TempFile` | `iv_base` |
-| `iv_device` | new | `AdbDeviceService` | `iv_adb`, `iv_ports` |
-| `iv_platform` | changed | desktop: `SocketTransport`, `ProcessServerLauncher`, `DiskTempFileStore`. Web: `BrowserTransport`, `OpfsTempFileStore` | `iv_adb`, `iv_ports` |
-| `iv_logcat_core` | changed | `LineAssembler` | as today |
-| `iv_logcat_engine` | changed | `Capture`, `IngestThread`, `CaptureReader` | as today, never `iv_adb` |
-| `apps/web/server` | changed | the host site: tunnel code in TypeScript | `packetmux` (JS) |
+This section lists each module, what it holds, and what it depends on.
 
-`TempFileStore` and `TempFile` replace the `SpoolStore` and `ByteSink` ports planned in DESIGN.md 2.3. The platform knows nothing of logcat: the app gives the store its folder, `temp-live-run`, and its name prefix, `logcat`.
+| Module | Holds | Depends on |
+|---|---|---|
+| `iv_adb` | Encoding and decoding of the protocol: `Handshake`, `DeviceListDecoder`, `ServiceName`, and the `Stream` and `Transport` interfaces | `iv_base` |
+| `iv_ports` | `DeviceService`, `LiveSource`, `ServerLauncher`, `CaptureStore`, `TempFileStore`, `TempFile`, `GrowingFiles` | `iv_base` |
+| `iv_device` | `AdbDeviceService` | `iv_adb`, `iv_ports` |
+| `iv_platform` | Desktop: `SocketTransport`, `ProcessServerLauncher`, `AdbLocator`, `DiskTempFileStore`. Web: `BrowserTransport`, `OpfsTempFileStore` | `iv_adb`, `iv_ports` |
+| `iv_logcat_core` | `LineAssembler` | Same as other core code |
+| `iv_logcat_capture` | `CaptureService`, `IngestThread` | The api, core and ports modules. Not the engine. |
+| `iv_logcat_engine` | `GrowthFeed`, `CaptureReader`, `CaptureTail` | Never `iv_adb` or `iv_logcat_capture` |
+| `apps/web/server` | The host website: the tunnel code, in TypeScript | `packetmux` (JS) |
 
-## 4. Class diagrams
+The platform module does not know logcat. The app gives the store a folder, `temp-live-run`. It also gives a name prefix, `logcat`.
+
+## 4. Low-level design
+
+This section gives the interfaces of each layer and the rules that they follow.
 
 ### 4.1 ADB, transport and device
+
+This subsection describes the ADB client, the transports and the device service.
 
 ```mermaid
 classDiagram
     class Transport {
         <<interface adb>>
-        +open() expected~Stream~
+        open() Stream
     }
     class Stream {
         <<interface adb>>
-        +read(buffer, timeout) expected~ReadResult~
-        +write(bytes) expected~void~
-        +cancel() void
+        read(buffer, timeout) ReadResult
+        write(bytes)
+        cancel()
     }
     class Handshake {
-        +request() bytes
-        +feed(bytes) expected~size_t~
-        +isDone() bool
+        request() bytes
+        feed(bytes) size_t
+        isDone() bool
     }
     class DeviceListDecoder {
-        +feed(bytes) expected~DeviceList~
+        feed(bytes) DeviceList
     }
     class DeviceService {
         <<interface ports>>
-        +watch(listener) void
-        +unwatch(listener) void
-        +retry() void
-        +openLogcat(serial) expected~LiveSource~
+        watch(listener)
+        unwatch(listener)
+        retry()
+        openLogcat(serial) LiveSource
     }
     class LiveSource {
         <<interface ports>>
-        +read(buffer, timeout) expected~ReadResult~
-        +cancel() void
+        read(buffer, timeout) ReadResult
+        cancel()
     }
     class ServerLauncher {
         <<interface ports>>
-        +startServer() expected~void~
+        startServer()
     }
-
     Transport ..> Stream : opens
     DeviceService <|.. AdbDeviceService
     DeviceService ..> LiveSource : opens
@@ -106,183 +144,246 @@ classDiagram
     ServerLauncher <|.. ProcessServerLauncher
 ```
 
-- `Stream::read` waits at most the timeout, and answers data, timeout or end. `cancel` may be called from any thread and wakes a waiting read.
-- `LiveSource` repeats the shape of `Stream` because the engine may not depend on `iv_adb`.
-- `ReadResult` and `ReadState` live in `iv_base`.
+- `Stream::read` waits at most for the timeout. It returns data, a timeout or the end. Any thread can call `cancel`. A call to `cancel` wakes a read that waits.
+- `LiveSource` has the same shape as `Stream`. The reason is that the ports may not depend on `iv_adb`.
+- `ReadResult` and `ReadState` are in `iv_base`.
 
-### 4.2 Capture and engine
+### 4.2 Capture service and engine
+
+This subsection describes the interfaces between the capture service and the engine.
 
 ```mermaid
 classDiagram
-    class FileSystem {
+    class Streamer {
+        <<interface api>>
+        start(serial, ticket)
+        stop()
+        retry()
+        drain() vector~StreamEvent~
+    }
+    class GrowingFiles {
         <<interface ports>>
-        +open(path) expected~ByteSource~
+        follow(file, listener) optional~FileExtent~
+        unfollow(listener)
+    }
+    class GrowthListener {
+        <<interface ports>>
+        grew(extent)
+    }
+    class CaptureStore {
+        <<interface ports>>
+        create() TempFile
     }
     class TempFileStore {
         <<interface ports>>
-        +create() expected~TempFile~
-        +removeOlderThan(time) expected~void~
+        list()
+        remove(path)
+        removeOlderThan(limit)
     }
-    class TempFile {
-        <<interface ports>>
-        +path() path
-        +append(bytes) expected~void~
-    }
-    class BlockSource {
-        <<interface>>
-        +next(buffer) expected~NextBlock~
-    }
-
-    Session --> Run
-    Session --> Capture : while streaming or shown
-    Capture --> IngestThread : while it runs
-    IngestThread --> LiveSource
+    Streamer <|.. CaptureService
+    GrowingFiles <|.. CaptureService
+    CaptureService *-- IngestThread
+    CaptureService ..> DeviceService
+    IngestThread ..> CaptureStore : creates the file
     IngestThread --> LineAssembler
-    IngestThread --> TempFile : appends
-    FileSystem <|-- TempFileStore
-    TempFileStore ..> TempFile : creates
+    CaptureStore <|-- TempFileStore
     TempFileStore <|.. DiskTempFileStore
     TempFileStore <|.. OpfsTempFileStore
-    Run --> BlockSource
-    BlockSource <|.. FileSetReader
-    BlockSource <|.. CaptureReader
-    CaptureReader ..> TempFileStore : reads
+    GrowthListener <|.. GrowthFeed
+    Session ..> GrowingFiles
+    Session *-- GrowthFeed
+    LogcatEffects ..> Streamer
+    StreamSource ..> Streamer
 ```
 
-- A `Capture` is what the session keeps of a stream: the file's path and size, and its thread. It outlives runs: a new filter makes a new `Run` over the same file.
-- The store is a `FileSystem`, so `RowReader` and `SearchReader` read a capture unchanged.
-- Tasks of a detached run may still be reading. They read through the store, which outlives every session.
-- `LineAssembler` is pure: bytes in, whole lines out.
-
-### 4.3 TempFile
+These are the interface files: [Streamer.h](../../../modules/logcat/api/include/iv/logcat/api/Streamer.h), [GrowingFiles.h](../../../modules/ports/include/iv/ports/GrowingFiles.h), [DeviceService.h](../../../modules/ports/include/iv/ports/DeviceService.h), [TempFileStore.h](../../../modules/ports/include/iv/ports/TempFileStore.h), [CaptureService.h](../../../modules/logcat/capture/include/iv/logcat/capture/CaptureService.h).
 
 ```cpp
-namespace iv::ports {
-
-// A file being written. It stays after this object is gone, unless nothing was
-// written to it.
-class TempFile {
- public:
-  virtual ~TempFile() = default;
-
-  // What the store's open() takes.
-  virtual const std::filesystem::path& path() const = 0;
-
-  // Adds bytes at the end. A reader opened afterwards sees them. One thread at
-  // a time.
-  virtual std::expected<void, base::Error> append(
-      const std::span<const std::byte> i_bytes) = 0;
+struct FileExtent {
+  uint64_t size = 0U;  // bytes that may be read
+  bool ended = false;  // no more will come
 };
 
-// The temporary files of one folder. open() reads any of them, also one still
-// being written, from any thread.
-class TempFileStore : public FileSystem {
- public:
-  // A new, empty file, named after the time it is made.
-  virtual std::expected<std::unique_ptr<TempFile>, base::Error> create() = 0;
-
-  // Deletes the files last written before i_limit.
-  virtual std::expected<void, base::Error> removeOlderThan(
-      const std::chrono::system_clock::time_point i_limit) = 0;
+struct StreamChanged {
+  uint64_t ticket = 0U;  // that of the start it began with
+  StreamStatus status;   // STARTING, RUNNING or STOPPED
+  std::optional<base::Error> error;  // why it stopped, if not asked to
+  ports::FileRef file;               // of the CAPTURES volume. Empty if none
 };
-
-}  // namespace iv::ports
+using StreamEvent = std::variant<DeviceList, StreamChanged>;
 ```
 
-**Names and retention, both stores:**
-
-- A capture is `temp-live-run/logcat-<ns>.log`, where `<ns>` is nanoseconds since 1970 when it was started. The names sort in time order.
-- A name already taken is never reused: the next number is tried.
-- The app calls `removeOlderThan(now - 72 hours)` once at start, off the UI thread, so that startup does not wait.
-- Age is counted from the **last write**, not from the name, so a long capture is not deleted while it holds newer lines.
-- Only files named `logcat-<digits>.log` are ever deleted. Anything else in the folder is left alone.
-
-**Desktop, `DiskTempFileStore`:**
-
-- The folder is `<folder of the binary>/temp-live-run/`. The app finds the binary's folder and passes it in.
-- If the folder cannot be written, starting a stream fails with that reason. This will matter once the app is a `.app` bundle or installed under `Program Files`.
-
-**Web, `OpfsTempFileStore`:**
-
-- Fast synchronous access (`FileSystemSyncAccessHandle`) exists only in workers, and a handle stays in the worker that made it.
-- So **one pthread of its own holds every handle**. `append` and reads are passed to it, with `emscripten::ProxyingQueue`. Creating a file waits for the browser's promises there.
-- Reads from all workers go through that one thread. **Speed to be measured**, above all when a filter change rereads a large capture.
-- The folder is `temp-live-run` in the origin's private file system.
-- The browser refuses to delete a file another tab still has open. Such a file is left for a later start.
-- When the browser's quota is full, `append` fails, and the stream stops as for a full disk.
-- Bytes go through a plain buffer, as not every browser reads or writes shared WASM memory through a handle.
-- A file being written is read through its handle, any other as a `File`, which locks nothing. A write is flushed at once.
-- Names are made and checked by `TempFileName`, which the desktop store uses too.
+- `Streamer::drain` gives the events that wait, oldest first. Of the `DeviceList` events, only the newest one stays.
+- `GrowingFiles::follow` gives the extent of a capture only the first time that the engine asks for it. A followed load reads the file from its start. It writes the cache as it reads. So the file must have no cache yet. A later open, such as one from the Explorer, reads the capture as any other file. That open uses its cache.
+- `CaptureService::start` removes the captures that have ended. It cancels the capture that runs. Then it starts a new `IngestThread`. `stop` cancels the last capture. Neither call waits.
+- The destructor of the service waits for a log that is still being opened. So the capture service must exist longer than the engine.
 
 ## 5. ADB client and transports
 
-### 5.1 Protocol used
+This section describes the ADB protocol that the client speaks, the two transports, and the device list with the server.
 
-A request is 4 hex digits of length, then the service. The reply is `OKAY`, or `FAIL` with a length and a message.
+### 5.1 Protocol
+
+This subsection describes the requests that the client sends and the replies that it reads.
+
+A request has 4 hex digits of length. The service name follows. The reply is `OKAY`. Or the reply is `FAIL`, with a length and a message.
 
 | Use | Requests on one connection | Then |
 |---|---|---|
-| Watch devices | `host:track-devices` | repeated: length, then `serial\tstate` lines |
-| Log of a device | `host:transport:<serial>`, then `exec:logcat -v threadtime -T 1` | raw log bytes until the end |
+| Watch devices | `host:track-devices` | Repeats: a length, then `serial\tstate` lines |
+| Log of a device | `host:transport:<serial>`, then `exec:logcat -v threadtime -T 1` | Raw log bytes, until the end |
 
-- `-T 1` starts with the newest line the device already holds, then follows. A capture therefore begins with one older line.
-- `exec:` rather than `shell:`, so that no terminal changes the line endings and saved bytes stay as sent.
-- Data may arrive in the same read as `OKAY`. `Handshake::feed` returns how much was its own, and the rest is data.
-- **Checked on a device (2026-12-04):** lines end in `\n` alone, `-T 1` first sends a `--------- beginning of` marker and then follows, and closing the connection ends `logcat` on the device.
+- `-T 1` starts with the newest line that the device holds. Then it follows the log. So a capture starts with one older line. The output starts with a `--------- beginning of` marker.
+- The client uses `exec:`, not `shell:`. This stops a terminal from changing the line endings. Lines end in `\n` alone.
+- Closing the connection ends `logcat` on the device.
+- Data can arrive in the same read as `OKAY`. `Handshake::feed` returns how many bytes belong to the handshake. The rest is data.
 
-```cpp
-namespace iv::adb {
-
-// The exchange that comes before a service's data. It does no I/O.
-class Handshake {
- public:
-  explicit Handshake(std::vector<std::string> i_services);
-
-  // What to write now. Empty while a reply is awaited, and when done.
-  std::span<const std::byte> request() const;
-  void requestSent();
-
-  // Returns how many bytes of i_bytes belonged to the handshake. An error is
-  // the server's FAIL message, or a reply that is not understood.
-  std::expected<size_t, base::Error> feed(
-      const std::span<const std::byte> i_bytes);
-
-  bool isDone() const;
-};
-
-}  // namespace iv::adb
-```
+These are the client files: [Handshake.h](../../../modules/adb/include/iv/adb/Handshake.h), [DeviceListDecoder.h](../../../modules/adb/include/iv/adb/DeviceListDecoder.h), [AdbDeviceService.h](../../../modules/device/include/iv/device/AdbDeviceService.h).
 
 ### 5.2 Transports
 
+This subsection compares the desktop transport with the web transport.
+
 | | Desktop `SocketTransport` | Web `BrowserTransport` |
 |---|---|---|
-| `open` | TCP to `127.0.0.1:5037` | asks the host for a stream |
-| `read` | `poll` with the timeout, then `recv` | the host stream's `read`, aborted at the timeout |
-| `cancel` | wakes the `poll` through a pipe | the host stream's `close` |
-| Backpressure | TCP window | the host reads from the network only as fast as the viewer reads |
+| `open` | TCP to `127.0.0.1:5037` | Asks the host for a stream |
+| `read` | Waits for the socket up to the timeout, then reads | Calls the host stream's `read`. It cancels the call at the timeout. |
+| `cancel` | Wakes the wait | Calls the host stream's `close` |
+| Backpressure | The TCP window | The host reads from the network only as fast as the viewer reads |
 
-Reads block, as `ByteSource::read` does, and are made only on the device and ingest threads.
+Reads wait, as `ByteSource::read` waits. Only the device thread and the ingest thread make reads.
 
-### 5.3 Starting the server (desktop)
+### 5.3 The device list and the server
 
-- `AdbDeviceService` tries to connect. On failure it calls `startServer` once, then connects again. One mutex stops two threads starting it at once.
-- The launcher runs `<adb> start-server` with `posix_spawn`, without a shell, and with its output sent to the null device. The daemon it leaves behind would hold a pipe open.
-- Finding `adb` (`AdbLocator`): the `--adb` option, then `ANDROID_HOME`, then `~/Library/Android/sdk/platform-tools`, then `PATH`. An app opened from Finder does not get the shell's `PATH`.
-- A `FAIL` reply never starts the server.
-- On the web there is nothing to start: `AdbDeviceService` is made without a launcher, and the host's own reason is shown. A launcher that only said "cannot reach the server" would have hidden it.
+This subsection describes how the device service gets the device list and starts the server.
 
-## 6. Web
+```mermaid
+sequenceDiagram
+    participant C as CaptureService
+    participant D as AdbDeviceService
+    participant T as Transport
+    participant L as ServerLauncher
+    participant A as ADB server
 
-### 6.1 Who does what
+    C->>D: watch
+    D->>T: open
+    T-->>D: refused
+    D->>L: startServer
+    L->>A: adb start-server
+    D->>T: open
+    D->>A: host:track-devices
+    A-->>D: OKAY
+    loop each change of devices
+        A-->>D: device list
+        D-->>C: devicesChanged
+        C-->>C: DeviceList event
+    end
+```
+
+- When the connection ends, the service sends an empty list with the reason. It tries again after a pause. The pause starts at 500 ms and grows to 8 s (`AdbTimes`). It starts the server only on the first try and on **Retry**.
+- One mutex stops two threads from starting the server at the same time. A `FAIL` reply never starts the server.
+- The launcher runs `<adb> start-server` without a shell. It sends the output to the null device. The reason: the daemon that it leaves would hold a pipe open.
+- `AdbLocator` finds `adb` in this order:
+  1. The `--adb` option.
+  2. `ANDROID_HOME`.
+  3. The Android Studio SDK. On macOS, it is `~/Library/Android/sdk/platform-tools`. On Windows, it is under `%LOCALAPPDATA%`.
+  4. `PATH`.
+
+  An app opened from Finder does not get the shell's `PATH`. The locator also honors `ANDROID_ADB_SERVER_PORT`.
+- On the web, there is nothing to start. `AdbDeviceService` has no launcher. The app shows the reason that the host gives.
+
+## 6. Captures
+
+This section describes how a stream becomes a capture file, how captures are named and removed, and how the engine follows them.
+
+### 6.1 Ingest
+
+This subsection describes what the ingest thread does for one stream.
+
+The `IngestThread` in [IngestThread.cpp](../../../modules/logcat/capture/src/IngestThread.cpp) does these steps for one stream:
+
+1. It makes the file through the `CaptureStore`. The browser's store must not be called from the main thread. So the ingest thread makes the file, not the capture service.
+2. It opens the log of the device. This can take seconds. It can also start the ADB server.
+3. It reads the bytes. It gives them to a `LineAssembler`. The `LineAssembler` keeps the unfinished end of a line until its newline arrives.
+4. It appends the whole lines to the file. It does this at three times: 100 ms after the last write, when 1 MB of whole lines waits, and when the stream ends. The new bytes can be read when `append` returns. Then it tells the capture service that the file grew.
+5. When the stream ends or fails, it appends the unfinished line, if there is one. Then it tells the capture service that the file ended.
+
+- No line is dropped. If the disk or the quota is full, `append` fails. The stream then stops, and the reason is given. The data that was captured stays.
+- A failed start writes nothing, so its file is removed.
+- The 100 ms limit keeps the number of blocks low. There are 36,000 blocks an hour at most.
+
+### 6.2 Names and age
+
+This subsection describes how captures are named, how old captures are removed, and how the two file stores work.
+
+- A capture is named `logcat-<ns>.log`. `<ns>` is the number of nanoseconds since 1970 at the start. The names sort in time order. The store never uses a name again. If a name exists, the store tries the next number. `TempFileName` makes and checks the names for both stores.
+- At start, each app runs `PruneTask` on its pool. `PruneTask` calls `removeOlderThan(now - 72 hours)`. Startup does not wait for it.
+- Age counts from the **last write**, not from the name. So the app does not remove a long capture that has new lines.
+- The store removes only files named `logcat-<digits>.log`. It leaves anything else in the folder.
+
+**Desktop, `DiskTempFileStore`:** The folder is `temp-live-run`. It is in the program's folder. If the app cannot write there, a start fails. The start gives that reason.
+
+**Web, `OpfsTempFileStore`:**
+
+- Fast synchronous access (`FileSystemSyncAccessHandle`) exists only in workers. A handle stays in the worker that made it. So **one thread of the store holds every handle**. The other threads pass their writes and reads to that thread.
+- A file that is being written is read through its handle. Any other file is read as a `File`. A `File` locks nothing. A write is flushed at once.
+- The browser refuses to remove a file that another tab has open. That file stays until a later start.
+- Bytes go through a plain buffer. Not every browser reads or writes shared WASM memory through a handle.
+
+### 6.3 The engine follows the capture
+
+This subsection describes how the engine opens a capture and reads it as it grows.
+
+- `Session::open` stops following the file it followed before. If there is a `growing` port, and the request opens one file, `Session::open` asks `follow` with a new `GrowthFeed`. If the answer has an extent, the load is a followed load.
+- `GrowthFeed` is the `GrowthListener`. It posts `FileGrew` to the session's looper. The event carries the number of its follow. The session drops any `FileGrew` from an older follow.
+- `CaptureReader` reads the file again as it grows. It reads the rows as whole blocks. `CaptureTail` holds the open end after the last whole block. Each time the file grows, the engine reads the open end again from the text.
+- If there is a cache store, the session caches the capture as it arrives. The session holds the cache's lock for the whole stream. The tail is filtered and searched like any block. It replaces the last block of the panels. It is the only block that is ever replaced. It is replaced only by a block with the same lines and more, so no row moves. When the stream ends, the engine writes the last block and seals the journal. See [Engine cache](../engine-cache/DESIGN.md).
+- A new filter makes a new run over the same file. The capture goes on. The new run reads the file from its start. Then it follows the file.
+
+## 7. The app
+
+This section describes the stream feature of the app, its messages, and its parent.
+
+The `stream` feature is in `logcat/app`. It is the same on desktop, on the web and in VSCode.
+
+| Part | What |
+|---|---|
+| [StreamState.h](../../../modules/logcat/app/include/iv/logcat/app/stream/StreamState.h) | The devices. The chosen device. The phase (`StreamNone`, `StreamStarting`, `StreamRunning` or `StreamStopped`). The serial, file, ticket and line count of the stream that shows. |
+| [StreamMsg.h](../../../modules/logcat/app/include/iv/logcat/app/stream/StreamMsg.h) | Messages from the user: `DeviceChosen`, `StreamStartPressed`, `StreamStopPressed`, `DevicesRetryPressed`, `StreamPausePressed`, `StreamResumePressed`. Messages from the parent: `StreamBegan`, `StreamClosed`. Messages from the streamer: `DevicesListed`, `StreamReported`. Messages from the engine: `StreamCounted`, `StreamReadFailed`. |
+| [StreamOut.h](../../../modules/logcat/app/include/iv/logcat/app/stream/StreamOut.h) | Outputs: `StreamStartWanted`, `StreamStopWanted`, `StreamLoadWanted`, `DevicesRetryWanted`, `StreamFollowWanted` |
+| `StreamSource` | Turns the streamer's events into stream messages. The app adds it only where a streamer exists. |
+| `StreamControls`, `StreamPanel` | The views. They show the device chooser, Start or Stop, Retry and pause in the top bar. They show the stream's file in the side panel. |
+
+The parent, in [AppUpdate.cpp](../../../modules/logcat/app/src/AppUpdate.cpp), does this:
+
+| Out | What the parent does |
+|---|---|
+| `StreamStartWanted` | Closes the log. The close makes a new load, sends `CloseSession`, and clears the rows and bookmarks. Follows the log. Sends `StreamBegan` with the next ticket. Sends the command `StartStream{serial, ticket}`. |
+| `StreamLoadWanted` | Runs on the first `StreamChanged` that has a file. It makes a new load and calls `OpenFiles` for that one file. |
+| `StreamStopWanted` | Sends the command `StopStream`. |
+| `StreamFollowWanted` | Follows the newest line, or stops following. |
+
+- `StreamReported` counts only if it has the ticket of the stream that shows. So a stream that started earlier cannot change the view.
+- Anything that replaces a stream sends `StreamClosed`. That message stops the stream if it runs.
+- **Pause** stops the log from following. Scrolling up also pauses. So does a click on a line. Pause and Resume send nothing to the engine or the streamer.
+- The views show device controls only when the app can reach devices. The check is `AppViewMemory::offersDevices`.
+- The status line shows the phase and the lines. While the view does not follow, it shows "View paused, still capturing".
+
+## 8. The web
+
+This section describes how the web viewer reaches devices through its host website.
+
+### 8.1 Who does what
+
+This subsection shows the parts on the web and what each one does.
 
 ```mermaid
 flowchart LR
-    subgraph wasm["Viewer (WASM pthreads)"]
+    subgraph wasm["Viewer (WASM threads)"]
         T["BrowserTransport<br/>device and ingest threads"]
         O["OpfsTempFileStore<br/>its own thread"]
     end
-    subgraph page["Host site, main thread (JS)"]
+    subgraph page["Host website, main thread (JS)"]
         H["ivAdbHost"]
         S["SessionManager<br/>PacketMux client"]
         D["WebRTC or WebSocket"]
@@ -301,9 +402,11 @@ flowchart LR
     B --> A
 ```
 
-### 6.2 The contract between host and viewer
+### 8.2 The contract between host and viewer
 
-All the viewer knows of the network. The host sets `window.ivAdbHost` before the viewer starts.
+This subsection gives the two interfaces between the host and the viewer.
+
+The viewer knows nothing of the network beyond this. The host sets `window.ivAdbHost` before the viewer starts.
 
 ```ts
 interface IvAdbStream {
@@ -319,146 +422,15 @@ interface IvAdbHost {
 }
 ```
 
-- Without `ivAdbHost`, the viewer works with files and shows no device controls.
-- Another hosting site sets its own `ivAdbHost`. Nothing in the viewer changes.
-- The bridge works as `BrowserFileSystem` does: `proxySyncWithCtx`, finished when the promise settles. `BrowserCall` does this for the transport and the file store.
-- `BrowserTransport` gives `open` 15 s and `write` 10 s (`BrowserTimes`). A write not taken by then fails and closes its stream, as does `cancel` for a waiting one. A host's own promise cannot be taken back, so what it does later is ignored. A piece larger than the reader's buffer is kept in the page until the next read.
-- Bytes are copied out of the WASM memory before `write`: WebSockets and data channels refuse shared memory.
+- Without `ivAdbHost`, the viewer works with files. It shows no device controls.
+- Another website can set its own `ivAdbHost`. The viewer does not change. See [How to integrate the web viewer](../../guides/how-to-integrate-web.md).
+- `BrowserTransport` gives `open` 15 s and `write` 10 s (`BrowserTimes`). If the host does not take a write in time, the write fails. The transport then closes its stream. A host's promise cannot be taken back. So the transport ignores anything that the host does later.
+- A piece larger than the reader's buffer stays in the page. It waits there until the next read.
+- Before `write`, the transport copies the bytes out of the WASM memory. WebSockets and data channels refuse shared memory.
 
-### 6.3 The host site, `apps/web/server`
+### 8.3 Opening a connection
 
-| File in `src/` | From RemoteDevice `adb/core` | Change |
-|---|---|---|
-| `tunnel/WebSocketTransport.ts` | `v3/WebSocketTransport.ts` | none |
-| `tunnel/WebRtcTransport.ts` | `v3/WebRtcTransport.ts` | none |
-| `tunnel/SessionManager.ts` | `v3/SessionManager.ts` | sets the receive window |
-| `tunnel/AdbHost.ts` | `v3/V3ServerConnector.ts` | returns an `IvAdbStream`, without the `yume-chan` types |
-| `host.ts` | `createWebConnector.ts` | builds same-origin URLs and sets `window.ivAdbHost` |
-
-- Their specs and test doubles come too, run with Vitest.
-- Not ported: the V2 tunnel, the settings and the shared-session registry, since a page has one manager.
-- WebRTC is tried first, with the fallback to the WebSocket, which is RemoteDevice's default. `?tunnel=websocket` forces the WebSocket.
-- No token is needed locally. The URL builder keeps its place for one.
-- `packetmux` 0.3.0 comes from its GitHub release, the version the backend uses.
-- Receive window 2 MB. The default 256 KB limits one stream to about 5 MB/s at a 50 ms round trip.
-- `open` waits until the backend has accepted the stream, one round trip, so that a host without an ADB server fails there and says why.
-- One session per page, made at the first connection. Leaving the page ends it, which frees the backend's WebRTC slot at once.
-- `npm test` runs the specs. With `IV_BACKEND_URL` set, three more run against a real backend. `npm run typecheck` checks the types.
-
-**Build and serve:**
-
-- `npm run build` in the server project builds the viewer, installs it into `dist/web`, and writes `host.js` there as one file (`npm run build:host` writes only that).
-- `vite preview` forwards `/api`, WebSockets included, to `http://127.0.0.1:7878`. The page stays on one origin, so it needs no CORS and no mixed content.
-- The viewer's `index.html` imports `host.js` if it is there, then starts.
-- The thread pool in `apps/web` grows from 7 to 10: device, ingest and file threads.
-
-## 7. Capture and engine
-
-### 7.1 Requests and events
-
-```cpp
-struct StartStream {
-  std::string serial;
-};
-struct StopStream {};
-struct RetryDevices {};  // try the ADB server again, starting it if need be
-
-struct DeviceList {
-  std::vector<ports::Device> devices;
-  std::optional<base::Error> error;  // why the list cannot be had
-};
-
-enum StreamStatus : uint8_t {
-  STREAM_STATUS_STARTING = 0,
-  STREAM_STATUS_RUNNING,
-  STREAM_STATUS_STOPPED,
-  STREAM_STATUS_MAX,
-};
-
-struct StreamChanged {
-  uint64_t run = 0U;  // the run the capture began in
-  StreamStatus status = STREAM_STATUS_STARTING;
-  std::optional<base::Error> error;  // why it stopped, if not asked to
-};
-```
-
-The ingest and device threads reach the session through its looper, with `IngestStarted`, `CaptureGrew`, `IngestEnded` and `DevicesChanged`.
-
-### 7.2 Ingest
-
-```
-IngestThread(serial, file):                     // the session made the file
-  source = devices.openLogcat(serial)           // may start the adb server
-  if error: post IngestEnded{error}; return
-  post IngestStarted
-  loop:
-    result = source.read(buffer, time left until the next publish)
-    assembler.feed(result bytes)
-    if 100 ms passed since the last write, or 1 MB is waiting, or the stream ended:
-      if whole lines are waiting:
-        file.append(lines)                      // readable when it returns
-        if error: post IngestEnded{error}; return
-        post CaptureGrew{size}
-    if the stream ended or failed:
-      append the unfinished line, if any
-      post IngestEnded{reason}; return
-```
-
-- A capture is one file, however long it gets. Offsets are 64-bit, and blocks are read in parallel whatever the number of files.
-- A start that fails writes nothing, so its file is removed.
-- The 100 ms limit keeps the number of blocks down: at most 36,000 an hour. **Their memory use is to be measured.**
-- `StopStream` calls `cancel`. The session does not wait for the thread, which may still be connecting.
-
-### 7.3 Changes to the existing engine
-
-| Today | Needed |
-|---|---|
-| `Run` reads a `FileSetReader` | `Run` reads a `BlockSource`, which can answer "nothing yet". `CaptureReader` opens the file again as it grows |
-| `ROW_GROWTH_OPEN` until the load ends | `DONE` once the run has caught up with what was captured when it began. Otherwise a fetch by `LineId` could wait for a line that never comes |
-| `SetFilters` reloads if files are open | Also if there is a capture. The app must count that run too (`startsLoad`) |
-| `OpenFiles`, `CloseSession` replace files | They also end the capture. Its file stays |
-
-### 7.4 Earlier captures (later, not in these steps)
-
-- Viewing one is a run over its file, read through the store. The engine needs nothing new for the log itself.
-- Listing them needs one more method on `TempFileStore`.
-- Downloading is a copy on desktop, and a browser download on the web.
-- Saving the current stream (M5) is the same copy, with no segments to join.
-
-## 8. Sequence diagrams
-
-### 8.1 App starts: old captures and the device list
-
-```mermaid
-sequenceDiagram
-    participant App
-    participant F as TempFileStore
-    participant S as Session
-    participant D as AdbDeviceService
-    participant T as Transport
-    participant L as ServerLauncher
-    participant A as ADB server
-
-    App->>F: removeOlderThan(3 days ago), in the background
-    S->>D: watch
-    D->>T: open
-    T-->>D: refused
-    D->>L: startServer
-    L->>A: adb start-server
-    D->>T: open
-    T->>A: connect
-    D->>A: host:track-devices
-    A-->>D: OKAY
-    loop whenever devices change
-        A-->>D: device list
-        D-->>S: DevicesChanged
-        S-->>S: publish DeviceList
-    end
-```
-
-If the connection ends, the service publishes an empty list with the reason, and tries again after a pause that grows to 8 s. It starts the server only on the first try and on **Retry**.
-
-### 8.2 Web: opening a connection
+This subsection shows the steps from the first `open` to a stream on the backend.
 
 ```mermaid
 sequenceDiagram
@@ -473,7 +445,7 @@ sequenceDiagram
     opt no session yet
         M->>P: POST /api/v3/transport/rtc/offer
         P->>B: forward
-        alt data channel opens
+        alt the data channel opens
             M->>B: PacketMux over WebRTC, direct
         else refused, busy or timed out
             M->>P: WebSocket /api/v3/transport/ws
@@ -485,171 +457,35 @@ sequenceDiagram
     V->>H: write(host:track-devices)
 ```
 
-Every later connection is one more stream on the same session. A lost session is dialed again by the host.
+Each later connection is one more stream on the same session. When the session is lost, the host dials it again. A stream that stopped does not start again on its own.
 
-### 8.3 Start streaming
+### 8.4 The host website, `apps/web/server`
 
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant App
-    participant S as Session
-    participant F as TempFileStore
-    participant I as IngestThread
-    participant A as ADB server
+This subsection lists the files of the host website and what each one does.
 
-    U->>App: Start
-    App->>S: StartStream(serial)
-    S->>S: end the earlier capture, keeping its file
-    S->>F: create()
-    F-->>S: logcat-(ns).log
-    S->>S: new run over that file
-    S->>I: start
-    S-->>App: StreamChanged(starting)
-    I->>A: host:transport, then exec:logcat
-    A-->>I: OKAY
-    I-->>S: IngestStarted
-    S-->>App: StreamChanged(running)
-    loop while the device sends
-        A-->>I: bytes
-        I->>I: append whole lines to the file
-        I-->>S: CaptureGrew(size)
-        S->>S: read and filter the new block
-        S-->>App: RowCountChanged
-        opt following
-            App->>S: FetchRows(last rows)
-            S-->>App: RowsReady
-        end
-    end
-```
-
-### 8.4 Change filters while streaming
-
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant App
-    participant S as Session
-    participant I as IngestThread
-
-    U->>App: Apply
-    App->>S: SetFilters
-    S->>S: detach the run, new run over the same file
-    Note over I: goes on appending
-    loop until caught up
-        S->>S: read and filter from the start
-        S-->>App: RowCountChanged
-    end
-    I-->>S: CaptureGrew
-    S->>S: carry on with new data
-```
-
-### 8.5 Stop, and losing the stream
-
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant App
-    participant S as Session
-    participant I as IngestThread
-
-    alt the user stops
-        U->>App: Stop
-        App->>S: StopStream
-        S->>I: cancel
-    else unplugged, server restarted, tunnel lost or disk full
-        I->>I: read or append fails
-    end
-    I-->>S: IngestEnded(reason)
-    S-->>App: StreamChanged(stopped, reason)
-    Note over S: the capture stays, with its rows and search
-```
-
-A stopped stream is not resumed by itself. Streams do not survive a lost PacketMux connection, though the session reconnects.
-
-**Pause and Resume** send nothing to the engine: they turn following off and on.
-
-## 9. App: states, messages, views, update
-
-A feature, `stream`, in `logcat/app`. It is the same on desktop and web. The layout is boards 10 to 15 of the [mock](https://claude.ai/artifact/DRfuzRFkAy6XycWeJwDzZf).
-
-```
-state StreamState:
-  devices: list of Device
-  devicesError: optional error
-  chosen: optional string          // the device picked
-  phase: None | Starting | Running | Stopped(optional error)
-  serial, file, run, lineCount, readError     // of the stream shown
-
-message StreamMsg:
-  // the user
-  DeviceChosen(serial) | StartPressed | StopPressed | RetryPressed
-  | PausePressed | ResumePressed
-  // the parent
-  | Began(run) | Closed | Reloading
-  // the engine
-  | DevicesListed(list) | Reported(change) | Counted(lines) | ReadFailed(error)
-
-view topBar(state, following):
-  chooser(state.devices, state.chosen)   // what is not ready is greyed out, with why
-  if Starting or Running: "Stop"
-  else if devicesError:   "Retry", and the chooser says "adb not reachable"
-  else:                   "Start", enabled if the chosen device is ready
-  pause toggle, on while Running and not following
-
-view sidePanel:  if a stream is shown, its file, instead of the open files
-view statusLine: phase, lines, shown, and following or "View paused, still capturing"
-view log:        while a stream has no row: what it is waiting for
-
-update(state, msg):
-  DevicesListed:  keep the chosen one while listed; else pick the only ready one
-  StartPressed:   -> out: StartWanted(chosen)
-  Reported:       ignore unless msg.run == state.run
-  Pause/Resume:   -> out: FollowWanted(false | true)
-
-parent, on StartWanted:
-  new load (run += 1); files give way; rows and bookmarks cleared; follow
-  stream.Began(run); post StartStream(serial)
-parent, on opening or closing files: stream.Closed
-parent, on engine events: DeviceList and StreamChanged go to the stream;
-  LoadProgress and EngineError go to the stream if one is shown, else to files
-```
-
-- A filter change starts a new run but not a new capture, so `StreamChanged` is matched by the run the stream began with.
-- Pausing is the log's `following`, so scrolling up or clicking a line pauses too.
-- The app counts a load for new filters whenever a stream is shown. So the engine starts one then, even for a stream that could not begin.
-- `StreamChanged` carries the file's path, which the side panel and the selected line show.
-
-**Views and wiring:**
-
-- `StreamControls` and `StreamPanel` in `logcat/ui`. The UI kit gained `Dropdown`.
-- With the stream controls on the bar, PID, TID and tag fields give up width so that the message field keeps room.
-- Only an app that can reach devices shows any of it (`AppViewMemory::offersDevices`): the desktop app, and the web app on a page with `ivAdbHost`.
-- Both apps delete old captures at start on their pool (`PruneTask`, in `apps/common`).
-- `apps/desktop` takes `--adb PATH`, and honours adb's `ANDROID_ADB_SERVER_PORT`.
-- `apps/web` makes the transport, the service and the store only if the page offers devices, and starts 10 threads in advance.
-
-## 10. Steps
-
-| Step | Delivers | Tested by |
-|---|---|---|
-| 1 | `iv_adb`: `Handshake`, `DeviceListDecoder` | bytes split at every position, `FAIL`, cut-off and invalid replies |
-| 2 | `SocketTransport`, launcher, `AdbDeviceService`, `devices` and `logcat` in `iv_cli` | a scripted fake transport, then your device |
-| 3 | `TempFile`, `DiskTempFileStore`, `LineAssembler`, `IngestThread`, `CaptureReader`, a growing `Run` | a fake device replaying generated logs: captured bytes equal sent bytes; only captures over 3 days old deleted, and nothing else; filter change under TSan |
-| 4 | The `stream` feature and its views, after a layout mock | update tests, then by hand |
-| 5 | Host site: the ported tunnel, `host.js`, the Vite proxy | the ported specs; `host:version` from the browser console against your backend |
-| 6 | Viewer on the web: `BrowserTransport`, `OpfsTempFileStore` | under Node with a fake `ivAdbHost`; OPFS and the whole path in Chrome |
-
-- All six steps are built. A quiet device sent about 20 lines a second, which says nothing about the rate under load (INTENT.md 7, question 1, still open).
-- The desktop viewer streamed from a real device on 2026-12-04. Unplugging, a restarted server, a long capture and a busy device are items 24 to 34 of the [checklist](../desktop/CHECKLIST.md).
-- Step 5: 114 specs pass, and three more against the real backend, directly and through the proxy over HTTP and HTTPS. Those ran in Node, so over the WebSocket only.
-- Step 6: under Node, a fake `ivAdbHost` and a fake OPFS in memory. **Not yet run in a browser:** OPFS, WebRTC, the screens, and how fast a capture is written and read again. These are in the [web checklist](../web/CHECKLIST.md).
-- Saving stays in M5. Windows sockets and process start come with task 3.8.
-
-## 11. Open
-
-Captures are limited by age only, so three days of heavy streaming can fill the disk or the browser's quota. Until earlier captures can be viewed there is no way to delete them from the viewer, and on the web they are hard to reach otherwise.
-
-| Question | Proposed |
+| File in `src/` | Does |
 |---|---|
-| What happens when there is no space left? | the stream stops and says why, and nothing is deleted early. A size limit can come with the view of earlier captures |
+| `tunnel/WebSocketTransport.ts`, `tunnel/WebRtcTransport.ts` | Two ways to carry PacketMux |
+| `tunnel/SessionManager.ts` | One PacketMux session for the page. Its receive window is 2 MB. |
+| `tunnel/AdbHost.ts` | Gives an `IvAdbStream` for each connection |
+| `host.ts` | Builds same-origin URLs. Sets `window.ivAdbHost`. |
+
+- WebRTC is tried first. WebSocket is the fallback. `?tunnel=websocket` forces WebSocket.
+- No token is needed locally. The URL builder keeps a place for one.
+- The `packetmux` package is version 0.3.0. It comes from its GitHub release. The backend uses the same version.
+- The receive window is 2 MB. The default of 256 KB limits one stream to about 5 MB/s at a round trip of 50 ms.
+- `open` waits until the backend accepts the stream. This takes one round trip. So a host without an ADB server fails at this step, and it gives the reason.
+- The page makes the session at the first connection. When the user leaves the page, the session ends. That frees the backend's WebRTC slot at once.
+- `vite preview` sends `/api` to `http://127.0.0.1:7878`. This includes WebSockets. The page stays on one origin. So it needs no CORS and no mixed content.
+- If `host.js` exists, the viewer's `index.html` imports it. Then the viewer starts.
+
+## 9. Wiring
+
+This section lists what each build and each program gets.
+
+| Where | Gets |
+|---|---|
+| Desktop | `CaptureService` over `AdbDeviceService`. `AdbDeviceService` uses `SocketTransport` and `ProcessServerLauncher`. The capture service also uses `DiskTempFileStore`. It is the engine's `growing` port and the app's streamer. The `--adb PATH` option sets the path to `adb`. |
+| Web, with `ivAdbHost` | The same, but over `BrowserTransport` and `OpfsTempFileStore` |
+| The engine program, for VSCode | The same as desktop, behind the host program. The extension reaches it as a remote streamer. See [Remote engine](../remote-engine/DESIGN.md). |
+| Web without devices, web with a host's engine, the command line | No streamer. The command line's `devices` and `logcat` commands use the device service directly. |

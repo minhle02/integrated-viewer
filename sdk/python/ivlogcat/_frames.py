@@ -2,8 +2,8 @@
 
     [u32 length, little-endian] [u8 kind] [payload of that length]
 
-The Python twin of host/Frame.h and host/FrameReader.h. See DESIGN.md of
-step 6, section 2.1.
+The Python twin of host/Frame.h and host/FrameReader.h. See "Frames" in
+docs/features/remote-engine/DESIGN.md.
 """
 
 from __future__ import annotations

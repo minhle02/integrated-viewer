@@ -1,0 +1,125 @@
+# Integrated Viewer
+
+Integrated Viewer is a support tool for Android development. Its first part is a logcat viewer. The viewer opens log files. It also opens live device streams. It filters and searches them.
+
+The viewer replaces a web app. That web app is slow on large logs. It also uses too much memory. So the tool has two main goals:
+
+- **Speed.** It opens 10 GB of logs. It shows the first rows in less than 1 second.
+- **Low memory.** It uses much less memory than the web app that it replaces.
+
+An integrated shell and a scrcpy viewer can come later. There is a plan for them. There is no design.
+
+## Where it runs
+
+This section lists each target and its state. The engine is the part that reads, filters and searches the logs. The engine has no dependency on a UI. Different front ends can therefore use the same engine.
+
+| Target | What you get | State |
+|---|---|---|
+| Desktop | `iv_desktop`, a window app | Runs on macOS. Builds on Windows, where some tests fail. |
+| Web | A static WebAssembly build. A website serves it. The website can give the build devices and a remote engine. | Runs in the browser. |
+| VSCode | An extension that opens logs and device streams in editor tabs. Each tab has its own engine. | Only the `darwin-arm64` package was made and tried. |
+| Engine program and SDKs | `iv_engine`, a program that holds one engine. The Python SDK `ivlogcat` and the TypeScript SDK `ivlogcat` control it. | It builds on macOS, and for Linux in a container. |
+| Command line | `iv_cli`. It loads, filters and searches logs. It streams devices. | Runs on macOS. |
+
+## Terms
+
+This section defines the words that all documents use. Each word has one meaning in every document.
+
+| Term | Meaning |
+|---|---|
+| app | The code that holds the state of the screens and sends requests to the engine. It follows the Elm Architecture. |
+| viewer | The app as the user sees it: the desktop window, the web page or a VSCode tab. |
+| engine | The part that reads, filters and searches the logs. The app talks to it only through the `Engine` interface. |
+| `iv_engine` | A program that holds one engine, for a host or the VSCode extension. |
+| host | The program of an integrator that serves the viewer, such as a web server or the VSCode extension. |
+| line | One line of a log file, as written in the file. |
+| row | A line that passes the filters of its panel. Row numbers start at 0. |
+| layer | One stage of filtering. The filter list, the quick filter and the search are layers. |
+| panel | The list of lines that pass one layer. The log is one panel, and the search results are another. |
+| block | A part of one file, of whole lines, that the engine reads and checks as one unit. A block holds about 1 MB. |
+| cache | The compressed blocks of one log file, in an `.iv_cache` folder. Filters and searches on a file with a cache read less from the disk. |
+| run | One load of a set of files. Each `OpenFiles` and each `CloseSession` starts a new run. |
+| stream | The live log of one device, which the app gets over ADB. |
+| capture | The file that the app writes for one stream. |
+| volume | A place that files come from: the user's files, the captures, or the files of a host. |
+| `FileRef` | The name of one file: its volume, and the name that the volume gives the file. |
+| pool | The set of worker threads that the engine uses. |
+| wire | The format of the messages between an app and an engine in another process. |
+| frame | One message on the wire: a length, a kind and a payload. |
+| ticket | A set of logs that a host serves together. In the example host, a ticket is one zip of logs. In the app code, the `ticket` field is different. It is a number that names one request, such as one start of a stream or one request for rows. |
+
+## Features
+
+This section lists the features and the pages that describe them. Each feature has two documents. `INTENT.md` says what the user gets, and why. `DESIGN.md` says how the design does it.
+
+| Feature | What it covers |
+|---|---|
+| [Architecture](features/architecture/INTENT.md) | The layers, the modules and their ports, the bridge between the app and the engine, volumes and `FileRef`, startup and shutdown, ownership and errors |
+| [Engine](features/engine/INTENT.md) | How the engine works as a whole: its public API, requests and events, runs, threads and cancellation |
+| [Engine loading](features/engine-loading/INTENT.md) | Opening files, parsing, lines that do not parse, reading rows, loading speed |
+| [Engine cache](features/engine-cache/INTENT.md) | The compressed cache beside each log |
+| [Engine filters](features/engine-filters/INTENT.md) | Filter layers, panels, colors, the quick filter, and how filters skip blocks |
+| [Engine search](features/engine-search/INTENT.md) | Search, copied text, and the speed of the message filter and of search |
+| [ADB streaming](features/adb-streaming/INTENT.md) | Live logs from devices over ADB |
+| [Save](features/save/INTENT.md) | Saving streams and logs to a file |
+| [Explorer](features/explorer/INTENT.md) | The file explorer, the side panel, past streams, and the files of a host |
+| [App and UI](features/app-ui/INTENT.md) | The app layer (Elm Architecture), the UI kit, the top bar, the theme, scrolling, the log table and bookmarks |
+| [Remote engine](features/remote-engine/INTENT.md) | An engine on another machine: the host program, the wire format, the static Linux build and the SDKs |
+| [Web](features/web/INTENT.md) | The browser build |
+| [VSCode](features/vscode/INTENT.md) | The VSCode extension |
+
+### Features on each target
+
+This section shows which features each target has. A cell says `yes` or `no`, and it adds a note when the feature works in a different way.
+
+| Feature | Desktop | Web | VSCode |
+|---|---|---|---|
+| Open log files | yes | yes | yes |
+| Filters, quick filter, search | yes | yes | yes |
+| Bookmarks, copy | yes | yes | yes |
+| Stream from a device | yes | yes, through the website's host | yes, with the `adb` of the machine that runs the extension |
+| Save | yes | yes, as a download | yes, **Save Capture As…** |
+| File explorer | yes | yes | no: the extension uses the VSCode Explorer |
+| Remote engine | no | yes | no |
+
+## Performance targets
+
+This section lists the performance targets. These targets are proposals. Nobody has approved them yet.
+
+| Item | Target |
+|---|---|
+| First rows visible after opening | less than 1 s |
+| 10 GB loaded and filtered, from a local SSD | 15 s at most |
+| Scrolled rows on screen | in one or two frames |
+| Stream ingest, sustained | 100,000 lines/s, with no lost lines |
+| Private memory | less than 500 MB |
+
+Each feature's `DESIGN.md` gives the measured results for its part.
+
+## Tech stack
+
+This section lists the languages, tools and libraries that the project uses.
+
+| Part | What it uses |
+|---|---|
+| Language | C++23. TypeScript for the web host, the VSCode extension and the TypeScript SDK. Python for the Python SDK and the scripts. |
+| Build | CMake with Ninja presets. `FetchContent` gets the dependencies. The project pins each dependency by version and archive hash. |
+| UI | SDL3 with its 2D renderer, and Dear ImGui. The UI uses the Elm Architecture. |
+| Regular expressions | RE2, with Abseil |
+| Cache | zstd |
+| Memory allocator | mimalloc, in the static Linux build only |
+| Wire format | FlatBuffers |
+| Web | Emscripten, Vite |
+| Tests | Catch2, Node's test runner, Vitest, Python `unittest` and pytest |
+
+The code style is in [STYLE.md](../STYLE.md). To build, test and package each target, read [development.md](development.md). For Linux and Windows, also read [development.linux.md](development.linux.md) and [development.windows.md](development.windows.md). To put the web viewer on your website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
+
+## Mockups
+
+This section links to the mockups of three screens.
+
+| Screen | Mockup |
+|---|---|
+| The log table, with lines that do not parse | [ui-mockup/log-table](ui-mockup/log-table/index.html) |
+| Opening files, and checking their cache | [ui-mockup/open-files](ui-mockup/open-files/index.html) |
+| The log viewer in a VSCode tab | [ui-mockup/vscode-tab](ui-mockup/vscode-tab/index.html) |

@@ -7,7 +7,8 @@
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/TextMatch.h"
 
-// What the user filters by. The rules are in docs/INTENT.md, section 5.2.
+// What the user filters by. The rules are in
+// docs/features/engine-filters/INTENT.md.
 
 namespace iv::logcat {
 

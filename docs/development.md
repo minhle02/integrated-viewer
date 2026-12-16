@@ -1,0 +1,505 @@
+# Development
+
+This guide tells you how to build, test and package each target. The [index.md](index.md) file describes the tool. The [STYLE.md](../STYLE.md) file gives the code style.
+
+This guide uses macOS. For the other platforms, also read:
+
+- [development.linux.md](development.linux.md): the Linux presets, the container builds and the Linux packages.
+- [development.windows.md](development.windows.md): the Windows presets, MSVC and the Windows release files.
+
+## Tools
+
+This section lists the software that each kind of build needs. The **host** is the website that runs the web viewer. The **SDK** is the code that a host uses to run the engine.
+
+| Tool | For |
+|---|---|
+| CMake 3.28 or later, Ninja, a C++23 compiler | every C++ build |
+| Homebrew LLVM (`brew install llvm`) | the sanitizer presets, `clang-format` and `clang-tidy` |
+| Emscripten, with `EMSDK` set | the `web-release` and `webview-release` presets |
+| Node.js and npm | the web host, the VSCode extension and the TypeScript SDK |
+| Docker | the Linux builds |
+| [uv](https://docs.astral.sh/uv/) | the scripts in `scripts/`, and their tests |
+| Python 3.9 or later | the Python SDK and its tests |
+
+The first configure step downloads the dependencies. These include SDL3 and Dear ImGui.
+
+## Presets
+
+A **preset** is a named set of build settings. Each preset builds into `build/<preset>/`.
+
+The **engine** is the part that reads, filters and searches the logs. `iv_engine` is a program that holds one engine. The [Engine program and SDKs](#engine-program-and-sdks) section describes it.
+
+| Preset | Builds | State |
+|---|---|---|
+| `macos-debug` | everything, for macOS | used every day |
+| `macos-release` | everything, for macOS. Use it to judge speed and memory. | used every day |
+| `macos-asan` | `macos-debug` with AddressSanitizer and UBSan | used |
+| `macos-tsan` | `macos-debug` with ThreadSanitizer | used |
+| `web-release` | the web viewer, in WebAssembly with threads | used |
+| `webview-release` | the app in WebAssembly, with no threads and no window, for the TypeScript SDK and VSCode | used |
+| `linux-musl-release` | the engine for Linux, with no window, static against musl | used, through `scripts/linux_build.sh` |
+| `linux-glibc-release` | the same, against glibc. The musl build is compared with this build for speed. | used, through `scripts/linux_build.sh` |
+| `linux-x64-debug`, `linux-x64-release` | everything, for Linux | not verified |
+| `windows-debug`, `windows-release` | everything, for Windows, with MSVC | builds. Some tests fail. |
+| `windows-profile` | `windows-release` with symbols, with Clang | not verified |
+| `windows-xwin` | a Windows cross-build from macOS or Linux, with Clang and xwin | not set up |
+
+The two sanitizer presets need Homebrew LLVM. The sanitizers of Apple Clang 17 hang or crash on macOS 26. If configure fails because `clang-scan-deps` cannot load `libz3`, add `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` to the configure command.
+
+This is the usual cycle for any preset:
+
+```sh
+cmake --preset macos-debug
+cmake --build --preset macos-debug
+ctest --preset macos-debug
+```
+
+## Desktop
+
+This section shows how to start the desktop app and its options.
+
+```sh
+cmake --preset macos-release && cmake --build --preset macos-release
+build/macos-release/apps/desktop/iv_desktop                  # open files with the button
+build/macos-release/apps/desktop/iv_desktop path/to/*.log    # or name them
+```
+
+| Option | Does |
+|---|---|
+| `--adb PATH` | uses this `adb`. Without it, the app finds `adb` through `ANDROID_HOME`, the Android Studio SDK or `PATH`. It starts the ADB server if necessary. |
+| `--screenshot FILE.png` | draws one picture in a hidden window, then stops. The tests also use it. |
+
+A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
+
+**Release files:** `build/macos-release/apps/desktop/iv_desktop`, and the `assets/` folder beside it. The build copies the fonts into `assets/`. The app reads the fonts from there.
+
+## Command line
+
+This section shows how to use the command-line tool, `iv_cli`.
+
+`iv_cli` loads log files, oldest first. It counts their lines and rows. A **row** is a line that passes the filters of its panel. Row numbers start at 0. The tool can also print rows, as written in their file.
+
+```sh
+build/macos-debug/apps/cli/iv_cli tests/data/Sample.log
+build/macos-debug/apps/cli/iv_cli --rows 1 2 tests/data/Sample.log
+build/macos-debug/apps/cli/iv_cli --negative --tag MNLD --positive --level IW --message-i sample \
+    --rows 0 20 tests/data/Sample.log
+build/macos-debug/apps/cli/iv_cli --search-i warning --rows 0 20 tests/data/Sample.log
+```
+
+- A **filter** is a set of conditions on rows. Each of `--positive`, `--negative`, `--color` and `--quick` starts a filter. The conditions after it belong to that filter:
+  - `--level`, `--pid`, `--tid`, `--tag` and `--message`
+- All conditions except `--level` take a regular expression. The expression can match anywhere in the field. `--tag-i` and `--message-i` ignore case.
+- A printed row ends with the numbers of the color and positive filters that match the row. The numbers count the filters in the order given.
+- `--search` takes a regular expression. It matches each line that the filters show, as written. `--search-i` ignores case. The tool prints the number of hits. Then `--rows` prints the hits, not the rows.
+
+The tool can also read devices over ADB. This works on macOS only, for now. `devices` lists the devices. `logcat` prints the log of one device as new lines arrive, starting at its newest line. The tool finds `adb` as the desktop app does:
+
+```sh
+build/macos-debug/apps/cli/iv_cli devices
+build/macos-debug/apps/cli/iv_cli logcat            # or: logcat SERIAL, if several devices are ready
+```
+
+Run `iv_cli` with no arguments to see all options.
+
+## Web
+
+This section shows how to build, test and run the web viewer. The web viewer is a WebAssembly build. A small Vite project in `apps/web/server` serves it. The same project is its host. The host sends the viewer its devices. The devices come from a backend at `http://127.0.0.1:7878`. Without the backend, files still work.
+
+```sh
+cd apps/web/server
+npm install
+npm run build           # the viewer and host.js, into dist/web
+npm run serve           # https://localhost:8443. Use serve:plain for http://localhost:8080
+npm test                # the host's tests (Vitest)
+npm run typecheck
+```
+
+`npm run build` configures and builds the `web-release` preset. It installs the `web` component into `dist/web`. Then it builds `host.js`.
+
+**Release files:** everything in `dist/web/`:
+
+- `index.html`
+- `iv_web.js`
+- `iv_web.wasm`
+- `iv_web.data`
+- `CoiServiceWorker.js`
+- `host.js`
+- `licenses/`
+
+Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
+
+**Tests:** `ctest --preset web-release` runs the C++ tests under Node. Run them through `ctest`. Do not run them as one Node run, because the tests share one fake OPFS in each process.
+
+The web compiler is stricter than Apple Clang. So build `web-release` after each change to shared code.
+
+## VSCode
+
+This section shows how to build and package the VSCode extension.
+
+The extension takes `iv_engine` from the release preset of the machine. Those presets are `macos-release`, `linux-musl-release` and `windows-release`. The musl build is static. So one binary runs on every Linux distribution.
+
+```sh
+cmake --preset macos-release && cmake --build --preset macos-release --target iv_engine
+(cd sdk/typescript && npm install && npm run build)
+cd apps/vscode
+npm install
+npm run build     # into dist/
+npm test          # uses the program of the preset, or IV_ENGINE_PROGRAM
+npm run typecheck
+```
+
+To try the extension while you change it, open the repository in VSCode. Then run **Log Viewer extension** from Run and Debug (F5). This builds the extension and starts a window with it. The window finds `iv_engine` through `IV_ENGINE_PROGRAM`. The file `.vscode/launch.json` sets this variable for each OS.
+
+**Release files:** one `.vsix` file for each platform. Each file holds that platform's `iv_engine` in `bin/`.
+
+| Target | Engine |
+|---|---|
+| `darwin-arm64` | `build/macos-release/apps/engine/iv_engine` |
+| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/engine/iv_engine` |
+| `win32-x64` | `build/windows-release/apps/engine/iv_engine.exe` |
+
+```sh
+npm run package                     # for this machine
+node scripts/package.mjs --target linux-arm64 --engine <path to iv_engine>
+code --install-extension ivlogcat-vscode-<target>-0.1.0.vsix
+```
+
+- The script reads the header of the engine. It checks that the engine is a program for the target.
+- A target that is not the machine's needs `--engine`. For example, `scripts/linux_build.sh musl arm64` makes a musl build. It keeps the build in the Docker volume `iv-linux-musl-arm64`. To copy the engine out of the volume, run:
+
+  ```sh
+  docker run --rm -v iv-linux-musl-arm64:/build alpine \
+    cat /build/apps/engine/iv_engine > iv_engine
+  ```
+
+- Make the Linux packages on Linux or macOS. On Windows, the engine loses its executable mode.
+- Only the `darwin-arm64` package was made and tried.
+
+## Engine program and SDKs
+
+This section describes the engine program and the SDKs that use it.
+
+`iv_engine` is a program. It holds one engine. The program talks in **frames** over its stdin and stdout. A **frame** is one message on that pipe. The VSCode extension, the Python SDK and a remote host use `iv_engine`.
+
+### Linux builds
+
+This section shows how to build the engine for Linux.
+
+`scripts/linux_build.sh` builds and tests the engine for Linux, in a container. It does not write to the source tree. It keeps the build in a Docker volume. So the next build is quick.
+
+```sh
+scripts/linux_build.sh musl arm64      # <musl|glibc> <x64|arm64>
+JOBS=8 scripts/linux_build.sh glibc x64
+```
+
+`JOBS` sets how many files compile at the same time. The default is 4, because one compiler can use 1 GB of memory.
+
+### Python SDK
+
+This section shows how to install and test the Python SDK. `ivlogcat`, in `sdk/python`, is for the server of a host. It holds the program `iv_engine`. It starts that program. The CMake build of the whole repository builds the program.
+
+```sh
+pip install ./sdk/python
+```
+
+`ctest` runs the tests of the SDK against the real program. One of them is named "Python: the SDK over the program iv_engine". `sdk/python/examples/host.py` is an example host. It serves the logs of a local zip to viewers over WebSocket:
+
+```sh
+pip install websockets
+python sdk/python/examples/host.py /path/to/android-logs.zip --port 8765
+```
+
+**Release files:** the wheel that `pip wheel ./sdk/python` makes. The wheel is for one platform and for any Python 3.
+
+### TypeScript SDK
+
+This section shows how to build and test the TypeScript SDK. `ivlogcat`, in `sdk/typescript`, has two parts:
+
+- `node`: `Program` starts `iv_engine` and talks to it in frames.
+- `web`: `Viewer` runs the app in WebAssembly, from the `webview-release` build.
+
+```sh
+cd sdk/typescript
+npm install
+npm run build       # builds webview-release, then the package, into dist/
+npm test
+npm run typecheck
+```
+
+## UI gallery
+
+The **gallery** shows the components of the interface. It shows each component in both themes. It has these pages:
+
+- the design tokens
+- the log table, with 75 million made-up rows
+- the other components
+
+```sh
+build/macos-debug/apps/ui-gallery/iv_ui_gallery
+build/macos-debug/apps/ui-gallery/iv_ui_gallery --screenshot gallery.png light   # hidden window, one picture
+```
+
+## Tests
+
+This section describes the test levels and the rules for writing tests.
+
+| Level | What it covers | How it runs |
+|---|---|---|
+| Unit | one class, with fakes for the ports | `ctest`, Catch2, one executable for each module |
+| Integration | several layers together, on files or fake devices | `ctest` |
+| Boundary | a forbidden dependency fails to compile | `ctest` |
+| Memory and thread safety | the same tests under ASan with UBSan, and under TSan | the sanitizer presets |
+| Performance | the targets, on large generated logs | `bench/`, release build, by hand |
+| By hand | what only a person can judge | the [by-hand checks](#by-hand-checks) |
+
+- Some tests draw the gallery and the viewer in a hidden window. So `ctest` needs a desktop session.
+- Use fakes, not mocks, in unit tests.
+- Use Catch2 assertions only on the test thread. A helper that runs on another thread returns a value. The test then asserts on that value.
+- While you build a **feature**, check each step with `macos-debug`, `macos-release` and `web-release`. A feature is one piece of new work, with its own folder in `docs/features/`. Run `macos-asan` and `macos-tsan` when the feature is complete.
+
+## Test logs and benchmarks
+
+This section shows how to make test logs and benchmark the loads.
+
+Make test logs, and run the tests of the scripts:
+
+```sh
+uv run scripts/log_gen.py build/logs --size 10G --files 100   # into a new or empty folder
+uv run scripts/evict_cache.py build/logs                      # macOS: the next read comes from the disk
+uv run pytest                                                 # the tests of the scripts
+```
+
+Benchmark a load in a release build. The benchmark checks the counts and each row that it fetches:
+
+```sh
+cmake --preset macos-release && cmake --build --preset macos-release
+uv run scripts/evict_cache.py build/logs
+/usr/bin/time -l build/macos-release/bench/iv_bench build/logs
+```
+
+- `--filters none|plain|mixed|sparse` loads the logs through a fixed set of filters. The filters come from [bench/FilterSets.h](../bench/FilterSets.h).
+- `--search RE` then times a search.
+- `--rows`, `--workers`, `--buffers` and `--block-size` change the sizes. The defaults are the settings of the command-line tool.
+- Run `iv_bench` with no arguments to see all options.
+
+Use these rules to measure:
+
+- Use a release build, with logs from `scripts/log_gen.py`.
+- Memory is the peak memory footprint that `/usr/bin/time -l` reports. This figure does not include the file cache of the system.
+- Time each load twice. First time it with the files already in the file cache. Then time it after `scripts/evict_cache.py` deletes the files from the cache. The targets apply to the second time.
+
+## Code checks
+
+This section lists the commands that check the code.
+
+```sh
+cmake --build --preset macos-debug --target format         # rewrites the files
+cmake --build --preset macos-debug --target format-check
+cmake --build --preset macos-debug --target tidy
+```
+
+`.clang-format` uses the Google style as its base. `.clang-tidy` checks some of the naming rules. Review checks the other rules in [STYLE.md](../STYLE.md).
+
+## Toolchain notes
+
+This section lists facts about the compilers, the libraries and the build settings.
+
+- `FetchContent` downloads each dependency. Each one is pinned by version and archive hash.
+- Apple Clang 17, Homebrew Clang 23 and Emscripten 6.0.6 do not have `std::move_only_function`. So the code posts work as `Task` objects.
+- Apple Clang 17 and Emscripten 6.0.6 compile `std::print`, `std::expected`, ranges and `std::jthread`. Neither has `<stacktrace>`. Nobody checked Windows yet.
+- The build pins RE2 to 2025-11-05 and Abseil to 20250814.2. Abseil stays on the long-term release of that time, because newer releases deprecate functions that RE2 calls. `TextMatcher` holds RE2. Patterns match as UTF-8. Bytes that are not UTF-8 do not stop a match.
+- SIMD: the code is plain C++ first. Add a version for one CPU (NEON, SSE2 or WASM SIMD128). Add it only where a benchmark shows the need. Put each version behind the same interface. Use one source file for each instruction set. CMake selects the version. Tests compare each version with the plain one. The tests also run under AddressSanitizer.
+- The versions are SDL3 3.4.22 and Dear ImGui 1.93.1. SDL is a static library. It has no audio, camera, haptics or sensors. Dear ImGui has no build files. So `cmake/Dependencies.cmake` makes its library.
+- The sanitizer builds use Homebrew LLVM, and so does SDL in them. The Objective-C code of SDL needs `-fno-objc-msgsend-class-selector-stubs` to link with the Xcode linker.
+- File offsets and line counts are `uint64_t`, because `size_t` has 32 bits in WebAssembly.
+
+## Definition of done
+
+This section lists the conditions that make a change done.
+
+A change is done when all of these are true:
+
+- All tests pass with `macos-debug`, `macos-release`, `macos-asan` and `macos-tsan`.
+- The build has no warnings, and `format-check` and `tidy` are clean.
+- Nobody suppressed a lint rule or a warning without the approval of the project owner.
+- The code follows [STYLE.md](../STYLE.md).
+- The feature's `DESIGN.md` agrees with the code.
+- Where the feature has performance targets, its `DESIGN.md` gives the results.
+- The project owner reviewed and committed it.
+
+## Writing docs
+
+This section describes the docs of each feature.
+
+- Each feature has a folder `docs/features/<feature>/`, with two files:
+  - `INTENT.md`: what the user receives, the rules, and the targets.
+  - `DESIGN.md`: how the design meets the intent.
+- A feature can also have an `asset/` folder.
+- Write about the feature as it is. Do not write a history of the work: no status lines, steps, lists of files to change, or dates.
+- A new `DESIGN.md` has these parts:
+  1. A summary. It states the reason for the change as an as-is and to-be table. It also states the philosophy as short bullet points. The philosophy says which practices to follow. It does not say how or why. The later sections follow these points.
+  2. A high-level design: a sequence or flow diagram of the data between the main classes, files or groups. Show an internal class only when the diagram needs it.
+  3. A low-level design: a class diagram.
+  4. Pseudocode, only for the main interfaces.
+- A change to the UI starts with a **mockup**, which is an HTML page that shows one screen. Put the mockup in `docs/ui-mockup/<screen>/index.html`. Each mockup is complete in its own folder. It keeps its CSS and JavaScript in `asset/` if necessary. A mockup can load a font or icons from the web.
+- Write the docs in plain English, in the style of ASD-STE100: short sentences, active voice, one meaning for each word.
+- The project owner checks the web app in a browser. Do not open a browser for them.
+
+## By-hand checks
+
+This section lists the checks that need a person. They need a real window or browser, and real logs. The automatic tests cover the rest. A **capture** is the file that the app writes for one stream.
+
+### Desktop
+
+The automatic tests drive the views with mouse and key events, over the real engine. The app also draws each of its states in a hidden window. These checks cover what those tests cannot. Use a release build, because you judge speed on it:
+
+```sh
+cmake --preset macos-release && cmake --build --preset macos-release
+build/macos-release/apps/desktop/iv_desktop
+```
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start the app | The window appears at once, in the system's theme | |
+| 2 | Press **Open files**, choose several logs | The system's chooser accepts several files. A dialog lists them, sorted by name | |
+| 3 | Move one file, leave one out, then press **Open** | They load in that order. Rows appear before the load ends | |
+| 4 | Close the chooser without a choice | Nothing changes | |
+| 5 | Open a file with a Korean name, and one with Korean lines | Both files are read, and the text is readable | |
+| 6 | Scroll with the trackpad and a mouse wheel, fling | Smooth, with no jumps | |
+| 7 | Drag the scrollbar to both ends | The first and last line are reached | |
+| 8 | Scroll to the bottom during a load | The view follows the new rows, until you scroll up or click | |
+| 9 | Drag a column's edge | The column resizes | |
+| 10 | Click, Shift-click and drag to select, ⌘C, paste elsewhere | The pasted lines match the files | |
+| 11 | Scroll into the middle of a large log, then press a level button | The old rows disappear at once. The log narrows, and the same place stays at the top | |
+| 12 | Type in a quick filter field and stop | The filter applies after half a second, with the match highlighted | |
+| 13 | Add, edit, reorder, untick and remove filters | **Apply** lights up only when the files must be read again | |
+| 14 | Apply a filter during a load | The load starts again | |
+| 15 | Enter a filter that is not a valid pattern | It names the filter, and the log is unchanged | |
+| 16 | Search, then click results | The log jumps to each line and selects it | |
+| 17 | Switch the theme. Change the system theme while **System** is selected | The window follows | |
+| 18 | Resize the window and drag the three dividers | Nothing is cut off or overlaps | |
+| 19 | Leave the app idle, then check Activity Monitor | No processor use | |
+| 20 | Right-click a line with the trackpad, a mouse and Ctrl-click | A menu opens at the pointer. It has **Copy 1 line** and **Bookmark line** | |
+| 21 | Select several lines, right-click inside them | The menu shows only **Copy N lines**. It copies the lines | |
+| 22 | Bookmark lines in the log and in the search results. Then click each bookmark | The log jumps to the line and selects it | |
+| 23 | Use a filter that hides some bookmarked lines. Then clear the filter | Their bookmarks turn grey and do nothing. Then the bookmarks return. **×** removes one | |
+| 24 | Run `adb kill-server`, then start the app | The window appears at once. The device appears soon after | |
+| 25 | Start the app with `--adb /nowhere`, while no server runs | The status line shows **adb not reachable** and the reason. **Retry** tries again | |
+| 26 | Connect a second device, and a device that has not allowed this computer | The list shows all devices. It says why one cannot be picked | |
+| 27 | Press **Start** | New lines appear, and the view follows them. A `logcat-<number>.log` file grows in `temp-live-run`, beside the program | |
+| 28 | Scroll up, or press pause. Then press it again | The view freezes while the line count grows. Then it follows again | |
+| 29 | Filter, search, bookmark and copy while streaming | They work as they do with files. New filters read the stream again from its start | |
+| 30 | Press **Stop**, then **Start** | The lines stay after **Stop**. **Start** makes an empty log and a new file | |
+| 31 | Disconnect the device while streaming | **Stream stopped** appears, with the reason. The lines that arrived stay | |
+| 32 | Open files after, or while, streaming | The files replace the stream. The stream's file stays in `temp-live-run` | |
+| 33 | Change a capture's date to 4 days earlier with `touch -t`. Then restart the app | The capture is deleted. Newer captures and other files stay | |
+| 34 | Stream a busy device for 10 minutes | No lines are lost compared with `adb logcat`. Memory stays under 500 MB in Activity Monitor | |
+| 35 | Press ⌘F (Ctrl+F on Windows), then type | The search field in the second row takes the keyboard. Typing goes into it. Press ⌘F again to select the text | |
+| 36 | Search `a.b` or `(` with **Re** off, then with **Re** on | Off: the text is found as typed. `(` is not an error. On: `.` matches any character. `(` is refused as a wrong pattern | |
+| 37 | Check the top bar | Two rows in four groups, with lines between them. The groups are: Open files. Device (chooser, then Start and pause). Quick filter with the levels, then search. Theme (System, Dark, Light, then a **Theme: Default** drop-down) | |
+| 38 | Narrow the window to about 1200 px | The quick filter boxes shrink, tag first. Nothing overlaps | |
+| 39 | While streaming, press **Save** (under Open files). Name the file | The system's save dialog starts with `logcat-….log`. The file has the whole stream so far. The status bar says "Saved … to …" | |
+| 40 | Press **Save** with no stream running | The button is off. Its tooltip says why | |
+| 41 | Tick three captures of past-streaming-data. Press the Explorer's **Save** icon. Name the file | One file holds all three, in the order of their names | |
+| 41a | Tick a file of another folder, alone or with captures | The **Save** icon is off. It says that only past streaming data can be saved | |
+| 42 | Save the file with the name of a ticked file | The app refuses. The file stays as it was | |
+| 43 | Check the Explorer header | It shows Folder, **Open** and the save icon on the left. **Delete** is alone at the right edge | |
+| 44 | Stream, then press **Stop**. Open the Explorer. Check the newest capture of past-streaming-data | The capture is no longer "in use". It has a checkbox | |
+| 45 | Tick that capture, and press **Save**. Then tick it again, and press **Delete** | The save writes the file. The popup for **Delete** says that the log on screen is closed. After that, the log is empty, and the capture is gone | |
+
+Items 24 to 34 need a device with USB debugging enabled.
+
+### Web
+
+This section lists the checks for the web viewer. Under Node, a fake `ivAdbHost` and a fake OPFS stand in for the browser. These checks need a real browser. You need the backend on `http://127.0.0.1:7878`. You also need a device with USB debugging enabled. The device is attached to the machine of the backend.
+
+```sh
+cd apps/web/server
+npm run build
+npm run serve          # https://localhost:8443
+```
+
+Keep the browser console open. If a check fails, send what the console shows.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Open the page | It loads as before. The top bar has two rows. The device chooser is in the second group, with **Start** and pause under it. Your device is selected | |
+| 2 | Open `/api/v3/transport/sessions` in another tab | One session. Its `transport` says `webrtc` or `websocket` | |
+| 3 | Press **Start** | New lines appear, and the view follows them. The side panel names a `logcat-<number>.log` file | |
+| 4 | Scroll up, or press pause. Then press it again | The view freezes while the line count grows. Then it follows again | |
+| 5 | Filter, search, bookmark and copy while streaming | They work as they do with files. New filters read the stream again from its start | |
+| 5a | Press Ctrl+F (⌘F on a Mac) with the page in focus | The search field in the second row of the top bar takes the keyboard. The browser's own find bar does **not** open | |
+| 5b | Search `a.b` with **Re** off, then with **Re** on | Off: the text is found as typed. On: `.` matches any character | |
+| 5c | Stream, then press **Save** under Open files | The browser downloads a file `logcat-….log`, with every line so far. The status bar says "Saved … as …" | |
+| 5d | Tick two captures of past-streaming-data. Press the Explorer's **Save** icon | The browser downloads one file, `combined.log`. It holds the two captures in the order of their names | |
+| 5e | Open the page with no devices. Press **Save** with no stream running | The button is off. Its tooltip says why | |
+| 5f | Save in Chrome, Firefox and Safari. Reload the page a day later | Each browser downloads the file. Safari is the browser that may refuse a download that comes late. The files made for it (`temp-save`) are gone after a day | |
+| 5g | With a host engine (`?ticket=…`, the example host), open the **File Explorer** tab | One root, named after the ticket. It opens to the logs, with their sizes. It has no close button | |
+| 5h | Tick two of the host's logs. Press **Open** | The "put in order" dialog opens. Then the rows appear | |
+| 5i | Tick two of the host's logs. Press the Explorer's **Save** icon | One download holds both logs, in the order of their names. The status bar says "Saved to …" (no size) | |
+| 5j | Tick host logs, and check **Delete**. Then tick a capture and a host log together | **Delete** is off. It says "Files of the host are not deleted here". With both kinds ticked, **Save** is off too | |
+| 6 | Press **Stop**, then **Start** | The lines stay after **Stop**. **Start** makes an empty log and a new file | |
+| 7 | Start and Stop 15 times in a row | It keeps working | |
+| 8 | Disconnect the device while streaming | **Stream stopped** appears, with the reason. The lines that arrived stay | |
+| 9 | Stop the backend while streaming. Start it again. Press **Retry** if it is shown | The app shows a reason that makes sense. Then the devices return | |
+| 10 | Add `?tunnel=websocket` to the address, and stream | The result is the same. The session says `websocket` | |
+| 11 | Reload the page while streaming | The page comes back and can stream. The old session is gone from the list | |
+| 12 | Hide the tab for 5 minutes while streaming | The stream goes on, with no gap | |
+| 13 | Run the snippet below | There is one file for each stream that gave lines, with its size | |
+| 14 | Stream a busy device for 10 minutes. Then change a filter | No lines are lost compared with `adb logcat`. Note how long the new filter takes, and the tab's memory | |
+| 15 | Open files, with and without a stream before | Files load as before | |
+| 16 | Rename `dist/web/host.js`, then reload the page | Files work. There are no device controls | |
+| 17 | After 3 days, reload the page and run the snippet | The old captures are gone | |
+
+To list the captures, run this in the console:
+
+```js
+const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp-live-run');
+for await (const [name, file] of folder.entries()) console.log(name, (await file.getFile()).size);
+```
+
+### VSCode
+
+This section lists the checks for the VSCode extension. `npm test` in `apps/vscode` covers the relay of the tab, the app in WebAssembly, and the engine. It does not cover the drawing of the page, or the VSCode API. Try the package as a user receives it:
+
+```sh
+cmake --build --preset macos-release   # or linux-musl-release, windows-release
+(cd sdk/typescript && npm run build)
+(cd apps/vscode && npm run package)
+code --install-extension apps/vscode/ivlogcat-vscode-<target>-0.1.0.vsix
+```
+
+You can also run **Log Viewer extension** from Run and Debug (F5) while you change the code.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Click the **Log Viewer** icon in the Activity Bar | The **Viewers** view shows **Open Files…**, **Open Folder…** and **Stream from Device…**. No tab opens | |
+| 2 | Press **Open Files…**. Choose three logs | One tab opens. The tree shows it with its three files | |
+| 3 | Select files in the Explorer. Then choose **Open in Log Viewer** | One tab opens with those files. For a folder, the tab shows the files in it | |
+| 4 | Choose **Open With… → Log Viewer** on a `.log` file | The file opens in a tab | |
+| 5 | Scroll with the trackpad and a wheel. Drag the scrollbar to both ends | Scrolling is smooth. The first and last line are reached | |
+| 6 | Click, Shift-click, press ⌘C, and paste elsewhere | The pasted lines match the files | |
+| 7 | Right-click a row. Then right-click a selection of rows | The page's menu uses VSCode's colors. It shows **Copy 1 line** and **Bookmark line**. For a selection, it shows only **Copy N lines**. Both items work. Escape, or a click elsewhere, closes the menu | |
+| 8 | Press ⌘F in the tab | The search field takes the focus. VSCode's find does not open | |
+| 9 | Add, edit, untick and remove filters. Use a quick filter | As in the desktop app | |
+| 10 | Switch to a source file, then switch back | The tree keeps the tab, and selects it again | |
+| 11 | Hide a tab, then show it again | The rows and the selection stay the same | |
+| 12 | Use a light theme, then a high-contrast theme | The tab follows the theme | |
+| 13 | Run **Developer: Reload Window** | The tab of files comes back, with its files | |
+| 14 | Kill `iv_engine` from a terminal | The tab says so. It offers Reopen | |
+| 15 | Choose **Stream from Device…** with a device or an emulator | A quick pick shows the devices. Rows stream in | |
+| 16 | With no device, press **Look again** in the pick. Then connect a device | The pick comes back with the device | |
+| 17 | Hide the streaming tab | The status bar shows the recording. Clicking it shows the tab | |
+| 18 | Use Pause, Resume, Stop and **Save Capture As…** | As in the desktop app. The saved file opens | |
+| 19 | In a Remote-SSH window, stream from the remote machine's emulator | As in row 15 | |
+
+Measure these, and write the results in the VSCode `DESIGN.md`:
+
+| What | How | Result |
+|---|---|---|
+| Scroll, from wheel to drawn | Scroll a large log. Then run **Log Viewer: Show Scroll Timings**. The output channel **Log Viewer** shows the median, p95 and worst. | |
+| Opening | Open a large log. The output channel shows `opened: first rows after … ms` and `… lines loaded after … ms`. The times count from when the tab was made. | |
+| Memory of one tab | Measure in Activity Monitor, before and after opening: **Code Helper (Renderer)** of the webview, `iv_engine`, and **Code Helper (Plugin)**, the extension host | |
+| Memory of three tabs, shown and hidden | As above | |
+| Idle | Leave the window open with tabs in it. Then check Activity Monitor | No processor use |

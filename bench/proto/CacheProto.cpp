@@ -1,5 +1,6 @@
-// A prototype of the cache's block format (docs/upgrade/INTENT.md,
-// section 6.1), to measure it before it is designed. Not product code.
+// A prototype of the cache's block format
+// (docs/features/engine-cache/INTENT.md, "Format"), to measure it before it
+// is designed. Not product code.
 //
 //   iv_cache_proto [--repeat N] [--search[-i] PATTERN]... FILE...
 //

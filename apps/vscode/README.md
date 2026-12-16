@@ -2,7 +2,7 @@
 
 Opens Android logcat files and device streams in editor tabs. Each tab runs its
 own `iv_engine`, and draws the app (in WebAssembly) with the theme's colors.
-Design: [docs/upgrade/06_modularity/08_vscode/DESIGN.md](../../docs/upgrade/06_modularity/08_vscode/DESIGN.md).
+Design: [docs/features/vscode/DESIGN.md](../../docs/features/vscode/DESIGN.md).
 
 ## Build and run
 
@@ -49,7 +49,7 @@ Package for Linux on Linux or macOS: on Windows the engine loses its
 executable mode. Only `darwin-arm64` has been packaged and tried so far.
 
 The checks to do by hand are in
-[docs/features/vscode/CHECKLIST.md](../../docs/features/vscode/CHECKLIST.md).
+[docs/development.md](../../docs/development.md).
 
 To try it, open the repository in VSCode and run **Log Viewer extension** from
 Run and Debug (F5). It builds the extension, and starts a window with it, which

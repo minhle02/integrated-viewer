@@ -1,8 +1,8 @@
 """An engine, in a process of its own, behind bytes.
 
 The program iv_engine holds the engine. This talks to it over its stdin and
-stdout, in frames (see _frames.py), and is what a host calls. See DESIGN.md of
-step 6, section 6.
+stdout, in frames (see _frames.py), and is what a host calls. See "The Python
+SDK on the program" in docs/features/remote-engine/DESIGN.md.
 """
 
 from __future__ import annotations

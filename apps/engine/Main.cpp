@@ -1,5 +1,5 @@
 // The program that holds one engine for a host: see
-// docs/upgrade/06_modularity/06_host_program/DESIGN.md.
+// docs/features/remote-engine/DESIGN.md.
 #include <chrono>
 #include <cstdio>
 #include <exception>

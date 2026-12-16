@@ -118,7 +118,7 @@ TEST_CASE("Golden frames: what is written is what the file says, and it reads",
            "# [u32 length, little-endian][u8 kind][payload]. The C++ codec "
            "writes\n"
            "# and reads them, and so do the clients of other languages. See\n"
-           "# docs/upgrade/06_modularity/06_host_program/DESIGN.md.\n";
+           "# docs/features/remote-engine/DESIGN.md, \"The wire format\".\n";
     for (const Case& one : cases) {
       out << one.label << ": " << hexOf(frameBytes(one.kind, one.payload))
           << "\n";
