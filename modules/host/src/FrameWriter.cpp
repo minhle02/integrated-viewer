@@ -1,5 +1,6 @@
 #include "iv/host/FrameWriter.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <span>
@@ -12,13 +13,15 @@ namespace {
 std::vector<std::byte> bytesOf(const uint8_t i_kind,
                                const std::span<const std::byte> i_payload) {
   const auto length = static_cast<uint32_t>(i_payload.size());
-  std::vector<std::byte> bytes;
-  bytes.reserve(FRAME_HEADER_BYTES + i_payload.size());
-  for (uint32_t shift = 0U; shift < 32U; shift += 8U) {
-    bytes.push_back(static_cast<std::byte>((length >> shift) & 0xFFU));
+  // Sized at once: GCC 14 at -O3 takes push_back after reserve for a free of
+  // memory that is not from the heap, and -Werror makes that an error.
+  std::vector<std::byte> bytes(FRAME_HEADER_BYTES + i_payload.size());
+  for (uint32_t i = 0U; i < 4U; ++i) {
+    bytes[i] = static_cast<std::byte>((length >> (8U * i)) & 0xFFU);
   }
-  bytes.push_back(static_cast<std::byte>(i_kind));
-  bytes.insert(bytes.end(), i_payload.begin(), i_payload.end());
+  bytes[4U] = static_cast<std::byte>(i_kind);
+  std::ranges::copy(i_payload,
+                    std::span(bytes).subspan(FRAME_HEADER_BYTES).begin());
   return bytes;
 }
 
