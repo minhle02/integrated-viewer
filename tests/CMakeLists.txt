@@ -172,6 +172,20 @@ iv_add_test(iv_logcat_capture_tests
 target_include_directories(iv_logcat_capture_tests
   PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 
+# What the web page does for SDL: in a fake page, with the page's own script.
+if(EMSCRIPTEN)
+  iv_add_test(iv_web_page_tests
+    SOURCES web/CanvasScaleTest.cpp
+    DEPS SDL3::SDL3)
+  set(fake_page "${CMAKE_CURRENT_SOURCE_DIR}/web/FakePage.js")
+  set(canvas_fix "${PROJECT_SOURCE_DIR}/apps/web/CanvasScaleFix.js")
+  target_link_options(iv_web_page_tests PRIVATE
+    "SHELL:--js-library \"${fake_page}\""
+    "SHELL:--pre-js \"${canvas_fix}\"")
+  set_property(TARGET iv_web_page_tests APPEND PROPERTY
+    LINK_DEPENDS "${fake_page}" "${canvas_fix}")
+endif()
+
 # The host's side of a remote engine: for a server, not the browser.
 if(NOT EMSCRIPTEN)
   iv_add_test(iv_host_tests

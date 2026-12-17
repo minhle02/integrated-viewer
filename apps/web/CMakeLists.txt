@@ -25,6 +25,7 @@ set_property(TARGET iv_web APPEND PROPERTY LINK_DEPENDS ${IV_WEB_FONTS})
 # The component keeps out what dependencies would install.
 install(FILES
   index.html
+  CanvasScaleFix.js
   CoiServiceWorker.js
   $<TARGET_FILE:iv_web>
   $<TARGET_FILE_DIR:iv_web>/iv_web.wasm

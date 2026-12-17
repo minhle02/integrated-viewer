@@ -123,6 +123,7 @@ npm run typecheck
 - `iv_web.js`
 - `iv_web.wasm`
 - `iv_web.data`
+- `CanvasScaleFix.js`
 - `CoiServiceWorker.js`
 - `host.js`
 - `licenses/`

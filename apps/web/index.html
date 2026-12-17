@@ -19,6 +19,7 @@
 <body>
   <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
   <div id="status">Loading…</div>
+  <script src="CanvasScaleFix.js"></script>
   <script>
     const status = document.getElementById('status');
     const say = (text) => { status.textContent = text; status.hidden = false; };
@@ -78,6 +79,9 @@
     const loadHost = () => import('./host.js').catch((error) => {
       console.info('No devices: could not load host.js.', error);
     });
+
+    // Without it, the viewer is empty at a display scale such as 1.15.
+    ivFixCanvasScale(Module.canvas);
 
     isolate().then(async (ready) => {
       if (!ready) return;
