@@ -354,9 +354,20 @@ A web plugin from a host lists its files in `plugin.toml`, as `files = ["panel.l
 - A count hook, every 1000 instructions, stops a call past the limit with an error.
 - Each call into Lua is a protected call. Its error turns the plugin off with the message and its traceback, as `file:line`.
 
+### 3.9 Editor support
+
+This subsection says how an editor checks a plugin as it is written.
+
+- The editor uses [lua-language-server](https://luals.github.io) (LuaLS): in VS Code, the "Lua" extension by sumneko.
+- `docs/features/plugins/types/iv-plugin.lua` describes the API of section 3.3 with LuaLS annotations. It never runs.
+- `docs/features/plugins/types/iv-names.lua` lists the key names and the icon names that the app takes. `scripts/generate_plugin_types.py` makes it from the app's own tables. Run it after `generate_plugin_tables.py`.
+- `.luarc.json` at the root of the repo sets Lua 5.4, turns off the libraries that a plugin does not have, and adds the two files. So the editor completes `ui.IconButton{`, its fields, the icon names and the key names, and marks a wrong field or name.
+- An author outside the repo copies the `types` folder, and sets `workspace.library` to it in a `.luarc.json` of their own.
+- LuaLS still offers `dofile`, `loadfile` and `load` of the base library. A plugin that calls them fails at load.
+
 ## 4. The AAOS plugin
 
-This section gives the plugin that ships with the app. It is in `assets/plugins/aaos`. It uses `cmd car_service`, because AAOS takes the keys of a car's hardware through its car service. [INTENT.md](INTENT.md) section 7 lists what is still to check on an AAOS head unit.
+This section gives the plugin that ships with the app. It is in `assets/plugins/aaos`. It uses `cmd car_service`, because AAOS takes the keys of a car's hardware through its car service. It is checked on the AAOS emulator: [INTENT.md](INTENT.md) section 7.
 
 ```lua
 -- Keys as the car's hardware sends them, through the car service.

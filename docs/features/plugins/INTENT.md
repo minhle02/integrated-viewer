@@ -96,10 +96,10 @@ This section lists what plugins do not do. Each item can come later.
 - Plugins for the logcat viewer.
 - Plugins in C++ or another compiled language.
 
-## 7. Open questions
+## 7. AAOS
 
-This section lists the questions that are still open. Each needs a check on a real AAOS head unit or the AAOS emulator.
+This section says what is checked on AAOS.
 
-1. Does `cmd car_service inject-key` give a held key? It sends down and up together. The AAOS plugin uses it for press only, until this is known.
-2. Which key codes does AAOS's rotary service take for the diagonal nudges? The AAOS plugin uses `DPAD_UP_LEFT` (268) and the 3 others until this is known.
-3. Does a key from the mirror's control connection, such as `VOLUME_UP`, change the car's volume? Or does only `cmd car_service inject-key` do it? The AAOS plugin uses `inject-key` for the steering wheel until this is known.
+- Each control of the AAOS plugin works on the AAOS emulator: the rotary control (center, ring, 8 nudges), Apps, Search, Back, and the steering wheel keys.
+- The steering wheel keys and the rotary go through `cmd car_service`, which presses and releases a key at once. So these keys are not held while the button is held.
+- The head units of other vendors are not in this feature. A vendor that needs other commands writes a plugin of its own.
