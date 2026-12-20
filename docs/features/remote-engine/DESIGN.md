@@ -701,14 +701,14 @@ class Viewer {
   static create(wasm: WasmSource, host: ViewerHost,
                 options: { streams: boolean }): Promise<Viewer>;
   send(intent: Intent): void;
-  onState(listener: (section: Section) => void): () => void;  // gives the newest of each section first
+  onState(listener: (part: Section) => void): () => void;     // gives the newest of each state part first
   received(kind: FrameKind, bytes: Uint8Array): void;          // from the program
   closed(why: string): void;                                   // the program is gone
   dispose(): void;
 }
 ```
 
-`flatc` makes the types `Intent` and `Section` from `view.fbs`. The `Intent` types are object classes, such as `OpenPathsT`. The `Section` types are readers, which copy nothing. No `ViewerHost` method can call the viewer before that method returns. See [Viewer.ts](../../../sdk/typescript/src/web/Viewer.ts).
+`flatc` makes the types `Intent` and `Section` from `view.fbs`. The `Intent` types are object classes, such as `OpenPathsT`. The `Section` types are readers, which copy nothing. A `Section` is one **state part**: one part of the state, such as the files or the log. No `ViewerHost` method can call the viewer before that method returns. See [Viewer.ts](../../../sdk/typescript/src/web/Viewer.ts).
 
 The only runtime dependency of the package is `flatbuffers` 25.9.23. npm does not have 25.12.19, which is the version of `flatc`. The TypeScript code of the two versions differs only for a table above 32 KB.
 
@@ -751,7 +751,7 @@ classDiagram
 - `AppClient` ([AppClient.h](../../../modules/logcat/client/include/iv/logcat/client/AppClient.h)) is portable C++. It has no thread and never waits. The tests use it natively, with a fake port. `WasmPort`, in `apps/webview`, is the only code that knows Emscripten.
 - `AppClient` implements `Host` and `FileDialogs` for the effects. It makes those effects through the port. It adds two volumes that have no root: `FILES` and `CAPTURES`. So the explorer of the app stays empty. `CAPTURES` saves files with `copyFile`.
 - `received` gives kind 0 to `RpcBridge`, and kind 3 to `RemoteStreamer`. Their wakes call `schedulePump`. `schedulePump` runs `pump` in a later task. It runs once for all the events that came.
-- `pump` steps the runtime. It applies the intents one at a time. It lets each `TableControl` settle. Then it writes each section. It sends a section only when its bytes changed.
+- `pump` steps the runtime. It applies the intents one at a time. It lets each `TableControl` settle. Then it writes each state part. It sends a state part only when its bytes changed.
 - `TableControl` does for a remote UI what `VirtualTable` and `RowTable` do for ImGui, with the same `TableScroll` and `TableSelect`. It keeps two things that the app does not keep: how many rows fit, and the track of the scroll bar.
 
 ### 7.5 The view bridge
@@ -774,7 +774,7 @@ Schema: [view.fbs](../../../modules/logcat/client/schema/view.fbs), file identif
 | Bookmarks | `BookmarkPress`, `BookmarkRemove` |
 | Stream | `DeviceChoose`, `StreamStart`, `StreamStop`, `DevicesRetry`, `StreamPause`, `StreamResume`, `StreamSave` |
 
-| Section | Holds |
+| State part | Holds |
 |---|---|
 | `FilesSection` | The open paths and their order, the phase, the cache check, the lines loaded, the load bar, and the problems |
 | `FiltersSection` | The items, the quick filter, the rejected and color errors, and whether Apply does something |
@@ -784,7 +784,7 @@ Schema: [view.fbs](../../../modules/logcat/client/schema/view.fbs), file identif
 | `BookmarksSection` | The line number, the tag, the message, and whether it is hidden |
 | `NoticesSection` | How the last copy and the last save went |
 
-- The app sends each section whole.
+- The app sends each state part whole.
 - The state holds the flags that the app calculates, such as whether Start does something. So TypeScript does not calculate them again.
 - A table sends the rows that the app holds. Those are the rows in view, and some rows around them. There is no call to ask for rows.
 - Text crosses as UTF-8 bytes. Spans count bytes. A cell is its bytes and its highlighted spans. TypeScript cuts the bytes at the spans. Then it decodes each part.

@@ -47,6 +47,7 @@ This section defines the words that all documents use. Each word has one meaning
 | wire | The format of the messages between an app and an engine in another process. |
 | frame | One message on the wire: a length, a kind and a payload. |
 | ticket | A set of logs that a host serves together. In the example host, a ticket is one zip of logs. In the app code, the `ticket` field is different. It is a number that names one request, such as one start of a stream or one request for rows. |
+| state part | One part of the state that the app sends to a TypeScript UI, such as the files or the log. Its type in `view.fbs` is `Section`. |
 
 ## Features
 

@@ -13,7 +13,7 @@ The SDK `ivlogcat` has two parts. You use both.
 flowchart LR
     subgraph Page["a page, or a webview"]
         UI["your UI"] -- "intents" --> V["Viewer"]
-        V -- "sections of the state" --> UI
+        V -- "state parts" --> UI
     end
     subgraph Node["Node"]
         P["Program"]
@@ -29,7 +29,7 @@ These are the words that this guide uses.
 | **engine** | The part that reads, filters and searches the logs. It runs in the program `iv_engine`. |
 | **app** | The C++ app in WebAssembly, inside `Viewer`. It decides what to show. |
 | **intent** | A thing that the user does, such as "open these files" or "scroll 3 rows". |
-| **section** | One part of the state of the app, such as the files or the rows of the log. |
+| **state part** | One part of the state of the app, such as the files or the rows of the log. Its type is `Section`. |
 | **frame kind** | Says what a message between `Viewer` and `Program` holds. You pass it on with the bytes. |
 
 **Your UI only draws and takes input.** The app decides everything: what to load, which rows to show, the scroll, and the selection. Your UI does not match patterns, and it does no scroll or selection arithmetic.
@@ -112,7 +112,7 @@ const host: ViewerHost = {
 };
 
 const viewer = await Viewer.create(wasmUrl, host, {streams: false});
-const stop = viewer.onState((section) => draw(section));
+const stop = viewer.onState((part) => draw(part));
 
 // From Node:
 link.onFrame((kind, bytes) => viewer.received(kind, bytes));
@@ -126,7 +126,7 @@ viewer.dispose();
 - `wasmUrl` is a URL, or the bytes of `iv_client.wasm`.
 - No method of `ViewerHost` can call the viewer before it returns. Give the answers through the promise.
 - The paths of `chooseFiles`, `chooseSaveFile` and `copyFile` are paths of the machine that runs the program. On Windows, the SDK changes `\` to `/` for you.
-- `onState` gives you the newest of each section at once. After that, it gives each section when it changes. It returns the function that removes the listener.
+- `onState` gives you the newest of each state part at once. After that, it gives each state part when it changes. It returns the function that removes the listener.
 - After `dispose()`, the viewer tells you nothing and asks you nothing.
 
 See [Main.ts](../../apps/vscode/webview/Main.ts) and [ViewBridge.ts](../../apps/vscode/webview/core/ViewBridge.ts) for a full page.
@@ -151,14 +151,14 @@ The groups of intents are in [the view bridge](../features/remote-engine/DESIGN.
 
 ## 5. Draw the state
 
-This section tells you how to read the sections of the state.
+This section tells you how to read the state parts.
 
-Each section is a FlatBuffers reader. It copies nothing. Check its class, and read its fields:
+Each state part is a FlatBuffers reader. It copies nothing. Check its class, and read its fields:
 
 ```ts
-function draw(section: Section): void {
-  if (section instanceof view.LogSection) {
-    const rows = section.rows();
+function draw(part: Section): void {
+  if (part instanceof view.LogSection) {
+    const rows = part.rows();
     const count = rows?.rowCount() ?? 0n;          // all rows of the panel
     for (let i = 0; i < (rows?.rowsLength() ?? 0); ++i) {
       const row = rows!.rows(i)!;
@@ -169,13 +169,13 @@ function draw(section: Section): void {
 }
 ```
 
-- The app sends each section whole.
+- The app sends each state part whole.
 - A table holds the rows in view, and some rows around them. You cannot ask for rows. Send a scroll intent, and the app sends the new rows.
 - Text is UTF-8 bytes. Each cell has spans to highlight, which count bytes. Cut the bytes at the spans first. Then decode each part.
 - A color is the number of a mark color. Map it to a color of your theme.
 - The state holds the flags that the app calculates, such as whether Apply does something. Use them. Do not calculate them again.
 
-The sections are `FilesSection`, `FiltersSection`, `LogSection`, `SearchSection`, `StreamSection`, `BookmarksSection` and `NoticesSection`. [The view bridge](../features/remote-engine/DESIGN.md#75-the-view-bridge) lists what each holds. The VSCode screens in [apps/vscode/webview](../../apps/vscode/webview) draw all of them.
+The state parts are `FilesSection`, `FiltersSection`, `LogSection`, `SearchSection`, `StreamSection`, `BookmarksSection` and `NoticesSection`. [The view bridge](../features/remote-engine/DESIGN.md#75-the-view-bridge) lists what each holds. The VSCode screens in [apps/vscode/webview](../../apps/vscode/webview) draw all of them.
 
 ## 6. Streams from devices
 

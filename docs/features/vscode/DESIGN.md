@@ -105,13 +105,14 @@ The parts, from the bottom up:
 | `iv_engine` | [apps/engine](../../../apps/engine) | The engine program. See the [remote engine](../remote-engine/DESIGN.md) design. With `--streams`, it also holds a `CaptureService` |
 | `iv_client.wasm` | [apps/webview](../../../apps/webview) | The app and its client, [AppClient.h](../../../modules/logcat/client/include/iv/logcat/client/AppClient.h). It is built to WebAssembly |
 | `Program` | [Program.ts](../../../sdk/typescript/src/node/Program.ts) | Starts `iv_engine`. Sends and receives frames. Closes `iv_engine` |
-| `Viewer` | [Viewer.ts](../../../sdk/typescript/src/web/Viewer.ts) | Loads `iv_client.wasm`. Sends intents. Gives the sections of the state |
+| `Viewer` | [Viewer.ts](../../../sdk/typescript/src/web/Viewer.ts) | Loads `iv_client.wasm`. Sends intents. Gives the state parts |
 | The extension | [apps/vscode/src](../../../apps/vscode/src) | Tabs, the tree, commands, dialogs and the status bar |
 | The page | [apps/vscode/webview](../../../apps/vscode/webview) | Draws the state. Turns input into intents |
 
-The intents and the sections of the state are the tables of
+The intents and the state parts are the tables of
 [view.fbs](../../../modules/logcat/client/schema/view.fbs). An **intent** is a
-request from the page to the app. A **section** is one part of the state.
+request from the page to the app. A **state part** is one part of the state, such as the
+files or the log. The type of a state part in `view.fbs` is `Section`.
 
 ### 2.2 Opening files from the Explorer
 
@@ -449,7 +450,7 @@ classDiagram
         +received(ToView)
     }
     class Screens {
-        +state(section)
+        +state(part)
         +command(TabCommand)
     }
     class Toolbar
@@ -505,7 +506,7 @@ That code does not use the DOM, so `node --test` runs it.
   that the `Viewer` is given. It sends frames, asks the extension, and settles
   the answers.
 - [Summary.ts](../../../apps/vscode/webview/core/Summary.ts) makes the
-  `TabSummary` from the files and stream sections. The page sends the
+  `TabSummary` from the files and stream state parts. The page sends the
   `TabSummary` when it changes.
 - The page keeps the paths of a tab of files with `setState`. `ViewerSerializer`
   uses them. A stream tab keeps no paths. So it does not come back.
@@ -743,7 +744,7 @@ This section describes the tests of the extension.
 - A tab that gets more files and keeps its filters.
 - A tab that streams from a fake device and saves its log.
 
-The tests pack sections with `flatbuffers`. The SDK does the same. The DOM of
+The tests pack state parts with `flatbuffers`. The SDK does the same. The DOM of
 the page and the API of VSCode do not run in the tests.
 
 ## 9. Measured results
