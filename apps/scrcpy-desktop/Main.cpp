@@ -1,0 +1,266 @@
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <print>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <variant>
+#include <vector>
+
+#include "BundledFonts.h"
+#include "DesktopScreen.h"
+#include "iv/adb/Transport.h"
+#include "iv/base/Error.h"
+#include "iv/base/Log.h"
+#include "iv/base/PathText.h"
+#include "iv/device/AdbDeviceLink.h"
+#include "iv/device/AdbDeviceService.h"
+#include "iv/mvu/Runtime.h"
+#include "iv/platform/AdbLocator.h"
+#include "iv/platform/CommandLine.h"
+#include "iv/platform/ExecutablePath.h"
+#include "iv/platform/MappedFile.h"
+#include "iv/platform/OpenH264Sink.h"
+#include "iv/platform/PictureSlot.h"
+#include "iv/platform/ProcessServerLauncher.h"
+#include "iv/platform/SocketTransport.h"
+#include "iv/scrcpy/app/MirrorEffects.h"
+#include "iv/scrcpy/app/MirrorSource.h"
+#include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorService.h"
+#include "iv/scrcpy/ui/MirrorView.h"
+#include "iv/ui/Fonts.h"
+#include "iv/ui/Theme.h"
+#include "iv/ui/Window.h"
+
+namespace iv::scrcpy {
+namespace {
+
+using Runtime = mvu::Runtime<MirrorUpdate>;
+
+// How long "adb start-server" may take.
+constexpr std::chrono::seconds ADB_START_PATIENCE{15};
+// How long a picture waits for the first picture of the mirror.
+constexpr std::chrono::seconds PICTURE_PATIENCE{10};
+
+struct Options {
+  std::optional<std::filesystem::path> adb;
+  std::optional<std::filesystem::path> screenshot;
+};
+
+int32_t fail(const std::string_view i_message) {
+  IV_LOG_ERROR("{}", i_message);
+  std::println(stderr, "iv_scrcpy_desktop: {}", i_message);
+  return EXIT_FAILURE;
+}
+
+std::optional<Options> parse(const std::vector<std::string>& i_arguments) {
+  Options options;
+  for (size_t index = 0U; index < i_arguments.size(); ++index) {
+    const std::string_view word = i_arguments[index];
+    if ((word != "--adb" && word != "--screenshot") ||
+        index + 1U >= i_arguments.size()) {
+      return std::nullopt;
+    }
+    const std::filesystem::path path =
+        base::PathText::fromUtf8(i_arguments[++index]);
+    if (word == "--adb") {
+      options.adb = path;
+    } else {
+      options.screenshot = path;
+    }
+  }
+  return options;
+}
+
+// What is beside the program.
+std::filesystem::path beside(const std::string_view i_name) {
+  return platform::ExecutablePath::folder().value_or(".") / i_name;
+}
+
+// The scrcpy server file, whole. Empty if it is missing: a start then fails
+// at the device, with its own words.
+std::vector<std::byte> readServer() {
+  const auto file = platform::MappedFile::open(beside(IV_SCRCPY_SERVER_FILE));
+  if (!file) {
+    IV_LOG_ERROR("the scrcpy server file is missing: {}", file.error().message);
+    return {};
+  }
+  const auto bytes = (*file)->bytes();
+  return {bytes.begin(), bytes.end()};
+}
+
+// Draws until i_done, or until the time is out. Whether it was done.
+template <class Draw, class Done>
+bool drawUntil(ui::Window& o_window, const Draw& i_draw, const Done& i_done,
+               const std::chrono::seconds i_patience) {
+  const auto wake = o_window.waker();
+  const auto deadline = std::chrono::steady_clock::now() + i_patience;
+  while (std::chrono::steady_clock::now() < deadline) {
+    wake();  // a hidden window gets no input to wake it
+    if (!o_window.frame(i_draw)) {
+      return false;
+    }
+    if (i_done()) {
+      return true;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return false;
+}
+
+// Starts the mirror of the first ready device, waits for its first picture,
+// and saves the window.
+int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
+                   const DesktopScreen& i_screen,
+                   const std::filesystem::path& i_picture,
+                   const std::function<void()>& i_draw) {
+  const auto begun = std::chrono::steady_clock::now();
+  const auto seconds = [&begun] {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                         begun)
+        .count();
+  };
+  const auto firstReady = [&o_runtime]() -> std::optional<std::string> {
+    for (const ports::Device& device : o_runtime.state().devices) {
+      if (device.status == ports::DEVICE_STATUS_READY) {
+        return device.serial;
+      }
+    }
+    return std::nullopt;
+  };
+  std::optional<std::string> serial;
+  const bool found = drawUntil(
+      o_window, i_draw,
+      [&] {
+        serial = firstReady();
+        return serial.has_value();
+      },
+      PICTURE_PATIENCE);
+  if (!found || !serial) {
+    return fail("no device is ready");
+  }
+  std::println(stderr, "device ready after {:.2f} s", seconds());
+  o_runtime.dispatch(DeviceChosen{*serial});
+  o_runtime.dispatch(StartPressed{});
+  const bool shown = drawUntil(
+      o_window, i_draw,
+      [&] {
+        return std::holds_alternative<MirrorRunning>(o_runtime.state().phase) &&
+               i_screen.hasPicture();
+      },
+      PICTURE_PATIENCE);
+  std::println(stderr, "first picture {} after {:.2f} s",
+               shown ? "shown" : "NOT shown", seconds());
+  if (!shown) {
+    const auto* const stopped =
+        std::get_if<MirrorStopped>(&o_runtime.state().phase);
+    return fail(stopped != nullptr && stopped->error
+                    ? stopped->error->message
+                    : "the mirror gave no picture");
+  }
+  // A few more frames, so that the picture is on screen and not the first.
+  drawUntil(o_window, i_draw, [] { return false; }, std::chrono::seconds(0));
+  const auto saved = o_window.saveFrame(i_draw, i_picture);
+  o_runtime.dispatch(StopPressed{});
+  o_runtime.step();
+  return saved ? EXIT_SUCCESS : fail(saved.error().message);
+}
+
+int32_t run(const Options& i_options) {
+  // Declared before the window, which reads from them for as long as it lives.
+  const auto fontFiles = apps::BundledFonts::open();
+  if (!fontFiles) {
+    return fail(fontFiles.error().message);
+  }
+  ui::WindowSettings settings;
+  settings.title = "Scrcpy";
+  settings.width = 1100U;
+  settings.height = 800U;
+  settings.visible = !i_options.screenshot;
+  const auto window = ui::Window::create(settings);
+  if (!window) {
+    return fail(window.error().message);
+  }
+  ui::Window& screen = **window;
+  const auto fonts = ui::Fonts::load(apps::BundledFonts::data(*fontFiles));
+  if (!fonts) {
+    return fail(fonts.error().message);
+  }
+
+  // Before everything that uses them, as long as it lives.
+  platform::SocketTransport transport(platform::AdbLocator::serverPort());
+  platform::ProcessServerLauncher launcher(
+      platform::AdbLocator::find(i_options.adb,
+                                 platform::AdbLocator::environment()),
+      ADB_START_PATIENCE);
+  device::AdbDeviceService devices(transport, launcher, device::AdbTimes{});
+  device::AdbDeviceLink link(transport, launcher, device::AdbTimes{});
+
+  platform::PictureSlot slot;
+  auto sink = platform::OpenH264Sink::load(beside(IV_OPENH264_FILE), slot,
+                                           screen.waker());
+  if (!sink) {
+    IV_LOG_ERROR("{}", sink.error().message);
+    std::println(stderr, "iv_scrcpy_desktop: no video decoder: {}",
+                 sink.error().message);
+  }
+  MirrorService mirror(link, sink ? sink->get() : nullptr, readServer(),
+                       screen.waker());
+  MirrorEffects effects(mirror, devices);
+  MirrorSource source(mirror, devices, screen.waker());
+  Runtime runtime(MirrorState{}, effects, {source}, screen.waker());
+
+  DesktopScreen picture(slot, screen);
+  MirrorView view(picture);
+  ui::Look look;
+  look.fonts = *fonts;
+  const std::function<void()> draw = [&] {
+    runtime.step();
+    look.mode =
+        screen.systemPrefersDark() ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
+    ui::Theme::apply(look.mode);
+    view.draw(runtime.state(), look, runtime.dispatcher());
+  };
+
+  if (i_options.screenshot) {
+    return screenshot(screen, runtime, picture, *i_options.screenshot, draw);
+  }
+  while (screen.frame(draw)) {
+  }
+  return EXIT_SUCCESS;
+}
+
+}  // namespace
+}  // namespace iv::scrcpy
+
+// `int` appears only because the language requires it for main().
+int main(const int argc, const char* const argv[]) {
+  try {
+    const std::vector<std::string> arguments =
+        iv::platform::CommandLine::arguments({argv, argv + argc});
+    const auto options = iv::scrcpy::parse(arguments);
+    if (options) {
+      return iv::scrcpy::run(*options);
+    }
+    std::fputs(
+        "usage: iv_scrcpy_desktop [--adb PATH]\n"
+        "       iv_scrcpy_desktop --screenshot OUT.png [--adb PATH]\n",
+        stderr);
+  } catch (const std::exception& error) {
+    // fputs cannot throw, which logging might.
+    std::fputs("iv_scrcpy_desktop: ", stderr);
+    std::fputs(error.what(), stderr);
+    std::fputs("\n", stderr);
+  } catch (...) {
+    std::fputs("iv_scrcpy_desktop: unknown error\n", stderr);
+  }
+  return EXIT_FAILURE;
+}

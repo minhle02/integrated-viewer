@@ -4,4 +4,5 @@ iv_add_module(iv_adb
     src/Handshake.cpp
     src/HexLength.cpp
     src/ServiceName.cpp
+    src/SyncPush.cpp
   DEPS iv_base)

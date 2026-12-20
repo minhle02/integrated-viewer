@@ -20,6 +20,7 @@ iv_add_test(iv_adb_tests
   SOURCES
     adb/DeviceListDecoderTest.cpp
     adb/HandshakeTest.cpp
+    adb/SyncPushTest.cpp
   DEPS iv_adb)
 
 iv_add_test(iv_base_tests
@@ -27,7 +28,9 @@ iv_add_test(iv_base_tests
   DEPS iv_base)
 
 iv_add_test(iv_device_tests
-  SOURCES device/AdbDeviceServiceTest.cpp
+  SOURCES
+    device/AdbDeviceLinkTest.cpp
+    device/AdbDeviceServiceTest.cpp
   DEPS iv_device)
 
 if(IV_BUILD_UI)
@@ -78,6 +81,13 @@ if(NOT EMSCRIPTEN)
     platform/DiskKvBackendTest.cpp
     platform/FileConcatTest.cpp)
 endif()
+# The decoder of the scrcpy viewer, with the library that Cisco builds.
+if(TARGET iv_openh264 AND UNIX)
+  target_sources(iv_platform_tests PRIVATE platform/OpenH264SinkTest.cpp)
+  target_link_libraries(iv_platform_tests PRIVATE iv_openh264)
+  target_compile_definitions(iv_platform_tests PRIVATE
+    IV_OPENH264_LIBRARY="${IV_OPENH264_LIBRARY}")
+endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/ProcessServerLauncherTest.cpp
@@ -120,6 +130,24 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/TextFinderTest.cpp
     logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
+
+iv_add_test(iv_scrcpy_core_tests
+  SOURCES
+    scrcpy/core/ControlCodecTest.cpp
+    scrcpy/core/DisplayListTest.cpp
+    scrcpy/core/LetterboxTest.cpp
+    scrcpy/core/PacketReaderTest.cpp
+    scrcpy/core/SpsReaderTest.cpp
+    scrcpy/core/StreamIntroTest.cpp
+  DEPS iv_scrcpy_core)
+
+iv_add_test(iv_scrcpy_app_tests
+  SOURCES scrcpy/app/MirrorUpdateTest.cpp
+  DEPS iv_scrcpy_app)
+
+iv_add_test(iv_scrcpy_mirror_tests
+  SOURCES scrcpy/mirror/MirrorServiceTest.cpp
+  DEPS iv_scrcpy_mirror)
 
 iv_add_test(iv_logcat_api_tests
   SOURCES
@@ -313,6 +341,14 @@ target_include_directories(iv_logcat_app_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(IV_BUILD_UI)
+  iv_add_test(iv_scrcpy_ui_tests
+    SOURCES
+      scrcpy/ui/KeyMapTest.cpp
+      scrcpy/ui/MirrorViewTest.cpp
+    DEPS iv_scrcpy_ui iv_scrcpy_app iv_platform iv_ui_kit iv_imgui)
+  target_compile_definitions(iv_scrcpy_ui_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
   iv_add_test(iv_logcat_ui_tests
     SOURCES logcat/ui/FormatTest.cpp
     DEPS iv_logcat_ui)
@@ -328,6 +364,13 @@ if(IV_BUILD_UI)
   target_include_directories(iv_desktop_ui_tests
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/logcat/capture"
             "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
+endif()
+
+# The window draws in a hidden window, and a picture of its pixels is read.
+if(IV_BUILD_UI AND NOT EMSCRIPTEN)
+  iv_add_test(iv_ui_window_tests
+    SOURCES ui-window/YuvTextureTest.cpp
+    DEPS iv_ui_window iv_imgui)
 endif()
 
 iv_add_test(iv_table_model_tests

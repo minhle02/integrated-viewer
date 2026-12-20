@@ -1,0 +1,323 @@
+#include "iv/scrcpy/app/MirrorUpdate.h"
+
+#include <algorithm>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "iv/mvu/Overloaded.h"
+#include "iv/scrcpy/core/Letterbox.h"
+
+namespace iv::scrcpy {
+namespace {
+
+using Step = mvu::Step<MirrorState, MirrorCmd>;
+
+// Android's key codes of the device's buttons.
+constexpr uint32_t KEYCODE_HOME = 3U;
+constexpr uint32_t KEYCODE_BACK = 4U;
+constexpr uint32_t KEYCODE_APP_SWITCH = 187U;
+
+uint32_t keycodeOf(const NavButton i_button) {
+  switch (i_button) {
+    case NAV_BUTTON_BACK:
+      return KEYCODE_BACK;
+    case NAV_BUTTON_HOME:
+      return KEYCODE_HOME;
+    case NAV_BUTTON_RECENTS:
+    case NAV_BUTTON_MAX:
+      break;
+  }
+  return KEYCODE_APP_SWITCH;
+}
+
+bool isRunning(const MirrorState& i_state) {
+  return std::holds_alternative<MirrorRunning>(i_state.phase);
+}
+
+uint64_t ticketOf(const MirrorEvent& i_event) {
+  return std::visit([](const auto& i_one) { return i_one.ticket; }, i_event);
+}
+
+// Whether the device of that serial can be mirrored.
+bool isReady(const MirrorState& i_state, const std::string& i_serial) {
+  return std::ranges::any_of(
+      i_state.devices, [&i_serial](const ports::Device& i_device) {
+        return i_device.serial == i_serial &&
+               i_device.status == ports::DEVICE_STATUS_READY;
+      });
+}
+
+// The end of a touch that is down, at the point where it was.
+std::vector<MirrorCmd> endTouch(MirrorState& o_state) {
+  std::vector<MirrorCmd> out;
+  if (o_state.pressed) {
+    out.emplace_back(SendControl{Touch{TOUCH_ACTION_UP, o_state.pressed->x,
+                                       o_state.pressed->y, o_state.videoWidth,
+                                       o_state.videoHeight}});
+    o_state.pressed.reset();
+  }
+  return out;
+}
+
+// Asks for the displays of the device picked.
+void askForDisplays(MirrorState& o_state, std::vector<MirrorCmd>& o_out) {
+  o_state.displays.clear();
+  o_state.displayId = 0U;
+  if (o_state.chosen) {
+    ++o_state.listTicket;
+    o_out.emplace_back(ListDisplays{*o_state.chosen, o_state.listTicket});
+  }
+}
+
+Step startPressed(MirrorState i_state) {
+  if (!i_state.chosen || !MirrorUpdate::canStart(i_state)) {
+    return {std::move(i_state), {}};
+  }
+  ++i_state.ticket;
+  i_state.phase = MirrorPushing{};
+  // The size of the last mirror says nothing of the next one.
+  i_state.videoWidth = 0U;
+  i_state.videoHeight = 0U;
+  MirrorRequest request;
+  request.serial = *i_state.chosen;
+  request.displayId = i_state.displayId;
+  request.ticket = i_state.ticket;
+  return {std::move(i_state), {StartMirror{std::move(request)}}};
+}
+
+Step stopPressed(MirrorState i_state) {
+  if (!MirrorUpdate::isActive(i_state)) {
+    return {std::move(i_state), {}};
+  }
+  std::vector<MirrorCmd> out = endTouch(i_state);
+  // The news of the mirror that ends no longer counts.
+  ++i_state.ticket;
+  i_state.phase = MirrorStopped{};
+  out.emplace_back(StopMirror{});
+  return {std::move(i_state), std::move(out)};
+}
+
+Step displayChosen(MirrorState i_state, const DisplayChosen& i_choice) {
+  const bool changed = i_state.displayId != i_choice.id;
+  i_state.displayId = i_choice.id;
+  if (!i_state.chosen || !MirrorUpdate::isActive(i_state) || !changed) {
+    return {std::move(i_state), {}};
+  }
+  std::vector<MirrorCmd> out = endTouch(i_state);
+  ++i_state.ticket;
+  i_state.phase = MirrorPushing{};
+  i_state.videoWidth = 0U;
+  i_state.videoHeight = 0U;
+  out.emplace_back(StopMirror{});
+  MirrorRequest request;
+  request.serial = *i_state.chosen;
+  request.displayId = i_choice.id;
+  request.ticket = i_state.ticket;
+  out.emplace_back(StartMirror{std::move(request)});
+  return {std::move(i_state), std::move(out)};
+}
+
+Step deviceChosen(MirrorState i_state, const DeviceChosen& i_choice) {
+  if (MirrorUpdate::isActive(i_state) || !isReady(i_state, i_choice.serial)) {
+    return {std::move(i_state), {}};
+  }
+  std::vector<MirrorCmd> out;
+  if (i_state.chosen != i_choice.serial) {
+    i_state.chosen = i_choice.serial;
+    askForDisplays(i_state, out);
+  }
+  return {std::move(i_state), std::move(out)};
+}
+
+Step devicesChanged(MirrorState i_state, const DevicesChanged& i_changed) {
+  i_state.devices = i_changed.snapshot.devices;
+  i_state.devicesError = i_changed.snapshot.error;
+  std::vector<MirrorCmd> out;
+  // A device that is gone cannot stay picked, unless a mirror of it runs: that
+  // ends by itself.
+  if (i_state.chosen && !MirrorUpdate::isActive(i_state) &&
+      !isReady(i_state, *i_state.chosen) && !i_state.devicesError) {
+    i_state.chosen.reset();
+    i_state.displays.clear();
+    i_state.displayId = 0U;
+  }
+  return {std::move(i_state), std::move(out)};
+}
+
+Step pointer(MirrorState i_state, const Pointer& i_pointer) {
+  if (!isRunning(i_state)) {
+    return {std::move(i_state), {}};
+  }
+  const bool down = i_pointer.action == TOUCH_ACTION_DOWN;
+  // One finger: a second press while one is down, and the end or a move of a
+  // touch that is not down, mean nothing.
+  if ((down && i_state.pressed) || (!down && !i_state.pressed)) {
+    return {std::move(i_state), {}};
+  }
+  if (i_pointer.action == TOUCH_ACTION_UP) {
+    i_state.pressed.reset();
+  } else {
+    i_state.pressed = VideoPoint{i_pointer.x, i_pointer.y};
+  }
+  const Touch touch{i_pointer.action, i_pointer.x, i_pointer.y,
+                    i_state.videoWidth, i_state.videoHeight};
+  return {std::move(i_state), {SendControl{touch}}};
+}
+
+Step wheel(MirrorState i_state, const Wheel& i_wheel) {
+  if (!isRunning(i_state)) {
+    return {std::move(i_state), {}};
+  }
+  Scroll scroll;
+  scroll.x = i_wheel.x;
+  scroll.y = i_wheel.y;
+  scroll.videoWidth = i_state.videoWidth;
+  scroll.videoHeight = i_state.videoHeight;
+  scroll.dx = i_wheel.dx;
+  scroll.dy = i_wheel.dy;
+  return {std::move(i_state), {SendControl{scroll}}};
+}
+
+Step navPressed(MirrorState i_state, const NavPressed& i_nav) {
+  if (!isRunning(i_state)) {
+    return {std::move(i_state), {}};
+  }
+  const uint32_t keycode = keycodeOf(i_nav.button);
+  return {std::move(i_state),
+          {SendControl{InjectKeycode{KEY_ACTION_DOWN, keycode, 0U, 0U}},
+           SendControl{InjectKeycode{KEY_ACTION_UP, keycode, 0U, 0U}}}};
+}
+
+// The news of the mirror asked for last.
+Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
+  std::vector<MirrorCmd> out;
+  if (const auto* const listed = std::get_if<DisplaysListed>(&i_event)) {
+    if (listed->ticket == i_state.listTicket && !listed->error) {
+      i_state.displays = listed->displays;
+      const bool known = std::ranges::any_of(
+          i_state.displays, [&i_state](const Display& i_display) {
+            return i_display.id == i_state.displayId;
+          });
+      if (!known && !i_state.displays.empty()) {
+        i_state.displayId = i_state.displays.front().id;
+      }
+    }
+    return {std::move(i_state), {}};
+  }
+  if (ticketOf(i_event) != i_state.ticket) {
+    return {std::move(i_state), {}};  // an old mirror
+  }
+  if (const auto* const phase = std::get_if<PhaseChanged>(&i_event)) {
+    if (MirrorUpdate::isActive(i_state) && !isRunning(i_state)) {
+      if (phase->step == MIRROR_STEP_PUSHING) {
+        i_state.phase = MirrorPushing{};
+      } else {
+        i_state.phase = MirrorStarting{};
+      }
+    }
+  } else if (const auto* const started = std::get_if<Started>(&i_event)) {
+    i_state.phase = MirrorRunning{started->deviceName};
+    i_state.videoWidth = started->width;
+    i_state.videoHeight = started->height;
+  } else if (const auto* const sized = std::get_if<VideoSized>(&i_event)) {
+    // The server ignores a touch with the old size, its end too: so the end is
+    // sent now, with the new size, at the point scaled to it.
+    const VideoSize now{sized->width, sized->height};
+    if (i_state.pressed) {
+      const VideoPoint at = Letterbox::scale(
+          *i_state.pressed, MirrorUpdate::videoSize(i_state), now);
+      out.emplace_back(SendControl{
+          Touch{TOUCH_ACTION_UP, at.x, at.y, now.width, now.height}});
+      i_state.pressed.reset();
+    }
+    i_state.videoWidth = now.width;
+    i_state.videoHeight = now.height;
+  } else if (const auto* const stopped = std::get_if<Stopped>(&i_event)) {
+    // The server is gone, so nothing is sent for a touch that is down.
+    i_state.pressed.reset();
+    i_state.phase = MirrorStopped{stopped->error};
+  }
+  return {std::move(i_state), std::move(out)};
+}
+
+}  // namespace
+
+mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
+                                                      const Msg& i_msg) {
+  return std::visit(
+      mvu::Overloaded{
+          [&i_state](const DeviceChosen& i_choice) {
+            return deviceChosen(std::move(i_state), i_choice);
+          },
+          [&i_state](const DisplayChosen& i_choice) {
+            return displayChosen(std::move(i_state), i_choice);
+          },
+          [&i_state](const StartPressed&) {
+            return startPressed(std::move(i_state));
+          },
+          [&i_state](const StopPressed&) {
+            return stopPressed(std::move(i_state));
+          },
+          [&i_state](const RetryPressed&) {
+            return Step{std::move(i_state), {RetryDevices{}}};
+          },
+          [&i_state](const KeyboardToggled&) {
+            i_state.keyboardOn = !i_state.keyboardOn;
+            return Step{std::move(i_state), {}};
+          },
+          [&i_state](const Pointer& i_pointer) {
+            return pointer(std::move(i_state), i_pointer);
+          },
+          [&i_state](const Wheel& i_wheel) {
+            return wheel(std::move(i_state), i_wheel);
+          },
+          [&i_state](const Key& i_key) {
+            if (!sendsKeys(i_state)) {
+              return Step{std::move(i_state), {}};
+            }
+            return Step{
+                std::move(i_state),
+                {SendControl{InjectKeycode{i_key.action, i_key.androidKeycode,
+                                           0U, i_key.meta}}}};
+          },
+          [&i_state](const TextTyped& i_text) {
+            if (!sendsKeys(i_state) || i_text.utf8.empty()) {
+              return Step{std::move(i_state), {}};
+            }
+            return Step{std::move(i_state),
+                        {SendControl{InjectText{i_text.utf8}}}};
+          },
+          [&i_state](const NavPressed& i_nav) {
+            return navPressed(std::move(i_state), i_nav);
+          },
+          [&i_state](const DevicesChanged& i_changed) {
+            return devicesChanged(std::move(i_state), i_changed);
+          },
+          [&i_state](const FromMirror& i_from) {
+            return fromMirror(std::move(i_state), i_from.event);
+          },
+      },
+      i_msg);
+}
+
+bool MirrorUpdate::isActive(const State& i_state) {
+  return std::holds_alternative<MirrorPushing>(i_state.phase) ||
+         std::holds_alternative<MirrorStarting>(i_state.phase) ||
+         std::holds_alternative<MirrorRunning>(i_state.phase);
+}
+
+bool MirrorUpdate::canStart(const State& i_state) {
+  return !isActive(i_state) && i_state.chosen &&
+         isReady(i_state, *i_state.chosen);
+}
+
+bool MirrorUpdate::sendsKeys(const State& i_state) {
+  return isRunning(i_state) && i_state.keyboardOn;
+}
+
+VideoSize MirrorUpdate::videoSize(const State& i_state) {
+  return {i_state.videoWidth, i_state.videoHeight};
+}
+
+}  // namespace iv::scrcpy

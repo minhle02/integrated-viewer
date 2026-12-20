@@ -434,8 +434,9 @@ class VideoSink {
  public:
   virtual ~VideoSink() = default;
 
-  // Must return soon. It may decode, but it must not wait for the UI.
-  virtual void push(VideoPacket i_packet) = 0;
+  // Must return soon. It may decode, but it must not wait for the UI. An error
+  // ends the mirror: the decoder cannot read the video.
+  virtual std::expected<void, base::Error> push(VideoPacket i_packet) = 0;
 
   // The video ended. The next packet starts a new video, with a config packet.
   virtual void reset() = 0;
@@ -581,6 +582,8 @@ classDiagram
 
 - `start`, `stop`, `send` and `listDisplays` return at once. `stop` cancels the channels; the threads end on their own, and the next `start` joins them first.
 - Each event goes in a queue, and `wake` is called. The app takes the queue with `drain` in `MirrorSource::poll`.
+- `MirrorSource` also takes a `wake` function, which it calls when the list of devices changes.
+- The server file on the device is removed by the server when it ends (`cleanup=true`). The display thread runs `list_displays` with `cleanup=false`, and copies the file again after each mirror start, so that a mirror that starts later still finds it.
 - The service holds one mirror at a time. `start` stops the earlier one.
 - The threads are the service's own, not a pool's (section 1.2). The display thread runs only while displays are listed. The others run only while a mirror runs.
 
@@ -657,7 +660,7 @@ struct StartPressed {};
 struct StopPressed {};
 struct RetryPressed {};
 struct KeyboardToggled {};
-struct Pointer { PointerAction action; uint32_t x; uint32_t y; };  // video pixels
+struct Pointer { TouchAction action; uint32_t x; uint32_t y; };  // video pixels
 struct Wheel { uint32_t x; uint32_t y; float dx; float dy; };
 struct Key { KeyAction action; uint32_t androidKeycode; uint32_t meta; };
 struct TextTyped { std::string utf8; };
@@ -787,7 +790,7 @@ int main() {
   scrcpy::MirrorService mirror{link, sink.get(), server, window->waker()};
 
   scrcpy::MirrorEffects effects{mirror, devices};
-  scrcpy::MirrorSource source{mirror, devices};
+  scrcpy::MirrorSource source{mirror, devices, window->waker()};
   mvu::Runtime<scrcpy::MirrorUpdate> runtime{{}, effects, {source}, window->waker()};
   DesktopScreen screen{slot, *window};
   scrcpy::MirrorView view{screen};

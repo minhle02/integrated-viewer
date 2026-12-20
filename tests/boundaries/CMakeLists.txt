@@ -43,3 +43,30 @@ iv_add_compile_failure_test(missing_provider_fails_build
   SOURCES MissingProvider.cpp
   DEPS iv_bridge_local iv_adb
   INCLUDES ${PROJECT_SOURCE_DIR}/apps/cli)
+
+# The scrcpy app layer must not be able to include the mirror service's
+# headers: it sees the api only.
+iv_add_compile_failure_test(scrcpy_app_cannot_include_mirror
+  "(MirrorService\\.h' file not found|Cannot open include file.*MirrorService\\.h|MirrorService\\.h: No such file)"
+  SOURCES ScrcpyAppIncludesMirror.cpp
+  DEPS iv_scrcpy_app)
+
+# The scrcpy viewer and logcat know nothing of each other.
+iv_add_compile_failure_test(scrcpy_app_cannot_include_logcat
+  "(AppState\\.h' file not found|Cannot open include file.*AppState\\.h|AppState\\.h: No such file)"
+  SOURCES ScrcpyIncludesLogcat.cpp
+  DEPS iv_scrcpy_app)
+iv_add_compile_failure_test(logcat_app_cannot_include_scrcpy
+  "(MirrorState\\.h' file not found|Cannot open include file.*MirrorState\\.h|MirrorState\\.h: No such file)"
+  SOURCES LogcatIncludesScrcpy.cpp
+  DEPS iv_logcat_app)
+if(TARGET iv_scrcpy_ui)
+  iv_add_compile_failure_test(scrcpy_ui_cannot_include_logcat
+    "(AppState\\.h' file not found|Cannot open include file.*AppState\\.h|AppState\\.h: No such file)"
+    SOURCES ScrcpyIncludesLogcat.cpp
+    DEPS iv_scrcpy_ui)
+  iv_add_compile_failure_test(logcat_ui_cannot_include_scrcpy
+    "(MirrorState\\.h' file not found|Cannot open include file.*MirrorState\\.h|MirrorState\\.h: No such file)"
+    SOURCES LogcatIncludesScrcpy.cpp
+    DEPS iv_logcat_ui)
+endif()

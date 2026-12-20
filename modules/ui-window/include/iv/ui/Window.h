@@ -63,6 +63,10 @@ class Window {
   // Makes frame() draw again. It may be called from any thread.
   std::function<void()> waker() const;
 
+  // SDL's renderer, for what draws pictures of its own, such as YuvTexture.
+  // Only for as long as the window lives.
+  SDL_Renderer* renderer() const { return m_renderer; }
+
   using FilesChosen = std::function<void(std::vector<std::filesystem::path>)>;
 
   // Shows the system's chooser of files, several at once, and returns without

@@ -416,6 +416,42 @@ build/macos-release/apps/desktop/iv_desktop
 
 Items 24 to 34 need a device with USB debugging enabled.
 
+### Scrcpy viewer
+
+The automatic tests cover the protocol, the app's rules for touch and keys, the decoder, and the view in each state. They do not cover a real device. These checks need a device with USB debugging on, and the desktop app of the scrcpy viewer. Use a release build:
+
+```sh
+cmake --preset macos-release && cmake --build --preset macos-release
+build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop
+build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png   # starts the first ready device, saves the window, stops
+```
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start the app with one device connected | The window appears at once. The chooser lists the device. The area says **No mirror** | |
+| 2 | Choose the device, then press **Start** | The area shows the three steps. Then the device screen appears in less than 3 seconds, with its own shape and bars at the sides. The status line says **Mirroring** with the model, the size and **H.264** | |
+| 3 | Move the window edges | The picture keeps its shape, and is as large as the area allows | |
+| 4 | Click an icon on the device, drag a list, and hold on an item | The device taps, scrolls, and shows the long-press menu | |
+| 5 | Press on the picture and drag out of the window, past each edge, then release | The touch goes on at the edge, and ends on release. The device does not stay pressed | |
+| 6 | Press on a bar at the side of the picture, then drag onto the picture | Nothing happens on the device | |
+| 7 | Scroll the wheel and the trackpad over the picture | The device scrolls in the same direction | |
+| 8 | Click the picture, then type text, Backspace, Enter and the arrow keys into a field on the device | The field receives them. A focus ring shows around the picture | |
+| 9 | Type Korean text with an input method | The device receives the characters | |
+| 10 | Press **Back**, **Home** and **Recents** | The device does each | |
+| 11 | Turn the keyboard button off, click the picture, type | Nothing goes to the device. The ring and the words **Keys go to the device** go away | |
+| 12 | Press **Stop** | The mirror ends. The last picture stays, dark, with a banner **The mirror stopped.** | |
+| 13 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
+| 14 | Start a mirror, press on the picture and hold, then press **Stop** | The device shows no stuck touch | |
+| 15 | Rotate the device during a mirror | The picture changes shape at once. The touch lands on the right place | |
+| 16 | Rotate the device while you drag | The touch ends. No stuck touch remains | |
+| 17 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The last picture stays | |
+| 18 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
+| 19 | Connect a device that has not allowed this computer | The list shows it in grey, with **not allowed on this computer** | |
+| 20 | If the device has a second display, choose it | The mirror restarts with that display | |
+| 21 | Start and stop 20 times, then check the device with `adb shell ls /data/local/tmp` and `ps` | No `scrcpy` server stays on the device | |
+| 22 | Leave a mirror idle on a still screen, then check Activity Monitor | Processor use is low, and memory stays under 300 MB | |
+| 23 | Delete `libopenh264-*` beside the program, then start a mirror | The mirror ends at once with **the video decoder is missing** | |
+
 ### Web
 
 This section lists the checks for the web viewer. Under Node, a fake `ivAdbHost` and a fake OPFS stand in for the browser. These checks need a real browser. You need the backend on `http://127.0.0.1:7878`. You also need a device with USB debugging enabled. The device is attached to the machine of the backend.

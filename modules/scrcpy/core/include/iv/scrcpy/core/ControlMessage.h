@@ -1,0 +1,67 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <variant>
+
+namespace iv::scrcpy {
+
+// What a touch does, as Android's MotionEvent numbers it.
+enum TouchAction : uint8_t {
+  TOUCH_ACTION_DOWN = 0,
+  TOUCH_ACTION_UP,
+  TOUCH_ACTION_MOVE,
+  TOUCH_ACTION_MAX,
+};
+
+// What a key does, as Android's KeyEvent numbers it.
+enum KeyAction : uint8_t {
+  KEY_ACTION_DOWN = 0,
+  KEY_ACTION_UP,
+  KEY_ACTION_MAX,
+};
+
+// A finger on the screen. The point is in pixels of a video of the given size,
+// which the server needs to place it. Always the generic finger, never a mouse,
+// with the pressure of a press (1, and 0 for UP) and no buttons.
+struct Touch {
+  TouchAction action = TOUCH_ACTION_DOWN;
+  uint32_t x = 0U;
+  uint32_t y = 0U;
+  uint32_t videoWidth = 0U;
+  uint32_t videoHeight = 0U;
+};
+
+// The wheel at a point. dx and dy are from -1 to 1.
+struct Scroll {
+  uint32_t x = 0U;
+  uint32_t y = 0U;
+  uint32_t videoWidth = 0U;
+  uint32_t videoHeight = 0U;
+  float dx = 0.0F;
+  float dy = 0.0F;
+  uint32_t buttons = 0U;
+};
+
+// A key, by Android's key code and meta state.
+struct InjectKeycode {
+  KeyAction action = KEY_ACTION_DOWN;
+  uint32_t keycode = 0U;
+  uint32_t repeat = 0U;
+  uint32_t meta = 0U;
+};
+
+// Typed text, in UTF-8. The server takes at most 300 bytes of it.
+struct InjectText {
+  std::string utf8;
+};
+
+// Back, or turns the screen on if it is off.
+struct BackOrScreenOn {
+  KeyAction action = KEY_ACTION_DOWN;
+};
+
+using ControlMessage =
+    std::variant<Touch, Scroll, InjectKeycode, InjectText, BackOrScreenOn>;
+
+}  // namespace iv::scrcpy

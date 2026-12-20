@@ -5,6 +5,9 @@
 #include <span>
 #include <utility>
 
+#include "AdbConnect.h"
+#include "Shake.h"
+#include "StreamChannel.h"
 #include "iv/adb/DeviceListDecoder.h"
 #include "iv/adb/Handshake.h"
 #include "iv/adb/ServiceName.h"
@@ -17,86 +20,6 @@ namespace {
 constexpr size_t READ_SIZE = 4096U;
 // How often a wait for devices comes back, though nothing has changed.
 constexpr std::chrono::milliseconds IDLE_WAIT{1000};
-
-// Carries a handshake through on a stream, and returns the bytes that came
-// after it.
-std::expected<std::vector<std::byte>, base::Error> shake(
-    adb::Stream& o_stream, adb::Handshake& o_handshake,
-    const std::chrono::milliseconds i_timeout) {
-  const auto deadline = std::chrono::steady_clock::now() + i_timeout;
-  std::vector<std::byte> buffer(READ_SIZE);
-  std::vector<std::byte> rest;
-  while (!o_handshake.isDone()) {
-    if (!o_handshake.request().empty()) {
-      if (auto written = o_stream.write(o_handshake.request()); !written) {
-        return std::unexpected(std::move(written.error()));
-      }
-      o_handshake.requestSent();
-    }
-    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-        deadline - std::chrono::steady_clock::now());
-    if (left.count() <= 0) {
-      return std::unexpected(
-          base::Error{base::ERROR_CODE_IO, "the adb server did not answer"});
-    }
-    const auto result = o_stream.read(buffer, left);
-    if (!result) {
-      return std::unexpected(result.error());
-    }
-    if (result->state == base::READ_STATE_END) {
-      return std::unexpected(base::Error{
-          base::ERROR_CODE_IO, "the adb server closed the connection"});
-    }
-    if (result->state == base::READ_STATE_TIMEOUT) {
-      continue;  // the deadline is checked above
-    }
-    std::span<const std::byte> bytes =
-        std::span<const std::byte>(buffer).first(result->size);
-    while (!bytes.empty() && !o_handshake.isDone()) {
-      const auto used = o_handshake.feed(bytes);
-      if (!used) {
-        return std::unexpected(used.error());
-      }
-      bytes = bytes.subspan(*used);
-      if (!o_handshake.request().empty()) {
-        if (auto written = o_stream.write(o_handshake.request()); !written) {
-          return std::unexpected(std::move(written.error()));
-        }
-        o_handshake.requestSent();
-      }
-    }
-    rest.assign(bytes.begin(), bytes.end());
-  }
-  return rest;
-}
-
-// A device's log: what came with the reply, and then the stream.
-class LogcatSource final : public ports::LiveSource {
- public:
-  LogcatSource(std::unique_ptr<adb::Stream> i_stream,
-               std::vector<std::byte> i_first)
-      : m_stream(std::move(i_stream)), m_first(std::move(i_first)) {}
-
-  std::expected<base::ReadResult, base::Error> read(
-      const std::span<std::byte> o_buffer,
-      const std::chrono::milliseconds i_timeout) override {
-    if (m_taken < m_first.size()) {
-      const size_t count = std::min(o_buffer.size(), m_first.size() - m_taken);
-      std::ranges::copy(std::span(m_first).subspan(m_taken, count),
-                        o_buffer.begin());
-      m_taken += count;
-      return base::ReadResult{base::READ_STATE_DATA, count};
-    }
-    return m_stream->read(o_buffer, i_timeout);
-  }
-
-  void cancel() override { m_stream->cancel(); }
-
- private:
-  std::unique_ptr<adb::Stream> m_stream;
-  std::vector<std::byte> m_first;
-  size_t m_taken = 0U;  // of m_first
-};
 
 ports::DeviceStatus statusOf(const std::string& i_state) {
   if (i_state == "device") {
@@ -178,33 +101,18 @@ AdbDeviceService::openLogcat(const std::string& i_serial) {
   }
   adb::Handshake handshake(
       {adb::ServiceName::transport(i_serial), adb::ServiceName::logcat()});
-  auto first = shake(**stream, handshake, m_times.reply);
+  auto first = Shake::run(**stream, handshake, m_times.reply);
   if (!first) {
     IV_LOG_WARNING("logcat handshake failed for device {}: {}", i_serial,
                    first.error().message);
     return std::unexpected(std::move(first.error()));
   }
-  return std::make_unique<LogcatSource>(std::move(*stream), std::move(*first));
+  return std::make_unique<StreamChannel>(std::move(*stream), std::move(*first));
 }
 
 std::expected<std::unique_ptr<adb::Stream>, base::Error>
 AdbDeviceService::connect(const bool i_mayStart) {
-  auto stream = m_transport.open();
-  if (stream || !i_mayStart || m_launcher == nullptr) {
-    return stream;
-  }
-  const std::lock_guard lock(m_startMutex);
-  // Another thread may have started it while this one waited.
-  stream = m_transport.open();
-  if (stream) {
-    return stream;
-  }
-  IV_LOG_INFO("starting the adb server");
-  if (auto started = m_launcher->startServer(); !started) {
-    IV_LOG_WARNING("cannot start the adb server: {}", started.error().message);
-    return std::unexpected(std::move(started.error()));
-  }
-  return m_transport.open();
+  return AdbConnect::open(m_transport, m_launcher, m_startMutex, i_mayStart);
 }
 
 void AdbDeviceService::watchDevices() {
@@ -247,7 +155,7 @@ base::Error AdbDeviceService::follow(const bool i_mayStart, bool& o_listed) {
       this, [](AdbDeviceService* const i_service) { i_service->release(); });
 
   adb::Handshake handshake({adb::ServiceName::trackDevices()});
-  auto first = shake(**stream, handshake, m_times.reply);
+  auto first = Shake::run(**stream, handshake, m_times.reply);
   if (!first) {
     IV_LOG_WARNING("track-devices handshake failed: {}", first.error().message);
     return std::move(first.error());
