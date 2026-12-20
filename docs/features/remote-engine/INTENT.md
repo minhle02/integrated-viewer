@@ -12,6 +12,7 @@ This section lists what a user gets from the remote engine.
 - The viewer shows logs from a ticket's archive before the host downloads all of them. While the server gets the files, the user puts them in order.
 - When the user opens a ticket again, it opens from its caches. The server does not download a log again when the log's cache is complete.
 - Scrolling stays within the 300 ms delay that the app allows. The viewer loads one screen of rows above the rows in view, and one screen below them. So a usual scroll does not wait for the network.
+- The host can ask the web viewer to show the "put in order" dialog when it starts. The dialog holds the files that the host chooses. The user puts them in order and presses **Open**. **Cancel** closes the dialog, and the viewer stays empty.
 - The local engine remains. The desktop app, the command line, and the web page without a server use the engine in their own process, with no encoding.
 
 ## 2. What a host gets
@@ -23,6 +24,7 @@ This section lists what a host gets from the remote engine.
 - The host gives the program the names of the files it serves. The engine reads only those files. The exception is when the host gives the program the argument `--open-paths`.
 - The host can stream logs from the Android devices of the machine. It can do so only when it starts the program with `--streams`.
 - The program writes its own logs as frames. A host can keep these frames in a file.
+- A host chooses whether the web viewer shows the "put in order" dialog when it starts. It sets `openFilesAtStart: true` on `window.ivRemote`. Without this field, the viewer starts with no dialog, as before.
 - If the engine crashes, only the process of that engine ends. The other viewers keep running.
 
 ## 3. What a user of an SDK gets
@@ -46,6 +48,7 @@ This section lists the rules of the remote engine.
   - It adds fields at the end of a table.
   - It adds members at the end of a union.
 - What a viewer sees never names a path on the disk of the server. The exception is a capture path, when the host lets the program stream.
+- The dialog at start exists only in remote mode. Without `window.ivRemote`, the viewer opens the files of the user. A browser opens its file chooser only after a click of the user, so the viewer cannot show it at start.
 - The engine refuses a wrong message from a viewer, and it keeps running. A wrong message from the host ends the program.
 - The program and the SDKs run on Linux (x64 and arm64), macOS, and Windows. A Linux program built static against musl runs on any distribution.
 

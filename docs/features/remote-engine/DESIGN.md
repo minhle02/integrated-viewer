@@ -127,7 +127,54 @@ sequenceDiagram
 - **Downloads when wanted.** `FileWanted` tells the host which log the engine wants. The engine never opens a log whose cache is sealed. So a ticket that opens again needs no download.
 - `fail` and `remove` end an `open` that waits. They end it with an error. The engine reports that file. Then it continues with the others.
 
-### 2.4 Scrolling over a network
+### 2.4 The dialog at start
+
+This subsection shows how the web viewer opens the "put in order" dialog when it starts. The host asks for it with a field of `window.ivRemote`:
+
+```ts
+interface IvRemote {
+  // ... send, onReceive, onClose, chooseFiles, rootFolder, list, save
+  /** Show the "put in order" dialog at start, with chooseFiles(). */
+  openFilesAtStart?: boolean;
+}
+```
+
+```mermaid
+sequenceDiagram
+    participant H as host.js
+    participant W as WebApp
+    participant U as AppUpdate
+    participant P as RemoteFilePicker
+    participant User
+
+    H->>H: window.ivRemote = {..., openFilesAtStart: true}
+    W->>P: openFilesAtStart(), only in remote mode
+    P-->>W: true
+    W->>U: AppStarted{volumes, chooseFiles: true}
+    U->>U: FilesBrowsePressed to FilesUpdate
+    U->>P: ChooseFiles, through LogcatEffects
+    P->>H: ivRemote.chooseFiles()
+    H-->>P: the names
+    P-->>U: FilesChosen(names)
+    U-->>User: the "put in order" dialog
+    User->>U: Open, or Cancel
+```
+
+- **The same path as the button.** `AppStarted` sends the message of the **Open files** button, `FilesBrowsePressed`. All the steps after it are those of the button.
+- **The host chooses the files.** The dialog holds the names that `chooseFiles()` gives. An empty list shows no dialog. A failed `chooseFiles()` logs the error and shows no dialog, as for the button.
+- **One time only.** The viewer reads the field one time, when it starts. A later change of the field does nothing.
+- **The value `true` only.** Any other value, or no field, starts the viewer with no dialog.
+- **Remote mode only.** `WebApp` reads the field only when it makes `RemoteWiring`. In local mode, and in the desktop app, `AppStarted` has `chooseFiles` false. The `Viewer` of `ivlogcat/web` does not have this option.
+- **The user can act first.** The viewer works while `chooseFiles()` waits. If the user presses **Open files** in that time, each answer shows the dialog with its own names. The last answer stays.
+
+| Part | Change |
+|---|---|
+| `AppStarted` | Gets `bool chooseFiles = false`. With true, `AppUpdate` gives `FilesBrowsePressed` to the files feature after the other features start |
+| `platform::RemoteFilePicker` | Gets `static bool openFilesAtStart()`, with the name of the field. It reads `window.ivRemote.openFilesAtStart === true` through `BrowserRemote.js` |
+| `WebApp` | Chooses `RemoteWiring` when `BrowserRemote::isOffered()` is true. At that point it also asks `RemoteFilePicker::openFilesAtStart()`. It sends `AppStarted{volumes, that answer}`. In local mode the answer is false |
+| `IvRemote.ts` and the guide of the Python SDK | Describe the field |
+
+### 2.5 Scrolling over a network
 
 This subsection explains how the app gets rows over a network without waiting for each scroll.
 
