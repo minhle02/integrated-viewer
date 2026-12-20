@@ -24,6 +24,12 @@ export interface IvRemote {
    * `fileName`. Resolves once it has started, rejects with why it cannot.
    */
   save?(names: string[], fileName: string): Promise<void>;
+  /**
+   * If `true`, the viewer acts as if the user pressed "Open files" once when
+   * it starts: it calls `chooseFiles()` and shows the "put in order" dialog.
+   * Any other value, or none, shows no dialog. The viewer reads it once.
+   */
+  openFilesAtStart?: boolean;
 }
 
 /** One entry of a folder of the host. */

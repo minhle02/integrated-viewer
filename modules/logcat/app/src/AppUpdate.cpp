@@ -559,6 +559,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                    toSave(SaveStarted{i_started.volumes}, i_state, cmds);
                    // The filters that the settings gave.
                    toFilters(FiltersApplyPressed{}, i_state, cmds);
+                   if (i_started.chooseFiles) {
+                     toFiles(FilesBrowsePressed{}, i_state, cmds);
+                   }
                  },
                  [&i_state, &cmds](const ToBookmarks& i_to) {
                    toBookmarks(i_to.msg, i_state, cmds);

@@ -2,6 +2,7 @@
 
 #include <emscripten/em_macros.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -24,6 +25,9 @@ extern "C" {
 // ivWebRemoteChooseDone.
 void ivWebRemoteChoose(void* i_choice);
 
+// In BrowserRemote.js. 1 if window.ivRemote.openFilesAtStart is true.
+int32_t ivWebRemoteOpenFilesAtStart();
+
 EMSCRIPTEN_KEEPALIVE void ivWebRemoteChosen(void* const o_choice,
                                             const char* const i_name) {
   const std::string name(i_name);
@@ -45,6 +49,10 @@ void RemoteFilePicker::choose(Done i_done) {
   // Taken back by ivWebRemoteChooseDone, which is called once.
   auto choice = std::make_unique<Choice>(std::move(i_done));
   ivWebRemoteChoose(choice.release());
+}
+
+bool RemoteFilePicker::openFilesAtStart() {
+  return ivWebRemoteOpenFilesAtStart() != 0;
 }
 
 }  // namespace iv::platform

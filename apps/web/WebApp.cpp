@@ -11,6 +11,7 @@
 #include "RemoteWiring.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/platform/BrowserRemote.h"
+#include "iv/platform/RemoteFilePicker.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::web {
@@ -116,7 +117,10 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_wake(m_window->waker()) {
   m_memory.offersDevices = m_wiring->streamer() != nullptr;
   m_wiring->addVolumes(m_volumes);
-  m_runtime.dispatch(logcat::AppStarted{m_volumes.specs()});
+  // Only a page with a remote engine can ask to choose files at start.
+  const bool chooseFiles = platform::BrowserRemote::isOffered() &&
+                           platform::RemoteFilePicker::openFilesAtStart();
+  m_runtime.dispatch(logcat::AppStarted{m_volumes.specs(), chooseFiles});
   // The browser's caches last only while the app is open. Those of a run that
   // ended are removed now, as the page could not wait for that as it closed.
   m_pool->post(std::make_unique<ClearCachesTask>(*m_caches));

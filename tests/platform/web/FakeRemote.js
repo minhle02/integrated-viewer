@@ -52,6 +52,19 @@ addToLibrary({
     };
   },
 
+  // Sets window.ivRemote.openFilesAtStart: 0 removes it, 1 is true, 2 is the
+  // string "true", 3 is the number 1.
+  ivTestSetOpenFilesAtStart__proxy: 'sync',
+  ivTestSetOpenFilesAtStart__sig: 'vi',
+  ivTestSetOpenFilesAtStart: (mode) => {
+    const remote = globalThis.ivRemote;
+    if (mode === 0) {
+      delete remote.openFilesAtStart;
+    } else {
+      remote.openFilesAtStart = [undefined, true, 'true', 1][mode];
+    }
+  },
+
   ivTestRemoveRemote__proxy: 'sync',
   ivTestRemoveRemote__sig: 'v',
   ivTestRemoveRemote: () => {

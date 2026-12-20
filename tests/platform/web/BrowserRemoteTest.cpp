@@ -16,6 +16,7 @@ extern "C" {
 void ivTestAddRemote();
 void ivTestAddBareRemote();
 void ivTestRemoveRemote();
+void ivTestSetOpenFilesAtStart(int i_mode);
 }
 
 namespace iv::platform {
@@ -67,6 +68,21 @@ TEST_CASE("RemoteFilePicker: the names the page's host gives") {
   REQUIRE(got.size() == 2U);
   CHECK(got[0] == "T1/log01");
   CHECK(got[1].u8string() == u8"T1/로그02");
+}
+
+TEST_CASE("RemoteFilePicker: opens files at start only for the value true") {
+  ivTestAddRemote();
+  CHECK_FALSE(RemoteFilePicker::openFilesAtStart());
+  ivTestSetOpenFilesAtStart(1);
+  CHECK(RemoteFilePicker::openFilesAtStart());
+  ivTestSetOpenFilesAtStart(2);
+  CHECK_FALSE(RemoteFilePicker::openFilesAtStart());
+  ivTestSetOpenFilesAtStart(3);
+  CHECK_FALSE(RemoteFilePicker::openFilesAtStart());
+  ivTestSetOpenFilesAtStart(0);
+  CHECK_FALSE(RemoteFilePicker::openFilesAtStart());
+  ivTestRemoveRemote();
+  CHECK_FALSE(RemoteFilePicker::openFilesAtStart());
 }
 
 TEST_CASE("RemoteHostFiles: offered only as far as the page's host offers") {

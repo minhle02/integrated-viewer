@@ -97,6 +97,12 @@ addToLibrary({
         typeof remote?.rootFolder === 'string' ? 1 : 0;
   },
 
+  // Only the value true counts.
+  ivWebRemoteOpenFilesAtStart__proxy: 'sync',
+  ivWebRemoteOpenFilesAtStart__sig: 'i',
+  ivWebRemoteOpenFilesAtStart: () =>
+      globalThis.ivRemote?.openFilesAtStart === true ? 1 : 0,
+
   ivWebRemoteOffersSave__proxy: 'sync',
   ivWebRemoteOffersSave__sig: 'i',
   ivWebRemoteOffersSave: () =>

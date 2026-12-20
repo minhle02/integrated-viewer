@@ -46,9 +46,11 @@ struct ToSearch {
 struct ToStream {
   StreamMsg msg;
 };
-// The app has started, with these volumes. Sent once, before all else.
+// The app has started, with these volumes. Sent once, before all else. With
+// chooseFiles, the app acts as if the user pressed "Open files" once.
 struct AppStarted {
   std::vector<VolumeSpec> volumes;
+  bool chooseFiles = false;
 };
 struct EngineEvent {
   Event event;

@@ -16,6 +16,10 @@ class RemoteFilePicker {
   // Asks the page, and returns without waiting. i_done is called once, later,
   // with the names, or with none if there are none or the page failed.
   void choose(Done i_done);
+
+  // Whether the page asks to choose files at start: window.ivRemote has
+  // openFilesAtStart, and it is true. Any other value is false.
+  static bool openFilesAtStart();
 };
 
 }  // namespace iv::platform
