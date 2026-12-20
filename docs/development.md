@@ -525,7 +525,7 @@ This section lists the checks for the scrcpy viewer in a browser. Under Node, a 
 | 8 | Type Korean text with an input method | The device receives the characters | |
 | 9 | Press Cmd+W (Ctrl+W) and Cmd+R (Ctrl+R) with the picture in focus | The browser keeps these keys. The device does not receive them | |
 | 10 | Rotate the device from portrait to landscape, then back | The picture changes shape at once and fills the area. No black bar shows inside the picture. The touch lands on the right place | |
-| 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. When it closes, the picture is back at once | |
+| 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. The picture still shows and moves around the list. When the list closes, the whole picture shows at once | |
 | 12 | Open and close the list of devices while a mirror runs | The same as 11 | |
 | 13 | Press **Stop** | The mirror ends. The picture goes. The area shows the banner **The mirror stopped.** | |
 | 14 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |

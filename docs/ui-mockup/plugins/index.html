@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the extension panel of the scrcpy viewer</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --raised:#2c2c2c;
+           --line:#343434; --strong:#4d4d4d; --hover:#2a2a2a; --text:#dbdbdb;
+           --dim:#a1a1a1; --faint:#696969; --selected:#253645; --focus:#74a4cd;
+           --accent:#d4d4d4; --on-accent:#181818; --red:#f2a39c; --green:#8ecc9a; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --raised:#ffffff;
+           --line:#dcdcdc; --strong:#bebebe; --hover:#ededed; --text:#242424;
+           --dim:#5d5d5d; --faint:#929292; --selected:#d0e6f9; --focus:#3c7aab;
+           --accent:#2e2e2e; --on-accent:#fcfcfc; --red:#923a37; --green:#146d34; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.case { font-size:13px; font-weight:600; margin:0 0 8px; color:#dbdbdb; }
+  p.lead, p.case { margin:0 0 12px; color:#a1a1a1; max-width:900px; }
+  p.lead { margin-bottom:24px; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+
+  .window { position:relative; width:900px; height:640px; margin-bottom:32px;
+            background:var(--panel); border:1px solid var(--line); border-radius:6px;
+            overflow:hidden; color:var(--text); display:flex; flex-direction:column; }
+  .window.short { height:460px; }
+
+  /* Toolbar, as in the scrcpy mockup */
+  .top { height:36px; flex:none; background:var(--bar); border-bottom:1px solid var(--line);
+         display:flex; align-items:center; gap:6px; padding:0 8px; }
+  .sep { width:1px; height:18px; background:var(--line); margin:0 4px; }
+  .grow { flex:1; }
+  .combo, .btn { height:24px; display:flex; align-items:center; gap:6px; padding:0 8px;
+                 background:var(--raised); border:1px solid var(--strong); border-radius:3px;
+                 color:var(--text); white-space:nowrap; }
+  .combo { min-width:150px; }
+  .combo .val { flex:1; }
+  .combo .sub, .combo .chev { color:var(--dim); font-size:12px; }
+  .btn.main { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .btn.icon { width:24px; padding:0; justify-content:center; }
+  .btn.on { background:var(--selected); border-color:var(--focus); }
+  .btn.off { color:var(--faint); border-color:var(--line); }
+
+  .body { flex:1; position:relative; min-height:0; }
+  .body > .area { position:absolute; inset:0; }
+
+  /* Extension panel: a floating window over the picture */
+  .ext { position:absolute; left:8px; top:8px; width:300px; max-height:calc(100% - 16px); z-index:1;
+         background:var(--panel); border:1px solid var(--strong); border-radius:6px;
+         box-shadow:0 8px 24px rgba(0,0,0,.45); display:flex; flex-direction:column; min-height:0; }
+  .ext::after { content:''; position:absolute; right:3px; bottom:3px; width:9px; height:9px;
+                border-right:2px solid var(--faint); border-bottom:2px solid var(--faint); border-radius:0 0 3px 0; }
+  .ext.moved { left:auto; right:24px; top:40px; }
+  .ext-head { height:30px; flex:none; display:flex; align-items:center; gap:6px; padding:0 6px 0 4px;
+              border-bottom:1px solid var(--line); color:var(--text); font-size:12px; font-weight:600;
+              background:var(--bar); border-radius:6px 6px 0 0; cursor:move; }
+  .ext-head .grip { color:var(--faint); }
+  .ext-head .btn { font-weight:400; }
+  .ext-head .btn { height:22px; font-size:12px; }
+  .ext-body { flex:1; overflow:auto; padding:8px; display:flex; flex-direction:column; gap:8px; }
+  .ext.disabled .card > *:not(.card-title) { opacity:.45; }
+  .hint { color:var(--dim); font-size:12px; display:flex; gap:6px; align-items:center; padding:0 2px; }
+
+  .card { background:var(--bar); border:1px solid var(--line); border-radius:6px; padding:6px; }
+  .card-title { display:flex; align-items:center; gap:6px; font-weight:600; margin:0 0 6px 2px; }
+  .card-title .id { color:var(--faint); font-weight:400; font-size:12px; margin-left:auto; }
+  .card.bad { border-color:var(--red); }
+  .card .err { color:var(--red); display:flex; gap:6px; align-items:flex-start; }
+  .card .err code { color:var(--text); }
+  .card .trace { margin:6px 0 0 20px; color:var(--dim); font:11px/1.5 ui-monospace, Menlo, monospace; }
+
+  .grid { display:grid; gap:6px; }
+  .grid-title { text-align:center; letter-spacing:.18em; font-size:11px; font-weight:600;
+                color:var(--dim); margin:4px 0 6px; }
+  .section { background:var(--raised); border:1px solid var(--line); border-radius:6px; padding:6px; }
+  .cell { display:flex; justify-content:center; align-items:center; }
+
+  .ib { width:100%; min-width:0; height:56px; border-radius:6px; background:var(--panel); border:1px solid var(--line);
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+        font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--text); }
+  .ib svg.lucide { width:16px; height:16px; }
+  .ib.hover { background:var(--hover); border-color:var(--strong); }
+  .ib.held { background:var(--selected); border-color:var(--focus); }
+
+  .knob svg { display:block; }
+  .custom { border:1px dashed var(--strong); border-radius:4px; }
+
+  /* Screen area, as in the scrcpy mockup */
+  .area { position:relative; flex:1; background:var(--table); display:flex;
+          align-items:center; justify-content:center; overflow:hidden; }
+  .picture { position:relative; background:#000; }
+  .placeholder { display:flex; flex-direction:column; align-items:center; gap:10px;
+                 color:var(--dim); text-align:center; max-width:300px; }
+  .placeholder svg.lucide { width:28px; height:28px; color:var(--faint); stroke-width:1.5; }
+  .placeholder .title { color:var(--text); font-size:14px; }
+
+  .status { height:24px; flex:none; background:var(--bar); border-top:1px solid var(--line);
+            display:flex; align-items:center; gap:16px; padding:0 10px; color:var(--dim);
+            font-size:12px; white-space:nowrap; }
+  .status .dot { width:7px; height:7px; border-radius:50%; background:var(--green);
+                 display:inline-block; margin-right:6px; }
+  .status .dot.off { background:var(--faint); }
+
+  /* The car's screen: its colors, not the app's. */
+  .car { position:absolute; inset:0; background:#0e1116; color:#e8eaed; overflow:hidden;
+         font-family:Roboto, -apple-system, sans-serif; display:flex; }
+  .car .rail { width:9%; background:#151a21; display:flex; flex-direction:column; align-items:center;
+               gap:8%; padding-top:6%; }
+  .car .rail i { width:42%; aspect-ratio:1; border-radius:50%; background:#2a323d; }
+  .car .rail i.on { background:#8ab4f8; }
+  .car .main { flex:1; padding:3% 4%; display:flex; flex-direction:column; gap:4%; }
+  .car .clock { font-size:1.6em; font-weight:300; }
+  .car .tiles { display:grid; grid-template-columns:1fr 1fr; gap:4%; flex:1; }
+  .car .tile { background:#1b222c; border-radius:12px; padding:5%; font-size:.7em; color:#b6bcc6; }
+  .car .tile.focus { outline:3px solid #8ab4f8; outline-offset:-3px; }
+  .car .tile b { display:block; color:#e8eaed; font-size:1.3em; font-weight:500; margin-bottom:4%; }
+
+  .note { max-width:900px; color:#a1a1a1; margin:0 0 32px; padding-left:20px; }
+  .note li { margin:4px 0; }
+  .note b { color:#dbdbdb; font-weight:600; }
+  .note code { color:#dbdbdb; }
+</style>
+</head>
+<body>
+<h1>The extension panel</h1>
+<p class="lead">Plugins add controls in a floating window over the picture. The panel button in the toolbar (after the
+keyboard button) shows or hides it. The picture keeps the whole area. Each plugin has one card. The cards are built from four components:
+<code>RotaryControl</code>, <code>IconButton</code>, <code>GridLayout</code> and <code>Custom</code>. See
+<code>docs/features/plugins/INTENT.md</code>.</p>
+
+<!-- 1. Running, AAOS -->
+<h2 class="case">1. A mirror runs, the AAOS card, the mouse over Search</h2>
+<p class="case">CCP KNOB is a grid of 2 rows and 1 column: the rotary control, then a grid of 1 row and 3 columns.
+SWHL is a grid of 2 rows and 4 columns. The panel opens at the top left of the area, over the picture. The picture
+shows around it, on desktop and on the web.</p>
+<div class="window dark">
+  <div class="top" data-top="run"></div>
+  <div class="body">
+    <div class="ext">
+      <div class="ext-head"><i class="grip" data-lucide="grip-vertical"></i><span>Plugins</span><div class="grow"></div><div class="btn"><i data-lucide="rotate-cw"></i>Reload</div></div>
+      <div class="ext-body">
+        <div class="card">
+          <div class="card-title">AAOS controls<span class="id">aaos</span></div>
+          <div class="grid" style="grid-template-columns:1fr">
+            <div class="section">
+              <div class="grid-title">CCP KNOB</div>
+              <div class="grid" style="grid-template-columns:1fr; gap:8px">
+                <div class="cell"><div class="knob" data-nudges="8"></div></div>
+                <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+                  <div class="cell"><div class="ib"><i data-lucide="layout-grid"></i>Apps</div></div>
+                  <div class="cell"><div class="ib hover"><i data-lucide="search"></i>Search</div></div>
+                  <div class="cell"><div class="ib"><i data-lucide="chevron-left"></i>Back</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="section" data-swhl></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="area"><div class="picture" data-car="landscape"></div></div>
+  </div>
+  <div class="status"><span><span class="dot"></span>Mirroring AAOS emulator</span><span>1280×720</span><span>H.264</span><span>Keys go to the device</span></div>
+</div>
+
+<!-- 2. Held -->
+<h2 class="case">2. The panel moved to the right, and parts held: the right nudge, and Vol+</h2>
+<p class="case">A held part shows SELECTED until the mouse button goes up. Only one part is held at a time, by the
+mouse; the picture shows two only to show both looks. The user dragged the title bar to put the panel at the
+right. The app releases a held part also when the mirror stops,
+the window loses the focus, or the plugins reload.</p>
+<div class="window dark">
+  <div class="top" data-top="run"></div>
+  <div class="body">
+    <div class="ext moved">
+      <div class="ext-head"><i class="grip" data-lucide="grip-vertical"></i><span>Plugins</span><div class="grow"></div><div class="btn"><i data-lucide="rotate-cw"></i>Reload</div></div>
+      <div class="ext-body">
+        <div class="card">
+          <div class="card-title">AAOS controls<span class="id">aaos</span></div>
+          <div class="section">
+            <div class="grid-title">CCP KNOB</div>
+            <div class="cell"><div class="knob" data-nudges="8" data-held="right"></div></div>
+          </div>
+          <div style="height:8px"></div>
+          <div class="section" data-swhl data-held="Vol+"></div>
+        </div>
+      </div>
+    </div>
+    <div class="area"><div class="picture" data-car="landscape" data-focus="1"></div></div>
+  </div>
+  <div class="status"><span><span class="dot"></span>Mirroring AAOS emulator</span><span>1280×720</span><span>H.264</span><span>Keys go to the device</span></div>
+</div>
+
+<!-- 3. No mirror -->
+<h2 class="case">3. No mirror</h2>
+<p class="case">The cards stay, in grey, and take no input. A line at the top says why.</p>
+<div class="window dark short">
+  <div class="top" data-top="idle"></div>
+  <div class="body">
+    <div class="ext disabled">
+      <div class="ext-head"><i class="grip" data-lucide="grip-vertical"></i><span>Plugins</span><div class="grow"></div><div class="btn"><i data-lucide="rotate-cw"></i>Reload</div></div>
+      <div class="ext-body">
+        <div class="hint"><i data-lucide="info"></i>Start a mirror to use the controls.</div>
+        <div class="card">
+          <div class="card-title">AAOS controls<span class="id">aaos</span></div>
+          <div class="section">
+            <div class="grid-title">CCP KNOB</div>
+            <div class="cell"><div class="knob" data-nudges="8"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="area">
+      <div class="placeholder"><i data-lucide="smartphone"></i><div class="title">No mirror</div><div>Press Start.</div></div>
+    </div>
+  </div>
+  <div class="status"><span><span class="dot off"></span>Stopped</span></div>
+</div>
+
+<!-- 4. Light, vendor plugin, error -->
+<h2 class="case">4. Light theme: a vendor's plugin with 4 nudges and a Custom area, and a plugin that failed</h2>
+<p class="case">The vendor's card uses <code>nudges = 4</code>, and a <code>Custom</code> area that draws a bar and a
+value with the drawing calls. The second plugin failed at load: its card shows the error with its file and line,
+and nothing else. The other cards still work. Reload reads all plugins again.</p>
+<div class="window light">
+  <div class="top" data-top="run"></div>
+  <div class="body">
+    <div class="ext">
+      <div class="ext-head"><i class="grip" data-lucide="grip-vertical"></i><span>Plugins</span><div class="grow"></div><div class="btn"><i data-lucide="rotate-cw"></i>Reload</div></div>
+      <div class="ext-body">
+        <div class="card">
+          <div class="card-title">Vendor rotary<span class="id">acme-rotary</span></div>
+          <div class="section">
+            <div class="grid-title">KNOB</div>
+            <div class="grid" style="grid-template-columns:1fr 1fr; align-items:center">
+              <div class="cell"><div class="knob" data-nudges="4" data-size="124"></div></div>
+              <div class="cell"><svg class="custom" width="110" height="110" viewBox="0 0 110 110">
+                <text x="10" y="22" font-size="11" fill="var(--dim)" letter-spacing="1.5">FAN</text>
+                <rect x="10" y="40" width="90" height="10" rx="5" fill="var(--line)"/>
+                <rect x="10" y="40" width="54" height="10" rx="5" fill="var(--focus)"/>
+                <circle cx="64" cy="45" r="8" fill="var(--raised)" stroke="var(--strong)"/>
+                <text x="10" y="80" font-size="22" fill="var(--text)">3</text>
+                <text x="26" y="80" font-size="11" fill="var(--dim)">/ 5</text>
+              </svg></div>
+            </div>
+          </div>
+        </div>
+        <div class="card bad">
+          <div class="card-title">HKMC steering wheel<span class="id">hkmc-swhl</span></div>
+          <div class="err"><i data-lucide="circle-alert"></i><span>The plugin stopped. <code>panel.lua:14</code>: unknown icon "volume-3".</span></div>
+          <div class="trace">panel.lua:14: in main chunk</div>
+        </div>
+      </div>
+    </div>
+    <div class="area"><div class="picture" data-car="landscape"></div></div>
+  </div>
+  <div class="status"><span><span class="dot"></span>Mirroring AAOS emulator</span><span>1280×720</span><span>H.264</span><span>Keys go to the device</span></div>
+</div>
+
+<ul class="note">
+  <li><b>Panel button:</b> <code>panel-left</code>, after the keyboard button, SELECTED while the panel shows. Tooltip:
+    "Plugins". The panel is hidden at each start: the app does not keep it.</li>
+  <li><b>Floating window:</b> 300 wide at first, at the top left of the area. The title bar (grip, "Plugins", Reload)
+    moves it; the bottom right corner resizes it, to at least 240 × 160. It stays inside the area. The cards scroll if
+    they are taller than the window. The app does not keep its place.</li>
+  <li><b>Input:</b> a press on the panel is never a touch on the picture. Pressing a part does not take the keyboard
+    focus from the picture.</li>
+  <li><b>Web:</b> the video canvas is over the app, so it gets a hole where the panel is (CSS <code>clip-path</code>).
+    It looks the same as desktop.</li>
+  <li><b>Rotary control:</b> the center button; the ring with two curved arrows (a click on the left half turns one
+    step counter-clockwise, on the right half clockwise; the wheel turns one step for each notch); the nudge buttons
+    around it, each with a chevron. Each part shows HOVER under the mouse and SELECTED while held.</li>
+  <li><b>IconButton:</b> as wide as its cell, 56 high, the icon over a short text in capitals, as in the reference web app. In SWHL a cell is about 59 wide.</li>
+  <li><b>GridLayout title:</b> small capitals with wide letter spacing, centered, in DIM. A grid with a title has the
+    RAISED background, so that each group reads as one block.</li>
+  <li><b>Error card:</b> a RED border, the message with <code>file:line</code>, then the traceback in the mono font.</li>
+</ul>
+
+<script>
+  // The toolbar of the scrcpy viewer, with the new panel button (SELECTED).
+  const TOP = {
+    run: `<div class="combo"><i data-lucide="smartphone"></i><span class="val">AAOS emulator</span><span class="sub">emulator-5554</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="combo"><i data-lucide="monitor"></i><span class="val">HWC display 0</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="btn"><i data-lucide="square"></i>Stop</div><div class="grow"></div>
+      <div class="btn icon"><i data-lucide="chevron-left"></i></div><div class="btn icon"><i data-lucide="circle"></i></div>
+      <div class="btn icon"><i data-lucide="rectangle-vertical"></i></div><div class="sep"></div>
+      <div class="btn icon on"><i data-lucide="keyboard"></i></div><div class="btn icon on" title="Plugins"><i data-lucide="panel-left"></i></div>`,
+    idle: `<div class="combo"><i data-lucide="smartphone"></i><span class="val">AAOS emulator</span><span class="sub">emulator-5554</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="combo"><i data-lucide="monitor"></i><span class="val">HWC display 0</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="btn main"><i data-lucide="play"></i>Start</div><div class="grow"></div>
+      <div class="btn icon off"><i data-lucide="chevron-left"></i></div><div class="btn icon off"><i data-lucide="circle"></i></div>
+      <div class="btn icon off"><i data-lucide="rectangle-vertical"></i></div><div class="sep"></div>
+      <div class="btn icon on"><i data-lucide="keyboard"></i></div><div class="btn icon on" title="Plugins"><i data-lucide="panel-left"></i></div>`,
+  };
+  for (const top of document.querySelectorAll('[data-top]')) top.innerHTML = TOP[top.dataset.top];
+
+  // SWHL: a grid of 2 rows and 4 columns.
+  const SWHL = [['phone','Call'],['circle-check','OK'],['rewind','Seek'],['fast-forward','Track'],
+                ['volume-2','Vol+'],['volume-1','Vol-'],['mic','Voice'],['volume-x','Mute']];
+  for (const s of document.querySelectorAll('[data-swhl]')) {
+    s.innerHTML = '<div class="grid-title">SWHL</div><div class="grid" style="grid-template-columns:repeat(4,1fr)">' +
+      SWHL.map(([icon, text]) => `<div class="cell"><div class="ib${s.dataset.held === text ? ' held' : ''}"><i data-lucide="${icon}"></i>${text}</div></div>`).join('') +
+      '</div>';
+  }
+
+  // The rotary control: center (0 to 0.3 R), ring (0.3 to 0.62 R), nudges (0.62 to R).
+  const DIRS8 = ['right','down-right','down','down-left','left','up-left','up','up-right'];
+  const DIRS4 = ['right','down','left','up'];
+  function knob(nudges, held, size) {
+    const R = size / 2, c = R, r0 = 0.3 * R, r1 = 0.62 * R, r2 = R - 1;
+    const dirs = nudges === 8 ? DIRS8 : DIRS4, step = 2 * Math.PI / nudges;
+    const pt = (r, a) => [c + r * Math.cos(a), c + r * Math.sin(a)];
+    let svg = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`;
+    dirs.forEach((dir, i) => {
+      const a0 = i * step - step / 2, a1 = i * step + step / 2;
+      const [x0, y0] = pt(r2, a0), [x1, y1] = pt(r2, a1), [x2, y2] = pt(r1, a1), [x3, y3] = pt(r1, a0);
+      const fill = dir === held ? 'var(--selected)' : 'var(--panel)';
+      const stroke = dir === held ? 'var(--focus)' : 'var(--line)';
+      svg += `<path d="M${x0},${y0} A${r2},${r2} 0 0 1 ${x1},${y1} L${x2},${y2} A${r1},${r1} 0 0 0 ${x3},${y3} Z" fill="${fill}" stroke="${stroke}"/>`;
+      // A chevron that points out, at the middle of the sector.
+      const a = i * step, rm = (r1 + r2) / 2, k = 0.07 * R;
+      const [mx, my] = pt(rm + k * 0.5, a), [lx, ly] = pt(rm - k * 0.5, a - 0.12), [qx, qy] = pt(rm - k * 0.5, a + 0.12);
+      svg += `<polyline points="${lx},${ly} ${mx},${my} ${qx},${qy}" fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-linecap="round"/>`;
+    });
+    svg += `<circle cx="${c}" cy="${c}" r="${r1}" fill="var(--raised)" stroke="var(--strong)"/>`;
+    // Two curved arrows on the ring: counter-clockwise at the left, clockwise at the right.
+    const ra = (r0 + r1) / 2;
+    const arc = (from, to, sweep) => { const [ax, ay] = pt(ra, from), [bx, by] = pt(ra, to);
+      return `M${ax},${ay} A${ra},${ra} 0 0 ${sweep} ${bx},${by}`; };
+    svg += `<path d="${arc(Math.PI * 1.25, Math.PI * 0.75, 0)}" fill="none" stroke="var(--dim)" stroke-width="1.6" marker-end="url(#h)"/>`;
+    svg += `<path d="${arc(-Math.PI * 0.25, Math.PI * 0.25, 1)}" fill="none" stroke="var(--dim)" stroke-width="1.6" marker-end="url(#h)"/>`;
+    svg += `<circle cx="${c}" cy="${c}" r="${r0}" fill="var(--panel)" stroke="var(--strong)"/>`;
+    svg += '</svg>';
+    return svg;
+  }
+  for (const k of document.querySelectorAll('.knob')) {
+    k.innerHTML = knob(Number(k.dataset.nudges), k.dataset.held, Number(k.dataset.size || 160));
+  }
+
+  // The arrow head, once for the page.
+  document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><defs>
+    <marker id="h" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+    <path d="M0,1 L8,5 L0,9" fill="none" stroke="#a1a1a1" stroke-width="1.6"/></marker></defs></svg>`);
+
+  // The car's screen, in the video's shape.
+  for (const picture of document.querySelectorAll('[data-car]')) {
+    const area = picture.parentElement;
+    const room = [area.clientWidth - 24, area.clientHeight - 24];
+    const scale = Math.min(room[0] / 1280, room[1] / 720);
+    picture.style.width = Math.floor(1280 * scale) + 'px';
+    picture.style.height = Math.floor(720 * scale) + 'px';
+    picture.style.fontSize = Math.floor(720 * scale / 22) + 'px';
+    const focus = picture.dataset.focus === '1';
+    picture.innerHTML = `<div class="car"><div class="rail"><i class="on"></i><i></i><i></i><i></i></div>
+      <div class="main"><div class="clock">9:41</div><div class="tiles">
+      <div class="tile"><b>Maps</b>Home · 12 min</div><div class="tile${focus ? ' focus' : ''}"><b>Media</b>Radio 101.1</div>
+      <div class="tile"><b>Phone</b>Recent calls</div><div class="tile"><b>Climate</b>21 °C</div></div></div></div>`;
+  }
+  lucide.createIcons();
+</script>
+</body>
+</html>

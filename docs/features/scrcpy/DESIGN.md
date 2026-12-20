@@ -348,7 +348,7 @@ This subsection gives the parts that only the web viewer has. The app, the view,
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
 | What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/scrcpy-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the view shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to `MirrorView`. |
 | What if the browser has no `VideoDecoder`? | The sink is null. Start ends with the error "the video decoder is missing", as desktop does with no OpenH264 | One path for a missing decoder. |
-| What covers what? | The video canvas is over the ImGui canvas. `WebScreen` hides it while an ImGui pop-up is open, and after the mirror ends | A pop-up (such as the display menu) and the end banner are drawn by ImGui, so they would be under the video. Desktop keeps the last picture in grey; the web shows the empty area with the banner. |
+| What covers what? | The video canvas is over the ImGui canvas. It gets a hole for each ImGui window over the picture: a pop-up, a tooltip, the extension panel of the [plugins](../plugins/DESIGN.md). `WebScreen` hides the canvas only after the mirror ends | Those windows are drawn by ImGui, under the video. A CSS `clip-path` cuts them out of the canvas at no cost, and the video still shows around them. The end banner is not a window: desktop keeps the last picture in grey, and the web shows the empty area with the banner. |
 | How many threads? | `PTHREAD_POOL_SIZE=8` | 4 for the mirror and 1 to watch devices, with room to spare. |
 
 **BrowserVideo.** It is in `iv_platform`, for the web only, with `BrowserVideo.js` as its JavaScript library.
@@ -405,8 +405,11 @@ The copy out of WebAssembly is the only copy. `push` never waits for the main th
 
 | Call | Does |
 |---|---|
-| `draw(rect, dimmed)` | Hides the canvas if `dimmed`, or if `ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)`. Else calls `place` with the rectangle and ImGui's display size, only when one of them changes or the canvas was hidden. |
-| `hide()` | Calls `BrowserVideo::hide` once. |
+| `draw(rect, dimmed)` | Keeps the rectangle. Hides the canvas if `dimmed` |
+| `hide()` | Calls `BrowserVideo::hide` once |
+| `afterFrame()` | Called by the web wiring after the view, when every window of the frame has its place. It takes the rectangles of the visible ImGui windows that are not the viewer's own window and that overlap the picture: pop-ups, tooltips, the extension panel. Then it calls `place` with the picture's rectangle, ImGui's display size and those holes, only when one of them changed |
+
+`BrowserVideo::place` takes the holes as a list of rectangles, in ImGui units. `BrowserVideo.js` scales them as it scales the picture, and sets the canvas's `clip-path` to `path(evenodd, ...)`: the canvas's own rectangle, then each hole, relative to the canvas. With no hole, it removes the `clip-path`. A hole that does not touch the picture is not in the path.
 
 **Keys.** The keys and text go through SDL and ImGui, as on desktop: the fix in `MirrorView` that turns text input on applies to the web too. The browser keeps some keys for itself, such as Cmd+W and Cmd+R. Those do not reach the device.
 
@@ -734,7 +737,7 @@ class Screen {
   // the shape of the video. i_dimmed: the mirror has ended.
   virtual void draw(const Rect& i_rect, bool i_dimmed) = 0;
 
-  // Nothing of the picture shows, such as while a pop-up covers it.
+  // Nothing of the picture shows, such as before the first picture.
   virtual void hide() = 0;
 };
 

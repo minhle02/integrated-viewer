@@ -1,0 +1,422 @@
+# Plugins: design
+
+This file gives how plugins work in the scrcpy viewer. [INTENT.md](INTENT.md) says what they do.
+
+## 1. Summary
+
+A **plugin host** finds the plugins, and runs each one in a Lua state of its own. The script of a plugin runs once, at load. It builds a **tree of components** and gives it to the host. The tree is data in C++: the script does not run again for each frame, except for `Custom` areas.
+
+An **extension panel view** draws the trees in a floating window over the picture, with Dear ImGui and the UI kit. The ready components are C++. When the user presses a part, the view runs its action. An action that is a short form (`key` or `shell`) runs in C++. An action that is a function runs in Lua, on the UI thread, and calls `dev`.
+
+`dev` is a port: `PluginDevice`. The scrcpy app gives it, and turns each call into a message of the app. A key, a touch or a text goes to the mirror's control connection. A shell command goes to a new shell queue of the mirror service, which runs the commands in their order on a thread of its own.
+
+### 1.1 Philosophy
+
+- The script describes. The app draws, holds the state of each part, and pairs each press with its release.
+- A plugin is untrusted. It reaches only the device, and only through `dev`.
+- A plugin that fails ends only itself.
+- The plugin modules know nothing of scrcpy. A later app can give `PluginDevice` in another way.
+
+### 1.2 Decisions
+
+| Question | Answer | Why |
+|---|---|---|
+| Which language? | Lua 5.4, built from source with the app | About 250 KB of code, and less than 1 MB for each state. It builds for WebAssembly with no change. Its sandbox is a choice of libraries. |
+| Not a web view? | No | A browser engine costs tens of MB. The app moved to C++ to save memory. |
+| Not native plugins? | No | Dear ImGui has no stable ABI. A native plugin is one binary for each platform and each version of the app, and a bug in it ends the app. |
+| Retained or immediate? | Retained: the script builds a tree once. `Custom` is immediate | The ready components need no Lua for each frame. `Custom` gives the freedom to draw. |
+| One Lua state for all plugins? | One for each plugin | An error, a limit or a reload touches one plugin only. |
+| Where does Lua run? | On the UI thread, in the frame | The tree, the drawing and the input are on that thread. No lock is needed. |
+| What does a call of `dev` do? | It sends a message to the app, and returns at once | The frame never waits for the device. |
+| How do shell commands keep their order? | One queue in the mirror service, on one thread | A press and its release must not change places. |
+| What happens to a key, touch or text with no mirror? | It is dropped | The controls are grey then. A held part is released when the mirror stops. |
+| What does a touch use for its point? | Fractions of the screen, from 0 to 1 | The plugin does not know the video size, which changes with the rotation. |
+| Which pointer ids do plugin fingers use? | 0 to 9. The mouse's finger is −2 (`GENERIC_FINGER`) | A plugin's finger and the user's finger do not mix. |
+| How does a plugin name a key? | Android's name with no `KEYCODE_` prefix, or the number | A table of names, made from Android's `KeyEvent`, is in the app. |
+| How does a plugin name an icon? | Lucide's name, such as `volume-2` | The app has the Lucide font (1.86.0). A table of names, made from the same version, is in the app. |
+| How does a plugin name a color? | The theme's name of a token, such as `accent` or `line` | The card follows the theme and its changes. |
+| Limits of a plugin | 8 MB of memory. 1 000 000 Lua instructions for each call | A loop that does not end, or a table that grows, stops the plugin, not the app. |
+| When is a part released by the app? | Mouse button up, mirror stopped or a new ticket, window focus lost, a reload, a plugin error | The same rules as a touch on the picture. |
+| Where is the panel? | A floating window over the picture: it moves by its title bar and resizes by its corner. A toolbar button shows it | As in the reference web app. The picture keeps the whole area. |
+| Are the ready components in C++ or in Lua? | C++ | They need no Lua for each frame. Their geometry, hold and release are tested once, and a release still runs after the plugin's Lua fails. They use the UI kit's tokens and follow the theme. A plugin that needs another look draws it with `Custom`. |
+| How does the panel show on the web, where the video canvas is over ImGui? | The video canvas gets holes: a CSS `clip-path` cuts out each ImGui window over the picture | The panel, a pop-up or a tooltip shows through, and the video still shows around it. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md). |
+
+## 2. High-level design
+
+This section shows the parts and how they work together.
+
+### 2.1 Blocks
+
+```mermaid
+flowchart LR
+    subgraph App["apps/scrcpy-*"]
+        Wire["wiring"]
+    end
+    subgraph Scrcpy["scrcpy feature"]
+        View["MirrorView"]
+        Update["MirrorUpdate"]
+        Dev["MirrorPluginDevice<br/>implements PluginDevice"]
+        Service["MirrorService<br/>+ shell queue"]
+    end
+    subgraph Plugin["plugin modules"]
+        Host["PluginHost<br/>finds and loads plugins"]
+        Lua["LuaPlugin<br/>one Lua state each"]
+        Tree["Component tree<br/>GridLayout, IconButton,<br/>RotaryControl, Custom"]
+        Panel["ExtensionPanel<br/>draws, takes input"]
+    end
+
+    Wire --> Host
+    View -- "draws, floating" --> Panel
+    Panel --> Tree
+    Panel -- "function actions" --> Lua
+    Lua -- "builds at load" --> Tree
+    Panel -- "key, touch, text, shell" --> Dev
+    Lua -- "dev.*" --> Dev
+    Dev -- "MirrorMsg" --> Update
+    Update -- "SendControl, RunShell" --> Service
+```
+
+### 2.2 Load
+
+```mermaid
+sequenceDiagram
+    participant W as Wiring
+    participant H as PluginHost
+    participant F as Files
+    participant L as LuaPlugin
+
+    W->>H: load(folders)
+    H->>F: each */plugin.toml
+    F-->>H: id, name, api, entry
+    H->>H: a user's plugin replaces a built-in one of the same id
+    H->>L: create(manifest, folder)
+    L->>L: new state, safe libraries, limits
+    L->>L: run entry: panel.add(...) builds the tree
+    alt an error
+        L-->>H: error with file:line
+        H->>H: the card shows the error
+    else
+        L-->>H: tree
+    end
+```
+
+### 2.3 A press
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant P as ExtensionPanel
+    participant L as LuaPlugin
+    participant D as MirrorPluginDevice
+    participant A as MirrorUpdate
+    participant S as MirrorService
+
+    U->>P: mouse down on Vol+
+    alt short form { key = "VOLUME_UP" }
+        P->>D: key(VOLUME_UP, down)
+    else function
+        P->>L: call press(dev)
+        L->>D: dev.shell("cmd car_service inject-key 24")
+    end
+    D->>A: PluginKey or PluginShell
+    A->>S: SendControl, or RunShell(serial, command)
+    U->>P: mouse up
+    P->>P: the same with release
+```
+
+### 2.4 Release by the app
+
+The panel holds at most one pressed part: the one under the mouse at the press. It runs the release action of that part when one of these happens:
+
+- the mouse button goes up, anywhere;
+- the panel is drawn disabled: the mirror stopped, or a new mirror started;
+- the window loses the focus;
+- the plugins reload;
+- the plugin of the part fails. Then only a short form runs, since the plugin's Lua no longer runs.
+
+A `Custom` area holds its own parts. For it, the panel calls its `release_all` function, if it has one, in the same cases.
+
+## 3. Low-level design
+
+This section gives the modules, the Lua API and the C++ interfaces.
+
+### 3.1 Modules
+
+| Module | Holds | Depends on |
+|---|---|---|
+| `iv_lua` | Lua 5.4, from its source, built as C. Fetched by CMake with a pinned hash | none |
+| `iv_plugin_core` | The component tree, its layout and the geometry of each part. `Action`. `PluginDevice`. `Manifest` and its parser. The tables of key names and icon names | `iv_base`, `iv_tomlplusplus` |
+| `iv_plugin_lua` | `LuaPlugin`: the state, the sandbox, the limits, the bindings that build the tree, the calls of functions | `iv_plugin_core`, `iv_lua` |
+| `iv_plugin_ui` | `ExtensionPanel`: draws the cards, takes input, runs actions, draws `Custom` areas | `iv_plugin_core`, `iv_plugin_lua`, `iv_ui_kit`, Dear ImGui |
+| `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them | `iv_plugin_core`, `iv_plugin_lua`, `iv_ports` |
+| `iv_scrcpy_app` | Adds `MirrorPluginDevice`, the plugin messages, `RunShell` | adds `iv_plugin_core` |
+| `iv_scrcpy_ui` | `MirrorView` takes an `Overlay`, and has the toolbar button | adds nothing: `Overlay` is its own interface |
+| `iv_scrcpy_mirror` | Adds the shell queue | none new |
+
+No plugin module depends on a scrcpy module. A boundary test that must fail to compile checks it, as for logcat.
+
+### 3.2 A plugin's files
+
+```
+plugins/aaos/
+  plugin.toml
+  panel.lua
+  keys.lua        -- optional, by require("keys")
+```
+
+```toml
+id = "aaos"                 # letters, digits and "-". Unique
+name = "AAOS controls"      # the card's title
+api = 1                     # the plugin API that it needs
+entry = "panel.lua"         # optional. This is the default
+```
+
+### 3.3 The Lua API
+
+These are the only globals, with the safe parts of the base library and the libraries `string`, `table`, `math` and `utf8`. `print` writes to the app's log, with the plugin's id.
+
+**Components.** Each one is made from a table. A size is in UI units.
+
+| Call | Fields | Draws |
+|---|---|---|
+| `ui.IconButton{...}` | `icon`, `text`, and an action: `key`, `shell`, or `press` and `release` | A button as wide as its cell, and 56 high: the icon over the text, in capitals. A cell narrower than 48 is a load error |
+| `ui.RotaryControl{...}` | `nudges` (4 or 8, default 8), `center`, `rotate`, `nudge`, `size` (default 160) | A round knob: a center button, a ring, and the nudge buttons around it. See 3.4 |
+| `ui.GridLayout{...}` | `rows`, `cols`, `title` (optional) | Cells of equal width. The height of a row is the height of its highest cell. `grid:at(row, col, component)` fills a cell, from 0. An empty cell is empty space |
+| `ui.Custom{...}` | `width`, `height`, `draw`, `release_all` (optional) | An area that `draw(ui, dev)` draws each frame |
+| `panel.add(component)` | | Adds a component to the card, under the one before |
+
+**Actions.** A part takes one of these:
+
+| Form | On press | On release | For `rotate` | For `nudge` |
+|---|---|---|---|---|
+| `{ key = "NAME" }` | key down | key up | down and up | down on press, up on release |
+| `{ shell = "command" }` | runs the command | nothing | runs the command | runs it on press |
+| a function | `f(dev)` | `f(dev)` | `f(dev, steps)`: +1 clockwise, −1 counter-clockwise | `f(dev, direction, pressed)` |
+
+`rotate` also takes `{ cw = action, ccw = action }`, and `nudge` takes `{ up = action, ... }`, one for each direction. The directions are `up`, `up-right`, `right`, `down-right`, `down`, `down-left`, `left`, `up-left`.
+
+**The device.**
+
+| Call | Does |
+|---|---|
+| `dev.key(code, action)` | `code`: a name such as `"VOLUME_UP"`, or a number. `action`: `"down"`, `"up"`, or `"press"` (down, then up). Default `"press"` |
+| `dev.touch(action, x, y, finger)` | `action`: `"down"`, `"move"` or `"up"`. `x`, `y`: from 0 to 1 of the screen. `finger`: 0 to 9, default 0 |
+| `dev.text(s)` | Types the UTF-8 text. Longer than 300 bytes: sent in pieces |
+| `dev.shell(command)` | Runs the command on the device, after the commands before it. The output goes to the app's log |
+
+A wrong argument is a Lua error, with the file and the line.
+
+**Drawing in `Custom`.** Each call works in the area of the `Custom`, from its top left corner. `ui` here is the same table, with these calls too:
+
+| Call | Does |
+|---|---|
+| `ui.line(x1, y1, x2, y2, style)` | A line |
+| `ui.rect(x, y, w, h, style)` | A rectangle. `style.radius` rounds its corners |
+| `ui.circle(x, y, r, style)` | A circle |
+| `ui.arc(x, y, r, from, to, style)` | An arc, angles in radians, 0 at the right, clockwise |
+| `ui.text(x, y, s, style)` | Text. `style.size`: `"small"`, `"normal"` or `"title"` |
+| `ui.icon(x, y, name, style)` | A Lucide icon |
+| `ui.hit(id, x, y, w, h)` | An area that takes the mouse. Returns `{ pressed, held, released, hovered }` for this frame |
+| `ui.mouse()` | The mouse position in the area, and the wheel steps of this frame |
+
+`style` is a table: `fill`, `stroke` (theme token names), `width`.
+
+### 3.4 RotaryControl
+
+The knob has radius R = `size` / 2. The parts, from the center out:
+
+| Part | Area | Input | Action |
+|---|---|---|---|
+| center | radius 0 to 0.3 R | press and release | `center` |
+| ring | 0.3 R to 0.62 R | a click on the left half: one step counter-clockwise. On the right half: one step clockwise. The wheel anywhere on the knob: one step for each notch, down is clockwise | `rotate` |
+| nudge | 0.62 R to R, cut in 4 sectors of 90°, or 8 of 45°, centered on each direction | press and release | `nudge` |
+
+The ring shows two curved arrows. Each nudge sector shows a chevron, as in the reference web app. A pressed part shows the SELECTED color.
+
+### 3.5 C++ interfaces
+
+```cpp
+namespace iv::plugin {
+
+// The device, as plugins see it. Calls come on the UI thread and must return
+// at once.
+class PluginDevice {
+ public:
+  virtual ~PluginDevice() = default;
+  virtual void key(KeyAction i_action, uint32_t i_code) = 0;
+  // i_x and i_y are from 0 to 1. i_finger is from 0 to 9.
+  virtual void touch(TouchAction i_action, float i_x, float i_y,
+                     uint32_t i_finger) = 0;
+  virtual void text(std::string i_utf8) = 0;
+  virtual void shell(std::string i_command) = 0;
+};
+
+// One plugin: its state, its tree, or its error.
+class LuaPlugin {
+ public:
+  static std::unique_ptr<LuaPlugin> load(const Manifest& i_manifest,
+                                         const std::filesystem::path& i_folder,
+                                         const Limits& i_limits);
+  const Manifest& manifest() const;
+  const std::optional<base::Error>& error() const;  // set: the plugin is off
+  const Component& root() const;                    // a column of panel.add
+  // Runs a function action. An error turns the plugin off.
+  void call(const FunctionRef& i_function, PluginDevice& o_device,
+            const CallArgs& i_args);
+  void drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,
+                  PluginDevice& o_device);
+};
+
+class PluginHost {
+ public:
+  // Built-in folders first. A plugin of a later folder replaces one with the
+  // same id.
+  explicit PluginHost(std::vector<std::filesystem::path> i_folders);
+  void reload();
+  std::span<const std::unique_ptr<LuaPlugin>> plugins() const;
+};
+
+// Draws the cards. Called on the UI thread, in the frame.
+class ExtensionPanel {
+ public:
+  ExtensionPanel(PluginHost& o_host, PluginDevice& o_device);
+  // Draws the floating window, kept inside i_bounds (the picture's area).
+  // i_enabled: a mirror runs. Not enabled: grey, and a held part is released.
+  void draw(const Rect& i_bounds, bool i_enabled, const ui::Look& i_look);
+};
+
+}  // namespace iv::plugin
+```
+
+`MirrorView` takes an optional `Overlay`:
+
+```cpp
+namespace iv::scrcpy {
+// A window that floats over the picture. Drawn after the picture, in the frame.
+class Overlay {
+ public:
+  virtual ~Overlay() = default;
+  // i_bounds: the area of the picture, which the window stays in.
+  virtual void draw(const Rect& i_bounds, bool i_enabled, const ui::Look& i_look) = 0;
+};
+}
+```
+
+The app gives an adapter from `ExtensionPanel` to `Overlay`. Without an `Overlay`, the toolbar has no panel button.
+
+**The floating window.**
+
+| Rule | Value |
+|---|---|
+| Size at first | 300 wide. As high as the area, less 16, or the height of the cards if less |
+| Place at first | 8 from the top left of the area. Each start places it there again: the app does not keep it |
+| Move | Drag of the title bar, which shows a grip icon (`grip-vertical`), the title "Plugins" and Reload |
+| Resize | Drag of the bottom right corner. At least 240 × 160 |
+| Stay inside | After each move, resize, or change of the area, the window is moved back inside the area, and made smaller if necessary |
+| Too short for the cards | The cards scroll |
+| Input | Dear ImGui gives the mouse to the top window, so a press on the panel is not a touch on the picture |
+| Flags | No collapse, no saved settings. It does not take the keyboard focus from the picture when the user presses a part |
+
+### 3.6 Changes in the scrcpy feature
+
+| Part | Change |
+|---|---|
+| `Touch` (core) | Gets `pointerId`. The mouse's touch keeps −2. The control codec writes it |
+| `MirrorState` | Gets `panelOpen`, false at start |
+| `MirrorMsg` | Gets `PanelToggled`, `PluginKey{action, code}`, `PluginTouch{action, x, y, finger}`, `PluginText{utf8}`, `PluginShell{command}` |
+| `MirrorCmd` | Gets `RunShell{serial, command}` |
+| `MirrorUpdate` | A key, touch or text while a mirror runs: `SendControl`. A touch becomes pixels of the video size. With no mirror: dropped. `PluginShell` while a mirror runs: `RunShell` with the mirror's serial |
+| `Mirror` (api) | Gets `shell(serial, command)` |
+| `MirrorService` | A shell thread with a queue. It runs each command with `DeviceLink::run`, reads its output to the end, and logs it. `stop` of the service ends the thread after the command that runs |
+| `MirrorView` | Draws the `Overlay` after the picture when `panelOpen`, with the area of the picture as its bounds. The picture keeps the whole area. A toolbar button (`panel-left`) after the keyboard button sends `PanelToggled` |
+| `WebScreen`, `BrowserVideo` | The video canvas gets holes for the ImGui windows over it, in place of hiding while a pop-up is open. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md) |
+| Web | One more thread: `PTHREAD_POOL_SIZE` stays 8 |
+
+### 3.7 Where the host finds plugins
+
+| Target | Folders, in order |
+|---|---|
+| Desktop | `plugins` beside the program, then `plugins` in the settings folder (`SettingsFolder`) |
+| Web | `/plugins` in the page's data. Then `/user-plugins`: before `main`, the page fetches each folder that `window.ivPlugins` lists, as `<url>/plugin.toml` and the files that it names in `files`, and writes them there |
+
+A web plugin from a host lists its files in `plugin.toml`, as `files = ["panel.lua", "keys.lua"]`, because a web server cannot list a folder.
+
+### 3.8 The sandbox
+
+- `luaL_newstate` is not used. The state has an allocator that counts the bytes. Past the limit, an allocation fails, and Lua raises a memory error.
+- Only `base`, `string`, `table`, `math` and `utf8` open. Then `dofile`, `loadfile` and `load` are removed, so no file and no compiled code can load.
+- `require` finds only `<name>.lua` in the plugin's own folder. A name with `/`, `\` or `..` is an error.
+- A count hook, every 1000 instructions, stops a call past the limit with an error.
+- Each call into Lua is a protected call. Its error turns the plugin off with the message and its traceback, as `file:line`.
+
+## 4. The AAOS plugin
+
+This section gives the plugin that ships with the app. It is in `assets/plugins/aaos`. It uses `cmd car_service`, because AAOS takes the keys of a car's hardware through its car service. [INTENT.md](INTENT.md) section 7 lists what is still to check on an AAOS head unit.
+
+```lua
+-- Keys as the car's hardware sends them, through the car service.
+local function car_key(code)
+  return { shell = "cmd car_service inject-key " .. code }
+end
+
+local NUDGE = {
+  up = 280, down = 281, left = 282, right = 283,               -- SYSTEM_NAVIGATION_*
+  ["up-left"] = 268, ["down-left"] = 269,                      -- DPAD_UP_LEFT, ...
+  ["up-right"] = 270, ["down-right"] = 271,
+}
+
+local knob = ui.RotaryControl{
+  nudges = 8,
+  center = car_key(23),                                        -- DPAD_CENTER
+  rotate = {
+    cw  = { shell = "cmd car_service inject-rotary -c true" },
+    ccw = { shell = "cmd car_service inject-rotary -c false" },
+  },
+  nudge = function(dev, direction, pressed)
+    if pressed then dev.shell("cmd car_service inject-key " .. NUDGE[direction]) end
+  end,
+}
+
+local keys = ui.GridLayout{ rows = 1, cols = 3 }
+keys:at(0, 0, ui.IconButton{ icon = "layout-grid",  text = "Apps",   key = "ALL_APPS" })
+keys:at(0, 1, ui.IconButton{ icon = "search",       text = "Search", key = "SEARCH" })
+keys:at(0, 2, ui.IconButton{ icon = "chevron-left", text = "Back",   key = "BACK" })
+
+local ccp = ui.GridLayout{ rows = 2, cols = 1, title = "CCP KNOB" }
+ccp:at(0, 0, knob)
+ccp:at(1, 0, keys)
+
+local swhl = ui.GridLayout{ rows = 2, cols = 4, title = "SWHL" }
+local BUTTONS = {
+  { "phone",        "Call",  5 },   { "circle-check", "OK",    23 },
+  { "rewind",       "Seek",  88 },  { "fast-forward", "Track", 87 },
+  { "volume-2",     "Vol+",  24 },  { "volume-1",     "Vol-",  25 },
+  { "mic",          "Voice", 231 }, { "volume-x",     "Mute",  164 },
+}
+for i, b in ipairs(BUTTONS) do
+  local row, col = (i - 1) // 4, (i - 1) % 4
+  swhl:at(row, col, ui.IconButton{ icon = b[1], text = b[2], press = car_key(b[3]) })
+end
+
+panel.add(ccp)
+panel.add(swhl)
+```
+
+An example plugin, `docs/features/plugins/examples/vendor-bytes`, shows a vendor's steering wheel that writes bytes to a device file with `dev.shell("printf ... > /dev/...")`, as the reference web app does. It does not ship with the app.
+
+## 5. Tests
+
+This section lists how each part is tested.
+
+| Part | How |
+|---|---|
+| `Manifest` | Unit tests: each field, a missing id, a bad id, a newer `api`, `files` |
+| Tree and layout | Unit tests with no Lua and no ImGui: a grid in a grid, empty cells, rows of mixed heights, the area of each part |
+| `RotaryControl` geometry | Unit tests: the part at points on each ring and each sector, for 4 and 8 nudges, and on the borders |
+| `LuaPlugin` | Tests with scripts in strings: each component and each form of action, a wrong argument with its line, an unknown icon or key, `require` in the folder and out of it, each removed function, the memory limit, the instruction limit, an error in a function action |
+| `ExtensionPanel` | Drawn in a hidden window, as `MirrorView` is: a click on each part, a press and a release, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |
+| `PluginHost` | Tests with folders in a temporary folder: two folders, a replaced id, a broken plugin next to a good one, reload |
+| `MirrorUpdate` | Tests of the plugin messages: with and without a mirror, a touch in fractions to pixels, `RunShell` with the serial |
+| `MirrorService` | The fake `DeviceLink` records the shell commands: their order, and a stop while one runs |
+| The AAOS plugin | Loaded in a test: no error, and the tree has the expected parts |
+| A real device | By hand: key buttons on the test tablet (Back, Search, Vol+). The rotary and the car service: on the AAOS emulator. The checks go in [development.md](../../development.md) |

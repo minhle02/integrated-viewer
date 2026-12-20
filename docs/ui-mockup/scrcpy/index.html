@@ -267,9 +267,9 @@ until a ready device is chosen. The list of displays fills in when a device is c
 
 <!-- 7. Choosing a display while running -->
 <h2 class="case">7. Choosing another display while a mirror runs</h2>
-<p class="case">A pick stops the mirror and starts one on the new display. On the web, the browser draws the picture
-on its own canvas, over the app. So while a pop-up covers the picture, the picture hides and the area shows its
-background, as here. On desktop the pop-up covers the picture as usual. Both look the same once the pop-up closes.</p>
+<p class="case">A pick stops the mirror and starts one on the new display. The pop-up covers the picture, and the
+picture shows around it. On the web the browser draws the picture on its own canvas, over the app: the canvas gets a
+hole where the pop-up is, so both targets look the same.</p>
 <div class="window dark short">
   <div class="top">
     <div class="combo"><i data-lucide="smartphone"></i><span class="val">Pixel 8</span><span class="sub">38041FDJH00ABC</span><i class="chev" data-lucide="chevron-down"></i></div>
@@ -286,7 +286,7 @@ background, as here. On desktop the pop-up covers the picture as usual. Both loo
     <div class="item chosen"><i data-lucide="monitor"></i>HWC display 0<span class="sub">Display 4619827259835644672</span></div>
     <div class="item hover"><i data-lucide="monitor"></i>HWC display 1<span class="sub">Display 4619827259835644673</span></div>
   </div>
-  <div class="area"></div>
+  <div class="area"><div class="picture" data-device="portrait" style="height:300px"></div></div>
   <div class="status"><span><span class="dot"></span>Mirroring Pixel 8</span><span>1080×2400</span><span>H.264</span></div>
 </div>
 
@@ -323,8 +323,8 @@ server.</p>
   <li><b>Keyboard button</b> tooltip: "Keyboard input to the device: on" or "off". It is on at each start: the app does not keep it.</li>
   <li><b>No frame rate</b> in the status line: the device sends pictures only when the screen changes, so the number
     jumps between 0 and 60 and says little.</li>
-  <li><b>No extended controls</b> (rotary knob, steering wheel): they are not in this feature. They can come as a
-    side panel at the left of the picture, as in the reference web app.</li>
+  <li><b>No extended controls</b> (rotary knob, steering wheel) in this feature. The plugins feature adds them, in a
+    floating panel over the picture: see <code>docs/ui-mockup/plugins/index.html</code>.</li>
 </ul>
 
 <template id="android">

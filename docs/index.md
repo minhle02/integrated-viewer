@@ -73,6 +73,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Web](features/web/INTENT.md) | The browser build |
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
 | [Scrcpy viewer](features/scrcpy/INTENT.md) | A separate app that shows the screen of a device and controls it: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
+| [Plugins](features/plugins/INTENT.md) | Lua plugins that add controls next to the scrcpy picture, such as the AAOS rotary knob and steering wheel: ready components, drawing of their own, and keys, touches, text and shell commands to the device. Design only |
 
 ### Features on each target
 

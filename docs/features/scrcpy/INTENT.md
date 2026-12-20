@@ -82,7 +82,7 @@ This section lists what the scrcpy viewer does not do. Each item can come later.
 - Audio.
 - Recording the screen to a file.
 - Copying the clipboard between the computer and the device.
-- The extended controls of the reference web app, such as the rotary knob and the steering wheel buttons.
+- The extended controls of the reference web app, such as the rotary knob and the steering wheel buttons. The [plugins](../plugins/INTENT.md) feature adds them.
 - Gestures with more than one finger, such as a pinch to zoom.
 - More than one device at a time.
 - Other codecs: H.265 and AV1. Most devices have no hardware encoder for AV1.
