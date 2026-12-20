@@ -50,6 +50,25 @@ struct Key {
   uint32_t androidKeycode = 0U;
   uint32_t meta = 0U;
 };
+// From a plugin. Fingers are from 0 to 9; x and y are from 0 to 1 of the
+// picture. They need a mirror that runs, and do not need the keyboard on.
+struct PanelToggled {};
+struct PluginKey {
+  KeyAction action = KEY_ACTION_DOWN;
+  uint32_t code = 0U;
+};
+struct PluginTouch {
+  TouchAction action = TOUCH_ACTION_DOWN;
+  float x = 0.0F;
+  float y = 0.0F;
+  uint32_t finger = 0U;
+};
+struct PluginText {
+  std::string utf8;
+};
+struct PluginShell {
+  std::string command;
+};
 struct TextTyped {
   std::string utf8;
 };
@@ -68,6 +87,7 @@ struct FromMirror {
 using MirrorMsg =
     std::variant<DeviceChosen, DisplayChosen, StartPressed, StopPressed,
                  RetryPressed, KeyboardToggled, Pointer, Wheel, Key, TextTyped,
-                 NavPressed, DevicesChanged, FromMirror>;
+                 NavPressed, PanelToggled, PluginKey, PluginTouch, PluginText,
+                 PluginShell, DevicesChanged, FromMirror>;
 
 }  // namespace iv::scrcpy

@@ -568,6 +568,45 @@ TEST_CASE("MirrorService: a listing with no HWC display is an error") {
         "the device lists no displays");
 }
 
+TEST_CASE("MirrorService: shell commands run one after the other") {
+  FakeLink link;
+  FakeSink sink;
+  MirrorService service(link, &sink, {}, [] {}, TIMES);
+  service.shell("R1", "first");
+  service.shell("R1", "second");
+  service.shell("R1", "third");
+  // The second starts only when the first has ended.
+  const auto one = link.shell(0U);
+  REQUIRE(one != nullptr);
+  CHECK(link.commands() == std::vector<std::string>{"first"});
+  one->feed("done\n");
+  one->close();
+  const auto two = link.shell(1U);
+  REQUIRE(two != nullptr);
+  CHECK(link.commands() == std::vector<std::string>{"first", "second"});
+  two->close();
+  const auto three = link.shell(2U);
+  REQUIRE(three != nullptr);
+  three->close();
+  CHECK(link.commands() ==
+        std::vector<std::string>{"first", "second", "third"});
+}
+
+TEST_CASE("MirrorService: a stop while a shell command runs ends it") {
+  FakeLink link;
+  FakeSink sink;
+  auto service = std::make_unique<MirrorService>(
+      link, &sink, std::vector<std::byte>{}, [] {}, TIMES);
+  service->shell("R1", "running");
+  service->shell("R1", "queued");
+  const auto running = link.shell(0U);
+  REQUIRE(running != nullptr);
+  service.reset();  // joins its threads
+  CHECK(running->isCancelled());
+  // The queued command never ran.
+  CHECK(link.commands() == std::vector<std::string>{"running"});
+}
+
 TEST_CASE("MirrorService: the destructor ends a mirror that runs") {
   auto run = std::make_unique<Running>(800U, 1340U);
   REQUIRE(run->events->waitForEvent<Started>());

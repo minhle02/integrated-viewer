@@ -93,6 +93,16 @@ addToLibrary({
     return lengthBytesUTF8(text);
   },
 
+  // The clip-path of the video canvas, "" if it has none.
+  ivTestVideoClip__deps: ['$ivTestVideo', '$stringToUTF8', '$lengthBytesUTF8'],
+  ivTestVideoClip__proxy: 'sync',
+  ivTestVideoClip__sig: 'ipi',
+  ivTestVideoClip: (target, size) => {
+    const text = ivTestVideo.video?.style.clipPath ?? '';
+    stringToUTF8(text, target, size);
+    return lengthBytesUTF8(text);
+  },
+
   // The style of the video canvas, as "display left top width height size",
   // or "none" before it exists.
   ivTestVideoStyle__deps: ['$ivTestVideo', '$stringToUTF8', '$lengthBytesUTF8'],

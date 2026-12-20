@@ -72,12 +72,60 @@
       console.info('No devices: could not load host.js.', error);
     });
 
+    // A site may offer plugins with window.ivPlugins: a list of folder URLs.
+    // Each folder has a plugin.toml, which names its files as
+    // files = ["panel.lua"]: a web server cannot list a folder. They are
+    // fetched before the viewer starts, and written to /user-plugins in its file
+    // system. A folder that cannot be fetched is skipped, and logged.
+    const FILE_NAME = /^[A-Za-z0-9_.-]+$/;
+    const fileNames = (toml) => {
+      const list = /^\s*files\s*=\s*\[([^\]]*)\]/m.exec(toml);
+      if (!list) return [];
+      return [...list[1].matchAll(/"([^"]*)"|'([^']*)'/g)]
+          .map((match) => match[1] ?? match[2])
+          .filter((name) => FILE_NAME.test(name) && name !== '.' && name !== '..');
+    };
+    const fetchBytes = async (url) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(url + ': ' + response.status);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+    const loadUserPlugins = async () => {
+      const urls = Array.isArray(window.ivPlugins) ? window.ivPlugins : [];
+      const folders = [];
+      for (const url of urls) {
+        try {
+          const base = String(url).replace(/\/+$/, '');
+          const manifest = await fetchBytes(base + '/plugin.toml');
+          const files = {'plugin.toml': manifest};
+          for (const name of fileNames(new TextDecoder().decode(manifest))) {
+            files[name] = await fetchBytes(base + '/' + name);
+          }
+          folders.push(files);
+        } catch (error) {
+          console.warn('A plugin folder was skipped.', error);
+        }
+      }
+      if (!folders.length) return;
+      Module.preRun = [...(Module.preRun ?? []), () => {
+        FS.mkdir('/user-plugins');
+        folders.forEach((files, index) => {
+          const folder = '/user-plugins/p' + index;
+          FS.mkdir(folder);
+          for (const [name, bytes] of Object.entries(files)) {
+            FS.writeFile(folder + '/' + name, bytes);
+          }
+        });
+      }];
+    };
+
     // Without it, the viewer is empty at a display scale such as 1.15.
     ivFixCanvasScale(Module.canvas);
 
     isolate().then(async (ready) => {
       if (!ready) return;
       await loadHost();
+      await loadUserPlugins();
       const script = document.createElement('script');
       script.src = 'iv_scrcpy_web.js';
       script.onerror = () => say('Could not load iv_scrcpy_web.js.');

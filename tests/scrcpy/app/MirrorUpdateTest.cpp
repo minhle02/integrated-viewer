@@ -400,6 +400,82 @@ TEST_CASE(
   CHECK(state.chosen == "R1");
 }
 
+TEST_CASE("MirrorUpdate: the panel button switches the panel") {
+  MirrorState state = MirrorUpdate::apply(MirrorState{}, PanelToggled{}).state;
+  CHECK(state.panelOpen);
+  state = MirrorUpdate::apply(std::move(state), PanelToggled{}).state;
+  CHECK_FALSE(state.panelOpen);
+}
+
+TEST_CASE("MirrorUpdate: a plugin key goes to the device, keyboard off too") {
+  MirrorState state = runningState();
+  state.keyboardOn = false;
+  const Step step = MirrorUpdate::apply(state, PluginKey{KEY_ACTION_UP, 24U});
+  REQUIRE(step.out.size() == 1U);
+  const auto* const send = std::get_if<SendControl>(&step.out[0]);
+  REQUIRE(send != nullptr);
+  const auto* const key = std::get_if<InjectKeycode>(&send->message);
+  REQUIRE(key != nullptr);
+  CHECK(key->action == KEY_ACTION_UP);
+  CHECK(key->keycode == 24U);
+}
+
+TEST_CASE("MirrorUpdate: plugin messages are dropped with no mirror") {
+  const MirrorState idle = chosenState();
+  CHECK(MirrorUpdate::apply(idle, PluginKey{KEY_ACTION_DOWN, 4U}).out.empty());
+  CHECK(MirrorUpdate::apply(idle, PluginText{"a"}).out.empty());
+  CHECK(MirrorUpdate::apply(idle, PluginShell{"ls"}).out.empty());
+  CHECK(
+      MirrorUpdate::apply(idle, PluginTouch{TOUCH_ACTION_DOWN, 0.5F, 0.5F, 0U})
+          .out.empty());
+}
+
+TEST_CASE("MirrorUpdate: a plugin text goes to the device") {
+  const Step step = MirrorUpdate::apply(runningState(), PluginText{"hi"});
+  REQUIRE(step.out.size() == 1U);
+  const auto* const send = std::get_if<SendControl>(&step.out[0]);
+  REQUIRE(send != nullptr);
+  const auto* const text = std::get_if<InjectText>(&send->message);
+  REQUIRE(text != nullptr);
+  CHECK(text->utf8 == "hi");
+  CHECK(MirrorUpdate::apply(runningState(), PluginText{""}).out.empty());
+}
+
+TEST_CASE("MirrorUpdate: a plugin touch is in pixels of the video") {
+  // The video is 800 x 1600.
+  const Step step = MirrorUpdate::apply(
+      runningState(), PluginTouch{TOUCH_ACTION_DOWN, 0.25F, 0.5F, 3U});
+  REQUIRE(step.out.size() == 1U);
+  const Touch* const touch = touchOf(step.out[0]);
+  REQUIRE(touch != nullptr);
+  CHECK(touch->x == 200U);
+  CHECK(touch->y == 800U);
+  CHECK(touch->videoWidth == 800U);
+  CHECK(touch->videoHeight == 1600U);
+  CHECK(touch->pointerId == 3U);
+  // The mouse's finger is not touched by it.
+  CHECK(step.state.pressed == std::nullopt);
+}
+
+TEST_CASE("MirrorUpdate: a plugin touch at the far edge is the last pixel") {
+  const Step step = MirrorUpdate::apply(
+      runningState(), PluginTouch{TOUCH_ACTION_UP, 1.0F, 2.0F, 0U});
+  const Touch* const touch = touchOf(step.out.at(0U));
+  REQUIRE(touch != nullptr);
+  CHECK(touch->x == 799U);
+  CHECK(touch->y == 1599U);
+  CHECK(touch->action == TOUCH_ACTION_UP);
+}
+
+TEST_CASE("MirrorUpdate: a plugin shell goes to the mirror's device") {
+  const Step step =
+      MirrorUpdate::apply(runningState(), PluginShell{"printf a > /x"});
+  const auto* const shell = firstOf<RunShell>(step);
+  REQUIRE(shell != nullptr);
+  CHECK(shell->serial == "R1");
+  CHECK(shell->command == "printf a > /x");
+}
+
 TEST_CASE("MirrorUpdate: Retry asks the devices again") {
   const Step step = MirrorUpdate::apply(MirrorState{}, RetryPressed{});
   CHECK(firstOf<RetryDevices>(step) != nullptr);

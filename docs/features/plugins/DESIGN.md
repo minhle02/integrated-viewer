@@ -148,10 +148,12 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_plugin_core` | The component tree, its layout and the geometry of each part. `Action`. `PluginDevice`. `Manifest` and its parser. The tables of key names and icon names | `iv_base`, `iv_tomlplusplus` |
 | `iv_plugin_lua` | `LuaPlugin`: the state, the sandbox, the limits, the bindings that build the tree, the calls of functions | `iv_plugin_core`, `iv_lua` |
 | `iv_plugin_ui` | `ExtensionPanel`: draws the cards, takes input, runs actions, draws `Custom` areas | `iv_plugin_core`, `iv_plugin_lua`, `iv_ui_kit`, Dear ImGui |
-| `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them | `iv_plugin_core`, `iv_plugin_lua`, `iv_ports` |
+| `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them | `iv_plugin_core`, `iv_plugin_lua` (it reads folders with `std::filesystem`, so it has no `iv_ports`) |
 | `iv_scrcpy_app` | Adds `MirrorPluginDevice`, the plugin messages, `RunShell` | adds `iv_plugin_core` |
 | `iv_scrcpy_ui` | `MirrorView` takes an `Overlay`, and has the toolbar button | adds nothing: `Overlay` is its own interface |
 | `iv_scrcpy_mirror` | Adds the shell queue | none new |
+
+`iv_plugin_core` is built on every target, as `iv_scrcpy_app` needs it. The Lua, host and UI modules are built only with `IV_BUILD_UI`, because Lua is fetched only then. A plugin whose manifest does not parse is in the list with an error, named by its folder.
 
 No plugin module depends on a scrcpy module. A boundary test that must fail to compile checks it, as for logcat.
 
@@ -179,7 +181,7 @@ These are the only globals, with the safe parts of the base library and the libr
 
 | Call | Fields | Draws |
 |---|---|---|
-| `ui.IconButton{...}` | `icon`, `text`, and an action: `key`, `shell`, or `press` and `release` | A button as wide as its cell, and 56 high: the icon over the text, in capitals. A cell narrower than 48 is a load error |
+| `ui.IconButton{...}` | `icon`, `text`, and an action: `key`, `shell`, or `press` and `release` | A button as wide as its cell, and 56 high: the icon over the text, in capitals. A cell narrower than 48 is a load error: `panel.add` checks it at the width of the first card (268), and at draw time a button only shrinks. `key = "NAME"` sets `press`: down on press, up on release |
 | `ui.RotaryControl{...}` | `nudges` (4 or 8, default 8), `center`, `rotate`, `nudge`, `size` (default 160) | A round knob: a center button, a ring, and the nudge buttons around it. See 3.4 |
 | `ui.GridLayout{...}` | `rows`, `cols`, `title` (optional) | Cells of equal width. The height of a row is the height of its highest cell. `grid:at(row, col, component)` fills a cell, from 0. An empty cell is empty space |
 | `ui.Custom{...}` | `width`, `height`, `draw`, `release_all` (optional) | An area that `draw(ui, dev)` draws each frame |
@@ -217,9 +219,9 @@ A wrong argument is a Lua error, with the file and the line.
 | `ui.text(x, y, s, style)` | Text. `style.size`: `"small"`, `"normal"` or `"title"` |
 | `ui.icon(x, y, name, style)` | A Lucide icon |
 | `ui.hit(id, x, y, w, h)` | An area that takes the mouse. Returns `{ pressed, held, released, hovered }` for this frame |
-| `ui.mouse()` | The mouse position in the area, and the wheel steps of this frame |
+| `ui.mouse()` | Three values: the mouse position `x`, `y` in the area, and the wheel steps of this frame. A `center` function of a `RotaryControl` gets `(dev, pressed)` on press and on release |
 
-`style` is a table: `fill`, `stroke` (theme token names), `width`.
+`style` is a table: `fill`, `stroke` (theme token names, and the ten mark colors), `width`.
 
 ### 3.4 RotaryControl
 
@@ -283,6 +285,8 @@ class ExtensionPanel {
   // Draws the floating window, kept inside i_bounds (the picture's area).
   // i_enabled: a mirror runs. Not enabled: grey, and a held part is released.
   void draw(const Rect& i_bounds, bool i_enabled, const ui::Look& i_look);
+  void releaseAll();          // as if the mouse button went up
+  Rect windowRect() const;    // as drawn last
 };
 
 }  // namespace iv::plugin
@@ -302,7 +306,7 @@ class Overlay {
 }
 ```
 
-The app gives an adapter from `ExtensionPanel` to `Overlay`. Without an `Overlay`, the toolbar has no panel button.
+The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `apps/scrcpy-common`, which owns the `PluginHost`, the `MirrorPluginDevice` and the panel, and is shared by both scrcpy apps. `Overlay` has only `draw`. Without an `Overlay`, the toolbar has no panel button.
 
 **The floating window.**
 
@@ -327,7 +331,8 @@ The app gives an adapter from `ExtensionPanel` to `Overlay`. Without an `Overlay
 | `MirrorCmd` | Gets `RunShell{serial, command}` |
 | `MirrorUpdate` | A key, touch or text while a mirror runs: `SendControl`. A touch becomes pixels of the video size. With no mirror: dropped. `PluginShell` while a mirror runs: `RunShell` with the mirror's serial |
 | `Mirror` (api) | Gets `shell(serial, command)` |
-| `MirrorService` | A shell thread with a queue. It runs each command with `DeviceLink::run`, reads its output to the end, and logs it. `stop` of the service ends the thread after the command that runs |
+| `MirrorPluginDevice` (app) | Implements `PluginDevice` as messages. It maps the plugins' touch numbers (MOVE 1, UP 2) to Android's (UP 1, MOVE 2) by name. A touch is in pixels `min(size - 1, floor(fraction * size))` |
+| `MirrorService` | A shell thread with a queue. It runs each command with `DeviceLink::run`, reads its output to the end, and logs it. The destructor of the service drops the commands that wait, cancels the one that runs, and ends the thread. A command that runs longer than 30 s (`MirrorTimes::shellLimit`) is let go |
 | `MirrorView` | Draws the `Overlay` after the picture when `panelOpen`, with the area of the picture as its bounds. The picture keeps the whole area. A toolbar button (`panel-left`) after the keyboard button sends `PanelToggled` |
 | `WebScreen`, `BrowserVideo` | The video canvas gets holes for the ImGui windows over it, in place of hiding while a pop-up is open. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md) |
 | Web | One more thread: `PTHREAD_POOL_SIZE` stays 8 |
@@ -336,8 +341,8 @@ The app gives an adapter from `ExtensionPanel` to `Overlay`. Without an `Overlay
 
 | Target | Folders, in order |
 |---|---|
-| Desktop | `plugins` beside the program, then `plugins` in the settings folder (`SettingsFolder`) |
-| Web | `/plugins` in the page's data. Then `/user-plugins`: before `main`, the page fetches each folder that `window.ivPlugins` lists, as `<url>/plugin.toml` and the files that it names in `files`, and writes them there |
+| Desktop | `plugins` beside the program (the build copies `assets/plugins` there), then `plugins` in the settings folder (`SettingsFolder::root()`) |
+| Web | `/plugins` in the page's data (preloaded from `assets/plugins`). Then `/user-plugins`: before `main`, the page fetches each folder that `window.ivPlugins` lists, as `<url>/plugin.toml` and the files that it names in `files`, and writes them there |
 
 A web plugin from a host lists its files in `plugin.toml`, as `files = ["panel.lua", "keys.lua"]`, because a web server cannot list a folder.
 

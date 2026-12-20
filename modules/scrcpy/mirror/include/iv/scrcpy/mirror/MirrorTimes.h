@@ -15,6 +15,8 @@ struct MirrorTimes {
   std::chrono::milliseconds controlWrite{1000};
   // How long the app waits for the text that a server that has ended wrote.
   std::chrono::milliseconds logGrace{300};
+  // How long a shell command of a plugin may run.
+  std::chrono::milliseconds shellLimit{30000};
 };
 
 }  // namespace iv::scrcpy

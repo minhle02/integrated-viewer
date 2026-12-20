@@ -525,16 +525,61 @@ This section lists the checks for the scrcpy viewer in a browser. Under Node, a 
 | 8 | Type Korean text with an input method | The device receives the characters | |
 | 9 | Press Cmd+W (Ctrl+W) and Cmd+R (Ctrl+R) with the picture in focus | The browser keeps these keys. The device does not receive them | |
 | 10 | Rotate the device from portrait to landscape, then back | The picture changes shape at once and fills the area. No black bar shows inside the picture. The touch lands on the right place | |
-| 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. The picture still shows and moves around the list. When the list closes, the whole picture shows at once | |
+| 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. The picture still shows around the list: it is cut where the list is, and does not go. When the list closes, the whole picture shows at once | |
 | 12 | Open and close the list of devices while a mirror runs | The same as 11 | |
 | 13 | Press **Stop** | The mirror ends. The picture goes. The area shows the banner **The mirror stopped.** | |
 | 14 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
 | 15 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The picture goes | |
 | 16 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The area says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
 | 17 | Open the page in a browser with no `VideoDecoder` | Press **Start**: the mirror ends at once with **the video decoder is missing** | |
-| 18 | With a mirror running, open the console and run `document.getElementById('iv-video').style.display` | `block` while the picture shows, and `none` while a list is open or after **Stop** | |
+| 18 | With a mirror running, open the console and run `document.getElementById('iv-video').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video').style.clipPath` starts with `path(` | |
 | 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once with **test** in the banner. Reload the page to undo it | |
 | 20 | Leave a mirror running 10 minutes on a screen that changes | The picture stays smooth. The tab's memory, in the browser's task manager, does not grow | |
+
+### Plugins on the desktop
+
+The automatic tests cover the Lua sandbox, the layout, the panel in a hidden window, the messages to the device, and the AAOS plugin's parts. They do not cover a real device or a real mouse. These checks need the desktop app of the scrcpy viewer and a device with USB debugging on. A tablet is enough for the first three groups. The checks of the car service, rows 13 and 14, need an AAOS emulator or head unit. Use a release build, as for the [scrcpy viewer](#scrcpy-viewer).
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start the app before a mirror runs | The toolbar has a **Plugins** button (panel-left) after the keyboard button. The panel is closed | |
+| 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins** and **Reload**. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys) | |
+| 3 | Press **Plugins** again | The window closes, and the picture is not changed. Open it again | |
+| 4 | Drag the title bar over the picture, then past each edge of the area | The window follows the mouse, and stays inside the area. No touch goes to the device | |
+| 5 | Drag the bottom right corner to make it small, then large | It is not smaller than 240 x 160, and not larger than the area. The cards scroll when they do not fit | |
+| 6 | Make the app window smaller while the panel is at the right edge | The panel moves back inside the area | |
+| 7 | Click an empty place in the panel, between two cards | Nothing goes to the device. The picture does not get a touch | |
+| 8 | Click **Back** (a key button) on a tablet | The device goes back, as the toolbar's **Back** does | |
+| 9 | Click **Search** and **Vol+** on a tablet | The device opens its search, and the volume goes up. Hold **Vol+**: the volume goes up each repeat, and the key goes up when the mouse does | |
+| 10 | Press the mouse on **Vol+**, move away from the button, and release | The key goes up at the release. The volume does not go on | |
+| 11 | Press the mouse on **Vol+**, then press **Stop** | The key goes up. The device does not get a stuck key | |
+| 12 | Press the mouse on **Vol+**, then switch to another window with the keyboard | The key goes up when the app loses the focus | |
+| 13 | On an AAOS emulator: click the middle of the knob, the ring on each half, and each nudge | The center sends DPAD_CENTER. The ring turns the rotary one step, right for clockwise. A nudge moves the focus in its direction. `adb logcat` shows the `cmd car_service` calls | |
+| 14 | On an AAOS emulator: click **Call**, **Mute** and **Voice** | The car service gets each key. `adb logcat` shows no error from the shell | |
+| 15 | Click the picture, then type text | The text goes to the device, and the panel does not take the keyboard focus after a click on a part | |
+| 16 | Press **Reload** in the title bar | The cards load again. No key stays held | |
+| 17 | Put a folder `plugins/broken` beside the program, with `plugin.toml` (`id = "broken"`, `name = "Broken"`, `api = 1`) and a `panel.lua` with the text `panel.add(`. Start the app, and open the panel | The card **Broken** shows the error, with the file and the line. The AAOS card still works | |
+| 18 | Fix `panel.lua` to `panel.add(ui.IconButton{ icon = "mic", text = "Mic" })`, then press **Reload** | The card **Broken** now shows a button. The app was not restarted | |
+| 19 | Put a plugin with `while true do end` in `panel.lua` | The card shows an error about the instruction limit. The app stays alive | |
+| 20 | Make `plugins/aaos` in the settings folder (macOS: `~/Library/Application Support/IntegratedViewer/IntegratedViewer/plugins/aaos`), with the id `aaos` and another name | After **Reload**, the card has the other name: a plugin of the settings folder replaces the one beside the program | |
+| 21 | Stop the mirror with the panel open | The cards turn grey and take no input | |
+
+### Plugins on the web
+
+These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scrcpy-web-viewer). Serve a folder of plugins with the host, and list it in `host.js` as `window.ivPlugins = ['/my-plugin']`. The folder has a `plugin.toml` with `files = ["panel.lua"]`.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start a mirror, then press **Plugins** | The window opens over the picture, with the card **AAOS controls**. The picture is visible around the window, and the window is not hidden by it | |
+| 2 | Drag the window over the picture | The picture is cut where the window is, with no gap between them, and it follows the window with no lag | |
+| 3 | Open the display list in the toolbar while the panel is open and over it | Both windows show over the picture. The picture does not show through either of them | |
+| 4 | Close the panel | The whole picture shows at once | |
+| 5 | In the console run `document.getElementById('iv-video').style.clipPath` with the panel open | It starts with `path(`. After the panel closes, it is empty | |
+| 6 | Click **Back** and **Vol+** on a tablet | The same as on the desktop | |
+| 7 | Press the mouse on **Vol+**, then leave the tab with Ctrl+Tab | The key goes up when the tab loses the focus | |
+| 8 | Open the page with `window.ivPlugins` set to the folder of a plugin, with one card | The panel has the card of the aaos plugin and the card of that plugin | |
+| 9 | Set `window.ivPlugins` to a URL that gives 404 | The page loads. The console says that the folder was skipped. The AAOS card shows | |
+| 10 | Press **Reload** in the title bar | The cards load again from the page's data. A plugin that was changed on the server is not fetched again until the page is loaded again | |
 
 ### VSCode
 

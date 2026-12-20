@@ -144,7 +144,9 @@ iv_add_test(iv_scrcpy_core_tests
   DEPS iv_scrcpy_core)
 
 iv_add_test(iv_scrcpy_app_tests
-  SOURCES scrcpy/app/MirrorUpdateTest.cpp
+  SOURCES
+    scrcpy/app/MirrorPluginDeviceTest.cpp
+    scrcpy/app/MirrorUpdateTest.cpp
   DEPS iv_scrcpy_app)
 
 iv_add_test(iv_scrcpy_mirror_tests
@@ -343,6 +345,37 @@ target_include_directories(iv_logcat_app_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(IV_BUILD_UI)
+  iv_add_test(iv_plugin_core_tests
+    SOURCES
+      plugin/core/LayoutTest.cpp
+      plugin/core/ManifestTest.cpp
+      plugin/core/RotaryGeometryTest.cpp
+      plugin/core/TablesTest.cpp
+    DEPS iv_plugin_core)
+
+  iv_add_test(iv_plugin_lua_tests
+    SOURCES plugin/lua/LuaPluginTest.cpp
+    DEPS iv_plugin_lua iv_plugin_core)
+  target_include_directories(iv_plugin_lua_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+
+  iv_add_test(iv_plugin_host_tests
+    SOURCES plugin/host/AaosPluginTest.cpp plugin/host/PluginHostTest.cpp
+    DEPS iv_plugin_host iv_plugin_lua iv_plugin_core)
+  target_include_directories(iv_plugin_host_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+  target_compile_definitions(iv_plugin_host_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
+  iv_add_test(iv_plugin_ui_tests
+    SOURCES plugin/ui/ExtensionPanelTest.cpp
+    DEPS iv_plugin_ui iv_plugin_host iv_plugin_lua iv_plugin_core iv_platform
+         iv_ui_kit iv_imgui)
+  target_include_directories(iv_plugin_ui_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+  target_compile_definitions(iv_plugin_ui_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
   iv_add_test(iv_scrcpy_ui_tests
     SOURCES
       scrcpy/ui/KeyMapTest.cpp

@@ -21,10 +21,15 @@ struct ListDisplays {
   std::string serial;
   uint64_t ticket = 0U;
 };
+// A shell command on a device, apart from the mirror.
+struct RunShell {
+  std::string serial;
+  std::string command;
+};
 // Try again to reach the devices.
 struct RetryDevices {};
 
 using MirrorCmd = std::variant<StartMirror, StopMirror, SendControl,
-                               ListDisplays, RetryDevices>;
+                               ListDisplays, RunShell, RetryDevices>;
 
 }  // namespace iv::scrcpy

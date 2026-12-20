@@ -5,6 +5,7 @@
 #include <expected>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "iv/base/Error.h"
@@ -12,6 +13,14 @@
 #include "iv/ports/VideoSink.h"
 
 namespace iv::platform {
+
+// A window of the page that is over the video, in Dear ImGui's units.
+struct VideoHole {
+  float x = 0.0F;
+  float y = 0.0F;
+  float width = 0.0F;
+  float height = 0.0F;
+};
 
 // Decodes with the browser's VideoDecoder and draws on a canvas over the page.
 // Web only.
@@ -37,9 +46,12 @@ class BrowserVideo final : public ports::VideoSink {
 
   // Puts the canvas at a rectangle in Dear ImGui's units. i_displayWidth and
   // i_displayHeight are the size of Dear ImGui's display, which the page's
-  // canvas fills. Any thread, but the UI thread calls it.
+  // canvas fills. The canvas is cut where the holes are, so that what is
+  // under them shows: they may overlap, and may reach past the canvas. Any
+  // thread, but the UI thread calls it.
   void place(float i_x, float i_y, float i_width, float i_height,
-             float i_displayWidth, float i_displayHeight);
+             float i_displayWidth, float i_displayHeight,
+             std::span<const VideoHole> i_holes = {});
   void hide();
 
   // Called by BrowserVideo.js, on the main thread, when the decoder fails.

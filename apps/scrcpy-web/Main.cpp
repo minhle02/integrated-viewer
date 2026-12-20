@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "BundledFonts.h"
+#include "PanelOverlay.h"
 #include "WebScreen.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
@@ -111,6 +112,7 @@ class WebApp {
                                                   : ui::THEME_MODE_LIGHT;
       ui::Theme::apply(m_look.mode);
       m_view.draw(m_runtime.state(), m_look, m_runtime.dispatcher());
+      m_screen.afterFrame();
     };
     m_window->frame(draw);  // never false: a page is not closed from within
   }
@@ -133,7 +135,9 @@ class WebApp {
         m_source(m_mirror, *m_devices, m_window->waker()),
         m_runtime(MirrorState{}, m_effects, {m_source}, m_window->waker()),
         m_screen(m_video.get()),
-        m_view(m_screen) {
+        // The plugins of the app, then those that the page fetched before main.
+        m_overlay({"/plugins", "/user-plugins"}, m_runtime.dispatcher()),
+        m_view(m_screen, &m_overlay) {
     m_look.fonts = i_fonts;
     if (m_video == nullptr) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
@@ -159,6 +163,7 @@ class WebApp {
   MirrorSource m_source;
   Runtime m_runtime;
   WebScreen m_screen;
+  PanelOverlay m_overlay;
   MirrorView m_view;
   ui::Look m_look;
 };

@@ -21,6 +21,9 @@ void MirrorEffects::run(const MirrorCmd& i_cmd,
           [this](const ListDisplays& i_list) {
             m_mirror.listDisplays(i_list.serial, i_list.ticket);
           },
+          [this](const RunShell& i_shell) {
+            m_mirror.shell(i_shell.serial, i_shell.command);
+          },
           [this](const RetryDevices&) { m_devices.retry(); },
       },
       i_cmd);

@@ -18,7 +18,8 @@ void ivWebVideoReset(const void* i_owner);
 void ivWebVideoForget(const void* i_owner);
 // From any thread.
 void ivWebVideoPlace(double i_x, double i_y, double i_width, double i_height,
-                     double i_displayWidth, double i_displayHeight);
+                     double i_displayWidth, double i_displayHeight,
+                     const void* i_holes, int32_t i_count);
 void ivWebVideoHide();
 
 // Called by BrowserVideo.js, on the main thread.
@@ -78,8 +79,11 @@ void BrowserVideo::reset() {
 
 void BrowserVideo::place(const float i_x, const float i_y, const float i_width,
                          const float i_height, const float i_displayWidth,
-                         const float i_displayHeight) {
-  ivWebVideoPlace(i_x, i_y, i_width, i_height, i_displayWidth, i_displayHeight);
+                         const float i_displayHeight,
+                         const std::span<const VideoHole> i_holes) {
+  // The call waits for the main thread, so the holes outlive it.
+  ivWebVideoPlace(i_x, i_y, i_width, i_height, i_displayWidth, i_displayHeight,
+                  i_holes.data(), static_cast<int32_t>(i_holes.size()));
 }
 
 void BrowserVideo::hide() { ivWebVideoHide(); }

@@ -21,15 +21,20 @@ enum KeyAction : uint8_t {
   KEY_ACTION_MAX,
 };
 
+// The pointer id of the generic finger, which the mouse uses (-2 as signed).
+constexpr uint64_t POINTER_ID_GENERIC_FINGER = ~uint64_t{1};
+
 // A finger on the screen. The point is in pixels of a video of the given size,
-// which the server needs to place it. Always the generic finger, never a mouse,
-// with the pressure of a press (1, and 0 for UP) and no buttons.
+// which the server needs to place it. Never a mouse button, with the pressure
+// of a press (1, and 0 for UP) and no buttons. The pointer id tells the
+// fingers apart: the mouse uses the generic finger, a plugin uses 0 and up.
 struct Touch {
   TouchAction action = TOUCH_ACTION_DOWN;
   uint32_t x = 0U;
   uint32_t y = 0U;
   uint32_t videoWidth = 0U;
   uint32_t videoHeight = 0U;
+  uint64_t pointerId = POINTER_ID_GENERIC_FINGER;
 };
 
 // The wheel at a point. dx and dy are from -16 to 16, as scrcpy has them.

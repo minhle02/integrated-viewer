@@ -15,6 +15,7 @@ void ivTestAddVideo();
 void ivTestRemoveVideo();
 int32_t ivTestVideoLog(char* o_target, int32_t i_size);
 int32_t ivTestVideoStyle(char* o_target, int32_t i_size);
+int32_t ivTestVideoClip(char* o_target, int32_t i_size);
 }
 
 namespace iv::platform {
@@ -168,6 +169,59 @@ TEST_CASE("BrowserVideo puts the canvas over the page's canvas") {
 
   CHECK(textOf(ivTestVideoStyle) ==
         "iv-video none fixed none 210px 120px 400px 200px 0x0");
+}
+
+// The page's canvas is 2 pixels per unit, so the video at (100, 50) of 200 x
+// 100 units is 400 x 200 pixels, and a hole is as far from its corner as it is
+// from the video's, doubled.
+TEST_CASE("BrowserVideo has no clip-path without a hole") {
+  const Fake fake;
+  BrowserVideo video;
+  video.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F);
+  CHECK(textOf(ivTestVideoClip).empty());
+}
+
+TEST_CASE("BrowserVideo cuts a hole out of the canvas") {
+  const Fake fake;
+  BrowserVideo video;
+  const std::array<VideoHole, 1> holes{{{150.0F, 70.0F, 20.0F, 10.0F}}};
+  video.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F, holes);
+  // The hole is at (100, 40) of 40 x 20 pixels, in a canvas of 400 x 200. What
+  // is left is above it, below it, left of it, and right of it.
+  CHECK(textOf(ivTestVideoClip) ==
+        "path('M0 0h400v40h-400Z"
+        "M0 60h400v140h-400Z"
+        "M0 40h100v20h-100Z"
+        "M140 40h260v20h-260Z')");
+}
+
+TEST_CASE("BrowserVideo keeps holes that overlap from showing the video") {
+  const Fake fake;
+  BrowserVideo video;
+  // Two holes with a part in common, and one past the video's edge.
+  const std::array<VideoHole, 3> holes{{{100.0F, 50.0F, 100.0F, 100.0F},
+                                        {150.0F, 50.0F, 150.0F, 100.0F},
+                                        {290.0F, 140.0F, 50.0F, 50.0F}}};
+  video.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F, holes);
+  // The first two cover the video, so nothing of it shows.
+  CHECK(textOf(ivTestVideoClip) == "inset(100%)");
+}
+
+TEST_CASE("BrowserVideo ignores a hole that does not touch the canvas") {
+  const Fake fake;
+  BrowserVideo video;
+  const std::array<VideoHole, 1> holes{{{0.0F, 0.0F, 50.0F, 20.0F}}};
+  video.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F, holes);
+  CHECK(textOf(ivTestVideoClip).empty());
+}
+
+TEST_CASE("BrowserVideo takes a hole away at the next place") {
+  const Fake fake;
+  BrowserVideo video;
+  const std::array<VideoHole, 1> holes{{{150.0F, 70.0F, 20.0F, 10.0F}}};
+  video.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F, holes);
+  video.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F);
+  CHECK(textOf(ivTestVideoClip).empty());
 }
 
 }  // namespace

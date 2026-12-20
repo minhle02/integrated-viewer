@@ -1,0 +1,627 @@
+// The extension panel drawn by Dear ImGui without a window, with the fonts of
+// the desktop app, over a full-window "picture" that takes the mouse as the
+// mirror's screen does, and given mouse events.
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "PluginTestSupport.h"
+#include "iv/platform/MappedFile.h"
+#include "iv/plugin/core/Layout.h"
+#include "iv/plugin/ui/ExtensionPanel.h"
+#include "iv/plugin/ui/PanelMetrics.h"
+#include "iv/ui/Fonts.h"
+#include "iv/ui/Theme.h"
+
+namespace iv::plugin {
+namespace {
+
+using Catch::Approx;
+
+constexpr float WIDTH = 1000.0F;
+constexpr float HEIGHT = 700.0F;
+// The area of the picture: below a bar of 40.
+constexpr Rect BOUNDS{0.0F, 40.0F, WIDTH, HEIGHT - 40.0F};
+
+class FontFiles {
+ public:
+  FontFiles() {
+    const std::filesystem::path folder =
+        std::filesystem::path(IV_ASSET_DIR) / "fonts";
+    for (const char* const name : {"Inter-Regular.ttf", "Inter-SemiBold.ttf",
+                                   "JetBrainsMono-Regular.ttf",
+                                   "JetBrainsMono-Bold.ttf", "lucide.ttf"}) {
+      auto file = platform::MappedFile::open(folder / name);
+      REQUIRE(file.has_value());
+      m_files.push_back(std::move(*file));
+    }
+  }
+
+  ui::FontData data() const {
+    return {m_files[0]->bytes(),
+            m_files[1]->bytes(),
+            m_files[2]->bytes(),
+            m_files[3]->bytes(),
+            m_files[4]->bytes(),
+            {},
+            {}};
+  }
+
+ private:
+  std::vector<std::unique_ptr<platform::MappedFile>> m_files;
+};
+
+// The plugins of a test: id and script. The manifest is made for each.
+using Scripts = std::vector<std::pair<std::string, std::string>>;
+
+const char* const KEYS_AND_KNOB = R"(
+  panel.add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
+  panel.add(ui.IconButton{ icon = "search", text = "Go", shell = "echo go" })
+  panel.add(ui.RotaryControl{
+    nudges = 8, size = 160,
+    center = { key = "DPAD_CENTER" },
+    rotate = { cw = { shell = "cw" }, ccw = { shell = "ccw" } },
+    nudge = function(dev, direction, pressed)
+      dev.shell(direction .. " " .. tostring(pressed))
+    end })
+)";
+
+class Harness {
+ public:
+  explicit Harness(const Scripts& i_scripts) {
+    for (const auto& [id, script] : i_scripts) {
+      m_folder.write(
+          id + "/plugin.toml",
+          "id = \"" + id + "\"\nname = \"Plugin " + id + "\"\napi = 1\n");
+      m_folder.write(id + "/panel.lua", script);
+    }
+    m_host = std::make_unique<PluginHost>(
+        std::vector<std::filesystem::path>{m_folder.path()});
+    m_panel = std::make_unique<ExtensionPanel>(*m_host, device);
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.BackendFlags = ImGuiBackendFlags_RendererHasTextures;
+    io.DisplaySize = ImVec2(WIDTH, HEIGHT);
+    const auto fonts = ui::Fonts::load(m_fontFiles.data());
+    REQUIRE(fonts.has_value());
+    m_look.fonts = *fonts;
+    frames(3U);
+  }
+  Harness(const Harness&) = delete;
+  Harness& operator=(const Harness&) = delete;
+  ~Harness() {
+    m_panel.reset();
+    ImGui::DestroyContext();
+  }
+
+  void frames(const uint32_t i_count) {
+    for (uint32_t i = 0U; i < i_count; ++i) {
+      ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
+      ImGui::NewFrame();
+      ui::Theme::apply(m_look.mode);
+      drawPicture();
+      m_panel->draw(BOUNDS, enabled, m_look);
+      ImGui::EndFrame();
+    }
+  }
+
+  void move(const float i_x, const float i_y) {
+    ImGui::GetIO().AddMousePosEvent(i_x, i_y);
+    frames(2U);
+  }
+  void down(const float i_x, const float i_y) {
+    move(i_x, i_y);
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frames(2U);
+  }
+  void up() {
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frames(2U);
+  }
+  void click(const float i_x, const float i_y) {
+    down(i_x, i_y);
+    up();
+  }
+
+  // The place of a component of the card of the plugin that has the index, in
+  // the window as it is now. It is the same sum that the panel does.
+  Rect rectOf(const size_t i_plugin, const size_t i_item) const {
+    const Rect window = m_panel->windowRect();
+    const LuaPlugin& plugin = *m_host->plugins()[i_plugin];
+    float top = window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING;
+    if (!enabled) {
+      top += PANEL_HINT_HEIGHT + PANEL_BODY_PADDING;
+    }
+    for (size_t before = 0U; before < i_plugin; ++before) {
+      top +=
+          cardHeight(*m_host->plugins()[before], window.width) + PANEL_CARD_GAP;
+    }
+    const float inner = window.width - 2.0F * PANEL_BODY_PADDING -
+                        2.0F * (1.0F + PANEL_CARD_PADDING);
+    const Point origin{
+        window.x + PANEL_BODY_PADDING + 1.0F + PANEL_CARD_PADDING,
+        top + 1.0F + PANEL_CARD_PADDING + PANEL_CARD_TITLE_HEIGHT +
+            PANEL_CARD_PADDING};
+    return Layout::arrange(plugin.root(), origin, inner).items.at(i_item).rect;
+  }
+
+  static float cardHeight(const LuaPlugin& i_plugin, const float i_width) {
+    const float inner = i_width - 2.0F * PANEL_BODY_PADDING -
+                        2.0F * (1.0F + PANEL_CARD_PADDING);
+    return 2.0F + 2.0F * PANEL_CARD_PADDING + PANEL_CARD_TITLE_HEIGHT +
+           Layout::arrange(i_plugin.root(), {}, inner).height;
+  }
+
+  Point centerOf(const size_t i_plugin, const size_t i_item) const {
+    const Rect rect = rectOf(i_plugin, i_item);
+    return {rect.x + rect.width / 2.0F, rect.y + rect.height / 2.0F};
+  }
+
+  void clickItem(const size_t i_plugin, const size_t i_item) {
+    const Point at = centerOf(i_plugin, i_item);
+    click(at.x, at.y);
+  }
+
+  LuaPlugin& plugin(const size_t i_index) {
+    return *m_host->plugins()[i_index];
+  }
+  PluginHost& host() { return *m_host; }
+  ExtensionPanel& panel() { return *m_panel; }
+  const ui::Look& look() const { return m_look; }
+
+  RecordingDevice device;
+  bool enabled = true;
+  // What the picture under the panel got.
+  uint32_t pictureActivated = 0U;
+  bool pictureFocused = false;
+  bool pictureHovered = false;
+
+ private:
+  // As the mirror's screen: one item over the whole area, that is focused by a
+  // click.
+  void drawPicture() {
+    ImGui::SetNextWindowPos(ImVec2(0.0F, 0.0F));
+    ImGui::SetNextWindowSize(ImVec2(WIDTH, HEIGHT));
+    const auto flags = static_cast<ImGuiWindowFlags>(
+        static_cast<uint32_t>(ImGuiWindowFlags_NoDecoration) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoMove) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoSavedSettings) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoBringToFrontOnFocus));
+    ImGui::Begin("picture", nullptr, flags);
+    ImGui::InvisibleButton("screen", ImVec2(WIDTH, HEIGHT));
+    if (ImGui::IsItemActivated()) {
+      ++pictureActivated;
+    }
+    pictureFocused = ImGui::IsItemFocused();
+    pictureHovered = ImGui::IsItemHovered();
+    ImGui::End();
+  }
+
+  TempFolder m_folder;
+  FontFiles m_fontFiles;
+  ui::Look m_look;
+  std::unique_ptr<PluginHost> m_host;
+  std::unique_ptr<ExtensionPanel> m_panel;
+};
+
+bool has(const std::vector<std::string>& i_calls, const std::string& i_call) {
+  return std::ranges::find(i_calls, i_call) != i_calls.end();
+}
+
+}  // namespace
+
+TEST_CASE("ExtensionPanel: the window opens at the top left of the area") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect window = harness.panel().windowRect();
+  CHECK(window.x == Approx(PANEL_EDGE));
+  CHECK(window.y == Approx(BOUNDS.y + PANEL_EDGE));
+  CHECK(window.width == Approx(PANEL_WIDTH));
+  // The cards are shorter than the area: the window is as high as they are.
+  CHECK(window.height ==
+        Approx(PANEL_TITLE_HEIGHT + 2.0F * PANEL_BODY_PADDING +
+               Harness::cardHeight(harness.plugin(0), PANEL_WIDTH)));
+}
+
+TEST_CASE(
+    "ExtensionPanel: cards taller than the area make a window as high as it") {
+  std::string script;
+  for (uint32_t index = 0U; index < 8U; ++index) {
+    script += "panel.add(ui.RotaryControl{ size = 160 })\n";
+  }
+  Harness harness({{"a", script}});
+  const Rect window = harness.panel().windowRect();
+  CHECK(window.height == Approx(BOUNDS.height - 2.0F * PANEL_EDGE));
+}
+
+TEST_CASE("ExtensionPanel: a key button presses on down and releases on up") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 1U);  // Vol+
+  harness.down(at.x, at.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"key down 24"});
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+}
+
+TEST_CASE(
+    "ExtensionPanel: a button is held while the mouse is down, anywhere") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 1U);
+  harness.down(at.x, at.y);
+  // The mouse goes off the button and off the window: still held.
+  harness.move(900.0F, 600.0F);
+  CHECK(harness.device.calls.size() == 1U);
+  harness.up();
+  CHECK(harness.device.calls.back() == "key up 24");
+}
+
+TEST_CASE("ExtensionPanel: a shell button runs its command on press only") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 2U);
+  harness.down(at.x, at.y);
+  harness.up();
+  CHECK(harness.device.calls == std::vector<std::string>{"shell echo go"});
+}
+
+TEST_CASE(
+    "ExtensionPanel: the center of the knob presses and releases its key") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 3U);
+  harness.down(at.x, at.y);
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 23", "key up 23"});
+}
+
+TEST_CASE(
+    "ExtensionPanel: a click on the left half of the ring turns it back") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 3U);
+  harness.click(at.x - 0.45F * 80.0F, at.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell ccw"});
+  harness.device.calls.clear();
+  harness.click(at.x + 0.45F * 80.0F, at.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell cw"});
+}
+
+TEST_CASE("ExtensionPanel: the wheel over the knob turns the ring") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 3U);
+  harness.move(at.x + 20.0F, at.y - 20.0F);
+  ImGui::GetIO().AddMouseWheelEvent(0.0F, -1.0F);  // down: clockwise
+  harness.frames(2U);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell cw"});
+  harness.device.calls.clear();
+  ImGui::GetIO().AddMouseWheelEvent(0.0F, 2.0F);  // up, two notches
+  harness.frames(2U);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell ccw", "shell ccw"});
+}
+
+TEST_CASE("ExtensionPanel: a nudge calls its function on press and release") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 3U);
+  harness.down(at.x + 70.0F, at.y);  // the right nudge
+  CHECK(harness.device.calls == std::vector<std::string>{"shell right true"});
+  harness.up();
+  CHECK(harness.device.calls.back() == "shell right false");
+  harness.device.calls.clear();
+  harness.down(at.x - 50.0F, at.y - 50.0F);  // up and left
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell up-left true", "shell up-left false"});
+}
+
+TEST_CASE(
+    "ExtensionPanel: a press on the panel is not a touch on the picture") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  // First the picture takes a click, and the focus.
+  harness.click(800.0F, 400.0F);
+  CHECK(harness.pictureActivated == 1U);
+  CHECK(harness.pictureFocused);
+  const uint32_t before = harness.pictureActivated;
+  // Then parts, the title bar and a gap of the card are pressed.
+  harness.clickItem(0U, 1U);
+  const Rect window = harness.panel().windowRect();
+  harness.click(window.x + 100.0F, window.y + 10.0F);
+  harness.click(window.x + 12.0F, window.y + 200.0F);
+  CHECK(harness.pictureActivated == before);
+  // None of it took the focus from the picture.
+  CHECK(harness.pictureFocused);
+  // The picture still works around the panel.
+  harness.click(800.0F, 400.0F);
+  CHECK(harness.pictureActivated == before + 1U);
+}
+
+TEST_CASE("ExtensionPanel: a part is let go when the panel is not enabled") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 1U);
+  harness.down(at.x, at.y);
+  harness.enabled = false;
+  harness.frames(2U);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+  harness.up();
+  CHECK(harness.device.calls.size() == 2U);
+}
+
+TEST_CASE("ExtensionPanel: a part is let go when the window loses the focus") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 1U);
+  harness.down(at.x, at.y);
+  ImGui::GetIO().AddFocusEvent(false);
+  harness.frames(2U);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+}
+
+TEST_CASE("ExtensionPanel: a disabled panel takes the press and does nothing") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  harness.enabled = false;
+  harness.frames(2U);
+  harness.click(800.0F, 400.0F);
+  const uint32_t before = harness.pictureActivated;
+  harness.clickItem(0U, 1U);
+  harness.clickItem(0U, 3U);
+  CHECK(harness.device.calls.empty());
+  CHECK(harness.pictureActivated == before);
+}
+
+TEST_CASE(
+    "ExtensionPanel: Reload lets go of a part and reads the plugins again") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const uint64_t first = harness.host().generation();
+  const Point at = harness.centerOf(0U, 1U);
+  harness.down(at.x, at.y);
+  // The mouse moves to Reload, with the button still down: held until up.
+  const Rect window = harness.panel().windowRect();
+  harness.move(window.x + window.width - 30.0F, window.y + 15.0F);
+  CHECK(harness.host().generation() == first);
+  harness.up();
+  CHECK(harness.host().generation() == first);
+  harness.click(window.x + window.width - 30.0F, window.y + 15.0F);
+  CHECK(harness.host().generation() != first);
+  // The card is still there and works.
+  harness.device.calls.clear();
+  harness.clickItem(0U, 1U);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+}
+
+TEST_CASE("ExtensionPanel: a plugin that changes under a held part ends it") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 1U);
+  harness.down(at.x, at.y);
+  harness.host().reload();
+  harness.frames(2U);
+  // Only the key goes up: the plugin it came from is gone.
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+}
+
+TEST_CASE(
+    "ExtensionPanel: a plugin that fails while a part is held still lets its "
+    "key go") {
+  Harness harness({{"a", R"(
+    panel.add(ui.IconButton{ icon = "mic", text = "A", key = "A",
+      release = function(dev) error("late") end })
+    panel.add(ui.IconButton{ icon = "mic", text = "B", press = function(dev)
+      error("broken") end })
+  )"}});
+  const Point at = harness.centerOf(0U, 1U);
+  harness.down(at.x, at.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"key down 29"});
+  // The release function fails, and the key still goes up first.
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 29", "key up 29"});
+  CHECK(harness.plugin(0U).error().has_value());
+}
+
+TEST_CASE("ExtensionPanel: an error in a press turns the card into its error") {
+  Harness harness({{"a", R"(
+    panel.add(ui.IconButton{ icon = "mic", text = "B", press = function(dev)
+      error("broken") end })
+  )"}});
+  harness.clickItem(0U, 1U);
+  REQUIRE(harness.plugin(0U).error().has_value());
+  harness.frames(3U);
+  // The plugin's card is its error: nothing more to press.
+  harness.device.calls.clear();
+  harness.clickItem(0U, 0U);
+  CHECK(harness.device.calls.empty());
+}
+
+TEST_CASE(
+    "ExtensionPanel: a plugin that failed to load has a card, and the others "
+    "work") {
+  // The good card is the first: the test cannot know how high an error card is.
+  Harness harness(
+      {{"a-good", KEYS_AND_KNOB}, {"b-bad", "ui.IconButton{ icon = 'nope' }"}});
+  REQUIRE_FALSE(harness.plugin(0U).error().has_value());
+  REQUIRE(harness.plugin(1U).error().has_value());
+  harness.clickItem(0U, 1U);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+  harness.frames(3U);
+}
+
+TEST_CASE(
+    "ExtensionPanel: the title bar moves the window, and it stays inside") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect first = harness.panel().windowRect();
+  harness.down(first.x + 100.0F, first.y + 10.0F);
+  harness.move(first.x + 160.0F, first.y + 70.0F);
+  harness.up();
+  Rect moved = harness.panel().windowRect();
+  CHECK(moved.x == Approx(first.x + 60.0F).margin(1.0));
+  CHECK(moved.y == Approx(first.y + 60.0F).margin(1.0));
+  CHECK(moved.width == Approx(first.width));
+  // Dragged far past the right and the bottom edge: it stops at them.
+  harness.down(moved.x + 100.0F, moved.y + 10.0F);
+  harness.move(5000.0F, 5000.0F);
+  harness.up();
+  moved = harness.panel().windowRect();
+  CHECK(moved.x + moved.width <= BOUNDS.x + BOUNDS.width + 0.5F);
+  CHECK(moved.y + moved.height <= BOUNDS.y + BOUNDS.height + 0.5F);
+  // And past the top left.
+  harness.down(moved.x + 100.0F, moved.y + 10.0F);
+  harness.move(-5000.0F, -5000.0F);
+  harness.up();
+  moved = harness.panel().windowRect();
+  CHECK(moved.x >= BOUNDS.x - 0.5F);
+  CHECK(moved.y >= BOUNDS.y - 0.5F);
+}
+
+TEST_CASE(
+    "ExtensionPanel: the corner resizes the window, to at least 240 by 160") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  Rect window = harness.panel().windowRect();
+  harness.down(window.x + window.width - 6.0F, window.y + window.height - 6.0F);
+  harness.move(window.x + window.width + 50.0F,
+               window.y + window.height - 40.0F);
+  harness.up();
+  Rect resized = harness.panel().windowRect();
+  CHECK(resized.width == Approx(window.width + 56.0F).margin(1.0));
+  CHECK(resized.height == Approx(window.height - 34.0F).margin(1.0));
+  window = resized;
+  harness.down(window.x + window.width - 6.0F, window.y + window.height - 6.0F);
+  harness.move(0.0F, 0.0F);
+  harness.up();
+  resized = harness.panel().windowRect();
+  CHECK(resized.width == Approx(PANEL_MIN_WIDTH));
+  CHECK(resized.height == Approx(PANEL_MIN_HEIGHT));
+}
+
+TEST_CASE("ExtensionPanel: the window goes back inside a smaller area") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect first = harness.panel().windowRect();
+  harness.down(first.x + 100.0F, first.y + 10.0F);
+  harness.move(700.0F, 500.0F);
+  harness.up();
+  // The area shrinks to 400 by 300.
+  for (uint32_t index = 0U; index < 2U; ++index) {
+    ImGui::NewFrame();
+    ui::Theme::apply(harness.look().mode);
+    const Rect small{0.0F, 40.0F, 400.0F, 300.0F};
+    harness.panel().draw(small, true, harness.look());
+    ImGui::EndFrame();
+  }
+  const Rect inside = harness.panel().windowRect();
+  CHECK(inside.x + inside.width <= 400.5F);
+  CHECK(inside.y + inside.height <= 340.5F);
+  CHECK(inside.x >= -0.5F);
+  CHECK(inside.y >= 39.5F);
+}
+
+TEST_CASE(
+    "ExtensionPanel: cards taller than the window scroll with the wheel") {
+  std::string script;
+  for (uint32_t index = 0U; index < 6U; ++index) {
+    script += "panel.add(ui.IconButton{ icon = 'mic', text = 'B" +
+              std::to_string(index) + "', shell = 'b" + std::to_string(index) +
+              "' })\n";
+  }
+  Harness harness({{"a", script}});
+  // Make the window short: 6 buttons need 6 * 62 and more.
+  Rect window = harness.panel().windowRect();
+  harness.down(window.x + window.width - 6.0F, window.y + window.height - 6.0F);
+  harness.move(window.x + window.width, window.y + 200.0F);
+  harness.up();
+  window = harness.panel().windowRect();
+  REQUIRE(window.height < 300.0F);
+  // The last button is below the window: scroll to it.
+  harness.move(window.x + 100.0F, window.y + 100.0F);
+  for (uint32_t index = 0U; index < 8U; ++index) {
+    ImGui::GetIO().AddMouseWheelEvent(0.0F, -1.0F);
+    harness.frames(2U);
+  }
+  const Rect last = harness.rectOf(0U, 6U);
+  CHECK(last.y > window.y + window.height);  // by the layout without scroll
+  // After the scroll the last card item is in the window: press where it is.
+  // The scroll is at most the content less the body, so the end of the content
+  // is at the bottom of the body.
+  const float bottom = window.y + window.height - 1.0F;
+  harness.click(window.x + window.width / 2.0F, bottom - 8.0F - 28.0F - 6.0F);
+  CHECK(has(harness.device.calls, "shell b5"));
+}
+
+TEST_CASE(
+    "ExtensionPanel: a Custom area draws and takes the mouse in its hit "
+    "areas") {
+  Harness harness({{"a", R"(
+    local pressed = 0
+    panel.add(ui.Custom{ width = 120, height = 60,
+      draw = function(ui, dev)
+        ui.rect(0, 0, 120, 60, { fill = "raised", radius = 4 })
+        ui.text(4, 4, "FAN", { size = "small", fill = "dim" })
+        local h = ui.hit("slider", 10, 20, 100, 20)
+        if h.pressed then dev.shell("slider down") end
+        if h.released then dev.shell("slider up") end
+      end,
+      release_all = function(dev) dev.shell("release_all") end })
+  )"}});
+  REQUIRE_FALSE(harness.plugin(0U).error().has_value());
+  const Rect area = harness.rectOf(0U, 1U);
+  harness.down(area.x + 50.0F, area.y + 30.0F);
+  CHECK(has(harness.device.calls, "shell slider down"));
+  harness.up();
+  CHECK(has(harness.device.calls, "shell slider up"));
+  // The mouse going up lets the area go.
+  CHECK(has(harness.device.calls, "shell release_all"));
+}
+
+TEST_CASE(
+    "ExtensionPanel: a Custom area is let go when the panel is not enabled") {
+  Harness harness({{"a", R"(
+    panel.add(ui.Custom{ width = 120, height = 60,
+      draw = function(ui, dev) ui.hit("a", 0, 0, 120, 60) end,
+      release_all = function(dev) dev.shell("release_all") end })
+  )"}});
+  const Rect area = harness.rectOf(0U, 1U);
+  harness.down(area.x + 50.0F, area.y + 30.0F);
+  CHECK_FALSE(has(harness.device.calls, "shell release_all"));
+  harness.enabled = false;
+  harness.frames(2U);
+  CHECK(has(harness.device.calls, "shell release_all"));
+}
+
+TEST_CASE("ExtensionPanel: a Custom area that fails is shown as an error") {
+  Harness harness({{"a", R"(
+    panel.add(ui.Custom{ width = 120, height = 60,
+      draw = function(ui, dev) ui.rect(0, 0, 1, 1, { fill = "mauve" }) end })
+  )"}});
+  CHECK(harness.plugin(0U).error().has_value());
+  harness.frames(3U);
+}
+
+TEST_CASE("ExtensionPanel: no area draws nothing") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  ImGui::NewFrame();
+  harness.panel().draw({0.0F, 0.0F, 0.0F, 0.0F}, true, harness.look());
+  ImGui::EndFrame();
+}
+
+TEST_CASE("ExtensionPanel: a light theme draws as well") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  ui::Look light = harness.look();
+  light.mode = ui::THEME_MODE_LIGHT;
+  for (uint32_t index = 0U; index < 3U; ++index) {
+    ImGui::NewFrame();
+    ui::Theme::apply(light.mode);
+    harness.panel().draw(BOUNDS, false, light);
+    ImGui::EndFrame();
+  }
+}
+
+}  // namespace iv::plugin

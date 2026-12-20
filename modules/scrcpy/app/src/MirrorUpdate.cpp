@@ -189,6 +189,41 @@ Step navPressed(MirrorState i_state, const NavPressed& i_nav) {
            SendControl{InjectKeycode{KEY_ACTION_UP, keycode, 0U, 0U}}}};
 }
 
+// Pixels of a fraction from 0 to 1 of a side: the last pixel at most.
+uint32_t pixelOf(const float i_fraction, const uint32_t i_side) {
+  if (i_side == 0U) {
+    return 0U;
+  }
+  const float clamped = std::clamp(i_fraction, 0.0F, 1.0F);
+  const auto pixel =
+      static_cast<uint32_t>(clamped * static_cast<float>(i_side));
+  return std::min(pixel, i_side - 1U);
+}
+
+Step pluginTouch(MirrorState i_state, const PluginTouch& i_touch) {
+  if (!isRunning(i_state) || i_state.videoWidth == 0U ||
+      i_state.videoHeight == 0U) {
+    return {std::move(i_state), {}};
+  }
+  Touch touch;
+  touch.action = i_touch.action;
+  touch.x = pixelOf(i_touch.x, i_state.videoWidth);
+  touch.y = pixelOf(i_touch.y, i_state.videoHeight);
+  touch.videoWidth = i_state.videoWidth;
+  touch.videoHeight = i_state.videoHeight;
+  // The mouse has the generic finger. A plugin's fingers are 0 and up.
+  touch.pointerId = i_touch.finger;
+  return {std::move(i_state), {SendControl{touch}}};
+}
+
+Step pluginShell(MirrorState i_state, const PluginShell& i_shell) {
+  if (!isRunning(i_state) || !i_state.chosen || i_shell.command.empty()) {
+    return {std::move(i_state), {}};
+  }
+  std::string serial = *i_state.chosen;
+  return {std::move(i_state), {RunShell{std::move(serial), i_shell.command}}};
+}
+
 // The news of the mirror asked for last.
 Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
   std::vector<MirrorCmd> out;
@@ -295,6 +330,31 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
           },
           [&i_state](const NavPressed& i_nav) {
             return navPressed(std::move(i_state), i_nav);
+          },
+          [&i_state](const PanelToggled&) {
+            i_state.panelOpen = !i_state.panelOpen;
+            return Step{std::move(i_state), {}};
+          },
+          [&i_state](const PluginKey& i_key) {
+            if (!isRunning(i_state)) {
+              return Step{std::move(i_state), {}};
+            }
+            return Step{
+                std::move(i_state),
+                {SendControl{InjectKeycode{i_key.action, i_key.code, 0U, 0U}}}};
+          },
+          [&i_state](const PluginTouch& i_touch) {
+            return pluginTouch(std::move(i_state), i_touch);
+          },
+          [&i_state](const PluginText& i_text) {
+            if (!isRunning(i_state) || i_text.utf8.empty()) {
+              return Step{std::move(i_state), {}};
+            }
+            return Step{std::move(i_state),
+                        {SendControl{InjectText{i_text.utf8}}}};
+          },
+          [&i_state](const PluginShell& i_shell) {
+            return pluginShell(std::move(i_state), i_shell);
           },
           [&i_state](const DevicesChanged& i_changed) {
             return devicesChanged(std::move(i_state), i_changed);

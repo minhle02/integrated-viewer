@@ -34,6 +34,11 @@ class Mirror {
   virtual void listDisplays(const std::string& i_serial,
                             const uint64_t i_ticket) = 0;
 
+  // Runs a shell command on the device, apart from the mirror. Commands run
+  // one after the other, in the order given. The output is only logged.
+  virtual void shell(const std::string& i_serial,
+                     const std::string& i_command) = 0;
+
   // Takes the waiting events, oldest first.
   virtual std::vector<MirrorEvent> drain() = 0;
 };

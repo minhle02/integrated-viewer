@@ -19,6 +19,8 @@
 
 #include "BundledFonts.h"
 #include "DesktopScreen.h"
+#include "PanelOverlay.h"
+#include "SettingsFolder.h"
 #include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
@@ -240,7 +242,14 @@ int32_t run(const Options& i_options) {
   Runtime runtime(MirrorState{}, effects, {source}, screen.waker());
 
   DesktopScreen picture(slot, screen);
-  MirrorView view(picture);
+  // The plugins beside the program, then those of the user: a later one
+  // replaces an earlier one with the same id.
+  std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
+  if (const auto userFolder = apps::SettingsFolder::root()) {
+    pluginFolders.push_back(*userFolder / "plugins");
+  }
+  PanelOverlay overlay(std::move(pluginFolders), runtime.dispatcher());
+  MirrorView view(picture, &overlay);
   ui::Look look;
   look.fonts = *fonts;
   const std::function<void()> draw = [&] {

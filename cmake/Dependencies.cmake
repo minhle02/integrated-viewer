@@ -172,6 +172,35 @@ target_compile_definitions(iv_tomlplusplus INTERFACE
   TOML_HEADER_ONLY=1
   TOML_ENABLE_WINDOWS_COMPAT=0)
 
+# The language of the plugins: Lua 5.4, built from its source as C. Only the
+# core and the libraries that plugins may use are built: not the ones for files,
+# the operating system, loading of libraries, debugging and coroutines, so that
+# they cannot be opened by mistake. Its warnings are off: it is not our code.
+if(IV_BUILD_UI)
+  FetchContent_Declare(lua
+    URL https://www.lua.org/ftp/lua-5.4.9.tar.gz
+    URL_HASH SHA256=2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    SOURCE_SUBDIR iv-none  # fetched only: Lua has no CMake file
+    EXCLUDE_FROM_ALL
+    SYSTEM)
+  FetchContent_MakeAvailable(lua)
+  set(IV_LUA_SOURCES
+    lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc llex lmathlib
+    lmem lobject lopcodes lparser lstate lstring lstrlib ltable ltablib ltm
+    lundump lutf8lib lvm lzio)
+  list(TRANSFORM IV_LUA_SOURCES PREPEND ${lua_SOURCE_DIR}/src/)
+  list(TRANSFORM IV_LUA_SOURCES APPEND .c)
+  add_library(iv_lua STATIC ${IV_LUA_SOURCES})
+  set_target_properties(iv_lua PROPERTIES C_STANDARD 99 C_EXTENSIONS OFF)
+  target_include_directories(iv_lua SYSTEM PUBLIC ${lua_SOURCE_DIR}/src)
+  if(MSVC)
+    target_compile_options(iv_lua PRIVATE /w)
+  else()
+    target_compile_options(iv_lua PRIVATE -w)
+  endif()
+endif()
+
 # The Python SDK, for a host's server: Python only, with the program iv_engine.
 # The interpreter is for its tests. Not in a cross build: the program there is
 # not one this machine runs.

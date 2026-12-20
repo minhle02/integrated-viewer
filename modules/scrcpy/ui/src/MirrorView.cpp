@@ -42,6 +42,8 @@ constexpr float ICON_BUTTON_WIDTH = 30.0F;
 // The width of the buttons on the right: three buttons, a divider and one more.
 constexpr float RIGHT_BLOCK = 4.0F * ICON_BUTTON_WIDTH + 2.0F * ui::SPACING_4 +
                               2.0F * ui::SPACING_12 + 1.0F;
+// The button of the overlay is one more, with a gap before it.
+constexpr float OVERLAY_BUTTON_BLOCK = ICON_BUTTON_WIDTH + ui::SPACING_4;
 constexpr std::string_view CODEC = "H.264";
 
 std::string_view noteOf(const ports::DeviceStatus i_status) {
@@ -159,7 +161,8 @@ void navButton(const char* const i_id, const char* const i_icon,
   }
 }
 
-void toolbar(const MirrorState& i_state, const ui::Look& i_look,
+void toolbar(const MirrorState& i_state, const bool i_hasOverlay,
+             const ui::Look& i_look,
              const mvu::Dispatch<MirrorMsg>& i_dispatch) {
   const bool active = MirrorUpdate::isActive(i_state);
   const bool unreachable = !active && i_state.devicesError.has_value();
@@ -195,9 +198,10 @@ void toolbar(const MirrorState& i_state, const ui::Look& i_look,
 
   // The rest is at the right.
   ImGui::SameLine();
-  const float right =
-      std::max(ImGui::GetCursorPosX(),
-               ImGui::GetWindowWidth() - RIGHT_BLOCK - ui::SPACING_8);
+  const float right = std::max(
+      ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - RIGHT_BLOCK -
+                                  (i_hasOverlay ? OVERLAY_BUTTON_BLOCK : 0.0F) -
+                                  ui::SPACING_8);
   ImGui::SetCursorPosX(right);
   const bool running = isRunning(i_state);
   navButton("back", ICON_CHEVRON_LEFT, "Back", NAV_BUTTON_BACK, running, i_look,
@@ -217,6 +221,16 @@ void toolbar(const MirrorState& i_state, const ui::Look& i_look,
                                          : "Keyboard input to the device: off"},
           i_look)) {
     i_dispatch.send(KeyboardToggled{});
+  }
+  if (i_hasOverlay) {
+    ImGui::SameLine(0.0F, ui::SPACING_4);
+    if (ui::ToggleButton::draw({.id = "panel",
+                                .label = ICON_PANEL_LEFT,
+                                .on = i_state.panelOpen,
+                                .tooltip = "Plugins"},
+                               i_look)) {
+      i_dispatch.send(PanelToggled{});
+    }
   }
   ui::Toolbar::end();
 }
@@ -397,7 +411,8 @@ void statusLine(const MirrorState& i_state, const ui::Look& i_look) {
 
 }  // namespace
 
-MirrorView::MirrorView(Screen& o_screen) : m_screen(o_screen) {}
+MirrorView::MirrorView(Screen& o_screen, Overlay* const o_overlay)
+    : m_screen(o_screen), m_overlay(o_overlay) {}
 
 void MirrorView::draw(const MirrorState& i_state, const ui::Look& i_look,
                       const mvu::Dispatch<MirrorMsg>& i_dispatch) {
@@ -415,17 +430,18 @@ void MirrorView::draw(const MirrorState& i_state, const ui::Look& i_look,
   ImGui::PopStyleVar(2);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
 
-  toolbar(i_state, i_look, i_dispatch);
+  toolbar(i_state, m_overlay != nullptr, i_look, i_dispatch);
 
   const float body =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
   ImGui::PushStyleColor(ImGuiCol_ChildBg,
                         packed(i_look, ui::COLOR_TOKEN_TABLE));
+  Rect area;
   ImGui::BeginChild("mirror-area", ImVec2(0.0F, body));
   ImGui::PopStyleColor();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const ImVec2 space = ImGui::GetContentRegionAvail();
-  const Rect area{origin.x, origin.y, space.x, space.y};
+  area = Rect{origin.x, origin.y, space.x, space.y};
   if (i_state.videoWidth == 0U) {
     m_screen.hide();
     placeholder(i_state, i_look, i_dispatch);
@@ -451,6 +467,10 @@ void MirrorView::draw(const MirrorState& i_state, const ui::Look& i_look,
   statusLine(i_state, i_look);
   ImGui::PopStyleVar();
   ImGui::End();
+  // After the picture and its window, so that it floats over them.
+  if (m_overlay != nullptr && i_state.panelOpen) {
+    m_overlay->draw(area, isRunning(i_state), i_look);
+  }
 }
 
 }  // namespace iv::scrcpy

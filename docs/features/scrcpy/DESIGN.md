@@ -370,9 +370,11 @@ class BrowserVideo final : public ports::VideoSink {
   void reset() override;  // on the mirror thread too, without a wait
 
   // Puts the canvas at a rectangle in ImGui units. i_display is
-  // the size of ImGui's display, which the page's canvas fills.
+  // the size of ImGui's display, which the page's canvas fills. i_holes are the
+  // windows over the canvas, as VideoHole{x, y, width, height}.
   void place(float i_x, float i_y, float i_width, float i_height,
-             float i_displayWidth, float i_displayHeight);
+             float i_displayWidth, float i_displayHeight,
+             std::span<const VideoHole> i_holes = {});
   void hide();  // main thread
 
   // Called by BrowserVideo.js, on the main thread, when the decoder fails.
@@ -405,11 +407,11 @@ The copy out of WebAssembly is the only copy. `push` never waits for the main th
 
 | Call | Does |
 |---|---|
-| `draw(rect, dimmed)` | Keeps the rectangle. Hides the canvas if `dimmed` |
+| `draw(rect, dimmed)` | Keeps the rectangle for `afterFrame`. Hides the canvas if `dimmed` |
 | `hide()` | Calls `BrowserVideo::hide` once |
 | `afterFrame()` | Called by the web wiring after the view, when every window of the frame has its place. It takes the rectangles of the visible ImGui windows that are not the viewer's own window and that overlap the picture: pop-ups, tooltips, the extension panel. Then it calls `place` with the picture's rectangle, ImGui's display size and those holes, only when one of them changed |
 
-`BrowserVideo::place` takes the holes as a list of rectangles, in ImGui units. `BrowserVideo.js` scales them as it scales the picture, and sets the canvas's `clip-path` to `path(evenodd, ...)`: the canvas's own rectangle, then each hole, relative to the canvas. With no hole, it removes the `clip-path`. A hole that does not touch the picture is not in the path.
+`BrowserVideo::place` takes the holes as a list of rectangles, in ImGui units. `BrowserVideo.js` scales them as it scales the picture, and sets the canvas's `clip-path` to a `path(...)` of the pieces of the canvas that are left when the holes are cut out of it, each hole relative to the canvas. The pieces do not overlap, so holes that overlap each other (a tooltip over the extension panel) are right: a path of the canvas and its holes with `evenodd` would show the video again where two holes overlap. With no hole that touches the canvas, it removes the `clip-path`. If the holes cover all of it, the `clip-path` is `inset(100%)`. A hole that does not touch the picture changes nothing.
 
 **Keys.** The keys and text go through SDL and ImGui, as on desktop: the fix in `MirrorView` that turns text input on applies to the web too. The browser keeps some keys for itself, such as Cmd+W and Cmd+R. Those do not reach the device.
 
@@ -655,7 +657,7 @@ classDiagram
 | `PacketReader` | Cuts the channel into units of the scrcpy 4.1 format. Each unit starts with 12 bytes, big-endian. If bit 63 of the first 64 bits is set, the unit is a **session packet**: bytes 4 to 7 are the width, bytes 8 to 11 the height, and no payload follows. Else it is a **media packet**: the first 64 bits are the PTS and the flags (bit 62 "config", bit 61 "key frame"), the next 32 bits the size of the payload that follows. A size of 0 is an error |
 | `ConfigJoiner` | Keeps a config packet and puts it in front of the next packet |
 | `SpsReader` | Reads the profile, the constraint flags and the level from an SPS, and gives the codec string, such as `avc1.42c01f`, for the web decoder. It also reads the size, which the tests compare with the session packet |
-| `ControlCodec` | The bytes of each control message, in the layout of scrcpy 4.1. A scroll takes values from −16 to 16, divides them by 16 and clamps them to [−1, 1] before the fixed-point encoding, as the client of scrcpy 4.1 does. A `Touch` always has pointer id −2, no buttons, and pressure 1, or 0 for UP. The tests use the bytes of scrcpy's own tests (`app/tests/test_control_msg_serialize.c` at tag v4.1) |
+| `ControlCodec` | The bytes of each control message, in the layout of scrcpy 4.1. A scroll takes values from −16 to 16, divides them by 16 and clamps them to [−1, 1] before the fixed-point encoding, as the client of scrcpy 4.1 does. A `Touch` has the pointer id of its field `pointerId`, which is −2 for the mouse and 0 to 9 for a plugin's fingers, no buttons, and pressure 1, or 0 for UP. The tests use the bytes of scrcpy's own tests (`app/tests/test_control_msg_serialize.c` at tag v4.1) |
 | `DisplayList` | Reads the text of the display command (section 2.6) and gives the HWC displays, each with its logical id. Also finds the line `[server] ERROR: ...` in the server's log |
 | `Letterbox` | The rectangle where the picture fits in an area and keeps its shape. `toVideo` turns a point of the area into pixels of the video, or none if the point is on a bar. `clampToVideo` gives the nearest pixel of the video for any point. `scale` moves a point to a new video size |
 

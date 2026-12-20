@@ -9,6 +9,7 @@ constexpr const char* ICON_CHEVRON_LEFT = "\xee\x81\xae";
 constexpr const char* ICON_CIRCLE = "\xee\x81\xb6";
 constexpr const char* ICON_KEYBOARD = "\xee\x8a\x84";
 constexpr const char* ICON_KEYBOARD_OFF = "\xee\x97\x9e";
+constexpr const char* ICON_PANEL_LEFT = "\xee\x84\xaa";
 constexpr const char* ICON_LOADER = "\xee\x84\x89";
 
 }  // namespace iv::scrcpy

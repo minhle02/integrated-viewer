@@ -20,9 +20,6 @@ constexpr uint8_t TYPE_BACK_OR_SCREEN_ON = 4U;
 // A scroll value is from -SCROLL_RANGE to SCROLL_RANGE.
 constexpr float SCROLL_RANGE = 16.0F;
 
-// The pointer id of a finger that the server does not take for a mouse (-2).
-constexpr uint64_t POINTER_ID_GENERIC_FINGER = ~uint64_t{1};
-
 void put8(std::vector<std::byte>& o_out, const uint8_t i_value) {
   o_out.push_back(static_cast<std::byte>(i_value));
 }
@@ -87,7 +84,7 @@ std::vector<std::byte> ControlCodec::encode(const ControlMessage& i_message) {
   if (const auto* const touch = std::get_if<Touch>(&i_message)) {
     put8(out, TYPE_TOUCH);
     put8(out, touch->action);
-    put64(out, POINTER_ID_GENERIC_FINGER);
+    put64(out, touch->pointerId);
     putPosition(out, {touch->x, touch->y},
                 {touch->videoWidth, touch->videoHeight});
     put16(out, unsignedFixed(touch->action == TOUCH_ACTION_UP ? 0.0F : 1.0F));

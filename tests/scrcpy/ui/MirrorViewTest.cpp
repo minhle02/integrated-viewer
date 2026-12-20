@@ -70,9 +70,24 @@ class FakeScreen final : public Screen {
   bool lastDimmed = false;
 };
 
+class FakeOverlay final : public Overlay {
+ public:
+  void draw(const Rect& i_bounds, const bool i_enabled,
+            const ui::Look& /*i_look*/) override {
+    ++drawn;
+    lastBounds = i_bounds;
+    lastEnabled = i_enabled;
+  }
+
+  uint32_t drawn = 0U;
+  Rect lastBounds;
+  bool lastEnabled = false;
+};
+
 class Viewer {
  public:
-  Viewer() : m_view(screen) {
+  explicit Viewer(const bool i_withOverlay = false)
+      : m_view(screen, i_withOverlay ? &overlay : nullptr) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -124,6 +139,7 @@ class Viewer {
 
   std::vector<MirrorMsg> sent;
   FakeScreen screen;
+  FakeOverlay overlay;
 
  private:
   FontFiles m_fontFiles;
@@ -339,6 +355,50 @@ TEST_CASE("MirrorView: the buttons of the device do nothing before a mirror") {
   idle.frames(2U);
   idle.click(BACK_X, 20.0F);
   CHECK(idle.first<NavPressed>() == nullptr);
+}
+
+// The panel button is the last of the toolbar, 8 from the edge of the window.
+constexpr float PANEL_X = WIDTH - 8.0F - 15.0F;
+
+TEST_CASE("MirrorView: no overlay, no panel button") {
+  Viewer viewer;
+  viewer.state() = running();
+  viewer.frames(2U);
+  viewer.click(PANEL_X, 20.0F);
+  CHECK(viewer.first<PanelToggled>() == nullptr);
+  CHECK(viewer.overlay.drawn == 0U);
+}
+
+TEST_CASE("MirrorView: the panel button sends PanelToggled") {
+  Viewer viewer(true);
+  viewer.state() = running();
+  viewer.frames(2U);
+  viewer.click(PANEL_X, 20.0F);
+  CHECK(viewer.first<PanelToggled>() != nullptr);
+  // The buttons before it keep their places.
+  viewer.sent.clear();
+  viewer.click(BACK_X - 34.0F, 20.0F);
+  const NavPressed* const nav = viewer.first<NavPressed>();
+  REQUIRE(nav != nullptr);
+  CHECK(nav->button == NAV_BUTTON_BACK);
+}
+
+TEST_CASE("MirrorView: the overlay is drawn over the area only while open") {
+  Viewer viewer(true);
+  viewer.state() = running();
+  viewer.frames(2U);
+  CHECK(viewer.overlay.drawn == 0U);
+  viewer.state().panelOpen = true;
+  viewer.frames(2U);
+  CHECK(viewer.overlay.drawn > 0U);
+  CHECK(viewer.overlay.lastEnabled);
+  CHECK(viewer.overlay.lastBounds.x == 0.0F);
+  CHECK(viewer.overlay.lastBounds.y == AREA_TOP);
+  CHECK(viewer.overlay.lastBounds.width == WIDTH);
+  CHECK(viewer.overlay.lastBounds.height == AREA_HEIGHT);
+  viewer.state().phase = MirrorStopped{};
+  viewer.frames(2U);
+  CHECK_FALSE(viewer.overlay.lastEnabled);
 }
 
 }  // namespace iv::scrcpy

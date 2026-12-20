@@ -70,3 +70,14 @@ if(TARGET iv_scrcpy_ui)
     SOURCES LogcatIncludesScrcpy.cpp
     DEPS iv_logcat_ui)
 endif()
+
+# The plugin modules know nothing of scrcpy: a later app can give them its own
+# device.
+if(TARGET iv_plugin_ui)
+  foreach(module core lua host ui)
+    iv_add_compile_failure_test(plugin_${module}_cannot_include_scrcpy
+      "(MirrorState\\.h' file not found|Cannot open include file.*MirrorState\\.h|MirrorState\\.h: No such file)"
+      SOURCES PluginIncludesScrcpy.cpp
+      DEPS iv_plugin_${module})
+  endforeach()
+endif()

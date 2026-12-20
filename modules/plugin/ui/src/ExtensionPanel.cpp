@@ -1,0 +1,721 @@
+#include "iv/plugin/ui/ExtensionPanel.h"
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "ButtonFlags.h"
+#include "PanelCanvas.h"
+#include "PanelPaint.h"
+#include "iv/plugin/core/IconNames.h"
+#include "iv/plugin/core/Layout.h"
+#include "iv/plugin/core/RotaryGeometry.h"
+#include "iv/plugin/lua/LuaPlugin.h"
+#include "iv/plugin/ui/PanelMetrics.h"
+#include "iv/ui/Theme.h"
+
+namespace iv::plugin {
+namespace {
+
+constexpr float CORNER = 6.0F;
+constexpr float DISABLED_ALPHA = 0.45F;
+constexpr float RELOAD_HEIGHT = 22.0F;
+constexpr float GRIP_SIZE = 14.0F;
+constexpr float SCROLL_STEP = 40.0F;
+constexpr float SCROLLBAR_WIDTH = 3.0F;
+constexpr float TRACE_LINE_HEIGHT = 14.0F;
+constexpr size_t MOST_TRACE_LINES = 8U;
+constexpr float ERROR_ICON_WIDTH = 20.0F;
+constexpr const char* WINDOW_NAME = "##iv-plugins";
+
+struct Pressed {
+  bool hovered = false;
+  bool held = false;
+  bool pressed = false;
+};
+
+// An area of the window that takes the mouse as a button does. In a window
+// with no scrolling extent of its own, so there is no item size.
+Pressed claim(const ImGuiID i_id, const Rect& i_rect,
+              const ImGuiButtonFlags i_flags) {  // from ButtonFlags::of
+  const ImRect box(PanelPaint::corner(i_rect), PanelPaint::farCorner(i_rect));
+  Pressed result;
+  if (!ImGui::ItemAdd(box, i_id)) {
+    return result;
+  }
+  result.pressed =
+      ImGui::ButtonBehavior(box, i_id, &result.hovered, &result.held, i_flags);
+  return result;
+}
+
+Rect shifted(const Rect& i_rect, const Point& i_by) {
+  return {i_rect.x + i_by.x, i_rect.y + i_by.y, i_rect.width, i_rect.height};
+}
+
+std::string firstLineOf(const std::string& i_text) {
+  return i_text.substr(0U, i_text.find('\n'));
+}
+
+// The pressed part, as what has to be done when it is let go.
+struct Held {
+  const Component* component = nullptr;
+  std::optional<RotaryPart> part;
+  LuaPlugin* plugin = nullptr;
+  // The short form of a key: it goes up.
+  std::optional<uint32_t> keyUp;
+  // What runs on release, in the plugin.
+  Action onRelease;
+  CallArgs releaseArgs;
+};
+
+// The card of one plugin as it is laid out for a width.
+struct CardView {
+  LuaPlugin* plugin = nullptr;
+  Arranged arranged;
+  float height = 0.0F;
+  // For a card of a plugin that is off.
+  std::string headline;
+  std::vector<std::string> trace;
+  float headlineHeight = 0.0F;
+};
+
+}  // namespace
+
+struct ExtensionPanel::Impl {
+  Impl(PluginHost& o_host, PluginDevice& o_device)
+      : host(o_host), device(o_device), generation(o_host.generation()) {}
+
+  PluginHost& host;
+  PluginDevice& device;
+
+  // The window.
+  bool placed = false;
+  Point pos;
+  Point size;
+  float scroll = 0.0F;
+  Rect lastRect;
+  bool reloadAsked = false;
+
+  // The plugins as the window shows them.
+  uint64_t generation;
+  std::vector<CardView> cards;
+  float cardsWidth = -1.0F;
+  uint64_t cardsGeneration = ~uint64_t{0};
+  std::vector<bool> cardsFailed;
+  float cardsHeight = 0.0F;
+
+  // What is held.
+  std::optional<Held> held;
+  struct CustomPress {
+    LuaPlugin* plugin;
+    const Custom* custom;
+  };
+  std::vector<CustomPress> customs;
+  std::unordered_map<ImGuiID, bool> hitHeld;
+  float wheelCarry = 0.0F;
+
+  // ---- Releasing
+
+  void runRelease(const Held& i_held) {
+    if (i_held.keyUp) {
+      device.key(KEY_ACTION_UP, *i_held.keyUp);
+    }
+    if (i_held.plugin == nullptr) {
+      return;
+    }
+    if (const auto* const shell = std::get_if<ShellForm>(&i_held.onRelease)) {
+      device.shell(shell->command);
+    } else if (const auto* const key =
+                   std::get_if<KeyForm>(&i_held.onRelease)) {
+      device.key(KEY_ACTION_UP, key->code);
+    } else if (const auto* const function =
+                   std::get_if<FunctionRef>(&i_held.onRelease)) {
+      i_held.plugin->call(*function, device, i_held.releaseArgs);
+    }
+  }
+
+  void releaseAll() {
+    if (held) {
+      const Held let = std::move(*held);
+      held.reset();
+      runRelease(let);
+    }
+    const std::vector<CustomPress> pressed = std::move(customs);
+    customs.clear();
+    for (const CustomPress& press : pressed) {
+      press.plugin->releaseCustom(*press.custom, device);
+    }
+  }
+
+  // The plugins went: no Lua runs, and only a key that is down goes up.
+  void dropStale() {
+    if (held && held->keyUp) {
+      device.key(KEY_ACTION_UP, *held->keyUp);
+    }
+    held.reset();
+    customs.clear();
+    hitHeld.clear();
+    cards.clear();
+    cardsWidth = -1.0F;
+  }
+
+  // ---- Pressing
+
+  // Runs an action once. A key goes down and up: for a click on a ring.
+  void runOnce(LuaPlugin& o_plugin, const Action& i_action,
+               const CallArgs& i_args) {
+    if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
+      device.shell(shell->command);
+    } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
+      device.key(KEY_ACTION_DOWN, key->code);
+      device.key(KEY_ACTION_UP, key->code);
+    } else if (const auto* const function =
+                   std::get_if<FunctionRef>(&i_action)) {
+      o_plugin.call(*function, device, i_args);
+    }
+  }
+
+  // The press of an action that is held until the mouse goes up.
+  void pressAction(LuaPlugin& o_plugin, const Action& i_action,
+                   const CallArgs& i_pressArgs, const CallArgs& i_releaseArgs,
+                   Held& o_held, const bool i_functionAtRelease) {
+    if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
+      device.shell(shell->command);
+    } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
+      device.key(KEY_ACTION_DOWN, key->code);
+      o_held.keyUp = key->code;
+    } else if (const auto* const function =
+                   std::get_if<FunctionRef>(&i_action)) {
+      o_plugin.call(*function, device, i_pressArgs);
+      if (i_functionAtRelease) {
+        o_held.onRelease = *function;
+        o_held.releaseArgs = i_releaseArgs;
+      }
+    }
+  }
+
+  void pressIconButton(LuaPlugin& o_plugin, const Component& i_component,
+                       const IconButton& i_button) {
+    Held let;
+    let.component = &i_component;
+    let.plugin = &o_plugin;
+    pressAction(o_plugin, i_button.press,
+                {CALL_KIND_PRESS, 0, DIRECTION_UP, true}, {}, let, false);
+    // The release slot is its own action.
+    let.onRelease = i_button.release;
+    let.releaseArgs = {CALL_KIND_RELEASE, 0, DIRECTION_UP, false};
+    held = std::move(let);
+  }
+
+  void pressRotary(LuaPlugin& o_plugin, const Component& i_component,
+                   const RotaryControl& i_knob, const RotaryPart& i_part) {
+    Held let;
+    let.component = &i_component;
+    let.part = i_part;
+    let.plugin = &o_plugin;
+    const RotaryActions& actions = i_knob.actions;
+    if (i_part.kind == ROTARY_PART_KIND_CENTER) {
+      pressAction(o_plugin, actions.center,
+                  {CALL_KIND_PRESS, 0, DIRECTION_UP, true},
+                  {CALL_KIND_RELEASE, 0, DIRECTION_UP, false}, let, true);
+    } else if (i_part.kind == ROTARY_PART_KIND_NUDGE) {
+      const Action& own = actions.nudge.at(i_part.direction);
+      const Action& action =
+          std::holds_alternative<std::monostate>(own) ? actions.nudgeAll : own;
+      pressAction(o_plugin, action,
+                  {CALL_KIND_NUDGE, 0, i_part.direction, true},
+                  {CALL_KIND_NUDGE, 0, i_part.direction, false}, let, true);
+    } else {
+      step(o_plugin, i_knob,
+           i_part.kind == ROTARY_PART_KIND_RING_CLOCKWISE ? 1 : -1);
+    }
+    held = std::move(let);
+  }
+
+  // One step of the ring: +1 is clockwise.
+  void step(LuaPlugin& o_plugin, const RotaryControl& i_knob,
+            const int32_t i_steps) {
+    const Action& action = i_steps > 0 ? i_knob.actions.clockwise
+                                       : i_knob.actions.counterClockwise;
+    runOnce(o_plugin, action, {CALL_KIND_ROTATE, i_steps, DIRECTION_UP, false});
+  }
+
+  // ---- Layout of the cards
+
+  void ensureCards(const float i_width, const ui::Look& i_look) {
+    std::vector<bool> failed;
+    for (const auto& plugin : host.plugins()) {
+      failed.push_back(plugin->error().has_value());
+    }
+    if (i_width == cardsWidth && host.generation() == cardsGeneration &&
+        failed == cardsFailed) {
+      return;
+    }
+    cardsWidth = i_width;
+    cardsGeneration = host.generation();
+    cardsFailed = failed;
+    cards.clear();
+    const float cardWidth = i_width - 2.0F * PANEL_BODY_PADDING;
+    const float inner = cardWidth - 2.0F * (1.0F + PANEL_CARD_PADDING);
+    cardsHeight = 0.0F;
+    for (const auto& plugin : host.plugins()) {
+      CardView card;
+      card.plugin = plugin.get();
+      const float top =
+          2.0F + 2.0F * PANEL_CARD_PADDING + PANEL_CARD_TITLE_HEIGHT;
+      if (plugin->error()) {
+        const std::string& message = plugin->error()->message;
+        card.headline = firstLineOf(message);
+        for (size_t start = message.find('\n'); start != std::string::npos;) {
+          const size_t end = message.find('\n', start + 1U);
+          const std::string line = message.substr(
+              start + 1U,
+              end == std::string::npos ? std::string::npos : end - start - 1U);
+          // The traceback's own first line only repeats that it is one.
+          if (!line.empty() && card.trace.size() < MOST_TRACE_LINES) {
+            card.trace.push_back(line);
+          }
+          start = end;
+        }
+        const ui::FontRef& font = i_look.fonts.text;
+        card.headlineHeight =
+            font.font
+                ->CalcTextSizeA(font.size, FLT_MAX, inner - ERROR_ICON_WIDTH,
+                                card.headline.c_str())
+                .y;
+        card.height = top + card.headlineHeight +
+                      (card.trace.empty()
+                           ? 0.0F
+                           : PANEL_CARD_PADDING +
+                                 TRACE_LINE_HEIGHT *
+                                     static_cast<float>(card.trace.size()));
+      } else {
+        card.arranged = Layout::arrange(plugin->root(), {0.0F, 0.0F}, inner);
+        card.height = top + card.arranged.height;
+      }
+      cardsHeight += card.height + PANEL_CARD_GAP;
+      cards.push_back(std::move(card));
+    }
+    if (!cards.empty()) {
+      cardsHeight -= PANEL_CARD_GAP;
+    }
+  }
+
+  // ---- The window
+
+  void place(const Rect& i_bounds, const ui::Look& i_look) {
+    if (!placed) {
+      size.x = std::min(PANEL_WIDTH, i_bounds.width);
+      ensureCards(size.x, i_look);
+      const float wanted =
+          PANEL_TITLE_HEIGHT + 2.0F * PANEL_BODY_PADDING + cardsHeight;
+      size.y = std::min(i_bounds.height - 2.0F * PANEL_EDGE, wanted);
+      pos = {i_bounds.x + PANEL_EDGE, i_bounds.y + PANEL_EDGE};
+      placed = true;
+    }
+    size.x = std::clamp(size.x, std::min(PANEL_MIN_WIDTH, i_bounds.width),
+                        i_bounds.width);
+    size.y = std::clamp(size.y, std::min(PANEL_MIN_HEIGHT, i_bounds.height),
+                        i_bounds.height);
+    pos.x = std::clamp(pos.x, i_bounds.x, i_bounds.x + i_bounds.width - size.x);
+    pos.y =
+        std::clamp(pos.y, i_bounds.y, i_bounds.y + i_bounds.height - size.y);
+  }
+
+  void draw(const Rect& i_bounds, const bool i_enabled,
+            const ui::Look& i_look) {
+    if (host.generation() != generation) {
+      dropStale();
+      generation = host.generation();
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    if ((held || !customs.empty()) &&
+        (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || !i_enabled ||
+         io.AppFocusLost)) {
+      releaseAll();
+    }
+    if (i_bounds.width <= 0.0F || i_bounds.height <= 0.0F) {
+      return;
+    }
+    place(i_bounds, i_look);
+    ensureCards(size.x, i_look);
+    drawWindow(i_bounds, i_enabled, i_look);
+    if (reloadAsked) {
+      reloadAsked = false;
+      releaseAll();
+      host.reload();
+      dropStale();
+      generation = host.generation();
+      scroll = 0.0F;
+    }
+  }
+
+  void drawWindow(const Rect& i_bounds, const bool i_enabled,
+                  const ui::Look& i_look) {
+    const auto tone = [&i_look](const ui::ColorToken i_token) {
+      return ui::Theme::packed(ui::Theme::color(i_look.mode, i_token));
+    };
+    ImGui::SetNextWindowPos(ImVec2(pos.x, pos.y));
+    ImGui::SetNextWindowSize(ImVec2(size.x, size.y));
+    const auto flags = static_cast<ImGuiWindowFlags>(
+        static_cast<uint32_t>(ImGuiWindowFlags_NoTitleBar) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoResize) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoMove) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoCollapse) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoScrollbar) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoScrollWithMouse) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoSavedSettings) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoFocusOnAppearing) |
+        static_cast<uint32_t>(ImGuiWindowFlags_NoNavFocus));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0F);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, CORNER);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, tone(ui::COLOR_TOKEN_PANEL));
+    ImGui::PushStyleColor(ImGuiCol_Border, tone(ui::COLOR_TOKEN_STRONG));
+    const bool open = ImGui::Begin(WINDOW_NAME, nullptr, flags);
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    if (open) {
+      drawContent(i_bounds, i_enabled, i_look);
+    }
+    ImGui::End();
+    lastRect = {pos.x, pos.y, size.x, size.y};
+  }
+
+  void drawTitle(const bool i_enabled, const ui::Look& i_look,
+                 const PaintContext& i_context) {
+    ImDrawList& list = *i_context.list;
+    const ImGuiIO& io = ImGui::GetIO();
+    const Rect bar{pos.x, pos.y, size.x, PANEL_TITLE_HEIGHT};
+    list.AddRectFilled(PanelPaint::corner(bar), PanelPaint::farCorner(bar),
+                       PanelPaint::color(i_context, ui::COLOR_TOKEN_BAR),
+                       CORNER, ImDrawFlags_RoundTop);
+    list.AddLine(ImVec2(bar.x, bar.y + bar.height),
+                 ImVec2(bar.x + bar.width, bar.y + bar.height),
+                 PanelPaint::color(i_context, ui::COLOR_TOKEN_LINE));
+
+    // Reload is at the right.
+    const ui::FontRef& font = i_look.fonts.header;
+    const std::string rotate = IconNames::glyphOf("rotate-cw").value_or("");
+    const std::string label = rotate + " Reload";
+    const float labelWidth =
+        i_look.fonts.text.font
+            ->CalcTextSizeA(font.size, FLT_MAX, 0.0F, label.c_str())
+            .x;
+    const Rect reload{pos.x + size.x - PANEL_BODY_PADDING - labelWidth - 16.0F,
+                      pos.y + (PANEL_TITLE_HEIGHT - RELOAD_HEIGHT) / 2.0F,
+                      labelWidth + 16.0F, RELOAD_HEIGHT};
+    // The rest of the bar moves the window.
+    const Rect drag{pos.x, pos.y, reload.x - pos.x - 4.0F, PANEL_TITLE_HEIGHT};
+    const Pressed dragging =
+        claim(ImGui::GetID("move"), drag,
+              ButtonFlags::of({ImGuiButtonFlags_PressedOnClick}));
+    if (dragging.held) {
+      pos.x += io.MouseDelta.x;
+      pos.y += io.MouseDelta.y;
+    }
+    const Pressed again =
+        claim(ImGui::GetID("reload"), reload,
+              ButtonFlags::of({ImGuiButtonFlags_PressedOnClickRelease}));
+    if (again.pressed) {
+      reloadAsked = true;
+    }
+    ui::ColorToken back = ui::COLOR_TOKEN_RAISED;
+    if (again.held) {
+      back = ui::COLOR_TOKEN_STRONG;
+    } else if (again.hovered) {
+      back = ui::COLOR_TOKEN_HOVER;
+    }
+    list.AddRectFilled(PanelPaint::corner(reload),
+                       PanelPaint::farCorner(reload),
+                       PanelPaint::color(i_context, back), 3.0F);
+    list.AddRect(PanelPaint::corner(reload), PanelPaint::farCorner(reload),
+                 PanelPaint::color(i_context, ui::COLOR_TOKEN_STRONG), 3.0F);
+    list.AddText(
+        i_look.fonts.text.font, font.size,
+        ImVec2(reload.x + 8.0F, reload.y + (reload.height - font.size) / 2.0F),
+        PanelPaint::color(i_context, ui::COLOR_TOKEN_TEXT), label.c_str());
+
+    const std::string grip = IconNames::glyphOf("grip-vertical").value_or("");
+    list.AddText(
+        i_look.fonts.text.font, i_look.fonts.text.size,
+        ImVec2(pos.x + 8.0F,
+               pos.y + (PANEL_TITLE_HEIGHT - i_look.fonts.text.size) / 2.0F),
+        PanelPaint::color(i_context, ui::COLOR_TOKEN_FAINT), grip.c_str());
+    list.AddText(
+        i_look.fonts.text.font, i_look.fonts.text.size,
+        ImVec2(pos.x + 28.0F,
+               pos.y + (PANEL_TITLE_HEIGHT - i_look.fonts.text.size) / 2.0F),
+        PanelPaint::color(i_context, ui::COLOR_TOKEN_TEXT), "Plugins");
+    static_cast<void>(i_enabled);
+  }
+
+  // The corner that resizes the window.
+  void drawGrip(const PaintContext& i_context) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const Rect corner{pos.x + size.x - GRIP_SIZE, pos.y + size.y - GRIP_SIZE,
+                      GRIP_SIZE, GRIP_SIZE};
+    const Pressed grab =
+        claim(ImGui::GetID("resize"), corner,
+              ButtonFlags::of({ImGuiButtonFlags_PressedOnClick}));
+    if (grab.held) {
+      size.x += io.MouseDelta.x;
+      size.y += io.MouseDelta.y;
+    }
+    ImDrawList& list = *i_context.list;
+    const uint32_t color = PanelPaint::color(i_context, ui::COLOR_TOKEN_FAINT);
+    const ImVec2 end(pos.x + size.x - 4.0F, pos.y + size.y - 4.0F);
+    list.AddLine(ImVec2(end.x, end.y - 8.0F), end, color, 2.0F);
+    list.AddLine(ImVec2(end.x - 8.0F, end.y), end, color, 2.0F);
+  }
+
+  void drawContent(const Rect& i_bounds, const bool i_enabled,
+                   const ui::Look& i_look) {
+    static_cast<void>(i_bounds);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    const PaintContext chrome{&list, i_look, 1.0F};
+    const PaintContext content{&list, i_look,
+                               i_enabled ? 1.0F : DISABLED_ALPHA};
+
+    // Under everything: the mouse is the window's, in the gaps too. Later
+    // items may lie over it.
+    claim(ImGui::GetID("background"), {pos.x, pos.y, size.x, size.y},
+          ButtonFlags::of({ImGuiButtonFlags_PressedOnClick,
+                           ImGuiButtonFlags_AllowOverlap}));
+    drawTitle(i_enabled, i_look, chrome);
+    drawGrip(chrome);
+
+    const Rect body{pos.x + 1.0F, pos.y + PANEL_TITLE_HEIGHT, size.x - 2.0F,
+                    size.y - PANEL_TITLE_HEIGHT - 1.0F};
+    const float hint =
+        i_enabled ? 0.0F : PANEL_HINT_HEIGHT + PANEL_BODY_PADDING;
+    const float contentHeight = 2.0F * PANEL_BODY_PADDING + hint + cardsHeight;
+    const float most = std::max(0.0F, contentHeight - body.height);
+    const ImGuiIO& io = ImGui::GetIO();
+    scroll = std::clamp(scroll, 0.0F, most);
+
+    ImGui::PushClipRect(PanelPaint::corner(body), PanelPaint::farCorner(body),
+                        true);
+    bool wheelUsed = false;
+    float top = body.y + PANEL_BODY_PADDING - scroll;
+    if (!i_enabled) {
+      const std::string info = IconNames::glyphOf("info").value_or("");
+      list.AddText(i_look.fonts.text.font, i_look.fonts.text.size,
+                   ImVec2(pos.x + PANEL_BODY_PADDING + 2.0F, top),
+                   PanelPaint::color(chrome, ui::COLOR_TOKEN_DIM),
+                   (info + "  Start a mirror to use the controls.").c_str());
+      top += hint;
+    }
+    const float cardX = pos.x + PANEL_BODY_PADDING;
+    const float cardWidth = size.x - 2.0F * PANEL_BODY_PADDING;
+    for (CardView& card : cards) {
+      const Rect frame{cardX, top, cardWidth, card.height};
+      if (top < body.y + body.height && top + card.height > body.y) {
+        drawCard(card, frame, i_enabled, i_look, content, wheelUsed);
+      }
+      top += card.height + PANEL_CARD_GAP;
+    }
+    ImGui::PopClipRect();
+
+    // The wheel scrolls the cards, if no knob took it.
+    const bool over = ImGui::IsMouseHoveringRect(PanelPaint::corner(body),
+                                                 PanelPaint::farCorner(body));
+    if (over && !wheelUsed && io.MouseWheel != 0.0F && most > 0.0F &&
+        ImGui::IsWindowHovered()) {
+      scroll = std::clamp(scroll - io.MouseWheel * SCROLL_STEP, 0.0F, most);
+    }
+    if (most > 0.0F) {
+      const float track = body.height - 2.0F * 2.0F;
+      const float thumb = std::max(16.0F, track * body.height / contentHeight);
+      const float offset = (track - thumb) * scroll / most;
+      list.AddRectFilled(
+          ImVec2(body.x + body.width - SCROLLBAR_WIDTH - 2.0F,
+                 body.y + 2.0F + offset),
+          ImVec2(body.x + body.width - 2.0F, body.y + 2.0F + offset + thumb),
+          PanelPaint::color(chrome, ui::COLOR_TOKEN_STRONG), 2.0F);
+    }
+  }
+
+  void drawCard(CardView& o_card, const Rect& i_frame, const bool i_enabled,
+                const ui::Look& i_look, const PaintContext& i_context,
+                bool& o_wheelUsed) {
+    ImDrawList& list = *i_context.list;
+    LuaPlugin& plugin = *o_card.plugin;
+    const bool failed = o_card.plugin->error().has_value();
+    const PaintContext plain{i_context.list, i_look, 1.0F};
+    PanelPaint::cardFrame(plain, i_frame,
+                          failed
+                              ? PanelPaint::paint(plain, PAINT_COLOR_RED)
+                              : PanelPaint::color(plain, ui::COLOR_TOKEN_LINE));
+    const float left = i_frame.x + 1.0F + PANEL_CARD_PADDING;
+    const float top = i_frame.y + 1.0F + PANEL_CARD_PADDING;
+    const float inner = i_frame.width - 2.0F * (1.0F + PANEL_CARD_PADDING);
+
+    // The name of the plugin, and its id at the right.
+    const ui::FontRef& text = i_look.fonts.text;
+    const ui::FontRef& small = i_look.fonts.header;
+    list.PushClipRect(ImVec2(left, top),
+                      ImVec2(left + inner, top + PANEL_CARD_TITLE_HEIGHT),
+                      true);
+    list.AddText(text.font, text.size, ImVec2(left + 2.0F, top + 2.0F),
+                 PanelPaint::color(plain, ui::COLOR_TOKEN_TEXT),
+                 plugin.manifest().name.c_str());
+    const std::string& id = plugin.manifest().id;
+    const float idWidth =
+        small.font->CalcTextSizeA(small.size, FLT_MAX, 0.0F, id.c_str()).x;
+    list.AddText(small.font, small.size,
+                 ImVec2(left + inner - idWidth - 2.0F, top + 3.0F),
+                 PanelPaint::color(plain, ui::COLOR_TOKEN_FAINT), id.c_str());
+    list.PopClipRect();
+
+    const float contentTop = top + PANEL_CARD_TITLE_HEIGHT + PANEL_CARD_PADDING;
+    if (failed) {
+      const std::string icon = IconNames::glyphOf("circle-alert").value_or("");
+      const uint32_t red = PanelPaint::paint(plain, PAINT_COLOR_RED);
+      list.AddText(text.font, text.size, ImVec2(left + 2.0F, contentTop), red,
+                   icon.c_str());
+      list.AddText(text.font, text.size,
+                   ImVec2(left + ERROR_ICON_WIDTH, contentTop), red,
+                   o_card.headline.c_str(), nullptr, inner - ERROR_ICON_WIDTH);
+      float lineTop = contentTop + o_card.headlineHeight + PANEL_CARD_PADDING;
+      for (const std::string& line : o_card.trace) {
+        list.AddText(i_look.fonts.log.font, i_look.fonts.log.size - 1.0F,
+                     ImVec2(left + ERROR_ICON_WIDTH, lineTop),
+                     PanelPaint::color(plain, ui::COLOR_TOKEN_DIM),
+                     line.c_str());
+        lineTop += TRACE_LINE_HEIGHT;
+      }
+      return;
+    }
+    const Point origin{left, contentTop};
+    for (const Placed& item : o_card.arranged.items) {
+      if (plugin.error()) {
+        return;  // it failed in this frame: the next frame has its card
+      }
+      drawItem(plugin, *item.component, shifted(item.rect, origin), i_enabled,
+               i_look, i_context, o_wheelUsed);
+    }
+  }
+
+  void drawItem(LuaPlugin& o_plugin, const Component& i_component,
+                const Rect& i_rect, const bool i_enabled,
+                const ui::Look& i_look, const PaintContext& i_context,
+                bool& o_wheelUsed) {
+    ImGui::PushID(&i_component);
+    const ImGuiIO& io = ImGui::GetIO();
+    if (const auto* const grid = std::get_if<GridLayout>(&i_component.node)) {
+      PanelPaint::gridBackground(i_context, *grid, i_rect);
+    } else if (const auto* const button =
+                   std::get_if<IconButton>(&i_component.node)) {
+      const Pressed state =
+          claim(ImGui::GetID("part"), i_rect,
+                ButtonFlags::of({ImGuiButtonFlags_PressedOnClick}));
+      const bool mine = held && held->component == &i_component;
+      if (state.pressed && i_enabled && !held) {
+        pressIconButton(o_plugin, i_component, *button);
+      }
+      PanelPaint::iconButton(
+          i_context, *button, i_rect,
+          {i_enabled && state.hovered && !held,
+           held && held->component == &i_component ? true
+                                                   : (mine && state.held)});
+    } else if (const auto* const knob =
+                   std::get_if<RotaryControl>(&i_component.node)) {
+      drawKnob(o_plugin, i_component, *knob, i_rect, i_enabled, i_context,
+               o_wheelUsed);
+    } else if (const auto* const custom =
+                   std::get_if<Custom>(&i_component.node)) {
+      drawCustom(o_plugin, *custom, i_rect, i_enabled, i_look, i_context,
+                 o_wheelUsed);
+    }
+    ImGui::PopID();
+    static_cast<void>(io);
+  }
+
+  void drawKnob(LuaPlugin& o_plugin, const Component& i_component,
+                const RotaryControl& i_knob, const Rect& i_rect,
+                const bool i_enabled, const PaintContext& i_context,
+                bool& o_wheelUsed) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const Pressed state =
+        claim(ImGui::GetID("part"), i_rect,
+              ButtonFlags::of({ImGuiButtonFlags_PressedOnClick}));
+    const float radius = i_knob.size / 2.0F;
+    std::optional<RotaryPart> under;
+    if (state.hovered && i_enabled) {
+      under = RotaryGeometry::partAt(
+          i_knob.nudges, radius,
+          {io.MousePos.x - (i_rect.x + i_rect.width / 2.0F),
+           io.MousePos.y - (i_rect.y + i_rect.height / 2.0F)});
+    }
+    if (state.pressed && i_enabled && !held && under) {
+      pressRotary(o_plugin, i_component, i_knob, *under);
+    }
+    // The wheel turns the ring, a step for each notch, down is clockwise.
+    if (under) {
+      o_wheelUsed = true;
+      wheelCarry += io.MouseWheel;
+      while (wheelCarry <= -1.0F || wheelCarry >= 1.0F) {
+        const int32_t direction = wheelCarry < 0.0F ? 1 : -1;
+        wheelCarry += wheelCarry < 0.0F ? 1.0F : -1.0F;
+        step(o_plugin, i_knob, direction);
+      }
+    } else if (!state.hovered) {
+      wheelCarry = 0.0F;
+    }
+    std::optional<RotaryPart> heldPart;
+    if (held && held->component == &i_component) {
+      heldPart = held->part;
+    }
+    PanelPaint::rotary(i_context, i_knob, i_rect, under, heldPart);
+  }
+
+  void drawCustom(LuaPlugin& o_plugin, const Custom& i_custom,
+                  const Rect& i_rect, const bool i_enabled,
+                  const ui::Look& i_look, const PaintContext& i_context,
+                  bool& o_wheelUsed) {
+    const bool over = ImGui::IsWindowHovered() &&
+                      ImGui::IsMouseHoveringRect(PanelPaint::corner(i_rect),
+                                                 PanelPaint::farCorner(i_rect));
+    PanelCanvas canvas(*i_context.list, i_look, i_context.alpha, i_rect,
+                       i_enabled, over, hitHeld);
+    ImGui::PushClipRect(PanelPaint::corner(i_rect),
+                        PanelPaint::farCorner(i_rect), true);
+    o_plugin.drawCustom(i_custom, canvas, device);
+    ImGui::PopClipRect();
+    if (canvas.pressed()) {
+      const auto same =
+          std::ranges::find_if(customs, [&](const CustomPress& i_press) {
+            return i_press.custom == &i_custom;
+          });
+      if (same == customs.end()) {
+        customs.push_back({&o_plugin, &i_custom});
+      }
+    }
+    o_wheelUsed = o_wheelUsed || canvas.wheelUsed();
+  }
+};
+
+ExtensionPanel::ExtensionPanel(PluginHost& o_host, PluginDevice& o_device)
+    : m_impl(std::make_unique<Impl>(o_host, o_device)) {}
+
+ExtensionPanel::~ExtensionPanel() = default;
+
+void ExtensionPanel::draw(const Rect& i_bounds, const bool i_enabled,
+                          const ui::Look& i_look) {
+  m_impl->draw(i_bounds, i_enabled, i_look);
+}
+
+void ExtensionPanel::releaseAll() { m_impl->releaseAll(); }
+
+Rect ExtensionPanel::windowRect() const { return m_impl->lastRect; }
+
+}  // namespace iv::plugin

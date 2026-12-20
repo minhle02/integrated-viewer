@@ -1,0 +1,122 @@
+#include "ShellRun.h"
+
+#include <chrono>
+#include <cstddef>
+#include <exception>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "iv/base/Log.h"
+#include "iv/base/ReadResult.h"
+
+namespace iv::scrcpy {
+namespace {
+
+constexpr size_t READ_SIZE = size_t{16} << 10U;
+constexpr std::chrono::milliseconds READ_WAIT{200};
+
+}  // namespace
+
+ShellRun::ShellRun(const MirrorContext& i_context) : m_context(i_context) {
+  m_thread = std::jthread([this](const std::stop_token i_stop) {
+    try {
+      loop(i_stop);
+    } catch (const std::exception& failure) {
+      IV_LOG_FATAL("unrecoverable failure in the shell thread: {}",
+                   failure.what());
+      std::terminate();
+    }
+  });
+}
+
+ShellRun::~ShellRun() {
+  std::shared_ptr<ports::LiveSource> running;
+  {
+    const std::lock_guard lock(m_mutex);
+    m_cancelled = true;
+    m_queue.clear();
+    running = m_running;
+  }
+  if (running) {
+    running->cancel();
+  }
+  m_thread.request_stop();
+  m_changed.notify_all();
+  // The jthread waits for the thread when it is destroyed.
+}
+
+void ShellRun::enqueue(std::string i_serial, std::string i_command) {
+  {
+    const std::lock_guard lock(m_mutex);
+    m_queue.push_back({std::move(i_serial), std::move(i_command)});
+  }
+  m_changed.notify_all();
+}
+
+bool ShellRun::isCancelled() {
+  const std::lock_guard lock(m_mutex);
+  return m_cancelled;
+}
+
+void ShellRun::loop(const std::stop_token& i_stop) {
+  while (true) {
+    Command command;
+    {
+      std::unique_lock lock(m_mutex);
+      if (!m_changed.wait(lock, i_stop, [this] { return !m_queue.empty(); })) {
+        return;
+      }
+      command = std::move(m_queue.front());
+      m_queue.pop_front();
+    }
+    runOne(command);
+  }
+}
+
+void ShellRun::runOne(const Command& i_command) {
+  IV_LOG_INFO("shell on device {}: {}", i_command.serial, i_command.text);
+  auto started = m_context.link->run(i_command.serial, i_command.text);
+  if (!started) {
+    IV_LOG_ERROR("shell command failed to start: {}", started.error().message);
+    return;
+  }
+  const std::shared_ptr<ports::LiveSource> source = std::move(*started);
+  {
+    const std::lock_guard lock(m_mutex);
+    m_running = source;
+    if (m_cancelled) {
+      source->cancel();
+    }
+  }
+  std::string output;
+  std::vector<std::byte> buffer(READ_SIZE);
+  const auto limit =
+      std::chrono::steady_clock::now() + m_context.times.shellLimit;
+  while (!isCancelled()) {
+    const auto result = source->read(buffer, READ_WAIT);
+    if (!result || result->state == base::READ_STATE_END) {
+      break;
+    }
+    if (result->state == base::READ_STATE_DATA) {
+      for (const std::byte byte :
+           std::span<const std::byte>(buffer).first(result->size)) {
+        output.push_back(static_cast<char>(byte));
+      }
+    }
+    if (std::chrono::steady_clock::now() >= limit) {
+      IV_LOG_ERROR("shell command did not end in time: {}", i_command.text);
+      break;
+    }
+  }
+  {
+    const std::lock_guard lock(m_mutex);
+    m_running.reset();
+  }
+  source->cancel();
+  if (!output.empty()) {
+    IV_LOG_INFO("shell output: {}", output);
+  }
+}
+
+}  // namespace iv::scrcpy

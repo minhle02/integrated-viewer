@@ -5,6 +5,7 @@
 #include "DisplayRun.h"
 #include "MirrorContext.h"
 #include "MirrorRun.h"
+#include "ShellRun.h"
 #include "iv/base/Log.h"
 
 namespace iv::scrcpy {
@@ -27,13 +28,16 @@ MirrorService::MirrorService(ports::DeviceLink& i_link,
 MirrorService::~MirrorService() {
   std::unique_ptr<MirrorRun> run;
   std::unique_ptr<DisplayRun> display;
+  std::unique_ptr<ShellRun> shell;
   {
     const std::lock_guard lock(m_mutex);
     run = std::move(m_run);
     display = std::move(m_display);
+    shell = std::move(m_shell);
   }
   // Their threads tell events, so they end before the rest of this object does,
   // and without the lock.
+  shell.reset();
   display.reset();
   run.reset();
 }
@@ -69,6 +73,15 @@ void MirrorService::listDisplays(const std::string& i_serial,
   const std::lock_guard lock(m_mutex);
   m_display = std::make_unique<DisplayRun>(*m_context, i_serial, i_ticket,
                                            std::move(m_display));
+}
+
+void MirrorService::shell(const std::string& i_serial,
+                          const std::string& i_command) {
+  const std::lock_guard lock(m_mutex);
+  if (!m_shell) {
+    m_shell = std::make_unique<ShellRun>(*m_context);
+  }
+  m_shell->enqueue(i_serial, i_command);
 }
 
 std::vector<MirrorEvent> MirrorService::drain() {

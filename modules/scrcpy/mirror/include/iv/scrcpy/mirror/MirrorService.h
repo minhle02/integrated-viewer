@@ -16,6 +16,7 @@ namespace iv::scrcpy {
 
 class DisplayRun;
 class MirrorRun;
+class ShellRun;
 struct MirrorContext;
 
 // Runs the mirror of a device: copies the scrcpy server to it, starts it,
@@ -40,6 +41,8 @@ class MirrorService final : public Mirror {
   void send(ControlMessage i_message) override;
   void listDisplays(const std::string& i_serial,
                     const uint64_t i_ticket) override;
+  void shell(const std::string& i_serial,
+             const std::string& i_command) override;
   std::vector<MirrorEvent> drain() override;
 
  private:
@@ -55,6 +58,7 @@ class MirrorService final : public Mirror {
   std::mutex m_mutex;  // of the runs
   std::unique_ptr<MirrorRun> m_run;
   std::unique_ptr<DisplayRun> m_display;
+  std::unique_ptr<ShellRun> m_shell;  // starts at the first command
 };
 
 }  // namespace iv::scrcpy

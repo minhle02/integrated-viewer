@@ -3,6 +3,7 @@
 add_executable(iv_scrcpy_web Main.cpp WebScreen.cpp)
 target_link_libraries(iv_scrcpy_web PRIVATE
   iv_apps_common
+  iv_apps_scrcpy
   iv_device
   iv_imgui
   iv_platform
@@ -22,9 +23,11 @@ target_link_options(iv_scrcpy_web PRIVATE
   # The fonts, where BundledFonts looks for them, and the server file, where
   # Main looks for it.
   "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/fonts@/assets/fonts\""
+  # The plugins that ship with the app. The page adds /user-plugins before main.
+  "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/plugins@/plugins\""
   "SHELL:--preload-file \"${IV_SCRCPY_SERVER_FILE}@${IV_SCRCPY_WEB_SERVER_PATH}\"")
-file(GLOB IV_SCRCPY_WEB_FONTS CONFIGURE_DEPENDS
-  "${PROJECT_SOURCE_DIR}/assets/fonts/*")
+file(GLOB_RECURSE IV_SCRCPY_WEB_FONTS CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/assets/fonts/*" "${PROJECT_SOURCE_DIR}/assets/plugins/*")
 set_property(TARGET iv_scrcpy_web APPEND PROPERTY LINK_DEPENDS
   ${IV_SCRCPY_WEB_FONTS} ${IV_SCRCPY_SERVER_FILE})
 

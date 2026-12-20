@@ -1,0 +1,5 @@
+id = "aaos"
+name = "AAOS controls"
+api = 1
+entry = "panel.lua"
+files = ["panel.lua"]

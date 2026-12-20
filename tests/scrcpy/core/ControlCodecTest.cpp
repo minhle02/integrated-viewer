@@ -73,6 +73,14 @@ TEST_CASE("ControlCodec: a touch down is a finger with full pressure") {
   CHECK(out.size() == 32U);
 }
 
+TEST_CASE("ControlCodec: a touch writes its pointer id") {
+  Touch touch{TOUCH_ACTION_DOWN, 100U, 200U, 1080U, 1920U};
+  touch.pointerId = 3U;
+  const auto out = ControlCodec::encode(touch);
+  const std::vector<std::byte> id(out.begin() + 2, out.begin() + 10);
+  CHECK(id == bytes({0, 0, 0, 0, 0, 0, 0, 3}));
+}
+
 TEST_CASE("ControlCodec: a touch up has no pressure, a move has full") {
   const auto up =
       ControlCodec::encode(Touch{TOUCH_ACTION_UP, 100U, 200U, 1080U, 1920U});
