@@ -278,6 +278,20 @@ TEST_CASE(
   CHECK(viewer.first<TextTyped>() == nullptr);
 }
 
+TEST_CASE("MirrorView: the screen turns text input on while it has the focus") {
+  Viewer viewer;
+  viewer.state() = running();
+  viewer.frames(2U);
+  CHECK_FALSE(ImGui::GetIO().WantTextInput);
+  viewer.click(WIDTH / 2.0F, AREA_TOP + AREA_HEIGHT / 2.0F);
+  viewer.frames(2U);
+  CHECK(ImGui::GetIO().WantTextInput);
+
+  viewer.state().keyboardOn = false;
+  viewer.frames(2U);
+  CHECK_FALSE(ImGui::GetIO().WantTextInput);
+}
+
 TEST_CASE("MirrorView: Stop is a button while a mirror runs") {
   Viewer viewer;
   viewer.state() = running();

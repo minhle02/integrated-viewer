@@ -1,6 +1,7 @@
 #include "iv/scrcpy/ui/MirrorView.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>  // PlatformImeData
 
 #include <algorithm>
 #include <array>
@@ -349,6 +350,13 @@ void input(const MirrorState& i_state, const Rect& i_area,
     }
   }
   if (MirrorUpdate::sendsKeys(i_state) && ImGui::IsItemFocused()) {
+    // The system sends typed characters only while text input is on, and the
+    // backend turns it on only for a text field. So the screen asks for it as
+    // a text field does, each frame that it has the focus.
+    ImGuiPlatformImeData& ime = ImGui::GetCurrentContext()->PlatformImeData;
+    ime.WantTextInput = true;
+    ime.InputPos = ImVec2(i_area.x, i_area.y);
+    ime.ViewportId = ImGui::GetMainViewport()->ID;
     for (const Key& key : KeyMap::pressedKeys()) {
       i_dispatch.send(key);
     }
