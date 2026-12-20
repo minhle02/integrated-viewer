@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -262,6 +263,40 @@ TEST_CASE("The mode stays through a search, and its clearing") {
   apply(state, SearchRegexSet{true});
   apply(state, SearchClearPressed{});
   REQUIRE(state.regex);
+}
+
+TEST_CASE("A taken search records the typed text, not the pattern") {
+  SearchState state;
+  apply(state, typed("a.b"));
+  apply(state, SearchPressed{});
+  REQUIRE(state.sentText == std::optional<std::string>{"a.b"});
+  CHECK(state.recent.empty());
+  const auto out = apply(state, SearchReplied{});
+  CHECK(asksFor<SearchRecentChanged>(out));
+  CHECK(state.recent == RecentValues{"a.b"});
+  CHECK_FALSE(state.sentText.has_value());
+}
+
+TEST_CASE("A refused search records nothing") {
+  SearchState state;
+  apply(state, SearchRegexSet{true});
+  apply(state, typed("("));
+  apply(state, SearchPressed{});
+  const auto out = apply(state, SearchReplied{RequestError{}});
+  CHECK_FALSE(asksFor<SearchRecentChanged>(out));
+  CHECK(state.recent.empty());
+  CHECK_FALSE(state.sentText.has_value());
+}
+
+TEST_CASE("The same search again moves to the top and gives no copy") {
+  SearchState state = taken("one");
+  apply(state, typed("two"));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{});
+  apply(state, typed("one"));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{});
+  CHECK(state.recent == RecentValues{"one", "two"});
 }
 
 }  // namespace iv::logcat

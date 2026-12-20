@@ -64,6 +64,10 @@ constexpr Point PAUSE{224.0F, 48.0F};
 constexpr Point LEVEL_W{1161.0F, 20.0F};
 constexpr Point TAG_FIELD{429.0F, 20.0F};
 constexpr Point MESSAGE_FIELD{782.0F, 20.0F};
+// The second row of the drop-down under the tag field: it opens 2 units under
+// the field, and a row is 22 high.
+constexpr float TAG_LEFT = 369.0F;
+constexpr Point TAG_SECOND_ROW{TAG_LEFT + 40.0F, 69.0F};
 constexpr Point SEARCH_FIELD{760.0F, 48.0F};
 // The "Re" button, after the field and the case button.
 constexpr Point REGEX_BUTTON{1250.0F, 48.0F};
@@ -359,6 +363,7 @@ class Viewer {
   FakeDeviceService& devices() { return m_devices; }
   MemoryTempFileStore& captures() { return m_captures; }
   const AppState& state() const { return m_runtime.state(); }
+  const AppViewMemory& memory() const { return m_memory; }
   const std::string& clipboard() const { return m_desk.clipboard(); }
   Desk& desk() { return m_desk; }
 
@@ -461,6 +466,157 @@ TEST_CASE("UI: the quick filter applies on Enter, or once typing pauses") {
   // The quick filter's row in the panel drops it.
   viewer.click({SECOND_ROW_REMOVE.x, SECOND_ROW_REMOVE.y - 24.0F});
   REQUIRE(viewer.shows(LINES));
+}
+
+// Types a value in the tag field, keeps it with Enter, and waits until the
+// recent list has it on top.
+void keepTag(Viewer& i_viewer, const std::string& i_value) {
+  i_viewer.click(TAG_FIELD);
+  i_viewer.type(i_value.c_str());
+  i_viewer.press(ImGuiKey_Enter);
+  REQUIRE(i_viewer.until([&i_value](const AppState& i_state) {
+    return !i_state.filters.recent[QUICK_FIELD_TAG].empty() &&
+           i_state.filters.recent[QUICK_FIELD_TAG].front() == i_value;
+  }));
+  i_viewer.send(ToFilters{QuickCleared{}});
+  i_viewer.frames(5U);
+}
+
+TEST_CASE("UI: a quick field opens its drop-down, and Enter keeps the value") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(TAG_FIELD);
+  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_TAG);
+  REQUIRE(!viewer.memory().top.selected.has_value());
+  // Nothing was recent, and the first value comes only with Enter.
+  viewer.type("even");
+  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_TAG);
+  REQUIRE(viewer.state().filters.recent[QUICK_FIELD_TAG].empty());
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.filters.recent[QUICK_FIELD_TAG] == RecentValues{"even"};
+  }));
+  REQUIRE(!viewer.memory().top.open.has_value());
+}
+
+TEST_CASE("UI: a click outside keeps the value one time") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(TAG_FIELD);
+  viewer.type("odd");
+  // Before the pause of typing is over.
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.filters.recent[QUICK_FIELD_TAG] == RecentValues{"odd"};
+  }));
+  REQUIRE(viewer.state().filters.applied.quick.tag.has_value());
+  REQUIRE(!viewer.memory().top.open.has_value());
+  viewer.frames(60U);
+  REQUIRE(viewer.state().filters.recent[QUICK_FIELD_TAG].size() == 1U);
+}
+
+TEST_CASE("UI: a click on a recent value picks it, and only it is kept") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  keepTag(viewer, "even");
+  keepTag(viewer, "odd");
+  REQUIRE(viewer.state().filters.recent[QUICK_FIELD_TAG] ==
+          RecentValues{"odd", "even"});
+
+  viewer.click(TAG_FIELD);
+  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_TAG);
+  viewer.click(TAG_SECOND_ROW);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.filters.recent[QUICK_FIELD_TAG] ==
+           RecentValues{"even", "odd"};
+  }));
+  REQUIRE(viewer.state().filters.quick.tag.transform(
+              [](const TextMatch& i_match) { return i_match.pattern; }) ==
+          "even");
+  REQUIRE(!viewer.memory().top.open.has_value());
+  REQUIRE(viewer.shows(LINES / 2U));
+}
+
+TEST_CASE("UI: a pick does not keep the half-typed text before it") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  keepTag(viewer, "even");
+  keepTag(viewer, "odd");
+
+  viewer.click(TAG_FIELD);
+  viewer.type("ev");
+  viewer.click({TAG_LEFT + 40.0F, 47.0F});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.filters.recent[QUICK_FIELD_TAG] ==
+           RecentValues{"even", "odd"};
+  }));
+  viewer.frames(60U);
+  REQUIRE(viewer.state().filters.recent[QUICK_FIELD_TAG] ==
+          RecentValues{"even", "odd"});
+}
+
+TEST_CASE(
+    "UI: Down and Enter pick a value, and Enter with none keeps the text") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  keepTag(viewer, "even");
+  keepTag(viewer, "odd");
+
+  viewer.click(TAG_FIELD);
+  viewer.press(ImGuiKey_DownArrow);
+  viewer.press(ImGuiKey_DownArrow);
+  REQUIRE(viewer.memory().top.selected == std::optional<size_t>{1U});
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.filters.recent[QUICK_FIELD_TAG] ==
+           RecentValues{"even", "odd"};
+  }));
+  REQUIRE(viewer.state().filters.quick.tag.transform(
+              [](const TextMatch& i_match) { return i_match.pattern; }) ==
+          "even");
+
+  // No row chosen: the text stays.
+  viewer.send(ToFilters{QuickCleared{}});
+  viewer.click(TAG_FIELD);
+  viewer.type("odd");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.filters.recent[QUICK_FIELD_TAG].front() == "odd";
+  }));
+  REQUIRE(viewer.state().filters.quick.tag.transform(
+              [](const TextMatch& i_match) { return i_match.pattern; }) ==
+          "odd");
+}
+
+TEST_CASE("UI: the search keeps a pattern on Enter, and picks it again") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(SEARCH_FIELD);
+  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_SEARCH);
+  viewer.type("line 4");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.search.recent == RecentValues{"line 4"} &&
+           std::holds_alternative<SearchDone>(i_state.search.phase);
+  }));
+  viewer.send(ToSearch{SearchEdited{{"", true}}});
+  viewer.click(SEARCH_FIELD);
+  viewer.press(ImGuiKey_DownArrow);
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.state().search.entered.pattern == "line 4");
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.search.sentText == std::nullopt &&
+           std::holds_alternative<SearchDone>(i_state.search.phase);
+  }));
 }
 
 TEST_CASE("UI: a filter is added in the dialog, unticked and applied") {

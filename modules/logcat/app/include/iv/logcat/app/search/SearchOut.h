@@ -32,8 +32,12 @@ struct SearchResultOpened {
   LineId line;
 };
 
+// The recent list of the search has a new top.
+struct SearchRecentChanged {};
+
 using SearchOut =
     std::variant<SearchSubmitted, SearchCancelled, SearchRowsWanted,
-                 SearchCopyWanted, SearchResultsDropped, SearchResultOpened>;
+                 SearchCopyWanted, SearchResultsDropped, SearchResultOpened,
+                 SearchRecentChanged>;
 
 }  // namespace iv::logcat

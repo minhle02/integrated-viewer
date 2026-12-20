@@ -6,6 +6,7 @@
 
 #include "iv/logcat/api/RequestError.h"
 #include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/app/filters/QuickField.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/TextMatch.h"
@@ -49,9 +50,16 @@ struct QuickEdited {
   std::optional<TextMatch> tag;
   std::optional<TextMatch> message;
 };
-// Apply the quick filter alone: Enter in one of its fields, or a pause in
-// typing. Changes waiting in the list of filters keep waiting.
+// Apply the quick filter alone: a pause in typing. Changes waiting in the list
+// of filters keep waiting.
 struct QuickApplyPressed {};
+// The user left this quick field: Enter, a click outside, the Tab key, or a
+// choice from the drop-down. The quick filter applies at once if the engine
+// does not have it as entered. The value of the field goes into its recent list
+// when the engine takes it.
+struct QuickCommitted {
+  QuickField field = QUICK_FIELD_PID;
+};
 // Drop the quick filter, levels and all, at once.
 struct QuickCleared {};
 // A level button. It applies as it is pressed.
@@ -68,7 +76,7 @@ struct FiltersReplied {
 using FiltersMsg =
     std::variant<FilterAdded, FilterChanged, FilterRemoved, FilterMoved,
                  FilterToggled, FiltersAllToggled, QuickEdited,
-                 QuickApplyPressed, QuickCleared, LevelToggled,
+                 QuickApplyPressed, QuickCommitted, QuickCleared, LevelToggled,
                  FiltersApplyPressed, FiltersReplied>;
 
 }  // namespace iv::logcat

@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "iv/base/Log.h"
+#include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/bookmarks/BookmarkList.h"
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
@@ -28,7 +29,8 @@ AppClient::AppClient(ClientPort& i_port, const ClientSettings& i_settings)
       m_effects(m_engine, *this, m_volumes, this, m_streamer.get(),
                 i_settings.store),
       m_engineSource(m_engine),
-      m_runtime({}, m_effects, sources(), [&i_port] { i_port.schedulePump(); }),
+      m_runtime(AppSettings::read(i_settings.store), m_effects, sources(),
+                [&i_port] { i_port.schedulePump(); }),
       m_writer(i_settings.streams) {
   addVolumes();
   m_runtime.dispatch(AppStarted{m_volumes.specs()});

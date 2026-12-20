@@ -1,0 +1,215 @@
+#include <catch2/catch_test_macros.hpp>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "iv/kvstorage/Store.h"
+#include "iv/logcat/app/AppSettings.h"
+#include "kvstorage/MemoryKvBackend.h"
+
+namespace iv::logcat {
+namespace {
+
+// The value of the first PutSetting among the commands, or none.
+std::optional<kvstorage::Value> putValue(const std::vector<Cmd>& i_cmds) {
+  for (const Cmd& cmd : i_cmds) {
+    if (const auto* const put = std::get_if<PutSetting>(&cmd)) {
+      return put->value;
+    }
+  }
+  return std::nullopt;
+}
+
+// Gives the commands to a store.
+void keep(const std::vector<Cmd>& i_cmds, kvstorage::Store& o_store) {
+  for (const Cmd& cmd : i_cmds) {
+    if (const auto* const put = std::get_if<PutSetting>(&cmd)) {
+      REQUIRE(o_store.set(put->setting, put->value).has_value());
+    } else if (const auto* const version = std::get_if<PutVersion>(&cmd)) {
+      o_store.setVersion(version->section, version->version);
+    }
+  }
+}
+
+FilterItem item(const FilterKind i_kind) {
+  FilterItem made;
+  made.filter.kind = i_kind;
+  return made;
+}
+
+TEST_CASE("AppSettings: no store gives the default state") {
+  const AppState state = AppSettings::read(nullptr);
+  CHECK(state.filters.items.empty());
+  CHECK(state.filters.keepList);
+  CHECK(state.search.recent.empty());
+}
+
+TEST_CASE("AppSettings: an empty store gives the default state") {
+  kvstorage::MemoryKvBackend backend;
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  CHECK(state.filters.items.empty());
+  CHECK(state.filters.lastId == 0U);
+  CHECK(state.filters.keepList);
+  for (const RecentValues& list : state.filters.recent) {
+    CHECK(list.empty());
+  }
+}
+
+TEST_CASE("AppSettings: a filter list goes to a value and back unchanged") {
+  FiltersState filters;
+  FilterItem negative = item(FILTER_KIND_NEGATIVE);
+  negative.name = "noise";
+  negative.filter.when.tag = TextMatch{"chatty|Choreographer", false};
+  FilterItem color = item(FILTER_KIND_COLOR);
+  color.color = 3U;
+  color.filter.when.levels =
+      static_cast<LevelMask>((1U << LOG_LEVEL_ERROR) | (1U << LOG_LEVEL_FATAL));
+  color.filter.when.message = TextMatch{R"(\bFATAL\b|"crash")", true};
+  FilterItem positive = item(FILTER_KIND_POSITIVE);
+  positive.filter.enabled = false;
+  positive.filter.when.pid = TextMatch{"^1277$", false};
+  positive.filter.when.tid = TextMatch{"5", true};
+  positive.filter.when.line = TextMatch{"x", false};
+  filters.items = {negative, color, positive};
+
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  keep(AppSettings::filterList(filters), store);
+  store.flush();
+  const kvstorage::Store again = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&again);
+
+  REQUIRE(state.filters.items.size() == 3U);
+  CHECK(state.filters.lastId == 3U);
+  for (size_t at = 0U; at < 3U; ++at) {
+    const FilterItem& want = filters.items[at];
+    const FilterItem& got = state.filters.items[at];
+    CHECK(got.filter.id == at + 1U);
+    CHECK(got.filter.kind == want.filter.kind);
+    CHECK(got.filter.enabled == want.filter.enabled);
+    CHECK(got.name == want.name);
+    CHECK(got.color == want.color);
+    CHECK(got.filter.when.levels == want.filter.when.levels);
+    for (const auto member : {&Predicate::pid, &Predicate::tid, &Predicate::tag,
+                              &Predicate::message, &Predicate::line}) {
+      const auto& a = want.filter.when.*member;
+      const auto& b = got.filter.when.*member;
+      CHECK(a.transform([](const TextMatch& i_match) {
+        return i_match.pattern;
+      }) == b.transform([](const TextMatch& i_match) {
+        return i_match.pattern;
+      }));
+      CHECK(a.transform([](const TextMatch& i_match) {
+        return i_match.ignoreCase;
+      }) == b.transform([](const TextMatch& i_match) {
+        return i_match.ignoreCase;
+      }));
+    }
+  }
+  // The file is easy to read: a block for each filter, the pattern as it is.
+  const std::string& text = backend.texts.at("logcat.filters");
+  CHECK(text.starts_with("version = 1\n"));
+  CHECK(text.find("[[filters]]\nkind = 'negative'\nname = 'noise'\n") !=
+        std::string::npos);
+  CHECK(text.find(R"(message = '\bFATAL\b|"crash"')") != std::string::npos);
+}
+
+TEST_CASE("AppSettings: a record with a bad kind is dropped") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.filters"] =
+      "version = 1\n"
+      "[[filters]]\nkind = 'strange'\ntag = 'a'\n"
+      "[[filters]]\nname = 'no kind'\n"
+      "[[filters]]\nkind = 'positive'\ntag = 'b'\n";
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  REQUIRE(state.filters.items.size() == 1U);
+  CHECK(state.filters.items[0].filter.when.tag.transform(
+            [](const TextMatch& i_match) { return i_match.pattern; }) == "b");
+  CHECK(state.filters.items[0].filter.id == 1U);
+  CHECK(state.filters.lastId == 1U);
+}
+
+TEST_CASE("AppSettings: a field of the wrong type gets its default") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.filters"] =
+      "version = 1\n"
+      "[[filters]]\nkind = 'color'\nenabled = 'yes'\nname = 4\ncolor = 'red'\n"
+      "tag = 7\nmessage = 'm'\nmessageIgnoreCase = 'x'\nlevels = 1\n";
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  REQUIRE(state.filters.items.size() == 1U);
+  const FilterItem& got = state.filters.items[0];
+  CHECK(got.filter.enabled);
+  CHECK(got.name.empty());
+  // A color filter always has a color.
+  CHECK(got.color.has_value());
+  CHECK_FALSE(got.filter.when.tag.has_value());
+  REQUIRE(got.filter.when.message.has_value());
+  CHECK(got.filter.when.message.transform([](const TextMatch& i_match) {
+    return i_match.ignoreCase;
+  }) == false);
+  CHECK(got.filter.when.levels == 0U);
+}
+
+TEST_CASE("AppSettings: a newer version is read, and not written over") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.filters"] =
+      "version = 2\n[[filters]]\nkind = 'positive'\ntag = 'a'\n";
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  CHECK(state.filters.items.size() == 1U);
+  CHECK_FALSE(state.filters.keepList);
+}
+
+TEST_CASE("AppSettings: the recent lists go to values and back") {
+  AppState state;
+  state.filters.recent[QUICK_FIELD_TAG] = {"ActivityManager", "chatty"};
+  state.filters.recent[QUICK_FIELD_MESSAGE] = {R"(\d+ ms$)"};
+  state.search.recent = {"ANR in", "timeout"};
+
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  keep(AppSettings::quickRecent(state.filters, QUICK_FIELD_TAG), store);
+  keep(AppSettings::quickRecent(state.filters, QUICK_FIELD_MESSAGE), store);
+  keep(AppSettings::searchRecent(state.search), store);
+  store.flush();
+  const kvstorage::Store again = kvstorage::Store::open(backend);
+  const AppState back = AppSettings::read(&again);
+  CHECK(back.filters.recent[QUICK_FIELD_TAG] == state.filters.recent[2]);
+  CHECK(back.filters.recent[QUICK_FIELD_MESSAGE] ==
+        state.filters.recent[QUICK_FIELD_MESSAGE]);
+  CHECK(back.filters.recent[QUICK_FIELD_PID].empty());
+  CHECK(back.search.recent == state.search.recent);
+  CHECK(backend.texts.at("logcat.recent").starts_with("version = 1\n"));
+}
+
+TEST_CASE("AppSettings: a recent list drops what it cannot keep") {
+  kvstorage::MemoryKvBackend backend;
+  std::string text = "tag = ['a', 3, '', '" + std::string(1001U, 'x') + "'";
+  for (size_t at = 0U; at < 30U; ++at) {
+    text += ", 'v" + std::to_string(at) + "'";
+  }
+  backend.texts["logcat.recent"] = text + "]\nsearch = 'not a list'\n";
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  const RecentValues& tag = state.filters.recent[QUICK_FIELD_TAG];
+  REQUIRE(tag.size() == RecentList::MAX_COUNT);
+  CHECK(tag[0] == "a");
+  CHECK(tag[1] == "v0");
+  CHECK(state.search.recent.empty());
+}
+
+TEST_CASE("AppSettings: an empty filter list is written as an empty list") {
+  const FiltersState filters;
+  const std::optional<kvstorage::Value> value =
+      putValue(AppSettings::filterList(filters));
+  REQUIRE(value.has_value());
+  CHECK(value == kvstorage::Value{kvstorage::Records{}});
+}
+
+}  // namespace
+}  // namespace iv::logcat

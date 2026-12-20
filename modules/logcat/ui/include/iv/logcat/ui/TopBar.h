@@ -27,6 +27,17 @@ enum ThemeChoice : uint8_t {
   THEME_CHOICE_MAX,
 };
 
+// The fields that have a drop-down of recent values: the four of the quick
+// filter, then the search.
+enum SuggestField : uint8_t {
+  SUGGEST_FIELD_PID = 0,
+  SUGGEST_FIELD_TID,
+  SUGGEST_FIELD_TAG,
+  SUGGEST_FIELD_MESSAGE,
+  SUGGEST_FIELD_SEARCH,
+  SUGGEST_FIELD_MAX,
+};
+
 struct TopBarMemory {
   ThemeChoice theme = THEME_CHOICE_SYSTEM;
   // Which look, of those the theme drop-down lists. For now there is one.
@@ -38,6 +49,16 @@ struct TopBarMemory {
   // The user asked to go to the search field, which takes the keyboard in the
   // next frame that draws it.
   bool focusSearch = false;
+  // The field whose drop-down is open. It opens when its field gets the
+  // keyboard or is typed in, and closes when the user leaves the field, or
+  // picks a value.
+  std::optional<SuggestField> open;
+  // The row of the open drop-down that the keys chose. None at first, so that
+  // Enter keeps the text.
+  std::optional<size_t> selected;
+  // Whether the field of the open drop-down has the keyboard. A press of the
+  // mouse on the drop-down takes it from the field, and the drop-down stays.
+  bool keyboard = false;
 };
 
 struct TopBarInput {
@@ -58,9 +79,9 @@ struct TopBarOutput {
   mvu::Dispatch<StreamMsg> stream;
 };
 
-// The bar across the top, in two rows and four groups: opening files; the device
-// and its stream; the quick filter with the level buttons, and the search; and
-// the theme.
+// The bar across the top, in two rows and four groups: opening files; the
+// device and its stream; the quick filter with the level buttons, and the
+// search; and the theme.
 class TopBar {
  public:
   // The seconds after which it needs a frame, if it is waiting for typing to

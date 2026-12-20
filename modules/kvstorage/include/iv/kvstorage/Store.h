@@ -40,7 +40,7 @@ class Store {
   std::optional<Value> get(const SettingKey& i_setting) const;
 
   // The value if it is there and is a T, else i_default. T is one of the types
-  // of a Value: bool, int64_t, double, std::string or List.
+  // of a Value: bool, int64_t, double, std::string, List or Records.
   template <class T>
     requires std::is_constructible_v<Value, T>
   T getOr(const SettingKey& i_setting, const T& i_default) const {

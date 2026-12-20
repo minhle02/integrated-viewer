@@ -1,10 +1,13 @@
 #include "iv/logcat/app/search/SearchUpdate.h"
 
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/RecentList.h"
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/rows/RowListUpdate.h"
 #include "iv/logcat/app/search/SearchPattern.h"
@@ -73,6 +76,7 @@ void on(const SearchPressed&, SearchState& o_state, Outs& o_out) {
                         : SearchPattern::literal(o_state.entered.pattern),
                     o_state.entered.ignoreCase};
   o_state.sent = pattern;
+  o_state.sentText = o_state.entered.pattern;
   o_out.emplace_back(SearchSubmitted{std::move(pattern)});
 }
 
@@ -93,11 +97,16 @@ void on(const SearchReplied& i_msg, SearchState& o_state, Outs& o_out) {
   }
   const TextMatch pattern = std::move(*o_state.sent);
   o_state.sent.reset();
+  const std::optional<std::string> text = std::move(o_state.sentText);
+  o_state.sentText.reset();
   o_state.refusal = i_msg.error;
   if (!i_msg.error) {
     clearFound(o_state, o_out);
     o_state.pattern = pattern;
     o_state.phase = SearchStarting{};
+    if (text && RecentList::pushed(o_state.recent, *text)) {
+      o_out.emplace_back(SearchRecentChanged{});
+    }
   }
 }
 
@@ -132,6 +141,7 @@ void on(const SearchErrored& i_msg, SearchState& o_state, Outs&) {
 
 void on(const SearchReset&, SearchState& o_state, Outs& o_out) {
   o_state.sent.reset();
+  o_state.sentText.reset();
   o_state.refusal.reset();
   o_state.phase = SearchIdle{};
   clearFound(o_state, o_out);

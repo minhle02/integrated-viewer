@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/logcat/api/RequestError.h"
+#include "iv/logcat/app/RecentList.h"
 #include "iv/logcat/app/files/FilesState.h"
 #include "iv/logcat/app/rows/RowListState.h"
 #include "iv/logcat/core/TextMatch.h"
@@ -29,11 +31,14 @@ using SearchPhase = std::variant<SearchIdle, SearchStarting, SearchRunning,
                                  SearchDone, SearchStopped>;
 
 struct SearchState {
-  TextMatch entered{"", true};    // in the search field, case ignored at first
+  TextMatch entered{"", true};  // in the search field, case ignored at first
   // Whether the field holds a regular expression. If not, what is typed is
   // searched as it is: it is made a pattern that means just those characters.
   bool regex = false;
   std::optional<TextMatch> sent;  // waiting to hear whether it is taken
+  // The text in the field when Enter was pressed, as typed: not the pattern
+  // that was sent. It is kept while the search waits to be taken.
+  std::optional<std::string> sentText;
   std::optional<RequestError> refusal;  // why the last one sent was not
   TextMatch pattern;                    // that of the results, to highlight
   SearchPhase phase;
@@ -41,6 +46,7 @@ struct SearchState {
   uint64_t rowsSearched = 0U;
   std::vector<FileProblem> problems;  // files it could not read
   RowListState results;               // as many rows as there are hits
+  RecentValues recent;                // the texts that searches were taken for
 };
 
 }  // namespace iv::logcat

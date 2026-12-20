@@ -142,6 +142,9 @@ iv_add_test(iv_logcat_client_tests
 add_dependencies(iv_logcat_client_tests iv_view_schema)
 target_include_directories(iv_logcat_client_tests SYSTEM
   PRIVATE ${IV_VIEW_GENERATED})
+# The fake backend of the store's tests.
+target_include_directories(iv_logcat_client_tests
+  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # For the values of the frames' kinds only.
 target_include_directories(iv_logcat_client_tests
   PRIVATE ${PROJECT_SOURCE_DIR}/modules/host/include)
@@ -282,6 +285,7 @@ endif()
 
 iv_add_test(iv_logcat_app_tests
   SOURCES
+    logcat/app/AppSettingsTest.cpp
     logcat/app/AppUpdateTest.cpp
     logcat/app/BookmarksUpdateTest.cpp
     logcat/app/CopyUpdateTest.cpp
@@ -293,6 +297,8 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/LogcatEffectsTest.cpp
     logcat/app/LoadBarTest.cpp
     logcat/app/LogUpdateTest.cpp
+    logcat/app/RecentListTest.cpp
+    logcat/app/RecentMatchTest.cpp
     logcat/app/RowListUpdateTest.cpp
     logcat/app/RowMarksTest.cpp
     logcat/app/RowStylesTest.cpp

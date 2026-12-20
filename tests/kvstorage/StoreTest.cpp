@@ -226,6 +226,20 @@ TEST_CASE("Store: a section larger than 64 KB is refused") {
   CHECK(store.set({"a.b", "fits"}, fits).has_value());
 }
 
+TEST_CASE("Store: records count toward the size of a section") {
+  MemoryKvBackend backend;
+  Store store = Store::open(backend);
+  const Records big{
+      Record{{{"text", std::string(Store::MAX_SECTION_BYTES, 'x')}}}};
+  CHECK_FALSE(store.set({"a.b", "rows"}, big).has_value());
+  const Records fits{Record{{{"text", std::string(100U, 'x')}}}};
+  CHECK(store.set({"a.b", "rows"}, fits).has_value());
+  CHECK(store.get({"a.b", "rows"}) == Value{fits});
+  store.flush();
+  const Store again = Store::open(backend);
+  CHECK(again.get({"a.b", "rows"}) == Value{fits});
+}
+
 TEST_CASE("Store: a section of the backend can be read again by a new store") {
   MemoryKvBackend backend;
   {

@@ -52,8 +52,39 @@ std::optional<Scalar> scalarOf(const toml::node& i_node) {
   }
 }
 
+// A table that holds scalars only. Else none.
+std::optional<Record> recordOf(const toml::table& i_table) {
+  std::vector<Field> fields;
+  for (const auto& [key, node] : i_table) {
+    std::optional<Scalar> scalar = scalarOf(node);
+    if (!scalar.has_value()) {
+      return std::nullopt;
+    }
+    fields.emplace_back(std::string(key.str()), std::move(*scalar));
+  }
+  // The table is in the order of its keys. The order of the text is in the
+  // places of the values.
+  std::ranges::sort(fields, {}, [&i_table](const Field& i_field) {
+    const toml::source_position& begin =
+        i_table.get(i_field.first)->source().begin;
+    return std::pair{begin.line, begin.column};
+  });
+  return Record{std::move(fields)};
+}
+
 std::optional<Value> valueOf(const toml::node& i_node) {
   if (const toml::array* const array = i_node.as_array(); array != nullptr) {
+    if (array->is_array_of_tables()) {
+      Records records;
+      for (const toml::node& element : *array) {
+        std::optional<Record> record = recordOf(*element.as_table());
+        if (!record.has_value()) {
+          return std::nullopt;
+        }
+        records.push_back(std::move(*record));
+      }
+      return Value{std::move(records)};
+    }
     List list;
     for (const toml::node& element : *array) {
       std::optional<Scalar> scalar = scalarOf(element);
@@ -114,7 +145,20 @@ std::string valueText(const Value& i_value) {
       text != nullptr) {
     return formatted(toml::value<std::string>(*text));
   }
-  return formatted(arrayOf(std::get<List>(i_value)));
+  if (const List* const list = std::get_if<List>(&i_value); list != nullptr) {
+    return formatted(arrayOf(*list));
+  }
+  // No record: an empty list of records is an empty list.
+  return "[]";
+}
+
+// The records of an entry, or null if it holds none, or an empty list of them.
+const Records* recordsOf(const Entry& i_entry) {
+  const Value* const value =
+      i_entry.value.has_value() ? &i_entry.value.value() : nullptr;
+  const Records* const records =
+      value == nullptr ? nullptr : std::get_if<Records>(value);
+  return records != nullptr && !records->empty() ? records : nullptr;
 }
 
 }  // namespace
@@ -169,11 +213,34 @@ std::string TomlCodec::print(const Section& i_section) {
   if (i_section.version() != 0) {
     text += std::format("{} = {}\n", Names::versionKey(), i_section.version());
   }
+  // A key after a [[block]] would belong to the block, so the blocks go last.
   for (const Entry& entry : i_section.entries()) {
+    if (recordsOf(entry) != nullptr) {
+      continue;
+    }
     text += keyText(entry.key);
     text += " = ";
     text += entry.value.has_value() ? valueText(*entry.value) : entry.raw;
     text += '\n';
+  }
+  for (const Entry& entry : i_section.entries()) {
+    const Records* const records = recordsOf(entry);
+    if (records == nullptr) {
+      continue;
+    }
+    for (const Record& record : *records) {
+      if (!text.empty()) {
+        text += '\n';
+      }
+      text += std::format("[[{}]]\n", keyText(entry.key));
+      for (const auto& [name, scalar] : record.fields()) {
+        text += keyText(name);
+        text += " = ";
+        text += valueText(std::visit(
+            [](const auto& i_scalar) { return Value{i_scalar}; }, scalar));
+        text += '\n';
+      }
+    }
   }
   return text;
 }

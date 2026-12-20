@@ -2,10 +2,13 @@
 # No Dear ImGui, and no calls to the operating system.
 iv_add_module(iv_logcat_app
   SOURCES
+    src/AppSettings.cpp
     src/AppUpdate.cpp
     src/EngineSource.cpp
     src/LoadBar.cpp
     src/LogcatEffects.cpp
+    src/RecentList.cpp
+    src/RecentMatch.cpp
     src/StreamSource.cpp
     src/bookmarks/BookmarkList.cpp
     src/bookmarks/BookmarksUpdate.cpp

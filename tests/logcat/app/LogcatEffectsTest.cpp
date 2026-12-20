@@ -100,5 +100,18 @@ TEST_CASE(
   CHECK(fixture.backend().saves == 0);
 }
 
+TEST_CASE("LogcatEffects: PutVersion sets the version of the section") {
+  Fixture fixture;
+  LogcatEffects effects = fixture.withStore();
+  fixture.run(PutSetting{{"logcat.filters", "a"}, true}, effects);
+  fixture.run(PutVersion{"logcat.filters", 1}, effects);
+  REQUIRE(fixture.store().section("logcat.filters") != nullptr);
+  CHECK(fixture.store().section("logcat.filters")->version() == 1);
+  LogcatEffects none = fixture.withoutStore();
+  fixture.run(PutVersion{"logcat.other", 1}, none);
+  CHECK(fixture.store().section("logcat.other") == nullptr);
+}
+
 }  // namespace
+
 }  // namespace iv::logcat

@@ -2,15 +2,18 @@
 
 #include <flatbuffers/flatbuffers.h>
 
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/LoadBar.h"
+#include "iv/logcat/app/RecentMatch.h"
 #include "iv/logcat/app/bookmarks/BookmarkLimit.h"
 #include "iv/logcat/app/bookmarks/BookmarkList.h"
 #include "iv/logcat/app/filters/FilterChanges.h"
@@ -139,6 +142,24 @@ Offset<fb::FilterProblem> filterProblem(Builder& o_builder,
                                  optional<uint32_t>(i_error.filterId), message);
 }
 
+Offset<flatbuffers::Vector<Offset<fb::Suggestion>>> suggestions(
+    Builder& o_builder, const RecentValues& i_recent,
+    const std::string_view i_query) {
+  std::vector<Offset<fb::Suggestion>> list;
+  for (const Suggestion& found : RecentMatch::suggest(i_recent, i_query)) {
+    const String value = text(o_builder, i_recent[found.index]);
+    std::vector<uint32_t> marks;
+    marks.reserve(found.marks.size());
+    for (const size_t mark : found.marks) {
+      marks.push_back(static_cast<uint32_t>(mark));
+    }
+    const auto offsets = o_builder.CreateVector(marks);
+    list.push_back(fb::CreateSuggestion(
+        o_builder, value, static_cast<uint8_t>(found.distance), offsets));
+  }
+  return o_builder.CreateVector(list);
+}
+
 Offset<fb::FiltersSection> filters(Builder& o_builder,
                                    const AppState& i_state) {
   const FiltersState& state = i_state.filters;
@@ -163,11 +184,24 @@ Offset<fb::FiltersSection> filters(Builder& o_builder,
   if (state.colorError) {
     colorError = filterProblem(o_builder, *state.colorError);
   }
+  const std::array<const std::optional<TextMatch>*, QUICK_FIELD_MAX> typed = {
+      &state.quick.pid, &state.quick.tid, &state.quick.tag,
+      &state.quick.message};
+  std::vector<Offset<fb::SuggestionList>> lists;
+  for (size_t field = 0U; field < typed.size(); ++field) {
+    const std::optional<TextMatch>& entered = *typed[field];
+    const std::string_view query = entered.has_value()
+                                       ? std::string_view(entered->pattern)
+                                       : std::string_view();
+    const auto matches = suggestions(o_builder, state.recent[field], query);
+    lists.push_back(fb::CreateSuggestionList(o_builder, matches));
+  }
+  const auto perField = o_builder.CreateVector(lists);
   return fb::CreateFiltersSection(
       o_builder, list, quick, FilterChanges::isSet(state.quick),
       refused != nullptr && !refused->error.filterId,
       std::holds_alternative<FiltersApplying>(state.phase), rejected,
-      colorError, FilterChanges::listNeedsReading(state));
+      colorError, FilterChanges::listNeedsReading(state), perField);
 }
 
 Offset<fb::Cell> cell(Builder& o_builder, const Row& i_row,
@@ -327,9 +361,11 @@ Offset<fb::SearchSection> searchSection(Builder& o_builder,
   const auto rows =
       rowsView(o_builder, {state.results, i_state.filters.items,
                            i_state.bookmarks, i_control, o_highlighter});
+  const auto matches =
+      suggestions(o_builder, state.recent, state.entered.pattern);
   return fb::CreateSearchSection(
       o_builder, pattern, state.entered.ignoreCase, state.regex, refusal, phase,
-      failure, state.rowsCovered, state.rowsSearched, problems, rows);
+      failure, state.rowsCovered, state.rowsSearched, problems, rows, matches);
 }
 
 Offset<fb::StreamSection> streamSection(Builder& o_builder,

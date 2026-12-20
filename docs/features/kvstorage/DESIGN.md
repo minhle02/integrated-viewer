@@ -47,7 +47,7 @@ This subsection lists the main choices and the reason for each one.
 | Which library? | [toml++](https://github.com/marzer/tomlplusplus) v3.4.0, built with `TOML_EXCEPTIONS=0` | It reads and writes TOML. Its writer uses a literal string when the text allows it (`format_flags::allow_literal_strings`, on by default). It builds with MSVC, Clang and Emscripten. With no exceptions, a parse gives a result, and `kvstorage` turns it into `std::expected`. |
 | One file for each profile, or one file for each section? | One file for each section, in one folder for each profile | A write to one section does not change the other sections. A bad file resets only one section. Each section has its own version. |
 | Where is the profile? | In the place of the store: a folder on desktop, a prefix of the names on the web and in VSCode | A new profile is a new place. The code of the features does not change. |
-| Lists as values? | Yes, lists of text, numbers, or true and false. Also lists of records, as `[[key]]` blocks. A record holds only scalars | Column widths and recent filters are lists. A filter list needs a block for each filter. A record with no lists and no records in it does not make a second level of sections. |
+| Lists as values? | Yes, lists of text, numbers, or true and false. Also lists of records, as `[[key]]` blocks. A record holds only scalars | Column widths and recent filters are lists. A filter list needs one record for each filter. A record with no lists and no records in it does not make a second level of sections. |
 | When does the store write? | 0.5 s after the last change, and when the viewer closes | A drag of a column changes the width many times each second. One write is enough. |
 | What does a save write? | The keys that this store changed, put on a fresh load of the section | A save of an old copy of the whole section would undo the changes of other windows. The cost is one more load for each save. |
 | How does a VSCode page see the writes of other tabs? | The extension sends each write to the other tabs. Each page puts it in its `RelayKvBackend` | The page cannot read `globalState`. Without the writes of the other tabs, its merge would use an old copy. |
@@ -292,7 +292,7 @@ classDiagram
 | `Section` | A class. It keeps the keys in the order that it read them, so a write changes few lines. `version` is 0 when the text has no `version` key. A key that holds raw TOML text has no `Value`. |
 | `SettingKey` | The section and the key of one setting. The store and the commands use it. |
 | `Store` | One instance for each window or page. `Main` makes it and passes it by reference. It is not a singleton. It holds no thread. A section name cannot end in `.bad`, because that name is for a set-aside section. |
-| `TomlCodec` | An array of tables that hold only scalars is `Records`. The codec writes `Records` as `[[key]]` blocks after the other keys. Some values stay as TOML text: a date, a table, and a table with a list in it. toml++ cannot give these as a `Value`. The codec writes it back unchanged. So the store keeps each key that it reads. |
+| `TomlCodec` | An array of tables that hold only scalars is `Records`. The codec writes `Records` as `[[key]]` blocks after the other keys. Some values stay as TOML text: a date, a table, and a table with a list in it. toml++ cannot give these as a `Value`. The codec writes these values back unchanged. So the store keeps each key that it reads. |
 | `DiskKvBackend` | Gets its folder from `Main`. On desktop, `SettingsFolder` in `apps/common` uses `SDL_GetPrefPath`. `platform` does not depend on SDL. A save writes a temporary file, then renames it. |
 | `BrowserKvBackend` | Calls `localStorage` through functions of `BrowserKv.js`. These functions run on the main thread, as those of `BrowserRemote` do. `localStorage` is synchronous, so the backend does not use `BrowserCall`. It gets its prefix, such as `iv:default:`, from `Main`. |
 | `RelayKvBackend` | Holds the sections that the extension sent. `save` sends `{type: 'setting', section, text}`. `setAside` sends the bad text with the name `<section>.bad`. Then it sends `text: null` for the section. `stored` takes in the write of another tab, and sends nothing. |
@@ -300,11 +300,12 @@ classDiagram
 | `Settings` (extension) | Keeps each section in `globalState`. `onKept` tells each tab about the writes of the other tabs. |
 | `LogcatEffects` | Gets a `Store*`. It is null on a target with no settings, such as `iv_cli`. Then it drops `PutSetting` and `RemoveSetting`. |
 
-The app adds two commands to [Cmd.h](../../../modules/logcat/app/include/iv/logcat/app/Cmd.h):
+The app adds three commands to [Cmd.h](../../../modules/logcat/app/include/iv/logcat/app/Cmd.h):
 
 | Command | What `LogcatEffects` does |
 |---|---|
 | `PutSetting{setting, value}` | `store.set(setting, value)` |
+| `PutVersion{section, version}` | `store.setVersion(section, version)` |
 | `RemoveSetting{setting}` | `store.remove(setting)` |
 
 Each feature of the app that has settings adds a struct of typed settings to

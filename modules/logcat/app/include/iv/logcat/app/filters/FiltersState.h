@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -7,6 +8,8 @@
 #include <vector>
 
 #include "iv/logcat/api/RequestError.h"
+#include "iv/logcat/app/RecentList.h"
+#include "iv/logcat/app/filters/QuickField.h"
 #include "iv/logcat/core/Filter.h"
 
 namespace iv::logcat {
@@ -45,6 +48,13 @@ struct FiltersState {
   // sees it to refuse it. The others still color.
   std::optional<RequestError> colorError;
   FilterId lastId = 0U;  // never goes back, so none is reused
+  // What the user recently used in each quick field, newest first.
+  std::array<RecentValues, QUICK_FIELD_MAX> recent;
+  // The fields that the user left while the quick layer waited for its reply.
+  QuickFieldMask committing = 0U;
+  // False when the settings of the list come from a newer build: the list is
+  // not written then.
+  bool keepList = true;
 };
 
 }  // namespace iv::logcat

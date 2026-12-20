@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <optional>
@@ -368,6 +369,122 @@ TEST_CASE("A row takes the first color filter's color, else the positive's") {
   apply(state, FilterMoved{4U, FILTER_STEP_UP});
   apply(state, FilterMoved{4U, FILTER_STEP_UP});
   REQUIRE(color({1U, 4U}) == std::nullopt);
+}
+
+QuickEdited quickTag(const char* i_tag) {
+  return QuickEdited{.pid = std::nullopt,
+                     .tid = std::nullopt,
+                     .tag = TextMatch{i_tag, false},
+                     .message = std::nullopt};
+}
+
+template <class T>
+bool has(const std::vector<FiltersOut>& i_out) {
+  return std::ranges::any_of(i_out, [](const FiltersOut& i_one) {
+    return std::holds_alternative<T>(i_one);
+  });
+}
+
+TEST_CASE("QuickCommitted applies the quick filter, and records on the reply") {
+  FiltersState state;
+  apply(state, quickTag("ActivityManager"));
+  const auto out = apply(state, QuickCommitted{QUICK_FIELD_TAG});
+  REQUIRE(submitted(out).has_value());
+  CHECK(submitted(out).transform([](const FiltersSubmitted& i_out) {
+    return i_out.layer;
+  }) == LAYER_QUICK);
+  CHECK(state.recent[QUICK_FIELD_TAG].empty());
+  const auto replied = apply(state, FiltersReplied{});
+  REQUIRE(replied.size() == 1U);
+  CHECK(std::get<QuickRecentChanged>(replied.front()).field == QUICK_FIELD_TAG);
+  CHECK(state.recent[QUICK_FIELD_TAG] == RecentValues{"ActivityManager"});
+  CHECK(state.committing == 0U);
+}
+
+TEST_CASE("QuickCommitted records at once when the engine has the filter") {
+  FiltersState state;
+  apply(state, quickTag("chatty"));
+  apply(state, QuickApplyPressed{});
+  apply(state, FiltersReplied{});
+  REQUIRE(state.recent[QUICK_FIELD_TAG].empty());
+  const auto out = apply(state, QuickCommitted{QUICK_FIELD_TAG});
+  CHECK(has<QuickRecentChanged>(out));
+  CHECK(state.recent[QUICK_FIELD_TAG] == RecentValues{"chatty"});
+  // The same value again changes nothing.
+  CHECK(apply(state, QuickCommitted{QUICK_FIELD_TAG}).empty());
+}
+
+TEST_CASE("QuickCommitted during a reply waits for the reply") {
+  FiltersState state;
+  apply(state, quickTag("chatty"));
+  apply(state, QuickApplyPressed{});
+  REQUIRE(apply(state, QuickCommitted{QUICK_FIELD_TAG}).empty());
+  CHECK(state.recent[QUICK_FIELD_TAG].empty());
+  const auto out = apply(state, FiltersReplied{});
+  CHECK(has<QuickRecentChanged>(out));
+  CHECK(state.recent[QUICK_FIELD_TAG] == RecentValues{"chatty"});
+}
+
+TEST_CASE("QuickCommitted records nothing after a refusal") {
+  FiltersState state;
+  apply(state, quickTag("("));
+  apply(state, QuickCommitted{QUICK_FIELD_TAG});
+  const auto out = apply(state, FiltersReplied{RequestError{}});
+  CHECK_FALSE(has<QuickRecentChanged>(out));
+  CHECK(state.recent[QUICK_FIELD_TAG].empty());
+  CHECK(state.committing == 0U);
+}
+
+TEST_CASE("QuickCommitted of an empty field records nothing") {
+  FiltersState state;
+  CHECK(apply(state, QuickCommitted{QUICK_FIELD_PID}).empty());
+  apply(state, quickTag("a"));
+  apply(state, QuickApplyPressed{});
+  apply(state, FiltersReplied{});
+  apply(state, QuickEdited{});
+  apply(state, QuickCommitted{QUICK_FIELD_TAG});
+  apply(state, FiltersReplied{});
+  CHECK(state.recent[QUICK_FIELD_TAG].empty());
+}
+
+TEST_CASE("QuickCommitted during a list apply sends the quick filter after") {
+  FiltersState state;
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A")});
+  apply(state, quickTag("chatty"));
+  apply(state, FiltersApplyPressed{});
+  REQUIRE(apply(state, QuickCommitted{QUICK_FIELD_TAG}).empty());
+  const auto list = apply(state, FiltersReplied{});
+  REQUIRE(submitted(list).has_value());
+  CHECK(submitted(list).transform([](const FiltersSubmitted& i_out) {
+    return i_out.layer;
+  }) == LAYER_QUICK);
+  const auto quick = apply(state, FiltersReplied{});
+  CHECK(has<QuickRecentChanged>(quick));
+}
+
+TEST_CASE("Each change to the list of filters gives FilterListChanged") {
+  FiltersState state;
+  CHECK(has<FilterListChanged>(
+      apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A")})));
+  FilterItem changed = state.items.front();
+  CHECK_FALSE(has<FilterListChanged>(apply(state, FilterChanged{changed})));
+  changed.name = "other";
+  CHECK(has<FilterListChanged>(apply(state, FilterChanged{changed})));
+  CHECK(has<FilterListChanged>(apply(state, FilterToggled{1U, false})));
+  CHECK_FALSE(has<FilterListChanged>(apply(state, FilterToggled{1U, false})));
+  CHECK(has<FilterListChanged>(apply(state, FiltersAllToggled{true})));
+  apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
+  CHECK(has<FilterListChanged>(apply(state, FilterMoved{2U, FILTER_STEP_UP})));
+  CHECK(has<FilterListChanged>(apply(state, FilterRemoved{2U})));
+}
+
+TEST_CASE("A reply alone, and the quick filter, give no FilterListChanged") {
+  FiltersState state;
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A")});
+  CHECK_FALSE(has<FilterListChanged>(apply(state, FiltersApplyPressed{})));
+  CHECK_FALSE(has<FilterListChanged>(apply(state, FiltersReplied{})));
+  CHECK_FALSE(has<FilterListChanged>(apply(state, quickTag("x"))));
+  CHECK_FALSE(has<FilterListChanged>(apply(state, QuickApplyPressed{})));
 }
 
 }  // namespace

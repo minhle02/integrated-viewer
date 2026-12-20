@@ -185,6 +185,13 @@ std::optional<ReadIntent> ofPanels(const fb::Intent& i_intent) {
     }
     case fb::IntentBody::QuickApply:
       return toFilters(QuickApplyPressed{});
+    case fb::IntentBody::QuickCommit: {
+      const uint8_t field = i_intent.body_as_QuickCommit()->field();
+      if (field >= QUICK_FIELD_MAX) {
+        return std::nullopt;
+      }
+      return toFilters(QuickCommitted{static_cast<QuickField>(field)});
+    }
     case fb::IntentBody::QuickClear:
       return toFilters(QuickCleared{});
     case fb::IntentBody::LevelToggle: {

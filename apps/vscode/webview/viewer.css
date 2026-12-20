@@ -944,3 +944,70 @@ p.note {
   margin: 4px 0;
   background: var(--vscode-menu-separatorBackground);
 }
+
+/* The drop-down of recent values under a field. */
+.field {
+  position: relative;
+}
+
+.suggestions {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(max(240px, 100%), 480px);
+  max-width: 480px;
+  padding: 2px 0;
+  background: var(--vscode-editorSuggestWidget-background, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-editorSuggestWidget-border, var(--vscode-widget-border, transparent));
+  border-radius: 2px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+  font: 12px/22px var(--mono);
+}
+
+.suggestions .item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.suggestions .item .t {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggestions .item.sel {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+
+.suggestions .item:hover:not(.sel) {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.suggestions b {
+  color: var(--vscode-editorSuggestWidget-highlightForeground);
+  font-weight: 700;
+}
+
+.suggestions .chip {
+  flex: none;
+  font: 11px/16px var(--vscode-font-family);
+  color: var(--dim);
+  background: var(--vscode-badge-background);
+  border-radius: 2px;
+  padding: 0 6px;
+}
+
+.suggestions .empty {
+  padding: 0 8px;
+  color: var(--dim);
+  font: 12px/22px var(--vscode-font-family);
+  white-space: nowrap;
+}

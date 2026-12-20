@@ -2,14 +2,15 @@
 
 The logcat viewer keeps the filters of the user between runs. It also keeps
 the values that the user recently used in the quick filter and in the search.
-While a field has the keyboard, a list under the field shows the recent values
-that match the text in the field. The user can choose a value from the list.
+While a field has the keyboard, the drop-down under the field shows the recent
+values that match the text in the field. The user can choose a value from the
+drop-down.
 
 This document uses these words:
 
 | Word | Meaning |
 |---|---|
-| filter list | The filters in the filter panel, in the order of the user. Each filter has a kind, a name, a color, and conditions |
+| filter list | The filters in the filter panel, in the order of the user. Each filter has a kind, a name, a color, a checkbox, levels and patterns |
 | quick field | One of the four fields of the quick filter: PID, TID, Tag and Message |
 | recent list | The values that the user recently used in one field. The newest value is first |
 | drop-down | The list under a field that has the keyboard |
@@ -27,8 +28,8 @@ This section describes what the user sees.
 - **The filter list is there after a restart.** The viewer keeps each filter:
   its kind, name, color, checkbox, levels and patterns. It also keeps the order
   of the filters.
-  - The viewer keeps the filter list as the panel shows it, also the changes
-    that the user did not apply.
+  - The viewer keeps the filter list as the panel shows it. It also keeps the
+    changes that the user did not apply.
   - When the viewer starts, it applies the filter list. So the first file that
     the user opens shows the filtered lines.
 - **The user can edit the settings file.** On desktop, the filter list is in
@@ -38,22 +39,22 @@ This section describes what the user sees.
 ### 1.2 The recent lists
 
 - **Each quick field and the search field has a recent list.** Each list holds
-  the last 20 values of its field.
+  the 20 newest values of its field.
 - **A quick field value goes into its list when the user leaves the field.**
   The user leaves the field with Enter, a click outside the field, the Tab key,
   or a choice from the drop-down. The value goes into the list only if the
-  engine took the quick filter with that value. A pattern that the engine
+  engine took the quick filter with that value. A value that the engine
   refused does not go into the list. An empty field adds nothing.
   - When the user leaves the field, the quick filter applies at once, if the
     pause in typing did not apply it yet.
   - Text that applied after a pause in typing does not go into the list before
     the user leaves the field. So a half-typed value does not go into the list.
 - **A search pattern goes into its list when the user presses Enter**, and the
-  engine took the search. To leave the search field does not start a search,
-  so it adds nothing.
+  engine took the search. When the user leaves the search field, no search
+  starts, so nothing goes into the list.
 - **A recent list has no copies.** When a value is in the list already, it
   moves to the top.
-- **The search list keeps only the text.** It does not keep the regex button or
+- **The recent list of the search field keeps only the text.** It does not keep the regex button or
   the case button. When the user chooses a pattern, the field gets the text,
   and the two buttons do not change. Then the search starts.
 
@@ -63,24 +64,26 @@ This section describes what the user sees.
   field gets the keyboard, and it stays open while the user types. Enter,
   Escape, a click outside, the Tab key, or a choice closes it. The next key
   that the user types in the field opens it again.
-- **An empty field shows all values of the recent list**, newest first.
+- **An empty field shows all values of the recent list.** The newest value is
+  first.
 - **A field with text shows the values that match the query.**
   - A value matches when it has all the characters of the query in the same
     order, with other characters between them. The case of the letters does
     not matter. For example, `actmgr` matches `ActivityManager`. The
     drop-down marks the matched characters in each value.
-  - A value with a small distance also shows, with the chip "Did you mean".
-    For example, `ActvtyMangr` matches `ActivityManager` with distance 0. The
-    typo `ActivityMnaager` has distance 1 to it, so `ActivityManager` shows
-    with the chip.
-  - The drop-down sorts the values by distance, smallest first. Values with
-    the same distance then go by spread, smallest first. So a value that has
-    the query in one piece comes before a value that has it in parts. Values
-    with the same distance and the same spread are newest first.
+  - A value with distance 1 or 2 also shows, with the chip "Did you mean", if
+    the query is long enough (section 2). For example, the query
+    `ActvtyMangr` matches `ActivityManager` with distance 0. If the query is
+    the typo `ActivityMnaager`, the value `ActivityManager` has distance 1. So
+    it shows with the chip.
+  - The drop-down sorts the values by distance, smallest first. Then it sorts
+    the values with the same distance by spread, smallest first. So a value that has
+    the query in one piece comes before a value that has it in parts. For values
+    with the same distance and the same spread, the newest value is first.
 - **The drop-down is never blank.** If no value shows, the drop-down shows one
-  short line. With text in the field, the line says that Enter or a click
-  outside keeps the value. With no text and no recent values, it says that
-  there are no recent values.
+  short line. With text in the field, the line is "Enter or click outside
+  to keep this value". With no text and no recent values, the line is "No
+  recent values".
 - **The drop-down is wider than a narrow field.** Its width fits the longest
   value that it shows, but it is at least as wide as the field. It has a
   minimum width and a maximum width (section 3). A value that is too long ends
@@ -93,10 +96,10 @@ This section describes what the user sees.
 
 This section lists the rules.
 
-- **Distance.** Find the longest part of the query that the value has in
-  order. The distance is the count of query characters that are not in that
-  part. This is the length of the query minus the length of their longest
-  common subsequence. Characters of the value that are not in
+- **Distance.** Find the longest subsequence of the query that the value has
+  in order. The distance is the count of query characters that are not in that
+  subsequence. This is the length of the query minus the length of the longest
+  common subsequence of the query and the value. Characters of the value that are not in
   the query do not count. Letters compare with no case.
 - **Spread.** The value can have the matched characters in more than one
   place. The spread is the smallest count of other characters between the
@@ -112,18 +115,19 @@ This section lists the rules.
   - a query of 6 characters or more allows distance 2.
 - **The spread limit.** A value does not show if its spread is more than 3
   times the length of the query. A long value has most letters somewhere, so
-  without the limit it would match almost each query. For example, `actmgr`
+  without the limit it would match almost every query. For example, `actmgr`
   matches `ActivityManager` with spread 9, and the limit is 18. So it shows.
   - For a value with distance 1 or 2, the spread counts only the characters
     of the query that matched. For the query `mgrz`, the typo `z` does not
-    count, and the value `mxxxxmgr` has spread 0, from its last `mgr`.
+    count, and the value `mxxxxmgr` has spread 0, at its last `mgr`.
 - The viewer keeps each recent list as one setting. It keeps the filter list as
   one setting. When two windows change the same list, the last write is the one
   that stays.
 - A window does not show the changes of another window before it starts again.
 - The viewer does not keep the quick filter as entered, and it does not keep
   the level buttons. They are empty when the viewer starts.
-- The viewer does not keep the search as entered, or its results.
+- The viewer does not keep the search as entered. It also does not keep the
+  results of the search.
 - A recent list does not keep a value that is longer than 1,000 characters.
 - If a filter in the file has a field of the wrong type, the filter gets the
   default for that field. The viewer does not use a filter with a kind that it

@@ -765,14 +765,26 @@ void holdResults(AppState& o_state, const std::vector<Row>& i_rows) {
         rowsOf(PANEL_SEARCH, 1U, i_rows.size(), i_rows, fetch->ticket));
 }
 
+// The requests to the engine among the commands: the settings are not them.
+std::vector<Cmd> requestsOf(const std::vector<Cmd>& i_cmds) {
+  std::vector<Cmd> requests;
+  for (const Cmd& cmd : i_cmds) {
+    if (std::holds_alternative<PostRequest>(cmd)) {
+      requests.push_back(cmd);
+    }
+  }
+  return requests;
+}
+
 TEST_CASE("A color filter is never sent to the engine") {
   AppState state;
   open(state);
 
-  REQUIRE(addColor(state, "Net").empty());
-  REQUIRE(apply(state, ToFilters{FilterToggled{1U, false}}).empty());
-  REQUIRE(apply(state, ToFilters{FilterToggled{1U, true}}).empty());
-  REQUIRE(apply(state, ToFilters{FilterRemoved{1U}}).empty());
+  REQUIRE(requestsOf(addColor(state, "Net")).empty());
+  REQUIRE(
+      requestsOf(apply(state, ToFilters{FilterToggled{1U, false}})).empty());
+  REQUIRE(requestsOf(apply(state, ToFilters{FilterToggled{1U, true}})).empty());
+  REQUIRE(requestsOf(apply(state, ToFilters{FilterRemoved{1U}})).empty());
   REQUIRE(state.run == 1U);
   REQUIRE(state.filters.applied.filters.empty());
 }
@@ -804,7 +816,7 @@ TEST_CASE("A color edit marks the rows held again, of the log and the search") {
   REQUIRE(state.search.results.marks[0].empty());
 
   // A new color filter.
-  REQUIRE(addColor(state, "Net").empty());
+  REQUIRE(requestsOf(addColor(state, "Net")).empty());
   REQUIRE(state.log.rows.marks[0] == std::vector<FilterId>{1U});
   REQUIRE(state.log.rows.marks[1] == std::vector<FilterId>{1U});
   REQUIRE(state.search.results.marks[0] == std::vector<FilterId>{1U});
@@ -812,7 +824,7 @@ TEST_CASE("A color edit marks the rows held again, of the log and the search") {
   // Edited to look for another tag.
   FilterItem other = state.filters.items.front();
   other.filter.when.tag = TextMatch{"Gps", false};
-  REQUIRE(apply(state, ToFilters{FilterChanged{other}}).empty());
+  REQUIRE(requestsOf(apply(state, ToFilters{FilterChanged{other}})).empty());
   REQUIRE(state.log.rows.marks[0].empty());
   REQUIRE(state.search.results.marks[0].empty());
 
@@ -889,6 +901,100 @@ TEST_CASE("A message that does not fit does nothing") {
   REQUIRE(apply(state, ToFiles{FilesOpenPressed{}}).empty());
   REQUIRE(apply(state, ToFiles{FilesClosePressed{}}).empty());
   REQUIRE(state.run == 0U);
+}
+
+// The values that the PutSetting commands keep, in the order of the commands.
+std::vector<kvstorage::SettingKey> keptSettings(
+    const std::vector<Cmd>& i_cmds) {
+  std::vector<kvstorage::SettingKey> keys;
+  for (const Cmd& cmd : i_cmds) {
+    if (const auto* const put = std::get_if<PutSetting>(&cmd)) {
+      keys.push_back(put->setting);
+    }
+  }
+  return keys;
+}
+
+TEST_CASE("AppStarted applies a list with a filter that is on") {
+  AppState state;
+  FilterItem item;
+  item.filter.id = 1U;
+  item.filter.kind = FILTER_KIND_POSITIVE;
+  item.filter.when.tag = TextMatch{"Net", false};
+  state.filters.items.push_back(item);
+  state.filters.lastId = 1U;
+  const auto cmds = apply(state, AppStarted{{disk()}});
+  bool layerSent = false;
+  for (const Cmd& cmd : cmds) {
+    if (const auto* const post = std::get_if<PostRequest>(&cmd)) {
+      const auto* const layer = std::get_if<SetLayer>(&post->request);
+      layerSent =
+          layerSent || (layer != nullptr && layer->layer == LAYER_FILTERS);
+    }
+  }
+  CHECK(layerSent);
+  // The list is as it was kept: it is not written again.
+  CHECK(keptSettings(cmds).empty());
+}
+
+TEST_CASE("AppStarted with no filter sends no layer") {
+  AppState state;
+  const auto cmds = apply(state, AppStarted{{disk()}});
+  for (const Cmd& cmd : cmds) {
+    CHECK_FALSE(std::holds_alternative<PostRequest>(cmd));
+  }
+}
+
+TEST_CASE("A change of the filter list gives PutSetting") {
+  AppState state;
+  FilterItem item;
+  item.filter.kind = FILTER_KIND_NEGATIVE;
+  item.filter.when.tag = TextMatch{"noise", false};
+  const auto cmds = apply(state, ToFilters{FilterAdded{item}});
+  const auto keys = keptSettings(cmds);
+  REQUIRE(keys.size() == 1U);
+  CHECK(keys[0] == kvstorage::SettingKey{"logcat.filters", "filters"});
+}
+
+TEST_CASE("A filter list from a newer build is not written") {
+  AppState state;
+  state.filters.keepList = false;
+  FilterItem item;
+  item.filter.when.tag = TextMatch{"a", false};
+  const auto cmds = apply(state, ToFilters{FilterAdded{item}});
+  CHECK(keptSettings(cmds).empty());
+  CHECK(state.filters.items.size() == 1U);
+}
+
+TEST_CASE("A quick field that the engine took is kept in its recent list") {
+  AppState state;
+  open(state);
+  apply(state, ToFilters{QuickEdited{.pid = std::nullopt,
+                                     .tid = std::nullopt,
+                                     .tag = TextMatch{"chatty", false},
+                                     .message = std::nullopt}});
+  const auto sent = apply(state, ToFilters{QuickCommitted{QUICK_FIELD_TAG}});
+  REQUIRE(posted<SetLayer>(sent) != nullptr);
+  const auto cmds =
+      apply(state, RequestReplied{REQUEST_ORIGIN_FILTERS, std::nullopt});
+  const auto keys = keptSettings(cmds);
+  REQUIRE(keys.size() == 1U);
+  CHECK(keys[0] == kvstorage::SettingKey{"logcat.recent", "tag"});
+  CHECK(state.filters.recent[QUICK_FIELD_TAG] == RecentValues{"chatty"});
+}
+
+TEST_CASE("A search that the engine took is kept in the recent list") {
+  AppState state;
+  open(state);
+  apply(state, ToSearch{SearchEdited{{"timeout", false}}});
+  const auto sent = apply(state, ToSearch{SearchPressed{}});
+  REQUIRE(posted<SetLayer>(sent) != nullptr);
+  const auto cmds =
+      apply(state, RequestReplied{REQUEST_ORIGIN_SEARCH, std::nullopt});
+  const auto keys = keptSettings(cmds);
+  REQUIRE(keys.size() == 1U);
+  CHECK(keys[0] == kvstorage::SettingKey{"logcat.recent", "search"});
+  CHECK(state.search.recent == RecentValues{"timeout"});
 }
 
 }  // namespace

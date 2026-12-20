@@ -88,6 +88,10 @@ table QuickEdit {
   message: Match;
 }
 table QuickApply {}
+// The user left a quick field: Enter, a click outside, the Tab key, or a pick.
+table QuickCommit {
+  field: ubyte;  // a QuickField, from 0
+}
 table QuickClear {}
 table LevelToggle {
   level: ubyte;  // a LogLevel
@@ -187,7 +191,7 @@ union IntentBody {
   OpenPaths, FilesBrowse, FilesArrange, FilesMove, FilesRemove, FilesOpen,
   FilesCancel, FilesClose, FilterAdd, FilterChange, FilterRemove, FilterMove,
   FilterToggle, FiltersToggleAll, FiltersApply, QuickEdit, QuickApply,
-  QuickClear, LevelToggle, SearchEdit, SearchRegex, Search, SearchClear,
+  QuickCommit, QuickClear, LevelToggle, SearchEdit, SearchRegex, Search, SearchClear,
   TableResized, TableScrolled, TablePaged, TableToEnd, ThumbDragged,
   ThumbReleased, RowPressed, RowDragged, RowMenuOpened, SelectionStepped,
   CopySelection, BookmarkRow, BookmarkPress, BookmarkRemove, DeviceChoose,
@@ -230,6 +234,17 @@ table FilterProblem {
   message: string;
 }
 
+// A value of a recent list that matches what is in a field.
+table Suggestion {
+  text: string (required);
+  distance: ubyte;  // 0: all of the query; more: the chip "Did you mean"
+  marks: [uint];    // byte offsets of the matched characters, from the smallest
+}
+
+table SuggestionList {
+  items: [Suggestion];
+}
+
 table FiltersSection {
   items: [FilterSpec];
   quick: Predicate;  // as entered
@@ -239,6 +254,9 @@ table FiltersSection {
   rejected: FilterProblem;     // why the engine refused the last set
   color_error: FilterProblem;  // the first color filter that cannot be used
   can_apply: bool;             // whether the list's Apply does anything
+  // For each quick field, in the order PID, TID, Tag, Message: the matches of
+  // its recent list for its text.
+  suggestions: [SuggestionList];
 }
 
 struct Span {
@@ -346,6 +364,7 @@ table SearchSection {
   rows_searched: ulong;
   problems: [FileProblem];
   rows: RowsView;  // its row count is the number of matches
+  suggestions: [Suggestion];  // the matches of the recent list for the field
 }
 
 // The values of DeviceStatus in iv/ports/DeviceService.h.

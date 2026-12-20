@@ -5,10 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
+#include "iv/logcat/app/RecentMatch.h"
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/app/save/SaveUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
@@ -19,6 +22,7 @@
 #include "iv/ui/Dropdown.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/SegmentedControl.h"
+#include "iv/ui/Suggestions.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/Toolbar.h"
@@ -54,6 +58,96 @@ constexpr std::array<ui::DropdownOption, 1> THEME_NAMES = {
 constexpr std::array<const char*, 4> NAMES = {"PID", "TID", "Tag", "Message"};
 constexpr std::array<std::optional<TextMatch> Predicate::*, 4> MEMBERS = {
     &Predicate::pid, &Predicate::tid, &Predicate::tag, &Predicate::message};
+
+// What the drop-down of a field asks of the bar, after one frame.
+struct DropOutcome {
+  // A value was chosen: Enter on a selected row, or a click on a row.
+  std::optional<std::string> picked;
+  // Enter was pressed in the field.
+  bool entered = false;
+  // The user left the field: Enter, Escape, the Tab key, or a click outside.
+  bool left = false;
+};
+
+constexpr std::string_view EMPTY_WITH_TEXT =
+    "Enter or click outside to keep this value";
+constexpr std::string_view EMPTY_NO_TEXT = "No recent values";
+
+// The row that Down and Up choose, from the one chosen now.
+std::optional<size_t> moved(const std::optional<size_t> i_selected,
+                            const size_t i_count) {
+  if (i_count == 0U) {
+    return std::nullopt;
+  }
+  if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
+    return i_selected ? std::min(*i_selected + 1U, i_count - 1U) : 0U;
+  }
+  if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) && i_selected) {
+    return *i_selected == 0U ? std::nullopt
+                             : std::optional<size_t>(*i_selected - 1U);
+  }
+  return i_selected && *i_selected >= i_count ? std::nullopt : i_selected;
+}
+
+// The drop-down of one field, called right after the field is drawn. It opens
+// while the field has the keyboard, and keeps the choice of the keys.
+DropOutcome dropDown(const SuggestField i_field,
+                     const ui::TextFieldResult& i_typed,
+                     const std::string_view i_query,
+                     const RecentValues& i_recent, const ui::Look& i_look,
+                     TopBarMemory& o_memory) {
+  if (i_typed.activated || i_typed.changed) {
+    o_memory.open = i_field;
+    o_memory.keyboard = true;
+    o_memory.selected.reset();
+  }
+  DropOutcome outcome;
+  outcome.entered = i_typed.entered;
+  bool pressed = false;
+  if (o_memory.open == i_field) {
+    const std::vector<Suggestion> found =
+        RecentMatch::suggest(i_recent, i_query);
+    if (o_memory.keyboard) {
+      o_memory.selected = moved(o_memory.selected, found.size());
+    }
+    std::vector<ui::SuggestionRow> rows;
+    rows.reserve(found.size());
+    for (const Suggestion& suggestion : found) {
+      rows.push_back({i_recent[suggestion.index], suggestion.marks,
+                      suggestion.distance > 0U});
+    }
+    const ui::SuggestionsResult drawn = ui::Suggestions::draw(
+        {.id =
+             i_field == SUGGEST_FIELD_SEARCH ? "search-recent" : "quick-recent",
+         .rows = rows,
+         .selected = o_memory.selected,
+         .empty = i_query.empty() ? EMPTY_NO_TEXT : EMPTY_WITH_TEXT},
+        i_look);
+    pressed = drawn.pressed;
+    if (drawn.picked) {
+      outcome.picked = i_recent[found[*drawn.picked].index];
+    } else if (i_typed.entered && o_memory.selected &&
+               *o_memory.selected < found.size()) {
+      outcome.picked = i_recent[found[*o_memory.selected].index];
+    }
+  }
+  if (i_typed.left) {
+    if (o_memory.open == i_field) {
+      o_memory.keyboard = false;
+    }
+    // Dear ImGui takes the keyboard from the field at a press of the mouse.
+    // That is not leaving it when the press is on the drop-down.
+    outcome.left = !pressed;
+  }
+  const bool closes = outcome.picked.has_value() || outcome.left ||
+                      (o_memory.open == i_field && !o_memory.keyboard &&
+                       !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !pressed);
+  if (closes && o_memory.open == i_field) {
+    o_memory.open.reset();
+    o_memory.selected.reset();
+  }
+  return outcome;
+}
 
 QuickEdited editedOf(const Predicate& i_quick) {
   return {i_quick.pid, i_quick.tid, i_quick.tag, i_quick.message};
@@ -105,28 +199,40 @@ void quickField(const size_t i_index, const float i_width,
       match ? !match->ignoreCase : o_memory.matchCase.at(i_index);
 
   ImGui::PushID(static_cast<int>(i_index));
-  const ui::TextFieldResult typed = ui::TextField::draw(
-      {.id = "quick",
-       .value = match ? std::string_view(match->pattern) : std::string_view(),
-       .hint = NAMES.at(i_index),
-       .wrong = wrong,
-       .width = i_width,
-       .monospace = true},
-      i_look);
-  if (typed.changed) {
+  const std::string_view text =
+      match ? std::string_view(match->pattern) : std::string_view();
+  const ui::TextFieldResult typed =
+      ui::TextField::draw({.id = "quick",
+                           .value = text,
+                           .hint = NAMES.at(i_index),
+                           .wrong = wrong,
+                           .width = i_width,
+                           .monospace = true},
+                          i_look);
+  const auto edit = [&](const std::string& i_text) {
     QuickEdited edited = editedOf(i_input.filters.quick);
     const std::array<std::optional<TextMatch>*, 4> fields = {
         &edited.pid, &edited.tid, &edited.tag, &edited.message};
     fields.at(i_index)->reset();
-    if (!typed.changed->empty()) {
-      *fields.at(i_index) = TextMatch{*typed.changed, !matchCase};
+    if (!i_text.empty()) {
+      *fields.at(i_index) = TextMatch{i_text, !matchCase};
     }
     i_output.filters.send(std::move(edited));
     o_memory.matchCase.at(i_index) = matchCase;
+  };
+  if (typed.changed) {
+    edit(*typed.changed);
     o_memory.typedAt = ImGui::GetTime();
   }
-  if (typed.entered) {
-    i_output.filters.send(QuickApplyPressed{});
+  const DropOutcome dropped =
+      dropDown(static_cast<SuggestField>(i_index), typed,
+               typed.changed ? std::string_view(*typed.changed) : text,
+               i_input.filters.recent.at(i_index), i_look, o_memory);
+  if (dropped.picked) {
+    edit(*dropped.picked);
+  }
+  if (dropped.picked || dropped.entered || dropped.left) {
+    i_output.filters.send(QuickCommitted{static_cast<QuickField>(i_index)});
     o_memory.typedAt.reset();
   }
 
@@ -193,7 +299,17 @@ void searchField(const float i_room, const TopBarInput& i_input,
   if (typed.changed) {
     i_output.search.send(SearchEdited{{*typed.changed, entered.ignoreCase}});
   }
-  if (typed.entered) {
+  // The text that the drop-down compares is the one just typed, as the state
+  // has it only after this frame.
+  const DropOutcome dropped =
+      dropDown(SUGGEST_FIELD_SEARCH, typed,
+               typed.changed ? std::string_view(*typed.changed)
+                             : std::string_view(entered.pattern),
+               i_input.search.recent, i_look, o_memory);
+  if (dropped.picked) {
+    i_output.search.send(SearchEdited{{*dropped.picked, entered.ignoreCase}});
+  }
+  if (dropped.picked || dropped.entered) {
     i_output.search.send(SearchPressed{});
   }
   ImGui::SameLine(0.0F, ui::SPACING_2);

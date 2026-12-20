@@ -129,7 +129,7 @@ TEST_CASE("TomlCodec: a date stays as it was") {
 
 TEST_CASE("TomlCodec: a table and a list of tables stay as they were") {
   const Section section = sectionOf(
-      "keep = [{ a = 1 }, { b = 2 }]\n"
+      "keep = [{ a = [1] }, { b = 2 }]\n"
       "[sub]\n"
       "x = 1\n"
       "[sub.deep]\n"
@@ -139,8 +139,68 @@ TEST_CASE("TomlCodec: a table and a list of tables stay as they were") {
   const Section again = sectionOf(text);
   CHECK(TomlCodec::print(again) == text);
   CHECK(again.entries().size() == 2U);
-  CHECK(text.find("keep = [ { a = 1 }, { b = 2 } ]") != std::string::npos);
+  CHECK(text.find("keep = [ { a = [ 1 ] }, { b = 2 } ]") != std::string::npos);
   CHECK(text.find("sub = { deep = { y = 'z' }, x = 1 }") != std::string::npos);
+}
+
+TEST_CASE("TomlCodec: records go to [[key]] blocks and back unchanged") {
+  Section section;
+  section.setVersion(1);
+  const Records records{
+      Record{{{"kind", std::string("negative")},
+              {"name", std::string("noise")},
+              {"enabled", false}}},
+      Record{{{"kind", std::string("color")},
+              {"color", int64_t{3}},
+              {"message", std::string(R"X(\bFATAL\b|"crash")X")},
+              {"scale", 1.5}}},
+      Record{}};
+  section.set("filters", records);
+  section.set("after", int64_t{7});
+  const std::string text = TomlCodec::print(section);
+  // The plain keys come first, the blocks last.
+  CHECK(text.starts_with(
+      "version = 1\nafter = 7\n\n[[filters]]\nkind = 'negative'\n"));
+  CHECK(text.find("message = '\\bFATAL\\b|\"crash\"'") != std::string::npos);
+  const Section back = sectionOf(text);
+  REQUIRE(back.find("filters") != nullptr);
+  CHECK(*back.find("filters") == Value{records});
+  CHECK(*back.find("after") == Value{int64_t{7}});
+  CHECK(TomlCodec::print(back) == text);
+}
+
+TEST_CASE("TomlCodec: the fields of a record keep the order of the text") {
+  const Section section = sectionOf(
+      "[[items]]\nzeta = 1\nalpha = 'a'\nmid = true\n[[items]]\nb = 2\n");
+  const Value* const value = section.find("items");
+  REQUIRE(value != nullptr);
+  const Records& records = std::get<Records>(*value);
+  REQUIRE(records.size() == 2U);
+  REQUIRE(records[0].fields().size() == 3U);
+  CHECK(records[0].fields()[0].first == "zeta");
+  CHECK(records[0].fields()[1].first == "alpha");
+  CHECK(records[0].fields()[2].first == "mid");
+  REQUIRE(records[0].find("alpha") != nullptr);
+  CHECK(*records[0].find("alpha") == Scalar{std::string("a")});
+  CHECK(records[0].find("none") == nullptr);
+}
+
+TEST_CASE("TomlCodec: an empty list of records is an empty list") {
+  Section section;
+  section.set("filters", Records{});
+  const std::string text = TomlCodec::print(section);
+  CHECK(text == "filters = []\n");
+  CHECK(*sectionOf(text).find("filters") == Value{List{}});
+}
+
+TEST_CASE("TomlCodec: tables with a list in them stay as text") {
+  const Section section =
+      sectionOf("[[items]]\nlist = [1, 2]\n[[items]]\nb = 1\n");
+  CHECK(section.find("items") == nullptr);
+  const std::string text = TomlCodec::print(section);
+  CHECK(text.find("items = [ { list = [ 1, 2 ] }, { b = 1 } ]") !=
+        std::string::npos);
+  CHECK(sectionOf(text).entries().size() == 1U);
 }
 
 TEST_CASE("TomlCodec: a list that holds a list stays as it was") {

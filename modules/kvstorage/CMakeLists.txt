@@ -6,5 +6,6 @@ iv_add_module(iv_kvstorage
     src/Section.cpp
     src/Store.cpp
     src/TomlCodec.cpp
+    src/Value.cpp
   DEPS iv_base iv_ports)
 target_link_libraries(iv_kvstorage PRIVATE iv_tomlplusplus)

@@ -1,0 +1,250 @@
+#include "iv/logcat/app/AppSettings.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "iv/kvstorage/Value.h"
+#include "iv/logcat/app/RecentList.h"
+#include "iv/logcat/app/filters/FilterRules.h"
+#include "iv/ui/RowStyle.h"
+
+namespace iv::logcat {
+namespace {
+
+constexpr std::string_view FILTERS_SECTION = "logcat.filters";
+constexpr std::string_view RECENT_SECTION = "logcat.recent";
+constexpr std::string_view FILTERS_KEY = "filters";
+constexpr std::string_view SEARCH_KEY = "search";
+constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
+
+constexpr std::array<std::string_view, QUICK_FIELD_MAX> QUICK_KEYS = {
+    "pid", "tid", "tag", "message"};
+
+// The text of the kind in a record, in the order of FilterKind.
+constexpr std::array<std::string_view, FILTER_KIND_MAX> KIND_NAMES = {
+    "positive", "negative", "color"};
+
+// The patterns of a predicate: the key of each, and where it is.
+struct PatternField {
+  std::string_view key;
+  std::string_view ignoreCaseKey;
+  std::optional<TextMatch> Predicate::* member;
+};
+
+constexpr std::array<PatternField, 5> PATTERN_FIELDS = {{
+    {"pid", "pidIgnoreCase", &Predicate::pid},
+    {"tid", "tidIgnoreCase", &Predicate::tid},
+    {"tag", "tagIgnoreCase", &Predicate::tag},
+    {"message", "messageIgnoreCase", &Predicate::message},
+    {"line", "lineIgnoreCase", &Predicate::line},
+}};
+
+const std::string* textOf(const kvstorage::Record& i_record,
+                          const std::string_view i_key) {
+  const kvstorage::Scalar* const scalar = i_record.find(i_key);
+  return scalar == nullptr ? nullptr : std::get_if<std::string>(scalar);
+}
+
+bool flagOf(const kvstorage::Record& i_record, const std::string_view i_key,
+            const bool i_default) {
+  const kvstorage::Scalar* const scalar = i_record.find(i_key);
+  const bool* const flag =
+      scalar == nullptr ? nullptr : std::get_if<bool>(scalar);
+  return flag == nullptr ? i_default : *flag;
+}
+
+LevelMask levelsOf(const std::string_view i_letters) {
+  LevelMask mask = 0U;
+  for (const char letter : i_letters) {
+    const size_t at = LEVEL_LETTERS.find(letter);
+    if (at != std::string_view::npos && at != 0U) {
+      mask = static_cast<LevelMask>(mask | (1U << at));
+    }
+  }
+  return mask;
+}
+
+std::string lettersOf(const LevelMask i_levels) {
+  std::string letters;
+  for (size_t level = 1U; level < LEVEL_LETTERS.size(); ++level) {
+    if ((i_levels & (1U << level)) != 0U) {
+      letters += LEVEL_LETTERS[level];
+    }
+  }
+  return letters;
+}
+
+// A filter, or none for a record with a kind that is not known.
+std::optional<FilterItem> itemOf(const kvstorage::Record& i_record) {
+  const std::string* const kind = textOf(i_record, "kind");
+  if (kind == nullptr) {
+    return std::nullopt;
+  }
+  FilterItem item;
+  bool known = false;
+  for (size_t at = 0U; at < KIND_NAMES.size(); ++at) {
+    if (*kind == KIND_NAMES[at]) {
+      item.filter.kind = static_cast<FilterKind>(at);
+      known = true;
+    }
+  }
+  if (!known) {
+    return std::nullopt;
+  }
+  item.filter.enabled = flagOf(i_record, "enabled", true);
+  if (const std::string* const name = textOf(i_record, "name")) {
+    item.name = *name;
+  }
+  if (const kvstorage::Scalar* const color = i_record.find("color")) {
+    const int64_t* const number = std::get_if<int64_t>(color);
+    if (number != nullptr && *number >= 0 && *number < ui::MARK_COLOR_MAX) {
+      item.color = static_cast<uint8_t>(*number);
+    }
+  }
+  if (const std::string* const levels = textOf(i_record, "levels")) {
+    item.filter.when.levels = levelsOf(*levels);
+  }
+  for (const PatternField& field : PATTERN_FIELDS) {
+    if (const std::string* const pattern = textOf(i_record, field.key)) {
+      item.filter.when.*field.member =
+          TextMatch{*pattern, flagOf(i_record, field.ignoreCaseKey, false)};
+    }
+  }
+  return FilterRules::normalized(std::move(item));
+}
+
+kvstorage::Record recordOf(const FilterItem& i_item) {
+  std::vector<kvstorage::Field> fields;
+  fields.emplace_back("kind", std::string(KIND_NAMES[i_item.filter.kind]));
+  if (!i_item.filter.enabled) {
+    fields.emplace_back("enabled", false);
+  }
+  if (!i_item.name.empty()) {
+    fields.emplace_back("name", i_item.name);
+  }
+  if (i_item.color) {
+    fields.emplace_back("color", static_cast<int64_t>(*i_item.color));
+  }
+  if (i_item.filter.when.levels != 0U) {
+    fields.emplace_back("levels", lettersOf(i_item.filter.when.levels));
+  }
+  for (const PatternField& field : PATTERN_FIELDS) {
+    const std::optional<TextMatch>& match = i_item.filter.when.*field.member;
+    if (!match) {
+      continue;
+    }
+    fields.emplace_back(std::string(field.key), match->pattern);
+    if (match->ignoreCase) {
+      fields.emplace_back(std::string(field.ignoreCaseKey), true);
+    }
+  }
+  return kvstorage::Record{std::move(fields)};
+}
+
+// The version of a section, or 0 if there is none.
+int64_t versionOf(const kvstorage::Store& i_store,
+                  const std::string_view i_section) {
+  const kvstorage::Section* const section = i_store.section(i_section);
+  return section == nullptr ? 0 : section->version();
+}
+
+void readFilters(const kvstorage::Store& i_store, FiltersState& o_state) {
+  o_state.keepList =
+      versionOf(i_store, FILTERS_SECTION) <= AppSettings::FILTERS_VERSION;
+  const std::optional<kvstorage::Value> value =
+      i_store.get({std::string(FILTERS_SECTION), std::string(FILTERS_KEY)});
+  const auto* const records =
+      value ? std::get_if<kvstorage::Records>(&*value) : nullptr;
+  if (records == nullptr) {
+    return;
+  }
+  for (const kvstorage::Record& record : *records) {
+    std::optional<FilterItem> item = itemOf(record);
+    if (item) {
+      item->filter.id = ++o_state.lastId;
+      o_state.items.push_back(std::move(*item));
+    }
+  }
+}
+
+RecentValues recentOf(const kvstorage::Store& i_store,
+                      const std::string_view i_key) {
+  RecentValues list;
+  const std::optional<kvstorage::Value> value =
+      i_store.get({std::string(RECENT_SECTION), std::string(i_key)});
+  const auto* const scalars =
+      value ? std::get_if<kvstorage::List>(&*value) : nullptr;
+  if (scalars == nullptr) {
+    return list;
+  }
+  for (const kvstorage::Scalar& scalar : *scalars) {
+    const auto* const text = std::get_if<std::string>(&scalar);
+    if (text != nullptr && !text->empty() &&
+        text->size() <= RecentList::MAX_LENGTH &&
+        list.size() < RecentList::MAX_COUNT) {
+      list.push_back(*text);
+    }
+  }
+  return list;
+}
+
+std::vector<Cmd> recentCmds(const std::string_view i_key,
+                            const RecentValues& i_list) {
+  kvstorage::List list;
+  for (const std::string& text : i_list) {
+    list.emplace_back(text);
+  }
+  std::vector<Cmd> cmds;
+  cmds.emplace_back(
+      PutVersion{std::string(RECENT_SECTION), AppSettings::RECENT_VERSION});
+  cmds.emplace_back(PutSetting{
+      {std::string(RECENT_SECTION), std::string(i_key)}, std::move(list)});
+  return cmds;
+}
+
+}  // namespace
+
+AppState AppSettings::read(const kvstorage::Store* const i_store) {
+  AppState state;
+  if (i_store == nullptr) {
+    return state;
+  }
+  readFilters(*i_store, state.filters);
+  for (size_t field = 0U; field < QUICK_FIELD_MAX; ++field) {
+    state.filters.recent[field] = recentOf(*i_store, QUICK_KEYS[field]);
+  }
+  state.search.recent = recentOf(*i_store, SEARCH_KEY);
+  return state;
+}
+
+std::vector<Cmd> AppSettings::filterList(const FiltersState& i_state) {
+  kvstorage::Records records;
+  records.reserve(i_state.items.size());
+  for (const FilterItem& item : i_state.items) {
+    records.push_back(recordOf(item));
+  }
+  std::vector<Cmd> cmds;
+  cmds.emplace_back(PutVersion{std::string(FILTERS_SECTION), FILTERS_VERSION});
+  cmds.emplace_back(
+      PutSetting{{std::string(FILTERS_SECTION), std::string(FILTERS_KEY)},
+                 std::move(records)});
+  return cmds;
+}
+
+std::vector<Cmd> AppSettings::quickRecent(const FiltersState& i_state,
+                                          const QuickField i_field) {
+  return recentCmds(QUICK_KEYS[i_field], i_state.recent[i_field]);
+}
+
+std::vector<Cmd> AppSettings::searchRecent(const SearchState& i_state) {
+  return recentCmds(SEARCH_KEY, i_state.recent);
+}
+
+}  // namespace iv::logcat

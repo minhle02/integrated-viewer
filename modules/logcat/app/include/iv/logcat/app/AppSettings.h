@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "iv/kvstorage/Store.h"
+#include "iv/logcat/app/AppState.h"
+#include "iv/logcat/app/Cmd.h"
+#include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/app/filters/QuickField.h"
+#include "iv/logcat/app/search/SearchState.h"
+
+namespace iv::logcat {
+
+// What the app keeps of itself between runs, and where. It is the only part of
+// the app that knows the names of the sections and keys, and the shape of a
+// filter record.
+class AppSettings {
+ public:
+  static constexpr int64_t FILTERS_VERSION = 1;
+  static constexpr int64_t RECENT_VERSION = 1;
+
+  // The first state of the app. With no store, the default state. The filters
+  // get new IDs from 1.
+  static AppState read(const kvstorage::Store* i_store);
+
+  // The settings for what changed. Each command is a PutSetting, or the
+  // version of the section.
+  static std::vector<Cmd> filterList(const FiltersState& i_state);
+  static std::vector<Cmd> quickRecent(const FiltersState& i_state,
+                                      QuickField i_field);
+  static std::vector<Cmd> searchRecent(const SearchState& i_state);
+};
+
+}  // namespace iv::logcat

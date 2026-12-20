@@ -9,6 +9,7 @@
 #include "LocalWiring.h"
 #include "Provider.h"
 #include "RemoteWiring.h"
+#include "iv/logcat/app/AppSettings.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/ui/Theme.h"
 
@@ -110,7 +111,8 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_effects(m_wiring->engine(), m_host, m_volumes, nullptr,
                 m_wiring->streamer(), &m_settings),
       m_source(m_wiring->engine()),
-      m_runtime({}, m_effects, sources(), m_window->waker()),
+      m_runtime(logcat::AppSettings::read(&m_settings), m_effects, sources(),
+                m_window->waker()),
       m_wake(m_window->waker()) {
   m_memory.offersDevices = m_wiring->streamer() != nullptr;
   m_wiring->addVolumes(m_volumes);

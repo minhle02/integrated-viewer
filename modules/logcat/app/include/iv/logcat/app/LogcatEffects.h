@@ -35,6 +35,7 @@ class LogcatEffects final : public mvu::EffectRunner<Cmd, AppMsg> {
   // Keeps a setting, if there is a store. A setting that the store refuses is
   // logged.
   void put(const PutSetting& i_put);
+  void putVersion(const PutVersion& i_put);
 
   Engine& m_engine;
   Host& m_host;

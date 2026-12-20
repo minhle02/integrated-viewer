@@ -31,6 +31,11 @@ struct TextFieldResult {
   std::optional<std::string> changed;
   // Enter was pressed in the field.
   bool entered = false;
+  // The field got the keyboard in this frame.
+  bool activated = false;
+  // The field lost the keyboard in this frame: Enter, Escape, the Tab key, or a
+  // press of the mouse outside it. Enter sets this and entered both.
+  bool left = false;
 };
 
 class TextField {

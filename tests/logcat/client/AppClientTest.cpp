@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -8,9 +9,11 @@
 
 #include "FakePort.h"
 #include "iv/host/Frame.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/logcat/client/AppClient.h"
 #include "iv/logcat/wire/StreamWire.h"
 #include "iv/logcat/wire/Wire.h"
+#include "kvstorage/MemoryKvBackend.h"
 
 namespace iv::logcat {
 namespace {
@@ -384,6 +387,74 @@ TEST_CASE("An intent sent while a section is taken is carried out after") {
   };
   rig.send(Intents::openPaths({"/a.log"}));
   REQUIRE(rig.port.filters()->quick()->levels() == (1U << LOG_LEVEL_ERROR));
+}
+
+// A client whose settings hold recent values.
+struct SettingsRig {
+  SettingsRig() { client.pump(); }
+
+  // Fills the backend before the store reads it.
+  static kvstorage::Store openWithRecent(
+      kvstorage::MemoryKvBackend& o_backend) {
+    o_backend.texts["logcat.recent"] =
+        "tag = ['WindowManager', 'ActivityManager', 'chatty']\n"
+        "search = ['ANR in', 'timeout']\n";
+    return kvstorage::Store::open(o_backend);
+  }
+
+  void send(const std::vector<std::byte>& i_intent) { client.intent(i_intent); }
+
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = openWithRecent(backend);
+  FakePort port;
+  AppClient client{port, ClientSettings{.streams = false, .store = &store}};
+};
+
+TEST_CASE("The recent values of each field are matched for its text") {
+  SettingsRig rig;
+  const auto* const filters = rig.port.filters();
+  REQUIRE(filters->suggestions()->size() == 4U);
+  // An empty field: all values, newest first, with no marks.
+  const auto* const tags = filters->suggestions()->Get(2)->items();
+  REQUIRE(tags->size() == 3U);
+  CHECK(tags->Get(0)->text()->str() == "WindowManager");
+  const bool unmarked =
+      tags->Get(0)->marks() == nullptr || tags->Get(0)->marks()->size() == 0U;
+  CHECK(unmarked);
+  CHECK(filters->suggestions()->Get(0)->items()->size() == 0U);
+
+  rig.send(Intents::quickTag("actmgr"));
+  const auto* const matched =
+      rig.port.filters()->suggestions()->Get(2)->items();
+  REQUIRE(matched->size() == 1U);
+  CHECK(matched->Get(0)->text()->str() == "ActivityManager");
+  CHECK(matched->Get(0)->distance() == 0U);
+  REQUIRE(matched->Get(0)->marks()->size() == 6U);
+  CHECK(matched->Get(0)->marks()->Get(0) == 0U);
+  CHECK(matched->Get(0)->marks()->Get(5) == 14U);
+
+  const auto* const search = rig.port.search()->suggestions();
+  REQUIRE(search->size() == 2U);
+  CHECK(search->Get(0)->text()->str() == "ANR in");
+  rig.send(Intents::searchEdit("time"));
+  REQUIRE(rig.port.search()->suggestions()->size() == 1U);
+  CHECK(rig.port.search()->suggestions()->Get(0)->text()->str() == "timeout");
+}
+
+TEST_CASE("QuickCommit applies the quick filter, and a bad field is dropped") {
+  Rig rig;
+  openLog(rig);
+  rig.send(Intents::quickMessage("fix"));
+  rig.requests();
+  rig.send(Intents::quickCommit(3U));
+  const auto requests = rig.requests();
+  const auto layer = std::ranges::find_if(requests, [](const Request& i_one) {
+    return std::holds_alternative<SetLayer>(i_one);
+  });
+  REQUIRE(layer != requests.end());
+  CHECK(std::get<SetLayer>(*layer).layer == LAYER_QUICK);
+  rig.send(Intents::quickCommit(9U));
+  CHECK(rig.requests().empty());
 }
 
 }  // namespace

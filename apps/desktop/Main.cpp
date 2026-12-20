@@ -25,6 +25,7 @@
 #include "PruneTask.h"
 #include "iv/base/Log.h"
 #include "iv/kvstorage/Store.h"
+#include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
@@ -253,7 +254,8 @@ int32_t run(const Options& i_options) {
   if (streamer) {
     sources.emplace_back(streamSource.emplace(*streamer));
   }
-  Runtime runtime({}, effects, std::move(sources), screen.waker());
+  Runtime runtime(logcat::AppSettings::read(settings ? &*settings : nullptr),
+                  effects, std::move(sources), screen.waker());
 
   runtime.dispatch(logcat::AppStarted{volumes.specs()});
 

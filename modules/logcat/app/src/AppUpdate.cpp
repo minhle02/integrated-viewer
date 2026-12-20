@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/bookmarks/BookmarksUpdate.h"
 #include "iv/logcat/app/copy/CopyUpdate.h"
 #include "iv/logcat/app/explorer/ExplorerUpdate.h"
@@ -40,6 +42,11 @@ static_assert(mvu::Feature<AppUpdate>);
 namespace {
 
 using Cmds = std::vector<Cmd>;
+
+// Adds the commands to the end.
+void append(Cmds& o_cmds, std::vector<Cmd> i_more) {
+  std::ranges::move(i_more, std::back_inserter(o_cmds));
+}
 
 void toCopy(const CopyMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   for (const CopyOut& out :
@@ -112,6 +119,9 @@ void onSearch(const SearchOut& i_out, AppState& o_state, Cmds& o_cmds) {
           },
           [&o_state, &o_cmds](const SearchResultOpened& i_opened) {
             toLog(RowsReveal{i_opened.line}, o_state, o_cmds);
+          },
+          [&o_state, &o_cmds](const SearchRecentChanged&) {
+            append(o_cmds, AppSettings::searchRecent(o_state.search));
           },
       },
       i_out);
@@ -295,14 +305,26 @@ void toStream(const StreamMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 
 // The layers are all of the same extent: the engine checks them on every line,
 // now and later.
-void onFilters(const FiltersOut& i_out, Cmds& o_cmds) {
-  std::visit(
-      [&o_cmds](const FiltersSubmitted& i_submitted) {
-        o_cmds.emplace_back(PostRequest{
-            SetLayer{i_submitted.layer, i_submitted.filters, LAYER_EXTENT_ALL},
-            REQUEST_ORIGIN_FILTERS});
-      },
-      i_out);
+void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
+  std::visit(mvu::Overloaded{
+                 [&o_cmds](const FiltersSubmitted& i_submitted) {
+                   o_cmds.emplace_back(PostRequest{
+                       SetLayer{i_submitted.layer, i_submitted.filters,
+                                LAYER_EXTENT_ALL},
+                       REQUEST_ORIGIN_FILTERS});
+                 },
+                 // A list from a newer build is not written over.
+                 [&i_state, &o_cmds](const FilterListChanged&) {
+                   if (i_state.filters.keepList) {
+                     append(o_cmds, AppSettings::filterList(i_state.filters));
+                   }
+                 },
+                 [&i_state, &o_cmds](const QuickRecentChanged& i_changed) {
+                   append(o_cmds, AppSettings::quickRecent(i_state.filters,
+                                                           i_changed.field));
+                 },
+             },
+             i_out);
 }
 
 // Makes the marks of the rows held again, if the filters now mark differently.
@@ -322,7 +344,7 @@ void remark(AppState& o_state, Cmds& o_cmds) {
 void toFilters(const FiltersMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   for (const FiltersOut& out :
        mvu::Compose::child<FiltersUpdate>(o_state.filters, i_msg)) {
-    onFilters(out, o_cmds);
+    onFilters(out, o_state, o_cmds);
   }
   remark(o_state, o_cmds);
 }
@@ -535,6 +557,8 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                    toExplorer(ExplorerStarted{i_started.volumes}, i_state,
                               cmds);
                    toSave(SaveStarted{i_started.volumes}, i_state, cmds);
+                   // The filters that the settings gave.
+                   toFilters(FiltersApplyPressed{}, i_state, cmds);
                  },
                  [&i_state, &cmds](const ToBookmarks& i_to) {
                    toBookmarks(i_to.msg, i_state, cmds);

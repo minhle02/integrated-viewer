@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/RecentList.h"
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/app/filters/FilterLayers.h"
 #include "iv/logcat/core/FilterMarker.h"
@@ -57,6 +58,18 @@ std::optional<RequestError> colorErrorOf(const FiltersState& i_state) {
     }
   }
   return std::nullopt;
+}
+
+// Whether two lists hold the same filters, in the same order.
+bool sameItems(const Items& i_left, const Items& i_right) {
+  return std::ranges::equal(
+      i_left, i_right, [](const FilterItem& i_a, const FilterItem& i_b) {
+        return i_a.filter.id == i_b.filter.id &&
+               i_a.filter.kind == i_b.filter.kind &&
+               i_a.filter.enabled == i_b.filter.enabled &&
+               FilterChanges::samePredicate(i_a.filter.when, i_b.filter.when) &&
+               i_a.name == i_b.name && i_a.color == i_b.color;
+      });
 }
 
 // One function for each message. A message without one stops the build.
@@ -134,6 +147,56 @@ void on(const QuickApplyPressed&, FiltersState& o_state, Outs& o_out) {
   }
 }
 
+QuickFieldMask bit(const QuickField i_field) {
+  return static_cast<QuickFieldMask>(1U << i_field);
+}
+
+// The text that the engine has for a quick field.
+const std::optional<TextMatch>& appliedText(const FiltersState& i_state,
+                                            const QuickField i_field) {
+  const Predicate& quick = i_state.applied.quick;
+  switch (i_field) {
+    case QUICK_FIELD_PID:
+      return quick.pid;
+    case QUICK_FIELD_TID:
+      return quick.tid;
+    case QUICK_FIELD_TAG:
+      return quick.tag;
+    default:
+      return quick.message;
+  }
+}
+
+// Puts what the engine has for a quick field at the top of its recent list.
+void record(const QuickField i_field, FiltersState& o_state, Outs& o_out) {
+  const std::optional<TextMatch>& text = appliedText(o_state, i_field);
+  if (text && RecentList::pushed(o_state.recent[i_field], text->pattern)) {
+    o_out.emplace_back(QuickRecentChanged{i_field});
+  }
+}
+
+void recordCommitted(FiltersState& o_state, Outs& o_out) {
+  const QuickFieldMask committing = std::exchange(o_state.committing, 0U);
+  for (uint8_t field = 0U; field < QUICK_FIELD_MAX; ++field) {
+    if ((committing & bit(static_cast<QuickField>(field))) != 0U) {
+      record(static_cast<QuickField>(field), o_state, o_out);
+    }
+  }
+}
+
+// The user left a field: the quick filter applies if the engine does not have
+// it, and the field is recorded when the engine has taken it.
+void on(const QuickCommitted& i_msg, FiltersState& o_state, Outs& o_out) {
+  if (isApplying(o_state)) {
+    o_state.committing |= bit(i_msg.field);
+  } else if (FilterChanges::quickNeedsReading(o_state)) {
+    o_state.committing |= bit(i_msg.field);
+    submitQuick(o_state, o_out);
+  } else if (!std::holds_alternative<FiltersRejected>(o_state.phase)) {
+    record(i_msg.field, o_state, o_out);
+  }
+}
+
 void on(const QuickCleared&, FiltersState& o_state, Outs& o_out) {
   if (isApplying(o_state)) {
     return;
@@ -168,16 +231,26 @@ void on(const FiltersApplyPressed&, FiltersState& o_state, Outs& o_out) {
   }
 }
 
-void on(const FiltersReplied& i_msg, FiltersState& o_state, Outs&) {
+void on(const FiltersReplied& i_msg, FiltersState& o_state, Outs& o_out) {
   auto* const applying = std::get_if<FiltersApplying>(&o_state.phase);
   if (applying == nullptr) {
     return;
   }
   if (i_msg.error) {
     o_state.phase = FiltersRejected{*i_msg.error};
+    o_state.committing = 0U;
+    return;
+  }
+  const Layer layer = applying->layer;
+  o_state.applied = std::move(applying->sent);
+  o_state.phase = FiltersEditing{};
+  // The user may have left a field while the list applied: then the quick
+  // filter goes now, and the field is recorded with its reply.
+  if (layer != LAYER_QUICK && o_state.committing != 0U &&
+      FilterChanges::quickNeedsReading(o_state)) {
+    submitQuick(o_state, o_out);
   } else {
-    o_state.applied = std::move(applying->sent);
-    o_state.phase = FiltersEditing{};
+    recordCommitted(o_state, o_out);
   }
 }
 
@@ -186,8 +259,12 @@ void on(const FiltersReplied& i_msg, FiltersState& o_state, Outs&) {
 mvu::Step<FiltersState, FiltersOut> FiltersUpdate::apply(
     FiltersState i_state, const FiltersMsg& i_msg) {
   Outs out;
+  const Items before = i_state.items;
   std::visit([&i_state, &out](const auto& i_one) { on(i_one, i_state, out); },
              i_msg);
+  if (!sameItems(before, i_state.items)) {
+    out.emplace_back(FilterListChanged{});
+  }
   // Color filters take effect at once, so they are checked at once.
   i_state.colorError = colorErrorOf(i_state);
   return {std::move(i_state), std::move(out)};

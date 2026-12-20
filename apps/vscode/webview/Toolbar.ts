@@ -6,6 +6,7 @@ import {type Intent, view} from 'ivlogcat/web';
 
 import {CHOSEN_LEVELS, LEVEL_LETTERS} from './core/Words.js';
 import {button, el, icon} from './Dom.js';
+import {Suggest, suggestionData} from './Suggest.js';
 
 /** How long typing must pause before the quick filter is applied. */
 const QUICK_PAUSE_MS = 300;
@@ -30,6 +31,8 @@ function setOn(element: HTMLElement, on: boolean): void {
 class Field {
   readonly element: HTMLElement;
   readonly input: HTMLInputElement;
+  /** Its drop-down of recent values, once the owner has made it. */
+  suggest: Suggest|undefined;
 
   constructor(id: string, placeholder: string, ...toggles: HTMLElement[]) {
     this.input = el('input');
@@ -54,7 +57,9 @@ class QuickField extends Field {
   readonly #case: HTMLButtonElement;
   #ignoreCase = true;
 
-  constructor(id: string, name: string, changed: (now: boolean) => void) {
+  constructor(
+      id: string, name: string, changed: (now: boolean) => void,
+      committed: () => void) {
     const matchCase = toggle('Aa', 'Match case', () => {
       this.#ignoreCase = !this.#ignoreCase;
       setOn(this.#case, !this.#ignoreCase);
@@ -63,10 +68,13 @@ class QuickField extends Field {
     super(id, name, matchCase);
     this.#case = matchCase;
     this.input.addEventListener('input', () => changed(false));
-    this.input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        changed(true);
-      }
+    this.suggest = new Suggest(this.element, this.input, {
+      picked: (text) => {
+        this.input.value = text;
+        committed();
+      },
+      entered: committed,
+      left: committed,
     });
   }
 
@@ -123,12 +131,11 @@ export class Toolbar {
     });
 
     const quickChanged = (now: boolean) => this.#quickChanged(now);
-    this.#quick = [
-      new QuickField('quick-pid', 'PID', quickChanged),
-      new QuickField('quick-tid', 'TID', quickChanged),
-      new QuickField('quick-tag', 'Tag', quickChanged),
-      new QuickField('quick-message', 'Message', quickChanged),
-    ];
+    const names = ['PID', 'TID', 'Tag', 'Message'];
+    this.#quick = names.map(
+        (name, index) => new QuickField(
+            `quick-${name.toLowerCase()}`, name, quickChanged,
+            () => this.#quickCommitted(index)));
     this.#quick[0]!.element.classList.add('narrow');
     this.#quick[1]!.element.classList.add('narrow');
     this.#quick[3]!.element.classList.add('grow');
@@ -155,10 +162,22 @@ export class Toolbar {
         this.#searchRegex);
     this.#search.element.classList.add('search');
     this.#search.input.addEventListener('input', () => this.#searchEdited());
+    // The drop-down handles Enter and the first Escape. It is made first, so
+    // that its listeners run first and an Escape that closes it stops there.
+    this.#search.suggest = new Suggest(
+        this.#search.element, this.#search.input, {
+          picked: (text) => {
+            this.#search.input.value = text;
+            this.#searchEdited();
+            send(new view.SearchT());
+          },
+          entered: () => send(new view.SearchT()),
+          // Leaving the search field starts no search.
+          left: () => {},
+        });
     this.#search.input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        send(new view.SearchT());
-      } else if (event.key === 'Escape' && this.#search.input.value !== '') {
+      if (event.key === 'Escape' && this.#search.input.value !== '' &&
+          !event.cancelBubble) {
         event.stopPropagation();
         this.#search.input.value = '';
         send(new view.SearchClearT());
@@ -197,6 +216,19 @@ export class Toolbar {
     for (const [index, element] of this.#levels.entries()) {
       setOn(element, (levels & (1 << CHOSEN_LEVELS[index]!)) !== 0);
     }
+    for (const [index, field] of this.#quick.entries()) {
+      const list = filters?.suggestions(index) ?? null;
+      const rows: view.Suggestion[] = [];
+      for (let at = 0; list !== null && at < list.itemsLength(); ++at) {
+        rows.push(list.items(at)!);
+      }
+      field.suggest?.update(suggestionData(rows));
+    }
+    const found: view.Suggestion[] = [];
+    for (let at = 0; at < (search?.suggestionsLength() ?? 0); ++at) {
+      found.push(search!.suggestions(at)!);
+    }
+    this.#search.suggest?.update(suggestionData(found));
     this.#quick[0]!.showMatch(quick?.pid() ?? null);
     this.#quick[1]!.showMatch(quick?.tid() ?? null);
     this.#quick[2]!.showMatch(quick?.tag() ?? null);
@@ -232,6 +264,14 @@ export class Toolbar {
       this.#quickTimer = setTimeout(
           () => this.#actions.send(new view.QuickApplyT()), QUICK_PAUSE_MS);
     }
+  }
+
+  /** The user left a quick field: Enter, a click outside, Tab, or a pick. */
+  #quickCommitted(field: number): void {
+    const [pid, tid, tag, message] = this.#quick.map((one) => one.match);
+    this.#actions.send(new view.QuickEditT(pid, tid, tag, message));
+    clearTimeout(this.#quickTimer);
+    this.#actions.send(new view.QuickCommitT(field));
   }
 
   #searchEdited(): void {

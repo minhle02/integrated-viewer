@@ -3,6 +3,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/filters/QuickField.h"
 #include "iv/logcat/core/Filter.h"
 
 // What the filters feature asks of its parent.
@@ -16,6 +17,14 @@ struct FiltersSubmitted {
   std::vector<Filter> filters;
 };
 
-using FiltersOut = std::variant<FiltersSubmitted>;
+// The list of filters is not the same as it was.
+struct FilterListChanged {};
+// The recent list of this quick field has a new top.
+struct QuickRecentChanged {
+  QuickField field = QUICK_FIELD_PID;
+};
+
+using FiltersOut =
+    std::variant<FiltersSubmitted, FilterListChanged, QuickRecentChanged>;
 
 }  // namespace iv::logcat

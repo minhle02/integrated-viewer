@@ -59,12 +59,12 @@ This subsection lists the main choices and the reason for each one.
 | How does a value match the query? | All characters of the query in order, with no case, as in the Quick Open of VSCode (its "fuzzy match") | The user knows this behavior from VSCode. |
 | Which distance? | The length of the query minus the longest common subsequence of the query and the value | The value can have more characters between the matched ones, and they cost nothing. Only a character of the query that the value does not have in order costs 1. |
 | How does the drop-down sort values with distance 0? | By spread, smallest first, then newest first | A value with the query close together is a better match. A value with the query in one piece has spread 0, so it comes first with no special case. |
-| How does the drop-down sort values with distance 1 or 2? | As values with distance 0: by spread, then newest first. The spread and the marks come from a window search with the query characters that matched | The earliest place can be loose while a tight place exists, and the spread limit would then hide a good row. The scan names the typos at no cost, so the window search costs the same as for distance 0. |
-| Does a loose match show? | No. A value with a spread of more than 3 times the length of the query does not show | Long values, such as message patterns, have most letters somewhere in order. Without a limit, a query would match them with distance 0. The factor 3 keeps a match of initials, such as `actmgr` in `ActivityManager` (spread 9, limit 18). |
+| How does the drop-down sort values with distance 1 or 2? | As values with distance 0: by spread, then newest first. The spread and the marks come from a window search with the query characters that matched | The earliest place can have a large spread while another place has a small one. Then the spread limit would hide that row. The scan names the typos at no cost, so the window search costs the same as for distance 0. |
+| Does a loose match show? | No. A value with a spread of more than 3 times the length of the query does not show | Long values, such as message patterns, have most letters somewhere in order. Without a limit, a query would match them with distance 0. The factor 3 allows a match of initials, such as `actmgr` in `ActivityManager` (spread 9, limit 18). |
 | How large can the distance be? | 0, or up to 2 with the chip "Did you mean". A short query allows less (INTENT.md, section 2) | With no limit for a short query, a query of 1 character would match each value with distance 1. |
 | Where is the match? | `RecentMatch`, a pure class in `modules/logcat/app` | The desktop view and the VSCode page use the same rules. The tests run with no UI. |
 | How does the VSCode page get the matches? | `StateWriter` calls `RecentMatch` for each field, and writes the matches in the state | The page does not repeat the rules in TypeScript. A list of 20 values is small. |
-| Does a click in the drop-down count as leaving the field? | No. The pick leaves the field. A press of the mouse on the drop-down does not | Else a pick would add the typed text and the picked value. |
+| Does a click in the drop-down count as leaving the field? | No. The pick leaves the field. A press of the mouse on the drop-down does not count as leaving the field | Else a pick would add the typed text and the picked value. |
 | Is a value selected when the drop-down opens? | No | Enter must keep the typed text. A selected first value would replace it. |
 
 ## 2. High-level design
@@ -222,13 +222,22 @@ it as entered. So a click outside, before the pause of 0.5 s, still applies the
 filter.
 
 If the engine refused the quick filter, `FiltersUpdate` clears `committing`,
-and records nothing. It records a field only if the field has text, and if its
+and adds nothing to a recent list. It adds a field to its list only if the
+field has text, and if its
 text is not already the top of its list. So a field that did not change does
 not cause a write.
 
-Enter in a quick field sends `QuickCommitted` too. Enter closes the drop-down,
-and the field keeps the keyboard. The Tab key moves the keyboard to the next
-field. The field that loses the keyboard sends `QuickCommitted`.
+Enter in a quick field sends `QuickCommitted` too. Enter closes the drop-down.
+In Dear ImGui, Enter also takes the keyboard from the field. In the VSCode page,
+the field keeps the keyboard.
+
+The Tab key moves the keyboard to the next field. The field that loses the
+keyboard sends `QuickCommitted`. When the view sends `QuickCommitted` for Enter,
+it does not send it again when the field loses the keyboard in the same frame.
+
+A user can leave a field while the list layer waits for its reply. Then
+`FiltersUpdate` sends the quick layer after the reply. It adds the field to its
+list when the engine takes that layer.
 
 ### 2.5 The user picks a recent value
 
@@ -285,6 +294,7 @@ adds these fields and intents:
 | `FiltersSection.suggestions` | For each quick field, in the order PID, TID, Tag, Message: the matches of its recent list for its text |
 | `SearchSection.suggestions` | The matches of the recent list of the search for its text |
 | `Suggestion` | `text`, `distance`, and `marks`: the byte offsets of the matched characters |
+| `SuggestionList` | The `Suggestion` list of one quick field. `view.fbs` cannot hold a vector of vectors |
 | Intent `QuickCommit` | `QuickCommitted`, with the field |
 
 The text of the field is in the state. So the matches change each time that
@@ -370,11 +380,11 @@ classDiagram
 
 | Part | Notes |
 |---|---|
-| `Record` | A struct with `std::vector<std::pair<std::string, Scalar>> fields`, in the order that it was read. A field name follows the rules of a key. |
-| `Records` | `std::vector<Record>`. `TomlCodec` reads an array of tables as `Records` only if each table holds only scalars. Other arrays of tables stay as raw text, as before. It writes `Records` as `[[key]]` blocks after the other keys. An empty `Records` is written as `key = []`, which reads back as an empty `List`. A feature reads both as no records. |
-| `AppSettings` | Static functions, in `modules/logcat/app`. It is the only part of the app that knows the names of sections and keys, and the shape of a filter record. |
+| `Record` | A class that holds `std::vector<std::pair<std::string, Scalar>>`, in the order that `TomlCodec` read them. `fields()` gives them, and `find(name)` gives one. A field name follows the rules of a key. |
+| `Records` | `std::vector<Record>`. `TomlCodec` reads an array of tables as `Records` only if each table holds only scalars. Other arrays of tables stay as raw text, as before. It writes `Records` as `[[key]]` blocks after the other keys. `TomlCodec` writes an empty `Records` as `key = []`. A later read gives an empty `List`. A feature gets no records from either value. |
+| `AppSettings` | Static functions, in `modules/logcat/app`. It is the only part of the app that knows the names of sections and keys, and the shape of a filter record. For each list that it writes, it also makes a `PutVersion`, which sets the version of the section. |
 | `RecentValues` | `std::vector<std::string>`, newest first. |
-| `RecentList` | Static functions. `pushed` gives false if the value is empty, longer than `MAX_LENGTH`, or already the top. |
+| `RecentList` | Static functions. `pushed` gives false in three cases: the value is empty, the value is longer than `MAX_LENGTH`, or the value is already the top. |
 | `RecentMatch` | Static functions. It compares bytes. It folds ASCII letters to one case. Other bytes compare as they are. `suggest` gives at most 20 suggestions. |
 | `Suggestion` | `index` is the place of the value in the recent list. For a row with distance 1 or 2, `spread` counts only the query characters that matched. `marks` are the byte offsets of the matched characters, for the highlight. |
 | `QuickField` | An enum: `QUICK_FIELD_PID`, `QUICK_FIELD_TID`, `QUICK_FIELD_TAG`, `QUICK_FIELD_MESSAGE`. |
@@ -382,7 +392,7 @@ classDiagram
 | `FiltersState::committing` | The fields that the user left while the quick layer waited for its reply. |
 | `FiltersState::keepList` | False when the section came from a newer build. |
 | `SearchState::sentText` | The text in the field when the user pressed Enter. |
-| `QuickCommitted` | A new `FiltersMsg`, with a `QuickField`. It applies the quick filter if needed, and records the field. Enter sends it in place of `QuickApplyPressed`. The pause still sends `QuickApplyPressed`. |
+| `QuickCommitted` | A new `FiltersMsg`, with a `QuickField`. It applies the quick filter if needed, and adds the field to its recent list. Enter sends it in place of `QuickApplyPressed`. The pause still sends `QuickApplyPressed`. |
 | `FilterListChanged` | A new `FiltersOut`. It has no fields. `AppUpdate` reads `items` from the state. |
 | `QuickRecentChanged` | A new `FiltersOut`, with a `QuickField`. |
 | `SearchRecentChanged` | A new `SearchOut`, with no fields. |
@@ -415,8 +425,10 @@ using Field = std::pair<std::string, Scalar>;
 
 // A group of scalars with names, such as one filter. A record cannot hold a
 // list or a record.
-struct Record {
-  std::vector<Field> fields;  // in the order they were read
+class Record {
+ public:
+  explicit Record(std::vector<Field> i_fields);
+  const std::vector<Field>& fields() const;  // in the order they were read
   const Scalar* find(std::string_view i_name) const;
 };
 using Records = std::vector<Record>;
@@ -440,7 +452,8 @@ class AppSettings {
   // The first state of the app. With no store, the default state.
   static AppState read(const kvstorage::Store* i_store);
 
-  // The settings for what changed. Each command is a PutSetting.
+  // The settings for what changed. Each command is a PutSetting, or a
+  // PutVersion for the section.
   static std::vector<Cmd> filterList(const FiltersState& i_state);
   static std::vector<Cmd> quickRecent(const FiltersState& i_state,
                                       QuickField i_field);
@@ -486,8 +499,8 @@ class RecentMatch {
 
 `RecentMatch` finds the distance with one scan of the value. It does not fill
 a table of the length of the query times the length of the value. The distance
-is at most 2, so the scan keeps three counters. Counter `k` is the count of
-query characters that are done, when the scan can skip at most `k` of them.
+is at most 2, so the scan keeps three counters. Counter `k` counts the
+query characters that the scan matched, when it can skip at most `k` of them.
 To match the earliest character that fits is the best choice for a
 subsequence. So the scan is exact.
 
@@ -556,7 +569,7 @@ characters and 20 values of 1,000 bytes, that is 200,000 steps for each key.
 Most values are much shorter.
 
 For a value with distance 1 or 2, more than one choice of typos can be
-possible. The search checks only the choice of the scan. Another choice can
+possible. The search checks only the typos that the scan chose. Another choice can
 have a smaller spread. This case is rare, and these rows are guesses.
 
 In `AppUpdate`:
@@ -636,14 +649,17 @@ This section describes how the drop-down looks and acts. The mockup is
 [recent-values](../../ui-mockup/recent-values/index.html).
 
 - The drop-down opens when the field gets the keyboard. It stays open while
-  the user types. Enter, Escape, the Tab key, a click outside, or a pick closes
-  it. The next key in the field opens it again.
+  the user types. It closes when the user:
+  - presses Enter, Escape or the Tab key,
+  - clicks outside the drop-down,
+  - picks a row.
+- The next key in the field opens the drop-down again.
 - Its left edge is the left edge of the field. Its width is the width of the
-  widest row that it shows, from 240 px to 480 px. It is never narrower than
-  the field. If it would go past the right edge of the
-  window, it moves to the left.
+  widest row that it shows, or the width of the field if that is more. The width
+  is never less than 240 px and never more than 480 px. If it would go past the
+  right edge of the window, it moves to the left.
 - Each row shows the value in the monospace font. The matched characters are
-  in the accent color, and bold. A row with distance 1 or 2 has the chip "Did
+  in the accent color and in bold. A row with distance 1 or 2 has the chip "Did
   you mean" at its right end. A value that is too long ends in "…".
 - The rows are in the order of `RecentMatch::suggest`. All 20 rows show, with
   no scroll bar.
@@ -652,6 +668,8 @@ This section describes how the drop-down looks and acts. The mockup is
   - with no text and an empty recent list: "No recent values".
 - Down and Up move the selection. No row is selected when the drop-down opens.
   Enter picks the selected row. With no selection, Enter keeps the text.
+- In Dear ImGui, Escape also restores the text that the field had when it got
+  the keyboard.
 
 ## 6. Tests
 
@@ -659,17 +677,21 @@ This section lists the tests.
 
 | Test | What it checks |
 |---|---|
-| `TomlCodecTest` | `Records` go to text and back with no change. A table with a list in it stays as raw text. An empty `Records` reads back as an empty `List`. |
-| `StoreTest` | A `Records` value counts toward `MAX_SECTION_BYTES`. |
+| `TomlCodecTest` | `Records` do not change when the codec writes them and reads the text again. A table with a list in it stays as raw text. An empty `Records` gives an empty `List` when the codec reads it again. |
+| `StoreTest` | `MAX_SECTION_BYTES` applies to a `Records` value too. |
 | `RecentListTest` | A value goes to the top. A copy moves to the top. The 21st value drops the oldest. An empty or too long value changes nothing. |
-| `RecentMatchTest` | `actmgr` matches `ActivityManager` with distance 0, and marks the right characters. Case does not matter. `ActivityMnaager` gives `ActivityManager` with distance 1. A query of 2 characters allows no typo. A query of 6 allows 2, and not 3. Order is by distance. For distance 0, `xxmgr`, `xmxgxr` and `xmxxxxgxxxr` have spread 0, 2 and 7, and come in that order. In `xmxgxr-mgr`, the marks are on the last `mgr`. Equal distance and spread go newest first. With the query `mgr`, a value with spread 9 shows, and a value with spread 10 does not. A long value that has the query only far apart does not show. For `mgrz`, the value `m` + 20 × `x` + `mgr` has distance 1 and spread 0, and the marks are on the last `mgr`. The characters that matched always fit the value in order, for many random pairs. The window search agrees with a check of all places, for many random pairs. An empty query gives all values. The scan agrees with a full table of the longest common subsequence, for many random pairs. |
-| `AppSettingsTest` | An empty store gives the default state. A filter list goes to a value and back with no change. The app drops a record with a bad kind. A field of the wrong type gets its default. A newer version sets `keepList` to false. IDs go from 1, and `lastId` is the count. |
-| `FiltersUpdateTest` | `QuickCommitted` records the applied field. It applies the quick filter if the engine does not have it. During a reply, it waits for the reply. After a refusal, it records nothing. An empty field records nothing. Each change to `items` gives `FilterListChanged`. A reply alone does not. |
-| `SearchUpdateTest` | A taken search records the typed text, not the escaped pattern. A refused search records nothing. |
+| `RecentMatchTest` (distance) | `actmgr` matches `ActivityManager` with distance 0, and marks the right characters. Case does not matter. `ActivityMnaager` gives `ActivityManager` with distance 1. A query of 2 characters allows no typo. A query of 6 allows 2, and not 3. An empty query gives all values. |
+| `RecentMatchTest` (order and spread) | Order is by distance. For distance 0, `xxmgr`, `xmxgxr` and `xmxxxxgxxxr` have spread 0, 2 and 7, and come in that order. In `xmxgxr-mgr`, the marks are on the last `mgr`. Equal distance and spread go newest first. |
+| `RecentMatchTest` (limit and typos) | With the query `mgr`, a value with spread 9 shows, and a value with spread 10 does not. A long value that has the query only far apart does not show. For `mgrz`, the value `m` + 20 × `x` + `mgr` has distance 1 and spread 0, and the marks are on the last `mgr`. |
+| `RecentMatchTest` (random pairs) | The scan agrees with a full table of the longest common subsequence. The window search agrees with a check of all places. The characters that matched always fit the value in order. |
+| `AppSettingsTest` | An empty store gives the default state. A filter list does not change when the app writes it as a value and reads it again. The app drops a record with a bad kind. A field of the wrong type gets its default. A newer version sets `keepList` to false. IDs go from 1, and `lastId` is the count. |
+| `FiltersUpdateTest` (recent lists) | `QuickCommitted` adds the applied field to its list. It applies the quick filter if the engine does not have it. During a reply, it waits for the reply. After the engine refuses, it adds nothing. An empty field adds nothing. |
+| `FiltersUpdateTest` (filter list) | Each change to `items` gives `FilterListChanged`. A reply alone does not give `FilterListChanged`. |
+| `SearchUpdateTest` | A taken search adds the typed text to the list, not the escaped pattern. A refused search adds nothing. |
 | `AppUpdateTest` | `AppStarted` applies a list with a filter that is on. `FilterListChanged` gives `PutSetting`, and gives nothing when `keepList` is false. |
-| `TopBarTest` | The drop-down opens on focus and shows the empty line. A click outside sends `QuickCommitted` one time. A pick with the mouse sends the edit and one `QuickCommitted`. Down then Enter picks. Enter with no selection keeps the text. |
-| `StateWriterTest` | The suggestions of each field are in their parts of `view.fbs`. |
-| `toolbar.test.ts` (VSCode) | The drop-down shows the suggestions. A blur sends `QuickCommit`. A pick sends the edit and one `QuickCommit`. |
+| `DesktopUiTest` (the drop-down) | The drop-down opens on focus and shows the empty line. A click outside sends `QuickCommitted` one time. A pick with the mouse sends the edit and one `QuickCommitted`. Down, then Enter, picks a row. Enter with no selection keeps the text. |
+| `AppClientTest` | The suggestions of each field are in their parts of `view.fbs`. `QuickCommit` applies the quick filter. |
+| `suggestions.test.ts` (VSCode) | It checks the marked parts of a value and the choice of a row with the keys. It also checks the empty line and the move to the left at the window edge. The page has no test with a DOM. |
 
 ## 7. Risks
 
@@ -677,9 +699,9 @@ This section lists the risks and what the design does about each one.
 
 | Risk | What the design does |
 |---|---|
-| In Dear ImGui, a click on the drop-down takes the keyboard from the field. Then the field sends `QuickCommitted` for the typed text before the pick. | `ui::Suggestions` uses a window that does not take the focus. The field ignores the loss of the keyboard during a press on the drop-down. `TopBarTest` checks this. |
+| In Dear ImGui, a click on the drop-down takes the keyboard from the field. Then the field sends `QuickCommitted` for the typed text before the pick. | Dear ImGui takes the keyboard from a field at each press of the mouse. `ui::Suggestions` tells the view when a press is on a row. The view does not send `QuickCommitted` when such a press takes the keyboard, and it keeps the drop-down open until the pick. The window of the drop-down does not take the focus when it appears. `DesktopUiTest` checks this. |
 | The open drop-down of a quick field covers the search field under it. | Escape or a click outside closes the drop-down. The user knows this from VSCode. |
-| The filter list applies at start with a pattern that the engine refuses. | The panel shows the error, as it does for an apply by the user. The other layers still work. |
+| The filter list applies at start with a pattern that the engine refuses. | The panel shows the error, as it does when the user applies the filter list. The other layers still work. |
 | Two windows change the filter list. The last write removes the changes of the other window. | The intent accepts this. One list is one setting, so the list is never a mix of two windows. |
 | A filter list that is larger than 64 KB fails to save. | The store refuses the change and logs it. The list stays in memory. A list of 64 KB holds some hundreds of filters. |
 | An older build writes the filter list, and loses the fields of a newer build. | The version of the section rises when the record gets a field that an older build must not lose. An older build does not write a section of a newer version. |

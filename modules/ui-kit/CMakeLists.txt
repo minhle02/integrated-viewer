@@ -14,6 +14,7 @@ iv_add_module(iv_ui_kit
     src/SidePanel.cpp
     src/Splitter.cpp
     src/StatusBar.cpp
+    src/Suggestions.cpp
     src/SwatchPicker.cpp
     src/TabBar.cpp
     src/TextField.cpp

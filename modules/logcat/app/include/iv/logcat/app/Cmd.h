@@ -57,6 +57,11 @@ struct PutSetting {
   kvstorage::SettingKey setting;
   kvstorage::Value value;
 };
+// Keep the version of a section, which is the line "version" of its file.
+struct PutVersion {
+  std::string section;
+  int64_t version = 0;
+};
 // Forget a setting.
 struct RemoveSetting {
   kvstorage::SettingKey setting;
@@ -64,6 +69,6 @@ struct RemoveSetting {
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
                          DeleteFolder, DeleteFiles, ChooseSaveFile, SaveFiles,
                          SetClipboard, StartStream, StopStream, RetryDevices,
-                         PutSetting, RemoveSetting>;
+                         PutSetting, PutVersion, RemoveSetting>;
 
 }  // namespace iv::logcat

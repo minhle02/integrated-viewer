@@ -36,6 +36,12 @@ void LogcatEffects::put(const PutSetting& i_put) {
   }
 }
 
+void LogcatEffects::putVersion(const PutVersion& i_put) {
+  if (m_store != nullptr) {
+    m_store->setVersion(i_put.section, i_put.version);
+  }
+}
+
 void LogcatEffects::run(const Cmd& i_cmd,
                         const mvu::Dispatch<AppMsg>& i_dispatch) {
   std::visit(
@@ -153,6 +159,7 @@ void LogcatEffects::run(const Cmd& i_cmd,
                      });
           },
           [this](const PutSetting& i_put) { put(i_put); },
+          [this](const PutVersion& i_put) { putVersion(i_put); },
           [this](const RemoveSetting& i_remove) {
             if (m_store != nullptr) {
               m_store->remove(i_remove.setting);

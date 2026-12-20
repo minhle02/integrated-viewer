@@ -195,6 +195,18 @@ class Intents {
       return viewfb::CreateQuickEdit(o_builder, 0, 0, 0, match);
     });
   }
+  static std::vector<std::byte> quickTag(const std::string& i_pattern) {
+    return of([&](auto& o_builder) {
+      const auto pattern = o_builder.CreateString(i_pattern);
+      const auto match = viewfb::CreateMatch(o_builder, pattern, true);
+      return viewfb::CreateQuickEdit(o_builder, 0, 0, match, 0);
+    });
+  }
+  static std::vector<std::byte> quickCommit(const uint8_t i_field) {
+    return of([&](auto& o_builder) {
+      return viewfb::CreateQuickCommit(o_builder, i_field);
+    });
+  }
   // A filter on the tag, to be added.
   static std::vector<std::byte> addTagFilter(const viewfb::FilterKind i_kind,
                                              const std::string& i_tag) {

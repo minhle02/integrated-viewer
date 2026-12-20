@@ -26,8 +26,8 @@ TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                       ImVec2(SPACING_8, (CONTROL_HEIGHT - font.size) / 2.0F));
   TextFieldResult result;
-  auto flags = static_cast<ImGuiInputTextFlags>(
-      ImGuiInputTextFlags_EnterReturnsTrue);
+  auto flags =
+      static_cast<ImGuiInputTextFlags>(ImGuiInputTextFlags_EnterReturnsTrue);
   // Dear ImGui gives the keyboard to a field in the frame after it was asked
   // to, so the wish to select its text is kept until the field has it.
   ImGuiStorage& storage = *ImGui::GetStateStorage();
@@ -45,6 +45,8 @@ TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
   }
   result.entered =
       ImGui::InputTextWithHint("##text", hint.c_str(), &text, flags);
+  result.activated = ImGui::IsItemActivated();
+  result.left = ImGui::IsItemDeactivated();
   if (select && !i_spec.focus && ImGui::IsItemActive()) {
     storage.SetBool(selecting, false);
   }
