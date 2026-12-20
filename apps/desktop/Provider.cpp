@@ -6,11 +6,13 @@
 #include <thread>
 #include <utility>
 
+#include "SettingsFolder.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/DiskCacheStore.h"
+#include "iv/platform/DiskKvBackend.h"
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ExecutablePath.h"
 #include "iv/platform/ProcessServerLauncher.h"
@@ -49,6 +51,15 @@ Provider<platform::RoutedFileSystem>::create(
 
 std::unique_ptr<ports::CacheStore> Provider<ports::CacheStore>::create() {
   return std::make_unique<platform::DiskCacheStore>();
+}
+
+std::expected<std::unique_ptr<ports::KvBackend>, base::Error>
+Provider<ports::KvBackend>::create(const std::string_view i_profile) {
+  const auto folder = apps::SettingsFolder::of(i_profile);
+  if (!folder) {
+    return std::unexpected(folder.error());
+  }
+  return std::make_unique<platform::DiskKvBackend>(*folder);
 }
 
 std::unique_ptr<platform::ThreadPool> Provider<platform::ThreadPool>::create() {

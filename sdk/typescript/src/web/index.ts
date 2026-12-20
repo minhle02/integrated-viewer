@@ -5,4 +5,4 @@
 
 export * as view from '../generated/fb/iv/logcat/view/fb.js';
 export {FrameKind} from '../FrameKind.js';
-export {Viewer, type Intent, type Section, type ViewerHost, type WasmSource} from './Viewer.js';
+export {Viewer, type Intent, type Section, type ViewerHost, type ViewerOptions, type WasmSource} from './Viewer.js';

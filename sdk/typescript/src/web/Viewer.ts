@@ -31,6 +31,26 @@ export interface ViewerHost {
   /** Copies a file of the program's machine, and gives the bytes written. */
   copyFile(source: string, destination: string): Promise<number>;
   setClipboard(text: string): void;
+  /**
+   * Keeps the text of a settings section, in TOML, or forgets the section if
+   * the text is null. A section named `<name>.bad` is text of `<name>` that
+   * the app could not read. Called after a change of a setting, when it has
+   * been still for 0.5 s, and when the viewer is let go. A host that does not
+   * keep settings leaves this out.
+   */
+  setting?(section: string, text: string|null): void;
+}
+
+/** What `Viewer.create` is told. */
+export interface ViewerOptions {
+  /** Whether the program streams from devices. */
+  streams: boolean;
+  /**
+   * The text of each settings section the host has, by section name, as it
+   * was last given to `ViewerHost.setting`. The app reads all of it as it
+   * starts.
+   */
+  settings?: Readonly<Record<string, string>>;
 }
 
 /** The identifier of view.fbs. */
@@ -68,7 +88,7 @@ export class Viewer {
   /** Loads the module and starts the app. */
   static async create(
       wasm: WasmSource, host: ViewerHost,
-      options: {streams: boolean}): Promise<Viewer> {
+      options: ViewerOptions): Promise<Viewer> {
     let bytes: ArrayBuffer|Uint8Array;
     if (typeof wasm === 'string' || wasm instanceof URL) {
       const answer = await fetch(wasm);
@@ -80,7 +100,7 @@ export class Viewer {
       bytes = wasm;
     }
     const viewer = new Viewer(host);
-    await viewer.#start(bytes, options.streams);
+    await viewer.#start(bytes, options);
     return viewer;
   }
 
@@ -93,6 +113,8 @@ export class Viewer {
   #depth = 0;  // calls into the module under way
   #pumpQueued = false;
   #disposed = false;
+  /** Writes the settings that have waited for 0.5 s. */
+  #settingsTimer: ReturnType<typeof setInterval>|undefined;
 
   private constructor(host: ViewerHost) {
     this.#host = host;
@@ -142,11 +164,34 @@ export class Viewer {
     });
   }
 
+  /**
+   * Gives the host the settings that wait for it, at once. The app does so
+   * itself 0.5 s after a change. Call this when the page is hidden or closed.
+   */
+  flushSettings(): void {
+    this.#call(() => this.#module._ivClientFlush(this.#client));
+  }
+
+  /**
+   * Another viewer of the same settings kept a section: its text, or null if
+   * it removed the section. The app loads it before it writes that section, and
+   * puts its own changes on top. So a change of another viewer is not undone.
+   * The app does not show the new values before it starts again.
+   */
+  settingStored(section: string, text: string|null): void {
+    const bytes = new TextEncoder().encode(`${section}\0${text ?? ''}`);
+    this.#withBytes(bytes, (pointer, size) => {
+      this.#module._ivClientSettingStored(
+          this.#client, pointer, size, text === null ? 0 : 1);
+    });
+  }
+
   /** Lets the app go. Nothing is told or asked after. */
   dispose(): void {
     if (this.#disposed) {
       return;
     }
+    clearInterval(this.#settingsTimer);
     this.#disposed = true;
     this.#listeners.clear();
     if (this.#depth === 0) {
@@ -154,12 +199,22 @@ export class Viewer {
     }
   }
 
-  async #start(wasm: ArrayBuffer|Uint8Array, streams: boolean): Promise<void> {
+  async #start(wasm: ArrayBuffer|Uint8Array, options: ViewerOptions):
+      Promise<void> {
     this.#module = await createClientModule(
         {wasmBinary: wasm, ivPort: this.#port()});
-    this.#call(() => {
-      this.#client = this.#module._ivClientNew(streams ? 1 : 0);
+    const settings = Object.entries(options.settings ?? {})
+                         .map(([section, text]) => `${section}\0${text}\0`)
+                         .join('');
+    this.#withBytes(new TextEncoder().encode(settings), (pointer, size) => {
+      this.#client = this.#module._ivClientNew(
+          options.streams ? 1 : 0, pointer, size);
     });
+    this.#settingsTimer = setInterval(() => {
+      this.#call(() => this.#module._ivClientTick(this.#client));
+    }, 500);
+    // A page that waits for this timer alone would never end, as in a test.
+    (this.#settingsTimer as unknown as {unref?: () => void}).unref?.();
   }
 
   /** What the module calls. An error here must not pass through its frames. */
@@ -201,6 +256,9 @@ export class Viewer {
       },
       setClipboard: (bytes) => guarded(
           () => this.#host.setClipboard(new TextDecoder().decode(bytes))),
+      setting: (section, bytes) => guarded(
+          () => this.#host.setting?.(
+              section, bytes === null ? null : new TextDecoder().decode(bytes))),
     };
   }
 

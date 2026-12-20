@@ -1,5 +1,7 @@
 #include "WebApp.h"
 
+#include <emscripten/html5.h>
+
 #include <chrono>
 #include <cstdint>
 #include <utility>
@@ -47,6 +49,23 @@ class ClearCachesTask final : public ports::Task {
   platform::OpfsCacheStore& m_caches;
 };
 
+// The page is the app, which is never destroyed, so the pointer is always good.
+// `int` is the type of the event number in the callbacks' signatures.
+bool onVisibility(const int /*eventType*/,
+                  const EmscriptenVisibilityChangeEvent* const i_event,
+                  void* const o_app) {
+  if (i_event->hidden) {
+    static_cast<WebApp*>(o_app)->flushSettings();
+  }
+  return false;
+}
+
+const char* onBeforeUnload(const int /*eventType*/,
+                           const void* const /*reserved*/, void* const o_app) {
+  static_cast<WebApp*>(o_app)->flushSettings();
+  return nullptr;  // no question to the user
+}
+
 }  // namespace
 
 std::expected<std::unique_ptr<WebApp>, base::Error> WebApp::create() {
@@ -86,8 +105,10 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
             m_wiring->chooseFiles(std::move(i_done));
           },
           *m_window),
+      m_settingsBackend(Provider<ports::KvBackend>::create("default")),
+      m_settings(kvstorage::Store::open(*m_settingsBackend)),
       m_effects(m_wiring->engine(), m_host, m_volumes, nullptr,
-                m_wiring->streamer()),
+                m_wiring->streamer(), &m_settings),
       m_source(m_wiring->engine()),
       m_runtime({}, m_effects, sources(), m_window->waker()),
       m_wake(m_window->waker()) {
@@ -97,6 +118,9 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
   // The browser's caches last only while the app is open. Those of a run that
   // ended are removed now, as the page could not wait for that as it closed.
   m_pool->post(std::make_unique<ClearCachesTask>(*m_caches));
+  // A page that is hidden or closed has no more frames to write in.
+  emscripten_set_visibilitychange_callback(this, false, onVisibility);
+  emscripten_set_beforeunload_callback(this, onBeforeUnload);
 }
 
 std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>>
@@ -118,6 +142,7 @@ void WebApp::tick() {
                                     m_memory, m_runtime.dispatcher());
   };
   m_window->frame(draw);  // never false: a page is not closed from within
+  m_settings.tick(std::chrono::steady_clock::now());
   if (m_after.animating) {
     m_wake();
   }
@@ -126,5 +151,7 @@ void WebApp::tick() {
         static_cast<uint32_t>(*m_after.redrawAfter * 1000.0) + 1U);
   }
 }
+
+void WebApp::flushSettings() { m_settings.flush(); }
 
 }  // namespace iv::web

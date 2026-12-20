@@ -73,3 +73,36 @@ test('what is not an intent is refused', async () => {
   assert.throws(() => viewer.send(new view.TrackT(1, 1) as never), TypeError);
   viewer.dispose();
 });
+
+test('settings that are given are read, and leave the host alone', async () => {
+  const host = new FakeHost();
+  const viewer = await Viewer.create(WASM, host, {
+    streams: false,
+    settings: {'logcat.ui': 'wrapLines = true\n', 'logcat.日本': 'a = 1\n'},
+  });
+  viewer.flushSettings();
+  assert.deepEqual(host.settings, []);
+  viewer.dispose();
+  assert.deepEqual(host.settings, []);
+});
+
+test('a section that is not TOML is set aside, as .bad', async () => {
+  const host = new FakeHost();
+  const viewer = await Viewer.create(WASM, host, {
+    streams: false,
+    settings: {'logcat.ui': 'this is = = not toml', 'logcat.keep': 'a = 1\n'},
+  });
+  assert.deepEqual(host.settings, [
+    {section: 'logcat.ui.bad', text: 'this is = = not toml'},
+    {section: 'logcat.ui', text: null},
+  ]);
+  viewer.dispose();
+});
+
+test('a host that keeps no settings may leave setting out', async () => {
+  const host = new FakeHost();
+  (host as {setting?: unknown}).setting = undefined;
+  const viewer = await Viewer.create(
+      WASM, host, {streams: false, settings: {'logcat.ui': 'x = = 1'}});
+  viewer.dispose();
+});

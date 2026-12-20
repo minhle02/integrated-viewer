@@ -1,8 +1,8 @@
 # The client as an ES module, iv_client.js and iv_client.wasm, for a page that
 # draws its own UI; and the TypeScript of the schemas it and a program speak.
 # The package in sdk/typescript takes both.
-add_executable(iv_client Main.cpp WasmPort.cpp)
-target_link_libraries(iv_client PRIVATE iv_logcat_client iv_warnings)
+add_executable(iv_client Main.cpp RelayKvBackend.cpp WasmPort.cpp)
+target_link_libraries(iv_client PRIVATE iv_kvstorage iv_logcat_client iv_warnings)
 set(IV_PORT_LIBRARY "${CMAKE_CURRENT_SOURCE_DIR}/WasmPort.js")
 target_link_options(iv_client PRIVATE
   --no-entry

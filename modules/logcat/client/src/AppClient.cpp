@@ -25,7 +25,8 @@ AppClient::AppClient(ClientPort& i_port, const ClientSettings& i_settings)
                      ? std::make_unique<bridge::RemoteStreamer>(
                            m_streamLink, [&i_port] { i_port.schedulePump(); })
                      : nullptr),
-      m_effects(m_engine, *this, m_volumes, this, m_streamer.get()),
+      m_effects(m_engine, *this, m_volumes, this, m_streamer.get(),
+                i_settings.store),
       m_engineSource(m_engine),
       m_runtime({}, m_effects, sources(), [&i_port] { i_port.schedulePump(); }),
       m_writer(i_settings.streams) {

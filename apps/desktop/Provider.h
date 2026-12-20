@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 #include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
@@ -19,6 +20,7 @@
 #include "iv/ports/CacheStore.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/KvBackend.h"
 #include "iv/ports/ServerLauncher.h"
 #include "iv/ports/TempFileStore.h"
 #include "iv/ui/Window.h"
@@ -43,6 +45,15 @@ class Provider<platform::RoutedFileSystem> {
  public:
   static std::unique_ptr<platform::RoutedFileSystem> create(
       ports::FileSystem& i_disk, ports::TempFileStore* const i_captures);
+};
+
+// The settings of a profile, as files of a folder that the system gives to
+// applications. It fails if the system gives none.
+template <>
+class Provider<ports::KvBackend> {
+ public:
+  static std::expected<std::unique_ptr<ports::KvBackend>, base::Error> create(
+      std::string_view i_profile);
 };
 
 // The concrete pool, because the app has to shut it down.

@@ -14,6 +14,8 @@ void ivPortChooseSaveFile(uint32_t i_request, const char* i_suggestedName);
 void ivPortCopyFile(uint32_t i_request, const char* i_source,
                     const char* i_destination);
 void ivPortSetClipboard(const char* i_text, size_t i_size);
+// i_text is null for a section that is gone.
+void ivPortSetting(const char* i_section, const char* i_text, size_t i_size);
 }
 
 namespace iv::webview {
@@ -67,6 +69,13 @@ void WasmPort::copyFile(const std::filesystem::path& i_source,
 
 void WasmPort::setClipboard(const std::string& i_text) {
   ivPortSetClipboard(i_text.data(), i_text.size());
+}
+
+void WasmPort::setting(const std::string_view i_section,
+                       const std::optional<std::string_view>& i_text) {
+  const std::string section(i_section);
+  ivPortSetting(section.c_str(), i_text ? i_text->data() : nullptr,
+                i_text ? i_text->size() : 0U);
 }
 
 void WasmPort::filesChosen(const uint32_t i_request,

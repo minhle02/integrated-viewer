@@ -315,6 +315,7 @@ This section lists facts about the compilers, the libraries and the build settin
 - Apple Clang 17 and Emscripten 6.0.6 compile `std::print`, `std::expected`, ranges and `std::jthread`. Neither has `<stacktrace>`. Nobody checked Windows yet.
 - The build pins RE2 to 2025-11-05 and Abseil to 20250814.2. Abseil stays on the long-term release of that time, because newer releases deprecate functions that RE2 calls. `TextMatcher` holds RE2. Patterns match as UTF-8. Bytes that are not UTF-8 do not stop a match.
 - SIMD: the code is plain C++ first. Add a version for one CPU (NEON, SSE2 or WASM SIMD128). Add it only where a benchmark shows the need. Put each version behind the same interface. Use one source file for each instruction set. CMake selects the version. Tests compare each version with the plain one. The tests also run under AddressSanitizer.
+- The settings use toml++ 3.4.0. It is headers only, and only `modules/kvstorage/src/TomlCodec.cpp` includes it. The build sets `TOML_EXCEPTIONS=0`, so a parse gives a result and not an exception.
 - The versions are SDL3 3.4.22 and Dear ImGui 1.93.1. SDL is a static library. It has no audio, camera, haptics or sensors. Dear ImGui has no build files. So `cmake/Dependencies.cmake` makes its library.
 - The sanitizer builds use Homebrew LLVM, and so does SDL in them. The Objective-C code of SDL needs `-fno-objc-msgsend-class-selector-stubs` to link with the Xcode linker.
 - File offsets and line counts are `uint64_t`, because `size_t` has 32 bits in WebAssembly.

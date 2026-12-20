@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -28,6 +29,12 @@ class WasmPort final : public logcat::ClientPort {
                 const std::filesystem::path& i_destination,
                 FileCopied i_done) override;
   void setClipboard(const std::string& i_text) override;
+
+  // Tells the page to keep the text of a settings section, or to drop the
+  // section if i_text is none. Not a call of the client's port: the settings
+  // are not the client's.
+  static void setting(std::string_view i_section,
+                      const std::optional<std::string_view>& i_text);
 
   // The answers. One for a number that was not asked, or was answered, is
   // dropped.

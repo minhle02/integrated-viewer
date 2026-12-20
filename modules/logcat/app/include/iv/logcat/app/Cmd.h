@@ -6,6 +6,8 @@
 #include <variant>
 #include <vector>
 
+#include "iv/kvstorage/SettingKey.h"
+#include "iv/kvstorage/Value.h"
 #include "iv/logcat/api/Request.h"
 #include "iv/logcat/api/Streamer.h"
 #include "iv/logcat/app/RequestOrigin.h"
@@ -50,8 +52,18 @@ struct DeleteFiles {
 struct SetClipboard {
   std::string text;
 };
+// Keep a setting. Its section is "<module>.<name>", such as "logcat.ui".
+struct PutSetting {
+  kvstorage::SettingKey setting;
+  kvstorage::Value value;
+};
+// Forget a setting.
+struct RemoveSetting {
+  kvstorage::SettingKey setting;
+};
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
                          DeleteFolder, DeleteFiles, ChooseSaveFile, SaveFiles,
-                         SetClipboard, StartStream, StopStream, RetryDevices>;
+                         SetClipboard, StartStream, StopStream, RetryDevices,
+                         PutSetting, RemoveSetting>;
 
 }  // namespace iv::logcat

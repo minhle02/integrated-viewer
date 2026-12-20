@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <span>
 #include <string>
 #include <thread>
@@ -13,6 +14,7 @@
 #include "iv/device/AdbDeviceService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/BrowserFileSystem.h"
+#include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/OpfsTempFileStore.h"
@@ -57,6 +59,12 @@ std::unique_ptr<ports::FileSystem> Provider<ports::FileSystem>::create(
 std::unique_ptr<platform::OpfsCacheStore>
 Provider<platform::OpfsCacheStore>::create() {
   return std::make_unique<platform::OpfsCacheStore>("iv_cache");
+}
+
+std::unique_ptr<ports::KvBackend> Provider<ports::KvBackend>::create(
+    const std::string_view i_profile) {
+  return std::make_unique<platform::BrowserKvBackend>(
+      std::format("iv:{}:", i_profile));
 }
 
 std::unique_ptr<platform::ThreadPool> Provider<platform::ThreadPool>::create() {

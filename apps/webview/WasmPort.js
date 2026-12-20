@@ -29,6 +29,14 @@ addToLibrary({
     Module['ivPort'].copyFile(
         request, UTF8ToString(source), UTF8ToString(destination));
   },
+  // The text of a settings section, or none if the section is gone.
+  ivPortSetting__sig: 'vppp',
+  ivPortSetting__deps: ['$UTF8ToString'],
+  ivPortSetting: (section, bytes, size) => {
+    Module['ivPort'].setting(
+        UTF8ToString(section),
+        bytes === 0 ? null : HEAPU8.slice(bytes, bytes + size));
+  },
   ivPortSetClipboard__sig: 'vpp',
   ivPortSetClipboard: (bytes, size) => {
     Module['ivPort'].setClipboard(HEAPU8.slice(bytes, bytes + size));

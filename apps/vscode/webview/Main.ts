@@ -22,9 +22,18 @@ async function start(): Promise<void> {
 
   let screens: Screens|undefined;
   const bridge = new ViewBridge(post, (command) => screens?.command(command));
-  const viewer =
-      await Viewer.create(config.wasmUri, bridge, {streams: config.stream});
+  const viewer = await Viewer.create(config.wasmUri, bridge, {
+    streams: config.stream,
+    settings: config.settings,
+  });
   bridge.attach(viewer);
+  // A page that is hidden or closed may not get another turn to write in.
+  window.addEventListener('pagehide', () => viewer.flushSettings());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      viewer.flushSettings();
+    }
+  });
   screens = new Screens(document.body, viewer, {
     summary: (summary) => {
       post({type: 'summary', summary});

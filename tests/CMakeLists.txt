@@ -38,6 +38,23 @@ if(IV_BUILD_UI)
     DEPS iv_apps_common)
 endif()
 
+iv_add_test(iv_kvstorage_tests
+  SOURCES
+    kvstorage/NamesTest.cpp
+    kvstorage/StoreTest.cpp
+    kvstorage/TomlCodecTest.cpp
+  DEPS iv_kvstorage)
+
+# The page of a webview keeps its settings through the extension. The backend
+# has no code of a browser, so it is tested as it is.
+iv_add_test(iv_webview_tests
+  SOURCES
+    webview/RelayKvBackendTest.cpp
+    ${PROJECT_SOURCE_DIR}/apps/webview/RelayKvBackend.cpp
+  DEPS iv_kvstorage)
+target_include_directories(iv_webview_tests PRIVATE
+  ${PROJECT_SOURCE_DIR}/apps/webview)
+
 iv_add_test(iv_mvu_tests
   SOURCES
     mvu/ComposeTest.cpp
@@ -58,6 +75,7 @@ endif()
 if(NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE platform/DiskCacheStoreTest.cpp
     platform/DiskFoldersTest.cpp
+    platform/DiskKvBackendTest.cpp
     platform/FileConcatTest.cpp)
 endif()
 if(UNIX AND NOT EMSCRIPTEN)
@@ -75,12 +93,14 @@ endfunction()
 if(EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/web/BrowserFileSystemTest.cpp
+    platform/web/BrowserKvBackendTest.cpp
     platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserTransportTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
   iv_add_test_js_library(iv_platform_tests FakeAdbHost.js)
+  iv_add_test_js_library(iv_platform_tests FakeLocalStorage.js)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
   iv_add_test_js_library(iv_platform_tests FakeRemote.js)
 endif()
@@ -270,6 +290,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/FilterRulesTest.cpp
     logcat/app/FiltersUpdateTest.cpp
     logcat/app/HighlighterTest.cpp
+    logcat/app/LogcatEffectsTest.cpp
     logcat/app/LoadBarTest.cpp
     logcat/app/LogUpdateTest.cpp
     logcat/app/RowListUpdateTest.cpp
@@ -281,6 +302,9 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/StreamUpdateTest.cpp
     logcat/app/VolumesTest.cpp
   DEPS iv_logcat_app)
+# The fake backend of the store's tests.
+target_include_directories(iv_logcat_app_tests PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(IV_BUILD_UI)
   iv_add_test(iv_logcat_ui_tests

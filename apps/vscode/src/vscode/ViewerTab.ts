@@ -12,6 +12,7 @@ import {OpenTimes} from '../core/OpenTimes.js';
 import type {
   Ask, FromView, TabCommand, TabSummary, ToView,
 } from '../core/Protocol.js';
+import type {Settings} from '../core/Settings.js';
 import {type TabHost, TabRelay, type TabSource} from '../core/TabRelay.js';
 
 import type {Output} from './Output.js';
@@ -24,6 +25,8 @@ export const VIEW_TYPE = 'ivlogcat.viewer';
 export interface TabParent {
   readonly extensionUri: vscode.Uri;
   readonly output: Output;
+  /** The settings of the user, which are the same in every tab. */
+  readonly settings: Settings;
   /** The program, and its settings, for a tab of this source. */
   programFor(source: TabSource): {program: string; threads: number;
                                    captureFolder?: string};
@@ -60,6 +63,8 @@ export class ViewerTab implements TabHost {
    * an empty tab waits for the user.
    */
   readonly #times: OpenTimes|undefined;
+  /** Takes away the listener for the settings that other tabs keep. */
+  readonly #stopSettings: () => void;
   #closed = false;
 
   /** Takes the panel, whether new, restored or of a custom editor. */
@@ -72,6 +77,13 @@ export class ViewerTab implements TabHost {
         new OpenTimes(performance.now()) :
         undefined;
     this.#relay = new TabRelay(this, source);
+    // Before the page gets its sections: what another tab keeps after that
+    // waits in the relay until the page is ready.
+    this.#stopSettings = parent.settings.onKept((section, text, from) => {
+      if (from !== this) {
+        this.#relay.settingStored(section, text);
+      }
+    });
 
     const settings = parent.programFor(source);
     this.#program = Program.start({...settings, logLevel: 'info'});
@@ -85,7 +97,8 @@ export class ViewerTab implements TabHost {
     panel.iconPath = {light: logo, dark: logo};
     panel.webview.options = panelOptions(parent.extensionUri);
     panel.webview.html = viewerHtml(
-        panel.webview, parent.extensionUri, source.kind === 'stream');
+        panel.webview, parent.extensionUri, source.kind === 'stream',
+        parent.settings.sections());
     panel.webview.onDidReceiveMessage(
         (message: FromView) => this.#relay.fromView(message));
     panel.onDidChangeViewState(
@@ -173,6 +186,13 @@ export class ViewerTab implements TabHost {
     this.#parent.output.channel.show(true);
   }
 
+  setting(section: string, text: string|null): void {
+    if (!this.#parent.settings.keep(section, text, this)) {
+      this.#parent.output.channel.warn(
+          `[${this.title}] a setting was not kept: ${section}`);
+    }
+  }
+
   #programClosed(why: string): void {
     this.#relay.programClosed(why);
     if (this.#closed) {
@@ -193,6 +213,7 @@ export class ViewerTab implements TabHost {
 
   #close(): void {
     this.#closed = true;
+    this.#stopSettings();
     void this.#program.close();
     this.#parent.closed(this);
   }

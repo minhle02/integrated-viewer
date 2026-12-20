@@ -27,6 +27,7 @@ class FakeHost implements TabHost {
     this.summaries.push(summary);
   }
   timings(): void {}
+  setting(): void {}
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));

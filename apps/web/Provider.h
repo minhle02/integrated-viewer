@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string_view>
 
 #include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
@@ -14,6 +15,7 @@
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserFilePicker.h"
+#include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
@@ -23,6 +25,7 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileSystem.h"
+#include "iv/ports/KvBackend.h"
 #include "iv/ports/TempFileStore.h"
 #include "iv/ui/Window.h"
 
@@ -73,6 +76,14 @@ template <>
 class Provider<platform::OpfsCacheStore> {
  public:
   static std::unique_ptr<platform::OpfsCacheStore> create();
+};
+
+// The settings of a profile, as entries of the page's localStorage, named
+// iv:<profile>:<section>.
+template <>
+class Provider<ports::KvBackend> {
+ public:
+  static std::unique_ptr<ports::KvBackend> create(std::string_view i_profile);
 };
 
 template <>

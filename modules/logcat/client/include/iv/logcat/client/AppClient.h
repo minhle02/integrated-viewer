@@ -25,10 +25,17 @@
 #include "iv/mvu/Runtime.h"
 #include "iv/ports/ByteLink.h"
 
+namespace iv::kvstorage {
+class Store;
+}  // namespace iv::kvstorage
+
 namespace iv::logcat {
 
 struct ClientSettings {
   bool streams = false;  // whether the program streams from devices
+  // Where the app keeps the settings of the user, if anywhere. It must outlive
+  // the client.
+  kvstorage::Store* store = nullptr;
 };
 
 // The app, for a UI that only draws and takes input. Intents come in as bytes,

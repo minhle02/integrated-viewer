@@ -51,6 +51,7 @@ endif()
 # The app, and how it reaches an engine at the other end of a connection. This
 # is all that a webview build has.
 add_subdirectory(modules/ports)
+add_subdirectory(modules/kvstorage)
 add_subdirectory(modules/mvu)
 add_subdirectory(modules/logcat/core)
 add_subdirectory(modules/logcat/api)

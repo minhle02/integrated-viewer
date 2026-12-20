@@ -7,6 +7,8 @@
 #include <variant>
 #include <vector>
 
+#include "iv/base/Log.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/mvu/Overloaded.h"
 
 namespace iv::logcat {
@@ -14,12 +16,25 @@ namespace iv::logcat {
 LogcatEffects::LogcatEffects(Engine& i_engine, Host& i_host,
                              const Volumes& i_volumes,
                              FileDialogs* const i_dialogs,
-                             Streamer* const i_streamer)
+                             Streamer* const i_streamer,
+                             kvstorage::Store* const i_store)
     : m_engine(i_engine),
       m_host(i_host),
       m_volumes(i_volumes),
       m_dialogs(i_dialogs),
-      m_streamer(i_streamer) {}
+      m_streamer(i_streamer),
+      m_store(i_store) {}
+
+void LogcatEffects::put(const PutSetting& i_put) {
+  if (m_store == nullptr) {
+    return;
+  }
+  const auto stored = m_store->set(i_put.setting, i_put.value);
+  if (!stored) {
+    IV_LOG_WARNING("the setting {}.{} is not kept: {}", i_put.setting.section,
+                   i_put.setting.key, stored.error().message);
+  }
+}
 
 void LogcatEffects::run(const Cmd& i_cmd,
                         const mvu::Dispatch<AppMsg>& i_dispatch) {
@@ -136,6 +151,12 @@ void LogcatEffects::run(const Cmd& i_cmd,
                          std::expected<uint64_t, base::Error> i_written) {
                        save.send(SaveFinished{std::move(i_written)});
                      });
+          },
+          [this](const PutSetting& i_put) { put(i_put); },
+          [this](const RemoveSetting& i_remove) {
+            if (m_store != nullptr) {
+              m_store->remove(i_remove.setting);
+            }
           },
           [this, &i_dispatch](const ChooseFiles&) {
             m_host.chooseFiles([files = i_dispatch.child<ToFiles>()](

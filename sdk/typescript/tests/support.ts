@@ -15,6 +15,8 @@ export class FakeHost implements ViewerHost {
   readonly sent: {kind: number; bytes: Uint8Array}[] = [];
   files: string[] = [];
   clipboard = '';
+  /** What the app asked to keep of its settings, in order. */
+  readonly settings: {section: string; text: string|null}[] = [];
 
   send(kind: number, bytes: Uint8Array): void {
     this.sent.push({kind, bytes});
@@ -30,6 +32,9 @@ export class FakeHost implements ViewerHost {
   }
   setClipboard(text: string): void {
     this.clipboard = text;
+  }
+  setting(section: string, text: string|null): void {
+    this.settings.push({section, text});
   }
 }
 

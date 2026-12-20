@@ -4,6 +4,7 @@
 
 #include <emscripten/em_macros.h>
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -12,24 +13,40 @@
 #include <string_view>
 #include <vector>
 
+#include "RelayKvBackend.h"
 #include "WasmPort.h"
 #include "iv/base/PathText.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/logcat/client/AppClient.h"
 
 namespace iv::webview {
 namespace {
 
-// One viewer: a client and the port it talks to.
+// One viewer: a client, the port it talks to, and the settings it keeps.
 class Instance {
  public:
-  explicit Instance(const bool i_streams)
-      : m_client(m_port, {.streams = i_streams}) {}
+  // i_settings is the sections that the page was given, as
+  // RelayKvBackend::sectionsOf reads them.
+  Instance(const bool i_streams, const std::string_view i_settings)
+      : m_backend(RelayKvBackend::sectionsOf(i_settings), &WasmPort::setting),
+        m_store(kvstorage::Store::open(m_backend)),
+        m_client(m_port, {.streams = i_streams, .store = &m_store}) {}
+  Instance(const Instance&) = delete;
+  Instance& operator=(const Instance&) = delete;
+  // The page is told of the changes that wait, before it is let go.
+  ~Instance() { m_store.flush(); }
 
   WasmPort& port() { return m_port; }
   logcat::AppClient& client() { return m_client; }
+  kvstorage::Store& store() { return m_store; }
+  RelayKvBackend& backend() { return m_backend; }
 
  private:
+  // In the order they depend on each other: the client uses the store, which
+  // uses the backend.
   WasmPort m_port;
+  RelayKvBackend m_backend;
+  kvstorage::Store m_store;
   logcat::AppClient m_client;
 };
 
@@ -53,8 +70,11 @@ extern "C" {
 using iv::webview::Instance;
 
 // Owned by the caller, until ivClientFree. The first state comes from within.
-EMSCRIPTEN_KEEPALIVE Instance* ivClientNew(const uint32_t i_streams) {
-  auto* const instance = new Instance(i_streams != 0U);
+// i_settings is the settings sections: see RelayKvBackend::sectionsOf.
+EMSCRIPTEN_KEEPALIVE Instance* ivClientNew(const uint32_t i_streams,
+                                           const char* const i_settings,
+                                           const size_t i_size) {
+  auto* const instance = new Instance(i_streams != 0U, {i_settings, i_size});
   instance->client().pump();
   return instance;
 }
@@ -85,6 +105,26 @@ EMSCRIPTEN_KEEPALIVE void ivClientClosed(Instance* const i_instance,
 
 EMSCRIPTEN_KEEPALIVE void ivClientPump(Instance* const i_instance) {
   i_instance->client().pump();
+}
+
+// Writes the settings that have waited for 0.5 s. The page calls it about twice
+// a second.
+EMSCRIPTEN_KEEPALIVE void ivClientTick(Instance* const i_instance) {
+  i_instance->store().tick(std::chrono::steady_clock::now());
+}
+
+// Writes all settings that wait.
+EMSCRIPTEN_KEEPALIVE void ivClientFlush(Instance* const i_instance) {
+  i_instance->store().flush();
+}
+
+// Another page kept a settings section. i_bytes is its name, a zero byte, then
+// its text. i_present is 0 if the section is gone.
+EMSCRIPTEN_KEEPALIVE void ivClientSettingStored(Instance* const i_instance,
+                                                const char* const i_bytes,
+                                                const size_t i_size,
+                                                const uint32_t i_present) {
+  i_instance->backend().stored({i_bytes, i_size}, i_present != 0U);
 }
 
 EMSCRIPTEN_KEEPALIVE void ivClientFilesChosen(Instance* const i_instance,

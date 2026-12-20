@@ -55,6 +55,11 @@ export class ViewBridge implements ViewerHost {
     this.#post({type: 'clipboard', text});
   }
 
+  /** The extension keeps the settings: the page has no storage of its own. */
+  setting(section: string, text: string|null): void {
+    this.#post({type: 'setting', section, text});
+  }
+
   /** Asks the extension, and settles with its answer. */
   ask(ask: Ask): Promise<unknown> {
     const id = this.#nextAsk++;
@@ -82,6 +87,9 @@ export class ViewBridge implements ViewerHost {
         }
         break;
       }
+      case 'setting':
+        this.#viewer?.settingStored(message.section, message.text);
+        break;
       case 'command':
         for (const intent of intentsOf(message.command)) {
           this.#viewer?.send(intent);

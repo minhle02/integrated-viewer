@@ -31,4 +31,5 @@ iv_add_module(iv_logcat_app
     src/search/SearchUpdate.cpp
     src/stream/StreamUpdate.cpp
     src/volumes/Volumes.cpp
-  DEPS iv_logcat_core iv_logcat_api iv_mvu iv_ports iv_table_model)
+  DEPS iv_kvstorage iv_logcat_core iv_logcat_api iv_mvu iv_ports
+       iv_table_model)

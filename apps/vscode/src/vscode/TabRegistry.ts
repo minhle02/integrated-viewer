@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 
 import type {Ask} from '../core/Protocol.js';
 import type {TabSource} from '../core/TabRelay.js';
+import {Settings} from '../core/Settings.js';
 import {threadsFor} from '../core/Threads.js';
 
 import type {Output} from './Output.js';
@@ -30,6 +31,7 @@ export function enginePath(extension: vscode.Uri): string {
 export class TabRegistry implements TabParent, vscode.Disposable {
   readonly extensionUri: vscode.Uri;
   readonly output: Output;
+  readonly settings: Settings;
   readonly #storage: vscode.Uri;
   readonly #tabs = new Map<number, ViewerTab>();
   readonly #changed = new vscode.EventEmitter<ViewerTab|undefined>();
@@ -45,6 +47,7 @@ export class TabRegistry implements TabParent, vscode.Disposable {
     this.extensionUri = context.extensionUri;
     this.#storage = context.globalStorageUri;
     this.output = output;
+    this.settings = new Settings(context.globalState);
   }
 
   /** Opens a tab in the active editor group, or none if there is no program. */

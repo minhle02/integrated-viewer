@@ -34,7 +34,10 @@ export type FromView =
     | {type: 'ask'; id: number; ask: Ask}
     | {type: 'clipboard'; text: string}
     | {type: 'summary'; summary: TabSummary}
-    | {type: 'timings'; text: string};
+    | {type: 'timings'; text: string}
+    // The text of a settings section, in TOML, or null if the section is gone.
+    // A section named `<name>.bad` is the text of `<name>` that did not parse.
+    | {type: 'setting'; section: string; text: string|null};
 
 /**
  * What the extension may ask of a tab. Plain data: an object of view.fbs does
@@ -55,11 +58,17 @@ export type ToView =
     | {type: 'frame'; kind: FrameKind; bytes: Uint8Array}
     | {type: 'closed'; why: string}
     | {type: 'answer'; id: number; value?: unknown; error?: string}
-    | {type: 'command'; command: TabCommand};
+    | {type: 'command'; command: TabCommand}
+    // The text of a settings section that another tab wrote, or null if that
+    // tab removed it. The page keeps it as what is stored. The app does not
+    // show it before the next start.
+    | {type: 'setting'; section: string; text: string|null};
 
 /** What the page is given when it is made, in a JSON element of its HTML. */
 export interface ViewConfig {
   wasmUri: string;
   /** A tab of a device's stream, which asks for a device by itself. */
   stream: boolean;
+  /** The text of every settings section, by name, for the app to start with. */
+  settings: Record<string, string>;
 }

@@ -152,6 +152,26 @@ else()
   set(IV_FLATC_TARGET flatc)
 endif()
 
+# The text of the settings: toml++, which is headers only. Only one source,
+# TomlCodec.cpp, includes it. Without exceptions, so that a parse gives a
+# result in place of a throw. Windows compatibility is off: it needs wide text
+# that nothing here uses.
+FetchContent_Declare(tomlplusplus
+  URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz
+  URL_HASH SHA256=8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155
+  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+  SOURCE_SUBDIR iv-none  # fetched only: it is used as headers
+  EXCLUDE_FROM_ALL
+  SYSTEM)
+FetchContent_MakeAvailable(tomlplusplus)
+add_library(iv_tomlplusplus INTERFACE)
+target_include_directories(iv_tomlplusplus SYSTEM INTERFACE
+  ${tomlplusplus_SOURCE_DIR}/include)
+target_compile_definitions(iv_tomlplusplus INTERFACE
+  TOML_EXCEPTIONS=0
+  TOML_HEADER_ONLY=1
+  TOML_ENABLE_WINDOWS_COMPAT=0)
+
 # The Python SDK, for a host's server: Python only, with the program iv_engine.
 # The interpreter is for its tests. Not in a cross build: the program there is
 # not one this machine runs.

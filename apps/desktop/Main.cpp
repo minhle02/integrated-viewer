@@ -24,6 +24,7 @@
 #include "Provider.h"
 #include "PruneTask.h"
 #include "iv/base/Log.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
@@ -41,6 +42,9 @@ namespace iv::desktop {
 namespace {
 
 using Runtime = mvu::Runtime<logcat::AppUpdate>;
+
+// A little over the 0.5 s that the settings wait after a change.
+constexpr uint32_t SETTINGS_WAIT_MS = 510U;
 
 int32_t fail(const base::Error& i_error) {
   IV_LOG_ERROR("{}", i_error.message);
@@ -228,7 +232,20 @@ int32_t run(const Options& i_options) {
   logcat::Volumes volumes;
   DesktopVolumes::addTo(volumes, *pool, screen.poster(), captures.get(),
                         Provider<ports::TempFileStore>::folder());
-  logcat::LogcatEffects effects(*engine, host, volumes, &host, streamer.get());
+  // The settings of the user. A picture neither reads nor changes them.
+  std::unique_ptr<ports::KvBackend> settingsBackend;
+  std::optional<kvstorage::Store> settings;
+  if (!i_options.screenshot) {
+    auto backend = Provider<ports::KvBackend>::create("default");
+    if (backend) {
+      settingsBackend = std::move(*backend);
+      settings.emplace(kvstorage::Store::open(*settingsBackend));
+    } else {
+      IV_LOG_WARNING("the settings are not kept: {}", backend.error().message);
+    }
+  }
+  logcat::LogcatEffects effects(*engine, host, volumes, &host, streamer.get(),
+                                settings ? &*settings : nullptr);
   logcat::EngineSource source(*engine);
   std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources{
       source};
@@ -273,14 +290,30 @@ int32_t run(const Options& i_options) {
   } else {
     const auto wake = screen.waker();
     while (screen.frame(draw)) {
+      // When the next frame is due though nothing happens, if one is.
+      std::optional<uint32_t> redrawIn;
+      if (settings) {
+        settings->tick(std::chrono::steady_clock::now());
+        if (settings->hasPending()) {
+          // A frame after the 0.5 s has the tick that writes it.
+          redrawIn = SETTINGS_WAIT_MS;
+        }
+      }
       if (after.animating) {
         wake();
       }
       if (after.redrawAfter) {
-        screen.redrawWithin(static_cast<uint32_t>(*after.redrawAfter * 1000.0) +
-                            1U);
+        const auto wanted =
+            static_cast<uint32_t>(*after.redrawAfter * 1000.0) + 1U;
+        redrawIn = std::min(redrawIn.value_or(wanted), wanted);
+      }
+      if (redrawIn) {
+        screen.redrawWithin(*redrawIn);
       }
     }
+  }
+  if (settings) {
+    settings->flush();
   }
   engine.reset();  // the runtime, effects and source are done with it by now
   pool->shutdown();

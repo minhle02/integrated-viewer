@@ -60,6 +60,7 @@ test('a tab opens its files, and asks the extension', {skip}, async () => {
         setClipboard: () => {},
         summary: (summary) => summaries.push(summary),
         timings: () => {},
+        setting: () => {},
       },
       {kind: 'files', paths: [first]});
   program.onMessage((kind, bytes) => relay.fromProgram(kind, bytes));
@@ -111,6 +112,7 @@ test('a tab given more files keeps its filters', {skip}, async () => {
         setClipboard: () => {},
         summary: () => {},
         timings: () => {},
+        setting: () => {},
       },
       {kind: 'files', paths: [first]});
   program.onMessage((kind, bytes) => relay.fromProgram(kind, bytes));

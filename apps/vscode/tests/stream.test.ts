@@ -64,6 +64,7 @@ test('a tab streams a device, and saves its log', {skip}, async () => {
         setClipboard: () => {},
         summary: (summary) => summaries.push(summary),
         timings: () => {},
+        setting: () => {},
       },
       {kind: 'stream'});
   program.onMessage((kind, bytes) => relay.fromProgram(kind, bytes));

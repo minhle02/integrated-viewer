@@ -39,7 +39,8 @@ foreach(item
     "${absl_SOURCE_DIR}/LICENSE|Abseil-Apache.txt"
     "${imgui_SOURCE_DIR}/LICENSE.txt|DearImGui-MIT.txt"
     "${re2_SOURCE_DIR}/LICENSE|RE2-BSD.txt"
-    "${sdl3_SOURCE_DIR}/LICENSE.txt|SDL-Zlib.txt")
+    "${sdl3_SOURCE_DIR}/LICENSE.txt|SDL-Zlib.txt"
+    "${tomlplusplus_SOURCE_DIR}/LICENSE|tomlplusplus-MIT.txt")
   string(REPLACE "|" ";" item "${item}")
   list(GET item 0 source)
   list(GET item 1 name)

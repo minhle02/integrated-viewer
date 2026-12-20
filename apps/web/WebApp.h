@@ -10,6 +10,7 @@
 #include "WebHost.h"
 #include "Wiring.h"
 #include "iv/base/Error.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
@@ -19,6 +20,7 @@
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/ports/KvBackend.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Window.h"
 
@@ -36,6 +38,10 @@ class WebApp {
 
   // What happens at each animation frame of the browser.
   void tick();
+
+  // Writes the settings that wait. The page calls it when it is hidden or
+  // closed, as it cannot be sure of another frame.
+  void flushSettings();
 
  private:
   using Runtime = mvu::Runtime<logcat::AppUpdate>;
@@ -58,6 +64,9 @@ class WebApp {
   // After what it uses, and before what holds a reference to it.
   std::unique_ptr<Wiring> m_wiring;
   WebHost m_host;
+  // The settings of the user, read before the first frame.
+  std::unique_ptr<ports::KvBackend> m_settingsBackend;
+  kvstorage::Store m_settings;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
   logcat::LogcatEffects m_effects;
   logcat::EngineSource m_source;

@@ -22,6 +22,8 @@ export interface TabHost {
   setClipboard(text: string): void;
   summary(summary: TabSummary): void;
   timings(text: string): void;
+  /** Keeps the text of a settings section, or removes it if null. */
+  setting(section: string, text: string|null): void;
 }
 
 /** What a tab of this source asks of its page first. */
@@ -91,6 +93,9 @@ export class TabRelay {
       case 'timings':
         this.#host.timings(message.text);
         break;
+      case 'setting':
+        this.#host.setting(message.section, message.text);
+        break;
     }
   }
 
@@ -108,6 +113,11 @@ export class TabRelay {
 
   command(command: TabCommand): void {
     this.#post({type: 'command', command});
+  }
+
+  /** Another tab kept a settings section. The page loads it at its next write. */
+  settingStored(section: string, text: string|null): void {
+    this.#post({type: 'setting', section, text});
   }
 
   #post(message: ToView): void {

@@ -33,6 +33,7 @@ This section defines the words that all documents use. Each word has one meaning
 | `iv_engine` | A program that holds one engine, for a host or the VSCode extension. |
 | host | The program of an integrator that serves the viewer, such as a web server or the VSCode extension. |
 | line | One line of a log file, as written in the file. |
+| section | A named group of settings, such as `logcat.filters`. See [key-value storage](features/kvstorage/INTENT.md). |
 | row | A line that passes the filters of its panel. Row numbers start at 0. |
 | layer | One stage of filtering. The filter list, the quick filter and the search are layers. |
 | panel | The list of lines that pass one layer. The log is one panel, and the search results are another. |
@@ -48,6 +49,7 @@ This section defines the words that all documents use. Each word has one meaning
 | frame | One message on the wire: a length, a kind and a payload. |
 | ticket | A set of logs that a host serves together. In the example host, a ticket is one zip of logs. In the app code, the `ticket` field is different. It is a number that names one request, such as one start of a stream or one request for rows. |
 | state part | One part of the state that the app sends to a TypeScript UI, such as the files or the log. Its type in `view.fbs` is `Section`. |
+| setting | One value that the viewer keeps between runs, such as the width of a column. The [key-value storage](features/kvstorage/INTENT.md) keeps it. |
 
 ## Features
 
@@ -66,6 +68,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Explorer](features/explorer/INTENT.md) | The file explorer, the side panel, past streams, and the files of a host |
 | [App and UI](features/app-ui/INTENT.md) | The app layer (Elm Architecture), the UI kit, the top bar, the theme, scrolling, the log table and bookmarks |
 | [Remote engine](features/remote-engine/INTENT.md) | An engine on another machine: the host program, the wire format, the static Linux build and the SDKs |
+| [Key-value storage](features/kvstorage/INTENT.md) | The settings that the viewer keeps between runs: sections, the TOML files, and the backend of each target |
 | [Web](features/web/INTENT.md) | The browser build |
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
 
@@ -110,6 +113,7 @@ This section lists the languages, tools and libraries that the project uses.
 | Cache | zstd |
 | Memory allocator | mimalloc, in the static Linux build only |
 | Wire format | FlatBuffers |
+| Settings | TOML, with toml++ |
 | Web | Emscripten, Vite |
 | Tests | Catch2, Node's test runner, Vitest, Python `unittest` and pytest |
 

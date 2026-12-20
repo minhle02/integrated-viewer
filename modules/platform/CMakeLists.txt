@@ -18,6 +18,7 @@ endif()
 if(NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE src/DiskCacheStore.cpp
     src/DiskFolders.cpp
+    src/DiskKvBackend.cpp
     src/FileConcat.cpp)
 endif()
 # A browser has no sockets and runs no programs.
@@ -48,6 +49,7 @@ if(EMSCRIPTEN)
     src/web/BrowserDownload.cpp
     src/web/BrowserFilePicker.cpp
     src/web/BrowserFileSystem.cpp
+    src/web/BrowserKvBackend.cpp
     src/web/BrowserRemote.cpp
     src/web/BrowserTransport.cpp
     src/web/OpfsCacheStore.cpp
@@ -59,6 +61,7 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserCall.js)
   iv_add_js_library(iv_platform src/web/BrowserDownload.js)
   iv_add_js_library(iv_platform src/web/BrowserFiles.js)
+  iv_add_js_library(iv_platform src/web/BrowserKv.js)
   iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
   iv_add_js_library(iv_platform src/web/BrowserRemote.js)
 endif()

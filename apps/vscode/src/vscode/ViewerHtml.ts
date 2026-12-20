@@ -18,13 +18,14 @@ function inScript(value: unknown): string {
 }
 
 export function viewerHtml(
-    webview: vscode.Webview, extension: vscode.Uri, stream: boolean): string {
+    webview: vscode.Webview, extension: vscode.Uri, stream: boolean,
+    settings: Record<string, string>): string {
   const root = viewRoot(extension);
   const file = (name: string) =>
       webview.asWebviewUri(vscode.Uri.joinPath(root, name)).toString();
   const nonce = randomBytes(16).toString('base64');
   const source = webview.cspSource;
-  const config: ViewConfig = {wasmUri: file('iv_client.wasm'), stream};
+  const config: ViewConfig = {wasmUri: file('iv_client.wasm'), stream, settings};
   const policy = [
     `default-src 'none'`,
     `script-src ${source} 'nonce-${nonce}' 'wasm-unsafe-eval'`,
