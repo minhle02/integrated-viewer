@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <functional>
-#include <string>
 #include <vector>
 
 #include "iv/ports/DeviceLink.h"
@@ -20,10 +19,6 @@ struct MirrorContext {
   MirrorTimes times;
   // Tells an event to the service. Any thread may call it.
   std::function<void(MirrorEvent)> emit;
-  // Whether the server file was copied to the device of that serial by this run
-  // of the app, and has not been used since.
-  std::function<bool(const std::string&)> isPushed;
-  std::function<void(const std::string&)> setPushed;
 };
 
 }  // namespace iv::scrcpy

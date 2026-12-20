@@ -32,7 +32,7 @@ struct Touch {
   uint32_t videoHeight = 0U;
 };
 
-// The wheel at a point. dx and dy are from -1 to 1.
+// The wheel at a point. dx and dy are from -16 to 16, as scrcpy has them.
 struct Scroll {
   uint32_t x = 0U;
   uint32_t y = 0U;

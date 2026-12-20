@@ -136,7 +136,7 @@ MirrorState running() {
   MirrorState state;
   state.devices = {{"R1", ports::DEVICE_STATUS_READY}};
   state.chosen = "R1";
-  state.displays = {{0U, 800U, 1600U}};
+  state.displays = {{0U, 4627039422300187648ULL, 0U, "MTKDEV"}};
   state.phase = MirrorRunning{"Tablet"};
   state.videoWidth = 800U;
   state.videoHeight = 1600U;
@@ -282,8 +282,8 @@ TEST_CASE("MirrorView: Stop is a button while a mirror runs") {
   Viewer viewer;
   viewer.state() = running();
   viewer.frames(2U);
-  // The device, the display, then the action: 8 + 180 + 8 + 140 + 8 = 344.
-  viewer.click(344.0F + 36.0F, 20.0F);
+  // The device, the display, then the action: 8 + 180 + 8 + 180 + 8 = 384.
+  viewer.click(384.0F + 36.0F, 20.0F);
   CHECK(viewer.first<StopPressed>() != nullptr);
 }
 
@@ -292,7 +292,7 @@ TEST_CASE("MirrorView: Start is a button when a ready device is chosen") {
   viewer.state().devices = {{"R1", ports::DEVICE_STATUS_READY}};
   viewer.state().chosen = "R1";
   viewer.frames(2U);
-  viewer.click(344.0F + 36.0F, 20.0F);
+  viewer.click(384.0F + 36.0F, 20.0F);
   CHECK(viewer.first<StartPressed>() != nullptr);
 }
 
@@ -300,7 +300,7 @@ TEST_CASE("MirrorView: Retry is a button when the devices cannot be known") {
   Viewer viewer;
   viewer.state().devicesError = base::Error{base::ERROR_CODE_IO, "no adb"};
   viewer.frames(2U);
-  viewer.click(344.0F + 36.0F, 20.0F);
+  viewer.click(384.0F + 36.0F, 20.0F);
   CHECK(viewer.first<RetryPressed>() != nullptr);
 }
 

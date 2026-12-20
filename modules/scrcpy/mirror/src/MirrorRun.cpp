@@ -6,6 +6,7 @@
 #include <format>
 #include <random>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "iv/base/Log.h"
@@ -267,30 +268,42 @@ std::optional<base::Error> MirrorRun::readVideo(ports::DeviceChannel& o_video) {
       if (intro.codecId() != StreamIntro::CODEC_H264) {
         return ioError("the device does not send H.264 video");
       }
-      m_width = intro.width();
-      m_height = intro.height();
-      started = true;
-      {
-        const std::lock_guard lock(m_mutex);
-        m_controlOpen = true;
+    }
+    auto units = reader.feed(bytes);
+    if (!units) {
+      return units.error();
+    }
+    for (Unit& unit : *units) {
+      if (const auto* const session = std::get_if<Session>(&unit)) {
+        if (session->width == 0U || session->height == 0U) {
+          return ioError("the device sent a video of no size");
+        }
+        if (!started) {
+          // The first size: the mirror has begun.
+          started = true;
+          m_width = session->width;
+          m_height = session->height;
+          {
+            const std::lock_guard lock(m_mutex);
+            m_controlOpen = true;
+          }
+          m_controlThread = std::jthread([this] { controlLoop(); });
+          m_context.emit(
+              Started{m_request.ticket, intro.deviceName(), m_width, m_height});
+        } else if (session->width != m_width || session->height != m_height) {
+          m_width = session->width;
+          m_height = session->height;
+          m_context.emit(VideoSized{m_request.ticket, m_width, m_height});
+        }
+        continue;
       }
-      m_controlThread = std::jthread([this] { controlLoop(); });
-      m_context.emit(
-          Started{m_request.ticket, intro.deviceName(), m_width, m_height});
-    }
-    auto packets = reader.feed(bytes);
-    if (!packets) {
-      return packets.error();
-    }
-    for (Packet& packet : *packets) {
+      if (!started) {
+        return ioError("unexpected packet (not a session header)");
+      }
+      Packet& packet = std::get<Packet>(unit);
       if (packet.isConfig) {
         if (auto info = SpsReader::read(packet.bytes)) {
           current = std::move(*info);
-          if (current.width != m_width || current.height != m_height) {
-            m_width = current.width;
-            m_height = current.height;
-            m_context.emit(VideoSized{m_request.ticket, m_width, m_height});
-          }
         }
       }
       auto joined = joiner.join(std::move(packet));

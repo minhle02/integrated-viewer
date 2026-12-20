@@ -1,5 +1,5 @@
-// The expected bytes are those of scrcpy v3.1's own tests, app/tests/
-// test_control_msg_serialize.c (tag v3.1 of github.com/Genymobile/scrcpy), with
+// The expected bytes are those of scrcpy v4.1's own tests, app/tests/
+// test_control_msg_serialize.c (tag v4.1 of github.com/Genymobile/scrcpy), with
 // the same values. Where the app sends something else than that test, it says
 // so: a touch is always the generic finger (pointer id -2) with no buttons, so
 // its test uses that id and no buttons in the same layout.
@@ -86,16 +86,16 @@ TEST_CASE("ControlCodec: a touch up has no pressure, a move has full") {
   CHECK(move[23] == std::byte{0xff});
 }
 
-// test_serialize_inject_scroll_event: 260 1026 on 1080 1920, 1 and -1,
-// button 1.
+// test_serialize_inject_scroll_event: 260 1026 on 1080 1920, 16 and -16,
+// button 1. The values are from -16 to 16.
 TEST_CASE("ControlCodec: the wheel") {
   Scroll scroll;
   scroll.x = 260U;
   scroll.y = 1026U;
   scroll.videoWidth = 1080U;
   scroll.videoHeight = 1920U;
-  scroll.dx = 1.0F;
-  scroll.dy = -1.0F;
+  scroll.dx = 16.0F;
+  scroll.dy = -16.0F;
   scroll.buttons = 1U;
   const auto out = ControlCodec::encode(scroll);
   CHECK(out ==
@@ -104,11 +104,19 @@ TEST_CASE("ControlCodec: the wheel") {
   CHECK(out.size() == 21U);
 }
 
-TEST_CASE("ControlCodec: the wheel is kept between -1 and 1") {
+TEST_CASE("ControlCodec: the wheel is divided by 16 and kept in range") {
   Scroll scroll;
-  scroll.dx = 5.0F;
-  scroll.dy = -5.0F;
-  const auto out = ControlCodec::encode(scroll);
+  scroll.dx = 8.0F;   // half: 0.5 as 16 bits is 0x4000
+  scroll.dy = -1.0F;  // 1/16 down: -2048
+  auto out = ControlCodec::encode(scroll);
+  CHECK(out[13] == std::byte{0x40});
+  CHECK(out[14] == std::byte{0x00});
+  CHECK(out[15] == std::byte{0xF8});
+  CHECK(out[16] == std::byte{0x00});
+
+  scroll.dx = 100.0F;
+  scroll.dy = -100.0F;
+  out = ControlCodec::encode(scroll);
   CHECK(out[13] == std::byte{0x7F});
   CHECK(out[14] == std::byte{0xFF});
   CHECK(out[15] == std::byte{0x80});

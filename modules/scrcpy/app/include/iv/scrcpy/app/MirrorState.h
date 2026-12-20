@@ -34,7 +34,7 @@ struct MirrorState {
   std::optional<base::Error> devicesError;  // why they cannot be known
   std::optional<std::string> chosen;        // the serial of the device picked
   std::vector<Display> displays;            // of the device picked, once known
-  uint32_t displayId = 0U;
+  uint32_t displayId = 0U;                  // the logical id of the one picked
   MirrorPhase phase;
   // The size of the pictures that the device sends now, and last if it ended.
   // 0 before the first mirror, and from the start of the next one until its

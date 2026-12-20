@@ -50,20 +50,12 @@ std::optional<std::string> ServerLog::reason() {
   return std::nullopt;
 }
 
-std::vector<Display> ServerLog::displays() {
-  const std::lock_guard lock(m_mutex);
-  return m_displays;
-}
-
 void ServerLog::addLine(std::string i_line) {
   while (!i_line.empty() && i_line.back() == '\r') {
     i_line.pop_back();
   }
   if (const auto error = DisplayList::serverError(i_line); error && !m_error) {
     m_error = *error;
-  }
-  if (const auto display = DisplayList::parse(i_line)) {
-    m_displays.push_back(*display);
   }
   m_lines.push_back(std::move(i_line));
   if (m_lines.size() > KEPT_LINES) {

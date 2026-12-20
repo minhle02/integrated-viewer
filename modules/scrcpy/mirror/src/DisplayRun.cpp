@@ -2,14 +2,13 @@
 
 #include <chrono>
 #include <exception>
-#include <random>
 #include <utility>
 #include <vector>
 
-#include "ServerLog.h"
 #include "iv/base/Log.h"
 #include "iv/base/ReadResult.h"
 #include "iv/scrcpy/api/MirrorEvent.h"
+#include "iv/scrcpy/core/DisplayList.h"
 #include "iv/scrcpy/core/ServerArgs.h"
 
 namespace iv::scrcpy {
@@ -74,17 +73,7 @@ std::optional<base::Error> DisplayRun::work(std::vector<Display>& o_displays) {
   if (isCancelled()) {
     return base::Error{base::ERROR_CODE_IO, "the listing was cancelled"};
   }
-  if (!m_context.isPushed(m_serial)) {
-    const auto pushed = m_context.link->push(
-        m_serial, *m_context.server, std::string(ServerArgs::REMOTE_PATH));
-    if (!pushed) {
-      return pushed.error();
-    }
-    m_context.setPushed(m_serial);
-  }
-  std::random_device random;
-  auto shell = m_context.link->run(
-      m_serial, ServerArgs::listDisplays(random() & 0x7FFFFFFFU));
+  auto shell = m_context.link->run(m_serial, ServerArgs::listDisplays());
   if (!shell) {
     return shell.error();
   }
@@ -96,7 +85,7 @@ std::optional<base::Error> DisplayRun::work(std::vector<Display>& o_displays) {
       shared->cancel();
     }
   }
-  ServerLog log;
+  std::string text;
   std::vector<std::byte> buffer(READ_SIZE);
   const auto limit =
       std::chrono::steady_clock::now() + m_context.times.listLimit;
@@ -106,21 +95,22 @@ std::optional<base::Error> DisplayRun::work(std::vector<Display>& o_displays) {
       break;
     }
     if (result->state == base::READ_STATE_DATA) {
-      log.add(std::span<const std::byte>(buffer).first(result->size));
+      for (const std::byte byte :
+           std::span<const std::byte>(buffer).first(result->size)) {
+        text.push_back(static_cast<char>(byte));
+      }
     }
     if (std::chrono::steady_clock::now() >= limit) {
       return base::Error{base::ERROR_CODE_IO,
                          "the device did not list its displays in time"};
     }
   }
-  log.finish();
   if (isCancelled()) {
     return base::Error{base::ERROR_CODE_IO, "the listing was cancelled"};
   }
-  o_displays = log.displays();
+  o_displays = DisplayList::parse(text);
   if (o_displays.empty()) {
-    return base::Error{base::ERROR_CODE_IO,
-                       log.reason().value_or("the device lists no displays")};
+    return base::Error{base::ERROR_CODE_IO, "the device lists no displays"};
   }
   return std::nullopt;
 }

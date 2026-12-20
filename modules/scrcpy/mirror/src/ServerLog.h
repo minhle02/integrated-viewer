@@ -8,7 +8,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <vector>
 
 #include "iv/scrcpy/core/DisplayList.h"
 
@@ -35,9 +34,6 @@ class ServerLog {
   // line that it wrote.
   std::optional<std::string> reason();
 
-  // The displays that it listed.
-  std::vector<Display> displays();
-
  private:
   void addLine(std::string i_line);
 
@@ -46,7 +42,6 @@ class ServerLog {
   std::string m_partial;
   std::deque<std::string> m_lines;
   std::optional<std::string> m_error;
-  std::vector<Display> m_displays;
   bool m_ended = false;
 };
 

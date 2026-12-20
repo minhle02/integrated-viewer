@@ -24,8 +24,8 @@ This section lists what the user can do.
 
 - The user picks a device and presses **Start**. The screen of the device appears within 2 seconds.
 - The picture fits the area that the app gives it and keeps its shape. Bars fill the rest.
-- The picture follows the device when it rotates.
-- The user picks a display. A change of display while a mirror runs stops the mirror and starts a new one.
+- The picture follows the device when it rotates, also while a mirror runs.
+- The user picks a display. The list shows the physical screens only, as `HWC display 0 (Display 4627039422300187648)`: the HWC id first, because the user looks for it. A change of display while a mirror runs stops the mirror and starts a new one.
 - **Control** of the device:
   - A click is a tap. A drag is a swipe. A press that the user holds is a long press. The mouse wheel scrolls.
   - The device gets each touch as a finger, not as a mouse. So lists fling, and text is not selected by a drag.
@@ -73,7 +73,7 @@ This section lists the numbers that the scrcpy viewer must meet. Use a release b
 | From a tap to the change on screen | No slower than the `scrcpy` program on the same machine |
 | Processor use while the screen does not move | Near zero: the app draws only when a picture arrives |
 | Memory of the desktop app | The window (about 130 MB), plus less than 30 MB while a mirror runs |
-| Size of the desktop app | It grows by less than 2 MB: the server (about 90 KB) and OpenH264 (about 1.2 MB) |
+| Size of the desktop app | It grows by less than 2 MB: the server (about 733 KB) and OpenH264 (about 1.2 MB) |
 
 ## 5. Not in this feature
 

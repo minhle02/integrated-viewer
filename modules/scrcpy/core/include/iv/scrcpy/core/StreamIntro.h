@@ -9,8 +9,8 @@
 namespace iv::scrcpy {
 
 // The start of the video channel: 1 dummy byte that shows the connection works,
-// 64 bytes of the device's name, then the codec and the size of the first
-// pictures, as 3 numbers of 32 bits.
+// 64 bytes of the device's name, then the codec as a number of 32 bits. The
+// size of the pictures comes after it, in a session packet.
 class StreamIntro {
  public:
   // The codec id of H.264: "h264".
@@ -25,12 +25,10 @@ class StreamIntro {
   // Valid once isDone().
   const std::string& deviceName() const;
   uint32_t codecId() const;
-  uint32_t width() const;
-  uint32_t height() const;
 
  private:
   static constexpr size_t NAME_SIZE = 64U;
-  static constexpr size_t SIZE = 1U + NAME_SIZE + 12U;
+  static constexpr size_t SIZE = 1U + NAME_SIZE + 4U;
 
   std::array<std::byte, SIZE> m_bytes = {};
   size_t m_have = 0U;

@@ -1,3 +1,4 @@
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -5,11 +6,13 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <print>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <variant>
 #include <vector>
@@ -53,6 +56,8 @@ constexpr std::chrono::seconds PICTURE_PATIENCE{10};
 struct Options {
   std::optional<std::filesystem::path> adb;
   std::optional<std::filesystem::path> screenshot;
+  // How long to draw after the first picture, before the window is saved.
+  std::chrono::seconds screenshotWait{0};
 };
 
 int32_t fail(const std::string_view i_message) {
@@ -65,9 +70,21 @@ std::optional<Options> parse(const std::vector<std::string>& i_arguments) {
   Options options;
   for (size_t index = 0U; index < i_arguments.size(); ++index) {
     const std::string_view word = i_arguments[index];
-    if ((word != "--adb" && word != "--screenshot") ||
+    if ((word != "--adb" && word != "--screenshot" &&
+         word != "--screenshot-wait") ||
         index + 1U >= i_arguments.size()) {
       return std::nullopt;
+    }
+    if (word == "--screenshot-wait") {
+      const std::string& text = i_arguments[++index];
+      uint32_t seconds = 0U;
+      const auto [end, error] =
+          std::from_chars(text.data(), text.data() + text.size(), seconds);
+      if (error != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+      }
+      options.screenshotWait = std::chrono::seconds(seconds);
+      continue;
     }
     const std::filesystem::path path =
         base::PathText::fromUtf8(i_arguments[++index]);
@@ -121,6 +138,7 @@ bool drawUntil(ui::Window& o_window, const Draw& i_draw, const Done& i_done,
 int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
                    const DesktopScreen& i_screen,
                    const std::filesystem::path& i_picture,
+                   const std::chrono::seconds i_wait,
                    const std::function<void()>& i_draw) {
   const auto begun = std::chrono::steady_clock::now();
   const auto seconds = [&begun] {
@@ -167,7 +185,10 @@ int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
                     : "the mirror gave no picture");
   }
   // A few more frames, so that the picture is on screen and not the first.
-  drawUntil(o_window, i_draw, [] { return false; }, std::chrono::seconds(0));
+  // The wait lets the device change, such as turn, before the save.
+  drawUntil(o_window, i_draw, [] { return false; }, i_wait);
+  std::println(stderr, "saving after {:.2f} s, size {} x {}", seconds(),
+               o_runtime.state().videoWidth, o_runtime.state().videoHeight);
   const auto saved = o_window.saveFrame(i_draw, i_picture);
   o_runtime.dispatch(StopPressed{});
   o_runtime.step();
@@ -231,7 +252,8 @@ int32_t run(const Options& i_options) {
   };
 
   if (i_options.screenshot) {
-    return screenshot(screen, runtime, picture, *i_options.screenshot, draw);
+    return screenshot(screen, runtime, picture, *i_options.screenshot,
+                      i_options.screenshotWait, draw);
   }
   while (screen.frame(draw)) {
   }
@@ -252,7 +274,8 @@ int main(const int argc, const char* const argv[]) {
     }
     std::fputs(
         "usage: iv_scrcpy_desktop [--adb PATH]\n"
-        "       iv_scrcpy_desktop --screenshot OUT.png [--adb PATH]\n",
+        "       iv_scrcpy_desktop --screenshot OUT.png [--screenshot-wait "
+        "SECONDS] [--adb PATH]\n",
         stderr);
   } catch (const std::exception& error) {
     // fputs cannot throw, which logging might.

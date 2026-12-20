@@ -34,7 +34,7 @@ This subsection lists the principles that the design follows.
 - The view draws only when a picture arrives or the user acts.
 - The view knows a rectangle. The screen knows the pixels.
 - On the web, pictures stay in the browser. Only packets leave WebAssembly.
-- The video size comes from the config packet, the same way on each target.
+- The video size comes from the server's session packets, the same way on each target.
 - The app gives control messages in the pixels of the video size that it knows.
 - A touch is a finger, never a mouse.
 - Each touch that goes down comes up once.
@@ -57,14 +57,17 @@ This subsection lists the main choices and the reason for each one.
 | How do mouse events reach the app on the web? | The canvas over ImGui has `pointer-events: none`. ImGui gets each event | One input path for each target. |
 | How does the app connect to the server's socket? | Through the ADB server: `host:transport:<serial>`, then `localabstract:scrcpy_<scid>` | No `adb forward`, so no port on the computer. The web host needs no change. On Windows the ADB server passes the name to the device, which runs Linux. |
 | Which side listens? | The server (`tunnel_forward=true`) | The ADB server cannot connect from the device to the web page (`adb reverse`). |
-| Which version of the server? | 3.1, pinned. The app passes `3.1` to the server, and the server refuses another version | The reference web app and the prototype use 3.1. The message formats change between versions. |
-| Where is the server file? | Beside the program on desktop, and preloaded in the web build, as the fonts are | It is 90 KB. The same code reads it on each target. |
-| Where does the video size come from? | `SpsReader` in `scrcpy/core` reads it from each config packet | The web decodes in the browser, so C++ never sees a picture there. The config packet comes before the pictures of the new size. |
+| Which version of the server? | 4.1, pinned. The app passes `4.1` to the server, and the server refuses another version | Server 3.1 does not follow a rotation on Android 16: its capture keeps the old size, and the picture shows bars inside the video. Server 4.1 makes a new capture at the new size, and says the size in a session packet. Measured on the SM-X133 (Android 16). The message formats change between versions. |
+| Where is the server file? | Beside the program on desktop, and preloaded in the web build, as the fonts are | It is 733 KB. The same code reads it on each target. |
+| Where does the video size come from? | From the session packets of the server. One comes first, and one more each time that the server makes a new capture, such as after a rotation | The server says the size directly. The web decodes in the browser, so C++ never sees a picture there. A session packet comes before the config packet and the pictures of the new size. |
 | How does the web decoder get its settings? | `SpsReader` also gives the codec string, such as `avc1.42c01f` | `VideoDecoder.configure` needs it. |
 | What happens to a config packet? | `ConfigJoiner` puts it in front of the next packet | WebCodecs needs the SPS and PPS in the key chunk. OpenH264 takes the joined packet too. scrcpy's own client does the same. |
 | What if the sink falls behind? | The desktop sink keeps only the newest picture. The web decoder takes each packet | A decoder needs each packet to decode the next. A picture that nobody saw is not needed. |
 | How does a display change work? | Stop, then start with the new display | The server takes the display at start only. The reference web app does the same. |
-| How does the app list the displays? | It runs the server with `list_displays=true` and reads the lines that it writes | The server has no other way to tell. This run uses the shell only. |
+| How does the app list the displays? | It runs `dumpsys SurfaceFlinger --display-id` and `dumpsys display` in one shell command. It keeps only the HWC displays | The HWC displays are the physical screens, which the user knows. The list of the server also has virtual displays, such as the capture of another mirror. The device needs no server for it. |
+| How does the menu name a display? | `HWC display <HWC id> (Display <SurfaceFlinger id>)`, such as `HWC display 0 (Display 4627039422300187648)` | The user looks for the HWC id. The long id is for information only. |
+| Which id does the app give the server? | The logical id of the display, which `dumpsys display` ties to the SurfaceFlinger id | The server's `display_id` is the logical id of Android. It is not the HWC id. Android gives logical ids in order of creation, virtual displays too. So a second screen can be HWC display 1 and logical display 3. |
+| What if an HWC display has no logical display, such as a screen that is off? | It is not in the list | The server cannot mirror it. |
 | Is a new device list needed? | No. The app watches `DeviceService`, as logcat does | One device list on the machine. |
 | Which pointer does a touch use? | A finger: pointer id −2 (`GENERIC_FINGER`), pressure 1 while down and 0 at the end, no buttons | The server gives pointer id −1 (`POINTER_ID_MOUSE`) to Android as a mouse. Some apps treat a mouse drag differently: they select text, and a list does not fling. The reference web app also sends a finger. |
 | What if a drag leaves the picture? | The touch continues, at the nearest edge of the picture. It ends where the mouse is released | A swipe that ends past the edge, such as a swipe from the top to open the notifications, must not stop early. |
@@ -153,25 +156,30 @@ sequenceDiagram
     M-->>A: Phase PUSHING
     M->>L: push(server bytes, /data/local/tmp/iv-scrcpy-server.jar)
     M-->>A: Phase STARTING
-    M->>L: run(CLASSPATH=... app_process / ... Server 3.1 scid=... display_id=...)
+    M->>L: run(CLASSPATH=... app_process / ... Server 4.1 scid=... display_id=...)
     L->>D: shell: starts the server
     loop every 100 ms, for at most 10 s
         M->>L: connect(scrcpy_<scid>)
     end
     M->>L: connect(scrcpy_<scid>) for control
-    D-->>M: dummy byte, device name, codec, video size
+    D-->>M: dummy byte, device name, codec, session packet (video size)
     M-->>A: Started(device name, video size)
     loop each packet
-        D-->>M: packet
-        M->>M: ConfigJoiner, SpsReader
-        opt the video size changed
-            M-->>A: VideoSized(width, height)
+        alt a session packet: a new capture, such as after a rotation
+            D-->>M: session packet (width, height)
+            opt the video size changed
+                M-->>A: VideoSized(width, height)
+            end
+        else a media packet
+            D-->>M: packet
+            M->>M: ConfigJoiner, SpsReader (codec string)
+            M->>K: push(packet)
         end
-        M->>K: push(packet)
     end
 ```
 
 - The server accepts the video channel first and the control channel second, on the same socket name. Only the first channel has the dummy byte and the device name.
+- After a rotation, the server sends a session packet with the new size, then a config packet, then the pictures. The size of the state changes before the first picture of the new size arrives.
 - While the server starts, `connect` fails. The service tries again every 100 ms, for at most 10 s.
 - If the server ends before the channels connect, the service stops the mirror with the error lines that the server wrote.
 
@@ -291,6 +299,41 @@ sequenceDiagram
 
 - An event with an old ticket changes nothing. So the events of a stopped mirror do not change the new one.
 - The last picture stays on the screen after the mirror ends, in grey.
+
+### 2.6 The display list
+
+This subsection shows how the app lists the displays of a device.
+
+```mermaid
+sequenceDiagram
+    participant A as MirrorUpdate
+    participant M as MirrorService
+    participant L as DeviceLink
+    participant D as Device
+
+    A->>M: listDisplays(serial, ticket)
+    M->>L: run("dumpsys SurfaceFlinger --display-id; echo; dumpsys display")
+    L->>D: shell:
+    D-->>M: the text of both commands
+    M->>M: DisplayList::parse(text)
+    M-->>A: Displays(ticket, list)
+```
+
+What the two commands print, on the SM-X133:
+
+```
+Display 4627039422300187648 (HWC display 0): port=0 pnpId=MTK ... displayName="MTKDEV"
+Display 11529215048539804811 (Virtual display): displayName="scrcpy"
+...
+  Display 0:
+    mDisplayId=0
+    mPrimaryDisplayDevice=Built-in Screen(local:4627039422300187648)
+```
+
+- `DisplayList::parse` keeps each line `Display <SurfaceFlinger id> (HWC display <HWC id>)`. It drops each `(Virtual display)` line.
+- It finds the logical id of each one in the block `Display <logical id>:` whose `mPrimaryDisplayDevice` ends with `(local:<SurfaceFlinger id>)`.
+- It drops an HWC display with no logical display.
+- The list is sorted by HWC id. The app picks HWC display 0 when the device is chosen, or the first in the list.
 
 ## 3. Low-level design
 
@@ -460,19 +503,22 @@ classDiagram
     direction LR
     class ServerArgs {
         <<static>>
-        mirror(scid, display, maxSize) string
-        listDisplays(scid) string
+        mirror(scid, logicalDisplayId, maxSize) string
+        listDisplays() string
     }
     class StreamIntro {
         feed(bytes) size_t
         isDone() bool
         deviceName() string
         codecId() uint32
-        width() uint32
-        height() uint32
     }
     class PacketReader {
-        feed(bytes) vector~Packet~
+        feed(bytes) vector~Unit~
+    }
+    class Unit {
+        <<variant>>
+        Session(width, height)
+        Packet(bytes, pts, isConfig, isKeyFrame)
     }
     class ConfigJoiner {
         join(Packet) optional~Packet~
@@ -501,8 +547,15 @@ classDiagram
     }
     class DisplayList {
         <<static>>
-        parse(line) optional~Display~
+        parse(dumpsysText) vector~Display~
         serverError(line) optional~string~
+    }
+    class Display {
+        <<struct>>
+        hwcId
+        surfaceFlingerId
+        logicalId
+        name
     }
     class Letterbox {
         <<static>>
@@ -512,18 +565,20 @@ classDiagram
         scale(point, oldSize, newSize) Point
     }
     SpsReader ..> SpsInfo
+    PacketReader ..> Unit
+    DisplayList ..> Display
     ControlCodec ..> ControlMessage
 ```
 
 | Class | Does |
 |---|---|
-| `ServerArgs` | The command of the server: `CLASSPATH=/data/local/tmp/iv-scrcpy-server.jar app_process / com.genymobile.scrcpy.Server 3.1`, then `scid=<8 hex digits> log_level=info tunnel_forward=true audio=false control=true video_codec=h264 display_id=<id> max_size=<n> clipboard_autosync=false cleanup=true` |
-| `StreamIntro` | The start of the video channel: 1 dummy byte, 64 bytes of device name, then 12 bytes: codec id, width, height (each 32 bits, big-endian) |
-| `PacketReader` | Cuts the channel into packets: a header of 12 bytes (64 bits of PTS and flags, 32 bits of size, big-endian), then the payload. Bit 63 is "config", bit 62 is "key frame" |
+| `ServerArgs` | The command of the server: `CLASSPATH=/data/local/tmp/iv-scrcpy-server.jar app_process / com.genymobile.scrcpy.Server 4.1`, then `scid=<8 hex digits> log_level=info tunnel_forward=true audio=false control=true video_codec=h264 display_id=<id> max_size=<n> clipboard_autosync=false cleanup=true`. `display_id` is the logical id. `listDisplays` gives the shell command of section 2.6, which does not start the server |
+| `StreamIntro` | The start of the video channel: 1 dummy byte, 64 bytes of device name, then the codec id (32 bits, big-endian). The session packet with the first size follows, and `PacketReader` reads it |
+| `PacketReader` | Cuts the channel into units of the scrcpy 4.1 format. Each unit starts with 12 bytes, big-endian. If bit 63 of the first 64 bits is set, the unit is a **session packet**: bytes 4 to 7 are the width, bytes 8 to 11 the height, and no payload follows. Else it is a **media packet**: the first 64 bits are the PTS and the flags (bit 62 "config", bit 61 "key frame"), the next 32 bits the size of the payload that follows. A size of 0 is an error |
 | `ConfigJoiner` | Keeps a config packet and puts it in front of the next packet |
-| `SpsReader` | Reads the profile, the constraint flags, the level, the size and the crop from an SPS. Gives the video size and the codec string |
-| `ControlCodec` | The bytes of each control message, in the layout of scrcpy 3.1. A `Touch` always has pointer id −2, no buttons, and pressure 1, or 0 for UP. The tests use the bytes of scrcpy's own tests (`app/tests/test_control_msg_serialize.c`) |
-| `DisplayList` | Reads one line of `list_displays`, such as `--display-id=0    (800x1340)`. Also finds the line `[server] ERROR: ...` |
+| `SpsReader` | Reads the profile, the constraint flags and the level from an SPS, and gives the codec string, such as `avc1.42c01f`, for the web decoder. It also reads the size, which the tests compare with the session packet |
+| `ControlCodec` | The bytes of each control message, in the layout of scrcpy 4.1. A scroll takes values from −16 to 16, divides them by 16 and clamps them to [−1, 1] before the fixed-point encoding, as the client of scrcpy 4.1 does. A `Touch` always has pointer id −2, no buttons, and pressure 1, or 0 for UP. The tests use the bytes of scrcpy's own tests (`app/tests/test_control_msg_serialize.c` at tag v4.1) |
+| `DisplayList` | Reads the text of the display command (section 2.6) and gives the HWC displays, each with its logical id. Also finds the line `[server] ERROR: ...` in the server's log |
 | `Letterbox` | The rectangle where the picture fits in an area and keeps its shape. `toVideo` turns a point of the area into pixels of the video, or none if the point is on a bar. `clampToVideo` gives the nearest pixel of the video for any point. `scale` moves a point to a new video size |
 
 ### 3.4 The mirror service
@@ -575,15 +630,15 @@ classDiagram
 
 | Thread | Does |
 |---|---|
-| Mirror thread | Push, start, connect. Then reads the video channel: `PacketReader`, `ConfigJoiner`, `SpsReader`, `VideoSink::push`. It ends with the channel. |
+| Mirror thread | Push, start, connect. Then reads the video channel: `PacketReader`, then for a session packet `VideoSized`, and for a media packet `ConfigJoiner`, `SpsReader` and `VideoSink::push`. It ends with the channel. |
 | Log thread | Reads the shell. Keeps the last 20 lines for the error of a failed start. Finds `[server] ERROR:`. |
 | Control thread | Writes the control messages from the queue. Reads the control channel and drops what the device sends. |
-| Display thread | Copies the server to the device if this run of the app did not yet, then runs `list_displays` and reads its lines. One at a time; a new request cancels the old one. |
+| Display thread | Runs the display command of section 2.6 and reads all of its text. It does not copy the server. One at a time; a new request cancels the old one. |
 
 - `start`, `stop`, `send` and `listDisplays` return at once. `stop` cancels the channels; the threads end on their own, and the next `start` joins them first.
 - Each event goes in a queue, and `wake` is called. The app takes the queue with `drain` in `MirrorSource::poll`.
 - `MirrorSource` also takes a `wake` function, which it calls when the list of devices changes.
-- The server file on the device is removed by the server when it ends (`cleanup=true`). The display thread runs `list_displays` with `cleanup=false`, and copies the file again after each mirror start, so that a mirror that starts later still finds it.
+- The server removes its file from the device when it ends (`cleanup=true`). Each start copies it again.
 - The service holds one mirror at a time. `start` stops the earlier one.
 - The threads are the service's own, not a pool's (section 1.2). The display thread runs only while displays are listed. The others run only while a mirror runs.
 
@@ -786,7 +841,7 @@ int main() {
   platform::PictureSlot slot;
   auto sink = platform::OpenH264Sink::load(besideProgram("libopenh264"), slot,
                                            window->waker());  // none if missing
-  const auto server = ServerFile::read(besideProgram("scrcpy-server-v3.1"));
+  const auto server = ServerFile::read(besideProgram("scrcpy-server-v4.1"));
   scrcpy::MirrorService mirror{link, sink.get(), server, window->waker()};
 
   scrcpy::MirrorEffects effects{mirror, devices};
@@ -807,7 +862,7 @@ This section lists how each part is tested.
 
 | Part | How |
 |---|---|
-| `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the lines of `list_displays`, the letterbox at each shape, a clamp from each side, a scale across a rotation |
+| `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the text of the display command (an HWC display, a virtual display, an HWC display with no logical display, two physical screens whose HWC and logical ids differ), session packets and media packets cut at each place, the letterbox at each shape, a clamp from each side, a scale across a rotation |
 | `SyncPush` | Unit tests: the frames of a file of 0 bytes, of 64 KiB, and of 64 KiB + 1, and the answers `OKAY` and `FAIL` |
 | `MirrorService` | Tests with a fake `DeviceLink` that plays a recorded mirror: start, a server error, a refused connect, a device that goes away, a stop during each phase, an old ticket |
 | `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag |

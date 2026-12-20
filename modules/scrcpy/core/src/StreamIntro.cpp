@@ -40,12 +40,4 @@ uint32_t StreamIntro::codecId() const {
   return bigEndian(std::span(m_bytes).subspan(1U + NAME_SIZE));
 }
 
-uint32_t StreamIntro::width() const {
-  return bigEndian(std::span(m_bytes).subspan(1U + NAME_SIZE + 4U));
-}
-
-uint32_t StreamIntro::height() const {
-  return bigEndian(std::span(m_bytes).subspan(1U + NAME_SIZE + 8U));
-}
-
 }  // namespace iv::scrcpy

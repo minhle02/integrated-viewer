@@ -18,7 +18,7 @@ std::vector<std::byte> intro() {
     bytes.push_back(index < name.size() ? static_cast<std::byte>(name[index])
                                         : std::byte{0});
   }
-  for (const uint32_t number : {StreamIntro::CODEC_H264, 800U, 1340U}) {
+  for (const uint32_t number : {StreamIntro::CODEC_H264}) {
     for (const uint32_t shift : {24U, 16U, 8U, 0U}) {
       bytes.push_back(static_cast<std::byte>((number >> shift) & 0xFFU));
     }
@@ -28,15 +28,13 @@ std::vector<std::byte> intro() {
 
 }  // namespace
 
-TEST_CASE("StreamIntro: reads the name, the codec and the size") {
+TEST_CASE("StreamIntro: reads the name and the codec") {
   const auto bytes = intro();
   StreamIntro stream;
   CHECK(stream.feed(bytes) == bytes.size());
   REQUIRE(stream.isDone());
   CHECK(stream.deviceName() == "SM-X133");
   CHECK(stream.codecId() == StreamIntro::CODEC_H264);
-  CHECK(stream.width() == 800U);
-  CHECK(stream.height() == 1340U);
 }
 
 TEST_CASE("StreamIntro: is the same when it arrives cut at any place") {
@@ -50,7 +48,7 @@ TEST_CASE("StreamIntro: is the same when it arrives cut at any place") {
     CHECK(used == bytes.size());
     REQUIRE(stream.isDone());
     CHECK(stream.deviceName() == "SM-X133");
-    CHECK(stream.height() == 1340U);
+    CHECK(stream.codecId() == StreamIntro::CODEC_H264);
   }
 }
 

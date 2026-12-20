@@ -20,20 +20,17 @@ std::string ServerArgs::socketName(const uint32_t i_scid) {
 }
 
 std::string ServerArgs::mirror(const uint32_t i_scid,
-                               const uint32_t i_displayId,
+                               const uint32_t i_logicalDisplayId,
                                const uint32_t i_maxSize) {
   return std::format(
       "{} scid={:08x} log_level=info tunnel_forward=true audio=false "
       "control=true video_codec=h264 display_id={} max_size={} "
       "clipboard_autosync=false cleanup=true",
-      start(), i_scid, i_displayId, i_maxSize);
+      start(), i_scid, i_logicalDisplayId, i_maxSize);
 }
 
-std::string ServerArgs::listDisplays(const uint32_t i_scid) {
-  // No cleanup: the server would remove its own file, which a mirror needs.
-  return std::format(
-      "{} scid={:08x} log_level=info list_displays=true cleanup=false", start(),
-      i_scid);
+std::string ServerArgs::listDisplays() {
+  return "dumpsys SurfaceFlinger --display-id; echo; dumpsys display";
 }
 
 }  // namespace iv::scrcpy

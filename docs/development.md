@@ -424,6 +424,7 @@ The automatic tests cover the protocol, the app's rules for touch and keys, the 
 cmake --preset macos-release && cmake --build --preset macos-release
 build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop
 build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png   # starts the first ready device, saves the window, stops
+build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png --screenshot-wait 8   # the same, but waits 8 seconds after the first picture
 ```
 
 | # | Do | Expect | OK |
@@ -442,15 +443,16 @@ build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png  
 | 12 | Press **Stop** | The mirror ends. The last picture stays, dark, with a banner **The mirror stopped.** | |
 | 13 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
 | 14 | Start a mirror, press on the picture and hold, then press **Stop** | The device shows no stuck touch | |
-| 15 | Rotate the device during a mirror | The picture changes shape at once. The touch lands on the right place | |
+| 15 | Rotate the device during a mirror, from portrait to landscape and back. Or use `--screenshot-wait 8`, and run `adb shell cmd window user-rotation lock 1` during the wait. Then run `adb shell cmd window user-rotation free` | The picture changes shape at once and fills the area with its own bars. No black bar shows inside the picture. The status line shows the new size. The touch lands on the right place | |
 | 16 | Rotate the device while you drag | The touch ends. No stuck touch remains | |
 | 17 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The last picture stays | |
 | 18 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
 | 19 | Connect a device that has not allowed this computer | The list shows it in grey, with **not allowed on this computer** | |
-| 20 | If the device has a second display, choose it | The mirror restarts with that display | |
-| 21 | Start and stop 20 times, then check the device with `adb shell ls /data/local/tmp` and `ps` | No `scrcpy` server stays on the device | |
-| 22 | Leave a mirror idle on a still screen, then check Activity Monitor | Processor use is low, and memory stays under 300 MB | |
-| 23 | Delete `libopenh264-*` beside the program, then start a mirror | The mirror ends at once with **the video decoder is missing** | |
+| 20 | Open the list of displays | It shows the physical screens only, as `HWC display 0 (Display 4627039422300187648)`. The closed list shows `HWC display 0`. A virtual display, such as the one of another mirror, is not in the list | |
+| 21 | If the device has a second physical screen, choose it | The mirror restarts with that display | |
+| 22 | Start and stop 20 times, then check the device with `adb shell ls /data/local/tmp` and `ps` | No `scrcpy` server stays on the device | |
+| 23 | Leave a mirror idle on a still screen, then check Activity Monitor | Processor use is low, and memory stays under 300 MB | |
+| 24 | Delete `libopenh264-*` beside the program, then start a mirror | The mirror ends at once with **the video decoder is missing** | |
 
 ### Web
 

@@ -7,7 +7,7 @@
 
 namespace iv::scrcpy {
 
-// The bytes of a control message, in the layout of scrcpy 3.1 (control_msg.c of
+// The bytes of a control message, in the layout of scrcpy 4.1 (control_msg.c of
 // the scrcpy source). It does no I/O.
 class ControlCodec {
  public:

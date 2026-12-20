@@ -22,14 +22,6 @@ MirrorService::MirrorService(ports::DeviceLink& i_link,
   m_context->server = &m_server;
   m_context->times = i_times;
   m_context->emit = [this](MirrorEvent i_event) { emit(std::move(i_event)); };
-  m_context->isPushed = [this](const std::string& i_serial) {
-    const std::lock_guard lock(m_pushMutex);
-    return m_pushed == i_serial;
-  };
-  m_context->setPushed = [this](const std::string& i_serial) {
-    const std::lock_guard lock(m_pushMutex);
-    m_pushed = i_serial;
-  };
 }
 
 MirrorService::~MirrorService() {
@@ -49,11 +41,6 @@ MirrorService::~MirrorService() {
 void MirrorService::start(const MirrorRequest& i_request) {
   IV_LOG_INFO("starting the mirror of device {}, display {}", i_request.serial,
               i_request.displayId);
-  {
-    // A mirror may remove the server file when it ends.
-    const std::lock_guard lock(m_pushMutex);
-    m_pushed.reset();
-  }
   const std::lock_guard lock(m_mutex);
   if (m_run) {
     m_run->requestStop();

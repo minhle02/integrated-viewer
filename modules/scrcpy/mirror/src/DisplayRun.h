@@ -13,9 +13,10 @@
 
 namespace iv::scrcpy {
 
-// The listing of the displays of a device, on a thread of its own: it copies
-// the server to the device if that was not done, runs it to list the displays,
-// and tells what it wrote. Its only event is DisplaysListed.
+// The listing of the displays of a device, on a thread of its own: it runs the
+// shell command that prints them, reads all of its text, and tells the HWC
+// displays in it. It does not use the server. Its only event is
+// DisplaysListed.
 class DisplayRun {
  public:
   // i_before may be null. It is cancelled, and waited for on the new thread.

@@ -22,22 +22,38 @@ constexpr MirrorTimes TIMES{
     std::chrono::milliseconds(2000), std::chrono::milliseconds(1000),
     std::chrono::milliseconds(50)};
 
-// The video channel's start: the dummy byte, the name, the codec and the size.
-std::string intro(const uint32_t i_width, const uint32_t i_height) {
+// The video channel's start: the dummy byte, the name and the codec.
+std::string intro() {
   std::string bytes(1U, '\0');
   std::string name = "SM-X133";
   name.resize(64U, '\0');
   bytes += name;
-  for (const uint32_t number : {StreamIntro::CODEC_H264, i_width, i_height}) {
-    for (const uint32_t shift : {24U, 16U, 8U, 0U}) {
-      bytes.push_back(static_cast<char>((number >> shift) & 0xFFU));
-    }
+  for (const uint32_t shift : {24U, 16U, 8U, 0U}) {
+    bytes.push_back(
+        static_cast<char>((StreamIntro::CODEC_H264 >> shift) & 0xFFU));
   }
   return bytes;
 }
 
-constexpr uint64_t CONFIG = uint64_t{1} << 63U;
-constexpr uint64_t KEY = uint64_t{1} << 62U;
+// A session packet: bit 63, then the width and the height.
+std::string session(const uint32_t i_width, const uint32_t i_height) {
+  std::string bytes(12U, '\0');
+  bytes[0] = static_cast<char>(0x80);
+  for (size_t index = 0U; index < 4U; ++index) {
+    const uint32_t shift = 24U - 8U * static_cast<uint32_t>(index);
+    bytes[4U + index] = static_cast<char>((i_width >> shift) & 0xFFU);
+    bytes[8U + index] = static_cast<char>((i_height >> shift) & 0xFFU);
+  }
+  return bytes;
+}
+
+// The start of a mirror: the intro, and the first size.
+std::string begin(const uint32_t i_width, const uint32_t i_height) {
+  return intro() + session(i_width, i_height);
+}
+
+constexpr uint64_t CONFIG = uint64_t{1} << 62U;
+constexpr uint64_t KEY = uint64_t{1} << 61U;
 
 std::string packet(const uint64_t i_flags, const uint64_t i_pts,
                    const std::string& i_payload) {
@@ -171,7 +187,7 @@ struct Running {
         [this] { ++wakes; }, TIMES);
     events = std::make_unique<Events>(*service);
     service->start(request(1U));
-    link.channel(0U)->feed(intro(i_width, i_height));
+    link.channel(0U)->feed(begin(i_width, i_height));
   }
 };
 
@@ -225,24 +241,53 @@ TEST_CASE("MirrorService: the first packet is the config and the key frame") {
   CHECK(packets[0].height == 1080U);
   CHECK(text(packets[1].bytes) == "FRAME");
   CHECK_FALSE(packets[1].isKeyFrame);
-  // The size is the intro's: no news of a new size.
+  // The size is the first session packet's: no news of a new size, though the
+  // SPS says the same.
   CHECK(run.events->at<VideoSized>() == nullptr);
 }
 
-TEST_CASE("MirrorService: a config packet of a new size tells the new size") {
+TEST_CASE("MirrorService: a session packet of a new size tells the new size") {
   Running run(800U, 1340U);
   const auto video = run.link.channel(0U);
+  // A rotation: the session packet, then the config and the key frame.
+  video->feed(session(1340U, 800U));
   video->feed(packet(CONFIG, 0U, config()));
   video->feed(packet(KEY, 1000U, "KEY"));
 
   REQUIRE(run.events->waitForEvent<VideoSized>());
   const auto* const sized = run.events->at<VideoSized>();
   CHECK(sized->ticket == 1U);
-  CHECK(sized->width == 1920U);
-  CHECK(sized->height == 1080U);
+  CHECK(sized->width == 1340U);
+  CHECK(sized->height == 800U);
   REQUIRE(run.events->waitFor(
       [&](const auto&) { return !run.sink.packets().empty(); }));
-  CHECK(run.sink.packets()[0].width == 1920U);
+  CHECK(run.sink.packets()[0].width == 1340U);
+  CHECK(run.sink.packets()[0].height == 800U);
+}
+
+TEST_CASE("MirrorService: a session packet of the same size tells nothing") {
+  Running run(800U, 1340U);
+  const auto video = run.link.channel(0U);
+  video->feed(session(800U, 1340U));
+  video->feed(packet(KEY, 1000U, "KEY"));
+  REQUIRE(run.events->waitFor(
+      [&](const auto&) { return !run.sink.packets().empty(); }));
+  CHECK(run.events->at<VideoSized>() == nullptr);
+}
+
+TEST_CASE(
+    "MirrorService: a packet before the first session packet is an error") {
+  FakeLink link;
+  FakeSink sink;
+  MirrorService service(link, &sink, {}, [] {}, TIMES);
+  Events events(service);
+  service.start(request(1U));
+  link.channel(0U)->feed(intro() + packet(KEY, 1U, "KEY"));
+
+  REQUIRE(events.waitForEvent<Stopped>());
+  CHECK(messageOf(events.at<Stopped>()) ==
+        "unexpected packet (not a session header)");
+  CHECK(events.at<Started>() == nullptr);
 }
 
 TEST_CASE("MirrorService: packets cut in pieces arrive whole") {
@@ -265,7 +310,7 @@ TEST_CASE("MirrorService: a connect that is refused is tried again") {
   MirrorService service(link, &sink, {}, [] {}, TIMES);
   Events events(service);
   service.start(request(1U));
-  link.channel(0U)->feed(intro(800U, 1340U));
+  link.channel(0U)->feed(begin(800U, 1340U));
   REQUIRE(events.waitForEvent<Started>());
   CHECK(link.connects() == 5U);  // 3 refused, the video, the control
 }
@@ -280,7 +325,7 @@ TEST_CASE("MirrorService: a server that fails to start gives its error") {
   const auto shell = link.shell(0U);
   REQUIRE(shell != nullptr);
   shell->feed(
-      "[server] INFO: scrcpy 3.1\n[server] ERROR: Could not open video "
+      "[server] INFO: scrcpy 4.1\n[server] ERROR: Could not open video "
       "stream\n");
   shell->close();
 
@@ -451,7 +496,7 @@ TEST_CASE("MirrorService: a new start ends the mirror before it") {
   Running run(800U, 1340U);
   REQUIRE(run.events->waitForEvent<Started>());
   run.service->start(request(2U));
-  run.link.channel(2U)->feed(intro(1920U, 1080U));
+  run.link.channel(2U)->feed(begin(1920U, 1080U));
 
   REQUIRE(run.events->waitForEvent<Started>(2U));
   const auto* const old = run.events->at<Stopped>();
@@ -477,7 +522,7 @@ TEST_CASE("MirrorService: a new start ends the mirror before it") {
   CHECK(run.link.pushes().size() == 2U);
 }
 
-TEST_CASE("MirrorService: the displays are listed, and the file copied once") {
+TEST_CASE("MirrorService: the displays are listed with the shell command") {
   FakeLink link;
   FakeSink sink;
   MirrorService service(link, &sink, std::vector<std::byte>(5U), [] {}, TIMES);
@@ -486,9 +531,14 @@ TEST_CASE("MirrorService: the displays are listed, and the file copied once") {
   const auto shell = link.shell(0U);
   REQUIRE(shell != nullptr);
   shell->feed(
-      "[server] INFO: List of displays:\n"
-      "    --display-id=0    (800x1340)\n"
-      "    --display-id=2    (1920x1080)\n");
+      "Display 4627039422300187648 (HWC display 0): port=0 pnpId=MTK "
+      "screenPartStatus=UNSUPPORTED displayName=\"MTKDEV\"\n"
+      "Display 11529215048539804811 (Virtual display): "
+      "displayName=\"scrcpy\"\n"
+      "\n"
+      "  Display 0:\n"
+      "    mDisplayId=0\n"
+      "    mPrimaryDisplayDevice=Built-in Screen(local:4627039422300187648)\n");
   shell->close();
 
   REQUIRE(events.waitForEvent<DisplaysListed>());
@@ -496,55 +546,26 @@ TEST_CASE("MirrorService: the displays are listed, and the file copied once") {
   CHECK(listed->ticket == 7U);
   CHECK_FALSE(listed->error.has_value());
   CHECK(listed->displays ==
-        std::vector<Display>{{0U, 800U, 1340U}, {2U, 1920U, 1080U}});
-  CHECK(link.commands()[0].find("list_displays=true") != std::string::npos);
-
-  service.listDisplays("R1", 8U);
-  link.shell(1U)->feed("    --display-id=0    (800x1340)\n");
-  link.shell(1U)->close();
-  REQUIRE(events.waitForEvent<DisplaysListed>(2U));
-  CHECK(link.pushes().size() == 1U);
-
-  // Still not copied again.
-  service.listDisplays("R1", 9U);
-  link.shell(2U)->close();
-  REQUIRE(events.waitForEvent<DisplaysListed>(3U));
-  CHECK(link.pushes().size() == 1U);
+        std::vector<Display>{{0U, 4627039422300187648ULL, 0U, "MTKDEV"}});
+  CHECK(link.commands() ==
+        std::vector<std::string>{
+            "dumpsys SurfaceFlinger --display-id; echo; dumpsys display"});
+  // The server is not needed: nothing is copied.
+  CHECK(link.pushes().empty());
 }
 
-TEST_CASE("MirrorService: a listing with no display gives the server's error") {
+TEST_CASE("MirrorService: a listing with no HWC display is an error") {
   FakeLink link;
   FakeSink sink;
   MirrorService service(link, &sink, {}, [] {}, TIMES);
   Events events(service);
   service.listDisplays("R1", 3U);
-  link.shell(0U)->feed("[server] ERROR: no luck\n");
+  link.shell(0U)->feed("nothing useful\n");
   link.shell(0U)->close();
 
   REQUIRE(events.waitForEvent<DisplaysListed>());
-  const auto* const listed = events.at<DisplaysListed>();
-  CHECK(messageOf(listed) == "no luck");
-}
-
-TEST_CASE("MirrorService: a start makes the next listing copy the file again") {
-  FakeLink link;
-  link.refuseAll = true;
-  FakeSink sink;
-  MirrorService service(link, &sink, {}, [] {}, TIMES);
-  Events events(service);
-  service.listDisplays("R1", 1U);
-  link.shell(0U)->close();
-  REQUIRE(events.waitForEvent<DisplaysListed>());
-  CHECK(link.pushes().size() == 1U);
-
-  service.start(request(2U));
-  REQUIRE(events.waitForEvent<PhaseChanged>(2U));
-  service.stop();
-  REQUIRE(events.waitForEvent<Stopped>());
-  service.listDisplays("R1", 3U);
-  link.shell(2U)->close();
-  REQUIRE(events.waitForEvent<DisplaysListed>(2U));
-  CHECK(link.pushes().size() == 3U);  // the listing, the mirror, the listing
+  CHECK(messageOf(events.at<DisplaysListed>()) ==
+        "the device lists no displays");
 }
 
 TEST_CASE("MirrorService: the destructor ends a mirror that runs") {

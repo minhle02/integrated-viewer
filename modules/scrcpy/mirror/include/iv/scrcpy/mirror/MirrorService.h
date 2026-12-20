@@ -4,7 +4,6 @@
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,9 +51,6 @@ class MirrorService final : public Mirror {
 
   std::mutex m_eventMutex;
   std::vector<MirrorEvent> m_events;
-
-  std::mutex m_pushMutex;
-  std::optional<std::string> m_pushed;  // the device that has the server file
 
   std::mutex m_mutex;  // of the runs
   std::unique_ptr<MirrorRun> m_run;

@@ -31,7 +31,7 @@ namespace {
 
 constexpr float DEVICE_WIDTH = 180.0F;
 constexpr float DEVICE_LIST_WIDTH = 320.0F;
-constexpr float DISPLAY_WIDTH = 140.0F;
+constexpr float DISPLAY_WIDTH = 180.0F;
 constexpr float ACTION_WIDTH = 72.0F;
 constexpr float FOCUS_OFFSET = 3.0F;
 constexpr float FOCUS_WIDTH = 2.0F;
@@ -115,18 +115,21 @@ void displayChooser(const MirrorState& i_state, const ui::Look& i_look,
   labels.reserve(i_state.displays.size());
   std::optional<size_t> chosen;
   for (const Display& display : i_state.displays) {
-    if (display.id == i_state.displayId) {
+    if (display.logicalId == i_state.displayId) {
       chosen = labels.size();
     }
-    labels.push_back(std::format("Display {}  {} x {}", display.id,
-                                 display.width, display.height));
+    labels.push_back(std::format("HWC display {} (Display {})", display.hwcId,
+                                 display.surfaceFlingerId));
   }
   std::vector<ui::DropdownOption> options;
   options.reserve(labels.size());
   for (const std::string& label : labels) {
     options.push_back({.label = label});
   }
-  const std::string button = std::format("Display {}", i_state.displayId);
+  std::string button = "HWC display";
+  if (chosen) {
+    button = std::format("HWC display {}", i_state.displays[*chosen].hwcId);
+  }
   const auto picked = ui::Dropdown::draw({.id = "display",
                                           .icon = ui::ICON_MONITOR,
                                           .label = button,
@@ -138,7 +141,7 @@ void displayChooser(const MirrorState& i_state, const ui::Look& i_look,
                                           .disabled = i_state.displays.empty()},
                                          i_look);
   if (picked) {
-    i_dispatch.send(DisplayChosen{i_state.displays[*picked].id});
+    i_dispatch.send(DisplayChosen{i_state.displays[*picked].logicalId});
   }
 }
 
@@ -341,8 +344,8 @@ void input(const MirrorState& i_state, const Rect& i_area,
       (io.MouseWheel != 0.0F || io.MouseWheelH != 0.0F)) {
     if (const auto point = Letterbox::toVideo(at, i_area, size)) {
       i_dispatch.send(Wheel{point->x, point->y,
-                            std::clamp(io.MouseWheelH, -1.0F, 1.0F),
-                            std::clamp(io.MouseWheel, -1.0F, 1.0F)});
+                            std::clamp(io.MouseWheelH, -16.0F, 16.0F),
+                            std::clamp(io.MouseWheel, -16.0F, 16.0F)});
     }
   }
   if (MirrorUpdate::sendsKeys(i_state) && ImGui::IsItemFocused()) {

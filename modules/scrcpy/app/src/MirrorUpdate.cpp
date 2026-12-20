@@ -197,10 +197,15 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
       i_state.displays = listed->displays;
       const bool known = std::ranges::any_of(
           i_state.displays, [&i_state](const Display& i_display) {
-            return i_display.id == i_state.displayId;
+            return i_display.logicalId == i_state.displayId;
           });
       if (!known && !i_state.displays.empty()) {
-        i_state.displayId = i_state.displays.front().id;
+        // HWC display 0 is the main screen.
+        const auto main =
+            std::ranges::find(i_state.displays, 0U, &Display::hwcId);
+        i_state.displayId =
+            (main != i_state.displays.end() ? *main : i_state.displays.front())
+                .logicalId;
       }
     }
     return {std::move(i_state), {}};

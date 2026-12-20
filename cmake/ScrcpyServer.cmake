@@ -13,13 +13,13 @@ if(EMSCRIPTEN)
   return()
 endif()
 
-set(IV_SCRCPY_SERVER_NAME scrcpy-server-v3.1)
+set(IV_SCRCPY_SERVER_NAME scrcpy-server-v4.1)
 set(IV_SCRCPY_SERVER_FILE
-  ${CMAKE_BINARY_DIR}/_scrcpy-server-3.1/${IV_SCRCPY_SERVER_NAME})
+  ${CMAKE_BINARY_DIR}/_scrcpy-server-4.1/${IV_SCRCPY_SERVER_NAME})
 file(DOWNLOAD
-  https://github.com/Genymobile/scrcpy/releases/download/v3.1/scrcpy-server-v3.1
+  https://github.com/Genymobile/scrcpy/releases/download/v4.1/scrcpy-server-v4.1
   ${IV_SCRCPY_SERVER_FILE}
-  EXPECTED_HASH SHA256=958f0944a62f23b1f33a16e9eb14844c1a04b882ca175a738c16d23cb22b86c0
+  EXPECTED_HASH SHA256=deacb991ed2509715160ffdc7907e47b4160eb30d1566217e9047fd5b8850cae
   TLS_VERIFY ON)
 
 function(iv_copy_scrcpy_server target)
