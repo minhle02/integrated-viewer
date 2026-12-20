@@ -7,7 +7,7 @@ The viewer replaces a web app. That web app is slow on large logs. It also uses 
 - **Speed.** It opens 10 GB of logs. It shows the first rows in less than 1 second.
 - **Low memory.** It uses much less memory than the web app that it replaces.
 
-An integrated shell and a scrcpy viewer can come later. There is a plan for them. There is no design.
+A second app, the scrcpy viewer, shows the screen of a device and controls it. It has a design. An integrated shell that shows both apps can come later.
 
 ## Where it runs
 
@@ -72,6 +72,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Logcat settings](features/logcat-settings/INTENT.md) | The filter list and the recent values of the quick filter and the search, which the viewer keeps between runs |
 | [Web](features/web/INTENT.md) | The browser build |
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
+| [Scrcpy viewer](features/scrcpy/INTENT.md) | A separate app that shows the screen of a device and controls it: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 
 ### Features on each target
 
