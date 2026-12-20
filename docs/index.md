@@ -69,6 +69,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [App and UI](features/app-ui/INTENT.md) | The app layer (Elm Architecture), the UI kit, the top bar, the theme, scrolling, the log table and bookmarks |
 | [Remote engine](features/remote-engine/INTENT.md) | An engine on another machine: the host program, the wire format, the static Linux build and the SDKs |
 | [Key-value storage](features/kvstorage/INTENT.md) | The settings that the viewer keeps between runs: sections, the TOML files, and the backend of each target |
+| [Logcat settings](features/logcat-settings/INTENT.md) | The filter list, and the recent values of the quick filter and the search, kept between runs |
 | [Web](features/web/INTENT.md) | The browser build |
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
 

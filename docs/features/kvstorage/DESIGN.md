@@ -47,7 +47,7 @@ This subsection lists the main choices and the reason for each one.
 | Which library? | [toml++](https://github.com/marzer/tomlplusplus) v3.4.0, built with `TOML_EXCEPTIONS=0` | It reads and writes TOML. Its writer uses a literal string when the text allows it (`format_flags::allow_literal_strings`, on by default). It builds with MSVC, Clang and Emscripten. With no exceptions, a parse gives a result, and `kvstorage` turns it into `std::expected`. |
 | One file for each profile, or one file for each section? | One file for each section, in one folder for each profile | A write to one section does not change the other sections. A bad file resets only one section. Each section has its own version. |
 | Where is the profile? | In the place of the store: a folder on desktop, a prefix of the names on the web and in VSCode | A new profile is a new place. The code of the features does not change. |
-| Lists as values? | Yes, lists of text, numbers, or true and false. No sections in a list | Column widths and recent filters are lists. A list of sections would be a second level. |
+| Lists as values? | Yes, lists of text, numbers, or true and false. Also lists of records, as `[[key]]` blocks. A record holds only scalars | Column widths and recent filters are lists. A filter list needs a block for each filter. A record with no lists and no records in it does not make a second level of sections. |
 | When does the store write? | 0.5 s after the last change, and when the viewer closes | A drag of a column changes the width many times each second. One write is enough. |
 | What does a save write? | The keys that this store changed, put on a fresh load of the section | A save of an old copy of the whole section would undo the changes of other windows. The cost is one more load for each save. |
 | How does a VSCode page see the writes of other tabs? | The extension sends each write to the other tabs. Each page puts it in its `RelayKvBackend` | The page cannot read `globalState`. Without the writes of the other tabs, its merge would use an old copy. |
@@ -229,6 +229,7 @@ classDiagram
         double
         string
         List
+        Records
     }
     class Section {
         vector~Entry~ entries
@@ -287,11 +288,11 @@ classDiagram
 
 | Part | Notes |
 |---|---|
-| `Value` | `List` is `std::vector<Scalar>`. `Scalar` is the same variant with no `List`. A TOML integer is `int64_t`. |
+| `Value` | `List` is `std::vector<Scalar>`. `Scalar` is the same variant with no `List` and no `Records`. `Records` is `std::vector<Record>`. A `Record` holds named `Scalar` fields, in the order that the codec read them. A TOML integer is `int64_t`. |
 | `Section` | A class. It keeps the keys in the order that it read them, so a write changes few lines. `version` is 0 when the text has no `version` key. A key that holds raw TOML text has no `Value`. |
 | `SettingKey` | The section and the key of one setting. The store and the commands use it. |
 | `Store` | One instance for each window or page. `Main` makes it and passes it by reference. It is not a singleton. It holds no thread. A section name cannot end in `.bad`, because that name is for a set-aside section. |
-| `TomlCodec` | A key or value that toml++ cannot give as a `Value`, such as a date or a table, stays as TOML text. The codec writes it back unchanged. So the store keeps each key that it reads. |
+| `TomlCodec` | An array of tables that hold only scalars is `Records`. The codec writes `Records` as `[[key]]` blocks after the other keys. Some values stay as TOML text: a date, a table, and a table with a list in it. toml++ cannot give these as a `Value`. The codec writes it back unchanged. So the store keeps each key that it reads. |
 | `DiskKvBackend` | Gets its folder from `Main`. On desktop, `SettingsFolder` in `apps/common` uses `SDL_GetPrefPath`. `platform` does not depend on SDL. A save writes a temporary file, then renames it. |
 | `BrowserKvBackend` | Calls `localStorage` through functions of `BrowserKv.js`. These functions run on the main thread, as those of `BrowserRemote` do. `localStorage` is synchronous, so the backend does not use `BrowserCall`. It gets its prefix, such as `iv:default:`, from `Main`. |
 | `RelayKvBackend` | Holds the sections that the extension sent. `save` sends `{type: 'setting', section, text}`. `setAside` sends the bad text with the name `<section>.bad`. Then it sends `text: null` for the section. `stored` takes in the write of another tab, and sends nothing. |
@@ -408,13 +409,19 @@ case WrapToggled:
   out.push_back(PutSetting{{"logcat.ui", "wrapLines"}, state.ui.wrapLines});
 ```
 
-The text of the section `logcat.filters` on desktop:
+The text of a section on desktop, with a list of records:
 
 ```toml
 version = 1
-include = '\d+\s"(\w+)"'
-exclude = '''it's a 'quoted' tag'''
-recent = ['ActivityManager', 'WindowManager']
+recent = ['ActivityManager', '\d+\s"(\w+)"']
+
+[[filters]]
+kind = 'negative'
+tag = '''it's a 'quoted' tag'''
+
+[[filters]]
+kind = 'color'
+color = 3
 ```
 
 ## 5. A section with a new version
@@ -436,7 +443,7 @@ This section lists the tests.
 
 | Test | What it checks |
 |---|---|
-| `TomlCodecTest` | Each value type goes to text and back with no change. The codec writes a regular expression as a literal string. It writes text with `'` and a line break as a multi-line literal string. A date stays unchanged. Bad text gives an error. |
+| `TomlCodecTest` | Each value type, also `Records`, goes to text and back with no change. The codec writes a regular expression as a literal string. It writes text with `'` and a line break as a multi-line literal string. A date stays unchanged. Bad text gives an error. |
 | `StoreTest` | Uses a `MemoryKvBackend`. The store sets a bad section aside and keeps it empty. `tick` writes only after 0.5 s. `flush` writes all marked sections. A failed save stays marked. The store refuses the key `version`. Two stores on one backend change different keys, and both changes stay. For the same key, the later save wins. A removal in one store and a set in another both stay. A retry after a failed save merges again. |
 | `DiskKvBackendTest` | A write replaces the file. A failed write leaves the old file. `setAside` renames the file. |
 | `BrowserKvBackendTest` | Runs in Node with a fake `localStorage`, as `OpfsCacheStoreTest` does with `FakeOpfs.js`. A full `localStorage` fails the save and keeps the old text. |

@@ -57,8 +57,11 @@ This section lists the rules for the store.
 
 - The store has one level of sections. A section holds keys. A key holds a
   value. A value cannot hold a section.
-- A value is one of these types: text, a whole number, a decimal number, true
-  or false, or a list of these types.
+- A value is text, a whole number, a decimal number, or true or false. A value
+  can also be a list of these types, or a list of records.
+- A record is a group of named fields, such as one filter. A field holds text,
+  a whole number, a decimal number, or true or false. A record cannot hold a
+  list or a record.
 - The name of a section uses only lowercase letters, digits, `.` and `-`. The
   first part of the name is the module, such as `logcat` in `logcat.filters`.
 - The name of a key uses only letters, digits, `_` and `-`.

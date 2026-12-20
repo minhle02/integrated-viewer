@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: recent values under a field</title>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --line:#343434;
+           --field:#181818; --text:#dbdbdb; --dim:#a1a1a1; --faint:#696969;
+           --blue:#86c1f4; --selected:#253645; --on:#2f3b46; --chip:#2c2c2c; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --line:#dcdcdc;
+           --field:#ffffff; --text:#242424; --dim:#5d5d5d; --faint:#929292;
+           --blue:#1f5f99; --selected:#d0e6f9; --on:#d6e4f0; --chip:#e2e2e2; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; margin:0 0 6px; color:#dbdbdb; }
+  p.lead { margin:0 0 20px; color:#a1a1a1; max-width:900px; }
+  .frame { background:var(--panel); border:1px solid var(--line);
+           border-radius:6px; margin-bottom:28px; max-width:1100px; color:var(--text); }
+  .caption { padding:6px 10px; background:var(--bar); color:var(--dim);
+             border-bottom:1px solid var(--line); font-size:12px; border-radius:6px 6px 0 0; }
+  .bar { padding:8px 10px 12px; display:flex; flex-direction:column; gap:6px; }
+  .row { display:flex; align-items:center; gap:8px; }
+  .group { display:flex; align-items:center; gap:2px; position:relative; }
+  .field { height:22px; box-sizing:border-box; border:1px solid var(--line);
+           background:var(--field); border-radius:2px; padding:0 6px;
+           font:12px/20px "SF Mono", Menlo, Consolas, monospace; color:var(--text);
+           white-space:nowrap; overflow:hidden; }
+  .field.hint { color:var(--faint); }
+  .field.focus { border-color:var(--blue); }
+  .caret { display:inline-block; width:1px; height:13px; background:var(--text); vertical-align:-2px; }
+  .btn { height:22px; min-width:28px; box-sizing:border-box; border:1px solid var(--line);
+         border-radius:2px; background:var(--bar); color:var(--dim);
+         font:11px/20px -apple-system, "Segoe UI", sans-serif; text-align:center; padding:0 4px; }
+  .btn.on { background:var(--on); color:var(--text); }
+  .levels { display:flex; gap:2px; }
+  .list { position:absolute; top:24px; left:0; z-index:2; box-sizing:border-box;
+          min-width:240px; max-width:480px;
+          background:var(--panel); border:1px solid var(--line); border-radius:2px;
+          box-shadow:0 4px 12px rgba(0,0,0,.35); padding:2px 0;
+          font:12px/22px "SF Mono", Menlo, Consolas, monospace; }
+  .list .item { display:flex; align-items:center; gap:8px; padding:0 8px; }
+  .list .item .t { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .list .item.sel { background:var(--selected); }
+  .list b { color:var(--blue); font-weight:700; }
+  .chip { flex:none; font:11px/16px -apple-system, "Segoe UI", sans-serif; color:var(--dim);
+          background:var(--chip); border-radius:2px; padding:0 6px; }
+  .list .empty { padding:0 8px; color:var(--dim); font:12px/22px -apple-system, "Segoe UI", sans-serif; }
+  .spacer { height:190px; }
+  .spacer.short { height:40px; }
+  .note { max-width:1100px; color:#a1a1a1; }
+  .note li { margin:4px 0; }
+  code { color:#dbdbdb; }
+</style>
+</head>
+<body>
+<h1>Recent values under a quick field and the search field</h1>
+<p class="lead">The drop-down is open while the field has the keyboard. It shows the recent values that have the
+characters of the query in order, with the matched characters marked, as the Quick Open of VSCode does. A value
+that misses one or two characters of the query shows with the chip "Did you mean". The drop-down is wider than a
+narrow field: from 240 px to 480 px.</p>
+
+<h2>1. The user types <code>actmgr</code> in the Tag field</h2>
+<div class="frame dark">
+  <div class="caption">Dark mode — the Tag field has the keyboard. The user pressed Down one time</div>
+  <div class="bar">
+    <div class="row">
+      <div class="group"><div class="field hint" style="width:72px">PID</div><div class="btn">Aa</div></div>
+      <div class="group"><div class="field hint" style="width:72px">TID</div><div class="btn">Aa</div></div>
+      <div class="group">
+        <div class="field focus" style="width:160px">actmgr<span class="caret"></span></div><div class="btn">Aa</div>
+        <div class="list" style="width:360px">
+          <div class="item sel"><span class="t"><b>A</b><b>c</b><b>t</b>ivity<b>M</b>ana<b>g</b>e<b>r</b></span></div>
+          <div class="item"><span class="t"><b>A</b><b>c</b><b>t</b>ivity<b>M</b>ana<b>g</b>e<b>r</b>Service|WindowManager</span></div>
+          <div class="item"><span class="t"><b>A</b><b>c</b><b>t</b>ivity<b>M</b>ana<b>g</b>e</span><span class="chip">Did you mean</span></div>
+        </div>
+      </div>
+      <div class="group" style="flex:1"><div class="field hint" style="flex:1">Message</div><div class="btn">Aa</div></div>
+      <div class="levels"><div class="btn">V</div><div class="btn">D</div><div class="btn">I</div><div class="btn on">W</div><div class="btn on">E</div><div class="btn on">F</div><div class="btn">S</div></div>
+    </div>
+    <div class="row">
+      <div class="group" style="flex:1"><div class="field hint" style="flex:1">Search the whole line, Enter searches</div><div class="btn">Aa</div><div class="btn">Re</div></div>
+    </div>
+    <div class="spacer"></div>
+  </div>
+</div>
+
+<h2>2. The PID field gets the keyboard, and its recent list is empty</h2>
+<div class="frame dark">
+  <div class="caption">Dark mode — a short drop-down, so that the user knows that Enter or a click outside closes it</div>
+  <div class="bar">
+    <div class="row">
+      <div class="group">
+        <div class="field focus" style="width:72px">1277<span class="caret"></span></div><div class="btn">Aa</div>
+        <div class="list" style="width:300px">
+          <div class="empty">Enter or click outside to keep this value</div>
+        </div>
+      </div>
+      <div class="group"><div class="field hint" style="width:72px">TID</div><div class="btn">Aa</div></div>
+      <div class="group"><div class="field" style="width:160px">ActivityManager</div><div class="btn">Aa</div></div>
+      <div class="group" style="flex:1"><div class="field hint" style="flex:1">Message</div><div class="btn">Aa</div></div>
+      <div class="levels"><div class="btn">V</div><div class="btn">D</div><div class="btn">I</div><div class="btn">W</div><div class="btn">E</div><div class="btn">F</div><div class="btn">S</div></div>
+    </div>
+    <div class="row">
+      <div class="group" style="flex:1"><div class="field hint" style="flex:1">Search the whole line, Enter searches</div><div class="btn">Aa</div><div class="btn">Re</div></div>
+    </div>
+    <div class="spacer short"></div>
+  </div>
+</div>
+
+<h2>3. The search field gets the keyboard, with no text</h2>
+<div class="frame light">
+  <div class="caption">Light mode — all recent patterns, newest first, with no marks</div>
+  <div class="bar">
+    <div class="row">
+      <div class="group"><div class="field hint" style="width:72px">PID</div><div class="btn">Aa</div></div>
+      <div class="group"><div class="field hint" style="width:72px">TID</div><div class="btn">Aa</div></div>
+      <div class="group"><div class="field" style="width:160px">ActivityManager</div><div class="btn">Aa</div></div>
+      <div class="group" style="flex:1"><div class="field hint" style="flex:1">Message</div><div class="btn">Aa</div></div>
+      <div class="levels"><div class="btn">V</div><div class="btn">D</div><div class="btn">I</div><div class="btn">W</div><div class="btn">E</div><div class="btn">F</div><div class="btn">S</div></div>
+    </div>
+    <div class="row">
+      <div class="group" style="flex:1">
+        <div class="field focus" style="flex:1"><span class="caret"></span></div><div class="btn">Aa</div><div class="btn on">Re</div>
+        <div class="list" style="width:480px">
+          <div class="item"><span class="t">ANR in</span></div>
+          <div class="item"><span class="t">Fatal signal \d+</span></div>
+          <div class="item"><span class="t">timeout after \d+ ms</span></div>
+          <div class="item"><span class="t">am_crash</span></div>
+          <div class="item"><span class="t">FATAL EXCEPTION: main — java.lang.IllegalStateException: Fragment not attached to a context, at androidx.fragment.app.Fragment.requireContext(Fragment.java:900)</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+  </div>
+</div>
+
+<ul class="note">
+  <li>Width: the widest row, from 240 px to 480 px, and never narrower than the field. A long value ends in "…".
+      Frame 3 shows the cap of 480 px under a wide field: the drop-down starts at the left edge of the field.</li>
+  <li>Order in frame 1: the rows with all of <code>actmgr</code> in order come first, by spread: 9 and 9, the newer
+      first. A value with the query in one piece would have spread 0 and come before them. The row that misses one
+      character comes last, with the chip.</li>
+  <li>The recent list also holds <code>android.content.pm.PackageManager</code>. It has <code>actmgr</code> in order,
+      but with spread 27. The limit for a query of 6 characters is 18, so it does not show.</li>
+  <li>No row is selected when the drop-down opens. Down and Up move the selection. Enter picks the selected row.
+      With no selection, Enter keeps the typed text and closes the drop-down.</li>
+  <li>A click on a row picks it. A press on the drop-down does not take the keyboard from the field, so only
+      the picked value goes into the recent list.</li>
+  <li>The quick field adds its value to its recent list when the user leaves it: Enter, Tab, a click outside, or a pick.
+      The search adds its pattern when Enter starts a search that the engine takes.</li>
+  <li>A pick of <code>Fatal signal \d+</code> keeps the <b>Re</b> and <b>Aa</b> buttons as they are, and starts the search.</li>
+  <li>In VSCode, the page draws the same drop-down in HTML, from the suggestions in the state.</li>
+</ul>
+</body>
+</html>
