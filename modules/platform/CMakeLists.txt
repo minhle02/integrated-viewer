@@ -65,6 +65,7 @@ if(EMSCRIPTEN)
     src/web/BrowserKvBackend.cpp
     src/web/BrowserRemote.cpp
     src/web/BrowserTransport.cpp
+    src/web/BrowserVideo.cpp
     src/web/OpfsCacheStore.cpp
     src/web/OpfsTempFileStore.cpp
     src/web/PickedFiles.cpp
@@ -77,4 +78,5 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserKv.js)
   iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
   iv_add_js_library(iv_platform src/web/BrowserRemote.js)
+  iv_add_js_library(iv_platform src/web/BrowserVideo.js)
 endif()

@@ -7,11 +7,9 @@
 #   IV_SCRCPY_SERVER_NAME   its name, as the program looks for it
 #   iv_copy_scrcpy_server(target)
 #
+# The web viewer preloads the file into its page: it does not copy it.
+#
 # scrcpy is Apache-2.0: assets/licenses/Scrcpy-Apache-2.0.txt.
-
-if(EMSCRIPTEN)
-  return()
-endif()
 
 set(IV_SCRCPY_SERVER_NAME scrcpy-server-v4.1)
 set(IV_SCRCPY_SERVER_FILE

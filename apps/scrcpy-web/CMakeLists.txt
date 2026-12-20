@@ -1,0 +1,38 @@
+# The scrcpy viewer for a browser: shows and controls an Android device that
+# the page's host offers. The browser decodes the video.
+add_executable(iv_scrcpy_web Main.cpp WebScreen.cpp)
+target_link_libraries(iv_scrcpy_web PRIVATE
+  iv_apps_common
+  iv_device
+  iv_imgui
+  iv_platform
+  iv_scrcpy_mirror
+  iv_scrcpy_ui
+  iv_ui_window
+  iv_warnings)
+# Where the server file is in the page's file system, and what Main opens.
+set(IV_SCRCPY_WEB_SERVER_PATH "/assets/${IV_SCRCPY_SERVER_NAME}")
+target_compile_definitions(iv_scrcpy_web PRIVATE
+  IV_SCRCPY_SERVER_PATH="${IV_SCRCPY_WEB_SERVER_PATH}")
+target_link_options(iv_scrcpy_web PRIVATE
+  # Started before main(): 4 threads for the mirror, 1 to watch the devices,
+  # and room to spare.
+  -sPTHREAD_POOL_SIZE=8
+  -sENVIRONMENT=web,worker
+  # The fonts, where BundledFonts looks for them, and the server file, where
+  # Main looks for it.
+  "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/fonts@/assets/fonts\""
+  "SHELL:--preload-file \"${IV_SCRCPY_SERVER_FILE}@${IV_SCRCPY_WEB_SERVER_PATH}\"")
+file(GLOB IV_SCRCPY_WEB_FONTS CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/assets/fonts/*")
+set_property(TARGET iv_scrcpy_web APPEND PROPERTY LINK_DEPENDS
+  ${IV_SCRCPY_WEB_FONTS} ${IV_SCRCPY_SERVER_FILE})
+
+# Beside the logcat viewer, in the same folder of the same component.
+install(FILES
+  scrcpy.html
+  $<TARGET_FILE:iv_scrcpy_web>
+  $<TARGET_FILE_DIR:iv_scrcpy_web>/iv_scrcpy_web.wasm
+  $<TARGET_FILE_DIR:iv_scrcpy_web>/iv_scrcpy_web.data
+  DESTINATION .
+  COMPONENT web)

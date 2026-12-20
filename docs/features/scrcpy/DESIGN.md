@@ -335,6 +335,81 @@ Display 11529215048539804811 (Virtual display): displayName="scrcpy"
 - It drops an HWC display with no logical display.
 - The list is sorted by HWC id. The app picks HWC display 0 when the device is chosen, or the first in the list.
 
+### 2.7 The web viewer
+
+This subsection gives the parts that only the web viewer has. The app, the view, the mirror service and the protocol are the same as on desktop.
+
+**The page.** `apps/scrcpy-web` builds `iv_scrcpy_web.js`, `.wasm` and `.data`. Its page is `scrcpy.html`. The `web` install component puts all of them in `dist/web`, beside the logcat viewer. The two pages share `host.js`, `CoiServiceWorker.js` and `CanvasScaleFix.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/scrcpy.html`.
+
+| Question | Answer | Why |
+|---|---|---|
+| Where is the page? | `dist/web/scrcpy.html`, beside `index.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. A later integrator page can show both. |
+| How does the app reach devices? | `BrowserTransport`, `AdbDeviceService` and `AdbDeviceLink` with no launcher | The same as the logcat web viewer. `AdbDeviceLink` already has a constructor with no launcher. |
+| Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
+| What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/scrcpy-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the view shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to `MirrorView`. |
+| What if the browser has no `VideoDecoder`? | The sink is null. Start ends with the error "the video decoder is missing", as desktop does with no OpenH264 | One path for a missing decoder. |
+| What covers what? | The video canvas is over the ImGui canvas. `WebScreen` hides it while an ImGui pop-up is open, and after the mirror ends | A pop-up (such as the display menu) and the end banner are drawn by ImGui, so they would be under the video. Desktop keeps the last picture in grey; the web shows the empty area with the banner. |
+| How many threads? | `PTHREAD_POOL_SIZE=8` | 4 for the mirror and 1 to watch devices, with room to spare. |
+
+**BrowserVideo.** It is in `iv_platform`, for the web only, with `BrowserVideo.js` as its JavaScript library.
+
+```cpp
+namespace iv::platform {
+
+// Decodes with the browser's VideoDecoder and draws on a canvas over the page.
+// Web only.
+class BrowserVideo final : public ports::VideoSink {
+ public:
+  // Whether the browser has VideoDecoder.
+  static bool isOffered();
+
+  // Called on the mirror thread. Copies the packet, and gives the copy to the
+  // main thread without a wait. Returns the error of an earlier packet, if
+  // the browser could not decode it.
+  std::expected<void, base::Error> push(ports::VideoPacket i_packet) override;
+  void reset() override;  // on the mirror thread too, without a wait
+
+  // Puts the canvas at a rectangle in ImGui units. i_display is
+  // the size of ImGui's display, which the page's canvas fills.
+  void place(float i_x, float i_y, float i_width, float i_height,
+             float i_displayWidth, float i_displayHeight);
+  void hide();  // main thread
+
+  // Called by BrowserVideo.js, on the main thread, when the decoder fails.
+  void fail(const std::string& i_message);
+
+ private:
+  emscripten::ProxyingQueue m_queue;
+  std::mutex m_mutex;
+  std::optional<base::Error> m_error;  // set by the main thread
+};
+
+}  // namespace iv::platform
+```
+
+What `BrowserVideo.js` does:
+
+- **First use:** it makes `<canvas id="iv-video">` with `position: fixed`, `pointer-events: none`, hidden, and puts it after the ImGui canvas. Mouse and keys still go to ImGui.
+- **A packet:**
+  - Before the first key packet, and after `reset`, it drops a packet that is not a key packet.
+  - On a key packet, it makes the decoder if there is none, or configures it again if the packet's codec string is not the configured one. It configures with `{codec, optimizeForLatency: true}` and no `description`, so the decoder reads Annex B, with the SPS and PPS in the packet.
+  - It gives an `EncodedVideoChunk` with `type` key or delta, `timestamp` the PTS in microseconds, and the bytes.
+- **A picture (`output`):** it sets the canvas's width and height to the picture's `displayWidth` and `displayHeight` when they change, draws the picture with `drawImage`, and closes it.
+- **An error:** the decoder's `error` callback, or a failed `configure`, calls the exported `ivBrowserVideoFailed(owner, message)`, where `owner` is the `BrowserVideo` that pushed the last packet. `BrowserVideo` keeps it, and the next `push` returns it. So the mirror ends with the message.
+- **reset:** it closes the decoder. The next key packet makes a new one. The error of the old video goes too, on the main thread, after the decoder: so an old error cannot end the new mirror. The destructor of `BrowserVideo` waits for the main thread to run the work that it holds, and lets the decoder go.
+- **place:** it scales the rectangle from ImGui units to the ImGui canvas's `getBoundingClientRect()`, sets `left`, `top`, `width` and `height` in CSS pixels, and shows the canvas. The canvas keeps the video's pixels; the browser scales them.
+
+The copy out of WebAssembly is the only copy. `push` never waits for the main thread, so a busy page cannot stall the mirror. The decoder needs each packet, so none is dropped after the first key packet.
+
+**WebScreen.** It is in `apps/scrcpy-web`.
+
+| Call | Does |
+|---|---|
+| `draw(rect, dimmed)` | Hides the canvas if `dimmed`, or if `ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)`. Else calls `place` with the rectangle and ImGui's display size, only when one of them changes or the canvas was hidden. |
+| `hide()` | Calls `BrowserVideo::hide` once. |
+
+**Keys.** The keys and text go through SDL and ImGui, as on desktop: the fix in `MirrorView` that turns text input on applies to the web too. The browser keeps some keys for itself, such as Cmd+W and Cmd+R. Those do not reach the device.
+
 ## 3. Low-level design
 
 This section gives the modules, their interfaces and their rules.
@@ -354,7 +429,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
 | `iv_scrcpy_ui` | `MirrorView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/scrcpy-desktop` | `Main`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
-| `apps/scrcpy-web` | `Main`, `WebScreen`, `index.html` | the same, with `BrowserTransport` and `BrowserVideo` |
+| `apps/scrcpy-web` | `Main`, `WebScreen`, `scrcpy.html` | the same, with `BrowserTransport` and `BrowserVideo` |
 
 ```mermaid
 flowchart TB
@@ -854,7 +929,7 @@ int main() {
 }
 ```
 
-The web wiring is the same, with `BrowserTransport`, no launcher, `BrowserVideo` as the sink, and `WebScreen` as the screen.
+The web wiring is the same, with `BrowserTransport`, no launcher, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/web` does. Section 2.7 gives the details.
 
 ## 5. Tests
 
@@ -868,5 +943,6 @@ This section lists how each part is tested.
 | `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag |
 | `MirrorView` | Drawn in a hidden window for each phase, as for logcat |
 | `OpenH264Sink` | A recorded H.264 stream from the test device, decoded to a known size |
-| Web | By hand, in a browser, with a device on the host |
+| `BrowserVideo` | Under Node, with a fake `VideoDecoder` and a fake `document` on `globalThis`, as `FakeAdbHost.js` fakes the host: delta packets before the first key packet are dropped, a key packet configures the decoder with its codec, a new codec configures again, `reset` closes the decoder, a decoder error comes back from the next `push` |
+| Web | By hand, in a browser, with a device on the host. The checks go in [development.md](../../development.md) |
 | A real device | By hand. The checks go in [development.md](../../development.md) |

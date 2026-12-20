@@ -106,6 +106,7 @@ if(EMSCRIPTEN)
     platform/web/BrowserKvBackendTest.cpp
     platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserTransportTest.cpp
+    platform/web/BrowserVideoTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
@@ -113,6 +114,7 @@ if(EMSCRIPTEN)
   iv_add_test_js_library(iv_platform_tests FakeLocalStorage.js)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
   iv_add_test_js_library(iv_platform_tests FakeRemote.js)
+  iv_add_test_js_library(iv_platform_tests FakeVideo.js)
 endif()
 
 iv_add_test(iv_logcat_core_tests

@@ -1,0 +1,203 @@
+#include <emscripten/emscripten.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "BundledFonts.h"
+#include "WebScreen.h"
+#include "iv/base/Error.h"
+#include "iv/base/Log.h"
+#include "iv/device/AdbDeviceLink.h"
+#include "iv/device/AdbDeviceService.h"
+#include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserTransport.h"
+#include "iv/platform/BrowserVideo.h"
+#include "iv/platform/MappedFile.h"
+#include "iv/ports/DeviceService.h"
+#include "iv/scrcpy/app/MirrorEffects.h"
+#include "iv/scrcpy/app/MirrorSource.h"
+#include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorService.h"
+#include "iv/scrcpy/ui/MirrorView.h"
+#include "iv/ui/Fonts.h"
+#include "iv/ui/Theme.h"
+#include "iv/ui/Window.h"
+
+namespace iv::scrcpy {
+namespace {
+
+// fputs is used because it cannot throw. The page shows what is printed.
+void report(const char* const i_message) {
+  try {
+    IV_LOG_FATAL("{}", i_message);
+  } catch (...) {
+    // Logging might throw. fputs is the path that cannot.
+  }
+  std::fputs("iv_scrcpy_web: ", stderr);
+  std::fputs(i_message, stderr);
+  std::fputs("\n", stderr);
+}
+
+// The devices of a page that has no window.ivAdbHost: there are none, and the
+// view says why.
+class NoDevices final : public ports::DeviceService {
+ public:
+  void watch(ports::DeviceListener& i_listener) override {
+    i_listener.devicesChanged(
+        {{},
+         base::Error{base::ERROR_CODE_IO,
+                     "This page has no devices: it has no window.ivAdbHost."}});
+  }
+  void unwatch(ports::DeviceListener& /*i_listener*/) override {}
+  void retry() override {}
+  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
+      const std::string& /*i_serial*/) override {
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_IO, "this page has no devices"});
+  }
+};
+
+// The scrcpy server file, whole. Empty if it is missing: a start then fails
+// at the device, with its own words.
+std::vector<std::byte> readServer() {
+  const auto file = platform::MappedFile::open(IV_SCRCPY_SERVER_PATH);
+  if (!file) {
+    IV_LOG_ERROR("the scrcpy server file is missing: {}", file.error().message);
+    return {};
+  }
+  const auto bytes = (*file)->bytes();
+  return {bytes.begin(), bytes.end()};
+}
+
+using Runtime = mvu::Runtime<MirrorUpdate>;
+
+// The page is the app, which is never destroyed. The members are in the order
+// that they are made, and go in the reverse of it.
+class WebApp {
+ public:
+  static std::expected<std::unique_ptr<WebApp>, base::Error> create() {
+    auto fontFiles = apps::BundledFonts::open();
+    if (!fontFiles) {
+      return std::unexpected(fontFiles.error());
+    }
+    ui::WindowSettings settings;
+    settings.title = "Scrcpy";
+    settings.fillPage = true;
+    auto window = ui::Window::create(settings);
+    if (!window) {
+      return std::unexpected(window.error());
+    }
+    const auto fonts = ui::Fonts::load(apps::BundledFonts::data(*fontFiles));
+    if (!fonts) {
+      return std::unexpected(fonts.error());
+    }
+    // Not make_unique, since the constructor is private.
+    return std::unique_ptr<WebApp>(
+        new WebApp(std::move(*fontFiles), std::move(*window), *fonts));
+  }
+
+  void tick() {
+    const auto draw = [this] {
+      m_runtime.step();
+      m_look.mode = m_window->systemPrefersDark() ? ui::THEME_MODE_DARK
+                                                  : ui::THEME_MODE_LIGHT;
+      ui::Theme::apply(m_look.mode);
+      m_view.draw(m_runtime.state(), m_look, m_runtime.dispatcher());
+    };
+    m_window->frame(draw);  // never false: a page is not closed from within
+  }
+
+ private:
+  WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
+         const ui::FontSet i_fonts)
+      : m_fontFiles(std::move(i_fontFiles)),
+        m_window(std::move(i_window)),
+        m_transport(platform::BrowserTimes{}),
+        m_devices(makeDevices()),
+        m_link(m_transport, device::AdbTimes{}),
+        // index.html has loaded the page's host.js, if it has one, before this.
+        // A browser with no decoder gets no sink: a start then fails.
+        m_video(platform::BrowserVideo::isOffered()
+                    ? std::make_unique<platform::BrowserVideo>()
+                    : nullptr),
+        m_mirror(m_link, m_video.get(), readServer(), m_window->waker()),
+        m_effects(m_mirror, *m_devices),
+        m_source(m_mirror, *m_devices, m_window->waker()),
+        m_runtime(MirrorState{}, m_effects, {m_source}, m_window->waker()),
+        m_screen(m_video.get()),
+        m_view(m_screen) {
+    m_look.fonts = i_fonts;
+    if (m_video == nullptr) {
+      IV_LOG_ERROR("this browser has no VideoDecoder");
+    }
+  }
+
+  std::unique_ptr<ports::DeviceService> makeDevices() {
+    if (platform::BrowserTransport::isOffered()) {
+      return std::make_unique<device::AdbDeviceService>(m_transport,
+                                                        device::AdbTimes{});
+    }
+    return std::make_unique<NoDevices>();
+  }
+
+  apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
+  std::unique_ptr<ui::Window> m_window;
+  platform::BrowserTransport m_transport;
+  std::unique_ptr<ports::DeviceService> m_devices;
+  device::AdbDeviceLink m_link;
+  std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
+  MirrorService m_mirror;
+  MirrorEffects m_effects;
+  MirrorSource m_source;
+  Runtime m_runtime;
+  WebScreen m_screen;
+  MirrorView m_view;
+  ui::Look m_look;
+};
+
+void tick(void* const o_app) {
+  // Nothing may escape into the browser's loop.
+  try {
+    static_cast<WebApp*>(o_app)->tick();
+  } catch (const std::exception& error) {
+    report(error.what());
+  } catch (...) {
+    report("unknown error");
+  }
+}
+
+int32_t run() {
+  auto app = WebApp::create();
+  if (!app) {
+    report(app.error().message.c_str());
+    return EXIT_FAILURE;
+  }
+  // 0 is one call per animation frame. false lets main() return, and the app,
+  // given up here, lives as long as the page.
+  emscripten_set_main_loop_arg(tick, app->release(), 0, false);
+  return EXIT_SUCCESS;
+}
+
+}  // namespace
+}  // namespace iv::scrcpy
+
+// `int` appears only because the language requires it for main().
+int main() {
+  // Nothing may escape main().
+  try {
+    return iv::scrcpy::run();
+  } catch (const std::exception& error) {
+    iv::scrcpy::report(error.what());
+  } catch (...) {
+    iv::scrcpy::report("unknown error");
+  }
+  return EXIT_FAILURE;
+}

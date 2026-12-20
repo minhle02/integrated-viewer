@@ -123,12 +123,18 @@ npm run typecheck
 - `iv_web.js`
 - `iv_web.wasm`
 - `iv_web.data`
+- `scrcpy.html`
+- `iv_scrcpy_web.js`
+- `iv_scrcpy_web.wasm`
+- `iv_scrcpy_web.data`
 - `CanvasScaleFix.js`
 - `CoiServiceWorker.js`
 - `host.js`
 - `licenses/`
 
 Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
+
+**Scrcpy page:** the same build makes the web scrcpy viewer. After `npm run build` and `npm run serve`, open `https://localhost:8443/scrcpy.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. The browser needs `VideoDecoder`, which Chrome and Edge have on `localhost` and on HTTPS pages. The browser decodes the video, so there is no OpenH264 file.
 
 **Tests:** `ctest --preset web-release` runs the C++ tests under Node. Run them through `ctest`. Do not run them as one Node run, because the tests share one fake OPFS in each process.
 
@@ -502,6 +508,33 @@ To list the captures, run this in the console:
 const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp-live-run');
 for await (const [name, file] of folder.entries()) console.log(name, (await file.getFile()).size);
 ```
+
+### Scrcpy web viewer
+
+This section lists the checks for the scrcpy viewer in a browser. Under Node, a fake `VideoDecoder` and a fake `document` test `BrowserVideo`. These checks need a real browser. Use Chrome or Edge. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/scrcpy.html`. Keep the browser console open. If a check fails, send what the console shows.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Open the page | It loads at once. The chooser lists the device. The area says **No mirror** | |
+| 2 | Choose the device, then press **Start** | The three steps show. Then the device screen appears, with its own shape. The status line says **Mirroring** with the model, the size and **H.264** | |
+| 3 | Resize the browser window, and zoom the page to 125% and 80% | The picture keeps its shape, stays inside the area, and follows the area. It does not lag behind or leave a gap | |
+| 4 | Click an icon on the device, drag a list, and hold on an item | The device taps, scrolls, and shows the long-press menu | |
+| 5 | Press on the picture and drag out of it, past each edge, then release | The touch goes on at the edge, and ends on release. The device does not stay pressed | |
+| 6 | Scroll the wheel and the trackpad over the picture | The device scrolls in the same direction | |
+| 7 | Click the picture, then type text, Backspace, Enter and the arrow keys into a field on the device | The field receives them. A focus ring shows around the picture | |
+| 8 | Type Korean text with an input method | The device receives the characters | |
+| 9 | Press Cmd+W (Ctrl+W) and Cmd+R (Ctrl+R) with the picture in focus | The browser keeps these keys. The device does not receive them | |
+| 10 | Rotate the device from portrait to landscape, then back | The picture changes shape at once and fills the area. No black bar shows inside the picture. The touch lands on the right place | |
+| 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. When it closes, the picture is back at once | |
+| 12 | Open and close the list of devices while a mirror runs | The same as 11 | |
+| 13 | Press **Stop** | The mirror ends. The picture goes. The area shows the banner **The mirror stopped.** | |
+| 14 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
+| 15 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The picture goes | |
+| 16 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The area says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
+| 17 | Open the page in a browser with no `VideoDecoder` | Press **Start**: the mirror ends at once with **the video decoder is missing** | |
+| 18 | With a mirror running, open the console and run `document.getElementById('iv-video').style.display` | `block` while the picture shows, and `none` while a list is open or after **Stop** | |
+| 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once with **test** in the banner. Reload the page to undo it | |
+| 20 | Leave a mirror running 10 minutes on a screen that changes | The picture stays smooth. The tab's memory, in the browser's task manager, does not grow | |
 
 ### VSCode
 
