@@ -4,6 +4,7 @@ iv_add_module(iv_device
     src/AdbDeviceLink.cpp
     src/AdbDeviceService.cpp
     src/Shake.cpp
+    src/ShellStream.cpp
     src/StreamChannel.cpp
   DEPS iv_adb iv_ports)
 # Its private headers, for the sources in its folder.

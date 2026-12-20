@@ -127,6 +127,10 @@ npm run typecheck
 - `iv_scrcpy_web.js`
 - `iv_scrcpy_web.wasm`
 - `iv_scrcpy_web.data`
+- `terminal.html`
+- `iv_terminal_web.js`
+- `iv_terminal_web.wasm`
+- `iv_terminal_web.data`
 - `CanvasScaleFix.js`
 - `CoiServiceWorker.js`
 - `host.js`
@@ -135,6 +139,8 @@ npm run typecheck
 Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
 
 **Scrcpy page:** the same build makes the web scrcpy viewer. After `npm run build` and `npm run serve`, open `https://localhost:8443/scrcpy.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. The browser needs `VideoDecoder`, which Chrome and Edge have on `localhost` and on HTTPS pages. The browser decodes the video, so there is no OpenH264 file.
+
+**Terminal page:** the same build makes the web terminal. After `npm run build` and `npm run serve`, open `https://localhost:8443/terminal.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. It keeps the quick commands in the `localStorage` of the page.
 
 **Tests:** `ctest --preset web-release` runs the C++ tests under Node. Run them through `ctest`. Do not run them as one Node run, because the tests share one fake OPFS in each process.
 
@@ -535,6 +541,73 @@ This section lists the checks for the scrcpy viewer in a browser. Under Node, a 
 | 18 | With a mirror running, open the console and run `document.getElementById('iv-video').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video').style.clipPath` starts with `path(` | |
 | 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once with **test** in the banner. Reload the page to undo it | |
 | 20 | Leave a mirror running 10 minutes on a screen that changes | The picture stays smooth. The tab's memory, in the browser's task manager, does not grow | |
+
+### Terminal
+
+The automatic tests cover the shell protocol, the emulator, the app's rules, the quick commands and the view in each state. They do not cover a real device. These checks need a device with USB debugging on, and the desktop app of the terminal. Use a release build. Do not run Root or Unroot on a device that you cannot restart.
+
+```sh
+cmake --preset macos-release && cmake --build --preset macos-release
+build/macos-release/apps/terminal-desktop/iv_terminal_desktop
+build/macos-release/apps/terminal-desktop/iv_terminal_desktop --screenshot out.png --screenshot-type "ls /system"   # starts the first ready device, types the line, saves the window, stops
+build/macos-release/apps/terminal-desktop/iv_terminal_desktop --screenshot out.png --screenshot-idle                # saves the window before a shell starts
+```
+
+| Option | Does |
+|---|---|
+| `--adb PATH` | uses this `adb`, as the other apps do |
+| `--screenshot FILE.png` | chooses the first ready device, starts its shell, saves the window to a file in a hidden window, and stops |
+| `--screenshot-idle` | saves the window before a shell starts |
+| `--screenshot-type LINE` | types the line and Enter when the shell runs |
+| `--screenshot-wait SECONDS` | waits this long after the shell runs, before the save. The default is 1 second. |
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start the app with one device connected | The window appears at once. The chooser lists the device. The area says **No shell**. The quick bar says that there are no quick commands | |
+| 2 | Choose the device, then press **Start** | The prompt of the device shows in less than 2 seconds. The status line says **Shell on** the serial, **user shell**, the size and **xterm-256color** | |
+| 3 | Type `ls -l /` and press Enter | The listing shows, with colors where the device gives them | |
+| 4 | Type `top`, watch it, then press `q` | The screen shows the full-screen program, and the prompt comes back after `q`. The old text is still in the scrollback | |
+| 5 | Type `vi /sdcard/a.txt` if the device has `vi`. Type some text, then `:q!` | The editor works with the arrow keys and Escape. The prompt comes back | |
+| 6 | Run `logcat -d` and wait | The text scrolls. The window stays responsive: you can still move it and press **Stop** | |
+| 7 | Scroll the wheel up while text is on the screen, then type a letter | The view goes up in the scrollback. The typed letter takes it back to the bottom | |
+| 8 | Drag over some text, then press Cmd+C (Ctrl+Shift+C). Paste into another app | The text pastes without the spaces at the end of each line | |
+| 9 | Double-click a word, then triple-click a line | The word, then the line, is selected | |
+| 10 | Copy a line from another app, click the screen, and press Cmd+V (Ctrl+V or Ctrl+Shift+V) | The text goes to the shell. A multi-line text runs line by line | |
+| 11 | Run `sleep 100`, then press Ctrl+C | The command stops. On macOS, the Control key and C, not Cmd+C, stops it. Ctrl+C with a selection, off macOS, copies | |
+| 12 | Right-click the screen | The menu shows **Copy**, **Paste**, **Select all** and **Clear scrollback** | |
+| 13 | Resize the window, then run `stty size` | The answer is the size that the status line shows | |
+| 14 | Type Korean text with an input method | The shell receives the characters | |
+| 15 | Press the pencil. Add a group **Test** with a color. Add a command with the label `ls` and the command `ls /system`. Press **Done** | The tab shows in the quick bar with its color | |
+| 16 | Press the tab, then the command `ls` | The tab opens with the command. A click types `ls /system` and Enter. The screen has the focus and shows the bottom | |
+| 17 | Add a command of three lines, then press it | Each line runs, in order | |
+| 18 | Quit the app and start it again | The groups, the commands and the open tabs are there | |
+| 19 | Press **Stop** | The shell ends. The text stays. The status line says **No shell** | |
+| 20 | Type `exit` in a shell | The status line says **The shell ended (exit code 0)**. The text stays. **Start** works again | |
+| 21 | Pull the cable during a shell | The status line says that the connection ended. The text stays | |
+| 22 | Press **Root** on the car emulator or a `userdebug` device | The screen says **Restarting adbd as root** and the device's answer. After a few seconds a new shell starts below the old text, and the status line says **user root** | |
+| 23 | Press **Unroot** | The same, and the status line says **user shell** | |
+| 24 | Press **Root** on a device that cannot become root | The screen shows the device's answer as a note. The shell goes on | |
+| 25 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
+| 26 | Run `cat` of a file of 50 MB or more on the device, and watch memory in Activity Monitor | The screen stays responsive. Memory stays under 300 MB | |
+| 27 | Start and stop 20 times | No shell of the app stays on the device: check with `adb shell ps` | |
+
+### Terminal web
+
+This section lists the checks for the terminal in a browser. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/terminal.html`. Keep the browser console open. If a check fails, send what the console shows.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Open the page | It loads at once. The chooser lists the device. The area says **No shell** | |
+| 2 | Choose the device, then press **Start** | The prompt shows. The status line says **Shell on** the serial | |
+| 3 | Do checks 3 to 7, 9, 11, 13 and 14 of the desktop list | The same results. Use Ctrl and not Cmd | |
+| 4 | Press Cmd+W (Ctrl+W) and Cmd+R (Ctrl+R) with the screen in focus | The browser keeps these keys. The shell does not receive them | |
+| 5 | Select text, and press Ctrl+Shift+C | The text is on the clipboard | |
+| 6 | Press Ctrl+V with text on the clipboard | The text goes to the shell | |
+| 7 | Right-click the screen | The menu has **Copy**, **Select all** and **Clear scrollback**, and no **Paste** | |
+| 8 | Add a group and a command, then reload the page | They are there. They are in the `localStorage` of the page, under the key `iv:default:terminal.quick` | |
+| 9 | Press **Root**, then **Unroot** on the car emulator | As checks 22 and 23 of the desktop list | |
+| 10 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The area says that adb is not reachable, and that the page has no devices | |
+| 11 | Close the tab during a shell, then check `adb shell ps` | No shell of the page stays on the device | |
 
 ### Plugins on the desktop
 

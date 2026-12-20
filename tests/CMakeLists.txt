@@ -20,6 +20,7 @@ iv_add_test(iv_adb_tests
   SOURCES
     adb/DeviceListDecoderTest.cpp
     adb/HandshakeTest.cpp
+    adb/ShellPacketTest.cpp
     adb/SyncPushTest.cpp
   DEPS iv_adb)
 
@@ -345,6 +346,32 @@ target_include_directories(iv_logcat_app_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(IV_BUILD_UI)
+  iv_add_test(iv_terminal_core_tests
+    SOURCES
+      terminal/core/EmulatorTest.cpp
+      terminal/core/FeedTest.cpp
+      terminal/core/PaletteTest.cpp
+      terminal/core/QuickCommandsTest.cpp
+      terminal/core/ScrollbackTest.cpp
+      terminal/core/SelectionTest.cpp
+    DEPS iv_terminal_core)
+  target_include_directories(iv_terminal_core_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/terminal/core")
+
+  iv_add_test(iv_terminal_session_tests
+    SOURCES terminal/session/ShellServiceTest.cpp
+    DEPS iv_terminal_session)
+
+  iv_add_test(iv_terminal_app_tests
+    SOURCES
+      terminal/app/QuickSettingsTest.cpp
+      terminal/app/TerminalEffectsTest.cpp
+      terminal/app/TerminalUpdateTest.cpp
+    DEPS iv_terminal_app)
+  # The fake backend of the store's tests.
+  target_include_directories(iv_terminal_app_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
+
   iv_add_test(iv_plugin_core_tests
     SOURCES
       plugin/core/LayoutTest.cpp
@@ -382,6 +409,12 @@ if(IV_BUILD_UI)
       scrcpy/ui/MirrorViewTest.cpp
     DEPS iv_scrcpy_ui iv_scrcpy_app iv_platform iv_ui_kit iv_imgui)
   target_compile_definitions(iv_scrcpy_ui_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
+  iv_add_test(iv_terminal_ui_tests
+    SOURCES terminal/ui/TerminalViewTest.cpp
+    DEPS iv_terminal_ui iv_terminal_app iv_platform iv_ui_kit iv_imgui)
+  target_compile_definitions(iv_terminal_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_logcat_ui_tests

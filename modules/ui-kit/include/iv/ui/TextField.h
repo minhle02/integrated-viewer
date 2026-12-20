@@ -21,6 +21,9 @@ struct TextFieldSpec {
   float width = 0.0F;
   // In the log's font, as for a pattern.
   bool monospace = false;
+  // More than 0 makes a field of more than one line, this high. Enter then
+  // adds a line, and does not end the field.
+  float height = 0.0F;
   // Takes the keyboard in this frame, with its text selected, so that typing
   // replaces it. Set it for one frame, when the user asks to go to the field.
   bool focus = false;

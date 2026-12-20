@@ -201,6 +201,30 @@ if(IV_BUILD_UI)
   endif()
 endif()
 
+# The terminal emulator of the terminal app: libvterm 0.3.3, built from its
+# source as C. The archive has the generated tables already, so the build needs
+# no Perl. Its warnings are off: it is not our code.
+if(IV_BUILD_UI)
+  FetchContent_Declare(libvterm
+    URL https://www.leonerd.org.uk/code/libvterm/libvterm-0.3.3.tar.gz
+    URL_HASH SHA256=09156f43dd2128bd347cbeebe50d9a571d32c64e0cf18d211197946aff7226e0
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    SOURCE_SUBDIR iv-none  # fetched only: libvterm has no CMake file
+    EXCLUDE_FROM_ALL
+    SYSTEM)
+  FetchContent_MakeAvailable(libvterm)
+  file(GLOB IV_LIBVTERM_SOURCES CONFIGURE_DEPENDS ${libvterm_SOURCE_DIR}/src/*.c)
+  add_library(iv_libvterm STATIC ${IV_LIBVTERM_SOURCES})
+  set_target_properties(iv_libvterm PROPERTIES C_STANDARD 99 C_EXTENSIONS OFF)
+  target_include_directories(iv_libvterm SYSTEM PUBLIC ${libvterm_SOURCE_DIR}/include)
+  target_include_directories(iv_libvterm PRIVATE ${libvterm_SOURCE_DIR}/src)
+  if(MSVC)
+    target_compile_options(iv_libvterm PRIVATE /w)
+  else()
+    target_compile_options(iv_libvterm PRIVATE -w)
+  endif()
+endif()
+
 # The Python SDK, for a host's server: Python only, with the program iv_engine.
 # The interpreter is for its tests. Not in a cross build: the program there is
 # not one this machine runs.

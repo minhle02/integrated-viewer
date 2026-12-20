@@ -25,6 +25,24 @@ class ServiceName {
   // transport first.
   static std::string shell(const std::string_view i_command);
 
+  // The shell of protocol 2 on a pty, with no command: an interactive shell.
+  // i_term is the value of TERM. Ask for transport first.
+  static std::string shellPty(const std::string_view i_term);
+
+  // The features of one device, as a comma-separated list, such as
+  // "shell_v2,cmd". It needs no transport.
+  static std::string features(const std::string_view i_serial);
+
+  // Restarts the device's adb daemon as root, or as the shell user. Ask for
+  // transport first. The answer is a line of text.
+  static std::string root();
+  static std::string unroot();
+
+  // Answer OKAY at once, then a second OKAY when the device goes away, or is
+  // there. They need no transport.
+  static std::string waitForDisconnect(const std::string_view i_serial);
+  static std::string waitForDevice(const std::string_view i_serial);
+
   // A Unix socket in the abstract namespace of the device, as a stream. Ask for
   // transport first.
   static std::string localAbstract(const std::string_view i_name);

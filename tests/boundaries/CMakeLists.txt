@@ -81,3 +81,23 @@ if(TARGET iv_plugin_ui)
       DEPS iv_plugin_${module})
   endforeach()
 endif()
+
+# The terminal knows nothing of logcat or scrcpy, and they know nothing of it.
+if(TARGET iv_terminal_ui)
+  foreach(module app ui)
+    iv_add_compile_failure_test(terminal_${module}_cannot_include_logcat
+      "(AppState\\.h' file not found|Cannot open include file.*AppState\\.h|AppState\\.h: No such file)"
+      SOURCES ScrcpyIncludesLogcat.cpp
+      DEPS iv_terminal_${module})
+    iv_add_compile_failure_test(terminal_${module}_cannot_include_scrcpy
+      "(MirrorState\\.h' file not found|Cannot open include file.*MirrorState\\.h|MirrorState\\.h: No such file)"
+      SOURCES LogcatIncludesScrcpy.cpp
+      DEPS iv_terminal_${module})
+  endforeach()
+  foreach(module logcat_app scrcpy_app)
+    iv_add_compile_failure_test(${module}_cannot_include_terminal
+      "(TerminalState\\.h' file not found|Cannot open include file.*TerminalState\\.h|TerminalState\\.h: No such file)"
+      SOURCES IncludesTerminal.cpp
+      DEPS iv_${module})
+  endforeach()
+endif()

@@ -74,6 +74,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
 | [Scrcpy viewer](features/scrcpy/INTENT.md) | A separate app that shows the screen of a device and controls it: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 | [Plugins](features/plugins/INTENT.md) | Lua plugins that add controls next to the scrcpy picture, such as the AAOS rotary knob and steering wheel: ready components, drawing of their own, and keys, touches, text and shell commands to the device. Design only |
+| [Terminal](features/terminal/INTENT.md) | A separate app that gives the shell of a device on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
 
 ### Features on each target
 
@@ -124,10 +125,11 @@ The code style is in [STYLE.md](../STYLE.md). To build, test and package each ta
 
 ## Mockups
 
-This section links to the mockups of three screens.
+This section links to the mockups of these screens.
 
 | Screen | Mockup |
 |---|---|
 | The log table, with lines that do not parse | [ui-mockup/log-table](ui-mockup/log-table/index.html) |
 | Opening files, and checking their cache | [ui-mockup/open-files](ui-mockup/open-files/index.html) |
 | The log viewer in a VSCode tab | [ui-mockup/vscode-tab](ui-mockup/vscode-tab/index.html) |
+| The terminal, its quick bar, and the dialog of quick commands | [ui-mockup/terminal](ui-mockup/terminal/index.html) |
