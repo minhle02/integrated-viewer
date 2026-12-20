@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstddef>
@@ -277,7 +278,10 @@ TEST_CASE("Emulator: throughput on colored log lines") {
   std::cerr << "libvterm throughput: " << speed << " MB/s ("
             << static_cast<double>(fed) / (1024.0 * 1024.0) << " MB in "
             << took.count() << " s)\n";
-  CHECK(speed > 1.0);
+  // No limit on the speed: a sanitizer build is many times slower. Each line
+  // but the 39 still on the screen goes to the scrollback, up to its limit.
+  const size_t lines = fed / line.size();
+  CHECK(emulator.scrollbackSize() == std::min<size_t>(lines - 39U, 10000U));
 }
 
 TEST_CASE("Emulator: the cursor ends after a prompt that the device sent") {
