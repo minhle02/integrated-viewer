@@ -54,7 +54,7 @@ This section lists what the user can do.
 - It is the terminal without its device drop-down and without its status line. Everything else is the same: **Start** and **Stop**, **Root** and **Unroot**, the screen, the scrollback, copy and paste, and the quick commands with their dialog. See the [terminal intent](../terminal/INTENT.md).
 - The toolbar shows the user of the shell that runs, `as root` or `as shell`. The status line showed it before.
 - When the shell ends, the screen shows why, as today.
-- **Root** and **Unroot** restart the ADB daemon of the device. A mirror and a log stream of that device stop then, with an error. The terminal starts its shell again by itself, as today. The other two do not: the user presses **Start** again.
+- **Root** and **Unroot** restart the ADB daemon of the device. A mirror and a log stream of that device stop then, with an error. The terminal starts its shell again by itself, as today. The scrcpy widget starts again by itself when the device is back (see [section 1.6](#16-starting-by-itself)). The logcat widget does not: the user presses **Start** again.
 
 ### 1.5 The logcat widget
 
@@ -66,6 +66,18 @@ This section lists what the user can do.
 - The status line is the only one of the window. It shows the state of the stream, the number of lines, the number of rows shown, and what was just copied.
 - The logcat widget does not have: the search, the filter list and its panel, files, the explorer, bookmarks, the detail panel, saving, the pause button, the theme choice, and a new window for the stream.
 - The widget does not use the filter list that the logcat viewer keeps, and does not change it. It keeps the recent values of the quick filter in the same place as the logcat viewer, so the two share them.
+
+### 1.6 Starting by itself
+
+The scrcpy widget and the terminal widget start by themselves in two cases. The logcat widget never does: its log starts only when the user presses **Start**.
+
+- **At the start of the app.** Each of the two waits up to 30 seconds for the chosen device to be ready, then starts. The wait is for the device that the device bar shows. If the user chooses a device in these 30 seconds, the widgets start with it. After 30 seconds with no ready device, nothing starts, and the user presses **Start**.
+- **After the device went away.** If a mirror or a shell ends with an error because the device went away (unplugged, or the connection broke), the widget waits up to 30 seconds for the same device to be ready again, then starts. After 30 seconds, nothing starts.
+- **A stop by the user is final.** A widget does not start again by itself if the user stopped it with **Stop**, if the shell ended because the user typed `exit`, or if **Yes** in the change-device dialog stopped it. A stop by the user also ends a wait.
+- **Only for a device that went away.** A mirror or a shell that ends with an error while the device stays connected does not start again. It would end again at once. The error shows, and the user presses **Start**.
+- If the user starts a widget while it waits, the wait ends.
+- A fork window does not start anything by itself. The Logcat page is its purpose.
+- The widget shows no count-down. While it waits it looks as it does when idle.
 
 ## 2. Where it works
 
@@ -100,6 +112,8 @@ This section lists what the integrated view does not do. Each item can come late
 - Search, the filter list, files and bookmarks in the logcat widget.
 - A new window for the log stream.
 - More than one device at a time.
-- Starting the widgets again by themselves after a change of device, or after **Root** and **Unroot**.
+- Starting the widgets again by themselves after a change of device (the user presses **Start**).
+- A count-down or a note in the widget while it waits to start by itself.
+- Starting the logcat widget by itself.
 - Keeping the sizes of the widgets between runs.
 - A status line for the scrcpy widget and the terminal widget.

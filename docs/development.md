@@ -685,6 +685,15 @@ For the web page, set up the backend as for the [web viewer](#web), then open `h
 | 15 | Close and open the app | The quick commands of the shell, the recent values of the quick filter, and the filter list of the logcat are still there | |
 | 16 | Web page: do rows 3 to 9 | The same as the desktop app | |
 | 17 | Web page: resize the window and zoom the page to 125% and 80% | The picture stays inside the mirror area. It does not lag behind or leave a gap | |
+| 18 | Connect one device, then start the app | Within a few seconds the mirror shows the screen and the shell shows a prompt. The log does not start | |
+| 19 | Start the app with no device, then connect one within 30 seconds | The two widgets start by themselves when the device is ready | |
+| 20 | Start the app with no device, wait 35 seconds, then connect one | Nothing starts. **Start** works | |
+| 21 | With both running, unplug the device, then plug it in within 30 seconds | Both show their error. After the device is back, both start by themselves | |
+| 22 | With both running, unplug the device and plug it in after 35 seconds | Nothing starts | |
+| 23 | Press **Stop** in the mirror and in the shell, then unplug and plug in the device | Neither starts again | |
+| 24 | In the shell, type `exit`, then unplug and plug in the device | The shell does not start again. The mirror does if it ran | |
+| 25 | Press **Root** in the shell | The shell starts again by itself, as before. The mirror starts again by itself when the device is back | |
+| 26 | Start the app with two devices ready | No device is chosen, and nothing starts. After a pick in the first 30 seconds, both start | |
 
 #### Logcat page and fork
 

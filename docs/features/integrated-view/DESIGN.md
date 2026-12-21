@@ -53,7 +53,10 @@ This subsection lists the choices that the design makes, and why.
 | How does the chosen device reach the features? | The hand-over: after each step, each widget that is not active, has the device ready in its own list, and has another device gets `DeviceChosen`. | Each feature takes a device only when its own list has it, and not while it is active. The rule waits for both, and never sends a message that the feature drops. So it cannot loop. |
 | A new device while a widget is active? | A dialog asks. **Yes** stops the active widgets. The hand-over then gives the device to each one as it stops. | A feature cannot change its device while it is active. The user decides, as the reference web app does not ask. |
 | How does the device bar know that a widget is active? | The app tells it with `WidgetsChanged` after each step, when the set of active widgets changes. | The update of the device bar stays pure, with no link to the features. |
-| What do **Root** and **Unroot** do to the other widgets? | Nothing special. The mirror and the stream stop with an error, as they do when the device goes away. | Starting them again is a feature of its own, for later. |
+| What do **Root** and **Unroot** do to the other widgets? | Nothing special. The mirror and the stream stop with an error, as they do when the device goes away. The mirror then starts again by itself, as after any loss of the device (section 2.5). | The logcat widget never starts by itself. |
+| Who starts the scrcpy widget and the terminal widget by themselves? | `AutoStart`, in `apps/integrated-common`. It runs after the hand-over in each frame, with the time as a parameter. | It sees the links only, as the hand-over does, and a test can give it a clock. |
+| How does it tell a loss from a stop by the user? | `WidgetLink::lost`: the feature ended with an error that the user did not ask for. The scrcpy state is `MirrorStopped` with an error. The terminal state is `ShellEnded` with an error, not an exit code. | The two features already make this difference for their own banners and notes. |
+| Why wait for the device to go and come back? | After a loss, `AutoStart` starts only when the device was not ready, and is ready again. | A mirror that ends while the device stays connected would end again at once, and loop. |
 | Theme | The system's at the start. The device bar has a control for system, dark or light, kept in `IntegratedState::theme` and set by `ThemePicked`. It is not saved. | The scrcpy viewer and the terminal have no theme choice, and the logcat widget has none. One choice in the shell gives the same `look.mode` to all of them. `ShellView::modeOf` makes the mode from the choice and the system. |
 | The filter list of the logcat viewer | The integrated app clears it from the state that it reads, and sets `keepList` to false. | A list that the widget does not show must not hide lines. The widget never changes the list, so it never writes it. |
 | The sizes of the widgets | Kept in the view's memory, and not saved. | Saving them is a small feature of its own. |
@@ -177,7 +180,29 @@ sequenceDiagram
 
 These are the messages of the logcat viewer. The widget adds none.
 
-### 2.5 The web page
+### 2.5 Start by itself
+
+```mermaid
+stateDiagram-v2
+  [*] --> Waiting: app starts (30 s)
+  Active --> Waiting: lost, a device that went away (30 s)
+  Active --> Idle: stopped by the user, or exit
+  Waiting --> Active: the device is ready, and the widget has it
+  Waiting --> Idle: 30 s are over, or the user started the widget, or chose another device
+  Idle --> [*]
+```
+
+For each widget of the scrcpy and the terminal, `AutoStart` keeps one wait. In each frame, after the hand-over:
+
+1. If the link is active, the wait ends. The serial of the device is kept, in case this is the last frame of the session.
+2. If the link was active in the last frame and is not now, and `lost()` is true, a wait starts for that serial, with a deadline of 30 s. If `lost()` is false, nothing starts: the user stopped it.
+3. A wait that is over its deadline ends.
+4. After a loss, the wait first sees the device not ready. Then, when it is ready again, `AutoStart` sends `DevicePicked` if the device bar let go of it while no widget is active. Then the hand-over gives the device to the feature, and `start()` sends the feature its **Start** message.
+5. At the start of the app, the wait is for `chosen` of the device bar instead of a serial.
+
+The 30 seconds need no timer. A device that comes or goes wakes the frame loop, and the deadline is read then. The widget shows no note while it waits.
+
+### 2.6 The web page
 
 `integrated.html` is beside `index.html`, `scrcpy.html` and `terminal.html` in the web build. It loads the same `host.js`, the same service worker for cross-origin isolation, and `iv_integrated_web.js`. The program holds what the three pages hold:
 
@@ -245,6 +270,11 @@ classDiagram
     +hasReady(serial) bool
     +choose(serial)
     +stop()
+    +lost() bool
+    +start()
+  }
+  class AutoStart {
+    +run(state, links, dispatch, now)
   }
   class ScrcpyLink
   class TerminalLink
@@ -270,6 +300,7 @@ classDiagram
   class QuickFilterBar {
     +draw(input, look, memory, dispatch) optional~double~
   }
+  AutoStart ..> WidgetLink : start, lost
   WidgetLink <|.. ScrcpyLink
   WidgetLink <|.. TerminalLink
   WidgetLink <|.. LogcatLink
