@@ -472,5 +472,5 @@ This section gives the measured results.
 
 | Item | Target | Result |
 |---|---|---|
-| Size that toml++ adds to `iv_web.wasm`, after `gzip -9` | Less than 100 KB | 50 KB (1,174,704 to 1,224,895 bytes) |
-| Size that toml++ adds to `iv_web.wasm`, raw | | 138 KB (3,389,399 to 3,528,065 bytes) |
+| Size that toml++ adds to `iv_logcat_web.wasm`, after `gzip -9` | Less than 100 KB | 50 KB (1,174,704 to 1,224,895 bytes) |
+| Size that toml++ adds to `iv_logcat_web.wasm`, raw | | 138 KB (3,389,399 to 3,528,065 bytes) |

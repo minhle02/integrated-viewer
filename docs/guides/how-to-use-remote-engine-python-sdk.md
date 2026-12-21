@@ -11,7 +11,7 @@ This guide tells you how to serve logs to viewers from a Python server. The Pyth
 ```mermaid
 flowchart LR
     V["web viewer<br/>(browser)"] -- "your link, such as a WebSocket" --> H["your server<br/>(Python)"]
-    H -- "Engine.post, Engine.drain" --> E["iv_engine<br/>one for each viewer"]
+    H -- "Engine.post, Engine.drain" --> E["iv_logcat_host<br/>one for each viewer"]
     H -- "add, complete, fail" --> F["VirtualFileSystem"]
     F --> E
     E --> D[("logs and caches<br/>on disk")]
@@ -23,7 +23,7 @@ These are the words that this guide uses.
 |---|---|
 | **host** | Your server. It owns the logs, the network, sign-in and access. |
 | **viewer** | One user's app in the browser. It sends requests and gets events. |
-| **engine** | The part that reads, filters and searches the logs. It runs in the program `iv_engine`. |
+| **engine** | The part that reads, filters and searches the logs. It runs in the program `iv_logcat_host`. |
 | **name** | The name of a log, as the viewer knows it, for example `T123/first.log`. |
 | **identity** | A string that is unique to one version of a log. The engine uses it to find the cache of the log. |
 
@@ -31,7 +31,7 @@ These are the words that this guide uses.
 
 This section tells you how to install the package.
 
-The package builds `iv_engine` with the CMake build of this repository. So you need the C++ tools of [the development guide](../development.md#tools).
+The package builds `iv_logcat_host` with the CMake build of this repository. So you need the C++ tools of [the development guide](../development.md#tools).
 
 ```sh
 pip install ./sdk/python

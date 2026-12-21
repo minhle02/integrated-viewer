@@ -40,7 +40,7 @@ cmake --install build/web-release --component web --prefix dist/web
 | File in `dist/web/` | What it is |
 |---|---|
 | `index.html` | The page that starts the viewer |
-| `iv_web.js`, `iv_web.wasm`, `iv_web.data` | The viewer and its fonts: about 5 MB before compression |
+| `iv_logcat_web.js`, `iv_logcat_web.wasm`, `iv_logcat_web.data` | The viewer and its fonts: about 5 MB before compression |
 | `CoiServiceWorker.js` | Adds the two headers below, if your server does not add them |
 | `licenses/` | Include them with the viewer |
 | `host.js` | **Yours.** The commands above do not create it |

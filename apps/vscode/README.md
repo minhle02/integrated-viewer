@@ -1,7 +1,7 @@
 # Log Viewer for VSCode
 
 Opens Android logcat files and device streams in editor tabs. Each tab runs its
-own `iv_engine`, and draws the app (in WebAssembly) with the theme's colors.
+own `iv_logcat_host`, and draws the app (in WebAssembly) with the theme's colors.
 Design: [docs/features/vscode/DESIGN.md](../../docs/features/vscode/DESIGN.md).
 
 ## Build and run
@@ -11,7 +11,7 @@ The engine comes from the release preset of the machine: `macos-release`,
 `windows-release`.
 
 ```sh
-cmake --preset macos-release && cmake --build --preset macos-release --target iv_engine
+cmake --preset macos-release && cmake --build --preset macos-release --target iv_logcat_host
 (cd sdk/typescript && npm install && npm run build)
 cd apps/vscode
 npm install
@@ -21,17 +21,17 @@ npm test          # takes the program of the preset, or IV_ENGINE_PROGRAM
 
 ## Packages
 
-One `.vsix` for each platform, with that platform's `iv_engine` in `bin/`:
+One `.vsix` for each platform, with that platform's `iv_logcat_host` in `bin/`:
 
 | Target | Engine |
 |---|---|
-| `darwin-arm64` | `build/macos-release/apps/logcat-engine/iv_engine` |
-| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/logcat-engine/iv_engine` |
-| `win32-x64` | `build/windows-release/apps/logcat-engine/iv_engine.exe` |
+| `darwin-arm64` | `build/macos-release/apps/logcat-engine/iv_logcat_host` |
+| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/logcat-engine/iv_logcat_host` |
+| `win32-x64` | `build/windows-release/apps/logcat-engine/iv_logcat_host.exe` |
 
 ```sh
 npm run package                     # for this machine
-node scripts/package.mjs --target linux-arm64 --engine <path to iv_engine>
+node scripts/package.mjs --target linux-arm64 --engine <path to iv_logcat_host>
 code --install-extension ivlogcat-vscode-<target>-0.1.0.vsix
 ```
 
@@ -42,7 +42,7 @@ volume `iv-linux-musl-arm64`:
 
 ```sh
 docker run --rm -v iv-linux-musl-arm64:/build alpine \
-  cat /build/apps/logcat-engine/iv_engine > iv_engine
+  cat /build/apps/logcat-engine/iv_logcat_host > iv_logcat_host
 ```
 
 Package for Linux on Linux or macOS: on Windows the engine loses its
@@ -53,7 +53,7 @@ The checks to do by hand are in
 
 To try it, open the repository in VSCode and run **Log Viewer extension** from
 Run and Debug (F5). It builds the extension, and starts a window with it, which
-finds `iv_engine` through `IV_ENGINE_PROGRAM`, set in `.vscode/launch.json`
+finds `iv_logcat_host` through `IV_ENGINE_PROGRAM`, set in `.vscode/launch.json`
 for each OS to the preset's build.
 
 ## Ways in

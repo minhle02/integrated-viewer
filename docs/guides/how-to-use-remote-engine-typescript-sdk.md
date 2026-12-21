@@ -6,7 +6,7 @@ The SDK `ivlogcat` has two parts. You use both.
 
 | Part | Runs in | Holds |
 |---|---|---|
-| `ivlogcat/node` | Node: an extension host, or a local server | `Program`. It starts the program `iv_engine` and passes its messages. |
+| `ivlogcat/node` | Node: an extension host, or a local server | `Program`. It starts the program `iv_logcat_host` and passes its messages. |
 | `ivlogcat/web` | A page, or a webview | `Viewer`. It holds the app in WebAssembly. Your UI sends intents to it and draws its state. |
 
 ```mermaid
@@ -19,14 +19,14 @@ flowchart LR
         P["Program"]
     end
     V <-- "kind and bytes,<br/>over your link" --> P
-    P <-- "stdin and stdout" --> E["iv_engine"]
+    P <-- "stdin and stdout" --> E["iv_logcat_host"]
 ```
 
 These are the words that this guide uses.
 
 | Word | Meaning |
 |---|---|
-| **engine** | The part that reads, filters and searches the logs. It runs in the program `iv_engine`. |
+| **engine** | The part that reads, filters and searches the logs. It runs in the program `iv_logcat_host`. |
 | **app** | The C++ app in WebAssembly, inside `Viewer`. It decides what to show. |
 | **intent** | A thing that the user does, such as "open these files" or "scroll 3 rows". |
 | **state part** | One part of the state of the app, such as the files or the rows of the log. Its type is `Section`. |
@@ -52,7 +52,7 @@ The package is not on npm. Add it as a local dependency:
 "dependencies": { "ivlogcat": "file:../../sdk/typescript" }
 ```
 
-The package does not hold `iv_engine`. Build the program with a preset, for example `macos-release` or `linux-musl-release`. Then give its path to `Program.start` as `program`, or set `IV_ENGINE_PROGRAM`. The VSCode extension puts the program in its own package, and gives its path.
+The package does not hold `iv_logcat_host`. Build the program with a preset, for example `macos-release` or `linux-musl-release`. Then give its path to `Program.start` as `program`, or set `IV_ENGINE_PROGRAM`. The VSCode extension puts the program in its own package, and gives its path.
 
 The module of the app is `ivlogcat/iv_client.wasm`. Serve this file to the page, or give its bytes to `Viewer.create`. It does not need `SharedArrayBuffer`, so the page does not need to be cross-origin isolated.
 
@@ -64,7 +64,7 @@ This section tells you how to start the program and pass on its messages.
 import {Program} from 'ivlogcat/node';
 
 const program = Program.start({
-  program: '/path/to/iv_engine',
+  program: '/path/to/iv_logcat_host',
   cacheFolder: '/path/to/caches',   // optional
   logLevel: 'info',                 // optional, default 'warning'
 });
@@ -83,7 +83,7 @@ await program.close();
 
 | Option | Meaning |
 |---|---|
-| `program` | The path of `iv_engine`, or the words that start it. Without it, the SDK uses `IV_ENGINE_PROGRAM`. |
+| `program` | The path of `iv_logcat_host`, or the words that start it. Without it, the SDK uses `IV_ENGINE_PROGRAM`. |
 | `cacheFolder` | Where the caches of the files of a host are kept. |
 | `captureFolder` | Where the logs of streams are written. With it, the program streams from the devices of this machine. |
 | `threads` | Threads that read and parse, from 1 to 256. Without it, the program uses its default. |

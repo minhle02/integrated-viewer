@@ -74,7 +74,7 @@ sequenceDiagram
         B->>B: register CoiServiceWorker.js, reload one time
     end
     B->>S: host.js, if the site has one
-    B->>S: iv_web.js, .wasm, .data
+    B->>S: iv_logcat_web.js, .wasm, .data
     B->>B: start the 12 workers of the pool
     B->>M: run
     M->>M: WebApp::create: fonts, window, caches, pool, wiring, effects, runtime
@@ -251,7 +251,7 @@ This section lists the build flags and the presets.
 | Pool of workers | `-sPTHREAD_POOL_SIZE=12` starts the workers before `main` runs. They are the 6 workers of the pool, the session thread and the thread of the cache store. One more thread follows caches that another tab writes. For streams, the same workers also serve as the device, ingest and file threads. |
 | Workers of the engine | The number of hardware threads, from 2 to 6 |
 | Environment | `-sENVIRONMENT=web,worker` |
-| Fonts | Preloaded into `iv_web.data` at `/assets/fonts`. So `BundledFonts` does not change. The Hangul font (1.6 MB) has only Hangul characters, because a browser has no system font for Hangul. |
+| Fonts | Preloaded into `iv_logcat_web.data` at `/assets/fonts`. So `BundledFonts` does not change. The Hangul font (1.6 MB) has only Hangul characters, because a browser has no system font for Hangul. |
 
 The preset `web-release` builds the app. The command `cmake --install build/web-release --component web --prefix dist/web` makes the folder. For the commands and the checks by hand, see [the development guide](../../development.md).
 

@@ -276,9 +276,9 @@ if(NOT EMSCRIPTEN)
     iv_add_test(iv_engine_program_tests
       SOURCES engine/EngineProgramTest.cpp
       DEPS iv_host)
-    add_dependencies(iv_engine_program_tests iv_engine)
+    add_dependencies(iv_engine_program_tests iv_logcat_host)
     target_compile_definitions(iv_engine_program_tests PRIVATE
-      IV_ENGINE_PROGRAM="$<TARGET_FILE:iv_engine>"
+      IV_ENGINE_PROGRAM="$<TARGET_FILE:iv_logcat_host>"
       IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
   endif()
 endif()
@@ -643,7 +643,7 @@ if(IV_BUILD_UI)
   # gallery's, these need a desktop session.
   function(iv_add_desktop_test name)
     add_test(NAME ${name}
-      COMMAND iv_desktop --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${name}.png"
+      COMMAND iv_logcat_desktop --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${name}.png"
         ${ARGN})
   endfunction()
   iv_add_desktop_test(desktop_draws_nothing_open dark)

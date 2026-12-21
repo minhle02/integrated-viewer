@@ -1,6 +1,6 @@
 """ivlogcat as a host uses it: logs served by name, an engine behind bytes.
 
-The engine here is the real program, iv_engine, which the package holds.
+The engine here is the real program, iv_logcat_host, which the package holds.
 """
 
 import pathlib

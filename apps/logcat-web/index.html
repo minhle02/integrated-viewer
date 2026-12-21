@@ -67,7 +67,7 @@
       onRuntimeInitialized: () => { status.hidden = true; },
       // main() has run by now: if it failed, say why.
       postRun: () => {
-        const failed = errors.filter((line) => line.startsWith('iv_web:'));
+        const failed = errors.filter((line) => line.startsWith('iv_logcat_web:'));
         if (failed.length) say(failed.join('\n'));
       },
       onAbort: (what) => say('The viewer stopped: ' + what),
@@ -87,8 +87,8 @@
       if (!ready) return;
       await loadHost();
       const script = document.createElement('script');
-      script.src = 'iv_web.js';
-      script.onerror = () => say('Could not load iv_web.js.');
+      script.src = 'iv_logcat_web.js';
+      script.onerror = () => say('Could not load iv_logcat_web.js.');
       document.body.appendChild(script);
     }).catch((error) => say('Could not start: ' + error));
   </script>

@@ -4,8 +4,8 @@ add_library(iv_engine_arguments STATIC HostArguments.cpp)
 target_include_directories(iv_engine_arguments PUBLIC .)
 target_link_libraries(iv_engine_arguments PUBLIC iv_base PRIVATE iv_warnings)
 
-add_executable(iv_engine Main.cpp)
-target_link_libraries(iv_engine PRIVATE
+add_executable(iv_logcat_host Main.cpp)
+target_link_libraries(iv_logcat_host PRIVATE
   iv_engine_arguments
   iv_device
   iv_host

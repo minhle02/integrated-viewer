@@ -1,5 +1,5 @@
 // Packages the extension for one platform: builds dist/, puts that platform's
-// iv_engine in bin/, and makes the .vsix with vsce. The SDK and the engine
+// iv_logcat_host in bin/, and makes the .vsix with vsce. The SDK and the engine
 // must be built first (see README.md).
 //
 //   node scripts/package.mjs [--target <target>] [--engine <path>]
@@ -29,10 +29,10 @@ const repo = path.resolve(root, '../..');
  * §4); it is built on Alpine, or in a container by scripts/linux_build.sh.
  */
 const TARGETS = {
-  'darwin-arm64': {preset: 'macos-release', exe: 'iv_engine'},
-  'linux-x64': {preset: 'linux-musl-release', exe: 'iv_engine'},
-  'linux-arm64': {preset: 'linux-musl-release', exe: 'iv_engine'},
-  'win32-x64': {preset: 'windows-release', exe: 'iv_engine.exe'},
+  'darwin-arm64': {preset: 'macos-release', exe: 'iv_logcat_host'},
+  'linux-x64': {preset: 'linux-musl-release', exe: 'iv_logcat_host'},
+  'linux-arm64': {preset: 'linux-musl-release', exe: 'iv_logcat_host'},
+  'win32-x64': {preset: 'windows-release', exe: 'iv_logcat_host.exe'},
 };
 
 function fail(message) {
@@ -54,7 +54,7 @@ if (!plan) {
 }
 // The engine of another machine's build is not on this one.
 if (target !== host && !options.engine) {
-  fail(`${target} is not this machine (${host}): give its iv_engine with ` +
+  fail(`${target} is not this machine (${host}): give its iv_logcat_host with ` +
        '--engine <path>');
 }
 const engine = path.resolve(
@@ -62,7 +62,7 @@ const engine = path.resolve(
     path.join(repo, 'build', plan.preset, 'apps', 'logcat-engine', plan.exe));
 if (!existsSync(engine)) {
   fail(`no ${engine}: build it first (cmake --preset ${plan.preset} && ` +
-       `cmake --build --preset ${plan.preset} --target iv_engine)`);
+       `cmake --build --preset ${plan.preset} --target iv_logcat_host)`);
 }
 
 /**
@@ -123,7 +123,7 @@ cpSync(engine, packaged);
 if (process.platform !== 'win32') {
   chmodSync(packaged, 0o755);
 } else if (!target.startsWith('win32')) {
-  console.warn(`${target} packaged on Windows: iv_engine is not executable`);
+  console.warn(`${target} packaged on Windows: iv_logcat_host is not executable`);
 }
 cpSync(path.join(repo, 'LICENSE'), path.join(root, 'LICENSE'));
 

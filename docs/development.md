@@ -27,7 +27,7 @@ The first configure step downloads the dependencies. These include SDL3 and Dear
 
 A **preset** is a named set of build settings. Each preset builds into `build/<preset>/`.
 
-The **engine** is the part that reads, filters and searches the logs. `iv_engine` is a program that holds one engine. The [Engine program and SDKs](#engine-program-and-sdks) section describes it.
+The **engine** is the part that reads, filters and searches the logs. `iv_logcat_host` is a program that holds one engine. The [Engine program and SDKs](#engine-program-and-sdks) section describes it.
 
 | Preset | Builds | State |
 |---|---|---|
@@ -60,8 +60,8 @@ This section shows how to start the desktop app and its options.
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/logcat-desktop/iv_desktop                  # open files with the button
-build/macos-release/apps/logcat-desktop/iv_desktop path/to/*.log    # or name them
+build/macos-release/apps/logcat-desktop/iv_logcat_desktop                  # open files with the button
+build/macos-release/apps/logcat-desktop/iv_logcat_desktop path/to/*.log    # or name them
 ```
 
 | Option | Does |
@@ -71,7 +71,7 @@ build/macos-release/apps/logcat-desktop/iv_desktop path/to/*.log    # or name th
 
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
-**Release files:** `build/macos-release/apps/logcat-desktop/iv_desktop`, and the `assets/` folder beside it. The build copies the fonts into `assets/`. The app reads the fonts from there.
+**Release files:** `build/macos-release/apps/logcat-desktop/iv_logcat_desktop`, and the `assets/` folder beside it. The build copies the fonts into `assets/`. The app reads the fonts from there.
 
 ## Command line
 
@@ -120,9 +120,9 @@ npm run typecheck
 **Release files:** everything in `dist/web/`:
 
 - `index.html`
-- `iv_web.js`
-- `iv_web.wasm`
-- `iv_web.data`
+- `iv_logcat_web.js`
+- `iv_logcat_web.wasm`
+- `iv_logcat_web.data`
 - `scrcpy.html`
 - `iv_scrcpy_web.js`
 - `iv_scrcpy_web.wasm`
@@ -150,10 +150,10 @@ The web compiler is stricter than Apple Clang. So build `web-release` after each
 
 This section shows how to build and package the VSCode extension.
 
-The extension takes `iv_engine` from the release preset of the machine. Those presets are `macos-release`, `linux-musl-release` and `windows-release`. The musl build is static. So one binary runs on every Linux distribution.
+The extension takes `iv_logcat_host` from the release preset of the machine. Those presets are `macos-release`, `linux-musl-release` and `windows-release`. The musl build is static. So one binary runs on every Linux distribution.
 
 ```sh
-cmake --preset macos-release && cmake --build --preset macos-release --target iv_engine
+cmake --preset macos-release && cmake --build --preset macos-release --target iv_logcat_host
 (cd sdk/typescript && npm install && npm run build)
 cd apps/vscode
 npm install
@@ -162,19 +162,19 @@ npm test          # uses the program of the preset, or IV_ENGINE_PROGRAM
 npm run typecheck
 ```
 
-To try the extension while you change it, open the repository in VSCode. Then run **Log Viewer extension** from Run and Debug (F5). This builds the extension and starts a window with it. The window finds `iv_engine` through `IV_ENGINE_PROGRAM`. The file `.vscode/launch.json` sets this variable for each OS.
+To try the extension while you change it, open the repository in VSCode. Then run **Log Viewer extension** from Run and Debug (F5). This builds the extension and starts a window with it. The window finds `iv_logcat_host` through `IV_ENGINE_PROGRAM`. The file `.vscode/launch.json` sets this variable for each OS.
 
-**Release files:** one `.vsix` file for each platform. Each file holds that platform's `iv_engine` in `bin/`.
+**Release files:** one `.vsix` file for each platform. Each file holds that platform's `iv_logcat_host` in `bin/`.
 
 | Target | Engine |
 |---|---|
-| `darwin-arm64` | `build/macos-release/apps/logcat-engine/iv_engine` |
-| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/logcat-engine/iv_engine` |
-| `win32-x64` | `build/windows-release/apps/logcat-engine/iv_engine.exe` |
+| `darwin-arm64` | `build/macos-release/apps/logcat-engine/iv_logcat_host` |
+| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/logcat-engine/iv_logcat_host` |
+| `win32-x64` | `build/windows-release/apps/logcat-engine/iv_logcat_host.exe` |
 
 ```sh
 npm run package                     # for this machine
-node scripts/package.mjs --target linux-arm64 --engine <path to iv_engine>
+node scripts/package.mjs --target linux-arm64 --engine <path to iv_logcat_host>
 code --install-extension ivlogcat-vscode-<target>-0.1.0.vsix
 ```
 
@@ -183,7 +183,7 @@ code --install-extension ivlogcat-vscode-<target>-0.1.0.vsix
 
   ```sh
   docker run --rm -v iv-linux-musl-arm64:/build alpine \
-    cat /build/apps/logcat-engine/iv_engine > iv_engine
+    cat /build/apps/logcat-engine/iv_logcat_host > iv_logcat_host
   ```
 
 - Make the Linux packages on Linux or macOS. On Windows, the engine loses its executable mode.
@@ -193,7 +193,7 @@ code --install-extension ivlogcat-vscode-<target>-0.1.0.vsix
 
 This section describes the engine program and the SDKs that use it.
 
-`iv_engine` is a program. It holds one engine. The program talks in **frames** over its stdin and stdout. A **frame** is one message on that pipe. The VSCode extension, the Python SDK and a remote host use `iv_engine`.
+`iv_logcat_host` is a program. It holds one engine. The program talks in **frames** over its stdin and stdout. A **frame** is one message on that pipe. The VSCode extension, the Python SDK and a remote host use `iv_logcat_host`.
 
 ### Linux builds
 
@@ -210,13 +210,13 @@ JOBS=8 scripts/linux_build.sh glibc x64
 
 ### Python SDK
 
-This section shows how to install and test the Python SDK. `ivlogcat`, in `sdk/python`, is for the server of a host. It holds the program `iv_engine`. It starts that program. The CMake build of the whole repository builds the program.
+This section shows how to install and test the Python SDK. `ivlogcat`, in `sdk/python`, is for the server of a host. It holds the program `iv_logcat_host`. It starts that program. The CMake build of the whole repository builds the program.
 
 ```sh
 pip install ./sdk/python
 ```
 
-`ctest` runs the tests of the SDK against the real program. One of them is named "Python: the SDK over the program iv_engine". `sdk/python/examples/host.py` is an example host. It serves the logs of a local zip to viewers over WebSocket:
+`ctest` runs the tests of the SDK against the real program. One of them is named "Python: the SDK over the program iv_logcat_host". `sdk/python/examples/host.py` is an example host. It serves the logs of a local zip to viewers over WebSocket:
 
 ```sh
 pip install websockets
@@ -231,7 +231,7 @@ To write a host with the SDK, read [guides/how-to-use-remote-engine-python-sdk.m
 
 This section shows how to build and test the TypeScript SDK. `ivlogcat`, in `sdk/typescript`, has two parts:
 
-- `node`: `Program` starts `iv_engine` and talks to it in frames.
+- `node`: `Program` starts `iv_logcat_host` and talks to it in frames.
 - `web`: `Viewer` runs the app in WebAssembly, from the `webview-release` build.
 
 ```sh
@@ -374,7 +374,7 @@ The automatic tests drive the views with mouse and key events, over the real eng
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/logcat-desktop/iv_desktop
+build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 ```
 
 | # | Do | Expect | OK |
@@ -682,7 +682,7 @@ You can also run **Log Viewer extension** from Run and Debug (F5) while you chan
 | 11 | Hide a tab, then show it again | The rows and the selection stay the same | |
 | 12 | Use a light theme, then a high-contrast theme | The tab follows the theme | |
 | 13 | Run **Developer: Reload Window** | The tab of files comes back, with its files | |
-| 14 | Kill `iv_engine` from a terminal | The tab says so. It offers Reopen | |
+| 14 | Kill `iv_logcat_host` from a terminal | The tab says so. It offers Reopen | |
 | 15 | Choose **Stream from Device…** with a device or an emulator | A quick pick shows the devices. Rows stream in | |
 | 16 | With no device, press **Look again** in the pick. Then connect a device | The pick comes back with the device | |
 | 17 | Hide the streaming tab | The status bar shows the recording. Clicking it shows the tab | |
@@ -695,6 +695,6 @@ Measure these, and write the results in the VSCode `DESIGN.md`:
 |---|---|---|
 | Scroll, from wheel to drawn | Scroll a large log. Then run **Log Viewer: Show Scroll Timings**. The output channel **Log Viewer** shows the median, p95 and worst. | |
 | Opening | Open a large log. The output channel shows `opened: first rows after … ms` and `… lines loaded after … ms`. The times count from when the tab was made. | |
-| Memory of one tab | Measure in Activity Monitor, before and after opening: **Code Helper (Renderer)** of the webview, `iv_engine`, and **Code Helper (Plugin)**, the extension host | |
+| Memory of one tab | Measure in Activity Monitor, before and after opening: **Code Helper (Renderer)** of the webview, `iv_logcat_host`, and **Code Helper (Plugin)**, the extension host | |
 | Memory of three tabs, shown and hidden | As above | |
 | Idle | Leave the window open with tabs in it. Then check Activity Monitor | No processor use |

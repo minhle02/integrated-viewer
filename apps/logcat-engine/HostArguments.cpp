@@ -43,7 +43,7 @@ std::optional<uint32_t> number(const std::string_view i_text,
 }  // namespace
 
 const char* HostArguments::usage() {
-  return "usage: iv_engine [options]\n"
+  return "usage: iv_logcat_host [options]\n"
          "  Holds one engine for a host, which talks to it over stdin and "
          "stdout.\n"
          "options:\n"

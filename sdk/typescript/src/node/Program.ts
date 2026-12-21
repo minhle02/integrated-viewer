@@ -24,7 +24,7 @@ export interface ProgramOptions {
    */
   threads?: number;
   /**
-   * The path of iv_engine, or the words that start it. Without it: the variable
+   * The path of iv_logcat_host, or the words that start it. Without it: the variable
    * IV_ENGINE_PROGRAM, else the program in the package.
    */
   program?: string|string[];
@@ -38,7 +38,7 @@ function findProgram(program: ProgramOptions['program']): string[] {
   if (named) {
     return [named];
   }
-  const name = process.platform === 'win32' ? 'iv_engine.exe' : 'iv_engine';
+  const name = process.platform === 'win32' ? 'iv_logcat_host.exe' : 'iv_logcat_host';
   const packaged = fileURLToPath(new URL(`../../bin/${name}`, import.meta.url));
   if (existsSync(packaged)) {
     return [packaged];
@@ -49,7 +49,7 @@ function findProgram(program: ProgramOptions['program']): string[] {
 }
 
 /**
- * The program iv_engine, which holds the engine, over its stdin and stdout. A
+ * The program iv_logcat_host, which holds the engine, over its stdin and stdout. A
  * viewer of it may name any file of this machine: a server that serves others
  * must not pass a viewer's messages on.
  */

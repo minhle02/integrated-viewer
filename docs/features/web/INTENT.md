@@ -22,9 +22,9 @@ The site gets one folder, `dist/web/`. A static web server can serve this folder
 ```
 dist/web/
   index.html            the canvas, the load progress, error messages
-  iv_web.js             the loader of Emscripten
-  iv_web.wasm           the app
-  iv_web.data           the bundled fonts, about 4.2 MB before compression
+  iv_logcat_web.js             the loader of Emscripten
+  iv_logcat_web.wasm           the app
+  iv_logcat_web.data           the bundled fonts, about 4.2 MB before compression
   CoiServiceWorker.js   adds the headers that threads need, if the server does not
   licenses/
 ```

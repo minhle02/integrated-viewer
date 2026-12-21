@@ -10,17 +10,17 @@
       ],
       "osx": {
         "env": {
-          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/macos-release/apps/logcat-engine/iv_engine"
+          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/macos-release/apps/logcat-engine/iv_logcat_host"
         }
       },
       "linux": {
         "env": {
-          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/linux-musl-release/apps/logcat-engine/iv_engine"
+          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/linux-musl-release/apps/logcat-engine/iv_logcat_host"
         }
       },
       "windows": {
         "env": {
-          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/windows-release/apps/logcat-engine/iv_engine.exe"
+          "IV_ENGINE_PROGRAM": "${workspaceFolder}/build/windows-release/apps/logcat-engine/iv_logcat_host.exe"
         }
       },
       "outFiles": [

@@ -12,7 +12,7 @@ This section lists the Linux presets and their state.
 | `linux-glibc-release` | The same build, against glibc. The speed of the musl build is compared with this build. | Used, through `scripts/linux_build.sh` |
 | `linux-x64-debug`, `linux-x64-release` | Everything, with the window | Not verified |
 
-The **engine side** is everything except the window: the engine, `iv_engine`, `iv_cli` and the tests. The two container presets set `IV_BUILD_UI` to `OFF`, so they build no SDL and no Dear ImGui.
+The **engine side** is everything except the window: the engine, `iv_logcat_host`, `iv_cli` and the tests. The two container presets set `IV_BUILD_UI` to `OFF`, so they build no SDL and no Dear ImGui.
 
 The musl build is static, so one binary runs on every Linux distribution. The VSCode extension uses this binary for its Linux packages.
 
@@ -38,11 +38,11 @@ The build stays in the Docker volume `iv-linux-<libc>-<arch>`, so the next build
 | `docker/linux-musl.Dockerfile` | Alpine 3.22 | GCC of Alpine (`build-base`) |
 | `docker/linux-glibc.Dockerfile` | Ubuntu 24.04 | GCC 14, the same major version as Alpine's |
 
-To copy `iv_engine` out of the volume:
+To copy `iv_logcat_host` out of the volume:
 
 ```sh
 docker run --rm -v iv-linux-musl-arm64:/build alpine \
-  cat /build/apps/logcat-engine/iv_engine > iv_engine
+  cat /build/apps/logcat-engine/iv_logcat_host > iv_logcat_host
 ```
 
 ## Notes on the musl build
@@ -72,12 +72,12 @@ This section tells you how to make the `linux-x64` and `linux-arm64` packages of
 
 ```sh
 cd apps/vscode
-node scripts/package.mjs --target linux-arm64 --engine <path to iv_engine>
+node scripts/package.mjs --target linux-arm64 --engine <path to iv_logcat_host>
 ```
 
-- Use the musl build of `iv_engine`, from the container.
+- Use the musl build of `iv_logcat_host`, from the container.
 - Make the Linux packages on Linux or macOS. On Windows, the engine loses its executable mode.
-- In VSCode, `.vscode/launch.json` finds the engine at `build/linux-musl-release/apps/logcat-engine/iv_engine` on Linux.
+- In VSCode, `.vscode/launch.json` finds the engine at `build/linux-musl-release/apps/logcat-engine/iv_logcat_host` on Linux.
 
 ## Not available on Linux
 

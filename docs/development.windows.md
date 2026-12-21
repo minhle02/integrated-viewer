@@ -38,20 +38,20 @@ This section gives the usual cycle on Windows.
 cmake --preset windows-release
 cmake --build --preset windows-release
 ctest --preset windows-release
-build\windows-release\apps\desktop\iv_desktop.exe
+build\windows-release\apps\desktop\iv_logcat_desktop.exe
 ```
 
 These tests build only on macOS and Linux, because they use POSIX calls:
 
 - `MappedFileTest`, `ProcessServerLauncherTest`, `SocketTransportTest` and `StdioPipesTest` in the platform tests.
-- `iv_engine_program_tests`, which runs `iv_engine` as a process.
+- `iv_engine_program_tests`, which runs `iv_logcat_host` as a process.
 
 ## Release files
 
 This section lists what a Windows release contains.
 
-- **Desktop:** `build\windows-release\apps\desktop\iv_desktop.exe`, and the `assets\` folder beside it. The build links the C runtime statically. So the app needs nothing from the machine except Windows itself, and you can give it as a plain, unsigned zip, with no installer.
-- **VSCode:** the `win32-x64` package, with `build\windows-release\apps\engine\iv_engine.exe` in its `bin\` folder. In VSCode, `.vscode/launch.json` finds the engine at that path on Windows.
+- **Desktop:** `build\windows-release\apps\desktop\iv_logcat_desktop.exe`, and the `assets\` folder beside it. The build links the C runtime statically. So the app needs nothing from the machine except Windows itself, and you can give it as a plain, unsigned zip, with no installer.
+- **VSCode:** the `win32-x64` package, with `build\windows-release\apps\engine\iv_logcat_host.exe` in its `bin\` folder. In VSCode, `.vscode/launch.json` finds the engine at that path on Windows.
 
 ```sh
 cd apps\vscode
@@ -74,6 +74,6 @@ This section lists the settings that the Windows build uses.
 This section lists what nobody checked on Windows yet.
 
 - `scripts/evict_cache.py` works only on macOS. A load time "from the disk" needs another way to empty the file cache.
-- The speed of the pipes between the VSCode extension and `iv_engine`.
+- The speed of the pipes between the VSCode extension and `iv_logcat_host`.
 - Windows paths in the VSCode extension.
 - The `windows-xwin` cross-build. Nobody ran it on Windows, and the macOS machine has no `xwin`.

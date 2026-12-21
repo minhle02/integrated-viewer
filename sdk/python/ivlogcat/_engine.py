@@ -1,6 +1,6 @@
 """An engine, in a process of its own, behind bytes.
 
-The program iv_engine holds the engine. This talks to it over its stdin and
+The program iv_logcat_host holds the engine. This talks to it over its stdin and
 stdout, in frames (see _frames.py), and is what a host calls. See "The Python
 SDK on the program" in docs/features/remote-engine/DESIGN.md.
 """
@@ -31,7 +31,7 @@ STDERR_TAIL_LINES = 20
 # How long the program has to stop after its stdin is closed.
 CLOSE_WAIT_SECONDS = 10.0
 
-_PROGRAM_NAME = "iv_engine.exe" if os.name == "nt" else "iv_engine"
+_PROGRAM_NAME = "iv_logcat_host.exe" if os.name == "nt" else "iv_logcat_host"
 
 # The severities of log.fbs, as levels of Python's logging.
 _LEVELS = {
@@ -97,7 +97,7 @@ class Engine:
     The engine is a process, which ends when `close` is called, and when the
     host's process ends. `cache_folder` is where the files of `files` are
     cached; `threads` is how many an engine uses. `program` is the path of
-    iv_engine, or a list of words that start it; None finds it in the package.
+    iv_logcat_host, or a list of words that start it; None finds it in the package.
     `log_level` is one of LOG_LEVELS, and None takes the level of the logger
     "ivlogcat.engine" as it is now.
     """

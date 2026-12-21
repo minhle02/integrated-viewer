@@ -19,7 +19,7 @@ This section lists what a user gets from the remote engine.
 
 This section lists what a host gets from the remote engine.
 
-- The program `iv_engine` holds one engine. A host starts one program for each viewer that connects. The host communicates with each program over stdin and stdout.
+- The program `iv_logcat_host` holds one engine. A host starts one program for each viewer that connects. The host communicates with each program over stdin and stdout.
 - The host owns the network, sign-in, access, downloads, decryption, and unpacking. The engine and the viewer only pass bytes.
 - The host gives the program the names of the files it serves. The engine reads only those files. The exception is when the host gives the program the argument `--open-paths`.
 - The host can stream logs from the Android devices of the machine. It can do so only when it starts the program with `--streams`.
@@ -33,8 +33,8 @@ This section lists each SDK, who uses it, and what it gives.
 
 | SDK | For | Gives |
 |---|---|---|
-| Python, `ivlogcat` | A server written in Python | `Engine` and `VirtualFileSystem`. It starts `iv_engine`, serves files by name, and relays the viewer's bytes |
-| TypeScript, `ivlogcat/node` | The VSCode extension, or a server on Node | `Program`. It starts `iv_engine` with real paths, and relays the frames |
+| Python, `ivlogcat` | A server written in Python | `Engine` and `VirtualFileSystem`. It starts `iv_logcat_host`, serves files by name, and relays the viewer's bytes |
+| TypeScript, `ivlogcat/node` | The VSCode extension, or a server on Node | `Program`. It starts `iv_logcat_host` with real paths, and relays the frames |
 | TypeScript, `ivlogcat/web` | A webview, or a web page with a UI of its own | `Viewer`: the app logic in WebAssembly, without a drawing library. The UI sends intents and receives state |
 
 ## 4. Rules
@@ -43,7 +43,7 @@ This section lists the rules of the remote engine.
 
 - The engine never accesses the network. The viewer never accesses the network either. The page or the host gives the viewer a link.
 - One engine for each viewer.
-- The wire format between a host and `iv_engine` is a contract. A change to the wire format does one of these things:
+- The wire format between a host and `iv_logcat_host` is a contract. A change to the wire format does one of these things:
   - It changes a file identifier.
   - It adds fields at the end of a table.
   - It adds members at the end of a union.

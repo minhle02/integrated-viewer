@@ -49,7 +49,7 @@ constexpr uint32_t SETTINGS_WAIT_MS = 510U;
 
 int32_t fail(const base::Error& i_error) {
   IV_LOG_ERROR("{}", i_error.message);
-  std::println(stderr, "iv_desktop: {}", i_error.message);
+  std::println(stderr, "iv_logcat_desktop: {}", i_error.message);
   return EXIT_FAILURE;
 }
 
@@ -333,7 +333,7 @@ int32_t run(const Options& i_options) {
 std::filesystem::path crashLogPath() {
   wchar_t exePath[MAX_PATH]{};
   ::GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-  return std::filesystem::path(exePath).parent_path() / "iv_desktop_crash.log";
+  return std::filesystem::path(exePath).parent_path() / "iv_logcat_desktop_crash.log";
 }
 
 void writeAndShow(const std::wstring& i_text) {
@@ -342,7 +342,7 @@ void writeAndShow(const std::wstring& i_text) {
     std::fputws(i_text.c_str(), file);
     std::fclose(file);
   }
-  ::MessageBoxW(nullptr, i_text.c_str(), L"iv_desktop crashed",
+  ::MessageBoxW(nullptr, i_text.c_str(), L"iv_logcat_desktop crashed",
                 MB_OK | MB_ICONERROR);
 }
 
@@ -427,8 +427,8 @@ int main(const int argc, const char* const argv[]) {
       return iv::desktop::run(*options);
     }
     std::fputs(
-        "usage: iv_desktop [--adb PATH] [FILE...]\n"
-        "       iv_desktop --screenshot OUT.png [dark|light] [select] "
+        "usage: iv_logcat_desktop [--adb PATH] [FILE...]\n"
+        "       iv_logcat_desktop --screenshot OUT.png [dark|light] [select] "
         "[bookmark] "
         "[filter] [order] [stream] [pause] [--quick TEXT] [--search TEXT]\n"
         "       [--color-tag TEXT] [--hide-tag TEXT] [FILE...]\n",
@@ -441,7 +441,7 @@ int main(const int argc, const char* const argv[]) {
       IV_LOG_FATAL("{}", error.what());
     } catch (...) {
     }
-    std::fputs("iv_desktop: ", stderr);
+    std::fputs("iv_logcat_desktop: ", stderr);
     std::fputs(error.what(), stderr);
     std::fputs("\n", stderr);
   } catch (...) {
@@ -449,7 +449,7 @@ int main(const int argc, const char* const argv[]) {
       IV_LOG_FATAL("unknown error");
     } catch (...) {
     }
-    std::fputs("iv_desktop: unknown error\n", stderr);
+    std::fputs("iv_logcat_desktop: unknown error\n", stderr);
   }
   return EXIT_FAILURE;
 }

@@ -17,7 +17,7 @@ A **module** is one CMake library. The build keeps each module in its own folder
 
 Two more parts are next to the layers:
 
-- `host` holds one engine, for a host at the other end of two pipes. The program `iv_engine` consists of `host`. See [remote-engine](../remote-engine/DESIGN.md).
+- `host` holds one engine, for a host at the other end of two pipes. The program `iv_logcat_host` consists of `host`. See [remote-engine](../remote-engine/DESIGN.md).
 - `logcat/capture` streams the logs of devices into files. The engine reads those files like any other file. See [adb-streaming](../adb-streaming/DESIGN.md).
 
 ### 1.1 Philosophy
@@ -300,7 +300,7 @@ The engine opens every file through one `FileSystem`. An app gives the engine a 
 | Desktop | `StdFileSystem` | `DiskTempFileStore` | — |
 | Command line | `StdFileSystem` | — | — |
 | Web, with its own engine | `BrowserFileSystem` | `OpfsTempFileStore`, if the page offers devices | — |
-| `iv_engine` | `StdFileSystem`, only with `--open-paths` | `DiskTempFileStore`, only with `--streams` | `VirtualFileSystem` |
+| `iv_logcat_host` | `StdFileSystem`, only with `--open-paths` | `DiskTempFileStore`, only with `--streams` | `VirtualFileSystem` |
 
 ```mermaid
 flowchart LR
@@ -462,8 +462,8 @@ sequenceDiagram
 
 - **Web.** `main` returns. The loop then continues through callbacks. So the objects live in a `WebApp` on the heap, for as long as the page is open. Nothing may rely on a destructor to save data. A `Wiring` object is chosen once. It gives the engine, the file chooser, the volumes and the streamer. `LocalWiring` is for an engine in the page. `RemoteWiring` is for an engine that a host runs. See [web](../web/DESIGN.md).
 - **Command line.** `iv_cli` makes a `StdFileSystem`, a pool and an engine through `LocalBridge`.
-- **`iv_engine`.** It reads its arguments. It takes control of stdin and stdout. It makes its ports. It runs a `HostProgram`. See [remote-engine](../remote-engine/DESIGN.md).
-- **VSCode.** The app runs in WebAssembly as an `AppClient`. The engine runs in `iv_engine`. See [vscode](../vscode/DESIGN.md).
+- **`iv_logcat_host`.** It reads its arguments. It takes control of stdin and stdout. It makes its ports. It runs a `HostProgram`. See [remote-engine](../remote-engine/DESIGN.md).
+- **VSCode.** The app runs in WebAssembly as an `AppClient`. The engine runs in `iv_logcat_host`. See [vscode](../vscode/DESIGN.md).
 
 ## 7. Ownership and errors
 
@@ -566,10 +566,10 @@ This section says what each app and test folder is.
 
 | Path | Program, or role |
 |---|---|
-| `apps/logcat-desktop/` | `iv_desktop`, the desktop viewer |
-| `apps/logcat-web/` | `iv_web`, the web viewer, and its host website in `server/` |
+| `apps/logcat-desktop/` | `iv_logcat_desktop`, the desktop viewer |
+| `apps/logcat-web/` | `iv_logcat_web`, the web viewer, and its host website in `server/` |
 | `apps/logcat-webview/` | `iv_client`, the app in WebAssembly for the TypeScript SDK |
-| `apps/logcat-engine/` | `iv_engine`, the program that holds one engine |
+| `apps/logcat-engine/` | `iv_logcat_host`, the program that holds one engine |
 | `apps/cli/` | `iv_cli`, the command-line tool |
 | `apps/ui-gallery/` | `iv_ui_gallery`, every component of the UI kit |
 | `apps/common/` | what the window apps share: the bundled fonts, the captures volume, pruning old captures, tasks that answer on the window's thread |

@@ -1,4 +1,4 @@
-"""The Engine against a program that is not iv_engine: what a real one rarely does."""
+"""The Engine against a program that is not iv_logcat_host: what a real one rarely does."""
 
 import logging
 import os
@@ -145,7 +145,7 @@ class FakeProgramTest(unittest.TestCase):
     def test_a_program_that_is_not_there_is_an_error_at_once(self):
         with self.assertRaises(ivlogcat.EngineError):
             ivlogcat.Engine(
-                ivlogcat.VirtualFileSystem(), lambda: None, program="/no/such/iv_engine"
+                ivlogcat.VirtualFileSystem(), lambda: None, program="/no/such/iv_logcat_host"
             )
 
     def test_the_program_is_looked_for_in_the_variable_then_the_package(self):
@@ -158,7 +158,7 @@ class FakeProgramTest(unittest.TestCase):
             self.assertEqual(find_program("/given"), ["/given"])
             self.assertEqual(find_program(["a", "b"]), ["a", "b"])
             del os.environ["IV_ENGINE_PROGRAM"]
-            self.assertTrue(find_program(None)[0].endswith(("iv_engine", "iv_engine.exe")))
+            self.assertTrue(find_program(None)[0].endswith(("iv_logcat_host", "iv_logcat_host.exe")))
         finally:
             if saved is not None:
                 os.environ["IV_ENGINE_PROGRAM"] = saved

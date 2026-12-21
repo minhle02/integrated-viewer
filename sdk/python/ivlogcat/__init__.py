@@ -5,7 +5,7 @@ connected viewer, and passes bytes between the two: what the viewer sends goes
 to Engine.post, and what Engine.drain gives goes to the viewer. How the bytes
 travel, and who may connect, is the host's to choose.
 
-An Engine is a process: the program iv_engine, which the package holds. A
+An Engine is a process: the program iv_logcat_host, which the package holds. A
 crash in it ends one viewer, and not the host.
 
 The engine reads the host's logs through a VirtualFileSystem. The host adds

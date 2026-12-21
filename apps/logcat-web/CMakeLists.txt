@@ -1,6 +1,6 @@
-add_executable(iv_web LocalWiring.cpp Main.cpp Provider.cpp RemoteWiring.cpp
+add_executable(iv_logcat_web LocalWiring.cpp Main.cpp Provider.cpp RemoteWiring.cpp
   WebApp.cpp WebHost.cpp WebVolumes.cpp)
-target_link_libraries(iv_web PRIVATE
+target_link_libraries(iv_logcat_web PRIVATE
   iv_apps_common
   iv_bridge_local
   iv_bridge_rpc
@@ -9,7 +9,7 @@ target_link_libraries(iv_web PRIVATE
   iv_logcat_ui
   iv_ui_window
   iv_warnings)
-target_link_options(iv_web PRIVATE
+target_link_options(iv_logcat_web PRIVATE
   # Started before main(): the pool's 6 workers, the session's thread, the
   # cache store's thread, the thread that follows caches another tab writes,
   # and for streams the device, ingest and file threads.
@@ -18,7 +18,7 @@ target_link_options(iv_web PRIVATE
   # The fonts, where BundledFonts looks for them.
   "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/fonts@/assets/fonts\"")
 file(GLOB IV_WEB_FONTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/assets/fonts/*")
-set_property(TARGET iv_web APPEND PROPERTY LINK_DEPENDS ${IV_WEB_FONTS})
+set_property(TARGET iv_logcat_web APPEND PROPERTY LINK_DEPENDS ${IV_WEB_FONTS})
 
 # The folder a web server is pointed at:
 #   cmake --install build/web-release --component web --prefix dist/web
@@ -27,9 +27,9 @@ install(FILES
   index.html
   CanvasScaleFix.js
   CoiServiceWorker.js
-  $<TARGET_FILE:iv_web>
-  $<TARGET_FILE_DIR:iv_web>/iv_web.wasm
-  $<TARGET_FILE_DIR:iv_web>/iv_web.data
+  $<TARGET_FILE:iv_logcat_web>
+  $<TARGET_FILE_DIR:iv_logcat_web>/iv_logcat_web.wasm
+  $<TARGET_FILE_DIR:iv_logcat_web>/iv_logcat_web.data
   DESTINATION .
   COMPONENT web)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/licenses

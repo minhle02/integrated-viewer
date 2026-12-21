@@ -1,4 +1,4 @@
-/** ivlogcat/node: the program iv_engine, for an extension host or a server. */
+/** ivlogcat/node: the program iv_logcat_host, for an extension host or a server. */
 
 export {FrameKind} from '../FrameKind.js';
 export {encodeFrame, FrameReader, MAX_FRAME_BYTES, type Frame} from './Frames.js';

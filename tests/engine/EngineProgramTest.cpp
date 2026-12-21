@@ -340,7 +340,7 @@ bool isLoadFinished(const Event& i_event) {
 
 }  // namespace
 
-TEST_CASE("iv_engine: a file of the machine is opened with --open-paths",
+TEST_CASE("iv_logcat_host: a file of the machine is opened with --open-paths",
           "[engine][process]") {
   Program program({"--open-paths", "--threads", "2"});
   program.send(logcat::OpenFiles{ports::FileRefs::of(
@@ -358,7 +358,7 @@ TEST_CASE("iv_engine: a file of the machine is opened with --open-paths",
   CHECK(program.errorText().empty());
 }
 
-TEST_CASE("iv_engine: without --open-paths a file of the machine is refused",
+TEST_CASE("iv_logcat_host: without --open-paths a file of the machine is refused",
           "[engine][process]") {
   Program program({});
   program.send(logcat::OpenFiles{ports::FileRefs::of(
@@ -371,7 +371,7 @@ TEST_CASE("iv_engine: without --open-paths a file of the machine is refused",
   CHECK(program.exitCode() == 0);
 }
 
-TEST_CASE("iv_engine: a file that the host serves is opened by its name",
+TEST_CASE("iv_logcat_host: a file that the host serves is opened by its name",
           "[engine][process]") {
   Program program({});
   const auto path = std::filesystem::path(IV_TEST_DATA) / "Sample.log";
@@ -384,7 +384,7 @@ TEST_CASE("iv_engine: a file that the host serves is opened by its name",
   CHECK(program.exitCode() == 0);
 }
 
-TEST_CASE("iv_engine: its logs are frames, by the level", "[engine][process]") {
+TEST_CASE("iv_logcat_host: its logs are frames, by the level", "[engine][process]") {
   Program program({"--log-level", "warning"});
   program.send(9U, {std::byte{1}});  // a kind that is not known
   REQUIRE(program.waitFor([&] { return !program.logs().empty(); }));
@@ -394,7 +394,7 @@ TEST_CASE("iv_engine: its logs are frames, by the level", "[engine][process]") {
   CHECK(program.stdoutIsFramesOnly());
 }
 
-TEST_CASE("iv_engine: a wrong message about files ends it with 1",
+TEST_CASE("iv_logcat_host: a wrong message about files ends it with 1",
           "[engine][process]") {
   Program program({});
   program.send(FRAME_KIND_VIRTUAL_FILE_MESSAGE, {std::byte{9}});
@@ -402,7 +402,7 @@ TEST_CASE("iv_engine: a wrong message about files ends it with 1",
   CHECK(program.errorText().contains("wrong message about files"));
 }
 
-TEST_CASE("iv_engine: the end of the input ends it with 0",
+TEST_CASE("iv_logcat_host: the end of the input ends it with 0",
           "[engine][process]") {
   Program program({});
   program.closeInput();
@@ -410,7 +410,7 @@ TEST_CASE("iv_engine: the end of the input ends it with 0",
   CHECK(program.outputText().empty());
 }
 
-TEST_CASE("iv_engine: a wrong option is told on stderr, with 2",
+TEST_CASE("iv_logcat_host: a wrong option is told on stderr, with 2",
           "[engine][process]") {
   Program program({"--nothing"});
   program.closeInput();
@@ -419,14 +419,14 @@ TEST_CASE("iv_engine: a wrong option is told on stderr, with 2",
   CHECK(program.outputText().empty());
 }
 
-TEST_CASE("iv_engine: --help is told on stdout", "[engine][process]") {
+TEST_CASE("iv_logcat_host: --help is told on stdout", "[engine][process]") {
   Program program({"--help"});
   program.closeInput();
   CHECK(program.exitCode() == 0);
   CHECK(program.outputText().contains("usage:"));
 }
 
-TEST_CASE("iv_engine: with --streams the devices of an adb server are told",
+TEST_CASE("iv_logcat_host: with --streams the devices of an adb server are told",
           "[engine][process][stream]") {
   const FakeAdbServer adb("emulator-5554\tdevice\nR5CT1234\tunauthorized\n");
   const std::filesystem::path folder =
@@ -450,7 +450,7 @@ TEST_CASE("iv_engine: with --streams the devices of an adb server are told",
 }
 
 TEST_CASE(
-    "iv_engine: with --streams and no adb the error is told, with no hang",
+    "iv_logcat_host: with --streams and no adb the error is told, with no hang",
     "[engine][process][stream]") {
   const std::filesystem::path folder =
       std::filesystem::temp_directory_path() /
@@ -472,7 +472,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "iv_engine: without --streams a request to stream is refused in words",
+    "iv_logcat_host: without --streams a request to stream is refused in words",
     "[engine][process][stream]") {
   Program program({});
   program.send(logcat::StartStream{"abc", 4U});

@@ -11,7 +11,7 @@ This section gives the main idea of the design.
 Each tab pairs a remote engine with an app. The page of the tab runs the app
 and its client in WebAssembly. TypeScript draws the state that the app sends.
 
-The engine is a native program, `iv_engine`. The extension starts it for the
+The engine is a native program, `iv_logcat_host`. The extension starts it for the
 tab. The extension host, a Node process, relays the bytes between the two.
 
 The extension does what only VSCode can do: dialogs, the quick pick, the
@@ -51,7 +51,7 @@ This subsection lists the main choices and the reason for each one.
 | A native engine, or a WebAssembly engine in a Node worker? | Native | A WebAssembly engine needs a platform layer over Node. The layer handles files, caches, captures and `adb`. Such an engine also could not map files into memory |
 | Remote windows? | `extensionKind: ["workspace"]`. The engine runs where the files are | The logs are on the remote machine. Streams use the `adb` of the remote machine |
 
-On Linux, `iv_engine` links statically against musl. So one binary for each
+On Linux, `iv_logcat_host` links statically against musl. So one binary for each
 CPU runs on every distribution. A build on Ubuntu 24.04 needs a newer glibc
 than Ubuntu 20.04 has. macOS and Windows build the same way as the other apps.
 
@@ -81,7 +81,7 @@ flowchart LR
             Viewer["Viewer (SDK):<br/>client + app in WASM"]
         end
     end
-    subgraph Engine["iv_engine, one for each tab"]
+    subgraph Engine["iv_logcat_host, one for each tab"]
         Eng["engine"]
         Cap["CaptureService"]
         Plat["platform: files, caches,<br/>captures, adb"]
@@ -102,9 +102,9 @@ The parts, from the bottom up:
 
 | Part | Where | What it does |
 |---|---|---|
-| `iv_engine` | [apps/logcat-engine](../../../apps/logcat-engine) | The engine program. See the [remote engine](../remote-engine/DESIGN.md) design. With `--streams`, it also holds a `CaptureService` |
+| `iv_logcat_host` | [apps/logcat-engine](../../../apps/logcat-engine) | The engine program. See the [remote engine](../remote-engine/DESIGN.md) design. With `--streams`, it also holds a `CaptureService` |
 | `iv_client.wasm` | [apps/logcat-webview](../../../apps/logcat-webview) | The app and its client, [AppClient.h](../../../modules/logcat/client/include/iv/logcat/client/AppClient.h). It is built to WebAssembly |
-| `Program` | [Program.ts](../../../sdk/typescript/src/node/Program.ts) | Starts `iv_engine`. Sends and receives frames. Closes `iv_engine` |
+| `Program` | [Program.ts](../../../sdk/typescript/src/node/Program.ts) | Starts `iv_logcat_host`. Sends and receives frames. Closes `iv_logcat_host` |
 | `Viewer` | [Viewer.ts](../../../sdk/typescript/src/web/Viewer.ts) | Loads `iv_client.wasm`. Sends intents. Gives the state parts |
 | The extension | [apps/vscode/src](../../../apps/vscode/src) | Tabs, the tree, commands, dialogs and the status bar |
 | The page | [apps/vscode/webview](../../../apps/vscode/webview) | Draws the state. Turns input into intents |
@@ -410,7 +410,7 @@ This subsection gives the settings of the engine for each tab.
 `TabRegistry.programFor` gives the settings of `Program.start`:
 
 - `program`: `IV_ENGINE_PROGRAM`, when it is set. This is for development.
-  Otherwise, `bin/iv_engine` (or `bin/iv_engine.exe`) of the extension.
+  Otherwise, `bin/iv_logcat_host` (or `bin/iv_logcat_host.exe`) of the extension.
 - `threads`: `threadsFor(ivlogcat.threads, availableParallelism())`. A number
   gives that number, from 1 to 256. The value `auto`, or any other value, gives
   `max(2, min(6, cores))`.
@@ -712,7 +712,7 @@ This section describes the cost of engines and pages in memory.
 This section describes how the package for each platform is made.
 
 [package.mjs](../../../apps/vscode/scripts/package.mjs) packages the extension
-for one platform. It builds `dist/`. It puts the `iv_engine` of that platform in
+for one platform. It builds `dist/`. It puts the `iv_logcat_host` of that platform in
 `bin/`. It makes the `.vsix` with `vsce`.
 
 | Target | Engine preset |
@@ -721,14 +721,14 @@ for one platform. It builds `dist/`. It puts the `iv_engine` of that platform in
 | linux-x64, linux-arm64 | `linux-musl-release` |
 | win32-x64 | `windows-release` |
 
-- For another machine, use `--engine <path>` to set its `iv_engine`.
+- For another machine, use `--engine <path>` to set its `iv_logcat_host`.
 - The script runs `vsce` with `--no-dependencies`, because the bundles hold the
   SDK. It also runs `vsce` with `--allow-missing-repository` and
   `--no-rewrite-relative-links`, because the repository is not public. The
   script copies the `LICENSE` of the repository into the package.
-- `iv_engine` keeps its mode, `rwxr-xr-x`, in the installed extension.
+- `iv_logcat_host` keeps its mode, `rwxr-xr-x`, in the installed extension.
 - The source maps stay out of the package.
-- The `iv_engine` of `macos-release` links only system libraries. It is built
+- The `iv_logcat_host` of `macos-release` links only system libraries. It is built
   for macOS 26.0 and later, so the package does not run on an older macOS.
 - Only the darwin-arm64 package has been made and installed. The other
   targets are not tried.
@@ -738,7 +738,7 @@ for one platform. It builds `dist/`. It puts the `iv_engine` of that platform in
 This section describes the tests of the extension.
 
 `npm test` in `apps/vscode` runs the code of `src/core` and `webview/core` with
-`node --test`. Three tests run a real `iv_engine`:
+`node --test`. Three tests run a real `iv_logcat_host`:
 
 - A tab that opens files and asks the extension.
 - A tab that gets more files and keeps its filters.
@@ -755,7 +755,7 @@ This section lists the measured figures.
 |---|---|
 | One scroll, from the wheel to the drawn rows, under Node | 0.6 ms median |
 | `ivlogcat-vscode-darwin-arm64-0.1.0.vsix` | 1.39 MB, 13 files |
-| `iv_engine` in the package, before compression | 2.49 MB |
+| `iv_logcat_host` in the package, before compression | 2.49 MB |
 | `iv_client.wasm` in the package, before compression | 880 KB |
 | `dist/` of a release build | `webview.js` 164 KB, `extension.cjs` 32 KB, `iv_client.wasm` 902 KB, `viewer.css` 14 KB, and the codicons |
 

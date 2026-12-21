@@ -1,6 +1,6 @@
 # ivlogcat, for a host's server: pip install ./sdk/python
 #
-# It is Python, and holds the program iv_engine, which it starts. The program
+# It is Python, and holds the program iv_logcat_host, which it starts. The program
 # is built with the CMake of the whole repository, and only the targets it
 # needs. Its dependencies, FlatBuffers among them, are pinned there.
 [build-system]

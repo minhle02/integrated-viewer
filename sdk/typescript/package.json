@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IntegratedViewer's logcat app for TypeScript hosts: a UI talks to the app in WebAssembly (ivlogcat/web), which talks to the program iv_engine (ivlogcat/node).",
+  "description": "IntegratedViewer's logcat app for TypeScript hosts: a UI talks to the app in WebAssembly (ivlogcat/web), which talks to the program iv_logcat_host (ivlogcat/node).",
   "exports": {
     "./web": {
       "types": "./dist/src/web/index.d.ts",

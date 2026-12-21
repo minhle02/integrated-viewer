@@ -1,4 +1,4 @@
-// The whole of the SDK: a Viewer and the program iv_engine joined in one
+// The whole of the SDK: a Viewer and the program iv_logcat_host joined in one
 // process. The program is of a native build: IV_ENGINE_PROGRAM, or that of the
 // preset macos-release.
 
@@ -16,7 +16,7 @@ import {fakeAdb} from './fakeAdb.js';
 import {FakeHost, REPOSITORY, sectionThat, WASM} from './support.js';
 
 const ENGINE = process.env['IV_ENGINE_PROGRAM'] ??
-    path.join(REPOSITORY, 'build/macos-release/apps/logcat-engine/iv_engine');
+    path.join(REPOSITORY, 'build/macos-release/apps/logcat-engine/iv_logcat_host');
 const skip = existsSync(ENGINE) ? false : `no program at ${ENGINE}`;
 
 function messageOf(row: view.Row|null): string {
@@ -150,7 +150,7 @@ test('the threads are passed on', {skip}, async () => {
 });
 
 test('a program that cannot run says so', async () => {
-  const program = Program.start({program: '/nowhere/iv_engine'});
+  const program = Program.start({program: '/nowhere/iv_logcat_host'});
   const why =
       await new Promise<string>((resolve) => program.onClose(resolve));
   assert.match(why, /cannot run the program/);

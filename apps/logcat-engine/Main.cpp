@@ -56,7 +56,7 @@ int serve(const HostOptions& i_options) {
   // First, before anything else uses stdin and stdout.
   auto pipes = platform::StdioPipes::takeOver();
   if (!pipes) {
-    std::fprintf(stderr, "iv_engine: %s\n", pipes.error().message.c_str());
+    std::fprintf(stderr, "iv_logcat_host: %s\n", pipes.error().message.c_str());
     return 1;
   }
 
@@ -107,7 +107,7 @@ int main(const int i_argc, const char* const* const i_argv) {
         std::span<const char* const>(i_argv, static_cast<size_t>(i_argc)));
     const auto options = iv::engine::HostArguments::parse(words);
     if (!options) {
-      std::fprintf(stderr, "iv_engine: %s\n%s", options.error().c_str(),
+      std::fprintf(stderr, "iv_logcat_host: %s\n%s", options.error().c_str(),
                    iv::engine::HostArguments::usage());
       return iv::engine::EXIT_BAD_ARGUMENTS;
     }
@@ -117,7 +117,7 @@ int main(const int i_argc, const char* const* const i_argv) {
     }
     return iv::engine::serve(*options);
   } catch (const std::exception& error) {
-    std::fprintf(stderr, "iv_engine: %s\n", error.what());
+    std::fprintf(stderr, "iv_logcat_host: %s\n", error.what());
     return 1;
   }
 }

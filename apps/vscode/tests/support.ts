@@ -15,7 +15,7 @@ const PRESET = process.platform === 'win32' ? 'windows-release' :
 /** The program of a native build: IV_ENGINE_PROGRAM, or the preset's. */
 export const ENGINE = process.env['IV_ENGINE_PROGRAM'] ??
     path.join(ROOT, '../../build', PRESET, 'apps/logcat-engine',
-              process.platform === 'win32' ? 'iv_engine.exe' : 'iv_engine');
+              process.platform === 'win32' ? 'iv_logcat_host.exe' : 'iv_logcat_host');
 
 export const WASM = readFileSync(
     fileURLToPath(import.meta.resolve('ivlogcat/iv_client.wasm')));

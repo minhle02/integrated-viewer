@@ -9,9 +9,9 @@ This section lists the parts of the design. The engine has one interface, `logca
 | Part | Where it runs | Does |
 |---|---|---|
 | `RpcBridge`, `RemoteStreamer` | In the app | They are an `Engine` and a `Streamer` over a `ByteLink` |
-| `iv_engine` | A program of its own | It runs one engine and, optionally, one `CaptureService`. It uses stdin and stdout |
-| Python SDK `ivlogcat` | In a Python host | It starts `iv_engine`, serves files by name, and passes bytes |
-| TypeScript SDK `ivlogcat/node` | In the VSCode extension, or a Node server | It starts `iv_engine` with real paths, and passes frames |
+| `iv_logcat_host` | A program of its own | It runs one engine and, optionally, one `CaptureService`. It uses stdin and stdout |
+| Python SDK `ivlogcat` | In a Python host | It starts `iv_logcat_host`, serves files by name, and passes bytes |
+| TypeScript SDK `ivlogcat/node` | In the VSCode extension, or a Node server | It starts `iv_logcat_host` with real paths, and passes frames |
 | TypeScript SDK `ivlogcat/web` | In a webview, or a page | It holds the app in WebAssembly. It does not use ImGui |
 
 ### 1.1 Philosophy
@@ -49,7 +49,7 @@ flowchart LR
         SDK["SDK: Engine (Python)<br/>or Program (TypeScript)"]
         Get["downloads, unpacks, decrypts"]
     end
-    subgraph Program["iv_engine, one for each viewer"]
+    subgraph Program["iv_logcat_host, one for each viewer"]
         HP["HostProgram"] --> HE["HostEngine"]
         HP --> CS["CaptureService<br/>(only with --streams)"]
         HE --> VFS["VirtualFileSystem"]
@@ -66,7 +66,7 @@ There are two links. Do not confuse them.
 | Link | Between | Carries |
 |---|---|---|
 | The view bridge | A TypeScript UI and the app in WebAssembly, in one page | `view.fbs`: intents in, state out |
-| The engine link | The app and `iv_engine`, across processes | `logcat.fbs` and `stream.fbs`, in frames |
+| The engine link | The app and `iv_logcat_host`, across processes | `logcat.fbs` and `stream.fbs`, in frames |
 
 ### 2.2 A request and its events
 
@@ -77,7 +77,7 @@ sequenceDiagram
     participant App
     participant RB as RpcBridge
     participant Host
-    participant P as iv_engine
+    participant P as iv_logcat_host
     participant E as Engine
 
     App->>RB: post(SetLayer)
@@ -357,7 +357,7 @@ For how a stream runs on the device side, see [the ADB streaming design](../adb-
 
 ## 4. The wire format
 
-This section is the contract between a host and `iv_engine`. The C++ codec, the Python SDK, and the TypeScript SDK all read and write this format. The golden file [tests/data/host/frames.hex](../../../tests/data/host/frames.hex) holds one frame of each message. The tests of each language read that file.
+This section is the contract between a host and `iv_logcat_host`. The C++ codec, the Python SDK, and the TypeScript SDK all read and write this format. The golden file [tests/data/host/frames.hex](../../../tests/data/host/frames.hex) holds one frame of each message. The tests of each language read that file.
 
 ### 4.1 Frames
 
@@ -532,15 +532,15 @@ The buffer of a pipe is small. By default, it is about 64 KiB on Linux, 16 KiB o
 - A field is added only at the end of a table. A member is added only at the end of a union.
 - The file identifier of a schema changes when a field changes what it means.
 
-## 5. The program `iv_engine`
+## 5. The program `iv_logcat_host`
 
-This section describes the program `iv_engine`, its command line, and its pipes. [apps/logcat-engine/Main.cpp](../../../apps/logcat-engine/Main.cpp) reads the arguments. Then it calls `StdioPipes::takeOver`. Then it makes the ports and runs `HostProgram`.
+This section describes the program `iv_logcat_host`, its command line, and its pipes. [apps/logcat-engine/Main.cpp](../../../apps/logcat-engine/Main.cpp) reads the arguments. Then it calls `StdioPipes::takeOver`. Then it makes the ports and runs `HostProgram`.
 
 ### 5.1 The command line
 
-This subsection lists the options of `iv_engine`.
+This subsection lists the options of `iv_logcat_host`.
 
-`iv_engine [options]`. Each option takes its value from the next word.
+`iv_logcat_host [options]`. Each option takes its value from the next word.
 
 | Option | Meaning | Default |
 |---|---|---|
@@ -586,7 +586,7 @@ This subsection describes how the program takes over stdin and stdout.
 
 This section describes the Python SDK. The SDK starts the program and talks to it.
 
-The package `ivlogcat` ([sdk/python](../../../sdk/python)) is plain Python. It starts `iv_engine`, one process for each `Engine`. It speaks the frames of section 4. Nothing in it is made for one specific version of Python.
+The package `ivlogcat` ([sdk/python](../../../sdk/python)) is plain Python. It starts `iv_logcat_host`, one process for each `Engine`. It speaks the frames of section 4. Nothing in it is made for one specific version of Python.
 
 ```mermaid
 flowchart LR
@@ -603,7 +603,7 @@ flowchart LR
         RD -. on_wake .-> H
         VFS -. on_open .-> H
     end
-    subgraph program [iv_engine]
+    subgraph program [iv_logcat_host]
         IN[(stdin)] --> P[HostProgram]
         P --> OUT[(stdout)]
         P --> ERR[(stderr)]
@@ -640,7 +640,7 @@ The package exports `Engine`, `EngineError`, `VirtualFileSystem`, and `wire`. Th
 
 This subsection describes how `Engine` starts the program, and what its methods do.
 
-- It finds the program in this order: the `program` argument (a path or a list of words), then the `IV_ENGINE_PROGRAM` variable, then `ivlogcat/bin/iv_engine` (`.exe` on Windows). If none of them exists, it raises `EngineError`.
+- It finds the program in this order: the `program` argument (a path or a list of words), then the `IV_ENGINE_PROGRAM` variable, then `ivlogcat/bin/iv_logcat_host` (`.exe` on Windows). If none of them exists, it raises `EngineError`.
 - It passes `--threads` and `--log-level`. It passes `--cache-folder` when a cache folder is given. It passes `--open-timeout` when `files` has a timeout, rounded up to whole seconds. With no `log_level`, it uses the level of the logger `ivlogcat.engine` when the engine starts.
 - It never passes `--open-paths` or `--streams`. A viewer reaches the files that the host added, and no others.
 - `post(request)` writes one frame of kind 0. It returns nothing. After `close`, it raises `ValueError`. It raises `EngineError` when the process ends or the pipe breaks.
@@ -668,8 +668,8 @@ The record goes to `logging.getLogger("ivlogcat.engine")` at the level of its se
 
 ### 6.5 The package
 
-- `pyproject.toml` uses scikit-build-core. It builds `iv_engine` with the CMake of the repository, and installs it in `ivlogcat/bin`. The wheel is `py3-none-<platform>`, for Python 3.9 and newer. Its only dependency is `flatbuffers==25.12.19`.
-- In the build folder, `sdk/python/CMakeLists.txt` does four things. It copies the `.py` files. It runs `flatc --python` on the three schemas. It copies the Python library of FlatBuffers. It puts `iv_engine` in `package/ivlogcat/bin/`.
+- `pyproject.toml` uses scikit-build-core. It builds `iv_logcat_host` with the CMake of the repository, and installs it in `ivlogcat/bin`. The wheel is `py3-none-<platform>`, for Python 3.9 and newer. Its only dependency is `flatbuffers==25.12.19`.
+- In the build folder, `sdk/python/CMakeLists.txt` does four things. It copies the `.py` files. It runs `flatc --python` on the three schemas. It copies the Python library of FlatBuffers. It puts `iv_logcat_host` in `package/ivlogcat/bin/`.
 - The example host [sdk/python/examples/host.py](../../../sdk/python/examples/host.py) serves tickets of zip files. Some files are encrypted with AES-GCM (`.enc`). It serves them over a WebSocket. It also has a JSON API for tickets, lists, and saves. It reports a failure to the engine as one fixed text. It logs the real error.
 
 For the build and the tests, see [the development guide](../../development.md).
@@ -692,7 +692,7 @@ flowchart LR
     subgraph ExtHost["The extension host, or a server"]
         Node["ivlogcat/node<br/>Program"]
     end
-    subgraph Native["iv_engine"]
+    subgraph Native["iv_logcat_host"]
         Engine["engine, CaptureService"]
     end
     TsUi <--> Web

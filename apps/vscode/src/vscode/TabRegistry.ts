@@ -24,7 +24,7 @@ export function enginePath(extension: vscode.Uri): string {
   if (named) {
     return named;
   }
-  const name = process.platform === 'win32' ? 'iv_engine.exe' : 'iv_engine';
+  const name = process.platform === 'win32' ? 'iv_logcat_host.exe' : 'iv_logcat_host';
   return vscode.Uri.joinPath(extension, 'bin', name).fsPath;
 }
 

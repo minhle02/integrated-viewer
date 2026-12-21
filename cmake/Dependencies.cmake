@@ -225,7 +225,7 @@ if(IV_BUILD_UI)
   endif()
 endif()
 
-# The Python SDK, for a host's server: Python only, with the program iv_engine.
+# The Python SDK, for a host's server: Python only, with the program iv_logcat_host.
 # The interpreter is for its tests. Not in a cross build: the program there is
 # not one this machine runs.
 if(NOT CMAKE_CROSSCOMPILING)

@@ -1,9 +1,9 @@
 # ivlogcat: the Python SDK for a host's server. It is Python only, and starts
-# the program iv_engine. The package is laid out in the build folder, so that a
+# the program iv_logcat_host. The package is laid out in the build folder, so that a
 # test or a host can use it from there:
 #
 #   package/ivlogcat/      the package
-#   package/ivlogcat/bin/  the program iv_engine
+#   package/ivlogcat/bin/  the program iv_logcat_host
 #   package/iv/            the code of the wire schemas, made by flatc
 #   package/flatbuffers/   FlatBuffers' Python library, of the same version
 #
@@ -50,11 +50,11 @@ add_custom_command(
           ${IV_PY_PACKAGE}/flatbuffers
   VERBATIM)
 # The program, next to the package's code.
-set(IV_PY_PROGRAM ${IV_PY_PACKAGE}/ivlogcat/bin/iv_engine${CMAKE_EXECUTABLE_SUFFIX})
+set(IV_PY_PROGRAM ${IV_PY_PACKAGE}/ivlogcat/bin/iv_logcat_host${CMAKE_EXECUTABLE_SUFFIX})
 add_custom_command(
   OUTPUT ${IV_PY_PROGRAM}
-  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:iv_engine> ${IV_PY_PROGRAM}
-  DEPENDS iv_engine
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:iv_logcat_host> ${IV_PY_PROGRAM}
+  DEPENDS iv_logcat_host
   VERBATIM)
 add_custom_target(ivlogcat_package ALL DEPENDS
   ${IV_PY_COPIED}
@@ -65,17 +65,17 @@ add_custom_target(ivlogcat_package ALL DEPENDS
 if(BUILD_TESTING)
   file(GLOB IV_PY_TESTS CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.py)
-  add_test(NAME "Python: the SDK over the program iv_engine"
+  add_test(NAME "Python: the SDK over the program iv_logcat_host"
     COMMAND ${Python_EXECUTABLE} -I -B -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests -t ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-  set_tests_properties("Python: the SDK over the program iv_engine"
+  set_tests_properties("Python: the SDK over the program iv_logcat_host"
     PROPERTIES
       ENVIRONMENT "IV_PY_PACKAGE=${IV_PY_PACKAGE};IV_TEST_DATA=${PROJECT_SOURCE_DIR}/tests/data"
       TIMEOUT 120)
 endif()
 
 # What pyproject.toml's build puts in the wheel: the program too.
-install(TARGETS iv_engine RUNTIME DESTINATION ivlogcat/bin COMPONENT python
+install(TARGETS iv_logcat_host RUNTIME DESTINATION ivlogcat/bin COMPONENT python
   EXCLUDE_FROM_ALL)
 install(DIRECTORY ${IV_PY_PACKAGE}/ivlogcat ${IV_PY_PACKAGE}/iv DESTINATION .
   COMPONENT python EXCLUDE_FROM_ALL FILES_MATCHING PATTERN "*.py")

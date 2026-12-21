@@ -2,7 +2,7 @@ import * as flatbuffers from 'flatbuffers';
 
 import {LogRecord as WireRecord, Severity} from '../generated/fb/iv/host/fb.js';
 
-/** From fatal to verbose, as iv_engine takes them. */
+/** From fatal to verbose, as iv_logcat_host takes them. */
 export type LogLevel =
     'fatal'|'error'|'warning'|'info'|'debug'|'verbose';
 

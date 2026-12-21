@@ -1,6 +1,6 @@
-"""A program that is not iv_engine, for the tests of the SDK.
+"""A program that is not iv_logcat_host, for the tests of the SDK.
 
-It speaks frames on its stdin and stdout as iv_engine does, and does what its
+It speaks frames on its stdin and stdout as iv_logcat_host does, and does what its
 mode says. The package of the build is on the path by the variable
 IV_PY_PACKAGE.
 """

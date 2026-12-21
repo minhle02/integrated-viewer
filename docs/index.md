@@ -15,10 +15,10 @@ This section lists each target and its state. The engine is the part that reads,
 
 | Target | What you get | State |
 |---|---|---|
-| Desktop | `iv_desktop`, a window app | Runs on macOS. Builds on Windows, where some tests fail. |
+| Desktop | `iv_logcat_desktop`, a window app | Runs on macOS. Builds on Windows, where some tests fail. |
 | Web | A static WebAssembly build. A website serves it. The website can give the build devices and a remote engine. | Runs in the browser. |
 | VSCode | An extension that opens logs and device streams in editor tabs. Each tab has its own engine. | Only the `darwin-arm64` package was made and tried. |
-| Engine program and SDKs | `iv_engine`, a program that holds one engine. The Python SDK `ivlogcat` and the TypeScript SDK `ivlogcat` control it. | It builds on macOS, and for Linux in a container. |
+| Engine program and SDKs | `iv_logcat_host`, a program that holds one engine. The Python SDK `ivlogcat` and the TypeScript SDK `ivlogcat` control it. | It builds on macOS, and for Linux in a container. |
 | Command line | `iv_cli`. It loads, filters and searches logs. It streams devices. | Runs on macOS. |
 
 ## Terms
@@ -30,7 +30,7 @@ This section defines the words that all documents use. Each word has one meaning
 | app | The code that holds the state of the screens and sends requests to the engine. It follows the Elm Architecture. |
 | viewer | The app as the user sees it: the desktop window, the web page or a VSCode tab. |
 | engine | The part that reads, filters and searches the logs. The app talks to it only through the `Engine` interface. |
-| `iv_engine` | A program that holds one engine, for a host or the VSCode extension. |
+| `iv_logcat_host` | A program that holds one engine, for a host or the VSCode extension. |
 | host | The program of an integrator that serves the viewer, such as a web server or the VSCode extension. |
 | line | One line of a log file, as written in the file. |
 | section | A named group of settings, such as `logcat.filters`. See [key-value storage](features/kvstorage/INTENT.md). |

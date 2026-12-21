@@ -21,7 +21,7 @@ void report(const char* const i_message) {
     IV_LOG_FATAL("{}", i_message);
   } catch (...) {
   }
-  std::fputs("iv_web: ", stderr);
+  std::fputs("iv_logcat_web: ", stderr);
   std::fputs(i_message, stderr);
   std::fputs("\n", stderr);
 }
