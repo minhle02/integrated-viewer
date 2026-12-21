@@ -214,7 +214,7 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   ImGui::EndChild();
   ImGui::EndChild();
 
-  StatusLine::draw(i_state, o_memory.offersDevices, i_look);
+  StatusLine::draw(i_state, {.devices = o_memory.offersDevices}, i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
   ExplorerPanel::drawDialogs(i_state.explorer, i_look, features.explorer);
   FilterDialog::draw(i_look, o_memory.filterDialog, features.filters);

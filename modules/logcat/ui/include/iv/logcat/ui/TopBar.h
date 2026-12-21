@@ -14,6 +14,8 @@
 #include "iv/logcat/app/search/SearchState.h"
 #include "iv/logcat/app/stream/StreamMsg.h"
 #include "iv/logcat/app/stream/StreamState.h"
+#include "iv/logcat/ui/QuickFilterBar.h"
+#include "iv/logcat/ui/RecentDropDown.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
 
@@ -27,38 +29,16 @@ enum ThemeChoice : uint8_t {
   THEME_CHOICE_MAX,
 };
 
-// The fields that have a drop-down of recent values: the four of the quick
-// filter, then the search.
-enum SuggestField : uint8_t {
-  SUGGEST_FIELD_PID = 0,
-  SUGGEST_FIELD_TID,
-  SUGGEST_FIELD_TAG,
-  SUGGEST_FIELD_MESSAGE,
-  SUGGEST_FIELD_SEARCH,
-  SUGGEST_FIELD_MAX,
-};
-
 struct TopBarMemory {
   ThemeChoice theme = THEME_CHOICE_SYSTEM;
   // Which look, of those the theme drop-down lists. For now there is one.
   size_t themeName = 0U;
-  // Whether each quick field matches case, while it is empty.
-  std::array<bool, 4> matchCase = {};
-  // When a quick field was last typed in, until that has been applied.
-  std::optional<double> typedAt;
+  QuickFilterMemory quick;
+  // The drop-downs of the quick filter and of the search field, as one value.
+  SuggestMemory suggest;
   // The user asked to go to the search field, which takes the keyboard in the
   // next frame that draws it.
   bool focusSearch = false;
-  // The field whose drop-down is open. It opens when its field gets the
-  // keyboard or is typed in, and closes when the user leaves the field, or
-  // picks a value.
-  std::optional<SuggestField> open;
-  // The row of the open drop-down that the keys chose. None at first, so that
-  // Enter keeps the text.
-  std::optional<size_t> selected;
-  // Whether the field of the open drop-down has the keyboard. A press of the
-  // mouse on the drop-down takes it from the field, and the drop-down stays.
-  bool keyboard = false;
 };
 
 struct TopBarInput {

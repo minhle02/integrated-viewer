@@ -1,0 +1,454 @@
+#include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "BundledFonts.h"
+#include "CaptureVolume.h"
+#include "ClipboardHost.h"
+#include "HandOver.h"
+#include "IntegratedEffects.h"
+#include "LogcatLink.h"
+#include "PanelOverlay.h"
+#include "PruneTask.h"
+#include "ScrcpyLink.h"
+#include "TerminalLink.h"
+#include "WebScreen.h"
+#include "iv/base/Error.h"
+#include "iv/base/Log.h"
+#include "iv/bridge/LocalBridge.h"
+#include "iv/device/AdbDeviceLink.h"
+#include "iv/device/AdbDeviceService.h"
+#include "iv/integrated/app/DeviceBarSource.h"
+#include "iv/integrated/app/IntegratedUpdate.h"
+#include "iv/integrated/ui/IntegratedView.h"
+#include "iv/kvstorage/Store.h"
+#include "iv/logcat/app/AppSettings.h"
+#include "iv/logcat/app/AppUpdate.h"
+#include "iv/logcat/app/EngineSource.h"
+#include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/StreamSource.h"
+#include "iv/logcat/app/volumes/Volumes.h"
+#include "iv/logcat/capture/CaptureService.h"
+#include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/ui/LogcatWidgetView.h"
+#include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserKvBackend.h"
+#include "iv/platform/BrowserTransport.h"
+#include "iv/platform/BrowserVideo.h"
+#include "iv/platform/MappedFile.h"
+#include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/OpfsTempFileStore.h"
+#include "iv/platform/RoutedFileSystem.h"
+#include "iv/platform/ThreadPool.h"
+#include "iv/ports/DeviceService.h"
+#include "iv/scrcpy/app/MirrorEffects.h"
+#include "iv/scrcpy/app/MirrorSource.h"
+#include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorService.h"
+#include "iv/scrcpy/ui/ScrcpyWidgetView.h"
+#include "iv/terminal/app/QuickSettings.h"
+#include "iv/terminal/app/TerminalEffects.h"
+#include "iv/terminal/app/TerminalSource.h"
+#include "iv/terminal/app/TerminalUpdate.h"
+#include "iv/terminal/core/Feed.h"
+#include "iv/terminal/session/ShellService.h"
+#include "iv/terminal/ui/TerminalWidgetView.h"
+#include "iv/ui/Fonts.h"
+#include "iv/ui/Theme.h"
+#include "iv/ui/Window.h"
+
+namespace iv::integrated {
+namespace {
+
+// How much shell output may wait for the screen.
+constexpr size_t FEED_LIMIT = size_t{4} * 1024U * 1024U;
+// A frame this long after a change of the settings writes them.
+constexpr uint32_t SETTINGS_WAIT_MS = 600U;
+// The window of Dear ImGui that holds the picture of the mirror.
+constexpr const char* VIEWER_WINDOW = "integrated";
+
+// fputs is used because it cannot throw. The page shows what is printed.
+void report(const char* const i_message) {
+  try {
+    IV_LOG_FATAL("{}", i_message);
+  } catch (...) {
+    // Logging might throw. fputs is the path that cannot.
+  }
+  std::fputs("iv_integrated_web: ", stderr);
+  std::fputs(i_message, stderr);
+  std::fputs("\n", stderr);
+}
+
+// The devices of a page that has no window.ivAdbHost: there are none, and the
+// views say why.
+class NoDevices final : public ports::DeviceService {
+ public:
+  void watch(ports::DeviceListener& i_listener) override {
+    i_listener.devicesChanged(
+        {{},
+         base::Error{base::ERROR_CODE_IO,
+                     "This page has no devices: it has no window.ivAdbHost."}});
+  }
+  void unwatch(ports::DeviceListener& /*i_listener*/) override {}
+  void retry() override {}
+  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
+      const std::string& /*i_serial*/) override {
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_IO, "this page has no devices"});
+  }
+};
+
+// The scrcpy server file, whole. Empty if it is missing: a start then fails
+// at the device, with its own words.
+std::vector<std::byte> readServer() {
+  const auto file = platform::MappedFile::open(IV_SCRCPY_SERVER_PATH);
+  if (!file) {
+    IV_LOG_ERROR("the scrcpy server file is missing: {}", file.error().message);
+    return {};
+  }
+  const auto bytes = (*file)->bytes();
+  return {bytes.begin(), bytes.end()};
+}
+
+// As on desktop. These are started before main(), so the count of threads in
+// CMakeLists.txt follows this.
+uint32_t workerCount() {
+  return std::clamp(std::thread::hardware_concurrency(), 2U, 6U);
+}
+
+// Removes the caches no tab holds. It runs once, at the start, on the pool,
+// since the main thread may not wait for the browser.
+class ClearCachesTask final : public ports::Task {
+ public:
+  explicit ClearCachesTask(platform::OpfsCacheStore& i_caches)
+      : m_caches(i_caches) {}
+
+  ports::TaskPriority priority() const override {
+    return ports::TASK_PRIORITY_LOW;
+  }
+  void run() noexcept override {
+    try {
+      m_caches.removeAll();
+    } catch (...) {
+      // They are tried again at the next start.
+    }
+  }
+
+ private:
+  platform::OpfsCacheStore& m_caches;
+};
+
+class WebApp;
+
+// The page is the app, which is never destroyed, so the pointer is always good.
+// `int` is the type of the event number in the callbacks' signatures.
+bool onVisibility(int i_eventType,
+                  const EmscriptenVisibilityChangeEvent* i_event, void* o_app);
+const char* onBeforeUnload(int i_eventType, const void* i_reserved,
+                           void* o_app);
+
+// The page is the app, which is never destroyed. The members are in the order
+// that they are made, and go in the reverse of it.
+class WebApp {
+ public:
+  static std::expected<std::unique_ptr<WebApp>, base::Error> create() {
+    auto fontFiles = apps::BundledFonts::open();
+    if (!fontFiles) {
+      return std::unexpected(fontFiles.error());
+    }
+    ui::WindowSettings settings;
+    settings.title = "Integrated Viewer";
+    settings.fillPage = true;
+    auto window = ui::Window::create(settings);
+    if (!window) {
+      return std::unexpected(window.error());
+    }
+    const auto fonts = ui::Fonts::load(apps::BundledFonts::data(*fontFiles));
+    if (!fonts) {
+      return std::unexpected(fonts.error());
+    }
+    // Not make_unique, since the constructor is private.
+    return std::unique_ptr<WebApp>(
+        new WebApp(std::move(*fontFiles), std::move(*window), *fonts));
+  }
+
+  void tick() {
+    const auto draw = [this] {
+      m_scrcpyRuntime.step();
+      m_terminalRuntime.step();
+      m_logcatRuntime.step();
+      m_integrated.step();
+      apps::HandOver::run(m_integrated.state(), m_links,
+                          m_integrated.dispatcher());
+      m_look.mode = m_window->systemPrefersDark() ? ui::THEME_MODE_DARK
+                                                  : ui::THEME_MODE_LIGHT;
+      ui::Theme::apply(m_look.mode);
+      IntegratedView::draw(m_integrated.state(), m_look, m_memory,
+                           m_integrated.dispatcher(), m_widgets);
+      m_screen.afterFrame();
+    };
+    m_window->frame(draw);  // never false: a page is not closed from within
+    m_store.tick(std::chrono::steady_clock::now());
+    if (m_store.hasPending()) {
+      m_window->redrawWithin(SETTINGS_WAIT_MS);
+    }
+    if (m_after.animating) {
+      m_window->waker()();
+    }
+    if (m_after.redrawAfter) {
+      m_window->redrawWithin(
+          static_cast<uint32_t>(*m_after.redrawAfter * 1000.0) + 1U);
+    }
+  }
+
+  void flushSettings() { m_store.flush(); }
+
+ private:
+  WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
+         const ui::FontSet i_fonts)
+      : m_fontFiles(std::move(i_fontFiles)),
+        m_window(std::move(i_window)),
+        // Made once for the whole page: the transport, the devices and the
+        // link. host.js has loaded the page's host, if it has one, before this.
+        m_transport(platform::BrowserTimes{}),
+        m_devices(makeDevices()),
+        m_link(m_transport, device::AdbTimes{}),
+        m_backend("iv:default:"),
+        m_store(kvstorage::Store::open(m_backend)),
+        // Scrcpy. A browser with no decoder gets no sink: a start then fails.
+        m_video(platform::BrowserVideo::isOffered()
+                    ? std::make_unique<platform::BrowserVideo>()
+                    : nullptr),
+        m_mirror(m_link, m_video.get(), readServer(), m_window->waker()),
+        m_mirrorEffects(m_mirror, *m_devices),
+        m_mirrorSource(m_mirror, *m_devices, m_window->waker()),
+        m_scrcpyRuntime(scrcpy::MirrorState{}, m_mirrorEffects,
+                        {m_mirrorSource}, m_window->waker()),
+        m_screen(m_video.get(), VIEWER_WINDOW),
+        // The plugins of the app, then those that the page fetched before main.
+        m_overlay({"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher()),
+        m_scrcpyView(m_screen, &m_overlay),
+        // The terminal.
+        m_feed(FEED_LIMIT),
+        m_shell(m_link, m_feed, m_window->waker()),
+        m_terminalEffects(m_shell, *m_devices, m_feed, &m_store),
+        m_terminalSource(m_shell, *m_devices, m_window->waker()),
+        m_terminalRuntime(terminal::QuickSettings::read(&m_store),
+                          m_terminalEffects, {m_terminalSource},
+                          m_window->waker()),
+        m_screenView(m_feed,
+                     {.setClipboard =
+                          [this](const std::string& i_text) {
+                            m_window->setClipboard(i_text);
+                          },
+                      .redrawWithin =
+                          [this](const uint32_t i_milliseconds) {
+                            m_window->redrawWithin(i_milliseconds);
+                          },
+                      .wake = m_window->waker(),
+                      // A browser gives its clipboard in a paste event only.
+                      .menuPaste = false}),
+        m_terminalView(m_screenView),
+        // The log, in an engine of the page. The caches are cleared at the
+        // start, as an earlier visit may have left some.
+        m_caches("iv_cache"),
+        m_pool(workerCount()),
+        m_captures("temp-live-run", "logcat"),
+        m_streamer(*m_devices, m_captures, m_window->waker()),
+        m_host([this](const std::string& i_text) {
+          m_window->setClipboard(i_text);
+        }),
+        m_logcatEffects(makeEngine(), m_host, m_volumes, nullptr, &m_streamer,
+                        &m_store),
+        m_engineSource(*m_engine),
+        m_streamSource(m_streamer),
+        m_logcatRuntime(startState(), m_logcatEffects,
+                        {m_engineSource, m_streamSource}, m_window->waker()),
+        // The links, the device bar and the window.
+        m_scrcpyLink(m_scrcpyRuntime),
+        m_terminalLink(m_terminalRuntime),
+        m_logcatLink(m_logcatRuntime),
+        m_links{&m_scrcpyLink, &m_terminalLink, &m_logcatLink},
+        m_integratedEffects(m_links, *m_devices),
+        m_barSource(*m_devices, m_window->waker()),
+        m_integrated(IntegratedState{}, m_integratedEffects, {m_barSource},
+                     m_window->waker()) {
+    m_look.fonts = i_fonts;
+    if (m_video == nullptr) {
+      IV_LOG_ERROR("this browser has no VideoDecoder");
+    }
+    m_volumes.add(
+        apps::CaptureVolume::spec("temp-live-run", logcat::SAVE_KIND_NONE),
+        apps::CaptureVolume::ops(m_captures, m_pool, m_window->poster()));
+    m_logcatRuntime.dispatch(logcat::AppStarted{m_volumes.specs()});
+    m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
+    m_pool.post(std::make_unique<ClearCachesTask>(m_caches));
+    m_widgets.scrcpy = [this] {
+      m_scrcpyView.draw(m_scrcpyRuntime.state(), m_look,
+                        m_scrcpyRuntime.dispatcher());
+    };
+    m_widgets.terminal = [this] {
+      m_terminalView.draw(m_terminalRuntime.state(), m_look,
+                          m_terminalRuntime.dispatcher());
+    };
+    m_widgets.logcat = [this] {
+      m_after = logcat::LogcatWidgetView::draw(m_logcatRuntime.state(), m_look,
+                                               m_logcatMemory,
+                                               m_logcatRuntime.dispatcher());
+    };
+    // The settings are written when the page is hidden or closed: there may be
+    // no later frame.
+    emscripten_set_visibilitychange_callback(this, false, onVisibility);
+    emscripten_set_beforeunload_callback(this, onBeforeUnload);
+  }
+
+  std::unique_ptr<ports::DeviceService> makeDevices() {
+    if (platform::BrowserTransport::isOffered()) {
+      return std::make_unique<device::AdbDeviceService>(m_transport,
+                                                        device::AdbTimes{});
+    }
+    return std::make_unique<NoDevices>();
+  }
+
+  // Makes the engine, and gives it for the effects to hold.
+  logcat::Engine& makeEngine() {
+    m_files.route(ports::VOLUME_ID_CAPTURES, m_captures);
+    logcat::EngineSettings settings;
+    settings.bufferCount = workerCount() + 1U;
+    m_engine = bridge::LocalBridge::connect(
+        logcat::Ports{m_files, m_pool, &m_streamer, &m_caches}, settings,
+        m_window->waker());
+    return *m_engine;
+  }
+
+  // The widget does not show the filter list, so it must not hide lines, and it
+  // never changes it, so it never writes it.
+  logcat::AppState startState() {
+    logcat::AppState start = logcat::AppSettings::read(&m_store);
+    start.filters.items.clear();
+    start.filters.keepList = false;
+    return start;
+  }
+
+  apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
+  std::unique_ptr<ui::Window> m_window;
+  platform::BrowserTransport m_transport;
+  std::unique_ptr<ports::DeviceService> m_devices;
+  device::AdbDeviceLink m_link;
+  platform::BrowserKvBackend m_backend;
+  kvstorage::Store m_store;
+
+  std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
+  scrcpy::MirrorService m_mirror;
+  scrcpy::MirrorEffects m_mirrorEffects;
+  scrcpy::MirrorSource m_mirrorSource;
+  mvu::Runtime<scrcpy::MirrorUpdate> m_scrcpyRuntime;
+  scrcpy::WebScreen m_screen;
+  scrcpy::PanelOverlay m_overlay;
+  scrcpy::ScrcpyWidgetView m_scrcpyView;
+
+  terminal::Feed m_feed;
+  terminal::ShellService m_shell;
+  terminal::TerminalEffects m_terminalEffects;
+  terminal::TerminalSource m_terminalSource;
+  mvu::Runtime<terminal::TerminalUpdate> m_terminalRuntime;
+  terminal::ScreenView m_screenView;
+  terminal::TerminalWidgetView m_terminalView;
+
+  platform::OpfsCacheStore m_caches;
+  platform::ThreadPool m_pool;
+  platform::OpfsTempFileStore m_captures;
+  logcat::CaptureService m_streamer;
+  platform::RoutedFileSystem m_files;
+  // Last of what it uses, and before what holds a reference to it.
+  std::unique_ptr<logcat::Engine> m_engine;
+  apps::ClipboardHost m_host;
+  logcat::Volumes m_volumes;  // filled before anything is asked of them
+  logcat::LogcatEffects m_logcatEffects;
+  logcat::EngineSource m_engineSource;
+  logcat::StreamSource m_streamSource;
+  mvu::Runtime<logcat::AppUpdate> m_logcatRuntime;
+  logcat::LogcatWidgetMemory m_logcatMemory;
+  logcat::LogcatWidgetResult m_after;  // of the last frame drawn
+
+  apps::ScrcpyLink m_scrcpyLink;
+  apps::TerminalLink m_terminalLink;
+  apps::LogcatLink m_logcatLink;
+  std::array<apps::WidgetLink*, WIDGET_MAX> m_links;
+  apps::IntegratedEffects m_integratedEffects;
+  DeviceBarSource m_barSource;
+  mvu::Runtime<IntegratedUpdate> m_integrated;
+  IntegratedViewMemory m_memory;
+  Widgets m_widgets;
+  ui::Look m_look;
+};
+
+bool onVisibility(const int /*eventType*/,
+                  const EmscriptenVisibilityChangeEvent* const i_event,
+                  void* const o_app) {
+  if (i_event->hidden) {
+    static_cast<WebApp*>(o_app)->flushSettings();
+  }
+  return false;
+}
+
+const char* onBeforeUnload(const int /*eventType*/,
+                           const void* const /*reserved*/, void* const o_app) {
+  static_cast<WebApp*>(o_app)->flushSettings();
+  return nullptr;  // no question to the user
+}
+
+void tick(void* const o_app) {
+  // Nothing may escape into the browser's loop.
+  try {
+    static_cast<WebApp*>(o_app)->tick();
+  } catch (const std::exception& error) {
+    report(error.what());
+  } catch (...) {
+    report("unknown error");
+  }
+}
+
+int32_t run() {
+  auto app = WebApp::create();
+  if (!app) {
+    report(app.error().message.c_str());
+    return EXIT_FAILURE;
+  }
+  // 0 is one call per animation frame. false lets main() return, and the app,
+  // given up here, lives as long as the page.
+  emscripten_set_main_loop_arg(tick, app->release(), 0, false);
+  return EXIT_SUCCESS;
+}
+
+}  // namespace
+}  // namespace iv::integrated
+
+// `int` appears only because the language requires it for main().
+int main() {
+  // Nothing may escape main().
+  try {
+    return iv::integrated::run();
+  } catch (const std::exception& error) {
+    iv::integrated::report(error.what());
+  } catch (...) {
+    iv::integrated::report("unknown error");
+  }
+  return EXIT_FAILURE;
+}

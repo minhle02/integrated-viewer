@@ -1,0 +1,47 @@
+#pragma once
+
+#include <array>
+#include <optional>
+
+#include "iv/logcat/app/filters/FiltersMsg.h"
+#include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/ui/RecentDropDown.h"
+#include "iv/mvu/Dispatch.h"
+#include "iv/ui/Look.h"
+
+namespace iv::logcat {
+
+// What the quick filter keeps between frames. The drop-downs keep theirs in a
+// SuggestMemory, which the caller passes, since the search field shares it.
+struct QuickFilterMemory {
+  // Whether each quick field matches case, while it is empty.
+  std::array<bool, 4> matchCase = {};
+  // When a quick field was last typed in, until that has been applied.
+  std::optional<double> typedAt;
+};
+
+struct QuickFilterInput {
+  const FiltersState& filters;
+  // The width that the fields, their buttons and the level buttons take
+  // together.
+  float room = 0.0F;
+};
+
+// The quick filter in one row: the PID, TID, Tag and Message fields, each with
+// its button for matching case and its drop-down of recent values, then the
+// level buttons. It applies the filter when typing has paused for half a
+// second.
+class QuickFilterBar {
+ public:
+  // The seconds after which it needs a frame, if it is waiting for typing to
+  // pause. Continues at the cursor, on the same line as what is drawn before.
+  static std::optional<double> draw(
+      const QuickFilterInput& i_input, const ui::Look& i_look,
+      QuickFilterMemory& o_memory, SuggestMemory& o_suggest,
+      const mvu::Dispatch<FiltersMsg>& i_dispatch);
+
+  // The button of a field for matching case. Whether it was clicked.
+  static bool caseButton(bool i_on, const ui::Look& i_look);
+};
+
+}  // namespace iv::logcat

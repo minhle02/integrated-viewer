@@ -1,0 +1,191 @@
+#include "iv/logcat/ui/QuickFilterBar.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+#include "iv/logcat/core/LogLine.h"
+#include "iv/logcat/ui/Format.h"
+#include "iv/ui/Icons.h"
+#include "iv/ui/TextField.h"
+#include "iv/ui/ToggleButton.h"
+
+namespace iv::logcat {
+namespace {
+
+// How long typing must stop before the quick filter applies by itself.
+constexpr double PAUSE = 0.5;
+
+constexpr float ID_WIDTH = 72.0F;
+constexpr float TAG_WIDTH = 160.0F;
+// Where room is short, PID, TID and tag give up width to the message.
+constexpr float NARROWEST_ID = 52.0F;
+constexpr float NARROWEST_TAG = 96.0F;
+constexpr float WANTED_MESSAGE = 160.0F;
+constexpr float NARROWEST_MESSAGE = 100.0F;
+constexpr float CASE_WIDTH = 30.0F;
+// The seven level buttons, as wide as ToggleButton makes them, and the space
+// between them.
+constexpr float LEVEL_WIDTH = 28.0F;
+constexpr float LEVELS_WIDTH = LEVEL_WIDTH * 7.0F + ui::SPACING_2 * 6.0F;
+
+constexpr std::array<const char*, 4> NAMES = {"PID", "TID", "Tag", "Message"};
+constexpr std::array<std::optional<TextMatch> Predicate::*, 4> MEMBERS = {
+    &Predicate::pid, &Predicate::tid, &Predicate::tag, &Predicate::message};
+
+QuickEdited editedOf(const Predicate& i_quick) {
+  return {i_quick.pid, i_quick.tid, i_quick.tag, i_quick.message};
+}
+
+void levels(const FiltersState& i_filters, const ui::Look& i_look,
+            const mvu::Dispatch<FiltersMsg>& i_dispatch) {
+  for (uint8_t level = LOG_LEVEL_VERBOSE; level < LOG_LEVEL_MAX; ++level) {
+    std::optional<ui::MarkColor> mark;
+    if (level == LOG_LEVEL_WARNING) {
+      mark = ui::MARK_COLOR_YELLOW;
+    } else if (level == LOG_LEVEL_ERROR || level == LOG_LEVEL_FATAL) {
+      mark = ui::MARK_COLOR_RED;
+    }
+    ImGui::PushID(level);
+    if (level > LOG_LEVEL_VERBOSE) {
+      ImGui::SameLine(0.0F, ui::SPACING_2);
+    }
+    if (ui::ToggleButton::draw(
+            {.id = "level",
+             .label = Format::level(level),
+             .on = (i_filters.quick.levels & (1U << level)) != 0U,
+             .mark = mark},
+            i_look)) {
+      i_dispatch.send(LevelToggled{static_cast<LogLevel>(level)});
+    }
+    ImGui::PopID();
+  }
+}
+
+// One quick field and its button for matching case.
+void quickField(const size_t i_index, const float i_width,
+                const FiltersState& i_filters, const ui::Look& i_look,
+                QuickFilterMemory& o_memory, SuggestMemory& o_suggest,
+                const mvu::Dispatch<FiltersMsg>& i_dispatch) {
+  const std::optional<TextMatch>& match = i_filters.quick.*MEMBERS.at(i_index);
+  const auto* const rejected = std::get_if<FiltersRejected>(&i_filters.phase);
+  const bool wrong = match && rejected != nullptr && !rejected->error.filterId;
+  const bool matchCase =
+      match ? !match->ignoreCase : o_memory.matchCase.at(i_index);
+
+  ImGui::PushID(static_cast<int>(i_index));
+  const std::string_view text =
+      match ? std::string_view(match->pattern) : std::string_view();
+  const ui::TextFieldResult typed =
+      ui::TextField::draw({.id = "quick",
+                           .value = text,
+                           .hint = NAMES.at(i_index),
+                           .wrong = wrong,
+                           .width = i_width,
+                           .monospace = true},
+                          i_look);
+  const auto edit = [&](const std::string& i_text) {
+    QuickEdited edited = editedOf(i_filters.quick);
+    const std::array<std::optional<TextMatch>*, 4> fields = {
+        &edited.pid, &edited.tid, &edited.tag, &edited.message};
+    fields.at(i_index)->reset();
+    if (!i_text.empty()) {
+      *fields.at(i_index) = TextMatch{i_text, !matchCase};
+    }
+    i_dispatch.send(std::move(edited));
+    o_memory.matchCase.at(i_index) = matchCase;
+  };
+  if (typed.changed) {
+    edit(*typed.changed);
+    o_memory.typedAt = ImGui::GetTime();
+  }
+  const DropOutcome dropped = RecentDropDown::draw(
+      static_cast<SuggestField>(i_index), typed,
+      typed.changed ? std::string_view(*typed.changed) : text,
+      i_filters.recent.at(i_index), i_look, o_suggest);
+  if (dropped.picked) {
+    edit(*dropped.picked);
+  }
+  if (dropped.picked || dropped.entered || dropped.left) {
+    i_dispatch.send(QuickCommitted{static_cast<QuickField>(i_index)});
+    o_memory.typedAt.reset();
+  }
+
+  ImGui::SameLine(0.0F, ui::SPACING_2);
+  if (QuickFilterBar::caseButton(matchCase, i_look)) {
+    o_memory.matchCase.at(i_index) = !matchCase;
+    if (match) {
+      QuickEdited edited = editedOf(i_filters.quick);
+      const std::array<std::optional<TextMatch>*, 4> fields = {
+          &edited.pid, &edited.tid, &edited.tag, &edited.message};
+      *fields.at(i_index) = TextMatch{match->pattern, matchCase};
+      i_dispatch.send(std::move(edited));
+      i_dispatch.send(QuickApplyPressed{});
+    }
+  }
+  ImGui::PopID();
+}
+
+void quickFields(const float i_room, const FiltersState& i_filters,
+                 const ui::Look& i_look, QuickFilterMemory& o_memory,
+                 SuggestMemory& o_suggest,
+                 const mvu::Dispatch<FiltersMsg>& i_dispatch) {
+  const float around =
+      CASE_WIDTH * 4.0F + ui::SPACING_2 * 4.0F + ui::SPACING_8 * 3.0F;
+  const float room = i_room - around;
+  // The tag gives way first, then PID and TID.
+  const float tag = std::clamp(room - ID_WIDTH * 2.0F - WANTED_MESSAGE,
+                               NARROWEST_TAG, TAG_WIDTH);
+  const float id =
+      std::clamp((room - tag - WANTED_MESSAGE) / 2.0F, NARROWEST_ID, ID_WIDTH);
+  const std::array<float, 4> widths = {
+      id, id, tag, std::max(NARROWEST_MESSAGE, room - id * 2.0F - tag)};
+  for (size_t index = 0U; index < widths.size(); ++index) {
+    if (index > 0U) {
+      ImGui::SameLine(0.0F, ui::SPACING_8);
+    }
+    quickField(index, widths.at(index), i_filters, i_look, o_memory, o_suggest,
+               i_dispatch);
+  }
+}
+
+}  // namespace
+
+bool QuickFilterBar::caseButton(const bool i_on, const ui::Look& i_look) {
+  return ui::ToggleButton::draw({.id = "case",
+                                 .label = ui::ICON_CASE_SENSITIVE,
+                                 .on = i_on,
+                                 .tooltip = "Match case"},
+                                i_look);
+}
+
+std::optional<double> QuickFilterBar::draw(
+    const QuickFilterInput& i_input, const ui::Look& i_look,
+    QuickFilterMemory& o_memory, SuggestMemory& o_suggest,
+    const mvu::Dispatch<FiltersMsg>& i_dispatch) {
+  quickFields(i_input.room - LEVELS_WIDTH - ui::SPACING_8, i_input.filters,
+              i_look, o_memory, o_suggest, i_dispatch);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  levels(i_input.filters, i_look, i_dispatch);
+
+  if (!o_memory.typedAt) {
+    return std::nullopt;
+  }
+  const double waited = ImGui::GetTime() - *o_memory.typedAt;
+  if (waited < PAUSE) {
+    return PAUSE - waited;
+  }
+  i_dispatch.send(QuickApplyPressed{});
+  o_memory.typedAt.reset();
+  return std::nullopt;
+}
+
+}  // namespace iv::logcat

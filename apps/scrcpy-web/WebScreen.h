@@ -15,7 +15,11 @@ class WebScreen final : public Screen {
  public:
   // i_video may be null, for a browser that cannot decode. It must outlive this
   // object.
-  explicit WebScreen(platform::BrowserVideo* o_video) : m_video(o_video) {}
+  // i_viewerWindow is the name of the window of Dear ImGui that holds the
+  // picture, and does not cut it.
+  explicit WebScreen(platform::BrowserVideo* o_video,
+                     const char* const i_viewerWindow = "scrcpy")
+      : m_video(o_video), m_viewerWindow(i_viewerWindow) {}
 
   // Keeps the rectangle for afterFrame. Hides the canvas if i_dimmed: the end
   // banner is drawn by Dear ImGui under the canvas.
@@ -31,9 +35,10 @@ class WebScreen final : public Screen {
 
  private:
   // The windows of Dear ImGui that cut the canvas.
-  static std::vector<platform::VideoHole> holes(const Rect& i_picture);
+  std::vector<platform::VideoHole> holes(const Rect& i_picture) const;
 
   platform::BrowserVideo* m_video;
+  const char* m_viewerWindow;
   bool m_pending = false;  // draw was called since the last afterFrame
   bool m_shown = false;
   Rect m_rect;    // asked for by draw

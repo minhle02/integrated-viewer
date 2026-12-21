@@ -86,17 +86,11 @@ void chooser(const StreamState& i_state, const bool i_unreachable,
 
 }  // namespace
 
-void StreamControls::draw(const StreamControlsInput& i_input,
-                          const ui::Look& i_look,
-                          const mvu::Dispatch<StreamMsg>& i_dispatch) {
-  const StreamState& state = i_input.stream;
-  const bool active = StreamUpdate::isActive(state);
-  const bool unreachable = !active && state.devicesError.has_value();
-  // The chooser on the first row, and under it what is done with it.
-  const ImVec2 start = ImGui::GetCursorScreenPos();
-  chooser(state, unreachable, i_look, i_dispatch);
-
-  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+void StreamControls::actionButton(const StreamState& i_state,
+                                  const ui::Look& i_look,
+                                  const mvu::Dispatch<StreamMsg>& i_dispatch) {
+  const bool active = StreamUpdate::isActive(i_state);
+  const bool unreachable = !active && i_state.devicesError.has_value();
   if (active) {
     if (ui::Button::draw({.id = "stream",
                           .icon = ui::ICON_SQUARE,
@@ -116,11 +110,25 @@ void StreamControls::draw(const StreamControlsInput& i_input,
   } else if (ui::Button::draw({.id = "stream",
                                .icon = ui::ICON_PLAY,
                                .label = "Start",
-                               .disabled = !StreamUpdate::canStart(state),
+                               .disabled = !StreamUpdate::canStart(i_state),
                                .width = ACTION_WIDTH},
                               i_look)) {
     i_dispatch.send(StreamStartPressed{});
   }
+}
+
+void StreamControls::draw(const StreamControlsInput& i_input,
+                          const ui::Look& i_look,
+                          const mvu::Dispatch<StreamMsg>& i_dispatch) {
+  const StreamState& state = i_input.stream;
+  const bool active = StreamUpdate::isActive(state);
+  const bool unreachable = !active && state.devicesError.has_value();
+  // The chooser on the first row, and under it what is done with it.
+  const ImVec2 start = ImGui::GetCursorScreenPos();
+  chooser(state, unreachable, i_look, i_dispatch);
+
+  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  actionButton(state, i_look, i_dispatch);
 
   ImGui::SameLine(0.0F, ui::SPACING_8);
   const bool paused = active && !i_input.following;

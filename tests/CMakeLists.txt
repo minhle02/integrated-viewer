@@ -407,12 +407,32 @@ if(IV_BUILD_UI)
     SOURCES
       scrcpy/ui/KeyMapTest.cpp
       scrcpy/ui/MirrorViewTest.cpp
+      scrcpy/ui/ScrcpyWidgetViewTest.cpp
     DEPS iv_scrcpy_ui iv_scrcpy_app iv_platform iv_ui_kit iv_imgui)
   target_compile_definitions(iv_scrcpy_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
+  iv_add_test(iv_integrated_app_tests
+    SOURCES
+      integrated/app/DeviceBarSourceTest.cpp
+      integrated/app/IntegratedUpdateTest.cpp
+    DEPS iv_integrated_app)
+
+  # The links from the device bar to the features, and the hand-over.
+  iv_add_test(iv_apps_integrated_tests
+    SOURCES
+      integrated/common/HandOverTest.cpp
+      integrated/common/WidgetLinksTest.cpp
+    DEPS iv_apps_integrated)
+
+  iv_add_test(iv_integrated_ui_tests
+    SOURCES integrated/ui/IntegratedViewTest.cpp
+    DEPS iv_integrated_ui iv_integrated_app iv_platform iv_ui_kit iv_imgui)
+  target_compile_definitions(iv_integrated_ui_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
   iv_add_test(iv_terminal_ui_tests
-    SOURCES terminal/ui/TerminalViewTest.cpp
+    SOURCES terminal/ui/TerminalViewTest.cpp terminal/ui/TerminalWidgetViewTest.cpp
     DEPS iv_terminal_ui iv_terminal_app iv_platform iv_ui_kit iv_imgui)
   target_compile_definitions(iv_terminal_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")

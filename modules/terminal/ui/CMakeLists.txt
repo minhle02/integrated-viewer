@@ -6,7 +6,9 @@ iv_add_module(iv_terminal_ui
     src/KeyMap.cpp
     src/QuickDialog.cpp
     src/ScreenView.cpp
+    src/TerminalParts.cpp
     src/TerminalView.cpp
+    src/TerminalWidgetView.cpp
   DEPS iv_terminal_app iv_ui_kit)
 # For laying out only: what is drawn comes from the kit.
 target_link_libraries(iv_terminal_ui PRIVATE iv_imgui)

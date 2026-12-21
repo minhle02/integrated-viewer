@@ -22,6 +22,11 @@ struct LogViewInput {
   const BookmarksState& bookmarks;
   const StreamState& stream;
   bool offersDevices = false;
+  // Whether the right-click menu offers a bookmark. Without it, Copy only.
+  bool offerBookmark = true;
+  // Whether, with nothing open, the view offers to open files. Without it, it
+  // speaks of the stream alone.
+  bool offerFiles = true;
 };
 
 // The log table, in the space left.

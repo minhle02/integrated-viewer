@@ -62,7 +62,7 @@ RowMenuResult RowMenu::draw(const RowMenuInput& i_input,
     rows = ui::TableSelect::rows(*i_input.list.selection);
     copy = copyLabel(rows.count);
     items.push_back({.label = copy, .shortcut = "⌘C"});
-    if (rows.count == 1U) {
+    if (rows.count == 1U && i_input.offerBookmark) {
       line = RowList::at(i_input.list, rows.first);
       bookmark = bookmarkItem(line, i_input.bookmarks);
       items.push_back({.label = bookmark.label,

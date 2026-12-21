@@ -37,6 +37,15 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
                    const mvu::Dispatch<BookmarksMsg>& i_bookmarks) {
   const LogEmptiness empty =
       EmptyLog::of(i_input.files, i_input.stream, i_input.log);
+  if (empty == LOG_EMPTINESS_NOTHING_OPEN && !i_input.offerFiles) {
+    const std::string note =
+        i_input.stream.chosen
+            ? std::format("Press Start to stream the log of {}.",
+                          *i_input.stream.chosen)
+            : std::string("Choose a device in the bar above.");
+    ui::EmptyState::draw({.message = "No log", .note = note}, i_look);
+    return false;
+  }
   if (empty == LOG_EMPTINESS_NOTHING_OPEN) {
     const std::string hint =
         i_input.offersDevices && StreamUpdate::canStart(i_input.stream)
@@ -62,7 +71,7 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
       LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,  LOG_COLUMN_MESSAGE};
   const RowTableResult result =
       RowTable::draw({"log", COLUMNS, Highlighter::patternsOf(i_input.filters),
-                      i_input.bookmarks},
+                      i_input.bookmarks, i_input.offerBookmark},
                      i_input.log.rows, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {

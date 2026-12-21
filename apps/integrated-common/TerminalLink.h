@@ -1,0 +1,29 @@
+#pragma once
+
+#include <optional>
+#include <string>
+
+#include "WidgetLink.h"
+#include "iv/mvu/Runtime.h"
+#include "iv/terminal/app/TerminalUpdate.h"
+
+namespace iv::apps {
+
+// The link to the terminal feature.
+class TerminalLink final : public WidgetLink {
+ public:
+  // i_runtime must outlive this object.
+  explicit TerminalLink(mvu::Runtime<terminal::TerminalUpdate>& o_runtime)
+      : m_runtime(o_runtime) {}
+
+  bool active() const override;
+  std::optional<std::string> chosen() const override;
+  bool hasReady(const std::string& i_serial) const override;
+  void choose(const std::string& i_serial) override;
+  void stop() override;
+
+ private:
+  mvu::Runtime<terminal::TerminalUpdate>& m_runtime;
+};
+
+}  // namespace iv::apps

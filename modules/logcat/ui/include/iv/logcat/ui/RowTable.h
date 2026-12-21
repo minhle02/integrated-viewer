@@ -34,6 +34,8 @@ struct RowTableSpec {
   HighlightPatterns highlight;
   // What is bookmarked already, for the right-click menu.
   const BookmarksState& bookmarks;
+  // Whether the right-click menu offers a bookmark. Without it, Copy only.
+  bool offerBookmark = true;
 };
 
 // What the user did, for the view to send on.

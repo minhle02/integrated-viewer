@@ -53,8 +53,8 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
     o_memory.widths[drawn.resize->column] = drawn.resize->width;
   }
   const bool openMenu = std::exchange(o_memory.menuAsked, drawn.menu);
-  const RowMenuResult menu =
-      RowMenu::draw({openMenu, i_list, i_spec.bookmarks}, i_look);
+  const RowMenuResult menu = RowMenu::draw(
+      {openMenu, i_list, i_spec.bookmarks, i_spec.offerBookmark}, i_look);
 
   RowTableResult result;
   result.report =

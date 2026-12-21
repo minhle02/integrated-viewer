@@ -10,9 +10,6 @@
 namespace iv::scrcpy {
 namespace {
 
-// The window of the viewer: its picture is under the canvas, by design.
-constexpr const char* VIEWER_WINDOW = "scrcpy";
-
 bool same(const platform::VideoHole& i_one, const platform::VideoHole& i_two) {
   return i_one.x == i_two.x && i_one.y == i_two.y &&
          i_one.width == i_two.width && i_one.height == i_two.height;
@@ -37,11 +34,12 @@ void WebScreen::hide() {
   }
 }
 
-std::vector<platform::VideoHole> WebScreen::holes(const Rect& i_picture) {
+std::vector<platform::VideoHole> WebScreen::holes(const Rect& i_picture) const {
   std::vector<platform::VideoHole> out;
   const ImGuiContext& context = *ImGui::GetCurrentContext();
   for (const ImGuiWindow* const window : context.Windows) {
-    // A child is part of its parent, which is a hole or the viewer's own.
+    // A child is part of its parent, which is a hole or the viewer's own. (The
+    // viewer's window is under the canvas, by design.)
     // Dear ImGui's own "Debug" window, made for calls outside any window, is
     // active until the end of the frame, though it is never drawn.
     if (!window->Active || window->Hidden || window->Collapsed ||
@@ -49,7 +47,7 @@ std::vector<platform::VideoHole> WebScreen::holes(const Rect& i_picture) {
         (window->Flags & ImGuiWindowFlags_ChildWindow) != 0) {
       continue;
     }
-    if (std::strcmp(window->Name, VIEWER_WINDOW) == 0) {
+    if (std::strcmp(window->Name, m_viewerWindow) == 0) {
       continue;
     }
     const platform::VideoHole hole{window->Pos.x, window->Pos.y, window->Size.x,

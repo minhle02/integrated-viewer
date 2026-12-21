@@ -33,6 +33,7 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/ui/AppView.h"
+#include "iv/logcat/ui/LogcatWidgetView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/StdFileSystem.h"
@@ -133,6 +134,7 @@ class Desk final : public Host, public FileDialogs {
     m_files = std::move(i_files);
   }
   const std::string& clipboard() const { return m_clipboard; }
+  void clearClipboard() { m_clipboard.clear(); }
 
   // Saving: the user names this file, and what was asked is kept.
   void chooseFolder(FolderDone i_done) override { i_done(std::nullopt); }
@@ -202,6 +204,13 @@ class Fonts {
 };
 
 // Whether an app under test offers devices, as the desktop app does.
+// Which view the test draws.
+enum Shown : uint8_t {
+  SHOWN_WINDOW = 0,  // AppView
+  SHOWN_WIDGET,      // LogcatWidgetView, as the integrated view has it
+  SHOWN_MAX,
+};
+
 enum Devices : uint8_t {
   DEVICES_NONE = 0,
   DEVICES_OFFERED,
@@ -210,7 +219,9 @@ enum Devices : uint8_t {
 
 class Viewer {
  public:
-  explicit Viewer(const Devices i_devices = DEVICES_NONE) {
+  explicit Viewer(const Devices i_devices = DEVICES_NONE,
+                  const Shown i_shown = SHOWN_WINDOW)
+      : m_shown(i_shown) {
     m_memory.offersDevices = i_devices == DEVICES_OFFERED;
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -238,8 +249,20 @@ class Viewer {
       ImGui::NewFrame();
       m_runtime.step();
       ui::Theme::apply(m_look.mode);
-      AppView::draw(m_runtime.state(), m_look, m_memory,
-                    m_runtime.dispatcher());
+      if (m_shown == SHOWN_WIDGET) {
+        const ImGuiViewport& viewport = *ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(viewport.WorkPos);
+        ImGui::SetNextWindowSize(viewport.WorkSize);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
+        ImGui::Begin("host", nullptr, ImGuiWindowFlags_NoDecoration);
+        ImGui::PopStyleVar();
+        m_after = LogcatWidgetView::draw(
+            m_runtime.state(), m_look, m_widgetMemory, m_runtime.dispatcher());
+        ImGui::End();
+      } else {
+        AppView::draw(m_runtime.state(), m_look, m_memory,
+                      m_runtime.dispatcher());
+      }
       ImGui::EndFrame();
     }
   }
@@ -401,6 +424,9 @@ class Viewer {
   mvu::Runtime<AppUpdate> m_runtime{
       {}, m_effects, {m_source, m_streamSource}, [this] { ++m_wakes; }};
   AppViewMemory m_memory;
+  Shown m_shown;
+  LogcatWidgetMemory m_widgetMemory;
+  LogcatWidgetResult m_after;
 };
 
 std::string written(const uint32_t i_line) {
@@ -488,17 +514,17 @@ TEST_CASE("UI: a quick field opens its drop-down, and Enter keeps the value") {
   REQUIRE(viewer.open(log));
 
   viewer.click(TAG_FIELD);
-  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_TAG);
-  REQUIRE(!viewer.memory().top.selected.has_value());
+  REQUIRE(viewer.memory().top.suggest.open == SUGGEST_FIELD_TAG);
+  REQUIRE(!viewer.memory().top.suggest.selected.has_value());
   // Nothing was recent, and the first value comes only with Enter.
   viewer.type("even");
-  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_TAG);
+  REQUIRE(viewer.memory().top.suggest.open == SUGGEST_FIELD_TAG);
   REQUIRE(viewer.state().filters.recent[QUICK_FIELD_TAG].empty());
   viewer.press(ImGuiKey_Enter);
   REQUIRE(viewer.until([](const AppState& i_state) {
     return i_state.filters.recent[QUICK_FIELD_TAG] == RecentValues{"even"};
   }));
-  REQUIRE(!viewer.memory().top.open.has_value());
+  REQUIRE(!viewer.memory().top.suggest.open.has_value());
 }
 
 TEST_CASE("UI: a click outside keeps the value one time") {
@@ -514,7 +540,7 @@ TEST_CASE("UI: a click outside keeps the value one time") {
     return i_state.filters.recent[QUICK_FIELD_TAG] == RecentValues{"odd"};
   }));
   REQUIRE(viewer.state().filters.applied.quick.tag.has_value());
-  REQUIRE(!viewer.memory().top.open.has_value());
+  REQUIRE(!viewer.memory().top.suggest.open.has_value());
   viewer.frames(60U);
   REQUIRE(viewer.state().filters.recent[QUICK_FIELD_TAG].size() == 1U);
 }
@@ -529,7 +555,7 @@ TEST_CASE("UI: a click on a recent value picks it, and only it is kept") {
           RecentValues{"odd", "even"});
 
   viewer.click(TAG_FIELD);
-  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_TAG);
+  REQUIRE(viewer.memory().top.suggest.open == SUGGEST_FIELD_TAG);
   viewer.click(TAG_SECOND_ROW);
   REQUIRE(viewer.until([](const AppState& i_state) {
     return i_state.filters.recent[QUICK_FIELD_TAG] ==
@@ -538,7 +564,7 @@ TEST_CASE("UI: a click on a recent value picks it, and only it is kept") {
   REQUIRE(viewer.state().filters.quick.tag.transform(
               [](const TextMatch& i_match) { return i_match.pattern; }) ==
           "even");
-  REQUIRE(!viewer.memory().top.open.has_value());
+  REQUIRE(!viewer.memory().top.suggest.open.has_value());
   REQUIRE(viewer.shows(LINES / 2U));
 }
 
@@ -572,7 +598,7 @@ TEST_CASE(
   viewer.click(TAG_FIELD);
   viewer.press(ImGuiKey_DownArrow);
   viewer.press(ImGuiKey_DownArrow);
-  REQUIRE(viewer.memory().top.selected == std::optional<size_t>{1U});
+  REQUIRE(viewer.memory().top.suggest.selected == std::optional<size_t>{1U});
   viewer.press(ImGuiKey_Enter);
   REQUIRE(viewer.until([](const AppState& i_state) {
     return i_state.filters.recent[QUICK_FIELD_TAG] ==
@@ -601,7 +627,7 @@ TEST_CASE("UI: the search keeps a pattern on Enter, and picks it again") {
   REQUIRE(viewer.open(log));
 
   viewer.click(SEARCH_FIELD);
-  REQUIRE(viewer.memory().top.open == SUGGEST_FIELD_SEARCH);
+  REQUIRE(viewer.memory().top.suggest.open == SUGGEST_FIELD_SEARCH);
   viewer.type("line 4");
   viewer.press(ImGuiKey_Enter);
   REQUIRE(viewer.until([](const AppState& i_state) {
@@ -1032,4 +1058,73 @@ TEST_CASE("UI: opening files takes the place of a stream") {
 }
 
 }  // namespace
+}  // namespace iv::logcat
+
+namespace iv::logcat {
+namespace {
+
+// In the widget: the first row of the log, under the toolbar and the header.
+constexpr Point WIDGET_FIRST_ROW{600.0F, 78.0F};
+
+// Clicks along the toolbar until a text field has the keyboard: the first is
+// PID.
+bool focusFirstField(Viewer& o_viewer) {
+  for (float x = 200.0F; x < 900.0F; x += 10.0F) {
+    o_viewer.click({x, 20.0F});
+    if (ImGui::IsAnyItemActive()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A stream of 200 lines, started on a device.
+std::shared_ptr<FakeLog> streaming(Viewer& o_viewer) {
+  o_viewer.devices().tell(
+      {{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
+  REQUIRE(o_viewer.until([](const AppState& i_state) {
+    return i_state.stream.devices.size() == 1U;
+  }));
+  o_viewer.send(ToStream{DeviceChosen{"abc"}});
+  auto device = o_viewer.devices().addLog();
+  o_viewer.send(ToStream{StreamStartPressed{}});
+  REQUIRE(StreamUpdate::isActive(o_viewer.state().stream));
+  device->send(streamedLines(200U));
+  REQUIRE(streams(o_viewer, 200U));
+  return device;
+}
+
+}  // namespace
+
+TEST_CASE("Widget: the right-click menu has Copy only, and Ctrl+C copies") {
+  Viewer viewer(DEVICES_OFFERED, SHOWN_WIDGET);
+  const auto device = streaming(viewer);
+
+  // Where the bookmark item would be: nothing is there to bookmark with.
+  viewer.menu({WIDGET_FIRST_ROW.x, WIDGET_FIRST_ROW.y + ROW}, MENU_BOOKMARK);
+  CHECK(viewer.state().bookmarks.items.empty());
+  viewer.press(ImGuiKey_Escape);
+
+  viewer.menu({WIDGET_FIRST_ROW.x, WIDGET_FIRST_ROW.y + 2.0F * ROW}, MENU_COPY);
+  CHECK_FALSE(viewer.clipboard().empty());
+
+  viewer.click({WIDGET_FIRST_ROW.x, WIDGET_FIRST_ROW.y + 5.0F * ROW});
+  viewer.desk().clearClipboard();
+  viewer.copy();
+  CHECK_FALSE(viewer.clipboard().empty());
+  CHECK(viewer.state().bookmarks.items.empty());
+}
+
+TEST_CASE("Widget: the quick filter applies once typing pauses") {
+  Viewer viewer(DEVICES_OFFERED, SHOWN_WIDGET);
+  const auto device = streaming(viewer);
+  REQUIRE(focusFirstField(viewer));
+  viewer.type("1");
+  // Not at once: typing may go on.
+  CHECK_FALSE(viewer.state().filters.applied.quick.pid.has_value());
+  viewer.frames(40U);  // two thirds of a second
+  viewer.frames(5U);
+  CHECK(viewer.state().filters.applied.quick.pid.has_value());
+}
+
 }  // namespace iv::logcat

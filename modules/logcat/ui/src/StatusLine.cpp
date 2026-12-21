@@ -142,18 +142,18 @@ void streamed(const AppState& i_state, const ui::Look& i_look) {
 }
 
 // With nothing open: that, and what there is to stream from.
-void nothingOpen(const StreamState& i_stream, const bool i_offersDevices,
+void nothingOpen(const StreamState& i_stream, const StatusLineOffers& i_offers,
                  const ui::Look& i_look) {
-  if (i_offersDevices && i_stream.devicesError) {
+  if (i_offers.devices && i_stream.devicesError) {
     item(std::format("Cannot reach the devices: {}",
                      i_stream.devicesError->message),
          i_look, true);
     return;
   }
-  item("No files open", i_look);
+  item(i_offers.files ? "No files open" : "Not streaming", i_look);
   const auto ready = std::ranges::count(
       i_stream.devices, ports::DEVICE_STATUS_READY, &ports::Device::status);
-  if (i_offersDevices && ready > 0) {
+  if (i_offers.devices && ready > 0) {
     item(std::format("{} {} ready", ready, ready == 1 ? "device" : "devices"),
          i_look);
   }
@@ -161,14 +161,14 @@ void nothingOpen(const StreamState& i_stream, const bool i_offersDevices,
 
 }  // namespace
 
-void StatusLine::draw(const AppState& i_state, const bool i_offersDevices,
+void StatusLine::draw(const AppState& i_state, const StatusLineOffers& i_offers,
                       const ui::Look& i_look) {
   ui::StatusBar::begin("status", i_look);
   const FilesState& files = i_state.files;
   if (StreamUpdate::isShown(i_state.stream)) {
     streamed(i_state, i_look);
   } else if (files.open.empty()) {
-    nothingOpen(i_state.stream, i_offersDevices, i_look);
+    nothingOpen(i_state.stream, i_offers, i_look);
   } else {
     item(std::format("{} {}", Format::count(files.open.size()),
                      files.open.size() == 1U ? "file" : "files"),

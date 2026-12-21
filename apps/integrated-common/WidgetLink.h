@@ -1,0 +1,27 @@
+#pragma once
+
+#include <optional>
+#include <string>
+
+namespace iv::apps {
+
+// The way from the device bar to one feature. The device bar does not know the
+// feature: it asks its link, and the link asks the feature's runtime.
+class WidgetLink {
+ public:
+  virtual ~WidgetLink() = default;
+
+  // Whether the widget is active: it starts, or runs.
+  virtual bool active() const = 0;
+  // The device that the feature has chosen now.
+  virtual std::optional<std::string> chosen() const = 0;
+  // Whether the feature's own list of devices has i_serial, and ready.
+  virtual bool hasReady(const std::string& i_serial) const = 0;
+  // Sends the feature its message for a chosen device. The feature takes it at
+  // its next step.
+  virtual void choose(const std::string& i_serial) = 0;
+  // Sends the feature the message that stops it.
+  virtual void stop() = 0;
+};
+
+}  // namespace iv::apps

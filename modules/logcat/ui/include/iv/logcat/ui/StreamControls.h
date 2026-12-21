@@ -20,6 +20,10 @@ class StreamControls {
  public:
   static void draw(const StreamControlsInput& i_input, const ui::Look& i_look,
                    const mvu::Dispatch<StreamMsg>& i_dispatch);
+
+  // Stop, Retry or Start, whichever fits, as one button.
+  static void actionButton(const StreamState& i_state, const ui::Look& i_look,
+                           const mvu::Dispatch<StreamMsg>& i_dispatch);
 };
 
 }  // namespace iv::logcat

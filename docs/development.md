@@ -654,6 +654,37 @@ These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scr
 | 9 | Set `window.ivPlugins` to a URL that gives 404 | The page loads. The console says that the folder was skipped. The AAOS card shows | |
 | 10 | Press **Reload** in the title bar | The cards load again from the page's data. A plugin that was changed on the server is not fetched again until the page is loaded again | |
 
+### Integrated view
+
+This section lists the checks for the integrated view: one window with a device bar, the scrcpy mirror, the shell terminal and the logcat. The automatic tests cover the rules of the device bar, the hand-over of the device, and each widget in a hidden window. They do not cover a real device. These checks need a device with USB debugging on. Use a release build:
+
+```sh
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png   # draws the idle window, saves it, stops
+```
+
+For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. Use Chrome or Edge.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start the app with no device | The bar says **No device**. Each widget says to choose a device in the bar | |
+| 2 | Connect a device | The bar lists it and chooses it. No widget starts | |
+| 3 | Press **Start** in each of the three widgets | The mirror shows the screen. The shell shows a prompt. The log streams. All three use the same device | |
+| 4 | Type in the shell, then click the mirror and type | Each widget gets the keys only while it has the focus | |
+| 5 | In the logcat widget, type a word in **Message**, then stop typing | After a short pause the rows are filtered. The case button changes the match | |
+| 6 | Right-click a log row | The menu has **Copy** only. It has no bookmark item. Ctrl+C or Cmd+C copies the rows | |
+| 7 | With the widgets running, choose another device in the bar | A dialog says: Changing device will stop the scrcpy, shell, and logcat. Are you sure? | |
+| 8 | Press **No**, press Escape, or click outside the dialog | The dialog closes. The device and the three widgets stay as they were | |
+| 9 | Press **Yes** | The three widgets stop. The new device is chosen. A stopped widget stays stopped | |
+| 10 | With nothing running, choose another device in the bar | No dialog shows. The device changes | |
+| 11 | Stop only the shell, then choose another device, and press **Yes** | The dialog shows, with the old and the new device. **Yes** stops the mirror and the log. All three widgets then have the new device, and nothing starts | |
+| 12 | Press **Root** in the shell toolbar | The toolbar shows **as root**. After **Unroot** it shows **as shell** | |
+| 13 | Unplug the device | The bar says so. The widgets show their own error and offer **Retry** | |
+| 14 | Drag the two splitters to each end | Each widget keeps its minimum size. No widget disappears | |
+| 15 | Close and open the app | The quick commands of the shell and the recent values of the quick filter are still there. The filter list of the logcat is not shown | |
+| 16 | Web page: do rows 3 to 9 | The same as the desktop app | |
+| 17 | Web page: resize the window and zoom the page to 125% and 80% | The picture stays inside the mirror area. It does not lag behind or leave a gap | |
+
 ### VSCode
 
 This section lists the checks for the VSCode extension. `npm test` in `apps/vscode` covers the relay of the tab, the app in WebAssembly, and the engine. It does not cover the drawing of the page, or the VSCode API. Try the package as a user receives it:
