@@ -504,6 +504,64 @@ TEST_CASE(
   CHECK(resized.height == Approx(PANEL_MIN_HEIGHT));
 }
 
+TEST_CASE("ExtensionPanel: the right side resizes the window") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect window = harness.panel().windowRect();
+  harness.down(window.x + window.width - 3.0F, window.y + window.height / 2.0F);
+  harness.move(window.x + window.width + 37.0F,
+               window.y + window.height / 2.0F + 30.0F);
+  harness.up();
+  const Rect resized = harness.panel().windowRect();
+  CHECK(resized.x == Approx(window.x));
+  CHECK(resized.width == Approx(window.width + 40.0F).margin(1.0));
+  CHECK(resized.height == Approx(window.height));
+}
+
+TEST_CASE(
+    "ExtensionPanel: the left side resizes the window, and stops at the "
+    "minimum") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect window = harness.panel().windowRect();
+  const float middle = window.y + window.height / 2.0F;
+  harness.down(window.x + 3.0F, middle);
+  harness.move(window.x - 3.0F, middle);
+  harness.up();
+  Rect resized = harness.panel().windowRect();
+  CHECK(resized.x == Approx(window.x - 6.0F).margin(1.0));
+  CHECK(resized.x + resized.width == Approx(window.x + window.width));
+  // Far to the right: the right side stays, the width stops at the minimum.
+  harness.down(resized.x + 3.0F, middle);
+  harness.move(resized.x + 400.0F, middle);
+  harness.up();
+  resized = harness.panel().windowRect();
+  CHECK(resized.width == Approx(PANEL_MIN_WIDTH));
+  CHECK(resized.x + resized.width == Approx(window.x + window.width));
+}
+
+TEST_CASE("ExtensionPanel: the bottom side resizes the window") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect window = harness.panel().windowRect();
+  const float middle = window.x + window.width / 2.0F;
+  harness.down(middle, window.y + window.height - 3.0F);
+  harness.move(middle + 20.0F, window.y + window.height + 7.0F);
+  harness.up();
+  const Rect resized = harness.panel().windowRect();
+  CHECK(resized.width == Approx(window.width));
+  CHECK(resized.height == Approx(window.height + 10.0F).margin(1.0));
+}
+
+TEST_CASE("ExtensionPanel: the bottom left corner resizes both ways") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect window = harness.panel().windowRect();
+  harness.down(window.x + 4.0F, window.y + window.height - 4.0F);
+  harness.move(window.x - 2.0F, window.y + window.height + 6.0F);
+  harness.up();
+  const Rect resized = harness.panel().windowRect();
+  CHECK(resized.x == Approx(window.x - 6.0F).margin(1.0));
+  CHECK(resized.width == Approx(window.width + 6.0F).margin(1.0));
+  CHECK(resized.height == Approx(window.height + 10.0F).margin(1.0));
+}
+
 TEST_CASE("ExtensionPanel: the window goes back inside a smaller area") {
   Harness harness({{"a", KEYS_AND_KNOB}});
   const Rect first = harness.panel().windowRect();

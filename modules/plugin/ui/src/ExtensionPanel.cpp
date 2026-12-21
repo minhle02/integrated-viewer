@@ -30,6 +30,8 @@ constexpr float CORNER = 6.0F;
 constexpr float DISABLED_ALPHA = 0.45F;
 constexpr float RELOAD_HEIGHT = 22.0F;
 constexpr float GRIP_SIZE = 14.0F;
+// How wide the strip along a side is, inside the window, that resizes it.
+constexpr float EDGE_SIZE = 6.0F;
 constexpr float SCROLL_STEP = 40.0F;
 constexpr float SCROLLBAR_WIDTH = 3.0F;
 constexpr float TRACE_LINE_HEIGHT = 14.0F;
@@ -108,6 +110,11 @@ struct ExtensionPanel::Impl {
   Point wantedSize;
   // The user moved or resized the window in this frame.
   bool userChanged = false;
+  // The area that the window stays in, as it was at the last frame.
+  Rect area;
+  // From the press on a side of the window: how far the mouse was from the
+  // side, so the side follows the mouse.
+  Point grabOffset;
   float scroll = 0.0F;
   Rect lastRect;
   bool reloadAsked = false;
@@ -356,6 +363,7 @@ struct ExtensionPanel::Impl {
       wantedPos = {i_bounds.x + PANEL_EDGE, i_bounds.y + PANEL_EDGE};
       placed = true;
     }
+    area = i_bounds;
     fit(i_bounds, pos, size);
   }
 
@@ -515,19 +523,69 @@ struct ExtensionPanel::Impl {
     static_cast<void>(i_enabled);
   }
 
-  // The corner that resizes the window.
-  void drawGrip(const PaintContext& i_context) {
+  // One side or corner that resizes the window. i_left, i_right, i_bottom: the
+  // sides that it moves. It keeps the window inside the area and at least as
+  // big as the minimum, and the opposite sides stay where they are.
+  void resizeBy(const char* i_id, const Rect& i_zone, const bool i_left,
+                const bool i_right, const bool i_bottom,
+                const ImGuiMouseCursor i_cursor) {
     const ImGuiIO& io = ImGui::GetIO();
-    const Rect corner{pos.x + size.x - GRIP_SIZE, pos.y + size.y - GRIP_SIZE,
-                      GRIP_SIZE, GRIP_SIZE};
     const Pressed grab =
-        claim(ImGui::GetID("resize"), corner,
+        claim(ImGui::GetID(i_id), i_zone,
               ButtonFlags::of({ImGuiButtonFlags_PressedOnClick}));
-    if (grab.held) {
-      size.x += io.MouseDelta.x;
-      size.y += io.MouseDelta.y;
-      userChanged = true;
+    if (grab.hovered || grab.held) {
+      ImGui::SetMouseCursor(i_cursor);
     }
+    if (grab.pressed) {
+      grabOffset.x = io.MousePos.x - (i_left ? pos.x : pos.x + size.x);
+      grabOffset.y = io.MousePos.y - (pos.y + size.y);
+    }
+    if (!grab.held) {
+      return;
+    }
+    const float minWidth = std::min(PANEL_MIN_WIDTH, area.width);
+    const float minHeight = std::min(PANEL_MIN_HEIGHT, area.height);
+    const float mouseX = io.MousePos.x - grabOffset.x;
+    if (i_left) {
+      const float right = pos.x + size.x;
+      const float left = std::clamp(mouseX, area.x, right - minWidth);
+      pos.x = left;
+      size.x = right - left;
+    } else if (i_right) {
+      const float right =
+          std::clamp(mouseX, pos.x + minWidth, area.x + area.width);
+      size.x = right - pos.x;
+    }
+    if (i_bottom) {
+      const float bottom = std::clamp(io.MousePos.y - grabOffset.y,
+                                      pos.y + minHeight, area.y + area.height);
+      size.y = bottom - pos.y;
+    }
+    userChanged = true;
+  }
+
+  // The sides and the bottom corners resize the window. Not the top: the title
+  // bar moves it.
+  void drawGrip(const PaintContext& i_context) {
+    const float sideTop = pos.y + PANEL_TITLE_HEIGHT;
+    const float sideHeight = size.y - PANEL_TITLE_HEIGHT - GRIP_SIZE;
+    const float bottom = pos.y + size.y;
+    resizeBy("resize-left", {pos.x, sideTop, EDGE_SIZE, sideHeight}, true,
+             false, false, ImGuiMouseCursor_ResizeEW);
+    resizeBy("resize-right",
+             {pos.x + size.x - EDGE_SIZE, sideTop, EDGE_SIZE, sideHeight},
+             false, true, false, ImGuiMouseCursor_ResizeEW);
+    resizeBy("resize-bottom",
+             {pos.x + GRIP_SIZE, bottom - EDGE_SIZE, size.x - 2.0F * GRIP_SIZE,
+              EDGE_SIZE},
+             false, false, true, ImGuiMouseCursor_ResizeNS);
+    resizeBy("resize-bottom-left",
+             {pos.x, bottom - GRIP_SIZE, GRIP_SIZE, GRIP_SIZE}, true, false,
+             true, ImGuiMouseCursor_ResizeNESW);
+    resizeBy("resize-bottom-right",
+             {pos.x + size.x - GRIP_SIZE, bottom - GRIP_SIZE, GRIP_SIZE,
+              GRIP_SIZE},
+             false, true, true, ImGuiMouseCursor_ResizeNWSE);
     ImDrawList& list = *i_context.list;
     const uint32_t color = PanelPaint::color(i_context, ui::COLOR_TOKEN_FAINT);
     const ImVec2 end(pos.x + size.x - 4.0F, pos.y + size.y - 4.0F);

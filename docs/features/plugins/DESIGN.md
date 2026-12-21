@@ -38,7 +38,7 @@ An **extension panel view** draws the trees in a floating window over the pictur
 | How does a plugin name a color? | The theme's name of a token, such as `accent` or `line` | The card follows the theme and its changes. |
 | Limits of a plugin | 8 MB of memory. 1 000 000 Lua instructions for each call | A loop that does not end, or a table that grows, stops the plugin, not the app. |
 | When is a part released by the app? | Mouse button up, mirror stopped or a new ticket, window focus lost, a reload, a plugin error | The same rules as a touch on the picture. |
-| Where is the panel? | A floating window over the picture: it moves by its title bar and resizes by its corner. A toolbar button shows it | As in the reference web app. The picture keeps the whole area. |
+| Where is the panel? | A floating window over the picture: it moves by its title bar and resizes by its sides and bottom corners. A toolbar button shows it | As in the reference web app. The picture keeps the whole area. |
 | Are the ready components in C++ or in Lua? | C++ | They need no Lua for each frame. Their geometry, hold and release are tested once, and a release still runs after the plugin's Lua fails. They use the UI kit's tokens and follow the theme. A plugin that needs another look draws it with `Custom`. |
 | How does the panel show on the web, where the video canvas is over ImGui? | The video canvas gets holes: a CSS `clip-path` cuts out each ImGui window over the picture | The panel, a pop-up or a tooltip shows through, and the video still shows around it. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md). |
 
@@ -396,7 +396,7 @@ The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `
 | Size at first | 300 wide. As high as the area, less 16, or the height of the cards if less |
 | Place at first | 8 from the top left of the area. Each start places it there again: the app does not keep it |
 | Move | Drag of the title bar, which shows a grip icon (`grip-vertical`), the title "Plugins" and Reload |
-| Resize | Drag of the bottom right corner. At least 240 × 160 |
+| Resize | Drag of the left side, the right side, the bottom side, or one of the two bottom corners. The side under the mouse stays under it. At least 240 × 160 |
 | Stay inside | After each move, resize, or change of the area, the window is moved back inside the area, and made smaller if necessary |
 | Too short for the cards | The cards scroll |
 | Input | Dear ImGui gives the mouse to the top window, so a press on the panel is not a touch on the picture |

@@ -24,7 +24,7 @@ These words have one meaning in the plugin documents:
 This section lists what the user can do.
 
 - A button in the toolbar shows or hides the extension panel. The panel is hidden at each start: the app does not keep it.
-- The panel floats over the picture. The user moves it by its title bar and resizes it by its corner. It stays inside the area of the picture. A press on the panel is never a touch on the picture.
+- The panel floats over the picture. The user moves it by its title bar and resizes it by its sides and bottom corners. It stays inside the area of the picture. A press on the panel is never a touch on the picture.
 - On the web, the picture shows around the panel, as on desktop.
 - The panel has one card for each plugin. The card of the AAOS plugin has:
   - **CCP KNOB**: a rotary control with a center button, a ring that turns, and 8 nudge buttons. Under it: Apps, Search and Back.
