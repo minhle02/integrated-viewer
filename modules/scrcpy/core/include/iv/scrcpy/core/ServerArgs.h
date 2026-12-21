@@ -26,8 +26,8 @@ class ServerArgs {
                             const uint32_t i_logicalDisplayId,
                             const uint32_t i_maxSize);
 
-  // The shell command that prints the displays of the device: the ids of
-  // SurfaceFlinger, then the logical displays. It does not start the server.
+  // The shell command that prints the displays of the device. It does not
+  // start the server.
   static std::string listDisplays();
 };
 

@@ -460,7 +460,7 @@ build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png -
 | 17 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The last picture stays | |
 | 18 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
 | 19 | Connect a device that has not allowed this computer | The list shows it in grey, with **not allowed on this computer** | |
-| 20 | Open the list of displays | It shows the physical screens only, as `HWC display 0 (Display 4627039422300187648)`. The closed list shows `HWC display 0`. A virtual display, such as the one of another mirror, is not in the list | |
+| 20 | Open the list of displays | It shows the screens only, as `Display 0 (1920x1200)`. The closed list shows the same text. A virtual display, such as the one of another mirror, is not in the list | |
 | 21 | If the device has a second physical screen, choose it | The mirror restarts with that display | |
 | 22 | Start and stop 20 times, then check the device with `adb shell ls /data/local/tmp` and `ps` | No `scrcpy` server stays on the device | |
 | 23 | Leave a mirror idle on a still screen, then check Activity Monitor | Processor use is low, and memory stays under 300 MB | |

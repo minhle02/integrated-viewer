@@ -64,10 +64,10 @@ This subsection lists the main choices and the reason for each one.
 | What happens to a config packet? | `ConfigJoiner` puts it in front of the next packet | WebCodecs needs the SPS and PPS in the key chunk. OpenH264 takes the joined packet too. scrcpy's own client does the same. |
 | What if the sink falls behind? | The desktop sink keeps only the newest picture. The web decoder takes each packet | A decoder needs each packet to decode the next. A picture that nobody saw is not needed. |
 | How does a display change work? | Stop, then start with the new display | The server takes the display at start only. The reference web app does the same. |
-| How does the app list the displays? | It runs `dumpsys SurfaceFlinger --display-id` and `dumpsys display` in one shell command. It keeps only the HWC displays | The HWC displays are the physical screens, which the user knows. The list of the server also has virtual displays, such as the capture of another mirror. The device needs no server for it. |
-| How does the menu name a display? | `HWC display <HWC id> (Display <SurfaceFlinger id>)`, such as `HWC display 0 (Display 4627039422300187648)` | The user looks for the HWC id. The long id is for information only. |
-| Which id does the app give the server? | The logical id of the display, which `dumpsys display` ties to the SurfaceFlinger id | The server's `display_id` is the logical id of Android. It is not the HWC id. Android gives logical ids in order of creation, virtual displays too. So a second screen can be HWC display 1 and logical display 3. |
-| What if an HWC display has no logical display, such as a screen that is off? | It is not in the list | The server cannot mirror it. |
+| How does the app list the displays? | It runs `dumpsys display` and reads the block `Display <n>:` of each display, with its `mDisplayId` and its size | One command and one text. The `mPrimaryDisplayDevice` line is not a safe link to another command, because some devices do not write the id in it. The device needs no server for it. |
+| How does the menu name a display? | `Display <id> (<width>x<height>)`, such as `Display 0 (1920x1200)`. With no size known, `Display <id>` | The id is what the server takes. The size tells the screens apart. |
+| Which id does the app give the server? | The `mDisplayId` of the display | The server's `display_id` is the logical id of Android, which is the `mDisplayId`. |
+| What about a virtual display, such as the capture of another mirror? | It is not in the list. Its `mPrimaryDisplayDevice` has `(virtual:` | The user looks for the screens of the device. |
 | Is a new device list needed? | No. The app watches `DeviceService`, as logcat does | One device list on the machine. |
 | Which pointer does a touch use? | A finger: pointer id −2 (`GENERIC_FINGER`), pressure 1 while down and 0 at the end, no buttons | The server gives pointer id −1 (`POINTER_ID_MOUSE`) to Android as a mouse. Some apps treat a mouse drag differently: they select text, and a list does not fling. The reference web app also sends a finger. |
 | What if a drag leaves the picture? | The touch continues, at the nearest edge of the picture. It ends where the mouse is released | A swipe that ends past the edge, such as a swipe from the top to open the notifications, must not stop early. |
@@ -312,28 +312,28 @@ sequenceDiagram
     participant D as Device
 
     A->>M: listDisplays(serial, ticket)
-    M->>L: run("dumpsys SurfaceFlinger --display-id; echo; dumpsys display")
+    M->>L: run("dumpsys display")
     L->>D: shell:
-    D-->>M: the text of both commands
+    D-->>M: the text of the command
     M->>M: DisplayList::parse(text)
     M-->>A: Displays(ticket, list)
 ```
 
-What the two commands print, on the SM-X133:
+What the command prints, on the SM-X133 (the lines that the app reads):
 
 ```
-Display 4627039422300187648 (HWC display 0): port=0 pnpId=MTK ... displayName="MTKDEV"
-Display 11529215048539804811 (Virtual display): displayName="scrcpy"
-...
   Display 0:
     mDisplayId=0
-    mPrimaryDisplayDevice=Built-in Screen(local:4627039422300187648)
+    mPrimaryDisplayDevice=Built-in Screen
+    mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, ..., real 1920 x 1200, ...}
+    mOverrideDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, ..., real 1920 x 1080, ...}
 ```
 
-- `DisplayList::parse` keeps each line `Display <SurfaceFlinger id> (HWC display <HWC id>)`. It drops each `(Virtual display)` line.
-- It finds the logical id of each one in the block `Display <logical id>:` whose `mPrimaryDisplayDevice` ends with `(local:<SurfaceFlinger id>)`.
-- It drops an HWC display with no logical display.
-- The list is sorted by HWC id. The app picks HWC display 0 when the device is chosen, or the first in the list.
+- `DisplayList::parse` starts a block at each line `Display <n>:`. In the block, the first line `mDisplayId=<id>` gives the id.
+- The size is the `real <w> x <h>` of the line `mOverrideDisplayInfo=`, or if there is none, of `mBaseDisplayInfo=`. The size is 0 x 0 when neither line has it.
+- Only the first line of each kind in a block counts, because the text after the last block has lines of other kinds of blocks.
+- It drops a block with no `mDisplayId`, and a block whose `mPrimaryDisplayDevice=` line has `(virtual:`.
+- The list is sorted by id. The app picks the first display when the device is chosen, which is display 0 on a device that has it.
 
 ### 2.7 The web viewer
 
@@ -632,10 +632,9 @@ classDiagram
     }
     class Display {
         <<struct>>
-        hwcId
-        surfaceFlingerId
-        logicalId
-        name
+        id
+        width
+        height
     }
     class Letterbox {
         <<static>>
@@ -652,13 +651,13 @@ classDiagram
 
 | Class | Does |
 |---|---|
-| `ServerArgs` | The command of the server: `CLASSPATH=/data/local/tmp/iv-scrcpy-server.jar app_process / com.genymobile.scrcpy.Server 4.1`, then `scid=<8 hex digits> log_level=info tunnel_forward=true audio=false control=true video_codec=h264 display_id=<id> max_size=<n> clipboard_autosync=false cleanup=true`. `display_id` is the logical id. `listDisplays` gives the shell command of section 2.6, which does not start the server |
+| `ServerArgs` | The command of the server: `CLASSPATH=/data/local/tmp/iv-scrcpy-server.jar app_process / com.genymobile.scrcpy.Server 4.1`, then `scid=<8 hex digits> log_level=info tunnel_forward=true audio=false control=true video_codec=h264 display_id=<id> max_size=<n> clipboard_autosync=false cleanup=true`. `display_id` is the logical id. `listDisplays` gives the shell command of section 2.6 (`dumpsys display`), which does not start the server |
 | `StreamIntro` | The start of the video channel: 1 dummy byte, 64 bytes of device name, then the codec id (32 bits, big-endian). The session packet with the first size follows, and `PacketReader` reads it |
 | `PacketReader` | Cuts the channel into units of the scrcpy 4.1 format. Each unit starts with 12 bytes, big-endian. If bit 63 of the first 64 bits is set, the unit is a **session packet**: bytes 4 to 7 are the width, bytes 8 to 11 the height, and no payload follows. Else it is a **media packet**: the first 64 bits are the PTS and the flags (bit 62 "config", bit 61 "key frame"), the next 32 bits the size of the payload that follows. A size of 0 is an error |
 | `ConfigJoiner` | Keeps a config packet and puts it in front of the next packet |
 | `SpsReader` | Reads the profile, the constraint flags and the level from an SPS, and gives the codec string, such as `avc1.42c01f`, for the web decoder. It also reads the size, which the tests compare with the session packet |
 | `ControlCodec` | The bytes of each control message, in the layout of scrcpy 4.1. A scroll takes values from −16 to 16, divides them by 16 and clamps them to [−1, 1] before the fixed-point encoding, as the client of scrcpy 4.1 does. A `Touch` has the pointer id of its field `pointerId`, which is −2 for the mouse and 0 to 9 for a plugin's fingers, no buttons, and pressure 1, or 0 for UP. The tests use the bytes of scrcpy's own tests (`app/tests/test_control_msg_serialize.c` at tag v4.1) |
-| `DisplayList` | Reads the text of the display command (section 2.6) and gives the HWC displays, each with its logical id. Also finds the line `[server] ERROR: ...` in the server's log |
+| `DisplayList` | Reads the text of the display command (section 2.6) and gives the displays, each with its id and size. Also finds the line `[server] ERROR: ...` in the server's log |
 | `Letterbox` | The rectangle where the picture fits in an area and keeps its shape. `toVideo` turns a point of the area into pixels of the video, or none if the point is on a bar. `clampToVideo` gives the nearest pixel of the video for any point. `scale` moves a point to a new video size |
 
 ### 3.4 The mirror service
@@ -942,7 +941,7 @@ This section lists how each part is tested.
 
 | Part | How |
 |---|---|
-| `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the text of the display command (an HWC display, a virtual display, an HWC display with no logical display, two physical screens whose HWC and logical ids differ), session packets and media packets cut at each place, the letterbox at each shape, a clamp from each side, a scale across a rotation |
+| `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the text of the display command (a display with its size, a virtual display, the override size and the base size, an `mDisplayId` that differs from the header, a list sorted by id, lines after the last block), session packets and media packets cut at each place, the letterbox at each shape, a clamp from each side, a scale across a rotation |
 | `SyncPush` | Unit tests: the frames of a file of 0 bytes, of 64 KiB, and of 64 KiB + 1, and the answers `OKAY` and `FAIL` |
 | `MirrorService` | Tests with a fake `DeviceLink` that plays a recorded mirror: start, a server error, a refused connect, a device that goes away, a stop during each phase, an old ticket |
 | `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag |

@@ -8,14 +8,14 @@
 
 namespace iv::scrcpy {
 
-// A physical screen of a device, as the HWC (the hardware composer) knows it.
+// A display of Android, as `dumpsys display` lists it.
 struct Display {
-  uint32_t hwcId = 0U;
-  // The id of SurfaceFlinger. It can be larger than 2^63.
-  uint64_t surfaceFlingerId = 0U;
-  // The id of Android's logical display: the id that the server takes.
-  uint32_t logicalId = 0U;
-  std::string name;  // the displayName, which can be empty
+  // The id that the server takes: the "mDisplayId" of the display.
+  uint32_t id = 0U;
+  // The size in pixels, as the display is turned now. Both are 0 when the
+  // device does not say.
+  uint32_t width = 0U;
+  uint32_t height = 0U;
 
   bool operator==(const Display&) const = default;
 };
@@ -24,12 +24,12 @@ struct Display {
 // server.
 class DisplayList {
  public:
-  // The text of the command of ServerArgs::listDisplays: the lines
-  // "Display <SurfaceFlinger id> (HWC display <HWC id>) ..." of `dumpsys
-  // SurfaceFlinger --display-id`, and the blocks "Display <logical id>:" of
-  // `dumpsys display`. Gives each HWC display that has a logical display,
-  // sorted by HWC id. A virtual display, an HWC display with no logical
-  // display, and every other line are left out.
+  // The text of `dumpsys display` (ServerArgs::listDisplays). It has a block
+  // "Display <n>:" for each display. The id of a display is the line
+  // "mDisplayId=<id>" of its block. Its size is the "real <w> x <h>" of the
+  // line "mOverrideDisplayInfo=", or if there is none, of "mBaseDisplayInfo=".
+  // A virtual display, such as the capture of another mirror, is left out.
+  // The list is sorted by id. Every other line is left out.
   static std::vector<Display> parse(const std::string_view i_text);
 
   // The message of a line such as "[server] ERROR: Could not open video

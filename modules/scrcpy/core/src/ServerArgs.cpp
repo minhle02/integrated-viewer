@@ -30,7 +30,7 @@ std::string ServerArgs::mirror(const uint32_t i_scid,
 }
 
 std::string ServerArgs::listDisplays() {
-  return "dumpsys SurfaceFlinger --display-id; echo; dumpsys display";
+  return "dumpsys display";
 }
 
 }  // namespace iv::scrcpy

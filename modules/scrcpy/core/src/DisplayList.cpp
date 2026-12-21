@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,37 +14,48 @@ namespace {
 
 constexpr std::string_view ERROR_MARK = "[server] ERROR: ";
 constexpr std::string_view DISPLAY_MARK = "Display ";
-constexpr std::string_view HWC_MARK = " (HWC display ";
-constexpr std::string_view NAME_MARK = "displayName=\"";
-constexpr std::string_view PRIMARY_MARK = "mPrimaryDisplayDevice=";
-constexpr std::string_view LOCAL_MARK = "(local:";
+constexpr std::string_view ID_MARK = "mDisplayId=";
+constexpr std::string_view BASE_MARK = "mBaseDisplayInfo=";
+constexpr std::string_view OVERRIDE_MARK = "mOverrideDisplayInfo=";
+constexpr std::string_view DEVICE_MARK = "mPrimaryDisplayDevice=";
+constexpr std::string_view VIRTUAL_MARK = "(virtual:";
+constexpr std::string_view REAL_MARK = ", real ";
+constexpr std::string_view BY_MARK = " x ";
 
-// An HWC display of `dumpsys SurfaceFlinger --display-id`.
-struct HwcLine {
-  uint64_t surfaceFlingerId = 0U;
-  uint32_t hwcId = 0U;
-  std::string name;
+// The size in the "real <w> x <h>" of a "DisplayInfo{...}".
+struct Size {
+  uint32_t width = 0U;
+  uint32_t height = 0U;
+};
+
+// A block "Display <n>:" of `dumpsys display`, as far as it is read. Only the
+// first line of each kind counts: the text after the last block has lines of
+// other kinds of blocks, and some of them look the same.
+struct Block {
+  std::optional<uint32_t> id;
+  std::optional<Size> base;
+  std::optional<Size> override;
+  bool isVirtual = false;
 };
 
 // Reads digits from the start of o_text, and takes them off it. Nothing if
-// there is none, or if the number does not fit.
-std::optional<uint64_t> number(std::string_view& o_text) {
+// there is none, or if the number does not fit in 32 bits.
+std::optional<uint32_t> number(std::string_view& o_text) {
   uint64_t value = 0U;
   size_t digits = 0U;
   while (digits < o_text.size() && o_text[digits] >= '0' &&
          o_text[digits] <= '9') {
-    const auto digit = static_cast<uint64_t>(o_text[digits] - '0');
-    if (value > (std::numeric_limits<uint64_t>::max() - digit) / 10U) {
+    value = value * 10U + static_cast<uint64_t>(o_text[digits] - '0');
+    if (value > std::numeric_limits<uint32_t>::max()) {
       return std::nullopt;
     }
-    value = value * 10U + digit;
     ++digits;
   }
   if (digits == 0U) {
     return std::nullopt;
   }
   o_text.remove_prefix(digits);
-  return value;
+  return static_cast<uint32_t>(value);
 }
 
 bool take(std::string_view& o_text, const std::string_view i_mark) {
@@ -66,94 +76,84 @@ std::string_view trimmed(std::string_view i_line) {
   return i_line;
 }
 
-// "Display 4627039422300187648 (HWC display 0): port=0 ...". A virtual display
-// has "(Virtual display)" instead, and is not one.
-std::optional<HwcLine> hwcLine(std::string_view i_line) {
-  std::string_view rest = i_line;
-  if (!take(rest, DISPLAY_MARK)) {
-    return std::nullopt;
+// "Display 3:", the start of a block.
+bool isHeader(std::string_view i_line) {
+  if (!take(i_line, DISPLAY_MARK)) {
+    return false;
   }
-  const auto surfaceFlingerId = number(rest);
-  if (!surfaceFlingerId || !take(rest, HWC_MARK)) {
-    return std::nullopt;
-  }
-  const auto hwcId = number(rest);
-  if (!hwcId || *hwcId > std::numeric_limits<uint32_t>::max() ||
-      !take(rest, ")")) {
-    return std::nullopt;
-  }
-  HwcLine line;
-  line.surfaceFlingerId = *surfaceFlingerId;
-  line.hwcId = static_cast<uint32_t>(*hwcId);
-  if (const size_t found = rest.find(NAME_MARK);
-      found != std::string_view::npos) {
-    rest.remove_prefix(found + NAME_MARK.size());
-    line.name = std::string(rest.substr(0U, rest.find('"')));
-  }
-  return line;
+  return number(i_line) && i_line == ":";
 }
 
-// "Display 3:", the start of a logical display of `dumpsys display`.
-std::optional<uint32_t> logicalHeader(std::string_view i_line) {
-  std::string_view rest = i_line;
-  if (!take(rest, DISPLAY_MARK)) {
+// "mDisplayId=3".
+std::optional<uint32_t> displayId(std::string_view i_line) {
+  if (!take(i_line, ID_MARK)) {
     return std::nullopt;
   }
-  const auto id = number(rest);
-  if (!id || *id > std::numeric_limits<uint32_t>::max() || rest != ":") {
-    return std::nullopt;
-  }
-  return static_cast<uint32_t>(*id);
+  const auto id = number(i_line);
+  return i_line.empty() ? id : std::nullopt;
 }
 
-// "mPrimaryDisplayDevice=Built-in Screen(local:4627039422300187648)": the
-// SurfaceFlinger id.
-std::optional<uint64_t> primaryDevice(std::string_view i_line) {
-  std::string_view rest = i_line;
-  if (!take(rest, PRIMARY_MARK) || !rest.ends_with(')')) {
-    return std::nullopt;
-  }
-  const size_t found = rest.rfind(LOCAL_MARK);
+// "DisplayInfo{"Built-in Screen", displayId 0, ..., real 1920 x 1200, ...}".
+std::optional<Size> realSize(std::string_view i_line) {
+  const size_t found = i_line.find(REAL_MARK);
   if (found == std::string_view::npos) {
     return std::nullopt;
   }
-  rest.remove_prefix(found + LOCAL_MARK.size());
-  const auto id = number(rest);
-  if (!id || rest != ")") {
+  i_line.remove_prefix(found + REAL_MARK.size());
+  const auto width = number(i_line);
+  if (!width || !take(i_line, BY_MARK)) {
     return std::nullopt;
   }
-  return id;
+  const auto height = number(i_line);
+  if (!height) {
+    return std::nullopt;
+  }
+  return Size{*width, *height};
+}
+
+// Reads one line of a block.
+void read(std::string_view i_line, Block& o_block) {
+  if (!o_block.id) {
+    o_block.id = displayId(i_line);
+  }
+  if (i_line.starts_with(DEVICE_MARK) &&
+      i_line.find(VIRTUAL_MARK) != std::string_view::npos) {
+    o_block.isVirtual = true;
+  } else if (i_line.starts_with(BASE_MARK) && !o_block.base) {
+    o_block.base = realSize(i_line);
+  } else if (i_line.starts_with(OVERRIDE_MARK) && !o_block.override) {
+    o_block.override = realSize(i_line);
+  }
 }
 
 }  // namespace
 
 std::vector<Display> DisplayList::parse(const std::string_view i_text) {
-  std::vector<HwcLine> hwcLines;
-  std::map<uint64_t, uint32_t> logicalOf;  // by SurfaceFlinger id
-  std::optional<uint32_t> logical;         // the block that the text is in
+  std::vector<Block> blocks;
   std::string_view rest = i_text;
   while (!rest.empty()) {
     const size_t end = rest.find('\n');
     const std::string_view line = trimmed(rest.substr(0U, end));
     rest = end == std::string_view::npos ? std::string_view{}
                                          : rest.substr(end + 1U);
-    if (const auto hwc = hwcLine(line)) {
-      hwcLines.push_back(*hwc);
-    } else if (const auto header = logicalHeader(line)) {
-      logical = header;
-    } else if (const auto device = primaryDevice(line); device && logical) {
-      logicalOf.emplace(*device, *logical);  // the first one stays
+    if (isHeader(line)) {
+      blocks.emplace_back();
+    } else if (!blocks.empty()) {
+      read(line, blocks.back());
     }
   }
   std::vector<Display> displays;
-  for (const HwcLine& line : hwcLines) {
-    const auto found = logicalOf.find(line.surfaceFlingerId);
-    if (found != logicalOf.end()) {
-      displays.push_back(
-          {line.hwcId, line.surfaceFlingerId, found->second, line.name});
+  for (const Block& block : blocks) {
+    if (!block.id || block.isVirtual) {
+      continue;
     }
+    // The override is what the display shows now, such as after "wm size".
+    const Size size = block.override ? *block.override
+                      : block.base   ? *block.base
+                                     : Size{};
+    displays.push_back({*block.id, size.width, size.height});
   }
-  std::ranges::sort(displays, {}, &Display::hwcId);
+  std::ranges::sort(displays, {}, &Display::id);
   return displays;
 }
 

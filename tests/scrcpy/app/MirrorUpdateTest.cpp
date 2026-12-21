@@ -78,25 +78,25 @@ TEST_CASE("MirrorUpdate: a device that is not ready cannot be chosen") {
 TEST_CASE("MirrorUpdate: the displays listed set the display") {
   MirrorState state = chosenState();
   const uint64_t ticket = state.listTicket;
-  // HWC display 0 is logical display 3: that is the one picked, not the first.
-  state = MirrorUpdate::apply(
-              std::move(state),
-              FromMirror{DisplaysListed{
-                  ticket, {{1U, 11U, 5U, "b"}, {0U, 10U, 3U, "a"}}, {}}})
-              .state;
+  // The first display of the list is the one picked.
+  state =
+      MirrorUpdate::apply(std::move(state),
+                          FromMirror{DisplaysListed{
+                              ticket, {{3U, 10U, 20U}, {5U, 11U, 21U}}, {}}})
+          .state;
   CHECK(state.displays.size() == 2U);
   CHECK(state.displayId == 3U);
   state = MirrorUpdate::apply(std::move(state), DisplayChosen{5U}).state;
   CHECK(state.displayId == 5U);
 }
 
-TEST_CASE("MirrorUpdate: with no HWC display 0 the first is picked") {
+TEST_CASE("MirrorUpdate: a display that is still there stays picked") {
   MirrorState state = chosenState();
+  state.displayId = 5U;
   const uint64_t ticket = state.listTicket;
-  state = MirrorUpdate::apply(
-              std::move(state),
-              FromMirror{DisplaysListed{
-                  ticket, {{1U, 11U, 5U, "b"}, {2U, 12U, 7U, "c"}}, {}}})
+  state = MirrorUpdate::apply(std::move(state),
+                              FromMirror{DisplaysListed{
+                                  ticket, {{3U, 10U, 20U}, {5U, 1U, 2U}}, {}}})
               .state;
   CHECK(state.displayId == 5U);
 }
@@ -104,9 +104,9 @@ TEST_CASE("MirrorUpdate: with no HWC display 0 the first is picked") {
 TEST_CASE("MirrorUpdate: a list with an old ticket changes nothing") {
   const MirrorState state = chosenState();
   const MirrorState after =
-      MirrorUpdate::apply(state,
-                          FromMirror{DisplaysListed{
-                              state.listTicket + 7U, {{0U, 1U, 3U, "a"}}, {}}})
+      MirrorUpdate::apply(
+          state,
+          FromMirror{DisplaysListed{state.listTicket + 7U, {{3U, 1U, 2U}}, {}}})
           .state;
   CHECK(after.displays.empty());
 }

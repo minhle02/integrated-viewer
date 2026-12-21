@@ -531,30 +531,24 @@ TEST_CASE("MirrorService: the displays are listed with the shell command") {
   const auto shell = link.shell(0U);
   REQUIRE(shell != nullptr);
   shell->feed(
-      "Display 4627039422300187648 (HWC display 0): port=0 pnpId=MTK "
-      "screenPartStatus=UNSUPPORTED displayName=\"MTKDEV\"\n"
-      "Display 11529215048539804811 (Virtual display): "
-      "displayName=\"scrcpy\"\n"
-      "\n"
       "  Display 0:\n"
       "    mDisplayId=0\n"
-      "    mPrimaryDisplayDevice=Built-in Screen(local:4627039422300187648)\n");
+      "    mPrimaryDisplayDevice=Built-in Screen\n"
+      "    mBaseDisplayInfo=DisplayInfo{\"Built-in Screen\", real 1920 x "
+      "1200}\n");
   shell->close();
 
   REQUIRE(events.waitForEvent<DisplaysListed>());
   const auto* const listed = events.at<DisplaysListed>();
   CHECK(listed->ticket == 7U);
   CHECK_FALSE(listed->error.has_value());
-  CHECK(listed->displays ==
-        std::vector<Display>{{0U, 4627039422300187648ULL, 0U, "MTKDEV"}});
-  CHECK(link.commands() ==
-        std::vector<std::string>{
-            "dumpsys SurfaceFlinger --display-id; echo; dumpsys display"});
+  CHECK(listed->displays == std::vector<Display>{{0U, 1920U, 1200U}});
+  CHECK(link.commands() == std::vector<std::string>{"dumpsys display"});
   // The server is not needed: nothing is copied.
   CHECK(link.pushes().empty());
 }
 
-TEST_CASE("MirrorService: a listing with no HWC display is an error") {
+TEST_CASE("MirrorService: a listing with no display is an error") {
   FakeLink link;
   FakeSink sink;
   MirrorService service(link, &sink, {}, [] {}, TIMES);

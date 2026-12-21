@@ -29,7 +29,7 @@
 namespace iv::scrcpy {
 namespace {
 
-constexpr float DISPLAY_WIDTH = 180.0F;
+constexpr float DISPLAY_WIDTH = 220.0F;
 constexpr float DEVICE_LIST_WIDTH = 320.0F;
 constexpr float ACTION_WIDTH = 72.0F;
 constexpr float FOCUS_OFFSET = 3.0F;
@@ -42,6 +42,15 @@ constexpr float RIGHT_BLOCK = 4.0F * ICON_BUTTON_WIDTH + 2.0F * ui::SPACING_4 +
                               2.0F * ui::SPACING_12 + 1.0F;
 // The button of the overlay is one more, with a gap before it.
 constexpr float OVERLAY_BUTTON_BLOCK = ICON_BUTTON_WIDTH + ui::SPACING_4;
+
+// "Display 0 (1920x1200)". With no size known, just "Display 0".
+std::string label(const Display& i_display) {
+  if (i_display.width == 0U || i_display.height == 0U) {
+    return std::format("Display {}", i_display.id);
+  }
+  return std::format("Display {} ({}x{})", i_display.id, i_display.width,
+                     i_display.height);
+}
 
 void navButton(const char* const i_id, const char* const i_icon,
                const char* const i_tooltip, const NavButton i_button,
@@ -222,20 +231,19 @@ void MirrorParts::displayChooser(const MirrorState& i_state,
   labels.reserve(i_state.displays.size());
   std::optional<size_t> chosen;
   for (const Display& display : i_state.displays) {
-    if (display.logicalId == i_state.displayId) {
+    if (display.id == i_state.displayId) {
       chosen = labels.size();
     }
-    labels.push_back(std::format("HWC display {} (Display {})", display.hwcId,
-                                 display.surfaceFlingerId));
+    labels.push_back(label(display));
   }
   std::vector<ui::DropdownOption> options;
   options.reserve(labels.size());
   for (const std::string& label : labels) {
     options.push_back({.label = label});
   }
-  std::string button = "HWC display";
+  std::string button = "Display";
   if (chosen) {
-    button = std::format("HWC display {}", i_state.displays[*chosen].hwcId);
+    button = labels[*chosen];
   }
   const auto picked = ui::Dropdown::draw({.id = "display",
                                           .icon = ui::ICON_MONITOR,
@@ -248,7 +256,7 @@ void MirrorParts::displayChooser(const MirrorState& i_state,
                                           .disabled = i_state.displays.empty()},
                                          i_look);
   if (picked) {
-    i_dispatch.send(DisplayChosen{i_state.displays[*picked].logicalId});
+    i_dispatch.send(DisplayChosen{i_state.displays[*picked].id});
   }
 }
 

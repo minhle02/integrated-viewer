@@ -8,106 +8,87 @@
 namespace iv::scrcpy {
 namespace {
 
-// The lines of `dumpsys SurfaceFlinger --display-id` of the SM-X133 (Android
-// 16), with a second screen as a tablet with two could have it.
-constexpr const char* HWC_ONE =
-    "Display 4627039422300187648 (HWC display 0): port=0 pnpId=MTK "
-    "screenPartStatus=UNSUPPORTED displayName=\"MTKDEV\"\n";
-constexpr const char* VIRTUAL =
-    "Display 11529215048539804811 (Virtual display): "
-    "displayName=\"scrcpy\"\n";
-
-// The part of `dumpsys display` that names the logical displays, as on the
-// SM-X133: a built-in screen, and a virtual display of the scrcpy server.
-constexpr const char* LOGICAL_ONE =
-    "  Logical Displays: size=2\n"
+// The displays part of `dumpsys display`, as on a device whose
+// "mPrimaryDisplayDevice" has no "(local:<id>)": a built-in screen, and a
+// virtual display of the scrcpy server.
+constexpr const char* TWO_DISPLAYS =
+    "Logical Displays: size=2\n"
     "  Display 0:\n"
     "    mDisplayId=0\n"
-    "    mPrimaryDisplayDevice=Built-in "
-    "Screen(local:4627039422300187648)\n"
-    "    mIsEnabled=true\n"
+    "    mLayerStack=0\n"
+    "    mPrimaryDisplayDevice=Built-in Screen\n"
+    "    mBaseDisplayInfo=DisplayInfo{\"Built-in Screen\", displayId 0, "
+    "FLAG_SECURE, real 1920 x 1200, largest app 1920 x 1200, rotation 0}\n"
+    "    mOverrideDisplayInfo=DisplayInfo{\"Built-in Screen\", displayId 0, "
+    "real 1920 x 1080, largest app 1920 x 1080, rotation 0}\n"
     "  Display 19:\n"
     "    mDisplayId=19\n"
     "    mPrimaryDisplayDevice=scrcpy(virtual:com.android.shell,2000,scrcpy,"
-    "13)\n";
+    "13)\n"
+    "    mBaseDisplayInfo=DisplayInfo{\"scrcpy\", displayId 19, real 800 x "
+    "600}\n";
 
 }  // namespace
 
-TEST_CASE("DisplayList: an HWC display gets its logical display") {
-  const std::string text = std::string(HWC_ONE) + "\n" + LOGICAL_ONE;
-  CHECK(DisplayList::parse(text) ==
-        std::vector<Display>{{0U, 4627039422300187648ULL, 0U, "MTKDEV"}});
+TEST_CASE("DisplayList: a display has its id and size") {
+  CHECK(DisplayList::parse(TWO_DISPLAYS) ==
+        std::vector<Display>{{0U, 1920U, 1080U}});
 }
 
-TEST_CASE("DisplayList: a virtual display is left out") {
-  const std::string text = std::string(HWC_ONE) + VIRTUAL + "\n" + LOGICAL_ONE;
-  const auto displays = DisplayList::parse(text);
-  REQUIRE(displays.size() == 1U);
-  CHECK(displays[0].surfaceFlingerId == 4627039422300187648ULL);
-}
-
-TEST_CASE("DisplayList: an id above 2^63 does not overflow") {
-  // The id of a virtual display is above 2^63. A line of an HWC display with
-  // such an id is read as it is, and 2^64 is not a number.
+TEST_CASE(
+    "DisplayList: the size comes from the base info when there is no "
+    "override") {
   const std::string text =
-      "Display 11529215048539804811 (HWC display 2): displayName=\"big\"\n"
-      "Display 18446744073709551616 (HWC display 3): displayName=\"over\"\n"
-      "  Display 5:\n"
-      "    mPrimaryDisplayDevice=Big(local:11529215048539804811)\n"
-      "  Display 6:\n"
-      "    mPrimaryDisplayDevice=Over(local:18446744073709551616)\n";
-  const auto displays = DisplayList::parse(text);
-  REQUIRE(displays.size() == 1U);
-  CHECK(displays[0] == Display{2U, 11529215048539804811ULL, 5U, "big"});
+      "  Display 2:\n"
+      "    mDisplayId=2\n"
+      "    mBaseDisplayInfo=DisplayInfo{\"x\", displayId 2, app 1080 x 2300, "
+      "real 1080 x 2400, largest app 1080 x 2400}\n"
+      "    mOverrideDisplayInfo=null\n";
+  CHECK(DisplayList::parse(text) == std::vector<Display>{{2U, 1080U, 2400U}});
 }
 
-TEST_CASE("DisplayList: an HWC display with no logical display is left out") {
+TEST_CASE("DisplayList: the id is the mDisplayId, not the one of the header") {
   const std::string text =
-      std::string(HWC_ONE) +
-      "Display 4627039422300187649 (HWC display 1): displayName=\"off\"\n" +
-      "\n" + LOGICAL_ONE;
-  const auto displays = DisplayList::parse(text);
-  REQUIRE(displays.size() == 1U);
-  CHECK(displays[0].hwcId == 0U);
+      "  Display 0:\n"
+      "    mDisplayId=7\n";
+  CHECK(DisplayList::parse(text) == std::vector<Display>{{7U, 0U, 0U}});
 }
 
-TEST_CASE("DisplayList: the HWC id and the logical id can differ") {
-  // Logical ids go in order of creation, virtual displays too: the second
-  // screen is HWC display 1 and logical display 3. The lines come in any order,
-  // and the list is sorted by HWC id.
+TEST_CASE("DisplayList: the list is sorted by id, and takes CRLF") {
   const std::string text =
-      "Display 4627039422300187649 (HWC display 1): displayName=\"Second\"\r\n"
-      "Display 4627039422300187648 (HWC display 0): displayName=\"First\"\r\n"
-      "\r\n"
-      "  Display 3:\r\n"
-      "    mPrimaryDisplayDevice=External(local:4627039422300187649)\r\n"
+      "  Display 1:\r\n"
+      "    mDisplayId=3\r\n"
+      "    mBaseDisplayInfo=DisplayInfo{x, real 100 x 200}\r\n"
       "  Display 0:\r\n"
-      "    mPrimaryDisplayDevice=Built-in(local:4627039422300187648)\r\n";
+      "    mDisplayId=0\r\n"
+      "    mBaseDisplayInfo=DisplayInfo{x, real 300 x 400}\r\n";
   CHECK(DisplayList::parse(text) ==
-        std::vector<Display>{{0U, 4627039422300187648ULL, 0U, "First"},
-                             {1U, 4627039422300187649ULL, 3U, "Second"}});
+        std::vector<Display>{{0U, 300U, 400U}, {3U, 100U, 200U}});
+}
+
+TEST_CASE("DisplayList: lines after the last block do not change it") {
+  const std::string text =
+      "  Display 0:\n"
+      "    mDisplayId=0\n"
+      "    mBaseDisplayInfo=DisplayInfo{x, real 10 x 20}\n"
+      "Display Power Controller 0:\n"
+      "    mDisplayId=5\n"
+      "    mBaseDisplayInfo=DisplayInfo{x, real 30 x 40}\n";
+  CHECK(DisplayList::parse(text) == std::vector<Display>{{0U, 10U, 20U}});
 }
 
 TEST_CASE("DisplayList: other lines are not displays") {
   CHECK(DisplayList::parse("").empty());
   CHECK(DisplayList::parse(
             "DISPLAY MANAGER (dumpsys display)\n  mSafeMode=false\n"
-            "Display (HWC display 0)\n"
-            "Display 12 (HWC display )\n"
-            "Display 12 (HWC display 0\n"
+            "    mDisplayId=0\n"  // no block yet
             "Display x:\n"
             "  Display 3 x:\n"
-            "    mPrimaryDisplayDevice=nothing\n"
-            "    mPrimaryDisplayDevice=Name(local:\n")
+            "Display 4294967296:\n"  // does not fit in 32 bits
+            "    mDisplayId=1\n")
             .empty());
-}
-
-TEST_CASE("DisplayList: a name is optional") {
-  const std::string text =
-      "Display 7 (HWC display 0): port=0\n"
-      "  Display 1:\n"
-      "    mPrimaryDisplayDevice=Screen(local:7)\n";
-  CHECK(DisplayList::parse(text) == std::vector<Display>{{0U, 7U, 1U, ""}});
+  // A block with no mDisplayId, or a bad one, is not a display.
+  CHECK(DisplayList::parse("  Display 1:\n    mDisplayId=x\n").empty());
 }
 
 TEST_CASE("DisplayList: finds the error of the server") {
@@ -125,9 +106,8 @@ TEST_CASE("ServerArgs: the command of a mirror") {
   CHECK(ServerArgs::socketName(0x1AU) == "scrcpy_0000001a");
 }
 
-TEST_CASE("ServerArgs: the command that lists the displays is a plain shell") {
-  CHECK(ServerArgs::listDisplays() ==
-        "dumpsys SurfaceFlinger --display-id; echo; dumpsys display");
+TEST_CASE("ServerArgs: the command that lists the displays") {
+  CHECK(ServerArgs::listDisplays() == "dumpsys display");
 }
 
 }  // namespace iv::scrcpy
