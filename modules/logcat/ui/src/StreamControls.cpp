@@ -96,8 +96,7 @@ void StreamControls::draw(const StreamControlsInput& i_input,
   const ImVec2 start = ImGui::GetCursorScreenPos();
   chooser(state, unreachable, i_look, i_dispatch);
 
-  ImGui::SetCursorScreenPos(
-      ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
   if (active) {
     if (ui::Button::draw({.id = "stream",
                           .icon = ui::ICON_SQUARE,
