@@ -76,6 +76,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Plugins](features/plugins/INTENT.md) | Lua plugins that add controls next to the scrcpy picture, such as the AAOS rotary knob and steering wheel: ready components, drawing of their own, and keys, touches, text and shell commands to the device. Design only |
 | [Terminal](features/terminal/INTENT.md) | A separate app that gives the shell of a device on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
 | [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One device bar picks the device for all three |
+| [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |
 
 ### Features on each target
 
@@ -134,3 +135,4 @@ This section links to the mockups of these screens.
 | Opening files, and checking their cache | [ui-mockup/open-files](ui-mockup/open-files/index.html) |
 | The log viewer in a VSCode tab | [ui-mockup/vscode-tab](ui-mockup/vscode-tab/index.html) |
 | The terminal, its quick bar, and the dialog of quick commands | [ui-mockup/terminal](ui-mockup/terminal/index.html) |
+| The rail, the Logcat page of the integrated app, and a fork window | [ui-mockup/logcat-fork](ui-mockup/logcat-fork/index.html) |

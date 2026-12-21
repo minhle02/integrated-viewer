@@ -1,0 +1,472 @@
+# Logcat fork: design
+
+This document describes how the design meets [INTENT.md](INTENT.md). The words page, rail, expand, fork, source window, fork window, source capture and join have the meanings that INTENT.md gives.
+
+## 1. Summary
+
+This section gives the main idea of the design.
+
+The integrated app gets a small **shell**: the rail, the device bar and the page shown. The logcat widget and the Logcat page are two views of **one** logcat runtime, so a switch of page is only a change of what the frame draws.
+
+A fork sends no message between windows. The source window starts the fork window with a **fork ticket**: the serial, the name of the source capture and the quick filter, as text. Everything else happens in the fork window:
+
+1. It asks the captures store whether the source capture is still written. A lock that the writer holds tells it.
+2. If not, it opens the source capture as a file.
+3. If so, it starts its own stream, with `logcat -T 1` as always. When the first line comes, its capture writer looks for that line in the source capture, byte for byte. It copies the source capture up to that line, then writes its own stream after it.
+
+| As is | To be |
+|---|---|
+| The integrated window has no rail. Its logcat widget is for a quick look only. | A rail switches between the Integrated page and the Logcat page, the full logcat viewer. |
+| The widget clears the filter list and does not write it. | The widget and the Logcat page share one logcat runtime: one log, one quick filter, one filter list. The widget shows a chip when filters are on. |
+| `AppView` has its own device drop-down, theme choice and **Open files**. | `AppView` takes `AppViewOffers`. In the integrated app it has no device drop-down and no theme choice. |
+| A stream always starts an empty capture. | A stream can **join** a source capture: its capture starts with a copy of the source capture, up to the first line of the stream. |
+| Nothing tells whether a capture is still written, except on the web. | `TempFileStore::isWritten` tells it, from a lock that the capture's writer holds. |
+| An app cannot open a window of itself. | `Host::openWindow` opens one with a fork ticket: a new process on the desktop, a new tab on the web. |
+
+### 1.1 Philosophy
+
+This subsection lists the principles that the design follows.
+
+- One runtime for each feature in a window. Views of it may be many.
+- A page is a view. A switch of page changes no state of a feature.
+- The shell knows pages, not features.
+- No messages between windows. The fork ticket is the only thing passed.
+- The source window does nothing for a fork.
+- The capture writer joins the logs. The engine does not know about joins.
+- The join compares bytes. It does not parse log lines.
+- One piece of logcat knowledge only: the divider lines `--------- beginning of`.
+- A lost line is worse than a duplicate line. When unsure, keep both.
+- Every port has a desktop and a web version, and a fake for tests.
+- The logcat module owns what a fork carries. The app owns how a window starts.
+
+### 1.2 Decisions
+
+This subsection lists the choices that the design makes, and why.
+
+| Question | Choice | Why |
+|---|---|---|
+| Two runtimes on one engine, or one runtime with two views? | One runtime, two views. | The engine has one set of layers. Two runtimes would fight over them, or would filter again at each switch. |
+| Where does the device bar go? | Into the shell, above both pages. | Both pages use the chosen device. The Logcat page then needs no device drop-down. |
+| How does a widget ask for a page? | It returns it in its result, such as `LogcatWidgetResult::page`. The app sends `PagePicked` to the shell. | The widget does not know the shell, and the shell does not know logcat. |
+| Who builds the fork ticket? | The logcat update, from its own state: `NewWindowPressed` gives the command `OpenWindow{ticket}`. | The logcat app knows the serial, the capture and the quick filter. |
+| How does the fork window start? | `Host::openWindow(ticket)`. The desktop starts a process with `--fork <text>`. The web opens `integrated.html#fork=<text>` with `window.open`. | The way to make a window belongs to the platform. |
+| When does the web open the tab? | In the frame of the click, before any copy. | A browser allows a pop-up only for a short time after a click. The fork window does the slow work. |
+| How does the fork window know that the source still streams? | `TempFileStore::isWritten(file)`. The web tries `createSyncAccessHandle` on it: the writer's handle makes that fail. The desktop takes an OS lock on the capture with `flock` (POSIX) or `LockFileEx` (Windows). | Checked in Chrome: a second tab cannot get a sync access handle while another tab writes, but it can read the file with `getFile()`. |
+| Where does the desktop lock go? | On the capture file itself, while its `TempFile` lives. On Windows, on one byte far past the end of the file. | No second file in the captures folder. A lock past the end does not stop readers. |
+| Where does the new stream start? | `logcat -T 1`, as every stream. | A start by time depends on the device's clock and needs log parsing. |
+| How is the join found? | The first line of the new stream that is not a divider. The writer looks for it, from the end of the source capture, as whole bytes at the start of a line. | The source window streams the same device, so its capture has that line, or will soon. |
+| How long does the writer wait for it? | Up to 2 s, looking again every 50 ms. Then it copies all whole lines of the source capture. | The source writes every 100 ms, so 2 s is plenty. A gap is possible only after that, and the status line says so. |
+| What if the device is not ready in the fork window? | It opens the source capture as a file, and the status line says why. | The user still gets the log. |
+| How does the fork window read the source capture? | Through the store of the captures, as a file of `VOLUME_ID_CAPTURES`. | Both windows use one captures folder: the same folder on the desktop, the same origin on the web. |
+| What does the copy do to the engine? | Nothing new. The copy is written to the capture as a stream writes, so the engine follows it as it grows. | Rows show while the copy goes on. |
+| A web page that reloads with `#fork=` | The app removes the fork from the address with `history.replaceState` once it has read it. | A reload must not fork again. |
+| The theme choice | Not on the Logcat page of the integrated app. | The whole window follows the system, as the integrated view does. |
+| Keys ⌘1 and ⌘2 | The shell takes them before the pages. | One way for all pages, also those that come later. |
+
+## 2. High-level design
+
+This section shows how the data moves between the main parts.
+
+### 2.1 Blocks
+
+```mermaid
+flowchart TB
+  subgraph Window["one window of iv_integrated_desktop / iv_integrated_web"]
+    Loop["frame loop"]
+    Shell["shell runtime<br/>ShellState: page"]
+    SV["ShellView: rail, device bar, page"]
+    IR["integrated runtime<br/>IntegratedState"]
+    LR["logcat runtime<br/>AppState"]
+    SR["scrcpy runtime"]
+    TR["terminal runtime"]
+    IV["IntegratedPage<br/>(three widgets)"]
+    AV["AppView<br/>(Logcat page)"]
+  end
+  subgraph Capture["logcat/capture"]
+    CS["CaptureService"]
+    IT["IngestThread + Join"]
+  end
+  Store["TempFileStore<br/>captures"]
+  WS["Host::openWindow"]
+  Loop --> Shell & IR & LR & SR & TR
+  Loop --> SV
+  SV --> IV & AV
+  IV -- "LogcatWidgetView" --> LR
+  AV --> LR
+  LR -- "StartStream{serial, join}" --> CS
+  CS --> IT
+  IT -- "reads source, writes own capture" --> Store
+  LR -- "OpenWindow{ticket}" --> WS
+  WS -. "--fork / #fork=" .-> Window
+```
+
+### 2.2 Switch the page
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Rail as ShellView (rail)
+  participant Shell as shell runtime
+  participant FL as frame loop
+  participant LR as logcat runtime
+  User->>Rail: clicks Logcat (or ⌘2)
+  Rail->>Shell: PagePicked{PAGE_LOGCAT}
+  FL->>Shell: step
+  Note over Shell: page = PAGE_LOGCAT
+  FL->>LR: step (as every frame)
+  FL->>Rail: draw: AppView(LR.state)
+  Note over LR: no message, nothing read again
+```
+
+**Full view** in the widget is the same: `LogcatWidgetView` returns `page = PAGE_LOGCAT`, and the app sends `PagePicked`.
+
+### 2.3 Fork while the source streams
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant A as source window<br/>logcat runtime
+  participant H as Host (source)
+  participant B as fork window<br/>start-up
+  participant BS as fork window<br/>TempFileStore
+  participant BL as fork window<br/>logcat runtime
+  participant CS as CaptureService<br/>+ IngestThread
+  participant D as device
+  User->>A: New window
+  A->>H: OpenWindow{ticket}
+  H->>B: new process --fork text<br/>(web: window.open #fork=text)
+  Note over A: goes on streaming,<br/>does nothing else
+  B->>B: ForkTicket::decode(text)
+  B->>BS: isWritten(source)
+  BS-->>B: true
+  B->>BL: page = Logcat, quick filter,<br/>ForkArrived{ticket, streaming}
+  Note over BL: join = source,<br/>wait for the device in the list
+  BL->>CS: StartStream{serial, ticket, join = source}
+  CS->>D: logcat -v threadtime -T 1
+  D-->>CS: first lines
+  Note over CS: first line that is not a divider = L
+  loop every 50 ms, up to 2 s
+    CS->>BS: read the end of the source
+    Note over CS: look for L at a line start
+  end
+  CS->>BS: copy source [0, offset of L) into own capture
+  CS->>BS: append L and the lines held since
+  CS-->>BL: StreamChanged{RUNNING}, then Joined{gap = false}
+  D-->>CS: more lines, written as always
+```
+
+### 2.4 Fork after the source stopped
+
+```mermaid
+sequenceDiagram
+  participant B as fork window start-up
+  participant BS as TempFileStore
+  participant BL as logcat runtime
+  B->>BS: isWritten(source)
+  BS-->>B: false
+  B->>BL: ForkArrived{ticket, streaming = false}
+  BL->>BL: FilesChosen{source}, FilesOpenPressed
+  Note over BL: the capture opens as a file.<br/>No stream starts.
+```
+
+### 2.5 The join, inside the capture writer
+
+```mermaid
+flowchart TB
+  A["stream opened (-T 1)"] --> B["hold lines in memory"]
+  B --> C{"first line that is<br/>not a divider?"}
+  C -- "not yet" --> B
+  C -- "L" --> D{"L at a line start<br/>in the source?"}
+  D -- "yes, at offset k" --> E["copy source [0, k)"]
+  D -- "no" --> F{"2 s gone?"}
+  F -- "no, wait 50 ms" --> D
+  F -- "yes" --> G["copy all whole lines of the source<br/>gap = true"]
+  E & G --> H["write the held lines"]
+  H --> I["stream as always"]
+```
+
+The copy goes in pieces of 1 MB. After each piece, the writer reports that the capture grew, as it does for streamed lines. So the engine shows rows while the copy goes on. A **Stop** during the copy ends it after the current piece.
+
+The writer looks for L from the end of the source, because the source's newest lines are there. It looks only at what it has not read yet, plus the length of L, at each try. The source may still grow while the writer copies. The copy ends at the offset of L, so later lines of the source are not copied: the new stream has them.
+
+## 3. Low-level design
+
+This section shows the classes and the modules.
+
+### 3.1 Modules
+
+```mermaid
+flowchart LR
+  subgraph new or changed
+    IA["integrated/app<br/>+ ShellState, ShellUpdate"]
+    IU["integrated/ui<br/>+ ShellView, Rail"]
+    LA["logcat/app<br/>+ ForkTicket, NewWindowPressed, ForkArrived"]
+    LU["logcat/ui<br/>AppViewOffers, widget chip and buttons"]
+    LC["logcat/capture<br/>+ Join"]
+    P["ports<br/>TempFileStore::isWritten"]
+    PL["platform<br/>locks, ProcessStarter, BrowserWindow"]
+    AC["apps/integrated-common<br/>+ ForkStart, IntegratedHost"]
+  end
+  AD["apps/integrated-desktop"]
+  AW["apps/integrated-web"]
+  IU --> IA
+  LU --> LA
+  LA --> P
+  LC --> P
+  PL --> P
+  AD & AW --> AC & IU & LU & LC & PL
+```
+
+- `integrated/app` and `integrated/ui` still do not know the features. The shell knows pages by number only.
+- `ForkTicket` is in `logcat/app`, because it holds logcat things: the capture and the quick filter.
+- The two apps know how to start a window. The rest does not.
+
+### 3.2 Classes
+
+```mermaid
+classDiagram
+  class ShellState {
+    Page page
+  }
+  class ShellUpdate {
+    +apply(state, msg) Step
+  }
+  class ShellView {
+    +draw(shell, integrated, look, memory, dispatch, pages) ShellResult
+  }
+  class Rail {
+    +draw(page, look, dispatch)
+  }
+  class ForkTicket {
+    string serial
+    string capture
+    Predicate quick
+    +encode() string
+    +decode(text)$ optional~ForkTicket~
+  }
+  class Host {
+    <<interface>>
+    +chooseFiles(done)
+    +setClipboard(text)
+    +openWindow(text) bool
+  }
+  class IntegratedHost {
+    ClipboardHost
+    WindowStarter
+  }
+  class WindowStarter {
+    <<interface>>
+    +open(forkText) bool
+  }
+  class DesktopWindowStarter {
+    ProcessStarter
+    program, adb
+  }
+  class BrowserWindowStarter {
+    window.open
+  }
+  class TempFileStore {
+    <<interface>>
+    +create() TempFile
+    +isWritten(file) expected~bool~
+  }
+  class DiskTempFileStore
+  class OpfsTempFileStore
+  class CaptureService {
+    +start(StartStream)
+  }
+  class IngestThread {
+    -join(source, first line)
+  }
+  class JoinFinder {
+    +find(line, sourceTail, tailOffset) optional~uint64~
+  }
+  class AppViewOffers {
+    DeviceControls devices
+    bool themeChoice
+    bool newWindow
+  }
+  ShellUpdate ..> ShellState
+  ShellView --> Rail
+  ShellView ..> DeviceBar
+  Host <|.. IntegratedHost
+  IntegratedHost --> WindowStarter
+  WindowStarter <|.. DesktopWindowStarter
+  WindowStarter <|.. BrowserWindowStarter
+  TempFileStore <|.. DiskTempFileStore
+  TempFileStore <|.. OpfsTempFileStore
+  CaptureService --> IngestThread
+  IngestThread --> JoinFinder
+  IngestThread ..> TempFileStore : reads source
+  AppView ..> AppViewOffers
+```
+
+### 3.3 Changes to the logcat app
+
+- `AppMsg` gets `NewWindowPressed`, `ForkArrived{ForkTicket ticket, bool streaming}` and `ForkFailed{base::Error error}`. `ForkFailed` comes when the source capture cannot be checked, for example because it is gone. The status line says why, and nothing opens.
+- `Cmd` gets `OpenWindow{std::string ticketText}`. `LogcatEffects` gives it to `Host::openWindow`. If that fails, for example when the browser blocks the pop-up, the status line says so.
+- `StreamState` gets `std::optional<ports::FileRef> join`: set by `ForkArrived` while the stream waits for the device, and sent with `StartStream`. It gets `bool joinGap` too, for the status line.
+- `StartStream` gets `std::optional<ports::FileRef> join`. The wire of the remote streamer gets the same field, as an optional table.
+- `StreamEvent` gets `StreamJoined{ticket, bool gap}`. The status line shows **Joining the log of the other window** from `STARTING` with a join until `StreamJoined`.
+- `AppViewMemory::offersDevices` becomes `AppViewOffers`, so that `AppView` can show **Start**, **Stop** and pause with no device drop-down (`DEVICE_CONTROLS_NO_CHOOSER`), hide the theme choice, and show **New window**.
+- `LogcatWidgetView` gets the filters chip, **Full view** and **New window**. `LogcatWidgetResult` gets `std::optional<Page> page`, as a plain number that the app turns into `PagePicked`.
+- The integrated apps no longer clear the filter list and no longer set `keepList` to false.
+
+### 3.4 Changes to the shell
+
+`IntegratedView` keeps the three widgets and the splitters. It loses the device bar and the dialog, which move to `ShellView`. `ShellView` draws the rail, then the device bar, then the page that the app gives for `ShellState::page`, then the dialog of a device change. `ShellView` takes the keys ⌘1 and ⌘2 before it draws the page.
+
+A fork window makes its `ShellState` with the Logcat page, and its `IntegratedState` with the serial of the ticket as the chosen device. Until the first device list comes, the device bar keeps a chosen device that it does not know yet. After that, the normal rules apply: the joined stream is active, so the bar keeps the device.
+
+### 3.5 The lock of a capture
+
+| Target | Writer | `isWritten(file)` |
+|---|---|---|
+| macOS, Linux | The `TempFile` of a capture holds `flock(LOCK_EX)` on its own descriptor until it closes. | Opens the file to read, tries `flock(LOCK_EX \| LOCK_NB)`. `EWOULDBLOCK` means written. Then it unlocks and closes. |
+| Windows | The `TempFile` holds `LockFileEx` on one byte at offset 2^62. | Opens the file with read and write sharing, tries `LockFileEx` with `LOCKFILE_FAIL_IMMEDIATELY` on that byte. |
+| Web | The `TempFile` holds a sync access handle, as today. | Tries `createSyncAccessHandle`. `NoModificationAllowedError` means written. Otherwise it closes the handle at once. |
+
+A missing file is an error: the fork window says that the source capture is gone, and opens nothing.
+
+The Explorer can use the same check later, to show a capture of another window as "in use". This feature does not change the Explorer.
+
+## 4. Pseudocode
+
+This section shows the main interfaces.
+
+### 4.1 The shell
+
+```cpp
+// In integrated/app.
+enum Page : uint8_t { PAGE_INTEGRATED = 0, PAGE_LOGCAT, PAGE_MAX };
+
+struct ShellState { Page page = PAGE_INTEGRATED; };
+struct PagePicked { Page page; };
+using ShellMsg = std::variant<PagePicked>;
+
+Step ShellUpdate::apply(ShellState s, const ShellMsg& m) {
+  return visit(m, [&](const PagePicked& p) { s.page = p.page; return Step{s, {}}; });
+}
+
+// In integrated/ui.
+struct Pages {  // the app gives these; each fills the current child area
+  std::function<void()> integrated, logcat;
+};
+
+void ShellView::draw(const ShellState& shell, const IntegratedState& bar, const ui::Look& look,
+                     ShellViewMemory& m, const Dispatches& send, const Pages& pages) {
+  takePageKeys(send.shell);              // ⌘1, ⌘2
+  beginFullWindow("shell");
+  Rail::draw(shell.page, look, send.shell);
+  ImGui::SameLine(0, 0);
+  child("page", {0, 0}, [&] {
+    DeviceBar::draw(bar, look, send.integrated);
+    (shell.page == PAGE_LOGCAT ? pages.logcat : pages.integrated)();
+  });
+  endFullWindow();
+  ChangeDeviceDialog::draw(bar, look, send.integrated);
+}
+```
+
+### 4.2 The fork ticket
+
+```cpp
+// In logcat/app. Text of the form "v=1&serial=...&capture=...&tag=..." with
+// percent-encoded values: the same text in a command line and in a URL.
+struct ForkTicket {
+  std::string serial;
+  std::string capture;      // a file name of VOLUME_ID_CAPTURES
+  Predicate quick;          // levels, pid, tid, tag, message and their case
+  std::string encode() const;
+  static std::optional<ForkTicket> decode(std::string_view text);  // nothing if not version 1
+};
+
+// AppUpdate, for the two new messages.
+[&](const NewWindowPressed&) {
+  if (!canFork(s)) return Step{s, {}};  // a capture is shown
+  return Step{s, {OpenWindow{ForkTicket{s.stream.serial, s.stream.file.path.filename(),
+                                        s.filters.quick}.encode()}}};
+},
+[&](const ForkArrived& f) {
+  s.filters.quick = f.ticket.quick;     // applied as a quick filter edit
+  const ports::FileRef source{ports::VOLUME_ID_CAPTURES, f.ticket.capture};
+  if (!f.streaming) return openAsFile(s, source);           // FilesChosen + FilesOpenPressed
+  s.stream.chosen = f.ticket.serial;
+  s.stream.join = source;                                   // StartStream when the device is ready
+  return Step{s, {}};
+},
+```
+
+### 4.3 The start of a window
+
+```cpp
+// In the app's run(), before the runtimes are made. A bad ticket starts a
+// plain window, and the log says why.
+const auto ticket = options.fork ? logcat::ForkTicket::decode(*options.fork) : std::nullopt;
+ShellState shellStart{.page = ticket ? PAGE_LOGCAT : PAGE_INTEGRATED};
+IntegratedState barStart{.chosen = ticket ? std::optional(ticket->serial) : std::nullopt};
+// ... the runtimes are made from these ...
+
+// After the runtimes are made, before the first frame.
+if (ticket) {
+  const ports::FileRef source{ports::VOLUME_ID_CAPTURES, ticket->capture};
+  const auto written = captures.isWritten(source);
+  logcatRuntime.dispatch(written ? logcat::ForkArrived{*ticket, *written}
+                                 : logcat::ForkFailed{written.error()});
+}
+
+// Desktop: a new process of this program.
+bool DesktopWindowStarter::open(const std::string& text) {
+  return m_starter.startDetached(m_program, {"--adb", m_adb, "--fork", text});
+}
+
+// Web: a new tab of this page, in the frame of the click.
+bool BrowserWindowStarter::open(const std::string& text) {
+  return ivWebOpenWindow(("#fork=" + text).c_str());  // window.open(location without hash + hash)
+}
+```
+
+### 4.4 The join
+
+```cpp
+// In logcat/capture. Pure, for the tests: where L starts in the source, if it
+// is there. i_tail is the end of the source, from i_tailOffset; it starts at a
+// line start or at offset 0.
+std::optional<uint64_t> JoinFinder::find(std::span<const std::byte> i_line,
+                                         std::span<const std::byte> i_tail,
+                                         uint64_t i_tailOffset);
+bool JoinFinder::isDivider(std::span<const std::byte> i_line);  // "--------- beginning of"
+
+// In IngestThread, between the start of the stream and follow().
+std::expected<bool, base::Error> IngestThread::join(ports::LiveSource& o_source,
+                                                    const ports::FileRef& i_from) {
+  LineAssembler held;
+  const auto first = readUntilFirstLine(o_source, held);   // skips dividers
+  const auto deadline = now() + JOIN_PATIENCE;             // 2 s
+  std::optional<uint64_t> at;
+  while (!(at = lookInSource(i_from, first)) && now() < deadline && !isCancelled()) {
+    readFor(o_source, held, JOIN_RETRY);                    // 50 ms: keeps the device read
+  }
+  const uint64_t end = at ? *at : lastLineEnd(i_from);
+  copy(i_from, 0, end);                                     // 1 MB pieces, grew() after each
+  write(held.lines());
+  m_listener.joined(m_capture, !at.has_value());
+  return true;
+}
+```
+
+## 5. Tests
+
+This section lists what the automatic tests check.
+
+- `ShellUpdate`: `PagePicked` sets the page. The keys ⌘1 and ⌘2 pick the pages, in a driven `ShellView`.
+- The two views share one runtime: a quick filter typed in the widget shows in the `AppView` top bar, and the other way. A switch of page sends no request to the engine.
+- `ForkTicket`: encode, then decode, gives the same ticket, also with `&`, `=`, `%`, spaces and Korean in the fields. A ticket of another version, or with no serial or no capture, decodes to nothing.
+- `AppUpdate`: **New window** with a running or stopped stream gives `OpenWindow`. With files or no log it gives nothing. `ForkArrived` with `streaming` false opens the capture as a file. With `streaming` true it starts the stream with `join` once the device is ready, and opens the file if the device is not ready.
+- `JoinFinder`: finds L at a line start only, at offset 0 too, and the last of two copies. It does not find L inside another line. It skips dividers.
+- `IngestThread` with a fake device and a growing fake source: the capture is the source up to L, then L and the stream, with no line twice. A source that never gets L gives the whole source, then the stream, and `gap` true. **Stop** during the copy ends it.
+- `isWritten`: true while a `TempFile` of the store is open, false after it closes, an error for a missing file. On the desktop also from a second process. The web is checked by hand.
+- `DesktopWindowStarter`: starts a program with the right words, in a test with a fake program.
+- Each app draws the Logcat page in a hidden window with `--screenshot`.
+
+The by-hand checks for this feature go into [development.md](../../development.md), under the integrated view: a fork while streaming, a fork after **Stop**, a fork with the source window closed at once after, two forks of one window, and the web with the pop-up blocker on.
