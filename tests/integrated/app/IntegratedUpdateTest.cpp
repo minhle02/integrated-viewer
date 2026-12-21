@@ -41,6 +41,23 @@ TEST_CASE("IntegratedUpdate: PagePicked sets the page, and nothing else") {
         PAGE_LOGCAT);
 }
 
+TEST_CASE("IntegratedUpdate: ThemePicked sets the theme, and nothing else") {
+  IntegratedState state = withDevices();
+  state.chosen = "R1";
+  state.active = only(WIDGET_LOGCAT);
+  CHECK(state.theme == THEME_CHOICE_SYSTEM);
+  const Step step =
+      IntegratedUpdate::apply(state, ThemePicked{THEME_CHOICE_DARK});
+  CHECK(step.state.theme == THEME_CHOICE_DARK);
+  CHECK(step.state.chosen == std::optional<std::string>("R1"));
+  CHECK(step.state.page == PAGE_INTEGRATED);
+  CHECK(step.out.empty());
+  CHECK(IntegratedUpdate::apply(step.state, ThemePicked{THEME_CHOICE_LIGHT})
+            .state.theme == THEME_CHOICE_LIGHT);
+  CHECK(IntegratedUpdate::apply(step.state, ThemePicked{THEME_CHOICE_MAX})
+            .state.theme == THEME_CHOICE_DARK);
+}
+
 TEST_CASE("IntegratedUpdate: a pick with no widget active sets the device") {
   const Step step = IntegratedUpdate::apply(withDevices(), DevicePicked{"R1"});
   CHECK(step.state.chosen == std::optional<std::string>("R1"));

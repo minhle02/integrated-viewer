@@ -4,6 +4,23 @@
 
 namespace iv::ui {
 
+namespace {
+
+float segmentWidth(const std::string_view i_label, const Look& i_look) {
+  return Draw::width(i_look.fonts.text, i_label) + SPACING_12 * 2.0F;
+}
+
+}  // namespace
+
+float SegmentedControl::width(const SegmentedControlSpec& i_spec,
+                              const Look& i_look) {
+  float total = 0.0F;
+  for (const std::string_view label : i_spec.labels) {
+    total += segmentWidth(label, i_look);
+  }
+  return total;
+}
+
 std::optional<uint32_t> SegmentedControl::draw(
     const SegmentedControlSpec& i_spec, const Look& i_look) {
   std::optional<uint32_t> clicked;
@@ -12,14 +29,13 @@ std::optional<uint32_t> SegmentedControl::draw(
   ImGui::BeginGroup();
   for (uint32_t i = 0U; i < i_spec.labels.size(); ++i) {
     const std::string_view label = i_spec.labels[i];
-    const float text = Draw::width(i_look.fonts.text, label);
     if (i > 0U) {
       // Segments share their edges.
       ImGui::SameLine(0.0F, 0.0F);
     }
     ImGui::PushID(static_cast<int>(i));
     const Press press = Draw::press(
-        "segment", ImVec2(text + SPACING_12 * 2.0F, CONTROL_HEIGHT));
+        "segment", ImVec2(segmentWidth(label, i_look), CONTROL_HEIGHT));
     ImGui::PopID();
     const bool chosen = i == i_spec.chosen;
     if (chosen) {

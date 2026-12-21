@@ -18,6 +18,9 @@ struct SegmentedControlSpec {
 // One choice of a few, side by side: a filter's kind.
 class SegmentedControl {
  public:
+  // How wide draw() is, to place it at the right end of a bar.
+  static float width(const SegmentedControlSpec& i_spec, const Look& i_look);
+
   // The segment clicked, if one was and it was not the chosen one.
   static std::optional<uint32_t> draw(const SegmentedControlSpec& i_spec,
                                       const Look& i_look);

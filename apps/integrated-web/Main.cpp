@@ -214,8 +214,8 @@ class WebApp {
       m_integrated.step();
       apps::HandOver::run(m_integrated.state(), m_links,
                           m_integrated.dispatcher());
-      m_look.mode = m_window->systemPrefersDark() ? ui::THEME_MODE_DARK
-                                                  : ui::THEME_MODE_LIGHT;
+      m_look.mode = ShellView::modeOf(m_integrated.state().theme,
+                                      m_window->systemPrefersDark());
       ui::Theme::apply(m_look.mode);
       m_after = {};
       m_pageAfter = {};
@@ -352,8 +352,7 @@ class WebApp {
       apps::ForkStart::check(*m_ticket, m_captures, m_pool, m_window->poster(),
                              m_logcatRuntime.dispatcher());
     }
-    // The Logcat page: the device bar chooses its device, and the page follows
-    // the theme of the system.
+    // The Logcat page: the device bar chooses its device and the theme.
     m_pageMemory.offers = {.devices = logcat::DEVICE_CONTROLS_NO_CHOOSER,
                            .themeChoice = false,
                            .newWindow = true};

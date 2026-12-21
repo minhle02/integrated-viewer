@@ -101,6 +101,9 @@ class Viewer {
             if (const auto* const picked = std::get_if<PagePicked>(&i_msg)) {
               state.page = picked->page;
             }
+            if (const auto* const picked = std::get_if<ThemePicked>(&i_msg)) {
+              state.theme = picked->theme;
+            }
           }),
           pages);
       ImGui::EndFrame();
@@ -305,6 +308,36 @@ TEST_CASE("IntegratedView: a pick from the drop-down is sent") {
     }
   }
   CHECK(viewer.has<DevicePicked>());
+}
+
+TEST_CASE("DeviceBar: the theme control is at the right end of the bar") {
+  Viewer viewer;
+  CHECK(viewer.state.theme == THEME_CHOICE_SYSTEM);
+  // Three segments of the same width, the last, the sun, at the window's edge.
+  viewer.click(WINDOW_WIDTH - 20.0F, BAR / 2.0F);
+  CHECK(viewer.state.theme == THEME_CHOICE_LIGHT);
+  // Each segment is less than 60 px wide: the moon is the one before.
+  viewer.click(WINDOW_WIDTH - 60.0F, BAR / 2.0F);
+  CHECK(viewer.state.theme == THEME_CHOICE_DARK);
+  // The segment of the theme chosen is not sent again.
+  viewer.sent.clear();
+  viewer.click(WINDOW_WIDTH - 60.0F, BAR / 2.0F);
+  CHECK_FALSE(viewer.has<ThemePicked>());
+}
+
+TEST_CASE("DeviceBar: the theme control stays when adb is not reachable") {
+  Viewer viewer;
+  viewer.state.devicesError = base::Error{base::ERROR_CODE_IO, "no server"};
+  viewer.frames(3U);
+  viewer.click(WINDOW_WIDTH - 20.0F, BAR / 2.0F);
+  CHECK(viewer.state.theme == THEME_CHOICE_LIGHT);
+}
+
+TEST_CASE("ShellView: the mode follows the choice, or the system") {
+  CHECK(ShellView::modeOf(THEME_CHOICE_DARK, false) == ui::THEME_MODE_DARK);
+  CHECK(ShellView::modeOf(THEME_CHOICE_LIGHT, true) == ui::THEME_MODE_LIGHT);
+  CHECK(ShellView::modeOf(THEME_CHOICE_SYSTEM, true) == ui::THEME_MODE_DARK);
+  CHECK(ShellView::modeOf(THEME_CHOICE_SYSTEM, false) == ui::THEME_MODE_LIGHT);
 }
 
 TEST_CASE("ShellView: the rail shows each page, and the page has the rest") {

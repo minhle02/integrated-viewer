@@ -30,9 +30,20 @@ enum Page : uint8_t {
   PAGE_MAX,
 };
 
-// What the shell shows and decides by: the page, and the device bar.
+// The theme the user chose for the window. SYSTEM follows the system. The
+// choice is not remembered between runs.
+enum ThemeChoice : uint8_t {
+  THEME_CHOICE_SYSTEM = 0,
+  THEME_CHOICE_DARK,
+  THEME_CHOICE_LIGHT,
+  THEME_CHOICE_MAX,
+};
+
+// What the shell shows and decides by: the page, the theme, and the device
+// bar.
 struct IntegratedState {
   Page page = PAGE_INTEGRATED;
+  ThemeChoice theme = THEME_CHOICE_SYSTEM;
   std::vector<ports::Device> devices;
   std::optional<base::Error> devicesError;  // why they cannot be known
   std::optional<std::string> chosen;        // what the device bar shows

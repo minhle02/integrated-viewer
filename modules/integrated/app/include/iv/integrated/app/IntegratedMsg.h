@@ -21,6 +21,11 @@ struct PagePicked {
   Page page = PAGE_INTEGRATED;
 };
 
+// From the theme control of the device bar.
+struct ThemePicked {
+  ThemeChoice theme = THEME_CHOICE_SYSTEM;
+};
+
 // From the source.
 struct DevicesChanged {
   ports::DeviceSnapshot snapshot;
@@ -31,8 +36,9 @@ struct WidgetsChanged {
   WidgetSet active;
 };
 
-using IntegratedMsg = std::variant<DevicePicked, ChangeConfirmed,
-                                   ChangeCancelled, DevicesRetryPressed,
-                                   PagePicked, DevicesChanged, WidgetsChanged>;
+using IntegratedMsg =
+    std::variant<DevicePicked, ChangeConfirmed, ChangeCancelled,
+                 DevicesRetryPressed, PagePicked, ThemePicked, DevicesChanged,
+                 WidgetsChanged>;
 
 }  // namespace iv::integrated

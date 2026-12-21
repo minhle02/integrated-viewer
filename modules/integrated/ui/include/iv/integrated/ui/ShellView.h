@@ -6,6 +6,7 @@
 #include "iv/integrated/app/IntegratedState.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
+#include "iv/ui/Tokens.h"
 
 namespace iv::integrated {
 
@@ -22,6 +23,9 @@ struct Pages {
 // open.
 class ShellView {
  public:
+  // The theme to draw with: the one chosen, or, for SYSTEM, the system's.
+  static ui::ThemeMode modeOf(ThemeChoice i_choice, bool i_systemPrefersDark);
+
   static void draw(const IntegratedState& i_state, const ui::Look& i_look,
                    const mvu::Dispatch<IntegratedMsg>& i_dispatch,
                    const Pages& i_pages);

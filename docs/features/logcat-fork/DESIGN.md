@@ -60,7 +60,7 @@ This subsection lists the choices that the design makes, and why.
 | How does the fork window read the source capture? | Through the store of the captures, as a file of `VOLUME_ID_CAPTURES`. | Both windows use one captures folder: the same folder on the desktop, the same origin on the web. |
 | What does the copy do to the engine? | Nothing new. The copy is written to the capture as a stream writes, so the engine follows it as it grows. | Rows show while the copy goes on. |
 | A web page that reloads with `#fork=` | The app removes the fork from the address with `history.replaceState` once it has read it. | A reload must not fork again. |
-| The theme choice | Not on the Logcat page of the integrated app. | The whole window follows the system, as the integrated view does. |
+| The theme choice | Not on the Logcat page of the integrated app. | The device bar has the theme control for the whole window. |
 | Keys ⌘1 and ⌘2 | The shell takes them before the pages. | One way for all pages, also those that come later. A browser can keep Ctrl+1 and Ctrl+2 for its own tabs: on the web the rail is the sure way. |
 
 ## 2. High-level design

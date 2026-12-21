@@ -328,8 +328,7 @@ int32_t run(const Options& i_options) {
                            logcatRuntime.dispatcher());
   }
   logcat::LogcatWidgetMemory logcatMemory;
-  // The Logcat page: the device bar chooses its device, and the window
-  // follows the theme of the system.
+  // The Logcat page: the device bar chooses its device and the theme.
   logcat::AppViewMemory pageMemory;
   pageMemory.offers = {.devices = logcat::DEVICE_CONTROLS_NO_CHOOSER,
                        .themeChoice = false,
@@ -386,8 +385,8 @@ int32_t run(const Options& i_options) {
     logcatRuntime.step();
     integrated.step();
     apps::HandOver::run(integrated.state(), links, integrated.dispatcher());
-    look.mode =
-        screen.systemPrefersDark() ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
+    look.mode = ShellView::modeOf(integrated.state().theme,
+                                  screen.systemPrefersDark());
     ui::Theme::apply(look.mode);
     after = {};
     pageAfter = {};

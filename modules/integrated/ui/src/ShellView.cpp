@@ -60,6 +60,17 @@ void endFullWindow() {
 
 }  // namespace
 
+ui::ThemeMode ShellView::modeOf(const ThemeChoice i_choice,
+                                const bool i_systemPrefersDark) {
+  if (i_choice == THEME_CHOICE_DARK) {
+    return ui::THEME_MODE_DARK;
+  }
+  if (i_choice == THEME_CHOICE_LIGHT) {
+    return ui::THEME_MODE_LIGHT;
+  }
+  return i_systemPrefersDark ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
+}
+
 void ShellView::draw(const IntegratedState& i_state, const ui::Look& i_look,
                      const mvu::Dispatch<IntegratedMsg>& i_dispatch,
                      const Pages& i_pages) {
