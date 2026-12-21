@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "AutoStart.h"
 #include "BundledFonts.h"
 #include "ForkStart.h"
 #include "HandOver.h"
@@ -86,6 +87,9 @@
 namespace iv::integrated {
 namespace {
 
+// How long the scrcpy widget and the terminal widget wait for a device, at the
+// start and after the device went away, before they start by themselves.
+constexpr std::chrono::seconds AUTO_START_PATIENCE{30};
 // How much shell output may wait for the screen.
 constexpr size_t FEED_LIMIT = size_t{4} * 1024U * 1024U;
 // A frame this long after a change of the settings writes them.
@@ -215,6 +219,8 @@ class WebApp {
       m_integrated.step();
       apps::HandOver::run(m_integrated.state(), m_links,
                           m_integrated.dispatcher());
+      m_autoStart.run(m_integrated.state(), m_links, m_integrated.dispatcher(),
+                      apps::AutoStart::Clock::now());
       m_look.mode = ShellView::modeOf(m_integrated.state().theme,
                                       m_window->systemPrefersDark());
       ui::Theme::apply(m_look.mode);
@@ -337,6 +343,10 @@ class WebApp {
         m_logcatLink(m_logcatRuntime),
         m_links{&m_scrcpyLink, &m_terminalLink, &m_logcatLink},
         m_integratedEffects(m_links, *m_devices),
+        // A fork tab is for the log.
+        m_autoStart(WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
+                    !m_ticket, apps::AutoStart::Clock::now(),
+                    AUTO_START_PATIENCE),
         m_barSource(*m_devices, m_window->waker()),
         m_integrated(apps::ForkStart::shell(m_ticket), m_integratedEffects,
                      {m_barSource}, m_window->waker()) {
@@ -471,6 +481,7 @@ class WebApp {
   apps::LogcatLink m_logcatLink;
   std::array<apps::WidgetLink*, WIDGET_MAX> m_links;
   apps::IntegratedEffects m_integratedEffects;
+  apps::AutoStart m_autoStart;
   DeviceBarSource m_barSource;
   mvu::Runtime<IntegratedUpdate> m_integrated;
   IntegratedViewMemory m_memory;

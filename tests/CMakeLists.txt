@@ -425,6 +425,7 @@ if(IV_BUILD_UI)
   # The links from the device bar to the features, and the hand-over.
   iv_add_test(iv_apps_integrated_tests
     SOURCES
+      integrated/common/AutoStartTest.cpp
       integrated/common/ForkStartTest.cpp
       integrated/common/HandOverTest.cpp
       integrated/common/WidgetLinksTest.cpp

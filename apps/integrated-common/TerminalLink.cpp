@@ -1,6 +1,7 @@
 #include "TerminalLink.h"
 
 #include <algorithm>
+#include <variant>
 
 namespace iv::apps {
 
@@ -28,5 +29,13 @@ void TerminalLink::choose(const std::string& i_serial) {
 }
 
 void TerminalLink::stop() { m_runtime.dispatch(terminal::StopPressed{}); }
+
+bool TerminalLink::lost() const {
+  const auto* const ended =
+      std::get_if<terminal::ShellEnded>(&m_runtime.state().phase);
+  return ended != nullptr && ended->error.has_value();
+}
+
+void TerminalLink::start() { m_runtime.dispatch(terminal::StartPressed{}); }
 
 }  // namespace iv::apps

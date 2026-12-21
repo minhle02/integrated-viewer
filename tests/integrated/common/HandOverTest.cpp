@@ -28,6 +28,8 @@ class FakeLink final : public WidgetLink {
     ++stops;
     isActive = false;
   }
+  bool lost() const override { return false; }
+  void start() override {}
 
   bool isActive = false;
   std::optional<std::string> device;

@@ -30,4 +30,11 @@ void LogcatLink::stop() {
   m_runtime.dispatch(logcat::ToStream{logcat::StreamStopPressed{}});
 }
 
+// The log does not start by itself.
+bool LogcatLink::lost() const { return false; }
+
+void LogcatLink::start() {
+  m_runtime.dispatch(logcat::ToStream{logcat::StreamStartPressed{}});
+}
+
 }  // namespace iv::apps

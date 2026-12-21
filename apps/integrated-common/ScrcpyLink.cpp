@@ -1,6 +1,7 @@
 #include "ScrcpyLink.h"
 
 #include <algorithm>
+#include <variant>
 
 namespace iv::apps {
 
@@ -25,5 +26,13 @@ void ScrcpyLink::choose(const std::string& i_serial) {
 }
 
 void ScrcpyLink::stop() { m_runtime.dispatch(scrcpy::StopPressed{}); }
+
+bool ScrcpyLink::lost() const {
+  const auto* const stopped =
+      std::get_if<scrcpy::MirrorStopped>(&m_runtime.state().phase);
+  return stopped != nullptr && stopped->error.has_value();
+}
+
+void ScrcpyLink::start() { m_runtime.dispatch(scrcpy::StartPressed{}); }
 
 }  // namespace iv::apps

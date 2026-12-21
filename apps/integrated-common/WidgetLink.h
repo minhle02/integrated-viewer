@@ -22,6 +22,13 @@ class WidgetLink {
   virtual void choose(const std::string& i_serial) = 0;
   // Sends the feature the message that stops it.
   virtual void stop() = 0;
+  // Whether the feature ended by itself, with an error, and the user did not
+  // ask for it: the device went away, or the connection broke. A stop by the
+  // user, and a shell that exits, are not lost.
+  virtual bool lost() const = 0;
+  // Sends the feature the message of its Start button. The feature takes it
+  // at its next step, and only if it can start.
+  virtual void start() = 0;
 };
 
 }  // namespace iv::apps

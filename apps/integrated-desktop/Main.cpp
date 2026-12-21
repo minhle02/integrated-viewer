@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "AutoStart.h"
 #include "BundledFonts.h"
 #include "DesktopHost.h"
 #include "DesktopScreen.h"
@@ -91,6 +92,9 @@ namespace {
 constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 // How long a picture of the window waits for the devices to be known.
 constexpr std::chrono::seconds SCREENSHOT_PATIENCE{5};
+// How long the scrcpy widget and the terminal widget wait for a device, at the
+// start and after the device went away, before they start by themselves.
+constexpr std::chrono::seconds AUTO_START_PATIENCE{30};
 // How much shell output may wait for the screen.
 constexpr size_t FEED_LIMIT = size_t{4} * 1024U * 1024U;
 // A little over the 0.5 s that the settings wait after a change.
@@ -343,6 +347,10 @@ int32_t run(const Options& i_options) {
   const std::array<apps::WidgetLink*, WIDGET_MAX> links{
       &scrcpyLink, &terminalLink, &logcatLink};
   apps::IntegratedEffects integratedEffects(links, devices);
+  // A picture shows the idle window, and a fork window is for the log.
+  apps::AutoStart autoStart(WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
+                            !i_options.screenshot && !ticket,
+                            apps::AutoStart::Clock::now(), AUTO_START_PATIENCE);
   DeviceBarSource barSource(devices, screen.waker());
   IntegratedState shellStart = apps::ForkStart::shell(ticket);
   if (i_options.screenshot && !ticket) {
@@ -387,8 +395,10 @@ int32_t run(const Options& i_options) {
     logcatRuntime.step();
     integrated.step();
     apps::HandOver::run(integrated.state(), links, integrated.dispatcher());
-    look.mode = ShellView::modeOf(integrated.state().theme,
-                                  screen.systemPrefersDark());
+    autoStart.run(integrated.state(), links, integrated.dispatcher(),
+                  apps::AutoStart::Clock::now());
+    look.mode =
+        ShellView::modeOf(integrated.state().theme, screen.systemPrefersDark());
     ui::Theme::apply(look.mode);
     after = {};
     pageAfter = {};

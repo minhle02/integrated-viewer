@@ -21,6 +21,8 @@ class LogcatLink final : public WidgetLink {
   bool hasReady(const std::string& i_serial) const override;
   void choose(const std::string& i_serial) override;
   void stop() override;
+  bool lost() const override;
+  void start() override;
 
  private:
   mvu::Runtime<logcat::AppUpdate>& m_runtime;

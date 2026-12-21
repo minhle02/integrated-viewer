@@ -42,9 +42,60 @@ TEST_CASE("ScrcpyLink: it follows the scrcpy runtime") {
   runtime.dispatch(scrcpy::StartPressed{});
   runtime.step();
   CHECK(link.active());
+  CHECK_FALSE(link.lost());
   link.stop();
   runtime.step();
   CHECK_FALSE(link.active());
+  CHECK_FALSE(link.lost());  // the user asked for it
+}
+
+TEST_CASE("ScrcpyLink: start, and a mirror that ends with an error is lost") {
+  NoEffects<scrcpy::MirrorCmd, scrcpy::MirrorMsg> effects;
+  mvu::Runtime<scrcpy::MirrorUpdate> runtime(scrcpy::MirrorState{}, effects, {},
+                                             [] {});
+  ScrcpyLink link(runtime);
+  runtime.dispatch(scrcpy::DevicesChanged{DEVICES});
+  link.choose("R1");
+  runtime.step();
+  link.start();
+  runtime.step();
+  CHECK(link.active());
+  const base::Error error{base::ERROR_CODE_IO, "gone"};
+  runtime.dispatch(scrcpy::FromMirror{scrcpy::Stopped{1U, error}});
+  runtime.step();
+  CHECK_FALSE(link.active());
+  CHECK(link.lost());
+}
+
+TEST_CASE("TerminalLink: start, and a shell is lost only with an error") {
+  NoEffects<terminal::TerminalCmd, terminal::TerminalMsg> effects;
+  mvu::Runtime<terminal::TerminalUpdate> runtime(terminal::TerminalState{},
+                                                 effects, {}, [] {});
+  TerminalLink link(runtime);
+  runtime.dispatch(terminal::DevicesChanged{DEVICES});
+  link.choose("R1");
+  runtime.step();
+  link.start();
+  runtime.step();
+  CHECK(link.active());
+  terminal::Ended exited;
+  exited.ticket = 1U;
+  exited.exitCode = 0U;
+  runtime.dispatch(terminal::FromShell{exited});
+  runtime.step();
+  CHECK_FALSE(link.active());
+  CHECK_FALSE(link.lost());  // the user typed exit
+
+  link.start();
+  runtime.step();
+  CHECK(link.active());
+  terminal::Ended broken;
+  broken.ticket = 2U;
+  broken.error = base::Error{base::ERROR_CODE_IO, "gone"};
+  runtime.dispatch(terminal::FromShell{broken});
+  runtime.step();
+  CHECK_FALSE(link.active());
+  CHECK(link.lost());
 }
 
 TEST_CASE("TerminalLink: it follows the terminal runtime") {
