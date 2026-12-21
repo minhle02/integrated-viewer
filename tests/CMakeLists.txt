@@ -380,6 +380,7 @@ if(IV_BUILD_UI)
       plugin/core/LayoutTest.cpp
       plugin/core/ManifestTest.cpp
       plugin/core/RotaryGeometryTest.cpp
+      plugin/core/SliderGeometryTest.cpp
       plugin/core/TablesTest.cpp
     DEPS iv_plugin_core)
 

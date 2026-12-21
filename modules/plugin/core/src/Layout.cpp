@@ -91,6 +91,9 @@ float Layout::heightOf(const Component& i_component, const float i_width) {
   if (const auto* const custom = std::get_if<Custom>(&i_component.node)) {
     return custom->height;
   }
+  if (std::holds_alternative<Slider>(i_component.node)) {
+    return SLIDER_HEIGHT;
+  }
   const auto& grid = std::get<GridLayout>(i_component.node);
   float total = topOf(grid) + inset(grid);
   for (const float height : rowHeights(grid, i_width)) {

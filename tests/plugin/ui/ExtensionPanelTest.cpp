@@ -17,6 +17,7 @@
 #include "PluginTestSupport.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/plugin/core/Layout.h"
+#include "iv/plugin/core/SliderGeometry.h"
 #include "iv/plugin/ui/ExtensionPanel.h"
 #include "iv/plugin/ui/PanelMetrics.h"
 #include "iv/ui/Fonts.h"
@@ -705,6 +706,158 @@ TEST_CASE("ExtensionPanel: an answer after a reload is dropped") {
   harness.device.answers.push_back({1U, EXEC_STATUS_OK, "x"});
   harness.frames(2U);
   CHECK(harness.device.calls == std::vector<std::string>{"exec ls"});
+  CHECK_FALSE(harness.plugin(0U).error().has_value());
+}
+
+namespace {
+
+const char* const SLIDER_SCRIPT = R"(
+  slider = ui.Slider{ min = 0, max = 10, step = 1, value = 5,
+    onChanged = function(dev, value) dev.shell("changed " .. value) end }
+  panel.add(slider)
+)";
+
+const Slider& sliderOf(Harness& i_harness) {
+  const auto& column = std::get<GridLayout>(i_harness.plugin(0U).root().node);
+  return std::get<Slider>(column.cells.at(0U)->node);
+}
+
+SliderParts partsOf(const Harness& i_harness) {
+  return SliderGeometry::partsOf(i_harness.rectOf(0U, 1U));
+}
+
+Point centerOf(const Rect& i_rect) {
+  return {i_rect.x + i_rect.width / 2.0F, i_rect.y + i_rect.height / 2.0F};
+}
+
+}  // namespace
+
+TEST_CASE("ExtensionPanel: the buttons of a slider move it one step") {
+  Harness harness({{"a", SLIDER_SCRIPT}});
+  const SliderParts parts = partsOf(harness);
+  const Point more = centerOf(parts.more);
+  harness.click(more.x, more.y);
+  CHECK(sliderOf(harness).value == 6.0);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell changed 6"});
+  const Point less = centerOf(parts.less);
+  harness.click(less.x, less.y);
+  harness.click(less.x, less.y);
+  CHECK(sliderOf(harness).value == 4.0);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell changed 6", "shell changed 5",
+                                 "shell changed 4"});
+}
+
+TEST_CASE("ExtensionPanel: a button at the end of the range changes nothing") {
+  Harness harness({{"a", R"(
+    panel.add(ui.Slider{ min = 0, max = 2, step = 1, value = 2,
+      onChanged = function(dev, value) dev.shell("changed " .. value) end })
+  )"}});
+  const SliderParts parts = partsOf(harness);
+  const Point more = centerOf(parts.more);
+  harness.click(more.x, more.y);
+  CHECK(harness.device.calls.empty());
+  CHECK(sliderOf(harness).value == 2.0);
+}
+
+TEST_CASE("ExtensionPanel: a click on the track puts the thumb there") {
+  Harness harness({{"a", SLIDER_SCRIPT}});
+  const SliderParts parts = partsOf(harness);
+  const float x = SliderGeometry::thumbX(parts, 0.8);
+  harness.down(x, parts.line);
+  CHECK(sliderOf(harness).value == 8.0);
+  harness.up();
+  CHECK(harness.device.calls == std::vector<std::string>{"shell changed 8"});
+}
+
+TEST_CASE("ExtensionPanel: a drag moves the thumb, and calls onChanged for each value") {
+  Harness harness({{"a", SLIDER_SCRIPT}});
+  const SliderParts parts = partsOf(harness);
+  harness.down(SliderGeometry::thumbX(parts, 0.5), parts.line);
+  // The value was 5 already: no change at all.
+  CHECK(harness.device.calls.empty());
+  harness.move(SliderGeometry::thumbX(parts, 0.7), parts.line);
+  harness.move(SliderGeometry::thumbX(parts, 0.7), parts.line);
+  harness.move(SliderGeometry::thumbX(parts, 0.9), parts.line + 60.0F);  // off the track
+  CHECK(sliderOf(harness).value == 9.0);
+  // The mouse goes far past the end: the value stops at max.
+  harness.move(parts.track.x + parts.track.width + 400.0F, parts.line);
+  CHECK(sliderOf(harness).value == 10.0);
+  harness.move(parts.track.x - 400.0F, parts.line);
+  CHECK(sliderOf(harness).value == 0.0);
+  harness.up();
+  const std::vector<std::string> expected = {"shell changed 7", "shell changed 9",
+                                             "shell changed 10", "shell changed 0"};
+  CHECK(harness.device.calls == expected);
+  // After the release the mouse does not move it.
+  harness.move(SliderGeometry::thumbX(parts, 0.3), parts.line);
+  CHECK(sliderOf(harness).value == 0.0);
+}
+
+TEST_CASE("ExtensionPanel: a button that is held repeats") {
+  Harness harness({{"a", R"(
+    panel.add(ui.Slider{ min = 0, max = 100, step = 1,
+      onChanged = function(dev, value) dev.shell("v " .. value) end })
+  )"}});
+  const SliderParts parts = partsOf(harness);
+  const Point more = centerOf(parts.more);
+  harness.down(more.x, more.y);
+  CHECK(harness.device.calls.size() == 1U);
+  harness.frames(60U);  // one second
+  CHECK(harness.device.calls.size() > 5U);
+  harness.up();
+  const size_t count = harness.device.calls.size();
+  harness.frames(60U);
+  CHECK(harness.device.calls.size() == count);
+}
+
+TEST_CASE("ExtensionPanel: a slider does nothing while the panel is disabled") {
+  Harness harness({{"a", SLIDER_SCRIPT}});
+  harness.enabled = false;
+  harness.frames(2U);
+  const SliderParts parts = partsOf(harness);
+  const Point more = centerOf(parts.more);
+  harness.click(more.x, more.y);
+  harness.down(SliderGeometry::thumbX(parts, 0.9), parts.line);
+  harness.up();
+  CHECK(sliderOf(harness).value == 5.0);
+  CHECK(harness.device.calls.empty());
+}
+
+TEST_CASE("ExtensionPanel: a slider with no onChanged still moves") {
+  Harness harness({{"a", R"(
+    panel.add(ui.Slider{ min = 0, max = 1, step = 0.25 })
+  )"}});
+  const SliderParts parts = partsOf(harness);
+  const Point more = centerOf(parts.more);
+  harness.click(more.x, more.y);
+  CHECK(sliderOf(harness).value == 0.25);
+  CHECK(harness.device.calls.empty());
+}
+
+TEST_CASE("ExtensionPanel: an error in onChanged turns the plugin off") {
+  Harness harness({{"a", R"(
+    panel.add(ui.Slider{ min = 0, max = 5, step = 1,
+      onChanged = function(dev, value) error("no") end })
+  )"}});
+  const SliderParts parts = partsOf(harness);
+  const Point more = centerOf(parts.more);
+  harness.click(more.x, more.y);
+  CHECK(harness.plugin(0U).error().has_value());
+}
+
+TEST_CASE("ExtensionPanel: a script sets the value from a command's answer") {
+  Harness harness({{"a", R"(
+    local s = ui.Slider{ min = 0, max = 100, step = 1 }
+    panel.add(s)
+    panel.add(ui.IconButton{ icon = "mic", text = "Read", onPressed = function(dev)
+      dev.exec("settings get x", function(out) s:setValue(tonumber(out)) end)
+    end })
+  )"}});
+  harness.clickItem(0U, 2U);
+  harness.device.answers.push_back({1U, EXEC_STATUS_OK, "42\n"});
+  harness.frames(2U);
+  CHECK(sliderOf(harness).value == 42.0);
   CHECK_FALSE(harness.plugin(0U).error().has_value());
 }
 

@@ -13,6 +13,7 @@
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/Geometry.h"
 #include "iv/plugin/core/RotaryGeometry.h"
+#include "iv/plugin/core/SliderGeometry.h"
 #include "iv/ui/Look.h"
 
 namespace iv::plugin {
@@ -57,6 +58,15 @@ class PanelPaint {
   static void iconButton(const PaintContext& i_context,
                          const IconButton& i_button, const Rect& i_rect,
                          const PartState& i_state);
+
+  // How the mouse is on the parts of a slider.
+  struct SliderState {
+    PartState less;
+    PartState more;
+    PartState track;  // held: the thumb is being dragged
+  };
+  static void slider(const PaintContext& i_context, const Slider& i_slider,
+                     const Rect& i_rect, const SliderState& i_state);
 
   // i_hover and i_held are parts of the knob, if the mouse is on one or one is
   // held.

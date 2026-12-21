@@ -217,6 +217,7 @@ These are the only globals, with the safe parts of the base library and the libr
 |---|---|---|
 | `ui.IconButton{...}` | `icon`, `text`, and an action: `key`, `shell`, or `onPressed`. `onReleased` is optional with each | A button as wide as its cell, and 56 high: the icon over the text, in capitals. A cell narrower than 48 is a load error: `panel.add` checks it at the width of the first card (268), and at draw time a button only shrinks. `key = "NAME"`: down on press, up on release |
 | `ui.RotaryControl{...}` | `nudges` (4 or 8, default 8), `center`, `rotate`, `nudge`, `size` (default 160) | A round knob: a center button, a ring, and the nudge buttons around it. See 3.4 |
+| `ui.Slider{...}` | `min`, `max`, `step`, `value` (optional), `onChanged` (optional). See 3.4a | A row of three parts under the value: a `<` button, a track with a thumb, and a `>` button. As wide as its cell, and 44 high |
 | `ui.GridLayout{...}` | `rows`, `cols`, `title` (optional) | Cells of equal width. The height of a row is the height of its highest cell. `grid:at(row, col, component)` fills a cell, from 0. An empty cell is empty space |
 | `ui.Custom{...}` | `width`, `height`, `draw`, `release_all` (optional) | An area that `draw(ui, dev)` draws each frame |
 | `panel.add(component)` | | Adds a component to the card, under the one before |
@@ -272,6 +273,44 @@ The knob has radius R = `size` / 2. The parts, from the center out:
 | nudge | 0.62 R to R, cut in 4 sectors of 90°, or 8 of 45°, centered on each direction | press and release | `nudge` |
 
 The ring shows two curved arrows. Each nudge sector shows a chevron, as in the reference web app. A pressed part shows the SELECTED color.
+
+### 3.4a Slider
+
+A `Slider` has a value that is kept in the component, in C++. The user changes it with the mouse. The script changes it with `slider:setValue(v)`, and reads it with `slider:getValue()`.
+
+**The numbers.** `min`, `max` and `step` are required, and may be floats. A wrong set is a load error with the file and the line:
+
+| Rule | Error |
+|---|---|
+| `min`, `max` and `step` are finite numbers, none with an absolute value of more than 1e9 | `Slider: min, max and step are numbers from -1e9 to 1e9` |
+| `min` is less than `max` | `Slider: min must be less than max` |
+| `step` is more than 0 and at most `max - min` | `Slider: step must be more than 0, and at most max - min` |
+
+A last step that is a little more than `max - min`, from the error of floats, is allowed (a relative 1e-9).
+
+**The values.** The values are `min`, `min + step`, `min + 2 * step`, and so on up to `max`. If the last step falls short of `max`, then `max` is a value too: for min 0, max 10 and step 4 the values are 0, 4, 8 and 10. `setValue` and the drag move a number to the nearest value. A value that is out of range goes to the nearest end. The sums are rounded to the digits of the slider, so a step of 0.1 gives 0.3 and not 0.30000000000000004.
+
+**Whole or not.** If `min`, `max` and `step` are all whole numbers (`0`, `100`, `5`, and also `0.0`), the slider is whole: it shows `35`, and `getValue` and `onChanged` give a Lua integer. If one is not, it is a float slider: it shows the digits that the three numbers need (at least 1, at most 4), and the Lua value is a float. `setValue` takes an integer or a float in both. `setValue(12.0)` on a whole slider gives the integer 12.
+
+**The calls.**
+
+| Call | Does |
+|---|---|
+| `slider:setValue(v)` | `v` must be a finite number. It is made to fit, and kept. It gives the value that it kept. It does not call `onChanged` |
+| `slider:getValue()` | The value now |
+| `onChanged(dev, value)` | Called when the user changes the value, once for each new value, in the frame. A drag that stays on one value does not call it. A function of the plugin can call `dev` |
+
+`value` starts as `min`, or as the `value` field, made to fit. These calls work at load too, on a slider that the script holds. A call on something that is not a slider (`grid:getValue()`) is a Lua error.
+
+**Parts and input.** Under the value, the control row is 28 high. At each end is a square button (28 × 28), with 6 between a button and the track. The thumb is a circle of radius 7, and it stays inside the track.
+
+| Part | Input | Result |
+|---|---|---|
+| `<` | press. Held: repeats | the value goes one step down. At `min`: nothing |
+| `>` | press. Held: repeats | the value goes one step up. At `max`: nothing |
+| track | press, and drag | the value follows the mouse: the x of the mouse is a fraction of the track between the centers of the thumb at both ends. The mouse can leave the track while the button is down: the value stops at `min` or `max` |
+
+While the panel is disabled (no mirror), the buttons and the track do nothing, and `setValue` still works. A slider has no release action: the drag ends when the button goes up, or when the panel is disabled.
 
 ### 3.5 C++ interfaces
 
@@ -472,6 +511,7 @@ This section lists how each part is tested.
 |---|---|
 | `Manifest` | Unit tests: each field, a missing id, a bad id, a newer `api`, `files` |
 | Tree and layout | Unit tests with no Lua and no ImGui: a grid in a grid, empty cells, rows of mixed heights, the area of each part |
+| `SliderGeometry` | Unit tests with no Lua and no ImGui: each rule of `check`, whole and float sliders, the digits, the nearest step, `max` as a value, floats that do not drift, each end, the parts and the thumb |
 | `RotaryControl` geometry | Unit tests: the part at points on each ring and each sector, for 4 and 8 nudges, and on the borders |
 | `LuaPlugin` | Tests with scripts in strings: each component and each form of action (`onPressed`, `onReleased`), `dev.exec` with each status, the limit of 16 waiting commands, a wrong argument with its line, an unknown icon or key, `require` in the folder and out of it, each removed function, the memory limit, the instruction limit, an error in a function action |
 | `ExtensionPanel` | Drawn in a hidden window, as `MirrorView` is: a click on each part, a press and a release (`onPressed` and `onReleased` of a button and of the knob), the answer of `dev.exec` that reaches its callback, one that is dropped after a reload, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |

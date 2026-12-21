@@ -43,6 +43,7 @@ This section lists what a plugin can do.
 - **Ready components**:
   - `RotaryControl`: a center button, a ring that turns, and 4 or 8 nudge buttons.
   - `IconButton`: a Lucide icon with a short text under it.
+  - `Slider`: a bar with a thumb that the user drags, and a `<` button and a `>` button at the ends that move it one step. It has a minimum, a maximum and a step. A plugin sets its value with `setValue` and reads it with `getValue`. The value shows as an integer when the three numbers are whole numbers, and as a float if not.
   - `GridLayout`: rows and columns of components, with an optional title. A cell can hold another grid.
   - `Custom`: an area that the plugin draws itself, with a small set of drawing and input calls, each frame.
 - **Actions**: a part takes a Lua function, or one of two short forms: `{ key = "VOLUME_UP" }` or `{ shell = "..." }`. A key in the short form goes down on press and up on release.

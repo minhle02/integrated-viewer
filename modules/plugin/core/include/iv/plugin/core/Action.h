@@ -56,6 +56,7 @@ enum CallKind : uint8_t {
   CALL_KIND_NUDGE,      // f(dev, direction, pressed)
   CALL_KIND_PLAIN,      // f(dev): onPressed and onReleased of a part
   CALL_KIND_DIRECTION,  // f(dev, direction): the same, for a nudge
+  CALL_KIND_VALUE,      // f(dev, value): onChanged of a slider
   CALL_KIND_MAX,
 };
 
@@ -64,6 +65,8 @@ struct CallArgs {
   int32_t steps = 0;  // +1 clockwise, -1 counter-clockwise
   Direction direction = DIRECTION_UP;
   bool pressed = false;
+  double value = 0.0;  // of a slider
+  bool whole = false;  // the value goes to Lua as an integer
 };
 
 }  // namespace iv::plugin

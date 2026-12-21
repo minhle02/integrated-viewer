@@ -18,6 +18,7 @@
 #include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/Layout.h"
 #include "iv/plugin/core/RotaryGeometry.h"
+#include "iv/plugin/core/SliderGeometry.h"
 #include "iv/plugin/lua/LuaPlugin.h"
 #include "iv/plugin/ui/PanelMetrics.h"
 #include "iv/ui/Theme.h"
@@ -661,9 +662,55 @@ struct ExtensionPanel::Impl {
                    std::get_if<Custom>(&i_component.node)) {
       drawCustom(o_plugin, *custom, i_rect, i_enabled, i_look, i_context,
                  o_wheelUsed);
+    } else if (const auto* const slider =
+                   std::get_if<Slider>(&i_component.node)) {
+      drawSlider(o_plugin, *slider, i_rect, i_enabled, i_context);
     }
     ImGui::PopID();
     static_cast<void>(io);
+  }
+
+  // The buttons step the value, and repeat while they are held. A drag on the
+  // track sets it from the mouse. Each change calls onChanged. Nothing changes
+  // while the panel is disabled.
+  void drawSlider(LuaPlugin& o_plugin, const Slider& i_slider,
+                  const Rect& i_rect, const bool i_enabled,
+                  const PaintContext& i_context) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const SliderParts parts = SliderGeometry::partsOf(i_rect);
+    const ImGuiButtonFlags onClick =
+        ButtonFlags::of({ImGuiButtonFlags_PressedOnClick});
+    // A button that is held gives `pressed` again and again.
+    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+    const Pressed less = claim(ImGui::GetID("less"), parts.less, onClick);
+    const Pressed more = claim(ImGui::GetID("more"), parts.more, onClick);
+    ImGui::PopItemFlag();
+    const Pressed track =
+        claim(ImGui::GetID("track"), parts.track, onClick);
+    double next = i_slider.value;
+    if (i_enabled && less.pressed) {
+      next = SliderGeometry::stepped(i_slider, i_slider.value, -1);
+    } else if (i_enabled && more.pressed) {
+      next = SliderGeometry::stepped(i_slider, i_slider.value, 1);
+    } else if (i_enabled && track.held) {
+      next = SliderGeometry::valueAt(
+          i_slider, SliderGeometry::fractionAtX(parts, io.MousePos.x));
+    }
+    if (next != i_slider.value) {
+      i_slider.value = next;
+      if (i_slider.onChanged) {
+        CallArgs args;
+        args.kind = CALL_KIND_VALUE;
+        args.value = next;
+        args.whole = i_slider.whole;
+        o_plugin.call(*i_slider.onChanged, device, args);
+      }
+    }
+    const auto state = [i_enabled](const Pressed& i_part) {
+      return PartState{i_enabled && i_part.hovered, i_enabled && i_part.held};
+    };
+    PanelPaint::slider(i_context, i_slider, i_rect,
+                       {state(less), state(more), state(track)});
   }
 
   void drawKnob(LuaPlugin& o_plugin, const Component& i_component,

@@ -1,6 +1,7 @@
 #include "iv/plugin/lua/LuaPlugin.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -163,6 +164,14 @@ void LuaPlugin::call(const FunctionRef& i_function, PluginDevice& o_device,
       break;
     case CALL_KIND_DIRECTION:
       lua_pushstring(lua, Bindings::nameOfDirection(i_args.direction));
+      count = 2;
+      break;
+    case CALL_KIND_VALUE:
+      if (i_args.whole) {
+        lua_pushinteger(lua, static_cast<lua_Integer>(std::llround(i_args.value)));
+      } else {
+        lua_pushnumber(lua, i_args.value);
+      }
       count = 2;
       break;
     case CALL_KIND_MAX:

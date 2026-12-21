@@ -117,6 +117,29 @@ local IvGridLayout = {}
 ---@param component IvComponent
 function IvGridLayout:at(row, col, component) end
 
+---@class IvSliderSpec
+---@field min number The least value. Less than `max`
+---@field max number The greatest value
+---@field step number More than 0, and at most `max - min`. The buttons move the value by it, and the drag stops at each step
+---@field value? number The first value. Made to fit like `setValue`. `min` if not given
+---@field onChanged? fun(dev: IvDev, value: number) Called when the user changes the value, with the new value. Not called by `setValue`
+
+---A bar with a thumb to drag, and a button at each end that moves it one step.
+---The value is an integer when `min`, `max` and `step` are whole numbers, and a
+---float if not.
+---@class IvSlider: IvComponent
+local IvSlider = {}
+
+---Sets the value. It is kept from `min` to `max`, and moved to the nearest step
+---(`max` is a value, too). Does not call `onChanged`.
+---@param value number
+---@return number value The value that was kept
+function IvSlider:setValue(value) end
+
+---The value now: the user's last change, or the last `setValue`.
+---@return number
+function IvSlider:getValue() end
+
 ---@class IvCustomSpec
 ---@field width number
 ---@field height number
@@ -159,6 +182,10 @@ function ui.GridLayout(spec) end
 ---@param spec IvCustomSpec
 ---@return IvComponent
 function ui.Custom(spec) end
+
+---@param spec IvSliderSpec
+---@return IvSlider
+function ui.Slider(spec) end
 
 -- The calls below work only in the `draw` function of a `Custom` area. Points
 -- are from the area's top left corner.

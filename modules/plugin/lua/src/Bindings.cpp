@@ -17,6 +17,7 @@
 #include "iv/plugin/core/KeyNames.h"
 #include "iv/plugin/core/Layout.h"
 #include "iv/plugin/core/RotaryGeometry.h"
+#include "iv/plugin/core/SliderGeometry.h"
 
 namespace iv::plugin {
 namespace {
@@ -466,6 +467,73 @@ int gridAt(lua_State* const o_lua) {
   return 0;
 }
 
+void pushSliderValue(lua_State* const o_lua, const Slider& i_slider,
+                     const double i_value) {
+  if (i_slider.whole) {
+    lua_pushinteger(o_lua, static_cast<lua_Integer>(std::llround(i_value)));
+  } else {
+    lua_pushnumber(o_lua, i_value);
+  }
+}
+
+// ui.Slider{ min, max, step, value, onChanged }
+int newSlider(lua_State* const o_lua) {
+  const Fields fields(o_lua, 1, "Slider");
+  fields.allow({"min", "max", "step", "value", "onChanged"});
+  const auto min = fields.number("min");
+  const auto max = fields.number("max");
+  const auto step = fields.number("step");
+  if (!min || !max || !step) {
+    fail("Slider needs min, max and step");
+  }
+  if (const auto wrong = SliderGeometry::check(*min, *max, *step)) {
+    fail(std::format("Slider: {}", *wrong));
+  }
+  Slider slider = SliderGeometry::make(*min, *max, *step);
+  if (const auto value = fields.number("value")) {
+    slider.value = SliderGeometry::snap(slider, *value);
+  }
+  slider.onChanged = optionalFunction(fields, "onChanged");
+  auto component = std::make_shared<Component>();
+  component->node = std::move(slider);
+  pushBox(o_lua, std::move(component));
+  return 1;
+}
+
+// The slider of the first argument of a method.
+Slider& sliderAt(lua_State* const o_lua, const char* const i_method) {
+  Box& box = boxAt(o_lua, 1, i_method);
+  auto* const slider = std::get_if<Slider>(&box.component->node);
+  if (slider == nullptr) {
+    fail(std::format("{} works on a Slider", i_method));
+  }
+  return *slider;
+}
+
+// slider:setValue(value): the value is kept from min to max, and made to fit a
+// step. Gives the value that it kept. It does not call onChanged: only the
+// user's changes do.
+int sliderSetValue(lua_State* const o_lua) {
+  Slider& slider = sliderAt(o_lua, "setValue");
+  if (lua_type(o_lua, 2) != LUA_TNUMBER) {
+    fail("setValue: the value must be a number");
+  }
+  const double raw = lua_tonumber(o_lua, 2);
+  if (!std::isfinite(raw)) {
+    fail("setValue: the value must be a finite number");
+  }
+  slider.value = SliderGeometry::snap(slider, raw);
+  pushSliderValue(o_lua, slider, slider.value);
+  return 1;
+}
+
+// slider:getValue(): an integer if min, max and step are whole numbers.
+int sliderGetValue(lua_State* const o_lua) {
+  const Slider& slider = sliderAt(o_lua, "getValue");
+  pushSliderValue(o_lua, slider, slider.value);
+  return 1;
+}
+
 int newCustom(lua_State* const o_lua) {
   const Fields fields(o_lua, 1, "Custom");
   fields.allow({"width", "height", "draw", "release_all"});
@@ -836,6 +904,10 @@ void Bindings::install(lua_State* const o_lua) {
   lua_newtable(o_lua);
   lua_pushcfunction(o_lua, guarded<gridAt>);
   lua_setfield(o_lua, -2, "at");
+  lua_pushcfunction(o_lua, guarded<sliderSetValue>);
+  lua_setfield(o_lua, -2, "setValue");
+  lua_pushcfunction(o_lua, guarded<sliderGetValue>);
+  lua_setfield(o_lua, -2, "getValue");
   lua_setfield(o_lua, -2, "__index");
   lua_pop(o_lua, 1);
 
@@ -843,6 +915,7 @@ void Bindings::install(lua_State* const o_lua) {
                                   entry<newRotaryControl>("RotaryControl"),
                                   entry<newGridLayout>("GridLayout"),
                                   entry<newCustom>("Custom"),
+                                  entry<newSlider>("Slider"),
                                   entry<drawLine>("line"),
                                   entry<drawRect>("rect"),
                                   entry<drawCircle>("circle"),

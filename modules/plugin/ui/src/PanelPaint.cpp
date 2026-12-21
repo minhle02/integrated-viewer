@@ -7,6 +7,7 @@
 #include <string>
 #include <tuple>
 
+#include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/Layout.h"
 #include "iv/ui/Theme.h"
 
@@ -22,6 +23,7 @@ constexpr float BUTTON_TEXT_SIZE = 10.0F;
 // Where the icon and the text of a button are, from its top.
 constexpr float BUTTON_ICON_TOP = 10.0F;
 constexpr float BUTTON_TEXT_TOP = 33.0F;
+constexpr float SLIDER_TRACK_THICKNESS = 4.0F;
 constexpr float PI = std::numbers::pi_v<float>;
 
 static_assert(PAINT_COLOR_ON_ACCENT ==
@@ -219,6 +221,72 @@ void PanelPaint::iconButton(const PaintContext& i_context,
                label, TEXT_LETTER_SPACING, text);
     list.PopClipRect();
   }
+}
+
+void PanelPaint::slider(const PaintContext& i_context, const Slider& i_slider,
+                        const Rect& i_rect, const SliderState& i_state) {
+  ImDrawList& list = *i_context.list;
+  const SliderParts parts = SliderGeometry::partsOf(i_rect);
+  const ui::FontRef& font = i_context.look.fonts.text;
+
+  // The value, over the middle.
+  const std::string text = SliderGeometry::text(i_slider, i_slider.value);
+  const float textWidth =
+      font.font->CalcTextSizeA(font.size, FLT_MAX, 0.0F, text.c_str()).x;
+  list.AddText(font.font, font.size,
+               ImVec2(parts.value.x + (parts.value.width - textWidth) / 2.0F,
+                      parts.value.y),
+               color(i_context, ui::COLOR_TOKEN_TEXT), text.c_str());
+
+  // The buttons at the ends. One at its end of the range is dim.
+  const auto button = [&](const Rect& i_rect, const PartState& i_part,
+                          const char* const i_icon, const bool i_atEnd) {
+    ui::ColorToken back = ui::COLOR_TOKEN_PANEL;
+    ui::ColorToken edge = ui::COLOR_TOKEN_LINE;
+    if (i_part.held) {
+      back = ui::COLOR_TOKEN_SELECTED;
+      edge = ui::COLOR_TOKEN_FOCUS;
+    } else if (i_part.hovered) {
+      back = ui::COLOR_TOKEN_HOVER;
+      edge = ui::COLOR_TOKEN_STRONG;
+    }
+    list.AddRectFilled(corner(i_rect), farCorner(i_rect),
+                       color(i_context, back), CORNER);
+    list.AddRect(corner(i_rect), farCorner(i_rect), color(i_context, edge),
+                 CORNER);
+    const std::string glyph = IconNames::glyphOf(i_icon).value_or("");
+    const float width = font.font
+                            ->CalcTextSizeA(BUTTON_ICON_SIZE, FLT_MAX, 0.0F,
+                                            glyph.c_str())
+                            .x;
+    list.AddText(font.font, BUTTON_ICON_SIZE,
+                 ImVec2(i_rect.x + (i_rect.width - width) / 2.0F,
+                        i_rect.y + (i_rect.height - BUTTON_ICON_SIZE) / 2.0F),
+                 color(i_context,
+                       i_atEnd ? ui::COLOR_TOKEN_FAINT : ui::COLOR_TOKEN_TEXT),
+                 glyph.c_str());
+  };
+  button(parts.less, i_state.less, "chevron-left",
+         i_slider.value <= i_slider.min);
+  button(parts.more, i_state.more, "chevron-right",
+         i_slider.value >= i_slider.max);
+
+  // The track, filled up to the thumb, and the thumb.
+  const float x = SliderGeometry::thumbX(
+      parts, SliderGeometry::fractionOf(i_slider, i_slider.value));
+  const float half = SLIDER_TRACK_THICKNESS / 2.0F;
+  list.AddRectFilled(ImVec2(parts.first, parts.line - half),
+                     ImVec2(parts.last, parts.line + half),
+                     color(i_context, ui::COLOR_TOKEN_STRONG), half);
+  list.AddRectFilled(ImVec2(parts.first, parts.line - half),
+                     ImVec2(x, parts.line + half),
+                     color(i_context, ui::COLOR_TOKEN_ACCENT), half);
+  const bool active = i_state.track.held || i_state.track.hovered;
+  list.AddCircleFilled(ImVec2(x, parts.line), parts.thumbRadius,
+                       color(i_context, active ? ui::COLOR_TOKEN_ACCENT
+                                               : ui::COLOR_TOKEN_TEXT));
+  list.AddCircle(ImVec2(x, parts.line), parts.thumbRadius,
+                 color(i_context, ui::COLOR_TOKEN_BAR), 0, 1.5F);
 }
 
 void PanelPaint::rotary(const PaintContext& i_context,

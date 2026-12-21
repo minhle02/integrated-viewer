@@ -25,6 +25,7 @@ constexpr float GRID_GAP = 6.0F;
 // From the top of a titled grid to its first row.
 constexpr float GRID_TITLE_HEIGHT = 22.0F;
 constexpr float ICON_BUTTON_HEIGHT = 56.0F;
+constexpr float SLIDER_HEIGHT = 44.0F;
 // The narrowest an icon button may be at the width of a new card.
 constexpr float ICON_BUTTON_MIN_WIDTH = 48.0F;
 // The width of the content of a card in a panel of the first size.

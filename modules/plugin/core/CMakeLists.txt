@@ -10,6 +10,7 @@ iv_add_module(iv_plugin_core
     src/Layout.cpp
     src/Manifest.cpp
     src/RotaryGeometry.cpp
+    src/SliderGeometry.cpp
   DEPS iv_base)
 target_link_libraries(iv_plugin_core PRIVATE iv_tomlplusplus)
 # The generated tables, for the sources in its folder.

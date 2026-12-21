@@ -801,4 +801,137 @@ TEST_CASE("LuaPlugin: an error in an exec callback turns the plugin off") {
   CHECK(has(errorOf(*loaded->plugin), "bad x"));
 }
 
+TEST_CASE("LuaPlugin: Slider takes min, max and step, and starts at min") {
+  const auto loaded = load(R"(
+    panel.add(ui.Slider{ min = 0, max = 100, step = 5 })
+    panel.add(ui.Slider{ min = 0.5, max = 2.5, step = 0.25, value = 1.1 })
+  )");
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  const auto& whole = nodeAt<Slider>(*loaded->plugin, 0U);
+  CHECK(whole.whole);
+  CHECK(whole.min == 0.0);
+  CHECK(whole.max == 100.0);
+  CHECK(whole.step == 5.0);
+  CHECK(whole.value == 0.0);
+  const auto& fraction = nodeAt<Slider>(*loaded->plugin, 1U);
+  CHECK_FALSE(fraction.whole);
+  CHECK(fraction.value == 1.0);  // 1.1 fits the step of 0.25 as 1.0
+}
+
+TEST_CASE("LuaPlugin: a wrong Slider is an error that says why") {
+  const std::pair<const char*, const char*> cases[] = {
+      {"ui.Slider{ max = 10, step = 1 }", "needs min, max and step"},
+      {"ui.Slider{ min = 0, max = 10 }", "needs min, max and step"},
+      {"ui.Slider{ min = 5, max = 5, step = 1 }", "min must be less than max"},
+      {"ui.Slider{ min = 9, max = 5, step = 1 }", "min must be less than max"},
+      {"ui.Slider{ min = 0, max = 5, step = 0 }", "step must be more than 0"},
+      {"ui.Slider{ min = 0, max = 5, step = -1 }", "step must be more than 0"},
+      {"ui.Slider{ min = 0, max = 5, step = 6 }", "at most max - min"},
+      {"ui.Slider{ min = '0', max = 5, step = 1 }", "must be a number"},
+      {"ui.Slider{ min = 0, max = 5, step = 1, value = 'a' }", "must be a number"},
+      {"ui.Slider{ min = 0, max = 5, step = 1, onChanged = 3 }", "must be a function"},
+      {"ui.Slider{ min = 0, max = 5, step = 1, color = 1 }", "unknown field \"color\""},
+      {"ui.Slider(5)", "needs a table"}};
+  for (const auto& [call, why] : cases) {
+    INFO(call);
+    const auto loaded = load(std::string("panel.add(") + call + ")");
+    REQUIRE(loaded->plugin->error().has_value());
+    CHECK(has(errorOf(*loaded->plugin), why));
+    CHECK(has(errorOf(*loaded->plugin), "panel.lua:1:"));
+  }
+}
+
+TEST_CASE("LuaPlugin: getValue gives an integer for whole numbers") {
+  const auto loaded = load(R"(
+    local whole = ui.Slider{ min = 0, max = 10, step = 1, value = 4 }
+    local real = ui.Slider{ min = 0, max = 1, step = 0.1, value = 0.3 }
+    assert(whole:getValue() == 4)
+    assert(math.type(whole:getValue()) == "integer")
+    assert(real:getValue() == 0.3)
+    assert(math.type(real:getValue()) == "float")
+    panel.add(whole)
+    panel.add(real)
+  )");
+  CHECK_FALSE(loaded->plugin->error().has_value());
+  CHECK(errorOf(*loaded->plugin).empty());
+}
+
+TEST_CASE("LuaPlugin: setValue keeps the value in range and on a step") {
+  const auto loaded = load(R"(
+    local s = ui.Slider{ min = 0, max = 100, step = 5 }
+    assert(s:setValue(37) == 35)
+    assert(s:getValue() == 35)
+    assert(s:setValue(12.0) == 10)             -- a float, shown as a whole number
+    assert(math.type(s:getValue()) == "integer")
+    assert(s:setValue(-30) == 0)
+    assert(s:setValue(1e6) == 100)
+    local f = ui.Slider{ min = 0, max = 1, step = 0.1 }
+    assert(f:setValue(0.33) == 0.3)
+    assert(f:setValue(1) == 1.0)               -- an integer, kept as a float
+    assert(math.type(f:getValue()) == "float")
+    panel.add(s)
+  )");
+  CHECK_FALSE(loaded->plugin->error().has_value());
+  CHECK(errorOf(*loaded->plugin).empty());
+  CHECK(nodeAt<Slider>(*loaded->plugin, 0U).value == 100.0);
+}
+
+TEST_CASE("LuaPlugin: setValue and getValue are wrong on other things") {
+  const std::pair<const char*, const char*> cases[] = {
+      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue('a')", "must be a number"},
+      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue()", "must be a number"},
+      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue(0/0)", "finite"},
+      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue(1/0)", "finite"},
+      {"ui.GridLayout{ rows = 1, cols = 1 }:getValue()", "works on a Slider"},
+      {"ui.GridLayout{ rows = 1, cols = 1 }:setValue(1)", "works on a Slider"},
+      {"ui.IconButton{ icon = 'mic' }:getValue()", "works on a Slider"}};
+  for (const auto& [call, why] : cases) {
+    INFO(call);
+    const auto loaded = load(call);
+    REQUIRE(loaded->plugin->error().has_value());
+    CHECK(has(errorOf(*loaded->plugin), why));
+  }
+}
+
+TEST_CASE("LuaPlugin: a function can set and read a slider") {
+  const auto loaded = load(R"(
+    local s = ui.Slider{ min = 0, max = 10, step = 1,
+      onChanged = function(dev, value) dev.shell("changed " .. math.type(value) .. " " .. value) end }
+    panel.add(s)
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
+      s:setValue(s:getValue() + 3)
+      dev.shell("value " .. s:getValue())
+    end })
+  )");
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  RecordingDevice device;
+  const FunctionRef press =
+      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 1U).press);
+  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  // setValue is the script's own change: it does not call onChanged.
+  CHECK(device.calls == std::vector<std::string>{"shell value 3", "shell value 6"});
+  CHECK(nodeAt<Slider>(*loaded->plugin, 0U).value == 6.0);
+}
+
+TEST_CASE("LuaPlugin: onChanged gets the value, whole or not") {
+  const auto loaded = load(R"(
+    panel.add(ui.Slider{ min = 0, max = 10, step = 1,
+      onChanged = function(dev, value) dev.shell(math.type(value) .. " " .. value) end })
+    panel.add(ui.Slider{ min = 0, max = 1, step = 0.5,
+      onChanged = function(dev, value) dev.shell(math.type(value) .. " " .. value) end })
+  )");
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  RecordingDevice device;
+  CallArgs args;
+  args.kind = CALL_KIND_VALUE;
+  args.value = 7.0;
+  args.whole = true;
+  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 0U).onChanged, device, args);
+  args.value = 0.5;
+  args.whole = false;
+  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 1U).onChanged, device, args);
+  CHECK(device.calls == std::vector<std::string>{"shell integer 7", "shell float 0.5"});
+}
+
 }  // namespace iv::plugin
