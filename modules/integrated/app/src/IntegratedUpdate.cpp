@@ -50,6 +50,11 @@ IntegratedUpdate::apply(State i_state, const Msg& i_msg) {
           },
           [&](const ChangeCancelled&) { state.pending.reset(); },
           [&](const DevicesRetryPressed&) { out.emplace_back(RetryDevices{}); },
+          [&](const PagePicked& i_picked) {
+            if (i_picked.page < PAGE_MAX) {
+              state.page = i_picked.page;
+            }
+          },
           [&](const DevicesChanged& i_changed) {
             state.devices = i_changed.snapshot.devices;
             state.devicesError = i_changed.snapshot.error;

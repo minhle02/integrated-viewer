@@ -18,9 +18,10 @@
 #include <vector>
 
 #include "BundledFonts.h"
-#include "CaptureVolume.h"
-#include "ClipboardHost.h"
+#include "DesktopHost.h"
 #include "DesktopScreen.h"
+#include "DesktopVolumes.h"
+#include "ForkStart.h"
 #include "HandOver.h"
 #include "IntegratedEffects.h"
 #include "LogcatLink.h"
@@ -38,6 +39,7 @@
 #include "iv/integrated/app/DeviceBarSource.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
 #include "iv/integrated/ui/IntegratedView.h"
+#include "iv/integrated/ui/ShellView.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/AppUpdate.h"
@@ -47,6 +49,7 @@
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/AdbLocator.h"
@@ -59,8 +62,10 @@
 #include "iv/platform/OpenH264Sink.h"
 #include "iv/platform/PictureSlot.h"
 #include "iv/platform/ProcessServerLauncher.h"
+#include "iv/platform/ProcessStarter.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/SocketTransport.h"
+#include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
@@ -95,6 +100,10 @@ constexpr uint32_t WINDOW_HEIGHT = 1000U;
 struct Options {
   std::optional<std::filesystem::path> adb;
   std::optional<std::filesystem::path> screenshot;
+  // The ticket of another window, which this one goes on from.
+  std::optional<std::string> fork;
+  // The page that a picture shows.
+  Page page = PAGE_INTEGRATED;
 };
 
 int32_t fail(const std::string_view i_message) {
@@ -107,16 +116,22 @@ std::optional<Options> parse(const std::vector<std::string>& i_arguments) {
   Options options;
   for (size_t index = 0U; index < i_arguments.size(); ++index) {
     const std::string_view word = i_arguments[index];
-    if ((word != "--adb" && word != "--screenshot") ||
+    if ((word != "--adb" && word != "--screenshot" && word != "--fork" &&
+         word != "--page") ||
         index + 1U >= i_arguments.size()) {
       return std::nullopt;
     }
-    const std::filesystem::path path =
-        base::PathText::fromUtf8(i_arguments[++index]);
+    const std::string& value = i_arguments[++index];
     if (word == "--adb") {
-      options.adb = path;
-    } else {
-      options.screenshot = path;
+      options.adb = base::PathText::fromUtf8(value);
+    } else if (word == "--screenshot") {
+      options.screenshot = base::PathText::fromUtf8(value);
+    } else if (word == "--fork") {
+      options.fork = value;
+    } else if (value == "logcat") {
+      options.page = PAGE_LOGCAT;
+    } else if (value != "integrated") {
+      return std::nullopt;
     }
   }
   return options;
@@ -262,12 +277,14 @@ int32_t run(const Options& i_options) {
              .menuPaste = true});
   terminal::TerminalWidgetView terminalView(screenView);
 
-  // The log, as apps/logcat-desktop has it, with no chooser of files and no
-  // filter list. A picture leaves the captures alone.
+  // The log, as apps/logcat-desktop has it: the files of the disk, and the
+  // captures of streams.
+  platform::StdFileSystem diskFiles;
   const auto disk = std::make_unique<platform::RoutedFileSystem>();
   const std::filesystem::path capturesFolder = beside("temp-live-run");
   platform::DiskTempFileStore captures(capturesFolder, "logcat");
   logcat::CaptureService streamer(devices, captures, screen.waker());
+  disk->route(ports::VOLUME_ID_FILES, diskFiles);
   disk->route(ports::VOLUME_ID_CAPTURES, captures);
   platform::DiskCacheStore caches;
   platform::ThreadPool pool(workerCount());
@@ -277,25 +294,46 @@ int32_t run(const Options& i_options) {
   auto engine = bridge::LocalBridge::connect(
       logcat::Ports{*disk, pool, &streamer, &caches}, engineSettings,
       screen.waker());
-  apps::ClipboardHost host(
-      [&screen](const std::string& i_text) { screen.setClipboard(i_text); });
+  // A new window is a new process of this program, with the same adb.
+  platform::ProcessStarter starter;
+  desktop::DesktopHost host(screen, [&](const std::string& i_ticket) {
+    const auto program = platform::ExecutablePath::file();
+    if (!program) {
+      IV_LOG_ERROR("cannot open a window: the program is not known");
+      return false;
+    }
+    std::vector<std::string> words;
+    if (i_options.adb) {
+      words = {"--adb", base::PathText::utf8(*i_options.adb)};
+    }
+    words.insert(words.end(), {"--fork", i_ticket});
+    return starter.start(*program, words).has_value();
+  });
   logcat::Volumes volumes;
-  volumes.add(apps::CaptureVolume::spec(capturesFolder, logcat::SAVE_KIND_NONE),
-              apps::CaptureVolume::ops(captures, pool, screen.poster()));
-  logcat::LogcatEffects logcatEffects(*engine, host, volumes, nullptr,
-                                      &streamer, settingsStore);
+  desktop::DesktopVolumes::addTo(volumes, pool, screen.poster(), &captures,
+                                 capturesFolder);
+  logcat::LogcatEffects logcatEffects(*engine, host, volumes, &host, &streamer,
+                                      settingsStore);
   logcat::EngineSource engineSource(*engine);
   logcat::StreamSource streamSource(streamer);
-  logcat::AppState start = logcat::AppSettings::read(settingsStore);
-  // The widget does not show the filter list, so it must not hide lines, and
-  // it never changes it, so it never writes it.
-  start.filters.items.clear();
-  start.filters.keepList = false;
-  mvu::Runtime<logcat::AppUpdate> logcatRuntime(std::move(start), logcatEffects,
-                                                {engineSource, streamSource},
-                                                screen.waker());
+  mvu::Runtime<logcat::AppUpdate> logcatRuntime(
+      logcat::AppSettings::read(settingsStore), logcatEffects,
+      {engineSource, streamSource}, screen.waker());
   logcatRuntime.dispatch(logcat::AppStarted{volumes.specs()});
+  // A fork goes on from the log of the window that opened it.
+  const auto ticket =
+      i_options.fork ? apps::ForkStart::read(*i_options.fork) : std::nullopt;
+  if (ticket) {
+    apps::ForkStart::check(*ticket, captures, pool, screen.poster(),
+                           logcatRuntime.dispatcher());
+  }
   logcat::LogcatWidgetMemory logcatMemory;
+  // The Logcat page: the device bar chooses its device, and the window
+  // follows the theme of the system.
+  logcat::AppViewMemory pageMemory;
+  pageMemory.offers = {.devices = logcat::DEVICE_CONTROLS_NO_CHOOSER,
+                       .themeChoice = false,
+                       .newWindow = true};
 
   // The links, the device bar and the window.
   apps::ScrcpyLink scrcpyLink(scrcpyRuntime);
@@ -305,13 +343,19 @@ int32_t run(const Options& i_options) {
       &scrcpyLink, &terminalLink, &logcatLink};
   apps::IntegratedEffects integratedEffects(links, devices);
   DeviceBarSource barSource(devices, screen.waker());
+  IntegratedState shellStart = apps::ForkStart::shell(ticket);
+  if (i_options.screenshot && !ticket) {
+    shellStart.page = i_options.page;
+  }
   mvu::Runtime<IntegratedUpdate> integrated(
-      IntegratedState{}, integratedEffects, {barSource}, screen.waker());
+      std::move(shellStart), integratedEffects, {barSource}, screen.waker());
   IntegratedViewMemory memory;
   ui::Look look;
   look.fonts = *fonts;
 
+  // What the log asked for in the last frame, from the page that drew it.
   logcat::LogcatWidgetResult after;
+  logcat::AppViewResult pageAfter;
   const Widgets widgets{.scrcpy =
                             [&] {
                               scrcpyView.draw(scrcpyRuntime.state(), look,
@@ -328,6 +372,14 @@ int32_t run(const Options& i_options) {
                                   logcatRuntime.state(), look, logcatMemory,
                                   logcatRuntime.dispatcher());
                             }};
+  const Pages pages{
+      .integrated = [&] { IntegratedView::draw(look, memory, widgets); },
+      .logcat =
+          [&] {
+            pageAfter =
+                logcat::AppView::fill(logcatRuntime.state(), look, pageMemory,
+                                      logcatRuntime.dispatcher());
+          }};
   const std::function<void()> draw = [&] {
     scrcpyRuntime.step();
     terminalRuntime.step();
@@ -337,8 +389,15 @@ int32_t run(const Options& i_options) {
     look.mode =
         screen.systemPrefersDark() ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
     ui::Theme::apply(look.mode);
-    IntegratedView::draw(integrated.state(), look, memory,
-                         integrated.dispatcher(), widgets);
+    after = {};
+    pageAfter = {};
+    ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages);
+    if (after.filtersPressed) {
+      pageMemory.sideTab = logcat::SIDE_TAB_FILTERS;
+    }
+    if (after.fullViewPressed || after.filtersPressed) {
+      integrated.dispatch(PagePicked{PAGE_LOGCAT});
+    }
   };
 
   int32_t code = EXIT_SUCCESS;
@@ -356,13 +415,15 @@ int32_t run(const Options& i_options) {
           redrawIn = SETTINGS_WAIT_MS;
         }
       }
-      if (after.animating) {
+      if (after.animating || pageAfter.animating) {
         wake();
       }
-      if (after.redrawAfter) {
-        const auto wanted =
-            static_cast<uint32_t>(*after.redrawAfter * 1000.0) + 1U;
-        redrawIn = std::min(redrawIn.value_or(wanted), wanted);
+      for (const std::optional<double>& later :
+           {after.redrawAfter, pageAfter.redrawAfter}) {
+        if (later) {
+          const auto wanted = static_cast<uint32_t>(*later * 1000.0) + 1U;
+          redrawIn = std::min(redrawIn.value_or(wanted), wanted);
+        }
       }
       if (redrawIn) {
         screen.redrawWithin(*redrawIn);
@@ -390,8 +451,9 @@ int main(const int argc, const char* const argv[]) {
       return iv::integrated::run(*options);
     }
     std::fputs(
-        "usage: iv_integrated_desktop [--adb PATH]\n"
-        "       iv_integrated_desktop --screenshot OUT.png [--adb PATH]\n",
+        "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET]\n"
+        "       iv_integrated_desktop --screenshot OUT.png [--adb PATH]\n"
+        "                             [--page integrated|logcat]\n",
         stderr);
   } catch (const std::exception& error) {
     // fputs cannot throw, which logging might.

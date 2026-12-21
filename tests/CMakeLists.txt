@@ -92,6 +92,7 @@ endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/ProcessServerLauncherTest.cpp
+    platform/ProcessStarterTest.cpp
     platform/SocketTransportTest.cpp
     platform/StdioPipesTest.cpp)
 endif()
@@ -423,9 +424,13 @@ if(IV_BUILD_UI)
   # The links from the device bar to the features, and the hand-over.
   iv_add_test(iv_apps_integrated_tests
     SOURCES
+      integrated/common/ForkStartTest.cpp
       integrated/common/HandOverTest.cpp
       integrated/common/WidgetLinksTest.cpp
     DEPS iv_apps_integrated)
+  # The fakes of the engine's tests: a store of strings, and a pool.
+  target_include_directories(iv_apps_integrated_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine)
 
   iv_add_test(iv_integrated_ui_tests
     SOURCES integrated/ui/IntegratedViewTest.cpp

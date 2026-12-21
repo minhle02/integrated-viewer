@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "iv/integrated/ui/IntegratedView.h"
+#include "iv/integrated/ui/ShellView.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Theme.h"
@@ -21,7 +22,10 @@
 namespace iv::integrated {
 namespace {
 
-constexpr float WIDTH = 1600.0F;
+constexpr float WINDOW_WIDTH = 1600.0F;
+// The rail is at the left, and the pages have the rest.
+constexpr float RAIL = 68.0F;
+constexpr float WIDTH = WINDOW_WIDTH - RAIL;
 constexpr float HEIGHT = 1000.0F;
 // The device bar is as high as a toolbar.
 constexpr float BAR = 40.0F;
@@ -61,7 +65,9 @@ class Viewer {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.BackendFlags = ImGuiBackendFlags_RendererHasTextures;
-    io.DisplaySize = ImVec2(WIDTH, HEIGHT);
+    io.DisplaySize = ImVec2(WINDOW_WIDTH, HEIGHT);
+    // So that Ctrl is the command key on every system the tests run on.
+    io.ConfigMacOSXBehaviors = false;
     const auto fonts = ui::Fonts::load(m_fontFiles.data());
     REQUIRE(fonts.has_value());
     m_look.fonts = *fonts;
@@ -82,12 +88,21 @@ class Viewer {
       widgets.scrcpy = [this] { scrcpy = ImGui::GetContentRegionAvail(); };
       widgets.terminal = [this] { terminal = ImGui::GetContentRegionAvail(); };
       widgets.logcat = [this] { logcat = ImGui::GetContentRegionAvail(); };
-      IntegratedView::draw(
-          state, m_look, memory,
+      Pages pages;
+      pages.integrated = [this, &widgets] {
+        IntegratedView::draw(m_look, memory, widgets);
+      };
+      pages.logcat = [this] { logcatPage = ImGui::GetContentRegionAvail(); };
+      ShellView::draw(
+          state, m_look,
           mvu::Dispatch<IntegratedMsg>([this](IntegratedMsg i_msg) {
-            sent.push_back(std::move(i_msg));
+            sent.push_back(i_msg);
+            // As the runtime would, for the page.
+            if (const auto* const picked = std::get_if<PagePicked>(&i_msg)) {
+              state.page = picked->page;
+            }
           }),
-          widgets);
+          pages);
       ImGui::EndFrame();
     }
   }
@@ -129,6 +144,7 @@ class Viewer {
   ImVec2 scrcpy;
   ImVec2 terminal;
   ImVec2 logcat;
+  ImVec2 logcatPage;
 
  private:
   FontFiles m_fontFiles;
@@ -180,18 +196,18 @@ TEST_CASE("IntegratedView: a drag of the splitters changes the sizes") {
   const float before = viewer.memory.topHeight;
   const float edge = BAR + viewer.scrcpy.y + 2.0F;
   ImGuiIO& io = ImGui::GetIO();
-  io.AddMousePosEvent(WIDTH / 2.0F, edge);
+  io.AddMousePosEvent(RAIL + WIDTH / 2.0F, edge);
   viewer.frames(2U);
   io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
   viewer.frames(2U);
-  io.AddMousePosEvent(WIDTH / 2.0F, edge + 100.0F);
+  io.AddMousePosEvent(RAIL + WIDTH / 2.0F, edge + 100.0F);
   viewer.frames(2U);
   io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
   viewer.frames(2U);
   CHECK(viewer.memory.topHeight > before);
 
   const float sideBefore = viewer.memory.terminalWidth;
-  const float side = viewer.terminal.x + 2.0F;
+  const float side = RAIL + viewer.terminal.x + 2.0F;
   const float low = BAR + viewer.scrcpy.y + 4.0F + 100.0F;
   io.AddMousePosEvent(side, low);
   viewer.frames(2U);
@@ -249,7 +265,7 @@ TEST_CASE("IntegratedView: No, Escape and a click outside cancel the change") {
   SECTION("a click outside") {
     Viewer viewer;
     askForChange(viewer);
-    viewer.click(20.0F, HEIGHT - 20.0F);
+    viewer.click(RAIL + 20.0F, HEIGHT - 20.0F);
     CHECK(viewer.has<ChangeCancelled>());
     CHECK_FALSE(viewer.has<ChangeConfirmed>());
   }
@@ -270,8 +286,8 @@ TEST_CASE("IntegratedView: when adb is not reachable the bar offers Retry") {
   viewer.state.devicesError = base::Error{base::ERROR_CODE_IO, "no server"};
   viewer.frames(3U);
   // The button is in the bar, after the drop-down. Find it by trying.
-  for (float x = 60.0F; x < 700.0F && !viewer.has<DevicesRetryPressed>();
-       x += 12.0F) {
+  for (float x = RAIL + 60.0F;
+       x < RAIL + 700.0F && !viewer.has<DevicesRetryPressed>(); x += 12.0F) {
     viewer.click(x, BAR / 2.0F);
   }
   CHECK(viewer.has<DevicesRetryPressed>());
@@ -280,15 +296,67 @@ TEST_CASE("IntegratedView: when adb is not reachable the bar offers Retry") {
 TEST_CASE("IntegratedView: a pick from the drop-down is sent") {
   Viewer viewer;
   // Open the drop-down, then click its second row.
-  viewer.click(100.0F, BAR / 2.0F);
+  viewer.click(RAIL + 100.0F, BAR / 2.0F);
   for (float y = BAR + 8.0F; y < BAR + 120.0F && !viewer.has<DevicePicked>();
        y += 10.0F) {
-    viewer.click(100.0F, y);
+    viewer.click(RAIL + 100.0F, y);
     if (!viewer.has<DevicePicked>()) {
-      viewer.click(100.0F, BAR / 2.0F);
+      viewer.click(RAIL + 100.0F, BAR / 2.0F);
     }
   }
   CHECK(viewer.has<DevicePicked>());
+}
+
+TEST_CASE("ShellView: the rail shows each page, and the page has the rest") {
+  Viewer viewer;
+  CHECK(viewer.state.page == PAGE_INTEGRATED);
+  CHECK(viewer.logcatPage.x == 0.0F);
+  // The second item of the rail.
+  viewer.click(RAIL / 2.0F, 4.0F + 48.0F + 2.0F + 24.0F);
+  CHECK(viewer.state.page == PAGE_LOGCAT);
+  viewer.frames(2U);
+  CHECK(viewer.logcatPage.x == WIDTH);
+  CHECK(viewer.logcatPage.y == HEIGHT - BAR);
+  // The first.
+  viewer.click(RAIL / 2.0F, 4.0F + 24.0F);
+  CHECK(viewer.state.page == PAGE_INTEGRATED);
+}
+
+TEST_CASE("ShellView: the page shown is not picked again") {
+  Viewer viewer;
+  viewer.click(RAIL / 2.0F, 4.0F + 24.0F);
+  CHECK_FALSE(viewer.has<PagePicked>());
+}
+
+TEST_CASE("ShellView: Ctrl+2 and Ctrl+1 pick the pages") {
+  Viewer viewer;
+  const auto chord = [&viewer](const ImGuiKey i_key) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    viewer.frames(2U);
+    io.AddKeyEvent(i_key, true);
+    viewer.frames(2U);
+    io.AddKeyEvent(i_key, false);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    viewer.frames(2U);
+  };
+  chord(ImGuiKey_2);
+  CHECK(viewer.state.page == PAGE_LOGCAT);
+  chord(ImGuiKey_1);
+  CHECK(viewer.state.page == PAGE_INTEGRATED);
+}
+
+TEST_CASE("ShellView: the keys do not pick a page while the dialog is open") {
+  Viewer viewer;
+  askForChange(viewer);
+  ImGuiIO& io = ImGui::GetIO();
+  io.AddKeyEvent(ImGuiMod_Ctrl, true);
+  io.AddKeyEvent(ImGuiKey_2, true);
+  viewer.frames(2U);
+  io.AddKeyEvent(ImGuiKey_2, false);
+  io.AddKeyEvent(ImGuiMod_Ctrl, false);
+  viewer.frames(2U);
+  CHECK(viewer.state.page == PAGE_INTEGRATED);
 }
 
 }  // namespace iv::integrated

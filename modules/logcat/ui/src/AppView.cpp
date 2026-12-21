@@ -170,11 +170,6 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
 AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
                             AppViewMemory& o_memory,
                             const mvu::Dispatch<AppMsg>& i_dispatch) {
-  const Features features{
-      i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToExplorer>(),
-      i_dispatch.child<ToFiles>(),     i_dispatch.child<ToFilters>(),
-      i_dispatch.child<ToLog>(),       i_dispatch.child<ToSave>(),
-      i_dispatch.child<ToSearch>(),    i_dispatch.child<ToStream>()};
   const ImGuiViewport& viewport = *ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport.WorkPos);
   ImGui::SetNextWindowSize(viewport.WorkSize);
@@ -187,6 +182,19 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
   ImGui::Begin("viewer", nullptr, flags);
   ImGui::PopStyleVar(2);
+  const AppViewResult result = fill(i_state, i_look, o_memory, i_dispatch);
+  ImGui::End();
+  return result;
+}
+
+AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
+                            AppViewMemory& o_memory,
+                            const mvu::Dispatch<AppMsg>& i_dispatch) {
+  const Features features{
+      i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToExplorer>(),
+      i_dispatch.child<ToFiles>(),     i_dispatch.child<ToFilters>(),
+      i_dispatch.child<ToLog>(),       i_dispatch.child<ToSave>(),
+      i_dispatch.child<ToSearch>(),    i_dispatch.child<ToStream>()};
   // The panels meet without gaps.
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
 
@@ -233,7 +241,6 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
     result.redrawAfter = std::min(result.redrawAfter.value_or(*later), *later);
   }
   ImGui::PopStyleVar();
-  ImGui::End();
   return result;
 }
 

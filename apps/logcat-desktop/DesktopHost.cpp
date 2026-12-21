@@ -8,7 +8,12 @@
 
 namespace iv::desktop {
 
-DesktopHost::DesktopHost(ui::Window& i_window) : m_window(i_window) {}
+DesktopHost::DesktopHost(ui::Window& i_window, OpenWindow i_openWindow)
+    : m_window(i_window), m_openWindow(std::move(i_openWindow)) {}
+
+bool DesktopHost::openWindow(const std::string& i_ticket) {
+  return m_openWindow && m_openWindow(i_ticket);
+}
 
 void DesktopHost::chooseFiles(FilesDone i_done) {
   m_window.chooseFiles([done = std::move(i_done)](

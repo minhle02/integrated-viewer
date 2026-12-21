@@ -40,6 +40,7 @@ if(UNIX AND NOT EMSCRIPTEN)
     src/CommandLinePosix.cpp
     src/ExecutablePathPosix.cpp
     src/ProcessServerLauncherPosix.cpp
+    src/ProcessStarterPosix.cpp
     src/SocketTransportPosix.cpp
     src/StdioPipesPosix.cpp)
 endif()
@@ -49,6 +50,7 @@ if(WIN32)
     src/MappedFileWindows.cpp
     src/ExecutablePathWindows.cpp
     src/ProcessServerLauncherWindows.cpp
+    src/ProcessStarterWindows.cpp
     src/SocketTransportWindows.cpp
     src/StdioPipesWindows.cpp)
   # shell32: CommandLineToArgvW.
@@ -66,6 +68,7 @@ if(EMSCRIPTEN)
     src/web/BrowserRemote.cpp
     src/web/BrowserTransport.cpp
     src/web/BrowserVideo.cpp
+    src/web/BrowserWindow.cpp
     src/web/OpfsCacheStore.cpp
     src/web/OpfsTempFileStore.cpp
     src/web/PickedFiles.cpp
@@ -79,4 +82,5 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
   iv_add_js_library(iv_platform src/web/BrowserRemote.js)
   iv_add_js_library(iv_platform src/web/BrowserVideo.js)
+  iv_add_js_library(iv_platform src/web/BrowserWindow.js)
 endif()

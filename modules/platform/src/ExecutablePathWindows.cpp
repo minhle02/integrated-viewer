@@ -18,6 +18,11 @@ constexpr uint32_t LONGEST_SIZE = 1U << 16U;
 }  // namespace
 
 std::optional<std::filesystem::path> ExecutablePath::folder() {
+  return file().transform(
+      [](const std::filesystem::path& i_file) { return i_file.parent_path(); });
+}
+
+std::optional<std::filesystem::path> ExecutablePath::file() {
   std::vector<wchar_t> buffer(FIRST_SIZE);
   while (true) {
     const DWORD length = ::GetModuleFileNameW(
@@ -26,8 +31,7 @@ std::optional<std::filesystem::path> ExecutablePath::folder() {
       return std::nullopt;
     }
     if (length < buffer.size()) {
-      return std::filesystem::path(buffer.data(), buffer.data() + length)
-          .parent_path();
+      return std::filesystem::path(buffer.data(), buffer.data() + length);
     }
     if (buffer.size() >= LONGEST_SIZE) {
       return std::nullopt;  // truncated, and no longer than this is real

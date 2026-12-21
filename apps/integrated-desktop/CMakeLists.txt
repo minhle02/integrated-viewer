@@ -1,10 +1,13 @@
 # The integrated view for a computer: the scrcpy mirror, the shell and the
 # log of one Android device in one window, with one device bar. It needs
 # OpenH264's library to decode the video, which only some systems have.
-# The picture is drawn as the scrcpy viewer draws it, so its source is shared.
+# The picture is drawn as the scrcpy viewer draws it, and the Logcat page opens
+# and saves files as the logcat viewer does, so their sources are shared.
 add_executable(iv_integrated_desktop
+  ../logcat-desktop/DesktopHost.cpp ../logcat-desktop/DesktopVolumes.cpp
   ../scrcpy-desktop/DesktopScreen.cpp Main.cpp)
-target_include_directories(iv_integrated_desktop PRIVATE ../scrcpy-desktop)
+target_include_directories(iv_integrated_desktop PRIVATE ../logcat-desktop
+  ../scrcpy-desktop)
 target_link_libraries(iv_integrated_desktop PRIVATE
   iv_apps_common
   iv_apps_integrated

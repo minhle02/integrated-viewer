@@ -661,6 +661,7 @@ This section lists the checks for the integrated view: one window with a device 
 ```sh
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png   # draws the idle window, saves it, stops
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png --page logcat   # the Logcat page
 ```
 
 For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. Use Chrome or Edge.
@@ -681,9 +682,26 @@ For the web page, set up the backend as for the [web viewer](#web), then open `h
 | 12 | Press **Root** in the shell toolbar | The toolbar shows **as root**. After **Unroot** it shows **as shell** | |
 | 13 | Unplug the device | The bar says so. The widgets show their own error and offer **Retry** | |
 | 14 | Drag the two splitters to each end | Each widget keeps its minimum size. No widget disappears | |
-| 15 | Close and open the app | The quick commands of the shell and the recent values of the quick filter are still there. The filter list of the logcat is not shown | |
+| 15 | Close and open the app | The quick commands of the shell, the recent values of the quick filter, and the filter list of the logcat are still there | |
 | 16 | Web page: do rows 3 to 9 | The same as the desktop app | |
 | 17 | Web page: resize the window and zoom the page to 125% and 80% | The picture stays inside the mirror area. It does not lag behind or leave a gap | |
+
+#### Logcat page and fork
+
+These checks are for the rail, the Logcat page and **New window**. Do them on the desktop app, then on the web page.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start a stream in the logcat widget. Type a tag in the quick filter. Press **Full view**, then the **Integrated** item of the rail, then press ⌘2 and ⌘1 (Ctrl+2 and Ctrl+1 on Windows) | The Logcat page and the widget show the same lines and the same quick filter. No line is lost, and nothing is read again. The mirror and the shell go on | |
+| 2 | On the Logcat page, add a filter to the list and apply it. Go back to the Integrated page | The widget shows only the lines that pass, and a chip **1 filter**. A click on the chip opens the Logcat page with the filter list | |
+| 3 | On the Logcat page, open files | Both pages show the files. **New window** is off, and its tooltip says why | |
+| 4 | While the log streams, press **New window** | A new window opens on the Logcat page, with the same device and quick filter. Its status line says **Joining the log of the other window**, then it streams. Its log starts with the lines of the first window, with no line twice and none missing at the join | |
+| 5 | Press **Stop** in the first window, then **New window** | The new window opens the capture as a file. Its status line says that the other window had stopped its stream | |
+| 6 | Press **New window**, then close the first window at once | The new window has the whole capture of the first window, then its own stream | |
+| 7 | Press **New window** twice | Two windows open. Each joins the log | |
+| 8 | Web page: turn on the pop-up blocker of the browser, then press **New window** | The status line says that a new window could not open | |
+| 9 | Web page: reload a fork tab | It starts as a plain page: the fork is not done again | |
+| 10 | Web page: show the Logcat page while the mirror runs | The picture of the mirror does not show over the Logcat page. It comes back on the Integrated page | |
 
 ### VSCode
 

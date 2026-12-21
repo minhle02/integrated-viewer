@@ -20,7 +20,7 @@
 
 #include "BundledFonts.h"
 #include "CaptureVolume.h"
-#include "ClipboardHost.h"
+#include "ForkStart.h"
 #include "HandOver.h"
 #include "IntegratedEffects.h"
 #include "LogcatLink.h"
@@ -28,6 +28,7 @@
 #include "PruneTask.h"
 #include "ScrcpyLink.h"
 #include "TerminalLink.h"
+#include "WebHost.h"
 #include "WebScreen.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
@@ -37,6 +38,7 @@
 #include "iv/integrated/app/DeviceBarSource.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
 #include "iv/integrated/ui/IntegratedView.h"
+#include "iv/integrated/ui/ShellView.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/AppUpdate.h"
@@ -46,17 +48,23 @@
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
+#include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserFilePicker.h"
+#include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/BrowserVideo.h"
+#include "iv/platform/BrowserWindow.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/OpfsTempFileStore.h"
+#include "iv/platform/PickedFiles.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
+#include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -82,6 +90,8 @@ constexpr size_t FEED_LIMIT = size_t{4} * 1024U * 1024U;
 constexpr uint32_t SETTINGS_WAIT_MS = 600U;
 // The window of Dear ImGui that holds the picture of the mirror.
 constexpr const char* VIEWER_WINDOW = "integrated";
+// The key of the fork ticket in the address: integrated.html#fork=<ticket>.
+constexpr const char* FORK_KEY = "fork";
 
 // fputs is used because it cannot throw. The page shows what is printed.
 void report(const char* const i_message) {
@@ -199,21 +209,36 @@ class WebApp {
       m_look.mode = m_window->systemPrefersDark() ? ui::THEME_MODE_DARK
                                                   : ui::THEME_MODE_LIGHT;
       ui::Theme::apply(m_look.mode);
-      IntegratedView::draw(m_integrated.state(), m_look, m_memory,
-                           m_integrated.dispatcher(), m_widgets);
-      m_screen.afterFrame();
+      m_after = {};
+      m_pageAfter = {};
+      ShellView::draw(m_integrated.state(), m_look, m_integrated.dispatcher(),
+                      m_pages);
+      // The picture is over the canvas: it goes while another page is shown.
+      if (m_integrated.state().page == PAGE_INTEGRATED) {
+        m_screen.afterFrame();
+      } else {
+        m_screen.hide();
+      }
+      if (m_after.filtersPressed) {
+        m_pageMemory.sideTab = logcat::SIDE_TAB_FILTERS;
+      }
+      if (m_after.fullViewPressed || m_after.filtersPressed) {
+        m_integrated.dispatch(PagePicked{PAGE_LOGCAT});
+      }
     };
     m_window->frame(draw);  // never false: a page is not closed from within
     m_store.tick(std::chrono::steady_clock::now());
     if (m_store.hasPending()) {
       m_window->redrawWithin(SETTINGS_WAIT_MS);
     }
-    if (m_after.animating) {
+    if (m_after.animating || m_pageAfter.animating) {
       m_window->waker()();
     }
-    if (m_after.redrawAfter) {
-      m_window->redrawWithin(
-          static_cast<uint32_t>(*m_after.redrawAfter * 1000.0) + 1U);
+    for (const std::optional<double>& later :
+         {m_after.redrawAfter, m_pageAfter.redrawAfter}) {
+      if (later) {
+        m_window->redrawWithin(static_cast<uint32_t>(*later * 1000.0) + 1U);
+      }
     }
   }
 
@@ -224,6 +249,8 @@ class WebApp {
          const ui::FontSet i_fonts)
       : m_fontFiles(std::move(i_fontFiles)),
         m_window(std::move(i_window)),
+        // Taken out of the address at once, so that a reload is a plain page.
+        m_ticket(browserTicket()),
         // Made once for the whole page: the transport, the devices and the
         // link. host.js has loaded the page's host, if it has one, before this.
         m_transport(platform::BrowserTimes{}),
@@ -271,9 +298,22 @@ class WebApp {
         m_pool(workerCount()),
         m_captures("temp-live-run", "logcat"),
         m_streamer(*m_devices, m_captures, m_window->waker()),
-        m_host([this](const std::string& i_text) {
-          m_window->setClipboard(i_text);
-        }),
+        m_picker(m_picked),
+        m_pickedFiles(m_picked),
+        m_host(
+            [this](logcat::Host::FilesDone i_done) {
+              // What the browser's chooser gives are the user's own files.
+              m_picker.choose(
+                  [done = std::move(i_done)](
+                      const std::vector<std::filesystem::path>& i_paths) {
+                    done(ports::FileRefs::of(ports::VOLUME_ID_FILES, i_paths));
+                  });
+            },
+            *m_window,
+            [](const std::string& i_ticket) {
+              return platform::BrowserWindow::openPage(std::string(FORK_KEY) +
+                                                       "=" + i_ticket);
+            }),
         m_logcatEffects(makeEngine(), m_host, m_volumes, nullptr, &m_streamer,
                         &m_store),
         m_engineSource(*m_engine),
@@ -287,8 +327,8 @@ class WebApp {
         m_links{&m_scrcpyLink, &m_terminalLink, &m_logcatLink},
         m_integratedEffects(m_links, *m_devices),
         m_barSource(*m_devices, m_window->waker()),
-        m_integrated(IntegratedState{}, m_integratedEffects, {m_barSource},
-                     m_window->waker()) {
+        m_integrated(apps::ForkStart::shell(m_ticket), m_integratedEffects,
+                     {m_barSource}, m_window->waker()) {
     m_look.fonts = i_fonts;
     if (m_video == nullptr) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
@@ -297,6 +337,24 @@ class WebApp {
         apps::CaptureVolume::spec("temp-live-run", logcat::SAVE_KIND_NONE),
         apps::CaptureVolume::ops(m_captures, m_pool, m_window->poster()));
     m_logcatRuntime.dispatch(logcat::AppStarted{m_volumes.specs()});
+    // A fork goes on from the log of the tab that opened it.
+    if (m_ticket) {
+      apps::ForkStart::check(*m_ticket, m_captures, m_pool, m_window->poster(),
+                             m_logcatRuntime.dispatcher());
+    }
+    // The Logcat page: the device bar chooses its device, and the page follows
+    // the theme of the system.
+    m_pageMemory.offers = {.devices = logcat::DEVICE_CONTROLS_NO_CHOOSER,
+                           .themeChoice = false,
+                           .newWindow = true};
+    m_pages.integrated = [this] {
+      IntegratedView::draw(m_look, m_memory, m_widgets);
+    };
+    m_pages.logcat = [this] {
+      m_pageAfter =
+          logcat::AppView::fill(m_logcatRuntime.state(), m_look, m_pageMemory,
+                                m_logcatRuntime.dispatcher());
+    };
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
     m_pool.post(std::make_unique<ClearCachesTask>(m_caches));
     m_widgets.scrcpy = [this] {
@@ -326,8 +384,15 @@ class WebApp {
     return std::make_unique<NoDevices>();
   }
 
+  // The ticket of the tab that opened this one, if one did.
+  static std::optional<logcat::ForkTicket> browserTicket() {
+    const auto text = platform::BrowserWindow::takeFragment(FORK_KEY);
+    return text ? apps::ForkStart::read(*text) : std::nullopt;
+  }
+
   // Makes the engine, and gives it for the effects to hold.
   logcat::Engine& makeEngine() {
+    m_files.route(ports::VOLUME_ID_FILES, m_pickedFiles);
     m_files.route(ports::VOLUME_ID_CAPTURES, m_captures);
     logcat::EngineSettings settings;
     settings.bufferCount = workerCount() + 1U;
@@ -337,17 +402,11 @@ class WebApp {
     return *m_engine;
   }
 
-  // The widget does not show the filter list, so it must not hide lines, and it
-  // never changes it, so it never writes it.
-  logcat::AppState startState() {
-    logcat::AppState start = logcat::AppSettings::read(&m_store);
-    start.filters.items.clear();
-    start.filters.keepList = false;
-    return start;
-  }
+  logcat::AppState startState() { return logcat::AppSettings::read(&m_store); }
 
   apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
   std::unique_ptr<ui::Window> m_window;
+  std::optional<logcat::ForkTicket> m_ticket;
   platform::BrowserTransport m_transport;
   std::unique_ptr<ports::DeviceService> m_devices;
   device::AdbDeviceLink m_link;
@@ -375,10 +434,13 @@ class WebApp {
   platform::ThreadPool m_pool;
   platform::OpfsTempFileStore m_captures;
   logcat::CaptureService m_streamer;
+  platform::PickedFiles m_picked;
+  platform::BrowserFilePicker m_picker;
+  platform::BrowserFileSystem m_pickedFiles;
   platform::RoutedFileSystem m_files;
   // Last of what it uses, and before what holds a reference to it.
   std::unique_ptr<logcat::Engine> m_engine;
-  apps::ClipboardHost m_host;
+  web::WebHost m_host;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
   logcat::LogcatEffects m_logcatEffects;
   logcat::EngineSource m_engineSource;
@@ -386,6 +448,8 @@ class WebApp {
   mvu::Runtime<logcat::AppUpdate> m_logcatRuntime;
   logcat::LogcatWidgetMemory m_logcatMemory;
   logcat::LogcatWidgetResult m_after;  // of the last frame drawn
+  logcat::AppViewMemory m_pageMemory;
+  logcat::AppViewResult m_pageAfter;  // of the last frame drawn
 
   apps::ScrcpyLink m_scrcpyLink;
   apps::TerminalLink m_terminalLink;
@@ -396,6 +460,7 @@ class WebApp {
   mvu::Runtime<IntegratedUpdate> m_integrated;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;
+  Pages m_pages;
   ui::Look m_look;
 };
 

@@ -5,9 +5,11 @@
 
 namespace iv::platform {
 
-// Where the running program is. Not for the web, and not yet for Windows.
+// Where the running program is. Not for the web.
 class ExecutablePath {
  public:
+  // Its binary, or nothing if the system does not say.
+  static std::optional<std::filesystem::path> file();
   // The folder of its binary, or nothing if the system does not say.
   static std::optional<std::filesystem::path> folder();
 };

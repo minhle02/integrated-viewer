@@ -2,9 +2,6 @@
 
 #include <functional>
 
-#include "iv/integrated/app/IntegratedMsg.h"
-#include "iv/integrated/app/IntegratedState.h"
-#include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
 #include "iv/ui/Splitter.h"
 
@@ -27,14 +24,12 @@ struct Widgets {
   std::function<void()> logcat;
 };
 
-// The whole window: the device bar on top, the scrcpy widget under it, and
-// under that the terminal and the logcat widget side by side, with a splitter
-// between the upper and the lower half and one between the lower two.
+// The Integrated page, in the current Dear ImGui area: the scrcpy widget on
+// top, and under it the terminal and the logcat widget side by side, with a
+// splitter between the upper and the lower half and one between the lower two.
 class IntegratedView {
  public:
-  static void draw(const IntegratedState& i_state, const ui::Look& i_look,
-                   IntegratedViewMemory& o_memory,
-                   const mvu::Dispatch<IntegratedMsg>& i_dispatch,
+  static void draw(const ui::Look& i_look, IntegratedViewMemory& o_memory,
                    const Widgets& i_widgets);
 };
 

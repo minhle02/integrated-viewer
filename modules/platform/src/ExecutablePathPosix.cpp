@@ -27,18 +27,23 @@ std::optional<std::filesystem::path> executable() {
 
 }  // namespace
 
-std::optional<std::filesystem::path> ExecutablePath::folder() {
+std::optional<std::filesystem::path> ExecutablePath::file() {
   const auto path = executable();
   if (!path) {
     return std::nullopt;
   }
-  // Follows links, so that the folder is the binary's own.
+  // Follows links, so that it is the binary itself.
   std::error_code status;
-  const std::filesystem::path real = std::filesystem::canonical(*path, status);
+  std::filesystem::path real = std::filesystem::canonical(*path, status);
   if (status) {
     return std::nullopt;
   }
-  return real.parent_path();
+  return real;
+}
+
+std::optional<std::filesystem::path> ExecutablePath::folder() {
+  return file().transform(
+      [](const std::filesystem::path& i_file) { return i_file.parent_path(); });
 }
 
 }  // namespace iv::platform

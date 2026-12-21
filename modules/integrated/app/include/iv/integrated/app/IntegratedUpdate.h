@@ -9,8 +9,9 @@
 
 namespace iv::integrated {
 
-// The device bar: the root feature of the integrated app. It holds the chosen
-// device, and asks before a change of device stops a widget that is active.
+// The shell: the root feature of the integrated app. It holds the page shown
+// and the chosen device, and asks before a change of device stops a widget
+// that is active.
 // What it wants done, it puts in its commands.
 class IntegratedUpdate {
  public:

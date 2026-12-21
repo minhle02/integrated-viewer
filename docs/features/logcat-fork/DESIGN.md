@@ -47,7 +47,7 @@ This subsection lists the choices that the design makes, and why.
 |---|---|---|
 | Two runtimes on one engine, or one runtime with two views? | One runtime, two views. | The engine has one set of layers. Two runtimes would fight over them, or would filter again at each switch. |
 | Where does the device bar go? | Into the shell, above both pages. | Both pages use the chosen device. The Logcat page then needs no device drop-down. |
-| How does a widget ask for a page? | It returns it in its result, such as `LogcatWidgetResult::page`. The app sends `PagePicked` to the shell. | The widget does not know the shell, and the shell does not know logcat. |
+| How does a widget ask for a page? | It says so in its result, such as `LogcatWidgetResult::fullViewPressed`. The app sends `PagePicked` to the shell. | The widget does not know the shell, and the shell does not know logcat. |
 | Who builds the fork ticket? | The logcat update, from its own state: `NewWindowPressed` gives the command `OpenWindow{ticket}`. | The logcat app knows the serial, the capture and the quick filter. |
 | How does the fork window start? | `Host::openWindow(ticket)`. The desktop starts a process with `--fork <text>`. The web opens `integrated.html#fork=<text>` with `window.open`. | The way to make a window belongs to the platform. |
 | When does the web open the tab? | In the frame of the click, before any copy. | A browser allows a pop-up only for a short time after a click. The fork window does the slow work. |
@@ -61,7 +61,7 @@ This subsection lists the choices that the design makes, and why.
 | What does the copy do to the engine? | Nothing new. The copy is written to the capture as a stream writes, so the engine follows it as it grows. | Rows show while the copy goes on. |
 | A web page that reloads with `#fork=` | The app removes the fork from the address with `history.replaceState` once it has read it. | A reload must not fork again. |
 | The theme choice | Not on the Logcat page of the integrated app. | The whole window follows the system, as the integrated view does. |
-| Keys ⌘1 and ⌘2 | The shell takes them before the pages. | One way for all pages, also those that come later. |
+| Keys ⌘1 and ⌘2 | The shell takes them before the pages. | One way for all pages, also those that come later. A browser can keep Ctrl+1 and Ctrl+2 for its own tabs: on the web the rail is the sure way. |
 
 ## 2. High-level design
 
@@ -73,7 +73,7 @@ This section shows how the data moves between the main parts.
 flowchart TB
   subgraph Window["one window of iv_integrated_desktop / iv_integrated_web"]
     Loop["frame loop"]
-    Shell["shell runtime<br/>ShellState: page"]
+    Shell["shell runtime<br/>IntegratedState: page, device bar"]
     SV["ShellView: rail, device bar, page"]
     IR["integrated runtime<br/>IntegratedState"]
     LR["logcat runtime<br/>AppState"]
@@ -200,14 +200,15 @@ This section shows the classes and the modules.
 ```mermaid
 flowchart LR
   subgraph new or changed
-    IA["integrated/app<br/>+ ShellState, ShellUpdate"]
+    IA["integrated/app<br/>+ Page, PagePicked"]
     IU["integrated/ui<br/>+ ShellView, Rail"]
+    UK["ui-kit<br/>+ RailItem"]
     LA["logcat/app<br/>+ ForkTicket, NewWindowPressed, ForkArrived"]
     LU["logcat/ui<br/>AppViewOffers, widget chip and buttons"]
     LC["logcat/capture<br/>+ Join"]
     P["ports<br/>TempFileStore::isWritten"]
     PL["platform<br/>locks, ProcessStarter, BrowserWindow"]
-    AC["apps/integrated-common<br/>+ ForkStart, IntegratedHost"]
+    AC["apps/integrated-common<br/>+ ForkStart"]
   end
   AD["apps/integrated-desktop"]
   AW["apps/integrated-web"]
@@ -227,17 +228,21 @@ flowchart LR
 
 ```mermaid
 classDiagram
-  class ShellState {
+  class IntegratedState {
     Page page
+    chosen, pending, devices
   }
-  class ShellUpdate {
+  class IntegratedUpdate {
     +apply(state, msg) Step
   }
   class ShellView {
-    +draw(shell, integrated, look, memory, dispatch, pages) ShellResult
+    +draw(state, look, dispatch, pages)
   }
   class Rail {
     +draw(page, look, dispatch)
+  }
+  class RailItem {
+    +draw(spec, look)$ bool
   }
   class ForkTicket {
     string serial
@@ -252,20 +257,23 @@ classDiagram
     +setClipboard(text)
     +openWindow(text) bool
   }
-  class IntegratedHost {
-    ClipboardHost
-    WindowStarter
+  class DesktopHost {
+    OpenWindow function
   }
-  class WindowStarter {
-    <<interface>>
-    +open(forkText) bool
+  class WebHost {
+    OpenWindow function
   }
-  class DesktopWindowStarter {
-    ProcessStarter
-    program, adb
+  class ProcessStarter {
+    +start(program, words) expected
   }
-  class BrowserWindowStarter {
-    window.open
+  class BrowserWindow {
+    +openPage(fragment)$ bool
+    +takeFragment(key)$ optional~string~
+  }
+  class ForkStart {
+    +read(text)$ optional~ForkTicket~
+    +shell(ticket)$ IntegratedState
+    +check(ticket, captures, pool, post, logcat)$
   }
   class TempFileStore {
     <<interface>>
@@ -290,13 +298,15 @@ classDiagram
     bool themeChoice
     bool newWindow
   }
-  ShellUpdate ..> ShellState
+  IntegratedUpdate ..> IntegratedState
   ShellView --> Rail
+  Rail --> RailItem
   ShellView ..> DeviceBar
-  Host <|.. IntegratedHost
-  IntegratedHost --> WindowStarter
-  WindowStarter <|.. DesktopWindowStarter
-  WindowStarter <|.. BrowserWindowStarter
+  Host <|.. DesktopHost
+  Host <|.. WebHost
+  DesktopHost ..> ProcessStarter : desktop app
+  WebHost ..> BrowserWindow : web app
+  ForkStart ..> TempFileStore
   TempFileStore <|.. DiskTempFileStore
   TempFileStore <|.. OpfsTempFileStore
   CaptureService --> IngestThread
@@ -321,9 +331,15 @@ classDiagram
 
 ### 3.4 Changes to the shell
 
-`IntegratedView` keeps the three widgets and the splitters. It loses the device bar and the dialog, which move to `ShellView`. `ShellView` draws the rail, then the device bar, then the page that the app gives for `ShellState::page`, then the dialog of a device change. `ShellView` takes the keys ⌘1 and ⌘2 before it draws the page.
+The shell has no runtime of its own. `IntegratedState`, the state of the device bar, gets `Page page`, and `IntegratedMsg` gets `PagePicked{Page}`. One more runtime for one field would add only wiring.
 
-A fork window makes its `ShellState` with the Logcat page, and its `IntegratedState` with the serial of the ticket as the chosen device. Until the first device list comes, the device bar keeps a chosen device that it does not know yet. After that, the normal rules apply: the joined stream is active, so the bar keeps the device.
+`IntegratedView` keeps the three widgets and the splitters, and draws in the area that it is given. It loses the device bar and the dialog, which move to `ShellView`. `ShellView` draws the rail, then the device bar, then the page that the app gives for `IntegratedState::page`, then the dialog of a device change. `ShellView` takes the keys ⌘1 and ⌘2 before it draws the page, unless a dialog is open. The rail items are `ui::RailItem`, a new component of the UI kit, 60 px wide in a rail of 68 px, so that the name "Integrated" fits.
+
+`AppView::fill` draws the logcat viewer in the current area. `AppView::draw` opens a window over the whole viewport and calls `fill`.
+
+The integrated apps use the hosts of the logcat apps, so that **Open files** works on the Logcat page: `DesktopHost` with the disk volumes on the desktop, and `WebHost` with the files picked in the browser on the web. Each host takes an optional function that opens a window. On the web, the picture of the mirror is a video element over the canvas: the app hides it while the Logcat page is shown.
+
+A fork window makes its `IntegratedState` with the Logcat page, and with the serial of the ticket as the chosen device (`ForkStart::shell`). Until the first device list comes, the device bar keeps a chosen device that it does not know yet. After that, the normal rules apply: the joined stream is active, so the bar keeps the device.
 
 ### 3.5 The lock of a capture
 
@@ -405,30 +421,28 @@ struct ForkTicket {
 ### 4.3 The start of a window
 
 ```cpp
-// In the app's run(), before the runtimes are made. A bad ticket starts a
-// plain window, and the log says why.
-const auto ticket = options.fork ? logcat::ForkTicket::decode(*options.fork) : std::nullopt;
-ShellState shellStart{.page = ticket ? PAGE_LOGCAT : PAGE_INTEGRATED};
-IntegratedState barStart{.chosen = ticket ? std::optional(ticket->serial) : std::nullopt};
-// ... the runtimes are made from these ...
+// The ticket: `--fork <text>` on the desktop. On the web, the text after
+// "#fork=", which BrowserWindow::takeFragment takes out of the address with
+// history.replaceState. A bad ticket starts a plain window, and the log says why.
+const auto ticket = text ? apps::ForkStart::read(*text) : std::nullopt;
+mvu::Runtime<IntegratedUpdate> integrated(apps::ForkStart::shell(ticket), ...);
 
-// After the runtimes are made, before the first frame.
+// After AppStarted. isWritten may wait for the disk or the browser, so it runs
+// on the pool, and the answer is sent on the window's thread.
 if (ticket) {
-  const ports::FileRef source{ports::VOLUME_ID_CAPTURES, ticket->capture};
-  const auto written = captures.isWritten(source);
-  logcatRuntime.dispatch(written ? logcat::ForkArrived{*ticket, *written}
-                                 : logcat::ForkFailed{written.error()});
+  apps::ForkStart::check(*ticket, captures, pool, window.poster(),
+                         logcatRuntime.dispatcher());  // ForkArrived or ForkFailed
 }
 
-// Desktop: a new process of this program.
-bool DesktopWindowStarter::open(const std::string& text) {
-  return m_starter.startDetached(m_program, {"--adb", m_adb, "--fork", text});
-}
+// Desktop: a new process of this program, with the same adb.
+DesktopHost host(screen, [&](const std::string& text) {
+  return starter.start(*ExecutablePath::file(), {"--adb", adb, "--fork", text}).has_value();
+});
 
 // Web: a new tab of this page, in the frame of the click.
-bool BrowserWindowStarter::open(const std::string& text) {
-  return ivWebOpenWindow(("#fork=" + text).c_str());  // window.open(location without hash + hash)
-}
+WebHost host(choose, window, [](const std::string& text) {
+  return BrowserWindow::openPage("fork=" + text);  // window.open; null when blocked
+});
 ```
 
 ### 4.4 The join
@@ -466,14 +480,15 @@ std::optional<base::Error> IngestThread::join(ports::LiveSource& o_source,
 
 This section lists what the automatic tests check.
 
-- `ShellUpdate`: `PagePicked` sets the page. The keys ⌘1 and ⌘2 pick the pages, in a driven `ShellView`.
+- `IntegratedUpdate`: `PagePicked` sets the page. In a driven `ShellView`, the rail and the keys ⌘1 and ⌘2 pick the pages, and the keys do nothing while the dialog is open.
+- `ForkStart`: a fork starts on the Logcat page with the device of its ticket. A capture still written gives `ForkArrived` with `streaming` true, one written no more gives false, and a capture that is gone gives `ForkFailed`.
 - The two views share one runtime: a quick filter typed in the widget shows in the `AppView` top bar, and the other way. A switch of page sends no request to the engine.
 - `ForkTicket`: encode, then decode, gives the same ticket, also with `&`, `=`, `%`, spaces and Korean in the fields. A ticket of another version, or with no serial or no capture, decodes to nothing.
 - `AppUpdate`: **New window** with a running or stopped stream gives `OpenWindow`. With files or no log it gives nothing. `ForkArrived` with `streaming` false opens the capture as a file. With `streaming` true it starts the stream with `join` once the device is ready, and opens the file if the device is not ready.
 - `JoinFinder`: finds L at a line start only, at offset 0 too, and the last of two copies. It does not find L inside another line. It skips dividers.
 - `IngestThread` with a fake device and a growing fake source: the capture is the source up to L, then L and the stream, with no line twice. A source that never gets L gives the whole source, then the stream, and `JOIN_STATE_GAP`. A **Stop** at once, and a device that cannot be opened, still give the whole source.
 - `isWritten`: true while a `TempFile` of the store is open, false after it closes, an error for a missing file. On the desktop also from a second process. The web is checked by hand.
-- `DesktopWindowStarter`: starts a program with the right words, in a test with a fake program.
+- `ProcessStarter`: starts a program with the right words, also with `&`, `%`, spaces and Korean, in a test with a shell script. A program that is not there is an error.
 - Each app draws the Logcat page in a hidden window with `--screenshot`.
 
 The by-hand checks for this feature go into [development.md](../../development.md), under the integrated view: a fork while streaming, a fork after **Stop**, a fork with the source window closed at once after, two forks of one window, and the web with the pop-up blocker on.

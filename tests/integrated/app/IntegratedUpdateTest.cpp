@@ -27,6 +27,20 @@ WidgetSet only(const Widget i_widget) {
 
 }  // namespace
 
+TEST_CASE("IntegratedUpdate: PagePicked sets the page, and nothing else") {
+  IntegratedState state = withDevices();
+  state.chosen = "R1";
+  state.active = only(WIDGET_LOGCAT);
+  const Step step = IntegratedUpdate::apply(state, PagePicked{PAGE_LOGCAT});
+  CHECK(step.state.page == PAGE_LOGCAT);
+  CHECK(step.state.chosen == std::optional<std::string>("R1"));
+  CHECK(step.out.empty());
+  CHECK(IntegratedUpdate::apply(step.state, PagePicked{PAGE_INTEGRATED})
+            .state.page == PAGE_INTEGRATED);
+  CHECK(IntegratedUpdate::apply(step.state, PagePicked{PAGE_MAX}).state.page ==
+        PAGE_LOGCAT);
+}
+
 TEST_CASE("IntegratedUpdate: a pick with no widget active sets the device") {
   const Step step = IntegratedUpdate::apply(withDevices(), DevicePicked{"R1"});
   CHECK(step.state.chosen == std::optional<std::string>("R1"));

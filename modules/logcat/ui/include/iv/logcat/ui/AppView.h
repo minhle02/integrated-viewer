@@ -59,10 +59,15 @@ struct AppViewResult {
   std::optional<double> redrawAfter;
 };
 
-// The whole window.
+// The whole logcat viewer.
 class AppView {
  public:
+  // Over the whole window.
   static AppViewResult draw(const AppState& i_state, const ui::Look& i_look,
+                            AppViewMemory& o_memory,
+                            const mvu::Dispatch<AppMsg>& i_dispatch);
+  // In the current Dear ImGui area, such as a page of a larger window.
+  static AppViewResult fill(const AppState& i_state, const ui::Look& i_look,
                             AppViewMemory& o_memory,
                             const mvu::Dispatch<AppMsg>& i_dispatch);
 };

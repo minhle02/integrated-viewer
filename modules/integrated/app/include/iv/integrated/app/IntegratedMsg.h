@@ -16,6 +16,10 @@ struct ChangeConfirmed {};
 struct ChangeCancelled {};
 // Try again to reach the devices, for all three widgets.
 struct DevicesRetryPressed {};
+// From the rail, its keys, or a widget that asks for a page.
+struct PagePicked {
+  Page page = PAGE_INTEGRATED;
+};
 
 // From the source.
 struct DevicesChanged {
@@ -27,8 +31,8 @@ struct WidgetsChanged {
   WidgetSet active;
 };
 
-using IntegratedMsg =
-    std::variant<DevicePicked, ChangeConfirmed, ChangeCancelled,
-                 DevicesRetryPressed, DevicesChanged, WidgetsChanged>;
+using IntegratedMsg = std::variant<DevicePicked, ChangeConfirmed,
+                                   ChangeCancelled, DevicesRetryPressed,
+                                   PagePicked, DevicesChanged, WidgetsChanged>;
 
 }  // namespace iv::integrated

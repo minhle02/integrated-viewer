@@ -10,6 +10,7 @@ iv_add_module(iv_ui_kit
     src/Fonts.cpp
     src/ListRow.cpp
     src/Progress.cpp
+    src/RailItem.cpp
     src/SegmentedControl.cpp
     src/SidePanel.cpp
     src/Splitter.cpp

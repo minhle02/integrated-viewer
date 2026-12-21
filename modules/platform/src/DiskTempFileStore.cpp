@@ -156,8 +156,14 @@ DiskTempFileStore::create() {
                   std::error_code(errno, std::generic_category())));
     }
 #else
-    // "x": fails if there is such a file, which is then left as it is.
+    // "x": fails if there is such a file, which is then left as it is. "e"
+    // (glibc): closed in a program that this one starts, which would hold its
+    // lock otherwise. macOS starts programs with POSIX_SPAWN_CLOEXEC_DEFAULT.
+#ifdef __linux__
+    FileHandle file(std::fopen(path.c_str(), "wbxe"));
+#else
     FileHandle file(std::fopen(path.c_str(), "wbx"));
+#endif
     if (!file) {
       if (errno == EEXIST) {
         continue;
