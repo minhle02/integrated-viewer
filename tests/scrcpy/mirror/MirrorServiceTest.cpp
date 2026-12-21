@@ -542,7 +542,8 @@ TEST_CASE("MirrorService: the displays are listed with the shell command") {
   const auto* const listed = events.at<DisplaysListed>();
   CHECK(listed->ticket == 7U);
   CHECK_FALSE(listed->error.has_value());
-  CHECK(listed->displays == std::vector<Display>{{0U, 1920U, 1200U}});
+  CHECK(listed->displays ==
+        std::vector<Display>{{0U, 1920U, 1200U, "Built-in Screen"}});
   CHECK(link.commands() == std::vector<std::string>{"dumpsys display"});
   // The server is not needed: nothing is copied.
   CHECK(link.pushes().empty());

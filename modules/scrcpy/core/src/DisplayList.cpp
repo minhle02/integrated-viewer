@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace iv::scrcpy {
@@ -35,6 +36,7 @@ struct Block {
   std::optional<uint32_t> id;
   std::optional<Size> base;
   std::optional<Size> override;
+  std::optional<std::string> device;
   bool isVirtual = false;
 };
 
@@ -111,14 +113,42 @@ std::optional<Size> realSize(std::string_view i_line) {
   return Size{*width, *height};
 }
 
+// "mPrimaryDisplayDevice=Built-in Screen(local:4627039422300187648)": the text
+// from the "=" up to the "(", or to the end of the line if there is none.
+// Nothing if the text is empty.
+std::optional<std::string> deviceName(std::string_view i_line) {
+  i_line.remove_prefix(DEVICE_MARK.size());
+  i_line = i_line.substr(0U, i_line.find('('));
+  while (!i_line.empty() && i_line.back() == ' ') {
+    i_line.remove_suffix(1U);
+  }
+  if (i_line.empty()) {
+    return std::nullopt;
+  }
+  return std::string(i_line);
+}
+
+// Where a display goes in the list: the built-in screen, then the displays with
+// another device name, then the ones with none.
+int rank(const Display& i_display) {
+  if (i_display.isBuiltIn()) {
+    return 0;
+  }
+  return i_display.device ? 1 : 2;
+}
+
 // Reads one line of a block.
 void read(std::string_view i_line, Block& o_block) {
   if (!o_block.id) {
     o_block.id = displayId(i_line);
   }
-  if (i_line.starts_with(DEVICE_MARK) &&
-      i_line.find(VIRTUAL_MARK) != std::string_view::npos) {
-    o_block.isVirtual = true;
+  if (i_line.starts_with(DEVICE_MARK)) {
+    if (i_line.find(VIRTUAL_MARK) != std::string_view::npos) {
+      o_block.isVirtual = true;
+    }
+    if (!o_block.device) {
+      o_block.device = deviceName(i_line);
+    }
   } else if (i_line.starts_with(BASE_MARK) && !o_block.base) {
     o_block.base = realSize(i_line);
   } else if (i_line.starts_with(OVERRIDE_MARK) && !o_block.override) {
@@ -151,9 +181,11 @@ std::vector<Display> DisplayList::parse(const std::string_view i_text) {
     const Size size = block.override ? *block.override
                       : block.base   ? *block.base
                                      : Size{};
-    displays.push_back({*block.id, size.width, size.height});
+    displays.push_back({*block.id, size.width, size.height, block.device});
   }
-  std::ranges::sort(displays, {}, &Display::id);
+  std::ranges::sort(displays, [](const Display& i_a, const Display& i_b) {
+    return std::pair(rank(i_a), i_a.id) < std::pair(rank(i_b), i_b.id);
+  });
   return displays;
 }
 

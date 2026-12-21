@@ -152,7 +152,7 @@ MirrorState running() {
   MirrorState state;
   state.devices = {{"R1", ports::DEVICE_STATUS_READY}};
   state.chosen = "R1";
-  state.displays = {{0U, 1920U, 1200U}};
+  state.displays = {{0U, 1920U, 1200U, "Built-in Screen"}};
   state.phase = MirrorRunning{"Tablet"};
   state.videoWidth = 800U;
   state.videoHeight = 1600U;

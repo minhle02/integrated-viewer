@@ -32,7 +32,7 @@ constexpr const char* TWO_DISPLAYS =
 
 TEST_CASE("DisplayList: a display has its id and size") {
   CHECK(DisplayList::parse(TWO_DISPLAYS) ==
-        std::vector<Display>{{0U, 1920U, 1080U}});
+        std::vector<Display>{{0U, 1920U, 1080U, "Built-in Screen"}});
 }
 
 TEST_CASE(
@@ -44,14 +44,16 @@ TEST_CASE(
       "    mBaseDisplayInfo=DisplayInfo{\"x\", displayId 2, app 1080 x 2300, "
       "real 1080 x 2400, largest app 1080 x 2400}\n"
       "    mOverrideDisplayInfo=null\n";
-  CHECK(DisplayList::parse(text) == std::vector<Display>{{2U, 1080U, 2400U}});
+  CHECK(DisplayList::parse(text) ==
+        std::vector<Display>{{2U, 1080U, 2400U, std::nullopt}});
 }
 
 TEST_CASE("DisplayList: the id is the mDisplayId, not the one of the header") {
   const std::string text =
       "  Display 0:\n"
       "    mDisplayId=7\n";
-  CHECK(DisplayList::parse(text) == std::vector<Display>{{7U, 0U, 0U}});
+  CHECK(DisplayList::parse(text) ==
+        std::vector<Display>{{7U, 0U, 0U, std::nullopt}});
 }
 
 TEST_CASE("DisplayList: the list is sorted by id, and takes CRLF") {
@@ -63,7 +65,53 @@ TEST_CASE("DisplayList: the list is sorted by id, and takes CRLF") {
       "    mDisplayId=0\r\n"
       "    mBaseDisplayInfo=DisplayInfo{x, real 300 x 400}\r\n";
   CHECK(DisplayList::parse(text) ==
-        std::vector<Display>{{0U, 300U, 400U}, {3U, 100U, 200U}});
+        std::vector<Display>{{0U, 300U, 400U, std::nullopt},
+                             {3U, 100U, 200U, std::nullopt}});
+}
+
+TEST_CASE("DisplayList: the device is the text from the = to the (") {
+  const std::string text =
+      "  Display 0:\n"
+      "    mDisplayId=0\n"
+      "    mPrimaryDisplayDevice=Built-in Screen(local:4627039422300187648)\n"
+      "  Display 1:\n"
+      "    mDisplayId=1\n"
+      "    mPrimaryDisplayDevice=HDMI Screen\r\n"
+      "  Display 2:\n"
+      "    mDisplayId=2\n"
+      "    mPrimaryDisplayDevice=(local:5)\n";
+  const auto displays = DisplayList::parse(text);
+  REQUIRE(displays.size() == 3U);
+  CHECK(displays[0].device == "Built-in Screen");
+  CHECK(displays[0].isBuiltIn());
+  CHECK(displays[1].device == "HDMI Screen");
+  CHECK_FALSE(displays[1].isBuiltIn());
+  CHECK_FALSE(displays[2].device.has_value());  // the text is empty
+}
+
+TEST_CASE(
+    "DisplayList: the built-in screen is first, then the others, then "
+    "those with no device; each part by id") {
+  const std::string text =
+      "  Display 0:\n"
+      "    mDisplayId=0\n"
+      "  Display 1:\n"
+      "    mDisplayId=1\n"
+      "    mPrimaryDisplayDevice=HDMI Screen(local:1)\n"
+      "  Display 2:\n"
+      "    mDisplayId=2\n"
+      "    mPrimaryDisplayDevice=Built-in Screen(local:2)\n"
+      "  Display 3:\n"
+      "    mDisplayId=3\n"
+      "  Display 4:\n"
+      "    mDisplayId=4\n"
+      "    mPrimaryDisplayDevice=Overlay #1(local:4)\n";
+  const auto displays = DisplayList::parse(text);
+  std::vector<uint32_t> ids;
+  for (const Display& display : displays) {
+    ids.push_back(display.id);
+  }
+  CHECK(ids == std::vector<uint32_t>{2U, 1U, 4U, 0U, 3U});
 }
 
 TEST_CASE("DisplayList: lines after the last block do not change it") {
@@ -74,7 +122,8 @@ TEST_CASE("DisplayList: lines after the last block do not change it") {
       "Display Power Controller 0:\n"
       "    mDisplayId=5\n"
       "    mBaseDisplayInfo=DisplayInfo{x, real 30 x 40}\n";
-  CHECK(DisplayList::parse(text) == std::vector<Display>{{0U, 10U, 20U}});
+  CHECK(DisplayList::parse(text) ==
+        std::vector<Display>{{0U, 10U, 20U, std::nullopt}});
 }
 
 TEST_CASE("DisplayList: other lines are not displays") {

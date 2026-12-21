@@ -21,12 +21,12 @@
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
-#include "iv/ui/TabBar.h"
-#include "iv/ui/TreeRow.h"
 #include "iv/ui/Splitter.h"
 #include "iv/ui/SwatchPicker.h"
+#include "iv/ui/TabBar.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
+#include "iv/ui/TreeRow.h"
 
 namespace iv::ui {
 namespace {
@@ -142,6 +142,23 @@ TEST_CASE("A dropdown lists its options, and reports the one chosen") {
 
   screen.click(20.0F, line(1.0F));
   REQUIRE(picks == 1U);  // closed again
+}
+
+TEST_CASE("A dropdown option with a chip can be chosen, with a note too") {
+  constexpr std::array<DropdownOption, 3> OPTIONS = {
+      DropdownOption{.label = "one", .chip = "Strong", .chipStrong = true},
+      DropdownOption{.label = "two", .note = "note", .chip = "Dimmed"},
+      DropdownOption{.label = "three"}};
+  std::optional<size_t> picked;
+  Screen screen([&](const Look& i_look) {
+    if (const auto clicked = Dropdown::draw({.options = OPTIONS}, i_look)) {
+      picked = clicked;
+    }
+  });
+  screen.click(20.0F, MIDDLE);
+  screen.click(20.0F,
+               CONTROL_HEIGHT + SPACING_2 + SPACING_4 + CONTROL_HEIGHT * 1.5F);
+  REQUIRE(picked.value_or(0U) == 1U);
 }
 
 TEST_CASE("A toggle button and a checkbox report their clicks") {
@@ -390,7 +407,6 @@ TEST_CASE("An empty state's button is in the middle") {
   screen.click(WIDTH / 2.0F, button);
   REQUIRE(clicks == 1U);
 }
-
 
 TEST_CASE("A tab bar reports a tab other than the chosen one") {
   constexpr std::array<std::string_view, 2> TABS = {"File Explorer",

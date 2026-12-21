@@ -238,8 +238,13 @@ void MirrorParts::displayChooser(const MirrorState& i_state,
   }
   std::vector<ui::DropdownOption> options;
   options.reserve(labels.size());
-  for (const std::string& label : labels) {
-    options.push_back({.label = label});
+  for (size_t index = 0U; index < labels.size(); ++index) {
+    const Display& display = i_state.displays[index];
+    options.push_back({.label = labels[index],
+                       .chip = display.device
+                                   ? std::string_view(*display.device)
+                                   : std::string_view{},
+                       .chipStrong = display.isBuiltIn()});
   }
   std::string button = "Display";
   if (chosen) {

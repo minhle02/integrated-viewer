@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup: chips in the display list</title>
+<style>
+  .dark  { --raised:#2c2c2c; --line:#343434; --strong:#4d4d4d; --hover:#2a2a2a; --text:#dbdbdb;
+           --dim:#a1a1a1; --faint:#696969; --selected:#253645; --focus:#74a4cd;
+           --accent:#d4d4d4; --on-accent:#181818; --blue:#86c1f4; --bg:#1f1f1f; }
+  .light { --raised:#ffffff; --line:#dcdcdc; --strong:#bebebe; --hover:#ededed; --text:#242424;
+           --dim:#5d5d5d; --faint:#929292; --selected:#d0e6f9; --focus:#3c7aab;
+           --accent:#2e2e2e; --on-accent:#fcfcfc; --blue:#015f98; --bg:#f3f3f3; }
+  body { margin:0; padding:20px; font:13px -apple-system, "Segoe UI", sans-serif; background:#777; }
+  h1 { font-size:15px; color:#fff; margin:0 0 4px; }
+  p.note { color:#eee; margin:0 0 16px; max-width:900px; }
+  .grid { display:grid; grid-template-columns:repeat(2, 380px); gap:16px; }
+  .cell { background:var(--bg); color:var(--text); padding:12px; border-radius:6px; }
+  .cell h2 { font-size:12px; margin:0 0 8px; color:var(--dim); font-weight:600; }
+  .list { background:var(--raised); border:1px solid var(--strong); border-radius:2px; padding:4px 0; width:320px; }
+  .opt { height:24px; display:flex; align-items:center; padding:0 12px; justify-content:space-between; gap:8px; }
+  .opt.sel { background:var(--selected); }
+  .chip { height:16px; line-height:16px; padding:0 6px; border-radius:2px; font-size:11px; white-space:nowrap; }
+  /* dimmed, the same in every variant */
+  .chip.dim { background:var(--line); color:var(--dim); opacity:.75; }
+  /* A: the accent of the main button */
+  .A .chip.hi { background:var(--accent); color:var(--on-accent); font-weight:600; }
+  /* B: blue outline and text, no fill */
+  .B .chip.hi { border:1px solid var(--focus); color:var(--blue); line-height:14px; }
+  /* C: filled like the others, but with bright text */
+  .C .chip.hi { background:var(--line); color:var(--text); font-weight:600; }
+  .none { color:var(--faint); }
+</style>
+</head>
+<body>
+<h1>Display list: the chip of mPrimaryDisplayDevice</h1>
+<p class="note">Order: "Built-in Screen" first, then the others by id, then those with no mPrimaryDisplayDevice line, by id. The chip has the text between "=" and "(". It is dimmed unless it is "Built-in Screen". Three ways to highlight (A, B, C), each in the dark and the light theme. Display 0 is chosen in these.</p>
+<div class="grid">
+  <div class="cell dark A"><h2>A, dark</h2>
+    <div class="list">
+      <div class="opt sel"><span>Display 2 (1920x1200)</span><span class="chip hi">Built-in Screen</span></div>
+      <div class="opt"><span>Display 0 (1080x2400)</span><span class="chip dim">HDMI Screen</span></div>
+      <div class="opt"><span>Display 3 (800x600)</span><span class="chip dim">Overlay #1</span></div>
+      <div class="opt"><span>Display 1 (1280x720)</span><span></span></div>
+    </div>
+  </div>
+  <div class="cell light A"><h2>A, light</h2>
+    <div class="list">
+      <div class="opt sel"><span>Display 2 (1920x1200)</span><span class="chip hi">Built-in Screen</span></div>
+      <div class="opt"><span>Display 0 (1080x2400)</span><span class="chip dim">HDMI Screen</span></div>
+      <div class="opt"><span>Display 3 (800x600)</span><span class="chip dim">Overlay #1</span></div>
+      <div class="opt"><span>Display 1 (1280x720)</span><span></span></div>
+    </div>
+  </div>
+  <div class="cell dark B"><h2>B, dark</h2>
+    <div class="list">
+      <div class="opt sel"><span>Display 2 (1920x1200)</span><span class="chip hi">Built-in Screen</span></div>
+      <div class="opt"><span>Display 0 (1080x2400)</span><span class="chip dim">HDMI Screen</span></div>
+      <div class="opt"><span>Display 3 (800x600)</span><span class="chip dim">Overlay #1</span></div>
+      <div class="opt"><span>Display 1 (1280x720)</span><span></span></div>
+    </div>
+  </div>
+  <div class="cell light B"><h2>B, light</h2>
+    <div class="list">
+      <div class="opt sel"><span>Display 2 (1920x1200)</span><span class="chip hi">Built-in Screen</span></div>
+      <div class="opt"><span>Display 0 (1080x2400)</span><span class="chip dim">HDMI Screen</span></div>
+      <div class="opt"><span>Display 3 (800x600)</span><span class="chip dim">Overlay #1</span></div>
+      <div class="opt"><span>Display 1 (1280x720)</span><span></span></div>
+    </div>
+  </div>
+  <div class="cell dark C"><h2>C, dark</h2>
+    <div class="list">
+      <div class="opt sel"><span>Display 2 (1920x1200)</span><span class="chip hi">Built-in Screen</span></div>
+      <div class="opt"><span>Display 0 (1080x2400)</span><span class="chip dim">HDMI Screen</span></div>
+      <div class="opt"><span>Display 3 (800x600)</span><span class="chip dim">Overlay #1</span></div>
+      <div class="opt"><span>Display 1 (1280x720)</span><span></span></div>
+    </div>
+  </div>
+  <div class="cell light C"><h2>C, light</h2>
+    <div class="list">
+      <div class="opt sel"><span>Display 2 (1920x1200)</span><span class="chip hi">Built-in Screen</span></div>
+      <div class="opt"><span>Display 0 (1080x2400)</span><span class="chip dim">HDMI Screen</span></div>
+      <div class="opt"><span>Display 3 (800x600)</span><span class="chip dim">Overlay #1</span></div>
+      <div class="opt"><span>Display 1 (1280x720)</span><span></span></div>
+    </div>
+  </div>
+</div></body></html>

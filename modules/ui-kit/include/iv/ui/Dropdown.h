@@ -13,6 +13,11 @@ struct DropdownOption {
   std::string_view label;
   // Shown at the right, such as why it cannot be chosen.
   std::string_view note = {};
+  // A small tag at the right, such as the kind of a screen. With a note, the
+  // note goes left of it.
+  std::string_view chip = {};
+  // The chip stands out. Otherwise it is dimmed.
+  bool chipStrong = false;
   bool disabled = false;
 };
 

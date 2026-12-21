@@ -66,6 +66,7 @@ This subsection lists the main choices and the reason for each one.
 | How does a display change work? | Stop, then start with the new display | The server takes the display at start only. The reference web app does the same. |
 | How does the app list the displays? | It runs `dumpsys display` and reads the block `Display <n>:` of each display, with its `mDisplayId` and its size | One command and one text. The `mPrimaryDisplayDevice` line is not a safe link to another command, because some devices do not write the id in it. The device needs no server for it. |
 | How does the menu name a display? | `Display <id> (<width>x<height>)`, such as `Display 0 (1920x1200)`. With no size known, `Display <id>` | The id is what the server takes. The size tells the screens apart. |
+| What order has the list, and what is the chip? | First the display whose device is `Built-in Screen`, then the displays with another device name, then the displays with no `mPrimaryDisplayDevice` line. Each part is in id order. Each row has a chip with the device name at the right. The built-in chip has the accent color. The other chips are dimmed. A display with no device has no chip | The user looks for the built-in screen first. The name is the text of `mPrimaryDisplayDevice=` up to the `(` or the end of the line. |
 | Which id does the app give the server? | The `mDisplayId` of the display | The server's `display_id` is the logical id of Android, which is the `mDisplayId`. |
 | What about a virtual display, such as the capture of another mirror? | It is not in the list. Its `mPrimaryDisplayDevice` has `(virtual:` | The user looks for the screens of the device. |
 | Is a new device list needed? | No. The app watches `DeviceService`, as logcat does | One device list on the machine. |
@@ -333,7 +334,8 @@ What the command prints, on the SM-X133 (the lines that the app reads):
 - The size is the `real <w> x <h>` of the line `mOverrideDisplayInfo=`, or if there is none, of `mBaseDisplayInfo=`. The size is 0 x 0 when neither line has it.
 - Only the first line of each kind in a block counts, because the text after the last block has lines of other kinds of blocks.
 - It drops a block with no `mDisplayId`, and a block whose `mPrimaryDisplayDevice=` line has `(virtual:`.
-- The list is sorted by id. The app picks the first display when the device is chosen, which is display 0 on a device that has it.
+- The device name is the text of the first `mPrimaryDisplayDevice=` line of the block, from the `=` up to the `(` or the end of the line. An empty text counts as no device.
+- The list has the built-in screen first, then the displays with another device name, then the displays with no device. Each part is sorted by id. The app picks the first display when the device is chosen.
 
 ### 2.7 The web viewer
 
@@ -498,6 +500,7 @@ classDiagram
         codec
         width
         height
+        device
     }
     LiveSource <|-- DeviceChannel
     DeviceLink ..> LiveSource : run
@@ -941,7 +944,7 @@ This section lists how each part is tested.
 
 | Part | How |
 |---|---|
-| `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the text of the display command (a display with its size, a virtual display, the override size and the base size, an `mDisplayId` that differs from the header, a list sorted by id, lines after the last block), session packets and media packets cut at each place, the letterbox at each shape, a clamp from each side, a scale across a rotation |
+| `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the text of the display command (a display with its size, a virtual display, the override size and the base size, an `mDisplayId` that differs from the header, the device name with and without `(`, the order of the list, lines after the last block), session packets and media packets cut at each place, the letterbox at each shape, a clamp from each side, a scale across a rotation |
 | `SyncPush` | Unit tests: the frames of a file of 0 bytes, of 64 KiB, and of 64 KiB + 1, and the answers `OKAY` and `FAIL` |
 | `MirrorService` | Tests with a fake `DeviceLink` that plays a recorded mirror: start, a server error, a refused connect, a device that goes away, a stop during each phase, an old ticket |
 | `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag |

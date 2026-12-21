@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstdint>
 
 #include "Draw.h"
 #include "iv/ui/Icons.h"
@@ -56,6 +57,50 @@ bool button(const DropdownSpec& i_spec, const Look& i_look) {
   return press.clicked;
 }
 
+constexpr float CHIP_HEIGHT = 16.0F;
+constexpr float CHIP_PADDING = 6.0F;
+// A dimmed chip shows this part of its ink.
+constexpr uint32_t DIMMED_NUMERATOR = 3U;
+constexpr uint32_t DIMMED_DENOMINATOR = 4U;
+constexpr uint32_t ALPHA_SHIFT = 24U;
+constexpr uint32_t COLOR_MASK = 0x00FFFFFFU;
+
+FontRef smallFont(const Look& i_look) {
+  return {i_look.fonts.text.font, i_look.fonts.header.size};
+}
+
+// The color with less of its alpha.
+uint32_t dimmed(const uint32_t i_color) {
+  const uint32_t alpha =
+      (i_color >> ALPHA_SHIFT) * DIMMED_NUMERATOR / DIMMED_DENOMINATOR;
+  return (alpha << ALPHA_SHIFT) | (i_color & COLOR_MASK);
+}
+
+// The chip of an option, at the right end of the row. Its width.
+float chip(const DropdownOption& i_option, const Rect& i_row,
+           const Look& i_look) {
+  const FontRef font = smallFont(i_look);
+  const float width = Draw::width(font, i_option.chip) + CHIP_PADDING * 2.0F;
+  const float top =
+      i_row.min.y + (i_row.max.y - i_row.min.y - CHIP_HEIGHT) / 2.0F;
+  const Rect area{ImVec2(i_row.max.x - width, top),
+                  ImVec2(i_row.max.x, top + CHIP_HEIGHT)};
+  uint32_t back = Draw::color(i_look, COLOR_TOKEN_LINE);
+  uint32_t ink = Draw::color(i_look, COLOR_TOKEN_DIM);
+  if (i_option.chipStrong) {
+    back = Draw::color(i_look, COLOR_TOKEN_ACCENT);
+    ink = Draw::color(i_look, COLOR_TOKEN_ON_ACCENT);
+  } else {
+    back = dimmed(back);
+    ink = dimmed(ink);
+  }
+  Draw::fill(area, back, CORNER_RADIUS);
+  Draw::text({ImVec2(area.min.x + CHIP_PADDING, area.min.y),
+              ImVec2(area.max.x - CHIP_PADDING, area.max.y)},
+             {i_option.chip, font, ink});
+  return width;
+}
+
 // One line of the list. Whether it was chosen.
 bool option(const DropdownOption& i_option, const bool i_chosen,
             const DropdownSpec& i_spec, const Look& i_look) {
@@ -70,14 +115,16 @@ bool option(const DropdownOption& i_option, const bool i_chosen,
   const Rect inside{ImVec2(press.area.min.x + SPACING_12, press.area.min.y),
                     ImVec2(press.area.max.x - SPACING_12, press.area.max.y)};
   const FontRef font = i_spec.monospace ? i_look.fonts.log : i_look.fonts.text;
-  Draw::text(inside, {i_option.label, font,
-                      Draw::color(i_look, usable ? COLOR_TOKEN_TEXT
-                                                 : COLOR_TOKEN_FAINT)});
+  Rect room = inside;
+  if (!i_option.chip.empty()) {
+    room.max.x -= chip(i_option, inside, i_look) + SPACING_8;
+  }
+  Draw::text(room, {i_option.label, font,
+                    Draw::color(i_look, usable ? COLOR_TOKEN_TEXT
+                                               : COLOR_TOKEN_FAINT)});
   if (!i_option.note.empty()) {
-    const FontRef small{i_look.fonts.text.font, i_look.fonts.header.size};
-    Draw::text(inside,
-               {i_option.note, small, Draw::color(i_look, COLOR_TOKEN_DIM),
-                TEXT_ALIGN_RIGHT});
+    Draw::text(room, {i_option.note, smallFont(i_look),
+                      Draw::color(i_look, COLOR_TOKEN_DIM), TEXT_ALIGN_RIGHT});
   }
   return usable && press.clicked;
 }

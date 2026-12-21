@@ -79,11 +79,13 @@ TEST_CASE("MirrorUpdate: the displays listed set the display") {
   MirrorState state = chosenState();
   const uint64_t ticket = state.listTicket;
   // The first display of the list is the one picked.
-  state =
-      MirrorUpdate::apply(std::move(state),
-                          FromMirror{DisplaysListed{
-                              ticket, {{3U, 10U, 20U}, {5U, 11U, 21U}}, {}}})
-          .state;
+  state = MirrorUpdate::apply(
+              std::move(state),
+              FromMirror{DisplaysListed{
+                  ticket,
+                  {{3U, 10U, 20U, std::nullopt}, {5U, 11U, 21U, std::nullopt}},
+                  {}}})
+              .state;
   CHECK(state.displays.size() == 2U);
   CHECK(state.displayId == 3U);
   state = MirrorUpdate::apply(std::move(state), DisplayChosen{5U}).state;
@@ -94,9 +96,12 @@ TEST_CASE("MirrorUpdate: a display that is still there stays picked") {
   MirrorState state = chosenState();
   state.displayId = 5U;
   const uint64_t ticket = state.listTicket;
-  state = MirrorUpdate::apply(std::move(state),
-                              FromMirror{DisplaysListed{
-                                  ticket, {{3U, 10U, 20U}, {5U, 1U, 2U}}, {}}})
+  state = MirrorUpdate::apply(
+              std::move(state),
+              FromMirror{DisplaysListed{
+                  ticket,
+                  {{3U, 10U, 20U, std::nullopt}, {5U, 1U, 2U, std::nullopt}},
+                  {}}})
               .state;
   CHECK(state.displayId == 5U);
 }
@@ -105,8 +110,8 @@ TEST_CASE("MirrorUpdate: a list with an old ticket changes nothing") {
   const MirrorState state = chosenState();
   const MirrorState after =
       MirrorUpdate::apply(
-          state,
-          FromMirror{DisplaysListed{state.listTicket + 7U, {{3U, 1U, 2U}}, {}}})
+          state, FromMirror{DisplaysListed{
+                     state.listTicket + 7U, {{3U, 1U, 2U, std::nullopt}}, {}}})
           .state;
   CHECK(after.displays.empty());
 }

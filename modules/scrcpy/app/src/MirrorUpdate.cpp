@@ -235,7 +235,7 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
             return i_display.id == i_state.displayId;
           });
       if (!known && !i_state.displays.empty()) {
-        // Display 0 is the main screen. The list is sorted, so it is first.
+        // The built-in screen is first in the list.
         i_state.displayId = i_state.displays.front().id;
       }
     }

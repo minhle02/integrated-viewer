@@ -25,7 +25,7 @@ This section lists what the user can do.
 - The user picks a device and presses **Start**. The screen of the device appears within 2 seconds.
 - The picture fits the area that the app gives it and keeps its shape. Bars fill the rest.
 - The picture follows the device when it rotates, also while a mirror runs.
-- The user picks a display. The list shows the screens of the device, not virtual displays, as `Display 0 (1920x1200)`: the id that the server takes, and the size. A change of display while a mirror runs stops the mirror and starts a new one.
+- The user picks a display. The list shows the screens of the device, not virtual displays, as `Display 0 (1920x1200)`: the id that the server takes, and the size. A chip at the right of each row has the name of the device. The built-in screen is first and its chip stands out; the other chips are dimmed. A change of display while a mirror runs stops the mirror and starts a new one.
 - **Control** of the device:
   - A click is a tap. A drag is a swipe. A press that the user holds is a long press. The mouse wheel scrolls.
   - The device gets each touch as a finger, not as a mouse. So lists fling, and text is not selected by a drag.
