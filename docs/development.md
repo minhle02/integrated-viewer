@@ -702,6 +702,7 @@ These checks are for the rail, the Logcat page and **New window**. Do them on th
 | 8 | Web page: turn on the pop-up blocker of the browser, then press **New window** | The status line says that a new window could not open | |
 | 9 | Web page: reload a fork tab | It starts as a plain page: the fork is not done again | |
 | 10 | Web page: show the Logcat page while the mirror runs | The picture of the mirror does not show over the Logcat page. It comes back on the Integrated page | |
+| 11 | Web page: stream, then press **Save** on the Logcat page | The browser downloads the log. The status line says it was saved | |
 
 ### VSCode
 

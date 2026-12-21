@@ -19,7 +19,6 @@
 #include <vector>
 
 #include "BundledFonts.h"
-#include "CaptureVolume.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "IntegratedEffects.h"
@@ -30,6 +29,7 @@
 #include "TerminalLink.h"
 #include "WebHost.h"
 #include "WebScreen.h"
+#include "WebVolumes.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/bridge/LocalBridge.h"
@@ -51,6 +51,7 @@
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserDownload.h"
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/BrowserKvBackend.h"
@@ -92,6 +93,13 @@ constexpr uint32_t SETTINGS_WAIT_MS = 600U;
 constexpr const char* VIEWER_WINDOW = "integrated";
 // The key of the fork ticket in the address: integrated.html#fork=<ticket>.
 constexpr const char* FORK_KEY = "fork";
+// The folders of the page's private file system, as the logcat page has them,
+// so that both pages share their captures.
+constexpr const char* CAPTURES_FOLDER = "temp-live-run";
+constexpr const char* SAVES_FOLDER = "temp-save";
+// The files made for downloads cannot be removed as the browser takes them,
+// as it is not known when it is done: they go at a later start.
+constexpr std::chrono::hours SAVES_KEPT{24};
 
 // fputs is used because it cannot throw. The page shows what is printed.
 void report(const char* const i_message) {
@@ -296,7 +304,8 @@ class WebApp {
         // start, as an earlier visit may have left some.
         m_caches("iv_cache"),
         m_pool(workerCount()),
-        m_captures("temp-live-run", "logcat"),
+        m_captures(CAPTURES_FOLDER, "logcat"),
+        m_saves(SAVES_FOLDER, "save"),
         m_streamer(*m_devices, m_captures, m_window->waker()),
         m_picker(m_picked),
         m_pickedFiles(m_picked),
@@ -333,9 +342,10 @@ class WebApp {
     if (m_video == nullptr) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
     }
-    m_volumes.add(
-        apps::CaptureVolume::spec("temp-live-run", logcat::SAVE_KIND_NONE),
-        apps::CaptureVolume::ops(m_captures, m_pool, m_window->poster()));
+    // The captures, saved as a download.
+    web::WebVolumes::addCaptures(m_volumes, m_captures, CAPTURES_FOLDER,
+                                 {m_saves, SAVES_FOLDER, m_download}, m_pool,
+                                 m_window->poster(), m_window->waker());
     m_logcatRuntime.dispatch(logcat::AppStarted{m_volumes.specs()});
     // A fork goes on from the log of the tab that opened it.
     if (m_ticket) {
@@ -356,6 +366,7 @@ class WebApp {
                                 m_logcatRuntime.dispatcher());
     };
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
+    m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));
     m_pool.post(std::make_unique<ClearCachesTask>(m_caches));
     m_widgets.scrcpy = [this] {
       m_scrcpyView.draw(m_scrcpyRuntime.state(), m_look,
@@ -433,6 +444,8 @@ class WebApp {
   platform::OpfsCacheStore m_caches;
   platform::ThreadPool m_pool;
   platform::OpfsTempFileStore m_captures;
+  platform::OpfsTempFileStore m_saves;  // the files that are downloaded
+  platform::BrowserDownload m_download;
   logcat::CaptureService m_streamer;
   platform::PickedFiles m_picked;
   platform::BrowserFilePicker m_picker;

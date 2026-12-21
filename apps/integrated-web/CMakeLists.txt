@@ -2,10 +2,11 @@
 # one Android device that the page's host offers, in one page with one device
 # bar. The log runs in an engine of the page: there is no remote engine. The
 # browser decodes the video. The picture is placed as the scrcpy page places it,
-# and the Logcat page opens the picked files as the logcat page does, so their
-# sources are shared.
+# and the Logcat page opens the picked files and saves the captures as
+# downloads as the logcat page does, so their sources are shared.
 add_executable(iv_integrated_web
-  ../logcat-web/WebHost.cpp ../scrcpy-web/WebScreen.cpp Main.cpp)
+  ../logcat-web/WebHost.cpp ../logcat-web/WebVolumes.cpp
+  ../scrcpy-web/WebScreen.cpp Main.cpp)
 target_include_directories(iv_integrated_web PRIVATE ../logcat-web
   ../scrcpy-web)
 target_link_libraries(iv_integrated_web PRIVATE

@@ -337,7 +337,7 @@ The shell has no runtime of its own. `IntegratedState`, the state of the device 
 
 `AppView::fill` draws the logcat viewer in the current area. `AppView::draw` opens a window over the whole viewport and calls `fill`.
 
-The integrated apps use the hosts of the logcat apps, so that **Open files** works on the Logcat page: `DesktopHost` with the disk volumes on the desktop, and `WebHost` with the files picked in the browser on the web. Each host takes an optional function that opens a window. On the web, the picture of the mirror is a video element over the canvas: the app hides it while the Logcat page is shown.
+The integrated apps use the hosts of the logcat apps, so that **Open files** works on the Logcat page: `DesktopHost` with the disk volumes on the desktop, and `WebHost` with the files picked in the browser on the web. **Save** writes a capture to a file that the user names on the desktop, and gives it as a download on the web, as the logcat apps do. Each host takes an optional function that opens a window. On the web, the picture of the mirror is a video element over the canvas: the app hides it while the Logcat page is shown.
 
 A fork window makes its `IntegratedState` with the Logcat page, and with the serial of the ticket as the chosen device (`ForkStart::shell`). Until the first device list comes, the device bar keeps a chosen device that it does not know yet. After that, the normal rules apply: the joined stream is active, so the bar keeps the device.
 
