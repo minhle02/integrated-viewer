@@ -20,18 +20,17 @@ RemoteStreamer::RemoteStreamer(ports::ByteLink& i_link,
                                std::function<void()> i_wake)
     : m_link(i_link), m_wake(std::move(i_wake)) {}
 
-void RemoteStreamer::start(const std::string& i_serial,
-                           const uint64_t i_ticket) {
+void RemoteStreamer::start(const logcat::StartStream& i_start) {
   {
     const std::scoped_lock lock(m_mutex);
     if (m_closed) {
       return;
     }
     logcat::StreamChanged asked;
-    asked.ticket = i_ticket;
+    asked.ticket = i_start.ticket;
     m_live = asked;
   }
-  send(logcat::StartStream{i_serial, i_ticket});
+  send(i_start);
 }
 
 void RemoteStreamer::stop() { send(logcat::StopStream{}); }

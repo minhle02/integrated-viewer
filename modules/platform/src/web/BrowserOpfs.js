@@ -170,6 +170,34 @@ addToLibrary({
     });
   },
 
+  ivWebOpfsIsWritten__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsIsWritten: (folderText, nameText, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      // 1 if a writer holds it, here or in another tab, 0 if not, and -1 if it
+      // is not there. Only a writer holds a sync access handle on a capture, so
+      // failing to get one means it is written.
+      if (ivOpfsWriters[`${folder}/${name}`]) return 1;
+      let file;
+      try {
+        file = await (await ivOpfsFolder(folder, false)).getFileHandle(name);
+      } catch (why) {
+        if (why.name === 'NotFoundError') return -1;
+        throw why;
+      }
+      let handle;
+      try {
+        handle = await file.createSyncAccessHandle();
+      } catch (why) {
+        if (why.name === 'NoModificationAllowedError') return 1;
+        throw why;
+      }
+      handle.close();
+      return 0;
+    });
+  },
+
   ivWebOpfsRemove__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
   ivWebOpfsRemove: (folderText, nameText, context, value, error) => {
     const folder = UTF8ToString(folderText);

@@ -74,6 +74,13 @@ class Rig {
     });
   }
 
+  void untilJoin(const uint64_t i_ticket, const JoinState i_join) {
+    until([this, i_ticket, i_join] {
+      const auto changes = changesOf(i_ticket);
+      return !changes.empty() && changes.back().join == i_join;
+    });
+  }
+
   void untilContent(const std::string& i_name, const std::string& i_content) {
     until([this, &i_name, &i_content] {
       return m_store.content(i_name) == i_content;
@@ -139,7 +146,7 @@ TEST_CASE("A stream is written in whole lines, and told of") {
   Rig rig;
   const auto device = rig.devices().addLog();
 
-  rig.service().start("abc", 7U);
+  rig.service().start({"abc", 7U, {}});
   rig.untilStatus(7U, STREAM_STATUS_RUNNING);
   Follower follower;
   const ports::FileExtent begun =
@@ -178,7 +185,7 @@ TEST_CASE("A stream says why it ended by itself") {
   Rig rig;
   const auto device = rig.devices().addLog();
 
-  rig.service().start("abc", 1U);
+  rig.service().start({"abc", 1U, {}});
   device->send(lineOf("one"));
   device->end();
   rig.untilStatus(1U, STREAM_STATUS_STOPPED);
@@ -190,7 +197,7 @@ TEST_CASE("A stream says why it ended by itself") {
 TEST_CASE("A log that cannot be opened is reported, and leaves no file") {
   Rig rig;
 
-  rig.service().start("gone", 1U);
+  rig.service().start({"gone", 1U, {}});
   rig.untilStatus(1U, STREAM_STATUS_STOPPED);
 
   REQUIRE(rig.changesOf(1U).size() == 2U);
@@ -209,7 +216,7 @@ TEST_CASE("A stream whose file cannot be made says so, and has none") {
   Rig rig;
   rig.store().breakCreating();
 
-  rig.service().start("abc", 1U);
+  rig.service().start({"abc", 1U, {}});
   rig.untilStatus(1U, STREAM_STATUS_STOPPED);
 
   const auto changes = rig.changesOf(1U);
@@ -224,7 +231,7 @@ TEST_CASE("A stream stops when its file cannot take more") {
   const std::string first = lineOf("one");
   rig.store().limit(first.size());
 
-  rig.service().start("abc", 1U);
+  rig.service().start({"abc", 1U, {}});
   device->send(first);
   rig.untilContent("logcat-1.log", first);
   device->send(lineOf("two"));
@@ -238,14 +245,14 @@ TEST_CASE("Each stream has a file of its own, and ends the one before") {
   Rig rig;
   const auto one = rig.devices().addLog();
   const auto two = rig.devices().addLog();
-  rig.service().start("abc", 1U);
+  rig.service().start({"abc", 1U, {}});
   rig.untilStatus(1U, STREAM_STATUS_RUNNING);
   Follower first;
   REQUIRE(rig.service().follow(captureOf("logcat-1.log"), first));
   one->send(lineOf("one"));
   rig.untilContent("logcat-1.log", lineOf("one"));
 
-  rig.service().start("abc", 2U);
+  rig.service().start({"abc", 2U, {}});
   rig.untilStatus(1U, STREAM_STATUS_STOPPED);
   two->send(lineOf("two"));
   rig.untilContent("logcat-2.log", lineOf("two"));
@@ -262,11 +269,11 @@ TEST_CASE("A log that is slow to open is not waited for") {
   rig.devices().hold();
   const auto device = rig.devices().addLog();
 
-  rig.service().start("abc", 1U);
+  rig.service().start({"abc", 1U, {}});
   rig.devices().waitUntilOpening();
   // Neither call waits for it.
   rig.service().stop();
-  rig.service().start("abc", 2U);
+  rig.service().start({"abc", 2U, {}});
   rig.devices().release();
   rig.untilStatus(1U, STREAM_STATUS_STOPPED);
 
@@ -280,7 +287,7 @@ TEST_CASE("Only the first ask follows a file") {
   Follower follower;
   CHECK_FALSE(rig.service().follow(captureOf("logcat-1.log"), follower));
 
-  rig.service().start("abc", 1U);
+  rig.service().start({"abc", 1U, {}});
   rig.untilStatus(1U, STREAM_STATUS_RUNNING);
   // The same path on another volume is another file.
   CHECK_FALSE(
@@ -297,6 +304,112 @@ TEST_CASE("Only the first ask follows a file") {
 
   CHECK(follower.told().empty());
   CHECK(later.told().empty());
+}
+
+// A stream that joins the capture "source.log".
+StartStream joining(const uint64_t i_ticket) {
+  return {"abc", i_ticket, captureOf("source.log")};
+}
+
+constexpr std::string_view DIVIDER = "--------- beginning of main\n";
+
+TEST_CASE("A join copies the other capture up to the stream's first line") {
+  Rig rig;
+  const auto device = rig.devices().addLog();
+  rig.store().put("source.log",
+                  lineOf("one") + lineOf("two") + lineOf("three"));
+
+  rig.service().start(joining(1U));
+  rig.untilJoin(1U, JOIN_STATE_JOINING);
+  // logcat starts with a divider, then its newest line, which the other
+  // capture has already.
+  device->send(std::string(DIVIDER) + lineOf("three") + lineOf("four"));
+  rig.untilJoin(1U, JOIN_STATE_JOINED);
+  device->send(lineOf("five"));
+
+  const std::string all = lineOf("one") + lineOf("two") + lineOf("three") +
+                          lineOf("four") + lineOf("five");
+  rig.untilContent("logcat-1.log", all);
+  CHECK(rig.changesOf(1U).back().status == STREAM_STATUS_RUNNING);
+}
+
+TEST_CASE("A join waits for the other capture to get the first line") {
+  Rig rig;
+  const auto device = rig.devices().addLog();
+  rig.store().put("source.log", lineOf("one"));
+
+  rig.service().start(joining(1U));
+  device->send(lineOf("two") + lineOf("three"));
+  rig.until([&device] { return device->isRead(); });
+  // The other window writes a little late, and then more.
+  std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  rig.store().add("source.log", lineOf("two") + lineOf("three") + lineOf("x"));
+  rig.untilJoin(1U, JOIN_STATE_JOINED);
+
+  rig.untilContent("logcat-1.log",
+                   lineOf("one") + lineOf("two") + lineOf("three"));
+}
+
+TEST_CASE("A join that finds no first line keeps both, and says so") {
+  Rig rig;
+  const auto device = rig.devices().addLog();
+  rig.store().put("source.log", lineOf("one") + "half a li");
+
+  rig.service().start(joining(1U));
+  device->send(lineOf("two"));
+  rig.untilJoin(1U, JOIN_STATE_GAP);
+
+  // The other capture's whole lines, then the stream.
+  rig.untilContent("logcat-1.log", lineOf("one") + lineOf("two"));
+}
+
+TEST_CASE("A join of a capture that is gone streams on, with a gap") {
+  Rig rig;
+  const auto device = rig.devices().addLog();
+
+  rig.service().start(joining(1U));
+  device->send(lineOf("two"));
+  rig.untilJoin(1U, JOIN_STATE_GAP);
+
+  rig.untilContent("logcat-1.log", lineOf("two"));
+}
+
+TEST_CASE("A join whose stream stops at once still copies the other capture") {
+  Rig rig;
+  const auto device = rig.devices().addLog();
+  rig.store().put("source.log", lineOf("one") + lineOf("two"));
+
+  // Stopped at any time: before the device's log is open, or while the
+  // stream waits for its first line.
+  rig.service().start(joining(1U));
+  rig.service().stop();
+  rig.untilStatus(1U, STREAM_STATUS_STOPPED);
+
+  CHECK(rig.store().content("logcat-1.log") == lineOf("one") + lineOf("two"));
+  CHECK(rig.changesOf(1U).back().join == JOIN_STATE_JOINED);
+  CHECK(rig.errorOf(1U).empty());
+}
+
+TEST_CASE("A join with no device still copies the other capture") {
+  Rig rig;
+  rig.store().put("source.log", lineOf("one"));
+
+  rig.service().start({"gone", 1U, captureOf("source.log")});
+  rig.untilStatus(1U, STREAM_STATUS_STOPPED);
+
+  CHECK(rig.errorOf(1U) == "no such device");
+  CHECK(rig.store().content("logcat-1.log") == lineOf("one"));
+  CHECK(rig.changesOf(1U).back().join == JOIN_STATE_JOINED);
+}
+
+TEST_CASE("A store tells whether its file is still written") {
+  MemoryTempFileStore store;
+  auto file = store.create();
+  REQUIRE(file);
+  CHECK(store.isWritten(captureOf("logcat-1.log")) == true);
+  file->reset();
+  CHECK(store.isWritten(captureOf("logcat-1.log")) == false);
+  CHECK_FALSE(store.isWritten(captureOf("none.log")).has_value());
 }
 
 TEST_CASE("The newest devices are told of, and a wish to try again is passed") {

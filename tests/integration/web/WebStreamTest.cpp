@@ -86,7 +86,9 @@ class Viewer {
     return m_engine->post(std::move(i_request)).has_value();
   }
 
-  void start(const std::string& i_serial) { m_streamer.start(i_serial, 1U); }
+  void start(const std::string& i_serial) {
+    m_streamer.start({i_serial, 1U, {}});
+  }
   void stop() { m_streamer.stop(); }
 
   // Listens until i_done, or gives up.

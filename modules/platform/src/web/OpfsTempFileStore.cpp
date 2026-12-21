@@ -48,6 +48,9 @@ constexpr double CREATE_ANSWER_TAKEN = -1.0;
 // What ivWebOpfsRemove answers besides 0, which is removed.
 constexpr double OPFS_REMOVE_HELD = 1.0;
 constexpr double OPFS_REMOVE_ABSENT = 2.0;
+// What ivWebOpfsIsWritten answers.
+constexpr double OPFS_WRITTEN = 1.0;
+constexpr double OPFS_WRITTEN_NO_FILE = -1.0;
 
 // An open file of the store, which is deleted again if left empty.
 class OpfsTempFile final : public ports::TempFile {
@@ -222,6 +225,30 @@ std::expected<ports::RemoveOutcome, base::Error> OpfsTempFileStore::remove(
   }
   return *answer == OPFS_REMOVE_ABSENT ? ports::REMOVE_OUTCOME_GONE
                                        : ports::REMOVE_OUTCOME_REMOVED;
+}
+
+std::expected<bool, base::Error> OpfsTempFileStore::isWritten(
+    const ports::FileRef& i_file) {
+  const std::filesystem::path& path = i_file.path;
+  const std::string name = path.filename().string();
+  if (path.parent_path() != std::filesystem::path(m_folder) || name.empty()) {
+    return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
+                                       "not a file: " + path.string()});
+  }
+  const auto answer = BrowserCall::make(
+      m_queue, m_thread.native_handle(),
+      [this, &name](const BrowserCall::Answer& i_answer) {
+        ivWebOpfsIsWritten(m_folder.c_str(), name.c_str(), i_answer.context,
+                           i_answer.value, i_answer.error);
+      });
+  if (!answer) {
+    return std::unexpected(answer.error());
+  }
+  if (*answer == OPFS_WRITTEN_NO_FILE) {
+    return std::unexpected(base::Error{base::ERROR_CODE_NOT_FOUND,
+                                       "not a file: " + path.string()});
+  }
+  return *answer == OPFS_WRITTEN;
 }
 
 std::expected<void, base::Error> OpfsTempFileStore::removeOlderThan(

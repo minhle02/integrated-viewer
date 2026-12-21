@@ -44,6 +44,10 @@ class OpfsTempFileStore final : public ports::TempFileStore {
   // holds, are left out. Like all calls it waits for the browser.
   std::expected<std::vector<ports::StoredFile>, base::Error> list() override;
   // A file that another tab holds open cannot be deleted, and is left.
+  // Whether a writer holds the file, in this tab or in another one of the
+  // same origin.
+  std::expected<bool, base::Error> isWritten(
+      const ports::FileRef& i_file) override;
   std::expected<void, base::Error> removeOlderThan(
       const std::chrono::system_clock::time_point i_limit) override;
 

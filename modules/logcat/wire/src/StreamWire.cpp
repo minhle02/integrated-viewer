@@ -29,6 +29,26 @@ Offset<flatbuffers::String> text(Builder& o_builder,
   return o_builder.CreateString(i_text.data(), i_text.size());
 }
 
+// A path of the CAPTURES volume, with '/' also on Windows: a client in
+// WebAssembly splits on nothing else.
+Offset<flatbuffers::String> pathText(Builder& o_builder,
+                                     const std::filesystem::path& i_path) {
+  const std::u8string utf8 = i_path.generic_u8string();
+  return o_builder.CreateString(reinterpret_cast<const char*>(utf8.data()),
+                                utf8.size());
+}
+
+// The path of a file of the CAPTURES volume, or nothing if there is none.
+std::optional<ports::FileRef> captureOf(
+    const flatbuffers::String* const i_path) {
+  if (i_path == nullptr || i_path->size() == 0U) {
+    return std::nullopt;
+  }
+  const std::u8string utf8(reinterpret_cast<const char8_t*>(i_path->data()),
+                           i_path->size());
+  return ports::FileRef{ports::VOLUME_ID_CAPTURES, std::filesystem::path(utf8)};
+}
+
 Offset<fb::StreamError> optionalError(
     Builder& o_builder, const std::optional<base::Error>& i_error) {
   if (!i_error) {
@@ -52,9 +72,11 @@ struct Encoder {
 
   std::vector<std::byte> operator()(const StartStream& i_start) {
     const auto serial = text(builder, i_start.serial);
+    const auto join = i_start.join ? pathText(builder, i_start.join->path)
+                                   : Offset<flatbuffers::String>{};
     return finish(
         builder, fb::Body::StartStream,
-        fb::CreateStartStream(builder, serial, i_start.ticket).Union());
+        fb::CreateStartStream(builder, serial, i_start.ticket, join).Union());
   }
   std::vector<std::byte> operator()(const StopStream&) {
     return finish(builder, fb::Body::StopStream,
@@ -78,17 +100,14 @@ struct Encoder {
                   fb::CreateDevicesChanged(builder, list, error).Union());
   }
   std::vector<std::byte> operator()(const StreamChanged& i_changed) {
-    // With '/' also on Windows: a client in WebAssembly splits on nothing else.
-    const std::u8string utf8 = i_changed.file.path.generic_u8string();
-    const auto path = builder.CreateString(
-        reinterpret_cast<const char*>(utf8.data()), utf8.size());
+    const auto path = pathText(builder, i_changed.file.path);
     const auto error = optionalError(builder, i_changed.error);
-    return finish(
-        builder, fb::Body::StreamChanged,
-        fb::CreateStreamChanged(builder, i_changed.ticket,
-                                static_cast<fb::StreamStatus>(i_changed.status),
-                                error, path)
-            .Union());
+    return finish(builder, fb::Body::StreamChanged,
+                  fb::CreateStreamChanged(
+                      builder, i_changed.ticket,
+                      static_cast<fb::StreamStatus>(i_changed.status), error,
+                      path, static_cast<fb::JoinState>(i_changed.join))
+                      .Union());
   }
 };
 
@@ -150,11 +169,14 @@ std::expected<StreamMessage, base::Error> changedOf(
     return std::unexpected(std::move(error.error()));
   }
   changed.error = std::move(*error);
-  if (const auto* const path = i_body.file_path(); path && path->size() > 0U) {
-    const std::u8string utf8(reinterpret_cast<const char8_t*>(path->data()),
-                             path->size());
-    changed.file = {ports::VOLUME_ID_CAPTURES, std::filesystem::path(utf8)};
+  if (const auto file = captureOf(i_body.file_path())) {
+    changed.file = *file;
   }
+  const auto join = enumOf(i_body.join(), JOIN_STATE_MAX);
+  if (!join) {
+    return std::unexpected(wrong("no such join state"));
+  }
+  changed.join = *join;
   return StreamMessage{StreamEvent{std::move(changed)}};
 }
 
@@ -182,7 +204,8 @@ std::expected<StreamMessage, base::Error> StreamWire::decode(
     case fb::Body::StartStream: {
       const auto* const body = message->body_as_StartStream();
       return StreamMessage{
-          StreamRequest{StartStream{body->serial()->str(), body->ticket()}}};
+          StreamRequest{StartStream{body->serial()->str(), body->ticket(),
+                                    captureOf(body->join_path())}}};
     }
     case fb::Body::StopStream:
       return StreamMessage{StreamRequest{StopStream{}}};

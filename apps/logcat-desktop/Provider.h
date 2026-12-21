@@ -123,7 +123,7 @@ template <>
 class Provider<logcat::CaptureService> {
  public:
   static std::unique_ptr<logcat::CaptureService> create(
-      ports::DeviceService& i_devices, ports::CaptureStore& i_captures,
+      ports::DeviceService& i_devices, ports::TempFileStore& i_captures,
       std::function<void()> i_wake);
 };
 

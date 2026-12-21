@@ -223,6 +223,7 @@ target_include_directories(iv_logcat_engine_tests
 iv_add_test(iv_logcat_capture_tests
   SOURCES
     logcat/capture/CaptureServiceTest.cpp
+    logcat/capture/JoinFinderTest.cpp
   DEPS iv_logcat_capture)
 # For the bytes in memory that the fake devices' files are read as.
 target_include_directories(iv_logcat_capture_tests

@@ -196,6 +196,34 @@ TEST_CASE(
   CHECK(*spelled == ports::REMOVE_OUTCOME_REMOVED);
 }
 
+// Not in the web build: Emscripten's file system has no locks, and the web
+// keeps its captures in OpfsTempFileStore, which has a test of its own.
+#if !defined(__EMSCRIPTEN__)
+TEST_CASE("DiskTempFileStore says whether a file is still written") {
+  const Folder folder;
+  DiskTempFileStore store(folder.path(), "logcat");
+  auto file = store.create();
+  REQUIRE(file.has_value());
+  REQUIRE((*file)->append(bytesOf("line\n")).has_value());
+  const ports::FileRef ref{ports::VOLUME_ID_CAPTURES, (*file)->path()};
+
+  CHECK(store.isWritten(ref) == true);
+  // Another store of the folder, as another window has, sees it too, and the
+  // check does not take the lock away.
+  DiskTempFileStore other(folder.path(), "logcat");
+  CHECK(other.isWritten(ref) == true);
+  CHECK(store.isWritten(ref) == true);
+  // The file can still be read while it is held.
+  CHECK(contentOf(ref.path) == "line\n");
+
+  file->reset();
+  CHECK(other.isWritten(ref) == false);
+  const auto missing =
+      other.isWritten({ports::VOLUME_ID_CAPTURES, folder.path() / "none.log"});
+  REQUIRE_FALSE(missing.has_value());
+}
+#endif
+
 TEST_CASE("DiskTempFileStore deletes only its own files that are old") {
   const Folder folder;
   std::filesystem::create_directories(folder.path() / "logcat-5.log");

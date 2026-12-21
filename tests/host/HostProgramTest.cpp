@@ -482,7 +482,7 @@ TEST_CASE(
   const auto log = rig.devices.addLog();
   Conversation talk(rig.ports());
 
-  talk.send(logcat::StartStream{"abc", 7U});
+  talk.send(logcat::StartStream{"abc", 7U, {}});
   REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
     return isStream(i_event, 7U, logcat::STREAM_STATUS_STARTING);
   }));
@@ -525,7 +525,7 @@ TEST_CASE(
   StreamRig rig;
   const auto log = rig.devices.addLog();
   Conversation talk(rig.ports());
-  talk.send(logcat::StartStream{"abc", 1U});
+  talk.send(logcat::StartStream{"abc", 1U, {}});
   REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
     return isStream(i_event, 1U, logcat::STREAM_STATUS_RUNNING);
   }));
@@ -544,7 +544,7 @@ TEST_CASE("HostProgram: streams that were not asked for are refused in words",
           "[host][program][stream]") {
   Conversation talk;  // no streams
   talk.send(logcat::RetryDevices{});
-  talk.send(logcat::StartStream{"abc", 9U});
+  talk.send(logcat::StartStream{"abc", 9U, {}});
   talk.send(logcat::StopStream{});
   REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
     return isStream(i_event, 9U, logcat::STREAM_STATUS_STOPPED);
@@ -602,7 +602,7 @@ TEST_CASE("HostProgram: the input ending while a stream runs stops it",
   StreamRig rig;
   const auto log = rig.devices.addLog();
   Conversation talk(rig.ports());
-  talk.send(logcat::StartStream{"abc", 1U});
+  talk.send(logcat::StartStream{"abc", 1U, {}});
   REQUIRE(talk.waitForStream([](const logcat::StreamEvent& i_event) {
     return isStream(i_event, 1U, logcat::STREAM_STATUS_RUNNING);
   }));

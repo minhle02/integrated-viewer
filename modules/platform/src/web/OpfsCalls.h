@@ -53,6 +53,11 @@ void ivWebOpfsList(const char* const i_folder, void* const o_list,
 void ivWebOpfsRemove(const char* const i_folder, const char* const i_name,
                      em_proxying_ctx* const i_context, double* const o_value,
                      char* const o_error);
+// Answers 1 if a writer holds the file, in this tab or another, 0 if not, and
+// -1 if it is not there.
+void ivWebOpfsIsWritten(const char* const i_folder, const char* const i_name,
+                        em_proxying_ctx* const i_context, double* const o_value,
+                        char* const o_error);
 // Opens a file to append to it, made if there is none, after cutting it to
 // i_keep bytes if it is longer. Answers its size.
 void ivWebOpfsOpenAppend(const char* const i_folder, const char* const i_name,

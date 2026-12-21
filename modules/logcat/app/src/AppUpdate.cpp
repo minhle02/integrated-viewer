@@ -278,7 +278,7 @@ void onStream(const StreamOut& i_out, AppState& o_state, Cmds& o_cmds) {
                    toLog(RowsFollow{true}, o_state, o_cmds);
                    updateStream(StreamBegan{}, o_state);
                    o_cmds.emplace_back(
-                       StartStream{i_wanted.serial, o_state.stream.ticket});
+                       StartStream{i_wanted.serial, o_state.stream.ticket, {}});
                  },
                  [&o_cmds](const StreamStopWanted&) {
                    o_cmds.emplace_back(StopStream{});

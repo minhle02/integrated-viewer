@@ -54,7 +54,7 @@ struct StreamsApplier {
   logcat::Streamer& streams;
 
   void operator()(const logcat::StartStream& i_start) const {
-    streams.start(i_start.serial, i_start.ticket);
+    streams.start(i_start);
   }
   void operator()(const logcat::StopStream&) const { streams.stop(); }
   void operator()(const logcat::RetryDevices&) const { streams.retry(); }

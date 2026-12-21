@@ -66,7 +66,7 @@ void LogcatEffects::run(const Cmd& i_cmd,
           [this](const StartStream& i_start) {
             assert(m_streamer != nullptr);
             if (m_streamer != nullptr) {
-              m_streamer->start(i_start.serial, i_start.ticket);
+              m_streamer->start(i_start);
             }
           },
           [this](const StopStream&) {

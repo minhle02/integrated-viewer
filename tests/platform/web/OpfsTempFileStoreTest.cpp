@@ -174,6 +174,25 @@ TEST_CASE("OpfsTempFileStore removes a file, but not one that is held open") {
   CHECK(contentOf(store.get(), heldPath) == "line\n");
 }
 
+TEST_CASE("OpfsTempFileStore says whether a file is still written") {
+  Store store;
+  auto file = store.get().create();
+  REQUIRE(file.has_value());
+  REQUIRE((*file)->append(bytesOf("line\n")).has_value());
+  const ports::FileRef ref{ports::VOLUME_ID_CAPTURES, (*file)->path()};
+
+  CHECK(store.get().isWritten(ref) == true);
+  file->reset();
+  // Checked with a handle of its own, as another tab's file is.
+  CHECK(store.get().isWritten(ref) == false);
+  CHECK(store.get().isWritten(ref) == false);  // the check let it go
+  CHECK(contentOf(store.get(), ref.path) == "line\n");
+
+  const auto missing = store.get().isWritten(
+      {ports::VOLUME_ID_CAPTURES, ref.path.parent_path() / "none.log"});
+  REQUIRE_FALSE(missing.has_value());
+}
+
 TEST_CASE("OpfsTempFileStore removes only the files it names, in its folder") {
   Store store;
   CHECK_FALSE(store.get().remove("temp-live-run/notes.txt").has_value());

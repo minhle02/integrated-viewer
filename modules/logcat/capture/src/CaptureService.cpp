@@ -11,7 +11,7 @@
 namespace iv::logcat {
 
 CaptureService::CaptureService(ports::DeviceService& i_devices,
-                               ports::CaptureStore& i_store,
+                               ports::TempFileStore& i_store,
                                std::function<void()> i_wake)
     : m_devices(i_devices), m_store(i_store), m_wake(std::move(i_wake)) {
   m_devices.watch(*this);
@@ -30,9 +30,8 @@ CaptureService::~CaptureService() {
   }
 }
 
-void CaptureService::start(const std::string& i_serial,
-                           const uint64_t i_ticket) {
-  IV_LOG_INFO("starting stream for device {}", i_serial);
+void CaptureService::start(const StartStream& i_start) {
+  IV_LOG_INFO("starting stream for device {}", i_start.serial);
   // Their threads have ended, and are joined without the lock.
   std::vector<Capture> over;
   {
@@ -48,12 +47,14 @@ void CaptureService::start(const std::string& i_serial,
 
     Capture capture;
     capture.number = ++m_number;
-    capture.ticket = i_ticket;
+    capture.ticket = i_start.ticket;
+    capture.join = i_start.join ? JOIN_STATE_JOINING : JOIN_STATE_NONE;
     // What the thread says waits for the lock, so the capture is there by then.
     // The base is private, so it is converted here, not in make_unique.
     IngestListener& listener = *this;
     capture.ingest = std::make_unique<IngestThread>(
-        capture.number, i_serial, m_devices, m_store, listener);
+        capture.number, i_start.serial, i_start.join, m_devices, m_store,
+        listener);
     m_captures.push_back(std::move(capture));
   }
 }
@@ -124,11 +125,24 @@ void CaptureService::made(const uint64_t i_capture,
 void CaptureService::started(const uint64_t i_capture) {
   {
     const std::lock_guard lock(m_mutex);
-    const Capture* const capture = find(i_capture);
+    Capture* const capture = find(i_capture);
     if (capture == nullptr) {
       return;
     }
     report(*capture, STREAM_STATUS_RUNNING);
+  }
+  m_wake();
+}
+
+void CaptureService::joined(const uint64_t i_capture, const JoinState i_state) {
+  {
+    const std::lock_guard lock(m_mutex);
+    Capture* const capture = find(i_capture);
+    if (capture == nullptr) {
+      return;
+    }
+    capture->join = i_state;
+    report(*capture, capture->status);
   }
   m_wake();
 }
@@ -170,11 +184,12 @@ CaptureService::Capture* CaptureService::find(const uint64_t i_capture) {
   return found == m_captures.end() ? nullptr : &*found;
 }
 
-void CaptureService::report(const Capture& i_capture,
-                            const StreamStatus i_status,
+void CaptureService::report(Capture& io_capture, const StreamStatus i_status,
                             std::optional<base::Error> i_error) {
-  m_events.emplace_back(StreamChanged{i_capture.ticket, i_status,
-                                      std::move(i_error), i_capture.file});
+  io_capture.status = i_status;
+  m_events.emplace_back(StreamChanged{io_capture.ticket, i_status,
+                                      std::move(i_error), io_capture.file,
+                                      io_capture.join});
 }
 
 }  // namespace iv::logcat

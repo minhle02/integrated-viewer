@@ -15,6 +15,9 @@ enum DeviceStatus : ubyte { Ready, Offline, Unauthorized, Other }
 // The values of StreamStatus in iv/logcat/api/Streamer.h.
 enum StreamStatus : ubyte { Starting, Running, Stopped }
 
+// The values of JoinState in iv/logcat/api/Streamer.h.
+enum JoinState : ubyte { None, Joining, Joined, Gap }
+
 // The values of ErrorCode in iv/base/Error.h.
 table StreamError {
   code: ubyte;
@@ -31,6 +34,8 @@ table Device {
 table StartStream {
   serial: string (required);
   ticket: ulong;
+  // A file of the CAPTURES volume to join, UTF-8. None if it joins nothing.
+  join_path: string;
 }
 table StopStream {}
 table RetryDevices {}
@@ -48,6 +53,7 @@ table StreamChanged {
   // The file of the CAPTURES volume that it is written to, UTF-8. Empty if none
   // could be made.
   file_path: string;
+  join: JoinState;
 }
 
 union Body {

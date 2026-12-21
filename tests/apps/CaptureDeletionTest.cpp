@@ -28,6 +28,9 @@ class FakeStore final : public ports::TempFileStore {
       const std::chrono::system_clock::time_point) override {
     return {};
   }
+  std::expected<bool, base::Error> isWritten(const ports::FileRef&) override {
+    return false;
+  }
   std::expected<ports::RemoveOutcome, base::Error> remove(
       const std::filesystem::path& i_path) override {
     asked.push_back(i_path);

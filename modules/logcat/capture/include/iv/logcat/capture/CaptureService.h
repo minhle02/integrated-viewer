@@ -12,16 +12,18 @@
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Streamer.h"
 #include "iv/logcat/capture/IngestListener.h"
-#include "iv/ports/CaptureStore.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/GrowingFiles.h"
+#include "iv/ports/TempFileStore.h"
 
 namespace iv::logcat {
 
 class IngestThread;
 
 // Talks to the devices, and writes the log of one into a file of the captures,
-// beside the engine: the app drives it, and an engine follows the file.
+// beside the engine: the app drives it, and an engine follows the file. A
+// stream may join another capture of the store (see StartStream): it reads it
+// through the store.
 //
 // The destructor waits for a log that is still being opened.
 class CaptureService final : public Streamer,
@@ -31,13 +33,13 @@ class CaptureService final : public Streamer,
  public:
   // The devices and the store must outlive this object, and it what follows its
   // files. i_wake is called when events are waiting. It must not throw.
-  CaptureService(ports::DeviceService& i_devices, ports::CaptureStore& i_store,
+  CaptureService(ports::DeviceService& i_devices, ports::TempFileStore& i_store,
                  std::function<void()> i_wake);
   CaptureService(const CaptureService&) = delete;
   CaptureService& operator=(const CaptureService&) = delete;
   ~CaptureService() override;
 
-  void start(const std::string& i_serial, const uint64_t i_ticket) override;
+  void start(const StartStream& i_start) override;
   void stop() override;
   void retry() override;
   std::vector<StreamEvent> drain() override;
@@ -53,7 +55,9 @@ class CaptureService final : public Streamer,
     uint64_t ticket = 0U;
     ports::FileRef file;  // no path until it is made
     ports::FileExtent extent;
-    bool asked = false;  // followed once already
+    JoinState join = JOIN_STATE_NONE;
+    StreamStatus status = STREAM_STATUS_STARTING;  // as last reported
+    bool asked = false;                            // followed once already
     ports::GrowthListener* follower = nullptr;
     std::unique_ptr<IngestThread> ingest;
   };
@@ -63,6 +67,7 @@ class CaptureService final : public Streamer,
   void made(const uint64_t i_capture,
             const std::filesystem::path& i_path) override;
   void started(const uint64_t i_capture) override;
+  void joined(const uint64_t i_capture, const JoinState i_state) override;
   void grew(const uint64_t i_capture,
             const ports::FileExtent& i_extent) override;
   void ended(const uint64_t i_capture, const ports::FileExtent& i_extent,
@@ -71,11 +76,11 @@ class CaptureService final : public Streamer,
   // The capture of that number, or nullptr. The lock is held.
   Capture* find(const uint64_t i_capture);
   // Adds how a capture is doing. The lock is held.
-  void report(const Capture& i_capture, const StreamStatus i_status,
+  void report(Capture& io_capture, const StreamStatus i_status,
               std::optional<base::Error> i_error = std::nullopt);
 
   ports::DeviceService& m_devices;
-  ports::CaptureStore& m_store;
+  ports::TempFileStore& m_store;
   std::function<void()> m_wake;
 
   std::mutex m_mutex;  // of all below

@@ -171,7 +171,7 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   auto engine = bridge::LocalBridge::connect(
       Ports{routed, pool, &streamer}, SETTINGS, [&wake] { wake.release(); });
 
-  streamer.start("abc", 1U);
+  streamer.start({"abc", 1U, {}});
   // Filters start no load: the stream is run 1 throughout, and the log has a
   // new view for each change.
   uint64_t view = 0U;

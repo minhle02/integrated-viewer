@@ -8,7 +8,7 @@ This section gives the main idea of the design.
 
 The integrated app gets a small **shell**: the rail, the device bar and the page shown. The logcat widget and the Logcat page are two views of **one** logcat runtime, so a switch of page is only a change of what the frame draws.
 
-A fork sends no message between windows. The source window starts the fork window with a **fork ticket**: the serial, the name of the source capture and the quick filter, as text. Everything else happens in the fork window:
+A fork sends no message between windows. The source window starts the fork window with a **fork ticket**: the serial, the path of the source capture and the quick filter, as text. Everything else happens in the fork window:
 
 1. It asks the captures store whether the source capture is still written. A lock that the writer holds tells it.
 2. If not, it opens the source capture as a file.
@@ -34,7 +34,7 @@ This subsection lists the principles that the design follows.
 - The source window does nothing for a fork.
 - The capture writer joins the logs. The engine does not know about joins.
 - The join compares bytes. It does not parse log lines.
-- One piece of logcat knowledge only: the divider lines `--------- beginning of`.
+- One piece of logcat knowledge only: the divider lines that start with `--------- `.
 - A lost line is worse than a duplicate line. When unsure, keep both.
 - Every port has a desktop and a web version, and a fake for tests.
 - The logcat module owns what a fork carries. The app owns how a window starts.
@@ -54,7 +54,7 @@ This subsection lists the choices that the design makes, and why.
 | How does the fork window know that the source still streams? | `TempFileStore::isWritten(file)`. The web tries `createSyncAccessHandle` on it: the writer's handle makes that fail. The desktop takes an OS lock on the capture with `flock` (POSIX) or `LockFileEx` (Windows). | Checked in Chrome: a second tab cannot get a sync access handle while another tab writes, but it can read the file with `getFile()`. |
 | Where does the desktop lock go? | On the capture file itself, while its `TempFile` lives. On Windows, on one byte far past the end of the file. | No second file in the captures folder. A lock past the end does not stop readers. |
 | Where does the new stream start? | `logcat -T 1`, as every stream. | A start by time depends on the device's clock and needs log parsing. |
-| How is the join found? | The first line of the new stream that is not a divider. The writer looks for it, from the end of the source capture, as whole bytes at the start of a line. | The source window streams the same device, so its capture has that line, or will soon. |
+| How is the join found? | The first line of the new stream that is not a divider (a line that starts with `--------- `, such as `--------- beginning of main` or `--------- switch to main`). The writer looks for it, from the end of the source capture, as whole bytes at the start of a line. | The source window streams the same device, so its capture has that line, or will soon. |
 | How long does the writer wait for it? | Up to 2 s, looking again every 50 ms. Then it copies all whole lines of the source capture. | The source writes every 100 ms, so 2 s is plenty. A gap is possible only after that, and the status line says so. |
 | What if the device is not ready in the fork window? | It opens the source capture as a file, and the status line says why. | The user still gets the log. |
 | How does the fork window read the source capture? | Through the store of the captures, as a file of `VOLUME_ID_CAPTURES`. | Both windows use one captures folder: the same folder on the desktop, the same origin on the web. |
@@ -151,7 +151,7 @@ sequenceDiagram
   end
   CS->>BS: copy source [0, offset of L) into own capture
   CS->>BS: append L and the lines held since
-  CS-->>BL: StreamChanged{RUNNING}, then Joined{gap = false}
+  CS-->>BL: StreamChanged{RUNNING, JOINING},<br/>then StreamChanged{RUNNING, JOINED}
   D-->>CS: more lines, written as always
 ```
 
@@ -185,7 +185,9 @@ flowchart TB
   H --> I["stream as always"]
 ```
 
-The copy goes in pieces of 1 MB. After each piece, the writer reports that the capture grew, as it does for streamed lines. So the engine shows rows while the copy goes on. A **Stop** during the copy ends it after the current piece.
+The copy goes in pieces of 1 MB. After each piece, the writer reports that the capture grew, as it does for streamed lines. So the engine shows rows while the copy goes on.
+
+The copy is always made whole, also when the user presses **Stop** before or during it, and also when the device cannot be opened. The copy is the log that the user asked for. Only the wait for the device's first line ends early: the copy then has all whole lines of the source capture, and nothing follows it.
 
 The writer looks for L from the end of the source, because the source's newest lines are there. It looks only at what it has not read yet, plus the length of L, at each try. The source may still grow while the writer copies. The copy ends at the offset of L, so later lines of the source are not copied: the new stream has them.
 
@@ -279,7 +281,9 @@ classDiagram
     -join(source, first line)
   }
   class JoinFinder {
-    +find(line, sourceTail, tailOffset) optional~uint64~
+    +isDivider(line)$ bool
+    +firstLine(lines)$ span
+    +lastAt(line, piece, offset)$ optional~uint64~
   }
   class AppViewOffers {
     DeviceControls devices
@@ -306,8 +310,8 @@ classDiagram
 - `AppMsg` gets `NewWindowPressed`, `ForkArrived{ForkTicket ticket, bool streaming}` and `ForkFailed{base::Error error}`. `ForkFailed` comes when the source capture cannot be checked, for example because it is gone. The status line says why, and nothing opens.
 - `Cmd` gets `OpenWindow{std::string ticketText}`. `LogcatEffects` gives it to `Host::openWindow`. If that fails, for example when the browser blocks the pop-up, the status line says so.
 - `StreamState` gets `std::optional<ports::FileRef> join`: set by `ForkArrived` while the stream waits for the device, and sent with `StartStream`. It gets `bool joinGap` too, for the status line.
-- `StartStream` gets `std::optional<ports::FileRef> join`. The wire of the remote streamer gets the same field, as an optional table.
-- `StreamEvent` gets `StreamJoined{ticket, bool gap}`. The status line shows **Joining the log of the other window** from `STARTING` with a join until `StreamJoined`.
+- `StartStream` gets `std::optional<ports::FileRef> join`. The wire of the remote streamer gets the same field, `join_path`, at the end of its table.
+- `StreamChanged` gets `JoinState join`: `NONE`, `JOINING`, `JOINED` or `GAP`. A stream with a join reports `JOINING` from its first change, then one more change when the copy is done. The wire gets the same field, at the end of its table. The status line shows **Joining the log of the other window** while the join is `JOINING`, and the warning while it is `GAP`.
 - `AppViewMemory::offersDevices` becomes `AppViewOffers`, so that `AppView` can show **Start**, **Stop** and pause with no device drop-down (`DEVICE_CONTROLS_NO_CHOOSER`), hide the theme choice, and show **New window**.
 - `LogcatWidgetView` gets the filters chip, **Full view** and **New window**. `LogcatWidgetResult` gets `std::optional<Page> page`, as a plain number that the app turns into `PagePicked`.
 - The integrated apps no longer clear the filter list and no longer set `keepList` to false.
@@ -375,7 +379,7 @@ void ShellView::draw(const ShellState& shell, const IntegratedState& bar, const 
 // percent-encoded values: the same text in a command line and in a URL.
 struct ForkTicket {
   std::string serial;
-  std::string capture;      // a file name of VOLUME_ID_CAPTURES
+  std::string capture;      // the path of a file of VOLUME_ID_CAPTURES, UTF-8
   Predicate quick;          // levels, pid, tid, tag, message and their case
   std::string encode() const;
   static std::optional<ForkTicket> decode(std::string_view text);  // nothing if not version 1
@@ -384,7 +388,7 @@ struct ForkTicket {
 // AppUpdate, for the two new messages.
 [&](const NewWindowPressed&) {
   if (!canFork(s)) return Step{s, {}};  // a capture is shown
-  return Step{s, {OpenWindow{ForkTicket{s.stream.serial, s.stream.file.path.filename(),
+  return Step{s, {OpenWindow{ForkTicket{s.stream.serial, s.stream.file.path,
                                         s.filters.quick}.encode()}}};
 },
 [&](const ForkArrived& f) {
@@ -429,29 +433,31 @@ bool BrowserWindowStarter::open(const std::string& text) {
 ### 4.4 The join
 
 ```cpp
-// In logcat/capture. Pure, for the tests: where L starts in the source, if it
-// is there. i_tail is the end of the source, from i_tailOffset; it starts at a
-// line start or at offset 0.
-std::optional<uint64_t> JoinFinder::find(std::span<const std::byte> i_line,
-                                         std::span<const std::byte> i_tail,
-                                         uint64_t i_tailOffset);
-bool JoinFinder::isDivider(std::span<const std::byte> i_line);  // "--------- beginning of"
+// In logcat/capture. Pure, for the tests.
+class JoinFinder {
+  static bool isDivider(std::span<const std::byte> line);     // "--------- ..."
+  static std::span<const std::byte> firstLine(std::span<const std::byte> lines);
+  // The last offset where `line` starts a line in `piece`, which is the part of
+  // the capture from `offset`.
+  static std::optional<uint64_t> lastAt(std::span<const std::byte> line,
+                                        std::span<const std::byte> piece,
+                                        uint64_t offset);
+};
 
 // In IngestThread, between the start of the stream and follow().
-std::expected<bool, base::Error> IngestThread::join(ports::LiveSource& o_source,
-                                                    const ports::FileRef& i_from) {
-  LineAssembler held;
-  const auto first = readUntilFirstLine(o_source, held);   // skips dividers
-  const auto deadline = now() + JOIN_PATIENCE;             // 2 s
+std::optional<base::Error> IngestThread::join(ports::LiveSource& o_source,
+                                              const ports::FileRef& i_from,
+                                              LineAssembler& o_held) {
+  const auto first = readUntilFirstLine(o_source, o_held);  // skips dividers
+  const auto deadline = now() + JOIN_PATIENCE;              // 2 s
   std::optional<uint64_t> at;
-  while (!(at = lookInSource(i_from, first)) && now() < deadline && !isCancelled()) {
-    readFor(o_source, held, JOIN_RETRY);                    // 50 ms: keeps the device read
+  while (!(at = lookFor(i_from, first, seen)) && !ended && now() < deadline) {
+    ended = readFor(o_source, o_held, JOIN_RETRY);            // 50 ms: keeps the device read
   }
-  const uint64_t end = at ? *at : lastLineEnd(i_from);
-  copy(i_from, 0, end);                                     // 1 MB pieces, grew() after each
-  write(held.lines());
-  m_listener.joined(m_capture, !at.has_value());
-  return true;
+  copy(i_from, at);                                         // up to L, or all whole lines
+  write(o_held.lines() from L);                             // the dividers before L are dropped
+  m_listener.joined(m_capture, at ? JOIN_STATE_JOINED : JOIN_STATE_GAP);
+  return std::nullopt;
 }
 ```
 
@@ -464,7 +470,7 @@ This section lists what the automatic tests check.
 - `ForkTicket`: encode, then decode, gives the same ticket, also with `&`, `=`, `%`, spaces and Korean in the fields. A ticket of another version, or with no serial or no capture, decodes to nothing.
 - `AppUpdate`: **New window** with a running or stopped stream gives `OpenWindow`. With files or no log it gives nothing. `ForkArrived` with `streaming` false opens the capture as a file. With `streaming` true it starts the stream with `join` once the device is ready, and opens the file if the device is not ready.
 - `JoinFinder`: finds L at a line start only, at offset 0 too, and the last of two copies. It does not find L inside another line. It skips dividers.
-- `IngestThread` with a fake device and a growing fake source: the capture is the source up to L, then L and the stream, with no line twice. A source that never gets L gives the whole source, then the stream, and `gap` true. **Stop** during the copy ends it.
+- `IngestThread` with a fake device and a growing fake source: the capture is the source up to L, then L and the stream, with no line twice. A source that never gets L gives the whole source, then the stream, and `JOIN_STATE_GAP`. A **Stop** at once, and a device that cannot be opened, still give the whole source.
 - `isWritten`: true while a `TempFile` of the store is open, false after it closes, an error for a missing file. On the desktop also from a second process. The web is checked by hand.
 - `DesktopWindowStarter`: starts a program with the right words, in a test with a fake program.
 - Each app draws the Logcat page in a hidden window with `--screenshot`.

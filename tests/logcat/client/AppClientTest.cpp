@@ -347,7 +347,8 @@ TEST_CASE("A stream is started, shown, and saved by copying its capture") {
   told(StreamChanged{ticket,
                      STREAM_STATUS_RUNNING,
                      std::nullopt,
-                     {ports::VOLUME_ID_CAPTURES, "/captures/abc.log"}});
+                     {ports::VOLUME_ID_CAPTURES, "/captures/abc.log"},
+                     JOIN_STATE_NONE});
   REQUIRE(rig.port.stream()->active());
   REQUIRE(rig.port.stream()->can_save());
 

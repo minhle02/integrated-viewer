@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/api/Streamer.h"
 #include "iv/ports/GrowingFiles.h"
 
 namespace iv::logcat {
@@ -21,6 +22,10 @@ class IngestListener {
 
   // The log of the device is being read.
   virtual void started(const uint64_t i_capture) = 0;
+
+  // A stream that joins another capture has copied it: JOIN_STATE_JOINED, or
+  // JOIN_STATE_GAP if the stream's first line was not found in it.
+  virtual void joined(const uint64_t i_capture, const JoinState i_state) = 0;
 
   // More has been written. i_extent is how far the file goes now.
   virtual void grew(const uint64_t i_capture,

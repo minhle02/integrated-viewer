@@ -55,7 +55,7 @@ logcat::StreamChanged changed(const uint64_t i_ticket,
 TEST_CASE("RemoteStreamer: a request is sent as a message",
           "[bridge][stream]") {
   Rig rig;
-  rig.streamer.start("emulator-5554", 3U);
+  rig.streamer.start({"emulator-5554", 3U, {}});
   rig.streamer.stop();
   rig.streamer.retry();
   REQUIRE(rig.link.sent.size() == 3U);
@@ -123,7 +123,7 @@ TEST_CASE("RemoteStreamer: what is not news ends the connection once",
 TEST_CASE("RemoteStreamer: a lost connection stops the stream that runs",
           "[bridge][stream]") {
   Rig rig;
-  rig.streamer.start("serial", 5U);
+  rig.streamer.start({"serial", 5U, {}});
   rig.hear(changed(5U, logcat::STREAM_STATUS_RUNNING));
   static_cast<void>(rig.streamer.drain());
   rig.streamer.closed("the program ended");
@@ -141,7 +141,7 @@ TEST_CASE("RemoteStreamer: a lost connection stops the stream that runs",
 TEST_CASE("RemoteStreamer: a lost connection leaves a stream that stopped",
           "[bridge][stream]") {
   Rig rig;
-  rig.streamer.start("serial", 5U);
+  rig.streamer.start({"serial", 5U, {}});
   rig.hear(changed(5U, logcat::STREAM_STATUS_STOPPED));
   static_cast<void>(rig.streamer.drain());
   rig.streamer.closed("gone");
@@ -151,8 +151,8 @@ TEST_CASE("RemoteStreamer: a lost connection leaves a stream that stopped",
 TEST_CASE("RemoteStreamer: news of an older stream does not change the newest",
           "[bridge][stream]") {
   Rig rig;
-  rig.streamer.start("serial", 1U);
-  rig.streamer.start("serial", 2U);
+  rig.streamer.start({"serial", 1U, {}});
+  rig.streamer.start({"serial", 2U, {}});
   rig.hear(changed(1U, logcat::STREAM_STATUS_STOPPED));  // the first ends
   static_cast<void>(rig.streamer.drain());
   rig.streamer.closed("gone");

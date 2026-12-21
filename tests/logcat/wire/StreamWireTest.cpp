@@ -28,10 +28,22 @@ StreamEvent eventBack(const StreamEvent& i_event) {
 
 TEST_CASE("StreamWire: each request goes round", "[wire][stream]") {
   SECTION("start") {
-    const auto got = std::get<StartStream>(
-        requestBack(StartStream{"emulator-5554", 18'446'744'073'709'551'615U}));
+    const auto got = std::get<StartStream>(requestBack(
+        StartStream{"emulator-5554", 18'446'744'073'709'551'615U, {}}));
     CHECK(got.serial == "emulator-5554");
     CHECK(got.ticket == 18'446'744'073'709'551'615U);
+  }
+  SECTION("start, joining a capture") {
+    const auto got = std::get<StartStream>(requestBack(StartStream{
+        "abc", 2U,
+        ports::FileRef{ports::VOLUME_ID_CAPTURES,
+                       std::filesystem::path("/captures/logcat-1.log")}}));
+    REQUIRE(got.join.has_value());
+    CHECK(got.join.value_or(ports::FileRef{}) ==
+          ports::FileRef{ports::VOLUME_ID_CAPTURES,
+                         std::filesystem::path("/captures/logcat-1.log")});
+    CHECK_FALSE(std::get<StartStream>(requestBack(StartStream{"abc", 2U, {}}))
+                    .join.has_value());
   }
   SECTION("stop and retry") {
     CHECK(std::holds_alternative<StopStream>(requestBack(StopStream{})));
@@ -66,6 +78,14 @@ TEST_CASE("StreamWire: a list of devices goes round", "[wire][stream]") {
 }
 
 TEST_CASE("StreamWire: a change of a stream goes round", "[wire][stream]") {
+  SECTION("each state of a join") {
+    for (uint8_t join = 0U; join < JOIN_STATE_MAX; ++join) {
+      StreamChanged changed;
+      changed.ticket = 7U;
+      changed.join = static_cast<JoinState>(join);
+      CHECK(std::get<StreamChanged>(eventBack(changed)).join == changed.join);
+    }
+  }
   SECTION("with its file") {
     StreamChanged changed;
     changed.ticket = 7U;
@@ -104,7 +124,7 @@ TEST_CASE("StreamWire: text is not changed", "[wire][stream]") {
   std::string odd = "로그 \xF0\x9F\x93\xB1 with a \n and a NUL ";
   odd.push_back('\0');
   odd += " in it";
-  const auto got = std::get<StartStream>(requestBack(StartStream{odd, 1U}));
+  const auto got = std::get<StartStream>(requestBack(StartStream{odd, 1U, {}}));
   CHECK(got.serial == odd);
   const std::filesystem::path path(std::u8string(u8"/캡처/한글.log"));
   StreamChanged changed;
@@ -114,7 +134,7 @@ TEST_CASE("StreamWire: text is not changed", "[wire][stream]") {
 
 TEST_CASE("StreamWire: bytes that are not a message are an error",
           "[wire][stream]") {
-  const auto good = StreamWire::encode(StartStream{"serial", 1U});
+  const auto good = StreamWire::encode(StartStream{"serial", 1U, {}});
   CHECK_FALSE(StreamWire::decode({}).has_value());
   const std::vector<std::byte> junk(40U, std::byte{0x41});
   CHECK_FALSE(StreamWire::decode(junk).has_value());
@@ -151,7 +171,7 @@ TEST_CASE("StreamWire: a changed byte never crashes", "[wire][stream]") {
                   {"b", ports::DEVICE_STATUS_OFFLINE}};
   list.error = base::Error{base::ERROR_CODE_IO, "why"};
   for (const auto& bytes :
-       {StreamWire::encode(list), StreamWire::encode(StartStream{"s", 3U}),
+       {StreamWire::encode(list), StreamWire::encode(StartStream{"s", 3U, {}}),
         StreamWire::encode(StreamChanged{})}) {
     for (size_t index = 0U; index < bytes.size(); ++index) {
       for (const auto value : {std::byte{0x00}, std::byte{0xFF}}) {

@@ -63,6 +63,29 @@ class MemoryTempFileStore final : public ports::TempFileStore {
     return {};
   }
 
+  std::expected<bool, base::Error> isWritten(
+      const ports::FileRef& i_file) override {
+    const std::lock_guard lock(m_mutex);
+    const auto found = m_files.find(i_file.path.string());
+    if (found == m_files.end()) {
+      return std::unexpected(
+          base::Error{base::ERROR_CODE_NOT_FOUND, "no such file"});
+    }
+    return found->second.open.load();
+  }
+
+  // A file as another window left it: there, and written no more.
+  void put(const std::string& i_name, const std::string& i_content) {
+    const std::lock_guard lock(m_mutex);
+    m_files[i_name].content = i_content;
+  }
+
+  // Adds to a file as another window's stream would.
+  void add(const std::string& i_name, const std::string& i_bytes) {
+    const std::lock_guard lock(m_mutex);
+    m_files[i_name].content += i_bytes;
+  }
+
   // No new file can be made.
   void breakCreating() {
     const std::lock_guard lock(m_mutex);

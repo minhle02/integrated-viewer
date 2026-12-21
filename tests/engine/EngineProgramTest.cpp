@@ -475,7 +475,7 @@ TEST_CASE(
     "iv_logcat_host: without --streams a request to stream is refused in words",
     "[engine][process][stream]") {
   Program program({});
-  program.send(logcat::StartStream{"abc", 4U});
+  program.send(logcat::StartStream{"abc", 4U, {}});
   REQUIRE(program.waitForStream([](const logcat::StreamEvent& i_event) {
     const auto* const changed = std::get_if<logcat::StreamChanged>(&i_event);
     return changed != nullptr && changed->ticket == 4U &&

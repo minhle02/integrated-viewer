@@ -19,6 +19,10 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 #endif
 
 namespace iv::platform {
@@ -37,7 +41,25 @@ struct FileCloser {
 };
 using FileHandle = std::unique_ptr<std::FILE, FileCloser>;
 
-// An open file of the store, which is deleted again if left empty.
+#if defined(_WIN32)
+// The byte that a writer locks, far past the end of any file, so that the lock
+// stops no reader.
+constexpr DWORD WRITER_BYTE_HIGH = DWORD{1} << 30U;  // offset 2^62
+
+// Locks the writer's byte of an open file. i_wait false: fails at once if
+// another holds it.
+bool lockWriterByte(const HANDLE i_handle, const bool i_wait) {
+  OVERLAPPED where{};
+  where.OffsetHigh = WRITER_BYTE_HIGH;
+  const DWORD flags =
+      LOCKFILE_EXCLUSIVE_LOCK | (i_wait ? 0U : LOCKFILE_FAIL_IMMEDIATELY);
+  return ::LockFileEx(i_handle, flags, 0U, 1U, 0U, &where) != FALSE;
+}
+#endif
+
+// An open file of the store, which is deleted again if left empty. It holds
+// the writer's lock for as long as it is open: flock on macOS and Linux, a
+// lock on one byte far past the end on Windows. Closing the file lets it go.
 class DiskTempFile final : public ports::TempFile {
  public:
   DiskTempFile(std::filesystem::path i_path, FileHandle i_file)
@@ -120,6 +142,10 @@ DiskTempFileStore::create() {
                   std::error_code(static_cast<int>(::GetLastError()),
                                   std::system_category())));
     }
+    if (!lockWriterByte(handle, true)) {
+      IV_LOG_WARNING("cannot lock {}: error {}", base::PathText::utf8(path),
+                     ::GetLastError());
+    }
     const int descriptor =
         ::_open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_BINARY);
     FileHandle file(descriptor != -1 ? ::_fdopen(descriptor, "wb") : nullptr);
@@ -139,6 +165,11 @@ DiskTempFileStore::create() {
       return std::unexpected(
           ioError("cannot make " + base::PathText::utf8(path),
                   std::error_code(errno, std::generic_category())));
+    }
+    // A new file, which no one else can hold yet: this does not wait.
+    if (::flock(::fileno(file.get()), LOCK_EX | LOCK_NB) != 0) {
+      IV_LOG_WARNING("cannot lock {}: {}", base::PathText::utf8(path),
+                     std::error_code(errno, std::generic_category()).message());
     }
 #endif
     IV_LOG_DEBUG("created temp file {}", base::PathText::utf8(path));
@@ -229,6 +260,56 @@ std::expected<ports::RemoveOutcome, base::Error> DiskTempFileStore::remove(
   std::error_code ignored;
   std::filesystem::remove_all(DiskCacheStore::cachesOf(path), ignored);
   return ports::REMOVE_OUTCOME_REMOVED;
+}
+
+std::expected<bool, base::Error> DiskTempFileStore::isWritten(
+    const ports::FileRef& i_file) {
+  const std::filesystem::path& path = i_file.path;
+  const std::string text = base::PathText::utf8(path);
+#if defined(_WIN32)
+  // Shared every way, so that the check itself stops no one.
+  const HANDLE handle =
+      ::CreateFileW(path.c_str(), GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) {
+    return std::unexpected(
+        ioError("cannot open " + text,
+                std::error_code(static_cast<int>(::GetLastError()),
+                                std::system_category())));
+  }
+  const bool free = lockWriterByte(handle, false);
+  const DWORD why = ::GetLastError();
+  ::CloseHandle(handle);  // lets the lock go, if it was had
+  if (free) {
+    return false;
+  }
+  if (why == ERROR_LOCK_VIOLATION || why == ERROR_IO_PENDING) {
+    return true;
+  }
+  return std::unexpected(
+      ioError("cannot check " + text,
+              std::error_code(static_cast<int>(why), std::system_category())));
+#else
+  const int descriptor = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (descriptor < 0) {
+    return std::unexpected(
+        ioError("cannot open " + text,
+                std::error_code(errno, std::generic_category())));
+  }
+  // Its own open file, so a writer in this process holds it against this too.
+  const bool free = ::flock(descriptor, LOCK_EX | LOCK_NB) == 0;
+  const int why = errno;
+  ::close(descriptor);  // lets the lock go, if it was had
+  if (free) {
+    return false;
+  }
+  if (why == EWOULDBLOCK) {
+    return true;
+  }
+  return std::unexpected(ioError(
+      "cannot check " + text, std::error_code(why, std::generic_category())));
+#endif
 }
 
 std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(

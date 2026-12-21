@@ -62,9 +62,9 @@ ports::FileRef captured() {
 std::vector<Cmd> report(AppState& o_state, const uint64_t i_ticket,
                         const StreamStatus i_status,
                         std::optional<base::Error> i_error = std::nullopt) {
-  return press(o_state,
-               StreamReported{StreamChanged{i_ticket, i_status,
-                                            std::move(i_error), captured()}});
+  return press(o_state, StreamReported{StreamChanged{
+                            i_ticket, i_status, std::move(i_error), captured(),
+                            JOIN_STATE_NONE}});
 }
 
 // A stream from device "abc", running. Its capture is the second load: the
@@ -165,7 +165,8 @@ TEST_CASE("A stream whose file cannot be made loads nothing") {
       StreamReported{StreamChanged{1U,
                                    STREAM_STATUS_STOPPED,
                                    base::Error{base::ERROR_CODE_IO, "no space"},
-                                   {}}});
+                                   {},
+                                   JOIN_STATE_NONE}});
 
   CHECK(cmds.empty());
   CHECK(std::holds_alternative<StreamStopped>(state.stream.phase));

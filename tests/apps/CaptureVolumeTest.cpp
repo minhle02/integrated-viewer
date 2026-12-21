@@ -37,6 +37,9 @@ class OneFileStore final : public ports::TempFileStore {
       const std::chrono::system_clock::time_point) override {
     return {};
   }
+  std::expected<bool, base::Error> isWritten(const ports::FileRef&) override {
+    return false;
+  }
 
   bool broken = false;
 };

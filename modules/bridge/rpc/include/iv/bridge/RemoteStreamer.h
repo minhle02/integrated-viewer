@@ -24,7 +24,7 @@ class RemoteStreamer final : public logcat::Streamer {
   // on the thread that handed them in. It must not throw.
   RemoteStreamer(ports::ByteLink& i_link, std::function<void()> i_wake);
 
-  void start(const std::string& i_serial, const uint64_t i_ticket) override;
+  void start(const logcat::StartStream& i_start) override;
   void stop() override;
   void retry() override;
   // Of DeviceList only the newest is kept.

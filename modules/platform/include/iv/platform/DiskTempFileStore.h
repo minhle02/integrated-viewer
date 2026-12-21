@@ -29,6 +29,9 @@ class DiskTempFileStore final : public ports::TempFileStore {
   // nobody sees. Windows refuses, and the file is then in use.
   std::expected<ports::RemoveOutcome, base::Error> remove(
       const std::filesystem::path& i_path) override;
+  // Whether a writer holds the file's lock, in this process or another.
+  std::expected<bool, base::Error> isWritten(
+      const ports::FileRef& i_file) override;
   // Only files with the names this store gives are deleted, with their caches
   // (DiskCacheStore). Anything else in the folder is left alone.
   std::expected<void, base::Error> removeOlderThan(

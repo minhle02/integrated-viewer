@@ -54,6 +54,11 @@ class TempFileStore : public FileSystem, public CaptureStore {
   virtual std::expected<RemoveOutcome, base::Error> remove(
       const std::filesystem::path& i_path) = 0;
 
+  // Whether a file of the store is still being written, by this program or by
+  // another one, such as a second window. A writer holds it from create() until
+  // its TempFile is gone. A file that is not there is an error.
+  virtual std::expected<bool, base::Error> isWritten(const FileRef& i_file) = 0;
+
   // Deletes the store's files last written before i_limit.
   virtual std::expected<void, base::Error> removeOlderThan(
       const std::chrono::system_clock::time_point i_limit) = 0;

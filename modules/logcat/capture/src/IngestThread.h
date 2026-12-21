@@ -13,10 +13,12 @@
 
 #include "iv/base/Error.h"
 #include "iv/logcat/capture/IngestListener.h"
-#include "iv/ports/CaptureStore.h"
+#include "iv/logcat/core/LineAssembler.h"
 #include "iv/ports/DeviceService.h"
+#include "iv/ports/FileRef.h"
 #include "iv/ports/LiveSource.h"
 #include "iv/ports/TempFile.h"
+#include "iv/ports/TempFileStore.h"
 
 namespace iv::logcat {
 
@@ -28,11 +30,18 @@ namespace iv::logcat {
 // Only whole lines are written, but for a last one without its end. What has
 // arrived is written at once, and then at most every 100 ms, or when 1 MB is
 // waiting.
+//
+// A stream that joins another capture, which another window may still write,
+// first holds its lines. It waits up to 2 s for its first line, a divider
+// aside, to show in that capture. It copies the capture up to that line, or
+// all its whole lines if the line never shows. Then it writes what it holds,
+// from that line, and goes on as any stream.
 class IngestThread {
  public:
   // Starts at once. What it is given must outlive this object.
   IngestThread(const uint64_t i_capture, std::string i_serial,
-               ports::DeviceService& i_devices, ports::CaptureStore& i_store,
+               std::optional<ports::FileRef> i_join,
+               ports::DeviceService& i_devices, ports::TempFileStore& i_store,
                IngestListener& i_listener);
   IngestThread(const IngestThread&) = delete;
   IngestThread& operator=(const IngestThread&) = delete;
@@ -48,8 +57,32 @@ class IngestThread {
   // The whole work. Returns why it ended, if it was not asked to.
   std::optional<base::Error> ingest();
 
-  // Writes what the source gives until it ends.
-  std::optional<base::Error> follow(ports::LiveSource& o_source);
+  // Writes the other capture up to the stream's first line, then what is
+  // held from that line on. Leaves in o_held only a line without its end.
+  std::optional<base::Error> join(ports::LiveSource& o_source,
+                                  const ports::FileRef& i_from,
+                                  LineAssembler& o_held);
+
+  // For a stream that joins another capture but never reads the device: the
+  // other capture, copied whole, is all of it.
+  std::optional<base::Error> joinAlone();
+
+  // Where the stream's first line, i_line, starts in the other capture, or
+  // nothing. Looks only at what it has not looked at yet: o_seen is how far
+  // that is.
+  std::optional<uint64_t> lookFor(const ports::FileRef& i_from,
+                                  const std::span<const std::byte> i_line,
+                                  uint64_t& o_seen);
+
+  // Appends the first i_end bytes of the other capture, or all of its whole
+  // lines if i_end is nothing. False if it could not be read, or not all of
+  // it, as when it is gone; an error only if this capture cannot be written.
+  std::expected<bool, base::Error> copy(const ports::FileRef& i_from,
+                                        std::optional<uint64_t> i_end);
+
+  // Writes what the source gives until it ends, after what i_assembler holds.
+  std::optional<base::Error> follow(ports::LiveSource& o_source,
+                                    LineAssembler i_assembler);
 
   // Appends to the file and tells the listener.
   std::expected<void, base::Error> write(
@@ -59,8 +92,9 @@ class IngestThread {
 
   uint64_t m_capture;
   std::string m_serial;
+  std::optional<ports::FileRef> m_join;
   ports::DeviceService& m_devices;
-  ports::CaptureStore& m_store;
+  ports::TempFileStore& m_store;
   IngestListener& m_listener;
   std::unique_ptr<ports::TempFile> m_file;  // let go when the thread ends
   uint64_t m_size = 0U;                     // bytes written
