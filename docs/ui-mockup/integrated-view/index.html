@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the integrated view</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --raised:#2c2c2c;
+           --line:#343434; --strong:#4d4d4d; --hover:#2a2a2a; --text:#dbdbdb;
+           --dim:#a1a1a1; --faint:#696969; --selected:#253645; --focus:#74a4cd;
+           --accent:#d4d4d4; --on-accent:#181818; --red:#f2a39c; --green:#8ecc9a;
+           --m-yellow:#d2b871; --m-blue:#86c1f4; --m-teal:#6acec8; --m-brown:#c2a589; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --raised:#ffffff;
+           --line:#dcdcdc; --strong:#bebebe; --hover:#ededed; --text:#242424;
+           --dim:#5d5d5d; --faint:#929292; --selected:#d0e6f9; --focus:#3c7aab;
+           --accent:#2e2e2e; --on-accent:#fcfcfc; --red:#923a37; --green:#146d34;
+           --m-yellow:#705800; --m-blue:#015f98; --m-teal:#056965; --m-brown:#755331; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.case { font-size:13px; font-weight:600; margin:0 0 8px; color:#dbdbdb; }
+  p.lead, p.case { margin:0 0 12px; color:#a1a1a1; max-width:1280px; }
+  p.lead { margin-bottom:24px; }
+  ul.case { margin:0 0 12px; color:#a1a1a1; max-width:1280px; padding-left:18px; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+
+  .window { position:relative; width:1280px; height:780px; margin-bottom:40px;
+            background:var(--panel); border:1px solid var(--line); border-radius:6px;
+            overflow:hidden; color:var(--text); display:flex; flex-direction:column; }
+
+  /* Bars and controls */
+  .bar { height:36px; flex:none; background:var(--bar); border-bottom:1px solid var(--line);
+         display:flex; align-items:center; gap:6px; padding:0 8px; white-space:nowrap; }
+  .bar.device { height:40px; background:var(--panel); }
+  .bar .title { font-weight:600; color:var(--dim); margin-right:6px; }
+  .sep { width:1px; height:18px; background:var(--line); margin:0 4px; flex:none; }
+  .grow { flex:1; }
+  .combo, .btn { height:24px; display:flex; align-items:center; gap:6px; padding:0 8px;
+                 background:var(--raised); border:1px solid var(--strong); border-radius:3px;
+                 color:var(--text); white-space:nowrap; box-sizing:border-box; flex:none; }
+  .combo { min-width:230px; }
+  .combo.disp { min-width:150px; }
+  .combo .val { flex:1; }
+  .combo .sub, .combo .chev { color:var(--dim); font-size:12px; }
+  .combo.off, .btn.off { color:var(--faint); border-color:var(--line); }
+  .combo.off .sub, .combo.off .chev, .combo.off svg { color:var(--faint); }
+  .combo.wrong { border-color:var(--red); color:var(--red); }
+  .btn.main { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .btn.icon { width:24px; padding:0; justify-content:center; }
+  .btn.on { background:var(--selected); border-color:var(--focus); }
+  .hint { color:var(--faint); font-size:12px; }
+  .field { height:24px; display:flex; align-items:center; gap:4px; padding:0 6px; background:var(--table);
+           border:1px solid var(--strong); border-radius:3px; color:var(--text); box-sizing:border-box;
+           font:12px "JetBrains Mono", Menlo, monospace; min-width:0; }
+  .field .ph { color:var(--faint); font-family:-apple-system, "Segoe UI", sans-serif; flex:1; }
+  .field .v { flex:1; overflow:hidden; }
+  .field .aa { color:var(--faint); font:11px -apple-system, sans-serif; border:1px solid transparent; padding:0 2px; border-radius:2px; }
+  .field.set { border-color:var(--focus); }
+  .lv { height:24px; width:22px; display:flex; align-items:center; justify-content:center; box-sizing:border-box;
+        border:1px solid var(--strong); border-radius:3px; background:var(--raised); font:12px "JetBrains Mono", Menlo, monospace; color:var(--dim); flex:none; }
+  .lv.on { background:var(--selected); border-color:var(--focus); color:var(--text); }
+  .lv.w { box-shadow: inset 0 -2px 0 var(--m-yellow); }
+  .lv.e { box-shadow: inset 0 -2px 0 var(--red); }
+
+  /* The split of the window */
+  .body { flex:1; display:flex; flex-direction:column; min-height:0; }
+  .top-half { height:52%; display:flex; flex-direction:column; min-height:0; }
+  .hsplit { height:5px; flex:none; background:var(--line); cursor:row-resize; position:relative; }
+  .hsplit::after { content:""; position:absolute; left:50%; top:1px; width:28px; height:3px; margin-left:-14px; border-radius:2px; background:var(--strong); }
+  .bottom-half { flex:1; display:flex; min-height:0; }
+  .vsplit { width:5px; flex:none; background:var(--line); cursor:col-resize; position:relative; }
+  .vsplit::after { content:""; position:absolute; top:50%; left:1px; height:28px; width:3px; margin-top:-14px; border-radius:2px; background:var(--strong); }
+  .widget { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .widget.term { width:46%; }
+  .widget.log { flex:1; }
+
+  /* Scrcpy */
+  .mirror { position:relative; flex:1; background:var(--table); overflow:hidden; display:flex; justify-content:center; align-items:stretch; padding:6px 0; }
+  .phone { width:236px; background:#ececec; border-radius:2px; position:relative; overflow:hidden; }
+  .phone .hdr { height:22px; background:#f6f6f6; }
+  .phone .row { height:22px; margin:6px 10px; background:#dcdcdc; border-radius:3px; }
+  .phone .row.s { width:60%; }
+  .phone .row.b { background:#c9d9ee; }
+  .phone .navb { position:absolute; bottom:0; left:0; right:0; height:22px; background:#e1e1e1; }
+  .mirror.stopped .phone { filter:grayscale(1) brightness(.55); }
+  .focusring { outline:2px solid var(--focus); outline-offset:2px; }
+  .plugpanel { position:absolute; left:10px; top:10px; width:250px; background:var(--panel); border:1px solid var(--strong);
+               border-radius:4px; box-shadow:0 6px 18px rgba(0,0,0,.35); }
+  .plugpanel .ph { height:26px; display:flex; align-items:center; gap:6px; padding:0 8px; border-bottom:1px solid var(--line);
+                   font-size:12px; font-weight:600; color:var(--dim); }
+  .plugpanel .pb { padding:10px; display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .plugpanel .k { height:38px; border:1px solid var(--strong); border-radius:4px; background:var(--raised);
+                  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+                  font-size:10px; letter-spacing:.06em; color:var(--dim); }
+  .knob { grid-column: span 4; height:84px; display:flex; align-items:center; justify-content:center; }
+  .knob .ring { width:72px; height:72px; border-radius:50%; border:6px solid var(--raised); box-shadow:0 0 0 1px var(--strong); display:flex; align-items:center; justify-content:center; }
+  .knob .ring div { width:30px; height:30px; border-radius:50%; background:var(--raised); border:1px solid var(--strong); }
+
+  /* Terminal */
+  .screen { position:relative; flex:1; background:var(--table); overflow:hidden; padding:6px 0 0 10px;
+            font:12.5px/17px "JetBrains Mono", Menlo, monospace; white-space:pre; color:var(--text); }
+  .screen.focused { outline:2px solid var(--focus); outline-offset:-2px; }
+  .cur { background:var(--text); color:var(--table); }
+  .cur.blur { background:none; color:inherit; outline:1px solid var(--text); outline-offset:-1px; }
+  .note { color:var(--faint); }
+  .g { color:var(--green); } .bl { color:var(--m-blue); }
+  .quick { flex:none; background:var(--bar); border-top:1px solid var(--line); font-size:12px; }
+  .tabs { height:28px; display:flex; align-items:center; gap:2px; padding:0 6px; }
+  .tab { height:22px; display:flex; align-items:center; gap:6px; padding:0 10px; border-radius:3px 3px 0 0; color:var(--dim); }
+  .tab .sw { width:8px; height:8px; border-radius:2px; }
+  .tab.open { background:var(--raised); color:var(--text); }
+  .qrow { height:30px; display:flex; align-items:center; gap:6px; padding:0 10px; border-top:1px solid var(--line); background:var(--panel); }
+  .qrow .gname { font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; min-width:56px; }
+  .qbtn { height:22px; display:flex; align-items:center; padding:0 8px; border:1px solid var(--strong); border-radius:3px;
+          background:var(--raised); font:12px "JetBrains Mono", Menlo, monospace; }
+  .qbtn.off { color:var(--faint); border-color:var(--line); background:none; }
+
+  /* Logcat */
+  .table { flex:1; background:var(--table); overflow:hidden; position:relative; font:12px/20px "JetBrains Mono", Menlo, monospace; }
+  .thead, .tr { display:grid; grid-template-columns: 112px 40px 46px 46px 18px 128px 1fr; }
+  .thead { height:24px; line-height:24px; background:var(--bar); border-bottom:1px solid var(--line);
+           font:11px/24px -apple-system, "Segoe UI", sans-serif; color:var(--dim); font-weight:600; }
+  .thead > div, .tr > div { padding:0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .thead > div { border-right:1px solid var(--line); }
+  .tr { height:20px; }
+  .tr .n { color:var(--faint); text-align:right; }
+  .tr .p { color:var(--dim); text-align:right; }
+  .tr.w .l { color:var(--m-yellow); } .tr.e .l { color:var(--red); }
+  .tr.sel { background:var(--selected); }
+  .hl { background:rgba(134,193,244,.22); border-radius:2px; }
+  .light .hl { background:rgba(1,95,152,.14); }
+  .empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           gap:8px; color:var(--dim); font:13px/1.45 -apple-system, "Segoe UI", sans-serif; white-space:normal; text-align:center; }
+  .empty svg.lucide { width:28px; height:28px; color:var(--faint); stroke-width:1.5; }
+  .empty .t { color:var(--text); font-size:14px; }
+  .empty .err { color:var(--red); }
+  .status { height:24px; flex:none; background:var(--bar); border-top:1px solid var(--line); display:flex; align-items:center;
+            gap:16px; padding:0 10px; color:var(--dim); font-size:12px; white-space:nowrap; }
+  .status .dot { width:7px; height:7px; border-radius:50%; background:var(--green); display:inline-block; margin-right:6px; }
+  .status .dot.off { background:var(--faint); }
+  .status .dot.bad { background:var(--red); }
+
+  .menu { position:absolute; background:var(--raised); border:1px solid var(--strong); border-radius:4px; padding:4px 0;
+          min-width:200px; z-index:2; box-shadow:0 6px 18px rgba(0,0,0,.35); font:13px -apple-system, "Segoe UI", sans-serif; }
+  .menu .item { display:flex; align-items:center; gap:8px; padding:4px 10px; }
+  .menu .item .key { margin-left:auto; color:var(--dim); font-size:12px; }
+  .menu .item.hover { background:var(--hover); }
+  .shade { position:absolute; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:4; }
+  .light .shade { background:rgba(0,0,0,.2); }
+  .dialog { width:440px; background:var(--panel); border:1px solid var(--strong); border-radius:4px; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .dhead { height:36px; display:flex; align-items:center; padding:0 12px; border-bottom:1px solid var(--line); font-weight:600; }
+  .dbody { padding:14px 12px; color:var(--text); }
+  .dbody .sub { color:var(--dim); margin-top:6px; font-size:12px; }
+  .dfoot { display:flex; justify-content:flex-end; gap:8px; padding:0 12px 12px; }
+  .tip { position:absolute; background:var(--raised); border:1px solid var(--strong); border-radius:3px; padding:4px 8px;
+         font-size:12px; color:var(--text); z-index:3; box-shadow:0 6px 18px rgba(0,0,0,.35); white-space:nowrap; }
+</style>
+</head>
+<body>
+<h1>Mockup: the integrated view</h1>
+<p class="lead">One window with three widgets: the scrcpy picture at the top, the terminal at the bottom left, and a small logcat view at the bottom right. One device bar at the top picks the device for all three. Each widget starts and stops by itself. The splitters (the grey bars with a grip) change the sizes. The theme follows the system.</p>
+
+<div id="cases"></div>
+
+<script>
+const ROWS = [
+  ['11-29 09:21:04.112', 2908, 1320, 1320, 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.mediatek.hardware.lbs.ILbs/default'],
+  ['11-29 09:21:04.130', 2909, 448, 13207, 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.mtk"'],
+  ['11-29 09:21:04.144', 2912, 12850, 12877, 'W', 'System', 'A resource failed to call AbstractCursor.close.'],
+  ['11-29 09:21:04.161', 2915, 1317, 1317, 'D', 'EMDLOGGER1', 'ccb_init_cond: wait required modem status time out'],
+  ['11-29 09:21:04.170', 2916, 1587, 3010, 'I', 'NSLocationMonitor', 'getGPSUsingApps() called'],
+  ['11-29 09:21:04.171', 2917, 2985, 10478, 'I', 'NSLocationManager', 'getGPSUsingApps, No change'],
+  ['11-29 09:21:04.190', 2918, 1587, 3010, 'D', 'FreecessHandler', 'skipping freeze org.readera(10268) result : 2'],
+  ['11-29 09:21:04.204', 2919, 1320, 1320, 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.mediatek.hardware.lbs.ILbs/default'],
+  ['11-29 09:21:04.225', 2921, 544, 544, 'D', 'io_stats', '!@ 8,32 r 3970869 105707768 w 1606370 22673688 d 276897'],
+  ['11-29 09:21:04.240', 2922, 448, 13208, 'E', 'libc', 'Access denied finding property "ro.vendor.mtk_gps_support"'],
+  ['11-29 09:21:04.251', 2924, 1587, 3192, 'D', 'SemWifiUsabilityStats', 'onWifiUsabilityStats - seqNum 7933, isSameBssidAndFreq true'],
+  ['11-29 09:21:04.262', 2925, 1587, 3010, 'I', 'NSLocationMonitor', 'getGPSUsingApps() called'],
+  ['11-29 09:21:04.270', 2926, 1320, 1320, 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.mediatek.hardware.lbs.ILbs/default'],
+  ['11-29 09:21:04.288', 2927, 448, 13207, 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.mtk"'],
+];
+
+function deviceBar(o) {
+  if (o.unreachable) {
+    return `<div class="bar device"><span class="title">Device</span>
+      <div class="combo wrong"><i data-lucide="circle-alert"></i><span class="val">adb is not reachable</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="btn"><i data-lucide="rotate-cw"></i>Retry</div>
+      <span class="hint">Cannot connect to the ADB server on port 5037.</span></div>`;
+  }
+  const dev = o.device
+    ? `<span class="val">SM-X133</span><span class="sub">R8YL70ED51F</span>`
+    : `<span class="val">Choose a device</span>`;
+  const list = o.list ? `<div class="menu" style="left:62px;top:36px;min-width:260px">
+      <div class="item"><i data-lucide="check"></i>SM-X133<span class="key">R8YL70ED51F</span></div>
+      <div class="item hover"><span style="width:14px"></span>sdk_gcar_x86_64<span class="key">emulator-5554</span></div>
+      <div class="item" style="color:var(--faint)"><span style="width:14px"></span>offline<span class="key">192.168.0.12:5555</span></div></div>` : '';
+  return `<div class="bar device"><span class="title">Device</span>
+    <div class="combo"><i data-lucide="smartphone"></i>${dev}<i class="chev" data-lucide="chevron-down"></i></div>${list}</div>`;
+}
+
+function confirmDialog(o) {
+  if (!o.confirm) return '';
+  return `<div class="shade"><div class="dialog"><div class="dhead">Change the device?</div>
+    <div class="dbody">Changing device will stop the scrcpy, shell, and logcat. Are you sure?
+      <div class="sub">From SM-X133 (R8YL70ED51F) to sdk_gcar_x86_64 (emulator-5554). Only what runs stops: here, the mirror, the shell and the log.</div></div>
+    <div class="dfoot"><div class="btn">No</div><div class="btn main">Yes</div></div></div></div>`;
+}
+
+function scrcpy(o) {
+  const run = o.mirror === 'running';
+  const action = run ? `<div class="btn"><i data-lucide="square"></i>Stop</div>`
+    : `<div class="btn${o.device ? ' main' : ' off'}"><i data-lucide="play"></i>Start</div>`;
+  const off = run ? '' : ' off';
+  const bar = `<div class="bar"><span class="title">Scrcpy</span>
+    <div class="combo disp${o.device && !run ? '' : ' off'}"><i data-lucide="monitor"></i><span class="val">HWC display 0</span><i class="chev" data-lucide="chevron-down"></i></div>
+    ${action}<div class="grow"></div>
+    <div class="btn icon${off}" title="Back"><i data-lucide="chevron-left"></i></div>
+    <div class="btn icon${off}" title="Home"><i data-lucide="circle"></i></div>
+    <div class="btn icon${off}" title="Recent apps"><i data-lucide="rectangle-vertical"></i></div>
+    <div class="sep"></div>
+    <div class="btn icon on" title="Keyboard input to the device: on"><i data-lucide="keyboard"></i></div>
+    <div class="btn icon${o.panel ? ' on' : ''}" title="Plugins"><i data-lucide="panel-left"></i></div></div>`;
+  let area;
+  if (run) {
+    const rows = ['b','','s','','','s','','b','','s',''].map(c => `<div class="row ${c}"></div>`).join('');
+    const panel = o.panel ? `<div class="plugpanel"><div class="ph"><i data-lucide="grip-vertical"></i>AAOS controls</div><div class="pb">
+        <div class="knob"><div class="ring"><div></div></div></div>
+        <div class="k"><i data-lucide="phone"></i>CALL</div><div class="k"><i data-lucide="circle-check"></i>OK</div>
+        <div class="k"><i data-lucide="rewind"></i>SEEK</div><div class="k"><i data-lucide="fast-forward"></i>TRACK</div>
+        <div class="k"><i data-lucide="volume-2"></i>VOL+</div><div class="k"><i data-lucide="volume-1"></i>VOL-</div>
+        <div class="k"><i data-lucide="mic"></i>VR</div><div class="k"><i data-lucide="settings"></i>CUSTOM</div></div></div>` : '';
+    area = `<div class="mirror"><div class="phone${o.mirrorFocus ? ' focusring' : ''}"><div class="hdr"></div>${rows}<div class="navb"></div></div>${panel}</div>`;
+  } else {
+    const note = o.device ? 'Press Start to show the screen of SM-X133.' : 'Choose a device in the bar above.';
+    area = `<div class="mirror"><div class="empty"><i data-lucide="monitor-smartphone"></i><div class="t">Not mirroring</div><div>${note}</div></div></div>`;
+  }
+  return `<div class="widget top-half">${bar}${area}</div>`;
+}
+
+function terminal(o) {
+  const run = o.shell === 'running';
+  const action = run ? `<div class="btn"><i data-lucide="square"></i>Stop</div>`
+    : `<div class="btn${o.device ? ' main' : ' off'}"><i data-lucide="play"></i>Start</div>`;
+  const rootOff = o.device ? '' : ' off';
+  const bar = `<div class="bar"><span class="title">Terminal</span>${action}<div class="sep"></div>
+    <div class="btn${rootOff}"><i data-lucide="shield"></i>Root</div><div class="btn${rootOff}"><i data-lucide="shield-off"></i>Unroot</div>
+    <div class="grow"></div>${run ? '<span class="hint">as shell</span>' : ''}</div>`;
+  let screen;
+  if (run) {
+    screen = `<div class="screen${o.termFocus ? ' focused' : ''}"><span class="g">gta11wifi</span>:<span class="bl">/</span> $ getprop ro.product.model
+SM-X133
+<span class="g">gta11wifi</span>:<span class="bl">/</span> $ dumpsys battery | grep level
+  level: 87
+<span class="g">gta11wifi</span>:<span class="bl">/</span> $ <span class="cur${o.termFocus ? '' : ' blur'}"> </span></div>`;
+  } else {
+    const note = o.device ? 'Press Start to open the shell of SM-X133.' : 'Choose a device in the bar above.';
+    screen = `<div class="screen"><div class="empty"><i data-lucide="square-terminal"></i><div class="t">No shell</div><div>${note}</div></div></div>`;
+  }
+  const qoff = run ? '' : ' off';
+  const quick = `<div class="quick"><div class="tabs"><div class="btn icon" style="background:none;border-color:transparent"><i data-lucide="pencil"></i></div>
+      <div class="tab open"><span class="sw" style="background:var(--m-teal)"></span>Device</div>
+      <div class="tab"><span class="sw" style="background:var(--m-brown)"></span>Car</div></div>
+    <div class="qrow"><span class="gname" style="color:var(--m-teal)">Device</span>
+      <div class="qbtn${qoff}">model</div><div class="qbtn${qoff}">battery</div><div class="qbtn${qoff}">top -n 1</div><div class="qbtn${qoff}">reboot</div></div></div>`;
+  return `<div class="widget term">${bar}${screen}${quick}</div>`;
+}
+
+function logcat(o) {
+  const run = o.log === 'running';
+  const action = run ? `<div class="btn"><i data-lucide="square"></i>Stop</div>`
+    : `<div class="btn${o.device ? ' main' : ' off'}"><i data-lucide="play"></i>Start</div>`;
+  const f = (ph, v, w) => v
+    ? `<div class="field set" style="width:${w}px"><span class="v">${v}</span><span class="aa">Aa</span></div>`
+    : `<div class="field" style="width:${w}px"><span class="ph">${ph}</span><span class="aa">Aa</span></div>`;
+  const q = o.quick || {};
+  const lv = ['V','D','I','W','E','F'].map(l => {
+    const on = (q.levels || '').includes(l) ? ' on' : '';
+    const mark = l === 'W' ? ' w' : (l === 'E' || l === 'F') ? ' e' : '';
+    return `<div class="lv${on}${mark}">${l}</div>`;
+  }).join('');
+  const bar = `<div class="bar"><span class="title">Logcat</span>${action}<div class="sep"></div>
+    ${f('PID', q.pid, 58)}${f('TID', q.tid, 58)}${f('Tag', q.tag, 110)}<div class="grow" style="display:flex;min-width:0">${f('Message', q.msg, 0).replace('style="width:0px"', 'style="flex:1"')}</div>
+    <div style="display:flex;gap:2px">${lv}</div></div>`;
+  let body;
+  const head = `<div class="thead"><div>Time</div><div>Line</div><div>PID</div><div>TID</div><div>L</div><div>Tag</div><div>Message</div></div>`;
+  if (o.log === 'idle') {
+    const note = o.device ? 'Press Start to stream the log of SM-X133.' : 'Choose a device in the bar above.';
+    body = `<div class="table">${head}<div class="empty" style="top:24px"><i data-lucide="scroll-text"></i><div class="t">No log</div><div>${note}</div></div></div>`;
+  } else {
+    let rows = ROWS;
+    if (q.tag) rows = rows.filter(r => r[5].toLowerCase().includes(q.tag.toLowerCase()));
+    if (q.levels) rows = rows.filter(r => q.levels.includes(r[4]));
+    const tr = rows.map((r, i) => {
+      const cls = r[4] === 'W' ? ' w' : r[4] === 'E' ? ' e' : '';
+      const sel = o.selected && o.selected.includes(i) ? ' sel' : '';
+      const tag = q.tag ? r[5].replace(new RegExp(q.tag, 'i'), m => `<span class="hl">${m}</span>`) : r[5];
+      return `<div class="tr${cls}${sel}"><div>${r[0]}</div><div class="n">${r[1]}</div><div class="p">${r[2]}</div><div class="p">${r[3]}</div><div class="l">${r[4]}</div><div>${tag}</div><div>${r[6]}</div></div>`;
+    }).join('');
+    const menu = o.menu ? `<div class="menu" style="left:300px;top:${24 + 20 * (o.selected[o.selected.length - 1] + 1)}px">
+        <div class="item hover"><i data-lucide="copy"></i>Copy ${o.selected.length} lines<span class="key">⌘C</span></div></div>` : '';
+    body = `<div class="table">${head}${tr}${menu}</div>`;
+  }
+  let status;
+  if (o.log === 'running') {
+    const shown = o.quick ? '412 shown' : '2,924 shown';
+    status = `<span><span class="dot"></span>Streaming from R8YL70ED51F</span><span>2,924 lines</span><span>${shown}</span>${o.copied ? '<span>Copied 3 lines</span>' : ''}`;
+  } else if (o.log === 'stopped') {
+    status = `<span><span class="dot off"></span>Stopped</span><span>2,924 lines</span>`;
+  } else if (o.unreachable) {
+    status = `<span><span class="dot bad"></span>Cannot reach the devices</span>`;
+  } else {
+    status = `<span>${o.device ? '1 device ready' : 'No device chosen'}</span>`;
+  }
+  return `<div class="widget log">${bar}${body}<div class="status">${status}</div></div>`;
+}
+
+function windowOf(o) {
+  return `<div class="window ${o.theme || 'dark'}">${deviceBar(o)}<div class="body">${scrcpy(o)}<div class="hsplit"></div>
+    <div class="bottom-half">${terminal(o)}<div class="vsplit"></div>${logcat(o)}</div></div>${confirmDialog(o)}</div>`;
+}
+
+const CASES = [
+  { title: '1. At the start: no device is chosen',
+    text: ['The device bar is empty. Each widget says what to do. No Start button works until a device is chosen.',
+           'This is the case with no device, or with two or more ready devices. With exactly one ready device, the bar chooses it at once (case 2), as the logcat viewer does for its stream.'],
+    o: { mirror: 'idle', shell: 'idle', log: 'idle' } },
+  { title: '2. A device is chosen, nothing runs yet',
+    text: ['The device bar gives the same device to the three widgets. Each widget has its own Start.',
+           'The display drop-down of scrcpy is in the scrcpy toolbar, because it belongs to the mirror only.'],
+    o: { device: true, mirror: 'idle', shell: 'idle', log: 'idle' } },
+  { title: '3. All three run',
+    text: ['The device drop-down stays open to use while widgets run (see case 4). The terminal has the focus (blue outline).',
+           'The logcat toolbar: Start or Stop at the left, then the quick filter (PID, TID, Tag, Message, each with its case button), then the level buttons. There is no search, no filter list, no file buttons, no save and no detail panel.',
+           'Only logcat has a status line. Scrcpy and the terminal show their errors in their own area, as they do today: the banner over the picture, and the note in the screen.'],
+    o: { device: true, mirror: 'running', panel: true, shell: 'running', termFocus: true, log: 'running',
+         quick: { tag: 'libc' } } },
+  { title: '4. A new device while widgets run',
+    text: ['The user picks another device from the bar while the mirror, the shell or the log runs. A dialog asks first.',
+           'Yes stops each widget that runs, then gives the new device to all three. No, Escape or a click on the shade keeps the old device, and nothing stops.',
+           'Nothing starts again by itself on the new device. The user presses Start in each widget.',
+           'When nothing runs, a new device needs no question.'],
+    o: { device: true, list: true, confirm: true, mirror: 'running', panel: false, shell: 'running', log: 'running' } },
+  { title: '5. Copy lines out of the log',
+    text: ['The user selects rows, with a click and Shift+click, then right-clicks. The menu has one item: Copy. The status line says what was copied.',
+           'Bookmarks and the detail panel are not in this widget. To read a long line, the user copies it and reads it outside.'],
+    o: { device: true, mirror: 'running', panel: false, mirrorFocus: false, shell: 'running', log: 'running',
+         quick: { levels: 'WE' }, selected: [3, 4, 5], menu: true, copied: false } },
+  { title: '6. adb is not reachable',
+    text: ['The device bar says so and offers Retry. One Retry is for all three widgets, because they share one ADB connection.'],
+    o: { unreachable: true, mirror: 'idle', shell: 'idle', log: 'idle' } },
+  { title: '7. The light theme, with the log stopped',
+    text: ['The theme follows the system, as in the scrcpy and terminal apps. The log stays after Stop, and the user can still filter and copy it.'],
+    o: { theme: 'light', device: true, mirror: 'running', panel: true, shell: 'running', log: 'stopped',
+         quick: { tag: 'libc' }, copied: true } },
+];
+
+document.getElementById('cases').innerHTML = CASES.map(c =>
+  `<h2 class="case">${c.title}</h2><ul class="case">${c.text.map(t => `<li>${t}</li>`).join('')}</ul>${windowOf(c.o)}`).join('');
+lucide.createIcons();
+</script>
+</body>
+</html>

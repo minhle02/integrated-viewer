@@ -1,0 +1,105 @@
+# Integrated view: intent
+
+This file says what the integrated view does for the user.
+
+The integrated view is one window that shows three features of one device at the same time: the screen of the device (scrcpy), its shell (the terminal), and its log (logcat). One device bar at the top picks the device for all three. Each part starts and stops by itself.
+
+It replaces the main screen of the reference web app ([picture](../../references/Web-App-Integrated-Viewer.png)). The logcat part is small on purpose. It is for a quick look at the log while the user works on the device, not for the study of a log. The logcat viewer stays the app for that.
+
+The [mockup](../../ui-mockup/integrated-view/index.html) shows each state.
+
+These words have one meaning in the integrated view documents:
+
+| Term | Meaning |
+|---|---|
+| widget | One of the three parts of the window: the scrcpy widget, the terminal widget or the logcat widget. |
+| device bar | The bar across the top of the window. It holds the device drop-down. |
+| chosen device | The device that the device bar shows. All three widgets use it. |
+| active | A widget is active from **Start** until it has stopped: the mirror runs or starts, the shell runs or starts, or the log streams or starts. |
+| standalone app | The scrcpy viewer, the terminal or the logcat viewer as its own app. |
+
+## 1. What the user gets
+
+This section lists what the user can do.
+
+### 1.1 The window
+
+- The device bar is at the top. Below it, the scrcpy widget takes the upper half. The terminal widget takes the lower left, and the logcat widget the lower right.
+- Two splitters change the sizes: one between the upper half and the lower half, one between the terminal and the logcat widget. Each widget has a smallest size. The sizes do not stay after the user closes the app.
+- The theme follows the system, in all three widgets.
+- The keys go to the widget that has the focus. A click in a widget gives it the focus.
+- The window has no side bar and no way to go to another app. This can come later.
+
+### 1.2 The device bar
+
+- The device bar has one drop-down. It lists the devices of the ADB server, as each standalone app does. A device that is not ready is grey, with the reason.
+- When exactly one device is ready and none is chosen, the device bar chooses it, for all three widgets. This is what the logcat viewer does for its stream. With two or more ready devices, the user chooses. Until a device is chosen, each widget says "Choose a device in the bar above", and no **Start** works.
+- When no widget is active, a new device takes effect at once in all three widgets.
+- When a widget is active and the user picks another device, a dialog asks: "Changing device will stop the scrcpy, shell, and logcat. Are you sure?"
+  - **Yes** stops each active widget. Then all three widgets get the new device. Nothing starts again by itself: the user presses **Start** in each widget.
+  - **No**, Escape, or a click outside the dialog keeps the old device. Nothing stops.
+  - If the new device goes away while the dialog is open, the dialog closes and nothing changes.
+- If the chosen device goes away while no widget is active, the device bar is empty again, unless exactly one other device is ready: the bar then chooses that one.
+- A second device that comes does not change the chosen device.
+- If the app cannot reach the ADB server, the device bar says "adb is not reachable", gives the reason, and offers **Retry**. One **Retry** is for all three widgets.
+
+### 1.3 The scrcpy widget
+
+- It is the scrcpy viewer without its device drop-down and without its status line. Everything else is the same: the display drop-down, **Start** and **Stop**, Back, Home and Recent apps, the keyboard button, the plugin panel, touch, the wheel and the keys. See the [scrcpy intent](../scrcpy/INTENT.md) and the [plugins intent](../plugins/INTENT.md).
+- The plugin panel stays inside the area of the scrcpy widget.
+- A mirror that stops with an error shows the error in the banner over the picture, as today.
+
+### 1.4 The terminal widget
+
+- It is the terminal without its device drop-down and without its status line. Everything else is the same: **Start** and **Stop**, **Root** and **Unroot**, the screen, the scrollback, copy and paste, and the quick commands with their dialog. See the [terminal intent](../terminal/INTENT.md).
+- The toolbar shows the user of the shell that runs, `as root` or `as shell`. The status line showed it before.
+- When the shell ends, the screen shows why, as today.
+- **Root** and **Unroot** restart the ADB daemon of the device. A mirror and a log stream of that device stop then, with an error. The terminal starts its shell again by itself, as today. The other two do not: the user presses **Start** again.
+
+### 1.5 The logcat widget
+
+- The toolbar has one row. At the left, **Start** or **Stop** (or **Retry** when adb is not reachable). At the right, the quick filter: the PID, TID, Tag and Message fields, each with its button for matching case, then the level buttons V, D, I, W, E and F.
+- The quick filter works as in the logcat viewer: it applies when the user stops typing, each field has its drop-down of recent values, and the matches show highlighted in the rows. See the [logcat settings intent](../logcat-settings/INTENT.md).
+- **Start** streams the log of the chosen device. The log starts only when the user presses **Start**. **Stop** ends the stream. The log stays after **Stop**, and the user can still filter it and copy from it. The next **Start** begins a new log.
+- The table has the same columns as the logcat viewer. It follows the newest line. It stops following when the user scrolls up or clicks a line, and follows again when the user scrolls to the end.
+- **Copy.** The user selects rows with a click, Shift+click and the keys. A right-click opens a menu with one item, **Copy**. Cmd+C (macOS) or Ctrl+C copies too. The status line says how many lines were copied. To read a long line in full, the user copies it and reads it in another program.
+- The status line is the only one of the window. It shows the state of the stream, the number of lines, the number of rows shown, and what was just copied.
+- The logcat widget does not have: the search, the filter list and its panel, files, the explorer, bookmarks, the detail panel, saving, the pause button, the theme choice, and a new window for the stream.
+- The widget does not use the filter list that the logcat viewer keeps, and does not change it. It keeps the recent values of the quick filter in the same place as the logcat viewer, so the two share them.
+
+## 2. Where it works
+
+This section lists each target.
+
+| Target | What you get | Devices |
+|---|---|---|
+| Desktop, macOS and Windows | `iv_integrated_desktop`, a window app | The ADB server of the machine. The app starts the server if necessary. |
+| Web | `integrated.html`, a page beside the other pages of the web build | The website's host, through `window.ivAdbHost`, as for the other pages. |
+
+The integrated view is not in VSCode.
+
+The standalone apps stay, and do not change for the user.
+
+## 3. Targets
+
+This section lists the numbers that the integrated view must meet. Use a release build to measure them.
+
+| What | Target |
+|---|---|
+| Start of each widget | As fast as its standalone app |
+| A frame of the whole window, while all three widgets run | Less than 8 ms on the development Mac |
+| Processor use while nothing changes | Near zero: the app draws only when a widget has something new, or for input |
+| Memory of the desktop app | Less than the three standalone apps together |
+| The web page | One WebAssembly program, which loads once |
+
+## 4. Not in this feature
+
+This section lists what the integrated view does not do. Each item can come later.
+
+- A side bar, routing between apps, or the full logcat viewer in the same window.
+- Search, the filter list, files and bookmarks in the logcat widget.
+- A new window for the log stream.
+- More than one device at a time.
+- Starting the widgets again by themselves after a change of device, or after **Root** and **Unroot**.
+- Keeping the sizes of the widgets between runs.
+- A status line for the scrcpy widget and the terminal widget.

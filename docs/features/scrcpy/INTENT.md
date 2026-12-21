@@ -48,8 +48,7 @@ This section says how the scrcpy viewer relates to the other features.
 
 - The scrcpy viewer is its own app on each target. It does not need the logcat viewer, and the logcat viewer does not need it.
 - The two features share only what is not a feature: the device list, the ADB client, the ports, the window and the UI kit.
-- A later app can show both. On desktop, a side bar in the app's UI picks the feature. On the web, an optional side bar in TypeScript (the integrator) shows the scrcpy page next to the logcat page. Neither change touches the code of a feature.
-- A terminal can come later in the same way.
+- The [integrated view](../integrated-view/INTENT.md) shows the scrcpy viewer, the terminal and a small logcat view in one window, on desktop and web. It is composed in C++. The scrcpy viewer gives it a second view, `ScrcpyWidgetView`, which draws the same state in the space it is given.
 
 ## 3. Where it works
 

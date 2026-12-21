@@ -343,7 +343,7 @@ This subsection gives the parts that only the web viewer has. The app, the view,
 
 | Question | Answer | Why |
 |---|---|---|
-| Where is the page? | `dist/web/scrcpy.html`, beside `index.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. A later integrator page can show both. |
+| Where is the page? | `dist/web/scrcpy.html`, beside `index.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. `integrated.html`, the [integrated view](../integrated-view/DESIGN.md), is in the same folder. |
 | How does the app reach devices? | `BrowserTransport`, `AdbDeviceService` and `AdbDeviceLink` with no launcher | The same as the logcat web viewer. `AdbDeviceLink` already has a constructor with no launcher. |
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
 | What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/scrcpy-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the view shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to `MirrorView`. |

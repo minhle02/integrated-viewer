@@ -7,7 +7,7 @@ The viewer replaces a web app. That web app is slow on large logs. It also uses 
 - **Speed.** It opens 10 GB of logs. It shows the first rows in less than 1 second.
 - **Low memory.** It uses much less memory than the web app that it replaces.
 
-A second app, the scrcpy viewer, shows the screen of a device and controls it. It has a design. An integrated shell that shows both apps can come later.
+A second app, the scrcpy viewer, shows the screen of a device and controls it. A third app, the terminal, gives the shell of a device. The integrated view shows the three in one window.
 
 ## Where it runs
 
@@ -75,6 +75,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Scrcpy viewer](features/scrcpy/INTENT.md) | A separate app that shows the screen of a device and controls it: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 | [Plugins](features/plugins/INTENT.md) | Lua plugins that add controls next to the scrcpy picture, such as the AAOS rotary knob and steering wheel: ready components, drawing of their own, and keys, touches, text and shell commands to the device. Design only |
 | [Terminal](features/terminal/INTENT.md) | A separate app that gives the shell of a device on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
+| [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One device bar picks the device for all three |
 
 ### Features on each target
 

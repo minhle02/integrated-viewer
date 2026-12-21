@@ -81,7 +81,7 @@ This section says how the terminal relates to the other features.
 
 - The terminal is its own app on each target. It does not need the logcat viewer or the scrcpy viewer, and they do not need it.
 - The features share only what is not a feature: the device list, the ADB client, the ports, the window, the UI kit and the settings store.
-- A later app can show all three, as the [scrcpy intent](../scrcpy/INTENT.md) says.
+- The [integrated view](../integrated-view/INTENT.md) shows all three in one window. The terminal gives it a second view, `TerminalWidgetView`.
 
 ## 3. Where it works
 
