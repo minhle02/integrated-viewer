@@ -99,8 +99,15 @@ struct ExtensionPanel::Impl {
 
   // The window.
   bool placed = false;
+  // Where the window is, and how big, as it is drawn now: the wanted values,
+  // made to fit the area. The wanted values are the user's: a smaller area
+  // does not change them, so the window gets its size back when the area grows.
   Point pos;
   Point size;
+  Point wantedPos;
+  Point wantedSize;
+  // The user moved or resized the window in this frame.
+  bool userChanged = false;
   float scroll = 0.0F;
   Rect lastRect;
   bool reloadAsked = false;
@@ -325,23 +332,42 @@ struct ExtensionPanel::Impl {
 
   // ---- The window
 
+  // Sets io_pos and io_size to the wanted values, made to fit i_bounds.
+  void fit(const Rect& i_bounds, Point& io_pos, Point& io_size) const {
+    io_size.x =
+        std::clamp(wantedSize.x, std::min(PANEL_MIN_WIDTH, i_bounds.width),
+                   i_bounds.width);
+    io_size.y =
+        std::clamp(wantedSize.y, std::min(PANEL_MIN_HEIGHT, i_bounds.height),
+                   i_bounds.height);
+    io_pos.x = std::clamp(wantedPos.x, i_bounds.x,
+                          i_bounds.x + i_bounds.width - io_size.x);
+    io_pos.y = std::clamp(wantedPos.y, i_bounds.y,
+                          i_bounds.y + i_bounds.height - io_size.y);
+  }
+
   void place(const Rect& i_bounds, const ui::Look& i_look) {
     if (!placed) {
-      size.x = std::min(PANEL_WIDTH, i_bounds.width);
-      ensureCards(size.x, i_look);
+      wantedSize.x = std::min(PANEL_WIDTH, i_bounds.width);
+      ensureCards(wantedSize.x, i_look);
       const float wanted =
           PANEL_TITLE_HEIGHT + 2.0F * PANEL_BODY_PADDING + cardsHeight;
-      size.y = std::min(i_bounds.height - 2.0F * PANEL_EDGE, wanted);
-      pos = {i_bounds.x + PANEL_EDGE, i_bounds.y + PANEL_EDGE};
+      wantedSize.y = std::min(i_bounds.height - 2.0F * PANEL_EDGE, wanted);
+      wantedPos = {i_bounds.x + PANEL_EDGE, i_bounds.y + PANEL_EDGE};
       placed = true;
     }
-    size.x = std::clamp(size.x, std::min(PANEL_MIN_WIDTH, i_bounds.width),
-                        i_bounds.width);
-    size.y = std::clamp(size.y, std::min(PANEL_MIN_HEIGHT, i_bounds.height),
-                        i_bounds.height);
-    pos.x = std::clamp(pos.x, i_bounds.x, i_bounds.x + i_bounds.width - size.x);
-    pos.y =
-        std::clamp(pos.y, i_bounds.y, i_bounds.y + i_bounds.height - size.y);
+    fit(i_bounds, pos, size);
+  }
+
+  // After the user moved or resized the window: what is drawn is now what the
+  // user wants, kept inside the area.
+  void commitUserChange(const Rect& i_bounds) {
+    wantedPos = pos;
+    wantedSize = size;
+    fit(i_bounds, pos, size);
+    wantedPos = pos;
+    wantedSize = size;
+    userChanged = false;
   }
 
   // The answers of dev.exec go to the callbacks that wait for them. An answer
@@ -375,6 +401,9 @@ struct ExtensionPanel::Impl {
     place(i_bounds, i_look);
     ensureCards(size.x, i_look);
     drawWindow(i_bounds, i_enabled, i_look);
+    if (userChanged) {
+      commitUserChange(i_bounds);
+    }
     if (reloadAsked) {
       reloadAsked = false;
       releaseAll();
@@ -448,6 +477,7 @@ struct ExtensionPanel::Impl {
     if (dragging.held) {
       pos.x += io.MouseDelta.x;
       pos.y += io.MouseDelta.y;
+      userChanged = true;
     }
     const Pressed again =
         claim(ImGui::GetID("reload"), reload,
@@ -496,6 +526,7 @@ struct ExtensionPanel::Impl {
     if (grab.held) {
       size.x += io.MouseDelta.x;
       size.y += io.MouseDelta.y;
+      userChanged = true;
     }
     ImDrawList& list = *i_context.list;
     const uint32_t color = PanelPaint::color(i_context, ui::COLOR_TOKEN_FAINT);

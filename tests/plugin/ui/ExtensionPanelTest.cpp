@@ -525,6 +525,26 @@ TEST_CASE("ExtensionPanel: the window goes back inside a smaller area") {
   CHECK(inside.y >= 39.5F);
 }
 
+TEST_CASE("ExtensionPanel: the window gets its size back when the area grows") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Rect first = harness.panel().windowRect();
+  const auto drawIn = [&harness](const Rect& i_area) {
+    for (uint32_t index = 0U; index < 2U; ++index) {
+      ImGui::NewFrame();
+      ui::Theme::apply(harness.look().mode);
+      harness.panel().draw(i_area, true, harness.look());
+      ImGui::EndFrame();
+    }
+  };
+  drawIn({0.0F, 40.0F, 400.0F, 180.0F});
+  const Rect small = harness.panel().windowRect();
+  CHECK(small.height < first.height);
+  drawIn({0.0F, 40.0F, 400.0F, 600.0F});
+  const Rect big = harness.panel().windowRect();
+  CHECK(big.width == Approx(first.width));
+  CHECK(big.height == Approx(first.height));
+}
+
 TEST_CASE(
     "ExtensionPanel: cards taller than the window scroll with the wheel") {
   std::string script;
