@@ -21,8 +21,14 @@ class QuietHost final : public Host {
  public:
   void chooseFiles(FilesDone) override {}
   void setClipboard(const std::string& i_text) override { clipboard = i_text; }
+  bool openWindow(const std::string& i_ticket) override {
+    tickets.push_back(i_ticket);
+    return opens;
+  }
 
   std::string clipboard;
+  std::vector<std::string> tickets;
+  bool opens = true;
 };
 
 // What LogcatEffects needs, with the store of a memory backend.
@@ -32,6 +38,15 @@ class Fixture {
 
   void run(const Cmd& i_cmd, LogcatEffects& o_effects) {
     o_effects.run(i_cmd, mvu::Dispatch<AppMsg>([](const AppMsg&) {}));
+  }
+
+  // The messages that the command sends back.
+  std::vector<AppMsg> sent(const Cmd& i_cmd, LogcatEffects& o_effects) {
+    std::vector<AppMsg> msgs;
+    o_effects.run(i_cmd, mvu::Dispatch<AppMsg>([&msgs](const AppMsg& i_msg) {
+                    msgs.push_back(i_msg);
+                  }));
+    return msgs;
   }
 
   LogcatEffects withStore() {
@@ -44,6 +59,7 @@ class Fixture {
 
   kvstorage::MemoryKvBackend& backend() { return m_backend; }
   kvstorage::Store& store() { return m_store; }
+  QuietHost& host() { return m_host; }
 
  private:
   kvstorage::MemoryKvBackend m_backend;
@@ -98,6 +114,18 @@ TEST_CASE(
   CHECK(fixture.store().section("logcat.ui") == nullptr);
   fixture.store().flush();
   CHECK(fixture.backend().saves == 0);
+}
+
+TEST_CASE("LogcatEffects: OpenWindow gives the ticket to the host") {
+  Fixture fixture;
+  LogcatEffects effects = fixture.withoutStore();
+  CHECK(fixture.sent(OpenWindow{"v=1"}, effects).empty());
+  CHECK(fixture.host().tickets == std::vector<std::string>{"v=1"});
+
+  fixture.host().opens = false;
+  const std::vector<AppMsg> msgs = fixture.sent(OpenWindow{"v=1"}, effects);
+  REQUIRE(msgs.size() == 1U);
+  CHECK(std::holds_alternative<NewWindowFailed>(msgs.front()));
 }
 
 TEST_CASE("LogcatEffects: PutVersion sets the version of the section") {

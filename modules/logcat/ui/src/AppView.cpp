@@ -10,6 +10,7 @@
 #include <span>
 #include <string_view>
 
+#include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/BookmarkPanel.h"
 #include "iv/logcat/ui/DetailPanel.h"
@@ -144,11 +145,11 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
   const float lower = std::clamp(o_memory.bottomHeight, LOWEST_BOTTOM, highest);
   ImGui::BeginChild("log",
                     ImVec2(0.0F, std::max(1.0F, height - lower - SPLITTER)));
-  bool animating =
-      LogView::draw({i_state.log, i_state.files, i_state.filters,
-                     i_state.bookmarks, i_state.stream, o_memory.offersDevices},
-                    i_look, o_memory.log, i_features.log, i_features.files,
-                    i_features.bookmarks);
+  bool animating = LogView::draw(
+      {i_state.log, i_state.files, i_state.filters, i_state.bookmarks,
+       i_state.stream, o_memory.offers.devices != DEVICE_CONTROLS_NONE},
+      i_look, o_memory.log, i_features.log, i_features.files,
+      i_features.bookmarks);
   ImGui::EndChild();
   o_memory.bottomHeight = ui::Splitter::draw({.id = "bottom-edge",
                                               .kind = ui::SPLITTER_KIND_STACKED,
@@ -190,12 +191,20 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
 
   AppViewResult result;
-  result.redrawAfter = TopBar::draw(
-      {i_state.filters, i_state.search, i_state.stream, i_state.save,
-       i_state.log.rows.scroll.following, o_memory.offersDevices},
-      i_look, o_memory.top,
-      {features.files, features.filters, features.save, features.search,
-       features.stream});
+  const AppViewOffers& offers = o_memory.offers;
+  result.redrawAfter =
+      TopBar::draw({.filters = i_state.filters,
+                    .search = i_state.search,
+                    .stream = i_state.stream,
+                    .save = i_state.save,
+                    .following = i_state.log.rows.scroll.following,
+                    .devices = offers.devices,
+                    .themeChoice = offers.themeChoice,
+                    .newWindow = offers.newWindow,
+                    .canFork = AppUpdate::canFork(i_state)},
+                   i_look, o_memory.top,
+                   {features.files, features.filters, features.save,
+                    features.search, features.stream, i_dispatch});
 
   const float body =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
@@ -214,7 +223,8 @@ AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
   ImGui::EndChild();
   ImGui::EndChild();
 
-  StatusLine::draw(i_state, {.devices = o_memory.offersDevices}, i_look);
+  StatusLine::draw(i_state, {.devices = offers.devices != DEVICE_CONTROLS_NONE},
+                   i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
   ExplorerPanel::drawDialogs(i_state.explorer, i_look, features.explorer);
   FilterDialog::draw(i_look, o_memory.filterDialog, features.filters);

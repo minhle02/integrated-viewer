@@ -3,14 +3,30 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <format>
+#include <string>
 
+#include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/ui/LogView.h"
 #include "iv/logcat/ui/StatusLine.h"
 #include "iv/logcat/ui/StreamControls.h"
+#include "iv/ui/Button.h"
+#include "iv/ui/Icons.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/Toolbar.h"
 
 namespace iv::logcat {
+namespace {
+
+// The filters of the list that the engine has on, which are all but the color
+// filters.
+size_t filtersOn(const FiltersState& i_filters) {
+  return static_cast<size_t>(
+      std::ranges::count(i_filters.applied.filters, true, &Filter::enabled));
+}
+
+}  // namespace
 
 LogcatWidgetResult LogcatWidgetView::draw(
     const AppState& i_state, const ui::Look& i_look,
@@ -27,6 +43,37 @@ LogcatWidgetResult LogcatWidgetView::draw(
   ui::Text::draw({.text = "Logcat", .kind = ui::TEXT_KIND_DIM}, i_look);
   ImGui::SameLine(0.0F, ui::SPACING_12);
   StreamControls::actionButton(i_state.stream, i_look, stream);
+  // Before the quick filter, whose fields do not shrink past a point: in a
+  // narrow widget they run past the right edge, and these stay in sight.
+  ImGui::SameLine(0.0F, ui::SPACING_4);
+  result.fullViewPressed = ui::Button::draw(
+      {.id = "full-view", .icon = ui::ICON_MAXIMIZE_2, .tooltip = "Full view"},
+      i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_4);
+  const bool canFork = AppUpdate::canFork(i_state);
+  if (ui::Button::draw(
+          {.id = "new-window",
+           .icon = ui::ICON_APP_WINDOW,
+           .disabled = !canFork,
+           .tooltip = canFork ? "New window: open this log in a new window, "
+                                "which goes on streaming by itself"
+                              : "New window: only a stream can open in a new "
+                                "window"},
+          i_look)) {
+    i_dispatch.send(NewWindowPressed{});
+  }
+  if (const size_t on = filtersOn(i_state.filters); on > 0U) {
+    ImGui::SameLine(0.0F, ui::SPACING_8);
+    const std::string label =
+        std::format("{} {}", on, on == 1U ? "filter" : "filters");
+    result.filtersPressed =
+        ui::Button::draw({.id = "filters",
+                          .icon = ui::ICON_LIST_FILTER,
+                          .label = label,
+                          .kind = ui::BUTTON_KIND_PRIMARY,
+                          .tooltip = "Open the filter list in the full view"},
+                         i_look);
+  }
   ui::Toolbar::divider(i_look);
   const float room = ImGui::GetContentRegionAvail().x - ui::SPACING_8;
   result.redrawAfter =

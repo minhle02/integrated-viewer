@@ -208,6 +208,23 @@ void on(const QuickCleared&, FiltersState& o_state, Outs& o_out) {
   }
 }
 
+// As if the user typed each field and left it: while the list applies, the
+// quick filter waits for its reply.
+void on(const QuickSet& i_msg, FiltersState& o_state, Outs& o_out) {
+  edited(o_state);
+  o_state.quick = i_msg.quick;
+  o_state.quick.line.reset();
+  o_state.committing =
+      static_cast<QuickFieldMask>((1U << QUICK_FIELD_MAX) - 1U);
+  if (!isApplying(o_state)) {
+    if (FilterChanges::quickNeedsReading(o_state)) {
+      submitQuick(o_state, o_out);
+    } else {
+      recordCommitted(o_state, o_out);
+    }
+  }
+}
+
 // Only the levels go to the engine: what has been typed and not applied stays
 // that way too.
 void on(const LevelToggled& i_msg, FiltersState& o_state, Outs& o_out) {

@@ -262,7 +262,7 @@ int32_t run(const Options& i_options) {
   logcat::AppViewMemory memory;
   memory.top.theme = i_options.theme;
   // The buttons are drawn in every picture, as the window has them.
-  memory.offersDevices = true;
+  memory.offers.devices = logcat::DEVICE_CONTROLS_FULL;
   if (i_options.screenshot && i_options.colorTag) {
     memory.filters.selected = 1U;  // so that its buttons show
   }

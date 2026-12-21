@@ -203,24 +203,34 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
   saveButton(i_input, i_look, i_output);
   ImGui::EndGroup();
 
-  if (i_input.offersDevices) {
+  if (i_input.devices != DEVICE_CONTROLS_NONE) {
     ui::Toolbar::divider(i_look, ROWS);
     ImGui::BeginGroup();
-    StreamControls::draw({i_input.stream, i_input.following}, i_look,
-                         i_output.stream);
+    if (StreamControls::draw({.stream = i_input.stream,
+                              .following = i_input.following,
+                              .controls = i_input.devices,
+                              .newWindow = i_input.newWindow,
+                              .canFork = i_input.canFork},
+                             i_look, i_output.stream)) {
+      i_output.app.send(NewWindowPressed{});
+    }
     ImGui::EndGroup();
   }
 
   ui::Toolbar::divider(i_look, ROWS);
   // The filters take what the others leave: the divider, the theme and the
   // space at the right end.
-  const float room = ImGui::GetContentRegionAvail().x - THEME_GROUP_WIDTH -
-                     ui::SPACING_12 * 2.0F - 1.0F - ui::SPACING_8;
+  const float theme = i_input.themeChoice
+                          ? THEME_GROUP_WIDTH + ui::SPACING_12 * 2.0F + 1.0F
+                          : 0.0F;
+  const float room = ImGui::GetContentRegionAvail().x - theme - ui::SPACING_8;
   const std::optional<double> pause =
       filterGroup(room, i_input, i_look, o_memory, i_output);
 
-  ui::Toolbar::divider(i_look, ROWS);
-  themeGroup(i_look, o_memory);
+  if (i_input.themeChoice) {
+    ui::Toolbar::divider(i_look, ROWS);
+    themeGroup(i_look, o_memory);
+  }
   ui::Toolbar::end();
 
   return pause;

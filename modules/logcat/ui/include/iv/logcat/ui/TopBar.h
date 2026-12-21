@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "iv/logcat/app/AppMsg.h"
 #include "iv/logcat/app/files/FilesMsg.h"
 #include "iv/logcat/app/filters/FiltersMsg.h"
 #include "iv/logcat/app/filters/FiltersState.h"
@@ -16,6 +17,7 @@
 #include "iv/logcat/app/stream/StreamState.h"
 #include "iv/logcat/ui/QuickFilterBar.h"
 #include "iv/logcat/ui/RecentDropDown.h"
+#include "iv/logcat/ui/StreamControls.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
 
@@ -46,8 +48,12 @@ struct TopBarInput {
   const SearchState& search;
   const StreamState& stream;
   const SaveState& save;
-  bool following = false;      // whether the log is
-  bool offersDevices = false;  // whether to show the devices at all
+  bool following = false;  // whether the log is
+  DeviceControls devices = DEVICE_CONTROLS_NONE;
+  bool themeChoice = true;
+  // New window, when the stream controls have no chooser.
+  bool newWindow = false;
+  bool canFork = false;
 };
 
 // Where the top bar's messages go.
@@ -57,10 +63,12 @@ struct TopBarOutput {
   mvu::Dispatch<SaveMsg> save;
   mvu::Dispatch<SearchMsg> search;
   mvu::Dispatch<StreamMsg> stream;
+  // What is not of one feature: New window.
+  mvu::Dispatch<AppMsg> app;
 };
 
-// The bar across the top, in two rows and four groups: opening files; the
-// device and its stream; the quick filter with the level buttons, and the
+// The bar across the top, in two rows and up to four groups: opening files;
+// the device and its stream; the quick filter with the level buttons, and the
 // search; and the theme.
 class TopBar {
  public:

@@ -462,6 +462,40 @@ TEST_CASE("QuickCommitted during a list apply sends the quick filter after") {
   CHECK(has<QuickRecentChanged>(quick));
 }
 
+TEST_CASE("QuickSet applies a whole quick filter, and records it") {
+  FiltersState state;
+  Predicate quick;
+  quick.tag = TextMatch{"libc", true};
+  quick.message = TextMatch{"boot", false};
+  quick.levels = 0b0110000;
+  const auto out = apply(state, QuickSet{quick});
+  REQUIRE(submitted(out).has_value());
+  const FiltersSubmitted first = submitted(out).value_or(FiltersSubmitted{});
+  CHECK(first.layer == LAYER_QUICK);
+  CHECK_FALSE(first.filters.empty());
+  CHECK(state.quick.levels == quick.levels);
+
+  apply(state, FiltersReplied{});
+  CHECK(state.recent[QUICK_FIELD_TAG] == RecentValues{"libc"});
+  CHECK(state.recent[QUICK_FIELD_MESSAGE] == RecentValues{"boot"});
+  CHECK(state.recent[QUICK_FIELD_PID].empty());
+  CHECK(state.committing == 0U);
+}
+
+TEST_CASE("QuickSet during a list apply sends the quick filter after") {
+  FiltersState state;
+  apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A")});
+  apply(state, FiltersApplyPressed{});
+  Predicate quick;
+  quick.pid = TextMatch{"42", false};
+  CHECK(apply(state, QuickSet{quick}).empty());
+  const auto list = apply(state, FiltersReplied{});
+  REQUIRE(submitted(list).has_value());
+  CHECK(submitted(list).transform([](const FiltersSubmitted& i_out) {
+    return i_out.layer;
+  }) == LAYER_QUICK);
+}
+
 TEST_CASE("Each change to the list of filters gives FilterListChanged") {
   FiltersState state;
   CHECK(has<FilterListChanged>(

@@ -115,7 +115,9 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_runtime(logcat::AppSettings::read(&m_settings), m_effects, sources(),
                 m_window->waker()),
       m_wake(m_window->waker()) {
-  m_memory.offersDevices = m_wiring->streamer() != nullptr;
+  m_memory.offers.devices = m_wiring->streamer() != nullptr
+                                ? logcat::DEVICE_CONTROLS_FULL
+                                : logcat::DEVICE_CONTROLS_NONE;
   m_wiring->addVolumes(m_volumes);
   // Only a page with a remote engine can ask to choose files at start.
   const bool chooseFiles = platform::BrowserRemote::isOffered() &&

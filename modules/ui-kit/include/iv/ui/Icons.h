@@ -5,6 +5,7 @@
 
 namespace iv::ui {
 
+constexpr const char* ICON_APP_WINDOW = "\xee\x90\xa6";
 constexpr const char* ICON_CASE_SENSITIVE = "\xee\x8f\x99";
 constexpr const char* ICON_CHECK = "\xee\x81\xac";
 constexpr const char* ICON_CHEVRON_DOWN = "\xee\x81\xad";
@@ -16,6 +17,7 @@ constexpr const char* ICON_FOLDER = "\xee\x83\x97";
 constexpr const char* ICON_FOLDER_OPEN = "\xee\x89\x87";
 constexpr const char* ICON_GRIP_VERTICAL = "\xee\x83\xab";
 constexpr const char* ICON_LIST_FILTER = "\xee\x91\xa0";
+constexpr const char* ICON_MAXIMIZE_2 = "\xee\x84\x93";
 constexpr const char* ICON_MONITOR = "\xee\x84\x9d";
 constexpr const char* ICON_MOON = "\xee\x84\x9e";
 constexpr const char* ICON_PAUSE = "\xee\x84\xae";

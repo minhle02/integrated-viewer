@@ -327,6 +327,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/FilesUpdateTest.cpp
     logcat/app/FilterRulesTest.cpp
     logcat/app/FiltersUpdateTest.cpp
+    logcat/app/ForkTest.cpp
     logcat/app/HighlighterTest.cpp
     logcat/app/LogcatEffectsTest.cpp
     logcat/app/LoadBarTest.cpp

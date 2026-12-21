@@ -22,6 +22,14 @@ class Host {
 
   // Puts text, in UTF-8, on the clipboard.
   virtual void setClipboard(const std::string& i_text) = 0;
+
+  // Opens a new window of the app that goes on from this one, with a fork
+  // ticket (ForkTicket::encode). False if it cannot, which is so of an app
+  // that does not fork.
+  virtual bool openWindow(const std::string& i_ticket) {
+    static_cast<void>(i_ticket);
+    return false;
+  }
 };
 
 }  // namespace iv::logcat

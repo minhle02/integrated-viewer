@@ -126,6 +126,11 @@ void streamed(const AppState& i_state, const ui::Look& i_look) {
     item(std::format("Cannot read the capture: {}", stream.readError->message),
          i_look, true);
   }
+  if (stream.joinState == JOIN_STATE_JOINING) {
+    item("Joining the log of the other window\u2026", i_look);
+  } else if (stream.joinState == JOIN_STATE_GAP) {
+    item("Some lines may be missing where the two logs join.", i_look, true);
+  }
   if (std::holds_alternative<StreamStarting>(stream.phase)) {
     return;
   }
@@ -187,6 +192,9 @@ void StatusLine::draw(const AppState& i_state, const StatusLineOffers& i_offers,
     if (i_state.log.rows.scroll.following) {
       item("Following the newest line", i_look);
     }
+  }
+  if (i_state.forkNote) {
+    item(*i_state.forkNote, i_look);
   }
   saved(i_state.save, i_look);
   const std::string copied = copyNote(i_state.copy);

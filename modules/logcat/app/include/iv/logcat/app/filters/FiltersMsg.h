@@ -62,6 +62,11 @@ struct QuickCommitted {
 };
 // Drop the quick filter, levels and all, at once.
 struct QuickCleared {};
+// The whole quick filter, levels and all, as another window had it: it applies
+// as soon as it can, and its fields go into their recent lists then.
+struct QuickSet {
+  Predicate quick;
+};
 // A level button. It applies as it is pressed.
 struct LevelToggled {
   LogLevel level = LOG_LEVEL_UNKNOWN;
@@ -76,7 +81,7 @@ struct FiltersReplied {
 using FiltersMsg =
     std::variant<FilterAdded, FilterChanged, FilterRemoved, FilterMoved,
                  FilterToggled, FiltersAllToggled, QuickEdited,
-                 QuickApplyPressed, QuickCommitted, QuickCleared, LevelToggled,
-                 FiltersApplyPressed, FiltersReplied>;
+                 QuickApplyPressed, QuickCommitted, QuickCleared, QuickSet,
+                 LevelToggled, FiltersApplyPressed, FiltersReplied>;
 
 }  // namespace iv::logcat

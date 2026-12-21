@@ -62,6 +62,12 @@ void LogcatEffects::run(const Cmd& i_cmd,
           [this](const SetClipboard& i_clipboard) {
             m_host.setClipboard(i_clipboard.text);
           },
+          [this, &i_dispatch](const OpenWindow& i_open) {
+            if (!m_host.openWindow(i_open.ticket)) {
+              i_dispatch.send(NewWindowFailed{base::Error{
+                  base::ERROR_CODE_UNKNOWN, "a new window could not open"}});
+            }
+          },
           // Asked for only where there are devices.
           [this](const StartStream& i_start) {
             assert(m_streamer != nullptr);

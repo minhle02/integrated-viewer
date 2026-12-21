@@ -25,13 +25,19 @@ struct LogcatWidgetResult {
   bool animating = false;
   // Draw again after this many seconds even if nothing happens.
   std::optional<double> redrawAfter;
+  // The user asked for the full logcat view: with Full view, or with the chip
+  // of the filters, which also asks for the filter list.
+  bool fullViewPressed = false;
+  bool filtersPressed = false;
 };
 
 // The log as a widget of a larger window: one toolbar row (Start, Stop or
-// Retry, and the quick filter), the log with a right-click menu of Copy only,
-// and the status line. It fills the Dear ImGui child area that the caller has
-// opened, and does not place itself. It does not show or change the filter
-// list. It reads the state and sends the messages that AppView does.
+// Retry, Full view, New window, a chip when filters of the list are on, and
+// the quick filter), the log with a right-click menu of Copy only, and the
+// status line. It fills the Dear ImGui child area that the caller has opened,
+// and does not place itself. It does not change the filter list, which the
+// full view makes. It reads the state and sends the messages that AppView
+// does.
 class LogcatWidgetView {
  public:
   static LogcatWidgetResult draw(const AppState& i_state,

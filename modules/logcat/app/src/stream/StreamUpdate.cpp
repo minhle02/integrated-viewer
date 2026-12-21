@@ -1,6 +1,8 @@
 #include "iv/logcat/app/stream/StreamUpdate.h"
 
 #include <algorithm>
+#include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -25,7 +27,28 @@ void forget(StreamState& o_state) {
   o_state.serial.clear();
   o_state.file = {};
   o_state.lineCount = 0U;
+  o_state.joinState = JOIN_STATE_NONE;
   o_state.readError.reset();
+}
+
+// Starts the join that waits, if its device is ready now. If the devices are
+// known and it is not among the ready ones, the join is dropped: the device
+// the other window streamed from has gone.
+void tryJoin(StreamState& o_state, Outs& o_out) {
+  if (!o_state.join || StreamUpdate::isActive(o_state) || !o_state.chosen) {
+    return;
+  }
+  if (StreamUpdate::canStart(o_state)) {
+    o_out.emplace_back(StreamStartWanted{*o_state.chosen, o_state.join});
+    return;
+  }
+  if (o_state.devicesError || !o_state.devices.empty()) {
+    const base::Error why = o_state.devicesError.value_or(
+        base::Error{base::ERROR_CODE_NOT_FOUND,
+                    std::format("{} is not ready", *o_state.chosen)});
+    o_out.emplace_back(StreamJoinDropped{*o_state.join, why});
+    o_state.join.reset();
+  }
 }
 
 // One function for each message. A message without one stops the build.
@@ -38,8 +61,17 @@ void on(const DeviceChosen& i_msg, StreamState& o_state, Outs&) {
 
 void on(const StreamStartPressed&, const StreamState& i_state, Outs& o_out) {
   if (!StreamUpdate::isActive(i_state) && StreamUpdate::canStart(i_state)) {
-    o_out.emplace_back(StreamStartWanted{i_state.chosen.value_or("")});
+    o_out.emplace_back(
+        StreamStartWanted{i_state.chosen.value_or(""), std::nullopt});
   }
+}
+
+// The device is taken as it is named, listed or not: the list may not have
+// come yet.
+void on(const StreamJoinWanted& i_msg, StreamState& o_state, Outs& o_out) {
+  o_state.chosen = i_msg.serial;
+  o_state.join = i_msg.file;
+  tryJoin(o_state, o_out);
 }
 
 void on(const StreamStopPressed&, const StreamState& i_state, Outs& o_out) {
@@ -68,6 +100,9 @@ void on(const StreamBegan&, StreamState& o_state, Outs&) {
   forget(o_state);
   o_state.phase = StreamStarting{};
   o_state.serial = o_state.chosen.value_or("");
+  if (std::exchange(o_state.join, std::nullopt)) {
+    o_state.joinState = JOIN_STATE_JOINING;
+  }
   ++o_state.ticket;
 }
 
@@ -80,9 +115,13 @@ void on(const StreamClosed&, StreamState& o_state, Outs& o_out) {
 
 // The device to pick is the one picked before, while it is listed. Otherwise it
 // is the only one that is ready, if there is just one.
-void on(const DevicesListed& i_msg, StreamState& o_state, Outs&) {
+void on(const DevicesListed& i_msg, StreamState& o_state, Outs& o_out) {
   o_state.devices = i_msg.list.devices;
   o_state.devicesError = i_msg.list.error;
+  if (o_state.join) {
+    tryJoin(o_state, o_out);
+    return;
+  }
   if (o_state.chosen && std::ranges::contains(o_state.devices, *o_state.chosen,
                                               &ports::Device::serial)) {
     return;
@@ -108,6 +147,7 @@ void on(const StreamReported& i_msg, StreamState& o_state, Outs& o_out) {
       o_out.emplace_back(StreamLoadWanted{change.file});
     }
   }
+  o_state.joinState = change.join;
   if (change.status == STREAM_STATUS_RUNNING) {
     o_state.phase = StreamRunning{};
   } else if (change.status == STREAM_STATUS_STOPPED) {

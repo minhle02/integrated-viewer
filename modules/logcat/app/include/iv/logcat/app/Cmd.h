@@ -66,9 +66,13 @@ struct PutVersion {
 struct RemoveSetting {
   kvstorage::SettingKey setting;
 };
+// Open a new window of the app with this fork ticket (ForkTicket::encode).
+struct OpenWindow {
+  std::string ticket;
+};
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
                          DeleteFolder, DeleteFiles, ChooseSaveFile, SaveFiles,
                          SetClipboard, StartStream, StopStream, RetryDevices,
-                         PutSetting, PutVersion, RemoveSetting>;
+                         PutSetting, PutVersion, RemoveSetting, OpenWindow>;
 
 }  // namespace iv::logcat

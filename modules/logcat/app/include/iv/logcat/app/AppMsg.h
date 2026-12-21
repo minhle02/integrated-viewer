@@ -4,8 +4,10 @@
 #include <variant>
 #include <vector>
 
+#include "iv/base/Error.h"
 #include "iv/logcat/api/Event.h"
 #include "iv/logcat/api/RequestError.h"
+#include "iv/logcat/app/ForkTicket.h"
 #include "iv/logcat/app/RequestOrigin.h"
 #include "iv/logcat/app/bookmarks/BookmarksMsg.h"
 #include "iv/logcat/app/explorer/ExplorerMsg.h"
@@ -62,8 +64,26 @@ struct RequestReplied {
   std::optional<RequestError> error;
 };
 
+// Open the log in a new window, which goes on from its capture.
+struct NewWindowPressed {};
+// The host could not open the new window, such as when a browser blocks it.
+struct NewWindowFailed {
+  base::Error why;
+};
+// This window was opened by another, with its ticket: streaming says whether
+// the other window still writes the capture. Sent once, after AppStarted.
+struct ForkArrived {
+  ForkTicket ticket;
+  bool streaming = false;
+};
+// This window was opened by another, but its capture cannot be checked.
+struct ForkFailed {
+  base::Error why;
+};
+
 using AppMsg =
     std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
-                 ToSave, ToSearch, ToStream, EngineEvent, RequestReplied>;
+                 ToSave, ToSearch, ToStream, EngineEvent, RequestReplied,
+                 NewWindowPressed, NewWindowFailed, ForkArrived, ForkFailed>;
 
 }  // namespace iv::logcat

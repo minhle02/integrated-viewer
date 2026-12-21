@@ -16,6 +16,10 @@ class AppUpdate {
   using Out = Cmd;
 
   static mvu::Step<State, Out> apply(State i_state, const Msg& i_msg);
+
+  // Whether the log can open in a new window: it is a stream with its
+  // capture, running or stopped.
+  static bool canFork(const State& i_state);
 };
 
 }  // namespace iv::logcat

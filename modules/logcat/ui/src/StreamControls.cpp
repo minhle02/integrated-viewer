@@ -20,6 +20,8 @@ constexpr float DEVICE_WIDTH = 160.0F;
 constexpr float DEVICE_LIST_WIDTH = 300.0F;
 // Start, Stop and Retry take the same place.
 constexpr float ACTION_WIDTH = 72.0F;
+// As wide as the action and pause buttons.
+constexpr float NEW_WINDOW_WIDTH = 104.0F;
 
 // Why a device cannot be streamed from.
 std::string_view noteOf(const ports::DeviceStatus i_status) {
@@ -117,17 +119,19 @@ void StreamControls::actionButton(const StreamState& i_state,
   }
 }
 
-void StreamControls::draw(const StreamControlsInput& i_input,
+bool StreamControls::draw(const StreamControlsInput& i_input,
                           const ui::Look& i_look,
                           const mvu::Dispatch<StreamMsg>& i_dispatch) {
   const StreamState& state = i_input.stream;
   const bool active = StreamUpdate::isActive(state);
   const bool unreachable = !active && state.devicesError.has_value();
+  const bool chooses = i_input.controls == DEVICE_CONTROLS_FULL;
   // The chooser on the first row, and under it what is done with it.
   const ImVec2 start = ImGui::GetCursorScreenPos();
-  chooser(state, unreachable, i_look, i_dispatch);
-
-  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  if (chooses) {
+    chooser(state, unreachable, i_look, i_dispatch);
+    ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  }
   actionButton(state, i_look, i_dispatch);
 
   ImGui::SameLine(0.0F, ui::SPACING_8);
@@ -146,6 +150,21 @@ void StreamControls::draw(const StreamControlsInput& i_input,
       i_dispatch.send(StreamPausePressed{});
     }
   }
+  if (chooses || !i_input.newWindow) {
+    return false;
+  }
+  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
+  return ui::Button::draw(
+      {.id = "new-window",
+       .icon = ui::ICON_APP_WINDOW,
+       .label = "New window",
+       .disabled = !i_input.canFork,
+       .tooltip = i_input.canFork
+                      ? "Open this log in a new window, which goes on "
+                        "streaming by itself"
+                      : "Only a stream can open in a new window",
+       .width = NEW_WINDOW_WIDTH},
+      i_look);
 }
 
 }  // namespace iv::logcat

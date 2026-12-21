@@ -30,12 +30,16 @@ struct StreamState {
   std::vector<ports::Device> devices;
   std::optional<base::Error> devicesError;  // why they cannot be known
   std::optional<std::string> chosen;        // the serial of the device picked
+  // A capture of another window that the next stream joins, as soon as the
+  // device picked is ready (see StartStream).
+  std::optional<ports::FileRef> join;
   StreamPhase phase;
   // Of the stream shown.
   std::string serial;
   ports::FileRef file;      // what it is written to, once told
   uint64_t ticket = 0U;     // of the stream asked for last
   uint64_t lineCount = 0U;  // lines of it read so far
+  JoinState joinState = JOIN_STATE_NONE;
   std::optional<base::Error> readError;
 };
 

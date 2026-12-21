@@ -16,6 +16,7 @@ iv_add_module(iv_logcat_app
     src/explorer/ExplorerRows.cpp
     src/explorer/ExplorerUpdate.cpp
     src/files/FilesUpdate.cpp
+    src/fork/ForkTicket.cpp
     src/filters/FilterChanges.cpp
     src/filters/FilterLayers.cpp
     src/filters/FilterRules.cpp

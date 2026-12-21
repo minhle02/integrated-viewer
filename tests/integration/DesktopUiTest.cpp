@@ -26,6 +26,7 @@
 #include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
+#include "iv/logcat/app/ForkTicket.h"
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
@@ -130,10 +131,17 @@ class Desk final : public Host, public FileDialogs {
     m_clipboard = i_text;
   }
 
+  bool openWindow(const std::string& i_ticket) override {
+    tickets.push_back(i_ticket);
+    return true;
+  }
+
   void willChoose(std::vector<std::filesystem::path> i_files) {
     m_files = std::move(i_files);
   }
   const std::string& clipboard() const { return m_clipboard; }
+  // The windows asked for, by their fork tickets.
+  std::vector<std::string> tickets;
   void clearClipboard() { m_clipboard.clear(); }
 
   // Saving: the user names this file, and what was asked is kept.
@@ -203,7 +211,6 @@ class Fonts {
   std::vector<std::unique_ptr<platform::MappedFile>> m_files;
 };
 
-// Whether an app under test offers devices, as the desktop app does.
 // Which view the test draws.
 enum Shown : uint8_t {
   SHOWN_WINDOW = 0,  // AppView
@@ -211,9 +218,13 @@ enum Shown : uint8_t {
   SHOWN_MAX,
 };
 
+// Whether an app under test offers devices, as the desktop app does, or
+// offers them as the Logcat page of the integrated app does: with no device
+// drop-down and with New window.
 enum Devices : uint8_t {
   DEVICES_NONE = 0,
   DEVICES_OFFERED,
+  DEVICES_CHOSEN_ELSEWHERE,
   DEVICES_MAX,
 };
 
@@ -222,7 +233,13 @@ class Viewer {
   explicit Viewer(const Devices i_devices = DEVICES_NONE,
                   const Shown i_shown = SHOWN_WINDOW)
       : m_shown(i_shown) {
-    m_memory.offersDevices = i_devices == DEVICES_OFFERED;
+    if (i_devices == DEVICES_OFFERED) {
+      m_memory.offers.devices = DEVICE_CONTROLS_FULL;
+    } else if (i_devices == DEVICES_CHOSEN_ELSEWHERE) {
+      m_memory.offers = {.devices = DEVICE_CONTROLS_NO_CHOOSER,
+                         .themeChoice = false,
+                         .newWindow = true};
+    }
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -258,6 +275,8 @@ class Viewer {
         ImGui::PopStyleVar();
         m_after = LogcatWidgetView::draw(
             m_runtime.state(), m_look, m_widgetMemory, m_runtime.dispatcher());
+        m_fullViews += m_after.fullViewPressed ? 1U : 0U;
+        m_filterViews += m_after.filtersPressed ? 1U : 0U;
         ImGui::End();
       } else {
         AppView::draw(m_runtime.state(), m_look, m_memory,
@@ -389,6 +408,9 @@ class Viewer {
   const AppViewMemory& memory() const { return m_memory; }
   const std::string& clipboard() const { return m_desk.clipboard(); }
   Desk& desk() { return m_desk; }
+  // How often the widget asked for the full view, and for its filter list.
+  uint32_t fullViews() const { return m_fullViews; }
+  uint32_t filterViews() const { return m_filterViews; }
 
   // The captures, saved to a file the user names.
   void startVolumes() {
@@ -427,6 +449,8 @@ class Viewer {
   Shown m_shown;
   LogcatWidgetMemory m_widgetMemory;
   LogcatWidgetResult m_after;
+  uint32_t m_fullViews = 0U;
+  uint32_t m_filterViews = 0U;
 };
 
 std::string written(const uint32_t i_line) {
@@ -1125,6 +1149,74 @@ TEST_CASE("Widget: the quick filter applies once typing pauses") {
   viewer.frames(40U);  // two thirds of a second
   viewer.frames(5U);
   CHECK(viewer.state().filters.applied.quick.pid.has_value());
+}
+
+// In the widget toolbar, right of Start: Full view, New window, then the chip.
+// Clicks along that part of the row, left to right, until i_done.
+template <class Done>
+void clickAlong(Viewer& o_viewer, const Done& i_done) {
+  for (float x = 146.0F; x < 320.0F && !i_done(); x += 6.0F) {
+    o_viewer.click({x, 20.0F});
+  }
+}
+
+TEST_CASE("Widget: New window gives the ticket of the stream") {
+  Viewer viewer(DEVICES_OFFERED, SHOWN_WIDGET);
+  // Nothing to fork yet: Full view is on, and New window is off.
+  clickAlong(viewer, [&viewer] { return viewer.fullViews() > 0U; });
+  CHECK(viewer.fullViews() > 0U);
+  const uint32_t before = viewer.fullViews();
+  clickAlong(viewer, [] { return false; });
+  CHECK(viewer.desk().tickets.empty());
+
+  const auto device = streaming(viewer);
+  clickAlong(viewer, [&viewer] { return !viewer.desk().tickets.empty(); });
+  REQUIRE(viewer.desk().tickets.size() == 1U);
+  const auto ticket = ForkTicket::decode(viewer.desk().tickets.front());
+  REQUIRE(ticket.has_value());
+  CHECK(ticket.value_or(ForkTicket{}).serial == "abc");
+  CHECK(ticket.value_or(ForkTicket{}).capture ==
+        viewer.state().stream.file.path);
+  CHECK(viewer.fullViews() > before);
+  // Stop was not hit on the way.
+  CHECK(StreamUpdate::isActive(viewer.state().stream));
+}
+
+TEST_CASE("Widget: a chip tells the filters of the list, and opens them") {
+  Viewer viewer(DEVICES_OFFERED, SHOWN_WIDGET);
+  const auto device = streaming(viewer);
+  FilterItem item;
+  item.filter.when.tag = TextMatch{"Odd", false};
+  viewer.send(ToFilters{FilterAdded{item}});
+  viewer.send(ToFilters{FiltersApplyPressed{}});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.filters.applied.filters.size() == 1U;
+  }));
+  clickAlong(viewer, [&viewer] { return viewer.filterViews() > 0U; });
+  CHECK(viewer.filterViews() == 1U);
+  CHECK(StreamUpdate::isActive(viewer.state().stream));
+}
+
+TEST_CASE(
+    "UI: with the device chosen elsewhere, Start is first, New window under "
+    "it") {
+  Viewer viewer(DEVICES_CHOSEN_ELSEWHERE);
+  viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return StreamUpdate::canStart(i_state.stream);
+  }));
+  const auto device = viewer.devices().addLog();
+  // Where the device drop-down is in the desktop app.
+  viewer.click({STREAM_ACTION.x, DEVICE.y});
+  REQUIRE(StreamUpdate::isActive(viewer.state().stream));
+  device->send(streamedLines(20U));
+  REQUIRE(streams(viewer, 20U));
+
+  // Where Start is in the desktop app.
+  viewer.click(STREAM_ACTION);
+  REQUIRE(viewer.desk().tickets.size() == 1U);
+  CHECK(ForkTicket::decode(viewer.desk().tickets.front()).has_value());
+  CHECK(StreamUpdate::isActive(viewer.state().stream));
 }
 
 }  // namespace iv::logcat

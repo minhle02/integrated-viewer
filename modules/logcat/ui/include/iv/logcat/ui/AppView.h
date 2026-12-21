@@ -9,6 +9,7 @@
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/logcat/ui/FilterPanel.h"
 #include "iv/logcat/ui/RowTable.h"
+#include "iv/logcat/ui/StreamControls.h"
 #include "iv/logcat/ui/TopBar.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -21,6 +22,15 @@ enum SideTab : uint8_t {
   SIDE_TAB_EXPLORER = 0,
   SIDE_TAB_FILTERS,
   SIDE_TAB_MAX,
+};
+
+// What the app around the view lets it show.
+struct AppViewOffers {
+  DeviceControls devices = DEVICE_CONTROLS_NONE;
+  // Without it the window follows the theme of the system.
+  bool themeChoice = true;
+  // New window, which needs DEVICE_CONTROLS_NO_CHOOSER.
+  bool newWindow = false;
 };
 
 // All that the views keep from frame to frame. None of it is app state.
@@ -38,8 +48,7 @@ struct AppViewMemory {
   float sideWidth = 264.0F;
   float bottomHeight = 248.0F;
   float detailWidth = 440.0F;
-  // Whether this app can reach devices. Without it nothing about them is shown.
-  bool offersDevices = false;
+  AppViewOffers offers;
 };
 
 // What the loop must do after a frame.

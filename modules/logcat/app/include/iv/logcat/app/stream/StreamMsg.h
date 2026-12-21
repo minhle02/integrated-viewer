@@ -23,6 +23,13 @@ struct DevicesRetryPressed {};
 struct StreamPausePressed {};
 struct StreamResumePressed {};
 
+// From the parent: stream from this device, joining a capture of another window
+// (see StartStream), as soon as the device is ready.
+struct StreamJoinWanted {
+  std::string serial;
+  ports::FileRef file;
+};
+
 // From the parent: the stream is being asked for, with the next ticket.
 struct StreamBegan {};
 // From the parent: files take its place, or nothing does.
@@ -47,7 +54,7 @@ struct StreamReadFailed {
 using StreamMsg =
     std::variant<DeviceChosen, StreamStartPressed, StreamStopPressed,
                  DevicesRetryPressed, StreamPausePressed, StreamResumePressed,
-                 StreamBegan, StreamClosed, DevicesListed, StreamReported,
-                 StreamCounted, StreamReadFailed>;
+                 StreamJoinWanted, StreamBegan, StreamClosed, DevicesListed,
+                 StreamReported, StreamCounted, StreamReadFailed>;
 
 }  // namespace iv::logcat

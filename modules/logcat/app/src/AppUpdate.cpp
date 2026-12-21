@@ -3,13 +3,16 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <iterator>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "iv/base/PathText.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/bookmarks/BookmarksUpdate.h"
 #include "iv/logcat/app/copy/CopyUpdate.h"
@@ -167,6 +170,7 @@ void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 // views of the panels start again.
 void newLoad(AppState& o_state, Cmds& o_cmds) {
   ++o_state.run;
+  o_state.forkNote.reset();
   o_state.views = {};
   // What was said of the last save is of other logs now.
   toSave(SaveDismissed{}, o_state, o_cmds);
@@ -228,6 +232,14 @@ void toFiles(const FilesMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+// Opens a capture as a file, as the explorer would, and says why.
+void openAsFile(const ports::FileRef& i_file, std::string i_note,
+                AppState& o_state, Cmds& o_cmds) {
+  toFiles(FilesChosen{{i_file}}, o_state, o_cmds);
+  toFiles(FilesOpenPressed{}, o_state, o_cmds);
+  o_state.forkNote = std::move(i_note);
+}
+
 // What the explorer asks of the host is done as it is. The files it opens go to
 // the files feature, which puts them in order.
 void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
@@ -277,8 +289,16 @@ void onStream(const StreamOut& i_out, AppState& o_state, Cmds& o_cmds) {
                    toFiles(FilesReplaced{}, o_state, o_cmds);
                    toLog(RowsFollow{true}, o_state, o_cmds);
                    updateStream(StreamBegan{}, o_state);
-                   o_cmds.emplace_back(
-                       StartStream{i_wanted.serial, o_state.stream.ticket, {}});
+                   o_cmds.emplace_back(StartStream{
+                       i_wanted.serial, o_state.stream.ticket, i_wanted.join});
+                 },
+                 [&o_state, &o_cmds](const StreamJoinDropped& i_dropped) {
+                   openAsFile(i_dropped.file,
+                              std::format("Opened {}, as a file: {}",
+                                          base::PathText::utf8(
+                                              i_dropped.file.path.filename()),
+                                          i_dropped.why.message),
+                              o_state, o_cmds);
                  },
                  [&o_cmds](const StreamStopWanted&) {
                    o_cmds.emplace_back(StopStream{});
@@ -552,51 +572,88 @@ void tellBusy(AppState& o_state, Cmds& o_cmds) {
 mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                                           const AppMsg& i_msg) {
   Cmds cmds;
-  std::visit(mvu::Overloaded{
-                 [&i_state, &cmds](const AppStarted& i_started) {
-                   toExplorer(ExplorerStarted{i_started.volumes}, i_state,
-                              cmds);
-                   toSave(SaveStarted{i_started.volumes}, i_state, cmds);
-                   // The filters that the settings gave.
-                   toFilters(FiltersApplyPressed{}, i_state, cmds);
-                   if (i_started.chooseFiles) {
-                     toFiles(FilesBrowsePressed{}, i_state, cmds);
-                   }
-                 },
-                 [&i_state, &cmds](const ToBookmarks& i_to) {
-                   toBookmarks(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const ToExplorer& i_to) {
-                   toExplorer(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const ToFiles& i_to) {
-                   toFiles(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const ToFilters& i_to) {
-                   toFilters(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const ToLog& i_to) {
-                   toLog(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const ToSave& i_to) {
-                   toSave(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const ToSearch& i_to) {
-                   toSearch(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const ToStream& i_to) {
-                   toStream(i_to.msg, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const EngineEvent& i_event) {
-                   onEvent(i_event.event, i_state, cmds);
-                 },
-                 [&i_state, &cmds](const RequestReplied& i_reply) {
-                   onReply(i_reply, i_state, cmds);
-                 },
-             },
-             i_msg);
+  std::visit(
+      mvu::Overloaded{
+          [&i_state, &cmds](const AppStarted& i_started) {
+            toExplorer(ExplorerStarted{i_started.volumes}, i_state, cmds);
+            toSave(SaveStarted{i_started.volumes}, i_state, cmds);
+            // The filters that the settings gave.
+            toFilters(FiltersApplyPressed{}, i_state, cmds);
+            if (i_started.chooseFiles) {
+              toFiles(FilesBrowsePressed{}, i_state, cmds);
+            }
+          },
+          [&i_state, &cmds](const ToBookmarks& i_to) {
+            toBookmarks(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const ToExplorer& i_to) {
+            toExplorer(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const ToFiles& i_to) {
+            toFiles(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const ToFilters& i_to) {
+            toFilters(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const ToLog& i_to) {
+            toLog(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const ToSave& i_to) {
+            toSave(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const ToSearch& i_to) {
+            toSearch(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const ToStream& i_to) {
+            toStream(i_to.msg, i_state, cmds);
+          },
+          [&i_state, &cmds](const EngineEvent& i_event) {
+            onEvent(i_event.event, i_state, cmds);
+          },
+          [&i_state, &cmds](const RequestReplied& i_reply) {
+            onReply(i_reply, i_state, cmds);
+          },
+          [&i_state, &cmds](const NewWindowPressed&) {
+            if (AppUpdate::canFork(i_state)) {
+              cmds.emplace_back(OpenWindow{ForkTicket{i_state.stream.serial,
+                                                      i_state.stream.file.path,
+                                                      i_state.filters.quick}
+                                               .encode()});
+            }
+          },
+          [&i_state](const NewWindowFailed& i_failed) {
+            i_state.forkNote = i_failed.why.message;
+          },
+          [&i_state, &cmds](const ForkArrived& i_arrived) {
+            toFilters(QuickSet{i_arrived.ticket.quick}, i_state, cmds);
+            const ports::FileRef capture{ports::VOLUME_ID_CAPTURES,
+                                         i_arrived.ticket.capture};
+            if (i_arrived.streaming) {
+              toStream(StreamJoinWanted{i_arrived.ticket.serial, capture},
+                       i_state, cmds);
+            } else {
+              openAsFile(
+                  capture,
+                  std::format("Opened {}: the other window had stopped its "
+                              "stream",
+                              base::PathText::utf8(capture.path.filename())),
+                  i_state, cmds);
+            }
+          },
+          [&i_state](const ForkFailed& i_failed) {
+            i_state.forkNote =
+                std::format("The log of the other window cannot open: {}",
+                            i_failed.why.message);
+          },
+      },
+      i_msg);
   tellBusy(i_state, cmds);
   return {std::move(i_state), std::move(cmds)};
+}
+
+bool AppUpdate::canFork(const AppState& i_state) {
+  return StreamUpdate::isShown(i_state.stream) &&
+         !i_state.stream.file.path.empty();
 }
 
 }  // namespace iv::logcat

@@ -118,7 +118,7 @@ sequenceDiagram
   Note over LR: no message, nothing read again
 ```
 
-**Full view** in the widget is the same: `LogcatWidgetView` returns `page = PAGE_LOGCAT`, and the app sends `PagePicked`.
+**Full view** in the widget is the same: `LogcatWidgetView` returns `fullViewPressed`, and the app sends `PagePicked{PAGE_LOGCAT}`. A click on the filters chip returns `filtersPressed`: the app also shows the tab of the filter list.
 
 ### 2.3 Fork while the source streams
 
@@ -307,14 +307,17 @@ classDiagram
 
 ### 3.3 Changes to the logcat app
 
-- `AppMsg` gets `NewWindowPressed`, `ForkArrived{ForkTicket ticket, bool streaming}` and `ForkFailed{base::Error error}`. `ForkFailed` comes when the source capture cannot be checked, for example because it is gone. The status line says why, and nothing opens.
-- `Cmd` gets `OpenWindow{std::string ticketText}`. `LogcatEffects` gives it to `Host::openWindow`. If that fails, for example when the browser blocks the pop-up, the status line says so.
-- `StreamState` gets `std::optional<ports::FileRef> join`: set by `ForkArrived` while the stream waits for the device, and sent with `StartStream`. It gets `bool joinGap` too, for the status line.
+- `AppMsg` gets `NewWindowPressed`, `NewWindowFailed{base::Error why}`, `ForkArrived{ForkTicket ticket, bool streaming}` and `ForkFailed{base::Error why}`. `ForkFailed` comes when the source capture cannot be checked, for example because it is gone. The status line says why, and nothing opens.
+- `AppUpdate::canFork(state)` is true when a stream is shown and its capture has a path: a stream that runs or that has stopped. **New window** is off without it.
+- `Cmd` gets `OpenWindow{std::string ticket}`. `LogcatEffects` gives it to `Host::openWindow`, which returns false by default. If it returns false, for example when the browser blocks the pop-up, `LogcatEffects` sends `NewWindowFailed`.
+- `AppState` gets `std::optional<std::string> forkNote`: what the status line says about the fork, such as why a window did not open, or that the capture opened as a file. A new load clears it.
+- `FiltersMsg` gets `QuickSet{Predicate quick}`: it sets all fields of the quick filter at once, applies them, and records them as recent values. `ForkArrived` sends it.
+- `StreamMsg` gets `StreamJoinWanted{serial, file}`, and `StreamState` gets `std::optional<ports::FileRef> join` and `JoinState joinState`. `StreamJoinWanted` chooses the device and keeps the join until the device is ready; the first `StartStream` takes it. If the device list has no ready device of that serial, or the devices cannot be reached, the stream gives `StreamJoinDropped{file, why}` as its out, and the app opens the capture as a file.
 - `StartStream` gets `std::optional<ports::FileRef> join`. The wire of the remote streamer gets the same field, `join_path`, at the end of its table.
 - `StreamChanged` gets `JoinState join`: `NONE`, `JOINING`, `JOINED` or `GAP`. A stream with a join reports `JOINING` from its first change, then one more change when the copy is done. The wire gets the same field, at the end of its table. The status line shows **Joining the log of the other window** while the join is `JOINING`, and the warning while it is `GAP`.
 - `AppViewMemory::offersDevices` becomes `AppViewOffers`, so that `AppView` can show **Start**, **Stop** and pause with no device drop-down (`DEVICE_CONTROLS_NO_CHOOSER`), hide the theme choice, and show **New window**.
-- `LogcatWidgetView` gets the filters chip, **Full view** and **New window**. `LogcatWidgetResult` gets `std::optional<Page> page`, as a plain number that the app turns into `PagePicked`.
-- The integrated apps no longer clear the filter list and no longer set `keepList` to false.
+- `LogcatWidgetView` gets **Full view**, **New window** and the filters chip, right after **Start**. They are not at the right end, because the quick filter fields do not shrink below a width, and in a narrow widget they go past the right edge. `LogcatWidgetResult` gets `fullViewPressed` and `filtersPressed`.
+- The integrated apps no longer clear the filter list and no longer set `keepList` to false. This comes with the shell, so that the list can be seen when it hides lines.
 
 ### 3.4 Changes to the shell
 
@@ -379,7 +382,7 @@ void ShellView::draw(const ShellState& shell, const IntegratedState& bar, const 
 // percent-encoded values: the same text in a command line and in a URL.
 struct ForkTicket {
   std::string serial;
-  std::string capture;      // the path of a file of VOLUME_ID_CAPTURES, UTF-8
+  std::filesystem::path capture;  // a file of VOLUME_ID_CAPTURES
   Predicate quick;          // levels, pid, tid, tag, message and their case
   std::string encode() const;
   static std::optional<ForkTicket> decode(std::string_view text);  // nothing if not version 1
@@ -392,12 +395,10 @@ struct ForkTicket {
                                         s.filters.quick}.encode()}}};
 },
 [&](const ForkArrived& f) {
-  s.filters.quick = f.ticket.quick;     // applied as a quick filter edit
+  toFilters(QuickSet{f.ticket.quick});
   const ports::FileRef source{ports::VOLUME_ID_CAPTURES, f.ticket.capture};
-  if (!f.streaming) return openAsFile(s, source);           // FilesChosen + FilesOpenPressed
-  s.stream.chosen = f.ticket.serial;
-  s.stream.join = source;                                   // StartStream when the device is ready
-  return Step{s, {}};
+  if (!f.streaming) return openAsFile(source, "the other window had stopped its stream");
+  toStream(StreamJoinWanted{f.ticket.serial, source});  // StartStream when the device is ready
 },
 ```
 

@@ -2,6 +2,8 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <string>
 
 #include "iv/logcat/api/Panel.h"
 #include "iv/logcat/app/bookmarks/BookmarksState.h"
@@ -40,6 +42,9 @@ struct AppState {
   // The rules the marks of the rows held were made with. When the filters give
   // others, the marks are made again.
   MarkRules marking;
+  // What the status line says of a fork, such as why a capture was opened as a
+  // file. It goes with the next load.
+  std::optional<std::string> forkNote;
 };
 
 }  // namespace iv::logcat
