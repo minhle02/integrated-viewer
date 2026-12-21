@@ -198,6 +198,36 @@ TEST_CASE("the screen tells the app its size, once", "[terminal][ui]") {
   CHECK(later == count);
 }
 
+TEST_CASE("a smaller window changes the grid after a pause, and tells the "
+          "shell the grid",
+          "[terminal][ui]") {
+  Viewer viewer;
+  viewer.running();
+  const CellSize before = viewer.screen().size();
+  size_t sizes = 0U;
+  for (const TerminalMsg& msg : viewer.sent) {
+    sizes += std::holds_alternative<ScreenSized>(msg) ? 1U : 0U;
+  }
+  ImGui::GetIO().DisplaySize = ImVec2(WIDTH - 300.0F, HEIGHT);
+  viewer.frames(3U);  // 50 ms: too soon
+  CHECK(viewer.screen().size() == before);
+  viewer.frames(12U);  // 250 ms
+  const CellSize after = viewer.screen().size();
+  CHECK(after.cols < before.cols);
+  const ScreenSized* last = nullptr;
+  size_t later = 0U;
+  for (const TerminalMsg& msg : viewer.sent) {
+    if (const auto* const sized = std::get_if<ScreenSized>(&msg)) {
+      last = sized;
+      ++later;
+    }
+  }
+  REQUIRE(last != nullptr);
+  CHECK(later == sizes + 1U);
+  CHECK(last->cols == after.cols);
+  CHECK(last->rows == after.rows);
+}
+
 TEST_CASE("an idle terminal draws the empty state, not the screen",
           "[terminal][ui]") {
   Viewer viewer;

@@ -34,6 +34,10 @@ constexpr float PADDING = 8.0F;
 constexpr float LINES_PER_NOTCH = 3.0F;
 constexpr uint32_t BLINK_MILLISECONDS = 500U;
 constexpr uint32_t DRAG_SCROLL_MILLISECONDS = 50U;
+// The least time between two sizes of the grid. The shell answers a new size
+// with a redraw of its line, made for that size. If the grid is smaller by
+// then, the redraw is too long for it, wraps, and leaves a line.
+constexpr double RESIZE_SECONDS = 0.15;
 constexpr uint32_t CLICKS_FOR_WORD = 2U;
 constexpr uint32_t CLICKS_FOR_LINE = 3U;
 
@@ -496,12 +500,21 @@ void ScreenView::draw(const TerminalState& i_state, const ui::Look& i_look,
   const auto rows = static_cast<uint16_t>(
       std::clamp(std::floor((space.y - 2.0F * PADDING) / m_cellHeight),
                  static_cast<float>(MIN_ROWS), 1000.0F));
-  if (m_emulator.size() != CellSize{cols, rows}) {
-    m_emulator.resize(cols, rows);
-    m_scroll = std::min(m_scroll, m_emulator.scrollbackSize());
+  if (const CellSize want{cols, rows}; m_emulator.size() != want) {
+    const double now = ImGui::GetTime();
+    const double wait = m_resizedAt + RESIZE_SECONDS - now;
+    if (!m_sent || wait <= 0.0) {
+      m_emulator.resize(cols, rows);
+      m_scroll = std::min(m_scroll, m_emulator.scrollbackSize());
+      m_resizedAt = now;
+    } else if (m_hooks.redrawWithin) {
+      m_hooks.redrawWithin(static_cast<uint32_t>(wait * 1000.0) + 1U);
+    }
   }
-  if (!m_sent || m_sent->cols != cols || m_sent->rows != rows) {
-    m_sent = ScreenSized{cols, rows};
+  // The shell gets the size of the grid, not the size of the window.
+  const CellSize grid = m_emulator.size();
+  if (!m_sent || m_sent->cols != grid.cols || m_sent->rows != grid.rows) {
+    m_sent = ScreenSized{grid.cols, grid.rows};
     i_dispatch.send(*m_sent);
   }
   if (i_state.focusRequest != m_focusSeen) {

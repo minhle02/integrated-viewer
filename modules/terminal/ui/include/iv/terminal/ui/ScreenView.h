@@ -80,6 +80,7 @@ class ScreenView {
   bool m_focused = false;
   uint64_t m_focusSeen = 0U;
   std::optional<ScreenSized> m_sent;
+  double m_resizedAt = 0.0;  // ImGui time of the last size of the grid
   std::optional<SelectionPoint> m_pressAt;
   bool m_dragging = false;
 };
