@@ -152,7 +152,7 @@ classDiagram
 | Volumes | [volumes/](../../../modules/logcat/app/include/iv/logcat/app/volumes/) |
 | The panel | [ExplorerPanel.cpp](../../../modules/logcat/ui/src/ExplorerPanel.cpp) |
 | The captures volume, for all apps | [CaptureVolume.h](../../../apps/common/CaptureVolume.h), [CaptureListing](../../../apps/common/CaptureListing.h), [CaptureDeletion](../../../apps/common/CaptureDeletion.h) |
-| The volumes of each app | [DesktopVolumes.cpp](../../../apps/desktop/DesktopVolumes.cpp), [WebVolumes.cpp](../../../apps/web/WebVolumes.cpp) |
+| The volumes of each app | [DesktopVolumes.cpp](../../../apps/logcat-desktop/DesktopVolumes.cpp), [WebVolumes.cpp](../../../apps/logcat-web/WebVolumes.cpp) |
 
 **Messages** are the inputs to the explorer: `ExplorerStarted`, `FolderPressed`, `FolderChosen`, `RootRemoved`, `FolderToggled`, `FileTicked`, `FolderTicked`, `FileOpened`, `Refreshed`, `OpenPressed`, `SaveTickedPressed`, `FolderListed`, `CacheDeletePressed`, `CacheDeleteConfirmed`, `CacheDeleteCancelled`, `CacheDeleted`, `ExplorerProblemDismissed`, `DeletePressed`, `CapturesDeleteConfirmed`, `CapturesDeleteCancelled`, `CapturesDeleted`, `ExplorerBusyChanged`.
 
@@ -283,7 +283,7 @@ interface IvRemote {
 interface IvRemoteEntry { name: string; folder: boolean; size?: number }
 ```
 
-The full interface is in [IvRemote.ts](../../../apps/web/server/src/IvRemote.ts).
+The full interface is in [IvRemote.ts](../../../apps/logcat-web/server/src/IvRemote.ts).
 
 - `list` and `save` are optional. [RemoteHostFiles](../../../modules/platform/include/iv/platform/RemoteHostFiles.h) asks `offersList()` and `offersSave()`. Then `WebVolumes::addHost` makes the volume from the answers.
 - The root's path is the ticket's name. A `name` is the whole name, such as `android-logs/log01`. `OpenFiles` takes that name. So ticked rows open with no change.

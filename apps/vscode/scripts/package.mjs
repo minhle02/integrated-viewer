@@ -59,7 +59,7 @@ if (target !== host && !options.engine) {
 }
 const engine = path.resolve(
     options.engine ??
-    path.join(repo, 'build', plan.preset, 'apps', 'engine', plan.exe));
+    path.join(repo, 'build', plan.preset, 'apps', 'logcat-engine', plan.exe));
 if (!existsSync(engine)) {
   fail(`no ${engine}: build it first (cmake --preset ${plan.preset} && ` +
        `cmake --build --preset ${plan.preset} --target iv_engine)`);

@@ -158,9 +158,9 @@ Without a `log_level` argument, the engine uses the level of the logger `ivlogca
 
 This section tells you how the web viewer reaches your host.
 
-The web viewer goes into remote mode when `window.ivRemote` is set before it starts. The interface is in [IvRemote.ts](../../apps/web/server/src/IvRemote.ts).
+The web viewer goes into remote mode when `window.ivRemote` is set before it starts. The interface is in [IvRemote.ts](../../apps/logcat-web/server/src/IvRemote.ts).
 
-Our `host.js` sets `window.ivRemote` when the address of the page has `?ticket=<ticket>`. Then it opens a WebSocket to `/remote` on the origin of the page. [remote.ts](../../apps/web/server/src/remote.ts) holds that code. It uses this protocol:
+Our `host.js` sets `window.ivRemote` when the address of the page has `?ticket=<ticket>`. Then it opens a WebSocket to `/remote` on the origin of the page. [remote.ts](../../apps/logcat-web/server/src/remote.ts) holds that code. It uses this protocol:
 
 - Binary messages are the engine's bytes, in both directions.
 - Text messages are JSON. They are the API of the example host:
@@ -200,7 +200,7 @@ This section tells you how to run the example host with the web viewer.
    python sdk/python/examples/host.py /path/to/android-logs.zip --port 8765
    ```
 
-2. In `apps/web`, build and serve the viewer. The server sends `/remote` to `127.0.0.1:8765`.
+2. In `apps/logcat-web`, build and serve the viewer. The server sends `/remote` to `127.0.0.1:8765`.
 
    ```sh
    npm run build

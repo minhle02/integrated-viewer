@@ -16,7 +16,7 @@ import {fakeAdb} from './fakeAdb.js';
 import {FakeHost, REPOSITORY, sectionThat, WASM} from './support.js';
 
 const ENGINE = process.env['IV_ENGINE_PROGRAM'] ??
-    path.join(REPOSITORY, 'build/macos-release/apps/engine/iv_engine');
+    path.join(REPOSITORY, 'build/macos-release/apps/logcat-engine/iv_engine');
 const skip = existsSync(ENGINE) ? false : `no program at ${ENGINE}`;
 
 function messageOf(row: view.Row|null): string {

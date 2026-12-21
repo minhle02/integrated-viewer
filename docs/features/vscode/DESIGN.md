@@ -102,8 +102,8 @@ The parts, from the bottom up:
 
 | Part | Where | What it does |
 |---|---|---|
-| `iv_engine` | [apps/engine](../../../apps/engine) | The engine program. See the [remote engine](../remote-engine/DESIGN.md) design. With `--streams`, it also holds a `CaptureService` |
-| `iv_client.wasm` | [apps/webview](../../../apps/webview) | The app and its client, [AppClient.h](../../../modules/logcat/client/include/iv/logcat/client/AppClient.h). It is built to WebAssembly |
+| `iv_engine` | [apps/logcat-engine](../../../apps/logcat-engine) | The engine program. See the [remote engine](../remote-engine/DESIGN.md) design. With `--streams`, it also holds a `CaptureService` |
+| `iv_client.wasm` | [apps/logcat-webview](../../../apps/logcat-webview) | The app and its client, [AppClient.h](../../../modules/logcat/client/include/iv/logcat/client/AppClient.h). It is built to WebAssembly |
 | `Program` | [Program.ts](../../../sdk/typescript/src/node/Program.ts) | Starts `iv_engine`. Sends and receives frames. Closes `iv_engine` |
 | `Viewer` | [Viewer.ts](../../../sdk/typescript/src/web/Viewer.ts) | Loads `iv_client.wasm`. Sends intents. Gives the state parts |
 | The extension | [apps/vscode/src](../../../apps/vscode/src) | Tabs, the tree, commands, dialogs and the status bar |

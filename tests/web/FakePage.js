@@ -72,7 +72,7 @@ addToLibrary({
     Module['canvas'] = canvas;
 
     // Loads the page again, at a display scale, with or without
-    // apps/web/CanvasScaleFix.js, which the test links as a pre-js.
+    // apps/logcat-web/CanvasScaleFix.js, which the test links as a pre-js.
     globalThis.ivFakePageLoad = (nextScale, fixed) => {
       scale = nextScale;
       canvas = newCanvas();

@@ -42,7 +42,7 @@ To copy `iv_engine` out of the volume:
 
 ```sh
 docker run --rm -v iv-linux-musl-arm64:/build alpine \
-  cat /build/apps/engine/iv_engine > iv_engine
+  cat /build/apps/logcat-engine/iv_engine > iv_engine
 ```
 
 ## Notes on the musl build
@@ -77,7 +77,7 @@ node scripts/package.mjs --target linux-arm64 --engine <path to iv_engine>
 
 - Use the musl build of `iv_engine`, from the container.
 - Make the Linux packages on Linux or macOS. On Windows, the engine loses its executable mode.
-- In VSCode, `.vscode/launch.json` finds the engine at `build/linux-musl-release/apps/engine/iv_engine` on Linux.
+- In VSCode, `.vscode/launch.json` finds the engine at `build/linux-musl-release/apps/logcat-engine/iv_engine` on Linux.
 
 ## Not available on Linux
 

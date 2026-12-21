@@ -98,7 +98,7 @@ flowchart LR
 | `KvBackend` | `modules/ports` | Lists, reads, writes and sets aside the text of sections. |
 | `DiskKvBackend` | `modules/platform` | One file for each section in a folder. It writes a temporary file, then renames it. |
 | `BrowserKvBackend` | `modules/platform`, in `src/web/` | One `localStorage` entry for each section. |
-| `RelayKvBackend` | `apps/webview` | Gets all sections from the extension when the page starts. Sends each write to the extension. Takes in the writes of the other tabs. |
+| `RelayKvBackend` | `apps/logcat-webview` | Gets all sections from the extension when the page starts. Sends each write to the extension. Takes in the writes of the other tabs. |
 | read functions | each feature of the app | Read the settings of the feature from its section. Give a typed struct with defaults. |
 
 ### 2.2 The viewer starts

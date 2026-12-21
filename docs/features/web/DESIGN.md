@@ -6,7 +6,7 @@ This design runs the app in a browser. The browser version uses the same engine,
 
 This section tells you how the web app works and what it costs.
 
-The web app is an app under `apps/web`. It has its own providers. Emscripten compiles it to WebAssembly. The engine runs on pthreads, which are Web Workers. The desktop version also runs the engine on pthreads.
+The web app is an app under `apps/logcat-web`. It has its own providers. Emscripten compiles it to WebAssembly. The engine runs on pthreads, which are Web Workers. The desktop version also runs the engine on pthreads.
 
 The **pool** is the set of worker threads that the engine uses. When a pool thread reads a file, it asks the main thread of the browser. Then it sleeps. It wakes when the bytes are in memory. So `ports::ByteSource`, the engine, the app and the views stay the same.
 
@@ -58,7 +58,7 @@ flowchart TB
 | Streams | Only if `window.ivAdbHost` is set. Then either all the device parts exist, or none do. | None |
 | Explorer | Captures of earlier streams, saved as downloads | The host's files, if the host offers `list` |
 
-The declarations are in [Wiring.h](../../../apps/web/Wiring.h), [LocalWiring.h](../../../apps/web/LocalWiring.h) and [RemoteWiring.h](../../../apps/web/RemoteWiring.h).
+The declarations are in [Wiring.h](../../../apps/logcat-web/Wiring.h), [LocalWiring.h](../../../apps/logcat-web/LocalWiring.h) and [RemoteWiring.h](../../../apps/logcat-web/RemoteWiring.h).
 
 ### 2.2 Open the page
 
@@ -224,7 +224,7 @@ This section lists the other browser parts and what each one does.
 
 - When it starts, the app removes captures older than 3 days. It also removes download files older than 24 hours. The app cannot remove a download file when the browser takes it, because the app does not know when the browser is done.
 - To save captures, the app joins them into one file in `temp-save` on the pool. Then it starts the download on the main thread.
-- A site implements the interface for `window.ivRemote`. The interface is in [IvRemote.ts](../../../apps/web/server/src/IvRemote.ts). The interface for `window.ivAdbHost` is in [IvAdbHost.ts](../../../apps/web/server/src/IvAdbHost.ts).
+- A site implements the interface for `window.ivRemote`. The interface is in [IvRemote.ts](../../../apps/logcat-web/server/src/IvRemote.ts). The interface for `window.ivAdbHost` is in [IvAdbHost.ts](../../../apps/logcat-web/server/src/IvAdbHost.ts).
 
 ### 3.3 The window
 
@@ -240,7 +240,7 @@ This section describes the window in the browser.
 
 This section lists the build flags and the presets.
 
-[cmake/Web.cmake](../../../cmake/Web.cmake) sets the flags that every target needs. This includes the third-party targets. [apps/web/CMakeLists.txt](../../../apps/web/CMakeLists.txt) adds the flags for the app.
+[cmake/Web.cmake](../../../cmake/Web.cmake) sets the flags that every target needs. This includes the third-party targets. [apps/logcat-web/CMakeLists.txt](../../../apps/logcat-web/CMakeLists.txt) adds the flags for the app.
 
 | Subject | Setting |
 |---|---|

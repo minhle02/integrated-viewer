@@ -54,10 +54,10 @@ iv_add_test(iv_kvstorage_tests
 iv_add_test(iv_webview_tests
   SOURCES
     webview/RelayKvBackendTest.cpp
-    ${PROJECT_SOURCE_DIR}/apps/webview/RelayKvBackend.cpp
+    ${PROJECT_SOURCE_DIR}/apps/logcat-webview/RelayKvBackend.cpp
   DEPS iv_kvstorage)
 target_include_directories(iv_webview_tests PRIVATE
-  ${PROJECT_SOURCE_DIR}/apps/webview)
+  ${PROJECT_SOURCE_DIR}/apps/logcat-webview)
 
 iv_add_test(iv_mvu_tests
   SOURCES
@@ -234,7 +234,7 @@ if(EMSCRIPTEN)
     SOURCES web/CanvasScaleTest.cpp
     DEPS SDL3::SDL3)
   set(fake_page "${CMAKE_CURRENT_SOURCE_DIR}/web/FakePage.js")
-  set(canvas_fix "${PROJECT_SOURCE_DIR}/apps/web/CanvasScaleFix.js")
+  set(canvas_fix "${PROJECT_SOURCE_DIR}/apps/logcat-web/CanvasScaleFix.js")
   target_link_options(iv_web_page_tests PRIVATE
     "SHELL:--js-library \"${fake_page}\""
     "SHELL:--pre-js \"${canvas_fix}\"")

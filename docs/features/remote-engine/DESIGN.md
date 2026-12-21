@@ -534,7 +534,7 @@ The buffer of a pipe is small. By default, it is about 64 KiB on Linux, 16 KiB o
 
 ## 5. The program `iv_engine`
 
-This section describes the program `iv_engine`, its command line, and its pipes. [apps/engine/Main.cpp](../../../apps/engine/Main.cpp) reads the arguments. Then it calls `StdioPipes::takeOver`. Then it makes the ports and runs `HostProgram`.
+This section describes the program `iv_engine`, its command line, and its pipes. [apps/logcat-engine/Main.cpp](../../../apps/logcat-engine/Main.cpp) reads the arguments. Then it calls `StdioPipes::takeOver`. Then it makes the ports and runs `HostProgram`.
 
 ### 5.1 The command line
 
@@ -795,7 +795,7 @@ classDiagram
     AppClient *-- LogcatEffects
 ```
 
-- `AppClient` ([AppClient.h](../../../modules/logcat/client/include/iv/logcat/client/AppClient.h)) is portable C++. It has no thread and never waits. The tests use it natively, with a fake port. `WasmPort`, in `apps/webview`, is the only code that knows Emscripten.
+- `AppClient` ([AppClient.h](../../../modules/logcat/client/include/iv/logcat/client/AppClient.h)) is portable C++. It has no thread and never waits. The tests use it natively, with a fake port. `WasmPort`, in `apps/logcat-webview`, is the only code that knows Emscripten.
 - `AppClient` implements `Host` and `FileDialogs` for the effects. It makes those effects through the port. It adds two volumes that have no root: `FILES` and `CAPTURES`. So the explorer of the app stays empty. `CAPTURES` saves files with `copyFile`.
 - `received` gives kind 0 to `RpcBridge`, and kind 3 to `RemoteStreamer`. Their wakes call `schedulePump`. `schedulePump` runs `pump` in a later task. It runs once for all the events that came.
 - `pump` steps the runtime. It applies the intents one at a time. It lets each `TableControl` settle. Then it writes each state part. It sends a state part only when its bytes changed.
@@ -841,7 +841,7 @@ Schema: [view.fbs](../../../modules/logcat/client/schema/view.fbs), file identif
 
 This subsection describes how the WebAssembly build is made.
 
-The preset `webview-release` sets `IV_WEB_THREADS` and `IV_BUILD_UI` to off. `apps/webview` builds `iv_client.js` and `iv_client.wasm`. Neither file needs `SharedArrayBuffer`. `npm run build` in `sdk/typescript` runs that build. Then it puts the module and the code that `flatc` makes into the package.
+The preset `webview-release` sets `IV_WEB_THREADS` and `IV_BUILD_UI` to off. `apps/logcat-webview` builds `iv_client.js` and `iv_client.wasm`. Neither file needs `SharedArrayBuffer`. `npm run build` in `sdk/typescript` runs that build. Then it puts the module and the code that `flatc` makes into the package.
 
 ## 8. Results
 

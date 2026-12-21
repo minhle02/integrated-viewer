@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const made = process.env.IV_WEBVIEW_BUILD ??
-    path.resolve(root, '../../build/webview-release/apps/webview');
+    path.resolve(root, '../../build/webview-release/apps/logcat-webview');
 const generated = path.join(root, 'src/generated');
 const compiled = path.join(root, 'dist/src/generated');
 const moduleFiles = ['iv_client.js', 'iv_client.wasm'];

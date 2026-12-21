@@ -60,8 +60,8 @@ This section shows how to start the desktop app and its options.
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/desktop/iv_desktop                  # open files with the button
-build/macos-release/apps/desktop/iv_desktop path/to/*.log    # or name them
+build/macos-release/apps/logcat-desktop/iv_desktop                  # open files with the button
+build/macos-release/apps/logcat-desktop/iv_desktop path/to/*.log    # or name them
 ```
 
 | Option | Does |
@@ -71,7 +71,7 @@ build/macos-release/apps/desktop/iv_desktop path/to/*.log    # or name them
 
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
-**Release files:** `build/macos-release/apps/desktop/iv_desktop`, and the `assets/` folder beside it. The build copies the fonts into `assets/`. The app reads the fonts from there.
+**Release files:** `build/macos-release/apps/logcat-desktop/iv_desktop`, and the `assets/` folder beside it. The build copies the fonts into `assets/`. The app reads the fonts from there.
 
 ## Command line
 
@@ -104,10 +104,10 @@ Run `iv_cli` with no arguments to see all options.
 
 ## Web
 
-This section shows how to build, test and run the web viewer. The web viewer is a WebAssembly build. A small Vite project in `apps/web/server` serves it. The same project is its host. The host sends the viewer its devices. The devices come from a backend at `http://127.0.0.1:7878`. Without the backend, files still work.
+This section shows how to build, test and run the web viewer. The web viewer is a WebAssembly build. A small Vite project in `apps/logcat-web/server` serves it. The same project is its host. The host sends the viewer its devices. The devices come from a backend at `http://127.0.0.1:7878`. Without the backend, files still work.
 
 ```sh
-cd apps/web/server
+cd apps/logcat-web/server
 npm install
 npm run build           # the viewer and host.js, into dist/web
 npm run serve           # https://localhost:8443. Use serve:plain for http://localhost:8080
@@ -168,9 +168,9 @@ To try the extension while you change it, open the repository in VSCode. Then ru
 
 | Target | Engine |
 |---|---|
-| `darwin-arm64` | `build/macos-release/apps/engine/iv_engine` |
-| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/engine/iv_engine` |
-| `win32-x64` | `build/windows-release/apps/engine/iv_engine.exe` |
+| `darwin-arm64` | `build/macos-release/apps/logcat-engine/iv_engine` |
+| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/logcat-engine/iv_engine` |
+| `win32-x64` | `build/windows-release/apps/logcat-engine/iv_engine.exe` |
 
 ```sh
 npm run package                     # for this machine
@@ -183,7 +183,7 @@ code --install-extension ivlogcat-vscode-<target>-0.1.0.vsix
 
   ```sh
   docker run --rm -v iv-linux-musl-arm64:/build alpine \
-    cat /build/apps/engine/iv_engine > iv_engine
+    cat /build/apps/logcat-engine/iv_engine > iv_engine
   ```
 
 - Make the Linux packages on Linux or macOS. On Windows, the engine loses its executable mode.
@@ -374,7 +374,7 @@ The automatic tests drive the views with mouse and key events, over the real eng
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/desktop/iv_desktop
+build/macos-release/apps/logcat-desktop/iv_desktop
 ```
 
 | # | Do | Expect | OK |
@@ -471,7 +471,7 @@ build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png -
 This section lists the checks for the web viewer. Under Node, a fake `ivAdbHost` and a fake OPFS stand in for the browser. These checks need a real browser. You need the backend on `http://127.0.0.1:7878`. You also need a device with USB debugging enabled. The device is attached to the machine of the backend.
 
 ```sh
-cd apps/web/server
+cd apps/logcat-web/server
 npm run build
 npm run serve          # https://localhost:8443
 ```

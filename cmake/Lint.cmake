@@ -29,14 +29,14 @@ if(IV_CLANG_TIDY AND (BUILD_TESTING OR (EMSCRIPTEN AND NOT IV_WEB_THREADS)))
   list(FILTER IV_TIDY_SOURCES EXCLUDE REGEX "/tests/boundaries/")
   # A build knows how to compile only its own platform's files. Those for the
   # browser are in folders named web, and the web build's tidy checks them;
-  # those of the webview build are in apps/webview.
+  # those of the webview build are in apps/logcat-webview.
   set(IV_WEB_FILES "/(apps|src|tests/[^/]+)/(web|webview)/")
   set(IV_TIDY_ARGS)
   if(EMSCRIPTEN)
     if(IV_WEB_THREADS)
       list(FILTER IV_TIDY_SOURCES INCLUDE REGEX "/(apps|src|tests/[^/]+)/web/")
     else()
-      list(FILTER IV_TIDY_SOURCES INCLUDE REGEX "/apps/webview/")
+      list(FILTER IV_TIDY_SOURCES INCLUDE REGEX "/apps/logcat-webview/")
     endif()
     # clang-tidy is not Emscripten's own clang, so it is told what em++ would
     # have added.

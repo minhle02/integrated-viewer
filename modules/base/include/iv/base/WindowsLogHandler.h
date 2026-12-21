@@ -18,7 +18,7 @@
 
 namespace iv::base {
 
-// A GUI-subsystem app (apps/desktop, apps/ui-gallery) has no console for
+// A GUI-subsystem app (apps/logcat-desktop, apps/ui-gallery) has no console for
 // stdout/stderr to reach, so writes go to a file beside the executable
 // instead, mirrored to OutputDebugString for a debugger or DebugView
 // attached while it runs.

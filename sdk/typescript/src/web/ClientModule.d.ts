@@ -1,7 +1,7 @@
-// The types of iv_client.js, the module that Emscripten makes of apps/webview.
+// The types of iv_client.js, the module that Emscripten makes of apps/logcat-webview.
 // The build puts this file beside it, as iv_client.d.ts.
 
-/** What the module calls of JavaScript: see apps/webview/WasmPort.js. */
+/** What the module calls of JavaScript: see apps/logcat-webview/WasmPort.js. */
 export interface ClientModulePort {
   state(bytes: Uint8Array): void;
   toProgram(kind: number, bytes: Uint8Array): void;
@@ -14,7 +14,7 @@ export interface ClientModulePort {
   setting(section: string, text: Uint8Array|null): void;
 }
 
-/** An instance of the module: the functions of apps/webview/Main.cpp. */
+/** An instance of the module: the functions of apps/logcat-webview/Main.cpp. */
 export interface ClientModule {
   HEAPU8: Uint8Array;
   _malloc(size: number): number;

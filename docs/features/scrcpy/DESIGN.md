@@ -934,7 +934,7 @@ int main() {
 }
 ```
 
-The web wiring is the same, with `BrowserTransport`, no launcher, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/web` does. Section 2.7 gives the details.
+The web wiring is the same, with `BrowserTransport`, no launcher, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/logcat-web` does. Section 2.7 gives the details.
 
 ## 5. Tests
 

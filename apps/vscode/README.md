@@ -25,9 +25,9 @@ One `.vsix` for each platform, with that platform's `iv_engine` in `bin/`:
 
 | Target | Engine |
 |---|---|
-| `darwin-arm64` | `build/macos-release/apps/engine/iv_engine` |
-| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/engine/iv_engine` |
-| `win32-x64` | `build/windows-release/apps/engine/iv_engine.exe` |
+| `darwin-arm64` | `build/macos-release/apps/logcat-engine/iv_engine` |
+| `linux-x64`, `linux-arm64` | `build/linux-musl-release/apps/logcat-engine/iv_engine` |
+| `win32-x64` | `build/windows-release/apps/logcat-engine/iv_engine.exe` |
 
 ```sh
 npm run package                     # for this machine
@@ -42,7 +42,7 @@ volume `iv-linux-musl-arm64`:
 
 ```sh
 docker run --rm -v iv-linux-musl-arm64:/build alpine \
-  cat /build/apps/engine/iv_engine > iv_engine
+  cat /build/apps/logcat-engine/iv_engine > iv_engine
 ```
 
 Package for Linux on Linux or macOS: on Windows the engine loses its

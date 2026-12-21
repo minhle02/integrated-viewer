@@ -44,8 +44,8 @@ Solid arrows are calls. Dotted arrows are events.
 ```mermaid
 flowchart TB
     subgraph Frontends["Front ends: draw only"]
-        Desktop["apps/desktop<br/>ImGui"]
-        Web["apps/web<br/>WASM + ImGui"]
+        Desktop["apps/logcat-desktop<br/>ImGui"]
+        Web["apps/logcat-web<br/>WASM + ImGui"]
         VSC["VSCode webview<br/>TypeScript"]
     end
 
@@ -394,7 +394,7 @@ This design rejected a service locator inside the modules. A service locator hid
 This section shows one provider, from the desktop app.
 
 ```cpp
-// apps/desktop/Provider.h: the dependency map of the desktop app
+// apps/logcat-desktop/Provider.h: the dependency map of the desktop app
 template <class T>
 class Provider {
   static_assert(false, "no provider for this type");
@@ -410,7 +410,7 @@ class Provider<logcat::Engine> {
 // ...one specialization for each service
 ```
 
-`Provider.cpp` defines each `create`. So concrete types and OS headers do not appear in the header. The full map is in [apps/desktop/Provider.h](../../../apps/desktop/Provider.h).
+`Provider.cpp` defines each `create`. So concrete types and OS headers do not appear in the header. The full map is in [apps/logcat-desktop/Provider.h](../../../apps/logcat-desktop/Provider.h).
 
 | Mistake | Result |
 |---|---|
@@ -422,7 +422,7 @@ class Provider<logcat::Engine> {
 
 This section lists the order in which the desktop app makes its objects.
 
-[apps/desktop/Main.cpp](../../../apps/desktop/Main.cpp) makes the objects in this order:
+[apps/logcat-desktop/Main.cpp](../../../apps/logcat-desktop/Main.cpp) makes the objects in this order:
 
 1. The fonts and the window.
 2. The file system of the disk.
@@ -566,10 +566,10 @@ This section says what each app and test folder is.
 
 | Path | Program, or role |
 |---|---|
-| `apps/desktop/` | `iv_desktop`, the desktop viewer |
-| `apps/web/` | `iv_web`, the web viewer, and its host website in `server/` |
-| `apps/webview/` | `iv_client`, the app in WebAssembly for the TypeScript SDK |
-| `apps/engine/` | `iv_engine`, the program that holds one engine |
+| `apps/logcat-desktop/` | `iv_desktop`, the desktop viewer |
+| `apps/logcat-web/` | `iv_web`, the web viewer, and its host website in `server/` |
+| `apps/logcat-webview/` | `iv_client`, the app in WebAssembly for the TypeScript SDK |
+| `apps/logcat-engine/` | `iv_engine`, the program that holds one engine |
 | `apps/cli/` | `iv_cli`, the command-line tool |
 | `apps/ui-gallery/` | `iv_ui_gallery`, every component of the UI kit |
 | `apps/common/` | what the window apps share: the bundled fonts, the captures volume, pruning old captures, tasks that answer on the window's thread |

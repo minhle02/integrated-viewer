@@ -77,7 +77,7 @@ This section tells you how to write `host.js`, which gives the viewer its connec
 - `host.js` is any ES module. Plain JavaScript is enough.
 - Do not edit the files in `dist/web`. The next install overwrites them.
 
-This is the whole contract, in [IvAdbHost.ts](../../apps/web/server/src/IvAdbHost.ts):
+This is the whole contract, in [IvAdbHost.ts](../../apps/logcat-web/server/src/IvAdbHost.ts):
 
 ```ts
 export interface IvAdbStream {
@@ -188,7 +188,7 @@ on a new connection from the page:
 
 This section tells you how to use our backend with your own addresses and your own token.
 
-[apps/web/server](../../apps/web/server) is a complete host. `AdbHost` implements `IvAdbHost`. It works over one shared PacketMux session. It has WebRTC, with a WebSocket fallback. You only state where your backend is. Change the code inside the `if` at the bottom of [host.ts](../../apps/web/server/src/host.ts) to this:
+[apps/logcat-web/server](../../apps/logcat-web/server) is a complete host. `AdbHost` implements `IvAdbHost`. It works over one shared PacketMux session. It has WebRTC, with a WebSocket fallback. You only state where your backend is. Change the code inside the `if` at the bottom of [host.ts](../../apps/logcat-web/server/src/host.ts) to this:
 
 ```ts
 const config: SessionManagerConfig = {
@@ -203,7 +203,7 @@ window.ivAdbHost ??= createAdbHost(window, () => new SessionManager(config));
 ```
 
 ```sh
-cd apps/web/server
+cd apps/logcat-web/server
 npm install
 npm run build:host      # writes dist/web/host.js, one file
 npm test                # with IV_BACKEND_URL set, also tries a backend with our paths and no token
@@ -219,7 +219,7 @@ Your backend needs these parts:
 | WebRTC offer endpoint (optional) | Accepts `POST {session_id, sdp}`. The endpoint answers with `{sdp}`. Status 409 means no free slot. 403 means refused. 404, 405 or 501 means not offered. Any failure falls back to the WebSocket |
 | WebRTC data channel | Label `transport`. It is negotiated, has id 0, and is ordered. It uses no STUN or TURN |
 
-Our `host.ts` expects both endpoints on the page's origin. So there is no CORS and no mixed content. For local work, [vite.config.js](../../apps/web/server/vite.config.js) forwards `/api` to `http://127.0.0.1:7878`. The security notes in section 3 apply here too.
+Our `host.ts` expects both endpoints on the page's origin. So there is no CORS and no mixed content. For local work, [vite.config.js](../../apps/logcat-web/server/vite.config.js) forwards `/api` to `http://127.0.0.1:7878`. The security notes in section 3 apply here too.
 
 ## 5. PacketMux over your own connection: `Transport`
 
@@ -262,7 +262,7 @@ class MyTransport extends PushTransport {
 }
 ```
 
-Then make the private `dial(sessionId)` method of [SessionManager](../../apps/web/server/src/tunnel/SessionManager.ts) return it:
+Then make the private `dial(sessionId)` method of [SessionManager](../../apps/logcat-web/server/src/tunnel/SessionManager.ts) return it:
 
 ```ts
 private async dial(sessionId: string): Promise<Transport> {

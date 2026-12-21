@@ -25,7 +25,7 @@ Needs CMake 3.28 or later, Ninja and a C++23 compiler.
 cmake --preset macos-debug
 cmake --build --preset macos-debug
 ctest --preset macos-debug
-build/macos-debug/apps/desktop/iv_desktop
+build/macos-debug/apps/logcat-desktop/iv_desktop
 ```
 
 [docs/development.md](docs/development.md) tells you how to build, test and package each target: desktop, web, VSCode, the engine program and the SDKs.
