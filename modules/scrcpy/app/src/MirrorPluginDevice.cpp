@@ -23,10 +23,26 @@ TouchAction touchActionOf(const plugin::TouchAction i_action) {
   return TOUCH_ACTION_DOWN;
 }
 
+plugin::ExecStatus execStatusOf(const ShellStatus i_status) {
+  switch (i_status) {
+    case SHELL_STATUS_OK:
+      return plugin::EXEC_STATUS_OK;
+    case SHELL_STATUS_TIMEOUT:
+      return plugin::EXEC_STATUS_TIMEOUT;
+    case SHELL_STATUS_NO_DEVICE:
+      return plugin::EXEC_STATUS_NO_DEVICE;
+    case SHELL_STATUS_FAILED:
+    case SHELL_STATUS_MAX:
+      break;
+  }
+  return plugin::EXEC_STATUS_FAILED;
+}
+
 }  // namespace
 
-MirrorPluginDevice::MirrorPluginDevice(mvu::Dispatch<MirrorMsg> i_dispatch)
-    : m_dispatch(std::move(i_dispatch)) {}
+MirrorPluginDevice::MirrorPluginDevice(mvu::Dispatch<MirrorMsg> i_dispatch,
+                                       ExecInbox& o_inbox)
+    : m_dispatch(std::move(i_dispatch)), m_inbox(o_inbox) {}
 
 void MirrorPluginDevice::key(const plugin::KeyAction i_action,
                              const uint32_t i_code) {
@@ -45,6 +61,21 @@ void MirrorPluginDevice::text(std::string i_utf8) {
 
 void MirrorPluginDevice::shell(std::string i_command) {
   m_dispatch.send(PluginShell{std::move(i_command)});
+}
+
+uint64_t MirrorPluginDevice::exec(std::string i_command) {
+  const uint64_t ticket = ++m_lastTicket;
+  m_dispatch.send(PluginExec{ticket, std::move(i_command)});
+  return ticket;
+}
+
+std::vector<plugin::ExecDone> MirrorPluginDevice::takeExecDone() {
+  std::vector<plugin::ExecDone> out;
+  for (ShellDone& done : m_inbox.take()) {
+    out.push_back({done.ticket, execStatusOf(done.status),
+                   std::move(done.output)});
+  }
+  return out;
 }
 
 }  // namespace iv::scrcpy

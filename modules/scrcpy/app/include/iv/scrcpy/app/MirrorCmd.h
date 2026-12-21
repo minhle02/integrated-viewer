@@ -4,6 +4,7 @@
 #include <string>
 #include <variant>
 
+#include "iv/scrcpy/api/MirrorEvent.h"
 #include "iv/scrcpy/api/MirrorRequest.h"
 #include "iv/scrcpy/core/ControlMessage.h"
 
@@ -26,10 +27,22 @@ struct RunShell {
   std::string serial;
   std::string command;
 };
+// A shell command on a device whose output is wanted. Its answer is a
+// ShellDone of the ticket.
+struct RunExec {
+  std::string serial;
+  std::string command;
+  uint64_t ticket = 0U;
+};
+// Gives the answer of a command to the plugins.
+struct ReportExec {
+  ShellDone done;
+};
 // Try again to reach the devices.
 struct RetryDevices {};
 
-using MirrorCmd = std::variant<StartMirror, StopMirror, SendControl,
-                               ListDisplays, RunShell, RetryDevices>;
+using MirrorCmd =
+    std::variant<StartMirror, StopMirror, SendControl, ListDisplays, RunShell,
+                 RunExec, ReportExec, RetryDevices>;
 
 }  // namespace iv::scrcpy

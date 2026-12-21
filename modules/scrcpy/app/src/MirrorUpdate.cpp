@@ -224,9 +224,25 @@ Step pluginShell(MirrorState i_state, const PluginShell& i_shell) {
   return {std::move(i_state), {RunShell{std::move(serial), i_shell.command}}};
 }
 
+// A command that the plugin reads the output of. With no mirror, or no device,
+// the answer is that there is none.
+Step pluginExec(MirrorState i_state, const PluginExec& i_exec) {
+  if (!isRunning(i_state) || !i_state.chosen || i_exec.command.empty()) {
+    return {std::move(i_state),
+            {ReportExec{{i_exec.ticket, SHELL_STATUS_NO_DEVICE, {}}}}};
+  }
+  std::string serial = *i_state.chosen;
+  return {std::move(i_state),
+          {RunExec{std::move(serial), i_exec.command, i_exec.ticket}}};
+}
+
 // The news of the mirror asked for last.
 Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
   std::vector<MirrorCmd> out;
+  if (const auto* const done = std::get_if<ShellDone>(&i_event)) {
+    // Not about a mirror: its ticket is a command's.
+    return {std::move(i_state), {ReportExec{*done}}};
+  }
   if (const auto* const listed = std::get_if<DisplaysListed>(&i_event)) {
     if (listed->ticket == i_state.listTicket && !listed->error) {
       i_state.displays = listed->displays;
@@ -351,6 +367,9 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
           },
           [&i_state](const PluginShell& i_shell) {
             return pluginShell(std::move(i_state), i_shell);
+          },
+          [&i_state](const PluginExec& i_exec) {
+            return pluginExec(std::move(i_state), i_exec);
           },
           [&i_state](const DevicesChanged& i_changed) {
             return devicesChanged(std::move(i_state), i_changed);

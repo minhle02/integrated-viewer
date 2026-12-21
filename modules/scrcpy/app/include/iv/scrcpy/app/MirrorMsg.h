@@ -69,6 +69,12 @@ struct PluginText {
 struct PluginShell {
   std::string command;
 };
+// A command whose output the plugin wants. The ticket is the plugin device's
+// own: the answer comes with it.
+struct PluginExec {
+  uint64_t ticket = 0U;
+  std::string command;
+};
 struct TextTyped {
   std::string utf8;
 };
@@ -88,6 +94,6 @@ using MirrorMsg =
     std::variant<DeviceChosen, DisplayChosen, StartPressed, StopPressed,
                  RetryPressed, KeyboardToggled, Pointer, Wheel, Key, TextTyped,
                  NavPressed, PanelToggled, PluginKey, PluginTouch, PluginText,
-                 PluginShell, DevicesChanged, FromMirror>;
+                 PluginShell, PluginExec, DevicesChanged, FromMirror>;
 
 }  // namespace iv::scrcpy

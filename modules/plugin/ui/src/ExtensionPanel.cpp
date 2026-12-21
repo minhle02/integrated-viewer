@@ -184,9 +184,11 @@ struct ExtensionPanel::Impl {
   }
 
   // The press of an action that is held until the mouse goes up.
+  // i_plainArgs: what onPressed and onReleased are called with.
   void pressAction(LuaPlugin& o_plugin, const Action& i_action,
                    const CallArgs& i_pressArgs, const CallArgs& i_releaseArgs,
-                   Held& o_held, const bool i_functionAtRelease) {
+                   const CallArgs& i_plainArgs, Held& o_held,
+                   const bool i_functionAtRelease) {
     if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
       device.shell(shell->command);
     } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
@@ -199,6 +201,14 @@ struct ExtensionPanel::Impl {
         o_held.onRelease = *function;
         o_held.releaseArgs = i_releaseArgs;
       }
+    } else if (const auto* const pair = std::get_if<PressedForm>(&i_action)) {
+      if (pair->pressed) {
+        o_plugin.call(*pair->pressed, device, i_plainArgs);
+      }
+      if (pair->released) {
+        o_held.onRelease = *pair->released;
+        o_held.releaseArgs = i_plainArgs;
+      }
     }
   }
 
@@ -207,11 +217,11 @@ struct ExtensionPanel::Impl {
     Held let;
     let.component = &i_component;
     let.plugin = &o_plugin;
-    pressAction(o_plugin, i_button.press,
-                {CALL_KIND_PRESS, 0, DIRECTION_UP, true}, {}, let, false);
+    const CallArgs plain{CALL_KIND_PLAIN, 0, DIRECTION_UP, false};
+    pressAction(o_plugin, i_button.press, plain, {}, plain, let, false);
     // The release slot is its own action.
     let.onRelease = i_button.release;
-    let.releaseArgs = {CALL_KIND_RELEASE, 0, DIRECTION_UP, false};
+    let.releaseArgs = plain;
     held = std::move(let);
   }
 
@@ -225,14 +235,17 @@ struct ExtensionPanel::Impl {
     if (i_part.kind == ROTARY_PART_KIND_CENTER) {
       pressAction(o_plugin, actions.center,
                   {CALL_KIND_PRESS, 0, DIRECTION_UP, true},
-                  {CALL_KIND_RELEASE, 0, DIRECTION_UP, false}, let, true);
+                  {CALL_KIND_RELEASE, 0, DIRECTION_UP, false},
+                  {CALL_KIND_PLAIN, 0, DIRECTION_UP, false}, let, true);
     } else if (i_part.kind == ROTARY_PART_KIND_NUDGE) {
       const Action& own = actions.nudge.at(i_part.direction);
       const Action& action =
           std::holds_alternative<std::monostate>(own) ? actions.nudgeAll : own;
       pressAction(o_plugin, action,
                   {CALL_KIND_NUDGE, 0, i_part.direction, true},
-                  {CALL_KIND_NUDGE, 0, i_part.direction, false}, let, true);
+                  {CALL_KIND_NUDGE, 0, i_part.direction, false},
+                  {CALL_KIND_DIRECTION, 0, i_part.direction, false}, let,
+                  true);
     } else {
       step(o_plugin, i_knob,
            i_part.kind == ROTARY_PART_KIND_RING_CLOCKWISE ? 1 : -1);
@@ -330,12 +343,25 @@ struct ExtensionPanel::Impl {
         std::clamp(pos.y, i_bounds.y, i_bounds.y + i_bounds.height - size.y);
   }
 
+  // The answers of dev.exec go to the callbacks that wait for them. An answer
+  // that no plugin waits for, as its plugin was reloaded, is dropped.
+  void deliverExec() {
+    for (const ExecDone& done : device.takeExecDone()) {
+      for (const auto& plugin : host.plugins()) {
+        if (plugin->finishExec(done, device)) {
+          break;
+        }
+      }
+    }
+  }
+
   void draw(const Rect& i_bounds, const bool i_enabled,
             const ui::Look& i_look) {
     if (host.generation() != generation) {
       dropStale();
       generation = host.generation();
     }
+    deliverExec();
     const ImGuiIO& io = ImGui::GetIO();
     if ((held || !customs.empty()) &&
         (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || !i_enabled ||

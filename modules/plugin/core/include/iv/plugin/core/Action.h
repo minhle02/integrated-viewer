@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -22,8 +23,17 @@ struct ShellForm {
   std::string command;
 };
 
+// The form { onPressed = f, onReleased = g }: f runs on press and g on release.
+// Each one is optional. A function that has no flag in its arguments: its
+// plugin knows which one it is.
+struct PressedForm {
+  std::optional<FunctionRef> pressed;
+  std::optional<FunctionRef> released;
+};
+
 // What a part does. Nothing is the first alternative.
-using Action = std::variant<std::monostate, KeyForm, ShellForm, FunctionRef>;
+using Action = std::variant<std::monostate, KeyForm, ShellForm, FunctionRef,
+                            PressedForm>;
 
 // The eight directions of a nudge, clockwise from the top.
 enum Direction : uint8_t {
@@ -44,6 +54,8 @@ enum CallKind : uint8_t {
   CALL_KIND_RELEASE,    // f(dev, false)
   CALL_KIND_ROTATE,     // f(dev, steps)
   CALL_KIND_NUDGE,      // f(dev, direction, pressed)
+  CALL_KIND_PLAIN,      // f(dev): onPressed and onReleased of a part
+  CALL_KIND_DIRECTION,  // f(dev, direction): the same, for a nudge
   CALL_KIND_MAX,
 };
 

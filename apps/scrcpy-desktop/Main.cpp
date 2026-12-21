@@ -36,6 +36,7 @@
 #include "iv/platform/PictureSlot.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/SocketTransport.h"
+#include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -237,7 +238,8 @@ int32_t run(const Options& i_options) {
   }
   MirrorService mirror(link, sink ? sink->get() : nullptr, readServer(),
                        screen.waker());
-  MirrorEffects effects(mirror, devices);
+  ExecInbox execInbox;
+  MirrorEffects effects(mirror, devices, execInbox);
   MirrorSource source(mirror, devices, screen.waker());
   Runtime runtime(MirrorState{}, effects, {source}, screen.waker());
 
@@ -248,7 +250,8 @@ int32_t run(const Options& i_options) {
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
-  PanelOverlay overlay(std::move(pluginFolders), runtime.dispatcher());
+  PanelOverlay overlay(std::move(pluginFolders), runtime.dispatcher(),
+                      execInbox);
   MirrorView view(picture, &overlay);
   ui::Look look;
   look.fonts = *fonts;

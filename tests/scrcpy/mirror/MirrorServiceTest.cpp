@@ -587,6 +587,85 @@ TEST_CASE("MirrorService: shell commands run one after the other") {
         std::vector<std::string>{"first", "second", "third"});
 }
 
+TEST_CASE("MirrorService: exec tells what the command wrote, with its ticket") {
+  FakeLink link;
+  FakeSink sink;
+  MirrorService service(link, &sink, {}, [] {}, TIMES);
+  Events events(service);
+  service.exec("R1", "getprop a", 5U);
+  const auto shell = link.shell(0U);
+  REQUIRE(shell != nullptr);
+  shell->feed("hel");
+  shell->feed("lo\n");
+  shell->close();
+  REQUIRE(events.waitForEvent<ShellDone>());
+  const auto* const done = events.at<ShellDone>();
+  CHECK(done->ticket == 5U);
+  CHECK(done->status == SHELL_STATUS_OK);
+  CHECK(done->output == "hello\n");
+  CHECK(link.commands() == std::vector<std::string>{"getprop a"});
+}
+
+TEST_CASE("MirrorService: exec that is too slow ends with a timeout") {
+  FakeLink link;
+  FakeSink sink;
+  MirrorTimes times = TIMES;
+  times.execLimit = std::chrono::milliseconds(100);
+  MirrorService service(link, &sink, {}, [] {}, times);
+  Events events(service);
+  const auto started = std::chrono::steady_clock::now();
+  service.exec("R1", "sleep 5", 6U);
+  const auto shell = link.shell(0U);
+  REQUIRE(shell != nullptr);
+  shell->feed("part");  // it never ends
+  REQUIRE(events.waitForEvent<ShellDone>());
+  const auto* const done = events.at<ShellDone>();
+  CHECK(done->ticket == 6U);
+  CHECK(done->status == SHELL_STATUS_TIMEOUT);
+  CHECK(done->output.empty());
+  CHECK(shell->isCancelled());
+  CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(5));
+}
+
+TEST_CASE("MirrorService: the time of exec counts from its start, not its call") {
+  FakeLink link;
+  FakeSink sink;
+  MirrorTimes times = TIMES;
+  times.execLimit = std::chrono::milliseconds(300);
+  MirrorService service(link, &sink, {}, [] {}, times);
+  Events events(service);
+  service.shell("R1", "first");
+  service.exec("R1", "second", 8U);
+  const auto one = link.shell(0U);
+  REQUIRE(one != nullptr);
+  // The first command holds the queue for longer than the limit of exec.
+  std::this_thread::sleep_for(std::chrono::milliseconds(450));
+  CHECK(link.commands() == std::vector<std::string>{"first"});
+  one->close();
+  const auto two = link.shell(1U);
+  REQUIRE(two != nullptr);
+  two->feed("ok");
+  two->close();
+  REQUIRE(events.waitForEvent<ShellDone>());
+  CHECK(events.at<ShellDone>()->status == SHELL_STATUS_OK);
+  CHECK(events.at<ShellDone>()->output == "ok");
+}
+
+TEST_CASE("MirrorService: a long output of exec is cut") {
+  FakeLink link;
+  FakeSink sink;
+  MirrorService service(link, &sink, {}, [] {}, TIMES);
+  Events events(service);
+  service.exec("R1", "cat big", 9U);
+  const auto shell = link.shell(0U);
+  REQUIRE(shell != nullptr);
+  shell->feed(std::string(70U << 10U, 'x'));
+  REQUIRE(events.waitForEvent<ShellDone>());
+  const auto* const done = events.at<ShellDone>();
+  CHECK(done->status == SHELL_STATUS_OK);
+  CHECK(done->output.size() == size_t{64} << 10U);
+}
+
 TEST_CASE("MirrorService: a stop while a shell command runs ends it") {
   FakeLink link;
   FakeSink sink;

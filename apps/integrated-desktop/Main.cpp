@@ -67,6 +67,7 @@
 #include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -240,7 +241,8 @@ int32_t run(const Options& i_options) {
   }
   scrcpy::MirrorService mirror(link, sink ? sink->get() : nullptr, readServer(),
                                screen.waker());
-  scrcpy::MirrorEffects mirrorEffects(mirror, devices);
+  scrcpy::ExecInbox execInbox;
+  scrcpy::MirrorEffects mirrorEffects(mirror, devices, execInbox);
   scrcpy::MirrorSource mirrorSource(mirror, devices, screen.waker());
   mvu::Runtime<scrcpy::MirrorUpdate> scrcpyRuntime(
       scrcpy::MirrorState{}, mirrorEffects, {mirrorSource}, screen.waker());
@@ -252,7 +254,7 @@ int32_t run(const Options& i_options) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
   scrcpy::PanelOverlay overlay(std::move(pluginFolders),
-                               scrcpyRuntime.dispatcher());
+                               scrcpyRuntime.dispatcher(), execInbox);
   scrcpy::ScrcpyWidgetView scrcpyView(picture, &overlay);
 
   // The terminal, as apps/terminal-desktop has it.

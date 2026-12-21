@@ -29,6 +29,7 @@ struct LuaPlugin::Impl {
   ~Impl() { closeState(); }
 
   void closeState() {
+    context.execs.clear();  // the functions go with the state
     if (lua != nullptr) {
       Sandbox::close(lua);
       lua = nullptr;
@@ -158,6 +159,12 @@ void LuaPlugin::call(const FunctionRef& i_function, PluginDevice& o_device,
       lua_pushboolean(lua, i_args.pressed ? 1 : 0);
       count = 3;
       break;
+    case CALL_KIND_PLAIN:
+      break;
+    case CALL_KIND_DIRECTION:
+      lua_pushstring(lua, Bindings::nameOfDirection(i_args.direction));
+      count = 2;
+      break;
     case CALL_KIND_MAX:
       break;
   }
@@ -166,6 +173,43 @@ void LuaPlugin::call(const FunctionRef& i_function, PluginDevice& o_device,
   if (message) {
     impl.failScript(std::move(*message));
   }
+}
+
+bool LuaPlugin::finishExec(const ExecDone& i_done, PluginDevice& o_device) {
+  Impl& impl = *m_impl;
+  const auto waiting = impl.context.execs.find(i_done.ticket);
+  if (waiting == impl.context.execs.end()) {
+    return false;
+  }
+  const int reference = waiting->second;
+  impl.context.execs.erase(waiting);
+  if (!impl.isOn()) {
+    return true;
+  }
+  lua_State* const lua = impl.lua;
+  impl.context.device = &o_device;
+  lua_rawgeti(lua, LUA_REGISTRYINDEX, reference);
+  luaL_unref(lua, LUA_REGISTRYINDEX, reference);
+  int32_t count = 1;
+  if (i_done.status == EXEC_STATUS_OK) {
+    lua_pushlstring(lua, i_done.output.data(), i_done.output.size());
+  } else {
+    const char* reason = "failed";
+    if (i_done.status == EXEC_STATUS_TIMEOUT) {
+      reason = "timeout";
+    } else if (i_done.status == EXEC_STATUS_NO_DEVICE) {
+      reason = "no device";
+    }
+    lua_pushnil(lua);
+    lua_pushstring(lua, reason);
+    count = 2;
+  }
+  auto message = Sandbox::call(lua, count, 0);
+  impl.context.device = nullptr;
+  if (message) {
+    impl.failScript(std::move(*message));
+  }
+  return true;
 }
 
 void LuaPlugin::drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,

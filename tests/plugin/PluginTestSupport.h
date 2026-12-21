@@ -77,6 +77,17 @@ class RecordingDevice final : public PluginDevice {
   void shell(std::string i_command) override {
     calls.push_back(std::format("shell {}", i_command));
   }
+  // The tickets count from 1. A test puts the answers in `answers`.
+  uint64_t exec(std::string i_command) override {
+    calls.push_back(std::format("exec {}", i_command));
+    return ++lastTicket;
+  }
+  std::vector<ExecDone> takeExecDone() override {
+    return std::exchange(answers, {});
+  }
+
+  uint64_t lastTicket = 0U;
+  std::vector<ExecDone> answers;
 };
 
 }  // namespace iv::plugin

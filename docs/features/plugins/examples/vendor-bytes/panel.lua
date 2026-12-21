@@ -16,8 +16,8 @@ local function wheel_button(icon, text, number)
   return ui.IconButton{
     icon = icon,
     text = text,
-    press = function(dev) write_bytes(dev, number, 1) end,
-    release = function(dev) write_bytes(dev, number, 0) end,
+    onPressed = function(dev) write_bytes(dev, number, 1) end,
+    onReleased = function(dev) write_bytes(dev, number, 0) end,
   }
 end
 

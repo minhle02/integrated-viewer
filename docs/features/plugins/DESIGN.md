@@ -28,6 +28,7 @@ An **extension panel view** draws the trees in a floating window over the pictur
 | One Lua state for all plugins? | One for each plugin | An error, a limit or a reload touches one plugin only. |
 | Where does Lua run? | On the UI thread, in the frame | The tree, the drawing and the input are on that thread. No lock is needed. |
 | What does a call of `dev` do? | It sends a message to the app, and returns at once | The frame never waits for the device. |
+| How does a plugin read the output of a command? | `dev.exec(command, callback)`. It returns at once. The callback runs in a later frame, with the output or an error. A command has 500 ms | A call that waits would stop the UI. In the browser it could not work: the adb streams go through the main thread, which is also the UI thread. |
 | How do shell commands keep their order? | One queue in the mirror service, on one thread | A press and its release must not change places. |
 | What happens to a key, touch or text with no mirror? | It is dropped | The controls are grey then. A held part is released when the mirror stops. |
 | What does a touch use for its point? | Fractions of the screen, from 0 to 1 | The plugin does not know the video size, which changes with the rotation. |
@@ -136,6 +137,39 @@ The panel holds at most one pressed part: the one under the mouse at the press. 
 
 A `Custom` area holds its own parts. For it, the panel calls its `release_all` function, if it has one, in the same cases.
 
+### 2.5 A command with an answer
+
+`dev.exec` does not wait. The answer comes in a later frame, through the same messages as the other calls, and a queue that the panel reads at the start of each frame.
+
+```mermaid
+sequenceDiagram
+    participant L as LuaPlugin
+    participant D as MirrorPluginDevice
+    participant A as MirrorUpdate
+    participant S as ShellRun (thread)
+    participant E as MirrorEffects
+    participant I as ExecInbox
+    participant P as ExtensionPanel
+
+    L->>D: dev.exec(command, callback)
+    D-->>L: ticket (the plugin keeps callback with it)
+    D->>A: PluginExec{ticket, command}
+    alt no mirror
+        A->>E: ReportExec(NO_DEVICE)
+    else
+        A->>S: RunExec: the command joins the queue
+        S->>S: runs it, 500 ms from its start
+        S->>A: ShellDone{ticket, status, output}
+        A->>E: ReportExec
+    end
+    E->>I: push
+    P->>D: takeExecDone (next frame, panel open)
+    D->>I: take
+    P->>L: finishExec: callback(output) or callback(nil, reason)
+```
+
+A plugin that was reloaded has no callback for the ticket, and the answer is dropped.
+
 ## 3. Low-level design
 
 This section gives the modules, the Lua API and the C++ interfaces.
@@ -149,7 +183,7 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_plugin_lua` | `LuaPlugin`: the state, the sandbox, the limits, the bindings that build the tree, the calls of functions | `iv_plugin_core`, `iv_lua` |
 | `iv_plugin_ui` | `ExtensionPanel`: draws the cards, takes input, runs actions, draws `Custom` areas | `iv_plugin_core`, `iv_plugin_lua`, `iv_ui_kit`, Dear ImGui |
 | `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them | `iv_plugin_core`, `iv_plugin_lua` (it reads folders with `std::filesystem`, so it has no `iv_ports`) |
-| `iv_scrcpy_app` | Adds `MirrorPluginDevice`, the plugin messages, `RunShell` | adds `iv_plugin_core` |
+| `iv_scrcpy_app` | Adds `MirrorPluginDevice`, the plugin messages, `RunShell`, `RunExec`, `ExecInbox` | adds `iv_plugin_core` |
 | `iv_scrcpy_ui` | `MirrorView` takes an `Overlay`, and has the toolbar button | adds nothing: `Overlay` is its own interface |
 | `iv_scrcpy_mirror` | Adds the shell queue | none new |
 
@@ -181,7 +215,7 @@ These are the only globals, with the safe parts of the base library and the libr
 
 | Call | Fields | Draws |
 |---|---|---|
-| `ui.IconButton{...}` | `icon`, `text`, and an action: `key`, `shell`, or `press` and `release` | A button as wide as its cell, and 56 high: the icon over the text, in capitals. A cell narrower than 48 is a load error: `panel.add` checks it at the width of the first card (268), and at draw time a button only shrinks. `key = "NAME"` sets `press`: down on press, up on release |
+| `ui.IconButton{...}` | `icon`, `text`, and an action: `key`, `shell`, or `onPressed`. `onReleased` is optional with each | A button as wide as its cell, and 56 high: the icon over the text, in capitals. A cell narrower than 48 is a load error: `panel.add` checks it at the width of the first card (268), and at draw time a button only shrinks. `key = "NAME"`: down on press, up on release |
 | `ui.RotaryControl{...}` | `nudges` (4 or 8, default 8), `center`, `rotate`, `nudge`, `size` (default 160) | A round knob: a center button, a ring, and the nudge buttons around it. See 3.4 |
 | `ui.GridLayout{...}` | `rows`, `cols`, `title` (optional) | Cells of equal width. The height of a row is the height of its highest cell. `grid:at(row, col, component)` fills a cell, from 0. An empty cell is empty space |
 | `ui.Custom{...}` | `width`, `height`, `draw`, `release_all` (optional) | An area that `draw(ui, dev)` draws each frame |
@@ -193,7 +227,10 @@ These are the only globals, with the safe parts of the base library and the libr
 |---|---|---|---|---|
 | `{ key = "NAME" }` | key down | key up | down and up | down on press, up on release |
 | `{ shell = "command" }` | runs the command | nothing | runs the command | runs it on press |
-| a function | `f(dev)` | `f(dev)` | `f(dev, steps)`: +1 clockwise, −1 counter-clockwise | `f(dev, direction, pressed)` |
+| a function | `f(dev, true)` | `f(dev, false)` | `f(dev, steps)`: +1 clockwise, −1 counter-clockwise | `f(dev, direction, pressed)` |
+| `{ onPressed = f, onReleased = g }` | `f(dev)` | `g(dev)` | not allowed | `f(dev, direction)` on press, `g(dev, direction)` on release |
+
+`IconButton` takes `onPressed` and `onReleased` as two fields, and each is a function `f(dev)`. Each one is optional. `onPressed` cannot be used with `key` or `shell`. `onReleased` can. The `center` of a `RotaryControl`, `nudge`, and each direction of `nudge` take the form `{ onPressed = f, onReleased = g }`. Each function is optional. The single function with a `pressed` flag stays for `center` and `nudge`.
 
 `rotate` also takes `{ cw = action, ccw = action }`, and `nudge` takes `{ up = action, ... }`, one for each direction. The directions are `up`, `up-right`, `right`, `down-right`, `down`, `down-left`, `left`, `up-left`.
 
@@ -205,6 +242,7 @@ These are the only globals, with the safe parts of the base library and the libr
 | `dev.touch(action, x, y, finger)` | `action`: `"down"`, `"move"` or `"up"`. `x`, `y`: from 0 to 1 of the screen. `finger`: 0 to 9, default 0 |
 | `dev.text(s)` | Types the UTF-8 text. Longer than 300 bytes: sent in pieces |
 | `dev.shell(command)` | Runs the command on the device, after the commands before it. The output goes to the app's log |
+| `dev.exec(command, callback)` | Runs the command as `dev.shell` does, and does not wait. Returns `true`. If 16 commands of the plugin wait for their answer, it returns `false, "busy"` and sends nothing. In a later frame, `callback(output)` runs with what the command wrote (cut at 64 KB), or `callback(nil, reason)`. The `reason` is `"timeout"` (the command ran more than 500 ms), `"no device"` (no mirror runs) or `"failed"` (the command did not start, or its connection broke). The 500 ms count from the moment that the command starts, not from the call: the commands before it in the queue run first. The callback runs while the panel is open, on the UI thread, and may call `dev`. An answer for a plugin that was reloaded is dropped |
 
 A wrong argument is a Lua error, with the file and the line.
 
@@ -251,6 +289,10 @@ class PluginDevice {
                      uint32_t i_finger) = 0;
   virtual void text(std::string i_utf8) = 0;
   virtual void shell(std::string i_command) = 0;
+  // Runs a command and keeps what it writes. Gives a ticket at once. The answer
+  // comes with that ticket from takeExecDone, in a later frame.
+  virtual uint64_t exec(std::string i_command) = 0;
+  virtual std::vector<ExecDone> takeExecDone() = 0;
 };
 
 // One plugin: its state, its tree, or its error.
@@ -327,12 +369,13 @@ The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `
 |---|---|
 | `Touch` (core) | Gets `pointerId`. The mouse's touch keeps −2. The control codec writes it |
 | `MirrorState` | Gets `panelOpen`, false at start |
-| `MirrorMsg` | Gets `PanelToggled`, `PluginKey{action, code}`, `PluginTouch{action, x, y, finger}`, `PluginText{utf8}`, `PluginShell{command}` |
-| `MirrorCmd` | Gets `RunShell{serial, command}` |
-| `MirrorUpdate` | A key, touch or text while a mirror runs: `SendControl`. A touch becomes pixels of the video size. With no mirror: dropped. `PluginShell` while a mirror runs: `RunShell` with the mirror's serial |
-| `Mirror` (api) | Gets `shell(serial, command)` |
-| `MirrorPluginDevice` (app) | Implements `PluginDevice` as messages. It maps the plugins' touch numbers (MOVE 1, UP 2) to Android's (UP 1, MOVE 2) by name. A touch is in pixels `min(size - 1, floor(fraction * size))` |
-| `MirrorService` | A shell thread with a queue. It runs each command with `DeviceLink::run`, reads its output to the end, and logs it. The destructor of the service drops the commands that wait, cancels the one that runs, and ends the thread. A command that runs longer than 30 s (`MirrorTimes::shellLimit`) is let go |
+| `MirrorMsg` | Gets `PanelToggled`, `PluginKey{action, code}`, `PluginTouch{action, x, y, finger}`, `PluginText{utf8}`, `PluginShell{command}`, `PluginExec{ticket, command}` |
+| `MirrorCmd` | Gets `RunShell{serial, command}`, `RunExec{serial, command, ticket}` and `ReportExec{done}` |
+| `MirrorUpdate` | A key, touch or text while a mirror runs: `SendControl`. A touch becomes pixels of the video size. With no mirror: dropped. `PluginShell` while a mirror runs: `RunShell` with the mirror's serial. `PluginExec` while a mirror runs: `RunExec` with the serial. With no mirror: `ReportExec` with `SHELL_STATUS_NO_DEVICE`. The event `ShellDone` is not about a mirror, so the ticket check does not drop it: it becomes `ReportExec` |
+| `Mirror` (api) | Gets `shell(serial, command)` and `exec(serial, command, ticket)`. The answer of `exec` is the event `ShellDone{ticket, status, output}`. Its ticket is the call's, not a mirror's |
+| `MirrorPluginDevice` (app) | Implements `PluginDevice` as messages. It maps the plugins' touch numbers (MOVE 1, UP 2) to Android's (UP 1, MOVE 2) by name. A touch is in pixels `min(size - 1, floor(fraction * size))`. `exec` gives the next ticket (from 1) and sends `PluginExec`. `takeExecDone` takes the answers from the `ExecInbox` and maps their status |
+| `MirrorService` | A shell thread with a queue. It runs each command with `DeviceLink::run`, reads its output to the end, and logs it. The destructor of the service drops the commands that wait, cancels the one that runs, and ends the thread. A command that runs longer than 30 s (`MirrorTimes::shellLimit`) is let go. `exec` puts a command in the same queue, so it keeps its place among the shell commands. It does not log the output: when the command ends, it keeps the first 64 KB and tells `ShellDone`. The limit is `MirrorTimes::execLimit` (500 ms), from the start of the command. A command that is still open then is cancelled, and the answer is `SHELL_STATUS_TIMEOUT` |
+| `MirrorEffects` | `RunExec` calls `Mirror::exec`. `ReportExec` puts the answer in the `ExecInbox`. The inbox is shared with `MirrorPluginDevice` (through `PanelOverlay`), and both are on the UI thread |
 | `MirrorView` | Draws the `Overlay` after the picture when `panelOpen`, with the area of the picture as its bounds. The picture keeps the whole area. A toolbar button (`panel-left`) after the keyboard button sends `PanelToggled` |
 | `WebScreen`, `BrowserVideo` | The video canvas gets holes for the ImGui windows over it, in place of hiding while a pop-up is open. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md) |
 | Web | One more thread: `PTHREAD_POOL_SIZE` stays 8 |
@@ -411,7 +454,8 @@ local BUTTONS = {
 }
 for i, b in ipairs(BUTTONS) do
   local row, col = (i - 1) // 4, (i - 1) % 4
-  swhl:at(row, col, ui.IconButton{ icon = b[1], text = b[2], press = car_key(b[3]) })
+  swhl:at(row, col, ui.IconButton{ icon = b[1], text = b[2],
+                                   shell = "cmd car_service inject-key " .. b[3] })
 end
 
 panel.add(ccp)
@@ -429,10 +473,10 @@ This section lists how each part is tested.
 | `Manifest` | Unit tests: each field, a missing id, a bad id, a newer `api`, `files` |
 | Tree and layout | Unit tests with no Lua and no ImGui: a grid in a grid, empty cells, rows of mixed heights, the area of each part |
 | `RotaryControl` geometry | Unit tests: the part at points on each ring and each sector, for 4 and 8 nudges, and on the borders |
-| `LuaPlugin` | Tests with scripts in strings: each component and each form of action, a wrong argument with its line, an unknown icon or key, `require` in the folder and out of it, each removed function, the memory limit, the instruction limit, an error in a function action |
-| `ExtensionPanel` | Drawn in a hidden window, as `MirrorView` is: a click on each part, a press and a release, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |
+| `LuaPlugin` | Tests with scripts in strings: each component and each form of action (`onPressed`, `onReleased`), `dev.exec` with each status, the limit of 16 waiting commands, a wrong argument with its line, an unknown icon or key, `require` in the folder and out of it, each removed function, the memory limit, the instruction limit, an error in a function action |
+| `ExtensionPanel` | Drawn in a hidden window, as `MirrorView` is: a click on each part, a press and a release (`onPressed` and `onReleased` of a button and of the knob), the answer of `dev.exec` that reaches its callback, one that is dropped after a reload, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |
 | `PluginHost` | Tests with folders in a temporary folder: two folders, a replaced id, a broken plugin next to a good one, reload |
-| `MirrorUpdate` | Tests of the plugin messages: with and without a mirror, a touch in fractions to pixels, `RunShell` with the serial |
-| `MirrorService` | The fake `DeviceLink` records the shell commands: their order, and a stop while one runs |
+| `MirrorUpdate` | Tests of the plugin messages: with and without a mirror, a touch in fractions to pixels, `RunShell` and `RunExec` with the serial, the answer of a command with no mirror |
+| `MirrorService` | The fake `DeviceLink` records the shell commands: their order, and a stop while one runs. `exec`: the output and the ticket, a timeout, the time that starts when the command starts, a long output that is cut |
 | The AAOS plugin | Loaded in a test: no error, and the tree has the expected parts |
 | A real device | By hand: key buttons on the test tablet (Back, Search, Vol+). The rotary and the car service: on the AAOS emulator. The checks go in [development.md](../../development.md) |

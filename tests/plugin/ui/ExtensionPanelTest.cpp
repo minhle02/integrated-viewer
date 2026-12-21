@@ -414,8 +414,8 @@ TEST_CASE(
     "key go") {
   Harness harness({{"a", R"(
     panel.add(ui.IconButton{ icon = "mic", text = "A", key = "A",
-      release = function(dev) error("late") end })
-    panel.add(ui.IconButton{ icon = "mic", text = "B", press = function(dev)
+      onReleased = function(dev) error("late") end })
+    panel.add(ui.IconButton{ icon = "mic", text = "B", onPressed = function(dev)
       error("broken") end })
   )"}});
   const Point at = harness.centerOf(0U, 1U);
@@ -430,7 +430,7 @@ TEST_CASE(
 
 TEST_CASE("ExtensionPanel: an error in a press turns the card into its error") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "B", press = function(dev)
+    panel.add(ui.IconButton{ icon = "mic", text = "B", onPressed = function(dev)
       error("broken") end })
   )"}});
   harness.clickItem(0U, 1U);
@@ -622,6 +622,90 @@ TEST_CASE("ExtensionPanel: a light theme draws as well") {
     harness.panel().draw(BOUNDS, false, light);
     ImGui::EndFrame();
   }
+}
+
+TEST_CASE("ExtensionPanel: onPressed runs on the press and onReleased on the release") {
+  Harness harness({{"a", R"(
+    panel.add(ui.IconButton{ icon = "mic", text = "A",
+      onPressed = function(dev) dev.shell("down") end,
+      onReleased = function(dev) dev.shell("up") end })
+  )"}});
+  const Point at = harness.centerOf(0U, 0U);
+  harness.down(at.x, at.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell down"});
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell down", "shell up"});
+}
+
+TEST_CASE("ExtensionPanel: a button with onReleased only runs it on the release") {
+  Harness harness({{"a", R"(
+    panel.add(ui.IconButton{ icon = "mic", text = "A",
+      onReleased = function(dev) dev.shell("up") end })
+  )"}});
+  const Point at = harness.centerOf(0U, 0U);
+  harness.down(at.x, at.y);
+  CHECK(harness.device.calls.empty());
+  harness.up();
+  CHECK(harness.device.calls == std::vector<std::string>{"shell up"});
+}
+
+TEST_CASE("ExtensionPanel: the knob's onPressed and onReleased") {
+  Harness harness({{"a", R"(
+    panel.add(ui.RotaryControl{
+      nudges = 8, size = 160,
+      center = { onPressed = function(dev) dev.shell("c down") end,
+                 onReleased = function(dev) dev.shell("c up") end },
+      nudge = { onPressed = function(dev, d) dev.shell(d .. " down") end,
+                onReleased = function(dev, d) dev.shell(d .. " up") end } })
+  )"}});
+  const Point at = harness.centerOf(0U, 0U);
+  harness.down(at.x, at.y);
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell c down", "shell c up"});
+  harness.device.calls.clear();
+  harness.down(at.x + 70.0F, at.y);  // the right nudge
+  CHECK(harness.device.calls == std::vector<std::string>{"shell right down"});
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell right down", "shell right up"});
+}
+
+TEST_CASE("ExtensionPanel: the answer of dev.exec reaches its callback in a frame") {
+  Harness harness({{"a", R"(
+    panel.add(ui.IconButton{ icon = "mic", text = "A", onPressed = function(dev)
+      dev.exec("getprop a", function(out, err) dev.shell("got " .. tostring(out)) end)
+    end })
+  )"}});
+  harness.clickItem(0U, 0U);
+  CHECK(harness.device.calls == std::vector<std::string>{"exec getprop a"});
+  // Nothing has come yet.
+  harness.frames(3U);
+  CHECK(harness.device.calls.size() == 1U);
+  harness.device.answers.push_back({1U, EXEC_STATUS_OK, "yes"});
+  harness.frames(1U);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"exec getprop a", "shell got yes"});
+  // An answer that no plugin waits for is dropped.
+  harness.device.answers.push_back({77U, EXEC_STATUS_OK, "lost"});
+  harness.frames(2U);
+  CHECK(harness.device.calls.size() == 2U);
+}
+
+TEST_CASE("ExtensionPanel: an answer after a reload is dropped") {
+  Harness harness({{"a", R"(
+    panel.add(ui.IconButton{ icon = "mic", text = "A", onPressed = function(dev)
+      dev.exec("ls", function(out) dev.shell("late") end)
+    end })
+  )"}});
+  harness.clickItem(0U, 0U);
+  harness.host().reload();
+  harness.frames(2U);
+  harness.device.answers.push_back({1U, EXEC_STATUS_OK, "x"});
+  harness.frames(2U);
+  CHECK(harness.device.calls == std::vector<std::string>{"exec ls"});
+  CHECK_FALSE(harness.plugin(0U).error().has_value());
 }
 
 }  // namespace iv::plugin

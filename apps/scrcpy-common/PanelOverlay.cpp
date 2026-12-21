@@ -5,9 +5,10 @@
 namespace iv::scrcpy {
 
 PanelOverlay::PanelOverlay(std::vector<std::filesystem::path> i_folders,
-                           mvu::Dispatch<MirrorMsg> i_dispatch)
+                           mvu::Dispatch<MirrorMsg> i_dispatch,
+                           ExecInbox& o_inbox)
     : m_host(std::move(i_folders)),
-      m_device(std::move(i_dispatch)),
+      m_device(std::move(i_dispatch), o_inbox),
       m_panel(m_host, m_device) {}
 
 void PanelOverlay::draw(const Rect& i_bounds, const bool i_enabled,

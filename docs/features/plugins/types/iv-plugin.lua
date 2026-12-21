@@ -48,6 +48,16 @@ function dev.text(s) end
 ---@param command string
 function dev.shell(command) end
 
+---Runs a shell command on the device, as `dev.shell` does, and does not wait.
+---A later frame calls `callback` with what the command wrote (cut at 64 KB), or
+---with `nil` and the reason. The command has 500 ms from the moment that it
+---starts. The commands before it run first.
+---@param command string
+---@param callback fun(output: string?, err: "timeout"|"no device"|"failed"?)
+---@return boolean accepted false, "busy" if 16 commands wait for their answer
+---@return "busy"? reason
+function dev.exec(command, callback) end
+
 -- Components ----------------------------------------------------------------
 
 ---A component, made by one of the `ui` constructors.
@@ -58,30 +68,40 @@ function dev.shell(command) end
 ---@field text string Short. Shown in capitals under the icon
 ---@field key? IvKeyName|integer Down on press, up on release
 ---@field shell? string Runs on press
----@field press? IvAction
----@field release? IvAction
+---@field onPressed? fun(dev: IvDev) Runs when the user presses the button. Not with `key` or `shell`
+---@field onReleased? fun(dev: IvDev) Runs when the user lets the button go. Can go with `key` or `shell`
 
 ---The ring: one action for each direction, or a function of the steps.
 ---@class IvRotateForm
 ---@field cw IvAction Clockwise
 ---@field ccw IvAction Counter-clockwise
 
+---The two functions of a part that is held. Each one is optional.
+---@class IvPressedForm
+---@field onPressed? fun(dev: IvDev) Runs on press
+---@field onReleased? fun(dev: IvDev) Runs on release
+
+---The two functions of a nudge. They get the direction.
+---@class IvNudgePressedForm
+---@field onPressed? fun(dev: IvDev, direction: IvDirection)
+---@field onReleased? fun(dev: IvDev, direction: IvDirection)
+
 ---@class IvNudgeForm
----@field up? IvAction
----@field ["up-right"]? IvAction
----@field right? IvAction
----@field ["down-right"]? IvAction
----@field down? IvAction
----@field ["down-left"]? IvAction
----@field left? IvAction
----@field ["up-left"]? IvAction
+---@field up? IvAction|IvNudgePressedForm
+---@field ["up-right"]? IvAction|IvNudgePressedForm
+---@field right? IvAction|IvNudgePressedForm
+---@field ["down-right"]? IvAction|IvNudgePressedForm
+---@field down? IvAction|IvNudgePressedForm
+---@field ["down-left"]? IvAction|IvNudgePressedForm
+---@field left? IvAction|IvNudgePressedForm
+---@field ["up-left"]? IvAction|IvNudgePressedForm
 
 ---@class IvRotaryControlSpec
 ---@field nudges? 4|8 8 if not given
 ---@field size? number The diameter. 160 if not given
----@field center? IvKeyForm|IvShellForm|fun(dev: IvDev, pressed: boolean) A function is called on press and on release
+---@field center? IvKeyForm|IvShellForm|IvPressedForm|fun(dev: IvDev, pressed: boolean) A function is called on press and on release
 ---@field rotate? IvRotateForm|fun(dev: IvDev, steps: integer) +1 is clockwise, -1 counter-clockwise
----@field nudge? IvNudgeForm|fun(dev: IvDev, direction: IvDirection, pressed: boolean)
+---@field nudge? IvNudgeForm|IvNudgePressedForm|fun(dev: IvDev, direction: IvDirection, pressed: boolean)
 
 ---@class IvGridLayoutSpec
 ---@field rows integer

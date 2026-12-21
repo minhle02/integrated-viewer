@@ -2,6 +2,7 @@
 # Elm runtime. No Dear ImGui, and no calls to the operating system.
 iv_add_module(iv_scrcpy_app
   SOURCES
+    src/ExecInbox.cpp
     src/MirrorEffects.cpp
     src/MirrorPluginDevice.cpp
     src/MirrorSource.cpp

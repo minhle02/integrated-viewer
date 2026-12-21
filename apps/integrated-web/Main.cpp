@@ -66,6 +66,7 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileRefs.h"
+#include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -271,13 +272,14 @@ class WebApp {
                     ? std::make_unique<platform::BrowserVideo>()
                     : nullptr),
         m_mirror(m_link, m_video.get(), readServer(), m_window->waker()),
-        m_mirrorEffects(m_mirror, *m_devices),
+        m_mirrorEffects(m_mirror, *m_devices, m_execInbox),
         m_mirrorSource(m_mirror, *m_devices, m_window->waker()),
         m_scrcpyRuntime(scrcpy::MirrorState{}, m_mirrorEffects,
                         {m_mirrorSource}, m_window->waker()),
         m_screen(m_video.get(), VIEWER_WINDOW),
         // The plugins of the app, then those that the page fetched before main.
-        m_overlay({"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher()),
+        m_overlay({"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher(),
+                  m_execInbox),
         m_scrcpyView(m_screen, &m_overlay),
         // The terminal.
         m_feed(FEED_LIMIT),
@@ -425,6 +427,7 @@ class WebApp {
 
   std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
   scrcpy::MirrorService m_mirror;
+  scrcpy::ExecInbox m_execInbox;
   scrcpy::MirrorEffects m_mirrorEffects;
   scrcpy::MirrorSource m_mirrorSource;
   mvu::Runtime<scrcpy::MirrorUpdate> m_scrcpyRuntime;

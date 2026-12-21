@@ -39,7 +39,8 @@ local BUTTONS = {
 }
 for i, b in ipairs(BUTTONS) do
   local row, col = (i - 1) // 4, (i - 1) % 4
-  swhl:at(row, col, ui.IconButton{ icon = b[1], text = b[2], press = car_key(b[3]) })
+  swhl:at(row, col, ui.IconButton{ icon = b[1], text = b[2],
+                                   shell = "cmd car_service inject-key " .. b[3] })
 end
 
 panel.add(ccp)

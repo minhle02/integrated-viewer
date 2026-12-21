@@ -1,9 +1,11 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "iv/plugin/core/Component.h"
@@ -31,6 +33,11 @@ struct PluginContext {
   // The device and the canvas that a call may use: set around a call only.
   PluginDevice* device = nullptr;
   CustomCanvas* canvas = nullptr;
+
+  // The callbacks of dev.exec that wait for their answer: the ticket of the
+  // command, and the registry reference of the function.
+  static constexpr size_t MOST_EXECS = 16U;
+  std::unordered_map<uint64_t, int> execs;
 
   // What panel.add was given, while the script loads.
   bool loading = false;

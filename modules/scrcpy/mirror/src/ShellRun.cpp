@@ -1,5 +1,6 @@
 #include "ShellRun.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <exception>
@@ -15,6 +16,8 @@ namespace {
 
 constexpr size_t READ_SIZE = size_t{16} << 10U;
 constexpr std::chrono::milliseconds READ_WAIT{200};
+// The most of the output of a command that is kept for an answer.
+constexpr size_t MOST_ANSWER = size_t{64} << 10U;
 
 }  // namespace
 
@@ -49,7 +52,17 @@ ShellRun::~ShellRun() {
 void ShellRun::enqueue(std::string i_serial, std::string i_command) {
   {
     const std::lock_guard lock(m_mutex);
-    m_queue.push_back({std::move(i_serial), std::move(i_command)});
+    m_queue.push_back({std::move(i_serial), std::move(i_command), false, 0U});
+  }
+  m_changed.notify_all();
+}
+
+void ShellRun::enqueueExec(std::string i_serial, std::string i_command,
+                           const uint64_t i_ticket) {
+  {
+    const std::lock_guard lock(m_mutex);
+    m_queue.push_back(
+        {std::move(i_serial), std::move(i_command), true, i_ticket});
   }
   m_changed.notify_all();
 }
@@ -76,9 +89,20 @@ void ShellRun::loop(const std::stop_token& i_stop) {
 
 void ShellRun::runOne(const Command& i_command) {
   IV_LOG_INFO("shell on device {}: {}", i_command.serial, i_command.text);
+  const auto begin = std::chrono::steady_clock::now();
+  const auto limit =
+      begin + (i_command.reads ? m_context.times.execLimit
+                               : m_context.times.shellLimit);
+  const auto answer = [this, &i_command](const ShellStatus i_status,
+                                         std::string i_output) {
+    if (i_command.reads && !isCancelled()) {
+      m_context.emit(ShellDone{i_command.ticket, i_status, std::move(i_output)});
+    }
+  };
   auto started = m_context.link->run(i_command.serial, i_command.text);
   if (!started) {
     IV_LOG_ERROR("shell command failed to start: {}", started.error().message);
+    answer(SHELL_STATUS_FAILED, {});
     return;
   }
   const std::shared_ptr<ports::LiveSource> source = std::move(*started);
@@ -89,13 +113,23 @@ void ShellRun::runOne(const Command& i_command) {
       source->cancel();
     }
   }
+  ShellStatus status = SHELL_STATUS_OK;
   std::string output;
   std::vector<std::byte> buffer(READ_SIZE);
-  const auto limit =
-      std::chrono::steady_clock::now() + m_context.times.shellLimit;
   while (!isCancelled()) {
-    const auto result = source->read(buffer, READ_WAIT);
-    if (!result || result->state == base::READ_STATE_END) {
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+        limit - std::chrono::steady_clock::now());
+    if (left.count() <= 0) {
+      IV_LOG_ERROR("shell command did not end in time: {}", i_command.text);
+      status = SHELL_STATUS_TIMEOUT;
+      break;
+    }
+    const auto result = source->read(buffer, std::min(READ_WAIT, left));
+    if (!result) {
+      status = SHELL_STATUS_FAILED;
+      break;
+    }
+    if (result->state == base::READ_STATE_END) {
       break;
     }
     if (result->state == base::READ_STATE_DATA) {
@@ -104,8 +138,8 @@ void ShellRun::runOne(const Command& i_command) {
         output.push_back(static_cast<char>(byte));
       }
     }
-    if (std::chrono::steady_clock::now() >= limit) {
-      IV_LOG_ERROR("shell command did not end in time: {}", i_command.text);
+    if (i_command.reads && output.size() >= MOST_ANSWER) {
+      output.resize(MOST_ANSWER);  // the rest is not wanted
       break;
     }
   }
@@ -114,6 +148,11 @@ void ShellRun::runOne(const Command& i_command) {
     m_running.reset();
   }
   source->cancel();
+  if (i_command.reads) {
+    answer(status, status == SHELL_STATUS_OK ? std::move(output)
+                                             : std::string());
+    return;
+  }
   if (!output.empty()) {
     IV_LOG_INFO("shell output: {}", output);
   }

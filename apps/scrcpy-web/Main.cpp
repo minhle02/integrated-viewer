@@ -23,6 +23,7 @@
 #include "iv/platform/BrowserVideo.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/ports/DeviceService.h"
+#include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -131,12 +132,13 @@ class WebApp {
                     ? std::make_unique<platform::BrowserVideo>()
                     : nullptr),
         m_mirror(m_link, m_video.get(), readServer(), m_window->waker()),
-        m_effects(m_mirror, *m_devices),
+        m_effects(m_mirror, *m_devices, m_execInbox),
         m_source(m_mirror, *m_devices, m_window->waker()),
         m_runtime(MirrorState{}, m_effects, {m_source}, m_window->waker()),
         m_screen(m_video.get()),
         // The plugins of the app, then those that the page fetched before main.
-        m_overlay({"/plugins", "/user-plugins"}, m_runtime.dispatcher()),
+        m_overlay({"/plugins", "/user-plugins"}, m_runtime.dispatcher(),
+                  m_execInbox),
         m_view(m_screen, &m_overlay) {
     m_look.fonts = i_fonts;
     if (m_video == nullptr) {
@@ -159,6 +161,7 @@ class WebApp {
   device::AdbDeviceLink m_link;
   std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
   MirrorService m_mirror;
+  ExecInbox m_execInbox;
   MirrorEffects m_effects;
   MirrorSource m_source;
   Runtime m_runtime;

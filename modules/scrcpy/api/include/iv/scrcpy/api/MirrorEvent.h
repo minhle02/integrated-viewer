@@ -54,7 +54,25 @@ struct DisplaysListed {
   std::optional<base::Error> error;
 };
 
-using MirrorEvent =
-    std::variant<PhaseChanged, Started, VideoSized, Stopped, DisplaysListed>;
+// How a shell command that is run to be read ended.
+enum ShellStatus : uint8_t {
+  SHELL_STATUS_OK = 0,
+  SHELL_STATUS_TIMEOUT,    // it did not end in time
+  SHELL_STATUS_NO_DEVICE,  // the app had no device to give it to: never from
+                           // the service
+  SHELL_STATUS_FAILED,     // it did not start, or its connection broke
+  SHELL_STATUS_MAX,
+};
+
+// The answer to Mirror::exec. Its ticket is the one that the call was given,
+// not the ticket of a mirror: it is about no mirror.
+struct ShellDone {
+  uint64_t ticket = 0U;
+  ShellStatus status = SHELL_STATUS_OK;
+  std::string output;  // what the command wrote, if OK
+};
+
+using MirrorEvent = std::variant<PhaseChanged, Started, VideoSized, Stopped,
+                                 DisplaysListed, ShellDone>;
 
 }  // namespace iv::scrcpy

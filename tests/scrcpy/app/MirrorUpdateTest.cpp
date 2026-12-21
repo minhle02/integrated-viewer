@@ -481,6 +481,42 @@ TEST_CASE("MirrorUpdate: a plugin shell goes to the mirror's device") {
   CHECK(shell->command == "printf a > /x");
 }
 
+TEST_CASE("MirrorUpdate: a plugin exec goes to the mirror's device, with its ticket") {
+  const Step step = MirrorUpdate::apply(runningState(), PluginExec{7U, "getprop a"});
+  const auto* const exec = firstOf<RunExec>(step);
+  REQUIRE(exec != nullptr);
+  CHECK(exec->serial == "R1");
+  CHECK(exec->command == "getprop a");
+  CHECK(exec->ticket == 7U);
+}
+
+TEST_CASE("MirrorUpdate: a plugin exec with no mirror is answered: no device") {
+  for (const MirrorState& state : {chosenState(), MirrorState{}}) {
+    const Step step = MirrorUpdate::apply(state, PluginExec{3U, "ls"});
+    REQUIRE(step.out.size() == 1U);
+    const auto* const report = firstOf<ReportExec>(step);
+    REQUIRE(report != nullptr);
+    CHECK(report->done.ticket == 3U);
+    CHECK(report->done.status == SHELL_STATUS_NO_DEVICE);
+  }
+  const Step empty = MirrorUpdate::apply(runningState(), PluginExec{4U, ""});
+  const auto* const report = firstOf<ReportExec>(empty);
+  REQUIRE(report != nullptr);
+  CHECK(report->done.status == SHELL_STATUS_NO_DEVICE);
+}
+
+TEST_CASE("MirrorUpdate: the answer of a command is reported, whatever the mirror") {
+  // Its ticket is the command's: it is not the mirror's, and is not dropped.
+  MirrorState state = runningState();
+  const Step step = MirrorUpdate::apply(
+      state, FromMirror{ShellDone{999U, SHELL_STATUS_OK, "out"}});
+  const auto* const report = firstOf<ReportExec>(step);
+  REQUIRE(report != nullptr);
+  CHECK(report->done.ticket == 999U);
+  CHECK(report->done.output == "out");
+  CHECK(MirrorUpdate::isActive(step.state));
+}
+
 TEST_CASE("MirrorUpdate: Retry asks the devices again") {
   const Step step = MirrorUpdate::apply(MirrorState{}, RetryPressed{});
   CHECK(firstOf<RetryDevices>(step) != nullptr);

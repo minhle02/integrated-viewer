@@ -163,18 +163,59 @@ FunctionRef refOf(lua_State* const o_lua, const int32_t i_index) {
   return FunctionRef{luaL_ref(o_lua, LUA_REGISTRYINDEX)};
 }
 
-// An action: a function, or a table with `key` or `shell`.
+// A function that a script gave for a field.
+FunctionRef functionAt(lua_State* const o_lua, const int32_t i_index,
+                       const std::string& i_what) {
+  if (lua_type(o_lua, i_index) != LUA_TFUNCTION) {
+    fail(std::format("{} must be a function", i_what));
+  }
+  return refOf(o_lua, i_index);
+}
+
+// The function of a field, if the field is there.
+std::optional<FunctionRef> optionalFunction(const Fields& i_fields,
+                                            const char* const i_name) {
+  if (i_fields.push(i_name) == LUA_TNIL) {
+    lua_pop(i_fields.lua(), 1);
+    return std::nullopt;
+  }
+  const FunctionRef function =
+      functionAt(i_fields.lua(), -1,
+                 std::format("{}: {}", i_fields.what(), i_name));
+  lua_pop(i_fields.lua(), 1);
+  return function;
+}
+
+bool isPressedForm(const Fields& i_fields) {
+  return i_fields.has("onPressed") || i_fields.has("onReleased");
+}
+
+// An action: a function, or a table with `key` or `shell`. A part that is held
+// (i_held) takes `onPressed` and `onReleased` as well.
 Action actionAt(lua_State* const o_lua, const int32_t i_index,
-                const std::string& i_what) {
+                const std::string& i_what, const bool i_held = false) {
   const int32_t index = lua_absindex(o_lua, i_index);
   if (lua_type(o_lua, index) == LUA_TFUNCTION) {
     return refOf(o_lua, index);
   }
   if (lua_type(o_lua, index) != LUA_TTABLE) {
+    if (i_held) {
+      fail(std::format(
+          "{} must be a function, {{ key = ... }}, {{ shell = ... }} or "
+          "{{ onPressed = ..., onReleased = ... }}",
+          i_what));
+    }
     fail(std::format(
         "{} must be a function, {{ key = ... }} or {{ shell = ... }}", i_what));
   }
   const Fields fields(o_lua, index, i_what);
+  if (i_held && isPressedForm(fields)) {
+    fields.allow({"onPressed", "onReleased"});
+    PressedForm form;
+    form.pressed = optionalFunction(fields, "onPressed");
+    form.released = optionalFunction(fields, "onReleased");
+    return form;
+  }
   fields.allow({"key", "shell"});
   const bool hasKey = fields.has("key");
   const bool hasShell = fields.has("shell");
@@ -196,19 +237,23 @@ Action actionAt(lua_State* const o_lua, const int32_t i_index,
 
 // The action of a field, if the field is there.
 std::optional<Action> optionalAction(const Fields& i_fields,
-                                     const char* const i_name) {
+                                     const char* const i_name,
+                                     const bool i_held = false) {
   if (i_fields.push(i_name) == LUA_TNIL) {
     lua_pop(i_fields.lua(), 1);
     return std::nullopt;
   }
   Action action = actionAt(i_fields.lua(), -1,
-                           std::format("{}: {}", i_fields.what(), i_name));
+                           std::format("{}: {}", i_fields.what(), i_name),
+                           i_held);
   lua_pop(i_fields.lua(), 1);
   return action;
 }
 
-bool isShortForm(const Fields& i_fields) {
-  return i_fields.has("key") || i_fields.has("shell");
+// A table that is one action for all, and not one for each name.
+bool isShortForm(const Fields& i_fields, const bool i_held = false) {
+  return i_fields.has("key") || i_fields.has("shell") ||
+         (i_held && isPressedForm(i_fields));
 }
 
 void pushBox(lua_State* const o_lua, std::shared_ptr<Component> i_component) {
@@ -236,7 +281,7 @@ int collectBox(lua_State* const o_lua) {
 
 int newIconButton(lua_State* const o_lua) {
   const Fields fields(o_lua, 1, "IconButton");
-  fields.allow({"icon", "text", "key", "shell", "press", "release"});
+  fields.allow({"icon", "text", "key", "shell", "onPressed", "onReleased"});
   IconButton button;
   const auto icon = fields.string("icon");
   if (!icon) {
@@ -251,9 +296,9 @@ int newIconButton(lua_State* const o_lua) {
 
   const int32_t forms = static_cast<int32_t>(fields.has("key")) +
                         static_cast<int32_t>(fields.has("shell")) +
-                        static_cast<int32_t>(fields.has("press"));
+                        static_cast<int32_t>(fields.has("onPressed"));
   if (forms > 1) {
-    fail("IconButton: use one of key, shell and press");
+    fail("IconButton: use one of key, shell and onPressed");
   }
   if (fields.has("key")) {
     fields.push("key");
@@ -265,11 +310,11 @@ int newIconButton(lua_State* const o_lua) {
       fail("IconButton: shell needs a command");
     }
     button.press = ShellForm{std::string(*command)};
-  } else if (auto press = optionalAction(fields, "press")) {
-    button.press = std::move(*press);
+  } else if (const auto pressed = optionalFunction(fields, "onPressed")) {
+    button.press = *pressed;
   }
-  if (auto release = optionalAction(fields, "release")) {
-    button.release = std::move(*release);
+  if (const auto released = optionalFunction(fields, "onReleased")) {
+    button.release = *released;
   }
   auto component = std::make_shared<Component>();
   component->node = std::move(button);
@@ -317,21 +362,21 @@ void readNudge(const Fields& i_fields, RotaryActions& o_actions) {
   bool perDirection = false;
   if (lua_type(lua, index) == LUA_TTABLE) {
     const Fields nudge(lua, index, "RotaryControl: nudge");
-    perDirection = !isShortForm(nudge);
+    perDirection = !isShortForm(nudge, true);
     if (perDirection) {
       nudge.allow({"up", "up-right", "right", "down-right", "down", "down-left",
                    "left", "up-left"});
       for (uint8_t each = 0U; each < DIRECTION_MAX; ++each) {
         const auto direction = static_cast<Direction>(each);
         if (auto action =
-                optionalAction(nudge, RotaryGeometry::nameOf(direction))) {
+                optionalAction(nudge, RotaryGeometry::nameOf(direction), true)) {
           o_actions.nudge.at(each) = std::move(*action);
         }
       }
     }
   }
   if (!perDirection) {
-    o_actions.nudgeAll = actionAt(lua, index, "RotaryControl: nudge");
+    o_actions.nudgeAll = actionAt(lua, index, "RotaryControl: nudge", true);
   }
   lua_pop(lua, 1);
 }
@@ -353,7 +398,7 @@ int newRotaryControl(lua_State* const o_lua) {
     }
     knob.size = static_cast<float>(*size);
   }
-  if (auto center = optionalAction(fields, "center")) {
+  if (auto center = optionalAction(fields, "center", true)) {
     knob.actions.center = std::move(*center);
   }
   readRotate(fields, knob.actions);
@@ -595,6 +640,29 @@ int devShell(lua_State* const o_lua) {
   return 0;
 }
 
+// dev.exec(command, callback): the command runs, and callback(output) comes in
+// a later frame. It gives true, or false and "busy" if too many commands wait.
+int devExec(lua_State* const o_lua) {
+  PluginDevice& device = deviceOf(o_lua);
+  const std::string_view command = stringAt(o_lua, 1, "dev.exec: the command");
+  if (command.empty()) {
+    fail("dev.exec: the command is empty");
+  }
+  if (lua_type(o_lua, 2) != LUA_TFUNCTION) {
+    fail("dev.exec: the second argument must be a function");
+  }
+  PluginContext& context = Sandbox::contextOf(o_lua);
+  if (context.execs.size() >= PluginContext::MOST_EXECS) {
+    lua_pushboolean(o_lua, 0);
+    lua_pushliteral(o_lua, "busy");
+    return 2;
+  }
+  const uint64_t ticket = device.exec(std::string(command));
+  context.execs.emplace(ticket, refOf(o_lua, 2).id);
+  lua_pushboolean(o_lua, 1);
+  return 1;
+}
+
 // ---- Drawing
 
 CustomCanvas& canvasOf(lua_State* const o_lua) {
@@ -801,6 +869,7 @@ void Bindings::install(lua_State* const o_lua) {
                                    entry<devTouch>("touch"),
                                    entry<devText>("text"),
                                    entry<devShell>("shell"),
+                                   entry<devExec>("exec"),
                                    {nullptr, nullptr}};
   lua_newtable(o_lua);
   luaL_setfuncs(o_lua, devFunctions, 0);

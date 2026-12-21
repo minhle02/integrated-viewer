@@ -55,6 +55,10 @@ class LuaPlugin {
   // is off.
   void call(const FunctionRef& i_function, PluginDevice& o_device,
             const CallArgs& i_args);
+  // Gives the answer of a dev.exec to the callback that waits for it. False if
+  // the ticket is not one of this plugin. An error in the callback turns the
+  // plugin off.
+  bool finishExec(const ExecDone& i_done, PluginDevice& o_device);
   // The draw function of a Custom area, once for a frame.
   void drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,
                   PluginDevice& o_device);

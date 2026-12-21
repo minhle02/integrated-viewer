@@ -46,11 +46,13 @@ This section lists what a plugin can do.
   - `GridLayout`: rows and columns of components, with an optional title. A cell can hold another grid.
   - `Custom`: an area that the plugin draws itself, with a small set of drawing and input calls, each frame.
 - **Actions**: a part takes a Lua function, or one of two short forms: `{ key = "VOLUME_UP" }` or `{ shell = "..." }`. A key in the short form goes down on press and up on release.
+- **Press and release**: a button takes two functions, `onPressed` and `onReleased`. `onPressed` runs when the user presses the button. `onReleased` runs when the user lets it go. The center and the nudges of a `RotaryControl` take the same two functions.
 - **The device**, through `dev`:
   - `dev.key`: any Android key code, by name or number, down or up.
   - `dev.touch`: a finger at a point of the screen, in fractions of its width and height. A plugin can use up to 10 fingers.
   - `dev.text`: text, as typed.
   - `dev.shell`: a shell command on the device. The commands of one plugin run in their order.
+  - `dev.exec`: a shell command on the device, and what it writes. It does not wait. A function of the plugin gets the output in a later frame. A command that runs longer than 500 ms ends with the error `timeout`.
 - Key, touch and text go through the mirror's control connection: they arrive within about 1 ms. A shell command takes tens of milliseconds.
 - The look follows the app's theme. A plugin names colors by the theme's names, such as `accent`.
 - A plugin can split its script into files in its own folder, with `require`.

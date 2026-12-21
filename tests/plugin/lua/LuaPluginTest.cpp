@@ -62,7 +62,8 @@ TEST_CASE("LuaPlugin: IconButton has an icon, a text and a short form") {
   const auto loaded = load(R"(
     panel.add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
     panel.add(ui.IconButton{ icon = "search", text = "Go", shell = "echo hi" })
-    panel.add(ui.IconButton{ icon = "mic", press = { shell = "a" }, release = function(dev) end })
+    panel.add(ui.IconButton{ icon = "mic", shell = "a", onReleased = function(dev) end })
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev) end, onReleased = function(dev) end })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
   const auto& first = nodeAt<IconButton>(*loaded->plugin, 0U);
@@ -76,6 +77,9 @@ TEST_CASE("LuaPlugin: IconButton has an icon, a text and a short form") {
   const auto& third = nodeAt<IconButton>(*loaded->plugin, 2U);
   CHECK(std::holds_alternative<ShellForm>(third.press));
   CHECK(std::holds_alternative<FunctionRef>(third.release));
+  const auto& fourth = nodeAt<IconButton>(*loaded->plugin, 3U);
+  CHECK(std::holds_alternative<FunctionRef>(fourth.press));
+  CHECK(std::holds_alternative<FunctionRef>(fourth.release));
 }
 
 TEST_CASE("LuaPlugin: a key can be a number") {
@@ -344,21 +348,21 @@ TEST_CASE("LuaPlugin: a missing entry file is an error") {
 
 TEST_CASE("LuaPlugin: a function action calls dev") {
   const auto loaded = load(R"(
-    panel.add(ui.IconButton{ icon = "mic", press = function(dev, pressed)
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
       dev.key("VOLUME_UP", "down")
       dev.key(25, "up")
       dev.key("BACK")
       dev.touch("down", 0.5, 0.25, 3)
       dev.touch("up", 1, 0)
       dev.text("héllo")
-      dev.shell("echo " .. tostring(pressed))
+      dev.shell("echo done")
     end })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
   const auto& button = nodeAt<IconButton>(*loaded->plugin, 0U);
   RecordingDevice device;
   loaded->plugin->call(std::get<FunctionRef>(button.press), device,
-                       {CALL_KIND_PRESS, 0, DIRECTION_UP, false});
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   CHECK_FALSE(loaded->plugin->error().has_value());
   const std::vector<std::string> expected = {"key down 24",
                                              "key up 25",
@@ -367,7 +371,7 @@ TEST_CASE("LuaPlugin: a function action calls dev") {
                                              "touch down 0.50 0.25 3",
                                              "touch up 1.00 0.00 0",
                                              "text héllo",
-                                             "shell echo true"};
+                                             "shell echo done"};
   CHECK(device.calls == expected);
 }
 
@@ -393,7 +397,7 @@ TEST_CASE("LuaPlugin: the arguments of rotate and nudge") {
 
 TEST_CASE("LuaPlugin: dev.text is sent in pieces of at most 300 bytes") {
   const auto loaded = load(R"(
-    panel.add(ui.IconButton{ icon = "mic", press = function(dev)
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
       dev.text(string.rep("a", 299) .. "é" .. string.rep("b", 400))
     end })
   )");
@@ -401,7 +405,7 @@ TEST_CASE("LuaPlugin: dev.text is sent in pieces of at most 300 bytes") {
   RecordingDevice device;
   loaded->plugin->call(
       std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
-      device, {CALL_KIND_PRESS, 0, DIRECTION_UP, true});
+      device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   REQUIRE(device.calls.size() == 3U);
   // The first piece stops before the two bytes of é: they would not fit.
   CHECK(device.calls.at(0).size() == std::string("text ").size() + 299U);
@@ -417,13 +421,13 @@ TEST_CASE("LuaPlugin: a wrong argument of dev is an error with its line") {
     INFO(call);
     const auto loaded = load(
         std::string(
-            "panel.add(ui.IconButton{ icon = 'mic', press = function(dev)\n") +
+            "panel.add(ui.IconButton{ icon = 'mic', onPressed = function(dev)\n") +
         call + "\nend })");
     REQUIRE_FALSE(loaded->plugin->error().has_value());
     RecordingDevice device;
     loaded->plugin->call(
         std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
-        device, {CALL_KIND_PRESS, 0, DIRECTION_UP, true});
+        device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
     REQUIRE(loaded->plugin->error().has_value());
     CHECK(has(errorOf(*loaded->plugin), "panel.lua:2:"));
   }
@@ -431,7 +435,7 @@ TEST_CASE("LuaPlugin: a wrong argument of dev is an error with its line") {
 
 TEST_CASE("LuaPlugin: an error in a function turns the plugin off") {
   const auto loaded = load(R"(
-    panel.add(ui.IconButton{ icon = "mic", press = function(dev)
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
       dev.shell("one")
       error("broken")
     end })
@@ -440,12 +444,12 @@ TEST_CASE("LuaPlugin: an error in a function turns the plugin off") {
   const FunctionRef press =
       std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press);
   RecordingDevice device;
-  loaded->plugin->call(press, device, {CALL_KIND_PRESS, 0, DIRECTION_UP, true});
+  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   REQUIRE(loaded->plugin->error().has_value());
   CHECK(has(errorOf(*loaded->plugin), "panel.lua:4: broken"));
   CHECK(device.calls.size() == 1U);
   // Off: nothing runs again.
-  loaded->plugin->call(press, device, {CALL_KIND_PRESS, 0, DIRECTION_UP, true});
+  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   CHECK(device.calls.size() == 1U);
   // The tree is still there, as data.
   CHECK(std::holds_alternative<IconButton>(
@@ -454,14 +458,14 @@ TEST_CASE("LuaPlugin: an error in a function turns the plugin off") {
 
 TEST_CASE("LuaPlugin: a function that runs too long turns the plugin off") {
   const auto loaded = load(R"(
-    panel.add(ui.IconButton{ icon = "mic", press = function(dev)
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
       while true do end
     end })
   )");
   RecordingDevice device;
   loaded->plugin->call(
       std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
-      device, {CALL_KIND_PRESS, 0, DIRECTION_UP, true});
+      device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   REQUIRE(loaded->plugin->error().has_value());
   CHECK(has(errorOf(*loaded->plugin), "instructions"));
 }
@@ -470,7 +474,7 @@ TEST_CASE("LuaPlugin: the limit is for each call, not for all") {
   Limits limits;
   limits.instructions = 20000U;
   const auto loaded = load(R"(
-    panel.add(ui.IconButton{ icon = "mic", press = function(dev)
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
       local n = 0
       for i = 1, 3000 do n = n + i end
     end })
@@ -482,7 +486,7 @@ TEST_CASE("LuaPlugin: the limit is for each call, not for all") {
       std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press);
   for (uint32_t index = 0U; index < 20U; ++index) {
     loaded->plugin->call(press, device,
-                         {CALL_KIND_PRESS, 0, DIRECTION_UP, true});
+                         {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   }
   CHECK_FALSE(loaded->plugin->error().has_value());
 }
@@ -598,6 +602,203 @@ TEST_CASE("LuaPlugin: release_all of a Custom area runs with dev") {
   loaded->plugin->releaseCustom(nodeAt<Custom>(*loaded->plugin, 1U), device);
   const std::vector<std::string> expected = {"touch up 0.50 0.50 2"};
   CHECK(device.calls == expected);
+}
+
+TEST_CASE("LuaPlugin: IconButton takes onPressed and onReleased, not press") {
+  const auto loaded = load(R"(
+    panel.add(ui.IconButton{ icon = "mic", press = function(dev) end })
+  )");
+  REQUIRE(loaded->plugin->error().has_value());
+  CHECK(has(errorOf(*loaded->plugin), "unknown field \"press\""));
+  const auto both = load(R"(
+    panel.add(ui.IconButton{ icon = "mic", key = "A", onPressed = function(dev) end })
+  )");
+  REQUIRE(both->plugin->error().has_value());
+  CHECK(has(errorOf(*both->plugin), "use one of key, shell and onPressed"));
+  const auto notFunction = load(R"(
+    panel.add(ui.IconButton{ icon = "mic", onReleased = "ls" })
+  )");
+  REQUIRE(notFunction->plugin->error().has_value());
+  CHECK(has(errorOf(*notFunction->plugin), "onReleased must be a function"));
+}
+
+TEST_CASE("LuaPlugin: onPressed and onReleased are called with dev only") {
+  const auto loaded = load(R"(
+    panel.add(ui.IconButton{ icon = "mic",
+      onPressed = function(...)
+        if select("#", ...) ~= 1 then error("args") end
+      end,
+      onReleased = function(dev) dev.shell("up") end })
+  )");
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  const auto& button = nodeAt<IconButton>(*loaded->plugin, 0U);
+  RecordingDevice device;
+  loaded->plugin->call(std::get<FunctionRef>(button.press), device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(std::get<FunctionRef>(button.release), device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  CHECK_FALSE(loaded->plugin->error().has_value());
+  CHECK(device.calls == std::vector<std::string>{"shell up"});
+}
+
+TEST_CASE("LuaPlugin: the knob's center and nudge take onPressed/onReleased") {
+  const auto loaded = load(R"(
+    panel.add(ui.RotaryControl{
+      center = { onPressed = function(dev) dev.shell("c down") end,
+                 onReleased = function(dev) dev.shell("c up") end },
+      nudge = { onPressed = function(dev, direction) dev.shell(direction .. " down") end,
+                onReleased = function(dev, direction) dev.shell(direction .. " up") end } })
+    panel.add(ui.RotaryControl{
+      nudge = { up = { onReleased = function(dev, d) end }, left = { shell = "l" } } })
+  )");
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  const auto& knob = nodeAt<RotaryControl>(*loaded->plugin, 0U);
+  const auto& center = std::get<PressedForm>(knob.actions.center);
+  REQUIRE(center.pressed.has_value());
+  REQUIRE(center.released.has_value());
+  const auto& nudge = std::get<PressedForm>(knob.actions.nudgeAll);
+  RecordingDevice device;
+  loaded->plugin->call(*center.pressed, device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(*center.released, device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(*nudge.pressed, device,
+                       {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false});
+  loaded->plugin->call(*nudge.released, device,
+                       {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false});
+  const std::vector<std::string> expected = {"shell c down", "shell c up",
+                                             "shell up-left down",
+                                             "shell up-left up"};
+  CHECK(device.calls == expected);
+  // One for each direction.
+  const auto& second = nodeAt<RotaryControl>(*loaded->plugin, 1U);
+  const auto& up = std::get<PressedForm>(second.actions.nudge.at(DIRECTION_UP));
+  CHECK_FALSE(up.pressed.has_value());
+  CHECK(up.released.has_value());
+  CHECK(std::holds_alternative<ShellForm>(
+      second.actions.nudge.at(DIRECTION_LEFT)));
+}
+
+TEST_CASE("LuaPlugin: rotate does not take onPressed") {
+  const auto loaded = load(R"(
+    panel.add(ui.RotaryControl{ rotate = { onPressed = function(dev) end } })
+  )");
+  REQUIRE(loaded->plugin->error().has_value());
+  CHECK(has(errorOf(*loaded->plugin), "unknown field \"onPressed\""));
+}
+
+namespace {
+
+// A plugin whose one button runs a command and keeps what comes back.
+std::unique_ptr<Loaded> execPlugin() {
+  return load(R"(
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
+      local ok, why = dev.exec("getprop x", function(output, err)
+        dev.shell("got " .. tostring(output) .. " " .. tostring(err))
+      end)
+      dev.shell("ok " .. tostring(ok) .. " " .. tostring(why))
+    end })
+  )");
+}
+
+}  // namespace
+
+TEST_CASE("LuaPlugin: dev.exec returns at once, and the callback gets the output") {
+  const auto loaded = execPlugin();
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  RecordingDevice device;
+  loaded->plugin->call(
+      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
+      device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  const std::vector<std::string> sent = {"exec getprop x", "shell ok true nil"};
+  CHECK(device.calls == sent);
+  device.calls.clear();
+  // Another ticket is not this plugin's.
+  CHECK_FALSE(loaded->plugin->finishExec({99U, EXEC_STATUS_OK, "no"}, device));
+  CHECK(device.calls.empty());
+  CHECK(loaded->plugin->finishExec({1U, EXEC_STATUS_OK, "line 1\n"}, device));
+  CHECK(device.calls == std::vector<std::string>{"shell got line 1\n nil"});
+  // Once only.
+  CHECK_FALSE(loaded->plugin->finishExec({1U, EXEC_STATUS_OK, "again"}, device));
+}
+
+TEST_CASE("LuaPlugin: dev.exec tells why it has no output") {
+  const std::pair<ExecStatus, const char*> cases[] = {
+      {EXEC_STATUS_TIMEOUT, "timeout"},
+      {EXEC_STATUS_NO_DEVICE, "no device"},
+      {EXEC_STATUS_FAILED, "failed"}};
+  for (const auto& [status, reason] : cases) {
+    INFO(reason);
+    const auto loaded = execPlugin();
+    RecordingDevice device;
+    loaded->plugin->call(
+        std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
+        device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+    device.calls.clear();
+    CHECK(loaded->plugin->finishExec({1U, status, {}}, device));
+    CHECK(device.calls ==
+          std::vector<std::string>{std::string("shell got nil ") + reason});
+  }
+}
+
+TEST_CASE("LuaPlugin: at most 16 commands wait for an answer") {
+  const auto loaded = load(R"(
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
+      local ok, why = dev.exec("a", function() end)
+      if not ok then dev.shell("refused " .. why) end
+    end })
+  )");
+  const FunctionRef press =
+      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press);
+  RecordingDevice device;
+  for (uint32_t index = 0U; index < 17U; ++index) {
+    loaded->plugin->call(press, device,
+                         {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  }
+  CHECK_FALSE(loaded->plugin->error().has_value());
+  CHECK(device.lastTicket == 16U);
+  CHECK(device.calls.back() == "shell refused busy");
+  // An answer frees a place.
+  device.calls.clear();
+  loaded->plugin->finishExec({3U, EXEC_STATUS_OK, {}}, device);
+  loaded->plugin->call(press, device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  CHECK(device.calls == std::vector<std::string>{"exec a"});
+}
+
+TEST_CASE("LuaPlugin: a wrong call of dev.exec is an error with its line") {
+  for (const char* const call :
+       {"dev.exec('ls')", "dev.exec('', function() end)",
+        "dev.exec(5, function() end)", "dev.exec('ls', 'no')"}) {
+    INFO(call);
+    const auto loaded = load(
+        std::string(
+            "panel.add(ui.IconButton{ icon = 'mic', onPressed = function(dev)\n") +
+        call + "\nend })");
+    RecordingDevice device;
+    loaded->plugin->call(
+        std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
+        device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+    REQUIRE(loaded->plugin->error().has_value());
+    CHECK(has(errorOf(*loaded->plugin), "panel.lua:2:"));
+    CHECK(device.calls.empty());
+  }
+}
+
+TEST_CASE("LuaPlugin: an error in an exec callback turns the plugin off") {
+  const auto loaded = load(R"(
+    panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
+      dev.exec("ls", function(output) error("bad " .. output) end)
+    end })
+  )");
+  RecordingDevice device;
+  loaded->plugin->call(
+      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
+      device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  CHECK(loaded->plugin->finishExec({1U, EXEC_STATUS_OK, "x"}, device));
+  REQUIRE(loaded->plugin->error().has_value());
+  CHECK(has(errorOf(*loaded->plugin), "bad x"));
 }
 
 }  // namespace iv::plugin

@@ -12,8 +12,11 @@ namespace {
 // A device whose messages are kept.
 struct Kept {
   std::vector<MirrorMsg> sent;
-  MirrorPluginDevice device{mvu::Dispatch<MirrorMsg>(
-      [this](MirrorMsg i_msg) { sent.push_back(std::move(i_msg)); })};
+  ExecInbox inbox;
+  MirrorPluginDevice device{mvu::Dispatch<MirrorMsg>([this](MirrorMsg i_msg) {
+                              sent.push_back(std::move(i_msg));
+                            }),
+                            inbox};
 };
 
 }  // namespace
@@ -60,6 +63,35 @@ TEST_CASE("MirrorPluginDevice: text and shell are messages") {
   REQUIRE(shell != nullptr);
   CHECK(text->utf8 == "hi");
   CHECK(shell->command == "ls");
+}
+
+TEST_CASE("MirrorPluginDevice: each exec has a ticket of its own") {
+  Kept kept;
+  CHECK(kept.device.exec("a") == 1U);
+  CHECK(kept.device.exec("b") == 2U);
+  REQUIRE(kept.sent.size() == 2U);
+  const auto* const second = std::get_if<PluginExec>(&kept.sent[1]);
+  REQUIRE(second != nullptr);
+  CHECK(second->ticket == 2U);
+  CHECK(second->command == "b");
+}
+
+TEST_CASE("MirrorPluginDevice: the answers come from the inbox, once") {
+  Kept kept;
+  CHECK(kept.device.takeExecDone().empty());
+  kept.inbox.push({1U, SHELL_STATUS_OK, "out"});
+  kept.inbox.push({2U, SHELL_STATUS_TIMEOUT, {}});
+  kept.inbox.push({3U, SHELL_STATUS_NO_DEVICE, {}});
+  kept.inbox.push({4U, SHELL_STATUS_FAILED, {}});
+  const auto done = kept.device.takeExecDone();
+  REQUIRE(done.size() == 4U);
+  CHECK(done[0].ticket == 1U);
+  CHECK(done[0].status == plugin::EXEC_STATUS_OK);
+  CHECK(done[0].output == "out");
+  CHECK(done[1].status == plugin::EXEC_STATUS_TIMEOUT);
+  CHECK(done[2].status == plugin::EXEC_STATUS_NO_DEVICE);
+  CHECK(done[3].status == plugin::EXEC_STATUS_FAILED);
+  CHECK(kept.device.takeExecDone().empty());
 }
 
 }  // namespace iv::scrcpy
