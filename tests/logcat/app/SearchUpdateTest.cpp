@@ -6,6 +6,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/search/SearchPattern.h"
 #include "iv/logcat/app/search/SearchUpdate.h"
 #include "iv/mvu/Compose.h"
 
@@ -204,10 +205,11 @@ TEST_CASE("A search is not a regular expression until the user says so") {
   const auto out = apply(state, SearchPressed{});
   const auto* const submitted = only<SearchSubmitted>(out);
   REQUIRE(submitted != nullptr);
-  // The punctuation is escaped for the engine, and the field is left as typed.
-  REQUIRE(submitted->pattern.pattern == "a\\.b \\(c\\)");
+  // The engine gets the words, and the field is left as typed.
+  REQUIRE(submitted->pattern.pattern == SearchPattern::words("a.b (c)"));
+  REQUIRE(submitted->pattern.pattern != "a.b (c)");
   REQUIRE(state.entered.pattern == "a.b (c)");
-  REQUIRE(state.sent->pattern == "a\\.b \\(c\\)");
+  REQUIRE(state.sent->pattern == SearchPattern::words("a.b (c)"));
 }
 
 TEST_CASE("The results are highlighted by the pattern that was searched") {
@@ -215,7 +217,15 @@ TEST_CASE("The results are highlighted by the pattern that was searched") {
   apply(state, typed("a.b"));
   apply(state, SearchPressed{});
   apply(state, SearchReplied{});
-  REQUIRE(state.pattern.pattern == "a\\.b");
+  REQUIRE(state.pattern.pattern == SearchPattern::words("a.b"));
+}
+
+TEST_CASE("A regular expression of words goes as typed, to match exactly") {
+  SearchState state;
+  apply(state, SearchRegexSet{true});
+  apply(state, typed("a b|c@d"));
+  const auto out = apply(state, SearchPressed{});
+  REQUIRE(only<SearchSubmitted>(out)->pattern.pattern == "a b|c@d");
 }
 
 TEST_CASE("As a regular expression, the pattern goes as it was typed") {

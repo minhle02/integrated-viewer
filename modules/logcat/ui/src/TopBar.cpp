@@ -58,7 +58,7 @@ void searchField(const float i_room, const TopBarInput& i_input,
       {.id = "search",
        .value = entered.pattern,
        .hint = regex ? "Search the whole line with a regex, Enter searches"
-                     : "Search the whole line, Enter searches",
+                     : "Fuzzy word search of the line, Enter searches",
        .wrong = i_input.search.refusal.has_value(),
        .width = std::max(NARROWEST_MESSAGE,
                          i_room - CASE_WIDTH * 2.0F - ui::SPACING_2 * 2.0F),

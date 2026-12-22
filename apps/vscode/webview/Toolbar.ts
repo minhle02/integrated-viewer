@@ -10,6 +10,9 @@ import {Suggest, suggestionData} from './Suggest.js';
 
 /** How long typing must pause before the quick filter is applied. */
 const QUICK_PAUSE_MS = 300;
+/** The dimmed text of the search field, for each place of the Re button. */
+const SEARCH_HINT_WORDS = 'Fuzzy word search of the line';
+const SEARCH_HINT_REGEX = 'Search the whole line with a regex';
 
 /** A toggle drawn as a small button, such as "Aa". */
 function toggle(text: string, title: string, onClick: () => void):
@@ -158,7 +161,7 @@ export class Toolbar {
       send(new view.SearchRegexT(!this.#regex));
     });
     this.#search = new Field(
-        'search', 'Search the whole line', icon('search'), this.#searchCase,
+        'search', SEARCH_HINT_WORDS, icon('search'), this.#searchCase,
         this.#searchRegex);
     this.#search.element.classList.add('search');
     this.#search.input.addEventListener('input', () => this.#searchEdited());
@@ -247,6 +250,9 @@ export class Toolbar {
     this.#regex = search?.regex() ?? false;
     setOn(this.#searchCase, !this.#searchIgnoreCase);
     setOn(this.#searchRegex, this.#regex);
+    const hint = this.#regex ? SEARCH_HINT_REGEX : SEARCH_HINT_WORDS;
+    this.#search.input.placeholder = hint;
+    this.#search.input.setAttribute('aria-label', hint);
     this.#search.element.classList.toggle(
         'invalid', (search?.refusal() ?? null) !== null);
 

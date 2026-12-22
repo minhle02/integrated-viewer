@@ -349,23 +349,23 @@ bool searchFor(Viewer& i_viewer, const std::string& i_pattern) {
   });
 }
 
-TEST_CASE("App: a search of text as it is escapes what a regex would read") {
+TEST_CASE("App: a search of words reads punctuation as separators") {
   const NumberedLog log(20'000U);
   Viewer viewer(IV_EACH_ENGINE_KIND);
   viewer.open({log.path()});
   REQUIRE(viewer.waitForLoad());
 
-  // Not a regular expression: the "." and "$" are characters, and no line has
-  // them. The engine takes the pattern, which is not wrong, and finds nothing.
+  // Not a regular expression: the "." and "$" end words. The words "line" and
+  // "1500" are found in line 1500, and at the start of lines 15000 to 15009.
   viewer.send(SearchEdited{{"line 1500.$", false}});
   viewer.send(SearchPressed{});
   REQUIRE(viewer.waitFor([](const AppState& i_state) {
     return std::holds_alternative<SearchDone>(i_state.search.phase);
   }));
   REQUIRE(!viewer.state().search.refusal.has_value());
-  REQUIRE(viewer.state().search.results.rowCount == 0U);
+  REQUIRE(viewer.state().search.results.rowCount == 11U);
 
-  // A bracket that would be an error as a regular expression is just a bracket.
+  // A bracket that would be an error as a regular expression ends a word.
   viewer.send(SearchEdited{{"line (1", false}});
   viewer.send(SearchPressed{});
   REQUIRE(viewer.waitFor([](const AppState& i_state) {

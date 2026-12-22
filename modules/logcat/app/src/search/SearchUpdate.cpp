@@ -65,15 +65,15 @@ void on(const SearchRegexSet& i_msg, SearchState& o_state, Outs&) {
   o_state.refusal.reset();
 }
 
-// What goes to the engine is a pattern either way: typed as it is if it is a
-// regular expression, and with its punctuation escaped if not.
+// What goes to the engine is a pattern either way: the words of the text, or
+// the regular expression as it was typed, which matches exactly.
 void on(const SearchPressed&, SearchState& o_state, Outs& o_out) {
   if (o_state.sent || o_state.entered.pattern.empty()) {
     return;
   }
   TextMatch pattern{o_state.regex
                         ? o_state.entered.pattern
-                        : SearchPattern::literal(o_state.entered.pattern),
+                        : SearchPattern::words(o_state.entered.pattern),
                     o_state.entered.ignoreCase};
   o_state.sent = pattern;
   o_state.sentText = o_state.entered.pattern;

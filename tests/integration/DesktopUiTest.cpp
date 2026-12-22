@@ -29,6 +29,7 @@
 #include "iv/logcat/app/ForkTicket.h"
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/app/StreamSource.h"
+#include "iv/logcat/app/search/SearchPattern.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
@@ -717,7 +718,7 @@ TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {
   REQUIRE(!rows.jumpTo.has_value());
 }
 
-TEST_CASE("UI: Ctrl+F goes to the search, which takes what is typed as it is") {
+TEST_CASE("UI: Ctrl+F goes to the search, which takes what is typed as words") {
   const Log log;
   Viewer viewer;
   REQUIRE(viewer.open(log));
@@ -731,9 +732,11 @@ TEST_CASE("UI: Ctrl+F goes to the search, which takes what is typed as it is") {
   REQUIRE(viewer.until([](const AppState& i_state) {
     return std::holds_alternative<SearchDone>(i_state.search.phase);
   }));
-  // "$" is a character here: no line ends with "line 4$".
-  REQUIRE(viewer.state().search.results.rowCount == 0U);
-  REQUIRE(viewer.state().search.pattern.pattern == "line 4\\$");
+  // "$" ends a word here: "line" then a number that starts with 4, which are
+  // 4, 40 to 49 and 400 to 499.
+  REQUIRE(viewer.state().search.results.rowCount == 111U);
+  REQUIRE(viewer.state().search.pattern.pattern ==
+          SearchPattern::words("line 4$"));
 
   // As a regular expression it is the end of a line, and finds line 4.
   viewer.click(REGEX_BUTTON);
