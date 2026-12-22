@@ -9,11 +9,14 @@ import {cellParts} from './core/CellText.js';
 import {dragged, template} from './core/ColumnWidths.js';
 import {dragRows, outside} from './core/DragScroll.js';
 import {rowSlots} from './core/RowSlots.js';
+import {isSelected} from './core/Selected.js';
 import {count} from './core/Words.js';
 import {el} from './Dom.js';
 
 /** The fewest pixels of a thumb, as the desktop app has. */
 const MINIMUM_THUMB = 20;
+/** Whether ⌘ does what Ctrl does elsewhere. */
+const IS_MAC = navigator.platform.startsWith('Mac');
 
 interface Column {
   title: string;
@@ -132,8 +135,6 @@ export class RowTable {
     const slots = rows ? rowSlots(rows, this.#pool.length) : [];
     const offset = rows?.topOffset() ?? 0;
     const selection = rows?.selection() ?? null;
-    const first = selection?.first() ?? 0n;
-    const end = first + (selection?.count() ?? 0n);
     for (const [index, element] of this.#pool.entries()) {
       const slot = slots[index];
       element.hidden = slot === undefined;
@@ -142,7 +143,7 @@ export class RowTable {
       }
       element.style.transform = `translateY(${(index - offset) * height}px)`;
       const row = slot.held === undefined ? null : rows!.rows(slot.held);
-      const selected = slot.row >= first && slot.row < end;
+      const selected = isSelected(selection, slot.row);
       this.#fillRow(element, row, selected);
     }
     const thumb = rows?.thumb() ?? null;
@@ -324,8 +325,10 @@ export class RowTable {
     }
     this.#pressed = row;
     this.#body.setPointerCapture(event.pointerId);
-    this.#options.send(
-        new view.RowPressedT(this.#options.panel, row, event.shiftKey));
+    // Ctrl-click, or ⌘-click on macOS, adds the row or takes it out.
+    const toggle = IS_MAC ? event.metaKey : event.ctrlKey;
+    this.#options.send(new view.RowPressedT(
+        this.#options.panel, row, event.shiftKey, toggle));
   }
 
   #onDrag(event: PointerEvent): void {
