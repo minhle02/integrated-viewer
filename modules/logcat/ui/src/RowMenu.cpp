@@ -114,7 +114,7 @@ class Items {
 
   // What the item chosen asks for.
   [[nodiscard]] RowMenuResult resultOf(const ui::ContextMenuResult& i_menu,
-                                       const ui::RowRange& i_rows,
+                                       const std::vector<ui::RowRange>& i_rows,
                                        const Row* const i_line) const {
     RowMenuResult result;
     if (!i_menu.chosen || *i_menu.chosen >= m_actions.size()) {
@@ -156,16 +156,18 @@ class Items {
 
 RowMenuResult RowMenu::draw(const RowMenuInput& i_input,
                             const ui::Look& i_look) {
-  ui::RowRange rows;
+  std::vector<ui::RowRange> rows;
+  uint64_t count = 0U;
   if (i_input.list.selection) {
-    rows = ui::TableSelect::rows(*i_input.list.selection);
+    rows = ui::TableSelect::ranges(*i_input.list.selection);
+    count = ui::TableSelect::count(*i_input.list.selection);
   }
-  Items items(rows.count);
+  Items items(count);
   const Row* line = nullptr;  // the one line selected, if it is one
   if (i_input.list.selection) {
     items.copy();
-    if (rows.count == 1U && i_input.offerBookmark) {
-      line = RowList::at(i_input.list, rows.first);
+    if (count == 1U && i_input.offerBookmark) {
+      line = RowList::at(i_input.list, rows.front().first);
       items.bookmark(bookmarkItem(line, i_input.bookmarks));
     }
     items.copies(FIELDS, MORE_FIELDS, "More fields", false);

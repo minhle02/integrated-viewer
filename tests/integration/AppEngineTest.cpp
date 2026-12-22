@@ -447,7 +447,7 @@ TEST_CASE("App: a selection is copied, also lines that were never shown") {
   // From a row on screen to one 3000 rows down, which Shift-click reaches.
   viewer.send(RowsReported{
       {{3000U, 0.0}, false}, {3000U, 40U}, ui::TableSelection{10U, 3010U}});
-  viewer.send(RowsCopyPressed{{10U, 3001U}});
+  viewer.send(RowsCopyPressed{{{10U, 3001U}}});
   REQUIRE(viewer.waitFor([](const AppState& i_state) {
     return std::holds_alternative<CopyDone>(i_state.copy.phase);
   }));
@@ -455,7 +455,7 @@ TEST_CASE("App: a selection is copied, also lines that were never shown") {
 
   // The same of search results.
   REQUIRE(searchFor(viewer, "line 150[0-9][0-9]$"));
-  viewer.send(SearchRows{RowsCopyPressed{{5U, 3U}}});
+  viewer.send(SearchRows{RowsCopyPressed{{{5U, 3U}}}});
   REQUIRE(viewer.waitFor([](const AppState& i_state) {
     const auto* const done = std::get_if<CopyDone>(&i_state.copy.phase);
     return done != nullptr && done->lineCount == 3U;

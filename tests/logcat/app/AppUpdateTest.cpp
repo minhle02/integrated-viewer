@@ -663,7 +663,7 @@ TEST_CASE("Copying reads what is lacking, and then fills the clipboard") {
   AppState state;
   open(state);
   apply(state, rowsCounted(1U, 500U));
-  const auto cmds = apply(state, ToLog{RowsCopyPressed{{3U, 2U}}});
+  const auto cmds = apply(state, ToLog{RowsCopyPressed{{{3U, 2U}}}});
   const auto* const fetch = posted<FetchCopy>(cmds);
   REQUIRE(fetch != nullptr);
   REQUIRE(fetch->from == PANEL_LOG);
@@ -687,7 +687,7 @@ TEST_CASE("Opening other files drops a copy being collected") {
   AppState state;
   open(state);
   apply(state, rowsCounted(1U, 500U));
-  apply(state, ToLog{RowsCopyPressed{{3U, 2U}}});
+  apply(state, ToLog{RowsCopyPressed{{{3U, 2U}}}});
   open(state);
   REQUIRE(std::holds_alternative<CopyIdle>(state.copy.phase));
 }

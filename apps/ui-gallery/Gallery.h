@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "ComponentsPage.h"
@@ -58,7 +59,7 @@ class Gallery {
   void drawSwitches(const ui::Look& i_look);
   void drawTable(const ui::ThemeMode i_mode);
   void drawTableControls(const ui::Look& i_look);
-  void copyRows(const ui::RowRange& i_rows);
+  void copyRows(std::span<const ui::RowRange> i_rows);
   void heading(const char* const i_text) const;
 
   ui::FontSet m_fonts;

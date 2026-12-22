@@ -1,8 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "iv/logcat/client/TableControl.h"
+#include "iv/ui/TableSelect.h"
 
 namespace iv::logcat {
 namespace {
@@ -31,6 +33,10 @@ class Table {
   }
   uint64_t anchor() const { return selection().anchor; }
   uint64_t cursor() const { return selection().cursor; }
+  // Every selected row, as runs.
+  std::vector<ui::RowRange> ranges() const {
+    return ui::TableSelect::ranges(selection());
+  }
 
   RowListState list;
   TableControl control;
@@ -134,11 +140,30 @@ TEST_CASE("A click selects, extends with Shift, and stops following") {
   table.apply(RowPressed{95U, true});
   REQUIRE(table.anchor() == 92U);
   REQUIRE(table.cursor() == 95U);
-  // A click on the same row again is still a click, with no news.
+  // With Shift it is not a press, which in the results would open the line.
   outcome = table.apply(RowPressed{95U, true});
-  REQUIRE(outcome.pressed == 95U);
+  REQUIRE_FALSE(outcome.pressed);
   REQUIRE_FALSE(outcome.report);
+  // A click on the same row again is still a click, with no news.
+  outcome = table.apply(RowPressed{95U, false});
+  REQUIRE(outcome.pressed == 95U);
+  REQUIRE(table.apply(RowPressed{95U, false}).pressed == 95U);
   REQUIRE_FALSE(table.apply(RowPressed{100U, false}).pressed);
+}
+
+TEST_CASE("Ctrl-click adds a row, and takes a selected one out") {
+  Table table;
+  table.apply(RowPressed{10U, false});
+  table.apply(RowPressed{12U, true});
+  const TableOutcome outcome = table.apply(RowPressed{20U, false, true});
+  REQUIRE_FALSE(outcome.pressed);
+  REQUIRE(table.ranges() == std::vector<ui::RowRange>{{10U, 3U}, {20U, 1U}});
+  table.apply(RowPressed{11U, false, true});
+  REQUIRE(table.ranges() ==
+          std::vector<ui::RowRange>{{10U, 1U}, {12U, 1U}, {20U, 1U}});
+  // A drag from the row taken out selects nothing more.
+  table.apply(RowDragged{15U});
+  REQUIRE(table.ranges().size() == 3U);
 }
 
 TEST_CASE("A drag extends the selection without pressing") {

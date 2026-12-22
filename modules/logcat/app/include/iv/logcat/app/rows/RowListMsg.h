@@ -44,9 +44,10 @@ struct RowsReload {};
 struct RowsReveal {
   LineId line;
 };
-// The user copies these rows, which are the selected ones.
+// The user copies these rows, which are the selected ones: runs in row order,
+// as TableSelect::ranges gives them.
 struct RowsCopyPressed {
-  ui::RowRange rows;
+  std::vector<ui::RowRange> rows;
   CopyAs as = {};
 };
 // These rows are gone: other files, or none.

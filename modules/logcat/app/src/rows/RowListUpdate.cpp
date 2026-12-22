@@ -70,14 +70,6 @@ bool moved(const ui::ScrollState& i_from, const ui::ScrollState& i_to) {
   return std::abs(rows) > STILL || i_from.following != i_to.following;
 }
 
-bool same(const std::optional<ui::TableSelection>& i_left,
-          const std::optional<ui::TableSelection>& i_right) {
-  if (!i_left || !i_right) {
-    return i_left.has_value() == i_right.has_value();
-  }
-  return i_left->anchor == i_right->anchor && i_left->cursor == i_right->cursor;
-}
-
 // Drops the rows, which no longer are what their numbers say.
 void forgetRows(RowListState& o_state) {
   o_state.held.clear();
@@ -162,9 +154,8 @@ void on(const RowsReported& i_msg, RowListState& o_state, Outs& o_out) {
   o_state.jumpTo.reset();  // the table has had it
   if (const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase)) {
     // Selecting in stale rows means nothing, so only scrolling counts there.
-    const bool acted =
-        moved(o_state.scroll, i_msg.scroll) ||
-        (!sought->stale && !same(o_state.selection, i_msg.selection));
+    const bool acted = moved(o_state.scroll, i_msg.scroll) ||
+                       (!sought->stale && o_state.selection != i_msg.selection);
     if (!acted) {
       o_state.visible = i_msg.visible;
       return;

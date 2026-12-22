@@ -194,7 +194,7 @@ void AppClient::apply(const std::span<const std::byte> i_intent) {
             const auto& selection = rowsOf(i_asked.panel).selection;
             if (selection) {
               dispatchRows(i_asked.panel,
-                           RowsCopyPressed{ui::TableSelect::rows(*selection),
+                           RowsCopyPressed{ui::TableSelect::ranges(*selection),
                                            i_asked.as});
             }
           },

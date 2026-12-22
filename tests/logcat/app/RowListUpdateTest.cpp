@@ -457,7 +457,7 @@ RowsReported selecting(const uint64_t i_view,
 // What copying a range of rows asks of the parent.
 RowsCopy copyOf(RowListState& o_state, const ui::RowRange& i_rows) {
   const auto out =
-      mvu::Compose::child<RowListUpdate>(o_state, RowsCopyPressed{i_rows});
+      mvu::Compose::child<RowListUpdate>(o_state, RowsCopyPressed{{i_rows}});
   REQUIRE(out.size() == 1U);
   return std::get<RowsCopy>(out.front());
 }
@@ -511,7 +511,7 @@ TEST_CASE("Nothing is copied while the rows are being read again") {
   RowListState state = at500();
   asks(state, RowsReload{});
   REQUIRE(state.picked.empty());
-  REQUIRE(!apply(state, RowsCopyPressed{{500U, 3U}}).has_value());
+  REQUIRE(!apply(state, RowsCopyPressed{{{500U, 3U}}}).has_value());
 }
 
 // What the table reports while it follows a list of i_rowCount rows.

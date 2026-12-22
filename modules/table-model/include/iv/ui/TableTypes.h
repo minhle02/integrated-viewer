@@ -4,6 +4,7 @@
 // with 64 bits, since there are more than a float can tell apart.
 
 #include <cstdint>
+#include <vector>
 
 namespace iv::ui {
 
@@ -30,6 +31,8 @@ struct TableExtent {
 struct RowRange {
   uint64_t first = 0U;
   uint64_t count = 0U;
+
+  bool operator==(const RowRange&) const = default;
 };
 
 // The track a scrollbar's thumb moves in, in logical units.
@@ -45,12 +48,22 @@ struct ScrollThumb {
   double height = 0.0;
 };
 
-// A run of selected rows. One row when the two are the same.
+// The selected rows: the run being made, from the anchor to the cursor, and the
+// runs that Ctrl-click (⌘-click on macOS) kept from before it. TableSelect
+// makes and reads it.
 struct TableSelection {
-  // Where the selection started, which extending it keeps.
+  // Where the run being made started, which extending it keeps.
   uint64_t anchor = 0U;
   // The row chosen last, which may be before or after the anchor.
   uint64_t cursor = 0U;
+  // The runs kept from before: in row order, apart from each other. The run
+  // being made may overlap them.
+  std::vector<RowRange> kept = {};
+  // Whether the run being made is selected. Not when Ctrl-click took the row
+  // out: the anchor and the cursor stay there, for Shift-click to go on from.
+  bool running = true;
+
+  bool operator==(const TableSelection&) const = default;
 };
 
 // A column given a new width by dragging its edge in the header.

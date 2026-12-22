@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "iv/ui/Look.h"
 #include "iv/ui/TableSource.h"
@@ -52,11 +53,12 @@ struct TableResult {
   // The rows drawn, which are those to have ready.
   RowRange visible;
   std::optional<TableSelection> selection;
-  // A row clicked in this frame, also one that was selected already.
+  // A row clicked in this frame without Shift or Ctrl (⌘ on macOS), also one
+  // that was selected already.
   std::optional<uint64_t> pressed;
-  // Rows the user asked to copy. The caller does the copying, since they need
-  // not be rows the table has seen.
-  std::optional<RowRange> copy;
+  // Rows the user asked to copy, as TableSelect::ranges gives them. The caller
+  // does the copying, since they need not be rows the table has seen.
+  std::optional<std::vector<RowRange>> copy;
   // A right-click asked for a menu about the selection. A row that was not in
   // it is now selected alone.
   bool menu = false;

@@ -90,18 +90,24 @@ TableOutcome TableControl::apply(const RowListState& i_list,
     }
   } else if (const auto* const pressed = std::get_if<RowPressed>(&i_gesture)) {
     if (pressed->row < extent.rowCount) {
-      now.selection =
-          ui::TableSelect::click(now.selection, pressed->row, pressed->extend);
+      now.selection = pressed->toggle
+                          ? ui::TableSelect::toggle(now.selection, pressed->row,
+                                                    pressed->extend)
+                          : ui::TableSelect::click(now.selection, pressed->row,
+                                                   pressed->extend);
       // So that rows do not move away from what was clicked.
       now.scroll.following = false;
-      outcome.pressed = pressed->row;
+      if (!pressed->toggle && !pressed->extend) {
+        outcome.pressed = pressed->row;
+      }
     }
   } else if (const auto* const to = std::get_if<RowDragged>(&i_gesture)) {
     // Scrolling down to the end must not start following, which would move
     // rows away under a selection being made.
     now.scroll.following = false;
-    if (now.selection && extent.rowCount > 0U) {
-      now.selection->cursor = std::min(to->row, extent.rowCount - 1U);
+    if (extent.rowCount > 0U) {
+      now.selection = ui::TableSelect::dragTo(
+          now.selection, std::min(to->row, extent.rowCount - 1U));
     }
   } else if (const auto* const menu = std::get_if<RowMenuOpened>(&i_gesture)) {
     if (menu->row < extent.rowCount) {

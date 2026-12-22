@@ -139,11 +139,13 @@ table ThumbDragged {
 table ThumbReleased {
   panel: PanelId;
 }
-// A row is clicked, with Shift if extend.
+// A row is clicked, with Shift if extend, and with Ctrl (⌘ on macOS) if
+// toggle.
 table RowPressed {
   panel: PanelId;
   row: ulong;
   extend: bool;
+  toggle: bool;
 }
 // The mouse is dragged to a row from the one pressed.
 table RowDragged {
@@ -288,10 +290,18 @@ table Row {
   message: Cell;
 }
 
+struct Range {
+  first: ulong;
+  count: ulong;
+}
+
 table Selection {
+  // The run being made, from the anchor to the cursor. It is not selected
+  // when Ctrl-click took the cursor's row out: see runs.
   first: ulong;
   count: ulong;
   cursor: ulong;  // the row chosen last
+  runs: [Range];  // all the selected rows, in row order, apart
 }
 
 table Thumb {

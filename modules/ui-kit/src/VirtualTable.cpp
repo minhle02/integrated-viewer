@@ -107,7 +107,7 @@ void keys(const TableExtent& i_extent, TableResult& o_result) {
   const bool end = ImGui::IsKeyPressed(ImGuiKey_End) || (command && down);
 
   if (command && ImGui::IsKeyPressed(ImGuiKey_C, false) && o_result.selection) {
-    o_result.copy = TableSelect::rows(*o_result.selection);
+    o_result.copy = TableSelect::ranges(*o_result.selection);
   }
   if (!command && up) {
     arrow(SELECT_STEP_UP, i_extent, o_result);
@@ -136,9 +136,9 @@ uint64_t rowAt(const ScrollPosition& i_top, const double i_height) {
   return i_top.row + static_cast<uint64_t>(std::max(0.0, below));
 }
 
-// The row under the mouse is selected, or the selection extended to it, and
-// following stops, so that rows do not move away from what was clicked. False
-// where there is no row.
+// The row under the mouse is selected, or the selection extended to it with
+// Shift, or added or taken out with Ctrl (⌘ on macOS). Following stops, so that
+// rows do not move away from what was clicked. False where there is no row.
 bool click(const Area& i_body, const TableExtent& i_extent,
            TableResult& o_result) {
   const ImGuiIO& io = ImGui::GetIO();
@@ -147,9 +147,18 @@ bool click(const Area& i_body, const TableExtent& i_extent,
   if (row >= i_extent.rowCount) {
     return false;
   }
-  o_result.selection = TableSelect::click(o_result.selection, row, io.KeyShift);
+  // On macOS Dear ImGui reports ⌘ as Ctrl.
+  if (io.KeyCtrl) {
+    o_result.selection =
+        TableSelect::toggle(o_result.selection, row, io.KeyShift);
+  } else {
+    o_result.selection =
+        TableSelect::click(o_result.selection, row, io.KeyShift);
+  }
   o_result.scroll.following = false;
-  o_result.pressed = row;
+  if (!io.KeyCtrl && !io.KeyShift) {
+    o_result.pressed = row;
+  }
   return true;
 }
 
@@ -203,9 +212,10 @@ void drag(const Area& i_body, const TableExtent& i_extent,
   const float height = i_body.max.y - i_body.min.y;
   const float mouse = std::clamp(ImGui::GetIO().MousePos.y - i_body.min.y, 0.0F,
                                  std::max(0.0F, height - 1.0F));
-  if (o_result.selection && i_extent.rowCount > 0U) {
-    o_result.selection->cursor = std::min(
-        rowAt(o_result.scroll.position, mouse), i_extent.rowCount - 1U);
+  if (i_extent.rowCount > 0U) {
+    o_result.selection = TableSelect::dragTo(
+        o_result.selection, std::min(rowAt(o_result.scroll.position, mouse),
+                                     i_extent.rowCount - 1U));
   }
 }
 

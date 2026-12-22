@@ -155,9 +155,11 @@ class Intents {
   }
   static std::vector<std::byte> pressed(const viewfb::PanelId i_panel,
                                         const uint64_t i_row,
-                                        const bool i_extend = false) {
+                                        const bool i_extend = false,
+                                        const bool i_toggle = false) {
     return of([&](auto& o_builder) {
-      return viewfb::CreateRowPressed(o_builder, i_panel, i_row, i_extend);
+      return viewfb::CreateRowPressed(o_builder, i_panel, i_row, i_extend,
+                                      i_toggle);
     });
   }
   static std::vector<std::byte> menuAt(const viewfb::PanelId i_panel,

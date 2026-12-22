@@ -35,7 +35,8 @@ struct ThumbReleased {};
 // A click, with Shift if extend.
 struct RowPressed {
   uint64_t row = 0U;
-  bool extend = false;
+  bool extend = false;  // Shift
+  bool toggle = false;  // Ctrl, or ⌘ on macOS
 };
 // The mouse is dragged to a row from the one pressed.
 struct RowDragged {
@@ -58,7 +59,7 @@ using TableGesture =
 struct TableOutcome {
   // Where the user is now, if that is news to the list.
   std::optional<RowsReported> report;
-  std::optional<uint64_t> pressed;  // a row clicked
+  std::optional<uint64_t> pressed;  // a row clicked without Shift or Ctrl
 };
 
 // The scrolling and selection of one table, for a UI that only draws: what

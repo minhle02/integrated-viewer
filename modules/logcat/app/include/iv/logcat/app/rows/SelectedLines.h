@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "iv/logcat/app/rows/RowListOut.h"
 #include "iv/logcat/app/rows/RowListState.h"
@@ -16,12 +17,13 @@ class SelectedLines {
   static constexpr uint64_t MOST = 10000U;
 
   // Takes in the selected lines that are held, and forgets those no longer
-  // selected.
+  // selected. Only the first MOST selected rows count.
   static void keep(RowListState& o_state);
 
-  // What a copy of these rows has, and what it lacks.
+  // What a copy of these rows has, and what it lacks. i_rows are runs in row
+  // order; the copy takes the first MOST rows of them.
   static RowsCopy gather(const RowListState& i_state,
-                         const ui::RowRange& i_rows, CopyAs i_as);
+                         std::span<const ui::RowRange> i_rows, CopyAs i_as);
 };
 
 }  // namespace iv::logcat

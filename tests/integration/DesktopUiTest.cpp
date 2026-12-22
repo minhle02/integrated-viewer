@@ -43,6 +43,7 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/ui/Fonts.h"
+#include "iv/ui/TableSelect.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::logcat {
@@ -741,6 +742,56 @@ TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {
   REQUIRE(rows.visible.first <= 403U);
   REQUIRE(rows.visible.first + rows.visible.count > 403U);
   REQUIRE(!rows.jumpTo.has_value());
+}
+
+TEST_CASE("UI: Ctrl-click selects lines apart, which copy together") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW});
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 7.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 8.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW});  // takes it out
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+  viewer.copy();
+  REQUIRE(viewer.clipboard() ==
+          written(2U) + "\n" + written(7U) + "\n" + written(8U));
+
+  // The menu acts on all of them.
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 7.0F * ROW}, MENU_FILE_NAMES);
+  const std::string file = log.path().filename().string();
+  REQUIRE(viewer.clipboard() == file + "\n" + file + "\n" + file);
+}
+
+TEST_CASE("UI: Ctrl-click in the search results does not move the log") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  viewer.click(REGEX_BUTTON);  // the pattern is a regular expression
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line 4[0-9][0-9]$");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           !i_state.search.results.held.empty() &&
+           !i_state.search.results.pending;
+  }));
+  const uint64_t top = viewer.state().log.rows.scroll.position.row;
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+  viewer.click({FIRST_RESULT.x, FIRST_RESULT.y + 1.0F * ROW});
+  viewer.click({FIRST_RESULT.x, FIRST_RESULT.y + 3.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+  viewer.frames(10U);
+  REQUIRE(viewer.state().log.rows.scroll.position.row == top);
+  const auto& selection = viewer.state().search.results.selection;
+  REQUIRE(selection.has_value());
+  REQUIRE(ui::TableSelect::count(*selection) == 2U);
 }
 
 TEST_CASE("UI: Ctrl+F goes to the search, which takes what is typed as words") {

@@ -187,7 +187,7 @@ void Gallery::drawTable(const ui::ThemeMode i_mode) {
       "{} rows. Row {} at the top. {} {} selected. {}", m_rows.rowCount(),
       m_scroll.position.row + 1U,
       m_scroll.following ? "Following the newest row." : "Not following.",
-      m_selection ? ui::TableSelect::rows(*m_selection).count : 0U, m_note);
+      m_selection ? ui::TableSelect::count(*m_selection) : 0U, m_note);
   ImGui::TextUnformatted(status.c_str());
 
   ui::TableSpec spec;
@@ -212,20 +212,26 @@ void Gallery::drawTable(const ui::ThemeMode i_mode) {
   }
 }
 
-void Gallery::copyRows(const ui::RowRange& i_rows) {
-  if (i_rows.count > COPY_LIMIT) {
+void Gallery::copyRows(const std::span<const ui::RowRange> i_rows) {
+  uint64_t count = 0U;
+  for (const ui::RowRange& run : i_rows) {
+    count += run.count;
+  }
+  if (count > COPY_LIMIT) {
     m_note = "More than 10,000 rows selected: nothing copied.";
     return;
   }
   std::string text;
-  for (uint64_t row = i_rows.first; row < i_rows.first + i_rows.count; ++row) {
-    for (uint32_t column = 0U; column < m_columns.size(); ++column) {
-      text += m_rows.cell({row, column}).text;
-      text += column + 1U < m_columns.size() ? ' ' : '\n';
+  for (const ui::RowRange& run : i_rows) {
+    for (uint64_t row = run.first; row < run.first + run.count; ++row) {
+      for (uint32_t column = 0U; column < m_columns.size(); ++column) {
+        text += m_rows.cell({row, column}).text;
+        text += column + 1U < m_columns.size() ? ' ' : '\n';
+      }
     }
   }
   ImGui::SetClipboardText(text.c_str());
-  m_note = std::format("Copied {} rows.", i_rows.count);
+  m_note = std::format("Copied {} rows.", count);
 }
 
 void Gallery::heading(const char* const i_text) const {

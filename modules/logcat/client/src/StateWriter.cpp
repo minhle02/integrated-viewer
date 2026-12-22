@@ -230,14 +230,15 @@ Offset<fb::RowMenu> rowMenu(Builder& o_builder, const RowListState& i_list,
   if (!i_list.selection) {
     return {};
   }
-  const ui::RowRange rows = ui::TableSelect::rows(*i_list.selection);
+  const ui::TableSelection& selection = *i_list.selection;
+  const uint64_t count = ui::TableSelect::count(selection);
   flatbuffers::Optional<fb::BookmarkChoice> bookmark = flatbuffers::nullopt;
-  if (rows.count == 1U) {
+  if (count == 1U) {
+    const uint64_t row = ui::TableSelect::ranges(selection).front().first;
     bookmark = static_cast<fb::BookmarkChoice>(
-        BookmarkList::choiceFor(i_bookmarks, RowList::at(i_list, rows.first)));
+        BookmarkList::choiceFor(i_bookmarks, RowList::at(i_list, row)));
   }
-  return fb::CreateRowMenu(o_builder, rows.count, SelectedLines::MOST,
-                           bookmark);
+  return fb::CreateRowMenu(o_builder, count, SelectedLines::MOST, bookmark);
 }
 
 // What a table of rows is drawn from.
@@ -276,9 +277,14 @@ Offset<fb::RowsView> rowsView(Builder& o_builder, const Table& i_table) {
   const auto held = o_builder.CreateVector(rows);
   Offset<fb::Selection> selection;
   if (list.selection) {
-    const ui::RowRange range = ui::TableSelect::rows(*list.selection);
+    const ui::RowRange range = ui::TableSelect::run(*list.selection);
+    std::vector<fb::Range> runs;
+    for (const ui::RowRange& run : ui::TableSelect::ranges(*list.selection)) {
+      runs.emplace_back(run.first, run.count);
+    }
     selection = fb::CreateSelection(o_builder, range.first, range.count,
-                                    list.selection->cursor);
+                                    list.selection->cursor,
+                                    o_builder.CreateVectorOfStructs(runs));
   }
   Offset<fb::Thumb> thumb;
   if (const auto drawn = i_table.control.thumb(list)) {

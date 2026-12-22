@@ -230,6 +230,26 @@ TEST_CASE("A click selects a line, which is shown whole and can be copied") {
   REQUIRE(rig.port.notices()->copy_values() == 1U);
 }
 
+TEST_CASE("Ctrl-click selects lines apart, which the state lists as runs") {
+  Rig rig;
+  openLog(rig);
+  rig.send(Intents::pressed(LOG, 1U));
+  rig.send(Intents::pressed(LOG, 4U, false, true));
+  rig.send(Intents::pressed(LOG, 5U, true, true));
+  const auto* const selection = rig.port.log()->rows()->selection();
+  REQUIRE(selection->runs()->size() == 2U);
+  REQUIRE(selection->runs()->Get(0)->first() == 1U);
+  REQUIRE(selection->runs()->Get(0)->count() == 1U);
+  REQUIRE(selection->runs()->Get(1)->first() == 4U);
+  REQUIRE(selection->runs()->Get(1)->count() == 2U);
+  REQUIRE(rig.port.log()->rows()->menu()->copy_count() == 3U);
+  REQUIRE_FALSE(rig.port.log()->rows()->menu()->bookmark());
+  rig.send(Intents::copy(LOG));
+  REQUIRE(rig.port.notices()->copied_lines() == 3U);
+  REQUIRE(rig.port.clipboard.find("lost fix 2") == std::string::npos);
+  REQUIRE(rig.port.clipboard.find("lost fix 4") != std::string::npos);
+}
+
 TEST_CASE("The menu offers a bookmark, which is then listed") {
   Rig rig;
   openLog(rig);

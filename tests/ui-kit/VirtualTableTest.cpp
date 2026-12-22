@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <vector>
 
 #include "iv/ui/TableScroll.h"
 #include "iv/ui/VirtualTable.h"
@@ -151,7 +152,7 @@ class Screen {
   Rows rows;
   std::array<TableColumn, 2> columns = COLUMNS;
   std::optional<uint64_t> jumpTo;
-  std::optional<RowRange> copied;
+  std::optional<std::vector<RowRange>> copied;
   std::optional<uint64_t> pressed;
   uint32_t menus = 0U;  // right-clicks that asked for a menu
 
@@ -369,9 +370,7 @@ TEST_CASE("The command key copies the selection and goes to the ends") {
 
   screen.hold(ImGuiMod_Ctrl, true);
   screen.press(ImGuiKey_C);
-  REQUIRE(screen.copied.has_value());
-  REQUIRE(screen.copied.value_or(RowRange{}).first == 2U);
-  REQUIRE(screen.copied.value_or(RowRange{}).count == 4U);
+  REQUIRE(screen.copied == std::vector<RowRange>{{2U, 4U}});
 
   const TableResult bottom = screen.press(ImGuiKey_DownArrow);
   REQUIRE(bottom.visible.first + bottom.visible.count == HUGE_COUNT);

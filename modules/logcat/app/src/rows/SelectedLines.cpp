@@ -2,41 +2,73 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
+#include <map>
+#include <utility>
+#include <vector>
 
 #include "iv/logcat/api/Request.h"
 #include "iv/ui/TableSelect.h"
 
 namespace iv::logcat {
+namespace {
+
+// The first MOST rows of the runs, within the rows there are.
+std::vector<ui::RowRange> taken(const std::span<const ui::RowRange> i_runs,
+                                const uint64_t i_rowCount) {
+  std::vector<ui::RowRange> out;
+  uint64_t left = SelectedLines::MOST;
+  for (const ui::RowRange& run : i_runs) {
+    if (left == 0U || run.first >= i_rowCount) {
+      break;
+    }
+    const uint64_t count = std::min({run.count, i_rowCount - run.first, left});
+    out.push_back({run.first, count});
+    left -= count;
+  }
+  return out;
+}
+
+}  // namespace
 
 void SelectedLines::keep(RowListState& o_state) {
   if (!o_state.selection) {
     o_state.picked.clear();
     return;
   }
-  const ui::RowRange selected = ui::TableSelect::rows(*o_state.selection);
-  const uint64_t end = selected.first + std::min(selected.count, MOST);
-  o_state.picked.erase(o_state.picked.begin(),
-                       o_state.picked.lower_bound(selected.first));
-  o_state.picked.erase(o_state.picked.lower_bound(end), o_state.picked.end());
-
+  // The rows already kept that are still selected, and the held ones.
+  std::map<uint64_t, Row> picked;
   const uint64_t heldEnd = o_state.firstHeld + o_state.held.size();
-  for (uint64_t row = std::max(selected.first, o_state.firstHeld);
-       row < std::min(end, heldEnd); ++row) {
-    if (!o_state.picked.contains(row)) {
-      o_state.picked.emplace(
+  const std::vector<ui::RowRange> runs =
+      taken(ui::TableSelect::ranges(*o_state.selection),
+            std::numeric_limits<uint64_t>::max());
+  for (const ui::RowRange& run : runs) {
+    const uint64_t end = run.first + run.count;
+    for (auto line = o_state.picked.lower_bound(run.first);
+         line != o_state.picked.end() && line->first < end;) {
+      picked.insert(o_state.picked.extract(line++));
+    }
+    for (uint64_t row = std::max(run.first, o_state.firstHeld);
+         row < std::min(end, heldEnd); ++row) {
+      picked.try_emplace(
           row, o_state.held[static_cast<size_t>(row - o_state.firstHeld)]);
     }
   }
+  o_state.picked = std::move(picked);
 }
 
 RowsCopy SelectedLines::gather(const RowListState& i_state,
-                               const ui::RowRange& i_rows, const CopyAs i_as) {
+                               const std::span<const ui::RowRange> i_rows,
+                               const CopyAs i_as) {
   RowsCopy copy;
   copy.as = i_as;
-  const uint64_t first = std::min(i_rows.first, i_state.rowCount);
-  const uint64_t count = std::min(i_rows.count, i_state.rowCount - first);
-  copy.cut = count > MOST;
-  const uint64_t end = first + std::min(count, MOST);
+  uint64_t selected = 0U;
+  for (const ui::RowRange& run : i_rows) {
+    if (run.first < i_state.rowCount) {
+      selected += std::min(run.count, i_state.rowCount - run.first);
+    }
+  }
+  copy.cut = selected > MOST;
 
   // Adds the rows from i_from up to i_to to those lacking.
   const auto lack = [&copy](const uint64_t i_from, const uint64_t i_to) {
@@ -45,14 +77,17 @@ RowsCopy SelectedLines::gather(const RowListState& i_state,
           RowSpan{i_from, static_cast<uint32_t>(i_to - i_from)});
     }
   };
-  uint64_t next = first;
-  for (auto line = i_state.picked.lower_bound(first);
-       line != i_state.picked.end() && line->first < end; ++line) {
-    lack(next, line->first);
-    copy.rows.insert(*line);
-    next = line->first + 1U;
+  for (const ui::RowRange& run : taken(i_rows, i_state.rowCount)) {
+    const uint64_t end = run.first + run.count;
+    uint64_t next = run.first;
+    for (auto line = i_state.picked.lower_bound(run.first);
+         line != i_state.picked.end() && line->first < end; ++line) {
+      lack(next, line->first);
+      copy.rows.insert(*line);
+      next = line->first + 1U;
+    }
+    lack(next, end);
   }
-  lack(next, end);
   return copy;
 }
 

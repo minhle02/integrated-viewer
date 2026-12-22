@@ -254,8 +254,9 @@ std::optional<ReadIntent> ofRows(const fb::Intent& i_intent) {
                      ThumbReleased{});
     case fb::IntentBody::RowPressed: {
       const auto& pressed = *i_intent.body_as_RowPressed();
-      return toTable(pressed.panel(),
-                     RowPressed{pressed.row(), pressed.extend()});
+      return toTable(
+          pressed.panel(),
+          RowPressed{pressed.row(), pressed.extend(), pressed.toggle()});
     }
     case fb::IntentBody::RowDragged: {
       const auto& dragged = *i_intent.body_as_RowDragged();

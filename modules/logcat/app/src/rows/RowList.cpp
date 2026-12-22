@@ -37,10 +37,7 @@ std::optional<RowsReported> RowList::news(const RowListState& i_state,
       std::abs(now.position.offset - then.position.offset) > STILL ||
       i_now.visible.first != i_state.visible.first ||
       i_now.visible.count != i_state.visible.count ||
-      i_now.selection.has_value() != i_state.selection.has_value() ||
-      (i_now.selection &&
-       (i_now.selection->anchor != i_state.selection->anchor ||
-        i_now.selection->cursor != i_state.selection->cursor))) {
+      i_now.selection != i_state.selection) {
     return i_now;
   }
   return std::nullopt;
