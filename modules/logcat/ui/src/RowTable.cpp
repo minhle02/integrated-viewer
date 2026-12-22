@@ -59,7 +59,8 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
   RowTableResult result;
   result.report =
       RowList::news(i_list, {drawn.scroll, drawn.visible, drawn.selection});
-  result.copy = drawn.copy ? drawn.copy : menu.copy;
+  result.copy =
+      drawn.copy ? std::optional(RowsCopyPressed{*drawn.copy}) : menu.copy;
   result.pressed = drawn.pressed;
   result.bookmark = menu.bookmark;
   // The frame that brings the menu up must come although no input may.

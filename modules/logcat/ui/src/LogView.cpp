@@ -78,7 +78,7 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
     i_log.send(*result.report);
   }
   if (result.copy) {
-    i_log.send(RowsCopyPressed{*result.copy});
+    i_log.send(*result.copy);
   }
   if (result.bookmark) {
     i_bookmarks.send(BookmarkAdded{*result.bookmark});

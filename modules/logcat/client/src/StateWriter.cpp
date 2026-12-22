@@ -16,6 +16,7 @@
 #include "iv/logcat/app/RecentMatch.h"
 #include "iv/logcat/app/bookmarks/BookmarkLimit.h"
 #include "iv/logcat/app/bookmarks/BookmarkList.h"
+#include "iv/logcat/app/files/ShownFiles.h"
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/app/log/EmptyLog.h"
 #include "iv/logcat/app/rows/RowCells.h"
@@ -295,11 +296,8 @@ Offset<fb::Detail> detail(Builder& o_builder, const AppState& i_state) {
     return {};
   }
   const Row& row = i_state.log.detail->line;
-  // A stream is one file.
   const std::span<const ports::FileRef> shown =
-      StreamUpdate::isShown(i_state.stream)
-          ? std::span<const ports::FileRef>(&i_state.stream.file, 1U)
-          : std::span<const ports::FileRef>(i_state.files.open);
+      ShownFiles::of(i_state.stream, i_state.files);
   String file;
   if (row.id.segment < shown.size()) {
     file = pathText(o_builder, shown[row.id.segment].path);
@@ -440,6 +438,8 @@ Offset<fb::NoticesSection> noticesSection(Builder& o_builder,
   fb::CopyNotice copy = fb::CopyNotice::None;
   uint64_t copied = 0U;
   bool cut = false;
+  CopyAs as;
+  uint64_t values = 0U;
   if (std::holds_alternative<CopyCollecting>(i_state.copy.phase)) {
     copy = fb::CopyNotice::Collecting;
   } else if (std::holds_alternative<CopyIncomplete>(i_state.copy.phase)) {
@@ -449,6 +449,8 @@ Offset<fb::NoticesSection> noticesSection(Builder& o_builder,
     copy = fb::CopyNotice::Done;
     copied = done->lineCount;
     cut = done->cut;
+    as = done->as;
+    values = done->valueCount;
   }
   fb::SaveNotice save = fb::SaveNotice::None;
   uint64_t saved = 0U;
@@ -466,8 +468,9 @@ Offset<fb::NoticesSection> noticesSection(Builder& o_builder,
     save = fb::SaveNotice::Failed;
     error = text(o_builder, failed->error.message);
   }
-  return fb::CreateNoticesSection(o_builder, copy, copied, cut, save, saved,
-                                  destination, error);
+  return fb::CreateNoticesSection(
+      o_builder, copy, copied, cut, save, saved, destination, error,
+      static_cast<fb::CopyField>(as.field), as.filter, values);
 }
 
 }  // namespace

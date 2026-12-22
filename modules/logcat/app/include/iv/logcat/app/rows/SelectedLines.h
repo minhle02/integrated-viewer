@@ -8,8 +8,8 @@
 
 namespace iv::logcat {
 
-// The text of the selected lines, kept as the selection grows, so that copying
-// reads from the files only the lines that were never at hand.
+// The selected rows, kept as the selection grows, so that copying reads from
+// the files only the lines that were never at hand.
 class SelectedLines {
  public:
   // As many rows as one copy takes.
@@ -21,7 +21,7 @@ class SelectedLines {
 
   // What a copy of these rows has, and what it lacks.
   static RowsCopy gather(const RowListState& i_state,
-                         const ui::RowRange& i_rows);
+                         const ui::RowRange& i_rows, CopyAs i_as);
 };
 
 }  // namespace iv::logcat

@@ -342,7 +342,7 @@ void on(const RowsCopyPressed& i_msg, RowListState& o_state, Outs& o_out) {
   // While the rows are being read again, their numbers are not to be trusted.
   const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase);
   if (sought == nullptr || !sought->stale) {
-    o_out.emplace_back(SelectedLines::gather(o_state, i_msg.rows));
+    o_out.emplace_back(SelectedLines::gather(o_state, i_msg.rows, i_msg.as));
   }
 }
 

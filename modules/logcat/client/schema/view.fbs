@@ -160,8 +160,13 @@ table SelectionStepped {
   up: bool;
   extend: bool;
 }
+// The values of CopyField in iv/logcat/app/copy/CopyAs.h.
+enum CopyField : ubyte { Line, File, Time, Pid, Tid, Level, Tag, Message }
+
 table CopySelection {
   panel: PanelId;
+  field: CopyField;  // what of each line
+  filter: bool;      // a filter that any of the values matches
 }
 table BookmarkRow {
   panel: PanelId;
@@ -420,6 +425,9 @@ table NoticesSection {
   saved_bytes: ulong;  // 0 if not known
   destination: string;
   save_error: string;
+  copy_field: CopyField;  // what the last copy took of each line
+  copy_filter: bool;
+  copy_values: ulong;  // one per line, or for a filter one per different value
 }
 
 union Section {

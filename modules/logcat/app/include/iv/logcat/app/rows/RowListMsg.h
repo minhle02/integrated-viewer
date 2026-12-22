@@ -7,6 +7,7 @@
 
 #include "iv/logcat/api/LineId.h"
 #include "iv/logcat/api/Row.h"
+#include "iv/logcat/app/copy/CopyAs.h"
 #include "iv/logcat/core/Filter.h"
 #include "iv/ui/TableTypes.h"
 
@@ -46,6 +47,7 @@ struct RowsReveal {
 // The user copies these rows, which are the selected ones.
 struct RowsCopyPressed {
   ui::RowRange rows;
+  CopyAs as = {};
 };
 // These rows are gone: other files, or none.
 struct RowsClear {};

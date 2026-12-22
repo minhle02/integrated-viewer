@@ -111,7 +111,7 @@ bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
     i_dispatch.send(SearchRows{*result.report});
   }
   if (result.copy) {
-    i_dispatch.send(SearchRows{RowsCopyPressed{*result.copy}});
+    i_dispatch.send(SearchRows{*result.copy});
   }
   if (result.pressed) {
     i_dispatch.send(SearchResultPressed{*result.pressed});

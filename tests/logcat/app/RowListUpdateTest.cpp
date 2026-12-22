@@ -466,7 +466,7 @@ TEST_CASE("Selected lines are kept as they are seen, while they stay so") {
   RowListState state = settled();  // holds rows 0 to 79
   apply(state, selecting(0U, {10U, 12U}));
   REQUIRE(state.picked.size() == 3U);
-  REQUIRE(state.picked.at(11U) == "11");
+  REQUIRE(state.picked.at(11U).line == "11");
 
   // Scrolled far away, the lines are still there.
   const RowsWanted far = asks(state, selecting(50'000U, {10U, 12U}));
@@ -489,7 +489,7 @@ TEST_CASE("A copy has the lines kept, and says which rows it lacks") {
   const RowsCopy copy = copyOf(state, {10U, 5011U});
   REQUIRE(!copy.cut);
   // Rows 10 to 79 were held, and the screen at 5000.
-  REQUIRE(copy.lines.size() == 70U + 21U);
+  REQUIRE(copy.rows.size() == 70U + 21U);
   REQUIRE(copy.missing.size() == 1U);
   REQUIRE(copy.missing[0].first == 80U);
   REQUIRE(copy.missing[0].count == 5000U - 80U);
@@ -500,7 +500,7 @@ TEST_CASE("A copy takes ten thousand rows at most") {
   apply(state, selecting(0U, {0U, 25'000U}));
   const RowsCopy copy = copyOf(state, {0U, 25'001U});
   REQUIRE(copy.cut);
-  uint64_t rows = copy.lines.size();
+  uint64_t rows = copy.rows.size();
   for (const RowSpan& span : copy.missing) {
     rows += span.count;
   }

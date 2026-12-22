@@ -3,9 +3,11 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 
 #include "iv/logcat/app/LoadBar.h"
@@ -56,6 +58,45 @@ void problems(const FilesState& i_files, const ui::Look& i_look) {
   }
 }
 
+// What a copy of a field gives, one and several, by CopyField.
+struct Noun {
+  std::string_view one;
+  std::string_view several;
+};
+constexpr std::array<Noun, COPY_FIELD_MAX> NOUNS = {{
+    {"line", "lines"},
+    {"file name", "file names"},
+    {"time", "times"},
+    {"PID", "PIDs"},
+    {"TID", "TIDs"},
+    {"level", "levels"},
+    {"tag", "tags"},
+    {"message", "messages"},
+}};
+
+// What a copy of a field, not of whole lines, says it did.
+std::string fieldNote(const CopyDone& i_done) {
+  const Noun& noun = NOUNS.at(i_done.as.field);
+  const uint64_t values = i_done.valueCount;
+  const std::string_view word = values == 1U ? noun.one : noun.several;
+  if (i_done.as.filter && values == 0U) {
+    return std::format("Not copied: no line has a {}", noun.one);
+  }
+  if (i_done.as.filter) {
+    return i_done.cut ? std::format(
+                            "Copied a filter of {} {}, from the first "
+                            "{} selected lines",
+                            Format::count(values), word,
+                            Format::count(i_done.lineCount))
+                      : std::format("Copied a filter of {} {}",
+                                    Format::count(values), word);
+  }
+  return i_done.cut
+             ? std::format("Copied the {} of the first {} selected lines",
+                           noun.several, Format::count(i_done.lineCount))
+             : std::format("Copied {} {}", Format::count(values), word);
+}
+
 std::string copyNote(const CopyState& i_copy) {
   if (std::holds_alternative<CopyCollecting>(i_copy.phase)) {
     return "Copying\u2026";
@@ -66,6 +107,9 @@ std::string copyNote(const CopyState& i_copy) {
   const auto* const done = std::get_if<CopyDone>(&i_copy.phase);
   if (done == nullptr) {
     return {};
+  }
+  if (done->as.field != COPY_FIELD_LINE) {
+    return fieldNote(*done);
   }
   if (done->cut) {
     return std::format("Copied the first {} selected lines",

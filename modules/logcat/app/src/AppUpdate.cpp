@@ -18,6 +18,7 @@
 #include "iv/logcat/app/copy/CopyUpdate.h"
 #include "iv/logcat/app/explorer/ExplorerUpdate.h"
 #include "iv/logcat/app/files/FilesUpdate.h"
+#include "iv/logcat/app/files/ShownFiles.h"
 #include "iv/logcat/app/filters/FilterLayers.h"
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/log/LogUpdate.h"
@@ -68,8 +69,16 @@ void toCopy(const CopyMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 
 void startCopy(const Panel i_from, const RowsCopy& i_copy, AppState& o_state,
                Cmds& o_cmds) {
-  toCopy(CopyStarted{i_from, i_copy.lines, i_copy.missing, i_copy.cut}, o_state,
-         o_cmds);
+  std::vector<std::string> files;
+  if (i_copy.as.field == COPY_FIELD_FILE) {
+    for (const ports::FileRef& file :
+         ShownFiles::of(o_state.stream, o_state.files)) {
+      files.push_back(base::PathText::utf8(file.path.filename()));
+    }
+  }
+  toCopy(CopyStarted{i_from, i_copy.rows, i_copy.missing, i_copy.cut, i_copy.as,
+                     std::move(files)},
+         o_state, o_cmds);
 }
 
 void onLog(const LogOut& i_out, AppState& o_state, Cmds& o_cmds) {

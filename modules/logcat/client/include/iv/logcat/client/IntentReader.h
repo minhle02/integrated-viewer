@@ -9,6 +9,7 @@
 
 #include "iv/logcat/api/Panel.h"
 #include "iv/logcat/app/AppMsg.h"
+#include "iv/logcat/app/copy/CopyAs.h"
 #include "iv/logcat/client/TableControl.h"
 
 namespace iv::logcat {
@@ -25,6 +26,7 @@ struct TableAsked {
 // These need the app's state to become a message.
 struct CopyAsked {
   Panel panel = PANEL_LOG;
+  CopyAs as;
 };
 struct BookmarkRowAsked {
   Panel panel = PANEL_LOG;

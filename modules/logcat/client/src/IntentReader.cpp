@@ -19,6 +19,11 @@ namespace {
 
 namespace fb = view::fb;
 
+// view.fbs numbers the fields as CopyAs.h does.
+static_assert(static_cast<size_t>(fb::CopyField::MAX) + 1U == COPY_FIELD_MAX);
+static_assert(static_cast<uint8_t>(fb::CopyField::Message) ==
+              COPY_FIELD_MESSAGE);
+
 // No view is as tall as this, in rows.
 constexpr double TALLEST_VIEW = 10000.0;
 
@@ -266,11 +271,13 @@ std::optional<ReadIntent> ofRows(const fb::Intent& i_intent) {
                      SelectionStepped{stepped.up(), stepped.extend()});
     }
     case fb::IntentBody::CopySelection: {
-      const auto panel = panelOf(i_intent.body_as_CopySelection()->panel());
-      if (!panel) {
+      const auto& copy = *i_intent.body_as_CopySelection();
+      const auto panel = panelOf(copy.panel());
+      const auto field = static_cast<uint8_t>(copy.field());
+      if (!panel || field >= COPY_FIELD_MAX) {
         return std::nullopt;
       }
-      return CopyAsked{*panel};
+      return CopyAsked{*panel, {static_cast<CopyField>(field), copy.filter()}};
     }
     case fb::IntentBody::BookmarkRow: {
       const auto& row = *i_intent.body_as_BookmarkRow();

@@ -217,6 +217,17 @@ TEST_CASE("A click selects a line, which is shown whole and can be copied") {
   REQUIRE(rig.port.clipboard.find("lost fix 3") != std::string::npos);
   REQUIRE(rig.port.notices()->copy() == viewfb::CopyNotice::Done);
   REQUIRE(rig.port.notices()->copied_lines() == 2U);
+
+  // A field of each, and a filter of it.
+  rig.send(Intents::copy(LOG, viewfb::CopyField::File));
+  REQUIRE(rig.port.clipboard == "a.log\na.log");
+  REQUIRE(rig.port.notices()->copy_field() == viewfb::CopyField::File);
+  REQUIRE_FALSE(rig.port.notices()->copy_filter());
+  REQUIRE(rig.port.notices()->copy_values() == 2U);
+  rig.send(Intents::copy(LOG, viewfb::CopyField::File, true));
+  REQUIRE(rig.port.clipboard == "(a\\.log)");
+  REQUIRE(rig.port.notices()->copy_filter());
+  REQUIRE(rig.port.notices()->copy_values() == 1U);
 }
 
 TEST_CASE("The menu offers a bookmark, which is then listed") {

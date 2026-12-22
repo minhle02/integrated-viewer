@@ -2,12 +2,13 @@
 
 #include <cstdint>
 #include <map>
-#include <string>
 #include <variant>
 #include <vector>
 
 #include "iv/logcat/api/LineId.h"
 #include "iv/logcat/api/Request.h"
+#include "iv/logcat/api/Row.h"
+#include "iv/logcat/app/copy/CopyAs.h"
 
 // What a list of rows asks of its parent.
 
@@ -22,9 +23,10 @@ struct RowsWanted {
 
 // Copy rows: what is at hand of them, and what has to be read.
 struct RowsCopy {
-  std::map<uint64_t, std::string> lines;  // by row
-  std::vector<RowSpan> missing;           // in row order
+  std::map<uint64_t, Row> rows;  // by row number
+  std::vector<RowSpan> missing;  // in row order
   bool cut = false;  // more were selected than one copy takes
+  CopyAs as;
 };
 
 using RowListOut = std::variant<RowsWanted, RowsCopy>;

@@ -4,6 +4,7 @@
 // those of that layout.
 
 #include <imgui.h>
+#include <imgui_internal.h>  // where the open menu is
 
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
@@ -91,9 +92,15 @@ constexpr Point FIRST_RESULT{536.0F, 696.0F};
 // The bookmark panel, and its first row.
 constexpr Point FIRST_BOOKMARK{120.0F, 722.0F};
 constexpr Point FIRST_BOOKMARK_REMOVE{249.0F, 722.0F};
-// The items of a right-click menu, from where it was asked for.
+// Items of the row menu, from its top left. A group adds 9 for its line.
 constexpr Point MENU_COPY{60.0F, 16.0F};
 constexpr Point MENU_BOOKMARK{60.0F, 49.0F};
+// With more than one line, so no bookmark.
+constexpr Point MENU_FILE_NAMES{60.0F, 49.0F};
+constexpr Point MENU_MORE_FIELDS{60.0F, 121.0F};
+constexpr Point MENU_TAG_FILTER{60.0F, 154.0F};
+// The sub-menu of More fields: its first item is level with More fields.
+constexpr Point MENU_PIDS{280.0F, 145.0F};
 
 constexpr uint32_t LINES = 600U;
 
@@ -326,10 +333,28 @@ class Viewer {
     frames(5U);
   }
 
-  // Right-clicks at i_at, and clicks the item that is i_item from there.
+  // Right-clicks at i_at, and clicks the item that is i_item from the top left
+  // of the menu. The menu comes up there, or higher up if it would not fit.
   void menu(const Point& i_at, const Point& i_item) {
     rightClick(i_at);
-    click({i_at.x + i_item.x, i_at.y + i_item.y});
+    const ImVec2 corner = menuCorner();
+    click({corner.x + i_item.x, corner.y + i_item.y});
+  }
+
+  // As menu, after the mouse rests on i_parent to open its sub-menu.
+  void subMenu(const Point& i_at, const Point& i_parent, const Point& i_item) {
+    rightClick(i_at);
+    const ImVec2 corner = menuCorner();
+    ImGui::GetIO().AddMousePosEvent(corner.x + i_parent.x,
+                                    corner.y + i_parent.y);
+    frames(3U);
+    click({corner.x + i_item.x, corner.y + i_item.y});
+  }
+
+  static ImVec2 menuCorner() {
+    const ImGuiContext& context = *ImGui::GetCurrentContext();
+    REQUIRE(!context.OpenPopupStack.empty());
+    return context.OpenPopupStack.back().Window->Pos;
   }
 
   void type(const char* const i_text) {
@@ -776,17 +801,38 @@ TEST_CASE("UI: the right-click menu copies, and bookmarks one line") {
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 8.0F * ROW}, MENU_COPY);
   REQUIRE(viewer.clipboard() == written(8U));
 
-  // Several lines: copy only.
+  // Several lines: copies only, where the bookmark was the file names.
   viewer.click({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW});
   ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
   viewer.click({FIRST_ROW.x, FIRST_ROW.y + 6.0F * ROW});
   ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
-  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_BOOKMARK);
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_FILE_NAMES);
   REQUIRE(viewer.state().bookmarks.items.size() == 1U);
-  viewer.press(ImGuiKey_Escape);
+  const std::string file = log.path().filename().string();
+  REQUIRE(viewer.clipboard() == file + "\n" + file + "\n" + file);
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_COPY);
   REQUIRE(viewer.clipboard() ==
           written(4U) + "\n" + written(5U) + "\n" + written(6U));
+}
+
+TEST_CASE("UI: the right-click menu copies a field, and a filter") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 6.0F * ROW});
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_TAG_FILTER);
+  REQUIRE(viewer.clipboard() == "(Even)|(Odd)");
+  viewer.subMenu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_MORE_FIELDS,
+                 MENU_PIDS);
+  REQUIRE(viewer.clipboard() == "1\n1\n1");
+  const auto* const done = std::get_if<CopyDone>(&viewer.state().copy.phase);
+  REQUIRE(done != nullptr);
+  REQUIRE(done->as == CopyAs{COPY_FIELD_PID});
 }
 
 TEST_CASE("UI: a bookmark goes to its line, greys out, and is removed") {
@@ -1123,7 +1169,7 @@ std::shared_ptr<FakeLog> streaming(Viewer& o_viewer) {
 
 }  // namespace
 
-TEST_CASE("Widget: the right-click menu has Copy only, and Ctrl+C copies") {
+TEST_CASE("Widget: the right-click menu has copies only, and Ctrl+C copies") {
   Viewer viewer(DEVICES_OFFERED, SHOWN_WIDGET);
   const auto device = streaming(viewer);
 

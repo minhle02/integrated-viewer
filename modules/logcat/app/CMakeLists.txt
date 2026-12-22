@@ -12,6 +12,7 @@ iv_add_module(iv_logcat_app
     src/StreamSource.cpp
     src/bookmarks/BookmarkList.cpp
     src/bookmarks/BookmarksUpdate.cpp
+    src/copy/CopyText.cpp
     src/copy/CopyUpdate.cpp
     src/explorer/ExplorerRows.cpp
     src/explorer/ExplorerUpdate.cpp

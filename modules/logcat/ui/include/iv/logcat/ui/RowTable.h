@@ -34,7 +34,7 @@ struct RowTableSpec {
   HighlightPatterns highlight;
   // What is bookmarked already, for the right-click menu.
   const BookmarksState& bookmarks;
-  // Whether the right-click menu offers a bookmark. Without it, Copy only.
+  // Whether the right-click menu offers a bookmark. Without it, copies only.
   bool offerBookmark = true;
 };
 
@@ -42,7 +42,7 @@ struct RowTableSpec {
 struct RowTableResult {
   // Where the user is now, if that is news to the list.
   std::optional<RowsReported> report;
-  std::optional<ui::RowRange> copy;
+  std::optional<RowsCopyPressed> copy;  // by the keys, or by the menu
   std::optional<uint64_t> pressed;
   std::optional<Row> bookmark;  // a line to bookmark
   // It is scrolling by itself, and needs another frame.

@@ -7,10 +7,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
-#include <span>
 #include <string_view>
 
 #include "iv/logcat/app/AppUpdate.h"
+#include "iv/logcat/app/files/ShownFiles.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/BookmarkPanel.h"
 #include "iv/logcat/ui/DetailPanel.h"
@@ -127,12 +127,8 @@ bool bottom(const AppState& i_state, const ui::Look& i_look,
                              .value_or(o_memory.detailWidth);
   ImGui::SameLine(0.0F, 0.0F);
   ui::SidePanel::begin({.id = "detail", .width = 0.0F}, i_look);
-  // A stream is one file.
-  const std::span<const ports::FileRef> shown =
-      StreamUpdate::isShown(i_state.stream)
-          ? std::span<const ports::FileRef>(&i_state.stream.file, 1U)
-          : std::span<const ports::FileRef>(i_state.files.open);
-  DetailPanel::draw(i_state.log, shown, i_look);
+  DetailPanel::draw(i_state.log, ShownFiles::of(i_state.stream, i_state.files),
+                    i_look);
   ui::SidePanel::end();
   return animating;
 }

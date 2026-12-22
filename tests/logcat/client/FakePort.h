@@ -166,9 +166,12 @@ class Intents {
       return viewfb::CreateRowMenuOpened(o_builder, i_panel, i_row);
     });
   }
-  static std::vector<std::byte> copy(const viewfb::PanelId i_panel) {
+  static std::vector<std::byte> copy(
+      const viewfb::PanelId i_panel,
+      const viewfb::CopyField i_field = viewfb::CopyField::Line,
+      const bool i_filter = false) {
     return of([&](auto& o_builder) {
-      return viewfb::CreateCopySelection(o_builder, i_panel);
+      return viewfb::CreateCopySelection(o_builder, i_panel, i_field, i_filter);
     });
   }
   static std::vector<std::byte> bookmark(const viewfb::PanelId i_panel,
