@@ -56,6 +56,7 @@ This part describes the parts of a tab.
 - The menu items use the same words as the desktop app.
 - In the menu, → opens a sub-menu, and ← or Escape closes it.
 - **Ctrl+C** (**Cmd+C** on macOS) copies the selected lines.
+- **Ctrl-click** (**Cmd-click** on macOS) selects lines that are apart, as in the desktop app ([app-ui](../app-ui/INTENT.md)).
 - **Ctrl+F** (**Cmd+F**) moves the focus to the search field.
 - The user drags the edge between two column titles to change the width of a column. A column is at least 16 px wide. The message column takes the rest of the width. The widths are not kept after a reload.
 - Line numbers are grouped by thousands: 1,234,567.

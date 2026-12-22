@@ -563,7 +563,11 @@ This subsection describes how the row table works.
   selection. Page Up and Page Down send `TablePaged`. Ctrl+Home and Ctrl+End
   send `TableToEnd`.
 - Mouse: a press sends `RowPressed`. With Shift, the press extends the
-  selection. A drag sends `RowDragged`. A drag past the edge scrolls the table.
+  selection. With Ctrl (⌘ on macOS), `toggle` adds the row or takes it out. A
+  drag sends `RowDragged`. A drag past the edge scrolls the table.
+- The state gives the selected rows as `Selection.runs`, in row order.
+  [Selected.ts](../../../apps/vscode/webview/core/Selected.ts) finds the run of
+  a row by a binary search.
 - The row height comes from `--vscode-editor-font-family` and
   `--vscode-editor-font-size`. The page measures the row height at the start
   and when the table is resized.

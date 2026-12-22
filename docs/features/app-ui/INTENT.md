@@ -11,6 +11,13 @@ This section describes how the user moves through, selects and copies log lines.
 - A **panel** is the list of lines that pass one layer. The log is one panel, and the search results are another. A panel shows the whole selected line.
 - A click selects one line.
 - A Shift-click or a drag selects a range of lines.
+- **Ctrl-click** (**⌘-click** on macOS) adds a line to the selection. On a selected line, it takes the line out. So the user can select lines that are apart.
+- After a Ctrl-click, Shift-click and Shift with an arrow key extend from the line that the user Ctrl-clicked last. The other lines stay selected.
+- Ctrl+Shift-click adds the lines from the line that the user Ctrl-clicked last. A Ctrl-drag adds a range.
+- A click, or an arrow key without Shift, selects one line again.
+- In the search results, a click shows the line in the log. A Ctrl-click or a Shift-click only selects.
+- A copy and the right-click menu take all the selected lines, in row order. A copy takes the first 10,000 of them.
+- The panel shows the line that the user clicked last, also when a Ctrl-click took it out.
 - **⌘C** copies the selected lines whole.
 - A copy takes up to 10,000 lines at a time.
 - If the selection is longer, the app copies only the first 10,000 lines. The status bar says so.

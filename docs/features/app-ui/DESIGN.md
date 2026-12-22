@@ -377,7 +377,7 @@ The log and the search results each hold a rows list. Its code is in [RowListSta
 | `RowsFollow` | It follows the newest row, or it stops. |
 | `RowsClear` | It goes back to the start. |
 
-- The list keeps each selected row that it held, as the selection grows (`SelectedLines`).
+- The list keeps each selected row that it held, as the selection grows (`SelectedLines`). It keeps only the first 10,000 selected rows. `RowsCopyPressed` has all the runs of the selection.
 - `CopyAs` says what a copy takes of each line: the whole line or one field (`CopyField`), and whether the text is a filter.
 - The copy feature makes the text when all rows are there ([CopyText.h](../../../modules/logcat/app/include/iv/logcat/app/copy/CopyText.h)). So rows that the list held and rows that it read give the same text.
 - For a copy of file names, `AppUpdate` gives the names of the files that the log shows (`ShownFiles`). A stream is one file.
@@ -443,7 +443,8 @@ class TableSource {
 - The source answers at once from memory. It never reads the disk or waits for the engine.
 - The table takes the position, the selection, and the column widths. It returns what changed, the rows in view, and any request to copy.
 - A cell's highlights are byte ranges of its text, in order. If cut text hides a highlight, then the "…" of the cut text is highlighted.
-- A click selects a row. The table reports it as `pressed`, also on a row that is already selected. A shift-click or a drag selects a range. A drag above or below the rows scrolls them. It scrolls by less than a screen a frame, so that every row passed shows. While it scrolls, the table asks for more frames (`animating`).
+- A click selects a row. The table reports it as `pressed`, also on a row that is already selected, but not with Shift or Ctrl. A shift-click or a drag selects a range.
+- A selection (`TableSelection`) is the run being made, from the anchor to the cursor, and the runs kept from before (`kept`). A Ctrl-click (⌘-click on macOS, which Dear ImGui reports as Ctrl) puts the run being made into `kept`, then starts a new run at the row. On a selected row it takes the row out, and the run being made is not selected (`running` is false). Shift, a drag and Shift with an arrow key move the cursor, and keep `kept`. A click or an arrow key without Shift clears `kept`. `TableSelect::ranges` gives all the selected rows, as runs in row order. A drag above or below the rows scrolls them. It scrolls by less than a screen a frame, so that every row passed shows. While it scrolls, the table asks for more frames (`animating`).
 - The arrow keys move the selection. With no selection, they scroll instead. ⌘↑ and ⌘↓ go to the ends. ⌘C asks to copy.
 - A right-click asks for a menu (`menu`). If the selection does not have the clicked row, the table first selects that row alone. The view draws the menu, with the kit's `ContextMenu`.
 - A `ContextMenu` is as wide as its widest item, and 220 at least. An item can have a sub-menu (`MenuItem::items`). The sub-menu opens beside the item while the mouse is on the item. A move of the mouse toward the open sub-menu does not change it. The result gives the item, and `chosenInside` for an item of a sub-menu.
