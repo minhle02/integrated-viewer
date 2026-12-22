@@ -153,6 +153,41 @@ function nothingOpen(input: StatusInput, items: StatusItem[]): void {
   }
 }
 
+/** What a copy of a field gives, one and several, by view.CopyField. */
+const NOUNS: Record<view.CopyField, [string, string]> = {
+  [view.CopyField.Line]: ['line', 'lines'],
+  [view.CopyField.File]: ['file name', 'file names'],
+  [view.CopyField.Time]: ['time', 'times'],
+  [view.CopyField.Pid]: ['PID', 'PIDs'],
+  [view.CopyField.Tid]: ['TID', 'TIDs'],
+  [view.CopyField.Level]: ['level', 'levels'],
+  [view.CopyField.Tag]: ['tag', 'tags'],
+  [view.CopyField.Message]: ['message', 'messages'],
+};
+
+/**
+ * What a copy of a field, not of whole lines, says it did. Worded as the
+ * desktop app's (modules/logcat/ui/src/StatusLine.cpp).
+ */
+function fieldNote(notices: view.NoticesSection): string {
+  const [one, several] = NOUNS[notices.copyField()];
+  const values = notices.copyValues();
+  const lines = count(notices.copiedLines());
+  const word = values === 1n ? one : several;
+  if (notices.copyFilter()) {
+    if (values === 0n) {
+      return `Not copied: no line has a ${one}`;
+    }
+    return notices.copyCut() ?
+        `Copied a filter of ${count(values)} ${word}, from the first ${
+            lines} selected lines` :
+        `Copied a filter of ${count(values)} ${word}`;
+  }
+  return notices.copyCut() ?
+      `Copied the ${several} of the first ${lines} selected lines` :
+      `Copied ${count(values)} ${word}`;
+}
+
 function noticeItems(
     notices: view.NoticesSection|undefined, items: StatusItem[]): void {
   switch (notices?.save()) {
@@ -184,7 +219,9 @@ function noticeItems(
       break;
     case view.CopyNotice.Done:
       items.push({
-        text: notices.copyCut() ?
+        text: notices.copyField() !== view.CopyField.Line ?
+            fieldNote(notices) :
+            notices.copyCut() ?
             `Copied the first ${count(lines)} selected lines` :
             `Copied ${count(lines)} ${lines === 1n ? 'line' : 'lines'}`,
       });

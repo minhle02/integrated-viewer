@@ -303,9 +303,12 @@ export class Screens {
         section?.rows()?.menu() ?? null, this.#latest.bookmarks?.most() ?? 0,
         COPY_KEY);
     this.#menu.open(event.clientX, event.clientY, items, (item) => {
-      this.#viewer.send(
-          item.action === 'copy' ? new view.CopySelectionT(panel) :
-                                   new view.BookmarkRowT(panel, row));
+      if (item.action === 'copy' && item.copy) {
+        this.#viewer.send(new view.CopySelectionT(
+            panel, item.copy.field, item.copy.filter));
+      } else if (item.action === 'bookmark') {
+        this.#viewer.send(new view.BookmarkRowT(panel, row));
+      }
     });
   }
 

@@ -82,6 +82,36 @@ test('notices of a copy and a save', () => {
       ['Saved 1.5 KB to saved.log', 'Copied 1 line']);
 });
 
+test('notices of a copy of a field, and of a filter', () => {
+  const copied = (lines: bigint, cut: boolean, field: view.CopyField,
+                  filter: boolean, values: bigint) =>
+      texts({
+        notices: section(
+            view.Section.NoticesSection,
+            new view.NoticesSectionT(
+                view.CopyNotice.Done, lines, cut, view.SaveNotice.None, 0n,
+                null, null, field, filter, values),
+            view.NoticesSection),
+        streams: false,
+      }).at(-1);
+  assert.equal(
+      copied(3n, false, view.CopyField.Tag, false, 3n), 'Copied 3 tags');
+  assert.equal(
+      copied(1n, false, view.CopyField.Pid, false, 1n), 'Copied 1 PID');
+  assert.equal(
+      copied(10_000n, true, view.CopyField.File, false, 10_000n),
+      'Copied the file names of the first 10,000 selected lines');
+  assert.equal(
+      copied(3n, false, view.CopyField.Tag, true, 2n),
+      'Copied a filter of 2 tags');
+  assert.equal(
+      copied(10_000n, true, view.CopyField.Message, true, 1n),
+      'Copied a filter of 1 message, from the first 10,000 selected lines');
+  assert.equal(
+      copied(2n, false, view.CopyField.Tag, true, 0n),
+      'Not copied: no line has a tag');
+});
+
 test('the search in words', () => {
   const search = (made: view.SearchSectionT) =>
       section(view.Section.SearchSection, made, view.SearchSection);

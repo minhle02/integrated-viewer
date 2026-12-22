@@ -926,8 +926,18 @@ p.note {
   border-color: var(--vscode-menu-selectionBorder, transparent);
 }
 
+/* The item whose sub-menu is open. */
+.menu-item.open:not(:focus) {
+  color: var(--vscode-menu-selectionForeground);
+  background: var(--vscode-menu-selectionBackground);
+}
+
 .menu-item:disabled {
   opacity: 0.5;
+}
+
+.menu-item .codicon {
+  opacity: 0.7;
 }
 
 .menu-label {
