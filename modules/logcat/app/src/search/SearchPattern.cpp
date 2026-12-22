@@ -9,10 +9,9 @@ namespace {
 // a word there, and a backslash before it would not be a plain escape.
 bool isPunctuation(const char i_char) {
   const auto code = static_cast<uint8_t>(i_char);
-  const bool punctuation = (code >= '!' && code <= '/') ||
-                           (code >= ':' && code <= '@') ||
-                           (code >= '[' && code <= '`') ||
-                           (code >= '{' && code <= '~');
+  const bool punctuation =
+      (code >= '!' && code <= '/') || (code >= ':' && code <= '@') ||
+      (code >= '[' && code <= '`') || (code >= '{' && code <= '~');
   return punctuation && i_char != '_';
 }
 
