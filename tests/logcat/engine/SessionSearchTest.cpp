@@ -14,7 +14,7 @@
 
 #include "SessionHarness.h"
 #include "iv/logcat/core/LogLineParser.h"
-#include "iv/logcat/core/ShownRow.h"
+#include "iv/logcat/core/LogLineReconstructor.h"
 
 namespace iv::logcat {
 namespace {
@@ -88,11 +88,11 @@ struct Query {
   Wanted wanted;
 };
 
-// The lines whose row as shown holds i_text, which must outlive the result.
+// The lines whose search line holds i_text, which must outlive the result.
 Wanted showing(const std::string_view i_text) {
   return [i_text](const std::string& i_line) {
     std::string row;
-    ShownRow::build(LogLineParser::read(i_line), row);
+    LogLineReconstructor::build(LogLineParser::read(i_line), row);
     return row.find(i_text) != std::string::npos;
   };
 }

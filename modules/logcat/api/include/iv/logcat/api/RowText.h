@@ -32,8 +32,8 @@ class RowText {
     return of(i_row, timeRange(i_row));
   }
 
-  // The row's fields as a line, for ShownRow and LogcatLine. Valid as long as
-  // of's result is.
+  // The row's fields as a line, for LogLineReconstructor and LogcatLine. Valid
+  // as long as of's result is.
   static LogLine logLine(const Row& i_row) {
     LogLine line;
     line.date = of(i_row, i_row.date);

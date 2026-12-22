@@ -44,9 +44,9 @@ std::vector<std::string> marked(const Highlighter& i_highlighter,
 using Parts = std::vector<std::string>;
 
 TEST_CASE("A pattern on the line is marked in each column it touches") {
-  // The row as shown is "09:00 12 34 W Gps lost fix".
+  // The search line is "09:00 12 34 W Gps: lost fix". The ':' has no column.
   Highlighter highlighter;
-  highlighter.use({.line = TextMatch{"ps lo", false},
+  highlighter.use({.line = TextMatch{"ps: lo", false},
                    .pid = {},
                    .tid = {},
                    .tag = {},
@@ -54,8 +54,8 @@ TEST_CASE("A pattern on the line is marked in each column it touches") {
   REQUIRE(marked(highlighter, LOG_COLUMN_TAG) == Parts{"ps"});
   REQUIRE(marked(highlighter, LOG_COLUMN_MESSAGE) == Parts{"lo"});
   REQUIRE(marked(highlighter, LOG_COLUMN_PID).empty());
-  // As written, with the ':', it is not in the row as shown.
-  highlighter.use({.line = TextMatch{"ps: lo", false},
+  // Without the ':', it is not in the search line.
+  highlighter.use({.line = TextMatch{"ps lo", false},
                    .pid = {},
                    .tid = {},
                    .tag = {},

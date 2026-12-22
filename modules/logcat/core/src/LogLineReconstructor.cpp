@@ -1,11 +1,11 @@
-#include "iv/logcat/core/ShownRow.h"
+#include "iv/logcat/core/LogLineReconstructor.h"
 
 #include <string_view>
 
 namespace iv::logcat {
 
-void ShownRow::build(const LogLine& i_line, std::string& o_out,
-                     ShownParts* const o_parts) {
+void LogLineReconstructor::build(const LogLine& i_line, std::string& o_out,
+                                 ShownParts* const o_parts) {
   o_out.clear();
   if (o_parts != nullptr) {
     *o_parts = {};
@@ -42,6 +42,11 @@ void ShownRow::build(const LogLine& i_line, std::string& o_out,
   add(SHOWN_FIELD_TID, i_line.tid);
   add(SHOWN_FIELD_LEVEL, i_line.levelText);
   add(SHOWN_FIELD_TAG, i_line.tag);
+  // Right after the tag, or after a space if there is no tag. It is in no part.
+  if (i_line.tag.empty() && !o_out.empty()) {
+    o_out.push_back(' ');
+  }
+  o_out.push_back(':');
   add(SHOWN_FIELD_MESSAGE, i_line.message);
 }
 

@@ -29,14 +29,19 @@ struct ShownParts {
   std::array<Part, SHOWN_FIELD_MAX> parts{};
 };
 
-// The text of a row as the table shows it, which is what a search matches: the
-// time, PID, TID, level, tag and message, joined by one space, with no padding
-// and no ':'. Empty fields are left out. A line that is not logcat is its
-// message. The line number is not part of it.
+// The search line of a row, which is what a search matches: the time, PID, TID,
+// level, tag and message, joined by one space, with a ':' right after the tag
+// and no padding:
+//
+//   11-29 00:00:00.001 16320 16329 I WindowManager: Start activity
+//
+// Empty fields are left out, but the ':' stays when the tag is empty
+// ("I : text"). The ':' is in no part. A line that is not logcat is its
+// message, with no ':' added. The line number is not part of it.
 //
 // Both the text and the cache pipelines build it from the fields, so a search
 // gives the same hits from either.
-class ShownRow {
+class LogLineReconstructor {
  public:
   // Replaces o_out with the row's text. With o_parts, also says where each
   // part is in it.

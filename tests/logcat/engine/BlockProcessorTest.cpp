@@ -198,9 +198,10 @@ TEST_CASE("BlockProcessor searches the lines shown, each as written") {
   // "$" is the end of the text, before the line ending.
   // The line that is not logcat is searched as written too.
   CHECK(found("lost$") == std::vector<uint64_t>{0U, 1U, 4U});
-  // Across fields as shown, joined by one space, from the start of the row.
-  CHECK(found("^11-29 .* E Net lost") == std::vector<uint64_t>{3U});
-  CHECK(found("E Net: lost").empty());
+  // Across fields, joined by one space with ':' after the tag, from the start
+  // of the search line.
+  CHECK(found("^11-29 .* E Net: lost") == std::vector<uint64_t>{3U});
+  CHECK(found("E Net lost").empty());
   CHECK(found("W Net|Audio") == std::vector<uint64_t>{0U, 4U});
   CHECK(found("absent").empty());
 }

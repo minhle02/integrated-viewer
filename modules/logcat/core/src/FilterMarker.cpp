@@ -3,13 +3,13 @@
 #include <string_view>
 #include <utility>
 
-#include "iv/logcat/core/ShownRow.h"
+#include "iv/logcat/core/LogLineReconstructor.h"
 
 namespace iv::logcat {
 namespace {
 
 // A field that can hold a pattern: where a predicate has it, and a line. The
-// whole line has no member: it is the row as shown (ShownRow).
+// whole line has no member: it is the search line (LogLineReconstructor).
 struct Field {
   std::optional<TextMatch> Predicate::* match;
   std::string_view LogLine::* text;
@@ -104,7 +104,7 @@ bool FilterMarker::matches(const Rule& i_rule, LineSearch& o_search) {
     if (FIELDS.at(field).text != nullptr) {
       text = o_search.line.*FIELDS.at(field).text;
     } else if (!o_search.rowBuilt) {
-      ShownRow::build(o_search.line, o_search.row);
+      LogLineReconstructor::build(o_search.line, o_search.row);
       o_search.rowBuilt = true;
       text = o_search.row;
     }

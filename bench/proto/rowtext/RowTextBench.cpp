@@ -159,7 +159,7 @@ int main(int i_count, char** i_arguments) {
     Way way;
   };
   const Named ways[] = {
-      {"reference (LogLine + ShownRow)", proto::rowsReference},
+      {"reference (LogLine + LogLineReconstructor)", proto::rowsReference},
       {"scalar, two passes, memcpy", proto::rowsScalar},
       {"plain C++, 16-byte wide copies", proto::rowsWide16},
       {"highway, wide copies", proto::rowsHighway},

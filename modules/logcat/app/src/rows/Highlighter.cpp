@@ -5,7 +5,7 @@
 
 #include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/rows/RowCells.h"
-#include "iv/logcat/core/ShownRow.h"
+#include "iv/logcat/core/LogLineReconstructor.h"
 
 namespace iv::logcat {
 namespace {
@@ -78,13 +78,13 @@ void Highlighter::find(const Row& i_row, const LogColumn i_column,
   }
   m_found.clear();
   if (const auto& line = m_slots.at(SLOT_LINE).finder) {
-    // Found in the row as shown, as the search is, and cut to this column's
+    // Found in the search line, as the search is, and cut to this column's
     // part of it.
     const std::optional<ShownField> field = shownFieldOf(i_column);
     if (!field) {
       return;
     }
-    ShownRow::build(RowText::logLine(i_row), m_shown, &m_parts);
+    LogLineReconstructor::build(RowText::logLine(i_row), m_shown, &m_parts);
     const ShownParts::Part part = m_parts.parts.at(*field);
     line->find(m_shown, m_found);
     for (const MatchSpan& span : m_found) {

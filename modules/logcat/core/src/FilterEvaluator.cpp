@@ -6,13 +6,13 @@
 #include <utility>
 
 #include "iv/logcat/core/LineBits.h"
-#include "iv/logcat/core/ShownRow.h"
+#include "iv/logcat/core/LogLineReconstructor.h"
 
 namespace iv::logcat {
 namespace {
 
 // A field that can hold a pattern: where a predicate has it, and a line. The
-// whole line has no member: it is the row as shown (ShownRow).
+// whole line has no member: it is the search line (LogLineReconstructor).
 struct Field {
   std::optional<TextMatch> Predicate::* match;
   std::string_view LogLine::* text;
@@ -30,7 +30,7 @@ constexpr std::array FIELDS{
 static_assert(COLUMN_PID == 0U && COLUMN_TID == 1U && COLUMN_TAG == 2U,
               "the columns are the first fields of a predicate");
 constexpr size_t MESSAGE_FIELD = 3U;
-constexpr size_t LINE_FIELD = 4U;  // the row as shown
+constexpr size_t LINE_FIELD = 4U;  // the search line
 
 size_t patternCount(const Predicate& i_predicate) {
   return static_cast<size_t>(
@@ -47,7 +47,7 @@ std::string_view FilterEvaluator::textOf(const size_t i_field,
     return o_search.line.*FIELDS.at(i_field).text;
   }
   if (!o_search.rowBuilt) {
-    ShownRow::build(o_search.line, o_search.row);
+    LogLineReconstructor::build(o_search.line, o_search.row);
     o_search.rowBuilt = true;
   }
   return o_search.row;
@@ -115,7 +115,7 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
     needs.fields[COLUMN_TAG] = needs.fields[COLUMN_TAG] || when.tag.has_value();
     needs.messages = needs.messages || when.message.has_value();
     if (when.line) {
-      // The row as shown is made of every field.
+      // The search line is made of every field.
       needs.fields = {true, true, true};
       needs.messages = true;
       needs.clocks = true;
@@ -262,8 +262,8 @@ std::string_view FilterEvaluator::columnText(const size_t i_field,
     return o_search.block.columnMessage(o_search.line);
   }
   if (!o_search.rowBuilt) {
-    ShownRow::build(o_search.block.columnLine(o_search.line, o_search.clock),
-                    o_search.row);
+    LogLineReconstructor::build(
+        o_search.block.columnLine(o_search.line, o_search.clock), o_search.row);
     o_search.rowBuilt = true;
   }
   return o_search.row;
@@ -503,7 +503,7 @@ std::expected<void, base::Error> FilterEvaluator::evaluate(
     m_messagePlainNegatives.prepare(messages, looked, m_messageStats);
     m_messagePlainPositives.prepare(messages, looked, m_messageStats);
     m_messageShown.prepare(messages, looked, m_messageStats);
-    // The rows as shown need the other columns as well, which are all decoded
+    // The search lines need the other columns as well, which are all decoded
     // when a pattern is on them.
     if (m_needs.clocks) {
       m_rowPlainNegatives.prepare(i_block, messages, looked, m_rowStats);

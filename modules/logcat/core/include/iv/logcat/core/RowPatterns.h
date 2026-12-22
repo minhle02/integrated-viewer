@@ -14,21 +14,23 @@
 
 namespace iv::logcat {
 
-// Patterns on the whole row as the table shows it, answered for all the lines
-// of a block before any row is built, as far as their plans allow.
+// Patterns on the search line, answered for all the lines of a block before any
+// search line is built, as far as their plans allow.
 //
-// A row is the parts of a line that are not empty, joined by one space:
+// A search line is the parts of a line that are not empty, joined by one space,
+// with a ':' after the tag that is in no part (LogLineReconstructor):
 //
-//   <date> <clock> <pid> <tid> <level> <tag> <message>
+//   <date> <clock> <pid> <tid> <level> <tag>: <message>
 //
-// A text with no space in it can only be inside one of those, as a space ends a
-// part, and a part is looked for in the dictionary of its field, once for each
-// of its texts, and in the messages joined into one text. A text of letters,
-// that is, with a byte that is not of a date or a clock, is not in those, so it
-// is found in the other parts, and is found exactly. What has a space in it
-// (across two parts) or is one of a pattern that needs atoms is not found
-// exactly but narrowed: a row that has not even its longest word is ruled out,
-// and the others are Ask, and the engine says on the row. A text of digits, and
+// A text with no space and no ':' in it can only be inside one of those, as a
+// space ends a part, and a part is looked for in the dictionary of its field,
+// once for each of its texts, and in the messages joined into one text. A text
+// of letters, that is, with a byte that is not of a date or a clock, is not in
+// those, so it is found in the other parts, and is found exactly. What has a
+// space or a ':' in it (across two parts, or the ':' after the tag) or is one
+// of a pattern that needs atoms is not found exactly but narrowed: a row that
+// has not even its longest word, between spaces and ':', is ruled out, and the
+// others are Ask, and the engine says on the search line. A text of digits, and
 // colons, dots and hyphens only, may be in the date or the clock, which are not
 // looked at, so a pattern with one is not helped and every row is Ask.
 //

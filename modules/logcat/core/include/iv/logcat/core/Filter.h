@@ -33,7 +33,8 @@ struct Predicate {
   std::optional<TextMatch> tid;
   std::optional<TextMatch> tag;
   std::optional<TextMatch> message;
-  // The whole line, as written in the file, without its line ending.
+  // The search line: the fields joined by one space, with a ':' after the tag
+  // and no padding, as LogLineReconstructor builds it.
   std::optional<TextMatch> line;
 };
 

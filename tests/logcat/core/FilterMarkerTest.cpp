@@ -76,9 +76,9 @@ FilterMarker markerOf(const std::vector<Filter>& i_filters) {
 
 using Ids = std::vector<FilterId>;
 
-TEST_CASE("FilterMarker: a line pattern is found in the row as shown") {
+TEST_CASE("FilterMarker: a line pattern is found in the search line") {
   Predicate when;
-  when.line = TextMatch{"101 I Tag mess", false};
+  when.line = TextMatch{"101 I Tag: mess", false};
   FilterMarker marker = markerOf({positive(1U, when)});
 
   CHECK(marker.matching(lineOf("Tag", "message")) == Ids{1U});

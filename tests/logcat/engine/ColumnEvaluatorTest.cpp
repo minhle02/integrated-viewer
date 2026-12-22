@@ -114,8 +114,10 @@ Predicate randomPredicate(Random& o_random) {
                                                    "zzzz\\w+ qqqq"};
   // Words in a part of the row, across two parts, of digits and of the date,
   // with a space at the start, of patterns that need atoms, and that fold
-  // letters beyond ASCII, with a tag that has one.
-  constexpr std::array<const char*, 24> LINE = {"W T",
+  // letters beyond ASCII, with a tag that has one. Then texts with the ':'
+  // after the tag, also of an empty tag, and patterns of words with separators
+  // between them, as the search makes them.
+  constexpr std::array<const char*, 34> LINE = {"W T",
                                                 "Tag2 m",
                                                 "I 4",
                                                 "plain",
@@ -138,7 +140,17 @@ Predicate randomPredicate(Random& o_random) {
                                                 "(?i)task",
                                                 "Caf\xC3\xA9",
                                                 "zzzzqq",
-                                                "Cursor message"};
+                                                "Cursor message",
+                                                "Tag2:",
+                                                "r: m",
+                                                "Gx3: message",
+                                                "D : m",
+                                                ": m1",
+                                                "(?i)tag0:",
+                                                "Wifi\\w*: ",
+                                                "Tag[0-3]:$",
+                                                "Tag2[\\s:]+message",
+                                                "I[\\s:]+Tag3[\\s:]+mess"};
   Predicate when;
   const auto maybe = [&o_random](auto& o_field, const auto& i_pool) {
     if (o_random() % 100U < 30U) {
@@ -818,10 +830,28 @@ TEST_CASE(
   check = checkedRow(text, "D Tag");
   CHECK(check.passed == 400U);
   CHECK(check.stats.literals == 1U);
-  check = checkedRow(text, "Tag timeout");  // the tag and the message after it
+  check = checkedRow(text, "Tag: timeout");  // the tag and the message after it
   CHECK(check.passed > 0U);
   CHECK(check.passed < 400U);
   CHECK(check.stats.literals == 1U);
+  // Without the ':' after the tag, it is not in the search line.
+  check = checkedRow(text, "Tag timeout");
+  CHECK(check.passed == 0U);
+  // With the ':' after the tag, which is in no part: narrowed by the tag.
+  check = checkedRow(text, "Tag:");
+  CHECK(check.passed == 400U);
+  CHECK(check.stats.literals == 1U);
+  check = checkedRow(text, "D Tag: ");
+  CHECK(check.passed == 400U);
+  CHECK(check.stats.literals == 1U);
+  // Only the ':', which may be of the clock: not helped.
+  check = checkedRow(text, ":");
+  CHECK(check.passed == 400U);
+  CHECK(check.stats.regexes == 1U);
+  // Words with separators between them, as the search makes them.
+  check = checkedRow(text, "D[\\s:]+Tag[\\s:]+timeout");
+  CHECK(check.passed > 0U);
+  CHECK(check.passed < 400U);
   check = checkedRow(text, "2 D Tag");  // the TID, the level and the tag
   CHECK(check.passed == 400U);
   // A space at its start, and digits, but the letter `D` is a word that is not

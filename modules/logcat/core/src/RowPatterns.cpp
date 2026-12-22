@@ -32,14 +32,18 @@ bool isTimeByte(const char i_char) {
          i_char == '-';
 }
 
-// The longest word of a text, that is, of its parts between spaces, that has a
-// byte which is not of a date or a clock: such a word is in a row only in the
-// parts that are not the time. Empty if there is none.
+// What ends a part of a search line: the space between parts, and the ':' after
+// the tag, which is in no part.
+constexpr std::string_view PART_ENDS = " :";
+
+// The longest word of a text, that is, of its pieces between spaces and ':',
+// that has a byte which is not of a date or a clock: such a word is in a row
+// only in the parts that are not the time. Empty if there is none.
 std::string longestSafeWord(const std::string_view i_text) {
   std::string_view best;
   size_t start = 0U;
   while (start <= i_text.size()) {
-    size_t end = i_text.find(' ', start);
+    size_t end = i_text.find_first_of(PART_ENDS, start);
     if (end == std::string_view::npos) {
       end = i_text.size();
     }
@@ -68,8 +72,10 @@ RowPatterns::RowPatterns(const std::span<const TextMatch> i_patterns) {
         entry.plan.literals().size() <= MessagePatterns::MOST_LITERALS) {
       entry.usable = true;
       for (const PlanLiteral& literal : entry.plan.literals()) {
-        const bool spaceFree = !literal.bytes.contains(' ');
-        if (spaceFree && !std::ranges::all_of(literal.bytes, isTimeByte)) {
+        // A ':' may be the one after the tag, which only the whole line has.
+        const bool inOnePart =
+            literal.bytes.find_first_of(PART_ENDS) == std::string::npos;
+        if (inOnePart && !std::ranges::all_of(literal.bytes, isTimeByte)) {
           entry.words.push_back({literal, true});
           continue;
         }

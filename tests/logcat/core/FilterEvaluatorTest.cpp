@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "iv/logcat/core/FilterEvaluator.h"
-#include "iv/logcat/core/ShownRow.h"
+#include "iv/logcat/core/LogLineReconstructor.h"
 
 namespace iv::logcat {
 namespace {
@@ -268,7 +268,7 @@ TEST_CASE("Filters: a layer of one filter is as narrow as its conditions") {
       lineOf("Tag", "disk error", LOG_LEVEL_INFO, "9")));  // pid
 }
 
-TEST_CASE("Filters: a line pattern is found in the row as shown") {
+TEST_CASE("Filters: a line pattern is found in the search line") {
   const std::string_view text = "11-29 09:21:04.103  100  101 I Tag: message";
   const auto line = [text](const LogLevel i_level = LOG_LEVEL_INFO) {
     return lineOf("Tag", "message", i_level, "100", "101", text);
@@ -282,16 +282,19 @@ TEST_CASE("Filters: a line pattern is found in the row as shown") {
     return evaluatorOf({positive(1U, when)});
   };
 
-  // Across fields, joined by one space, and from the start of the row.
-  FilterEvaluator across = evaluatorFor("101 I Tag mess");
+  // Across fields, joined by one space, with ':' after the tag, and from the
+  // start of the row.
+  FilterEvaluator across = evaluatorFor("101 I Tag: mess");
   CHECK(across.isVisible(line()));
   FilterEvaluator start = evaluatorFor("^11-29 09:21:04.103 100 101");
   CHECK(start.isVisible(line()));
   FilterEvaluator end = evaluatorFor("age$");
   CHECK(end.isVisible(line()));
-  // Not the line as written: no ':' and no padding.
-  FilterEvaluator written = evaluatorFor("Tag: mess");
-  CHECK_FALSE(written.isVisible(line()));
+  FilterEvaluator tagEnd = evaluatorFor("Tag:");
+  CHECK(tagEnd.isVisible(line()));
+  // Not the row without the ':', and not the line as written: no padding.
+  FilterEvaluator noColon = evaluatorFor("Tag mess");
+  CHECK_FALSE(noColon.isVisible(line()));
   FilterEvaluator padded = evaluatorFor("  100");
   CHECK_FALSE(padded.isVisible(line()));
   // Built from the fields, not the text.
@@ -352,7 +355,7 @@ class Reference {
  public:
   static std::string shown(const LogLine& i_line) {
     std::string row;
-    ShownRow::build(i_line, row);
+    LogLineReconstructor::build(i_line, row);
     return row;
   }
 

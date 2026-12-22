@@ -1,10 +1,10 @@
 // Rows of text from the columns of a cached block: a prototype, to measure
 // whether SIMD (Highway) helps. Not product code.
 //
-// The rows are what ShownRow::build makes of each line, joined by '\n' in one
-// buffer, with where each starts:
+// The rows are what LogLineReconstructor::build makes of each line, joined by
+// '\n' in one buffer, with where each starts:
 //
-//   <date> <clock> <pid> <tid> <level> <tag> <message>
+//   <date> <clock> <pid> <tid> <level> <tag>: <message>
 //
 // one space between the parts that are not empty. A line that is not logcat is
 // its message.
@@ -30,7 +30,7 @@ struct RowsOut {
 };
 
 // The rows by the code the filters use now: a LogLine for each line, and
-// ShownRow::build.
+// LogLineReconstructor::build.
 void rowsReference(const logcat::ColumnBlock& i_block, RowsOut& o_out);
 // The same without a LogLine: two passes over the columns, one for the sizes
 // and one to write, with memcpy for the texts.
@@ -114,11 +114,12 @@ void buildRows(const logcat::ColumnBlock& i_block, RowsOut& o_out,
       const uint32_t pid = lengths[0][i_block.numbers[0][line]];
       const uint32_t tid = lengths[1][i_block.numbers[1][line]];
       const uint32_t tag = lengths[2][i_block.numbers[2][line]];
-      // date, space, clock, space, level, and the parts that are there
+      // date, space, clock, space, level, the parts that are there, and the
+      // ':' after the tag, after a space when there is no tag
       const size_t message = size;
       size = date.size() + 1U + logcat::CLOCK_TEXT_SIZE + 2U +
-             (pid != 0U ? 1U + pid : 0U) + (tid != 0U ? 1U + tid : 0U) +
-             (tag != 0U ? 1U + tag : 0U) + (message != 0U ? 1U + message : 0U);
+             (pid != 0U ? 1U + pid : 0U) + (tid != 0U ? 1U + tid : 0U) + 1U +
+             tag + 1U + (message != 0U ? 1U + message : 0U);
     }
     total += size + 1U;
   }
@@ -164,11 +165,12 @@ void buildRows(const logcat::ColumnBlock& i_block, RowsOut& o_out,
       *put++ = LEVEL_LETTERS[level];
       const std::string_view tag =
           i_block.dictionaries[2][i_block.numbers[2][line]];
+      *put++ = ' ';
       if (!tag.empty()) {
-        *put++ = ' ';
         i_copy(put, tag.data(), tag.size(), metaEnd);
         put += tag.size();
       }
+      *put++ = ':';
       if (messageSize != 0U) {
         *put++ = ' ';
         i_copy(put, message, messageSize, messagesEnd);
