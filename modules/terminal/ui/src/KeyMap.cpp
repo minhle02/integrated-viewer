@@ -95,9 +95,17 @@ KeyInput KeyMap::frame(const bool i_hasSelection) {
     input.copy = primary && letterC && (held.shift || i_hasSelection);
     input.paste = primary && letterV;
   }
+  // Shift+Insert pastes too, on every system but macOS, which has no Insert.
+  const bool shiftInsert = !io.ConfigMacOSXBehaviors && held.shift &&
+                           !held.ctrl && !held.alt &&
+                           ImGui::IsKeyPressed(ImGuiKey_Insert, true);
+  input.paste = input.paste || shiftInsert;
   taken = input.copy || input.paste;
 
   for (const Pair& pair : KEYS) {
+    if (shiftInsert && pair.imgui == ImGuiKey_Insert) {
+      continue;
+    }
     if (ImGui::IsKeyPressed(pair.imgui, true)) {
       input.keys.push_back({pair.key, held});
     }
