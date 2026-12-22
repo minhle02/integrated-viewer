@@ -4,6 +4,8 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
+#include <string>
 
 #include "iv/ui/Icons.h"
 #include "iv/ui/RailItem.h"
@@ -33,8 +35,9 @@ uint32_t packed(const ui::Look& i_look, const ui::ColorToken i_token) {
 
 }  // namespace
 
-void Rail::draw(const Page i_page, const ui::Look& i_look,
-                const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
+std::optional<size_t> Rail::draw(
+    const Page i_page, const std::span<const RailButton> i_buttons,
+    const ui::Look& i_look, const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
   const float height = ImGui::GetContentRegionAvail().y;
   ImGui::BeginChild("rail", ImVec2(ui::RAIL_WIDTH, height));
   const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -60,7 +63,24 @@ void Rail::draw(const Page i_page, const ui::Look& i_look,
       i_dispatch.send(PagePicked{page});
     }
   }
+  // The buttons of the app, set apart from the pages.
+  std::optional<size_t> pressed;
+  for (size_t index = 0U; index < i_buttons.size(); ++index) {
+    const RailButton& button = i_buttons[index];
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+                         (index == 0U ? ui::SPACING_16 : ui::SPACING_2));
+    const std::string id = "rail-button-" + std::to_string(index);
+    if (ui::RailItem::draw({.id = id.c_str(),
+                            .icon = button.icon,
+                            .label = button.title,
+                            .on = false,
+                            .tooltip = button.title},
+                           i_look)) {
+      pressed = index;
+    }
+  }
   ImGui::EndChild();
+  return pressed;
 }
 
 }  // namespace iv::integrated

@@ -213,6 +213,33 @@ The 30 seconds need no timer. A device that comes or goes wakes the frame loop, 
 
 The threads that start before `main` are those of the three pages, less the device threads that are now shared: about 22. The build sets the number after a count on the running page.
 
+### 2.7 Buttons that a site adds
+
+The rail draws these buttons. The site's script keeps them. The two sides meet at a small object, `window.ivNav`, in `apps/integrated-web/NavButtons.js`. `integrated.html` loads it as a plain script, before `host.js` and before the program. So `host.js` can add buttons while it loads.
+
+```mermaid
+flowchart LR
+    Site["site script<br/>ivNav.addButton"] --> Nav["window.ivNav<br/>(NavButtons.js)"]
+    Nav -- "watch: changed" --> BN["BrowserNav"]
+    BN -- "wake" --> Win["Window::waker"]
+    Win --> Tick["next frame"]
+    Tick -- "buttons()" --> BN
+    Tick --> Shell["ShellView / Rail"]
+    Shell -- "pressed index" --> Tick
+    Tick -- "press(id)" --> BN
+    BN --> Nav
+    Nav --> Click["onClick of the site"]
+```
+
+- `ivNav` keeps the buttons in the order added, each with a number. It has a version number that goes up on each change. The viewer reads it through `list()`, `version()`, `watch()` and `press()`. The site uses `addButton()` only.
+- `BrowserNav` (platform, web only) asks `watch` to call it on each change. It then wakes the window. It reads the list only when the version has changed.
+- `apps::RailButtons::of` turns each site button into an `integrated::RailButton`: the icon as text (Lucide's glyph, or `circle-help` if the name is not Lucide's) and the title.
+- `ShellView::draw` takes the rail buttons and gives back the index of the one that was pressed. It does nothing else with a press, and it sends no message. The page is not an `IntegratedState` part, because a site button has no effect on the state of the window.
+- The web app keeps the number of the pressed button. It runs `BrowserNav::press` after the frame, not during it, because the site's function can do anything.
+- `RailItem` cuts a title that is wider than the item and adds dots.
+
+Rail buttons that do not fit in the height of the window are cut off. A site is to add only a few.
+
 ## 3. Low-level design
 
 This section shows the classes and the modules.
@@ -569,3 +596,6 @@ This section lists what the automatic tests check.
 - The logcat widget starts with no filter list, and writes no `logcat.filters` section.
 - The standalone views draw as before: their pictures in a hidden window do not change.
 - Each app draws its states in a hidden window, as the standalone apps do with `--screenshot`.
+- `ShellView`, driven by mouse events: a press on a rail button gives its index and does not change the page; a title that is too wide still gives one item.
+- `RailButtons`: a Lucide name gives that icon; an unknown or empty name, or a different case, gives the `circle-help` icon.
+- `BrowserNav`, under Node with the real `NavButtons.js`: the list follows the site's calls, in order; a change wakes the page; a press runs that button's function only; a press of a removed button does nothing; a function that throws does not leave the page; a wrong spec throws a `TypeError`; `parse` skips a record that is not whole.

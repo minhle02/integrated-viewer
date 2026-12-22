@@ -26,6 +26,7 @@
 #include "LogcatLink.h"
 #include "PanelOverlay.h"
 #include "PruneTask.h"
+#include "RailButtons.h"
 #include "ScrcpyLink.h"
 #include "TerminalLink.h"
 #include "WebHost.h"
@@ -56,6 +57,7 @@
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/BrowserKvBackend.h"
+#include "iv/platform/BrowserNav.h"
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/BrowserVideo.h"
 #include "iv/platform/BrowserWindow.h"
@@ -226,8 +228,15 @@ class WebApp {
       ui::Theme::apply(m_look.mode);
       m_after = {};
       m_pageAfter = {};
-      ShellView::draw(m_integrated.state(), m_look, m_integrated.dispatcher(),
-                      m_pages);
+      // The buttons that the site added. A frame is drawn after each change.
+      const std::vector<platform::NavButton>& siteButtons = m_nav.buttons();
+      m_railButtons = apps::RailButtons::of(siteButtons);
+      const std::optional<size_t> pressed =
+          ShellView::draw(m_integrated.state(), m_look,
+                          m_integrated.dispatcher(), m_pages, m_railButtons);
+      if (pressed && *pressed < siteButtons.size()) {
+        m_pressedButton = siteButtons[*pressed].id;
+      }
       // The picture is over the canvas: it goes while another page is shown.
       if (m_integrated.state().page == PAGE_INTEGRATED) {
         m_screen.afterFrame();
@@ -242,6 +251,11 @@ class WebApp {
       }
     };
     m_window->frame(draw);  // never false: a page is not closed from within
+    // After the frame, since the site's function may do anything.
+    if (const std::optional<uint32_t> pressed =
+            std::exchange(m_pressedButton, std::nullopt)) {
+      platform::BrowserNav::press(*pressed);
+    }
     m_store.tick(std::chrono::steady_clock::now());
     if (m_store.hasPending()) {
       m_window->redrawWithin(SETTINGS_WAIT_MS);
@@ -273,6 +287,8 @@ class WebApp {
         m_link(m_transport, device::AdbTimes{}),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
+        // The buttons that the site added to the rail with window.ivNav.
+        m_nav(m_window->waker()),
         // Scrcpy. A browser with no decoder gets no sink: a start then fails.
         m_video(platform::BrowserVideo::isOffered()
                     ? std::make_unique<platform::BrowserVideo>()
@@ -434,6 +450,9 @@ class WebApp {
   device::AdbDeviceLink m_link;
   platform::BrowserKvBackend m_backend;
   kvstorage::Store m_store;
+  platform::BrowserNav m_nav;
+  std::vector<integrated::RailButton> m_railButtons;  // of the last frame
+  std::optional<uint32_t> m_pressedButton;            // of the last frame
 
   std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
   scrcpy::MirrorService m_mirror;

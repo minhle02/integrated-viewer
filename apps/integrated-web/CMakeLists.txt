@@ -54,6 +54,7 @@ set_property(TARGET iv_integrated_web APPEND PROPERTY LINK_DEPENDS
 # Beside the logcat viewer, in the same folder of the same component.
 install(FILES
   integrated.html
+  NavButtons.js
   $<TARGET_FILE:iv_integrated_web>
   $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.wasm
   $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.data

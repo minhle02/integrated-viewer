@@ -1,6 +1,9 @@
 #include "iv/ui/RailItem.h"
 
+#include <string>
+
 #include "Draw.h"
+#include "iv/ui/TextCut.h"
 #include "iv/ui/Tooltip.h"
 
 namespace iv::ui {
@@ -51,7 +54,16 @@ bool RailItem::draw(const RailItemSpec& i_spec, const Look& i_look) {
   const uint32_t ink = Draw::color(
       i_look, i_spec.on || press.hovered ? COLOR_TOKEN_TEXT : COLOR_TOKEN_DIM);
   centered(press.area, ICON_TOP, i_spec.icon, i_look.fonts.text, ink);
-  centered(press.area, LABEL_TOP, i_spec.label, i_look.fonts.header, ink);
+  // A name that is wider than the item ends with dots.
+  const CutText cut =
+      TextCut::fit(i_look.fonts.header, i_spec.label, ITEM_WIDTH);
+  if (cut.cut) {
+    centered(press.area, LABEL_TOP,
+             std::string(i_spec.label.substr(0U, cut.length)) + TextCut::DOTS,
+             i_look.fonts.header, ink);
+  } else {
+    centered(press.area, LABEL_TOP, i_spec.label, i_look.fonts.header, ink);
+  }
   return press.clicked;
 }
 

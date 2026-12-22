@@ -2,7 +2,10 @@
 
 #include <imgui.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 
 #include "iv/integrated/ui/ChangeDeviceDialog.h"
 #include "iv/integrated/ui/DeviceBar.h"
@@ -71,12 +74,14 @@ ui::ThemeMode ShellView::modeOf(const ThemeChoice i_choice,
   return i_systemPrefersDark ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
 }
 
-void ShellView::draw(const IntegratedState& i_state, const ui::Look& i_look,
-                     const mvu::Dispatch<IntegratedMsg>& i_dispatch,
-                     const Pages& i_pages) {
+std::optional<size_t> ShellView::draw(
+    const IntegratedState& i_state, const ui::Look& i_look,
+    const mvu::Dispatch<IntegratedMsg>& i_dispatch, const Pages& i_pages,
+    const std::span<const RailButton> i_buttons) {
   pageKeys(i_state, i_dispatch);
   beginFullWindow();
-  Rail::draw(i_state.page, i_look, i_dispatch);
+  const std::optional<size_t> pressed =
+      Rail::draw(i_state.page, i_buttons, i_look, i_dispatch);
   ImGui::SameLine(0.0F, 0.0F);
   ImGui::BeginChild("shell", ImVec2(0.0F, 0.0F), ImGuiChildFlags_None,
                     PAGE_FLAGS);
@@ -96,6 +101,7 @@ void ShellView::draw(const IntegratedState& i_state, const ui::Look& i_look,
   endFullWindow();
 
   ChangeDeviceDialog::draw(i_state, i_look, i_dispatch);
+  return pressed;
 }
 
 }  // namespace iv::integrated

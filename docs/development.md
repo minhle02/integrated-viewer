@@ -713,6 +713,22 @@ These checks are for the rail, the Logcat page and **New window**. Do them on th
 | 10 | Web page: show the Logcat page while the mirror runs | The picture of the mirror does not show over the Logcat page. It comes back on the Integrated page | |
 | 11 | Web page: stream, then press **Save** on the Logcat page | The browser downloads the log. The status line says it was saved | |
 
+#### Buttons that a site adds (web)
+
+These checks are for the integrated web page. Open the browser console on the page.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Run `ivNav.addButton({icon: 'house', title: 'Home'}, () => console.log('home'))` | A button with a house icon and **Home** shows under the **Logcat** item, a little apart from it. It is not marked | |
+| 2 | Click it | The console says `home`. The page does not change. Hover shows a tooltip, **Home** | |
+| 3 | Run `const off = ivNav.addButton({icon: 'volume-2', title: 'Sound'}, () => {})`, then `off()` | The second button shows, and then goes. The first stays | |
+| 4 | Add a button with the icon `no-such-icon` | The button shows a question mark. Nothing else changes | |
+| 5 | Add a button with a long title, such as `A very long title` | The title ends with dots. The tooltip has all of it | |
+| 6 | Add a button whose function throws, and click it | The console shows the error. The page goes on, and other buttons still work | |
+| 7 | Run `ivNav.addButton({icon: 'house'}, () => {})` | It throws a `TypeError`. No button shows | |
+| 8 | In `host.js`, add a button, then load the page | The button shows as soon as the viewer starts | |
+| 9 | Click a button while the Logcat page is shown | The function runs. The Logcat page stays | |
+
 ### VSCode
 
 This section lists the checks for the VSCode extension. `npm test` in `apps/vscode` covers the relay of the tab, the app in WebAssembly, and the engine. It does not cover the drawing of the page, or the VSCode API. Try the package as a user receives it:

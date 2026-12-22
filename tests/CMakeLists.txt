@@ -106,6 +106,7 @@ if(EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/web/BrowserFileSystemTest.cpp
     platform/web/BrowserKvBackendTest.cpp
+    platform/web/BrowserNavTest.cpp
     platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserTransportTest.cpp
     platform/web/BrowserVideoTest.cpp
@@ -117,6 +118,12 @@ if(EMSCRIPTEN)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
   iv_add_test_js_library(iv_platform_tests FakeRemote.js)
   iv_add_test_js_library(iv_platform_tests FakeVideo.js)
+  # The page's own script for the rail's buttons, as the page has it.
+  set(nav_buttons "${PROJECT_SOURCE_DIR}/apps/integrated-web/NavButtons.js")
+  target_link_options(iv_platform_tests PRIVATE
+    "SHELL:--pre-js \"${nav_buttons}\"")
+  set_property(TARGET iv_platform_tests APPEND PROPERTY
+    LINK_DEPENDS "${nav_buttons}")
 endif()
 
 iv_add_test(iv_logcat_core_tests
@@ -428,6 +435,7 @@ if(IV_BUILD_UI)
       integrated/common/AutoStartTest.cpp
       integrated/common/ForkStartTest.cpp
       integrated/common/HandOverTest.cpp
+      integrated/common/RailButtonsTest.cpp
       integrated/common/WidgetLinksTest.cpp
     DEPS iv_apps_integrated)
   # The fakes of the engine's tests: a store of strings, and a pool.

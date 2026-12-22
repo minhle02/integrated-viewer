@@ -6,9 +6,11 @@
 #include <imgui_internal.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -17,6 +19,7 @@
 #include "iv/integrated/ui/ShellView.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/ui/Fonts.h"
+#include "iv/ui/Icons.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::integrated {
@@ -93,7 +96,7 @@ class Viewer {
         IntegratedView::draw(m_look, memory, widgets);
       };
       pages.logcat = [this] { logcatPage = ImGui::GetContentRegionAvail(); };
-      ShellView::draw(
+      const std::optional<size_t> pressed = ShellView::draw(
           state, m_look,
           mvu::Dispatch<IntegratedMsg>([this](IntegratedMsg i_msg) {
             sent.push_back(i_msg);
@@ -105,7 +108,10 @@ class Viewer {
               state.theme = picked->theme;
             }
           }),
-          pages);
+          pages, buttons);
+      if (pressed) {
+        pressedButtons.push_back(*pressed);
+      }
       ImGui::EndFrame();
     }
   }
@@ -143,6 +149,8 @@ class Viewer {
 
   IntegratedState state;
   IntegratedViewMemory memory;
+  std::vector<RailButton> buttons;     // under the pages of the rail
+  std::vector<size_t> pressedButtons;  // the index of each press that came
   std::vector<IntegratedMsg> sent;
   ImVec2 scrcpy;
   ImVec2 terminal;
@@ -377,6 +385,41 @@ TEST_CASE("ShellView: Ctrl+2 and Ctrl+1 pick the pages") {
   CHECK(viewer.state.page == PAGE_LOGCAT);
   chord(ImGuiKey_1);
   CHECK(viewer.state.page == PAGE_INTEGRATED);
+}
+
+TEST_CASE("ShellView: the buttons of the app are under the pages") {
+  Viewer viewer;
+  viewer.buttons = {{ui::ICON_PLUS, "First"}, {ui::ICON_SEARCH, "Second"}};
+  viewer.frames(3U);
+  // The pages end at 4 + 48 + 2 + 48; the first button is 16 below, and the
+  // second 2 below the first.
+  const float first = 4.0F + 48.0F + 2.0F + 48.0F + 16.0F;
+  const float second = first + 48.0F + 2.0F;
+  viewer.click(RAIL / 2.0F, second + 24.0F);
+  REQUIRE(viewer.pressedButtons.size() == 1U);
+  CHECK(viewer.pressedButtons[0] == 1U);
+  viewer.click(RAIL / 2.0F, first + 24.0F);
+  REQUIRE(viewer.pressedButtons.size() == 2U);
+  CHECK(viewer.pressedButtons[1] == 0U);
+}
+
+TEST_CASE("ShellView: a button of the app does not change the page") {
+  Viewer viewer;
+  viewer.buttons = {{ui::ICON_PLUS, "First"}};
+  viewer.frames(3U);
+  viewer.click(RAIL / 2.0F, 4.0F + 48.0F + 2.0F + 48.0F + 16.0F + 24.0F);
+  REQUIRE(viewer.pressedButtons.size() == 1U);
+  CHECK_FALSE(viewer.has<PagePicked>());
+  CHECK(viewer.state.page == PAGE_INTEGRATED);
+}
+
+TEST_CASE("ShellView: a title that is too wide for the rail is cut") {
+  Viewer viewer;
+  viewer.buttons = {{ui::ICON_PLUS, "A very long title indeed for a button"}};
+  viewer.frames(3U);
+  // It is still one item, 60 wide, and a press at its edge is a press.
+  viewer.click(RAIL / 2.0F, 4.0F + 48.0F + 2.0F + 48.0F + 16.0F + 24.0F);
+  CHECK(viewer.pressedButtons.size() == 1U);
 }
 
 TEST_CASE("ShellView: the keys do not pick a page while the dialog is open") {

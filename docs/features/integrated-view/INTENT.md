@@ -79,6 +79,16 @@ The scrcpy widget and the terminal widget start by themselves in two cases. The 
 - A fork window does not start anything by itself. The Logcat page is its purpose.
 - The widget shows no count-down. While it waits it looks as it does when idle.
 
+### 1.7 Buttons that a site adds (web)
+
+- A site can add buttons to the rail of the web page. A button has the name of a Lucide icon, such as `house`, and a title. The title shows under the icon and in the tooltip. A title that is too wide for the rail ends with dots.
+- A button shows under the two pages, a little apart from them. It is never marked as the page shown. A press runs the function that the site gave. The page does not change.
+- The site adds a button with `ivNav.addButton({icon, title}, onClick)`. The call gives a function that takes the button away.
+- The site can call it before the viewer starts, for example in `host.js`. The viewer shows the buttons when it starts. It also shows a button that the site adds later.
+- An icon name that Lucide does not have shows a question mark. An `onClick` that throws, or whose promise fails, is logged in the console. The viewer goes on.
+- The buttons do not stay after a reload: the site adds them again.
+- The desktop app has no such buttons.
+
 ## 2. Where it works
 
 This section lists each target.
