@@ -91,6 +91,7 @@ void toolbar(const MirrorState& i_state, const bool i_hasOverlay,
   MirrorParts::displayChooser(i_state, i_look, i_dispatch);
   ImGui::SameLine(0.0F, ui::SPACING_8);
   MirrorParts::actionButton(i_state, i_look, i_dispatch);
+  MirrorParts::swipeButton(i_state, i_look, i_dispatch);
   MirrorParts::rightButtons(i_state, i_hasOverlay, i_look, i_dispatch);
   ui::Toolbar::end();
 }

@@ -35,6 +35,7 @@ void ScrcpyWidgetView::draw(const MirrorState& i_state, const ui::Look& i_look,
   MirrorParts::displayChooser(i_state, i_look, i_dispatch);
   ImGui::SameLine(0.0F, ui::SPACING_8);
   MirrorParts::actionButton(i_state, i_look, i_dispatch);
+  MirrorParts::swipeButton(i_state, i_look, i_dispatch);
   MirrorParts::rightButtons(i_state, m_overlay != nullptr, i_look, i_dispatch);
   ui::Toolbar::end();
 

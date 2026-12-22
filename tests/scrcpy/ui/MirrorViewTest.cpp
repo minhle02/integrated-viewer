@@ -383,6 +383,40 @@ TEST_CASE("MirrorView: the panel button sends PanelToggled") {
   CHECK(nav->button == NAV_BUTTON_BACK);
 }
 
+// The swipe button goes in the middle of the toolbar, but at this width what
+// is before it ends past the middle: Stop ends at 424 + 72. So the button is
+// 12 after it.
+constexpr float SWIPE_X = 424.0F + 72.0F + 12.0F + 15.0F;
+
+TEST_CASE("MirrorView: the swipe button sends SwipeToggled while mirroring") {
+  Viewer viewer;
+  viewer.state() = running();
+  viewer.frames(2U);
+  viewer.click(SWIPE_X, 20.0F);
+  CHECK(viewer.first<SwipeToggled>() != nullptr);
+}
+
+TEST_CASE("MirrorView: the swipe button does nothing before a mirror") {
+  Viewer idle;
+  idle.state().devices = {{"R1", ports::DEVICE_STATUS_READY}};
+  idle.frames(2U);
+  idle.click(SWIPE_X, 20.0F);
+  CHECK(idle.first<SwipeToggled>() == nullptr);
+}
+
+TEST_CASE(
+    "MirrorView: the mouse is a hand over the picture while a swipe is asked "
+    "for") {
+  Viewer viewer;
+  viewer.state() = running();
+  ImGui::GetIO().AddMousePosEvent(WIDTH / 2.0F, AREA_TOP + AREA_HEIGHT / 2.0F);
+  viewer.frames(2U);
+  CHECK(ImGui::GetMouseCursor() != ImGuiMouseCursor_Hand);
+  viewer.state().swipeArmed = true;
+  viewer.frames(1U);
+  CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
+}
+
 TEST_CASE("MirrorView: the overlay is drawn over the area only while open") {
   Viewer viewer(true);
   viewer.state() = running();

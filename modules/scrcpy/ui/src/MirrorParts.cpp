@@ -166,6 +166,10 @@ void input(const MirrorState& i_state, const Rect& i_area,
   const VideoSize size = MirrorUpdate::videoSize(i_state);
   const ImVec2 mouse = ImGui::GetMousePos();
   const ScreenPoint at{mouse.x, mouse.y};
+  if (MirrorUpdate::swipeOn(i_state) &&
+      (ImGui::IsItemHovered() || ImGui::IsItemActive())) {
+    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+  }
   if (ImGui::IsItemActivated()) {
     // A press starts a touch on the picture only, not on a bar.
     if (const auto point = Letterbox::toVideo(at, i_area, size)) {
@@ -293,6 +297,24 @@ void MirrorParts::actionButton(const MirrorState& i_state,
                                .width = ACTION_WIDTH},
                               i_look)) {
     i_dispatch.send(StartPressed{});
+  }
+}
+
+void MirrorParts::swipeButton(const MirrorState& i_state,
+                              const ui::Look& i_look,
+                              const mvu::Dispatch<MirrorMsg>& i_dispatch) {
+  ImGui::SameLine();
+  const float middle = (ImGui::GetWindowWidth() - ICON_BUTTON_WIDTH) / 2.0F;
+  ImGui::SetCursorPosX(
+      std::max(ImGui::GetCursorPosX() + ui::SPACING_12, middle));
+  if (ui::ToggleButton::draw(
+          {.id = "swipe",
+           .label = ICON_HAND,
+           .on = MirrorUpdate::swipeOn(i_state),
+           .tooltip = "Three-finger swipe: the next drag on the screen",
+           .disabled = !isRunning(i_state)},
+          i_look)) {
+    i_dispatch.send(SwipeToggled{});
   }
 }
 

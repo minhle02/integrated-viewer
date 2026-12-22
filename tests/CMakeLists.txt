@@ -146,6 +146,7 @@ iv_add_test(iv_scrcpy_core_tests
   SOURCES
     scrcpy/core/ControlCodecTest.cpp
     scrcpy/core/DisplayListTest.cpp
+    scrcpy/core/FingerLineTest.cpp
     scrcpy/core/LetterboxTest.cpp
     scrcpy/core/PacketReaderTest.cpp
     scrcpy/core/SpsReaderTest.cpp

@@ -23,11 +23,15 @@ enum KeyAction : uint8_t {
 
 // The pointer id of the generic finger, which the mouse uses (-2 as signed).
 constexpr uint64_t POINTER_ID_GENERIC_FINGER = ~uint64_t{1};
+// The pointer id of the first finger of a swipe of three fingers. The others
+// are the next two ids.
+constexpr uint64_t POINTER_ID_SWIPE = 100U;
 
 // A finger on the screen. The point is in pixels of a video of the given size,
 // which the server needs to place it. Never a mouse button, with the pressure
 // of a press (1, and 0 for UP) and no buttons. The pointer id tells the
-// fingers apart: the mouse uses the generic finger, a plugin uses 0 and up.
+// fingers apart: the mouse uses the generic finger, a plugin uses 0 to 9, and
+// a swipe of three fingers 100 to 102.
 struct Touch {
   TouchAction action = TOUCH_ACTION_DOWN;
   uint32_t x = 0U;

@@ -1,11 +1,13 @@
 #include "iv/scrcpy/app/MirrorUpdate.h"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "iv/mvu/Overloaded.h"
+#include "iv/scrcpy/core/FingerLine.h"
 #include "iv/scrcpy/core/Letterbox.h"
 
 namespace iv::scrcpy {
@@ -48,15 +50,43 @@ bool isReady(const MirrorState& i_state, const std::string& i_serial) {
       });
 }
 
-// The end of a touch that is down, at the point where it was.
+using Fingers = std::array<VideoPoint, FingerLine::FINGERS>;
+
+// Where the fingers of a swipe whose fingers are down are, with the mouse at
+// i_at.
+Fingers fingersOf(const SwipeTouch& i_swipe, const VideoPoint& i_at,
+                  const VideoSize& i_size) {
+  return FingerLine::fingers(i_at, i_swipe.step.value_or(VideoStep{}),
+                             i_swipe.shift, i_size);
+}
+
+// A touch of each finger of a swipe, in a video of i_size.
+void sendFingers(const Fingers& i_fingers, const TouchAction i_action,
+                 const VideoSize& i_size, std::vector<MirrorCmd>& o_out) {
+  for (size_t index = 0U; index < i_fingers.size(); ++index) {
+    o_out.emplace_back(SendControl{
+        Touch{i_action, i_fingers[index].x, i_fingers[index].y, i_size.width,
+              i_size.height, POINTER_ID_SWIPE + index}});
+  }
+}
+
+// The end of a touch that is down, at the point where it was, and of a swipe
+// that was asked for.
 std::vector<MirrorCmd> endTouch(MirrorState& o_state) {
   std::vector<MirrorCmd> out;
+  const VideoSize size = MirrorUpdate::videoSize(o_state);
   if (o_state.pressed) {
-    out.emplace_back(SendControl{Touch{TOUCH_ACTION_UP, o_state.pressed->x,
-                                       o_state.pressed->y, o_state.videoWidth,
-                                       o_state.videoHeight}});
+    out.emplace_back(
+        SendControl{Touch{TOUCH_ACTION_UP, o_state.pressed->x,
+                          o_state.pressed->y, size.width, size.height}});
     o_state.pressed.reset();
   }
+  if (o_state.swipe && o_state.swipe->step) {
+    sendFingers(fingersOf(*o_state.swipe, o_state.swipe->at, size),
+                TOUCH_ACTION_UP, size, out);
+  }
+  o_state.swipe.reset();
+  o_state.swipeArmed = false;
   return out;
 }
 
@@ -145,11 +175,60 @@ Step devicesChanged(MirrorState i_state, const DevicesChanged& i_changed) {
   return {std::move(i_state), std::move(out)};
 }
 
+Step swipeToggled(MirrorState i_state) {
+  // A swipe that is held goes on: the mouse cannot press the button then.
+  if (!isRunning(i_state) || i_state.swipe) {
+    return {std::move(i_state), {}};
+  }
+  i_state.swipeArmed = !i_state.swipeArmed;
+  return {std::move(i_state), {}};
+}
+
+// The mouse during a swipe of three fingers. The fingers go down only when the
+// drag tells its direction, on a line across it. A release before that is a
+// tap of three fingers in a row.
+Step swipePointer(MirrorState i_state, const Pointer& i_pointer) {
+  if (i_pointer.action == TOUCH_ACTION_DOWN) {
+    return {std::move(i_state), {}};  // it is down already
+  }
+  SwipeTouch& swipe = *i_state.swipe;
+  const VideoSize size = MirrorUpdate::videoSize(i_state);
+  const VideoPoint at{i_pointer.x, i_pointer.y};
+  std::vector<MirrorCmd> out;
+  if (!swipe.step) {
+    const bool known = FingerLine::knowsDirection(swipe.from, at, size);
+    if (!known && i_pointer.action == TOUCH_ACTION_MOVE) {
+      swipe.at = at;
+      return {std::move(i_state), {}};
+    }
+    swipe.step = FingerLine::across(swipe.from, known ? at : swipe.from);
+    swipe.shift = FingerLine::fit(swipe.from, *swipe.step, size);
+    sendFingers(fingersOf(swipe, swipe.from, size), TOUCH_ACTION_DOWN, size,
+                out);
+  }
+  swipe.at = at;
+  sendFingers(fingersOf(swipe, at, size), i_pointer.action, size, out);
+  if (i_pointer.action == TOUCH_ACTION_UP) {
+    i_state.swipe.reset();
+  }
+  return {std::move(i_state), std::move(out)};
+}
+
 Step pointer(MirrorState i_state, const Pointer& i_pointer) {
   if (!isRunning(i_state)) {
     return {std::move(i_state), {}};
   }
+  if (i_state.swipe) {
+    return swipePointer(std::move(i_state), i_pointer);
+  }
   const bool down = i_pointer.action == TOUCH_ACTION_DOWN;
+  if (down && !i_state.pressed && i_state.swipeArmed) {
+    // The swipe asked for: it waits for the drag to tell its direction.
+    const VideoPoint at{i_pointer.x, i_pointer.y};
+    i_state.swipeArmed = false;
+    i_state.swipe = SwipeTouch{.from = at, .at = at, .step = {}, .shift = {}};
+    return {std::move(i_state), {}};
+  }
   // One finger: a second press while one is down, and the end or a move of a
   // touch that is not down, mean nothing.
   if ((down && i_state.pressed) || (!down && !i_state.pressed)) {
@@ -276,18 +355,31 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
     // The server ignores a touch with the old size, its end too: so the end is
     // sent now, with the new size, at the point scaled to it.
     const VideoSize now{sized->width, sized->height};
+    const VideoSize old = MirrorUpdate::videoSize(i_state);
     if (i_state.pressed) {
-      const VideoPoint at = Letterbox::scale(
-          *i_state.pressed, MirrorUpdate::videoSize(i_state), now);
+      const VideoPoint at = Letterbox::scale(*i_state.pressed, old, now);
       out.emplace_back(SendControl{
           Touch{TOUCH_ACTION_UP, at.x, at.y, now.width, now.height}});
       i_state.pressed.reset();
     }
+    if (i_state.swipe && i_state.swipe->step) {
+      Fingers fingers = fingersOf(*i_state.swipe, i_state.swipe->at, old);
+      for (VideoPoint& finger : fingers) {
+        finger = Letterbox::scale(finger, old, now);
+      }
+      sendFingers(fingers, TOUCH_ACTION_UP, now, out);
+    }
+    // A swipe asked for across a rotation would go in a way the user did not
+    // see.
+    i_state.swipe.reset();
+    i_state.swipeArmed = false;
     i_state.videoWidth = now.width;
     i_state.videoHeight = now.height;
   } else if (const auto* const stopped = std::get_if<Stopped>(&i_event)) {
     // The server is gone, so nothing is sent for a touch that is down.
     i_state.pressed.reset();
+    i_state.swipe.reset();
+    i_state.swipeArmed = false;
     i_state.phase = MirrorStopped{stopped->error};
   }
   return {std::move(i_state), std::move(out)};
@@ -317,6 +409,9 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
           [&i_state](const KeyboardToggled&) {
             i_state.keyboardOn = !i_state.keyboardOn;
             return Step{std::move(i_state), {}};
+          },
+          [&i_state](const SwipeToggled&) {
+            return swipeToggled(std::move(i_state));
           },
           [&i_state](const Pointer& i_pointer) {
             return pointer(std::move(i_state), i_pointer);
@@ -390,6 +485,10 @@ bool MirrorUpdate::isActive(const State& i_state) {
 bool MirrorUpdate::canStart(const State& i_state) {
   return !isActive(i_state) && i_state.chosen &&
          isReady(i_state, *i_state.chosen);
+}
+
+bool MirrorUpdate::swipeOn(const State& i_state) {
+  return i_state.swipeArmed || i_state.swipe.has_value();
 }
 
 bool MirrorUpdate::sendsKeys(const State& i_state) {

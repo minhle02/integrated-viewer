@@ -4,6 +4,7 @@ iv_add_module(iv_scrcpy_core
     src/ConfigJoiner.cpp
     src/ControlCodec.cpp
     src/DisplayList.cpp
+    src/FingerLine.cpp
     src/Letterbox.cpp
     src/PacketReader.cpp
     src/ServerArgs.cpp

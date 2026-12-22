@@ -28,6 +28,11 @@ class MirrorParts {
   static void actionButton(const MirrorState& i_state, const ui::Look& i_look,
                            const mvu::Dispatch<MirrorMsg>& i_dispatch);
 
+  // The button of the swipe of three fingers, in the middle of the toolbar, or
+  // after what is before it if there is no room.
+  static void swipeButton(const MirrorState& i_state, const ui::Look& i_look,
+                          const mvu::Dispatch<MirrorMsg>& i_dispatch);
+
   // The buttons at the right end of the toolbar: Back, Home, Recent apps, the
   // keyboard, and the plugins if i_hasOverlay.
   static void rightButtons(const MirrorState& i_state, bool i_hasOverlay,

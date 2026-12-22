@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string>
@@ -331,6 +332,178 @@ TEST_CASE("MirrorUpdate: a mirror that ends during a drag sends nothing") {
                                 base::Error{base::ERROR_CODE_IO, "gone"}}});
   CHECK(step.out.empty());
   CHECK_FALSE(step.state.pressed);
+}
+
+TEST_CASE("MirrorUpdate: the swipe button works only while a mirror runs") {
+  const Step idle = MirrorUpdate::apply(chosenState(), SwipeToggled{});
+  CHECK_FALSE(idle.state.swipeArmed);
+  const Step on = MirrorUpdate::apply(runningState(), SwipeToggled{});
+  CHECK(on.state.swipeArmed);
+  CHECK(MirrorUpdate::swipeOn(on.state));
+  CHECK(on.out.empty());
+  // Pressed again before a drag: no swipe.
+  const Step off = MirrorUpdate::apply(on.state, SwipeToggled{});
+  CHECK_FALSE(off.state.swipeArmed);
+  CHECK_FALSE(MirrorUpdate::swipeOn(off.state));
+}
+
+TEST_CASE("MirrorUpdate: a swipe waits for the drag to tell its direction") {
+  const MirrorState armed =
+      MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  const Step down = pointer(armed, TOUCH_ACTION_DOWN, 400U, 800U);
+  CHECK(down.out.empty());
+  CHECK_FALSE(down.state.swipeArmed);
+  CHECK(down.state.swipe);
+  CHECK_FALSE(down.state.pressed);
+  CHECK(MirrorUpdate::swipeOn(down.state));
+  // 15 pixels: less than 1 in 100 of 1600.
+  const Step near = pointer(down.state, TOUCH_ACTION_MOVE, 400U, 815U);
+  CHECK(near.out.empty());
+  // A second press means nothing, and the button cannot end it.
+  CHECK(pointer(near.state, TOUCH_ACTION_DOWN, 1U, 1U).out.empty());
+  CHECK(MirrorUpdate::apply(near.state, SwipeToggled{}).state.swipe);
+}
+
+TEST_CASE("MirrorUpdate: a swipe down puts three fingers in a row") {
+  MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
+  const Step moved = pointer(state, TOUCH_ACTION_MOVE, 400U, 820U);
+  // Three DOWN at the press, then three MOVE at the mouse.
+  REQUIRE(moved.out.size() == 6U);
+  const std::array<uint32_t, 3> xs = {300U, 400U, 500U};
+  for (size_t index = 0U; index < 3U; ++index) {
+    const Touch* const down = touchOf(moved.out[index]);
+    REQUIRE(down != nullptr);
+    CHECK(down->action == TOUCH_ACTION_DOWN);
+    CHECK(down->pointerId == POINTER_ID_SWIPE + index);
+    CHECK(down->x == xs[index]);
+    CHECK(down->y == 800U);
+    CHECK(down->videoWidth == 800U);
+    CHECK(down->videoHeight == 1600U);
+    const Touch* const move = touchOf(moved.out[3U + index]);
+    REQUIRE(move != nullptr);
+    CHECK(move->action == TOUCH_ACTION_MOVE);
+    CHECK(move->pointerId == POINTER_ID_SWIPE + index);
+    CHECK(move->x == xs[index]);
+    CHECK(move->y == 820U);
+  }
+  // The line stays a row, also if the drag turns.
+  const Step turned = pointer(moved.state, TOUCH_ACTION_MOVE, 450U, 830U);
+  REQUIRE(turned.out.size() == 3U);
+  CHECK(touchOf(turned.out[0])->x == 350U);
+  CHECK(touchOf(turned.out[2])->x == 550U);
+  CHECK(touchOf(turned.out[2])->y == 830U);
+  const Step up = pointer(turned.state, TOUCH_ACTION_UP, 450U, 900U);
+  REQUIRE(up.out.size() == 3U);
+  for (size_t index = 0U; index < 3U; ++index) {
+    CHECK(touchOf(up.out[index])->action == TOUCH_ACTION_UP);
+    CHECK(touchOf(up.out[index])->pointerId == POINTER_ID_SWIPE + index);
+    CHECK(touchOf(up.out[index])->y == 900U);
+  }
+  CHECK_FALSE(up.state.swipe);
+  CHECK_FALSE(MirrorUpdate::swipeOn(up.state));
+  // One swipe only: the next press is one finger again.
+  const Step next = pointer(up.state, TOUCH_ACTION_DOWN, 10U, 10U);
+  REQUIRE(next.out.size() == 1U);
+  CHECK(touchOf(next.out[0])->pointerId == POINTER_ID_GENERIC_FINGER);
+}
+
+TEST_CASE("MirrorUpdate: a swipe to a side puts three fingers in a column") {
+  MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
+  const Step moved = pointer(state, TOUCH_ACTION_MOVE, 380U, 800U);
+  REQUIRE(moved.out.size() == 6U);
+  const std::array<uint32_t, 3> ys = {700U, 800U, 900U};
+  for (size_t index = 0U; index < 3U; ++index) {
+    CHECK(touchOf(moved.out[index])->x == 400U);
+    CHECK(touchOf(moved.out[index])->y == ys[index]);
+    CHECK(touchOf(moved.out[3U + index])->x == 380U);
+  }
+}
+
+TEST_CASE("MirrorUpdate: a swipe at an edge keeps each finger on the picture") {
+  MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  state = pointer(std::move(state), TOUCH_ACTION_DOWN, 30U, 0U).state;
+  const Step moved = pointer(state, TOUCH_ACTION_MOVE, 30U, 40U);
+  REQUIRE(moved.out.size() == 6U);
+  CHECK(touchOf(moved.out[0])->x == 0U);
+  CHECK(touchOf(moved.out[1])->x == 100U);
+  CHECK(touchOf(moved.out[2])->x == 200U);
+}
+
+TEST_CASE("MirrorUpdate: a release with no drag is a tap of three fingers") {
+  MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
+  const Step up = pointer(state, TOUCH_ACTION_UP, 402U, 801U);
+  REQUIRE(up.out.size() == 6U);
+  CHECK(touchOf(up.out[0])->action == TOUCH_ACTION_DOWN);
+  CHECK(touchOf(up.out[0])->x == 300U);
+  CHECK(touchOf(up.out[2])->x == 500U);
+  CHECK(touchOf(up.out[3])->action == TOUCH_ACTION_UP);
+  CHECK(touchOf(up.out[3])->x == 302U);
+  CHECK(touchOf(up.out[3])->y == 801U);
+  CHECK_FALSE(up.state.swipe);
+}
+
+TEST_CASE("MirrorUpdate: Stop during a swipe lifts the three fingers") {
+  MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
+  state = pointer(std::move(state), TOUCH_ACTION_MOVE, 400U, 850U).state;
+  const Step step = MirrorUpdate::apply(state, StopPressed{});
+  REQUIRE(step.out.size() == 4U);
+  for (size_t index = 0U; index < 3U; ++index) {
+    CHECK(touchOf(step.out[index])->action == TOUCH_ACTION_UP);
+    CHECK(touchOf(step.out[index])->y == 850U);
+  }
+  CHECK(std::holds_alternative<StopMirror>(step.out.back()));
+  CHECK_FALSE(step.state.swipe);
+}
+
+TEST_CASE("MirrorUpdate: Stop before the drag of a swipe sends no finger") {
+  MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  const Step armed = MirrorUpdate::apply(state, StopPressed{});
+  REQUIRE(armed.out.size() == 1U);
+  CHECK_FALSE(armed.state.swipeArmed);
+  state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
+  const Step held = MirrorUpdate::apply(state, StopPressed{});
+  REQUIRE(held.out.size() == 1U);
+  CHECK(std::holds_alternative<StopMirror>(held.out.front()));
+  CHECK_FALSE(held.state.swipe);
+}
+
+TEST_CASE("MirrorUpdate: a new video size lifts the fingers of a swipe") {
+  // The fingers (300|400|500, 850) of 800x1600 are (450|600|750, 425) of
+  // 1200x800.
+  MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
+  state = pointer(std::move(state), TOUCH_ACTION_MOVE, 400U, 850U).state;
+  const Step step = MirrorUpdate::apply(
+      state, FromMirror{VideoSized{state.ticket, 1200U, 800U}});
+  REQUIRE(step.out.size() == 3U);
+  const std::array<uint32_t, 3> xs = {450U, 600U, 750U};
+  for (size_t index = 0U; index < 3U; ++index) {
+    const Touch* const touch = touchOf(step.out[index]);
+    REQUIRE(touch != nullptr);
+    CHECK(touch->action == TOUCH_ACTION_UP);
+    CHECK(touch->x == xs[index]);
+    CHECK(touch->y == 425U);
+    CHECK(touch->videoWidth == 1200U);
+  }
+  CHECK_FALSE(step.state.swipe);
+}
+
+TEST_CASE("MirrorUpdate: a rotation or the end of the mirror ends the swipe") {
+  const MirrorState armed =
+      MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
+  const Step rotated = MirrorUpdate::apply(
+      armed, FromMirror{VideoSized{armed.ticket, 1600U, 800U}});
+  CHECK(rotated.out.empty());
+  CHECK_FALSE(rotated.state.swipeArmed);
+  const Step ended = MirrorUpdate::apply(
+      armed, FromMirror{Stopped{armed.ticket,
+                                base::Error{base::ERROR_CODE_IO, "gone"}}});
+  CHECK(ended.out.empty());
+  CHECK_FALSE(ended.state.swipeArmed);
 }
 
 TEST_CASE("MirrorUpdate: the wheel goes with the video size") {

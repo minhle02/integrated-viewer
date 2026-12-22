@@ -29,6 +29,10 @@ class MirrorUpdate {
   // user has not turned keyboard input off.
   static bool sendsKeys(const State& i_state);
 
+  // Whether the button of the swipe of three fingers shows on: the next press
+  // is one, or one is held.
+  static bool swipeOn(const State& i_state);
+
   static VideoSize videoSize(const State& i_state);
 };
 

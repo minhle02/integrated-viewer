@@ -30,6 +30,9 @@ struct StopPressed {};
 // Try again to reach the devices.
 struct RetryPressed {};
 struct KeyboardToggled {};
+// The button of the swipe of three fingers: the next drag on the picture is
+// one, or, if it was asked for, it is not.
+struct SwipeToggled {};
 // The mouse, as a finger, in pixels of the video. DOWN only on the picture;
 // MOVE and UP are kept on the picture.
 struct Pointer {
@@ -92,8 +95,9 @@ struct FromMirror {
 
 using MirrorMsg =
     std::variant<DeviceChosen, DisplayChosen, StartPressed, StopPressed,
-                 RetryPressed, KeyboardToggled, Pointer, Wheel, Key, TextTyped,
-                 NavPressed, PanelToggled, PluginKey, PluginTouch, PluginText,
-                 PluginShell, PluginExec, DevicesChanged, FromMirror>;
+                 RetryPressed, KeyboardToggled, SwipeToggled, Pointer, Wheel,
+                 Key, TextTyped, NavPressed, PanelToggled, PluginKey,
+                 PluginTouch, PluginText, PluginShell, PluginExec,
+                 DevicesChanged, FromMirror>;
 
 }  // namespace iv::scrcpy
