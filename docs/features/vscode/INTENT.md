@@ -52,7 +52,9 @@ This part describes the parts of a tab.
 - A right-click on a row shows these menu items:
   - **Copy N lines**, or **Copy first 10,000 lines**
   - **Bookmark line**, **Already bookmarked**, or **Bookmarks full**
+  - the copies of fields and the filters, with the sub-menus **More fields** and **More filters**, as in the desktop app ([app-ui](../app-ui/INTENT.md))
 - The menu items use the same words as the desktop app.
+- In the menu, → opens a sub-menu, and ← or Escape closes it.
 - **Ctrl+C** (**Cmd+C** on macOS) copies the selected lines.
 - **Ctrl+F** (**Cmd+F**) moves the focus to the search field.
 - The user drags the edge between two column titles to change the width of a column. A column is at least 16 px wide. The message column takes the rest of the width. The widths are not kept after a reload.

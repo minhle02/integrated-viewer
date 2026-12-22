@@ -134,5 +134,6 @@ This section links to the mockups of these screens.
 | The log table, with lines that do not parse | [ui-mockup/log-table](ui-mockup/log-table/index.html) |
 | Opening files, and checking their cache | [ui-mockup/open-files](ui-mockup/open-files/index.html) |
 | The log viewer in a VSCode tab | [ui-mockup/vscode-tab](ui-mockup/vscode-tab/index.html) |
+| The right-click menu of rows: copies of fields, and filters | [ui-mockup/row-menu](ui-mockup/row-menu/index.html) |
 | The terminal, its quick bar, and the dialog of quick commands | [ui-mockup/terminal](ui-mockup/terminal/index.html) |
 | The rail, the Logcat page of the integrated app, and a fork window | [ui-mockup/logcat-fork](ui-mockup/logcat-fork/index.html) |

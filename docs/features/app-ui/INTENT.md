@@ -11,13 +11,26 @@ This section describes how the user moves through, selects and copies log lines.
 - A **panel** is the list of lines that pass one layer. The log is one panel, and the search results are another. A panel shows the whole selected line.
 - A click selects one line.
 - A Shift-click or a drag selects a range of lines.
-- **⌘C** copies the selected lines.
+- **⌘C** copies the selected lines whole.
 - A copy takes up to 10,000 lines at a time.
 - If the selection is longer, the app copies only the first 10,000 lines. The status bar says so.
 - A right-click on a line, in the log or in the search results, opens a menu. The menu acts on the selection.
-- For one line, the menu has **Copy 1 line** and **Bookmark line**.
-- For several lines, the menu has **Copy N lines**.
+- For one line, the menu starts with **Copy 1 line** and **Bookmark line**.
+- For several lines, the menu starts with **Copy N lines**. It has no bookmark.
+- Then the menu has the copies of fields: **Copy N lines as: File name**, **Tag** and **Message**. **More fields** opens a sub-menu with **Time**, **PID**, **TID** and **Level**.
+- Then the menu has the filters: **Copy N lines as filter: Tag**. **More filters** opens a sub-menu with **Message**, **PID** and **TID**.
+- Past the copy limit, each item says **first 10,000 lines**.
+- A sub-menu opens when the mouse is on its item. On the way to the sub-menu, the mouse can cross other items.
 - A right-click on a line outside the selection selects that line first.
+- A copy of a field gives one value for each line, in row order, one under the other. Values that repeat stay.
+- A line that is not logcat gives an empty value for each field, except the message.
+- The file name is the name of the file, without its folder. A streamed line gives the name of its capture file.
+- A filter is for the user to paste into a filter field. The app does not make the filter.
+- A filter takes each different value one time, in row order. It leaves out empty values. It puts `\` before each of `\ . + * ? ( ) | [ ] { } ^ $`. It joins the values as `(a)|(b)`.
+- A filter has no anchors. So it matches anywhere in a field, as a typed filter does.
+- There is no filter of the level, because a filter chooses levels with buttons.
+- If no line has the field, a filter does not change the clipboard. The status bar says so.
+- The status bar says what a copy gave, for example "Copied 3 tags" or "Copied a filter of 2 tags".
 - The view at the bottom follows the newest line.
 - The view at the bottom keeps following while files load.
 - The view at the bottom stops following when the user scrolls up or clicks a line.

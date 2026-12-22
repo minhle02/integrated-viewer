@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the row menu with field copies and filters</title>
+<meta name="claude:search" content="A mockup of a log viewer's right-click menu on selected log lines. The menu copies whole lines, single fields such as tag or message, or a ready-made regular-expression filter, with less-used fields in sub-menus. Rows can be selected and the menu opened by right-click; each item shows what it would put on the clipboard. Neutral grey desktop look in dark and light, plus a VSCode-styled variant.">
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --raised:#2c2c2c;
+           --line:#343434; --strong:#4d4d4d; --hover:#2a2a2a; --text:#dbdbdb;
+           --dim:#a1a1a1; --faint:#696969; --sel:#253645; --focus:#74a4cd;
+           --red:#f2a39c; --yellow:#d2b871; --menu:var(--raised); --menu-border:var(--strong);
+           --menu-hi:var(--sel); --menu-hi-text:var(--text); --radius:2px; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --raised:#ffffff;
+           --line:#dcdcdc; --strong:#bebebe; --hover:#ededed; --text:#242424;
+           --dim:#5d5d5d; --faint:#929292; --sel:#d0e6f9; --focus:#3c7aab;
+           --red:#923a37; --yellow:#705800; --menu:var(--raised); --menu-border:var(--strong);
+           --menu-hi:var(--sel); --menu-hi-text:var(--text); --radius:2px; }
+  /* VSCode Dark Modern menu colors, which the webview takes from the theme. */
+  .vscode { --table:#1f1f1f; --panel:#181818; --bar:#181818; --line:#2b2b2b;
+            --text:#cccccc; --dim:#9d9d9d; --faint:#6e6e6e; --sel:#04395e; --focus:#0078d4;
+            --red:#f48771; --yellow:#cca700; --menu:#1f1f1f; --menu-border:#454545;
+            --menu-hi:#0078d4; --menu-hi-text:#ffffff; --radius:5px; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; font-weight:600; margin:0 0 8px; }
+  p, ul { color:#a1a1a1; max-width:1100px; margin:0 0 12px; }
+  li { margin:3px 0; }
+  code { font:12px "SF Mono", Menlo, Consolas, monospace; color:#dbdbdb; }
+  .case { margin-bottom:36px; }
+
+  .frame { position:relative; background:var(--panel); border:1px solid var(--line);
+           border-radius:6px; overflow:hidden; max-width:1100px; color:var(--text);
+           min-height:400px; display:flex; flex-direction:column; }
+  .scroll { overflow-x:auto; flex:1; background:var(--table); }
+  table { width:100%; border-collapse:collapse; background:var(--table);
+          font:12px/1.6 "SF Mono", Menlo, Consolas, monospace; user-select:none; }
+  th { text-align:left; font-weight:500; color:var(--dim); background:var(--bar);
+       padding:3px 8px; border-bottom:1px solid var(--line); font-family:-apple-system, "Segoe UI", sans-serif; }
+  td { padding:1px 8px; white-space:nowrap; cursor:default; }
+  .num { text-align:right; }
+  td.msg { width:100%; }
+  tr.d td { color:var(--dim); }
+  tr.w td.lv, tr.w td.msg { color:var(--yellow); }
+  tr.e td.lv, tr.e td.msg { color:var(--red); }
+  tr.raw td { color:var(--faint); }
+  tr.on td { background:var(--sel); }
+  .status { height:24px; display:flex; align-items:center; gap:16px; padding:0 10px;
+            background:var(--bar); border-top:1px solid var(--line); color:var(--dim); font-size:12px; }
+  .status .grow { flex:1; }
+
+  .menu { position:absolute; z-index:5; padding:4px 0; background:var(--menu);
+          border:1px solid var(--menu-border); border-radius:var(--radius);
+          box-shadow:0 4px 14px rgba(0,0,0,.35); min-width:220px; white-space:nowrap; }
+  .item { position:relative; height:24px; display:flex; align-items:center; gap:24px;
+          padding:0 12px; color:var(--text); }
+  .item .k { margin-left:auto; color:var(--dim); }
+  .item .chev { margin-left:auto; color:var(--dim); font-size:11px; }
+  .item.hi { background:var(--menu-hi); color:var(--menu-hi-text); }
+  .item.hi .k, .item.hi .chev { color:var(--menu-hi-text); }
+  .item.off { color:var(--faint); }
+  .vscode .item { padding-left:20px; }
+  .sep { height:1px; margin:4px 0; background:var(--line); }
+  .vscode .sep { background:var(--menu-border); }
+
+  .clip { margin-top:8px; max-width:1100px; background:#181818; border:1px solid #343434;
+          border-radius:4px; padding:8px 10px; }
+  .clip .what { color:#a1a1a1; font-size:12px; margin-bottom:4px; }
+  .clip pre { margin:0; font:12px/1.5 "SF Mono", Menlo, Consolas, monospace; color:#dbdbdb;
+              white-space:pre-wrap; word-break:break-all; min-height:18px; }
+  .clip pre:empty::before { content:"Hover over an item in the menu."; color:#696969; }
+</style>
+</head>
+<body>
+<h1>The row menu: copy fields, and copy a filter</h1>
+<p>Click a row, Shift-click to select more, right-click to open the menu. Hover over an item to see what it puts on the
+clipboard; click it to copy, which closes the menu and updates the status bar. The menu starts open on three selected
+lines. Sample log, made up.</p>
+
+<div class="case">
+  <h2>Desktop and web, dark</h2>
+  <div class="frame dark" data-frame></div>
+  <div class="clip"><div class="what"></div><pre></pre></div>
+</div>
+
+<div class="case">
+  <h2>Desktop and web, light</h2>
+  <div class="frame light" data-frame></div>
+  <div class="clip"><div class="what"></div><pre></pre></div>
+</div>
+
+<div class="case">
+  <h2>VSCode (Dark Modern), the page's own menu in the theme's menu colors</h2>
+  <div class="frame vscode" data-frame data-key="⌘C"></div>
+  <div class="clip"><div class="what"></div><pre></pre></div>
+</div>
+
+<h2>Rules shown here</h2>
+<ul>
+  <li><b>Copy N lines</b> stays first and keeps ⌘C. <b>Bookmark line</b> stays second, only when one line is selected.</li>
+  <li><b>Copy N lines as: Field</b> gives one value per selected line, in row order, one under another. Repeats stay,
+      so the count matches the lines. A line that is not logcat gives an empty value for every field but Message.</li>
+  <li><b>Copy N lines as filter: Field</b> takes each different value once, in row order, escapes the characters
+      <code>\ . + * ? ( ) | [ ] { } ^ $</code>, and joins them as <code>(a)|(b)</code>. Empty values are left out. No
+      anchors: the filter matches anywhere in the field, as a typed filter does.</li>
+  <li>Level is in the copy section only: filters choose levels with buttons, so a level filter has no box to go in.</li>
+  <li>File name is the name of the file the line came from, without its folder. A streamed line gives the capture file's name, or nothing if there is none.</li>
+  <li>With more than 10,000 lines selected, every item says <b>first 10,000 lines</b>, as Copy does today.</li>
+  <li>The two sub-menus are named <b>More fields</b> and <b>More filters</b>, so that they can be told apart. A sub-menu opens on hover and on →, and closes on ← or Escape.</li>
+  <li>The menu is as wide as its longest item (220 px at least), which a sub-menu also follows.</li>
+</ul>
+
+<script>
+{
+  const FILES = ['main.log', 'crash.log'];
+  // file, time, pid, tid, level, tag, message; a null time is a line that is not logcat.
+  const ROWS = [
+    [0, null, '', '', '', '', '--------- beginning of main'],
+    [0, '12-06 00:03:18.043', '4349', '4349', 'I', 'WifiManager', 'registerTrafficStateCallback: callback=WifiTrafficStateCallback@961b8b0'],
+    [0, '12-06 00:03:18.044', '4612', '4679', 'D', 'BluetoothKeystoreService', 'ComputeDataThread: Stop, doEncrypt: false'],
+    [0, '12-06 00:03:18.051', '1277', '1356', 'W', 'HvacController', 'fan speed request ignored: zone 2 is off'],
+    [0, '12-06 00:03:18.052', '1277', '1356', 'W', 'HvacController', 'fan speed request ignored: zone 3 is off'],
+    [0, '12-06 00:03:18.060', '1277', '1290', 'I', 'CarService', 'onUserSwitched(10) [user=10, prev=0]'],
+    [1, '12-06 00:03:18.117', '4628', '4628', 'F', 'libc', 'Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0'],
+    [1, '12-06 00:03:18.118', '4628', '4628', 'F', 'DEBUG', '*** *** *** *** *** *** *** *** ***'],
+    [1, '12-06 00:03:18.120', '4349', '4350', 'V', 'ResourcesCompat', 'getDrawable resId=0x7f0a0042'],
+  ];
+  const FIELDS = {
+    file: ['File name', r => FILES[r[0]]],
+    tag: ['Tag', r => r[5]],
+    message: ['Message', r => r[6]],
+    time: ['Time', r => r[1] ?? ''],
+    pid: ['PID', r => r[2]],
+    tid: ['TID', r => r[3]],
+    level: ['Level', r => r[4]],
+  };
+  // What the status bar says once copied, by field.
+  const NOUNS = {file: 'file names', tag: 'tags', message: 'messages', time: 'times', pid: 'PIDs', tid: 'TIDs', level: 'levels'};
+  const MOST = 10000;
+  const escape = s => s.replace(/[\\.+*?()|[\]{}^$]/g, '\\$&');
+  const lineOf = r => r[1] === null ? r[6] : `${r[1]} ${r[2].padStart(5)} ${r[3].padStart(5)} ${r[4]} ${r[5]}: ${r[6]}`;
+
+  const count = n => n.toLocaleString('en-US');
+  const linesWord = n => n > MOST ? `first ${count(MOST)} lines` : `${count(n)} ${n === 1 ? 'line' : 'lines'}`;
+
+  function texts(rows, kind, field) {
+    if (kind === 'line') return rows.map(lineOf).join('\n');
+    const get = FIELDS[field][1];
+    if (kind === 'field') return rows.map(get).join('\n');
+    const seen = [...new Set(rows.map(get).filter(v => v !== ''))];
+    return seen.map(v => `(${escape(v)})`).join('|');
+  }
+
+  function status(rows, kind, field) {
+    const n = rows.length;
+    if (kind === 'line') return `Copied ${linesWord(n)}`;
+    if (kind === 'field') return `Copied ${count(n)} ${n === 1 ? FIELDS[field][0].toLowerCase() : NOUNS[field]}`;
+    const values = new Set(rows.map(FIELDS[field][1]).filter(v => v !== '')).size;
+    return `Copied a filter of ${count(values)} ${values === 1 ? FIELDS[field][0].toLowerCase() : NOUNS[field]}`;
+  }
+
+  // The items, as the app would build them for this selection.
+  function items(n) {
+    const lines = linesWord(n);
+    const field = f => ({label: `Copy ${lines} as: ${FIELDS[f][0]}`, kind: 'field', field: f});
+    const filter = f => ({label: `Copy ${lines} as filter: ${FIELDS[f][0]}`, kind: 'filter', field: f});
+    const list = [{label: `Copy ${lines}`, kind: 'line', key: true}];
+    if (n === 1) list.push({label: 'Bookmark line', kind: 'bookmark', sep: true});
+    list.push({...field('file'), sep: true}, field('tag'), field('message'),
+              {label: 'More fields', sub: ['time', 'pid', 'tid', 'level'].map(field)});
+    list.push({...filter('tag'), sep: true},
+              {label: 'More filters', sub: ['message', 'pid', 'tid'].map(filter)});
+    return list;
+  }
+
+  const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+  for (const frame of document.querySelectorAll('[data-frame]')) {
+    const clip = frame.nextElementSibling;
+    const what = clip.querySelector('.what');
+    const pre = clip.querySelector('pre');
+    const key = frame.dataset.key ?? '⌘C';
+    const state = {first: 3, last: 5, menu: {x: 360, y: 60}, open: 4, hi: null, note: ''};
+
+    const selected = () => ROWS.slice(Math.min(state.first, state.last), Math.max(state.first, state.last) + 1);
+
+    function menuHtml(list, path) {
+      return list.map((it, i) => {
+        const id = [...path, i].join('.');
+        const hi = state.hi === id || (it.sub && state.open === i && path.length === 0);
+        const right = it.key ? `<span class="k">${key}</span>` : it.sub ? '<span class="chev">▶</span>' : '';
+        const sub = it.sub && state.open === i && path.length === 0 ?
+            `<div class="menu" style="left:calc(100% - 2px);top:-5px">${menuHtml(it.sub, [i])}</div>` : '';
+        return `${it.sep ? '<div class="sep"></div>' : ''}<div class="item${hi ? ' hi' : ''}" data-id="${id}">` +
+               `<span>${html(it.label)}</span>${right}${sub}</div>`;
+      }).join('');
+    }
+
+    function find(id) {
+      const [a, b] = id.split('.').map(Number);
+      const top = items(selected().length)[a];
+      return b === undefined ? top : top.sub[b];
+    }
+
+    function draw() {
+      const lo = Math.min(state.first, state.last), hi = Math.max(state.first, state.last);
+      const rows = ROWS.map((r, i) => {
+        const cls = [r[1] === null ? 'raw' : {D: 'd', V: 'd', W: 'w', E: 'e', F: 'e'}[r[4]] ?? '',
+                     i >= lo && i <= hi ? 'on' : ''].join(' ');
+        return `<tr class="${cls}" data-row="${i}"><td class="num">${i + 1}</td><td>${r[1] ?? ''}</td>` +
+               `<td class="num">${r[2]}</td><td class="num">${r[3]}</td><td class="lv">${r[4]}</td>` +
+               `<td>${html(r[5])}</td><td class="msg">${html(r[6])}</td></tr>`;
+      }).join('');
+      const menu = state.menu ?
+          `<div class="menu" style="left:${state.menu.x}px;top:${state.menu.y}px">${menuHtml(items(selected().length), [])}</div>` : '';
+      frame.innerHTML =
+          `<div class="scroll"><table><tr><th class="num">Line</th><th>Time</th><th class="num">PID</th>` +
+          `<th class="num">TID</th><th>L</th><th>Tag</th><th>Message</th></tr>${rows}</table></div>` +
+          `<div class="status"><span>${count(ROWS.length)} lines</span><span>${count(hi - lo + 1)} selected</span>` +
+          `<span class="grow"></span><span>${html(state.note)}</span></div>${menu}`;
+    }
+
+    function preview(it) {
+      if (!it || it.sub) return;
+      if (it.kind === 'bookmark') { what.textContent = 'Adds the line to the bookmarks. Nothing is copied.'; pre.textContent = ''; return; }
+      what.textContent = `${it.label} puts on the clipboard:`;
+      pre.textContent = texts(selected(), it.kind, it.field);
+    }
+
+    frame.addEventListener('mousedown', e => {
+      const item = e.target.closest('.item');
+      if (item) return;
+      const tr = e.target.closest('tr[data-row]');
+      if (e.button === 2 && tr) return;
+      state.menu = null;
+      if (tr) {
+        const i = Number(tr.dataset.row);
+        if (e.shiftKey) state.last = i; else state.first = state.last = i;
+      }
+      draw();
+    });
+    frame.addEventListener('contextmenu', e => {
+      const tr = e.target.closest('tr[data-row]');
+      if (!tr) return;
+      e.preventDefault();
+      const i = Number(tr.dataset.row);
+      const lo = Math.min(state.first, state.last), hi = Math.max(state.first, state.last);
+      if (i < lo || i > hi) state.first = state.last = i;
+      const box = frame.getBoundingClientRect();
+      state.menu = {x: Math.min(e.clientX - box.left, box.width - 560), y: Math.min(e.clientY - box.top, 40)};
+      state.menu.x = Math.max(8, state.menu.x);
+      state.open = null; state.hi = null;
+      draw();
+    });
+    frame.addEventListener('mouseover', e => {
+      const item = e.target.closest('.item');
+      if (!item) return;
+      const id = item.dataset.id;
+      if (state.hi === id) return;
+      const top = Number(id.split('.')[0]);
+      const it = find(id);
+      state.hi = id;
+      if (!id.includes('.')) state.open = it.sub ? top : null;
+      draw();
+      preview(it);
+    });
+    frame.addEventListener('click', e => {
+      const item = e.target.closest('.item');
+      if (!item) return;
+      const it = find(item.dataset.id);
+      if (it.sub) return;
+      preview(it);
+      state.note = it.kind === 'bookmark' ? 'Bookmarked line ' + (state.first + 1) : status(selected(), it.kind, it.field);
+      what.textContent = it.kind === 'bookmark' ? what.textContent : `Copied, with ${it.label}:`;
+      state.menu = null; state.hi = null; state.open = null;
+      draw();
+    });
+    draw();
+    // Starts with the first sub-menu open, its second item under the mouse.
+    state.hi = `${state.open}.1`;
+    draw();
+    preview(find(state.hi));
+  }
+}
+</script>
+</body>
+</html>

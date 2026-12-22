@@ -590,6 +590,13 @@ makes the items. It uses the words of the desktop app:
   lines**. Both send `CopySelection`.
 - **Bookmark line**, **Already bookmarked** or **Bookmarks full (20 of 20)**,
   only when one row is selected. It sends `BookmarkRow`.
+- The copies of fields and the filters, each with a sub-menu. Each sends
+  `CopySelection` with its `field` and `filter`. The app says what the copy
+  gave in `NoticesSection` (`copy_field`, `copy_filter`, `copy_values`).
+
+The sub-menu is a second element of the page, beside its item. The mouse on an
+item opens its sub-menu. A move toward the open sub-menu does not change it.
+The page uses no timer for this.
 
 ### 4.3 Copy
 

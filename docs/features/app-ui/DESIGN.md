@@ -372,12 +372,15 @@ The log and the search results each hold a rows list. Its code is in [RowListSta
 | `RowsArrived` | It holds the rows and their marks. If it seeks, and the ticket is the one that the seek has, it shows the rows. `SEEK_PURPOSE_KEEP_PLACE` scrolls to the anchor row. `SEEK_PURPOSE_REVEAL` selects it and sets `jumpTo`. It ignores another ticket. |
 | `RowsReload` | It handles new filters. If it has rows and does not follow, it drops them. It keeps the count and the scroll. Then it seeks the line at the top. |
 | `RowsReveal` | It stops following. Then it seeks the line. |
-| `RowsCopyPressed` | It gives `RowsCopy`, which has the text of the selected lines it holds, and the spans it must read. |
+| `RowsCopyPressed` | It gives `RowsCopy`, which has the selected rows it holds, the spans it must read, and `CopyAs`. |
 | `RowsMarked` | The filters changed the marks of the held rows. |
 | `RowsFollow` | It follows the newest row, or it stops. |
 | `RowsClear` | It goes back to the start. |
 
-- The list keeps the text of each selected line that it held, as the selection grows (`SelectedLines`).
+- The list keeps each selected row that it held, as the selection grows (`SelectedLines`).
+- `CopyAs` says what a copy takes of each line: the whole line or one field (`CopyField`), and whether the text is a filter.
+- The copy feature makes the text when all rows are there ([CopyText.h](../../../modules/logcat/app/include/iv/logcat/app/copy/CopyText.h)). So rows that the list held and rows that it read give the same text.
+- For a copy of file names, `AppUpdate` gives the names of the files that the log shows (`ShownFiles`). A stream is one file.
 - At ⌘C, the copy feature reads only the lines that the list never held. It reads them in one `FetchCopy`. A newer `FetchRows` does not replace a `FetchCopy`.
 - A copy takes at most 10,000 lines.
 - If some lines cannot be read, nothing is copied.
@@ -443,6 +446,7 @@ class TableSource {
 - A click selects a row. The table reports it as `pressed`, also on a row that is already selected. A shift-click or a drag selects a range. A drag above or below the rows scrolls them. It scrolls by less than a screen a frame, so that every row passed shows. While it scrolls, the table asks for more frames (`animating`).
 - The arrow keys move the selection. With no selection, they scroll instead. ⌘↑ and ⌘↓ go to the ends. ⌘C asks to copy.
 - A right-click asks for a menu (`menu`). If the selection does not have the clicked row, the table first selects that row alone. The view draws the menu, with the kit's `ContextMenu`.
+- A `ContextMenu` is as wide as its widest item, and 220 at least. An item can have a sub-menu (`MenuItem::items`). The sub-menu opens beside the item while the mouse is on the item. A move of the mouse toward the open sub-menu does not change it. The result gives the item, and `chosenInside` for an item of a sub-menu.
 - `jumpTo`, given for one frame, brings a row to the middle if it is out of view. It also stops following. The app handles Go to a line number. It asks the engine which row holds the line.
 - **Following:** a view at the last row stays there as rows come. It stays until the user moves it. Where every row fits, a move changes nothing. While it follows a stream, the source counts only up to the newest row whose text arrived. So the bottom of the screen shows no placeholders. A click on a line stops following. A drag also stops following.
 - **The scrollbar.** Its range is frozen while the user drags it. Dragging the thumb to the bottom goes to the newest row. A press on the track brings the thumb there. There is no scrollbar when `total <= visible`.
