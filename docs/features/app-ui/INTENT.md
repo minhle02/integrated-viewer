@@ -42,6 +42,11 @@ This section describes how the user moves through, selects and copies log lines.
 - The view at the bottom keeps following while files load.
 - The view at the bottom stops following when the user scrolls up or clicks a line.
 - A new filter clears the selection. It does not change text that the app already copied.
+- The panel at the bottom right shows the whole selected line: the time, level, PID, TID, tag and file name, and the message under them.
+- The user can select text in each field of that panel, by a drag or a double-click. A selection stays in one field.
+- **⌘C** (**Ctrl+C** on Windows and Linux) copies the selected text of the field. It does not copy the selected lines.
+- A right-click on a field opens a menu with **Copy**. Copy takes the selected text, or all of the field when no text is selected.
+- The fields are in two columns when each value fits on one line in its column. If not, there is one field on each line, and a long value goes on more lines. Fields never go over each other.
 - A copy takes the selected lines from memory. It reads from the files only the lines that the app never held.
 - The app builds each copied line again from its fields, in the `threadtime` layout of logcat.
 - The PID and TID are right-aligned to 5 characters.

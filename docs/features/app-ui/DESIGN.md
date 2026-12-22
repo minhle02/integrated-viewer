@@ -399,7 +399,7 @@ A view receives its feature's state. It also receives what it must read from oth
 | `StreamControls`, `StreamPanel` | The device group, and the stream's file in the side panel. |
 | `ExplorerPanel`, `FilterPanel`, `BookmarkPanel`, `FilesPanel` | The side panel, in the tabs **File Explorer** and **Filter & Bookmark**. |
 | `LogView`, `SearchPanel` | The log and the search results. Both use `RowTable` and the kit's `VirtualTable`. |
-| `DetailPanel` | The whole selected line. |
+| `DetailPanel` | The whole selected line. Each value is a `SelectableText`. Two columns when `SelectableText::width` says that every value fits on one line in a column, else one field on each line. |
 | `RowMenu` | The right-click menu. |
 | `FilterDialog`, `CacheCheckDialog` | The filter editor, and the cache question when files open. |
 | `StatusLine` | The results of load, stream, copy, and save. |
@@ -488,7 +488,7 @@ All views use one set of design tokens and components. They are in `iv_ui_kit` (
 | Group | Components |
 |---|---|
 | Layout | toolbar, side panel with section headers, tab bar, splitter, status bar |
-| Controls | button (text, icon, or both), toggle button, segmented control, drop-down, color swatch picker, checkbox, text field with an error state, tooltip |
+| Controls | button (text, icon, or both), toggle button, segmented control, drop-down, color swatch picker, checkbox, text field with an error state, selectable text, tooltip |
 | Composite | list row, tree row, dialog, context menu, progress, empty state |
 | Data | `VirtualTable` |
 
@@ -497,6 +497,7 @@ All views use one set of design tokens and components. They are in `iv_ui_kit` (
 - A component is placed at the cursor of Dear ImGui. So views lay components out with `SameLine` and child windows.
 - The state that must last between frames of a drag, such as for a splitter or the table, goes in a memory struct. The caller keeps that struct.
 - The text field uses Dear ImGui's own text field underneath. So input methods work.
+- `SelectableText` is a read-only field of Dear ImGui with word wrap, and no frame, border or cursor. So a drag selects and the copy key copies, as in any field. It counts its lines with the steps of the field itself, and it is as high as those lines. So it never shows a scrollbar. Dear ImGui shows a selection only in the active field. The menu takes the focus when it opens, and that makes the field let go. So at a right-click on a selection, the field stays active until the next click. The field also keeps a copy of the selection, because the click on **Copy** makes the field let go before the menu reports the click.
 
 ### 6.1 Fonts and Korean text
 
