@@ -7,6 +7,7 @@
 #include <imgui_internal.h>  // where the open menu is
 
 #include <catch2/catch_test_macros.hpp>
+#include <cfloat>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -259,6 +261,20 @@ class Viewer {
     const auto fonts = ui::Fonts::load(m_fontFiles.data());
     REQUIRE(fonts.has_value());
     m_look.fonts = *fonts;
+    // What Dear ImGui copies itself, as its text fields do, is kept here, and
+    // not put on the clipboard of the system the tests run on.
+    ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+    platform.Platform_ClipboardUserData = this;
+    platform.Platform_SetClipboardTextFn = [](ImGuiContext* const i_context,
+                                              const char* const i_text) {
+      static_cast<Viewer*>(i_context->PlatformIO.Platform_ClipboardUserData)
+          ->m_textCopied = i_text;
+    };
+    platform.Platform_GetClipboardTextFn = [](ImGuiContext* const i_context) {
+      return static_cast<Viewer*>(
+                 i_context->PlatformIO.Platform_ClipboardUserData)
+          ->m_textCopied.c_str();
+    };
     frames(3U);
   }
   Viewer(const Viewer&) = delete;
@@ -323,6 +339,24 @@ class Viewer {
     frames(3U);
   }
 
+  // Presses at i_from, moves to i_to on the way, and lets go there.
+  void drag(const Point& i_from, const Point& i_to) {
+    constexpr uint32_t STEPS = 4U;
+    frames(30U);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(i_from.x, i_from.y);
+    frames(2U);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frames(2U);
+    for (uint32_t step = 1U; step <= STEPS; ++step) {
+      const float part = static_cast<float>(step) / static_cast<float>(STEPS);
+      io.AddMousePosEvent(i_from.x + ((i_to.x - i_from.x) * part),
+                          i_from.y + ((i_to.y - i_from.y) * part));
+      frames(1U);
+    }
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frames(3U);
+  }
   void rightClick(const Point& i_at) {
     frames(30U);
     ImGuiIO& io = ImGui::GetIO();
@@ -434,6 +468,16 @@ class Viewer {
   const AppState& state() const { return m_runtime.state(); }
   const AppViewMemory& memory() const { return m_memory; }
   const std::string& clipboard() const { return m_desk.clipboard(); }
+  // What Dear ImGui copied, as a text field does with Ctrl+C.
+  const std::string& textCopied() const { return m_textCopied; }
+  // The width of i_text in the log's font.
+  float logWidth(const std::string_view i_text) const {
+    const ui::FontRef& font = m_look.fonts.log;
+    return font.font
+        ->CalcTextSizeA(font.size, FLT_MAX, 0.0F, i_text.data(),
+                        i_text.data() + i_text.size())
+        .x;
+  }
   Desk& desk() { return m_desk; }
   // How often the widget asked for the full view, and for its filter list.
   uint32_t fullViews() const { return m_fullViews; }
@@ -456,6 +500,7 @@ class Viewer {
  private:
   Fonts m_fontFiles;
   ui::Look m_look;
+  std::string m_textCopied;
   platform::StdFileSystem m_files;
   platform::ThreadPool m_pool{4U};
   FakeDeviceService m_devices;
@@ -509,6 +554,68 @@ TEST_CASE("UI: files are opened, a line clicked, and lines copied") {
   ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
   viewer.copy();
   REQUIRE(viewer.clipboard() == written(2U) + "\n" + written(3U));
+}
+
+// The top left of the fields of the selected line, inside the padding of the
+// panel. The panel's child is named "line".
+Point detailCorner() {
+  for (const ImGuiWindow* const window : ImGui::GetCurrentContext()->Windows) {
+    if (window->Active && std::string_view(window->Name).find("/line_") !=
+                              std::string_view::npos) {
+      return {window->Pos.x + 8.0F, window->Pos.y + 4.0F};
+    }
+  }
+  FAIL("the selected line is not shown");
+  return {};
+}
+
+// The time of the selected line, which is the first field in one column or in
+// two: where its value starts, half way down its line. The labels are 48 wide.
+Point timeValue() {
+  const Point corner = detailCorner();
+  return {corner.x + 48.0F + 1.0F, corner.y + 12.0F};
+}
+
+TEST_CASE("UI: a part of a field of the selected line is copied") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  REQUIRE(detail(viewer.state()) == "line 2");
+
+  // The date, of the time "11-29 09:21:04.103".
+  const Point start = timeValue();
+  viewer.drag(start, {start.x + viewer.logWidth("11-29"), start.y});
+  viewer.copy();
+  REQUIRE(viewer.textCopied() == "11-29");
+  // The field has the keyboard, so the selected log lines are not copied.
+  REQUIRE(viewer.clipboard().empty());
+
+  // While the menu is open, the field still shows what is selected, and the
+  // menu copies it.
+  viewer.rightClick(start);
+  const ImGuiContext& context = *ImGui::GetCurrentContext();
+  REQUIRE(context.ActiveId != 0U);
+  REQUIRE(context.InputTextState.ID == context.ActiveId);
+  REQUIRE(context.InputTextState.HasSelection());
+  const ImVec2 corner = Viewer::menuCorner();
+  viewer.click({corner.x + MENU_COPY.x, corner.y + MENU_COPY.y});
+  REQUIRE(viewer.textCopied() == "11-29");
+}
+
+TEST_CASE(
+    "UI: the menu of a field copies all of it, when nothing is selected") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  REQUIRE(detail(viewer.state()) == "line 2");
+
+  viewer.menu(timeValue(), MENU_COPY);
+  REQUIRE(viewer.textCopied() == "11-29 09:21:04.103");
+  REQUIRE(viewer.clipboard().empty());
 }
 
 TEST_CASE("UI: a level button applies at once, and again lets go") {
