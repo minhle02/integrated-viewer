@@ -410,7 +410,7 @@ This subsection describes the top bar and its sizes.
 ```
 ┌─────────────┬──────────────────────────┬─────────────────────────────────────────────────────────────┬──────────────────┐
 │ Open files  │ ▯ R5CT4021ABC         ▾  │ [PID ][Aa] [TID ][Aa] [Tag   ][Aa] [Message     ][Aa] V D I W E F S │ [ ▭ | ☾ | ☀ ]    │
-│ Save        │ [▷ Start ] [⏸]           │ [ Search the whole line, Enter searches            ][Aa][Re]        │ [Theme: Default▾]│
+│ Save        │ [▷ Start ] [⏸]           │ [ Fuzzy word search of the line, Enter searches    ][Aa][Re]        │ [Theme: Default▾]│
 └─────────────┴──────────────────────────┴─────────────────────────────────────────────────────────────┴──────────────────┘
 ```
 

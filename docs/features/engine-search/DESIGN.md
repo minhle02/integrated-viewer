@@ -6,7 +6,8 @@ This file tells how the engine does what [INTENT.md](INTENT.md) asks. The search
 
 This section gives the main points of the search.
 
-- The search is the layer `LAYER_SEARCH`. A **layer** is one stage of filtering. The filter list, the quick filter and the search are layers. The layer has one positive filter on `Predicate::line`, which is the row as shown.
+- The search is the layer `LAYER_SEARCH`. A **layer** is one stage of filtering. The filter list, the quick filter and the search are layers. The layer has one positive filter on `Predicate::line`, which is the search line: the row with a `:` after the tag.
+- When **Re** is off, the app turns the text that the user typed into one RE2 pattern (3.3). Words become a pattern with separator classes between them. When **Re** is on, the app sends the text as it is. The engine does not know about words.
 - Its results go to the panel `PANEL_SEARCH`. A **panel** is the list of lines that pass one layer. The log is one panel, and the search results are another.
 - The app sends `SetLayer` with `LAYER_EXTENT_SHOWN`. The session then gives the layer a **limit**: the number of blocks that the log has taken at that moment.
 - A block after the limit fails the layer. The engine does not evaluate its lines.
@@ -33,6 +34,7 @@ sequenceDiagram
 
     U->>UI: type a pattern, push Enter
     UI->>A: SearchPressed
+    A->>A: Re off: SearchPattern::words. Re on: the text as it is
     A->>IM: SetLayer (LAYER_SEARCH, the pattern, LAYER_EXTENT_SHOWN)
     alt empty or bad pattern
         IM-->>A: error, the search before it stays
@@ -82,21 +84,75 @@ sequenceDiagram
 
 The engine has no separate "jump" request. A fetch with an anchor does the work.
 
-## 3. Row text
+## 3. Row text and the pattern
 
-This section names the classes that make row text.
+This section names the classes that make row text. It also tells how the app makes the pattern of a search.
+
+### 3.1 Row text
 
 Three classes make text from the fields of a `LogLine`. Each pipeline uses the same classes. So the text pipeline and the cache pipeline give the same text.
 
 | Class | Module | Text | Used by |
 |---|---|---|---|
-| `ShownRow` | core | the row as shown: the parts with one space between them, empty parts left out | the evaluator, for `Predicate::line`, and `FilterMarker` |
+| `LogLineReconstructor` | core | the search line: the parts with one space between them, empty parts left out, and `:` after the tag part | the evaluator, for `Predicate::line`, and `FilterMarker` |
 | `LogcatLine` | core | the `threadtime` line: `MM-DD HH:MM:SS.mmm  PID  TID L TAG     : message` | `BlockProcessor::rowsOf`, for `Row::line`, and the copy |
 | `TextFinder` | core | the spans where a pattern is found, up to 32 | `Highlighter` in the app |
 
-- `ShownRow::build` can also give the place of each part (`ShownParts`). The highlighter uses this to put a span of the row on the correct cell.
+- `LogLineReconstructor::build` can also give the place of each part (`ShownParts`). The highlighter uses this to put a span of the row on the correct cell.
 - `CopyLine` in the app gives what a copy puts on the clipboard. It is the `LogcatLine` text.
-- `SearchPattern::literal` in the app makes the pattern when **Re** is off. It escapes each ASCII punctuation mark. It does not change letters, digits, spaces, or characters that are not ASCII.
+
+### 3.2 The search line
+
+`LogLineReconstructor` writes the `:` directly after the tag part, then one space before the message:
+
+```text
+11-29 00:00:00.001 16320 16329 I WindowManager: Start activity
+```
+
+- The `:` is in no part. The tag part ends before it. The message part starts after the space that follows it.
+- When the tag is empty, the tag part has length 0, and ` :` follows the level: `I : Start activity`.
+- A line that is not logcat has only its message part. `LogLineReconstructor` adds no `:` to it.
+- The highlighter cuts each span to the part of its cell. So a span that covers the `:` marks the end of the tag cell and the start of the message cell. The `:` itself has no cell.
+
+### 3.3 The pattern of a search
+
+When **Re** is off, `SearchPattern` in the app turns the text that the user typed into one RE2 pattern. When **Re** is on, the app sends the text as it is. The engine and the highlighter get this pattern. They do not know about words.
+
+```cpp
+class SearchPattern {
+ public:
+  // Re off: the words of the text, in order (INTENT 2.2).
+  static std::string words(std::string_view i_text);
+  // Each ASCII punctuation mark escaped. For a text that has no words.
+  static std::string literal(std::string_view i_text);
+};
+```
+
+`words` divides the text at whitespace and at the separators of INTENT 2.2. It drops the empty words. Then:
+
+- No words: the result is `literal(text)`.
+- One word: the result is the word. A word has no ASCII punctuation, so it needs no escape.
+- Two or more words: the result is the words with `SEP` between them. `SEP` is this RE2 class:
+
+  ```text
+  [\s`~!@#$%^&*()\-=+\[{\]}\\|;:'",.<>/?]+
+  ```
+
+The pattern has no `\b`. A word before `SEP` must end a word of the line. A word after `SEP` must start a word of the line. So the first word can be the end of a word, the last word can be the start of a word, and each other word is a full word. These are the rules of INTENT 2.2.
+
+- With **Re** on, the match is exact, so the app does not read words. A regular expression of literals between `|`, such as `timeout|connect`, gets plan A all the same (4.2). Plan A finds each literal with the literal search, and the answer is exact.
+- `SearchState` keeps the pattern that it sent. The highlighter of the results panel uses that pattern.
+
+| Re | Typed | Pattern | Plan (section 4) |
+|---|---|---|---|
+| off | `timeout` | `timeout` | A |
+| off | `WindowManager: Start` | `WindowManager` `SEP` `Start` | B |
+| off | `->` | `\-\>` | A |
+| on | `timeout\|connect` | `timeout\|connect` | A |
+| on | `Zygote Class\|timeout` | `Zygote Class\|timeout` | A |
+| on | `Zygote: \w+` | `Zygote: \w+` | B |
+
+A pattern of one word has only a literal. So it gets plan A. A pattern of two or more words gets plan B. Its atoms are the words of 3 bytes or more.
 
 ## 4. Plans
 
@@ -201,9 +257,9 @@ The literal search folds case for ASCII letters only. RE2 with `(?i)` also folds
 - **Plan B:** it searches the atoms and folds case. The lines where the atom tree is true are `Ask`. The other lines are `No`.
 - **Plan C:** all lines are `Ask`.
 
-### 4.7 The whole row
+### 4.7 The search line
 
-A search on the whole row does not build the row of each line. A text with **no space** can be in only one part of a row. A space ends a part. So `RowPatterns` looks for such a text in the parts, one part at a time:
+A search on the search line does not build the search line of each line. A text with **no space and no `:`** can be in only one part of a row. A space ends a part, and the `:` after the tag is in no part (3.2). So `RowPatterns` looks for such a text in the parts, one part at a time:
 
 - in the **messages**, with the pass of 4.6. This pass also covers a line that is not logcat.
 - in the **tag**. It searches once for each text of the block's tag dictionary. Then it uses the tag number of each line.
@@ -211,7 +267,9 @@ A search on the whole row does not build the row of each line. A text with **no 
 
 It does not look in the PID and the TID, because they contain only digits. It does not look in the date or the clock time. A word with a byte that is not a digit, `:`, `.`, or `-` cannot be in them.
 
-`RowPatterns` **narrows** the search for a pattern with a space (`D MyTag`). It does the same for the atoms of plan B. It looks for the longest word that can not be in the date or the clock time. A row without that word is `No`. The other rows are `Ask`. RE2 decides on the row that `ShownRow` builds.
+`RowPatterns` **narrows** the search for a pattern with a space or a `:` (`D MyTag`, `MyTag: Start`). It does the same for the atoms of plan B. It divides the text into words at each space and each `:`. It looks for the longest word that can not be in the date or the clock time. A row without that word is `No`. The other rows are `Ask`. RE2 decides on the search line that `LogLineReconstructor` builds.
+
+A text with a `:` is never `Yes` from the parts alone. The `:` can be the one after the tag, or a `:` in the message. Only RE2 on the search line can tell.
 
 A pattern of only digits, `:`, `.`, and `-` (a PID, `09:21`, `11-29`) can be in the date or the clock time. All rows are `Ask` for it.
 
@@ -245,7 +303,7 @@ The engine uses `Ask` for each line, as RE2 alone does, when:
 
 - The plans apply on the **cache path**, where the evaluator reads columns (`ColumnSource`).
 - On the **text path** (a file with no cache yet), the engine parses each block into lines. It evaluates each line with `isVisible`. It does not use the plans.
-- `isVisible` and `ShownRow::build` remain the reference. The differential tests compare the column evaluator with them.
+- `isVisible` and `LogLineReconstructor::build` remain the reference. The differential tests compare the column evaluator with them.
 
 ### 5.3 Statistics
 
@@ -257,8 +315,10 @@ This section lists the tests of the search.
 
 - The plans: on ASCII text, the answer of each plan is the answer of RE2. Where the answer differs on other text, `needsAsciiText()` is true. A prefilter never rejects a text that RE2 matches. These are property tests. They use random patterns and random text with `s`, `k`, U+017F, and U+212A.
 - The matcher: the test checks each hit, in order, against a plain definition, on 200 seeds. The tests also cover the edges. These are empty text, a short text, overlaps, case folding, bytes that are not ASCII, newlines, and word boundaries.
-- The evaluator: a differential test compares the column evaluator with `isVisible`. It uses 18 message patterns and 24 whole-row patterns, on random blocks. It also uses patterns that are found nowhere. So the test rejects 30 or more blocks across its seeds.
+- The evaluator: a differential test compares the column evaluator with `isVisible`. It uses 18 message patterns and the whole-row patterns, on random blocks. The whole-row patterns include patterns with a `:`, patterns that cross the `:` after the tag, and patterns that `SearchPattern` makes from words. It also uses patterns that are found nowhere. So the test rejects 30 or more blocks across its seeds.
 - Known blocks check each plan. They also check each case where the engine does not use a plan, and each case of a rejected block.
+- The search line: the tests check the `:` after the tag, the place of each part, an empty tag, and a line that is not logcat.
+- The pattern: the tests check each rule of INTENT 2.2 and 2.3 with RE2 on known search lines. These include the first and the last word, a word in the middle, the order, a pattern with no words, and a copied `threadtime` line. A regular expression goes to the engine as it was typed.
 
 ## 7. Results
 
@@ -337,11 +397,11 @@ The test used an Apple M4 and a release build, with 4 workers, 5 buffers, and no
 
 ### 7.4 Rows from columns
 
-`iv_rowtext_proto` (`bench/proto/rowtext/`) builds the row text of each line of a block from its columns. It is off by default. Set `-DIV_BUILD_SIMD_PROTO=ON` to turn it on. It ran on 103 blocks of 1 MB (809,870 lines), on one thread of the M4. Each output matched `ShownRow::build` byte for byte.
+`iv_rowtext_proto` (`bench/proto/rowtext/`) builds the row text of each line of a block from its columns. It is off by default. Set `-DIV_BUILD_SIMD_PROTO=ON` to turn it on. It ran on 103 blocks of 1 MB (809,870 lines), on one thread of the M4. Each output matched `LogLineReconstructor::build` byte for byte.
 
 | Way | Time | A line |
 |---|---|---|
-| a `LogLine` and `ShownRow::build` for each line | 52.2 ms | 64.4 ns |
+| a `LogLine` and `LogLineReconstructor::build` for each line | 52.2 ms | 64.4 ns |
 | two passes (sizes, then write), `memcpy` | 23.3 ms | 28.8 ns |
 | two passes, 16-byte wide copies | **11.9 ms** | **14.7 ns** |
 | Highway 1.3.0 (NEON), wide copies by vectors | 13.3 ms | 16.4 ns |
@@ -357,4 +417,4 @@ This section lists the known limits of the search.
 - **Many literals.** A pattern with more than 3 literals goes to RE2. A matcher that looks for many literals in one pass (Teddy, or Aho–Corasick) could handle them.
 - **The decode.** The engine decodes the messages frame of each block. It does so also when it rejects the block. zstd is 20% to 31% of the time. A Bloom filter of the text of each block, in the cache, could skip the decode for rare words. This needs a new frame and a new format number.
 - **SIMD.** The literal matcher has no SIMD code yet.
-- **A code comment does not agree.** The comment on `Predicate::line` in `Filter.h` says "the whole line, as written in the file". The evaluator matches the row as shown (`ShownRow`). This document describes the behavior of the code.
+- **Two or more words.** Such a pattern gets plan B. `RowPatterns` counts the lines that have **any** of its words. One frequent word, such as `android` or `for`, makes plan B stop (5.1), and RE2 looks at each line. On a 33 MB log (214,681 lines), `preloading android` as words took 18 ms, and the one word `preloading` took 4 ms. A path that keeps only the lines that have **all** the words, in the parts, then lets RE2 decide, could give the speed of plan A.

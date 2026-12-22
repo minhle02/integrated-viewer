@@ -173,7 +173,7 @@ classDiagram
 | Type | Role |
 |---|---|
 | `Layer` | The three layers: `LAYER_FILTERS`, `LAYER_QUICK`, `LAYER_SEARCH`. See [Filter.h](../../../modules/logcat/core/include/iv/logcat/core/Filter.h). |
-| `Predicate::line` | A pattern on the whole row, as shown. The search uses this pattern. |
+| `Predicate::line` | A pattern on the search line: the row as shown, with a `:` after the tag. The search uses this pattern. See [engine-search](../engine-search/DESIGN.md). |
 | `FilterEvaluator` | The compiled filters of one layer. `create` fails on a repeated ID or on a pattern that is not valid. Filters that are off do not take part, and neither do color filters. Their patterns are not checked. One thread at a time can use it. See [FilterEvaluator.h](../../../modules/logcat/core/include/iv/logcat/core/FilterEvaluator.h). |
 | `FilterEvaluator::mayPass` | It returns false when no line of a block with this summary can pass the layer. It needs no compiled pattern. |
 | `FilterMarker` | It reports which of its filters match a line, in their order. The app uses it for colors. |
@@ -329,7 +329,7 @@ for each rule:
     if the rule has levels: bits &= levelOk[level of the line]
     for each field in {pid, tid, tag} with a pattern:
         bits &= found[number of the line's text]       // a table look-up
-    for each field in {message, row as shown} with a pattern:
+    for each field in {message, search line} with a pattern:
         for each line still in bits: search its text   // once for each field and line
 result = alive & ~(OR of negative rules) & (OR of positive rules, if any)
 ```
@@ -358,7 +358,7 @@ This subsection describes the parts of the app that handle the filters.
 - `FilterLayers` turns the filters of the user into three layers.
 - The list has the positive and negative filters that are on.
 - The quick filter is one positive filter, or none.
-- The search is one positive filter on the whole row.
+- The search is one positive filter on the search line.
 - The app counts the views of each panel as the engine does. It drops events of an older view.
 - After any change of filters, the app compares its `MarkRules`. The `MarkRules` are the color filters that are on, then the positive filters that are applied, in order.
 - If the `MarkRules` change, the app marks the held rows again (`RowsMarked`).

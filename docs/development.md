@@ -414,7 +414,7 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 33 | Change a capture's date to 4 days earlier with `touch -t`. Then restart the app | The capture is deleted. Newer captures and other files stay | |
 | 34 | Stream a busy device for 10 minutes | No lines are lost compared with `adb logcat`. Memory stays under 500 MB in Activity Monitor | |
 | 35 | Press ⌘F (Ctrl+F on Windows), then type | The search field in the second row takes the keyboard. Typing goes into it. Press ⌘F again to select the text | |
-| 36 | Search `a.b` or `(` with **Re** off, then with **Re** on | Off: the text is found as typed. `(` is not an error. On: `.` matches any character. `(` is refused as a wrong pattern | |
+| 36 | Search `a.b` or `(` with **Re** off, then with **Re** on | Off: the dimmed text says fuzzy word search. `a.b` finds the words `a` and `b` with any spaces or separators between them, such as `a.b` and `a b`. `(` is not an error. On: the dimmed text says regex. `.` matches any character. `(` is refused as a wrong pattern | |
 | 37 | Check the top bar | Two rows in four groups, with lines between them. The groups are: Open files. Device (chooser, then Start and pause). Quick filter with the levels, then search. Theme (System, Dark, Light, then a **Theme: Default** drop-down) | |
 | 38 | Narrow the window to about 1200 px | The quick filter boxes shrink, tag first. Nothing overlaps | |
 | 39 | While streaming, press **Save** (under Open files). Name the file | The system's save dialog starts with `logcat-….log`. The file has the whole stream so far. The status bar says "Saved … to …" | |
@@ -486,7 +486,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 4 | Scroll up, or press pause. Then press it again | The view freezes while the line count grows. Then it follows again | |
 | 5 | Filter, search, bookmark and copy while streaming | They work as they do with files. New filters read the stream again from its start | |
 | 5a | Press Ctrl+F (⌘F on a Mac) with the page in focus | The search field in the second row of the top bar takes the keyboard. The browser's own find bar does **not** open | |
-| 5b | Search `a.b` with **Re** off, then with **Re** on | Off: the text is found as typed. On: `.` matches any character | |
+| 5b | Search `a.b` with **Re** off, then with **Re** on | Off: the words `a` and `b`, with any spaces or separators between them. On: `.` matches any character | |
 | 5c | Stream, then press **Save** under Open files | The browser downloads a file `logcat-….log`, with every line so far. The status bar says "Saved … as …" | |
 | 5d | Tick two captures of past-streaming-data. Press the Explorer's **Save** icon | The browser downloads one file, `combined.log`. It holds the two captures in the order of their names | |
 | 5e | Open the page with no devices. Press **Save** with no stream running | The button is off. Its tooltip says why | |
