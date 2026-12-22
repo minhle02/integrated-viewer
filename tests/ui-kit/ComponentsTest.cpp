@@ -338,6 +338,66 @@ TEST_CASE("A context menu opens at the mouse, and one choice closes it") {
   REQUIRE(!chosen.has_value());
 }
 
+TEST_CASE("A sub-menu opens beside its item, and a choice in it closes all") {
+  static constexpr std::array<MenuItem, 2> MORE = {MenuItem{.label = "Time"},
+                                                   MenuItem{.label = "PID"}};
+  constexpr std::array<MenuItem, 3> ITEMS = {
+      MenuItem{.label = "Copy"}, MenuItem{.label = "More", .items = MORE},
+      MenuItem{.label = "Last"}};
+  bool open = false;
+  ContextMenuResult seen;
+  Screen screen([&](const Look& i_look) {
+    const ContextMenuResult result = ContextMenu::draw(
+        {.open = std::exchange(open, false), .items = ITEMS}, i_look);
+    seen.visible = result.visible;
+    if (result.chosen) {
+      seen.chosen = result.chosen;
+      seen.chosenInside = result.chosenInside;
+    }
+  });
+  screen.moveTo(100.0F, 100.0F);
+  open = true;
+  screen.settle();
+  // The menu is 220 wide, and the sub-menu's first item is level with its own.
+  constexpr float MORE_Y = 100.0F + SPACING_4 + CONTROL_HEIGHT + MIDDLE;
+  constexpr float SUB_X = 100.0F + 220.0F + 50.0F;
+
+  screen.click(150.0F, MORE_Y);  // the item with the sub-menu
+  REQUIRE(seen.visible);
+  REQUIRE(!seen.chosen.has_value());
+
+  screen.moveTo(150.0F, MORE_Y + CONTROL_HEIGHT);  // "Last" closes it
+  screen.click(SUB_X, MORE_Y + CONTROL_HEIGHT);
+  REQUIRE(!seen.chosen.has_value());
+  REQUIRE(!seen.visible);  // that click was outside
+
+  open = true;
+  screen.moveTo(100.0F, 100.0F);
+  screen.settle();
+  screen.moveTo(150.0F, MORE_Y);
+  screen.click(SUB_X, MORE_Y + CONTROL_HEIGHT);  // "PID"
+  REQUIRE(seen.chosen == 1U);
+  REQUIRE(seen.chosenInside == 1U);
+  REQUIRE(!seen.visible);
+}
+
+TEST_CASE("A context menu is as wide as its widest item") {
+  constexpr std::array<MenuItem, 1> ITEMS = {MenuItem{
+      .label = "Copy first 10,000 lines as filter: Message, and more words"}};
+  bool open = false;
+  std::optional<size_t> chosen;
+  Screen screen([&](const Look& i_look) {
+    const ContextMenuResult result = ContextMenu::draw(
+        {.open = std::exchange(open, false), .items = ITEMS}, i_look);
+    chosen = result.chosen ? result.chosen : chosen;
+  });
+  screen.moveTo(10.0F, 10.0F);
+  open = true;
+  screen.settle();
+  screen.click(10.0F + 300.0F, 10.0F + SPACING_4 + MIDDLE);
+  REQUIRE(chosen == 0U);
+}
+
 TEST_CASE("A splitter sizes the pane while dragged, within its limits") {
   float size = 200.0F;
   bool sizesNext = false;
