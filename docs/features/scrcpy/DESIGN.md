@@ -75,7 +75,11 @@ This subsection lists the main choices and the reason for each one.
 | Where can a touch start? | On the picture only. A press on a bar does nothing | A bar is not a part of the device's screen. |
 | What ends a touch other than a release? | Stop, a change of display, the window losing the focus, and a new video size. The app sends the end itself | Otherwise the device keeps a finger down until the next touch. |
 | How does a touch end when the video size changes? | The app sends the end at once, with the new video size and the last point scaled to it | The server ignores a touch with the old video size, the end too. |
-| Pinch and gestures with more than one finger? | Not in this feature | Official scrcpy makes a pinch with Ctrl and a drag: a second finger, mirrored around the center. It can come later as one more `Touch` message for each event. |
+| Pinch and gestures with more than one finger? | Only the three-finger swipe of the toolbar button. No pinch | Official scrcpy makes a pinch with Ctrl and a drag: a second finger, mirrored around the center. It can come later as one more `Touch` message for each event. |
+| How does the three-finger swipe place its fingers? | On a line at right angles to the drag, 100 pixels of the video apart, the middle finger at the mouse. The line takes its direction when the drag is 1 in 100 of the long side of the video long, and keeps it until the release. The whole line moves inside the picture at the press. After that, each finger is clamped to the picture | A hand that swipes has its fingers across the motion. The reference web app put them in a row always, so a swipe to the side had its fingers one behind the other. The video and the touches are both in the display's current rotation, so a rotation of the device needs nothing more. |
+| When do the fingers of a swipe go down? | When the drag tells its direction: three DOWN at the press, then three MOVE at the mouse. A release before that is a tap: three DOWN and three UP, in a row | The direction is not known at the press. |
+| Which pointer ids has a swipe? | 100, 101 and 102 | The mouse has −2 and a plugin 0 to 9. The server makes the second and third DOWN `ACTION_POINTER_DOWN`, and the first two UP `ACTION_POINTER_UP`. |
+| How long is the swipe asked for? | For the next press only, as in the reference web app. The button again, Stop, a change of display, a new video size and the end of the mirror cancel it. Leaving the picture does not | The reference web app cancelled it when the mouse left the picture. The mouse then went back to the button, and the press turned it on again. |
 | Do the threads of a mirror come from a pool? | No. `MirrorService` has four threads of its own: mirror, log, control and display | Each one waits for the device nearly all the time. A waiting thread in the engine's pool takes a worker from the logcat engine. The standalone app has no engine and no pool. A control message must not wait behind a task of a pool. |
 | How many threads does the web app need? | 4 for the mirror, 1 to watch the devices. The page makes 8 at start (`PTHREAD_POOL_SIZE=8`) | A thread of WebAssembly is a Web Worker, which the page makes at start. A thread past that number waits until the browser makes a worker. The logcat page makes 12. A page that holds both apps needs the sum. |
 
@@ -268,6 +272,8 @@ sequenceDiagram
   | A new video size | Sends UP at `pressed` scaled to the new size, with the new size |
   | A second DOWN while one is down | Ignores it |
 
+- A swipe of three fingers is held apart from `pressed`, in `swipe`. After `SwipeToggled`, `swipeArmed` is set. The next DOWN clears it and makes `swipe` with the point of the press, and sends nothing. Each MOVE keeps the point. When the drag is long enough (`FingerLine::knowsDirection`), the app takes the step across the drag (`FingerLine::across`) and the move that keeps the line inside the picture (`FingerLine::fit`). Then it sends three DOWN at the press and three MOVE at the mouse, and three MOVE for each later MOVE. An UP sends three UP and clears `swipe`. Each rule of the table above ends a swipe in the same way, with three UP if its fingers are down. Each of them also clears `swipeArmed`.
+
 - The server ignores a touch with an old video size. The app keeps the video size of the state, so only a touch that crosses a rotation can meet this, and the rule above ends it.
 - A long press is a DOWN, no MOVE, then an UP. It needs nothing more.
 - A key goes the same way, as `InjectKeycode`. Text that ImGui gives as characters goes as `InjectText`.
@@ -430,7 +436,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_device` | Adds `AdbDeviceLink` | `iv_adb`, `iv_ports` |
 | `iv_platform` | Adds `OpenH264Sink` and `PictureSlot` (desktop), `BrowserVideo` (web) | `iv_ports` |
 | `iv_ui_window` | Adds `YuvTexture` | SDL3, Dear ImGui |
-| `iv_scrcpy_core` | `ServerArgs`, `StreamIntro`, `PacketReader`, `ConfigJoiner`, `SpsReader`, `ControlMessage`, `ControlCodec`, `DisplayList`, `Letterbox` | `iv_base` |
+| `iv_scrcpy_core` | `ServerArgs`, `StreamIntro`, `PacketReader`, `ConfigJoiner`, `SpsReader`, `ControlMessage`, `ControlCodec`, `DisplayList`, `Letterbox`, `FingerLine` | `iv_base` |
 | `iv_scrcpy_api` | `Mirror`, `MirrorRequest`, `MirrorEvent`. Header only | `iv_scrcpy_core` |
 | `iv_scrcpy_mirror` | `MirrorService` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_ports` |
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
@@ -646,6 +652,13 @@ classDiagram
         clampToVideo(point, area, videoSize) Point
         scale(point, oldSize, newSize) Point
     }
+    class FingerLine {
+        <<static>>
+        knowsDirection(from, to, videoSize) bool
+        across(from, to) Step
+        fit(at, step, videoSize) Step
+        fingers(at, step, shift, videoSize) array~Point, 3~
+    }
     SpsReader ..> SpsInfo
     PacketReader ..> Unit
     DisplayList ..> Display
@@ -659,9 +672,10 @@ classDiagram
 | `PacketReader` | Cuts the channel into units of the scrcpy 4.1 format. Each unit starts with 12 bytes, big-endian. If bit 63 of the first 64 bits is set, the unit is a **session packet**: bytes 4 to 7 are the width, bytes 8 to 11 the height, and no payload follows. Else it is a **media packet**: the first 64 bits are the PTS and the flags (bit 62 "config", bit 61 "key frame"), the next 32 bits the size of the payload that follows. A size of 0 is an error |
 | `ConfigJoiner` | Keeps a config packet and puts it in front of the next packet |
 | `SpsReader` | Reads the profile, the constraint flags and the level from an SPS, and gives the codec string, such as `avc1.42c01f`, for the web decoder. It also reads the size, which the tests compare with the session packet |
-| `ControlCodec` | The bytes of each control message, in the layout of scrcpy 4.1. A scroll takes values from −16 to 16, divides them by 16 and clamps them to [−1, 1] before the fixed-point encoding, as the client of scrcpy 4.1 does. A `Touch` has the pointer id of its field `pointerId`, which is −2 for the mouse and 0 to 9 for a plugin's fingers, no buttons, and pressure 1, or 0 for UP. The tests use the bytes of scrcpy's own tests (`app/tests/test_control_msg_serialize.c` at tag v4.1) |
+| `ControlCodec` | The bytes of each control message, in the layout of scrcpy 4.1. A scroll takes values from −16 to 16, divides them by 16 and clamps them to [−1, 1] before the fixed-point encoding, as the client of scrcpy 4.1 does. A `Touch` has the pointer id of its field `pointerId`, which is −2 for the mouse, 0 to 9 for a plugin's fingers and 100 to 102 for a three-finger swipe, no buttons, and pressure 1, or 0 for UP. The tests use the bytes of scrcpy's own tests (`app/tests/test_control_msg_serialize.c` at tag v4.1) |
 | `DisplayList` | Reads the text of the display command (section 2.6) and gives the displays, each with its id and size. Also finds the line `[server] ERROR: ...` in the server's log |
 | `Letterbox` | The rectangle where the picture fits in an area and keeps its shape. `toVideo` turns a point of the area into pixels of the video, or none if the point is on a bar. `clampToVideo` gives the nearest pixel of the video for any point. `scale` moves a point to a new video size |
+| `FingerLine` | Where the three fingers of a swipe are. `knowsDirection` says whether a drag is 1 in 100 of the long side of the video long. `across` gives the step from one finger to the next, 100 pixels at right angles to the drag, with x not below 0, and a row for no drag. `fit` gives the move of the whole line that keeps each finger inside the video, or the middle of the video on an axis where the line is too long. `fingers` gives the three points, each clamped to the video |
 
 ### 3.4 The mirror service
 
@@ -776,6 +790,13 @@ struct MirrorStopped {
 using MirrorPhase = std::variant<MirrorIdle, MirrorPushing, MirrorStarting,
                                  MirrorRunning, MirrorStopped>;
 
+struct SwipeTouch {
+  VideoPoint from;                 // the press
+  VideoPoint at;                   // the mouse now
+  std::optional<VideoStep> step;   // once the drag tells its direction
+  VideoStep shift;                 // keeps the line inside the picture
+};
+
 struct MirrorState {
   std::vector<ports::Device> devices;
   std::optional<base::Error> devicesError;
@@ -787,6 +808,8 @@ struct MirrorState {
   uint32_t videoHeight = 0U;
   bool keyboardOn = true;
   std::optional<VideoPoint> pressed;  // the last point of a touch that is down
+  bool swipeArmed = false;            // the next press is a three-finger swipe
+  std::optional<SwipeTouch> swipe;    // a three-finger swipe that is held
   uint64_t ticket = 0U;  // of the mirror asked for last
 };
 
@@ -797,6 +820,7 @@ struct StartPressed {};
 struct StopPressed {};
 struct RetryPressed {};
 struct KeyboardToggled {};
+struct SwipeToggled {};  // the button of the three-finger swipe
 struct Pointer { TouchAction action; uint32_t x; uint32_t y; };  // video pixels
 struct Wheel { uint32_t x; uint32_t y; float dx; float dy; };
 struct Key { KeyAction action; uint32_t androidKeycode; uint32_t meta; };
@@ -947,7 +971,8 @@ This section lists how each part is tested.
 | `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the text of the display command (a display with its size, a virtual display, the override size and the base size, an `mDisplayId` that differs from the header, the device name with and without `(`, the order of the list, lines after the last block), session packets and media packets cut at each place, the letterbox at each shape, a clamp from each side, a scale across a rotation |
 | `SyncPush` | Unit tests: the frames of a file of 0 bytes, of 64 KiB, and of 64 KiB + 1, and the answers `OKAY` and `FAIL` |
 | `MirrorService` | Tests with a fake `DeviceLink` that plays a recorded mirror: start, a server error, a refused connect, a device that goes away, a stop during each phase, an old ticket |
-| `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag |
+| `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag. For the three-finger swipe: the button with and without a mirror, a drag too short to tell its direction, a swipe down, a swipe to a side, a swipe at an edge, a tap, Stop before and during the drag, a new video size, the end of the mirror |
+| `FingerLine` | Unit tests: the length that tells the direction, the step across a drag down, up, to each side and on a slant, a line that fits, a line at each edge, a line longer than the video, a line that follows the mouse past an edge |
 | `MirrorView` | Drawn in a hidden window for each phase, as for logcat |
 | `OpenH264Sink` | A recorded H.264 stream from the test device, decoded to a known size |
 | `BrowserVideo` | Under Node, with a fake `VideoDecoder` and a fake `document` on `globalThis`, as `FakeAdbHost.js` fakes the host: delta packets before the first key packet are dropped, a key packet configures the decoder with its codec, a new codec configures again, `reset` closes the decoder, a decoder error comes back from the next `push` |

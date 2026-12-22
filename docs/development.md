@@ -465,6 +465,12 @@ build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png -
 | 22 | Start and stop 20 times, then check the device with `adb shell ls /data/local/tmp` and `ps` | No `scrcpy` server stays on the device | |
 | 23 | Leave a mirror idle on a still screen, then check Activity Monitor | Processor use is low, and memory stays under 300 MB | |
 | 24 | Delete `libopenh264-*` beside the program, then start a mirror | The mirror ends at once with **the video decoder is missing** | |
+| 25 | Run `adb shell settings put system pointer_location 1`. Start a mirror. Press the hand button in the middle of the toolbar, then drag down on the picture | The button shows on, and the mouse is a hand over the picture. The device draws three lines side by side, in a row. After the release the button is off, and the next drag draws one line | |
+| 26 | The same with a drag to the left, then one on a slant | Three lines one above the other, in a column. Then three lines on the slant, with the fingers across it | |
+| 27 | Press the hand button, then drag from near the left edge of the picture | Three lines, all on the picture | |
+| 28 | Press the hand button, then click the picture once without a drag | The device shows a tap of three fingers in a row | |
+| 29 | Press the hand button twice, then drag | One line: the second press cancelled the swipe | |
+| 30 | Press the hand button, then **Stop**. Start again and drag | One line. Then run `adb shell settings put system pointer_location 0` | |
 
 ### Web
 
@@ -541,6 +547,7 @@ This section lists the checks for the scrcpy viewer in a browser. Under Node, a 
 | 18 | With a mirror running, open the console and run `document.getElementById('iv-video').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video').style.clipPath` starts with `path(` | |
 | 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once with **test** in the banner. Reload the page to undo it | |
 | 20 | Leave a mirror running 10 minutes on a screen that changes | The picture stays smooth. The tab's memory, in the browser's task manager, does not grow | |
+| 21 | Do rows 25 and 26 of the [desktop checks](#scrcpy-viewer) | The same results. The mouse is a hand over the picture while the button is on | |
 
 ### Terminal
 
