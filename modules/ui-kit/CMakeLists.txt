@@ -12,6 +12,7 @@ iv_add_module(iv_ui_kit
     src/Progress.cpp
     src/RailItem.cpp
     src/SegmentedControl.cpp
+    src/SelectableText.cpp
     src/SidePanel.cpp
     src/Splitter.cpp
     src/StatusBar.cpp
