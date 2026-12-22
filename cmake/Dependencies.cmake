@@ -225,6 +225,20 @@ if(IV_BUILD_UI)
   endif()
 endif()
 
+# The decoder of the .xz files that the web pages fetch in place of their apps'
+# .wasm and .data: XZ Embedded. Browsers cannot unpack xz themselves.
+# apps/web-common builds it into a small module of its own.
+if(EMSCRIPTEN AND IV_BUILD_UI)
+  FetchContent_Declare(xz_embedded
+    URL https://github.com/tukaani-project/xz-embedded/archive/refs/tags/v2024-12-30.tar.gz
+    URL_HASH SHA256=ee12fa8c49c9c0ef4a144af4234d2530d786c1ce14247a7d5fc92a946628977d
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    SOURCE_SUBDIR iv-none  # fetched only: XZ Embedded has no CMake file
+    EXCLUDE_FROM_ALL
+    SYSTEM)
+  FetchContent_MakeAvailable(xz_embedded)
+endif()
+
 # The Python SDK, for a host's server: Python only, with the program iv_logcat_host.
 # The interpreter is for its tests. Not in a cross build: the program there is
 # not one this machine runs.

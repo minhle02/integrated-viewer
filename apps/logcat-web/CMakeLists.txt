@@ -20,16 +20,17 @@ target_link_options(iv_logcat_web PRIVATE
 file(GLOB IV_WEB_FONTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/assets/fonts/*")
 set_property(TARGET iv_logcat_web APPEND PROPERTY LINK_DEPENDS ${IV_WEB_FONTS})
 
+# The page fetches the .wasm and .data packed, and unpacks them.
+iv_web_pack(iv_logcat_web)
+
 # The folder a web server is pointed at:
 #   cmake --install build/web-release --component web --prefix dist/web
 # The component keeps out what dependencies would install.
 install(FILES
-  index.html
-  CanvasScaleFix.js
-  CoiServiceWorker.js
+  logcat.html
   $<TARGET_FILE:iv_logcat_web>
-  $<TARGET_FILE_DIR:iv_logcat_web>/iv_logcat_web.wasm
-  $<TARGET_FILE_DIR:iv_logcat_web>/iv_logcat_web.data
+  $<TARGET_FILE_DIR:iv_logcat_web>/iv_logcat_web.wasm.xz
+  $<TARGET_FILE_DIR:iv_logcat_web>/iv_logcat_web.data.xz
   DESTINATION .
   COMPONENT web)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/licenses

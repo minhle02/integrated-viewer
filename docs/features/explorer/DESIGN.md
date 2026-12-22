@@ -283,7 +283,7 @@ interface IvRemote {
 interface IvRemoteEntry { name: string; folder: boolean; size?: number }
 ```
 
-The full interface is in [IvRemote.ts](../../../apps/logcat-web/server/src/IvRemote.ts).
+The full interface is in [IvRemote.ts](../../../apps/web-common/server/src/IvRemote.ts).
 
 - `list` and `save` are optional. [RemoteHostFiles](../../../modules/platform/include/iv/platform/RemoteHostFiles.h) asks `offersList()` and `offersSave()`. Then `WebVolumes::addHost` makes the volume from the answers.
 - The root's path is the ticket's name. A `name` is the whole name, such as `android-logs/log01`. `OpenFiles` takes that name. So ticked rows open with no change.

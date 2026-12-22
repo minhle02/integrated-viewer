@@ -126,7 +126,7 @@ class WebApp {
         m_transport(platform::BrowserTimes{}),
         m_devices(makeDevices()),
         m_link(m_transport, device::AdbTimes{}),
-        // index.html has loaded the page's host.js, if it has one, before this.
+        // scrcpy.html has loaded the page's host.js, if any, before this.
         // A browser with no decoder gets no sink: a start then fails.
         m_video(platform::BrowserVideo::isOffered()
                     ? std::make_unique<platform::BrowserVideo>()

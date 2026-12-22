@@ -4,7 +4,7 @@
   "type": "module",
   "description": "The host site: gives the viewer its ADB connections (host.js), and serves dist/web for testing.",
   "scripts": {
-    "build": "cd ../../.. && cmake --preset web-release && cmake --build --preset web-release && cmake --install build/web-release --component web --prefix dist/web && cd apps/logcat-web/server && npm run build:host",
+    "build": "cd ../../.. && cmake --preset web-release && cmake --build --preset web-release && cmake --install build/web-release --component web --prefix dist/web && cd apps/web-common/server && npm run build:host",
     "build:host": "vite build",
     "serve": "vite preview",
     "serve:plain": "vite preview --mode plain",

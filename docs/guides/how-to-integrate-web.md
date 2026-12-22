@@ -39,13 +39,15 @@ cmake --install build/web-release --component web --prefix dist/web
 
 | File in `dist/web/` | What it is |
 |---|---|
-| `index.html` | The page that starts the viewer |
-| `iv_logcat_web.js`, `iv_logcat_web.wasm`, `iv_logcat_web.data` | The viewer and its fonts: about 5 MB before compression |
+| `logcat.html` | The page that starts the viewer |
+| `iv_logcat_web.js`, `iv_logcat_web.wasm.xz`, `iv_logcat_web.data.xz` | The viewer and its fonts: 2.8 MB, packed with xz. The page unpacks them |
+| `XzDecoder.js` | Unpacks the `.xz` files in the page |
 | `CoiServiceWorker.js` | Adds the two headers below, if your server does not add them |
+| `CanvasScaleFix.js` | Lets the viewer draw at display scales such as 1.15 |
 | `licenses/` | Include them with the viewer |
 | `host.js` | **Yours.** The commands above do not create it |
 
-Put the folder anywhere on your site, for example `/viewer/`. All addresses in it are relative.
+Put the folder anywhere on your site, for example `/viewer/`. All addresses in it are relative. Link to `logcat.html`: the folder has no `index.html`.
 
 **Requirements:**
 
@@ -62,22 +64,22 @@ Put the folder anywhere on your site, for example `/viewer/`. All addresses in i
 - A frame is possible only if **the page around it is also cross-origin isolated**. This affects what the outer page may load. So a new tab is much simpler.
 - With `Cross-Origin-Embedder-Policy`, anything the page loads from another origin needs CORS or a `Cross-Origin-Resource-Policy` header.
 - With `Cross-Origin-Opener-Policy`, the viewer's page has no `window.opener` link to your page. Pass credentials by cookie or by storage of the same origin. Do not pass them by calling into the opening page.
-- Serve `.wasm` files as `application/wasm`. Serve `.js` files as JavaScript. The file names do not change between versions. So have browsers revalidate them.
+- Serve `.js` files as JavaScript. The `.xz` files can have any type. The page unpacks them, so do not configure compression for them: it gains nothing. The file names do not change between versions. So have browsers revalidate them.
 
-If your site has a Content Security Policy (not tried by us): `index.html` has an inline script and an inline style. The viewer also needs WebAssembly and workers from its own origin.
+If your site has a Content Security Policy (not tried by us): `logcat.html` has an inline script and an inline style. The viewer also needs WebAssembly and workers from its own origin.
 
 ## 2. Give it devices: `host.js`
 
 This section tells you how to write `host.js`, which gives the viewer its connections to devices.
 
-`index.html` imports `./host.js`. Then it starts the viewer. The module sets `window.ivAdbHost`.
+`logcat.html` imports `./host.js`. Then it starts the viewer. The module sets `window.ivAdbHost`.
 
 - Set `window.ivAdbHost` **while the module loads**. The viewer looks for it once, at start. Do slow work, such as fetching a token, inside `open`.
 - Without it, the viewer works with files. It shows no device controls. A missing or broken `host.js` only logs a message in the console.
 - `host.js` is any ES module. Plain JavaScript is enough.
 - Do not edit the files in `dist/web`. The next install overwrites them.
 
-This is the whole contract, in [IvAdbHost.ts](../../apps/logcat-web/server/src/IvAdbHost.ts):
+This is the whole contract, in [IvAdbHost.ts](../../apps/web-common/server/src/IvAdbHost.ts):
 
 ```ts
 export interface IvAdbStream {
@@ -188,7 +190,7 @@ on a new connection from the page:
 
 This section tells you how to use our backend with your own addresses and your own token.
 
-[apps/logcat-web/server](../../apps/logcat-web/server) is a complete host. `AdbHost` implements `IvAdbHost`. It works over one shared PacketMux session. It has WebRTC, with a WebSocket fallback. You only state where your backend is. Change the code inside the `if` at the bottom of [host.ts](../../apps/logcat-web/server/src/host.ts) to this:
+[apps/web-common/server](../../apps/web-common/server) is a complete host. `AdbHost` implements `IvAdbHost`. It works over one shared PacketMux session. It has WebRTC, with a WebSocket fallback. You only state where your backend is. Change the code inside the `if` at the bottom of [host.ts](../../apps/web-common/server/src/host.ts) to this:
 
 ```ts
 const config: SessionManagerConfig = {
@@ -203,7 +205,7 @@ window.ivAdbHost ??= createAdbHost(window, () => new SessionManager(config));
 ```
 
 ```sh
-cd apps/logcat-web/server
+cd apps/web-common/server
 npm install
 npm run build:host      # writes dist/web/host.js, one file
 npm test                # with IV_BACKEND_URL set, also tries a backend with our paths and no token
@@ -219,7 +221,7 @@ Your backend needs these parts:
 | WebRTC offer endpoint (optional) | Accepts `POST {session_id, sdp}`. The endpoint answers with `{sdp}`. Status 409 means no free slot. 403 means refused. 404, 405 or 501 means not offered. Any failure falls back to the WebSocket |
 | WebRTC data channel | Label `transport`. It is negotiated, has id 0, and is ordered. It uses no STUN or TURN |
 
-Our `host.ts` expects both endpoints on the page's origin. So there is no CORS and no mixed content. For local work, [vite.config.js](../../apps/logcat-web/server/vite.config.js) forwards `/api` to `http://127.0.0.1:7878`. The security notes in section 3 apply here too.
+Our `host.ts` expects both endpoints on the page's origin. So there is no CORS and no mixed content. For local work, [vite.config.js](../../apps/web-common/server/vite.config.js) forwards `/api` to `http://127.0.0.1:7878`. The security notes in section 3 apply here too.
 
 ## 5. PacketMux over your own connection: `Transport`
 
@@ -262,7 +264,7 @@ class MyTransport extends PushTransport {
 }
 ```
 
-Then make the private `dial(sessionId)` method of [SessionManager](../../apps/logcat-web/server/src/tunnel/SessionManager.ts) return it:
+Then make the private `dial(sessionId)` method of [SessionManager](../../apps/web-common/server/src/tunnel/SessionManager.ts) return it:
 
 ```ts
 private async dial(sessionId: string): Promise<Transport> {

@@ -7,7 +7,7 @@
 #include <string>
 
 // In FakePage.js. Loads the page again at a display scale, with
-// apps/logcat-web/CanvasScaleFix.js applied (1) or not (0).
+// apps/web-common/CanvasScaleFix.js applied (1) or not (0).
 extern "C" void ivTestLoadPage(double i_scale, int i_fixed);
 
 namespace iv::web {
@@ -46,7 +46,7 @@ WindowSize openWindow(const double i_scale, const CanvasFix i_fix) {
 }
 
 // If this fails after an update of SDL, SDL no longer needs the fix: remove
-// apps/logcat-web/CanvasScaleFix.js and this test.
+// apps/web-common/CanvasScaleFix.js and this test.
 TEST_CASE("Without the canvas fix, SDL makes an empty window at a 1.15 scale") {
   REQUIRE(openWindow(1.0, CANVAS_FIX_OFF) == FAKE_PAGE_SIZE);
   REQUIRE(openWindow(1.15, CANVAS_FIX_OFF) == WindowSize{});

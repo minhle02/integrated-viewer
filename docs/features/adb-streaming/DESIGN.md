@@ -84,7 +84,7 @@ This section lists each module, what it holds, and what it depends on.
 | `iv_logcat_core` | `LineAssembler` | Same as other core code |
 | `iv_logcat_capture` | `CaptureService`, `IngestThread` | The api, core and ports modules. Not the engine. |
 | `iv_logcat_engine` | `GrowthFeed`, `CaptureReader`, `CaptureTail` | Never `iv_adb` or `iv_logcat_capture` |
-| `apps/logcat-web/server` | The host website: the tunnel code, in TypeScript | `packetmux` (JS) |
+| `apps/web-common/server` | The host website: the tunnel code, in TypeScript | `packetmux` (JS) |
 
 The platform module does not know logcat. The app gives the store a folder, `temp-live-run`. It also gives a name prefix, `logcat`.
 
@@ -459,7 +459,7 @@ sequenceDiagram
 
 Each later connection is one more stream on the same session. When the session is lost, the host dials it again. A stream that stopped does not start again on its own.
 
-### 8.4 The host website, `apps/logcat-web/server`
+### 8.4 The host website, `apps/web-common/server`
 
 This subsection lists the files of the host website and what each one does.
 
@@ -477,7 +477,7 @@ This subsection lists the files of the host website and what each one does.
 - `open` waits until the backend accepts the stream. This takes one round trip. So a host without an ADB server fails at this step, and it gives the reason.
 - The page makes the session at the first connection. When the user leaves the page, the session ends. That frees the backend's WebRTC slot at once.
 - `vite preview` sends `/api` to `http://127.0.0.1:7878`. This includes WebSockets. The page stays on one origin. So it needs no CORS and no mixed content.
-- If `host.js` exists, the viewer's `index.html` imports it. Then the viewer starts.
+- If `host.js` exists, the viewer's page imports it. Then the viewer starts.
 
 ## 9. Wiring
 

@@ -1,5 +1,5 @@
 // Adds the two headers that make the page cross-origin isolated, which threads
-// need, for a server that does not send them. See index.html.
+// need, for a server that does not send them. See the pages, such as logcat.html.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 

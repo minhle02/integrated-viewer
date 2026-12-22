@@ -204,7 +204,7 @@ The 30 seconds need no timer. A device that comes or goes wakes the frame loop, 
 
 ### 2.6 The web page
 
-`integrated.html` is beside `index.html`, `scrcpy.html` and `terminal.html` in the web build. It loads the same `host.js`, the same service worker for cross-origin isolation, and `iv_integrated_web.js`. The program holds what the three pages hold:
+`integrated.html` is beside `logcat.html`, `scrcpy.html` and `terminal.html` in the web build. It loads the same `host.js`, the same service worker for cross-origin isolation, the same `XzDecoder.js`, and `iv_integrated_web.js`. The program holds what the three pages hold:
 
 - the fonts, the plugins and the scrcpy server file, loaded before `main`.
 - a local engine for logcat, with its pool and its OPFS cache store. The page has no remote engine.

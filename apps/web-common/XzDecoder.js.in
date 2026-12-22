@@ -1,0 +1,117 @@
+// Loads a web app from .xz files: each page fetches <app>.wasm.xz and
+// <app>.data.xz in place of the .wasm and .data, at about a third of their
+// size, for slow networks. Browsers cannot unpack xz, so this file carries a
+// decoder: XZ Embedded, built from XzDecoder.cpp to WebAssembly (about 11 KB),
+// which the build writes into this file. It needs no help from the server.
+//
+//   ivXz.load(Module, 'iv_logcat_web', say)  before the app's script is added
+//   ivXz.fetch(url, onBytes)                 an .xz file, unpacked
+//   ivXz.unpack(bytes)                       the bytes of an .xz file, unpacked
+(() => {
+  const DECODER = '@IV_WASM_BASE64@';
+  // XZ Embedded's xz_ret, by value.
+  const RESULTS = ['not finished', 'done', 'an unknown check', 'no memory',
+                   'a memory limit', 'not an xz file', 'unknown options',
+                   'damaged data', 'cut short'];
+  const XZ_STREAM_END = 1;
+
+  let compiled = null;
+  const decoder = async () => {
+    compiled ??= WebAssembly.compile(Uint8Array.from(atob(DECODER), (c) => c.charCodeAt(0)));
+    // An instance of its own for each file: its memory, which holds the file
+    // and what it unpacks to, goes with it.
+    const instance = await WebAssembly.instantiate(await compiled, {
+      env: {emscripten_notify_memory_growth: () => {}},
+    });
+    instance.exports._initialize();
+    return instance.exports;
+  };
+
+  // The bytes of an .xz file, unpacked, as an ArrayBuffer. Throws for a file
+  // that is damaged or not xz.
+  const unpack = async (bytes) => {
+    const xz = await decoder();
+    const packed = xz.malloc(bytes.length);
+    if (!packed) throw new Error('no memory to unpack ' + bytes.length + ' bytes');
+    new Uint8Array(xz.memory.buffer, packed, bytes.length).set(bytes);
+    const size = xz.ivXzUnpackedSize(packed, bytes.length);
+    if (size < 0) throw new Error('not an xz file');
+    const out = xz.malloc(Math.max(size, 1));
+    if (!out) throw new Error('no memory to unpack ' + size + ' bytes');
+    const result = xz.ivXzUnpack(packed, bytes.length, out, size);
+    if (result !== XZ_STREAM_END) {
+      throw new Error('could not unpack: ' + (RESULTS[result] ?? 'error ' + result));
+    }
+    return xz.memory.buffer.slice(out, out + size);
+  };
+
+  // Fetches an .xz file and unpacks it. onBytes(received, total) follows the
+  // download; total is 0 when the server does not say it.
+  const fetchFile = async (url, onBytes = () => {}) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(url + ': ' + response.status + ' ' + response.statusText);
+    // With Content-Encoding, the length is of the bytes as they were sent.
+    const total = response.headers.has('Content-Encoding') ? 0
+        : Number(response.headers.get('Content-Length')) || 0;
+    const chunks = [];
+    let received = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      onBytes(received, total);
+    }
+    const bytes = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    try {
+      return await unpack(bytes);
+    } catch (error) {
+      throw new Error(url + ': ' + error.message);
+    }
+  };
+
+  const megabytes = (bytes) => (bytes / 1e6).toFixed(1);
+
+  // Fetches the .wasm.xz and .data.xz of the app `name`, both at once, and
+  // gives them to Emscripten through `Module`. Call it before the app's script
+  // is added. onStatus(text) shows the progress.
+  const load = async (Module, name, onStatus = () => {}) => {
+    const received = [0, 0];
+    const totals = [0, 0];
+    const progress = (index) => (bytes, total) => {
+      received[index] = bytes;
+      totals[index] = total;
+      const sum = (list) => list.reduce((a, b) => a + b, 0);
+      onStatus(totals.every((value) => value > 0)
+          ? `Loading… ${megabytes(sum(received))} / ${megabytes(sum(totals))} MB`
+          : `Loading… ${megabytes(sum(received))} MB`);
+    };
+    // The module compiles while the data still comes.
+    const [wasm, unpackedData] = await Promise.all([
+      fetchFile(name + '.wasm.xz', progress(0)).then((bytes) => WebAssembly.compile(bytes)),
+      fetchFile(name + '.data.xz', progress(1)),
+    ]);
+    let data = unpackedData;
+    onStatus('Starting…');
+    Module.instantiateWasm = (imports, ready) => {
+      WebAssembly.instantiate(wasm, imports).then(
+          (instance) => ready(instance, wasm),
+          (error) => Module.onAbort?.('could not start ' + name + '.wasm: ' + error));
+      return {};  // the exports come later, through ready
+    };
+    // Emscripten asks once, as its script starts.
+    Module.getPreloadedPackage = () => {
+      const bytes = data;
+      data = null;
+      return bytes;
+    };
+  };
+
+  globalThis.ivXz = {unpack, fetch: fetchFile, load};
+})();

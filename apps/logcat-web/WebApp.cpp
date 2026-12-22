@@ -96,7 +96,7 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_fonts(i_fonts),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
-      // index.html has loaded the page's host.js, if it has one, before this.
+      // logcat.html has loaded the page's host.js, if it has one, before this.
       m_wiring(
           platform::BrowserRemote::isOffered()
               ? std::unique_ptr<Wiring>(

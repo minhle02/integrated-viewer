@@ -18,6 +18,20 @@ if(EMSCRIPTEN)
   endif()
 endif()
 
+# Packs the .wasm and .data that a web app's link makes into .xz files, about a
+# third of their size, each time the app links. The page fetches those, and
+# unpacks them with apps/web-common/XzDecoder.js.
+function(iv_web_pack target)
+  set(folder "$<TARGET_FILE_DIR:${target}>")
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} "-DFILE=${folder}/${target}.wasm"
+      -P "${PROJECT_SOURCE_DIR}/cmake/XzPack.cmake"
+    COMMAND ${CMAKE_COMMAND} "-DFILE=${folder}/${target}.data"
+      -P "${PROJECT_SOURCE_DIR}/cmake/XzPack.cmake"
+    COMMENT "Packing ${target}.wasm and ${target}.data"
+    VERBATIM)
+endfunction()
+
 # Links a JavaScript library into whatever links the target.
 function(iv_add_js_library target file)
   set(path "${CMAKE_CURRENT_SOURCE_DIR}/${file}")

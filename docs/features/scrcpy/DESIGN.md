@@ -347,11 +347,11 @@ What the command prints, on the SM-X133 (the lines that the app reads):
 
 This subsection gives the parts that only the web viewer has. The app, the view, the mirror service and the protocol are the same as on desktop.
 
-**The page.** `apps/scrcpy-web` builds `iv_scrcpy_web.js`, `.wasm` and `.data`. Its page is `scrcpy.html`. The `web` install component puts all of them in `dist/web`, beside the logcat viewer. The two pages share `host.js`, `CoiServiceWorker.js` and `CanvasScaleFix.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/scrcpy.html`.
+**The page.** `apps/scrcpy-web` builds `iv_scrcpy_web.js`, `.wasm.xz` and `.data.xz`. Its page is `scrcpy.html`. The `web` install component puts all of them in `dist/web`, beside the logcat viewer. The pages share `host.js` and the files of `apps/web-common`: `CoiServiceWorker.js`, `CanvasScaleFix.js` and `XzDecoder.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/scrcpy.html`.
 
 | Question | Answer | Why |
 |---|---|---|
-| Where is the page? | `dist/web/scrcpy.html`, beside `index.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. `integrated.html`, the [integrated view](../integrated-view/DESIGN.md), is in the same folder. |
+| Where is the page? | `dist/web/scrcpy.html`, beside `logcat.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. `integrated.html`, the [integrated view](../integrated-view/DESIGN.md), is in the same folder. |
 | How does the app reach devices? | `BrowserTransport`, `AdbDeviceService` and `AdbDeviceLink` with no launcher | The same as the logcat web viewer. `AdbDeviceLink` already has a constructor with no launcher. |
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
 | What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/scrcpy-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the view shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to `MirrorView`. |

@@ -244,12 +244,27 @@ if(EMSCRIPTEN)
     SOURCES web/CanvasScaleTest.cpp
     DEPS SDL3::SDL3)
   set(fake_page "${CMAKE_CURRENT_SOURCE_DIR}/web/FakePage.js")
-  set(canvas_fix "${PROJECT_SOURCE_DIR}/apps/logcat-web/CanvasScaleFix.js")
+  set(canvas_fix "${PROJECT_SOURCE_DIR}/apps/web-common/CanvasScaleFix.js")
   target_link_options(iv_web_page_tests PRIVATE
     "SHELL:--js-library \"${fake_page}\""
     "SHELL:--pre-js \"${canvas_fix}\"")
   set_property(TARGET iv_web_page_tests APPEND PROPERTY
     LINK_DEPENDS "${fake_page}" "${canvas_fix}")
+endif()
+
+# The decoder of the .xz files that the web pages fetch: the page's own
+# XzDecoder.js, as the build writes it, on files packed as the build packs them.
+if(TARGET iv_xz_decoder)
+  set(xz_decoder_folder "${PROJECT_BINARY_DIR}/apps/web-common")
+  add_test(NAME web_xz_decoder
+    COMMAND ${CMAKE_COMMAND} "-DNODE=${CMAKE_CROSSCOMPILING_EMULATOR}"
+      "-DTEST=${CMAKE_CURRENT_SOURCE_DIR}/web/XzDecoderTest.mjs"
+      "-DDECODER=${xz_decoder_folder}/XzDecoder.js"
+      "-DMODULE=${xz_decoder_folder}/XzDecoder.wasm"
+      "-DDATA=${PROJECT_SOURCE_DIR}/assets/fonts/Inter-Regular.ttf"
+      "-DPACK=${PROJECT_SOURCE_DIR}/cmake/XzPack.cmake"
+      "-DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/xz-decoder"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/web/XzDecoderTest.cmake")
 endif()
 
 # The host's side of a remote engine: for a server, not the browser.

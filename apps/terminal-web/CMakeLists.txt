@@ -23,12 +23,15 @@ file(GLOB_RECURSE IV_TERMINAL_WEB_FONTS CONFIGURE_DEPENDS
 set_property(TARGET iv_terminal_web APPEND PROPERTY LINK_DEPENDS
   ${IV_TERMINAL_WEB_FONTS})
 
+# The page fetches the .wasm and .data packed, and unpacks them.
+iv_web_pack(iv_terminal_web)
+
 # Beside the logcat viewer, in the same folder of the same component.
 install(FILES
   terminal.html
   $<TARGET_FILE:iv_terminal_web>
-  $<TARGET_FILE_DIR:iv_terminal_web>/iv_terminal_web.wasm
-  $<TARGET_FILE_DIR:iv_terminal_web>/iv_terminal_web.data
+  $<TARGET_FILE_DIR:iv_terminal_web>/iv_terminal_web.wasm.xz
+  $<TARGET_FILE_DIR:iv_terminal_web>/iv_terminal_web.data.xz
   DESTINATION .
   COMPONENT web)
 install(FILES "${libvterm_SOURCE_DIR}/LICENSE"

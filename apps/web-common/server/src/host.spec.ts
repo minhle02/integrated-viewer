@@ -4,7 +4,7 @@ import {createAdbHost, sessionConfig, type Manager} from './host';
 
 describe('sessionConfig', () => {
   it('uses the origin of the page, wherever the page is under it', () => {
-    const config = sessionConfig('https://example.test:8443/viewer/index.html');
+    const config = sessionConfig('https://example.test:8443/viewer/logcat.html');
     expect(config.wsUrlFor('id')).toBe(
       'wss://example.test:8443/api/v3/transport/ws',
     );

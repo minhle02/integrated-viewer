@@ -1,5 +1,5 @@
 /**
- * This site's side of the viewer, built into `host.js`, which `index.html` loads
+ * This site's side of the viewer, built into `host.js`, which each page loads
  * before the viewer starts. It sets `window.ivAdbHost`, and `window.ivRemote`
  * when the page's address names a ticket, as `?ticket=android-logs`: the logs
  * are then the host's, and its engine reads them.

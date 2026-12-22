@@ -104,13 +104,13 @@ Run `iv_cli` with no arguments to see all options.
 
 ## Web
 
-This section shows how to build, test and run the web viewer. The web viewer is a WebAssembly build. A small Vite project in `apps/logcat-web/server` serves it. The same project is its host. The host sends the viewer its devices. The devices come from a backend at `http://127.0.0.1:7878`. Without the backend, files still work.
+This section shows how to build, test and run the web viewer. The web viewer is a WebAssembly build. A small Vite project in `apps/web-common/server` serves it. The same project is its host. The host sends the viewer its devices. The devices come from a backend at `http://127.0.0.1:7878`. Without the backend, files still work.
 
 ```sh
-cd apps/logcat-web/server
+cd apps/web-common/server
 npm install
 npm run build           # the viewer and host.js, into dist/web
-npm run serve           # https://localhost:8443. Use serve:plain for http://localhost:8080
+npm run serve           # https://localhost:8443/logcat.html. Use serve:plain for http://localhost:8080
 npm test                # the host's tests (Vitest)
 npm run typecheck
 ```
@@ -119,22 +119,30 @@ npm run typecheck
 
 **Release files:** everything in `dist/web/`:
 
-- `index.html`
+- `logcat.html`
 - `iv_logcat_web.js`
-- `iv_logcat_web.wasm`
-- `iv_logcat_web.data`
+- `iv_logcat_web.wasm.xz`
+- `iv_logcat_web.data.xz`
 - `scrcpy.html`
 - `iv_scrcpy_web.js`
-- `iv_scrcpy_web.wasm`
-- `iv_scrcpy_web.data`
+- `iv_scrcpy_web.wasm.xz`
+- `iv_scrcpy_web.data.xz`
 - `terminal.html`
 - `iv_terminal_web.js`
-- `iv_terminal_web.wasm`
-- `iv_terminal_web.data`
+- `iv_terminal_web.wasm.xz`
+- `iv_terminal_web.data.xz`
+- `integrated.html`
+- `iv_integrated_web.js`
+- `iv_integrated_web.wasm.xz`
+- `iv_integrated_web.data.xz`
+- `NavButtons.js`
 - `CanvasScaleFix.js`
 - `CoiServiceWorker.js`
+- `XzDecoder.js`
 - `host.js`
 - `licenses/`
+
+The build packs each `.wasm` and `.data` into an `.xz` file. The `.xz` file is about a third of the size. Each page fetches the `.xz` files and unpacks them with `XzDecoder.js`. The shared page files are in `apps/web-common`. The install does not delete files. After an update, delete the files that are not in this list, such as `index.html`, `*.wasm` and `*.data`.
 
 Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
 
@@ -477,9 +485,9 @@ build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png -
 This section lists the checks for the web viewer. Under Node, a fake `ivAdbHost` and a fake OPFS stand in for the browser. These checks need a real browser. You need the backend on `http://127.0.0.1:7878`. You also need a device with USB debugging enabled. The device is attached to the machine of the backend.
 
 ```sh
-cd apps/logcat-web/server
+cd apps/web-common/server
 npm run build
-npm run serve          # https://localhost:8443
+npm run serve          # https://localhost:8443/logcat.html
 ```
 
 Keep the browser console open. If a check fails, send what the console shows.
@@ -487,6 +495,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | # | Do | Expect | OK |
 |---|---|---|---|
 | 1 | Open the page | It loads as before. The top bar has two rows. The device chooser is in the second group, with **Start** and pause under it. Your device is selected | |
+| 1a | In the developer tools, set the network to **Slow 4G**, turn off the cache, and reload `logcat.html`. Then open `integrated.html`, `scrcpy.html` and `terminal.html` | Each page says `Loading… x / y MB` while it downloads. y is about 2.6 MB for `logcat.html`. Then the page starts. The **Network** tab shows only `.xz` files for the app, no `.wasm` or `.data` | |
 | 2 | Open `/api/v3/transport/sessions` in another tab | One session. Its `transport` says `webrtc` or `websocket` | |
 | 3 | Press **Start** | New lines appear, and the view follows them. The side panel names a `logcat-<number>.log` file | |
 | 4 | Scroll up, or press pause. Then press it again | The view freezes while the line count grows. Then it follows again | |

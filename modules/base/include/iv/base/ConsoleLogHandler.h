@@ -11,7 +11,7 @@ namespace iv::base {
 // fatal/error/warning go to stderr, the rest to stdout: the usual Unix
 // convention, and on the web build (Emscripten), the difference between
 // landing in the browser's console as a plain console.log versus a red
-// console.error that index.html's page status also picks up.
+// console.error that the web page's status also picks up.
 //
 // Any thread may log. One line is written at a time, so lines never interleave.
 class ConsoleLogHandler final : public LogHandler {

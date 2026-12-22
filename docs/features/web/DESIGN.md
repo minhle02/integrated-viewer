@@ -38,7 +38,7 @@ This section shows the main parts and how they work together.
 
 This section explains how the app picks its wiring. A **wiring** is the group of parts that the app uses for the engine, the files and the devices.
 
-When it starts, `WebApp` picks one wiring. Before the app starts, `index.html` loads the site's `host.js`, if there is one.
+When it starts, `WebApp` picks one wiring. Before the app starts, `logcat.html` loads the site's `host.js`, if there is one.
 
 ```mermaid
 flowchart TB
@@ -69,12 +69,17 @@ sequenceDiagram
     participant B as Browser
     participant S as Server
     participant M as main()
-    B->>S: index.html
+    B->>S: logcat.html, XzDecoder.js
     opt not cross-origin isolated
         B->>B: register CoiServiceWorker.js, reload one time
     end
-    B->>S: host.js, if the site has one
-    B->>S: iv_logcat_web.js, .wasm, .data
+    par
+        B->>S: host.js, if the site has one
+    and
+        B->>S: iv_logcat_web.wasm.xz, .data.xz
+        B->>B: unpack both, compile the .wasm
+    end
+    B->>S: iv_logcat_web.js
     B->>B: start the 12 workers of the pool
     B->>M: run
     M->>M: WebApp::create: fonts, window, caches, pool, wiring, effects, runtime
@@ -224,7 +229,7 @@ This section lists the other browser parts and what each one does.
 
 - When it starts, the app removes captures older than 3 days. It also removes download files older than 24 hours. The app cannot remove a download file when the browser takes it, because the app does not know when the browser is done.
 - To save captures, the app joins them into one file in `temp-save` on the pool. Then it starts the download on the main thread.
-- A site implements the interface for `window.ivRemote`. The interface is in [IvRemote.ts](../../../apps/logcat-web/server/src/IvRemote.ts). The interface for `window.ivAdbHost` is in [IvAdbHost.ts](../../../apps/logcat-web/server/src/IvAdbHost.ts).
+- A site implements the interface for `window.ivRemote`. The interface is in [IvRemote.ts](../../../apps/web-common/server/src/IvRemote.ts). The interface for `window.ivAdbHost` is in [IvAdbHost.ts](../../../apps/web-common/server/src/IvAdbHost.ts).
 
 ### 3.3 The window
 
@@ -253,7 +258,27 @@ This section lists the build flags and the presets.
 | Environment | `-sENVIRONMENT=web,worker` |
 | Fonts | Preloaded into `iv_logcat_web.data` at `/assets/fonts`. So `BundledFonts` does not change. The Hangul font (1.6 MB) has only Hangul characters, because a browser has no system font for Hangul. |
 
-The preset `web-release` builds the app. The command `cmake --install build/web-release --component web --prefix dist/web` makes the folder. For the commands and the checks by hand, see [the development guide](../../development.md).
+The preset `web-release` builds the app. The command `cmake --install build/web-release --component web --prefix dist/web` makes the folder.
+
+### 4.1 Packed files
+
+This section explains how the page gets its large files over a slow network.
+
+The `.wasm` and the `.data` are about 8 MB. A server can compress them, but only if somebody configures it. The folder must work on any static server. So the build packs the files, and the page unpacks them.
+
+- After each link, [XzPack.cmake](../../../cmake/XzPack.cmake) packs the `.wasm` and the `.data` into `.xz` files, with the highest level of xz. CMake contains xz, so the build needs no other program. The install copies only the `.xz` files.
+- Browsers cannot unpack xz. So [XzDecoder.js](../../../apps/web-common/XzDecoder.js.in) contains a decoder: [XZ Embedded](https://github.com/tukaani-project/xz-embedded), built to WebAssembly (11 KB) without the flags of the app. The build writes the module into the script as base64.
+- The page fetches the two `.xz` files at the same time as `host.js`. It shows the progress in MB. The decoder unpacks each file in one call, into a buffer of the exact size. The size comes from the index of the file. So the decoder needs no dictionary (64 MB at the highest level). Each file gets a new instance of the decoder, so its memory is freed after use.
+- The page gives the bytes to Emscripten through `Module.instantiateWasm` and `Module.getPreloadedPackage`. The `.wasm` compiles while the `.data` downloads.
+
+| Format, logcat page | `.wasm` + `.data` | Why not |
+|---|---|---|
+| None | 7.9 MB | |
+| gzip | 3.6 MB | The browser unpacks it, but the files are 40% larger |
+| Brotli, zstd | 2.7 MB, 2.9 MB | Not every browser unpacks them in a page. As `Content-Encoding`, the server must be configured |
+| **xz** | **2.6 MB** | Chosen. Unpacking takes about 0.15 s |
+
+A disadvantage: Chrome keeps no compiled code for a module that the page compiles from bytes. Each visit compiles the `.wasm` again. For the commands and the checks by hand, see [the development guide](../../development.md).
 
 ## 5. Open points
 

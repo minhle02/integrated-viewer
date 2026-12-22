@@ -7,7 +7,7 @@
 // This page does not size the canvas with CSS, so while the canvas is 1x1 its
 // size is reported as 1. If CSS ever sizes the canvas, remove this fix.
 //
-// index.html calls it before the viewer starts. The web tests call it too:
+// Each page calls it before its app starts. The web tests call it too:
 // tests/web/CanvasScaleTest.cpp.
 function ivFixCanvasScale(canvas) {
   const measure = canvas.getBoundingClientRect.bind(canvas);

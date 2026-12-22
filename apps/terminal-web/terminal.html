@@ -20,6 +20,7 @@
   <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
   <div id="status">Loading…</div>
   <script src="CanvasScaleFix.js"></script>
+  <script src="XzDecoder.js"></script>
   <script>
     const status = document.getElementById('status');
     const say = (text) => { status.textContent = text; status.hidden = false; };
@@ -77,7 +78,8 @@
 
     isolate().then(async (ready) => {
       if (!ready) return;
-      await loadHost();
+      // The app's files come while host.js loads.
+      await Promise.all([loadHost(), ivXz.load(Module, 'iv_terminal_web', say)]);
       const script = document.createElement('script');
       script.src = 'iv_terminal_web.js';
       script.onerror = () => say('Could not load iv_terminal_web.js.');

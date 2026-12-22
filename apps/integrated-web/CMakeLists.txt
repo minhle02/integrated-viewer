@@ -51,13 +51,16 @@ file(GLOB_RECURSE IV_INTEGRATED_WEB_ASSETS CONFIGURE_DEPENDS
 set_property(TARGET iv_integrated_web APPEND PROPERTY LINK_DEPENDS
   ${IV_INTEGRATED_WEB_ASSETS} ${IV_SCRCPY_SERVER_FILE})
 
+# The page fetches the .wasm and .data packed, and unpacks them.
+iv_web_pack(iv_integrated_web)
+
 # Beside the logcat viewer, in the same folder of the same component.
 install(FILES
   integrated.html
   NavButtons.js
   $<TARGET_FILE:iv_integrated_web>
-  $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.wasm
-  $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.data
+  $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.wasm.xz
+  $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.data.xz
   DESTINATION .
   COMPONENT web)
 install(FILES "${libvterm_SOURCE_DIR}/LICENSE"
