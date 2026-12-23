@@ -16,12 +16,29 @@ extern "C" {
 int32_t ivWebIsMac();
 void ivWebWriteClipboard(const char* const i_text);
 // Calls ivWebPasted with the text of every paste into the page.
-void ivWebListenForPaste();
+void ivWebListenForPaste(SDL_WindowID i_windowId);
 
 // The browser hands out its clipboard only in a paste. It comes before the
 // frame that sees the keys, so Dear ImGui finds the text where it looks.
 EMSCRIPTEN_KEEPALIVE void ivWebPasted(const char* const i_text) {
   SDL_SetClipboardText(i_text);
+}
+
+// A paste with no Ctrl+V to show for it, such as one from the clipboard history
+// of Windows, reaches the app as the key that pastes.
+EMSCRIPTEN_KEEPALIVE void ivWebPasteShortcut(const SDL_WindowID i_windowId) {
+  SDL_Event event{};
+  event.key.type = SDL_EVENT_KEY_DOWN;
+  event.key.windowID = i_windowId;
+  event.key.scancode = SDL_SCANCODE_V;
+  event.key.key = SDLK_V;
+  event.key.mod = ivWebIsMac() != 0 ? SDL_KMOD_GUI : SDL_KMOD_CTRL;
+  event.key.down = true;
+  SDL_PushEvent(&event);
+  event.key.type = SDL_EVENT_KEY_UP;
+  event.key.mod = SDL_GetModState();
+  event.key.down = false;
+  SDL_PushEvent(&event);
 }
 
 }  // extern "C"
@@ -42,7 +59,7 @@ void Window::setUpPlatform() {
   ImGui::GetIO().ConfigMacOSXBehaviors = ivWebIsMac() != 0;
   ImGui::GetPlatformIO().Platform_SetClipboardTextFn =
       [](ImGuiContext*, const char* i_text) { copyText(i_text); };
-  ivWebListenForPaste();
+  ivWebListenForPaste(SDL_GetWindowID(m_window));
 }
 
 void Window::setClipboard(const std::string& i_text) {

@@ -8,22 +8,43 @@ addToLibrary({
         .catch((error) => console.error(error));
   },
 
-  ivWebListenForPaste__deps: ['$stringToNewUTF8', 'free', 'ivWebPasted'],
-  ivWebListenForPaste: () => {
+  ivWebListenForPaste__deps: [
+    '$stringToNewUTF8', 'free', 'ivWebPasted', 'ivWebPasteShortcut'],
+  ivWebListenForPaste: (windowId) => {
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+    const pageTarget = (target) =>
+        target === Module.canvas || target === document ||
+        target === document.body || target === document.documentElement;
+    const pasteKeys = new Set();
     // SDL cancels every key pressed with Ctrl, and a cancelled Ctrl+V gives no
-    // paste event. This runs before SDL does, and takes the cancel from this
-    // one event, so the browser still pastes.
+    // paste event. So SDL does not see the keys that paste. The paste event
+    // gives the app the key that pastes instead, and so it comes from every
+    // way to paste, such as the clipboard history of Windows.
     window.addEventListener('keydown', (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.code === 'KeyV') {
-        event.preventDefault = () => {};
-      }
+      const primaryPaste = event.code === 'KeyV' && !event.altKey &&
+          (isMac ? event.metaKey && !event.ctrlKey
+                 : event.ctrlKey && !event.metaKey);
+      const insertPaste = event.code === 'Insert' && event.shiftKey &&
+          !event.ctrlKey && !event.altKey && !event.metaKey;
+      if ((!primaryPaste && !insertPaste) || !pageTarget(event.target)) return;
+      pasteKeys.add(event.code);
+      event.stopImmediatePropagation();
     }, true);
+    window.addEventListener('keyup', (event) => {
+      if (!pasteKeys.delete(event.code)) return;
+      event.stopImmediatePropagation();
+    }, true);
+    window.addEventListener('blur', () => { pasteKeys.clear(); });
     document.addEventListener('paste', (event) => {
-      const text = event.clipboardData && event.clipboardData.getData('text/plain');
+      if (!pageTarget(event.target)) return;
+      const text =
+          event.clipboardData && event.clipboardData.getData('text/plain');
       if (!text) return;
       const copy = stringToNewUTF8(text);
       _ivWebPasted(copy);
       _free(copy);
+      _ivWebPasteShortcut(windowId);
+      event.preventDefault();
     });
   },
 });
