@@ -74,6 +74,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
 | [Scrcpy viewer](features/scrcpy/INTENT.md) | A separate app that shows the screen of a device and controls it: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 | [Plugins](features/plugins/INTENT.md) | Lua plugins that add controls next to the scrcpy picture, such as the AAOS rotary knob and steering wheel: ready components, drawing of their own, and keys, touches, text and shell commands to the device. Design only |
+| [Plugins, API 2](features/plugins-v2/INTENT.md) | The plugin framework: tasks that wait, layers and selections over the picture, streams and ports of the device, and assets of a plugin |
 | [Terminal](features/terminal/INTENT.md) | A separate app that gives the shell of a device on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
 | [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One device bar picks the device for all three |
 | [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |

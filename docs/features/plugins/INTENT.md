@@ -6,6 +6,8 @@ A plugin adds controls to the scrcpy viewer, such as the rotary knob and the ste
 
 The app ships one plugin for standard AAOS. A vendor whose head unit needs other commands writes a plugin of its own, with no change to the app.
 
+This file describes plugin API 1. [Plugin API 2](../plugins-v2/INTENT.md) adds tasks, the overlay, streams and assets.
+
 These words have one meaning in the plugin documents:
 
 | Term | Meaning |
