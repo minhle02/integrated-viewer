@@ -929,13 +929,19 @@ struct ExtensionPanel::Impl {
       return;
     }
     const Point origin{left, contentTop};
+    // A part that is wider than the card is cut at the card's border.
+    const Rect within{i_frame.x + 1.0F, i_frame.y + 1.0F, i_frame.width - 2.0F,
+                      i_frame.height - 2.0F};
+    ImGui::PushClipRect(PanelPaint::corner(within),
+                        PanelPaint::farCorner(within), true);
     for (const Placed& item : o_card.arranged.items) {
       if (plugin.error()) {
-        return;  // it failed in this frame: the next frame has its card
+        break;  // it failed in this frame: the next frame has its card
       }
       drawItem(plugin, *item.component, shifted(item.rect, origin), i_enabled,
                i_look, i_context, o_wheelUsed);
     }
+    ImGui::PopClipRect();
   }
 
   void drawItem(LuaPlugin& o_plugin, const Component& i_component,

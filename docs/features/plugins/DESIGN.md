@@ -218,10 +218,10 @@ These are the only globals, with the safe parts of the base library and the libr
 | Call | Fields | Draws |
 |---|---|---|
 | `ui.IconButton{...}` | `icon`, `text`, and an action: `key`, `shell`, or `onPressed`. `onReleased` is optional with each | A button as wide as its cell, and 56 high: the icon over the text, in capitals. A cell narrower than 48 is a load error: `panel.add` checks it at the width of the first card (268), and at draw time a button only shrinks. `key = "NAME"`: down on press, up on release |
-| `ui.RotaryControl{...}` | `nudges` (4 or 8, default 8), `center`, `rotate`, `nudge`, `size` (default 160) | A round knob: a center button, a ring, and the nudge buttons around it. See 3.4 |
+| `ui.RotaryControl{...}` | `nudges` (4 or 8, default 8), `center`, `rotate`, `nudge`, `size` (default 160) | A round knob: a center button, a ring, and the nudge buttons around it, in the middle of its cell. See 3.4 |
 | `ui.Slider{...}` | `min`, `max`, `step`, `value` (optional), `onChanged` (optional). See 3.4a | A row of three parts under the value: a `<` button, a track with a thumb, and a `>` button. As wide as its cell, and 44 high |
 | `ui.GridLayout{...}` | `rows`, `cols`, `title` (optional) | Cells of equal width. The height of a row is the height of its highest cell. `grid:at(row, col, component)` fills a cell, from 0. An empty cell is empty space |
-| `ui.Custom{...}` | `width`, `height`, `draw`, `release_all` (optional) | An area that `draw(ui, dev)` draws each frame |
+| `ui.Custom{...}` | `width`, `height`, `draw`, `release_all` (optional) | An area that `draw(ui, dev)` draws each frame, in the middle of its cell |
 | `panel.add(component)` | | Adds a component to the card, under the one before |
 
 **Actions.** A part takes one of these:
@@ -401,6 +401,7 @@ The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `
 | Resize | Drag of the left side, the right side, the bottom side, or one of the two bottom corners. The side under the mouse stays under it. At least 240 × 160 |
 | Stay inside | After each move, resize, or change of the area, the window is moved back inside the area, and made smaller if necessary |
 | Too short for the cards | The cards scroll |
+| Too narrow for a part | A knob or a `Custom` area that is wider than its cell starts at the left of the cell, not in the middle. The card cuts what goes past its border at the right. So a `Custom` area of 268 in a window narrower than 298 loses its right end, and its left end stays in the card |
 | Input | Dear ImGui gives the mouse to the top window, so a press on the panel is not a touch on the picture |
 | Flags | No collapse, no saved settings. It does not take the keyboard focus from the picture when the user presses a part |
 
@@ -612,7 +613,7 @@ This section lists how each part is tested.
 | Part | How |
 |---|---|
 | `Manifest` | Unit tests: each field, a missing id, a bad id, a newer `api`, `files` |
-| Tree and layout | Unit tests with no Lua and no ImGui: a grid in a grid, empty cells, rows of mixed heights, the area of each part |
+| Tree and layout | Unit tests with no Lua and no ImGui: a grid in a grid, empty cells, rows of mixed heights, a part wider than its cell, the area of each part |
 | `SliderGeometry` | Unit tests with no Lua and no ImGui: each rule of `check`, whole and float sliders, the digits, the nearest step, `max` as a value, floats that do not drift, each end, the parts and the thumb |
 | `RotaryControl` geometry | Unit tests: the part at points on each ring and each sector, for 4 and 8 nudges, and on the borders |
 | `LuaPlugin` | Tests with scripts in strings: each component and each form of action (`onPressed`, `onReleased`), `dev.exec` with each status, the limit of 16 waiting commands, a wrong argument with its line, an unknown icon or key, `require` in the folder and out of it, each removed function, the memory limit, the instruction limit, an error in a function action |

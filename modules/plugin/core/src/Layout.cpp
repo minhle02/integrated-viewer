@@ -41,6 +41,13 @@ std::vector<float> rowHeights(const GridLayout& i_grid, const float i_width) {
   return heights;
 }
 
+// The left of a part of a fixed width in a cell: in the middle, or at the
+// left of the cell if the part is wider. A plugin draws from the left of its
+// area, so what does not fit is cut at the right, not the left.
+float leftIn(const Rect& i_cell, const float i_width) {
+  return i_cell.x + std::max(0.0F, (i_cell.width - i_width) / 2.0F);
+}
+
 // Puts a component in a cell, in the middle of it, and what is in it.
 void place(const Component& i_component, const Rect& i_cell,
            std::vector<Placed>& o_items) {
@@ -49,11 +56,11 @@ void place(const Component& i_component, const Rect& i_cell,
             height};
   if (const auto* const rotary =
           std::get_if<RotaryControl>(&i_component.node)) {
-    rect.x = i_cell.x + (i_cell.width - rotary->size) / 2.0F;
+    rect.x = leftIn(i_cell, rotary->size);
     rect.width = rotary->size;
   } else if (const auto* const custom =
                  std::get_if<Custom>(&i_component.node)) {
-    rect.x = i_cell.x + (i_cell.width - custom->width) / 2.0F;
+    rect.x = leftIn(i_cell, custom->width);
     rect.width = custom->width;
   }
   o_items.push_back({&i_component, rect});

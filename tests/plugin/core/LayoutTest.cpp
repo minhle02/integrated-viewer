@@ -107,6 +107,19 @@ TEST_CASE(
   CHECK(arranged.height == Approx(116.0F));
 }
 
+TEST_CASE("Layout: a part wider than its cell starts at the left of the cell") {
+  const auto root = grid(1U, 2U);
+  put(*root, 0U, 0U, custom(268.0F, 74.0F));
+  put(*root, 0U, 1U, knob(160.0F));
+  // Cells of 100, from 10 and from 116.
+  const Arranged arranged = Layout::arrange(*root, {10.0F, 0.0F}, 206.0F);
+  REQUIRE(arranged.items.size() == 3U);
+  CHECK(arranged.items.at(1).rect.x == Approx(10.0F));
+  CHECK(arranged.items.at(1).rect.width == Approx(268.0F));
+  CHECK(arranged.items.at(2).rect.x == Approx(116.0F));
+  CHECK(arranged.items.at(2).rect.width == Approx(160.0F));
+}
+
 TEST_CASE("Layout: an empty cell is empty space") {
   const auto root = grid(2U, 2U);
   put(*root, 1U, 1U, button());

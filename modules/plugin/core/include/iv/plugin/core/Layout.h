@@ -32,8 +32,9 @@ constexpr float ICON_BUTTON_MIN_WIDTH = 48.0F;
 constexpr float FIRST_CARD_WIDTH = 268.0F;
 
 // Puts a tree in a width. Cells of a grid have equal width. The height of a row
-// is that of its highest cell, and a component is in the middle of its cell. An
-// icon button is as wide as its cell. No Dear ImGui, and no Lua.
+// is that of its highest cell, and a component is in the middle of its cell. A
+// knob or a Custom area that is wider than its cell starts at the left of the
+// cell. An icon button is as wide as its cell. No Dear ImGui, and no Lua.
 class Layout {
  public:
   static float heightOf(const Component& i_component, float i_width);
