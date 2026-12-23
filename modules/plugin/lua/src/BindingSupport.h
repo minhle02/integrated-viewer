@@ -1,0 +1,73 @@
+#pragma once
+
+// Private to the module: what the files of the bindings share.
+
+#include <format>
+#include <string>
+#include <string_view>
+#include <variant>
+
+#include "LuaApi.h"
+#include "PluginContext.h"
+#include "Sandbox.h"
+#include "ScriptError.h"
+#include "TaskScheduler.h"
+
+namespace iv::plugin {
+
+// A mistake of the script: a Lua error, raised by guarded.
+[[noreturn]] inline void fail(std::string i_message) {
+  throw ScriptError{std::move(i_message)};
+}
+
+template <int (*Binding)(lua_State*)>
+constexpr luaL_Reg entry(const char* const i_name) {
+  return luaL_Reg{i_name, guarded<Binding>};
+}
+
+inline PluginDevice& deviceOf(lua_State* const o_lua) {
+  PluginDevice* const device = Sandbox::contextOf(o_lua).device;
+  if (device == nullptr) {
+    fail("dev works only while the app calls the plugin");
+  }
+  return *device;
+}
+
+inline std::string_view stringAt(lua_State* const o_lua, const int32_t i_index,
+                                 const char* const i_what) {
+  if (lua_type(o_lua, i_index) != LUA_TSTRING) {
+    fail(std::format("{} must be a string", i_what));
+  }
+  size_t size = 0U;
+  const char* const text = lua_tolstring(o_lua, i_index, &size);
+  return {text, size};
+}
+
+inline TaskScheduler& schedulerOf(lua_State* const o_lua) {
+  return *Sandbox::contextOf(o_lua).scheduler;
+}
+
+// The task that runs this call. A call that waits needs one.
+inline Task& runningTask(lua_State* const o_lua, const char* const i_what) {
+  TaskScheduler* const scheduler = Sandbox::contextOf(o_lua).scheduler;
+  Task* const task = scheduler != nullptr ? scheduler->running(o_lua) : nullptr;
+  if (task == nullptr) {
+    fail(std::format("{} can wait only in a task", i_what));
+  }
+  return *task;
+}
+
+// The continuation of a call that waits: the call runs again, from the start,
+// with the same stack. So nothing that the call holds in C++ may be alive at
+// its yield: what it keeps across the wait is in a userdata on the stack.
+template <int (*Step)(lua_State*)>
+int again(lua_State* const o_lua, const int /*i_status*/,
+          const lua_KContext /*i_context*/) {
+  // The wait is over: the task has none until the step sets another.
+  if (Task* const task = schedulerOf(o_lua).running(o_lua)) {
+    task->wait = std::monostate{};
+  }
+  return guarded<Step>(o_lua);
+}
+
+}  // namespace iv::plugin

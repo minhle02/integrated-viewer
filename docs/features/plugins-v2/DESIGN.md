@@ -64,7 +64,7 @@ One **overlay** over the picture holds the shapes that the plugins keep, apart f
 | Who gets the input on the picture? | The device, or one capture. Any plugin can watch the input that goes to the device | Rules for each layer, such as claims and their order, give results that the user cannot see or guess. With one owner, the status line can say who has the mouse |
 | How does a selection take the mouse? | It is a capture that the app draws and ends | One rule for all input. The device never sees half a gesture |
 | Where do assets come from? | An `AssetSource` port: a folder, or a fetch on the web | The plugin modules do not open files of the platform. The web fetches only on first use |
-| How do the bytes of a push travel? | `AssetData` reads them on the push thread, in pieces of 64 KB, into `SyncPush` | Lua never holds them |
+| How do the bytes of a push travel? | A `base::ByteSource` gives them on the push thread, in pieces of 64 KB, to `SyncPush` | Lua never holds them, and a large file is never all in memory on the desktop |
 
 ## 2. High-level design
 
@@ -242,36 +242,38 @@ sequenceDiagram
     participant D as MirrorPluginDevice
     participant A as MirrorUpdate
     participant S as MirrorService
-    participant R as Reader thread
-    participant B as DeviceStream (buffer)
+    participant R as StreamRun (reader thread)
+    participant B as MirrorStream (buffer)
 
     T->>D: dev.spawn("getevent -lt")
     D->>B: new, OPENING
-    D->>A: PluginOpenStream{stream}
+    D->>A: PluginOpenStream{stream, target}
     alt a mirror runs
-        A->>S: OpenStream{serial, stream}
-        S->>S: transport, then "shell,v2,raw:getevent -lt"
+        A->>S: OpenStream{serial, stream, target}
         S->>R: start
-        R->>B: OPEN
+        R->>R: DeviceLink::spawn: "shell,v2,raw:getevent -lt"
+        R->>B: opened: OPEN
     else no mirror
-        A->>B: ENDED, NO_DEVICE
+        A->>B: RefuseStream: ENDED, NO_DEVICE
     end
     T->>T: Wait{stream open}, yield
     T-->>T: the Process
     loop
-        R->>R: Stream::read
-        R->>B: append: stdout or stderr (ShellPacket)
-        Note over R,B: when the buffer holds 1 MB, R waits for room
+        R->>R: ProcessChannel::read
+        R->>B: append: stdout or stderr
+        Note over R,B: when 1 MB waits, R waits for room
         T->>B: readLine(): a line, or Wait{stream line}
     end
-    R->>B: EXIT code, then ENDED
+    R->>B: exited(code), then ENDED
     T->>B: p:wait(): the exit code
 ```
 
-- A device with no `shell_v2` gets `shell:<command>`. Then `stderr` is in `stdout`, `p.stderr` ends at once, and `p:wait()` gives `nil`.
-- A write puts bytes in the stream's write queue. A writer thread starts at the first write, and writes the queue to the stream. Shell v2 wraps the bytes as `STDIN`. `p:closeInput()` sends `CLOSE_STDIN`.
-- `close` cancels the stream, and joins its threads. The stop of the mirror, or of the plugin, closes each of its streams.
-- `dev.connect` is the same, with `tcp:<port>` or `localabstract:<name>` and no packets. The device closes the stream at once when no one listens on the port: the open gives `nil, "failed"` with the device's message.
+- `DeviceLink::spawn` asks the device for its `features`. A device with no `shell_v2` gets `shell:<command>`. Then `stderr` is in `stdout`, `p.stderr` ends at once, and `p:wait()` gives `nil`.
+- A write puts bytes in the stream's send queue. A sender thread starts at the first write, and writes the queue to the stream. Shell v2 wraps the bytes as `STDIN`. `p:closeInput()` sends `CLOSE_STDIN`.
+- `close` ends the stream and cancels its channel. The threads end soon after. `MirrorService` keeps each `StreamRun` until both of its threads end, and removes it at the next `openStream`. It does not wait for the threads on the UI thread: on the web, the socket calls of those threads go through the UI thread.
+- The stop of the mirror (`EndDeviceWork`), or of the plugin, ends each of its streams.
+- `dev.connect` is the same, with `tcp:<port>` or `localabstract:<name>` and no packets (`PlainProcess`). The device closes the stream at once when no one listens on the port: the open gives `nil, "failed"` with the device's message.
+- At most 16 streams are open at once, for all plugins. `dev.spawn` and `dev.connect` give `nil, "busy"` past that.
 
 ### 2.7 An asset to the device
 
@@ -285,32 +287,36 @@ sequenceDiagram
 
     T->>L: dev.push("assets/server.apk", "/data/local/tmp/s.apk")
     L->>L: declared? If not: a Lua error
-    L->>AS: open(plugin, path)
+    L->>AS: open(folder, path)
     AS-->>L: AssetJob
-    T->>T: Wait{asset}, yield
     alt desktop, or a plugin in the page's data
-        AS->>AS: open the file. Done at once
-    else web, a plugin from a host
-        AS->>AS: fetch(the host URL + /assets/server.apk) into memory
+        AS->>AS: open the file. READY at once
+    else web, a plugin from a site
+        AS->>AS: fetch(the plugin's URL + /assets/server.apk) into memory
+        T->>T: Wait{asset}, yield. The host looks again every 50 ms
     end
-    L->>D: push(AssetData, path, mode)
+    L->>D: push(ByteSource, path, mode)
     D-->>L: DeviceJob
+    D->>S: PluginPush, then RunPush (or RefusePush with no mirror)
     T->>T: Wait{job}, yield
-    S->>S: SyncPush: SEND, DATA pieces of 64 KB from AssetData::read, DONE
-    S->>D: the job ends: OK, or the device's reason
+    S->>S: SyncPush: SEND, DATA pieces of 64 KB from ByteSource::read, DONE
+    S->>D: MirrorPush ends: OK, or FAILED with the device's reason. The app wakes
     T-->>T: true, or nil and the reason
 ```
 
 - `assets.read` is the same up to the `AssetJob`. Then it reads the bytes into a Lua string.
+- On the web, the page names the URL of each plugin folder that it fetched in `Module.ivPluginUrls`. A folder with no URL (the app's own plugins) is in the page's data: `FetchAssetSource` opens it as a folder.
 - On the web, the bytes of a fetched asset stay in memory only until the last job that holds them ends. The browser's cache keeps the file for the next time.
+- The copies to the device run one after the other on one push thread (`PushRun`), which starts at the first copy. The stop of the mirror ends each copy with `NO_DEVICE`. A copy that runs stops at its next piece: its `ByteSource` then gives no bytes.
 
 ### 2.8 The overlay on the web
 
 - `BrowserOverlay.js` makes `<canvas id="iv-overlay">` after `iv-video`, with `position: fixed` and `pointer-events: none`. Mouse and keys still go to ImGui.
-- It takes the same rectangle and the same holes as the video canvas, so the panel and the pop-ups show through it.
-- Its pixel size is its CSS size times `devicePixelRatio`. It draws with the 2D context.
-- `BrowserOverlayPainter` sends the shapes only when the scene, the rectangle, the holes or the look changed. The shapes go as one `Float32Array` of commands and one array of strings. The colors are RGBA, made from the look in C++.
-- Text uses the CSS font `sans-serif`.
+- Each time `BrowserVideo` places or hides the video canvas, the overlay canvas takes the same rectangle, the same holes and the same `display`. So the panel and the pop-ups show through it.
+- Its pixel size is its CSS size times `devicePixelRatio`. It draws with the 2D context. A new size clears the canvas, so it draws the last commands again.
+- The desktop and the web draw with the same code: `paintOverlay` draws on an `OverlayCanvas`. On the desktop, the canvas is the ImGui draw list. On the web, it is `OverlayCommands`, which writes a list of numbers: the picture's size in UI units, then a code and its numbers for each line, rectangle, circle, text and tag. The colors are ImGui's packed colors, made from the look in C++.
+- `BrowserOverlayPainter` makes the list in each frame, and sends it to the page only when it is not the same as the last one: a change of the scene, the rectangle, the look, the selection or the cross.
+- Text uses the CSS font `sans-serif`, weight 600 for the strong font. The page measures the text of a tag.
 
 ## 3. Low-level design
 
@@ -320,15 +326,21 @@ This section gives the modules, the Lua API and the C++ interfaces.
 
 | Module | Gets |
 |---|---|
-| `iv_plugin_core` | `OverlayScene`, `Drawing`, `Shape`, `Capture`, `OverlayPainter`. `DeviceStream`, `DeviceJob` and their states. `AssetSource`, `AssetJob`, `AssetData`. `ScreenInfo`. In `PluginDevice`: a pointer id in `touch`, `exec` with a time limit, `spawn`, `connect`, `push`. In `Manifest`: `assets` |
+| `iv_base` | `ByteSource`: bytes of a known size that a reader takes in pieces, on any thread. `SpanSource` and `MemorySource` |
+| `iv_plugin_core` | `OverlayScene`, `Drawing`, `Shape`, `Capture`. `DeviceStream`, `DeviceJob` and their states. `AssetSource`, `AssetJob`, `DoneAsset`. `ScreenInfo`. In `PluginDevice`: a pointer id in `touch`, `exec` with a time limit, `spawn`, `connect`, `push`. In `Manifest`: `assets` |
 | `iv_plugin_lua` | `TaskScheduler` (inside the module). The bindings of `task`, `overlay`, `assets`, and the new `dev` calls. The hook with the frame budget. The record of fingers and keys that are down |
-| `iv_plugin_ui` | `ImGuiOverlayPainter`. `ExtensionPanel` no longer reads the answers of `dev.exec` |
-| `iv_plugin_host` | `PluginHost::tick`, the frame budget, `FolderAssetSource` |
+| `iv_plugin_ui` | `OverlayPainter`, `OverlayCanvas`, `paintOverlay`, `ImGuiOverlayPainter`, `OverlayCommands`. `ExtensionPanel` no longer reads the answers of `dev.exec` |
+| `iv_platform` | `BrowserOverlay` and `BrowserOverlay.js` (web only): the overlay canvas, which follows the video canvas. `BrowserAsset` and `BrowserAsset.js` (web only): the fetch of a file of a site's plugin |
+| `iv_ports` | `ProcessChannel`: a command's input, its two outputs and its exit code. `PlainProcess`: a `DeviceChannel` as a process. In `DeviceLink`: `spawn` and `connectTcp`. `push` takes a `ByteSource` and a mode |
+| `iv_adb` | `ServiceName::shellRaw` (`shell,v2,raw:`) and `ServiceName::tcp`. `SyncPush::addSend`, `addData` and `addDone`, for a file in pieces |
+| `iv_device` | `ProcessStream`: the packets of shell protocol 2. `AdbDeviceLink::spawn` and `connectTcp` |
+| `iv_scrcpy_api` | `MirrorStream`: the buffer of a stream that the mirror's threads fill and the app reads, and `StreamTarget`. `MirrorPush`: the state of a copy, which the push thread ends once. In `Mirror`: `openStream`, `push`, `endDeviceWork` |
+| `iv_plugin_host` | `PluginHost::tick`, the frame budget, `FolderAssetSource`. `PluginHost` owns the `AssetSource`: `FolderAssetSource` when the app gives none |
 | `iv_scrcpy_app` | Messages to open streams and to push. `MirrorPluginDevice` makes the stream and job objects. `overlayShown` in the state |
-| `iv_scrcpy_mirror` | Streams and pushes in `MirrorService`, each with threads of its own |
+| `iv_scrcpy_mirror` | `StreamRun`: the reader and sender threads of one stream. `PushRun`: the push thread and its queue. Streams and pushes in `MirrorService` |
 | `iv_scrcpy_ui` | `Overlay` gets `pointer`, `key`, `paint` and `statusNote`. `MirrorParts::input` asks it. The overlay button |
 | `apps/scrcpy-common` | `PanelOverlay` ticks the host each frame, holds the scene and the capture |
-| `apps/scrcpy-web` | `BrowserOverlayPainter`, `BrowserOverlay.js`, `FetchAssetSource`. `PTHREAD_POOL_SIZE` goes from 8 to 12 |
+| `apps/scrcpy-web` | `BrowserOverlayPainter` (the integrated web app uses it too), `FetchAssetSource`. `PTHREAD_POOL_SIZE` goes from 8 to 13, and from 22 to 27 in the integrated web app: 4 threads for streams, 1 for pushes. The pages write `Module.ivPluginUrls` |
 
 ### 3.2 A plugin's files
 
@@ -499,26 +511,36 @@ classDiagram
         +exec(command, timeout) ticket
         +spawn(command) DeviceStream
         +connect(address) DeviceStream
-        +push(AssetData, path, mode) DeviceJob
+        +push(ByteSource, path, mode) DeviceJob
         +ready() bool
     }
     class DeviceStream {
-        +state() StreamState
-        +take(channel, max) bytes
+        <<interface>>
+        +phase() StreamPhase
+        +error() StreamError
+        +take(channel, most) bytes
         +takeLine(channel) optional~string~
-        +write(bytes) bool
+        +canWrite() bool
+        +write(bytes)
         +closeInput()
         +close()
         +exitCode() optional~int~
     }
     class DeviceJob {
-        +result() optional~expected~
+        <<interface>>
+        +status() JobStatus
+        +message() string
     }
     class AssetSource {
         <<interface>>
-        +open(PluginOrigin, path) AssetJob
+        +open(folder, path) AssetJob
     }
-    class AssetData {
+    class AssetJob {
+        <<interface>>
+        +status() AssetStatus
+        +data() ByteSource
+    }
+    class ByteSource {
         <<interface>>
         +size() uint64
         +read(offset, buffer) size
@@ -542,7 +564,8 @@ classDiagram
     LuaPlugin --> AssetSource
     PluginDevice ..> DeviceStream
     PluginDevice ..> DeviceJob
-    AssetSource ..> AssetData
+    AssetSource ..> AssetJob
+    AssetJob ..> ByteSource
     PanelOverlay --> PluginHost
     PanelOverlay --> OverlayPainter
 ```
@@ -596,33 +619,58 @@ struct ScreenInfo {
   uint32_t height = 0;
 };
 
-enum StreamState : uint8_t { STREAM_OPENING, STREAM_OPEN, STREAM_ENDED };
-enum StreamChannel : uint8_t { STREAM_STDOUT, STREAM_STDERR };
-
-// A connection to the device that stays open. Made on the UI thread; its
-// threads fill it. All calls are on the UI thread, and none waits.
-class DeviceStream {
- public:
-  virtual ~DeviceStream() = default;
-  virtual StreamState state() const = 0;
-  // The reason when ENDED with an error: "no device", "failed", and a message.
-  virtual std::optional<base::Error> error() const = 0;
-  // At most i_max bytes that wait. Empty: none now.
-  virtual std::string take(StreamChannel i_channel, size_t i_max) = 0;
-  // A whole line, or a piece of 64 KB. None: not yet.
-  virtual std::optional<std::string> takeLine(StreamChannel i_channel) = 0;
-  // false: the queue holds 1 MB; try in a later frame.
-  virtual bool write(std::string_view i_bytes) = 0;
-  virtual void closeInput() = 0;
-  virtual void close() = 0;
-  virtual std::optional<int32_t> exitCode() const = 0;
+enum StreamPhase : uint8_t {
+  STREAM_PHASE_OPENING = 0, STREAM_PHASE_OPEN, STREAM_PHASE_ENDED, STREAM_PHASE_MAX,
+};
+// Why a stream ended. NONE: the other side closed it, or the plugin did.
+enum StreamError : uint8_t {
+  STREAM_ERROR_NONE = 0, STREAM_ERROR_NO_DEVICE, STREAM_ERROR_FAILED, STREAM_ERROR_MAX,
+};
+enum StreamChannel : uint8_t {
+  STREAM_CHANNEL_STDOUT = 0,  // also all of a socket
+  STREAM_CHANNEL_STDERR,
+  STREAM_CHANNEL_MAX,
 };
 
-// A job of the device that ends once, such as a push.
+// A connection to the device that stays open: a process, or a socket. The
+// device fills it on threads of its own. All calls are on the UI thread, and
+// none waits.
+class DeviceStream {
+ public:
+  static constexpr size_t MOST_READ = size_t{64} << 10U;  // a read, a line
+
+  virtual ~DeviceStream() = default;
+  virtual StreamPhase phase() const = 0;
+  virtual StreamError error() const = 0;
+  virtual std::string message() const = 0;  // the device's reason
+  virtual std::optional<int32_t> exitCode() const = 0;
+
+  virtual size_t waiting(StreamChannel i_channel) const = 0;
+  // No more bytes come to the channel: it ended, and none wait.
+  virtual bool drained(StreamChannel i_channel) const = 0;
+  virtual std::string take(StreamChannel i_channel, size_t i_most) = 0;
+  virtual bool hasLine(StreamChannel i_channel) const = 0;
+  // A whole line with no "\n" or "\r"; a piece of MOST_READ; or the last bytes.
+  virtual std::optional<std::string> takeLine(StreamChannel i_channel) = 0;
+
+  // False: 1 MB waits to be sent already, or the stream is not open.
+  virtual bool canWrite() const = 0;
+  virtual void write(std::string_view i_bytes) = 0;
+  virtual void closeInput() = 0;
+  virtual void close() = 0;
+};
+
+enum JobStatus : uint8_t {
+  JOB_STATUS_RUNNING = 0, JOB_STATUS_OK, JOB_STATUS_NO_DEVICE, JOB_STATUS_FAILED,
+  JOB_STATUS_MAX,
+};
+
+// A job of the device that ends once, such as a copy. Used on the UI thread.
 class DeviceJob {
  public:
   virtual ~DeviceJob() = default;
-  virtual std::optional<std::expected<void, base::Error>> result() const = 0;
+  virtual JobStatus status() const = 0;
+  virtual std::string message() const = 0;  // the device's reason
 };
 
 class PluginDevice {
@@ -633,42 +681,55 @@ class PluginDevice {
                      uint64_t i_pointer) = 0;
   virtual uint64_t exec(std::string i_command,
                         std::chrono::milliseconds i_timeout) = 0;
+  static constexpr size_t MOST_STREAMS = 16U;  // of all plugins
+  // Does not wait. None: MOST_STREAMS are open.
   virtual std::shared_ptr<DeviceStream> spawn(std::string i_command) = 0;
+  // "tcp:<port>" or "localabstract:<name>", checked by the caller.
   virtual std::shared_ptr<DeviceStream> connect(std::string i_address) = 0;
-  virtual std::shared_ptr<DeviceJob> push(std::shared_ptr<const AssetData> i_data,
-                                          std::string i_path,
-                                          uint32_t i_mode) = 0;
+  // Does not wait: the job ends in a later frame, after the copies before it.
+  virtual std::shared_ptr<DeviceJob> push(
+      std::shared_ptr<const base::ByteSource> i_data, std::string i_path,
+      uint32_t i_mode) = 0;
   virtual bool ready() const = 0;
 };
 
-// The bytes of one asset. read is safe on any thread.
-class AssetData {
+}  // namespace iv::plugin
+
+namespace iv::base {
+
+// Bytes of a known size, such as a file, that a reader takes in pieces. read
+// is safe on any thread.
+class ByteSource {
  public:
-  virtual ~AssetData() = default;
+  virtual ~ByteSource() = default;
   virtual uint64_t size() const = 0;
+  // As many bytes from i_offset as fit. 0: the bytes can no longer be read.
   virtual size_t read(uint64_t i_offset, std::span<std::byte> o_buffer) const = 0;
 };
 
+}  // namespace iv::base
+
+namespace iv::plugin {
+
+enum AssetStatus : uint8_t {
+  ASSET_STATUS_LOADING = 0,  // on the web, while the page fetches it
+  ASSET_STATUS_READY, ASSET_STATUS_NOT_FOUND, ASSET_STATUS_FAILED, ASSET_STATUS_MAX,
+};
+
+// The bytes of one declared file. Used on the UI thread.
 class AssetJob {
  public:
   virtual ~AssetJob() = default;
-  virtual std::optional<std::expected<std::shared_ptr<const AssetData>, base::Error>>
-  result() const = 0;
-};
-
-// Where a plugin came from: a folder, or the URL of a host on the web.
-struct PluginOrigin {
-  std::string id;
-  std::filesystem::path folder;
-  std::optional<std::string> url;
+  virtual AssetStatus status() const = 0;
+  virtual std::shared_ptr<const base::ByteSource> data() const = 0;  // once READY
 };
 
 class AssetSource {
  public:
   virtual ~AssetSource() = default;
-  // i_path is a declared asset. The job ends with the data or an error.
-  virtual std::shared_ptr<AssetJob> open(const PluginOrigin& i_origin,
-                                         std::string i_path) = 0;
+  // i_path is a declared asset of the plugin in i_folder. Does not wait.
+  virtual std::shared_ptr<AssetJob> open(const std::filesystem::path& i_folder,
+                                         const std::string& i_path) = 0;
 };
 
 // The rectangle of the picture on the screen, and the display that it shows.
@@ -694,9 +755,11 @@ struct TickInput {
 
 class PluginHost {
  public:
-  // ... as in API 1. The source is used for each plugin's assets.
+  // ... as in API 1. The declared files of the plugins come from i_assets;
+  // with none, from their folders (FolderAssetSource).
   PluginHost(std::vector<std::filesystem::path> i_folders,
-             AssetSource& o_assets);
+             const Limits& i_limits = {},
+             std::unique_ptr<AssetSource> i_assets = nullptr);
   // Each frame: the answers of dev.exec, then the tasks of each plugin,
   // within the frame budget.
   void tick(PluginDevice& o_device, const TickInput& i_input);
@@ -790,11 +853,11 @@ void TaskScheduler::tick(const TimePoint i_now, const TimePoint i_budgetEnd) {
 | Part | Change |
 |---|---|
 | `MirrorState` | Gets `overlayShown`, true at start |
-| `MirrorMsg` | Gets `OverlayToggled`, `PluginOpenStream{stream, target}`, `PluginPush{job, data, path, mode}`. `PluginExec` gets `timeout` |
-| `MirrorCmd` | Gets `OpenStream{serial, stream, target}` and `RunPush{serial, job, data, path, mode}`. `RunExec` gets `timeout` |
-| `MirrorUpdate` | `PluginOpenStream` and `PluginPush` while a mirror runs: the command with the mirror's serial. With no mirror: the stream or the job ends with `NO_DEVICE` at once |
-| `MirrorService` | Streams: a reader thread for each, and a writer thread from the first write. It opens `shell,v2,raw:<command>` (or `shell:<command>` with no `shell_v2`), `tcp:<port>` or `localabstract:<name>`, after the transport. Pushes: one push thread with a queue; it opens `sync:` and writes `SyncPush` in pieces of 64 KB that it reads from `AssetData`. The stop of the mirror cancels and joins all of them, and ends each stream and job with `NO_DEVICE`. `exec` uses the time limit of its command |
-| `MirrorPluginDevice` | Makes each `DeviceStream` and `DeviceJob`, and sends the message. It keeps the streams that are open, at most 16 in all. A stream or job that changes asks the window for a frame |
+| `MirrorMsg` | Gets `OverlayToggled`, `PluginOpenStream{stream, target}`, `PluginPush{push, data, path, mode}`. `PluginExec` gets `timeout` |
+| `MirrorCmd` | Gets `OpenStream{serial, stream, target}`, `RefuseStream{stream}`, `RunPush{serial, push, data, path, mode}`, `RefusePush{push}` and `EndDeviceWork{}`. `RunExec` gets `timeout` |
+| `MirrorUpdate` | `PluginOpenStream` and `PluginPush` while a mirror runs: the command with the mirror's serial. With no mirror: `RefuseStream` or `RefusePush`: it ends with `NO_DEVICE` at once. `EndDeviceWork` before each stop and start of the mirror, a new display, and when the mirror stops by itself |
+| `MirrorService` | Streams: a `StreamRun` for each, with a reader thread, and a sender thread from the first write. It opens `shell,v2,raw:<command>` (or `shell:<command>` with no `shell_v2`), `tcp:<port>` or `localabstract:<name>`. Pushes: one push thread with a queue (`PushRun`); `DeviceLink::push` opens `sync:` and writes `SyncPush` in pieces of 64 KB that it reads from the `ByteSource`. `endDeviceWork` ends each stream and copy with `NO_DEVICE`. The destructor joins the threads. `exec` uses the time limit of its command |
+| `MirrorPluginDevice` | Makes each `MirrorStream` and `MirrorPush`, and sends the message. A `DeviceJob` adapter reads a `MirrorPush`. A `DeviceStream` adapter over a `MirrorStream` closes it when Lua lets it go. It keeps the streams that are open, at most 16 in all. A stream or job that changes asks the window for a frame |
 | `MirrorParts::input` | Calls `Overlay::pointer` before each `Pointer` and `Wheel`, and for a move with no button. Calls `Overlay::key` before each key |
 | `MirrorParts::area` | Calls `Overlay::paint` after `Screen::draw` |
 | `MirrorView` | Calls `Overlay::draw` in each frame, not only when the panel is open. The status line shows `statusNote` when there is one. The toolbar has an overlay button (icon `layers`) after the panel button, only when `hasOverlay()`. It sends `OverlayToggled`. The look of the button, the selection and the status note is in [the mockup](../../ui-mockup/plugins-v2/index.html) |
@@ -866,8 +929,12 @@ This section lists how each part is tested.
 | Overlay in Lua | Shapes, the limit of 4096, `clear` that keeps the shapes of another plugin, the shapes of a plugin that reloads, `onResize` after a rotation, `onInput` that watches and cannot block, a capture: its events in order, moves that join, a full queue, `"busy"`, each way that ends it, a gesture that started before it; `selectRegion` with a release, Esc, a short drag, `"no device"` |
 | `ImGuiOverlayPainter` | Drawn in a hidden window: the scale from display pixels to the picture, at two sizes of window, width and text in UI units |
 | `MirrorUpdate` | `PluginOpenStream` and `PluginPush` with and without a mirror; `OverlayToggled`; the display size with a rotation and with no size |
+| `MirrorStream` | Lines across appends, `\r\n`, a line longer than 64 KB, a full buffer that waits, the send queue, the first end wins, the outputs of a plain process |
 | `MirrorService` | With the fake `DeviceLink`: a stream with shell v2 packets and without; the buffer of 1 MB stops the reader; a write; the stop of the mirror ends all streams and jobs; a push in pieces of 64 KB, and its error |
+| `AdbDeviceLink` | A fake transport: `spawn` with and without `shell_v2`, the input packets, `connectTcp` |
 | `MirrorParts::input` | A fake `Overlay`: a press that the capture takes sends no `Pointer`, its moves and release none too; a press that is not taken goes as before; Esc in a capture |
-| Assets | `FolderAssetSource` with a temporary folder: a declared file, a missing file, a link out of the folder. A fake source for `assets.read` with more than 1 MB |
+| Assets | `FolderAssetSource` with a temporary folder: a declared file, a missing file, a link out of the folder. A fake source in Lua: `assets.read` of a ready file, of a file that loads, not found, failed, more than 1 MB, not declared; `dev.push` with its mode, a failure with the device's reason, no device, a mode that is not octal |
+| `BrowserAsset` | A fake `fetch` in the web tests: a folder with no URL, a file, 404 and 500, a fetch that is dropped |
+| `AdbDeviceLink` push | A file of more than 64 KB in two writes, with its mode; a source that gives no bytes |
 | The web | By hand, in the browser: the overlay canvas over the video, the holes of the panel, a capture, a selection, `dev.connect`, an asset fetched at first use |
 | A real device | By hand: a finger held by a task while the mouse touches, with **Pointer location** on; `getevent` through `dev.spawn`; a push of an APK. The checks go in [development.md](../../development.md) |

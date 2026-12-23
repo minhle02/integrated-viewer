@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -29,6 +30,10 @@ class ServiceName {
   // i_term is the value of TERM. Ask for transport first.
   static std::string shellPty(const std::string_view i_term);
 
+  // Runs i_command with shell protocol 2 and no pty: stdout, stderr and the
+  // exit code come in packets apart. Ask for transport first.
+  static std::string shellRaw(const std::string_view i_command);
+
   // The features of one device, as a comma-separated list, such as
   // "shell_v2,cmd". It needs no transport.
   static std::string features(const std::string_view i_serial);
@@ -46,6 +51,10 @@ class ServiceName {
   // A Unix socket in the abstract namespace of the device, as a stream. Ask for
   // transport first.
   static std::string localAbstract(const std::string_view i_name);
+
+  // A TCP port of the device, on its own side, as a stream. Ask for transport
+  // first.
+  static std::string tcp(const uint16_t i_port);
 };
 
 }  // namespace iv::adb

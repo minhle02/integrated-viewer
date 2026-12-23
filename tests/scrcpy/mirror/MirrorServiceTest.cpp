@@ -3,11 +3,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "FakeDevice.h"
+#include "iv/base/ByteSource.h"
 #include "iv/scrcpy/core/ControlCodec.h"
 #include "iv/scrcpy/core/ServerArgs.h"
 #include "iv/scrcpy/core/StreamIntro.h"
@@ -683,6 +685,209 @@ TEST_CASE("MirrorService: the destructor ends a mirror that runs") {
   REQUIRE(run->events->waitForEvent<Started>());
   run->service.reset();  // joins its threads
   CHECK(run->link.shell(0U)->isCancelled());
+}
+
+namespace {
+
+// The streams run on threads: waits until i_done, or the patience ends.
+template <typename F>
+bool eventually(F&& i_done) {
+  const auto deadline = std::chrono::steady_clock::now() + PATIENCE;
+  while (!i_done()) {
+    if (std::chrono::steady_clock::now() > deadline) {
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return true;
+}
+
+// A service with no mirror, for the streams of plugins.
+struct Streams {
+  FakeLink link;
+  FakeSink sink;
+  std::atomic<uint32_t> wakes = 0U;
+  std::unique_ptr<MirrorService> service;
+
+  Streams() {
+    service = std::make_unique<MirrorService>(
+        link, &sink, std::vector<std::byte>{}, [this] { ++wakes; }, TIMES);
+  }
+
+  std::shared_ptr<MirrorStream> open(const StreamTarget& i_target) {
+    auto stream = std::make_shared<MirrorStream>();
+    service->openStream("R1", stream, i_target);
+    return stream;
+  }
+};
+
+}  // namespace
+
+TEST_CASE(
+    "MirrorService: a process of a plugin gives its outputs and its code") {
+  Streams streams;
+  const auto stream = streams.open({STREAM_KIND_PROCESS, "getevent -l", 0U});
+  const auto process = streams.link.process(0U);
+  REQUIRE(process != nullptr);
+  CHECK(streams.link.commands() ==
+        std::vector<std::string>{"spawn getevent -l"});
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_OPEN; }));
+  CHECK(stream->separate());
+
+  process->feed(ports::PROCESS_OUTPUT_STDOUT, "out\n");
+  process->feed(ports::PROCESS_OUTPUT_STDERR, "err\n");
+  process->exit(3);
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_ENDED; }));
+  CHECK(stream->fault() == STREAM_FAULT_NONE);
+  CHECK(stream->exitCode() == 3);
+  CHECK(stream->takeLine(STREAM_OUTPUT_STDOUT) == "out");
+  CHECK(stream->takeLine(STREAM_OUTPUT_STDERR) == "err");
+  CHECK(streams.wakes > 0U);
+}
+
+TEST_CASE(
+    "MirrorService: what a plugin sends goes to the process, then its end") {
+  Streams streams;
+  const auto stream = streams.open({STREAM_KIND_PROCESS, "cat", 0U});
+  const auto process = streams.link.process(0U);
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_OPEN; }));
+
+  stream->send("in");
+  stream->closeInput();
+  REQUIRE(eventually([&] { return process->inputClosed(); }));
+  CHECK(process->written() == "in");
+}
+
+TEST_CASE("MirrorService: a plugin reaches a TCP port of the device") {
+  Streams streams;
+  const auto stream = streams.open({STREAM_KIND_TCP, {}, 8080U});
+  const auto socket = streams.link.tcp(0U);
+  REQUIRE(socket != nullptr);
+  CHECK(streams.link.sockets() == std::vector<std::string>{"tcp:8080"});
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_OPEN; }));
+  CHECK_FALSE(stream->separate());
+
+  socket->feed("pong");
+  REQUIRE(
+      eventually([&] { return stream->waiting(STREAM_OUTPUT_STDOUT) == 4U; }));
+  CHECK(stream->take(STREAM_OUTPUT_STDOUT, 10U) == "pong");
+  stream->send("ping");
+  REQUIRE(eventually([&] { return socket->written() == "ping"; }));
+  socket->close();
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_ENDED; }));
+  CHECK(stream->fault() == STREAM_FAULT_NONE);
+}
+
+TEST_CASE("MirrorService: a stream that does not open fails with the reason") {
+  Streams streams;
+  streams.link.refuseSpawn = base::Error{base::ERROR_CODE_IO, "no shell"};
+  const auto stream = streams.open({STREAM_KIND_PROCESS, "ls", 0U});
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_ENDED; }));
+  CHECK(stream->fault() == STREAM_FAULT_FAILED);
+  CHECK(stream->message() == "no shell");
+}
+
+TEST_CASE("MirrorService: a broken connection ends the stream as failed") {
+  Streams streams;
+  const auto stream = streams.open({STREAM_KIND_PROCESS, "ls", 0U});
+  streams.link.process(0U)->fail("connection reset");
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_ENDED; }));
+  CHECK(stream->fault() == STREAM_FAULT_FAILED);
+  CHECK(stream->message() == "connection reset");
+}
+
+TEST_CASE("MirrorService: the end of the mirror ends the streams: no device") {
+  Streams streams;
+  const auto stream = streams.open({STREAM_KIND_PROCESS, "top", 0U});
+  const auto process = streams.link.process(0U);
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_OPEN; }));
+
+  streams.service->endDeviceWork();
+  CHECK(stream->state() == STREAM_STATE_ENDED);
+  CHECK(stream->fault() == STREAM_FAULT_NO_DEVICE);
+  REQUIRE(eventually([&] { return process->isCancelled(); }));
+}
+
+TEST_CASE(
+    "MirrorService: a plugin that closes its stream ends the connection") {
+  Streams streams;
+  const auto stream = streams.open({STREAM_KIND_PROCESS, "top", 0U});
+  const auto process = streams.link.process(0U);
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_OPEN; }));
+
+  stream->close();
+  REQUIRE(eventually([&] { return process->isCancelled(); }));
+  // Its run goes at the next open, without a wait.
+  static_cast<void>(streams.open({STREAM_KIND_PROCESS, "ls", 0U}));
+  REQUIRE(streams.link.process(1U) != nullptr);
+}
+
+TEST_CASE("MirrorService: the destructor ends the streams") {
+  Streams streams;
+  const auto stream = streams.open({STREAM_KIND_PROCESS, "top", 0U});
+  const auto process = streams.link.process(0U);
+  REQUIRE(eventually([&] { return stream->state() == STREAM_STATE_OPEN; }));
+  stream->send("x");        // a sender runs too
+  streams.service.reset();  // joins the threads
+  CHECK(process->isCancelled());
+  CHECK(stream->fault() == STREAM_FAULT_NO_DEVICE);
+}
+
+TEST_CASE("MirrorService: a push of a plugin copies its file with its mode") {
+  Streams streams;
+  const auto push = std::make_shared<MirrorPush>();
+  // More than one piece of 64 KB.
+  const std::string file((size_t{64} << 10U) + 5U, 'q');
+  streams.service->push("R1", push, base::MemorySource::ofText(file),
+                        "/data/local/tmp/tool", 0755U);
+  REQUIRE(eventually([&] { return push->status() != PUSH_STATUS_RUNNING; }));
+  CHECK(push->status() == PUSH_STATUS_OK);
+  CHECK(streams.link.pushes() ==
+        std::vector<std::string>{"R1 65541 /data/local/tmp/tool"});
+  CHECK(streams.link.modes() == std::vector<uint32_t>{0755U});
+  CHECK(streams.link.pushedBytes() == std::vector<std::string>{file});
+  REQUIRE(eventually([&] { return streams.wakes > 0U; }));
+}
+
+TEST_CASE(
+    "MirrorService: a push that the device refuses fails with the reason") {
+  Streams streams;
+  streams.link.pushError =
+      base::Error{base::ERROR_CODE_IO, "Read-only file system"};
+  const auto push = std::make_shared<MirrorPush>();
+  streams.service->push("R1", push, base::MemorySource::ofText("x"), "/x",
+                        0644U);
+  REQUIRE(eventually([&] { return push->status() != PUSH_STATUS_RUNNING; }));
+  CHECK(push->status() == PUSH_STATUS_FAILED);
+  CHECK(push->message() == "Read-only file system");
+}
+
+TEST_CASE(
+    "MirrorService: pushes run one after the other, and end with the "
+    "mirror") {
+  Streams streams;
+  streams.link.holdPush = true;
+  const auto first = std::make_shared<MirrorPush>();
+  const auto second = std::make_shared<MirrorPush>();
+  streams.service->push("R1", first, base::MemorySource::ofText("1"), "/a",
+                        0644U);
+  streams.service->push("R1", second, base::MemorySource::ofText("2"), "/b",
+                        0644U);
+  REQUIRE(eventually([&] { return streams.link.pushes().size() == 1U; }));
+
+  streams.service->endDeviceWork();
+  CHECK(first->status() == PUSH_STATUS_NO_DEVICE);
+  CHECK(second->status() == PUSH_STATUS_NO_DEVICE);
+  // The copy that runs reads no more bytes, and the next one never starts.
+  streams.link.releasePush();
+  const auto later = std::make_shared<MirrorPush>();
+  streams.service->push("R1", later, base::MemorySource::ofText("3"), "/c",
+                        0644U);
+  REQUIRE(eventually([&] { return later->status() == PUSH_STATUS_OK; }));
+  CHECK(first->status() == PUSH_STATUS_NO_DEVICE);
+  CHECK(streams.link.pushes() ==
+        std::vector<std::string>{"R1 1 /a", "R1 1 /c"});
+  CHECK(streams.link.pushedBytes() == std::vector<std::string>{"3"});
 }
 
 }  // namespace iv::scrcpy

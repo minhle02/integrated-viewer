@@ -1,0 +1,414 @@
+#include "StreamBindings.h"
+
+#include <charconv>
+#include <cstdint>
+#include <memory>
+#include <new>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <variant>
+
+#include "BindingSupport.h"
+
+namespace iv::plugin {
+namespace {
+
+constexpr const char* PROCESS_TYPE = "iv.plugin.Process";
+constexpr const char* READER_TYPE = "iv.plugin.Reader";
+// The user values of a process: its two readers. Of a reader of a process: the
+// process, which it keeps.
+constexpr int32_t STDOUT_VALUE = 1;
+constexpr int32_t STDERR_VALUE = 2;
+constexpr int32_t PROCESS_VALUE = 1;
+
+// A stream that Lua holds: a process, a reader of a process, or a socket.
+struct StreamHandle {
+  std::shared_ptr<DeviceStream> stream;
+  StreamChannel channel = STREAM_CHANNEL_STDOUT;
+  bool socket = false;  // a reader that is a socket: it writes too
+  bool owner = false;   // its collection closes the stream
+};
+
+StreamHandle* handleOf(lua_State* const o_lua, const int32_t i_index) {
+  if (auto* const process = static_cast<StreamHandle*>(
+          luaL_testudata(o_lua, i_index, PROCESS_TYPE))) {
+    return process;
+  }
+  return static_cast<StreamHandle*>(
+      luaL_testudata(o_lua, i_index, READER_TYPE));
+}
+
+StreamHandle& handleAt(lua_State* const o_lua, const int32_t i_index,
+                       const char* const i_what) {
+  StreamHandle* const handle = handleOf(o_lua, i_index);
+  if (handle == nullptr) {
+    fail(std::format("{} works on what dev.spawn or dev.connect gave", i_what));
+  }
+  return *handle;
+}
+
+StreamHandle& readerAt(lua_State* const o_lua, const char* const i_what) {
+  auto* const handle =
+      static_cast<StreamHandle*>(luaL_testudata(o_lua, 1, READER_TYPE));
+  if (handle == nullptr) {
+    fail(std::format("{} works on p.stdout, p.stderr or a socket", i_what));
+  }
+  return *handle;
+}
+
+// The reason of a stream that ended with an error: nil, the reason and the
+// device's message. Gives the count of values.
+int pushEnd(lua_State* const o_lua, const DeviceStream& i_stream,
+            const char* const i_closed = nullptr) {
+  lua_pushnil(o_lua);
+  const StreamError error = i_stream.error();
+  if (error == STREAM_ERROR_NONE) {
+    if (i_closed == nullptr) {
+      return 1;
+    }
+    lua_pushstring(o_lua, i_closed);
+    return 2;
+  }
+  lua_pushstring(o_lua,
+                 error == STREAM_ERROR_NO_DEVICE ? "no device" : "failed");
+  PluginContext& context = Sandbox::contextOf(o_lua);
+  context.scratchText = i_stream.message();
+  if (context.scratchText.empty()) {
+    return 2;
+  }
+  lua_pushlstring(o_lua, context.scratchText.data(),
+                  context.scratchText.size());
+  return 3;
+}
+
+// Pushes the text of the context, the text of a stream.
+int pushText(lua_State* const o_lua) {
+  const std::string& text = Sandbox::contextOf(o_lua).scratchText;
+  lua_pushlstring(o_lua, text.data(), text.size());
+  return 1;
+}
+
+// ---- Opening
+
+// After dev.spawn or dev.connect: the handle is at the top of the stack.
+int opened(lua_State* const o_lua) {
+  {
+    const StreamHandle& handle =
+        handleAt(o_lua, lua_gettop(o_lua), "dev.spawn");
+    DeviceStream& stream = *handle.stream;
+    if (stream.phase() == STREAM_PHASE_OPENING) {
+      Task& task = runningTask(o_lua, "dev.spawn");
+      task.wait =
+          StreamWait{handle.stream, STREAM_WAIT_OPEN, STREAM_CHANNEL_STDOUT};
+    } else if (stream.phase() == STREAM_PHASE_OPEN) {
+      return 1;
+    } else {
+      // It did not open: a closed stream has no error, but is a failure too.
+      if (stream.error() == STREAM_ERROR_NONE) {
+        lua_pushnil(o_lua);
+        lua_pushliteral(o_lua, "failed");
+        return 2;
+      }
+      return pushEnd(o_lua, stream);
+    }
+  }
+  return lua_yieldk(o_lua, 0, 0, again<opened>);
+}
+
+// Makes the handle of a stream at the top of the stack, with no stream yet.
+StreamHandle& newHandle(lua_State* const o_lua, const char* const i_type,
+                        const int32_t i_values) {
+  void* const memory = lua_newuserdatauv(o_lua, sizeof(StreamHandle), i_values);
+  auto* const handle = new (memory) StreamHandle{};
+  luaL_setmetatable(o_lua, i_type);
+  return *handle;
+}
+
+// The stream that the device gave, in the handle at the top of the stack. None:
+// too many are open.
+bool keepStream(lua_State* const o_lua, StreamHandle& o_handle) {
+  if (!o_handle.stream) {
+    lua_pushnil(o_lua);
+    lua_pushliteral(o_lua, "busy");
+    return false;
+  }
+  Sandbox::contextOf(o_lua).streams.push_back(o_handle.stream);
+  return true;
+}
+
+// dev.spawn(command): a Process, or nil and the reason.
+int devSpawn(lua_State* const o_lua) {
+  {
+    runningTask(o_lua, "dev.spawn");
+    PluginDevice& device = deviceOf(o_lua);
+    const std::string_view command =
+        stringAt(o_lua, 1, "dev.spawn: the command");
+    if (command.empty()) {
+      fail("dev.spawn: the command is empty");
+    }
+    if (!Sandbox::contextOf(o_lua).ready) {
+      lua_pushnil(o_lua);
+      lua_pushliteral(o_lua, "no device");
+      return 2;
+    }
+    lua_settop(o_lua, 1);
+    StreamHandle& process = newHandle(o_lua, PROCESS_TYPE, 2);
+    process.owner = true;
+    process.stream = device.spawn(std::string(command));
+    if (!keepStream(o_lua, process)) {
+      return 2;
+    }
+    // The readers keep the process, and the process gives them.
+    for (const StreamChannel channel :
+         {STREAM_CHANNEL_STDOUT, STREAM_CHANNEL_STDERR}) {
+      StreamHandle& reader = newHandle(o_lua, READER_TYPE, 1);
+      reader.stream = process.stream;
+      reader.channel = channel;
+      lua_pushvalue(o_lua, 2);
+      lua_setiuservalue(o_lua, -2, PROCESS_VALUE);
+      lua_setiuservalue(
+          o_lua, 2,
+          channel == STREAM_CHANNEL_STDOUT ? STDOUT_VALUE : STDERR_VALUE);
+    }
+  }
+  return opened(o_lua);
+}
+
+// The port of "tcp:<port>", or none.
+std::optional<uint16_t> portOf(const std::string_view i_text) {
+  uint32_t port = 0U;
+  const char* const last = i_text.data() + i_text.size();
+  const auto [end, error] = std::from_chars(i_text.data(), last, port);
+  if (error != std::errc{} || end != last || port == 0U || port > 65535U) {
+    return std::nullopt;
+  }
+  return static_cast<uint16_t>(port);
+}
+
+// dev.connect(address): a Socket, or nil and the reason.
+int devConnect(lua_State* const o_lua) {
+  {
+    runningTask(o_lua, "dev.connect");
+    PluginDevice& device = deviceOf(o_lua);
+    const std::string_view address =
+        stringAt(o_lua, 1, "dev.connect: the address");
+    constexpr std::string_view TCP = "tcp:";
+    constexpr std::string_view LOCAL = "localabstract:";
+    const bool tcp =
+        address.starts_with(TCP) && portOf(address.substr(TCP.size()));
+    const bool local =
+        address.starts_with(LOCAL) && address.size() > LOCAL.size();
+    if (!tcp && !local) {
+      fail(
+          "dev.connect: the address is \"tcp:<1-65535>\" or "
+          "\"localabstract:<name>\"");
+    }
+    if (!Sandbox::contextOf(o_lua).ready) {
+      lua_pushnil(o_lua);
+      lua_pushliteral(o_lua, "no device");
+      return 2;
+    }
+    lua_settop(o_lua, 1);
+    StreamHandle& socket = newHandle(o_lua, READER_TYPE, 1);
+    socket.owner = true;
+    socket.socket = true;
+    socket.stream = device.connect(std::string(address));
+    if (!keepStream(o_lua, socket)) {
+      return 2;
+    }
+  }
+  return opened(o_lua);
+}
+
+// ---- Reading
+
+// The most bytes that r:read takes, when it is not told.
+constexpr int64_t READ_DEFAULT = 65536;
+
+// r:read(max): at most max bytes; nil at the end, with the reason of an error.
+int readerRead(lua_State* const o_lua) {
+  {
+    const StreamHandle& handle = readerAt(o_lua, "r:read");
+    int64_t most = READ_DEFAULT;
+    if (!lua_isnoneornil(o_lua, 2)) {
+      if (lua_isinteger(o_lua, 2) == 0 || lua_tointeger(o_lua, 2) < 1) {
+        fail("r:read: max is a whole number, 1 or more");
+      }
+      most = lua_tointeger(o_lua, 2);
+    }
+    Task& task = runningTask(o_lua, "r:read");
+    DeviceStream& stream = *handle.stream;
+    if (stream.waiting(handle.channel) > 0U) {
+      Sandbox::contextOf(o_lua).scratchText =
+          stream.take(handle.channel, static_cast<size_t>(most));
+      return pushText(o_lua);
+    }
+    if (stream.drained(handle.channel)) {
+      return pushEnd(o_lua, stream);
+    }
+    task.wait = StreamWait{handle.stream, STREAM_WAIT_READ, handle.channel};
+  }
+  return lua_yieldk(o_lua, 0, 0, again<readerRead>);
+}
+
+// r:readLine(): a line with no end of line; nil at the end.
+int readerReadLine(lua_State* const o_lua) {
+  {
+    const StreamHandle& handle = readerAt(o_lua, "r:readLine");
+    Task& task = runningTask(o_lua, "r:readLine");
+    DeviceStream& stream = *handle.stream;
+    if (stream.hasLine(handle.channel)) {
+      Sandbox::contextOf(o_lua).scratchText =
+          stream.takeLine(handle.channel).value_or(std::string());
+      return pushText(o_lua);
+    }
+    if (stream.drained(handle.channel)) {
+      return pushEnd(o_lua, stream);
+    }
+    task.wait = StreamWait{handle.stream, STREAM_WAIT_LINE, handle.channel};
+  }
+  return lua_yieldk(o_lua, 0, 0, again<readerReadLine>);
+}
+
+// r:lines(): for line in r:lines() do. The loop calls r:readLine(r, line),
+// which ignores the second argument.
+int readerLines(lua_State* const o_lua) {
+  readerAt(o_lua, "r:lines");
+  lua_pushcfunction(o_lua, guarded<readerReadLine>);
+  lua_pushvalue(o_lua, 1);
+  return 2;
+}
+
+// ---- Writing and the end
+
+// p:write(s) and s:write(s): true, or nil and the reason.
+int streamWrite(lua_State* const o_lua) {
+  {
+    const StreamHandle& handle = handleAt(o_lua, 1, "write");
+    if (!handle.owner) {
+      fail("write works on a process or a socket");
+    }
+    const std::string_view bytes = stringAt(o_lua, 2, "write: the bytes");
+    Task& task = runningTask(o_lua, "write");
+    DeviceStream& stream = *handle.stream;
+    if (stream.phase() != STREAM_PHASE_OPEN) {
+      return pushEnd(o_lua, stream, "closed");
+    }
+    if (stream.canWrite()) {
+      stream.write(bytes);
+      lua_pushboolean(o_lua, 1);
+      return 1;
+    }
+    task.wait = StreamWait{handle.stream, STREAM_WAIT_WRITE, handle.channel};
+  }
+  return lua_yieldk(o_lua, 0, 0, again<streamWrite>);
+}
+
+// p:closeInput()
+int processCloseInput(lua_State* const o_lua) {
+  handleAt(o_lua, 1, "p:closeInput").stream->closeInput();
+  return 0;
+}
+
+// p:wait(): the exit code, or nil with no shell protocol 2 or on an error.
+int processWait(lua_State* const o_lua) {
+  {
+    const StreamHandle& handle = handleAt(o_lua, 1, "p:wait");
+    Task& task = runningTask(o_lua, "p:wait");
+    DeviceStream& stream = *handle.stream;
+    if (stream.phase() == STREAM_PHASE_ENDED) {
+      if (const std::optional<int32_t> code = stream.exitCode()) {
+        lua_pushinteger(o_lua, *code);
+        return 1;
+      }
+      return pushEnd(o_lua, stream);
+    }
+    task.wait = StreamWait{handle.stream, STREAM_WAIT_END, handle.channel};
+  }
+  return lua_yieldk(o_lua, 0, 0, again<processWait>);
+}
+
+// p:close(), s:close(), and the __close of each.
+int streamClose(lua_State* const o_lua) {
+  handleAt(o_lua, 1, "close").stream->close();
+  return 0;
+}
+
+// The __gc of each: a process or a socket closes; a reader lets it go.
+int collectStream(lua_State* const o_lua) {
+  auto* const handle = static_cast<StreamHandle*>(lua_touserdata(o_lua, 1));
+  if (handle == nullptr) {
+    return 0;
+  }
+  if (handle->owner && handle->stream) {
+    handle->stream->close();
+  }
+  handle->~StreamHandle();
+  return 0;
+}
+
+// p.stdout, p.stderr, and the methods of a process.
+int processIndex(lua_State* const o_lua) {
+  if (lua_type(o_lua, 2) == LUA_TSTRING) {
+    const std::string_view key = lua_tostring(o_lua, 2);
+    if (key == "stdout" || key == "stderr") {
+      lua_getiuservalue(o_lua, 1,
+                        key == "stdout" ? STDOUT_VALUE : STDERR_VALUE);
+      return 1;
+    }
+  }
+  lua_pushvalue(o_lua, 2);
+  lua_rawget(o_lua, lua_upvalueindex(1));
+  return 1;
+}
+
+void makeType(lua_State* const o_lua, const char* const i_name,
+              const luaL_Reg* const i_methods, const bool i_process) {
+  luaL_newmetatable(o_lua, i_name);
+  lua_pushcfunction(o_lua, collectStream);
+  lua_setfield(o_lua, -2, "__gc");
+  lua_pushcfunction(o_lua, guarded<streamClose>);
+  lua_setfield(o_lua, -2, "__close");
+  lua_newtable(o_lua);
+  luaL_setfuncs(o_lua, i_methods, 0);
+  if (i_process) {
+    lua_pushcclosure(o_lua, processIndex, 1);
+  }
+  lua_setfield(o_lua, -2, "__index");
+  lua_pop(o_lua, 1);
+}
+
+}  // namespace
+
+void StreamBindings::install(lua_State* const o_lua, const int32_t i_dev) {
+  const int32_t dev = lua_absindex(o_lua, i_dev);
+  const luaL_Reg processMethods[] = {entry<streamWrite>("write"),
+                                     entry<processCloseInput>("closeInput"),
+                                     entry<processWait>("wait"),
+                                     entry<streamClose>("close"),
+                                     {nullptr, nullptr}};
+  makeType(o_lua, PROCESS_TYPE, processMethods, true);
+  const luaL_Reg readerMethods[] = {
+      entry<readerRead>("read"),   entry<readerReadLine>("readLine"),
+      entry<readerLines>("lines"), entry<streamWrite>("write"),
+      entry<streamClose>("close"), {nullptr, nullptr}};
+  makeType(o_lua, READER_TYPE, readerMethods, false);
+
+  lua_pushcfunction(o_lua, guarded<devSpawn>);
+  lua_setfield(o_lua, dev, "spawn");
+  lua_pushcfunction(o_lua, guarded<devConnect>);
+  lua_setfield(o_lua, dev, "connect");
+}
+
+void StreamBindings::closeAll(PluginContext& o_context) {
+  for (const std::weak_ptr<DeviceStream>& weak : o_context.streams) {
+    if (const auto stream = weak.lock()) {
+      stream->close();
+    }
+  }
+  o_context.streams.clear();
+}
+
+}  // namespace iv::plugin

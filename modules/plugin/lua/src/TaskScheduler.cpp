@@ -347,10 +347,17 @@ std::optional<TaskClock::time_point> TaskScheduler::nextWake() const {
         (task.state == TASK_STATE_WAITING && isOver(task, now))) {
       return now;
     }
-    const auto* const sleep = std::get_if<SleepWait>(&task.wait);
-    if (task.state == TASK_STATE_WAITING && sleep != nullptr &&
-        (!wake || sleep->until < *wake)) {
-      wake = sleep->until;
+    if (task.state != TASK_STATE_WAITING) {
+      continue;
+    }
+    std::optional<TaskClock::time_point> until;
+    if (const auto* const sleep = std::get_if<SleepWait>(&task.wait)) {
+      until = sleep->until;
+    } else if (std::holds_alternative<AssetWait>(task.wait)) {
+      until = now + ASSET_POLL;
+    }
+    if (until && (!wake || *until < *wake)) {
+      wake = until;
     }
   }
   return wake;
@@ -387,6 +394,15 @@ bool TaskScheduler::isOver(const Task& i_task,
     const auto found = m_tasks.find(join->task);
     return found == m_tasks.end() || found->second.state == TASK_STATE_ENDED;
   }
+  if (const auto* const stream = std::get_if<StreamWait>(&i_task.wait)) {
+    return isOver(*stream);
+  }
+  if (const auto* const asset = std::get_if<AssetWait>(&i_task.wait)) {
+    return asset->asset->status() != ASSET_STATUS_LOADING;
+  }
+  if (const auto* const job = std::get_if<JobWait>(&i_task.wait)) {
+    return job->job->status() != JOB_STATUS_RUNNING;
+  }
   if (const auto* const capture = std::get_if<CaptureWait>(&i_task.wait)) {
     const OverlayScene* const scene = m_context.scene;
     // A capture that is not the one that has the input has ended.
@@ -394,6 +410,25 @@ bool TaskScheduler::isOver(const Task& i_task,
            !scene->capture() || scene->capture()->id != capture->capture;
   }
   return true;
+}
+
+bool TaskScheduler::isOver(const StreamWait& i_wait) {
+  const DeviceStream& stream = *i_wait.stream;
+  switch (i_wait.kind) {
+    case STREAM_WAIT_OPEN:
+      return stream.phase() != STREAM_PHASE_OPENING;
+    case STREAM_WAIT_READ:
+      return stream.waiting(i_wait.channel) > 0U ||
+             stream.drained(i_wait.channel);
+    case STREAM_WAIT_LINE:
+      return stream.hasLine(i_wait.channel) || stream.drained(i_wait.channel);
+    case STREAM_WAIT_WRITE:
+      return stream.canWrite() || stream.phase() == STREAM_PHASE_ENDED;
+    case STREAM_WAIT_END:
+    case STREAM_WAIT_MAX:
+      break;
+  }
+  return stream.phase() == STREAM_PHASE_ENDED;
 }
 
 std::string TaskScheduler::errorOf(lua_State* const i_thread,

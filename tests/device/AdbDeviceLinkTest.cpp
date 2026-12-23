@@ -5,12 +5,15 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "iv/adb/ShellPacket.h"
+#include "iv/adb/SyncPush.h"
+#include "iv/base/ByteSource.h"
 #include "iv/device/AdbDeviceLink.h"
 
 namespace iv::device {
@@ -149,7 +152,8 @@ TEST_CASE("AdbDeviceLink: push asks for sync and writes the file") {
   server.accept(script);
   AdbDeviceLink link(server, TIMES);
 
-  const auto pushed = link.push("R1", bytes("jar"), "/data/local/tmp/x.jar");
+  const auto pushed = link.push("R1", base::SpanSource(bytes("jar")),
+                                "/data/local/tmp/x.jar", 0644U);
   CHECK(pushed.has_value());
   const auto writes = script->writes();
   REQUIRE(writes.size() == 3U);
@@ -162,6 +166,49 @@ TEST_CASE("AdbDeviceLink: push asks for sync and writes the file") {
   CHECK(writes[2].find("DONE") != std::string::npos);
 }
 
+TEST_CASE("AdbDeviceLink: push writes a large file in pieces, with its mode") {
+  const auto script = std::make_shared<Script>(
+      std::vector<std::string>{"OKAYOKAY", std::string("OKAY\0\0\0\0", 8U)});
+  FakeServer server(true);
+  server.accept(script);
+  AdbDeviceLink link(server, TIMES);
+
+  const std::string file(adb::SyncPush::MAX_DATA + 3U, 'z');
+  const auto pushed =
+      link.push("R1", base::SpanSource(bytes(file)), "/x", 0755U);
+  CHECK(pushed.has_value());
+  const auto writes = script->writes();
+  REQUIRE(writes.size() == 4U);
+  // SEND "/x,493", then the first piece; then the last piece and DONE.
+  CHECK(writes[2].starts_with("SEND"));
+  CHECK(writes[2].find("/x,493") != std::string::npos);
+  CHECK(writes[2].size() == 8U + 6U + 8U + adb::SyncPush::MAX_DATA);
+  CHECK(writes[3].starts_with("DATA"));
+  CHECK(writes[3].size() == 8U + 3U + 8U);
+  CHECK(writes[3].find("DONE") == 8U + 3U);
+}
+
+TEST_CASE("AdbDeviceLink: push fails when the file cannot be read") {
+  // Its size says 10 bytes, but it has none.
+  class Empty final : public base::ByteSource {
+   public:
+    uint64_t size() const override { return 10U; }
+    size_t read(uint64_t /*i_offset*/,
+                std::span<std::byte> /*o_buffer*/) const override {
+      return 0U;
+    }
+  };
+  const auto script =
+      std::make_shared<Script>(std::vector<std::string>{"OKAYOKAY"});
+  FakeServer server(true);
+  server.accept(script);
+  AdbDeviceLink link(server, TIMES);
+
+  const auto pushed = link.push("R1", Empty{}, "/x", 0644U);
+  REQUIRE_FALSE(pushed.has_value());
+  CHECK(pushed.error().message == "the file could not be read to the end");
+}
+
 TEST_CASE("AdbDeviceLink: push reports why the device refused") {
   std::string fail = "FAIL";
   fail.append("\x06\0\0\0", 4U);
@@ -172,7 +219,8 @@ TEST_CASE("AdbDeviceLink: push reports why the device refused") {
   server.accept(script);
   AdbDeviceLink link(server, TIMES);
 
-  const auto pushed = link.push("R1", bytes("jar"), "/x");
+  const auto pushed =
+      link.push("R1", base::SpanSource(bytes("jar")), "/x", 0644U);
   REQUIRE_FALSE(pushed.has_value());
   CHECK(pushed.error().message == "the device refused the file: no way");
 }
@@ -243,7 +291,7 @@ TEST_CASE("AdbDeviceLink: starts the server when it does not run") {
   server.accept(script);
   AdbDeviceLink link(server, server, TIMES);
 
-  CHECK(link.push("R1", bytes("x"), "/x").has_value());
+  CHECK(link.push("R1", base::SpanSource(bytes("x")), "/x", 0644U).has_value());
   CHECK(server.startCount() == 1U);
 }
 
@@ -251,7 +299,8 @@ TEST_CASE(
     "AdbDeviceLink: without a launcher the server's reason is passed on") {
   FakeServer server(false);
   AdbDeviceLink link(server, TIMES);
-  const auto pushed = link.push("R1", bytes("x"), "/x");
+  const auto pushed =
+      link.push("R1", base::SpanSource(bytes("x")), "/x", 0644U);
   REQUIRE_FALSE(pushed.has_value());
   CHECK(pushed.error().message == "connection refused");
   CHECK(server.startCount() == 0U);
@@ -331,6 +380,98 @@ TEST_CASE("AdbDeviceLink: a shell wraps input and sizes in packets") {
   CHECK(writes[4] == packet(adb::SHELL_PACKET_ID_WINDOW_SIZE, "50x100,0x0"));
   std::vector<std::byte> buffer(8U);
   CHECK((*shell)->read(buffer, std::chrono::milliseconds(5)).timedOut);
+}
+
+TEST_CASE("AdbDeviceLink: spawn with shell_v2 keeps the outputs apart") {
+  const auto features = std::make_shared<Script>(
+      std::vector<std::string>{"OKAY", "000cshell_v2,cmd"});
+  const auto script = std::make_shared<Script>(std::vector<std::string>{
+      "OKAYOKAY",
+      packet(adb::SHELL_PACKET_ID_STDOUT, "out"),
+      packet(adb::SHELL_PACKET_ID_STDERR, "err"),
+      packet(adb::SHELL_PACKET_ID_EXIT, std::string(1U, '\x02')),
+  });
+  FakeServer server(true);
+  server.accept(features);
+  server.accept(script);
+  AdbDeviceLink link(server, TIMES);
+
+  auto process = link.spawn("R1", "getevent -l");
+  REQUIRE(process.has_value());
+  CHECK(script->writes()[1] == "0018shell,v2,raw:getevent -l");
+  CHECK((*process)->separate());
+  std::vector<std::byte> buffer(2U);  // smaller than a packet
+  std::string out;
+  std::string err;
+  std::optional<int32_t> code;
+  while (true) {
+    const auto read = (*process)->read(buffer, std::chrono::milliseconds(10));
+    std::string& target = read.from == ports::PROCESS_OUTPUT_STDERR ? err : out;
+    for (size_t index = 0U; index < read.size; ++index) {
+      target.push_back(static_cast<char>(buffer[index]));
+    }
+    if (read.ended) {
+      code = read.exitCode;
+      break;
+    }
+  }
+  CHECK(out == "out");
+  CHECK(err == "err");
+  CHECK(code == 2);
+}
+
+TEST_CASE("AdbDeviceLink: spawn wraps input and its end in packets") {
+  const auto features = std::make_shared<Script>(
+      std::vector<std::string>{"OKAY", "0008shell_v2"});
+  const auto script =
+      std::make_shared<Script>(std::vector<std::string>{"OKAYOKAY"}, true);
+  FakeServer server(true);
+  server.accept(features);
+  server.accept(script);
+  AdbDeviceLink link(server, TIMES);
+
+  auto process = link.spawn("R1", "cat");
+  REQUIRE(process.has_value());
+  CHECK((*process)->write(bytes("ab"), std::chrono::milliseconds(10)));
+  CHECK((*process)->closeInput(std::chrono::milliseconds(10)));
+  const auto writes = script->writes();
+  REQUIRE(writes.size() == 4U);
+  CHECK(writes[2] == packet(adb::SHELL_PACKET_ID_STDIN, "ab"));
+  CHECK(writes[3] == packet(adb::SHELL_PACKET_ID_CLOSE_STDIN, ""));
+}
+
+TEST_CASE("AdbDeviceLink: spawn without shell_v2 runs a plain shell") {
+  const auto features =
+      std::make_shared<Script>(std::vector<std::string>{"OKAY", "0003cmd"});
+  const auto script =
+      std::make_shared<Script>(std::vector<std::string>{"OKAYOKAYboth"});
+  FakeServer server(true);
+  server.accept(features);
+  server.accept(script);
+  AdbDeviceLink link(server, TIMES);
+
+  auto process = link.spawn("R1", "ls");
+  REQUIRE(process.has_value());
+  CHECK(script->writes()[1] == "0008shell:ls");
+  CHECK_FALSE((*process)->separate());
+  std::vector<std::byte> buffer(16U);
+  const auto first = (*process)->read(buffer, std::chrono::milliseconds(10));
+  CHECK(first.size == 4U);
+  CHECK(first.from == ports::PROCESS_OUTPUT_STDOUT);
+  const auto last = (*process)->read(buffer, std::chrono::milliseconds(10));
+  CHECK(last.ended);
+  CHECK_FALSE(last.exitCode.has_value());
+}
+
+TEST_CASE("AdbDeviceLink: connectTcp asks for the device's port") {
+  const auto script =
+      std::make_shared<Script>(std::vector<std::string>{"OKAYOKAY"}, true);
+  FakeServer server(true);
+  server.accept(script);
+  AdbDeviceLink link(server, TIMES);
+
+  CHECK(link.connectTcp("R1", 8080U).has_value());
+  CHECK(script->writes()[1] == "0008tcp:8080");
 }
 
 TEST_CASE("AdbDeviceLink: features lists what the device can do") {

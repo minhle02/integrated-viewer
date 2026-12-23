@@ -104,9 +104,11 @@ function(iv_add_test_js_library name file)
 endfunction()
 if(EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
+    platform/web/BrowserAssetTest.cpp
     platform/web/BrowserFileSystemTest.cpp
     platform/web/BrowserKvBackendTest.cpp
     platform/web/BrowserNavTest.cpp
+    platform/web/BrowserOverlayTest.cpp
     platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserTransportTest.cpp
     platform/web/BrowserVideoTest.cpp
@@ -114,6 +116,7 @@ if(EMSCRIPTEN)
     platform/web/OpfsTempFileStoreTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
   iv_add_test_js_library(iv_platform_tests FakeAdbHost.js)
+  iv_add_test_js_library(iv_platform_tests FakeFetch.js)
   iv_add_test_js_library(iv_platform_tests FakeLocalStorage.js)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
   iv_add_test_js_library(iv_platform_tests FakeRemote.js)
@@ -160,7 +163,7 @@ iv_add_test(iv_scrcpy_app_tests
   DEPS iv_scrcpy_app)
 
 iv_add_test(iv_scrcpy_mirror_tests
-  SOURCES scrcpy/mirror/MirrorServiceTest.cpp
+  SOURCES scrcpy/mirror/MirrorServiceTest.cpp scrcpy/mirror/MirrorStreamTest.cpp
   DEPS iv_scrcpy_mirror)
 
 iv_add_test(iv_logcat_api_tests
@@ -410,13 +413,15 @@ if(IV_BUILD_UI)
 
   iv_add_test(iv_plugin_lua_tests
     SOURCES plugin/lua/LuaPluginTest.cpp plugin/lua/LuaTaskTest.cpp
-      plugin/lua/LuaOverlayTest.cpp
+      plugin/lua/LuaOverlayTest.cpp plugin/lua/LuaStreamTest.cpp
+      plugin/lua/LuaAssetTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
 
   iv_add_test(iv_plugin_host_tests
-    SOURCES plugin/host/AaosPluginTest.cpp plugin/host/PluginHostTest.cpp
+    SOURCES plugin/host/AaosPluginTest.cpp plugin/host/FolderAssetSourceTest.cpp
+      plugin/host/PluginHostTest.cpp
     DEPS iv_plugin_host iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_host_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -424,7 +429,7 @@ if(IV_BUILD_UI)
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_plugin_ui_tests
-    SOURCES plugin/ui/ExtensionPanelTest.cpp
+    SOURCES plugin/ui/ExtensionPanelTest.cpp plugin/ui/OverlayPaintTest.cpp
     DEPS iv_plugin_ui iv_plugin_host iv_plugin_lua iv_plugin_core iv_platform
          iv_ui_kit iv_imgui)
   target_include_directories(iv_plugin_ui_tests PRIVATE

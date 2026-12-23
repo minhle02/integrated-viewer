@@ -4,11 +4,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
 
 #include "PluginContext.h"
+#include "iv/plugin/core/Asset.h"
+#include "iv/plugin/core/DeviceStream.h"
 #include "iv/plugin/core/OverlayScene.h"
 #include "iv/plugin/core/PluginDevice.h"
 
@@ -33,9 +36,34 @@ struct CaptureWait {
   uint64_t capture = 0U;
   CaptureKind kind = CAPTURE_KIND_EVENTS;
 };
+// What a task waits for on a stream of the device.
+enum StreamWaitKind : uint8_t {
+  STREAM_WAIT_OPEN = 0,  // the stream opened, or ended
+  STREAM_WAIT_READ,      // a byte, or the end of the channel
+  STREAM_WAIT_LINE,      // a line, or the end of the channel
+  STREAM_WAIT_WRITE,     // room to write, or the end
+  STREAM_WAIT_END,       // the end of the stream
+  STREAM_WAIT_MAX,
+};
+// The call that waits runs again once the wait is over, and gives the answer
+// itself: the scheduler only looks whether the wait is over.
+struct StreamWait {
+  std::shared_ptr<DeviceStream> stream;
+  StreamWaitKind kind = STREAM_WAIT_OPEN;
+  StreamChannel channel = STREAM_CHANNEL_STDOUT;
+};
+// A declared file of the plugin that loads. On the web, a fetch: the
+// scheduler asks for a frame every ASSET_POLL until it ends.
+struct AssetWait {
+  std::shared_ptr<AssetJob> asset;
+};
+// A job of the device, such as a copy.
+struct JobWait {
+  std::shared_ptr<DeviceJob> job;
+};
 // Nothing: the task is ready, or it yielded at the end of the budget.
-using TaskWait =
-    std::variant<std::monostate, SleepWait, ExecWait, JoinWait, CaptureWait>;
+using TaskWait = std::variant<std::monostate, SleepWait, ExecWait, JoinWait,
+                              CaptureWait, StreamWait, AssetWait, JobWait>;
 
 enum TaskState : uint8_t {
   TASK_STATE_READY = 0,  // runs at the next tick
@@ -74,6 +102,9 @@ struct Task {
 // the task, where Lua catches its errors: nothing is pushed from outside.
 class TaskScheduler {
  public:
+  // How often a task that waits for an asset that loads looks again.
+  static constexpr std::chrono::milliseconds ASSET_POLL{50};
+
   // i_most: the tasks that may live at once.
   TaskScheduler(lua_State* o_main, PluginContext& o_context, size_t i_most);
   TaskScheduler(const TaskScheduler&) = delete;
@@ -139,6 +170,7 @@ class TaskScheduler {
   // it. o_task is not valid after.
   void end(Task& o_task);
   bool isOver(const Task& i_task, TaskClock::time_point i_now) const;
+  static bool isOver(const StreamWait& i_wait);
   std::string errorOf(lua_State* i_thread, int32_t i_status) const;
 
   lua_State* m_main;

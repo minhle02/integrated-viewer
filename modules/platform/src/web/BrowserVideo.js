@@ -170,7 +170,7 @@ addToLibrary({
   // floats, in Dear ImGui's units: the windows that are over the canvas.
   ivWebVideoPlace__proxy: 'sync',
   ivWebVideoPlace__sig: 'vddddddpi',
-  ivWebVideoPlace__deps: ['$ivVideoCanvas', '$ivVideoPage', '$ivVideoClip'],
+  ivWebVideoPlace__deps: ['$ivVideoCanvas', '$ivVideoPage', '$ivVideoClip', '$ivOverlayFollow'],
   ivWebVideoPlace: (x, y, width, height, displayWidth, displayHeight, holes, count) => {
     const canvas = ivVideoCanvas();
     const page = ivVideoPage().getBoundingClientRect();
@@ -191,12 +191,14 @@ addToLibrary({
                 HEAPF32[at + 2] * scaleX, HEAPF32[at + 3] * scaleY]);
     }
     ivVideoClip(canvas, width * scaleX, height * scaleY, cut);
+    ivOverlayFollow();  // the plugins' shapes go with the picture
   },
 
   ivWebVideoHide__proxy: 'sync',
   ivWebVideoHide__sig: 'v',
-  ivWebVideoHide__deps: ['$ivVideo'],
+  ivWebVideoHide__deps: ['$ivVideo', '$ivOverlayFollow'],
   ivWebVideoHide: () => {
     if (ivVideo.canvas) ivVideo.canvas.style.display = 'none';
+    ivOverlayFollow();
   },
 });

@@ -8,10 +8,38 @@
 // A chunk whose first byte is 255 makes the decoder fail, a little later. A
 // codec "bad" makes configure throw. Any other chunk gives a picture of 64x48
 // a little later.
+// The canvas of the overlay, made after the video's, is kept too. Its 2D
+// context writes what it draws into a second log.
 addToLibrary({
-  $ivTestVideo: {log: [], decoder: null, video: null},
+  $ivTestVideo: {log: [], decoder: null, video: null, overlay: null, drawLog: []},
 
-  ivTestAddVideo__deps: ['$ivTestVideo'],
+  // A 2D context that writes each drawing call into drawLog.
+  $ivTestContext__deps: ['$ivTestVideo'],
+  $ivTestContext: () => {
+    const log = (text) => ivTestVideo.drawLog.push(text);
+    return {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      font: '',
+      textBaseline: '',
+      drawImage: () => {},
+      setTransform(a, b, c, d, e, f) { log(`transform ${a} ${b} ${c} ${d} ${e} ${f}`); },
+      clearRect(x, y, w, h) { log(`clear ${x} ${y} ${w} ${h}`); },
+      beginPath() {},
+      moveTo(x, y) { log(`move ${x} ${y}`); },
+      lineTo(x, y) { log(`line ${x} ${y}`); },
+      rect(x, y, w, h) { log(`rect ${x} ${y} ${w} ${h}`); },
+      roundRect(x, y, w, h, r) { log(`round ${x} ${y} ${w} ${h} ${r}`); },
+      arc(x, y, r) { log(`arc ${x} ${y} ${r}`); },
+      fill() { log(`fill ${this.fillStyle}`); },
+      stroke() { log(`stroke ${this.strokeStyle} ${this.lineWidth}`); },
+      fillText(text, x, y) { log(`text ${text} ${x} ${y} ${this.font} ${this.textBaseline}`); },
+      measureText: (text) => ({width: text.length * 5}),
+    };
+  },
+
+  ivTestAddVideo__deps: ['$ivTestVideo', '$ivTestContext'],
   ivTestAddVideo__proxy: 'sync',
   ivTestAddVideo__sig: 'v',
   ivTestAddVideo: () => {
@@ -19,6 +47,9 @@ addToLibrary({
     state.log = [];
     state.decoder = null;
     state.video = null;
+    state.overlay = null;
+    state.drawLog = [];
+    globalThis.devicePixelRatio = 1;
     globalThis.EncodedVideoChunk = class {
       constructor(init) {
         this.type = init.type;
@@ -68,9 +99,8 @@ addToLibrary({
         width: 0,
         height: 0,
         style: {},
-        getContext: () => ({
-          drawImage: () => {},
-        }),
+        after: (element) => { state.overlay = element; },
+        getContext: () => ivTestContext(),
       }),
     };
   },
@@ -81,6 +111,38 @@ addToLibrary({
     delete globalThis.VideoDecoder;
     delete globalThis.EncodedVideoChunk;
     delete globalThis.document;
+    delete globalThis.devicePixelRatio;
+  },
+
+  ivTestSetPixelRatio__proxy: 'sync',
+  ivTestSetPixelRatio__sig: 'vd',
+  ivTestSetPixelRatio: (ratio) => { globalThis.devicePixelRatio = ratio; },
+
+  // The drawing calls of the overlay, joined with "|", and then none.
+  ivTestOverlayLog__deps: ['$ivTestVideo', '$stringToUTF8', '$lengthBytesUTF8'],
+  ivTestOverlayLog__proxy: 'sync',
+  ivTestOverlayLog__sig: 'ipi',
+  ivTestOverlayLog: (target, size) => {
+    const text = ivTestVideo.drawLog.join('|');
+    ivTestVideo.drawLog = [];
+    stringToUTF8(text, target, size);
+    return lengthBytesUTF8(text);
+  },
+
+  // The style of the overlay's canvas, as "id display position events left top
+  // width height size clip", or "none" before it exists.
+  ivTestOverlayStyle__deps: ['$ivTestVideo', '$stringToUTF8', '$lengthBytesUTF8'],
+  ivTestOverlayStyle__proxy: 'sync',
+  ivTestOverlayStyle__sig: 'ipi',
+  ivTestOverlayStyle: (target, size) => {
+    const overlay = ivTestVideo.overlay;
+    const text = overlay ?
+        [overlay.id, overlay.style.display, overlay.style.position, overlay.style.pointerEvents,
+         overlay.style.left, overlay.style.top, overlay.style.width, overlay.style.height,
+         `${overlay.width}x${overlay.height}`, overlay.style.clipPath || '-'].join(' ') :
+        'none';
+    stringToUTF8(text, target, size);
+    return lengthBytesUTF8(text);
   },
 
   // The log, joined with "|". Returns the length it needs.

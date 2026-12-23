@@ -10,6 +10,7 @@
 
 #include "iv/base/Error.h"
 #include "iv/plugin/core/Action.h"
+#include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/Manifest.h"
@@ -41,6 +42,9 @@ struct Limits {
 struct PluginPlace {
   uint32_t slot = 0U;
   OverlayScene* scene = nullptr;  // none: no overlay
+  // Where its declared files come from. It must outlive the plugin. None:
+  // each one is not found.
+  AssetSource* assets = nullptr;
 };
 
 // One plugin: its Lua state, the tree that its script built, or its error. Used

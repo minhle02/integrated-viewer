@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/PluginDevice.h"
@@ -82,6 +83,18 @@ struct PluginContext {
   // command, and the registry reference of the function.
   static constexpr size_t MOST_EXECS = 16U;
   std::unordered_map<uint64_t, int> execs;
+
+  // The streams that the plugin opened. They close when it stops.
+  std::vector<std::weak_ptr<DeviceStream>> streams;
+  // A text that a binding pushes, such as the bytes of a stream or a reason of
+  // the device. It is not a local of the binding: an error of memory in the
+  // push jumps over the binding's frame.
+  std::string scratchText;
+
+  // Where the declared files of the plugin come from, and their paths. No
+  // source: each one is not found.
+  AssetSource* assets = nullptr;
+  std::vector<std::string> assetNames;
 
   // What panel.add was given, while the script loads.
   bool loading = false;

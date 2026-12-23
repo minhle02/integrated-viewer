@@ -131,6 +131,153 @@ class FakeHandle final : public ports::DeviceChannel {
   std::shared_ptr<FakeChannel> m_channel;
 };
 
+// A process with no pty that the test drives: what it writes, apart for each
+// output, its exit code, and what it was given.
+class FakeProcess final : public ports::ProcessChannel {
+ public:
+  explicit FakeProcess(const bool i_separate) : m_separate(i_separate) {}
+
+  void feed(const ports::ProcessOutput i_from, const std::string& i_bytes) {
+    {
+      const std::lock_guard lock(m_mutex);
+      m_pieces.push_back({i_from, i_bytes});
+    }
+    m_changed.notify_all();
+  }
+  // The process ends: its exit code comes after what was fed.
+  void exit(const int32_t i_code) {
+    {
+      const std::lock_guard lock(m_mutex);
+      m_exitCode = i_code;
+      m_ended = true;
+    }
+    m_changed.notify_all();
+  }
+  // The connection breaks.
+  void fail(const std::string& i_message) {
+    {
+      const std::lock_guard lock(m_mutex);
+      m_error = base::Error{base::ERROR_CODE_IO, i_message};
+      m_ended = true;
+    }
+    m_changed.notify_all();
+  }
+  std::string written() {
+    const std::lock_guard lock(m_mutex);
+    return m_written;
+  }
+  bool inputClosed() {
+    const std::lock_guard lock(m_mutex);
+    return m_inputClosed;
+  }
+  bool isCancelled() {
+    const std::lock_guard lock(m_mutex);
+    return m_cancelled;
+  }
+
+  ports::ProcessRead read(const std::span<std::byte> o_buffer,
+                          const std::chrono::milliseconds i_timeout) override {
+    std::unique_lock lock(m_mutex);
+    m_changed.wait_for(lock, i_timeout, [this] {
+      return m_cancelled || m_ended || !m_pieces.empty();
+    });
+    ports::ProcessRead out;
+    if (m_cancelled) {
+      out.ended = true;
+      return out;
+    }
+    if (!m_pieces.empty()) {
+      auto& [from, bytes] = m_pieces.front();
+      const size_t count = std::min(o_buffer.size(), bytes.size());
+      for (size_t index = 0U; index < count; ++index) {
+        o_buffer[index] = static_cast<std::byte>(bytes[index]);
+      }
+      out.size = count;
+      out.from = from;
+      bytes.erase(0U, count);
+      if (bytes.empty()) {
+        m_pieces.pop_front();
+      }
+      return out;
+    }
+    if (m_ended) {
+      out.ended = true;
+      out.exitCode = m_exitCode;
+      out.error = m_error;
+      return out;
+    }
+    out.timedOut = true;
+    return out;
+  }
+  std::expected<void, base::Error> write(
+      const std::span<const std::byte> i_bytes,
+      const std::chrono::milliseconds /*i_timeout*/) override {
+    const std::lock_guard lock(m_mutex);
+    for (const std::byte byte : i_bytes) {
+      m_written.push_back(static_cast<char>(byte));
+    }
+    return {};
+  }
+  std::expected<void, base::Error> closeInput(
+      const std::chrono::milliseconds /*i_timeout*/) override {
+    const std::lock_guard lock(m_mutex);
+    m_inputClosed = true;
+    return {};
+  }
+  bool separate() const override { return m_separate; }
+  void cancel() override {
+    {
+      const std::lock_guard lock(m_mutex);
+      m_cancelled = true;
+    }
+    m_changed.notify_all();
+  }
+
+ private:
+  struct Piece {
+    ports::ProcessOutput from = ports::PROCESS_OUTPUT_STDOUT;
+    std::string bytes;
+  };
+
+  bool m_separate;
+  std::mutex m_mutex;
+  std::condition_variable m_changed;
+  std::deque<Piece> m_pieces;
+  std::optional<int32_t> m_exitCode;
+  std::optional<base::Error> m_error;
+  bool m_ended = false;
+  std::string m_written;
+  bool m_inputClosed = false;
+  bool m_cancelled = false;
+};
+
+// What the service gets from a link: a handle on a process that the test also
+// holds.
+class FakeProcessHandle final : public ports::ProcessChannel {
+ public:
+  explicit FakeProcessHandle(std::shared_ptr<FakeProcess> i_process)
+      : m_process(std::move(i_process)) {}
+
+  ports::ProcessRead read(const std::span<std::byte> o_buffer,
+                          const std::chrono::milliseconds i_timeout) override {
+    return m_process->read(o_buffer, i_timeout);
+  }
+  std::expected<void, base::Error> write(
+      const std::span<const std::byte> i_bytes,
+      const std::chrono::milliseconds i_timeout) override {
+    return m_process->write(i_bytes, i_timeout);
+  }
+  std::expected<void, base::Error> closeInput(
+      const std::chrono::milliseconds i_timeout) override {
+    return m_process->closeInput(i_timeout);
+  }
+  bool separate() const override { return m_process->separate(); }
+  void cancel() override { m_process->cancel(); }
+
+ private:
+  std::shared_ptr<FakeProcess> m_process;
+};
+
 class FakeLink final : public ports::DeviceLink {
  public:
   // What the test can set before, and look at after.
@@ -150,17 +297,43 @@ class FakeLink final : public ports::DeviceLink {
     m_changed.notify_all();
   }
 
-  std::expected<void, base::Error> push(
-      const std::string& i_serial, const std::span<const std::byte> i_bytes,
-      const std::string& i_remotePath) override {
+  std::expected<void, base::Error> push(const std::string& i_serial,
+                                        const base::ByteSource& i_source,
+                                        const std::string& i_remotePath,
+                                        const uint32_t i_mode) override {
     std::unique_lock lock(m_mutex);
-    m_pushes.push_back(i_serial + " " + std::to_string(i_bytes.size()) + " " +
+    m_pushes.push_back(i_serial + " " + std::to_string(i_source.size()) + " " +
                        i_remotePath);
+    m_modes.push_back(i_mode);
     m_changed.wait(lock, [this] { return !holdPush; });
     if (pushError) {
       return std::unexpected(*pushError);
     }
+    // As the device link does: in pieces, until the size.
+    std::string bytes;
+    std::vector<std::byte> piece(size_t{64} << 10U);
+    while (bytes.size() < i_source.size()) {
+      const size_t count = i_source.read(bytes.size(), piece);
+      if (count == 0U) {
+        return std::unexpected(
+            base::Error{base::ERROR_CODE_IO, "the file could not be read"});
+      }
+      for (size_t index = 0U; index < count; ++index) {
+        bytes.push_back(static_cast<char>(piece[index]));
+      }
+    }
+    m_pushed.push_back(std::move(bytes));
     return {};
+  }
+
+  // The bytes of each push that read its file, and the mode of each push.
+  std::vector<std::string> pushedBytes() {
+    const std::lock_guard lock(m_mutex);
+    return m_pushed;
+  }
+  std::vector<uint32_t> modes() {
+    const std::lock_guard lock(m_mutex);
+    return m_modes;
   }
 
   std::expected<std::unique_ptr<ports::LiveSource>, base::Error> run(
@@ -187,6 +360,45 @@ class FakeLink final : public ports::DeviceLink {
     m_channels.push_back(channel);
     m_changed.notify_all();
     return std::make_unique<FakeHandle>(channel);
+  }
+
+  // What spawn gives: processes of shell protocol 2, or not. Refused, with
+  // refuseSpawn.
+  bool separate = true;
+  std::optional<base::Error> refuseSpawn;
+
+  std::expected<std::unique_ptr<ports::ProcessChannel>, base::Error> spawn(
+      const std::string& /*i_serial*/, const std::string& i_command) override {
+    const std::lock_guard lock(m_mutex);
+    m_commands.push_back("spawn " + i_command);
+    if (refuseSpawn) {
+      return std::unexpected(*refuseSpawn);
+    }
+    const auto process = std::make_shared<FakeProcess>(separate);
+    m_processes.push_back(process);
+    m_changed.notify_all();
+    return std::make_unique<FakeProcessHandle>(process);
+  }
+
+  std::expected<std::unique_ptr<ports::DeviceChannel>, base::Error> connectTcp(
+      const std::string& /*i_serial*/, const uint16_t i_port) override {
+    const std::lock_guard lock(m_mutex);
+    m_sockets.push_back("tcp:" + std::to_string(i_port));
+    const auto channel = std::make_shared<FakeChannel>();
+    m_tcp.push_back(channel);
+    m_changed.notify_all();
+    return std::make_unique<FakeHandle>(channel);
+  }
+
+  // The n-th process of spawn, and TCP socket, once there is one: waits.
+  std::shared_ptr<FakeProcess> process(const size_t i_index) {
+    std::unique_lock lock(m_mutex);
+    m_changed.wait_for(lock, std::chrono::seconds(10),
+                       [&] { return m_processes.size() > i_index; });
+    return m_processes.size() > i_index ? m_processes[i_index] : nullptr;
+  }
+  std::shared_ptr<FakeChannel> tcp(const size_t i_index) {
+    return waitForItem(m_tcp, i_index);
   }
 
   std::vector<std::string> pushes() {
@@ -228,10 +440,14 @@ class FakeLink final : public ports::DeviceLink {
   std::mutex m_mutex;
   std::condition_variable m_changed;
   std::vector<std::string> m_pushes;
+  std::vector<std::string> m_pushed;
+  std::vector<uint32_t> m_modes;
   std::vector<std::string> m_commands;
   std::vector<std::string> m_sockets;
   std::vector<std::shared_ptr<FakeChannel>> m_shells;
   std::vector<std::shared_ptr<FakeChannel>> m_channels;
+  std::vector<std::shared_ptr<FakeProcess>> m_processes;
+  std::vector<std::shared_ptr<FakeChannel>> m_tcp;
   uint32_t m_connects = 0U;
 };
 

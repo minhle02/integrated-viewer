@@ -34,6 +34,15 @@ class SyncPush {
                                        const std::span<const std::byte> i_bytes,
                                        const uint32_t i_modified);
 
+  // The same messages, a part at a time, for a file that is read in pieces:
+  // SEND once, DATA for each piece of at most MAX_DATA bytes, then DONE. Each
+  // adds to o_out.
+  static void addSend(std::vector<std::byte>& o_out,
+                      std::string_view i_remotePath, uint32_t i_mode);
+  static void addData(std::vector<std::byte>& o_out,
+                      std::span<const std::byte> i_piece);
+  static void addDone(std::vector<std::byte>& o_out, uint32_t i_modified);
+
   /**
    * @brief Reads the answer to a copy.
    *

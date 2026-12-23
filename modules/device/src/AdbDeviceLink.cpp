@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "AdbConnect.h"
+#include "ProcessStream.h"
 #include "Shake.h"
 #include "ShellStream.h"
 #include "StreamChannel.h"
@@ -24,8 +25,6 @@
 namespace iv::device {
 namespace {
 
-// A new file is readable by all, and writable by its owner only.
-constexpr uint32_t FILE_MODE = 0644U;
 constexpr size_t READ_SIZE = 4096U;
 constexpr size_t LENGTH_DIGITS = 4U;
 constexpr std::string_view OKAY = "OKAY";
@@ -129,18 +128,44 @@ AdbDeviceLink::openHost(const std::string& i_service) {
 }
 
 std::expected<void, base::Error> AdbDeviceLink::push(
-    const std::string& i_serial, const std::span<const std::byte> i_bytes,
-    const std::string& i_remotePath) {
+    const std::string& i_serial, const base::ByteSource& i_source,
+    const std::string& i_remotePath, const uint32_t i_mode) {
   auto opened = open(i_serial, adb::ServiceName::sync());
   if (!opened) {
     return std::unexpected(std::move(opened.error()));
   }
   ports::DeviceChannel& channel = **opened;
   const auto modified = static_cast<uint32_t>(std::time(nullptr));
-  const std::vector<std::byte> request =
-      adb::SyncPush::encode(i_remotePath, FILE_MODE, i_bytes, modified);
-  if (auto written = channel.write(request, m_times.reply * 3); !written) {
-    return written;
+  const uint64_t size = i_source.size();
+  // Each write is one piece, with SEND before the first and DONE after the
+  // last: a small file is one write.
+  std::vector<std::byte> request;
+  adb::SyncPush::addSend(request, i_remotePath, i_mode);
+  std::vector<std::byte> piece(adb::SyncPush::MAX_DATA);
+  uint64_t offset = 0U;
+  while (true) {
+    if (offset < size) {
+      const auto most = static_cast<size_t>(
+          std::min<uint64_t>(adb::SyncPush::MAX_DATA, size - offset));
+      const size_t count = i_source.read(offset, std::span(piece).first(most));
+      if (count == 0U) {
+        return std::unexpected(base::Error{
+            base::ERROR_CODE_IO, "the file could not be read to the end"});
+      }
+      adb::SyncPush::addData(request, std::span(piece).first(count));
+      offset += count;
+    }
+    const bool last = offset >= size;
+    if (last) {
+      adb::SyncPush::addDone(request, modified);
+    }
+    if (auto written = channel.write(request, m_times.reply * 3); !written) {
+      return written;
+    }
+    request.clear();
+    if (last) {
+      break;
+    }
   }
   // The device answers once it has the whole file.
   std::vector<std::byte> answer;
@@ -188,6 +213,32 @@ AdbDeviceLink::connect(const std::string& i_serial,
     return std::unexpected(std::move(opened.error()));
   }
   return std::move(*opened);
+}
+
+std::expected<std::unique_ptr<ports::ProcessChannel>, base::Error>
+AdbDeviceLink::spawn(const std::string& i_serial,
+                     const std::string& i_command) {
+  const auto known = features(i_serial);
+  if (!known) {
+    return std::unexpected(known.error());
+  }
+  if (known->contains("shell_v2")) {
+    auto opened = open(i_serial, adb::ServiceName::shellRaw(i_command));
+    if (!opened) {
+      return std::unexpected(std::move(opened.error()));
+    }
+    return std::make_unique<ProcessStream>(std::move(*opened));
+  }
+  auto opened = open(i_serial, adb::ServiceName::shell(i_command));
+  if (!opened) {
+    return std::unexpected(std::move(opened.error()));
+  }
+  return std::make_unique<ports::PlainProcess>(std::move(*opened));
+}
+
+std::expected<std::unique_ptr<ports::DeviceChannel>, base::Error>
+AdbDeviceLink::connectTcp(const std::string& i_serial, const uint16_t i_port) {
+  return open(i_serial, adb::ServiceName::tcp(i_port));
 }
 
 std::expected<std::set<std::string>, base::Error> AdbDeviceLink::features(

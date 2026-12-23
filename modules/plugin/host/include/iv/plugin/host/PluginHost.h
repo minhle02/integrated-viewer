@@ -19,9 +19,11 @@ class PluginHost {
  public:
   // The built-in folders come first. A plugin of a later folder replaces one of
   // an earlier folder that has the same id, in its place. A folder that does
-  // not exist has no plugins.
+  // not exist has no plugins. The declared files of the plugins come from
+  // i_assets; with none, from their folders.
   explicit PluginHost(std::vector<std::filesystem::path> i_folders,
-                      const Limits& i_limits = {});
+                      const Limits& i_limits = {},
+                      std::unique_ptr<AssetSource> i_assets = nullptr);
 
   // The time that the tasks of all plugins share in each frame.
   static constexpr std::chrono::milliseconds FRAME_BUDGET{4};
@@ -62,7 +64,8 @@ class PluginHost {
 
   std::vector<std::filesystem::path> m_folders;
   Limits m_limits;
-  // Before the plugins, so that it outlives them.
+  // Before the plugins, so that they outlive them.
+  std::unique_ptr<AssetSource> m_assets;
   OverlayScene m_scene;
   std::vector<std::unique_ptr<LuaPlugin>> m_plugins;
   // The last display size that was not 0.

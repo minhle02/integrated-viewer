@@ -11,7 +11,9 @@
 #include <string>
 #include <vector>
 
+#include "BrowserOverlayPainter.h"
 #include "BundledFonts.h"
+#include "FetchAssetSource.h"
 #include "PanelOverlay.h"
 #include "WebScreen.h"
 #include "iv/base/Error.h"
@@ -137,11 +139,15 @@ class WebApp {
         m_runtime(MirrorState{}, m_effects, {m_source}, m_window->waker()),
         m_screen(m_video.get()),
         // The plugins of the app, then those that the page fetched before main.
-        m_overlay({"/plugins", "/user-plugins"}, m_runtime.dispatcher(),
-                  m_execInbox,
-                  [this](const uint32_t i_milliseconds) {
-                    m_window->redrawWithin(i_milliseconds);
-                  }),
+        m_overlay(
+            {"/plugins", "/user-plugins"}, m_runtime.dispatcher(), m_execInbox,
+            [this](const uint32_t i_milliseconds) {
+              m_window->redrawWithin(i_milliseconds);
+            },
+            // Dear ImGui draws under the video's canvas.
+            std::make_unique<BrowserOverlayPainter>(),
+            // A site's plugins have their files on the site.
+            std::make_unique<FetchAssetSource>()),
         m_view(m_screen, &m_overlay) {
     m_look.fonts = i_fonts;
     if (m_video == nullptr) {

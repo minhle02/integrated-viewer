@@ -28,11 +28,13 @@ class PanelOverlay final : public Overlay {
   // of an earlier one that has the same id. The dispatcher and the inbox, where
   // the answers of commands come, must outlive this object. i_redrawWithin asks
   // the window for a frame within so many milliseconds, for a task that waits
-  // for a time. i_painter draws the overlay; none: Dear ImGui.
+  // for a time. i_painter draws the overlay; none: Dear ImGui. i_assets gives
+  // the declared files of the plugins; none: their folders.
   PanelOverlay(std::vector<std::filesystem::path> i_folders,
                mvu::Dispatch<MirrorMsg> i_dispatch, ExecInbox& o_inbox,
                std::function<void(uint32_t)> i_redrawWithin = {},
-               std::unique_ptr<plugin::OverlayPainter> i_painter = nullptr);
+               std::unique_ptr<plugin::OverlayPainter> i_painter = nullptr,
+               std::unique_ptr<plugin::AssetSource> i_assets = nullptr);
 
   // Runs the tasks of the plugins in each frame, and draws the panel when it
   // is open.

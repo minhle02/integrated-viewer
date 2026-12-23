@@ -33,8 +33,9 @@ PanelOverlay::PanelOverlay(std::vector<std::filesystem::path> i_folders,
                            mvu::Dispatch<MirrorMsg> i_dispatch,
                            ExecInbox& o_inbox,
                            std::function<void(uint32_t)> i_redrawWithin,
-                           std::unique_ptr<plugin::OverlayPainter> i_painter)
-    : m_host(std::move(i_folders)),
+                           std::unique_ptr<plugin::OverlayPainter> i_painter,
+                           std::unique_ptr<plugin::AssetSource> i_assets)
+    : m_host(std::move(i_folders), {}, std::move(i_assets)),
       m_device(std::move(i_dispatch), o_inbox),
       m_panel(m_host, m_device),
       m_redrawWithin(std::move(i_redrawWithin)),

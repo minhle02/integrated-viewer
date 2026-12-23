@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <mutex>
@@ -15,6 +16,7 @@
 #include "iv/ports/DeviceChannel.h"
 #include "iv/ports/DeviceLink.h"
 #include "iv/ports/LiveSource.h"
+#include "iv/ports/ProcessChannel.h"
 #include "iv/ports/ServerLauncher.h"
 #include "iv/ports/ShellLink.h"
 
@@ -31,15 +33,24 @@ class AdbDeviceLink final : public ports::DeviceLink, public ports::ShellLink {
   // i_transport must outlive this object.
   AdbDeviceLink(adb::Transport& i_transport, const AdbTimes& i_times);
 
-  std::expected<void, base::Error> push(
-      const std::string& i_serial, const std::span<const std::byte> i_bytes,
-      const std::string& i_remotePath) override;
+  std::expected<void, base::Error> push(const std::string& i_serial,
+                                        const base::ByteSource& i_source,
+                                        const std::string& i_remotePath,
+                                        uint32_t i_mode) override;
 
   std::expected<std::unique_ptr<ports::LiveSource>, base::Error> run(
       const std::string& i_serial, const std::string& i_command) override;
 
   std::expected<std::unique_ptr<ports::DeviceChannel>, base::Error> connect(
       const std::string& i_serial, const std::string& i_socketName) override;
+
+  // With shell protocol 2 when the device has "shell_v2", or else as plain
+  // shell.
+  std::expected<std::unique_ptr<ports::ProcessChannel>, base::Error> spawn(
+      const std::string& i_serial, const std::string& i_command) override;
+
+  std::expected<std::unique_ptr<ports::DeviceChannel>, base::Error> connectTcp(
+      const std::string& i_serial, uint16_t i_port) override;
 
   std::expected<std::set<std::string>, base::Error> features(
       const std::string& i_serial) override;

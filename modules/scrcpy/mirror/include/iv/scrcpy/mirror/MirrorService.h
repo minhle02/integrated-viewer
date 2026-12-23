@@ -16,7 +16,9 @@ namespace iv::scrcpy {
 
 class DisplayRun;
 class MirrorRun;
+class PushRun;
 class ShellRun;
+class StreamRun;
 struct MirrorContext;
 
 // Runs the mirror of a device: copies the scrcpy server to it, starts it,
@@ -46,6 +48,13 @@ class MirrorService final : public Mirror {
   void exec(const std::string& i_serial, const std::string& i_command,
             const uint64_t i_ticket,
             const std::chrono::milliseconds i_time) override;
+  void openStream(const std::string& i_serial,
+                  std::shared_ptr<MirrorStream> i_stream,
+                  const StreamTarget& i_target) override;
+  void push(const std::string& i_serial, std::shared_ptr<MirrorPush> i_push,
+            std::shared_ptr<const base::ByteSource> i_data,
+            const std::string& i_path, uint32_t i_mode) override;
+  void endDeviceWork() override;
   std::vector<MirrorEvent> drain() override;
 
  private:
@@ -62,6 +71,9 @@ class MirrorService final : public Mirror {
   std::unique_ptr<MirrorRun> m_run;
   std::unique_ptr<DisplayRun> m_display;
   std::unique_ptr<ShellRun> m_shell;  // starts at the first command
+  // The streams of the plugins. One goes once its threads have ended.
+  std::vector<std::shared_ptr<StreamRun>> m_streams;
+  std::unique_ptr<PushRun> m_pushes;  // starts at the first copy
 };
 
 }  // namespace iv::scrcpy

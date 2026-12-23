@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "iv/base/Log.h"
+#include "iv/plugin/host/FolderAssetSource.h"
 
 namespace iv::plugin {
 namespace {
@@ -56,8 +57,12 @@ std::expected<Manifest, std::pair<Manifest, base::Error>> readManifest(
 }  // namespace
 
 PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
-                       const Limits& i_limits)
-    : m_folders(std::move(i_folders)), m_limits(i_limits) {
+                       const Limits& i_limits,
+                       std::unique_ptr<AssetSource> i_assets)
+    : m_folders(std::move(i_folders)),
+      m_limits(i_limits),
+      m_assets(i_assets ? std::move(i_assets)
+                        : std::make_unique<FolderAssetSource>()) {
   loadAll();
 }
 
@@ -91,10 +96,12 @@ void PluginHost::loadAll() {
         m_scene.resize(m_plugins.size());
       }
       std::unique_ptr<LuaPlugin> loaded =
-          manifest ? LuaPlugin::load(*manifest, plugin, m_limits,
-                                     {.slot = slot, .scene = &m_scene})
-                   : LuaPlugin::broken(manifest.error().first,
-                                       manifest.error().second);
+          manifest
+              ? LuaPlugin::load(
+                    *manifest, plugin, m_limits,
+                    {.slot = slot, .scene = &m_scene, .assets = m_assets.get()})
+              : LuaPlugin::broken(manifest.error().first,
+                                  manifest.error().second);
       IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().id,
                   plugin.string(),
                   loaded->error() ? loaded->error()->message : "loaded");

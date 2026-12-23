@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "iv/mvu/Dispatch.h"
 #include "iv/plugin/core/PluginDevice.h"
+#include "iv/scrcpy/api/MirrorStream.h"
 #include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorMsg.h"
 
@@ -27,11 +29,20 @@ class MirrorPluginDevice final : public plugin::PluginDevice {
   uint64_t exec(std::string i_command,
                 std::chrono::milliseconds i_time) override;
   std::vector<plugin::ExecDone> takeExecDone() override;
+  std::shared_ptr<plugin::DeviceStream> spawn(std::string i_command) override;
+  std::shared_ptr<plugin::DeviceStream> connect(std::string i_address) override;
+  std::shared_ptr<plugin::DeviceJob> push(
+      std::shared_ptr<const base::ByteSource> i_data, std::string i_path,
+      uint32_t i_mode) override;
 
  private:
+  std::shared_ptr<plugin::DeviceStream> open(StreamTarget i_target);
+
   mvu::Dispatch<MirrorMsg> m_dispatch;
   ExecInbox& m_inbox;
   uint64_t m_lastTicket = 0U;
+  // The streams that the plugins opened, to count those that are open.
+  std::vector<std::weak_ptr<MirrorStream>> m_streams;
 };
 
 }  // namespace iv::scrcpy

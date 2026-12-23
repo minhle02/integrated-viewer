@@ -670,6 +670,29 @@ These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scr
 | 9 | Set `window.ivPlugins` to a URL that gives 404 | The page loads. The console says that the folder was skipped. The AAOS card shows | |
 | 10 | Press **Reload** in the title bar | The cards load again from the page's data. A plugin that was changed on the server is not fetched again until the page is loaded again | |
 
+### Plugin API 2
+
+These checks use the two examples in `docs/features/plugins-v2/examples`: `touch-lab` (the overlay and fingers) and `device-lab` (streams and assets). On the desktop, copy both folders into the plugins folder of the settings folder. On the web, serve them with the host, and list them in `host.js` as `window.ivPlugins = ['/touch-lab', '/device-lab']`. Do each check on the desktop and on the web, unless the row says one. Use a device with USB debugging on, and turn on **Pointer location** in its developer options.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Start a mirror, and open the panel | The cards **TOUCH LAB** and **DEVICE LAB** show. The toolbar has the overlay button (`layers`) | |
+| 2 | Move the mouse over the picture | The touch-lab card shows the mouse position in display pixels. At the bottom right corner it is near the display size | |
+| 3 | Press **Hold 3 s**, then click a point | The status line names Touch lab and Esc. A ring shows at the point, and the device shows a finger there for 3 s. The ring then goes | |
+| 4 | Press **Hold 3 s**, click a point, and in the 3 s drag on the picture with the mouse | The device shows two fingers: the held one, and the mouse's | |
+| 5 | Press **Region**, and drag a rectangle | The rectangle and its size show while you drag, with the app's cross and no mouse pointer. After the release, a yellow rectangle stays, with its size under it | |
+| 6 | Press **Region**, then Esc | The selection ends. No touch goes to the device | |
+| 7 | Press the overlay button, then press it again | The shapes hide, then show | |
+| 8 | Turn the device | The overlay clears. The shapes of a new region are on the right place | |
+| 9 | Web: open the display list over a shape of the overlay | The list is over the shape: the shape does not show through it | |
+| 10 | Press **Touches**, then touch the device's screen three times | The card shows `Touches: 3` | |
+| 11 | Press **Touches** again | The card shows `Touches: stopped`. `adb shell ps -A \| grep getevent` shows no getevent of the app | |
+| 12 | Press **Push** | The card shows `Push: Hello from the device lab plugin.` `adb shell ls -l /data/local/tmp/iv-hello.txt` shows `-rw-r--r--` | |
+| 13 | Press **Read** | The card shows `Read: Hello from the device lab plugin.` | |
+| 14 | Web: press **Read** with the network panel of the browser open | The first press fetches `/device-lab/data/hello.txt`. **Push** after it fetches it again or takes it from the cache | |
+| 15 | Press **Touches**, then stop the mirror | The card shows `Touches: getevent ended` or an error of no device. The app does not freeze | |
+| 16 | Stop the mirror, then press **Push** | The card shows `Push: no device` | |
+
 ### Integrated view
 
 This section lists the checks for the integrated view: one window with a device bar, the scrcpy mirror, the shell terminal and the logcat. The automatic tests cover the rules of the device bar, the hand-over of the device, and each widget in a hidden window. They do not cover a real device. These checks need a device with USB debugging on. Use a release build:

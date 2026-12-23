@@ -1,9 +1,14 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "iv/base/ByteSource.h"
+#include "iv/plugin/core/DeviceStream.h"
 
 namespace iv::plugin {
 
@@ -36,6 +41,28 @@ struct ScreenInfo {
 struct TickInput {
   bool ready = false;  // a mirror runs
   ScreenInfo display;
+};
+
+enum JobStatus : uint8_t {
+  JOB_STATUS_RUNNING = 0,  // it waits for its turn, or runs
+  JOB_STATUS_OK,
+  JOB_STATUS_NO_DEVICE,
+  JOB_STATUS_FAILED,
+  JOB_STATUS_MAX,
+};
+
+// A job of the device that ends once, such as a copy of a file. Used on the UI
+// thread.
+class DeviceJob {
+ public:
+  DeviceJob() = default;
+  DeviceJob(const DeviceJob&) = delete;
+  DeviceJob& operator=(const DeviceJob&) = delete;
+  virtual ~DeviceJob() = default;
+
+  virtual JobStatus status() const = 0;
+  // The device's reason for a failure.
+  virtual std::string message() const = 0;
 };
 
 // How a command of dev.exec ended.
@@ -81,6 +108,24 @@ class PluginDevice {
                         std::chrono::milliseconds i_time) = 0;
   // The answers that came since the last call, oldest first.
   virtual std::vector<ExecDone> takeExecDone() = 0;
+
+  // The most streams that are open at once, of all plugins.
+  static constexpr size_t MOST_STREAMS = 16U;
+
+  // Runs a command whose input and outputs stay open, apart from exec's.
+  // Does not wait: the stream opens in a later frame, or ends. None: the
+  // MOST_STREAMS are open.
+  virtual std::shared_ptr<DeviceStream> spawn(std::string i_command) = 0;
+  // A socket of the device: "tcp:<port>" or "localabstract:<name>", checked
+  // by the caller. As spawn.
+  virtual std::shared_ptr<DeviceStream> connect(std::string i_address) = 0;
+
+  // Copies the bytes of i_data to i_path on the device, as a file with the
+  // permissions i_mode, such as 0644. Does not wait: the job ends in a later
+  // frame, after the copies before it.
+  virtual std::shared_ptr<DeviceJob> push(
+      std::shared_ptr<const base::ByteSource> i_data, std::string i_path,
+      uint32_t i_mode) = 0;
 };
 
 }  // namespace iv::plugin

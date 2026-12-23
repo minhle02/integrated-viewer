@@ -19,7 +19,9 @@
 #include <vector>
 
 #include "AutoStart.h"
+#include "BrowserOverlayPainter.h"
 #include "BundledFonts.h"
+#include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "IntegratedEffects.h"
@@ -300,11 +302,16 @@ class WebApp {
                         {m_mirrorSource}, m_window->waker()),
         m_screen(m_video.get(), VIEWER_WINDOW),
         // The plugins of the app, then those that the page fetched before main.
-        m_overlay({"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher(),
-                  m_execInbox,
-                  [this](const uint32_t i_milliseconds) {
-                    m_window->redrawWithin(i_milliseconds);
-                  }),
+        m_overlay(
+            {"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher(),
+            m_execInbox,
+            [this](const uint32_t i_milliseconds) {
+              m_window->redrawWithin(i_milliseconds);
+            },
+            // Dear ImGui draws under the video's canvas.
+            std::make_unique<scrcpy::BrowserOverlayPainter>(),
+            // A site's plugins have their files on the site.
+            std::make_unique<scrcpy::FetchAssetSource>()),
         m_scrcpyView(m_screen, &m_overlay),
         // The terminal.
         m_feed(FEED_LIMIT),

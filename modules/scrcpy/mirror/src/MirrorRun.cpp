@@ -9,6 +9,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/base/ByteSource.h"
 #include "iv/base/Log.h"
 #include "iv/base/ReadResult.h"
 #include "iv/scrcpy/core/ConfigJoiner.h"
@@ -153,8 +154,10 @@ std::optional<base::Error> MirrorRun::work() {
   const std::string& serial = m_request.serial;
 
   m_context.emit(PhaseChanged{m_request.ticket, MIRROR_STEP_PUSHING});
-  const auto pushed = m_context.link->push(
-      serial, *m_context.server, std::string(ServerArgs::REMOTE_PATH));
+  const base::SpanSource server(*m_context.server);
+  const auto pushed =
+      m_context.link->push(serial, server, std::string(ServerArgs::REMOTE_PATH),
+                           ports::DeviceLink::PLAIN_FILE_MODE);
   if (!pushed) {
     return pushed.error();
   }

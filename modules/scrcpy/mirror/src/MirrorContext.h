@@ -19,6 +19,8 @@ struct MirrorContext {
   MirrorTimes times;
   // Tells an event to the service. Any thread may call it.
   std::function<void(MirrorEvent)> emit;
+  // Asks the app for a frame, with no event. Any thread may call it.
+  std::function<void()> wake;
 };
 
 }  // namespace iv::scrcpy

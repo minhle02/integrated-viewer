@@ -35,23 +35,38 @@ uint32_t number(const std::span<const std::byte> i_bytes) {
 std::vector<std::byte> SyncPush::encode(
     const std::string_view i_remotePath, const uint32_t i_mode,
     const std::span<const std::byte> i_bytes, const uint32_t i_modified) {
+  std::vector<std::byte> out;
+  out.reserve(i_bytes.size() + i_remotePath.size() + 16U + HEADER_SIZE * 3U +
+              (i_bytes.size() / MAX_DATA + 1U) * HEADER_SIZE);
+  addSend(out, i_remotePath, i_mode);
+  for (size_t offset = 0U; offset < i_bytes.size(); offset += MAX_DATA) {
+    addData(out, i_bytes.subspan(offset,
+                                 std::min(MAX_DATA, i_bytes.size() - offset)));
+  }
+  addDone(out, i_modified);
+  return out;
+}
+
+void SyncPush::addSend(std::vector<std::byte>& o_out,
+                       const std::string_view i_remotePath,
+                       const uint32_t i_mode) {
   // The mode is in decimal, as the device's own tool writes it.
   const std::string target = std::format("{},{}", i_remotePath, i_mode);
-  std::vector<std::byte> out;
-  out.reserve(i_bytes.size() + target.size() + HEADER_SIZE * 3U +
-              (i_bytes.size() / MAX_DATA + 1U) * HEADER_SIZE);
-  addHeader(out, "SEND", static_cast<uint32_t>(target.size()));
+  addHeader(o_out, "SEND", static_cast<uint32_t>(target.size()));
   for (const char letter : target) {
-    out.push_back(static_cast<std::byte>(letter));
+    o_out.push_back(static_cast<std::byte>(letter));
   }
-  for (size_t offset = 0U; offset < i_bytes.size(); offset += MAX_DATA) {
-    const size_t size = std::min(MAX_DATA, i_bytes.size() - offset);
-    addHeader(out, "DATA", static_cast<uint32_t>(size));
-    const auto piece = i_bytes.subspan(offset, size);
-    out.insert(out.end(), piece.begin(), piece.end());
-  }
-  addHeader(out, "DONE", i_modified);
-  return out;
+}
+
+void SyncPush::addData(std::vector<std::byte>& o_out,
+                       const std::span<const std::byte> i_piece) {
+  addHeader(o_out, "DATA", static_cast<uint32_t>(i_piece.size()));
+  o_out.insert(o_out.end(), i_piece.begin(), i_piece.end());
+}
+
+void SyncPush::addDone(std::vector<std::byte>& o_out,
+                       const uint32_t i_modified) {
+  addHeader(o_out, "DONE", i_modified);
 }
 
 std::optional<std::expected<void, base::Error>> SyncPush::reply(

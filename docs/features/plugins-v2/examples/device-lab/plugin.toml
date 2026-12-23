@@ -1,0 +1,6 @@
+id = "device-lab"
+name = "Device lab"
+api = 2
+entry = "panel.lua"
+files = ["panel.lua"]
+assets = ["data/hello.txt"]

@@ -3,6 +3,7 @@ iv_add_module(iv_device
     src/AdbConnect.cpp
     src/AdbDeviceLink.cpp
     src/AdbDeviceService.cpp
+    src/ProcessStream.cpp
     src/Shake.cpp
     src/ShellStream.cpp
     src/StreamChannel.cpp

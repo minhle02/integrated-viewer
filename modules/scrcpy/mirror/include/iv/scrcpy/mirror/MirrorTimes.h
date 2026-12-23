@@ -17,6 +17,8 @@ struct MirrorTimes {
   std::chrono::milliseconds logGrace{300};
   // How long a shell command of a plugin may run.
   std::chrono::milliseconds shellLimit{30000};
+  // How long a write of a plugin's stream may take, before the stream fails.
+  std::chrono::milliseconds streamWrite{5000};
 };
 
 }  // namespace iv::scrcpy

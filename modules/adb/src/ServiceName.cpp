@@ -20,6 +20,10 @@ std::string ServiceName::shellPty(const std::string_view i_term) {
   return "shell,v2,TERM=" + std::string(i_term) + ",pty:";
 }
 
+std::string ServiceName::shellRaw(const std::string_view i_command) {
+  return "shell,v2,raw:" + std::string(i_command);
+}
+
 std::string ServiceName::features(const std::string_view i_serial) {
   return "host-serial:" + std::string(i_serial) + ":features";
 }
@@ -38,6 +42,10 @@ std::string ServiceName::waitForDevice(const std::string_view i_serial) {
 
 std::string ServiceName::localAbstract(const std::string_view i_name) {
   return "localabstract:" + std::string(i_name);
+}
+
+std::string ServiceName::tcp(const uint16_t i_port) {
+  return "tcp:" + std::to_string(i_port);
 }
 
 }  // namespace iv::adb

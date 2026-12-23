@@ -11,9 +11,12 @@
 #include <string>
 #include <string_view>
 
+#include "AssetBindings.h"
+#include "BindingSupport.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
 #include "ScriptError.h"
+#include "StreamBindings.h"
 #include "TaskScheduler.h"
 #include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/KeyNames.h"
@@ -40,10 +43,6 @@ constexpr float MAX_AREA = 1000.0F;
 struct Box {
   std::shared_ptr<Component> component;
 };
-
-[[noreturn]] void fail(std::string i_message) {
-  throw ScriptError{std::move(i_message)};
-}
 
 // A table argument, read by name. Every access is raw, so a table with a
 // metatable cannot run a script in the middle of a binding.
@@ -598,24 +597,6 @@ int panelAdd(lua_State* const o_lua) {
 
 // ---- The device
 
-PluginDevice& deviceOf(lua_State* const o_lua) {
-  PluginDevice* const device = Sandbox::contextOf(o_lua).device;
-  if (device == nullptr) {
-    fail("dev works only while the app calls the plugin");
-  }
-  return *device;
-}
-
-std::string_view stringAt(lua_State* const o_lua, const int32_t i_index,
-                          const char* const i_what) {
-  if (lua_type(o_lua, i_index) != LUA_TSTRING) {
-    fail(std::format("{} must be a string", i_what));
-  }
-  size_t size = 0U;
-  const char* const text = lua_tolstring(o_lua, i_index, &size);
-  return {text, size};
-}
-
 // dev.key(code, action)
 int devKey(lua_State* const o_lua) {
   PluginDevice& device = deviceOf(o_lua);
@@ -760,19 +741,6 @@ int devShell(lua_State* const o_lua) {
 struct TaskHandle {
   uint64_t id = 0U;
 };
-
-TaskScheduler& schedulerOf(lua_State* const o_lua) {
-  return *Sandbox::contextOf(o_lua).scheduler;
-}
-
-// The task that runs this call. A call that waits needs one.
-Task& runningTask(lua_State* const o_lua, const char* const i_what) {
-  Task* const task = schedulerOf(o_lua).running(o_lua);
-  if (task == nullptr) {
-    fail(std::format("{} can wait only in a task", i_what));
-  }
-  return *task;
-}
 
 // What a wait gave, pushed when the task runs again.
 int wakeValues(lua_State* const o_lua) {
@@ -1126,11 +1094,6 @@ int drawMouse(lua_State* const o_lua) {
   return 3;
 }
 
-template <int (*Binding)(lua_State*)>
-constexpr luaL_Reg entry(const char* const i_name) {
-  return luaL_Reg{i_name, guarded<Binding>};
-}
-
 int32_t keep(lua_State* const o_lua) {
   lua_pushvalue(o_lua, -1);
   return luaL_ref(o_lua, LUA_REGISTRYINDEX);
@@ -1453,6 +1416,8 @@ void Bindings::install(lua_State* const o_lua) {
   // API 2: dev is a global too, so that a task of task.spawn reaches it.
   lua_pushcfunction(o_lua, guarded<devReady>);
   lua_setfield(o_lua, -2, "ready");
+  StreamBindings::install(o_lua, -1);
+  AssetBindings::install(o_lua, -1);
   lua_setglobal(o_lua, "dev");
 
   luaL_newmetatable(o_lua, TASK_TYPE);

@@ -6,6 +6,7 @@
 # downloads as the logcat page does, so their sources are shared.
 add_executable(iv_integrated_web
   ../logcat-web/WebHost.cpp ../logcat-web/WebVolumes.cpp
+  ../scrcpy-web/BrowserOverlayPainter.cpp ../scrcpy-web/FetchAssetSource.cpp
   ../scrcpy-web/WebScreen.cpp Main.cpp)
 target_include_directories(iv_integrated_web PRIVATE ../logcat-web
   ../scrcpy-web)
@@ -35,10 +36,11 @@ target_link_options(iv_integrated_web PRIVATE
   # restart 1, and the devices 1, which all three share. The log has the pool's
   # 6 workers, the session's thread, the cache store's thread, the thread that
   # follows caches another tab writes, and for a stream the ingest and file
-  # threads. That is 20, and the rest is room to spare: the three pages with
-  # their own pools take 26. A thread that is not in the pool waits for the
-  # loop.
-  -sPTHREAD_POOL_SIZE=22
+  # threads. That is 20. The plugins take 5 more: for each of 2 streams, one
+  # reader and a sender once it sends, and 1 for their copies to the device.
+  # The rest is room to spare: the three pages with their own pools take 30. A
+  # thread that is not in the pool waits for the loop.
+  -sPTHREAD_POOL_SIZE=27
   -sENVIRONMENT=web,worker
   # The fonts, where BundledFonts looks for them, and the server file, where
   # Main looks for it.

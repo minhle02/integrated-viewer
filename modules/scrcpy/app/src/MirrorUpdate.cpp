@@ -113,7 +113,9 @@ Step startPressed(MirrorState i_state) {
   request.serial = *i_state.chosen;
   request.displayId = i_state.displayId;
   request.ticket = i_state.ticket;
-  return {std::move(i_state), {StartMirror{std::move(request)}}};
+  // A stream is of the mirror that ran before.
+  return {std::move(i_state),
+          {EndDeviceWork{}, StartMirror{std::move(request)}}};
 }
 
 Step stopPressed(MirrorState i_state) {
@@ -124,6 +126,7 @@ Step stopPressed(MirrorState i_state) {
   // The news of the mirror that ends no longer counts.
   ++i_state.ticket;
   i_state.phase = MirrorStopped{};
+  out.emplace_back(EndDeviceWork{});
   out.emplace_back(StopMirror{});
   return {std::move(i_state), std::move(out)};
 }
@@ -139,6 +142,7 @@ Step displayChosen(MirrorState i_state, const DisplayChosen& i_choice) {
   i_state.phase = MirrorPushing{};
   i_state.videoWidth = 0U;
   i_state.videoHeight = 0U;
+  out.emplace_back(EndDeviceWork{});
   out.emplace_back(StopMirror{});
   MirrorRequest request;
   request.serial = *i_state.chosen;
@@ -316,6 +320,25 @@ Step pluginExec(MirrorState i_state, const PluginExec& i_exec) {
       {RunExec{std::move(serial), i_exec.command, i_exec.ticket, i_exec.time}}};
 }
 
+Step pluginOpenStream(MirrorState i_state, const PluginOpenStream& i_open) {
+  if (!isRunning(i_state) || !i_state.chosen) {
+    return {std::move(i_state), {RefuseStream{i_open.stream}}};
+  }
+  std::string serial = *i_state.chosen;
+  return {std::move(i_state),
+          {OpenStream{std::move(serial), i_open.stream, i_open.target}}};
+}
+
+Step pluginPush(MirrorState i_state, const PluginPush& i_push) {
+  if (!isRunning(i_state) || !i_state.chosen) {
+    return {std::move(i_state), {RefusePush{i_push.push}}};
+  }
+  std::string serial = *i_state.chosen;
+  return {std::move(i_state),
+          {RunPush{std::move(serial), i_push.push, i_push.data, i_push.path,
+                   i_push.mode}}};
+}
+
 // The news of the mirror asked for last.
 Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
   std::vector<MirrorCmd> out;
@@ -382,6 +405,7 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
     i_state.swipe.reset();
     i_state.swipeArmed = false;
     i_state.phase = MirrorStopped{stopped->error};
+    out.emplace_back(EndDeviceWork{});
   }
   return {std::move(i_state), std::move(out)};
 }
@@ -470,6 +494,12 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
           },
           [&i_state](const PluginExec& i_exec) {
             return pluginExec(std::move(i_state), i_exec);
+          },
+          [&i_state](const PluginOpenStream& i_open) {
+            return pluginOpenStream(std::move(i_state), i_open);
+          },
+          [&i_state](const PluginPush& i_push) {
+            return pluginPush(std::move(i_state), i_push);
           },
           [&i_state](const DevicesChanged& i_changed) {
             return devicesChanged(std::move(i_state), i_changed);

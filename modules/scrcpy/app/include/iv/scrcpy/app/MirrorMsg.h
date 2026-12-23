@@ -2,11 +2,15 @@
 
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <variant>
 
+#include "iv/base/ByteSource.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/scrcpy/api/MirrorEvent.h"
+#include "iv/scrcpy/api/MirrorPush.h"
+#include "iv/scrcpy/api/MirrorStream.h"
 #include "iv/scrcpy/core/ControlMessage.h"
 
 namespace iv::scrcpy {
@@ -82,6 +86,20 @@ struct PluginExec {
   std::string command;
   std::chrono::milliseconds time{500};
 };
+// A stream that a plugin opens: a process or a socket of the device. It needs
+// a mirror that runs: with none, the stream ends at once with no device.
+struct PluginOpenStream {
+  std::shared_ptr<MirrorStream> stream;
+  StreamTarget target;
+};
+// A copy of a plugin's file to the device. It needs a mirror that runs: with
+// none, it ends at once with no device.
+struct PluginPush {
+  std::shared_ptr<MirrorPush> push;
+  std::shared_ptr<const base::ByteSource> data;
+  std::string path;
+  uint32_t mode = 0U;
+};
 struct TextTyped {
   std::string utf8;
 };
@@ -102,6 +120,6 @@ using MirrorMsg =
                  RetryPressed, KeyboardToggled, SwipeToggled, Pointer, Wheel,
                  Key, TextTyped, NavPressed, PanelToggled, OverlayToggled,
                  PluginKey, PluginTouch, PluginText, PluginShell, PluginExec,
-                 DevicesChanged, FromMirror>;
+                 PluginOpenStream, PluginPush, DevicesChanged, FromMirror>;
 
 }  // namespace iv::scrcpy

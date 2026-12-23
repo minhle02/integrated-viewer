@@ -12,6 +12,7 @@
 #include "LuaApi.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
+#include "StreamBindings.h"
 #include "TaskScheduler.h"
 #include "iv/base/Log.h"
 
@@ -130,6 +131,7 @@ struct LuaPlugin::Impl {
     }
     context.fingersDown.clear();
     context.keysDown.clear();
+    StreamBindings::closeAll(context);
   }
 
   // An error of a call with a device: the plugin is off, then what it holds
@@ -194,6 +196,8 @@ std::unique_ptr<LuaPlugin> LuaPlugin::load(
   impl->context.slot = i_place.slot;
   if (i_manifest.api >= 2U) {
     impl->context.scene = i_place.scene;
+    impl->context.assets = i_place.assets;
+    impl->context.assetNames = i_manifest.assets;
   }
   impl->context.id = i_manifest.id;
   impl->context.folder = i_folder;

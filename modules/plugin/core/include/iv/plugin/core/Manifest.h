@@ -20,6 +20,12 @@ struct Manifest {
   std::string entry = "panel.lua";
   // The files of the plugin, for a web server that cannot list a folder.
   std::vector<std::string> files;
+  // The files that the plugin reads or copies to the device (API 2): paths in
+  // its folder, such as "assets/server.apk". The web fetches them on first
+  // use.
+  std::vector<std::string> assets;
+
+  bool declares(std::string_view i_asset) const;
 };
 
 // Reads plugin.toml.
@@ -36,6 +42,10 @@ class ManifestParser {
   // A file of a plugin's own folder: a name with no "/", "\" or "..", ending in
   // ".lua" or any other, but not empty.
   static bool isPlainName(std::string_view i_name);
+
+  // A path in a plugin's folder: parts of letters, digits, ".", "_" and "-",
+  // joined by "/". No empty part, no "." or ".." part.
+  static bool isAssetPath(std::string_view i_path);
 };
 
 }  // namespace iv::plugin

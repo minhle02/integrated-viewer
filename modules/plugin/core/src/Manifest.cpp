@@ -5,6 +5,8 @@
 #include <toml++/toml.hpp>
 #include <utility>
 
+#include "iv/plugin/core/Asset.h"
+
 namespace iv::plugin {
 namespace {
 
@@ -65,7 +67,31 @@ std::expected<Manifest, base::Error> ManifestParser::parse(
       manifest.files.push_back(*name);
     }
   }
+
+  if (const toml::node* const assets = table.get("assets"); assets != nullptr) {
+    if (manifest.api < 2U) {
+      return bad("plugin.toml: assets needs api 2");
+    }
+    const toml::array* const array = assets->as_array();
+    if (array == nullptr) {
+      return bad("plugin.toml: assets must be paths in the folder");
+    }
+    for (const toml::node& element : *array) {
+      const auto path = element.value<std::string>();
+      if (!path || !isAssetPath(*path)) {
+        return bad("plugin.toml: assets must be paths in the folder");
+      }
+      if (manifest.assets.size() == MOST_ASSETS || manifest.declares(*path)) {
+        return bad("plugin.toml: at most 64 assets, each once");
+      }
+      manifest.assets.push_back(*path);
+    }
+  }
   return manifest;
+}
+
+bool Manifest::declares(const std::string_view i_asset) const {
+  return std::ranges::find(assets, i_asset) != assets.end();
 }
 
 bool ManifestParser::isSupported(const uint32_t i_api) {
@@ -84,6 +110,35 @@ bool ManifestParser::isPlainName(const std::string_view i_name) {
   return !i_name.empty() && i_name.find('/') == std::string_view::npos &&
          i_name.find('\\') == std::string_view::npos &&
          i_name.find("..") == std::string_view::npos;
+}
+
+bool ManifestParser::isAssetPath(const std::string_view i_path) {
+  if (i_path.empty()) {
+    return false;
+  }
+  size_t start = 0U;
+  while (true) {
+    const size_t slash = i_path.find('/', start);
+    const std::string_view part = i_path.substr(
+        start, slash == std::string_view::npos ? std::string_view::npos
+                                               : slash - start);
+    if (part.empty() || part == "." || part == "..") {
+      return false;
+    }
+    const bool plain = std::ranges::all_of(part, [](const char i_char) {
+      return (i_char >= 'a' && i_char <= 'z') ||
+             (i_char >= 'A' && i_char <= 'Z') ||
+             (i_char >= '0' && i_char <= '9') || i_char == '.' ||
+             i_char == '_' || i_char == '-';
+    });
+    if (!plain) {
+      return false;
+    }
+    if (slash == std::string_view::npos) {
+      return true;
+    }
+    start = slash + 1U;
+  }
 }
 
 }  // namespace iv::plugin

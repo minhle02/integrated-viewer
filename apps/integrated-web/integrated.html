@@ -103,7 +103,7 @@
           for (const name of fileNames(new TextDecoder().decode(manifest))) {
             files[name] = await fetchBytes(base + '/' + name);
           }
-          folders.push(files);
+          folders.push({base, files});
         } catch (error) {
           console.warn('A plugin folder was skipped.', error);
         }
@@ -111,8 +111,11 @@
       if (!folders.length) return;
       Module.preRun = [...(Module.preRun ?? []), () => {
         FS.mkdir('/user-plugins');
-        folders.forEach((files, index) => {
+        // The declared assets come later, from the plugin's URL.
+        Module.ivPluginUrls = {};
+        folders.forEach(({base, files}, index) => {
           const folder = '/user-plugins/p' + index;
+          Module.ivPluginUrls[folder] = base;
           FS.mkdir(folder);
           for (const [name, bytes] of Object.entries(files)) {
             FS.writeFile(folder + '/' + name, bytes);

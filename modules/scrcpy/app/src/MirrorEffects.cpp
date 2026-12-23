@@ -30,6 +30,20 @@ void MirrorEffects::run(const MirrorCmd& i_cmd,
                           i_exec.time);
           },
           [this](const ReportExec& i_report) { m_inbox.push(i_report.done); },
+          [this](const OpenStream& i_open) {
+            m_mirror.openStream(i_open.serial, i_open.stream, i_open.target);
+          },
+          [](const RefuseStream& i_refuse) {
+            i_refuse.stream->end(STREAM_FAULT_NO_DEVICE);
+          },
+          [this](const RunPush& i_push) {
+            m_mirror.push(i_push.serial, i_push.push, i_push.data, i_push.path,
+                          i_push.mode);
+          },
+          [](const RefusePush& i_refuse) {
+            i_refuse.push->end(PUSH_STATUS_NO_DEVICE);
+          },
+          [this](const EndDeviceWork&) { m_mirror.endDeviceWork(); },
           [this](const RetryDevices&) { m_devices.retry(); },
       },
       i_cmd);

@@ -1,11 +1,15 @@
 #include "iv/scrcpy/mirror/MirrorService.h"
 
+#include <memory>
 #include <utility>
+#include <vector>
 
 #include "DisplayRun.h"
 #include "MirrorContext.h"
 #include "MirrorRun.h"
+#include "PushRun.h"
 #include "ShellRun.h"
+#include "StreamRun.h"
 #include "iv/base/Log.h"
 
 namespace iv::scrcpy {
@@ -23,20 +27,30 @@ MirrorService::MirrorService(ports::DeviceLink& i_link,
   m_context->server = &m_server;
   m_context->times = i_times;
   m_context->emit = [this](MirrorEvent i_event) { emit(std::move(i_event)); };
+  m_context->wake = m_wake;
 }
 
 MirrorService::~MirrorService() {
   std::unique_ptr<MirrorRun> run;
   std::unique_ptr<DisplayRun> display;
   std::unique_ptr<ShellRun> shell;
+  std::vector<std::shared_ptr<StreamRun>> streams;
+  std::unique_ptr<PushRun> pushes;
   {
     const std::lock_guard lock(m_mutex);
+    pushes = std::move(m_pushes);
     run = std::move(m_run);
     display = std::move(m_display);
     shell = std::move(m_shell);
+    streams = std::move(m_streams);
   }
   // Their threads tell events, so they end before the rest of this object does,
   // and without the lock.
+  for (const auto& stream : streams) {
+    stream->end(STREAM_FAULT_NO_DEVICE);
+  }
+  streams.clear();
+  pushes.reset();
   shell.reset();
   display.reset();
   run.reset();
@@ -92,6 +106,39 @@ void MirrorService::exec(const std::string& i_serial,
     m_shell = std::make_unique<ShellRun>(*m_context);
   }
   m_shell->enqueueExec(i_serial, i_command, i_ticket, i_time);
+}
+
+void MirrorService::openStream(const std::string& i_serial,
+                               std::shared_ptr<MirrorStream> i_stream,
+                               const StreamTarget& i_target) {
+  const std::lock_guard lock(m_mutex);
+  // Only runs whose threads ended go here: this thread must not wait.
+  std::erase_if(m_streams, [](const std::shared_ptr<StreamRun>& i_run) {
+    return i_run->finished();
+  });
+  m_streams.push_back(
+      StreamRun::start(*m_context, i_serial, std::move(i_stream), i_target));
+}
+
+void MirrorService::push(const std::string& i_serial,
+                         std::shared_ptr<MirrorPush> i_push,
+                         std::shared_ptr<const base::ByteSource> i_data,
+                         const std::string& i_path, const uint32_t i_mode) {
+  const std::lock_guard lock(m_mutex);
+  if (!m_pushes) {
+    m_pushes = std::make_unique<PushRun>(*m_context);
+  }
+  m_pushes->add(i_serial, std::move(i_push), std::move(i_data), i_path, i_mode);
+}
+
+void MirrorService::endDeviceWork() {
+  const std::lock_guard lock(m_mutex);
+  for (const auto& stream : m_streams) {
+    stream->end(STREAM_FAULT_NO_DEVICE);
+  }
+  if (m_pushes) {
+    m_pushes->endAll();
+  }
 }
 
 std::vector<MirrorEvent> MirrorService::drain() {
