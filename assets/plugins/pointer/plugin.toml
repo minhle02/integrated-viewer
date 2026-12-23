@@ -1,0 +1,5 @@
+id = "pointer"
+name = "Pointer"
+api = 2
+entry = "panel.lua"
+files = ["panel.lua"]

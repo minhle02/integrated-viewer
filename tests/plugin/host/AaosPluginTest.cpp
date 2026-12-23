@@ -3,13 +3,17 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <format>
 #include <filesystem>
+#include <format>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
+#include <vector>
 
 #include "PluginTestSupport.h"
 #include "iv/plugin/core/Component.h"
+#include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/host/PluginHost.h"
 
 namespace iv::plugin {
@@ -44,22 +48,53 @@ std::filesystem::path examplesOfApi2() {
          "features" / "plugins-v2" / "examples";
 }
 
-void pressAt(LuaPlugin& o_plugin, const size_t i_index,
-             PluginDevice& o_device) {
+// Gives the task of the press, if it did not end at once.
+std::optional<uint64_t> pressAt(LuaPlugin& o_plugin, const size_t i_index,
+                                PluginDevice& o_device) {
   const auto& column = std::get<GridLayout>(o_plugin.root().node);
   const auto& tools = at<GridLayout>(column, 0U);
-  o_plugin.call(std::get<FunctionRef>(at<IconButton>(tools, i_index).press),
-                o_device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  return o_plugin.call(
+      std::get<FunctionRef>(at<IconButton>(tools, i_index).press), o_device,
+      {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+}
+
+// A canvas that keeps the texts only.
+class TextCanvas final : public CustomCanvas {
+ public:
+  std::vector<std::string> texts;
+
+  void line(float, float, float, float, const DrawStyle&) override {}
+  void rect(float, float, float, float, const DrawStyle&) override {}
+  void circle(float, float, float, const DrawStyle&) override {}
+  void arc(float, float, float, float, float, const DrawStyle&) override {}
+  void text(float, float, const std::string_view i_utf8,
+            const DrawStyle&) override {
+    texts.emplace_back(i_utf8);
+  }
+  void icon(float, float, std::string_view, const DrawStyle&) override {}
+  HitResult hit(std::string_view, float, float, float, float) override {
+    return {};
+  }
+  MouseInArea mouse() override { return {}; }
+};
+
+// The lines of the plugin's second card, a Custom area.
+std::vector<std::string> cardTexts(LuaPlugin& o_plugin,
+                                   PluginDevice& o_device) {
+  const auto& column = std::get<GridLayout>(o_plugin.root().node);
+  REQUIRE(column.cells.size() == 2U);
+  TextCanvas canvas;
+  o_plugin.drawCustom(std::get<Custom>(column.cells.at(1U)->node), canvas,
+                      o_device);
+  return canvas.texts;
 }
 
 }  // namespace
 
 TEST_CASE("The AAOS plugin loads, with the parts of its two cards") {
   const PluginHost host({std::filesystem::path(IV_ASSET_DIR) / "plugins"});
-  REQUIRE(host.plugins().size() == 1U);
-  const LuaPlugin& plugin = *host.plugins()[0];
+  const LuaPlugin& plugin = *host.plugins()[slotOf(host, "aaos")];
   REQUIRE_FALSE(plugin.error().has_value());
-  CHECK(plugin.manifest().id == "aaos");
   CHECK(plugin.manifest().name == "AAOS controls");
 
   const auto& column = std::get<GridLayout>(plugin.root().node);
@@ -172,6 +207,102 @@ TEST_CASE("The device-lab example pushes and reads its asset") {
   pressAt(plugin, 0U, device);
   host.tick(device, input);  // its task starts
   CHECK(device.calls.back() == "spawn getevent -lt");
+  CHECK_FALSE(plugin.error().has_value());
+}
+
+// The pointer plugin that ships: Point and Region leave their shapes on the
+// overlay, and Clear takes them out.
+TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
+  auto now = std::make_shared<TimePoint>();
+  Limits limits;
+  limits.clock = [now] { return *now; };
+  PluginHost host({std::filesystem::path(IV_ASSET_DIR) / "plugins"}, limits);
+  const uint32_t slot = slotOf(host, "pointer");
+  LuaPlugin& plugin = *host.plugins()[slot];
+  REQUIRE_FALSE(plugin.error().has_value());
+  CHECK(plugin.manifest().name == "Pointer");
+  RecordingDevice device;
+  const TickInput input{.ready = true, .display = {1000U, 2000U}};
+  host.tick(device, input);
+
+  // A press that goes to the device: the plugin watches it.
+  CHECK_FALSE(
+      host.pointer({POINTER_KIND_PRESS, 10.0F, 20.0F, 0.0F}, 4.0F, device));
+  CHECK_FALSE(
+      host.pointer({POINTER_KIND_RELEASE, 10.0F, 20.0F, 0.0F}, 4.0F, device));
+  auto texts = cardTexts(plugin, device);
+  REQUIRE(texts.size() == 4U);
+  CHECK(texts[0].starts_with("Mouse: "));
+  CHECK(texts[1] == "Press: 10, 20");
+  CHECK(texts[2] == "Picked: -");
+  CHECK(texts[3] == "Display: 1000 x 2000");
+
+  // Point picks points until its task is cancelled, as a second press of the
+  // button does.
+  const std::optional<uint64_t> points = pressAt(plugin, 1U, device);
+  REQUIRE(points.has_value());
+  const auto click = [&](const float i_x, const float i_y) {
+    REQUIRE(host.scene().capture().has_value());
+    CHECK(host.pointer({POINTER_KIND_PRESS, i_x, i_y, 0.0F}, 4.0F, device));
+    CHECK(host.pointer({POINTER_KIND_RELEASE, i_x, i_y, 0.0F}, 4.0F, device));
+    host.tick(device, input);
+  };
+  click(250.0F, 500.0F);
+  CHECK(host.scene().drawing(slot).shapes.size() == 2U);  // a ring, its text
+  CHECK(cardTexts(plugin, device)[2] == "Point: 250, 500");
+  click(600.0F, 700.0F);
+  CHECK(host.scene().drawing(slot).shapes.size() == 4U);
+  CHECK(cardTexts(plugin, device)[2] == "Point: 600, 700");
+  CHECK(plugin.runs(*points));
+  plugin.cancel(*points, device);
+  CHECK_FALSE(plugin.runs(*points));
+  CHECK_FALSE(host.scene().capture().has_value());
+
+  // Region selects regions until Esc.
+  const std::optional<uint64_t> regions = pressAt(plugin, 0U, device);
+  REQUIRE(regions.has_value());
+  CHECK(host.pointer({POINTER_KIND_PRESS, 100.0F, 100.0F, 0.0F}, 4.0F, device));
+  CHECK(host.pointer({POINTER_KIND_MOVE, 300.0F, 400.0F, 0.0F}, 4.0F, device));
+  CHECK(
+      host.pointer({POINTER_KIND_RELEASE, 300.0F, 400.0F, 0.0F}, 4.0F, device));
+  host.tick(device, input);
+  CHECK(host.scene().drawing(slot).shapes.size() == 6U);
+  CHECK(cardTexts(plugin, device)[2] == "Region: 100, 100, 200 x 300");
+  REQUIRE(host.scene().capture().has_value());     // the next region
+  host.scene().endCapture(CAPTURE_END_CANCELLED);  // Esc
+  host.tick(device, input);
+  CHECK_FALSE(plugin.runs(*regions));
+  CHECK(cardTexts(plugin, device)[2] == "Region: cancelled");
+
+  pressAt(plugin, 2U, device);  // Clear
+  CHECK(host.scene().drawing(slot).shapes.empty());
+  CHECK_FALSE(plugin.error().has_value());
+  // No touch went to the device from the plugin.
+  CHECK(device.calls.empty());
+}
+
+// A second press of Hold 3 s cancels its task: the finger goes up at once.
+TEST_CASE("The touch-lab example lifts its finger when the hold is cancelled") {
+  auto now = std::make_shared<TimePoint>();
+  Limits limits;
+  limits.clock = [now] { return *now; };
+  PluginHost host({examplesOfApi2()}, limits);
+  const uint32_t slot = slotOf(host, "touch-lab");
+  LuaPlugin& plugin = *host.plugins()[slot];
+  RecordingDevice device;
+  const TickInput input{.ready = true, .display = {1000U, 2000U}};
+  host.tick(device, input);
+  const std::optional<uint64_t> hold = pressAt(plugin, 0U, device);
+  REQUIRE(hold.has_value());
+  CHECK(host.pointer({POINTER_KIND_PRESS, 499.5F, 999.5F, 0.0F}, 4.0F, device));
+  CHECK(
+      host.pointer({POINTER_KIND_RELEASE, 499.5F, 999.5F, 0.0F}, 4.0F, device));
+  host.tick(device, input);
+  const uint64_t pointer = uint64_t{slot} * FINGER_COUNT + 1U;
+  CHECK(device.calls.back() == std::format("touch down 0.50 0.50 {}", pointer));
+  plugin.cancel(*hold, device);
+  CHECK(device.calls.back() == std::format("touch up 0.50 0.50 {}", pointer));
+  CHECK(host.scene().drawing(slot).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());
 }
 

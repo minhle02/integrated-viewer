@@ -135,6 +135,9 @@ struct ExtensionPanel::Impl {
   };
   std::vector<CustomPress> customs;
   std::unordered_map<ImGuiID, bool> hitHeld;
+  // The task that the last press of a button started, while it may run: the
+  // button stays lit until it ends, such as while the user selects a region.
+  std::unordered_map<const Component*, uint64_t> running;
   float wheelCarry = 0.0F;
 
   // ---- Releasing
@@ -178,6 +181,7 @@ struct ExtensionPanel::Impl {
     held.reset();
     customs.clear();
     hitHeld.clear();
+    running.clear();
     cards.clear();
     cardsWidth = -1.0F;
   }
@@ -199,11 +203,15 @@ struct ExtensionPanel::Impl {
   }
 
   // The press of an action that is held until the mouse goes up.
-  // i_plainArgs: what onPressed and onReleased are called with.
-  void pressAction(LuaPlugin& o_plugin, const Action& i_action,
-                   const CallArgs& i_pressArgs, const CallArgs& i_releaseArgs,
-                   const CallArgs& i_plainArgs, Held& o_held,
-                   const bool i_functionAtRelease) {
+  // i_plainArgs: what onPressed and onReleased are called with. Gives the task
+  // of a function that did not end at once.
+  std::optional<uint64_t> pressAction(LuaPlugin& o_plugin,
+                                      const Action& i_action,
+                                      const CallArgs& i_pressArgs,
+                                      const CallArgs& i_releaseArgs,
+                                      const CallArgs& i_plainArgs, Held& o_held,
+                                      const bool i_functionAtRelease) {
+    std::optional<uint64_t> task;
     if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
       device.shell(shell->command);
     } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
@@ -211,20 +219,34 @@ struct ExtensionPanel::Impl {
       o_held.keyUp = key->code;
     } else if (const auto* const function =
                    std::get_if<FunctionRef>(&i_action)) {
-      o_plugin.call(*function, device, i_pressArgs);
+      task = o_plugin.call(*function, device, i_pressArgs);
       if (i_functionAtRelease) {
         o_held.onRelease = *function;
         o_held.releaseArgs = i_releaseArgs;
       }
     } else if (const auto* const pair = std::get_if<PressedForm>(&i_action)) {
       if (pair->pressed) {
-        o_plugin.call(*pair->pressed, device, i_plainArgs);
+        task = o_plugin.call(*pair->pressed, device, i_plainArgs);
       }
       if (pair->released) {
         o_held.onRelease = *pair->released;
         o_held.releaseArgs = i_plainArgs;
       }
     }
+    return task;
+  }
+
+  // The task that a press of the button started runs still.
+  bool taskRuns(const LuaPlugin& i_plugin, const Component& i_component) {
+    const auto found = running.find(&i_component);
+    if (found == running.end()) {
+      return false;
+    }
+    if (!i_plugin.runs(found->second)) {
+      running.erase(found);
+      return false;
+    }
+    return true;
   }
 
   void pressIconButton(LuaPlugin& o_plugin, const Component& i_component,
@@ -233,11 +255,31 @@ struct ExtensionPanel::Impl {
     let.component = &i_component;
     let.plugin = &o_plugin;
     const CallArgs plain{CALL_KIND_PLAIN, 0, DIRECTION_UP, false};
-    pressAction(o_plugin, i_button.press, plain, {}, plain, let, false);
+    const std::optional<uint64_t> task =
+        pressAction(o_plugin, i_button.press, plain, {}, plain, let, false);
+    if (task) {
+      running[&i_component] = *task;
+    } else {
+      running.erase(&i_component);
+    }
     // The release slot is its own action.
     let.onRelease = i_button.release;
     let.releaseArgs = plain;
     held = std::move(let);
+  }
+
+  // A press of a button that is lit, as its task runs: the task ends, and
+  // nothing else runs, at the press or at the release. So a button whose
+  // onPressed loops, such as one that selects regions again and again, is
+  // turned on and off.
+  void toggleOff(LuaPlugin& o_plugin, const Component& i_component) {
+    const uint64_t task = running.at(&i_component);
+    running.erase(&i_component);
+    Held let;
+    let.component = &i_component;
+    let.plugin = &o_plugin;
+    held = std::move(let);  // it looks pressed until the release
+    o_plugin.cancel(task, device);
   }
 
   void pressRotary(LuaPlugin& o_plugin, const Component& i_component,
@@ -723,13 +765,18 @@ struct ExtensionPanel::Impl {
                 ButtonFlags::of({ImGuiButtonFlags_PressedOnClick}));
       const bool mine = held && held->component == &i_component;
       if (state.pressed && i_enabled && !held) {
-        pressIconButton(o_plugin, i_component, *button);
+        if (taskRuns(o_plugin, i_component)) {
+          toggleOff(o_plugin, i_component);
+        } else {
+          pressIconButton(o_plugin, i_component, *button);
+        }
       }
+      // Lit while held, and while the task of its press runs.
       PanelPaint::iconButton(
           i_context, *button, i_rect,
           {i_enabled && state.hovered && !held,
-           held && held->component == &i_component ? true
-                                                   : (mine && state.held)});
+           (held && held->component == &i_component) || (mine && state.held) ||
+               taskRuns(o_plugin, i_component)});
     } else if (const auto* const knob =
                    std::get_if<RotaryControl>(&i_component.node)) {
       drawKnob(o_plugin, i_component, *knob, i_rect, i_enabled, i_context,

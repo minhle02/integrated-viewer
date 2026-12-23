@@ -179,6 +179,11 @@ Task* TaskScheduler::find(const uint64_t i_id) {
   return found != m_tasks.end() ? &found->second : nullptr;
 }
 
+bool TaskScheduler::lives(const uint64_t i_id) const {
+  const auto found = m_tasks.find(i_id);
+  return found != m_tasks.end() && found->second.state != TASK_STATE_ENDED;
+}
+
 int32_t TaskScheduler::pushWake(lua_State* const o_lua, Task& o_task) {
   // No C++ object that owns memory is made here: a push can raise an error of
   // Lua, which jumps over destructors. The answer stays in the task until it

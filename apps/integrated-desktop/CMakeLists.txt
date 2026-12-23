@@ -29,12 +29,7 @@ target_compile_definitions(iv_integrated_desktop PRIVATE
   IV_OPENH264_FILE="${IV_OPENH264_FILE_NAME}"
   IV_SCRCPY_SERVER_FILE="${IV_SCRCPY_SERVER_NAME}")
 iv_copy_assets(iv_integrated_desktop)
-# The plugins that ship with the app, in the first folder that it looks in.
-add_custom_command(TARGET iv_integrated_desktop POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory
-    ${PROJECT_SOURCE_DIR}/assets/plugins
-    $<TARGET_FILE_DIR:iv_integrated_desktop>/plugins
-  VERBATIM)
+iv_copy_plugins(iv_integrated_desktop)
 iv_copy_openh264(iv_integrated_desktop)
 iv_copy_scrcpy_server(iv_integrated_desktop)
 iv_windows_gui_app(iv_integrated_desktop)

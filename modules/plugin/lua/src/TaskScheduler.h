@@ -157,6 +157,8 @@ class TaskScheduler {
 
   // The tasks that did not end.
   size_t liveCount() const;
+  // The task has not ended.
+  bool lives(uint64_t i_id) const;
   // The tasks that wait for an answer of exec.
   size_t execWaits() const;
   // Now if a task is ready, the end of the nearest sleep, or none.

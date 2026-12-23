@@ -17,9 +17,13 @@ local function hold()
   end
   overlay.circle(x, y, 24, { stroke = "accent", width = 2 })
   dev.touch("down", x, y, 1)
+  -- The finger goes up also when the task ends early: a second press of the
+  -- button, which is lit while the finger is down, cancels it.
+  local lift <close> = setmetatable({}, { __close = function()
+    dev.touch("up", x, y, 1)
+    overlay.clear()
+  end })
   task.sleep(HOLD_MS)
-  dev.touch("up", x, y, 1)
-  overlay.clear()
 end
 
 local function region()

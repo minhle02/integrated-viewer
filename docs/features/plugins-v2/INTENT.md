@@ -36,6 +36,7 @@ This section lists what a plugin can do with tasks.
 - Each handler runs as a task. So a handler can wait: `onPressed` can touch, wait 3 s, and release.
 - A handler that does not wait runs to its end at once, in the same frame as the press, as in API 1. Nothing is slower.
 - A handler that waits does not block the next one. `onReleased` runs when the user releases the button, also while `onPressed` still waits.
+- A button stays lit while the task of its `onPressed` waits. A second press of a lit button ends that task. So a handler that loops, such as one that selects regions again and again, is turned on and off with its button.
 - `task.spawn(f, ...)` starts a task of the plugin's own. The task starts in the same frame or the next one. It gives a handle:
   - `t:await()` waits for the task to end, and gives what its function returned.
   - `t:cancel()` ends the task.

@@ -2,7 +2,9 @@
 // frame's budget, the time limit, and dev.exec that waits.
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -412,6 +414,31 @@ TEST_CASE("Fingers: the end of the mirror forgets what was held") {
   loaded->device.calls.clear();
   loaded->plugin->stop(loaded->device);
   CHECK(loaded->device.calls.empty());
+}
+
+TEST_CASE("Tasks: a press gives the task that still runs, until it ends") {
+  const auto loaded = load(R"(
+    panel.add(ui.IconButton{ icon = "play", text = "Wait",
+      onPressed = function() task.sleep(100) end })
+    panel.add(ui.IconButton{ icon = "play", text = "Now",
+      onPressed = function() end })
+  )");
+  const auto& column = std::get<GridLayout>(loaded->plugin->root().node);
+  const auto pressOf = [&](const size_t i_index) {
+    const auto& button = std::get<IconButton>(column.cells.at(i_index)->node);
+    return loaded->plugin->call(std::get<FunctionRef>(button.press),
+                                loaded->device,
+                                {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  };
+  const std::optional<uint64_t> waiting = pressOf(0U);
+  REQUIRE(waiting.has_value());
+  CHECK(loaded->plugin->runs(*waiting));
+  CHECK_FALSE(pressOf(1U).has_value());  // it ended at once
+
+  loaded->clock.advance(milliseconds(100));
+  loaded->tick();
+  CHECK_FALSE(loaded->plugin->runs(*waiting));
+  CHECK(loaded->error().empty());
 }
 
 }  // namespace iv::plugin

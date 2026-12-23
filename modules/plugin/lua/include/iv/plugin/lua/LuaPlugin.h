@@ -79,9 +79,15 @@ class LuaPlugin {
   const Component& root() const;
 
   // Runs a function action as a new task: at once, until it ends or waits. An
-  // error turns the plugin off. Nothing runs if it is off.
-  void call(const FunctionRef& i_function, PluginDevice& o_device,
-            const CallArgs& i_args);
+  // error turns the plugin off. Nothing runs if it is off. Gives the id of the
+  // task if it has not ended: it waits, or yielded at the end of its time.
+  std::optional<uint64_t> call(const FunctionRef& i_function,
+                               PluginDevice& o_device, const CallArgs& i_args);
+  // The task of a call has not ended yet.
+  bool runs(uint64_t i_task) const;
+  // Ends the task of a call that waits, as t:cancel() does: its <close>
+  // variables run. An error in one turns the plugin off.
+  void cancel(uint64_t i_task, PluginDevice& o_device);
   // Gives the answer of a dev.exec to the callback (API 1) or the task that
   // waits for it. False if the ticket is not one of this plugin. An error in
   // the callback turns the plugin off. A task gets it at the next tick.

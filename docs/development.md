@@ -632,7 +632,7 @@ The automatic tests cover the Lua sandbox, the layout, the panel in a hidden win
 | # | Do | Expect | OK |
 |---|---|---|---|
 | 1 | Start the app before a mirror runs | The toolbar has a **Plugins** button (panel-left) after the keyboard button. The panel is closed | |
-| 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins** and **Reload**. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys) | |
+| 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins** and **Reload**. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys), and the card **Pointer** | |
 | 3 | Press **Plugins** again | The window closes, and the picture is not changed. Open it again | |
 | 4 | Drag the title bar over the picture, then past each edge of the area | The window follows the mouse, and stays inside the area. No touch goes to the device | |
 | 5 | Drag the bottom right corner to make it small, then large | It is not smaller than 240 x 160, and not larger than the area. The cards scroll when they do not fit | |
@@ -659,7 +659,7 @@ These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scr
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Start a mirror, then press **Plugins** | The window opens over the picture, with the card **AAOS controls**. The picture is visible around the window, and the window is not hidden by it | |
+| 1 | Start a mirror, then press **Plugins** | The window opens over the picture, with the cards **AAOS controls** and **Pointer**. The picture is visible around the window, and the window is not hidden by it | |
 | 2 | Drag the window over the picture | The picture is cut where the window is, with no gap between them, and it follows the window with no lag | |
 | 3 | Open the display list in the toolbar while the panel is open and over it | Both windows show over the picture. The picture does not show through either of them | |
 | 4 | Close the panel | The whole picture shows at once | |
@@ -676,7 +676,12 @@ These checks use the two examples in `docs/features/plugins-v2/examples`: `touch
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Start a mirror, and open the panel | The cards **TOUCH LAB** and **DEVICE LAB** show. The toolbar has the overlay button (`layers`) | |
+| 1 | Start a mirror, and open the panel | The cards **POINTER** (it ships with the app), **TOUCH LAB** and **DEVICE LAB** show. The toolbar has the overlay button (`layers`) | |
+| 1a | Move the mouse over the picture, then press on it | **Mouse** follows the mouse, in display pixels: near 0, 0 at the top left and near the size of **Display** at the bottom right. **Press** gives the point of the press, and the device's **Pointer location** shows the same point | |
+| 1b | Press **Point** in the Pointer card, then click the picture at two places | **Point** stays lit. A ring and its position stay at each point. The card gives **Point:** with the last position. No touch goes to the device | |
+| 1c | Press **Point** again | **Point** goes dark. A click on the picture goes to the device again | |
+| 1d | Press **Region**, drag two rectangles on the picture, then press Esc | **Region** stays lit until Esc. Each rectangle stays, yellow, with its size under it. The card gives **Region:** with the corner and size of the last one, then `Region: cancelled` after Esc. Press **Clear**: the shapes go | |
+| 1e | In touch-lab, press **Hold 3 s**, click a point, and press **Hold 3 s** again within the 3 s | The button is lit during the hold. The second press ends it: the finger goes up at once, and the ring goes | |
 | 2 | Move the mouse over the picture | The touch-lab card shows the mouse position in display pixels. At the bottom right corner it is near the display size | |
 | 3 | Press **Hold 3 s**, then click a point | The status line names Touch lab and Esc. A ring shows at the point, and the device shows a finger there for 3 s. The ring then goes | |
 | 4 | Press **Hold 3 s**, click a point, and in the 3 s drag on the picture with the mouse | The device shows two fingers: the held one, and the mouse's | |

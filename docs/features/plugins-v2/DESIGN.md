@@ -138,6 +138,10 @@ sequenceDiagram
     S->>S: the task ends
 ```
 
+- `LuaPlugin::call` gives the id of the task when it did not end at once. `ExtensionPanel` keeps it for the button, and draws the button lit while `LuaPlugin::runs(id)` is true: for the 3 s of the hold, or while the user selects.
+- A press of a lit button is a toggle: `LuaPlugin::cancel(id)` ends the task, as `t:cancel()` does, and its `<close>` variables run. Nothing else runs at that press or at its release. A button whose `onPressed` loops, such as one that selects regions one after the other, is turned on and off this way.
+- So a handler that holds something down across a wait releases it in a `<close>` variable: a cancel stops the task at its wait.
+
 The device sees two pointers at once: the plugin's finger and the mouse. Both go through the mirror's control channel.
 
 ### 2.3 One frame of the scheduler

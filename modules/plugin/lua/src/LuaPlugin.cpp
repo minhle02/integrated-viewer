@@ -241,11 +241,12 @@ const std::optional<base::Error>& LuaPlugin::error() const {
 
 const Component& LuaPlugin::root() const { return *m_impl->root; }
 
-void LuaPlugin::call(const FunctionRef& i_function, PluginDevice& o_device,
-                     const CallArgs& i_args) {
+std::optional<uint64_t> LuaPlugin::call(const FunctionRef& i_function,
+                                        PluginDevice& o_device,
+                                        const CallArgs& i_args) {
   Impl& impl = *m_impl;
   if (!impl.isOn()) {
-    return;
+    return std::nullopt;
   }
   lua_State* const lua = impl.lua;
   lua_pushcfunction(lua, createTask);
@@ -254,13 +255,13 @@ void LuaPlugin::call(const FunctionRef& i_function, PluginDevice& o_device,
   const int32_t count = 2 + pushArgs(lua, i_args);
   if (auto message = Sandbox::call(lua, count, 1)) {
     impl.failAt(std::move(*message), o_device);
-    return;
+    return std::nullopt;
   }
   if (lua_isnil(lua, -1)) {
     lua_pop(lua, 1);
     IV_LOG_WARNING("plugin {}: too many tasks, an event is dropped",
                    impl.manifest.id);
-    return;
+    return std::nullopt;
   }
   const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
   lua_pop(lua, 1);
@@ -270,6 +271,26 @@ void LuaPlugin::call(const FunctionRef& i_function, PluginDevice& o_device,
   impl.context.device = nullptr;
   if (message) {
     impl.failAt(std::move(*message), o_device);
+    return std::nullopt;
+  }
+  return runs(id) ? std::optional<uint64_t>(id) : std::nullopt;
+}
+
+bool LuaPlugin::runs(const uint64_t i_task) const {
+  const Impl& impl = *m_impl;
+  return impl.isOn() && impl.scheduler && impl.scheduler->lives(i_task);
+}
+
+void LuaPlugin::cancel(const uint64_t i_task, PluginDevice& o_device) {
+  Impl& impl = *m_impl;
+  if (!runs(i_task)) {
+    return;
+  }
+  impl.context.device = &o_device;
+  auto error = impl.scheduler->cancel(i_task, impl.lua);
+  impl.context.device = nullptr;
+  if (error) {
+    impl.failAt(std::move(*error), o_device);
   }
 }
 

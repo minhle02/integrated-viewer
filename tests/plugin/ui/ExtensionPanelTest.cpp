@@ -78,11 +78,11 @@ const char* const KEYS_AND_KNOB = R"(
 
 class Harness {
  public:
-  explicit Harness(const Scripts& i_scripts) {
+  explicit Harness(const Scripts& i_scripts, const uint32_t i_api = 1U) {
     for (const auto& [id, script] : i_scripts) {
-      m_folder.write(
-          id + "/plugin.toml",
-          "id = \"" + id + "\"\nname = \"Plugin " + id + "\"\napi = 1\n");
+      m_folder.write(id + "/plugin.toml",
+                     "id = \"" + id + "\"\nname = \"Plugin " + id +
+                         "\"\napi = " + std::to_string(i_api) + "\n");
       m_folder.write(id + "/panel.lua", script);
     }
     m_host = std::make_unique<PluginHost>(
@@ -717,6 +717,35 @@ TEST_CASE("ExtensionPanel: onPressed runs on the press and onReleased on the rel
   harness.up();
   CHECK(harness.device.calls ==
         std::vector<std::string>{"shell down", "shell up"});
+}
+
+TEST_CASE(
+    "ExtensionPanel: a second press of a button whose task runs ends it") {
+  Harness harness({{"a", R"(
+    panel.add(ui.IconButton{ icon = "mic", text = "A",
+      onPressed = function(dev)
+        local stop <close> = setmetatable({}, { __close = function()
+          dev.shell("stopped")
+        end })
+        dev.shell("started")
+        while true do task.sleep(1000) end
+      end,
+      onReleased = function(dev) dev.shell("released") end })
+  )"}},
+                  2U);
+  const Point at = harness.centerOf(0U, 0U);
+  harness.click(at.x, at.y);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell started", "shell released"});
+  // The task loops: the second press ends it, and runs nothing else.
+  harness.click(at.x, at.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell started",
+                                                         "shell released",
+                                                         "shell stopped"});
+  // The third starts it again.
+  harness.click(at.x, at.y);
+  CHECK(harness.device.calls.size() == 5U);
+  CHECK(harness.device.calls[3] == "shell started");
 }
 
 TEST_CASE("ExtensionPanel: a button with onReleased only runs it on the release") {
