@@ -378,25 +378,12 @@ struct ExtensionPanel::Impl {
     userChanged = false;
   }
 
-  // The answers of dev.exec go to the callbacks that wait for them. An answer
-  // that no plugin waits for, as its plugin was reloaded, is dropped.
-  void deliverExec() {
-    for (const ExecDone& done : device.takeExecDone()) {
-      for (const auto& plugin : host.plugins()) {
-        if (plugin->finishExec(done, device)) {
-          break;
-        }
-      }
-    }
-  }
-
   void draw(const Rect& i_bounds, const bool i_enabled,
             const ui::Look& i_look) {
     if (host.generation() != generation) {
       dropStale();
       generation = host.generation();
     }
-    deliverExec();
     const ImGuiIO& io = ImGui::GetIO();
     if ((held || !customs.empty()) &&
         (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || !i_enabled ||
@@ -415,7 +402,7 @@ struct ExtensionPanel::Impl {
     if (reloadAsked) {
       reloadAsked = false;
       releaseAll();
-      host.reload();
+      host.reload(device);
       dropStale();
       generation = host.generation();
       scroll = 0.0F;

@@ -7,6 +7,7 @@
 #include "iv/scrcpy/app/MirrorMsg.h"
 #include "iv/scrcpy/app/MirrorState.h"
 #include "iv/scrcpy/core/Geometry.h"
+#include "iv/scrcpy/ui/Overlay.h"
 #include "iv/scrcpy/ui/Screen.h"
 #include "iv/ui/Look.h"
 
@@ -18,6 +19,8 @@ class MirrorParts {
  public:
   static bool isRunning(const MirrorState& i_state);
   static bool isStopped(const MirrorState& i_state);
+  // What the overlay gets in this frame.
+  static OverlayFrame overlayFrame(const MirrorState& i_state);
   static uint32_t packed(const ui::Look& i_look, ui::ColorToken i_token);
 
   // The drop-down of the display.
@@ -34,18 +37,24 @@ class MirrorParts {
                           const mvu::Dispatch<MirrorMsg>& i_dispatch);
 
   // The buttons at the right end of the toolbar: Back, Home, Recent apps, the
-  // keyboard, and the plugins if i_hasOverlay.
-  static void rightButtons(const MirrorState& i_state, bool i_hasOverlay,
+  // keyboard, and with an overlay the plugins, and the overlay button if a
+  // plugin can draw.
+  static void rightButtons(const MirrorState& i_state, const Overlay* i_overlay,
                            const ui::Look& i_look,
                            const mvu::Dispatch<MirrorMsg>& i_dispatch);
 
   // The area of the picture, as a child window i_height high (0: all that is
-  // left): the picture and its input, or what says why there is none.
-  // i_idleNote is said while no mirror was asked for. Gives the area.
+  // left): the picture, the drawing of the overlay, and the input, or what
+  // says why there is none. i_idleNote is said while no mirror was asked for.
+  // Gives the area.
   static Rect area(const MirrorState& i_state, Screen& o_screen,
-                   std::string_view i_idleNote, float i_height,
-                   const ui::Look& i_look,
+                   Overlay* o_overlay, std::string_view i_idleNote,
+                   float i_height, const ui::Look& i_look,
                    const mvu::Dispatch<MirrorMsg>& i_dispatch);
+
+  // The note of the overlay, such as who has the mouse, as a box on the line:
+  // the icon, the words, and the Esc key.
+  static void overlayNote(std::string_view i_text, const ui::Look& i_look);
 };
 
 }  // namespace iv::scrcpy

@@ -85,13 +85,13 @@ void MirrorService::shell(const std::string& i_serial,
 }
 
 void MirrorService::exec(const std::string& i_serial,
-                         const std::string& i_command,
-                         const uint64_t i_ticket) {
+                         const std::string& i_command, const uint64_t i_ticket,
+                         const std::chrono::milliseconds i_time) {
   const std::lock_guard lock(m_mutex);
   if (!m_shell) {
     m_shell = std::make_unique<ShellRun>(*m_context);
   }
-  m_shell->enqueueExec(i_serial, i_command, i_ticket);
+  m_shell->enqueueExec(i_serial, i_command, i_ticket, i_time);
 }
 
 std::vector<MirrorEvent> MirrorService::drain() {

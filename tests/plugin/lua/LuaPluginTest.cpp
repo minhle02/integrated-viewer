@@ -332,9 +332,9 @@ TEST_CASE("LuaPlugin: a short plugin uses little memory") {
 TEST_CASE("LuaPlugin: a newer api is refused, with a message") {
   TempFolder folder;
   folder.write("panel.lua", "panel.add(ui.IconButton{ icon = 'mic' })");
-  const auto plugin = LuaPlugin::load(manifestOf("new", 2U), folder.path(), {});
+  const auto plugin = LuaPlugin::load(manifestOf("new", 3U), folder.path(), {});
   REQUIRE(plugin->error().has_value());
-  CHECK(has(errorOf(*plugin), "needs plugin API 2"));
+  CHECK(has(errorOf(*plugin), "needs plugin API 3"));
   CHECK(columnOf(*plugin).cells.front() == nullptr);
 }
 
@@ -456,18 +456,37 @@ TEST_CASE("LuaPlugin: an error in a function turns the plugin off") {
       columnOf(*loaded->plugin).cells.front()->node));
 }
 
-TEST_CASE("LuaPlugin: a function that runs too long turns the plugin off") {
+TEST_CASE("LuaPlugin: a handler that runs too long turns the plugin off") {
+  // A handler is a task: the frame's budget yields it, and it ends after the
+  // task's time with no wait. The fake clock goes 1 ms at each look.
+  auto ticks = std::make_shared<int64_t>(0);
+  Limits limits;
+  limits.taskTime = std::chrono::milliseconds(50);
+  limits.clock = [ticks] {
+    return TimePoint{} + std::chrono::milliseconds(++*ticks);
+  };
   const auto loaded = load(R"(
     panel.add(ui.IconButton{ icon = "mic", onPressed = function(dev)
       while true do end
     end })
-  )");
+  )",
+                           limits);
   RecordingDevice device;
   loaded->plugin->call(
       std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
       device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  CHECK_FALSE(loaded->plugin->error().has_value());
+  CHECK(loaded->plugin->taskCount() == 1U);
+  uint32_t frames = 0U;
+  while (!loaded->plugin->error() && frames < 1000U) {
+    loaded->plugin->tick(device, limits.clock() + std::chrono::milliseconds(4),
+                         {.ready = true, .display = {}});
+    ++frames;
+  }
   REQUIRE(loaded->plugin->error().has_value());
-  CHECK(has(errorOf(*loaded->plugin), "instructions"));
+  CHECK(has(errorOf(*loaded->plugin), "with no wait"));
+  // It ran in many frames, not in one.
+  CHECK(frames > 5U);
 }
 
 TEST_CASE("LuaPlugin: the limit is for each call, not for all") {
@@ -543,6 +562,21 @@ class RecordingCanvas final : public CustomCanvas {
 };
 
 }  // namespace
+
+TEST_CASE("LuaPlugin: a draw function keeps the instruction limit") {
+  const auto loaded = load(R"(
+    panel.add(ui.Custom{ width = 10, height = 10, draw = function(c)
+      while true do end
+    end })
+  )");
+  REQUIRE_FALSE(loaded->plugin->error().has_value());
+  RecordingDevice device;
+  RecordingCanvas canvas;
+  loaded->plugin->drawCustom(nodeAt<Custom>(*loaded->plugin, 0U), canvas,
+                             device);
+  REQUIRE(loaded->plugin->error().has_value());
+  CHECK(has(errorOf(*loaded->plugin), "instructions"));
+}
 
 TEST_CASE("LuaPlugin: a Custom area draws with the drawing calls") {
   const auto loaded = load(R"(

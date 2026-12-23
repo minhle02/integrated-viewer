@@ -72,16 +72,36 @@ class FakeScreen final : public Screen {
 
 class FakeOverlay final : public Overlay {
  public:
-  void draw(const Rect& i_bounds, const bool i_enabled,
+  void draw(const Rect& i_bounds, const OverlayFrame& i_frame,
             const ui::Look& /*i_look*/) override {
     ++drawn;
     lastBounds = i_bounds;
-    lastEnabled = i_enabled;
+    lastEnabled = i_frame.enabled;
+    lastPanelOpen = i_frame.panelOpen;
+    lastDisplay = {i_frame.displayWidth, i_frame.displayHeight};
   }
+
+  bool pointer(const OverlayPointer& i_event) override {
+    pointers.push_back(i_event);
+    return takes;
+  }
+  bool escape() override {
+    ++escapes;
+    return takes;
+  }
+  bool hasOverlay() const override { return layers; }
 
   uint32_t drawn = 0U;
   Rect lastBounds;
   bool lastEnabled = false;
+  bool lastPanelOpen = false;
+  VideoSize lastDisplay;
+  // A plugin can draw: the overlay button shows.
+  bool layers = false;
+  // The overlay keeps each event of the mouse from the device.
+  bool takes = false;
+  std::vector<OverlayPointer> pointers;
+  uint32_t escapes = 0U;
 };
 
 class Viewer {
@@ -417,14 +437,17 @@ TEST_CASE(
   CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
 }
 
-TEST_CASE("MirrorView: the overlay is drawn over the area only while open") {
+TEST_CASE("MirrorView: the overlay is drawn over the area in each frame") {
   Viewer viewer(true);
   viewer.state() = running();
   viewer.frames(2U);
-  CHECK(viewer.overlay.drawn == 0U);
+  CHECK(viewer.overlay.drawn > 0U);
+  CHECK_FALSE(viewer.overlay.lastPanelOpen);
+  // The display is listed wide, and the picture is tall: turned as it is.
+  CHECK(viewer.overlay.lastDisplay == VideoSize{1200U, 1920U});
   viewer.state().panelOpen = true;
   viewer.frames(2U);
-  CHECK(viewer.overlay.drawn > 0U);
+  CHECK(viewer.overlay.lastPanelOpen);
   CHECK(viewer.overlay.lastEnabled);
   CHECK(viewer.overlay.lastBounds.x == 0.0F);
   CHECK(viewer.overlay.lastBounds.y == AREA_TOP);
@@ -433,6 +456,55 @@ TEST_CASE("MirrorView: the overlay is drawn over the area only while open") {
   viewer.state().phase = MirrorStopped{};
   viewer.frames(2U);
   CHECK_FALSE(viewer.overlay.lastEnabled);
+}
+
+TEST_CASE("MirrorView: the overlay button shows when a plugin can draw") {
+  Viewer viewer(true);
+  viewer.overlay.layers = true;
+  viewer.state() = running();
+  viewer.frames(2U);
+  // The overlay button is last now, and the panel button before it.
+  viewer.click(PANEL_X, 20.0F);
+  CHECK(viewer.first<OverlayToggled>() != nullptr);
+  CHECK(viewer.first<PanelToggled>() == nullptr);
+  viewer.sent.clear();
+  viewer.click(PANEL_X - 34.0F, 20.0F);
+  CHECK(viewer.first<PanelToggled>() != nullptr);
+}
+
+TEST_CASE("MirrorView: the overlay sees the mouse first, and can keep it") {
+  Viewer viewer(true);
+  viewer.state() = running();
+  viewer.frames(2U);
+  const float x = WIDTH / 2.0F;
+  const float y = AREA_TOP + AREA_HEIGHT / 2.0F;
+  viewer.click(x, y);
+  // Not kept: the device gets the touch, and the overlay saw it first.
+  CHECK(viewer.first<Pointer>() != nullptr);
+  bool pressed = false;
+  for (const OverlayPointer& event : viewer.overlay.pointers) {
+    pressed = pressed || event.kind == OVERLAY_INPUT_PRESS;
+  }
+  CHECK(pressed);
+  viewer.sent.clear();
+  viewer.overlay.takes = true;
+  viewer.click(x, y);
+  CHECK(viewer.first<Pointer>() == nullptr);
+  const OverlayPointer& last = viewer.overlay.pointers.back();
+  CHECK(last.kind == OVERLAY_INPUT_RELEASE);
+  CHECK(last.at.x == x);
+  CHECK(last.picture.width > 0.0F);
+}
+
+TEST_CASE("MirrorView: Esc goes to the overlay first") {
+  Viewer viewer(true);
+  viewer.state() = running();
+  viewer.frames(2U);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+  viewer.frames(1U);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+  viewer.frames(1U);
+  CHECK(viewer.overlay.escapes == 1U);
 }
 
 }  // namespace iv::scrcpy

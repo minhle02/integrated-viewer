@@ -11,7 +11,7 @@
 namespace iv::plugin {
 
 // The plugin API that this app has.
-constexpr uint32_t PLUGIN_API_VERSION = 1U;
+constexpr uint32_t PLUGIN_API_VERSION = 2U;
 
 struct Manifest {
   std::string id;

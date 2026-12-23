@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -53,9 +54,11 @@ struct Key {
   uint32_t androidKeycode = 0U;
   uint32_t meta = 0U;
 };
+struct PanelToggled {};
+// The overlay button: the drawing of the plugins shows or hides.
+struct OverlayToggled {};
 // From a plugin. Fingers are from 0 to 9; x and y are from 0 to 1 of the
 // picture. They need a mirror that runs, and do not need the keyboard on.
-struct PanelToggled {};
 struct PluginKey {
   KeyAction action = KEY_ACTION_DOWN;
   uint32_t code = 0U;
@@ -64,7 +67,7 @@ struct PluginTouch {
   TouchAction action = TOUCH_ACTION_DOWN;
   float x = 0.0F;
   float y = 0.0F;
-  uint32_t finger = 0U;
+  uint64_t pointer = 0U;  // the plugin's slot × 10 + its finger
 };
 struct PluginText {
   std::string utf8;
@@ -73,10 +76,11 @@ struct PluginShell {
   std::string command;
 };
 // A command whose output the plugin wants. The ticket is the plugin device's
-// own: the answer comes with it.
+// own: the answer comes with it. The command may run for time.
 struct PluginExec {
   uint64_t ticket = 0U;
   std::string command;
+  std::chrono::milliseconds time{500};
 };
 struct TextTyped {
   std::string utf8;
@@ -96,8 +100,8 @@ struct FromMirror {
 using MirrorMsg =
     std::variant<DeviceChosen, DisplayChosen, StartPressed, StopPressed,
                  RetryPressed, KeyboardToggled, SwipeToggled, Pointer, Wheel,
-                 Key, TextTyped, NavPressed, PanelToggled, PluginKey,
-                 PluginTouch, PluginText, PluginShell, PluginExec,
+                 Key, TextTyped, NavPressed, PanelToggled, OverlayToggled,
+                 PluginKey, PluginTouch, PluginText, PluginShell, PluginExec,
                  DevicesChanged, FromMirror>;
 
 }  // namespace iv::scrcpy

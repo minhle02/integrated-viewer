@@ -9,6 +9,7 @@ iv_add_module(iv_plugin_core
     src/KeyNames.cpp
     src/Layout.cpp
     src/Manifest.cpp
+    src/OverlayScene.cpp
     src/RotaryGeometry.cpp
     src/SliderGeometry.cpp
   DEPS iv_base)

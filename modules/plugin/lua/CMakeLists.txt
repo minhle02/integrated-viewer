@@ -6,6 +6,7 @@ iv_add_module(iv_plugin_lua
     src/Bindings.cpp
     src/LuaPlugin.cpp
     src/Sandbox.cpp
+    src/TaskScheduler.cpp
   DEPS iv_plugin_core iv_base)
 target_link_libraries(iv_plugin_lua PRIVATE iv_lua)
 target_include_directories(iv_plugin_lua PRIVATE src)

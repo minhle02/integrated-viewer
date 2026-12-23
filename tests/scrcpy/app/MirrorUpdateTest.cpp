@@ -630,9 +630,44 @@ TEST_CASE("MirrorUpdate: a plugin touch is in pixels of the video") {
   CHECK(touch->y == 800U);
   CHECK(touch->videoWidth == 800U);
   CHECK(touch->videoHeight == 1600U);
-  CHECK(touch->pointerId == 3U);
+  CHECK(touch->pointerId == POINTER_ID_PLUGIN + 3U);
   // The mouse's finger is not touched by it.
   CHECK(step.state.pressed == std::nullopt);
+}
+
+TEST_CASE("MirrorUpdate: the overlay button shows and hides the overlay") {
+  MirrorState state = runningState();
+  CHECK(state.overlayShown);
+  Step step = MirrorUpdate::apply(std::move(state), OverlayToggled{});
+  CHECK_FALSE(step.state.overlayShown);
+  CHECK(step.out.empty());
+  step = MirrorUpdate::apply(std::move(step.state), OverlayToggled{});
+  CHECK(step.state.overlayShown);
+}
+
+TEST_CASE(
+    "MirrorUpdate: the display size is the listed one, turned as the video") {
+  MirrorState state = runningState();
+  state.displays = {{0U, 1080U, 2160U, "Built-in Screen"},
+                    {2U, 1920U, 1080U, std::nullopt}};
+  state.displayId = 0U;
+  state.videoWidth = 400U;
+  state.videoHeight = 800U;
+  CHECK(MirrorUpdate::displaySize(state) == VideoSize{1080U, 2160U});
+  // The device turned: the video is wide now.
+  state.videoWidth = 800U;
+  state.videoHeight = 400U;
+  CHECK(MirrorUpdate::displaySize(state) == VideoSize{2160U, 1080U});
+  state.displayId = 2U;
+  CHECK(MirrorUpdate::displaySize(state) == VideoSize{1920U, 1080U});
+  // A display with no size in the list, or none listed: the video size.
+  state.displayId = 7U;
+  CHECK(MirrorUpdate::displaySize(state) == VideoSize{800U, 400U});
+  state.displays = {{7U, 0U, 0U, std::nullopt}};
+  CHECK(MirrorUpdate::displaySize(state) == VideoSize{800U, 400U});
+  // No picture yet.
+  state.videoWidth = 0U;
+  CHECK(MirrorUpdate::displaySize(state) == VideoSize{});
 }
 
 TEST_CASE("MirrorUpdate: a plugin touch at the far edge is the last pixel") {
@@ -655,12 +690,15 @@ TEST_CASE("MirrorUpdate: a plugin shell goes to the mirror's device") {
 }
 
 TEST_CASE("MirrorUpdate: a plugin exec goes to the mirror's device, with its ticket") {
-  const Step step = MirrorUpdate::apply(runningState(), PluginExec{7U, "getprop a"});
+  const Step step = MirrorUpdate::apply(
+      runningState(),
+      PluginExec{7U, "getprop a", std::chrono::milliseconds(1500)});
   const auto* const exec = firstOf<RunExec>(step);
   REQUIRE(exec != nullptr);
   CHECK(exec->serial == "R1");
   CHECK(exec->command == "getprop a");
   CHECK(exec->ticket == 7U);
+  CHECK(exec->time == std::chrono::milliseconds(1500));
 }
 
 TEST_CASE("MirrorUpdate: a plugin exec with no mirror is answered: no device") {

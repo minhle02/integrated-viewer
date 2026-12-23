@@ -26,7 +26,8 @@ void MirrorEffects::run(const MirrorCmd& i_cmd,
             m_mirror.shell(i_shell.serial, i_shell.command);
           },
           [this](const RunExec& i_exec) {
-            m_mirror.exec(i_exec.serial, i_exec.command, i_exec.ticket);
+            m_mirror.exec(i_exec.serial, i_exec.command, i_exec.ticket,
+                          i_exec.time);
           },
           [this](const ReportExec& i_report) { m_inbox.push(i_report.done); },
           [this](const RetryDevices&) { m_devices.retry(); },

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -33,6 +34,7 @@ struct RunExec {
   std::string serial;
   std::string command;
   uint64_t ticket = 0U;
+  std::chrono::milliseconds time{500};
 };
 // Gives the answer of a command to the plugins.
 struct ReportExec {

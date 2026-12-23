@@ -402,13 +402,15 @@ if(IV_BUILD_UI)
     SOURCES
       plugin/core/LayoutTest.cpp
       plugin/core/ManifestTest.cpp
+      plugin/core/OverlaySceneTest.cpp
       plugin/core/RotaryGeometryTest.cpp
       plugin/core/SliderGeometryTest.cpp
       plugin/core/TablesTest.cpp
     DEPS iv_plugin_core)
 
   iv_add_test(iv_plugin_lua_tests
-    SOURCES plugin/lua/LuaPluginTest.cpp
+    SOURCES plugin/lua/LuaPluginTest.cpp plugin/lua/LuaTaskTest.cpp
+      plugin/lua/LuaOverlayTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")

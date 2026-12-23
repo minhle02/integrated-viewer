@@ -41,11 +41,13 @@ TEST_CASE("Manifest: the api is needed and must be a number from 1") {
 }
 
 TEST_CASE("Manifest: a newer api reads, and is not supported") {
-  const auto manifest = ManifestParser::parse("id = \"a\"\napi = 2\n");
+  const auto manifest = ManifestParser::parse("id = \"a\"\napi = 3\n");
   REQUIRE(manifest.has_value());
-  CHECK(manifest->api == 2U);
+  CHECK(manifest->api == 3U);
   CHECK_FALSE(ManifestParser::isSupported(manifest->api));
   CHECK(ManifestParser::isSupported(1U));
+  CHECK(ManifestParser::isSupported(2U));
+  CHECK_FALSE(ManifestParser::isSupported(0U));
 }
 
 TEST_CASE("Manifest: an entry or a file must be a name in the folder") {

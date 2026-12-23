@@ -13,6 +13,9 @@ namespace iv::scrcpy {
 namespace {
 
 // What the area says while the mirror has not been asked for.
+// The line of the overlay's note, above the bottom of the area.
+constexpr float NOTE_LINE = 14.0F;
+
 std::string idleNote(const MirrorState& i_state) {
   if (i_state.chosen) {
     return std::format("Press Start to show the screen of {}.",
@@ -36,16 +39,28 @@ void ScrcpyWidgetView::draw(const MirrorState& i_state, const ui::Look& i_look,
   ImGui::SameLine(0.0F, ui::SPACING_8);
   MirrorParts::actionButton(i_state, i_look, i_dispatch);
   MirrorParts::swipeButton(i_state, i_look, i_dispatch);
-  MirrorParts::rightButtons(i_state, m_overlay != nullptr, i_look, i_dispatch);
+  MirrorParts::rightButtons(i_state, m_overlay, i_look, i_dispatch);
   ui::Toolbar::end();
 
   const std::string note = idleNote(i_state);
-  const Rect area =
-      MirrorParts::area(i_state, m_screen, note, 0.0F, i_look, i_dispatch);
+  const Rect area = MirrorParts::area(i_state, m_screen, m_overlay, note, 0.0F,
+                                      i_look, i_dispatch);
   ImGui::PopStyleVar();
+  // The widget has no status line: the overlay's note floats at the bottom of
+  // the area.
+  if (m_overlay != nullptr) {
+    if (const auto overlayNote = m_overlay->statusNote()) {
+      const ImVec2 saved = ImGui::GetCursorScreenPos();
+      ImGui::SetCursorScreenPos(
+          ImVec2(area.x + ui::SPACING_8,
+                 area.y + area.height - ui::SPACING_8 - NOTE_LINE));
+      MirrorParts::overlayNote(*overlayNote, i_look);
+      ImGui::SetCursorScreenPos(saved);
+    }
+  }
   // After the picture, so that it floats over it, kept inside its area.
-  if (m_overlay != nullptr && i_state.panelOpen) {
-    m_overlay->draw(area, MirrorParts::isRunning(i_state), i_look);
+  if (m_overlay != nullptr) {
+    m_overlay->draw(area, MirrorParts::overlayFrame(i_state), i_look);
   }
 }
 

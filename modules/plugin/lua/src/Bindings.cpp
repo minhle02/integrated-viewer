@@ -1,6 +1,7 @@
 #include "Bindings.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <initializer_list>
@@ -13,6 +14,7 @@
 #include "PluginContext.h"
 #include "Sandbox.h"
 #include "ScriptError.h"
+#include "TaskScheduler.h"
 #include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/KeyNames.h"
 #include "iv/plugin/core/Layout.h"
@@ -23,6 +25,10 @@ namespace iv::plugin {
 namespace {
 
 constexpr const char* BOX_TYPE = "iv.plugin.Component";
+constexpr const char* TASK_TYPE = "iv.plugin.Task";
+// The time limits that a plugin may give to dev.exec, in milliseconds.
+constexpr int64_t LEAST_EXEC_TIME = 1;
+constexpr int64_t MOST_EXEC_TIME = 10000;
 // The most that a server of the key text takes in one message.
 constexpr size_t TEXT_PIECE = 300U;
 constexpr int64_t MOST_CELLS = 64;
@@ -618,9 +624,12 @@ int devKey(lua_State* const o_lua) {
   if (!lua_isnoneornil(o_lua, 2)) {
     action = stringAt(o_lua, 2, "dev.key: the action");
   }
+  PluginContext& context = Sandbox::contextOf(o_lua);
   if (action == "down") {
+    context.keysDown.insert(code);
     device.key(KEY_ACTION_DOWN, code);
   } else if (action == "up") {
+    context.keysDown.erase(code);
     device.key(KEY_ACTION_UP, code);
   } else if (action == "press") {
     device.key(KEY_ACTION_DOWN, code);
@@ -646,6 +655,27 @@ float unitAt(lua_State* const o_lua, const int32_t i_index,
   return static_cast<float>(value);
 }
 
+// A position of API 2 in display pixels, as a fraction from 0 to 1 of i_side:
+// the middle of its pixel. A position out of the display is at its edge. None
+// when there is no display.
+std::optional<float> fractionOf(lua_State* const o_lua, const int32_t i_index,
+                                const char* const i_what,
+                                const uint32_t i_side) {
+  const double value = lua_type(o_lua, i_index) == LUA_TNUMBER
+                           ? lua_tonumber(o_lua, i_index)
+                           : std::nan("");
+  if (!std::isfinite(value)) {
+    fail(std::format("dev.touch: {} must be a number of display pixels",
+                     i_what));
+  }
+  if (i_side == 0U) {
+    return std::nullopt;
+  }
+  const double side = static_cast<double>(i_side);
+  const double pixel = std::clamp(value, 0.0, side - 1.0);
+  return static_cast<float>((pixel + 0.5) / side);
+}
+
 // dev.touch(action, x, y, finger)
 int devTouch(lua_State* const o_lua) {
   PluginDevice& device = deviceOf(o_lua);
@@ -661,8 +691,16 @@ int devTouch(lua_State* const o_lua) {
                     "not \"{}\"",
                     name));
   }
-  const float x = unitAt(o_lua, 2, "x");
-  const float y = unitAt(o_lua, 3, "y");
+  PluginContext& context = Sandbox::contextOf(o_lua);
+  std::optional<float> x;
+  std::optional<float> y;
+  if (context.api >= 2U) {
+    x = fractionOf(o_lua, 2, "x", context.display.width);
+    y = fractionOf(o_lua, 3, "y", context.display.height);
+  } else {
+    x = unitAt(o_lua, 2, "x");
+    y = unitAt(o_lua, 3, "y");
+  }
   uint32_t finger = 0U;
   if (!lua_isnoneornil(o_lua, 4)) {
     const double value =
@@ -673,7 +711,16 @@ int devTouch(lua_State* const o_lua) {
     }
     finger = static_cast<uint32_t>(value);
   }
-  device.touch(action, x, y, finger);
+  if (!x || !y) {
+    return 0;  // no picture, so no device to touch
+  }
+  if (action == TOUCH_ACTION_UP) {
+    context.fingersDown.erase(finger);
+  } else if (action == TOUCH_ACTION_DOWN ||
+             context.fingersDown.contains(finger)) {
+    context.fingersDown[finger] = {*x, *y};
+  }
+  device.touch(action, *x, *y, uint64_t{context.slot} * FINGER_COUNT + finger);
   return 0;
 }
 
@@ -708,9 +755,199 @@ int devShell(lua_State* const o_lua) {
   return 0;
 }
 
-// dev.exec(command, callback): the command runs, and callback(output) comes in
-// a later frame. It gives true, or false and "busy" if too many commands wait.
+// ---- Tasks
+
+struct TaskHandle {
+  uint64_t id = 0U;
+};
+
+TaskScheduler& schedulerOf(lua_State* const o_lua) {
+  return *Sandbox::contextOf(o_lua).scheduler;
+}
+
+// The task that runs this call. A call that waits needs one.
+Task& runningTask(lua_State* const o_lua, const char* const i_what) {
+  Task* const task = schedulerOf(o_lua).running(o_lua);
+  if (task == nullptr) {
+    fail(std::format("{} can wait only in a task", i_what));
+  }
+  return *task;
+}
+
+// What a wait gave, pushed when the task runs again.
+int wakeValues(lua_State* const o_lua) {
+  Task* const task = schedulerOf(o_lua).running(o_lua);
+  if (task == nullptr) {
+    return 0;
+  }
+  return schedulerOf(o_lua).pushWake(o_lua, *task);
+}
+
+// The continuation of each call that waits. A call that waits sets the wait
+// of its task in a block, so that nothing that it holds is alive at the yield,
+// then returns lua_yieldk with this.
+int afterWait(lua_State* const o_lua, const int /*i_status*/,
+              const lua_KContext /*i_context*/) {
+  return guarded<wakeValues>(o_lua);
+}
+
+uint64_t handleAt(lua_State* const o_lua, const int32_t i_index) {
+  const auto* const handle =
+      static_cast<TaskHandle*>(luaL_testudata(o_lua, i_index, TASK_TYPE));
+  if (handle == nullptr) {
+    fail("this works on a task that task.spawn gave");
+  }
+  return handle->id;
+}
+
+// task.spawn(f, ...): a task, or nil and "busy".
+int taskSpawn(lua_State* const o_lua) {
+  if (lua_type(o_lua, 1) != LUA_TFUNCTION) {
+    fail("task.spawn needs a function");
+  }
+  const int32_t args = lua_gettop(o_lua) - 1;
+  const std::optional<uint64_t> id = schedulerOf(o_lua).create(o_lua, args);
+  if (!id) {
+    lua_pushnil(o_lua);
+    lua_pushliteral(o_lua, "busy");
+    return 2;
+  }
+  void* const memory = lua_newuserdatauv(o_lua, sizeof(TaskHandle), 0);
+  new (memory) TaskHandle{*id};
+  luaL_setmetatable(o_lua, TASK_TYPE);
+  schedulerOf(o_lua).markHandled(*id);
+  return 1;
+}
+
+// task.sleep(ms)
+int taskSleep(lua_State* const o_lua) {
+  {
+    Task& task = runningTask(o_lua, "task.sleep");
+    const double milliseconds =
+        lua_type(o_lua, 1) == LUA_TNUMBER ? lua_tonumber(o_lua, 1) : -1.0;
+    if (!(milliseconds >= 0.0 && milliseconds <= 1e9)) {
+      fail("task.sleep: the time is a number of milliseconds, 0 or more");
+    }
+    const auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::duration<double, std::milli>(milliseconds));
+    task.wait = SleepWait{Sandbox::contextOf(o_lua).clock() + time};
+  }
+  return lua_yieldk(o_lua, 0, 0, afterWait);
+}
+
+// task.now(): milliseconds from a fixed point. It only goes up.
+int taskNow(lua_State* const o_lua) {
+  const auto since = Sandbox::contextOf(o_lua).clock().time_since_epoch();
+  lua_pushinteger(
+      o_lua, static_cast<lua_Integer>(
+                 std::chrono::duration_cast<std::chrono::milliseconds>(since)
+                     .count()));
+  return 1;
+}
+
+// t:await(): what the task's function returned, or nil and "cancelled".
+int taskAwait(lua_State* const o_lua) {
+  {
+    const uint64_t id = handleAt(o_lua, 1);
+    Task& self = runningTask(o_lua, "t:await");
+    if (self.id == id) {
+      fail("a task cannot await itself");
+    }
+    TaskScheduler& scheduler = schedulerOf(o_lua);
+    const Task* const target = scheduler.find(id);
+    if (target == nullptr || target->state == TASK_STATE_ENDED) {
+      if (target == nullptr) {
+        lua_pushnil(o_lua);
+        lua_pushliteral(o_lua, "cancelled");
+        return 2;
+      }
+      return scheduler.pushResults(o_lua, *target);
+    }
+    self.wait = JoinWait{id};
+  }
+  return lua_yieldk(o_lua, 0, 0, afterWait);
+}
+
+// t:cancel()
+int taskCancel(lua_State* const o_lua) {
+  const uint64_t id = handleAt(o_lua, 1);
+  TaskScheduler& scheduler = schedulerOf(o_lua);
+  const Task* const self = scheduler.running(o_lua);
+  if (self != nullptr && self->id == id) {
+    fail("a task cannot cancel itself");
+  }
+  if (auto error = scheduler.cancel(id, o_lua)) {
+    fail(std::move(*error));
+  }
+  return 0;
+}
+
+// t:done()
+int taskDone(lua_State* const o_lua) {
+  const Task* const task = schedulerOf(o_lua).find(handleAt(o_lua, 1));
+  lua_pushboolean(o_lua,
+                  task == nullptr || task->state == TASK_STATE_ENDED ? 1 : 0);
+  return 1;
+}
+
+int collectTask(lua_State* const o_lua) {
+  const auto* const handle = static_cast<TaskHandle*>(lua_touserdata(o_lua, 1));
+  if (PluginContext& context = Sandbox::contextOf(o_lua);
+      context.scheduler != nullptr) {
+    context.scheduler->dropHandle(handle->id);
+  }
+  return 0;
+}
+
+// dev.ready(): a mirror runs.
+int devReady(lua_State* const o_lua) {
+  lua_pushboolean(o_lua, Sandbox::contextOf(o_lua).ready ? 1 : 0);
+  return 1;
+}
+
+// dev.exec(command, options) of API 2: the task waits for the output, or nil
+// and the reason.
+int devExecWait(lua_State* const o_lua) {
+  {
+    PluginDevice& device = deviceOf(o_lua);
+    const std::string_view command =
+        stringAt(o_lua, 1, "dev.exec: the command");
+    if (command.empty()) {
+      fail("dev.exec: the command is empty");
+    }
+    if (lua_type(o_lua, 2) == LUA_TFUNCTION) {
+      fail("dev.exec takes no callback in API 2: call it in a task");
+    }
+    std::chrono::milliseconds time = PluginDevice::EXEC_TIME;
+    if (!lua_isnoneornil(o_lua, 2)) {
+      const Fields fields(o_lua, 2, "dev.exec: the options");
+      fields.allow({"timeout"});
+      if (const auto timeout = fields.integer("timeout")) {
+        if (*timeout < LEAST_EXEC_TIME || *timeout > MOST_EXEC_TIME) {
+          fail(std::format("dev.exec: timeout is from {} to {} ms",
+                           LEAST_EXEC_TIME, MOST_EXEC_TIME));
+        }
+        time = std::chrono::milliseconds{*timeout};
+      }
+    }
+    Task& task = runningTask(o_lua, "dev.exec");
+    if (schedulerOf(o_lua).execWaits() >= PluginContext::MOST_EXECS) {
+      lua_pushnil(o_lua);
+      lua_pushliteral(o_lua, "busy");
+      return 2;
+    }
+    task.wait = ExecWait{device.exec(std::string(command), time)};
+  }
+  return lua_yieldk(o_lua, 0, 0, afterWait);
+}
+
+// dev.exec(command, callback) of API 1: the command runs, and callback(output)
+// comes in a later frame. It gives true, or false and "busy" if too many
+// commands wait.
 int devExec(lua_State* const o_lua) {
+  if (Sandbox::contextOf(o_lua).api >= 2U) {
+    return devExecWait(o_lua);
+  }
   PluginDevice& device = deviceOf(o_lua);
   const std::string_view command = stringAt(o_lua, 1, "dev.exec: the command");
   if (command.empty()) {
@@ -725,7 +962,8 @@ int devExec(lua_State* const o_lua) {
     lua_pushliteral(o_lua, "busy");
     return 2;
   }
-  const uint64_t ticket = device.exec(std::string(command));
+  const uint64_t ticket =
+      device.exec(std::string(command), PluginDevice::EXEC_TIME);
   context.execs.emplace(ticket, refOf(o_lua, 2).id);
   lua_pushboolean(o_lua, 1);
   return 1;
@@ -766,13 +1004,9 @@ std::optional<PaintColor> colorOf(const Fields& i_fields,
   return color;
 }
 
-DrawStyle styleAt(lua_State* const o_lua, const int32_t i_index) {
+// The fields of a style that Custom and the overlay share.
+DrawStyle styleOf(const Fields& fields) {
   DrawStyle style;
-  if (lua_isnoneornil(o_lua, i_index)) {
-    return style;
-  }
-  const Fields fields(o_lua, i_index, "style");
-  fields.allow({"fill", "stroke", "width", "radius", "size"});
   style.fill = colorOf(fields, "fill");
   style.stroke = colorOf(fields, "stroke");
   if (const auto width = fields.number("width")) {
@@ -794,6 +1028,15 @@ DrawStyle styleAt(lua_State* const o_lua, const int32_t i_index) {
     }
   }
   return style;
+}
+
+DrawStyle styleAt(lua_State* const o_lua, const int32_t i_index) {
+  if (lua_isnoneornil(o_lua, i_index)) {
+    return {};
+  }
+  const Fields fields(o_lua, i_index, "style");
+  fields.allow({"fill", "stroke", "width", "radius", "size"});
+  return styleOf(fields);
 }
 
 int drawLine(lua_State* const o_lua) {
@@ -893,6 +1136,261 @@ int32_t keep(lua_State* const o_lua) {
   return luaL_ref(o_lua, LUA_REGISTRYINDEX);
 }
 
+// The overlay of API 2. Each call works on the shapes of the plugin's slot.
+
+constexpr const char* CAPTURE_TYPE = "iv.plugin.Capture";
+
+struct CaptureHandle {
+  uint64_t id = 0U;
+};
+
+OverlayScene& sceneOf(lua_State* const o_lua) {
+  OverlayScene* const scene = Sandbox::contextOf(o_lua).scene;
+  if (scene == nullptr) {
+    fail("the overlay works only over the picture of a mirror");
+  }
+  return *scene;
+}
+
+void addShape(lua_State* const o_lua, Shape i_shape) {
+  const uint32_t slot = Sandbox::contextOf(o_lua).slot;
+  if (!sceneOf(o_lua).add(slot, std::move(i_shape))) {
+    fail(std::format("overlay: a plugin has at most {} shapes",
+                     OverlayScene::MOST_SHAPES));
+  }
+}
+
+// A style of the overlay: that of Custom, and alpha.
+void overlayStyleAt(lua_State* const o_lua, const int32_t i_index,
+                    Shape& o_shape) {
+  if (lua_isnoneornil(o_lua, i_index)) {
+    return;
+  }
+  const Fields fields(o_lua, i_index, "style");
+  fields.allow({"fill", "stroke", "width", "radius", "size", "alpha"});
+  o_shape.style = styleOf(fields);
+  if (const auto alpha = fields.number("alpha")) {
+    if (!(*alpha >= 0.0 && *alpha <= 1.0)) {
+      fail("style: alpha is from 0 to 1");
+    }
+    o_shape.alpha = static_cast<float>(*alpha);
+  }
+}
+
+// overlay.size(): w, h in display pixels, or nil with no picture.
+int overlaySize(lua_State* const o_lua) {
+  const ScreenInfo& display = Sandbox::contextOf(o_lua).display;
+  if (display.width == 0U || display.height == 0U) {
+    lua_pushnil(o_lua);
+    return 1;
+  }
+  lua_pushinteger(o_lua, display.width);
+  lua_pushinteger(o_lua, display.height);
+  return 2;
+}
+
+// overlay.pointer(): x, y in display pixels, or nil.
+int overlayPointer(lua_State* const o_lua) {
+  const std::optional<PointerEvent>& mouse = sceneOf(o_lua).mouse();
+  if (!mouse) {
+    lua_pushnil(o_lua);
+    return 1;
+  }
+  lua_pushnumber(o_lua, mouse->x);
+  lua_pushnumber(o_lua, mouse->y);
+  return 2;
+}
+
+// Keeps a function of overlay.onInput or overlay.onResize in o_ref. nil
+// forgets it.
+void keepHandler(lua_State* const o_lua, int& o_ref, const char* const i_what) {
+  if (!lua_isnoneornil(o_lua, 1) && lua_type(o_lua, 1) != LUA_TFUNCTION) {
+    fail(std::format("{} needs a function, or nil", i_what));
+  }
+  sceneOf(o_lua);
+  luaL_unref(o_lua, LUA_REGISTRYINDEX, o_ref);
+  o_ref = PluginContext::NO_REF;
+  if (lua_type(o_lua, 1) == LUA_TFUNCTION) {
+    lua_settop(o_lua, 1);
+    o_ref = luaL_ref(o_lua, LUA_REGISTRYINDEX);
+  }
+}
+
+int overlayOnInput(lua_State* const o_lua) {
+  keepHandler(o_lua, Sandbox::contextOf(o_lua).inputRef, "overlay.onInput");
+  return 0;
+}
+
+int overlayOnResize(lua_State* const o_lua) {
+  keepHandler(o_lua, Sandbox::contextOf(o_lua).resizeRef, "overlay.onResize");
+  return 0;
+}
+
+int overlayClear(lua_State* const o_lua) {
+  sceneOf(o_lua).clear(Sandbox::contextOf(o_lua).slot);
+  return 0;
+}
+
+int overlaySetVisible(lua_State* const o_lua) {
+  if (lua_type(o_lua, 1) != LUA_TBOOLEAN) {
+    fail("overlay.setVisible needs true or false");
+  }
+  sceneOf(o_lua).setVisible(Sandbox::contextOf(o_lua).slot,
+                            lua_toboolean(o_lua, 1) != 0);
+  return 0;
+}
+
+int overlayLine(lua_State* const o_lua) {
+  Shape shape;
+  shape.kind = SHAPE_KIND_LINE;
+  shape.x = numberAt(o_lua, 1, "x1");
+  shape.y = numberAt(o_lua, 2, "y1");
+  shape.x2 = numberAt(o_lua, 3, "x2");
+  shape.y2 = numberAt(o_lua, 4, "y2");
+  overlayStyleAt(o_lua, 5, shape);
+  addShape(o_lua, std::move(shape));
+  return 0;
+}
+
+int overlayRect(lua_State* const o_lua) {
+  Shape shape;
+  shape.kind = SHAPE_KIND_RECT;
+  shape.x = numberAt(o_lua, 1, "x");
+  shape.y = numberAt(o_lua, 2, "y");
+  shape.x2 = numberAt(o_lua, 3, "w");
+  shape.y2 = numberAt(o_lua, 4, "h");
+  overlayStyleAt(o_lua, 5, shape);
+  addShape(o_lua, std::move(shape));
+  return 0;
+}
+
+int overlayCircle(lua_State* const o_lua) {
+  Shape shape;
+  shape.kind = SHAPE_KIND_CIRCLE;
+  shape.x = numberAt(o_lua, 1, "x");
+  shape.y = numberAt(o_lua, 2, "y");
+  shape.radius = numberAt(o_lua, 3, "r");
+  overlayStyleAt(o_lua, 4, shape);
+  addShape(o_lua, std::move(shape));
+  return 0;
+}
+
+int overlayText(lua_State* const o_lua) {
+  Shape shape;
+  shape.kind = SHAPE_KIND_TEXT;
+  shape.x = numberAt(o_lua, 1, "x");
+  shape.y = numberAt(o_lua, 2, "y");
+  shape.text = std::string(stringAt(o_lua, 3, "the text"));
+  overlayStyleAt(o_lua, 4, shape);
+  addShape(o_lua, std::move(shape));
+  return 0;
+}
+
+// Why a capture or a selection cannot start now, or none.
+const char* refusalOf(lua_State* const o_lua) {
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  if (!context.ready) {
+    return "no device";
+  }
+  if (!sceneOf(o_lua).shown()) {
+    return "cancelled";
+  }
+  return nullptr;
+}
+
+// overlay.capture(): a Capture, or nil and the reason.
+int overlayCapture(lua_State* const o_lua) {
+  const Task& task = runningTask(o_lua, "overlay.capture");
+  if (const char* const refusal = refusalOf(o_lua)) {
+    lua_pushnil(o_lua);
+    lua_pushstring(o_lua, refusal);
+    return 2;
+  }
+  const std::optional<uint64_t> id = sceneOf(o_lua).startCapture(
+      Sandbox::contextOf(o_lua).slot, task.id, CAPTURE_KIND_EVENTS);
+  if (!id) {
+    lua_pushnil(o_lua);
+    lua_pushliteral(o_lua, "busy");
+    return 2;
+  }
+  void* const memory = lua_newuserdatauv(o_lua, sizeof(CaptureHandle), 0);
+  new (memory) CaptureHandle{*id};
+  luaL_setmetatable(o_lua, CAPTURE_TYPE);
+  return 1;
+}
+
+// overlay.selectRegion() and overlay.selectPoint(): the app runs a capture.
+int overlaySelect(lua_State* const o_lua, const CaptureKind i_kind,
+                  const char* const i_what) {
+  {
+    Task& task = runningTask(o_lua, i_what);
+    if (const char* const refusal = refusalOf(o_lua)) {
+      lua_pushnil(o_lua);
+      lua_pushstring(o_lua, refusal);
+      return 2;
+    }
+    const std::optional<uint64_t> id = sceneOf(o_lua).startCapture(
+        Sandbox::contextOf(o_lua).slot, task.id, i_kind);
+    if (!id) {
+      lua_pushnil(o_lua);
+      lua_pushliteral(o_lua, "busy");
+      return 2;
+    }
+    task.wait = CaptureWait{*id, i_kind};
+  }
+  return lua_yieldk(o_lua, 0, 0, afterWait);
+}
+
+int overlaySelectRegion(lua_State* const o_lua) {
+  return overlaySelect(o_lua, CAPTURE_KIND_REGION, "overlay.selectRegion");
+}
+
+int overlaySelectPoint(lua_State* const o_lua) {
+  return overlaySelect(o_lua, CAPTURE_KIND_POINT, "overlay.selectPoint");
+}
+
+uint64_t captureAt(lua_State* const o_lua, const int32_t i_index) {
+  const auto* const handle =
+      static_cast<CaptureHandle*>(luaL_testudata(o_lua, i_index, CAPTURE_TYPE));
+  if (handle == nullptr) {
+    fail("this works on a capture that overlay.capture gave");
+  }
+  return handle->id;
+}
+
+// cap:next(): the next event, or nil and the reason of the end.
+int captureNext(lua_State* const o_lua) {
+  {
+    const uint64_t id = captureAt(o_lua, 1);
+    Task& task = runningTask(o_lua, "cap:next");
+    OverlayScene& scene = sceneOf(o_lua);
+    const std::optional<OverlayScene::Capture>& active = scene.capture();
+    if (scene.hasEvent(id) || !active || active->id != id) {
+      // An event waits, or the capture ended: no need to wait.
+      return schedulerOf(o_lua).pushCapture(o_lua, {id, CAPTURE_KIND_EVENTS});
+    }
+    task.wait = CaptureWait{id, CAPTURE_KIND_EVENTS};
+  }
+  return lua_yieldk(o_lua, 0, 0, afterWait);
+}
+
+int captureRelease(lua_State* const o_lua) {
+  sceneOf(o_lua).release(captureAt(o_lua, 1));
+  return 0;
+}
+
+// The __gc and __close of a capture: it ends, and its result goes.
+int collectCapture(lua_State* const o_lua) {
+  const auto* const handle =
+      static_cast<CaptureHandle*>(lua_touserdata(o_lua, 1));
+  if (OverlayScene* const scene = Sandbox::contextOf(o_lua).scene;
+      handle != nullptr && scene != nullptr) {
+    scene->release(handle->id);
+    scene->forget(handle->id);
+  }
+  return 0;
+}
+
 }  // namespace
 
 void Bindings::install(lua_State* const o_lua) {
@@ -947,7 +1445,88 @@ void Bindings::install(lua_State* const o_lua) {
   lua_newtable(o_lua);
   luaL_setfuncs(o_lua, devFunctions, 0);
   context.devRef = keep(o_lua);
+  if (context.api < 2U) {
+    lua_pop(o_lua, 1);
+    return;
+  }
+
+  // API 2: dev is a global too, so that a task of task.spawn reaches it.
+  lua_pushcfunction(o_lua, guarded<devReady>);
+  lua_setfield(o_lua, -2, "ready");
+  lua_setglobal(o_lua, "dev");
+
+  luaL_newmetatable(o_lua, TASK_TYPE);
+  lua_pushcfunction(o_lua, collectTask);
+  lua_setfield(o_lua, -2, "__gc");
+  const luaL_Reg taskMethods[] = {entry<taskAwait>("await"),
+                                  entry<taskCancel>("cancel"),
+                                  entry<taskDone>("done"),
+                                  {nullptr, nullptr}};
+  lua_newtable(o_lua);
+  luaL_setfuncs(o_lua, taskMethods, 0);
+  lua_setfield(o_lua, -2, "__index");
   lua_pop(o_lua, 1);
+
+  const luaL_Reg taskFunctions[] = {entry<taskSpawn>("spawn"),
+                                    entry<taskSleep>("sleep"),
+                                    entry<taskNow>("now"),
+                                    {nullptr, nullptr}};
+  lua_newtable(o_lua);
+  luaL_setfuncs(o_lua, taskFunctions, 0);
+  lua_setglobal(o_lua, "task");
+
+  luaL_newmetatable(o_lua, CAPTURE_TYPE);
+  lua_pushcfunction(o_lua, collectCapture);
+  lua_setfield(o_lua, -2, "__gc");
+  lua_pushcfunction(o_lua, collectCapture);
+  lua_setfield(o_lua, -2, "__close");
+  const luaL_Reg captureMethods[] = {entry<captureNext>("next"),
+                                     entry<captureRelease>("release"),
+                                     {nullptr, nullptr}};
+  lua_newtable(o_lua);
+  luaL_setfuncs(o_lua, captureMethods, 0);
+  lua_setfield(o_lua, -2, "__index");
+  lua_pop(o_lua, 1);
+
+  const luaL_Reg overlayFunctions[] = {
+      entry<overlaySize>("size"),
+      entry<overlayPointer>("pointer"),
+      entry<overlayOnResize>("onResize"),
+      entry<overlayClear>("clear"),
+      entry<overlayLine>("line"),
+      entry<overlayRect>("rect"),
+      entry<overlayCircle>("circle"),
+      entry<overlayText>("text"),
+      entry<overlaySetVisible>("setVisible"),
+      entry<overlayOnInput>("onInput"),
+      entry<overlayCapture>("capture"),
+      entry<overlaySelectRegion>("selectRegion"),
+      entry<overlaySelectPoint>("selectPoint"),
+      {nullptr, nullptr}};
+  lua_newtable(o_lua);
+  luaL_setfuncs(o_lua, overlayFunctions, 0);
+  lua_setglobal(o_lua, "overlay");
+}
+
+void Bindings::pushEvent(lua_State* const o_lua, const PointerEvent& i_event) {
+  static constexpr const char* KINDS[] = {"press", "move", "release", "wheel",
+                                          "hover"};
+  lua_createtable(o_lua, 0, 4);
+  lua_pushstring(
+      o_lua, i_event.kind < POINTER_KIND_MAX ? KINDS[i_event.kind] : "move");
+  lua_setfield(o_lua, -2, "kind");
+  lua_pushnumber(o_lua, i_event.x);
+  lua_setfield(o_lua, -2, "x");
+  lua_pushnumber(o_lua, i_event.y);
+  lua_setfield(o_lua, -2, "y");
+  if (i_event.kind == POINTER_KIND_WHEEL) {
+    lua_pushnumber(o_lua, i_event.steps);
+    lua_setfield(o_lua, -2, "steps");
+  }
+}
+
+const char* Bindings::reasonOf(const CaptureEnd i_end) {
+  return i_end == CAPTURE_END_NO_DEVICE ? "no device" : "cancelled";
 }
 
 std::shared_ptr<Component> Bindings::rootOf(lua_State* const i_lua) {

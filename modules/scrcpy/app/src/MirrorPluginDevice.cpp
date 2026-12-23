@@ -51,8 +51,8 @@ void MirrorPluginDevice::key(const plugin::KeyAction i_action,
 
 void MirrorPluginDevice::touch(const plugin::TouchAction i_action,
                                const float i_x, const float i_y,
-                               const uint32_t i_finger) {
-  m_dispatch.send(PluginTouch{touchActionOf(i_action), i_x, i_y, i_finger});
+                               const uint64_t i_pointer) {
+  m_dispatch.send(PluginTouch{touchActionOf(i_action), i_x, i_y, i_pointer});
 }
 
 void MirrorPluginDevice::text(std::string i_utf8) {
@@ -63,9 +63,10 @@ void MirrorPluginDevice::shell(std::string i_command) {
   m_dispatch.send(PluginShell{std::move(i_command)});
 }
 
-uint64_t MirrorPluginDevice::exec(std::string i_command) {
+uint64_t MirrorPluginDevice::exec(std::string i_command,
+                                  const std::chrono::milliseconds i_time) {
   const uint64_t ticket = ++m_lastTicket;
-  m_dispatch.send(PluginExec{ticket, std::move(i_command)});
+  m_dispatch.send(PluginExec{ticket, std::move(i_command), i_time});
   return ticket;
 }
 

@@ -6,6 +6,7 @@
 #include <string>
 #include <variant>
 
+#include "PluginTestSupport.h"
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/host/PluginHost.h"
 
@@ -86,6 +87,40 @@ TEST_CASE("The vendor-bytes example loads, with six buttons that write bytes") {
   const auto& call = at<IconButton>(wheel, 0U);
   CHECK(std::holds_alternative<FunctionRef>(call.press));
   CHECK(std::holds_alternative<FunctionRef>(call.release));
+}
+
+// The example of API 2: Hold 3 s picks a point, then holds a finger on it.
+TEST_CASE("The touch-lab example holds a finger on the point picked") {
+  const std::filesystem::path examples =
+      std::filesystem::path(IV_ASSET_DIR).parent_path() / "docs" / "features" /
+      "plugins-v2" / "examples";
+  auto now = std::make_shared<TimePoint>();
+  Limits limits;
+  limits.clock = [now] { return *now; };
+  PluginHost host({examples}, limits);
+  REQUIRE(host.plugins().size() == 1U);
+  LuaPlugin& plugin = *host.plugins()[0];
+  REQUIRE_FALSE(plugin.error().has_value());
+  CHECK(plugin.manifest().id == "touch-lab");
+  RecordingDevice device;
+  const TickInput input{.ready = true, .display = {1000U, 2000U}};
+  host.tick(device, input);
+  const auto& column = std::get<GridLayout>(plugin.root().node);
+  const auto& tools = at<GridLayout>(column, 0U);
+  plugin.call(std::get<FunctionRef>(at<IconButton>(tools, 0U).press), device,
+              {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  REQUIRE(host.scene().capture().has_value());
+  CHECK(host.pointer({POINTER_KIND_PRESS, 499.5F, 999.5F, 0.0F}, 4.0F, device));
+  CHECK(
+      host.pointer({POINTER_KIND_RELEASE, 499.5F, 999.5F, 0.0F}, 4.0F, device));
+  host.tick(device, input);
+  CHECK(device.calls == std::vector<std::string>{"touch down 0.50 0.50 1"});
+  CHECK(host.scene().drawing(0U).shapes.size() == 1U);
+  *now += std::chrono::milliseconds(3000);
+  host.tick(device, input);
+  CHECK(device.calls.back() == "touch up 0.50 0.50 1");
+  CHECK(host.scene().drawing(0U).shapes.empty());
+  CHECK_FALSE(plugin.error().has_value());
 }
 
 }  // namespace iv::plugin

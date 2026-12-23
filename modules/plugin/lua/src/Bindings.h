@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "iv/plugin/core/Component.h"
+#include "iv/plugin/core/OverlayScene.h"
 
 struct lua_State;
 
@@ -25,6 +26,12 @@ class Bindings {
   static void pushUi(lua_State* o_lua);
 
   static const char* nameOfDirection(Direction i_direction);
+
+  // Pushes an event of the mouse on the picture as a table:
+  // { kind, x, y, steps }.
+  static void pushEvent(lua_State* o_lua, const PointerEvent& i_event);
+  // The reason of a capture's end: "cancelled" or "no device".
+  static const char* reasonOf(CaptureEnd i_end);
 };
 
 }  // namespace iv::plugin

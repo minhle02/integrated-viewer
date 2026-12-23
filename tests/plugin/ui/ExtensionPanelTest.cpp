@@ -111,6 +111,8 @@ class Harness {
       ImGui::NewFrame();
       ui::Theme::apply(m_look.mode);
       drawPicture();
+      // As PanelOverlay: the host's tick, then the panel.
+      m_host->tick(device, {.ready = enabled, .display = {}});
       m_panel->draw(BOUNDS, enabled, m_look);
       ImGui::EndFrame();
     }
@@ -403,7 +405,7 @@ TEST_CASE("ExtensionPanel: a plugin that changes under a held part ends it") {
   Harness harness({{"a", KEYS_AND_KNOB}});
   const Point at = harness.centerOf(0U, 1U);
   harness.down(at.x, at.y);
-  harness.host().reload();
+  harness.host().reload(harness.device);
   harness.frames(2U);
   // Only the key goes up: the plugin it came from is gone.
   CHECK(harness.device.calls ==
@@ -779,7 +781,7 @@ TEST_CASE("ExtensionPanel: an answer after a reload is dropped") {
     end })
   )"}});
   harness.clickItem(0U, 0U);
-  harness.host().reload();
+  harness.host().reload(harness.device);
   harness.frames(2U);
   harness.device.answers.push_back({1U, EXEC_STATUS_OK, "x"});
   harness.frames(2U);

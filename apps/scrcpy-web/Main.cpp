@@ -138,7 +138,10 @@ class WebApp {
         m_screen(m_video.get()),
         // The plugins of the app, then those that the page fetched before main.
         m_overlay({"/plugins", "/user-plugins"}, m_runtime.dispatcher(),
-                  m_execInbox),
+                  m_execInbox,
+                  [this](const uint32_t i_milliseconds) {
+                    m_window->redrawWithin(i_milliseconds);
+                  }),
         m_view(m_screen, &m_overlay) {
     m_look.fonts = i_fonts;
     if (m_video == nullptr) {

@@ -12,5 +12,7 @@ constexpr const char* ICON_KEYBOARD = "\xee\x8a\x84";
 constexpr const char* ICON_KEYBOARD_OFF = "\xee\x97\x9e";
 constexpr const char* ICON_PANEL_LEFT = "\xee\x84\xaa";
 constexpr const char* ICON_LOADER = "\xee\x84\x89";
+constexpr const char* ICON_LAYERS = "\xee\x94\xa9";
+constexpr const char* ICON_MOUSE_POINTER = "\xee\x87\x83";
 
 }  // namespace iv::scrcpy

@@ -34,6 +34,11 @@ class MirrorUpdate {
   static bool swipeOn(const State& i_state);
 
   static VideoSize videoSize(const State& i_state);
+
+  // The size of the display that the picture shows, in its pixels, as the
+  // picture is turned: from the list of displays, which can be larger than the
+  // video. The video size if the list has none. 0 with no picture.
+  static VideoSize displaySize(const State& i_state);
 };
 
 }  // namespace iv::scrcpy

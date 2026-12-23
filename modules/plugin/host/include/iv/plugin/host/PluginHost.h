@@ -1,8 +1,10 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -21,9 +23,33 @@ class PluginHost {
   explicit PluginHost(std::vector<std::filesystem::path> i_folders,
                       const Limits& i_limits = {});
 
-  // Reads all the folders again. The old plugins are gone: nothing may hold
-  // them. generation() changes.
-  void reload();
+  // The time that the tasks of all plugins share in each frame.
+  static constexpr std::chrono::milliseconds FRAME_BUDGET{4};
+
+  // Reads all the folders again. The tasks of the old plugins end first, and
+  // what they hold down goes up on o_device. Then the old plugins are gone:
+  // nothing may hold them. generation() changes.
+  void reload(PluginDevice& o_device);
+
+  // Once each frame: gives the answers of dev.exec to the plugins, then runs
+  // their tasks within FRAME_BUDGET, in turns that start at another plugin in
+  // each frame.
+  void tick(PluginDevice& o_device, const TickInput& i_input);
+
+  // How long until a task needs a frame: zero if one is ready, the time to the
+  // nearest sleep, or none.
+  std::optional<std::chrono::milliseconds> nextWake() const;
+
+  // An event of the mouse on the picture, in display pixels. True: the capture
+  // took it, and the device must not get it. False: it goes to the device, and
+  // the plugins that watch see it. A drag of a selection shorter than
+  // i_shortest display pixels is a click.
+  bool pointer(const PointerEvent& i_event, float i_shortest,
+               PluginDevice& o_device);
+
+  // The overlay of all plugins.
+  OverlayScene& scene();
+  const OverlayScene& scene() const;
 
   std::span<const std::unique_ptr<LuaPlugin>> plugins() const;
 
@@ -31,10 +57,19 @@ class PluginHost {
   uint64_t generation() const;
 
  private:
+  void loadAll();
+  TimePoint now() const;
+
   std::vector<std::filesystem::path> m_folders;
   Limits m_limits;
+  // Before the plugins, so that it outlives them.
+  OverlayScene m_scene;
   std::vector<std::unique_ptr<LuaPlugin>> m_plugins;
+  // The last display size that was not 0.
+  ScreenInfo m_display;
   uint64_t m_generation = 0U;
+  // The plugin that goes first in the next tick.
+  size_t m_turn = 0U;
 };
 
 }  // namespace iv::plugin

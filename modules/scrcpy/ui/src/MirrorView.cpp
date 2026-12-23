@@ -80,7 +80,7 @@ void deviceChooser(const MirrorState& i_state, const bool i_unreachable,
   }
 }
 
-void toolbar(const MirrorState& i_state, const bool i_hasOverlay,
+void toolbar(const MirrorState& i_state, const Overlay* const i_overlay,
              const ui::Look& i_look,
              const mvu::Dispatch<MirrorMsg>& i_dispatch) {
   const bool active = MirrorUpdate::isActive(i_state);
@@ -92,11 +92,15 @@ void toolbar(const MirrorState& i_state, const bool i_hasOverlay,
   ImGui::SameLine(0.0F, ui::SPACING_8);
   MirrorParts::actionButton(i_state, i_look, i_dispatch);
   MirrorParts::swipeButton(i_state, i_look, i_dispatch);
-  MirrorParts::rightButtons(i_state, i_hasOverlay, i_look, i_dispatch);
+  MirrorParts::rightButtons(i_state, i_overlay, i_look, i_dispatch);
   ui::Toolbar::end();
 }
 
-void statusLine(const MirrorState& i_state, const ui::Look& i_look) {
+// i_note: what the overlay says, such as who has the mouse. It takes the place
+// of the note on the keys.
+void statusLine(const MirrorState& i_state,
+                const std::optional<std::string>& i_note,
+                const ui::Look& i_look) {
   ui::StatusBar::begin("mirror-status", i_look);
   if (const auto* const running = std::get_if<MirrorRunning>(&i_state.phase)) {
     ui::StatusBar::dot(ui::MARK_COLOR_GREEN, i_look);
@@ -108,7 +112,10 @@ void statusLine(const MirrorState& i_state, const ui::Look& i_look) {
         i_look);
     ImGui::SameLine(0.0F, ui::SPACING_16);
     ui::StatusBar::text(CODEC, i_look);
-    if (i_state.keyboardOn) {
+    if (i_note) {
+      ImGui::SameLine(0.0F, ui::SPACING_16);
+      MirrorParts::overlayNote(*i_note, i_look);
+    } else if (i_state.keyboardOn) {
       ImGui::SameLine(0.0F, ui::SPACING_16);
       ui::StatusBar::text("Keys go to the device", i_look);
     }
@@ -146,20 +153,22 @@ void MirrorView::draw(const MirrorState& i_state, const ui::Look& i_look,
   ImGui::PopStyleVar(2);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
 
-  toolbar(i_state, m_overlay != nullptr, i_look, i_dispatch);
+  toolbar(i_state, m_overlay, i_look, i_dispatch);
 
   const float body =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
-  const Rect area =
-      MirrorParts::area(i_state, m_screen, "Choose a device, then press Start.",
-                        body, i_look, i_dispatch);
+  const Rect area = MirrorParts::area(i_state, m_screen, m_overlay,
+                                      "Choose a device, then press Start.",
+                                      body, i_look, i_dispatch);
 
-  statusLine(i_state, i_look);
+  statusLine(i_state,
+             m_overlay != nullptr ? m_overlay->statusNote() : std::nullopt,
+             i_look);
   ImGui::PopStyleVar();
   ImGui::End();
   // After the picture and its window, so that it floats over them.
-  if (m_overlay != nullptr && i_state.panelOpen) {
-    m_overlay->draw(area, MirrorParts::isRunning(i_state), i_look);
+  if (m_overlay != nullptr) {
+    m_overlay->draw(area, MirrorParts::overlayFrame(i_state), i_look);
   }
 }
 

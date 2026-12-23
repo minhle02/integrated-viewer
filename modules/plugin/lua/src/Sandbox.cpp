@@ -7,6 +7,7 @@
 #include <string>
 
 #include "ScriptError.h"
+#include "TaskScheduler.h"
 #include "iv/base/Log.h"
 
 namespace iv::plugin {
@@ -50,6 +51,25 @@ int panic(lua_State* const o_lua) {
 
 void countHook(lua_State* const o_lua, lua_Debug* const /*o_debug*/) {
   PluginContext& context = Sandbox::contextOf(o_lua);
+  if (context.scheduler != nullptr &&
+      context.scheduler->running(o_lua) != nullptr) {
+    // A task: it has no limit of instructions, but of time with no wait, and
+    // it yields at the end of the frame's budget.
+    const auto now = context.clock();
+    const Task& task = *context.currentTask;
+    if (task.ownTime + (now - context.sliceStart) > context.taskTime) {
+      luaL_error(o_lua, "the task ran %d ms with no wait",
+                 static_cast<int>(
+                     std::chrono::duration_cast<std::chrono::milliseconds>(
+                         context.taskTime)
+                         .count()));
+    }
+    if (now >= context.budgetEnd && lua_isyieldable(o_lua) != 0) {
+      context.budgetYield = true;
+      lua_yield(o_lua, 0);
+    }
+    return;
+  }
   if (--context.hooksLeft < 0) {
     context.hooksLeft = context.hooksPerCall;
     luaL_error(

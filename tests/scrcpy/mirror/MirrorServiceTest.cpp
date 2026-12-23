@@ -17,6 +17,7 @@ namespace iv::scrcpy {
 namespace {
 
 constexpr std::chrono::seconds PATIENCE{10};
+constexpr std::chrono::milliseconds EXEC_TIME{500};
 constexpr MirrorTimes TIMES{
     std::chrono::milliseconds(1), std::chrono::milliseconds(2000),
     std::chrono::milliseconds(2000), std::chrono::milliseconds(1000),
@@ -592,7 +593,7 @@ TEST_CASE("MirrorService: exec tells what the command wrote, with its ticket") {
   FakeSink sink;
   MirrorService service(link, &sink, {}, [] {}, TIMES);
   Events events(service);
-  service.exec("R1", "getprop a", 5U);
+  service.exec("R1", "getprop a", 5U, EXEC_TIME);
   const auto shell = link.shell(0U);
   REQUIRE(shell != nullptr);
   shell->feed("hel");
@@ -609,12 +610,10 @@ TEST_CASE("MirrorService: exec tells what the command wrote, with its ticket") {
 TEST_CASE("MirrorService: exec that is too slow ends with a timeout") {
   FakeLink link;
   FakeSink sink;
-  MirrorTimes times = TIMES;
-  times.execLimit = std::chrono::milliseconds(100);
-  MirrorService service(link, &sink, {}, [] {}, times);
+  MirrorService service(link, &sink, {}, [] {}, TIMES);
   Events events(service);
   const auto started = std::chrono::steady_clock::now();
-  service.exec("R1", "sleep 5", 6U);
+  service.exec("R1", "sleep 5", 6U, std::chrono::milliseconds(100));
   const auto shell = link.shell(0U);
   REQUIRE(shell != nullptr);
   shell->feed("part");  // it never ends
@@ -630,12 +629,10 @@ TEST_CASE("MirrorService: exec that is too slow ends with a timeout") {
 TEST_CASE("MirrorService: the time of exec counts from its start, not its call") {
   FakeLink link;
   FakeSink sink;
-  MirrorTimes times = TIMES;
-  times.execLimit = std::chrono::milliseconds(300);
-  MirrorService service(link, &sink, {}, [] {}, times);
+  MirrorService service(link, &sink, {}, [] {}, TIMES);
   Events events(service);
   service.shell("R1", "first");
-  service.exec("R1", "second", 8U);
+  service.exec("R1", "second", 8U, std::chrono::milliseconds(300));
   const auto one = link.shell(0U);
   REQUIRE(one != nullptr);
   // The first command holds the queue for longer than the limit of exec.
@@ -656,7 +653,7 @@ TEST_CASE("MirrorService: a long output of exec is cut") {
   FakeSink sink;
   MirrorService service(link, &sink, {}, [] {}, TIMES);
   Events events(service);
-  service.exec("R1", "cat big", 9U);
+  service.exec("R1", "cat big", 9U, EXEC_TIME);
   const auto shell = link.shell(0U);
   REQUIRE(shell != nullptr);
   shell->feed(std::string(70U << 10U, 'x'));

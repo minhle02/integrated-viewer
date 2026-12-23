@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -40,11 +41,11 @@ class Mirror {
                      const std::string& i_command) = 0;
 
   // Runs a shell command as shell does, in the same queue, and keeps what it
-  // writes. The answer is ShellDone with i_ticket. The command has the time of
-  // MirrorTimes::execLimit, from the moment it starts to run, and a long output
-  // is cut.
+  // writes. The answer is ShellDone with i_ticket. The command has i_time
+  // from the moment it starts to run, and a long output is cut.
   virtual void exec(const std::string& i_serial, const std::string& i_command,
-                    const uint64_t i_ticket) = 0;
+                    const uint64_t i_ticket,
+                    const std::chrono::milliseconds i_time) = 0;
 
   // Takes the waiting events, oldest first.
   virtual std::vector<MirrorEvent> drain() = 0;

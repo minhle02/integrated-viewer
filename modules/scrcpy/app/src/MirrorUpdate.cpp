@@ -290,8 +290,8 @@ Step pluginTouch(MirrorState i_state, const PluginTouch& i_touch) {
   touch.y = pixelOf(i_touch.y, i_state.videoHeight);
   touch.videoWidth = i_state.videoWidth;
   touch.videoHeight = i_state.videoHeight;
-  // The mouse has the generic finger. A plugin's fingers are 0 and up.
-  touch.pointerId = i_touch.finger;
+  // The mouse has the generic finger, and the plugins their own range.
+  touch.pointerId = POINTER_ID_PLUGIN + i_touch.pointer;
   return {std::move(i_state), {SendControl{touch}}};
 }
 
@@ -311,8 +311,9 @@ Step pluginExec(MirrorState i_state, const PluginExec& i_exec) {
             {ReportExec{{i_exec.ticket, SHELL_STATUS_NO_DEVICE, {}}}}};
   }
   std::string serial = *i_state.chosen;
-  return {std::move(i_state),
-          {RunExec{std::move(serial), i_exec.command, i_exec.ticket}}};
+  return {
+      std::move(i_state),
+      {RunExec{std::move(serial), i_exec.command, i_exec.ticket, i_exec.time}}};
 }
 
 // The news of the mirror asked for last.
@@ -442,6 +443,10 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
             i_state.panelOpen = !i_state.panelOpen;
             return Step{std::move(i_state), {}};
           },
+          [&i_state](const OverlayToggled&) {
+            i_state.overlayShown = !i_state.overlayShown;
+            return Step{std::move(i_state), {}};
+          },
           [&i_state](const PluginKey& i_key) {
             if (!isRunning(i_state)) {
               return Step{std::move(i_state), {}};
@@ -496,6 +501,26 @@ bool MirrorUpdate::sendsKeys(const State& i_state) {
 }
 
 VideoSize MirrorUpdate::videoSize(const State& i_state) {
+  return {i_state.videoWidth, i_state.videoHeight};
+}
+
+VideoSize MirrorUpdate::displaySize(const State& i_state) {
+  if (i_state.videoWidth == 0U || i_state.videoHeight == 0U) {
+    return {};
+  }
+  for (const Display& display : i_state.displays) {
+    if (display.id != i_state.displayId || display.width == 0U ||
+        display.height == 0U) {
+      continue;
+    }
+    // The list has the display as it was turned when it was read.
+    const bool wideVideo = i_state.videoWidth > i_state.videoHeight;
+    const bool wideDisplay = display.width > display.height;
+    if (wideVideo == wideDisplay) {
+      return {display.width, display.height};
+    }
+    return {display.height, display.width};
+  }
   return {i_state.videoWidth, i_state.videoHeight};
 }
 

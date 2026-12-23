@@ -52,17 +52,19 @@ ShellRun::~ShellRun() {
 void ShellRun::enqueue(std::string i_serial, std::string i_command) {
   {
     const std::lock_guard lock(m_mutex);
-    m_queue.push_back({std::move(i_serial), std::move(i_command), false, 0U});
+    m_queue.push_back(
+        {std::move(i_serial), std::move(i_command), false, 0U, {}});
   }
   m_changed.notify_all();
 }
 
 void ShellRun::enqueueExec(std::string i_serial, std::string i_command,
-                           const uint64_t i_ticket) {
+                           const uint64_t i_ticket,
+                           const std::chrono::milliseconds i_time) {
   {
     const std::lock_guard lock(m_mutex);
     m_queue.push_back(
-        {std::move(i_serial), std::move(i_command), true, i_ticket});
+        {std::move(i_serial), std::move(i_command), true, i_ticket, i_time});
   }
   m_changed.notify_all();
 }
@@ -91,8 +93,7 @@ void ShellRun::runOne(const Command& i_command) {
   IV_LOG_INFO("shell on device {}: {}", i_command.serial, i_command.text);
   const auto begin = std::chrono::steady_clock::now();
   const auto limit =
-      begin + (i_command.reads ? m_context.times.execLimit
-                               : m_context.times.shellLimit);
+      begin + (i_command.reads ? i_command.time : m_context.times.shellLimit);
   const auto answer = [this, &i_command](const ShellStatus i_status,
                                          std::string i_output) {
     if (i_command.reads && !isCancelled()) {

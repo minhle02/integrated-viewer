@@ -49,7 +49,7 @@ TEST_CASE("MirrorPluginDevice: the touch actions are mapped by name") {
   CHECK(up->action == TOUCH_ACTION_UP);
   CHECK(move->x == 0.3F);
   CHECK(move->y == 0.4F);
-  CHECK(move->finger == 4U);
+  CHECK(move->pointer == 4U);
 }
 
 TEST_CASE("MirrorPluginDevice: text and shell are messages") {
@@ -67,13 +67,14 @@ TEST_CASE("MirrorPluginDevice: text and shell are messages") {
 
 TEST_CASE("MirrorPluginDevice: each exec has a ticket of its own") {
   Kept kept;
-  CHECK(kept.device.exec("a") == 1U);
-  CHECK(kept.device.exec("b") == 2U);
+  CHECK(kept.device.exec("a", std::chrono::milliseconds(500)) == 1U);
+  CHECK(kept.device.exec("b", std::chrono::milliseconds(2000)) == 2U);
   REQUIRE(kept.sent.size() == 2U);
   const auto* const second = std::get_if<PluginExec>(&kept.sent[1]);
   REQUIRE(second != nullptr);
   CHECK(second->ticket == 2U);
   CHECK(second->command == "b");
+  CHECK(second->time == std::chrono::milliseconds(2000));
 }
 
 TEST_CASE("MirrorPluginDevice: the answers come from the inbox, once") {

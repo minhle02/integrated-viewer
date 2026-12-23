@@ -44,7 +44,8 @@ class MirrorService final : public Mirror {
   void shell(const std::string& i_serial,
              const std::string& i_command) override;
   void exec(const std::string& i_serial, const std::string& i_command,
-            const uint64_t i_ticket) override;
+            const uint64_t i_ticket,
+            const std::chrono::milliseconds i_time) override;
   std::vector<MirrorEvent> drain() override;
 
  private:

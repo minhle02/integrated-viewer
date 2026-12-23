@@ -1,11 +1,17 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "iv/mvu/Dispatch.h"
 #include "iv/plugin/host/PluginHost.h"
 #include "iv/plugin/ui/ExtensionPanel.h"
+#include "iv/plugin/ui/OverlayPainter.h"
 #include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorMsg.h"
 #include "iv/scrcpy/app/MirrorPluginDevice.h"
@@ -13,24 +19,44 @@
 
 namespace iv::scrcpy {
 
-// The window of the plugins over the picture: the plugins that the folders
-// hold, their device (the mirror, as messages), and the panel that draws them.
-// The scrcpy apps share it.
+// The plugins over the picture: the plugins that the folders hold, their device
+// (the mirror, as messages), the panel that draws them, and the overlay where
+// they draw and take the mouse. The scrcpy apps share it.
 class PanelOverlay final : public Overlay {
  public:
   // The folders are in the order of PluginHost: a later one replaces a plugin
   // of an earlier one that has the same id. The dispatcher and the inbox, where
-  // the answers of commands come, must outlive this object.
+  // the answers of commands come, must outlive this object. i_redrawWithin asks
+  // the window for a frame within so many milliseconds, for a task that waits
+  // for a time. i_painter draws the overlay; none: Dear ImGui.
   PanelOverlay(std::vector<std::filesystem::path> i_folders,
-               mvu::Dispatch<MirrorMsg> i_dispatch, ExecInbox& o_inbox);
+               mvu::Dispatch<MirrorMsg> i_dispatch, ExecInbox& o_inbox,
+               std::function<void(uint32_t)> i_redrawWithin = {},
+               std::unique_ptr<plugin::OverlayPainter> i_painter = nullptr);
 
-  void draw(const Rect& i_bounds, bool i_enabled,
+  // Runs the tasks of the plugins in each frame, and draws the panel when it
+  // is open.
+  void draw(const Rect& i_bounds, const OverlayFrame& i_frame,
             const ui::Look& i_look) override;
+  void paint(const Rect& i_picture, const std::optional<ScreenPoint>& i_mouse,
+             const ui::Look& i_look) override;
+  bool pointer(const OverlayPointer& i_event) override;
+  bool escape() override;
+  bool hasOverlay() const override;
+  std::optional<std::string> statusNote() const override;
 
  private:
+  // A point of the screen in display pixels, held in the display.
+  plugin::PointerEvent toDisplay(const ScreenPoint& i_at,
+                                 const Rect& i_picture) const;
+
   plugin::PluginHost m_host;
   MirrorPluginDevice m_device;
   plugin::ExtensionPanel m_panel;
+  std::function<void(uint32_t)> m_redrawWithin;
+  std::unique_ptr<plugin::OverlayPainter> m_painter;
+  // The display of the last frame.
+  plugin::ScreenInfo m_display;
 };
 
 }  // namespace iv::scrcpy

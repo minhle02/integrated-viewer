@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <memory>
@@ -30,11 +31,11 @@ class ShellRun {
   // Adds a command at the end of the queue. Does not wait.
   void enqueue(std::string i_serial, std::string i_command);
   // As enqueue, but the answer is told as ShellDone with i_ticket. The command
-  // has MirrorTimes::execLimit from the moment that it starts to run: a long
-  // wait in the queue does not count. A command that is dropped at the end of
-  // this object has no answer.
+  // has i_time from the moment that it starts to run: a long wait in the queue
+  // does not count. A command that is dropped at the end of this object has no
+  // answer.
   void enqueueExec(std::string i_serial, std::string i_command,
-                   uint64_t i_ticket);
+                   uint64_t i_ticket, std::chrono::milliseconds i_time);
 
  private:
   struct Command {
@@ -42,6 +43,7 @@ class ShellRun {
     std::string text;
     bool reads = false;  // an answer is wanted
     uint64_t ticket = 0U;
+    std::chrono::milliseconds time{0};  // of a command that reads
   };
 
   void loop(const std::stop_token& i_stop);

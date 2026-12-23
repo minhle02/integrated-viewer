@@ -26,6 +26,8 @@ constexpr uint64_t POINTER_ID_GENERIC_FINGER = ~uint64_t{1};
 // The pointer id of the first finger of a swipe of three fingers. The others
 // are the next two ids.
 constexpr uint64_t POINTER_ID_SWIPE = 100U;
+// The pointer ids of the plugins start here: this plus the plugin's pointer.
+constexpr uint64_t POINTER_ID_PLUGIN = 1000U;
 
 // A finger on the screen. The point is in pixels of a video of the given size,
 // which the server needs to place it. Never a mouse button, with the pressure

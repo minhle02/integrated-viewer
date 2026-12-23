@@ -40,8 +40,16 @@ constexpr float ICON_BUTTON_WIDTH = 30.0F;
 // The width of the buttons on the right: three buttons, a divider and one more.
 constexpr float RIGHT_BLOCK = 4.0F * ICON_BUTTON_WIDTH + 2.0F * ui::SPACING_4 +
                               2.0F * ui::SPACING_12 + 1.0F;
-// The button of the overlay is one more, with a gap before it.
+// The button of the panel, and that of the overlay, are one more each, with a
+// gap before it.
 constexpr float OVERLAY_BUTTON_BLOCK = ICON_BUTTON_WIDTH + ui::SPACING_4;
+// The box of the overlay's note.
+constexpr float NOTE_HEIGHT = 18.0F;
+constexpr float NOTE_RADIUS = 3.0F;
+constexpr float NOTE_ICON = 12.0F;
+constexpr const char* ESCAPE_KEY = "Esc";
+// Android's keycode of Esc.
+constexpr uint32_t ESCAPE_KEYCODE = 111U;
 
 // "Display 0 (1920x1200)". With no size known, just "Display 0".
 std::string label(const Display& i_display) {
@@ -160,42 +168,64 @@ void banner(const MirrorStopped& i_stopped, const ui::Look& i_look) {
   ImGui::SetCursorScreenPos(saved);
 }
 
-// The mouse as a finger, the wheel, and the keys, over the picture.
+// The mouse as a finger, the wheel, and the keys, over the picture. The overlay
+// sees each event of the mouse first, and may keep it from the device.
 void input(const MirrorState& i_state, const Rect& i_area,
+           const Rect& i_picture, Overlay* const o_overlay,
            const mvu::Dispatch<MirrorMsg>& i_dispatch) {
   const VideoSize size = MirrorUpdate::videoSize(i_state);
   const ImVec2 mouse = ImGui::GetMousePos();
   const ScreenPoint at{mouse.x, mouse.y};
+  const auto taken = [&](const OverlayInput i_kind, const float i_steps) {
+    return o_overlay != nullptr &&
+           o_overlay->pointer({i_kind, at, i_picture, i_steps});
+  };
+  const ImGuiIO& io = ImGui::GetIO();
+  if (ImGui::IsItemHovered() && !ImGui::IsItemActive() &&
+      (io.MouseDelta.x != 0.0F || io.MouseDelta.y != 0.0F)) {
+    taken(OVERLAY_INPUT_HOVER, 0.0F);
+  }
   if (MirrorUpdate::swipeOn(i_state) &&
       (ImGui::IsItemHovered() || ImGui::IsItemActive())) {
     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
   }
   if (ImGui::IsItemActivated()) {
     // A press starts a touch on the picture only, not on a bar.
-    if (const auto point = Letterbox::toVideo(at, i_area, size)) {
+    if (const auto point = Letterbox::toVideo(at, i_area, size);
+        point && !taken(OVERLAY_INPUT_PRESS, 0.0F)) {
       i_dispatch.send(Pointer{TOUCH_ACTION_DOWN, point->x, point->y});
     }
-  } else if (ImGui::IsItemActive() && (ImGui::GetIO().MouseDelta.x != 0.0F ||
-                                       ImGui::GetIO().MouseDelta.y != 0.0F)) {
-    const VideoPoint point = Letterbox::clampToVideo(at, i_area, size);
-    i_dispatch.send(Pointer{TOUCH_ACTION_MOVE, point.x, point.y});
+  } else if (ImGui::IsItemActive() &&
+             (io.MouseDelta.x != 0.0F || io.MouseDelta.y != 0.0F)) {
+    if (!taken(OVERLAY_INPUT_MOVE, 0.0F)) {
+      const VideoPoint point = Letterbox::clampToVideo(at, i_area, size);
+      i_dispatch.send(Pointer{TOUCH_ACTION_MOVE, point.x, point.y});
+    }
   }
   // Also when the window loses the focus: Dear ImGui then lets go of the item.
   if (ImGui::IsItemDeactivated() ||
       (i_state.pressed && !ImGui::IsItemActive() &&
        !ImGui::IsMouseDown(ImGuiMouseButton_Left))) {
-    const VideoPoint point = Letterbox::clampToVideo(at, i_area, size);
-    i_dispatch.send(Pointer{TOUCH_ACTION_UP, point.x, point.y});
+    if (!taken(OVERLAY_INPUT_RELEASE, 0.0F)) {
+      const VideoPoint point = Letterbox::clampToVideo(at, i_area, size);
+      i_dispatch.send(Pointer{TOUCH_ACTION_UP, point.x, point.y});
+    }
   }
-  const ImGuiIO& io = ImGui::GetIO();
   if (ImGui::IsItemHovered() &&
       (io.MouseWheel != 0.0F || io.MouseWheelH != 0.0F)) {
-    if (const auto point = Letterbox::toVideo(at, i_area, size)) {
+    // The plugins count steps as ui.mouse() does: down is positive.
+    if (const auto point = Letterbox::toVideo(at, i_area, size);
+        point && !taken(OVERLAY_INPUT_WHEEL,
+                        -std::clamp(io.MouseWheel, -16.0F, 16.0F))) {
       i_dispatch.send(Wheel{point->x, point->y,
                             std::clamp(io.MouseWheelH, -16.0F, 16.0F),
                             std::clamp(io.MouseWheel, -16.0F, 16.0F)});
     }
   }
+  // Esc ends a capture of the plugins, and then does not go to the device.
+  const bool escaped = o_overlay != nullptr &&
+                       ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                       !io.WantTextInput && o_overlay->escape();
   if (MirrorUpdate::sendsKeys(i_state) && ImGui::IsItemFocused()) {
     // The system sends typed characters only while text input is on, and the
     // backend turns it on only for a text field. So the screen asks for it as
@@ -205,7 +235,9 @@ void input(const MirrorState& i_state, const Rect& i_area,
     ime.InputPos = ImVec2(i_area.x, i_area.y);
     ime.ViewportId = ImGui::GetMainViewport()->ID;
     for (const Key& key : KeyMap::pressedKeys()) {
-      i_dispatch.send(key);
+      if (!(escaped && key.androidKeycode == ESCAPE_KEYCODE)) {
+        i_dispatch.send(key);
+      }
     }
     if (std::string text = KeyMap::typedText(); !text.empty()) {
       i_dispatch.send(TextTyped{std::move(text)});
@@ -217,6 +249,15 @@ void input(const MirrorState& i_state, const Rect& i_area,
 
 bool MirrorParts::isRunning(const MirrorState& i_state) {
   return std::holds_alternative<MirrorRunning>(i_state.phase);
+}
+
+OverlayFrame MirrorParts::overlayFrame(const MirrorState& i_state) {
+  const VideoSize display = MirrorUpdate::displaySize(i_state);
+  return {.enabled = isRunning(i_state),
+          .panelOpen = i_state.panelOpen,
+          .overlayShown = i_state.overlayShown,
+          .displayWidth = display.width,
+          .displayHeight = display.height};
 }
 
 bool MirrorParts::isStopped(const MirrorState& i_state) {
@@ -319,13 +360,17 @@ void MirrorParts::swipeButton(const MirrorState& i_state,
 }
 
 void MirrorParts::rightButtons(const MirrorState& i_state,
-                               const bool i_hasOverlay, const ui::Look& i_look,
+                               const Overlay* const i_overlay,
+                               const ui::Look& i_look,
                                const mvu::Dispatch<MirrorMsg>& i_dispatch) {
   ImGui::SameLine();
-  const float right = std::max(
-      ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - RIGHT_BLOCK -
-                                  (i_hasOverlay ? OVERLAY_BUTTON_BLOCK : 0.0F) -
-                                  ui::SPACING_8);
+  const bool panel = i_overlay != nullptr;
+  const bool layers = panel && i_overlay->hasOverlay();
+  const float extra = (panel ? OVERLAY_BUTTON_BLOCK : 0.0F) +
+                      (layers ? OVERLAY_BUTTON_BLOCK : 0.0F);
+  const float right =
+      std::max(ImGui::GetCursorPosX(),
+               ImGui::GetWindowWidth() - RIGHT_BLOCK - extra - ui::SPACING_8);
   ImGui::SetCursorPosX(right);
   const bool running = isRunning(i_state);
   navButton("back", ICON_CHEVRON_LEFT, "Back", NAV_BUTTON_BACK, running, i_look,
@@ -346,7 +391,7 @@ void MirrorParts::rightButtons(const MirrorState& i_state,
           i_look)) {
     i_dispatch.send(KeyboardToggled{});
   }
-  if (i_hasOverlay) {
+  if (panel) {
     ImGui::SameLine(0.0F, ui::SPACING_4);
     if (ui::ToggleButton::draw({.id = "panel",
                                 .label = ICON_PANEL_LEFT,
@@ -356,9 +401,61 @@ void MirrorParts::rightButtons(const MirrorState& i_state,
       i_dispatch.send(PanelToggled{});
     }
   }
+  if (layers) {
+    ImGui::SameLine(0.0F, ui::SPACING_4);
+    if (ui::ToggleButton::draw(
+            {.id = "overlay",
+             .label = ICON_LAYERS,
+             .on = i_state.overlayShown,
+             .tooltip = i_state.overlayShown ? "Hide the plugins' drawing"
+                                             : "Show the plugins' drawing"},
+            i_look)) {
+      i_dispatch.send(OverlayToggled{});
+    }
+  }
+}
+
+void MirrorParts::overlayNote(const std::string_view i_text,
+                              const ui::Look& i_look) {
+  const ui::FontRef font = i_look.fonts.header;
+  const auto widthOf = [](const ui::FontRef& i_font,
+                          const std::string_view i_s) {
+    return i_font.font
+        ->CalcTextSizeA(i_font.size, FLT_MAX, 0.0F, i_s.data(),
+                        i_s.data() + i_s.size())
+        .x;
+  };
+  const float textWidth = widthOf(font, i_text);
+  const float keyWidth = widthOf(font, ESCAPE_KEY) + 2.0F * ui::SPACING_4;
+  const float width = ui::SPACING_8 + NOTE_ICON + ui::SPACING_4 + textWidth +
+                      ui::SPACING_8 + keyWidth + ui::SPACING_4;
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  const float top = at.y + (font.size - NOTE_HEIGHT) / 2.0F;
+  ImDrawList& list = *ImGui::GetWindowDrawList();
+  list.AddRectFilled(ImVec2(at.x, top), ImVec2(at.x + width, top + NOTE_HEIGHT),
+                     packed(i_look, ui::COLOR_TOKEN_SELECTED), NOTE_RADIUS);
+  list.AddRect(ImVec2(at.x, top), ImVec2(at.x + width, top + NOTE_HEIGHT),
+               packed(i_look, ui::COLOR_TOKEN_FOCUS), NOTE_RADIUS);
+  const uint32_t text = packed(i_look, ui::COLOR_TOKEN_TEXT);
+  float x = at.x + ui::SPACING_8;
+  list.AddText(i_look.fonts.text.font, NOTE_ICON,
+               ImVec2(x, at.y + (font.size - NOTE_ICON) / 2.0F), text,
+               ICON_MOUSE_POINTER);
+  x += NOTE_ICON + ui::SPACING_4;
+  list.AddText(font.font, font.size, ImVec2(x, at.y), text, i_text.data(),
+               i_text.data() + i_text.size());
+  x += textWidth + ui::SPACING_8;
+  const float keyTop = top + 2.0F;
+  list.AddRectFilled(ImVec2(x, keyTop),
+                     ImVec2(x + keyWidth, top + NOTE_HEIGHT - 2.0F),
+                     packed(i_look, ui::COLOR_TOKEN_RAISED), NOTE_RADIUS);
+  list.AddText(font.font, font.size, ImVec2(x + ui::SPACING_4, at.y),
+               packed(i_look, ui::COLOR_TOKEN_DIM), ESCAPE_KEY);
+  ImGui::Dummy(ImVec2(width, font.size));
 }
 
 Rect MirrorParts::area(const MirrorState& i_state, Screen& o_screen,
+                       Overlay* const o_overlay,
                        const std::string_view i_idleNote, const float i_height,
                        const ui::Look& i_look,
                        const mvu::Dispatch<MirrorMsg>& i_dispatch) {
@@ -376,7 +473,16 @@ Rect MirrorParts::area(const MirrorState& i_state, Screen& o_screen,
     const Rect picture = Letterbox::fit(area, MirrorUpdate::videoSize(i_state));
     o_screen.draw(picture, isStopped(i_state));
     ImGui::InvisibleButton("screen", space);
-    input(i_state, area, i_dispatch);
+    input(i_state, area, picture, o_overlay, i_dispatch);
+    if (o_overlay != nullptr) {
+      const ImVec2 mouse = ImGui::GetMousePos();
+      const ScreenPoint at{mouse.x, mouse.y};
+      const bool over = ImGui::IsItemHovered() && at.x >= picture.x &&
+                        at.y >= picture.y && at.x < picture.x + picture.width &&
+                        at.y < picture.y + picture.height;
+      o_overlay->paint(picture, over ? std::optional(at) : std::nullopt,
+                       i_look);
+    }
     if (i_state.keyboardOn && isRunning(i_state) && ImGui::IsItemFocused()) {
       ImGui::GetWindowDrawList()->AddRect(
           ImVec2(picture.x - FOCUS_OFFSET, picture.y - FOCUS_OFFSET),

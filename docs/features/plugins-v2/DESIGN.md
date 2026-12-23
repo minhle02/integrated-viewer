@@ -59,7 +59,7 @@ One **overlay** over the picture holds the shapes that the plugins keep, apart f
 | Where is the overlay on the web? | A third canvas, over the video canvas, with the same holes | ImGui draws under the video canvas. A hole as large as the picture would hide the video |
 | Which unit for positions? | Display pixels, with the rotation. Widths and text in UI units | Display pixels are the unit of `input tap`, `uiautomator` and the results of computer vision. Text in UI units stays readable |
 | Where does the display size come from? | The display list (`real <w> x <h>`). Width and height swap when the picture's orientation differs. With no size, the video size | The video can be smaller than the display (`max_size`) |
-| Which pointer ids do plugin fingers use? | `10 × slot + finger`, where the slot is the plugin's place in the host | Each plugin has its own fingers. The mouse keeps −2 |
+| Which pointer ids do plugin fingers use? | `10 × slot + finger`, where the slot is the plugin's place in the host. On the device, 1000 more (`POINTER_ID_PLUGIN`) | Each plugin has its own fingers. The mouse keeps −2, and the swipe of three fingers 100 to 102 |
 | How many layers? | One overlay for all plugins, with no layer objects. The app keeps the shapes of each plugin apart | `clear` takes out only the caller's shapes, and a reload or an error only that plugin's shapes. Layers can come later. To take them away later is not possible |
 | Who gets the input on the picture? | The device, or one capture. Any plugin can watch the input that goes to the device | Rules for each layer, such as claims and their order, give results that the user cannot see or guess. With one owner, the status line can say who has the mouse |
 | How does a selection take the mouse? | It is a capture that the app draws and ends | One rule for all input. The device never sees half a gesture |
@@ -564,7 +564,7 @@ stateDiagram-v2
 ```
 
 - The scheduler keeps each task's thread in the registry until the task ends. The `Task` handle keeps the results until Lua collects the handle.
-- `ownTime` counts the Lua time of a task since its last wait of its own. A yield by the budget does not set it to 0. Past 5 s, the hook raises the error `the task ran 5 s with no wait`.
+- `ownTime` counts the Lua time of a task since its last wait of its own. A yield by the budget does not set it to 0. Past 5 s, the hook raises the error `the task ran 5000 ms with no wait`.
 
 ### 3.7 The hook
 
@@ -575,7 +575,7 @@ The count hook runs every 1000 instructions, as in API 1. It does this:
 | A task | `ownTime` past 5 s: an error. The clock past the end of the frame budget, and `lua_isyieldable`: it marks a budget yield and calls `lua_yield(L, 0)`. When the task cannot yield (inside a C function such as `table.sort`), it goes on and checks again later |
 | Another call | The limit of 1 000 000 instructions, as in API 1 |
 
-`PluginHost::tick` sets the end of the budget to the start of the tick plus 4 ms, less the time that tasks used in this frame before the tick (handlers that ran at a press). A plugin that gets no time in a frame gets the first turn in the next one.
+`PluginHost::tick` sets the end of the budget to the start of the tick plus 4 ms. A handler that starts at a press runs before the tick, with a budget of 4 ms of its own. The first turn goes to the next plugin in each tick, so a plugin that gets no time in a frame gets time in a later one.
 
 ### 3.8 Fingers and keys that are down
 
@@ -686,10 +686,10 @@ class OverlayPainter {
                      const ui::Look& i_look) = 0;
 };
 
+// What the app tells the plugins in each frame.
 struct TickInput {
-  PluginDevice& device;
+  bool ready = false;  // a mirror runs
   ScreenInfo display;
-  std::chrono::steady_clock::time_point now;
 };
 
 class PluginHost {
@@ -699,7 +699,9 @@ class PluginHost {
              AssetSource& o_assets);
   // Each frame: the answers of dev.exec, then the tasks of each plugin,
   // within the frame budget.
-  void tick(const TickInput& i_input);
+  void tick(PluginDevice& o_device, const TickInput& i_input);
+  // The tasks of the old plugins end, and what they hold down goes up.
+  void reload(PluginDevice& o_device);
   // The time to the nearest sleep. Zero when a task is ready.
   std::optional<std::chrono::milliseconds> nextWake() const;
   const OverlayScene& scene() const;

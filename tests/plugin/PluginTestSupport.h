@@ -66,10 +66,10 @@ class RecordingDevice final : public PluginDevice {
         "key {} {}", i_action == KEY_ACTION_DOWN ? "down" : "up", i_code));
   }
   void touch(const TouchAction i_action, const float i_x, const float i_y,
-             const uint32_t i_finger) override {
+             const uint64_t i_pointer) override {
     const char* const names[] = {"down", "move", "up"};
     calls.push_back(std::format("touch {} {:.2f} {:.2f} {}", names[i_action],
-                                i_x, i_y, i_finger));
+                                i_x, i_y, i_pointer));
   }
   void text(std::string i_utf8) override {
     calls.push_back(std::format("text {}", i_utf8));
@@ -78,8 +78,10 @@ class RecordingDevice final : public PluginDevice {
     calls.push_back(std::format("shell {}", i_command));
   }
   // The tickets count from 1. A test puts the answers in `answers`.
-  uint64_t exec(std::string i_command) override {
+  uint64_t exec(std::string i_command,
+                const std::chrono::milliseconds i_time) override {
     calls.push_back(std::format("exec {}", i_command));
+    execTimes.push_back(i_time);
     return ++lastTicket;
   }
   std::vector<ExecDone> takeExecDone() override {
@@ -88,6 +90,7 @@ class RecordingDevice final : public PluginDevice {
 
   uint64_t lastTicket = 0U;
   std::vector<ExecDone> answers;
+  std::vector<std::chrono::milliseconds> execTimes;
 };
 
 }  // namespace iv::plugin

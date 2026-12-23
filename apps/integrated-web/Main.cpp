@@ -301,7 +301,10 @@ class WebApp {
         m_screen(m_video.get(), VIEWER_WINDOW),
         // The plugins of the app, then those that the page fetched before main.
         m_overlay({"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher(),
-                  m_execInbox),
+                  m_execInbox,
+                  [this](const uint32_t i_milliseconds) {
+                    m_window->redrawWithin(i_milliseconds);
+                  }),
         m_scrcpyView(m_screen, &m_overlay),
         // The terminal.
         m_feed(FEED_LIMIT),

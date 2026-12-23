@@ -258,7 +258,10 @@ int32_t run(const Options& i_options) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
   scrcpy::PanelOverlay overlay(std::move(pluginFolders),
-                               scrcpyRuntime.dispatcher(), execInbox);
+                               scrcpyRuntime.dispatcher(), execInbox,
+                               [&screen](const uint32_t i_milliseconds) {
+                                 screen.redrawWithin(i_milliseconds);
+                               });
   scrcpy::ScrcpyWidgetView scrcpyView(picture, &overlay);
 
   // The terminal, as apps/terminal-desktop has it.

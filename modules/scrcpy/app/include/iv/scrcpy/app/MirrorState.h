@@ -55,6 +55,8 @@ struct MirrorState {
   uint32_t videoHeight = 0U;
   bool keyboardOn = true;
   bool panelOpen = false;  // the window of the plugins
+  // The drawing of the plugins over the picture. It shows at each start.
+  bool overlayShown = true;
   // The last point of a touch that is down: the device never keeps a finger
   // down, so a touch that ends in another way than a release is ended from it.
   std::optional<VideoPoint> pressed;

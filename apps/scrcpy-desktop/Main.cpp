@@ -251,7 +251,9 @@ int32_t run(const Options& i_options) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
   PanelOverlay overlay(std::move(pluginFolders), runtime.dispatcher(),
-                      execInbox);
+                       execInbox, [&screen](const uint32_t i_milliseconds) {
+                         screen.redrawWithin(i_milliseconds);
+                       });
   MirrorView view(picture, &overlay);
   ui::Look look;
   look.fonts = *fonts;
