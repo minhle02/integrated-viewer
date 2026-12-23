@@ -4,6 +4,8 @@
 #include <format>
 #include <utility>
 
+#include "iv/plugin/host/PanelSettings.h"
+
 namespace iv::scrcpy {
 namespace {
 
@@ -32,12 +34,18 @@ plugin::PointerKind kindOf(const OverlayInput i_input) {
 PanelOverlay::PanelOverlay(std::vector<std::filesystem::path> i_folders,
                            mvu::Dispatch<MirrorMsg> i_dispatch,
                            ExecInbox& o_inbox,
+                           kvstorage::Store* const o_settings,
                            std::function<void(uint32_t)> i_redrawWithin,
                            std::unique_ptr<plugin::OverlayPainter> i_painter,
                            std::unique_ptr<plugin::AssetSource> i_assets)
     : m_host(std::move(i_folders), {}, std::move(i_assets)),
       m_device(std::move(i_dispatch), o_inbox),
-      m_panel(m_host, m_device),
+      m_panel(m_host, m_device, plugin::PanelSettings::read(o_settings),
+              [o_settings](const plugin::PanelChoice& i_choice) {
+                if (o_settings != nullptr) {
+                  plugin::PanelSettings::write(*o_settings, i_choice);
+                }
+              }),
       m_redrawWithin(std::move(i_redrawWithin)),
       m_painter(i_painter ? std::move(i_painter)
                           : std::make_unique<plugin::ImGuiOverlayPainter>()) {}

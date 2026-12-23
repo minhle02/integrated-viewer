@@ -1,5 +1,7 @@
 #include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -20,7 +22,9 @@
 #include "iv/base/Log.h"
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/BrowserVideo.h"
 #include "iv/platform/MappedFile.h"
@@ -37,6 +41,10 @@
 
 namespace iv::scrcpy {
 namespace {
+
+// A changed setting is written 0.5 s after the last change; the frame after
+// that writes it.
+constexpr uint32_t SETTINGS_WAIT_MS = 600U;
 
 // fputs is used because it cannot throw. The page shows what is printed.
 void report(const char* const i_message) {
@@ -83,6 +91,13 @@ std::vector<std::byte> readServer() {
 
 using Runtime = mvu::Runtime<MirrorUpdate>;
 
+// The page is the app, which is never destroyed, so the pointer is always good.
+// `int` is the type of the event number in the callbacks' signatures.
+bool onVisibility(int i_eventType,
+                  const EmscriptenVisibilityChangeEvent* i_event, void* o_app);
+const char* onBeforeUnload(int i_eventType, const void* i_reserved,
+                           void* o_app);
+
 // The page is the app, which is never destroyed. The members are in the order
 // that they are made, and go in the reverse of it.
 class WebApp {
@@ -118,7 +133,13 @@ class WebApp {
       m_screen.afterFrame();
     };
     m_window->frame(draw);  // never false: a page is not closed from within
+    m_store.tick(std::chrono::steady_clock::now());
+    if (m_store.hasPending()) {
+      m_window->redrawWithin(SETTINGS_WAIT_MS);
+    }
   }
+
+  void flushSettings() { m_store.flush(); }
 
  private:
   WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
@@ -138,9 +159,12 @@ class WebApp {
         m_source(m_mirror, *m_devices, m_window->waker()),
         m_runtime(MirrorState{}, m_effects, {m_source}, m_window->waker()),
         m_screen(m_video.get()),
+        m_backend("iv:default:"),
+        m_store(kvstorage::Store::open(m_backend)),
         // The plugins of the app, then those that the page fetched before main.
         m_overlay(
             {"/plugins", "/user-plugins"}, m_runtime.dispatcher(), m_execInbox,
+            &m_store,
             [this](const uint32_t i_milliseconds) {
               m_window->redrawWithin(i_milliseconds);
             },
@@ -153,6 +177,10 @@ class WebApp {
     if (m_video == nullptr) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
     }
+    // The settings are written when the page is hidden or closed: there may be
+    // no later frame.
+    emscripten_set_visibilitychange_callback(this, false, onVisibility);
+    emscripten_set_beforeunload_callback(this, onBeforeUnload);
   }
 
   std::unique_ptr<ports::DeviceService> makeDevices() {
@@ -175,10 +203,27 @@ class WebApp {
   MirrorSource m_source;
   Runtime m_runtime;
   WebScreen m_screen;
+  platform::BrowserKvBackend m_backend;  // the page's localStorage
+  kvstorage::Store m_store;              // the mode of the plugins' panel
   PanelOverlay m_overlay;
   MirrorView m_view;
   ui::Look m_look;
 };
+
+bool onVisibility(const int /*eventType*/,
+                  const EmscriptenVisibilityChangeEvent* const i_event,
+                  void* const o_app) {
+  if (i_event->hidden) {
+    static_cast<WebApp*>(o_app)->flushSettings();
+  }
+  return false;
+}
+
+const char* onBeforeUnload(const int /*eventType*/,
+                           const void* const /*reserved*/, void* const o_app) {
+  static_cast<WebApp*>(o_app)->flushSettings();
+  return nullptr;  // no question to the user
+}
 
 void tick(void* const o_app) {
   // Nothing may escape into the browser's loop.

@@ -304,7 +304,7 @@ class WebApp {
         // The plugins of the app, then those that the page fetched before main.
         m_overlay(
             {"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher(),
-            m_execInbox,
+            m_execInbox, &m_store,
             [this](const uint32_t i_milliseconds) {
               m_window->redrawWithin(i_milliseconds);
             },

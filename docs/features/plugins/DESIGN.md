@@ -40,6 +40,8 @@ An **extension panel view** draws the trees in a floating window over the pictur
 | When is a part released by the app? | Mouse button up, mirror stopped or a new ticket, window focus lost, a reload, a plugin error | The same rules as a touch on the picture. |
 | Where is the panel? | A floating window over the picture: it moves by its title bar and resizes by its sides and bottom corners. A toolbar button shows it | As in the reference web app. The picture keeps the whole area. |
 | Are the ready components in C++ or in Lua? | C++ | They need no Lua for each frame. Their geometry, hold and release are tested once, and a release still runs after the plugin's Lua fails. They use the UI kit's tokens and follow the theme. A plugin that needs another look draws it with `Custom`. |
+| How does a wide panel show the cards? | Two modes, Grid and Single, chosen in the title bar. Grid puts the cards in columns, at least 282 wide each. Single shows one card, at most 420 wide, in the middle | A card as wide as the panel makes buttons that are too wide to read. See section 3.5a |
+| Where does the app keep the mode and the chosen plugin? | The `kvstorage` section `plugins.panel` | They are a choice of the user, as the quick commands of the terminal are. The place and the size of the panel are still not kept |
 | How does the panel show on the web, where the video canvas is over ImGui? | The video canvas gets holes: a CSS `clip-path` cuts out each ImGui window over the picture | The panel, a pop-up or a tooltip shows through, and the video still shows around it. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md). |
 
 ## 2. High-level design
@@ -182,7 +184,7 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_plugin_core` | The component tree, its layout and the geometry of each part. `Action`. `PluginDevice`. `Manifest` and its parser. The tables of key names and icon names | `iv_base`, `iv_tomlplusplus` |
 | `iv_plugin_lua` | `LuaPlugin`: the state, the sandbox, the limits, the bindings that build the tree, the calls of functions | `iv_plugin_core`, `iv_lua` |
 | `iv_plugin_ui` | `ExtensionPanel`: draws the cards, takes input, runs actions, draws `Custom` areas | `iv_plugin_core`, `iv_plugin_lua`, `iv_ui_kit`, Dear ImGui |
-| `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them | `iv_plugin_core`, `iv_plugin_lua` (it reads folders with `std::filesystem`, so it has no `iv_ports`) |
+| `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them. `PanelSettings`: reads and writes the section `plugins.panel` | `iv_plugin_core`, `iv_plugin_lua`, `iv_kvstorage` (it reads folders with `std::filesystem`, so it has no `iv_ports`) |
 | `iv_scrcpy_app` | Adds `MirrorPluginDevice`, the plugin messages, `RunShell`, `RunExec`, `ExecInbox` | adds `iv_plugin_core` |
 | `iv_scrcpy_ui` | `MirrorView` takes an `Overlay`, and has the toolbar button | adds nothing: `Overlay` is its own interface |
 | `iv_scrcpy_mirror` | Adds the shell queue | none new |
@@ -395,12 +397,112 @@ The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `
 |---|---|
 | Size at first | 300 wide. As high as the area, less 16, or the height of the cards if less |
 | Place at first | 8 from the top left of the area. Each start places it there again: the app does not keep it |
-| Move | Drag of the title bar, which shows a grip icon (`grip-vertical`), the title "Plugins" and Reload |
+| Move | Drag of the title bar, which shows a grip icon (`grip-vertical`), the title "Plugins", the Grid and Single buttons, and Reload. The buttons do not move the window |
 | Resize | Drag of the left side, the right side, the bottom side, or one of the two bottom corners. The side under the mouse stays under it. At least 240 × 160 |
 | Stay inside | After each move, resize, or change of the area, the window is moved back inside the area, and made smaller if necessary |
 | Too short for the cards | The cards scroll |
 | Input | Dear ImGui gives the mouse to the top window, so a press on the panel is not a touch on the picture |
 | Flags | No collapse, no saved settings. It does not take the keyboard focus from the picture when the user presses a part |
+
+### 3.5a Grid and Single
+
+The panel lays out the cards in one of two modes. The mockup is [docs/ui-mockup/plugins-layout](../../ui-mockup/plugins-layout/index.html).
+
+```cpp
+namespace iv::plugin {
+
+// iv_plugin_core: how the panel lays out the cards.
+enum PanelMode : uint8_t {
+  PANEL_MODE_GRID = 0,
+  PANEL_MODE_SINGLE,
+  PANEL_MODE_MAX,
+};
+
+struct PanelChoice {
+  PanelMode mode = PANEL_MODE_GRID;
+  std::string chosen;  // the id of the plugin that Single shows; empty: none
+};
+
+// iv_plugin_core: the columns of Grid. No Dear ImGui.
+struct ColumnRule {
+  float least = 0.0F;  // the narrowest a column may be
+  float gap = 0.0F;
+};
+struct Columns {
+  uint32_t count = 1U;
+  float width = 0.0F;  // of each one
+  float gap = 0.0F;
+};
+class CardFlow {
+ public:
+  // As many columns as fit in i_width, each at least i_rule.least wide, with
+  // the gap between them. At least one. They share the width.
+  static Columns columnsFor(float i_width, const ColumnRule& i_rule);
+  // Puts each card, in order, at the top of the shortest column. When two
+  // columns are equally short, the left one.
+  static Flowed flow(std::span<const float> i_heights, const Columns& i_columns);
+};
+
+// iv_plugin_host: the section plugins.panel. The only part of the app that
+// knows its keys.
+class PanelSettings {
+ public:
+  static constexpr int64_t VERSION = 1;
+  static constexpr std::string_view SECTION = "plugins.panel";
+  static PanelChoice read(const kvstorage::Store* i_store);  // none: Grid
+  static void write(kvstorage::Store& o_store, const PanelChoice& i_choice);
+};
+
+// iv_plugin_ui
+class ExtensionPanel {
+ public:
+  // i_onChoice is called when the user changes the mode or the plugin.
+  ExtensionPanel(PluginHost& o_host, PluginDevice& o_device,
+                 PanelChoice i_choice = {},
+                 std::function<void(const PanelChoice&)> i_onChoice = {});
+  // Where the card of the plugin is, as drawn last. None: not shown.
+  std::optional<Rect> cardRect(std::string_view i_id) const;
+  // ... as before
+};
+
+}  // namespace iv::plugin
+```
+
+**Title bar.** It has the grip, "Plugins", then two buttons side by side, then Reload. The buttons have icons only: `layout-grid` (tooltip "Grid") and `square` (tooltip "Single"). Each is 26 wide and 22 high. The button of the mode that shows is SELECTED. The panel draws them as it draws Reload, so the title bar fits in a window 240 wide.
+
+**Grid.**
+
+| Rule | Value |
+|---|---|
+| Body | The panel width, less 8 at each side |
+| Columns | `max(1, ⌊(body + 8) / (282 + 8)⌋)`. 282 is the 268 that plugins are written for, plus the border and the padding of a card |
+| Column width | `(body − 8 × (columns − 1)) / columns`. One column is as wide as the body, as before |
+| Place of a card | In the order of the plugins, each card goes to the top of the shortest column. When two columns are equally short, the left one |
+| Height of the cards | The height of the longest column. The scroll bar scrolls all columns together |
+
+**Single.**
+
+| Rule | Value |
+|---|---|
+| Drop-down | `ui::Dropdown`, under the title bar, 8 from each side, as wide as the body. Each option is the plugin's name, with its id as a chip. A plugin that failed has the note "failed". When the chosen plugin failed, the button has its `wrong` look. With no plugins, the list says "No plugins" |
+| Card | Only the card of the chosen plugin, `min(body, 420)` wide, in the middle of the body. It scrolls under the drop-down, which stays |
+| Chosen plugin | The id in `PanelChoice::chosen`. If no plugin has it (the first start, or the plugin went after Reload), the first plugin. That one is not written to the store until the user chooses |
+
+**A change of mode or of plugin.** The panel lets go of the part that is held, as Reload does, and scrolls to the top. It then calls `i_onChoice`. A plugin that is not shown still runs its tasks. A `Custom` area that is not shown is not drawn.
+
+**The section `plugins.panel`.** `PanelOverlay` takes an optional `kvstorage::Store*`. It reads the choice into the panel, and writes each change. Without a store (a screenshot run), the choice is not kept.
+
+```toml
+version = 1
+mode = "single"     # "grid" or "single"; other text or none: "grid"
+chosen = "aaos"     # the id of the plugin that Single shows; none: the first plugin
+```
+
+| App | Store |
+|---|---|
+| `integrated-desktop`, `integrated-web` | The store that they already have |
+| `scrcpy-desktop` | A new store in the settings folder, ticked after each frame and written at the end |
+| `scrcpy-web` | A new store in the page's localStorage, ticked after each frame and written when the page is hidden or closed |
 
 ### 3.6 Changes in the scrcpy feature
 
@@ -516,6 +618,9 @@ This section lists how each part is tested.
 | `LuaPlugin` | Tests with scripts in strings: each component and each form of action (`onPressed`, `onReleased`), `dev.exec` with each status, the limit of 16 waiting commands, a wrong argument with its line, an unknown icon or key, `require` in the folder and out of it, each removed function, the memory limit, the instruction limit, an error in a function action |
 | `ExtensionPanel` | Drawn in a hidden window, as `MirrorView` is: a click on each part, a press and a release (`onPressed` and `onReleased` of a button and of the knob), the answer of `dev.exec` that reaches its callback, one that is dropped after a reload, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |
 | `PluginHost` | Tests with folders in a temporary folder: two folders, a replaced id, a broken plugin next to a good one, reload |
+| `CardFlow` | Unit tests: the number of columns at each edge, the width of a column, the shortest column, the left column of two equal ones, no cards |
+| `PanelSettings` | Tests with the memory backend: no store, an empty section, each mode, bad text, what is written reads back the same |
+| Grid and Single | `ExtensionPanel` tests: the columns of a wide panel and a press in one, a click on each mode button and on the shown one, the one card and its width in a wide and a narrow window, a choice in the drop-down, `i_onChoice`, a chosen id that is not there, a reload, no plugins. A held part cannot meet a change in a test: the mouse that holds it cannot click a button |
 | `MirrorUpdate` | Tests of the plugin messages: with and without a mirror, a touch in fractions to pixels, `RunShell` and `RunExec` with the serial, the answer of a command with no mirror |
 | `MirrorService` | The fake `DeviceLink` records the shell commands: their order, and a stop while one runs. `exec`: the output and the ticket, a timeout, the time that starts when the command starts, a long output that is cut |
 | The AAOS plugin | Loaded in a test: no error, and the tree has the expected parts |

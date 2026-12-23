@@ -31,6 +31,10 @@ This section lists what the user can do.
 - The panel has one card for each plugin. The card of the AAOS plugin has:
   - **CCP KNOB**: a rotary control with a center button, a ring that turns, and 8 nudge buttons. Under it: Apps, Search and Back.
   - **SWHL**: the steering wheel keys: Call, OK, Seek, Track, Vol+, Vol−, Voice and Mute.
+- Two buttons in the title bar set how the panel shows the cards:
+  - **Grid**: the cards are in columns. A wider panel has more columns, so a card does not stretch.
+  - **Single**: a drop-down under the title bar lists the plugins. The panel shows only the card of the plugin that the user chooses, and that card is never wider than 420.
+  The app keeps the mode and the chosen plugin. At the first start the mode is Grid.
 - A button that sends a key presses the key on the device, and its release releases it. So a held button stays held on the device. Apps, Search and Back work so. The steering wheel keys go through the car service, which presses and releases at once (section 7).
 - The ring turns one step for each click on its left (counter-clockwise) or right (clockwise) half. The mouse wheel over the knob also turns it, one step for each notch.
 - The controls work while a mirror runs. At other times they are grey.

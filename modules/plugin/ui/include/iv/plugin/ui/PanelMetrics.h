@@ -17,5 +17,14 @@ constexpr float PANEL_CARD_PADDING = 6.0F;
 constexpr float PANEL_CARD_TITLE_HEIGHT = 20.0F;
 // The line that tells why the cards are grey.
 constexpr float PANEL_HINT_HEIGHT = 18.0F;
+// Grid: the narrowest column. The 268 that plugins are written for, and the
+// card's border and padding.
+constexpr float PANEL_COLUMN_MIN_WIDTH = 282.0F;
+// Single: the widest card, and the drop-down under the title bar, which has
+// PANEL_BODY_PADDING above it.
+constexpr float PANEL_SINGLE_MAX_WIDTH = 420.0F;
+constexpr float PANEL_PICK_HEIGHT = 24.0F;
+// Each of the Grid and Single buttons of the title bar.
+constexpr float PANEL_MODE_BUTTON_WIDTH = 26.0F;
 
 }  // namespace iv::plugin

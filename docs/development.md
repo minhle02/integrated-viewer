@@ -632,7 +632,7 @@ The automatic tests cover the Lua sandbox, the layout, the panel in a hidden win
 | # | Do | Expect | OK |
 |---|---|---|---|
 | 1 | Start the app before a mirror runs | The toolbar has a **Plugins** button (panel-left) after the keyboard button. The panel is closed | |
-| 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins** and **Reload**. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys), and the card **Pointer** | |
+| 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins**, the **Grid** and **Single** buttons, and **Reload**. **Grid** is selected at the first start. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys), and the card **Pointer** | |
 | 3 | Press **Plugins** again | The window closes, and the picture is not changed. Open it again | |
 | 4 | Drag the title bar over the picture, then past each edge of the area | The window follows the mouse, and stays inside the area. No touch goes to the device | |
 | 5 | Drag the bottom right corner to make it small, then large | It is not smaller than 240 x 160, and not larger than the area. The cards scroll when they do not fit | |
@@ -652,6 +652,11 @@ The automatic tests cover the Lua sandbox, the layout, the panel in a hidden win
 | 19 | Put a plugin with `while true do end` in `panel.lua` | The card shows an error about the instruction limit. The app stays alive | |
 | 20 | Make `plugins/aaos` in the settings folder (macOS: `~/Library/Application Support/IntegratedViewer/IntegratedViewer/plugins/aaos`), with the id `aaos` and another name | After **Reload**, the card has the other name: a plugin of the settings folder replaces the one beside the program | |
 | 21 | Stop the mirror with the panel open | The cards turn grey and take no input | |
+| 22 | In Grid, drag the right side of the panel until it is about 600 wide, then 900 | At 600 there are two columns, at 900 three (when there are at least three cards). No card is wider than about 570. The buttons keep their shape | |
+| 23 | Press **Single** | A drop-down shows under the title bar, with the first plugin. Only its card shows, at most 420 wide, in the middle | |
+| 24 | Open the drop-down and choose **Pointer** | Only the Pointer card shows. The list shows the id of each plugin as a chip | |
+| 25 | Close the app and start it again, then open the panel | Single is still selected, with **Pointer**. `plugins.panel.toml` in the settings folder has `mode = 'single'` and `chosen = 'pointer'` | |
+| 26 | In Single, choose the plugin `broken` of row 17 | The drop-down has a red border and text, and the card shows the error | |
 
 ### Plugins on the web
 
@@ -669,6 +674,8 @@ These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scr
 | 8 | Open the page with `window.ivPlugins` set to the folder of a plugin, with one card | The panel has the card of the aaos plugin and the card of that plugin | |
 | 9 | Set `window.ivPlugins` to a URL that gives 404 | The page loads. The console says that the folder was skipped. The AAOS card shows | |
 | 10 | Press **Reload** in the title bar | The cards load again from the page's data. A plugin that was changed on the server is not fetched again until the page is loaded again | |
+| 11 | Press **Single**, open the drop-down over the picture, and choose **Pointer** | The list shows over the picture, not under it. Only the Pointer card shows | |
+| 12 | Load the page again | Single is still selected, with **Pointer**. In the console, `localStorage.getItem('iv:default:plugins.panel')` has `mode = 'single'` | |
 
 ### Plugin API 2
 

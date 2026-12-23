@@ -403,6 +403,7 @@ if(IV_BUILD_UI)
 
   iv_add_test(iv_plugin_core_tests
     SOURCES
+      plugin/core/CardFlowTest.cpp
       plugin/core/LayoutTest.cpp
       plugin/core/ManifestTest.cpp
       plugin/core/OverlaySceneTest.cpp
@@ -421,10 +422,11 @@ if(IV_BUILD_UI)
 
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/FolderAssetSourceTest.cpp
-      plugin/host/PluginHostTest.cpp
-    DEPS iv_plugin_host iv_plugin_lua iv_plugin_core)
+      plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
+    DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage)
+  # The fake backend of the store's tests, beside the plugins' support.
   target_include_directories(iv_plugin_host_tests PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugin" "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
   target_compile_definitions(iv_plugin_host_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 

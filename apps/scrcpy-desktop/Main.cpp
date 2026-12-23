@@ -27,9 +27,11 @@
 #include "iv/base/PathText.h"
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/CommandLine.h"
+#include "iv/platform/DiskKvBackend.h"
 #include "iv/platform/ExecutablePath.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/OpenH264Sink.h"
@@ -55,6 +57,9 @@ using Runtime = mvu::Runtime<MirrorUpdate>;
 constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 // How long a picture waits for the first picture of the mirror.
 constexpr std::chrono::seconds PICTURE_PATIENCE{10};
+// A changed setting is written 0.5 s after the last change; the frame after
+// that writes it.
+constexpr uint32_t SETTINGS_WAIT_MS = 510U;
 
 struct Options {
   std::optional<std::filesystem::path> adb;
@@ -250,8 +255,22 @@ int32_t run(const Options& i_options) {
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
+  // The settings of the user: the mode of the plugins' panel. A picture
+  // neither reads nor changes them.
+  std::optional<platform::DiskKvBackend> backend;
+  std::optional<kvstorage::Store> store;
+  if (!i_options.screenshot) {
+    if (const auto folder = apps::SettingsFolder::of("default")) {
+      backend.emplace(*folder);
+      store.emplace(kvstorage::Store::open(*backend));
+    } else {
+      IV_LOG_WARNING("the settings are not kept: {}", folder.error().message);
+    }
+  }
+  kvstorage::Store* const settingsStore = store ? &*store : nullptr;
   PanelOverlay overlay(std::move(pluginFolders), runtime.dispatcher(),
-                       execInbox, [&screen](const uint32_t i_milliseconds) {
+                       execInbox, settingsStore,
+                       [&screen](const uint32_t i_milliseconds) {
                          screen.redrawWithin(i_milliseconds);
                        });
   MirrorView view(picture, &overlay);
@@ -270,6 +289,15 @@ int32_t run(const Options& i_options) {
                       i_options.screenshotWait, draw);
   }
   while (screen.frame(draw)) {
+    if (settingsStore != nullptr) {
+      settingsStore->tick(std::chrono::steady_clock::now());
+      if (settingsStore->hasPending()) {
+        screen.redrawWithin(SETTINGS_WAIT_MS);
+      }
+    }
+  }
+  if (settingsStore != nullptr) {
+    settingsStore->flush();
   }
   return EXIT_SUCCESS;
 }

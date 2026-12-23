@@ -10,12 +10,15 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "PluginTestSupport.h"
 #include "iv/platform/MappedFile.h"
+#include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/Layout.h"
 #include "iv/plugin/core/SliderGeometry.h"
 #include "iv/plugin/ui/ExtensionPanel.h"
@@ -78,7 +81,8 @@ const char* const KEYS_AND_KNOB = R"(
 
 class Harness {
  public:
-  explicit Harness(const Scripts& i_scripts, const uint32_t i_api = 1U) {
+  explicit Harness(const Scripts& i_scripts, const uint32_t i_api = 1U,
+                   PanelChoice i_choice = {}) {
     for (const auto& [id, script] : i_scripts) {
       m_folder.write(id + "/plugin.toml",
                      "id = \"" + id + "\"\nname = \"Plugin " + id +
@@ -87,7 +91,9 @@ class Harness {
     }
     m_host = std::make_unique<PluginHost>(
         std::vector<std::filesystem::path>{m_folder.path()});
-    m_panel = std::make_unique<ExtensionPanel>(*m_host, device);
+    m_panel = std::make_unique<ExtensionPanel>(
+        *m_host, device, std::move(i_choice),
+        [this](const PanelChoice& i_choice) { choices.push_back(i_choice); });
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -175,6 +181,57 @@ class Harness {
     click(at.x, at.y);
   }
 
+  // The middle of the button of a mode in the title bar: left of Reload, whose
+  // width comes from its text, as the panel has it.
+  Point modeButton(const PanelMode i_mode) const {
+    const Rect window = m_panel->windowRect();
+    const std::string label =
+        IconNames::glyphOf("rotate-cw").value_or("") + " Reload";
+    const float labelWidth = m_look.fonts.text.font
+                                 ->CalcTextSizeA(m_look.fonts.header.size,
+                                                 FLT_MAX, 0.0F, label.c_str())
+                                 .x;
+    const float reloadX =
+        window.x + window.width - PANEL_BODY_PADDING - labelWidth - 16.0F;
+    const float left = reloadX - 6.0F - 2.0F * PANEL_MODE_BUTTON_WIDTH;
+    const float index = i_mode == PANEL_MODE_GRID ? 0.0F : 1.0F;
+    return {left + (index + 0.5F) * PANEL_MODE_BUTTON_WIDTH,
+            window.y + PANEL_TITLE_HEIGHT / 2.0F};
+  }
+
+  // The card of the plugin as it was drawn last, which must be there.
+  Rect card(const std::string_view i_id) const {
+    const std::optional<Rect> rect = m_panel->cardRect(i_id);
+    REQUIRE(rect.has_value());
+    return rect.value_or(Rect{});
+  }
+
+  void clickMode(const PanelMode i_mode) {
+    const Point at = modeButton(i_mode);
+    click(at.x, at.y);
+  }
+
+  // Makes the window i_width wide, by its right side.
+  void widen(const float i_width) {
+    const Rect window = m_panel->windowRect();
+    const float middle = window.y + window.height / 2.0F;
+    down(window.x + window.width - 3.0F, middle);
+    move(window.x + i_width - 3.0F, middle);
+    up();
+  }
+
+  // Single: opens the drop-down and clicks the option that has the index.
+  void pick(const size_t i_index) {
+    const Rect window = m_panel->windowRect();
+    const float top = window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING;
+    click(window.x + PANEL_BODY_PADDING + 40.0F,
+          top + PANEL_PICK_HEIGHT / 2.0F);
+    // The list is 2 under the button, with 4 above its first row of 24.
+    click(window.x + PANEL_BODY_PADDING + 40.0F,
+          top + PANEL_PICK_HEIGHT + 2.0F + 4.0F +
+              (static_cast<float>(i_index) + 0.5F) * PANEL_PICK_HEIGHT);
+  }
+
   LuaPlugin& plugin(const size_t i_index) {
     return *m_host->plugins()[i_index];
   }
@@ -184,6 +241,8 @@ class Harness {
 
   RecordingDevice device;
   bool enabled = true;
+  // Each choice that the panel told.
+  std::vector<PanelChoice> choices;
   // What the picture under the panel got.
   uint32_t pictureActivated = 0U;
   bool pictureFocused = false;
@@ -968,6 +1027,147 @@ TEST_CASE("ExtensionPanel: a script sets the value from a command's answer") {
   harness.frames(2U);
   CHECK(sliderOf(harness).value == 42.0);
   CHECK_FALSE(harness.plugin(0U).error().has_value());
+}
+
+}  // namespace iv::plugin
+
+namespace iv::plugin {
+namespace {
+
+const char* const ONE_BUTTON = R"(
+  panel.add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
+)";
+
+const char* const TALL = R"(
+  panel.add(ui.RotaryControl{ size = 160 })
+  panel.add(ui.RotaryControl{ size = 160 })
+)";
+
+}  // namespace
+
+TEST_CASE("ExtensionPanel: Grid puts the cards of a wide window in columns") {
+  Harness harness(
+      {{"a", TALL}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}, {"d", ONE_BUTTON}});
+  // 300 wide: one column, as wide as the body.
+  Rect a = harness.card("a");
+  CHECK(a.width == Approx(PANEL_WIDTH - 2.0F * PANEL_BODY_PADDING));
+  CHECK(harness.card("b").y > a.y + a.height);
+
+  harness.widen(900.0F);
+  const Rect window = harness.panel().windowRect();
+  REQUIRE(window.width == Approx(900.0F).margin(1.0));
+  // (884 + 8) / 290: three columns.
+  const float body = window.width - 2.0F * PANEL_BODY_PADDING;
+  const float column = (body - 2.0F * PANEL_CARD_GAP) / 3.0F;
+  a = harness.card("a");
+  const Rect b = harness.card("b");
+  const Rect c = harness.card("c");
+  const Rect d = harness.card("d");
+  CHECK(a.width == Approx(column).margin(0.01));
+  CHECK(b.x == Approx(a.x + column + PANEL_CARD_GAP).margin(0.01));
+  CHECK(c.x == Approx(b.x + column + PANEL_CARD_GAP).margin(0.01));
+  CHECK(b.y == Approx(a.y));
+  CHECK(c.y == Approx(a.y));
+  // The tall card fills the first column: d goes under b, the left of the two
+  // short ones.
+  CHECK(d.x == Approx(b.x));
+  CHECK(d.y == Approx(b.y + b.height + PANEL_CARD_GAP));
+  CHECK(harness.choices.empty());
+}
+
+TEST_CASE("ExtensionPanel: a button of the wide window works in its column") {
+  Harness harness({{"a", TALL}, {"b", ONE_BUTTON}});
+  harness.widen(900.0F);
+  const Rect card = harness.card("b");
+  const float top = card.y + 1.0F + PANEL_CARD_PADDING +
+                    PANEL_CARD_TITLE_HEIGHT + PANEL_CARD_PADDING;
+  harness.down(card.x + card.width / 2.0F, top + ICON_BUTTON_HEIGHT / 2.0F);
+  CHECK(has(harness.device.calls, "key down 24"));
+  harness.up();
+  CHECK(has(harness.device.calls, "key up 24"));
+}
+
+TEST_CASE(
+    "ExtensionPanel: Single shows one card, at most 420 wide, in the middle") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}});
+  harness.widen(900.0F);
+  harness.clickMode(PANEL_MODE_SINGLE);
+  REQUIRE(harness.choices.size() == 1U);
+  CHECK(harness.choices[0].mode == PANEL_MODE_SINGLE);
+  CHECK(harness.choices[0].chosen.empty());
+  CHECK(harness.panel().choice().mode == PANEL_MODE_SINGLE);
+
+  const Rect window = harness.panel().windowRect();
+  REQUIRE(harness.panel().cardRect("a").has_value());
+  CHECK_FALSE(harness.panel().cardRect("b").has_value());
+  const Rect a = harness.card("a");
+  CHECK(a.width == Approx(PANEL_SINGLE_MAX_WIDTH));
+  CHECK(a.x + a.width / 2.0F == Approx(window.x + window.width / 2.0F));
+  // Under the drop-down.
+  CHECK(a.y == Approx(window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING +
+                      PANEL_PICK_HEIGHT + PANEL_BODY_PADDING));
+
+  // Back to Grid.
+  harness.clickMode(PANEL_MODE_GRID);
+  REQUIRE(harness.choices.size() == 2U);
+  CHECK(harness.choices[1].mode == PANEL_MODE_GRID);
+  CHECK(harness.panel().cardRect("b").has_value());
+}
+
+TEST_CASE("ExtensionPanel: a click on the shown mode does nothing") {
+  Harness harness({{"a", ONE_BUTTON}});
+  harness.clickMode(PANEL_MODE_GRID);
+  CHECK(harness.choices.empty());
+  CHECK(harness.device.calls.empty());
+}
+
+TEST_CASE("ExtensionPanel: Single in a narrow window is as wide as the body") {
+  Harness harness({{"a", ONE_BUTTON}}, 1U, {PANEL_MODE_SINGLE, "a"});
+  const Rect window = harness.panel().windowRect();
+  const Rect a = harness.card("a");
+  CHECK(a.width == Approx(window.width - 2.0F * PANEL_BODY_PADDING));
+  CHECK(a.x == Approx(window.x + PANEL_BODY_PADDING));
+}
+
+TEST_CASE("ExtensionPanel: the drop-down of Single chooses the plugin") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_SINGLE, ""});
+  CHECK(harness.panel().cardRect("a").has_value());
+  harness.pick(2U);
+  REQUIRE(harness.choices.size() == 1U);
+  CHECK(harness.choices[0] == PanelChoice{PANEL_MODE_SINGLE, "c"});
+  CHECK_FALSE(harness.panel().cardRect("a").has_value());
+  CHECK(harness.panel().cardRect("c").has_value());
+  // The press on the list is not a press on the card under it.
+  CHECK(harness.device.calls.empty());
+}
+
+TEST_CASE(
+    "ExtensionPanel: Single shows the first plugin if the chosen one is not "
+    "there") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_SINGLE, "gone"});
+  CHECK(harness.panel().cardRect("a").has_value());
+  CHECK_FALSE(harness.panel().cardRect("b").has_value());
+  // Not written until the user chooses.
+  CHECK(harness.choices.empty());
+  CHECK(harness.panel().choice().chosen == "gone");
+}
+
+TEST_CASE("ExtensionPanel: Single keeps its plugin through a reload") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_SINGLE, "b"});
+  CHECK(harness.panel().cardRect("b").has_value());
+  harness.host().reload(harness.device);
+  harness.frames(2U);
+  CHECK(harness.panel().cardRect("b").has_value());
+  CHECK_FALSE(harness.panel().cardRect("a").has_value());
+}
+
+TEST_CASE("ExtensionPanel: Single with no plugins draws only the drop-down") {
+  Harness harness({}, 1U, {PANEL_MODE_SINGLE, ""});
+  CHECK_FALSE(harness.panel().cardRect("a").has_value());
+  harness.frames(2U);
 }
 
 }  // namespace iv::plugin

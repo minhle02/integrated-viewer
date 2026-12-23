@@ -219,9 +219,9 @@ int32_t run(const Options& i_options) {
   device::AdbDeviceService devices(transport, launcher, device::AdbTimes{});
   device::AdbDeviceLink link(transport, launcher, device::AdbTimes{});
 
-  // The settings of the user, for the quick commands of the terminal and the
-  // recent values of the log's quick filter. A picture neither reads nor
-  // changes them.
+  // The settings of the user, for the quick commands of the terminal, the
+  // recent values of the log's quick filter, and the mode of the plugins'
+  // panel. A picture neither reads nor changes them.
   std::optional<platform::DiskKvBackend> backend;
   std::optional<kvstorage::Store> store;
   if (!i_options.screenshot) {
@@ -257,11 +257,11 @@ int32_t run(const Options& i_options) {
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
-  scrcpy::PanelOverlay overlay(std::move(pluginFolders),
-                               scrcpyRuntime.dispatcher(), execInbox,
-                               [&screen](const uint32_t i_milliseconds) {
-                                 screen.redrawWithin(i_milliseconds);
-                               });
+  scrcpy::PanelOverlay overlay(
+      std::move(pluginFolders), scrcpyRuntime.dispatcher(), execInbox,
+      settingsStore, [&screen](const uint32_t i_milliseconds) {
+        screen.redrawWithin(i_milliseconds);
+      });
   scrcpy::ScrcpyWidgetView scrcpyView(picture, &overlay);
 
   // The terminal, as apps/terminal-desktop has it.

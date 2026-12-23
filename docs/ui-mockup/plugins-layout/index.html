@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Grid and Single in the extension panel</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --raised:#2c2c2c;
+           --line:#343434; --strong:#4d4d4d; --hover:#2a2a2a; --text:#dbdbdb;
+           --dim:#a1a1a1; --faint:#696969; --selected:#253645; --focus:#74a4cd;
+           --accent:#d4d4d4; --on-accent:#181818; --red:#f2a39c; --green:#8ecc9a; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --raised:#ffffff;
+           --line:#dcdcdc; --strong:#bebebe; --hover:#ededed; --text:#242424;
+           --dim:#5d5d5d; --faint:#929292; --selected:#d0e6f9; --focus:#3c7aab;
+           --accent:#2e2e2e; --on-accent:#fcfcfc; --red:#923a37; --green:#146d34; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.case { font-size:13px; font-weight:600; margin:0 0 8px; color:#dbdbdb; }
+  p.lead, p.case { margin:0 0 12px; color:#a1a1a1; max-width:960px; }
+  p.lead { margin-bottom:24px; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+  code { color:#dbdbdb; }
+
+  /* The area of the picture, with the car's screen in it */
+  .stage { position:relative; width:1000px; height:700px; margin-bottom:32px; overflow:hidden;
+           background:var(--table); border:1px solid var(--line); border-radius:6px; color:var(--text); }
+  .stage.short { height:520px; }
+  .stage.narrow { width:520px; }
+  .stage .picture { position:absolute; inset:12px; background:#000; }
+
+  /* Extension panel */
+  .ext { position:absolute; left:8px; top:8px; width:300px; height:calc(100% - 16px); z-index:1;
+         background:var(--panel); border:1px solid var(--strong); border-radius:6px;
+         box-shadow:0 8px 24px rgba(0,0,0,.45); display:flex; flex-direction:column; min-height:0;
+         min-width:240px; max-width:calc(100% - 16px); }
+  .ext.live { resize:horizontal; overflow:hidden; }
+  .ext:not(.live)::after { content:''; position:absolute; right:3px; bottom:3px; width:9px; height:9px;
+                border-right:2px solid var(--faint); border-bottom:2px solid var(--faint); border-radius:0 0 3px 0; }
+  .ext-head { height:30px; flex:none; display:flex; align-items:center; gap:6px; padding:0 6px 0 4px;
+              border-bottom:1px solid var(--line); font-size:12px; font-weight:600;
+              background:var(--bar); border-radius:6px 6px 0 0; cursor:move; }
+  .ext-head .grip { color:var(--faint); }
+  .grow { flex:1; }
+  .btn { height:22px; display:flex; align-items:center; gap:6px; padding:0 8px; font-size:12px; font-weight:400;
+         background:var(--raised); border:1px solid var(--strong); border-radius:3px; color:var(--text);
+         white-space:nowrap; cursor:pointer; }
+
+  /* ui::SegmentedControl: one box, the chosen segment SELECTED */
+  .seg { display:flex; height:22px; border:1px solid var(--strong); border-radius:3px; overflow:hidden; }
+  .seg span { width:26px; display:flex; align-items:center; justify-content:center; color:var(--dim);
+              background:var(--raised); cursor:pointer; position:relative; }
+  .seg span + span { border-left:1px solid var(--strong); }
+  .seg span:hover { background:var(--hover); }
+  .seg span.on { background:var(--selected); color:var(--text); }
+  .seg span[data-tip]:hover::after { content:attr(data-tip); position:absolute; top:26px; left:50%;
+              transform:translateX(-50%); background:var(--raised); border:1px solid var(--strong); color:var(--text);
+              padding:2px 6px; border-radius:2px; font-weight:400; white-space:nowrap; z-index:5; }
+
+  .ext-body { flex:1; overflow:auto; padding:8px; min-height:0; }
+  .ext-body::-webkit-scrollbar { width:3px; }
+  .ext-body::-webkit-scrollbar-thumb { background:var(--strong); border-radius:2px; }
+
+  /* Grid: columns of cards; each card goes to the shortest column */
+  .cols { display:flex; gap:8px; align-items:flex-start; }
+  .col { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:8px; }
+
+  /* Single: the drop-down strip, then one card, at most 420 wide, in the middle */
+  .pick { flex:none; padding:8px 8px 0; position:relative; }
+  .dd { height:24px; display:flex; align-items:center; gap:6px; padding:0 8px; cursor:pointer;
+        background:var(--raised); border:1px solid var(--strong); border-radius:3px; }
+  .dd .val { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dd .chev { color:var(--dim); }
+  .dd.wrong { border-color:var(--red); }
+  .dd.wrong .val { color:var(--red); }
+  .single { max-width:420px; margin:0 auto; }
+
+  .list { position:absolute; left:8px; right:8px; top:34px; z-index:4; background:var(--raised);
+          border:1px solid var(--strong); border-radius:2px; padding:4px 0; box-shadow:0 6px 18px rgba(0,0,0,.4); }
+  .opt { height:24px; display:flex; align-items:center; padding:0 12px; gap:8px; cursor:pointer; }
+  .opt:hover { background:var(--hover); }
+  .opt.sel { background:var(--selected); }
+  .opt .name { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .opt .note { color:var(--dim); font-size:12px; }
+  .chip { height:16px; line-height:16px; padding:0 6px; border-radius:2px; font-size:11px; white-space:nowrap;
+          background:var(--line); color:var(--dim); opacity:.75; }
+
+  /* Cards, as in docs/ui-mockup/plugins */
+  .card { background:var(--bar); border:1px solid var(--line); border-radius:6px; padding:6px; }
+  .card-title { display:flex; align-items:center; gap:6px; font-weight:600; margin:0 0 6px 2px; }
+  .card-title .id { color:var(--faint); font-weight:400; font-size:12px; margin-left:auto; }
+  .card.bad { border-color:var(--red); }
+  .card .err { color:var(--red); display:flex; gap:6px; align-items:flex-start; }
+  .card .err code { color:var(--text); }
+  .card .trace { margin:6px 0 0 20px; color:var(--dim); font:11px/1.5 ui-monospace, Menlo, monospace; }
+  .grid { display:grid; gap:6px; }
+  .grid-title { text-align:center; letter-spacing:.18em; font-size:11px; font-weight:600; color:var(--dim); margin:4px 0 6px; }
+  .section { background:var(--raised); border:1px solid var(--line); border-radius:6px; padding:6px; }
+  .section + .section { margin-top:6px; }
+  .cell { display:flex; justify-content:center; align-items:center; min-width:0; }
+  .ib { width:100%; min-width:0; height:56px; border-radius:6px; background:var(--panel); border:1px solid var(--line);
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+        font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
+  .ib svg.lucide { width:16px; height:16px; }
+  .ib.lit { background:var(--selected); border-color:var(--focus); }
+  .custom { display:block; margin:6px auto 0; }
+  .readout { width:268px; height:74px; margin:6px auto 0; font:11px/18px ui-monospace, Menlo, monospace; color:var(--dim); }
+  .readout b { color:var(--text); font-weight:400; }
+
+  /* The car's screen: its colors, not the app's. */
+  .car { position:absolute; inset:0; background:#0e1116; color:#e8eaed; overflow:hidden; font-size:24px;
+         font-family:Roboto, -apple-system, sans-serif; display:flex; }
+  .car .rail { width:9%; background:#151a21; display:flex; flex-direction:column; align-items:center; gap:8%; padding-top:6%; }
+  .car .rail i { width:42%; aspect-ratio:1; border-radius:50%; background:#2a323d; }
+  .car .rail i.on { background:#8ab4f8; }
+  .car .main { flex:1; padding:3% 4%; display:flex; flex-direction:column; gap:4%; }
+  .car .clock { font-size:1.6em; font-weight:300; }
+  .car .tiles { display:grid; grid-template-columns:1fr 1fr; gap:4%; flex:1; }
+  .car .tile { background:#1b222c; border-radius:12px; padding:5%; font-size:.7em; color:#b6bcc6; }
+  .car .tile b { display:block; color:#e8eaed; font-size:1.3em; font-weight:500; margin-bottom:4%; }
+
+  .note { max-width:960px; color:#a1a1a1; margin:0 0 32px; padding-left:20px; }
+  .note li { margin:4px 0; }
+  .note b { color:#dbdbdb; font-weight:600; }
+  .width-tag { position:absolute; right:8px; bottom:8px; z-index:2; font:11px ui-monospace, Menlo, monospace;
+               color:#a1a1a1; background:rgba(0,0,0,.6); padding:2px 6px; border-radius:2px; }
+  pre.toml { background:#181818; border:1px solid #343434; border-radius:4px; padding:10px 14px; max-width:640px;
+             font:12px/1.5 ui-monospace, Menlo, monospace; color:#dbdbdb; margin:0 0 32px; }
+</style>
+</head>
+<body>
+<h1>The extension panel: Grid and Single</h1>
+<p class="lead">Today each card is as wide as the panel. In a wide panel the buttons stretch and the cards are hard
+to read. Two buttons in the title bar change how the panel lays out the cards. <b>Grid</b> puts the cards in
+columns; the number of columns comes from the width. <b>Single</b> shows one card, which you choose from a
+drop-down. The app keeps the mode and the chosen plugin. The cards themselves do not change.</p>
+
+<!-- 0. Live -->
+<h2 class="case">0. Try it: drag the bottom-right corner of the panel to change its width, and click Grid / Single</h2>
+<p class="case">The browser's own resize handle stands in for the panel's sides and corners. The tag at the
+bottom right of the area shows the panel width and the number of columns.</p>
+<div class="stage dark" id="live">
+  <div class="picture" data-car></div>
+  <div class="ext live" data-mode="grid" data-chosen="aaos" style="width:640px"></div>
+  <div class="width-tag"></div>
+</div>
+
+<!-- 1. Grid narrow -->
+<h2 class="case">1. Grid, 300 wide (the first size): one column, as today</h2>
+<p class="case">The narrowest column is 282 wide: the 268 that plugins are written for, plus the card's border and
+padding. One column fits until the panel is 588 wide.</p>
+<div class="stage dark short narrow">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="grid" style="width:300px"></div>
+</div>
+
+<!-- 2. Grid wide -->
+<h2 class="case">2. Grid, 940 wide: three columns</h2>
+<p class="case">Each card goes to the column that is shortest at that time, in the order of the plugins. When two
+columns are equally short, the card goes to the left one. The tall AAOS card fills the first column; the other
+cards fill the second and third columns. The failed plugin is a card like the others.</p>
+<div class="stage dark">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="grid" style="width:940px"></div>
+</div>
+
+<!-- 3. Single wide -->
+<h2 class="case">3. Single, 940 wide: the AAOS card, at most 420 wide, in the middle</h2>
+<p class="case">The drop-down is under the title bar and is as wide as the body. It shows the name of the plugin;
+its id is a chip at the right. The card under it is never wider than 420, so the buttons keep their shape.</p>
+<div class="stage dark">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="single" data-chosen="aaos" style="width:940px"></div>
+</div>
+
+<!-- 4. Single, list open -->
+<h2 class="case">4. Single, the list open, 360 wide</h2>
+<p class="case">The list uses the existing <code>ui::Dropdown</code>. The chosen plugin is SELECTED. The id is a
+dimmed chip. For a plugin that failed, the list adds the note "failed" before the chip. On the web, the list
+gets a hole in the video canvas, as other pop-ups do.</p>
+<div class="stage dark short narrow">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="single" data-chosen="pointer" data-open="1" style="width:360px"></div>
+</div>
+
+<!-- 5. Single, failed, light -->
+<h2 class="case">5. Light theme, Single, the chosen plugin failed; 240 wide (the smallest)</h2>
+<p class="case">The drop-down shows that something is wrong (its <code>wrong</code> look: a RED border and text),
+and the card shows the error, as in Grid. The title bar still holds everything: the two buttons have
+icons only, and each has a tooltip.</p>
+<div class="stage light short narrow">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="single" data-chosen="hkmc-swhl" style="width:240px"></div>
+</div>
+
+<ul class="note">
+  <li><b>Title bar:</b> grip, "Plugins", then a <code>ui::SegmentedControl</code> with two icons:
+    <code>layout-grid</code> (tooltip "Grid") and <code>square</code> (tooltip "Single"), then Reload. At 240 wide,
+    there is 8 + 20 + 52 + 8 + 52 + 8 + 80 + 8 = 236 of it. The segments do not move the window.</li>
+  <li><b>Grid:</b> columns = max(1, ⌊(body + 8) / (282 + 8)⌋), where body = panel width − 16. The columns share the
+    width equally, with a gap of 8. A column is at least 282 wide and less than 282 + 290 / columns: one column grows to 571, two to 426, three to 378. Below a panel of 298, the one column is narrower than 282, as a card is today.
+    Each card goes to the shortest column; when two columns are equally short, the left one. The panel's scroll bar
+    scrolls all the columns together.</li>
+  <li><b>Single:</b> a strip with the drop-down (24 high, 8 around it), then one card, at most 420 wide, in the
+    middle. When the chosen plugin is not there after Reload, or at the first start, the first plugin is chosen.
+    With no plugins: the drop-down is empty and says "No plugins".</li>
+  <li><b>What is held:</b> a change of mode, or of the chosen plugin, lets go of the part that is held, as Reload
+    does. The tasks of a plugin keep running when its card is hidden in Single mode.</li>
+  <li><b>First size:</b> the panel opens 300 wide, as today, in both modes. The app does not keep the place or the
+    size of the panel; that does not change.</li>
+  <li><b>Kept:</b> the mode and the chosen plugin, in the section <code>plugins.panel</code>, written when they
+    change. Grid at the first start.</li>
+</ul>
+
+<h2 class="case">The section <code>plugins.panel</code> (plugins.panel.toml on desktop)</h2>
+<pre class="toml">version = 1
+mode = "single"     # "grid" or "single"; other text or none: "grid"
+chosen = "aaos"     # the id of the plugin that Single shows; none: the first plugin</pre>
+
+<script>
+  // ---- Cards: the shipped plugins, a vendor plugin and one that failed. The same as in the app.
+  const SWHL = [['phone','Call'],['circle-check','OK'],['rewind','Seek'],['fast-forward','Track'],
+                ['volume-2','Vol+'],['volume-1','Vol-'],['mic','Voice'],['volume-x','Mute']];
+  const ib = (icon, text, lit) => `<div class="cell"><div class="ib${lit ? ' lit' : ''}"><i data-lucide="${icon}"></i>${text}</div></div>`;
+  const PLUGINS = [
+    { id:'aaos', name:'AAOS controls', body:() => `
+      <div class="section"><div class="grid-title">CCP KNOB</div>
+        <div class="cell"><div class="knob" data-nudges="8"></div></div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr); margin-top:8px">
+          ${ib('layout-grid','Apps')}${ib('search','Search')}${ib('chevron-left','Back')}</div></div>
+      <div class="section"><div class="grid-title">SWHL</div>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr)">${SWHL.map(([i, t]) => ib(i, t)).join('')}</div></div>` },
+    { id:'pointer', name:'Pointer', body:() => `
+      <div class="section"><div class="grid-title">POINTER</div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+          ${ib('square-dashed','Region', true)}${ib('crosshair','Point')}${ib('eraser','Clear')}</div></div>
+      <div class="readout">Mouse <b>812, 344</b><br>Press <b>640, 360</b><br>Region <b>120, 80 · 400 × 220</b><br>Display <b>1280 × 720</b></div>` },
+    { id:'touch-lab', name:'Touch lab', body:() => `
+      <div class="section"><div class="grid-title">TOUCH LAB</div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+          ${ib('hand','Hold 3 s')}${ib('square-dashed','Region')}${ib('eraser','Clear')}</div></div>
+      <div class="readout" style="height:20px">Fingers <b>0</b></div>` },
+    { id:'acme-rotary', name:'Vendor rotary', body:() => `
+      <div class="section"><div class="grid-title">KNOB</div>
+        <div class="grid" style="grid-template-columns:1fr 1fr; align-items:center">
+          <div class="cell"><div class="knob" data-nudges="4" data-size="124"></div></div>
+          <div class="cell"><svg width="110" height="110" viewBox="0 0 110 110">
+            <text x="10" y="22" font-size="11" fill="var(--dim)" letter-spacing="1.5">FAN</text>
+            <rect x="10" y="40" width="90" height="10" rx="5" fill="var(--line)"/>
+            <rect x="10" y="40" width="54" height="10" rx="5" fill="var(--focus)"/>
+            <circle cx="64" cy="45" r="8" fill="var(--raised)" stroke="var(--strong)"/>
+            <text x="10" y="80" font-size="22" fill="var(--text)">3</text>
+            <text x="26" y="80" font-size="11" fill="var(--dim)">/ 5</text></svg></div></div></div>` },
+    { id:'hkmc-swhl', name:'HKMC steering wheel', failed:true, body:() => `
+      <div class="err"><i data-lucide="circle-alert"></i><span>The plugin stopped. <code>panel.lua:14</code>: unknown icon "volume-3".</span></div>
+      <div class="trace">panel.lua:14: in main chunk</div>` },
+  ];
+  const card = p => `<div class="card${p.failed ? ' bad' : ''}"><div class="card-title">${p.name}<span class="id">${p.id}</span></div>${p.body()}</div>`;
+
+  // ---- The panel
+  const COL = 282, GAP = 8;
+  function columnsFor(panelWidth) { return Math.max(1, Math.floor((panelWidth - 16 + GAP) / (COL + GAP))); }
+
+  function render(ext) {
+    const mode = ext.dataset.mode, chosen = ext.dataset.chosen || PLUGINS[0].id;
+    const picked = PLUGINS.find(p => p.id === chosen) || PLUGINS[0];
+    let html = `<div class="ext-head"><i class="grip" data-lucide="grip-vertical"></i><span>Plugins</span><div class="grow"></div>
+      <div class="seg"><span data-m="grid" data-tip="Grid" class="${mode === 'grid' ? 'on' : ''}"><i data-lucide="layout-grid"></i></span><span data-m="single" data-tip="Single" class="${mode === 'single' ? 'on' : ''}"><i data-lucide="square"></i></span></div>
+      <div class="btn"><i data-lucide="rotate-cw"></i>Reload</div></div>`;
+    if (mode === 'single') {
+      html += `<div class="pick"><div class="dd${picked.failed ? ' wrong' : ''}"><i data-lucide="puzzle"></i><span class="val">${picked.name}</span><span class="chip">${picked.id}</span><i class="chev" data-lucide="chevron-down"></i></div>`;
+      if (ext.dataset.open === '1') {
+        html += '<div class="list">' + PLUGINS.map(p => `<div class="opt${p.id === picked.id ? ' sel' : ''}" data-id="${p.id}"><span class="name">${p.name}</span>${p.failed ? '<span class="note">failed</span>' : ''}<span class="chip">${p.id}</span></div>`).join('') + '</div>';
+      }
+      html += `</div><div class="ext-body"><div class="single">${card(picked)}</div></div>`;
+    } else {
+      html += '<div class="ext-body"><div class="cols"></div></div>';
+    }
+    ext.innerHTML = html;
+    if (mode === 'grid') flow(ext);
+    drawKnobs(ext);
+    lucide.createIcons();
+    wire(ext);
+  }
+
+  // Each card to the shortest column; the left one when equal.
+  function flow(ext) {
+    const cols = ext.querySelector('.cols');
+    const n = columnsFor(ext.offsetWidth);
+    for (let i = 0; i < n; ++i) cols.insertAdjacentHTML('beforeend', '<div class="col"></div>');
+    const colEls = [...cols.children];
+    for (const p of PLUGINS) {
+      // Draw the knobs first so that the height is right.
+      const shortest = colEls.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a));
+      shortest.insertAdjacentHTML('beforeend', card(p));
+      drawKnobs(shortest);
+    }
+  }
+
+  function wire(ext) {
+    for (const s of ext.querySelectorAll('.seg span')) {
+      s.onclick = () => { ext.dataset.mode = s.dataset.m; delete ext.dataset.open; render(ext); tag(); };
+    }
+    const dd = ext.querySelector('.dd');
+    if (dd) dd.onclick = () => { ext.dataset.open = ext.dataset.open === '1' ? '0' : '1'; render(ext); };
+    for (const o of ext.querySelectorAll('.opt')) {
+      o.onclick = () => { ext.dataset.chosen = o.dataset.id; ext.dataset.open = '0'; render(ext); };
+    }
+  }
+
+  // ---- The rotary control, as in docs/ui-mockup/plugins
+  function knob(nudges, size) {
+    const R = size / 2, c = R, r0 = 0.3 * R, r1 = 0.62 * R, r2 = R - 1;
+    const step = 2 * Math.PI / nudges;
+    const pt = (r, a) => [c + r * Math.cos(a), c + r * Math.sin(a)];
+    let svg = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`;
+    for (let i = 0; i < nudges; ++i) {
+      const a0 = i * step - step / 2, a1 = i * step + step / 2;
+      const [x0, y0] = pt(r2, a0), [x1, y1] = pt(r2, a1), [x2, y2] = pt(r1, a1), [x3, y3] = pt(r1, a0);
+      svg += `<path d="M${x0},${y0} A${r2},${r2} 0 0 1 ${x1},${y1} L${x2},${y2} A${r1},${r1} 0 0 0 ${x3},${y3} Z" fill="var(--panel)" stroke="var(--line)"/>`;
+      const a = i * step, rm = (r1 + r2) / 2, k = 0.07 * R;
+      const [mx, my] = pt(rm + k * 0.5, a), [lx, ly] = pt(rm - k * 0.5, a - 0.12), [qx, qy] = pt(rm - k * 0.5, a + 0.12);
+      svg += `<polyline points="${lx},${ly} ${mx},${my} ${qx},${qy}" fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-linecap="round"/>`;
+    }
+    svg += `<circle cx="${c}" cy="${c}" r="${r1}" fill="var(--raised)" stroke="var(--strong)"/>`;
+    const ra = (r0 + r1) / 2;
+    const arc = (from, to, sweep) => { const [ax, ay] = pt(ra, from), [bx, by] = pt(ra, to);
+      return `M${ax},${ay} A${ra},${ra} 0 0 ${sweep} ${bx},${by}`; };
+    svg += `<path d="${arc(Math.PI * 1.25, Math.PI * 0.75, 0)}" fill="none" stroke="var(--dim)" stroke-width="1.6" marker-end="url(#h)"/>`;
+    svg += `<path d="${arc(-Math.PI * 0.25, Math.PI * 0.25, 1)}" fill="none" stroke="var(--dim)" stroke-width="1.6" marker-end="url(#h)"/>`;
+    svg += `<circle cx="${c}" cy="${c}" r="${r0}" fill="var(--panel)" stroke="var(--strong)"/></svg>`;
+    return svg;
+  }
+  function drawKnobs(root) {
+    for (const k of root.querySelectorAll('.knob:empty')) k.innerHTML = knob(Number(k.dataset.nudges), Number(k.dataset.size || 160));
+  }
+  document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><defs>
+    <marker id="h" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+    <path d="M0,1 L8,5 L0,9" fill="none" stroke="#a1a1a1" stroke-width="1.6"/></marker></defs></svg>`);
+
+  // ---- The car's screen
+  for (const picture of document.querySelectorAll('[data-car]')) {
+    picture.innerHTML = `<div class="car"><div class="rail"><i class="on"></i><i></i><i></i><i></i></div>
+      <div class="main"><div class="clock">9:41</div><div class="tiles">
+      <div class="tile"><b>Maps</b>Home · 12 min</div><div class="tile"><b>Media</b>Radio 101.1</div>
+      <div class="tile"><b>Phone</b>Recent calls</div><div class="tile"><b>Climate</b>21 °C</div></div></div></div>`;
+  }
+
+  for (const ext of document.querySelectorAll('.ext')) render(ext);
+
+  // ---- The live panel follows its width
+  const live = document.querySelector('#live .ext');
+  const tagEl = document.querySelector('#live .width-tag');
+  function tag() {
+    const w = live.offsetWidth;
+    tagEl.textContent = `panel ${w} · ` + (live.dataset.mode === 'grid' ? `${columnsFor(w)} column${columnsFor(w) > 1 ? 's' : ''}` : 'single, card ≤ 420');
+  }
+  let lastCols = columnsFor(live.offsetWidth);
+  new ResizeObserver(() => {
+    const n = columnsFor(live.offsetWidth);
+    if (live.dataset.mode === 'grid' && n !== lastCols) render(live);
+    lastCols = n;
+    tag();
+  }).observe(live);
+  tag();
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "iv/kvstorage/Store.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/plugin/host/PluginHost.h"
 #include "iv/plugin/ui/ExtensionPanel.h"
@@ -29,9 +30,12 @@ class PanelOverlay final : public Overlay {
   // the answers of commands come, must outlive this object. i_redrawWithin asks
   // the window for a frame within so many milliseconds, for a task that waits
   // for a time. i_painter draws the overlay; none: Dear ImGui. i_assets gives
-  // the declared files of the plugins; none: their folders.
+  // the declared files of the plugins; none: their folders. o_settings keeps
+  // the panel's mode and plugin, and must outlive this object; none: they are
+  // not kept.
   PanelOverlay(std::vector<std::filesystem::path> i_folders,
                mvu::Dispatch<MirrorMsg> i_dispatch, ExecInbox& o_inbox,
+               kvstorage::Store* o_settings,
                std::function<void(uint32_t)> i_redrawWithin = {},
                std::unique_ptr<plugin::OverlayPainter> i_painter = nullptr,
                std::unique_ptr<plugin::AssetSource> i_assets = nullptr);

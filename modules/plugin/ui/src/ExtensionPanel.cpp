@@ -4,6 +4,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -15,13 +16,16 @@
 #include "ButtonFlags.h"
 #include "PanelCanvas.h"
 #include "PanelPaint.h"
+#include "iv/plugin/core/CardFlow.h"
 #include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/Layout.h"
 #include "iv/plugin/core/RotaryGeometry.h"
 #include "iv/plugin/core/SliderGeometry.h"
 #include "iv/plugin/lua/LuaPlugin.h"
 #include "iv/plugin/ui/PanelMetrics.h"
+#include "iv/ui/Dropdown.h"
 #include "iv/ui/Theme.h"
+#include "iv/ui/Tooltip.h"
 
 namespace iv::plugin {
 namespace {
@@ -29,6 +33,8 @@ namespace {
 constexpr float CORNER = 6.0F;
 constexpr float DISABLED_ALPHA = 0.45F;
 constexpr float RELOAD_HEIGHT = 22.0F;
+// Between the buttons of the modes and Reload.
+constexpr float MODES_GAP = 6.0F;
 constexpr float GRIP_SIZE = 14.0F;
 // How wide the strip along a side is, inside the window, that resizes it.
 constexpr float EDGE_SIZE = 6.0F;
@@ -83,6 +89,9 @@ struct Held {
 struct CardView {
   LuaPlugin* plugin = nullptr;
   Arranged arranged;
+  // The top left of the card, from the top left of the cards, and its size.
+  Point at;
+  float width = 0.0F;
   float height = 0.0F;
   // For a card of a plugin that is off.
   std::string headline;
@@ -93,11 +102,22 @@ struct CardView {
 }  // namespace
 
 struct ExtensionPanel::Impl {
-  Impl(PluginHost& o_host, PluginDevice& o_device)
-      : host(o_host), device(o_device), generation(o_host.generation()) {}
+  Impl(PluginHost& o_host, PluginDevice& o_device, PanelChoice i_choice,
+       ChoiceChanged i_onChoice)
+      : host(o_host),
+        device(o_device),
+        choice(std::move(i_choice)),
+        onChoice(std::move(i_onChoice)),
+        generation(o_host.generation()) {}
 
   PluginHost& host;
   PluginDevice& device;
+
+  // The mode and the plugin of Single, and the change that the user asked for
+  // in this frame: it is made after the frame, as a reload is.
+  PanelChoice choice;
+  ChoiceChanged onChoice;
+  std::optional<PanelChoice> choiceAsked;
 
   // The window.
   bool placed = false;
@@ -125,7 +145,10 @@ struct ExtensionPanel::Impl {
   float cardsWidth = -1.0F;
   uint64_t cardsGeneration = ~uint64_t{0};
   std::vector<bool> cardsFailed;
+  PanelChoice cardsChoice;
   float cardsHeight = 0.0F;
+  // Each card as it was drawn last, in the window.
+  std::vector<std::pair<std::string, Rect>> drawnCards;
 
   // What is held.
   std::optional<Held> held;
@@ -320,63 +343,106 @@ struct ExtensionPanel::Impl {
 
   // ---- Layout of the cards
 
+  // The plugin that Single shows: the chosen one, or the first one if it is
+  // not there. Null with no plugins.
+  LuaPlugin* shownPlugin() const {
+    const auto& plugins = host.plugins();
+    for (const auto& plugin : plugins) {
+      if (plugin->manifest().id == choice.chosen) {
+        return plugin.get();
+      }
+    }
+    return plugins.empty() ? nullptr : plugins.front().get();
+  }
+
+  // The card of a plugin in a width, at the top left.
+  static CardView cardOf(LuaPlugin& o_plugin, const float i_width,
+                         const ui::Look& i_look) {
+    CardView card;
+    card.plugin = &o_plugin;
+    card.width = i_width;
+    const float inner = i_width - 2.0F * (1.0F + PANEL_CARD_PADDING);
+    const float top =
+        2.0F + 2.0F * PANEL_CARD_PADDING + PANEL_CARD_TITLE_HEIGHT;
+    if (o_plugin.error()) {
+      const std::string& message = o_plugin.error()->message;
+      card.headline = firstLineOf(message);
+      for (size_t start = message.find('\n'); start != std::string::npos;) {
+        const size_t end = message.find('\n', start + 1U);
+        const std::string line = message.substr(
+            start + 1U,
+            end == std::string::npos ? std::string::npos : end - start - 1U);
+        // The traceback's own first line only repeats that it is one.
+        if (!line.empty() && card.trace.size() < MOST_TRACE_LINES) {
+          card.trace.push_back(line);
+        }
+        start = end;
+      }
+      const ui::FontRef& font = i_look.fonts.text;
+      card.headlineHeight =
+          font.font
+              ->CalcTextSizeA(font.size, FLT_MAX, inner - ERROR_ICON_WIDTH,
+                              card.headline.c_str())
+              .y;
+      card.height =
+          top + card.headlineHeight +
+          (card.trace.empty()
+               ? 0.0F
+               : PANEL_CARD_PADDING +
+                     TRACE_LINE_HEIGHT * static_cast<float>(card.trace.size()));
+    } else {
+      card.arranged = Layout::arrange(o_plugin.root(), {0.0F, 0.0F}, inner);
+      card.height = top + card.arranged.height;
+    }
+    return card;
+  }
+
+  // Lays out the cards for the width of the window, in the mode.
   void ensureCards(const float i_width, const ui::Look& i_look) {
     std::vector<bool> failed;
     for (const auto& plugin : host.plugins()) {
       failed.push_back(plugin->error().has_value());
     }
     if (i_width == cardsWidth && host.generation() == cardsGeneration &&
-        failed == cardsFailed) {
+        failed == cardsFailed && choice == cardsChoice) {
       return;
     }
     cardsWidth = i_width;
     cardsGeneration = host.generation();
     cardsFailed = failed;
+    cardsChoice = choice;
     cards.clear();
-    const float cardWidth = i_width - 2.0F * PANEL_BODY_PADDING;
-    const float inner = cardWidth - 2.0F * (1.0F + PANEL_CARD_PADDING);
     cardsHeight = 0.0F;
-    for (const auto& plugin : host.plugins()) {
-      CardView card;
-      card.plugin = plugin.get();
-      const float top =
-          2.0F + 2.0F * PANEL_CARD_PADDING + PANEL_CARD_TITLE_HEIGHT;
-      if (plugin->error()) {
-        const std::string& message = plugin->error()->message;
-        card.headline = firstLineOf(message);
-        for (size_t start = message.find('\n'); start != std::string::npos;) {
-          const size_t end = message.find('\n', start + 1U);
-          const std::string line = message.substr(
-              start + 1U,
-              end == std::string::npos ? std::string::npos : end - start - 1U);
-          // The traceback's own first line only repeats that it is one.
-          if (!line.empty() && card.trace.size() < MOST_TRACE_LINES) {
-            card.trace.push_back(line);
-          }
-          start = end;
-        }
-        const ui::FontRef& font = i_look.fonts.text;
-        card.headlineHeight =
-            font.font
-                ->CalcTextSizeA(font.size, FLT_MAX, inner - ERROR_ICON_WIDTH,
-                                card.headline.c_str())
-                .y;
-        card.height = top + card.headlineHeight +
-                      (card.trace.empty()
-                           ? 0.0F
-                           : PANEL_CARD_PADDING +
-                                 TRACE_LINE_HEIGHT *
-                                     static_cast<float>(card.trace.size()));
-      } else {
-        card.arranged = Layout::arrange(plugin->root(), {0.0F, 0.0F}, inner);
-        card.height = top + card.arranged.height;
+    const float body = i_width - 2.0F * PANEL_BODY_PADDING;
+    if (choice.mode == PANEL_MODE_SINGLE) {
+      if (LuaPlugin* const plugin = shownPlugin()) {
+        const float width = std::min(body, PANEL_SINGLE_MAX_WIDTH);
+        CardView card = cardOf(*plugin, width, i_look);
+        card.at = {(body - width) / 2.0F, 0.0F};
+        cardsHeight = card.height;
+        cards.push_back(std::move(card));
       }
-      cardsHeight += card.height + PANEL_CARD_GAP;
-      cards.push_back(std::move(card));
+      return;
     }
-    if (!cards.empty()) {
-      cardsHeight -= PANEL_CARD_GAP;
+    const Columns columns = CardFlow::columnsFor(
+        body, {.least = PANEL_COLUMN_MIN_WIDTH, .gap = PANEL_CARD_GAP});
+    std::vector<float> heights;
+    for (const auto& plugin : host.plugins()) {
+      cards.push_back(cardOf(*plugin, columns.width, i_look));
+      heights.push_back(cards.back().height);
     }
+    const Flowed flowed = CardFlow::flow(heights, columns);
+    for (size_t index = 0U; index < cards.size(); ++index) {
+      cards.at(index).at = flowed.at.at(index);
+    }
+    cardsHeight = flowed.height;
+  }
+
+  // The height of the strip under the title bar: the drop-down of Single.
+  float stripHeight() const {
+    return choice.mode == PANEL_MODE_SINGLE
+               ? PANEL_BODY_PADDING + PANEL_PICK_HEIGHT
+               : 0.0F;
   }
 
   // ---- The window
@@ -399,8 +465,8 @@ struct ExtensionPanel::Impl {
     if (!placed) {
       wantedSize.x = std::min(PANEL_WIDTH, i_bounds.width);
       ensureCards(wantedSize.x, i_look);
-      const float wanted =
-          PANEL_TITLE_HEIGHT + 2.0F * PANEL_BODY_PADDING + cardsHeight;
+      const float wanted = PANEL_TITLE_HEIGHT + stripHeight() +
+                           2.0F * PANEL_BODY_PADDING + cardsHeight;
       wantedSize.y = std::min(i_bounds.height - 2.0F * PANEL_EDGE, wanted);
       wantedPos = {i_bounds.x + PANEL_EDGE, i_bounds.y + PANEL_EDGE};
       placed = true;
@@ -448,6 +514,16 @@ struct ExtensionPanel::Impl {
       dropStale();
       generation = host.generation();
       scroll = 0.0F;
+    }
+    if (choiceAsked) {
+      PanelChoice next = std::move(*choiceAsked);
+      choiceAsked.reset();
+      releaseAll();
+      choice = std::move(next);
+      scroll = 0.0F;
+      if (onChoice) {
+        onChoice(choice);
+      }
     }
   }
 
@@ -506,8 +582,11 @@ struct ExtensionPanel::Impl {
     const Rect reload{pos.x + size.x - PANEL_BODY_PADDING - labelWidth - 16.0F,
                       pos.y + (PANEL_TITLE_HEIGHT - RELOAD_HEIGHT) / 2.0F,
                       labelWidth + 16.0F, RELOAD_HEIGHT};
+    // Grid and Single are left of Reload.
+    const Rect modes{reload.x - MODES_GAP - 2.0F * PANEL_MODE_BUTTON_WIDTH,
+                     reload.y, 2.0F * PANEL_MODE_BUTTON_WIDTH, RELOAD_HEIGHT};
     // The rest of the bar moves the window.
-    const Rect drag{pos.x, pos.y, reload.x - pos.x - 4.0F, PANEL_TITLE_HEIGHT};
+    const Rect drag{pos.x, pos.y, modes.x - pos.x - 4.0F, PANEL_TITLE_HEIGHT};
     const Pressed dragging =
         claim(ImGui::GetID("move"), drag,
               ButtonFlags::of({ImGuiButtonFlags_PressedOnClick}));
@@ -537,6 +616,7 @@ struct ExtensionPanel::Impl {
         i_look.fonts.text.font, font.size,
         ImVec2(reload.x + 8.0F, reload.y + (reload.height - font.size) / 2.0F),
         PanelPaint::color(i_context, ui::COLOR_TOKEN_TEXT), label.c_str());
+    drawModes(modes, i_look, i_context);
 
     const std::string grip = IconNames::glyphOf("grip-vertical").value_or("");
     list.AddText(
@@ -550,6 +630,109 @@ struct ExtensionPanel::Impl {
                pos.y + (PANEL_TITLE_HEIGHT - i_look.fonts.text.size) / 2.0F),
         PanelPaint::color(i_context, ui::COLOR_TOKEN_TEXT), "Plugins");
     static_cast<void>(i_enabled);
+  }
+
+  // The two buttons of the modes: one box, the button of the mode that shows
+  // is SELECTED. A click on the other one asks for its mode.
+  void drawModes(const Rect& i_box, const ui::Look& i_look,
+                 const PaintContext& i_context) {
+    ImDrawList& list = *i_context.list;
+    struct ModeButton {
+      PanelMode mode;
+      const char* icon;
+      const char* tip;
+    };
+    constexpr std::array<ModeButton, 2U> BUTTONS{
+        {{PANEL_MODE_GRID, "layout-grid", "Grid"},
+         {PANEL_MODE_SINGLE, "square", "Single"}}};
+    const PanelMode shown = choiceAsked ? choiceAsked->mode : choice.mode;
+    float left = i_box.x;
+    for (const ModeButton& button : BUTTONS) {
+      const Rect part{left, i_box.y, PANEL_MODE_BUTTON_WIDTH, i_box.height};
+      left += PANEL_MODE_BUTTON_WIDTH;
+      const Pressed press =
+          claim(ImGui::GetID(button.tip), part,
+                ButtonFlags::of({ImGuiButtonFlags_PressedOnClickRelease}));
+      ui::Tooltip::show(button.tip);
+      const bool chosen = button.mode == shown;
+      if (press.pressed && !chosen) {
+        PanelChoice next = choiceAsked.value_or(choice);
+        next.mode = button.mode;
+        choiceAsked = std::move(next);
+      }
+      ui::ColorToken back = ui::COLOR_TOKEN_RAISED;
+      if (chosen) {
+        back = ui::COLOR_TOKEN_SELECTED;
+      } else if (press.hovered) {
+        back = ui::COLOR_TOKEN_HOVER;
+      }
+      const ImDrawFlags corners = button.mode == PANEL_MODE_GRID
+                                      ? ImDrawFlags_RoundLeft
+                                      : ImDrawFlags_RoundRight;
+      list.AddRectFilled(PanelPaint::corner(part), PanelPaint::farCorner(part),
+                         PanelPaint::color(i_context, back), 3.0F, corners);
+      const std::string glyph = IconNames::glyphOf(button.icon).value_or("");
+      const ui::FontRef& font = i_look.fonts.text;
+      const ImVec2 glyphSize =
+          font.font->CalcTextSizeA(font.size, FLT_MAX, 0.0F, glyph.c_str());
+      list.AddText(font.font, font.size,
+                   ImVec2(part.x + (part.width - glyphSize.x) / 2.0F,
+                          part.y + (part.height - glyphSize.y) / 2.0F),
+                   PanelPaint::color(i_context, chosen ? ui::COLOR_TOKEN_TEXT
+                                                       : ui::COLOR_TOKEN_DIM),
+                   glyph.c_str());
+    }
+    const uint32_t edge = PanelPaint::color(i_context, ui::COLOR_TOKEN_STRONG);
+    list.AddRect(PanelPaint::corner(i_box), PanelPaint::farCorner(i_box), edge,
+                 3.0F);
+    list.AddLine(
+        ImVec2(i_box.x + PANEL_MODE_BUTTON_WIDTH, i_box.y),
+        ImVec2(i_box.x + PANEL_MODE_BUTTON_WIDTH, i_box.y + i_box.height),
+        edge);
+  }
+
+  // Single: the drop-down of the plugins, under the title bar. A choice asks
+  // for its plugin.
+  void drawPick(const ui::Look& i_look) {
+    const auto& plugins = host.plugins();
+    const LuaPlugin* const shown = shownPlugin();
+    std::vector<ui::DropdownOption> options;
+    std::optional<size_t> chosen;
+    for (size_t index = 0U; index < plugins.size(); ++index) {
+      const LuaPlugin& plugin = *plugins[index];
+      options.push_back({.label = plugin.manifest().name,
+                         .note = plugin.error() ? "failed" : "",
+                         .chip = plugin.manifest().id,
+                         .chipStrong = false,
+                         .disabled = false});
+      if (&plugin == shown) {
+        chosen = index;
+      }
+    }
+    const std::string icon = IconNames::glyphOf("puzzle").value_or("");
+    const float width = size.x - 2.0F * PANEL_BODY_PADDING;
+    ImGui::SetCursorScreenPos(
+        ImVec2(pos.x + PANEL_BODY_PADDING,
+               pos.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING));
+    const std::optional<size_t> picked = ui::Dropdown::draw(
+        {.id = "plugin",
+         .icon = icon,
+         .label = shown != nullptr ? std::string_view(shown->manifest().name)
+                                   : std::string_view(),
+         .options = options,
+         .chosen = chosen,
+         .empty = "No plugins",
+         .width = width,
+         .listWidth = width,
+         .monospace = false,
+         .wrong = shown != nullptr && shown->error().has_value(),
+         .disabled = false},
+        i_look);
+    if (picked && *picked < plugins.size() && plugins[*picked].get() != shown) {
+      PanelChoice next = choiceAsked.value_or(choice);
+      next.chosen = plugins[*picked]->manifest().id;
+      choiceAsked = std::move(next);
+    }
   }
 
   // One side or corner that resizes the window. i_left, i_right, i_bottom: the
@@ -638,8 +821,13 @@ struct ExtensionPanel::Impl {
     drawTitle(i_enabled, i_look, chrome);
     drawGrip(chrome);
 
-    const Rect body{pos.x + 1.0F, pos.y + PANEL_TITLE_HEIGHT, size.x - 2.0F,
-                    size.y - PANEL_TITLE_HEIGHT - 1.0F};
+    const float strip = stripHeight();
+    if (choice.mode == PANEL_MODE_SINGLE) {
+      drawPick(i_look);
+    }
+    const Rect body{pos.x + 1.0F, pos.y + PANEL_TITLE_HEIGHT + strip,
+                    size.x - 2.0F,
+                    std::max(0.0F, size.y - PANEL_TITLE_HEIGHT - strip - 1.0F)};
     const float hint =
         i_enabled ? 0.0F : PANEL_HINT_HEIGHT + PANEL_BODY_PADDING;
     const float contentHeight = 2.0F * PANEL_BODY_PADDING + hint + cardsHeight;
@@ -659,14 +847,14 @@ struct ExtensionPanel::Impl {
                    (info + "  Start a mirror to use the controls.").c_str());
       top += hint;
     }
-    const float cardX = pos.x + PANEL_BODY_PADDING;
-    const float cardWidth = size.x - 2.0F * PANEL_BODY_PADDING;
+    drawnCards.clear();
     for (CardView& card : cards) {
-      const Rect frame{cardX, top, cardWidth, card.height};
-      if (top < body.y + body.height && top + card.height > body.y) {
+      const Rect frame{pos.x + PANEL_BODY_PADDING + card.at.x, top + card.at.y,
+                       card.width, card.height};
+      drawnCards.emplace_back(card.plugin->manifest().id, frame);
+      if (frame.y < body.y + body.height && frame.y + frame.height > body.y) {
         drawCard(card, frame, i_enabled, i_look, content, wheelUsed);
       }
-      top += card.height + PANEL_CARD_GAP;
     }
     ImGui::PopClipRect();
 
@@ -900,8 +1088,10 @@ struct ExtensionPanel::Impl {
   }
 };
 
-ExtensionPanel::ExtensionPanel(PluginHost& o_host, PluginDevice& o_device)
-    : m_impl(std::make_unique<Impl>(o_host, o_device)) {}
+ExtensionPanel::ExtensionPanel(PluginHost& o_host, PluginDevice& o_device,
+                               PanelChoice i_choice, ChoiceChanged i_onChoice)
+    : m_impl(std::make_unique<Impl>(o_host, o_device, std::move(i_choice),
+                                    std::move(i_onChoice))) {}
 
 ExtensionPanel::~ExtensionPanel() = default;
 
@@ -913,5 +1103,17 @@ void ExtensionPanel::draw(const Rect& i_bounds, const bool i_enabled,
 void ExtensionPanel::releaseAll() { m_impl->releaseAll(); }
 
 Rect ExtensionPanel::windowRect() const { return m_impl->lastRect; }
+
+std::optional<Rect> ExtensionPanel::cardRect(
+    const std::string_view i_id) const {
+  for (const auto& [id, rect] : m_impl->drawnCards) {
+    if (id == i_id) {
+      return rect;
+    }
+  }
+  return std::nullopt;
+}
+
+const PanelChoice& ExtensionPanel::choice() const { return m_impl->choice; }
 
 }  // namespace iv::plugin
