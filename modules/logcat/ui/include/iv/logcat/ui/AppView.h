@@ -42,11 +42,11 @@ struct AppViewMemory {
   RowTableMemory results;
   ui::SplitterMemory sideSplitter;
   ui::SplitterMemory bottomSplitter;
-  ui::SplitterMemory detailSplitter;
+  ui::SplitterMemory detailSplitter;  // above the selected line
   SideTab sideTab = SIDE_TAB_FILTERS;
   float sideWidth = 264.0F;
-  float bottomHeight = 248.0F;
-  float detailWidth = 440.0F;
+  float bottomHeight = 248.0F;  // of the search results
+  float detailHeight = 260.0F;  // of the selected line, in the side panel
   AppViewOffers offers;
 };
 

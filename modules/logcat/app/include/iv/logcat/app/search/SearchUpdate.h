@@ -16,6 +16,10 @@ class SearchUpdate {
   using Out = SearchOut;
 
   static mvu::Step<State, Out> apply(State i_state, const Msg& i_msg);
+
+  // Whether there is a search for the view to show: one that waits to be
+  // taken, one that the engine refused, or one that runs, is done or stopped.
+  static bool isShown(const State& i_state);
 };
 
 }  // namespace iv::logcat

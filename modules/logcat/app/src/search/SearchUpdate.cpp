@@ -176,4 +176,9 @@ mvu::Step<SearchState, SearchOut> SearchUpdate::apply(SearchState i_state,
   return {std::move(i_state), std::move(out)};
 }
 
+bool SearchUpdate::isShown(const SearchState& i_state) {
+  return i_state.sent.has_value() || i_state.refusal.has_value() ||
+         !isIdle(i_state);
+}
+
 }  // namespace iv::logcat

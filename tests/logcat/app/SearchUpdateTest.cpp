@@ -93,6 +93,58 @@ TEST_CASE("A refused search says why, and leaves the one before") {
   REQUIRE(!state.refusal.has_value());
 }
 
+TEST_CASE("A search is shown from Enter until it is cleared") {
+  SearchState state;
+  REQUIRE_FALSE(SearchUpdate::isShown(state));
+  apply(state, typed("boom"));
+  REQUIRE_FALSE(SearchUpdate::isShown(state));
+  apply(state, SearchPressed{});
+  REQUIRE(SearchUpdate::isShown(state));  // before the engine replies
+  apply(state, SearchReplied{});
+  REQUIRE(SearchUpdate::isShown(state));
+  apply(state, SearchProgressed{100U, 10U, 3U});
+  REQUIRE(SearchUpdate::isShown(state));
+  apply(state, SearchEnded{});
+  REQUIRE(SearchUpdate::isShown(state));
+  apply(state, SearchClearPressed{});
+  REQUIRE_FALSE(SearchUpdate::isShown(state));
+  // The field keeps its text.
+  REQUIRE(state.entered.pattern == "boom");
+}
+
+TEST_CASE("A search that stopped with an error is shown") {
+  SearchState state = taken();
+  apply(state, SearchErrored{std::nullopt, {base::ERROR_CODE_UNKNOWN, "no"}});
+  REQUIRE(SearchUpdate::isShown(state));
+}
+
+TEST_CASE("A refused search is shown until the field changes") {
+  SearchState state;
+  apply(state, typed("("));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{RequestError{
+                   std::nullopt, {base::ERROR_CODE_INVALID_ARGUMENT, "bad"}}});
+  REQUIRE(is<SearchIdle>(state));
+  REQUIRE(SearchUpdate::isShown(state));
+  apply(state, typed("(a)"));
+  REQUIRE_FALSE(SearchUpdate::isShown(state));
+
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{RequestError{}});
+  REQUIRE(SearchUpdate::isShown(state));
+  apply(state, SearchRegexSet{true});
+  REQUIRE_FALSE(SearchUpdate::isShown(state));
+}
+
+TEST_CASE("A refused search leaves the one before shown") {
+  SearchState state = withResults();
+  apply(state, typed("("));
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{RequestError{}});
+  apply(state, typed("(a)"));
+  REQUIRE(SearchUpdate::isShown(state));
+}
+
 TEST_CASE("A new search starts with no results") {
   SearchState state = withResults();
   apply(state, typed("bang"));

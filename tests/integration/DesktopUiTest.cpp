@@ -55,6 +55,7 @@
 #include "iv/ui/FullWindow.h"
 #include "iv/ui/TableSelect.h"
 #include "iv/ui/Theme.h"
+#include "iv/ui/Tokens.h"
 
 namespace iv::logcat {
 namespace {
@@ -105,9 +106,10 @@ constexpr Point SAVE_BUTTON{56.0F, 48.0F};
 constexpr Point FIRST_ROW{600.0F, 106.0F};
 constexpr float ROW = 20.0F;
 constexpr Point FIRST_RESULT{536.0F, 696.0F};
-// The bookmark panel, and its first row.
-constexpr Point FIRST_BOOKMARK{120.0F, 722.0F};
-constexpr Point FIRST_BOOKMARK_REMOVE{249.0F, 722.0F};
+// The bookmark panel, and its first row: over the selected line, which takes
+// 260 of the side panel, with its splitter of 4.
+constexpr Point FIRST_BOOKMARK{120.0F, 458.0F};
+constexpr Point FIRST_BOOKMARK_REMOVE{249.0F, 458.0F};
 // Items of the row menu, from its top left. A group adds 9 for its line.
 constexpr Point MENU_COPY{60.0F, 16.0F};
 constexpr Point MENU_BOOKMARK{60.0F, 49.0F};
@@ -900,6 +902,103 @@ TEST_CASE("UI: the dialog sets a filter's color and style") {
   REQUIRE(second.color ==
           ui::UserColor{ui::USER_HUE_RED, ui::USER_SHADE_LIGHTEST});
   REQUIRE(second.style == ui::USER_COLOR_STYLE_TEXT);
+}
+
+// The window drawn in the last frame whose name has i_part, such as "/search_"
+// for the child area "search". Null if none was drawn.
+const ImGuiWindow* shownWindow(const std::string_view i_part) {
+  for (const ImGuiWindow* const window : ImGui::GetCurrentContext()->Windows) {
+    if (window->Active &&
+        std::string_view(window->Name).find(i_part) != std::string_view::npos) {
+      return window;
+    }
+  }
+  return nullptr;
+}
+
+// The bottom of the log, which is the top of the status line when nothing is
+// under the log.
+float logBottom() {
+  const ImGuiWindow* const log = shownWindow("/log_");
+  REQUIRE(log != nullptr);
+  return log->Pos.y + log->Size.y;
+}
+
+TEST_CASE("UI: the search results show only while there is a search") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  const float bottom = ImGui::GetIO().DisplaySize.y - ui::STATUS_BAR_HEIGHT;
+  REQUIRE(shownWindow("/search_") == nullptr);
+  REQUIRE(logBottom() == bottom);
+
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line 4");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(shownWindow("/search_") != nullptr);
+  REQUIRE(logBottom() < bottom);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase);
+  }));
+
+  // The x at the right end of the header of the search results.
+  const ImGuiWindow* const results = shownWindow("/search_");
+  REQUIRE(results != nullptr);
+  viewer.click({results->Pos.x + results->Size.x - ui::SPACING_4 -
+                    (ui::CONTROL_HEIGHT / 2.0F),
+                results->Pos.y + ui::SPACING_4 + (ui::CONTROL_HEIGHT / 2.0F)});
+  REQUIRE(std::holds_alternative<SearchIdle>(viewer.state().search.phase));
+  viewer.frames(1U);
+  REQUIRE(shownWindow("/search_") == nullptr);
+  REQUIRE(logBottom() == bottom);
+  // The text stays in the field, so Enter searches again.
+  REQUIRE(viewer.state().search.entered.pattern == "line 4");
+}
+
+TEST_CASE("UI: a refused search shows the search results with the reason") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(REGEX_BUTTON);
+  viewer.click(SEARCH_FIELD);
+  viewer.type("(line");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.search.refusal.has_value();
+  }));
+  viewer.frames(1U);
+  REQUIRE(shownWindow("/search_") != nullptr);
+
+  // A change of the text forgets the refusal.
+  viewer.click(SEARCH_FIELD);
+  viewer.type(")");
+  viewer.frames(1U);
+  REQUIRE(!viewer.state().search.refusal.has_value());
+  REQUIRE(shownWindow("/search_") == nullptr);
+}
+
+TEST_CASE("UI: the selected line is in the side panel, under both tabs") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  REQUIRE(detail(viewer.state()) == "line 2");
+  const ImGuiWindow* const side = shownWindow("/side_");
+  REQUIRE(side != nullptr);
+  const ImGuiWindow* line = shownWindow("/line_");
+  REQUIRE(line != nullptr);
+  REQUIRE(std::string_view(line->Name).find("/side_") !=
+          std::string_view::npos);
+
+  // File Explorer, the first tab.
+  viewer.click({side->Pos.x + 40.0F, side->Pos.y + 14.0F});
+  REQUIRE(viewer.memory().sideTab == SIDE_TAB_EXPLORER);
+  line = shownWindow("/line_");
+  REQUIRE(line != nullptr);
+  REQUIRE(std::string_view(line->Name).find("/side_") !=
+          std::string_view::npos);
+  REQUIRE(detail(viewer.state()) == "line 2");
 }
 
 TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {

@@ -11,6 +11,7 @@
 
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/files/ShownFiles.h"
+#include "iv/logcat/app/search/SearchUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/BookmarkPanel.h"
 #include "iv/logcat/ui/DetailPanel.h"
@@ -32,8 +33,9 @@ constexpr float WIDEST_SIDE = 480.0F;
 constexpr float LOWEST_LOG = 120.0F;
 constexpr float LOWEST_TREE = 120.0F;
 constexpr float LOWEST_BOTTOM = 96.0F;
-constexpr float NARROWEST_DETAIL = 240.0F;
-constexpr float NARROWEST_RESULTS = 240.0F;
+// Of the selected line, and of the tab above it in the side panel.
+constexpr float LOWEST_DETAIL = 120.0F;
+constexpr float LOWEST_TAB = 160.0F;
 
 // The dispatchers of the features, made once a frame.
 struct Features {
@@ -87,6 +89,8 @@ void explorerTab(const AppState& i_state, const ui::Look& i_look,
   ImGui::EndChild();
 }
 
+// The tabs, the content of the tab chosen, and under it the selected line,
+// which stays when the tab changes.
 void sidePanel(const AppState& i_state, const ui::Look& i_look,
                AppViewMemory& o_memory, const Features& i_features) {
   ui::SidePanel::begin({.id = "side", .width = o_memory.sideWidth}, i_look);
@@ -95,58 +99,52 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
           {.id = "side-tabs", .labels = SIDE_TABS, .chosen = tab}, i_look)) {
     o_memory.sideTab = static_cast<SideTab>(*clicked);
   }
+  const float height = ImGui::GetContentRegionAvail().y;
+  const float highest = std::max(LOWEST_DETAIL, height - LOWEST_TAB - SPLITTER);
+  const float detail =
+      std::clamp(o_memory.detailHeight, LOWEST_DETAIL, highest);
+  ImGui::BeginChild("tab",
+                    ImVec2(0.0F, std::max(1.0F, height - detail - SPLITTER)));
   if (o_memory.sideTab == SIDE_TAB_EXPLORER) {
     explorerTab(i_state, i_look, i_features);
   } else {
     filterTab(i_state, i_look, o_memory, i_features);
   }
-  ui::SidePanel::end();
-}
-
-// The search results and the selected line, side by side. Whether a table
-// needs another frame.
-bool bottom(const AppState& i_state, const ui::Look& i_look,
-            AppViewMemory& o_memory, const Features& i_features) {
-  const float width = ImGui::GetContentRegionAvail().x;
-  const float widest = std::max(NARROWEST_DETAIL, width - NARROWEST_RESULTS);
-  const float detail =
-      std::clamp(o_memory.detailWidth, NARROWEST_DETAIL, widest);
-  ImGui::BeginChild("search",
-                    ImVec2(std::max(1.0F, width - detail - SPLITTER), 0.0F));
-  const bool animating = SearchPanel::draw(
-      {i_state.search, i_state.filters, i_state.bookmarks}, i_look,
-      o_memory.results, i_features.search, i_features.bookmarks);
   ImGui::EndChild();
-  ImGui::SameLine(0.0F, 0.0F);
-  o_memory.detailWidth = ui::Splitter::draw({.id = "detail-edge",
-                                             .size = detail,
-                                             .smallest = NARROWEST_DETAIL,
-                                             .largest = widest,
-                                             .sizesNext = true},
-                                            i_look, o_memory.detailSplitter)
-                             .value_or(o_memory.detailWidth);
-  ImGui::SameLine(0.0F, 0.0F);
+  o_memory.detailHeight = ui::Splitter::draw({.id = "detail-edge",
+                                              .kind = ui::SPLITTER_KIND_STACKED,
+                                              .size = detail,
+                                              .smallest = LOWEST_DETAIL,
+                                              .largest = highest,
+                                              .sizesNext = true},
+                                             i_look, o_memory.detailSplitter)
+                              .value_or(o_memory.detailHeight);
   ui::SidePanel::begin({.id = "detail", .width = 0.0F}, i_look);
   DetailPanel::draw(i_state.log, ShownFiles::of(i_state.stream, i_state.files),
                     i_look);
   ui::SidePanel::end();
-  return animating;
+  ui::SidePanel::end();
 }
 
-// The log above, the search results and the selected line below.
+// The log, and under it the search results with all the width, only while
+// there is a search. Whether a table needs another frame.
 bool mainArea(const AppState& i_state, const ui::Look& i_look,
               AppViewMemory& o_memory, const Features& i_features) {
   const float height = ImGui::GetContentRegionAvail().y;
+  const bool searched = SearchUpdate::isShown(i_state.search);
   const float highest = std::max(LOWEST_BOTTOM, height - LOWEST_LOG);
   const float lower = std::clamp(o_memory.bottomHeight, LOWEST_BOTTOM, highest);
-  ImGui::BeginChild("log",
-                    ImVec2(0.0F, std::max(1.0F, height - lower - SPLITTER)));
+  const float log = searched ? height - lower - SPLITTER : height;
+  ImGui::BeginChild("log", ImVec2(0.0F, std::max(1.0F, log)));
   bool animating = LogView::draw(
       {i_state.log, i_state.files, i_state.filters, i_state.bookmarks,
        i_state.stream, o_memory.offers.devices},
       i_look, o_memory.log, i_features.log, i_features.files,
       i_features.bookmarks);
   ImGui::EndChild();
+  if (!searched) {
+    return animating;
+  }
   o_memory.bottomHeight = ui::Splitter::draw({.id = "bottom-edge",
                                               .kind = ui::SPLITTER_KIND_STACKED,
                                               .size = lower,
@@ -155,8 +153,11 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
                                               .sizesNext = true},
                                              i_look, o_memory.bottomSplitter)
                               .value_or(o_memory.bottomHeight);
-  ImGui::BeginChild("bottom", ImVec2(0.0F, 0.0F));
-  animating = bottom(i_state, i_look, o_memory, i_features) || animating;
+  ImGui::BeginChild("search", ImVec2(0.0F, 0.0F));
+  animating = SearchPanel::draw(
+                  {i_state.search, i_state.filters, i_state.bookmarks}, i_look,
+                  o_memory.results, i_features.search, i_features.bookmarks) ||
+              animating;
   ImGui::EndChild();
   return animating;
 }

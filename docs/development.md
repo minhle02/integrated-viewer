@@ -439,6 +439,10 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 49 | While the log streams, type a tag in the quick filter, then press **New window** | A second app window opens, with the same device and quick filter. Its status line says **Joining the log of the other window**, then it streams. Its log starts with the lines of the first window, with no line twice | |
 | 50 | Press **Stop**, then **New window** | The new window opens the capture as a file. Its status line says that the other window had stopped its stream | |
 | 51 | Open files, then check **New window** | It is off, and its tooltip says why | |
+| 52 | Open files, with no search | There are no search results. The log goes down to the status line. The selected line is at the bottom of the side panel | |
+| 53 | Search, then press the **×** of the search results | The search results open under the log, with all the width. **×** closes them, and the log takes all the height again. The text stays in the search field | |
+| 54 | Turn on **Re**, search `(` | The search results open and say why the search was refused. Change the text: they close | |
+| 55 | Click a line, then change the tab of the side panel. Drag the divider above the selected line | The selected line stays under both tabs. The divider changes its height, and the tab keeps room for its content | |
 
 Items 24 to 34 and 46 to 50 need a device with USB debugging enabled.
 
@@ -533,6 +537,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 20 | Press **Stop**, then **New window** | The new tab opens the capture as a file | |
 | 21 | Turn on the pop-up blocker, then press **New window** | The status line says that a new window could not open | |
 | 22 | Open the page with a host engine (`?ticket=…`) | The device bar shows the theme drop-down only. There is no device chooser, no **Start** and no **New window** | |
+| 23 | Search, then press the **×** of the search results. Click a line, then change the tab | The search results show only while there is a search. The selected line stays at the bottom of the side panel, under both tabs | |
 
 To list the captures, run this in the console:
 
