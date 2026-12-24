@@ -273,6 +273,17 @@ if(TARGET iv_xz_decoder)
       -P "${CMAKE_CURRENT_SOURCE_DIR}/web/XzDecoderTest.cmake")
 endif()
 
+# The hashed names of the web pages' files: CMake scripts only, so they run in
+# every build.
+add_test(NAME web_stage
+  COMMAND ${CMAKE_COMMAND} "-DSTAGE=${PROJECT_SOURCE_DIR}/cmake/WebStage.cmake"
+    "-DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/web-stage"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/web/WebStageTest.cmake")
+add_test(NAME web_prune
+  COMMAND ${CMAKE_COMMAND} "-DPRUNE=${PROJECT_SOURCE_DIR}/cmake/WebPrune.cmake"
+    "-DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/web-prune"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/web/WebPruneTest.cmake")
+
 # The host's side of a remote engine: for a server, not the browser.
 if(NOT EMSCRIPTEN)
   iv_add_test(iv_host_tests

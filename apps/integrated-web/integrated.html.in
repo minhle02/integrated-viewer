@@ -19,13 +19,29 @@
 <body>
   <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
   <div id="status">Loading…</div>
-  <script src="CanvasScaleFix.js"></script>
-  <script src="XzDecoder.js"></script>
-  <script src="NavButtons.js"></script>
+  <script src="@IV_CANVAS_SCALE_FIX_JS@"></script>
+  <script src="@IV_XZ_DECODER_JS@"></script>
+  <script src="@IV_NAV_BUTTONS_JS@"></script>
   <script>
     const status = document.getElementById('status');
     const say = (text) => { status.textContent = text; status.hidden = false; };
     const errors = [];
+
+    // The files of this page have a hash of their content in their names. A
+    // page that the browser kept from an earlier release can name files that
+    // the server no longer has. Then the page puts a new copy of itself in the
+    // browser's cache and loads again, one time. This code is in the page: a
+    // shared script could be the file that is missing.
+    const REPAIRED = 'ivStaleRepaired';
+    const repairOnce = async (what) => {
+      if (sessionStorage.getItem(REPAIRED)) {
+        say('Could not load ' + what + '.\nReload the page.');
+        return;
+      }
+      sessionStorage.setItem(REPAIRED, '1');
+      await fetch(location.href, {cache: 'reload'}).catch(() => {});
+      location.reload();
+    };
 
     // Threads need the page to be cross-origin isolated. A server can say so with
     // two headers. For one that does not, a service worker adds them, and the
@@ -124,21 +140,34 @@
       }];
     };
 
-    // Without it, the viewer is empty at a display scale such as 1.15.
-    ivFixCanvasScale(Module.canvas);
-
-    isolate().then(async (ready) => {
+    const start = () => isolate().then(async (ready) => {
       if (!ready) return;
       // The app's files come while host.js and the plugins load.
       await Promise.all([
         loadHost().then(loadUserPlugins),
-        ivXz.load(Module, 'iv_integrated_web', say),
+        ivXz.load(Module, {wasm: '@IV_APP_WASM@', data: '@IV_APP_DATA@'}, say),
       ]);
       const script = document.createElement('script');
-      script.src = 'iv_integrated_web.js';
-      script.onerror = () => say('Could not load iv_integrated_web.js.');
+      script.src = '@IV_APP_JS@';
+      script.onload = () => sessionStorage.removeItem(REPAIRED);
+      script.onerror = () => repairOnce('@IV_APP_JS@');
       document.body.appendChild(script);
-    }).catch((error) => say('Could not start: ' + error));
+    }).catch((error) => (error.status === 404 ? repairOnce(error.message)
+                                              : say('Could not start: ' + error)));
+
+    // The browser runs no script that the server does not have.
+    const missing = [
+      ['@IV_CANVAS_SCALE_FIX_JS@', window.ivFixCanvasScale],
+      ['@IV_XZ_DECODER_JS@', window.ivXz],
+      ['@IV_NAV_BUTTONS_JS@', window.ivNav],
+    ].filter(([, loaded]) => !loaded).map(([file]) => file);
+    if (missing.length) {
+      repairOnce(missing.join(', '));
+    } else {
+      // Without it, the viewer is empty at a display scale such as 1.15.
+      ivFixCanvasScale(Module.canvas);
+      start();
+    }
   </script>
 </body>
 </html>

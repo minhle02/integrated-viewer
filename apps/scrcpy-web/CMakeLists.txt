@@ -34,14 +34,7 @@ file(GLOB_RECURSE IV_SCRCPY_WEB_FONTS CONFIGURE_DEPENDS
 set_property(TARGET iv_scrcpy_web APPEND PROPERTY LINK_DEPENDS
   ${IV_SCRCPY_WEB_FONTS} ${IV_SCRCPY_SERVER_FILE})
 
-# The page fetches the .wasm and .data packed, and unpacks them.
-iv_web_pack(iv_scrcpy_web)
-
-# Beside the logcat viewer, in the same folder of the same component.
-install(FILES
-  scrcpy.html
-  $<TARGET_FILE:iv_scrcpy_web>
-  $<TARGET_FILE_DIR:iv_scrcpy_web>/iv_scrcpy_web.wasm.xz
-  $<TARGET_FILE_DIR:iv_scrcpy_web>/iv_scrcpy_web.data.xz
-  DESTINATION .
-  COMPONENT web)
+# The page, written from its template, and the files that it loads, with a
+# hash of their content in their names. The .wasm and .data are packed. They
+# are installed beside the logcat viewer.
+iv_web_page(iv_scrcpy_web PAGE scrcpy.html.in)

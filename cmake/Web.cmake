@@ -18,18 +18,73 @@ if(EMSCRIPTEN)
   endif()
 endif()
 
-# Packs the .wasm and .data that a web app's link makes into .xz files, about a
-# third of their size, each time the app links. The page fetches those, and
-# unpacks them with apps/web-common/XzDecoder.js.
-function(iv_web_pack target)
-  set(folder "$<TARGET_FILE_DIR:${target}>")
+# Where apps/web-common writes the names of the shared page files, such as
+# IV_XZ_DECODER_JS, for the pages. See cmake/WebStage.cmake.
+set(IV_WEB_COMMON_NAMES "${PROJECT_BINARY_DIR}/apps/web-common/WebCommonNames.cmake")
+
+# Makes the page of a web app, and installs it with the files that it loads.
+# See docs/features/web-file-names/DESIGN.md.
+#
+#   iv_web_page(<target> PAGE <page.html.in> [FILES KEY=path...])
+#
+# Each time the app links, its .wasm and .data are packed into .xz files, about
+# a third of their size. The page fetches those, and unpacks them with
+# apps/web-common/XzDecoder.js. Then cmake/WebStage.cmake copies the app's
+# .js, .wasm.xz and .data.xz, and the FILES, into the stage folder web/ with a
+# hash of their content in their names, and writes the page from its template.
+# The template names them as @IV_APP_JS@, @IV_APP_WASM@, @IV_APP_DATA@ and
+# @IV_<KEY>@, and the shared files as WebCommonNames.cmake names them. The
+# install removes the files of earlier builds, then copies web/.
+function(iv_web_page target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "PAGE" "FILES")
+  set(dir "$<TARGET_FILE_DIR:${target}>")
   add_custom_command(TARGET ${target} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} "-DFILE=${folder}/${target}.wasm"
+    COMMAND ${CMAKE_COMMAND} "-DFILE=${dir}/${target}.wasm"
       -P "${PROJECT_SOURCE_DIR}/cmake/XzPack.cmake"
-    COMMAND ${CMAKE_COMMAND} "-DFILE=${folder}/${target}.data"
+    COMMAND ${CMAKE_COMMAND} "-DFILE=${dir}/${target}.data"
       -P "${PROJECT_SOURCE_DIR}/cmake/XzPack.cmake"
     COMMENT "Packing ${target}.wasm and ${target}.data"
     VERBATIM)
+
+  set(template "${CMAKE_CURRENT_SOURCE_DIR}/${arg_PAGE}")
+  get_filename_component(page_name "${arg_PAGE}" NAME_WLE)
+  set(folder "${CMAKE_CURRENT_BINARY_DIR}/web")
+  set(page "${folder}/${page_name}")
+  set(files
+    "APP_JS=$<TARGET_FILE:${target}>"
+    "APP_WASM=${dir}/${target}.wasm.xz"
+    "APP_DATA=${dir}/${target}.data.xz"
+    ${arg_FILES})
+  set(extra "")
+  foreach(pair IN LISTS arg_FILES)
+    string(REGEX REPLACE "^[^=]+=" "" path "${pair}")
+    list(APPEND extra "${path}")
+  endforeach()
+  # WebStage.cmake splits the list at each "|": a ";" would split the command.
+  list(JOIN files "|" files)
+  # The .xz files come with the link of the target, so the target stands for
+  # them.
+  add_custom_command(OUTPUT "${page}"
+    COMMAND ${CMAKE_COMMAND} "-DFOLDER=${folder}" "-DFILES=${files}"
+      "-DCOMMON=${IV_WEB_COMMON_NAMES}" "-DTEMPLATE=${template}" "-DPAGE=${page}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/WebStage.cmake"
+    DEPENDS ${target} "${template}" "${IV_WEB_COMMON_NAMES}" ${extra}
+      "${PROJECT_SOURCE_DIR}/cmake/WebStage.cmake"
+    COMMENT "Writing ${page_name} and the hashed files of ${target}"
+    VERBATIM)
+  add_custom_target(${target}_page ALL DEPENDS "${page}")
+  add_dependencies(${target}_page iv_web_common)
+  iv_web_install_stage("${folder}")
+endfunction()
+
+# Installs a stage folder of cmake/WebStage.cmake into the web component:
+# first removes the files that it replaces, then copies it.
+function(iv_web_install_stage folder)
+  install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\"
+    \"-DSTAGED=${folder}\" \"-DPREFIX=\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\"
+    -P \"${PROJECT_SOURCE_DIR}/cmake/WebPrune.cmake\" COMMAND_ERROR_IS_FATAL ANY)"
+    COMPONENT web)
+  install(DIRECTORY "${folder}/" DESTINATION . COMPONENT web)
 endfunction()
 
 # Links a JavaScript library into whatever links the target.

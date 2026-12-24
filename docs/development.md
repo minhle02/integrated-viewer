@@ -120,29 +120,29 @@ npm run typecheck
 **Release files:** everything in `dist/web/`:
 
 - `logcat.html`
-- `iv_logcat_web.js`
-- `iv_logcat_web.wasm.xz`
-- `iv_logcat_web.data.xz`
+- `iv_logcat_web-<hash>.js`
+- `iv_logcat_web-<hash>.wasm.xz`
+- `iv_logcat_web-<hash>.data.xz`
 - `scrcpy.html`
-- `iv_scrcpy_web.js`
-- `iv_scrcpy_web.wasm.xz`
-- `iv_scrcpy_web.data.xz`
+- `iv_scrcpy_web-<hash>.js`
+- `iv_scrcpy_web-<hash>.wasm.xz`
+- `iv_scrcpy_web-<hash>.data.xz`
 - `terminal.html`
-- `iv_terminal_web.js`
-- `iv_terminal_web.wasm.xz`
-- `iv_terminal_web.data.xz`
+- `iv_terminal_web-<hash>.js`
+- `iv_terminal_web-<hash>.wasm.xz`
+- `iv_terminal_web-<hash>.data.xz`
 - `integrated.html`
-- `iv_integrated_web.js`
-- `iv_integrated_web.wasm.xz`
-- `iv_integrated_web.data.xz`
-- `NavButtons.js`
-- `CanvasScaleFix.js`
+- `iv_integrated_web-<hash>.js`
+- `iv_integrated_web-<hash>.wasm.xz`
+- `iv_integrated_web-<hash>.data.xz`
+- `NavButtons-<hash>.js`
+- `CanvasScaleFix-<hash>.js`
 - `CoiServiceWorker.js`
-- `XzDecoder.js`
+- `XzDecoder-<hash>.js`
 - `host.js`
 - `licenses/`
 
-The build packs each `.wasm` and `.data` into an `.xz` file. The `.xz` file is about a third of the size. Each page fetches the `.xz` files and unpacks them with `XzDecoder.js`. The shared page files are in `apps/web-common`. The install does not delete files. After an update, delete the files that are not in this list, such as `index.html`, `*.wasm` and `*.data`.
+The build packs each `.wasm` and `.data` into an `.xz` file. The `.xz` file is about a third of the size. Each page fetches the `.xz` files and unpacks them with `XzDecoder.js`. The shared page files are in `apps/web-common`. `<hash>` is 6 hex digits of the SHA-256 of the file, so a browser never mixes the files of two builds. The build writes each page from its template, such as `logcat.html.in`, with the hashed names. The install removes the hashed files of earlier builds and the same names without a hash. It removes no other file, such as an old `index.html`. See [web file names](features/web-file-names/DESIGN.md).
 
 Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
 

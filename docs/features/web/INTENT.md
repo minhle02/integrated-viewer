@@ -21,16 +21,18 @@ The site gets one folder, `dist/web/`. A static web server can serve this folder
 
 ```
 dist/web/
-  logcat.html             the canvas, the load progress, error messages
-  iv_logcat_web.js        the loader of Emscripten
-  iv_logcat_web.wasm.xz   the app, packed: 0.9 MB, 3.7 MB unpacked
-  iv_logcat_web.data.xz   the bundled fonts, packed: 1.6 MB, 4.2 MB unpacked
-  XzDecoder.js            unpacks the .xz files in the page
-  CoiServiceWorker.js     adds the headers that threads need, if the server does not
+  logcat.html                    the canvas, the load progress, error messages
+  iv_logcat_web-<hash>.js        the loader of Emscripten
+  iv_logcat_web-<hash>.wasm.xz   the app, packed: 0.9 MB, 3.7 MB unpacked
+  iv_logcat_web-<hash>.data.xz   the bundled fonts, packed: 1.6 MB, 4.2 MB unpacked
+  XzDecoder-<hash>.js            unpacks the .xz files in the page
+  CanvasScaleFix-<hash>.js       lets the app draw at display scales such as 1.15
+  CoiServiceWorker.js            adds the headers that threads need, if the server does not
   licenses/
 ```
 
 - All URLs are relative. So the folder also works under a sub-path.
+- A file name has a hash of its content, so a browser never mixes two releases. See [web file names](../web-file-names/INTENT.md).
 - The files are packed for slow networks. The page unpacks them, so the server needs no setting for compression.
 - A site can add `host.js` next to `logcat.html`. The file `host.js` gives the app devices (`window.ivAdbHost`), a remote engine (`window.ivRemote`), or both. Without `host.js`, the app opens only local files.
 - See [the integration guide](../../guides/how-to-integrate-web.md) for how to add the app to a site.

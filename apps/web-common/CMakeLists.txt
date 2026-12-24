@@ -40,13 +40,25 @@ add_custom_command(OUTPUT ${IV_XZ_DECODER_JS}
   VERBATIM)
 add_custom_target(iv_xz_decoder ALL DEPENDS ${IV_XZ_DECODER_JS})
 
+# The scripts that every page loads, with a hash of their content in their
+# names, in the stage folder web/. WebCommonNames.cmake gives the pages their
+# names. See cmake/WebStage.cmake.
+set(IV_WEB_COMMON_FOLDER ${CMAKE_CURRENT_BINARY_DIR}/web)
+add_custom_command(OUTPUT ${IV_WEB_COMMON_NAMES}
+  COMMAND ${CMAKE_COMMAND} -DFOLDER=${IV_WEB_COMMON_FOLDER}
+    "-DFILES=XZ_DECODER_JS=${IV_XZ_DECODER_JS}|CANVAS_SCALE_FIX_JS=${CMAKE_CURRENT_SOURCE_DIR}/CanvasScaleFix.js"
+    -DNAMES=${IV_WEB_COMMON_NAMES}
+    -P ${PROJECT_SOURCE_DIR}/cmake/WebStage.cmake
+  DEPENDS ${IV_XZ_DECODER_JS} CanvasScaleFix.js
+    ${PROJECT_SOURCE_DIR}/cmake/WebStage.cmake
+  COMMENT "Writing the hashed files that every web page loads"
+  VERBATIM)
+add_custom_target(iv_web_common ALL DEPENDS ${IV_WEB_COMMON_NAMES})
+
 # The folder a web server is pointed at, with the pages:
 #   cmake --install build/web-release --component web --prefix dist/web
-install(FILES
-  CanvasScaleFix.js
-  CoiServiceWorker.js
-  ${IV_XZ_DECODER_JS}
-  DESTINATION .
-  COMPONENT web)
+# The service worker keeps its name: the pages register it by its URL.
+iv_web_install_stage(${IV_WEB_COMMON_FOLDER})
+install(FILES CoiServiceWorker.js DESTINATION . COMPONENT web)
 install(FILES "${xz_embedded_SOURCE_DIR}/COPYING"
   DESTINATION licenses RENAME XZEmbedded-0BSD.txt COMPONENT web)

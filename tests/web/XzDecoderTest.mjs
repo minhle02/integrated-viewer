@@ -66,6 +66,7 @@ test('fetches a file and follows its download', async () => {
 test('names the file that cannot be fetched or unpacked', async () => {
   globalThis.fetch = serveFolder;
   await assert.rejects(ivXz.fetch('missing.xz'), /^Error: missing\.xz: 404 Not Found$/);
+  await assert.rejects(ivXz.fetch('missing.xz'), (error) => error.status === 404);
   await assert.rejects(ivXz.fetch('app.data'), /^Error: app\.data: not an xz file$/);
 });
 
@@ -73,7 +74,8 @@ test('gives an app to Emscripten through its Module', async () => {
   globalThis.fetch = serveFolder;
   const statuses = [];
   const Module = {};
-  await ivXz.load(Module, 'app', (text) => statuses.push(text));
+  await ivXz.load(Module, {wasm: 'app.wasm.xz', data: 'app.data.xz'},
+                  (text) => statuses.push(text));
 
   const total = read('app.wasm.xz').length + read('app.data.xz').length;
   const megabytes = (total / 1e6).toFixed(1);
@@ -98,11 +100,27 @@ test('gives an app to Emscripten through its Module', async () => {
 test('stops the app when its module cannot start', async () => {
   globalThis.fetch = serveFolder;
   const Module = {};
-  await ivXz.load(Module, 'app');
+  await ivXz.load(Module, {wasm: 'app.wasm.xz', data: 'app.data.xz'});
   const reason = await new Promise((resolve) => {
     Module.onAbort = resolve;
     // Without the import that the module needs.
     Module.instantiateWasm({}, () => resolve('started'));
   });
-  assert.match(reason, /^could not start app\.wasm: /);
+  assert.match(reason, /^could not start app\.wasm\.xz: /);
+});
+
+test('loads the files that the page names, and no other', async () => {
+  const asked = [];
+  globalThis.fetch = (url) => {
+    asked.push(url);
+    return serveFolder(url.replace(/-[0-9a-f]{6}\./, '.'));
+  };
+  await ivXz.load({}, {wasm: 'app-a07e42.wasm.xz', data: 'app-5bd210.data.xz'});
+  assert.deepEqual(asked.sort(), ['app-5bd210.data.xz', 'app-a07e42.wasm.xz']);
+});
+
+test('tells that a file of the page is missing', async () => {
+  globalThis.fetch = serveFolder;
+  await assert.rejects(ivXz.load({}, {wasm: 'app.wasm.xz', data: 'gone.data.xz'}),
+                       (error) => error.status === 404 && /^gone\.data\.xz: 404/.test(error.message));
 });

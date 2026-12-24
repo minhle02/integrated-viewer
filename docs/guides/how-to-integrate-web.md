@@ -40,12 +40,14 @@ cmake --install build/web-release --component web --prefix dist/web
 | File in `dist/web/` | What it is |
 |---|---|
 | `logcat.html` | The page that starts the viewer |
-| `iv_logcat_web.js`, `iv_logcat_web.wasm.xz`, `iv_logcat_web.data.xz` | The viewer and its fonts: 2.8 MB, packed with xz. The page unpacks them |
-| `XzDecoder.js` | Unpacks the `.xz` files in the page |
+| `iv_logcat_web-<hash>.js`, `iv_logcat_web-<hash>.wasm.xz`, `iv_logcat_web-<hash>.data.xz` | The viewer and its fonts: 2.8 MB, packed with xz. The page unpacks them |
+| `XzDecoder-<hash>.js` | Unpacks the `.xz` files in the page |
 | `CoiServiceWorker.js` | Adds the two headers below, if your server does not add them |
-| `CanvasScaleFix.js` | Lets the viewer draw at display scales such as 1.15 |
+| `CanvasScaleFix-<hash>.js` | Lets the viewer draw at display scales such as 1.15 |
 | `licenses/` | Include them with the viewer |
 | `host.js` | **Yours.** The commands above do not create it |
+
+`<hash>` is 6 hex digits of the SHA-256 of the file. A file gets a new name only when its content changes. The install removes the files of earlier builds. See [web file names](../features/web-file-names/INTENT.md).
 
 Put the folder anywhere on your site, for example `/viewer/`. All addresses in it are relative. Link to `logcat.html`: the folder has no `index.html`.
 
@@ -64,7 +66,8 @@ Put the folder anywhere on your site, for example `/viewer/`. All addresses in i
 - A frame is possible only if **the page around it is also cross-origin isolated**. This affects what the outer page may load. So a new tab is much simpler.
 - With `Cross-Origin-Embedder-Policy`, anything the page loads from another origin needs CORS or a `Cross-Origin-Resource-Policy` header.
 - With `Cross-Origin-Opener-Policy`, the viewer's page has no `window.opener` link to your page. Pass credentials by cookie or by storage of the same origin. Do not pass them by calling into the opening page.
-- Serve `.js` files as JavaScript. The `.xz` files can have any type. The page unpacks them, so do not configure compression for them: it gains nothing. The file names do not change between versions. So have browsers revalidate them.
+- Serve `.js` files as JavaScript. The `.xz` files can have any type. The page unpacks them, so do not configure compression for them: it gains nothing.
+- **Caching.** If you can set headers, send `Cache-Control: no-cache` for the `.html` files and `Cache-Control: public, max-age=31536000, immutable` for the files with a hash in their names. Then a browser checks the page at each visit and never downloads an unchanged file again. Without these headers, the viewer still works: a page that the browser kept from an earlier version, and whose files are gone, loads itself again one time.
 
 If your site has a Content Security Policy (not tried by us): `logcat.html` has an inline script and an inline style. The viewer also needs WebAssembly and workers from its own origin.
 

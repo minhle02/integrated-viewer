@@ -53,17 +53,12 @@ file(GLOB_RECURSE IV_INTEGRATED_WEB_ASSETS CONFIGURE_DEPENDS
 set_property(TARGET iv_integrated_web APPEND PROPERTY LINK_DEPENDS
   ${IV_INTEGRATED_WEB_ASSETS} ${IV_SCRCPY_SERVER_FILE})
 
-# The page fetches the .wasm and .data packed, and unpacks them.
-iv_web_pack(iv_integrated_web)
+# The page, written from its template, and the files that it loads, with a
+# hash of their content in their names. The .wasm and .data are packed.
+iv_web_page(iv_integrated_web PAGE integrated.html.in
+  FILES NAV_BUTTONS_JS=${CMAKE_CURRENT_SOURCE_DIR}/NavButtons.js)
 
-# Beside the logcat viewer, in the same folder of the same component.
-install(FILES
-  integrated.html
-  NavButtons.js
-  $<TARGET_FILE:iv_integrated_web>
-  $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.wasm.xz
-  $<TARGET_FILE_DIR:iv_integrated_web>/iv_integrated_web.data.xz
-  DESTINATION .
-  COMPONENT web)
+# Beside the logcat viewer, in the same folder of the same component: the
+# license of libvterm.
 install(FILES "${libvterm_SOURCE_DIR}/LICENSE"
   DESTINATION licenses RENAME libvterm-MIT.txt COMPONENT web)

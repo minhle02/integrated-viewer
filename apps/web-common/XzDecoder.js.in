@@ -1,12 +1,13 @@
-// Loads a web app from .xz files: each page fetches <app>.wasm.xz and
-// <app>.data.xz in place of the .wasm and .data, at about a third of their
-// size, for slow networks. Browsers cannot unpack xz, so this file carries a
-// decoder: XZ Embedded, built from XzDecoder.cpp to WebAssembly (about 11 KB),
-// which the build writes into this file. It needs no help from the server.
+// Loads a web app from .xz files: each page fetches the app's .wasm.xz and
+// .data.xz in place of the .wasm and .data, at about a third of their size,
+// for slow networks. The page names the files: this script makes no names.
+// Browsers cannot unpack xz, so this file carries a decoder: XZ Embedded, built
+// from XzDecoder.cpp to WebAssembly (about 11 KB), which the build writes into
+// this file. It needs no help from the server.
 //
-//   ivXz.load(Module, 'iv_logcat_web', say)  before the app's script is added
-//   ivXz.fetch(url, onBytes)                 an .xz file, unpacked
-//   ivXz.unpack(bytes)                       the bytes of an .xz file, unpacked
+//   ivXz.load(Module, {wasm, data}, say)  before the app's script is added
+//   ivXz.fetch(url, onBytes)              an .xz file, unpacked
+//   ivXz.unpack(bytes)                    the bytes of an .xz file, unpacked
 (() => {
   const DECODER = '@IV_WASM_BASE64@';
   // XZ Embedded's xz_ret, by value.
@@ -46,10 +47,14 @@
   };
 
   // Fetches an .xz file and unpacks it. onBytes(received, total) follows the
-  // download; total is 0 when the server does not say it.
+  // download; total is 0 when the server does not say it. An error for an HTTP
+  // status has it as `status`: 404 tells the page that a file is missing.
   const fetchFile = async (url, onBytes = () => {}) => {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(url + ': ' + response.status + ' ' + response.statusText);
+    if (!response.ok) {
+      throw Object.assign(new Error(url + ': ' + response.status + ' ' + response.statusText),
+                          {status: response.status});
+    }
     // With Content-Encoding, the length is of the bytes as they were sent.
     const total = response.headers.has('Content-Encoding') ? 0
         : Number(response.headers.get('Content-Length')) || 0;
@@ -78,10 +83,11 @@
 
   const megabytes = (bytes) => (bytes / 1e6).toFixed(1);
 
-  // Fetches the .wasm.xz and .data.xz of the app `name`, both at once, and
-  // gives them to Emscripten through `Module`. Call it before the app's script
-  // is added. onStatus(text) shows the progress.
-  const load = async (Module, name, onStatus = () => {}) => {
+  // Fetches the app's .wasm.xz and .data.xz, the URLs `files.wasm` and
+  // `files.data`, both at once, and gives them to Emscripten through `Module`.
+  // Call it before the app's script is added. onStatus(text) shows the
+  // progress.
+  const load = async (Module, files, onStatus = () => {}) => {
     const received = [0, 0];
     const totals = [0, 0];
     const progress = (index) => (bytes, total) => {
@@ -94,15 +100,15 @@
     };
     // The module compiles while the data still comes.
     const [wasm, unpackedData] = await Promise.all([
-      fetchFile(name + '.wasm.xz', progress(0)).then((bytes) => WebAssembly.compile(bytes)),
-      fetchFile(name + '.data.xz', progress(1)),
+      fetchFile(files.wasm, progress(0)).then((bytes) => WebAssembly.compile(bytes)),
+      fetchFile(files.data, progress(1)),
     ]);
     let data = unpackedData;
     onStatus('Starting…');
     Module.instantiateWasm = (imports, ready) => {
       WebAssembly.instantiate(wasm, imports).then(
           (instance) => ready(instance, wasm),
-          (error) => Module.onAbort?.('could not start ' + name + '.wasm: ' + error));
+          (error) => Module.onAbort?.('could not start ' + files.wasm + ': ' + error));
       return {};  // the exports come later, through ready
     };
     // Emscripten asks once, as its script starts.

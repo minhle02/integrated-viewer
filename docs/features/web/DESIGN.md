@@ -69,17 +69,17 @@ sequenceDiagram
     participant B as Browser
     participant S as Server
     participant M as main()
-    B->>S: logcat.html, XzDecoder.js
+    B->>S: logcat.html, XzDecoder-<hash>.js
     opt not cross-origin isolated
         B->>B: register CoiServiceWorker.js, reload one time
     end
     par
         B->>S: host.js, if the site has one
     and
-        B->>S: iv_logcat_web.wasm.xz, .data.xz
+        B->>S: iv_logcat_web-<hash>.wasm.xz, .data.xz
         B->>B: unpack both, compile the .wasm
     end
-    B->>S: iv_logcat_web.js
+    B->>S: iv_logcat_web-<hash>.js
     B->>B: start the 12 workers of the pool
     B->>M: run
     M->>M: WebApp::create: fonts, window, caches, pool, wiring, effects, runtime
@@ -277,6 +277,8 @@ The `.wasm` and the `.data` are about 8 MB. A server can compress them, but only
 | gzip | 3.6 MB | The browser unpacks it, but the files are 40% larger |
 | Brotli, zstd | 2.7 MB, 2.9 MB | Not every browser unpacks them in a page. As `Content-Encoding`, the server must be configured |
 | **xz** | **2.6 MB** | Chosen. Unpacking takes about 0.15 s |
+
+The files have a hash of their content in their names. See [web file names](../web-file-names/DESIGN.md).
 
 A disadvantage: Chrome keeps no compiled code for a module that the page compiles from bytes. Each visit compiles the `.wasm` again. For the commands and the checks by hand, see [the development guide](../../development.md).
 
