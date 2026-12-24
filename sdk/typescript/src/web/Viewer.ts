@@ -12,7 +12,7 @@ export type Intent = NonNullable<view.IntentT['body']>;
 /** A part of the state, as view.fbs has it. */
 export type Section = view.FilesSection|view.FiltersSection|view.LogSection|
     view.SearchSection|view.StreamSection|view.BookmarksSection|
-    view.NoticesSection;
+    view.NoticesSection|view.UserColorsSection;
 
 /** The .wasm of the module: its bytes, or where to fetch them. */
 export type WasmSource = URL|string|ArrayBuffer|Uint8Array;
@@ -74,6 +74,7 @@ const SECTIONS: Record<
   [view.Section.StreamSection]: view.StreamSection,
   [view.Section.BookmarksSection]: view.BookmarksSection,
   [view.Section.NoticesSection]: view.NoticesSection,
+  [view.Section.UserColorsSection]: view.UserColorsSection,
 };
 
 function sectionOf(bytes: Uint8Array): {type: view.Section; section: Section} {

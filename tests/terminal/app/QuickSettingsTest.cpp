@@ -45,8 +45,8 @@ TEST_CASE("QuickSettings: the text of the file is read") {
   REQUIRE(state.groups.size() == 2U);
   CHECK(state.groups[0].id == 1U);
   CHECK(state.groups[0].name == "group 1");
-  CHECK(state.groups[0].color == ui::MARK_COLOR_BLUE);
-  CHECK(state.groups[1].color == ui::MARK_COLOR_GREEN);
+  CHECK(state.groups[0].color == ui::UserColor{ui::USER_HUE_BLUE});
+  CHECK(state.groups[1].color == ui::UserColor{ui::USER_HUE_GREEN});
   REQUIRE(state.groups[0].commands.size() == 1U);
   CHECK(state.groups[0].commands[0].label == "command 1");
   CHECK(state.groups[0].commands[0].command == "echo \"This is a command\"");
@@ -73,7 +73,7 @@ TEST_CASE("QuickSettings: what is written reads back the same") {
   CHECK(second.groups == first.groups);
   CHECK(second.openGroups == first.openGroups);
   const std::string& text = backend.texts["terminal.quick"];
-  CHECK(text.find("version = 1") != std::string::npos);
+  CHECK(text.find("version = 2") != std::string::npos);
   CHECK(text.find("color = 'green'") != std::string::npos);
 }
 
@@ -117,7 +117,7 @@ name = 'c'
   const auto store = kvstorage::Store::open(backend);
   const TerminalState state = QuickSettings::read(&store);
   REQUIRE(state.groups.size() == 3U);
-  CHECK(state.groups[0].color == ui::MARK_COLOR_BLUE);
+  CHECK(state.groups[0].color == ui::UserColor{ui::USER_HUE_BLUE});
   CHECK(state.groups[1].id != state.groups[0].id);
   CHECK(state.groups[2].id != state.groups[1].id);
   CHECK(state.groups[2].id != state.groups[0].id);
@@ -143,8 +143,53 @@ TEST_CASE("QuickSettings: a section that does not parse is empty") {
 }
 
 TEST_CASE("QuickSettings: the names of the colors") {
-  CHECK(QuickSettings::colorName(ui::MARK_COLOR_TEAL) == "teal");
-  CHECK(QuickSettings::colorName(ui::MARK_COLOR_BROWN) == "brown");
+  CHECK(QuickSettings::colorName(ui::UserColor{ui::USER_HUE_CYAN}) == "cyan");
+  CHECK(QuickSettings::colorName(
+            {ui::USER_HUE_BLUE, ui::USER_SHADE_LIGHTER}) == "blue-lighter");
+}
+
+TEST_CASE("QuickSettings: the old names read as the user colors in their place") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["terminal.quick"] = R"(version = 1
+[[groups]]
+id = 1
+name = 'a'
+color = 'olive'
+[[groups]]
+id = 2
+name = 'b'
+color = 'teal'
+[[groups]]
+id = 3
+name = 'c'
+color = 'violet'
+[[groups]]
+id = 4
+name = 'd'
+color = 'pink'
+[[groups]]
+id = 5
+name = 'e'
+color = 'brown'
+[[groups]]
+id = 6
+name = 'f'
+color = 'magenta-darker'
+)";
+  const auto store = kvstorage::Store::open(backend);
+  const TerminalState state = QuickSettings::read(&store);
+  REQUIRE(state.groups.size() == 6U);
+  CHECK(state.groups[0].color ==
+        ui::UserColor{ui::USER_HUE_YELLOW, ui::USER_SHADE_DARKER});
+  CHECK(state.groups[1].color ==
+        ui::UserColor{ui::USER_HUE_CYAN, ui::USER_SHADE_DARKER});
+  CHECK(state.groups[2].color == ui::UserColor{ui::USER_HUE_PURPLE});
+  CHECK(state.groups[3].color ==
+        ui::UserColor{ui::USER_HUE_MAGENTA, ui::USER_SHADE_LIGHTER});
+  CHECK(state.groups[4].color ==
+        ui::UserColor{ui::USER_HUE_ORANGE, ui::USER_SHADE_DARKEST});
+  CHECK(state.groups[5].color ==
+        ui::UserColor{ui::USER_HUE_MAGENTA, ui::USER_SHADE_DARKER});
 }
 
 }  // namespace iv::terminal

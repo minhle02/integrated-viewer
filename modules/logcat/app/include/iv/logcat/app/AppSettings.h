@@ -17,7 +17,7 @@ namespace iv::logcat {
 // filter record.
 class AppSettings {
  public:
-  static constexpr int64_t FILTERS_VERSION = 1;
+  static constexpr int64_t FILTERS_VERSION = 2;
   static constexpr int64_t RECENT_VERSION = 1;
 
   // The first state of the app. With no store, the default state. The filters

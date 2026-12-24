@@ -94,9 +94,9 @@ void filterRow(const FilterItem& i_item, const ui::Look& i_look,
   const std::string name = std::format("filter{}", id);
   const std::string label = labelOf(i_item);
   const bool selected = o_memory.selected == id;
-  std::optional<ui::MarkColor> mark;
+  std::optional<ui::UserLook> look;
   if (i_item.color) {
-    mark = static_cast<ui::MarkColor>(*i_item.color % ui::MARK_COLOR_MAX);
+    look = ui::UserLook{*i_item.color, i_item.style};
   }
   const char* sign = "";
   if (i_item.filter.kind == FILTER_KIND_POSITIVE) {
@@ -109,7 +109,7 @@ void filterRow(const FilterItem& i_item, const ui::Look& i_look,
                          .label = label,
                          .checked = i_item.filter.enabled,
                          .sign = sign,
-                         .mark = mark,
+                         .look = look,
                          .selected = selected,
                          .removable = selected,
                          .editable = selected,

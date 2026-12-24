@@ -39,6 +39,7 @@
 #include "iv/ports/FileRefs.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Theme.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::desktop {
 namespace {
@@ -129,7 +130,7 @@ int32_t screenshot(ui::Window& o_window, Runtime& o_runtime,
     item.filter.kind = i_kind;
     item.filter.when.tag = logcat::TextMatch{i_tag, false};
     if (i_kind == logcat::FILTER_KIND_COLOR) {
-      item.color = static_cast<uint8_t>(ui::MARK_COLOR_TEAL);
+      item.color = ui::UserColor{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE};
     }
     o_runtime.dispatch(logcat::ToFilters{logcat::FilterAdded{item}});
   };

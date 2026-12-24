@@ -3,8 +3,9 @@
 import {type Intent, view} from 'ivlogcat/web';
 
 import {textOf} from './core/CellText.js';
+import {refOf, type UserColors} from './core/UserColors.js';
 import {conditions, count} from './core/Words.js';
-import {button, el, icon} from './Dom.js';
+import {applyLook, button, el, icon} from './Dom.js';
 import {FilterForm} from './FilterForm.js';
 
 function labelOf(spec: view.FilterSpec): string {
@@ -17,19 +18,23 @@ function labelOf(spec: view.FilterSpec): string {
 }
 
 function kindIcon(spec: view.FilterSpec): HTMLElement {
-  const color = spec.color();
-  if (spec.kind() !== view.FilterKind.Negative && color !== null) {
-    const swatch = el('span', `swatch m${color}`);
-    swatch.title = spec.kind() === view.FilterKind.Color ? 'Colors its lines' :
-                                                           'Shows its lines';
-    return swatch;
-  }
-  const kind = icon(
-      spec.kind() === view.FilterKind.Negative ? 'circle-slash' : 'filter');
-  kind.title =
-      spec.kind() === view.FilterKind.Negative ? 'Hides its lines' :
-                                                 'Shows its lines';
-  return kind;
+  const kind = spec.kind();
+  const name = kind === view.FilterKind.Negative ? 'circle-slash' :
+      kind === view.FilterKind.Color             ? 'symbol-color' :
+                                                   'filter';
+  const element = icon(name);
+  element.title = kind === view.FilterKind.Negative ? 'Hides its lines' :
+      kind === view.FilterKind.Color               ? 'Colors its lines' :
+                                                     'Shows its lines';
+  return element;
+}
+
+/** The name of a filter, in its color and style. */
+function nameOf(spec: view.FilterSpec, colors: UserColors|undefined):
+    HTMLElement {
+  const name = el('span', 'filter-name', labelOf(spec));
+  applyLook(name, colors?.look(refOf(spec.userColor()), spec.style()) ?? null);
+  return name;
 }
 
 class FilterPane {
@@ -41,6 +46,7 @@ class FilterPane {
   readonly #problems: HTMLElement;
   readonly #apply: HTMLButtonElement;
   #section: view.FiltersSection|undefined;
+  #colors: UserColors|undefined;
 
   constructor(root: HTMLElement, send: (intent: Intent) => void) {
     this.#send = send;
@@ -66,11 +72,14 @@ class FilterPane {
            el('span', 'grow'), this.#apply));
   }
 
-  render(section: view.FiltersSection|undefined): void {
-    if (section === this.#section) {
+  render(section: view.FiltersSection|undefined,
+         colors: UserColors|undefined): void {
+    if (section === this.#section && colors === this.#colors) {
       return;
     }
     this.#section = section;
+    this.#colors = colors;
+    this.#form.colors = colors;
     const items: view.FilterSpec[] = [];
     for (let i = 0; i < (section?.itemsLength() ?? 0); ++i) {
       items.push(section!.items(i)!);
@@ -98,7 +107,8 @@ class FilterPane {
     check.checked = spec.enabled();
     check.addEventListener(
         'change', () => this.#send(new view.FilterToggleT(id, check.checked)));
-    const label = el('label', 'item-label', kindIcon(spec), labelOf(spec));
+    const label =
+        el('label', 'item-label', kindIcon(spec), nameOf(spec, this.#colors));
     label.htmlFor = check.id;
     const words = conditions(spec.when());
     label.title = words;
@@ -218,8 +228,9 @@ export class SidePane {
 
   render(
       filters: view.FiltersSection|undefined,
-      bookmarks: view.BookmarksSection|undefined): void {
-    this.#filters.render(filters);
+      bookmarks: view.BookmarksSection|undefined,
+      colors: UserColors|undefined): void {
+    this.#filters.render(filters, colors);
     this.#bookmarks.render(bookmarks);
   }
 

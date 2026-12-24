@@ -26,6 +26,7 @@
 #include "iv/logcat/app/save/SaveUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/ui/TableSelect.h"
+#include "iv/ui/UserPalette.h"
 #include "view_generated.h"
 
 namespace iv::logcat {
@@ -161,6 +162,19 @@ Offset<flatbuffers::Vector<Offset<fb::Suggestion>>> suggestions(
   return o_builder.CreateVector(list);
 }
 
+// A user color as the wire has it, or none.
+std::optional<fb::UserColor> userColor(
+    const std::optional<ui::UserColor>& i_color) {
+  if (!i_color) {
+    return std::nullopt;
+  }
+  return fb::UserColor(i_color->hue, i_color->shade);
+}
+
+const fb::UserColor* pointer(const std::optional<fb::UserColor>& i_color) {
+  return i_color ? &*i_color : nullptr;
+}
+
 Offset<fb::FiltersSection> filters(Builder& o_builder,
                                    const AppState& i_state) {
   const FiltersState& state = i_state.filters;
@@ -169,10 +183,12 @@ Offset<fb::FiltersSection> filters(Builder& o_builder,
   for (const FilterItem& item : state.items) {
     const String name = text(o_builder, item.name);
     const auto when = predicate(o_builder, item.filter.when);
+    const std::optional<fb::UserColor> color = userColor(item.color);
     items.push_back(fb::CreateFilterSpec(
         o_builder, item.filter.id,
         static_cast<fb::FilterKind>(item.filter.kind), item.filter.enabled,
-        name, optional<uint8_t>(item.color), when));
+        name, when, pointer(color),
+        static_cast<fb::UserColorStyle>(item.style)));
   }
   const auto list = o_builder.CreateVector(items);
   const auto quick = predicate(o_builder, state.quick);
@@ -269,10 +285,17 @@ Offset<fb::RowsView> rowsView(Builder& o_builder, const Table& i_table) {
     const ui::RowStyle style =
         RowStyles::of(list, i_table.filters, list.firstHeld + index)
             .value_or(ui::RowStyle{});
-    rows.push_back(fb::CreateRow(o_builder, row.lineNumber + 1U,
-                                 optional<uint8_t>(style.mark), style.wholeRow,
-                                 style.dim, style.faint, time, pid, tid, level,
-                                 tag, message));
+    std::optional<ui::UserColor> lookColor;
+    auto lookStyle = ui::USER_COLOR_STYLE_TEXT;
+    if (style.look) {
+      lookColor = style.look->color;
+      lookStyle = style.look->style;
+    }
+    const std::optional<fb::UserColor> color = userColor(lookColor);
+    rows.push_back(fb::CreateRow(
+        o_builder, row.lineNumber + 1U, optional<uint8_t>(style.mark),
+        style.dim, style.faint, time, pid, tid, level, tag, message,
+        pointer(color), static_cast<fb::UserColorStyle>(lookStyle)));
   }
   const auto held = o_builder.CreateVector(rows);
   Offset<fb::Selection> selection;
@@ -479,6 +502,34 @@ Offset<fb::NoticesSection> noticesSection(Builder& o_builder,
       static_cast<fb::CopyField>(as.field), as.filter, values);
 }
 
+// The 40 user colors, from the palette alone.
+Offset<fb::UserColorsSection> userColorsSection(Builder& o_builder) {
+  std::vector<String> hues;
+  for (uint8_t hue = 0U; hue < ui::USER_HUE_MAX; ++hue) {
+    hues.push_back(text(o_builder, ui::UserPalette::hueLabel(
+                                       static_cast<ui::UserHue>(hue))));
+  }
+  std::vector<String> shades;
+  for (uint8_t shade = 0U; shade < ui::USER_SHADE_MAX; ++shade) {
+    shades.push_back(text(o_builder, ui::UserPalette::shadeLabel(
+                                         static_cast<ui::UserShade>(shade))));
+  }
+  std::vector<fb::UserSwatch> swatches;
+  for (uint8_t shade = 0U; shade < ui::USER_SHADE_MAX; ++shade) {
+    for (uint8_t hue = 0U; hue < ui::USER_HUE_MAX; ++hue) {
+      const ui::UserColor color{static_cast<ui::UserHue>(hue),
+                                static_cast<ui::UserShade>(shade)};
+      swatches.emplace_back(ui::UserPalette::rgb(color),
+                            ui::UserPalette::ink(color));
+    }
+  }
+  const auto hueList = o_builder.CreateVector(hues);
+  const auto shadeList = o_builder.CreateVector(shades);
+  const auto swatchList = o_builder.CreateVectorOfStructs(swatches);
+  return fb::CreateUserColorsSection(o_builder, hueList, shadeList,
+                                     ui::USER_SHADE_TRUE, swatchList);
+}
+
 }  // namespace
 
 StateWriter::StateWriter(const bool i_offersStreams)
@@ -522,6 +573,10 @@ std::vector<std::byte> StateWriter::write(
     case SECTION_KIND_NOTICES:
       type = fb::Section::NoticesSection;
       section = noticesSection(builder, i_state).Union();
+      break;
+    case SECTION_KIND_USER_COLORS:
+      type = fb::Section::UserColorsSection;
+      section = userColorsSection(builder).Union();
       break;
     default:
       return {};

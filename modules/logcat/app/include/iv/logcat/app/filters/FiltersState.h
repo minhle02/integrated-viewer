@@ -11,6 +11,7 @@
 #include "iv/logcat/app/RecentList.h"
 #include "iv/logcat/app/filters/QuickField.h"
 #include "iv/logcat/core/Filter.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::logcat {
 
@@ -18,8 +19,9 @@ namespace iv::logcat {
 struct FilterItem {
   Filter filter;     // what the engine is given
   std::string name;  // may be empty
-  // The color it gives its lines, as the number of a mark color.
-  std::optional<uint8_t> color;
+  // The color it gives its lines, and how: in the text, or behind it.
+  std::optional<ui::UserColor> color;
+  ui::UserColorStyle style = ui::USER_COLOR_STYLE_TEXT;
 };
 
 // Nothing is being waited for.

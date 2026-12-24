@@ -475,7 +475,8 @@ All views use one set of design tokens and components. They are in `iv_ui_kit` (
 | Tokens | Holds |
 |---|---|
 | `ColorToken` | 16 colors, each named by its purpose: table, panel, bar, raised, line, strong, hover, text, dim, faint, selected, focus, accent, on accent, hit, hit text |
-| `MarkColor` | 10 colors for filters and levels, in `table-model`. Errors are red, warnings are yellow, and success is green. |
+| `MarkColor` | 10 theme colors with a meaning, such as a level, in `table-model`. Errors are red, warnings are yellow, and success is green. |
+| `UserColor`, `UserLook` | The 40 colors of filters and quick command groups, and a filter's style, in `table-model`. They do not depend on the theme. See [user colors](../user-colors/INTENT.md). |
 | sizes | spacing steps, corner radius, the heights of rows, controls, bars, and the status bar, font and icon sizes |
 
 - Each of the ten palettes (`PALETTES`, one per `ThemeId`) gives values to the same names, and its own corner radii. `Theme` returns those values. `Theme::apply` puts them into the style of Dear ImGui. So what Dear ImGui draws on its own matches the rest. A switch only redraws.
@@ -488,7 +489,7 @@ All views use one set of design tokens and components. They are in `iv_ui_kit` (
 | Group | Components |
 |---|---|
 | Layout | toolbar, side panel with section headers, tab bar, splitter, status bar |
-| Controls | button (text, icon, or both), toggle button, segmented control, drop-down, color swatch picker, checkbox, text field with an error state, selectable text, tooltip |
+| Controls | button (text, icon, or both), toggle button, segmented control, drop-down, color picker with **More colors**, the **Text** box of a look, checkbox, text field with an error state, selectable text, tooltip |
 | Composite | list row, tree row, dialog, context menu, progress, empty state |
 | Data | `VirtualTable` |
 

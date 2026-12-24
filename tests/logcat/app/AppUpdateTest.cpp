@@ -758,7 +758,7 @@ std::vector<Cmd> addColor(AppState& o_state, const std::string& i_tag) {
   FilterItem item;
   item.filter.kind = FILTER_KIND_COLOR;
   item.filter.when.tag = TextMatch{i_tag, false};
-  item.color = 3U;
+  item.color = ui::UserColor{ui::USER_HUE_YELLOW, ui::USER_SHADE_DARKER};
   const auto added = apply(o_state, ToFilters{FilterAdded{item}});
   const auto pressed = apply(o_state, ToFilters{FiltersApplyPressed{}});
   return added.empty() ? pressed : added;

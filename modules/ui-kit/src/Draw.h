@@ -9,6 +9,7 @@
 
 #include "iv/ui/Look.h"
 #include "iv/ui/TableSource.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::ui {
 
@@ -40,6 +41,10 @@ class Draw {
  public:
   static uint32_t color(const Look& i_look, const ColorToken i_token);
   static uint32_t mark(const Look& i_look, const MarkColor i_mark);
+  // A user color, the same in every theme, and the black or white that text
+  // on it is drawn in.
+  static uint32_t user(const UserColor i_color);
+  static uint32_t userInk(const UserColor i_color);
   // The rounding of a control's corners, and of a popup's, in the theme.
   static float corner(const Look& i_look);
   static float popupCorner(const Look& i_look);
@@ -47,7 +52,8 @@ class Draw {
   static void fill(const Rect& i_area, const uint32_t i_color,
                    const float i_rounding = 0.0F);
   static void border(const Rect& i_area, const uint32_t i_color,
-                     const float i_rounding = 0.0F);
+                     const float i_rounding = 0.0F,
+                     const float i_thickness = 1.0F);
 
   static float width(const FontRef& i_font, const std::string_view i_text);
 

@@ -85,6 +85,10 @@ class FakePort : public ClientPort {
   const viewfb::NoticesSection* notices() const {
     return section<viewfb::NoticesSection>(viewfb::Section::NoticesSection);
   }
+  const viewfb::UserColorsSection* userColors() const {
+    return section<viewfb::UserColorsSection>(
+        viewfb::Section::UserColorsSection);
+  }
   // How often a section has been sent.
   uint32_t countOf(const viewfb::Section i_type) const {
     return m_counts.at(static_cast<size_t>(i_type));
@@ -222,8 +226,22 @@ class Intents {
         tag = viewfb::CreateMatch(o_builder, pattern, false);
       }
       const auto when = viewfb::CreatePredicate(o_builder, 0U, 0, 0, tag);
+      const auto spec =
+          viewfb::CreateFilterSpec(o_builder, 0U, i_kind, true, 0, when);
+      return viewfb::CreateFilterAdd(o_builder, spec);
+    });
+  }
+  // A filter on the message, to be added, in a color and a style.
+  static std::vector<std::byte> addMessageFilter(
+      const viewfb::FilterKind i_kind, const std::string& i_message,
+      const viewfb::UserColor& i_color, const viewfb::UserColorStyle i_style) {
+    return of([&](auto& o_builder) {
+      const auto pattern = o_builder.CreateString(i_message);
+      const auto message = viewfb::CreateMatch(o_builder, pattern, false);
+      const auto when =
+          viewfb::CreatePredicate(o_builder, 0U, 0, 0, 0, message);
       const auto spec = viewfb::CreateFilterSpec(o_builder, 0U, i_kind, true, 0,
-                                                 flatbuffers::nullopt, when);
+                                                 when, &i_color, i_style);
       return viewfb::CreateFilterAdd(o_builder, spec);
     });
   }

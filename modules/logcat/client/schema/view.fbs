@@ -30,14 +30,27 @@ table Predicate {
 // The values of FilterKind in iv/logcat/core/Filter.h.
 enum FilterKind : ubyte { Positive, Negative, Color }
 
+// The values of UserColorStyle in iv/ui/UserColor.h: the text in the color,
+// or the color behind the text.
+enum UserColorStyle : ubyte { Text, Highlight }
+
+// One of the 40 user colors: a UserHue and a UserShade of iv/ui/UserColor.h.
+// UserColorsSection gives the RGB of each.
+struct UserColor {
+  hue: ubyte;
+  shade: ubyte;
+}
+
 // A filter as the user has it.
 table FilterSpec {
   id: uint;  // the app's; not read for a filter being added
   kind: FilterKind;
   enabled: bool;
   name: string;
-  color: ubyte = null;  // a MarkColor
+  color: ubyte = null (deprecated);  // was a MarkColor: see user_color
   when: Predicate (required);
+  user_color: UserColor;  // none: no color
+  style: UserColorStyle;
 }
 
 // Intents: from the UI to the app.
@@ -278,8 +291,8 @@ table Cell {
 
 table Row {
   line: ulong;  // its number among all lines, from 1
-  mark: ubyte = null;  // a MarkColor
-  whole_row: bool;     // the mark colors the secondary columns too
+  mark: ubyte = null;  // a MarkColor of the theme, for the level, in the main columns
+  whole_row: bool (deprecated);  // a filter's color is user_color now
   dim: bool;
   faint: bool;
   time: Cell;
@@ -288,6 +301,10 @@ table Row {
   level: Cell;
   tag: Cell;
   message: Cell;
+  // A filter's look, in every column. It takes the place of mark, dim and
+  // faint.
+  user_color: UserColor;
+  style: UserColorStyle;
 }
 
 struct Range {
@@ -440,9 +457,25 @@ table NoticesSection {
   copy_values: ulong;  // one per line, or for a filter one per different value
 }
 
+// The RGB of one user color, and the black or white of text on it. Both
+// 0xRRGGBB.
+struct UserSwatch {
+  rgb: uint;
+  ink: uint;
+}
+
+// The 40 user colors, the same in every theme. It never changes, so it is
+// sent once. A UI draws filters from it, and keeps no copy of its own.
+table UserColorsSection {
+  hues: [string];    // the label of each hue: "Red", ..., "Magenta"
+  shades: [string];  // the label of each shade: "lightest", ..., "" for true
+  true_shade: ubyte;
+  swatches: [UserSwatch];  // index = shade * the number of hues + hue
+}
+
 union Section {
   FilesSection, FiltersSection, LogSection, SearchSection, StreamSection,
-  BookmarksSection, NoticesSection
+  BookmarksSection, NoticesSection, UserColorsSection
 }
 
 table State {

@@ -8,6 +8,7 @@
 
 #include "iv/ui/Look.h"
 #include "iv/ui/Splitter.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::gallery {
 
@@ -26,7 +27,7 @@ class ComponentsPage {
   struct Filter {
     std::string name;
     bool on = true;
-    std::optional<ui::MarkColor> mark;
+    std::optional<ui::UserLook> look;
   };
 
   struct Node {
@@ -59,7 +60,8 @@ class ComponentsPage {
   std::array<bool, 7> m_levels = {};
   bool m_matchCase = false;
   uint32_t m_kind = 0U;
-  ui::MarkColor m_color = ui::MARK_COLOR_TEAL;
+  ui::UserColor m_color{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE};
+  uint32_t m_style = ui::USER_COLOR_STYLE_TEXT;
   std::string m_tag;
   std::string m_pattern = "(timeout";
   size_t m_device = 0U;

@@ -68,7 +68,8 @@ bool sameItems(const Items& i_left, const Items& i_right) {
                i_a.filter.kind == i_b.filter.kind &&
                i_a.filter.enabled == i_b.filter.enabled &&
                FilterChanges::samePredicate(i_a.filter.when, i_b.filter.when) &&
-               i_a.name == i_b.name && i_a.color == i_b.color;
+               i_a.name == i_b.name && i_a.color == i_b.color &&
+               i_a.style == i_b.style;
       });
 }
 

@@ -26,7 +26,7 @@ std::string QuickCommands::trimmed(const std::string& i_text) {
 
 bool QuickCommands::addGroup(std::vector<QuickGroup>& o_groups,
                              uint32_t& o_nextId, const std::string& i_name,
-                             const ui::MarkColor i_color) {
+                             const ui::UserColor i_color) {
   const std::string name = trimmed(i_name);
   if (name.empty()) {
     return false;
@@ -39,7 +39,7 @@ bool QuickCommands::addGroup(std::vector<QuickGroup>& o_groups,
 bool QuickCommands::changeGroup(std::vector<QuickGroup>& o_groups,
                                 const uint32_t i_group,
                                 const std::string& i_name,
-                                const ui::MarkColor i_color) {
+                                const ui::UserColor i_color) {
   QuickGroup* const group = groupOf(o_groups, i_group);
   const std::string name = trimmed(i_name);
   if (group == nullptr || name.empty()) {
@@ -132,11 +132,13 @@ std::string QuickCommands::typed(const std::string& i_command) {
   return out;
 }
 
-ui::MarkColor QuickCommands::nextFreeColor(
+ui::UserColor QuickCommands::nextFreeColor(
     const std::vector<QuickGroup>& i_groups) {
-  std::array<uint32_t, ui::MARK_COLOR_MAX> counts{};
+  std::array<uint32_t, ui::USER_HUE_MAX> counts{};
   for (const QuickGroup& group : i_groups) {
-    ++counts[group.color];
+    if (group.color.shade == ui::USER_SHADE_TRUE) {
+      ++counts[group.color.hue];
+    }
   }
   size_t best = 0U;
   for (size_t color = 1U; color < counts.size(); ++color) {
@@ -144,7 +146,7 @@ ui::MarkColor QuickCommands::nextFreeColor(
       best = color;
     }
   }
-  return static_cast<ui::MarkColor>(best);
+  return {static_cast<ui::UserHue>(best), ui::USER_SHADE_TRUE};
 }
 
 uint32_t QuickCommands::nextIdAfter(const std::vector<QuickGroup>& i_groups) {

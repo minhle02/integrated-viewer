@@ -13,7 +13,7 @@
 #include "iv/kvstorage/Value.h"
 #include "iv/logcat/app/RecentList.h"
 #include "iv/logcat/app/filters/FilterRules.h"
-#include "iv/ui/RowStyle.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::logcat {
 namespace {
@@ -81,8 +81,28 @@ std::string lettersOf(const LevelMask i_levels) {
   return letters;
 }
 
+// The color of a filter. Version 1 kept the number of a mark, which a user
+// color takes the place of. Later versions keep its name.
+std::optional<ui::UserColor> colorOf(const kvstorage::Record& i_record,
+                                     const int64_t i_version) {
+  const kvstorage::Scalar* const color = i_record.find("color");
+  if (color == nullptr) {
+    return std::nullopt;
+  }
+  if (i_version <= 1) {
+    const int64_t* const number = std::get_if<int64_t>(color);
+    if (number == nullptr || *number < 0 || *number >= ui::MARK_COLOR_MAX) {
+      return std::nullopt;
+    }
+    return ui::UserColors::fromMark(static_cast<ui::MarkColor>(*number));
+  }
+  const std::string* const name = std::get_if<std::string>(color);
+  return name == nullptr ? std::nullopt : ui::UserColors::find(*name);
+}
+
 // A filter, or none for a record with a kind that is not known.
-std::optional<FilterItem> itemOf(const kvstorage::Record& i_record) {
+std::optional<FilterItem> itemOf(const kvstorage::Record& i_record,
+                                 const int64_t i_version) {
   const std::string* const kind = textOf(i_record, "kind");
   if (kind == nullptr) {
     return std::nullopt;
@@ -102,11 +122,10 @@ std::optional<FilterItem> itemOf(const kvstorage::Record& i_record) {
   if (const std::string* const name = textOf(i_record, "name")) {
     item.name = *name;
   }
-  if (const kvstorage::Scalar* const color = i_record.find("color")) {
-    const int64_t* const number = std::get_if<int64_t>(color);
-    if (number != nullptr && *number >= 0 && *number < ui::MARK_COLOR_MAX) {
-      item.color = static_cast<uint8_t>(*number);
-    }
+  item.color = colorOf(i_record, i_version);
+  if (const std::string* const style = textOf(i_record, "style")) {
+    item.style =
+        ui::UserColors::findStyle(*style).value_or(ui::USER_COLOR_STYLE_TEXT);
   }
   if (const std::string* const levels = textOf(i_record, "levels")) {
     item.filter.when.levels = levelsOf(*levels);
@@ -130,7 +149,11 @@ kvstorage::Record recordOf(const FilterItem& i_item) {
     fields.emplace_back("name", i_item.name);
   }
   if (i_item.color) {
-    fields.emplace_back("color", static_cast<int64_t>(*i_item.color));
+    fields.emplace_back("color", ui::UserColors::name(*i_item.color));
+  }
+  if (i_item.style != ui::USER_COLOR_STYLE_TEXT) {
+    fields.emplace_back("style",
+                        std::string(ui::UserColors::styleName(i_item.style)));
   }
   if (i_item.filter.when.levels != 0U) {
     fields.emplace_back("levels", lettersOf(i_item.filter.when.levels));
@@ -156,8 +179,8 @@ int64_t versionOf(const kvstorage::Store& i_store,
 }
 
 void readFilters(const kvstorage::Store& i_store, FiltersState& o_state) {
-  o_state.keepList =
-      versionOf(i_store, FILTERS_SECTION) <= AppSettings::FILTERS_VERSION;
+  const int64_t version = versionOf(i_store, FILTERS_SECTION);
+  o_state.keepList = version <= AppSettings::FILTERS_VERSION;
   const std::optional<kvstorage::Value> value =
       i_store.get({std::string(FILTERS_SECTION), std::string(FILTERS_KEY)});
   const auto* const records =
@@ -166,7 +189,7 @@ void readFilters(const kvstorage::Store& i_store, FiltersState& o_state) {
     return;
   }
   for (const kvstorage::Record& record : *records) {
-    std::optional<FilterItem> item = itemOf(record);
+    std::optional<FilterItem> item = itemOf(record, version);
     if (item) {
       item->filter.id = ++o_state.lastId;
       o_state.items.push_back(std::move(*item));

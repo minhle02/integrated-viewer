@@ -36,7 +36,7 @@ class QuickDialog {
 
   bool m_open = false;
   std::string m_newName;
-  ui::MarkColor m_newColor = ui::MARK_COLOR_BLUE;
+  ui::UserColor m_newColor;
   bool m_newColorSet = false;
   std::map<uint32_t, std::string> m_names;  // names being typed, by group
   std::map<uint32_t, CommandDraft> m_drafts;

@@ -9,12 +9,15 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "iv/ui/Button.h"
 #include "iv/ui/Checkbox.h"
+#include "iv/ui/ColorPicker.h"
+#include "iv/ui/ColorPreview.h"
 #include "iv/ui/ContextMenu.h"
 #include "iv/ui/Dialog.h"
 #include "iv/ui/Dropdown.h"
@@ -22,12 +25,12 @@
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/Splitter.h"
-#include "iv/ui/SwatchPicker.h"
 #include "iv/ui/TabBar.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ThemeDropdown.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/TreeRow.h"
+#include "iv/ui/UserPalette.h"
 
 namespace iv::ui {
 namespace {
@@ -65,6 +68,10 @@ class Screen {
       ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
       ImGui::Begin("screen", nullptr, ImGuiWindowFlags_NoDecoration);
       m_draw(m_look);
+      drawn.clear();
+      for (const ImDrawVert& vertex : ImGui::GetWindowDrawList()->VtxBuffer) {
+        drawn.insert(vertex.col);
+      }
       ImGui::End();
       ImGui::PopStyleVar();
       ImGui::EndFrame();
@@ -92,6 +99,9 @@ class Screen {
     ImGui::GetIO().AddKeyEvent(i_key, false);
     settle();
   }
+
+  // The colors drawn in the window in the last frame, not in its popups.
+  std::set<uint32_t> drawn;
 
  private:
   std::function<void(const Look&)> m_draw;
@@ -251,15 +261,83 @@ TEST_CASE("A segmented control reports a segment other than the chosen one") {
   REQUIRE(picked.value_or(0U) == 2U);
 }
 
-TEST_CASE("A swatch picker reports the color clicked") {
-  std::optional<MarkColor> picked;
+// A user color as the draw list has it.
+uint32_t packedOf(const Rgb i_color) {
+  return IM_COL32((i_color >> 16U) & 0xffU, (i_color >> 8U) & 0xffU,
+                  i_color & 0xffU, 255U);
+}
+
+// Squares of 18 with gaps of 8, then the button More colors.
+constexpr float SWATCH_STEP = 26.0F;
+constexpr float MORE_X = 8.0F * 18.0F + 7.0F * 8.0F + 12.0F;
+// The menu: under the row, inside a padding of 12, under its header of a
+// line and 8, and the gap after an item. The first square of the first row.
+constexpr float MENU_FIRST_X = 12.0F + 9.0F;
+constexpr float MENU_FIRST_Y = CONTROL_HEIGHT + 4.0F + 12.0F + 13.0F + 8.0F +
+                               4.0F + 9.0F;
+
+TEST_CASE("A color picker reports the true color clicked") {
+  std::optional<UserColor> picked;
   Screen screen([&](const Look& i_look) {
-    const auto clicked = SwatchPicker::draw({}, i_look);
+    const auto clicked = ColorPicker::draw({}, i_look);
     picked = clicked ? clicked : picked;
   });
-  // Squares of 18 with gaps of 8: the middle of the third.
-  screen.click(2.0F * 26.0F + 9.0F, 9.0F);
-  REQUIRE(picked.value_or(MARK_COLOR_MAX) == MARK_COLOR_YELLOW);
+  screen.click(2.0F * SWATCH_STEP + 9.0F, MIDDLE);
+  REQUIRE(picked == UserColor{USER_HUE_YELLOW, USER_SHADE_TRUE});
+  screen.click(7.0F * SWATCH_STEP + 9.0F, MIDDLE);
+  REQUIRE(picked == UserColor{USER_HUE_MAGENTA, USER_SHADE_TRUE});
+}
+
+TEST_CASE("More colors opens a menu of all 40, which a pick closes") {
+  std::optional<UserColor> picked;
+  Screen screen([&](const Look& i_look) {
+    const auto clicked = ColorPicker::draw({}, i_look);
+    picked = clicked ? clicked : picked;
+  });
+  // Without the menu, nothing is there.
+  screen.click(MENU_FIRST_X, MENU_FIRST_Y);
+  REQUIRE_FALSE(picked);
+  screen.click(MORE_X + 20.0F, MIDDLE);
+  screen.click(MENU_FIRST_X, MENU_FIRST_Y);
+  REQUIRE(picked == UserColor{USER_HUE_RED, USER_SHADE_LIGHTEST});
+  // The menu is closed.
+  picked.reset();
+  screen.click(MENU_FIRST_X, MENU_FIRST_Y);
+  REQUIRE_FALSE(picked);
+  // Escape closes it with no pick.
+  screen.click(MORE_X + 20.0F, MIDDLE);
+  screen.press(ImGuiKey_Escape);
+  screen.click(MENU_FIRST_X, MENU_FIRST_Y);
+  REQUIRE_FALSE(picked);
+}
+
+TEST_CASE("More colors shows a square of a chosen color that is not true") {
+  std::optional<UserColor> chosen = UserColor{USER_HUE_BLUE, USER_SHADE_TRUE};
+  Screen screen([&](const Look& i_look) {
+    ColorPicker::draw({.chosen = chosen}, i_look);
+  });
+  const UserColor other{USER_HUE_BLUE, USER_SHADE_DARKEST};
+  REQUIRE_FALSE(screen.drawn.contains(packedOf(UserPalette::rgb(other))));
+  chosen = other;
+  screen.settle();
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(other))));
+}
+
+TEST_CASE("The Text box shows the look, or a plain line") {
+  std::optional<UserLook> look;
+  Screen screen([&](const Look& i_look) {
+    ColorPreview::draw({.look = look}, i_look);
+  });
+  const UserColor color{USER_HUE_ORANGE, USER_SHADE_LIGHTER};
+  REQUIRE_FALSE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
+  look = UserLook{color};
+  screen.settle();
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
+  REQUIRE_FALSE(screen.drawn.contains(packedOf(UserPalette::ink(color))));
+  look = UserLook{color, USER_COLOR_STYLE_HIGHLIGHT};
+  screen.settle();
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::ink(color))));
 }
 
 TEST_CASE("A text field reports what is typed, and Enter") {

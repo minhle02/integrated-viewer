@@ -6,34 +6,22 @@
 #include <cstdint>
 #include <optional>
 
-namespace iv::ui {
+#include "iv/ui/MarkColor.h"
+#include "iv/ui/UserColor.h"
 
-// The colors a filter can give its rows. Errors are RED, warnings YELLOW and
-// success GREEN.
-enum MarkColor : uint8_t {
-  MARK_COLOR_RED = 0,
-  MARK_COLOR_ORANGE,
-  MARK_COLOR_YELLOW,
-  MARK_COLOR_OLIVE,
-  MARK_COLOR_GREEN,
-  MARK_COLOR_TEAL,
-  MARK_COLOR_BLUE,
-  MARK_COLOR_VIOLET,
-  MARK_COLOR_PINK,
-  MARK_COLOR_BROWN,
-  MARK_COLOR_MAX,
-};
+namespace iv::ui {
 
 // How a row is colored.
 struct RowStyle {
-  // Colors the row. Without it the text has the usual color.
+  // The level's color, in the main columns. Without it the text has the
+  // usual color. A look takes its place.
   std::optional<MarkColor> mark;
-  // The mark colors the secondary columns too, as a filter's does.
-  bool wholeRow = false;
-  // A row of little importance, drawn dim. A mark takes its place.
+  // A filter's look. It takes the whole row, in every column.
+  std::optional<UserLook> look;
+  // A row of little importance, drawn dim. A look or a mark takes its place.
   bool dim = false;
   // A row apart from the others, drawn fainter than dim in every column. A
-  // mark takes its place.
+  // look or a mark takes its place.
   bool faint = false;
 };
 

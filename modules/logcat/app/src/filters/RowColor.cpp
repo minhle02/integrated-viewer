@@ -4,7 +4,18 @@
 
 namespace iv::logcat {
 
-std::optional<uint8_t> RowColor::of(
+namespace {
+
+std::optional<ui::UserLook> lookOf(const FilterItem& i_item) {
+  if (!i_item.color) {
+    return std::nullopt;
+  }
+  return ui::UserLook{*i_item.color, i_item.style};
+}
+
+}  // namespace
+
+std::optional<ui::UserLook> RowColor::of(
     const std::vector<FilterItem>& i_items,
     const std::span<const FilterId> i_matching) {
   const auto matches = [i_matching](const FilterItem& i_item) {
@@ -15,14 +26,14 @@ std::optional<uint8_t> RowColor::of(
     // matches.
     if (item.filter.kind == FILTER_KIND_COLOR && item.filter.enabled &&
         item.color && matches(item)) {
-      return item.color;
+      return lookOf(item);
     }
   }
   const auto positive =
       std::ranges::find_if(i_items, [&matches](const FilterItem& i_item) {
         return i_item.filter.kind == FILTER_KIND_POSITIVE && matches(i_item);
       });
-  return positive == i_items.end() ? std::nullopt : positive->color;
+  return positive == i_items.end() ? std::nullopt : lookOf(*positive);
 }
 
 }  // namespace iv::logcat

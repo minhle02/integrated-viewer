@@ -10,8 +10,9 @@ import {dragged, template} from './core/ColumnWidths.js';
 import {dragRows, outside} from './core/DragScroll.js';
 import {rowSlots} from './core/RowSlots.js';
 import {isSelected} from './core/Selected.js';
+import {refOf, type UserColors} from './core/UserColors.js';
 import {count} from './core/Words.js';
-import {el} from './Dom.js';
+import {applyLook, el} from './Dom.js';
 
 /** The fewest pixels of a thumb, as the desktop app has. */
 const MINIMUM_THUMB = 20;
@@ -20,7 +21,7 @@ const IS_MAC = navigator.platform.startsWith('Mac');
 
 interface Column {
   title: string;
-  /** Dim unless the whole row is marked. */
+  /** Dim unless a filter's look colors the row. */
   secondary: boolean;
   right: boolean;
   cell: (row: view.Row) => view.Cell|null;
@@ -118,6 +119,9 @@ export class RowTable {
     this.#track.addEventListener('pointerup', (e) => this.#onThumbRelease(e));
   }
 
+  /** The user colors, from the app, that the looks of rows are drawn in. */
+  colors: UserColors|undefined;
+
   /** Words in place of the rows, or none to show the rows. */
   setEmpty(text: string|undefined, action?: HTMLElement): void {
     this.#empty.hidden = text === undefined;
@@ -164,11 +168,14 @@ export class RowTable {
       'row',
       row === null ? 'placeholder' : '',
       mark !== null ? `marked m${mark}` : '',
-      mark !== null && row!.wholeRow() ? 'whole' : '',
       row?.dim() ? 'dim' : '',
       row?.faint() ? 'faint' : '',
       selected ? 'selected' : '',
     ].join(' ');
+    // A filter's look takes every column, in place of the level's mark.
+    applyLook(element, row === null ?
+        null :
+        this.colors?.look(refOf(row.userColor()), row.style()) ?? null);
     const cells = element.children;
     for (const [index, column] of COLUMNS.entries()) {
       const cell = cells[index] as HTMLElement;

@@ -522,6 +522,8 @@ iv_add_test(iv_table_model_tests
   SOURCES
     table-model/TableScrollTest.cpp
     table-model/TableSelectTest.cpp
+    table-model/UserColorTest.cpp
+    table-model/UserPaletteTest.cpp
   DEPS iv_table_model)
 
 if(IV_BUILD_UI)

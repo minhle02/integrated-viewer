@@ -10,6 +10,7 @@
 #include <memory>
 #include <string_view>
 
+#include "Draw.h"
 #include "iv/ui/TableScroll.h"
 #include "iv/ui/TableSelect.h"
 #include "iv/ui/TextCut.h"
@@ -30,6 +31,8 @@ constexpr double DRAG_SPEED_PER_UNIT = 2.0;
 constexpr double DRAG_SPEED_MOST = 1000.0;
 // A frame longer than this, such as after the window sat idle, counts as this.
 constexpr double LONGEST_FRAME = 0.1;
+// The frame of a selected row that is highlighted.
+constexpr float SELECTED_FRAME = 2.0F;
 
 struct Area {
   ImVec2 min;
@@ -446,19 +449,44 @@ void placeholder(const std::span<const TableColumn> i_columns,
 
 uint32_t textColor(const Look& i_look, const RowStyle& i_style,
                    const TableColumn& i_column) {
+  // A filter's look takes every column.
+  if (i_style.look) {
+    return i_style.look->style == USER_COLOR_STYLE_HIGHLIGHT
+               ? Draw::userInk(i_style.look->color)
+               : Draw::user(i_style.look->color);
+  }
   // A faint row is faint in every column, unless a mark takes its place.
   if (i_style.faint && !i_style.mark) {
     return packed(i_look, COLOR_TOKEN_FAINT);
   }
-  const bool secondary =
-      i_column.secondary && !(i_style.mark && i_style.wholeRow);
-  if (secondary) {
+  if (i_column.secondary) {
     return packed(i_look, COLOR_TOKEN_DIM);
   }
   if (i_style.mark) {
     return Theme::packed(Theme::mark(i_look.theme, *i_style.mark));
   }
   return packed(i_look, i_style.dim ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT);
+}
+
+// Behind the text. A highlighted row keeps its color when it is selected,
+// and a frame in the focus color shows the selection, as the selection's
+// color under black or white text is not readable.
+void rowBackground(const Area& i_row, const std::optional<RowStyle>& i_style,
+                   const bool i_selected, const Look& i_look) {
+  const bool highlight =
+      i_style && i_style->look &&
+      i_style->look->style == USER_COLOR_STYLE_HIGHLIGHT;
+  if (highlight) {
+    fill(i_row, Draw::user(i_style->look->color));
+    if (i_selected) {
+      ImGui::GetWindowDrawList()->AddRect(
+          ImVec2(i_row.min.x + 1.0F, i_row.min.y + 1.0F),
+          ImVec2(i_row.max.x - 1.0F, i_row.max.y - 1.0F),
+          packed(i_look, COLOR_TOKEN_FOCUS), 0.0F, SELECTED_FRAME);
+    }
+  } else if (i_selected) {
+    fill(i_row, packed(i_look, COLOR_TOKEN_SELECTED));
+  }
 }
 
 void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
@@ -473,10 +501,11 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
     const float top = first + static_cast<float>(i) * ROW_HEIGHT;
     const Area row{ImVec2(i_body.min.x, top),
                    ImVec2(i_body.max.x, top + ROW_HEIGHT)};
-    if (i_state.selection && TableSelect::contains(*i_state.selection, index)) {
-      fill(row, packed(i_look, COLOR_TOKEN_SELECTED));
-    }
     const std::optional<RowStyle> style = i_source.style(index);
+    rowBackground(row, style,
+                  i_state.selection &&
+                      TableSelect::contains(*i_state.selection, index),
+                  i_look);
     if (!style) {
       placeholder(i_columns, row, index, i_look);
       continue;

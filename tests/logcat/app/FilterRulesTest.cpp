@@ -1,7 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "iv/logcat/app/filters/FilterRules.h"
-#include "iv/ui/RowStyle.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::logcat {
 namespace {
@@ -13,13 +13,18 @@ FilterItem itemOf(const FilterKind i_kind) {
 }
 
 TEST_CASE("A color filter has a color, and a negative one none") {
-  REQUIRE(FilterRules::normalized(itemOf(FILTER_KIND_COLOR)).color ==
-          ui::MARK_COLOR_TEAL);
+  const ui::UserColor cyan{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE};
+  REQUIRE(FilterRules::normalized(itemOf(FILTER_KIND_COLOR)).color == cyan);
   FilterItem chosen = itemOf(FILTER_KIND_COLOR);
-  chosen.color = ui::MARK_COLOR_PINK;
-  REQUIRE(FilterRules::normalized(chosen).color == ui::MARK_COLOR_PINK);
+  const ui::UserColor pink{ui::USER_HUE_MAGENTA, ui::USER_SHADE_LIGHTER};
+  chosen.color = pink;
+  chosen.style = ui::USER_COLOR_STYLE_HIGHLIGHT;
+  REQUIRE(FilterRules::normalized(chosen).color == pink);
+  REQUIRE(FilterRules::normalized(chosen).style ==
+          ui::USER_COLOR_STYLE_HIGHLIGHT);
   chosen.filter.kind = FILTER_KIND_NEGATIVE;
   REQUIRE_FALSE(FilterRules::normalized(chosen).color);
+  REQUIRE(FilterRules::normalized(chosen).style == ui::USER_COLOR_STYLE_TEXT);
   REQUIRE_FALSE(FilterRules::normalized(itemOf(FILTER_KIND_POSITIVE)).color);
 }
 

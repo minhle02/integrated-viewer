@@ -99,7 +99,7 @@ TEST_CASE("What does not mark leaves the rules as they were") {
   other.items[3].filter.when.tag = TextMatch{"Z", false};
   // A color filter's name and color do not change which rows it matches.
   other.items[1].name = "renamed";
-  other.items[1].color = 3U;
+  other.items[1].color = ui::UserColor{ui::USER_HUE_PURPLE};
   // Moving the filters that do not mark does not change their order.
   std::swap(other.items[0], other.items[2]);
 

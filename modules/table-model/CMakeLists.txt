@@ -4,4 +4,6 @@
 iv_add_module(iv_table_model
   SOURCES
     src/TableScroll.cpp
-    src/TableSelect.cpp)
+    src/TableSelect.cpp
+    src/UserColor.cpp
+    src/UserPalette.cpp)

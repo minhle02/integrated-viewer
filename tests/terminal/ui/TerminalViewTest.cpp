@@ -172,7 +172,7 @@ QuickGroup systemGroup() {
   QuickGroup group;
   group.id = 1U;
   group.name = "System";
-  group.color = ui::MARK_COLOR_GREEN;
+  group.color = ui::UserColor{ui::USER_HUE_GREEN};
   group.commands.push_back({2U, "ls", "ls -l\n"});
   return group;
 }

@@ -13,6 +13,8 @@ constexpr float MARK = 8.0F;
 constexpr float ICON_BUTTON = 20.0F;
 constexpr float CHECK_WIDTH = 14.0F;
 constexpr float SIGN_WIDTH = 8.0F;
+// Around a highlighted label, inside its highlight.
+constexpr float LOOK_PADDING = 4.0F;
 
 // Named, so that the two texts cannot be swapped unnoticed.
 struct IconSpec {
@@ -121,14 +123,32 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
   result.clicked = !i_spec.disabled && press.clicked;
   result.opened = !i_spec.disabled && press.hovered &&
                   ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-  ColorToken ink = off ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT;
+  ColorToken token = off ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT;
   if (i_spec.disabled) {
-    ink = COLOR_TOKEN_FAINT;
+    token = COLOR_TOKEN_FAINT;
   }
-  Draw::text(
-      press.area,
-      {i_spec.label, i_spec.monospace ? i_look.fonts.log : i_look.fonts.text,
-       Draw::color(i_look, ink)});
+  const FontRef font = i_spec.monospace ? i_look.fonts.log : i_look.fonts.text;
+  uint32_t ink = Draw::color(i_look, token);
+  Rect label = press.area;
+  if (i_spec.look) {
+    const UserColor color = i_spec.look->color;
+    if (i_spec.look->style == USER_COLOR_STYLE_HIGHLIGHT) {
+      // The highlight goes behind the words only, inside the label's room.
+      label.min.x += LOOK_PADDING;
+      const float words =
+          std::min(Draw::width(font, i_spec.label) + 1.0F,
+                   std::max(0.0F, label.max.x - label.min.x - LOOK_PADDING));
+      const float top = at.y + (CONTROL_HEIGHT - font.size) / 2.0F;
+      Draw::fill({ImVec2(label.min.x - LOOK_PADDING, top - SPACING_2),
+                  ImVec2(label.min.x + words + LOOK_PADDING,
+                         top + font.size + SPACING_2)},
+                 Draw::user(color), SPACING_2);
+      ink = Draw::userInk(color);
+    } else {
+      ink = Draw::user(color);
+    }
+  }
+  Draw::text(label, {i_spec.label, font, ink});
 
   Draw::fill({ImVec2(row.min.x, row.max.y - 1.0F), row.max},
              Draw::color(i_look, COLOR_TOKEN_LINE));

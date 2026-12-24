@@ -18,13 +18,21 @@ std::vector<FiltersOut> apply(FiltersState& o_state, const FiltersMsg& i_msg) {
   return mvu::Compose::child<FiltersUpdate>(o_state, i_msg);
 }
 
-// A filter on a tag. Its ID is given when it is added.
+// The true color of a hue, by its number.
+ui::UserColor hueColor(const uint8_t i_hue) {
+  return {static_cast<ui::UserHue>(i_hue), ui::USER_SHADE_TRUE};
+}
+
+// A filter on a tag, in the true color of a hue. Its ID is given when it is
+// added.
 FilterItem onTag(const FilterKind i_kind, const std::string& i_tag,
-                 const std::optional<uint8_t> i_color = std::nullopt) {
+                 const std::optional<uint8_t> i_hue = std::nullopt) {
   FilterItem item;
   item.filter.kind = i_kind;
   item.filter.when.tag = TextMatch{i_tag, false};
-  item.color = i_color;
+  if (i_hue) {
+    item.color = hueColor(*i_hue);
+  }
   return item;
 }
 
@@ -182,7 +190,8 @@ TEST_CASE("What only changes how rows are drawn needs no reading") {
   FiltersState state = three();
   FilterItem renamed = state.items[0];
   renamed.name = "errors";
-  renamed.color = 2U;
+  renamed.color = hueColor(2U);
+  renamed.style = ui::USER_COLOR_STYLE_HIGHLIGHT;
   apply(state, FilterChanged{renamed});
   apply(state, FilterMoved{3U, FILTER_STEP_UP});
   apply(state, FilterToggled{3U, false});
@@ -233,7 +242,7 @@ TEST_CASE("Nothing about a color filter needs reading or is sent") {
   REQUIRE(nothingSent());
   FilterItem edited = state.items[3];
   edited.filter.when.tag = TextMatch{"E", true};
-  edited.color = 2U;
+  edited.color = hueColor(2U);
   apply(state, FilterChanged{edited});
   REQUIRE(nothingSent());
   apply(state, FilterToggled{4U, false});
@@ -350,17 +359,21 @@ TEST_CASE("A row takes the first color filter's color, else the positive's") {
   FiltersState state;
   apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A", 4U)});  // 1
   apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "B", 7U)});     // 2
-  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "C", 8U)});     // 3
+  apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "C", 6U)});     // 3
   apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "D")});      // 4
+  // The hue of the look, or none.
   const auto color = [&state](const std::vector<FilterId>& i_matching) {
-    return RowColor::of(state.items, i_matching);
+    return RowColor::of(state.items, i_matching)
+        .transform([](const ui::UserLook& i_look) {
+          return static_cast<uint8_t>(i_look.color.hue);
+        });
   };
   REQUIRE(color({}) == std::nullopt);
   REQUIRE(color({1U}) == std::optional<uint8_t>(4U));
   REQUIRE(color({1U, 2U, 3U}) == std::optional<uint8_t>(7U));
   // The user's order decides, as it is now.
   apply(state, FilterMoved{3U, FILTER_STEP_UP});
-  REQUIRE(color({1U, 2U, 3U}) == std::optional<uint8_t>(8U));
+  REQUIRE(color({1U, 2U, 3U}) == std::optional<uint8_t>(6U));
   apply(state, FilterToggled{3U, false});
   apply(state, FilterToggled{2U, false});
   REQUIRE(color({1U, 2U, 3U}) == std::optional<uint8_t>(4U));

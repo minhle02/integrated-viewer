@@ -2,16 +2,17 @@
 
 #include <utility>
 
-#include "iv/ui/RowStyle.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::logcat {
 
 FilterItem FilterRules::normalized(FilterItem i_item) {
   if (i_item.filter.kind == FILTER_KIND_COLOR && !i_item.color) {
-    i_item.color = static_cast<uint8_t>(ui::MARK_COLOR_TEAL);
+    i_item.color = ui::UserColor{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE};
   }
   if (i_item.filter.kind == FILTER_KIND_NEGATIVE) {
     i_item.color.reset();
+    i_item.style = ui::USER_COLOR_STYLE_TEXT;
   }
   return i_item;
 }

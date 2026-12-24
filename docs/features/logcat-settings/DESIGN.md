@@ -408,7 +408,8 @@ value that is not the default.
 | `kind` | text | none | `positive`, `negative` or `color`. The app drops a record with another kind, or with none. |
 | `enabled` | true or false | true | |
 | `name` | text | `''` | |
-| `color` | number | none | The number of a mark color. |
+| `color` | text | none | The name of a user color, such as `blue` or `blue-lighter`. In version 1 it was the number of a mark color: the app reads it as the user color in its place. See [user colors](../user-colors/INTENT.md). |
+| `style` | text | `text` | `text` or `highlight`. The app reads another value as `text`. |
 | `levels` | text | `''` | The letters of the levels, such as `'WEF'`. The app ignores an unknown letter. |
 | `pid`, `tid`, `tag`, `message`, `line` | text | none | The pattern of that field. |
 | `pidIgnoreCase`, and the same for each pattern | true or false | false | |
@@ -446,7 +447,7 @@ using RecentValues = std::vector<std::string>;  // newest first
 // What the app keeps of itself between runs, and where.
 class AppSettings {
  public:
-  static constexpr int64_t FILTERS_VERSION = 1;
+  static constexpr int64_t FILTERS_VERSION = 2;
   static constexpr int64_t RECENT_VERSION = 1;
 
   // The first state of the app. With no store, the default state.
@@ -614,7 +615,7 @@ void on(const QuickCommitted& i_msg, FiltersState& o_state, Outs& o_out) {
 The text of `logcat.filters.toml` on desktop:
 
 ```toml
-version = 1
+version = 2
 
 [[filters]]
 kind = 'negative'
@@ -623,7 +624,8 @@ tag = 'chatty|Choreographer'
 
 [[filters]]
 kind = 'color'
-color = 3
+color = 'magenta-lighter'
+style = 'highlight'
 levels = 'EF'
 message = '\bFATAL\b|"crash"'
 messageIgnoreCase = true

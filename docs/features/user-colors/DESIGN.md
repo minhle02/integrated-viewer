@@ -6,7 +6,7 @@ This document describes how the design meets [INTENT.md](INTENT.md). The words h
 
 This section gives the main idea of the design.
 
-The data of a user color is two small numbers: a hue and a shade. It lives in `table-model`, next to `RowStyle`, with no RGB values. Filters, quick command groups, the settings and the wire keep only these numbers. The UI kit alone holds the 40 RGB values, in `ui::UserPalette`. It also holds the picker, `ui::ColorPicker`, and the **Text** box, `ui::ColorPreview`. A TypeScript UI gets the 40 values from the app in a state part, `UserColorsSection`. So a change to the colors is a change in one file of the UI kit.
+The data of a user color is two small numbers: a hue and a shade. It lives in `table-model`, next to `RowStyle`. Filters, quick command groups, the settings and the wire keep only these numbers. One table, `ui::UserPalette` in `table-model`, holds the 40 RGB values. The UI kit draws with it, and holds the picker, `ui::ColorPicker`, and the **Text** box, `ui::ColorPreview`. A TypeScript UI gets the 40 values from the app in a state part, `UserColorsSection`. So a change to the colors is a change in one file.
 
 | As is | To be |
 |---|---|
@@ -44,7 +44,7 @@ This subsection lists the main choices and the reason for each one.
 |---|---|---|
 | Where does the type `UserColor` live? | In `table-model`, in `iv/ui/UserColor.h` | `logcat/app`, `terminal/core` and `terminal/app` depend on `table-model`, not on the UI kit. `MarkColor` and `RowStyle` live there for the same reason. |
 | Is a user color one number or two? | Two: `UserHue` and `UserShade` | Code reads the hue and the shade, such as "is it a true color?". The wire and the settings have room for both. |
-| Where are the RGB values? | In `ui::UserPalette`, as a table of 40 values | The UI kit draws. Only it needs RGB. A test checks the table against the rule of INTENT.md. |
+| Where are the RGB values? | In `ui::UserPalette`, in `table-model`, as a table of 40 values `0xRRGGBB` | The UI kit draws with them, and the client sends them to a TypeScript UI. The client is built without the UI kit (the VSCode engine is), so the table cannot be in the UI kit. `table-model` has no Dear ImGui. A test checks the table against the rule of INTENT.md. |
 | Are the values made at run time? | No. They are written in the table | The table is easy to read and to change one value in. The test keeps it true to the rule. |
 | What is the name of a user color in the settings? | The hue, and the shade after a `-` when it is not true: `blue`, `blue-lighter` | A name stays right if the order of the hues or the shades changes. The old group names `red`, `orange`, `yellow`, `green` and `blue` keep their meaning. |
 | How are old values read? | `UserColors::fromMark` maps each of the 10 marks to one user color | One table, for the filter settings (numbers) and the group settings (names). INTENT.md 3.7 gives the table. |
@@ -71,10 +71,10 @@ This section shows the parts and the data between them.
 flowchart LR
     subgraph TM["modules/table-model"]
         UC["UserColor, UserLook<br/>UserColors (names, fromMark)"]
+        UP["UserPalette<br/>(40 RGB, ink)"]
         RS["RowStyle"]
     end
     subgraph Kit["modules/ui-kit"]
-        UP["UserPalette<br/>(40 RGB, ink)"]
         CP["ColorPicker"]
         PV["ColorPreview"]
         VT["VirtualTable"]
@@ -118,14 +118,15 @@ flowchart LR
 |---|---|---|
 | `UserColor`, `UserLook`, `UserColors` | `modules/table-model` | The hue and the shade, the look (a color and a style), the names in the settings, and the map from the old marks. No RGB. |
 | `RowStyle` | `modules/table-model` | How a row is colored: `mark` for a level, `look` for a filter, `dim`, `faint`. |
-| `UserPalette` | `modules/ui-kit` | The 40 RGB values, the ink (black or white) of each one, and the label such as **Blue lighter**. |
+| `UserPalette` | `modules/table-model` | The 40 RGB values, the ink (black or white) of each one, and the label such as **Blue lighter**. |
 | `ColorPicker` | `modules/ui-kit` | The 8 true colors and **More colors**, with the menu of 40. Replaces `SwatchPicker`. |
 | `ColorPreview` | `modules/ui-kit` | The **Text** box. |
 | `VirtualTable` | `modules/ui-kit` | Draws a row in its look: the text color, or the fill, the ink and the selection frame. |
+| `ListRow` | `modules/ui-kit` | Gets `look`: the label of a filter in its color, or highlighted. `mark`, a square, stays for the quick filter. |
 | `FilterItem` | `modules/logcat/app` | Keeps `color` (an optional `UserColor`) and `style`. |
 | `RowColor`, `RowStyles` | `modules/logcat/app` | Give the look of the filter that colors a row, and put it in `RowStyle::look`. |
 | `AppSettings` | `modules/logcat/app` | Reads and writes the color and the style of each saved filter. Reads version 1 through `fromMark`. |
-| `FilterDialog`, `FilterPanel` | `modules/logcat/ui` | The **Color** row with the picker, the **Style** row with the segmented control and the **Text** box, the names in their look. |
+| `FilterDialog`, `FilterPanel` | `modules/logcat/ui` | The **Color** row with the picker, the **Style** row with the segmented control and the **Text** box, the names in their look. When the user picks the kind **Color** and there is no color, the dialog gives Cyan at once, so that the **Text** box shows it. |
 | `StateWriter`, `IntentReader` | `modules/logcat/client` | Write the look of rows and filters, and `UserColorsSection`. Read and check the look of a filter from an intent. |
 | `QuickGroup`, `QuickCommands` | `modules/terminal/core` | Keep the color of a group. Give the next free true color. |
 | `QuickSettings` | `modules/terminal/app` | Reads and writes the color name of each group. Reads old names through `fromMark`. |
@@ -279,11 +280,12 @@ classDiagram
         +bool faint
     }
     class UserPalette {
-        +rgb(UserColor) Color$
-        +ink(UserColor) Color$
+        +rgb(UserColor) Rgb$
+        +ink(UserColor) Rgb$
         +label(UserColor) string$
         +hueLabel(UserHue) string_view$
         +shadeLabel(UserShade) string_view$
+        +contrast(Rgb, Rgb) double$
     }
     class ColorPicker {
         +draw(ColorPickerSpec, Look) optional~UserColor~$
@@ -337,7 +339,7 @@ classDiagram
     QuickCommands --> QuickGroup
 ```
 
-`UserHue`, `UserShade`, `UserColorStyle`, `UserColor`, `UserLook`, `UserColors` and `RowStyle` are in `table-model`. `UserPalette`, `ColorPicker` and `ColorPreview` are in the UI kit. `SwatchPicker` goes: the filter dialog, the quick dialog and the gallery were its only users.
+`UserHue`, `UserShade`, `UserColorStyle`, `UserColor`, `UserLook`, `UserColors`, `UserPalette` and `RowStyle` are in `table-model`. `MarkColor` moves to a header of its own there, `iv/ui/MarkColor.h`, which `RowStyle.h` and `UserColor.h` include. `ColorPicker` and `ColorPreview` are in the UI kit. `SwatchPicker` goes: the filter dialog, the quick dialog and the gallery were its only users.
 
 ## 4. Pseudocode
 
@@ -404,20 +406,28 @@ The table holds the colors of INTENT.md 3.1, with each channel rounded half up:
 | darkest | `#730000` | `#733a00` | `#737300` | `#007300` | `#007373` | `#000073` | `#3a0073` | `#730073` |
 
 ```cpp
-// modules/ui-kit/include/iv/ui/UserPalette.h
+// modules/table-model/include/iv/ui/UserPalette.h
+using Rgb = uint32_t;  // 0xRRGGBB
 // Row by row as above: index = shade * USER_HUE_MAX + hue.
-inline constexpr std::array<Color, USER_SHADE_MAX * USER_HUE_MAX> USER_COLORS = {{...}};
+// USER_COLOR_COUNT (in UserColor.h) is USER_SHADE_MAX * USER_HUE_MAX.
+inline constexpr std::array<Rgb, USER_COLOR_COUNT> USER_COLORS = {...};
 
 class UserPalette {
  public:
-  static Color rgb(UserColor i_color);
+  static Rgb rgb(UserColor i_color);
   // Black or white: the one with more contrast on rgb(i_color). At least 4.5.
-  static Color ink(UserColor i_color);
+  static Rgb ink(UserColor i_color);
   // "Blue lighter", or "Blue" for a true color.
   static std::string label(UserColor i_color);
   static std::string_view hueLabel(UserHue i_hue);        // "Blue"
   static std::string_view shadeLabel(UserShade i_shade);  // "lighter", "" for true
+  // As the web accessibility guidelines define it: from 1 to 21.
+  static double contrast(Rgb i_first, Rgb i_second);
 };
+
+// modules/ui-kit/src/Draw.h: the kit's components draw with these.
+static uint32_t Draw::user(UserColor i_color);     // rgb(), packed for Dear ImGui
+static uint32_t Draw::userInk(UserColor i_color);  // ink(), packed
 ```
 
 ### 4.3 The picker
@@ -496,7 +506,7 @@ void styleRow(const ui::Look& i_look, FilterItem& o_item) {
 
 // colorRow() calls ColorPicker::draw in place of SwatchPicker::draw.
 // FilterRules::normalized gives a color filter with no color {CYAN, TRUE}, and clears the
-// color of a negative filter, as now.
+// color of a negative filter, as now, and its style.
 ```
 
 ### 4.5 The rows
@@ -579,17 +589,21 @@ union Section { ..., NoticesSection, UserColorsSection }
 ```
 
 ```ts
-// apps/vscode/webview/UserColors.ts
+// apps/vscode/webview/core/UserColors.ts
+interface ColorRef { hue: number; shade: number; }
 class UserColors {
   static from(section: view.UserColorsSection): UserColors;
-  rgb(color: view.UserColor): string;   // "#4d4dff"
-  ink(color: view.UserColor): string;   // "#000000" or "#ffffff"
-  label(color: view.UserColor): string; // "Blue lighter"
+  rgb(color: ColorRef): string;   // "#4d4dff"
+  ink(color: ColorRef): string;   // "#000000" or "#ffffff"
+  label(color: ColorRef): string; // "Blue lighter"
+  look(color: ColorRef | null, style): Look | null;  // null for none, or a color it lacks
   trueShade: number;
 }
-// RowTable#fillRow: a row with user_color gets an inline color (Text), or an inline
-// background and color and the class "highlight" (Highlight). The class "selected" on a
-// highlighted row draws the frame. A row with mark keeps the classes m0 to m9 for its level.
+// Dom.ts applyLook(element, look): the class "looked", and "highlight" for that style,
+// with the colors in the properties --look and --look-ink. RowTable#fillRow gives it to
+// a row: viewer.css colors every column, or fills the row. The class "selected" on a
+// highlighted row draws the frame. A row with mark keeps the classes m0 to m9 for its
+// level. The filter list gives it to each name.
 // FilterForm: the same picker (8 squares, More colors menu), the Style segments and the
 // Text box. It sends user_color and style.
 ```
@@ -633,7 +647,7 @@ This section lists what the tests check.
 | Test | What it checks |
 |---|---|
 | `UserColorTest` (in `tests/table-model`) | `name` and `find` go both ways for all 40 colors. `find` refuses other text, such as `blue-` and `teal`. `findStyle` reads `text` and `highlight`, and refuses other text. `fromMark` gives the table of INTENT.md 3.7. |
-| `UserPaletteTest` (in `tests/ui-kit`) | The true row is the 8 true colors, unchanged. Each other value is the true color mixed as INTENT.md 3.1 says, to within 1 in each channel. Each column goes from light to dark. `ink` has a contrast of at least 4.5 on each of the 40. `label` gives **Blue** and **Blue lighter**. |
+| `UserPaletteTest` (in `tests/table-model`) | The true row is the 8 true colors, unchanged. Each other value is the true color mixed as INTENT.md 3.1 says, to within 1 in each channel. Each column goes from light to dark. `ink` has a contrast of at least 4.5 on each of the 40. `label` gives **Blue** and **Blue lighter**. |
 | `ComponentsTest` | `ColorPicker` returns the true color that is clicked. **More colors** opens the menu, a click there returns that color and closes the menu. A chosen color that is not true shows the square in the button. `ColorPreview` draws in the look, and plain with no look. |
 | `VirtualTableTest` | A row with a Text look draws every column in its RGB. A row with a Highlight look fills the row and draws in the ink. A selected Highlight row has the frame and no selection fill. A level mark still leaves the secondary columns dim. |
 | `RowStylesTest`, `FiltersUpdateTest` | `RowColor::of` gives the look of the filter that it picks now. The look reaches `RowStyle::look`, with its style. Rows that no filter colors keep their level marks. |
@@ -641,9 +655,10 @@ This section lists what the tests check.
 | `AppSettingsTest` | Version 2 colors and styles read back. Version 1 numbers read through `fromMark`, with the style Text. An unknown name or style reads as no color, or as Text. |
 | `QuickSettingsTest` | New names read back. The old names `olive`, `teal`, `violet`, `pink` and `brown` read through `fromMark`. An unknown name reads as Blue. |
 | `QuickCommandsTest` | `nextFreeColor` gives the true color that the fewest groups have, the first on a tie, and counts only true colors. |
-| `DesktopUiTest` (in `tests/integration`) | In the filter dialog, the picker and **More colors** set the color, and the **Style** row sets the style. The **Text** box follows both. The **Style** row is empty for a negative filter. In **Manage quick commands**, the picker sets the color of a group. |
+| `DesktopUiTest` (in `tests/integration`) | In the filter dialog, a true color, a color of **More colors** and the style **Highlight** are set by clicks. The **Text** box, the empty **Style** row of a negative filter and the picker in **Manage quick commands** are checked by hand. |
 | `AppClientTest` (in `tests/logcat/client`) | Rows and filters carry `user_color` and `style`. `UserColorsSection` holds the 40 values of `UserPalette`. It is sent once, because its bytes are the same each time. A hue, a shade or a style out of range refuses the filter. |
-| VSCode tests (in `apps/vscode/tests`) | `UserColors.from` reads the section. A row gets the inline color, or the background and ink. The filter form sends `user_color` and `style`. |
+| `viewer.test.ts` (in `sdk/typescript/tests`) | The app in WebAssembly sends `UserColorsSection`, with 8 hues, 5 shades and 40 swatches. |
+| `userColors.test.ts` (in `apps/vscode/tests`) | `UserColors.from` reads the section. A look is the text color, or the color behind the ink. A color the app does not have draws as none. The picker, the rows and the filter form need a browser: the user checks them by hand. |
 
 ## 6. Risks
 

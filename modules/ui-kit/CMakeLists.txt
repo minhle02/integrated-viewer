@@ -2,6 +2,8 @@ iv_add_module(iv_ui_kit
   SOURCES
     src/Button.cpp
     src/Checkbox.cpp
+    src/ColorPicker.cpp
+    src/ColorPreview.cpp
     src/ContextMenu.cpp
     src/Dialog.cpp
     src/Draw.cpp
@@ -17,7 +19,6 @@ iv_add_module(iv_ui_kit
     src/Splitter.cpp
     src/StatusBar.cpp
     src/Suggestions.cpp
-    src/SwatchPicker.cpp
     src/TabBar.cpp
     src/TextField.cpp
     src/ToggleButton.cpp

@@ -84,8 +84,14 @@ constexpr Point APPLY_LIST{159.0F, 120.0F};
 constexpr Point FIRST_CHECKBOX{15.0F, 148.0F};
 constexpr Point SECOND_ROW_REMOVE{249.0F, 172.0F};
 // The filter dialog.
-constexpr Point DIALOG_NEGATIVE{678.0F, 370.0F};
-constexpr Point DIALOG_TAG{739.0F, 530.0F};
+constexpr Point DIALOG_NEGATIVE{658.0F, 354.0F};
+constexpr Point DIALOG_TAG{719.0F, 546.0F};
+constexpr Point DIALOG_COLOR_KIND{727.0F, 354.0F};
+constexpr Point DIALOG_RED{556.0F, 386.0F};
+constexpr Point DIALOG_MORE_COLORS{803.0F, 386.0F};
+// In the menu of More colors: the first square, Red lightest.
+constexpr Point MENU_RED_LIGHTEST{568.0F, 448.0F};
+constexpr Point DIALOG_HIGHLIGHT{643.0F, 418.0F};
 // Open files has Save under it.
 constexpr Point SAVE_BUTTON{56.0F, 48.0F};
 // The tables: the first row of the log, and of the search results.
@@ -823,6 +829,38 @@ TEST_CASE("UI: a filter is added in the dialog, unticked and applied") {
   REQUIRE(viewer.state().log.rows.rowCount == LINES / 2U);
   viewer.click(APPLY_LIST);
   REQUIRE(viewer.shows(LINES));
+}
+
+TEST_CASE("UI: the dialog sets a filter's color and style") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+
+  viewer.click(ADD_FILTER);
+  viewer.click(DIALOG_COLOR_KIND);
+  viewer.click(DIALOG_RED);
+  viewer.click(DIALOG_HIGHLIGHT);
+  viewer.click(DIALOG_TAG);
+  viewer.type("Odd");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.state().filters.items.size() == 1U);
+  const FilterItem& first = viewer.state().filters.items[0];
+  REQUIRE(first.color == ui::UserColor{ui::USER_HUE_RED, ui::USER_SHADE_TRUE});
+  REQUIRE(first.style == ui::USER_COLOR_STYLE_HIGHLIGHT);
+
+  // More colors opens all 40.
+  viewer.click(ADD_FILTER);
+  viewer.click(DIALOG_COLOR_KIND);
+  viewer.click(DIALOG_MORE_COLORS);
+  viewer.click(MENU_RED_LIGHTEST);
+  viewer.click(DIALOG_TAG);
+  viewer.type("Even");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.state().filters.items.size() == 2U);
+  const FilterItem& second = viewer.state().filters.items[1];
+  REQUIRE(second.color ==
+          ui::UserColor{ui::USER_HUE_RED, ui::USER_SHADE_LIGHTEST});
+  REQUIRE(second.style == ui::USER_COLOR_STYLE_TEXT);
 }
 
 TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {

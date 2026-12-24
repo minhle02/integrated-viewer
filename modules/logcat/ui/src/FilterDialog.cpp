@@ -11,10 +11,11 @@
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/Button.h"
+#include "iv/ui/ColorPicker.h"
+#include "iv/ui/ColorPreview.h"
 #include "iv/ui/Dialog.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/SegmentedControl.h"
-#include "iv/ui/SwatchPicker.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
@@ -22,7 +23,7 @@
 namespace iv::logcat {
 namespace {
 
-constexpr float DIALOG_WIDTH = 480.0F;
+constexpr float DIALOG_WIDTH = 520.0F;
 constexpr float LABEL_WIDTH = 72.0F;
 constexpr float ASPECT_WIDTH = 28.0F;
 constexpr std::array<const char*, 4> FIELDS = {"PID", "TID", "Tag", "Message"};
@@ -37,13 +38,9 @@ void label(const std::string_view i_text, const ui::Look& i_look) {
 // Which color a filter gives, if it gives one at all.
 void colorRow(const ui::Look& i_look, FilterItem& o_item) {
   label("Color", i_look);
-  std::optional<ui::MarkColor> chosen;
-  if (o_item.color) {
-    chosen = static_cast<ui::MarkColor>(*o_item.color % ui::MARK_COLOR_MAX);
-  }
-  if (const auto picked =
-          ui::SwatchPicker::draw({.id = "color", .chosen = chosen}, i_look)) {
-    o_item.color = static_cast<uint8_t>(*picked);
+  if (const auto picked = ui::ColorPicker::draw(
+          {.id = "color", .chosen = o_item.color}, i_look)) {
+    o_item.color = *picked;
   }
   if (o_item.filter.kind == FILTER_KIND_POSITIVE) {
     ImGui::SameLine(0.0F, ui::SPACING_12);
@@ -52,6 +49,29 @@ void colorRow(const ui::Look& i_look, FilterItem& o_item) {
       o_item.color.reset();
     }
   }
+}
+
+// How the color shows, and a word as a line will show it.
+void styleRow(const ui::Look& i_look, FilterItem& o_item) {
+  label("Style", i_look);
+  // The row stays empty for a negative filter, so that the dialog does not
+  // move under the mouse.
+  if (o_item.filter.kind == FILTER_KIND_NEGATIVE) {
+    ImGui::Dummy(ImVec2(0.0F, ui::CONTROL_HEIGHT));
+    return;
+  }
+  constexpr std::array<std::string_view, ui::USER_COLOR_STYLE_MAX> STYLES = {
+      "Color", "Highlight"};
+  if (const auto style = ui::SegmentedControl::draw(
+          {.id = "style", .labels = STYLES, .chosen = o_item.style}, i_look)) {
+    o_item.style = static_cast<ui::UserColorStyle>(*style);
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_12);
+  std::optional<ui::UserLook> look;
+  if (o_item.color) {
+    look = ui::UserLook{*o_item.color, o_item.style};
+  }
+  ui::ColorPreview::draw({.look = look}, i_look);
 }
 
 void levelRow(const ui::Look& i_look, Predicate& o_when) {
@@ -133,6 +153,11 @@ std::optional<bool> content(const ui::Look& i_look,
           {.id = "kind", .labels = KINDS, .chosen = o_memory.item.filter.kind},
           i_look)) {
     o_memory.item.filter.kind = static_cast<FilterKind>(*kind);
+    // A color filter has a color from the start, so that the Text box shows
+    // it.
+    if (o_memory.item.filter.kind == FILTER_KIND_COLOR && !o_memory.item.color) {
+      o_memory.item = FilterRules::normalized(std::move(o_memory.item));
+    }
   }
   // The row stays when there is no color to choose, so that the dialog does
   // not move under the mouse.
@@ -144,6 +169,7 @@ std::optional<bool> content(const ui::Look& i_look,
   } else {
     colorRow(i_look, o_memory.item);
   }
+  styleRow(i_look, o_memory.item);
   levelRow(i_look, o_memory.item.filter.when);
   const bool entered = patternRows(i_look, o_memory) || name.entered;
 

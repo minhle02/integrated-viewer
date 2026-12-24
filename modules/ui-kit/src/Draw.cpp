@@ -7,9 +7,15 @@
 
 #include "iv/ui/TextCut.h"
 #include "iv/ui/Theme.h"
+#include "iv/ui/UserPalette.h"
 
 namespace iv::ui {
 namespace {
+
+uint32_t packedRgb(const Rgb i_color) {
+  return IM_COL32((i_color >> 16U) & 0xffU, (i_color >> 8U) & 0xffU,
+                  i_color & 0xffU, 255U);
+}
 
 // How far slanted text leans: the tangent of about 10 degrees, as Inter Italic.
 constexpr float SLANT = 0.18F;
@@ -22,6 +28,14 @@ uint32_t Draw::color(const Look& i_look, const ColorToken i_token) {
 
 uint32_t Draw::mark(const Look& i_look, const MarkColor i_mark) {
   return Theme::packed(Theme::mark(i_look.theme, i_mark));
+}
+
+uint32_t Draw::user(const UserColor i_color) {
+  return packedRgb(UserPalette::rgb(i_color));
+}
+
+uint32_t Draw::userInk(const UserColor i_color) {
+  return packedRgb(UserPalette::ink(i_color));
 }
 
 float Draw::corner(const Look& i_look) {
@@ -39,9 +53,9 @@ void Draw::fill(const Rect& i_area, const uint32_t i_color,
 }
 
 void Draw::border(const Rect& i_area, const uint32_t i_color,
-                  const float i_rounding) {
+                  const float i_rounding, const float i_thickness) {
   ImGui::GetWindowDrawList()->AddRect(i_area.min, i_area.max, i_color,
-                                      i_rounding);
+                                      i_rounding, i_thickness);
 }
 
 float Draw::width(const FontRef& i_font, const std::string_view i_text) {

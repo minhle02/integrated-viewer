@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "iv/ui/Look.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::ui {
 
@@ -16,6 +17,8 @@ struct ListRowSpec {
   std::string_view sign = {};
   // A square of this color, if any.
   std::optional<MarkColor> mark = {};
+  // The label in a user color, or highlighted in one, as a filter's lines.
+  std::optional<UserLook> look = {};
   // A few words before the label, in the log's font, such as a line number.
   std::string_view prefix = {};
   // A few words at the right end, such as how a file is doing.

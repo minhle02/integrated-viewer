@@ -9,6 +9,8 @@
 
 #include "iv/ui/Button.h"
 #include "iv/ui/Checkbox.h"
+#include "iv/ui/ColorPicker.h"
+#include "iv/ui/ColorPreview.h"
 #include "iv/ui/ContextMenu.h"
 #include "iv/ui/Dialog.h"
 #include "iv/ui/Dropdown.h"
@@ -19,7 +21,6 @@
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/SidePanel.h"
 #include "iv/ui/StatusBar.h"
-#include "iv/ui/SwatchPicker.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
@@ -70,11 +71,13 @@ void heading(const char* const i_text, const ui::Look& i_look) {
 }  // namespace
 
 ComponentsPage::ComponentsPage()
-    : m_filters{{"Gps lines", true, ui::MARK_COLOR_TEAL},
+    : m_filters{{"Gps lines", true,
+                 ui::UserLook{{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE}}},
                 {"tag: ^chatty$", true, std::nullopt},
                 {"message: heartbeat", false, std::nullopt},
                 {"pid: ^1277$ with a long summary of its conditions", true,
-                 ui::MARK_COLOR_VIOLET}},
+                 ui::UserLook{{ui::USER_HUE_PURPLE, ui::USER_SHADE_LIGHTER},
+                              ui::USER_COLOR_STYLE_HIGHLIGHT}}},
       m_files{"main_000.log", "main_001.log", "main_002.log"},
       m_nodes{{"logs", 0U, true, true, false, ""},
               {".iv_cache", 1U, true, false, false, ""},
@@ -247,8 +250,8 @@ void ComponentsPage::drawFilters(const ui::Look& i_look) {
         ui::ListRow::draw({.id = id.c_str(),
                            .label = filter.name,
                            .checked = filter.on,
-                           .sign = filter.mark ? "+" : "-",
-                           .mark = filter.mark,
+                           .sign = filter.look ? "+" : "-",
+                           .look = filter.look,
                            .selected = i == m_selected,
                            .removable = i == m_selected,
                            .editable = i == m_selected},
@@ -342,13 +345,22 @@ void ComponentsPage::drawControls(const ui::Look& i_look) {
   ImGui::SameLine(0.0F, ui::SPACING_16);
   ui::Text::draw({.text = "mnld_main_thread: n=2", .monospace = true}, i_look);
 
-  heading("Filter kind and color", i_look);
+  heading("Filter kind, color and style, with the Text box", i_look);
   m_kind = ui::SegmentedControl::draw(
                {.id = "kind", .labels = KINDS, .chosen = m_kind}, i_look)
                .value_or(m_kind);
   ImGui::SameLine(0.0F, ui::SPACING_24);
-  m_color = ui::SwatchPicker::draw({.id = "color", .chosen = m_color}, i_look)
+  m_color = ui::ColorPicker::draw({.id = "color", .chosen = m_color}, i_look)
                 .value_or(m_color);
+  constexpr std::array<std::string_view, ui::USER_COLOR_STYLE_MAX> STYLES = {
+      "Color", "Highlight"};
+  m_style = ui::SegmentedControl::draw(
+                {.id = "style", .labels = STYLES, .chosen = m_style}, i_look)
+                .value_or(m_style);
+  ImGui::SameLine(0.0F, ui::SPACING_12);
+  ui::ColorPreview::draw(
+      {.look = ui::UserLook{m_color, static_cast<ui::UserColorStyle>(m_style)}},
+      i_look);
   drawFields(i_look);
 }
 
@@ -477,7 +489,7 @@ void ComponentsPage::drawDialog(const ui::Look& i_look) {
   m_kind = ui::SegmentedControl::draw(
                {.id = "dkind", .labels = KINDS, .chosen = m_kind}, i_look)
                .value_or(m_kind);
-  m_color = ui::SwatchPicker::draw({.id = "dcolor", .chosen = m_color}, i_look)
+  m_color = ui::ColorPicker::draw({.id = "dcolor", .chosen = m_color}, i_look)
                 .value_or(m_color);
   bool close = dialog.dismissed;
   close =

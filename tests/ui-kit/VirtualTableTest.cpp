@@ -7,12 +7,15 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <vector>
 
 #include "iv/ui/TableScroll.h"
+#include "iv/ui/Theme.h"
+#include "iv/ui/UserPalette.h"
 #include "iv/ui/VirtualTable.h"
 
 namespace iv::ui {
@@ -35,7 +38,7 @@ class Rows final : public TableSource {
     if (i_row >= m_arrived) {
       return std::nullopt;
     }
-    return RowStyle{};
+    return m_style;
   }
 
   TableCell cell(const CellId& i_cell) const override {
@@ -45,6 +48,7 @@ class Rows final : public TableSource {
 
   void setCount(const uint64_t i_count) { m_count = i_count; }
   void setArrived(const uint64_t i_arrived) { m_arrived = i_arrived; }
+  void setStyle(const RowStyle& i_style) { m_style = i_style; }
   void forget() {
     m_styled.clear();
     m_read.clear();
@@ -55,6 +59,7 @@ class Rows final : public TableSource {
  private:
   uint64_t m_count = HUGE_COUNT;
   uint64_t m_arrived = HUGE_COUNT;
+  RowStyle m_style;
   mutable std::set<uint64_t> m_styled;
   mutable std::set<uint64_t> m_read;
 };
@@ -94,7 +99,14 @@ class Screen {
     const TableResult result = VirtualTable::draw(spec, rows, m_look, m_memory);
     ImGui::End();
     ImGui::PopStyleVar();
-    ImGui::EndFrame();
+    // Render ends the frame too, and gives what every window drew.
+    ImGui::Render();
+    drawn.clear();
+    for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists) {
+      for (const ImDrawVert& vertex : list->VtxBuffer) {
+        ++drawn[vertex.col];
+      }
+    }
     jumpTo.reset();
     m_scroll = result.scroll;
     m_selection = result.selection;
@@ -155,6 +167,8 @@ class Screen {
   std::optional<std::vector<RowRange>> copied;
   std::optional<uint64_t> pressed;
   uint32_t menus = 0U;  // right-clicks that asked for a menu
+  // The colors of the last frame, and how many vertices had each.
+  std::map<uint32_t, size_t> drawn;
 
  private:
   Look m_look;
@@ -484,6 +498,71 @@ TEST_CASE("A click says which row, also one selected already") {
   screen.clickAt(OVER_ROWS_X, 300.0F);
   REQUIRE(screen.pressed == std::optional<uint64_t>(row));
 }
+
+// A color as the draw list has it.
+uint32_t packedOf(const Rgb i_color) {
+  return IM_COL32((i_color >> 16U) & 0xffU, (i_color >> 8U) & 0xffU,
+                  i_color & 0xffU, 255U);
+}
+
+RowStyle lookStyle(const UserLook& i_look) {
+  RowStyle style;
+  style.look = i_look;
+  return style;
+}
+
+RowStyle markStyle(const MarkColor i_mark) {
+  RowStyle style;
+  style.mark = i_mark;
+  return style;
+}
+
+uint32_t tokenOf(const ColorToken i_token) {
+  return Theme::packed(Theme::color(THEME_ID_GRAPHITE_DARK, i_token));
+}
+
+TEST_CASE("A row in a Text look has every column in its color, a mark not") {
+  Screen screen;
+  const UserColor color{USER_HUE_BLUE, USER_SHADE_LIGHTER};
+  screen.rows.setStyle(lookStyle(UserLook{color}));
+  screen.settle();
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
+  // The line column is secondary. A level mark leaves it dim, a look does not.
+  const size_t dimWithLook = screen.drawn[tokenOf(COLOR_TOKEN_DIM)];
+  screen.rows.setStyle(markStyle(MARK_COLOR_RED));
+  screen.settle();
+  REQUIRE(screen.drawn.contains(
+      Theme::packed(Theme::mark(THEME_ID_GRAPHITE_DARK, MARK_COLOR_RED))));
+  REQUIRE(screen.drawn[tokenOf(COLOR_TOKEN_DIM)] > dimWithLook);
+}
+
+TEST_CASE("A row in a Highlight look is filled, its text in the ink") {
+  Screen screen;
+  const UserColor color{USER_HUE_YELLOW, USER_SHADE_TRUE};
+  screen.rows.setStyle(
+      lookStyle(UserLook{color, USER_COLOR_STYLE_HIGHLIGHT}));
+  screen.settle();
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::ink(color))));
+  REQUIRE_FALSE(screen.drawn.contains(tokenOf(COLOR_TOKEN_TEXT)));
+}
+
+TEST_CASE("A selected row in Highlight keeps its fill, with a frame") {
+  Screen screen;
+  const UserColor color{USER_HUE_GREEN, USER_SHADE_DARKER};
+  screen.rows.setStyle(
+      lookStyle(UserLook{color, USER_COLOR_STYLE_HIGHLIGHT}));
+  screen.clickAt(OVER_ROWS_X, TABLE_HEADER_HEIGHT + ROW_HEIGHT * 2.5F);
+  REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
+  REQUIRE(screen.drawn.contains(tokenOf(COLOR_TOKEN_FOCUS)));
+  REQUIRE_FALSE(screen.drawn.contains(tokenOf(COLOR_TOKEN_SELECTED)));
+
+  // In a Text look the selection is filled, as always.
+  screen.rows.setStyle(lookStyle(UserLook{color}));
+  screen.settle();
+  REQUIRE(screen.drawn.contains(tokenOf(COLOR_TOKEN_SELECTED)));
+}
+
 
 }  // namespace
 }  // namespace iv::ui

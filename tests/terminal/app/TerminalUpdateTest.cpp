@@ -203,7 +203,7 @@ TEST_CASE(
     "focus") {
   TerminalState state = running();
   state.groups = {
-      {1U, "g", ui::MARK_COLOR_BLUE, {{2U, "one", "echo one\nls"}}}};
+      {1U, "g", ui::UserColor{ui::USER_HUE_BLUE}, {{2U, "one", "echo one\nls"}}}};
   const auto step = apply(state, QuickPressed{1U, 2U});
   const auto* const write = findCmd<WriteShell>(step);
   REQUIRE(write != nullptr);
@@ -213,7 +213,7 @@ TEST_CASE(
 
 TEST_CASE("TerminalUpdate: a quick command while no shell runs does nothing") {
   TerminalState state = withDevice();
-  state.groups = {{1U, "g", ui::MARK_COLOR_BLUE, {{2U, "one", "ls"}}}};
+  state.groups = {{1U, "g", ui::UserColor{ui::USER_HUE_BLUE}, {{2U, "one", "ls"}}}};
   for (const ShellPhase& phase :
        {ShellPhase{ShellIdle{}}, ShellPhase{ShellStarting{}},
         ShellPhase{ShellEnded{}}}) {
@@ -231,7 +231,7 @@ TEST_CASE("TerminalUpdate: a quick command that is not there does nothing") {
 
 TEST_CASE("TerminalUpdate: each edit of the groups gives a save") {
   TerminalState state;
-  auto step = apply(state, GroupAdded{"files", ui::MARK_COLOR_TEAL});
+  auto step = apply(state, GroupAdded{"files", ui::UserColor{ui::USER_HUE_CYAN}});
   REQUIRE(findCmd<SaveQuick>(step) != nullptr);
   CHECK(findCmd<SaveQuick>(step)->groups.size() == 1U);
   state = step.state;
@@ -246,7 +246,7 @@ TEST_CASE("TerminalUpdate: each edit of the groups gives a save") {
   CHECK(findCmd<SaveQuick>(step)->groups[0].commands[0].command == "ls -la");
   state = step.state;
 
-  step = apply(state, GroupChanged{group, "work", ui::MARK_COLOR_RED});
+  step = apply(state, GroupChanged{group, "work", ui::UserColor{ui::USER_HUE_RED}});
   CHECK(findCmd<SaveQuick>(step)->groups[0].name == "work");
   state = step.state;
 
@@ -267,18 +267,18 @@ TEST_CASE("TerminalUpdate: each edit of the groups gives a save") {
 
 TEST_CASE("TerminalUpdate: an edit that changes nothing gives no save") {
   TerminalState state;
-  CHECK(apply(state, GroupAdded{"  ", ui::MARK_COLOR_TEAL}).out.empty());
+  CHECK(apply(state, GroupAdded{"  ", ui::UserColor{ui::USER_HUE_CYAN}}).out.empty());
   CHECK(apply(state, GroupRemoved{5U}).out.empty());
   CHECK(apply(state, TabToggled{5U}).out.empty());
   CHECK(apply(state, CommandAdded{5U, "a", "b"}).out.empty());
-  state.groups = {{1U, "g", ui::MARK_COLOR_BLUE, {}}};
+  state.groups = {{1U, "g", ui::UserColor{ui::USER_HUE_BLUE}, {}}};
   CHECK(apply(state, CommandAdded{1U, " ", "b"}).out.empty());
 }
 
 TEST_CASE("TerminalUpdate: tabs open in order and close by a second click") {
   TerminalState state;
-  state.groups = {{1U, "a", ui::MARK_COLOR_RED, {}},
-                  {2U, "b", ui::MARK_COLOR_BLUE, {}}};
+  state.groups = {{1U, "a", ui::UserColor{ui::USER_HUE_RED}, {}},
+                  {2U, "b", ui::UserColor{ui::USER_HUE_BLUE}, {}}};
   state = apply(state, TabToggled{2U}).state;
   state = apply(state, TabToggled{1U}).state;
   CHECK(state.openGroups == std::vector<uint32_t>{2U, 1U});

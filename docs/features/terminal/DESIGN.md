@@ -61,7 +61,7 @@ This subsection lists the main choices and the reason for each one.
 | How does the app know the user of the shell? | `id -u`, run once after each start, apart from the shell | The answer is `0` for root. The shell's own prompt is not reliable. |
 | Which keys copy and paste? | Cmd+C and Cmd+V on macOS. Ctrl+C with a selection, Ctrl+V, Ctrl+Shift+C and Ctrl+Shift+V elsewhere | Each system's convention. On macOS, Ctrl+C always goes to the shell. |
 | How does the web paste? | Through the browser's paste event, as the text fields do. The right-click menu has no **Paste** on the web | A browser gives the clipboard only in a paste event. |
-| How are group colors kept? | As the name of a mark color, such as `teal` | The same ten marks as logcat filters, in both themes. |
+| How are group colors kept? | As the name of a user color, such as `blue` or `blue-lighter` | The same 40 user colors as logcat filters, the same in every theme. See [user colors](../user-colors/INTENT.md). |
 | Which ANSI colors? | The 16 colors of the screen come from the Graphite tokens and the marks. The other 240 are xterm's | The terminal looks like the rest of the app, in both themes. |
 | Do the threads come from a pool? | No. `ShellService` has three threads: reader, writer and daemon | Each one waits for the device nearly all the time. The standalone app has no engine and no pool. |
 | How many threads does the web app need? | 3 for the shell, 1 to watch the devices. The page makes 6 at start (`PTHREAD_POOL_SIZE=6`) | As for scrcpy: a page that holds more than one app needs the sum. |
@@ -312,7 +312,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_ports` | Adds `ShellLink`, `ShellChannel`, `ShellSpec`, `AdbdUser` | `iv_base` |
 | `iv_device` | `AdbDeviceLink` also implements `ShellLink` | `iv_adb`, `iv_ports` |
 | `libvterm` | The C library, as a static library | none |
-| `iv_terminal_core` | `Emulator`, `Scrollback`, `Selection`, `Feed`, `Palette`, `QuickCommands` | `iv_base`, `libvterm`, `iv_table_model` (for the mark colors) |
+| `iv_terminal_core` | `Emulator`, `Scrollback`, `Selection`, `Feed`, `Palette`, `QuickCommands` | `iv_base`, `libvterm`, `iv_table_model` (for the mark colors and the user colors) |
 | `iv_terminal_api` | `Shell`, `ShellRequest`, `ShellEvent`. Header only | `iv_terminal_core`, `iv_ports` |
 | `iv_terminal_session` | `ShellService` | `iv_terminal_api`, `iv_ports` |
 | `iv_terminal_app` | `TerminalUpdate`, `TerminalEffects`, `TerminalSource`, `QuickSettings` | `iv_terminal_api`, `iv_terminal_core`, `iv_mvu`, `iv_ports`, `iv_kvstorage` |
@@ -598,7 +598,7 @@ This subsection gives how the view draws the screen.
 - The cursor blinks every 500 ms, with `Window::redrawWithin(500)`, only while the screen has the focus.
 - The wheel scrolls 3 lines each step. On the alternate screen, the wheel scrolls nothing.
 - `KeyMap` changes an ImGui key to a libvterm key: the arrows, Home, End, Page Up, Page Down, Insert, Delete, Tab, Enter, Backspace, Esc, and F1 to F12. Ctrl with a letter goes through `Emulator::text` with the control character.
-- The quick bar draws its tabs itself, because several tabs can be open at once and `ui::TabBar` shows one. It uses `ui::Button` for the commands. The dialog uses `ui::Dialog`, `ui::TextField` and `ui::SwatchPicker`. `ui::TextField` has a `height`: more than 0 makes a field of more than one line, for the text of a command.
+- The quick bar draws its tabs itself, because several tabs can be open at once and `ui::TabBar` shows one. It uses `ui::Button` for the commands. The dialog uses `ui::Dialog`, `ui::TextField` and `ui::ColorPicker`. `ui::TextField` has a `height`: more than 0 makes a field of more than one line, for the text of a command.
 
 ## 4. Pseudocode
 
@@ -624,7 +624,7 @@ struct QuickCommand { uint32_t id; std::string label; std::string command; };
 struct QuickGroup {
   uint32_t id;
   std::string name;
-  ui::MarkColor color;
+  ui::UserColor color;  // Blue, as a true color
   std::vector<QuickCommand> commands;
 };
 
@@ -654,8 +654,8 @@ struct Typed { std::string bytes; };               // already encoded by the emu
 struct ScreenSized { uint16_t cols; uint16_t rows; };
 struct QuickPressed { uint32_t group; uint32_t command; };
 struct TabToggled { uint32_t group; };
-struct GroupAdded { std::string name; ui::MarkColor color; };
-struct GroupChanged { uint32_t group; std::string name; ui::MarkColor color; };
+struct GroupAdded { std::string name; ui::UserColor color; };
+struct GroupChanged { uint32_t group; std::string name; ui::UserColor color; };
 struct GroupRemoved { uint32_t group; };
 struct CommandAdded { uint32_t group; std::string label; std::string command; };
 struct CommandChanged { uint32_t group; uint32_t command; std::string label; std::string command; };
@@ -832,8 +832,10 @@ The web wiring is the same, with `BrowserTransport`, no launcher, the `localStor
 
 `QuickSettings` reads and writes the section `terminal.quick`. A group and a command are records, because a record cannot hold a list. The text of `terminal.quick.toml` on desktop:
 
+Version 1 kept the name of a mark color, such as `teal`. Version 2 keeps the name of a user color. The app reads an old name as the user color in its place.
+
 ```toml
-version = 1
+version = 2
 open = [1]
 
 [[groups]]

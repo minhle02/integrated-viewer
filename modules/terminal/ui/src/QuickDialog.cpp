@@ -7,9 +7,9 @@
 
 #include "iv/terminal/core/QuickCommands.h"
 #include "iv/ui/Button.h"
+#include "iv/ui/ColorPicker.h"
 #include "iv/ui/Dialog.h"
 #include "iv/ui/Icons.h"
-#include "iv/ui/SwatchPicker.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/Tokens.h"
@@ -17,9 +17,8 @@
 namespace iv::terminal {
 namespace {
 
-constexpr float DIALOG_WIDTH = 580.0F;
+constexpr float DIALOG_WIDTH = 700.0F;
 constexpr float LIST_HEIGHT = 380.0F;
-constexpr float SWATCH_WIDTH = 214.0F;
 constexpr float REMOVE_WIDTH = 124.0F;
 constexpr float COMMAND_HEIGHT = 72.0F;
 constexpr float ACTION_WIDTH = 72.0F;
@@ -31,11 +30,12 @@ void QuickDialog::groupRow(const QuickGroup& i_group, const ui::Look& i_look,
   const auto typed = m_names.find(i_group.id);
   const std::string name =
       typed != m_names.end() ? typed->second : i_group.name;
-  const float field = ImGui::GetContentRegionAvail().x - SWATCH_WIDTH -
-                      REMOVE_WIDTH - 2.0F * ui::SPACING_8;
+  const float field = ImGui::GetContentRegionAvail().x -
+                      ui::ColorPicker::width(i_look) - REMOVE_WIDTH -
+                      2.0F * ui::SPACING_8;
   ImGui::BeginGroup();
   ImGui::PushID("color");
-  if (const auto picked = ui::SwatchPicker::draw(
+  if (const auto picked = ui::ColorPicker::draw(
           {.id = "colors", .chosen = i_group.color}, i_look)) {
     i_dispatch.send(GroupChanged{i_group.id, name, *picked});
   }
@@ -147,7 +147,7 @@ void QuickDialog::draw(const TerminalState& i_state, const ui::Look& i_look,
 
   // A new group.
   ImGui::PushID("new");
-  if (const auto picked = ui::SwatchPicker::draw(
+  if (const auto picked = ui::ColorPicker::draw(
           {.id = "colors", .chosen = m_newColor}, i_look)) {
     m_newColor = *picked;
   }

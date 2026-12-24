@@ -13,6 +13,7 @@
 #include "iv/logcat/client/AppClient.h"
 #include "iv/logcat/wire/StreamWire.h"
 #include "iv/logcat/wire/Wire.h"
+#include "iv/ui/UserPalette.h"
 #include "kvstorage/MemoryKvBackend.h"
 
 namespace iv::logcat {
@@ -346,10 +347,80 @@ TEST_CASE("A color filter is given a color, and needs no reading") {
   Rig rig;
   rig.send(Intents::addTagFilter(viewfb::FilterKind::Color, "Gps"));
   REQUIRE(rig.port.filters()->items()->size() == 1U);
-  REQUIRE(rig.port.filters()->items()->Get(0)->color() == 5U);  // teal
+  const viewfb::UserColor* const color =
+      rig.port.filters()->items()->Get(0)->user_color();
+  REQUIRE(color != nullptr);
+  REQUIRE(color->hue() == ui::USER_HUE_CYAN);
+  REQUIRE(color->shade() == ui::USER_SHADE_TRUE);
   REQUIRE_FALSE(rig.port.filters()->can_apply());
   rig.send(Intents::addTagFilter(viewfb::FilterKind::Positive, "Gps"));
   REQUIRE(rig.port.filters()->can_apply());
+}
+
+TEST_CASE("The user colors are sent once, from the palette") {
+  Rig rig;
+  const viewfb::UserColorsSection* const colors = rig.port.userColors();
+  REQUIRE(colors != nullptr);
+  REQUIRE(colors->hues()->size() == ui::USER_HUE_MAX);
+  REQUIRE(colors->hues()->Get(ui::USER_HUE_BLUE)->str() == "Blue");
+  REQUIRE(colors->shades()->size() == ui::USER_SHADE_MAX);
+  REQUIRE(colors->shades()->Get(ui::USER_SHADE_LIGHTER)->str() == "lighter");
+  REQUIRE(colors->true_shade() == ui::USER_SHADE_TRUE);
+  REQUIRE(colors->swatches()->size() == ui::USER_COLOR_COUNT);
+  for (uint8_t shade = 0U; shade < ui::USER_SHADE_MAX; ++shade) {
+    for (uint8_t hue = 0U; hue < ui::USER_HUE_MAX; ++hue) {
+      const ui::UserColor color{static_cast<ui::UserHue>(hue),
+                                static_cast<ui::UserShade>(shade)};
+      const viewfb::UserSwatch* const swatch =
+          colors->swatches()->Get(shade * ui::USER_HUE_MAX + hue);
+      REQUIRE(swatch->rgb() == ui::UserPalette::rgb(color));
+      REQUIRE(swatch->ink() == ui::UserPalette::ink(color));
+    }
+  }
+  openLog(rig);
+  rig.send(Intents::addTagFilter(viewfb::FilterKind::Color, "Gps"));
+  REQUIRE(rig.port.countOf(viewfb::Section::UserColorsSection) == 1U);
+}
+
+TEST_CASE("A filter's look goes to the filter list and to its rows") {
+  Rig rig;
+  openLog(rig);
+  const viewfb::UserColor color(ui::USER_HUE_BLUE, ui::USER_SHADE_LIGHTER);
+  rig.send(Intents::addMessageFilter(viewfb::FilterKind::Color, "lost", color,
+                                     viewfb::UserColorStyle::Highlight));
+  rig.send(Intents::bare<viewfb::FiltersApply>());
+  const viewfb::FilterSpec* const spec =
+      rig.port.filters()->items()->Get(0);
+  REQUIRE(spec->user_color() != nullptr);
+  REQUIRE(spec->user_color()->hue() == ui::USER_HUE_BLUE);
+  REQUIRE(spec->user_color()->shade() == ui::USER_SHADE_LIGHTER);
+  REQUIRE(spec->style() == viewfb::UserColorStyle::Highlight);
+  REQUIRE(rig.port.log()->rows()->rows()->size() >= 1U);
+  const viewfb::Row* const row = rig.port.log()->rows()->rows()->Get(0);
+  REQUIRE(row->user_color() != nullptr);
+  REQUIRE(row->user_color()->hue() == ui::USER_HUE_BLUE);
+  REQUIRE(row->user_color()->shade() == ui::USER_SHADE_LIGHTER);
+  REQUIRE(row->style() == viewfb::UserColorStyle::Highlight);
+  // The level's mark gives way to the look.
+  REQUIRE_FALSE(row->mark());
+}
+
+TEST_CASE("A filter with a color or a style out of range is refused") {
+  Rig rig;
+  const uint32_t before = rig.port.states;
+  rig.send(Intents::addMessageFilter(
+      viewfb::FilterKind::Color, "lost",
+      viewfb::UserColor(ui::USER_HUE_MAX, ui::USER_SHADE_TRUE),
+      viewfb::UserColorStyle::Text));
+  rig.send(Intents::addMessageFilter(
+      viewfb::FilterKind::Color, "lost",
+      viewfb::UserColor(ui::USER_HUE_RED, ui::USER_SHADE_MAX),
+      viewfb::UserColorStyle::Text));
+  rig.send(Intents::addMessageFilter(
+      viewfb::FilterKind::Color, "lost",
+      viewfb::UserColor(ui::USER_HUE_RED, ui::USER_SHADE_TRUE),
+      static_cast<viewfb::UserColorStyle>(2)));
+  REQUIRE(rig.port.states == before);
 }
 
 TEST_CASE("Stream intents do nothing where the program does not stream") {

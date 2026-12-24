@@ -30,24 +30,51 @@ TEST_CASE("Without a filter a row is colored by its level") {
   REQUIRE(styleOf(LOG_LEVEL_ERROR).mark == ui::MARK_COLOR_RED);
   REQUIRE(styleOf(LOG_LEVEL_FATAL).mark == ui::MARK_COLOR_RED);
   REQUIRE(styleOf(LOG_LEVEL_WARNING).mark == ui::MARK_COLOR_YELLOW);
-  REQUIRE_FALSE(styleOf(LOG_LEVEL_WARNING).wholeRow);
+  REQUIRE_FALSE(styleOf(LOG_LEVEL_WARNING).look);
   REQUIRE_FALSE(styleOf(LOG_LEVEL_INFO).mark);
   REQUIRE_FALSE(styleOf(LOG_LEVEL_INFO).dim);
   REQUIRE(styleOf(LOG_LEVEL_DEBUG).dim);
   REQUIRE(styleOf(LOG_LEVEL_UNKNOWN).faint);
 }
 
-TEST_CASE("A filter's color takes the whole row, and a row not held has none") {
+TEST_CASE("A filter's look takes the row, and a row not held has none") {
   FilterItem item;
   item.filter.id = 7U;
   item.filter.kind = FILTER_KIND_COLOR;
-  item.color = ui::MARK_COLOR_TEAL;
+  item.color = ui::UserColor{ui::USER_HUE_BLUE, ui::USER_SHADE_LIGHTER};
+  item.style = ui::USER_COLOR_STYLE_HIGHLIGHT;
   const RowListState list = listOf(LOG_LEVEL_ERROR, {7U});
   const ui::RowStyle style =
       RowStyles::of(list, {item}, 0U).value_or(ui::RowStyle{});
-  REQUIRE(style.mark == ui::MARK_COLOR_TEAL);
-  REQUIRE(style.wholeRow);
+  REQUIRE(style.look == ui::UserLook{*item.color, item.style});
+  // The level's mark gives way.
+  REQUIRE_FALSE(style.mark);
   REQUIRE_FALSE(RowStyles::of(list, {item}, 1U));
+}
+
+TEST_CASE("The first matching color filter gives the look, else a positive one") {
+  FilterItem positive;
+  positive.filter.id = 1U;
+  positive.filter.kind = FILTER_KIND_POSITIVE;
+  positive.color = ui::UserColor{ui::USER_HUE_RED};
+  FilterItem off;
+  off.filter.id = 2U;
+  off.filter.kind = FILTER_KIND_COLOR;
+  off.filter.enabled = false;
+  off.color = ui::UserColor{ui::USER_HUE_GREEN};
+  FilterItem color;
+  color.filter.id = 3U;
+  color.filter.kind = FILTER_KIND_COLOR;
+  color.color = ui::UserColor{ui::USER_HUE_PURPLE, ui::USER_SHADE_DARKER};
+  const std::vector<FilterItem> items = {positive, off, color};
+  const auto lookOf = [&items](const std::vector<FilterId>& i_marks) {
+    return RowStyles::of(listOf(LOG_LEVEL_INFO, i_marks), items, 0U)
+        .value_or(ui::RowStyle{})
+        .look;
+  };
+  REQUIRE(lookOf({1U, 2U, 3U}) == ui::UserLook{*color.color});
+  REQUIRE(lookOf({1U, 2U}) == ui::UserLook{*positive.color});
+  REQUIRE_FALSE(lookOf({2U}));
 }
 
 TEST_CASE("A line can be bookmarked once, and while there is room") {

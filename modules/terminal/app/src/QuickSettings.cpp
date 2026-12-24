@@ -19,17 +19,22 @@ constexpr std::string_view OPEN_KEY = "open";
 constexpr std::string_view GROUPS_KEY = "groups";
 constexpr std::string_view COMMANDS_KEY = "commands";
 
-// In the order of ui::MarkColor.
-constexpr std::array<std::string_view, ui::MARK_COLOR_MAX> COLOR_NAMES = {
+// The names that version 1 kept, in the order of ui::MarkColor.
+constexpr std::array<std::string_view, ui::MARK_COLOR_MAX> MARK_NAMES = {
     "red",  "orange", "yellow", "olive", "green",
     "teal", "blue",   "violet", "pink",  "brown"};
 
-std::optional<ui::MarkColor> colorOf(const std::string_view i_name) {
-  const auto found = std::ranges::find(COLOR_NAMES, i_name);
-  if (found == COLOR_NAMES.end()) {
+// A user color, or the one that takes the place of an old mark.
+std::optional<ui::UserColor> colorOf(const std::string_view i_name) {
+  if (const std::optional<ui::UserColor> color = ui::UserColors::find(i_name)) {
+    return color;
+  }
+  const auto found = std::ranges::find(MARK_NAMES, i_name);
+  if (found == MARK_NAMES.end()) {
     return std::nullopt;
   }
-  return static_cast<ui::MarkColor>(found - COLOR_NAMES.begin());
+  return ui::UserColors::fromMark(
+      static_cast<ui::MarkColor>(found - MARK_NAMES.begin()));
 }
 
 const std::string* textOf(const kvstorage::Record& i_record,
@@ -74,8 +79,8 @@ void put(kvstorage::Store& o_store, const std::string_view i_key,
 
 }  // namespace
 
-std::string_view QuickSettings::colorName(const ui::MarkColor i_color) {
-  return COLOR_NAMES[i_color];
+std::string QuickSettings::colorName(const ui::UserColor i_color) {
+  return ui::UserColors::name(i_color);
 }
 
 TerminalState QuickSettings::read(const kvstorage::Store* const i_store) {
@@ -98,8 +103,8 @@ TerminalState QuickSettings::read(const kvstorage::Store* const i_store) {
       QuickGroup group;
       group.name = QuickCommands::trimmed(*name);
       const std::string* const color = textOf(record, "color");
-      group.color = (color ? colorOf(*color) : std::nullopt)
-                        .value_or(ui::MARK_COLOR_BLUE);
+      group.color =
+          (color ? colorOf(*color) : std::nullopt).value_or(ui::UserColor{});
       const std::optional<int64_t> id = numberOf(record, "id");
       bool isFresh = true;
       if (id && *id > 0 && *id <= LARGEST_ID &&
@@ -169,7 +174,7 @@ void QuickSettings::write(kvstorage::Store& o_store,
     groups.emplace_back(std::vector<kvstorage::Field>{
         {"id", static_cast<int64_t>(group.id)},
         {"name", group.name},
-        {"color", std::string(colorName(group.color))}});
+        {"color", colorName(group.color)}});
     for (const QuickCommand& command : group.commands) {
       commands.emplace_back(std::vector<kvstorage::Field>{
           {"group", static_cast<int64_t>(group.id)},

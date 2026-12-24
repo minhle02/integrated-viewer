@@ -74,21 +74,33 @@ std::optional<ui::RowStyle> DemoRows::style(const uint64_t i_row) const {
   if (m_delay && !covers(m_loaded, {i_row, 1U})) {
     return std::nullopt;
   }
-  // One tag is marked, as a filter of the user's would.
+  // Two tags are colored, as filters of the user's would: one in the text,
+  // one highlighted.
+  ui::RowStyle style;
   if (TAGS.at(tag(i_row)) == TAGS[2]) {
-    return ui::RowStyle{ui::MARK_COLOR_TEAL, true, false};
+    style.look = ui::UserLook{{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE}};
+    return style;
+  }
+  if (TAGS.at(tag(i_row)) == TAGS[4]) {
+    style.look = ui::UserLook{{ui::USER_HUE_ORANGE, ui::USER_SHADE_LIGHTER},
+                              ui::USER_COLOR_STYLE_HIGHLIGHT};
+    return style;
   }
   switch (level(i_row)) {
     case 'W':
-      return ui::RowStyle{ui::MARK_COLOR_YELLOW, false, false};
+      style.mark = ui::MARK_COLOR_YELLOW;
+      break;
     case 'E':
     case 'F':
-      return ui::RowStyle{ui::MARK_COLOR_RED, false, false};
+      style.mark = ui::MARK_COLOR_RED;
+      break;
     case 'I':
-      return ui::RowStyle{};
+      break;
     default:
-      return ui::RowStyle{std::nullopt, false, true};
+      style.dim = true;
+      break;
   }
+  return style;
 }
 
 ui::TableCell DemoRows::cell(const ui::CellId& i_cell) const {

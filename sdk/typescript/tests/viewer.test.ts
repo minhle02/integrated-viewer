@@ -10,7 +10,23 @@ test('each section is told, and at once to one who comes later', async () => {
       await Viewer.create(WASM, new FakeHost(), {streams: false});
   const told = new Set<Function>();
   viewer.onState((section) => told.add(section.constructor));
-  assert.equal(told.size, 7);
+  assert.equal(told.size, 8);
+  viewer.dispose();
+});
+
+test('the user colors come from the app: 8 hues in 5 shades', async () => {
+  const viewer =
+      await Viewer.create(WASM, new FakeHost(), {streams: false});
+  const colors = await sectionThat(
+      viewer, view.UserColorsSection, () => true);
+  assert.equal(colors.huesLength(), 8);
+  assert.equal(colors.hues(5), 'Blue');
+  assert.equal(colors.shadesLength(), 5);
+  assert.equal(colors.trueShade(), 2);
+  assert.equal(colors.swatchesLength(), 40);
+  // Blue, the true color, and the white text on it.
+  assert.equal(colors.swatches(2 * 8 + 5)!.rgb(), 0x0000ff);
+  assert.equal(colors.swatches(2 * 8 + 5)!.ink(), 0xffffff);
   viewer.dispose();
 });
 

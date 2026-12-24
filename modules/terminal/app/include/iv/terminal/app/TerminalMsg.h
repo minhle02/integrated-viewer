@@ -6,7 +6,7 @@
 
 #include "iv/ports/DeviceService.h"
 #include "iv/terminal/api/ShellEvent.h"
-#include "iv/ui/RowStyle.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::terminal {
 
@@ -37,12 +37,12 @@ struct TabToggled {
 };
 struct GroupAdded {
   std::string name;
-  ui::MarkColor color = ui::MARK_COLOR_BLUE;
+  ui::UserColor color;
 };
 struct GroupChanged {
   uint32_t group = 0U;
   std::string name;
-  ui::MarkColor color = ui::MARK_COLOR_BLUE;
+  ui::UserColor color;
 };
 struct GroupRemoved {
   uint32_t group = 0U;

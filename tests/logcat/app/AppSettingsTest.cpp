@@ -7,6 +7,7 @@
 
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
+#include "iv/ui/UserColor.h"
 #include "kvstorage/MemoryKvBackend.h"
 
 namespace iv::logcat {
@@ -64,7 +65,8 @@ TEST_CASE("AppSettings: a filter list goes to a value and back unchanged") {
   negative.name = "noise";
   negative.filter.when.tag = TextMatch{"chatty|Choreographer", false};
   FilterItem color = item(FILTER_KIND_COLOR);
-  color.color = 3U;
+  color.color = ui::UserColor{ui::USER_HUE_MAGENTA, ui::USER_SHADE_LIGHTER};
+  color.style = ui::USER_COLOR_STYLE_HIGHLIGHT;
   color.filter.when.levels =
       static_cast<LevelMask>((1U << LOG_LEVEL_ERROR) | (1U << LOG_LEVEL_FATAL));
   color.filter.when.message = TextMatch{R"(\bFATAL\b|"crash")", true};
@@ -92,6 +94,7 @@ TEST_CASE("AppSettings: a filter list goes to a value and back unchanged") {
     CHECK(got.filter.enabled == want.filter.enabled);
     CHECK(got.name == want.name);
     CHECK(got.color == want.color);
+    CHECK(got.style == want.style);
     CHECK(got.filter.when.levels == want.filter.when.levels);
     for (const auto member : {&Predicate::pid, &Predicate::tid, &Predicate::tag,
                               &Predicate::message, &Predicate::line}) {
@@ -111,8 +114,10 @@ TEST_CASE("AppSettings: a filter list goes to a value and back unchanged") {
   }
   // The file is easy to read: a block for each filter, the pattern as it is.
   const std::string& text = backend.texts.at("logcat.filters");
-  CHECK(text.starts_with("version = 1\n"));
+  CHECK(text.starts_with("version = 2\n"));
   CHECK(text.find("[[filters]]\nkind = 'negative'\nname = 'noise'\n") !=
+        std::string::npos);
+  CHECK(text.find("color = 'magenta-lighter'\nstyle = 'highlight'\n") !=
         std::string::npos);
   CHECK(text.find(R"(message = '\bFATAL\b|"crash"')") != std::string::npos);
 }
@@ -136,8 +141,8 @@ TEST_CASE("AppSettings: a record with a bad kind is dropped") {
 TEST_CASE("AppSettings: a field of the wrong type gets its default") {
   kvstorage::MemoryKvBackend backend;
   backend.texts["logcat.filters"] =
-      "version = 1\n"
-      "[[filters]]\nkind = 'color'\nenabled = 'yes'\nname = 4\ncolor = 'red'\n"
+      "version = 2\n"
+      "[[filters]]\nkind = 'color'\nenabled = 'yes'\nname = 4\ncolor = 3\n"
       "tag = 7\nmessage = 'm'\nmessageIgnoreCase = 'x'\nlevels = 1\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
@@ -155,10 +160,51 @@ TEST_CASE("AppSettings: a field of the wrong type gets its default") {
   CHECK(got.filter.when.levels == 0U);
 }
 
+TEST_CASE("AppSettings: version 1 colors read as the user colors in their place") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.filters"] =
+      "version = 1\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 5\ntag = 'a'\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 8\nstyle = 'highlight'\ntag = 'b'\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 10\ntag = 'c'\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 'blue'\ntag = 'd'\n";
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  REQUIRE(state.filters.items.size() == 4U);
+  CHECK(state.filters.items[0].color ==
+        ui::UserColor{ui::USER_HUE_CYAN, ui::USER_SHADE_DARKER});  // teal
+  CHECK(state.filters.items[0].style == ui::USER_COLOR_STYLE_TEXT);
+  CHECK(state.filters.items[1].color ==
+        ui::UserColor{ui::USER_HUE_MAGENTA, ui::USER_SHADE_LIGHTER});  // pink
+  // Not a mark, and in version 1 not a name either.
+  CHECK_FALSE(state.filters.items[2].color);
+  CHECK_FALSE(state.filters.items[3].color);
+  CHECK(state.filters.keepList);
+}
+
+TEST_CASE("AppSettings: an unknown color is none, and an unknown style Text") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.filters"] =
+      "version = 2\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 'teal'\nstyle = 'glow'\ntag = 'a'\n"
+      "[[filters]]\nkind = 'color'\ncolor = 'blue-'\ntag = 'b'\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 'green-darkest'\ntag = 'c'\n";
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  REQUIRE(state.filters.items.size() == 3U);
+  CHECK_FALSE(state.filters.items[0].color);
+  CHECK(state.filters.items[0].style == ui::USER_COLOR_STYLE_TEXT);
+  // A color filter always has one: Cyan.
+  CHECK(state.filters.items[1].color ==
+        ui::UserColor{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE});
+  CHECK(state.filters.items[2].color ==
+        ui::UserColor{ui::USER_HUE_GREEN, ui::USER_SHADE_DARKEST});
+}
+
 TEST_CASE("AppSettings: a newer version is read, and not written over") {
   kvstorage::MemoryKvBackend backend;
   backend.texts["logcat.filters"] =
-      "version = 2\n[[filters]]\nkind = 'positive'\ntag = 'a'\n";
+      "version = 3\n[[filters]]\nkind = 'positive'\ntag = 'a'\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
   CHECK(state.filters.items.size() == 1U);

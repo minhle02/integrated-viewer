@@ -10,6 +10,7 @@ import {asDeviceAnswer, devicesOf, mayAsk} from './core/Devices.js';
 import {rowMenuItems} from './core/RowMenuItems.js';
 import {sameSummary, summaryOf} from './core/Summary.js';
 import {Timings} from './core/Timings.js';
+import {UserColors} from './core/UserColors.js';
 import {button, el} from './Dom.js';
 import {ArrangeDialog, CacheCheckDialog} from './FileDialogs.js';
 import {searchEmpty, searchNote, statusItems} from './core/Status.js';
@@ -37,6 +38,8 @@ interface Latest {
   stream?: view.StreamSection;
   bookmarks?: view.BookmarksSection;
   notices?: view.NoticesSection;
+  /** Sent once: the colors of filters. */
+  userColors?: UserColors;
 }
 
 const EMPTINESS: Partial<Record<view.Emptiness, string>> = {
@@ -177,6 +180,10 @@ export class Screens {
       latest.bookmarks = section;
     } else if (section instanceof view.NoticesSection) {
       latest.notices = section;
+    } else if (section instanceof view.UserColorsSection) {
+      latest.userColors = UserColors.from(section);
+      this.#log.colors = latest.userColors;
+      this.#results.colors = latest.userColors;
     }
     if (!this.#drawQueued) {
       this.#drawQueued = true;
@@ -247,7 +254,7 @@ export class Screens {
     this.#refusal.textContent =
         refusal === null ? '' : `Not searched: ${refusal}`;
 
-    this.#pane.render(filters, bookmarks);
+    this.#pane.render(filters, bookmarks, this.#latest.userColors);
     this.#detail.render(log?.detail() ?? null);
     drawStatus(this.#status, statusItems(
         {files, log, stream, notices, streams: this.#streams}));

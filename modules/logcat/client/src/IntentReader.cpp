@@ -11,7 +11,7 @@
 #include "iv/logcat/app/filters/FilterRules.h"
 #include "iv/logcat/core/LogLine.h"
 #include "iv/ports/FileRef.h"
-#include "iv/ui/RowStyle.h"
+#include "iv/ui/UserColor.h"
 #include "view_generated.h"
 
 namespace iv::logcat {
@@ -46,8 +46,11 @@ std::optional<TextMatch> matchOf(const fb::Match* const i_match) {
 
 std::optional<FilterItem> filterOf(const fb::FilterSpec& i_spec) {
   const auto kind = static_cast<uint8_t>(i_spec.kind());
-  if (kind >= FILTER_KIND_MAX ||
-      (i_spec.color() && *i_spec.color() >= ui::MARK_COLOR_MAX)) {
+  const auto style = static_cast<uint8_t>(i_spec.style());
+  const fb::UserColor* const color = i_spec.user_color();
+  if (kind >= FILTER_KIND_MAX || style >= ui::USER_COLOR_STYLE_MAX ||
+      (color != nullptr && (color->hue() >= ui::USER_HUE_MAX ||
+                            color->shade() >= ui::USER_SHADE_MAX))) {
     return std::nullopt;
   }
   const fb::Predicate& when = *i_spec.when();
@@ -61,7 +64,11 @@ std::optional<FilterItem> filterOf(const fb::FilterSpec& i_spec) {
   item.filter.when.tag = matchOf(when.tag());
   item.filter.when.message = matchOf(when.message());
   item.name = textOf(i_spec.name());
-  item.color = i_spec.color();
+  if (color != nullptr) {
+    item.color = ui::UserColor{static_cast<ui::UserHue>(color->hue()),
+                               static_cast<ui::UserShade>(color->shade())};
+  }
+  item.style = static_cast<ui::UserColorStyle>(style);
   item = FilterRules::normalized(std::move(item));
   if (FilterRules::isBlank(item)) {
     return std::nullopt;

@@ -830,12 +830,14 @@ Schema: [view.fbs](../../../modules/logcat/client/schema/view.fbs), file identif
 | `StreamSection` | The devices, the chosen one, the phase, the file, the counts, the errors, and whether Start does something |
 | `BookmarksSection` | The line number, the tag, the message, and whether it is hidden |
 | `NoticesSection` | How the last copy and the last save went |
+| `UserColorsSection` | The 40 user colors of filters, sent once |
 
 - The app sends each state part whole.
 - The state holds the flags that the app calculates, such as whether Start does something. So TypeScript does not calculate them again.
 - A table sends the rows that the app holds. Those are the rows in view, and some rows around them. There is no call to ask for rows.
 - Text crosses as UTF-8 bytes. Spans count bytes. A cell is its bytes and its highlighted spans. TypeScript cuts the bytes at the spans. Then it decodes each part.
-- A color is the number of a mark color. The UI maps that number to its theme.
+- A level's color is the number of a mark color. The UI maps that number to its theme.
+- A filter's color is a user color: a hue and a shade, with a style. `UserColorsSection` gives the RGB of each of the 40, once. The UI draws from it, and keeps no copy. See [user colors](../user-colors/INTENT.md).
 
 ### 7.6 The WebAssembly build
 

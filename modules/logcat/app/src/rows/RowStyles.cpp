@@ -14,11 +14,10 @@ std::optional<ui::RowStyle> RowStyles::of(
     return std::nullopt;
   }
   ui::RowStyle style;
-  if (const auto color =
+  if (const auto look =
           RowColor::of(i_filters, RowList::marksAt(i_list, i_row))) {
-    // A filter's color takes the whole row.
-    style.mark = static_cast<ui::MarkColor>(*color % ui::MARK_COLOR_MAX);
-    style.wholeRow = true;
+    // A filter's look takes the whole row.
+    style.look = *look;
   } else if (row->level == LOG_LEVEL_WARNING) {
     style.mark = ui::MARK_COLOR_YELLOW;
   } else if (row->level == LOG_LEVEL_ERROR || row->level == LOG_LEVEL_FATAL) {

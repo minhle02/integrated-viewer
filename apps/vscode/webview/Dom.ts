@@ -1,5 +1,7 @@
 // Small helpers to make elements. Text is always set as text, never as markup.
 
+import {type Look} from './core/UserColors.js';
+
 export function el<K extends keyof HTMLElementTagNameMap>(
     tag: K, className = '',
     ...children: (Node|string)[]): HTMLElementTagNameMap[K] {
@@ -33,4 +35,15 @@ export function button(
   }
   element.addEventListener('click', onClick);
   return element;
+}
+
+/**
+ * Gives an element a filter's look: the class looked, and highlight for that
+ * style, with the colors they use. Null takes the look away.
+ */
+export function applyLook(element: HTMLElement, look: Look|null): void {
+  element.classList.toggle('looked', look !== null);
+  element.classList.toggle('highlight', look?.highlight ?? false);
+  element.style.setProperty('--look', look?.rgb ?? '');
+  element.style.setProperty('--look-ink', look?.ink ?? '');
 }

@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "iv/ui/RowStyle.h"
+#include "iv/ui/UserColor.h"
 
 namespace iv::terminal {
 
@@ -19,7 +19,7 @@ struct QuickCommand {
 struct QuickGroup {
   uint32_t id = 0U;
   std::string name;
-  ui::MarkColor color = ui::MARK_COLOR_BLUE;
+  ui::UserColor color;  // Blue, as a true color
   std::vector<QuickCommand> commands;
 
   bool operator==(const QuickGroup&) const = default;
@@ -38,10 +38,10 @@ struct CommandRef {
 class QuickCommands {
  public:
   static bool addGroup(std::vector<QuickGroup>& o_groups, uint32_t& o_nextId,
-                       const std::string& i_name, const ui::MarkColor i_color);
+                       const std::string& i_name, const ui::UserColor i_color);
   static bool changeGroup(std::vector<QuickGroup>& o_groups,
                           const uint32_t i_group, const std::string& i_name,
-                          const ui::MarkColor i_color);
+                          const ui::UserColor i_color);
   static bool removeGroup(std::vector<QuickGroup>& o_groups,
                           const uint32_t i_group);
 
@@ -66,9 +66,9 @@ class QuickCommands {
   // the end of the command does not add another Enter.
   static std::string typed(const std::string& i_command);
 
-  // The first mark color that no group has. When all have one, the one that
-  // fewest groups have.
-  static ui::MarkColor nextFreeColor(const std::vector<QuickGroup>& i_groups);
+  // The true color that the fewest groups have, the first in the order of the
+  // hues on a tie. A group in another shade counts for no true color.
+  static ui::UserColor nextFreeColor(const std::vector<QuickGroup>& i_groups);
 
   // One more than the largest id of a group or a command.
   static uint32_t nextIdAfter(const std::vector<QuickGroup>& i_groups);
