@@ -68,7 +68,7 @@ constexpr Point STREAM_ACTION{165.0F, 48.0F};
 constexpr Point PAUSE{224.0F, 48.0F};
 // Of the group of the filters, without devices offered, which is how most of
 // the tests start: it begins at the left, and its right end stays where it is.
-constexpr Point LEVEL_W{1161.0F, 20.0F};
+constexpr Point LEVEL_W{1131.0F, 20.0F};
 constexpr Point TAG_FIELD{429.0F, 20.0F};
 constexpr Point MESSAGE_FIELD{782.0F, 20.0F};
 // The second row of the drop-down under the tag field: it opens 2 units under
@@ -77,7 +77,7 @@ constexpr float TAG_LEFT = 369.0F;
 constexpr Point TAG_SECOND_ROW{TAG_LEFT + 40.0F, 69.0F};
 constexpr Point SEARCH_FIELD{760.0F, 48.0F};
 // The "Re" button, after the field and the case button.
-constexpr Point REGEX_BUTTON{1250.0F, 48.0F};
+constexpr Point REGEX_BUTTON{1220.0F, 48.0F};
 // The filter panel, under the top bar and the tab bar of the side panel.
 constexpr Point ADD_FILTER{111.0F, 120.0F};
 constexpr Point APPLY_LIST{159.0F, 120.0F};
@@ -290,7 +290,7 @@ class Viewer {
       ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
       ImGui::NewFrame();
       m_runtime.step();
-      ui::Theme::apply(m_look.mode);
+      ui::Theme::apply(m_look.theme);
       if (m_shown == SHOWN_WIDGET) {
         const ImGuiViewport& viewport = *ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(viewport.WorkPos);

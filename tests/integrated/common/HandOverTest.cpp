@@ -7,6 +7,10 @@
 
 #include "HandOver.h"
 #include "IntegratedEffects.h"
+#include "MemoryKvBackend.h"
+#include "ThemeSettings.h"
+#include "iv/kvstorage/Store.h"
+#include "iv/ui/Theme.h"
 
 namespace iv::apps {
 namespace {
@@ -153,7 +157,7 @@ TEST_CASE(
 TEST_CASE("IntegratedEffects: stopping goes to the widgets that are active") {
   Rig rig;
   FakeDevices devices;
-  IntegratedEffects effects(rig.pointers, devices);
+  IntegratedEffects effects(rig.pointers, devices, nullptr);
   rig.links[0].isActive = true;
   rig.links[2].isActive = true;
   integrated::WidgetSet which;
@@ -168,9 +172,28 @@ TEST_CASE("IntegratedEffects: stopping goes to the widgets that are active") {
 TEST_CASE("IntegratedEffects: one retry is for all three widgets") {
   Rig rig;
   FakeDevices devices;
-  IntegratedEffects effects(rig.pointers, devices);
+  IntegratedEffects effects(rig.pointers, devices, nullptr);
   effects.run(integrated::RetryDevices{}, rig.dispatch);
   CHECK(devices.retries == 1U);
+}
+
+TEST_CASE("IntegratedEffects: a theme picked is kept in the settings") {
+  Rig rig;
+  FakeDevices devices;
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  IntegratedEffects effects(rig.pointers, devices, &store);
+  effects.run(integrated::KeepTheme{"stone-light"}, rig.dispatch);
+  CHECK(ThemeSettings::read(&store) ==
+        std::optional<ui::ThemeId>(ui::THEME_ID_STONE_LIGHT));
+}
+
+TEST_CASE("IntegratedEffects: a theme is kept nowhere without settings") {
+  Rig rig;
+  FakeDevices devices;
+  IntegratedEffects effects(rig.pointers, devices, nullptr);
+  effects.run(integrated::KeepTheme{"stone-light"}, rig.dispatch);
+  CHECK(rig.sent.empty());
 }
 
 }  // namespace iv::apps

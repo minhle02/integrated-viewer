@@ -9,6 +9,7 @@
 #include "LocalWiring.h"
 #include "Provider.h"
 #include "RemoteWiring.h"
+#include "ThemeSettings.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/platform/RemoteFilePicker.h"
@@ -16,18 +17,6 @@
 
 namespace iv::web {
 namespace {
-
-ui::ThemeMode modeOf(const logcat::ThemeChoice i_choice,
-                     const ui::Window& i_window) {
-  if (i_choice == logcat::THEME_CHOICE_DARK) {
-    return ui::THEME_MODE_DARK;
-  }
-  if (i_choice == logcat::THEME_CHOICE_LIGHT) {
-    return ui::THEME_MODE_LIGHT;
-  }
-  return i_window.systemPrefersDark() ? ui::THEME_MODE_DARK
-                                      : ui::THEME_MODE_LIGHT;
-}
 
 // Removes the caches no tab holds. It runs once, at the start, on the pool,
 // since the main thread may not wait for the browser.
@@ -115,6 +104,9 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_runtime(logcat::AppSettings::read(&m_settings), m_effects, sources(),
                 m_window->waker()),
       m_wake(m_window->waker()) {
+  // The theme picked before. Empty: the theme of the system.
+  m_memory.top.theme = apps::ThemeSettings::read(&m_settings);
+  m_keptTheme = m_memory.top.theme;
   m_memory.offers.devices = m_wiring->streamer() != nullptr
                                 ? logcat::DEVICE_CONTROLS_FULL
                                 : logcat::DEVICE_CONTROLS_NONE;
@@ -144,10 +136,16 @@ WebApp::sources() {
 void WebApp::tick() {
   const auto draw = [this] {
     m_runtime.step();
-    const ui::ThemeMode mode = modeOf(m_memory.top.theme, *m_window);
-    ui::Theme::apply(mode);
-    m_after = logcat::AppView::draw(m_runtime.state(), {mode, m_fonts},
+    const ui::ThemeId theme = m_memory.top.theme.value_or(
+        ui::Theme::forSystem(m_window->systemPrefersDark()));
+    ui::Theme::apply(theme);
+    m_after = logcat::AppView::draw(m_runtime.state(), {theme, m_fonts},
                                     m_memory, m_runtime.dispatcher());
+    // A theme the user picked is kept.
+    if (m_memory.top.theme != m_keptTheme && m_memory.top.theme) {
+      apps::ThemeSettings::write(m_settings, *m_memory.top.theme);
+    }
+    m_keptTheme = m_memory.top.theme;
   };
   m_window->frame(draw);  // never false: a page is not closed from within
   m_settings.tick(std::chrono::steady_clock::now());

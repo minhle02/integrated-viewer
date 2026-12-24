@@ -266,7 +266,7 @@ bool MirrorParts::isStopped(const MirrorState& i_state) {
 
 uint32_t MirrorParts::packed(const ui::Look& i_look,
                              const ui::ColorToken i_token) {
-  return ui::Theme::packed(ui::Theme::color(i_look.mode, i_token));
+  return ui::Theme::packed(ui::Theme::color(i_look.theme, i_token));
 }
 
 void MirrorParts::displayChooser(const MirrorState& i_state,

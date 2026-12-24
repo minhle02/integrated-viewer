@@ -20,21 +20,14 @@
 #include "iv/logcat/ui/StreamControls.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
+#include "iv/ui/Tokens.h"
 
 namespace iv::logcat {
 
-// The theme the user chose. It is not remembered between runs.
-enum ThemeChoice : uint8_t {
-  THEME_CHOICE_SYSTEM = 0,
-  THEME_CHOICE_DARK,
-  THEME_CHOICE_LIGHT,
-  THEME_CHOICE_MAX,
-};
-
 struct TopBarMemory {
-  ThemeChoice theme = THEME_CHOICE_SYSTEM;
-  // Which look, of those the theme drop-down lists. For now there is one.
-  size_t themeName = 0U;
+  // The theme the user picked. Empty: the theme follows the system. The app
+  // keeps it between runs.
+  std::optional<ui::ThemeId> theme;
   QuickFilterMemory quick;
   // The drop-downs of the quick filter and of the search field, as one value.
   SuggestMemory suggest;

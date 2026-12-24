@@ -24,7 +24,7 @@ std::optional<MarkColor> SwatchPicker::draw(const SwatchPickerSpec& i_spec,
     ImGui::PushID(static_cast<int>(i));
     const Press press = Draw::press("swatch", ImVec2(SWATCH, SWATCH));
     ImGui::PopID();
-    Draw::fill(press.area, Draw::mark(i_look, color), CORNER_RADIUS);
+    Draw::fill(press.area, Draw::mark(i_look, color), Draw::corner(i_look));
     // A ring around the one chosen, or the one under the mouse.
     const bool chosen = i_spec.chosen == color;
     if (chosen || press.hovered) {
@@ -34,7 +34,7 @@ std::optional<MarkColor> SwatchPicker::draw(const SwatchPickerSpec& i_spec,
       Draw::border(
           ring,
           Draw::color(i_look, chosen ? COLOR_TOKEN_FOCUS : COLOR_TOKEN_STRONG),
-          CORNER_RADIUS);
+          Draw::corner(i_look));
     }
     if (press.clicked) {
       clicked = color;

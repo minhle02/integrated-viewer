@@ -88,7 +88,7 @@ The top bar has two rows, in four groups:
 | Files | **Open files** | **Save** |
 | Device | the device chooser | **Start** (or **Stop**, **Retry**), and pause |
 | Filter and search | the four quick-filter boxes (PID, TID, tag, message) with their case buttons, then the 7 level buttons | the search box, its case button and **Re** |
-| Theme | **System**, **Dark** or **Light** | **Theme:** a drop-down, with only **Default** for now |
+| Theme | the theme drop-down | (empty) |
 
 - Thin lines divide the groups.
 - The quick filter and the search are always on screen.
@@ -103,12 +103,12 @@ The top bar has two rows, in four groups:
 
 This section describes how the app looks and what text it must show.
 
-- The interface has a dark mode and a light mode. The user can switch between them.
-- The app starts with the mode of the system.
-- While the choice is **System**, the app follows the system.
+- The interface has five themes, each in a dark form and a light form. The theme drop-down lists the ten. See the [themes intent](../themes/INTENT.md).
+- Until the user picks a theme, the app uses Graphite in the form of the system, and follows the system.
+- The app keeps the theme that the user picked between runs.
 - All views look and behave alike.
 - All views share one set of components and design tokens. A **design token** is a named style value, such as a color or a size.
-- The look is **Graphite**. It uses plain neutral greys and nearly square corners.
+- The first look is **Graphite**. It uses plain neutral greys and corners with a small radius.
 - The app uses color only where color has a meaning: warnings, errors, fatal lines and the user's filters.
 - A filter's color is one of 10 marks.
 - Each mark stays readable in both modes.

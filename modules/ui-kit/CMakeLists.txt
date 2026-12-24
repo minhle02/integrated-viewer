@@ -28,6 +28,7 @@ iv_add_module(iv_ui_kit
     src/Text.cpp
     src/TextCut.cpp
     src/Theme.cpp
+    src/ThemeDropdown.cpp
     src/VirtualTable.cpp
   DEPS iv_base iv_table_model)
 # Not in the public headers, so users of the kit do not get it from here.

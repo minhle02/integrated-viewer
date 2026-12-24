@@ -15,6 +15,7 @@
 #include "Provider.h"
 #include "iv/base/Log.h"
 #include "iv/ui/Fonts.h"
+#include "iv/ui/Theme.h"
 
 namespace iv::gallery {
 namespace {
@@ -26,7 +27,7 @@ struct Options {
   // Where to save one frame, drawn in a hidden window. Without it the gallery
   // is shown until closed.
   std::optional<std::filesystem::path> screenshot;
-  ThemeChoice theme = THEME_CHOICE_SYSTEM;
+  std::optional<ui::ThemeId> theme;  // empty: the system's
   GalleryPage page = GALLERY_PAGE_TOKENS;
   bool dialog = false;
   bool menu = false;
@@ -95,9 +96,11 @@ std::optional<Options> parse(const std::span<const char* const> i_arguments) {
   options.screenshot = i_arguments[1];
   for (const std::string_view word : i_arguments.subspan(2U)) {
     if (word == "dark") {
-      options.theme = THEME_CHOICE_DARK;
+      options.theme = ui::THEME_ID_GRAPHITE_DARK;
     } else if (word == "light") {
-      options.theme = THEME_CHOICE_LIGHT;
+      options.theme = ui::THEME_ID_GRAPHITE_LIGHT;
+    } else if (const auto theme = ui::Theme::find(word)) {
+      options.theme = theme;
     } else if (word == "table") {
       options.page = GALLERY_PAGE_TABLE;
     } else if (word == "components") {
@@ -127,7 +130,7 @@ int main(const int argc, const char* const argv[]) {
       return iv::gallery::run(*options);
     }
     std::fputs(
-        "usage: iv_ui_gallery [--screenshot FILE.png [dark|light] "
+        "usage: iv_ui_gallery [--screenshot FILE.png [dark|light|THEME] "
         "[table|components|dialog|menu]]\n",
         stderr);
   } catch (const std::exception& error) {

@@ -30,7 +30,7 @@ constexpr std::array<PageItem, PAGE_MAX> ITEMS{{
 }};
 
 uint32_t packed(const ui::Look& i_look, const ui::ColorToken i_token) {
-  return ui::Theme::packed(ui::Theme::color(i_look.mode, i_token));
+  return ui::Theme::packed(ui::Theme::color(i_look.theme, i_token));
 }
 
 }  // namespace

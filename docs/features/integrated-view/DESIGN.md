@@ -57,7 +57,7 @@ This subsection lists the choices that the design makes, and why.
 | Who starts the scrcpy widget and the terminal widget by themselves? | `AutoStart`, in `apps/integrated-common`. It runs after the hand-over in each frame, with the time as a parameter. | It sees the links only, as the hand-over does, and a test can give it a clock. |
 | How does it tell a loss from a stop by the user? | `WidgetLink::lost`: the feature ended with an error that the user did not ask for. The scrcpy state is `MirrorStopped` with an error. The terminal state is `ShellEnded` with an error, not an exit code. | The two features already make this difference for their own banners and notes. |
 | Why wait for the device to go and come back? | After a loss, `AutoStart` starts only when the device was not ready, and is ready again. | A mirror that ends while the device stays connected would end again at once, and loop. |
-| Theme | The system's at the start. The device bar has a control for system, dark or light, kept in `IntegratedState::theme` and set by `ThemePicked`. It is not saved. | The scrcpy viewer and the terminal have no theme choice, and the logcat widget has none. One choice in the shell gives the same `look.mode` to all of them. `ShellView::modeOf` makes the mode from the choice and the system. |
+| Theme | The saved pick, else the system's. The device bar has the theme drop-down. `ThemePicked` sets the name in `IntegratedState::theme`, and `KeepTheme` saves it. | The scrcpy viewer and the terminal have no theme choice, and the logcat widget has none. One choice in the shell gives the same `look.theme` to all of them. `ShellView::themeOf` makes the theme from the name and the system. See the [themes design](../themes/DESIGN.md). |
 | The filter list of the logcat viewer | The integrated app clears it from the state that it reads, and sets `keepList` to false. | A list that the widget does not show must not hide lines. The widget never changes the list, so it never writes it. |
 | The sizes of the widgets | Kept in the view's memory, and not saved. | Saving them is a small feature of its own. |
 | Does the device bar choose a device by itself? | Yes, when exactly one device is ready and none is chosen, and no widget is active. | The logcat stream already does this. Without it in the bar, logcat alone would be ready while the bar is empty. |
@@ -563,12 +563,12 @@ int32_t run(const Options& options) {
   TerminalLink terminalLink(terminalRuntime);
   LogcatLink logcatLink(logcatRuntime);
   std::array<WidgetLink*, WIDGET_MAX> links{&scrcpyLink, &terminalLink, &logcatLink};
-  IntegratedEffects integratedEffects(links, devices);  // StopWidgets, RetryDevices
+  IntegratedEffects integratedEffects(links, devices, store);  // StopWidgets, RetryDevices, KeepTheme
 
   const auto draw = [&] {
     scrcpyRuntime.step(); terminalRuntime.step(); logcatRuntime.step(); integrated.step();
     handOver(integrated.state(), links, integrated);
-    applySystemTheme(look);
+    look.theme = ShellView::themeOf(integrated.state().theme, window->systemPrefersDark());
     IntegratedView::draw(integrated.state(), look, memory, integrated.dispatcher(), {
       .scrcpy   = [&] { scrcpyView.draw(scrcpyRuntime.state(), look, scrcpyRuntime.dispatcher()); },
       .terminal = [&] { terminalView.draw(terminalRuntime.state(), look, terminalRuntime.dispatcher()); },

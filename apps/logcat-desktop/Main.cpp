@@ -23,6 +23,7 @@
 #include "Options.h"
 #include "Provider.h"
 #include "PruneTask.h"
+#include "ThemeSettings.h"
 #include "iv/base/Log.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
@@ -51,18 +52,6 @@ int32_t fail(const base::Error& i_error) {
   IV_LOG_ERROR("{}", i_error.message);
   std::println(stderr, "iv_logcat_desktop: {}", i_error.message);
   return EXIT_FAILURE;
-}
-
-ui::ThemeMode modeOf(const logcat::ThemeChoice i_choice,
-                     const ui::Window& i_window) {
-  if (i_choice == logcat::THEME_CHOICE_DARK) {
-    return ui::THEME_MODE_DARK;
-  }
-  if (i_choice == logcat::THEME_CHOICE_LIGHT) {
-    return ui::THEME_MODE_LIGHT;
-  }
-  return i_window.systemPrefersDark() ? ui::THEME_MODE_DARK
-                                      : ui::THEME_MODE_LIGHT;
 }
 
 // Whether the load, and the search if one was asked for, are over and the rows
@@ -260,7 +249,12 @@ int32_t run(const Options& i_options) {
   runtime.dispatch(logcat::AppStarted{volumes.specs()});
 
   logcat::AppViewMemory memory;
-  memory.top.theme = i_options.theme;
+  // The theme picked before, or the one of the picture. Empty: the system's.
+  memory.top.theme =
+      i_options.screenshot
+          ? i_options.theme
+          : apps::ThemeSettings::read(settings ? &*settings : nullptr);
+  std::optional<ui::ThemeId> keptTheme = memory.top.theme;
   // The buttons are drawn in every picture, as the window has them.
   memory.offers.devices = logcat::DEVICE_CONTROLS_FULL;
   if (i_options.screenshot && i_options.colorTag) {
@@ -280,10 +274,16 @@ int32_t run(const Options& i_options) {
   logcat::AppViewResult after;
   const auto draw = [&] {
     runtime.step();
-    const ui::ThemeMode mode = modeOf(memory.top.theme, screen);
-    ui::Theme::apply(mode);
-    after = logcat::AppView::draw(runtime.state(), {mode, *fonts}, memory,
+    const ui::ThemeId theme = memory.top.theme.value_or(
+        ui::Theme::forSystem(screen.systemPrefersDark()));
+    ui::Theme::apply(theme);
+    after = logcat::AppView::draw(runtime.state(), {theme, *fonts}, memory,
                                   runtime.dispatcher());
+    // A theme the user picked is kept.
+    if (memory.top.theme != keptTheme && memory.top.theme && settings) {
+      apps::ThemeSettings::write(*settings, *memory.top.theme);
+    }
+    keptTheme = memory.top.theme;
   };
 
   int32_t code = EXIT_SUCCESS;
@@ -428,10 +428,10 @@ int main(const int argc, const char* const argv[]) {
     }
     std::fputs(
         "usage: iv_logcat_desktop [--adb PATH] [FILE...]\n"
-        "       iv_logcat_desktop --screenshot OUT.png [dark|light] [select] "
-        "[bookmark] "
-        "[filter] [order] [stream] [pause] [--quick TEXT] [--search TEXT]\n"
-        "       [--color-tag TEXT] [--hide-tag TEXT] [FILE...]\n",
+        "       iv_logcat_desktop --screenshot OUT.png [dark|light|THEME]\n"
+        "       [select] [bookmark] [filter] [order] [stream] [pause]\n"
+        "       [--quick TEXT] [--search TEXT] [--color-tag TEXT]\n"
+        "       [--hide-tag TEXT] [FILE...]\n",
         stderr);
   } catch (const std::exception& error) {
     // Logging might itself throw (formatting, allocation); nothing may escape

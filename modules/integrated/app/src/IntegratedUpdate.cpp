@@ -56,9 +56,8 @@ IntegratedUpdate::apply(State i_state, const Msg& i_msg) {
             }
           },
           [&](const ThemePicked& i_picked) {
-            if (i_picked.theme < THEME_CHOICE_MAX) {
-              state.theme = i_picked.theme;
-            }
+            state.theme = i_picked.name;
+            out.emplace_back(KeepTheme{i_picked.name});
           },
           [&](const DevicesChanged& i_changed) {
             state.devices = i_changed.snapshot.devices;

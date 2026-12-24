@@ -412,8 +412,8 @@ This subsection describes the top bar and its sizes.
 
 ```
 ┌─────────────┬──────────────────────────┬─────────────────────────────────────────────────────────────┬──────────────────┐
-│ Open files  │ ▯ R5CT4021ABC         ▾  │ [PID ][Aa] [TID ][Aa] [Tag   ][Aa] [Message     ][Aa] V D I W E F S │ [ ▭ | ☾ | ☀ ]    │
-│ Save        │ [▷ Start ] [⏸]           │ [ Fuzzy word search of the line, Enter searches    ][Aa][Re]        │ [Theme: Default▾]│
+│ Open files  │ ▯ R5CT4021ABC         ▾  │ [PID ][Aa] [TID ][Aa] [Tag   ][Aa] [Message     ][Aa] V D I W E F S │ [◐ Graphite Dark▾│
+│ Save        │ [▷ Start ] [⏸]           │ [ Fuzzy word search of the line, Enter searches    ][Aa][Re]        │                  │
 └─────────────┴──────────────────────────┴─────────────────────────────────────────────────────────────┴──────────────────┘
 ```
 
@@ -421,7 +421,7 @@ This subsection describes the top bar and its sizes.
 - Each group is as wide as it needs to be. The exception is the filter and search group. It takes the width that is left. Its two rows end together.
 - When the window is narrow, the quick-filter boxes become narrower. The tag box narrows first. The smallest widths are 52 px for PID and TID, 96 px for the tag, and 100 px for the message. So the bar fits in about 1,170 px with devices. Without devices, it fits in about 980 px. These numbers are computed from the widths. They are not measured on a window.
 - The bar is about 72 px high. It has two controls of 24 px, a gap of 4 px, and 8 px above and below.
-- The theme drop-down has one choice: **Default**, the Graphite look. The bar remembers the choice. The choice changes nothing yet. Later, a look is a name with one palette for dark and one for light. The choice of mode and the choice of look stay apart.
+- The theme column has `ui::ThemeDropdown` in the first row, 170 px wide. The pick goes into `TopBarMemory::theme`. The main loop keeps it in the settings. See the [themes design](../themes/DESIGN.md).
 
 ## 5. The table
 
@@ -478,8 +478,8 @@ All views use one set of design tokens and components. They are in `iv_ui_kit` (
 | `MarkColor` | 10 colors for filters and levels, in `table-model`. Errors are red, warnings are yellow, and success is green. |
 | sizes | spacing steps, corner radius, the heights of rows, controls, bars, and the status bar, font and icon sizes |
 
-- A dark theme and a light theme give values to the same names. `Theme` returns those values. `Theme::apply` puts them into the style of Dear ImGui. So what Dear ImGui draws on its own matches the rest. A switch only redraws.
-- Text and marks have a contrast of at least 4.5 against what they are drawn on, in both themes. `ThemeTest` checks it. `faint` is for disabled things only.
+- Each of the ten palettes (`PALETTES`, one per `ThemeId`) gives values to the same names, and its own corner radii. `Theme` returns those values. `Theme::apply` puts them into the style of Dear ImGui. So what Dear ImGui draws on its own matches the rest. A switch only redraws.
+- Text and marks have a contrast of at least 4.5 against what they are drawn on, in every theme. `ThemeTest` checks it. `faint` is for disabled things only.
 - Sizes are in logical units. The screen scale multiplies them, so no view assumes the scale of a Mac.
 - The kit knows nothing of logcat. `logcat/ui` maps log levels and filters to marks.
 

@@ -19,6 +19,7 @@
 #include "iv/ui/TableSource.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/Theme.h"
+#include "iv/ui/ThemeDropdown.h"
 
 namespace iv::gallery {
 namespace {
@@ -75,51 +76,45 @@ std::string hex(const ui::Color i_color) {
 
 }  // namespace
 
-Gallery::Gallery(const ui::FontSet& i_fonts, const ThemeChoice i_choice,
+Gallery::Gallery(const ui::FontSet& i_fonts,
+                 const std::optional<ui::ThemeId> i_theme,
                  const GalleryPage i_page)
     : m_fonts(i_fonts),
-      m_choice(i_choice),
+      m_theme(i_theme),
       m_page(i_page),
       m_columns(LOG_COLUMNS) {}
 
 void Gallery::draw(const bool i_systemPrefersDark) {
-  const bool dark = m_choice == THEME_CHOICE_DARK ||
-                    (m_choice == THEME_CHOICE_SYSTEM && i_systemPrefersDark);
-  const ui::ThemeMode mode = dark ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
-  ui::Theme::apply(mode);
+  const ui::ThemeId theme =
+      m_theme.value_or(ui::Theme::forSystem(i_systemPrefersDark));
+  ui::Theme::apply(theme);
 
   const ImGuiViewport& viewport = *ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport.WorkPos);
   ImGui::SetNextWindowSize(viewport.WorkSize);
   ImGui::Begin("Gallery", nullptr, ImGuiWindowFlags_NoDecoration);
 
-  const ui::Look look{mode, m_fonts};
+  const ui::Look look{theme, m_fonts};
   drawSwitches(look);
 
   if (m_page == GALLERY_PAGE_TABLE) {
-    drawTable(mode);
+    drawTable(theme);
   } else if (m_page == GALLERY_PAGE_COMPONENTS) {
     m_components.draw(look);
   } else {
-    drawBaseColors(mode);
-    drawMarks(mode);
+    drawBaseColors(theme);
+    drawMarks(theme);
     drawFonts();
-    drawSizes(mode);
+    drawSizes(theme);
     drawInput();
   }
   ImGui::End();
 }
 
 void Gallery::drawSwitches(const ui::Look& i_look) {
-  const std::string system = std::format("{} System", ui::ICON_MONITOR);
-  const std::string dark = std::format("{} Dark", ui::ICON_MOON);
-  const std::string light = std::format("{} Light", ui::ICON_SUN);
-  const std::array<std::string_view, THEME_CHOICE_MAX> themes = {system, dark,
-                                                                 light};
-  const auto theme = ui::SegmentedControl::draw(
-      {.id = "theme", .labels = themes, .chosen = m_choice}, i_look);
-  if (theme) {
-    m_choice = static_cast<ThemeChoice>(*theme);
+  if (const auto picked = ui::ThemeDropdown::draw(
+          {.shown = i_look.theme, .followsSystem = !m_theme}, i_look)) {
+    m_theme = picked;
   }
   ImGui::SameLine(0.0F, ui::SPACING_24);
   constexpr std::array<std::string_view, GALLERY_PAGE_MAX> PAGES = {
@@ -176,8 +171,8 @@ void Gallery::drawTableControls(const ui::Look& i_look) {
   }
 }
 
-void Gallery::drawTable(const ui::ThemeMode i_mode) {
-  drawTableControls(ui::Look{i_mode, m_fonts});
+void Gallery::drawTable(const ui::ThemeId i_theme) {
+  drawTableControls(ui::Look{i_theme, m_fonts});
   m_rows.highlight(m_highlight);
   m_rows.advance({ImGui::GetTime(),
                   std::min(ImGui::GetIO().DeltaTime, LONGEST_STEP), m_visible,
@@ -197,7 +192,7 @@ void Gallery::drawTable(const ui::ThemeMode i_mode) {
   spec.selection = m_selection;
   spec.jumpTo = m_jump;
   const ui::TableResult result = ui::VirtualTable::draw(
-      spec, m_rows, ui::Look{i_mode, m_fonts}, m_tableMemory);
+      spec, m_rows, ui::Look{i_theme, m_fonts}, m_tableMemory);
 
   m_jump.reset();
   m_scroll = result.scroll;
@@ -241,18 +236,18 @@ void Gallery::heading(const char* const i_text) const {
   ImGui::PopFont();
 }
 
-void Gallery::drawBaseColors(const ui::ThemeMode i_mode) const {
+void Gallery::drawBaseColors(const ui::ThemeId i_theme) const {
   heading("Base tokens");
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const float column = ImGui::GetContentRegionAvail().x / COLORS_PER_ROW;
   const float line = SWATCH + ui::SPACING_8;
-  const ui::Color border = ui::Theme::color(i_mode, ui::COLOR_TOKEN_STRONG);
-  const ui::Color ink = ui::Theme::color(i_mode, ui::COLOR_TOKEN_TEXT);
-  const ui::Color dim = ui::Theme::color(i_mode, ui::COLOR_TOKEN_DIM);
+  const ui::Color border = ui::Theme::color(i_theme, ui::COLOR_TOKEN_STRONG);
+  const ui::Color ink = ui::Theme::color(i_theme, ui::COLOR_TOKEN_TEXT);
+  const ui::Color dim = ui::Theme::color(i_theme, ui::COLOR_TOKEN_DIM);
 
   for (uint32_t i = 0U; i < ui::COLOR_TOKEN_MAX; ++i) {
     const ui::Color color =
-        ui::Theme::color(i_mode, static_cast<ui::ColorToken>(i));
+        ui::Theme::color(i_theme, static_cast<ui::ColorToken>(i));
     const uint32_t across = i % COLORS_PER_ROW;
     const uint32_t down = i / COLORS_PER_ROW;
     const ImVec2 at(origin.x + static_cast<float>(across) * column,
@@ -268,17 +263,18 @@ void Gallery::drawBaseColors(const ui::ThemeMode i_mode) const {
       ImVec2(column * COLORS_PER_ROW, line * static_cast<float>(rows)));
 }
 
-void Gallery::drawMarks(const ui::ThemeMode i_mode) const {
+void Gallery::drawMarks(const ui::ThemeId i_theme) const {
   heading("Marks: a row, a selected row, and found text");
   const ImVec2 origin = ImGui::GetCursorScreenPos();
-  const ui::Color selected = ui::Theme::color(i_mode, ui::COLOR_TOKEN_SELECTED);
-  const ui::Color hit = ui::Theme::color(i_mode, ui::COLOR_TOKEN_HIT);
-  const ui::Color hitText = ui::Theme::color(i_mode, ui::COLOR_TOKEN_HIT_TEXT);
+  const ui::Color selected =
+      ui::Theme::color(i_theme, ui::COLOR_TOKEN_SELECTED);
+  const ui::Color hit = ui::Theme::color(i_theme, ui::COLOR_TOKEN_HIT);
+  const ui::Color hitText = ui::Theme::color(i_theme, ui::COLOR_TOKEN_HIT_TEXT);
 
   ImGui::PushFont(m_fonts.log.font, m_fonts.log.size);
   for (uint32_t i = 0U; i < ui::MARK_COLOR_MAX; ++i) {
     const ui::Color mark =
-        ui::Theme::mark(i_mode, static_cast<ui::MarkColor>(i));
+        ui::Theme::mark(i_theme, static_cast<ui::MarkColor>(i));
     const float x =
         origin.x + static_cast<float>(i) * (MARK_WIDTH + ui::SPACING_8);
     float y = origin.y;
@@ -339,10 +335,10 @@ void Gallery::drawFonts() const {
   ImGui::NewLine();
 }
 
-void Gallery::drawSizes(const ui::ThemeMode i_mode) const {
+void Gallery::drawSizes(const ui::ThemeId i_theme) const {
   heading("Spacing 2 4 8 12 16 24; control height 24; row height 20");
   const ImVec2 origin = ImGui::GetCursorScreenPos();
-  const ui::Color accent = ui::Theme::color(i_mode, ui::COLOR_TOKEN_ACCENT);
+  const ui::Color accent = ui::Theme::color(i_theme, ui::COLOR_TOKEN_ACCENT);
   float x = origin.x;
   for (const float size : {ui::SPACING_2, ui::SPACING_4, ui::SPACING_8,
                            ui::SPACING_12, ui::SPACING_16, ui::SPACING_24}) {

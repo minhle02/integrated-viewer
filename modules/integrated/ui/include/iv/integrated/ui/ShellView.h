@@ -4,6 +4,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <string>
 
 #include "iv/integrated/app/IntegratedMsg.h"
 #include "iv/integrated/app/IntegratedState.h"
@@ -28,8 +29,10 @@ struct Pages {
 // open.
 class ShellView {
  public:
-  // The theme to draw with: the one chosen, or, for SYSTEM, the system's.
-  static ui::ThemeMode modeOf(ThemeChoice i_choice, bool i_systemPrefersDark);
+  // The theme to draw with: the one that i_name names, or with no name, or a
+  // name that no theme has, Graphite in the form of the system.
+  static ui::ThemeId themeOf(const std::optional<std::string>& i_name,
+                             bool i_systemPrefersDark);
 
   // The index in i_buttons of the button of the rail that was pressed in this
   // frame, if one was. The view does nothing else with a press.

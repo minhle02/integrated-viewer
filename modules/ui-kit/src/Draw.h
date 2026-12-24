@@ -37,6 +37,9 @@ class Draw {
  public:
   static uint32_t color(const Look& i_look, const ColorToken i_token);
   static uint32_t mark(const Look& i_look, const MarkColor i_mark);
+  // The rounding of a control's corners, and of a popup's, in the theme.
+  static float corner(const Look& i_look);
+  static float popupCorner(const Look& i_look);
 
   static void fill(const Rect& i_area, const uint32_t i_color,
                    const float i_rounding = 0.0F);

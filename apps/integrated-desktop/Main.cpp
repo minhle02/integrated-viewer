@@ -31,6 +31,7 @@
 #include "ScrcpyLink.h"
 #include "SettingsFolder.h"
 #include "TerminalLink.h"
+#include "ThemeSettings.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
@@ -109,6 +110,8 @@ struct Options {
   std::optional<std::string> fork;
   // The page that a picture shows.
   Page page = PAGE_INTEGRATED;
+  // The theme that a picture shows. Empty: the theme of the system.
+  std::optional<ui::ThemeId> theme;
 };
 
 int32_t fail(const std::string_view i_message) {
@@ -131,6 +134,19 @@ std::optional<Options> parse(const std::vector<std::string>& i_arguments) {
       options.adb = base::PathText::fromUtf8(value);
     } else if (word == "--screenshot") {
       options.screenshot = base::PathText::fromUtf8(value);
+      // A theme word may come after the file name.
+      if (index + 1U < i_arguments.size() &&
+          !i_arguments[index + 1U].starts_with("--")) {
+        const std::string_view name = i_arguments[++index];
+        if (name == "dark" || name == "light") {
+          options.theme = ui::Theme::forSystem(name == "dark");
+        } else {
+          options.theme = ui::Theme::find(name);
+          if (!options.theme) {
+            return std::nullopt;
+          }
+        }
+      }
     } else if (word == "--fork") {
       options.fork = value;
     } else if (value == "logcat") {
@@ -349,7 +365,7 @@ int32_t run(const Options& i_options) {
   apps::LogcatLink logcatLink(logcatRuntime);
   const std::array<apps::WidgetLink*, WIDGET_MAX> links{
       &scrcpyLink, &terminalLink, &logcatLink};
-  apps::IntegratedEffects integratedEffects(links, devices);
+  apps::IntegratedEffects integratedEffects(links, devices, settingsStore);
   // A picture shows the idle window, and a fork window is for the log.
   apps::AutoStart autoStart(WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
                             !i_options.screenshot && !ticket,
@@ -358,6 +374,12 @@ int32_t run(const Options& i_options) {
   IntegratedState shellStart = apps::ForkStart::shell(ticket);
   if (i_options.screenshot && !ticket) {
     shellStart.page = i_options.page;
+  }
+  // The theme picked before, or the one of the picture. Empty: the system's.
+  if (const auto theme = i_options.screenshot
+                             ? i_options.theme
+                             : apps::ThemeSettings::read(settingsStore)) {
+    shellStart.theme = std::string(ui::Theme::palette(*theme).name);
   }
   mvu::Runtime<IntegratedUpdate> integrated(
       std::move(shellStart), integratedEffects, {barSource}, screen.waker());
@@ -400,9 +422,9 @@ int32_t run(const Options& i_options) {
     apps::HandOver::run(integrated.state(), links, integrated.dispatcher());
     autoStart.run(integrated.state(), links, integrated.dispatcher(),
                   apps::AutoStart::Clock::now());
-    look.mode =
-        ShellView::modeOf(integrated.state().theme, screen.systemPrefersDark());
-    ui::Theme::apply(look.mode);
+    look.theme = ShellView::themeOf(integrated.state().theme,
+                                    screen.systemPrefersDark());
+    ui::Theme::apply(look.theme);
     after = {};
     pageAfter = {};
     ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages);
@@ -466,7 +488,8 @@ int main(const int argc, const char* const argv[]) {
     }
     std::fputs(
         "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET]\n"
-        "       iv_integrated_desktop --screenshot OUT.png [--adb PATH]\n"
+        "       iv_integrated_desktop --screenshot OUT.png [dark|light|THEME]\n"
+        "                             [--adb PATH]\n"
         "                             [--page integrated|logcat]\n",
         stderr);
   } catch (const std::exception& error) {

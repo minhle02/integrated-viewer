@@ -86,7 +86,7 @@ class Viewer {
     for (uint32_t i = 0U; i < i_count; ++i) {
       ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
       ImGui::NewFrame();
-      ui::Theme::apply(m_look.mode);
+      ui::Theme::apply(m_look.theme);
       Widgets widgets;
       widgets.scrcpy = [this] { scrcpy = ImGui::GetContentRegionAvail(); };
       widgets.terminal = [this] { terminal = ImGui::GetContentRegionAvail(); };
@@ -105,7 +105,7 @@ class Viewer {
               state.page = picked->page;
             }
             if (const auto* const picked = std::get_if<ThemePicked>(&i_msg)) {
-              state.theme = picked->theme;
+              state.theme = picked->name;
             }
           }),
           pages, buttons);
@@ -318,34 +318,44 @@ TEST_CASE("IntegratedView: a pick from the drop-down is sent") {
   CHECK(viewer.has<DevicePicked>());
 }
 
-TEST_CASE("DeviceBar: the theme control is at the right end of the bar") {
-  Viewer viewer;
-  CHECK(viewer.state.theme == THEME_CHOICE_SYSTEM);
-  // Three segments of the same width, the last, the sun, at the window's edge.
-  viewer.click(WINDOW_WIDTH - 20.0F, BAR / 2.0F);
-  CHECK(viewer.state.theme == THEME_CHOICE_LIGHT);
-  // Each segment is less than 60 px wide: the moon is the one before.
-  viewer.click(WINDOW_WIDTH - 60.0F, BAR / 2.0F);
-  CHECK(viewer.state.theme == THEME_CHOICE_DARK);
-  // The segment of the theme chosen is not sent again.
-  viewer.sent.clear();
-  viewer.click(WINDOW_WIDTH - 60.0F, BAR / 2.0F);
-  CHECK_FALSE(viewer.has<ThemePicked>());
+// The middle of row i_index of the theme list, which opens under the button
+// at the right end of the device bar. A line comes before each theme but the
+// first.
+float themeRow(const uint32_t i_index) {
+  constexpr float TOP =
+      BAR / 2.0F + ui::CONTROL_HEIGHT / 2.0F + ui::SPACING_2 + ui::SPACING_4;
+  constexpr float GAP = ui::SPACING_8 + 1.0F;
+  return TOP + ui::CONTROL_HEIGHT * (static_cast<float>(i_index) + 0.5F) +
+         GAP * static_cast<float>(i_index / 2U);
 }
 
-TEST_CASE("DeviceBar: the theme control stays when adb is not reachable") {
+TEST_CASE("DeviceBar: the theme drop-down at the right end sends the pick") {
+  Viewer viewer;
+  CHECK_FALSE(viewer.state.theme.has_value());
+  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
+  viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_STONE_LIGHT));
+  CHECK(viewer.state.theme == std::optional<std::string>("stone-light"));
+  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
+  viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_DEEP_DARK));
+  CHECK(viewer.state.theme == std::optional<std::string>("deep-dark"));
+}
+
+TEST_CASE("DeviceBar: the theme drop-down stays when adb is not reachable") {
   Viewer viewer;
   viewer.state.devicesError = base::Error{base::ERROR_CODE_IO, "no server"};
   viewer.frames(3U);
-  viewer.click(WINDOW_WIDTH - 20.0F, BAR / 2.0F);
-  CHECK(viewer.state.theme == THEME_CHOICE_LIGHT);
+  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
+  viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_GRAPHITE_LIGHT));
+  CHECK(viewer.state.theme == std::optional<std::string>("graphite-light"));
 }
 
-TEST_CASE("ShellView: the mode follows the choice, or the system") {
-  CHECK(ShellView::modeOf(THEME_CHOICE_DARK, false) == ui::THEME_MODE_DARK);
-  CHECK(ShellView::modeOf(THEME_CHOICE_LIGHT, true) == ui::THEME_MODE_LIGHT);
-  CHECK(ShellView::modeOf(THEME_CHOICE_SYSTEM, true) == ui::THEME_MODE_DARK);
-  CHECK(ShellView::modeOf(THEME_CHOICE_SYSTEM, false) == ui::THEME_MODE_LIGHT);
+TEST_CASE("ShellView: the theme is the one picked, or follows the system") {
+  CHECK(ShellView::themeOf("slate-dark", false) == ui::THEME_ID_SLATE_DARK);
+  CHECK(ShellView::themeOf("studio-light", true) == ui::THEME_ID_STUDIO_LIGHT);
+  CHECK(ShellView::themeOf(std::nullopt, true) == ui::THEME_ID_GRAPHITE_DARK);
+  CHECK(ShellView::themeOf(std::nullopt, false) == ui::THEME_ID_GRAPHITE_LIGHT);
+  // A name that no theme has, as an old settings file could hold.
+  CHECK(ShellView::themeOf("neon-dark", false) == ui::THEME_ID_GRAPHITE_LIGHT);
 }
 
 TEST_CASE("ShellView: the rail shows each page, and the page has the rest") {

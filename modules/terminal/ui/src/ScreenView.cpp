@@ -59,7 +59,7 @@ uint32_t packedOf(const Rgb i_color) {
 
 // The 16 colors from the marks of the theme: no color stands out more than
 // another, and none is the harsh pure one of a terminal.
-AnsiColors themeColors(const ui::ThemeMode i_mode) {
+AnsiColors themeColors(const ui::ThemeId i_mode) {
   const auto token = [i_mode](const ui::ColorToken i_token) {
     return rgbOf(ui::Theme::color(i_mode, i_token));
   };
@@ -84,7 +84,7 @@ AnsiColors themeColors(const ui::ThemeMode i_mode) {
 }
 
 uint32_t tokenPacked(const ui::Look& i_look, const ui::ColorToken i_token) {
-  return ui::Theme::packed(ui::Theme::color(i_look.mode, i_token));
+  return ui::Theme::packed(ui::Theme::color(i_look.theme, i_token));
 }
 
 struct CellMetrics {
@@ -185,7 +185,7 @@ void ScreenView::send(const std::string& i_bytes,
 
 void ScreenView::paint(const TerminalState& /*i_state*/, const ui::Look& i_look,
                        const float i_originX, const float i_originY) {
-  const AnsiColors theme = themeColors(i_look.mode);
+  const AnsiColors theme = themeColors(i_look.theme);
   const CellSize size = m_emulator.size();
   ImDrawList& list = *ImGui::GetWindowDrawList();
   const ui::FontRef& regular = i_look.fonts.log;

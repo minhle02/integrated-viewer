@@ -3,6 +3,9 @@
 #include <imgui.h>
 
 #include <cassert>
+#include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace iv::ui {
 namespace {
@@ -19,31 +22,49 @@ ImVec4 vector(const Color i_color) {
 
 }  // namespace
 
-Color Theme::color(const ThemeMode i_mode, const ColorToken i_token) {
-  assert(i_token < COLOR_TOKEN_MAX);
-  return i_mode == THEME_MODE_LIGHT ? LIGHT_COLORS.at(i_token)
-                                    : DARK_COLORS.at(i_token);
+const Palette& Theme::palette(const ThemeId i_id) {
+  assert(i_id < THEME_ID_MAX);
+  return PALETTES.at(i_id);
 }
 
-Color Theme::mark(const ThemeMode i_mode, const MarkColor i_mark) {
+Color Theme::color(const ThemeId i_id, const ColorToken i_token) {
+  assert(i_token < COLOR_TOKEN_MAX);
+  return palette(i_id).colors.at(i_token);
+}
+
+Color Theme::mark(const ThemeId i_id, const MarkColor i_mark) {
   assert(i_mark < MARK_COLOR_MAX);
-  return i_mode == THEME_MODE_LIGHT ? LIGHT_MARKS.at(i_mark)
-                                    : DARK_MARKS.at(i_mark);
+  return palette(i_id).marks.at(i_mark);
+}
+
+std::optional<ThemeId> Theme::find(const std::string_view i_name) {
+  for (uint8_t id = 0U; id < THEME_ID_MAX; ++id) {
+    if (PALETTES.at(id).name == i_name) {
+      return static_cast<ThemeId>(id);
+    }
+  }
+  return std::nullopt;
+}
+
+ThemeId Theme::forSystem(const bool i_systemPrefersDark) {
+  return i_systemPrefersDark ? THEME_ID_GRAPHITE_DARK : THEME_ID_GRAPHITE_LIGHT;
 }
 
 uint32_t Theme::packed(const Color i_color) {
   return IM_COL32(i_color.red, i_color.green, i_color.blue, 255U);
 }
 
-void Theme::apply(const ThemeMode i_mode) {
-  const auto of = [i_mode](const ColorToken i_token) {
-    return vector(color(i_mode, i_token));
+void Theme::apply(const ThemeId i_id) {
+  const Palette& theme = palette(i_id);
+  const ThemeMode mode = theme.mode;
+  const auto of = [i_id](const ColorToken i_token) {
+    return vector(color(i_id, i_token));
   };
   const ImVec4 none(0.0F, 0.0F, 0.0F, 0.0F);
 
   ImGuiStyle& style = ImGui::GetStyle();
   // Dear ImGui's own theme first, for the few colors not set below.
-  if (i_mode == THEME_MODE_LIGHT) {
+  if (mode == THEME_MODE_LIGHT) {
     ImGui::StyleColorsLight(&style);
   } else {
     ImGui::StyleColorsDark(&style);
@@ -91,14 +112,14 @@ void Theme::apply(const ThemeMode i_mode) {
   colors[ImGuiCol_TextSelectedBg] = of(COLOR_TOKEN_SELECTED);
   colors[ImGuiCol_NavCursor] = of(COLOR_TOKEN_FOCUS);
   // Behind a dialog the window is darkened, in both themes.
-  colors[ImGuiCol_ModalWindowDimBg] = ImVec4(
-      0.0F, 0.0F, 0.0F, i_mode == THEME_MODE_LIGHT ? DIM_LIGHT : DIM_DARK);
+  colors[ImGuiCol_ModalWindowDimBg] =
+      ImVec4(0.0F, 0.0F, 0.0F, mode == THEME_MODE_LIGHT ? DIM_LIGHT : DIM_DARK);
 
   style.WindowRounding = 0.0F;
   style.ChildRounding = 0.0F;
-  style.FrameRounding = CORNER_RADIUS;
-  style.PopupRounding = CORNER_RADIUS;
-  style.GrabRounding = CORNER_RADIUS;
+  style.FrameRounding = theme.corner;
+  style.PopupRounding = theme.popupCorner;
+  style.GrabRounding = theme.corner;
   style.ScrollbarRounding = 0.0F;
   style.WindowBorderSize = 0.0F;
   style.FrameBorderSize = BORDER;

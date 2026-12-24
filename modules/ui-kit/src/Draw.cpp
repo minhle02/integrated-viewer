@@ -10,11 +10,19 @@
 namespace iv::ui {
 
 uint32_t Draw::color(const Look& i_look, const ColorToken i_token) {
-  return Theme::packed(Theme::color(i_look.mode, i_token));
+  return Theme::packed(Theme::color(i_look.theme, i_token));
 }
 
 uint32_t Draw::mark(const Look& i_look, const MarkColor i_mark) {
-  return Theme::packed(Theme::mark(i_look.mode, i_mark));
+  return Theme::packed(Theme::mark(i_look.theme, i_mark));
+}
+
+float Draw::corner(const Look& i_look) {
+  return Theme::palette(i_look.theme).corner;
+}
+
+float Draw::popupCorner(const Look& i_look) {
+  return Theme::palette(i_look.theme).popupCorner;
 }
 
 void Draw::fill(const Rect& i_area, const uint32_t i_color,

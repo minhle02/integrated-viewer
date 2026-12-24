@@ -19,6 +19,8 @@ struct DropdownOption {
   // The chip stands out. Otherwise it is dimmed.
   bool chipStrong = false;
   bool disabled = false;
+  // A line above it starts a new group. The first option has no line.
+  bool groupStart = false;
 };
 
 struct DropdownSpec {

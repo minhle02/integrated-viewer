@@ -10,6 +10,7 @@
 #include "iv/integrated/ui/ChangeDeviceDialog.h"
 #include "iv/integrated/ui/DeviceBar.h"
 #include "iv/integrated/ui/Rail.h"
+#include "iv/ui/Theme.h"
 
 namespace iv::integrated {
 namespace {
@@ -63,15 +64,14 @@ void endFullWindow() {
 
 }  // namespace
 
-ui::ThemeMode ShellView::modeOf(const ThemeChoice i_choice,
-                                const bool i_systemPrefersDark) {
-  if (i_choice == THEME_CHOICE_DARK) {
-    return ui::THEME_MODE_DARK;
+ui::ThemeId ShellView::themeOf(const std::optional<std::string>& i_name,
+                               const bool i_systemPrefersDark) {
+  if (i_name) {
+    if (const auto theme = ui::Theme::find(*i_name)) {
+      return *theme;
+    }
   }
-  if (i_choice == THEME_CHOICE_LIGHT) {
-    return ui::THEME_MODE_LIGHT;
-  }
-  return i_systemPrefersDark ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
+  return ui::Theme::forSystem(i_systemPrefersDark);
 }
 
 std::optional<size_t> ShellView::draw(

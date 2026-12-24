@@ -42,14 +42,14 @@ bool RailItem::draw(const RailItemSpec& i_spec, const Look& i_look) {
 
   if (i_spec.on) {
     Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_RAISED),
-               CORNER_RADIUS);
+               Draw::corner(i_look));
     const float left = press.area.min.x - inset;
     Draw::fill({ImVec2(left, press.area.min.y + MARK_INSET),
                 ImVec2(left + MARK_WIDTH, press.area.max.y - MARK_INSET)},
                Draw::color(i_look, COLOR_TOKEN_ACCENT), MARK_WIDTH / 2.0F);
   } else if (press.hovered) {
     Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_HOVER),
-               CORNER_RADIUS);
+               Draw::corner(i_look));
   }
   const uint32_t ink = Draw::color(
       i_look, i_spec.on || press.hovered ? COLOR_TOKEN_TEXT : COLOR_TOKEN_DIM);

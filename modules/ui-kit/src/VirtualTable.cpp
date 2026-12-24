@@ -61,7 +61,7 @@ Layout layout(const ImVec2& i_at, const ImVec2& i_size) {
 }
 
 uint32_t packed(const Look& i_look, const ColorToken i_token) {
-  return Theme::packed(Theme::color(i_look.mode, i_token));
+  return Theme::packed(Theme::color(i_look.theme, i_token));
 }
 
 void fill(const Area& i_area, const uint32_t i_color) {
@@ -456,7 +456,7 @@ uint32_t textColor(const Look& i_look, const RowStyle& i_style,
     return packed(i_look, COLOR_TOKEN_DIM);
   }
   if (i_style.mark) {
-    return Theme::packed(Theme::mark(i_look.mode, *i_style.mark));
+    return Theme::packed(Theme::mark(i_look.theme, *i_style.mark));
   }
   return packed(i_look, i_style.dim ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT);
 }
@@ -512,7 +512,7 @@ void scrollbar(const Area& i_bar, const ScrollPosition& i_position,
   ImGui::GetWindowDrawList()->AddRectFilled(
       area.min, area.max,
       packed(i_look, i_dragged ? COLOR_TOKEN_FAINT : COLOR_TOKEN_STRONG),
-      CORNER_RADIUS);
+      Theme::palette(i_look.theme).corner);
 }
 
 }  // namespace

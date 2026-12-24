@@ -16,14 +16,6 @@
 
 namespace iv::gallery {
 
-// Which theme the gallery shows. SYSTEM follows the system's mode.
-enum ThemeChoice : uint8_t {
-  THEME_CHOICE_SYSTEM = 0,
-  THEME_CHOICE_DARK,
-  THEME_CHOICE_LIGHT,
-  THEME_CHOICE_MAX,
-};
-
 enum GalleryPage : uint8_t {
   GALLERY_PAGE_TOKENS = 0,
   GALLERY_PAGE_TABLE,
@@ -35,7 +27,8 @@ enum GalleryPage : uint8_t {
 // a check of typing Korean; one the table; and one the other components.
 class Gallery {
  public:
-  Gallery(const ui::FontSet& i_fonts, const ThemeChoice i_choice,
+  // An empty i_theme follows the system.
+  Gallery(const ui::FontSet& i_fonts, std::optional<ui::ThemeId> i_theme,
           const GalleryPage i_page);
 
   // Opens the components page's dialog, for a picture of it.
@@ -51,19 +44,19 @@ class Gallery {
   void draw(const bool i_systemPrefersDark);
 
  private:
-  void drawBaseColors(const ui::ThemeMode i_mode) const;
-  void drawMarks(const ui::ThemeMode i_mode) const;
+  void drawBaseColors(const ui::ThemeId i_theme) const;
+  void drawMarks(const ui::ThemeId i_theme) const;
   void drawFonts() const;
-  void drawSizes(const ui::ThemeMode i_mode) const;
+  void drawSizes(const ui::ThemeId i_theme) const;
   void drawInput();
   void drawSwitches(const ui::Look& i_look);
-  void drawTable(const ui::ThemeMode i_mode);
+  void drawTable(const ui::ThemeId i_theme);
   void drawTableControls(const ui::Look& i_look);
   void copyRows(std::span<const ui::RowRange> i_rows);
   void heading(const char* const i_text) const;
 
   ui::FontSet m_fonts;
-  ThemeChoice m_choice;
+  std::optional<ui::ThemeId> m_theme;  // empty: the system's
   GalleryPage m_page;
   ComponentsPage m_components;
   DemoRows m_rows;

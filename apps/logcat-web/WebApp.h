@@ -22,6 +22,7 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/KvBackend.h"
 #include "iv/ui/Fonts.h"
+#include "iv/ui/Tokens.h"
 #include "iv/ui/Window.h"
 
 namespace iv::web {
@@ -75,6 +76,8 @@ class WebApp {
   std::function<void()> m_wake;
   logcat::AppViewMemory m_memory;
   logcat::AppViewResult m_after;  // of the last frame drawn
+  // The theme as the settings have it, to see when the user picks another.
+  std::optional<ui::ThemeId> m_keptTheme;
 };
 
 }  // namespace iv::web

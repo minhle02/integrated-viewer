@@ -21,9 +21,9 @@ struct PagePicked {
   Page page = PAGE_INTEGRATED;
 };
 
-// From the theme control of the device bar.
+// From the theme drop-down of the device bar: the name of the theme.
 struct ThemePicked {
-  ThemeChoice theme = THEME_CHOICE_SYSTEM;
+  std::string name;
 };
 
 // From the source.

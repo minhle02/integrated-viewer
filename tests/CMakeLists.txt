@@ -37,9 +37,12 @@ iv_add_test(iv_device_tests
 if(IV_BUILD_UI)
   iv_add_test(iv_apps_common_tests
     SOURCES apps/CaptureDeletionTest.cpp apps/CaptureListingTest.cpp
-            apps/CaptureVolumeTest.cpp
+            apps/CaptureVolumeTest.cpp apps/ThemeSettingsTest.cpp
             apps/WindowTaskTest.cpp
     DEPS iv_apps_common)
+  # The fake backend of the store's tests.
+  target_include_directories(iv_apps_common_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
 endif()
 
 iv_add_test(iv_kvstorage_tests
@@ -465,7 +468,8 @@ if(IV_BUILD_UI)
     DEPS iv_apps_integrated)
   # The fakes of the engine's tests: a store of strings, and a pool.
   target_include_directories(iv_apps_integrated_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine)
+    ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine
+    ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage)
 
   iv_add_test(iv_integrated_ui_tests
     SOURCES integrated/ui/IntegratedViewTest.cpp

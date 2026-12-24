@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "iv/logcat/ui/TopBar.h"
+#include "iv/ui/Tokens.h"
 
 namespace iv::desktop {
 
@@ -17,7 +17,8 @@ struct Options {
   // Where to save one picture of the window, drawn hidden, then quit. The rest
   // sets up what it shows.
   std::optional<std::filesystem::path> screenshot;
-  logcat::ThemeChoice theme = logcat::THEME_CHOICE_SYSTEM;
+  // The theme of the picture. Empty: the theme of the system.
+  std::optional<ui::ThemeId> theme;
   std::optional<std::string> quickMessage;  // quick filter on the message
   std::optional<std::string> search;
   std::optional<std::string> colorTag;  // a color filter on this tag
@@ -33,9 +34,10 @@ struct Options {
 class OptionsParser {
  public:
   // Files; or --screenshot and a file for the picture, then any of dark, light,
-  // select, bookmark, filter, order, stream, pause, --quick TEXT, --search
-  // TEXT, --color-tag TEXT, --hide-tag TEXT and files. --adb PATH may be given
-  // either way. Nothing if the words make no sense.
+  // a theme name such as stone-light, select, bookmark, filter, order, stream,
+  // pause, --quick TEXT, --search TEXT, --color-tag TEXT, --hide-tag TEXT and
+  // files. --adb PATH may be given either way. Nothing if the words make no
+  // sense.
   static std::optional<Options> parse(
       const std::span<const char* const> i_arguments);
 };

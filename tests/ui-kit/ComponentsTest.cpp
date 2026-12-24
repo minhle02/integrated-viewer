@@ -25,6 +25,7 @@
 #include "iv/ui/SwatchPicker.h"
 #include "iv/ui/TabBar.h"
 #include "iv/ui/TextField.h"
+#include "iv/ui/ThemeDropdown.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/TreeRow.h"
 
@@ -159,6 +160,49 @@ TEST_CASE("A dropdown option with a chip can be chosen, with a note too") {
   screen.click(20.0F,
                CONTROL_HEIGHT + SPACING_2 + SPACING_4 + CONTROL_HEIGHT * 1.5F);
   REQUIRE(picked.value_or(0U) == 1U);
+}
+
+TEST_CASE("A dropdown's group line takes room, and no click") {
+  constexpr std::array<DropdownOption, 3> OPTIONS = {
+      DropdownOption{.label = "one"},
+      DropdownOption{.label = "two", .groupStart = true},
+      DropdownOption{.label = "three"}};
+  std::optional<size_t> picked;
+  Screen screen([&](const Look& i_look) {
+    if (const auto clicked = Dropdown::draw({.options = OPTIONS}, i_look)) {
+      picked = clicked;
+    }
+  });
+  constexpr float TOP = CONTROL_HEIGHT + SPACING_2 + SPACING_4;
+  constexpr float GAP = SPACING_8 + 1.0F;
+  screen.click(20.0F, MIDDLE);
+  screen.click(20.0F, TOP + CONTROL_HEIGHT + GAP / 2.0F);
+  REQUIRE_FALSE(picked.has_value());  // the line
+  screen.click(20.0F, TOP + CONTROL_HEIGHT * 2.5F + GAP);
+  REQUIRE(picked.value_or(0U) == 2U);
+}
+
+TEST_CASE("The theme dropdown lists every theme, and reports the one clicked") {
+  std::optional<ThemeId> picked;
+  Screen screen([&](const Look& i_look) {
+    if (const auto clicked = ThemeDropdown::draw(
+            {.shown = THEME_ID_GRAPHITE_DARK, .followsSystem = true}, i_look)) {
+      picked = clicked;
+    }
+  });
+  // A line comes before each theme but the first: one for each pair.
+  constexpr float TOP = CONTROL_HEIGHT + SPACING_2 + SPACING_4;
+  constexpr float GAP = SPACING_8 + 1.0F;
+  const auto row = [](const uint32_t i_index) {
+    return TOP + CONTROL_HEIGHT * (static_cast<float>(i_index) + 0.5F) +
+           GAP * static_cast<float>(i_index / 2U);
+  };
+  screen.click(20.0F, MIDDLE);
+  screen.click(20.0F, row(THEME_ID_STONE_LIGHT));
+  REQUIRE(picked == THEME_ID_STONE_LIGHT);
+  screen.click(20.0F, MIDDLE);
+  screen.click(20.0F, row(THEME_ID_SLATE_LIGHT));
+  REQUIRE(picked == THEME_ID_SLATE_LIGHT);
 }
 
 TEST_CASE("A toggle button and a checkbox report their clicks") {

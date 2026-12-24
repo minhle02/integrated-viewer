@@ -102,7 +102,7 @@ uint32_t PanelPaint::faded(const uint32_t i_color, const float i_alpha) {
 uint32_t PanelPaint::color(const PaintContext& i_context,
                            const ui::ColorToken i_token) {
   return faded(
-      ui::Theme::packed(ui::Theme::color(i_context.look.mode, i_token)),
+      ui::Theme::packed(ui::Theme::color(i_context.look.theme, i_token)),
       i_context.alpha);
 }
 
@@ -112,7 +112,7 @@ uint32_t PanelPaint::paint(const PaintContext& i_context,
     return color(i_context, static_cast<ui::ColorToken>(i_color));
   }
   return faded(ui::Theme::packed(ui::Theme::mark(
-                   i_context.look.mode,
+                   i_context.look.theme,
                    static_cast<ui::MarkColor>(i_color - PAINT_COLOR_RED))),
                i_context.alpha);
 }

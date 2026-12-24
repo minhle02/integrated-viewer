@@ -278,9 +278,8 @@ int32_t run(const Options& i_options) {
   look.fonts = *fonts;
   const std::function<void()> draw = [&] {
     runtime.step();
-    look.mode =
-        screen.systemPrefersDark() ? ui::THEME_MODE_DARK : ui::THEME_MODE_LIGHT;
-    ui::Theme::apply(look.mode);
+    look.theme = ui::Theme::forSystem(screen.systemPrefersDark());
+    ui::Theme::apply(look.theme);
     view.draw(runtime.state(), look, runtime.dispatcher());
   };
 

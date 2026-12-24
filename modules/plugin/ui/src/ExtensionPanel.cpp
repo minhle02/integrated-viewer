@@ -530,7 +530,7 @@ struct ExtensionPanel::Impl {
   void drawWindow(const Rect& i_bounds, const bool i_enabled,
                   const ui::Look& i_look) {
     const auto tone = [&i_look](const ui::ColorToken i_token) {
-      return ui::Theme::packed(ui::Theme::color(i_look.mode, i_token));
+      return ui::Theme::packed(ui::Theme::color(i_look.theme, i_token));
     };
     ImGui::SetNextWindowPos(ImVec2(pos.x, pos.y));
     ImGui::SetNextWindowSize(ImVec2(size.x, size.y));

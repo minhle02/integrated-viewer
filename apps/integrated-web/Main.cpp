@@ -31,6 +31,7 @@
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
 #include "TerminalLink.h"
+#include "ThemeSettings.h"
 #include "WebHost.h"
 #include "WebScreen.h"
 #include "WebVolumes.h"
@@ -159,6 +160,17 @@ uint32_t workerCount() {
   return std::clamp(std::thread::hardware_concurrency(), 2U, 6U);
 }
 
+// The shell at the start: as the fork ticket has it, with the theme picked
+// before. No theme: the theme of the system.
+IntegratedState shellStart(const std::optional<logcat::ForkTicket>& i_ticket,
+                           const kvstorage::Store& i_settings) {
+  IntegratedState state = apps::ForkStart::shell(i_ticket);
+  if (const auto theme = apps::ThemeSettings::read(&i_settings)) {
+    state.theme = std::string(ui::Theme::palette(*theme).name);
+  }
+  return state;
+}
+
 // Removes the caches no tab holds. It runs once, at the start, on the pool,
 // since the main thread may not wait for the browser.
 class ClearCachesTask final : public ports::Task {
@@ -225,9 +237,9 @@ class WebApp {
                           m_integrated.dispatcher());
       m_autoStart.run(m_integrated.state(), m_links, m_integrated.dispatcher(),
                       apps::AutoStart::Clock::now());
-      m_look.mode = ShellView::modeOf(m_integrated.state().theme,
-                                      m_window->systemPrefersDark());
-      ui::Theme::apply(m_look.mode);
+      m_look.theme = ShellView::themeOf(m_integrated.state().theme,
+                                        m_window->systemPrefersDark());
+      ui::Theme::apply(m_look.theme);
       m_after = {};
       m_pageAfter = {};
       // The buttons that the site added. A frame is drawn after each change.
@@ -368,13 +380,13 @@ class WebApp {
         m_terminalLink(m_terminalRuntime),
         m_logcatLink(m_logcatRuntime),
         m_links{&m_scrcpyLink, &m_terminalLink, &m_logcatLink},
-        m_integratedEffects(m_links, *m_devices),
+        m_integratedEffects(m_links, *m_devices, &m_store),
         // A fork tab is for the log.
         m_autoStart(WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
                     !m_ticket, apps::AutoStart::Clock::now(),
                     AUTO_START_PATIENCE),
         m_barSource(*m_devices, m_window->waker()),
-        m_integrated(apps::ForkStart::shell(m_ticket), m_integratedEffects,
+        m_integrated(shellStart(m_ticket, m_store), m_integratedEffects,
                      {m_barSource}, m_window->waker()) {
     m_look.fonts = i_fonts;
     if (m_video == nullptr) {

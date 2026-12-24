@@ -3,8 +3,6 @@
 #include <imgui.h>
 
 #include <algorithm>
-#include <array>
-#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -19,11 +17,10 @@
 #include "iv/logcat/ui/Format.h"
 #include "iv/logcat/ui/StreamControls.h"
 #include "iv/ui/Button.h"
-#include "iv/ui/Dropdown.h"
 #include "iv/ui/Icons.h"
-#include "iv/ui/SegmentedControl.h"
 #include "iv/ui/Suggestions.h"
 #include "iv/ui/TextField.h"
+#include "iv/ui/ThemeDropdown.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/Toolbar.h"
 
@@ -34,12 +31,8 @@ namespace {
 constexpr float FILE_BUTTON_WIDTH = 96.0F;
 constexpr float NARROWEST_MESSAGE = 100.0F;
 constexpr float CASE_WIDTH = 30.0F;
-// The group of the theme: the three modes side by side take 114, and the
-// drop-down under them is a little wider.
-constexpr float THEME_GROUP_WIDTH = 140.0F;
-// The looks the user can choose from. Dark and light are chosen apart.
-constexpr std::array<ui::DropdownOption, 1> THEME_NAMES = {
-    ui::DropdownOption{.label = "Default"}};
+// The group of the theme: the theme drop-down, in the first row.
+constexpr float THEME_GROUP_WIDTH = ui::ThemeDropdown::WIDTH;
 
 bool regexButton(const bool i_on, const ui::Look& i_look) {
   return ui::ToggleButton::draw({.id = "regex",
@@ -136,27 +129,13 @@ void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
   }
 }
 
-// The theme: the choice of the mode in the first row, and under it the look.
+// The theme: the drop-down of the themes, in the first row. i_look has the
+// theme in use.
 void themeGroup(const ui::Look& i_look, TopBarMemory& o_memory) {
   ImGui::BeginGroup();
-  const ImVec2 start = ImGui::GetCursorScreenPos();
-  constexpr std::array<std::string_view, THEME_CHOICE_MAX> MODES = {
-      ui::ICON_MONITOR, ui::ICON_MOON, ui::ICON_SUN};
-  if (const auto mode = ui::SegmentedControl::draw(
-          {.id = "theme", .labels = MODES, .chosen = o_memory.theme}, i_look)) {
-    o_memory.theme = static_cast<ThemeChoice>(*mode);
-  }
-  ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
-  const std::string label =
-      std::format("Theme: {}", THEME_NAMES.at(o_memory.themeName).label);
-  if (const auto picked = ui::Dropdown::draw({.id = "theme-name",
-                                              .label = label,
-                                              .options = THEME_NAMES,
-                                              .chosen = o_memory.themeName,
-                                              .width = THEME_GROUP_WIDTH,
-                                              .listWidth = THEME_GROUP_WIDTH},
-                                             i_look)) {
-    o_memory.themeName = *picked;
+  if (const auto picked = ui::ThemeDropdown::draw(
+          {.shown = i_look.theme, .followsSystem = !o_memory.theme}, i_look)) {
+    o_memory.theme = *picked;
   }
   ImGui::EndGroup();
 }

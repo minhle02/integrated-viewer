@@ -41,21 +41,21 @@ TEST_CASE("IntegratedUpdate: PagePicked sets the page, and nothing else") {
         PAGE_LOGCAT);
 }
 
-TEST_CASE("IntegratedUpdate: ThemePicked sets the theme, and nothing else") {
+TEST_CASE("IntegratedUpdate: ThemePicked sets the theme, and keeps it") {
   IntegratedState state = withDevices();
   state.chosen = "R1";
   state.active = only(WIDGET_LOGCAT);
-  CHECK(state.theme == THEME_CHOICE_SYSTEM);
-  const Step step =
-      IntegratedUpdate::apply(state, ThemePicked{THEME_CHOICE_DARK});
-  CHECK(step.state.theme == THEME_CHOICE_DARK);
+  CHECK_FALSE(state.theme.has_value());  // follows the system
+  const Step step = IntegratedUpdate::apply(state, ThemePicked{"deep-dark"});
+  CHECK(step.state.theme == std::optional<std::string>("deep-dark"));
   CHECK(step.state.chosen == std::optional<std::string>("R1"));
   CHECK(step.state.page == PAGE_INTEGRATED);
-  CHECK(step.out.empty());
-  CHECK(IntegratedUpdate::apply(step.state, ThemePicked{THEME_CHOICE_LIGHT})
-            .state.theme == THEME_CHOICE_LIGHT);
-  CHECK(IntegratedUpdate::apply(step.state, ThemePicked{THEME_CHOICE_MAX})
-            .state.theme == THEME_CHOICE_DARK);
+  REQUIRE(step.out.size() == 1U);
+  const auto* const keep = std::get_if<KeepTheme>(&step.out.front());
+  REQUIRE(keep != nullptr);
+  CHECK(keep->name == "deep-dark");
+  CHECK(IntegratedUpdate::apply(step.state, ThemePicked{"stone-light"})
+            .state.theme == std::optional<std::string>("stone-light"));
 }
 
 TEST_CASE("IntegratedUpdate: a pick with no widget active sets the device") {

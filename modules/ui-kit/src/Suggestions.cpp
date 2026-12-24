@@ -105,7 +105,7 @@ void drawChip(const Rect& i_row, const Look& i_look) {
       i_row.min.y + (i_row.max.y - i_row.min.y - CHIP_HEIGHT) / 2.0F;
   const Rect chip{ImVec2(i_row.max.x - SPACING_8 - width, top),
                   ImVec2(i_row.max.x - SPACING_8, top + CHIP_HEIGHT)};
-  Draw::fill(chip, Draw::color(i_look, COLOR_TOKEN_LINE), CORNER_RADIUS);
+  Draw::fill(chip, Draw::color(i_look, COLOR_TOKEN_LINE), Draw::corner(i_look));
   Draw::text(
       {ImVec2(chip.min.x + CHIP_PADDING, chip.min.y),
        ImVec2(chip.max.x - CHIP_PADDING, chip.max.y)},
@@ -142,7 +142,7 @@ SuggestionsResult Suggestions::draw(const SuggestionsSpec& i_spec,
   ImGui::SetNextWindowPos(ImVec2(left, fieldEnd.y + SPACING_2));
   ImGui::SetNextWindowSize(ImVec2(width, height));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, LIST_PADDING));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, CORNER_RADIUS);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Draw::popupCorner(i_look));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0F);
   ImGui::PushStyleColor(ImGuiCol_WindowBg,
                         Draw::color(i_look, COLOR_TOKEN_PANEL));

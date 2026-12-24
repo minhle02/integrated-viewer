@@ -152,7 +152,7 @@ std::optional<size_t> subMenu(const MenuItem& i_item, const Rect& i_area,
     ImGui::OpenPopup("sub");
   }
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, SPACING_4));
-  ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, CORNER_RADIUS);
+  ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Draw::popupCorner(i_look));
   // The menu keeps the keyboard, and with it the mouse over its items.
   const bool shown =
       ImGui::BeginPopup("sub", ImGuiWindowFlags_NoFocusOnAppearing);
@@ -186,7 +186,7 @@ ContextMenuResult ContextMenu::draw(const ContextMenuSpec& i_spec,
     ImGui::OpenPopup(i_spec.id);
   }
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, SPACING_4));
-  ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, CORNER_RADIUS);
+  ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Draw::popupCorner(i_look));
   const bool shown = ImGui::BeginPopup(i_spec.id);
   ImGui::PopStyleVar(2);
   if (!shown) {

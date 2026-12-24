@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "iv/base/PathText.h"
+#include "iv/ui/Theme.h"
 
 namespace iv::desktop {
 
@@ -40,10 +41,10 @@ std::optional<Options> OptionsParser::parse(
       options.stream = true;
     } else if (setsUp && word == "pause") {
       options.pause = true;
-    } else if (setsUp && word == "dark") {
-      options.theme = logcat::THEME_CHOICE_DARK;
-    } else if (setsUp && word == "light") {
-      options.theme = logcat::THEME_CHOICE_LIGHT;
+    } else if (setsUp && (word == "dark" || word == "light")) {
+      options.theme = ui::Theme::forSystem(word == "dark");
+    } else if (setsUp && ui::Theme::find(word)) {
+      options.theme = ui::Theme::find(word);
     } else if (setsUp && word == "select") {
       options.select = true;
     } else if (setsUp && word == "bookmark") {

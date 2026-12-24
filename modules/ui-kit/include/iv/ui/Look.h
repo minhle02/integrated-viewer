@@ -7,7 +7,7 @@ namespace iv::ui {
 
 // What a component is drawn with: the theme and the loaded fonts.
 struct Look {
-  ThemeMode mode = THEME_MODE_DARK;
+  ThemeId theme = THEME_ID_GRAPHITE_DARK;
   FontSet fonts;
 };
 

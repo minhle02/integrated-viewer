@@ -81,7 +81,7 @@ TEST_CASE(
     for (uint32_t i = 0U; i < i_count; ++i) {
       io.DeltaTime = 1.0F / 60.0F;
       ImGui::NewFrame();
-      ui::Theme::apply(look.mode);
+      ui::Theme::apply(look.theme);
       ImGui::SetNextWindowPos(ImVec2(100.0F, 50.0F));
       ImGui::SetNextWindowSize(ImVec2(500.0F, 400.0F));
       ImGui::Begin("host", nullptr, ImGuiWindowFlags_NoDecoration);

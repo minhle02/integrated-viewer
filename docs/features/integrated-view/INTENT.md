@@ -26,13 +26,13 @@ This section lists what the user can do.
 
 - The device bar is at the top. Below it, the scrcpy widget takes the upper half. The terminal widget takes the lower left, and the logcat widget the lower right.
 - Two splitters change the sizes: one between the upper half and the lower half, one between the terminal and the logcat widget. Each widget has a smallest size. The sizes do not stay after the user closes the app.
-- The theme is the same in all three widgets and on the Logcat page. At the start it follows the system. The user can change it with the theme control at the right end of the device bar: system, dark or light. The choice does not stay after the user closes the app.
+- The theme is the same in all three widgets and on the Logcat page. At the start it follows the system. The user can change it with the theme drop-down at the right end of the device bar. The app keeps the pick between runs, and shares it with the logcat app. See the [themes intent](../themes/INTENT.md).
 - The keys go to the widget that has the focus. A click in a widget gives it the focus.
 - The window has no side bar and no way to go to another app. This can come later.
 
 ### 1.2 The device bar
 
-- The device bar has one drop-down. At its right end it has the theme control. It lists the devices of the ADB server, as each standalone app does. A device that is not ready is grey, with the reason.
+- The device bar has one drop-down. At its right end it has the theme drop-down. It lists the devices of the ADB server, as each standalone app does. A device that is not ready is grey, with the reason.
 - When exactly one device is ready and none is chosen, the device bar chooses it, for all three widgets. This is what the logcat viewer does for its stream. With two or more ready devices, the user chooses. Until a device is chosen, each widget says "Choose a device in the bar above", and no **Start** works.
 - When no widget is active, a new device takes effect at once in all three widgets.
 - When a widget is active and the user picks another device, a dialog asks: "Changing device will stop the scrcpy, shell, and logcat. Are you sure?"

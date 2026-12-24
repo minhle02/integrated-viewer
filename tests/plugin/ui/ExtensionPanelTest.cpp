@@ -115,7 +115,7 @@ class Harness {
     for (uint32_t i = 0U; i < i_count; ++i) {
       ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
       ImGui::NewFrame();
-      ui::Theme::apply(m_look.mode);
+      ui::Theme::apply(m_look.theme);
       drawPicture();
       // As PanelOverlay: the host's tick, then the panel.
       m_host->tick(device, {.ready = enabled, .display = {}});
@@ -632,7 +632,7 @@ TEST_CASE("ExtensionPanel: the window goes back inside a smaller area") {
   // The area shrinks to 400 by 300.
   for (uint32_t index = 0U; index < 2U; ++index) {
     ImGui::NewFrame();
-    ui::Theme::apply(harness.look().mode);
+    ui::Theme::apply(harness.look().theme);
     const Rect small{0.0F, 40.0F, 400.0F, 300.0F};
     harness.panel().draw(small, true, harness.look());
     ImGui::EndFrame();
@@ -650,7 +650,7 @@ TEST_CASE("ExtensionPanel: the window gets its size back when the area grows") {
   const auto drawIn = [&harness](const Rect& i_area) {
     for (uint32_t index = 0U; index < 2U; ++index) {
       ImGui::NewFrame();
-      ui::Theme::apply(harness.look().mode);
+      ui::Theme::apply(harness.look().theme);
       harness.panel().draw(i_area, true, harness.look());
       ImGui::EndFrame();
     }
@@ -755,10 +755,10 @@ TEST_CASE("ExtensionPanel: no area draws nothing") {
 TEST_CASE("ExtensionPanel: a light theme draws as well") {
   Harness harness({{"a", KEYS_AND_KNOB}});
   ui::Look light = harness.look();
-  light.mode = ui::THEME_MODE_LIGHT;
+  light.theme = ui::THEME_ID_GRAPHITE_LIGHT;
   for (uint32_t index = 0U; index < 3U; ++index) {
     ImGui::NewFrame();
-    ui::Theme::apply(light.mode);
+    ui::Theme::apply(light.theme);
     harness.panel().draw(BOUNDS, false, light);
     ImGui::EndFrame();
   }

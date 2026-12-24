@@ -3,13 +3,16 @@
 #include <cstddef>
 #include <variant>
 
+#include "ThemeSettings.h"
 #include "iv/mvu/Overloaded.h"
+#include "iv/ui/Theme.h"
 
 namespace iv::apps {
 
 IntegratedEffects::IntegratedEffects(const std::span<WidgetLink* const> i_links,
-                                     ports::DeviceService& o_devices)
-    : m_links(i_links), m_devices(o_devices) {}
+                                     ports::DeviceService& o_devices,
+                                     kvstorage::Store* const o_settings)
+    : m_links(i_links), m_devices(o_devices), m_settings(o_settings) {}
 
 void IntegratedEffects::run(
     const integrated::IntegratedCmd& i_cmd,
@@ -23,6 +26,12 @@ void IntegratedEffects::run(
                    }
                  },
                  [this](const integrated::RetryDevices&) { m_devices.retry(); },
+                 [this](const integrated::KeepTheme& i_keep) {
+                   const auto theme = ui::Theme::find(i_keep.name);
+                   if (m_settings != nullptr && theme) {
+                     ThemeSettings::write(*m_settings, *theme);
+                   }
+                 },
              },
              i_cmd);
 }

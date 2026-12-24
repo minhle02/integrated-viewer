@@ -1,6 +1,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdint>
@@ -30,11 +31,20 @@ double contrast(const Color i_first, const Color i_second) {
 
 constexpr double READABLE = 4.5;
 
-TEST_CASE("Text is readable on what is behind it, in both themes") {
-  for (const ThemeMode mode : {THEME_MODE_DARK, THEME_MODE_LIGHT}) {
-    CAPTURE(mode);
-    const auto of = [mode](const ColorToken i_token) {
-      return Theme::color(mode, i_token);
+// Every theme id, for a loop.
+std::array<ThemeId, THEME_ID_MAX> allThemes() {
+  std::array<ThemeId, THEME_ID_MAX> ids{};
+  for (uint8_t id = 0U; id < THEME_ID_MAX; ++id) {
+    ids.at(id) = static_cast<ThemeId>(id);
+  }
+  return ids;
+}
+
+TEST_CASE("Text is readable on what is behind it, in every theme") {
+  for (const ThemeId theme : allThemes()) {
+    CAPTURE(Theme::palette(theme).name);
+    const auto of = [theme](const ColorToken i_token) {
+      return Theme::color(theme, i_token);
     };
     for (const ColorToken behind :
          {COLOR_TOKEN_TABLE, COLOR_TOKEN_PANEL, COLOR_TOKEN_BAR,
@@ -50,29 +60,57 @@ TEST_CASE("Text is readable on what is behind it, in both themes") {
   }
 }
 
-TEST_CASE("Marked rows are readable, also when selected") {
-  for (const ThemeMode mode : {THEME_MODE_DARK, THEME_MODE_LIGHT}) {
-    CAPTURE(mode);
+TEST_CASE("Marked rows are readable, also when selected, in every theme") {
+  for (const ThemeId theme : allThemes()) {
+    CAPTURE(Theme::palette(theme).name);
     for (uint8_t i = 0U; i < MARK_COLOR_MAX; ++i) {
       CAPTURE(i);
-      const Color mark = Theme::mark(mode, static_cast<MarkColor>(i));
-      REQUIRE(contrast(mark, Theme::color(mode, COLOR_TOKEN_TABLE)) >=
+      const Color mark = Theme::mark(theme, static_cast<MarkColor>(i));
+      REQUIRE(contrast(mark, Theme::color(theme, COLOR_TOKEN_TABLE)) >=
               READABLE);
-      REQUIRE(contrast(mark, Theme::color(mode, COLOR_TOKEN_SELECTED)) >=
+      REQUIRE(contrast(mark, Theme::color(theme, COLOR_TOKEN_SELECTED)) >=
               READABLE);
     }
   }
 }
 
-TEST_CASE("Applying a theme gives Dear ImGui its colors") {
+TEST_CASE("Each theme has its own name, which finds it") {
+  for (const ThemeId theme : allThemes()) {
+    const Palette& palette = Theme::palette(theme);
+    CAPTURE(palette.name);
+    REQUIRE(Theme::find(palette.name) == theme);
+    REQUIRE_FALSE(palette.label.empty());
+    REQUIRE(palette.popupCorner > palette.corner);
+  }
+  REQUIRE_FALSE(Theme::find("").has_value());
+  REQUIRE_FALSE(Theme::find("graphite").has_value());
+  REQUIRE_FALSE(Theme::find("Graphite Dark").has_value());
+}
+
+TEST_CASE("The themes come in pairs, dark before light") {
+  for (const ThemeId theme : allThemes()) {
+    REQUIRE(Theme::palette(theme).mode ==
+            (theme % 2U == 0U ? THEME_MODE_DARK : THEME_MODE_LIGHT));
+  }
+}
+
+TEST_CASE("The first start uses Graphite in the form of the system") {
+  REQUIRE(Theme::forSystem(true) == THEME_ID_GRAPHITE_DARK);
+  REQUIRE(Theme::forSystem(false) == THEME_ID_GRAPHITE_LIGHT);
+}
+
+TEST_CASE("Applying a theme gives Dear ImGui its colors and corners") {
   ImGui::CreateContext();
-  for (const ThemeMode mode : {THEME_MODE_DARK, THEME_MODE_LIGHT}) {
-    Theme::apply(mode);
-    const ImVec4* const colors = ImGui::GetStyle().Colors;
-    REQUIRE(ImGui::ColorConvertFloat4ToU32(colors[ImGuiCol_WindowBg]) ==
-            Theme::packed(Theme::color(mode, COLOR_TOKEN_TABLE)));
-    REQUIRE(ImGui::ColorConvertFloat4ToU32(colors[ImGuiCol_Text]) ==
-            Theme::packed(Theme::color(mode, COLOR_TOKEN_TEXT)));
+  for (const ThemeId theme : allThemes()) {
+    CAPTURE(Theme::palette(theme).name);
+    Theme::apply(theme);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    REQUIRE(ImGui::ColorConvertFloat4ToU32(style.Colors[ImGuiCol_WindowBg]) ==
+            Theme::packed(Theme::color(theme, COLOR_TOKEN_TABLE)));
+    REQUIRE(ImGui::ColorConvertFloat4ToU32(style.Colors[ImGuiCol_Text]) ==
+            Theme::packed(Theme::color(theme, COLOR_TOKEN_TEXT)));
+    REQUIRE(style.FrameRounding == Theme::palette(theme).corner);
+    REQUIRE(style.PopupRounding == Theme::palette(theme).popupCorner);
   }
   ImGui::DestroyContext();
 }

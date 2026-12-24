@@ -22,15 +22,15 @@ bool ToggleButton::draw(const ToggleButtonSpec& i_spec, const Look& i_look) {
 
   if (i_spec.on) {
     Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_SELECTED),
-               CORNER_RADIUS);
+               Draw::corner(i_look));
   } else if (press.hovered && !i_spec.disabled) {
     Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_HOVER),
-               CORNER_RADIUS);
+               Draw::corner(i_look));
   }
   Draw::border(
       press.area,
       Draw::color(i_look, i_spec.on ? COLOR_TOKEN_FOCUS : COLOR_TOKEN_LINE),
-      CORNER_RADIUS);
+      Draw::corner(i_look));
   uint32_t color = Draw::color(
       i_look, i_spec.disabled ? COLOR_TOKEN_FAINT : COLOR_TOKEN_DIM);
   if (i_spec.on) {

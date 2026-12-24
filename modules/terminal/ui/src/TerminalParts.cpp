@@ -34,7 +34,7 @@ constexpr float CLOSE_WIDTH = 30.0F;
 constexpr float ROW_GAP = 4.0F;
 
 uint32_t markPacked(const ui::Look& i_look, const ui::MarkColor i_mark) {
-  return ui::Theme::packed(ui::Theme::mark(i_look.mode, i_mark));
+  return ui::Theme::packed(ui::Theme::mark(i_look.theme, i_mark));
 }
 
 std::string upper(std::string i_text) {
@@ -133,7 +133,8 @@ bool tab(const QuickGroup& i_group, const bool i_open, const ui::Look& i_look) {
   list.AddRectFilled(
       ImVec2(at.x + TAB_PADDING, middle - SWATCH_SIZE / 2.0F),
       ImVec2(at.x + TAB_PADDING + SWATCH_SIZE, middle + SWATCH_SIZE / 2.0F),
-      markPacked(i_look, i_group.color), ui::CORNER_RADIUS);
+      markPacked(i_look, i_group.color),
+      ui::Theme::palette(i_look.theme).corner);
   const ui::FontRef& font = i_look.fonts.text;
   list.AddText(font.font, font.size,
                ImVec2(at.x + TAB_PADDING + SWATCH_SIZE + ui::SPACING_8,
@@ -149,7 +150,7 @@ bool tab(const QuickGroup& i_group, const bool i_open, const ui::Look& i_look) {
 
 uint32_t TerminalParts::packed(const ui::Look& i_look,
                                const ui::ColorToken i_token) {
-  return ui::Theme::packed(ui::Theme::color(i_look.mode, i_token));
+  return ui::Theme::packed(ui::Theme::color(i_look.theme, i_token));
 }
 
 void TerminalParts::actionButton(const TerminalState& i_state,

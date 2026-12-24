@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <variant>
 
 #include "iv/integrated/app/IntegratedState.h"
@@ -14,6 +15,11 @@ struct StopWidgets {
 // Try again to reach the devices.
 struct RetryDevices {};
 
-using IntegratedCmd = std::variant<StopWidgets, RetryDevices>;
+// Keep the theme that the user picked, by its name, between runs.
+struct KeepTheme {
+  std::string name;
+};
+
+using IntegratedCmd = std::variant<StopWidgets, RetryDevices, KeepTheme>;
 
 }  // namespace iv::integrated

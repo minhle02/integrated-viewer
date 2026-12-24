@@ -21,7 +21,8 @@ bool Checkbox::draw(const CheckboxSpec& i_spec, const Look& i_look) {
   const Rect box{ImVec2(press.area.min.x, top),
                  ImVec2(press.area.min.x + BOX, top + BOX)};
   if (i_spec.checked) {
-    Draw::fill(box, Draw::color(i_look, COLOR_TOKEN_ACCENT), CORNER_RADIUS);
+    Draw::fill(box, Draw::color(i_look, COLOR_TOKEN_ACCENT),
+               Draw::corner(i_look));
     // The tick is an icon as wide as the box. It is given room to spare, and
     // the height of the control, where icons sit level with text.
     Draw::text({ImVec2(box.min.x, press.area.min.y),
@@ -32,8 +33,9 @@ bool Checkbox::draw(const CheckboxSpec& i_spec, const Look& i_look) {
     Draw::fill(box,
                Draw::color(i_look, press.hovered ? COLOR_TOKEN_HOVER
                                                  : COLOR_TOKEN_TABLE),
-               CORNER_RADIUS);
-    Draw::border(box, Draw::color(i_look, COLOR_TOKEN_STRONG), CORNER_RADIUS);
+               Draw::corner(i_look));
+    Draw::border(box, Draw::color(i_look, COLOR_TOKEN_STRONG),
+                 Draw::corner(i_look));
   }
   if (!i_spec.label.empty()) {
     Draw::text(

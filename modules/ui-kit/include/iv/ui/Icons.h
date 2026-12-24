@@ -21,6 +21,7 @@ constexpr const char* ICON_LIST_FILTER = "\xee\x91\xa0";
 constexpr const char* ICON_MAXIMIZE_2 = "\xee\x84\x93";
 constexpr const char* ICON_MONITOR = "\xee\x84\x9d";
 constexpr const char* ICON_MOON = "\xee\x84\x9e";
+constexpr const char* ICON_PALETTE = "\xee\x87\x9d";
 constexpr const char* ICON_PAUSE = "\xee\x84\xae";
 constexpr const char* ICON_PENCIL = "\xee\x87\xb9";
 constexpr const char* ICON_PLAY = "\xee\x84\xbc";

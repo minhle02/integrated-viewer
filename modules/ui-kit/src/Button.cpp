@@ -56,8 +56,8 @@ bool Button::draw(const ButtonSpec& i_spec, const Look& i_look) {
   ImGui::EndDisabled();
 
   const Colors paint = colors(i_spec, press, i_look);
-  Draw::fill(press.area, paint.back, CORNER_RADIUS);
-  Draw::border(press.area, paint.edge, CORNER_RADIUS);
+  Draw::fill(press.area, paint.back, Draw::corner(i_look));
+  Draw::border(press.area, paint.edge, Draw::corner(i_look));
   const float left = press.area.min.x + (width - text) / 2.0F;
   Draw::text({ImVec2(left, press.area.min.y),
               ImVec2(press.area.max.x, press.area.max.y)},

@@ -27,7 +27,8 @@ double code(const OverlayCommand i_command) {
 }
 
 double packed(const ui::ColorToken i_token) {
-  return ui::Theme::packed(ui::Theme::color(ui::THEME_MODE_DARK, i_token));
+  return ui::Theme::packed(
+      ui::Theme::color(ui::THEME_ID_GRAPHITE_DARK, i_token));
 }
 
 ui::Look look() {

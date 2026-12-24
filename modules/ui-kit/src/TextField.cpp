@@ -63,16 +63,19 @@ TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
 
   const Rect field{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
   if (!i_spec.error.empty()) {
-    Draw::border(field, Draw::mark(i_look, MARK_COLOR_RED), CORNER_RADIUS);
+    Draw::border(field, Draw::mark(i_look, MARK_COLOR_RED),
+                 Draw::corner(i_look));
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(width, i_look.fonts.header.size));
     const FontRef small{i_look.fonts.text.font, i_look.fonts.header.size};
     Draw::text({at, ImVec2(at.x + width, at.y + small.size)},
                {i_spec.error, small, Draw::mark(i_look, MARK_COLOR_RED)});
   } else if (i_spec.wrong) {
-    Draw::border(field, Draw::mark(i_look, MARK_COLOR_RED), CORNER_RADIUS);
+    Draw::border(field, Draw::mark(i_look, MARK_COLOR_RED),
+                 Draw::corner(i_look));
   } else if (ImGui::IsItemActive()) {
-    Draw::border(field, Draw::color(i_look, COLOR_TOKEN_FOCUS), CORNER_RADIUS);
+    Draw::border(field, Draw::color(i_look, COLOR_TOKEN_FOCUS),
+                 Draw::corner(i_look));
   }
   ImGui::EndGroup();
   ImGui::PopID();

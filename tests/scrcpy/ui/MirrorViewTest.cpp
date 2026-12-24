@@ -126,7 +126,7 @@ class Viewer {
     for (uint32_t i = 0U; i < i_count; ++i) {
       ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
       ImGui::NewFrame();
-      ui::Theme::apply(m_look.mode);
+      ui::Theme::apply(m_look.theme);
       m_view.draw(m_state, m_look,
                   mvu::Dispatch<MirrorMsg>([this](MirrorMsg i_msg) {
                     sent.push_back(std::move(i_msg));

@@ -126,9 +126,8 @@ class WebApp {
   void tick() {
     const auto draw = [this] {
       m_runtime.step();
-      m_look.mode = m_window->systemPrefersDark() ? ui::THEME_MODE_DARK
-                                                  : ui::THEME_MODE_LIGHT;
-      ui::Theme::apply(m_look.mode);
+      m_look.theme = ui::Theme::forSystem(m_window->systemPrefersDark());
+      ui::Theme::apply(m_look.theme);
       m_view.draw(m_runtime.state(), m_look, m_runtime.dispatcher());
       m_screen.afterFrame();
     };

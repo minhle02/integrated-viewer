@@ -90,7 +90,7 @@ TEST_CASE(
   for (uint32_t i = 0U; i < 4U; ++i) {
     io.DeltaTime = 1.0F / 60.0F;
     ImGui::NewFrame();
-    ui::Theme::apply(look.mode);
+    ui::Theme::apply(look.theme);
     ImGui::SetNextWindowPos(ImVec2(0.0F, 0.0F));
     ImGui::SetNextWindowSize(ImVec2(WIDTH, HEIGHT));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
