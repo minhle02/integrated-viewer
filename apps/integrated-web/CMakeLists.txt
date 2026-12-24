@@ -16,6 +16,7 @@ target_link_libraries(iv_integrated_web PRIVATE
   iv_apps_scrcpy
   iv_bridge_local
   iv_device
+  iv_device_bar_ui
   iv_imgui
   iv_integrated_ui
   iv_logcat_capture

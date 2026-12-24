@@ -1,15 +1,16 @@
-#include "iv/integrated/ui/ChangeDeviceDialog.h"
+#include "iv/devicebar/ui/ChangeDeviceDialog.h"
 
 #include <imgui.h>
 
 #include <format>
 #include <string>
+#include <string_view>
 
 #include "iv/ui/Button.h"
 #include "iv/ui/Dialog.h"
 #include "iv/ui/Text.h"
 
-namespace iv::integrated {
+namespace iv::devicebar {
 namespace {
 
 constexpr float DIALOG_WIDTH = 440.0F;
@@ -17,9 +18,10 @@ constexpr float BUTTON_WIDTH = 72.0F;
 
 }  // namespace
 
-void ChangeDeviceDialog::draw(const IntegratedState& i_state,
+void ChangeDeviceDialog::draw(const DeviceBarState& i_state,
+                              const std::string_view i_question,
                               const ui::Look& i_look,
-                              const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
+                              const mvu::Dispatch<DeviceBarMsg>& i_dispatch) {
   const ui::DialogResult dialog =
       ui::Dialog::begin({.id = "change-device",
                          .title = "Change the device?",
@@ -29,10 +31,7 @@ void ChangeDeviceDialog::draw(const IntegratedState& i_state,
   if (!dialog.visible) {
     return;
   }
-  ui::Text::draw({.text = "Changing device will stop the scrcpy, shell, and "
-                          "logcat. Are you sure?",
-                  .wrap = true},
-                 i_look);
+  ui::Text::draw({.text = i_question, .wrap = true}, i_look);
   if (i_state.chosen && i_state.pending) {
     const std::string change =
         std::format("From {} to {}.", *i_state.chosen, *i_state.pending);
@@ -62,4 +61,4 @@ void ChangeDeviceDialog::draw(const IntegratedState& i_state,
   }
 }
 
-}  // namespace iv::integrated
+}  // namespace iv::devicebar

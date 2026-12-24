@@ -403,7 +403,7 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 14 | Apply a filter during a load | The load starts again | |
 | 15 | Enter a filter that is not a valid pattern | It names the filter, and the log is unchanged | |
 | 16 | Search, then click results | The log jumps to each line and selects it | |
-| 17 | Switch the theme. Change the system theme while **System** is selected | The window follows | |
+| 17 | Switch the theme in the device bar. Change the system theme while **System** is selected | The window follows | |
 | 18 | Resize the window and drag the three dividers | Nothing is cut off or overlaps | |
 | 19 | Leave the app idle, then check Activity Monitor | No processor use | |
 | 20 | Right-click a line with the trackpad, a mouse and Ctrl-click | A menu opens at the pointer. It has **Copy 1 line** and **Bookmark line** | |
@@ -423,7 +423,7 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 34 | Stream a busy device for 10 minutes | No lines are lost compared with `adb logcat`. Memory stays under 500 MB in Activity Monitor | |
 | 35 | Press ⌘F (Ctrl+F on Windows), then type | The search field in the second row takes the keyboard. Typing goes into it. Press ⌘F again to select the text | |
 | 36 | Search `a.b` or `(` with **Re** off, then with **Re** on | Off: the dimmed text says fuzzy word search. `a.b` finds the words `a` and `b` with any spaces or separators between them, such as `a.b` and `a b`. `(` is not an error. On: the dimmed text says regex. `.` matches any character. `(` is refused as a wrong pattern | |
-| 37 | Check the top bar | Two rows in four groups, with lines between them. The groups are: Open files. Device (chooser, then Start and pause). Quick filter with the levels, then search. Theme (System, Dark, Light, then a **Theme: Default** drop-down) | |
+| 37 | Check the top of the window | The device bar is at the top: the device chooser at the left, the theme drop-down at the right. Under it, the top bar has two rows in three groups, with lines between them: Open files. Stream (Start and pause, then **New window** under them). Quick filter with the levels, then search. It looks as the Logcat page of the integrated app, with no rail | |
 | 38 | Narrow the window to about 1200 px | The quick filter boxes shrink, tag first. Nothing overlaps | |
 | 39 | While streaming, press **Save** (under Open files). Name the file | The system's save dialog starts with `logcat-….log`. The file has the whole stream so far. The status bar says "Saved … to …" | |
 | 40 | Press **Save** with no stream running | The button is off. Its tooltip says why | |
@@ -433,8 +433,14 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 43 | Check the Explorer header | It shows Folder, **Open** and the save icon on the left. **Delete** is alone at the right edge | |
 | 44 | Stream, then press **Stop**. Open the Explorer. Check the newest capture of past-streaming-data | The capture is no longer "in use". It has a checkbox | |
 | 45 | Tick that capture, and press **Save**. Then tick it again, and press **Delete** | The save writes the file. The popup for **Delete** says that the log on screen is closed. After that, the log is empty, and the capture is gone | |
+| 46 | Connect two devices. Stream one, then pick the other in the device bar | A dialog asks "Changing device will stop the logcat. Are you sure?", with a dim line "From X to Y." | |
+| 47 | Press **No** in that dialog | Nothing changes. The stream goes on, and the bar shows the first device | |
+| 48 | Pick the other device again, and press **Yes** | The stream stops, and its lines stay. The bar shows the new device. Nothing starts by itself. **Start** streams the new device | |
+| 49 | While the log streams, type a tag in the quick filter, then press **New window** | A second app window opens, with the same device and quick filter. Its status line says **Joining the log of the other window**, then it streams. Its log starts with the lines of the first window, with no line twice | |
+| 50 | Press **Stop**, then **New window** | The new window opens the capture as a file. Its status line says that the other window had stopped its stream | |
+| 51 | Open files, then check **New window** | It is off, and its tooltip says why | |
 
-Items 24 to 34 need a device with USB debugging enabled.
+Items 24 to 34 and 46 to 50 need a device with USB debugging enabled.
 
 ### Scrcpy viewer
 
@@ -494,7 +500,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Open the page | It loads as before. The top bar has two rows. The device chooser is in the second group, with **Start** and pause under it. Your device is selected | |
+| 1 | Open the page | It loads as before. The device bar is at the top, with your device selected and the theme drop-down at the right. Under it, the top bar has two rows, with **Start** and pause, then **New window** under them | |
 | 1a | In the developer tools, set the network to **Slow 4G**, turn off the cache, and reload `logcat.html`. Then open `integrated.html`, `scrcpy.html` and `terminal.html` | Each page says `Loading… x / y MB` while it downloads. y is about 2.6 MB for `logcat.html`. Then the page starts. The **Network** tab shows only `.xz` files for the app, no `.wasm` or `.data` | |
 | 2 | Open `/api/v3/transport/sessions` in another tab | One session. Its `transport` says `webrtc` or `websocket` | |
 | 3 | Press **Start** | New lines appear, and the view follows them. The side panel names a `logcat-<number>.log` file | |
@@ -522,6 +528,11 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 15 | Open files, with and without a stream before | Files load as before | |
 | 16 | Rename `dist/web/host.js`, then reload the page | Files work. There are no device controls | |
 | 17 | After 3 days, reload the page and run the snippet | The old captures are gone | |
+| 18 | Stream, then pick another device in the device bar. Press **No**, then do it again and press **Yes** | The dialog asks first. **No** changes nothing. **Yes** stops the stream and shows the new device | |
+| 19 | While the log streams, press **New window** | A new tab opens `logcat.html#fork=…`. It joins the log of the first tab, then streams. The `#fork=` part leaves the address | |
+| 20 | Press **Stop**, then **New window** | The new tab opens the capture as a file | |
+| 21 | Turn on the pop-up blocker, then press **New window** | The status line says that a new window could not open | |
+| 22 | Open the page with a host engine (`?ticket=…`) | The device bar shows the theme drop-down only. There is no device chooser, no **Start** and no **New window** | |
 
 To list the captures, run this in the console:
 

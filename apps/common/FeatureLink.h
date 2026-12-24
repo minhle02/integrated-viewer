@@ -7,11 +7,11 @@ namespace iv::apps {
 
 // The way from the device bar to one feature. The device bar does not know the
 // feature: it asks its link, and the link asks the feature's runtime.
-class WidgetLink {
+class FeatureLink {
  public:
-  virtual ~WidgetLink() = default;
+  virtual ~FeatureLink() = default;
 
-  // Whether the widget is active: it starts, or runs.
+  // Whether the feature is active: it starts, or runs.
   virtual bool active() const = 0;
   // The device that the feature has chosen now.
   virtual std::optional<std::string> chosen() const = 0;

@@ -3,14 +3,12 @@
 #include <imgui.h>
 
 #include <cstddef>
-#include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 
-#include "iv/integrated/ui/ChangeDeviceDialog.h"
-#include "iv/integrated/ui/DeviceBar.h"
 #include "iv/integrated/ui/Rail.h"
-#include "iv/ui/Theme.h"
+#include "iv/ui/FullWindow.h"
 
 namespace iv::integrated {
 namespace {
@@ -41,38 +39,17 @@ void pageKeys(const IntegratedState& i_state,
 
 // Opens the window over the whole of the main viewport.
 void beginFullWindow() {
-  const ImGuiViewport& viewport = *ImGui::GetMainViewport();
-  ImGui::SetNextWindowPos(viewport.WorkPos);
-  ImGui::SetNextWindowSize(viewport.WorkSize);
-  const auto flags = static_cast<ImGuiWindowFlags>(
-      static_cast<uint32_t>(ImGuiWindowFlags_NoDecoration) |
-      static_cast<uint32_t>(ImGuiWindowFlags_NoMove) |
-      static_cast<uint32_t>(ImGuiWindowFlags_NoSavedSettings) |
-      static_cast<uint32_t>(ImGuiWindowFlags_NoBringToFrontOnFocus));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
-  ImGui::Begin("integrated", nullptr, flags);
-  ImGui::PopStyleVar(2);
+  ui::FullWindow::begin("integrated");
   // The parts meet without gaps.
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
 }
 
 void endFullWindow() {
   ImGui::PopStyleVar();
-  ImGui::End();
+  ui::FullWindow::end();
 }
 
 }  // namespace
-
-ui::ThemeId ShellView::themeOf(const std::optional<std::string>& i_name,
-                               const bool i_systemPrefersDark) {
-  if (i_name) {
-    if (const auto theme = ui::Theme::find(*i_name)) {
-      return *theme;
-    }
-  }
-  return ui::Theme::forSystem(i_systemPrefersDark);
-}
 
 std::optional<size_t> ShellView::draw(
     const IntegratedState& i_state, const ui::Look& i_look,
@@ -85,7 +62,9 @@ std::optional<size_t> ShellView::draw(
   ImGui::SameLine(0.0F, 0.0F);
   ImGui::BeginChild("shell", ImVec2(0.0F, 0.0F), ImGuiChildFlags_None,
                     PAGE_FLAGS);
-  DeviceBar::draw(i_state, i_look, i_dispatch);
+  if (i_pages.bar) {
+    i_pages.bar();
+  }
   // Each page has its own child, so that what it keeps, such as the place of
   // a scroll, is its own.
   const bool logcat = i_state.page == PAGE_LOGCAT;
@@ -99,8 +78,6 @@ std::optional<size_t> ShellView::draw(
   ImGui::EndChild();
   ImGui::EndChild();
   endFullWindow();
-
-  ChangeDeviceDialog::draw(i_state, i_look, i_dispatch);
   return pressed;
 }
 

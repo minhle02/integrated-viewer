@@ -3,14 +3,14 @@
 #include <optional>
 #include <string>
 
-#include "WidgetLink.h"
+#include "FeatureLink.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
 
 namespace iv::apps {
 
 // The link to the scrcpy feature.
-class ScrcpyLink final : public WidgetLink {
+class ScrcpyLink final : public FeatureLink {
  public:
   // i_runtime must outlive this object.
   explicit ScrcpyLink(mvu::Runtime<scrcpy::MirrorUpdate>& o_runtime)

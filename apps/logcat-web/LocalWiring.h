@@ -35,6 +35,12 @@ class LocalWiring final : public Wiring {
   logcat::Streamer* streamer() override {
     return m_devices ? m_devices->streamer.get() : nullptr;
   }
+  ports::DeviceService* devices() override {
+    return m_devices ? m_devices->service.get() : nullptr;
+  }
+  ports::TempFileStore* captures() override {
+    return m_devices ? m_devices->captures.get() : nullptr;
+  }
 
  private:
   // What streaming takes: a page has all of it or none.

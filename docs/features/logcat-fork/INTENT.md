@@ -43,7 +43,7 @@ This section lists what the user can do.
 - **Start**, **Stop** and **Retry** work in both. The Logcat page also has the pause button.
 - The Logcat page has no device drop-down. The device bar chooses the device for it, as for the widgets. A change of device while the log streams asks first, as the integrated view does.
 - Files opened on the Logcat page replace the log in both views, as in the logcat viewer. The widget then shows those files.
-- The theme follows the system on both pages. The Logcat page does not have the theme choice.
+- The theme drop-down is in the device bar, for both pages. The Logcat page does not have its own theme choice.
 
 ### 1.3 Expand
 

@@ -4,8 +4,8 @@
 
 namespace iv::apps {
 
-AutoStart::AutoStart(const integrated::WidgetSet i_widgets,
-                     const bool i_atStart, const Clock::time_point i_now,
+AutoStart::AutoStart(const devicebar::LinkSet i_widgets, const bool i_atStart,
+                     const Clock::time_point i_now,
                      const Clock::duration i_patience)
     : m_widgets(i_widgets), m_patience(i_patience) {
   for (size_t index = 0U; index < m_waits.size(); ++index) {
@@ -16,24 +16,22 @@ AutoStart::AutoStart(const integrated::WidgetSet i_widgets,
   }
 }
 
-void AutoStart::run(
-    const integrated::IntegratedState& i_state,
-    const std::span<WidgetLink* const> i_links,
-    const mvu::Dispatch<integrated::IntegratedMsg>& i_integrated,
-    const Clock::time_point i_now) {
+void AutoStart::run(const devicebar::DeviceBarState& i_state,
+                    const std::span<FeatureLink* const> i_links,
+                    const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
+                    const Clock::time_point i_now) {
   for (size_t index = 0U; index < i_links.size() && index < m_waits.size();
        ++index) {
     if (m_widgets.test(index)) {
-      runOne(m_waits[index], *i_links[index], i_state, i_integrated, i_now);
+      runOne(m_waits[index], *i_links[index], i_state, i_bar, i_now);
     }
   }
 }
 
-void AutoStart::runOne(
-    Wait& o_wait, WidgetLink& o_link,
-    const integrated::IntegratedState& i_state,
-    const mvu::Dispatch<integrated::IntegratedMsg>& i_integrated,
-    const Clock::time_point i_now) const {
+void AutoStart::runOne(Wait& o_wait, FeatureLink& o_link,
+                       const devicebar::DeviceBarState& i_state,
+                       const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
+                       const Clock::time_point i_now) const {
   if (o_link.active()) {
     // Started, by this or by the user: the wait is over, and the widget is the
     // user's now. A stop by the user is then not a loss.
@@ -78,7 +76,7 @@ void AutoStart::runOne(
       // The device bar let go of the device when it went. It has it again, as
       // it would for a click on it. With a widget active it would ask first.
       if (i_state.active.none()) {
-        i_integrated.send(integrated::DevicePicked{*serial});
+        i_bar.send(devicebar::DevicePicked{*serial});
       }
       return;
     }

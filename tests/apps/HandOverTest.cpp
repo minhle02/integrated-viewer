@@ -1,4 +1,5 @@
 #include <array>
+#include <cstddef>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string>
@@ -6,7 +7,7 @@
 #include <vector>
 
 #include "HandOver.h"
-#include "IntegratedEffects.h"
+#include "DeviceBarEffects.h"
 #include "MemoryKvBackend.h"
 #include "ThemeSettings.h"
 #include "iv/kvstorage/Store.h"
@@ -16,7 +17,7 @@ namespace iv::apps {
 namespace {
 
 // A feature that the test sets up, and that keeps what it was sent.
-class FakeLink final : public WidgetLink {
+class FakeLink final : public FeatureLink {
  public:
   bool active() const override { return isActive; }
   std::optional<std::string> chosen() const override { return device; }
@@ -54,14 +55,17 @@ class FakeDevices final : public ports::DeviceService {
   uint32_t retries = 0U;
 };
 
+// The links of a test app.
+constexpr size_t LINKS = 3U;
+
 struct Rig {
-  std::array<FakeLink, integrated::WIDGET_MAX> links;
-  std::array<WidgetLink*, integrated::WIDGET_MAX> pointers{&links[0], &links[1],
+  std::array<FakeLink, LINKS> links;
+  std::array<FeatureLink*, LINKS> pointers{&links[0], &links[1],
                                                            &links[2]};
-  integrated::IntegratedState state;
-  std::vector<integrated::IntegratedMsg> sent;
-  mvu::Dispatch<integrated::IntegratedMsg> dispatch{
-      [this](integrated::IntegratedMsg i_msg) {
+  devicebar::DeviceBarState state;
+  std::vector<devicebar::DeviceBarMsg> sent;
+  mvu::Dispatch<devicebar::DeviceBarMsg> dispatch{
+      [this](devicebar::DeviceBarMsg i_msg) {
         sent.push_back(std::move(i_msg));
       }};
 
@@ -70,7 +74,7 @@ struct Rig {
 
 }  // namespace
 
-TEST_CASE("HandOver: a widget that can take the device gets it, once") {
+TEST_CASE("HandOver: a feature that can take the device gets it, once") {
   Rig rig;
   rig.state.chosen = "R1";
   for (FakeLink& link : rig.links) {
@@ -95,7 +99,7 @@ TEST_CASE("HandOver: nothing goes before a device is chosen") {
   CHECK(rig.links[0].chooses == 0U);
 }
 
-TEST_CASE("HandOver: an active widget does not get a device") {
+TEST_CASE("HandOver: an active feature does not get a device") {
   Rig rig;
   rig.state.chosen = "R2";
   rig.links[1].isActive = true;
@@ -110,7 +114,7 @@ TEST_CASE("HandOver: an active widget does not get a device") {
   CHECK(rig.links[1].device == std::optional<std::string>("R2"));
 }
 
-TEST_CASE("HandOver: a widget that does not know the device yet waits") {
+TEST_CASE("HandOver: a feature that does not know the device yet waits") {
   Rig rig;
   rig.state.chosen = "R1";
   rig.links[2].ready = "";
@@ -121,7 +125,7 @@ TEST_CASE("HandOver: a widget that does not know the device yet waits") {
   CHECK(rig.links[2].chooses == 1U);
 }
 
-TEST_CASE("HandOver: a widget that has the device already gets nothing") {
+TEST_CASE("HandOver: a feature that has the device already gets nothing") {
   Rig rig;
   rig.state.chosen = "R1";
   rig.links[0].ready = "R1";
@@ -140,7 +144,7 @@ TEST_CASE(
   rig.run();
   REQUIRE(rig.sent.size() == 1U);
   const auto* const changed =
-      std::get_if<integrated::WidgetsChanged>(&rig.sent[0]);
+      std::get_if<devicebar::LinksChanged>(&rig.sent[0]);
   REQUIRE(changed != nullptr);
   CHECK(changed->active.to_ulong() == 0b010U);
 
@@ -154,56 +158,63 @@ TEST_CASE(
   CHECK(rig.sent.size() == 2U);
 }
 
-TEST_CASE("IntegratedEffects: stopping goes to the widgets that are active") {
+TEST_CASE("DeviceBarEffects: stopping goes to the features that are active") {
   Rig rig;
   FakeDevices devices;
-  IntegratedEffects effects(rig.pointers, devices, nullptr);
+  DeviceBarEffects effects(rig.pointers, &devices, nullptr);
   rig.links[0].isActive = true;
   rig.links[2].isActive = true;
-  integrated::WidgetSet which;
-  which.set(integrated::WIDGET_SCRCPY);
-  which.set(integrated::WIDGET_TERMINAL);
-  effects.run(integrated::StopWidgets{which}, rig.dispatch);
+  devicebar::LinkSet which;
+  which.set(0U);
+  which.set(1U);
+  effects.run(devicebar::StopLinks{which}, rig.dispatch);
   CHECK(rig.links[0].stops == 1U);
   CHECK(rig.links[1].stops == 0U);  // not active
   CHECK(rig.links[2].stops == 0U);  // not asked
 }
 
-TEST_CASE("IntegratedEffects: one retry is for all three widgets") {
+TEST_CASE("DeviceBarEffects: one retry is for all the features") {
   Rig rig;
   FakeDevices devices;
-  IntegratedEffects effects(rig.pointers, devices, nullptr);
-  effects.run(integrated::RetryDevices{}, rig.dispatch);
+  DeviceBarEffects effects(rig.pointers, &devices, nullptr);
+  effects.run(devicebar::RetryDevices{}, rig.dispatch);
   CHECK(devices.retries == 1U);
 }
 
-TEST_CASE("IntegratedEffects: a theme picked is kept in the settings") {
+TEST_CASE("DeviceBarEffects: a theme picked is kept in the settings") {
   Rig rig;
   FakeDevices devices;
   kvstorage::MemoryKvBackend backend;
   kvstorage::Store store = kvstorage::Store::open(backend);
-  IntegratedEffects effects(rig.pointers, devices, &store);
-  effects.run(integrated::KeepTheme{"stone-light"}, rig.dispatch);
+  DeviceBarEffects effects(rig.pointers, &devices, &store);
+  effects.run(devicebar::KeepTheme{"stone-light"}, rig.dispatch);
   CHECK(ThemeSettings::read(&store) ==
         std::optional<ui::ThemeId>(ui::THEME_ID_STONE_LIGHT));
 }
 
-TEST_CASE("IntegratedEffects: System removes the theme from the settings") {
+TEST_CASE("DeviceBarEffects: System removes the theme from the settings") {
   Rig rig;
   FakeDevices devices;
   kvstorage::MemoryKvBackend backend;
   kvstorage::Store store = kvstorage::Store::open(backend);
-  IntegratedEffects effects(rig.pointers, devices, &store);
-  effects.run(integrated::KeepTheme{"stone-light"}, rig.dispatch);
-  effects.run(integrated::KeepTheme{}, rig.dispatch);
+  DeviceBarEffects effects(rig.pointers, &devices, &store);
+  effects.run(devicebar::KeepTheme{"stone-light"}, rig.dispatch);
+  effects.run(devicebar::KeepTheme{}, rig.dispatch);
   CHECK_FALSE(ThemeSettings::read(&store).has_value());
 }
 
-TEST_CASE("IntegratedEffects: a theme is kept nowhere without settings") {
+TEST_CASE("DeviceBarEffects: a retry without devices does nothing") {
+  Rig rig;
+  DeviceBarEffects effects(rig.pointers, nullptr, nullptr);
+  effects.run(devicebar::RetryDevices{}, rig.dispatch);
+  CHECK(rig.sent.empty());
+}
+
+TEST_CASE("DeviceBarEffects: a theme is kept nowhere without settings") {
   Rig rig;
   FakeDevices devices;
-  IntegratedEffects effects(rig.pointers, devices, nullptr);
-  effects.run(integrated::KeepTheme{"stone-light"}, rig.dispatch);
+  DeviceBarEffects effects(rig.pointers, &devices, nullptr);
+  effects.run(devicebar::KeepTheme{"stone-light"}, rig.dispatch);
   CHECK(rig.sent.empty());
 }
 

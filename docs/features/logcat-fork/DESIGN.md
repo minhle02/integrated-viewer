@@ -18,7 +18,7 @@ A fork sends no message between windows. The source window starts the fork windo
 |---|---|
 | The integrated window has no rail. Its logcat widget is for a quick look only. | A rail switches between the Integrated page and the Logcat page, the full logcat viewer. |
 | The widget clears the filter list and does not write it. | The widget and the Logcat page share one logcat runtime: one log, one quick filter, one filter list. The widget shows a chip when filters are on. |
-| `AppView` has its own device drop-down, theme choice and **Open files**. | `AppView` takes `AppViewOffers`. In the integrated app it has no device drop-down and no theme choice. |
+| `AppView` has its own device drop-down, theme choice and **Open files**. | `AppView` takes `AppViewOffers`. It has no device drop-down and no theme choice: the device bar above it has them, in both apps (see [Logcat in one view](../logcat-one-view/DESIGN.md)). |
 | A stream always starts an empty capture. | A stream can **join** a source capture: its capture starts with a copy of the source capture, up to the first line of the stream. |
 | Nothing tells whether a capture is still written, except on the web. | `TempFileStore::isWritten` tells it, from a lock that the capture's writer holds. |
 | An app cannot open a window of itself. | `Host::openWindow` opens one with a fork ticket: a new process on the desktop, a new tab on the web. |
@@ -60,7 +60,7 @@ This subsection lists the choices that the design makes, and why.
 | How does the fork window read the source capture? | Through the store of the captures, as a file of `VOLUME_ID_CAPTURES`. | Both windows use one captures folder: the same folder on the desktop, the same origin on the web. |
 | What does the copy do to the engine? | Nothing new. The copy is written to the capture as a stream writes, so the engine follows it as it grows. | Rows show while the copy goes on. |
 | A web page that reloads with `#fork=` | The app removes the fork from the address with `history.replaceState` once it has read it. | A reload must not fork again. |
-| The theme choice | Not on the Logcat page of the integrated app. | The device bar has the theme control for the whole window. |
+| The theme choice | In the device bar, not on the Logcat page. | The device bar has the theme control for the whole window. |
 | Keys ⌘1 and ⌘2 | The shell takes them before the pages. | One way for all pages, also those that come later. A browser can keep Ctrl+1 and Ctrl+2 for its own tabs: on the web the rail is the sure way. |
 
 ## 2. High-level design
@@ -208,10 +208,10 @@ flowchart LR
     LC["logcat/capture<br/>+ Join"]
     P["ports<br/>TempFileStore::isWritten"]
     PL["platform<br/>locks, ProcessStarter, BrowserWindow"]
-    AC["apps/integrated-common<br/>+ ForkStart"]
+    AC["apps/common<br/>+ ForkStart"]
   end
-  AD["apps/integrated-desktop"]
-  AW["apps/integrated-web"]
+  AD["apps/integrated-desktop<br/>apps/logcat-desktop"]
+  AW["apps/integrated-web<br/>apps/logcat-web"]
   IU --> IA
   LU --> LA
   LA --> P
@@ -222,7 +222,7 @@ flowchart LR
 
 - `integrated/app` and `integrated/ui` still do not know the features. The shell knows pages by number only.
 - `ForkTicket` is in `logcat/app`, because it holds logcat things: the capture and the quick filter.
-- The two apps know how to start a window. The rest does not.
+- The apps know how to start a window. The rest does not. The integrated apps and the logcat apps each fork into themselves (see [Logcat in one view](../logcat-one-view/DESIGN.md)).
 
 ### 3.2 Classes
 
@@ -230,13 +230,12 @@ flowchart LR
 classDiagram
   class IntegratedState {
     Page page
-    chosen, pending, devices
   }
   class IntegratedUpdate {
     +apply(state, msg) Step
   }
   class ShellView {
-    +draw(state, look, dispatch, pages)
+    +draw(state, look, dispatch, pages, buttons)
   }
   class Rail {
     +draw(page, look, dispatch)
@@ -272,7 +271,7 @@ classDiagram
   }
   class ForkStart {
     +read(text)$ optional~ForkTicket~
-    +shell(ticket)$ IntegratedState
+    +bar(ticket)$ DeviceBarState
     +check(ticket, captures, pool, post, logcat)$
   }
   class TempFileStore {
@@ -294,14 +293,13 @@ classDiagram
     +lastAt(line, piece, offset)$ optional~uint64~
   }
   class AppViewOffers {
-    DeviceControls devices
-    bool themeChoice
+    bool devices
     bool newWindow
   }
   IntegratedUpdate ..> IntegratedState
   ShellView --> Rail
   Rail --> RailItem
-  ShellView ..> DeviceBar
+  ShellView ..> Pages : bar, page
   Host <|.. DesktopHost
   Host <|.. WebHost
   DesktopHost ..> ProcessStarter : desktop app
@@ -325,21 +323,21 @@ classDiagram
 - `StreamMsg` gets `StreamJoinWanted{serial, file}`, and `StreamState` gets `std::optional<ports::FileRef> join` and `JoinState joinState`. `StreamJoinWanted` chooses the device and keeps the join until the device is ready; the first `StartStream` takes it. If the device list has no ready device of that serial, or the devices cannot be reached, the stream gives `StreamJoinDropped{file, why}` as its out, and the app opens the capture as a file.
 - `StartStream` gets `std::optional<ports::FileRef> join`. The wire of the remote streamer gets the same field, `join_path`, at the end of its table.
 - `StreamChanged` gets `JoinState join`: `NONE`, `JOINING`, `JOINED` or `GAP`. A stream with a join reports `JOINING` from its first change, then one more change when the copy is done. The wire gets the same field, at the end of its table. The status line shows **Joining the log of the other window** while the join is `JOINING`, and the warning while it is `GAP`.
-- `AppViewMemory::offersDevices` becomes `AppViewOffers`, so that `AppView` can show **Start**, **Stop** and pause with no device drop-down (`DEVICE_CONTROLS_NO_CHOOSER`), hide the theme choice, and show **New window**.
+- `AppViewMemory::offersDevices` becomes `AppViewOffers`. `devices` shows **Start**, **Stop** and pause, and `newWindow` shows **New window**. `AppView` has no device drop-down and no theme choice: the device bar has them.
 - `LogcatWidgetView` gets **Full view**, **New window** and the filters chip, right after **Start**. They are not at the right end, because the quick filter fields do not shrink below a width, and in a narrow widget they go past the right edge. `LogcatWidgetResult` gets `fullViewPressed` and `filtersPressed`.
 - The integrated apps no longer clear the filter list and no longer set `keepList` to false. This comes with the shell, so that the list can be seen when it hides lines.
 
 ### 3.4 Changes to the shell
 
-The shell has no runtime of its own. `IntegratedState`, the state of the device bar, gets `Page page`, and `IntegratedMsg` gets `PagePicked{Page}`. One more runtime for one field would add only wiring.
+The shell has a small runtime of its own. `IntegratedState` holds `Page page`, and `IntegratedMsg` is `PagePicked{Page}`. It has no commands, so it runs with `mvu::NoEffects`. The device bar has its own runtime, the same in the integrated apps and the logcat apps.
 
-`IntegratedView` keeps the three widgets and the splitters, and draws in the area that it is given. It loses the device bar and the dialog, which move to `ShellView`. `ShellView` draws the rail, then the device bar, then the page that the app gives for `IntegratedState::page`, then the dialog of a device change. `ShellView` takes the keys ⌘1 and ⌘2 before it draws the page, unless a dialog is open. The rail items are `ui::RailItem`, a new component of the UI kit, 60 px wide in a rail of 68 px, so that the name "Integrated" fits.
+`IntegratedView` keeps the three widgets and the splitters, and draws in the area that it is given. It loses the device bar and the dialog. `ShellView` draws the rail, then the bar that the app gives (`Pages::bar`), then the page that the app gives for `IntegratedState::page`. The app draws the dialog of a device change after the shell. `ShellView` takes the keys ⌘1 and ⌘2 before it draws the page, unless a dialog is open. The rail items are `ui::RailItem`, a new component of the UI kit, 60 px wide in a rail of 68 px, so that the name "Integrated" fits.
 
-`AppView::fill` draws the logcat viewer in the current area. `AppView::draw` opens a window over the whole viewport and calls `fill`.
+`AppView::fill` draws the logcat viewer in the current area. The logcat apps draw it in `LogcatWindow`, under the same device bar.
 
 The integrated apps use the hosts of the logcat apps, so that **Open files** works on the Logcat page: `DesktopHost` with the disk volumes on the desktop, and `WebHost` with the files picked in the browser on the web. **Save** writes a capture to a file that the user names on the desktop, and gives it as a download on the web, as the logcat apps do. Each host takes an optional function that opens a window. On the web, the picture of the mirror is a video element over the canvas: the app hides it while the Logcat page is shown.
 
-A fork window makes its `IntegratedState` with the Logcat page, and with the serial of the ticket as the chosen device (`ForkStart::shell`). Until the first device list comes, the device bar keeps a chosen device that it does not know yet. After that, the normal rules apply: the joined stream is active, so the bar keeps the device.
+A fork window starts its shell on the Logcat page, and its device bar with the serial of the ticket as the chosen device (`ForkStart::bar`). Until the first device list comes, the device bar keeps a chosen device that it does not know yet. After that, the normal rules apply: the joined stream is active, so the bar keeps the device.
 
 ### 3.5 The lock of a capture
 
@@ -363,32 +361,33 @@ This section shows the main interfaces.
 // In integrated/app.
 enum Page : uint8_t { PAGE_INTEGRATED = 0, PAGE_LOGCAT, PAGE_MAX };
 
-struct ShellState { Page page = PAGE_INTEGRATED; };
+struct IntegratedState { Page page = PAGE_INTEGRATED; };
 struct PagePicked { Page page; };
-using ShellMsg = std::variant<PagePicked>;
+using IntegratedMsg = std::variant<PagePicked>;
+using IntegratedCmd = mvu::NoCmd;
 
-Step ShellUpdate::apply(ShellState s, const ShellMsg& m) {
+Step IntegratedUpdate::apply(IntegratedState s, const IntegratedMsg& m) {
   return visit(m, [&](const PagePicked& p) { s.page = p.page; return Step{s, {}}; });
 }
 
 // In integrated/ui.
 struct Pages {  // the app gives these; each fills the current child area
-  std::function<void()> integrated, logcat;
+  std::function<void()> bar, integrated, logcat;
 };
 
-void ShellView::draw(const ShellState& shell, const IntegratedState& bar, const ui::Look& look,
-                     ShellViewMemory& m, const Dispatches& send, const Pages& pages) {
-  takePageKeys(send.shell);              // ⌘1, ⌘2
-  beginFullWindow("shell");
-  Rail::draw(shell.page, look, send.shell);
+void ShellView::draw(const IntegratedState& shell, const ui::Look& look,
+                     const Dispatch<IntegratedMsg>& send, const Pages& pages, ...) {
+  takePageKeys(send);              // ⌘1, ⌘2, unless a dialog is open
+  ui::FullWindow::begin("shell");
+  Rail::draw(shell.page, look, send);
   ImGui::SameLine(0, 0);
   child("page", {0, 0}, [&] {
-    DeviceBar::draw(bar, look, send.integrated);
+    pages.bar();                   // the app draws DeviceBarView here
     (shell.page == PAGE_LOGCAT ? pages.logcat : pages.integrated)();
   });
-  endFullWindow();
-  ChangeDeviceDialog::draw(bar, look, send.integrated);
+  ui::FullWindow::end();
 }
+// Then the app: ChangeDeviceDialog::draw(bar.state(), question, look, bar.dispatcher());
 ```
 
 ### 4.2 The fork ticket
@@ -425,7 +424,8 @@ struct ForkTicket {
 // "#fork=", which BrowserWindow::takeFragment takes out of the address with
 // history.replaceState. A bad ticket starts a plain window, and the log says why.
 const auto ticket = text ? apps::ForkStart::read(*text) : std::nullopt;
-mvu::Runtime<IntegratedUpdate> integrated(apps::ForkStart::shell(ticket), ...);
+mvu::Runtime<DeviceBarUpdate> bar(apps::ForkStart::bar(ticket), ...);
+mvu::Runtime<IntegratedUpdate> shell({.page = ticket ? PAGE_LOGCAT : PAGE_INTEGRATED}, ...);
 
 // After AppStarted. isWritten may wait for the disk or the browser, so it runs
 // on the pool, and the answer is sent on the window's thread.

@@ -1,8 +1,9 @@
-// The start of a fork window: its shell, and the check of the source capture,
+// The start of a fork window: its device bar, and the check of the source capture,
 // with a store of strings and a pool that runs a task at once.
 
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -44,13 +45,12 @@ std::vector<logcat::AppMsg> check(const logcat::ForkTicket& i_ticket,
 
 }  // namespace
 
-TEST_CASE("ForkStart: a fork starts on the Logcat page, with its device") {
-  const auto shell = ForkStart::shell(ticketFor("logcat-1.log"));
-  CHECK(shell.page == integrated::PAGE_LOGCAT);
-  CHECK(shell.chosen == std::optional<std::string>("R1"));
+TEST_CASE("ForkStart: a fork starts with the device of its ticket") {
+  const auto bar = ForkStart::bar(ticketFor("logcat-1.log"));
+  CHECK(bar.chosen == std::optional<std::string>("R1"));
+  CHECK_FALSE(bar.pending.has_value());
 
-  const auto plain = ForkStart::shell(std::nullopt);
-  CHECK(plain.page == integrated::PAGE_INTEGRATED);
+  const auto plain = ForkStart::bar(std::nullopt);
   CHECK_FALSE(plain.chosen.has_value());
 }
 

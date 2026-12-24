@@ -4,16 +4,16 @@
 #include <mutex>
 #include <optional>
 
-#include "iv/integrated/app/IntegratedMsg.h"
+#include "iv/devicebar/app/DeviceBarMsg.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/mvu/Source.h"
 #include "iv/ports/DeviceService.h"
 
-namespace iv::integrated {
+namespace iv::devicebar {
 
 // Brings the devices to the device bar. It watches them from its creation to
 // its end, beside the sources of the features, which watch them too.
-class DeviceBarSource final : public mvu::Source<IntegratedMsg>,
+class DeviceBarSource final : public mvu::Source<DeviceBarMsg>,
                               private ports::DeviceListener {
  public:
   // i_devices must outlive this object. i_wake is called when there is news, on
@@ -24,7 +24,7 @@ class DeviceBarSource final : public mvu::Source<IntegratedMsg>,
   DeviceBarSource& operator=(const DeviceBarSource&) = delete;
   ~DeviceBarSource() override;
 
-  void poll(const mvu::Dispatch<IntegratedMsg>& i_dispatch) override;
+  void poll(const mvu::Dispatch<DeviceBarMsg>& i_dispatch) override;
 
  private:
   void devicesChanged(const ports::DeviceSnapshot& i_snapshot) override;
@@ -35,4 +35,4 @@ class DeviceBarSource final : public mvu::Source<IntegratedMsg>,
   std::optional<ports::DeviceSnapshot> m_snapshot;  // the newest, not yet sent
 };
 
-}  // namespace iv::integrated
+}  // namespace iv::devicebar

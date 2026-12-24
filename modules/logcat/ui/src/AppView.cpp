@@ -143,7 +143,7 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
                     ImVec2(0.0F, std::max(1.0F, height - lower - SPLITTER)));
   bool animating = LogView::draw(
       {i_state.log, i_state.files, i_state.filters, i_state.bookmarks,
-       i_state.stream, o_memory.offers.devices != DEVICE_CONTROLS_NONE},
+       i_state.stream, o_memory.offers.devices},
       i_look, o_memory.log, i_features.log, i_features.files,
       i_features.bookmarks);
   ImGui::EndChild();
@@ -162,26 +162,6 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
 }
 
 }  // namespace
-
-AppViewResult AppView::draw(const AppState& i_state, const ui::Look& i_look,
-                            AppViewMemory& o_memory,
-                            const mvu::Dispatch<AppMsg>& i_dispatch) {
-  const ImGuiViewport& viewport = *ImGui::GetMainViewport();
-  ImGui::SetNextWindowPos(viewport.WorkPos);
-  ImGui::SetNextWindowSize(viewport.WorkSize);
-  const auto flags = static_cast<ImGuiWindowFlags>(
-      static_cast<uint32_t>(ImGuiWindowFlags_NoDecoration) |
-      static_cast<uint32_t>(ImGuiWindowFlags_NoMove) |
-      static_cast<uint32_t>(ImGuiWindowFlags_NoSavedSettings) |
-      static_cast<uint32_t>(ImGuiWindowFlags_NoBringToFrontOnFocus));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0F);
-  ImGui::Begin("viewer", nullptr, flags);
-  ImGui::PopStyleVar(2);
-  const AppViewResult result = fill(i_state, i_look, o_memory, i_dispatch);
-  ImGui::End();
-  return result;
-}
 
 AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
                             AppViewMemory& o_memory,
@@ -203,7 +183,6 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
                     .save = i_state.save,
                     .following = i_state.log.rows.scroll.following,
                     .devices = offers.devices,
-                    .themeChoice = offers.themeChoice,
                     .newWindow = offers.newWindow,
                     .canFork = AppUpdate::canFork(i_state)},
                    i_look, o_memory.top,
@@ -227,8 +206,7 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
   ImGui::EndChild();
   ImGui::EndChild();
 
-  StatusLine::draw(i_state, {.devices = offers.devices != DEVICE_CONTROLS_NONE},
-                   i_look);
+  StatusLine::draw(i_state, {.devices = offers.devices}, i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
   ExplorerPanel::drawDialogs(i_state.explorer, i_look, features.explorer);
   FilterDialog::draw(i_look, o_memory.filterDialog, features.filters);

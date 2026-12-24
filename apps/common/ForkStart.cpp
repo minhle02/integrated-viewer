@@ -17,12 +17,10 @@ std::optional<logcat::ForkTicket> ForkStart::read(
   return ticket;
 }
 
-integrated::IntegratedState ForkStart::shell(
+devicebar::DeviceBarState ForkStart::bar(
     const std::optional<logcat::ForkTicket>& i_ticket) {
-  integrated::IntegratedState state;
+  devicebar::DeviceBarState state;
   if (i_ticket) {
-    state.page = integrated::PAGE_LOGCAT;
-    // Kept until the first list of devices says whether it is ready.
     state.chosen = i_ticket->serial;
   }
   return state;

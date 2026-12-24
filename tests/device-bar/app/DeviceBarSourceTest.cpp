@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
-#include "iv/integrated/app/DeviceBarSource.h"
+#include "iv/devicebar/app/DeviceBarSource.h"
 
-namespace iv::integrated {
+namespace iv::devicebar {
 namespace {
 
 // A device service that tells its listeners what the test says.
@@ -37,9 +37,9 @@ TEST_CASE(
     "DeviceBarSource: the newest devices go to the bar at the next poll") {
   FakeDevices devices;
   uint32_t woken = 0U;
-  std::vector<IntegratedMsg> sent;
-  const mvu::Dispatch<IntegratedMsg> dispatch(
-      [&sent](IntegratedMsg i_msg) { sent.push_back(std::move(i_msg)); });
+  std::vector<DeviceBarMsg> sent;
+  const mvu::Dispatch<DeviceBarMsg> dispatch(
+      [&sent](DeviceBarMsg i_msg) { sent.push_back(std::move(i_msg)); });
   {
     DeviceBarSource source(devices, [&woken] { ++woken; });
     CHECK(devices.watched == 1U);
@@ -62,4 +62,4 @@ TEST_CASE(
   CHECK(devices.unwatched == 1U);
 }
 
-}  // namespace iv::integrated
+}  // namespace iv::devicebar

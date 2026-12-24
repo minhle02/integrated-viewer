@@ -18,6 +18,7 @@
 #include "iv/integrated/ui/IntegratedView.h"
 #include "iv/integrated/ui/ShellView.h"
 #include "iv/platform/MappedFile.h"
+#include "iv/ui/Dialog.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/Theme.h"
@@ -30,7 +31,8 @@ constexpr float WINDOW_WIDTH = 1600.0F;
 constexpr float RAIL = 68.0F;
 constexpr float WIDTH = WINDOW_WIDTH - RAIL;
 constexpr float HEIGHT = 1000.0F;
-// The device bar is as high as a toolbar.
+// The device bar is as high as a toolbar. Here an item of that height stands
+// in for it.
 constexpr float BAR = 40.0F;
 
 class FontFiles {
@@ -74,8 +76,6 @@ class Viewer {
     const auto fonts = ui::Fonts::load(m_fontFiles.data());
     REQUIRE(fonts.has_value());
     m_look.fonts = *fonts;
-    state.devices = {{"R1", ports::DEVICE_STATUS_READY},
-                     {"R2", ports::DEVICE_STATUS_READY}};
     frames(3U);
   }
   Viewer(const Viewer&) = delete;
@@ -92,6 +92,7 @@ class Viewer {
       widgets.terminal = [this] { terminal = ImGui::GetContentRegionAvail(); };
       widgets.logcat = [this] { logcat = ImGui::GetContentRegionAvail(); };
       Pages pages;
+      pages.bar = [] { ImGui::Dummy(ImVec2(1.0F, BAR)); };
       pages.integrated = [this, &widgets] {
         IntegratedView::draw(m_look, memory, widgets);
       };
@@ -104,13 +105,15 @@ class Viewer {
             if (const auto* const picked = std::get_if<PagePicked>(&i_msg)) {
               state.page = picked->page;
             }
-            if (const auto* const picked = std::get_if<ThemePicked>(&i_msg)) {
-              state.theme = picked->name;
-            }
           }),
           pages, buttons);
       if (pressed) {
         pressedButtons.push_back(*pressed);
+      }
+      // A dialog of the app, as the device bar's is.
+      if (ui::Dialog::begin({.id = "dialog", .open = dialogOpen}, m_look)
+              .visible) {
+        ui::Dialog::end();
       }
       ImGui::EndFrame();
     }
@@ -126,17 +129,6 @@ class Viewer {
     frames(2U);
   }
 
-  // The window of the dialog, once it is open.
-  const ImGuiWindow* dialog() const {
-    for (const ImGuiWindow* const window :
-         ImGui::GetCurrentContext()->Windows) {
-      if (std::string(window->Name) == "change-device" && window->WasActive) {
-        return window;
-      }
-    }
-    return nullptr;
-  }
-
   template <class T>
   bool has() const {
     for (const IntegratedMsg& msg : sent) {
@@ -148,6 +140,7 @@ class Viewer {
   }
 
   IntegratedState state;
+  bool dialogOpen = false;
   IntegratedViewMemory memory;
   std::vector<RailButton> buttons;     // under the pages of the rail
   std::vector<size_t> pressedButtons;  // the index of each press that came
@@ -161,14 +154,6 @@ class Viewer {
   FontFiles m_fontFiles;
   ui::Look m_look;
 };
-
-// A state with a widget that is active, and another device asked for.
-void askForChange(Viewer& o_viewer) {
-  o_viewer.state.chosen = "R1";
-  o_viewer.state.pending = "R2";
-  o_viewer.state.active.set(WIDGET_LOGCAT);
-  o_viewer.frames(3U);
-}
 
 }  // namespace
 
@@ -231,144 +216,11 @@ TEST_CASE("IntegratedView: a drag of the splitters changes the sizes") {
   CHECK(viewer.memory.terminalWidth < sideBefore);
 }
 
-TEST_CASE("IntegratedView: the dialog is closed until a device is pending") {
+TEST_CASE("ShellView: the bar is above the page") {
   Viewer viewer;
-  CHECK(viewer.dialog() == nullptr);
-  askForChange(viewer);
-  CHECK(viewer.dialog() != nullptr);
-  viewer.state.pending.reset();
-  viewer.frames(3U);
-  CHECK(viewer.dialog() == nullptr);
-}
-
-TEST_CASE("IntegratedView: Yes confirms the change") {
-  Viewer viewer;
-  askForChange(viewer);
-  const ImGuiWindow* const dialog = viewer.dialog();
-  REQUIRE(dialog != nullptr);
-  // The buttons are in the last row, at the right: No, then Yes.
-  viewer.click(dialog->Pos.x + dialog->Size.x - 16.0F - 36.0F,
-               dialog->Pos.y + dialog->Size.y - 16.0F - 12.0F);
-  CHECK(viewer.has<ChangeConfirmed>());
-  CHECK_FALSE(viewer.has<ChangeCancelled>());
-}
-
-TEST_CASE("IntegratedView: No, Escape and a click outside cancel the change") {
-  SECTION("No") {
-    Viewer viewer;
-    askForChange(viewer);
-    const ImGuiWindow* const dialog = viewer.dialog();
-    REQUIRE(dialog != nullptr);
-    viewer.click(dialog->Pos.x + dialog->Size.x - 16.0F - 72.0F - 8.0F - 36.0F,
-                 dialog->Pos.y + dialog->Size.y - 16.0F - 12.0F);
-    CHECK(viewer.has<ChangeCancelled>());
-    CHECK_FALSE(viewer.has<ChangeConfirmed>());
-  }
-  SECTION("Escape") {
-    Viewer viewer;
-    askForChange(viewer);
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
-    viewer.frames(2U);
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
-    viewer.frames(2U);
-    CHECK(viewer.has<ChangeCancelled>());
-  }
-  SECTION("a click outside") {
-    Viewer viewer;
-    askForChange(viewer);
-    viewer.click(RAIL + 20.0F, HEIGHT - 20.0F);
-    CHECK(viewer.has<ChangeCancelled>());
-    CHECK_FALSE(viewer.has<ChangeConfirmed>());
-  }
-}
-
-TEST_CASE("IntegratedView: a click on the dialog itself does not cancel") {
-  Viewer viewer;
-  askForChange(viewer);
-  const ImGuiWindow* const dialog = viewer.dialog();
-  REQUIRE(dialog != nullptr);
-  viewer.click(dialog->Pos.x + 30.0F, dialog->Pos.y + 30.0F);
-  CHECK_FALSE(viewer.has<ChangeCancelled>());
-  CHECK_FALSE(viewer.has<ChangeConfirmed>());
-}
-
-TEST_CASE("IntegratedView: when adb is not reachable the bar offers Retry") {
-  Viewer viewer;
-  viewer.state.devicesError = base::Error{base::ERROR_CODE_IO, "no server"};
-  viewer.frames(3U);
-  // The button is in the bar, after the drop-down. Find it by trying.
-  for (float x = RAIL + 60.0F;
-       x < RAIL + 700.0F && !viewer.has<DevicesRetryPressed>(); x += 12.0F) {
-    viewer.click(x, BAR / 2.0F);
-  }
-  CHECK(viewer.has<DevicesRetryPressed>());
-}
-
-TEST_CASE("IntegratedView: a pick from the drop-down is sent") {
-  Viewer viewer;
-  // Open the drop-down, then click its second row.
-  viewer.click(RAIL + 100.0F, BAR / 2.0F);
-  for (float y = BAR + 8.0F; y < BAR + 120.0F && !viewer.has<DevicePicked>();
-       y += 10.0F) {
-    viewer.click(RAIL + 100.0F, y);
-    if (!viewer.has<DevicePicked>()) {
-      viewer.click(RAIL + 100.0F, BAR / 2.0F);
-    }
-  }
-  CHECK(viewer.has<DevicePicked>());
-}
-
-// The middle of row i_index of the theme list, which opens under the button
-// at the right end of the device bar. A line comes before each theme but the
-// first.
-// The top of the theme list, under the button in the middle of the bar.
-constexpr float THEME_LIST_TOP =
-    BAR / 2.0F + ui::CONTROL_HEIGHT / 2.0F + ui::SPACING_2 + ui::SPACING_4;
-
-// The middle of a theme's row. System is the first row, and a line comes
-// before each theme.
-float themeRow(const uint32_t i_id) {
-  constexpr float GAP = ui::SPACING_8 + 1.0F;
-  return THEME_LIST_TOP +
-         ui::CONTROL_HEIGHT * (static_cast<float>(i_id) + 1.5F) +
-         GAP * static_cast<float>(i_id / 2U + 1U);
-}
-
-TEST_CASE("DeviceBar: the theme drop-down at the right end sends the pick") {
-  Viewer viewer;
-  CHECK_FALSE(viewer.state.theme.has_value());
-  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
-  viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_STONE_LIGHT));
-  CHECK(viewer.state.theme == std::optional<std::string>("stone-light"));
-  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
-  viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_DEEP_DARK));
-  CHECK(viewer.state.theme == std::optional<std::string>("deep-dark"));
-  // System: no name, so the theme follows the system again.
-  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
-  viewer.click(WINDOW_WIDTH - 90.0F,
-               THEME_LIST_TOP + ui::CONTROL_HEIGHT * 0.5F);
-  const auto* const last = std::get_if<ThemePicked>(&viewer.sent.back());
-  REQUIRE(last != nullptr);
-  CHECK_FALSE(last->name.has_value());
-  CHECK_FALSE(viewer.state.theme.has_value());
-}
-
-TEST_CASE("DeviceBar: the theme drop-down stays when adb is not reachable") {
-  Viewer viewer;
-  viewer.state.devicesError = base::Error{base::ERROR_CODE_IO, "no server"};
-  viewer.frames(3U);
-  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
-  viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_GRAPHITE_LIGHT));
-  CHECK(viewer.state.theme == std::optional<std::string>("graphite-light"));
-}
-
-TEST_CASE("ShellView: the theme is the one picked, or follows the system") {
-  CHECK(ShellView::themeOf("slate-dark", false) == ui::THEME_ID_SLATE_DARK);
-  CHECK(ShellView::themeOf("studio-light", true) == ui::THEME_ID_STUDIO_LIGHT);
-  CHECK(ShellView::themeOf(std::nullopt, true) == ui::THEME_ID_GRAPHITE_DARK);
-  CHECK(ShellView::themeOf(std::nullopt, false) == ui::THEME_ID_GRAPHITE_LIGHT);
-  // A name that no theme has, as an old settings file could hold.
-  CHECK(ShellView::themeOf("neon-dark", false) == ui::THEME_ID_GRAPHITE_LIGHT);
+  viewer.click(RAIL / 2.0F, 4.0F + 48.0F + 2.0F + 24.0F);
+  viewer.frames(2U);
+  CHECK(viewer.logcatPage.y == HEIGHT - BAR);
 }
 
 TEST_CASE("ShellView: the rail shows each page, and the page has the rest") {
@@ -445,9 +297,10 @@ TEST_CASE("ShellView: a title that is too wide for the rail is cut") {
   CHECK(viewer.pressedButtons.size() == 1U);
 }
 
-TEST_CASE("ShellView: the keys do not pick a page while the dialog is open") {
+TEST_CASE("ShellView: the keys do not pick a page while a dialog is open") {
   Viewer viewer;
-  askForChange(viewer);
+  viewer.dialogOpen = true;
+  viewer.frames(3U);
   ImGuiIO& io = ImGui::GetIO();
   io.AddKeyEvent(ImGuiMod_Ctrl, true);
   io.AddKeyEvent(ImGuiKey_2, true);

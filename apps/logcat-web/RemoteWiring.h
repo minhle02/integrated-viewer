@@ -22,6 +22,8 @@ class RemoteWiring final : public Wiring {
   void chooseFiles(logcat::Host::FilesDone i_done) override;
   void addVolumes(logcat::Volumes& o_volumes) override;
   logcat::Streamer* streamer() override { return nullptr; }
+  ports::DeviceService* devices() override { return nullptr; }
+  ports::TempFileStore* captures() override { return nullptr; }
 
  private:
   ui::Window& m_window;

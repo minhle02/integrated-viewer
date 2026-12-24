@@ -1,9 +1,9 @@
-#include "iv/integrated/app/DeviceBarSource.h"
+#include "iv/devicebar/app/DeviceBarSource.h"
 
 #include <mutex>
 #include <utility>
 
-namespace iv::integrated {
+namespace iv::devicebar {
 
 DeviceBarSource::DeviceBarSource(ports::DeviceService& o_devices,
                                  std::function<void()> i_wake)
@@ -13,7 +13,7 @@ DeviceBarSource::DeviceBarSource(ports::DeviceService& o_devices,
 
 DeviceBarSource::~DeviceBarSource() { m_devices.unwatch(*this); }
 
-void DeviceBarSource::poll(const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
+void DeviceBarSource::poll(const mvu::Dispatch<DeviceBarMsg>& i_dispatch) {
   std::optional<ports::DeviceSnapshot> snapshot;
   {
     const std::lock_guard lock(m_mutex);
@@ -32,4 +32,4 @@ void DeviceBarSource::devicesChanged(const ports::DeviceSnapshot& i_snapshot) {
   m_wake();
 }
 
-}  // namespace iv::integrated
+}  // namespace iv::devicebar

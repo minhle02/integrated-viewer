@@ -31,7 +31,7 @@ This subsection lists the principles that the design follows.
 - The standalone apps keep their views. Shared drawing goes into private parts of the feature's UI module.
 - Each feature keeps its own runtime, state, effects and sources.
 - The device bar holds the chosen device. A feature holds its own copy, as today.
-- The device bar talks to a feature only through a `WidgetLink`.
+- The device bar talks to a feature only through a `FeatureLink`.
 - One rule gives the chosen device to the widgets: the hand-over, after each step.
 - The device bar never changes a feature while that feature is active. It asks the user first, and stops it.
 - The app makes each adb part once: one transport, one launcher, one device service and one device link.
@@ -52,12 +52,12 @@ This subsection lists the choices that the design makes, and why.
 | Does the device bar have its own device list? | Yes, from its own `DeviceListener` on the shared device service. | It must show the devices while no feature has them yet. The service tells all its listeners from one thread. |
 | How does the chosen device reach the features? | The hand-over: after each step, each widget that is not active, has the device ready in its own list, and has another device gets `DeviceChosen`. | Each feature takes a device only when its own list has it, and not while it is active. The rule waits for both, and never sends a message that the feature drops. So it cannot loop. |
 | A new device while a widget is active? | A dialog asks. **Yes** stops the active widgets. The hand-over then gives the device to each one as it stops. | A feature cannot change its device while it is active. The user decides, as the reference web app does not ask. |
-| How does the device bar know that a widget is active? | The app tells it with `WidgetsChanged` after each step, when the set of active widgets changes. | The update of the device bar stays pure, with no link to the features. |
+| How does the device bar know that a widget is active? | The app tells it with `LinksChanged` after each step, when the set of active widgets changes. | The update of the device bar stays pure, with no link to the features. |
 | What do **Root** and **Unroot** do to the other widgets? | Nothing special. The mirror and the stream stop with an error, as they do when the device goes away. The mirror then starts again by itself, as after any loss of the device (section 2.5). | The logcat widget never starts by itself. |
 | Who starts the scrcpy widget and the terminal widget by themselves? | `AutoStart`, in `apps/integrated-common`. It runs after the hand-over in each frame, with the time as a parameter. | It sees the links only, as the hand-over does, and a test can give it a clock. |
-| How does it tell a loss from a stop by the user? | `WidgetLink::lost`: the feature ended with an error that the user did not ask for. The scrcpy state is `MirrorStopped` with an error. The terminal state is `ShellEnded` with an error, not an exit code. | The two features already make this difference for their own banners and notes. |
+| How does it tell a loss from a stop by the user? | `FeatureLink::lost`: the feature ended with an error that the user did not ask for. The scrcpy state is `MirrorStopped` with an error. The terminal state is `ShellEnded` with an error, not an exit code. | The two features already make this difference for their own banners and notes. |
 | Why wait for the device to go and come back? | After a loss, `AutoStart` starts only when the device was not ready, and is ready again. | A mirror that ends while the device stays connected would end again at once, and loop. |
-| Theme | The saved pick, else the system's. The device bar has the theme drop-down. `ThemePicked` sets the name in `IntegratedState::theme`, and `KeepTheme` saves it. | The scrcpy viewer and the terminal have no theme choice, and the logcat widget has none. One choice in the shell gives the same `look.theme` to all of them. `ShellView::themeOf` makes the theme from the name and the system. See the [themes design](../themes/DESIGN.md). |
+| Theme | The saved pick, else the system's. The device bar has the theme drop-down. `ThemePicked` sets the name in `DeviceBarState::theme`, and `KeepTheme` saves it. | The scrcpy viewer and the terminal have no theme choice, and the logcat widget has none. One choice in the shell gives the same `look.theme` to all of them. `DeviceBarView::themeOf` makes the theme from the name and the system. See the [themes design](../themes/DESIGN.md). |
 | The filter list of the logcat viewer | The integrated app clears it from the state that it reads, and sets `keepList` to false. | A list that the widget does not show must not hide lines. The widget never changes the list, so it never writes it. |
 | The sizes of the widgets | Kept in the view's memory, and not saved. | Saving them is a small feature of its own. |
 | Does the device bar choose a device by itself? | Yes, when exactly one device is ready and none is chosen, and no widget is active. | The logcat stream already does this. Without it in the bar, logcat alone would be ready while the bar is empty. |
@@ -74,9 +74,9 @@ flowchart TB
   subgraph App["iv_integrated_desktop / iv_integrated_web"]
     Loop["frame loop"]
     IV["IntegratedView"]
-    DB["DeviceBar + ChangeDeviceDialog"]
-    IR["integrated runtime<br/>IntegratedState"]
-    Links["ScrcpyLink, TerminalLink, LogcatLink<br/>(WidgetLink)"]
+    DB["DeviceBarView + ChangeDeviceDialog"]
+    IR["device bar runtime<br/>DeviceBarState"]
+    Links["ScrcpyLink, TerminalLink, LogcatLink<br/>(FeatureLink)"]
   end
   subgraph Features
     SR["scrcpy runtime<br/>MirrorState"]
@@ -92,27 +92,27 @@ flowchart TB
     ST["kvstorage Store"]
   end
   Loop --> IR & SR & TR & LR
-  Loop --> IV
-  IV --> DB & SW & TW & LW
-  Loop -- "hand-over, WidgetsChanged" --> Links
+  Loop --> IV & DB
+  IV --> SW & TW & LW
+  Loop -- "hand-over, LinksChanged" --> Links
   Links -- "DeviceChosen, Stop" --> SR & TR & LR
-  IR -- "StopWidgets, RetryDevices" --> Links
+  IR -- "StopLinks, RetryDevices" --> Links
   DS --> IR & SR & TR & LR
   DL --> SR & TR
   ST --> TR & LR
 ```
 
-The frame loop steps the four runtimes, runs the hand-over, then draws. The links are the only code that knows both the device bar and the features.
+The frame loop steps the runtimes, runs the hand-over, then draws. The links are the only code that knows both the device bar and the features. The device bar and its runtime are the same in the logcat apps (see [Logcat in one view](../logcat-one-view/DESIGN.md)).
 
 ### 2.2 Choose a device while nothing runs
 
 ```mermaid
 sequenceDiagram
   actor User
-  participant Bar as DeviceBar
-  participant IR as integrated runtime
+  participant Bar as DeviceBarView
+  participant IR as device bar runtime
   participant FL as frame loop
-  participant L as each WidgetLink
+  participant L as each FeatureLink
   participant F as each feature runtime
   User->>Bar: picks SM-X133
   Bar->>IR: DevicePicked{serial}
@@ -131,11 +131,11 @@ If a feature has not yet heard of the device from the device service, the hand-o
 ```mermaid
 sequenceDiagram
   actor User
-  participant Bar as DeviceBar
+  participant Bar as DeviceBarView
   participant Dlg as ChangeDeviceDialog
-  participant IR as integrated runtime
+  participant IR as device bar runtime
   participant FL as frame loop
-  participant L as each WidgetLink
+  participant L as each FeatureLink
   participant F as each feature runtime
   User->>Bar: picks emulator-5554
   Bar->>IR: DevicePicked{serial}
@@ -143,14 +143,14 @@ sequenceDiagram
   FL->>Dlg: draw (pending is set)
   User->>Dlg: Yes
   Dlg->>IR: ChangeConfirmed
-  IR-->>FL: StopWidgets{active}
+  IR-->>FL: StopLinks{active}
   Note over IR: chosen = pending,<br/>pending = none
   FL->>L: stop()
   L->>F: StopPressed / StreamStopPressed
   F-->>F: stopping, then stopped
   FL->>L: handOver(chosen), after each step
   L->>F: DeviceChosen{serial}, once F is not active
-  FL->>IR: WidgetsChanged{active = none}
+  FL->>IR: LinksChanged{active = none}
 ```
 
 **No** sends `ChangeCancelled`, and the runtime only clears `pending`. If the pending device leaves the list, `DevicesChanged` clears `pending`, and the dialog closes.
@@ -251,6 +251,9 @@ flowchart LR
   subgraph new
     IA["integrated/app"]
     IU["integrated/ui"]
+    BA["device-bar/app"]
+    BU["device-bar/ui"]
+    AC["apps/common<br/>apps/integrated-common"]
     AD["apps/integrated-desktop"]
     AW["apps/integrated-web"]
   end
@@ -262,27 +265,30 @@ flowchart LR
   LA["logcat/app"]
   P["ports"]
   K["ui-kit"]
-  IA --> P
+  BA --> P
+  BU --> BA & K
   IU --> IA & K
-  AD & AW --> IU & SU & TU & LU & SA & TA & LA
+  AC --> BA & BU
+  AD & AW --> AC & IU & SU & TU & LU & SA & TA & LA
 ```
 
-- `integrated/app` knows `ports::Device` and nothing of the features.
-- `integrated/ui` draws the device bar and the dialog, and lays out the window. It takes the three widgets as functions to call, so it does not know the features either.
-- Only the two apps know all three features. The links are in a folder that they share, `apps/integrated-common`.
+- `device-bar/app` knows `ports::Device` and nothing of the features. `integrated/app` holds the page only.
+- `device-bar/ui` draws the device bar and the dialog. `integrated/ui` lays out the window. It takes the bar, the pages and the three widgets as functions to call, so it does not know the features either.
+- Only the apps know the features. `FeatureLink`, `LogcatLink`, `HandOver` and `DeviceBarEffects` are in `apps/common`, which the logcat apps also use. `ScrcpyLink`, `TerminalLink` and `AutoStart` are in `apps/integrated-common`.
 
 ### 3.2 Classes
 
 ```mermaid
 classDiagram
-  class IntegratedState {
+  class DeviceBarState {
     vector~Device~ devices
     optional~Error~ devicesError
     optional~string~ chosen
     optional~string~ pending
-    WidgetSet active
+    LinkSet active
+    optional~string~ theme
   }
-  class IntegratedUpdate {
+  class DeviceBarUpdate {
     +apply(state, msg) Step
     +canChange(state) bool
   }
@@ -290,7 +296,7 @@ classDiagram
     DeviceListener
     +poll(dispatch)
   }
-  class WidgetLink {
+  class FeatureLink {
     <<interface>>
     +active() bool
     +chosen() optional~string~
@@ -307,13 +313,14 @@ classDiagram
   class TerminalLink
   class LogcatLink
   class IntegratedView {
-    +draw(state, look, memory, dispatch, widgets)
+    +draw(look, memory, widgets)
   }
-  class DeviceBar {
-    +draw(state, look, dispatch)
+  class DeviceBarView {
+    +draw(input, look, dispatch)
+    +themeOf(name, dark)$ ThemeId
   }
   class ChangeDeviceDialog {
-    +draw(state, look, dispatch)
+    +draw(state, question, look, dispatch)
   }
   class ScrcpyWidgetView {
     +draw(MirrorState, look, dispatch)
@@ -327,14 +334,14 @@ classDiagram
   class QuickFilterBar {
     +draw(input, look, memory, dispatch) optional~double~
   }
-  AutoStart ..> WidgetLink : start, lost
-  WidgetLink <|.. ScrcpyLink
-  WidgetLink <|.. TerminalLink
-  WidgetLink <|.. LogcatLink
-  IntegratedUpdate ..> IntegratedState
-  DeviceBarSource ..> IntegratedState : DevicesChanged
-  IntegratedView --> DeviceBar
-  IntegratedView --> ChangeDeviceDialog
+  AutoStart ..> FeatureLink : start, lost
+  FeatureLink <|.. ScrcpyLink
+  FeatureLink <|.. TerminalLink
+  FeatureLink <|.. LogcatLink
+  DeviceBarUpdate ..> DeviceBarState
+  DeviceBarSource ..> DeviceBarState : DevicesChanged
+  DeviceBarView ..> DeviceBarState
+  ChangeDeviceDialog ..> DeviceBarState
   IntegratedView ..> ScrcpyWidgetView : calls
   IntegratedView ..> TerminalWidgetView : calls
   IntegratedView ..> LogcatWidgetView : calls
@@ -375,16 +382,17 @@ This section shows the main interfaces.
 ### 4.1 State, messages and commands of the device bar
 
 ```cpp
-// In integrated/app.
-enum Widget : uint8_t { WIDGET_SCRCPY = 0, WIDGET_TERMINAL, WIDGET_LOGCAT, WIDGET_MAX };
-using WidgetSet = std::bitset<WIDGET_MAX>;
+// In device-bar/app. A link is a number that the app gives to each feature.
+inline constexpr size_t MAX_LINKS = 8;
+using LinkSet = std::bitset<MAX_LINKS>;
 
-struct IntegratedState {
+struct DeviceBarState {
   std::vector<ports::Device> devices;
   std::optional<base::Error> devicesError;
   std::optional<std::string> chosen;   // what the device bar shows
   std::optional<std::string> pending;  // the dialog is open for it
-  WidgetSet active;                    // as the app last told it
+  LinkSet active;                      // as the app last told it
+  std::optional<std::string> theme;    // see the themes design
 };
 
 // From the view.
@@ -394,20 +402,21 @@ struct ChangeCancelled {};
 struct DevicesRetryPressed {};
 // From the source and the app.
 struct DevicesChanged { ports::DeviceSnapshot snapshot; };
-struct WidgetsChanged { WidgetSet active; };
-using IntegratedMsg = std::variant<DevicePicked, ChangeConfirmed, ChangeCancelled,
-                                   DevicesRetryPressed, DevicesChanged, WidgetsChanged>;
+struct LinksChanged { LinkSet active; };
+using DeviceBarMsg = std::variant<DevicePicked, ChangeConfirmed, ChangeCancelled,
+                                  DevicesRetryPressed, ThemePicked, DevicesChanged,
+                                  LinksChanged>;
 
 // For the effects.
-struct StopWidgets { WidgetSet which; };
+struct StopLinks { LinkSet which; };
 struct RetryDevices {};
-using IntegratedCmd = std::variant<StopWidgets, RetryDevices>;
+using DeviceBarCmd = std::variant<StopLinks, RetryDevices, KeepTheme>;
 ```
 
 ### 4.2 Update
 
 ```cpp
-Step apply(IntegratedState s, const IntegratedMsg& m) {
+Step apply(DeviceBarState s, const DeviceBarMsg& m) {
   return visit(m,
     [&](const DevicePicked& p) {
       if (!isReady(s, p.serial) || s.chosen == p.serial) return Step{s, {}};
@@ -418,7 +427,7 @@ Step apply(IntegratedState s, const IntegratedMsg& m) {
     [&](const ChangeConfirmed&) {
       if (!s.pending) return Step{s, {}};
       s.chosen = std::exchange(s.pending, std::nullopt);
-      return Step{s, {StopWidgets{s.active}}};  // the hand-over does the rest
+      return Step{s, {StopLinks{s.active}}};  // the hand-over does the rest
     },
     [&](const ChangeCancelled&) { s.pending.reset(); return Step{s, {}}; },
     [&](const DevicesRetryPressed&) { return Step{s, {RetryDevices{}}}; },
@@ -434,17 +443,17 @@ Step apply(IntegratedState s, const IntegratedMsg& m) {
         s.chosen = onlyReady(s);
       return Step{s, {}};
     },
-    [&](const WidgetsChanged& w) { s.active = w.active; return Step{s, {}}; });
+    [&](const LinksChanged& w) { s.active = w.active; return Step{s, {}}; });
 }
 ```
 
 ### 4.3 The links and the hand-over
 
 ```cpp
-// In apps/integrated-common. One for each feature.
-class WidgetLink {
+// In apps/common. One for each feature.
+class FeatureLink {
  public:
-  virtual ~WidgetLink() = default;
+  virtual ~FeatureLink() = default;
   virtual bool active() const = 0;
   virtual std::optional<std::string> chosen() const = 0;
   virtual bool hasReady(const std::string& serial) const = 0;  // in its own list
@@ -452,7 +461,7 @@ class WidgetLink {
   virtual void stop() = 0;                                     // sends its Stop
 };
 
-class LogcatLink final : public WidgetLink {
+class LogcatLink final : public FeatureLink {
   bool active() const override { return StreamUpdate::isActive(m_runtime.state().stream); }
   void choose(const std::string& serial) override {
     m_runtime.dispatch(logcat::ToStream{logcat::DeviceChosen{serial}});
@@ -462,16 +471,16 @@ class LogcatLink final : public WidgetLink {
 };
 
 // After the runtimes step, before the view draws.
-void handOver(const IntegratedState& s, std::span<WidgetLink* const> links,
-              IntegratedRuntime& integrated) {
-  WidgetSet active;
+void HandOver::run(const DeviceBarState& s, std::span<FeatureLink* const> links,
+                   const Dispatch<DeviceBarMsg>& bar) {
+  LinkSet active;
   for (size_t i = 0; i < links.size(); ++i) {
-    WidgetLink& link = *links[i];
+    FeatureLink& link = *links[i];
     active[i] = link.active();
     if (s.chosen && !link.active() && link.hasReady(*s.chosen) && link.chosen() != s.chosen)
       link.choose(*s.chosen);  // the feature takes it at its next step
   }
-  if (active != s.active) integrated.dispatch(WidgetsChanged{active});
+  if (active != s.active) bar.send(LinksChanged{active});
 }
 ```
 
@@ -491,11 +500,9 @@ struct Widgets {  // the app gives these; each fills the current child area
   std::function<void()> scrcpy, terminal, logcat;
 };
 
-void IntegratedView::draw(const IntegratedState& s, const ui::Look& look,
-                          IntegratedViewMemory& m,
-                          const mvu::Dispatch<IntegratedMsg>& send, const Widgets& w) {
-  beginFullWindow("integrated");
-  DeviceBar::draw(s, look, send);
+// ShellView draws the device bar above it (see the logcat fork design).
+void IntegratedView::draw(const ui::Look& look, IntegratedViewMemory& m,
+                          const Widgets& w) {
   child("scrcpy", {0, topHeightPx(m)}, w.scrcpy);
   splitter(STACKED, m.topSplitter, m.topHeight);
   child("terminal", {terminalWidthPx(m), 0}, w.terminal);
@@ -503,9 +510,15 @@ void IntegratedView::draw(const IntegratedState& s, const ui::Look& look,
   splitter(SIDE_BY_SIDE, m.sideSplitter, m.terminalWidth);
   ImGui::SameLine(0, 0);
   child("logcat", {0, 0}, w.logcat);
-  endFullWindow();
-  ChangeDeviceDialog::draw(s, look, send);  // open while s.pending is set
 }
+
+// In device-bar/ui.
+struct DeviceBarInput { const DeviceBarState& state; bool devices = true; };  // false: theme only
+void DeviceBarView::draw(const DeviceBarInput& in, const ui::Look& look,
+                         const mvu::Dispatch<DeviceBarMsg>& send);
+// Open while state.pending is set. The app gives the question.
+void ChangeDeviceDialog::draw(const DeviceBarState& state, std::string_view question,
+                              const ui::Look& look, const mvu::Dispatch<DeviceBarMsg>& send);
 
 // In logcat/ui.
 struct LogcatWidgetMemory {
@@ -555,26 +568,34 @@ int32_t run(const Options& options) {
   start.filters.items.clear();
   start.filters.keepList = false;
   logcat::Runtime logcatRuntime(std::move(start), logcatEffects, {engineSource, streamSource}, wake);
-  // The device bar.
+  // The device bar, and the shell with its page.
   DeviceBarSource barSource(devices, wake);
-  IntegratedRuntime integrated(IntegratedState{}, integratedEffects, {barSource}, wake);
+  DeviceBarRuntime bar(ForkStart::bar(ticket) + saved theme, barEffects, {barSource}, wake);
+  IntegratedRuntime shell(IntegratedState{}, noEffects, {}, wake);
 
   ScrcpyLink scrcpyLink(scrcpyRuntime);
   TerminalLink terminalLink(terminalRuntime);
   LogcatLink logcatLink(logcatRuntime);
-  std::array<WidgetLink*, WIDGET_MAX> links{&scrcpyLink, &terminalLink, &logcatLink};
-  IntegratedEffects integratedEffects(links, devices, store);  // StopWidgets, RetryDevices, KeepTheme
+  std::array<FeatureLink*, WIDGET_MAX> links{&scrcpyLink, &terminalLink, &logcatLink};
+  DeviceBarEffects barEffects(links, &devices, &store);  // StopLinks, RetryDevices, KeepTheme
 
   const auto draw = [&] {
-    scrcpyRuntime.step(); terminalRuntime.step(); logcatRuntime.step(); integrated.step();
-    handOver(integrated.state(), links, integrated);
-    look.theme = ShellView::themeOf(integrated.state().theme, window->systemPrefersDark());
-    IntegratedView::draw(integrated.state(), look, memory, integrated.dispatcher(), {
-      .scrcpy   = [&] { scrcpyView.draw(scrcpyRuntime.state(), look, scrcpyRuntime.dispatcher()); },
-      .terminal = [&] { terminalView.draw(terminalRuntime.state(), look, terminalRuntime.dispatcher()); },
-      .logcat   = [&] { after = LogcatWidgetView::draw(logcatRuntime.state(), look,
-                                                       logcatMemory, logcatRuntime.dispatcher()); },
+    scrcpyRuntime.step(); terminalRuntime.step(); logcatRuntime.step();
+    bar.step(); shell.step();
+    HandOver::run(bar.state(), links, bar.dispatcher());
+    autoStart.run(bar.state(), links, bar.dispatcher(), now());
+    look.theme = DeviceBarView::themeOf(bar.state().theme, window->systemPrefersDark());
+    ShellView::draw(shell.state(), look, shell.dispatcher(), {
+      .bar        = [&] { DeviceBarView::draw({bar.state()}, look, bar.dispatcher()); },
+      .integrated = [&] { IntegratedView::draw(look, memory, {
+          .scrcpy   = [&] { scrcpyView.draw(scrcpyRuntime.state(), look, scrcpyRuntime.dispatcher()); },
+          .terminal = [&] { terminalView.draw(terminalRuntime.state(), look, terminalRuntime.dispatcher()); },
+          .logcat   = [&] { after = LogcatWidgetView::draw(logcatRuntime.state(), look,
+                                                           logcatMemory, logcatRuntime.dispatcher()); },
+        }); },
+      .logcat     = [&] { AppView::fill(...); },
     });
+    ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, look, bar.dispatcher());
   };
   while (window->frame(draw)) {
     store.tick(now());
@@ -590,8 +611,8 @@ The web app holds the same parts in a `WebApp` class, as `apps/scrcpy-web` and `
 
 This section lists what the automatic tests check.
 
-- `IntegratedUpdate`: a pick with no active widget sets the device; a pick with an active widget opens the dialog; **Yes** stops the active widgets and sets the device; **No** changes nothing; the pending device that goes away closes the dialog; the chosen device that goes away stays while a widget is active. With exactly one ready device and none chosen, the bar chooses it; with two, it does not; a second device does not change the choice.
-- The hand-over, with fake links: it sends `DeviceChosen` only to a widget that is not active, that has the device ready, and that has another device; it sends nothing in the next frame; it sends `WidgetsChanged` only on a change.
+- `DeviceBarUpdate`: a pick with no active widget sets the device; a pick with an active widget opens the dialog; **Yes** stops the active widgets and sets the device; **No** changes nothing; the pending device that goes away closes the dialog; the chosen device that goes away stays while a widget is active. With exactly one ready device and none chosen, the bar chooses it; with two, it does not; a second device does not change the choice.
+- The hand-over, with fake links: it sends `DeviceChosen` only to a widget that is not active, that has the device ready, and that has another device; it sends nothing in the next frame; it sends `LinksChanged` only on a change.
 - `LogcatWidgetView`, driven by mouse and key events: the menu of a right-click has **Copy** only; Ctrl+C or Cmd+C copies; the quick filter applies after a pause in typing.
 - The logcat widget starts with no filter list, and writes no `logcat.filters` section.
 - The standalone views draw as before: their pictures in a hidden window do not change.

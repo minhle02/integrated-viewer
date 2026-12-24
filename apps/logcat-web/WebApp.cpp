@@ -4,19 +4,31 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
+#include <span>
+#include <string>
 #include <utility>
+#include <vector>
 
+#include "ForkStart.h"
+#include "HandOver.h"
 #include "LocalWiring.h"
+#include "LogcatWindow.h"
 #include "Provider.h"
 #include "RemoteWiring.h"
 #include "ThemeSettings.h"
+#include "iv/devicebar/ui/DeviceBarView.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/platform/BrowserRemote.h"
+#include "iv/platform/BrowserWindow.h"
 #include "iv/platform/RemoteFilePicker.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::web {
 namespace {
+
+// The key of the fork ticket in the address: logcat.html#fork=<ticket>.
+constexpr const char* FORK_KEY = "fork";
 
 // Removes the caches no tab holds. It runs once, at the start, on the pool,
 // since the main thread may not wait for the browser.
@@ -91,11 +103,17 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
               ? std::unique_ptr<Wiring>(
                     std::make_unique<RemoteWiring>(*m_window))
               : std::make_unique<LocalWiring>(*m_window, *m_pool, *m_caches)),
+      m_ticket(forkTicket()),
       m_host(
           [this](logcat::Host::FilesDone i_done) {
             m_wiring->chooseFiles(std::move(i_done));
           },
-          *m_window),
+          *m_window,
+          // A new tab of this page, in the frame of the click.
+          [](const std::string& i_ticket) {
+            return platform::BrowserWindow::openPage(std::string(FORK_KEY) +
+                                                     "=" + i_ticket);
+          }),
       m_settingsBackend(Provider<ports::KvBackend>::create("default")),
       m_settings(kvstorage::Store::open(*m_settingsBackend)),
       m_effects(m_wiring->engine(), m_host, m_volumes, nullptr,
@@ -103,18 +121,27 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_source(m_wiring->engine()),
       m_runtime(logcat::AppSettings::read(&m_settings), m_effects, sources(),
                 m_window->waker()),
+      m_logcatLink(m_runtime),
+      m_links{&m_logcatLink},
+      m_linked(m_wiring->devices() != nullptr
+                   ? std::span<apps::FeatureLink* const>(m_links)
+                   : std::span<apps::FeatureLink* const>()),
+      m_barEffects(m_linked, m_wiring->devices(), &m_settings),
+      m_bar(barStart(), m_barEffects, barSources(), m_window->waker()),
       m_wake(m_window->waker()) {
-  // The theme picked before. Empty: the theme of the system.
-  m_memory.top.theme = apps::ThemeSettings::read(&m_settings);
-  m_keptTheme = m_memory.top.theme;
-  m_memory.offers.devices = m_wiring->streamer() != nullptr
-                                ? logcat::DEVICE_CONTROLS_FULL
-                                : logcat::DEVICE_CONTROLS_NONE;
+  // Only a page with devices streams, and so only it can fork.
+  m_memory.offers.devices = m_wiring->devices() != nullptr;
+  m_memory.offers.newWindow = m_memory.offers.devices;
   m_wiring->addVolumes(m_volumes);
   // Only a page with a remote engine can ask to choose files at start.
   const bool chooseFiles = platform::BrowserRemote::isOffered() &&
                            platform::RemoteFilePicker::openFilesAtStart();
   m_runtime.dispatch(logcat::AppStarted{m_volumes.specs(), chooseFiles});
+  // A fork goes on from the log of the tab that opened it.
+  if (m_ticket) {
+    apps::ForkStart::check(*m_ticket, *m_wiring->captures(), *m_pool,
+                           m_window->poster(), m_runtime.dispatcher());
+  }
   // The browser's caches last only while the app is open. Those of a run that
   // ended are removed now, as the page could not wait for that as it closed.
   m_pool->post(std::make_unique<ClearCachesTask>(*m_caches));
@@ -133,19 +160,46 @@ WebApp::sources() {
   return sources;
 }
 
+std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
+WebApp::barSources() {
+  std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
+      sources;
+  if (ports::DeviceService* const devices = m_wiring->devices()) {
+    sources.emplace_back(m_barSource.emplace(*devices, m_window->waker()));
+  }
+  return sources;
+}
+
+std::optional<logcat::ForkTicket> WebApp::forkTicket() const {
+  // Taken out of the address on every page, so that a reload does not find it.
+  const auto text = platform::BrowserWindow::takeFragment(FORK_KEY);
+  if (!text || m_wiring->captures() == nullptr) {
+    return std::nullopt;
+  }
+  return apps::ForkStart::read(*text);
+}
+
+devicebar::DeviceBarState WebApp::barStart() const {
+  devicebar::DeviceBarState state = apps::ForkStart::bar(m_ticket);
+  if (const auto theme = apps::ThemeSettings::read(&m_settings)) {
+    state.theme = std::string(ui::Theme::palette(*theme).name);
+  }
+  return state;
+}
+
 void WebApp::tick() {
   const auto draw = [this] {
     m_runtime.step();
-    const ui::ThemeId theme = m_memory.top.theme.value_or(
-        ui::Theme::forSystem(m_window->systemPrefersDark()));
+    m_bar.step();
+    apps::HandOver::run(m_bar.state(), m_linked, m_bar.dispatcher());
+    const ui::ThemeId theme = devicebar::DeviceBarView::themeOf(
+        m_bar.state().theme, m_window->systemPrefersDark());
     ui::Theme::apply(theme);
-    m_after = logcat::AppView::draw(m_runtime.state(), {theme, m_fonts},
-                                    m_memory, m_runtime.dispatcher());
-    // A theme the user picked is kept. System: none is.
-    if (m_memory.top.theme != m_keptTheme) {
-      apps::ThemeSettings::write(m_settings, m_memory.top.theme);
-    }
-    m_keptTheme = m_memory.top.theme;
+    m_after = apps::LogcatWindow::draw(
+        {.bar = m_bar.state(),
+         .logcat = m_runtime.state(),
+         .devices = m_memory.offers.devices},
+        {theme, m_fonts}, m_memory, m_bar.dispatcher(), m_runtime.dispatcher());
   };
   m_window->frame(draw);  // never false: a page is not closed from within
   m_settings.tick(std::chrono::steady_clock::now());

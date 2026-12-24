@@ -6,8 +6,9 @@
 #include <span>
 #include <string>
 
-#include "WidgetLink.h"
-#include "iv/integrated/app/IntegratedMsg.h"
+#include "FeatureLink.h"
+#include "iv/devicebar/app/DeviceBarMsg.h"
+#include "iv/devicebar/app/DeviceBarState.h"
 #include "iv/integrated/app/IntegratedState.h"
 #include "iv/mvu/Dispatch.h"
 
@@ -22,23 +23,23 @@ class AutoStart {
   // i_widgets are the widgets that this watches. If i_atStart, each of them
   // starts as soon as the chosen device is ready, for up to i_patience from
   // i_now.
-  AutoStart(integrated::WidgetSet i_widgets, bool i_atStart,
+  AutoStart(devicebar::LinkSet i_widgets, bool i_atStart,
             Clock::time_point i_now, Clock::duration i_patience);
 
   // Called after the hand-over, before the view draws, in each frame. i_links
   // are in the order of integrated::Widget.
   //
   // A widget waits in two cases: from the start of the app, and after it ended
-  // by itself with an error (WidgetLink::lost). A wait ends when the widget
+  // by itself with an error (FeatureLink::lost). A wait ends when the widget
   // starts, when the user starts it, or when i_patience is over.
   //
   // After a loss the wait is for the device that the widget had. It starts
   // when that device is ready again after it was not. A device that stays
   // ready means the end was not a disconnect, so nothing starts: it would end
   // again at once.
-  void run(const integrated::IntegratedState& i_state,
-           std::span<WidgetLink* const> i_links,
-           const mvu::Dispatch<integrated::IntegratedMsg>& i_integrated,
+  void run(const devicebar::DeviceBarState& i_state,
+           std::span<FeatureLink* const> i_links,
+           const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
            Clock::time_point i_now);
 
  private:
@@ -52,12 +53,12 @@ class AutoStart {
     Clock::time_point deadline;
   };
 
-  void runOne(Wait& o_wait, WidgetLink& o_link,
-              const integrated::IntegratedState& i_state,
-              const mvu::Dispatch<integrated::IntegratedMsg>& i_integrated,
+  void runOne(Wait& o_wait, FeatureLink& o_link,
+              const devicebar::DeviceBarState& i_state,
+              const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
               Clock::time_point i_now) const;
 
-  integrated::WidgetSet m_widgets;
+  devicebar::LinkSet m_widgets;
   Clock::duration m_patience;
   std::array<Wait, integrated::WIDGET_MAX> m_waits;
 };

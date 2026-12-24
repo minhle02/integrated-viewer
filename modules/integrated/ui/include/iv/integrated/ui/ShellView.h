@@ -4,36 +4,31 @@
 #include <functional>
 #include <optional>
 #include <span>
-#include <string>
 
 #include "iv/integrated/app/IntegratedMsg.h"
 #include "iv/integrated/app/IntegratedState.h"
 #include "iv/integrated/ui/Rail.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
-#include "iv/ui/Tokens.h"
 
 namespace iv::integrated {
 
-// The pages. The app gives these. Each fills the current Dear ImGui child
-// area, under the device bar, which the view has opened for it.
+// What the app draws in the shell. Each fills the current Dear ImGui child
+// area, which the view has opened for it.
 struct Pages {
+  // The device bar, across the top, above the page shown.
+  std::function<void()> bar;
   std::function<void()> integrated;
   std::function<void()> logcat;
 };
 
 // The whole window: the rail at the left, with the app's buttons under its
-// pages; at its right the device bar, and under it the page shown; and over
-// them the dialog of a change of device.
+// pages; at its right the device bar, and under it the page shown. The app
+// draws its dialogs after it.
 // Ctrl+1 and Ctrl+2 (⌘1 and ⌘2 on macOS) pick the pages, unless a dialog is
 // open.
 class ShellView {
  public:
-  // The theme to draw with: the one that i_name names, or with no name, or a
-  // name that no theme has, Graphite in the form of the system.
-  static ui::ThemeId themeOf(const std::optional<std::string>& i_name,
-                             bool i_systemPrefersDark);
-
   // The index in i_buttons of the button of the rail that was pressed in this
   // frame, if one was. The view does nothing else with a press.
   static std::optional<size_t> draw(

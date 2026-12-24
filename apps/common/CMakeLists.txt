@@ -1,10 +1,15 @@
-# What the apps with a window share.
+# What the apps with a window share: also how the device bar gives its device
+# to the features through their links, and stops them, how a fork window
+# starts, and the window of the standalone logcat app.
 add_library(iv_apps_common STATIC
   BundledFonts.cpp CaptureDeletion.cpp CaptureListing.cpp CaptureVolume.cpp
-  PruneTask.cpp SettingsFolder.cpp ThemeSettings.cpp WindowTask.cpp)
+  DeviceBarEffects.cpp ForkStart.cpp HandOver.cpp LogcatLink.cpp
+  LogcatWindow.cpp PruneTask.cpp SettingsFolder.cpp ThemeSettings.cpp
+  WindowTask.cpp)
 target_include_directories(iv_apps_common PUBLIC .)
 target_link_libraries(iv_apps_common
-  PUBLIC iv_kvstorage iv_logcat_app iv_ui_kit iv_platform iv_ports
+  PUBLIC iv_device_bar_app iv_device_bar_ui iv_kvstorage iv_logcat_app
+         iv_logcat_ui iv_mvu iv_ui_kit iv_platform iv_ports
   PRIVATE SDL3::SDL3 iv_warnings)
 
 # The fonts are read from beside the program.

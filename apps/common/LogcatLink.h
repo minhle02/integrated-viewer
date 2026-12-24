@@ -3,14 +3,14 @@
 #include <optional>
 #include <string>
 
-#include "WidgetLink.h"
+#include "FeatureLink.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/mvu/Runtime.h"
 
 namespace iv::apps {
 
 // The link to the logcat feature.
-class LogcatLink final : public WidgetLink {
+class LogcatLink final : public FeatureLink {
  public:
   // i_runtime must outlive this object.
   explicit LogcatLink(mvu::Runtime<logcat::AppUpdate>& o_runtime)

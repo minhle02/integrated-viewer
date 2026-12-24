@@ -1,13 +1,10 @@
-# The views of the integrated app: the rail, the device bar, the dialog that
-# asks before a change of device, the shell around the pages, and the layout of
-# the Integrated page. Dear ImGui, drawn from the
-# UI kit. They read the device bar's state and send it messages. The three
-# widgets and the pages come in as functions to call, so nothing here knows a
-# feature.
+# The views of the integrated app: the rail, the shell around the device bar
+# and the pages, and the layout of the Integrated page. Dear ImGui, drawn from
+# the UI kit. They read the shell's state and send it messages. The device
+# bar, the three widgets and the pages come in as functions to call, so nothing
+# here knows a feature or a device.
 iv_add_module(iv_integrated_ui
   SOURCES
-    src/ChangeDeviceDialog.cpp
-    src/DeviceBar.cpp
     src/IntegratedView.cpp
     src/Rail.cpp
     src/ShellView.cpp

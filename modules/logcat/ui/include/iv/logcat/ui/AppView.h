@@ -9,7 +9,6 @@
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/logcat/ui/FilterPanel.h"
 #include "iv/logcat/ui/RowTable.h"
-#include "iv/logcat/ui/StreamControls.h"
 #include "iv/logcat/ui/TopBar.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -24,12 +23,12 @@ enum SideTab : uint8_t {
   SIDE_TAB_MAX,
 };
 
-// What the app around the view lets it show.
+// What the app around the view lets it show. The device bar of the app
+// chooses the device, and has the theme.
 struct AppViewOffers {
-  DeviceControls devices = DEVICE_CONTROLS_NONE;
-  // Without it the window follows the theme of the system.
-  bool themeChoice = true;
-  // New window, which needs DEVICE_CONTROLS_NO_CHOOSER.
+  // Start, Stop or Retry, and pause: the app can reach devices.
+  bool devices = false;
+  // New window, under them: the app can open a window of itself.
   bool newWindow = false;
 };
 
@@ -59,14 +58,10 @@ struct AppViewResult {
   std::optional<double> redrawAfter;
 };
 
-// The whole logcat viewer.
+// The whole logcat viewer, one form for every app.
 class AppView {
  public:
-  // Over the whole window.
-  static AppViewResult draw(const AppState& i_state, const ui::Look& i_look,
-                            AppViewMemory& o_memory,
-                            const mvu::Dispatch<AppMsg>& i_dispatch);
-  // In the current Dear ImGui area, such as a page of a larger window.
+  // In the current Dear ImGui area, under the device bar of the app.
   static AppViewResult fill(const AppState& i_state, const ui::Look& i_look,
                             AppViewMemory& o_memory,
                             const mvu::Dispatch<AppMsg>& i_dispatch);

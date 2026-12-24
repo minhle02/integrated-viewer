@@ -1,18 +1,25 @@
 #pragma once
 
+#include <array>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "BundledFonts.h"
+#include "DeviceBarEffects.h"
+#include "LogcatLink.h"
 #include "WebHost.h"
 #include "Wiring.h"
 #include "iv/base/Error.h"
+#include "iv/devicebar/app/DeviceBarSource.h"
+#include "iv/devicebar/app/DeviceBarUpdate.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
+#include "iv/logcat/app/ForkTicket.h"
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/volumes/Volumes.h"
@@ -22,7 +29,6 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/KvBackend.h"
 #include "iv/ui/Fonts.h"
-#include "iv/ui/Tokens.h"
 #include "iv/ui/Window.h"
 
 namespace iv::web {
@@ -54,6 +60,18 @@ class WebApp {
   // page has one.
   std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources();
 
+  // The device bar's source of the devices, if the page has devices.
+  std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
+  barSources();
+
+  // The device bar at the start: the theme picked before. No theme: the theme
+  // of the system.
+  devicebar::DeviceBarState barStart() const;
+
+  // The ticket of the tab that opened this one, if one did and the page has
+  // devices.
+  std::optional<logcat::ForkTicket> forkTicket() const;
+
   // In the order they depend on each other.
   apps::FontFiles m_fontFiles;  // the window reads from them
   std::unique_ptr<ui::Window> m_window;
@@ -64,6 +82,8 @@ class WebApp {
   std::unique_ptr<platform::ThreadPool> m_pool;
   // After what it uses, and before what holds a reference to it.
   std::unique_ptr<Wiring> m_wiring;
+  // Taken out of the address at once, so that a reload is a plain page.
+  std::optional<logcat::ForkTicket> m_ticket;
   WebHost m_host;
   // The settings of the user, read before the first frame.
   std::unique_ptr<ports::KvBackend> m_settingsBackend;
@@ -73,11 +93,17 @@ class WebApp {
   logcat::EngineSource m_source;
   std::optional<logcat::StreamSource> m_streamSource;
   Runtime m_runtime;
+  // The device bar, and its link to the log, which a page with no devices
+  // does not give it.
+  apps::LogcatLink m_logcatLink;
+  std::array<apps::FeatureLink*, 1U> m_links;
+  std::span<apps::FeatureLink* const> m_linked;
+  apps::DeviceBarEffects m_barEffects;
+  std::optional<devicebar::DeviceBarSource> m_barSource;
+  mvu::Runtime<devicebar::DeviceBarUpdate> m_bar;
   std::function<void()> m_wake;
   logcat::AppViewMemory m_memory;
   logcat::AppViewResult m_after;  // of the last frame drawn
-  // The theme as the settings have it, to see when the user picks another.
-  std::optional<ui::ThemeId> m_keptTheme;
 };
 
 }  // namespace iv::web

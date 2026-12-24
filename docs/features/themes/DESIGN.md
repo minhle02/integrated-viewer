@@ -8,7 +8,7 @@ This section gives the main idea of the design.
 
 The UI kit holds ten palettes, one for each theme id. A palette has the 16 colors, the 10 mark colors, the corner sizes and the form. `Look` carries a theme id in place of a mode. So every component that takes a `Look` draws with the picked theme and needs no other change.
 
-One drop-down component, `ui::ThemeDropdown`, lists the ten rows. The device bar of the integrated app and the top bar of the logcat app use it. `ThemeSettings`, in `apps/common`, reads and writes the saved pick in the section `ui.theme`. With no saved pick, `Theme::forSystem` gives Graphite in the form of the system.
+One drop-down component, `ui::ThemeDropdown`, lists the ten rows. The device bar uses it. The integrated app and the logcat app both show the device bar. `ThemeSettings`, in `apps/common`, reads and writes the saved pick in the section `ui.theme`. With no saved pick, `Theme::forSystem` gives Graphite in the form of the system.
 
 | As is | To be |
 |---|---|
@@ -42,7 +42,7 @@ This subsection lists the main choices and the reason for each one.
 |---|---|---|
 | Where do the palettes live? | In `Tokens.h` of the UI kit, behind `ui::Theme` | The components, the gallery and `ThemeTest` read them there now. Only the number of palettes changes. |
 | Is a pick one value, or a theme and a form? | One value: `ThemeId`, with ten values | The drop-down lists rows, and a pick is one row. A palette keeps its form for the code that needs dark or light. |
-| How does the app layer name a theme? | With the text name of the id, such as `stone-light` | `modules/integrated/app` does not depend on the UI kit. The settings keep the same text. |
+| How does the app layer name a theme? | With the text name of the id, such as `stone-light` | `modules/device-bar/app` does not depend on the UI kit. The settings keep the same text. |
 | How does the state say "follow the system"? | The pick is empty (`std::nullopt`) | One value says which theme and whether to follow. A pick can never be "system" by mistake. |
 | Is there a **System** row? | Yes, the first row, in italic, with a line under it. A click empties the pick, and removes the saved key | The user can go back to the system from the app. An empty pick is the same as a first start. |
 | How is **System** italic? | `DropdownOption::italic` slants the letters of Inter Regular by about 10 degrees, as `Draw::text` adds them | The kit has no italic font. A font file for one word costs about 410 KB and room in the font atlas. |
@@ -50,8 +50,7 @@ This subsection lists the main choices and the reason for each one.
 | How do popups get their corners? | `popupCorner` is `corner` + 2 in each palette | Popups are larger than controls. The mockup shows this size. |
 | Where is the saved pick? | Section `ui.theme`, key `theme`, version 1, in `ThemeSettings` of `apps/common` | All apps with a window link `apps/common`, on desktop and web. `PanelSettings` of the plugins works the same way. |
 | Do the integrated app and the logcat app share the pick? | Yes | They use the same settings folder on desktop, and the same browser storage on the web. One theme for the tool is what the user expects. |
-| Who writes the pick in the integrated app? | `IntegratedUpdate` sends `KeepTheme`. `IntegratedEffects` writes it | The update stays pure, and a test sees the command. |
-| Who writes the pick in the logcat app? | The main loop of each target, after a frame in which `TopBarMemory::theme` changed | In the logcat app the theme is memory of the view, as now. The app layer of the logcat app does not hold it. |
+| Who writes the pick? | `DeviceBarUpdate` sends `KeepTheme`. `DeviceBarEffects` writes it | The update stays pure, and a test sees the command. The integrated app and the logcat app use the same device bar, so one path writes the pick in both. |
 | How does the list show the groups? | A new field `DropdownOption::groupStart` draws a line above the row | It is a small change to `Dropdown`. The rows stay ordinary options. |
 | What do the scrcpy app and the terminal app use? | `Theme::forSystem`, each frame | They have no drop-down. They keep their behavior of today. |
 | What does `Theme::apply` do? | It gives Dear ImGui the colors and the roundings of the palette | What Dear ImGui draws on its own, such as tooltips, then matches. |
@@ -75,15 +74,11 @@ flowchart LR
         Set["ThemeSettings"]
     end
     Store["kvstorage::Store"]
-    subgraph Integrated["Integrated app"]
-        Bar["DeviceBar"]
-        Shell["ShellView::themeOf"]
-        Upd["IntegratedUpdate"]
-        Eff["IntegratedEffects"]
-    end
-    subgraph Logcat["Logcat app"]
-        Top["TopBar"]
-        Mem["TopBarMemory::theme"]
+    subgraph DevBar["Device bar (integrated app and logcat app)"]
+        Bar["DeviceBarView"]
+        Shell["DeviceBarView::themeOf"]
+        Upd["DeviceBarUpdate"]
+        Eff["DeviceBarEffects"]
     end
     Main["Main of each target"]
 
@@ -97,10 +92,6 @@ flowchart LR
     Eff -->|write| Set
     Main -->|state.theme| Shell
     Shell -->|ThemeId| Look
-    Top -->|draw| Drop
-    Top -->|pick| Mem
-    Main -->|"changed? write"| Set
-    Mem -->|ThemeId| Look
     Main -->|apply| Theme
     Look --> Comp
     Comp -->|colors, corners| Theme
@@ -113,23 +104,22 @@ flowchart LR
 | `ui::ThemeDropdown` | `modules/ui-kit` | The drop-down of **System** and the ten rows, with the lines between the themes and the chip **system**. Returns the id that the user clicked, or empty for **System**. |
 | `ui::Dropdown` | `modules/ui-kit` | Gets `DropdownOption::groupStart`, which draws a line above a row. |
 | `ThemeSettings` | `apps/common` | Reads the saved pick from `ui.theme`, and writes it. Knows the section, the key and the version. |
-| `IntegratedState::theme` | `modules/integrated/app` | The saved pick as a name, or empty to follow the system. |
-| `IntegratedUpdate` | `modules/integrated/app` | Takes `ThemePicked`, keeps the name, and sends `KeepTheme`. |
-| `IntegratedEffects` | `apps/integrated-common` | Writes the pick for `KeepTheme`, with `ThemeSettings`. |
-| `ShellView::themeOf` | `modules/integrated/ui` | Makes the theme id from the name in the state and the form of the system. |
-| `DeviceBar` | `modules/integrated/ui` | Draws `ThemeDropdown` at the right end, and sends `ThemePicked`. |
-| `TopBar` | `modules/logcat/ui` | Draws `ThemeDropdown` in the theme column, and keeps the pick in `TopBarMemory::theme`. |
-| Main of each target | `apps/*` | Reads the saved pick at start. Makes the theme id of each frame, puts it in `Look`, and applies it. The logcat main loop also writes a pick. |
+| `DeviceBarState::theme` | `modules/device-bar/app` | The saved pick as a name, or empty to follow the system. |
+| `DeviceBarUpdate` | `modules/device-bar/app` | Takes `ThemePicked`, keeps the name, and sends `KeepTheme`. |
+| `DeviceBarEffects` | `apps/common` | Writes the pick for `KeepTheme`, with `ThemeSettings`. |
+| `DeviceBarView::themeOf` | `modules/device-bar/ui` | Makes the theme id from the name in the state and the form of the system. |
+| `DeviceBarView` | `modules/device-bar/ui` | Draws `ThemeDropdown` at the right end, and sends `ThemePicked`. |
+| Main of each target | `apps/*` | Reads the saved pick at start, and puts it in the first `DeviceBarState`. Makes the theme id of each frame, puts it in `Look`, and applies it. |
 
-### 2.2 The integrated app starts
+### 2.2 An app starts
 
 ```mermaid
 sequenceDiagram
     participant M as Main
     participant S as ThemeSettings
     participant K as Store
-    participant R as mvu::Runtime
-    participant V as ShellView
+    participant R as Device bar runtime
+    participant V as DeviceBarView
     participant T as ui::Theme
 
     M->>S: read(store)
@@ -137,7 +127,7 @@ sequenceDiagram
     K-->>S: "stone-light", or ""
     S->>T: find(text)
     S-->>M: ThemeId, or empty
-    M->>R: start with IntegratedState{theme = name, or empty}
+    M->>R: start with DeviceBarState{theme = name, or empty}
     loop each frame
         M->>V: themeOf(state.theme, systemPrefersDark)
         V->>T: find(name), else forSystem(dark)
@@ -147,15 +137,15 @@ sequenceDiagram
     end
 ```
 
-### 2.3 The user picks a theme in the integrated app
+### 2.3 The user picks a theme
 
 ```mermaid
 sequenceDiagram
     actor U as User
-    participant B as DeviceBar
+    participant B as DeviceBarView
     participant D as ui::ThemeDropdown
-    participant Up as IntegratedUpdate
-    participant E as IntegratedEffects
+    participant Up as DeviceBarUpdate
+    participant E as DeviceBarEffects
     participant S as ThemeSettings
     participant M as Main
 
@@ -178,7 +168,7 @@ A click on **System** goes the same way with no name: `ThemePicked{}` empties `s
 sequenceDiagram
     participant OS as System
     participant M as Main
-    participant V as ShellView
+    participant V as DeviceBarView
 
     OS->>M: theme changed (SDL event)
     M->>V: themeOf(empty, systemPrefersDark = false)
@@ -187,26 +177,6 @@ sequenceDiagram
 ```
 
 With a saved pick, `themeOf` returns the pick, and the event changes nothing.
-
-### 2.5 The user picks a theme in the logcat app
-
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant Top as TopBar
-    participant Mem as TopBarMemory
-    participant M as Main of the logcat app
-    participant S as ThemeSettings
-
-    M->>S: read(store), at start
-    S-->>M: ThemeId, or empty
-    M->>Mem: theme = it
-    U->>Top: click "Slate Light"
-    Top->>Mem: theme = THEME_ID_SLATE_LIGHT
-    M->>M: after the frame: theme changed
-    M->>S: write(store, THEME_ID_SLATE_LIGHT)
-    M->>M: apply, and draw the next frame with it
-```
 
 ## 3. Low-level design
 
@@ -272,7 +242,7 @@ classDiagram
         +read(const Store*) optional~ThemeId~$
         +write(Store&, ThemeId)$
     }
-    class IntegratedState {
+    class DeviceBarState {
         +optional~string~ theme
     }
     class ThemePicked {
@@ -281,11 +251,8 @@ classDiagram
     class KeepTheme {
         +string name
     }
-    class ShellView {
+    class DeviceBarView {
         +themeOf(optional~string~, bool) ThemeId$
-    }
-    class TopBarMemory {
-        +optional~ThemeId~ theme
     }
 
     Theme --> Palette : holds 10
@@ -294,13 +261,12 @@ classDiagram
     ThemeDropdown --> Theme : rows from
     ThemeDropdown --> DropdownOption : builds
     ThemeSettings --> Theme : find, name
-    ShellView --> Theme : find, forSystem
-    IntegratedState ..> ThemePicked : set by
-    IntegratedState ..> KeepTheme : sends
-    TopBarMemory --> ThemeId
+    DeviceBarView --> Theme : find, forSystem
+    DeviceBarState ..> ThemePicked : set by
+    DeviceBarState ..> KeepTheme : sends
 ```
 
-The integrated app layer holds the name, not `ThemeId`, because it does not depend on the UI kit. `ThemeMode` stays, as the form of a palette.
+The device bar app layer holds the name, not `ThemeId`, because it does not depend on the UI kit. `ThemeMode` stays, as the form of a palette.
 
 ## 4. Pseudocode
 
@@ -358,7 +324,7 @@ struct ThemeDropdownSpec {
   bool followsSystem = false;  // System is chosen, the shown row gets the chip "system"
 };
 struct ThemePick { std::optional<ThemeId> theme; };  // empty: System
-// ThemeDropdown::WIDTH = 170: the device bar and the logcat theme column use it.
+// ThemeDropdown::WIDTH = 170: the device bar uses it.
 
 std::optional<ThemePick> ThemeDropdown::draw(const ThemeDropdownSpec& i_spec,
                                              const Look& i_look) {
@@ -394,19 +360,19 @@ class ThemeSettings {
 };
 ```
 
-### 4.5 The integrated app
+### 4.5 The device bar
 
 ```cpp
-// IntegratedState: std::optional<std::string> theme;  empty: follow the system
-// IntegratedMsg:   struct ThemePicked { std::optional<std::string> name; };  empty: System
-// IntegratedCmd:   struct KeepTheme { std::optional<std::string> name; };    empty: remove
+// DeviceBarState: std::optional<std::string> theme;  empty: follow the system
+// DeviceBarMsg:   struct ThemePicked { std::optional<std::string> name; };  empty: System
+// DeviceBarCmd:   struct KeepTheme { std::optional<std::string> name; };    empty: remove
 
 [&](const ThemePicked& i_picked) {
   state.theme = i_picked.name;
   out.push_back(KeepTheme{i_picked.name});
 }
 
-// IntegratedEffects::run
+// DeviceBarEffects::run
 [this](const KeepTheme& i_keep) {
   if (m_settings == nullptr) return;
   if (!i_keep.name) {
@@ -416,16 +382,16 @@ class ThemeSettings {
   }
 }
 
-// ShellView
-ui::ThemeId ShellView::themeOf(const std::optional<std::string>& i_name,
-                               bool i_systemPrefersDark) {
+// DeviceBarView
+ui::ThemeId DeviceBarView::themeOf(const std::optional<std::string>& i_name,
+                                   bool i_systemPrefersDark) {
   if (i_name) {
     if (const auto id = ui::Theme::find(*i_name)) return *id;
   }
   return ui::Theme::forSystem(i_systemPrefersDark);
 }
 
-// DeviceBar, at the right end. look.theme is the theme in use.
+// DeviceBarView, at the right end. look.theme is the theme in use.
 if (const auto picked = ui::ThemeDropdown::draw(
         {.shown = i_look.theme, .followsSystem = !i_state.theme}, i_look)) {
   // System sends no name.
@@ -433,19 +399,17 @@ if (const auto picked = ui::ThemeDropdown::draw(
 }
 ```
 
-### 4.6 The main loop of the logcat app
+### 4.6 The main loop of each app
 
 ```cpp
-memory.top.theme = options.screenshot ? options.theme : ThemeSettings::read(store);
-std::optional<ui::ThemeId> kept = memory.top.theme;
+DeviceBarState barStart;
+const auto saved = options.screenshot ? options.theme : ThemeSettings::read(store);
+if (saved) barStart.theme = std::string(ui::Theme::palette(*saved).name);
+mvu::Runtime bar(barStart, ...);
 while (window.open()) {
-  look.theme = memory.top.theme.value_or(ui::Theme::forSystem(window.systemPrefersDark()));
+  look.theme = DeviceBarView::themeOf(bar.state().theme, window.systemPrefersDark());
   ui::Theme::apply(look.theme);
-  draw(look, memory);
-  if (memory.top.theme != kept && store != nullptr) {
-    ThemeSettings::write(*store, memory.top.theme);  // empty after System: removed
-  }
-  kept = memory.top.theme;
+  draw(look, ...);
 }
 ```
 
@@ -457,7 +421,7 @@ This section lists what the tests check.
 |---|---|
 | `ThemeTest` | Each of the ten palettes passes the checks of today: text and secondary text on the six backgrounds, the accent text, the hit text, and each mark on the table and on the selection, all with a contrast of at least 4.5. Each name is different, and `find(palette(id).name)` gives `id`. `forSystem` gives Graphite in the right form. `apply` gives Dear ImGui the roundings of the palette. |
 | `ThemeSettingsTest` (in `tests/apps`) | A written pick reads back. Writing no pick removes it. A name that no palette has reads as empty. No store, or no key, reads as empty. |
-| `IntegratedUpdateTest` | `ThemePicked` keeps the name and sends `KeepTheme` with it. `ThemePicked` with no name empties the theme and sends `KeepTheme` with no name. |
-| `HandOverTest` (in `tests/integrated/common`) | `IntegratedEffects` writes the pick of `KeepTheme` into the store, removes it for no name, and does nothing with no store. |
-| `IntegratedViewTest` | The device bar shows the theme drop-down at its right end, also when adb is not reachable, and sends the pick, or no name for **System**. `ShellView::themeOf` gives the picked theme, or the system's for no name or a name that no palette has. |
+| `DeviceBarUpdateTest` | `ThemePicked` keeps the name and sends `KeepTheme` with it. `ThemePicked` with no name empties the theme and sends `KeepTheme` with no name. |
+| `HandOverTest` (in `tests/apps`) | `DeviceBarEffects` writes the pick of `KeepTheme` into the store, removes it for no name, and does nothing with no store. |
+| `DeviceBarViewTest` | The device bar shows the theme drop-down at its right end, also when adb is not reachable, and sends the pick, or no name for **System**. `DeviceBarView::themeOf` gives the picked theme, or the system's for no name or a name that no palette has. |
 | `ComponentsTest` | A row with `groupStart` has a line above it. `ThemeDropdown` returns the id of the clicked row, and an empty pick for **System**. |

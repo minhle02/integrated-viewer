@@ -10,6 +10,7 @@ iv_add_module(iv_ui_kit
     src/Dropdown.cpp
     src/EmptyState.cpp
     src/Fonts.cpp
+    src/FullWindow.cpp
     src/ListRow.cpp
     src/Progress.cpp
     src/RailItem.cpp

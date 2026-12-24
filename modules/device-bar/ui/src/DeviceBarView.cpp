@@ -1,4 +1,4 @@
-#include "iv/integrated/ui/DeviceBar.h"
+#include "iv/devicebar/ui/DeviceBarView.h"
 
 #include <imgui.h>
 
@@ -17,7 +17,7 @@
 #include "iv/ui/ThemeDropdown.h"
 #include "iv/ui/Toolbar.h"
 
-namespace iv::integrated {
+namespace iv::devicebar {
 namespace {
 
 constexpr float DEVICE_WIDTH = 240.0F;
@@ -39,9 +39,8 @@ std::string_view noteOf(const ports::DeviceStatus i_status) {
 
 // The theme drop-down, at the right end of the bar. With no theme picked, the
 // shown theme follows the system.
-void themeControl(const IntegratedState& i_state, const ui::Look& i_look,
-                  const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
-  ImGui::SameLine(0.0F, ui::SPACING_12);
+void themeControl(const DeviceBarState& i_state, const ui::Look& i_look,
+                  const mvu::Dispatch<DeviceBarMsg>& i_dispatch) {
   const ImVec2 next = ImGui::GetCursorScreenPos();
   const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x;
   const float x =
@@ -59,12 +58,11 @@ void themeControl(const IntegratedState& i_state, const ui::Look& i_look,
   }
 }
 
-}  // namespace
-
-void DeviceBar::draw(const IntegratedState& i_state, const ui::Look& i_look,
-                     const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
+// The word Device, the drop-down, and when adb cannot be reached, Retry and
+// the reason.
+void deviceControls(const DeviceBarState& i_state, const ui::Look& i_look,
+                    const mvu::Dispatch<DeviceBarMsg>& i_dispatch) {
   const bool unreachable = i_state.devicesError.has_value();
-  ui::Toolbar::begin("device-bar", i_look);
   ui::Text::draw({.text = "Device", .kind = ui::TEXT_KIND_DIM}, i_look);
   ImGui::SameLine(0.0F, ui::SPACING_8);
 
@@ -119,8 +117,29 @@ void DeviceBar::draw(const IntegratedState& i_state, const ui::Look& i_look,
         {.text = i_state.devicesError->message, .kind = ui::TEXT_KIND_DIM},
         i_look);
   }
-  themeControl(i_state, i_look, i_dispatch);
+}
+
+}  // namespace
+
+ui::ThemeId DeviceBarView::themeOf(const std::optional<std::string>& i_name,
+                                   const bool i_systemPrefersDark) {
+  if (i_name) {
+    if (const auto theme = ui::Theme::find(*i_name)) {
+      return *theme;
+    }
+  }
+  return ui::Theme::forSystem(i_systemPrefersDark);
+}
+
+void DeviceBarView::draw(const DeviceBarInput& i_input, const ui::Look& i_look,
+                         const mvu::Dispatch<DeviceBarMsg>& i_dispatch) {
+  ui::Toolbar::begin("device-bar", i_look);
+  if (i_input.devices) {
+    deviceControls(i_input.state, i_look, i_dispatch);
+    ImGui::SameLine(0.0F, ui::SPACING_12);
+  }
+  themeControl(i_input.state, i_look, i_dispatch);
   ui::Toolbar::end();
 }
 
-}  // namespace iv::integrated
+}  // namespace iv::devicebar

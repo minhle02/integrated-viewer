@@ -20,7 +20,6 @@
 #include "iv/ui/Icons.h"
 #include "iv/ui/Suggestions.h"
 #include "iv/ui/TextField.h"
-#include "iv/ui/ThemeDropdown.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/Toolbar.h"
 
@@ -31,8 +30,6 @@ namespace {
 constexpr float FILE_BUTTON_WIDTH = 96.0F;
 constexpr float NARROWEST_MESSAGE = 100.0F;
 constexpr float CASE_WIDTH = 30.0F;
-// The group of the theme: the theme drop-down, in the first row.
-constexpr float THEME_GROUP_WIDTH = ui::ThemeDropdown::WIDTH;
 
 bool regexButton(const bool i_on, const ui::Look& i_look) {
   return ui::ToggleButton::draw({.id = "regex",
@@ -129,17 +126,6 @@ void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
   }
 }
 
-// The theme: the drop-down of the themes, in the first row. i_look has the
-// theme in use.
-void themeGroup(const ui::Look& i_look, TopBarMemory& o_memory) {
-  ImGui::BeginGroup();
-  if (const auto picked = ui::ThemeDropdown::draw(
-          {.shown = i_look.theme, .followsSystem = !o_memory.theme}, i_look)) {
-    o_memory.theme = picked->theme;
-  }
-  ImGui::EndGroup();
-}
-
 // The quick filter and the levels in the first row, and the search under them.
 // Both rows are i_room wide.
 std::optional<double> filterGroup(const float i_room,
@@ -182,12 +168,11 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
   saveButton(i_input, i_look, i_output);
   ImGui::EndGroup();
 
-  if (i_input.devices != DEVICE_CONTROLS_NONE) {
+  if (i_input.devices) {
     ui::Toolbar::divider(i_look, ROWS);
     ImGui::BeginGroup();
     if (StreamControls::draw({.stream = i_input.stream,
                               .following = i_input.following,
-                              .controls = i_input.devices,
                               .newWindow = i_input.newWindow,
                               .canFork = i_input.canFork},
                              i_look, i_output.stream)) {
@@ -197,19 +182,10 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
   }
 
   ui::Toolbar::divider(i_look, ROWS);
-  // The filters take what the others leave: the divider, the theme and the
-  // space at the right end.
-  const float theme = i_input.themeChoice
-                          ? THEME_GROUP_WIDTH + ui::SPACING_12 * 2.0F + 1.0F
-                          : 0.0F;
-  const float room = ImGui::GetContentRegionAvail().x - theme - ui::SPACING_8;
+  // The filters take what the others leave, but the space at the right end.
+  const float room = ImGui::GetContentRegionAvail().x - ui::SPACING_8;
   const std::optional<double> pause =
       filterGroup(room, i_input, i_look, o_memory, i_output);
-
-  if (i_input.themeChoice) {
-    ui::Toolbar::divider(i_look, ROWS);
-    themeGroup(i_look, o_memory);
-  }
   ui::Toolbar::end();
 
   return pause;

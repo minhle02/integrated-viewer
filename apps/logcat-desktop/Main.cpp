@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <print>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -20,11 +22,20 @@
 #include "BundledFonts.h"
 #include "DesktopHost.h"
 #include "DesktopVolumes.h"
+#include "DeviceBarEffects.h"
+#include "ForkStart.h"
+#include "HandOver.h"
+#include "LogcatLink.h"
+#include "LogcatWindow.h"
 #include "Options.h"
 #include "Provider.h"
 #include "PruneTask.h"
 #include "ThemeSettings.h"
 #include "iv/base/Log.h"
+#include "iv/base/PathText.h"
+#include "iv/devicebar/app/DeviceBarSource.h"
+#include "iv/devicebar/app/DeviceBarUpdate.h"
+#include "iv/devicebar/ui/DeviceBarView.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/AppUpdate.h"
@@ -32,10 +43,11 @@
 #include "iv/logcat/app/LogcatEffects.h"
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
-#include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/CommandLine.h"
+#include "iv/platform/ExecutablePath.h"
+#include "iv/platform/ProcessStarter.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Theme.h"
@@ -219,7 +231,26 @@ int32_t run(const Options& i_options) {
   auto engine = Provider<logcat::Engine>::create(
       logcat::Ports{*files, *pool, streamer.get(), caches.get()},
       screen.waker());
-  DesktopHost host(screen);
+  // A new window is a new process of this program, with the same adb. A
+  // picture opens none.
+  platform::ProcessStarter starter;
+  DesktopHost::OpenWindow openWindow;
+  if (streams) {
+    openWindow = [&starter, &i_options](const std::string& i_ticket) {
+      const auto program = platform::ExecutablePath::file();
+      if (!program) {
+        IV_LOG_ERROR("cannot open a window: the program is not known");
+        return false;
+      }
+      std::vector<std::string> words;
+      if (i_options.adb) {
+        words = {"--adb", base::PathText::utf8(*i_options.adb)};
+      }
+      words.insert(words.end(), {"--fork", i_ticket});
+      return starter.start(*program, words).has_value();
+    };
+  }
+  DesktopHost host(screen, std::move(openWindow));
   logcat::Volumes volumes;
   DesktopVolumes::addTo(volumes, *pool, screen.poster(), captures.get(),
                         Provider<ports::TempFileStore>::folder());
@@ -235,8 +266,9 @@ int32_t run(const Options& i_options) {
       IV_LOG_WARNING("the settings are not kept: {}", backend.error().message);
     }
   }
+  kvstorage::Store* const settingsStore = settings ? &*settings : nullptr;
   logcat::LogcatEffects effects(*engine, host, volumes, &host, streamer.get(),
-                                settings ? &*settings : nullptr);
+                                settingsStore);
   logcat::EngineSource source(*engine);
   std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources{
       source};
@@ -244,20 +276,47 @@ int32_t run(const Options& i_options) {
   if (streamer) {
     sources.emplace_back(streamSource.emplace(*streamer));
   }
-  Runtime runtime(logcat::AppSettings::read(settings ? &*settings : nullptr),
-                  effects, std::move(sources), screen.waker());
+  Runtime runtime(logcat::AppSettings::read(settingsStore), effects,
+                  std::move(sources), screen.waker());
 
   runtime.dispatch(logcat::AppStarted{volumes.specs()});
+  // A fork goes on from the log of the window that opened it. A picture is
+  // never a fork.
+  const auto ticket = i_options.fork && captures
+                          ? apps::ForkStart::read(*i_options.fork)
+                          : std::nullopt;
+  if (ticket) {
+    apps::ForkStart::check(*ticket, *captures, *pool, screen.poster(),
+                           runtime.dispatcher());
+  }
+
+  // The device bar, and its link to the log. Without devices, as in a picture
+  // of no stream, it has no link and no source.
+  apps::LogcatLink logcatLink(runtime);
+  const std::array<apps::FeatureLink*, 1U> links{&logcatLink};
+  const std::span<apps::FeatureLink* const> linked =
+      devices ? std::span<apps::FeatureLink* const>(links)
+              : std::span<apps::FeatureLink* const>();
+  apps::DeviceBarEffects barEffects(linked, devices.get(), settingsStore);
+  std::optional<devicebar::DeviceBarSource> barSource;
+  std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
+      barSources;
+  if (devices) {
+    barSources.emplace_back(barSource.emplace(*devices, screen.waker()));
+  }
+  devicebar::DeviceBarState barStart = apps::ForkStart::bar(ticket);
+  // The theme picked before, or the one of the picture. Empty: the system's.
+  if (const auto theme = i_options.screenshot
+                             ? i_options.theme
+                             : apps::ThemeSettings::read(settingsStore)) {
+    barStart.theme = std::string(ui::Theme::palette(*theme).name);
+  }
+  mvu::Runtime<devicebar::DeviceBarUpdate> bar(
+      std::move(barStart), barEffects, std::move(barSources), screen.waker());
 
   logcat::AppViewMemory memory;
-  // The theme picked before, or the one of the picture. Empty: the system's.
-  memory.top.theme =
-      i_options.screenshot
-          ? i_options.theme
-          : apps::ThemeSettings::read(settings ? &*settings : nullptr);
-  std::optional<ui::ThemeId> keptTheme = memory.top.theme;
   // The buttons are drawn in every picture, as the window has them.
-  memory.offers.devices = logcat::DEVICE_CONTROLS_FULL;
+  memory.offers = {.devices = true, .newWindow = true};
   if (i_options.screenshot && i_options.colorTag) {
     memory.filters.selected = 1U;  // so that its buttons show
   }
@@ -275,16 +334,14 @@ int32_t run(const Options& i_options) {
   logcat::AppViewResult after;
   const auto draw = [&] {
     runtime.step();
-    const ui::ThemeId theme = memory.top.theme.value_or(
-        ui::Theme::forSystem(screen.systemPrefersDark()));
+    bar.step();
+    apps::HandOver::run(bar.state(), linked, bar.dispatcher());
+    const ui::ThemeId theme = devicebar::DeviceBarView::themeOf(
+        bar.state().theme, screen.systemPrefersDark());
     ui::Theme::apply(theme);
-    after = logcat::AppView::draw(runtime.state(), {theme, *fonts}, memory,
-                                  runtime.dispatcher());
-    // A theme the user picked is kept. System: none is.
-    if (memory.top.theme != keptTheme && settings) {
-      apps::ThemeSettings::write(*settings, memory.top.theme);
-    }
-    keptTheme = memory.top.theme;
+    after = apps::LogcatWindow::draw(
+        {.bar = bar.state(), .logcat = runtime.state(), .devices = true},
+        {theme, *fonts}, memory, bar.dispatcher(), runtime.dispatcher());
   };
 
   int32_t code = EXIT_SUCCESS;
@@ -428,7 +485,7 @@ int main(const int argc, const char* const argv[]) {
       return iv::desktop::run(*options);
     }
     std::fputs(
-        "usage: iv_logcat_desktop [--adb PATH] [FILE...]\n"
+        "usage: iv_logcat_desktop [--adb PATH] [--fork TICKET] [FILE...]\n"
         "       iv_logcat_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "       [select] [bookmark] [filter] [order] [stream] [pause]\n"
         "       [--quick TEXT] [--search TEXT] [--color-tag TEXT]\n"

@@ -3,14 +3,14 @@
 #include <optional>
 #include <string>
 
-#include "WidgetLink.h"
+#include "FeatureLink.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/terminal/app/TerminalUpdate.h"
 
 namespace iv::apps {
 
 // The link to the terminal feature.
-class TerminalLink final : public WidgetLink {
+class TerminalLink final : public FeatureLink {
  public:
   // i_runtime must outlive this object.
   explicit TerminalLink(mvu::Runtime<terminal::TerminalUpdate>& o_runtime)

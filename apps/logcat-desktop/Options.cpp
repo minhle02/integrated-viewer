@@ -37,6 +37,11 @@ std::optional<Options> OptionsParser::parse(
         return std::nullopt;
       }
       options.adb = base::PathText::fromUtf8(*adb);
+    } else if (word == "--fork") {
+      options.fork = next();
+      if (!options.fork) {
+        return std::nullopt;
+      }
     } else if (setsUp && word == "stream") {
       options.stream = true;
     } else if (setsUp && word == "pause") {

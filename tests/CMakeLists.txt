@@ -37,12 +37,15 @@ iv_add_test(iv_device_tests
 if(IV_BUILD_UI)
   iv_add_test(iv_apps_common_tests
     SOURCES apps/CaptureDeletionTest.cpp apps/CaptureListingTest.cpp
-            apps/CaptureVolumeTest.cpp apps/ThemeSettingsTest.cpp
+            apps/CaptureVolumeTest.cpp apps/ForkStartTest.cpp
+            apps/HandOverTest.cpp apps/ThemeSettingsTest.cpp
             apps/WindowTaskTest.cpp
     DEPS iv_apps_common)
-  # The fake backend of the store's tests.
+  # The fake backend of the store's tests, and the fakes of the engine's tests:
+  # a store of strings, and a pool.
   target_include_directories(iv_apps_common_tests PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
+    "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage"
+    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 endif()
 
 iv_add_test(iv_kvstorage_tests
@@ -462,20 +465,29 @@ if(IV_BUILD_UI)
   target_compile_definitions(iv_scrcpy_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
-  iv_add_test(iv_integrated_app_tests
+  iv_add_test(iv_device_bar_app_tests
     SOURCES
-      integrated/app/DeviceBarSourceTest.cpp
-      integrated/app/IntegratedUpdateTest.cpp
+      device-bar/app/DeviceBarSourceTest.cpp
+      device-bar/app/DeviceBarUpdateTest.cpp
+    DEPS iv_device_bar_app)
+
+  iv_add_test(iv_device_bar_ui_tests
+    SOURCES device-bar/ui/DeviceBarViewTest.cpp
+    DEPS iv_device_bar_ui iv_device_bar_app iv_platform iv_ui_kit iv_imgui)
+  target_compile_definitions(iv_device_bar_ui_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+
+  iv_add_test(iv_integrated_app_tests
+    SOURCES integrated/app/IntegratedUpdateTest.cpp
     DEPS iv_integrated_app)
 
-  # The links from the device bar to the features, and the hand-over.
+  # The links from the device bar to the features, and their start by
+  # themselves.
   iv_add_test(iv_apps_integrated_tests
     SOURCES
       integrated/common/AutoStartTest.cpp
-      integrated/common/ForkStartTest.cpp
-      integrated/common/HandOverTest.cpp
+      integrated/common/FeatureLinksTest.cpp
       integrated/common/RailButtonsTest.cpp
-      integrated/common/WidgetLinksTest.cpp
     DEPS iv_apps_integrated)
   # The fakes of the engine's tests: a store of strings, and a pool.
   target_include_directories(iv_apps_integrated_tests PRIVATE
@@ -501,8 +513,8 @@ if(IV_BUILD_UI)
   # The views over the real engine, without a window.
   iv_add_test(iv_desktop_ui_tests
     SOURCES integration/DesktopUiTest.cpp
-    DEPS iv_logcat_ui iv_logcat_capture iv_bridge_local iv_ui_kit iv_platform
-         iv_imgui)
+    DEPS iv_apps_common iv_logcat_ui iv_logcat_capture iv_bridge_local
+         iv_ui_kit iv_platform iv_imgui)
   target_compile_definitions(iv_desktop_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
   # The fake devices that the capture service's tests use.
@@ -516,6 +528,14 @@ if(IV_BUILD_UI AND NOT EMSCRIPTEN)
   iv_add_test(iv_ui_window_tests
     SOURCES ui-window/YuvTextureTest.cpp
     DEPS iv_ui_window iv_imgui)
+
+  # The command line of the desktop logcat app.
+  iv_add_test(iv_logcat_desktop_tests
+    SOURCES logcat-desktop/OptionsTest.cpp
+            ${PROJECT_SOURCE_DIR}/apps/logcat-desktop/Options.cpp
+    DEPS iv_base iv_ui_kit)
+  target_include_directories(iv_logcat_desktop_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/apps/logcat-desktop)
 endif()
 
 iv_add_test(iv_table_model_tests

@@ -6,6 +6,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>  // where the open menu is
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cfloat>
 #include <chrono>
@@ -14,6 +15,7 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
@@ -23,8 +25,13 @@
 #include <variant>
 #include <vector>
 
+#include "DeviceBarEffects.h"
 #include "FakeDevices.h"
+#include "HandOver.h"
+#include "LogcatLink.h"
+#include "LogcatWindow.h"
 #include "iv/bridge/LocalBridge.h"
+#include "iv/devicebar/app/DeviceBarUpdate.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/AppUpdate.h"
@@ -45,6 +52,7 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/ui/Fonts.h"
+#include "iv/ui/FullWindow.h"
 #include "iv/ui/TableSelect.h"
 #include "iv/ui/Theme.h"
 
@@ -56,19 +64,18 @@ struct Point {
   float y = 0.0F;
 };
 
-// The top bar, in two rows and four groups: Open files; the chooser of the
-// device with Start or Stop or Retry and pausing under it; the quick filter
-// with the levels, and the search under it; and the theme.
+// The top bar, in two rows and three groups: Open files; Start or Stop or
+// Retry and pausing, with New window under them; and the quick filter with the
+// levels, and the search under it. The device bar of the app has the device
+// and the theme.
 constexpr Point OPEN_FILES{56.0F, 20.0F};
-// With devices offered: the chooser, its second item in the list, and the
-// second row.
-constexpr Point DEVICE{209.0F, 20.0F};
-constexpr Point SECOND_DEVICE{209.0F, 74.0F};
-constexpr Point STREAM_ACTION{165.0F, 48.0F};
-constexpr Point PAUSE{224.0F, 48.0F};
+// With devices offered.
+constexpr Point STREAM_ACTION{165.0F, 20.0F};
+constexpr Point PAUSE{224.0F, 20.0F};
+constexpr Point NEW_WINDOW{165.0F, 48.0F};
 // Of the group of the filters, without devices offered, which is how most of
 // the tests start: it begins at the left, and its right end stays where it is.
-constexpr Point LEVEL_W{1131.0F, 20.0F};
+constexpr Point LEVEL_W{1326.0F, 20.0F};
 constexpr Point TAG_FIELD{429.0F, 20.0F};
 constexpr Point MESSAGE_FIELD{782.0F, 20.0F};
 // The second row of the drop-down under the tag field: it opens 2 units under
@@ -77,7 +84,7 @@ constexpr float TAG_LEFT = 369.0F;
 constexpr Point TAG_SECOND_ROW{TAG_LEFT + 40.0F, 69.0F};
 constexpr Point SEARCH_FIELD{760.0F, 48.0F};
 // The "Re" button, after the field and the case button.
-constexpr Point REGEX_BUTTON{1220.0F, 48.0F};
+constexpr Point REGEX_BUTTON{1415.0F, 48.0F};
 // The filter panel, under the top bar and the tab bar of the side panel.
 constexpr Point ADD_FILTER{111.0F, 120.0F};
 constexpr Point APPLY_LIST{159.0F, 120.0F};
@@ -232,16 +239,17 @@ class Fonts {
 enum Shown : uint8_t {
   SHOWN_WINDOW = 0,  // AppView
   SHOWN_WIDGET,      // LogcatWidgetView, as the integrated view has it
+  // LogcatWindow, as the standalone app has it: the device bar above AppView,
+  // with the hand-over from the bar to the log.
+  SHOWN_STANDALONE,
   SHOWN_MAX,
 };
 
-// Whether an app under test offers devices, as the desktop app does, or
-// offers them as the Logcat page of the integrated app does: with no device
-// drop-down and with New window.
+// Whether an app under test offers devices, with New window, as both apps do.
+// Its device bar, which is not drawn here, chooses the device.
 enum Devices : uint8_t {
   DEVICES_NONE = 0,
   DEVICES_OFFERED,
-  DEVICES_CHOSEN_ELSEWHERE,
   DEVICES_MAX,
 };
 
@@ -251,11 +259,7 @@ class Viewer {
                   const Shown i_shown = SHOWN_WINDOW)
       : m_shown(i_shown) {
     if (i_devices == DEVICES_OFFERED) {
-      m_memory.offers.devices = DEVICE_CONTROLS_FULL;
-    } else if (i_devices == DEVICES_CHOSEN_ELSEWHERE) {
-      m_memory.offers = {.devices = DEVICE_CONTROLS_NO_CHOOSER,
-                         .themeChoice = false,
-                         .newWindow = true};
+      m_memory.offers = {.devices = true, .newWindow = true};
     }
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -309,9 +313,19 @@ class Viewer {
         m_fullViews += m_after.fullViewPressed ? 1U : 0U;
         m_filterViews += m_after.filtersPressed ? 1U : 0U;
         ImGui::End();
+      } else if (m_shown == SHOWN_STANDALONE) {
+        m_bar.step();
+        apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
+        apps::LogcatWindow::draw({.bar = m_bar.state(),
+                                  .logcat = m_runtime.state(),
+                                  .devices = true},
+                                 m_look, m_memory, m_bar.dispatcher(),
+                                 m_runtime.dispatcher());
       } else {
-        AppView::draw(m_runtime.state(), m_look, m_memory,
+        ui::FullWindow::begin("viewer");
+        AppView::fill(m_runtime.state(), m_look, m_memory,
                       m_runtime.dispatcher());
+        ui::FullWindow::end();
       }
       ImGui::EndFrame();
     }
@@ -503,6 +517,25 @@ class Viewer {
     frames(2U);
   }
 
+  // To the device bar of SHOWN_STANDALONE, which has no source of its own:
+  // the devices go to it as they go to the log.
+  void toBar(const devicebar::DeviceBarMsg& i_msg) {
+    m_bar.dispatch(i_msg);
+    frames(2U);
+  }
+  const devicebar::DeviceBarState& bar() const { return m_bar.state(); }
+
+  // The window of the dialog of a change of device, once it is open.
+  static const ImGuiWindow* dialog() {
+    for (const ImGuiWindow* const window :
+         ImGui::GetCurrentContext()->Windows) {
+      if (std::string(window->Name) == "change-device" && window->WasActive) {
+        return window;
+      }
+    }
+    return nullptr;
+  }
+
  private:
   Fonts m_fontFiles;
   ui::Look m_look;
@@ -523,6 +556,12 @@ class Viewer {
   uint32_t m_wakes = 0U;
   mvu::Runtime<AppUpdate> m_runtime{
       {}, m_effects, {m_source, m_streamSource}, [this] { ++m_wakes; }};
+  // The device bar of SHOWN_STANDALONE, and its link to the log.
+  apps::LogcatLink m_logcatLink{m_runtime};
+  std::array<apps::FeatureLink*, 1U> m_links{&m_logcatLink};
+  apps::DeviceBarEffects m_barEffects{m_links, &m_devices, nullptr};
+  mvu::Runtime<devicebar::DeviceBarUpdate> m_bar{
+      {}, m_barEffects, {}, [this] { ++m_wakes; }};
   AppViewMemory m_memory;
   Shown m_shown;
   LogcatWidgetMemory m_widgetMemory;
@@ -1159,7 +1198,7 @@ std::string streamedLines(const uint32_t i_count) {
   return text;
 }
 
-TEST_CASE("UI: a device is picked, streamed from, paused and stopped") {
+TEST_CASE("UI: a device chosen is streamed from, paused and stopped") {
   Viewer viewer(DEVICES_OFFERED);
   viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY},
                           {"xyz", ports::DEVICE_STATUS_READY}},
@@ -1170,9 +1209,10 @@ TEST_CASE("UI: a device is picked, streamed from, paused and stopped") {
   // Of two, none is picked, and so nothing can start.
   viewer.click(STREAM_ACTION);
   REQUIRE_FALSE(StreamUpdate::isShown(viewer.state().stream));
-  viewer.click(DEVICE);
-  viewer.click(SECOND_DEVICE);
-  REQUIRE(viewer.state().stream.chosen == "xyz");
+  // As the hand-over gives it, from the device bar.
+  viewer.send(ToStream{DeviceChosen{"xyz"}});
+  REQUIRE(viewer.until(
+      [](const AppState& i_state) { return i_state.stream.chosen == "xyz"; }));
 
   const auto device = viewer.devices().addLog();
   viewer.click(STREAM_ACTION);
@@ -1442,26 +1482,109 @@ TEST_CASE("Widget: a chip tells the filters of the list, and opens them") {
   CHECK(StreamUpdate::isActive(viewer.state().stream));
 }
 
-TEST_CASE(
-    "UI: with the device chosen elsewhere, Start is first, New window under "
-    "it") {
-  Viewer viewer(DEVICES_CHOSEN_ELSEWHERE);
+TEST_CASE("UI: Start is first, and New window is under it") {
+  Viewer viewer(DEVICES_OFFERED);
   viewer.devices().tell({{{"abc", ports::DEVICE_STATUS_READY}}, std::nullopt});
   REQUIRE(viewer.until([](const AppState& i_state) {
     return StreamUpdate::canStart(i_state.stream);
   }));
   const auto device = viewer.devices().addLog();
-  // Where the device drop-down is in the desktop app.
-  viewer.click({STREAM_ACTION.x, DEVICE.y});
+  viewer.click(STREAM_ACTION);
   REQUIRE(StreamUpdate::isActive(viewer.state().stream));
   device->send(streamedLines(20U));
   REQUIRE(streams(viewer, 20U));
 
-  // Where Start is in the desktop app.
-  viewer.click(STREAM_ACTION);
+  viewer.click(NEW_WINDOW);
   REQUIRE(viewer.desk().tickets.size() == 1U);
   CHECK(ForkTicket::decode(viewer.desk().tickets.front()).has_value());
   CHECK(StreamUpdate::isActive(viewer.state().stream));
+}
+
+}  // namespace iv::logcat
+
+namespace iv::logcat {
+namespace {
+
+// The standalone window has the device bar above the logcat view.
+constexpr float DEVICE_BAR = 40.0F;
+constexpr Point WINDOW_START{STREAM_ACTION.x, STREAM_ACTION.y + DEVICE_BAR};
+
+// Two ready devices, for the log and for its device bar.
+void twoDevices(Viewer& o_viewer) {
+  const ports::DeviceSnapshot snapshot{{{"abc", ports::DEVICE_STATUS_READY},
+                                        {"xyz", ports::DEVICE_STATUS_READY}},
+                                       std::nullopt};
+  o_viewer.devices().tell(snapshot);
+  o_viewer.toBar(devicebar::DevicesChanged{snapshot});
+  REQUIRE(o_viewer.until([](const AppState& i_state) {
+    return i_state.stream.devices.size() == 2U;
+  }));
+}
+
+// Clicks the button of the open dialog, from its right end: Yes is the last,
+// No is before it.
+void answer(Viewer& o_viewer, const bool i_yes) {
+  const ImGuiWindow* const dialog = Viewer::dialog();
+  REQUIRE(dialog != nullptr);
+  const float yes = dialog->Pos.x + dialog->Size.x - 16.0F - 36.0F;
+  o_viewer.click({i_yes ? yes : yes - 72.0F - 8.0F,
+                  dialog->Pos.y + dialog->Size.y - 16.0F - 12.0F});
+}
+
+}  // namespace
+
+TEST_CASE("Window: the device bar chooses the device, and Start streams") {
+  Viewer viewer(DEVICES_OFFERED, SHOWN_STANDALONE);
+  twoDevices(viewer);
+  viewer.toBar(devicebar::DevicePicked{"xyz"});
+  REQUIRE(viewer.until(
+      [](const AppState& i_state) { return i_state.stream.chosen == "xyz"; }));
+  const auto device = viewer.devices().addLog();
+  viewer.click(WINDOW_START);
+  REQUIRE(StreamUpdate::isActive(viewer.state().stream));
+  CHECK(viewer.state().stream.serial == "xyz");
+  CHECK(viewer.until(
+      [&viewer](const AppState&) { return viewer.bar().active.test(0U); }));
+}
+
+TEST_CASE("Window: a change of device during a stream asks first") {
+  Viewer viewer(DEVICES_OFFERED, SHOWN_STANDALONE);
+  twoDevices(viewer);
+  viewer.toBar(devicebar::DevicePicked{"abc"});
+  REQUIRE(viewer.until(
+      [](const AppState& i_state) { return i_state.stream.chosen == "abc"; }));
+  const auto first = viewer.devices().addLog();
+  viewer.click(WINDOW_START);
+  REQUIRE(StreamUpdate::isActive(viewer.state().stream));
+  first->send(streamedLines(20U));
+  REQUIRE(streams(viewer, 20U));
+  REQUIRE(viewer.until(
+      [&viewer](const AppState&) { return viewer.bar().active.test(0U); }));
+
+  SECTION("No changes nothing") {
+    viewer.toBar(devicebar::DevicePicked{"xyz"});
+    REQUIRE(viewer.bar().pending == std::optional<std::string>("xyz"));
+    answer(viewer, false);
+    CHECK_FALSE(viewer.bar().pending.has_value());
+    CHECK(viewer.bar().chosen == std::optional<std::string>("abc"));
+    CHECK(StreamUpdate::isActive(viewer.state().stream));
+    CHECK(viewer.state().stream.serial == "abc");
+  }
+  SECTION("Yes stops the stream, and Start streams from the new device") {
+    viewer.toBar(devicebar::DevicePicked{"xyz"});
+    answer(viewer, true);
+    REQUIRE(viewer.until([](const AppState& i_state) {
+      return std::holds_alternative<StreamStopped>(i_state.stream.phase) &&
+             i_state.stream.chosen == "xyz";
+    }));
+    // The log stays, and nothing starts by itself.
+    CHECK(viewer.state().log.rows.rowCount == 20U);
+    CHECK_FALSE(StreamUpdate::isActive(viewer.state().stream));
+    const auto second = viewer.devices().addLog();
+    viewer.click(WINDOW_START);
+    REQUIRE(StreamUpdate::isActive(viewer.state().stream));
+    CHECK(viewer.state().stream.serial == "xyz");
+  }
 }
 
 }  // namespace iv::logcat
