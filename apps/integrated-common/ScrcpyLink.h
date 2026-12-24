@@ -23,6 +23,10 @@ class ScrcpyLink final : public FeatureLink {
   void stop() override;
   bool lost() const override;
   void start() override;
+  // A display is picked, and the list of displays is known and has it.
+  bool startable() const override;
+  // Reads the list of displays again.
+  void refresh() override;
 
  private:
   mvu::Runtime<scrcpy::MirrorUpdate>& m_runtime;

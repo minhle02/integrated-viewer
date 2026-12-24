@@ -37,6 +37,9 @@ class AutoStart {
   // when that device is ready again after it was not. A device that stays
   // ready means the end was not a disconnect, so nothing starts: it would end
   // again at once.
+  //
+  // A widget starts only when its link is startable. Until then, its link is
+  // refreshed every 2 seconds.
   void run(const menubar::MenuBarState& i_state,
            std::span<FeatureLink* const> i_links,
            const mvu::Dispatch<menubar::MenuBarMsg>& i_bar,
@@ -51,6 +54,9 @@ class AutoStart {
     bool deviceGone = false;
     std::optional<std::string> serial;  // the device that the widget last had
     Clock::time_point deadline;
+    // While the device is ready and the widget is not startable: when it is
+    // next asked again for what it needs.
+    std::optional<Clock::time_point> nextRefresh = std::nullopt;
   };
 
   void runOne(Wait& o_wait, FeatureLink& o_link,

@@ -1,8 +1,15 @@
 #include "AutoStart.h"
 
+#include <chrono>
 #include <cstddef>
 
 namespace iv::apps {
+namespace {
+
+// How often a widget that waits and is not startable is refreshed.
+constexpr std::chrono::seconds REFRESH_EVERY{2};
+
+}  // namespace
 
 AutoStart::AutoStart(const menubar::LinkSet i_widgets, const bool i_atStart,
                      const Clock::time_point i_now,
@@ -84,7 +91,18 @@ void AutoStart::runOne(Wait& o_wait, FeatureLink& o_link,
   if (!serial || o_link.chosen() != serial || !o_link.hasReady(*serial)) {
     return;  // the hand-over gives it first
   }
+  if (!o_link.startable()) {
+    // Such as a display that comes later than the device.
+    if (!o_wait.nextRefresh) {
+      o_wait.nextRefresh = i_now + REFRESH_EVERY;
+    } else if (i_now >= *o_wait.nextRefresh) {
+      o_link.refresh();
+      o_wait.nextRefresh = i_now + REFRESH_EVERY;
+    }
+    return;
+  }
   o_wait.waiting = false;
+  o_wait.nextRefresh.reset();
   o_link.start();
 }
 

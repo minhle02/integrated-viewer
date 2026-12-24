@@ -67,6 +67,31 @@ TEST_CASE("ScrcpyLink: start, and a mirror that ends with an error is lost") {
   CHECK(link.lost());
 }
 
+TEST_CASE("ScrcpyLink: startable only with a list that has the display") {
+  NoEffects<scrcpy::MirrorCmd, scrcpy::MirrorMsg> effects;
+  mvu::Runtime<scrcpy::MirrorUpdate> runtime(scrcpy::MirrorState{}, effects, {},
+                                             [] {});
+  ScrcpyLink link(runtime);
+  runtime.dispatch(scrcpy::DevicesChanged{DEVICES});
+  link.choose("R1");
+  runtime.step();
+  // Display 0, but the list is not known yet.
+  CHECK_FALSE(link.startable());
+  const uint64_t asked = runtime.state().listTicket;
+  // A refresh reads the list again.
+  link.refresh();
+  runtime.step();
+  CHECK(runtime.state().listTicket == asked + 1U);
+  runtime.dispatch(scrcpy::FromMirror{scrcpy::DisplaysListed{
+      asked + 1U, {{0U, 1080U, 1920U, "Built-in Screen"}}, {}}});
+  runtime.step();
+  CHECK(link.startable());
+  // A display that the list does not have.
+  runtime.dispatch(scrcpy::DisplayChosen{2U});
+  runtime.step();
+  CHECK_FALSE(link.startable());
+}
+
 TEST_CASE("TerminalLink: start, and a shell is lost only with an error") {
   NoEffects<terminal::TerminalCmd, terminal::TerminalMsg> effects;
   mvu::Runtime<terminal::TerminalUpdate> runtime(terminal::TerminalState{},

@@ -291,9 +291,15 @@ void MirrorParts::displayChooser(const MirrorState& i_state,
                                    : std::string_view{},
                        .chipStrong = display.isBuiltIn()});
   }
+  // The display picked; one that the device does not list now, such as one
+  // that comes later; or none.
   std::string button = "Display";
   if (chosen) {
     button = labels[*chosen];
+  } else if (i_state.displayId && !i_state.displays.empty()) {
+    button = std::format("Display {}, not on the device", *i_state.displayId);
+  } else if (!i_state.displayId && !i_state.displays.empty()) {
+    button = "Choose a display";
   }
   const auto picked = ui::Dropdown::draw({.id = "display",
                                           .icon = ui::ICON_MONITOR,
@@ -331,12 +337,15 @@ void MirrorParts::actionButton(const MirrorState& i_state,
                          i_look)) {
       i_dispatch.send(RetryPressed{});
     }
-  } else if (ui::Button::draw({.id = "action",
-                               .icon = ui::ICON_PLAY,
-                               .label = "Start",
-                               .disabled = !MirrorUpdate::canStart(i_state),
-                               .width = ACTION_WIDTH},
-                              i_look)) {
+  } else if (ui::Button::draw(
+                 {.id = "action",
+                  .icon = ui::ICON_PLAY,
+                  .label = "Start",
+                  .disabled = !MirrorUpdate::canStart(i_state),
+                  .tooltip = i_state.chosen ? MirrorUpdate::startBlock(i_state)
+                                            : std::string_view{},
+                  .width = ACTION_WIDTH},
+                 i_look)) {
     i_dispatch.send(StartPressed{});
   }
 }

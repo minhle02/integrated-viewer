@@ -108,6 +108,146 @@ TEST_CASE("MirrorUpdate: a display that is still there stays picked") {
   CHECK(state.displayId == 5U);
 }
 
+namespace {
+
+// The answer to the last list asked for, with these displays. The first has
+// a name, as the built-in screen has.
+MirrorState listed(MirrorState i_state, const std::vector<uint32_t>& i_ids) {
+  std::vector<Display> displays;
+  displays.reserve(i_ids.size());
+  for (const uint32_t id : i_ids) {
+    displays.push_back({id, 1080U, 1920U, std::nullopt});
+  }
+  const uint64_t ticket = i_state.listTicket;
+  return MirrorUpdate::apply(
+             std::move(i_state),
+             FromMirror{DisplaysListed{ticket, std::move(displays), {}}})
+      .state;
+}
+
+// The devices, with R1 ready or gone.
+MirrorState devices(MirrorState i_state, const bool i_ready) {
+  ports::DeviceSnapshot snapshot;
+  if (i_ready) {
+    snapshot.devices = {{"R1", ports::DEVICE_STATUS_READY},
+                        {"R3", ports::DEVICE_STATUS_READY}};
+  } else {
+    snapshot.devices = {{"R3", ports::DEVICE_STATUS_READY}};
+  }
+  return MirrorUpdate::apply(std::move(i_state), DevicesChanged{snapshot})
+      .state;
+}
+
+MirrorState second() {
+  MirrorState state{.displayId = std::nullopt, .takesBuiltIn = false};
+  return devices(std::move(state), true);
+}
+
+}  // namespace
+
+TEST_CASE("MirrorUpdate: a new device gives display 0, or none without it") {
+  const Step first =
+      MirrorUpdate::apply(devices(MirrorState{}, true), DeviceChosen{"R1"});
+  CHECK(first.state.displayId == std::optional<uint32_t>(0U));
+  CHECK(first.state.displayOf == std::optional<std::string>("R1"));
+  const Step other = MirrorUpdate::apply(second(), DeviceChosen{"R1"});
+  CHECK_FALSE(other.state.displayId.has_value());
+  CHECK(firstOf<ListDisplays>(other) != nullptr);
+}
+
+TEST_CASE(
+    "MirrorUpdate: a list without display 0 gives the built-in display, only "
+    "to a mirror that takes it") {
+  MirrorState first =
+      MirrorUpdate::apply(devices(MirrorState{}, true), DeviceChosen{"R1"})
+          .state;
+  first = listed(std::move(first), {4U, 2U});
+  CHECK(first.displayId == std::optional<uint32_t>(4U));
+  MirrorState other = MirrorUpdate::apply(second(), DeviceChosen{"R1"}).state;
+  other = listed(std::move(other), {4U, 2U});
+  CHECK_FALSE(other.displayId.has_value());
+}
+
+TEST_CASE(
+    "MirrorUpdate: the same device back keeps its display, another does "
+    "not") {
+  MirrorState state = MirrorUpdate::apply(second(), DeviceChosen{"R1"}).state;
+  state = listed(std::move(state), {0U, 2U});
+  state = MirrorUpdate::apply(std::move(state), DisplayChosen{2U}).state;
+  // The device goes away, and comes back with display 0 only, at first.
+  state = devices(std::move(state), false);
+  CHECK_FALSE(state.chosen.has_value());
+  CHECK(state.displayId == std::optional<uint32_t>(2U));
+  state = devices(std::move(state), true);
+  state = MirrorUpdate::apply(std::move(state), DeviceChosen{"R1"}).state;
+  state = listed(std::move(state), {0U});
+  CHECK(state.displayId == std::optional<uint32_t>(2U));
+  CHECK_FALSE(MirrorUpdate::canStart(state));
+  // Another device is new to the mirror.
+  state = MirrorUpdate::apply(std::move(state), DeviceChosen{"R3"}).state;
+  CHECK_FALSE(state.displayId.has_value());
+}
+
+TEST_CASE("MirrorUpdate: the first mirror goes back to its display too") {
+  MirrorState state =
+      MirrorUpdate::apply(devices(MirrorState{}, true), DeviceChosen{"R1"})
+          .state;
+  state = listed(std::move(state), {0U, 2U});
+  state = MirrorUpdate::apply(std::move(state), DisplayChosen{2U}).state;
+  state = devices(std::move(state), false);
+  state = devices(std::move(state), true);
+  state = MirrorUpdate::apply(std::move(state), DeviceChosen{"R1"}).state;
+  // No display 2 yet: it is not swapped for the built-in display.
+  state = listed(std::move(state), {0U});
+  CHECK(state.displayId == std::optional<uint32_t>(2U));
+}
+
+TEST_CASE(
+    "MirrorUpdate: a display that the user picked stays when a list comes") {
+  MirrorState state =
+      MirrorUpdate::apply(devices(MirrorState{}, true), DeviceChosen{"R1"})
+          .state;
+  state = MirrorUpdate::apply(std::move(state), DisplayChosen{7U}).state;
+  state = listed(std::move(state), {0U, 2U});
+  CHECK(state.displayId == std::optional<uint32_t>(7U));
+  CHECK(MirrorUpdate::startBlock(state) ==
+        "This display is not on the device now");
+}
+
+TEST_CASE("MirrorUpdate: Start needs a display that the device has") {
+  // Before any list, display 0 can start, as before.
+  const MirrorState fresh =
+      MirrorUpdate::apply(devices(MirrorState{}, true), DeviceChosen{"R1"})
+          .state;
+  CHECK(MirrorUpdate::canStart(fresh));
+  // No display.
+  MirrorState none = MirrorUpdate::apply(second(), DeviceChosen{"R1"}).state;
+  none = listed(std::move(none), {0U});
+  CHECK_FALSE(MirrorUpdate::canStart(none));
+  CHECK(MirrorUpdate::startBlock(none) == "Choose a display first");
+  const Step start = MirrorUpdate::apply(none, StartPressed{});
+  CHECK(start.out.empty());
+  CHECK(std::holds_alternative<MirrorIdle>(start.state.phase));
+  // A pick, even of a display that another mirror shows, can start.
+  none = MirrorUpdate::apply(std::move(none), DisplayChosen{0U}).state;
+  CHECK(MirrorUpdate::canStart(none));
+}
+
+TEST_CASE(
+    "MirrorUpdate: DisplaysAsked reads the list again, and keeps the display") {
+  MirrorState state = MirrorUpdate::apply(second(), DeviceChosen{"R1"}).state;
+  state = MirrorUpdate::apply(std::move(state), DisplayChosen{2U}).state;
+  state = listed(std::move(state), {0U});
+  const uint64_t asked = state.listTicket;
+  const Step step = MirrorUpdate::apply(std::move(state), DisplaysAsked{});
+  const auto* const list = firstOf<ListDisplays>(step);
+  REQUIRE(list != nullptr);
+  CHECK(list->ticket == asked + 1U);
+  CHECK(step.state.displayId == std::optional<uint32_t>(2U));
+  // The list stays until the new one comes, so Start does not flicker.
+  CHECK(step.state.displays.size() == 1U);
+}
+
 TEST_CASE("MirrorUpdate: a list with an old ticket changes nothing") {
   const MirrorState state = chosenState();
   const MirrorState after =

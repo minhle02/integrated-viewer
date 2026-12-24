@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include "iv/mvu/Step.h"
 #include "iv/scrcpy/app/MirrorCmd.h"
 #include "iv/scrcpy/app/MirrorMsg.h"
@@ -22,8 +24,13 @@ class MirrorUpdate {
   // Whether a mirror is being started or runs.
   static bool isActive(const State& i_state);
 
-  // Whether the device picked is ready, and no mirror is active.
+  // Whether the device picked is ready, no mirror is active, and a display is
+  // picked that the device has, or the list of displays is not known yet.
   static bool canStart(const State& i_state);
+
+  // Why Start is off while the device is ready and no mirror is active: no
+  // display is picked, or the device does not have it now. Empty otherwise.
+  static std::string_view startBlock(const State& i_state);
 
   // Whether the keys of the keyboard go to the device: a mirror runs, and the
   // user has not turned keyboard input off.

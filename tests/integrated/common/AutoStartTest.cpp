@@ -34,6 +34,8 @@ class FakeLink final : public FeatureLink {
     isActive = true;
     isLost = false;
   }
+  bool startable() const override { return canStart; }
+  void refresh() override { ++refreshes; }
 
   // The device goes away while the widget runs, or comes back.
   void vanish() {
@@ -49,6 +51,8 @@ class FakeLink final : public FeatureLink {
   std::optional<std::string> device;
   std::string ready;
   uint32_t starts = 0U;
+  bool canStart = true;
+  uint32_t refreshes = 0U;
 };
 
 struct Rig {
@@ -248,6 +252,51 @@ TEST_CASE(
   rig.scrcpy().ready = "R1";
   rig.frame(seconds{1});
   CHECK(rig.sent.empty());
+}
+
+TEST_CASE(
+    "AutoStart: a widget that is not startable is refreshed every 2 s, then "
+    "starts") {
+  Rig rig;
+  rig.scrcpy().canStart = false;
+  rig.state.chosen = "R1";
+  rig.deviceIsReady("R1");
+  rig.frame();
+  CHECK(rig.scrcpy().starts == 0U);
+  CHECK(rig.terminal().starts == 1U);  // the other widget does not wait
+  CHECK(rig.scrcpy().refreshes == 0U);
+  rig.frame(seconds{1});
+  CHECK(rig.scrcpy().refreshes == 0U);
+  rig.frame(seconds{1});
+  CHECK(rig.scrcpy().refreshes == 1U);
+  rig.frame(seconds{2});
+  CHECK(rig.scrcpy().refreshes == 2U);
+  // The display came: it starts, and is not refreshed any more.
+  rig.scrcpy().canStart = true;
+  rig.frame(seconds{1});
+  CHECK(rig.scrcpy().starts == 1U);
+  rig.frame(seconds{4});
+  CHECK(rig.scrcpy().refreshes == 2U);
+}
+
+TEST_CASE(
+    "AutoStart: a widget that is never startable gives up after the time") {
+  Rig rig;
+  rig.scrcpy().canStart = false;
+  rig.state.chosen = "R1";
+  rig.deviceIsReady("R1");
+  rig.frame();
+  for (uint32_t second = 0U; second < 40U; ++second) {
+    rig.frame(seconds{1});
+  }
+  const uint32_t refreshes = rig.scrcpy().refreshes;
+  CHECK(refreshes > 10U);
+  CHECK(refreshes < 16U);
+  // After the wait, no refresh, and no start even when it becomes startable.
+  rig.scrcpy().canStart = true;
+  rig.frame(seconds{4});
+  CHECK(rig.scrcpy().refreshes == refreshes);
+  CHECK(rig.scrcpy().starts == 0U);
 }
 
 }  // namespace iv::apps

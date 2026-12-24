@@ -777,6 +777,16 @@ These checks are for the title and the groups of the menu bar. Start the app wit
 | 7 | Stop the adb server, and keep it from starting | **Device:** says **adb is not reachable** in red, then **Retry** and the reason. A reason that does not fit ends with dots, and its tooltip shows all of it | |
 | 8 | Web page with a remote engine: set `window.ivRemote.title` and `window.ivTitle` to two different texts | The title is that of `ivRemote` | |
 
+#### Mirror display
+
+These checks are for the display that a mirror keeps. Use a device with a second display, for example an AAOS device with a cluster display.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | On the Integrated page, choose the second display and press **Start**. Then disconnect the device and connect it again | The mirror starts again on the second display, not on the built-in display | |
+| 2 | Do as in row 1, but connect the device with its second display off. Then, in less than 30 s, turn the display on | The mirror waits. The display button says **Display N, not on the device**, and the tooltip of **Start** gives the reason. About 2 s after the display comes on, the mirror starts | |
+| 3 | Choose another device in **Device:** | The mirror goes to the built-in display of that device | |
+
 #### Logcat page and fork
 
 These checks are for the rail, the Logcat page and **New window**. Do them on the desktop app, then on the web page.

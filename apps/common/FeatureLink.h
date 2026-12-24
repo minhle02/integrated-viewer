@@ -29,6 +29,12 @@ class FeatureLink {
   // Sends the feature the message of its Start button. The feature takes it
   // at its next step, and only if it can start.
   virtual void start() = 0;
+  // Whether a start now would start as the app means it, such as a mirror on
+  // a display that the device has. A start by itself waits until it is true.
+  virtual bool startable() const { return true; }
+  // Asks the feature again for what it needs to start. A start by itself
+  // calls it every 2 seconds while it waits and the feature is not startable.
+  virtual void refresh() {}
 };
 
 }  // namespace iv::apps

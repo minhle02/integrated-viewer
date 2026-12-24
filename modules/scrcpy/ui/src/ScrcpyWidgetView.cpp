@@ -6,6 +6,7 @@
 #include <string>
 
 #include "MirrorParts.h"
+#include "iv/scrcpy/app/MirrorUpdate.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/Toolbar.h"
 
@@ -17,6 +18,10 @@ namespace {
 constexpr float NOTE_LINE = 14.0F;
 
 std::string idleNote(const MirrorState& i_state) {
+  if (i_state.chosen && !MirrorUpdate::startBlock(i_state).empty()) {
+    return std::format("Choose a display of {}, then press Start.",
+                       *i_state.chosen);
+  }
   if (i_state.chosen) {
     return std::format("Press Start to show the screen of {}.",
                        *i_state.chosen);

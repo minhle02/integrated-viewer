@@ -30,6 +30,9 @@ struct DeviceChosen {
 struct DisplayChosen {
   uint32_t id = 0U;
 };
+// Read the list of displays of the device picked again, as a display may come
+// later than the device. The display picked stays.
+struct DisplaysAsked {};
 struct StartPressed {};
 struct StopPressed {};
 // Try again to reach the devices.
@@ -116,10 +119,11 @@ struct FromMirror {
 };
 
 using MirrorMsg =
-    std::variant<DeviceChosen, DisplayChosen, StartPressed, StopPressed,
-                 RetryPressed, KeyboardToggled, SwipeToggled, Pointer, Wheel,
-                 Key, TextTyped, NavPressed, PanelToggled, OverlayToggled,
-                 PluginKey, PluginTouch, PluginText, PluginShell, PluginExec,
-                 PluginOpenStream, PluginPush, DevicesChanged, FromMirror>;
+    std::variant<DeviceChosen, DisplayChosen, DisplaysAsked, StartPressed,
+                 StopPressed, RetryPressed, KeyboardToggled, SwipeToggled,
+                 Pointer, Wheel, Key, TextTyped, NavPressed, PanelToggled,
+                 OverlayToggled, PluginKey, PluginTouch, PluginText,
+                 PluginShell, PluginExec, PluginOpenStream, PluginPush,
+                 DevicesChanged, FromMirror>;
 
 }  // namespace iv::scrcpy

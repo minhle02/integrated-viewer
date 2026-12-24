@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -90,10 +91,15 @@ std::vector<MirrorCmd> endTouch(MirrorState& o_state) {
   return out;
 }
 
-// Asks for the displays of the device picked.
+// Whether the list has that display.
+bool hasDisplay(const std::vector<Display>& i_displays, const uint32_t i_id) {
+  return std::ranges::any_of(i_displays, [i_id](const Display& i_display) {
+    return i_display.id == i_id;
+  });
+}
+
+// Asks for the displays of the device picked. The display picked stays.
 void askForDisplays(MirrorState& o_state, std::vector<MirrorCmd>& o_out) {
-  o_state.displays.clear();
-  o_state.displayId = 0U;
   if (o_state.chosen) {
     ++o_state.listTicket;
     o_out.emplace_back(ListDisplays{*o_state.chosen, o_state.listTicket});
@@ -111,7 +117,7 @@ Step startPressed(MirrorState i_state) {
   i_state.videoHeight = 0U;
   MirrorRequest request;
   request.serial = *i_state.chosen;
-  request.displayId = i_state.displayId;
+  request.displayId = i_state.displayId.value_or(0U);
   request.ticket = i_state.ticket;
   // A stream is of the mirror that ran before.
   return {std::move(i_state),
@@ -134,6 +140,11 @@ Step stopPressed(MirrorState i_state) {
 Step displayChosen(MirrorState i_state, const DisplayChosen& i_choice) {
   const bool changed = i_state.displayId != i_choice.id;
   i_state.displayId = i_choice.id;
+  // A pick stays, for this device.
+  i_state.displayKept = true;
+  if (i_state.chosen) {
+    i_state.displayOf = i_state.chosen;
+  }
   if (!i_state.chosen || !MirrorUpdate::isActive(i_state) || !changed) {
     return {std::move(i_state), {}};
   }
@@ -159,6 +170,14 @@ Step deviceChosen(MirrorState i_state, const DeviceChosen& i_choice) {
   std::vector<MirrorCmd> out;
   if (i_state.chosen != i_choice.serial) {
     i_state.chosen = i_choice.serial;
+    i_state.displays.clear();
+    // The same device again keeps its display. A new one starts afresh.
+    if (i_state.displayOf != i_choice.serial) {
+      i_state.displayId =
+          i_state.takesBuiltIn ? std::optional<uint32_t>(0U) : std::nullopt;
+      i_state.displayOf = i_choice.serial;
+      i_state.displayKept = false;
+    }
     askForDisplays(i_state, out);
   }
   return {std::move(i_state), std::move(out)};
@@ -169,12 +188,11 @@ Step devicesChanged(MirrorState i_state, const DevicesChanged& i_changed) {
   i_state.devicesError = i_changed.snapshot.error;
   std::vector<MirrorCmd> out;
   // A device that is gone cannot stay picked, unless a mirror of it runs: that
-  // ends by itself.
+  // ends by itself. Its display is kept for when it comes back.
   if (i_state.chosen && !MirrorUpdate::isActive(i_state) &&
       !isReady(i_state, *i_state.chosen) && !i_state.devicesError) {
     i_state.chosen.reset();
     i_state.displays.clear();
-    i_state.displayId = 0U;
   }
   return {std::move(i_state), std::move(out)};
 }
@@ -349,12 +367,12 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
   if (const auto* const listed = std::get_if<DisplaysListed>(&i_event)) {
     if (listed->ticket == i_state.listTicket && !listed->error) {
       i_state.displays = listed->displays;
-      const bool known = std::ranges::any_of(
-          i_state.displays, [&i_state](const Display& i_display) {
-            return i_display.id == i_state.displayId;
-          });
-      if (!known && !i_state.displays.empty()) {
-        // The built-in screen is first in the list.
+      // Only a display that came by default changes. The built-in screen is
+      // first in the list.
+      const bool known = i_state.displayId.has_value() &&
+                         hasDisplay(i_state.displays, *i_state.displayId);
+      if (!i_state.displayKept && i_state.takesBuiltIn && !known &&
+          !i_state.displays.empty()) {
         i_state.displayId = i_state.displays.front().id;
       }
     }
@@ -373,6 +391,8 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
     }
   } else if (const auto* const started = std::get_if<Started>(&i_event)) {
     i_state.phase = MirrorRunning{started->deviceName};
+    // A mirror ran on the display, so it stays for this device.
+    i_state.displayKept = true;
     i_state.videoWidth = started->width;
     i_state.videoHeight = started->height;
   } else if (const auto* const sized = std::get_if<VideoSized>(&i_event)) {
@@ -418,6 +438,13 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
       mvu::Overloaded{
           [&i_state](const DeviceChosen& i_choice) {
             return deviceChosen(std::move(i_state), i_choice);
+          },
+          [&i_state](const DisplaysAsked&) {
+            std::vector<MirrorCmd> out;
+            if (!MirrorUpdate::isActive(i_state)) {
+              askForDisplays(i_state, out);
+            }
+            return Step{std::move(i_state), std::move(out)};
           },
           [&i_state](const DisplayChosen& i_choice) {
             return displayChosen(std::move(i_state), i_choice);
@@ -519,7 +546,18 @@ bool MirrorUpdate::isActive(const State& i_state) {
 
 bool MirrorUpdate::canStart(const State& i_state) {
   return !isActive(i_state) && i_state.chosen &&
-         isReady(i_state, *i_state.chosen);
+         isReady(i_state, *i_state.chosen) && startBlock(i_state).empty();
+}
+
+std::string_view MirrorUpdate::startBlock(const State& i_state) {
+  if (!i_state.displayId) {
+    return "Choose a display first";
+  }
+  if (!i_state.displays.empty() &&
+      !hasDisplay(i_state.displays, *i_state.displayId)) {
+    return "This display is not on the device now";
+  }
+  return {};
 }
 
 bool MirrorUpdate::swipeOn(const State& i_state) {

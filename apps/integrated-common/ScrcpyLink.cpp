@@ -35,4 +35,12 @@ bool ScrcpyLink::lost() const {
 
 void ScrcpyLink::start() { m_runtime.dispatch(scrcpy::StartPressed{}); }
 
+bool ScrcpyLink::startable() const {
+  const scrcpy::MirrorState& state = m_runtime.state();
+  return !state.displays.empty() &&
+         scrcpy::MirrorUpdate::startBlock(state).empty();
+}
+
+void ScrcpyLink::refresh() { m_runtime.dispatch(scrcpy::DisplaysAsked{}); }
+
 }  // namespace iv::apps
