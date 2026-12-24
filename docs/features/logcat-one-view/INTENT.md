@@ -35,7 +35,7 @@ This section lists what the user can do.
 ### 1.2 The menu bar of the standalone app
 
 - The menu bar works as the menu bar of the integrated app:
-  - The word **Device**, then the drop-down of the devices that adb sees. A device that is not ready shows why, such as **offline**, and cannot be picked.
+  - The drop-down of the devices that adb sees, with **Device:** inside it. A device that is not ready shows why, such as **offline**, and cannot be picked.
   - When adb cannot be reached, the drop-down says so, and the bar shows **Retry** and the reason.
   - When no device is chosen and only one device is ready, that device is chosen.
   - The theme drop-down is at the right end. The app keeps the theme that the user picks between runs, as it does now.

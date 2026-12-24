@@ -5,7 +5,7 @@ add_library(iv_apps_common STATIC
   BundledFonts.cpp CaptureDeletion.cpp CaptureListing.cpp CaptureVolume.cpp
   MenuBarEffects.cpp ForkStart.cpp HandOver.cpp LogcatLink.cpp
   LogcatWindow.cpp PruneTask.cpp SettingsFolder.cpp ThemeSettings.cpp
-  WindowTask.cpp)
+  WindowTask.cpp WindowTitle.cpp)
 target_include_directories(iv_apps_common PUBLIC .)
 target_link_libraries(iv_apps_common
   PUBLIC iv_menu_bar_app iv_menu_bar_ui iv_kvstorage iv_logcat_app

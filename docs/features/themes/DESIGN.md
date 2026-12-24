@@ -333,7 +333,7 @@ std::optional<ThemePick> ThemeDropdown::draw(const ThemeDropdownSpec& i_spec,
   for each id: options[id + 1] = {.label = palette(id).label,
                                   .chip = (id == shown && followsSystem) ? "system" : "",
                                   .groupStart = palette(id).mode == THEME_MODE_DARK};
-  picked = Dropdown::draw({.id = i_spec.id, .icon = ICON_PALETTE,
+  picked = Dropdown::draw({.id = i_spec.id, .prefix = i_spec.prefix,
                            .label = palette(shown).label, .options = options,
                            .chosen = followsSystem ? 0 : shown + 1,
                            .width = WIDTH, .listWidth = 210},

@@ -67,9 +67,9 @@ std::unique_ptr<platform::ThreadPool> Provider<platform::ThreadPool>::create() {
 }
 
 std::expected<std::unique_ptr<ui::Window>, base::Error>
-Provider<ui::Window>::create(const bool i_visible) {
+Provider<ui::Window>::create(const bool i_visible, const std::string& i_title) {
   ui::WindowSettings settings;
-  settings.title = "Integrated Viewer";
+  settings.title = i_title;
   settings.width = 1440U;
   settings.height = 900U;
   settings.visible = i_visible;

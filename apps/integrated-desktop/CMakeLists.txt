@@ -5,7 +5,7 @@
 # and saves files as the logcat viewer does, so their sources are shared.
 add_executable(iv_integrated_desktop
   ../logcat-desktop/DesktopHost.cpp ../logcat-desktop/DesktopVolumes.cpp
-  ../scrcpy-desktop/DesktopScreen.cpp Main.cpp)
+  ../scrcpy-desktop/DesktopScreen.cpp IntegratedOptions.cpp Main.cpp)
 target_include_directories(iv_integrated_desktop PRIVATE ../logcat-desktop
   ../scrcpy-desktop)
 target_link_libraries(iv_integrated_desktop PRIVATE

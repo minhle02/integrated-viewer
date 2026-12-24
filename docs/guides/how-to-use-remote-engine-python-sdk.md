@@ -176,6 +176,8 @@ Our `host.js` sets `window.ivRemote` when the address of the page has `?ticket=<
 
 To open the "put in order" dialog when the viewer starts, set `openFilesAtStart: true` on `window.ivRemote`. The viewer then calls `chooseFiles()` one time and shows the dialog with the names. Any other value shows no dialog.
 
+To show the ticket at the left end of the menu bar and in the title of the tab, set `title` on `window.ivRemote`, such as `title: "AAOS-48213"`. The viewer reads it one time, at the start. The user can select it and copy it, but cannot change it.
+
 You can use this protocol, or write your own `host.js` with your own `window.ivRemote`. To serve the viewer, see [Adding the web viewer to your site](how-to-integrate-web.md).
 
 ## 8. What a viewer can reach

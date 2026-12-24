@@ -16,6 +16,8 @@ struct Options {
   std::optional<std::filesystem::path> adb;  // the adb program to use
   // The ticket of another window, which this one goes on from.
   std::optional<std::string> fork;
+  // At the left end of the menu bar, and in the name of the window.
+  std::optional<std::string> title;
   // Where to save one picture of the window, drawn hidden, then quit. The rest
   // sets up what it shows.
   std::optional<std::filesystem::path> screenshot;
@@ -38,8 +40,8 @@ class OptionsParser {
   // Files; or --screenshot and a file for the picture, then any of dark, light,
   // a theme name such as stone-light, select, bookmark, filter, order, stream,
   // pause, --quick TEXT, --search TEXT, --color-tag TEXT, --hide-tag TEXT and
-  // files. --adb PATH and --fork TICKET may be given either way. Nothing if
-  // the words make no sense.
+  // files. --adb PATH, --fork TICKET and --title TEXT may be given either way.
+  // Nothing if the words make no sense.
   static std::optional<Options> parse(
       const std::span<const char* const> i_arguments);
 };

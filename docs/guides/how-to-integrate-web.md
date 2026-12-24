@@ -81,6 +81,7 @@ This section tells you how to write `host.js`, which gives the viewer its connec
 - Without it, the viewer works with files. It shows no device controls. A missing or broken `host.js` only logs a message in the console.
 - `host.js` is any ES module. Plain JavaScript is enough.
 - Do not edit the files in `dist/web`. The next install overwrites them.
+- To give the page a title, set `window.ivTitle` to a string while the module loads, such as `window.ivTitle = "AAOS-48213"`. The viewer shows it at the left end of the menu bar, and the tab shows `AAOS-48213 — Integrated Viewer`. A page with `window.ivRemote` uses `ivRemote.title` first. The viewer reads them one time, at the start.
 
 This is the whole contract, in [IvAdbHost.ts](../../apps/web-common/server/src/IvAdbHost.ts):
 

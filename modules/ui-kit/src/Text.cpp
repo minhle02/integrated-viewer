@@ -49,9 +49,11 @@ void Text::draw(const TextSpec& i_spec, const Look& i_look) {
   }
   const ImVec2 at = ImGui::GetCursorScreenPos();
   // Room to spare, so that text that just fits is not cut.
-  const float width = std::max(
-      1.0F, std::min(Draw::width(font, i_spec.text) + 1.0F,
-                     ImGui::GetContentRegionAvail().x - i_spec.margin));
+  const float room = i_spec.width > 0.0F
+                         ? i_spec.width
+                         : ImGui::GetContentRegionAvail().x - i_spec.margin;
+  const float width =
+      std::max(1.0F, std::min(Draw::width(font, i_spec.text) + 1.0F, room));
   ImGui::Dummy(ImVec2(width, CONTROL_HEIGHT));
   Draw::text({at, ImVec2(at.x + width, at.y + CONTROL_HEIGHT)},
              {i_spec.text, font, color});

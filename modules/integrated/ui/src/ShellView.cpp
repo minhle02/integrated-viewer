@@ -63,7 +63,7 @@ std::optional<size_t> ShellView::draw(
   ImGui::BeginChild("shell", ImVec2(0.0F, 0.0F), ImGuiChildFlags_None,
                     PAGE_FLAGS);
   if (i_pages.bar) {
-    i_pages.bar();
+    i_pages.bar(i_state.page);
   }
   // Each page has its own child, so that what it keeps, such as the place of
   // a scroll, is its own.

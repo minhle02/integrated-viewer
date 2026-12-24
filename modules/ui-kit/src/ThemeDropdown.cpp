@@ -4,7 +4,6 @@
 #include <cstdint>
 
 #include "iv/ui/Dropdown.h"
-#include "iv/ui/Icons.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::ui {
@@ -30,7 +29,7 @@ std::optional<ThemePick> ThemeDropdown::draw(const ThemeDropdownSpec& i_spec,
       i_spec.followsSystem ? 0U : static_cast<size_t>(i_spec.shown) + 1U;
   const auto picked =
       Dropdown::draw({.id = i_spec.id,
-                      .icon = ICON_PALETTE,
+                      .prefix = i_spec.prefix,
                       .label = Theme::palette(i_spec.shown).label,
                       .options = options,
                       .chosen = chosen,

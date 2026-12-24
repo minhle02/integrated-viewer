@@ -10,7 +10,9 @@
 #include <cstdint>
 #include <string>
 
+#include "Draw.h"
 #include "iv/ui/ContextMenu.h"
+#include "iv/ui/Tooltip.h"
 
 namespace iv::ui {
 namespace {
@@ -54,43 +56,81 @@ std::string copied(const std::string& i_text, const int i_from,
   return to > from ? i_text.substr(from, to - from) : i_text;
 }
 
+// The font of the text.
+FontRef fontOf(const SelectableTextSpec& i_spec, const Look& i_look) {
+  if (i_spec.monospace) {
+    return i_spec.strong ? i_look.fonts.logStrong : i_look.fonts.log;
+  }
+  // The header font is Inter SemiBold, at a smaller size.
+  return i_spec.strong
+             ? FontRef{i_look.fonts.header.font, i_look.fonts.text.size}
+             : i_look.fonts.text;
+}
+
+// The field of Dear ImGui that shows i_text: a multiline field that wraps it,
+// or a field of one line. Its id.
+ImGuiID field(const SelectableTextSpec& i_spec, std::string& o_text,
+              const float i_width) {
+  const float line = ImGui::GetFontSize();
+  const float above = (CONTROL_HEIGHT - line) / 2.0F;
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0F, above));
+  if (i_spec.oneLine) {
+    const auto flags = static_cast<ImGuiInputTextFlags>(
+        static_cast<uint32_t>(ImGuiInputTextFlags_ReadOnly) |
+        static_cast<uint32_t>(ImGuiInputTextFlags_NoUndoRedo));
+    ImGui::SetNextItemWidth(i_width);
+    ImGui::InputText("##text", o_text.data(), o_text.size() + 1U, flags);
+  } else {
+    // The field keeps room for a scrollbar at the right, which it never shows,
+    // as all the lines are in its height.
+    const float wrap =
+        std::max(1.0F, i_width - ImGui::GetStyle().ScrollbarSize);
+    const float lines = static_cast<float>(linesOf(o_text, wrap));
+    const float height = std::ceil((lines * line) + (2.0F * above));
+    const auto flags = static_cast<ImGuiInputTextFlags>(
+        static_cast<uint32_t>(ImGuiInputTextFlags_ReadOnly) |
+        static_cast<uint32_t>(ImGuiInputTextFlags_WordWrap) |
+        static_cast<uint32_t>(ImGuiInputTextFlags_NoUndoRedo));
+    ImGui::InputTextMultiline("##text", o_text.data(), o_text.size() + 1U,
+                              ImVec2(i_width, height), flags);
+  }
+  ImGui::PopStyleVar();
+  return ImGui::GetItemID();
+}
+
 }  // namespace
 
 float SelectableText::width(const SelectableTextSpec& i_spec,
                             const Look& i_look) {
-  const FontRef& font = i_spec.monospace ? i_look.fonts.log : i_look.fonts.text;
+  const FontRef font = fontOf(i_spec, i_look);
   ImGui::PushFont(font.font, font.size);
   const float text =
       ImGui::CalcTextSize(i_spec.text.data(),
                           i_spec.text.data() + i_spec.text.size())
           .x;
   ImGui::PopFont();
-  // With the room the field keeps for a scrollbar, and to spare, so that text
-  // that just fits is not wrapped.
-  return std::ceil(text + ImGui::GetStyle().ScrollbarSize + 1.0F);
+  // A field of one line has room for its cursor. A multiline field keeps room
+  // for a scrollbar, and to spare, so that text that just fits is not
+  // wrapped.
+  const float room = i_spec.oneLine ? 2.0F : ImGui::GetStyle().ScrollbarSize;
+  return std::ceil(text + room + 1.0F);
 }
 
 void SelectableText::draw(const SelectableTextSpec& i_spec,
                           const Look& i_look) {
-  const FontRef& font = i_spec.monospace ? i_look.fonts.log : i_look.fonts.text;
+  const FontRef font = fontOf(i_spec, i_look);
   // Dear ImGui wants the text ended by a zero. It does not change the text.
   std::string text(i_spec.text);
 
   ImGui::PushID(i_spec.id);
   const float width =
       i_spec.width > 0.0F ? i_spec.width : ImGui::GetContentRegionAvail().x;
+  const bool cut =
+      i_spec.oneLine && SelectableText::width(i_spec, i_look) > width;
   ImGui::PushFont(font.font, font.size);
-  const float line = ImGui::GetFontSize();
-  const float above = (CONTROL_HEIGHT - line) / 2.0F;
-  // The field keeps room for a scrollbar at the right, which it never shows,
-  // as all the lines are in its height.
-  const float wrap = std::max(1.0F, width - ImGui::GetStyle().ScrollbarSize);
-  const float lines = static_cast<float>(linesOf(text, wrap));
-  const float height = std::ceil((lines * line) + (2.0F * above));
 
   // A field without its frame, its border or its cursor, so it looks like
   // text.
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0F, above));
   ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0F);
   constexpr ImU32 NONE = IM_COL32(0, 0, 0, 0);
   constexpr std::array<ImGuiCol, 4> HIDDEN = {
@@ -99,20 +139,20 @@ void SelectableText::draw(const SelectableTextSpec& i_spec,
   for (const ImGuiCol color : HIDDEN) {
     ImGui::PushStyleColor(color, NONE);
   }
-  const auto flags = static_cast<ImGuiInputTextFlags>(
-      static_cast<uint32_t>(ImGuiInputTextFlags_ReadOnly) |
-      static_cast<uint32_t>(ImGuiInputTextFlags_WordWrap) |
-      static_cast<uint32_t>(ImGuiInputTextFlags_NoUndoRedo));
-  ImGui::InputTextMultiline("##text", text.data(), text.size() + 1U,
-                            ImVec2(width, height), flags);
-  const ImGuiID id = ImGui::GetItemID();
-  // The field is a window of its own, inside this one.
+  if (i_spec.mark) {
+    ImGui::PushStyleColor(ImGuiCol_Text, Draw::mark(i_look, *i_spec.mark));
+  }
+  const ImGuiID id = field(i_spec, text, width);
+  // A multiline field is a window of its own, inside this one.
   const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
                        ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(),
                                                   ImGui::GetItemRectMax());
-  ImGui::PopStyleColor(static_cast<int>(HIDDEN.size()));
-  ImGui::PopStyleVar(2);
+  ImGui::PopStyleColor(static_cast<int>(HIDDEN.size()) + (i_spec.mark ? 1 : 0));
+  ImGui::PopStyleVar();
   ImGui::PopFont();
+  if (cut && ImGui::GetActiveID() != id) {
+    Tooltip::show(i_spec.text);
+  }
 
   // On release, as in the tables, so that a right-click elsewhere first closes
   // the menu there is.

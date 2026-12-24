@@ -74,6 +74,7 @@ if(EMSCRIPTEN)
     src/web/BrowserWindow.cpp
     src/web/OpfsCacheStore.cpp
     src/web/OpfsTempFileStore.cpp
+    src/web/PageTitle.cpp
     src/web/PickedFiles.cpp
     src/web/RemoteFilePicker.cpp
     src/web/RemoteHostFiles.cpp)
@@ -89,4 +90,5 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserRemote.js)
   iv_add_js_library(iv_platform src/web/BrowserVideo.js)
   iv_add_js_library(iv_platform src/web/BrowserWindow.js)
+  iv_add_js_library(iv_platform src/web/PageTitle.js)
 endif()

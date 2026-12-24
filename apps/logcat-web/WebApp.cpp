@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -17,10 +18,12 @@
 #include "Provider.h"
 #include "RemoteWiring.h"
 #include "ThemeSettings.h"
+#include "WindowTitle.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/menubar/ui/MenuBarView.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/platform/BrowserWindow.h"
+#include "iv/platform/PageTitle.h"
 #include "iv/platform/RemoteFilePicker.h"
 #include "iv/ui/Theme.h"
 
@@ -76,7 +79,10 @@ std::expected<std::unique_ptr<WebApp>, base::Error> WebApp::create() {
   if (!fontFiles) {
     return std::unexpected(fontFiles.error());
   }
-  auto window = Provider<ui::Window>::create();
+  // The site sets the title before the page starts.
+  std::optional<std::string> title = platform::PageTitle::read();
+  auto window = Provider<ui::Window>::create(
+      apps::WindowTitle::of(title, "Integrated Viewer"));
   if (!window) {
     return std::unexpected(window.error());
   }
@@ -85,16 +91,18 @@ std::expected<std::unique_ptr<WebApp>, base::Error> WebApp::create() {
     return std::unexpected(fonts.error());
   }
   // Not make_unique, since the constructor is private.
-  std::unique_ptr<WebApp> app(
-      new WebApp(std::move(*fontFiles), std::move(*window), *fonts));
+  std::unique_ptr<WebApp> app(new WebApp(
+      std::move(*fontFiles), std::move(*window), *fonts, std::move(title)));
   return app;
 }
 
 WebApp::WebApp(apps::FontFiles i_fontFiles,
-               std::unique_ptr<ui::Window> i_window, const ui::FontSet i_fonts)
+               std::unique_ptr<ui::Window> i_window, const ui::FontSet i_fonts,
+               std::optional<std::string> i_title)
     : m_fontFiles(std::move(i_fontFiles)),
       m_window(std::move(i_window)),
       m_fonts(i_fonts),
+      m_title(std::move(i_title).value_or(std::string())),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
       // logcat.html has loaded the page's host.js, if it has one, before this.
@@ -197,7 +205,8 @@ void WebApp::tick() {
     m_after = apps::LogcatWindow::draw(
         {.bar = m_bar.state(),
          .logcat = m_runtime.state(),
-         .devices = m_memory.offers.devices},
+         .devices = m_memory.offers.devices,
+         .title = m_title},
         {theme, m_fonts}, m_memory, m_bar.dispatcher(), m_runtime.dispatcher());
   };
   m_window->frame(draw);  // never false: a page is not closed from within

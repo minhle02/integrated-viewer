@@ -45,7 +45,7 @@ This subsection lists the choices that the design makes, and why.
 | How is the title drawn? | `ui::SelectableText` with three new fields: `oneLine`, `strong` and `mark`. `oneLine` draws a field of one line, no wider than `width`, which scrolls while the user drags. `strong` uses Inter SemiBold at the size of the text. `mark` takes the color of a mark of the theme: `MARK_COLOR_BLUE`. | The kit has select, copy and the menu with **Copy** in `SelectableText`. A mark has one lightness in each theme and is readable on the bar. The accent of Graphite is grey. |
 | A title that does not fit | The field is 360 points at most. A tooltip shows all of it when the text is wider than the field. | The intent. A cut with "…" would break the selection. |
 | Where does the web read the title? | `platform::PageTitle::read()`: `window.ivRemote.title` if it is a string, else `window.ivTitle` if it is a string, else none. | One place for both pages. A page with a remote engine has `ivRemote` already. |
-| The name of the window and the tab | `apps::WindowTitle::of(title, appName)`: `<title> — <appName>`, or `appName`. The desktop gives it to `WindowSettings::title`. The web gives it to `PageTitle::show`, which sets `document.title`. | One rule, with a unit test. |
+| The name of the window and the tab | `apps::WindowTitle::of(title, appName)`: `<title> — <appName>`, or `appName`. Both give it to `WindowSettings::title`. On the web, SDL sets `document.title` from it. | One rule, with a unit test. |
 | The title of a fork window | The desktop apps add `--title <title>` to the words of the new process. On the web, the new tab is the same page, and the site's script sets the title again. | The ticket of the fork is for the log. It does not get a field for the window. |
 | How does the bar know what the View panel shows? | `menubar::ViewPanel`: a function that draws the settings of the page in the open panel and returns true when the user chose, and the tooltip of an empty panel. `MenuBarInput::view` points to the panel of the page that shows, or is null. | The bar opens and closes the panel. The page draws it, and its function holds the dispatch of the page's runtime. |
 | Which page gives which panel? | The Integrated page: `LayoutPicker::draw`. The Logcat page: no function, with the tooltip **The Logcat page has no view settings**. The standalone app: `view` is null, so there is no **View** button. | The intent. |
@@ -133,7 +133,7 @@ sequenceDiagram
   end
   M->>W: of(title, "Integrated Viewer")
   W-->>M: "AAOS-48213 — Integrated Viewer"
-  M->>M: WindowSettings::title (desktop)<br/>PageTitle::show (web)
+  M->>M: WindowSettings::title<br/>(the web: document.title)
   loop each frame
     M->>B: draw({state, devices, title, view})
   end
@@ -377,7 +377,8 @@ classDiagram
 - `scrcpy::MirrorState::displayId` is optional. `displayOf`, `displayKept` and `takesBuiltIn` are new. `MirrorMsg` gets `DisplaysAsked`. `MirrorParts` shows **Choose a display**, and turns **Start** off when `MirrorUpdate::canStart` is false, with the reason. `MirrorUpdate::displaySize` reads it only while there is video, so it has one then. The plugins do not read it.
 - `ui::SelectableTextSpec` gets `oneLine`, `strong` and `mark`. `ui::DropdownSpec` and `ui::ThemeDropdownSpec` get `prefix`. `ThemeDropdown` loses its icon.
 - `IvRemote.ts` gets `title?: string`. A new declaration gives `Window` the field `ivTitle?: string`. The integrator guides say how to set the title.
-- The desktop apps read `--title TEXT`. Their usage text says so.
+- The desktop apps read `--title TEXT`. Their usage text says so. The options of the integrated desktop app move from `Main.cpp` to `IntegratedOptions`, so that a test can read them.
+- `ui::TextSpec` gets `width`: one line no wider than it. The reason when adb cannot be reached uses it.
 - The docs of the integrated view, the logcat fork, the logcat in one view and the themes get the new names of the classes.
 
 ## 4. Pseudocode
@@ -718,14 +719,13 @@ void AutoStart::watch(LinkSet i_widgets, Clock::time_point i_now);
 
 ```cpp
 namespace iv::platform {
-// The title that the page gives the app, and the title of its tab. Web only.
+// The title that the site gives the page, for the menu bar and the tab. Web
+// only, main thread only.
 class PageTitle {
  public:
   // window.ivRemote.title if it is a string, else window.ivTitle if it is a
   // string. Empty: neither.
   static std::optional<std::string> read();
-  // Sets document.title.
-  static void show(const std::string& i_text);
 };
 }  // namespace iv::platform
 
@@ -778,7 +778,7 @@ This section lists what the automatic tests check.
 - `AutoStart`: a link that is not startable gets `refresh` every 2 seconds while it waits, and none after the wait.
 - `AutoStart`: `watch` with a new widget starts it when its device is ready and its link is startable, within the patience. A widget that leaves the set does not start. A link that is not startable waits.
 - `WindowTitle`: with and without a title, and with an empty one.
-- `PageTitle` (web): `ivRemote.title` comes before `ivTitle`. A value that is not a string gives none. `show` sets `document.title`.
+- `PageTitle` (web): `ivRemote.title` comes before `ivTitle`. A value that is not a string gives none.
 - `MenuBarView`, driven:
   - With a title, the title is at the left, and a drag selects a part of it that ⌘C copies.
   - The device group, the divider, **View** and the theme drop-down end at the right edge.

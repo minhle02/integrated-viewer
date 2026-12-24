@@ -24,6 +24,7 @@
 #include "DesktopVolumes.h"
 #include "ForkStart.h"
 #include "HandOver.h"
+#include "IntegratedOptions.h"
 #include "LogcatLink.h"
 #include "MenuBarEffects.h"
 #include "PanelOverlay.h"
@@ -32,6 +33,7 @@
 #include "SettingsFolder.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
+#include "WindowTitle.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
@@ -110,59 +112,10 @@ constexpr uint32_t SETTINGS_WAIT_MS = 510U;
 constexpr uint32_t WINDOW_WIDTH = 1600U;
 constexpr uint32_t WINDOW_HEIGHT = 1000U;
 
-struct Options {
-  std::optional<std::filesystem::path> adb;
-  std::optional<std::filesystem::path> screenshot;
-  // The ticket of another window, which this one goes on from.
-  std::optional<std::string> fork;
-  // The page that a picture shows.
-  Page page = PAGE_INTEGRATED;
-  // The theme that a picture shows. Empty: the theme of the system.
-  std::optional<ui::ThemeId> theme;
-};
-
 int32_t fail(const std::string_view i_message) {
   IV_LOG_ERROR("{}", i_message);
   std::println(stderr, "iv_integrated_desktop: {}", i_message);
   return EXIT_FAILURE;
-}
-
-std::optional<Options> parse(const std::vector<std::string>& i_arguments) {
-  Options options;
-  for (size_t index = 0U; index < i_arguments.size(); ++index) {
-    const std::string_view word = i_arguments[index];
-    if ((word != "--adb" && word != "--screenshot" && word != "--fork" &&
-         word != "--page") ||
-        index + 1U >= i_arguments.size()) {
-      return std::nullopt;
-    }
-    const std::string& value = i_arguments[++index];
-    if (word == "--adb") {
-      options.adb = base::PathText::fromUtf8(value);
-    } else if (word == "--screenshot") {
-      options.screenshot = base::PathText::fromUtf8(value);
-      // A theme word may come after the file name.
-      if (index + 1U < i_arguments.size() &&
-          !i_arguments[index + 1U].starts_with("--")) {
-        const std::string_view name = i_arguments[++index];
-        if (name == "dark" || name == "light") {
-          options.theme = ui::Theme::forSystem(name == "dark");
-        } else {
-          options.theme = ui::Theme::find(name);
-          if (!options.theme) {
-            return std::nullopt;
-          }
-        }
-      }
-    } else if (word == "--fork") {
-      options.fork = value;
-    } else if (value == "logcat") {
-      options.page = PAGE_LOGCAT;
-    } else if (value != "integrated") {
-      return std::nullopt;
-    }
-  }
-  return options;
 }
 
 // What is beside the program.
@@ -218,7 +171,7 @@ int32_t run(const Options& i_options) {
     return fail(fontFiles.error().message);
   }
   ui::WindowSettings settings;
-  settings.title = "Integrated Viewer";
+  settings.title = apps::WindowTitle::of(i_options.title, "Integrated Viewer");
   settings.width = WINDOW_WIDTH;
   settings.height = WINDOW_HEIGHT;
   settings.visible = !i_options.screenshot;
@@ -338,6 +291,10 @@ int32_t run(const Options& i_options) {
     if (i_options.adb) {
       words = {"--adb", base::PathText::utf8(*i_options.adb)};
     }
+    // The new window shows the same title.
+    if (i_options.title) {
+      words.insert(words.end(), {"--title", *i_options.title});
+    }
     words.insert(words.end(), {"--fork", i_ticket});
     return starter.start(*program, words).has_value();
   });
@@ -419,10 +376,19 @@ int32_t run(const Options& i_options) {
                                   logcatRuntime.state(), look, logcatMemory,
                                   logcatRuntime.dispatcher());
                             }};
+  // The View panel of each page. Neither page has view settings yet.
+  const std::array<menubar::ViewPanel, PAGE_MAX> panels{
+      {{.offReason = "The Integrated page has no view settings"},
+       {.offReason = "The Logcat page has no view settings"}}};
+  const std::string_view title =
+      i_options.title ? std::string_view(*i_options.title) : std::string_view{};
   const Pages pages{
       .bar =
-          [&] {
-            menubar::MenuBarView::draw({bar.state()}, look, bar.dispatcher());
+          [&](const Page i_page) {
+            menubar::MenuBarView::draw({.state = bar.state(),
+                                        .title = title,
+                                        .view = &panels.at(i_page)},
+                                       look, bar.dispatcher());
           },
       .integrated = [&] { IntegratedView::draw(look, memory, widgets); },
       .logcat =
@@ -502,12 +468,13 @@ int main(const int argc, const char* const argv[]) {
   try {
     const std::vector<std::string> arguments =
         iv::platform::CommandLine::arguments({argv, argv + argc});
-    const auto options = iv::integrated::parse(arguments);
+    const auto options = iv::integrated::OptionsParser::parse(arguments);
     if (options) {
       return iv::integrated::run(*options);
     }
     std::fputs(
-        "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET]\n"
+        "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET] [--title "
+        "TEXT]\n"
         "       iv_integrated_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "                             [--adb PATH]\n"
         "                             [--page integrated|logcat]\n",

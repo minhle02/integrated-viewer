@@ -35,6 +35,7 @@
 #include "WebHost.h"
 #include "WebScreen.h"
 #include "WebVolumes.h"
+#include "WindowTitle.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/bridge/LocalBridge.h"
@@ -71,6 +72,7 @@
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/OpfsTempFileStore.h"
+#include "iv/platform/PageTitle.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
@@ -228,8 +230,10 @@ class WebApp {
     if (!fontFiles) {
       return std::unexpected(fontFiles.error());
     }
+    // The site sets the title before the page starts.
+    std::optional<std::string> title = platform::PageTitle::read();
     ui::WindowSettings settings;
-    settings.title = "Integrated Viewer";
+    settings.title = apps::WindowTitle::of(title, "Integrated Viewer");
     settings.fillPage = true;
     auto window = ui::Window::create(settings);
     if (!window) {
@@ -240,8 +244,8 @@ class WebApp {
       return std::unexpected(fonts.error());
     }
     // Not make_unique, since the constructor is private.
-    return std::unique_ptr<WebApp>(
-        new WebApp(std::move(*fontFiles), std::move(*window), *fonts));
+    return std::unique_ptr<WebApp>(new WebApp(
+        std::move(*fontFiles), std::move(*window), *fonts, std::move(title)));
   }
 
   void tick() {
@@ -308,9 +312,10 @@ class WebApp {
 
  private:
   WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
-         const ui::FontSet i_fonts)
+         const ui::FontSet i_fonts, std::optional<std::string> i_title)
       : m_fontFiles(std::move(i_fontFiles)),
         m_window(std::move(i_window)),
+        m_title(std::move(i_title).value_or(std::string())),
         // Taken out of the address at once, so that a reload is a plain page.
         m_ticket(browserTicket()),
         // Made once for the whole page: the transport, the devices and the
@@ -425,8 +430,14 @@ class WebApp {
     }
     // The Logcat page: the menu bar chooses its device and the theme.
     m_pageMemory.offers = {.devices = true, .newWindow = true};
-    m_pages.bar = [this] {
-      menubar::MenuBarView::draw({m_bar.state()}, m_look, m_bar.dispatcher());
+    // The View panel of each page. Neither page has view settings yet.
+    m_panels = {{{.offReason = "The Integrated page has no view settings"},
+                 {.offReason = "The Logcat page has no view settings"}}};
+    m_pages.bar = [this](const Page i_page) {
+      menubar::MenuBarView::draw({.state = m_bar.state(),
+                                  .title = m_title,
+                                  .view = &m_panels.at(i_page)},
+                                 m_look, m_bar.dispatcher());
     };
     m_pages.integrated = [this] {
       IntegratedView::draw(m_look, m_memory, m_widgets);
@@ -488,6 +499,7 @@ class WebApp {
 
   apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
   std::unique_ptr<ui::Window> m_window;
+  std::string m_title;  // at the left end of the menu bar; empty: none
   std::optional<logcat::ForkTicket> m_ticket;
   platform::BrowserTransport m_transport;
   std::unique_ptr<ports::DeviceService> m_devices;
@@ -551,6 +563,7 @@ class WebApp {
   mvu::Runtime<IntegratedUpdate> m_integrated;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;
+  std::array<menubar::ViewPanel, PAGE_MAX> m_panels;
   Pages m_pages;
   ui::Look m_look;
 };

@@ -12,7 +12,10 @@ logcat::AppViewResult LogcatWindow::draw(
     const mvu::Dispatch<menubar::MenuBarMsg>& i_bar,
     const mvu::Dispatch<logcat::AppMsg>& i_logcat) {
   ui::FullWindow::begin("logcat");
-  menubar::MenuBarView::draw({i_input.bar, i_input.devices}, i_look, i_bar);
+  menubar::MenuBarView::draw({.state = i_input.bar,
+                              .devices = i_input.devices,
+                              .title = i_input.title},
+                             i_look, i_bar);
   const logcat::AppViewResult result =
       logcat::AppView::fill(i_input.logcat, i_look, o_memory, i_logcat);
   ui::FullWindow::end();

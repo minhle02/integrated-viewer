@@ -17,8 +17,11 @@
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/ListRow.h"
+#include "iv/ui/MarkColor.h"
+#include "iv/ui/MenuButton.h"
 #include "iv/ui/Progress.h"
 #include "iv/ui/SegmentedControl.h"
+#include "iv/ui/SelectableText.h"
 #include "iv/ui/SidePanel.h"
 #include "iv/ui/StatusBar.h"
 #include "iv/ui/TabBar.h"
@@ -366,7 +369,8 @@ void ComponentsPage::drawControls(const ui::Look& i_look) {
 }
 
 void ComponentsPage::drawDevices(const ui::Look& i_look) {
-  heading("Dropdown, and a toggle that cannot be pressed", i_look);
+  heading("Dropdown with a prefix, and a toggle that cannot be pressed",
+          i_look);
   constexpr std::array<ui::DropdownOption, 3> DEVICES = {
       ui::DropdownOption{.label = "R5CT4021ABC"},
       ui::DropdownOption{.label = "emulator-5554"},
@@ -374,7 +378,7 @@ void ComponentsPage::drawDevices(const ui::Look& i_look) {
                          .note = "allow this computer on the device",
                          .disabled = true}};
   m_device = ui::Dropdown::draw({.id = "device",
-                                 .icon = ui::ICON_SMARTPHONE,
+                                 .prefix = "Device:",
                                  .label = DEVICES.at(m_device).label,
                                  .options = DEVICES,
                                  .chosen = m_device,
@@ -383,7 +387,7 @@ void ComponentsPage::drawDevices(const ui::Look& i_look) {
                  .value_or(m_device);
   ImGui::SameLine(0.0F, ui::SPACING_8);
   ui::Dropdown::draw({.id = "none",
-                      .icon = ui::ICON_CIRCLE_ALERT,
+                      .prefix = "Device:",
                       .label = "adb not reachable",
                       .empty = "No devices connected",
                       .wrong = true},
@@ -399,6 +403,27 @@ void ComponentsPage::drawDevices(const ui::Look& i_look) {
   ImGui::SameLine(0.0F, ui::SPACING_8);
   ui::ToggleButton::draw(
       {.id = "pause", .label = ui::ICON_PAUSE, .disabled = true}, i_look);
+
+  heading("A title to select, in a mark color, and a menu with a panel",
+          i_look);
+  ui::SelectableText::draw({.id = "title",
+                            .text = "AAOS-48213",
+                            .width = 160.0F,
+                            .oneLine = true,
+                            .strong = true,
+                            .mark = ui::MARK_COLOR_BLUE},
+                           i_look);
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  ui::MenuButton::draw({.id = "view", .label = "View"}, i_look, [&i_look] {
+    ui::Text::draw({.text = "Settings", .kind = ui::TEXT_KIND_HEADER}, i_look);
+    return ui::Button::draw({.id = "done", .label = "Done"}, i_look);
+  });
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  ui::MenuButton::draw({.id = "view-off",
+                        .label = "View",
+                        .disabled = true,
+                        .tooltip = "This page has no view settings"},
+                       i_look, {});
 }
 
 void ComponentsPage::drawFields(const ui::Look& i_look) {

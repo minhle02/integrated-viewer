@@ -46,6 +46,15 @@ bool button(const DropdownSpec& i_spec, const Look& i_look) {
                {i_spec.icon, i_look.fonts.text, ink});
     left += width + SPACING_4 + SPACING_2;
   }
+  if (!i_spec.prefix.empty()) {
+    const float width = Draw::width(i_look.fonts.text, i_spec.prefix);
+    Draw::text({ImVec2(left, press.area.min.y),
+                ImVec2(left + width + 1.0F, press.area.max.y)},
+               {i_spec.prefix, i_look.fonts.text,
+                Draw::color(i_look, i_spec.disabled ? COLOR_TOKEN_FAINT
+                                                    : COLOR_TOKEN_DIM)});
+    left += width + SPACING_4;
+  }
   const float chevron = press.area.max.x - SPACING_8 - ICON_SIZE;
   Draw::text({ImVec2(left, press.area.min.y),
               ImVec2(chevron - SPACING_4, press.area.max.y)},

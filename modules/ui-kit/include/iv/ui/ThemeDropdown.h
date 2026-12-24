@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <string_view>
 
 #include "iv/ui/Look.h"
 #include "iv/ui/Tokens.h"
@@ -13,6 +14,9 @@ struct ThemeDropdownSpec {
   // The app follows the system: the System row is chosen, and the shown row
   // has the chip "system".
   bool followsSystem = false;
+  // Before the name of the theme on the button, in a dim color, such as
+  // "Theme:".
+  std::string_view prefix = {};
 };
 
 // What the user picked in the list.
@@ -26,7 +30,7 @@ struct ThemePick {
 // the theme in use.
 class ThemeDropdown {
  public:
-  static constexpr float WIDTH = 170.0F;
+  static constexpr float WIDTH = 190.0F;
   // The row clicked, which closes the list.
   static std::optional<ThemePick> draw(const ThemeDropdownSpec& i_spec,
                                        const Look& i_look);

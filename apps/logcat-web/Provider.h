@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include "iv/adb/Transport.h"
@@ -96,7 +97,9 @@ class Provider<platform::ThreadPool> {
 template <>
 class Provider<ui::Window> {
  public:
-  static std::expected<std::unique_ptr<ui::Window>, base::Error> create();
+  // i_title names the tab.
+  static std::expected<std::unique_ptr<ui::Window>, base::Error> create(
+      const std::string& i_title);
 };
 
 // An engine in this process. It starts its thread when it is created. i_ports

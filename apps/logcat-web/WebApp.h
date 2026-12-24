@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "BundledFonts.h"
@@ -54,7 +55,7 @@ class WebApp {
   using Runtime = mvu::Runtime<logcat::AppUpdate>;
 
   WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
-         const ui::FontSet i_fonts);
+         const ui::FontSet i_fonts, std::optional<std::string> i_title);
 
   // Where the app's messages come from: the engine, and the streamer if the
   // page has one.
@@ -76,6 +77,7 @@ class WebApp {
   apps::FontFiles m_fontFiles;  // the window reads from them
   std::unique_ptr<ui::Window> m_window;
   ui::FontSet m_fonts;
+  std::string m_title;  // at the left end of the menu bar; empty: none
   // What the engine uses, if it is the page's own. The caches are cleared at
   // the start on every page, as an earlier visit may have left some.
   std::unique_ptr<platform::OpfsCacheStore> m_caches;

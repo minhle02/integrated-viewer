@@ -14,6 +14,7 @@
 #include <print>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -31,6 +32,7 @@
 #include "Provider.h"
 #include "PruneTask.h"
 #include "ThemeSettings.h"
+#include "WindowTitle.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
 #include "iv/kvstorage/Store.h"
@@ -193,7 +195,9 @@ int32_t run(const Options& i_options) {
   if (!fontFiles) {
     return fail(fontFiles.error());
   }
-  const auto window = Provider<ui::Window>::create(!i_options.screenshot);
+  const auto window = Provider<ui::Window>::create(
+      !i_options.screenshot,
+      apps::WindowTitle::of(i_options.title, "Integrated Viewer"));
   if (!window) {
     return fail(window.error());
   }
@@ -245,6 +249,10 @@ int32_t run(const Options& i_options) {
       std::vector<std::string> words;
       if (i_options.adb) {
         words = {"--adb", base::PathText::utf8(*i_options.adb)};
+      }
+      // The new window shows the same title.
+      if (i_options.title) {
+        words.insert(words.end(), {"--title", *i_options.title});
       }
       words.insert(words.end(), {"--fork", i_ticket});
       return starter.start(*program, words).has_value();
@@ -340,7 +348,11 @@ int32_t run(const Options& i_options) {
         bar.state().theme, screen.systemPrefersDark());
     ui::Theme::apply(theme);
     after = apps::LogcatWindow::draw(
-        {.bar = bar.state(), .logcat = runtime.state(), .devices = true},
+        {.bar = bar.state(),
+         .logcat = runtime.state(),
+         .devices = true,
+         .title = i_options.title ? std::string_view(*i_options.title)
+                                  : std::string_view{}},
         {theme, *fonts}, memory, bar.dispatcher(), runtime.dispatcher());
   };
 
@@ -486,7 +498,8 @@ int main(const int argc, const char* const argv[]) {
       return iv::desktop::run(*options);
     }
     std::fputs(
-        "usage: iv_logcat_desktop [--adb PATH] [--fork TICKET] [FILE...]\n"
+        "usage: iv_logcat_desktop [--adb PATH] [--fork TICKET] [--title TEXT]\n"
+        "                         [FILE...]\n"
         "       iv_logcat_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "       [select] [bookmark] [filter] [order] [stream] [pause]\n"
         "       [--quick TEXT] [--search TEXT] [--color-tag TEXT]\n"

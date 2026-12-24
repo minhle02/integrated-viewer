@@ -92,7 +92,7 @@ class Viewer {
       widgets.terminal = [this] { terminal = ImGui::GetContentRegionAvail(); };
       widgets.logcat = [this] { logcat = ImGui::GetContentRegionAvail(); };
       Pages pages;
-      pages.bar = [] { ImGui::Dummy(ImVec2(1.0F, BAR)); };
+      pages.bar = [](const Page /*page*/) { ImGui::Dummy(ImVec2(1.0F, BAR)); };
       pages.integrated = [this, &widgets] {
         IntegratedView::draw(m_look, memory, widgets);
       };

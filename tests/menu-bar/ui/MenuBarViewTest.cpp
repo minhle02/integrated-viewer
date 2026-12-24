@@ -20,6 +20,7 @@
 #include "iv/ui/Fonts.h"
 #include "iv/ui/FullWindow.h"
 #include "iv/ui/Theme.h"
+#include "iv/ui/ThemeDropdown.h"
 
 namespace iv::menubar {
 namespace {
@@ -28,6 +29,14 @@ constexpr float WINDOW_WIDTH = 1600.0F;
 constexpr float HEIGHT = 1000.0F;
 // The menu bar is as high as a toolbar.
 constexpr float BAR = 40.0F;
+// The theme drop-down ends at the right end of the bar, with room after it.
+constexpr float RIGHT = WINDOW_WIDTH - ui::SPACING_8;
+constexpr float THEME_LEFT = RIGHT - ui::ThemeDropdown::WIDTH;
+// The device drop-down, 250 wide, ends before the divider, without View.
+constexpr float DIVIDER = ui::SPACING_12 + 1.0F + ui::SPACING_12;
+constexpr float DEVICE_X = THEME_LEFT - DIVIDER - 125.0F;
+// View, just before the theme drop-down.
+constexpr float VIEW_X = THEME_LEFT - ui::SPACING_8 - 20.0F;
 
 class FontFiles {
  public:
@@ -66,6 +75,19 @@ class Viewer {
     io.BackendFlags = ImGuiBackendFlags_RendererHasTextures;
     io.DisplaySize = ImVec2(WINDOW_WIDTH, HEIGHT);
     io.ConfigMacOSXBehaviors = false;
+    // What Dear ImGui copies is kept here, not on the clipboard of the system.
+    ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+    platform.Platform_ClipboardUserData = this;
+    platform.Platform_SetClipboardTextFn = [](ImGuiContext* const i_context,
+                                              const char* const i_text) {
+      static_cast<Viewer*>(i_context->PlatformIO.Platform_ClipboardUserData)
+          ->copied = i_text;
+    };
+    platform.Platform_GetClipboardTextFn = [](ImGuiContext* const i_context) {
+      return static_cast<Viewer*>(
+                 i_context->PlatformIO.Platform_ClipboardUserData)
+          ->copied.c_str();
+    };
     const auto fonts = ui::Fonts::load(m_fontFiles.data());
     REQUIRE(fonts.has_value());
     m_look.fonts = *fonts;
@@ -90,7 +112,11 @@ class Viewer {
         }
       });
       ui::FullWindow::begin("window");
-      MenuBarView::draw({state, devices}, m_look, send);
+      MenuBarView::draw({.state = state,
+                         .devices = devices,
+                         .title = title,
+                         .view = view ? &*view : nullptr},
+                        m_look, send);
       ui::FullWindow::end();
       ChangeDeviceDialog::draw(state, "Changing device will stop it all.",
                                m_look, send);
@@ -129,9 +155,34 @@ class Viewer {
     return false;
   }
 
+  void drag(const float i_fromX, const float i_toX, const float i_y) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(i_fromX, i_y);
+    frames(2U);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frames(2U);
+    io.AddMousePosEvent(i_toX, i_y);
+    frames(2U);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frames(2U);
+  }
+
+  void copy() {
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    io.AddKeyEvent(ImGuiKey_C, true);
+    frames(2U);
+    io.AddKeyEvent(ImGuiKey_C, false);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    frames(2U);
+  }
+
   MenuBarState state;
   bool devices = true;
+  std::string title;
+  std::optional<ViewPanel> view;
   std::vector<MenuBarMsg> sent;
+  std::string copied;
 
  private:
   FontFiles m_fontFiles;
@@ -216,9 +267,9 @@ TEST_CASE("MenuBarView: when adb is not reachable the bar offers Retry") {
   viewer.state.devicesError = base::Error{base::ERROR_CODE_IO, "no server"};
   viewer.frames(3U);
   // The button is in the bar, after the drop-down. Find it by trying.
-  for (float x = 60.0F; x < 700.0F && !viewer.has<DevicesRetryPressed>();
-       x += 12.0F) {
-    viewer.click(x, BAR / 2.0F);
+  for (uint32_t step = 0U; step < 60U && !viewer.has<DevicesRetryPressed>();
+       ++step) {
+    viewer.click(THEME_LEFT - (12.0F * static_cast<float>(step)), BAR / 2.0F);
   }
   CHECK(viewer.has<DevicesRetryPressed>());
 }
@@ -226,12 +277,11 @@ TEST_CASE("MenuBarView: when adb is not reachable the bar offers Retry") {
 TEST_CASE("MenuBarView: a pick from the drop-down is sent") {
   Viewer viewer;
   // Open the drop-down, then click its second row.
-  viewer.click(100.0F, BAR / 2.0F);
-  for (float y = BAR + 8.0F; y < BAR + 120.0F && !viewer.has<DevicePicked>();
-       y += 10.0F) {
-    viewer.click(100.0F, y);
+  viewer.click(DEVICE_X, BAR / 2.0F);
+  for (uint32_t step = 0U; step < 12U && !viewer.has<DevicePicked>(); ++step) {
+    viewer.click(DEVICE_X, BAR + 8.0F + (10.0F * static_cast<float>(step)));
     if (!viewer.has<DevicePicked>()) {
-      viewer.click(100.0F, BAR / 2.0F);
+      viewer.click(DEVICE_X, BAR / 2.0F);
     }
   }
   CHECK(viewer.has<DevicePicked>());
@@ -286,9 +336,9 @@ TEST_CASE("MenuBarView: without devices, the bar has the theme only") {
   viewer.devices = false;
   viewer.frames(3U);
   // Where the drop-down of the devices would be, nothing opens.
-  viewer.click(100.0F, BAR / 2.0F);
-  for (float y = BAR + 8.0F; y < BAR + 120.0F; y += 10.0F) {
-    viewer.click(100.0F, y);
+  viewer.click(DEVICE_X, BAR / 2.0F);
+  for (uint32_t step = 0U; step < 12U; ++step) {
+    viewer.click(DEVICE_X, BAR + 8.0F + (10.0F * static_cast<float>(step)));
   }
   CHECK_FALSE(viewer.has<DevicePicked>());
   viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
@@ -301,10 +351,87 @@ TEST_CASE("MenuBarView: without devices, adb is not offered as a retry") {
   viewer.devices = false;
   viewer.state.devicesError = base::Error{base::ERROR_CODE_IO, "no server"};
   viewer.frames(3U);
-  for (float x = 60.0F; x < 700.0F; x += 12.0F) {
-    viewer.click(x, BAR / 2.0F);
+  for (uint32_t step = 0U; step < 110U; ++step) {
+    viewer.click(60.0F + (12.0F * static_cast<float>(step)), BAR / 2.0F);
   }
   CHECK_FALSE(viewer.has<DevicesRetryPressed>());
+}
+
+TEST_CASE("MenuBarView: the title is at the left end, and is copied") {
+  Viewer viewer;
+  viewer.title = "AAOS-48213";
+  viewer.frames(3U);
+  // A drag across all of it selects it, and Ctrl+C copies it.
+  viewer.drag(ui::SPACING_8 + 1.0F, 300.0F, BAR / 2.0F);
+  viewer.copy();
+  CHECK(viewer.copied == "AAOS-48213");
+  // The groups at the right end still work.
+  viewer.click(DEVICE_X, BAR / 2.0F);
+  viewer.click(DEVICE_X, BAR + 8.0F + ui::CONTROL_HEIGHT * 1.5F);
+  CHECK(viewer.has<DevicePicked>());
+}
+
+TEST_CASE("MenuBarView: a long title leaves room for the right end") {
+  Viewer viewer;
+  viewer.title = std::string(400U, 'W');
+  viewer.frames(3U);
+  // The title is cut at 360 points, so the device drop-down is in its place.
+  viewer.click(DEVICE_X, BAR / 2.0F);
+  viewer.click(DEVICE_X, BAR + 8.0F + ui::CONTROL_HEIGHT * 1.5F);
+  CHECK(viewer.has<DevicePicked>());
+}
+
+TEST_CASE("MenuBarView: View opens the panel of the page, which closes it") {
+  Viewer viewer;
+  uint32_t drawn = 0U;
+  bool chosen = false;
+  viewer.view = ViewPanel{.draw = [&](const ui::Look& /*look*/) {
+    ++drawn;
+    return chosen;
+  }};
+  viewer.frames(3U);
+  CHECK(drawn == 0U);
+  viewer.click(VIEW_X, BAR / 2.0F);
+  CHECK(drawn > 0U);
+  // The page's choice closes the panel.
+  chosen = true;
+  viewer.frames(3U);
+  const uint32_t closedAt = drawn;
+  viewer.frames(3U);
+  CHECK(drawn == closedAt);
+}
+
+TEST_CASE("MenuBarView: Escape closes the View panel") {
+  Viewer viewer;
+  uint32_t drawn = 0U;
+  viewer.view = ViewPanel{.draw = [&](const ui::Look& /*look*/) {
+    ++drawn;
+    return false;
+  }};
+  viewer.frames(3U);
+  viewer.click(VIEW_X, BAR / 2.0F);
+  REQUIRE(drawn > 0U);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+  viewer.frames(2U);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+  viewer.frames(2U);
+  const uint32_t closedAt = drawn;
+  viewer.frames(3U);
+  CHECK(drawn == closedAt);
+}
+
+TEST_CASE("MenuBarView: View of a page with no view settings is off") {
+  Viewer viewer;
+  viewer.view = ViewPanel{.offReason = "The Logcat page has no view settings"};
+  viewer.frames(3U);
+  viewer.click(VIEW_X, BAR / 2.0F);
+  // Nothing opened: a click under it hits no list.
+  viewer.click(VIEW_X, BAR + 30.0F);
+  CHECK(viewer.sent.empty());
+  // The theme drop-down is still at the right end.
+  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
+  viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_STONE_LIGHT));
+  CHECK(viewer.state.theme == std::optional<std::string>("stone-light"));
 }
 
 TEST_CASE("MenuBarView: the theme is the one picked, or follows the system") {

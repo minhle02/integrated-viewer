@@ -28,6 +28,8 @@ struct TextSpec {
   bool wrap = false;
   // Kept this far from the left of where it starts, and from the right.
   float margin = 0.0F;
+  // One line no wider than this. 0: the room there is.
+  float width = 0.0F;
 };
 
 // Words in a view, in the theme's colors and fonts.

@@ -27,8 +27,10 @@ struct DropdownOption {
 
 struct DropdownSpec {
   const char* id = "dropdown";
-  // On the button: an icon, and what is chosen or what there is to do.
+  // On the button: an icon, a prefix in a dim color, such as "Device:", and
+  // what is chosen or what there is to do.
   std::string_view icon = {};
+  std::string_view prefix = {};
   std::string_view label = {};
   std::span<const DropdownOption> options = {};
   std::optional<size_t> chosen = {};  // marked in the list

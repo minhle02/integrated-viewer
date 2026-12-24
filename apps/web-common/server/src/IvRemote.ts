@@ -30,6 +30,11 @@ export interface IvRemote {
    * Any other value, or none, shows no dialog. The viewer reads it once.
    */
   openFilesAtStart?: boolean;
+  /**
+   * Shown at the left end of the menu bar, and in the title of the tab, such
+   * as the name of the ticket. The viewer reads it once, at the start.
+   */
+  title?: string;
 }
 
 /** One entry of a folder of the host. */
@@ -44,5 +49,10 @@ export interface IvRemoteEntry {
 declare global {
   interface Window {
     ivRemote?: IvRemote;
+    /**
+     * The title of a page with no remote engine. `ivRemote.title` comes
+     * first. The viewer reads it once, at the start.
+     */
+    ivTitle?: string;
   }
 }

@@ -39,7 +39,7 @@ if(IV_BUILD_UI)
     SOURCES apps/CaptureDeletionTest.cpp apps/CaptureListingTest.cpp
             apps/CaptureVolumeTest.cpp apps/ForkStartTest.cpp
             apps/HandOverTest.cpp apps/ThemeSettingsTest.cpp
-            apps/WindowTaskTest.cpp
+            apps/WindowTaskTest.cpp apps/WindowTitleTest.cpp
     DEPS iv_apps_common)
   # The fake backend of the store's tests, and the fakes of the engine's tests:
   # a store of strings, and a pool.
@@ -119,7 +119,8 @@ if(EMSCRIPTEN)
     platform/web/BrowserTransportTest.cpp
     platform/web/BrowserVideoTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
-    platform/web/OpfsTempFileStoreTest.cpp)
+    platform/web/OpfsTempFileStoreTest.cpp
+    platform/web/PageTitleTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
   iv_add_test_js_library(iv_platform_tests FakeAdbHost.js)
   iv_add_test_js_library(iv_platform_tests FakeFetch.js)
@@ -536,6 +537,14 @@ if(IV_BUILD_UI AND NOT EMSCRIPTEN)
     DEPS iv_base iv_ui_kit)
   target_include_directories(iv_logcat_desktop_tests PRIVATE
     ${PROJECT_SOURCE_DIR}/apps/logcat-desktop)
+
+  # The command line of the desktop integrated app.
+  iv_add_test(iv_integrated_desktop_tests
+    SOURCES integrated-desktop/IntegratedOptionsTest.cpp
+            ${PROJECT_SOURCE_DIR}/apps/integrated-desktop/IntegratedOptions.cpp
+    DEPS iv_base iv_ui_kit iv_integrated_app)
+  target_include_directories(iv_integrated_desktop_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/apps/integrated-desktop)
 endif()
 
 iv_add_test(iv_table_model_tests

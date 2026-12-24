@@ -1,7 +1,9 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "iv/menubar/app/MenuBarMsg.h"
 #include "iv/menubar/app/MenuBarState.h"
@@ -11,17 +13,32 @@
 
 namespace iv::menubar {
 
+// What a page puts in the View panel of the bar.
+struct ViewPanel {
+  // Draws the view settings of the page in the open panel, and sends what the
+  // user does there to the page's own runtime. True: the user chose, and the
+  // panel closes. Empty: the page has no view settings, and View is off.
+  std::function<bool(const ui::Look&)> draw = {};
+  // The tooltip of View while it is off.
+  std::string_view offReason = {};
+};
+
 // What the bar reads.
 struct MenuBarInput {
   const MenuBarState& state;
-  // Whether the app has a way to the devices. Without it, the bar has the
-  // choice of the theme only.
+  // Whether the app has a way to the devices. Without it, the bar has no
+  // device group.
   bool devices = true;
+  // At the left end, from the integrator. Empty: none.
+  std::string_view title = {};
+  // The panel of the page shown. Null: the app has no View button.
+  const ViewPanel* view = nullptr;
 };
 
-// The bar across the top of the current area: the word Device and the
-// drop-down of the devices, or, when adb cannot be reached, the reason and
-// Retry; and at the right end, the choice of the theme.
+// The bar across the top of the current area. At the left end, the title. At
+// the right end: the device group, which is the drop-down of the devices, or,
+// when adb cannot be reached, the drop-down, Retry and the reason; a divider;
+// then View and the drop-down of the themes.
 class MenuBarView {
  public:
   static void draw(const MenuBarInput& i_input, const ui::Look& i_look,

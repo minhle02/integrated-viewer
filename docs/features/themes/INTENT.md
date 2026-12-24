@@ -16,7 +16,7 @@ This section describes the drop-down and what a pick does.
   3. Studio Dark, Studio Light
   4. Stone Dark, Stone Light
   5. Slate Dark, Slate Light
-- **The button** shows a palette icon and the name of the theme in use, such as **Stone Light**.
+- **The button** shows **Theme:** and the name of the theme in use, such as **Theme: Stone Light**.
 - **A pick applies at once** to all of the window: the three widgets, the Logcat page, the rail, the popups, the dialogs and the colors of the terminal.
 - **The first start follows the system.** With no saved pick, the app uses Graphite Dark when the system is dark, and Graphite Light when the system is light. The row **System** is marked, and the theme row in use has the chip **system**. When the system changes between dark and light, the app changes with it.
 - **A pick stays.** After a pick, the app keeps the theme between runs and no longer follows the system. The chip **system** goes away.

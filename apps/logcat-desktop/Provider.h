@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "iv/adb/Transport.h"
@@ -70,12 +71,13 @@ class Provider<platform::ThreadPool> {
   static std::unique_ptr<platform::ThreadPool> create();
 };
 
-// Creating a window can fail, such as where there is no display.
+// Creating a window can fail, such as where there is no display. i_title
+// names it.
 template <>
 class Provider<ui::Window> {
  public:
   static std::expected<std::unique_ptr<ui::Window>, base::Error> create(
-      const bool i_visible);
+      const bool i_visible, const std::string& i_title);
 };
 
 // An engine in this process. It starts its thread when it is created. i_ports

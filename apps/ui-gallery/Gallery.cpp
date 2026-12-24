@@ -112,8 +112,10 @@ void Gallery::draw(const bool i_systemPrefersDark) {
 }
 
 void Gallery::drawSwitches(const ui::Look& i_look) {
-  if (const auto picked = ui::ThemeDropdown::draw(
-          {.shown = i_look.theme, .followsSystem = !m_theme}, i_look)) {
+  if (const auto picked = ui::ThemeDropdown::draw({.shown = i_look.theme,
+                                                   .followsSystem = !m_theme,
+                                                   .prefix = "Theme:"},
+                                                  i_look)) {
     m_theme = picked->theme;
   }
   ImGui::SameLine(0.0F, ui::SPACING_24);

@@ -42,6 +42,11 @@ std::optional<Options> OptionsParser::parse(
       if (!options.fork) {
         return std::nullopt;
       }
+    } else if (word == "--title") {
+      options.title = next();
+      if (!options.title) {
+        return std::nullopt;
+      }
     } else if (setsUp && word == "stream") {
       options.stream = true;
     } else if (setsUp && word == "pause") {

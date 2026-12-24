@@ -762,6 +762,21 @@ For the web page, set up the backend as for the [web viewer](#web), then open `h
 | 25 | Press **Root** in the shell | The shell starts again by itself, as before. The mirror starts again by itself when the device is back | |
 | 26 | Start the app with two devices ready | No device is chosen, and nothing starts. After a pick in the first 30 seconds, both start | |
 
+#### Menu bar
+
+These checks are for the title and the groups of the menu bar. Start the app with `--title "AAOS-48213"`. For the web page, set `window.ivTitle = "AAOS-48213"` in `host.js`.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | Look at the menu bar and at the name of the window or the tab | The title is at the left end, bold, in blue. **Device:**, a divider, **View** and **Theme:** are at the right end, with no icons. The window is named **AAOS-48213 — Integrated Viewer** | |
+| 2 | Drag across a part of the title, then press ⌘C (Ctrl+C on Windows). Right-click it and choose **Copy** | Each copies what is selected. Typing does not change the title | |
+| 3 | Start the app with a title of 100 letters | The title stops at 360 points. A drag past its end scrolls it. The tooltip shows all of it. The groups at the right end do not move | |
+| 4 | Stream on the Logcat page, then press **New window** | The new window shows the same title | |
+| 5 | On the Logcat page, rest the mouse on **View** | **View** is off. Its tooltip says **The Logcat page has no view settings** | |
+| 6 | Start `iv_logcat_desktop --title "AAOS-48213"` | The title is at the left end. There is no **View** | |
+| 7 | Stop the adb server, and keep it from starting | **Device:** says **adb is not reachable** in red, then **Retry** and the reason. A reason that does not fit ends with dots, and its tooltip shows all of it | |
+| 8 | Web page with a remote engine: set `window.ivRemote.title` and `window.ivTitle` to two different texts | The title is that of `ivRemote` | |
+
 #### Logcat page and fork
 
 These checks are for the rail, the Logcat page and **New window**. Do them on the desktop app, then on the web page.

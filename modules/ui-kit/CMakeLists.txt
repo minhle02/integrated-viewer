@@ -12,6 +12,7 @@ iv_add_module(iv_ui_kit
     src/Fonts.cpp
     src/FullWindow.cpp
     src/ListRow.cpp
+    src/MenuButton.cpp
     src/Progress.cpp
     src/RailItem.cpp
     src/SegmentedControl.cpp

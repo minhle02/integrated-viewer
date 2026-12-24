@@ -12,17 +12,30 @@
 #include "iv/ui/Button.h"
 #include "iv/ui/Dropdown.h"
 #include "iv/ui/Icons.h"
+#include "iv/ui/MarkColor.h"
+#include "iv/ui/MenuButton.h"
+#include "iv/ui/SelectableText.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/Theme.h"
 #include "iv/ui/ThemeDropdown.h"
 #include "iv/ui/Toolbar.h"
+#include "iv/ui/Tooltip.h"
 
 namespace iv::menubar {
 namespace {
 
-constexpr float DEVICE_WIDTH = 240.0F;
+constexpr float DEVICE_WIDTH = 250.0F;
 constexpr float DEVICE_LIST_WIDTH = 360.0F;
 constexpr float ACTION_WIDTH = 72.0F;
+// The title is no wider than this.
+constexpr float TITLE_WIDEST = 360.0F;
+// Between the title and the groups at the right end, at the least.
+constexpr float TITLE_GAP = ui::SPACING_16;
+// Between two controls of a group, and before the reason.
+constexpr float GAP = ui::SPACING_8;
+constexpr float REASON_GAP = ui::SPACING_12;
+// The divider between two groups, with its room at each side.
+constexpr float DIVIDER = ui::SPACING_12 + 1.0F + ui::SPACING_12;
 
 std::string_view noteOf(const ports::DeviceStatus i_status) {
   if (i_status == ports::DEVICE_STATUS_UNAUTHORIZED) {
@@ -37,19 +50,82 @@ std::string_view noteOf(const ports::DeviceStatus i_status) {
   return {};
 }
 
-// The theme drop-down, at the right end of the bar. With no theme picked, the
-// shown theme follows the system.
+ui::TextSpec reasonSpec(const MenuBarState& i_state, const float i_width) {
+  return {.text = i_state.devicesError
+                      ? std::string_view(i_state.devicesError->message)
+                      : std::string_view{},
+          .kind = ui::TEXT_KIND_DIM,
+          .width = i_width};
+}
+
+ui::MenuButtonSpec viewSpec(const ViewPanel& i_panel) {
+  const bool off = !i_panel.draw;
+  return {.id = "view",
+          .label = "View",
+          .disabled = off,
+          .tooltip = off ? i_panel.offReason : std::string_view{}};
+}
+
+ui::SelectableTextSpec titleSpec(const std::string_view i_title,
+                                 const float i_width) {
+  return {.id = "title",
+          .text = i_title,
+          .width = i_width,
+          .oneLine = true,
+          .strong = true,
+          .mark = ui::MARK_COLOR_BLUE};
+}
+
+// Where each part of the bar goes: the width of the title, and of the reason
+// when adb cannot be reached, then of all that is at the right end.
+struct Widths {
+  float title = 0.0F;
+  float reason = 0.0F;
+  float right = 0.0F;
+};
+
+// The groups at the right end are of fixed widths. The title gets the room
+// that is left, up to its own width; the reason gets the room after that.
+Widths widthsOf(const MenuBarInput& i_input, const ui::Look& i_look,
+                const float i_room) {
+  const bool unreachable =
+      i_input.devices && i_input.state.devicesError.has_value();
+  float fixed = ui::ThemeDropdown::WIDTH;
+  if (i_input.view != nullptr) {
+    fixed += ui::MenuButton::width(viewSpec(*i_input.view), i_look) + GAP;
+  }
+  if (i_input.devices) {
+    fixed += DEVICE_WIDTH + DIVIDER;
+    if (unreachable) {
+      fixed += GAP + ACTION_WIDTH + REASON_GAP;
+    }
+  }
+  Widths widths;
+  if (!i_input.title.empty()) {
+    widths.title = std::min(
+        {TITLE_WIDEST,
+         ui::SelectableText::width(titleSpec(i_input.title, 0.0F), i_look),
+         std::max(0.0F, i_room - fixed - TITLE_GAP)});
+  }
+  if (unreachable) {
+    const float used = widths.title > 0.0F ? widths.title + TITLE_GAP : 0.0F;
+    widths.reason = std::min(
+        ui::Text::width(reasonSpec(i_input.state, 0.0F), i_look) + 1.0F,
+        std::max(0.0F, i_room - fixed - used));
+  }
+  widths.right = fixed + widths.reason;
+  return widths;
+}
+
+// The theme drop-down. With no theme picked, the shown theme follows the
+// system.
 void themeControl(const MenuBarState& i_state, const ui::Look& i_look,
                   const mvu::Dispatch<MenuBarMsg>& i_dispatch) {
-  const ImVec2 next = ImGui::GetCursorScreenPos();
-  const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x;
-  const float x =
-      std::max(next.x, right - ui::ThemeDropdown::WIDTH - ui::SPACING_8);
-  ImGui::SetCursorScreenPos(ImVec2(x, next.y));
   const bool follows =
       !i_state.theme || !ui::Theme::find(*i_state.theme).has_value();
   if (const auto picked = ui::ThemeDropdown::draw(
-          {.shown = i_look.theme, .followsSystem = follows}, i_look)) {
+          {.shown = i_look.theme, .followsSystem = follows, .prefix = "Theme:"},
+          i_look)) {
     std::optional<std::string> name;
     if (picked->theme) {
       name = std::string(ui::Theme::palette(*picked->theme).name);
@@ -58,14 +134,12 @@ void themeControl(const MenuBarState& i_state, const ui::Look& i_look,
   }
 }
 
-// The word Device, the drop-down, and when adb cannot be reached, Retry and
-// the reason.
-void deviceControls(const MenuBarState& i_state, const ui::Look& i_look,
-                    const mvu::Dispatch<MenuBarMsg>& i_dispatch) {
+// The drop-down of the devices, and when adb cannot be reached, Retry and the
+// reason, in i_reason.
+void deviceGroup(const MenuBarState& i_state, const float i_reason,
+                 const ui::Look& i_look,
+                 const mvu::Dispatch<MenuBarMsg>& i_dispatch) {
   const bool unreachable = i_state.devicesError.has_value();
-  ui::Text::draw({.text = "Device", .kind = ui::TEXT_KIND_DIM}, i_look);
-  ImGui::SameLine(0.0F, ui::SPACING_8);
-
   std::vector<ui::DropdownOption> options;
   options.reserve(i_state.devices.size());
   std::optional<size_t> chosen;
@@ -86,25 +160,24 @@ void deviceControls(const MenuBarState& i_state, const ui::Look& i_look,
   } else if (!options.empty()) {
     label = "Choose a device";
   }
-  const auto picked = ui::Dropdown::draw(
-      {.id = "device",
-       .icon = unreachable ? ui::ICON_CIRCLE_ALERT : ui::ICON_SMARTPHONE,
-       .label = label,
-       .options = options,
-       .chosen = chosen,
-       .empty = "No devices connected",
-       .width = DEVICE_WIDTH,
-       .listWidth = DEVICE_LIST_WIDTH,
-       .monospace = true,
-       .wrong = unreachable,
-       .disabled = unreachable},
-      i_look);
+  const auto picked = ui::Dropdown::draw({.id = "device",
+                                          .prefix = "Device:",
+                                          .label = label,
+                                          .options = options,
+                                          .chosen = chosen,
+                                          .empty = "No devices connected",
+                                          .width = DEVICE_WIDTH,
+                                          .listWidth = DEVICE_LIST_WIDTH,
+                                          .monospace = true,
+                                          .wrong = unreachable,
+                                          .disabled = unreachable},
+                                         i_look);
   if (picked) {
     i_dispatch.send(DevicePicked{i_state.devices[*picked].serial});
   }
 
   if (unreachable) {
-    ImGui::SameLine(0.0F, ui::SPACING_8);
+    ImGui::SameLine(0.0F, GAP);
     if (ui::Button::draw({.id = "retry",
                           .icon = ui::ICON_ROTATE_CW,
                           .label = "Retry",
@@ -112,10 +185,17 @@ void deviceControls(const MenuBarState& i_state, const ui::Look& i_look,
                          i_look)) {
       i_dispatch.send(DevicesRetryPressed{});
     }
-    ImGui::SameLine(0.0F, ui::SPACING_12);
-    ui::Text::draw(
-        {.text = i_state.devicesError->message, .kind = ui::TEXT_KIND_DIM},
-        i_look);
+    ImGui::SameLine(0.0F, REASON_GAP);
+    const ui::TextSpec reason = reasonSpec(i_state, i_reason);
+    if (i_reason > 0.0F) {
+      ui::Text::draw(reason, i_look);
+      // Cut: the tooltip shows all of it.
+      if (ui::Text::width(reason, i_look) + 1.0F > i_reason) {
+        ui::Tooltip::show(reason.text);
+      }
+    } else {
+      ImGui::Dummy(ImVec2(0.0F, ui::CONTROL_HEIGHT));
+    }
   }
 }
 
@@ -134,9 +214,24 @@ ui::ThemeId MenuBarView::themeOf(const std::optional<std::string>& i_name,
 void MenuBarView::draw(const MenuBarInput& i_input, const ui::Look& i_look,
                        const mvu::Dispatch<MenuBarMsg>& i_dispatch) {
   ui::Toolbar::begin("menu-bar", i_look);
+  const ImVec2 start = ImGui::GetCursorScreenPos();
+  const float right =
+      ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - ui::SPACING_8;
+  const Widths widths = widthsOf(i_input, i_look, right - start.x);
+  if (widths.title > 0.0F) {
+    ui::SelectableText::draw(titleSpec(i_input.title, widths.title), i_look);
+  }
+  ImGui::SetCursorScreenPos(
+      ImVec2(std::max(start.x + widths.title, right - widths.right), start.y));
   if (i_input.devices) {
-    deviceControls(i_input.state, i_look, i_dispatch);
-    ImGui::SameLine(0.0F, ui::SPACING_12);
+    deviceGroup(i_input.state, widths.reason, i_look, i_dispatch);
+    ui::Toolbar::divider(i_look);
+  }
+  if (i_input.view != nullptr) {
+    const ViewPanel& panel = *i_input.view;
+    ui::MenuButton::draw(viewSpec(panel), i_look,
+                         [&panel, &i_look] { return panel.draw(i_look); });
+    ImGui::SameLine(0.0F, GAP);
   }
   themeControl(i_input.state, i_look, i_dispatch);
   ui::Toolbar::end();

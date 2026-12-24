@@ -16,8 +16,8 @@ namespace iv::integrated {
 // What the app draws in the shell. Each fills the current Dear ImGui child
 // area, which the view has opened for it.
 struct Pages {
-  // The menu bar, across the top, above the page shown.
-  std::function<void()> bar;
+  // The menu bar, across the top, above the page shown, which it gets.
+  std::function<void(Page)> bar;
   std::function<void()> integrated;
   std::function<void()> logcat;
 };
