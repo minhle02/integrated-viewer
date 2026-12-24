@@ -31,7 +31,7 @@
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)
 
 #if IV_LOG_LEVEL >= IV_LOG_LEVEL_FATAL
-#define IV_LOG_FATAL(...)                                                  \
+#define IV_LOG_FATAL(...)                                              \
   ::iv::base::Logger::fatal(__func__, std::source_location::current(), \
                             __VA_ARGS__)
 #else
@@ -39,7 +39,7 @@
 #endif
 
 #if IV_LOG_LEVEL >= IV_LOG_LEVEL_ERROR
-#define IV_LOG_ERROR(...)                                                  \
+#define IV_LOG_ERROR(...)                                              \
   ::iv::base::Logger::error(__func__, std::source_location::current(), \
                             __VA_ARGS__)
 #else
@@ -47,7 +47,7 @@
 #endif
 
 #if IV_LOG_LEVEL >= IV_LOG_LEVEL_WARNING
-#define IV_LOG_WARNING(...)                                                  \
+#define IV_LOG_WARNING(...)                                              \
   ::iv::base::Logger::warning(__func__, std::source_location::current(), \
                               __VA_ARGS__)
 #else
@@ -55,7 +55,7 @@
 #endif
 
 #if IV_LOG_LEVEL >= IV_LOG_LEVEL_INFO
-#define IV_LOG_INFO(...)                                                  \
+#define IV_LOG_INFO(...)                                              \
   ::iv::base::Logger::info(__func__, std::source_location::current(), \
                            __VA_ARGS__)
 #else
@@ -63,7 +63,7 @@
 #endif
 
 #if IV_LOG_LEVEL >= IV_LOG_LEVEL_DEBUG
-#define IV_LOG_DEBUG(...)                                                  \
+#define IV_LOG_DEBUG(...)                                              \
   ::iv::base::Logger::debug(__func__, std::source_location::current(), \
                             __VA_ARGS__)
 #else
@@ -71,7 +71,7 @@
 #endif
 
 #if IV_LOG_LEVEL >= IV_LOG_LEVEL_VERBOSE
-#define IV_LOG_VERBOSE(...)                                                  \
+#define IV_LOG_VERBOSE(...)                                              \
   ::iv::base::Logger::verbose(__func__, std::source_location::current(), \
                               __VA_ARGS__)
 #else

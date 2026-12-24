@@ -358,8 +358,9 @@ TEST_CASE("iv_logcat_host: a file of the machine is opened with --open-paths",
   CHECK(program.errorText().empty());
 }
 
-TEST_CASE("iv_logcat_host: without --open-paths a file of the machine is refused",
-          "[engine][process]") {
+TEST_CASE(
+    "iv_logcat_host: without --open-paths a file of the machine is refused",
+    "[engine][process]") {
   Program program({});
   program.send(logcat::OpenFiles{ports::FileRefs::of(
       ports::VOLUME_ID_FILES,
@@ -384,7 +385,8 @@ TEST_CASE("iv_logcat_host: a file that the host serves is opened by its name",
   CHECK(program.exitCode() == 0);
 }
 
-TEST_CASE("iv_logcat_host: its logs are frames, by the level", "[engine][process]") {
+TEST_CASE("iv_logcat_host: its logs are frames, by the level",
+          "[engine][process]") {
   Program program({"--log-level", "warning"});
   program.send(9U, {std::byte{1}});  // a kind that is not known
   REQUIRE(program.waitFor([&] { return !program.logs().empty(); }));
@@ -426,8 +428,9 @@ TEST_CASE("iv_logcat_host: --help is told on stdout", "[engine][process]") {
   CHECK(program.outputText().contains("usage:"));
 }
 
-TEST_CASE("iv_logcat_host: with --streams the devices of an adb server are told",
-          "[engine][process][stream]") {
+TEST_CASE(
+    "iv_logcat_host: with --streams the devices of an adb server are told",
+    "[engine][process][stream]") {
   const FakeAdbServer adb("emulator-5554\tdevice\nR5CT1234\tunauthorized\n");
   const std::filesystem::path folder =
       std::filesystem::temp_directory_path() /

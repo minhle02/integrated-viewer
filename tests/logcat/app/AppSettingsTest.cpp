@@ -160,12 +160,14 @@ TEST_CASE("AppSettings: a field of the wrong type gets its default") {
   CHECK(got.filter.when.levels == 0U);
 }
 
-TEST_CASE("AppSettings: version 1 colors read as the user colors in their place") {
+TEST_CASE(
+    "AppSettings: version 1 colors read as the user colors in their place") {
   kvstorage::MemoryKvBackend backend;
   backend.texts["logcat.filters"] =
       "version = 1\n"
       "[[filters]]\nkind = 'positive'\ncolor = 5\ntag = 'a'\n"
-      "[[filters]]\nkind = 'positive'\ncolor = 8\nstyle = 'highlight'\ntag = 'b'\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 8\nstyle = 'highlight'\ntag = "
+      "'b'\n"
       "[[filters]]\nkind = 'positive'\ncolor = 10\ntag = 'c'\n"
       "[[filters]]\nkind = 'positive'\ncolor = 'blue'\ntag = 'd'\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
@@ -186,7 +188,8 @@ TEST_CASE("AppSettings: an unknown color is none, and an unknown style Text") {
   kvstorage::MemoryKvBackend backend;
   backend.texts["logcat.filters"] =
       "version = 2\n"
-      "[[filters]]\nkind = 'positive'\ncolor = 'teal'\nstyle = 'glow'\ntag = 'a'\n"
+      "[[filters]]\nkind = 'positive'\ncolor = 'teal'\nstyle = 'glow'\ntag = "
+      "'a'\n"
       "[[filters]]\nkind = 'color'\ncolor = 'blue-'\ntag = 'b'\n"
       "[[filters]]\nkind = 'positive'\ncolor = 'green-darkest'\ntag = 'c'\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);

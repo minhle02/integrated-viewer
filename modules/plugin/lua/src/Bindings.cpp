@@ -185,9 +185,8 @@ std::optional<FunctionRef> optionalFunction(const Fields& i_fields,
     lua_pop(i_fields.lua(), 1);
     return std::nullopt;
   }
-  const FunctionRef function =
-      functionAt(i_fields.lua(), -1,
-                 std::format("{}: {}", i_fields.what(), i_name));
+  const FunctionRef function = functionAt(
+      i_fields.lua(), -1, std::format("{}: {}", i_fields.what(), i_name));
   lua_pop(i_fields.lua(), 1);
   return function;
 }
@@ -249,9 +248,9 @@ std::optional<Action> optionalAction(const Fields& i_fields,
     lua_pop(i_fields.lua(), 1);
     return std::nullopt;
   }
-  Action action = actionAt(i_fields.lua(), -1,
-                           std::format("{}: {}", i_fields.what(), i_name),
-                           i_held);
+  Action action =
+      actionAt(i_fields.lua(), -1,
+               std::format("{}: {}", i_fields.what(), i_name), i_held);
   lua_pop(i_fields.lua(), 1);
   return action;
 }
@@ -374,8 +373,8 @@ void readNudge(const Fields& i_fields, RotaryActions& o_actions) {
                    "left", "up-left"});
       for (uint8_t each = 0U; each < DIRECTION_MAX; ++each) {
         const auto direction = static_cast<Direction>(each);
-        if (auto action =
-                optionalAction(nudge, RotaryGeometry::nameOf(direction), true)) {
+        if (auto action = optionalAction(
+                nudge, RotaryGeometry::nameOf(direction), true)) {
           o_actions.nudge.at(each) = std::move(*action);
         }
       }
@@ -1399,12 +1398,10 @@ void Bindings::install(lua_State* const o_lua) {
   luaL_setfuncs(o_lua, panelFunctions, 0);
   lua_setglobal(o_lua, "panel");
 
-  const luaL_Reg devFunctions[] = {entry<devKey>("key"),
-                                   entry<devTouch>("touch"),
-                                   entry<devText>("text"),
-                                   entry<devShell>("shell"),
-                                   entry<devExec>("exec"),
-                                   {nullptr, nullptr}};
+  const luaL_Reg devFunctions[] = {
+      entry<devKey>("key"),   entry<devTouch>("touch"),
+      entry<devText>("text"), entry<devShell>("shell"),
+      entry<devExec>("exec"), {nullptr, nullptr}};
   lua_newtable(o_lua);
   luaL_setfuncs(o_lua, devFunctions, 0);
   context.devRef = keep(o_lua);

@@ -25,7 +25,7 @@ struct RowsWanted {
 struct RowsCopy {
   std::map<uint64_t, Row> rows;  // by row number
   std::vector<RowSpan> missing;  // in row order
-  bool cut = false;  // more were selected than one copy takes
+  bool cut = false;              // more were selected than one copy takes
   CopyAs as;
 };
 

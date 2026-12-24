@@ -255,10 +255,9 @@ void PanelPaint::slider(const PaintContext& i_context, const Slider& i_slider,
     list.AddRect(corner(i_rect), farCorner(i_rect), color(i_context, edge),
                  CORNER);
     const std::string glyph = IconNames::glyphOf(i_icon).value_or("");
-    const float width = font.font
-                            ->CalcTextSizeA(BUTTON_ICON_SIZE, FLT_MAX, 0.0F,
-                                            glyph.c_str())
-                            .x;
+    const float width =
+        font.font->CalcTextSizeA(BUTTON_ICON_SIZE, FLT_MAX, 0.0F, glyph.c_str())
+            .x;
     list.AddText(font.font, BUTTON_ICON_SIZE,
                  ImVec2(i_rect.x + (i_rect.width - width) / 2.0F,
                         i_rect.y + (i_rect.height - BUTTON_ICON_SIZE) / 2.0F),
@@ -282,9 +281,9 @@ void PanelPaint::slider(const PaintContext& i_context, const Slider& i_slider,
                      ImVec2(x, parts.line + half),
                      color(i_context, ui::COLOR_TOKEN_ACCENT), half);
   const bool active = i_state.track.held || i_state.track.hovered;
-  list.AddCircleFilled(ImVec2(x, parts.line), parts.thumbRadius,
-                       color(i_context, active ? ui::COLOR_TOKEN_ACCENT
-                                               : ui::COLOR_TOKEN_TEXT));
+  list.AddCircleFilled(
+      ImVec2(x, parts.line), parts.thumbRadius,
+      color(i_context, active ? ui::COLOR_TOKEN_ACCENT : ui::COLOR_TOKEN_TEXT));
   list.AddCircle(ImVec2(x, parts.line), parts.thumbRadius,
                  color(i_context, ui::COLOR_TOKEN_BAR), 0, 1.5F);
 }

@@ -66,8 +66,8 @@ EMSCRIPTEN_KEEPALIVE void ivWebRemoteListDone(void* const i_listing,
   const std::unique_ptr<iv::platform::Listing> listing(
       static_cast<iv::platform::Listing*>(i_listing));
   if (i_error != nullptr) {
-    listing->done(std::unexpected(
-        iv::base::Error{iv::base::ERROR_CODE_IO, i_error}));
+    listing->done(
+        std::unexpected(iv::base::Error{iv::base::ERROR_CODE_IO, i_error}));
   } else {
     listing->done(std::move(listing->entries));
   }
@@ -78,8 +78,8 @@ EMSCRIPTEN_KEEPALIVE void ivWebRemoteSaveDone(void* const i_saving,
   const std::unique_ptr<iv::platform::Saving> saving(
       static_cast<iv::platform::Saving*>(i_saving));
   if (i_error != nullptr) {
-    saving->done(std::unexpected(
-        iv::base::Error{iv::base::ERROR_CODE_IO, i_error}));
+    saving->done(
+        std::unexpected(iv::base::Error{iv::base::ERROR_CODE_IO, i_error}));
   } else {
     saving->done({});
   }

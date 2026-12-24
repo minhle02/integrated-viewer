@@ -419,10 +419,9 @@ TEST_CASE("LuaPlugin: a wrong argument of dev is an error with its line") {
         "dev.touch('hold', 0, 0)", "dev.text(5)", "dev.shell('')",
         "dev.shell()"}) {
     INFO(call);
-    const auto loaded = load(
-        std::string(
-            "panel.add(ui.IconButton{ icon = 'mic', onPressed = function(dev)\n") +
-        call + "\nend })");
+    const auto loaded = load(std::string("panel.add(ui.IconButton{ icon = "
+                                         "'mic', onPressed = function(dev)\n") +
+                             call + "\nend })");
     REQUIRE_FALSE(loaded->plugin->error().has_value());
     RecordingDevice device;
     loaded->plugin->call(
@@ -444,12 +443,14 @@ TEST_CASE("LuaPlugin: an error in a function turns the plugin off") {
   const FunctionRef press =
       std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press);
   RecordingDevice device;
-  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(press, device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   REQUIRE(loaded->plugin->error().has_value());
   CHECK(has(errorOf(*loaded->plugin), "panel.lua:4: broken"));
   CHECK(device.calls.size() == 1U);
   // Off: nothing runs again.
-  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(press, device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   CHECK(device.calls.size() == 1U);
   // The tree is still there, as data.
   CHECK(std::holds_alternative<IconButton>(
@@ -700,9 +701,8 @@ TEST_CASE("LuaPlugin: the knob's center and nudge take onPressed/onReleased") {
                        {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false});
   loaded->plugin->call(*nudge.released, device,
                        {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false});
-  const std::vector<std::string> expected = {"shell c down", "shell c up",
-                                             "shell up-left down",
-                                             "shell up-left up"};
+  const std::vector<std::string> expected = {
+      "shell c down", "shell c up", "shell up-left down", "shell up-left up"};
   CHECK(device.calls == expected);
   // One for each direction.
   const auto& second = nodeAt<RotaryControl>(*loaded->plugin, 1U);
@@ -737,7 +737,8 @@ std::unique_ptr<Loaded> execPlugin() {
 
 }  // namespace
 
-TEST_CASE("LuaPlugin: dev.exec returns at once, and the callback gets the output") {
+TEST_CASE(
+    "LuaPlugin: dev.exec returns at once, and the callback gets the output") {
   const auto loaded = execPlugin();
   REQUIRE_FALSE(loaded->plugin->error().has_value());
   RecordingDevice device;
@@ -753,7 +754,8 @@ TEST_CASE("LuaPlugin: dev.exec returns at once, and the callback gets the output
   CHECK(loaded->plugin->finishExec({1U, EXEC_STATUS_OK, "line 1\n"}, device));
   CHECK(device.calls == std::vector<std::string>{"shell got line 1\n nil"});
   // Once only.
-  CHECK_FALSE(loaded->plugin->finishExec({1U, EXEC_STATUS_OK, "again"}, device));
+  CHECK_FALSE(
+      loaded->plugin->finishExec({1U, EXEC_STATUS_OK, "again"}, device));
 }
 
 TEST_CASE("LuaPlugin: dev.exec tells why it has no output") {
@@ -805,10 +807,9 @@ TEST_CASE("LuaPlugin: a wrong call of dev.exec is an error with its line") {
        {"dev.exec('ls')", "dev.exec('', function() end)",
         "dev.exec(5, function() end)", "dev.exec('ls', 'no')"}) {
     INFO(call);
-    const auto loaded = load(
-        std::string(
-            "panel.add(ui.IconButton{ icon = 'mic', onPressed = function(dev)\n") +
-        call + "\nend })");
+    const auto loaded = load(std::string("panel.add(ui.IconButton{ icon = "
+                                         "'mic', onPressed = function(dev)\n") +
+                             call + "\nend })");
     RecordingDevice device;
     loaded->plugin->call(
         std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
@@ -862,9 +863,12 @@ TEST_CASE("LuaPlugin: a wrong Slider is an error that says why") {
       {"ui.Slider{ min = 0, max = 5, step = -1 }", "step must be more than 0"},
       {"ui.Slider{ min = 0, max = 5, step = 6 }", "at most max - min"},
       {"ui.Slider{ min = '0', max = 5, step = 1 }", "must be a number"},
-      {"ui.Slider{ min = 0, max = 5, step = 1, value = 'a' }", "must be a number"},
-      {"ui.Slider{ min = 0, max = 5, step = 1, onChanged = 3 }", "must be a function"},
-      {"ui.Slider{ min = 0, max = 5, step = 1, color = 1 }", "unknown field \"color\""},
+      {"ui.Slider{ min = 0, max = 5, step = 1, value = 'a' }",
+       "must be a number"},
+      {"ui.Slider{ min = 0, max = 5, step = 1, onChanged = 3 }",
+       "must be a function"},
+      {"ui.Slider{ min = 0, max = 5, step = 1, color = 1 }",
+       "unknown field \"color\""},
       {"ui.Slider(5)", "needs a table"}};
   for (const auto& [call, why] : cases) {
     INFO(call);
@@ -912,8 +916,10 @@ TEST_CASE("LuaPlugin: setValue keeps the value in range and on a step") {
 
 TEST_CASE("LuaPlugin: setValue and getValue are wrong on other things") {
   const std::pair<const char*, const char*> cases[] = {
-      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue('a')", "must be a number"},
-      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue()", "must be a number"},
+      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue('a')",
+       "must be a number"},
+      {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue()",
+       "must be a number"},
       {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue(0/0)", "finite"},
       {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue(1/0)", "finite"},
       {"ui.GridLayout{ rows = 1, cols = 1 }:getValue()", "works on a Slider"},
@@ -941,10 +947,13 @@ TEST_CASE("LuaPlugin: a function can set and read a slider") {
   RecordingDevice device;
   const FunctionRef press =
       std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 1U).press);
-  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
-  loaded->plugin->call(press, device, {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(press, device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+  loaded->plugin->call(press, device,
+                       {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
   // setValue is the script's own change: it does not call onChanged.
-  CHECK(device.calls == std::vector<std::string>{"shell value 3", "shell value 6"});
+  CHECK(device.calls ==
+        std::vector<std::string>{"shell value 3", "shell value 6"});
   CHECK(nodeAt<Slider>(*loaded->plugin, 0U).value == 6.0);
 }
 
@@ -961,11 +970,14 @@ TEST_CASE("LuaPlugin: onChanged gets the value, whole or not") {
   args.kind = CALL_KIND_VALUE;
   args.value = 7.0;
   args.whole = true;
-  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 0U).onChanged, device, args);
+  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 0U).onChanged, device,
+                       args);
   args.value = 0.5;
   args.whole = false;
-  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 1U).onChanged, device, args);
-  CHECK(device.calls == std::vector<std::string>{"shell integer 7", "shell float 0.5"});
+  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 1U).onChanged, device,
+                       args);
+  CHECK(device.calls ==
+        std::vector<std::string>{"shell integer 7", "shell float 0.5"});
 }
 
 }  // namespace iv::plugin

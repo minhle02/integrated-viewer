@@ -58,8 +58,9 @@ struct SearchResultPressed {
 };
 
 using SearchMsg =
-    std::variant<SearchEdited, SearchRegexSet, SearchPressed, SearchClearPressed, SearchReplied,
-                 SearchProgressed, SearchEnded, SearchErrored, SearchReset,
-                 SearchRestarted, SearchRows, SearchResultPressed>;
+    std::variant<SearchEdited, SearchRegexSet, SearchPressed,
+                 SearchClearPressed, SearchReplied, SearchProgressed,
+                 SearchEnded, SearchErrored, SearchReset, SearchRestarted,
+                 SearchRows, SearchResultPressed>;
 
 }  // namespace iv::logcat

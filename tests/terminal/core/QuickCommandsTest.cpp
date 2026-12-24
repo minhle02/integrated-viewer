@@ -8,8 +8,8 @@ namespace iv::terminal {
 TEST_CASE("QuickCommands: a group is added with a trimmed name") {
   std::vector<QuickGroup> groups;
   uint32_t nextId = 1U;
-  CHECK(
-      QuickCommands::addGroup(groups, nextId, "  files ", ui::UserColor{ui::USER_HUE_CYAN}));
+  CHECK(QuickCommands::addGroup(groups, nextId, "  files ",
+                                ui::UserColor{ui::USER_HUE_CYAN}));
   REQUIRE(groups.size() == 1U);
   CHECK(groups[0].name == "files");
   CHECK(groups[0].id == 1U);
@@ -20,13 +20,15 @@ TEST_CASE("QuickCommands: a group is added with a trimmed name") {
 TEST_CASE("QuickCommands: an empty name is not added") {
   std::vector<QuickGroup> groups;
   uint32_t nextId = 1U;
-  CHECK_FALSE(
-      QuickCommands::addGroup(groups, nextId, "  ", ui::UserColor{ui::USER_HUE_RED}));
+  CHECK_FALSE(QuickCommands::addGroup(groups, nextId, "  ",
+                                      ui::UserColor{ui::USER_HUE_RED}));
   CHECK(groups.empty());
   CHECK(nextId == 1U);
-  CHECK(QuickCommands::addGroup(groups, nextId, "g", ui::UserColor{ui::USER_HUE_RED}));
+  CHECK(QuickCommands::addGroup(groups, nextId, "g",
+                                ui::UserColor{ui::USER_HUE_RED}));
   CHECK_FALSE(QuickCommands::addCommand(groups, nextId, 1U, {0U, "", "ls"}));
-  CHECK_FALSE(QuickCommands::changeGroup(groups, 1U, "", ui::UserColor{ui::USER_HUE_RED}));
+  CHECK_FALSE(QuickCommands::changeGroup(groups, 1U, "",
+                                         ui::UserColor{ui::USER_HUE_RED}));
   CHECK(groups[0].name == "g");
 }
 
@@ -51,7 +53,8 @@ TEST_CASE("QuickCommands: a group is changed and removed") {
   std::vector<QuickGroup> groups;
   uint32_t nextId = 1U;
   QuickCommands::addGroup(groups, nextId, "g", ui::UserColor{ui::USER_HUE_RED});
-  CHECK(QuickCommands::changeGroup(groups, 1U, "h", ui::UserColor{ui::USER_HUE_BLUE}));
+  CHECK(QuickCommands::changeGroup(groups, 1U, "h",
+                                   ui::UserColor{ui::USER_HUE_BLUE}));
   CHECK(groups[0].name == "h");
   CHECK(groups[0].color == ui::UserColor{ui::USER_HUE_BLUE});
   CHECK_FALSE(QuickCommands::removeGroup(groups, 7U));
@@ -67,7 +70,8 @@ TEST_CASE("QuickCommands: a command is typed line by line, with Enter") {
   CHECK(QuickCommands::typed("") == "\r");
 }
 
-TEST_CASE("QuickCommands: the next color is the true color fewest groups have") {
+TEST_CASE(
+    "QuickCommands: the next color is the true color fewest groups have") {
   std::vector<QuickGroup> groups;
   uint32_t nextId = 1U;
   CHECK(QuickCommands::nextFreeColor(groups) ==
@@ -95,7 +99,8 @@ TEST_CASE("QuickCommands: the next color is the true color fewest groups have") 
 TEST_CASE("QuickCommands: the next id is past every id") {
   std::vector<QuickGroup> groups;
   CHECK(QuickCommands::nextIdAfter(groups) == 1U);
-  groups.push_back({3U, "g", ui::UserColor{ui::USER_HUE_RED}, {{9U, "a", "b"}}});
+  groups.push_back(
+      {3U, "g", ui::UserColor{ui::USER_HUE_RED}, {{9U, "a", "b"}}});
   CHECK(QuickCommands::nextIdAfter(groups) == 10U);
 }
 

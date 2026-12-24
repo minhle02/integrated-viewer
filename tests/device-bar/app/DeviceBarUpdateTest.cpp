@@ -72,8 +72,7 @@ TEST_CASE("DeviceBarUpdate: a device that is not ready is not taken") {
                   .state.chosen.has_value());
 }
 
-TEST_CASE(
-    "DeviceBarUpdate: a pick while a link is active opens the dialog") {
+TEST_CASE("DeviceBarUpdate: a pick while a link is active opens the dialog") {
   DeviceBarState state = withDevices();
   state.chosen = "R1";
   state.active = only(LINK_TERMINAL);
@@ -91,8 +90,7 @@ TEST_CASE("DeviceBarUpdate: picking the chosen device again does nothing") {
   CHECK_FALSE(step.state.pending.has_value());
 }
 
-TEST_CASE(
-    "DeviceBarUpdate: Yes stops the active links and sets the device") {
+TEST_CASE("DeviceBarUpdate: Yes stops the active links and sets the device") {
   DeviceBarState state = withDevices();
   state.chosen = "R1";
   state.pending = "R2";
@@ -204,8 +202,8 @@ TEST_CASE("DeviceBarUpdate: Retry is one command for all the links") {
 }
 
 TEST_CASE("DeviceBarUpdate: the app tells which links are active") {
-  const Step step = DeviceBarUpdate::apply(
-      withDevices(), LinksChanged{only(LINK_TERMINAL)});
+  const Step step =
+      DeviceBarUpdate::apply(withDevices(), LinksChanged{only(LINK_TERMINAL)});
   CHECK(step.state.active == only(LINK_TERMINAL));
   CHECK_FALSE(DeviceBarUpdate::canChange(step.state));
 }

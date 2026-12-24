@@ -389,8 +389,7 @@ TEST_CASE("A filter's look goes to the filter list and to its rows") {
   rig.send(Intents::addMessageFilter(viewfb::FilterKind::Color, "lost", color,
                                      viewfb::UserColorStyle::Highlight));
   rig.send(Intents::bare<viewfb::FiltersApply>());
-  const viewfb::FilterSpec* const spec =
-      rig.port.filters()->items()->Get(0);
+  const viewfb::FilterSpec* const spec = rig.port.filters()->items()->Get(0);
   REQUIRE(spec->user_color() != nullptr);
   REQUIRE(spec->user_color()->hue() == ui::USER_HUE_BLUE);
   REQUIRE(spec->user_color()->shade() == ui::USER_SHADE_LIGHTER);

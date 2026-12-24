@@ -37,9 +37,9 @@ base::Error errorOf(const std::filesystem::path& i_path,
 // The cache's lock is a handle opened without sharing: if this one cannot be,
 // another holds it.
 bool locked(const std::filesystem::path& i_lock) {
-  const HANDLE handle = ::CreateFileW(i_lock.c_str(), GENERIC_READ, 0U, nullptr,
-                                      OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-                                      nullptr);
+  const HANDLE handle =
+      ::CreateFileW(i_lock.c_str(), GENERIC_READ, 0U, nullptr, OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL, nullptr);
   if (handle == INVALID_HANDLE_VALUE) {
     return ::GetLastError() == ERROR_SHARING_VIOLATION;
   }
@@ -97,8 +97,8 @@ std::expected<void, base::Error> DiskFolders::removeCaches(
   for (std::filesystem::recursive_directory_iterator it(i_folder, why), end;
        !why && it != end; it.increment(why)) {
     if (it->path().filename() == lockName() && locked(it->path())) {
-      return std::unexpected(base::Error{
-          base::ERROR_CODE_IO, "A window is using these caches."});
+      return std::unexpected(
+          base::Error{base::ERROR_CODE_IO, "A window is using these caches."});
     }
   }
   if (why) {

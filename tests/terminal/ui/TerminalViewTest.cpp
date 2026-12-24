@@ -198,9 +198,10 @@ TEST_CASE("the screen tells the app its size, once", "[terminal][ui]") {
   CHECK(later == count);
 }
 
-TEST_CASE("a smaller window changes the grid after a pause, and tells the "
-          "shell the grid",
-          "[terminal][ui]") {
+TEST_CASE(
+    "a smaller window changes the grid after a pause, and tells the "
+    "shell the grid",
+    "[terminal][ui]") {
   Viewer viewer;
   viewer.running();
   const CellSize before = viewer.screen().size();

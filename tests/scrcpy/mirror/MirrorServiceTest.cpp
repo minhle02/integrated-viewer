@@ -628,7 +628,8 @@ TEST_CASE("MirrorService: exec that is too slow ends with a timeout") {
   CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(5));
 }
 
-TEST_CASE("MirrorService: the time of exec counts from its start, not its call") {
+TEST_CASE(
+    "MirrorService: the time of exec counts from its start, not its call") {
   FakeLink link;
   FakeSink sink;
   MirrorService service(link, &sink, {}, [] {}, TIMES);

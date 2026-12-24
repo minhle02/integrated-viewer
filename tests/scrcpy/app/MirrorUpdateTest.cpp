@@ -697,7 +697,9 @@ TEST_CASE("MirrorUpdate: a plugin shell goes to the mirror's device") {
   CHECK(shell->command == "printf a > /x");
 }
 
-TEST_CASE("MirrorUpdate: a plugin exec goes to the mirror's device, with its ticket") {
+TEST_CASE(
+    "MirrorUpdate: a plugin exec goes to the mirror's device, with its "
+    "ticket") {
   const Step step = MirrorUpdate::apply(
       runningState(),
       PluginExec{7U, "getprop a", std::chrono::milliseconds(1500)});
@@ -782,7 +784,8 @@ TEST_CASE("MirrorUpdate: a new mirror ends the streams of the old one") {
   CHECK(std::holds_alternative<EndDeviceWork>(step.out.front()));
 }
 
-TEST_CASE("MirrorUpdate: the answer of a command is reported, whatever the mirror") {
+TEST_CASE(
+    "MirrorUpdate: the answer of a command is reported, whatever the mirror") {
   // Its ticket is the command's: it is not the mirror's, and is not dropped.
   MirrorState state = runningState();
   const Step step = MirrorUpdate::apply(

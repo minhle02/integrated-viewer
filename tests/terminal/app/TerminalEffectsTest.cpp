@@ -120,7 +120,8 @@ TEST_CASE("TerminalEffects: the groups are kept in the store") {
   auto store = kvstorage::Store::open(backend);
   TerminalEffects effects(shell, devices, feed, &store);
   effects.run(
-      SaveQuick{{{1U, "g", ui::UserColor{ui::USER_HUE_RED}, {{2U, "l", "ls"}}}}, {1U}},
+      SaveQuick{{{1U, "g", ui::UserColor{ui::USER_HUE_RED}, {{2U, "l", "ls"}}}},
+                {1U}},
       nobody());
   store.flush();
   const TerminalState state = QuickSettings::read(&store);

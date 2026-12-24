@@ -77,12 +77,13 @@ TEST_CASE("SliderGeometry: snap keeps a value in range, on a step") {
   CHECK(SliderGeometry::snap(slider, 38.0) == 40.0);
   CHECK(SliderGeometry::snap(slider, -20.0) == 0.0);
   CHECK(SliderGeometry::snap(slider, 500.0) == 100.0);
-  CHECK(SliderGeometry::snap(slider, std::numeric_limits<double>::quiet_NaN()) ==
-        0.0);
+  CHECK(SliderGeometry::snap(slider,
+                             std::numeric_limits<double>::quiet_NaN()) == 0.0);
 }
 
 TEST_CASE("SliderGeometry: the steps start at min") {
-  const Slider slider = SliderGeometry::make(3.0, 20.0, 4.0);  // 3 7 11 15 19 20
+  const Slider slider =
+      SliderGeometry::make(3.0, 20.0, 4.0);  // 3 7 11 15 19 20
   CHECK(SliderGeometry::snap(slider, 8.0) == 7.0);
   CHECK(SliderGeometry::snap(slider, 9.1) == 11.0);
 }
@@ -156,11 +157,11 @@ TEST_CASE("SliderGeometry: the parts of a slider") {
   CHECK(parts.value.y + parts.value.height <= parts.less.y);
   // The track is between the buttons, with a gap.
   CHECK(parts.track.x == Approx(parts.less.x + parts.less.width + SLIDER_GAP));
-  CHECK(parts.track.x + parts.track.width ==
-        Approx(parts.more.x - SLIDER_GAP));
+  CHECK(parts.track.x + parts.track.width == Approx(parts.more.x - SLIDER_GAP));
   // The thumb stays in the track.
   CHECK(parts.first == Approx(parts.track.x + SLIDER_THUMB_RADIUS));
-  CHECK(parts.last == Approx(parts.track.x + parts.track.width - SLIDER_THUMB_RADIUS));
+  CHECK(parts.last ==
+        Approx(parts.track.x + parts.track.width - SLIDER_THUMB_RADIUS));
   CHECK(SliderGeometry::thumbX(parts, 0.0) == Approx(parts.first));
   CHECK(SliderGeometry::thumbX(parts, 1.0) == Approx(parts.last));
 }
@@ -177,7 +178,8 @@ TEST_CASE("SliderGeometry: the thumb follows the mouse in the track") {
 }
 
 TEST_CASE("SliderGeometry: a very narrow slider does not divide by zero") {
-  const SliderParts parts = SliderGeometry::partsOf({0.0F, 0.0F, 40.0F, SLIDER_HEIGHT});
+  const SliderParts parts =
+      SliderGeometry::partsOf({0.0F, 0.0F, 40.0F, SLIDER_HEIGHT});
   CHECK(parts.track.width >= 0.0F);
   CHECK(SliderGeometry::fractionAtX(parts, 20.0F) >= 0.0);
 }

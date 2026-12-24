@@ -11,7 +11,8 @@ namespace iv::apps {
 class CaptureListing {
  public:
   // Every file of the store is a file of the tree, with its size.
-  static logcat::FolderListing of(const std::vector<ports::StoredFile>& i_files);
+  static logcat::FolderListing of(
+      const std::vector<ports::StoredFile>& i_files);
 };
 
 }  // namespace iv::apps

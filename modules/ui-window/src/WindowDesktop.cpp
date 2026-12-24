@@ -27,7 +27,8 @@ bool Window::waitForWork() {
     }
     // After a change of display, a short wait, to draw once more.
     if (m_lateRedraws > 0U) {
-      timeout = timeout < 0 ? RESCALE_WAIT_MS : std::min(timeout, RESCALE_WAIT_MS);
+      timeout =
+          timeout < 0 ? RESCALE_WAIT_MS : std::min(timeout, RESCALE_WAIT_MS);
     }
     if (SDL_WaitEventTimeout(&event, timeout)) {
       handle(event);

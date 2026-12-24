@@ -324,8 +324,7 @@ struct ExtensionPanel::Impl {
       pressAction(o_plugin, action,
                   {CALL_KIND_NUDGE, 0, i_part.direction, true},
                   {CALL_KIND_NUDGE, 0, i_part.direction, false},
-                  {CALL_KIND_DIRECTION, 0, i_part.direction, false}, let,
-                  true);
+                  {CALL_KIND_DIRECTION, 0, i_part.direction, false}, let, true);
     } else {
       step(o_plugin, i_knob,
            i_part.kind == ROTARY_PART_KIND_RING_CLOCKWISE ? 1 : -1);
@@ -794,10 +793,10 @@ struct ExtensionPanel::Impl {
     resizeBy("resize-bottom-left",
              {pos.x, bottom - GRIP_SIZE, GRIP_SIZE, GRIP_SIZE}, true, false,
              true, ImGuiMouseCursor_ResizeNESW);
-    resizeBy("resize-bottom-right",
-             {pos.x + size.x - GRIP_SIZE, bottom - GRIP_SIZE, GRIP_SIZE,
-              GRIP_SIZE},
-             false, true, true, ImGuiMouseCursor_ResizeNWSE);
+    resizeBy(
+        "resize-bottom-right",
+        {pos.x + size.x - GRIP_SIZE, bottom - GRIP_SIZE, GRIP_SIZE, GRIP_SIZE},
+        false, true, true, ImGuiMouseCursor_ResizeNWSE);
     ImDrawList& list = *i_context.list;
     const uint32_t color = PanelPaint::color(i_context, ui::COLOR_TOKEN_FAINT);
     const ImVec2 end(pos.x + size.x - 4.0F, pos.y + size.y - 4.0F);
@@ -1002,8 +1001,7 @@ struct ExtensionPanel::Impl {
     const Pressed less = claim(ImGui::GetID("less"), parts.less, onClick);
     const Pressed more = claim(ImGui::GetID("more"), parts.more, onClick);
     ImGui::PopItemFlag();
-    const Pressed track =
-        claim(ImGui::GetID("track"), parts.track, onClick);
+    const Pressed track = claim(ImGui::GetID("track"), parts.track, onClick);
     double next = i_slider.value;
     if (i_enabled && less.pressed) {
       next = SliderGeometry::stepped(i_slider, i_slider.value, -1);

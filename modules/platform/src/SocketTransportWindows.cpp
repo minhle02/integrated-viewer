@@ -40,9 +40,8 @@ class WinsockInit {
 void ensureStarted() { static const WinsockInit init; }
 
 base::Error systemError(const char* const i_what) {
-  const std::string message =
-      std::format("{}: {}", i_what,
-                  std::system_category().message(::WSAGetLastError()));
+  const std::string message = std::format(
+      "{}: {}", i_what, std::system_category().message(::WSAGetLastError()));
   IV_LOG_WARNING("{}", message);
   return {base::ERROR_CODE_IO, message};
 }

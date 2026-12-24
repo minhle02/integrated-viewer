@@ -57,12 +57,13 @@ TreeRowResult TreeRow::draw(const TreeRowSpec& i_spec, const Look& i_look) {
   float left = at.x + SPACING_4 + static_cast<float>(i_spec.depth) * INDENT;
   if (folder) {
     ImGui::SetCursorScreenPos(ImVec2(left, at.y));
-    const Press arrow = Draw::press("arrow", ImVec2(ARROW_WIDTH, CONTROL_HEIGHT));
+    const Press arrow =
+        Draw::press("arrow", ImVec2(ARROW_WIDTH, CONTROL_HEIGHT));
     Draw::text(arrow.area,
                {i_spec.expanded ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT,
                 i_look.fonts.text,
-                Draw::color(i_look,
-                            arrow.hovered ? COLOR_TOKEN_TEXT : COLOR_TOKEN_DIM)});
+                Draw::color(i_look, arrow.hovered ? COLOR_TOKEN_TEXT
+                                                  : COLOR_TOKEN_DIM)});
     result.expandToggled = arrow.clicked;
   }
   left += ARROW_WIDTH + SPACING_4;
@@ -77,8 +78,8 @@ TreeRowResult TreeRow::draw(const TreeRowSpec& i_spec, const Look& i_look) {
       {folder ? (i_spec.expanded ? ICON_FOLDER_OPEN : ICON_FOLDER)
               : ICON_FILE_TEXT,
        i_look.fonts.text,
-       Draw::color(i_look, i_spec.disabled ? COLOR_TOKEN_FAINT
-                                           : COLOR_TOKEN_DIM)});
+       Draw::color(i_look,
+                   i_spec.disabled ? COLOR_TOKEN_FAINT : COLOR_TOKEN_DIM)});
   left += ICON_WIDTH + SPACING_4;
 
   float right = row.max.x - SPACING_4;

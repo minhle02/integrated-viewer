@@ -539,8 +539,7 @@ TEST_CASE("A row in a Text look has every column in its color, a mark not") {
 TEST_CASE("A row in a Highlight look is filled, its text in the ink") {
   Screen screen;
   const UserColor color{USER_HUE_YELLOW, USER_SHADE_TRUE};
-  screen.rows.setStyle(
-      lookStyle(UserLook{color, USER_COLOR_STYLE_HIGHLIGHT}));
+  screen.rows.setStyle(lookStyle(UserLook{color, USER_COLOR_STYLE_HIGHLIGHT}));
   screen.settle();
   REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
   REQUIRE(screen.drawn.contains(packedOf(UserPalette::ink(color))));
@@ -550,8 +549,7 @@ TEST_CASE("A row in a Highlight look is filled, its text in the ink") {
 TEST_CASE("A selected row in Highlight keeps its fill, with a frame") {
   Screen screen;
   const UserColor color{USER_HUE_GREEN, USER_SHADE_DARKER};
-  screen.rows.setStyle(
-      lookStyle(UserLook{color, USER_COLOR_STYLE_HIGHLIGHT}));
+  screen.rows.setStyle(lookStyle(UserLook{color, USER_COLOR_STYLE_HIGHLIGHT}));
   screen.clickAt(OVER_ROWS_X, TABLE_HEADER_HEIGHT + ROW_HEIGHT * 2.5F);
   REQUIRE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
   REQUIRE(screen.drawn.contains(tokenOf(COLOR_TOKEN_FOCUS)));
@@ -562,7 +560,6 @@ TEST_CASE("A selected row in Highlight keeps its fill, with a frame") {
   screen.settle();
   REQUIRE(screen.drawn.contains(tokenOf(COLOR_TOKEN_SELECTED)));
 }
-
 
 }  // namespace
 }  // namespace iv::ui

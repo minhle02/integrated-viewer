@@ -29,8 +29,6 @@ std::string ServerArgs::mirror(const uint32_t i_scid,
       start(), i_scid, i_logicalDisplayId, i_maxSize);
 }
 
-std::string ServerArgs::listDisplays() {
-  return "dumpsys display";
-}
+std::string ServerArgs::listDisplays() { return "dumpsys display"; }
 
 }  // namespace iv::scrcpy

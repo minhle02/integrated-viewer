@@ -188,8 +188,8 @@ uint64_t MirrorPluginDevice::exec(std::string i_command,
 std::vector<plugin::ExecDone> MirrorPluginDevice::takeExecDone() {
   std::vector<plugin::ExecDone> out;
   for (ShellDone& done : m_inbox.take()) {
-    out.push_back({done.ticket, execStatusOf(done.status),
-                   std::move(done.output)});
+    out.push_back(
+        {done.ticket, execStatusOf(done.status), std::move(done.output)});
   }
   return out;
 }

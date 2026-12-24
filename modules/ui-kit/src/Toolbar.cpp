@@ -30,8 +30,8 @@ void Toolbar::begin(const char* const i_id, const Look& i_look,
   ImGui::BeginChild(i_id, ImVec2(0.0F, height), ImGuiChildFlags_None, flags);
   ImGui::PopStyleVar();
   const ImVec2 at = ImGui::GetCursorScreenPos();
-  const Rect bar{at, ImVec2(at.x + ImGui::GetContentRegionAvail().x,
-                            at.y + height)};
+  const Rect bar{
+      at, ImVec2(at.x + ImGui::GetContentRegionAvail().x, at.y + height)};
   Draw::fill(bar, Draw::color(i_look, COLOR_TOKEN_BAR));
   Draw::fill({ImVec2(bar.min.x, bar.max.y - 1.0F), bar.max},
              Draw::color(i_look, COLOR_TOKEN_LINE));

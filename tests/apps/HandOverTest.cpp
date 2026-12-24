@@ -1,13 +1,13 @@
 #include <array>
-#include <cstddef>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 
-#include "HandOver.h"
 #include "DeviceBarEffects.h"
+#include "HandOver.h"
 #include "MemoryKvBackend.h"
 #include "ThemeSettings.h"
 #include "iv/kvstorage/Store.h"
@@ -60,8 +60,7 @@ constexpr size_t LINKS = 3U;
 
 struct Rig {
   std::array<FakeLink, LINKS> links;
-  std::array<FeatureLink*, LINKS> pointers{&links[0], &links[1],
-                                                           &links[2]};
+  std::array<FeatureLink*, LINKS> pointers{&links[0], &links[1], &links[2]};
   devicebar::DeviceBarState state;
   std::vector<devicebar::DeviceBarMsg> sent;
   mvu::Dispatch<devicebar::DeviceBarMsg> dispatch{

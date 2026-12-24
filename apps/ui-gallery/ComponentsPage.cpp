@@ -21,10 +21,10 @@
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/SidePanel.h"
 #include "iv/ui/StatusBar.h"
+#include "iv/ui/TabBar.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
-#include "iv/ui/TabBar.h"
 #include "iv/ui/Toolbar.h"
 #include "iv/ui/TreeRow.h"
 
@@ -96,9 +96,9 @@ void ComponentsPage::draw(const ui::Look& i_look) {
   const float middle = ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT;
   ui::SidePanel::begin({.id = "side", .width = m_panelWidth, .height = middle},
                        i_look);
-  m_tab = ui::TabBar::draw({.id = "tabs", .labels = TABS, .chosen = m_tab},
-                           i_look)
-              .value_or(m_tab);
+  m_tab =
+      ui::TabBar::draw({.id = "tabs", .labels = TABS, .chosen = m_tab}, i_look)
+          .value_or(m_tab);
   if (m_tab == 0U) {
     drawExplorer(i_look);
   } else {
@@ -152,10 +152,9 @@ void ComponentsPage::drawExplorer(const ui::Look& i_look) {
                       .tooltip = "Open folder"},
                      i_look);
     ImGui::SameLine(0.0F, ui::SPACING_8);
-    ui::Button::draw({.id = "open",
-                      .label = "Open 2",
-                      .kind = ui::BUTTON_KIND_PRIMARY},
-                     i_look);
+    ui::Button::draw(
+        {.id = "open", .label = "Open 2", .kind = ui::BUTTON_KIND_PRIMARY},
+        i_look);
     ImGui::SameLine(0.0F, ui::SPACING_8);
     ui::Button::draw({.id = "save", .icon = ui::ICON_SAVE}, i_look);
     ImGui::SetCursorScreenPos(ImVec2(right - 56.0F, top));
@@ -168,7 +167,8 @@ void ComponentsPage::drawExplorer(const ui::Look& i_look) {
   const float files =
       ui::CONTROL_HEIGHT * (static_cast<float>(m_files.size()) + 1.0F) +
       ui::SPACING_8;
-  ImGui::BeginChild("tree", ImVec2(0.0F, ImGui::GetContentRegionAvail().y - files));
+  ImGui::BeginChild("tree",
+                    ImVec2(0.0F, ImGui::GetContentRegionAvail().y - files));
   // Children of a folder that is closed are not drawn.
   uint32_t hiddenBelow = UINT32_MAX;
   for (size_t i = 0U; i < m_nodes.size(); ++i) {
@@ -178,17 +178,18 @@ void ComponentsPage::drawExplorer(const ui::Look& i_look) {
     }
     hiddenBelow = node.folder && !node.expanded ? node.depth : UINT32_MAX;
     const std::string id = std::format("node{}", i);
-    const ui::TreeRowResult result = ui::TreeRow::draw(
-        {.id = id.c_str(),
-         .label = node.name,
-         .kind = node.folder ? ui::TREE_ROW_KIND_FOLDER : ui::TREE_ROW_KIND_FILE,
-         .depth = node.depth,
-         .expanded = node.expanded,
-         .checked = node.checked,
-         .note = node.size,
-         .selected = i == m_selected,
-         .disabled = node.size == "in use"},
-        i_look);
+    const ui::TreeRowResult result =
+        ui::TreeRow::draw({.id = id.c_str(),
+                           .label = node.name,
+                           .kind = node.folder ? ui::TREE_ROW_KIND_FOLDER
+                                               : ui::TREE_ROW_KIND_FILE,
+                           .depth = node.depth,
+                           .expanded = node.expanded,
+                           .checked = node.checked,
+                           .note = node.size,
+                           .selected = i == m_selected,
+                           .disabled = node.size == "in use"},
+                          i_look);
     m_selected = result.clicked ? i : m_selected;
     if (result.expandToggled || (result.opened && node.folder)) {
       node.expanded = !node.expanded;

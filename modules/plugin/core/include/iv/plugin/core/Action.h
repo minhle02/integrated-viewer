@@ -32,8 +32,8 @@ struct PressedForm {
 };
 
 // What a part does. Nothing is the first alternative.
-using Action = std::variant<std::monostate, KeyForm, ShellForm, FunctionRef,
-                            PressedForm>;
+using Action =
+    std::variant<std::monostate, KeyForm, ShellForm, FunctionRef, PressedForm>;
 
 // The eight directions of a nudge, clockwise from the top.
 enum Direction : uint8_t {

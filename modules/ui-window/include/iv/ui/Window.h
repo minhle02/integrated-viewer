@@ -83,7 +83,8 @@ class Window {
   // browser.
   void saveFile(const std::string& i_suggestedName, FileNamed i_done);
 
-  using FolderChosen = std::function<void(std::optional<std::filesystem::path>)>;
+  using FolderChosen =
+      std::function<void(std::optional<std::filesystem::path>)>;
 
   // Shows the system's chooser of a folder, and returns without waiting.
   // i_done is called once, on this thread, during a later frame(), with none if

@@ -210,8 +210,8 @@ void Window::saveFile(const std::string& i_suggestedName, FileNamed i_done) {
     FileNamed done;
     std::string suggested;  // kept until the dialog is done with it
   };
-  auto choice = std::make_unique<Choice>(m_inbox, std::move(i_done),
-                                         i_suggestedName);
+  auto choice =
+      std::make_unique<Choice>(m_inbox, std::move(i_done), i_suggestedName);
   const char* const suggested = choice->suggested.c_str();
   // SDL's types, `int` among them. It may call this on another thread.
   const auto chosen = [](void* const i_choice, const char* const* i_files,
@@ -248,7 +248,8 @@ void Window::chooseFolder(FolderChosen i_done) {
     std::optional<std::filesystem::path> path;
     if (i_folders != nullptr && *i_folders != nullptr) {
       // SDL gives names as UTF-8, on Windows too.
-      path = std::filesystem::path(reinterpret_cast<const char8_t*>(*i_folders));
+      path =
+          std::filesystem::path(reinterpret_cast<const char8_t*>(*i_folders));
     }
     {
       const std::lock_guard lock(taken->inbox->mutex);

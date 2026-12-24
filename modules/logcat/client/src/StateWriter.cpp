@@ -184,11 +184,11 @@ Offset<fb::FiltersSection> filters(Builder& o_builder,
     const String name = text(o_builder, item.name);
     const auto when = predicate(o_builder, item.filter.when);
     const std::optional<fb::UserColor> color = userColor(item.color);
-    items.push_back(fb::CreateFilterSpec(
-        o_builder, item.filter.id,
-        static_cast<fb::FilterKind>(item.filter.kind), item.filter.enabled,
-        name, when, pointer(color),
-        static_cast<fb::UserColorStyle>(item.style)));
+    items.push_back(
+        fb::CreateFilterSpec(o_builder, item.filter.id,
+                             static_cast<fb::FilterKind>(item.filter.kind),
+                             item.filter.enabled, name, when, pointer(color),
+                             static_cast<fb::UserColorStyle>(item.style)));
   }
   const auto list = o_builder.CreateVector(items);
   const auto quick = predicate(o_builder, state.quick);
@@ -506,8 +506,8 @@ Offset<fb::NoticesSection> noticesSection(Builder& o_builder,
 Offset<fb::UserColorsSection> userColorsSection(Builder& o_builder) {
   std::vector<String> hues;
   for (uint8_t hue = 0U; hue < ui::USER_HUE_MAX; ++hue) {
-    hues.push_back(text(o_builder, ui::UserPalette::hueLabel(
-                                       static_cast<ui::UserHue>(hue))));
+    hues.push_back(text(
+        o_builder, ui::UserPalette::hueLabel(static_cast<ui::UserHue>(hue))));
   }
   std::vector<String> shades;
   for (uint8_t shade = 0U; shade < ui::USER_SHADE_MAX; ++shade) {

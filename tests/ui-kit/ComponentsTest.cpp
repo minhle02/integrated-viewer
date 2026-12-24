@@ -273,8 +273,8 @@ constexpr float MORE_X = 8.0F * 18.0F + 7.0F * 8.0F + 12.0F;
 // The menu: under the row, inside a padding of 12, under its header of a
 // line and 8, and the gap after an item. The first square of the first row.
 constexpr float MENU_FIRST_X = 12.0F + 9.0F;
-constexpr float MENU_FIRST_Y = CONTROL_HEIGHT + 4.0F + 12.0F + 13.0F + 8.0F +
-                               4.0F + 9.0F;
+constexpr float MENU_FIRST_Y =
+    CONTROL_HEIGHT + 4.0F + 12.0F + 13.0F + 8.0F + 4.0F + 9.0F;
 
 TEST_CASE("A color picker reports the true color clicked") {
   std::optional<UserColor> picked;
@@ -325,9 +325,8 @@ TEST_CASE("More colors shows a square of a chosen color that is not true") {
 
 TEST_CASE("The Text box shows the look, or a plain line") {
   std::optional<UserLook> look;
-  Screen screen([&](const Look& i_look) {
-    ColorPreview::draw({.look = look}, i_look);
-  });
+  Screen screen(
+      [&](const Look& i_look) { ColorPreview::draw({.look = look}, i_look); });
   const UserColor color{USER_HUE_ORANGE, USER_SHADE_LIGHTER};
   REQUIRE_FALSE(screen.drawn.contains(packedOf(UserPalette::rgb(color))));
   look = UserLook{color};

@@ -155,7 +155,8 @@ std::optional<bool> content(const ui::Look& i_look,
     o_memory.item.filter.kind = static_cast<FilterKind>(*kind);
     // A color filter has a color from the start, so that the Text box shows
     // it.
-    if (o_memory.item.filter.kind == FILTER_KIND_COLOR && !o_memory.item.color) {
+    if (o_memory.item.filter.kind == FILTER_KIND_COLOR &&
+        !o_memory.item.color) {
       o_memory.item = FilterRules::normalized(std::move(o_memory.item));
     }
   }

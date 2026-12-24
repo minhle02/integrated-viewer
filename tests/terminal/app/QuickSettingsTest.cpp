@@ -144,11 +144,12 @@ TEST_CASE("QuickSettings: a section that does not parse is empty") {
 
 TEST_CASE("QuickSettings: the names of the colors") {
   CHECK(QuickSettings::colorName(ui::UserColor{ui::USER_HUE_CYAN}) == "cyan");
-  CHECK(QuickSettings::colorName(
-            {ui::USER_HUE_BLUE, ui::USER_SHADE_LIGHTER}) == "blue-lighter");
+  CHECK(QuickSettings::colorName({ui::USER_HUE_BLUE, ui::USER_SHADE_LIGHTER}) ==
+        "blue-lighter");
 }
 
-TEST_CASE("QuickSettings: the old names read as the user colors in their place") {
+TEST_CASE(
+    "QuickSettings: the old names read as the user colors in their place") {
   kvstorage::MemoryKvBackend backend;
   backend.texts["terminal.quick"] = R"(version = 1
 [[groups]]

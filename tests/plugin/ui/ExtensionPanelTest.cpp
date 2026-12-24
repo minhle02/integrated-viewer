@@ -764,7 +764,9 @@ TEST_CASE("ExtensionPanel: a light theme draws as well") {
   }
 }
 
-TEST_CASE("ExtensionPanel: onPressed runs on the press and onReleased on the release") {
+TEST_CASE(
+    "ExtensionPanel: onPressed runs on the press and onReleased on the "
+    "release") {
   Harness harness({{"a", R"(
     panel.add(ui.IconButton{ icon = "mic", text = "A",
       onPressed = function(dev) dev.shell("down") end,
@@ -807,7 +809,8 @@ TEST_CASE(
   CHECK(harness.device.calls[3] == "shell started");
 }
 
-TEST_CASE("ExtensionPanel: a button with onReleased only runs it on the release") {
+TEST_CASE(
+    "ExtensionPanel: a button with onReleased only runs it on the release") {
   Harness harness({{"a", R"(
     panel.add(ui.IconButton{ icon = "mic", text = "A",
       onReleased = function(dev) dev.shell("up") end })
@@ -841,7 +844,8 @@ TEST_CASE("ExtensionPanel: the knob's onPressed and onReleased") {
         std::vector<std::string>{"shell right down", "shell right up"});
 }
 
-TEST_CASE("ExtensionPanel: the answer of dev.exec reaches its callback in a frame") {
+TEST_CASE(
+    "ExtensionPanel: the answer of dev.exec reaches its callback in a frame") {
   Harness harness({{"a", R"(
     panel.add(ui.IconButton{ icon = "mic", text = "A", onPressed = function(dev)
       dev.exec("getprop a", function(out, err) dev.shell("got " .. tostring(out)) end)
@@ -911,9 +915,9 @@ TEST_CASE("ExtensionPanel: the buttons of a slider move it one step") {
   harness.click(less.x, less.y);
   harness.click(less.x, less.y);
   CHECK(sliderOf(harness).value == 4.0);
-  CHECK(harness.device.calls ==
-        std::vector<std::string>{"shell changed 6", "shell changed 5",
-                                 "shell changed 4"});
+  CHECK(harness.device.calls == std::vector<std::string>{"shell changed 6",
+                                                         "shell changed 5",
+                                                         "shell changed 4"});
 }
 
 TEST_CASE("ExtensionPanel: a button at the end of the range changes nothing") {
@@ -938,7 +942,9 @@ TEST_CASE("ExtensionPanel: a click on the track puts the thumb there") {
   CHECK(harness.device.calls == std::vector<std::string>{"shell changed 8"});
 }
 
-TEST_CASE("ExtensionPanel: a drag moves the thumb, and calls onChanged for each value") {
+TEST_CASE(
+    "ExtensionPanel: a drag moves the thumb, and calls onChanged for each "
+    "value") {
   Harness harness({{"a", SLIDER_SCRIPT}});
   const SliderParts parts = partsOf(harness);
   harness.down(SliderGeometry::thumbX(parts, 0.5), parts.line);
@@ -946,7 +952,8 @@ TEST_CASE("ExtensionPanel: a drag moves the thumb, and calls onChanged for each 
   CHECK(harness.device.calls.empty());
   harness.move(SliderGeometry::thumbX(parts, 0.7), parts.line);
   harness.move(SliderGeometry::thumbX(parts, 0.7), parts.line);
-  harness.move(SliderGeometry::thumbX(parts, 0.9), parts.line + 60.0F);  // off the track
+  harness.move(SliderGeometry::thumbX(parts, 0.9),
+               parts.line + 60.0F);  // off the track
   CHECK(sliderOf(harness).value == 9.0);
   // The mouse goes far past the end: the value stops at max.
   harness.move(parts.track.x + parts.track.width + 400.0F, parts.line);
@@ -954,8 +961,9 @@ TEST_CASE("ExtensionPanel: a drag moves the thumb, and calls onChanged for each 
   harness.move(parts.track.x - 400.0F, parts.line);
   CHECK(sliderOf(harness).value == 0.0);
   harness.up();
-  const std::vector<std::string> expected = {"shell changed 7", "shell changed 9",
-                                             "shell changed 10", "shell changed 0"};
+  const std::vector<std::string> expected = {
+      "shell changed 7", "shell changed 9", "shell changed 10",
+      "shell changed 0"};
   CHECK(harness.device.calls == expected);
   // After the release the mouse does not move it.
   harness.move(SliderGeometry::thumbX(parts, 0.3), parts.line);

@@ -473,9 +473,8 @@ uint32_t textColor(const Look& i_look, const RowStyle& i_style,
 // color under black or white text is not readable.
 void rowBackground(const Area& i_row, const std::optional<RowStyle>& i_style,
                    const bool i_selected, const Look& i_look) {
-  const bool highlight =
-      i_style && i_style->look &&
-      i_style->look->style == USER_COLOR_STYLE_HIGHLIGHT;
+  const bool highlight = i_style && i_style->look &&
+                         i_style->look->style == USER_COLOR_STYLE_HIGHLIGHT;
   if (highlight) {
     fill(i_row, Draw::user(i_style->look->color));
     if (i_selected) {
@@ -502,10 +501,10 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
     const Area row{ImVec2(i_body.min.x, top),
                    ImVec2(i_body.max.x, top + ROW_HEIGHT)};
     const std::optional<RowStyle> style = i_source.style(index);
-    rowBackground(row, style,
-                  i_state.selection &&
-                      TableSelect::contains(*i_state.selection, index),
-                  i_look);
+    rowBackground(
+        row, style,
+        i_state.selection && TableSelect::contains(*i_state.selection, index),
+        i_look);
     if (!style) {
       placeholder(i_columns, row, index, i_look);
       continue;

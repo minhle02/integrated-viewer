@@ -23,8 +23,8 @@ struct RemoteEntry {
 // later.
 class RemoteHostFiles {
  public:
-  using Listed = std::function<void(
-      std::expected<std::vector<RemoteEntry>, base::Error>)>;
+  using Listed =
+      std::function<void(std::expected<std::vector<RemoteEntry>, base::Error>)>;
   using Saved = std::function<void(std::expected<void, base::Error>)>;
 
   // Whether the page offers a listing: window.ivRemote.list and rootFolder.

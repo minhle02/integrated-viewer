@@ -97,7 +97,8 @@ void ShellRun::runOne(const Command& i_command) {
   const auto answer = [this, &i_command](const ShellStatus i_status,
                                          std::string i_output) {
     if (i_command.reads && !isCancelled()) {
-      m_context.emit(ShellDone{i_command.ticket, i_status, std::move(i_output)});
+      m_context.emit(
+          ShellDone{i_command.ticket, i_status, std::move(i_output)});
     }
   };
   auto started = m_context.link->run(i_command.serial, i_command.text);
@@ -150,8 +151,8 @@ void ShellRun::runOne(const Command& i_command) {
   }
   source->cancel();
   if (i_command.reads) {
-    answer(status, status == SHELL_STATUS_OK ? std::move(output)
-                                             : std::string());
+    answer(status,
+           status == SHELL_STATUS_OK ? std::move(output) : std::string());
     return;
   }
   if (!output.empty()) {

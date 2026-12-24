@@ -391,7 +391,8 @@ int32_t run(const Options& i_options) {
 std::filesystem::path crashLogPath() {
   wchar_t exePath[MAX_PATH]{};
   ::GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-  return std::filesystem::path(exePath).parent_path() / "iv_logcat_desktop_crash.log";
+  return std::filesystem::path(exePath).parent_path() /
+         "iv_logcat_desktop_crash.log";
 }
 
 void writeAndShow(const std::wstring& i_text) {

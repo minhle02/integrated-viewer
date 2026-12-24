@@ -152,19 +152,17 @@ TEST_CASE("RemoteHostFiles: saves names in the order given, under a name") {
   RemoteHostFiles files;
 
   std::promise<std::expected<void, base::Error>> ok;
-  files.save({"T1/a", "T1/b"}, "ok.log", [&ok](auto i_result) {
-    ok.set_value(std::move(i_result));
-  });
+  files.save({"T1/a", "T1/b"}, "ok.log",
+             [&ok](auto i_result) { ok.set_value(std::move(i_result)); });
   auto started = ok.get_future();
   REQUIRE(started.wait_for(10s) == std::future_status::ready);
   CHECK(started.get().has_value());
 
   // The fake refuses with what it was given.
   std::promise<std::expected<void, base::Error>> refused;
-  files.save({"T1/b", std::filesystem::path(u8"T1/로그")}, "combined.log",
-             [&refused](auto i_result) {
-               refused.set_value(std::move(i_result));
-             });
+  files.save(
+      {"T1/b", std::filesystem::path(u8"T1/로그")}, "combined.log",
+      [&refused](auto i_result) { refused.set_value(std::move(i_result)); });
   auto refusal = refused.get_future();
   REQUIRE(refusal.wait_for(10s) == std::future_status::ready);
   const auto result = refusal.get();

@@ -154,8 +154,7 @@ std::string MirrorStream::take(const StreamOutput i_output,
   return out;
 }
 
-std::optional<std::string> MirrorStream::takeLine(
-    const StreamOutput i_output) {
+std::optional<std::string> MirrorStream::takeLine(const StreamOutput i_output) {
   std::optional<std::string> out;
   {
     const std::lock_guard lock(m_mutex);

@@ -37,8 +37,7 @@ constexpr float ROW_GAP = 4.0F;
 // A group's color, the same in every theme.
 uint32_t userPacked(const ui::UserColor i_color) {
   const ui::Rgb rgb = ui::UserPalette::rgb(i_color);
-  return IM_COL32((rgb >> 16U) & 0xffU, (rgb >> 8U) & 0xffU, rgb & 0xffU,
-                  255U);
+  return IM_COL32((rgb >> 16U) & 0xffU, (rgb >> 8U) & 0xffU, rgb & 0xffU, 255U);
 }
 
 std::string upper(std::string i_text) {
@@ -137,8 +136,7 @@ bool tab(const QuickGroup& i_group, const bool i_open, const ui::Look& i_look) {
   list.AddRectFilled(
       ImVec2(at.x + TAB_PADDING, middle - SWATCH_SIZE / 2.0F),
       ImVec2(at.x + TAB_PADDING + SWATCH_SIZE, middle + SWATCH_SIZE / 2.0F),
-      userPacked(i_group.color),
-      ui::Theme::palette(i_look.theme).corner);
+      userPacked(i_group.color), ui::Theme::palette(i_look.theme).corner);
   const ui::FontRef& font = i_look.fonts.text;
   list.AddText(font.font, font.size,
                ImVec2(at.x + TAB_PADDING + SWATCH_SIZE + ui::SPACING_8,
@@ -306,9 +304,9 @@ void TerminalParts::quickBar(const TerminalState& i_state,
     ImGui::SetCursorPos(ImVec2(QUICK_PADDING, top + 4.0F));
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const ui::FontRef& font = i_look.fonts.header;
-    ImGui::GetWindowDrawList()->AddText(
-        font.font, font.size, at, userPacked(group->color),
-        name.c_str(), name.c_str() + name.size());
+    ImGui::GetWindowDrawList()->AddText(font.font, font.size, at,
+                                        userPacked(group->color), name.c_str(),
+                                        name.c_str() + name.size());
     for (size_t index = 0U; index < group->commands.size(); ++index) {
       const QuickCommand& command = group->commands[index];
       ImGui::SetCursorPos(

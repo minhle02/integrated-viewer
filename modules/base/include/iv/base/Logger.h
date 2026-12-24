@@ -15,15 +15,17 @@ class Logger {
   Logger() = delete;
 
   template <typename... Args>
-  static void fatal(std::string_view i_funcName, std::source_location i_location,
-                    std::string_view i_fmtStr, Args&&... i_args) {
+  static void fatal(std::string_view i_funcName,
+                    std::source_location i_location, std::string_view i_fmtStr,
+                    Args&&... i_args) {
     LogHandler::get()->fatal(getLogStr(i_funcName, i_location, i_fmtStr,
                                        std::forward<Args>(i_args)...));
   }
 
   template <typename... Args>
-  static void error(std::string_view i_funcName, std::source_location i_location,
-                    std::string_view i_fmtStr, Args&&... i_args) {
+  static void error(std::string_view i_funcName,
+                    std::source_location i_location, std::string_view i_fmtStr,
+                    Args&&... i_args) {
     LogHandler::get()->error(getLogStr(i_funcName, i_location, i_fmtStr,
                                        std::forward<Args>(i_args)...));
   }
@@ -44,8 +46,9 @@ class Logger {
   }
 
   template <typename... Args>
-  static void debug(std::string_view i_funcName, std::source_location i_location,
-                    std::string_view i_fmtStr, Args&&... i_args) {
+  static void debug(std::string_view i_funcName,
+                    std::source_location i_location, std::string_view i_fmtStr,
+                    Args&&... i_args) {
     LogHandler::get()->debug(getLogStr(i_funcName, i_location, i_fmtStr,
                                        std::forward<Args>(i_args)...));
   }

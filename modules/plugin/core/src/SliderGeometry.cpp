@@ -11,16 +11,15 @@ constexpr double EPSILON = 1e-9;
 constexpr double MOST = 1e9;
 constexpr uint32_t MOST_DECIMALS = 4U;
 
-bool isWhole(const double i_number) {
-  return std::floor(i_number) == i_number;
-}
+bool isWhole(const double i_number) { return std::floor(i_number) == i_number; }
 
 // The digits after the point that a number needs, at most MOST_DECIMALS.
 uint32_t decimalsOf(const double i_number) {
   double scale = 1.0;
   for (uint32_t digits = 0U; digits < MOST_DECIMALS; ++digits) {
     const double scaled = i_number * scale;
-    if (std::abs(scaled - std::round(scaled)) <= EPSILON * std::max(1.0, std::abs(scaled))) {
+    if (std::abs(scaled - std::round(scaled)) <=
+        EPSILON * std::max(1.0, std::abs(scaled))) {
       return digits;
     }
     scale *= 10.0;
@@ -61,10 +60,10 @@ Slider SliderGeometry::make(const double i_min, const double i_max,
   slider.max = i_max;
   slider.step = i_step;
   slider.whole = isWhole(i_min) && isWhole(i_max) && isWhole(i_step);
-  slider.decimals =
-      slider.whole ? 0U
-                   : std::max({decimalsOf(i_min), decimalsOf(i_max),
-                               decimalsOf(i_step), 1U});
+  slider.decimals = slider.whole
+                        ? 0U
+                        : std::max({decimalsOf(i_min), decimalsOf(i_max),
+                                    decimalsOf(i_step), 1U});
   slider.value = i_min;
   return slider;
 }
@@ -76,8 +75,8 @@ double SliderGeometry::snap(const Slider& i_slider, const double i_raw) {
   const double raw = std::clamp(i_raw, i_slider.min, i_slider.max);
   const double last =
       std::floor((i_slider.max - i_slider.min) / i_slider.step + EPSILON);
-  const double index = std::clamp(
-      std::round((raw - i_slider.min) / i_slider.step), 0.0, last);
+  const double index =
+      std::clamp(std::round((raw - i_slider.min) / i_slider.step), 0.0, last);
   double value = i_slider.min + index * i_slider.step;
   // The last step may be short of max: max is a value too.
   if (std::abs(raw - i_slider.max) < std::abs(raw - value)) {
@@ -94,12 +93,14 @@ double SliderGeometry::stepped(const Slider& i_slider, const double i_current,
   return rounded(i_slider, i_slider.min + index * i_slider.step);
 }
 
-double SliderGeometry::valueAt(const Slider& i_slider, const double i_fraction) {
+double SliderGeometry::valueAt(const Slider& i_slider,
+                               const double i_fraction) {
   return snap(i_slider, i_slider.min + std::clamp(i_fraction, 0.0, 1.0) *
-                            (i_slider.max - i_slider.min));
+                                           (i_slider.max - i_slider.min));
 }
 
-double SliderGeometry::fractionOf(const Slider& i_slider, const double i_value) {
+double SliderGeometry::fractionOf(const Slider& i_slider,
+                                  const double i_value) {
   return std::clamp((i_value - i_slider.min) / (i_slider.max - i_slider.min),
                     0.0, 1.0);
 }
@@ -123,8 +124,8 @@ SliderParts SliderGeometry::partsOf(const Rect& i_rect) {
   parts.track = {left, top, std::max(0.0F, right - left), SLIDER_ROW_HEIGHT};
   parts.thumbRadius = SLIDER_THUMB_RADIUS;
   parts.first = parts.track.x + parts.thumbRadius;
-  parts.last = std::max(parts.first, parts.track.x + parts.track.width -
-                                         parts.thumbRadius);
+  parts.last = std::max(parts.first,
+                        parts.track.x + parts.track.width - parts.thumbRadius);
   parts.line = top + SLIDER_ROW_HEIGHT / 2.0F;
   return parts;
 }
@@ -135,7 +136,8 @@ double SliderGeometry::fractionAtX(const SliderParts& i_parts,
   if (span <= 0.0F) {
     return 0.0;
   }
-  return std::clamp(static_cast<double>((i_x - i_parts.first) / span), 0.0, 1.0);
+  return std::clamp(static_cast<double>((i_x - i_parts.first) / span), 0.0,
+                    1.0);
 }
 
 float SliderGeometry::thumbX(const SliderParts& i_parts,

@@ -171,10 +171,10 @@ void QuickSettings::write(kvstorage::Store& o_store,
   kvstorage::Records groups;
   kvstorage::Records commands;
   for (const QuickGroup& group : i_groups) {
-    groups.emplace_back(std::vector<kvstorage::Field>{
-        {"id", static_cast<int64_t>(group.id)},
-        {"name", group.name},
-        {"color", colorName(group.color)}});
+    groups.emplace_back(
+        std::vector<kvstorage::Field>{{"id", static_cast<int64_t>(group.id)},
+                                      {"name", group.name},
+                                      {"color", colorName(group.color)}});
     for (const QuickCommand& command : group.commands) {
       commands.emplace_back(std::vector<kvstorage::Field>{
           {"group", static_cast<int64_t>(group.id)},

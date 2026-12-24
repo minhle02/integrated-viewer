@@ -49,9 +49,9 @@ TEST_CASE("Files are joined in the order given") {
   const Folder folder;
   write(folder.path() / "b.log", "bb\n");
   write(folder.path() / "a.log", "aa\n");
-  const auto saved = FileConcat::write(
-      {folder.path() / "a.log", folder.path() / "b.log"},
-      folder.path() / "out.log");
+  const auto saved =
+      FileConcat::write({folder.path() / "a.log", folder.path() / "b.log"},
+                        folder.path() / "out.log");
   REQUIRE(saved.has_value());
   CHECK(*saved == 6U);
   CHECK(read(folder.path() / "out.log") == "aa\nbb\n");
@@ -67,9 +67,9 @@ TEST_CASE("A file of several pieces, with any bytes, is copied whole") {
   }
   write(folder.path() / "big.bin", big);
   write(folder.path() / "small.bin", std::string("\0\r\n", 3));
-  const auto saved =
-      FileConcat::write({folder.path() / "big.bin", folder.path() / "small.bin"},
-                        folder.path() / "out.bin");
+  const auto saved = FileConcat::write(
+      {folder.path() / "big.bin", folder.path() / "small.bin"},
+      folder.path() / "out.bin");
   REQUIRE(saved.has_value());
   CHECK(*saved == big.size() + 3U);
   CHECK(read(folder.path() / "out.bin") == big + std::string("\0\r\n", 3));
@@ -79,21 +79,20 @@ TEST_CASE("An existing file is replaced") {
   const Folder folder;
   write(folder.path() / "in.log", "new");
   write(folder.path() / "out.log", "old and longer than the new");
-  REQUIRE(FileConcat::write({folder.path() / "in.log"},
-                            folder.path() / "out.log")
-              .has_value());
+  REQUIRE(
+      FileConcat::write({folder.path() / "in.log"}, folder.path() / "out.log")
+          .has_value());
   CHECK(read(folder.path() / "out.log") == "new");
 }
 
 TEST_CASE("A file may not be saved over a source, however it is spelled") {
   const Folder folder;
   write(folder.path() / "in.log", "keep me");
-  const auto direct = FileConcat::write({folder.path() / "in.log"},
-                                        folder.path() / "in.log");
+  const auto direct =
+      FileConcat::write({folder.path() / "in.log"}, folder.path() / "in.log");
   CHECK_FALSE(direct.has_value());
-  const auto spelled =
-      FileConcat::write({folder.path() / "in.log"},
-                        folder.path() / "." / "in.log");
+  const auto spelled = FileConcat::write({folder.path() / "in.log"},
+                                         folder.path() / "." / "in.log");
   CHECK_FALSE(spelled.has_value());
   CHECK(read(folder.path() / "in.log") == "keep me");
 }

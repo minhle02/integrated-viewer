@@ -27,8 +27,9 @@ FontRef smallFont(const Look& i_look) {
 // The width of the button, with room for the square of a color that is not
 // a true one.
 float moreWidth(const Look& i_look) {
-  return SPACING_8 + CHIP + SPACING_8 + Draw::width(i_look.fonts.text, MORE_LABEL) +
-         SPACING_4 + ICON_SIZE + SPACING_8;
+  return SPACING_8 + CHIP + SPACING_8 +
+         Draw::width(i_look.fonts.text, MORE_LABEL) + SPACING_4 + ICON_SIZE +
+         SPACING_8;
 }
 
 // What a square did.
@@ -42,9 +43,8 @@ struct Swatch {
 // the one under the mouse.
 Swatch swatch(const UserColor i_color, const bool i_chosen,
               const float i_height, const Look& i_look) {
-  ImGui::PushID(
-      static_cast<int>(static_cast<size_t>(i_color.shade) * USER_HUE_MAX +
-                       i_color.hue));
+  ImGui::PushID(static_cast<int>(
+      static_cast<size_t>(i_color.shade) * USER_HUE_MAX + i_color.hue));
   const Press press = Draw::press("swatch", ImVec2(SWATCH, i_height));
   ImGui::PopID();
   const float top = press.area.min.y + (i_height - SWATCH) / 2.0F;
@@ -89,10 +89,10 @@ bool moreButton(const std::optional<UserColor> i_other, const Look& i_look) {
     left += CHIP + SPACING_8;
   }
   const float chevron = press.area.max.x - SPACING_8 - ICON_SIZE;
-  Draw::text({ImVec2(left, press.area.min.y),
-              ImVec2(chevron - SPACING_4, press.area.max.y)},
-             {MORE_LABEL, i_look.fonts.text,
-              Draw::color(i_look, COLOR_TOKEN_TEXT)});
+  Draw::text(
+      {ImVec2(left, press.area.min.y),
+       ImVec2(chevron - SPACING_4, press.area.max.y)},
+      {MORE_LABEL, i_look.fonts.text, Draw::color(i_look, COLOR_TOKEN_TEXT)});
   Draw::text({ImVec2(chevron, press.area.min.y), press.area.max},
              {ICON_CHEVRON_DOWN, i_look.fonts.text,
               Draw::color(i_look, COLOR_TOKEN_DIM)});
@@ -113,7 +113,8 @@ std::optional<UserColor> menu(const std::optional<UserColor> i_chosen,
 
   std::optional<UserColor> clicked;
   std::optional<UserColor> hovered;
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(SPACING_8, GRID_ROW_GAP));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+                      ImVec2(SPACING_8, GRID_ROW_GAP));
   for (uint8_t shade = 0U; shade < USER_SHADE_MAX; ++shade) {
     if (shade == USER_SHADE_TRUE || shade == USER_SHADE_TRUE + 1U) {
       ImGui::Dummy(ImVec2(gridWidth, SPACING_2));
@@ -140,9 +141,9 @@ std::optional<UserColor> menu(const std::optional<UserColor> i_chosen,
              {MORE_LABEL, small, Draw::color(i_look, COLOR_TOKEN_DIM)});
   if (const std::optional<UserColor> named = hovered ? hovered : i_chosen) {
     const std::string name = UserPalette::label(*named);
-    Draw::text({header, ImVec2(header.x + gridWidth, headerBottom)},
-               {name, small, Draw::color(i_look, COLOR_TOKEN_TEXT),
-                TEXT_ALIGN_RIGHT});
+    Draw::text(
+        {header, ImVec2(header.x + gridWidth, headerBottom)},
+        {name, small, Draw::color(i_look, COLOR_TOKEN_TEXT), TEXT_ALIGN_RIGHT});
   }
   ImGui::Dummy(ImVec2(gridWidth, SPACING_2));
   const ImVec2 note = ImGui::GetCursorScreenPos();
@@ -186,7 +187,8 @@ std::optional<UserColor> ColorPicker::draw(const ColorPickerSpec& i_spec,
 
   // The menu is a window of its own, so it does not move the next item.
   ImGui::SetNextWindowPos(ImVec2(at.x, at.y + CONTROL_HEIGHT + SPACING_4));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(SPACING_12, SPACING_12));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                      ImVec2(SPACING_12, SPACING_12));
   ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Draw::popupCorner(i_look));
   const bool shown = ImGui::BeginPopup("menu");
   ImGui::PopStyleVar(2);

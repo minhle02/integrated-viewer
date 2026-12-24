@@ -52,7 +52,8 @@ TEST_CASE("A filter's look takes the row, and a row not held has none") {
   REQUIRE_FALSE(RowStyles::of(list, {item}, 1U));
 }
 
-TEST_CASE("The first matching color filter gives the look, else a positive one") {
+TEST_CASE(
+    "The first matching color filter gives the look, else a positive one") {
   FilterItem positive;
   positive.filter.id = 1U;
   positive.filter.kind = FILTER_KIND_POSITIVE;
