@@ -11,7 +11,7 @@
 // The canvas of the overlay, made after the video's, is kept too. Its 2D
 // context writes what it draws into a second log.
 addToLibrary({
-  $ivTestVideo: {log: [], decoder: null, video: null, overlay: null, drawLog: []},
+  $ivTestVideo: {log: [], decoder: null, video: null, videos: [], overlay: null, drawLog: []},
 
   // A 2D context that writes each drawing call into drawLog.
   $ivTestContext__deps: ['$ivTestVideo'],
@@ -47,6 +47,7 @@ addToLibrary({
     state.log = [];
     state.decoder = null;
     state.video = null;
+    state.videos = [];
     state.overlay = null;
     state.drawLog = [];
     globalThis.devicePixelRatio = 1;
@@ -90,7 +91,11 @@ addToLibrary({
     };
     const page = {
       getBoundingClientRect: () => ({left: 10, top: 20, width: 800, height: 400}),
-      after: (element) => { state.video = element; },
+      // The video canvases: the last one made, and all of them.
+      after: (element) => {
+        state.video = element;
+        state.videos.push(element);
+      },
     };
     globalThis.document = {
       getElementById: (id) => id === 'canvas' ? page : null,
@@ -99,7 +104,9 @@ addToLibrary({
         width: 0,
         height: 0,
         style: {},
+        removed: false,
         after: (element) => { state.overlay = element; },
+        remove() { this.removed = true; },
         getContext: () => ivTestContext(),
       }),
     };
@@ -177,6 +184,19 @@ addToLibrary({
          video.style.left, video.style.top, video.style.width, video.style.height,
          `${video.width}x${video.height}`].join(' ') :
         'none';
+    stringToUTF8(text, target, size);
+    return lengthBytesUTF8(text);
+  },
+
+  // Each video canvas that was made, as "id display left removed", joined by
+  // "|".
+  ivTestVideoCanvases__deps: ['$ivTestVideo', '$stringToUTF8', '$lengthBytesUTF8'],
+  ivTestVideoCanvases__proxy: 'sync',
+  ivTestVideoCanvases__sig: 'ipi',
+  ivTestVideoCanvases: (target, size) => {
+    const text = ivTestVideo.videos.map((video) =>
+        [video.id, video.style.display, video.style.left, video.removed ? 'removed' : 'kept']
+            .join(' ')).join('|');
     stringToUTF8(text, target, size);
     return lengthBytesUTF8(text);
   },

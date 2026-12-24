@@ -26,6 +26,15 @@ class AutoStart {
   AutoStart(menubar::LinkSet i_widgets, bool i_atStart, Clock::time_point i_now,
             Clock::duration i_patience);
 
+  // The widgets of i_layout that start by themselves: all but the logcat
+  // widget, which is for the user.
+  static menubar::LinkSet widgetsOf(integrated::Layout i_layout);
+
+  // The widgets that this watches from now on, such as after a change of the
+  // layout. Each one that comes into the set waits for i_patience from i_now,
+  // as at the start of the app. Each one that leaves it stops waiting.
+  void watch(menubar::LinkSet i_widgets, Clock::time_point i_now);
+
   // Called after the hand-over, before the view draws, in each frame. i_links
   // are in the order of integrated::Widget.
   //
@@ -52,8 +61,9 @@ class AutoStart {
         false;  // else the chosen device of the bar, from the start
     bool wasActive = false;  // in the last frame
     bool deviceGone = false;
-    std::optional<std::string> serial;  // the device that the widget last had
-    Clock::time_point deadline;
+    // The device that the widget last had.
+    std::optional<std::string> serial = std::nullopt;
+    Clock::time_point deadline = {};
     // While the device is ready and the widget is not startable: when it is
     // next asked again for what it needs.
     std::optional<Clock::time_point> nextRefresh = std::nullopt;

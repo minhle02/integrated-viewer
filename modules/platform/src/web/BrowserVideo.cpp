@@ -11,16 +11,18 @@
 extern "C" {
 
 int32_t ivWebVideoOffered();
+void ivWebVideoAdd(const void* i_owner);  // from any thread
 // These three run on the main thread only.
 void ivWebVideoPush(const void* i_owner, const void* i_bytes, uint32_t i_length,
                     double i_pts, int32_t i_isKeyFrame, const char* i_codec);
 void ivWebVideoReset(const void* i_owner);
 void ivWebVideoForget(const void* i_owner);
 // From any thread.
-void ivWebVideoPlace(double i_x, double i_y, double i_width, double i_height,
-                     double i_displayWidth, double i_displayHeight,
-                     const void* i_holes, int32_t i_count);
-void ivWebVideoHide();
+void ivWebVideoPlace(const void* i_owner, double i_x, double i_y,
+                     double i_width, double i_height, double i_displayWidth,
+                     double i_displayHeight, const void* i_holes,
+                     int32_t i_count);
+void ivWebVideoHide(const void* i_owner);
 
 // Called by BrowserVideo.js, on the main thread.
 EMSCRIPTEN_KEEPALIVE void ivBrowserVideoFailed(void* const o_owner,
@@ -31,6 +33,8 @@ EMSCRIPTEN_KEEPALIVE void ivBrowserVideoFailed(void* const o_owner,
 }  // extern "C"
 
 namespace iv::platform {
+
+BrowserVideo::BrowserVideo() { ivWebVideoAdd(this); }
 
 BrowserVideo::~BrowserVideo() {
   // After the work that is waiting, which holds this pointer.
@@ -82,11 +86,12 @@ void BrowserVideo::place(const float i_x, const float i_y, const float i_width,
                          const float i_displayHeight,
                          const std::span<const VideoHole> i_holes) {
   // The call waits for the main thread, so the holes outlive it.
-  ivWebVideoPlace(i_x, i_y, i_width, i_height, i_displayWidth, i_displayHeight,
-                  i_holes.data(), static_cast<int32_t>(i_holes.size()));
+  ivWebVideoPlace(this, i_x, i_y, i_width, i_height, i_displayWidth,
+                  i_displayHeight, i_holes.data(),
+                  static_cast<int32_t>(i_holes.size()));
 }
 
-void BrowserVideo::hide() { ivWebVideoHide(); }
+void BrowserVideo::hide() { ivWebVideoHide(this); }
 
 void BrowserVideo::fail(const std::string& i_message) {
   const std::scoped_lock lock(m_mutex);

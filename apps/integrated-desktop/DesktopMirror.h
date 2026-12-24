@@ -1,0 +1,99 @@
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "DesktopScreen.h"
+#include "PanelOverlay.h"
+#include "iv/base/Log.h"
+#include "iv/kvstorage/Store.h"
+#include "iv/mvu/Runtime.h"
+#include "iv/platform/OpenH264Sink.h"
+#include "iv/platform/PictureSlot.h"
+#include "iv/ports/DeviceLink.h"
+#include "iv/ports/DeviceService.h"
+#include "iv/scrcpy/app/ExecInbox.h"
+#include "iv/scrcpy/app/MirrorEffects.h"
+#include "iv/scrcpy/app/MirrorSource.h"
+#include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorService.h"
+#include "iv/scrcpy/ui/ScrcpyWidgetView.h"
+#include "iv/ui/Window.h"
+
+namespace iv::integrated {
+
+// The plugin panel of a mirror: the folders of the plugins, and the settings.
+struct MirrorPanel {
+  std::vector<std::filesystem::path> folders = {};
+  kvstorage::Store* settings = nullptr;
+};
+
+// One mirror of the integrated desktop app, with all its parts, as
+// apps/scrcpy-desktop has them. The members are in the order that they are
+// made, and go in the reverse of it.
+class DesktopMirror {
+ public:
+  // The link, the devices and the window must outlive this object. A decoder
+  // that cannot be loaded gives no sink: a start then fails with the reason.
+  // With no panel, the mirror has no plugins.
+  DesktopMirror(ports::DeviceLink& o_link, ports::DeviceService& o_devices,
+                ui::Window& o_window, const std::filesystem::path& i_decoder,
+                std::vector<std::byte> i_server, scrcpy::MirrorState i_start,
+                std::optional<MirrorPanel> i_panel)
+      : m_sink(loadSink(i_decoder, m_slot, o_window)),
+        m_service(o_link, m_sink.get(), std::move(i_server), o_window.waker()),
+        m_effects(m_service, o_devices, m_inbox),
+        m_source(m_service, o_devices, o_window.waker()),
+        m_runtime(std::move(i_start), m_effects, {m_source}, o_window.waker()),
+        m_screen(m_slot, o_window),
+        m_overlay(makeOverlay(std::move(i_panel), o_window)),
+        m_view(m_screen, m_overlay ? &*m_overlay : nullptr) {}
+
+  DesktopMirror(const DesktopMirror&) = delete;
+  DesktopMirror& operator=(const DesktopMirror&) = delete;
+
+  mvu::Runtime<scrcpy::MirrorUpdate>& runtime() { return m_runtime; }
+  scrcpy::ScrcpyWidgetView& view() { return m_view; }
+
+ private:
+  static std::unique_ptr<platform::OpenH264Sink> loadSink(
+      const std::filesystem::path& i_decoder, platform::PictureSlot& o_slot,
+      ui::Window& o_window) {
+    auto sink =
+        platform::OpenH264Sink::load(i_decoder, o_slot, o_window.waker());
+    if (!sink) {
+      IV_LOG_ERROR("no video decoder: {}", sink.error().message);
+      return nullptr;
+    }
+    return std::move(*sink);
+  }
+
+  std::optional<scrcpy::PanelOverlay> makeOverlay(
+      std::optional<MirrorPanel> i_panel, ui::Window& o_window) {
+    if (!i_panel) {
+      return std::nullopt;
+    }
+    return std::optional<scrcpy::PanelOverlay>(
+        std::in_place, std::move(i_panel->folders), m_runtime.dispatcher(),
+        m_inbox, i_panel->settings, [&o_window](const uint32_t i_milliseconds) {
+          o_window.redrawWithin(i_milliseconds);
+        });
+  }
+
+  platform::PictureSlot m_slot;
+  std::unique_ptr<platform::OpenH264Sink> m_sink;
+  scrcpy::MirrorService m_service;
+  scrcpy::ExecInbox m_inbox;
+  scrcpy::MirrorEffects m_effects;
+  scrcpy::MirrorSource m_source;
+  mvu::Runtime<scrcpy::MirrorUpdate> m_runtime;
+  scrcpy::DesktopScreen m_screen;
+  std::optional<scrcpy::PanelOverlay> m_overlay;
+  scrcpy::ScrcpyWidgetView m_view;
+};
+
+}  // namespace iv::integrated

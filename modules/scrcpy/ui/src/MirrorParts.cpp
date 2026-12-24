@@ -16,6 +16,7 @@
 #include "MirrorIcons.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
 #include "iv/scrcpy/core/Letterbox.h"
+#include "iv/scrcpy/ui/DisplayLabel.h"
 #include "iv/scrcpy/ui/KeyMap.h"
 #include "iv/ui/Button.h"
 #include "iv/ui/Dropdown.h"
@@ -50,15 +51,6 @@ constexpr float NOTE_ICON = 12.0F;
 constexpr const char* ESCAPE_KEY = "Esc";
 // Android's keycode of Esc.
 constexpr uint32_t ESCAPE_KEYCODE = 111U;
-
-// "Display 0 (1920x1200)". With no size known, just "Display 0".
-std::string label(const Display& i_display) {
-  if (i_display.width == 0U || i_display.height == 0U) {
-    return std::format("Display {}", i_display.id);
-  }
-  return std::format("Display {} ({}x{})", i_display.id, i_display.width,
-                     i_display.height);
-}
 
 void navButton(const char* const i_id, const char* const i_icon,
                const char* const i_tooltip, const NavButton i_button,
@@ -279,7 +271,7 @@ void MirrorParts::displayChooser(const MirrorState& i_state,
     if (display.id == i_state.displayId) {
       chosen = labels.size();
     }
-    labels.push_back(label(display));
+    labels.push_back(DisplayLabel::of(display));
   }
   std::vector<ui::DropdownOption> options;
   options.reserve(labels.size());

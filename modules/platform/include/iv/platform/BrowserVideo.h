@@ -23,13 +23,16 @@ struct VideoHole {
 };
 
 // Decodes with the browser's VideoDecoder and draws on a canvas over the page.
-// Web only.
+// Each BrowserVideo has its own decoder and its own canvas, named
+// iv-video-<n>: n is the lowest number that no other has when it is made. The
+// plugins' shapes are over the canvas of the lowest number. Web only.
 //
 // Only the main thread can reach the decoder, so push and reset give their work
 // to that thread and do not wait for it. A busy page cannot stall the mirror.
 class BrowserVideo final : public ports::VideoSink {
  public:
-  BrowserVideo() = default;
+  // Takes its number, which names its canvas. Waits for the main thread.
+  BrowserVideo();
   BrowserVideo(const BrowserVideo&) = delete;
   BrowserVideo& operator=(const BrowserVideo&) = delete;
   // Waits for the main thread, so that no work of this object is left there.

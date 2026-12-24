@@ -787,6 +787,21 @@ These checks are for the display that a mirror keeps. Use a device with a second
 | 2 | Do as in row 1, but connect the device with its second display off. Then, in less than 30 s, turn the display on | The mirror waits. The display button says **Display N, not on the device**, and the tooltip of **Start** gives the reason. About 2 s after the display comes on, the mirror starts | |
 | 3 | Choose another device in **Device:** | The mirror goes to the built-in display of that device | |
 
+#### Layouts
+
+These checks are for the View panel of the Integrated page and the second mirror. Use a device with a second display. Do them on the desktop app, then on the web page.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | On the Integrated page, press **View** | The panel shows **Integrated layout** and a picture of each layout. A check and a blue frame mark **Mirror, terminal, logcat** | |
+| 2 | Start the logcat stream. Then pick **Two mirrors, terminal** | The panel closes, with no question. A second mirror takes the place of the logcat widget. It takes the second display, and starts by itself. The stream goes on in the Logcat page | |
+| 3 | While both mirrors run, pick **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop the mirror of …**, with the name of the second display. **No**, Esc and a click outside change nothing. **Yes** stops the second mirror and changes the layout | |
+| 4 | Pick **Two mirrors, terminal**, then close the app and open it again | The app opens with two mirrors | |
+| 5 | With **Two mirrors, terminal**, use a device with one display | The second mirror says **Choose a display**, and **Start** is off, with the reason. Choose **Display 0**: both mirrors can show it | |
+| 6 | Web page: run both mirrors, open the plugin panel of the first, then go to the Logcat page and back | Each picture is in its own place. The plugins' shapes are over the first mirror only. Both pictures go on the Logcat page, and come back | |
+| 7 | Web page: with the second mirror stopped, pick **Mirror, terminal, logcat** | The picture of the second mirror goes with it | |
+| 8 | Run `iv_integrated_desktop --screenshot out.png dark --layout two-mirrors-terminal` | The picture shows the second mirror at the lower right | |
+
 #### Logcat page and fork
 
 These checks are for the rail, the Logcat page and **New window**. Do them on the desktop app, then on the web page.

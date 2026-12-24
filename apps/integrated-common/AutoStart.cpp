@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstddef>
 
+#include "iv/integrated/app/IntegratedUpdate.h"
+
 namespace iv::apps {
 namespace {
 
@@ -21,6 +23,28 @@ AutoStart::AutoStart(const menubar::LinkSet i_widgets, const bool i_atStart,
       m_waits[index].deadline = i_now + i_patience;
     }
   }
+}
+
+menubar::LinkSet AutoStart::widgetsOf(const integrated::Layout i_layout) {
+  integrated::WidgetSet widgets =
+      integrated::IntegratedUpdate::widgetsOf(i_layout);
+  widgets.reset(integrated::WIDGET_LOGCAT);
+  // The links are in the order of Widget, so the bits are the same.
+  return menubar::LinkSet(widgets.to_ulong());
+}
+
+void AutoStart::watch(const menubar::LinkSet i_widgets,
+                      const Clock::time_point i_now) {
+  for (size_t index = 0U; index < m_waits.size(); ++index) {
+    const bool was = m_widgets.test(index);
+    const bool now = i_widgets.test(index);
+    if (now && !was) {
+      m_waits[index] = {.waiting = true, .deadline = i_now + m_patience};
+    } else if (!now && was) {
+      m_waits[index] = {};
+    }
+  }
+  m_widgets = i_widgets;
 }
 
 void AutoStart::run(const menubar::MenuBarState& i_state,

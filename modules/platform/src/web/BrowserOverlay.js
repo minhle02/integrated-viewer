@@ -1,15 +1,16 @@
-// The browser's side of BrowserOverlay: a canvas over the video's canvas, where
-// the plugins' shapes are drawn. Dear ImGui draws under the video, so the
-// shapes need their own canvas. It has the place, the size and the holes of the
-// video's canvas: BrowserVideo.js calls ivOverlayFollow each time it moves it.
+// The browser's side of BrowserOverlay: a canvas over the canvas of the first
+// video, where the plugins' shapes are drawn. Dear ImGui draws under the video,
+// so the shapes need their own canvas. It has the place, the size and the holes
+// of the video's canvas: BrowserVideo.js calls ivOverlayFollow each time it
+// moves a video.
 // It all runs on the main thread. globalThis is that thread's window.
 addToLibrary({
   // numbers and texts: the last commands, to draw again after a resize.
   $ivOverlay: {canvas: null, context: null, numbers: [], texts: []},
 
-  // Made at the first draw, after the video's canvas, so that it is over it.
-  // The mouse and keys go through it to Dear ImGui.
-  $ivOverlayCanvas__deps: ['$ivOverlay', '$ivVideoCanvas'],
+  // Made at the first draw, after the first video's canvas, so that it is over
+  // it. The mouse and keys go through it to Dear ImGui.
+  $ivOverlayCanvas__deps: ['$ivOverlay', '$ivVideoFirst', '$ivVideoCanvas', '$ivVideoPage'],
   $ivOverlayCanvas: () => {
     if (!ivOverlay.canvas) {
       const canvas = globalThis.document.createElement('canvas');
@@ -17,21 +18,27 @@ addToLibrary({
       canvas.style.position = 'fixed';
       canvas.style.pointerEvents = 'none';
       canvas.style.display = 'none';
-      ivVideoCanvas().after(canvas);
+      const first = ivVideoFirst();
+      (first ? ivVideoCanvas(first) : ivVideoPage()).after(canvas);
       ivOverlay.canvas = canvas;
       ivOverlay.context = canvas.getContext('2d');
     }
     return ivOverlay.canvas;
   },
 
-  // Takes the place, the holes and the display of the video's canvas. Its
-  // pixels are its CSS size times devicePixelRatio. A new size clears the
-  // canvas, so the last commands are drawn again; repaint draws them anyway.
-  $ivOverlayFollow__deps: ['$ivOverlay', '$ivVideo', '$ivOverlayPaint'],
+  // Takes the place, the holes and the display of the first video's canvas,
+  // and hides with no video. Its pixels are its CSS size times
+  // devicePixelRatio. A new size clears the canvas, so the last commands are
+  // drawn again; repaint draws them anyway.
+  $ivOverlayFollow__deps: ['$ivOverlay', '$ivVideoFirst', '$ivOverlayPaint'],
   $ivOverlayFollow: (repaint = false) => {
     const canvas = ivOverlay.canvas;
-    const video = ivVideo.canvas;
-    if (!canvas || !video) return;
+    if (!canvas) return;
+    const video = ivVideoFirst()?.canvas;
+    if (!video) {
+      canvas.style.display = 'none';
+      return;
+    }
     for (const key of ['left', 'top', 'width', 'height', 'clipPath', 'display']) {
       canvas.style[key] = video.style[key];
     }

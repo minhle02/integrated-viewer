@@ -65,6 +65,7 @@ struct Rig {
   FakeLink& scrcpy() { return links[integrated::WIDGET_SCRCPY]; }
   FakeLink& terminal() { return links[integrated::WIDGET_TERMINAL]; }
   FakeLink& logcat() { return links[integrated::WIDGET_LOGCAT]; }
+  FakeLink& second() { return links[integrated::WIDGET_SCRCPY_2]; }
 
   // The device of both widgets is ready, as in the bar.
   void deviceIsReady(const std::string& i_serial) {
@@ -88,7 +89,7 @@ struct Rig {
   AutoStart::Clock::time_point now{seconds{1000}};
   std::array<FakeLink, integrated::WIDGET_MAX> links;
   std::array<FeatureLink*, integrated::WIDGET_MAX> pointers{
-      &links[0], &links[1], &links[2]};
+      &links[0], &links[1], &links[2], &links[3]};
   menubar::MenuBarState state;
   std::vector<menubar::MenuBarMsg> sent;
   mvu::Dispatch<menubar::MenuBarMsg> dispatch{
@@ -297,6 +298,75 @@ TEST_CASE(
   rig.frame(seconds{4});
   CHECK(rig.scrcpy().refreshes == refreshes);
   CHECK(rig.scrcpy().starts == 0U);
+}
+
+namespace {
+
+// Both mirrors and the terminal, as the layout with two mirrors has them.
+menubar::LinkSet twoMirrors() {
+  return menubar::LinkSet()
+      .set(integrated::WIDGET_SCRCPY)
+      .set(integrated::WIDGET_TERMINAL)
+      .set(integrated::WIDGET_SCRCPY_2);
+}
+
+}  // namespace
+
+TEST_CASE(
+    "AutoStart: the widgets of a layout start by themselves, not the log") {
+  CHECK(AutoStart::widgetsOf(integrated::LAYOUT_MIRROR_TERMINAL_LOGCAT) ==
+        menubar::LinkSet()
+            .set(integrated::WIDGET_SCRCPY)
+            .set(integrated::WIDGET_TERMINAL));
+  CHECK(AutoStart::widgetsOf(integrated::LAYOUT_TWO_MIRRORS_TERMINAL) ==
+        twoMirrors());
+}
+
+TEST_CASE("AutoStart: a widget that watch adds waits, then starts") {
+  Rig rig;
+  rig.state.chosen = "R1";
+  rig.deviceIsReady("R1");
+  rig.frame();
+  REQUIRE(rig.scrcpy().starts == 1U);
+  CHECK(rig.second().starts == 0U);  // not watched yet
+
+  rig.second().canStart = false;  // no display yet
+  rig.autoStart.watch(twoMirrors(), rig.now);
+  rig.frame(seconds{3});
+  CHECK(rig.second().starts == 0U);
+  rig.second().canStart = true;
+  rig.frame(seconds{1});
+  CHECK(rig.second().starts == 1U);
+  // The others started before: they are not started again.
+  CHECK(rig.scrcpy().starts == 1U);
+  CHECK(rig.terminal().starts == 1U);
+}
+
+TEST_CASE("AutoStart: a widget that watch adds gives up after the time") {
+  Rig rig(false);
+  rig.state.chosen = "R1";
+  rig.autoStart.watch(twoMirrors(), rig.now);
+  rig.frame(seconds{31});
+  rig.deviceIsReady("R1");
+  rig.frame();
+  CHECK(rig.second().starts == 0U);
+  // Only the new widget waits: the others were watched before.
+  CHECK(rig.scrcpy().starts == 0U);
+}
+
+TEST_CASE("AutoStart: a widget that leaves the set does not start") {
+  Rig rig;
+  rig.autoStart.watch(twoMirrors(), rig.now);
+  rig.frame();
+  rig.autoStart.watch(menubar::LinkSet()
+                          .set(integrated::WIDGET_SCRCPY)
+                          .set(integrated::WIDGET_TERMINAL),
+                      rig.now);
+  rig.state.chosen = "R1";
+  rig.deviceIsReady("R1");
+  rig.frame(seconds{1});
+  CHECK(rig.second().starts == 0U);
+  CHECK(rig.scrcpy().starts == 1U);
 }
 
 }  // namespace iv::apps

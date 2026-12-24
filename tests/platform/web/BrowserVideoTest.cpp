@@ -16,6 +16,7 @@ void ivTestRemoveVideo();
 int32_t ivTestVideoLog(char* o_target, int32_t i_size);
 int32_t ivTestVideoStyle(char* o_target, int32_t i_size);
 int32_t ivTestVideoClip(char* o_target, int32_t i_size);
+int32_t ivTestVideoCanvases(char* o_target, int32_t i_size);
 }
 
 namespace iv::platform {
@@ -163,12 +164,12 @@ TEST_CASE("BrowserVideo puts the canvas over the page's canvas") {
 
   // The page's canvas is 800 x 400 CSS pixels at (10, 20): 2 pixels per unit.
   CHECK(textOf(ivTestVideoStyle) ==
-        "iv-video block fixed none 210px 120px 400px 200px 0x0");
+        "iv-video-1 block fixed none 210px 120px 400px 200px 0x0");
 
   video.hide();
 
   CHECK(textOf(ivTestVideoStyle) ==
-        "iv-video none fixed none 210px 120px 400px 200px 0x0");
+        "iv-video-1 none fixed none 210px 120px 400px 200px 0x0");
 }
 
 // The page's canvas is 2 pixels per unit, so the video at (100, 50) of 200 x
@@ -225,4 +226,56 @@ TEST_CASE("BrowserVideo takes a hole away at the next place") {
 }
 
 }  // namespace
+TEST_CASE("BrowserVideo: each video has a canvas of its own") {
+  const Fake fake;
+  {
+    BrowserVideo first;
+    BrowserVideo second;
+    first.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F);
+    second.place(0.0F, 0.0F, 50.0F, 50.0F, 400.0F, 200.0F);
+    second.hide();
+    // The page's canvas is at (10, 20), with 2 pixels to a unit.
+    CHECK(textOf(ivTestVideoCanvases) ==
+          "iv-video-1 block 210px kept|iv-video-2 none 10px kept");
+  }
+  // Both are gone, and so are their canvases.
+  CHECK(textOf(ivTestVideoCanvases) ==
+        "iv-video-1 block 210px removed|iv-video-2 none 10px removed");
+  // A new video takes the lowest number that is free.
+  BrowserVideo third;
+  third.place(0.0F, 0.0F, 50.0F, 50.0F, 400.0F, 200.0F);
+  CHECK(textOf(ivTestVideoCanvases).ends_with("|iv-video-1 block 10px kept"));
+}
+
+TEST_CASE("BrowserVideo: the videos are numbered in the order they are made") {
+  const Fake fake;
+  BrowserVideo first;
+  BrowserVideo second;
+  // The second is placed first, and still has the second number.
+  second.place(0.0F, 0.0F, 50.0F, 50.0F, 400.0F, 200.0F);
+  first.place(100.0F, 50.0F, 200.0F, 100.0F, 400.0F, 200.0F);
+  CHECK(textOf(ivTestVideoCanvases) ==
+        "iv-video-2 block 10px kept|iv-video-1 block 210px kept");
+}
+
+TEST_CASE("BrowserVideo: each video has a decoder of its own") {
+  const Fake fake;
+  BrowserVideo first;
+  BrowserVideo second;
+  // Each has its own queue to the main thread, so each step waits for the one
+  // before.
+  const std::string firstKey = "new|configure avc1.42c01f|decode key 1 3";
+  REQUIRE(first.push(packet(true, 1U)).has_value());
+  REQUIRE(logBecomes(firstKey));
+  const std::string secondKey =
+      firstKey + "|new|configure avc1.42c01f|decode key 2 3";
+  REQUIRE(second.push(packet(true, 2U)).has_value());
+  REQUIRE(logBecomes(secondKey));
+  // A reset of the second does not close the decoder of the first.
+  second.reset();
+  REQUIRE(logBecomes(secondKey + "|close"));
+  REQUIRE(first.push(packet(false, 3U)).has_value());
+  CHECK(logBecomes(secondKey + "|close|decode delta 3 3"));
+}
+
 }  // namespace iv::platform

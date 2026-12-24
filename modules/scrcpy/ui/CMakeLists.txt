@@ -2,6 +2,7 @@
 # the app's state and send it messages, and keep none of their own.
 iv_add_module(iv_scrcpy_ui
   SOURCES
+    src/DisplayLabel.cpp
     src/KeyMap.cpp
     src/MirrorParts.cpp
     src/MirrorView.cpp

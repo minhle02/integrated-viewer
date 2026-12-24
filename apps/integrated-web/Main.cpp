@@ -19,21 +19,22 @@
 #include <vector>
 
 #include "AutoStart.h"
-#include "BrowserOverlayPainter.h"
 #include "BundledFonts.h"
-#include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "HandOver.h"
+#include "LayoutQuestion.h"
+#include "LayoutSettings.h"
 #include "LogcatLink.h"
 #include "MenuBarEffects.h"
-#include "PanelOverlay.h"
 #include "PruneTask.h"
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
+#include "SecondDisplay.h"
+#include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
 #include "WebHost.h"
-#include "WebScreen.h"
+#include "WebMirror.h"
 #include "WebVolumes.h"
 #include "WindowTitle.h"
 #include "iv/base/Error.h"
@@ -42,7 +43,9 @@
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
+#include "iv/integrated/ui/ChangeLayoutDialog.h"
 #include "iv/integrated/ui/IntegratedView.h"
+#include "iv/integrated/ui/LayoutPicker.h"
 #include "iv/integrated/ui/ShellView.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
@@ -59,7 +62,6 @@
 #include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/menubar/ui/ChangeDeviceDialog.h"
 #include "iv/menubar/ui/MenuBarView.h"
-#include "iv/mvu/NoEffects.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserDownload.h"
 #include "iv/platform/BrowserFilePicker.h"
@@ -67,7 +69,6 @@
 #include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserNav.h"
 #include "iv/platform/BrowserTransport.h"
-#include "iv/platform/BrowserVideo.h"
 #include "iv/platform/BrowserWindow.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/OpfsCacheStore.h"
@@ -78,12 +79,7 @@
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileRefs.h"
-#include "iv/scrcpy/app/ExecInbox.h"
-#include "iv/scrcpy/app/MirrorEffects.h"
-#include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
-#include "iv/scrcpy/mirror/MirrorService.h"
-#include "iv/scrcpy/ui/ScrcpyWidgetView.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
 #include "iv/terminal/app/TerminalSource.h"
@@ -101,14 +97,15 @@ namespace {
 // What a change of device asks while a widget is active.
 constexpr const char* CHANGE_QUESTION =
     "Changing device will stop the scrcpy, shell, and logcat. Are you sure?";
-// How long the scrcpy widget and the terminal widget wait for a device, at the
-// start and after the device went away, before they start by themselves.
+// How long the mirrors and the terminal widget wait for a device, at the
+// start, after the device went away, and when a layout brings them, before
+// they start by themselves.
 constexpr std::chrono::seconds AUTO_START_PATIENCE{30};
 // How much shell output may wait for the screen.
 constexpr size_t FEED_LIMIT = size_t{4} * 1024U * 1024U;
 // A frame this long after a change of the settings writes them.
 constexpr uint32_t SETTINGS_WAIT_MS = 600U;
-// The window of Dear ImGui that holds the picture of the mirror.
+// The window of Dear ImGui that holds the pictures of the mirrors.
 constexpr const char* VIEWER_WINDOW = "integrated";
 // The key of the fork ticket in the address: integrated.html#fork=<ticket>.
 constexpr const char* FORK_KEY = "fork";
@@ -181,9 +178,12 @@ menubar::MenuBarState barStart(
   return state;
 }
 
-// The shell at the start: a fork tab is for the log.
-IntegratedState shellStart(const std::optional<logcat::ForkTicket>& i_ticket) {
+// The shell at the start, with the layout picked before. A fork tab is for
+// the log.
+IntegratedState shellStart(const std::optional<logcat::ForkTicket>& i_ticket,
+                           const kvstorage::Store& i_settings) {
   IntegratedState state;
+  state.layout = apps::LayoutSettings::read(&i_settings);
   if (i_ticket) {
     state.page = PAGE_LOGCAT;
   }
@@ -250,14 +250,27 @@ class WebApp {
 
   void tick() {
     const auto draw = [this] {
-      m_scrcpyRuntime.step();
+      m_first.runtime().step();
+      m_second.runtime().step();
       m_terminalRuntime.step();
       m_logcatRuntime.step();
       m_bar.step();
       m_integrated.step();
       apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
-      m_autoStart.run(m_bar.state(), m_links, m_bar.dispatcher(),
-                      apps::AutoStart::Clock::now());
+      // The links are in the order of Widget, so the bits are the same.
+      const WidgetSet active(m_bar.state().active.to_ulong());
+      if (active != m_integrated.state().active) {
+        m_integrated.dispatch(WidgetsActive{active});  // taken at the next step
+      }
+      const auto now = apps::AutoStart::Clock::now();
+      if (m_integrated.state().layout != m_watched) {
+        m_watched = m_integrated.state().layout;
+        m_autoStart.watch(apps::AutoStart::widgetsOf(m_watched), now);
+      }
+      apps::SecondDisplay::run(m_first.runtime().state(),
+                               m_second.runtime().state(),
+                               m_second.runtime().dispatcher());
+      m_autoStart.run(m_bar.state(), m_links, m_bar.dispatcher(), now);
       m_look.theme = menubar::MenuBarView::themeOf(
           m_bar.state().theme, m_window->systemPrefersDark());
       ui::Theme::apply(m_look.theme);
@@ -271,14 +284,30 @@ class WebApp {
                           m_integrated.dispatcher(), m_pages, m_railButtons);
       menubar::ChangeDeviceDialog::draw(m_bar.state(), CHANGE_QUESTION, m_look,
                                         m_bar.dispatcher());
+      const IntegratedState& shell = m_integrated.state();
+      const std::string layoutQuestion =
+          shell.pending
+              ? apps::LayoutQuestion::of(
+                    IntegratedUpdate::stopping(
+                        shell, shell.pending.value_or(shell.layout)),
+                    m_first.runtime().state(), m_second.runtime().state())
+              : std::string();
+      ChangeLayoutDialog::draw(shell, layoutQuestion, m_look,
+                               m_integrated.dispatcher());
       if (pressed && *pressed < siteButtons.size()) {
         m_pressedButton = siteButtons[*pressed].id;
       }
-      // The picture is over the canvas: it goes while another page is shown.
-      if (m_integrated.state().page == PAGE_INTEGRATED) {
-        m_screen.afterFrame();
-      } else {
-        m_screen.hide();
+      // The pictures are over the canvas: each goes while another page is
+      // shown, or while the layout has no place for it.
+      const WidgetSet shown = IntegratedUpdate::widgetsOf(shell.layout);
+      for (const auto& [mirror, widget] :
+           {std::pair{&m_first, WIDGET_SCRCPY},
+            std::pair{&m_second, WIDGET_SCRCPY_2}}) {
+        if (shell.page == PAGE_INTEGRATED && shown.test(widget)) {
+          mirror->screen().afterFrame();
+        } else {
+          mirror->screen().hide();
+        }
       }
       if (m_after.filtersPressed) {
         m_pageMemory.sideTab = logcat::SIDE_TAB_FILTERS;
@@ -327,28 +356,17 @@ class WebApp {
         m_store(kvstorage::Store::open(m_backend)),
         // The buttons that the site added to the rail with window.ivNav.
         m_nav(m_window->waker()),
-        // Scrcpy. A browser with no decoder gets no sink: a start then fails.
-        m_video(platform::BrowserVideo::isOffered()
-                    ? std::make_unique<platform::BrowserVideo>()
-                    : nullptr),
-        m_mirror(m_link, m_video.get(), readServer(), m_window->waker()),
-        m_mirrorEffects(m_mirror, *m_devices, m_execInbox),
-        m_mirrorSource(m_mirror, *m_devices, m_window->waker()),
-        m_scrcpyRuntime(scrcpy::MirrorState{}, m_mirrorEffects,
-                        {m_mirrorSource}, m_window->waker()),
-        m_screen(m_video.get(), VIEWER_WINDOW),
-        // The plugins of the app, then those that the page fetched before main.
-        m_overlay(
-            {"/plugins", "/user-plugins"}, m_scrcpyRuntime.dispatcher(),
-            m_execInbox, &m_store,
-            [this](const uint32_t i_milliseconds) {
-              m_window->redrawWithin(i_milliseconds);
-            },
-            // Dear ImGui draws under the video's canvas.
-            std::make_unique<scrcpy::BrowserOverlayPainter>(),
-            // A site's plugins have their files on the site.
-            std::make_unique<scrcpy::FetchAssetSource>()),
-        m_scrcpyView(m_screen, &m_overlay),
+        // The two mirrors. The first has the plugins: those of the app, then
+        // those that the page fetched before main. The second takes no display
+        // by itself: SecondDisplay gives it one.
+        m_first(m_link, *m_devices, *m_window, readServer(),
+                scrcpy::MirrorState{}, VIEWER_WINDOW,
+                MirrorPanel{.folders = {"/plugins", "/user-plugins"},
+                            .settings = &m_store}),
+        m_second(m_link, *m_devices, *m_window, readServer(),
+                 scrcpy::MirrorState{.displayId = std::nullopt,
+                                     .takesBuiltIn = false},
+                 VIEWER_WINDOW, std::nullopt),
         // The terminal.
         m_feed(FEED_LIMIT),
         m_shell(m_link, m_feed, m_window->waker()),
@@ -400,22 +418,24 @@ class WebApp {
         m_logcatRuntime(startState(), m_logcatEffects,
                         {m_engineSource, m_streamSource}, m_window->waker()),
         // The links, the menu bar and the window.
-        m_scrcpyLink(m_scrcpyRuntime),
+        m_scrcpyLink(m_first.runtime()),
         m_terminalLink(m_terminalRuntime),
         m_logcatLink(m_logcatRuntime),
-        m_links{&m_scrcpyLink, &m_terminalLink, &m_logcatLink},
+        m_secondLink(m_second.runtime()),
+        m_links{&m_scrcpyLink, &m_terminalLink, &m_logcatLink, &m_secondLink},
         m_barEffects(m_links, m_devices.get(), &m_store),
+        m_watched(apps::LayoutSettings::read(&m_store)),
         // A fork tab is for the log.
-        m_autoStart(menubar::LinkSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
-                    !m_ticket, apps::AutoStart::Clock::now(),
-                    AUTO_START_PATIENCE),
+        m_autoStart(apps::AutoStart::widgetsOf(m_watched), !m_ticket,
+                    apps::AutoStart::Clock::now(), AUTO_START_PATIENCE),
         m_barSource(*m_devices, m_window->waker()),
         m_bar(barStart(m_ticket, m_store), m_barEffects, {m_barSource},
               m_window->waker()),
-        m_integrated(shellStart(m_ticket), m_shellEffects, {},
+        m_shellEffects(m_links, &m_store),
+        m_integrated(shellStart(m_ticket, m_store), m_shellEffects, {},
                      m_window->waker()) {
     m_look.fonts = i_fonts;
-    if (m_video == nullptr) {
+    if (!m_first.hasVideo()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
     }
     // The captures, saved as a download.
@@ -430,8 +450,13 @@ class WebApp {
     }
     // The Logcat page: the menu bar chooses its device and the theme.
     m_pageMemory.offers = {.devices = true, .newWindow = true};
-    // The View panel of each page. Neither page has view settings yet.
-    m_panels = {{{.offReason = "The Integrated page has no view settings"},
+    // The View panel of each page: the layouts of the Integrated page.
+    m_panels = {{{.draw =
+                      [this](const ui::Look& i_look) {
+                        return LayoutPicker::draw(m_integrated.state().layout,
+                                                  i_look,
+                                                  m_integrated.dispatcher());
+                      }},
                  {.offReason = "The Logcat page has no view settings"}}};
     m_pages.bar = [this](const Page i_page) {
       menubar::MenuBarView::draw({.state = m_bar.state(),
@@ -440,7 +465,8 @@ class WebApp {
                                  m_look, m_bar.dispatcher());
     };
     m_pages.integrated = [this] {
-      IntegratedView::draw(m_look, m_memory, m_widgets);
+      IntegratedView::draw(m_look, m_memory,
+                           LAYOUTS.at(m_integrated.state().layout), m_widgets);
     };
     m_pages.logcat = [this] {
       m_pageAfter =
@@ -450,18 +476,22 @@ class WebApp {
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
     m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));
     m_pool.post(std::make_unique<ClearCachesTask>(m_caches));
-    m_widgets.scrcpy = [this] {
-      m_scrcpyView.draw(m_scrcpyRuntime.state(), m_look,
-                        m_scrcpyRuntime.dispatcher());
+    m_widgets.at(WIDGET_SCRCPY) = [this] {
+      m_first.view().draw(m_first.runtime().state(), m_look,
+                          m_first.runtime().dispatcher());
     };
-    m_widgets.terminal = [this] {
+    m_widgets.at(WIDGET_TERMINAL) = [this] {
       m_terminalView.draw(m_terminalRuntime.state(), m_look,
                           m_terminalRuntime.dispatcher());
     };
-    m_widgets.logcat = [this] {
+    m_widgets.at(WIDGET_LOGCAT) = [this] {
       m_after = logcat::LogcatWidgetView::draw(m_logcatRuntime.state(), m_look,
                                                m_logcatMemory,
                                                m_logcatRuntime.dispatcher());
+    };
+    m_widgets.at(WIDGET_SCRCPY_2) = [this] {
+      m_second.view().draw(m_second.runtime().state(), m_look,
+                           m_second.runtime().dispatcher());
     };
     // The settings are written when the page is hidden or closed: there may be
     // no later frame.
@@ -510,15 +540,9 @@ class WebApp {
   std::vector<integrated::RailButton> m_railButtons;  // of the last frame
   std::optional<uint32_t> m_pressedButton;            // of the last frame
 
-  std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
-  scrcpy::MirrorService m_mirror;
-  scrcpy::ExecInbox m_execInbox;
-  scrcpy::MirrorEffects m_mirrorEffects;
-  scrcpy::MirrorSource m_mirrorSource;
-  mvu::Runtime<scrcpy::MirrorUpdate> m_scrcpyRuntime;
-  scrcpy::WebScreen m_screen;
-  scrcpy::PanelOverlay m_overlay;
-  scrcpy::ScrcpyWidgetView m_scrcpyView;
+  // The first video is made first, so the plugins' shapes are over it.
+  WebMirror m_first;
+  WebMirror m_second;
 
   terminal::Feed m_feed;
   terminal::ShellService m_shell;
@@ -554,12 +578,14 @@ class WebApp {
   apps::ScrcpyLink m_scrcpyLink;
   apps::TerminalLink m_terminalLink;
   apps::LogcatLink m_logcatLink;
+  apps::ScrcpyLink m_secondLink;
   std::array<apps::FeatureLink*, WIDGET_MAX> m_links;
   apps::MenuBarEffects m_barEffects;
+  Layout m_watched;  // the layout that AutoStart watches the widgets of
   apps::AutoStart m_autoStart;
   menubar::MenuBarSource m_barSource;
   mvu::Runtime<menubar::MenuBarUpdate> m_bar;
-  mvu::NoEffects<IntegratedMsg> m_shellEffects;
+  apps::ShellEffects m_shellEffects;
   mvu::Runtime<IntegratedUpdate> m_integrated;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;

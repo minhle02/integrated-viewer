@@ -482,13 +482,15 @@ if(IV_BUILD_UI)
     SOURCES integrated/app/IntegratedUpdateTest.cpp
     DEPS iv_integrated_app)
 
-  # The links from the menu bar to the features, and their start by
-  # themselves.
+  # The links from the menu bar to the features, their start by themselves,
+  # and the parts of the shell: its effects, its layout between runs, and the
+  # display of the second mirror.
   iv_add_test(iv_apps_integrated_tests
     SOURCES
       integrated/common/AutoStartTest.cpp
       integrated/common/FeatureLinksTest.cpp
       integrated/common/RailButtonsTest.cpp
+      integrated/common/ShellPartsTest.cpp
     DEPS iv_apps_integrated)
   # The fakes of the engine's tests: a store of strings, and a pool.
   target_include_directories(iv_apps_integrated_tests PRIVATE

@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +16,10 @@
 #include <variant>
 #include <vector>
 
+#include "iv/integrated/app/IntegratedUpdate.h"
+#include "iv/integrated/ui/ChangeLayoutDialog.h"
 #include "iv/integrated/ui/IntegratedView.h"
+#include "iv/integrated/ui/LayoutPicker.h"
 #include "iv/integrated/ui/ShellView.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/ui/Dialog.h"
@@ -34,6 +38,9 @@ constexpr float HEIGHT = 1000.0F;
 // The menu bar is as high as a toolbar. Here an item of that height stands
 // in for it.
 constexpr float BAR = 40.0F;
+// Where the stand-in of the View panel is.
+constexpr float PANEL_X = 300.0F;
+constexpr float PANEL_Y = 100.0F;
 
 class FontFiles {
  public:
@@ -87,29 +94,44 @@ class Viewer {
       ImGui::GetIO().DeltaTime = 1.0F / 60.0F;
       ImGui::NewFrame();
       ui::Theme::apply(m_look.theme);
+      drawn.reset();
       Widgets widgets;
-      widgets.scrcpy = [this] { scrcpy = ImGui::GetContentRegionAvail(); };
-      widgets.terminal = [this] { terminal = ImGui::GetContentRegionAvail(); };
-      widgets.logcat = [this] { logcat = ImGui::GetContentRegionAvail(); };
+      for (size_t widget = 0U; widget < widgets.size(); ++widget) {
+        widgets.at(widget) = [this, widget] {
+          drawn.set(widget);
+          sizes.at(widget) = ImGui::GetContentRegionAvail();
+        };
+      }
       Pages pages;
       pages.bar = [](const Page /*page*/) { ImGui::Dummy(ImVec2(1.0F, BAR)); };
       pages.integrated = [this, &widgets] {
-        IntegratedView::draw(m_look, memory, widgets);
+        IntegratedView::draw(m_look, memory, LAYOUTS.at(state.layout), widgets);
       };
       pages.logcat = [this] { logcatPage = ImGui::GetContentRegionAvail(); };
-      const std::optional<size_t> pressed = ShellView::draw(
-          state, m_look,
-          mvu::Dispatch<IntegratedMsg>([this](IntegratedMsg i_msg) {
-            sent.push_back(i_msg);
-            // As the runtime would, for the page.
-            if (const auto* const picked = std::get_if<PagePicked>(&i_msg)) {
-              state.page = picked->page;
-            }
-          }),
-          pages, buttons);
+      const mvu::Dispatch<IntegratedMsg> dispatch([this](IntegratedMsg i_msg) {
+        sent.push_back(i_msg);
+        // As the runtime would.
+        state = IntegratedUpdate::apply(state, i_msg).state;
+      });
+      const std::optional<size_t> pressed =
+          ShellView::draw(state, m_look, dispatch, pages, buttons);
       if (pressed) {
         pressedButtons.push_back(*pressed);
       }
+      // The View panel stands in a window of its own here.
+      if (pickerOpen) {
+        ImGui::SetNextWindowPos(ImVec2(PANEL_X, PANEL_Y));
+        ImGui::Begin(
+            "panel", nullptr,
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize);
+        if (LayoutPicker::draw(state.layout, m_look, dispatch)) {
+          ++picks;
+        }
+        lastCard = {ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
+        ImGui::End();
+      }
+      ChangeLayoutDialog::draw(state, "Changing the layout will stop it.",
+                               m_look, dispatch);
       // A dialog of the app, as the menu bar's is.
       if (ui::Dialog::begin({.id = "dialog", .open = dialogOpen}, m_look)
               .visible) {
@@ -139,15 +161,29 @@ class Viewer {
     return false;
   }
 
+  const ImGuiWindow* window(const std::string& i_name) const {
+    for (const ImGuiWindow* const found : ImGui::GetCurrentContext()->Windows) {
+      if (std::string(found->Name) == i_name && found->WasActive) {
+        return found;
+      }
+    }
+    return nullptr;
+  }
+
   IntegratedState state;
   bool dialogOpen = false;
+  bool pickerOpen = false;
+  uint32_t picks = 0U;  // the frames in which the picker returned true
+  std::array<ImVec2, 2> lastCard;  // its corners, in the last frame
+  WidgetSet drawn;                 // in the last frame
+  std::array<ImVec2, WIDGET_MAX> sizes;
   IntegratedViewMemory memory;
   std::vector<RailButton> buttons;     // under the pages of the rail
   std::vector<size_t> pressedButtons;  // the index of each press that came
   std::vector<IntegratedMsg> sent;
-  ImVec2 scrcpy;
-  ImVec2 terminal;
-  ImVec2 logcat;
+  ImVec2& scrcpy = sizes.at(WIDGET_SCRCPY);
+  ImVec2& terminal = sizes.at(WIDGET_TERMINAL);
+  ImVec2& logcat = sizes.at(WIDGET_LOGCAT);
   ImVec2 logcatPage;
 
  private:
@@ -309,6 +345,124 @@ TEST_CASE("ShellView: the keys do not pick a page while a dialog is open") {
   io.AddKeyEvent(ImGuiMod_Ctrl, false);
   viewer.frames(2U);
   CHECK(viewer.state.page == PAGE_INTEGRATED);
+}
+
+TEST_CASE("IntegratedView: each layout draws its three widgets, and no other") {
+  Viewer viewer;
+  CHECK(viewer.drawn ==
+        IntegratedUpdate::widgetsOf(LAYOUT_MIRROR_TERMINAL_LOGCAT));
+  const ImVec2 logcat = viewer.logcat;
+  viewer.state.layout = LAYOUT_TWO_MIRRORS_TERMINAL;
+  viewer.frames(2U);
+  CHECK(viewer.drawn ==
+        IntegratedUpdate::widgetsOf(LAYOUT_TWO_MIRRORS_TERMINAL));
+  // The second mirror has the place of the log.
+  CHECK(viewer.sizes.at(WIDGET_SCRCPY_2).x == logcat.x);
+  CHECK(viewer.sizes.at(WIDGET_SCRCPY_2).y == logcat.y);
+  // The child area of each widget is named after it.
+  const auto shown = [](const std::string& i_child) {
+    for (const ImGuiWindow* const found : ImGui::GetCurrentContext()->Windows) {
+      if (std::string(found->Name).find("/" + i_child + "_") !=
+              std::string::npos &&
+          found->WasActive) {
+        return true;
+      }
+    }
+    return false;
+  };
+  CHECK(shown("scrcpy-2"));
+  CHECK(shown("scrcpy"));
+  CHECK_FALSE(shown("logcat"));
+}
+
+TEST_CASE("LayoutPicker: a click on a picture picks that layout") {
+  Viewer viewer;
+  viewer.pickerOpen = true;
+  viewer.frames(3U);
+  // The second card is the last item; the first is left of it, 10 apart.
+  const ImVec2 from = viewer.lastCard[0];
+  const ImVec2 to = viewer.lastCard[1];
+  CHECK(to.x - from.x >= 180.0F);
+  viewer.click((from.x + to.x) / 2.0F, (from.y + to.y) / 2.0F);
+  CHECK(viewer.state.layout == LAYOUT_TWO_MIRRORS_TERMINAL);
+  CHECK(viewer.picks == 1U);
+  const float width = to.x - from.x;
+  viewer.click(from.x - 10.0F - width / 2.0F, (from.y + to.y) / 2.0F);
+  CHECK(viewer.state.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+  CHECK(viewer.picks == 2U);
+  // A click on the layout now sends it, which changes nothing.
+  viewer.click(from.x - 10.0F - width / 2.0F, (from.y + to.y) / 2.0F);
+  CHECK(viewer.state.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+}
+
+namespace {
+
+// The second mirror runs, and the user picks the layout without it.
+void askForLayout(Viewer& o_viewer) {
+  o_viewer.state.layout = LAYOUT_TWO_MIRRORS_TERMINAL;
+  o_viewer.state.active = WidgetSet().set(WIDGET_SCRCPY_2);
+  o_viewer.state =
+      IntegratedUpdate::apply(o_viewer.state,
+                              LayoutPicked{LAYOUT_MIRROR_TERMINAL_LOGCAT})
+          .state;
+  o_viewer.frames(3U);
+}
+
+}  // namespace
+
+TEST_CASE("ChangeLayoutDialog: it is open while a layout is pending") {
+  Viewer viewer;
+  CHECK(viewer.window("change-layout") == nullptr);
+  askForLayout(viewer);
+  CHECK(viewer.window("change-layout") != nullptr);
+  CHECK(viewer.state.layout == LAYOUT_TWO_MIRRORS_TERMINAL);
+}
+
+TEST_CASE("ChangeLayoutDialog: Yes changes the layout") {
+  Viewer viewer;
+  askForLayout(viewer);
+  const ImGuiWindow* const dialog = viewer.window("change-layout");
+  REQUIRE(dialog != nullptr);
+  // The buttons are in the last row, at the right: No, then Yes.
+  viewer.click(dialog->Pos.x + dialog->Size.x - 16.0F - 36.0F,
+               dialog->Pos.y + dialog->Size.y - 16.0F - 12.0F);
+  CHECK(viewer.has<LayoutConfirmed>());
+  CHECK(viewer.state.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+  viewer.frames(3U);
+  CHECK(viewer.window("change-layout") == nullptr);
+}
+
+TEST_CASE("ChangeLayoutDialog: No, Escape and a click outside cancel") {
+  SECTION("No") {
+    Viewer viewer;
+    askForLayout(viewer);
+    const ImGuiWindow* const dialog = viewer.window("change-layout");
+    REQUIRE(dialog != nullptr);
+    viewer.click(dialog->Pos.x + dialog->Size.x - 16.0F - 72.0F - 8.0F - 36.0F,
+                 dialog->Pos.y + dialog->Size.y - 16.0F - 12.0F);
+    CHECK(viewer.has<LayoutCancelled>());
+  }
+  SECTION("Escape") {
+    Viewer viewer;
+    askForLayout(viewer);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    viewer.frames(2U);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+    viewer.frames(2U);
+    CHECK(viewer.has<LayoutCancelled>());
+  }
+  SECTION("a click outside") {
+    Viewer viewer;
+    askForLayout(viewer);
+    viewer.click(RAIL + 20.0F, HEIGHT - 20.0F);
+    CHECK(viewer.has<LayoutCancelled>());
+  }
+  Viewer viewer;
+  askForLayout(viewer);
+  viewer.click(RAIL + 20.0F, HEIGHT - 20.0F);
+  CHECK_FALSE(viewer.has<LayoutConfirmed>());
+  CHECK(viewer.state.layout == LAYOUT_TWO_MIRRORS_TERMINAL);
+  CHECK_FALSE(viewer.state.pending.has_value());
 }
 
 }  // namespace iv::integrated

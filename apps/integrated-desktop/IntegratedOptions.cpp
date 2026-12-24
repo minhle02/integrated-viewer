@@ -1,5 +1,6 @@
 #include "IntegratedOptions.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string_view>
 
@@ -14,7 +15,7 @@ std::optional<Options> OptionsParser::parse(
   for (size_t index = 0U; index < i_arguments.size(); ++index) {
     const std::string_view word = i_arguments[index];
     if ((word != "--adb" && word != "--screenshot" && word != "--fork" &&
-         word != "--title" && word != "--page") ||
+         word != "--title" && word != "--page" && word != "--layout") ||
         index + 1U >= i_arguments.size()) {
       return std::nullopt;
     }
@@ -40,6 +41,13 @@ std::optional<Options> OptionsParser::parse(
       options.fork = value;
     } else if (word == "--title") {
       options.title = value;
+    } else if (word == "--layout") {
+      const auto* const found =
+          std::ranges::find(LAYOUTS, value, &LayoutGrid::key);
+      if (found == LAYOUTS.end()) {
+        return std::nullopt;
+      }
+      options.layout = static_cast<Layout>(found - LAYOUTS.begin());
     } else if (value == "logcat") {
       options.page = PAGE_LOGCAT;
     } else if (value != "integrated") {

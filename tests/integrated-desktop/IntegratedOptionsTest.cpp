@@ -18,6 +18,16 @@ TEST_CASE("IntegratedOptions: no words is the plain window") {
   CHECK_FALSE(options.fork.has_value());
   CHECK_FALSE(options.screenshot.has_value());
   CHECK(options.page == PAGE_INTEGRATED);
+  CHECK(options.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+}
+
+TEST_CASE("IntegratedOptions: --layout takes the key of a layout") {
+  const auto parsed = OptionsParser::parse(
+      {"--screenshot", "out.png", "--layout", "two-mirrors-terminal"});
+  REQUIRE(parsed.has_value());
+  CHECK(parsed.value_or(Options{}).layout == LAYOUT_TWO_MIRRORS_TERMINAL);
+  CHECK_FALSE(OptionsParser::parse({"--layout", "three-mirrors"}).has_value());
+  CHECK_FALSE(OptionsParser::parse({"--layout"}).has_value());
 }
 
 TEST_CASE("IntegratedOptions: --title goes with the other options") {

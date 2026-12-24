@@ -4,6 +4,7 @@
 #include <chrono>
 #include <exception>
 #include <format>
+#include <mutex>
 #include <random>
 #include <utility>
 #include <variant>
@@ -21,6 +22,16 @@
 
 namespace iv::scrcpy {
 namespace {
+
+// The server file has one place on the device. Two mirrors of this process
+// that start at once, such as the two of the integrated app, would write it
+// while the other's server reads it. So one mirror at a time pushes the file
+// and starts its server, until the server takes the video channel: by then it
+// has read the file.
+std::mutex& serverStarts() {
+  static std::mutex starts;
+  return starts;
+}
 
 constexpr size_t READ_SIZE = size_t{64} << 10U;
 // How long a read waits when nothing comes: the time to notice a cancel that
@@ -153,6 +164,7 @@ std::optional<base::Error> MirrorRun::work() {
   }
   const std::string& serial = m_request.serial;
 
+  std::unique_lock starting(serverStarts());
   m_context.emit(PhaseChanged{m_request.ticket, MIRROR_STEP_PUSHING});
   const base::SpanSource server(*m_context.server);
   const auto pushed =
@@ -191,6 +203,7 @@ std::optional<base::Error> MirrorRun::work() {
   if (!video) {
     return video.error();
   }
+  starting.unlock();
   {
     const std::lock_guard lock(m_mutex);
     m_video = *video;

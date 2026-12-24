@@ -59,7 +59,7 @@ This subsection lists the choices that the design makes, and why.
 | How does the shell know the active widgets? | The app sends `WidgetsActive{set}` when the active set of the menu bar changes. The links are in the order of `Widget`, so the bits are the same. | The hand-over finds that set already. The shell does not read the bar. |
 | What does a pick of a layout do? | It finds the widgets that the new layout does not have and that are active, apart from the logcat widget. None: the layout changes, and `KeepLayout` keeps it. Some: `pending` holds the pick, and the dialog shows. | The intent. The logcat stream goes on in the Logcat page. |
 | What does **Yes** do? | It finds those widgets again, gives `StopWidgets{them}` and `KeepLayout`, and changes the layout at once. | The stopped mirror is not drawn any more. Its service stops it in the background. |
-| Who draws the dialog? | `integrated::ChangeLayoutDialog`, with the question that the app makes from the widgets that stop. A mirror is named by its display, as its drop-down names it: `MirrorParts::label`. | The shell does not know displays. |
+| Who draws the dialog? | `integrated::ChangeLayoutDialog`, with the question that `apps::LayoutQuestion` makes from the widgets that stop. A mirror is named by its display: `scrcpy::DisplayLabel::ofMirror` gives "HWC display 1 (Display 2)" when the device names the display, else "Display 2". `MirrorParts` uses `DisplayLabel::of` for its drop-down. | The shell does not know displays. |
 | Where is the layout kept between runs? | `apps::LayoutSettings`, section `integrated.layout`, key `layout`, version 1. The values are `mirror-terminal-logcat` and `two-mirrors-terminal`. A value that is not known gives the first layout. | As `ThemeSettings`. A name survives a change of the order of the table. |
 | When are the parts of the second mirror made? | At the start, with the first. | The links and their order stay fixed. `MirrorService` starts its threads only when a mirror runs. The sink keeps no picture until it decodes one. |
 | Does the second mirror have the plugin panel? | No. Its `ScrcpyWidgetView` has no overlay. | The plugins are for the controls of the car. One panel is enough. A later change can add one. |
@@ -71,10 +71,12 @@ This subsection lists the choices that the design makes, and why.
 | When can a mirror start? | `MirrorUpdate::canStart(state)`: a display is chosen, and the list is not known yet or has it. **Start** is off otherwise, with the tooltip **Choose a display first** or **This display is not on the device now**. `StartPressed` does nothing then. | A start on a display that the device does not have would fail at the device. Before the list is known, the first mirror starts on display 0, as now. |
 | When does `AutoStart` start a mirror? | Only when its link is startable. `FeatureLink::startable()` is true by default. `ScrcpyLink::startable()` is true when a display is chosen and the list is known and has it. | The wait starts the mirror on the display that the rules chose. |
 | A display that comes late | While a widget waits and its link is not startable, `AutoStart` calls `FeatureLink::refresh()` every 2 seconds. `ScrcpyLink::refresh()` sends `DisplaysAsked`, which reads the list again and keeps the display. `FeatureLink::refresh()` does nothing by default. | A cluster display can come seconds after the device. The wait already has a time limit. |
-| Does a mirror that comes with a layout start by itself? | Yes. `AutoStart::watch` gives each widget that comes into the set a wait, as at the start of the app. The wait ends after 30 seconds. | The user picked a layout with a mirror in it. |
-| Two videos on the web | `BrowserVideo.js` keeps a `Map` from each `BrowserVideo` to its decoder, codec, key state and canvas. Each canvas has the id `iv-video-<n>`. `WebScreen` does not change. | Each mirror has its own decoder and its own place. |
+| Does a mirror that comes with a layout start by itself? | Yes. `AutoStart::watch` gives each widget that comes into the set a wait, as at the start of the app. The wait ends after 30 seconds. `AutoStart::widgetsOf(layout)` gives the set: the widgets of the layout, apart from the logcat widget. | The user picked a layout with a mirror in it. |
+| Two mirrors that start at once | One mirror of the process at a time pushes the server file and starts its server, until the server takes the video channel. A mutex in `MirrorRun` does this. | The server file has one place on the device. A push while the other server reads the file would break that server. |
+| Two videos on the web | `BrowserVideo.js` keeps a `Map` from each `BrowserVideo` to its decoder, codec, key state and canvas. Each canvas has the id `iv-video-<n>`: the constructor of `BrowserVideo` takes the lowest number that is free. The plugins' canvas follows the video of the lowest number, which is the first mirror's. `place` and `hide` name their video. A `BrowserVideo` that goes removes its canvas. `WebScreen` does not change. The app hides the canvas of a mirror that the page or the layout does not show. | Each mirror has its own decoder and its own place. The first mirror is made first. |
 | The threads of the web page | `PTHREAD_POOL_SIZE` goes from 27 to 31: the 4 threads of the second mirror. | The pool is fixed before `main()`. |
 | The text of the change-device dialog | No change: "Changing device will stop the scrcpy, shell, and logcat. Are you sure?" `StopLinks` stops both mirrors. | The text names the features, and both mirrors are scrcpy. |
+| A picture of a layout | The desktop app reads `--layout KEY` with `--screenshot`. | A picture of each layout, with no settings. |
 | The keys ⌘1 and ⌘2 | No change. The View panel is a popup, so they do nothing while it is open. | `ShellView::pageKeys` already skips them while a popup is open. |
 
 ## 2. High-level design
@@ -374,6 +376,9 @@ classDiagram
 - `IntegratedView::draw` takes a `const LayoutGrid&` and a `std::array<std::function<void()>, WIDGET_MAX>`. The child area of each widget is named after the widget: `scrcpy`, `terminal`, `logcat`, `scrcpy-2`, so that each keeps what Dear ImGui keeps for it. `IntegratedViewMemory` does not change: the grid is the same for both layouts.
 - `LogcatWindow::draw` takes the title, and gives `MenuBarView` no `ViewPanel`.
 - `ui::MenuButton` is new.
+- `scrcpy::DisplayLabel` is new and public: the words of `MirrorParts::label`, and the name of the display of a mirror.
+- `scrcpy::MirrorRun`: the push and the start of the server take turns in the process.
+- `platform::BrowserVideo` takes its number in its constructor. `place` and `hide` name their video.
 - `scrcpy::MirrorState::displayId` is optional. `displayOf`, `displayKept` and `takesBuiltIn` are new. `MirrorMsg` gets `DisplaysAsked`. `MirrorParts` shows **Choose a display**, and turns **Start** off when `MirrorUpdate::canStart` is false, with the reason. `MirrorUpdate::displaySize` reads it only while there is video, so it has one then. The plugins do not read it.
 - `ui::SelectableTextSpec` gets `oneLine`, `strong` and `mark`. `ui::DropdownSpec` and `ui::ThemeDropdownSpec` get `prefix`. `ThemeDropdown` loses its icon.
 - `IvRemote.ts` gets `title?: string`. A new declaration gives `Window` the field `ivTitle?: string`. The integrator guides say how to set the title.
@@ -618,20 +623,19 @@ draw = [&] {
   if (active != shell.state().active) {
     shell.dispatch(WidgetsActive{active});  // taken at the next step
   }
-  if (shell.state().layout != shownLayout) {
-    shownLayout = shell.state().layout;
+  if (shell.state().layout != watched) {
+    watched = shell.state().layout;
     // The mirrors and the terminal start by themselves; the logcat widget
     // does not.
-    autoStart.watch(IntegratedUpdate::widgetsOf(shownLayout) & STARTED_BY_ITSELF,
-                    Clock::now());
+    autoStart.watch(AutoStart::widgetsOf(watched), Clock::now());
   }
   secondDisplay.run(first.runtime.state(), second.runtime.state(),
                     second.runtime.dispatcher());
   autoStart.run(bar.state(), links, bar.dispatcher(), Clock::now());
   ShellView::draw(shell.state(), look, shell.dispatcher(), pages);
   menubar::ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, look, bar.dispatcher());
-  ChangeLayoutDialog::draw(shell.state(), layoutQuestion(shell.state()), look,
-                           shell.dispatcher());
+  // LayoutQuestion::of(stopping(state, *pending), first state, second state)
+  ChangeLayoutDialog::draw(shell.state(), question, look, shell.dispatcher());
 };
 ```
 
@@ -766,6 +770,8 @@ This section lists what the automatic tests check.
   - A pick that takes away an active mirror sets `pending` and gives nothing. **Yes** changes the layout and gives `StopWidgets` with that mirror and `KeepLayout`. **No** changes nothing.
   - A pick that takes away the logcat widget while its stream runs changes the layout at once.
   - A pick of the layout now does nothing. `WidgetsActive` sets `active`.
+- `LayoutQuestion`: a mirror is named by its display, with the name that the device gives it if there is one. With no display: "the second mirror". More than one widget: "A, B and C".
+- `BrowserVideo` (web): each video has its own canvas, named in the order that the videos are made. A video that goes removes its canvas, and a new one takes the free number. A reset of one does not close the decoder of the other.
 - `LayoutSettings`: each key gives its layout. A key that is not known, or no store, gives the first layout. A write then a read gives the same layout.
 - `MirrorUpdate`:
   - A new device gives display 0 with `takesBuiltIn`, and none without it. A list without display 0 gives the built-in display with `takesBuiltIn`, and nothing without it.
@@ -776,7 +782,7 @@ This section lists what the automatic tests check.
 - `SecondDisplay`: with displays 0 and 2, and the first mirror on 0, it sends `DisplayChosen{2}`. With display 0 only, it sends nothing. With a display chosen, also the first mirror's, it sends nothing.
 - `ScrcpyLink`: `startable` only with a list that has the display. `refresh` sends `DisplaysAsked`.
 - `AutoStart`: a link that is not startable gets `refresh` every 2 seconds while it waits, and none after the wait.
-- `AutoStart`: `watch` with a new widget starts it when its device is ready and its link is startable, within the patience. A widget that leaves the set does not start. A link that is not startable waits.
+- `AutoStart`: `widgetsOf` gives the widgets of a layout without the logcat widget. `watch` with a new widget starts it when its device is ready and its link is startable, within the patience. A widget that leaves the set does not start. A link that is not startable waits.
 - `WindowTitle`: with and without a title, and with an empty one.
 - `PageTitle` (web): `ivRemote.title` comes before `ivTitle`. A value that is not a string gives none.
 - `MenuBarView`, driven:
@@ -787,6 +793,7 @@ This section lists what the automatic tests check.
 - `LayoutPicker` and `ChangeLayoutDialog`, driven: a click on a picture sends `LayoutPicked`. The dialog shows the question, and **Yes**, **No** and Esc send their messages.
 - `IntegratedView`: each layout draws the child areas of its three widgets, and no other.
 - The options of both desktop apps: `--title TEXT` is read, with the other options.
-- Each app draws its window with `--screenshot`, with and without `--title`. The integrated app also draws each layout.
+- The options of the integrated desktop app: `--layout KEY` takes the key of a layout.
+- Each app draws its window with `--screenshot`, with and without `--title`. The integrated app also draws each layout. These are checked by hand: the integrated app reaches adb.
 
 The by-hand checks for this feature go into [development.md](../../development.md), under the integrated view and the standalone app: the title and its copy, a long title, both layouts with a car that has two displays, the dialog on the way back, the layout kept between runs, and on the web, both titles and two mirrors at the same time.

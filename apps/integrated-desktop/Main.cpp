@@ -20,17 +20,20 @@
 #include "AutoStart.h"
 #include "BundledFonts.h"
 #include "DesktopHost.h"
-#include "DesktopScreen.h"
+#include "DesktopMirror.h"
 #include "DesktopVolumes.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "IntegratedOptions.h"
+#include "LayoutQuestion.h"
+#include "LayoutSettings.h"
 #include "LogcatLink.h"
 #include "MenuBarEffects.h"
-#include "PanelOverlay.h"
 #include "PruneTask.h"
 #include "ScrcpyLink.h"
+#include "SecondDisplay.h"
 #include "SettingsFolder.h"
+#include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
 #include "WindowTitle.h"
@@ -41,7 +44,9 @@
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
+#include "iv/integrated/ui/ChangeLayoutDialog.h"
 #include "iv/integrated/ui/IntegratedView.h"
+#include "iv/integrated/ui/LayoutPicker.h"
 #include "iv/integrated/ui/ShellView.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
@@ -58,7 +63,6 @@
 #include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/menubar/ui/ChangeDeviceDialog.h"
 #include "iv/menubar/ui/MenuBarView.h"
-#include "iv/mvu/NoEffects.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/CommandLine.h"
@@ -67,20 +71,13 @@
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ExecutablePath.h"
 #include "iv/platform/MappedFile.h"
-#include "iv/platform/OpenH264Sink.h"
-#include "iv/platform/PictureSlot.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/ProcessStarter.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
-#include "iv/scrcpy/app/ExecInbox.h"
-#include "iv/scrcpy/app/MirrorEffects.h"
-#include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
-#include "iv/scrcpy/mirror/MirrorService.h"
-#include "iv/scrcpy/ui/ScrcpyWidgetView.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
 #include "iv/terminal/app/TerminalSource.h"
@@ -102,8 +99,9 @@ constexpr std::chrono::seconds SCREENSHOT_PATIENCE{5};
 // What a change of device asks while a widget is active.
 constexpr const char* CHANGE_QUESTION =
     "Changing device will stop the scrcpy, shell, and logcat. Are you sure?";
-// How long the scrcpy widget and the terminal widget wait for a device, at the
-// start and after the device went away, before they start by themselves.
+// How long the mirrors and the terminal widget wait for a device, at the
+// start, after the device went away, and when a layout brings them, before
+// they start by themselves.
 constexpr std::chrono::seconds AUTO_START_PATIENCE{30};
 // How much shell output may wait for the screen.
 constexpr size_t FEED_LIMIT = size_t{4} * 1024U * 1024U;
@@ -210,35 +208,24 @@ int32_t run(const Options& i_options) {
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
 
-  // Scrcpy, as apps/scrcpy-desktop has it.
-  platform::PictureSlot slot;
-  auto sink = platform::OpenH264Sink::load(beside(IV_OPENH264_FILE), slot,
-                                           screen.waker());
-  if (!sink) {
-    IV_LOG_ERROR("{}", sink.error().message);
-    std::println(stderr, "iv_integrated_desktop: no video decoder: {}",
-                 sink.error().message);
-  }
-  scrcpy::MirrorService mirror(link, sink ? sink->get() : nullptr, readServer(),
-                               screen.waker());
-  scrcpy::ExecInbox execInbox;
-  scrcpy::MirrorEffects mirrorEffects(mirror, devices, execInbox);
-  scrcpy::MirrorSource mirrorSource(mirror, devices, screen.waker());
-  mvu::Runtime<scrcpy::MirrorUpdate> scrcpyRuntime(
-      scrcpy::MirrorState{}, mirrorEffects, {mirrorSource}, screen.waker());
-  scrcpy::DesktopScreen picture(slot, screen);
-  // The plugins beside the program, then those of the user: a later one
-  // replaces an earlier one with the same id.
+  // The two mirrors. The first has the plugins: those beside the program,
+  // then those of the user, where a later one replaces an earlier one with the
+  // same id. The second takes no display by itself: SecondDisplay gives it
+  // one.
   std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
-  scrcpy::PanelOverlay overlay(
-      std::move(pluginFolders), scrcpyRuntime.dispatcher(), execInbox,
-      settingsStore, [&screen](const uint32_t i_milliseconds) {
-        screen.redrawWithin(i_milliseconds);
-      });
-  scrcpy::ScrcpyWidgetView scrcpyView(picture, &overlay);
+  const std::filesystem::path decoder = beside(IV_OPENH264_FILE);
+  const std::vector<std::byte> server = readServer();
+  DesktopMirror first(link, devices, screen, decoder, server,
+                      scrcpy::MirrorState{},
+                      MirrorPanel{.folders = std::move(pluginFolders),
+                                  .settings = settingsStore});
+  DesktopMirror second(
+      link, devices, screen, decoder, server,
+      scrcpy::MirrorState{.displayId = std::nullopt, .takesBuiltIn = false},
+      std::nullopt);
 
   // The terminal, as apps/terminal-desktop has it.
   terminal::Feed feed(FEED_LIMIT);
@@ -322,17 +309,28 @@ int32_t run(const Options& i_options) {
   pageMemory.offers = {.devices = true, .newWindow = true};
 
   // The links, the menu bar and the window.
-  apps::ScrcpyLink scrcpyLink(scrcpyRuntime);
+  apps::ScrcpyLink scrcpyLink(first.runtime());
   apps::TerminalLink terminalLink(terminalRuntime);
   apps::LogcatLink logcatLink(logcatRuntime);
+  apps::ScrcpyLink secondLink(second.runtime());
   const std::array<apps::FeatureLink*, WIDGET_MAX> links{
-      &scrcpyLink, &terminalLink, &logcatLink};
+      &scrcpyLink, &terminalLink, &logcatLink, &secondLink};
   apps::MenuBarEffects barEffects(links, &devices, settingsStore);
+  // A fork window is for the log. The layout picked before, or the one of the
+  // picture.
+  IntegratedState shellStart;
+  shellStart.layout = i_options.screenshot
+                          ? i_options.layout
+                          : apps::LayoutSettings::read(settingsStore);
+  if (ticket) {
+    shellStart.page = PAGE_LOGCAT;
+  } else if (i_options.screenshot) {
+    shellStart.page = i_options.page;
+  }
   // A picture shows the idle window, and a fork window is for the log.
-  apps::AutoStart autoStart(
-      menubar::LinkSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
-      !i_options.screenshot && !ticket, apps::AutoStart::Clock::now(),
-      AUTO_START_PATIENCE);
+  apps::AutoStart autoStart(apps::AutoStart::widgetsOf(shellStart.layout),
+                            !i_options.screenshot && !ticket,
+                            apps::AutoStart::Clock::now(), AUTO_START_PATIENCE);
   menubar::MenuBarSource barSource(devices, screen.waker());
   menubar::MenuBarState barStart = apps::ForkStart::bar(ticket);
   // The theme picked before, or the one of the picture. Empty: the system's.
@@ -343,16 +341,11 @@ int32_t run(const Options& i_options) {
   }
   mvu::Runtime<menubar::MenuBarUpdate> bar(std::move(barStart), barEffects,
                                            {barSource}, screen.waker());
-  // A fork window is for the log.
-  IntegratedState shellStart;
-  if (ticket) {
-    shellStart.page = PAGE_LOGCAT;
-  } else if (i_options.screenshot) {
-    shellStart.page = i_options.page;
-  }
-  mvu::NoEffects<IntegratedMsg> shellEffects;
+  apps::ShellEffects shellEffects(links, settingsStore);
   mvu::Runtime<IntegratedUpdate> integrated(shellStart, shellEffects, {},
                                             screen.waker());
+  // The layout that AutoStart watches the widgets of.
+  Layout watched = shellStart.layout;
   IntegratedViewMemory memory;
   ui::Look look;
   look.fonts = *fonts;
@@ -360,25 +353,30 @@ int32_t run(const Options& i_options) {
   // What the log asked for in the last frame, from the page that drew it.
   logcat::LogcatWidgetResult after;
   logcat::AppViewResult pageAfter;
-  const Widgets widgets{.scrcpy =
-                            [&] {
-                              scrcpyView.draw(scrcpyRuntime.state(), look,
-                                              scrcpyRuntime.dispatcher());
-                            },
-                        .terminal =
-                            [&] {
-                              terminalView.draw(terminalRuntime.state(), look,
-                                                terminalRuntime.dispatcher());
-                            },
-                        .logcat =
-                            [&] {
-                              after = logcat::LogcatWidgetView::draw(
-                                  logcatRuntime.state(), look, logcatMemory,
-                                  logcatRuntime.dispatcher());
-                            }};
-  // The View panel of each page. Neither page has view settings yet.
+  Widgets widgets;
+  widgets.at(WIDGET_SCRCPY) = [&] {
+    first.view().draw(first.runtime().state(), look,
+                      first.runtime().dispatcher());
+  };
+  widgets.at(WIDGET_TERMINAL) = [&] {
+    terminalView.draw(terminalRuntime.state(), look,
+                      terminalRuntime.dispatcher());
+  };
+  widgets.at(WIDGET_LOGCAT) = [&] {
+    after = logcat::LogcatWidgetView::draw(
+        logcatRuntime.state(), look, logcatMemory, logcatRuntime.dispatcher());
+  };
+  widgets.at(WIDGET_SCRCPY_2) = [&] {
+    second.view().draw(second.runtime().state(), look,
+                       second.runtime().dispatcher());
+  };
+  // The View panel of each page: the layouts of the Integrated page.
   const std::array<menubar::ViewPanel, PAGE_MAX> panels{
-      {{.offReason = "The Integrated page has no view settings"},
+      {{.draw =
+            [&](const ui::Look& i_look) {
+              return LayoutPicker::draw(integrated.state().layout, i_look,
+                                        integrated.dispatcher());
+            }},
        {.offReason = "The Logcat page has no view settings"}}};
   const std::string_view title =
       i_options.title ? std::string_view(*i_options.title) : std::string_view{};
@@ -390,7 +388,11 @@ int32_t run(const Options& i_options) {
                                         .view = &panels.at(i_page)},
                                        look, bar.dispatcher());
           },
-      .integrated = [&] { IntegratedView::draw(look, memory, widgets); },
+      .integrated =
+          [&] {
+            IntegratedView::draw(
+                look, memory, LAYOUTS.at(integrated.state().layout), widgets);
+          },
       .logcat =
           [&] {
             pageAfter =
@@ -398,14 +400,26 @@ int32_t run(const Options& i_options) {
                                       logcatRuntime.dispatcher());
           }};
   const std::function<void()> draw = [&] {
-    scrcpyRuntime.step();
+    first.runtime().step();
+    second.runtime().step();
     terminalRuntime.step();
     logcatRuntime.step();
     bar.step();
     integrated.step();
     apps::HandOver::run(bar.state(), links, bar.dispatcher());
-    autoStart.run(bar.state(), links, bar.dispatcher(),
-                  apps::AutoStart::Clock::now());
+    // The links are in the order of Widget, so the bits are the same.
+    const WidgetSet active(bar.state().active.to_ulong());
+    if (active != integrated.state().active) {
+      integrated.dispatch(WidgetsActive{active});  // taken at the next step
+    }
+    const auto now = apps::AutoStart::Clock::now();
+    if (integrated.state().layout != watched) {
+      watched = integrated.state().layout;
+      autoStart.watch(apps::AutoStart::widgetsOf(watched), now);
+    }
+    apps::SecondDisplay::run(first.runtime().state(), second.runtime().state(),
+                             second.runtime().dispatcher());
+    autoStart.run(bar.state(), links, bar.dispatcher(), now);
     look.theme = menubar::MenuBarView::themeOf(bar.state().theme,
                                                screen.systemPrefersDark());
     ui::Theme::apply(look.theme);
@@ -414,6 +428,15 @@ int32_t run(const Options& i_options) {
     ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages);
     menubar::ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, look,
                                       bar.dispatcher());
+    const IntegratedState& shell = integrated.state();
+    const std::string layoutQuestion =
+        shell.pending ? apps::LayoutQuestion::of(
+                            IntegratedUpdate::stopping(
+                                shell, shell.pending.value_or(shell.layout)),
+                            first.runtime().state(), second.runtime().state())
+                      : std::string();
+    ChangeLayoutDialog::draw(shell, layoutQuestion, look,
+                             integrated.dispatcher());
     if (after.filtersPressed) {
       pageMemory.sideTab = logcat::SIDE_TAB_FILTERS;
     }
@@ -477,7 +500,9 @@ int main(const int argc, const char* const argv[]) {
         "TEXT]\n"
         "       iv_integrated_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "                             [--adb PATH]\n"
-        "                             [--page integrated|logcat]\n",
+        "                             [--page integrated|logcat]\n"
+        "                             [--layout mirror-terminal-logcat|\n"
+        "                                       two-mirrors-terminal]\n",
         stderr);
   } catch (const std::exception& error) {
     // fputs cannot throw, which logging might.

@@ -33,15 +33,15 @@ set(IV_INTEGRATED_WEB_SERVER_PATH "/assets/${IV_SCRCPY_SERVER_NAME}")
 target_compile_definitions(iv_integrated_web PRIVATE
   IV_SCRCPY_SERVER_PATH="${IV_INTEGRATED_WEB_SERVER_PATH}")
 target_link_options(iv_integrated_web PRIVATE
-  # Started before main(). The mirror has 4 threads, the shell 2, the daemon
-  # restart 1, and the devices 1, which all three share. The log has the pool's
-  # 6 workers, the session's thread, the cache store's thread, the thread that
-  # follows caches another tab writes, and for a stream the ingest and file
-  # threads. That is 20. The plugins take 5 more: for each of 2 streams, one
-  # reader and a sender once it sends, and 1 for their copies to the device.
-  # The rest is room to spare: the three pages with their own pools take 30. A
-  # thread that is not in the pool waits for the loop.
-  -sPTHREAD_POOL_SIZE=27
+  # Started before main(). Each of the 2 mirrors has 4 threads, the shell 2,
+  # the daemon restart 1, and the devices 1, which all of them share. The log
+  # has the pool's 6 workers, the session's thread, the cache store's thread,
+  # the thread that follows caches another tab writes, and for a stream the
+  # ingest and file threads. That is 24. The plugins take 5 more: for each of 2
+  # streams, one reader and a sender once it sends, and 1 for their copies to
+  # the device. The rest is room to spare. A thread that is not in the pool
+  # waits for the loop.
+  -sPTHREAD_POOL_SIZE=31
   -sENVIRONMENT=web,worker
   # The fonts, where BundledFonts looks for them, and the server file, where
   # Main looks for it.

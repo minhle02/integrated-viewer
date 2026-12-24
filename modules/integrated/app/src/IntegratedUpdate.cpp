@@ -1,25 +1,71 @@
 #include "iv/integrated/app/IntegratedUpdate.h"
 
+#include <optional>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "iv/mvu/Overloaded.h"
 
 namespace iv::integrated {
 
+WidgetSet IntegratedUpdate::widgetsOf(const Layout i_layout) {
+  if (i_layout >= LAYOUT_MAX) {
+    return {};
+  }
+  const LayoutGrid& grid = LAYOUTS.at(i_layout);
+  return WidgetSet().set(grid.top).set(grid.lowerLeft).set(grid.lowerRight);
+}
+
+WidgetSet IntegratedUpdate::stopping(const State& i_state,
+                                     const Layout i_layout) {
+  WidgetSet gone = widgetsOf(i_state.layout) & ~widgetsOf(i_layout);
+  gone.reset(WIDGET_LOGCAT);
+  return gone & i_state.active;
+}
+
 mvu::Step<IntegratedUpdate::State, IntegratedUpdate::Out>
 IntegratedUpdate::apply(State i_state, const Msg& i_msg) {
-  State state = std::move(i_state);
-  std::visit(
-      mvu::Overloaded{
-          [&](const PagePicked& i_picked) {
-            if (i_picked.page < PAGE_MAX) {
-              state.page = i_picked.page;
-            }
-          },
-      },
-      i_msg);
-  return {std::move(state), {}};
+  State state = i_state;
+  std::vector<Out> out;
+  std::visit(mvu::Overloaded{
+                 [&](const PagePicked& i_picked) {
+                   if (i_picked.page < PAGE_MAX) {
+                     state.page = i_picked.page;
+                   }
+                 },
+                 [&](const LayoutPicked& i_picked) {
+                   if (i_picked.layout >= LAYOUT_MAX ||
+                       i_picked.layout == state.layout || state.pending) {
+                     return;
+                   }
+                   if (stopping(state, i_picked.layout).none()) {
+                     state.layout = i_picked.layout;
+                     out.emplace_back(KeepLayout{state.layout});
+                   } else {
+                     state.pending = i_picked.layout;
+                   }
+                 },
+                 [&](const LayoutConfirmed&) {
+                   if (!state.pending) {
+                     return;
+                   }
+                   const Layout picked = state.pending.value_or(state.layout);
+                   const WidgetSet stop = stopping(state, picked);
+                   state.layout = picked;
+                   state.pending.reset();
+                   if (stop.any()) {
+                     out.emplace_back(StopWidgets{stop});
+                   }
+                   out.emplace_back(KeepLayout{state.layout});
+                 },
+                 [&](const LayoutCancelled&) { state.pending.reset(); },
+                 [&](const WidgetsActive& i_changed) {
+                   state.active = i_changed.active;
+                 },
+             },
+             i_msg);
+  return {state, std::move(out)};
 }
 
 }  // namespace iv::integrated
