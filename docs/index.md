@@ -84,6 +84,8 @@ This section lists the features and the pages that describe them. Each feature h
 | [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One device bar picks the device for all three |
 | [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |
 | [Logcat in one view](features/logcat-one-view/INTENT.md) | The standalone logcat app and the Logcat page of the integrated app show the same window: one device bar above one logcat view. The standalone app gets the dialog on a change of device, and **New window** |
+| [Logcat layout](features/logcat-layout/INTENT.md) | The one layout of the Logcat page: the selected line at the bottom of the side panel, under both tabs, and the search results only while there is a search |
+| [Menu bar](features/menu-bar/INTENT.md) | The device bar becomes the menu bar: a title from the integrator at the left, **Device:** and **Theme:** inside their drop-downs, and a **View** panel that the page draws, with a picture of each Integrated layout (one or two mirrors) |
 
 ### Features on each target
 

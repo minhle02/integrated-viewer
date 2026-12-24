@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the menu bar</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h, Slate Dark and Slate Light. */
+  .dark  { --table:#1e1f22; --panel:#26282b; --bar:#2b2d30; --raised:#313337;
+           --line:#393b40; --strong:#4e5157; --hover:#36383d; --text:#dfe1e5;
+           --dim:#a2a5ad; --faint:#6f737a; --selected:#25395c; --focus:#548af7;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#f2a39c; --green:#8ecc9a;
+           --m-yellow:#d2b871; --m-blue:#8cc2f5; --m-teal:#6acec8; --m-brown:#c2a589;
+           --shadow:rgba(0,0,0,.45); }
+  .light { --table:#ffffff; --panel:#f7f8fa; --bar:#f2f3f5; --raised:#ffffff;
+           --line:#ebecf0; --strong:#c9ccd6; --hover:#eceef2; --text:#222428;
+           --dim:#5e6270; --faint:#a8adbd; --selected:#d5e1ff; --focus:#2f66d6;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#923a37; --green:#146d34;
+           --m-yellow:#705800; --m-blue:#0b5c99; --m-teal:#056965; --m-brown:#755331;
+           --shadow:rgba(0,0,0,.16); }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.case { font-size:13px; font-weight:600; margin:0 0 8px; color:#dbdbdb; }
+  p.lead { margin:0 0 12px; color:#a1a1a1; max-width:1280px; }
+  ul.case { margin:0 0 12px; color:#a1a1a1; max-width:1280px; padding-left:18px; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+  .mono { font-family:"JetBrains Mono", Menlo, monospace; font-size:12px; }
+
+  .knobs { display:flex; gap:24px; flex-wrap:wrap; margin:0 0 28px; padding:10px 12px; background:#1a1a1a;
+           border:1px solid #2c2c2c; border-radius:6px; max-width:1256px; }
+  .knob { display:flex; align-items:center; gap:6px; }
+  .knob b { font-weight:600; color:#dbdbdb; margin-right:4px; }
+  .knob button { background:#262626; color:#cfcfcf; border:1px solid #3a3a3a; border-radius:4px; padding:3px 9px;
+                 font:12px -apple-system, "Segoe UI", sans-serif; cursor:pointer; }
+  .knob button.on { background:#2f66d6; border-color:#2f66d6; color:#fff; }
+
+  .window { position:relative; width:1280px; height:720px; margin-bottom:40px;
+            background:var(--panel); border:1px solid var(--line); border-radius:6px;
+            overflow:hidden; color:var(--text); display:flex; }
+  .window.short { height:430px; }
+  .wtitle { position:absolute; right:10px; top:-22px; color:#a1a1a1; font-size:12px; }
+  .frame { position:relative; margin-top:22px; }
+
+  /* The rail */
+  .rail { width:68px; flex:none; background:var(--bar); border-right:1px solid var(--line);
+          display:flex; flex-direction:column; align-items:center; padding-top:6px; gap:2px; }
+  .ritem { width:58px; height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           gap:4px; border-radius:4px; color:var(--dim); font-size:10px; position:relative; }
+  .ritem svg.lucide { width:18px; height:18px; }
+  .ritem.on { background:var(--raised); color:var(--text); }
+  .ritem.on::before { content:""; position:absolute; left:-5px; top:12px; bottom:12px; width:2px; border-radius:1px; background:var(--accent); }
+  .content { flex:1; display:flex; flex-direction:column; min-width:0; position:relative; }
+
+  /* The menu bar */
+  .mbar { height:40px; flex:none; background:var(--panel); border-bottom:1px solid var(--line);
+          display:flex; align-items:center; gap:8px; padding:0 8px; white-space:nowrap; position:relative; }
+  .ttl { height:24px; display:flex; align-items:center; padding:0 8px; box-sizing:border-box; flex:none;
+         background:var(--table); border:1px solid var(--line); border-radius:4px; max-width:360px;
+         overflow:hidden; font-weight:700; color:var(--title); cursor:text; }
+  .ttl .in { white-space:nowrap; }
+  .ttl .selt { background:var(--selected); color:var(--title); }
+  .ttl.long { justify-content:flex-start; }
+  .ttl.long .in { transform:translateX(var(--scroll, 0)); }
+  .ttl-gap { width:8px; flex:none; }
+  .sep { width:1px; height:18px; background:var(--line); margin:0 4px; flex:none; }
+  .grow { flex:1; }
+  .combo, .btn, .chip { height:24px; display:flex; align-items:center; gap:6px; padding:0 8px;
+                 background:var(--raised); border:1px solid var(--strong); border-radius:4px;
+                 color:var(--text); white-space:nowrap; box-sizing:border-box; flex:none; }
+  .combo { min-width:250px; }
+  .combo.theme { min-width:190px; }
+  .combo.disp { min-width:200px; }
+  .combo .pre { color:var(--dim); }
+  .combo .val { flex:1; }
+  .combo.wrong { border-color:var(--red); }
+  .combo.wrong .val { color:var(--red); }
+  .combo .chev { color:var(--dim); }
+  .menu { height:24px; display:flex; align-items:center; gap:4px; padding:0 9px; border-radius:4px; color:var(--text);
+          border:1px solid transparent; box-sizing:border-box; flex:none; }
+  .menu.open { background:var(--raised); border-color:var(--strong); }
+  .menu .chev { color:var(--dim); }
+  .btn.off, .chip.off { color:var(--faint); border-color:var(--line); }
+  .btn.main { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .btn.icon { width:24px; padding:0; justify-content:center; }
+  .btn.ghost { background:none; border-color:transparent; color:var(--dim); }
+  .hint { color:var(--faint); font-size:12px; }
+  .reason { color:var(--dim); }
+
+  /* The View menu */
+  .pop { position:absolute; z-index:5; background:var(--raised); border:1px solid var(--strong); border-radius:6px;
+         box-shadow:0 10px 28px var(--shadow); padding:4px 0; min-width:290px; }
+  .pop .hd { padding:6px 12px 3px; font-size:11px; font-weight:600; color:var(--dim); letter-spacing:.02em; }
+  .pop .it { height:26px; display:flex; align-items:center; gap:8px; padding:0 12px 0 10px; }
+  .pop .it .ck { width:14px; color:var(--text); display:flex; }
+  .pop .it .k { margin-left:auto; color:var(--dim); font-size:12px; }
+  .pop .it.hover { background:var(--hover); }
+  .pop .it.offi { color:var(--faint); }
+  .pop .ln { height:1px; background:var(--line); margin:4px 0; }
+  .menu.off { color:var(--faint); }
+  .menu.off .chev { color:var(--faint); }
+  .tip { position:absolute; z-index:5; background:var(--raised); border:1px solid var(--strong); border-radius:4px; padding:4px 8px;
+         font-size:12px; color:var(--text); box-shadow:0 6px 18px var(--shadow); white-space:nowrap; }
+
+  /* The View panel of the Integrated page: a picture of each layout */
+  .pop.cards { padding:10px 12px 12px; min-width:0; }
+  .pop.cards .hd { padding:0 0 8px; }
+  .cardrow { display:flex; gap:10px; }
+  .lcard { width:150px; border:1px solid var(--line); border-radius:6px; padding:8px; box-sizing:border-box;
+           display:flex; flex-direction:column; gap:7px; background:var(--panel); }
+  .lcard.on { border-color:var(--focus); background:var(--selected); }
+  .mini { height:78px; display:grid; grid-template-columns: 2fr 3fr; grid-template-rows: 1fr 1fr; gap:3px; }
+  .mini > div { border-radius:3px; display:flex; align-items:center; justify-content:center; gap:4px;
+                font:600 11px -apple-system, "Segoe UI", sans-serif; color:var(--text);
+                background:var(--raised); border:1px solid var(--strong); }
+  .mini > div svg.lucide { width:12px; height:12px; color:var(--dim); }
+  .mini .top { grid-column: 1 / 3; }
+  .lcard .nm { display:flex; align-items:center; gap:6px; font-size:12px; }
+  .lcard .nm .ck { width:14px; display:flex; color:var(--focus); }
+
+  /* Controls under the bar */
+  .bar { height:36px; flex:none; background:var(--bar); border-bottom:1px solid var(--line);
+         display:flex; align-items:center; gap:6px; padding:0 8px; white-space:nowrap; }
+  .bar .title { font-weight:600; color:var(--dim); margin-right:6px; }
+  .field { height:24px; display:flex; align-items:center; gap:4px; padding:0 6px; background:var(--table);
+           border:1px solid var(--strong); border-radius:4px; color:var(--text); box-sizing:border-box;
+           font:12px "JetBrains Mono", Menlo, monospace; min-width:0; }
+  .field .ph { color:var(--faint); font-family:-apple-system, "Segoe UI", sans-serif; flex:1; }
+  .field .v { flex:1; overflow:hidden; }
+  .field .aa { color:var(--faint); font:11px -apple-system, sans-serif; padding:0 2px; }
+  .field.set { border-color:var(--focus); }
+  .lv { height:24px; width:22px; display:flex; align-items:center; justify-content:center; box-sizing:border-box;
+        border:1px solid var(--strong); border-radius:4px; background:var(--raised); font:12px "JetBrains Mono", Menlo, monospace; color:var(--dim); flex:none; }
+
+  /* Integrated page */
+  .body { flex:1; display:flex; flex-direction:column; min-height:0; }
+  .top-half { height:50%; display:flex; min-height:0; }
+  .hsplit { height:5px; flex:none; background:var(--line); }
+  .bottom-half { flex:1; display:flex; min-height:0; }
+  .vsplit { width:5px; flex:none; background:var(--line); }
+  .widget { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; }
+  .widget.term { flex:none; width:40%; }
+  .widget.term.full { flex:1; width:auto; }
+  .mirror { flex:1; background:var(--table); display:flex; justify-content:center; align-items:center; padding:8px; min-height:0; }
+  .scr { background:#d9dce3; border-radius:2px; height:100%; aspect-ratio: 16 / 9; max-width:100%; }
+  .scr.cluster { background:#3c4352; aspect-ratio: 8 / 3; height:auto; width:92%; }
+  .screen { flex:1; background:var(--table); padding:6px 0 0 10px; font:12.5px/17px "JetBrains Mono", Menlo, monospace; white-space:pre; }
+  .g { color:var(--green); } .bl { color:var(--m-blue); }
+
+  /* Logcat table */
+  .table { flex:1; background:var(--table); overflow:hidden; position:relative; font:12px/20px "JetBrains Mono", Menlo, monospace; min-height:0; }
+  .thead, .tr { display:grid; grid-template-columns: 56px 128px 46px 46px 18px 170px 1fr; }
+  .thead { height:24px; line-height:24px; background:var(--bar); border-bottom:1px solid var(--line);
+           font:11px/24px -apple-system, "Segoe UI", sans-serif; color:var(--dim); font-weight:600; }
+  .thead > div, .tr > div { padding:0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .thead > div { border-right:1px solid var(--line); }
+  .tr { height:20px; }
+  .tr .n { color:var(--faint); text-align:right; }
+  .tr .p { color:var(--dim); text-align:right; }
+  .tr.w .l { color:var(--m-yellow); } .tr.e .l { color:var(--red); }
+  .tr.sel { background:var(--selected); }
+  .hl { background:rgba(232,196,106,.35); border-radius:2px; }
+  .status { height:24px; flex:none; background:var(--bar); border-top:1px solid var(--line); display:flex; align-items:center;
+            gap:16px; padding:0 10px; color:var(--dim); font-size:12px; white-space:nowrap; }
+  .status .dot { width:7px; height:7px; border-radius:50%; background:var(--green); display:inline-block; margin-right:6px; }
+  .status .dot.off { background:var(--faint); }
+
+  /* Logcat page */
+  .top2 { flex:none; background:var(--panel); border-bottom:1px solid var(--line); display:flex; padding:6px 8px; gap:8px; }
+  .col { display:flex; flex-direction:column; gap:6px; }
+  .rowc { display:flex; gap:6px; align-items:center; }
+  .vsep { width:1px; background:var(--line); margin:0 2px; }
+  .main { flex:1; display:flex; min-height:0; }
+  .side { width:260px; flex:none; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .stabs { height:32px; flex:none; display:flex; align-items:flex-end; gap:16px; padding:0 12px; border-bottom:1px solid var(--line); }
+  .stab { padding-bottom:6px; color:var(--dim); }
+  .stab.on { color:var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .fhead { height:30px; flex:none; display:flex; align-items:center; gap:8px; padding:0 8px; font-weight:600; font-size:12px; }
+  .fitem { height:26px; display:flex; align-items:center; gap:8px; padding:0 8px; font-size:12px; }
+  .fitem .sw { width:8px; height:8px; border-radius:2px; }
+  .fitem .x { margin-left:auto; color:var(--faint); }
+  .box { width:12px; height:12px; border:1px solid var(--strong); border-radius:2px; background:var(--raised); display:flex; align-items:center; justify-content:center; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-size:10px; line-height:1; }
+  .bmk { border-top:1px solid var(--line); }
+  .sdetail { margin-top:auto; border-top:5px solid var(--line); height:250px; flex:none; display:flex; flex-direction:column; }
+  .center { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .lower { height:170px; flex:none; display:flex; border-top:5px solid var(--line); }
+  .pane { flex:1; display:flex; flex-direction:column; background:var(--table); min-width:0; }
+  .pane.det { border-left:5px solid var(--line); flex:.7; background:var(--panel); }
+  .phead { height:26px; flex:none; display:flex; align-items:center; gap:10px; padding:0 8px; background:var(--bar); font-size:12px; color:var(--dim); }
+  .phead b { color:var(--text); font-weight:600; }
+  .phead .x { margin-left:auto; display:flex; color:var(--dim); }
+  .pbody { flex:1; padding:6px 8px; font:12px/18px "JetBrains Mono", Menlo, monospace; color:var(--text); white-space:pre-wrap; overflow:hidden; }
+  .pbody.empty { display:flex; align-items:center; justify-content:center; color:var(--dim); font:13px -apple-system, sans-serif; text-align:center; }
+  .kv { display:grid; grid-template-columns: 62px 1fr; row-gap:2px; padding:8px; font:12px/18px "JetBrains Mono", Menlo, monospace; overflow:hidden; }
+  .kv .k { color:var(--dim); font-family:-apple-system, "Segoe UI", sans-serif; }
+  .kv .msg { grid-column: 1 / 3; margin-top:4px; white-space:pre-wrap; word-break:break-word; }
+
+  .dlg-back { position:absolute; inset:0; background:rgba(0,0,0,.35); z-index:6; display:flex; align-items:center; justify-content:center; }
+  .dlg { width:440px; background:var(--raised); border:1px solid var(--strong); border-radius:8px; box-shadow:0 14px 36px var(--shadow); padding:16px 18px; }
+  .dlg h3 { margin:0 0 8px; font-size:14px; }
+  .dlg p { margin:0 0 6px; color:var(--text); }
+  .dlg .sub { color:var(--dim); font-size:12px; }
+  .dlg .row { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+
+  .callout { outline:2px dashed var(--m-yellow); outline-offset:2px; }
+</style>
+</head>
+<body>
+<h1>Mockup: the menu bar</h1>
+<p class="lead">The device bar becomes the <b>menu bar</b>. The title (if the integrator gives one) is at the left end. The device group and the look group (the <b>View</b> button and the theme) are at the right end, with a divider between them. <b>Device:</b> and <b>Theme:</b> are now inside their drop-downs. <b>View</b> opens a panel that the page draws: the Integrated page shows a picture of each layout. The Logcat page has no view settings: it has the one layout of the logcat layout feature, which comes first. Dashed yellow outlines mark what is new in each case; they are not part of the app.</p>
+<div class="knobs" id="knobs"></div>
+
+<div id="cases"></div>
+
+<script>
+const ROWS = [
+  ['12-25 09:21:04.112', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.130', 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.evs"'],
+  ['12-25 09:21:04.144', 'I', 'CarService', 'onUserSwitching: from 0 to 10'],
+  ['12-25 09:21:04.161', 'D', 'CarPowerManagementService', 'setCurrentState: ON(6)'],
+  ['12-25 09:21:04.170', 'I', 'ClusterHomeService', 'onDisplayAdded: displayId=2'],
+  ['12-25 09:21:04.171', 'I', 'ActivityTaskManager', 'START u10 {cmp=com.android.car.cluster/.ClusterHome} display 2'],
+  ['12-25 09:21:04.190', 'D', 'VhalClient', 'subscribe PERF_VEHICLE_SPEED rate 10.0'],
+  ['12-25 09:21:04.204', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.225', 'D', 'io_stats', '!@ 8,32 r 3970869 105707768 w 1606370 22673688 d 276897'],
+  ['12-25 09:21:04.240', 'E', 'CarEvsService', 'Failed to open the camera stream: -19'],
+  ['12-25 09:21:04.251', 'D', 'SurfaceFlinger', 'Display 4619827259835644672 HWC layers: 3'],
+  ['12-25 09:21:04.262', 'I', 'CarService', 'onUserUnlocked: user 10'],
+  ['12-25 09:21:04.270', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.288', 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.evs"'],
+  ['12-25 09:21:04.301', 'I', 'ActivityManager', 'Start proc 13342:com.android.car.settings/1000 for top-activity'],
+  ['12-25 09:21:04.317', 'D', 'io_stats', '!@ Write_top(KB): car.media(26680) 3304'],
+  ['12-25 09:21:04.330', 'E', 'CarEvsService', 'Failed to open the camera stream: -19'],
+  ['12-25 09:21:04.342', 'I', 'ClusterHomeService', 'reportState: uiType=1'],
+  ['12-25 09:21:04.356', 'W', 'System', 'A resource failed to call AbstractCursor.close.'],
+  ['12-25 09:21:04.371', 'D', 'VhalClient', 'onPropertyEvent PERF_VEHICLE_SPEED 0.0'],
+  ['12-25 09:21:04.388', 'I', 'ActivityManager', 'Displayed com.android.car.settings/.Settings: +412ms'],
+  ['12-25 09:21:04.402', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.419', 'D', 'CarPowerManagementService', 'setCurrentState: ON(6)'],
+  ['12-25 09:21:04.433', 'I', 'CarService', 'onUserSwitching: from 0 to 10'],
+  ['12-25 09:21:04.451', 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.evs"'],
+  ['12-25 09:21:04.470', 'D', 'io_stats', '!@ 8,32 r 3970869 105707768 w 1606370 22673688 d 276897'],
+  ['12-25 09:21:04.488', 'I', 'ClusterHomeService', 'onDisplayAdded: displayId=2'],
+  ['12-25 09:21:04.502', 'E', 'CarEvsService', 'Failed to open the camera stream: -19'],
+  ['12-25 09:21:04.519', 'I', 'CarService', 'onUserUnlocked: user 10'],
+  ['12-25 09:21:04.533', 'D', 'VhalClient', 'subscribe PERF_VEHICLE_SPEED rate 10.0'],
+];
+
+// The knobs: the open choices of the look. They change every case.
+const KNOBS = {
+  color: { label: 'Title color', value: 'blue', options: [['blue', 'Blue mark'], ['focus', 'Focus'], ['text', 'Text (no color)']] },
+  frame: { label: 'Title box', value: 'plain', options: [['frame', 'With a frame'], ['plain', 'No frame']] },
+};
+
+const mark = (on) => on ? ' callout' : '';
+
+function rail(o) {
+  if (o.app !== 'integrated') return '';
+  return `<div class="rail">
+    <div class="ritem${o.page === 'integrated' ? ' on' : ''}"><i data-lucide="layout-dashboard"></i>Integrated</div>
+    <div class="ritem${o.page === 'logcat' ? ' on' : ''}"><i data-lucide="scroll-text"></i>Logcat</div></div>`;
+}
+
+function titleBox(o) {
+  if (!o.title) return '';
+  const plain = KNOBS.frame.value === 'plain' ? 'border-color:transparent;background:none;padding:0 2px;' : '';
+  let text = o.title;
+  if (o.selectFrom !== undefined) {
+    text = o.title.slice(0, o.selectFrom) + `<span class="selt">${o.title.slice(o.selectFrom, o.selectTo)}</span>` + o.title.slice(o.selectTo);
+  }
+  const scroll = o.titleScroll ? ` style="--scroll:${o.titleScroll}"` : '';
+  return `<div class="ttl${o.titleScroll ? ' long' : ''}${mark(o.markTitle)}" style="${plain}"><span class="in"${scroll}>${text}</span></div><div class="ttl-gap"></div>`;
+}
+
+function deviceGroup(o) {
+  if (o.devices === false) return '';
+  if (o.adb === 'down') {
+    return `<div class="combo wrong${mark(o.markDevice)}"><span class="pre">Device:</span><span class="val">adb is not reachable</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="btn"><i data-lucide="rotate-cw"></i>Retry</div><span class="reason">Cannot connect to 127.0.0.1:5037</span>`;
+  }
+  return `<div class="combo${mark(o.markDevice)}"><span class="pre">Device:</span><span class="val mono">R8YL70ED51F</span><i class="chev" data-lucide="chevron-down"></i></div>`;
+}
+
+// The View button. Only an app with a page that has view settings has it. On a
+// page with none, it is off.
+function viewButton(o) {
+  if (o.app !== 'integrated') return '';
+  const off = o.page !== 'integrated';
+  const open = o.menu ? ' open' : '';
+  return `<div class="menu${open}${off ? ' off' : ''}${mark(o.markView)}">View<i class="chev" data-lucide="chevron-down"></i></div>`;
+}
+
+function lookGroup(o) {
+  return `${viewButton(o)}
+    <div class="combo theme${mark(o.markTheme)}"><span class="pre">Theme:</span><span class="val">${o.theme === 'light' ? 'Slate Light' : 'Slate Dark'}</span><i class="chev" data-lucide="chevron-down"></i></div>`;
+}
+
+// The title at the left end; the device group and the look group at the right
+// end. A divider is only between two groups that touch.
+function menuBar(o) {
+  const device = deviceGroup(o);
+  const html = titleBox(o) + '<div class="grow"></div>' + (device ? device + '<div class="sep"></div>' : '') + lookGroup(o);
+  const tip = o.viewTip ? `<div class="tip" style="right:212px;top:38px">The Logcat page has no view settings</div>` : '';
+  return `<div class="mbar">${html}</div>${o.menu ? viewPanel(o) : ''}${tip}`;
+}
+
+// The View panel. The page draws what is in it; here, the Integrated page.
+function viewPanel(o) {
+  const layout = (o.settings || {}).layout || 'one';
+  const icon = { M: 'monitor', T: 'square-terminal', L: 'scroll-text' };
+  const cell = (cls, k) => `<div class="${cls}"><i data-lucide="${icon[k]}"></i>${k === 'M' ? 'Mirror' : k === 'T' ? 'Terminal' : 'Logcat'}</div>`;
+  const card = (id, name, cells) => {
+    const on = layout === id;
+    return `<div class="lcard${on ? ' on' : ''}"><div class="mini">${cells}</div>
+      <div class="nm"><span class="ck">${on ? '<i data-lucide="check"></i>' : ''}</span>${name}</div></div>`;
+  };
+  const cards = card('one', 'Mirror, terminal, logcat', cell('top', 'M') + cell('', 'T') + cell('', 'L'))
+              + card('two', 'Two mirrors, terminal', cell('top', 'M') + cell('', 'T') + cell('', 'M'));
+  // Under the View button, by its right edge.
+  return `<div class="pop cards${mark(o.markPanel)}" style="right:206px;top:36px"><div class="hd">Integrated layout</div><div class="cardrow">${cards}</div></div>`;
+}
+
+function rowsHtml(o) {
+  let rows = ROWS.map((r, i) => [i, ...r]);
+  if (o.rowsLimit) rows = rows.slice(0, o.rowsLimit);
+  return rows.map((r) => {
+    const cls = r[2] === 'W' ? ' w' : r[2] === 'E' ? ' e' : '';
+    const sel = o.selected === r[0] ? ' sel' : '';
+    const msg = o.search && r[4].includes(o.search) ? r[4].replace(o.search, m => `<span class="hl">${m}</span>`) : r[4];
+    return `<div class="tr${cls}${sel}"><div class="n">${2901 + r[0]}</div><div>${r[1]}</div><div class="p">1320</div><div class="p">1347</div><div class="l">${r[2]}</div><div>${r[3]}</div><div>${msg}</div></div>`;
+  }).join('');
+}
+
+function table(o) {
+  const head = `<div class="thead"><div>Line</div><div>Time</div><div>PID</div><div>TID</div><div>L</div><div>Tag</div><div>Message</div></div>`;
+  return `<div class="table">${head}${rowsHtml(o)}</div>`;
+}
+
+function status(o) {
+  if (o.remote) return `<div class="status"><span>3 files</span><span>184,210 lines</span><span>184,210 shown</span></div>`;
+  return `<div class="status"><span><span class="dot"></span>Streaming from R8YL70ED51F</span><span>2,924 lines</span><span>2,924 shown</span></div>`;
+}
+
+function mirrorWidget(display, cluster, markIt) {
+  return `<div class="widget${mark(markIt)}"><div class="bar"><span class="title">Scrcpy</span>
+      <div class="combo disp"><i data-lucide="monitor"></i><span class="val">${display}</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="btn"><i data-lucide="square"></i>Stop</div><div class="grow"></div>
+      <div class="btn icon"><i data-lucide="chevron-left"></i></div><div class="btn icon"><i data-lucide="circle"></i></div><div class="btn icon"><i data-lucide="rectangle-vertical"></i></div></div>
+    <div class="mirror"><div class="scr${cluster ? ' cluster' : ''}"></div></div></div>`;
+}
+
+function terminalWidget(full) {
+  return `<div class="widget term${full ? ' full' : ''}"><div class="bar"><span class="title">Terminal</span><div class="btn"><i data-lucide="square"></i>Stop</div><div class="sep"></div>
+      <div class="btn"><i data-lucide="shield"></i>Root</div><div class="btn"><i data-lucide="shield-off"></i>Unroot</div><div class="grow"></div><span class="hint">as shell</span></div>
+    <div class="screen"><span class="g">car_x86_64</span>:<span class="bl">/</span> $ dumpsys display | grep mDisplayId
+    mDisplayId=0
+    mDisplayId=2
+<span class="g">car_x86_64</span>:<span class="bl">/</span> $ </div></div>`;
+}
+
+function logcatWidget() {
+  const f = (ph, w) => `<div class="field" style="${w ? `width:${w}px` : 'flex:1'}"><span class="ph">${ph}</span><span class="aa">Aa</span></div>`;
+  const lv = ['V','D','I','W','E','F'].map(l => `<div class="lv">${l}</div>`).join('');
+  const bar = `<div class="bar"><span class="title">Logcat</span><div class="btn"><i data-lucide="square"></i>Stop</div>
+    <div class="btn icon ghost"><i data-lucide="maximize-2"></i></div><div class="btn icon ghost"><i data-lucide="app-window"></i></div><div class="sep"></div>
+    ${f('PID', 50)}${f('Tag', 90)}${f('Message', 0)}<div style="display:flex;gap:2px">${lv}</div></div>`;
+  return `<div class="widget">${bar}${table({ rowsLimit: 12 })}${status({})}</div>`;
+}
+
+function integratedPage(o) {
+  const layout = (o.settings || {}).layout || 'one';
+  if (layout === 'two') {
+    return `<div class="body"><div class="top-half">${mirrorWidget('HWC display 0 (Display 0)', false)}</div><div class="hsplit"></div>
+      <div class="bottom-half">${terminalWidget(false)}<div class="vsplit"></div>${mirrorWidget('HWC display 1 (Display 2)', true, o.markWidgets)}</div></div>`;
+  }
+  return `<div class="body"><div class="top-half">${mirrorWidget('HWC display 0 (Display 0)', false)}</div><div class="hsplit"></div>
+    <div class="bottom-half">${terminalWidget(false)}<div class="vsplit"></div>${logcatWidget()}</div></div>`;
+}
+
+function detailFields(o, wide) {
+  const r = ROWS[o.selected];
+  if (wide) {
+    return `<div class="kv" style="grid-template-columns:60px 1fr 60px 1fr"><span class="k">Time</span><span>${r[0]}</span><span class="k">Level</span><span>${r[1]}</span>
+      <span class="k">PID</span><span>1320</span><span class="k">TID</span><span>1347</span><span class="k">Tag</span><span style="grid-column:2 / 5">${r[2]}</span>
+      <span class="msg">${r[3]}</span></div>`;
+  }
+  return `<div class="kv"><span class="k">Time</span><span>${r[0]}</span><span class="k">Level</span><span>${r[1]}</span><span class="k">PID</span><span>1320</span>
+    <span class="k">TID</span><span>1347</span><span class="k">Tag</span><span>${r[2]}</span><span class="msg">${r[3]}</span></div>`;
+}
+
+function logcatPage(o) {
+  // One layout: the selected line at the bottom of the side panel, the search
+  // results only while there is a search.
+  const det = 'side';
+  const srch = 'search';
+  const f = (ph, w, v) => v
+    ? `<div class="field set" style="${w ? `width:${w}px` : 'flex:1'}"><span class="v">${v}</span><span class="aa">Aa</span></div>`
+    : `<div class="field" style="${w ? `width:${w}px` : 'flex:1'}"><span class="ph">${ph}</span><span class="aa">Aa</span></div>`;
+  const lv = ['V','D','I','W','E','F','S'].map(l => `<div class="lv">${l}</div>`).join('');
+  const stream = o.remote ? '' : `<div class="vsep"></div><div class="col"><div class="rowc"><div class="btn" style="width:84px"><i data-lucide="square"></i>Stop</div><div class="btn icon"><i data-lucide="pause"></i></div></div>
+      <div class="btn" style="width:114px"><i data-lucide="app-window"></i>New window</div></div>`;
+  const top = `<div class="top2">
+    <div class="col"><div class="btn"><i data-lucide="folder-open"></i>Open files</div><div class="btn"><i data-lucide="save"></i>Save</div></div>
+    ${stream}<div class="vsep"></div>
+    <div class="col" style="flex:1;min-width:0"><div class="rowc">${f('PID', 90)}${f('TID', 90)}${f('Tag', 180)}${f('Message', 0)}<div style="display:flex;gap:2px">${lv}</div></div>
+      <div class="rowc${mark(o.markSearch)}">${f('Search', 0, o.search)}<div class="btn icon">Re</div></div></div></div>`;
+  const detailEmpty = '<div class="pbody empty">Click a line to see all of it</div>';
+  const detailBody = o.selected !== undefined ? detailFields(o, det === 'beside') : detailEmpty;
+  const sideDetail = det === 'side' ? `<div class="sdetail${mark(o.markDetail)}"><div class="phead"><b>Selected line</b></div>${detailBody}</div>` : '';
+  const side = `<div class="side"><div class="stabs"><div class="stab">File Explorer</div><div class="stab on">Filter &amp; Bookmark</div></div>
+    <div class="fhead">Filters<span class="box on">✓</span><span style="font-weight:400">all</span><div class="btn icon" style="margin-left:4px">+</div><div class="btn off">Apply</div></div>
+    <div class="fitem"><span class="box on">✓</span><span class="sw" style="background:var(--m-teal)"></span>tag: CarService<span class="x">×</span></div>
+    <div class="fitem"><span class="box on">✓</span><span class="sw" style="background:var(--faint)"></span>not tag: io_stats<span class="x">×</span></div>
+    <div class="bmk"><div class="fhead">Bookmarks<span style="font-weight:400;color:var(--dim)">0 / 20</span></div><div class="fitem" style="color:var(--dim)">Right-click a line to bookmark it.</div></div>
+    ${sideDetail}</div>`;
+  const showResults = srch === 'always' || o.search;
+  const results = `<div class="pane${mark(o.markResults)}"><div class="phead"><b>Search results</b>${o.search ? '4 matches in 4 rows' : 'No search'}${srch === 'search' ? '<span class="x" title="Close: clears the search"><i data-lucide="x"></i></span>' : ''}</div>
+      ${o.search ? `<div class="pbody">2910  CarEvsService  <span class="hl">${o.search}</span> to open the camera stream: -19
+2917  CarEvsService  <span class="hl">${o.search}</span> to open the camera stream: -19
+2928  CarEvsService  <span class="hl">${o.search}</span> to open the camera stream: -19</div>` : '<div class="pbody empty">Type in Search to find lines</div>'}</div>`;
+  const besideDetail = det === 'beside' ? `<div class="pane det"><div class="phead"><b>Selected line</b></div>${detailBody}</div>` : '';
+  const lower = showResults ? `<div class="lower">${results}${besideDetail}</div>` : '';
+  return `<div class="body">${top}<div class="main">${side}<div class="center">${table(o)}${lower}</div></div>${status(o)}</div>`;
+}
+
+function dialog(o) {
+  if (!o.dialog) return '';
+  return `<div class="dlg-back"><div class="dlg${mark(true)}"><h3>Change the layout?</h3>
+    <p>Changing the layout will stop the mirror of HWC display 1 (Display 2). Are you sure?</p>
+    <p class="sub">From <b>Two mirrors, terminal</b> to <b>Mirror, terminal, logcat</b>.</p>
+    <div class="row"><div class="btn">No</div><div class="btn main">Yes</div></div></div></div>`;
+}
+
+function windowOf(o) {
+  const page = o.page === 'logcat' ? logcatPage(o) : integratedPage(o);
+  const theme = o.theme || 'dark';
+  const color = KNOBS.color.value === 'blue' ? 'var(--m-blue)' : KNOBS.color.value === 'focus' ? 'var(--focus)' : 'var(--text)';
+  return `<div class="frame"><div class="wtitle">${o.wtitle || ''}</div><div class="window ${theme}${o.short ? ' short' : ''}" style="--title:${color}">${rail(o)}<div class="content">${menuBar(o)}${page}${dialog(o)}</div></div></div>`;
+}
+
+const LONG = 'AAOS-48213 · Cluster goes black after a cold start on the second user, build 2026.12.18-eng';
+
+const CASES = [
+  { title: '1. The Integrated page, with a title',
+    text: ['The integrator started the app with <code>--title "AAOS-48213"</code>. The title is at the left end: bold, in color. The user can select it and copy it (drag, double-click, ⌘C, or right-click Copy). The user cannot change it.',
+           'The other groups are at the right end: the device group, a divider, then the look group. <b>Device:</b> is inside the drop-down now. The phone icon is gone.',
+           'The look group: the <b>View</b> button, then <b>Theme:</b> inside its drop-down. The palette icon is gone.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', markTitle: true, markDevice: true, markView: true, markTheme: true } },
+  { title: '2. The View panel of the Integrated page',
+    text: ['The page draws the panel. The Integrated page shows a picture of each layout: where the mirror (M), the terminal (T) and the logcat widget (L) go. A check and a blue frame mark the layout now.',
+           'A click on a picture chooses that layout at once and closes the panel. Esc, or a click outside, closes it. The app keeps the layout between runs.',
+],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', menu: true, markPanel: true } },
+  { title: '3. The layout "Two mirrors, terminal"',
+    text: ['The grid stays the same. The second mirror takes the place of the logcat widget, at the lower right. Both mirrors show the same device. Each one picks its own display. The second mirror starts on the first display that the first mirror does not show.',
+           'The logcat widget is not on this page. The logcat stream goes on: the Logcat page of the rail still shows it.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'two' }, markWidgets: true } },
+  { title: '4. Back to one mirror while the second mirror runs',
+    text: ['The new layout has no place for the second mirror, and it runs. A dialog asks first. <b>Yes</b> stops it and changes the layout. <b>No</b>, Esc, or a click outside changes nothing.',
+           'A widget that does not run, or the logcat widget (the stream goes on in the Logcat page), needs no dialog.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'two' }, dialog: true } },
+  { title: '5. The Logcat page',
+    text: ['The Logcat page has no view settings, so <b>View</b> is off. Its tooltip says why.',
+           'The layout of the page is the one of the <a href="../logcat-layout/index.html" style="color:inherit">logcat layout mockup</a>, which comes before this feature.'],
+    o: { app: 'integrated', page: 'logcat', title: 'AAOS-48213', selected: 9, viewTip: true, markView: true } },
+  { title: '6. A web page with a remote engine',
+    text: ['The site set <code>window.ivRemote.title</code>. The page has no way to the devices, so the menu bar has no device group.',
+           'This is the standalone logcat app. It has no page with view settings, so it has no <b>View</b> button. The theme drop-down is alone at the right end.'],
+    o: { app: 'logcat', page: 'logcat', title: 'AAOS-48213', devices: false, remote: true, wtitle: 'logcat.html with ivRemote', short: true } },
+  { title: '7. No title, and adb cannot be reached',
+    text: ['With no title, the left end of the bar is empty.',
+           'The drop-down says <b>Device: adb is not reachable</b> in red, then <b>Retry</b> and the reason, as now.'],
+    o: { app: 'integrated', page: 'integrated', adb: 'down', theme: 'light', short: true } },
+  { title: '8. A long title',
+    text: ['The title is not wider than 360 points. A longer title scrolls while the user selects: the user drags to select it, and the text moves. Copy copies all of the selection, also the part out of view. A tooltip shows all of the title.',
+           'Here the user selected the words "Cluster goes black".'],
+    o: { app: 'logcat', page: 'logcat', title: LONG, titleScroll: '-62px', selectFrom: 13, selectTo: 31, devices: false, remote: true, theme: 'light', short: true } },
+];
+
+function render() {
+  document.getElementById('knobs').innerHTML = Object.entries(KNOBS).map(([key, k]) =>
+    `<div class="knob"><b>${k.label}</b>${k.options.map(([v, t]) => `<button class="${k.value === v ? 'on' : ''}" onclick="KNOBS.${key}.value='${v}';render()">${t}</button>`).join('')}</div>`).join('');
+  document.getElementById('cases').innerHTML = CASES.map(c =>
+    `<h2 class="case">${c.title}</h2><ul class="case">${c.text.map(t => `<li>${t}</li>`).join('')}</ul>${windowOf(c.o)}`).join('');
+  lucide.createIcons();
+}
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the layout of the Logcat page</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h, Slate Dark and Slate Light. */
+  .dark  { --table:#1e1f22; --panel:#26282b; --bar:#2b2d30; --raised:#313337;
+           --line:#393b40; --strong:#4e5157; --hover:#36383d; --text:#dfe1e5;
+           --dim:#a2a5ad; --faint:#6f737a; --selected:#25395c; --focus:#548af7;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#f2a39c; --green:#8ecc9a;
+           --m-yellow:#d2b871; --m-blue:#8cc2f5; --m-teal:#6acec8; --m-brown:#c2a589;
+           --shadow:rgba(0,0,0,.45); }
+  .light { --table:#ffffff; --panel:#f7f8fa; --bar:#f2f3f5; --raised:#ffffff;
+           --line:#ebecf0; --strong:#c9ccd6; --hover:#eceef2; --text:#222428;
+           --dim:#5e6270; --faint:#a8adbd; --selected:#d5e1ff; --focus:#2f66d6;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#923a37; --green:#146d34;
+           --m-yellow:#705800; --m-blue:#0b5c99; --m-teal:#056965; --m-brown:#755331;
+           --shadow:rgba(0,0,0,.16); }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.case { font-size:13px; font-weight:600; margin:0 0 8px; color:#dbdbdb; }
+  p.lead { margin:0 0 12px; color:#a1a1a1; max-width:1280px; }
+  ul.case { margin:0 0 12px; color:#a1a1a1; max-width:1280px; padding-left:18px; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+  .mono { font-family:"JetBrains Mono", Menlo, monospace; font-size:12px; }
+
+  .knobs { display:flex; gap:24px; flex-wrap:wrap; margin:0 0 28px; padding:10px 12px; background:#1a1a1a;
+           border:1px solid #2c2c2c; border-radius:6px; max-width:1256px; }
+  .knob { display:flex; align-items:center; gap:6px; }
+  .knob b { font-weight:600; color:#dbdbdb; margin-right:4px; }
+  .knob button { background:#262626; color:#cfcfcf; border:1px solid #3a3a3a; border-radius:4px; padding:3px 9px;
+                 font:12px -apple-system, "Segoe UI", sans-serif; cursor:pointer; }
+  .knob button.on { background:#2f66d6; border-color:#2f66d6; color:#fff; }
+
+  .window { position:relative; width:1280px; height:720px; margin-bottom:40px;
+            background:var(--panel); border:1px solid var(--line); border-radius:6px;
+            overflow:hidden; color:var(--text); display:flex; }
+  .window.short { height:430px; }
+  .wtitle { position:absolute; right:10px; top:-22px; color:#a1a1a1; font-size:12px; }
+  .frame { position:relative; margin-top:22px; }
+
+  /* The rail */
+  .rail { width:68px; flex:none; background:var(--bar); border-right:1px solid var(--line);
+          display:flex; flex-direction:column; align-items:center; padding-top:6px; gap:2px; }
+  .ritem { width:58px; height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           gap:4px; border-radius:4px; color:var(--dim); font-size:10px; position:relative; }
+  .ritem svg.lucide { width:18px; height:18px; }
+  .ritem.on { background:var(--raised); color:var(--text); }
+  .ritem.on::before { content:""; position:absolute; left:-5px; top:12px; bottom:12px; width:2px; border-radius:1px; background:var(--accent); }
+  .content { flex:1; display:flex; flex-direction:column; min-width:0; position:relative; }
+
+  /* The menu bar */
+  .mbar { height:40px; flex:none; background:var(--panel); border-bottom:1px solid var(--line);
+          display:flex; align-items:center; gap:8px; padding:0 8px; white-space:nowrap; position:relative; }
+  .ttl { height:24px; display:flex; align-items:center; padding:0 8px; box-sizing:border-box; flex:none;
+         background:var(--table); border:1px solid var(--line); border-radius:4px; max-width:360px;
+         overflow:hidden; font-weight:700; color:var(--title); cursor:text; }
+  .ttl .in { white-space:nowrap; }
+  .ttl .selt { background:var(--selected); color:var(--title); }
+  .ttl.long { justify-content:flex-start; }
+  .ttl.long .in { transform:translateX(var(--scroll, 0)); }
+  .ttl-gap { width:8px; flex:none; }
+  .sep { width:1px; height:18px; background:var(--line); margin:0 4px; flex:none; }
+  .grow { flex:1; }
+  .combo, .btn, .chip { height:24px; display:flex; align-items:center; gap:6px; padding:0 8px;
+                 background:var(--raised); border:1px solid var(--strong); border-radius:4px;
+                 color:var(--text); white-space:nowrap; box-sizing:border-box; flex:none; }
+  .combo { min-width:250px; }
+  .combo.theme { min-width:190px; }
+  .combo.disp { min-width:200px; }
+  .combo .pre { color:var(--dim); }
+  .combo .val { flex:1; }
+  .combo.wrong { border-color:var(--red); }
+  .combo.wrong .val { color:var(--red); }
+  .combo .chev { color:var(--dim); }
+  .menu { height:24px; display:flex; align-items:center; gap:4px; padding:0 9px; border-radius:4px; color:var(--text);
+          border:1px solid transparent; box-sizing:border-box; flex:none; }
+  .menu.open { background:var(--raised); border-color:var(--strong); }
+  .menu .chev { color:var(--dim); }
+  .btn.off, .chip.off { color:var(--faint); border-color:var(--line); }
+  .btn.main { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .btn.icon { width:24px; padding:0; justify-content:center; }
+  .btn.ghost { background:none; border-color:transparent; color:var(--dim); }
+  .hint { color:var(--faint); font-size:12px; }
+  .reason { color:var(--dim); }
+
+  /* The View menu */
+  .pop { position:absolute; z-index:5; background:var(--raised); border:1px solid var(--strong); border-radius:6px;
+         box-shadow:0 10px 28px var(--shadow); padding:4px 0; min-width:290px; }
+  .pop .hd { padding:6px 12px 3px; font-size:11px; font-weight:600; color:var(--dim); letter-spacing:.02em; }
+  .pop .it { height:26px; display:flex; align-items:center; gap:8px; padding:0 12px 0 10px; }
+  .pop .it .ck { width:14px; color:var(--text); display:flex; }
+  .pop .it .k { margin-left:auto; color:var(--dim); font-size:12px; }
+  .pop .it.hover { background:var(--hover); }
+  .pop .it.offi { color:var(--faint); }
+  .pop .ln { height:1px; background:var(--line); margin:4px 0; }
+  .menu.off { color:var(--faint); }
+  .menu.off .chev { color:var(--faint); }
+  .tip { position:absolute; z-index:5; background:var(--raised); border:1px solid var(--strong); border-radius:4px; padding:4px 8px;
+         font-size:12px; color:var(--text); box-shadow:0 6px 18px var(--shadow); white-space:nowrap; }
+
+  /* The View panel of the Integrated page: a picture of each layout */
+  .pop.cards { padding:10px 12px 12px; min-width:0; }
+  .pop.cards .hd { padding:0 0 8px; }
+  .cardrow { display:flex; gap:10px; }
+  .lcard { width:150px; border:1px solid var(--line); border-radius:6px; padding:8px; box-sizing:border-box;
+           display:flex; flex-direction:column; gap:7px; background:var(--panel); }
+  .lcard.on { border-color:var(--focus); background:var(--selected); }
+  .lcard.hover { background:var(--hover); border-color:var(--strong); }
+  .mini { height:78px; display:grid; grid-template-columns: 2fr 3fr; grid-template-rows: 1fr 1fr; gap:3px; }
+  .mini > div { border-radius:3px; display:flex; align-items:center; justify-content:center; gap:4px;
+                font:600 11px -apple-system, "Segoe UI", sans-serif; color:var(--text);
+                background:var(--raised); border:1px solid var(--strong); }
+  .mini > div svg.lucide { width:12px; height:12px; color:var(--dim); }
+  .mini .top { grid-column: 1 / 3; }
+  .mini .new { border-color:var(--focus); }
+  .lcard .nm { display:flex; align-items:center; gap:6px; font-size:12px; }
+  .lcard .nm .ck { width:14px; display:flex; color:var(--focus); }
+
+  /* Controls under the bar */
+  .bar { height:36px; flex:none; background:var(--bar); border-bottom:1px solid var(--line);
+         display:flex; align-items:center; gap:6px; padding:0 8px; white-space:nowrap; }
+  .bar .title { font-weight:600; color:var(--dim); margin-right:6px; }
+  .field { height:24px; display:flex; align-items:center; gap:4px; padding:0 6px; background:var(--table);
+           border:1px solid var(--strong); border-radius:4px; color:var(--text); box-sizing:border-box;
+           font:12px "JetBrains Mono", Menlo, monospace; min-width:0; }
+  .field .ph { color:var(--faint); font-family:-apple-system, "Segoe UI", sans-serif; flex:1; }
+  .field .v { flex:1; overflow:hidden; }
+  .field .aa { color:var(--faint); font:11px -apple-system, sans-serif; padding:0 2px; }
+  .field.set { border-color:var(--focus); }
+  .lv { height:24px; width:22px; display:flex; align-items:center; justify-content:center; box-sizing:border-box;
+        border:1px solid var(--strong); border-radius:4px; background:var(--raised); font:12px "JetBrains Mono", Menlo, monospace; color:var(--dim); flex:none; }
+
+  /* Integrated page */
+  .body { flex:1; display:flex; flex-direction:column; min-height:0; }
+  .top-half { height:50%; display:flex; min-height:0; }
+  .hsplit { height:5px; flex:none; background:var(--line); }
+  .bottom-half { flex:1; display:flex; min-height:0; }
+  .vsplit { width:5px; flex:none; background:var(--line); }
+  .widget { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; }
+  .widget.term { flex:none; width:40%; }
+  .widget.term.full { flex:1; width:auto; }
+  .mirror { flex:1; background:var(--table); display:flex; justify-content:center; align-items:center; padding:8px; min-height:0; }
+  .scr { background:#d9dce3; border-radius:2px; height:100%; aspect-ratio: 16 / 9; max-width:100%; }
+  .scr.cluster { background:#3c4352; aspect-ratio: 8 / 3; height:auto; width:92%; }
+  .screen { flex:1; background:var(--table); padding:6px 0 0 10px; font:12.5px/17px "JetBrains Mono", Menlo, monospace; white-space:pre; }
+  .g { color:var(--green); } .bl { color:var(--m-blue); }
+
+  /* Logcat table */
+  .table { flex:1; background:var(--table); overflow:hidden; position:relative; font:12px/20px "JetBrains Mono", Menlo, monospace; min-height:0; }
+  .thead, .tr { display:grid; grid-template-columns: 56px 128px 46px 46px 18px 170px 1fr; }
+  .thead { height:24px; line-height:24px; background:var(--bar); border-bottom:1px solid var(--line);
+           font:11px/24px -apple-system, "Segoe UI", sans-serif; color:var(--dim); font-weight:600; }
+  .thead > div, .tr > div { padding:0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .thead > div { border-right:1px solid var(--line); }
+  .tr { height:20px; }
+  .tr .n { color:var(--faint); text-align:right; }
+  .tr .p { color:var(--dim); text-align:right; }
+  .tr.w .l { color:var(--m-yellow); } .tr.e .l { color:var(--red); }
+  .tr.sel { background:var(--selected); }
+  .hl { background:rgba(232,196,106,.35); border-radius:2px; }
+  .status { height:24px; flex:none; background:var(--bar); border-top:1px solid var(--line); display:flex; align-items:center;
+            gap:16px; padding:0 10px; color:var(--dim); font-size:12px; white-space:nowrap; }
+  .status .dot { width:7px; height:7px; border-radius:50%; background:var(--green); display:inline-block; margin-right:6px; }
+  .status .dot.off { background:var(--faint); }
+
+  /* Logcat page */
+  .top2 { flex:none; background:var(--panel); border-bottom:1px solid var(--line); display:flex; padding:6px 8px; gap:8px; }
+  .col { display:flex; flex-direction:column; gap:6px; }
+  .rowc { display:flex; gap:6px; align-items:center; }
+  .vsep { width:1px; background:var(--line); margin:0 2px; }
+  .main { flex:1; display:flex; min-height:0; }
+  .side { width:260px; flex:none; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .stabs { height:32px; flex:none; display:flex; align-items:flex-end; gap:16px; padding:0 12px; border-bottom:1px solid var(--line); }
+  .stab { padding-bottom:6px; color:var(--dim); }
+  .stab.on { color:var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .fhead { height:30px; flex:none; display:flex; align-items:center; gap:8px; padding:0 8px; font-weight:600; font-size:12px; }
+  .fitem { height:26px; display:flex; align-items:center; gap:8px; padding:0 8px; font-size:12px; }
+  .fitem .sw { width:8px; height:8px; border-radius:2px; }
+  .fitem .x { margin-left:auto; color:var(--faint); }
+  .box { width:12px; height:12px; border:1px solid var(--strong); border-radius:2px; background:var(--raised); display:flex; align-items:center; justify-content:center; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-size:10px; line-height:1; }
+  .bmk { border-top:1px solid var(--line); }
+  .sdetail { margin-top:auto; border-top:5px solid var(--line); height:250px; flex:none; display:flex; flex-direction:column; }
+  .center { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .lower { height:170px; flex:none; display:flex; border-top:5px solid var(--line); }
+  .pane { flex:1; display:flex; flex-direction:column; background:var(--table); min-width:0; }
+  .pane.det { border-left:5px solid var(--line); flex:.7; background:var(--panel); }
+  .phead { height:26px; flex:none; display:flex; align-items:center; gap:10px; padding:0 8px; background:var(--bar); font-size:12px; color:var(--dim); }
+  .phead b { color:var(--text); font-weight:600; }
+  .phead .x { margin-left:auto; display:flex; color:var(--dim); }
+  .pbody { flex:1; padding:6px 8px; font:12px/18px "JetBrains Mono", Menlo, monospace; color:var(--text); white-space:pre-wrap; overflow:hidden; }
+  .pbody.empty { display:flex; align-items:center; justify-content:center; color:var(--dim); font:13px -apple-system, sans-serif; text-align:center; }
+  .kv { display:grid; grid-template-columns: 62px 1fr; row-gap:2px; padding:8px; font:12px/18px "JetBrains Mono", Menlo, monospace; overflow:hidden; }
+  .kv .k { color:var(--dim); font-family:-apple-system, "Segoe UI", sans-serif; }
+  .kv .msg { grid-column: 1 / 3; margin-top:4px; white-space:pre-wrap; word-break:break-word; }
+
+  .dlg-back { position:absolute; inset:0; background:rgba(0,0,0,.35); z-index:6; display:flex; align-items:center; justify-content:center; }
+  .dlg { width:440px; background:var(--raised); border:1px solid var(--strong); border-radius:8px; box-shadow:0 14px 36px var(--shadow); padding:16px 18px; }
+  .dlg h3 { margin:0 0 8px; font-size:14px; }
+  .dlg p { margin:0 0 6px; color:var(--text); }
+  .dlg .sub { color:var(--dim); font-size:12px; }
+  .dlg .row { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+
+  .callout { outline:2px dashed var(--m-yellow); outline-offset:2px; }
+</style>
+</head>
+<body>
+<h1>Mockup: the layout of the Logcat page</h1>
+<p class="lead">The Logcat page gets one layout that gives the log more room. The selected line moves to the bottom of the side panel, under both tabs. The search results show only while there is a search. The device bar does not change: it is as the app has it now. Dashed yellow outlines mark what is new in each case; they are not part of the app.</p>
+
+<div id="cases"></div>
+
+<script>
+const ROWS = [
+  ['12-25 09:21:04.112', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.130', 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.evs"'],
+  ['12-25 09:21:04.144', 'I', 'CarService', 'onUserSwitching: from 0 to 10'],
+  ['12-25 09:21:04.161', 'D', 'CarPowerManagementService', 'setCurrentState: ON(6)'],
+  ['12-25 09:21:04.170', 'I', 'ClusterHomeService', 'onDisplayAdded: displayId=2'],
+  ['12-25 09:21:04.171', 'I', 'ActivityTaskManager', 'START u10 {cmp=com.android.car.cluster/.ClusterHome} display 2'],
+  ['12-25 09:21:04.190', 'D', 'VhalClient', 'subscribe PERF_VEHICLE_SPEED rate 10.0'],
+  ['12-25 09:21:04.204', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.225', 'D', 'io_stats', '!@ 8,32 r 3970869 105707768 w 1606370 22673688 d 276897'],
+  ['12-25 09:21:04.240', 'E', 'CarEvsService', 'Failed to open the camera stream: -19'],
+  ['12-25 09:21:04.251', 'D', 'SurfaceFlinger', 'Display 4619827259835644672 HWC layers: 3'],
+  ['12-25 09:21:04.262', 'I', 'CarService', 'onUserUnlocked: user 10'],
+  ['12-25 09:21:04.270', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.288', 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.evs"'],
+  ['12-25 09:21:04.301', 'I', 'ActivityManager', 'Start proc 13342:com.android.car.settings/1000 for top-activity'],
+  ['12-25 09:21:04.317', 'D', 'io_stats', '!@ Write_top(KB): car.media(26680) 3304'],
+  ['12-25 09:21:04.330', 'E', 'CarEvsService', 'Failed to open the camera stream: -19'],
+  ['12-25 09:21:04.342', 'I', 'ClusterHomeService', 'reportState: uiType=1'],
+  ['12-25 09:21:04.356', 'W', 'System', 'A resource failed to call AbstractCursor.close.'],
+  ['12-25 09:21:04.371', 'D', 'VhalClient', 'onPropertyEvent PERF_VEHICLE_SPEED 0.0'],
+  ['12-25 09:21:04.388', 'I', 'ActivityManager', 'Displayed com.android.car.settings/.Settings: +412ms'],
+  ['12-25 09:21:04.402', 'W', 'libbinder.ServiceManager', 'Waited one second for vendor.hardware.automotive.vehicle.IVehicle/default'],
+  ['12-25 09:21:04.419', 'D', 'CarPowerManagementService', 'setCurrentState: ON(6)'],
+  ['12-25 09:21:04.433', 'I', 'CarService', 'onUserSwitching: from 0 to 10'],
+  ['12-25 09:21:04.451', 'W', 'libc', 'Unable to set property "ctl.interface_start" to "aidl/vendor.evs"'],
+  ['12-25 09:21:04.470', 'D', 'io_stats', '!@ 8,32 r 3970869 105707768 w 1606370 22673688 d 276897'],
+  ['12-25 09:21:04.488', 'I', 'ClusterHomeService', 'onDisplayAdded: displayId=2'],
+  ['12-25 09:21:04.502', 'E', 'CarEvsService', 'Failed to open the camera stream: -19'],
+  ['12-25 09:21:04.519', 'I', 'CarService', 'onUserUnlocked: user 10'],
+  ['12-25 09:21:04.533', 'D', 'VhalClient', 'subscribe PERF_VEHICLE_SPEED rate 10.0'],
+];
+
+const mark = (on) => on ? ' callout' : '';
+
+function rail(o) {
+  if (o.app !== 'integrated') return '';
+  return `<div class="rail">
+    <div class="ritem"><i data-lucide="layout-dashboard"></i>Integrated</div>
+    <div class="ritem on"><i data-lucide="scroll-text"></i>Logcat</div></div>`;
+}
+
+// The device bar as the app has it now: the word Device and the drop-down,
+// and the theme at the right end. This feature does not change it.
+function deviceBar(o) {
+  const device = o.devices === false ? '' : `<span style="color:var(--dim)">Device</span>
+    <div class="combo"><i data-lucide="smartphone"></i><span class="val mono">R8YL70ED51F</span><i class="chev" data-lucide="chevron-down"></i></div>`;
+  return `<div class="mbar">${device}<div class="grow"></div>
+    <div class="combo theme"><i data-lucide="palette"></i><span class="val">${o.theme === 'light' ? 'Slate Light' : 'Slate Dark'}</span><i class="chev" data-lucide="chevron-down"></i></div></div>`;
+}
+
+function rowsHtml(o) {
+  return ROWS.map((r, i) => {
+    const cls = r[1] === 'W' ? ' w' : r[1] === 'E' ? ' e' : '';
+    const sel = o.selected === i ? ' sel' : '';
+    const msg = o.search && r[3].includes(o.search) ? r[3].replace(o.search, m => `<span class="hl">${m}</span>`) : r[3];
+    return `<div class="tr${cls}${sel}"><div class="n">${2901 + i}</div><div>${r[0]}</div><div class="p">1320</div><div class="p">1347</div><div class="l">${r[1]}</div><div>${r[2]}</div><div>${msg}</div></div>`;
+  }).join('');
+}
+
+function table(o) {
+  const head = `<div class="thead"><div>Line</div><div>Time</div><div>PID</div><div>TID</div><div>L</div><div>Tag</div><div>Message</div></div>`;
+  return `<div class="table">${head}${rowsHtml(o)}</div>`;
+}
+
+function status(o) {
+  if (o.remote) return `<div class="status"><span>3 files</span><span>184,210 lines</span><span>184,210 shown</span></div>`;
+  return `<div class="status"><span><span class="dot"></span>Streaming from R8YL70ED51F</span><span>2,924 lines</span><span>2,924 shown</span></div>`;
+}
+
+// The selected line, in one column: the side panel is narrow.
+function detail(o) {
+  if (o.selected === undefined) return '<div class="pbody empty">Click a line to see all of it</div>';
+  const r = ROWS[o.selected];
+  return `<div class="kv"><span class="k">Time</span><span>${r[0]}</span><span class="k">Level</span><span>${r[1]}</span><span class="k">PID</span><span>1320</span>
+    <span class="k">TID</span><span>1347</span><span class="k">Tag</span><span>${r[2]}</span><span class="msg">${r[3]}</span></div>`;
+}
+
+function filterTab() {
+  return `<div class="fhead">Filters<span class="box on">✓</span><span style="font-weight:400">all</span><div class="btn icon" style="margin-left:4px">+</div><div class="btn off">Apply</div></div>
+    <div class="fitem"><span class="box on">✓</span><span class="sw" style="background:var(--m-teal)"></span>tag: CarService<span class="x">×</span></div>
+    <div class="fitem"><span class="box on">✓</span><span class="sw" style="background:var(--faint)"></span>not tag: io_stats<span class="x">×</span></div>
+    <div class="bmk"><div class="fhead">Bookmarks<span style="font-weight:400;color:var(--dim)">0 / 20</span></div><div class="fitem" style="color:var(--dim)">Right-click a line to bookmark it.</div></div>`;
+}
+
+function explorerTab() {
+  const row = (d, icon, name) => `<div class="fitem" style="padding-left:${8 + d * 14}px"><i data-lucide="${icon}"></i>${name}</div>`;
+  return row(0, 'folder-open', 'temp-live-run') + row(1, 'file-text', 'logcat-1766654401.log') + row(1, 'file-text', 'logcat-1766650213.log')
+       + row(0, 'folder', 'Downloads') + `<div class="bmk"><div class="fhead">Stream</div><div class="fitem" style="color:var(--dim)">Streaming from R8YL70ED51F</div></div>`;
+}
+
+function side(o) {
+  const tabs = `<div class="stabs"><div class="stab${o.tab === 'explorer' ? ' on' : ''}">File Explorer</div><div class="stab${o.tab === 'explorer' ? '' : ' on'}">Filter &amp; Bookmark</div></div>`;
+  return `<div class="side">${tabs}${o.tab === 'explorer' ? explorerTab() : filterTab()}
+    <div class="sdetail${mark(o.markDetail)}"><div class="phead"><b>${o.selected === undefined ? 'Selected line' : `Selected line ${2902 + o.selected}`}</b></div>${detail(o)}</div></div>`;
+}
+
+// The search results: only while there is a search, with all the width.
+function results(o) {
+  if (!o.search && !o.refused) return '';
+  let body;
+  if (o.refused) {
+    body = `<div class="pbody" style="color:var(--red);font-family:-apple-system, sans-serif">Not searched: missing ) at position 9</div><div class="pbody empty">No search yet</div>`;
+  } else {
+    body = `<div class="pbody">2910  CarEvsService  <span class="hl">${o.search}</span> to open the camera stream: -19
+2917  CarEvsService  <span class="hl">${o.search}</span> to open the camera stream: -19
+2928  CarEvsService  <span class="hl">${o.search}</span> to open the camera stream: -19
+2933  CarEvsService  <span class="hl">${o.search}</span> to open the camera stream: -19</div>`;
+  }
+  const note = o.refused ? '' : '4 matches in 4 rows';
+  const x = o.refused ? '' : '<span class="x" title="Clear the search"><i data-lucide="x"></i></span>';
+  return `<div class="lower${mark(o.markResults)}"><div class="pane"><div class="phead"><b>Search results</b>${note}${x}</div>${body}</div></div>`;
+}
+
+function logcatPage(o) {
+  const f = (ph, w, v, bad) => v
+    ? `<div class="field set" style="${w ? `width:${w}px` : 'flex:1'}${bad ? ';border-color:var(--red)' : ''}"><span class="v">${v}</span><span class="aa">Aa</span></div>`
+    : `<div class="field" style="${w ? `width:${w}px` : 'flex:1'}"><span class="ph">${ph}</span><span class="aa">Aa</span></div>`;
+  const lv = ['V','D','I','W','E','F','S'].map(l => `<div class="lv">${l}</div>`).join('');
+  const stream = o.remote ? '' : `<div class="vsep"></div><div class="col"><div class="rowc"><div class="btn" style="width:84px"><i data-lucide="square"></i>Stop</div><div class="btn icon"><i data-lucide="pause"></i></div></div>
+      <div class="btn" style="width:114px"><i data-lucide="app-window"></i>New window</div></div>`;
+  const searchText = o.refused ? '(Failed|camera' : o.search;
+  const top = `<div class="top2">
+    <div class="col"><div class="btn"><i data-lucide="folder-open"></i>Open files</div><div class="btn"><i data-lucide="save"></i>Save</div></div>
+    ${stream}<div class="vsep"></div>
+    <div class="col" style="flex:1;min-width:0"><div class="rowc">${f('PID', 90)}${f('TID', 90)}${f('Tag', 180)}${f('Message', 0)}<div style="display:flex;gap:2px">${lv}</div></div>
+      <div class="rowc">${f('Search', 0, searchText, o.refused)}<div class="btn icon${o.refused ? ' main' : ''}">Re</div></div></div></div>`;
+  return `<div class="body">${top}<div class="main">${side(o)}<div class="center">${table(o)}${results(o)}</div></div>${status(o)}</div>`;
+}
+
+function windowOf(o) {
+  const theme = o.theme || 'dark';
+  return `<div class="frame"><div class="wtitle">${o.wtitle || ''}</div><div class="window ${theme}${o.short ? ' short' : ''}">${rail(o)}<div class="content">${deviceBar(o)}${logcatPage(o)}</div></div></div>`;
+}
+
+const CASES = [
+  { title: '1. No search: the log takes all the height',
+    text: ['There is no search, so there are no search results. The log goes down to the status line.',
+           'The selected line is at the bottom of the side panel. Its fields go in one column. A splitter is above it.'],
+    o: { app: 'integrated', selected: 9, markDetail: true } },
+  { title: '2. After a search',
+    text: ['The user pressed Enter in <b>Search</b> (⌘F goes there). The search results open under the log, with all the width.',
+           'The × of their header ends the search: the search results close, and the log takes all the height again. The text stays in the search field, so Enter searches again.'],
+    o: { app: 'integrated', selected: 9, search: 'Failed', markResults: true } },
+  { title: '3. The other tab',
+    text: ['The selected line is under both tabs. It stays when the user picks File Explorer.'],
+    o: { app: 'integrated', selected: 9, tab: 'explorer', markDetail: true } },
+  { title: '4. A search that the engine refuses',
+    text: ['The regular expression is not valid. The search results open to say why, as now. The field gets another text or Re is turned off, and the next Enter searches.'],
+    o: { app: 'integrated', refused: true, markResults: true } },
+  { title: '5. The standalone app, with a remote engine, light theme',
+    text: ['The standalone app has the same layout. Nothing is selected yet.'],
+    o: { app: 'logcat', devices: false, remote: true, theme: 'light', wtitle: 'logcat.html with ivRemote' } },
+];
+
+document.getElementById('cases').innerHTML = CASES.map(c =>
+  `<h2 class="case">${c.title}</h2><ul class="case">${c.text.map(t => `<li>${t}</li>`).join('')}</ul>${windowOf(c.o)}`).join('');
+lucide.createIcons();
+</script>
+</body>
+</html>
