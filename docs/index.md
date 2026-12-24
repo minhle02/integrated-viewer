@@ -73,6 +73,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Key-value storage](features/kvstorage/INTENT.md) | The settings that the viewer keeps between runs: sections, the TOML files, and the backend of each target |
 | [Logcat settings](features/logcat-settings/INTENT.md) | The filter list and the recent values of the quick filter and the search, which the viewer keeps between runs |
 | [Web](features/web/INTENT.md) | The browser build |
+| [Web file names](features/web-file-names/INTENT.md) | A hash of the content in the name of each file that a web page loads, so that a browser never mixes two releases |
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
 | [Scrcpy viewer](features/scrcpy/INTENT.md) | A separate app that shows the screen of a device and controls it: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 | [Plugins](features/plugins/INTENT.md) | Lua plugins that add controls next to the scrcpy picture, such as the AAOS rotary knob and steering wheel: ready components, drawing of their own, and keys, touches, text and shell commands to the device. Design only |
