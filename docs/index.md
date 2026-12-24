@@ -50,6 +50,7 @@ This section defines the words that all documents use. Each word has one meaning
 | ticket | A set of logs that a host serves together. In the example host, a ticket is one zip of logs. In the app code, the `ticket` field is different. It is a number that names one request, such as one start of a stream or one request for rows. |
 | state part | One part of the state that the app sends to a TypeScript UI, such as the files or the log. Its type in `view.fbs` is `Section`. |
 | setting | One value that the viewer keeps between runs, such as the width of a column. The [key-value storage](features/kvstorage/INTENT.md) keeps it. |
+| theme | A named set of colors and corner sizes, in a dark or a light form, such as Graphite Dark. See [themes](features/themes/INTENT.md). |
 
 ## Features
 
@@ -67,6 +68,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Save](features/save/INTENT.md) | Saving streams and logs to a file |
 | [Explorer](features/explorer/INTENT.md) | The file explorer, the side panel, past streams, and the files of a host |
 | [App and UI](features/app-ui/INTENT.md) | The app layer (Elm Architecture), the UI kit, the top bar, the theme, scrolling, the log table and bookmarks |
+| [Themes](features/themes/INTENT.md) | The five themes, each dark and light, the theme drop-down of the integrated and logcat apps, and the saved pick |
 | [Remote engine](features/remote-engine/INTENT.md) | An engine on another machine: the host program, the wire format, the static Linux build and the SDKs |
 | [Key-value storage](features/kvstorage/INTENT.md) | The settings that the viewer keeps between runs: sections, the TOML files, and the backend of each target |
 | [Logcat settings](features/logcat-settings/INTENT.md) | The filter list and the recent values of the quick filter and the search, which the viewer keeps between runs |

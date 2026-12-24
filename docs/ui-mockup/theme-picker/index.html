@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the theme drop-down</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+  body { margin:0; padding:24px; background:#111; color:#d8d8d8; font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; font-weight:600; margin:28px 0 8px; }
+  p.lead { margin:0 0 12px; color:#9a9a9a; max-width:1100px; }
+  .knob { display:flex; gap:6px; align-items:center; margin-bottom:12px; color:#9a9a9a; }
+  .knob button { font:12px -apple-system, sans-serif; color:#ddd; background:#222; border:1px solid #3a3a3a; border-radius:4px; padding:4px 10px; cursor:pointer; }
+  .knob button.on { background:#3a3a3a; border-color:#777; color:#fff; }
+  ul { color:#9a9a9a; max-width:1100px; padding-left:18px; }
+
+  /* An app frame: every color is a token of the theme. */
+  .frame { --r:4px; --pr:6px; position:relative; width:1060px; background:var(--table); color:var(--text);
+           border:1px solid #333; border-radius:6px; overflow:visible; font:13px/1 Inter, sans-serif; }
+  .frame svg.lucide { width:14px; height:14px; stroke-width:2; flex:none; }
+  .frame.integrated { height:300px; display:flex; }
+  .frame.logcat { height:250px; }
+  .rail { width:68px; flex:none; background:var(--bar); border-right:1px solid var(--line); border-radius:6px 0 0 6px;
+          display:flex; flex-direction:column; align-items:center; padding-top:4px; gap:2px; }
+  .ritem { position:relative; width:60px; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           gap:5px; color:var(--dim); border-radius:var(--r); font-size:11px; font-weight:600; }
+  .ritem svg.lucide { width:16px; height:16px; }
+  .ritem.on { background:var(--raised); color:var(--text); }
+  .ritem.on::before { content:""; position:absolute; left:0; top:8px; bottom:8px; width:2px; border-radius:1px; background:var(--accent); }
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .bar { height:40px; flex:none; display:flex; align-items:center; gap:8px; padding:0 8px; background:var(--panel);
+         border-bottom:1px solid var(--line); white-space:nowrap; position:relative; }
+  .bar.tool { height:36px; background:var(--bar); }
+  .label { color:var(--dim); }
+  .grow { flex:1; }
+  .ctl { height:24px; box-sizing:border-box; display:flex; align-items:center; gap:6px; padding:0 8px; flex:none; cursor:pointer;
+         background:var(--raised); border:1px solid var(--strong); border-radius:var(--r); color:var(--text); }
+  .ctl:hover { background:var(--hover); }
+  .ctl.open { border-color:var(--focus); }
+  .ctl .v { flex:1; } .ctl .chev { color:var(--dim); }
+  .ctl.dev { width:230px; } .ctl.theme { width:170px; }
+  .content { flex:1; display:flex; }
+  .content .pic { width:300px; border-right:5px solid var(--line); }
+  .content .log { flex:1; font:12px/20px "JetBrains Mono", monospace; padding-top:4px; }
+  .content .log div { padding-left:8px; white-space:nowrap; }
+  .dim { color:var(--dim); } .w { color:var(--m-yellow); } .e { color:var(--m-red); }
+
+  .list { position:absolute; top:34px; right:8px; width:210px; padding:4px 0; background:var(--raised); border:1px solid var(--strong);
+          border-radius:var(--pr); box-shadow:0 6px 16px rgba(0,0,0,.25); z-index:5; display:none; }
+  .list.show { display:block; }
+  .item { height:24px; display:flex; align-items:center; gap:8px; padding:0 10px; cursor:pointer; }
+  .item:hover { background:var(--hover); }
+  .item.sel { background:var(--selected); }
+  .item .mark { width:14px; display:flex; }
+  .item .v { flex:1; }
+  .chip { font-size:11px; color:var(--dim); background:var(--line); padding:3px 6px; border-radius:var(--r); }
+  .gap { height:1px; background:var(--line); margin:4px 0; }
+
+  /* The logcat top bar, as two rows with the theme column at the right. */
+  .top { display:flex; background:var(--bar); border-bottom:1px solid var(--line); border-radius:6px 6px 0 0; position:relative; }
+  .grp { padding:6px 12px; display:flex; flex-direction:column; gap:4px; }
+  .grp .row { display:flex; gap:6px; height:24px; align-items:center; }
+  .vline { width:1px; background:var(--line); margin:6px 0; }
+  .field { height:24px; box-sizing:border-box; display:flex; align-items:center; padding:0 6px; flex:1;
+           background:var(--table); border:1px solid var(--strong); border-radius:var(--r); color:var(--faint); font-size:12px; }
+  .lv { width:24px; justify-content:center; padding:0; font:12px "JetBrains Mono", monospace; color:var(--dim); border-color:var(--line); }
+  .lv.on { background:var(--selected); border-color:var(--focus); color:var(--text); }
+  .top .list { top:36px; right:12px; }
+</style>
+</head>
+<body>
+<h1>Mockup: the theme drop-down</h1>
+<p class="lead">
+  One drop-down takes the place of the system, dark and light buttons. It lists each theme in its dark and its light form.
+  Click the drop-down to open it, and click a row to use that theme. Both frames below change, as the whole window does.
+</p>
+<div class="knob">Start of the app:
+  <button data-sys="dark">System is dark, nothing saved</button>
+  <button data-sys="light">System is light, nothing saved</button>
+  <button data-sys="saved">A theme was saved earlier</button>
+</div>
+
+<h2>Integrated app: at the right end of the device bar</h2>
+<div class="frame integrated" id="f1">
+  <div class="rail">
+    <div class="ritem on"><i data-lucide="layout-grid"></i>Integrated</div>
+    <div class="ritem"><i data-lucide="scroll-text"></i>Logcat</div>
+  </div>
+  <div class="main">
+    <div class="bar">
+      <span class="label">Device</span>
+      <div class="ctl dev"><i data-lucide="smartphone"></i><span class="v">R8YL70ED51F</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <span class="grow"></span>
+      <div class="ctl theme" data-open="l1"><i data-lucide="palette"></i><span class="v name"></span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="list" id="l1"></div>
+    </div>
+    <div class="content">
+      <div class="pic"></div>
+      <div class="log">
+        <div><span class="dim">11:56:01.140</span> D WindowManager relayoutWindow</div>
+        <div><span class="dim">11:56:01.203</span> I CarService Power state changed: ON</div>
+        <div class="w"><span class="dim">11:56:01.250</span> W AudioFlinger write blocked for 182 ms</div>
+        <div class="e"><span class="dim">11:56:01.390</span> E CameraService camera 0 is in use</div>
+        <div><span class="dim">11:56:01.611</span> I ActivityTaskManager Displayed .Settings: +412ms</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Logcat app: the theme column of the top bar, first row</h2>
+<div class="frame logcat" id="f2">
+  <div class="top">
+    <div class="grp"><div class="row"><div class="ctl"><i data-lucide="folder-open"></i>Open files</div></div>
+                     <div class="row"><div class="ctl"><i data-lucide="play"></i>Start</div></div></div>
+    <div class="vline"></div>
+    <div class="grp" style="flex:1"><div class="row"><div class="field">PID</div><div class="field">Tag</div><div class="field">Message</div>
+         <div class="ctl lv">V</div><div class="ctl lv on">D</div><div class="ctl lv on">I</div><div class="ctl lv on">W</div><div class="ctl lv on">E</div></div>
+         <div class="row"><div class="field">Fuzzy word search of the line, Enter searches</div></div></div>
+    <div class="vline"></div>
+    <div class="grp"><div class="row"><div class="ctl theme" data-open="l2"><i data-lucide="palette"></i><span class="v name"></span><i class="chev" data-lucide="chevron-down"></i></div></div>
+                     <div class="row"></div></div>
+    <div class="list" id="l2"></div>
+  </div>
+</div>
+
+<ul>
+  <li>The order is by theme, then dark before light. A line separates the themes.</li>
+  <li>With nothing saved, the app follows the system: Graphite Dark or Graphite Light. That row has the chip <b>system</b>.
+      When the system changes, the theme changes with it.</li>
+  <li>A click on a row keeps that theme between runs. The chip goes away, and the app no longer follows the system.</li>
+  <li>Corners: Graphite 4 (popups 6), Deep 4, Studio 5, Stone 3, Slate 4. Popups are 2 more.</li>
+</ul>
+
+<script>
+// Token order as Tokens.h.
+const TOKENS = ["table","panel","bar","raised","line","strong","hover","text","dim","faint","selected","focus","accent","onAccent","hit","hitText"];
+const MARKS = ["red","orange","yellow","olive","green","teal","blue","violet","pink","brown"];
+const GRAPHITE_DARK_MARKS = ["#f2a39c","#eaaa7f","#d2b871","#b2c47e","#8ecc9a","#6acec8","#86c1f4","#bfaff2","#eaa2c3","#c2a589"];
+const GRAPHITE_LIGHT_MARKS = ["#923a37","#8b4501","#705800","#536300","#146d34","#056965","#015f98","#614a96","#8a3a64","#755331"];
+const T = (a) => Object.fromEntries(TOKENS.map((k, i) => [k, a[i]]));
+const M = (a) => Object.fromEntries(MARKS.map((k, i) => [k, a[i]]));
+const THEMES = [
+ { id:"graphite", name:"Graphite", note:"Today's colors: neutral greys, toolbars lighter than the log. Corners now 4.", radius:4,
+   dark:{ c:T(["#181818","#1f1f1f","#252525","#2c2c2c","#343434","#4d4d4d","#2a2a2a","#dbdbdb","#a1a1a1","#696969","#253645","#74a4cd","#d4d4d4","#181818","#e5c057","#181818"]), m:M(GRAPHITE_DARK_MARKS) },
+   light:{ c:T(["#fdfdfd","#f3f3f3","#eaeaea","#ffffff","#dcdcdc","#bebebe","#ededed","#242424","#5d5d5d","#929292","#d0e6f9","#3c7aab","#2e2e2e","#fcfcfc","#fbdd67","#1f1f1f"]), m:M(GRAPHITE_LIGHT_MARKS) } },
+ { id:"deep", name:"Deep", note:"Chrome darker than the content, as in VSCode's default. Fewer, quieter edges. Blue main button.", radius:4,
+   dark:{ c:T(["#1f1f1f","#181818","#181818","#2b2b2b","#2b2b2b","#3c3c3c","#303030","#cccccc","#a0a0a0","#6b6b6b","#1e3a52","#3794ff","#0a6fc2","#ffffff","#e2c062","#1f1f1f"]), m:M(GRAPHITE_DARK_MARKS) },
+   light:{ c:T(["#ffffff","#f8f8f8","#f8f8f8","#ffffff","#e5e5e5","#cecece","#f0f0f0","#3b3b3b","#616161","#a0a0a0","#d6e8fa","#005fb8","#005fb8","#ffffff","#fbe28a","#1f1f1f"]), m:M(GRAPHITE_LIGHT_MARKS) } },
+ { id:"studio", name:"Studio", note:"Flat mid-grey surfaces, controls told apart by fill, not by edges. Rounder corners.", radius:5,
+   dark:{ c:T(["#1e1e1e","#2c2c2c","#2c2c2c","#383838","#3a3a3a","#444444","#404040","#f0f0f0","#b8b8b8","#7a7a7a","#1c3c5a","#0c8ce9","#0a6fc2","#ffffff","#f5c84c","#1e1e1e"]), m:M(GRAPHITE_DARK_MARKS) },
+   light:{ c:T(["#ffffff","#ffffff","#ffffff","#f3f3f3","#e6e6e6","#d6d6d6","#ececec","#1e1e1e","#616161","#a8a8a8","#e2f1fd","#0d84de","#0a73c4","#ffffff","#ffe27a","#1e1e1e"]), m:M(GRAPHITE_LIGHT_MARKS) } },
+ { id:"stone", name:"Stone", note:"Warm greys, like paper and charcoal. Amber focus.", radius:3,
+   dark:{ c:T(["#1b1a18","#211f1d","#262421","#2f2c29","#35322e","#4d4945","#33302c","#e6e1d9","#aaa39a","#6e6962","#3b3427","#c99d5e","#e6e1d9","#1b1a18","#d9b45a","#1b1a18"]),
+          m:M(["#f2a594","#eaab7c","#d6b86c","#b5c27a","#97c993","#7bc9bd","#93bde6","#c2b0e8","#e8a5bf","#c7a785"]) },
+   light:{ c:T(["#fcfbf8","#f4f2ee","#ece9e3","#ffffff","#dedad2","#c4beb4","#efece6","#2a2724","#5f5953","#9a948b","#efe2c6","#94661f","#2f2c29","#fcfbf8","#f6d77a","#2a2724"]),
+          m:M(["#933a33","#8a4500","#6f5700","#536200","#1f6a33","#08665f","#185d92","#614b93","#893b60","#74522f"]) } },
+ { id:"slate", name:"Slate", note:"A faint cool tint, in the manner of JetBrains IDEs. Panels lighter than the editor.", radius:4,
+   dark:{ c:T(["#1e1f22","#26282b","#2b2d30","#313337","#393b40","#4e5157","#36383d","#dfe1e5","#a2a5ad","#6f737a","#25395c","#548af7","#2f66d6","#ffffff","#e8c46a","#1e1f22"]),
+          m:M(["#f2a39c","#eaaa7f","#d2b871","#b2c47e","#8ecc9a","#6acec8","#8cc2f5","#c2b2f4","#eaa2c3","#c2a589"]) },
+   light:{ c:T(["#ffffff","#f7f8fa","#f2f3f5","#ffffff","#ebecf0","#c9ccd6","#eceef2","#222428","#5e6270","#a8adbd","#d5e1ff","#2f66d6","#2f66d6","#ffffff","#fce9a1","#222428"]),
+          m:M(["#923a37","#8b4501","#705800","#536300","#146d34","#056965","#0b5c99","#614a96","#8a3a64","#755331"]) } },
+];
+
+const CSSVAR = { onAccent:"on-accent", hitText:"hit-text" };
+const ENTRIES = THEMES.flatMap(t => ["dark","light"].map(m => ({ t, m, id:`${t.id}-${m}`, label:`${t.name} ${m === "dark" ? "Dark" : "Light"}` })));
+let state = { system:"dark", saved:null, open:null };
+
+const shown = () => state.saved ?? `graphite-${state.system}`;
+function paint() {
+  const e = ENTRIES.find(x => x.id === shown());
+  for (const f of document.querySelectorAll(".frame")) {
+    for (const k of TOKENS) f.style.setProperty("--" + (CSSVAR[k] || k), e.t[e.m].c[k]);
+    for (const k of MARKS) f.style.setProperty("--m-" + k, e.t[e.m].m[k]);
+    f.style.setProperty("--r", e.t.radius + "px");
+    f.style.setProperty("--pr", (e.t.radius + 2) + "px");
+  }
+  document.querySelectorAll(".name").forEach(n => n.textContent = e.label);
+  for (const id of ["l1","l2"]) {
+    const list = document.getElementById(id);
+    list.classList.toggle("show", state.open === id);
+    list.innerHTML = ENTRIES.map((x, i) =>
+      (i > 0 && i % 2 === 0 ? `<div class="gap"></div>` : "") +
+      `<div class="item${x.id === shown() ? " sel" : ""}" data-id="${x.id}"><span class="mark">${x.id === shown() ? '<i data-lucide="check"></i>' : ""}</span>` +
+      `<span class="v">${x.label}</span>${x.id === shown() && !state.saved ? '<span class="chip">system</span>' : ""}</div>`).join("");
+  }
+  document.querySelectorAll("[data-sys]").forEach(b => b.classList.toggle("on",
+    b.dataset.sys === (state.saved && state.savedFromKnob ? "saved" : state.saved ? "" : state.system)));
+  lucide.createIcons();
+}
+document.addEventListener("click", ev => {
+  const item = ev.target.closest(".item");
+  const opener = ev.target.closest("[data-open]");
+  if (item) { state.saved = item.dataset.id; state.savedFromKnob = false; state.open = null; }
+  else if (opener) { state.open = state.open === opener.dataset.open ? null : opener.dataset.open; }
+  else if (!ev.target.closest(".list")) { state.open = null; }
+  paint();
+});
+document.querySelectorAll("[data-sys]").forEach(b => b.onclick = ev => {
+  ev.stopPropagation();
+  if (b.dataset.sys === "saved") { state.saved = "stone-light"; state.savedFromKnob = true; }
+  else { state.system = b.dataset.sys; state.saved = null; }
+  state.open = null; paint();
+});
+paint();
+</script>
+</body>
+</html>
