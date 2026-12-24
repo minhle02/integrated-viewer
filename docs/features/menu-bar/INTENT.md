@@ -68,10 +68,18 @@ This section lists what the user can do.
   | **Mirror, terminal, logcat** (the layout now) | Mirror | Terminal | Logcat widget |
   | **Two mirrors, terminal** | Mirror | Terminal | Second mirror |
 
-- The two mirrors show two displays of the chosen device, such as the main display and the cluster display of a car.
-  - Each mirror has its own display drop-down, its own **Start** and **Stop**, and its own buttons.
-  - The second mirror starts on the first display that the first mirror does not show. If the device has one display only, both mirrors show it.
-  - Each mirror waits for the device and starts by itself, as [section 1.6 of the integrated view intent](../integrated-view/INTENT.md#16-starting-by-itself) says. A stop by the user is final for that mirror, as now.
+- The two mirrors show two displays of the chosen device, such as the main display and the cluster display of a car. Each mirror has its own display drop-down, its own **Start** and **Stop**, and its own buttons.
+- Each mirror chooses its display by these rules:
+
+  | When | The first mirror | The second mirror |
+  |---|---|---|
+  | A device is chosen that the mirror did not have before: at the start of the app, or when the user picks another device | Takes the built-in display, as now. | Takes the first display that the first mirror does not show. If no display is free, it takes none: its drop-down says **Choose a display**, and **Start** is off. |
+  | The user picks a display | Takes it. No rule changes it later. | Takes it, also the one that the first mirror shows. No rule changes it later. |
+  | The same device comes back after it went away | Goes back to its last display only. | Goes back to its last display only. |
+
+- A mirror starts by itself only with a display that the device has, as [section 1.6 of the integrated view intent](../integrated-view/INTENT.md#16-starting-by-itself) says for its waits. A stop by the user is final for that mirror, as now.
+- While a mirror waits to start by itself and does not have its display, it reads the displays of the device again every 2 seconds. Thus a display that comes late, such as the cluster display of a car that starts again, is found.
+- If the display does not come within the wait, the mirror does not start by itself and does not take another display. **Start** is off, and its tooltip says why. The user can pick another display.
 - The logcat widget is not on the page in **Two mirrors, terminal**. The logcat stream does not stop: the Logcat page of the rail shows it.
 - A change of layout that takes away a mirror or the terminal while it is active opens a dialog:
   - The title is **Change the layout?**
