@@ -83,6 +83,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Terminal](features/terminal/INTENT.md) | A separate app that gives the shell of a device on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
 | [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One device bar picks the device for all three |
 | [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |
+| [Logcat in one view](features/logcat-one-view/INTENT.md) | The standalone logcat app and the Logcat page of the integrated app show the same window: one device bar above one logcat view. The standalone app gets the dialog on a change of device, and **New window** |
 
 ### Features on each target
 
