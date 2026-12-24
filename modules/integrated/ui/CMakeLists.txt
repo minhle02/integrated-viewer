@@ -1,4 +1,4 @@
-# The views of the integrated app: the rail, the shell around the device bar
+# The views of the integrated app: the rail, the shell around the menu bar
 # and the pages, and the layout of the Integrated page. Dear ImGui, drawn from
 # the UI kit. They read the shell's state and send it messages. The device
 # bar, the three widgets and the pages come in as functions to call, so nothing

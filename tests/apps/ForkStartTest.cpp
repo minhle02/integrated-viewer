@@ -1,4 +1,4 @@
-// The start of a fork window: its device bar, and the check of the source
+// The start of a fork window: its menu bar, and the check of the source
 // capture, with a store of strings and a pool that runs a task at once.
 
 #include <catch2/catch_test_macros.hpp>

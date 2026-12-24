@@ -7,9 +7,9 @@
 #include <string>
 
 #include "FeatureLink.h"
-#include "iv/devicebar/app/DeviceBarMsg.h"
-#include "iv/devicebar/app/DeviceBarState.h"
 #include "iv/integrated/app/IntegratedState.h"
+#include "iv/menubar/app/MenuBarMsg.h"
+#include "iv/menubar/app/MenuBarState.h"
 #include "iv/mvu/Dispatch.h"
 
 namespace iv::apps {
@@ -23,8 +23,8 @@ class AutoStart {
   // i_widgets are the widgets that this watches. If i_atStart, each of them
   // starts as soon as the chosen device is ready, for up to i_patience from
   // i_now.
-  AutoStart(devicebar::LinkSet i_widgets, bool i_atStart,
-            Clock::time_point i_now, Clock::duration i_patience);
+  AutoStart(menubar::LinkSet i_widgets, bool i_atStart, Clock::time_point i_now,
+            Clock::duration i_patience);
 
   // Called after the hand-over, before the view draws, in each frame. i_links
   // are in the order of integrated::Widget.
@@ -37,9 +37,9 @@ class AutoStart {
   // when that device is ready again after it was not. A device that stays
   // ready means the end was not a disconnect, so nothing starts: it would end
   // again at once.
-  void run(const devicebar::DeviceBarState& i_state,
+  void run(const menubar::MenuBarState& i_state,
            std::span<FeatureLink* const> i_links,
-           const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
+           const mvu::Dispatch<menubar::MenuBarMsg>& i_bar,
            Clock::time_point i_now);
 
  private:
@@ -54,11 +54,11 @@ class AutoStart {
   };
 
   void runOne(Wait& o_wait, FeatureLink& o_link,
-              const devicebar::DeviceBarState& i_state,
-              const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
+              const menubar::MenuBarState& i_state,
+              const mvu::Dispatch<menubar::MenuBarMsg>& i_bar,
               Clock::time_point i_now) const;
 
-  devicebar::LinkSet m_widgets;
+  menubar::LinkSet m_widgets;
   Clock::duration m_patience;
   std::array<Wait, integrated::WIDGET_MAX> m_waits;
 };

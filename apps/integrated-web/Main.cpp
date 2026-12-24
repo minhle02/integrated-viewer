@@ -21,11 +21,11 @@
 #include "AutoStart.h"
 #include "BrowserOverlayPainter.h"
 #include "BundledFonts.h"
-#include "DeviceBarEffects.h"
 #include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "LogcatLink.h"
+#include "MenuBarEffects.h"
 #include "PanelOverlay.h"
 #include "PruneTask.h"
 #include "RailButtons.h"
@@ -40,10 +40,6 @@
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
-#include "iv/devicebar/app/DeviceBarSource.h"
-#include "iv/devicebar/app/DeviceBarUpdate.h"
-#include "iv/devicebar/ui/ChangeDeviceDialog.h"
-#include "iv/devicebar/ui/DeviceBarView.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
 #include "iv/integrated/ui/IntegratedView.h"
 #include "iv/integrated/ui/ShellView.h"
@@ -58,6 +54,10 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
+#include "iv/menubar/app/MenuBarSource.h"
+#include "iv/menubar/app/MenuBarUpdate.h"
+#include "iv/menubar/ui/ChangeDeviceDialog.h"
+#include "iv/menubar/ui/MenuBarView.h"
 #include "iv/mvu/NoEffects.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserDownload.h"
@@ -167,12 +167,12 @@ uint32_t workerCount() {
   return std::clamp(std::thread::hardware_concurrency(), 2U, 6U);
 }
 
-// The device bar at the start: as the fork ticket has it, with the theme
+// The menu bar at the start: as the fork ticket has it, with the theme
 // picked before. No theme: the theme of the system.
-devicebar::DeviceBarState barStart(
+menubar::MenuBarState barStart(
     const std::optional<logcat::ForkTicket>& i_ticket,
     const kvstorage::Store& i_settings) {
-  devicebar::DeviceBarState state = apps::ForkStart::bar(i_ticket);
+  menubar::MenuBarState state = apps::ForkStart::bar(i_ticket);
   if (const auto theme = apps::ThemeSettings::read(&i_settings)) {
     state.theme = std::string(ui::Theme::palette(*theme).name);
   }
@@ -254,7 +254,7 @@ class WebApp {
       apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
       m_autoStart.run(m_bar.state(), m_links, m_bar.dispatcher(),
                       apps::AutoStart::Clock::now());
-      m_look.theme = devicebar::DeviceBarView::themeOf(
+      m_look.theme = menubar::MenuBarView::themeOf(
           m_bar.state().theme, m_window->systemPrefersDark());
       ui::Theme::apply(m_look.theme);
       m_after = {};
@@ -265,8 +265,8 @@ class WebApp {
       const std::optional<size_t> pressed =
           ShellView::draw(m_integrated.state(), m_look,
                           m_integrated.dispatcher(), m_pages, m_railButtons);
-      devicebar::ChangeDeviceDialog::draw(m_bar.state(), CHANGE_QUESTION,
-                                          m_look, m_bar.dispatcher());
+      menubar::ChangeDeviceDialog::draw(m_bar.state(), CHANGE_QUESTION, m_look,
+                                        m_bar.dispatcher());
       if (pressed && *pressed < siteButtons.size()) {
         m_pressedButton = siteButtons[*pressed].id;
       }
@@ -394,16 +394,16 @@ class WebApp {
         m_streamSource(m_streamer),
         m_logcatRuntime(startState(), m_logcatEffects,
                         {m_engineSource, m_streamSource}, m_window->waker()),
-        // The links, the device bar and the window.
+        // The links, the menu bar and the window.
         m_scrcpyLink(m_scrcpyRuntime),
         m_terminalLink(m_terminalRuntime),
         m_logcatLink(m_logcatRuntime),
         m_links{&m_scrcpyLink, &m_terminalLink, &m_logcatLink},
         m_barEffects(m_links, m_devices.get(), &m_store),
         // A fork tab is for the log.
-        m_autoStart(
-            devicebar::LinkSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
-            !m_ticket, apps::AutoStart::Clock::now(), AUTO_START_PATIENCE),
+        m_autoStart(menubar::LinkSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
+                    !m_ticket, apps::AutoStart::Clock::now(),
+                    AUTO_START_PATIENCE),
         m_barSource(*m_devices, m_window->waker()),
         m_bar(barStart(m_ticket, m_store), m_barEffects, {m_barSource},
               m_window->waker()),
@@ -423,11 +423,10 @@ class WebApp {
       apps::ForkStart::check(*m_ticket, m_captures, m_pool, m_window->poster(),
                              m_logcatRuntime.dispatcher());
     }
-    // The Logcat page: the device bar chooses its device and the theme.
+    // The Logcat page: the menu bar chooses its device and the theme.
     m_pageMemory.offers = {.devices = true, .newWindow = true};
     m_pages.bar = [this] {
-      devicebar::DeviceBarView::draw({m_bar.state()}, m_look,
-                                     m_bar.dispatcher());
+      menubar::MenuBarView::draw({m_bar.state()}, m_look, m_bar.dispatcher());
     };
     m_pages.integrated = [this] {
       IntegratedView::draw(m_look, m_memory, m_widgets);
@@ -544,10 +543,10 @@ class WebApp {
   apps::TerminalLink m_terminalLink;
   apps::LogcatLink m_logcatLink;
   std::array<apps::FeatureLink*, WIDGET_MAX> m_links;
-  apps::DeviceBarEffects m_barEffects;
+  apps::MenuBarEffects m_barEffects;
   apps::AutoStart m_autoStart;
-  devicebar::DeviceBarSource m_barSource;
-  mvu::Runtime<devicebar::DeviceBarUpdate> m_bar;
+  menubar::MenuBarSource m_barSource;
+  mvu::Runtime<menubar::MenuBarUpdate> m_bar;
   mvu::NoEffects<IntegratedMsg> m_shellEffects;
   mvu::Runtime<IntegratedUpdate> m_integrated;
   IntegratedViewMemory m_memory;

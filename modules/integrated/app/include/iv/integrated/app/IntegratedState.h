@@ -5,7 +5,7 @@
 namespace iv::integrated {
 
 // The three widgets of the window, in the order of the apps' links to the
-// device bar.
+// menu bar.
 enum Widget : uint8_t {
   WIDGET_SCRCPY = 0,
   WIDGET_TERMINAL,
@@ -21,7 +21,7 @@ enum Page : uint8_t {
   PAGE_MAX,
 };
 
-// What the shell shows: the page. The device bar has a state of its own.
+// What the shell shows: the page. The menu bar has a state of its own.
 struct IntegratedState {
   Page page = PAGE_INTEGRATED;
 };

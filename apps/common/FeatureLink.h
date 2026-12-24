@@ -5,7 +5,7 @@
 
 namespace iv::apps {
 
-// The way from the device bar to one feature. The device bar does not know the
+// The way from the menu bar to one feature. The menu bar does not know the
 // feature: it asks its link, and the link asks the feature's runtime.
 class FeatureLink {
  public:

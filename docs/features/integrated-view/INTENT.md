@@ -2,7 +2,7 @@
 
 This file says what the integrated view does for the user.
 
-The integrated view is one window that shows three features of one device at the same time: the screen of the device (scrcpy), its shell (the terminal), and its log (logcat). One device bar at the top picks the device for all three. Each part starts and stops by itself.
+The integrated view is one window that shows three features of one device at the same time: the screen of the device (scrcpy), its shell (the terminal), and its log (logcat). One menu bar at the top picks the device for all three. Each part starts and stops by itself.
 
 It replaces the main screen of the reference web app ([picture](../../references/Web-App-Integrated-Viewer.png)). The logcat part is small on purpose. It is for a quick look at the log while the user works on the device, not for the study of a log. The logcat viewer stays the app for that.
 
@@ -13,8 +13,8 @@ These words have one meaning in the integrated view documents:
 | Term | Meaning |
 |---|---|
 | widget | One of the three parts of the window: the scrcpy widget, the terminal widget or the logcat widget. |
-| device bar | The bar across the top of the window. It holds the device drop-down. |
-| chosen device | The device that the device bar shows. All three widgets use it. |
+| menu bar | The bar across the top of the window. It holds the device drop-down. |
+| chosen device | The device that the menu bar shows. All three widgets use it. |
 | active | A widget is active from **Start** until it has stopped: the mirror runs or starts, the shell runs or starts, or the log streams or starts. |
 | standalone app | The scrcpy viewer, the terminal or the logcat viewer as its own app. |
 
@@ -24,24 +24,24 @@ This section lists what the user can do.
 
 ### 1.1 The window
 
-- The device bar is at the top. Below it, the scrcpy widget takes the upper half. The terminal widget takes the lower left, and the logcat widget the lower right.
+- The menu bar is at the top. Below it, the scrcpy widget takes the upper half. The terminal widget takes the lower left, and the logcat widget the lower right.
 - Two splitters change the sizes: one between the upper half and the lower half, one between the terminal and the logcat widget. Each widget has a smallest size. The sizes do not stay after the user closes the app.
-- The theme is the same in all three widgets and on the Logcat page. At the start it follows the system. The user can change it with the theme drop-down at the right end of the device bar. The app keeps the pick between runs, and shares it with the logcat app. See the [themes intent](../themes/INTENT.md).
+- The theme is the same in all three widgets and on the Logcat page. At the start it follows the system. The user can change it with the theme drop-down at the right end of the menu bar. The app keeps the pick between runs, and shares it with the logcat app. See the [themes intent](../themes/INTENT.md).
 - The keys go to the widget that has the focus. A click in a widget gives it the focus.
 - The window has no side bar and no way to go to another app. This can come later.
 
-### 1.2 The device bar
+### 1.2 The menu bar
 
-- The device bar has one drop-down. At its right end it has the theme drop-down. It lists the devices of the ADB server, as each standalone app does. A device that is not ready is grey, with the reason.
-- When exactly one device is ready and none is chosen, the device bar chooses it, for all three widgets. This is what the logcat viewer does for its stream. With two or more ready devices, the user chooses. Until a device is chosen, each widget says "Choose a device in the bar above", and no **Start** works.
+- The menu bar has one drop-down. At its right end it has the theme drop-down. It lists the devices of the ADB server, as each standalone app does. A device that is not ready is grey, with the reason.
+- When exactly one device is ready and none is chosen, the menu bar chooses it, for all three widgets. This is what the logcat viewer does for its stream. With two or more ready devices, the user chooses. Until a device is chosen, each widget says "Choose a device in the bar above", and no **Start** works.
 - When no widget is active, a new device takes effect at once in all three widgets.
 - When a widget is active and the user picks another device, a dialog asks: "Changing device will stop the scrcpy, shell, and logcat. Are you sure?"
   - **Yes** stops each active widget. Then all three widgets get the new device. Nothing starts again by itself: the user presses **Start** in each widget.
   - **No**, Escape, or a click outside the dialog keeps the old device. Nothing stops.
   - If the new device goes away while the dialog is open, the dialog closes and nothing changes.
-- If the chosen device goes away while no widget is active, the device bar is empty again, unless exactly one other device is ready: the bar then chooses that one.
+- If the chosen device goes away while no widget is active, the menu bar is empty again, unless exactly one other device is ready: the bar then chooses that one.
 - A second device that comes does not change the chosen device.
-- If the app cannot reach the ADB server, the device bar says "adb is not reachable", gives the reason, and offers **Retry**. One **Retry** is for all three widgets.
+- If the app cannot reach the ADB server, the menu bar says "adb is not reachable", gives the reason, and offers **Retry**. One **Retry** is for all three widgets.
 
 ### 1.3 The scrcpy widget
 
@@ -71,7 +71,7 @@ This section lists what the user can do.
 
 The scrcpy widget and the terminal widget start by themselves in two cases. The logcat widget never does: its log starts only when the user presses **Start**.
 
-- **At the start of the app.** Each of the two waits up to 30 seconds for the chosen device to be ready, then starts. The wait is for the device that the device bar shows. If the user chooses a device in these 30 seconds, the widgets start with it. After 30 seconds with no ready device, nothing starts, and the user presses **Start**.
+- **At the start of the app.** Each of the two waits up to 30 seconds for the chosen device to be ready, then starts. The wait is for the device that the menu bar shows. If the user chooses a device in these 30 seconds, the widgets start with it. After 30 seconds with no ready device, nothing starts, and the user presses **Start**.
 - **After the device went away.** If a mirror or a shell ends with an error because the device went away (unplugged, or the connection broke), the widget waits up to 30 seconds for the same device to be ready again, then starts. After 30 seconds, nothing starts.
 - **A stop by the user is final.** A widget does not start again by itself if the user stopped it with **Stop**, if the shell ended because the user typed `exit`, or if **Yes** in the change-device dialog stopped it. A stop by the user also ends a wait.
 - **Only for a device that went away.** A mirror or a shell that ends with an error while the device stays connected does not start again. It would end again at once. The error shows, and the user presses **Start**.

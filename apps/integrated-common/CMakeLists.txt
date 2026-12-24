@@ -1,6 +1,6 @@
 # What the two integrated apps share: the links to the scrcpy and terminal
 # features, their start by themselves, and the buttons that a site adds to the
-# rail. These are the only parts that know the device bar and all three
+# rail. These are the only parts that know the menu bar and all three
 # features.
 add_library(iv_apps_integrated STATIC
   AutoStart.cpp RailButtons.cpp ScrcpyLink.cpp TerminalLink.cpp)

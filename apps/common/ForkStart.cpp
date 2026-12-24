@@ -17,9 +17,9 @@ std::optional<logcat::ForkTicket> ForkStart::read(
   return ticket;
 }
 
-devicebar::DeviceBarState ForkStart::bar(
+menubar::MenuBarState ForkStart::bar(
     const std::optional<logcat::ForkTicket>& i_ticket) {
-  devicebar::DeviceBarState state;
+  menubar::MenuBarState state;
   if (i_ticket) {
     state.chosen = i_ticket->serial;
   }

@@ -8,11 +8,11 @@ The integrated app becomes the app that the project releases. The other apps joi
 
 The [mockup](../../ui-mockup/logcat-fork/index.html) shows each state.
 
-These words have one meaning in the logcat fork documents. The words widget, device bar, chosen device and active have the meanings that the [integrated view intent](../integrated-view/INTENT.md) gives.
+These words have one meaning in the logcat fork documents. The words widget, menu bar, chosen device and active have the meanings that the [integrated view intent](../integrated-view/INTENT.md) gives.
 
 | Term | Meaning |
 |---|---|
-| page | What the window shows below the device bar: the **Integrated** page (the three widgets) or the **Logcat** page (the full logcat viewer). |
+| page | What the window shows below the menu bar: the **Integrated** page (the three widgets) or the **Logcat** page (the full logcat viewer). |
 | rail | The narrow bar at the left edge of the window. It has one button for each page. |
 | expand | Go from the logcat widget to the Logcat page of the same window. |
 | fork | Open a new window of the app on the Logcat page, with a copy of the log, which then streams on its own. |
@@ -29,7 +29,7 @@ This section lists what the user can do.
 
 - The rail is at the left edge of the window, from the top to the bottom. It has two buttons: **Integrated** and **Logcat**. Each button has an icon and a short name below it. The button of the page shown is marked.
 - A click on a button shows its page. ⌘1 and ⌘2 (Ctrl+1 and Ctrl+2 on Windows and on the web) do the same.
-- The device bar is above both pages. It is the same bar, with the same chosen device.
+- The menu bar is above both pages. It is the same bar, with the same chosen device.
 - A page that is not shown keeps running. The mirror, the shell and the stream go on while the user looks at the Logcat page.
 - The app starts on the Integrated page. A fork window starts on the Logcat page.
 - The sizes of the widgets, the splitters of the Logcat page and the scroll places stay when the user switches pages.
@@ -41,9 +41,9 @@ This section lists what the user can do.
 - The filter list, the search and the bookmarks are made on the Logcat page. The filter list applies to the widget too. When one or more filters of the list are on, the widget toolbar shows a chip, such as **3 filters**. A click on the chip opens the Logcat page with its filter list.
 - Each view keeps its own scroll place and its own selection.
 - **Start**, **Stop** and **Retry** work in both. The Logcat page also has the pause button.
-- The Logcat page has no device drop-down. The device bar chooses the device for it, as for the widgets. A change of device while the log streams asks first, as the integrated view does.
+- The Logcat page has no device drop-down. The menu bar chooses the device for it, as for the widgets. A change of device while the log streams asks first, as the integrated view does.
 - Files opened on the Logcat page replace the log in both views, as in the logcat viewer. The widget then shows those files.
-- The theme drop-down is in the device bar, for both pages. The Logcat page does not have its own theme choice.
+- The theme drop-down is in the menu bar, for both pages. The Logcat page does not have its own theme choice.
 
 ### 1.3 Expand
 

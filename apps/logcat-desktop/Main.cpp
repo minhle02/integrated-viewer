@@ -22,20 +22,17 @@
 #include "BundledFonts.h"
 #include "DesktopHost.h"
 #include "DesktopVolumes.h"
-#include "DeviceBarEffects.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "LogcatLink.h"
 #include "LogcatWindow.h"
+#include "MenuBarEffects.h"
 #include "Options.h"
 #include "Provider.h"
 #include "PruneTask.h"
 #include "ThemeSettings.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
-#include "iv/devicebar/app/DeviceBarSource.h"
-#include "iv/devicebar/app/DeviceBarUpdate.h"
-#include "iv/devicebar/ui/DeviceBarView.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/logcat/app/AppUpdate.h"
@@ -44,6 +41,9 @@
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/logcat/ui/FilterDialog.h"
+#include "iv/menubar/app/MenuBarSource.h"
+#include "iv/menubar/app/MenuBarUpdate.h"
+#include "iv/menubar/ui/MenuBarView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/CommandLine.h"
 #include "iv/platform/ExecutablePath.h"
@@ -290,28 +290,28 @@ int32_t run(const Options& i_options) {
                            runtime.dispatcher());
   }
 
-  // The device bar, and its link to the log. Without devices, as in a picture
+  // The menu bar, and its link to the log. Without devices, as in a picture
   // of no stream, it has no link and no source.
   apps::LogcatLink logcatLink(runtime);
   const std::array<apps::FeatureLink*, 1U> links{&logcatLink};
   const std::span<apps::FeatureLink* const> linked =
       devices ? std::span<apps::FeatureLink* const>(links)
               : std::span<apps::FeatureLink* const>();
-  apps::DeviceBarEffects barEffects(linked, devices.get(), settingsStore);
-  std::optional<devicebar::DeviceBarSource> barSource;
-  std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
+  apps::MenuBarEffects barEffects(linked, devices.get(), settingsStore);
+  std::optional<menubar::MenuBarSource> barSource;
+  std::vector<std::reference_wrapper<mvu::Source<menubar::MenuBarMsg>>>
       barSources;
   if (devices) {
     barSources.emplace_back(barSource.emplace(*devices, screen.waker()));
   }
-  devicebar::DeviceBarState barStart = apps::ForkStart::bar(ticket);
+  menubar::MenuBarState barStart = apps::ForkStart::bar(ticket);
   // The theme picked before, or the one of the picture. Empty: the system's.
   if (const auto theme = i_options.screenshot
                              ? i_options.theme
                              : apps::ThemeSettings::read(settingsStore)) {
     barStart.theme = std::string(ui::Theme::palette(*theme).name);
   }
-  mvu::Runtime<devicebar::DeviceBarUpdate> bar(
+  mvu::Runtime<menubar::MenuBarUpdate> bar(
       std::move(barStart), barEffects, std::move(barSources), screen.waker());
 
   logcat::AppViewMemory memory;
@@ -336,7 +336,7 @@ int32_t run(const Options& i_options) {
     runtime.step();
     bar.step();
     apps::HandOver::run(bar.state(), linked, bar.dispatcher());
-    const ui::ThemeId theme = devicebar::DeviceBarView::themeOf(
+    const ui::ThemeId theme = menubar::MenuBarView::themeOf(
         bar.state().theme, screen.systemPrefersDark());
     ui::Theme::apply(theme);
     after = apps::LogcatWindow::draw(

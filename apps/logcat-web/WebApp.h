@@ -9,13 +9,11 @@
 #include <vector>
 
 #include "BundledFonts.h"
-#include "DeviceBarEffects.h"
 #include "LogcatLink.h"
+#include "MenuBarEffects.h"
 #include "WebHost.h"
 #include "Wiring.h"
 #include "iv/base/Error.h"
-#include "iv/devicebar/app/DeviceBarSource.h"
-#include "iv/devicebar/app/DeviceBarUpdate.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
@@ -24,6 +22,8 @@
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/logcat/ui/AppView.h"
+#include "iv/menubar/app/MenuBarSource.h"
+#include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/ThreadPool.h"
@@ -60,13 +60,13 @@ class WebApp {
   // page has one.
   std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources();
 
-  // The device bar's source of the devices, if the page has devices.
-  std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
+  // The menu bar's source of the devices, if the page has devices.
+  std::vector<std::reference_wrapper<mvu::Source<menubar::MenuBarMsg>>>
   barSources();
 
-  // The device bar at the start: the theme picked before. No theme: the theme
+  // The menu bar at the start: the theme picked before. No theme: the theme
   // of the system.
-  devicebar::DeviceBarState barStart() const;
+  menubar::MenuBarState barStart() const;
 
   // The ticket of the tab that opened this one, if one did and the page has
   // devices.
@@ -93,14 +93,14 @@ class WebApp {
   logcat::EngineSource m_source;
   std::optional<logcat::StreamSource> m_streamSource;
   Runtime m_runtime;
-  // The device bar, and its link to the log, which a page with no devices
+  // The menu bar, and its link to the log, which a page with no devices
   // does not give it.
   apps::LogcatLink m_logcatLink;
   std::array<apps::FeatureLink*, 1U> m_links;
   std::span<apps::FeatureLink* const> m_linked;
-  apps::DeviceBarEffects m_barEffects;
-  std::optional<devicebar::DeviceBarSource> m_barSource;
-  mvu::Runtime<devicebar::DeviceBarUpdate> m_bar;
+  apps::MenuBarEffects m_barEffects;
+  std::optional<menubar::MenuBarSource> m_barSource;
+  mvu::Runtime<menubar::MenuBarUpdate> m_bar;
   std::function<void()> m_wake;
   logcat::AppViewMemory m_memory;
   logcat::AppViewResult m_after;  // of the last frame drawn

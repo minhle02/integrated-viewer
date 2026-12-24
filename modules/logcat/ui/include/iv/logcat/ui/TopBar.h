@@ -58,7 +58,7 @@ struct TopBarOutput {
 
 // The bar across the top, in two rows and up to three groups: opening files;
 // the stream; and the quick filter with the level buttons, and the search. The
-// device bar of the app has the device and the theme.
+// menu bar of the app has the device and the theme.
 class TopBar {
  public:
   // The seconds after which it needs a frame, if it is waiting for typing to

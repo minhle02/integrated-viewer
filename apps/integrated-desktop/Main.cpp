@@ -22,10 +22,10 @@
 #include "DesktopHost.h"
 #include "DesktopScreen.h"
 #include "DesktopVolumes.h"
-#include "DeviceBarEffects.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "LogcatLink.h"
+#include "MenuBarEffects.h"
 #include "PanelOverlay.h"
 #include "PruneTask.h"
 #include "ScrcpyLink.h"
@@ -38,10 +38,6 @@
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
-#include "iv/devicebar/app/DeviceBarSource.h"
-#include "iv/devicebar/app/DeviceBarUpdate.h"
-#include "iv/devicebar/ui/ChangeDeviceDialog.h"
-#include "iv/devicebar/ui/DeviceBarView.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
 #include "iv/integrated/ui/IntegratedView.h"
 #include "iv/integrated/ui/ShellView.h"
@@ -56,6 +52,10 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
+#include "iv/menubar/app/MenuBarSource.h"
+#include "iv/menubar/app/MenuBarUpdate.h"
+#include "iv/menubar/ui/ChangeDeviceDialog.h"
+#include "iv/menubar/ui/MenuBarView.h"
 #include "iv/mvu/NoEffects.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/AdbLocator.h"
@@ -190,7 +190,7 @@ uint32_t workerCount() {
 // Draws the idle window, once the devices are known or the time is out, and
 // saves it.
 int32_t screenshot(ui::Window& o_window,
-                   const mvu::Runtime<devicebar::DeviceBarUpdate>& i_runtime,
+                   const mvu::Runtime<menubar::MenuBarUpdate>& i_runtime,
                    const std::filesystem::path& i_picture,
                    const std::function<void()>& i_draw) {
   const auto wake = o_window.waker();
@@ -360,32 +360,32 @@ int32_t run(const Options& i_options) {
                            logcatRuntime.dispatcher());
   }
   logcat::LogcatWidgetMemory logcatMemory;
-  // The Logcat page: the device bar chooses its device and the theme.
+  // The Logcat page: the menu bar chooses its device and the theme.
   logcat::AppViewMemory pageMemory;
   pageMemory.offers = {.devices = true, .newWindow = true};
 
-  // The links, the device bar and the window.
+  // The links, the menu bar and the window.
   apps::ScrcpyLink scrcpyLink(scrcpyRuntime);
   apps::TerminalLink terminalLink(terminalRuntime);
   apps::LogcatLink logcatLink(logcatRuntime);
   const std::array<apps::FeatureLink*, WIDGET_MAX> links{
       &scrcpyLink, &terminalLink, &logcatLink};
-  apps::DeviceBarEffects barEffects(links, &devices, settingsStore);
+  apps::MenuBarEffects barEffects(links, &devices, settingsStore);
   // A picture shows the idle window, and a fork window is for the log.
   apps::AutoStart autoStart(
-      devicebar::LinkSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
+      menubar::LinkSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL),
       !i_options.screenshot && !ticket, apps::AutoStart::Clock::now(),
       AUTO_START_PATIENCE);
-  devicebar::DeviceBarSource barSource(devices, screen.waker());
-  devicebar::DeviceBarState barStart = apps::ForkStart::bar(ticket);
+  menubar::MenuBarSource barSource(devices, screen.waker());
+  menubar::MenuBarState barStart = apps::ForkStart::bar(ticket);
   // The theme picked before, or the one of the picture. Empty: the system's.
   if (const auto theme = i_options.screenshot
                              ? i_options.theme
                              : apps::ThemeSettings::read(settingsStore)) {
     barStart.theme = std::string(ui::Theme::palette(*theme).name);
   }
-  mvu::Runtime<devicebar::DeviceBarUpdate> bar(std::move(barStart), barEffects,
-                                               {barSource}, screen.waker());
+  mvu::Runtime<menubar::MenuBarUpdate> bar(std::move(barStart), barEffects,
+                                           {barSource}, screen.waker());
   // A fork window is for the log.
   IntegratedState shellStart;
   if (ticket) {
@@ -422,8 +422,7 @@ int32_t run(const Options& i_options) {
   const Pages pages{
       .bar =
           [&] {
-            devicebar::DeviceBarView::draw({bar.state()}, look,
-                                           bar.dispatcher());
+            menubar::MenuBarView::draw({bar.state()}, look, bar.dispatcher());
           },
       .integrated = [&] { IntegratedView::draw(look, memory, widgets); },
       .logcat =
@@ -441,14 +440,14 @@ int32_t run(const Options& i_options) {
     apps::HandOver::run(bar.state(), links, bar.dispatcher());
     autoStart.run(bar.state(), links, bar.dispatcher(),
                   apps::AutoStart::Clock::now());
-    look.theme = devicebar::DeviceBarView::themeOf(bar.state().theme,
-                                                   screen.systemPrefersDark());
+    look.theme = menubar::MenuBarView::themeOf(bar.state().theme,
+                                               screen.systemPrefersDark());
     ui::Theme::apply(look.theme);
     after = {};
     pageAfter = {};
     ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages);
-    devicebar::ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, look,
-                                        bar.dispatcher());
+    menubar::ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, look,
+                                      bar.dispatcher());
     if (after.filtersPressed) {
       pageMemory.sideTab = logcat::SIDE_TAB_FILTERS;
     }

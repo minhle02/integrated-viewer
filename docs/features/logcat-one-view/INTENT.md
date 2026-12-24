@@ -2,9 +2,9 @@
 
 This file says what the user gets when the standalone logcat app and the Logcat page of the integrated app show the same window.
 
-The two apps show the full logcat viewer with the same view class, but they show it in two forms. The standalone app has the device drop-down and the theme drop-down in the logcat top bar. The integrated app has a device bar above the viewer, and **New window** in the top bar. So the user sees two different apps, and each change to the top bar must work in two layouts.
+The two apps show the full logcat viewer with the same view class, but they show it in two forms. The standalone app has the device drop-down and the theme drop-down in the logcat top bar. The integrated app has a menu bar above the viewer, and **New window** in the top bar. So the user sees two different apps, and each change to the top bar must work in two layouts.
 
-After this feature, the logcat viewer has one form. Each app puts the same device bar above it. The integrated app also has the rail at the left. The standalone app gets **New window** too.
+After this feature, the logcat viewer has one form. Each app puts the same menu bar above it. The integrated app also has the rail at the left. The standalone app gets **New window** too.
 
 The [logcat fork mockup](../../ui-mockup/logcat-fork/index.html), case 2, shows the Logcat page of the integrated app. The standalone window is that page without the rail.
 
@@ -15,7 +15,7 @@ These words have one meaning in the documents of this feature. The words widget,
 | standalone app | The logcat app with no other features: `iv_logcat_desktop` on the desktop, `logcat.html` on the web. |
 | integrated app | The app with the rail: `iv_integrated_desktop` on the desktop, `integrated.html` on the web. |
 | logcat view | The full logcat viewer: its top bar, the side panel, the log, the search results, the selected line and the status line. |
-| device bar | The bar above the logcat view, from the left edge to the right edge: the device drop-down, the reason and **Retry** when adb cannot be reached, and the theme drop-down at the right end. |
+| menu bar | The bar above the logcat view, from the left edge to the right edge: the device drop-down, the reason and **Retry** when adb cannot be reached, and the theme drop-down at the right end. |
 | feature | A part of an app that uses the chosen device: the logcat stream, the scrcpy mirror or the terminal. |
 
 ## 1. What the user gets
@@ -24,23 +24,23 @@ This section lists what the user can do.
 
 ### 1.1 One look
 
-- The standalone app shows the device bar, and the logcat view under it. The Logcat page of the integrated app shows the same. The only difference is the rail of the integrated app.
+- The standalone app shows the menu bar, and the logcat view under it. The Logcat page of the integrated app shows the same. The only difference is the rail of the integrated app.
 - The logcat top bar is the same in both apps. It has three groups, from left to right:
   1. **Open files**, and **Save** under it.
   2. **Start**, **Stop** or **Retry**, and the pause button. **New window** is under them.
   3. The quick filter and the level buttons. The search field, with its case button and **Re**, is under them. This group takes the width that the other groups leave.
-- The logcat top bar has no device drop-down and no theme drop-down. The device bar has them.
+- The logcat top bar has no device drop-down and no theme drop-down. The menu bar has them.
 - A change to the logcat view shows in both apps in the same way.
 
-### 1.2 The device bar of the standalone app
+### 1.2 The menu bar of the standalone app
 
-- The device bar works as the device bar of the integrated app:
+- The menu bar works as the menu bar of the integrated app:
   - The word **Device**, then the drop-down of the devices that adb sees. A device that is not ready shows why, such as **offline**, and cannot be picked.
   - When adb cannot be reached, the drop-down says so, and the bar shows **Retry** and the reason.
   - When no device is chosen and only one device is ready, that device is chosen.
   - The theme drop-down is at the right end. The app keeps the theme that the user picks between runs, as it does now.
-- The device bar chooses the device for the stream. **Start** streams from the device that the device bar shows.
-- A page with no way to the devices shows only the theme drop-down in the device bar. The logcat top bar then has no second group, as now. Two pages are of this type: a web page whose site gives no host for adb, and a web page with a remote engine (`window.ivRemote`).
+- The menu bar chooses the device for the stream. **Start** streams from the device that the menu bar shows.
+- A page with no way to the devices shows only the theme drop-down in the menu bar. The logcat top bar then has no second group, as now. Two pages are of this type: a web page whose site gives no host for adb, and a web page with a remote engine (`window.ivRemote`).
 
 ### 1.3 A change of device during a stream
 
@@ -71,7 +71,7 @@ This section lists what the user can do.
 
 This section lists each target.
 
-| Target | Device bar | Dialog on a change of device | New window |
+| Target | Menu bar | Dialog on a change of device | New window |
 |---|---|---|---|
 | Desktop, macOS and Windows | The devices and the theme. | Yes. | A new process of `iv_logcat_desktop`, with the same `--adb`. |
 | Web, with the site's host for adb (`window.ivAdbHost`) | The devices and the theme. | Yes. | A new tab of `logcat.html`, at the same address. |

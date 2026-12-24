@@ -17,8 +17,8 @@
 #include "Provider.h"
 #include "RemoteWiring.h"
 #include "ThemeSettings.h"
-#include "iv/devicebar/ui/DeviceBarView.h"
 #include "iv/logcat/app/AppSettings.h"
+#include "iv/menubar/ui/MenuBarView.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/platform/BrowserWindow.h"
 #include "iv/platform/RemoteFilePicker.h"
@@ -160,10 +160,9 @@ WebApp::sources() {
   return sources;
 }
 
-std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
+std::vector<std::reference_wrapper<mvu::Source<menubar::MenuBarMsg>>>
 WebApp::barSources() {
-  std::vector<std::reference_wrapper<mvu::Source<devicebar::DeviceBarMsg>>>
-      sources;
+  std::vector<std::reference_wrapper<mvu::Source<menubar::MenuBarMsg>>> sources;
   if (ports::DeviceService* const devices = m_wiring->devices()) {
     sources.emplace_back(m_barSource.emplace(*devices, m_window->waker()));
   }
@@ -179,8 +178,8 @@ std::optional<logcat::ForkTicket> WebApp::forkTicket() const {
   return apps::ForkStart::read(*text);
 }
 
-devicebar::DeviceBarState WebApp::barStart() const {
-  devicebar::DeviceBarState state = apps::ForkStart::bar(m_ticket);
+menubar::MenuBarState WebApp::barStart() const {
+  menubar::MenuBarState state = apps::ForkStart::bar(m_ticket);
   if (const auto theme = apps::ThemeSettings::read(&m_settings)) {
     state.theme = std::string(ui::Theme::palette(*theme).name);
   }
@@ -192,7 +191,7 @@ void WebApp::tick() {
     m_runtime.step();
     m_bar.step();
     apps::HandOver::run(m_bar.state(), m_linked, m_bar.dispatcher());
-    const ui::ThemeId theme = devicebar::DeviceBarView::themeOf(
+    const ui::ThemeId theme = menubar::MenuBarView::themeOf(
         m_bar.state().theme, m_window->systemPrefersDark());
     ui::Theme::apply(theme);
     m_after = apps::LogcatWindow::draw(

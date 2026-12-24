@@ -23,7 +23,7 @@ enum SideTab : uint8_t {
   SIDE_TAB_MAX,
 };
 
-// What the app around the view lets it show. The device bar of the app
+// What the app around the view lets it show. The menu bar of the app
 // chooses the device, and has the theme.
 struct AppViewOffers {
   // Start, Stop or Retry, and pause: the app can reach devices.
@@ -61,7 +61,7 @@ struct AppViewResult {
 // The whole logcat viewer, one form for every app.
 class AppView {
  public:
-  // In the current Dear ImGui area, under the device bar of the app.
+  // In the current Dear ImGui area, under the menu bar of the app.
   static AppViewResult fill(const AppState& i_state, const ui::Look& i_look,
                             AppViewMemory& o_memory,
                             const mvu::Dispatch<AppMsg>& i_dispatch);

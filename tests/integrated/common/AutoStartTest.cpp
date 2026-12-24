@@ -53,7 +53,7 @@ class FakeLink final : public FeatureLink {
 
 struct Rig {
   explicit Rig(const bool i_atStart = true)
-      : autoStart(devicebar::LinkSet()
+      : autoStart(menubar::LinkSet()
                       .set(integrated::WIDGET_SCRCPY)
                       .set(integrated::WIDGET_TERMINAL),
                   i_atStart, now, PATIENCE) {}
@@ -85,12 +85,10 @@ struct Rig {
   std::array<FakeLink, integrated::WIDGET_MAX> links;
   std::array<FeatureLink*, integrated::WIDGET_MAX> pointers{
       &links[0], &links[1], &links[2]};
-  devicebar::DeviceBarState state;
-  std::vector<devicebar::DeviceBarMsg> sent;
-  mvu::Dispatch<devicebar::DeviceBarMsg> dispatch{
-      [this](devicebar::DeviceBarMsg i_msg) {
-        sent.push_back(std::move(i_msg));
-      }};
+  menubar::MenuBarState state;
+  std::vector<menubar::MenuBarMsg> sent;
+  mvu::Dispatch<menubar::MenuBarMsg> dispatch{
+      [this](menubar::MenuBarMsg i_msg) { sent.push_back(std::move(i_msg)); }};
   AutoStart autoStart;
 };
 
@@ -188,8 +186,8 @@ TEST_CASE("AutoStart: after the device went away it starts when it is back") {
   rig.frame(seconds{1});
   // The bar chooses the device as for a click, asked once for each widget.
   REQUIRE_FALSE(rig.sent.empty());
-  for (const devicebar::DeviceBarMsg& msg : rig.sent) {
-    CHECK(std::get<devicebar::DevicePicked>(msg).serial == "R1");
+  for (const menubar::MenuBarMsg& msg : rig.sent) {
+    CHECK(std::get<menubar::DevicePicked>(msg).serial == "R1");
   }
   rig.state.chosen = "R1";
   rig.frame();

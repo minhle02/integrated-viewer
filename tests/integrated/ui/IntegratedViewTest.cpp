@@ -31,7 +31,7 @@ constexpr float WINDOW_WIDTH = 1600.0F;
 constexpr float RAIL = 68.0F;
 constexpr float WIDTH = WINDOW_WIDTH - RAIL;
 constexpr float HEIGHT = 1000.0F;
-// The device bar is as high as a toolbar. Here an item of that height stands
+// The menu bar is as high as a toolbar. Here an item of that height stands
 // in for it.
 constexpr float BAR = 40.0F;
 
@@ -110,7 +110,7 @@ class Viewer {
       if (pressed) {
         pressedButtons.push_back(*pressed);
       }
-      // A dialog of the app, as the device bar's is.
+      // A dialog of the app, as the menu bar's is.
       if (ui::Dialog::begin({.id = "dialog", .open = dialogOpen}, m_look)
               .visible) {
         ui::Dialog::end();

@@ -28,7 +28,7 @@ class Wiring {
   // The way to the page's devices, or null where it has none.
   virtual logcat::Streamer* streamer() = 0;
 
-  // The devices that the streamer streams from, for the device bar, or null
+  // The devices that the streamer streams from, for the menu bar, or null
   // where the page has none.
   virtual ports::DeviceService* devices() = 0;
 

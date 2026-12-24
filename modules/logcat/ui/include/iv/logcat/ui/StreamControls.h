@@ -18,7 +18,7 @@ struct StreamControlsInput {
 };
 
 // In a group of the top bar, in two rows: Start, Stop or Retry and pausing the
-// view on the first, and New window under them. The device bar of the app
+// view on the first, and New window under them. The menu bar of the app
 // chooses the device.
 class StreamControls {
  public:

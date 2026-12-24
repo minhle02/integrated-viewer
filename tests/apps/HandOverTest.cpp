@@ -6,9 +6,9 @@
 #include <variant>
 #include <vector>
 
-#include "DeviceBarEffects.h"
 #include "HandOver.h"
 #include "MemoryKvBackend.h"
+#include "MenuBarEffects.h"
 #include "ThemeSettings.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/ui/Theme.h"
@@ -61,12 +61,10 @@ constexpr size_t LINKS = 3U;
 struct Rig {
   std::array<FakeLink, LINKS> links;
   std::array<FeatureLink*, LINKS> pointers{&links[0], &links[1], &links[2]};
-  devicebar::DeviceBarState state;
-  std::vector<devicebar::DeviceBarMsg> sent;
-  mvu::Dispatch<devicebar::DeviceBarMsg> dispatch{
-      [this](devicebar::DeviceBarMsg i_msg) {
-        sent.push_back(std::move(i_msg));
-      }};
+  menubar::MenuBarState state;
+  std::vector<menubar::MenuBarMsg> sent;
+  mvu::Dispatch<menubar::MenuBarMsg> dispatch{
+      [this](menubar::MenuBarMsg i_msg) { sent.push_back(std::move(i_msg)); }};
 
   void run() { HandOver::run(state, pointers, dispatch); }
 };
@@ -133,8 +131,7 @@ TEST_CASE("HandOver: a feature that has the device already gets nothing") {
   CHECK(rig.links[0].chooses == 0U);
 }
 
-TEST_CASE(
-    "HandOver: the device bar is told only of a change of the active set") {
+TEST_CASE("HandOver: the menu bar is told only of a change of the active set") {
   Rig rig;
   rig.run();
   CHECK(rig.sent.empty());
@@ -142,12 +139,11 @@ TEST_CASE(
   rig.links[1].isActive = true;
   rig.run();
   REQUIRE(rig.sent.size() == 1U);
-  const auto* const changed =
-      std::get_if<devicebar::LinksChanged>(&rig.sent[0]);
+  const auto* const changed = std::get_if<menubar::LinksChanged>(&rig.sent[0]);
   REQUIRE(changed != nullptr);
   CHECK(changed->active.to_ulong() == 0b010U);
 
-  // The device bar has taken it in: nothing more to tell.
+  // The menu bar has taken it in: nothing more to tell.
   rig.state.active = changed->active;
   rig.run();
   CHECK(rig.sent.size() == 1U);
@@ -157,63 +153,63 @@ TEST_CASE(
   CHECK(rig.sent.size() == 2U);
 }
 
-TEST_CASE("DeviceBarEffects: stopping goes to the features that are active") {
+TEST_CASE("MenuBarEffects: stopping goes to the features that are active") {
   Rig rig;
   FakeDevices devices;
-  DeviceBarEffects effects(rig.pointers, &devices, nullptr);
+  MenuBarEffects effects(rig.pointers, &devices, nullptr);
   rig.links[0].isActive = true;
   rig.links[2].isActive = true;
-  devicebar::LinkSet which;
+  menubar::LinkSet which;
   which.set(0U);
   which.set(1U);
-  effects.run(devicebar::StopLinks{which}, rig.dispatch);
+  effects.run(menubar::StopLinks{which}, rig.dispatch);
   CHECK(rig.links[0].stops == 1U);
   CHECK(rig.links[1].stops == 0U);  // not active
   CHECK(rig.links[2].stops == 0U);  // not asked
 }
 
-TEST_CASE("DeviceBarEffects: one retry is for all the features") {
+TEST_CASE("MenuBarEffects: one retry is for all the features") {
   Rig rig;
   FakeDevices devices;
-  DeviceBarEffects effects(rig.pointers, &devices, nullptr);
-  effects.run(devicebar::RetryDevices{}, rig.dispatch);
+  MenuBarEffects effects(rig.pointers, &devices, nullptr);
+  effects.run(menubar::RetryDevices{}, rig.dispatch);
   CHECK(devices.retries == 1U);
 }
 
-TEST_CASE("DeviceBarEffects: a theme picked is kept in the settings") {
+TEST_CASE("MenuBarEffects: a theme picked is kept in the settings") {
   Rig rig;
   FakeDevices devices;
   kvstorage::MemoryKvBackend backend;
   kvstorage::Store store = kvstorage::Store::open(backend);
-  DeviceBarEffects effects(rig.pointers, &devices, &store);
-  effects.run(devicebar::KeepTheme{"stone-light"}, rig.dispatch);
+  MenuBarEffects effects(rig.pointers, &devices, &store);
+  effects.run(menubar::KeepTheme{"stone-light"}, rig.dispatch);
   CHECK(ThemeSettings::read(&store) ==
         std::optional<ui::ThemeId>(ui::THEME_ID_STONE_LIGHT));
 }
 
-TEST_CASE("DeviceBarEffects: System removes the theme from the settings") {
+TEST_CASE("MenuBarEffects: System removes the theme from the settings") {
   Rig rig;
   FakeDevices devices;
   kvstorage::MemoryKvBackend backend;
   kvstorage::Store store = kvstorage::Store::open(backend);
-  DeviceBarEffects effects(rig.pointers, &devices, &store);
-  effects.run(devicebar::KeepTheme{"stone-light"}, rig.dispatch);
-  effects.run(devicebar::KeepTheme{}, rig.dispatch);
+  MenuBarEffects effects(rig.pointers, &devices, &store);
+  effects.run(menubar::KeepTheme{"stone-light"}, rig.dispatch);
+  effects.run(menubar::KeepTheme{}, rig.dispatch);
   CHECK_FALSE(ThemeSettings::read(&store).has_value());
 }
 
-TEST_CASE("DeviceBarEffects: a retry without devices does nothing") {
+TEST_CASE("MenuBarEffects: a retry without devices does nothing") {
   Rig rig;
-  DeviceBarEffects effects(rig.pointers, nullptr, nullptr);
-  effects.run(devicebar::RetryDevices{}, rig.dispatch);
+  MenuBarEffects effects(rig.pointers, nullptr, nullptr);
+  effects.run(menubar::RetryDevices{}, rig.dispatch);
   CHECK(rig.sent.empty());
 }
 
-TEST_CASE("DeviceBarEffects: a theme is kept nowhere without settings") {
+TEST_CASE("MenuBarEffects: a theme is kept nowhere without settings") {
   Rig rig;
   FakeDevices devices;
-  DeviceBarEffects effects(rig.pointers, &devices, nullptr);
-  effects.run(devicebar::KeepTheme{"stone-light"}, rig.dispatch);
+  MenuBarEffects effects(rig.pointers, &devices, nullptr);
+  effects.run(menubar::KeepTheme{"stone-light"}, rig.dispatch);
   CHECK(rig.sent.empty());
 }
 

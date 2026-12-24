@@ -465,23 +465,23 @@ if(IV_BUILD_UI)
   target_compile_definitions(iv_scrcpy_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
-  iv_add_test(iv_device_bar_app_tests
+  iv_add_test(iv_menu_bar_app_tests
     SOURCES
-      device-bar/app/DeviceBarSourceTest.cpp
-      device-bar/app/DeviceBarUpdateTest.cpp
-    DEPS iv_device_bar_app)
+      menu-bar/app/MenuBarSourceTest.cpp
+      menu-bar/app/MenuBarUpdateTest.cpp
+    DEPS iv_menu_bar_app)
 
-  iv_add_test(iv_device_bar_ui_tests
-    SOURCES device-bar/ui/DeviceBarViewTest.cpp
-    DEPS iv_device_bar_ui iv_device_bar_app iv_platform iv_ui_kit iv_imgui)
-  target_compile_definitions(iv_device_bar_ui_tests
+  iv_add_test(iv_menu_bar_ui_tests
+    SOURCES menu-bar/ui/MenuBarViewTest.cpp
+    DEPS iv_menu_bar_ui iv_menu_bar_app iv_platform iv_ui_kit iv_imgui)
+  target_compile_definitions(iv_menu_bar_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_integrated_app_tests
     SOURCES integrated/app/IntegratedUpdateTest.cpp
     DEPS iv_integrated_app)
 
-  # The links from the device bar to the features, and their start by
+  # The links from the menu bar to the features, and their start by
   # themselves.
   iv_add_test(iv_apps_integrated_tests
     SOURCES

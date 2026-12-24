@@ -4,7 +4,7 @@
 
 namespace iv::apps {
 
-AutoStart::AutoStart(const devicebar::LinkSet i_widgets, const bool i_atStart,
+AutoStart::AutoStart(const menubar::LinkSet i_widgets, const bool i_atStart,
                      const Clock::time_point i_now,
                      const Clock::duration i_patience)
     : m_widgets(i_widgets), m_patience(i_patience) {
@@ -16,9 +16,9 @@ AutoStart::AutoStart(const devicebar::LinkSet i_widgets, const bool i_atStart,
   }
 }
 
-void AutoStart::run(const devicebar::DeviceBarState& i_state,
+void AutoStart::run(const menubar::MenuBarState& i_state,
                     const std::span<FeatureLink* const> i_links,
-                    const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
+                    const mvu::Dispatch<menubar::MenuBarMsg>& i_bar,
                     const Clock::time_point i_now) {
   for (size_t index = 0U; index < i_links.size() && index < m_waits.size();
        ++index) {
@@ -29,8 +29,8 @@ void AutoStart::run(const devicebar::DeviceBarState& i_state,
 }
 
 void AutoStart::runOne(Wait& o_wait, FeatureLink& o_link,
-                       const devicebar::DeviceBarState& i_state,
-                       const mvu::Dispatch<devicebar::DeviceBarMsg>& i_bar,
+                       const menubar::MenuBarState& i_state,
+                       const mvu::Dispatch<menubar::MenuBarMsg>& i_bar,
                        const Clock::time_point i_now) const {
   if (o_link.active()) {
     // Started, by this or by the user: the wait is over, and the widget is the
@@ -73,10 +73,10 @@ void AutoStart::runOne(Wait& o_wait, FeatureLink& o_link,
       return;
     }
     if (!i_state.chosen) {
-      // The device bar let go of the device when it went. It has it again, as
+      // The menu bar let go of the device when it went. It has it again, as
       // it would for a click on it. With a widget active it would ask first.
       if (i_state.active.none()) {
-        i_bar.send(devicebar::DevicePicked{*serial});
+        i_bar.send(menubar::DevicePicked{*serial});
       }
       return;
     }

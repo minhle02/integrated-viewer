@@ -16,14 +16,14 @@ namespace iv::integrated {
 // What the app draws in the shell. Each fills the current Dear ImGui child
 // area, which the view has opened for it.
 struct Pages {
-  // The device bar, across the top, above the page shown.
+  // The menu bar, across the top, above the page shown.
   std::function<void()> bar;
   std::function<void()> integrated;
   std::function<void()> logcat;
 };
 
 // The whole window: the rail at the left, with the app's buttons under its
-// pages; at its right the device bar, and under it the page shown. The app
+// pages; at its right the menu bar, and under it the page shown. The app
 // draws its dialogs after it.
 // Ctrl+1 and Ctrl+2 (⌘1 and ⌘2 on macOS) pick the pages, unless a dialog is
 // open.

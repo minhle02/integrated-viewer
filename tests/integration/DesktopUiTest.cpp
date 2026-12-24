@@ -25,13 +25,12 @@
 #include <variant>
 #include <vector>
 
-#include "DeviceBarEffects.h"
 #include "FakeDevices.h"
 #include "HandOver.h"
 #include "LogcatLink.h"
 #include "LogcatWindow.h"
+#include "MenuBarEffects.h"
 #include "iv/bridge/LocalBridge.h"
-#include "iv/devicebar/app/DeviceBarUpdate.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/AppUpdate.h"
@@ -46,6 +45,7 @@
 #include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
+#include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/StdFileSystem.h"
@@ -67,7 +67,7 @@ struct Point {
 
 // The top bar, in two rows and three groups: Open files; Start or Stop or
 // Retry and pausing, with New window under them; and the quick filter with the
-// levels, and the search under it. The device bar of the app has the device
+// levels, and the search under it. The menu bar of the app has the device
 // and the theme.
 constexpr Point OPEN_FILES{56.0F, 20.0F};
 // With devices offered.
@@ -241,14 +241,14 @@ class Fonts {
 enum Shown : uint8_t {
   SHOWN_WINDOW = 0,  // AppView
   SHOWN_WIDGET,      // LogcatWidgetView, as the integrated view has it
-  // LogcatWindow, as the standalone app has it: the device bar above AppView,
+  // LogcatWindow, as the standalone app has it: the menu bar above AppView,
   // with the hand-over from the bar to the log.
   SHOWN_STANDALONE,
   SHOWN_MAX,
 };
 
 // Whether an app under test offers devices, with New window, as both apps do.
-// Its device bar, which is not drawn here, chooses the device.
+// Its menu bar, which is not drawn here, chooses the device.
 enum Devices : uint8_t {
   DEVICES_NONE = 0,
   DEVICES_OFFERED,
@@ -519,13 +519,13 @@ class Viewer {
     frames(2U);
   }
 
-  // To the device bar of SHOWN_STANDALONE, which has no source of its own:
+  // To the menu bar of SHOWN_STANDALONE, which has no source of its own:
   // the devices go to it as they go to the log.
-  void toBar(const devicebar::DeviceBarMsg& i_msg) {
+  void toBar(const menubar::MenuBarMsg& i_msg) {
     m_bar.dispatch(i_msg);
     frames(2U);
   }
-  const devicebar::DeviceBarState& bar() const { return m_bar.state(); }
+  const menubar::MenuBarState& bar() const { return m_bar.state(); }
 
   // The window of the dialog of a change of device, once it is open.
   static const ImGuiWindow* dialog() {
@@ -558,11 +558,11 @@ class Viewer {
   uint32_t m_wakes = 0U;
   mvu::Runtime<AppUpdate> m_runtime{
       {}, m_effects, {m_source, m_streamSource}, [this] { ++m_wakes; }};
-  // The device bar of SHOWN_STANDALONE, and its link to the log.
+  // The menu bar of SHOWN_STANDALONE, and its link to the log.
   apps::LogcatLink m_logcatLink{m_runtime};
   std::array<apps::FeatureLink*, 1U> m_links{&m_logcatLink};
-  apps::DeviceBarEffects m_barEffects{m_links, &m_devices, nullptr};
-  mvu::Runtime<devicebar::DeviceBarUpdate> m_bar{
+  apps::MenuBarEffects m_barEffects{m_links, &m_devices, nullptr};
+  mvu::Runtime<menubar::MenuBarUpdate> m_bar{
       {}, m_barEffects, {}, [this] { ++m_wakes; }};
   AppViewMemory m_memory;
   Shown m_shown;
@@ -1308,7 +1308,7 @@ TEST_CASE("UI: a device chosen is streamed from, paused and stopped") {
   // Of two, none is picked, and so nothing can start.
   viewer.click(STREAM_ACTION);
   REQUIRE_FALSE(StreamUpdate::isShown(viewer.state().stream));
-  // As the hand-over gives it, from the device bar.
+  // As the hand-over gives it, from the menu bar.
   viewer.send(ToStream{DeviceChosen{"xyz"}});
   REQUIRE(viewer.until(
       [](const AppState& i_state) { return i_state.stream.chosen == "xyz"; }));
@@ -1604,17 +1604,17 @@ TEST_CASE("UI: Start is first, and New window is under it") {
 namespace iv::logcat {
 namespace {
 
-// The standalone window has the device bar above the logcat view.
-constexpr float DEVICE_BAR = 40.0F;
-constexpr Point WINDOW_START{STREAM_ACTION.x, STREAM_ACTION.y + DEVICE_BAR};
+// The standalone window has the menu bar above the logcat view.
+constexpr float MENU_BAR = 40.0F;
+constexpr Point WINDOW_START{STREAM_ACTION.x, STREAM_ACTION.y + MENU_BAR};
 
-// Two ready devices, for the log and for its device bar.
+// Two ready devices, for the log and for its menu bar.
 void twoDevices(Viewer& o_viewer) {
   const ports::DeviceSnapshot snapshot{{{"abc", ports::DEVICE_STATUS_READY},
                                         {"xyz", ports::DEVICE_STATUS_READY}},
                                        std::nullopt};
   o_viewer.devices().tell(snapshot);
-  o_viewer.toBar(devicebar::DevicesChanged{snapshot});
+  o_viewer.toBar(menubar::DevicesChanged{snapshot});
   REQUIRE(o_viewer.until([](const AppState& i_state) {
     return i_state.stream.devices.size() == 2U;
   }));
@@ -1632,10 +1632,10 @@ void answer(Viewer& o_viewer, const bool i_yes) {
 
 }  // namespace
 
-TEST_CASE("Window: the device bar chooses the device, and Start streams") {
+TEST_CASE("Window: the menu bar chooses the device, and Start streams") {
   Viewer viewer(DEVICES_OFFERED, SHOWN_STANDALONE);
   twoDevices(viewer);
-  viewer.toBar(devicebar::DevicePicked{"xyz"});
+  viewer.toBar(menubar::DevicePicked{"xyz"});
   REQUIRE(viewer.until(
       [](const AppState& i_state) { return i_state.stream.chosen == "xyz"; }));
   const auto device = viewer.devices().addLog();
@@ -1649,7 +1649,7 @@ TEST_CASE("Window: the device bar chooses the device, and Start streams") {
 TEST_CASE("Window: a change of device during a stream asks first") {
   Viewer viewer(DEVICES_OFFERED, SHOWN_STANDALONE);
   twoDevices(viewer);
-  viewer.toBar(devicebar::DevicePicked{"abc"});
+  viewer.toBar(menubar::DevicePicked{"abc"});
   REQUIRE(viewer.until(
       [](const AppState& i_state) { return i_state.stream.chosen == "abc"; }));
   const auto first = viewer.devices().addLog();
@@ -1661,7 +1661,7 @@ TEST_CASE("Window: a change of device during a stream asks first") {
       [&viewer](const AppState&) { return viewer.bar().active.test(0U); }));
 
   SECTION("No changes nothing") {
-    viewer.toBar(devicebar::DevicePicked{"xyz"});
+    viewer.toBar(menubar::DevicePicked{"xyz"});
     REQUIRE(viewer.bar().pending == std::optional<std::string>("xyz"));
     answer(viewer, false);
     CHECK_FALSE(viewer.bar().pending.has_value());
@@ -1670,7 +1670,7 @@ TEST_CASE("Window: a change of device during a stream asks first") {
     CHECK(viewer.state().stream.serial == "abc");
   }
   SECTION("Yes stops the stream, and Start streams from the new device") {
-    viewer.toBar(devicebar::DevicePicked{"xyz"});
+    viewer.toBar(menubar::DevicePicked{"xyz"});
     answer(viewer, true);
     REQUIRE(viewer.until([](const AppState& i_state) {
       return std::holds_alternative<StreamStopped>(i_state.stream.phase) &&
