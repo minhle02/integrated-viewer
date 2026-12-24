@@ -347,7 +347,7 @@ A fork window makes its `IntegratedState` with the Logcat page, and with the ser
 |---|---|---|
 | macOS, Linux | The `TempFile` of a capture holds `flock(LOCK_EX)` on its own descriptor until it closes. | Opens the file to read, tries `flock(LOCK_EX \| LOCK_NB)`. `EWOULDBLOCK` means written. Then it unlocks and closes. |
 | Windows | The `TempFile` holds `LockFileEx` on one byte at offset 2^62. | Opens the file with read and write sharing, tries `LockFileEx` with `LOCKFILE_FAIL_IMMEDIATELY` on that byte. |
-| Web | The `TempFile` holds a sync access handle, as today. | Tries `createSyncAccessHandle`. `NoModificationAllowedError` means written. Otherwise it closes the handle at once. |
+| Web | The `TempFile` holds a sync access handle, as today. | Tries `createSyncAccessHandle`. `NoModificationAllowedError` (Chrome) or `InvalidStateError` (Safari) means written. Otherwise it closes the handle at once. |
 
 A missing file is an error: the fork window says that the source capture is gone, and opens nothing.
 

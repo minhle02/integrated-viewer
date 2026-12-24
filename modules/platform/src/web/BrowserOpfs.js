@@ -15,14 +15,20 @@ addToLibrary({
     return directory;
   },
 
+  // Whether an error says another handle holds the file. Chrome says
+  // NoModificationAllowedError, and Safari says InvalidStateError.
+  $ivOpfsIsHeld: (why) =>
+    why.name === 'NoModificationAllowedError' || why.name === 'InvalidStateError',
+
   // Whether a lock file is free: it is when a handle on it can be had.
+  $ivOpfsLockIsFree__deps: ['$ivOpfsIsHeld'],
   $ivOpfsLockIsFree: async (directory, name) => {
     let handle;
     try {
       handle = await (await directory.getFileHandle(name, {create: true}))
           .createSyncAccessHandle();
     } catch (why) {
-      if (why.name === 'NoModificationAllowedError') return false;
+      if (ivOpfsIsHeld(why)) return false;
       throw why;
     }
     handle.close();
@@ -170,7 +176,7 @@ addToLibrary({
     });
   },
 
-  ivWebOpfsIsWritten__deps: ['$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsIsWritten__deps: ['$ivOpfsIsHeld', '$ivOpfsWriters', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
   ivWebOpfsIsWritten: (folderText, nameText, context, value, error) => {
     const folder = UTF8ToString(folderText);
     const name = UTF8ToString(nameText);
@@ -190,7 +196,7 @@ addToLibrary({
       try {
         handle = await file.createSyncAccessHandle();
       } catch (why) {
-        if (why.name === 'NoModificationAllowedError') return 1;
+        if (ivOpfsIsHeld(why)) return 1;
         throw why;
       }
       handle.close();
@@ -198,7 +204,7 @@ addToLibrary({
     });
   },
 
-  ivWebOpfsRemove__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsRemove__deps: ['$ivOpfsIsHeld', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
   ivWebOpfsRemove: (folderText, nameText, context, value, error) => {
     const folder = UTF8ToString(folderText);
     const name = UTF8ToString(nameText);
@@ -208,7 +214,7 @@ addToLibrary({
       try {
         await (await ivOpfsFolder(folder, false)).removeEntry(name);
       } catch (why) {
-        if (why.name === 'NoModificationAllowedError') return 1;
+        if (ivOpfsIsHeld(why)) return 1;
         if (why.name === 'NotFoundError') return 2;
         throw why;
       }
@@ -237,7 +243,7 @@ addToLibrary({
     });
   },
 
-  ivWebOpfsLock__deps: ['$ivOpfsLocks', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsLock__deps: ['$ivOpfsIsHeld', '$ivOpfsLocks', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
   ivWebOpfsLock: (folderText, nameText, context, value, error) => {
     const folder = UTF8ToString(folderText);
     const name = UTF8ToString(nameText);
@@ -248,7 +254,7 @@ addToLibrary({
         handle = await (await directory.getFileHandle(name, {create: true}))
             .createSyncAccessHandle();
       } catch (why) {
-        if (why.name === 'NoModificationAllowedError') return -1;  // held
+        if (ivOpfsIsHeld(why)) return -1;  // held
         throw why;
       }
       const number = ivOpfsLocks.next++;
