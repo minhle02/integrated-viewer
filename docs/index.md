@@ -51,6 +51,7 @@ This section defines the words that all documents use. Each word has one meaning
 | state part | One part of the state that the app sends to a TypeScript UI, such as the files or the log. Its type in `view.fbs` is `Section`. |
 | setting | One value that the viewer keeps between runs, such as the width of a column. The [key-value storage](features/kvstorage/INTENT.md) keeps it. |
 | theme | A named set of colors and corner sizes, in a dark or a light form, such as Graphite Dark. See [themes](features/themes/INTENT.md). |
+| user color | One of 40 fixed colors, 8 hues in 5 shades, that the user gives to a filter or a group of quick commands. It is not part of a theme. See [user colors](features/user-colors/INTENT.md). |
 
 ## Features
 
@@ -69,6 +70,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Explorer](features/explorer/INTENT.md) | The file explorer, the side panel, past streams, and the files of a host |
 | [App and UI](features/app-ui/INTENT.md) | The app layer (Elm Architecture), the UI kit, the top bar, the theme, scrolling, the log table and bookmarks |
 | [Themes](features/themes/INTENT.md) | The five themes, each dark and light, the theme drop-down of the integrated and logcat apps, and the saved pick |
+| [User colors](features/user-colors/INTENT.md) | The 40 colors of filters and quick command groups, the same in every theme: the picker with **More colors**, and the **Color** and **Highlight** styles of a filter |
 | [Remote engine](features/remote-engine/INTENT.md) | An engine on another machine: the host program, the wire format, the static Linux build and the SDKs |
 | [Key-value storage](features/kvstorage/INTENT.md) | The settings that the viewer keeps between runs: sections, the TOML files, and the backend of each target |
 | [Logcat settings](features/logcat-settings/INTENT.md) | The filter list and the recent values of the quick filter and the search, which the viewer keeps between runs |

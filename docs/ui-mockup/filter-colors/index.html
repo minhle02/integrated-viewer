@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: filter colors</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  /* The page around the mockup: fixed, so that only the app changes. */
+  body { margin:0; padding:24px; background:#111; color:#d8d8d8; font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; margin:0 0 8px; color:#bbb; }
+  p.lead { margin:0 0 14px; color:#9a9a9a; max-width:1400px; }
+  b.k { color:#eee; }
+  .themes { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .themes button { font:12px -apple-system, sans-serif; color:#ddd; background:#222; border:1px solid #3a3a3a; border-radius:4px; padding:4px 10px; cursor:pointer; }
+  .themes button.on { background:#3a3a3a; border-color:#888; color:#fff; }
+  .stage { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+  .col { display:flex; flex-direction:column; gap:20px; }
+  .side { width:480px; background:#171717; border:1px solid #2a2a2a; border-radius:6px; padding:12px; box-sizing:border-box; }
+  .side h3 { font-size:12px; margin:12px 0 6px; color:#bbb; font-weight:600; }
+  .side h3:first-child { margin-top:0; }
+  .ctl { display:grid; grid-template-columns:110px 1fr 44px; gap:6px; align-items:center; font-size:12px; color:#aaa; margin-bottom:4px; }
+  .ctl input { width:100%; } .ctl output { font:11px Menlo, monospace; color:#ddd; text-align:right; }
+  .note { font-size:12px; color:#8a8a8a; margin:4px 0; }
+  .bad { color:#f2a39c; font-size:12px; max-height:120px; overflow:auto; }
+
+  /* ---------- The app: every color is a theme token ---------- */
+  .themed { color:var(--text); font:13px/1 Inter, sans-serif; --r:4px; --pr:6px; }
+  .app { width:900px; display:flex; flex-direction:column; background:var(--table); border:1px solid #333; border-radius:6px; overflow:hidden; }
+  .bar { height:34px; display:flex; align-items:center; gap:8px; padding:0 10px; background:var(--bar); border-bottom:1px solid var(--line); color:var(--dim); font-size:12px; }
+  .bar b { color:var(--text); font-weight:600; }
+  .body { display:flex; height:560px; }
+  .log { flex:1; overflow:auto; font:12.5px/20px "JetBrains Mono", monospace; min-width:0; }
+  .lr { display:grid; grid-template-columns:96px 46px 18px 140px 1fr; padding:0 8px; white-space:nowrap; }
+  .lr > span { overflow:hidden; text-overflow:ellipsis; }
+  .lr .sec { color:var(--dim); } .lr.m .sec { color:inherit; }
+  .lr.sel { background:var(--selected); }
+  /* A selected row in Highlight keeps its color, with a frame in the focus color. */
+  .lr.sel.hl { box-shadow:inset 0 0 0 2px var(--focus); }
+  .head { position:sticky; top:0; background:var(--panel); color:var(--dim); border-bottom:1px solid var(--line); font:600 11px/22px Inter, sans-serif; }
+  .fpanel { width:230px; flex:none; background:var(--panel); border-left:1px solid var(--line); }
+  .fpanel h4, .qd h4 { margin:0; padding:10px 12px 6px; font:600 11px Inter, sans-serif; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; }
+  .flt { display:flex; align-items:center; gap:8px; padding:6px 12px; cursor:pointer; font-size:12.5px; }
+  .flt:hover { background:var(--hover); }
+  .flt.on { background:var(--raised); box-shadow:inset 2px 0 var(--accent); }
+  .flt .q { margin-left:auto; color:var(--faint); font:11px "JetBrains Mono", monospace; }
+  .flt .nm { padding:1px 4px; border-radius:2px; }
+
+  /* Dialogs */
+  .dialog { background:var(--panel); border:1px solid var(--strong); border-radius:var(--pr); box-shadow:0 8px 28px rgba(0,0,0,.35); }
+  .dialog .title { padding:12px 16px 8px; font-weight:600; font-size:13px; display:flex; justify-content:space-between; }
+  .dialog .title span { color:var(--dim); font-weight:400; }
+  .dialog .content { padding:4px 16px 14px; }
+  .frow { display:flex; align-items:center; gap:8px; min-height:28px; margin-bottom:8px; }
+  .frow > .lbl { width:72px; flex:none; color:var(--dim); font-size:12.5px; margin-right:8px; }
+  .field { height:26px; box-sizing:border-box; flex:1; background:var(--table); border:1px solid var(--line); border-radius:var(--r);
+           padding:0 8px; display:flex; align-items:center; color:var(--text); font-size:12.5px; }
+  .field.mono { font:12px "JetBrains Mono", monospace; }
+  .field.hint { color:var(--faint); }
+  .seg { display:inline-flex; border:1px solid var(--strong); border-radius:var(--r); overflow:hidden; height:26px; }
+  .seg button { font:12.5px Inter, sans-serif; color:var(--dim); background:none; border:0; padding:0 12px; cursor:pointer; }
+  .seg button + button { border-left:1px solid var(--strong); }
+  .seg button.on { background:var(--selected); color:var(--text); }
+  .seg button:not(.on):hover { background:var(--hover); }
+  .tbtn { height:26px; box-sizing:border-box; font:12.5px Inter, sans-serif; color:var(--dim); background:var(--raised); border:1px solid var(--line);
+          border-radius:var(--r); padding:0 10px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  .tbtn:hover { color:var(--text); } .tbtn.on { color:var(--text); border-color:var(--focus); }
+  .tbtn.primary { background:var(--accent); color:var(--onAccent); border-color:var(--accent); }
+  .tbtn i.cur { width:10px; height:10px; border-radius:2px; }
+  .sws { display:inline-flex; gap:8px; }
+  .sw { width:18px; height:18px; border-radius:var(--r); cursor:pointer; position:relative; flex:none; }
+  .sw:hover::after, .sw.on::after { content:""; position:absolute; inset:-3px; border:1px solid var(--strong); border-radius:var(--r); }
+  .sw.on::after { border-color:var(--focus); }
+  .preview { height:26px; box-sizing:border-box; padding:0 12px; display:inline-flex; align-items:center; border:1px solid var(--line);
+             border-radius:var(--r); background:var(--table); font:12.5px "JetBrains Mono", monospace; }
+  .preview span { padding:2px 4px; border-radius:2px; }
+  .dim { color:var(--dim); font-size:12.5px; }
+  .btns { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .more { position:relative; }
+  .pop { position:absolute; z-index:5; top:30px; left:0; padding:10px; background:var(--panel); border:1px solid var(--strong); border-radius:var(--pr);
+         box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  .pop .ph { display:flex; justify-content:space-between; font-size:11.5px; color:var(--dim); margin-bottom:8px; min-width:220px; }
+  .pop .ph b { color:var(--text); font-weight:600; }
+  .pop .grid { display:grid; grid-template-columns:repeat(8, 18px); gap:6px 8px; }
+  .pop .gap { grid-column:1 / -1; height:2px; }
+  .pop .rl { font-size:11px; color:var(--faint); margin-top:8px; }
+  .qd .grp { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+  .qd .chip { font:12.5px Inter, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Filter colors</h1>
+<p class="lead">
+  One palette for every theme: <b class="k">8 true colors</b> (red is #ff0000), each in 5 rows: lightest, lighter, true, darker, darkest (mixed with white or black).
+  Dialogs show the 8 true colors; <b class="k">More colors</b> opens all 40. A filter also chooses <b class="k">Color</b> (the text takes the color) or
+  <b class="k">Highlight</b> (the color goes behind the text, which is black or white), and the <b class="k">Text</b> box shows the result.
+  Quick Commands groups use the same picker, color only. Click a filter in the panel to edit it; the log follows.
+</p>
+<div class="themes" id="themes"></div>
+<div class="stage themed" id="themed">
+  <div class="app">
+    <div class="bar"><b>Logcat</b><span>pixel-8 · live</span></div>
+    <div class="body">
+      <div class="log" id="log"></div>
+      <div class="fpanel"><h4>Filters</h4><div id="filters"></div></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="dialog" style="width:480px">
+      <div class="title">Edit filter <span>×</span></div>
+      <div class="content">
+        <div class="frow"><span class="lbl">Name</span><div class="field" id="fName"></div></div>
+        <div class="frow"><span class="lbl">Kind</span><div class="seg"><button>Positive</button><button>Negative</button><button class="on">Color</button></div></div>
+        <div class="frow"><span class="lbl">Color</span><div id="fColor" style="display:flex;align-items:center;gap:12px"></div></div>
+        <div class="frow"><span class="lbl">Style</span>
+          <div class="seg" id="fStyle"><button data-s="text">Color</button><button data-s="hl">Highlight</button></div>
+          <div class="preview" id="fPreview"><span>Text</span></div></div>
+        <div class="frow"><span class="lbl">Levels</span><span class="dim">V D I W E F &nbsp; none chosen: any</span></div>
+        <div class="frow"><span class="lbl">Tag</span><div class="field mono" id="fQuery"></div></div>
+        <div class="frow"><span class="lbl">Message</span><div class="field mono hint">&nbsp;</div></div>
+        <div class="btns"><button class="tbtn">Cancel</button><button class="tbtn primary">Apply</button></div>
+      </div>
+    </div>
+    <div class="dialog qd" style="width:580px">
+      <div class="title">Manage quick commands <span>×</span></div>
+      <div class="content" id="qd"></div>
+    </div>
+  </div>
+</div>
+<div class="side" style="margin-top:20px">
+  <h3>Palette: white and black mix</h3>
+  <div class="ctl"><span>Lightest: white</span><input type="range" id="w2" min="0.3" max="0.9" step="0.01"><output id="w2o"></output></div>
+  <div class="ctl"><span>Lighter: white</span><input type="range" id="w1" min="0.1" max="0.6" step="0.01"><output id="w1o"></output></div>
+  <div class="ctl"><span>Darker: black</span><input type="range" id="b1" min="0.1" max="0.6" step="0.01"><output id="b1o"></output></div>
+  <div class="ctl"><span>Darkest: black</span><input type="range" id="b2" min="0.3" max="0.9" step="0.01"><output id="b2o"></output></div>
+  <h3>Readability on this theme (information only)</h3>
+  <div id="checks"></div>
+</div>
+<script>
+const PALETTES = [{"name": "graphite-dark", "label": "Graphite Dark", "dark": true, "tokens": {"table": "#181818", "panel": "#1f1f1f", "bar": "#252525", "raised": "#2c2c2c", "line": "#343434", "strong": "#4d4d4d", "hover": "#2a2a2a", "text": "#dbdbdb", "dim": "#a1a1a1", "faint": "#696969", "selected": "#253645", "focus": "#74a4cd", "accent": "#d4d4d4", "onAccent": "#181818", "hit": "#e5c057", "hitText": "#181818"}, "marks": ["#f2a39c", "#eaaa7f", "#d2b871", "#b2c47e", "#8ecc9a", "#6acec8", "#86c1f4", "#bfaff2", "#eaa2c3", "#c2a589"]}, {"name": "graphite-light", "label": "Graphite Light", "dark": false, "tokens": {"table": "#fdfdfd", "panel": "#f3f3f3", "bar": "#eaeaea", "raised": "#ffffff", "line": "#dcdcdc", "strong": "#bebebe", "hover": "#ededed", "text": "#242424", "dim": "#5d5d5d", "faint": "#929292", "selected": "#d0e6f9", "focus": "#3c7aab", "accent": "#2e2e2e", "onAccent": "#fcfcfc", "hit": "#fbdd67", "hitText": "#1f1f1f"}, "marks": ["#923a37", "#8b4501", "#705800", "#536300", "#146d34", "#056965", "#015f98", "#614a96", "#8a3a64", "#755331"]}, {"name": "deep-dark", "label": "Deep Dark", "dark": true, "tokens": {"table": "#1f1f1f", "panel": "#181818", "bar": "#181818", "raised": "#2b2b2b", "line": "#2b2b2b", "strong": "#3c3c3c", "hover": "#303030", "text": "#cccccc", "dim": "#a0a0a0", "faint": "#6b6b6b", "selected": "#1e3a52", "focus": "#3794ff", "accent": "#0a6fc2", "onAccent": "#ffffff", "hit": "#e2c062", "hitText": "#1f1f1f"}, "marks": ["#f2a39c", "#eaaa7f", "#d2b871", "#b2c47e", "#8ecc9a", "#6acec8", "#86c1f4", "#bfaff2", "#eaa2c3", "#c2a589"]}, {"name": "deep-light", "label": "Deep Light", "dark": false, "tokens": {"table": "#ffffff", "panel": "#f8f8f8", "bar": "#f8f8f8", "raised": "#ffffff", "line": "#e5e5e5", "strong": "#cecece", "hover": "#f0f0f0", "text": "#3b3b3b", "dim": "#616161", "faint": "#a0a0a0", "selected": "#d6e8fa", "focus": "#005fb8", "accent": "#005fb8", "onAccent": "#ffffff", "hit": "#fbe28a", "hitText": "#1f1f1f"}, "marks": ["#923a37", "#8b4501", "#705800", "#536300", "#146d34", "#056965", "#015f98", "#614a96", "#8a3a64", "#755331"]}, {"name": "studio-dark", "label": "Studio Dark", "dark": true, "tokens": {"table": "#1e1e1e", "panel": "#2c2c2c", "bar": "#2c2c2c", "raised": "#383838", "line": "#3a3a3a", "strong": "#444444", "hover": "#404040", "text": "#f0f0f0", "dim": "#b8b8b8", "faint": "#7a7a7a", "selected": "#1c3c5a", "focus": "#0c8ce9", "accent": "#0a6fc2", "onAccent": "#ffffff", "hit": "#f5c84c", "hitText": "#1e1e1e"}, "marks": ["#f2a39c", "#eaaa7f", "#d2b871", "#b2c47e", "#8ecc9a", "#6acec8", "#86c1f4", "#bfaff2", "#eaa2c3", "#c2a589"]}, {"name": "studio-light", "label": "Studio Light", "dark": false, "tokens": {"table": "#ffffff", "panel": "#ffffff", "bar": "#ffffff", "raised": "#f3f3f3", "line": "#e6e6e6", "strong": "#d6d6d6", "hover": "#ececec", "text": "#1e1e1e", "dim": "#616161", "faint": "#a8a8a8", "selected": "#e2f1fd", "focus": "#0d84de", "accent": "#0a73c4", "onAccent": "#ffffff", "hit": "#ffe27a", "hitText": "#1e1e1e"}, "marks": ["#923a37", "#8b4501", "#705800", "#536300", "#146d34", "#056965", "#015f98", "#614a96", "#8a3a64", "#755331"]}, {"name": "stone-dark", "label": "Stone Dark", "dark": true, "tokens": {"table": "#1b1a18", "panel": "#211f1d", "bar": "#262421", "raised": "#2f2c29", "line": "#35322e", "strong": "#4d4945", "hover": "#33302c", "text": "#e6e1d9", "dim": "#aaa39a", "faint": "#6e6962", "selected": "#3b3427", "focus": "#c99d5e", "accent": "#e6e1d9", "onAccent": "#1b1a18", "hit": "#d9b45a", "hitText": "#1b1a18"}, "marks": ["#f2a594", "#eaab7c", "#d6b86c", "#b5c27a", "#97c993", "#7bc9bd", "#93bde6", "#c2b0e8", "#e8a5bf", "#c7a785"]}, {"name": "stone-light", "label": "Stone Light", "dark": false, "tokens": {"table": "#fcfbf8", "panel": "#f4f2ee", "bar": "#ece9e3", "raised": "#ffffff", "line": "#dedad2", "strong": "#c4beb4", "hover": "#efece6", "text": "#2a2724", "dim": "#5f5953", "faint": "#9a948b", "selected": "#efe2c6", "focus": "#94661f", "accent": "#2f2c29", "onAccent": "#fcfbf8", "hit": "#f6d77a", "hitText": "#2a2724"}, "marks": ["#933a33", "#8a4500", "#6f5700", "#536200", "#1f6a33", "#08665f", "#185d92", "#614b93", "#893b60", "#74522f"]}, {"name": "slate-dark", "label": "Slate Dark", "dark": true, "tokens": {"table": "#1e1f22", "panel": "#26282b", "bar": "#2b2d30", "raised": "#313337", "line": "#393b40", "strong": "#4e5157", "hover": "#36383d", "text": "#dfe1e5", "dim": "#a2a5ad", "faint": "#6f737a", "selected": "#25395c", "focus": "#548af7", "accent": "#2f66d6", "onAccent": "#ffffff", "hit": "#e8c46a", "hitText": "#1e1f22"}, "marks": ["#f2a39c", "#eaaa7f", "#d2b871", "#b2c47e", "#8ecc9a", "#6acec8", "#8cc2f5", "#c2b2f4", "#eaa2c3", "#c2a589"]}, {"name": "slate-light", "label": "Slate Light", "dark": false, "tokens": {"table": "#ffffff", "panel": "#f7f8fa", "bar": "#f2f3f5", "raised": "#ffffff", "line": "#ebecf0", "strong": "#c9ccd6", "hover": "#eceef2", "text": "#222428", "dim": "#5e6270", "faint": "#a8adbd", "selected": "#d5e1ff", "focus": "#2f66d6", "accent": "#2f66d6", "onAccent": "#ffffff", "hit": "#fce9a1", "hitText": "#222428"}, "marks": ["#923a37", "#8b4501", "#705800", "#536300", "#146d34", "#056965", "#0b5c99", "#614a96", "#8a3a64", "#755331"]}];
+const HUES = [['Red','#ff0000'],['Orange','#ff8000'],['Yellow','#ffff00'],['Green','#00ff00'],
+              ['Cyan','#00ffff'],['Blue','#0000ff'],['Purple','#8000ff'],['Magenta','#ff00ff']];
+const SHADES = ['lightest','lighter','','darker','darkest'];  // shade 2 is the true color
+const TRUE_SHADE = 2;
+const set = { w2:0.60, w1:0.30, b1:0.30, b2:0.55 };
+
+// ---------- color math ----------
+const hex2rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)/255);
+const rgb2hex = c => '#' + c.map(v => Math.round(Math.min(1,Math.max(0,v))*255).toString(16).padStart(2,'0')).join('');
+const lin = v => v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4);
+const lum = h => { const [r,g,b] = hex2rgb(h).map(lin); return 0.2126*r+0.7152*g+0.0722*b; };
+const contrast = (x,y) => { const [a,b] = [lum(x),lum(y)].sort((p,q)=>p-q); return (b+0.05)/(a+0.05); };
+const mix = (x, y, t) => { const a = hex2rgb(x), b = hex2rgb(y); return rgb2hex(a.map((v,i) => v + (b[i]-v)*t)); };
+
+// ---------- the palette: a color is {hue, shade}; nothing here knows filters ----------
+const colorOf = ({hue, shade}) => { const c = HUES[hue][1];
+  return [mix(c,'#ffffff',set.w2), mix(c,'#ffffff',set.w1), c, mix(c,'#000000',set.b1), mix(c,'#000000',set.b2)][shade]; };
+const nameOf = ({hue, shade}) => HUES[hue][0] + (SHADES[shade] ? ' ' + SHADES[shade] : '');
+const inkOn = bg => contrast('#000000', bg) >= contrast('#ffffff', bg) ? '#000000' : '#ffffff';
+// How a piece of text looks in a color and style: the text color, or the color behind black or white text.
+const look = (color, style) => color === null ? '' : style === 'hl'
+  ? 'color:' + inkOn(colorOf(color)) + ';background:' + colorOf(color) : 'color:' + colorOf(color);
+const same = (a, b) => a && b && a.hue === b.hue && a.shade === b.shade;
+
+// The picker: 8 true colors and More colors. It returns html and wires clicks through onPick.
+let openPop = null;  // id of the picker whose More colors is open
+function picker(id, chosen, onPick) {
+  const extra = chosen && chosen.shade !== TRUE_SHADE;
+  let h = '<span class="sws">' + HUES.map((_, hue) => { const c = {hue, shade:TRUE_SHADE};
+    return '<i class="sw' + (same(c, chosen) ? ' on' : '') + '" data-p="' + id + '" data-h="' + hue + '" data-s="' + TRUE_SHADE + '" title="' + nameOf(c) + '" style="background:' + colorOf(c) + '"></i>'; }).join('') + '</span>';
+  h += '<span class="more"><button class="tbtn' + (extra || openPop === id ? ' on' : '') + '" data-more="' + id + '">' +
+       (extra ? '<i class="cur" style="background:' + colorOf(chosen) + '"></i>' : '') + 'More colors ▾</button>';
+  if (openPop === id) {
+    h += '<div class="pop"><div class="ph"><span>More colors</span><b id="hover-' + id + '">' + (chosen ? nameOf(chosen) : '') + '</b></div><div class="grid">';
+    for (let shade = 0; shade < 5; ++shade) { if (shade === TRUE_SHADE || shade === TRUE_SHADE + 1) h += '<div class="gap"></div>';
+      for (let hue = 0; hue < 8; ++hue) { const c = {hue, shade};
+        h += '<i class="sw' + (same(c, chosen) ? ' on' : '') + '" data-p="' + id + '" data-h="' + hue + '" data-s="' + shade + '" title="' + nameOf(c) + '" style="background:' + colorOf(c) + '"></i>'; } }
+    h += '</div><div class="rl">Middle row: the true colors</div></div>';
+  }
+  pickers[id] = onPick;
+  return h + '</span>';
+}
+const pickers = {};
+
+// ---------- the features: they keep a color and, for filters, a style ----------
+const FILTERS = [
+  {name:'Crash', q:'FATAL|AndroidRuntime', tag:'AndroidRuntime', color:{hue:0, shade:2}, style:'hl'},
+  {name:'Bluetooth', q:'Bluetooth*', tag:'BluetoothGatt', color:{hue:5, shade:1}, style:'text'},
+  {name:'Wi-Fi', q:'Wifi*', tag:'WifiHAL', color:{hue:4, shade:2}, style:'text'},
+  {name:'Car audio', q:'CarAudio*', tag:'CarAudioService', color:{hue:7, shade:2}, style:'text'},
+  {name:'Vehicle HAL', q:'VehicleHal', tag:'VehicleHal', color:{hue:2, shade:2}, style:'hl'},
+  {name:'Power', q:'Power*', tag:'PowerManager', color:{hue:1, shade:3}, style:'text'},
+];
+const GROUPS = [{name:'Boot', color:{hue:0, shade:2}}, {name:'Car setup', color:{hue:4, shade:1}}, {name:'Car debug', color:{hue:4, shade:3}}, {name:'Audio', color:{hue:7, shade:2}}];
+const MSGS = {AndroidRuntime:'FATAL EXCEPTION: main Process: com.example.car, PID: 4211', BluetoothGatt:'onClientConnectionState() - status=0 clientIf=7',
+  WifiHAL:'wifi_get_link_stats: rssi=-54 tx_rate=866', CarAudioService:'Focus granted to usage=MEDIA zone=0',
+  VehicleHal:'set property 0x15400500 area=0x1 value=[22.5]', PowerManager:'Acquiring wakelock *alarm* flags=0x1'};
+const PLAIN = [['ActivityManager','Start proc 4120:com.android.settings/1000'],['SurfaceFlinger','Display HWC layers: 6'],
+  ['InputDispatcher','Delivering touch to window 7c1, action=DOWN'],['audio_hw','out_write: stream 0x7b2 bytes=3840']];
+let theme = 0, sel = 0;
+
+function render() {
+  const p = PALETTES[theme], root = document.getElementById('themed');
+  for (const [k,v] of Object.entries(p.tokens)) root.style.setProperty('--' + k, v);
+  document.querySelectorAll('#themes button').forEach((b,i) => b.classList.toggle('on', i === theme));
+  for (const k of Object.keys(set)) { document.getElementById(k).value = set[k]; document.getElementById(k+'o').textContent = set[k].toFixed(2); }
+
+  // The log: rows of each filter, plain rows between.
+  let html = '<div class="lr head"><span>Time</span><span>PID</span><span>L</span><span>Tag</span><span>Message</span></div>', t = 0, k = 0;
+  const row = (tag, msg, st, isSel) => { t += 41 + (k*29)%300; ++k;
+    const time = '10:2' + Math.floor(t/60000)%10 + ':' + String(Math.floor(t/1000)%60).padStart(2,'0') + '.' + String(t%1000).padStart(3,'0');
+    return '<div class="lr' + (st ? ' m' : '') + (st && st.includes('background') ? ' hl' : '') + (isSel ? ' sel' : '') + '" style="' + (st || '') + '"><span class="sec">' + time + '</span><span class="sec">' + (1200+k*37%900) + '</span><span>' + 'IDWIE'[k%5] + '</span><span>' + tag + '</span><span>' + msg + '</span></div>'; };
+  for (let r = 0; r < 4; ++r) FILTERS.forEach((f, i) => { const [pt,pm] = PLAIN[(r+i)%4]; html += row(pt, pm, null, false);
+    html += row(f.tag, MSGS[f.tag], look(f.color, f.style), r === 1 && (i === 2 || i === 4)); });
+  document.getElementById('log').innerHTML = html;
+  document.getElementById('filters').innerHTML = FILTERS.map((f,i) => '<div class="flt' + (i===sel?' on':'') + '" data-i="' + i + '"><span class="nm" style="' + look(f.color, f.style) + '">' + f.name + '</span><span class="q">' + f.q + '</span></div>').join('');
+
+  // The filter dialog.
+  const f = FILTERS[sel];
+  document.getElementById('fName').textContent = f.name;
+  document.getElementById('fQuery').textContent = f.q;
+  document.getElementById('fColor').innerHTML = picker('filter', f.color, c => f.color = c) +
+    '<button class="tbtn' + (f.color ? '' : ' on') + '" data-none="1">None</button>';
+  document.querySelectorAll('#fStyle button').forEach(b => b.classList.toggle('on', b.dataset.s === f.style));
+  document.querySelector('#fPreview span').setAttribute('style', look(f.color, f.style));
+
+  // The Quick Commands dialog: the same picker, color only.
+  document.getElementById('qd').innerHTML =
+    '<div class="grp" style="border-top:0">' + picker('qnew', {hue:6, shade:2}, () => {}) + '<div class="field hint">Name of a new group</div><button class="tbtn primary">+ Add group</button></div>' +
+    GROUPS.map((g, i) => '<div class="grp">' + picker('q' + i, g.color, c => g.color = c) + '<div class="field"><span class="chip" style="' + look(g.color, 'text') + '">' + g.name + '</span></div><button class="tbtn">Remove</button></div>').join('');
+
+  // Readability, for information.
+  const low = [];
+  for (let shade = 0; shade < 5; ++shade) for (let hue = 0; hue < 8; ++hue) { const c = colorOf({hue, shade}), r = contrast(c, p.tokens.table);
+    if (r < 4.5) low.push(nameOf({hue, shade}) + ' ' + r.toFixed(1)); }
+  document.getElementById('checks').innerHTML = '<div class="note">As text on this table, under 4.5:1 (Highlight always reads: black or white on the color):</div><div class="bad">' + (low.join(', ') || 'none') + '</div>';
+}
+
+document.addEventListener('click', e => {
+  const sw = e.target.closest('.sw'), more = e.target.closest('[data-more]'), flt = e.target.closest('.flt');
+  if (sw) { pickers[sw.dataset.p]({hue:+sw.dataset.h, shade:+sw.dataset.s}); openPop = null; render(); return; }
+  if (more) { openPop = openPop === more.dataset.more ? null : more.dataset.more; render(); return; }
+  if (e.target.closest('[data-none]')) { FILTERS[sel].color = null; render(); return; }
+  const st = e.target.closest('#fStyle button'); if (st) { FILTERS[sel].style = st.dataset.s; render(); return; }
+  if (flt) { sel = +flt.dataset.i; openPop = null; render(); return; }
+  if (openPop && !e.target.closest('.pop')) { openPop = null; render(); }
+});
+document.addEventListener('mouseover', e => { const sw = e.target.closest('.pop .sw'); if (sw) { const b = document.getElementById('hover-' + sw.dataset.p); if (b) b.textContent = sw.title; } });
+document.getElementById('themes').innerHTML = PALETTES.map(p => '<button>' + p.label + '</button>').join('');
+document.querySelectorAll('#themes button').forEach((b,i) => b.onclick = () => { theme = i; render(); });
+for (const k of Object.keys(set)) document.getElementById(k).oninput = e => { set[k] = +e.target.value; render(); };
+render();
+</script>
+</body>
+</html>
