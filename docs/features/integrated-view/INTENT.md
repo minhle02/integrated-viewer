@@ -65,7 +65,7 @@ This section lists what the user can do.
 - **Copy.** The user selects rows with a click, Shift+click and the keys. A right-click opens a menu with one item, **Copy**. Cmd+C (macOS) or Ctrl+C copies too. The status line says how many lines were copied. To read a long line in full, the user copies it and reads it in another program.
 - The status line is the only one of the window. It shows the state of the stream, the number of lines, the number of rows shown, and what was just copied.
 - The logcat widget does not have: the search, the filter list and its panel, files, the explorer, bookmarks, the detail panel, saving, the pause button, the theme choice, and a new window for the stream.
-- The widget does not use the filter list that the logcat viewer keeps, and does not change it. It keeps the recent values of the quick filter in the same place as the logcat viewer, so the two share them.
+- The widget uses the filter list that the logcat viewer keeps, and does not change it. When one or more filters are on, the widget shows a chip. See the [logcat-fork intent](../logcat-fork/INTENT.md). The widget keeps the recent values of the quick filter in the same place as the logcat viewer, so the two share them.
 
 ### 1.6 Starting by itself
 

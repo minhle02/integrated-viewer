@@ -36,7 +36,7 @@ This subsection lists the principles that the design follows.
 - The device bar never changes a feature while that feature is active. It asks the user first, and stops it.
 - The app makes each adb part once: one transport, one launcher, one device service and one device link.
 - One settings store for the whole app. Each feature keeps its own sections.
-- The logcat widget does not read or write the filter list.
+- The logcat widget does not change the filter list. It shares the list with the Logcat page, and shows a chip when filters are on.
 - The app draws only when a widget has something new, or for input.
 
 ### 1.2 Decisions
@@ -58,7 +58,7 @@ This subsection lists the choices that the design makes, and why.
 | How does it tell a loss from a stop by the user? | `FeatureLink::lost`: the feature ended with an error that the user did not ask for. The scrcpy state is `MirrorStopped` with an error. The terminal state is `ShellEnded` with an error, not an exit code. | The two features already make this difference for their own banners and notes. |
 | Why wait for the device to go and come back? | After a loss, `AutoStart` starts only when the device was not ready, and is ready again. | A mirror that ends while the device stays connected would end again at once, and loop. |
 | Theme | The saved pick, else the system's. The device bar has the theme drop-down. `ThemePicked` sets the name in `DeviceBarState::theme`, and `KeepTheme` saves it. | The scrcpy viewer and the terminal have no theme choice, and the logcat widget has none. One choice in the shell gives the same `look.theme` to all of them. `DeviceBarView::themeOf` makes the theme from the name and the system. See the [themes design](../themes/DESIGN.md). |
-| The filter list of the logcat viewer | The integrated app clears it from the state that it reads, and sets `keepList` to false. | A list that the widget does not show must not hide lines. The widget never changes the list, so it never writes it. |
+| The filter list of the logcat viewer | The integrated app keeps it, as the standalone app does. The widget and the Logcat page share one logcat runtime, so they share one list. | The list is made on the Logcat page. When filters are on, the widget shows a chip, so a list that hides lines can be seen. See the [logcat-fork design](../logcat-fork/DESIGN.md). |
 | The sizes of the widgets | Kept in the view's memory, and not saved. | Saving them is a small feature of its own. |
 | Does the device bar choose a device by itself? | Yes, when exactly one device is ready and none is chosen, and no widget is active. | The logcat stream already does this. Without it in the bar, logcat alone would be ready while the bar is empty. |
 | Status lines | The logcat widget keeps `StatusLine`. The other two have none. | Their errors already show in their own area: the banner over the picture, and the note in the screen. |
@@ -563,11 +563,8 @@ int32_t run(const Options& options) {
   scrcpy::Runtime scrcpyRuntime(MirrorState{}, mirrorEffects, {mirrorSource}, wake);
   // Terminal, as in apps/terminal-desktop.
   terminal::Runtime terminalRuntime(QuickSettings::read(&store), terminalEffects, {terminalSource}, wake);
-  // Logcat, as in apps/logcat-desktop, with no file picker and no filter list.
-  logcat::AppState start = logcat::AppSettings::read(&store);
-  start.filters.items.clear();
-  start.filters.keepList = false;
-  logcat::Runtime logcatRuntime(std::move(start), logcatEffects, {engineSource, streamSource}, wake);
+  // Logcat, as in apps/logcat-desktop, with no file picker.
+  logcat::Runtime logcatRuntime(logcat::AppSettings::read(&store), logcatEffects, {engineSource, streamSource}, wake);
   // The device bar, and the shell with its page.
   DeviceBarSource barSource(devices, wake);
   DeviceBarRuntime bar(ForkStart::bar(ticket) + saved theme, barEffects, {barSource}, wake);
@@ -614,7 +611,7 @@ This section lists what the automatic tests check.
 - `DeviceBarUpdate`: a pick with no active widget sets the device; a pick with an active widget opens the dialog; **Yes** stops the active widgets and sets the device; **No** changes nothing; the pending device that goes away closes the dialog; the chosen device that goes away stays while a widget is active. With exactly one ready device and none chosen, the bar chooses it; with two, it does not; a second device does not change the choice.
 - The hand-over, with fake links: it sends `DeviceChosen` only to a widget that is not active, that has the device ready, and that has another device; it sends nothing in the next frame; it sends `LinksChanged` only on a change.
 - `LogcatWidgetView`, driven by mouse and key events: the menu of a right-click has **Copy** only; Ctrl+C or Cmd+C copies; the quick filter applies after a pause in typing.
-- The logcat widget starts with no filter list, and writes no `logcat.filters` section.
+- The logcat widget, driven by mouse events: with one filter of the list applied, the widget shows the chip, and a click on it gives `filtersPressed`. The stream does not stop.
 - The standalone views draw as before: their pictures in a hidden window do not change.
 - Each app draws its states in a hidden window, as the standalone apps do with `--screenshot`.
 - `ShellView`, driven by mouse events: a press on a rail button gives its index and does not change the page; a title that is too wide still gives one item.
