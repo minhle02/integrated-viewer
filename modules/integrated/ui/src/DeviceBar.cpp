@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "iv/ui/Button.h"
@@ -50,7 +51,11 @@ void themeControl(const IntegratedState& i_state, const ui::Look& i_look,
       !i_state.theme || !ui::Theme::find(*i_state.theme).has_value();
   if (const auto picked = ui::ThemeDropdown::draw(
           {.shown = i_look.theme, .followsSystem = follows}, i_look)) {
-    i_dispatch.send(ThemePicked{std::string(ui::Theme::palette(*picked).name)});
+    std::optional<std::string> name;
+    if (picked->theme) {
+      name = std::string(ui::Theme::palette(*picked->theme).name);
+    }
+    i_dispatch.send(ThemePicked{std::move(name)});
   }
 }
 

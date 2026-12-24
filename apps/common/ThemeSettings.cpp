@@ -26,10 +26,14 @@ std::optional<ui::ThemeId> ThemeSettings::read(
 }
 
 void ThemeSettings::write(kvstorage::Store& o_store,
-                          const ui::ThemeId i_theme) {
+                          const std::optional<ui::ThemeId> i_theme) {
   o_store.setVersion(SECTION, VERSION);
+  if (!i_theme) {
+    o_store.remove(themeKey());
+    return;
+  }
   const auto stored =
-      o_store.set(themeKey(), std::string(ui::Theme::palette(i_theme).name));
+      o_store.set(themeKey(), std::string(ui::Theme::palette(*i_theme).name));
   if (!stored) {
     IV_LOG_WARNING("the theme is not kept: {}", stored.error().message);
   }

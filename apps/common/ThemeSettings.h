@@ -19,8 +19,10 @@ class ThemeSettings {
   // The theme that the store has. Empty with no store, no key, or a name that
   // no theme has: the app then follows the system.
   static std::optional<ui::ThemeId> read(const kvstorage::Store* i_store);
-  // Keeps the theme. Logs a warning if the store cannot keep it.
-  static void write(kvstorage::Store& o_store, ui::ThemeId i_theme);
+  // Keeps the theme. Empty: removes it, so the app follows the system. Logs a
+  // warning if the store cannot keep it.
+  static void write(kvstorage::Store& o_store,
+                    std::optional<ui::ThemeId> i_theme);
 };
 
 }  // namespace iv::apps

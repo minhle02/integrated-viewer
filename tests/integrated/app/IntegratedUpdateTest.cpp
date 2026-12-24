@@ -58,6 +58,17 @@ TEST_CASE("IntegratedUpdate: ThemePicked sets the theme, and keeps it") {
             .state.theme == std::optional<std::string>("stone-light"));
 }
 
+TEST_CASE("IntegratedUpdate: System follows the system again, and keeps none") {
+  IntegratedState state = withDevices();
+  state.theme = "deep-dark";
+  const Step step = IntegratedUpdate::apply(state, ThemePicked{});
+  CHECK_FALSE(step.state.theme.has_value());
+  REQUIRE(step.out.size() == 1U);
+  const auto* const keep = std::get_if<KeepTheme>(&step.out.front());
+  REQUIRE(keep != nullptr);
+  CHECK_FALSE(keep->name.has_value());
+}
+
 TEST_CASE("IntegratedUpdate: a pick with no widget active sets the device") {
   const Step step = IntegratedUpdate::apply(withDevices(), DevicePicked{"R1"});
   CHECK(step.state.chosen == std::optional<std::string>("R1"));

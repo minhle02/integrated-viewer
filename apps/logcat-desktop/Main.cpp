@@ -279,9 +279,9 @@ int32_t run(const Options& i_options) {
     ui::Theme::apply(theme);
     after = logcat::AppView::draw(runtime.state(), {theme, *fonts}, memory,
                                   runtime.dispatcher());
-    // A theme the user picked is kept.
-    if (memory.top.theme != keptTheme && memory.top.theme && settings) {
-      apps::ThemeSettings::write(*settings, *memory.top.theme);
+    // A theme the user picked is kept. System: none is.
+    if (memory.top.theme != keptTheme && settings) {
+      apps::ThemeSettings::write(*settings, memory.top.theme);
     }
     keptTheme = memory.top.theme;
   };

@@ -2,12 +2,19 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cstdint>
 #include <memory>
 
 #include "iv/ui/TextCut.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::ui {
+namespace {
+
+// How far slanted text leans: the tangent of about 10 degrees, as Inter Italic.
+constexpr float SLANT = 0.18F;
+
+}  // namespace
 
 uint32_t Draw::color(const Look& i_look, const ColorToken i_token) {
   return Theme::packed(Theme::color(i_look.theme, i_token));
@@ -62,6 +69,7 @@ void Draw::text(const Rect& i_area, const Label& i_label) {
       i_area.min.y + (i_area.max.y - i_area.min.y - i_label.font.size) / 2.0F;
   const ImVec4 clip(i_area.min.x, i_area.min.y, i_area.max.x, i_area.max.y);
   ImDrawList& list = *ImGui::GetWindowDrawList();
+  const int32_t firstVertex = list.VtxBuffer.Size;
   const auto add = [&](const float i_x, const std::string_view i_piece) {
     if (!i_piece.empty()) {
       list.AddText(i_label.font.font, i_label.font.size, ImVec2(i_x, y),
@@ -72,6 +80,14 @@ void Draw::text(const Rect& i_area, const Label& i_label) {
   add(x, shown);
   if (cut.cut) {
     add(x + cut.width, TextCut::DOTS);
+  }
+  if (i_label.slanted) {
+    // About the middle of the line, so the letters stay where they were.
+    const float middle = y + i_label.font.size / 2.0F;
+    for (int32_t index = firstVertex; index < list.VtxBuffer.Size; ++index) {
+      ImDrawVert& vertex = list.VtxBuffer[index];
+      vertex.pos.x += (middle - vertex.pos.y) * SLANT;
+    }
   }
 }
 

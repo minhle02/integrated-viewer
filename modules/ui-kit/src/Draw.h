@@ -31,6 +31,9 @@ struct Label {
   FontRef font;
   uint32_t color = 0U;
   TextAlign align = TEXT_ALIGN_LEFT;
+  // Leans to the right, as italic text does. The kit has no italic font, so
+  // the letters of the upright font are slanted.
+  bool slanted = false;
 };
 
 class Draw {

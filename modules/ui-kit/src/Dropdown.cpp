@@ -119,9 +119,11 @@ bool option(const DropdownOption& i_option, const bool i_chosen,
   if (!i_option.chip.empty()) {
     room.max.x -= chip(i_option, inside, i_look) + SPACING_8;
   }
-  Draw::text(room, {i_option.label, font,
-                    Draw::color(i_look, usable ? COLOR_TOKEN_TEXT
-                                               : COLOR_TOKEN_FAINT)});
+  Draw::text(room, {.text = i_option.label,
+                    .font = font,
+                    .color = Draw::color(
+                        i_look, usable ? COLOR_TOKEN_TEXT : COLOR_TOKEN_FAINT),
+                    .slanted = i_option.italic});
   if (!i_option.note.empty()) {
     Draw::text(room, {i_option.note, smallFont(i_look),
                       Draw::color(i_look, COLOR_TOKEN_DIM), TEXT_ALIGN_RIGHT});

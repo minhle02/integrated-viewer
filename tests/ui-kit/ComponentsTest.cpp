@@ -182,27 +182,42 @@ TEST_CASE("A dropdown's group line takes room, and no click") {
   REQUIRE(picked.value_or(0U) == 2U);
 }
 
-TEST_CASE("The theme dropdown lists every theme, and reports the one clicked") {
-  std::optional<ThemeId> picked;
+TEST_CASE(
+    "The theme dropdown lists System and every theme, and reports the "
+    "one clicked") {
+  std::optional<ThemePick> picked;
   Screen screen([&](const Look& i_look) {
     if (const auto clicked = ThemeDropdown::draw(
             {.shown = THEME_ID_GRAPHITE_DARK, .followsSystem = true}, i_look)) {
       picked = clicked;
     }
   });
-  // A line comes before each theme but the first: one for each pair.
+  // System is the first row. A line comes before each theme: one for each
+  // pair.
   constexpr float TOP = CONTROL_HEIGHT + SPACING_2 + SPACING_4;
   constexpr float GAP = SPACING_8 + 1.0F;
-  const auto row = [](const uint32_t i_index) {
-    return TOP + CONTROL_HEIGHT * (static_cast<float>(i_index) + 0.5F) +
-           GAP * static_cast<float>(i_index / 2U);
+  const auto row = [](const uint32_t i_id) {
+    return TOP + CONTROL_HEIGHT * (static_cast<float>(i_id) + 1.5F) +
+           GAP * static_cast<float>(i_id / 2U + 1U);
   };
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_STONE_LIGHT));
-  REQUIRE(picked == THEME_ID_STONE_LIGHT);
+  REQUIRE(picked.has_value());
+  CHECK(picked->theme == THEME_ID_STONE_LIGHT);
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_SLATE_LIGHT));
-  REQUIRE(picked == THEME_ID_SLATE_LIGHT);
+  REQUIRE(picked.has_value());
+  CHECK(picked->theme == THEME_ID_SLATE_LIGHT);
+  screen.click(20.0F, MIDDLE);
+  screen.click(20.0F, row(THEME_ID_GRAPHITE_DARK));
+  REQUIRE(picked.has_value());
+  CHECK(picked->theme == THEME_ID_GRAPHITE_DARK);
+  // System: no theme, so the app follows the system.
+  picked.reset();
+  screen.click(20.0F, MIDDLE);
+  screen.click(20.0F, TOP + CONTROL_HEIGHT * 0.5F);
+  REQUIRE(picked.has_value());
+  CHECK_FALSE(picked->theme.has_value());
 }
 
 TEST_CASE("A toggle button and a checkbox report their clicks") {

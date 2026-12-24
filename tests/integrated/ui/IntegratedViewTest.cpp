@@ -321,12 +321,17 @@ TEST_CASE("IntegratedView: a pick from the drop-down is sent") {
 // The middle of row i_index of the theme list, which opens under the button
 // at the right end of the device bar. A line comes before each theme but the
 // first.
-float themeRow(const uint32_t i_index) {
-  constexpr float TOP =
-      BAR / 2.0F + ui::CONTROL_HEIGHT / 2.0F + ui::SPACING_2 + ui::SPACING_4;
+// The top of the theme list, under the button in the middle of the bar.
+constexpr float THEME_LIST_TOP =
+    BAR / 2.0F + ui::CONTROL_HEIGHT / 2.0F + ui::SPACING_2 + ui::SPACING_4;
+
+// The middle of a theme's row. System is the first row, and a line comes
+// before each theme.
+float themeRow(const uint32_t i_id) {
   constexpr float GAP = ui::SPACING_8 + 1.0F;
-  return TOP + ui::CONTROL_HEIGHT * (static_cast<float>(i_index) + 0.5F) +
-         GAP * static_cast<float>(i_index / 2U);
+  return THEME_LIST_TOP +
+         ui::CONTROL_HEIGHT * (static_cast<float>(i_id) + 1.5F) +
+         GAP * static_cast<float>(i_id / 2U + 1U);
 }
 
 TEST_CASE("DeviceBar: the theme drop-down at the right end sends the pick") {
@@ -338,6 +343,14 @@ TEST_CASE("DeviceBar: the theme drop-down at the right end sends the pick") {
   viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
   viewer.click(WINDOW_WIDTH - 90.0F, themeRow(ui::THEME_ID_DEEP_DARK));
   CHECK(viewer.state.theme == std::optional<std::string>("deep-dark"));
+  // System: no name, so the theme follows the system again.
+  viewer.click(WINDOW_WIDTH - 90.0F, BAR / 2.0F);
+  viewer.click(WINDOW_WIDTH - 90.0F,
+               THEME_LIST_TOP + ui::CONTROL_HEIGHT * 0.5F);
+  const auto* const last = std::get_if<ThemePicked>(&viewer.sent.back());
+  REQUIRE(last != nullptr);
+  CHECK_FALSE(last->name.has_value());
+  CHECK_FALSE(viewer.state.theme.has_value());
 }
 
 TEST_CASE("DeviceBar: the theme drop-down stays when adb is not reachable") {

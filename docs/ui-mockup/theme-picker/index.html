@@ -126,10 +126,11 @@
 </div>
 
 <ul>
-  <li>The order is by theme, then dark before light. A line separates the themes.</li>
-  <li>With nothing saved, the app follows the system: Graphite Dark or Graphite Light. That row has the chip <b>system</b>.
+  <li>The first row is <i>System</i>, in italic. Then the themes, dark before light. A line separates System and each theme.</li>
+  <li>With nothing saved, the app follows the system: Graphite Dark or Graphite Light. <i>System</i> is marked, and that row has the chip <b>system</b>.
       When the system changes, the theme changes with it.</li>
   <li>A click on a row keeps that theme between runs. The chip goes away, and the app no longer follows the system.</li>
+  <li>A click on <i>System</i> removes the saved theme. The app follows the system again, now and at the next start.</li>
   <li>Corners: Graphite 4 (popups 6), Deep 4, Studio 5, Stone 3, Slate 4. Popups are 2 more.</li>
 </ul>
 
@@ -180,10 +181,14 @@ function paint() {
   for (const id of ["l1","l2"]) {
     const list = document.getElementById(id);
     list.classList.toggle("show", state.open === id);
-    list.innerHTML = ENTRIES.map((x, i) =>
-      (i > 0 && i % 2 === 0 ? `<div class="gap"></div>` : "") +
-      `<div class="item${x.id === shown() ? " sel" : ""}" data-id="${x.id}"><span class="mark">${x.id === shown() ? '<i data-lucide="check"></i>' : ""}</span>` +
-      `<span class="v">${x.label}</span>${x.id === shown() && !state.saved ? '<span class="chip">system</span>' : ""}</div>`).join("");
+    const sys = !state.saved;
+    list.innerHTML =
+      `<div class="item${sys ? " sel" : ""}" data-id="system"><span class="mark">${sys ? '<i data-lucide="check"></i>' : ""}</span>` +
+      `<span class="v"><i>System</i></span></div>` +
+      ENTRIES.map((x, i) =>
+      (i % 2 === 0 ? `<div class="gap"></div>` : "") +
+      `<div class="item${x.id === state.saved ? " sel" : ""}" data-id="${x.id}"><span class="mark">${x.id === state.saved ? '<i data-lucide="check"></i>' : ""}</span>` +
+      `<span class="v">${x.label}</span>${x.id === shown() && sys ? '<span class="chip">system</span>' : ""}</div>`).join("");
   }
   document.querySelectorAll("[data-sys]").forEach(b => b.classList.toggle("on",
     b.dataset.sys === (state.saved && state.savedFromKnob ? "saved" : state.saved ? "" : state.system)));
@@ -192,7 +197,7 @@ function paint() {
 document.addEventListener("click", ev => {
   const item = ev.target.closest(".item");
   const opener = ev.target.closest("[data-open]");
-  if (item) { state.saved = item.dataset.id; state.savedFromKnob = false; state.open = null; }
+  if (item) { state.saved = item.dataset.id === "system" ? null : item.dataset.id; state.savedFromKnob = false; state.open = null; }
   else if (opener) { state.open = state.open === opener.dataset.open ? null : opener.dataset.open; }
   else if (!ev.target.closest(".list")) { state.open = null; }
   paint();

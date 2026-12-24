@@ -44,7 +44,8 @@ This subsection lists the main choices and the reason for each one.
 | Is a pick one value, or a theme and a form? | One value: `ThemeId`, with ten values | The drop-down lists rows, and a pick is one row. A palette keeps its form for the code that needs dark or light. |
 | How does the app layer name a theme? | With the text name of the id, such as `stone-light` | `modules/integrated/app` does not depend on the UI kit. The settings keep the same text. |
 | How does the state say "follow the system"? | The pick is empty (`std::nullopt`) | One value says which theme and whether to follow. A pick can never be "system" by mistake. |
-| Is there a **System** row? | No | The user asked for theme rows only. The first start still follows the system. |
+| Is there a **System** row? | Yes, the first row, in italic, with a line under it. A click empties the pick, and removes the saved key | The user can go back to the system from the app. An empty pick is the same as a first start. |
+| How is **System** italic? | `DropdownOption::italic` slants the letters of Inter Regular by about 10 degrees, as `Draw::text` adds them | The kit has no italic font. A font file for one word costs about 410 KB and room in the font atlas. |
 | Where are the corner sizes? | In the palette: `corner` for controls, `popupCorner` for popups and dialogs | A theme sets its corners. The components get them from `Look`, as they get colors. |
 | How do popups get their corners? | `popupCorner` is `corner` + 2 in each palette | Popups are larger than controls. The mockup shows this size. |
 | Where is the saved pick? | Section `ui.theme`, key `theme`, version 1, in `ThemeSettings` of `apps/common` | All apps with a window link `apps/common`, on desktop and web. `PanelSettings` of the plugins works the same way. |
@@ -109,7 +110,7 @@ flowchart LR
 |---|---|---|
 | `ui::Theme` | `modules/ui-kit` | Holds the ten palettes. Gives a color, a mark, the corners and the name of a theme id. Finds an id from a name. Gives the id for the form of the system. Applies a palette to Dear ImGui. |
 | `ui::Look` | `modules/ui-kit` | Carries the theme id and the fonts to each component. |
-| `ui::ThemeDropdown` | `modules/ui-kit` | The drop-down of the ten rows, with the lines between the themes and the chip **system**. Returns the id that the user clicked. |
+| `ui::ThemeDropdown` | `modules/ui-kit` | The drop-down of **System** and the ten rows, with the lines between the themes and the chip **system**. Returns the id that the user clicked, or empty for **System**. |
 | `ui::Dropdown` | `modules/ui-kit` | Gets `DropdownOption::groupStart`, which draws a line above a row. |
 | `ThemeSettings` | `apps/common` | Reads the saved pick from `ui.theme`, and writes it. Knows the section, the key and the version. |
 | `IntegratedState::theme` | `modules/integrated/app` | The saved pick as a name, or empty to follow the system. |
@@ -168,6 +169,8 @@ sequenceDiagram
     M->>M: themeOf gives THEME_ID_DEEP_DARK
     M->>M: apply, and draw the whole window with it
 ```
+
+A click on **System** goes the same way with no name: `ThemePicked{}` empties `state.theme`, and `KeepTheme{}` removes the key. The next frame follows the system.
 
 ### 2.4 The system changes while the app follows it
 
@@ -247,18 +250,21 @@ classDiagram
         +FontSet fonts
     }
     class ThemeDropdown {
-        +draw(ThemeDropdownSpec, Look) optional~ThemeId~$
+        +draw(ThemeDropdownSpec, Look) optional~ThemePick~$
     }
     class ThemeDropdownSpec {
         +const char* id
         +ThemeId shown
         +bool followsSystem
-        +float width
+    }
+    class ThemePick {
+        +optional~ThemeId~ theme
     }
     class DropdownOption {
         +string_view label
         +string_view chip
         +bool groupStart
+        +bool italic
     }
     class ThemeSettings {
         +SECTION = "ui.theme"
@@ -349,21 +355,28 @@ Draw::fill(area, back, Theme::palette(i_look.theme).corner);
 struct ThemeDropdownSpec {
   const char* id = "theme";
   ThemeId shown = THEME_ID_GRAPHITE_DARK;
-  bool followsSystem = false;  // the shown row gets the chip "system"
+  bool followsSystem = false;  // System is chosen, the shown row gets the chip "system"
 };
+struct ThemePick { std::optional<ThemeId> theme; };  // empty: System
 // ThemeDropdown::WIDTH = 170: the device bar and the logcat theme column use it.
 
-std::optional<ThemeId> ThemeDropdown::draw(const ThemeDropdownSpec& i_spec,
-                                           const Look& i_look) {
-  // Ten options from the palettes. A new theme starts a group.
-  for each id: options[id] = {.label = palette(id).label,
-                              .chip = (id == shown && followsSystem) ? "system" : "",
-                              .groupStart = id > 0 && palette(id).mode == THEME_MODE_DARK};
-  return Dropdown::draw({.id = i_spec.id, .icon = ICON_PALETTE,
-                         .label = palette(shown).label, .options = options,
-                         .chosen = shown, .width = WIDTH, .listWidth = 210},
-                        i_look);
+std::optional<ThemePick> ThemeDropdown::draw(const ThemeDropdownSpec& i_spec,
+                                             const Look& i_look) {
+  // System, then ten options from the palettes. A new theme starts a group.
+  options[0] = {.label = "System", .italic = true};
+  for each id: options[id + 1] = {.label = palette(id).label,
+                                  .chip = (id == shown && followsSystem) ? "system" : "",
+                                  .groupStart = palette(id).mode == THEME_MODE_DARK};
+  picked = Dropdown::draw({.id = i_spec.id, .icon = ICON_PALETTE,
+                           .label = palette(shown).label, .options = options,
+                           .chosen = followsSystem ? 0 : shown + 1,
+                           .width = WIDTH, .listWidth = 210},
+                          i_look);
+  // Row 0: ThemePick{}. Row n: ThemePick{ThemeId(n - 1)}.
 }
+
+// Draw::text, for a Label with slanted = true: after AddText, each new vertex
+// moves right by (middle of the line - y) * 0.18.
 ```
 
 ### 4.4 The saved pick
@@ -376,8 +389,8 @@ class ThemeSettings {
   static constexpr int64_t VERSION = 1;
   // Empty with no store, no key, or a name that no palette has.
   static std::optional<ui::ThemeId> read(const kvstorage::Store* i_store);
-  // Logs a warning if the store cannot keep it.
-  static void write(kvstorage::Store& o_store, ui::ThemeId i_id);
+  // Empty: removes the key. Logs a warning if the store cannot keep it.
+  static void write(kvstorage::Store& o_store, std::optional<ui::ThemeId> i_id);
 };
 ```
 
@@ -385,8 +398,8 @@ class ThemeSettings {
 
 ```cpp
 // IntegratedState: std::optional<std::string> theme;  empty: follow the system
-// IntegratedMsg:   struct ThemePicked { std::string name; };
-// IntegratedCmd:   struct KeepTheme { std::string name; };
+// IntegratedMsg:   struct ThemePicked { std::optional<std::string> name; };  empty: System
+// IntegratedCmd:   struct KeepTheme { std::optional<std::string> name; };    empty: remove
 
 [&](const ThemePicked& i_picked) {
   state.theme = i_picked.name;
@@ -395,10 +408,11 @@ class ThemeSettings {
 
 // IntegratedEffects::run
 [this](const KeepTheme& i_keep) {
-  if (m_settings != nullptr) {
-    if (const auto id = ui::Theme::find(i_keep.name)) {
-      ThemeSettings::write(*m_settings, *id);
-    }
+  if (m_settings == nullptr) return;
+  if (!i_keep.name) {
+    ThemeSettings::write(*m_settings, std::nullopt);
+  } else if (const auto id = ui::Theme::find(*i_keep.name)) {
+    ThemeSettings::write(*m_settings, *id);
   }
 }
 
@@ -414,7 +428,8 @@ ui::ThemeId ShellView::themeOf(const std::optional<std::string>& i_name,
 // DeviceBar, at the right end. look.theme is the theme in use.
 if (const auto picked = ui::ThemeDropdown::draw(
         {.shown = i_look.theme, .followsSystem = !i_state.theme}, i_look)) {
-  i_dispatch.send(ThemePicked{std::string(ui::Theme::palette(*picked).name)});
+  // System sends no name.
+  i_dispatch.send(ThemePicked{picked->theme ? name of *picked->theme : std::nullopt});
 }
 ```
 
@@ -428,7 +443,7 @@ while (window.open()) {
   ui::Theme::apply(look.theme);
   draw(look, memory);
   if (memory.top.theme != kept && store != nullptr) {
-    ThemeSettings::write(*store, *memory.top.theme);
+    ThemeSettings::write(*store, memory.top.theme);  // empty after System: removed
   }
   kept = memory.top.theme;
 }
@@ -441,8 +456,8 @@ This section lists what the tests check.
 | Test | What it checks |
 |---|---|
 | `ThemeTest` | Each of the ten palettes passes the checks of today: text and secondary text on the six backgrounds, the accent text, the hit text, and each mark on the table and on the selection, all with a contrast of at least 4.5. Each name is different, and `find(palette(id).name)` gives `id`. `forSystem` gives Graphite in the right form. `apply` gives Dear ImGui the roundings of the palette. |
-| `ThemeSettingsTest` (in `tests/apps`) | A written pick reads back. A name that no palette has reads as empty. No store, or no key, reads as empty. |
-| `IntegratedUpdateTest` | `ThemePicked` keeps the name and sends `KeepTheme` with it. |
-| `HandOverTest` (in `tests/integrated/common`) | `IntegratedEffects` writes the pick of `KeepTheme` into the store, and does nothing with no store. |
-| `IntegratedViewTest` | The device bar shows the theme drop-down at its right end, also when adb is not reachable, and sends the pick. `ShellView::themeOf` gives the picked theme, or the system's for no name or a name that no palette has. |
-| `ComponentsTest` | A row with `groupStart` has a line above it. `ThemeDropdown` returns the id of the clicked row. |
+| `ThemeSettingsTest` (in `tests/apps`) | A written pick reads back. Writing no pick removes it. A name that no palette has reads as empty. No store, or no key, reads as empty. |
+| `IntegratedUpdateTest` | `ThemePicked` keeps the name and sends `KeepTheme` with it. `ThemePicked` with no name empties the theme and sends `KeepTheme` with no name. |
+| `HandOverTest` (in `tests/integrated/common`) | `IntegratedEffects` writes the pick of `KeepTheme` into the store, removes it for no name, and does nothing with no store. |
+| `IntegratedViewTest` | The device bar shows the theme drop-down at its right end, also when adb is not reachable, and sends the pick, or no name for **System**. `ShellView::themeOf` gives the picked theme, or the system's for no name or a name that no palette has. |
+| `ComponentsTest` | A row with `groupStart` has a line above it. `ThemeDropdown` returns the id of the clicked row, and an empty pick for **System**. |

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -21,9 +22,10 @@ struct PagePicked {
   Page page = PAGE_INTEGRATED;
 };
 
-// From the theme drop-down of the device bar: the name of the theme.
+// From the theme drop-down of the device bar: the name of the theme. Empty:
+// System, so the theme follows the system again.
 struct ThemePicked {
-  std::string name;
+  std::optional<std::string> name;
 };
 
 // From the source.

@@ -188,6 +188,17 @@ TEST_CASE("IntegratedEffects: a theme picked is kept in the settings") {
         std::optional<ui::ThemeId>(ui::THEME_ID_STONE_LIGHT));
 }
 
+TEST_CASE("IntegratedEffects: System removes the theme from the settings") {
+  Rig rig;
+  FakeDevices devices;
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  IntegratedEffects effects(rig.pointers, devices, &store);
+  effects.run(integrated::KeepTheme{"stone-light"}, rig.dispatch);
+  effects.run(integrated::KeepTheme{}, rig.dispatch);
+  CHECK_FALSE(ThemeSettings::read(&store).has_value());
+}
+
 TEST_CASE("IntegratedEffects: a theme is kept nowhere without settings") {
   Rig rig;
   FakeDevices devices;

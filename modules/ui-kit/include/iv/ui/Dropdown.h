@@ -21,6 +21,8 @@ struct DropdownOption {
   bool disabled = false;
   // A line above it starts a new group. The first option has no line.
   bool groupStart = false;
+  // The label is in italic, such as a choice that is not one of the others.
+  bool italic = false;
 };
 
 struct DropdownSpec {

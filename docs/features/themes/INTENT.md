@@ -10,7 +10,7 @@ This section describes the drop-down and what a pick does.
 
 - **The integrated app.** The drop-down is at the right end of the device bar. It replaces the three buttons for system, dark and light. The desktop app and the web page have it.
 - **The logcat app.** The drop-down is in the theme column at the right end of the top bar, in the first row. It replaces the three buttons and the drop-down **Theme: Default**. The desktop app and the web page have it.
-- **The list.** The drop-down lists ten rows, by theme, dark before light. A line separates the themes:
+- **The list.** The first row is **System**, in italic. Under it, the drop-down lists ten rows, by theme, dark before light. A line separates System and each theme:
   1. Graphite Dark, Graphite Light
   2. Deep Dark, Deep Light
   3. Studio Dark, Studio Light
@@ -18,8 +18,9 @@ This section describes the drop-down and what a pick does.
   5. Slate Dark, Slate Light
 - **The button** shows a palette icon and the name of the theme in use, such as **Stone Light**.
 - **A pick applies at once** to all of the window: the three widgets, the Logcat page, the rail, the popups, the dialogs and the colors of the terminal.
-- **The first start follows the system.** With no saved pick, the app uses Graphite Dark when the system is dark, and Graphite Light when the system is light. The row in use has the chip **system**. When the system changes between dark and light, the app changes with it.
+- **The first start follows the system.** With no saved pick, the app uses Graphite Dark when the system is dark, and Graphite Light when the system is light. The row **System** is marked, and the theme row in use has the chip **system**. When the system changes between dark and light, the app changes with it.
 - **A pick stays.** After a pick, the app keeps the theme between runs and no longer follows the system. The chip **system** goes away.
+- **System follows the system again.** A click on **System** removes the saved pick. The app uses Graphite Dark or Graphite Light, as the system is, and changes with the system again. The next start also follows the system.
   - The integrated app and the logcat app share the pick. A pick in one app applies in the other at its next start.
   - The desktop apps keep the pick on the computer. The web pages keep it in the browser.
 - **The other apps.** The scrcpy app and the terminal app have no drop-down. They use Graphite and follow the system, as now.
@@ -45,7 +46,6 @@ This section lists the rules that all themes obey.
 - Each theme, dark and light, passes the readability checks of today: text, secondary text and each mark color have a contrast of at least 4.5 against what is behind them.
 - A theme changes the colors and the corner sizes only. It does not change the fonts, the sizes of controls, the spacing or the layout.
 - A view never names a color. It names a purpose, and the theme gives the color.
-- There is no **System** row. **(assumed)** To follow the system again, the user removes the saved pick, which is the section `ui.theme` of the settings.
 - If the saved pick names a theme that the app does not know, the app acts as if there is no saved pick.
 - If the app cannot keep the pick, the pick still applies until the app closes. The log tells why.
 - A picture run (`--screenshot`) reads no settings and saves nothing. It follows the system, or it takes a theme name such as `stone-light` after the file name. The words `dark` and `light` stay, for Graphite. The logcat app, the integrated app and the gallery take these words.

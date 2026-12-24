@@ -141,9 +141,9 @@ void WebApp::tick() {
     ui::Theme::apply(theme);
     m_after = logcat::AppView::draw(m_runtime.state(), {theme, m_fonts},
                                     m_memory, m_runtime.dispatcher());
-    // A theme the user picked is kept.
-    if (m_memory.top.theme != m_keptTheme && m_memory.top.theme) {
-      apps::ThemeSettings::write(m_settings, *m_memory.top.theme);
+    // A theme the user picked is kept. System: none is.
+    if (m_memory.top.theme != m_keptTheme) {
+      apps::ThemeSettings::write(m_settings, m_memory.top.theme);
     }
     m_keptTheme = m_memory.top.theme;
   };

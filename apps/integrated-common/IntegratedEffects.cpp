@@ -1,6 +1,7 @@
 #include "IntegratedEffects.h"
 
 #include <cstddef>
+#include <optional>
 #include <variant>
 
 #include "ThemeSettings.h"
@@ -8,6 +9,20 @@
 #include "iv/ui/Theme.h"
 
 namespace iv::apps {
+namespace {
+
+// No name: none is kept, so the next run follows the system. A name that no
+// theme has is not kept.
+void keepTheme(kvstorage::Store& o_settings,
+               const integrated::KeepTheme& i_keep) {
+  if (!i_keep.name) {
+    ThemeSettings::write(o_settings, std::nullopt);
+  } else if (const auto theme = ui::Theme::find(*i_keep.name)) {
+    ThemeSettings::write(o_settings, *theme);
+  }
+}
+
+}  // namespace
 
 IntegratedEffects::IntegratedEffects(const std::span<WidgetLink* const> i_links,
                                      ports::DeviceService& o_devices,
@@ -27,9 +42,8 @@ void IntegratedEffects::run(
                  },
                  [this](const integrated::RetryDevices&) { m_devices.retry(); },
                  [this](const integrated::KeepTheme& i_keep) {
-                   const auto theme = ui::Theme::find(i_keep.name);
-                   if (m_settings != nullptr && theme) {
-                     ThemeSettings::write(*m_settings, *theme);
+                   if (m_settings != nullptr) {
+                     keepTheme(*m_settings, i_keep);
                    }
                  },
              },

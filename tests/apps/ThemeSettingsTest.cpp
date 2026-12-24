@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 #include <string>
 
 #include "MemoryKvBackend.h"
@@ -43,6 +44,18 @@ TEST_CASE("ThemeSettings: what is written reads back the same") {
   const std::string& text = backend.texts["ui.theme"];
   CHECK(text.find("version = 1") != std::string::npos);
   CHECK(text.find("theme = 'deep-dark'") != std::string::npos);
+}
+
+TEST_CASE("ThemeSettings: writing no theme removes it, to follow the system") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["ui.theme"] = "version = 1\ntheme = 'stone-light'\n";
+  auto store = kvstorage::Store::open(backend);
+  ThemeSettings::write(store, std::nullopt);
+  CHECK_FALSE(ThemeSettings::read(&store).has_value());
+  store.flush();
+  const auto again = kvstorage::Store::open(backend);
+  CHECK_FALSE(ThemeSettings::read(&again).has_value());
+  CHECK(backend.texts["ui.theme"].find("stone-light") == std::string::npos);
 }
 
 }  // namespace iv::apps

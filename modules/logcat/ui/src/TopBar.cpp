@@ -135,7 +135,7 @@ void themeGroup(const ui::Look& i_look, TopBarMemory& o_memory) {
   ImGui::BeginGroup();
   if (const auto picked = ui::ThemeDropdown::draw(
           {.shown = i_look.theme, .followsSystem = !o_memory.theme}, i_look)) {
-    o_memory.theme = *picked;
+    o_memory.theme = picked->theme;
   }
   ImGui::EndGroup();
 }
