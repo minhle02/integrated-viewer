@@ -379,7 +379,7 @@ class WebApp {
                              .section = plugin::PanelSettings::SECOND_SECTION}),
         // The terminal.
         m_feed(FEED_LIMIT),
-        m_shell(m_link, m_feed, m_window->waker()),
+        m_shell(m_loop->router(), m_feed, m_window->waker()),
         m_terminalEffects(m_shell, *m_devices, m_feed, &m_store),
         m_terminalSource(m_shell, *m_devices, m_window->waker()),
         m_terminalRuntime(terminal::QuickSettings::read(&m_store),
@@ -404,8 +404,7 @@ class WebApp {
         m_pool(workerCount()),
         m_captures(CAPTURES_FOLDER, "logcat"),
         m_saves(SAVES_FOLDER, "save"),
-        m_streamer(m_loop->router(), *m_devices, m_captures,
-                   m_window->waker()),
+        m_streamer(m_loop->router(), *m_devices, m_captures, m_window->waker()),
         m_running(m_loop->start()),
         m_picker(m_picked),
         m_pickedFiles(m_picked),

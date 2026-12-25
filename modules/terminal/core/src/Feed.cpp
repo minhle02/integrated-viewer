@@ -1,19 +1,22 @@
 #include "iv/terminal/core/Feed.h"
 
+#include <functional>
 #include <utility>
 
 namespace iv::terminal {
 
 Feed::Feed(const size_t i_limit) : m_limit(i_limit) {}
 
+void Feed::onFill(std::function<void(bool)> i_fill) {
+  const std::lock_guard lock(m_mutex);
+  m_fill = std::move(i_fill);
+}
+
 PushResult Feed::push(const uint64_t i_ticket,
                       const std::span<const std::byte> i_bytes) {
-  std::unique_lock lock(m_mutex);
-  m_room.wait(lock, [&] {
-    return m_closed || i_ticket < m_floor || m_bytes < m_limit;
-  });
+  const std::lock_guard lock(m_mutex);
   if (m_closed || i_ticket < m_floor) {
-    return {false, false};
+    return {false, false, false};
   }
   const bool wasEmpty = m_pieces.empty();
   Piece piece;
@@ -21,7 +24,14 @@ PushResult Feed::push(const uint64_t i_ticket,
   piece.bytes.assign(i_bytes.begin(), i_bytes.end());
   m_bytes += piece.bytes.size();
   m_pieces.push_back(std::move(piece));
-  return {true, wasEmpty};
+  const bool full = m_bytes >= m_limit;
+  if (full && !m_full) {
+    m_full = true;
+    if (m_fill) {
+      m_fill(true);
+    }
+  }
+  return {true, wasEmpty, full};
 }
 
 void Feed::note(const uint64_t i_ticket, std::string i_text,
@@ -48,16 +58,23 @@ void Feed::reset(const uint64_t i_ticket) {
     piece.kind = PIECE_KIND_RESET;
     piece.ticket = i_ticket;
     m_pieces.push_back(std::move(piece));
+    tellRoom();
   }
-  m_room.notify_all();
 }
 
 void Feed::close() {
-  {
-    const std::lock_guard lock(m_mutex);
-    m_closed = true;
+  const std::lock_guard lock(m_mutex);
+  m_closed = true;
+}
+
+void Feed::tellRoom() {
+  if (!m_full || m_bytes >= m_limit) {
+    return;
   }
-  m_room.notify_all();
+  m_full = false;
+  if (m_fill) {
+    m_fill(false);
+  }
 }
 
 std::vector<Piece> Feed::take(const size_t i_maxBytes) {
@@ -75,9 +92,7 @@ std::vector<Piece> Feed::take(const size_t i_maxBytes) {
       out.push_back(std::move(m_pieces.front()));
       m_pieces.pop_front();
     }
-  }
-  if (taken > 0U) {
-    m_room.notify_all();
+    tellRoom();
   }
   return out;
 }

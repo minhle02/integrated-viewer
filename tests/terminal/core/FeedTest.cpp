@@ -1,9 +1,6 @@
-#include <atomic>
 #include <catch2/catch_test_macros.hpp>
-#include <chrono>
 #include <cstddef>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "iv/terminal/core/Feed.h"
@@ -69,48 +66,53 @@ TEST_CASE("Feed: take stops at its limit, and gives the first piece anyway") {
   CHECK_FALSE(feed.waiting());
 }
 
-TEST_CASE(
-    "Feed: a push waits while the feed is full, and goes on after a take") {
+TEST_CASE("Feed: a push beyond the limit is taken, and says the feed is full") {
   Feed feed(4U);
-  REQUIRE(feed.push(1U, bytes("abcd")).accepted);
-  std::atomic<bool> done = false;
-  std::atomic<bool> accepted = false;
-  std::thread pusher([&] {
-    accepted = feed.push(1U, bytes("efgh")).accepted;
-    done = true;
-  });
-  std::this_thread::sleep_for(std::chrono::milliseconds(30));
-  CHECK_FALSE(done.load());
-  CHECK(feed.take(100U).size() == 1U);
-  pusher.join();
-  CHECK(done.load());
-  CHECK(accepted.load());
-  const auto rest = feed.take(100U);
-  REQUIRE(rest.size() == 1U);
-  CHECK(rest[0].bytes == bytes("efgh"));
+  CHECK_FALSE(feed.push(1U, bytes("abc")).full);
+  const PushResult pushed = feed.push(1U, bytes("defgh"));
+  CHECK(pushed.accepted);
+  CHECK(pushed.full);
+  const auto pieces = feed.take(100U);
+  REQUIRE(pieces.size() == 2U);
+  CHECK(pieces[1].bytes == bytes("defgh"));
 }
 
-TEST_CASE("Feed: a reset ends the wait of a push that is stuck") {
+TEST_CASE("Feed: full and room are told once each, in turn") {
+  Feed feed(4U);
+  std::vector<bool> told;
+  feed.onFill([&told](const bool i_full) { told.push_back(i_full); });
+  feed.push(1U, bytes("ab"));
+  feed.take(100U);
+  CHECK(told.empty());  // it was never full
+
+  REQUIRE(feed.push(1U, bytes("abcd")).full);
+  REQUIRE(feed.push(1U, bytes("efgh")).full);
+  CHECK(told == std::vector<bool>{true});
+  feed.take(1U);  // still full
+  CHECK(told == std::vector<bool>{true});
+  feed.take(1U);
+  CHECK(told == std::vector<bool>{true, false});
+  feed.take(1U);
+  CHECK(told == std::vector<bool>{true, false});
+}
+
+TEST_CASE("Feed: a reset of a full feed tells of room") {
   Feed feed(2U);
-  REQUIRE(feed.push(1U, bytes("ab")).accepted);
-  std::atomic<bool> accepted = true;
-  std::thread pusher([&] { accepted = feed.push(1U, bytes("cd")).accepted; });
-  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  std::vector<bool> told;
+  feed.onFill([&told](const bool i_full) { told.push_back(i_full); });
+  REQUIRE(feed.push(1U, bytes("ab")).full);
   feed.reset(2U);
-  pusher.join();
-  CHECK_FALSE(accepted.load());
+  CHECK(told == std::vector<bool>{true, false});
+  CHECK_FALSE(feed.push(1U, bytes("cd")).accepted);
 }
 
-TEST_CASE("Feed: close ends the wait of a push, and later ones fail") {
+TEST_CASE("Feed: after close, pushes fail") {
   Feed feed(2U);
   REQUIRE(feed.push(1U, bytes("ab")).accepted);
-  std::atomic<bool> accepted = true;
-  std::thread pusher([&] { accepted = feed.push(1U, bytes("cd")).accepted; });
-  std::this_thread::sleep_for(std::chrono::milliseconds(20));
   feed.close();
-  pusher.join();
-  CHECK_FALSE(accepted.load());
-  CHECK_FALSE(feed.push(1U, bytes("e")).accepted);
+  const PushResult pushed = feed.push(1U, bytes("e"));
+  CHECK_FALSE(pushed.accepted);
+  CHECK_FALSE(pushed.full);
 }
 
 }  // namespace iv::terminal

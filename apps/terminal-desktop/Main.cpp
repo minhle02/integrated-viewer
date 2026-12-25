@@ -22,7 +22,6 @@
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
-#include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
@@ -217,11 +216,11 @@ int32_t run(const Options& i_options) {
   }
   device::AdbDeviceService devices((*loop)->router(), transport, launcher,
                                    device::AdbTimes{});
-  const platform::ProgramLoop::Running running = (*loop)->start();
-  device::AdbDeviceLink link(transport, launcher, device::AdbTimes{});
 
   Feed feed(FEED_LIMIT);
-  ShellService shell(link, feed, screen.waker());
+  ShellService shell((*loop)->router(), feed, screen.waker());
+  // After the last feature of the loop, so that the loop stops first.
+  const platform::ProgramLoop::Running running = (*loop)->start();
   TerminalEffects effects(shell, devices, feed, settingsStore);
   TerminalSource source(shell, devices, screen.waker());
   Runtime runtime(QuickSettings::read(settingsStore), effects, {source},

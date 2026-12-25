@@ -126,7 +126,7 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `adb::StreamUpdate` | `modules/adb` | A part of a feature's state, not a feature of its own: one stream to the adb server, from the handshake to its end. |
 | `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server on the file worker when it cannot reach it. `AdbDeviceService` adds it to the router, and tells its listeners of its news on the loop's thread. |
 | `scrcpy::MirrorHubUpdate` | `modules/scrcpy/mirror` | All mirrors of the process, their queue of server starts, and the streams and copies of plugins. |
-| `terminal::ShellUpdate` | `modules/terminal/session` | One shell, and the restarts of the adb daemon. |
+| `terminal::ShellUpdate` | `modules/terminal/session` | One shell, and the restarts of the adb daemon. `ShellService` adds it to the router. The output goes to the `Feed` on the loop's thread. The feed tells the shell when it is full and when it has room again, under the feed's lock, so the two come in order. |
 | `logcat::IngestUpdate` | `modules/logcat/capture` | The log streams of a program, each into its capture file. `CaptureService` adds it to the router, posts `StartIngest` and `CancelIngest`, and takes its news on the loop's thread. Its tasks are in `IngestTasks`. |
 | `platform::ThreadPool` | `modules/platform` | The CPU pool. It runs tasks by priority. |
 | `platform::FileWorker` | `modules/platform` | An `Executor` with one thread. On the web it is the thread that makes the OPFS calls. |

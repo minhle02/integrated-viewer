@@ -14,7 +14,6 @@
 
 #include "BundledFonts.h"
 #include "iv/base/Error.h"
-#include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
@@ -127,10 +126,9 @@ class WebApp {
         m_transport(platform::BrowserTimes{}),
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
-        m_running(m_loop->start()),
-        m_link(m_transport, device::AdbTimes{}),
         m_feed(FEED_LIMIT),
-        m_shell(m_link, m_feed, m_window->waker()),
+        m_shell(m_loop->router(), m_feed, m_window->waker()),
+        m_running(m_loop->start()),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
         m_effects(m_shell, *m_devices, m_feed, &m_store),
@@ -172,10 +170,10 @@ class WebApp {
   // made, and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
-  platform::ProgramLoop::Running m_running;
-  device::AdbDeviceLink m_link;
   Feed m_feed;
   ShellService m_shell;
+  // After the last feature of the loop, so that the loop stops first.
+  platform::ProgramLoop::Running m_running;
   platform::BrowserKvBackend m_backend;
   kvstorage::Store m_store;
   TerminalEffects m_effects;

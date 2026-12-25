@@ -241,7 +241,7 @@ int32_t run(const Options& i_options) {
 
   // The terminal, as apps/terminal-desktop has it.
   terminal::Feed feed(FEED_LIMIT);
-  terminal::ShellService shell(link, feed, screen.waker());
+  terminal::ShellService shell((*loop)->router(), feed, screen.waker());
   terminal::TerminalEffects terminalEffects(shell, devices, feed,
                                             settingsStore);
   terminal::TerminalSource terminalSource(shell, devices, screen.waker());

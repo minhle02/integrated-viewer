@@ -63,8 +63,8 @@ This subsection lists the main choices and the reason for each one.
 | How does the web paste? | Through the browser's paste event, as the text fields do. The right-click menu has no **Paste** on the web | A browser gives the clipboard only in a paste event. |
 | How are group colors kept? | As the name of a user color, such as `blue` or `blue-lighter` | The same 40 user colors as logcat filters, the same in every theme. See [user colors](../user-colors/INTENT.md). |
 | Which ANSI colors? | The 16 colors of the screen come from the Graphite tokens and the marks. The other 240 are xterm's | The terminal looks like the rest of the app, in both themes. |
-| Do the threads come from a pool? | No. `ShellService` has three threads: reader, writer and daemon | Each one waits for the device nearly all the time. The standalone app has no engine and no pool. |
-| How many threads does the web app need? | 3 for the shell, 1 to watch the devices. The page makes 6 at start (`PTHREAD_POOL_SIZE=6`) | As for scrcpy: a page that holds more than one app needs the sum. |
+| Does the shell have threads of its own? | No. `ShellUpdate` runs the shell and the restarts on the device loop. See [I/O loop](../io-loop/DESIGN.md) | A shell waits for the device nearly all the time. A thread that only waits is a waste. |
+| How many threads does the web app need for the shell? | None. On the web, the device loop is the main thread | The page holds more than one app. Their threads add up. |
 
 ## 2. High-level design
 
@@ -95,6 +95,7 @@ flowchart TB
 
     subgraph Svc["terminal/session"]
         Service["ShellService<br/>implements Shell"]
+        ShellUpdate["ShellUpdate<br/>on the device loop"]
     end
 
     subgraph Core["terminal/core"]
@@ -104,7 +105,7 @@ flowchart TB
     end
 
     subgraph Plat["Platform"]
-        Link["AdbDeviceLink<br/>implements ShellLink"]
+        Loop["device loop<br/>io::Router, ports::Reactor"]
         Devices["AdbDeviceService"]
         Adb["iv_adb<br/>ShellPacket"]
         Store["kvstorage::Store"]
@@ -121,8 +122,9 @@ flowchart TB
     Service -.->|output bytes| Feed
     Service -.->|events| Source
     Source -.-> Update
-    Service --> Link
-    Link & Devices --> Adb
+    Service -->|messages| ShellUpdate
+    ShellUpdate -->|channels to the adb server| Loop
+    ShellUpdate & Devices --> Adb
     Settings --> Store
 ```
 
@@ -131,22 +133,22 @@ flowchart TB
 | `TerminalView` | which pop-up is open, the fields of the dialog | drawing the toolbar, the quick bar and the status, turning input into messages | holds the phase apart from the state |
 | `ScreenView` | the selection while a drag runs, the blink | feeding the emulator, drawing its cells, turning keys into bytes through the emulator | sends bytes to the service itself |
 | `Emulator` | libvterm, the scrollback, the selection | the screen, the encoding of keys and paste | knows ADB or ImGui |
-| `Feed` | the bytes and notes that wait | handing them from the reader thread to the UI thread, in order | parses bytes |
+| `Feed` | the bytes and notes that wait | handing them from the device loop to the UI thread, in order. It says when it is full, and when it has room again | parses bytes |
 | `TerminalUpdate` | devices, phase, size, user, quick commands, open tabs | the state machine of a shell, quick command edits | waits, opens a connection |
-| `ShellService` | the connection and the threads of one shell | open, read, write, resize, stop, root, unroot | decides what the user sees |
-| `ShellLink` | nothing | the ADB services of a shell and of the daemon | knows the terminal |
+| `ShellService` | the `ShellUpdate` of the device loop | open, write, resize, stop, root, unroot, as messages to the loop; the news and the output, from the loop | waits; decides what the user sees |
+| `ShellUpdate` | the channels and timers of one shell, and of the restarts of the daemon | the steps of a shell and of a restart, from the events of the loop | does I/O itself; knows the app |
 
 ### 2.2 Start
 
-The user presses **Start**. The steps after `start` run on the reader thread.
+The user presses **Start**. The steps after `start` run on the device loop.
 
 ```mermaid
 sequenceDiagram
     actor U as User
     participant A as TerminalUpdate
     participant E as TerminalEffects
-    participant S as ShellService
-    participant L as ShellLink
+    participant S as ShellService<br/>+ ShellUpdate
+    participant L as adb server
     participant D as Device
     participant F as Feed
     participant V as ScreenView
@@ -155,13 +157,12 @@ sequenceDiagram
     A->>E: StartShell(serial, cols, rows, ticket)
     E->>F: reset(ticket)
     E->>S: start(request)
-    S->>L: features(serial)
+    S->>L: host-serial:<serial>:features
     L-->>S: shell_v2, …
-    S->>L: openShell(serial, xterm-256color, cols, rows)
-    L->>D: shell,v2,TERM=xterm-256color,pty:
-    L->>D: window size packet (rows x cols)
+    S->>L: host:transport:<serial>, then shell,v2,TERM=xterm-256color,pty:
+    S->>D: window size packet (rows x cols)
     S-->>A: Started(ticket)
-    S->>L: run(serial, "id -u")
+    S->>L: on a second channel: shell:id -u
     S-->>A: UserKnown(ticket, root or shell)
     loop each stdout packet
         D-->>S: bytes
@@ -177,6 +178,8 @@ sequenceDiagram
 - `reset(ticket)` clears the emulator at the next frame, and drops bytes of an older ticket that are still in the feed.
 - If the device has no `shell_v2`, the service sends `Ended` with the error "This device has no shell protocol 2 (Android 7 or later)", and opens nothing.
 - When the shell exits, the service reads the exit packet and sends `Ended(ticket, exit code)`. The app puts the note "The shell ended (exit code 0)" in the feed, after the last bytes.
+- When the feed is full, the loop stops reading the shell. When the UI takes from the feed and it has room again, the loop reads again. No output is lost.
+- If the adb server does not answer in 10 s, the start fails. The device watch starts the adb server, not the shell.
 
 ### 2.3 A key
 
@@ -196,7 +199,7 @@ sequenceDiagram
     M-->>V: ESC [ A, or ESC O A in application cursor mode
     V->>A: Typed(bytes)
     A->>S: write(bytes)
-    S->>D: stdin packet, on the writer thread
+    S->>D: stdin packet, from the device loop
     U->>V: types "ls"
     V->>M: text("ls")
     M-->>V: "ls"
@@ -230,7 +233,8 @@ sequenceDiagram
     D-->>S: the program draws again
 ```
 
-- A drag of the window edge sends many sizes. The service sends only the newest size, at most once each 50 ms.
+- A drag of the window edge sends many sizes. The service sends only the newest size, at most once each 50 ms. A timer of the loop keeps the gap.
+- Keys and sizes that come before the shell is open wait in the state of `ShellUpdate`. They go when it opens.
 - The emulator changes its size at once, so the next frame draws at the new size before the device answers.
 - A size that changes while the shell starts is kept in the state. When the shell has started, the app sends the size of now, because the shell was opened with the size of the request.
 
@@ -262,22 +266,22 @@ The user presses **Root** while a shell runs.
 sequenceDiagram
     actor U as User
     participant A as TerminalUpdate
-    participant S as ShellService
-    participant L as ShellLink
+    participant S as ShellService<br/>+ ShellUpdate
+    participant L as adb server
     participant D as Device
     participant F as Feed
 
     U->>A: RootPressed
     A->>S: restartAdbd(serial, ROOT, ticket)
     A->>F: note("Restarting adbd as root…")
-    S->>L: restartAdbd(serial, ROOT)
+    S->>L: host:transport:<serial>, then root:
     L->>D: root:
-    D-->>L: "restarting adbd as root"
+    D-->>S: "restarting adbd as root"
     S-->>A: AdbdAnswer(ticket, text, restarting)
     A->>F: note("restarting adbd as root"), note("Waiting for <serial>…")
-    S->>L: waitForDisconnect(serial, 5 s)
+    S->>L: host-serial:<serial>:wait-for-any-disconnect (5 s)
     D--xS: the shell connection ends
-    S->>L: waitForDevice(serial, 15 s)
+    S->>L: host-serial:<serial>:wait-for-any-device (15 s)
     S-->>A: AdbdBack(ticket)
     A->>A: a shell ran before: start again
     A->>F: note("The device is back. A new shell started.")
@@ -285,7 +289,7 @@ sequenceDiagram
     Note over F: The new prompt comes after the note. The old text stays.
 ```
 
-- The daemon thread runs it. While it runs, the end of the old shell is not an error: the app expects it, and shows no error.
+- The device loop runs it, beside the shell. Restarts run one at a time. While one runs, the end of the old shell is not an error: the app expects it, and shows no error.
 - An answer that does not start with `restarting` is shown as a note, and nothing else happens. Examples are "adbd is already running as root" and "adbd cannot run as root in production builds".
 - A new shell after Root does not reset the feed. The text of the old shell stays.
 - **Unroot** is the same with `unroot:` and the note "Restarting adbd as shell…".
@@ -294,7 +298,7 @@ sequenceDiagram
 
 The web app is the desktop app with other ports, as for scrcpy.
 
-- `BrowserTransport` takes the place of the socket. All the services of section 1.2 are services of the ADB server, so the host of the page needs no change.
+- `BrowserReactor` takes the place of the sockets of the device loop. All the services of section 1.2 are services of the ADB server, so the host of the page needs no change.
 - The screen is drawn by ImGui in the canvas. Nothing of the terminal is in HTML.
 - The browser keeps some keys and never gives them to the page, such as Ctrl+W, Ctrl+T and Ctrl+N. They do not reach the shell on the web.
 - Paste comes from the browser's paste event, as for text fields.
@@ -314,7 +318,7 @@ This section gives the modules, their interfaces and their rules.
 | `libvterm` | The C library, as a static library | none |
 | `iv_terminal_core` | `Emulator`, `Scrollback`, `Selection`, `Feed`, `Palette`, `QuickCommands` | `iv_base`, `libvterm`, `iv_table_model` (for the mark colors and the user colors) |
 | `iv_terminal_api` | `Shell`, `ShellRequest`, `ShellEvent`. Header only | `iv_terminal_core`, `iv_ports` |
-| `iv_terminal_session` | `ShellService` | `iv_terminal_api`, `iv_ports` |
+| `iv_terminal_session` | `ShellService`, `ShellUpdate` | `iv_adb`, `iv_io`, `iv_terminal_api`, `iv_terminal_core`, `iv_ports` |
 | `iv_terminal_app` | `TerminalUpdate`, `TerminalEffects`, `TerminalSource`, `QuickSettings` | `iv_terminal_api`, `iv_terminal_core`, `iv_mvu`, `iv_ports`, `iv_kvstorage` |
 | `iv_terminal_ui` | `TerminalView`, `ScreenView`, `QuickDialog`, `KeyMap` | `iv_terminal_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/terminal-desktop` | `Main` | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
@@ -563,25 +567,27 @@ classDiagram
         AdbdBack(ticket, error)
     }
     class ShellService {
-        -ShellLink& link
+        -Router& router
         -Feed& feed
         -function wake
-        -jthread reader
-        -jthread writer
-        -jthread daemon
+        -Outbox~ShellNews~ news
+    }
+    class ShellUpdate {
+        +apply(state, msg)$ Step
     }
     Shell <|.. ShellService
     Shell ..> ShellRequest
     Shell ..> ShellEvent
-    ShellService ..> ShellLink
+    ShellService ..> ShellUpdate : posts through the Router
     ShellService ..> Feed
 ```
 
-| Thread | Does |
+| Channel of `ShellUpdate` | Does |
 |---|---|
-| Reader | Asks for the features, opens the shell, runs `id -u`, then reads the channel and pushes into the feed until the channel ends. Then sends `Ended`. |
-| Writer | Takes the bytes and the newest size from its queue, and writes them to the channel. A size waits at least 50 ms after the size before it. |
-| Daemon | Runs `restartAdbd`, `waitForDisconnect` and `waitForDevice`. One at a time. |
+| Features | Asks the adb server for the features of the device. It closes when the list is whole. |
+| Shell | Opens the shell, then reads its packets, and writes the keys and the sizes. The output goes to the feed, through the service. Its end sends `Ended`. |
+| User | Runs `id -u` once the shell is open. Its answer sends `UserKnown`. After 3 s, it is dropped. |
+| Daemon and wait | Run `root:` or `unroot:`, then the waits for the device to go and come back. One restart at a time. |
 
 - `start`, `stop`, `write`, `resize` and `restartAdbd` return at once. `stop` cancels the channel; the threads end on their own, and the next `start` joins them first.
 - Each event goes in a queue, and `wake` is called. `TerminalSource::poll` takes the queue with `drain`.
@@ -803,11 +809,12 @@ int main() {
   auto window = ui::Window::create({"Terminal"});
   platform::SocketTransport transport{...};
   platform::ProcessServerLauncher launcher{...};
-  device::AdbDeviceService devices{transport, launcher, {}};
-  device::AdbDeviceLink link{transport, launcher, {}};
+  auto loop = platform::ProgramLoop::make().value();
+  device::AdbDeviceService devices{loop->router(), transport, launcher, {}};
 
   terminal::Feed feed{4 * 1024 * 1024};
-  terminal::ShellService shell{link, feed, window->waker()};
+  terminal::ShellService shell{loop->router(), feed, window->waker()};
+  const auto running = loop->start();  // after the features: it stops first
   auto store = kvstorage::Store::open(backend);
   terminal::TerminalEffects effects{shell, devices, feed, store};
   terminal::TerminalSource source{shell, devices, window->waker()};
@@ -877,8 +884,9 @@ This section lists how each part is tested.
 | `Emulator` | Unit tests with bytes, with no window: text and line wrap, colors and attributes of SGR (16, 256 and RGB), a wide character, the alternate screen and back, the scrollback after 10,050 lines, a resize taller and shorter, the keys in normal and application cursor mode, bracketed paste on and off, the answer to a cursor position question, a note between two pieces of output |
 | `Scrollback` | Unit tests: the ring at its limit, a line with runs and a wide character, memory of 10,000 lines of 120 columns under 10 MB |
 | `Selection` | Unit tests: a drag across rows, a word, a line, a selection into the scrollback, spaces at the end of a row |
-| `Feed` | Unit tests: the order of bytes and notes, a `reset` that drops older pieces, `take` at its limit, a `push` that waits while the feed is full and goes on after a `take` |
-| `ShellService` | Tests with a fake `ShellLink` that plays a recorded shell: start, a device with no `shell_v2`, an exit with a code, a device that goes away, a stop during a start, Root with each answer, a wait that times out, an old ticket |
+| `Feed` | Unit tests: the order of bytes and notes, a `reset` that drops older pieces, `take` at its limit, a `push` beyond the limit that says the feed is full, and the room that a `take` or a `reset` tells of |
+| `ShellUpdate` | Pure tests of the steps, with no loop: start, a device with no `shell_v2`, a refusal of the server, no answer, an exit with a code, a device that goes away, a stop, a new start, keys and sizes before the shell opens, the gap of the sizes, a full feed, Root with each answer, a wait that times out, two restarts |
+| `ShellService` | Tests on a router that the test runs, with a fake reactor: the news and the output reach the app, and a full feed holds the shell back until it is read |
 | `TerminalUpdate` | Tests of messages and commands, with no threads: Start with no device, a quick command while no shell runs, a multi-line quick command, each edit of the groups and its `SaveQuick`, Root while a shell runs and while none runs, the end of the shell during Root, an answer that does not restart |
 | `QuickSettings` | Unit tests: the TOML text above in and out, a command with no group, a bad color, an empty section |
 | `TerminalView` | Drawn in a hidden window for each phase and for the dialog, as for logcat |

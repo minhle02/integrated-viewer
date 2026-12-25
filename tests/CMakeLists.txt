@@ -421,7 +421,9 @@ if(IV_BUILD_UI)
     "${CMAKE_CURRENT_SOURCE_DIR}/terminal/core")
 
   iv_add_test(iv_terminal_session_tests
-    SOURCES terminal/session/ShellServiceTest.cpp
+    SOURCES
+      terminal/session/ShellServiceTest.cpp
+      terminal/session/ShellUpdateTest.cpp
     DEPS iv_terminal_session)
 
   iv_add_test(iv_terminal_app_tests
