@@ -60,6 +60,7 @@ This section lists the features and the pages that describe them. Each feature h
 | Feature | What it covers |
 |---|---|
 | [Architecture](features/architecture/INTENT.md) | The layers, the modules and their ports, the bridge between the app and the engine, volumes and `FileRef`, startup and shutdown, ownership and errors |
+| [I/O loop](features/io-loop/INTENT.md) | One loop that does the waits for devices, sockets, pipes and timers, with a state machine for each connection, in place of one thread for each wait. At most 4 threads outside logcat on the web |
 | [Engine](features/engine/INTENT.md) | How the engine works as a whole: its public API, requests and events, runs, threads and cancellation |
 | [Engine loading](features/engine-loading/INTENT.md) | Opening files, parsing, lines that do not parse, reading rows, loading speed |
 | [Engine cache](features/engine-cache/INTENT.md) | The compressed cache beside each log |

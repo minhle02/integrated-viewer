@@ -1,0 +1,645 @@
+# I/O loop: design
+
+This document describes how the design meets [INTENT.md](INTENT.md). The words loop, event, state machine, effect, task, lease, mailbox, CPU pool and file worker have the meanings that INTENT.md gives.
+
+## 1. Summary
+
+This section gives the main idea of the design.
+
+The protocol code of the apps does no I/O already. `adb::Handshake`, `adb::SyncPush`, `adb::ShellPacketReader`, `adb::DeviceListDecoder`, and the `PacketReader`, `StreamIntro` and `ControlCodec` of scrcpy take bytes and give results. Threads drive them with blocking reads. The design keeps the parsers and replaces the threads. A state machine for each feature drives the parsers from the events of one loop. In code, each state machine is an `mvu::Feature`, as the features of the app are: its step is `apply`. One handler, `io::Router`, gives each message to its feature and does the effects. One port, `ports::Reactor`, gives the loop its channels and its timers. The app does not change: `Mirror`, `Shell` and `DeviceService` keep their calls, and the app still drains their events.
+
+| As is | To be |
+|---|---|
+| The device ports block: `adb::Stream`, `LiveSource`, `DeviceChannel`, `ShellChannel`, `ProcessChannel`, `DeviceLink`, `ShellLink`. A read waits with a time limit, and another thread cancels it. | One port, `ports::Reactor`, opens channels and timers, and reports events. Nothing in it waits. |
+| Each connection has one or two threads. A mirror has 3. A shell has 2, and a restart of the adb daemon 1 more. A log stream has 1. The device watcher has 1. | One loop thread runs all state machines: `DeviceWatchUpdate`, `MirrorHubUpdate`, `ShellUpdate` and `IngestUpdate`. |
+| `MirrorRun` checks `m_cancelled` under a lock after each step. A global lock, `serverStarts()`, keeps two server starts apart. | A stop is an event. The starts wait in a queue in `MirrorHubState`. |
+| `OpenH264Sink` decodes on the video thread, and puts the picture in `PictureSlot`. | The mirror hub leases the decoder and a picture buffer to the CPU pool. The picture comes back as an event, and the loop puts it in the UI's picture mailbox. |
+| The engine's `Looper` is in `modules/logcat/engine/src` and has no timers. `JournalWatcher` has a thread of its own. | `base::Looper` has timers. The engine's session starts a timer, and leases the journals to a task of the CPU pool. |
+| On the web, two OPFS stores have a thread each. Each call proxies to that thread and sleeps. | One file worker serves both stores and the log stream. |
+| On the web, each adb call proxies from a worker to the main thread, and the worker sleeps. | The loop runs on the main thread. `BrowserAdb.js` calls the loop back. |
+
+### 1.1 Philosophy
+
+This subsection lists the principles that the design follows.
+
+- One loop does the device I/O of a process. The engine has its own looper of the same type.
+- A looper calls one handler. The engine's handler is its `Session`. The device loop's handler is `io::Router`.
+- A state machine is an `mvu::Feature`. Its step, `apply`, is pure: a state and a message in, a state and outputs out.
+- Effects do the I/O. A step never reads, writes, sleeps or waits.
+- The parsers that do no I/O stay as they are. Only their drivers change.
+- A feature lives in its own module. The router knows no feature.
+- A feature names its channels and timers with its own small numbers.
+- A time limit is a timer. A stop is a message.
+- A task is stateless. It carries leases and gives them back in its one result.
+- Data crosses threads only through mailboxes.
+- The platform owns the reactor and the executors. The modules see ports only.
+- The app's calls and messages stay as they are.
+- No library comes in for the reactor.
+
+### 1.2 Decisions
+
+This subsection lists the main choices and the reason for each one.
+
+| Question | Choice | Reason |
+|---|---|---|
+| Coroutines or state machines? | State machines, as `mvu::Feature`s with `apply` | The app and the engine use this model. `apply` is a pure function, so a test needs no thread. |
+| How does a lease come back through `apply`? | `mvu::Feature` calls `apply` with the message as an rvalue, not as `const Msg&`. | A result such as `Decoded` holds a `unique_ptr`, which cannot move out of a `const` reference. A feature of the app with `const Msg&` still fits, because a `const` reference binds to an rvalue. |
+| Who gets the messages of the device loop? | `io::Router`, the `base::Handler` of the loop's `base::Looper` | The engine's looper calls its `Session` the same way. The router knows features only through their types. |
+| Which reactor? | `poll` on POSIX and `WSAPoll` on Windows, with a wake pipe | `SocketTransport` uses them already. A process has tens of sockets, not thousands. |
+| How many loops? | One for the device features of a process | A count of threads that does not grow with the devices. |
+| How does `apply` name a channel or a timer, and stay pure? | The feature picks a small number. The router adds the feature's id. | The router does not hand out ids, so `apply` needs nothing from it. |
+| What does a feature give out? | `Out = std::variant<io::Effect, Event>`. `io::Effect` is the I/O. `Event` is the feature's news for the app. | The router does the effects of every feature the same way. It gives the news to the feature's outbox and does not know its type. |
+| How does a message reach a feature? | `io::Router::post(handle, msg)`. The handle has the feature's type. The looper's queue holds an `io::Envelope`: the feature's id and the message as a closure. | The type is checked where the message is made. The queue needs one type only. |
+| Which priority does a decode have? | A new level, `TASK_PRIORITY_VIDEO`, above `TASK_PRIORITY_HIGH` | A picture has a time limit of about 16 ms. Rows that the user waits for can take longer. |
+| Can one busy channel hold the others back? | No. A turn reads at most 64 KB from each channel that has bytes. | A video channel must not hold back the keys or the shell. |
+| How does the web wake the loop? | `emscripten_proxy_async` to the main thread, and `emscripten_set_timeout` for timers | The main thread must not wait. The browser runs it when an event comes. |
+| What waits on the system and is not an event? | The start of the adb server, disk writes, large copies, and OPFS. They are tasks of the file worker. | No port of the system reports them as events. |
+| Which step is too long? | Longer than 4 ms, in a debug build. This answers open question 2 of the intent. | A frame at 60 Hz is 16 ms. Four steps of that length still leave time for a frame. |
+
+## 2. High-level design
+
+This section shows the parts and the data between them.
+
+### 2.1 Blocks
+
+This diagram shows the threads, and the mailboxes between them.
+
+```mermaid
+flowchart LR
+    subgraph UI["UI thread"]
+        Runtime["MVU runtime and views"]
+        Outboxes["outboxes of the services<br/>(drain)"]
+        Pictures["PictureMailbox<br/>(newest wins)"]
+    end
+    subgraph Loop["Loop thread (main thread on the web)"]
+        Looper["base::Looper"]
+        Router["io::Router"]
+        Reactor["ports::Reactor"]
+        Features["DeviceWatchUpdate, MirrorHubUpdate,<br/>ShellUpdate, IngestUpdate"]
+    end
+    subgraph Cpu["CPU pool"]
+        Decode["DecodeTask"]
+        EngineTasks["engine tasks"]
+    end
+    subgraph Files["File worker"]
+        FileTasks["WriteTask, CopyTask,<br/>StartServerTask, OPFS calls"]
+    end
+    subgraph Engine["Engine looper"]
+        Session["Session"]
+    end
+
+    Runtime -- "start, stop, send (post)" --> Looper
+    Looper -- "handle(envelope)" --> Router
+    Router -- "apply" --> Features
+    Reactor -- "channel events" --> Looper
+    Router -- "effects" --> Reactor
+    Router -- "Submit" --> Decode
+    Router -- "Submit" --> FileTasks
+    Decode -- "one result (post)" --> Looper
+    FileTasks -- "one result (post)" --> Looper
+    Router -- "news" --> Outboxes
+    Router -- "Show" --> Pictures
+    Outboxes -- "waker" --> Runtime
+    Pictures -- "buffer back (post)" --> Looper
+    Runtime -- "requests" --> Session
+    Session -- "Submit" --> EngineTasks
+    EngineTasks -- "one result (post)" --> Session
+    Session -- "EventOutbox" --> Runtime
+```
+
+This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, as the features of the app have.
+
+| Part | Module | Does |
+|---|---|---|
+| `base::Looper<Message>` | `modules/base` | A queue of messages and a heap of timers, on one thread. It sleeps through a `base::Waiter`, and gives each message to one `base::Handler`. It moves here from the engine. |
+| `base::CondVarWaiter` | `modules/base` | Sleeps on a condition variable. The engine's looper uses it. |
+| `ports::Reactor` | `modules/ports` | A `base::Waiter` that also opens channels, sends bytes, and reports the events of channels. |
+| `platform::PollReactor` | `modules/platform` | The reactor of desktop: `poll` or `WSAPoll` on the sockets and on a wake pipe. |
+| `platform::BrowserReactor` | `modules/platform`, `src/web/` | The reactor of the web: channels through `window.ivAdbHost`, callbacks on the main thread. |
+| `io::Router` | `modules/io` | The `base::Handler` of the device loop's looper. It gives each envelope to its feature's host, which calls `apply` and does the effects. |
+| `io::FeatureHost<F>` | `modules/io` | Holds the state of one feature `F`, as `mvu::Runtime` holds the state of the app. It turns the feature's outputs into effects and news. |
+| `adb::StreamUpdate` | `modules/adb` | A part of a feature's state, not a feature of its own: one stream to the adb server, from the handshake to its end. |
+| `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server when it cannot reach it. |
+| `scrcpy::MirrorHubUpdate` | `modules/scrcpy/mirror` | All mirrors of the process, their queue of server starts, and the streams and copies of plugins. |
+| `terminal::ShellUpdate` | `modules/terminal/session` | One shell, and the restarts of the adb daemon. |
+| `logcat::IngestUpdate` | `modules/logcat/capture` | One log stream into its capture file. |
+| `platform::ThreadPool` | `modules/platform` | The CPU pool. It runs tasks by priority. |
+| `platform::FileWorker` | `modules/platform` | An `Executor` with one thread. On the web it is the thread that makes the OPFS calls. |
+| `ports::VideoDecoder` | `modules/ports` | Decodes packets into a picture buffer. `OpenH264Decoder` on desktop, `BrowserDecoder` (WebCodecs) on the web. |
+| `ui::PictureMailbox` | `modules/ui-window` | The newest picture of each mirror. It takes the place of `PictureSlot`. |
+
+### 2.2 Threads on each target
+
+This subsection lists the threads that stay.
+
+| Target | Threads |
+|---|---|
+| Desktop | The UI thread, the loop, the file worker, the engine's looper, the CPU pool (2 to 6), and the system's own threads. |
+| Web, integrated page | The main thread (UI and loop), the file worker, the engine's looper, the CPU pool (6), and spare Workers for plugin helpers. `PTHREAD_POOL_SIZE` is 10: the 8 logcat threads and 2 spare. |
+| Web, with WebCodecs | No thread decodes. `BrowserDecoder` runs as an inline task on the main thread, and gives the packets to the browser. |
+
+### 2.3 A mirror starts
+
+This diagram shows the start of a mirror. Each arrow into `MirrorHubUpdate` is one call of `apply`.
+
+```mermaid
+sequenceDiagram
+    participant A as App (UI thread)
+    participant S as MirrorService
+    participant L as Looper and io::Router
+    participant H as MirrorHubUpdate
+    participant R as Reactor
+
+    A->>S: start(request)
+    S->>L: post(hub, Start)
+    L->>H: apply(Start)
+    H-->>L: Open(push), news PhaseChanged(PUSHING)
+    R-->>L: Opened(push)
+    L->>H: apply(Opened)
+    H-->>L: Send(handshake: host:transport, sync:)
+    Note over H,R: Handshake and SyncPush parse the replies.<br/>The server file goes in pieces of 64 KB.
+    R-->>L: Received(push, OKAY)
+    L->>H: apply(Received)
+    H-->>L: Close(push), Open(server), news PhaseChanged(STARTING)
+    Note over H: The server's log stays open on its channel.
+    H-->>L: Open(video)
+    R-->>L: Closed(video, nothing listens)
+    L->>H: apply(Closed)
+    H-->>L: StartTimer(retry, 100 ms)
+    R-->>L: TimerFired(retry)
+    L->>H: apply(TimerFired)
+    H-->>L: Open(video)
+    R-->>L: Opened(video)
+    L->>H: apply(Opened)
+    H-->>L: Open(control)
+    R-->>L: Received(video, intro and size)
+    L->>H: apply(Received)
+    H-->>L: news Started(device name, size)
+    L-->>A: outbox, then the waker
+```
+
+- The mirror hub starts one server at a time. A second start waits in `starts`, a queue in `MirrorHubState`. It leaves the queue when the first one has its video channel. This takes the place of the global lock `serverStarts()`.
+- The time limit to connect, `MirrorTimes::connectLimit`, is a timer. When it fires first, the start ends with the error of the last try.
+
+### 2.4 A video packet
+
+This diagram shows one packet, from the socket to the screen.
+
+```mermaid
+sequenceDiagram
+    participant R as Reactor
+    participant L as Looper and io::Router
+    participant H as MirrorHubUpdate
+    participant P as CPU pool
+    participant U as UI thread
+
+    R-->>L: Received(video, bytes)
+    L->>H: apply(Received)
+    Note over H: PacketReader and ConfigJoiner make packets.<br/>The packets go in the queue of the mirror.
+    H-->>L: Submit(CPU, DecodeTask{decoder, packets, buffer})
+    Note over H: The decoder and the buffer are on lease.<br/>New packets wait in the queue.
+    L->>P: post(task), TASK_PRIORITY_VIDEO
+    P->>P: decoder.decode(packets, buffer)
+    P-->>L: post(hub, Decoded{decoder, buffer, picture})
+    L->>H: apply(Decoded)
+    H-->>L: Show(mirror, buffer)
+    Note over H: Packets waited, so the next lease goes at once.
+    L->>U: PictureMailbox.put(buffer), then the waker
+    U->>U: upload to a texture
+    U-->>L: post(hub, BufferBack{buffer})
+```
+
+- A picture that the UI did not take goes back to the hub when a newer one comes. The hub owns 3 buffers for each mirror.
+- When more than 30 packets wait, the hub drops the packets up to the next key frame, and asks the device for a new one with the reset-video message of scrcpy. `ControlCodec` does not encode this message yet. Its number must be checked against the server, version 4.1.
+
+### 2.5 A key press
+
+This diagram shows a key, from the UI to the device.
+
+```mermaid
+sequenceDiagram
+    participant A as App (UI thread)
+    participant L as Looper and io::Router
+    participant H as MirrorHubUpdate
+    participant R as Reactor
+
+    A->>L: post(hub, Control{key})
+    L->>H: apply(Control)
+    H-->>L: Send(control, ControlCodec::encode(key))
+    L->>R: send
+    R-->>L: Sent(control)
+```
+
+The reactor keeps the bytes that the socket did not take, and writes them when the socket can take more. A feature never waits for a write.
+
+### 2.6 A log stream
+
+This diagram shows the log of a device, into its capture file.
+
+```mermaid
+sequenceDiagram
+    participant L as Looper and io::Router
+    participant I as IngestUpdate
+    participant F as File worker
+    participant A as App (UI thread)
+
+    L->>I: apply(Start)
+    I-->>L: Submit(FILE, CreateTask), Open(exec:logcat -v threadtime -T 1)
+    F-->>L: post(ingest, Created{file})
+    L->>I: apply(Received(bytes))
+    Note over I: LineAssembler keeps whole lines.<br/>The first bytes start a timer of 100 ms.
+    L->>I: apply(TimerFired(flush))
+    I-->>L: Submit(FILE, WriteTask{file, bytes})
+    F-->>L: post(ingest, Written{file, size})
+    L->>I: apply(Written)
+    I-->>L: news Grew(size)
+    L-->>A: outbox, then the waker
+```
+
+- The feature writes at once when 1 MB waits, and also on each flush timer. While the file is on lease, new lines wait in the state.
+- A stream that joins another capture starts a timer of 2 s. A `CopyTask` on the file worker copies the other capture up to the first line of the stream.
+
+### 2.7 A stop
+
+- `Stop` is a message. The feature goes to `Stopping`, and gives `Close` for each of its channels and `CancelTimer` for each of its timers.
+- A lease that is out comes back later as a result. In `Stopping`, the feature destroys what comes back.
+- When no channel is open and no lease is out, the feature gives its last news, such as `Stopped` or `Ended`.
+- If the loop ends first, a task that cannot post its result destroys its leases on its own thread. Each resource has one owner, so it is freed once.
+
+### 2.8 The engine follows the caches of another tab
+
+- `Session` starts a timer of its looper, with the period that `JournalWatcher` has now.
+- When the timer fires, the session posts a `JournalTask` to the CPU pool, at `TASK_PRIORITY_LOW`. The task takes the watched cache folders and their `JournalRead` on lease.
+- The task reads the journals, tries the writers' locks, and posts one result: the folders, and for each one `JournalGrew`, `WriterGone`, or nothing.
+- The session handles the result as it handles the messages of `JournalWatcher` now, and starts the timer again.
+
+### 2.9 The web
+
+- The loop has no thread of its own. The main thread calls `looper.loopOnce(router)` until no message waits, after each callback and each post. `loopOnce` never sleeps.
+- A post from another thread, such as the result of a task, goes to the main thread with `emscripten_proxy_async`, which then runs the looper in the same way.
+- `BrowserAdb.js` gets calls that do not wait: `open`, `send` and `close`. It calls the reactor back with `opened`, `received`, `sent` and `closed`. The calls that proxy and sleep go away.
+- `OpfsCacheStore` and `OpfsTempFileStore` share the thread of the file worker. The engine's tasks still call them and sleep, as now, because they run on the CPU pool, not on the main thread.
+
+## 3. Low-level design
+
+This section shows the classes.
+
+```mermaid
+classDiagram
+    class Waiter {
+        <<interface>>
+        +wait(deadline)
+        +wake()
+    }
+    class CondVarWaiter
+    class Looper~Message~ {
+        +post(Message)
+        +startTimer(TimerKey, duration)
+        +cancelTimer(TimerKey)
+        +loop(Handler)
+        +loopOnce(Handler) bool
+        +quit()
+    }
+    class Reactor {
+        <<interface>>
+        +setSink(IoSink)
+        +open(ChannelKey, Endpoint)
+        +send(ChannelKey, bytes)
+        +pauseRead(ChannelKey)
+        +resumeRead(ChannelKey)
+        +close(ChannelKey)
+    }
+    class PollReactor
+    class BrowserReactor
+    class Handler~Message~ {
+        <<interface>>
+        +handle(Message)
+    }
+    class Router {
+        +add~F~(State, Outbox) FeatureHandle~F~
+        +post~F~(FeatureHandle~F~, Msg)
+        +handle(Envelope)
+    }
+    class FeatureHost~F~ {
+        -State state
+        -Outbox outbox
+        +deliver(Msg)
+    }
+    class Session
+    class Reply {
+        +post(Msg)
+    }
+    class Executor {
+        <<interface>>
+        +post(Task)
+    }
+    class Task {
+        <<interface>>
+        +priority()
+        +run()
+    }
+    class ThreadPool
+    class FileWorker
+    class VideoDecoder {
+        <<interface>>
+        +decode(packets, PictureBuffer) Picture
+    }
+    class OpenH264Decoder
+    class BrowserDecoder
+    class MirrorHubUpdate
+    class ShellUpdate
+    class DeviceWatchUpdate
+    class IngestUpdate
+    class DecodeTask
+    class PictureMailbox {
+        +put(mirror, PictureBuffer) PictureBuffer
+        +take(mirror) PictureBuffer
+    }
+
+    Waiter <|.. CondVarWaiter
+    Waiter <|-- Reactor
+    Reactor <|.. PollReactor
+    Reactor <|.. BrowserReactor
+    Looper~Message~ --> Waiter
+    Looper~Message~ --> Handler~Message~ : calls
+    Handler~Message~ <|.. Router
+    Handler~Message~ <|.. Session
+    Router --> Looper~Message~ : post
+    Router --> Reactor
+    Router *-- FeatureHost~F~
+    FeatureHost~F~ ..> MirrorHubUpdate : F
+    FeatureHost~F~ ..> ShellUpdate : F
+    FeatureHost~F~ ..> DeviceWatchUpdate : F
+    FeatureHost~F~ ..> IngestUpdate : F
+    Executor <|.. ThreadPool
+    Executor <|.. FileWorker
+    Task <|.. DecodeTask
+    DecodeTask --> VideoDecoder : lease
+    DecodeTask --> Reply
+    VideoDecoder <|.. OpenH264Decoder
+    VideoDecoder <|.. BrowserDecoder
+    Router --> Executor : Submit
+    Router --> PictureMailbox : Show
+```
+
+- A feature `F` is an `mvu::Feature`: the types `State`, `Msg` and `Out`, and the function `apply`. A feature of the device loop also has `Event`, and its `Out` is `std::variant<io::Effect, Event>`. The concept `io::DeviceFeature` checks this.
+- `F::Msg` is a `std::variant`. It holds `io::IoEvent`, the requests of the app, and the results of the feature's tasks.
+- `apply` gives `mvu::Step<State, Out>`. `FeatureHost<F>` does each `io::Effect`, and puts each `Event` in the feature's `io::Outbox`, which the service's `drain()` empties.
+- The state holds `self`, an `io::Reply` that the router gives when it adds the feature. `apply` copies it into the tasks that it makes. In a test, a fake `Reply` keeps what tasks post.
+- `adb::StreamState` is a value in the state of a feature, and `adb::StreamUpdate::apply` changes it, as a child feature of the app does. It holds a `Handshake`, and says when the stream is open. `MirrorHubState`, `ShellState`, `DeviceWatchState` and `IngestState` each hold some.
+- These ports go away: `adb::Stream`, `adb::Transport`, `LiveSource`, `DeviceChannel`, `ShellChannel`, `ProcessChannel`, `DeviceLink`, `ShellLink` and `VideoSink`. `DeviceService::openLogcat` goes away. The app's ports `Mirror`, `Shell` and `DeviceService::watch` stay.
+- `MirrorStream` and `MirrorPush` stay. They are mailboxes between the loop and the UI.
+- The engine's `Session` stays a `base::Handler` that does its own work, not an `mvu::Feature`. A `Handler` is the name for code that acts. An `mvu::Feature` is the name for code that only gives outputs.
+
+## 4. Pseudocode
+
+This section sketches the main interfaces.
+
+### 4.1 The reactor
+
+```cpp
+namespace iv::ports {
+
+// A channel or a timer of one feature: the feature's id and its own number.
+struct ChannelKey { uint32_t feature; uint32_t local; };
+struct TimerKey { uint32_t feature; uint32_t local; };
+
+// Where a channel goes. Now only the adb server. Plugin helpers come later.
+struct AdbServer {};
+using Endpoint = std::variant<AdbServer>;
+
+struct Opened { ChannelKey channel; };
+struct Received { ChannelKey channel; std::vector<std::byte> bytes; };
+struct Sent { ChannelKey channel; };
+struct Closed { ChannelKey channel; std::optional<base::Error> error; };
+using IoEvent = std::variant<Opened, Received, Sent, Closed>;
+
+class IoSink {
+ public:
+  virtual void deliver(IoEvent i_event) = 0;  // on the loop's thread
+};
+
+// Channels that do not block. All calls are made on the loop's thread.
+class Reactor : public base::Waiter {
+ public:
+  virtual void setSink(IoSink& i_sink) = 0;
+  virtual void open(ChannelKey i_channel, const Endpoint& i_to) = 0;
+  // Keeps what the socket does not take yet. Sent comes when all is written.
+  virtual void send(ChannelKey i_channel, std::vector<std::byte> i_bytes) = 0;
+  virtual void pauseRead(ChannelKey i_channel) = 0;
+  virtual void resumeRead(ChannelKey i_channel) = 0;
+  // Closed does not come after close.
+  virtual void close(ChannelKey i_channel) = 0;
+};
+
+}  // namespace iv::ports
+```
+
+### 4.2 The looper
+
+```cpp
+namespace iv::base {
+
+class Waiter {
+ public:
+  // Returns at the deadline, on wake(), or when the waiter has events. A
+  // reactor delivers its events before it returns.
+  virtual void wait(std::optional<Clock::time_point> i_deadline) = 0;
+  virtual void wake() = 0;  // any thread
+};
+
+template <class Message>
+class Looper {
+ public:
+  explicit Looper(Waiter& i_waiter);
+  void post(Message i_message);  // any thread; wakes the waiter
+  // On the looper's thread. A timer with the same key takes the place of the
+  // one there was. A timer fires as the message that it was started with.
+  void startTimer(TimerKey i_key, Clock::duration i_after, Message i_message);
+  void cancelTimer(TimerKey i_key);
+  void loop(Handler<Message>& i_handler);      // until quit
+  bool loopOnce(Handler<Message>& i_handler);  // never sleeps; for the web
+  void quit();
+};
+
+}  // namespace iv::base
+```
+
+### 4.3 The router and its features
+
+```cpp
+namespace iv::io {
+
+struct Open { ports::ChannelKey channel; ports::Endpoint to; };
+struct Send { ports::ChannelKey channel; std::vector<std::byte> bytes; };
+struct Close { ports::ChannelKey channel; };
+struct PauseRead { ports::ChannelKey channel; };
+struct ResumeRead { ports::ChannelKey channel; };
+struct StartTimer { uint32_t local; Clock::duration after; };
+struct CancelTimer { uint32_t local; };
+enum ExecutorRole : uint8_t { EXECUTOR_ROLE_CPU = 0, EXECUTOR_ROLE_FILE };
+struct Submit { ExecutorRole on; std::unique_ptr<ports::Task> task; };
+struct Show { uint32_t mirror; PictureBuffer buffer; };
+using Effect = std::variant<Open, Send, Close, PauseRead, ResumeRead,
+                            StartTimer, CancelTimer, Submit, Show>;
+
+struct TimerFired { uint32_t local; };
+
+// Where a feature's news waits for the app: the drain() of its service. A put
+// wakes the UI.
+template <class Event>
+class Outbox {
+ public:
+  void put(Event i_event);           // on the loop's thread
+  std::vector<Event> drain();        // on the UI thread
+};
+
+// What a feature's state keeps to get results back. Tasks copy it.
+template <class Msg>
+class Reply {
+ public:
+  void post(Msg i_msg) const;  // any thread
+};
+
+// An mvu::Feature of the device loop: its Out is an effect or news, and it
+// takes the events of channels and timers.
+template <class F>
+concept DeviceFeature =
+    mvu::Feature<F> &&
+    std::same_as<typename F::Out, std::variant<Effect, typename F::Event>> &&
+    std::constructible_from<typename F::Msg, ports::IoEvent> &&
+    std::constructible_from<typename F::Msg, TimerFired>;
+
+// What the looper's queue holds: which feature, and the message for it.
+struct Envelope {
+  uint32_t feature;
+  std::move_only_function<void(FeatureHostBase&)> deliver;
+};
+
+// The handler of the device loop. Desktop: looper.loop(router) on the loop
+// thread. Web: looper.loopOnce(router) on the main thread, until it is false.
+class Router final : public base::Handler<Envelope> {
+ public:
+  Router(base::Looper<Envelope>& i_looper, ports::Reactor& i_reactor,
+         Executors i_executors, PictureMailbox* i_pictures);
+  template <DeviceFeature F>
+  FeatureHandle<F> add(typename F::State i_state,
+                       Outbox<typename F::Event>& i_outbox);
+  template <DeviceFeature F>
+  void post(FeatureHandle<F> i_to, typename F::Msg i_msg);  // any thread
+  // Gives the envelope to its feature's host: apply, then the effects.
+  void handle(Envelope i_envelope) noexcept override;
+};
+
+}  // namespace iv::io
+```
+
+### 4.4 A part of the mirror hub's apply
+
+```cpp
+// While a mirror runs: bytes of its video channel.
+MirrorHubUpdate::Out MirrorHubUpdate::onVideo(MirrorHubState& io_state,
+                                              Mirror& io_mirror,
+                                              const ports::Received& i_received) {
+  Out out;
+  io_mirror.reader.feed(i_received.bytes);
+  while (auto unit = io_mirror.reader.next()) {
+    io_mirror.waiting.push_back(io_mirror.joiner.join(std::move(*unit)));
+  }
+  if (io_mirror.waiting.size() > MOST_WAITING_PACKETS) {
+    dropToKeyFrame(io_mirror.waiting);
+    out.push_back(io::Send{io_mirror.control, ControlCodec::encode(ResetVideo{})});
+  }
+  leaseDecoder(io_state, io_mirror, out);
+  return out;
+}
+
+// Gives the decoder, the waiting packets and a free buffer to one task, if
+// the decoder is home and a buffer is free.
+void MirrorHubUpdate::leaseDecoder(MirrorHubState& io_state, Mirror& io_mirror,
+                                   Out& o_out) {
+  if (!io_mirror.decoder || io_mirror.waiting.empty() ||
+      io_mirror.freeBuffers.empty()) {
+    return;
+  }
+  o_out.push_back(io::Submit{
+      io::EXECUTOR_ROLE_CPU,
+      std::make_unique<DecodeTask>(io_state.self, io_mirror.id,
+                                   std::move(io_mirror.decoder),
+                                   std::exchange(io_mirror.waiting, {}),
+                                   takeOne(io_mirror.freeBuffers))});
+}
+```
+
+### 4.5 A decode task
+
+```cpp
+class DecodeTask final : public ports::Task {
+ public:
+  ports::TaskPriority priority() const override {
+    return ports::TASK_PRIORITY_VIDEO;
+  }
+  void run() noexcept override {
+    auto picture = m_decoder->decode(m_packets, m_buffer);
+    // The one result. It gives back the decoder and the buffer.
+    m_reply.post(Decoded{m_mirror, std::move(m_decoder), std::move(m_buffer),
+                         std::move(picture)});
+  }
+
+ private:
+  io::Reply<MirrorHubMsg> m_reply;  // carried back, never called otherwise
+  uint32_t m_mirror;
+  std::unique_ptr<ports::VideoDecoder> m_decoder;  // on lease
+  std::vector<ports::VideoPacket> m_packets;
+  PictureBuffer m_buffer;                          // on lease
+};
+```
+
+### 4.6 The engine's timer
+
+```cpp
+void Session::handle(Message i_message) noexcept {
+  std::visit(Overloaded{
+      [this](const JournalPeriod&) {
+        m_pool.post(std::make_unique<JournalTask>(
+            m_looper, m_run, std::exchange(m_watched, {})));  // on lease
+      },
+      [this](JournalLooked i_looked) {
+        m_watched = std::move(i_looked.watched);  // back from lease
+        applyJournals(i_looked.found);            // as JournalWatcher's posts
+        m_looper->startTimer(JOURNAL_TIMER, m_period, JournalPeriod{});
+      },
+      // ... the other messages, as now
+  }, std::move(i_message));
+}
+```
+
+## 5. Tests
+
+This section lists how the design is tested.
+
+- **Features.** A test makes a state, gives a list of messages, and checks the state and the outputs. It needs no thread, no socket and no device. Examples:
+  - a mirror start where the video socket refuses twice, then connects;
+  - a stop while the decoder is on lease, then the `Decoded` result;
+  - more than 30 waiting packets, which drop to a key frame and send the reset-video message;
+  - a log stream that flushes by time, and one that flushes at 1 MB;
+  - a shell whose daemon restarts as root, and whose device comes back.
+- **Tasks.** A test runs a task on its own thread and checks the one result that its fake `Reply` keeps.
+- **The router.** `FakeReactor` gives channel events. A test checks that each envelope reaches its feature, that timers fire in order, that a turn reads at most 64 KB from a channel, and that a debug build reports a step longer than 4 ms.
+- **The reactors.** `PollReactor` connects to a local socket server in the test. `BrowserReactor` runs in the web tests with a fake `ivAdbHost`.
+- **Threads.** Only `Looper`, `PollReactor`, `ThreadPool`, `FileWorker` and `PictureMailbox` hold locks. TSan runs on their tests and on the apps.
+- **The web page.** The project owner checks it in a browser.
+
+## 6. Risks
+
+This section lists what can go wrong, and the answer of the design.
+
+| Risk | Effect | Answer |
+|---|---|---|
+| A step takes long. | Every device waits. On the web, the UI stutters. | A debug build reports a step longer than 4 ms. Heavy work goes to tasks. The parsers are linear in their bytes. |
+| A video channel sends much. | The keys and the shell wait behind it. | A turn reads at most 64 KB from each channel. |
+| A log stream sends 100,000 lines each second. | The loop has much to do. | `LineAssembler` only cuts lines. The file worker writes. The rate is to be measured against the target in the engine-loading intent. |
+| OpenH264 runs on a different thread for each lease. | A decoder that keeps state in a thread fails. | OpenH264 runs in single-thread mode, and keeps its state in the decoder. The pool's lock orders one lease before the next. |
+| The features replace much working code. | Old bugs come back, or new ones come in. | The tests of each feature repeat the cases of the code that it replaces. The parsers do not change. |
+| On Windows, a pipe does not work with `WSAPoll`. | Plugin helpers cannot use the loop on Windows. | Not in this design. See open question 1 of the intent. |
+| The engine's tasks read files and wait. | A CPU thread waits for the disk. | As now. The engine's reading is not in this feature. |
