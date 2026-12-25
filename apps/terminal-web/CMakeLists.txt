@@ -12,9 +12,11 @@ target_link_libraries(iv_terminal_web PRIVATE
   iv_ui_window
   iv_warnings)
 target_link_options(iv_terminal_web PRIVATE
-  # Started before main(): the shell has 2 threads, the daemon 1, the devices 1,
-  # and room to spare. A thread that is not in the pool waits for the loop.
-  -sPTHREAD_POOL_SIZE=6
+  # Started before main(). This page starts no thread of its own: the loop
+  # runs on the main thread. Each web page has 12, so a thread that a later
+  # change adds has a Worker. A thread that is not in the pool waits for the
+  # loop.
+  -sPTHREAD_POOL_SIZE=12
   -sENVIRONMENT=web,worker
   # The fonts, where BundledFonts looks for them.
   "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/fonts@/assets/fonts\"")

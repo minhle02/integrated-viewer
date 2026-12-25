@@ -17,11 +17,11 @@ set(IV_SCRCPY_WEB_SERVER_PATH "/assets/${IV_SCRCPY_SERVER_NAME}")
 target_compile_definitions(iv_scrcpy_web PRIVATE
   IV_SCRCPY_SERVER_PATH="${IV_SCRCPY_WEB_SERVER_PATH}")
 target_link_options(iv_scrcpy_web PRIVATE
-  # Started before main(): 4 threads for the mirror, 1 to watch the devices,
-  # 4 for the streams of plugins (one reader, and a sender once it sends, for
-  # each), 1 for their copies to the device, and room to spare. A thread that
-  # is not in the pool waits for the loop.
-  -sPTHREAD_POOL_SIZE=13
+  # Started before main(). This page starts no thread of its own: the loop
+  # runs on the main thread. Each web page has 12, so a thread that a later
+  # change adds has a Worker. A thread that is not in the pool waits for the
+  # loop.
+  -sPTHREAD_POOL_SIZE=12
   -sENVIRONMENT=web,worker
   # The fonts, where BundledFonts looks for them, and the server file, where
   # Main looks for it.

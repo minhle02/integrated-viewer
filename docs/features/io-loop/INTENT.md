@@ -54,7 +54,7 @@ None of the measured I/O threads does CPU work. Each one waits in `poll` on a so
 This section lists the goals of the I/O loop.
 
 1. On the web, the apps use at most 4 threads outside the logcat threads. The logcat threads are the engine's pool, the engine's looper, and the file worker.
-2. The web pages make fewer Workers before they start. The pool of each page holds only what the page uses.
+2. The web pages make fewer Workers before they start. Each page has a pool of 12 Workers.
 3. On desktop, one loop thread does the waits of all devices. The count of threads does not grow with the count of mirrors, shells or connections.
 4. The user sees the same behavior as before. The speed, the time limits, the messages and the order of events do not change.
 5. Each state machine can be tested without a thread, a socket or a device: a test gives it events and checks its state and effects.

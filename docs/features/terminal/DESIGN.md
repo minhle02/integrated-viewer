@@ -302,7 +302,7 @@ The web app is the desktop app with other ports, as for scrcpy.
 - The screen is drawn by ImGui in the canvas. Nothing of the terminal is in HTML.
 - The browser keeps some keys and never gives them to the page, such as Ctrl+W, Ctrl+T and Ctrl+N. They do not reach the shell on the web.
 - Paste comes from the browser's paste event, as for text fields.
-- `terminal.html` sets `PTHREAD_POOL_SIZE=6`.
+- `terminal.html` sets `PTHREAD_POOL_SIZE=12`, as each web page does. The terminal starts no thread of its own.
 
 ## 3. Low-level design
 

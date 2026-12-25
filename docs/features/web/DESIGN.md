@@ -253,7 +253,7 @@ This section lists the build flags and the presets.
 | Memory | The memory can grow, up to 4 GB |
 | Stack | 1 MB for the main thread, and 1 MB for each pthread |
 | Threads | `IV_WEB_THREADS` is on (`-pthread`). The preset `webview-release` sets `IV_WEB_THREADS` to off. That preset is for the app client of [the remote engine](../remote-engine/DESIGN.md). |
-| Pool of workers | `-sPTHREAD_POOL_SIZE=12` starts the workers before `main` runs. They are the 6 workers of the pool, the session thread and the thread of the cache store. One more thread follows caches that another tab writes. For streams, the same workers also serve as the device, ingest and file threads. |
+| Pool of workers | `-sPTHREAD_POOL_SIZE=12` starts the workers before `main` runs. The log uses 10: the 6 workers of the engine's pool, the session thread, the thread of the cache store, and the threads of the 2 stores of temporary files. The other 2 are spare. The device loop runs on the main thread. |
 | Workers of the engine | The number of hardware threads, from 2 to 6 |
 | Environment | `-sENVIRONMENT=web,worker` |
 | Fonts | Preloaded into `iv_logcat_web.data` at `/assets/fonts`. So `BundledFonts` does not change. The Hangul font (1.6 MB) has only Hangul characters, because a browser has no system font for Hangul. |

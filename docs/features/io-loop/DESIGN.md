@@ -147,7 +147,7 @@ This subsection lists the threads that stay.
 | Target | Threads |
 |---|---|
 | Desktop | The UI thread, the loop, the file worker, the loop's CPU pool (2, for the decoders), the engine's looper, the engine's pool (2 to 6), and the system's own threads. |
-| Web, integrated page | The main thread (UI and loop), the file worker, the engine's looper, the engine's pool (6), and spare Workers for plugin helpers. `PTHREAD_POOL_SIZE` is 10: the 8 logcat threads and 2 spare. |
+| Web, integrated page | The main thread (UI and loop), the file worker, the engine's looper, the engine's pool (6), and spare Workers for plugin helpers. `PTHREAD_POOL_SIZE` is 12 on each web page. The log uses 10 of them while the OPFS stores have their own threads, and 8 after they share the file worker. |
 | Web, with WebCodecs | No thread decodes. The CPU role of the loop is an `InlineExecutor`: `DecodeTask` runs on the main thread, and `BrowserVideo` gives the packets to the browser at once. |
 
 ### 2.3 A mirror starts

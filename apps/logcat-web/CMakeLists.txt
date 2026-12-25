@@ -10,9 +10,10 @@ target_link_libraries(iv_logcat_web PRIVATE
   iv_ui_window
   iv_warnings)
 target_link_options(iv_logcat_web PRIVATE
-  # Started before main(): the pool's 6 workers, the session's thread, the
-  # cache store's thread, the thread that follows caches another tab writes,
-  # and for streams the device, ingest and file threads.
+  # Started before main(). The log uses 10: the engine's pool (up to 6), the
+  # engine's looper, the cache store, and the 2 stores of temporary files.
+  # The other 2 are spare. A thread that is not in the pool waits for the
+  # loop. Each web page has 12.
   -sPTHREAD_POOL_SIZE=12
   -sENVIRONMENT=web,worker
   # The fonts, where BundledFonts looks for them.
