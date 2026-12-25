@@ -6,14 +6,17 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../io/FakeReactor.h"
 #include "iv/base/Looper.h"
 #include "iv/device/AdbDeviceService.h"
+#include "iv/device/DeviceWatchUpdate.h"
 #include "iv/io/Envelope.h"
 #include "iv/io/Router.h"
 #include "iv/ports/Executor.h"
@@ -146,6 +149,10 @@ class FakeServer final : public adb::Transport, public ports::ServerLauncher {
     auto stream = std::make_unique<FakeStream>(std::move(m_scripts.front()));
     m_scripts.pop_front();
     return stream;
+  }
+
+  std::optional<ports::Process> startCommand() const override {
+    return ports::Process{"adb", {"start-server"}};
   }
 
   std::expected<void, base::Error> startServer() override {
@@ -319,12 +326,19 @@ TEST_CASE("AdbDeviceService tells of the devices as they change") {
   rig.service.watch(recorder);
   rig.run();
   REQUIRE(rig.reactor.opened.size() == 1U);
-  // Not reached: the server starts on the file worker, and the watch tries
-  // again.
-  rig.emit(ports::Closed{
-      rig.channel(), base::Error{base::ERROR_CODE_IO, "connection refused"}});
-  CHECK(server.startCount() == 1U);
+  // Not reached: a process starts the server, and the watch tries again.
+  rig.emit(ports::Closed{rig.channel(),
+                         base::Error{base::ERROR_CODE_IO, "connection refused"},
+                         std::nullopt});
   REQUIRE(rig.reactor.opened.size() == 2U);
+  const ports::ChannelKey start = rig.channel();
+  CHECK(start.local == DeviceWatchUpdate::START_CHANNEL);
+  const auto* const process =
+      std::get_if<ports::Process>(&rig.reactor.endpoints.back());
+  REQUIRE(process != nullptr);
+  CHECK(process->words == std::vector<std::string>{"start-server"});
+  rig.emit(ports::Closed{start, std::nullopt, 0});
+  REQUIRE(rig.reactor.opened.size() == 3U);
   rig.emit(ports::Opened{rig.channel()});
   REQUIRE_FALSE(rig.reactor.sent.empty());
   CHECK(io::FakeReactor::text(rig.reactor.sent.back().second) ==
@@ -359,7 +373,7 @@ TEST_CASE("AdbDeviceService tries again at once when asked") {
   rig.run();
   // The server runs: a lost connection starts nothing.
   rig.emit(ports::Opened{rig.channel()});
-  rig.emit(ports::Closed{rig.channel(), std::nullopt});
+  rig.emit(ports::Closed{rig.channel(), std::nullopt, std::nullopt});
   REQUIRE(recorder.snapshots.size() == 1U);
   CHECK(recorder.snapshots[0].error.has_value());
   CHECK(rig.reactor.opened.size() == 1U);

@@ -11,6 +11,8 @@ struct AdbTimes {
   std::chrono::milliseconds longestPause{8000};
   // How long the server may take to answer a request.
   std::chrono::milliseconds reply{10000};
+  // How long the program that starts the server may run.
+  std::chrono::milliseconds serverStart{15000};
 };
 
 }  // namespace iv::device

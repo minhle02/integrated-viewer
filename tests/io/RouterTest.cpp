@@ -127,8 +127,8 @@ TEST_CASE("Router forgets a channel that the other end closed") {
   rig.run();
   const ports::ChannelKey key = rig.reactor.opened.front();
 
-  rig.reactor.emit(
-      ports::Closed{key, base::Error{base::ERROR_CODE_IO, "refused"}});
+  rig.reactor.emit(ports::Closed{
+      key, base::Error{base::ERROR_CODE_IO, "refused"}, std::nullopt});
   CHECK(rig.run() == std::vector<std::string>{"closed 2 refused"});
   CHECK(rig.router.openChannels() == 0U);
 

@@ -20,6 +20,7 @@ class ProcessServerLauncher final : public ports::ServerLauncher {
                         const std::chrono::milliseconds i_patience);
 
   std::expected<void, base::Error> startServer() override;
+  std::optional<ports::Process> startCommand() const override;
 
  private:
   std::optional<std::filesystem::path> m_adb;

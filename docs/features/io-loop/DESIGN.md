@@ -54,7 +54,9 @@ This subsection lists the main choices and the reason for each one.
 | Can one busy channel hold the others back? | No. A turn reads at most 64 KB from each channel that has bytes. | A video channel must not hold back the keys or the shell. |
 | Can a busy queue hold the channels back? | No. On desktop, the loop looks at the channels after 64 messages in a row. On the web, a run of the loop gives the main thread back after 8 ms. | The reactor reports events only from `wait`, and a looper waits only when no message waits. |
 | How does the web wake the loop? | `emscripten_proxy_async` to the main thread, and a JavaScript `setTimeout` for timers | The main thread must not wait. The browser runs it when an event comes. `emscripten_clear_timeout` does not release the hold that `emscripten_set_timeout` puts on the runtime. |
-| What waits on the system and is not an event? | The start of the adb server, disk writes, large copies, and OPFS. They are tasks of the file worker. | No port of the system reports them as events. |
+| What waits on the system and is not an event? | Disk writes, large copies, and OPFS. They are tasks of the file worker. | No port of the system reports them as events. |
+| How does a feature run a program? | A process channel: `ports::Process` is an `Endpoint`. What the channel sends goes to the input of the process. Its output and its errors come in as `Received`. `Closed` comes when the process ends, with `exitCode`. The adb server starts this way. | Plugin helpers need to start programs too, so the loop can do it, and a start does not take a thread. |
+| What does a close of a process channel do? | It ends the process: a request to end (SIGTERM), then a kill after 500 ms. The reactor reaps it. | The owner does not need it any more, and no process stays behind. A kill of `adb start-server` does not end the server that it started, and the device watch connects again. |
 | Which step is too long? | Longer than 4 ms, in a debug build. This answers open question 2 of the intent. | A frame at 60 Hz is 16 ms. Four steps of that length still leave time for a frame. |
 
 ## 2. High-level design
@@ -114,7 +116,7 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `base::Looper<Message>` | `modules/base` | A queue of messages and a heap of timers, on one thread. It sleeps through a `base::Waiter`, and gives each message to one `base::Handler`. It moves here from the engine. |
 | `base::CondVarWaiter` | `modules/base` | Sleeps on a condition variable. The engine's looper uses it. |
 | `ports::Reactor` | `modules/ports` | A `base::Waiter` that also opens channels, sends bytes, and reports the events of channels. |
-| `platform::PollReactor` | `modules/platform` | The reactor of desktop: `poll` or `WSAPoll` on the sockets and on a wake pipe. |
+| `platform::PollReactor` | `modules/platform` | The reactor of desktop: `poll` or `WSAPoll` on the sockets and on a wake pipe. It also runs process channels, through `PollProcesses` (one file for each system). |
 | `platform::BrowserReactor` | `modules/platform`, `src/web/` | The reactor of the web: channels through `window.ivAdbHost`, callbacks on the main thread. |
 | `io::Router` | `modules/io` | The `base::Handler` of the device loop's looper, and the sink of its reactor. It gives each envelope to its feature's host, which calls `apply`, and does the effects. |
 | `io::DeviceLoop` | `modules/io` | The device loop: a reactor, a looper and a router. The app adds the features to `router()`, then calls `start()`. |
@@ -123,7 +125,7 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `platform::ProgramLoop` | `modules/platform` | The device loop of a program and its file worker, made the same way on desktop and on the web. `start()` gives a guard that stops the loop before the features that were made before it end. |
 | `io::FeatureHost<F>` | `modules/io` | Holds the state of one feature `F`, as `mvu::Runtime` holds the state of the app. It turns the feature's outputs into effects and news. |
 | `adb::StreamUpdate` | `modules/adb` | A part of a feature's state, not a feature of its own: one stream to the adb server, from the handshake to its end. |
-| `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server on the file worker when it cannot reach it. `AdbDeviceService` adds it to the router, and tells its listeners of its news on the loop's thread. |
+| `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server with a process channel (`adb start-server`, at most 15 s) when it cannot reach it. `AdbDeviceService` adds it to the router, and tells its listeners of its news on the loop's thread. |
 | `scrcpy::MirrorHubUpdate` | `modules/scrcpy/mirror` | All mirrors of the process, their queue of server starts, the lists of displays, and the shell commands, streams and copies of plugins. Its steps are in `HubRunSteps`, `HubShellSteps`, `HubCopySteps` and `HubStreamSteps`. Each piece of work takes a block of channel and timer numbers, and gives it back at its end. |
 | `scrcpy::MirrorHub` | `modules/scrcpy/mirror` | Adds `MirrorHubUpdate` to the router, once for the program, and gives its news to the mirror services. |
 | `scrcpy::MirrorService` | `modules/scrcpy/mirror` | One mirror: the app's port `Mirror`. It posts the calls to the hub, and takes the hub's news for its events, its streams and its copies. |
@@ -424,14 +426,21 @@ namespace iv::ports {
 // of a channel closed since is dropped.
 struct ChannelKey { uint32_t owner; uint32_t local; };
 
-// Where a channel goes. Now only the adb server. Plugin helpers come later.
+// Where a channel goes: the adb server, or a new process of a program. A
+// process gets what the channel sends as its input. Its output and errors
+// come in as one flow. A close by the owner ends it. Not on the web.
 struct AdbServer {};
-using Endpoint = std::variant<AdbServer>;
+struct Process { std::filesystem::path program; std::vector<std::string> words; };
+using Endpoint = std::variant<AdbServer, Process>;
 
 struct Opened { ChannelKey channel; };
 struct Received { ChannelKey channel; std::vector<std::byte> bytes; };
 struct Sent { ChannelKey channel; };
-struct Closed { ChannelKey channel; std::optional<base::Error> error; };
+struct Closed {
+  ChannelKey channel;
+  std::optional<base::Error> error;
+  std::optional<int32_t> exitCode;  // of a process that ended by itself
+};
 using IoEvent = std::variant<Opened, Received, Sent, Closed>;
 
 class IoSink {
@@ -676,7 +685,7 @@ This section lists how the design is tested.
   - a shell whose daemon restarts as root, and whose device comes back.
 - **Tasks.** A test runs a task on its own thread and checks the one result that its fake `Reply` keeps.
 - **The router.** `FakeReactor` gives channel events. A test checks that each envelope reaches its feature, that timers fire in order, that a turn reads at most 64 KB from a channel, and that a debug build reports a step longer than 4 ms.
-- **The reactors.** `PollReactor` connects to a local socket server in the test. `BrowserReactor` runs in the web tests with a fake `ivAdbHost`.
+- **The reactors.** `PollReactor` connects to a local socket server in the test. Its process tests run `/bin/sh`: output and exit codes, input, a signal, a program that is not there, a child that keeps the output, a close that ends the process, a kill after the grace, and the end of the reactor. `BrowserReactor` runs in the web tests with a fake `ivAdbHost`.
 - **Threads.** Only `Looper`, `PollReactor`, `ThreadPool`, `FileWorker`, `PictureSlot` and the mailboxes `MirrorStream` and `MirrorPush` hold locks. TSan runs on their tests and on the apps.
 - **The web page.** The project owner checks it in a browser.
 
@@ -691,5 +700,6 @@ This section lists what can go wrong, and the answer of the design.
 | A log stream sends 100,000 lines each second. | The loop has much to do. | `LineAssembler` only cuts lines. The file worker writes. The rate is to be measured against the target in the engine-loading intent. |
 | OpenH264 runs on a different thread for each lease. | A decoder that keeps state in a thread fails. | The app does not ask OpenH264 for threads of its own, so its decoder keeps its state in itself. The lease orders one task before the next. |
 | The features replace much working code. | Old bugs come back, or new ones come in. | The tests of each feature repeat the cases of the code that it replaces. The parsers do not change. |
-| On Windows, a pipe does not work with `WSAPoll`. | Plugin helpers cannot use the loop on Windows. | Not in this design. See open question 1 of the intent. |
+| On Windows, a pipe does not work with `WSAPoll`. | The reactor cannot wait on the output of a process. | The pipes do not wait (`PIPE_NOWAIT`). While a process runs, the reactor wakes every 50 ms and reads and writes them. The output of a process comes up to 50 ms late. |
+| A process that a process started keeps its output open, as the server of `adb start-server` can. | The end of the output does not come, so it is not the end of the process. | The reactor finds the end with `waitpid` (or `WaitForSingleObject`) every 50 ms while a process runs. It then reads what is left, and gives `Closed`. |
 | The engine's tasks read files and wait. | A CPU thread waits for the disk. | As now. The engine's reading is not in this feature. |

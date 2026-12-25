@@ -82,6 +82,13 @@ ProcessServerLauncher::ProcessServerLauncher(
     const std::chrono::milliseconds i_patience)
     : m_adb(std::move(i_adb)), m_patience(i_patience) {}
 
+std::optional<ports::Process> ProcessServerLauncher::startCommand() const {
+  if (!m_adb) {
+    return std::nullopt;
+  }
+  return ports::Process{*m_adb, {"start-server"}};
+}
+
 std::expected<void, base::Error> ProcessServerLauncher::startServer() {
   if (!m_adb) {
     return std::unexpected(startError("the adb program was not found"));

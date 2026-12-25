@@ -41,6 +41,7 @@ if(UNIX AND NOT EMSCRIPTEN)
     src/CommandLinePosix.cpp
     src/ExecutablePathPosix.cpp
     src/PollReactor.cpp
+    src/PollProcessesPosix.cpp
     src/PollSocketsPosix.cpp
     src/ProgramLoopDesktop.cpp
     src/ProcessServerLauncherPosix.cpp
@@ -54,6 +55,7 @@ if(WIN32)
     src/MappedFileWindows.cpp
     src/ExecutablePathWindows.cpp
     src/PollReactor.cpp
+    src/PollProcessesWindows.cpp
     src/PollSocketsWindows.cpp
     src/ProgramLoopDesktop.cpp
     src/ProcessServerLauncherWindows.cpp

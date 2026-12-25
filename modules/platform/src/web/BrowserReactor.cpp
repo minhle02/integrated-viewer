@@ -9,6 +9,8 @@
 #include <cassert>
 #include <chrono>
 #include <utility>
+#include <variant>
+#include <vector>
 
 extern "C" {
 
@@ -119,9 +121,18 @@ void BrowserReactor::wake() {
 void BrowserReactor::setSink(ports::IoSink& i_sink) { m_sink = &i_sink; }
 
 void BrowserReactor::open(const ports::ChannelKey i_channel,
-                          const ports::Endpoint&) {
+                          const ports::Endpoint& i_to) {
   assert(emscripten_is_main_runtime_thread());
-  // The only endpoint now is the adb server, which the page's host reaches.
+  if (std::holds_alternative<ports::Process>(i_to)) {
+    // Not from here: the owner may be inside the pump.
+    m_refused.emplace_back(ports::Closed{
+        i_channel,
+        base::Error{base::ERROR_CODE_IO, "a web page cannot start a program"},
+        std::nullopt});
+    wake();
+    return;
+  }
+  // The adb server, which the page's host reaches.
   ivWebReactorOpen(this, i_channel.owner, i_channel.local,
                    static_cast<double>(m_times.open.count()));
 }
@@ -146,6 +157,10 @@ void BrowserReactor::resumeRead(const ports::ChannelKey i_channel) {
 }
 
 void BrowserReactor::close(const ports::ChannelKey i_channel) {
+  std::erase_if(m_refused, [i_channel](const ports::IoEvent& i_event) {
+    const ports::ChannelKey key = std::get<ports::Closed>(i_event).channel;
+    return key.owner == i_channel.owner && key.local == i_channel.local;
+  });
   ivWebReactorClose(i_channel.owner, i_channel.local);
 }
 
@@ -169,7 +184,7 @@ void BrowserReactor::closed(const ports::ChannelKey i_channel,
   if (i_why != nullptr) {
     error = base::Error{base::ERROR_CODE_IO, i_why};
   }
-  deliver(ports::Closed{i_channel, std::move(error)});
+  deliver(ports::Closed{i_channel, std::move(error), std::nullopt});
 }
 
 void BrowserReactor::run(void* const i_target) {
@@ -185,6 +200,9 @@ void BrowserReactor::timerFired() { runPump(); }
 void BrowserReactor::runPump() {
   // A wake from here on asks for another run.
   m_scheduled = false;
+  for (ports::IoEvent& refused : std::exchange(m_refused, {})) {
+    deliver(std::move(refused));
+  }
   if (m_pump) {
     m_pump();
   }

@@ -116,6 +116,10 @@ class FakeServer final : public adb::Transport, public ports::ServerLauncher {
     return stream;
   }
 
+  std::optional<ports::Process> startCommand() const override {
+    return std::nullopt;
+  }
+
   std::expected<void, base::Error> startServer() override {
     ++m_startCount;
     m_running = true;

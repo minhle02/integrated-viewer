@@ -21,8 +21,9 @@ class FakeReactor final : public ports::Reactor {
   void setSink(ports::IoSink& i_sink) override { m_sink = &i_sink; }
 
   void open(const ports::ChannelKey i_channel,
-            const ports::Endpoint&) override {
+            const ports::Endpoint& i_to) override {
     opened.push_back(i_channel);
+    endpoints.push_back(i_to);
   }
   void send(const ports::ChannelKey i_channel,
             std::vector<std::byte> i_bytes) override {
@@ -58,6 +59,7 @@ class FakeReactor final : public ports::Reactor {
   }
 
   std::vector<ports::ChannelKey> opened;
+  std::vector<ports::Endpoint> endpoints;  // of each open
   std::vector<std::pair<ports::ChannelKey, std::vector<std::byte>>> sent;
   std::vector<ports::ChannelKey> paused;
   std::vector<ports::ChannelKey> resumed;

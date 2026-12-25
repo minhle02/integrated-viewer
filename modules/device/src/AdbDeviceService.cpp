@@ -24,7 +24,7 @@ AdbDeviceService::AdbDeviceService(io::Router& o_router,
       m_watch(o_router.add<DeviceWatchUpdate>(
           m_news, [this](io::Reply<DeviceWatchMsg> i_self) {
             return DeviceWatchUpdate::initial(std::move(i_self), m_times,
-                                              m_launcher, &m_startMutex);
+                                              m_launcher->startCommand());
           })) {}
 
 AdbDeviceService::AdbDeviceService(io::Router& o_router,
@@ -37,7 +37,7 @@ AdbDeviceService::AdbDeviceService(io::Router& o_router,
       m_watch(o_router.add<DeviceWatchUpdate>(
           m_news, [this](io::Reply<DeviceWatchMsg> i_self) {
             return DeviceWatchUpdate::initial(std::move(i_self), m_times,
-                                              nullptr, &m_startMutex);
+                                              std::nullopt);
           })) {}
 
 void AdbDeviceService::watch(ports::DeviceListener& i_listener) {

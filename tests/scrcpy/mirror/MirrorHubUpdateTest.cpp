@@ -270,8 +270,8 @@ class Rig {
 
   Rig& emitClosed(const uint32_t i_channel,
                   std::optional<base::Error> i_error = std::nullopt) {
-    return *this << ports::IoEvent(
-               ports::Closed{{0U, i_channel}, std::move(i_error)});
+    return *this << ports::IoEvent(ports::Closed{
+               {0U, i_channel}, std::move(i_error), std::nullopt});
   }
 
   Rig& fire(const uint32_t i_timer) { return *this << io::TimerFired{i_timer}; }

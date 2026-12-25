@@ -121,7 +121,7 @@ class Rig {
 
   void closed(const size_t i_index,
               std::optional<base::Error> i_error = std::nullopt) {
-    emit(ports::Closed{key(i_index), std::move(i_error)});
+    emit(ports::Closed{key(i_index), std::move(i_error), std::nullopt});
   }
 
   // The adb server accepts the stream of the i-th channel.

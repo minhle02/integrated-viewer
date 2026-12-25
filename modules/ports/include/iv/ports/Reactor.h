@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -21,7 +23,17 @@ struct ChannelKey {
 // Where a channel goes: the adb server of this machine.
 struct AdbServer {};
 
-using Endpoint = std::variant<AdbServer>;
+// Where a channel goes: a new process of a program of this machine. What the
+// channel sends goes to the process's input. Its output and its errors come in
+// as one flow. Closed comes when the process ends, with its exit code. A close
+// by the owner ends the process: it is asked to end, then killed after a short
+// time. Not on the web.
+struct Process {
+  std::filesystem::path program;
+  std::vector<std::string> words;  // after the program's name
+};
+
+using Endpoint = std::variant<AdbServer, Process>;
 
 // The channel is open: bytes can be sent, and bytes come in.
 struct Opened {
@@ -44,6 +56,9 @@ struct Sent {
 struct Closed {
   ChannelKey channel;
   std::optional<base::Error> error;  // none for an end of the other side
+  // Of a process that ended by itself. None for a process that a signal
+  // ended (see error), and for other channels.
+  std::optional<int32_t> exitCode;
 };
 
 using IoEvent = std::variant<Opened, Received, Sent, Closed>;

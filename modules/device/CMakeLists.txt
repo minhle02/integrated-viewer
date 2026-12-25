@@ -5,7 +5,6 @@ iv_add_module(iv_device
     src/AdbDeviceService.cpp
     src/DeviceWatchUpdate.cpp
     src/ProcessStream.cpp
-    src/ServerStartTask.cpp
     src/Shake.cpp
     src/ShellStream.cpp
     src/StreamChannel.cpp

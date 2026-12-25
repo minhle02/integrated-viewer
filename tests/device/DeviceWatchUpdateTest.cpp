@@ -2,8 +2,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -16,7 +14,6 @@
 #include "iv/io/Reply.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/Reactor.h"
-#include "iv/ports/ServerLauncher.h"
 
 namespace iv::device {
 namespace {
@@ -24,18 +21,14 @@ namespace {
 using std::chrono::milliseconds;
 using Out = DeviceWatchUpdate::Out;
 
-constexpr AdbTimes TIMES{milliseconds(10), milliseconds(40),
-                         milliseconds(1000)};
+constexpr AdbTimes TIMES{milliseconds(10), milliseconds(40), milliseconds(1000),
+                         milliseconds(3000)};
 constexpr ports::ChannelKey KEY{1U, DeviceWatchUpdate::CHANNEL};
+constexpr ports::ChannelKey START_KEY{1U, DeviceWatchUpdate::START_CHANNEL};
 
-class CountingLauncher final : public ports::ServerLauncher {
- public:
-  std::expected<void, base::Error> startServer() override {
-    ++starts;
-    return {};
-  }
-  uint32_t starts = 0U;
-};
+ports::Process adbStart() {
+  return ports::Process{"/sdk/adb", {"start-server"}};
+}
 
 std::vector<std::byte> bytesOf(const std::string& i_text) {
   std::vector<std::byte> bytes;
@@ -56,9 +49,9 @@ std::string textOf(const std::vector<std::byte>& i_bytes) {
 // A watch, and what its last step gave.
 class Watch {
  public:
-  explicit Watch(ports::ServerLauncher* const i_launcher)
+  explicit Watch(std::optional<ports::Process> i_starter)
       : m_state(DeviceWatchUpdate::initial(io::Reply<DeviceWatchMsg>(), TIMES,
-                                           i_launcher, &m_startMutex)) {}
+                                           std::move(i_starter))) {}
 
   Watch& operator<<(DeviceWatchMsg i_msg) {
     auto step = DeviceWatchUpdate::apply(std::move(m_state), std::move(i_msg));
@@ -72,7 +65,32 @@ class Watch {
   }
 
   Watch& closed(std::optional<base::Error> i_error) {
-    return *this << ports::IoEvent(ports::Closed{KEY, std::move(i_error)});
+    return *this << ports::IoEvent(
+               ports::Closed{KEY, std::move(i_error), std::nullopt});
+  }
+
+  // The process that starts the server says something, or ends.
+  Watch& startSaid(const std::string& i_text) {
+    return *this << ports::IoEvent(ports::Received{START_KEY, bytesOf(i_text)});
+  }
+  Watch& startEnded(std::optional<int32_t> i_code,
+                    std::optional<base::Error> i_error = std::nullopt) {
+    return *this << ports::IoEvent(
+               ports::Closed{START_KEY, std::move(i_error), i_code});
+  }
+
+  // The open of the start's process in the last step, or null.
+  const io::Open* startOpen() const {
+    for (const Out& one : out) {
+      if (const auto* const effect = std::get_if<io::Effect>(&one)) {
+        const auto* const open = std::get_if<io::Open>(effect);
+        if (open != nullptr &&
+            open->channel == DeviceWatchUpdate::START_CHANNEL) {
+          return open;
+        }
+      }
+    }
+    return nullptr;
   }
 
   template <class Effect>
@@ -123,7 +141,6 @@ class Watch {
   std::vector<Out> out;
 
  private:
-  std::mutex m_startMutex;
   DeviceWatchState m_state;
 };
 
@@ -133,7 +150,7 @@ base::Error refused() {
 
 TEST_CASE(
     "DeviceWatchUpdate asks for the lists when the first listener comes") {
-  Watch watch(nullptr);
+  Watch watch(std::nullopt);
 
   watch << WatchDevices{};
   REQUIRE(watch.find<io::Open>() != nullptr);
@@ -170,30 +187,83 @@ TEST_CASE(
 }
 
 TEST_CASE("DeviceWatchUpdate starts a server that cannot be reached, once") {
-  CountingLauncher launcher;
-  Watch watch(&launcher);
+  Watch watch(adbStart());
   watch << WatchDevices{};
 
   watch.closed(refused());
-  const auto* const start = watch.find<io::Submit>();
+  const auto* const start = watch.startOpen();
   REQUIRE(start != nullptr);
-  CHECK(start->on == io::EXECUTOR_ROLE_FILE);
+  const auto* const process = std::get_if<ports::Process>(&start->to);
+  REQUIRE(process != nullptr);
+  CHECK(process->program == "/sdk/adb");
+  CHECK(process->words == std::vector<std::string>{"start-server"});
+  const auto* const limit = watch.find<io::StartTimer>();
+  REQUIRE(limit != nullptr);
+  CHECK(limit->timer == DeviceWatchUpdate::START_TIMER);
+  CHECK(limit->after == TIMES.serverStart);
   CHECK(watch.news().empty());
-  start->task->run();
-  CHECK(launcher.starts == 1U);
 
-  watch << ServerStarted{};
-  REQUIRE(watch.find<io::Open>() != nullptr);
+  watch.startSaid("* daemon started successfully\n");
+  CHECK(watch.out.empty());
+  watch.startEnded(0);
+  const auto* const cancel = watch.find<io::CancelTimer>();
+  REQUIRE(cancel != nullptr);
+  CHECK(cancel->timer == DeviceWatchUpdate::START_TIMER);
+  const auto* const open = watch.find<io::Open>();
+  REQUIRE(open != nullptr);
+  CHECK(open->channel == DeviceWatchUpdate::CHANNEL);
 
   // Still not reached: no second start.
   watch.closed(refused());
-  CHECK(watch.find<io::Submit>() == nullptr);
+  CHECK(watch.startOpen() == nullptr);
   CHECK(watch.error() == "connection refused");
   CHECK(watch.pause() == TIMES.firstPause);
 }
 
+TEST_CASE("DeviceWatchUpdate tells what a failed start of the server said") {
+  Watch watch(adbStart());
+  watch << WatchDevices{};
+  watch.closed(refused());
+  REQUIRE(watch.startOpen() != nullptr);
+
+  watch.startSaid("error: could not install *smartsocket* listener\n");
+  watch.startEnded(1);
+  CHECK(watch.error() ==
+        "cannot start the adb server: adb start-server failed (exit 1): "
+        "error: could not install *smartsocket* listener");
+  CHECK(watch.pause() == TIMES.firstPause);
+}
+
+TEST_CASE("DeviceWatchUpdate tells why the server's program cannot run") {
+  Watch watch(adbStart());
+  watch << WatchDevices{};
+  watch.closed(refused());
+
+  watch.startEnded(std::nullopt,
+                   base::Error{base::ERROR_CODE_IO, "/sdk/adb: not found"});
+  CHECK(watch.error() == "cannot start the adb server: /sdk/adb: not found");
+}
+
+TEST_CASE("DeviceWatchUpdate ends a start of the server that takes too long") {
+  Watch watch(adbStart());
+  watch << WatchDevices{};
+  watch.closed(refused());
+
+  watch << io::TimerFired{DeviceWatchUpdate::START_TIMER};
+  const auto* const close = watch.find<io::Close>();
+  REQUIRE(close != nullptr);
+  CHECK(close->channel == DeviceWatchUpdate::START_CHANNEL);
+  CHECK(watch.error() ==
+        "cannot start the adb server: adb start-server did not finish");
+  REQUIRE(watch.pause().has_value());
+
+  // An end that comes after it changes nothing.
+  watch.startEnded(0);
+  CHECK(watch.out.empty());
+}
+
 TEST_CASE("DeviceWatchUpdate waits longer after each failure, up to a limit") {
-  Watch watch(nullptr);
+  Watch watch(std::nullopt);
   watch << WatchDevices{};
 
   std::vector<milliseconds> pauses;
@@ -212,19 +282,19 @@ TEST_CASE("DeviceWatchUpdate waits longer after each failure, up to a limit") {
 }
 
 TEST_CASE("DeviceWatchUpdate starts the server again only when asked") {
-  CountingLauncher launcher;
-  Watch watch(&launcher);
+  Watch watch(adbStart());
   watch << WatchDevices{};
   watch.closed(refused());
-  REQUIRE(watch.find<io::Submit>() != nullptr);
-  watch << ServerStarted{base::Error{base::ERROR_CODE_IO, "adb was not found"}};
-  CHECK(watch.error() == "adb was not found");
+  REQUIRE(watch.startOpen() != nullptr);
+  watch.startEnded(1);
+  CHECK(watch.error() ==
+        "cannot start the adb server: adb start-server failed (exit 1)");
   REQUIRE(watch.pause().has_value());
 
   // The next try only connects.
   watch << io::TimerFired{DeviceWatchUpdate::PAUSE_TIMER};
   watch.closed(refused());
-  CHECK(watch.find<io::Submit>() == nullptr);
+  CHECK(watch.startOpen() == nullptr);
   CHECK(watch.error() == "connection refused");
 
   // The user asks: the pause ends now, and the server may start.
@@ -234,11 +304,11 @@ TEST_CASE("DeviceWatchUpdate starts the server again only when asked") {
   CHECK(cancel->timer == DeviceWatchUpdate::PAUSE_TIMER);
   REQUIRE(watch.find<io::Open>() != nullptr);
   watch.closed(refused());
-  CHECK(watch.find<io::Submit>() != nullptr);
+  CHECK(watch.startOpen() != nullptr);
 }
 
 TEST_CASE("DeviceWatchUpdate tries at once after a failure the user retried") {
-  Watch watch(nullptr);
+  Watch watch(std::nullopt);
   watch << WatchDevices{};
   watch << RetryDevices{};
 
@@ -250,8 +320,7 @@ TEST_CASE("DeviceWatchUpdate tries at once after a failure the user retried") {
 }
 
 TEST_CASE("DeviceWatchUpdate gives up on a server that says nothing") {
-  CountingLauncher launcher;
-  Watch watch(&launcher);
+  Watch watch(adbStart());
   watch << WatchDevices{};
   watch << ports::IoEvent(ports::Opened{KEY});
 
@@ -259,13 +328,13 @@ TEST_CASE("DeviceWatchUpdate gives up on a server that says nothing") {
 
   CHECK(watch.find<io::Close>() != nullptr);
   // The server runs: nothing to start.
-  CHECK(watch.find<io::Submit>() == nullptr);
+  CHECK(watch.startOpen() == nullptr);
   CHECK(watch.error() == "the adb server did not answer");
   CHECK(watch.pause().has_value());
 }
 
 TEST_CASE("DeviceWatchUpdate tells why the server refused") {
-  Watch watch(nullptr);
+  Watch watch(std::nullopt);
   watch << WatchDevices{};
   watch << ports::IoEvent(ports::Opened{KEY});
 
@@ -276,7 +345,7 @@ TEST_CASE("DeviceWatchUpdate tells why the server refused") {
 }
 
 TEST_CASE("DeviceWatchUpdate reports a lost server and comes back soon") {
-  Watch watch(nullptr);
+  Watch watch(std::nullopt);
   watch << WatchDevices{};
   watch.closed(refused());
   watch << io::TimerFired{DeviceWatchUpdate::PAUSE_TIMER};
@@ -296,7 +365,7 @@ TEST_CASE("DeviceWatchUpdate reports a lost server and comes back soon") {
 }
 
 TEST_CASE("DeviceWatchUpdate ignores the events of a connection that ended") {
-  Watch watch(nullptr);
+  Watch watch(std::nullopt);
   watch << WatchDevices{};
   watch.closed(refused());
   REQUIRE(watch.state().phase == DEVICE_WATCH_PHASE_PAUSED);
@@ -305,7 +374,7 @@ TEST_CASE("DeviceWatchUpdate ignores the events of a connection that ended") {
   CHECK(watch.out.empty());
   watch << io::TimerFired{DeviceWatchUpdate::REPLY_TIMER};
   CHECK(watch.out.empty());
-  watch << ServerStarted{};
+  watch.startEnded(0);
   CHECK(watch.out.empty());
 }
 

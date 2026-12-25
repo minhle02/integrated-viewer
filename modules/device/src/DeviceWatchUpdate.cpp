@@ -1,10 +1,10 @@
 #include "iv/device/DeviceWatchUpdate.h"
 
 #include <algorithm>
-#include <memory>
+#include <format>
+#include <string>
 #include <utility>
 
-#include "ServerStartTask.h"
 #include "iv/adb/ServiceName.h"
 #include "iv/base/Log.h"
 #include "iv/mvu/Overloaded.h"
@@ -90,20 +90,75 @@ void fail(DeviceWatchState& o_state, base::Error i_error, const bool i_reached,
   }
   effect(o_out, io::CancelTimer{DeviceWatchUpdate::REPLY_TIMER});
   adb::StreamUpdate::stop(o_state.stream);
-  if (!i_reached && o_state.mayStart && o_state.launcher != nullptr) {
+  if (!i_reached && o_state.mayStart && o_state.starter) {
     // One start, then one more try.
+    IV_LOG_INFO("starting the adb server");
     o_state.mayStart = false;
     o_state.phase = DEVICE_WATCH_PHASE_STARTING;
-    effect(o_out, io::Submit{io::EXECUTOR_ROLE_FILE,
-                             std::make_unique<ServerStartTask>(
-                                 o_state.self, *o_state.launcher,
-                                 o_state.startMutex)});
+    o_state.startOutput.clear();
+    effect(o_out, io::Open{DeviceWatchUpdate::START_CHANNEL, *o_state.starter});
+    effect(o_out, io::StartTimer{DeviceWatchUpdate::START_TIMER,
+                                 o_state.times.serverStart});
     return;
   }
   report(o_state, std::move(i_error), o_out);
 }
 
+// The start failed: no devices until the next try.
+void startFailed(DeviceWatchState& o_state, const std::string& i_why,
+                 Outs& o_out) {
+  std::string message = "cannot start the adb server: " + i_why;
+  const auto words = o_state.startOutput.find_first_not_of(" \t\r\n");
+  if (words != std::string::npos) {
+    message += ": " + o_state.startOutput.substr(words);
+    while (!message.empty() &&
+           (message.back() == '\n' || message.back() == '\r' ||
+            message.back() == ' ')) {
+      message.pop_back();
+    }
+  }
+  report(o_state, base::Error{base::ERROR_CODE_IO, std::move(message)}, o_out);
+}
+
+// An event of the process that starts the server.
+void onStart(DeviceWatchState& o_state, ports::IoEvent& i_event, Outs& o_out) {
+  if (o_state.phase != DEVICE_WATCH_PHASE_STARTING) {
+    return;
+  }
+  if (const auto* const received = std::get_if<ports::Received>(&i_event)) {
+    for (const std::byte byte : received->bytes) {
+      o_state.startOutput.push_back(static_cast<char>(byte));
+    }
+    if (o_state.startOutput.size() > DeviceWatchUpdate::MOST_START_OUTPUT) {
+      o_state.startOutput.erase(0U, o_state.startOutput.size() -
+                                        DeviceWatchUpdate::MOST_START_OUTPUT);
+    }
+    return;
+  }
+  auto* const closed = std::get_if<ports::Closed>(&i_event);
+  if (closed == nullptr) {
+    return;
+  }
+  effect(o_out, io::CancelTimer{DeviceWatchUpdate::START_TIMER});
+  if (closed->exitCode == 0) {
+    IV_LOG_DEBUG("adb start-server finished");
+    connect(o_state, o_out);
+    return;
+  }
+  startFailed(o_state,
+              closed->error ? closed->error->message
+                            : std::format("adb start-server failed (exit {})",
+                                          closed->exitCode.value_or(-1)),
+              o_out);
+}
+
 void onEvent(DeviceWatchState& o_state, ports::IoEvent& i_event, Outs& o_out) {
+  const uint32_t channel = std::visit(
+      [](const auto& i_one) { return i_one.channel.local; }, i_event);
+  if (channel == DeviceWatchUpdate::START_CHANNEL) {
+    onStart(o_state, i_event, o_out);
+    return;
+  }
   const bool live = o_state.phase == DEVICE_WATCH_PHASE_CONNECTING ||
                     o_state.phase == DEVICE_WATCH_PHASE_FOLLOWING;
   if (!live) {
@@ -168,15 +223,13 @@ void onEvent(DeviceWatchState& o_state, ports::IoEvent& i_event, Outs& o_out) {
 
 }  // namespace
 
-DeviceWatchState DeviceWatchUpdate::initial(io::Reply<Msg> i_self,
-                                            const AdbTimes& i_times,
-                                            ports::ServerLauncher* i_launcher,
-                                            std::mutex* i_startMutex) {
+DeviceWatchState DeviceWatchUpdate::initial(
+    io::Reply<Msg> i_self, const AdbTimes& i_times,
+    std::optional<ports::Process> i_starter) {
   DeviceWatchState state;
   state.self = std::move(i_self);
   state.times = i_times;
-  state.launcher = i_launcher;
-  state.startMutex = i_startMutex;
+  state.starter = std::move(i_starter);
   state.pause = i_times.firstPause;
   return state;
 }
@@ -199,6 +252,10 @@ mvu::Step<DeviceWatchState, DeviceWatchUpdate::Out> DeviceWatchUpdate::apply(
                    base::Error{base::ERROR_CODE_IO,
                                "the adb server did not answer"},
                    reached, true, out);
+            } else if (i_fired.timer == START_TIMER &&
+                       i_state.phase == DEVICE_WATCH_PHASE_STARTING) {
+              effect(out, io::Close{START_CHANNEL});  // which ends it
+              startFailed(i_state, "adb start-server did not finish", out);
             }
           },
           [&](const WatchDevices&) {
@@ -212,16 +269,6 @@ mvu::Step<DeviceWatchState, DeviceWatchUpdate::Out> DeviceWatchUpdate::apply(
             if (i_state.phase == DEVICE_WATCH_PHASE_PAUSED) {
               effect(out, io::CancelTimer{PAUSE_TIMER});
               tryAgain(i_state, out);
-            }
-          },
-          [&](ServerStarted& i_started) {
-            if (i_state.phase != DEVICE_WATCH_PHASE_STARTING) {
-              return;
-            }
-            if (i_started.error) {
-              report(i_state, std::move(*i_started.error), out);
-            } else {
-              connect(i_state, out);
             }
           },
       },

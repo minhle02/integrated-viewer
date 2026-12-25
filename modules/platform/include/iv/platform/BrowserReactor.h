@@ -81,6 +81,9 @@ class BrowserReactor final : public ports::Reactor {
   std::function<void()> m_pump;
   ports::IoSink* m_sink = nullptr;
   std::atomic<bool> m_scheduled{false};  // a run of the pump is asked for
+  // The ends of channels that could not open here, such as to a process. The
+  // next run of the pump gives them.
+  std::vector<ports::IoEvent> m_refused;
 };
 
 }  // namespace iv::platform

@@ -403,7 +403,8 @@ class FakeDeviceService final : public ports::DeviceService,
                                          : "unknown service";
         reply(o_channel, std::format("FAIL{:04x}{}", why.size(), why));
         m_events.push_back(
-            {ports::Closed{o_channel.key, std::nullopt}, nullptr});
+            {ports::Closed{o_channel.key, std::nullopt, std::nullopt},
+             nullptr});
         o_channel.over = true;
       }
     }
@@ -427,7 +428,8 @@ class FakeDeviceService final : public ports::DeviceService,
       }
       if (channel.log->isOver()) {
         channel.over = true;
-        m_events.push_back({ports::Closed{channel.key, std::nullopt}, nullptr});
+        m_events.push_back(
+            {ports::Closed{channel.key, std::nullopt, std::nullopt}, nullptr});
       }
     }
   }
