@@ -64,7 +64,8 @@ jobs:
           cmake --preset windows-release
           "-DIV_BUNZIP2=C:/Program Files/Git/usr/bin/bunzip2.exe"
       - name: Build
-        run: cmake --build --preset windows-release
+        # -k 0: every failure in one run, not only the first.
+        run: cmake --build --preset windows-release -- -k 0
       # Without OpenH264, CMake skips the desktop app with only a warning.
       - name: Check that the desktop app was built
         shell: pwsh

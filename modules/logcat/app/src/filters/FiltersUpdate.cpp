@@ -177,7 +177,7 @@ void record(const QuickField i_field, FiltersState& o_state, Outs& o_out) {
 }
 
 void recordCommitted(FiltersState& o_state, Outs& o_out) {
-  const QuickFieldMask committing = std::exchange(o_state.committing, 0U);
+  const QuickFieldMask committing = std::exchange(o_state.committing, QuickFieldMask{0U});
   for (uint8_t field = 0U; field < QUICK_FIELD_MAX; ++field) {
     if ((committing & bit(static_cast<QuickField>(field))) != 0U) {
       record(static_cast<QuickField>(field), o_state, o_out);

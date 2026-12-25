@@ -16,13 +16,13 @@ constexpr uint32_t MAX_DATA = 1U << 20U;
 std::vector<std::byte> ShellPacket::encode(
     const ShellPacketId i_id, const std::span<const std::byte> i_data) {
   const auto size = static_cast<uint32_t>(i_data.size());
-  std::vector<std::byte> out;
-  out.reserve(HEADER_SIZE + i_data.size());
-  out.push_back(static_cast<std::byte>(i_id));
-  for (uint32_t shift = 0U; shift < 32U; shift += 8U) {
-    out.push_back(static_cast<std::byte>((size >> shift) & 0xFFU));
+  // Sized once, then written: GCC 14 warns about push_back after reserve.
+  std::vector<std::byte> out(HEADER_SIZE + i_data.size());
+  out[0] = static_cast<std::byte>(i_id);
+  for (size_t index = 0U; index < 4U; ++index) {
+    out[1U + index] = static_cast<std::byte>((size >> (8U * index)) & 0xFFU);
   }
-  out.insert(out.end(), i_data.begin(), i_data.end());
+  std::ranges::copy(i_data, out.begin() + static_cast<ptrdiff_t>(HEADER_SIZE));
   return out;
 }
 

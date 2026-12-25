@@ -27,14 +27,6 @@ void HubBook::give(MirrorHubState& o_state, const HubPart i_part,
   }
 }
 
-void HubBook::effect(HubOuts& o_out, io::Effect i_effect) {
-  o_out.emplace_back(std::move(i_effect));
-}
-
-void HubBook::tell(HubOuts& o_out, MirrorHubNews i_news) {
-  o_out.emplace_back(std::move(i_news));
-}
-
 void HubBook::event(HubOuts& o_out, const uint32_t i_mirror,
                     MirrorEvent i_event) {
   tell(o_out, HubEvent{i_mirror, std::move(i_event)});
