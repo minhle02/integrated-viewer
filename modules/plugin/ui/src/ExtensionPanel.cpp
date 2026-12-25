@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -43,7 +44,6 @@ constexpr float SCROLLBAR_WIDTH = 3.0F;
 constexpr float TRACE_LINE_HEIGHT = 14.0F;
 constexpr size_t MOST_TRACE_LINES = 8U;
 constexpr float ERROR_ICON_WIDTH = 20.0F;
-constexpr const char* WINDOW_NAME = "##iv-plugins";
 
 struct Pressed {
   bool hovered = false;
@@ -108,7 +108,10 @@ struct ExtensionPanel::Impl {
         device(o_device),
         choice(std::move(i_choice)),
         onChoice(std::move(i_onChoice)),
-        generation(o_host.generation()) {}
+        generation(o_host.generation()),
+        // A window of its own for each panel: Dear ImGui names a window that
+        // is not a child by its name alone.
+        windowName(std::format("##iv-plugins-{}", static_cast<void*>(this))) {}
 
   PluginHost& host;
   PluginDevice& device;
@@ -141,6 +144,8 @@ struct ExtensionPanel::Impl {
 
   // The plugins as the window shows them.
   uint64_t generation;
+  // The name of the window, which no other panel has.
+  std::string windowName;
   std::vector<CardView> cards;
   float cardsWidth = -1.0F;
   uint64_t cardsGeneration = ~uint64_t{0};
@@ -548,7 +553,7 @@ struct ExtensionPanel::Impl {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, CORNER);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, tone(ui::COLOR_TOKEN_PANEL));
     ImGui::PushStyleColor(ImGuiCol_Border, tone(ui::COLOR_TOKEN_STRONG));
-    const bool open = ImGui::Begin(WINDOW_NAME, nullptr, flags);
+    const bool open = ImGui::Begin(windowName.c_str(), nullptr, flags);
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar(3);
     if (open) {

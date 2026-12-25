@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@ void ivTestRemoveVideo();
 void ivTestSetPixelRatio(double i_ratio);
 int32_t ivTestOverlayLog(char* o_target, int32_t i_size);
 int32_t ivTestOverlayStyle(char* o_target, int32_t i_size);
+int32_t ivTestOverlayCanvases(char* o_target, int32_t i_size);
 }
 
 namespace iv::platform {
@@ -55,10 +57,10 @@ TEST_CASE("BrowserOverlay has the place of the video, at the device's pixels") {
   BrowserVideo video;
   place(video);
 
-  BrowserOverlay::draw(LINE, {});
+  BrowserOverlay::draw(video, LINE, {});
 
   CHECK(textOf(ivTestOverlayStyle) ==
-        "iv-overlay block fixed none 210px 120px 400px 200px 800x400 -");
+        "iv-overlay-1 block fixed none 210px 120px 400px 200px 800x400 -");
 }
 
 TEST_CASE("BrowserOverlay draws the commands in UI units") {
@@ -66,7 +68,7 @@ TEST_CASE("BrowserOverlay draws the commands in UI units") {
   BrowserVideo video;
   place(video);
 
-  BrowserOverlay::draw(LINE, {});
+  BrowserOverlay::draw(video, LINE, {});
 
   // 400 pixels for 200 units: a scale of 2.
   CHECK(textOf(ivTestOverlayLog) ==
@@ -90,7 +92,7 @@ TEST_CASE("BrowserOverlay draws text, rectangles, circles and tags") {
       4.0, 100.0, 10.0, 18.0, 6.0, 2.0, 12.0, 1.0, RED, RED, RED, 1.0};
   const std::vector<std::string> texts = {"a\nb", "12 x 34"};
 
-  BrowserOverlay::draw(numbers, texts);
+  BrowserOverlay::draw(video, numbers, texts);
 
   const std::string log = textOf(ivTestOverlayLog);
   CHECK(log.find("round 1 2 30 40 3|fill rgba(255, 0, 0, 1)|arc 50 60 5|"
@@ -108,7 +110,7 @@ TEST_CASE("BrowserOverlay draws the last commands again at a new size") {
   const Fake fake;
   BrowserVideo video;
   place(video);
-  BrowserOverlay::draw(LINE, {});
+  BrowserOverlay::draw(video, LINE, {});
   static_cast<void>(textOf(ivTestOverlayLog));
 
   video.place(0.0F, 0.0F, 100.0F, 50.0F, 400.0F, 200.0F);
@@ -124,16 +126,50 @@ TEST_CASE("BrowserOverlay draws the last commands again at a new size") {
 TEST_CASE("BrowserOverlay has the holes of the video, and hides with it") {
   const Fake fake;
   BrowserVideo video;
-  BrowserOverlay::draw(LINE, {});
-  CHECK(textOf(ivTestOverlayStyle).starts_with("iv-overlay none "));
+  BrowserOverlay::draw(video, LINE, {});
+  CHECK(textOf(ivTestOverlayStyle).starts_with("iv-overlay-1 none "));
 
   place(video, {{150.0F, 50.0F, 200.0F, 200.0F}});
   CHECK(textOf(ivTestOverlayStyle) ==
-        "iv-overlay block fixed none 210px 120px 400px 200px 400x200 "
+        "iv-overlay-1 block fixed none 210px 120px 400px 200px 400x200 "
         "path('M0 0h100v200h-100Z')");
 
   video.hide();
-  CHECK(textOf(ivTestOverlayStyle).starts_with("iv-overlay none "));
+  CHECK(textOf(ivTestOverlayStyle).starts_with("iv-overlay-1 none "));
+}
+
+TEST_CASE("BrowserOverlay has a canvas over each video, which follows it") {
+  const Fake fake;
+  BrowserVideo first;
+  BrowserVideo second;
+  place(first);
+  second.place(250.0F, 50.0F, 100.0F, 100.0F, 400.0F, 200.0F);
+
+  BrowserOverlay::draw(second, LINE, {});
+  BrowserOverlay::draw(first, LINE, {});
+
+  // Each is made at its first draw, named as its video.
+  CHECK(textOf(ivTestOverlayCanvases) ==
+        "iv-overlay-2 block 510px kept|iv-overlay-1 block 210px kept");
+
+  second.hide();
+  CHECK(textOf(ivTestOverlayCanvases) ==
+        "iv-overlay-2 none 510px kept|iv-overlay-1 block 210px kept");
+}
+
+TEST_CASE("BrowserOverlay's canvas goes with its video") {
+  const Fake fake;
+  BrowserVideo first;
+  auto second = std::make_unique<BrowserVideo>();
+  place(first);
+  place(*second);
+  BrowserOverlay::draw(first, LINE, {});
+  BrowserOverlay::draw(*second, LINE, {});
+
+  second.reset();
+
+  CHECK(textOf(ivTestOverlayCanvases) ==
+        "iv-overlay-1 block 210px kept|iv-overlay-2 block 210px removed");
 }
 
 }  // namespace iv::platform

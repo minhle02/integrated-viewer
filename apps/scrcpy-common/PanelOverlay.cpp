@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <string>
 #include <utility>
 
 #include "iv/plugin/host/PanelSettings.h"
@@ -35,15 +36,18 @@ PanelOverlay::PanelOverlay(std::vector<std::filesystem::path> i_folders,
                            mvu::Dispatch<MirrorMsg> i_dispatch,
                            ExecInbox& o_inbox,
                            kvstorage::Store* const o_settings,
+                           const std::string_view i_section,
                            std::function<void(uint32_t)> i_redrawWithin,
                            std::unique_ptr<plugin::OverlayPainter> i_painter,
                            std::unique_ptr<plugin::AssetSource> i_assets)
     : m_host(std::move(i_folders), {}, std::move(i_assets)),
       m_device(std::move(i_dispatch), o_inbox),
-      m_panel(m_host, m_device, plugin::PanelSettings::read(o_settings),
-              [o_settings](const plugin::PanelChoice& i_choice) {
+      m_panel(m_host, m_device,
+              plugin::PanelSettings::read(o_settings, i_section),
+              [o_settings, section = std::string(i_section)](
+                  const plugin::PanelChoice& i_choice) {
                 if (o_settings != nullptr) {
-                  plugin::PanelSettings::write(*o_settings, i_choice);
+                  plugin::PanelSettings::write(*o_settings, i_choice, section);
                 }
               }),
       m_redrawWithin(std::move(i_redrawWithin)),

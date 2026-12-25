@@ -798,9 +798,11 @@ These checks are for the View panel of the Integrated page and the second mirror
 | 3 | While both mirrors run, pick **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop the mirror of …**, with the name of the second display. **No**, Esc and a click outside change nothing. **Yes** stops the second mirror and changes the layout | |
 | 4 | Pick **Two mirrors, terminal**, then close the app and open it again | The app opens with two mirrors | |
 | 5 | With **Two mirrors, terminal**, use a device with one display | The second mirror says **Choose a display**, and **Start** is off, with the reason. Choose **Display 0**: both mirrors can show it | |
-| 6 | Web page: run both mirrors, open the plugin panel of the first, then go to the Logcat page and back | Each picture is in its own place. The plugins' shapes are over the first mirror only. Both pictures go on the Logcat page, and come back | |
+| 6 | Web page: run both mirrors, open the plugin panel of each, then go to the Logcat page and back | Each picture is in its own place. The shapes of the plugins of each mirror are over that mirror only. Both pictures and their shapes go on the Logcat page, and come back | |
 | 7 | Web page: with the second mirror stopped, pick **Mirror, terminal, logcat** | The picture of the second mirror goes with it | |
 | 8 | Run `iv_integrated_desktop --screenshot out.png dark --layout two-mirrors-terminal` | The picture shows the second mirror at the lower right | |
+| 9 | With **Two mirrors, terminal**, open the plugin panel of each mirror. Press a key button in the panel of the second mirror | Both panels show all the plugins. The key goes to the display of the second mirror only | |
+| 10 | Set the first panel to **Single** and the second to **Grid**. Close the app and open it again | Each panel opens with its own choice | |
 
 #### Logcat page and fork
 

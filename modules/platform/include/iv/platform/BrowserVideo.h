@@ -24,8 +24,8 @@ struct VideoHole {
 
 // Decodes with the browser's VideoDecoder and draws on a canvas over the page.
 // Each BrowserVideo has its own decoder and its own canvas, named
-// iv-video-<n>: n is the lowest number that no other has when it is made. The
-// plugins' shapes are over the canvas of the lowest number. Web only.
+// iv-video-<n>: n is the lowest number that no other has when it is made.
+// BrowserOverlay draws the plugins' shapes over it. Web only.
 //
 // Only the main thread can reach the decoder, so push and reset give their work
 // to that thread and do not wait for it. A busy page cannot stall the mirror.

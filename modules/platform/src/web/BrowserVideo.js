@@ -4,8 +4,9 @@
 addToLibrary({
   // The videos, by the address of their BrowserVideo. Each has: number, which
   // names its canvas iv-video-<number>; decoder and codec; needKey, which is
-  // true when the next packet must be a key packet; and canvas and context. A
-  // picture of an old decoder is dropped.
+  // true when the next packet must be a key packet; canvas and context; and
+  // overlay, the layer of the plugins' shapes (BrowserOverlay.js). A picture
+  // of an old decoder is dropped.
   $ivVideo: {videos: new Map()},
 
   // The page's canvas of Dear ImGui.
@@ -24,17 +25,6 @@ addToLibrary({
       ivVideo.videos.set(owner, video);
     }
     return video;
-  },
-
-  // The video with the lowest number, which the app makes first: the plugins'
-  // shapes are over it. None if there is no video.
-  $ivVideoFirst__deps: ['$ivVideo'],
-  $ivVideoFirst: () => {
-    let first = null;
-    for (const video of ivVideo.videos.values()) {
-      if (!first || video.number < first.number) first = video;
-    }
-    return first;
   },
 
   // Made at first use, after the page's canvas, so that it is over it. The
@@ -153,15 +143,15 @@ addToLibrary({
     if (video) ivVideoClose(video);
   },
 
-  // The BrowserVideo goes: so do its decoder and its canvas.
-  ivWebVideoForget__deps: ['$ivVideo', '$ivVideoClose', '$ivOverlayFollow'],
+  // The BrowserVideo goes: so do its decoder, its canvas and its overlay.
+  ivWebVideoForget__deps: ['$ivVideo', '$ivVideoClose'],
   ivWebVideoForget: (owner) => {
     const video = ivVideo.videos.get(owner);
     if (!video) return;
     ivVideoClose(video);
+    video.overlay?.canvas?.remove?.();
     video.canvas?.remove?.();
     ivVideo.videos.delete(owner);
-    ivOverlayFollow();
   },
 
   // What is left of the rectangles i_rects when i_hole is cut out of them: up to
@@ -213,7 +203,8 @@ addToLibrary({
   ivWebVideoPlace__deps: ['$ivVideoOf', '$ivVideoCanvas', '$ivVideoPage', '$ivVideoClip',
                           '$ivOverlayFollow'],
   ivWebVideoPlace: (owner, x, y, width, height, displayWidth, displayHeight, holes, count) => {
-    const canvas = ivVideoCanvas(ivVideoOf(owner));
+    const video = ivVideoOf(owner);
+    const canvas = ivVideoCanvas(video);
     const page = ivVideoPage().getBoundingClientRect();
     // From Dear ImGui's units to CSS pixels.
     const scaleX = displayWidth > 0 ? page.width / displayWidth : 1;
@@ -232,15 +223,16 @@ addToLibrary({
                 HEAPF32[at + 2] * scaleX, HEAPF32[at + 3] * scaleY]);
     }
     ivVideoClip(canvas, width * scaleX, height * scaleY, cut);
-    ivOverlayFollow();  // the plugins' shapes go with the picture
+    ivOverlayFollow(video);  // the plugins' shapes go with the picture
   },
 
   ivWebVideoHide__proxy: 'sync',
   ivWebVideoHide__sig: 'vp',
   ivWebVideoHide__deps: ['$ivVideo', '$ivOverlayFollow'],
   ivWebVideoHide: (owner) => {
-    const canvas = ivVideo.videos.get(owner)?.canvas;
-    if (canvas) canvas.style.display = 'none';
-    ivOverlayFollow();
+    const video = ivVideo.videos.get(owner);
+    if (!video?.canvas) return;
+    video.canvas.style.display = 'none';
+    ivOverlayFollow(video);
   },
 });

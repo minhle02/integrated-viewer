@@ -18,7 +18,7 @@ The Integrated page puts its layouts in the panel. The layout is in the state of
 | `Pages::bar` is a `std::function<void()>`. | `Pages::bar` gets the page that shows. The app gives the bar the `ViewPanel` of that page. |
 | `IntegratedState` holds the page. `IntegratedCmd` is `NoCmd`. | `IntegratedState` also holds the layout, the pending layout, and the active widgets. `IntegratedCmd` has `StopWidgets` and `KeepLayout`. |
 | `IntegratedView` draws the scrcpy widget at the top, and the terminal and the logcat widget under it. | `IntegratedView` draws the widgets of a `LayoutGrid`: one at the top, two side by side under it. |
-| Each app has one mirror: one sink, one `MirrorService`, one runtime, one screen and one link. | Each integrated app has two mirrors. Each mirror is one `DesktopMirror` or `WebMirror`, which holds all its parts. The second one has no plugin panel. |
+| Each app has one mirror: one sink, one `MirrorService`, one runtime, one screen and one link. | Each integrated app has two mirrors. Each mirror is one `DesktopMirror` or `WebMirror`, which holds all its parts, its plugin panel included. |
 | `BrowserVideo.js` has one decoder and one canvas for the page. | It has one decoder and one canvas for each `BrowserVideo`. |
 | `AutoStart` watches a fixed set of widgets. | `AutoStart::watch` changes the set when the layout changes. A widget that comes into the set waits and starts, as at the start of the app. |
 
@@ -62,7 +62,8 @@ This subsection lists the choices that the design makes, and why.
 | Who draws the dialog? | `integrated::ChangeLayoutDialog`, with the question that `apps::LayoutQuestion` makes from the widgets that stop. A mirror is named by its display: `scrcpy::DisplayLabel::ofMirror` gives "HWC display 1 (Display 2)" when the device names the display, else "Display 2". `MirrorParts` uses `DisplayLabel::of` for its drop-down. | The shell does not know displays. |
 | Where is the layout kept between runs? | `apps::LayoutSettings`, section `integrated.layout`, key `layout`, version 1. The values are `mirror-terminal-logcat` and `two-mirrors-terminal`. A value that is not known gives the first layout. | As `ThemeSettings`. A name survives a change of the order of the table. |
 | When are the parts of the second mirror made? | At the start, with the first. | The links and their order stay fixed. `MirrorService` starts its threads only when a mirror runs. The sink keeps no picture until it decodes one. |
-| Does the second mirror have the plugin panel? | No. Its `ScrcpyWidgetView` has no overlay. | The plugins are for the controls of the car. One panel is enough. A later change can add one. |
+| Does the second mirror have the plugin panel? | Yes. Each mirror has its own `PanelOverlay`, with all the plugins: its own `PluginHost`, its own Lua state and its own device. The panel of the second mirror keeps its choice in the section `plugins.panel-2`; the first keeps it in `plugins.panel`, as the standalone app does. | The intent: the two mirrors are the same, except for the rules that choose their display. A plugin sends its keys and touches to its own mirror, so it works on the display of that mirror. |
+| Two plugin panels in one window | `ExtensionPanel` names its Dear ImGui window `##iv-plugins-<address>`, in place of `##iv-plugins`. | Dear ImGui names a window that is not a child by its name only. With one name, the two panels would draw into one window. |
 | Can a mirror have no display? | Yes. `MirrorState::displayId` becomes `std::optional<uint32_t>`. Empty: no display is chosen. The drop-down then says **Choose a display**. | The intent: the second mirror takes none when no display is free. |
 | How does a mirror know that a device is new to it? | `MirrorState::displayOf`: the serial of the device that `displayId` is for. A device that goes away clears `chosen` and the list, as now, but keeps `displayId` and `displayOf`. `DeviceChosen` with the serial of `displayOf` keeps the display. Another serial is a new device. | The rule "the same device goes back to its last display" needs to know the last device. |
 | What does a new device give? | `MirrorState::takesBuiltIn`. True for the first mirror: display 0 at once, and the built-in display when the list comes and does not have it, as now. False for the second mirror: no display. `SecondDisplay` then gives it one. | The first mirror works as now. |
@@ -73,7 +74,7 @@ This subsection lists the choices that the design makes, and why.
 | A display that comes late | While a widget waits and its link is not startable, `AutoStart` calls `FeatureLink::refresh()` every 2 seconds. `ScrcpyLink::refresh()` sends `DisplaysAsked`, which reads the list again and keeps the display. `FeatureLink::refresh()` does nothing by default. | A cluster display can come seconds after the device. The wait already has a time limit. |
 | Does a mirror that comes with a layout start by itself? | Yes. `AutoStart::watch` gives each widget that comes into the set a wait, as at the start of the app. The wait ends after 30 seconds. `AutoStart::widgetsOf(layout)` gives the set: the widgets of the layout, apart from the logcat widget. | The user picked a layout with a mirror in it. |
 | Two mirrors that start at once | One mirror of the process at a time pushes the server file and starts its server, until the server takes the video channel. A mutex in `MirrorRun` does this. | The server file has one place on the device. A push while the other server reads the file would break that server. |
-| Two videos on the web | `BrowserVideo.js` keeps a `Map` from each `BrowserVideo` to its decoder, codec, key state and canvas. Each canvas has the id `iv-video-<n>`: the constructor of `BrowserVideo` takes the lowest number that is free. The plugins' canvas follows the video of the lowest number, which is the first mirror's. `place` and `hide` name their video. A `BrowserVideo` that goes removes its canvas. `WebScreen` does not change. The app hides the canvas of a mirror that the page or the layout does not show. | Each mirror has its own decoder and its own place. The first mirror is made first. |
+| Two videos on the web | `BrowserVideo.js` keeps a `Map` from each `BrowserVideo` to its decoder, codec, key state and canvas. Each canvas has the id `iv-video-<n>`: the constructor of `BrowserVideo` takes the lowest number that is free. Each video has its own plugins' canvas, `iv-overlay-<n>`, made after the video's canvas at the first draw. `BrowserOverlay::draw` names the video, and `BrowserOverlayPainter` holds the video of its mirror. `place` and `hide` name their video, and move its plugins' canvas too. A `BrowserVideo` that goes removes both of its canvases. `WebScreen` does not change. The app hides the canvas of a mirror that the page or the layout does not show. | Each mirror has its own decoder and its own place. The first mirror is made first. |
 | The threads of the web page | `PTHREAD_POOL_SIZE` goes from 27 to 31: the 4 threads of the second mirror. | The pool is fixed before `main()`. |
 | The text of the change-device dialog | No change: "Changing device will stop the scrcpy, shell, and logcat. Are you sure?" `StopLinks` stops both mirrors. | The text names the features, and both mirrors are scrcpy. |
 | A picture of a layout | The desktop app reads `--layout KEY` with `--screenshot`. | A picture of each layout, with no settings. |
@@ -337,7 +338,7 @@ classDiagram
     MirrorSource source
     Runtime~MirrorUpdate~ runtime
     DesktopScreen screen
-    optional~PanelOverlay~ overlay
+    PanelOverlay overlay
     ScrcpyWidgetView view
   }
   class WebMirror {
@@ -345,7 +346,7 @@ classDiagram
     MirrorService service
     Runtime~MirrorUpdate~ runtime
     WebScreen screen
-    optional~PanelOverlay~ overlay
+    PanelOverlay overlay
     ScrcpyWidgetView view
   }
   MenuBarView ..> MenuBarInput
@@ -379,6 +380,9 @@ classDiagram
 - `scrcpy::DisplayLabel` is new and public: the words of `MirrorParts::label`, and the name of the display of a mirror.
 - `scrcpy::MirrorRun`: the push and the start of the server take turns in the process.
 - `platform::BrowserVideo` takes its number in its constructor. `place` and `hide` name their video.
+- `platform::BrowserOverlay::draw` takes the video. Each video has its own plugins' canvas. `BrowserOverlayPainter` takes the video of its mirror; with none, it draws nothing.
+- `plugin::PanelSettings` reads and writes a section that the caller names, `SECTION` by default. `SECOND_SECTION` is `plugins.panel-2`. `scrcpy::PanelOverlay` takes the section.
+- `plugin::ExtensionPanel` gives each panel a window name of its own.
 - `scrcpy::MirrorState::displayId` is optional. `displayOf`, `displayKept` and `takesBuiltIn` are new. `MirrorMsg` gets `DisplaysAsked`. `MirrorParts` shows **Choose a display**, and turns **Start** off when `MirrorUpdate::canStart` is false, with the reason. `MirrorUpdate::displaySize` reads it only while there is video, so it has one then. The plugins do not read it.
 - `ui::SelectableTextSpec` gets `oneLine`, `strong` and `mark`. `ui::DropdownSpec` and `ui::ThemeDropdownSpec` get `prefix`. `ThemeDropdown` loses its icon.
 - `IvRemote.ts` gets `title?: string`. A new declaration gives `Window` the field `ivTitle?: string`. The integrator guides say how to set the title.
@@ -772,6 +776,9 @@ This section lists what the automatic tests check.
   - A pick of the layout now does nothing. `WidgetsActive` sets `active`.
 - `LayoutQuestion`: a mirror is named by its display, with the name that the device gives it if there is one. With no display: "the second mirror". More than one widget: "A, B and C".
 - `BrowserVideo` (web): each video has its own canvas, named in the order that the videos are made. A video that goes removes its canvas, and a new one takes the free number. A reset of one does not close the decoder of the other.
+- `BrowserOverlay` (web): each video has its own plugins' canvas, named as its video, that takes the place of that video and hides with it. A video that goes removes its plugins' canvas.
+- `ExtensionPanel`: two panels draw in their own windows, and a key of each goes to the device of that panel.
+- `PanelSettings`: the second section keeps a choice of its own.
 - `LayoutSettings`: each key gives its layout. A key that is not known, or no store, gives the first layout. A write then a read gives the same layout.
 - `MirrorUpdate`:
   - A new device gives display 0 with `takesBuiltIn`, and none without it. A list without display 0 gives the built-in display with `takesBuiltIn`, and nothing without it.

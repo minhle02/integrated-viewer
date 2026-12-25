@@ -70,4 +70,19 @@ TEST_CASE("PanelSettings: an empty chosen id removes the key") {
   CHECK(text.find("chosen") == std::string::npos);
 }
 
+TEST_CASE("PanelSettings: the second section keeps a choice of its own") {
+  kvstorage::MemoryKvBackend backend;
+  auto store = kvstorage::Store::open(backend);
+  PanelSettings::write(store, {PANEL_MODE_SINGLE, "aaos"});
+  PanelSettings::write(store, {PANEL_MODE_GRID, "pointer"},
+                       PanelSettings::SECOND_SECTION);
+  store.flush();
+  const auto again = kvstorage::Store::open(backend);
+  CHECK(PanelSettings::read(&again) == PanelChoice{PANEL_MODE_SINGLE, "aaos"});
+  CHECK(PanelSettings::read(&again, PanelSettings::SECOND_SECTION) ==
+        PanelChoice{PANEL_MODE_GRID, "pointer"});
+  CHECK(backend.texts["plugins.panel-2"].find("chosen = 'pointer'") !=
+        std::string::npos);
+}
+
 }  // namespace iv::plugin

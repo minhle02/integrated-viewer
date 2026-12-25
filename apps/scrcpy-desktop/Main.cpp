@@ -38,6 +38,7 @@
 #include "iv/platform/PictureSlot.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/SocketTransport.h"
+#include "iv/plugin/host/PanelSettings.h"
 #include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
@@ -269,7 +270,7 @@ int32_t run(const Options& i_options) {
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
   PanelOverlay overlay(std::move(pluginFolders), runtime.dispatcher(),
-                       execInbox, settingsStore,
+                       execInbox, settingsStore, plugin::PanelSettings::SECTION,
                        [&screen](const uint32_t i_milliseconds) {
                          screen.redrawWithin(i_milliseconds);
                        });

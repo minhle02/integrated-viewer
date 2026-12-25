@@ -69,6 +69,7 @@ This section lists what the user can do.
   | **Two mirrors, terminal** | Mirror | Terminal | Second mirror |
 
 - The two mirrors show two displays of the chosen device, such as the main display and the cluster display of a car. Each mirror has its own display drop-down, its own **Start** and **Stop**, and its own buttons.
+- The two mirrors are the same, except for the rules that choose their display. Each mirror has all the plugins, in its own plugin panel. The plugins of a mirror send their keys and touches to the display of that mirror. Each panel keeps its own **Grid** or **Single** choice between runs.
 - Each mirror chooses its display by these rules:
 
   | When | The first mirror | The second mirror |

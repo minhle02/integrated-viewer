@@ -77,6 +77,7 @@
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -356,9 +357,10 @@ class WebApp {
         m_store(kvstorage::Store::open(m_backend)),
         // The buttons that the site added to the rail with window.ivNav.
         m_nav(m_window->waker()),
-        // The two mirrors. The first has the plugins: those of the app, then
-        // those that the page fetched before main. The second takes no display
-        // by itself: SecondDisplay gives it one.
+        // The two mirrors, each with all the plugins: those of the app, then
+        // those that the page fetched before main. Each panel keeps its own
+        // choice. The second takes no display by itself: SecondDisplay gives
+        // it one.
         m_first(m_link, *m_devices, *m_window, readServer(),
                 scrcpy::MirrorState{}, VIEWER_WINDOW,
                 MirrorPanel{.folders = {"/plugins", "/user-plugins"},
@@ -366,7 +368,10 @@ class WebApp {
         m_second(m_link, *m_devices, *m_window, readServer(),
                  scrcpy::MirrorState{.displayId = std::nullopt,
                                      .takesBuiltIn = false},
-                 VIEWER_WINDOW, std::nullopt),
+                 VIEWER_WINDOW,
+                 MirrorPanel{.folders = {"/plugins", "/user-plugins"},
+                             .settings = &m_store,
+                             .section = plugin::PanelSettings::SECOND_SECTION}),
         // The terminal.
         m_feed(FEED_LIMIT),
         m_shell(m_link, m_feed, m_window->waker()),
@@ -540,7 +545,7 @@ class WebApp {
   std::vector<integrated::RailButton> m_railButtons;  // of the last frame
   std::optional<uint32_t> m_pressedButton;            // of the last frame
 
-  // The first video is made first, so the plugins' shapes are over it.
+  // The first video is made first, so it is iv-video-1.
   WebMirror m_first;
   WebMirror m_second;
 

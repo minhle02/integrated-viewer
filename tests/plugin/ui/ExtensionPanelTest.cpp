@@ -107,8 +107,18 @@ class Harness {
   Harness(const Harness&) = delete;
   Harness& operator=(const Harness&) = delete;
   ~Harness() {
+    m_second.reset();
     m_panel.reset();
     ImGui::DestroyContext();
+  }
+
+  // A second panel of the same plugins, as the second mirror of the
+  // integrated apps has: in i_bounds, with its own device.
+  void addSecond(const Rect& i_bounds) {
+    m_secondBounds = i_bounds;
+    m_second = std::make_unique<ExtensionPanel>(*m_host, secondDevice,
+                                                PanelChoice{}, nullptr);
+    frames(3U);
   }
 
   void frames(const uint32_t i_count) {
@@ -120,6 +130,9 @@ class Harness {
       // As PanelOverlay: the host's tick, then the panel.
       m_host->tick(device, {.ready = enabled, .display = {}});
       m_panel->draw(BOUNDS, enabled, m_look);
+      if (m_second) {
+        m_second->draw(m_secondBounds, enabled, m_look);
+      }
       ImGui::EndFrame();
     }
   }
@@ -237,9 +250,11 @@ class Harness {
   }
   PluginHost& host() { return *m_host; }
   ExtensionPanel& panel() { return *m_panel; }
+  ExtensionPanel& second() { return *m_second; }
   const ui::Look& look() const { return m_look; }
 
   RecordingDevice device;
+  RecordingDevice secondDevice;
   bool enabled = true;
   // Each choice that the panel told.
   std::vector<PanelChoice> choices;
@@ -274,6 +289,8 @@ class Harness {
   ui::Look m_look;
   std::unique_ptr<PluginHost> m_host;
   std::unique_ptr<ExtensionPanel> m_panel;
+  std::unique_ptr<ExtensionPanel> m_second;
+  Rect m_secondBounds;
 };
 
 bool has(const std::vector<std::string>& i_calls, const std::string& i_call) {
@@ -312,6 +329,26 @@ TEST_CASE("ExtensionPanel: a key button presses on down and releases on up") {
   CHECK(harness.device.calls == std::vector<std::string>{"key down 24"});
   harness.up();
   CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+}
+
+TEST_CASE("ExtensionPanel: two panels have their own windows") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  harness.addSecond(Rect{WIDTH / 2.0F, BOUNDS.y, WIDTH / 2.0F, BOUNDS.height});
+  const Rect first = harness.panel().windowRect();
+  const Rect second = harness.second().windowRect();
+  CHECK(first.x == Approx(PANEL_EDGE));
+  CHECK(second.x == Approx(WIDTH / 2.0F + PANEL_EDGE));
+
+  // Vol+ of each panel goes to the device of that panel.
+  const Point at = harness.centerOf(0U, 1U);
+  harness.click(at.x, at.y);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+  CHECK(harness.secondDevice.calls.empty());
+  harness.click(at.x + second.x - first.x, at.y + second.y - first.y);
+  CHECK(harness.device.calls.size() == 2U);
+  CHECK(harness.secondDevice.calls ==
         std::vector<std::string>{"key down 24", "key up 24"});
 }
 

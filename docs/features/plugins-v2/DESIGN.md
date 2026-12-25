@@ -315,8 +315,8 @@ sequenceDiagram
 
 ### 2.8 The overlay on the web
 
-- `BrowserOverlay.js` makes `<canvas id="iv-overlay">` after `iv-video`, with `position: fixed` and `pointer-events: none`. Mouse and keys still go to ImGui.
-- Each time `BrowserVideo` places or hides the video canvas, the overlay canvas takes the same rectangle, the same holes and the same `display`. So the panel and the pop-ups show through it.
+- `BrowserOverlay.js` makes `<canvas id="iv-overlay-<n>">` after the canvas `iv-video-<n>` of its video, with `position: fixed` and `pointer-events: none`. Each video has its own overlay canvas. Mouse and keys still go to ImGui.
+- Each time `BrowserVideo` places or hides a video canvas, its overlay canvas takes the same rectangle, the same holes and the same `display`. So the panel and the pop-ups show through it. A video that goes removes its overlay canvas.
 - Its pixel size is its CSS size times `devicePixelRatio`. It draws with the 2D context. A new size clears the canvas, so it draws the last commands again.
 - The desktop and the web draw with the same code: `paintOverlay` draws on an `OverlayCanvas`. On the desktop, the canvas is the ImGui draw list. On the web, it is `OverlayCommands`, which writes a list of numbers: the picture's size in UI units, then a code and its numbers for each line, rectangle, circle, text and tag. The colors are ImGui's packed colors, made from the look in C++.
 - `BrowserOverlayPainter` makes the list in each frame, and sends it to the page only when it is not the same as the last one: a change of the scene, the rectangle, the look, the selection or the cross.

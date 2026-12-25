@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
-#include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -14,6 +14,7 @@
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/OpenH264Sink.h"
 #include "iv/platform/PictureSlot.h"
+#include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/DeviceLink.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/scrcpy/app/ExecInbox.h"
@@ -26,10 +27,13 @@
 
 namespace iv::integrated {
 
-// The plugin panel of a mirror: the folders of the plugins, and the settings.
+// The plugin panel of a mirror: the folders of the plugins, the settings, and
+// the section of the settings where the panel keeps its choice (see
+// plugin::PanelSettings).
 struct MirrorPanel {
   std::vector<std::filesystem::path> folders = {};
   kvstorage::Store* settings = nullptr;
+  std::string_view section = plugin::PanelSettings::SECTION;
 };
 
 // One mirror of the integrated desktop app, with all its parts, as
@@ -39,11 +43,10 @@ class DesktopMirror {
  public:
   // The link, the devices and the window must outlive this object. A decoder
   // that cannot be loaded gives no sink: a start then fails with the reason.
-  // With no panel, the mirror has no plugins.
   DesktopMirror(ports::DeviceLink& o_link, ports::DeviceService& o_devices,
                 ui::Window& o_window, const std::filesystem::path& i_decoder,
                 std::vector<std::byte> i_server, scrcpy::MirrorState i_start,
-                std::optional<MirrorPanel> i_panel)
+                MirrorPanel i_panel)
       : m_sink(loadSink(i_decoder, m_slot, o_window)),
         m_service(o_link, m_sink.get(), std::move(i_server), o_window.waker()),
         m_effects(m_service, o_devices, m_inbox),
@@ -51,7 +54,7 @@ class DesktopMirror {
         m_runtime(std::move(i_start), m_effects, {m_source}, o_window.waker()),
         m_screen(m_slot, o_window),
         m_overlay(makeOverlay(std::move(i_panel), o_window)),
-        m_view(m_screen, m_overlay ? &*m_overlay : nullptr) {}
+        m_view(m_screen, &m_overlay) {}
 
   DesktopMirror(const DesktopMirror&) = delete;
   DesktopMirror& operator=(const DesktopMirror&) = delete;
@@ -72,16 +75,13 @@ class DesktopMirror {
     return std::move(*sink);
   }
 
-  std::optional<scrcpy::PanelOverlay> makeOverlay(
-      std::optional<MirrorPanel> i_panel, ui::Window& o_window) {
-    if (!i_panel) {
-      return std::nullopt;
-    }
-    return std::optional<scrcpy::PanelOverlay>(
-        std::in_place, std::move(i_panel->folders), m_runtime.dispatcher(),
-        m_inbox, i_panel->settings, [&o_window](const uint32_t i_milliseconds) {
-          o_window.redrawWithin(i_milliseconds);
-        });
+  scrcpy::PanelOverlay makeOverlay(MirrorPanel i_panel, ui::Window& o_window) {
+    return scrcpy::PanelOverlay(std::move(i_panel.folders),
+                                m_runtime.dispatcher(), m_inbox,
+                                i_panel.settings, i_panel.section,
+                                [&o_window](const uint32_t i_milliseconds) {
+                                  o_window.redrawWithin(i_milliseconds);
+                                });
   }
 
   platform::PictureSlot m_slot;
@@ -92,7 +92,7 @@ class DesktopMirror {
   scrcpy::MirrorSource m_source;
   mvu::Runtime<scrcpy::MirrorUpdate> m_runtime;
   scrcpy::DesktopScreen m_screen;
-  std::optional<scrcpy::PanelOverlay> m_overlay;
+  scrcpy::PanelOverlay m_overlay;
   scrcpy::ScrcpyWidgetView m_view;
 };
 

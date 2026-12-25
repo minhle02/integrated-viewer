@@ -28,6 +28,7 @@
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/BrowserVideo.h"
 #include "iv/platform/MappedFile.h"
+#include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
@@ -163,12 +164,12 @@ class WebApp {
         // The plugins of the app, then those that the page fetched before main.
         m_overlay(
             {"/plugins", "/user-plugins"}, m_runtime.dispatcher(), m_execInbox,
-            &m_store,
+            &m_store, plugin::PanelSettings::SECTION,
             [this](const uint32_t i_milliseconds) {
               m_window->redrawWithin(i_milliseconds);
             },
             // Dear ImGui draws under the video's canvas.
-            std::make_unique<BrowserOverlayPainter>(),
+            std::make_unique<BrowserOverlayPainter>(m_video.get()),
             // A site's plugins have their files on the site.
             std::make_unique<FetchAssetSource>()),
         m_view(m_screen, &m_overlay) {

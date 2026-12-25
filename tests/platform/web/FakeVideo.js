@@ -8,10 +8,12 @@
 // A chunk whose first byte is 255 makes the decoder fail, a little later. A
 // codec "bad" makes configure throw. Any other chunk gives a picture of 64x48
 // a little later.
-// The canvas of the overlay, made after the video's, is kept too. Its 2D
-// context writes what it draws into a second log.
+// The canvases of the overlays, made after the videos', are kept too: the last
+// one made, and all of them. Their 2D contexts write what they draw into a
+// second log.
 addToLibrary({
-  $ivTestVideo: {log: [], decoder: null, video: null, videos: [], overlay: null, drawLog: []},
+  $ivTestVideo: {log: [], decoder: null, video: null, videos: [], overlay: null, overlays: [],
+                 drawLog: []},
 
   // A 2D context that writes each drawing call into drawLog.
   $ivTestContext__deps: ['$ivTestVideo'],
@@ -49,6 +51,7 @@ addToLibrary({
     state.video = null;
     state.videos = [];
     state.overlay = null;
+    state.overlays = [];
     state.drawLog = [];
     globalThis.devicePixelRatio = 1;
     globalThis.EncodedVideoChunk = class {
@@ -105,7 +108,10 @@ addToLibrary({
         height: 0,
         style: {},
         removed: false,
-        after: (element) => { state.overlay = element; },
+        after: (element) => {
+          state.overlay = element;
+          state.overlays.push(element);
+        },
         remove() { this.removed = true; },
         getContext: () => ivTestContext(),
       }),
@@ -148,6 +154,19 @@ addToLibrary({
          overlay.style.left, overlay.style.top, overlay.style.width, overlay.style.height,
          `${overlay.width}x${overlay.height}`, overlay.style.clipPath || '-'].join(' ') :
         'none';
+    stringToUTF8(text, target, size);
+    return lengthBytesUTF8(text);
+  },
+
+  // Each overlay canvas that was made, as "id display left removed", joined
+  // by "|".
+  ivTestOverlayCanvases__deps: ['$ivTestVideo', '$stringToUTF8', '$lengthBytesUTF8'],
+  ivTestOverlayCanvases__proxy: 'sync',
+  ivTestOverlayCanvases__sig: 'ipi',
+  ivTestOverlayCanvases: (target, size) => {
+    const text = ivTestVideo.overlays.map((overlay) =>
+        [overlay.id, overlay.style.display, overlay.style.left,
+         overlay.removed ? 'removed' : 'kept'].join(' ')).join('|');
     stringToUTF8(text, target, size);
     return lengthBytesUTF8(text);
   },

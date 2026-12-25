@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "iv/kvstorage/Store.h"
@@ -31,11 +32,11 @@ class PanelOverlay final : public Overlay {
   // the window for a frame within so many milliseconds, for a task that waits
   // for a time. i_painter draws the overlay; none: Dear ImGui. i_assets gives
   // the declared files of the plugins; none: their folders. o_settings keeps
-  // the panel's mode and plugin, and must outlive this object; none: they are
-  // not kept.
+  // the panel's mode and plugin, in i_section (see PanelSettings), and must
+  // outlive this object; none: they are not kept.
   PanelOverlay(std::vector<std::filesystem::path> i_folders,
                mvu::Dispatch<MirrorMsg> i_dispatch, ExecInbox& o_inbox,
-               kvstorage::Store* o_settings,
+               kvstorage::Store* o_settings, std::string_view i_section,
                std::function<void(uint32_t)> i_redrawWithin = {},
                std::unique_ptr<plugin::OverlayPainter> i_painter = nullptr,
                std::unique_ptr<plugin::AssetSource> i_assets = nullptr);

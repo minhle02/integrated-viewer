@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
-#include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -15,6 +15,7 @@
 #include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserVideo.h"
+#include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/DeviceLink.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/scrcpy/app/ExecInbox.h"
@@ -27,10 +28,13 @@
 
 namespace iv::integrated {
 
-// The plugin panel of a mirror: the folders of the plugins, and the settings.
+// The plugin panel of a mirror: the folders of the plugins, the settings, and
+// the section of the settings where the panel keeps its choice (see
+// plugin::PanelSettings).
 struct MirrorPanel {
   std::vector<std::filesystem::path> folders = {};
   kvstorage::Store* settings = nullptr;
+  std::string_view section = plugin::PanelSettings::SECTION;
 };
 
 // One mirror of the integrated web page, with all its parts, as
@@ -40,12 +44,11 @@ class WebMirror {
  public:
   // The link, the devices and the window must outlive this object. A browser
   // with no decoder gives no video: a start then fails. i_viewerWindow is the
-  // window of Dear ImGui that holds the picture. With no panel, the mirror has
-  // no plugins.
+  // window of Dear ImGui that holds the picture.
   WebMirror(ports::DeviceLink& o_link, ports::DeviceService& o_devices,
             ui::Window& o_window, std::vector<std::byte> i_server,
             scrcpy::MirrorState i_start, const char* const i_viewerWindow,
-            std::optional<MirrorPanel> i_panel)
+            MirrorPanel i_panel)
       : m_video(platform::BrowserVideo::isOffered()
                     ? std::make_unique<platform::BrowserVideo>()
                     : nullptr),
@@ -55,7 +58,7 @@ class WebMirror {
         m_runtime(std::move(i_start), m_effects, {m_source}, o_window.waker()),
         m_screen(m_video.get(), i_viewerWindow),
         m_overlay(makeOverlay(std::move(i_panel), o_window)),
-        m_view(m_screen, m_overlay ? &*m_overlay : nullptr) {}
+        m_view(m_screen, &m_overlay) {}
 
   WebMirror(const WebMirror&) = delete;
   WebMirror& operator=(const WebMirror&) = delete;
@@ -66,19 +69,15 @@ class WebMirror {
   scrcpy::WebScreen& screen() { return m_screen; }
 
  private:
-  std::optional<scrcpy::PanelOverlay> makeOverlay(
-      std::optional<MirrorPanel> i_panel, ui::Window& o_window) {
-    if (!i_panel) {
-      return std::nullopt;
-    }
-    return std::optional<scrcpy::PanelOverlay>(
-        std::in_place, std::move(i_panel->folders), m_runtime.dispatcher(),
-        m_inbox, i_panel->settings,
+  scrcpy::PanelOverlay makeOverlay(MirrorPanel i_panel, ui::Window& o_window) {
+    return scrcpy::PanelOverlay(
+        std::move(i_panel.folders), m_runtime.dispatcher(), m_inbox,
+        i_panel.settings, i_panel.section,
         [&o_window](const uint32_t i_milliseconds) {
           o_window.redrawWithin(i_milliseconds);
         },
         // Dear ImGui draws under the video's canvas.
-        std::make_unique<scrcpy::BrowserOverlayPainter>(),
+        std::make_unique<scrcpy::BrowserOverlayPainter>(m_video.get()),
         // A site's plugins have their files on the site.
         std::make_unique<scrcpy::FetchAssetSource>());
   }
@@ -90,7 +89,7 @@ class WebMirror {
   scrcpy::MirrorSource m_source;
   mvu::Runtime<scrcpy::MirrorUpdate> m_runtime;
   scrcpy::WebScreen m_screen;
-  std::optional<scrcpy::PanelOverlay> m_overlay;
+  scrcpy::PanelOverlay m_overlay;
   scrcpy::ScrcpyWidgetView m_view;
 };
 

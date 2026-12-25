@@ -1,56 +1,61 @@
-// The browser's side of BrowserOverlay: a canvas over the canvas of the first
-// video, where the plugins' shapes are drawn. Dear ImGui draws under the video,
-// so the shapes need their own canvas. It has the place, the size and the holes
-// of the video's canvas: BrowserVideo.js calls ivOverlayFollow each time it
-// moves a video.
+// The browser's side of BrowserOverlay: for each video, a canvas over the
+// video's canvas, where the plugins of its mirror draw their shapes. Dear ImGui
+// draws under the videos, so the shapes need their own canvases. Each has the
+// place, the size and the holes of its video's canvas: BrowserVideo.js calls
+// ivOverlayFollow each time it moves or hides a video, and removes the canvas
+// when the video goes.
 // It all runs on the main thread. globalThis is that thread's window.
 addToLibrary({
-  // numbers and texts: the last commands, to draw again after a resize.
-  $ivOverlay: {canvas: null, context: null, numbers: [], texts: []},
+  // The layer of a video, kept in the video's entry: the canvas, named
+  // iv-overlay-<number of the video>, and its context; numbers and texts, the
+  // last commands, to draw again after a resize.
+  $ivOverlayOf: (video) => {
+    video.overlay ??= {canvas: null, context: null, numbers: [], texts: []};
+    return video.overlay;
+  },
 
-  // Made at the first draw, after the first video's canvas, so that it is over
-  // it. The mouse and keys go through it to Dear ImGui.
-  $ivOverlayCanvas__deps: ['$ivOverlay', '$ivVideoFirst', '$ivVideoCanvas', '$ivVideoPage'],
-  $ivOverlayCanvas: () => {
-    if (!ivOverlay.canvas) {
+  // Made at the first draw, after the video's canvas, so that it is over it.
+  // The mouse and keys go through it to Dear ImGui.
+  $ivOverlayCanvas__deps: ['$ivOverlayOf', '$ivVideoCanvas'],
+  $ivOverlayCanvas: (video) => {
+    const layer = ivOverlayOf(video);
+    if (!layer.canvas) {
       const canvas = globalThis.document.createElement('canvas');
-      canvas.id = 'iv-overlay';
+      canvas.id = `iv-overlay-${video.number}`;
       canvas.style.position = 'fixed';
       canvas.style.pointerEvents = 'none';
       canvas.style.display = 'none';
-      const first = ivVideoFirst();
-      (first ? ivVideoCanvas(first) : ivVideoPage()).after(canvas);
-      ivOverlay.canvas = canvas;
-      ivOverlay.context = canvas.getContext('2d');
+      ivVideoCanvas(video).after(canvas);
+      layer.canvas = canvas;
+      layer.context = canvas.getContext('2d');
     }
-    return ivOverlay.canvas;
+    return layer.canvas;
   },
 
-  // Takes the place, the holes and the display of the first video's canvas,
-  // and hides with no video. Its pixels are its CSS size times
-  // devicePixelRatio. A new size clears the canvas, so the last commands are
-  // drawn again; repaint draws them anyway.
-  $ivOverlayFollow__deps: ['$ivOverlay', '$ivVideoFirst', '$ivOverlayPaint'],
-  $ivOverlayFollow: (repaint = false) => {
-    const canvas = ivOverlay.canvas;
+  // Takes the place, the holes and the display of the video's canvas. Its
+  // pixels are its CSS size times devicePixelRatio. A new size clears the
+  // canvas, so the last commands are drawn again; repaint draws them anyway.
+  $ivOverlayFollow__deps: ['$ivOverlayPaint'],
+  $ivOverlayFollow: (video, repaint = false) => {
+    const canvas = video.overlay?.canvas;
     if (!canvas) return;
-    const video = ivVideoFirst()?.canvas;
-    if (!video) {
+    const source = video.canvas;
+    if (!source) {
       canvas.style.display = 'none';
       return;
     }
     for (const key of ['left', 'top', 'width', 'height', 'clipPath', 'display']) {
-      canvas.style[key] = video.style[key];
+      canvas.style[key] = source.style[key];
     }
     const ratio = globalThis.devicePixelRatio || 1;
-    const width = Math.max(1, Math.round((parseFloat(video.style.width) || 0) * ratio));
-    const height = Math.max(1, Math.round((parseFloat(video.style.height) || 0) * ratio));
+    const width = Math.max(1, Math.round((parseFloat(source.style.width) || 0) * ratio));
+    const height = Math.max(1, Math.round((parseFloat(source.style.height) || 0) * ratio));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
       repaint = true;
     }
-    if (repaint) ivOverlayPaint();
+    if (repaint) ivOverlayPaint(video.overlay);
   },
 
   // A color of Dear ImGui (red in the low byte) as CSS.
@@ -67,9 +72,9 @@ addToLibrary({
   // Draws the last commands. See OverlayCommand in OverlayPainter.h: the width
   // and height of the picture in UI units, then each command with its numbers.
   // Points are in UI units, from the picture's corner. A color of -1 is none.
-  $ivOverlayPaint__deps: ['$ivOverlay', '$ivOverlayColor', '$ivOverlayFont'],
-  $ivOverlayPaint: () => {
-    const {canvas, context, numbers, texts} = ivOverlay;
+  $ivOverlayPaint__deps: ['$ivOverlayColor', '$ivOverlayFont'],
+  $ivOverlayPaint: (layer) => {
+    const {canvas, context, numbers, texts} = layer;
     if (!canvas || !context) return;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
@@ -163,22 +168,25 @@ addToLibrary({
     }
   },
 
-  // Callable from any thread. numbers points to count doubles; texts to
-  // textCount pointers to UTF-8 strings. They are copied before the call
-  // returns.
+  // Callable from any thread. owner is the BrowserVideo whose canvas the
+  // shapes are over. numbers points to count doubles; texts to textCount
+  // pointers to UTF-8 strings. They are copied before the call returns.
   ivWebOverlayDraw__proxy: 'sync',
-  ivWebOverlayDraw__sig: 'vpipi',
-  ivWebOverlayDraw__deps: ['$ivOverlay', '$ivOverlayCanvas', '$ivOverlayFollow', '$UTF8ToString'],
-  ivWebOverlayDraw: (numbers, count, texts, textCount) => {
+  ivWebOverlayDraw__sig: 'vppipi',
+  ivWebOverlayDraw__deps: ['$ivVideoOf', '$ivOverlayOf', '$ivOverlayCanvas', '$ivOverlayFollow',
+                           '$UTF8ToString'],
+  ivWebOverlayDraw: (owner, numbers, count, texts, textCount) => {
+    const video = ivVideoOf(owner);
+    const layer = ivOverlayOf(video);
     // Addresses past 2 GB arrive as negative numbers.
     const first = (numbers >>> 0) / 8;
-    ivOverlay.numbers = HEAPF64.slice(first, first + count);
+    layer.numbers = HEAPF64.slice(first, first + count);
     const list = [];
     for (let index = 0; index < textCount; ++index) {
       list.push(UTF8ToString(HEAPU32[(texts >>> 2) + index]));
     }
-    ivOverlay.texts = list;
-    ivOverlayCanvas();
-    ivOverlayFollow(true);
+    layer.texts = list;
+    ivOverlayCanvas(video);
+    ivOverlayFollow(video, true);
   },
 });

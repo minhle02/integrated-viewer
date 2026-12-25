@@ -77,6 +77,7 @@
 #include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/plugin/host/PanelSettings.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
@@ -208,24 +209,25 @@ int32_t run(const Options& i_options) {
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
 
-  // The two mirrors. The first has the plugins: those beside the program,
+  // The two mirrors, each with all the plugins: those beside the program,
   // then those of the user, where a later one replaces an earlier one with the
-  // same id. The second takes no display by itself: SecondDisplay gives it
-  // one.
+  // same id. Each panel keeps its own choice. The second takes no display by
+  // itself: SecondDisplay gives it one.
   std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
   const std::filesystem::path decoder = beside(IV_OPENH264_FILE);
   const std::vector<std::byte> server = readServer();
-  DesktopMirror first(link, devices, screen, decoder, server,
-                      scrcpy::MirrorState{},
-                      MirrorPanel{.folders = std::move(pluginFolders),
-                                  .settings = settingsStore});
+  DesktopMirror first(
+      link, devices, screen, decoder, server, scrcpy::MirrorState{},
+      MirrorPanel{.folders = pluginFolders, .settings = settingsStore});
   DesktopMirror second(
       link, devices, screen, decoder, server,
       scrcpy::MirrorState{.displayId = std::nullopt, .takesBuiltIn = false},
-      std::nullopt);
+      MirrorPanel{.folders = std::move(pluginFolders),
+                  .settings = settingsStore,
+                  .section = plugin::PanelSettings::SECOND_SECTION});
 
   // The terminal, as apps/terminal-desktop has it.
   terminal::Feed feed(FEED_LIMIT);
