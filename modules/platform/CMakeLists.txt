@@ -39,6 +39,8 @@ if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE
     src/CommandLinePosix.cpp
     src/ExecutablePathPosix.cpp
+    src/PollReactor.cpp
+    src/PollSocketsPosix.cpp
     src/ProcessServerLauncherPosix.cpp
     src/ProcessStarterPosix.cpp
     src/SocketTransportPosix.cpp
@@ -49,6 +51,8 @@ if(WIN32)
     src/CommandLineWindows.cpp
     src/MappedFileWindows.cpp
     src/ExecutablePathWindows.cpp
+    src/PollReactor.cpp
+    src/PollSocketsWindows.cpp
     src/ProcessServerLauncherWindows.cpp
     src/ProcessStarterWindows.cpp
     src/SocketTransportWindows.cpp

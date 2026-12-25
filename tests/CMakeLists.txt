@@ -105,6 +105,7 @@ if(TARGET iv_openh264 AND UNIX)
 endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
+    platform/PollReactorTest.cpp
     platform/ProcessServerLauncherTest.cpp
     platform/ProcessStarterTest.cpp
     platform/SocketTransportTest.cpp
