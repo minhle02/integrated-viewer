@@ -1,15 +1,13 @@
 # The integrated view for a browser: the scrcpy mirror, the shell and the log of
 # one Android device that the page's host offers, in one page with one device
 # bar. The log runs in an engine of the page: there is no remote engine. The
-# browser decodes the video. The picture is placed as the scrcpy page places it,
-# and the Logcat page opens the picked files and saves the captures as
-# downloads as the logcat page does, so their sources are shared.
+# browser decodes the video. The Logcat page opens the picked files and saves
+# the captures as downloads as the logcat page does, so their sources are
+# shared.
 add_executable(iv_integrated_web
   ../logcat-web/WebHost.cpp ../logcat-web/WebVolumes.cpp
-  ../scrcpy-web/BrowserOverlayPainter.cpp ../scrcpy-web/FetchAssetSource.cpp
-  ../scrcpy-web/WebScreen.cpp Main.cpp)
-target_include_directories(iv_integrated_web PRIVATE ../logcat-web
-  ../scrcpy-web)
+  BrowserOverlayPainter.cpp FetchAssetSource.cpp WebScreen.cpp Main.cpp)
+target_include_directories(iv_integrated_web PRIVATE ../logcat-web)
 target_link_libraries(iv_integrated_web PRIVATE
   iv_apps_common
   iv_apps_integrated
@@ -34,8 +32,7 @@ target_compile_definitions(iv_integrated_web PRIVATE
   IV_SCRCPY_SERVER_PATH="${IV_INTEGRATED_WEB_SERVER_PATH}")
 target_link_options(iv_integrated_web PRIVATE
   # Started before main(). The mirrors, the shell and the devices use none:
-  # they run on the loop, on the main thread.
-  # Started before main(). The log uses 10: the engine's pool (up to 6), the
+  # they run on the loop, on the main thread. The log uses 10: the engine's pool (up to 6), the
   # engine's looper, the cache store, and the 2 stores of temporary files.
   # The other 2 are spare. A thread that is not in the pool waits for the
   # loop. Each web page has 12.

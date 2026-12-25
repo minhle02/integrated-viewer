@@ -1,7 +1,8 @@
 # The scrcpy viewer for a browser: shows and controls an Android device that
 # the page's host offers. The browser decodes the video.
-add_executable(iv_scrcpy_web BrowserOverlayPainter.cpp FetchAssetSource.cpp
-  Main.cpp WebScreen.cpp)
+add_executable(iv_scrcpy_web ../integrated-web/BrowserOverlayPainter.cpp
+  ../integrated-web/FetchAssetSource.cpp Main.cpp ../integrated-web/WebScreen.cpp)
+target_include_directories(iv_scrcpy_web PRIVATE ../integrated-web)
 target_link_libraries(iv_scrcpy_web PRIVATE
   iv_apps_common
   iv_apps_scrcpy

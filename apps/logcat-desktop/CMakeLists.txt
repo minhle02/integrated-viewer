@@ -1,5 +1,6 @@
-add_executable(iv_logcat_desktop
-  DesktopHost.cpp DesktopVolumes.cpp Main.cpp Options.cpp Provider.cpp)
+add_executable(iv_logcat_desktop ../integrated-desktop/DesktopHost.cpp
+  ../integrated-desktop/DesktopVolumes.cpp Main.cpp Options.cpp Provider.cpp)
+target_include_directories(iv_logcat_desktop PRIVATE ../integrated-desktop)
 target_link_libraries(iv_logcat_desktop PRIVATE
   iv_apps_common
   iv_bridge_local

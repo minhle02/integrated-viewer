@@ -1,6 +1,7 @@
 # The scrcpy viewer for a computer: shows and controls an Android device. It
 # needs OpenH264's library to decode the video, which only some systems have.
-add_executable(iv_scrcpy_desktop DesktopScreen.cpp Main.cpp)
+add_executable(iv_scrcpy_desktop ../integrated-desktop/DesktopScreen.cpp Main.cpp)
+target_include_directories(iv_scrcpy_desktop PRIVATE ../integrated-desktop)
 target_link_libraries(iv_scrcpy_desktop PRIVATE
   iv_apps_common
   iv_apps_scrcpy
