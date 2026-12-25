@@ -170,9 +170,10 @@ class Provider<ports::TempFileStore> {
 template <>
 class Provider<logcat::CaptureService> {
  public:
+  // Its ingest is a feature of i_router's loop.
   static std::unique_ptr<logcat::CaptureService> create(
-      ports::DeviceService& i_devices, ports::TempFileStore& i_captures,
-      std::function<void()> i_wake);
+      io::Router& o_router, ports::DeviceService& i_devices,
+      ports::TempFileStore& i_captures, std::function<void()> i_wake);
 };
 
 }  // namespace iv::web

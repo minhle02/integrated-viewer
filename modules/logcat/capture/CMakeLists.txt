@@ -3,6 +3,8 @@
 iv_add_module(iv_logcat_capture
   SOURCES
     src/CaptureService.cpp
-    src/IngestThread.cpp
+    src/IngestTasks.cpp
+    src/IngestUpdate.cpp
+    src/JoinCopy.cpp
     src/JoinFinder.cpp
-  DEPS iv_logcat_api iv_logcat_core iv_ports)
+  DEPS iv_adb iv_io iv_logcat_api iv_logcat_core iv_ports)

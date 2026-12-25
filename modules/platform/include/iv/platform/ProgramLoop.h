@@ -48,6 +48,9 @@ class ProgramLoop {
   ~ProgramLoop();
 
   io::Router& router() { return m_loop->router(); }
+  // For an owner that starts and stops the loop itself. Its shutdown leaves
+  // the worker running until this object's own.
+  io::DeviceLoop& deviceLoop() { return *m_loop; }
   // Call once, after the features are added.
   [[nodiscard]] Running start();
   // Stops the loop, then the worker. Safe to call again.

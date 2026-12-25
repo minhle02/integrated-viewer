@@ -127,7 +127,7 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server on the file worker when it cannot reach it. `AdbDeviceService` adds it to the router, and tells its listeners of its news on the loop's thread. |
 | `scrcpy::MirrorHubUpdate` | `modules/scrcpy/mirror` | All mirrors of the process, their queue of server starts, and the streams and copies of plugins. |
 | `terminal::ShellUpdate` | `modules/terminal/session` | One shell, and the restarts of the adb daemon. |
-| `logcat::IngestUpdate` | `modules/logcat/capture` | One log stream into its capture file. |
+| `logcat::IngestUpdate` | `modules/logcat/capture` | The log streams of a program, each into its capture file. `CaptureService` adds it to the router, posts `StartIngest` and `CancelIngest`, and takes its news on the loop's thread. Its tasks are in `IngestTasks`. |
 | `platform::ThreadPool` | `modules/platform` | The CPU pool. It runs tasks by priority. |
 | `platform::FileWorker` | `modules/platform` | An `Executor` with one thread. On the web it is the thread that makes the OPFS calls. |
 | `ports::VideoDecoder` | `modules/ports` | Decodes packets into a picture buffer. `OpenH264Decoder` on desktop, `BrowserDecoder` (WebCodecs) on the web. |
@@ -248,21 +248,24 @@ sequenceDiagram
     participant F as File worker
     participant A as App (UI thread)
 
-    L->>I: apply(Start)
-    I-->>L: Submit(FILE, CreateTask), Open(exec:logcat -v threadtime -T 1)
-    F-->>L: post(ingest, Created{file})
+    L->>I: apply(StartIngest)
+    I-->>L: Submit(FILE, IngestMakeTask)
+    F-->>L: post(ingest, IngestFileMade{file})
+    I-->>L: Open(AdbServer), StartTimer(reply, 10 s)
+    Note over I: host:transport:serial, then<br/>exec:logcat -v threadtime -T 1
     L->>I: apply(Received(bytes))
-    Note over I: LineAssembler keeps whole lines.<br/>The first bytes start a timer of 100 ms.
-    L->>I: apply(TimerFired(flush))
-    I-->>L: Submit(FILE, WriteTask{file, bytes})
-    F-->>L: post(ingest, Written{file, size})
-    L->>I: apply(Written)
-    I-->>L: news Grew(size)
+    Note over I: LineAssembler keeps whole lines.
+    I-->>L: Submit(FILE, IngestWriteTask{file, lines}), StartTimer(write, 100 ms)
+    F-->>L: post(ingest, IngestWritten{file, count})
+    L->>I: apply(IngestWritten)
+    I-->>L: news IngestGrew(size)
     L-->>A: outbox, then the waker
 ```
 
-- The feature writes at once when 1 MB waits, and also on each flush timer. While the file is on lease, new lines wait in the state.
-- A stream that joins another capture starts a timer of 2 s. A `CopyTask` on the file worker copies the other capture up to the first line of the stream.
+- The first lines are written at once. Each write starts the write timer. The next write goes when the timer fires, or at once when 1 MB waits. While the file is on lease, new lines wait in the state.
+- When 8 MB waits, the feature gives `PauseRead`. When a write ends and less waits, it gives `ResumeRead`.
+- The ingest does not start the adb server. `DeviceWatchUpdate` starts it. If the server does not answer in 10 s, the stream fails.
+- A stream that joins another capture holds its lines until its first line. Then `IngestLookTask` looks for that line in the other capture, every 50 ms, for 2 s at most. `IngestCopyTask` copies the other capture up to that line, or all its whole lines.
 
 ### 2.7 A stop
 

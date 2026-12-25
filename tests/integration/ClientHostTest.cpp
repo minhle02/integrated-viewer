@@ -66,7 +66,9 @@ class Viewer {
       : captures(folder.path() / "captures", "logcat"),
         m_program(m_in, m_out,
                   {.disk = &m_disk,
-                   .streams = {.devices = &devices, .captures = &captures}},
+                   .streams = {.devices = &devices,
+                               .captures = &captures,
+                               .loop = &loop}},
                   {}),
         m_thread([this] { m_code = m_program.run(); }),
         port(m_in),
@@ -110,6 +112,7 @@ class Viewer {
   host::TempFolder folder;
   platform::DiskTempFileStore captures;
   FakeDeviceService devices;
+  TestDeviceLoop loop{devices};
 
  private:
   void deliver() {

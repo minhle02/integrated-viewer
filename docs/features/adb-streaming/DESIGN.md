@@ -43,23 +43,23 @@ sequenceDiagram
     actor U as User
     participant A as App
     participant C as CaptureService
-    participant I as IngestThread
-    participant D as DeviceService
+    participant I as IngestUpdate<br/>(device loop)
+    participant S as adb server
     participant E as Engine
 
     U->>A: Start
     A->>E: CloseSession
     A->>C: start(serial, ticket)
-    C->>I: start
-    I->>I: CaptureStore::create()
+    C->>I: StartIngest
+    I->>I: file task: CaptureStore::create()
     C-->>A: StreamChanged STARTING, with the file
     A->>E: OpenFiles(file)
     E->>C: follow(file)
     C-->>E: its extent so far
-    I->>D: openLogcat(serial)
+    I->>S: host:transport:serial, then exec:logcat
     C-->>A: StreamChanged RUNNING
     loop whole lines arrive
-        I->>I: TempFile::append
+        I->>I: write task: TempFile::append
         C-->>E: grew(extent)
         E-->>A: progress and rows, as for files
     end
@@ -69,7 +69,7 @@ sequenceDiagram
     C-->>A: StreamChanged STOPPED
 ```
 
-`openLogcat` and `follow` run on different threads. Either one can come first. Only the engine's `follow` is certain to come after the file exists.
+The device loop opens the log. The engine calls `follow` on its own thread. Either one can come first. Only the engine's `follow` is certain to come after the file exists.
 
 ## 3. Layers
 
@@ -82,7 +82,7 @@ This section lists each module, what it holds, and what it depends on.
 | `iv_device` | `AdbDeviceService` | `iv_adb`, `iv_ports` |
 | `iv_platform` | Desktop: `SocketTransport`, `ProcessServerLauncher`, `AdbLocator`, `DiskTempFileStore`. Web: `BrowserTransport`, `OpfsTempFileStore` | `iv_adb`, `iv_ports` |
 | `iv_logcat_core` | `LineAssembler` | Same as other core code |
-| `iv_logcat_capture` | `CaptureService`, `IngestThread` | The api, core and ports modules. Not the engine. |
+| `iv_logcat_capture` | `CaptureService`, `IngestUpdate` and its file tasks, `JoinFinder` | The api, core and ports modules, `iv_adb`, `iv_io`. Not the engine. |
 | `iv_logcat_engine` | `GrowthFeed`, `CaptureReader`, `CaptureTail` | Never `iv_adb` or `iv_logcat_capture` |
 | `apps/web-common/server` | The host website: the tunnel code, in TypeScript | `packetmux` (JS) |
 
@@ -182,10 +182,10 @@ classDiagram
     }
     Streamer <|.. CaptureService
     GrowingFiles <|.. CaptureService
-    CaptureService *-- IngestThread
+    CaptureService ..> IngestUpdate : posts through the Router
     CaptureService ..> DeviceService
-    IngestThread ..> CaptureStore : creates the file
-    IngestThread --> LineAssembler
+    IngestUpdate ..> CaptureStore : creates the file, in a task
+    IngestUpdate --> LineAssembler
     CaptureStore <|-- TempFileStore
     TempFileStore <|.. DiskTempFileStore
     TempFileStore <|.. OpfsTempFileStore
@@ -215,8 +215,8 @@ using StreamEvent = std::variant<DeviceList, StreamChanged>;
 
 - `Streamer::drain` gives the events that wait, oldest first. Of the `DeviceList` events, only the newest one stays.
 - `GrowingFiles::follow` gives the extent of a capture only the first time that the engine asks for it. A followed load reads the file from its start. It writes the cache as it reads. So the file must have no cache yet. A later open, such as one from the Explorer, reads the capture as any other file. That open uses its cache.
-- `CaptureService::start` removes the captures that have ended. It cancels the capture that runs. Then it starts a new `IngestThread`. `stop` cancels the last capture. Neither call waits.
-- The destructor of the service waits for a log that is still being opened. So the capture service must exist longer than the engine.
+- `CaptureService::start` removes the captures that have ended. It cancels the capture that runs. Then it posts `StartIngest` for the new capture. `stop` posts `CancelIngest` for the last capture. Neither call waits.
+- The device loop must stop before the capture service ends. The engine follows the files of the service, so the service must exist longer than the engine.
 
 ## 5. ADB client and transports
 
@@ -298,17 +298,19 @@ This section describes how a stream becomes a capture file, how captures are nam
 
 ### 6.1 Ingest
 
-This subsection describes what the ingest thread does for one stream.
+This subsection describes what the ingest does for one stream.
 
-The `IngestThread` in [IngestThread.cpp](../../../modules/logcat/capture/src/IngestThread.cpp) does these steps for one stream:
+`IngestUpdate`, in [IngestUpdate.cpp](../../../modules/logcat/capture/src/IngestUpdate.cpp), is a feature of the device loop. See [I/O loop](../io-loop/DESIGN.md). It does no I/O itself. Tasks on the file worker do the file work, in [IngestTasks.cpp](../../../modules/logcat/capture/src/IngestTasks.cpp). A task holds the file while it runs, and posts one result. For one stream, the ingest does these steps:
 
-1. It makes the file through the `CaptureStore`. The browser's store must not be called from the main thread. So the ingest thread makes the file, not the capture service.
-2. It opens the log of the device. This can take seconds. It can also start the ADB server.
-3. It reads the bytes. It gives them to a `LineAssembler`. The `LineAssembler` keeps the unfinished end of a line until its newline arrives.
-4. It appends the whole lines to the file. It does this at three times: 100 ms after the last write, when 1 MB of whole lines waits, and when the stream ends. The new bytes can be read when `append` returns. Then it tells the capture service that the file grew.
-5. When the stream ends or fails, it appends the unfinished line, if there is one. Then it tells the capture service that the file ended.
+1. A task makes the file through the `CaptureStore`. The browser's store must not be called from the main thread, and the main thread is the loop of the web.
+2. The ingest opens a channel to the ADB server. It asks for `host:transport:<serial>`, then for the log. It does not start the ADB server: the device watch starts it. If the server does not answer in 10 s, the stream fails.
+3. The ingest gives the bytes to a `LineAssembler`. The `LineAssembler` keeps the unfinished end of a line until its newline arrives.
+4. A task appends the whole lines to the file. The first lines are written at once. After a write, the next write waits for 100 ms, or until 1 MB of whole lines waits. Only one write runs at a time. The new bytes can be read when `append` returns. Then the ingest tells the capture service that the file grew.
+5. When 8 MB waits, the ingest pauses the reads of the channel. When a write ends and less than 8 MB waits, the reads continue.
+6. When the stream ends or fails, the last write includes the unfinished line, if there is one. Then a task lets the file go, and the ingest tells the capture service that the file ended.
 
-- No line is dropped. If the disk or the quota is full, `append` fails. The stream then stops, and the reason is given. The data that was captured stays.
+- No line is dropped while the loop runs. If the disk or the quota is full, `append` fails. The stream then stops, and the reason is given. The data that was captured stays.
+- When the device loop stops, for example when the program ends, the lines that wait are not written.
 - A failed start writes nothing, so its file is removed.
 - The 100 ms limit keeps the number of blocks low. There are 36,000 blocks an hour at most.
 

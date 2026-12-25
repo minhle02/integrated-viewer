@@ -154,7 +154,7 @@ flowchart TB
 | `iv_logcat_api` | `iv_logcat_core`, `iv_ports` | implementations. It is header-only. It holds `Engine`, `Streamer`, the requests, the events and the rows |
 | `iv_logcat_engine` | `iv_logcat_api`, `iv_logcat_core`, `iv_ports`, zstd | UI, OS calls. Any public header besides `ThreadedEngine.h`, `Ports.h` and `EngineSettings.h` |
 | `iv_logcat_wire` | `iv_logcat_api`, FlatBuffers | anything but encoding and decoding the wire |
-| `iv_logcat_capture` | `iv_logcat_api`, `iv_logcat_core`, `iv_ports` | UI, OS calls |
+| `iv_logcat_capture` | `iv_adb`, `iv_io`, `iv_logcat_api`, `iv_logcat_core`, `iv_ports` | UI, OS calls |
 | `iv_bridge_local` | `iv_logcat_api`, `iv_logcat_engine` | anything but giving the app an engine in its own process |
 | `iv_bridge_rpc` | `iv_logcat_api`, `iv_logcat_wire`, `iv_ports` | the network. It receives a link |
 | `iv_logcat_app` | `iv_logcat_api`, `iv_logcat_core`, `iv_mvu`, `iv_ports`, `iv_table_model` | ImGui, OS calls, the engine |
@@ -165,7 +165,7 @@ flowchart TB
 | `iv_adb` | `iv_base`. It defines the transport that it needs | OS calls, I/O, threads |
 | `iv_device` | `iv_adb`, `iv_io`, `iv_ports` | code of a feature, OS calls |
 | `iv_platform` | `iv_adb`, `iv_io`, `iv_ports`, the OS | code of a feature, UI |
-| `iv_host` | `iv_bridge_local`, `iv_logcat_capture`, `iv_logcat_wire`, `iv_platform`, FlatBuffers | UI |
+| `iv_host` | `iv_bridge_local`, `iv_io`, `iv_logcat_capture`, `iv_logcat_wire`, `iv_platform`, FlatBuffers | UI |
 
 - Features depend on `ports`, never on `platform`. `platform` depends on no feature.
 - `iv_device` gives device tracking and streams. Logcat uses it now. A shell or a scrcpy viewer can use it later.

@@ -84,7 +84,7 @@ flowchart TB
   end
   subgraph Capture["logcat/capture"]
     CS["CaptureService"]
-    IT["IngestThread + Join"]
+    IT["IngestUpdate + Join"]
   end
   Store["TempFileStore<br/>captures"]
   WS["Host::openWindow"]
@@ -130,7 +130,7 @@ sequenceDiagram
   participant B as fork window<br/>start-up
   participant BS as fork window<br/>TempFileStore
   participant BL as fork window<br/>logcat runtime
-  participant CS as CaptureService<br/>+ IngestThread
+  participant CS as CaptureService<br/>+ IngestUpdate
   participant D as device
   User->>A: New window
   A->>H: OpenWindow{ticket}
@@ -284,8 +284,8 @@ classDiagram
   class CaptureService {
     +start(StartStream)
   }
-  class IngestThread {
-    -join(source, first line)
+  class IngestUpdate {
+    +apply(state, msg)$ Step
   }
   class JoinFinder {
     +isDivider(line)$ bool
@@ -307,9 +307,9 @@ classDiagram
   ForkStart ..> TempFileStore
   TempFileStore <|.. DiskTempFileStore
   TempFileStore <|.. OpfsTempFileStore
-  CaptureService --> IngestThread
-  IngestThread --> JoinFinder
-  IngestThread ..> TempFileStore : reads source
+  CaptureService ..> IngestUpdate : posts through the Router
+  IngestUpdate --> JoinFinder
+  IngestUpdate ..> TempFileStore : reads source, in a task
   AppView ..> AppViewOffers
 ```
 
@@ -459,22 +459,17 @@ class JoinFinder {
                                         uint64_t offset);
 };
 
-// In IngestThread, between the start of the stream and follow().
-std::optional<base::Error> IngestThread::join(ports::LiveSource& o_source,
-                                              const ports::FileRef& i_from,
-                                              LineAssembler& o_held) {
-  const auto first = readUntilFirstLine(o_source, o_held);  // skips dividers
-  const auto deadline = now() + JOIN_PATIENCE;              // 2 s
-  std::optional<uint64_t> at;
-  while (!(at = lookFor(i_from, first, seen)) && !ended && now() < deadline) {
-    ended = readFor(o_source, o_held, JOIN_RETRY);            // 50 ms: keeps the device read
-  }
-  copy(i_from, at);                                         // up to L, or all whole lines
-  write(o_held.lines() from L);                             // the dividers before L are dropped
-  m_listener.joined(m_capture, at ? JOIN_STATE_JOINED : JOIN_STATE_GAP);
-  return std::nullopt;
-}
 ```
+
+`IngestUpdate` joins in its phases, on the device loop. The file work is done by tasks of the file worker, in `JoinCopy`:
+
+| Phase | What happens | Next |
+|---|---|---|
+| `HOLDING` | The lines of the device are held. Dividers are skipped. | The first line L comes: `LOOKING`. The device ends first: `COPYING`, all whole lines. |
+| `LOOKING` | A look task finds L in the other capture, from where the last look ended. The device is read between looks. | L found, the device ends, or 2 s pass: `COPYING`. Else another look after 50 ms. |
+| `COPYING` | A copy task copies the other capture up to L, or all its whole lines. | `IngestJoined`: `JOIN_STATE_JOINED`, or `JOIN_STATE_GAP` if L was not found. The held lines from L are written, and the stream goes on. |
+
+The dividers before L are dropped: the other capture has them. A stream that cannot open its log copies all of the other capture, and then ends.
 
 ## 5. Tests
 
@@ -486,7 +481,7 @@ This section lists what the automatic tests check.
 - `ForkTicket`: encode, then decode, gives the same ticket, also with `&`, `=`, `%`, spaces and Korean in the fields. A ticket of another version, or with no serial or no capture, decodes to nothing.
 - `AppUpdate`: **New window** with a running or stopped stream gives `OpenWindow`. With files or no log it gives nothing. `ForkArrived` with `streaming` false opens the capture as a file. With `streaming` true it starts the stream with `join` once the device is ready, and opens the file if the device is not ready.
 - `JoinFinder`: finds L at a line start only, at offset 0 too, and the last of two copies. It does not find L inside another line. It skips dividers.
-- `IngestThread` with a fake device and a growing fake source: the capture is the source up to L, then L and the stream, with no line twice. A source that never gets L gives the whole source, then the stream, and `JOIN_STATE_GAP`. A **Stop** at once, and a device that cannot be opened, still give the whole source.
+- `CaptureService` with a fake device and a growing fake source: the capture is the source up to L, then L and the stream, with no line twice. A source that never gets L gives the whole source, then the stream, and `JOIN_STATE_GAP`. A **Stop** at once, and a device that cannot be opened, still give the whole source.
 - `isWritten`: true while a `TempFile` of the store is open, false after it closes, an error for a missing file. On the desktop also from a second process. The web is checked by hand.
 - `ProcessStarter`: starts a program with the right words, also with `&`, `%`, spaces and Korean, in a test with a shell script. A program that is not there is an error.
 - Each app draws the Logcat page in a hidden window with `--screenshot`.

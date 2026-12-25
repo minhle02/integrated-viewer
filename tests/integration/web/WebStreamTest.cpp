@@ -100,7 +100,8 @@ class Viewer {
         m_devices(m_loop.router(), m_transport, device::AdbTimes{}),
         m_captures("temp-live-run", "logcat"),
         m_pool(3U),
-        m_streamer(m_devices, m_captures, [this] { m_wake.release(); }),
+        m_streamer(m_loop.router(), m_devices, m_captures,
+                   [this] { m_wake.release(); }),
         m_engine(bridge::LocalBridge::connect(
             Ports{m_routed, m_pool, &m_streamer}, SETTINGS,
             [this] { m_wake.release(); })) {

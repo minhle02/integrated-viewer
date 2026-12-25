@@ -287,12 +287,14 @@ class Viewer {
                  i_context->PlatformIO.Platform_ClipboardUserData)
           ->m_textCopied.c_str();
     };
+    m_loop.start();
     frames(3U);
   }
   Viewer(const Viewer&) = delete;
   Viewer& operator=(const Viewer&) = delete;
   ~Viewer() {
     m_engine.reset();
+    m_loop.shutdown();
     m_pool.shutdown();
     ImGui::DestroyContext();
   }
@@ -547,7 +549,8 @@ class Viewer {
   FakeDeviceService m_devices;
   MemoryTempFileStore m_captures;
   StreamingFiles m_routed{m_files, m_captures};
-  CaptureService m_streamer{m_devices, m_captures, [] {}};
+  TestDeviceLoop m_loop{m_devices};
+  CaptureService m_streamer{m_loop.router(), m_devices, m_captures, [] {}};
   std::unique_ptr<Engine> m_engine = bridge::LocalBridge::connect(
       Ports{m_routed, m_pool, &m_streamer}, EngineSettings{}, [] {});
   Desk m_desk;

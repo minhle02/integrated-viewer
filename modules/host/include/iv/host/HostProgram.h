@@ -16,6 +16,7 @@
 #include "iv/host/ProgressPacer.h"
 #include "iv/host/ReadLoop.h"
 #include "iv/host/VirtualFileSystem.h"
+#include "iv/io/DeviceLoop.h"
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/ports/CacheStore.h"
 #include "iv/ports/DeviceService.h"
@@ -42,6 +43,9 @@ struct HostSettings {
 struct StreamPorts {
   ports::DeviceService* devices = nullptr;
   ports::TempFileStore* captures = nullptr;
+  // The loop of the device features, not started yet: the program adds the
+  // streams to it, starts it, and stops it before the streams end.
+  io::DeviceLoop* loop = nullptr;
 };
 
 // What the caller decides on: the machine that the program may reach.

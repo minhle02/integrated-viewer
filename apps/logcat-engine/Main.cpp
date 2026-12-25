@@ -49,15 +49,19 @@ struct Streams {
                      std::nullopt, platform::AdbLocator::environment()),
                  ADB_START_PATIENCE),
         loop(std::move(i_loop)),
-        devices(loop->router(), transport, launcher, device::AdbTimes{}),
-        running(loop->start()) {}
+        devices(loop->router(), transport, launcher, device::AdbTimes{}) {}
+  Streams(const Streams&) = delete;
+  Streams& operator=(const Streams&) = delete;
+  Streams(Streams&&) = delete;
+  Streams& operator=(Streams&&) = delete;
+  // The loop stops before the devices end. The host starts it.
+  ~Streams() { loop->shutdown(); }
 
   platform::DiskTempFileStore captures;
   platform::SocketTransport transport;
   platform::ProcessServerLauncher launcher;
   std::unique_ptr<platform::ProgramLoop> loop;  // of the device features
   device::AdbDeviceService devices;             // it uses what is above
-  platform::ProgramLoop::Running running;       // last: the loop stops first
 };
 
 int serve(const HostOptions& i_options) {
@@ -107,7 +111,8 @@ int serve(const HostOptions& i_options) {
       {.caches = &caches,
        .disk = i_options.openPaths ? &files : nullptr,
        .streams = {.devices = streams ? &streams->devices : nullptr,
-                   .captures = streams ? &streams->captures : nullptr}},
+                   .captures = streams ? &streams->captures : nullptr,
+                   .loop = streams ? &streams->loop->deviceLoop() : nullptr}},
       settings);
   return program.run();
 }

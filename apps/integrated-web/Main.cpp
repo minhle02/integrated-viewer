@@ -357,7 +357,6 @@ class WebApp {
         m_transport(platform::BrowserTimes{}),
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
-        m_running(m_loop->start()),
         m_link(m_transport, device::AdbTimes{}),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
@@ -405,7 +404,9 @@ class WebApp {
         m_pool(workerCount()),
         m_captures(CAPTURES_FOLDER, "logcat"),
         m_saves(SAVES_FOLDER, "save"),
-        m_streamer(*m_devices, m_captures, m_window->waker()),
+        m_streamer(m_loop->router(), *m_devices, m_captures,
+                   m_window->waker()),
+        m_running(m_loop->start()),
         m_picker(m_picked),
         m_pickedFiles(m_picked),
         m_host(
@@ -550,10 +551,9 @@ class WebApp {
   std::optional<logcat::ForkTicket> m_ticket;
   platform::BrowserTransport m_transport;
   // The loop of the device features, on this thread. It runs once they are
-  // made, and stops before they end.
+  // made (see m_running), and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
-  platform::ProgramLoop::Running m_running;
   device::AdbDeviceLink m_link;
   platform::BrowserKvBackend m_backend;
   kvstorage::Store m_store;
@@ -579,6 +579,8 @@ class WebApp {
   platform::OpfsTempFileStore m_saves;  // the files that are downloaded
   platform::BrowserDownload m_download;
   logcat::CaptureService m_streamer;
+  // After the last feature of the loop, so that the loop stops first.
+  platform::ProgramLoop::Running m_running;
   platform::PickedFiles m_picked;
   platform::BrowserFilePicker m_picker;
   platform::BrowserFileSystem m_pickedFiles;

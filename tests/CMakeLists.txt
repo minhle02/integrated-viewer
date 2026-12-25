@@ -254,8 +254,9 @@ target_include_directories(iv_logcat_engine_tests
 iv_add_test(iv_logcat_capture_tests
   SOURCES
     logcat/capture/CaptureServiceTest.cpp
+    logcat/capture/IngestUpdateTest.cpp
     logcat/capture/JoinFinderTest.cpp
-  DEPS iv_logcat_capture)
+  DEPS iv_logcat_capture iv_platform)
 # For the bytes in memory that the fake devices' files are read as.
 target_include_directories(iv_logcat_capture_tests
   PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
@@ -350,6 +351,10 @@ iv_add_test(iv_integration_tests
   DEPS iv_logcat_app iv_logcat_capture iv_bridge_local iv_platform)
 target_compile_definitions(iv_integration_tests
   PRIVATE IV_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+# For the fake devices, and the store in memory that they use.
+target_include_directories(iv_integration_tests PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/logcat/capture"
+  "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 # Natively, the app's tests also run with an engine that a host runs.
 if(NOT EMSCRIPTEN)
   target_link_libraries(iv_integration_tests PRIVATE iv_bridge_rpc iv_host)
@@ -363,8 +368,6 @@ if(NOT EMSCRIPTEN)
     PRIVATE ${IV_VIEW_GENERATED})
   target_include_directories(iv_integration_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/logcat/client"
-    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/capture"
-    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine"
     "${CMAKE_CURRENT_SOURCE_DIR}/host")
 endif()
 if(EMSCRIPTEN)

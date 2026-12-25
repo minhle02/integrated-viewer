@@ -1,5 +1,5 @@
-// Streams written from a fake device into files in memory. Each stream has a
-// thread of its own; the test waits for what it says.
+// Streams written from a fake device into files in memory, on a device loop
+// of its own thread. The test waits for what the service says.
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -46,11 +46,18 @@ class Follower final : public ports::GrowthListener {
 
 class Rig {
  public:
-  Rig() : m_service(m_devices, m_store, [this] { m_wake.release(); }) {}
+  Rig()
+      : m_loop(m_devices),
+        m_service(m_loop.router(), m_devices, m_store,
+                  [this] { m_wake.release(); }) {
+    m_loop.start();
+  }
   Rig(const Rig&) = delete;
   Rig& operator=(const Rig&) = delete;
-  // A thread may still be opening a log when the test ends.
-  ~Rig() { m_devices.release(); }
+  Rig(Rig&&) = delete;
+  Rig& operator=(Rig&&) = delete;
+  // The loop stops before the service ends.
+  ~Rig() { m_loop.shutdown(); }
 
   // Takes what the service says until i_done.
   template <class Done>
@@ -122,6 +129,7 @@ class Rig {
   FakeDeviceService m_devices;
   MemoryTempFileStore m_store;
   std::counting_semaphore<> m_wake{0};
+  TestDeviceLoop m_loop;
   CaptureService m_service;
   std::vector<StreamEvent> m_events;
 };

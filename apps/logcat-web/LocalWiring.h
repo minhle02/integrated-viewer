@@ -51,12 +51,12 @@ class LocalWiring final : public Wiring {
     // before they end.
     std::unique_ptr<platform::ProgramLoop> loop;
     std::unique_ptr<ports::DeviceService> service;
-    std::optional<platform::ProgramLoop::Running> running;
     std::unique_ptr<ports::TempFileStore> captures;
     // Where the files to download are made.
     std::unique_ptr<ports::TempFileStore> saves;
-    // Last, as it uses what is above.
     std::unique_ptr<logcat::CaptureService> streamer;
+    // Last, after the last feature of the loop, so that the loop stops first.
+    std::optional<platform::ProgramLoop::Running> running;
   };
 
   static std::optional<DeviceParts> makeDeviceParts(

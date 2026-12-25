@@ -194,15 +194,14 @@ int32_t run(const Options& i_options) {
       platform::AdbLocator::find(i_options.adb,
                                  platform::AdbLocator::environment()),
       ADB_START_PATIENCE);
-  // The loop of the device features. It runs once they are made, and stops
-  // before they end.
+  // The loop of the device features. It runs once they are made (see running),
+  // and stops before they end.
   auto loop = platform::ProgramLoop::make();
   if (!loop) {
     return fail(loop.error().message);
   }
   device::AdbDeviceService devices((*loop)->router(), transport, launcher,
                                    device::AdbTimes{});
-  const platform::ProgramLoop::Running running = (*loop)->start();
   device::AdbDeviceLink link(transport, launcher, device::AdbTimes{});
 
   // The settings of the user, for the quick commands of the terminal, the
@@ -268,7 +267,10 @@ int32_t run(const Options& i_options) {
   const auto disk = std::make_unique<platform::RoutedFileSystem>();
   const std::filesystem::path capturesFolder = beside("temp-live-run");
   platform::DiskTempFileStore captures(capturesFolder, "logcat");
-  logcat::CaptureService streamer(devices, captures, screen.waker());
+  logcat::CaptureService streamer((*loop)->router(), devices, captures,
+                                  screen.waker());
+  // After the last feature of the loop, so that the loop stops first.
+  const platform::ProgramLoop::Running running = (*loop)->start();
   disk->route(ports::VOLUME_ID_FILES, diskFiles);
   disk->route(ports::VOLUME_ID_CAPTURES, captures);
   platform::DiskCacheStore caches;

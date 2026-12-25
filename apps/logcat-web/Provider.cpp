@@ -145,11 +145,12 @@ Provider<ports::TempFileStore>::createSaves() {
 }
 
 std::unique_ptr<logcat::CaptureService>
-Provider<logcat::CaptureService>::create(ports::DeviceService& i_devices,
+Provider<logcat::CaptureService>::create(io::Router& o_router,
+                                         ports::DeviceService& i_devices,
                                          ports::TempFileStore& i_captures,
                                          std::function<void()> i_wake) {
-  return std::make_unique<logcat::CaptureService>(i_devices, i_captures,
-                                                  std::move(i_wake));
+  return std::make_unique<logcat::CaptureService>(
+      o_router, i_devices, i_captures, std::move(i_wake));
 }
 
 }  // namespace iv::web

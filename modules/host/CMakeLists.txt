@@ -16,7 +16,7 @@ iv_add_module(iv_host
     src/VirtualFileSystem.cpp
     src/VolumeCacheStore.cpp
     src/VirtualFileWire.cpp
-  DEPS iv_bridge_local iv_logcat_capture iv_logcat_wire iv_platform)
+  DEPS iv_bridge_local iv_io iv_logcat_capture iv_logcat_wire iv_platform)
 
 # The code of the two schemas of the pipe: private to the sources that use it.
 set(IV_HOST_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated)

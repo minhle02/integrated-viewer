@@ -429,12 +429,14 @@ struct StreamRig {
   StreamRig() : captures(folder.path() / "captures", "logcat") {}
 
   HostPorts ports() {
-    return {.streams = {.devices = &devices, .captures = &captures}};
+    return {
+        .streams = {.devices = &devices, .captures = &captures, .loop = &loop}};
   }
 
   TempFolder folder;
   platform::DiskTempFileStore captures;
   logcat::FakeDeviceService devices;
+  logcat::TestDeviceLoop loop{devices};
 };
 
 bool isStream(const logcat::StreamEvent& i_event, const uint64_t i_ticket,

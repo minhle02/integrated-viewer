@@ -67,11 +67,12 @@ std::optional<LocalWiring::DeviceParts> LocalWiring::makeDeviceParts(
   parts.loop = platform::ProgramLoop::make().value();
   parts.service = Provider<ports::DeviceService>::create(parts.loop->router(),
                                                          *parts.transport);
-  parts.running.emplace(parts.loop->start());
   parts.captures = Provider<ports::TempFileStore>::create();
   parts.saves = Provider<ports::TempFileStore>::createSaves();
   parts.streamer = Provider<logcat::CaptureService>::create(
-      *parts.service, *parts.captures, std::move(i_wake));
+      parts.loop->router(), *parts.service, *parts.captures,
+      std::move(i_wake));
+  parts.running.emplace(parts.loop->start());
   return parts;
 }
 

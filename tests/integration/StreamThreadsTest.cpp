@@ -15,6 +15,7 @@
 #include <memory>
 #include <random>
 #include <semaphore>
+#include <stop_token>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -22,6 +23,7 @@
 #include <variant>
 #include <vector>
 
+#include "FakeDevices.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/RowText.h"
@@ -84,53 +86,21 @@ DeviceLog makeDeviceLog() {
   return log;
 }
 
-// Gives a log in pieces of any size, a little at a time, and then ends.
-class ReplaySource final : public ports::LiveSource {
- public:
-  explicit ReplaySource(const std::string& i_content) : m_content(i_content) {}
-
-  std::expected<base::ReadResult, base::Error> read(
-      const std::span<std::byte> o_buffer,
-      const std::chrono::milliseconds /*i_timeout*/) override {
-    if (m_offset == m_content.size()) {
-      return base::ReadResult{base::READ_STATE_END, 0U};
-    }
+// Sends a log in pieces of any size, a little at a time, and then ends it.
+void replay(const std::string& i_content, FakeLog& o_log,
+            const std::stop_token& i_stop) {
+  size_t offset = 0U;
+  while (offset < i_content.size() && !i_stop.stop_requested()) {
     // Slow enough that the stream lasts a good part of a second.
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
     // Pieces of many sizes, which cut lines anywhere.
-    const size_t count =
-        std::min<size_t>({o_buffer.size(), m_content.size() - m_offset,
-                          1U + (m_offset * 7919U) % 8000U});
-    std::ranges::copy(
-        std::as_bytes(std::span(m_content)).subspan(m_offset, count),
-        o_buffer.begin());
-    m_offset += count;
-    return base::ReadResult{base::READ_STATE_DATA, count};
+    const size_t count = std::min<size_t>(i_content.size() - offset,
+                                          1U + (offset * 7919U) % 8000U);
+    o_log.send(i_content.substr(offset, count));
+    offset += count;
   }
-
-  void cancel() override {}
-
- private:
-  const std::string& m_content;
-  size_t m_offset = 0U;
-};
-
-class ReplayService final : public ports::DeviceService {
- public:
-  explicit ReplayService(const std::string& i_content) : m_content(i_content) {}
-
-  void watch(ports::DeviceListener& /*i_listener*/) override {}
-  void unwatch(ports::DeviceListener& /*i_listener*/) override {}
-  void retry() override {}
-
-  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
-      const std::string& /*i_serial*/) override {
-    return std::make_unique<ReplaySource>(m_content);
-  }
-
- private:
-  const std::string& m_content;
-};
+  o_log.end();
+}
 
 std::string contentOf(const std::filesystem::path& i_file) {
   std::ifstream stream(i_file, std::ios::binary);
@@ -163,11 +133,18 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   platform::RoutedFileSystem routed;
   routed.route(ports::VOLUME_ID_FILES, files);
   routed.route(ports::VOLUME_ID_CAPTURES, store);
-  ReplayService devices(log.content);
+  FakeDeviceService devices;
+  const std::shared_ptr<FakeLog> device = devices.addLog();
+  TestDeviceLoop loop(devices);
   platform::ThreadPool pool(4U);
   std::counting_semaphore<> wake(0);
   // Before the engine, which follows its files.
-  CaptureService streamer(devices, store, [&wake] { wake.release(); });
+  CaptureService streamer(loop.router(), devices, store,
+                          [&wake] { wake.release(); });
+  loop.start();
+  std::jthread sender([&log, &device](const std::stop_token& i_stop) {
+    replay(log.content, *device, i_stop);
+  });
   auto engine = bridge::LocalBridge::connect(
       Ports{routed, pool, &streamer}, SETTINGS, [&wake] { wake.release(); });
 
@@ -242,6 +219,9 @@ TEST_CASE("A stream is written whole and read right while filters change") {
   }
   engine.reset();
   pool.shutdown();
+  sender.request_stop();
+  sender.join();
+  loop.shutdown();  // before the streamer ends
 
   REQUIRE(fetched);
   CHECK(changeCount > 0U);

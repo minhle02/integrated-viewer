@@ -218,10 +218,11 @@ int32_t run(const Options& i_options) {
   // before they end.
   std::unique_ptr<platform::ProgramLoop> loop;
   std::unique_ptr<ports::DeviceService> devices;
-  std::optional<platform::ProgramLoop::Running> running;
   std::unique_ptr<ports::TempFileStore> captures;
   // Before the engine, which follows its files.
   std::unique_ptr<logcat::CaptureService> streamer;
+  // After the last feature of the loop, so that the loop stops first.
+  std::optional<platform::ProgramLoop::Running> running;
   if (streams) {
     auto made = platform::ProgramLoop::make();
     if (!made) {
@@ -230,10 +231,10 @@ int32_t run(const Options& i_options) {
     loop = std::move(*made);
     devices = Provider<ports::DeviceService>::create(loop->router(), *transport,
                                                      *launcher);
-    running.emplace(loop->start());
     captures = Provider<ports::TempFileStore>::create();
-    streamer = Provider<logcat::CaptureService>::create(*devices, *captures,
-                                                        screen.waker());
+    streamer = Provider<logcat::CaptureService>::create(
+        loop->router(), *devices, *captures, screen.waker());
+    running.emplace(loop->start());
   }
   const auto files =
       Provider<platform::RoutedFileSystem>::create(*disk, captures.get());

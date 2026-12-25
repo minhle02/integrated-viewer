@@ -117,12 +117,15 @@ int HostProgram::run() {
   });
   // The streams first: the engine follows their files.
   if (m_ports.streams.devices != nullptr &&
-      m_ports.streams.captures != nullptr) {
+      m_ports.streams.captures != nullptr && m_ports.streams.loop != nullptr) {
     auto streams = std::make_unique<logcat::CaptureService>(
-        *m_ports.streams.devices, *m_ports.streams.captures,
-        [this] { pumpStreams(); });
-    const std::scoped_lock lock(m_streamMutex);
-    m_streams = std::move(streams);
+        m_ports.streams.loop->router(), *m_ports.streams.devices,
+        *m_ports.streams.captures, [this] { pumpStreams(); });
+    {
+      const std::scoped_lock lock(m_streamMutex);
+      m_streams = std::move(streams);
+    }
+    m_ports.streams.loop->start();
   }
   m_pacing =
       std::jthread([this](const std::stop_token i_stop) { pace(i_stop); });
@@ -161,12 +164,15 @@ int HostProgram::run() {
   // Progress that still waits is not sent: the program is ending.
   m_pacing.request_stop();
   m_pacing.join();
-  // After the engine, which follows the files it writes. It waits for a log
-  // that is still being opened, so no lock is held.
+  // After the engine, which follows the files it writes. The loop stops first,
+  // and no lock is held while it does: it may be telling news.
   std::unique_ptr<logcat::CaptureService> streams;
   {
     const std::scoped_lock lock(m_streamMutex);
     streams = std::move(m_streams);
+  }
+  if (streams) {
+    m_ports.streams.loop->shutdown();
   }
   streams.reset();
   m_files.reset();
