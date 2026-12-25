@@ -1,14 +1,16 @@
 # What the two integrated apps share: the links to the scrcpy and terminal
 # features, their start by themselves, the display of the second mirror, the
-# commands of the shell, its layout between runs and the question of its
-# dialog, and the buttons that a site adds to the rail. These are the only
+# commands of the shell, its layout and the alignment of each mirror between
+# runs, the question of its dialog, and the buttons that a site adds to the
+# rail. These are the only
 # parts that know the menu bar and all the features.
 add_library(iv_apps_integrated STATIC
-  AutoStart.cpp LayoutQuestion.cpp LayoutSettings.cpp RailButtons.cpp
-  ScrcpyLink.cpp SecondDisplay.cpp ShellEffects.cpp TerminalLink.cpp)
+  AutoStart.cpp LayoutQuestion.cpp LayoutSettings.cpp MirrorAlign.cpp
+  RailButtons.cpp ScrcpyLink.cpp SecondDisplay.cpp ShellEffects.cpp
+  TerminalLink.cpp)
 target_include_directories(iv_apps_integrated PUBLIC .)
 target_link_libraries(iv_apps_integrated
   PUBLIC iv_apps_common iv_integrated_app iv_integrated_ui iv_logcat_app iv_mvu
-         iv_platform iv_plugin_core iv_ports iv_scrcpy_app iv_scrcpy_ui
-         iv_terminal_app
+         iv_platform iv_plugin_core iv_ports iv_scrcpy_app iv_scrcpy_core
+         iv_scrcpy_ui iv_terminal_app
   PRIVATE iv_warnings)

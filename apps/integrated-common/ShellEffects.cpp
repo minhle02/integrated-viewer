@@ -28,6 +28,12 @@ void ShellEffects::run(
                      LayoutSettings::write(*m_settings, i_keep.layout);
                    }
                  },
+                 [this](const integrated::KeepAlign& i_keep) {
+                   if (m_settings != nullptr) {
+                     LayoutSettings::writeAlign(*m_settings, i_keep.mirror,
+                                                i_keep.align);
+                   }
+                 },
              },
              i_cmd);
 }

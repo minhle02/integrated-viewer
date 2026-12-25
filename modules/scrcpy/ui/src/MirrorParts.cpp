@@ -163,7 +163,7 @@ void banner(const MirrorStopped& i_stopped, const ui::Look& i_look) {
 // The mouse as a finger, the wheel, and the keys, over the picture. The overlay
 // sees each event of the mouse first, and may keep it from the device.
 void input(const MirrorState& i_state, const Rect& i_area,
-           const Rect& i_picture, Overlay* const o_overlay,
+           const Rect& i_picture, const Align i_align, Overlay* const o_overlay,
            const mvu::Dispatch<MirrorMsg>& i_dispatch) {
   const VideoSize size = MirrorUpdate::videoSize(i_state);
   const ImVec2 mouse = ImGui::GetMousePos();
@@ -183,14 +183,15 @@ void input(const MirrorState& i_state, const Rect& i_area,
   }
   if (ImGui::IsItemActivated()) {
     // A press starts a touch on the picture only, not on a bar.
-    if (const auto point = Letterbox::toVideo(at, i_area, size);
+    if (const auto point = Letterbox::toVideo(at, i_area, size, i_align);
         point && !taken(OVERLAY_INPUT_PRESS, 0.0F)) {
       i_dispatch.send(Pointer{TOUCH_ACTION_DOWN, point->x, point->y});
     }
   } else if (ImGui::IsItemActive() &&
              (io.MouseDelta.x != 0.0F || io.MouseDelta.y != 0.0F)) {
     if (!taken(OVERLAY_INPUT_MOVE, 0.0F)) {
-      const VideoPoint point = Letterbox::clampToVideo(at, i_area, size);
+      const VideoPoint point =
+          Letterbox::clampToVideo(at, i_area, size, i_align);
       i_dispatch.send(Pointer{TOUCH_ACTION_MOVE, point.x, point.y});
     }
   }
@@ -199,14 +200,15 @@ void input(const MirrorState& i_state, const Rect& i_area,
       (i_state.pressed && !ImGui::IsItemActive() &&
        !ImGui::IsMouseDown(ImGuiMouseButton_Left))) {
     if (!taken(OVERLAY_INPUT_RELEASE, 0.0F)) {
-      const VideoPoint point = Letterbox::clampToVideo(at, i_area, size);
+      const VideoPoint point =
+          Letterbox::clampToVideo(at, i_area, size, i_align);
       i_dispatch.send(Pointer{TOUCH_ACTION_UP, point.x, point.y});
     }
   }
   if (ImGui::IsItemHovered() &&
       (io.MouseWheel != 0.0F || io.MouseWheelH != 0.0F)) {
     // The plugins count steps as ui.mouse() does: down is positive.
-    if (const auto point = Letterbox::toVideo(at, i_area, size);
+    if (const auto point = Letterbox::toVideo(at, i_area, size, i_align);
         point && !taken(OVERLAY_INPUT_WHEEL,
                         -std::clamp(io.MouseWheel, -16.0F, 16.0F))) {
       i_dispatch.send(Wheel{point->x, point->y,
@@ -459,7 +461,8 @@ Rect MirrorParts::area(const MirrorState& i_state, Screen& o_screen,
                        Overlay* const o_overlay,
                        const std::string_view i_idleNote, const float i_height,
                        const ui::Look& i_look,
-                       const mvu::Dispatch<MirrorMsg>& i_dispatch) {
+                       const mvu::Dispatch<MirrorMsg>& i_dispatch,
+                       const Align i_align) {
   ImGui::PushStyleColor(ImGuiCol_ChildBg,
                         packed(i_look, ui::COLOR_TOKEN_TABLE));
   ImGui::BeginChild("mirror-area", ImVec2(0.0F, i_height));
@@ -471,10 +474,11 @@ Rect MirrorParts::area(const MirrorState& i_state, Screen& o_screen,
     o_screen.hide();
     placeholder(i_state, i_idleNote, i_look, i_dispatch);
   } else {
-    const Rect picture = Letterbox::fit(area, MirrorUpdate::videoSize(i_state));
+    const Rect picture =
+        Letterbox::fit(area, MirrorUpdate::videoSize(i_state), i_align);
     o_screen.draw(picture, isStopped(i_state));
     ImGui::InvisibleButton("screen", space);
-    input(i_state, area, picture, o_overlay, i_dispatch);
+    input(i_state, area, picture, i_align, o_overlay, i_dispatch);
     if (o_overlay != nullptr) {
       const ImVec2 mouse = ImGui::GetMousePos();
       const ScreenPoint at{mouse.x, mouse.y};

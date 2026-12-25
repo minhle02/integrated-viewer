@@ -60,6 +60,15 @@ IntegratedUpdate::apply(State i_state, const Msg& i_msg) {
                    out.emplace_back(KeepLayout{state.layout});
                  },
                  [&](const LayoutCancelled&) { state.pending.reset(); },
+                 [&](const AlignPicked& i_picked) {
+                   if (i_picked.mirror >= MIRROR_MAX ||
+                       i_picked.align >= PICTURE_ALIGN_MAX ||
+                       state.aligns.at(i_picked.mirror) == i_picked.align) {
+                     return;
+                   }
+                   state.aligns.at(i_picked.mirror) = i_picked.align;
+                   out.emplace_back(KeepAlign{i_picked.mirror, i_picked.align});
+                 },
                  [&](const WidgetsActive& i_changed) {
                    state.active = i_changed.active;
                  },

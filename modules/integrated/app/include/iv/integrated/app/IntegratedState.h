@@ -55,8 +55,40 @@ inline constexpr std::array<LayoutGrid, LAYOUT_MAX> LAYOUTS = {{
      .key = "two-mirrors-terminal"},
 }};
 
-// What the shell shows: the page and the layout. The menu bar has a state of
-// its own.
+// The mirrors of the Integrated page, and the widget of each.
+enum Mirror : uint8_t {
+  MIRROR_FIRST = 0,  // at the top, in each layout
+  MIRROR_SECOND,     // at the lower right of "Two mirrors, terminal"
+  MIRROR_MAX,
+};
+
+inline constexpr std::array<Widget, MIRROR_MAX> MIRROR_WIDGETS = {
+    WIDGET_SCRCPY, WIDGET_SCRCPY_2};
+
+// Where the picture of a mirror goes across its area. Up and down, it is
+// always in the middle.
+enum PictureAlign : uint8_t {
+  PICTURE_ALIGN_LEFT = 0,
+  PICTURE_ALIGN_CENTER,
+  PICTURE_ALIGN_RIGHT,
+  PICTURE_ALIGN_MAX,
+};
+
+struct AlignChoice {
+  std::string_view name = {};  // as the View panel shows it
+  std::string_view key = {};   // as the settings keep it
+};
+
+inline constexpr std::array<AlignChoice, PICTURE_ALIGN_MAX> ALIGNS = {{
+    {.name = "Left", .key = "left"},
+    {.name = "Center", .key = "center"},
+    {.name = "Right", .key = "right"},
+}};
+
+using MirrorAligns = std::array<PictureAlign, MIRROR_MAX>;
+
+// What the shell shows: the page, the layout, and where each mirror puts its
+// picture. The menu bar has a state of its own.
 struct IntegratedState {
   Page page = PAGE_INTEGRATED;
   Layout layout = LAYOUT_MIRROR_TERMINAL_LOGCAT;
@@ -65,6 +97,8 @@ struct IntegratedState {
   std::optional<Layout> pending = std::nullopt;
   // The widgets that start or run, as the app last told it.
   WidgetSet active = {};
+  // The alignment of each mirror, also of one that the layout does not show.
+  MirrorAligns aligns = {PICTURE_ALIGN_CENTER, PICTURE_ALIGN_CENTER};
 };
 
 }  // namespace iv::integrated

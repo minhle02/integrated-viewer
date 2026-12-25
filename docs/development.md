@@ -804,6 +804,21 @@ These checks are for the View panel of the Integrated page and the second mirror
 | 9 | With **Two mirrors, terminal**, open the plugin panel of each mirror. Press a key button in the panel of the second mirror | Both panels show all the plugins. The key goes to the display of the second mirror only | |
 | 10 | Set the first panel to **Single** and the second to **Grid**. Close the app and open it again | Each panel opens with its own choice | |
 
+#### Mirror alignment
+
+These checks are for the section **Picture alignment** of the View panel. Use a device with a portrait display, or a second display that is narrower than its area. Do them on the desktop app, then on the web page.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | On the Integrated page, open **View** | Under the layouts are a line and **Picture alignment**, with one row, **Mirror**. **Center** is marked | |
+| 2 | Start the mirror. Click **Left**, then **Right**, then **Center** | The picture goes to the left edge, the right edge, then the middle, at once. The panel stays open. Up and down, the picture stays in the middle | |
+| 3 | With the picture at the right, touch the picture, drag on it, and use the wheel on it. Click the bar at the left | The device gets each touch at the point under the mouse. A click on the bar does nothing on the device | |
+| 4 | Open the plugin panel and show a plugin's shapes, with the picture at the left | The shapes are over the picture. The plugin panel stays at the top left of the area | |
+| 5 | Pick **Two mirrors, terminal**, then open **View** | The section has two rows: **Mirror** and **Second mirror**. Their buttons line up. A click in one row moves only that mirror's picture | |
+| 6 | Set the first mirror to **Left** and the second to **Right**. Pick **Mirror, terminal, logcat**, then **Two mirrors, terminal** again | The section has one row while the layout has one mirror. The second mirror comes back with **Right** | |
+| 7 | Close the app and open it again | Each mirror has the alignment that it had | |
+| 8 | Show a wide display, such as a cluster display, that fills the width of its area. Click each alignment | The picture does not move | |
+
 #### Logcat page and fork
 
 These checks are for the rail, the Logcat page and **New window**. Do them on the desktop app, then on the web page.

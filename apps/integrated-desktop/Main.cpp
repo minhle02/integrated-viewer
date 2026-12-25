@@ -29,6 +29,7 @@
 #include "LayoutSettings.h"
 #include "LogcatLink.h"
 #include "MenuBarEffects.h"
+#include "MirrorAlign.h"
 #include "PruneTask.h"
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
@@ -44,6 +45,7 @@
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
+#include "iv/integrated/ui/AlignPicker.h"
 #include "iv/integrated/ui/ChangeLayoutDialog.h"
 #include "iv/integrated/ui/IntegratedView.h"
 #include "iv/integrated/ui/LayoutPicker.h"
@@ -319,11 +321,13 @@ int32_t run(const Options& i_options) {
       &scrcpyLink, &terminalLink, &logcatLink, &secondLink};
   apps::MenuBarEffects barEffects(links, &devices, settingsStore);
   // A fork window is for the log. The layout picked before, or the one of the
-  // picture.
+  // picture, and the alignments picked before. A picture reads no settings,
+  // so its mirrors are in the middle.
   IntegratedState shellStart;
   shellStart.layout = i_options.screenshot
                           ? i_options.layout
                           : apps::LayoutSettings::read(settingsStore);
+  shellStart.aligns = apps::LayoutSettings::readAligns(settingsStore);
   if (ticket) {
     shellStart.page = PAGE_LOGCAT;
   } else if (i_options.screenshot) {
@@ -357,8 +361,9 @@ int32_t run(const Options& i_options) {
   logcat::AppViewResult pageAfter;
   Widgets widgets;
   widgets.at(WIDGET_SCRCPY) = [&] {
-    first.view().draw(first.runtime().state(), look,
-                      first.runtime().dispatcher());
+    first.view().draw(
+        first.runtime().state(), look, first.runtime().dispatcher(),
+        apps::MirrorAlign::of(integrated.state().aligns.at(MIRROR_FIRST)));
   };
   widgets.at(WIDGET_TERMINAL) = [&] {
     terminalView.draw(terminalRuntime.state(), look,
@@ -369,15 +374,20 @@ int32_t run(const Options& i_options) {
         logcatRuntime.state(), look, logcatMemory, logcatRuntime.dispatcher());
   };
   widgets.at(WIDGET_SCRCPY_2) = [&] {
-    second.view().draw(second.runtime().state(), look,
-                       second.runtime().dispatcher());
+    second.view().draw(
+        second.runtime().state(), look, second.runtime().dispatcher(),
+        apps::MirrorAlign::of(integrated.state().aligns.at(MIRROR_SECOND)));
   };
-  // The View panel of each page: the layouts of the Integrated page.
+  // The View panel of each page: the layouts of the Integrated page, and the
+  // alignment of its mirrors. Only a layout closes the panel.
   const std::array<menubar::ViewPanel, PAGE_MAX> panels{
       {{.draw =
             [&](const ui::Look& i_look) {
-              return LayoutPicker::draw(integrated.state().layout, i_look,
-                                        integrated.dispatcher());
+              const bool picked = LayoutPicker::draw(
+                  integrated.state().layout, i_look, integrated.dispatcher());
+              AlignPicker::draw(integrated.state(), i_look,
+                                integrated.dispatcher());
+              return picked;
             }},
        {.offReason = "The Logcat page has no view settings"}}};
   const std::string_view title =

@@ -3,6 +3,7 @@
 #include "iv/mvu/Dispatch.h"
 #include "iv/scrcpy/app/MirrorMsg.h"
 #include "iv/scrcpy/app/MirrorState.h"
+#include "iv/scrcpy/core/Letterbox.h"
 #include "iv/scrcpy/ui/Overlay.h"
 #include "iv/scrcpy/ui/Screen.h"
 #include "iv/ui/Look.h"
@@ -20,8 +21,10 @@ class ScrcpyWidgetView {
   // overlay stays inside the picture area.
   explicit ScrcpyWidgetView(Screen& o_screen, Overlay* o_overlay = nullptr);
 
+  // i_align puts the picture across its area.
   void draw(const MirrorState& i_state, const ui::Look& i_look,
-            const mvu::Dispatch<MirrorMsg>& i_dispatch);
+            const mvu::Dispatch<MirrorMsg>& i_dispatch,
+            Align i_align = ALIGN_CENTER);
 
  private:
   Screen& m_screen;

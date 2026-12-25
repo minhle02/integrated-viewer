@@ -9,6 +9,7 @@
 #include "LayoutQuestion.h"
 #include "LayoutSettings.h"
 #include "MemoryKvBackend.h"
+#include "MirrorAlign.h"
 #include "SecondDisplay.h"
 #include "ShellEffects.h"
 #include "iv/kvstorage/SettingKey.h"
@@ -87,6 +88,53 @@ TEST_CASE("LayoutSettings: an unknown key, or no store, gives the first") {
         integrated::LAYOUT_MIRROR_TERMINAL_LOGCAT);
 }
 
+TEST_CASE("LayoutSettings: each mirror keeps its own alignment") {
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  LayoutSettings::write(store, integrated::LAYOUT_TWO_MIRRORS_TERMINAL);
+  CHECK(LayoutSettings::readAligns(&store) ==
+        integrated::MirrorAligns{integrated::PICTURE_ALIGN_CENTER,
+                                 integrated::PICTURE_ALIGN_CENTER});
+  LayoutSettings::writeAlign(store, integrated::MIRROR_SECOND,
+                             integrated::PICTURE_ALIGN_RIGHT);
+  LayoutSettings::writeAlign(store, integrated::MIRROR_FIRST,
+                             integrated::PICTURE_ALIGN_LEFT);
+  CHECK(LayoutSettings::readAligns(&store) ==
+        integrated::MirrorAligns{integrated::PICTURE_ALIGN_LEFT,
+                                 integrated::PICTURE_ALIGN_RIGHT});
+  CHECK(store.getOr(
+            kvstorage::SettingKey{"integrated.layout", "second-mirror-align"},
+            std::string()) == "right");
+  CHECK(store.getOr(
+            kvstorage::SettingKey{"integrated.layout", "first-mirror-align"},
+            std::string()) == "left");
+  // The layout does not change.
+  CHECK(LayoutSettings::read(&store) ==
+        integrated::LAYOUT_TWO_MIRRORS_TERMINAL);
+}
+
+TEST_CASE("LayoutSettings: an unknown alignment, or no store, is center") {
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  REQUIRE(
+      store
+          .set(kvstorage::SettingKey{"integrated.layout", "first-mirror-align"},
+               std::string("top"))
+          .has_value());
+  const integrated::MirrorAligns center{integrated::PICTURE_ALIGN_CENTER,
+                                        integrated::PICTURE_ALIGN_CENTER};
+  CHECK(LayoutSettings::readAligns(&store) == center);
+  CHECK(LayoutSettings::readAligns(nullptr) == center);
+}
+
+TEST_CASE("MirrorAlign: each alignment of the shell is the mirror's") {
+  CHECK(MirrorAlign::of(integrated::PICTURE_ALIGN_LEFT) == scrcpy::ALIGN_LEFT);
+  CHECK(MirrorAlign::of(integrated::PICTURE_ALIGN_CENTER) ==
+        scrcpy::ALIGN_CENTER);
+  CHECK(MirrorAlign::of(integrated::PICTURE_ALIGN_RIGHT) ==
+        scrcpy::ALIGN_RIGHT);
+}
+
 TEST_CASE("ShellEffects: StopWidgets stops those widgets that are active") {
   std::array<FakeLink, integrated::WIDGET_MAX> links;
   links[integrated::WIDGET_TERMINAL].isActive = false;
@@ -116,6 +164,19 @@ TEST_CASE("ShellEffects: KeepLayout keeps the layout in the settings") {
                   [](const integrated::IntegratedMsg& /*msg*/) {}));
   CHECK(LayoutSettings::read(&store) ==
         integrated::LAYOUT_TWO_MIRRORS_TERMINAL);
+}
+
+TEST_CASE("ShellEffects: KeepAlign keeps the alignment of that mirror") {
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  ShellEffects effects({}, &store);
+  effects.run(integrated::KeepAlign{integrated::MIRROR_SECOND,
+                                    integrated::PICTURE_ALIGN_LEFT},
+              mvu::Dispatch<integrated::IntegratedMsg>(
+                  [](const integrated::IntegratedMsg& /*msg*/) {}));
+  CHECK(LayoutSettings::readAligns(&store) ==
+        integrated::MirrorAligns{integrated::PICTURE_ALIGN_CENTER,
+                                 integrated::PICTURE_ALIGN_LEFT});
 }
 
 TEST_CASE("SecondDisplay: it takes a display that the first does not show") {

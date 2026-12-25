@@ -16,6 +16,12 @@ struct KeepLayout {
   Layout layout = LAYOUT_MIRROR_TERMINAL_LOGCAT;
 };
 
-using IntegratedCmd = std::variant<StopWidgets, KeepLayout>;
+// Keep the alignment of the mirror between runs.
+struct KeepAlign {
+  Mirror mirror = MIRROR_FIRST;
+  PictureAlign align = PICTURE_ALIGN_CENTER;
+};
+
+using IntegratedCmd = std::variant<StopWidgets, KeepLayout, KeepAlign>;
 
 }  // namespace iv::integrated

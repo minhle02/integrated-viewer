@@ -35,7 +35,8 @@ ScrcpyWidgetView::ScrcpyWidgetView(Screen& o_screen, Overlay* const o_overlay)
     : m_screen(o_screen), m_overlay(o_overlay) {}
 
 void ScrcpyWidgetView::draw(const MirrorState& i_state, const ui::Look& i_look,
-                            const mvu::Dispatch<MirrorMsg>& i_dispatch) {
+                            const mvu::Dispatch<MirrorMsg>& i_dispatch,
+                            const Align i_align) {
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
   ui::Toolbar::begin("mirror-bar", i_look);
   ui::Text::draw({.text = "Scrcpy", .kind = ui::TEXT_KIND_DIM}, i_look);
@@ -49,7 +50,7 @@ void ScrcpyWidgetView::draw(const MirrorState& i_state, const ui::Look& i_look,
 
   const std::string note = idleNote(i_state);
   const Rect area = MirrorParts::area(i_state, m_screen, m_overlay, note, 0.0F,
-                                      i_look, i_dispatch);
+                                      i_look, i_dispatch, i_align);
   ImGui::PopStyleVar();
   // The widget has no status line: the overlay's note floats at the bottom of
   // the area.

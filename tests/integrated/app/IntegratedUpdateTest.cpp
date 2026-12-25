@@ -110,6 +110,42 @@ TEST_CASE("IntegratedUpdate: a pick of the layout now does nothing") {
             .out.empty());
 }
 
+TEST_CASE("IntegratedUpdate: AlignPicked changes that mirror and keeps it") {
+  const auto step = IntegratedUpdate::apply(
+      {}, AlignPicked{MIRROR_SECOND, PICTURE_ALIGN_RIGHT});
+  CHECK(step.state.aligns.at(MIRROR_SECOND) == PICTURE_ALIGN_RIGHT);
+  CHECK(step.state.aligns.at(MIRROR_FIRST) == PICTURE_ALIGN_CENTER);
+  REQUIRE(step.out.size() == 1U);
+  const auto* const keep = std::get_if<KeepAlign>(step.out.data());
+  REQUIRE(keep != nullptr);
+  CHECK(keep->mirror == MIRROR_SECOND);
+  CHECK(keep->align == PICTURE_ALIGN_RIGHT);
+}
+
+TEST_CASE("IntegratedUpdate: an alignment that changes nothing gives nothing") {
+  IntegratedState state;
+  state.aligns.at(MIRROR_FIRST) = PICTURE_ALIGN_LEFT;
+  for (const AlignPicked picked :
+       {AlignPicked{MIRROR_FIRST, PICTURE_ALIGN_LEFT},
+        AlignPicked{MIRROR_MAX, PICTURE_ALIGN_RIGHT},
+        AlignPicked{MIRROR_FIRST, PICTURE_ALIGN_MAX}}) {
+    const auto step = IntegratedUpdate::apply(state, picked);
+    CHECK(step.state.aligns == state.aligns);
+    CHECK(step.out.empty());
+  }
+}
+
+TEST_CASE("IntegratedUpdate: a change of layout keeps the alignments") {
+  IntegratedState state;
+  state.aligns = {PICTURE_ALIGN_LEFT, PICTURE_ALIGN_RIGHT};
+  const auto two =
+      IntegratedUpdate::apply(state, LayoutPicked{LAYOUT_TWO_MIRRORS_TERMINAL});
+  CHECK(two.state.aligns == state.aligns);
+  const auto one = IntegratedUpdate::apply(
+      two.state, LayoutPicked{LAYOUT_MIRROR_TERMINAL_LOGCAT});
+  CHECK(one.state.aligns == state.aligns);
+}
+
 TEST_CASE("IntegratedUpdate: WidgetsActive sets the active widgets") {
   const WidgetSet active = WidgetSet().set(WIDGET_TERMINAL);
   const auto step = IntegratedUpdate::apply({}, WidgetsActive{active});

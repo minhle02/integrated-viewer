@@ -22,12 +22,18 @@ struct LayoutConfirmed {};
 // No, Escape, or a click outside the dialog of the layout.
 struct LayoutCancelled {};
 
+// From the View panel of the Integrated page: where a mirror puts its picture.
+struct AlignPicked {
+  Mirror mirror = MIRROR_FIRST;
+  PictureAlign align = PICTURE_ALIGN_CENTER;
+};
+
 // From the app, when the set of the widgets that start or run changes.
 struct WidgetsActive {
   WidgetSet active = {};
 };
 
 using IntegratedMsg = std::variant<PagePicked, LayoutPicked, LayoutConfirmed,
-                                   LayoutCancelled, WidgetsActive>;
+                                   LayoutCancelled, AlignPicked, WidgetsActive>;
 
 }  // namespace iv::integrated

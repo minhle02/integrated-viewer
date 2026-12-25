@@ -26,6 +26,7 @@
 #include "LayoutSettings.h"
 #include "LogcatLink.h"
 #include "MenuBarEffects.h"
+#include "MirrorAlign.h"
 #include "PruneTask.h"
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
@@ -43,6 +44,7 @@
 #include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
+#include "iv/integrated/ui/AlignPicker.h"
 #include "iv/integrated/ui/ChangeLayoutDialog.h"
 #include "iv/integrated/ui/IntegratedView.h"
 #include "iv/integrated/ui/LayoutPicker.h"
@@ -179,12 +181,13 @@ menubar::MenuBarState barStart(
   return state;
 }
 
-// The shell at the start, with the layout picked before. A fork tab is for
-// the log.
+// The shell at the start, with the layout and the alignments picked before. A
+// fork tab is for the log.
 IntegratedState shellStart(const std::optional<logcat::ForkTicket>& i_ticket,
                            const kvstorage::Store& i_settings) {
   IntegratedState state;
   state.layout = apps::LayoutSettings::read(&i_settings);
+  state.aligns = apps::LayoutSettings::readAligns(&i_settings);
   if (i_ticket) {
     state.page = PAGE_LOGCAT;
   }
@@ -455,12 +458,16 @@ class WebApp {
     }
     // The Logcat page: the menu bar chooses its device and the theme.
     m_pageMemory.offers = {.devices = true, .newWindow = true};
-    // The View panel of each page: the layouts of the Integrated page.
+    // The View panel of each page: the layouts of the Integrated page, and the
+    // alignment of its mirrors. Only a layout closes the panel.
     m_panels = {{{.draw =
                       [this](const ui::Look& i_look) {
-                        return LayoutPicker::draw(m_integrated.state().layout,
-                                                  i_look,
-                                                  m_integrated.dispatcher());
+                        const bool picked = LayoutPicker::draw(
+                            m_integrated.state().layout, i_look,
+                            m_integrated.dispatcher());
+                        AlignPicker::draw(m_integrated.state(), i_look,
+                                          m_integrated.dispatcher());
+                        return picked;
                       }},
                  {.offReason = "The Logcat page has no view settings"}}};
     m_pages.bar = [this](const Page i_page) {
@@ -482,8 +489,9 @@ class WebApp {
     m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));
     m_pool.post(std::make_unique<ClearCachesTask>(m_caches));
     m_widgets.at(WIDGET_SCRCPY) = [this] {
-      m_first.view().draw(m_first.runtime().state(), m_look,
-                          m_first.runtime().dispatcher());
+      m_first.view().draw(
+          m_first.runtime().state(), m_look, m_first.runtime().dispatcher(),
+          apps::MirrorAlign::of(m_integrated.state().aligns.at(MIRROR_FIRST)));
     };
     m_widgets.at(WIDGET_TERMINAL) = [this] {
       m_terminalView.draw(m_terminalRuntime.state(), m_look,
@@ -495,8 +503,9 @@ class WebApp {
                                                m_logcatRuntime.dispatcher());
     };
     m_widgets.at(WIDGET_SCRCPY_2) = [this] {
-      m_second.view().draw(m_second.runtime().state(), m_look,
-                           m_second.runtime().dispatcher());
+      m_second.view().draw(
+          m_second.runtime().state(), m_look, m_second.runtime().dispatcher(),
+          apps::MirrorAlign::of(m_integrated.state().aligns.at(MIRROR_SECOND)));
     };
     // The settings are written when the page is hidden or closed: there may be
     // no later frame.

@@ -21,9 +21,24 @@ uint32_t pixelOf(const float i_offset, const float i_extent,
   return static_cast<uint32_t>(std::clamp(scaled, 0.0F, last));
 }
 
+// How much of the free width goes at the left of the picture.
+float leftShare(const Align i_align) {
+  switch (i_align) {
+    case ALIGN_LEFT:
+      return 0.0F;
+    case ALIGN_RIGHT:
+      return 1.0F;
+    case ALIGN_CENTER:
+    case ALIGN_MAX:
+      break;
+  }
+  return 0.5F;
+}
+
 }  // namespace
 
-Rect Letterbox::fit(const Rect& i_area, const VideoSize& i_video) {
+Rect Letterbox::fit(const Rect& i_area, const VideoSize& i_video,
+                    const Align i_align) {
   if (isEmpty(i_area, i_video)) {
     return {i_area.x, i_area.y, 0.0F, 0.0F};
   }
@@ -32,26 +47,27 @@ Rect Letterbox::fit(const Rect& i_area, const VideoSize& i_video) {
                i_area.height / static_cast<float>(i_video.height));
   const float width = static_cast<float>(i_video.width) * scale;
   const float height = static_cast<float>(i_video.height) * scale;
-  return {i_area.x + (i_area.width - width) / 2.0F,
+  return {i_area.x + (i_area.width - width) * leftShare(i_align),
           i_area.y + (i_area.height - height) / 2.0F, width, height};
 }
 
 std::optional<VideoPoint> Letterbox::toVideo(const ScreenPoint& i_point,
                                              const Rect& i_area,
-                                             const VideoSize& i_video) {
-  const Rect picture = fit(i_area, i_video);
+                                             const VideoSize& i_video,
+                                             const Align i_align) {
+  const Rect picture = fit(i_area, i_video, i_align);
   if (picture.width <= 0.0F || i_point.x < picture.x || i_point.y < picture.y ||
       i_point.x >= picture.x + picture.width ||
       i_point.y >= picture.y + picture.height) {
     return std::nullopt;
   }
-  return clampToVideo(i_point, i_area, i_video);
+  return clampToVideo(i_point, i_area, i_video, i_align);
 }
 
 VideoPoint Letterbox::clampToVideo(const ScreenPoint& i_point,
-                                   const Rect& i_area,
-                                   const VideoSize& i_video) {
-  const Rect picture = fit(i_area, i_video);
+                                   const Rect& i_area, const VideoSize& i_video,
+                                   const Align i_align) {
+  const Rect picture = fit(i_area, i_video, i_align);
   if (picture.width <= 0.0F) {
     return {};
   }

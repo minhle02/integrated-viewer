@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "iv/integrated/app/IntegratedUpdate.h"
+#include "iv/integrated/ui/AlignPicker.h"
 #include "iv/integrated/ui/ChangeLayoutDialog.h"
 #include "iv/integrated/ui/IntegratedView.h"
 #include "iv/integrated/ui/LayoutPicker.h"
@@ -128,6 +129,8 @@ class Viewer {
           ++picks;
         }
         lastCard = {ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
+        AlignPicker::draw(state, m_look, dispatch);
+        lastAlign = {ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
         ImGui::End();
       }
       ChangeLayoutDialog::draw(state, "Changing the layout will stop it.",
@@ -175,7 +178,9 @@ class Viewer {
   bool pickerOpen = false;
   uint32_t picks = 0U;  // the frames in which the picker returned true
   std::array<ImVec2, 2> lastCard;  // its corners, in the last frame
-  WidgetSet drawn;                 // in the last frame
+  // The buttons of the last row of the alignments, in the last frame.
+  std::array<ImVec2, 2> lastAlign;
+  WidgetSet drawn;  // in the last frame
   std::array<ImVec2, WIDGET_MAX> sizes;
   IntegratedViewMemory memory;
   std::vector<RailButton> buttons;     // under the pages of the rail
@@ -393,6 +398,42 @@ TEST_CASE("LayoutPicker: a click on a picture picks that layout") {
   // A click on the layout now sends it, which changes nothing.
   viewer.click(from.x - 10.0F - width / 2.0F, (from.y + to.y) / 2.0F);
   CHECK(viewer.state.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+}
+
+TEST_CASE("AlignPicker: a row for each mirror of the layout") {
+  Viewer viewer;
+  viewer.pickerOpen = true;
+  viewer.frames(3U);
+  const std::array<ImVec2, 2> mirror = viewer.lastAlign;
+  CHECK(mirror[0].y > viewer.lastCard[1].y);  // under the layouts
+  viewer.state.layout = LAYOUT_TWO_MIRRORS_TERMINAL;
+  viewer.frames(3U);
+  const std::array<ImVec2, 2> second = viewer.lastAlign;
+  // The row of the second mirror is under the first, and lines up with it.
+  CHECK(second[0].y > mirror[1].y);
+  CHECK(second[0].x == mirror[0].x);
+  CHECK(second[1].x == mirror[1].x);
+}
+
+TEST_CASE("AlignPicker: a click picks the alignment of that row's mirror") {
+  Viewer viewer;
+  viewer.pickerOpen = true;
+  viewer.state.layout = LAYOUT_TWO_MIRRORS_TERMINAL;
+  viewer.frames(3U);
+  const std::array<ImVec2, 2> row = viewer.lastAlign;
+  const float middle = (row[0].y + row[1].y) / 2.0F;
+  // Right is the last button.
+  viewer.click(row[1].x - 10.0F, middle);
+  CHECK(viewer.state.aligns.at(MIRROR_SECOND) == PICTURE_ALIGN_RIGHT);
+  CHECK(viewer.state.aligns.at(MIRROR_FIRST) == PICTURE_ALIGN_CENTER);
+  CHECK(viewer.picks == 0U);  // the panel stays open
+  REQUIRE(viewer.sent.size() == 1U);
+  // A click on the alignment that the mirror has sends nothing.
+  viewer.click(row[1].x - 10.0F, middle);
+  CHECK(viewer.sent.size() == 1U);
+  // Left is the first button.
+  viewer.click(row[0].x + 10.0F, middle);
+  CHECK(viewer.state.aligns.at(MIRROR_SECOND) == PICTURE_ALIGN_LEFT);
 }
 
 namespace {

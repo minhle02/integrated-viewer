@@ -5,6 +5,9 @@
 
 namespace iv::ui {
 
+constexpr const char* ICON_ALIGN_HORIZONTAL_JUSTIFY_CENTER = "\xee\x89\xb2";
+constexpr const char* ICON_ALIGN_HORIZONTAL_JUSTIFY_END = "\xee\x89\xb3";
+constexpr const char* ICON_ALIGN_HORIZONTAL_JUSTIFY_START = "\xee\x89\xb4";
 constexpr const char* ICON_APP_WINDOW = "\xee\x90\xa6";
 constexpr const char* ICON_CASE_SENSITIVE = "\xee\x8f\x99";
 constexpr const char* ICON_CHECK = "\xee\x81\xac";

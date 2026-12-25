@@ -41,7 +41,7 @@ This subsection lists the choices that the design makes, and why.
 | The window of the plugin panel | It stays inside the area, as now. It does not follow the picture. | The panel opens at the top left of the area. A picture at the right leaves room for it. |
 | The text of a mirror with no picture | It stays in the middle. `placeholder` does not take the alignment. | The intent. |
 | What draws the section? | `integrated::AlignPicker::draw`, in `integrated/ui`. It draws a divider, the header **Picture alignment**, then a row for each mirror of the layout: the name, and a `ui::SegmentedControl` with **Left**, **Center** and **Right**. | The kit has the segmented control. The picker is beside `LayoutPicker`, which draws the other section. |
-| The icons | Each label is an icon of Lucide, two spaces, and the word: `align-horizontal-justify-start`, `-center` and `-end`. They go into `ui/Icons.h` as `ICON_ALIGN_LEFT`, `ICON_ALIGN_CENTER` and `ICON_ALIGN_RIGHT`. | The fonts of the kit have the Lucide glyphs in the text font. `MirrorParts` makes its labels the same way. |
+| The icons | Each label is an icon of Lucide, two spaces, and the word: `align-horizontal-justify-start`, `-center` and `-end`. They go into `ui/Icons.h` with the names of Lucide, as the others: `ICON_ALIGN_HORIZONTAL_JUSTIFY_START`, `_CENTER` and `_END`. | The fonts of the kit have the Lucide glyphs in the text font. `MirrorParts` makes its labels the same way. |
 | The width of the names | The names are in a column as wide as the wider name, **Second mirror**, plus `SPACING_12`. | The three buttons of each row then line up. |
 | Does a click close the panel? | No. `AlignPicker::draw` returns nothing. The panel's function returns what `LayoutPicker::draw` returns. | The intent: the user sees the picture move, and can set the other row. |
 | What does the update do with `AlignPicked`? | It ignores a mirror or an alignment that is not valid, and the alignment that the mirror has. Else it changes the alignment and gives `KeepAlign`. | As `LayoutPicked` gives `KeepLayout`. |
@@ -126,7 +126,7 @@ flowchart LR
     SU["scrcpy/ui<br/>ScrcpyWidgetView, MirrorParts"]
     IA["integrated/app<br/>IntegratedState: + Mirror, PictureAlign, aligns<br/>IntegratedMsg: + AlignPicked<br/>IntegratedCmd: + KeepAlign"]
     IU["integrated/ui<br/>+ AlignPicker"]
-    UK["ui-kit<br/>Icons: + ICON_ALIGN_*"]
+    UK["ui-kit<br/>Icons: + ICON_ALIGN_HORIZONTAL_JUSTIFY_*"]
     AI["apps/integrated-common<br/>LayoutSettings, ShellEffects,<br/>+ MirrorAlign"]
   end
   SU --> SC & UK
@@ -193,7 +193,7 @@ classDiagram
 - `integrated::IntegratedMsg` gets `AlignPicked`. `integrated::IntegratedCmd` gets `KeepAlign`.
 - `integrated::IntegratedUpdate::apply` takes `AlignPicked`.
 - `integrated::AlignPicker` is new.
-- `ui::Icons` gets `ICON_ALIGN_LEFT`, `ICON_ALIGN_CENTER` and `ICON_ALIGN_RIGHT`.
+- `ui::Icons` gets `ICON_ALIGN_HORIZONTAL_JUSTIFY_START`, `ICON_ALIGN_HORIZONTAL_JUSTIFY_CENTER` and `ICON_ALIGN_HORIZONTAL_JUSTIFY_END`.
 - `apps::LayoutSettings` gets `readAligns` and `writeAlign`. `apps::ShellEffects` runs `KeepAlign`. `apps::MirrorAlign` is new.
 - The integrated desktop app and the integrated web page read the alignments at the start, give each mirror its alignment, and draw `AlignPicker` in the View panel.
 - `docs/development.md` gets the checks by hand of this feature.
@@ -311,7 +311,9 @@ namespace iv::integrated {
 constexpr std::array<const char*, MIRROR_MAX> MIRROR_NAMES = {
     "Mirror", "Second mirror"};
 constexpr std::array<const char*, PICTURE_ALIGN_MAX> ALIGN_ICONS = {
-    ui::ICON_ALIGN_LEFT, ui::ICON_ALIGN_CENTER, ui::ICON_ALIGN_RIGHT};
+    ui::ICON_ALIGN_HORIZONTAL_JUSTIFY_START,
+    ui::ICON_ALIGN_HORIZONTAL_JUSTIFY_CENTER,
+    ui::ICON_ALIGN_HORIZONTAL_JUSTIFY_END};
 
 void AlignPicker::draw(const IntegratedState& i_state, const ui::Look& i_look,
                        const mvu::Dispatch<IntegratedMsg>& i_dispatch) {

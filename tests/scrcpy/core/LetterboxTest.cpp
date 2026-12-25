@@ -68,6 +68,55 @@ TEST_CASE("Letterbox: a drag past each edge goes on at that edge") {
         VideoPoint{0U, 0U});
 }
 
+TEST_CASE("Letterbox: the alignment puts the picture across its area") {
+  // 800x1600 in 1000x800: 400x800, with 600 free across.
+  const Rect area{10.0F, 20.0F, 1000.0F, 800.0F};
+  const VideoSize video{800U, 1600U};
+  const Rect left = Letterbox::fit(area, video, ALIGN_LEFT);
+  const Rect center = Letterbox::fit(area, video, ALIGN_CENTER);
+  const Rect right = Letterbox::fit(area, video, ALIGN_RIGHT);
+  CHECK(left.x == Catch::Approx(10.0F));
+  CHECK(center.x == Catch::Approx(310.0F));
+  CHECK(right.x == Catch::Approx(610.0F));
+  for (const Rect& picture : {left, center, right}) {
+    CHECK(picture.y == Catch::Approx(20.0F));
+    CHECK(picture.width == Catch::Approx(400.0F));
+    CHECK(picture.height == Catch::Approx(800.0F));
+  }
+  // No alignment given: the middle, as before.
+  CHECK(Letterbox::fit(area, video).x == Catch::Approx(310.0F));
+}
+
+TEST_CASE("Letterbox: the alignment does not move a picture as wide as it") {
+  // 1600x800 in 800x800: bars above and under only.
+  const Rect area{10.0F, 20.0F, 800.0F, 800.0F};
+  const VideoSize video{1600U, 800U};
+  for (const Align align : {ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT}) {
+    const Rect picture = Letterbox::fit(area, video, align);
+    CHECK(picture.x == Catch::Approx(10.0F));
+    CHECK(picture.y == Catch::Approx(220.0F));
+  }
+}
+
+TEST_CASE("Letterbox: the points follow the alignment") {
+  const Rect area{0.0F, 0.0F, 1000.0F, 800.0F};  // at the right: 600..1000
+  const VideoSize video{800U, 1600U};
+  CHECK(Letterbox::toVideo({600.0F, 0.0F}, area, video, ALIGN_RIGHT) ==
+        VideoPoint{0U, 0U});
+  CHECK(Letterbox::toVideo({999.9F, 799.9F}, area, video, ALIGN_RIGHT) ==
+        VideoPoint{799U, 1599U});
+  // The middle's picture is on the bar now.
+  CHECK_FALSE(Letterbox::toVideo({500.0F, 400.0F}, area, video, ALIGN_RIGHT)
+                  .has_value());
+  CHECK(Letterbox::clampToVideo({300.0F, 400.0F}, area, video, ALIGN_RIGHT) ==
+        VideoPoint{0U, 800U});
+  // At the left: 0..400.
+  CHECK(Letterbox::toVideo({0.0F, 0.0F}, area, video, ALIGN_LEFT) ==
+        VideoPoint{0U, 0U});
+  CHECK(Letterbox::clampToVideo({700.0F, 400.0F}, area, video, ALIGN_LEFT) ==
+        VideoPoint{799U, 800U});
+}
+
 TEST_CASE("Letterbox: a point moves across a rotation") {
   // Portrait to landscape: the same relative place in the new picture.
   CHECK(Letterbox::scale({400U, 800U}, {800U, 1600U}, {1600U, 800U}) ==
