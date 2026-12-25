@@ -404,6 +404,6 @@ This section lists what the automatic tests check.
 - `ShellEffects`: `KeepAlign` writes the alignment of its mirror.
 - `MirrorAlign`: each `PictureAlign` gives the `Align` of the same name.
 - `IntegratedView` and the View panel, in the test of the Integrated page:
-  - With **Mirror, terminal, logcat**, the section has one row. With **Two mirrors, terminal**, it has two.
+  - With **Mirror, terminal, logcat**, the section has one row. With each of the three layouts with two mirrors, it has two.
   - A click on **Right** in the row of the second mirror sends `AlignPicked{MIRROR_SECOND, PICTURE_ALIGN_RIGHT}`. A click on the alignment that the mirror has sends nothing.
 - `ScrcpyWidgetView`, in the test of the scrcpy widget: with `ALIGN_RIGHT`, the screen gets a rectangle at the right edge of the area, and a press on the bar at the left sends no touch.

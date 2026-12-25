@@ -793,7 +793,7 @@ These checks are for the View panel of the Integrated page and the second mirror
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | On the Integrated page, press **View** | The panel shows **Integrated layout** and a picture of each layout. A check and a blue frame mark **Mirror, terminal, logcat** | |
+| 1 | On the Integrated page, press **View** | The panel shows **Integrated layout** and the pictures of four layouts, two in a row: **Mirror, terminal, logcat** and **Two mirrors, terminal**, then **Two mirrors** and **Two mirrors, logcat**. A check and a blue frame mark **Mirror, terminal, logcat** | |
 | 2 | Start the logcat stream. Then pick **Two mirrors, terminal** | The panel closes, with no question. A second mirror takes the place of the logcat widget. It takes the second display, and starts by itself. The stream goes on in the Logcat page | |
 | 3 | While both mirrors run, pick **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop Mirror 2 on …**, with the name of the second display. **No**, Esc and a click outside change nothing. **Yes** stops the second mirror and changes the layout | |
 | 4 | Pick **Two mirrors, terminal**, then close the app and open it again | The app opens with two mirrors | |
@@ -803,6 +803,9 @@ These checks are for the View panel of the Integrated page and the second mirror
 | 8 | Run `iv_integrated_desktop --screenshot out.png dark --layout two-mirrors-terminal` | The picture shows the second mirror at the lower right | |
 | 9 | With **Two mirrors, terminal**, open the plugin panel of each mirror. Press a key button in the panel of the second mirror | Both panels show all the plugins. The key goes to the display of the second mirror only | |
 | 10 | Set the first panel to **Single** and the second to **Grid**. Close the app and open it again | Each panel opens with its own choice | |
+| 11 | Move the side splitter to the left. With the terminal stopped, pick **Two mirrors** | The second mirror has all the width under the first mirror. There is no side splitter. The top splitter stays where it was | |
+| 12 | Start the terminal, then pick **Two mirrors, logcat** from **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop the terminal.** **Yes** stops it. The logcat widget is at the lower left, and the second mirror at the lower right. The side splitter is where step 11 left it | |
+| 13 | Run `iv_integrated_desktop --screenshot out.png dark --layout two-mirrors`, then with `--layout two-mirrors-logcat` | Each picture shows its layout | |
 
 #### Mirror alignment
 

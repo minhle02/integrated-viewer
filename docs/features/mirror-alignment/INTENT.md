@@ -17,7 +17,7 @@ These words have one meaning in the documents of this feature. The words View pa
 | bar | A part of the area that the picture does not fill. |
 | alignment | Where the picture goes across the area: **Left**, **Center** or **Right**. |
 | first mirror | The mirror at the top of the Integrated page, in each layout. |
-| second mirror | The mirror at the lower right of the layout **Two mirrors, terminal**. |
+| second mirror | The mirror under the first mirror, in each layout that has two mirrors: **Two mirrors, terminal**, **Two mirrors** and **Two mirrors, logcat**. |
 
 ## 1. What the user gets
 
@@ -31,9 +31,9 @@ This section lists what the user can do.
   | Layout | Rows |
   |---|---|
   | **Mirror, terminal, logcat** | **Mirror 1** |
-  | **Two mirrors, terminal** | **Mirror 1**, then **Mirror 2** |
+  | **Two mirrors, terminal**, **Two mirrors**, **Two mirrors, logcat** | **Mirror 1**, then **Mirror 2** |
 
-- The rows name the mirrors as the picture of **Two mirrors, terminal** does: the first mirror is **Mirror 1**, and the second mirror is **Mirror 2**.
+- The rows name the mirrors as the pictures of the layouts with two mirrors do: the first mirror is **Mirror 1**, and the second mirror is **Mirror 2**.
 
 - Each row has the name of the mirror, then three buttons side by side: **Left**, **Center** and **Right**. Each button has an icon and its word. The button of the alignment now is marked.
 - A click on a button changes the alignment of that mirror at once. The panel stays open, so the user sees the picture move and can set the other row.
@@ -53,7 +53,7 @@ This section lists what the user can do.
 
 - Each mirror has its own alignment. A change to one does not change the other.
 - The app keeps the alignment of each mirror between runs, with the layout.
-- The second mirror keeps its alignment while the layout does not show it. When the user picks **Two mirrors, terminal** again, the second mirror has the alignment that it had.
+- The second mirror keeps its alignment while the layout does not show it. When the user picks a layout with two mirrors again, the second mirror has the alignment that it had.
 - The alignment stays when the mirror changes its display or its device, when it stops and starts, and when the user goes to the Logcat page and back.
 
 ## 2. Where it works

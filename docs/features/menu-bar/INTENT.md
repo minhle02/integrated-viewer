@@ -61,13 +61,18 @@ This section lists what the user can do.
 ### 1.4 The layouts of the Integrated page
 
 - The View panel of the Integrated page has the section **Integrated layout**. It shows a picture of each layout: a small grid with a block for each widget, with its icon and its name. A check and a blue frame mark the layout now.
-- Both layouts use the same grid: one widget across the top, and two widgets side by side under it.
-- In the picture of **Two mirrors, terminal**, the blocks of the mirrors say **Mirror 1** (the top) and **Mirror 2** (the lower right). In the picture of **Mirror, terminal, logcat**, the block says **Mirror**.
+- The pictures are in a grid of two columns and two rows, in the order of the table below. The first row has **Mirror, terminal, logcat** and **Two mirrors, terminal**. The second row has **Two mirrors** and **Two mirrors, logcat**.
+- Each layout has one widget across the top. Under it are two widgets side by side, or one widget with all the width.
+- In the picture of a layout with two mirrors, the blocks of the mirrors say **Mirror 1** (the top) and **Mirror 2**. In the picture of **Mirror, terminal, logcat**, the block says **Mirror**.
 
   | Layout | Top | Lower left | Lower right |
   |---|---|---|---|
-  | **Mirror, terminal, logcat** (the layout now) | Mirror | Terminal | Logcat widget |
+  | **Mirror, terminal, logcat** (the layout at the first start) | Mirror | Terminal | Logcat widget |
   | **Two mirrors, terminal** | Mirror | Terminal | Second mirror |
+  | **Two mirrors** | Mirror | Second mirror, with all the width | |
+  | **Two mirrors, logcat** | Mirror | Logcat widget | Second mirror |
+
+- A splitter is between the top and the lower part, and one is between two lower widgets. Each splitter keeps its place when the layout changes: the top has the same share of the height in each layout, and the lower left has the same share of the width in each layout that has two lower widgets.
 
 - The two mirrors show two displays of the chosen device, such as the main display and the cluster display of a car. Each mirror has its own display drop-down, its own **Start** and **Stop**, and its own buttons.
 - The two mirrors are the same, except for the rules that choose their display. Each mirror has all the plugins, in its own plugin panel. The plugins of a mirror send their keys and touches to the display of that mirror. Each panel keeps its own **Grid** or **Single** choice between runs.
@@ -82,7 +87,8 @@ This section lists what the user can do.
 - A mirror starts by itself only with a display that the device has, as [section 1.6 of the integrated view intent](../integrated-view/INTENT.md#16-starting-by-itself) says for its waits. A stop by the user is final for that mirror, as now.
 - While a mirror waits to start by itself and does not have its display, it reads the displays of the device again every 2 seconds. Thus a display that comes late, such as the cluster display of a car that starts again, is found.
 - If the display does not come within the wait, the mirror does not start by itself and does not take another display. **Start** is off, and its tooltip says why. The user can pick another display.
-- The logcat widget is not on the page in **Two mirrors, terminal**. The logcat stream does not stop: the Logcat page of the rail shows it.
+- The logcat widget is not on the page in **Two mirrors, terminal** and **Two mirrors**. The logcat stream does not stop: the Logcat page of the rail shows it.
+- The terminal is not on the page in **Two mirrors** and **Two mirrors, logcat**. A terminal that runs stops when the user picks one of them, after the dialog below.
 - A change of layout that takes away a mirror or the terminal while it is active opens a dialog:
   - The title is **Change the layout?**
   - The text names what stops, such as **Changing the layout will stop Mirror 2 on HWC display 1 (Display 2). Are you sure?** A mirror has the name that the View panel gives it, **Mirror 1** or **Mirror 2**, and then the display that it shows, if it has one.
@@ -122,7 +128,7 @@ This section lists the numbers that the feature must meet. Use a release build t
 
 This section lists what this feature does not do. Each item can come later.
 
-- More layouts than the two above, and a layout that the user makes.
+- More layouts than the four above, and a layout that the user makes.
 - Two mirrors of two devices.
 - A title that the user types, or that the app makes, such as the device model.
 - A change of the title after the start.

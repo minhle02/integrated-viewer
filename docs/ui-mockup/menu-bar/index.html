@@ -107,7 +107,7 @@
   /* The View panel of the Integrated page: a picture of each layout */
   .pop.cards { padding:10px 12px 12px; min-width:0; }
   .pop.cards .hd { padding:0 0 8px; }
-  .cardrow { display:flex; gap:10px; }
+  .cardrow { display:grid; grid-template-columns: repeat(2, 150px); gap:10px; }
   .lcard { width:150px; border:1px solid var(--line); border-radius:6px; padding:8px; box-sizing:border-box;
            display:flex; flex-direction:column; gap:7px; background:var(--panel); }
   .lcard.on { border-color:var(--focus); background:var(--selected); }
@@ -117,6 +117,8 @@
                 background:var(--raised); border:1px solid var(--strong); }
   .mini > div svg.lucide { width:12px; height:12px; color:var(--dim); }
   .mini .top { grid-column: 1 / 3; }
+  .mini.stack { grid-template-columns: 1fr; }
+  .mini.stack .top { grid-column: auto; }
   .lcard .nm { display:flex; align-items:center; gap:6px; font-size:12px; }
   .lcard .nm .ck { width:14px; display:flex; color:var(--focus); }
   /* The picture alignment, under the layouts */
@@ -156,6 +158,7 @@
   .widget { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; }
   .widget.term { flex:none; width:40%; }
   .widget.term.full { flex:1; width:auto; }
+  .widget.side { flex:none; width:46%; }
   .mirror { flex:1; background:var(--table); display:flex; justify-content:center; align-items:center; padding:8px; min-height:0; }
   .mirror.left { justify-content:flex-start; }
   .mirror.right { justify-content:flex-end; }
@@ -328,13 +331,15 @@ function viewPanel(o) {
   const layout = (o.settings || {}).layout || 'one';
   const icon = { M: 'monitor', T: 'square-terminal', L: 'scroll-text' };
   const cell = (cls, k, n) => `<div class="${cls}"><i data-lucide="${icon[k]}"></i>${n || (k === 'M' ? 'Mirror' : k === 'T' ? 'Terminal' : 'Logcat')}</div>`;
-  const card = (id, name, cells) => {
+  const card = (id, name, cells, stack) => {
     const on = layout === id;
-    return `<div class="lcard${on ? ' on' : ''}"><div class="mini">${cells}</div>
+    return `<div class="lcard${on ? ' on' : ''}${mark(o.markCards && (id === 'stack' || id === 'twolog'))}"><div class="mini${stack ? ' stack' : ''}">${cells}</div>
       <div class="nm"><span class="ck">${on ? '<i data-lucide="check"></i>' : ''}</span>${name}</div></div>`;
   };
   const cards = card('one', 'Mirror, terminal, logcat', cell('top', 'M') + cell('', 'T') + cell('', 'L'))
-              + card('two', 'Two mirrors, terminal', cell('top', 'M', 'Mirror 1') + cell('', 'T') + cell('', 'M', 'Mirror 2'));
+              + card('two', 'Two mirrors, terminal', cell('top', 'M', 'Mirror 1') + cell('', 'T') + cell('', 'M', 'Mirror 2'))
+              + card('stack', 'Two mirrors', cell('top', 'M', 'Mirror 1') + cell('top', 'M', 'Mirror 2'), true)
+              + card('twolog', 'Two mirrors, logcat', cell('top', 'M', 'Mirror 1') + cell('', 'L') + cell('', 'M', 'Mirror 2'));
   // Under the View button, by its right edge.
   return `<div class="pop cards${mark(o.markPanel)}" style="right:206px;top:36px"><div class="hd">Integrated layout</div><div class="cardrow">${cards}</div>${o.alignPanel ? alignSection(o) : ''}</div>`;
 }
@@ -350,7 +355,7 @@ function alignSection(o) {
   const align = (o.settings || {}).align || ['center', 'center'];
   const row = (name, value, off) => `<div class="arow${off ? ' offr' : ''}"><span class="nm2">${name}</span>${alignControl(value)}</div>`;
   let rows = row('Mirror 1', align[0]);
-  if (layout === 'two') rows += row('Mirror 2', align[1]);
+  if (layout !== 'one') rows += row('Mirror 2', align[1]);
   return `<div class="ln wide"></div><div class="${mark(o.markAlign).trim()}"><div class="hd">Picture alignment</div>${rows}</div>`;
 }
 
@@ -392,19 +397,29 @@ function terminalWidget(full) {
 <span class="g">car_x86_64</span>:<span class="bl">/</span> $ </div></div>`;
 }
 
-function logcatWidget() {
+function logcatWidget(side) {
   const f = (ph, w) => `<div class="field" style="${w ? `width:${w}px` : 'flex:1'}"><span class="ph">${ph}</span><span class="aa">Aa</span></div>`;
   const lv = ['V','D','I','W','E','F'].map(l => `<div class="lv">${l}</div>`).join('');
   const bar = `<div class="bar"><span class="title">Logcat</span><div class="btn"><i data-lucide="square"></i>Stop</div>
     <div class="btn icon ghost"><i data-lucide="maximize-2"></i></div><div class="btn icon ghost"><i data-lucide="app-window"></i></div><div class="sep"></div>
     ${f('PID', 50)}${f('Tag', 90)}${f('Message', 0)}<div style="display:flex;gap:2px">${lv}</div></div>`;
-  return `<div class="widget">${bar}${table({ rowsLimit: 12 })}${status({})}</div>`;
+  return `<div class="widget${side ? ' side' : ''}">${bar}${table({ rowsLimit: 12 })}${status({})}</div>`;
 }
 
 function integratedPage(o) {
   const layout = (o.settings || {}).layout || 'one';
   const align = (o.settings || {}).align || ['center', 'center'];
   const portrait = !!(o.settings || {}).portrait;
+  const m1 = mirrorWidget('HWC display 0 (Display 0)', false, o.markPicture, align[0]);
+  if (layout === 'stack') {
+    return `<div class="body"><div class="top-half">${m1}</div><div class="hsplit"></div>
+      <div class="bottom-half">${mirrorWidget('HWC display 1 (Display 2)', true, o.markWidgets, align[1])}</div></div>`;
+  }
+  if (layout === 'twolog') {
+    const m2 = mirrorWidget('HWC display 1 (Display 2)', true, o.markWidgets, align[1]);
+    const lower = `${logcatWidget(true)}<div class="vsplit"></div>${m2}`;
+    return `<div class="body"><div class="top-half">${m1}</div><div class="hsplit"></div><div class="bottom-half">${lower}</div></div>`;
+  }
   if (layout === 'two') {
     return `<div class="body"><div class="top-half">${mirrorWidget('HWC display 0 (Display 0)', false, o.markPicture, align[0])}</div><div class="hsplit"></div>
       <div class="bottom-half">${terminalWidget(false)}<div class="vsplit"></div>${mirrorWidget(portrait ? 'Display 3' : 'HWC display 1 (Display 2)', !portrait, o.markWidgets || o.markPicture, align[1], portrait)}</div></div>`;
@@ -461,9 +476,10 @@ function logcatPage(o) {
 
 function dialog(o) {
   if (!o.dialog) return '';
+  const d = o.dialog === true ? { text: 'Mirror 2 on HWC display 1 (Display 2)', from: 'Two mirrors, terminal', to: 'Mirror, terminal, logcat' } : o.dialog;
   return `<div class="dlg-back"><div class="dlg${mark(true)}"><h3>Change the layout?</h3>
-    <p>Changing the layout will stop Mirror 2 on HWC display 1 (Display 2). Are you sure?</p>
-    <p class="sub">From <b>Two mirrors, terminal</b> to <b>Mirror, terminal, logcat</b>.</p>
+    <p>Changing the layout will stop ${d.text}. Are you sure?</p>
+    <p class="sub">From <b>${d.from}</b> to <b>${d.to}</b>.</p>
     <div class="row"><div class="btn">No</div><div class="btn main">Yes</div></div></div></div>`;
 }
 
@@ -523,6 +539,21 @@ const CASES = [
   { title: '11. A display as wide as its area',
     text: ['The cluster display is wide, so its picture fills the width of its area, with bars above and below. Left, Center and Right then change nothing: the picture stays in the middle up and down.'],
     o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'two', align: ['left', 'right'] } } },
+  { title: '12. Four layouts, in a grid of two by two',
+    text: ['The section <b>Integrated layout</b> has four pictures, two in each row. The first row has the layouts of now. The second row has the new ones: <b>Two mirrors</b> and <b>Two mirrors, logcat</b>.',
+           'The panel is as wide as before, and taller. A click on a picture picks that layout, as now. Here the layout now is <b>Two mirrors</b>: it has two mirrors, so <b>Picture alignment</b> has two rows.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', menu: true, alignPanel: true, settings: { layout: 'stack' }, markCards: true } },
+  { title: '13. The layout "Two mirrors"',
+    text: ['Mirror 1 across the top, Mirror 2 across the bottom, each with all the width. One splitter is between them. It is the splitter of the upper and the lower half of the other layouts, so it keeps its place when the layout changes.',
+           'The terminal and the logcat widget are not on this page. The logcat stream goes on in the Logcat page. A terminal that runs stops, after the dialog (case 15).'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'stack' }, markWidgets: true } },
+  { title: '14. The layout "Two mirrors, logcat"',
+    text: ['Mirror 1 across the top. Under it, the logcat widget and Mirror 2 side by side, with a splitter between them. The knob above chooses which is at the left.',
+           'With <b>Logcat | Mirror 2</b>, Mirror 2 stays at the lower right, as in <b>Two mirrors, terminal</b>, and the logcat widget takes the place of the terminal. With <b>Mirror 2 | Logcat</b>, the logcat widget stays at the lower right, as in <b>Mirror, terminal, logcat</b>, and Mirror 2 takes the place of the terminal.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'twolog' }, markWidgets: true } },
+  { title: '15. A layout without the terminal, while the terminal runs',
+    text: ['The terminal is not in <b>Two mirrors</b> or <b>Two mirrors, logcat</b>. When it runs, a pick of one of them asks first, as for a mirror. <b>Yes</b> stops the shell.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'two' }, dialog: { text: 'the terminal', from: 'Two mirrors, terminal', to: 'Two mirrors' } } },
 ];
 
 function render() {

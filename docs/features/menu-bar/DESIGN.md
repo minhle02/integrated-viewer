@@ -17,7 +17,7 @@ The Integrated page puts its layouts in the panel. The layout is in the state of
 | There is no title. The window and the tab are named **Integrated Viewer**. | `--title` on the desktop, and `window.ivRemote.title` or `window.ivTitle` on the web, give the title. The window and the tab are named `<title> — Integrated Viewer`. |
 | `Pages::bar` is a `std::function<void()>`. | `Pages::bar` gets the page that shows. The app gives the bar the `ViewPanel` of that page. |
 | `IntegratedState` holds the page. `IntegratedCmd` is `NoCmd`. | `IntegratedState` also holds the layout, the pending layout, and the active widgets. `IntegratedCmd` has `StopWidgets` and `KeepLayout`. |
-| `IntegratedView` draws the scrcpy widget at the top, and the terminal and the logcat widget under it. | `IntegratedView` draws the widgets of a `LayoutGrid`: one at the top, two side by side under it. |
+| `IntegratedView` draws the scrcpy widget at the top, and the terminal and the logcat widget under it. | `IntegratedView` draws the widgets of a `LayoutGrid`: one at the top, and under it two side by side or one with all the width. |
 | Each app has one mirror: one sink, one `MirrorService`, one runtime, one screen and one link. | Each integrated app has two mirrors. Each mirror is one `DesktopMirror` or `WebMirror`, which holds all its parts, its plugin panel included. |
 | `BrowserVideo.js` has one decoder and one canvas for the page. | It has one decoder and one canvas for each `BrowserVideo`. |
 | `AutoStart` watches a fixed set of widgets. | `AutoStart::watch` changes the set when the layout changes. A widget that comes into the set waits and starts, as at the start of the app. |
@@ -55,12 +55,14 @@ This subsection lists the choices that the design makes, and why.
 | The **View** button and its panel | A new kit part, `ui::MenuButton`: a flat button with a chevron that opens a popup under it. The popup has the colors and the corners of the popups of the kit. It calls a function of the caller for its content. | The kit has no such button. A popup of the kit keeps one look. The UI gallery shows it. |
 | The inline prefixes | `ui::DropdownSpec::prefix`: drawn in `TEXT_KIND_DIM` before the label, inside the button. `ThemeDropdownSpec::prefix` passes it on. The device and the theme drop-downs have no icon. | One look for both drop-downs. The UI gallery shows the prefix. |
 | Where is the layout? | `IntegratedState::layout`, with `pending` for the dialog and `active`, the widgets that start or run. | The shell owns the pages. The layout is a choice of the shell. |
-| What is a layout? | A row of `LAYOUTS`: the widget at the top, at the lower left and at the lower right, and its name. | Both layouts use one grid. A new layout is a new row. |
+| What is a layout? | A row of `LAYOUTS`: the widget at the top, at the lower left and at the lower right, and its name. `lowerRight` is a `std::optional<Widget>`: with none, the lower left widget has all the width, and there is no side splitter. | All the layouts use one grid. A new layout is a new row. |
+| In which order does the View panel show the layouts? | The order of `LAYOUTS`, two cards in a row. The two new layouts come after the two old ones, so the first row does not change. | The intent. A key, not the index, is kept, so the order is free. |
+| Do the splitters keep their place across layouts? | Yes. `IntegratedViewMemory` keeps one `topHeight` and one `lowerLeftWidth` (now `terminalWidth`) for all the layouts. A layout with one lower widget does not read or change `lowerLeftWidth`. | The intent. The user sets a splitter once. |
 | How does the shell know the active widgets? | The app sends `WidgetsActive{set}` when the active set of the menu bar changes. The links are in the order of `Widget`, so the bits are the same. | The hand-over finds that set already. The shell does not read the bar. |
 | What does a pick of a layout do? | It finds the widgets that the new layout does not have and that are active, apart from the logcat widget. None: the layout changes, and `KeepLayout` keeps it. Some: `pending` holds the pick, and the dialog shows. | The intent. The logcat stream goes on in the Logcat page. |
 | What does **Yes** do? | It finds those widgets again, gives `StopWidgets{them}` and `KeepLayout`, and changes the layout at once. | The stopped mirror is not drawn any more. Its service stops it in the background. |
 | Who draws the dialog? | `integrated::ChangeLayoutDialog`, with the question that `apps::LayoutQuestion` makes from the widgets that stop. A mirror is named as the View panel names it, **Mirror 1** or **Mirror 2**, then "on" and its display: `scrcpy::DisplayLabel::ofMirror` gives "HWC display 1 (Display 2)" when the device names the display, else "Display 2". `MirrorParts` uses `DisplayLabel::of` for its drop-down. | The shell does not know displays. |
-| Where is the layout kept between runs? | `apps::LayoutSettings`, section `integrated.layout`, key `layout`, version 1. The values are `mirror-terminal-logcat` and `two-mirrors-terminal`. A value that is not known gives the first layout. | As `ThemeSettings`. A name survives a change of the order of the table. |
+| Where is the layout kept between runs? | `apps::LayoutSettings`, section `integrated.layout`, key `layout`, version 1. The values are `mirror-terminal-logcat`, `two-mirrors-terminal`, `two-mirrors` and `two-mirrors-logcat`. A value that is not known gives the first layout. | As `ThemeSettings`. A name survives a change of the order of the table. |
 | When are the parts of the second mirror made? | At the start, with the first. | The links and their order stay fixed. `MirrorService` starts its threads only when a mirror runs. The sink keeps no picture until it decodes one. |
 | Does the second mirror have the plugin panel? | Yes. Each mirror has its own `PanelOverlay`, with all the plugins: its own `PluginHost`, its own Lua state and its own device. The panel of the second mirror keeps its choice in the section `plugins.panel-2`; the first keeps it in `plugins.panel`, as the standalone app does. | The intent: the two mirrors are the same, except for the rules that choose their display. A plugin sends its keys and touches to its own mirror, so it works on the display of that mirror. |
 | Two plugin panels in one window | `ExtensionPanel` names its Dear ImGui window `##iv-plugins-<address>`, in place of `##iv-plugins`. | Dear ImGui names a window that is not a child by its name only. With one name, the two panels would draw into one window. |
@@ -77,7 +79,8 @@ This subsection lists the choices that the design makes, and why.
 | Two videos on the web | `BrowserVideo.js` keeps a `Map` from each `BrowserVideo` to its decoder, codec, key state and canvas. Each canvas has the id `iv-video-<n>`: the constructor of `BrowserVideo` takes the lowest number that is free. Each video has its own plugins' canvas, `iv-overlay-<n>`, made after the video's canvas at the first draw. `BrowserOverlay::draw` names the video, and `BrowserOverlayPainter` holds the video of its mirror. `place` and `hide` name their video, and move its plugins' canvas too. A `BrowserVideo` that goes removes both of its canvases. `WebScreen` does not change. The app hides the canvas of a mirror that the page or the layout does not show. | Each mirror has its own decoder and its own place. The first mirror is made first. |
 | The threads of the web page | `PTHREAD_POOL_SIZE` goes from 27 to 31: the 4 threads of the second mirror. | The pool is fixed before `main()`. |
 | The text of the change-device dialog | No change: "Changing device will stop the scrcpy, shell, and logcat. Are you sure?" `StopLinks` stops both mirrors. | The text names the features, and both mirrors are scrcpy. |
-| A picture of a layout | The desktop app reads `--layout KEY` with `--screenshot`. | A picture of each layout, with no settings. |
+| A picture of a layout | The desktop app reads `--layout KEY` with `--screenshot`. The usage text lists the four keys. | A picture of each layout, with no settings. |
+| Can a pick of a layout stop the terminal? | Yes, now: **Two mirrors** and **Two mirrors, logcat** do not have it. `stopping` does not change: it finds the terminal as it finds a mirror. `LayoutQuestion` names it **the terminal**, as now. | The terminal has no place to go, as the mirrors. |
 | The keys ⌘1 and ⌘2 | No change. The View panel is a popup, so they do nothing while it is open. | `ShellView::pageKeys` already skips them while a popup is open. |
 
 ## 2. High-level design
@@ -288,7 +291,7 @@ classDiagram
   class LayoutGrid {
     Widget top
     Widget lowerLeft
-    Widget lowerRight
+    optional~Widget~ lowerRight
     string_view name
     string_view key
   }
@@ -364,17 +367,19 @@ classDiagram
 
 | `Widget` | Link | In the layouts | Started by itself |
 |---|---|---|---|
-| `WIDGET_SCRCPY` | `ScrcpyLink` of mirror 1 | both | yes |
-| `WIDGET_TERMINAL` | `TerminalLink` | both | yes |
-| `WIDGET_LOGCAT` | `LogcatLink` | **Mirror, terminal, logcat** | no |
-| `WIDGET_SCRCPY_2` | `ScrcpyLink` of mirror 2 | **Two mirrors, terminal** | yes |
+| `WIDGET_SCRCPY` | `ScrcpyLink` of mirror 1 | all | yes |
+| `WIDGET_TERMINAL` | `TerminalLink` | **Mirror, terminal, logcat**, **Two mirrors, terminal** | yes |
+| `WIDGET_LOGCAT` | `LogcatLink` | **Mirror, terminal, logcat**, **Two mirrors, logcat** | no |
+| `WIDGET_SCRCPY_2` | `ScrcpyLink` of mirror 2 | **Two mirrors, terminal**, **Two mirrors**, **Two mirrors, logcat** | yes |
 
 `WIDGET_MAX` becomes 4. `menubar::MAX_LINKS` is 8, so the set of links still fits.
 
 ### 3.4 Changes to existing parts
 
 - `ShellView`: `Pages::bar` is `std::function<void(Page)>`. It is called with `i_state.page`.
-- `IntegratedView::draw` takes a `const LayoutGrid&` and a `std::array<std::function<void()>, WIDGET_MAX>`. The child area of each widget is named after the widget: `scrcpy`, `terminal`, `logcat`, `scrcpy-2`, so that each keeps what Dear ImGui keeps for it. `IntegratedViewMemory` does not change: the grid is the same for both layouts.
+- `IntegratedView::draw` takes a `const LayoutGrid&` and a `std::array<std::function<void()>, WIDGET_MAX>`. The child area of each widget is named after the widget: `scrcpy`, `terminal`, `logcat`, `scrcpy-2`, so that each keeps what Dear ImGui keeps for it. With no `lowerRight`, the lower left widget has all the width under the top splitter, and the side splitter is not drawn. `IntegratedViewMemory::terminalWidth` becomes `lowerLeftWidth`: it is the share of the lower left widget in each layout, not only of the terminal.
+- `LayoutPicker` draws two cards in a row. A card with no lower right widget draws one lower block with all the width.
+- `AlignPicker`, `AutoStart::widgetsOf` and the hide of the web canvases use `IntegratedUpdate::widgetsOf`, so they need no change. `AlignPicker` shows two rows in each layout with the second mirror.
 - `LogcatWindow::draw` takes the title, and gives `MenuBarView` no `ViewPanel`.
 - `ui::MenuButton` is new.
 - `scrcpy::DisplayLabel` is new and public: the words of `MirrorParts::label`, and the name of the display of a mirror.
@@ -504,14 +509,17 @@ using WidgetSet = std::bitset<WIDGET_MAX>;
 enum Layout : uint8_t {
   LAYOUT_MIRROR_TERMINAL_LOGCAT = 0,
   LAYOUT_TWO_MIRRORS_TERMINAL,
+  LAYOUT_TWO_MIRRORS,
+  LAYOUT_TWO_MIRRORS_LOGCAT,
   LAYOUT_MAX,
 };
 
-// One widget across the top, and two side by side under it.
+// One widget across the top. Under it, two side by side, or the lower left
+// one with all the width when there is no lower right one.
 struct LayoutGrid {
   Widget top;
   Widget lowerLeft;
-  Widget lowerRight;
+  std::optional<Widget> lowerRight;
   std::string_view name;  // as the View panel shows it
   std::string_view key;   // as the settings keep it
 };
@@ -521,6 +529,10 @@ inline constexpr std::array<LayoutGrid, LAYOUT_MAX> LAYOUTS = {{
      "Mirror, terminal, logcat", "mirror-terminal-logcat"},
     {WIDGET_SCRCPY, WIDGET_TERMINAL, WIDGET_SCRCPY_2,
      "Two mirrors, terminal", "two-mirrors-terminal"},
+    {WIDGET_SCRCPY, WIDGET_SCRCPY_2, std::nullopt,
+     "Two mirrors", "two-mirrors"},
+    {WIDGET_SCRCPY, WIDGET_LOGCAT, WIDGET_SCRCPY_2,
+     "Two mirrors, logcat", "two-mirrors-logcat"},
 }};
 
 struct IntegratedState {
@@ -547,7 +559,9 @@ struct KeepLayout { Layout layout; };
 ```cpp
 WidgetSet IntegratedUpdate::widgetsOf(const Layout i_layout) {
   const LayoutGrid& grid = LAYOUTS[i_layout];
-  return WidgetSet().set(grid.top).set(grid.lowerLeft).set(grid.lowerRight);
+  WidgetSet widgets = WidgetSet().set(grid.top).set(grid.lowerLeft);
+  if (grid.lowerRight) widgets.set(*grid.lowerRight);
+  return widgets;
 }
 
 // What a change to i_layout stops: what it takes away and is active. The
@@ -593,7 +607,12 @@ bool LayoutPicker::draw(const Layout i_layout, const ui::Look& i_look,
       i_dispatch.send(LayoutPicked{static_cast<Layout>(index)});
       picked = true;
     }
-    ImGui::SameLine(0.0F, ui::SPACING_8);
+    // Two cards in a row.
+    if (index % 2 == 0) {
+      ImGui::SameLine(0.0F, ui::SPACING_8);
+    } else {
+      ImGui::Dummy({0.0F, ui::SPACING_8 - ImGui::GetStyle().ItemSpacing.y});
+    }
   }
   return picked;
 }
@@ -773,13 +792,15 @@ This section lists what the automatic tests check.
   - A pick of a layout that stops nothing changes the layout and gives `KeepLayout`.
   - A pick that takes away an active mirror sets `pending` and gives nothing. **Yes** changes the layout and gives `StopWidgets` with that mirror and `KeepLayout`. **No** changes nothing.
   - A pick that takes away the logcat widget while its stream runs changes the layout at once.
+  - A pick of **Two mirrors** while the terminal runs sets `pending`. **Yes** gives `StopWidgets` with the terminal.
+  - `widgetsOf` gives the widgets of each of the four layouts. **Two mirrors** has two.
   - A pick of the layout now does nothing. `WidgetsActive` sets `active`.
 - `LayoutQuestion`: a mirror is named "Mirror 1" or "Mirror 2", then "on" and its display, with the name that the device gives the display if there is one. With no display: "Mirror 2" alone. More than one widget: "A, B and C".
 - `BrowserVideo` (web): each video has its own canvas, named in the order that the videos are made. A video that goes removes its canvas, and a new one takes the free number. A reset of one does not close the decoder of the other.
 - `BrowserOverlay` (web): each video has its own plugins' canvas, named as its video, that takes the place of that video and hides with it. A video that goes removes its plugins' canvas.
 - `ExtensionPanel`: two panels draw in their own windows, and a key of each goes to the device of that panel.
 - `PanelSettings`: the second section keeps a choice of its own.
-- `LayoutSettings`: each key gives its layout. A key that is not known, or no store, gives the first layout. A write then a read gives the same layout.
+- `LayoutSettings`: each of the four keys gives its layout. A key that is not known, or no store, gives the first layout. A write then a read gives the same layout.
 - `MirrorUpdate`:
   - A new device gives display 0 with `takesBuiltIn`, and none without it. A list without display 0 gives the built-in display with `takesBuiltIn`, and nothing without it.
   - A device that goes away and comes back keeps its display, also when the first list does not have it. Another device does not.
@@ -797,10 +818,10 @@ This section lists what the automatic tests check.
   - The device group, the divider, **View** and the theme drop-down end at the right edge.
   - With no `ViewPanel`, there is no **View**. With a `ViewPanel` with no function, **View** is off. With a function, a click opens the panel, and a return of true closes it.
 - `ui::MenuButton`, driven: a click opens the popup, a click outside and Esc close it, and a return of true closes it. Off, a click does nothing, and the tooltip shows.
-- `LayoutPicker` and `ChangeLayoutDialog`, driven: a click on a picture sends `LayoutPicked`. The dialog shows the question, and **Yes**, **No** and Esc send their messages.
-- `IntegratedView`: each layout draws the child areas of its three widgets, and no other.
+- `LayoutPicker` and `ChangeLayoutDialog`, driven: the cards are in two rows of two, in the order of `LAYOUTS`. A click on each picture sends `LayoutPicked` with its layout. The dialog shows the question, and **Yes**, **No** and Esc send their messages.
+- `IntegratedView`: each layout draws the child areas of its widgets, and no other. In **Two mirrors**, the area of the second mirror has the full width of the window, and the side splitter is not there. The share of the lower left widget stays when the layout goes to **Two mirrors** and back.
 - The options of both desktop apps: `--title TEXT` is read, with the other options.
-- The options of the integrated desktop app: `--layout KEY` takes the key of a layout.
+- The options of the integrated desktop app: `--layout KEY` takes each of the four keys.
 - Each app draws its window with `--screenshot`, with and without `--title`. The integrated app also draws each layout. These are checked by hand: the integrated app reaches adb.
 
-The by-hand checks for this feature go into [development.md](../../development.md), under the integrated view and the standalone app: the title and its copy, a long title, both layouts with a car that has two displays, the dialog on the way back, the layout kept between runs, and on the web, both titles and two mirrors at the same time.
+The by-hand checks for this feature go into [development.md](../../development.md), under the integrated view and the standalone app: the title and its copy, a long title, each layout with a car that has two displays, the dialog on the way back, the layout kept between runs, and on the web, both titles and two mirrors at the same time.
