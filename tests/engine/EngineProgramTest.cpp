@@ -314,10 +314,14 @@ class FakeAdbServer {
         std::string request(
             std::stoul(std::string(length.data(), length.size()), nullptr, 16),
             ' ');
-        static_cast<void>(::read(client, request.data(), request.size()));
+        // GCC does not take a cast to void as using the result. The fake
+        // server answers as well as it can; the test checks what arrives.
+        [[maybe_unused]] const ssize_t asked =
+            ::read(client, request.data(), request.size());
         const std::string reply =
             std::format("OKAY{:04x}{}", m_devices.size(), m_devices);
-        static_cast<void>(::write(client, reply.data(), reply.size()));
+        [[maybe_unused]] const ssize_t answered =
+            ::write(client, reply.data(), reply.size());
         // Held until the program goes: its end closes the connection.
         std::array<char, 64> sink{};
         while (!m_stop && ::read(client, sink.data(), sink.size()) > 0) {
