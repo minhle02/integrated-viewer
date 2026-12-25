@@ -52,7 +52,6 @@ This subsection lists the main choices and the reason for each one.
 | Do the integrated app and the logcat app share the pick? | Yes | They use the same settings folder on desktop, and the same browser storage on the web. One theme for the tool is what the user expects. |
 | Who writes the pick? | `MenuBarUpdate` sends `KeepTheme`. `MenuBarEffects` writes it | The update stays pure, and a test sees the command. The integrated app and the logcat app use the same menu bar, so one path writes the pick in both. |
 | How does the list show the groups? | A new field `DropdownOption::groupStart` draws a line above the row | It is a small change to `Dropdown`. The rows stay ordinary options. |
-| What do the scrcpy app and the terminal app use? | `Theme::forSystem`, each frame | They have no drop-down. They keep their behavior of today. |
 | What does `Theme::apply` do? | It gives Dear ImGui the colors and the roundings of the palette | What Dear ImGui draws on its own, such as tooltips, then matches. |
 | What does a picture run use? | The theme name after the file name, else `Theme::forSystem`. It reads and writes no settings | Pictures of each theme are easy to make, and a picture never changes the settings. |
 

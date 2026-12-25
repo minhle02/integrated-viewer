@@ -36,9 +36,8 @@ struct MirrorPanel {
   std::string_view section = plugin::PanelSettings::SECTION;
 };
 
-// One mirror of the integrated desktop app, with all its parts, as
-// apps/scrcpy-desktop has them. The members are in the order that they are
-// made, and go in the reverse of it.
+// One mirror of the integrated desktop app, with all its parts. The members are
+// in the order that they are made, and go in the reverse of it.
 class DesktopMirror {
  public:
   // The hub, the devices and the window must outlive this object. A decoder

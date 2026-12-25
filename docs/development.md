@@ -123,14 +123,6 @@ npm run typecheck
 - `iv_logcat_web-<hash>.js`
 - `iv_logcat_web-<hash>.wasm.xz`
 - `iv_logcat_web-<hash>.data.xz`
-- `scrcpy.html`
-- `iv_scrcpy_web-<hash>.js`
-- `iv_scrcpy_web-<hash>.wasm.xz`
-- `iv_scrcpy_web-<hash>.data.xz`
-- `terminal.html`
-- `iv_terminal_web-<hash>.js`
-- `iv_terminal_web-<hash>.wasm.xz`
-- `iv_terminal_web-<hash>.data.xz`
 - `integrated.html`
 - `iv_integrated_web-<hash>.js`
 - `iv_integrated_web-<hash>.wasm.xz`
@@ -146,9 +138,7 @@ The build packs each `.wasm` and `.data` into an `.xz` file. The `.xz` file is a
 
 Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
 
-**Scrcpy page:** the same build makes the web scrcpy viewer. After `npm run build` and `npm run serve`, open `https://localhost:8443/scrcpy.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. The browser needs `VideoDecoder`, which Chrome and Edge have on `localhost` and on HTTPS pages. The browser decodes the video, so there is no OpenH264 file.
-
-**Terminal page:** the same build makes the web terminal. After `npm run build` and `npm run serve`, open `https://localhost:8443/terminal.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. It keeps the quick commands in the `localStorage` of the page.
+**Integrated page:** the same build makes the integrated page, with the scrcpy mirror, the terminal and the logcat widget. After `npm run build` and `npm run serve`, open `https://localhost:8443/integrated.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. The browser needs `VideoDecoder`, which Chrome and Edge have on `localhost` and on HTTPS pages. The browser decodes the video, so there is no OpenH264 file. The terminal keeps the quick commands in the `localStorage` of the page.
 
 **Tests:** `ctest --preset web-release` runs the C++ tests under Node. Run them through `ctest`. Do not run them as one Node run, because the tests share one fake OPFS in each process.
 
@@ -448,19 +438,17 @@ Items 24 to 34 and 46 to 50 need a device with USB debugging enabled.
 
 ### Scrcpy viewer
 
-The automatic tests cover the protocol, the app's rules for touch and keys, the decoder, and the view in each state. They do not cover a real device. These checks need a device with USB debugging on, and the desktop app of the scrcpy viewer. Use a release build:
+The automatic tests cover the protocol, the app's rules for touch and keys, the decoder, and the view in each state. They do not cover a real device. These checks need a device with USB debugging on, and the integrated desktop app. The mirror is the widget in the upper half of its window. The app starts the mirror by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Use a release build:
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop
-build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png   # starts the first ready device, saves the window, stops
-build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png --screenshot-wait 8   # the same, but waits 8 seconds after the first picture
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 ```
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Start the app with one device connected | The window appears at once. The chooser lists the device. The area says **No mirror** | |
-| 2 | Choose the device, then press **Start** | The area shows the three steps. Then the device screen appears in less than 3 seconds, with its own shape and bars at the sides. The status line says **Mirroring** with the model, the size and **H.264** | |
+| 1 | Start the app with one device connected | The window appears at once. The menu bar lists the device and chooses it. The mirror starts by itself | |
+| 2 | Press **Stop**, then **Start** | The area shows the three steps. Then the device screen appears in less than 3 seconds, with its own shape and bars at the sides | |
 | 3 | Move the window edges | The picture keeps its shape, and is as large as the area allows | |
 | 4 | Click an icon on the device, drag a list, and hold on an item | The device taps, scrolls, and shows the long-press menu | |
 | 5 | Press on the picture and drag out of the window, past each edge, then release | The touch goes on at the edge, and ends on release. The device does not stay pressed | |
@@ -473,11 +461,11 @@ build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png -
 | 12 | Press **Stop** | The mirror ends. The last picture stays, dark, with a banner **The mirror stopped.** | |
 | 13 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
 | 14 | Start a mirror, press on the picture and hold, then press **Stop** | The device shows no stuck touch | |
-| 15 | Rotate the device during a mirror, from portrait to landscape and back. Or use `--screenshot-wait 8`, and run `adb shell cmd window user-rotation lock 1` during the wait. Then run `adb shell cmd window user-rotation free` | The picture changes shape at once and fills the area with its own bars. No black bar shows inside the picture. The status line shows the new size. The touch lands on the right place | |
+| 15 | Rotate the device during a mirror, from portrait to landscape and back. Or run `adb shell cmd window user-rotation lock 1`, then `adb shell cmd window user-rotation free` | The picture changes shape at once and fills the area with its own bars. No black bar shows inside the picture. The touch lands on the right place | |
 | 16 | Rotate the device while you drag | The touch ends. No stuck touch remains | |
 | 17 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The last picture stays | |
 | 18 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
-| 19 | Connect a device that has not allowed this computer | The list shows it in grey, with **not allowed on this computer** | |
+| 19 | Connect a device that has not allowed this computer | The device list of the menu bar shows it in grey, with **not allowed on this computer** | |
 | 20 | Open the list of displays | It shows the screens only, as `Display 0 (1920x1200)`. The built-in screen is first, with a chip that stands out. A display with another device name has a dimmed chip. A display with no device name has no chip and is last. The closed list shows the same text, with no chip. A virtual display, such as the one of another mirror, is not in the list | |
 | 21 | If the device has a second physical screen, choose it | The mirror restarts with that display | |
 | 22 | Start and stop 20 times, then check the device with `adb shell ls /data/local/tmp` and `ps` | No `scrcpy` server stays on the device | |
@@ -505,7 +493,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | # | Do | Expect | OK |
 |---|---|---|---|
 | 1 | Open the page | It loads as before. The menu bar is at the top, with your device selected and the theme drop-down at the right. Under it, the top bar has two rows, with **Start** and pause, then **New window** under them | |
-| 1a | In the developer tools, set the network to **Slow 4G**, turn off the cache, and reload `logcat.html`. Then open `integrated.html`, `scrcpy.html` and `terminal.html` | Each page says `Loading… x / y MB` while it downloads. y is about 2.6 MB for `logcat.html`. Then the page starts. The **Network** tab shows only `.xz` files for the app, no `.wasm` or `.data` | |
+| 1a | In the developer tools, set the network to **Slow 4G**, turn off the cache, and reload `logcat.html`. Then open `integrated.html` | Each page says `Loading… x / y MB` while it downloads. y is about 2.6 MB for `logcat.html`. Then the page starts. The **Network** tab shows only `.xz` files for the app, no `.wasm` or `.data` | |
 | 2 | Open `/api/v3/transport/sessions` in another tab | One session. Its `transport` says `webrtc` or `websocket` | |
 | 3 | Press **Start** | New lines appear, and the view follows them. The side panel names a `logcat-<number>.log` file | |
 | 4 | Scroll up, or press pause. Then press it again | The view freezes while the line count grows. Then it follows again | |
@@ -548,12 +536,12 @@ for await (const [name, file] of folder.entries()) console.log(name, (await file
 
 ### Scrcpy web viewer
 
-This section lists the checks for the scrcpy viewer in a browser. Under Node, a fake `VideoDecoder` and a fake `document` test `BrowserVideo`. These checks need a real browser. Use Chrome or Edge. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/scrcpy.html`. Keep the browser console open. If a check fails, send what the console shows.
+This section lists the checks for the scrcpy mirror in a browser. Under Node, a fake `VideoDecoder` and a fake `document` test `BrowserVideo`. These checks need a real browser. Use Chrome or Edge. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. The mirror is the widget in the upper half of the page. The page starts the mirror by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Keep the browser console open. If a check fails, send what the console shows.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Open the page | It loads at once. The chooser lists the device. The area says **No mirror** | |
-| 2 | Choose the device, then press **Start** | The three steps show. Then the device screen appears, with its own shape. The status line says **Mirroring** with the model, the size and **H.264** | |
+| 1 | Open the page with one device connected | It loads at once. The menu bar lists the device and chooses it. The mirror starts by itself | |
+| 2 | Press **Stop**, then **Start** | The three steps show. Then the device screen appears, with its own shape | |
 | 3 | Resize the browser window, and zoom the page to 125% and 80% | The picture keeps its shape, stays inside the area, and follows the area. It does not lag behind or leave a gap | |
 | 4 | Click an icon on the device, drag a list, and hold on an item | The device taps, scrolls, and shows the long-press menu | |
 | 5 | Press on the picture and drag out of it, past each edge, then release | The touch goes on at the edge, and ends on release. The device does not stay pressed | |
@@ -563,40 +551,30 @@ This section lists the checks for the scrcpy viewer in a browser. Under Node, a 
 | 9 | Press Cmd+W (Ctrl+W) and Cmd+R (Ctrl+R) with the picture in focus | The browser keeps these keys. The device does not receive them | |
 | 10 | Rotate the device from portrait to landscape, then back | The picture changes shape at once and fills the area. No black bar shows inside the picture. The touch lands on the right place | |
 | 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. The picture still shows around the list: it is cut where the list is, and does not go. When the list closes, the whole picture shows at once | |
-| 12 | Open and close the list of devices while a mirror runs | The same as 11 | |
+| 12 | Open and close the device list of the menu bar while a mirror runs | The same as 11 | |
 | 13 | Press **Stop** | The mirror ends. The picture goes. The area shows the banner **The mirror stopped.** | |
 | 14 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
 | 15 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The picture goes | |
-| 16 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The area says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
-| 17 | Open the page in a browser with no `VideoDecoder` | Press **Start**: the mirror ends at once with **the video decoder is missing** | |
-| 18 | With a mirror running, open the console and run `document.getElementById('iv-video').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video').style.clipPath` starts with `path(` | |
+| 16 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
+| 17 | Open the page in a browser with no `VideoDecoder`, and start a mirror | The mirror ends at once with **the video decoder is missing** | |
+| 18 | With a mirror running, open the console and run `document.getElementById('iv-video-1').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video-1').style.clipPath` starts with `path(` | |
 | 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once with **test** in the banner. Reload the page to undo it | |
 | 20 | Leave a mirror running 10 minutes on a screen that changes | The picture stays smooth. The tab's memory, in the browser's task manager, does not grow | |
 | 21 | Do rows 25 and 26 of the [desktop checks](#scrcpy-viewer) | The same results. The mouse is a hand over the picture while the button is on | |
 
 ### Terminal
 
-The automatic tests cover the shell protocol, the emulator, the app's rules, the quick commands and the view in each state. They do not cover a real device. These checks need a device with USB debugging on, and the desktop app of the terminal. Use a release build. Do not run Root or Unroot on a device that you cannot restart.
+The automatic tests cover the shell protocol, the emulator, the app's rules, the quick commands and the view in each state. They do not cover a real device. These checks need a device with USB debugging on, and the integrated desktop app. The terminal is the widget at the lower left of its window. The app starts the shell by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Use a release build. Do not run Root or Unroot on a device that you cannot restart.
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/terminal-desktop/iv_terminal_desktop
-build/macos-release/apps/terminal-desktop/iv_terminal_desktop --screenshot out.png --screenshot-type "ls /system"   # starts the first ready device, types the line, saves the window, stops
-build/macos-release/apps/terminal-desktop/iv_terminal_desktop --screenshot out.png --screenshot-idle                # saves the window before a shell starts
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 ```
-
-| Option | Does |
-|---|---|
-| `--adb PATH` | uses this `adb`, as the other apps do |
-| `--screenshot FILE.png` | chooses the first ready device, starts its shell, saves the window to a file in a hidden window, and stops |
-| `--screenshot-idle` | saves the window before a shell starts |
-| `--screenshot-type LINE` | types the line and Enter when the shell runs |
-| `--screenshot-wait SECONDS` | waits this long after the shell runs, before the save. The default is 1 second. |
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Start the app with one device connected | The window appears at once. The chooser lists the device. The area says **No shell**. The quick bar says that there are no quick commands | |
-| 2 | Choose the device, then press **Start** | The prompt of the device shows in less than 2 seconds. The status line says **Shell on** the serial, **user shell**, the size and **xterm-256color** | |
+| 1 | Start the app with one device connected | The window appears at once. The menu bar lists the device and chooses it. The shell starts by itself. With no saved quick commands, the quick bar says that there are none | |
+| 2 | Press **Stop**, then **Start** | The prompt of the device shows in less than 2 seconds. The toolbar shows **as shell** | |
 | 3 | Type `ls -l /` and press Enter | The listing shows, with colors where the device gives them | |
 | 4 | Type `top`, watch it, then press `q` | The screen shows the full-screen program, and the prompt comes back after `q`. The old text is still in the scrollback | |
 | 5 | Type `vi /sdcard/a.txt` if the device has `vi`. Type some text, then `:q!` | The editor works with the arrow keys and Escape. The prompt comes back | |
@@ -607,17 +585,17 @@ build/macos-release/apps/terminal-desktop/iv_terminal_desktop --screenshot out.p
 | 10 | Copy a line from another app, click the screen, and press Cmd+V (Ctrl+V or Ctrl+Shift+V) | The text goes to the shell. A multi-line text runs line by line | |
 | 11 | Run `sleep 100`, then press Ctrl+C | The command stops. On macOS, the Control key and C, not Cmd+C, stops it. Ctrl+C with a selection, off macOS, copies | |
 | 12 | Right-click the screen | The menu shows **Copy**, **Paste**, **Select all** and **Clear scrollback** | |
-| 13 | Resize the window, then run `stty size` | The answer is the size that the status line shows | |
+| 13 | Resize the window, then run `stty size` | The answer is the rows and columns that fit the screen area. A full-screen program, such as `top`, fills the area, with no cut line | |
 | 14 | Type Korean text with an input method | The shell receives the characters | |
 | 15 | Press the pencil. Add a group **Test** with a color. Add a command with the label `ls` and the command `ls /system`. Press **Done** | The tab shows in the quick bar with its color | |
 | 16 | Press the tab, then the command `ls` | The tab opens with the command. A click types `ls /system` and Enter. The screen has the focus and shows the bottom | |
 | 17 | Add a command of three lines, then press it | Each line runs, in order | |
 | 18 | Quit the app and start it again | The groups, the commands and the open tabs are there | |
-| 19 | Press **Stop** | The shell ends. The text stays. The status line says **No shell** | |
-| 20 | Type `exit` in a shell | The status line says **The shell ended (exit code 0)**. The text stays. **Start** works again | |
-| 21 | Pull the cable during a shell | The status line says that the connection ended. The text stays | |
-| 22 | Press **Root** on the car emulator or a `userdebug` device | The screen says **Restarting adbd as root** and the device's answer. After a few seconds a new shell starts below the old text, and the status line says **user root** | |
-| 23 | Press **Unroot** | The same, and the status line says **user shell** | |
+| 19 | Press **Stop** | The shell ends. The text stays. **Start** shows again | |
+| 20 | Type `exit` in a shell | The screen says **The shell ended (exit code 0)**. The text stays. **Start** works again | |
+| 21 | Pull the cable during a shell | The screen says that the connection ended. The text stays | |
+| 22 | Press **Root** on the car emulator or a `userdebug` device | The screen says **Restarting adbd as root** and the device's answer. After a few seconds a new shell starts below the old text, and the toolbar shows **as root** | |
+| 23 | Press **Unroot** | The same, and the toolbar shows **as shell** | |
 | 24 | Press **Root** on a device that cannot become root | The screen shows the device's answer as a note. The shell goes on | |
 | 25 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
 | 26 | Run `cat` of a file of 50 MB or more on the device, and watch memory in Activity Monitor | The screen stays responsive. Memory stays under 300 MB | |
@@ -625,12 +603,12 @@ build/macos-release/apps/terminal-desktop/iv_terminal_desktop --screenshot out.p
 
 ### Terminal web
 
-This section lists the checks for the terminal in a browser. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/terminal.html`. Keep the browser console open. If a check fails, send what the console shows.
+This section lists the checks for the terminal in a browser. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. The terminal is the widget at the lower left of the page. The page starts the shell by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Keep the browser console open. If a check fails, send what the console shows.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Open the page | It loads at once. The chooser lists the device. The area says **No shell** | |
-| 2 | Choose the device, then press **Start** | The prompt shows. The status line says **Shell on** the serial | |
+| 1 | Open the page with one device connected | It loads at once. The menu bar lists the device and chooses it. The shell starts by itself | |
+| 2 | Press **Stop**, then **Start** | The prompt shows. The toolbar shows **as shell** | |
 | 3 | Do checks 3 to 7, 9, 11, 13 and 14 of the desktop list | The same results. Use Ctrl and not Cmd | |
 | 4 | Press Cmd+W (Ctrl+W) and Cmd+R (Ctrl+R) with the screen in focus | The browser keeps these keys. The shell does not receive them | |
 | 5 | Select text, and press Ctrl+Shift+C | The text is on the clipboard | |
@@ -638,16 +616,16 @@ This section lists the checks for the terminal in a browser. Set up the backend,
 | 7 | Right-click the screen | The menu has **Copy**, **Select all** and **Clear scrollback**, and no **Paste** | |
 | 8 | Add a group and a command, then reload the page | They are there. They are in the `localStorage` of the page, under the key `iv:default:terminal.quick` | |
 | 9 | Press **Root**, then **Unroot** on the car emulator | As checks 22 and 23 of the desktop list | |
-| 10 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The area says that adb is not reachable, and that the page has no devices | |
+| 10 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices | |
 | 11 | Close the tab during a shell, then check `adb shell ps` | No shell of the page stays on the device | |
 
 ### Plugins on the desktop
 
-The automatic tests cover the Lua sandbox, the layout, the panel in a hidden window, the messages to the device, and the AAOS plugin's parts. They do not cover a real device or a real mouse. These checks need the desktop app of the scrcpy viewer and a device with USB debugging on. A tablet is enough for the first three groups. The checks of the car service, rows 13 and 14, need an AAOS emulator or head unit. Use a release build, as for the [scrcpy viewer](#scrcpy-viewer).
+The automatic tests cover the Lua sandbox, the layout, the panel in a hidden window, the messages to the device, and the AAOS plugin's parts. They do not cover a real device or a real mouse. These checks need the integrated desktop app and a device with USB debugging on. A tablet is enough for the first three groups. The checks of the car service, rows 13 and 14, need an AAOS emulator or head unit. Use a release build, as for the [scrcpy viewer](#scrcpy-viewer).
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Start the app before a mirror runs | The toolbar has a **Plugins** button (panel-left) after the keyboard button. The panel is closed | |
+| 1 | Start the app with no device, or press **Stop** in the mirror | The toolbar of the mirror has a **Plugins** button (panel-left) after the keyboard button. The panel is closed | |
 | 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins**, the **Grid** and **Single** buttons, and **Reload**. **Grid** is selected at the first start. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys), the card **Navigation** (**Back**, **Home**, **Recents** in one row), and the card **Pointer** | |
 | 3 | Press **Plugins** again | The window closes, and the picture is not changed. Open it again | |
 | 4 | Drag the title bar over the picture, then past each edge of the area | The window follows the mouse, and stays inside the area. No touch goes to the device | |
@@ -683,7 +661,7 @@ The automatic tests cover the Lua sandbox, the layout, the panel in a hidden win
 
 ### Plugins on the web
 
-These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scrcpy-web-viewer). Serve a folder of plugins with the host, and list it in `host.js` as `window.ivPlugins = ['/my-plugin']`. The folder has a `plugin.toml` with `files = ["panel.lua"]`.
+These checks use the mirror of the integrated page in a browser, as the [scrcpy mirror checks on the web](#scrcpy-web-viewer). Serve a folder of plugins with the host, and list it in `host.js` as `window.ivPlugins = ['/my-plugin']`. The folder has a `plugin.toml` with `files = ["panel.lua"]`.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
@@ -691,7 +669,7 @@ These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scr
 | 2 | Drag the window over the picture | The picture is cut where the window is, with no gap between them, and it follows the window with no lag | |
 | 3 | Open the display list in the toolbar while the panel is open and over it | Both windows show over the picture. The picture does not show through either of them | |
 | 4 | Close the panel | The whole picture shows at once | |
-| 5 | In the console run `document.getElementById('iv-video').style.clipPath` with the panel open | It starts with `path(`. After the panel closes, it is empty | |
+| 5 | In the console run `document.getElementById('iv-video-1').style.clipPath` with the panel open | It starts with `path(`. After the panel closes, it is empty | |
 | 6 | Click **Back**, **Home** and **Recents** of the Navigation card, and **Vol+**, on a tablet | The same as on the desktop | |
 | 7 | Press the mouse on **Vol+**, then leave the tab with Ctrl+Tab | The key goes up when the tab loses the focus | |
 | 8 | Open the page with `window.ivPlugins` set to the folder of a plugin, with one card | The panel has the card of the aaos plugin and the card of that plugin | |
@@ -715,7 +693,7 @@ These checks use the two examples in `docs/features/plugins-v2/examples`: `touch
 | 1d | Press **Region**, drag two rectangles on the picture, then press Esc | **Region** stays lit until Esc. Each rectangle stays, yellow, with its size under it. The card gives **Region:** with the corner and size of the last one, then `Region: cancelled` after Esc. Press **Clear**: the shapes go | |
 | 1e | In touch-lab, press **Hold 3 s**, click a point, and press **Hold 3 s** again within the 3 s | The button is lit during the hold. The second press ends it: the finger goes up at once, and the ring goes | |
 | 2 | Move the mouse over the picture | The touch-lab card shows the mouse position in display pixels. At the bottom right corner it is near the display size | |
-| 3 | Press **Hold 3 s**, then click a point | The status line names Touch lab and Esc. A ring shows at the point, and the device shows a finger there for 3 s. The ring then goes | |
+| 3 | Press **Hold 3 s**, then click a point | A note at the bottom of the mirror names Touch lab and Esc. A ring shows at the point, and the device shows a finger there for 3 s. The ring then goes | |
 | 4 | Press **Hold 3 s**, click a point, and in the 3 s drag on the picture with the mouse | The device shows two fingers: the held one, and the mouse's | |
 | 5 | Press **Region**, and drag a rectangle | The rectangle and its size show while you drag, with the app's cross and no mouse pointer. After the release, a yellow rectangle stays, with its size under it | |
 | 6 | Press **Region**, then Esc | The selection ends. No touch goes to the device | |

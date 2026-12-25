@@ -37,9 +37,9 @@ struct MirrorPanel {
   std::string_view section = plugin::PanelSettings::SECTION;
 };
 
-// One mirror of the integrated web page, with all its parts, as
-// apps/scrcpy-web has them. Each has its own video and its own canvas. The
-// members are in the order that they are made, and go in the reverse of it.
+// One mirror of the integrated web page, with all its parts. Each has its own
+// video and its own canvas. The members are in the order that they are made,
+// and go in the reverse of it.
 class WebMirror {
  public:
   // The hub, the devices and the window must outlive this object. A browser

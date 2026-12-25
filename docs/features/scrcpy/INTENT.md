@@ -43,13 +43,13 @@ This section lists what the user can do.
   - the decoder cannot read the video.
 - If the app cannot reach the ADB server, the app shows "adb not reachable" and the reason. It also offers **Retry**.
 
-## 2. Separate apps
+## 2. In the integrated app
 
 This section says how the scrcpy viewer relates to the other features.
 
-- The scrcpy viewer is its own app on each target. It does not need the logcat viewer, and the logcat viewer does not need it.
+- The scrcpy viewer has no app of its own. It is in the [integrated view](../integrated-view/INTENT.md) only, on desktop and web. That view shows the scrcpy viewer, the terminal and a small logcat view in one window. It is composed in C++. The scrcpy viewer gives it a view, `ScrcpyWidgetView`, which draws the state in the space it is given.
+- The scrcpy viewer does not need the logcat viewer, and the logcat viewer does not need it.
 - The two features share only what is not a feature: the device list, the ADB client, the ports, the window and the UI kit.
-- The [integrated view](../integrated-view/INTENT.md) shows the scrcpy viewer, the terminal and a small logcat view in one window, on desktop and web. It is composed in C++. The scrcpy viewer gives it a second view, `ScrcpyWidgetView`, which draws the same state in the space it is given.
 
 ## 3. Where it works
 

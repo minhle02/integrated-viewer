@@ -54,7 +54,7 @@ This section lists what the user can do.
 - While the daemon restarts, the terminal says "Restarting adbd as root" or "Restarting adbd as shell". When the device is back, a shell that ran before starts again on its own. The text of the old shell stays above the new prompt, after a line that says what happened.
 - If the device answers that it cannot do it, such as "adbd cannot run as root in production builds", the terminal shows the answer, and the shell that ran goes on.
 - If the device is already as the user asked, the terminal shows the device's answer, such as "adbd is already running as root", and nothing restarts.
-- The status line shows `root` or `shell`: the user of the shell that runs.
+- The toolbar shows `as root` or `as shell`: the user of the shell that runs.
 
 ### 1.3 Quick commands
 
@@ -75,13 +75,13 @@ This section lists what the user can do.
   - Each change takes effect at once. The dialog has no **Cancel**.
 - **Saved.** The groups, their commands, their colors, and which tabs are open stay after the user closes and opens the app. On desktop they are in `terminal.quick.toml` in the settings folder. On the web they are in the `localStorage` of the website. See [kvstorage](../kvstorage/INTENT.md).
 
-## 2. Separate apps
+## 2. In the integrated app
 
 This section says how the terminal relates to the other features.
 
-- The terminal is its own app on each target. It does not need the logcat viewer or the scrcpy viewer, and they do not need it.
+- The terminal has no app of its own. It is in the [integrated view](../integrated-view/INTENT.md) only, on desktop and web. That view shows the scrcpy viewer, the terminal and a small logcat view in one window. The terminal gives it a view, `TerminalWidgetView`.
+- The terminal does not need the logcat viewer or the scrcpy viewer, and they do not need it.
 - The features share only what is not a feature: the device list, the ADB client, the ports, the window, the UI kit and the settings store.
-- The [integrated view](../integrated-view/INTENT.md) shows all three in one window. The terminal gives it a second view, `TerminalWidgetView`.
 
 ## 3. Where it works
 

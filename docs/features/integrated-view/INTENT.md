@@ -16,7 +16,7 @@ These words have one meaning in the integrated view documents:
 | menu bar | The bar across the top of the window. It holds the device drop-down. |
 | chosen device | The device that the menu bar shows. All three widgets use it. |
 | active | A widget is active from **Start** until it has stopped: the mirror runs or starts, the shell runs or starts, or the log streams or starts. |
-| standalone app | The scrcpy viewer, the terminal or the logcat viewer as its own app. |
+| standalone app | The logcat viewer as its own app. The scrcpy viewer and the terminal have no app of their own. |
 
 ## 1. What the user gets
 
@@ -32,7 +32,7 @@ This section lists what the user can do.
 
 ### 1.2 The menu bar
 
-- The menu bar has one drop-down. At its right end it has the theme drop-down. It lists the devices of the ADB server, as each standalone app does. A device that is not ready is grey, with the reason.
+- The menu bar has one drop-down. At its right end it has the theme drop-down. It lists the devices of the ADB server, as the logcat viewer does. A device that is not ready is grey, with the reason.
 - When exactly one device is ready and none is chosen, the menu bar chooses it, for all three widgets. This is what the logcat viewer does for its stream. With two or more ready devices, the user chooses. Until a device is chosen, each widget says "Choose a device in the bar above", and no **Start** works.
 - When no widget is active, a new device takes effect at once in all three widgets.
 - When a widget is active and the user picks another device, a dialog asks: "Changing device will stop the scrcpy, shell, and logcat. Are you sure?"
@@ -45,14 +45,14 @@ This section lists what the user can do.
 
 ### 1.3 The scrcpy widget
 
-- It is the scrcpy viewer without its device drop-down and without its status line. Everything else is the same: the display drop-down, **Start** and **Stop**, the keyboard button, the plugin panel (with Back, Home and Recents in its Navigation card), touch, the wheel and the keys. See the [scrcpy intent](../scrcpy/INTENT.md) and the [plugins intent](../plugins/INTENT.md).
+- It is the scrcpy viewer. It has no device drop-down and no status line: the menu bar chooses the device. It has the display drop-down, **Start** and **Stop**, the keyboard button, the plugin panel (with Back, Home and Recents in its Navigation card), touch, the wheel and the keys. See the [scrcpy intent](../scrcpy/INTENT.md) and the [plugins intent](../plugins/INTENT.md).
 - The plugin panel stays inside the area of the scrcpy widget.
 - A mirror that stops with an error shows the error in the banner over the picture, as today.
 
 ### 1.4 The terminal widget
 
-- It is the terminal without its device drop-down and without its status line. Everything else is the same: **Start** and **Stop**, **Root** and **Unroot**, the screen, the scrollback, copy and paste, and the quick commands with their dialog. See the [terminal intent](../terminal/INTENT.md).
-- The toolbar shows the user of the shell that runs, `as root` or `as shell`. The status line showed it before.
+- It is the terminal. It has no device drop-down and no status line: the menu bar chooses the device. It has **Start** and **Stop**, **Root** and **Unroot**, the screen, the scrollback, copy and paste, and the quick commands with their dialog. See the [terminal intent](../terminal/INTENT.md).
+- The toolbar shows the user of the shell that runs, `as root` or `as shell`.
 - When the shell ends, the screen shows why, as today.
 - **Root** and **Unroot** restart the ADB daemon of the device. A mirror and a log stream of that device stop then, with an error. The terminal starts its shell again by itself, as today. The scrcpy widget starts again by itself when the device is back (see [section 1.6](#16-starting-by-itself)). The logcat widget does not: the user presses **Start** again.
 
@@ -100,7 +100,7 @@ This section lists each target.
 
 The integrated view is not in VSCode.
 
-The standalone apps stay, and do not change for the user.
+The scrcpy viewer and the terminal have no app of their own: they are in the integrated app only. The logcat viewer stays as its own app, and does not change for the user.
 
 ## 3. Targets
 
@@ -108,10 +108,10 @@ This section lists the numbers that the integrated view must meet. Use a release
 
 | What | Target |
 |---|---|
-| Start of each widget | As fast as its standalone app |
+| Start of each widget | As in the intent of its feature: the first picture of the mirror in less than 2 s, and the prompt of the shell in less than 1 s |
 | A frame of the whole window, while all three widgets run | Less than 8 ms on the development Mac |
 | Processor use while nothing changes | Near zero: the app draws only when a widget has something new, or for input |
-| Memory of the desktop app | Less than the three standalone apps together |
+| Memory of the desktop app | The window once (about 130 MB), plus what the intent of each feature adds |
 | The web page | One WebAssembly program, which loads once |
 
 ## 4. Not in this feature

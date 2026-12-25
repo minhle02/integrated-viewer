@@ -64,7 +64,7 @@ This subsection lists the main choices and the reason for each one.
 | How are group colors kept? | As the name of a user color, such as `blue` or `blue-lighter` | The same 40 user colors as logcat filters, the same in every theme. See [user colors](../user-colors/INTENT.md). |
 | Which ANSI colors? | The 16 colors of the screen come from the Graphite tokens and the marks. The other 240 are xterm's | The terminal looks like the rest of the app, in both themes. |
 | Does the shell have threads of its own? | No. `ShellUpdate` runs the shell and the restarts on the device loop. See [I/O loop](../io-loop/DESIGN.md) | A shell waits for the device nearly all the time. A thread that only waits is a waste. |
-| How many threads does the web app need for the shell? | None. On the web, the device loop is the main thread | The page holds more than one app. Their threads add up. |
+| How many threads does the web app need for the shell? | None. On the web, the device loop is the main thread | The page holds more than one feature. Their threads add up. |
 
 ## 2. High-level design
 
@@ -76,7 +76,7 @@ Solid arrows are calls. Dotted arrows are events or bytes.
 
 ```mermaid
 flowchart TB
-    subgraph Apps["apps/terminal-desktop and apps/terminal-web"]
+    subgraph Apps["apps/integrated-desktop and apps/integrated-web"]
         Main["Main: builds and wires"]
     end
 
@@ -296,13 +296,13 @@ sequenceDiagram
 
 ### 2.7 The web app
 
-The web app is the desktop app with other ports, as for scrcpy.
+The web app is the desktop app with other ports, as for scrcpy. It is in the page of the integrated web app.
 
 - `BrowserReactor` takes the place of the sockets of the device loop. All the services of section 1.2 are services of the ADB server, so the host of the page needs no change.
 - The screen is drawn by ImGui in the canvas. Nothing of the terminal is in HTML.
 - The browser keeps some keys and never gives them to the page, such as Ctrl+W, Ctrl+T and Ctrl+N. They do not reach the shell on the web.
 - Paste comes from the browser's paste event, as for text fields.
-- `terminal.html` sets `PTHREAD_POOL_SIZE=12`, as each web page does. The terminal starts no thread of its own.
+- `integrated.html` sets `PTHREAD_POOL_SIZE=12`, as each web page does. The terminal starts no thread of its own.
 
 ## 3. Low-level design
 
@@ -320,12 +320,12 @@ This section gives the modules, their interfaces and their rules.
 | `iv_terminal_session` | `ShellService`, `ShellUpdate` | `iv_adb`, `iv_io`, `iv_terminal_api`, `iv_terminal_core`, `iv_ports` |
 | `iv_terminal_app` | `TerminalUpdate`, `TerminalEffects`, `TerminalSource`, `QuickSettings` | `iv_terminal_api`, `iv_terminal_core`, `iv_mvu`, `iv_ports`, `iv_kvstorage` |
 | `iv_terminal_ui` | `TerminalView`, `ScreenView`, `QuickDialog`, `KeyMap` | `iv_terminal_app`, `iv_ui_kit`, Dear ImGui |
-| `apps/terminal-desktop` | `Main` | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
-| `apps/terminal-web` | `Main`, `terminal.html` | the same, with `BrowserReactor` |
+| `apps/integrated-desktop` | `Main` | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
+| `apps/integrated-web` | `Main`, `integrated.html` | the same, with `BrowserReactor` |
 
 ```mermaid
 flowchart TB
-    APPS["apps/terminal-*"]
+    APPS["apps/integrated-*"]
     TUI["iv_terminal_ui"]
     TAPP["iv_terminal_app"]
     TSES["iv_terminal_session"]
@@ -351,7 +351,7 @@ flowchart TB
     PLAT --> ADB & PORTS
 ```
 
-No `iv_terminal_*` module depends on an `iv_logcat_*` or an `iv_scrcpy_*` module, and the reverse. The desktop app does not link `iv_apps_common`, which links the logcat app. It loads its fonts through `ui::Fonts` with the bytes of the files that it needs. As for logcat, a test that must fail to compile checks that the app does not include `iv_terminal_session`.
+No `iv_terminal_*` module depends on an `iv_logcat_*` or an `iv_scrcpy_*` module, and the reverse. As for logcat, tests that must fail to compile check this: the app and UI layers of the terminal do not include the logcat or scrcpy headers, and the app layers of logcat and scrcpy do not include `TerminalState.h`.
 
 ### 3.2 The shell protocol
 
@@ -715,9 +715,11 @@ void ScreenView::draw(const TerminalState& s, const Dispatch<TerminalMsg>& send)
 
 ### 4.4 Desktop wiring
 
+The integrated desktop app makes the loop and the devices for all features. This code shows the parts of the terminal.
+
 ```cpp
 int main() {
-  auto window = ui::Window::create({"Terminal"});
+  auto window = ui::Window::create({"Integrated Viewer"});
   platform::ProcessServerLauncher launcher{platform::AdbLocator::find(...)};
   auto loop = platform::ProgramLoop::make();
   device::AdbDeviceService devices{(*loop)->router(), launcher, device::AdbTimes{}};
@@ -731,8 +733,8 @@ int main() {
   mvu::Runtime<terminal::TerminalUpdate> runtime{
       terminal::QuickSettings::read(store), effects, {source}, window->waker()};
 
-  terminal::Emulator emulator{80, 24, 10000};
-  terminal::TerminalView view{emulator, feed, *window};
+  terminal::ScreenView screenView{feed, {/* clipboard, redraw, wake */}};
+  terminal::TerminalWidgetView view{screenView};
 
   while (window->frame([&] {
     runtime.step();

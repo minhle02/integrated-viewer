@@ -112,7 +112,7 @@ This section lists each target.
 | Standalone app, web, with no host for adb | `window.ivTitle` | No. | No. |
 | Standalone app, web, with a remote engine | `window.ivRemote.title` | No. | No. |
 
-The VSCode extension does not change. It has its own TypeScript UI. The standalone scrcpy app and the standalone terminal app do not change.
+The VSCode extension does not change. It has its own TypeScript UI. The scrcpy viewer and the terminal have no app of their own, so they have no title.
 
 ## 3. Targets
 
@@ -135,4 +135,4 @@ This section lists what this feature does not do. Each item can come later.
 - A change of the title after the start.
 - Other menus than **View**, and view settings for the Logcat page.
 - The menu of the system on macOS.
-- The VSCode extension, the standalone scrcpy app and the standalone terminal app.
+- The VSCode extension.

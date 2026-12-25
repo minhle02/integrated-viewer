@@ -86,7 +86,7 @@ This section describes the colors, the picker and the rows.
 
 ### 3.6 Where it applies
 
-- The logcat app, the integrated app (its small logcat view, its logcat page and its terminal) and the terminal app, on desktop and web.
+- The logcat app, the integrated app (its small logcat view, its logcat page and its terminal), on desktop and web.
 - VSCode: the filter form has the same picker, **Style** row and **Text** box. The log shows the same 40 colors, not colors of the VSCode theme.
 - A TypeScript UI of an integrator gets the 40 colors from the app with the state. It needs no copy of its own.
 - The gallery (`iv_ui_gallery`) shows the picker and the **Text** box.

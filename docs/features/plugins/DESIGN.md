@@ -57,7 +57,7 @@ This section shows the parts and how they work together.
 
 ```mermaid
 flowchart LR
-    subgraph App["apps/scrcpy-*"]
+    subgraph App["apps/integrated-*"]
         Wire["wiring"]
     end
     subgraph Scrcpy["scrcpy feature"]
@@ -394,7 +394,7 @@ class Overlay {
 }
 ```
 
-The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `apps/scrcpy-common`, which owns the `PluginHost`, the `MirrorPluginDevice` and the panel, and is shared by both scrcpy apps. `Overlay` has only `draw`. Without an `Overlay`, the toolbar has no panel button.
+The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `apps/scrcpy-common`, which owns the `PluginHost`, the `MirrorPluginDevice` and the panel, and is shared by the two integrated apps. `Overlay` has only `draw`. Without an `Overlay`, the toolbar has no panel button.
 
 **The floating window.**
 
@@ -558,11 +558,7 @@ open = true                        # whether the panel is open; none: closed
 
 `hidden` and `open` are new keys. The version stays 1: a build that does not know them reads the section as before. In `hidden`, an item that is not a string is skipped, and the ids are sorted and made unique when read. An empty `hidden` removes the key.
 
-| App | Store |
-|---|---|
-| `integrated-desktop`, `integrated-web` | The store that they already have |
-| `scrcpy-desktop` | A new store in the settings folder, ticked after each frame and written at the end |
-| `scrcpy-web` | A new store in the page's localStorage, ticked after each frame and written when the page is hidden or closed |
+The integrated apps (`integrated-desktop` and `integrated-web`) give `PanelOverlay` the store that they already have.
 
 ### 3.6 Changes in the scrcpy feature
 

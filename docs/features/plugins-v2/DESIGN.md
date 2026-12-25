@@ -342,7 +342,7 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_scrcpy_mirror` | `HubStreamSteps`: the streams of the hub, side by side. `HubCopySteps`: the copies, one after the other, with `PieceTask` on the file worker. `MirrorService` posts them and takes their news |
 | `iv_scrcpy_ui` | `Overlay` gets `pointer`, `key`, `paint` and `statusNote`. `MirrorParts::input` asks it. The overlay button |
 | `apps/scrcpy-common` | `PanelOverlay` ticks the host each frame, holds the scene and the capture |
-| `apps/scrcpy-web` | `BrowserOverlayPainter` (the integrated web app uses it too), `FetchAssetSource`. The streams and pushes need no thread: the device loop runs on the main thread. The pages write `Module.ivPluginUrls` |
+| `apps/integrated-web` | `BrowserOverlayPainter`, `FetchAssetSource`. The streams and pushes need no thread: the device loop runs on the main thread. The page writes `Module.ivPluginUrls` |
 
 ### 3.2 A plugin's files
 

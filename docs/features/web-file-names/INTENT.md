@@ -30,7 +30,7 @@ dist/web/
   licenses/
 ```
 
-The other pages (`scrcpy.html`, `terminal.html`, `integrated.html`) have their files in the same form. `integrated.html` also loads `NavButtons-<hash>.js`.
+`integrated.html` has its files in the same form. It also loads `NavButtons-<hash>.js`.
 
 - **Fixed names.** The pages, `CoiServiceWorker.js`, `host.js` and the licenses keep their names. Links to the app do not change.
 - **Hashed names.** All other files that a page loads have a hash in the name.

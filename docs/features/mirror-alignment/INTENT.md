@@ -64,8 +64,7 @@ This section lists each target.
 |---|---|
 | Integrated app, desktop | Yes. |
 | Integrated app, web | Yes, as on the desktop. |
-| Standalone scrcpy app, desktop and web | No. The picture stays in the middle. |
-| Standalone logcat app and standalone terminal app | No. They have no mirror. |
+| Standalone logcat app | No. It has no mirror. |
 
 The VSCode extension does not change. It has its own TypeScript UI.
 
@@ -84,6 +83,5 @@ This section lists the numbers that the feature must meet. Use a release build t
 This section lists what this feature does not do. Each item can come later.
 
 - An alignment up and down: top, middle and bottom.
-- The alignment in the standalone scrcpy app.
 - A picture larger than its area, or a zoom.
 - An alignment for each display or each device, in place of each mirror.

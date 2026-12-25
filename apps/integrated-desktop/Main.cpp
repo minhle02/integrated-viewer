@@ -231,7 +231,7 @@ int32_t run(const Options& i_options) {
                   .settings = settingsStore,
                   .section = plugin::PanelSettings::SECOND_SECTION});
 
-  // The terminal, as apps/terminal-desktop has it.
+  // The terminal.
   terminal::Feed feed(FEED_LIMIT);
   terminal::ShellService shell((*loop)->router(), feed, screen.waker());
   terminal::TerminalEffects terminalEffects(shell, devices, feed,

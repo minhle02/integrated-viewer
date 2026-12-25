@@ -1,4 +1,5 @@
-# What the scrcpy apps with a window share: the plugins' window over the picture.
+# What the integrated apps use for each mirror: the plugins' window over the
+# picture.
 add_library(iv_apps_scrcpy STATIC PanelOverlay.cpp)
 target_include_directories(iv_apps_scrcpy PUBLIC .)
 target_link_libraries(iv_apps_scrcpy

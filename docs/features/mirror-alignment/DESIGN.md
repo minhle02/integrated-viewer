@@ -11,7 +11,7 @@ The alignment of each mirror is in the state of the shell, beside the layout. Th
 | As is | To be |
 |---|---|
 | `Letterbox::fit` puts the picture in the middle of the area. `toVideo` and `clampToVideo` read the same place. | `Letterbox::fit`, `toVideo` and `clampToVideo` take a `scrcpy::Align`: `ALIGN_LEFT`, `ALIGN_CENTER` or `ALIGN_RIGHT`. `ALIGN_CENTER` is the default, so each caller that does not give one does not change. Up and down, the picture stays in the middle. |
-| `ScrcpyWidgetView::draw` and `MirrorParts::area` draw the picture in the middle. | They take a `scrcpy::Align`, `ALIGN_CENTER` by default. `MirrorView` of the standalone app does not change. |
+| `ScrcpyWidgetView::draw` and `MirrorParts::area` draw the picture in the middle. | They take a `scrcpy::Align`, `ALIGN_CENTER` by default. `MirrorView` does not change. |
 | `IntegratedState` has the page, the layout, the pending layout and the active widgets. | It also has `aligns`: an `integrated::PictureAlign` for each `integrated::Mirror`. |
 | The View panel of the Integrated page draws `LayoutPicker`. | It draws `LayoutPicker`, then the new `AlignPicker`. |
 | `LayoutSettings` keeps the layout in the section `integrated.layout`. | It also keeps the alignment of each mirror there, with the keys `first-mirror-align` and `second-mirror-align`. |
@@ -32,7 +32,7 @@ This subsection lists the choices that the design makes, and why.
 
 | Question | Choice | Why |
 |---|---|---|
-| Where is the alignment kept while the app runs? | In `IntegratedState::aligns`, with one value for each mirror. | The alignment is a choice of the Integrated page, as the layout is. The standalone scrcpy app does not have it, so `MirrorState` does not change. |
+| Where is the alignment kept while the app runs? | In `IntegratedState::aligns`, with one value for each mirror. | The alignment is a choice of the Integrated page, as the layout is. The alignment is not a state of a mirror, so `MirrorState` does not change. |
 | How does the shell name a mirror? | `integrated::Mirror`: `MIRROR_FIRST` and `MIRROR_SECOND`. `MIRROR_WIDGETS` gives the widget of each: `WIDGET_SCRCPY` and `WIDGET_SCRCPY_2`. | The section shows a row for each mirror of the layout. `IntegratedUpdate::widgetsOf` gives the widgets of the layout, so the picker tests the widget of each mirror. |
 | Two enums for one choice? | Yes. `integrated::PictureAlign` is in `integrated/app`. `scrcpy::Align` is in `scrcpy/core`. `apps::MirrorAlign::of` turns the first into the second. | The shell does not know the features, as the [integrated view design](../integrated-view/DESIGN.md) says. `integrated/app` uses `iv_mvu` only, and `scrcpy/core` uses `iv_base` only. The app joins them, as it does for the displays. |
 | Where does the alignment act? | In `Letterbox`. `fit` moves the picture across the free width: none of it at the left for `ALIGN_LEFT`, half for `ALIGN_CENTER`, all for `ALIGN_RIGHT`. `toVideo` and `clampToVideo` use the same `fit`. | The picture and the touches must use the same rectangle. One function makes it. |

@@ -120,7 +120,7 @@ classDiagram
 | [FileConcat.h](../../../modules/platform/include/iv/platform/FileConcat.h) | Desktop: joins files on the disk |
 | [ConcatToTemp.h](../../../modules/platform/include/iv/platform/ConcatToTemp.h) | Web: joins files into one new file in a temporary store |
 | [BrowserDownload.h](../../../modules/platform/include/iv/platform/BrowserDownload.h) | Web: gives a file in the private file system to the browser as a download |
-| [DesktopVolumes.cpp](../../../apps/logcat-desktop/DesktopVolumes.cpp), [WebVolumes.cpp](../../../apps/logcat-web/WebVolumes.cpp) | Make the volumes of each app and their save functions |
+| [DesktopVolumes.cpp](../../../apps/integrated-desktop/DesktopVolumes.cpp), [WebVolumes.cpp](../../../apps/logcat-web/WebVolumes.cpp) | Make the volumes of each app and their save functions |
 
 ## 4. The save feature
 

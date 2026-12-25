@@ -7,7 +7,7 @@ The viewer replaces a web app. That web app is slow on large logs. It also uses 
 - **Speed.** It opens 10 GB of logs. It shows the first rows in less than 1 second.
 - **Low memory.** It uses much less memory than the web app that it replaces.
 
-A second app, the scrcpy viewer, shows the screen of a device and controls it. A third app, the terminal, gives the shell of a device. The integrated view shows the three in one window.
+The integrated app also has the scrcpy viewer, which shows the screen of a device and controls it, and the terminal, which gives the shell of a device. The integrated view shows both, and a small logcat view, in one window.
 
 ## Where it runs
 
@@ -78,10 +78,10 @@ This section lists the features and the pages that describe them. Each feature h
 | [Web](features/web/INTENT.md) | The browser build |
 | [Web file names](features/web-file-names/INTENT.md) | A hash of the content in the name of each file that a web page loads, so that a browser never mixes two releases |
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
-| [Scrcpy viewer](features/scrcpy/INTENT.md) | A separate app that shows the screen of a device and controls it: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
+| [Scrcpy viewer](features/scrcpy/INTENT.md) | The screen of a device in the integrated app, with control of the device: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 | [Plugins](features/plugins/INTENT.md) | Lua plugins that add controls next to the scrcpy picture, such as the AAOS rotary knob and steering wheel: ready components, drawing of their own, and keys, touches, text and shell commands to the device. Design only |
 | [Plugins, API 2](features/plugins-v2/INTENT.md) | The plugin framework: tasks that wait, layers and selections over the picture, streams and ports of the device, and assets of a plugin |
-| [Terminal](features/terminal/INTENT.md) | A separate app that gives the shell of a device on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
+| [Terminal](features/terminal/INTENT.md) | The shell of a device in the integrated app, on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
 | [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One menu bar picks the device for all three |
 | [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |
 | [Logcat in one view](features/logcat-one-view/INTENT.md) | The standalone logcat app and the Logcat page of the integrated app show the same window: one menu bar above one logcat view. The standalone app gets the dialog on a change of device, and **New window** |

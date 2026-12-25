@@ -80,8 +80,8 @@ This subsection lists the main choices and the reason for each one.
 | When do the fingers of a swipe go down? | When the drag tells its direction: three DOWN at the press, then three MOVE at the mouse. A release before that is a tap: three DOWN and three UP, in a row | The direction is not known at the press. |
 | Which pointer ids has a swipe? | 100, 101 and 102 | The mouse has −2 and a plugin 0 to 9. The server makes the second and third DOWN `ACTION_POINTER_DOWN`, and the first two UP `ACTION_POINTER_UP`. |
 | How long is the swipe asked for? | For the next press only, as in the reference web app. The button again, Stop, a change of display, a new video size and the end of the mirror cancel it. Leaving the picture does not | The reference web app cancelled it when the mouse left the picture. The mouse then went back to the button, and the press turned it on again. |
-| Which threads has a mirror? | None of its own. The device loop of the program runs the steps of all mirrors. A decoder runs in a task of the loop's CPU pool: 2 threads on desktop | A mirror waits for the device nearly all the time. A waiting thread in the engine's pool takes a worker from the logcat engine, and the standalone app has no engine. The loop waits for all mirrors at once. A control message does not wait behind a decoder, because the decoder is in the pool. |
-| How many threads does the web app need? | None for the mirror. The loop and the decoder run on the main thread. The file worker reads the files of plugins | A thread of WebAssembly is a Web Worker, which the page makes at start (`PTHREAD_POOL_SIZE`). A thread past that number waits until the browser makes a worker. A page that holds both apps needs the sum. |
+| Which threads has a mirror? | None of its own. The device loop of the program runs the steps of all mirrors. A decoder runs in a task of the loop's CPU pool: 2 threads on desktop | A mirror waits for the device nearly all the time. A waiting thread in the engine's pool takes a worker from the logcat engine. The loop waits for all mirrors at once. A control message does not wait behind a decoder, because the decoder is in the pool. |
+| How many threads does the web app need? | None for the mirror. The loop and the decoder run on the main thread. The file worker reads the files of plugins | A thread of WebAssembly is a Web Worker, which the page makes at start (`PTHREAD_POOL_SIZE`). A thread past that number waits until the browser makes a worker. A page that holds more than one feature, such as the integrated page, needs the sum. |
 
 ## 2. High-level design
 
@@ -93,7 +93,7 @@ Solid arrows are calls. Dotted arrows are events.
 
 ```mermaid
 flowchart TB
-    subgraph Apps["apps/scrcpy-desktop and apps/scrcpy-web"]
+    subgraph Apps["apps/integrated-desktop and apps/integrated-web"]
         Main["Main: builds and wires"]
         Screen["DesktopScreen or WebScreen<br/>implements scrcpy::Screen"]
     end
@@ -365,14 +365,14 @@ What the command prints, on the SM-X133 (the lines that the app reads):
 
 This subsection gives the parts that only the web viewer has. The app, the view, the mirror service, the mirror hub and the protocol are the same as on desktop.
 
-**The page.** `apps/scrcpy-web` builds `iv_scrcpy_web.js`, `.wasm.xz` and `.data.xz`. Its page is `scrcpy.html`. The `web` install component puts all of them in `dist/web`, beside the logcat viewer. The pages share `host.js` and the files of `apps/web-common`: `CoiServiceWorker.js`, `CanvasScaleFix.js` and `XzDecoder.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/scrcpy.html`.
+**The page.** The mirror is in the page of the integrated web app. `apps/integrated-web` builds `iv_integrated_web.js`, `.wasm.xz` and `.data.xz`. Its page is `integrated.html`. The `web` install component puts all of them in `dist/web`, beside the logcat viewer. The pages share `host.js` and the files of `apps/web-common`: `CoiServiceWorker.js`, `CanvasScaleFix.js` and `XzDecoder.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/integrated.html`.
 
 | Question | Answer | Why |
 |---|---|---|
-| Where is the page? | `dist/web/scrcpy.html`, beside `logcat.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. `integrated.html`, the [integrated view](../integrated-view/DESIGN.md), is in the same folder. |
+| Where is the page? | `dist/web/integrated.html`, beside `logcat.html`. The [integrated view](../integrated-view/DESIGN.md) describes it | One origin and one `host.js` for both pages. The service worker covers the folder. |
 | How does the app reach devices? | `BrowserReactor` under the loop, and `AdbDeviceService` with no launcher. The loop of `ProgramLoop` runs on the main thread, and `MirrorHub` is on its router | The same as the logcat web viewer. |
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
-| What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/scrcpy-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the view shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to `MirrorView`. |
+| What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/integrated-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the menu bar shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to the mirror's view. |
 | What if the browser has no `VideoDecoder`? | The sink is null. Start ends with the error "the video decoder is missing", as desktop does with no OpenH264 | One path for a missing decoder. |
 | What covers what? | The video canvas is over the ImGui canvas. It gets a hole for each ImGui window over the picture: a pop-up, a tooltip, the extension panel of the [plugins](../plugins/DESIGN.md). `WebScreen` hides the canvas only after the mirror ends | Those windows are drawn by ImGui, under the video. A CSS `clip-path` cuts them out of the canvas at no cost, and the video still shows around them. The end banner is not a window: desktop keeps the last picture in grey, and the web shows the empty area with the banner. |
 | How many threads? | The file worker, and room to spare in `PTHREAD_POOL_SIZE` | The loop and the decoder run on the main thread. No thread of the mirror waits. |
@@ -430,7 +430,7 @@ What `BrowserVideo.js` does:
 
 The copy out of WebAssembly is the only copy. `push` never waits: on the main thread it calls the browser, and on another thread it gives the work to the main thread. The decoder needs each packet, so none is dropped after the first key packet.
 
-**WebScreen.** It is in `apps/scrcpy-web`.
+**WebScreen.** It is in `apps/integrated-web`.
 
 | Call | Does |
 |---|---|
@@ -460,12 +460,13 @@ This section gives the modules, their interfaces and their rules.
 | `iv_scrcpy_mirror` | `MirrorHub`, `MirrorHubUpdate`, `MirrorService`, `MirrorTimes` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_adb`, `iv_io`, `iv_ports` |
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
 | `iv_scrcpy_ui` | `MirrorView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
-| `apps/scrcpy-desktop` | `Main`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
-| `apps/scrcpy-web` | `Main`, `WebScreen`, `scrcpy.html` | the same, with `BrowserReactor` and `BrowserVideo` |
+| `apps/scrcpy-common` | `PanelOverlay`, the plugins' window over the picture | `iv_scrcpy_app`, `iv_scrcpy_ui`, `iv_plugin_host`, `iv_plugin_ui`, `iv_kvstorage`, `iv_mvu` |
+| `apps/integrated-desktop` | `Main`, `DesktopMirror`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
+| `apps/integrated-web` | `Main`, `WebMirror`, `WebScreen`, `BrowserOverlayPainter`, `FetchAssetSource`, `integrated.html` | the same, with `BrowserReactor` and `BrowserVideo` |
 
 ```mermaid
 flowchart TB
-    APPS["apps/scrcpy-*"]
+    APPS["apps/integrated-*"]
     SUI["iv_scrcpy_ui"]
     SAPP["iv_scrcpy_app"]
     SMIR["iv_scrcpy_mirror"]
@@ -930,34 +931,32 @@ void MirrorView::draw(const MirrorState& s, const Dispatch<MirrorMsg>& send) {
 
 ### 4.4 Desktop wiring
 
+The integrated desktop app makes the loop, the devices and the hub once. `DesktopMirror` holds the parts of one mirror, in the order that this code gives them. The app makes one `DesktopMirror` for each mirror.
+
 ```cpp
 int main() {
-  auto window = ui::Window::create({"Scrcpy"});
+  auto window = ui::Window::create({"Integrated Viewer"});
   platform::ProcessServerLauncher launcher{platform::AdbLocator::find(...)};
   auto loop = platform::ProgramLoop::make();
   device::AdbDeviceService devices{(*loop)->router(), launcher, device::AdbTimes{}};
-  const auto server = ServerFile::read(besideProgram("scrcpy-server-v4.1"));
-  scrcpy::MirrorHub hub{(*loop)->router(), server};
+  scrcpy::MirrorHub hub{(*loop)->router(), readServer()};
 
-  // The decoder runs on the loop's CPU pool: it is made before the loop
-  // starts, and ends after it stops.
-  platform::PictureSlot slot;
-  auto sink = platform::OpenH264Sink::load(besideProgram("libopenh264"), slot,
-                                           window->waker());  // none if missing
-  scrcpy::MirrorService mirror{hub, sink.get(), window->waker()};
+  // The decoder runs on the loop's CPU pool: a DesktopMirror is made before
+  // the loop starts, and ends after it stops.
+  DesktopMirror mirror{hub, devices, *window, besideProgram("libopenh264"), {}, panel};
+  // Inside: PictureSlot, OpenH264Sink (none if missing), MirrorService,
+  // MirrorEffects, MirrorSource, the runtime, DesktopScreen, PanelOverlay and
+  // ScrcpyWidgetView.
   const auto running = (*loop)->start();  // last, so that it ends first
 
-  scrcpy::MirrorEffects effects{mirror, devices};
-  scrcpy::MirrorSource source{mirror, devices, window->waker()};
-  mvu::Runtime<scrcpy::MirrorUpdate> runtime{{}, effects, {source}, window->waker()};
-  DesktopScreen screen{slot, *window};
-  scrcpy::MirrorView view{screen};
-
-  while (window->frame([&] { runtime.step(); view.draw(runtime.state(), runtime.dispatcher()); })) {}
+  while (window->frame([&] {
+    mirror.runtime().step();
+    mirror.view().draw(mirror.runtime().state(), mirror.runtime().dispatcher());
+  })) {}
 }
 ```
 
-The web wiring is the same, with `BrowserReactor` under the loop, no launcher, a loop on the main thread, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/logcat-web` does. Section 2.7 gives the details.
+The web wiring is the same, with `BrowserReactor` under the loop, no launcher, a loop on the main thread, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen (in `WebMirror`), and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/logcat-web` does. Section 2.7 gives the details.
 
 ## 5. Tests
 

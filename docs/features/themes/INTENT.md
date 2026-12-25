@@ -23,7 +23,6 @@ This section describes the drop-down and what a pick does.
 - **System follows the system again.** A click on **System** removes the saved pick. The app uses Graphite Dark or Graphite Light, as the system is, and changes with the system again. The next start also follows the system.
   - The integrated app and the logcat app share the pick. A pick in one app applies in the other at its next start.
   - The desktop apps keep the pick on the computer. The web pages keep it in the browser.
-- **The other apps.** The scrcpy app and the terminal app have no drop-down. They use Graphite and follow the system, as now.
 - **The gallery** (`iv_ui_gallery`) has the same drop-down, to show each theme.
 - **VSCode** does not change. Its pages use the colors of the VSCode theme.
 
