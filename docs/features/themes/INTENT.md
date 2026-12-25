@@ -9,7 +9,7 @@ The mockups are [theme-picker](../../ui-mockup/theme-picker/index.html), for the
 This section describes the drop-down and what a pick does.
 
 - **The integrated app.** The drop-down is at the right end of the menu bar. It replaces the three buttons for system, dark and light. The desktop app and the web page have it.
-- **The logcat app.** The logcat app has the same menu bar, with the drop-down at its right end. It replaces the three buttons and the drop-down **Theme: Default**. The desktop app and the web page have it. See [Logcat in one view](../logcat-one-view/INTENT.md).
+- **The logcat app.** The logcat app, `logcat.html` on the web, has the same menu bar, with the drop-down at its right end. It replaces the three buttons and the drop-down **Theme: Default**. See [Logcat in one view](../logcat-one-view/INTENT.md).
 - **The list.** The first row is **System**, in italic. Under it, the drop-down lists ten rows, by theme, dark before light. A line separates System and each theme:
   1. Graphite Dark, Graphite Light
   2. Deep Dark, Deep Light
@@ -21,8 +21,8 @@ This section describes the drop-down and what a pick does.
 - **The first start follows the system.** With no saved pick, the app uses Graphite Dark when the system is dark, and Graphite Light when the system is light. The row **System** is marked, and the theme row in use has the chip **system**. When the system changes between dark and light, the app changes with it.
 - **A pick stays.** After a pick, the app keeps the theme between runs and no longer follows the system. The chip **system** goes away.
 - **System follows the system again.** A click on **System** removes the saved pick. The app uses Graphite Dark or Graphite Light, as the system is, and changes with the system again. The next start also follows the system.
-  - The integrated app and the logcat app share the pick. A pick in one app applies in the other at its next start.
-  - The desktop apps keep the pick on the computer. The web pages keep it in the browser.
+  - The integrated web page and the logcat web page share the pick. A pick in one applies in the other at its next start.
+  - The desktop app keeps the pick on the computer. The web pages keep it in the browser.
 - **The gallery** (`iv_ui_gallery`) has the same drop-down, to show each theme.
 - **VSCode** does not change. Its pages use the colors of the VSCode theme.
 
@@ -47,4 +47,4 @@ This section lists the rules that all themes obey.
 - A view never names a color. It names a purpose, and the theme gives the color.
 - If the saved pick names a theme that the app does not know, the app acts as if there is no saved pick.
 - If the app cannot keep the pick, the pick still applies until the app closes. The log tells why.
-- A picture run (`--screenshot`) reads no settings and saves nothing. It follows the system, or it takes a theme name such as `stone-light` after the file name. The words `dark` and `light` stay, for Graphite. The logcat app, the integrated app and the gallery take these words.
+- A picture run (`--screenshot`) reads no settings and saves nothing. It follows the system, or it takes a theme name such as `stone-light` after the file name. The words `dark` and `light` stay, for Graphite. The integrated desktop app and the gallery take these words.

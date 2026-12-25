@@ -18,7 +18,7 @@ The menu bar, its dialog and its state move out of the integrated modules into n
 | The standalone app keeps its theme in `TopBarMemory::theme`. | The theme is in the state of the menu bar, in both apps. `ThemePicked` gives the command `KeepTheme`. |
 | `IntegratedState` holds the page and all the state of the menu bar. | `IntegratedState` holds the page only. The menu bar has a runtime of its own in both apps. |
 | `WidgetLink`, `LogcatLink`, `HandOver`, `IntegratedEffects` and `ForkStart` are in `apps/integrated-common`. | `FeatureLink` (the new name of `WidgetLink`), `LogcatLink`, `HandOver`, `MenuBarEffects` (the new name of `IntegratedEffects`) and `ForkStart` are in `apps/common`. |
-| The standalone apps cannot open a window. | They give their host a function that opens a window. They read `--fork` on the desktop and `#fork=` on the web. |
+| The standalone app cannot open a window. | It gives its host a function that opens a window. It reads `#fork=`. The integrated desktop app reads `--fork`. |
 
 ### 1.1 Philosophy
 
@@ -50,10 +50,10 @@ This subsection lists the choices that the design makes, and why.
 | Who sends `DeviceChosen` to the logcat runtime? | `LogcatLink::choose`, from the hand-over. The stream controls have no chooser any more. `StreamJoinWanted` still chooses the device of a fork. | One place chooses. |
 | The page of the integrated app | `IntegratedState` keeps `Page page` and `PagePicked` only. | The menu bar's state leaves it. The page stays a state, because a fork and a picture start on a page. |
 | Who draws the menu bar in the integrated app? | The app, through a new `Pages::bar` function that `ShellView` calls above the page. | The shell keeps knowing pages, not devices. |
-| The window around the standalone view | `apps::LogcatWindow::draw`: one full window with the menu bar, `AppView::fill` under it, then the dialog. Both standalone apps call it. | The desktop and the web draw the same frame. |
+| The window around the standalone view | `apps::LogcatWindow::draw`: one full window with the menu bar, `AppView::fill` under it, then the dialog. The standalone app calls it. | The web page draws its frame in one place. |
 | The name `WidgetLink` | `FeatureLink`. | The standalone app has no widgets. |
 | The fork ticket, the captures and the join | No change. | Each app forks into itself. Both windows of a fork use one captures folder: the folder beside the program, or the origin of the page. |
-| `--screenshot` of the standalone app | It keeps its words. The theme of the picture goes into the start state of the menu bar. | The pictures show the menu bar too. |
+| `--screenshot` of the desktop | `iv_integrated_desktop` has the words of the Logcat page. The theme of the picture goes into the start state of the menu bar. | The pictures show the menu bar too. |
 | Ctrl+F (⌘F) | No change: the logcat top bar takes it. | It belongs to the search field of the view. |
 
 ## 2. High-level design
@@ -64,7 +64,7 @@ This section shows how the data moves between the main parts.
 
 ```mermaid
 flowchart TB
-  subgraph SA["window of iv_logcat_desktop / logcat.html"]
+  subgraph SA["window of logcat.html"]
     SL["frame loop"]
     SB["menu bar runtime<br/>MenuBarState"]
     SR["logcat runtime<br/>AppState"]
@@ -153,7 +153,7 @@ sequenceDiagram
   participant FL as logcat runtime (fork)
   User->>L: New window
   L->>H: OpenWindow{ticket}
-  H->>F: iv_logcat_desktop --adb ... --fork text<br/>(web: logcat.html#fork=text)
+  H->>F: iv_integrated_desktop --adb ... --fork text<br/>(web: logcat.html#fork=text)
   F->>F: ForkStart::read(text)
   F->>B: start state: ForkStart::bar(ticket)<br/>chosen = serial of the ticket
   F->>FL: ForkStart::check: ForkArrived or ForkFailed
@@ -190,7 +190,7 @@ flowchart LR
   LU --> LA & UK
   AC --> DA & DU & LA & LU
   AI --> AC & IA & IU
-  SD["apps/logcat-desktop<br/>apps/logcat-web"] --> AC
+  SD["apps/logcat-web"] --> AC
   ID["apps/integrated-desktop<br/>apps/integrated-web"] --> AI
 ```
 
@@ -306,12 +306,12 @@ classDiagram
 - `AutoStart` reads `MenuBarState::active` in place of `IntegratedState::active`.
 - `ForkStart::shell` goes. The integrated app starts its shell runtime with `PAGE_LOGCAT` when it has a ticket, and its menu bar runtime with `ForkStart::bar(ticket)`.
 
-### 3.5 Changes to the standalone apps
+### 3.5 Changes to the standalone app
 
-- Each standalone app makes a `MenuBarSource`, a `MenuBarEffects` with one link, `LogcatLink`, and a runtime of `MenuBarUpdate`. With no `DeviceService`, it makes no source and no link, and the menu bar shows the theme only.
+- The standalone app makes a `MenuBarSource`, a `MenuBarEffects` with one link, `LogcatLink`, and a runtime of `MenuBarUpdate`. With no `DeviceService`, it makes no source and no link, and the menu bar shows the theme only.
 - Each frame: step the menu bar runtime, step the logcat runtime, run `HandOver`, then draw `LogcatWindow`.
 - The theme comes from `MenuBarState::theme`. At the start, `apps::ThemeSettings::read` gives it. `MenuBarEffects` writes it on `KeepTheme`.
-- `iv_logcat_desktop` gets the option `--fork TEXT`. Its `DesktopHost` gets an open-window function that starts the program again with `ProcessStarter`, with the same `--adb`.
+- `iv_integrated_desktop` has the option `--fork TEXT`. Its `DesktopHost` has an open-window function that starts the program again with `ProcessStarter`, with the same `--adb`.
 - `logcat.html` reads `#fork=` with `BrowserWindow::takeFragment`. With `LocalWiring` and a streamer, its `WebHost` gets an open-window function that calls `BrowserWindow::openPage`. With `RemoteWiring`, or with no streamer, it gets none.
 - `AppViewOffers::newWindow` is true when the host has an open-window function.
 
@@ -410,7 +410,7 @@ std::optional<double> TopBar::draw(const TopBarInput& in, ...) {
 ### 4.4 The window of the standalone app
 
 ```cpp
-// In apps/common. Both standalone apps call it once a frame.
+// In apps/common. The standalone app calls it once a frame.
 struct LogcatWindowInput {
   const menubar::MenuBarState& bar;
   const logcat::AppState& logcat;
@@ -430,7 +430,7 @@ logcat::AppViewResult LogcatWindow::draw(const LogcatWindowInput& in, const ui::
   return result;
 }
 
-// The frame of iv_logcat_desktop. logcat.html does the same in WebApp::tick.
+// The frame of logcat.html, in WebApp::tick.
 const auto draw = [&] {
   barRuntime.step();
   logcatRuntime.step();
@@ -474,7 +474,7 @@ This section lists what the automatic tests check.
 - `TopBar` and `StreamControls`, driven: no device drop-down and no theme drop-down. **New window** shows only when `devices` and `newWindow` are true, and is off when `canFork` is false.
 - `LogcatWindow`, driven, in the standalone form: a pick of a device during a stream opens the dialog, **Yes** stops the stream, and **Start** then streams from the new device.
 - `ForkStart::bar`: a ticket gives its serial as the chosen device. No ticket gives an empty state.
-- The options of `iv_logcat_desktop`: `--fork TEXT` is read, with and without `--adb`.
-- Each standalone app draws its window with `--screenshot`, with the menu bar. The pictures of the integrated Logcat page do not change.
+- The options of `iv_integrated_desktop`: `--fork TEXT` is read, with and without `--adb`.
+- `iv_integrated_desktop` draws the Logcat page with `--screenshot`, with the menu bar.
 
-The by-hand checks for this feature go into [development.md](../../development.md), under the standalone app: a change of device during a stream, **No**, a fork while streaming, a fork after **Stop**, and on the web, a page with a remote engine, which shows the theme only.
+The by-hand checks for this feature go into [development.md](../../development.md), under Desktop and Web: a change of device during a stream, **No**, a fork while streaming, a fork after **Stop**, and on the web, a page with a remote engine, which shows the theme only.

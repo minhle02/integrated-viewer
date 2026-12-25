@@ -16,7 +16,7 @@ These words have one meaning in the integrated view documents:
 | menu bar | The bar across the top of the window. It holds the device drop-down. |
 | chosen device | The device that the menu bar shows. All three widgets use it. |
 | active | A widget is active from **Start** until it has stopped: the mirror runs or starts, the shell runs or starts, or the log streams or starts. |
-| standalone app | The logcat viewer as its own app. The scrcpy viewer and the terminal have no app of their own. |
+| standalone app | The logcat viewer as its own app: `logcat.html` on the web. The scrcpy viewer and the terminal have no app of their own. |
 
 ## 1. What the user gets
 
@@ -26,9 +26,9 @@ This section lists what the user can do.
 
 - The menu bar is at the top. Below it, the scrcpy widget takes the upper half. The terminal widget takes the lower left, and the logcat widget the lower right.
 - Two splitters change the sizes: one between the upper half and the lower half, one between the terminal and the logcat widget. Each widget has a smallest size. The sizes do not stay after the user closes the app.
-- The theme is the same in all three widgets and on the Logcat page. At the start it follows the system. The user can change it with the theme drop-down at the right end of the menu bar. The app keeps the pick between runs, and shares it with the logcat app. See the [themes intent](../themes/INTENT.md).
+- The theme is the same in all three widgets and on the Logcat page. At the start it follows the system. The user can change it with the theme drop-down at the right end of the menu bar. The app keeps the pick between runs, and shares it with the web logcat app. See the [themes intent](../themes/INTENT.md).
 - The keys go to the widget that has the focus. A click in a widget gives it the focus.
-- The window has no side bar and no way to go to another app. This can come later.
+- The rail at the left edge shows the Integrated page or the Logcat page. See the [logcat fork intent](../logcat-fork/INTENT.md).
 
 ### 1.2 The menu bar
 
@@ -100,7 +100,7 @@ This section lists each target.
 
 The integrated view is not in VSCode.
 
-The scrcpy viewer and the terminal have no app of their own: they are in the integrated app only. The logcat viewer stays as its own app, and does not change for the user.
+The scrcpy viewer and the terminal have no app of their own: they are in the integrated app only. The logcat viewer stays as its own app on the web, `logcat.html`, and does not change for the user. On the desktop, the logcat viewer is the Logcat page of the integrated app.
 
 ## 3. Targets
 

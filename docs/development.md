@@ -39,7 +39,7 @@ The **engine** is the part that reads, filters and searches the logs. `iv_logcat
 | `webview-release` | the app in WebAssembly, with no threads and no window, for the TypeScript SDK and VSCode | used |
 | `linux-musl-release` | the engine for Linux, with no window, static against musl | used, through `scripts/linux_build.sh` |
 | `linux-glibc-release` | the same, against glibc. The musl build is compared with this build for speed. | used, through `scripts/linux_build.sh` |
-| `linux-x64-debug`, `linux-x64-release` | everything, for Linux | not verified |
+| `linux-x64-debug`, `linux-x64-release` | everything, for Linux, but not the desktop app | not verified |
 | `windows-debug`, `windows-release` | everything, for Windows, with MSVC | builds. Some tests fail. |
 | `windows-profile` | `windows-release` with symbols, with Clang | not verified |
 | `windows-xwin` | a Windows cross-build from macOS or Linux, with Clang and xwin | not set up |
@@ -56,22 +56,34 @@ ctest --preset macos-debug
 
 ## Desktop
 
-This section shows how to start the desktop app and its options.
+This section shows how to start the desktop app, `iv_integrated_desktop`, and its options. The app has the scrcpy mirror, the terminal and the logcat viewer in one window. The Logcat page is the full logcat viewer. The app builds only where CMake has an OpenH264 library: on macOS with Apple silicon, and on Windows.
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/logcat-desktop/iv_logcat_desktop                  # open files with the button
-build/macos-release/apps/logcat-desktop/iv_logcat_desktop path/to/*.log    # or name them
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop                  # the Integrated page. Open files with the button of the Logcat page
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log    # or name them
 ```
 
 | Option | Does |
 |---|---|
+| `FILE...` | opens these logs on the Logcat page. The app starts no other feature by itself. |
 | `--adb PATH` | uses this `adb`. Without it, the app finds `adb` through `ANDROID_HOME`, the Android Studio SDK or `PATH`. It starts the ADB server if necessary. |
+| `--title TEXT` | shows the text at the left end of the menu bar, and in the name of the window. |
+| `--fork TICKET` | joins the log of another window. **New window** gives this option to the new process. |
 | `--screenshot FILE.png` | draws one picture in a hidden window, then stops. The tests also use it. |
+| `--page integrated\|logcat` | with `--screenshot`: the page that the picture shows. |
+| `--layout KEY` | with `--screenshot`: the layout that the picture shows. The usage text lists the keys. |
+
+The [Integrated view](#integrated-view) section lists the words that set up a picture of the Logcat page.
 
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
-**Release files:** `build/macos-release/apps/logcat-desktop/iv_logcat_desktop`, and the `assets/` folder beside it. The build copies the fonts into `assets/`. The app reads the fonts from there.
+**Release files:** `build/macos-release/apps/integrated-desktop/iv_integrated_desktop`, and these beside it:
+
+- the `assets/` folder. The build copies the fonts into `assets/`. The app reads the fonts from there.
+- the `plugins/` folder, with the Lua plugins of the scrcpy mirror.
+- the OpenH264 library, `libopenh264-2.6.0-mac-arm64.dylib` (`openh264-2.6.0-win64.dll` on Windows). The app decodes the video of the mirror with it.
+- the scrcpy server file, `scrcpy-server-v4.1`. The app sends it to the device.
 
 ## Command line
 
@@ -368,16 +380,18 @@ This section lists the checks that need a person. They need a real window or bro
 
 ### Desktop
 
-The automatic tests drive the views with mouse and key events, over the real engine. The app also draws each of its states in a hidden window. These checks cover what those tests cannot. Use a release build, because you judge speed on it:
+The automatic tests drive the views with mouse and key events, over the real engine. The app also draws each of its states in a hidden window. These checks cover what those tests cannot. They are for the Logcat page of `iv_integrated_desktop`. Use a release build, because you judge speed on it:
 
 ```sh
 cmake --preset macos-release && cmake --build --preset macos-release
-build/macos-release/apps/logcat-desktop/iv_logcat_desktop
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 ```
+
+The app opens on the Integrated page. Press **Logcat** in the rail (⌘2, Ctrl+2 on Windows) to show the Logcat page. When one device is ready, the app starts the mirror and the shell by itself. To keep them off, start the app with a log file, which opens on the Logcat page and starts no other feature, or use no device.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Start the app | The window appears at once, in the system's theme | |
+| 1 | Start the app, then press **Logcat** in the rail | The window appears at once, in the system's theme. The Logcat page shows the menu bar, the top bar and the log area | |
 | 2 | Press **Open files**, choose several logs | The system's chooser accepts several files. A dialog lists them, sorted by name | |
 | 3 | Move one file, leave one out, then press **Open** | They load in that order. Rows appear before the load ends | |
 | 4 | Close the chooser without a choice | Nothing changes | |
@@ -395,7 +409,7 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 16 | Search, then click results | The log jumps to each line and selects it | |
 | 17 | Switch the theme in the menu bar. Change the system theme while **System** is selected | The window follows | |
 | 18 | Resize the window and drag the three dividers | Nothing is cut off or overlaps | |
-| 19 | Leave the app idle, then check Activity Monitor | No processor use | |
+| 19 | Start the app with a log file and no device. Leave it idle, then check Activity Monitor | No processor use | |
 | 20 | Right-click a line with the trackpad, a mouse and Ctrl-click | A menu opens at the pointer. It has **Copy 1 line** and **Bookmark line** | |
 | 21 | Select several lines, right-click inside them | The menu shows only **Copy N lines**. It copies the lines | |
 | 22 | Bookmark lines in the log and in the search results. Then click each bookmark | The log jumps to the line and selects it | |
@@ -413,7 +427,7 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 34 | Stream a busy device for 10 minutes | No lines are lost compared with `adb logcat`. Memory stays under 500 MB in Activity Monitor | |
 | 35 | Press ⌘F (Ctrl+F on Windows), then type | The search field in the second row takes the keyboard. Typing goes into it. Press ⌘F again to select the text | |
 | 36 | Search `a.b` or `(` with **Re** off, then with **Re** on | Off: the dimmed text says fuzzy word search. `a.b` finds the words `a` and `b` with any spaces or separators between them, such as `a.b` and `a b`. `(` is not an error. On: the dimmed text says regex. `.` matches any character. `(` is refused as a wrong pattern | |
-| 37 | Check the top of the window | The menu bar is at the top: the device chooser at the left, the theme drop-down at the right. Under it, the top bar has two rows in three groups, with lines between them: Open files. Stream (Start and pause, then **New window** under them). Quick filter with the levels, then search. It looks as the Logcat page of the integrated app, with no rail | |
+| 37 | Check the top of the Logcat page | The menu bar is at the top: the device chooser at the left, the theme drop-down at the right. Under it, the top bar has two rows in three groups, with lines between them: Open files. Stream (Start and pause, then **New window** under them). Quick filter with the levels, then search. The rail is at the left | |
 | 38 | Narrow the window to about 1200 px | The quick filter boxes shrink, tag first. Nothing overlaps | |
 | 39 | While streaming, press **Save** (under Open files). Name the file | The system's save dialog starts with `logcat-….log`. The file has the whole stream so far. The status bar says "Saved … to …" | |
 | 40 | Press **Save** with no stream running | The button is off. Its tooltip says why | |
@@ -423,7 +437,7 @@ build/macos-release/apps/logcat-desktop/iv_logcat_desktop
 | 43 | Check the Explorer header | It shows Folder, **Open** and the save icon on the left. **Delete** is alone at the right edge | |
 | 44 | Stream, then press **Stop**. Open the Explorer. Check the newest capture of past-streaming-data | The capture is no longer "in use". It has a checkbox | |
 | 45 | Tick that capture, and press **Save**. Then tick it again, and press **Delete** | The save writes the file. The popup for **Delete** says that the log on screen is closed. After that, the log is empty, and the capture is gone | |
-| 46 | Connect two devices. Stream one, then pick the other in the menu bar | A dialog asks "Changing device will stop the logcat. Are you sure?", with a dim line "From X to Y." | |
+| 46 | Connect two devices. Stream one, then pick the other in the menu bar | A dialog asks "Changing device will stop the scrcpy, shell, and logcat. Are you sure?", with a dim line "From X to Y." | |
 | 47 | Press **No** in that dialog | Nothing changes. The stream goes on, and the bar shows the first device | |
 | 48 | Pick the other device again, and press **Yes** | The stream stops, and its lines stay. The bar shows the new device. Nothing starts by itself. **Start** streams the new device | |
 | 49 | While the log streams, type a tag in the quick filter, then press **New window** | A second app window opens, with the same device and quick filter. Its status line says **Joining the log of the other window**, then it streams. Its log starts with the lines of the first window, with no line twice | |
@@ -764,9 +778,8 @@ These checks are for the title and the groups of the menu bar. Start the app wit
 | 3 | Start the app with a title of 100 letters | The title stops at 360 points. A drag past its end scrolls it. The tooltip shows all of it. The groups at the right end do not move | |
 | 4 | Stream on the Logcat page, then press **New window** | The new window shows the same title | |
 | 5 | On the Logcat page, rest the mouse on **View** | **View** is off. Its tooltip says **The Logcat page has no view settings** | |
-| 6 | Start `iv_logcat_desktop --title "AAOS-48213"` | The title is at the left end. There is no **View** | |
-| 7 | Stop the adb server, and keep it from starting | **Device:** says **adb is not reachable** in red, then **Retry** and the reason. A reason that does not fit ends with dots, and its tooltip shows all of it | |
-| 8 | Web page with a remote engine: set `window.ivRemote.title` and `window.ivTitle` to two different texts | The title is that of `ivRemote` | |
+| 6 | Stop the adb server, and keep it from starting | **Device:** says **adb is not reachable** in red, then **Retry** and the reason. A reason that does not fit ends with dots, and its tooltip shows all of it | |
+| 7 | Web page with a remote engine: set `window.ivRemote.title` and `window.ivTitle` to two different texts | The title is that of `ivRemote` | |
 
 #### Mirror display
 

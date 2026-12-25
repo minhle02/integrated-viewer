@@ -51,7 +51,7 @@ This section lists each target.
 | Target | Layout |
 |---|---|
 | Integrated app, desktop and web: the Logcat page | The new layout. |
-| Standalone app, desktop and web, also with a remote engine | The new layout. |
+| Standalone app, web, also with a remote engine | The new layout. |
 | Integrated app: the logcat widget | No change. |
 
 The VSCode extension does not change. It has its own TypeScript UI.

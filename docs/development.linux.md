@@ -10,7 +10,7 @@ This section lists the Linux presets and their state.
 |---|---|---|
 | `linux-musl-release` | The engine side, with no window, linked statically against musl | Used, through `scripts/linux_build.sh` |
 | `linux-glibc-release` | The same build, against glibc. The speed of the musl build is compared with this build. | Used, through `scripts/linux_build.sh` |
-| `linux-x64-debug`, `linux-x64-release` | Everything, with the window | Not verified |
+| `linux-x64-debug`, `linux-x64-release` | Everything, but not the desktop app | Not verified |
 
 The **engine side** is everything except the window: the engine, `iv_logcat_host`, `iv_cli` and the tests. The two container presets set `IV_BUILD_UI` to `OFF`, so they build no SDL and no Dear ImGui.
 
@@ -83,6 +83,6 @@ node scripts/package.mjs --target linux-arm64 --engine <path to iv_logcat_host>
 
 This section lists what the Linux builds do not have yet.
 
-- The desktop app and its by-hand checks are not verified on Linux.
+- The desktop app, `iv_integrated_desktop`. It needs the OpenH264 library, and CMake has no binary of it for Linux. So the Linux presets do not build the app.
 - `scripts/evict_cache.py` works only on macOS. A load time "from the disk" needs another way to empty the file cache.
 - A static Linux wheel of the Python SDK is an open question.

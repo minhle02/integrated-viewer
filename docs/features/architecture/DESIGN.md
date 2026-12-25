@@ -44,7 +44,7 @@ Solid arrows are calls. Dotted arrows are events.
 ```mermaid
 flowchart TB
     subgraph Frontends["Front ends: draw only"]
-        Desktop["apps/logcat-desktop<br/>ImGui"]
+        Desktop["apps/integrated-desktop<br/>ImGui"]
         Web["apps/logcat-web<br/>WASM + ImGui"]
         VSC["VSCode webview<br/>TypeScript"]
     end
@@ -168,7 +168,7 @@ flowchart TB
 | `iv_host` | `iv_bridge_local`, `iv_io`, `iv_logcat_capture`, `iv_logcat_wire`, `iv_platform`, FlatBuffers | UI |
 
 - Features depend on `ports`, never on `platform`. `platform` depends on no feature.
-- `iv_device` gives device tracking and streams. Logcat uses it now. A shell or a scrcpy viewer can use it later.
+- `iv_device` gives device tracking and streams. Logcat, the terminal and the scrcpy viewer use it.
 - Only `apps/` and `host` link `iv_bridge_local`. So they choose where an engine runs.
 - The command-line tool uses the engine through the same bridge as the apps.
 
@@ -377,7 +377,7 @@ See [explorer](../explorer/DESIGN.md) and [save](../save/DESIGN.md) for the expl
 
 ## 6. Startup and shutdown
 
-This section says how the app makes its objects, and how it stops them. Modules receive their dependencies through constructors. A **provider** is the factory for one type. Each app has providers that make the objects. Its `Main.cpp` owns the objects. There is no service locator and no dependency injection (DI) framework.
+This section says how the app makes its objects, and how it stops them. Modules receive their dependencies through constructors. A **provider** is the factory for one type. The web app, the command-line tool and the UI gallery have providers that make the objects. The integrated desktop app makes its objects in `run` in `Main.cpp`, with no providers. In each app, `Main.cpp` owns the objects. There is no service locator and no dependency injection (DI) framework.
 
 ### 6.1 Rules
 
@@ -392,10 +392,10 @@ This design rejected a service locator inside the modules. A service locator hid
 
 ### 6.2 Providers
 
-This section shows one provider, from the desktop app.
+This section shows one provider, from the web app.
 
 ```cpp
-// apps/logcat-desktop/Provider.h: the dependency map of the desktop app
+// apps/logcat-web/Provider.h: the dependency map of the web app
 template <class T>
 class Provider {
   static_assert(false, "no provider for this type");
@@ -411,7 +411,7 @@ class Provider<logcat::Engine> {
 // ...one specialization for each service
 ```
 
-`Provider.cpp` defines each `create`. So concrete types and OS headers do not appear in the header. The full map is in [apps/logcat-desktop/Provider.h](../../../apps/logcat-desktop/Provider.h).
+`Provider.cpp` defines each `create`. So concrete types and OS headers do not appear in the header. The full map is in [apps/logcat-web/Provider.h](../../../apps/logcat-web/Provider.h).
 
 | Mistake | Result |
 |---|---|
@@ -423,14 +423,16 @@ class Provider<logcat::Engine> {
 
 This section lists the order in which the desktop app makes its objects.
 
-[apps/logcat-desktop/Main.cpp](../../../apps/logcat-desktop/Main.cpp) makes the objects in this order:
+`run` in [apps/integrated-desktop/Main.cpp](../../../apps/integrated-desktop/Main.cpp) makes the objects in this order:
 
 1. The fonts and the window.
-2. The file system of the disk.
-3. The ADB transport and the server launcher. If the app can stream, the device service, the capture store and the `CaptureService`. The app cannot stream when it only draws a screenshot. That screenshot is not of a stream.
-4. The `RoutedFileSystem`, over the disk and the captures.
-5. The cache store, the thread pool, and the engine. The app has no cache store when it only draws a screenshot.
-6. The volumes, the `LogcatEffects` and the `Runtime`. The app then dispatches `AppStarted`, with the specs of the volumes.
+2. The ADB launcher, the loop of the device features (`ProgramLoop`), the device service and the hub of the mirrors.
+3. The settings store. A picture reads no settings, so it has none.
+4. The two mirrors with their plugins, and the terminal.
+5. The file system of the disk and the capture store. Then the `CaptureService`, and the start of the loop.
+6. The `RoutedFileSystem`, over the disk and the captures. The cache store, the thread pool and the engine. A picture has no cache store.
+7. The host, the volumes, the `LogcatEffects` and the `Runtime` of the log. The app then dispatches `AppStarted`, with the specs of the volumes. It opens the files of the command line.
+8. The links, the menu bar, the shell and the window.
 
 ```mermaid
 sequenceDiagram
@@ -532,7 +534,7 @@ modules/logcat/engine/
 - A module sees only the headers of the libraries it links.
 - Folders follow the namespaces under `iv`, such as `iv::logcat`.
 - Make a folder when there is code for it.
-- Later features get the folders `modules/shell/` and `modules/scrcpy/`, beside `logcat/`.
+- Each feature has its own folder beside `logcat/`, such as `modules/scrcpy/` and `modules/terminal/`.
 
 ### 8.3 Modules
 
@@ -567,7 +569,7 @@ This section says what each app and test folder is.
 
 | Path | Program, or role |
 |---|---|
-| `apps/logcat-desktop/` | `iv_logcat_desktop`, the desktop viewer |
+| `apps/integrated-desktop/` | `iv_integrated_desktop`, the desktop app: the scrcpy mirror, the terminal and the logcat viewer in one window |
 | `apps/logcat-web/` | `iv_logcat_web`, the web viewer, and its host website in `server/` |
 | `apps/logcat-webview/` | `iv_client`, the app in WebAssembly for the TypeScript SDK |
 | `apps/logcat-engine/` | `iv_logcat_host`, the program that holds one engine |

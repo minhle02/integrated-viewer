@@ -102,7 +102,7 @@ flowchart TB
   ST --> TR & LR
 ```
 
-The frame loop steps the runtimes, runs the hand-over, then draws. The links are the only code that knows both the menu bar and the features. The menu bar and its runtime are the same in the logcat apps (see [Logcat in one view](../logcat-one-view/DESIGN.md)).
+The frame loop steps the runtimes, runs the hand-over, then draws. The links are the only code that knows both the menu bar and the features. The menu bar and its runtime are the same in the web logcat app (see [Logcat in one view](../logcat-one-view/DESIGN.md)).
 
 ### 2.2 Choose a device while nothing runs
 
@@ -274,7 +274,7 @@ flowchart LR
 
 - `menu-bar/app` knows `ports::Device` and nothing of the features. `integrated/app` holds the page only.
 - `menu-bar/ui` draws the menu bar and the dialog. `integrated/ui` lays out the window. It takes the bar, the pages and the three widgets as functions to call, so it does not know the features either.
-- Only the apps know the features. `FeatureLink`, `LogcatLink`, `HandOver` and `MenuBarEffects` are in `apps/common`, which the logcat apps also use. `ScrcpyLink`, `TerminalLink` and `AutoStart` are in `apps/integrated-common`.
+- Only the apps know the features. `FeatureLink`, `LogcatLink`, `HandOver` and `MenuBarEffects` are in `apps/common`, which the web logcat app also uses. `ScrcpyLink`, `TerminalLink` and `AutoStart` are in `apps/integrated-common`.
 
 ### 3.2 Classes
 
@@ -563,7 +563,7 @@ int32_t run(const Options& options) {
   scrcpy::Runtime scrcpyRuntime(MirrorState{}, mirrorEffects, {mirrorSource}, wake);
   // Terminal.
   terminal::Runtime terminalRuntime(QuickSettings::read(&store), terminalEffects, {terminalSource}, wake);
-  // Logcat, as in apps/logcat-desktop, with no file picker.
+  // Logcat, with the disk volumes and the captures.
   logcat::Runtime logcatRuntime(logcat::AppSettings::read(&store), logcatEffects, {engineSource, streamSource}, wake);
   // The menu bar, and the shell with its page.
   MenuBarSource barSource(devices, wake);
@@ -598,7 +598,7 @@ int32_t run(const Options& options) {
   };
   while (window->frame(draw)) {
     store.tick(now());
-    scheduleNextFrame(after, store);  // as apps/logcat-desktop does
+    scheduleNextFrame(after, store);
   }
   store.flush();
 }

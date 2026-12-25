@@ -18,9 +18,9 @@
 
 namespace iv::base {
 
-// A GUI-subsystem app (apps/logcat-desktop, apps/ui-gallery) has no console for
-// stdout/stderr to reach, so writes go to a file beside the executable
-// instead, mirrored to OutputDebugString for a debugger or DebugView
+// A GUI-subsystem app (apps/integrated-desktop, apps/ui-gallery) has no
+// console for stdout/stderr to reach, so writes go to a file beside the
+// executable instead, mirrored to OutputDebugString for a debugger or DebugView
 // attached while it runs.
 class WindowsLogHandler final : public LogHandler {
  public:

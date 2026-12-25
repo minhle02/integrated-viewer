@@ -4,7 +4,7 @@ This file says what the user gets when the log of the integrated view opens in f
 
 The integrated view shows a small log for a quick look. Often the user wants the whole log: the filter list, the search, bookmarks and the detail panel. The integrated view must not stop for this. So the integrated app gets a second page, the full logcat viewer, on the same log. The user switches between the two pages with a rail at the left. The user can also **fork** the log into a new window, which then streams on its own.
 
-The integrated app becomes the app that the project releases. The other apps join it later, each as a page of the rail.
+The integrated app is the app that the project releases on the desktop.
 
 The [mockup](../../ui-mockup/logcat-fork/index.html) shows each state.
 
@@ -99,7 +99,6 @@ This section lists the numbers that the feature must meet. Use a release build t
 
 This section lists what this feature does not do. Each item can come later.
 
-- Pages for the scrcpy viewer and the terminal, and the merge of the other apps.
 - A fork of opened files.
 - The search, the bookmarks and the selection in the fork window.
 - Any link between two windows after the fork, such as filters that follow each other.

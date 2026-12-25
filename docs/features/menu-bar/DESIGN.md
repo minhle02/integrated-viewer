@@ -46,7 +46,7 @@ This subsection lists the choices that the design makes, and why.
 | A title that does not fit | The field is 360 points at most. A tooltip shows all of it when the text is wider than the field. | The intent. A cut with "…" would break the selection. |
 | Where does the web read the title? | `platform::PageTitle::read()`: `window.ivRemote.title` if it is a string, else `window.ivTitle` if it is a string, else none. | One place for both pages. A page with a remote engine has `ivRemote` already. |
 | The name of the window and the tab | `apps::WindowTitle::of(title, appName)`: `<title> — <appName>`, or `appName`. Both give it to `WindowSettings::title`. On the web, SDL sets `document.title` from it. | One rule, with a unit test. |
-| The title of a fork window | The desktop apps add `--title <title>` to the words of the new process. On the web, the new tab is the same page, and the site's script sets the title again. | The ticket of the fork is for the log. It does not get a field for the window. |
+| The title of a fork window | The integrated desktop app adds `--title <title>` to the words of the new process. On the web, the new tab is the same page, and the site's script sets the title again. | The ticket of the fork is for the log. It does not get a field for the window. |
 | How does the bar know what the View panel shows? | `menubar::ViewPanel`: a function that draws the settings of the page in the open panel and returns true when the user chose, and the tooltip of an empty panel. `MenuBarInput::view` points to the panel of the page that shows, or is null. | The bar opens and closes the panel. The page draws it, and its function holds the dispatch of the page's runtime. |
 | Which page gives which panel? | The Integrated page: `LayoutPicker::draw`. The Logcat page: no function, with the tooltip **The Logcat page has no view settings**. The standalone app: `view` is null, so there is no **View** button. | The intent. |
 | How does the shell tell the app which page shows? | `Pages::bar` becomes `std::function<void(Page)>`. | `integrated/ui` stays free of `menu-bar/ui`. The app has the panels. |
@@ -257,7 +257,7 @@ flowchart LR
   AC --> MA & MU
   AI --> AC & IA & IU
   ID["apps/integrated-desktop: DesktopMirror<br/>apps/integrated-web: WebMirror"] --> AI & PL
-  SA["apps/logcat-desktop<br/>apps/logcat-web"] --> AC & PL
+  SA["apps/logcat-web"] --> AC & PL
 ```
 
 - `menu-bar/ui` does not know a page or a layout. It knows a `ViewPanel`.
@@ -391,7 +391,7 @@ classDiagram
 - `scrcpy::MirrorState::displayId` is optional. `displayOf`, `displayKept` and `takesBuiltIn` are new. `MirrorMsg` gets `DisplaysAsked`. `MirrorParts` shows **Choose a display**, and turns **Start** off when `MirrorUpdate::canStart` is false, with the reason. `MirrorUpdate::displaySize` reads it only while there is video, so it has one then. The plugins do not read it.
 - `ui::SelectableTextSpec` gets `oneLine`, `strong` and `mark`. `ui::DropdownSpec` and `ui::ThemeDropdownSpec` get `prefix`. `ThemeDropdown` loses its icon.
 - `IvRemote.ts` gets `title?: string`. A new declaration gives `Window` the field `ivTitle?: string`. The integrator guides say how to set the title.
-- The desktop apps read `--title TEXT`. Their usage text says so. The options of the integrated desktop app move from `Main.cpp` to `IntegratedOptions`, so that a test can read them.
+- The integrated desktop app reads `--title TEXT`. Its usage text says so. Its options are in `IntegratedOptions`, so that a test can read them.
 - `ui::TextSpec` gets `width`: one line no wider than it. The reason when adb cannot be reached uses it.
 - The docs of the integrated view, the logcat fork, the logcat in one view and the themes get the new names of the classes.
 
@@ -820,8 +820,8 @@ This section lists what the automatic tests check.
 - `ui::MenuButton`, driven: a click opens the popup, a click outside and Esc close it, and a return of true closes it. Off, a click does nothing, and the tooltip shows.
 - `LayoutPicker` and `ChangeLayoutDialog`, driven: the cards are in two rows of two, in the order of `LAYOUTS`. A click on each picture sends `LayoutPicked` with its layout. The dialog shows the question, and **Yes**, **No** and Esc send their messages.
 - `IntegratedView`: each layout draws the child areas of its widgets, and no other. In **Two mirrors**, the area of the second mirror has the full width of the window, and the side splitter is not there. The share of the lower left widget stays when the layout goes to **Two mirrors** and back.
-- The options of both desktop apps: `--title TEXT` is read, with the other options.
+- The options of the integrated desktop app: `--title TEXT` is read, with the other options.
 - The options of the integrated desktop app: `--layout KEY` takes each of the four keys.
 - Each app draws its window with `--screenshot`, with and without `--title`. The integrated app also draws each layout. These are checked by hand: the integrated app reaches adb.
 
-The by-hand checks for this feature go into [development.md](../../development.md), under the integrated view and the standalone app: the title and its copy, a long title, each layout with a car that has two displays, the dialog on the way back, the layout kept between runs, and on the web, both titles and two mirrors at the same time.
+The by-hand checks for this feature go into [development.md](../../development.md), under the integrated view: the title and its copy, a long title, each layout with a car that has two displays, the dialog on the way back, the layout kept between runs, and on the web, both titles and two mirrors at the same time.

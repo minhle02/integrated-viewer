@@ -19,6 +19,7 @@
 
 #include "AutoStart.h"
 #include "BundledFonts.h"
+#include "CrashReport.h"
 #include "DesktopHost.h"
 #include "DesktopMirror.h"
 #include "DesktopVolumes.h"
@@ -536,6 +537,7 @@ int32_t run(const Options& i_options) {
 
 // `int` appears only because the language requires it for main().
 int main(const int argc, const char* const argv[]) {
+  iv::integrated::CrashReport::install();
   try {
     const std::vector<std::string> arguments =
         iv::platform::CommandLine::arguments({argv, argv + argc});

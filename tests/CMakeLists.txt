@@ -558,14 +558,6 @@ if(IV_BUILD_UI AND NOT EMSCRIPTEN)
     SOURCES ui-window/YuvTextureTest.cpp
     DEPS iv_ui_window iv_imgui)
 
-  # The command line of the desktop logcat app.
-  iv_add_test(iv_logcat_desktop_tests
-    SOURCES logcat-desktop/OptionsTest.cpp
-            ${PROJECT_SOURCE_DIR}/apps/logcat-desktop/Options.cpp
-    DEPS iv_base iv_ui_kit)
-  target_include_directories(iv_logcat_desktop_tests PRIVATE
-    ${PROJECT_SOURCE_DIR}/apps/logcat-desktop)
-
   # The command line of the desktop integrated app.
   iv_add_test(iv_integrated_desktop_tests
     SOURCES integrated-desktop/IntegratedOptionsTest.cpp

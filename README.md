@@ -10,22 +10,22 @@ Features:
   - [ ] Device Selection
   - [ ] Streaming Log
   - [ ] Open Logcat files
-- [ ] (Plan only) Integrated Shell
-- [ ] (Plan only) Scrcpy viewer
+- [ ] Integrated Shell: the shell of a device, in the integrated app
+- [ ] Scrcpy viewer: the screen of a device, with touch and keys, in the integrated app
 
-Target platform:
-- Desktop (Windows / MacOS)
-- Web via WASM
+Apps:
+- `iv_integrated_desktop` (Windows / MacOS): the scrcpy viewer, the shell and the full logcat viewer in one window
+- `integrated.html` and `logcat.html` (web via WASM): the same, and the logcat viewer alone
 
 ## Build
 
-Needs CMake 3.28 or later, Ninja and a C++23 compiler.
+Needs CMake 3.28 or later, Ninja and a C++23 compiler. The desktop app builds only on macOS with Apple silicon, and on Windows.
 
 ```sh
 cmake --preset macos-debug
 cmake --build --preset macos-debug
 ctest --preset macos-debug
-build/macos-debug/apps/logcat-desktop/iv_logcat_desktop
+build/macos-debug/apps/integrated-desktop/iv_integrated_desktop
 ```
 
 [docs/development.md](docs/development.md) tells you how to build, test and package each target: desktop, web, VSCode, the engine program and the SDKs.

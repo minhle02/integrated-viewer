@@ -38,7 +38,7 @@ This section gives the usual cycle on Windows.
 cmake --preset windows-release
 cmake --build --preset windows-release
 ctest --preset windows-release
-build\windows-release\apps\desktop\iv_logcat_desktop.exe
+build\windows-release\apps\integrated-desktop\iv_integrated_desktop.exe
 ```
 
 These tests build only on macOS and Linux, because they use POSIX calls:
@@ -50,8 +50,8 @@ These tests build only on macOS and Linux, because they use POSIX calls:
 
 This section lists what a Windows release contains.
 
-- **Desktop:** `build\windows-release\apps\desktop\iv_logcat_desktop.exe`, and the `assets\` folder beside it. The build links the C runtime statically. So the app needs nothing from the machine except Windows itself, and you can give it as a plain, unsigned zip, with no installer.
-- **VSCode:** the `win32-x64` package, with `build\windows-release\apps\engine\iv_logcat_host.exe` in its `bin\` folder. In VSCode, `.vscode/launch.json` finds the engine at that path on Windows.
+- **Desktop:** `build\windows-release\apps\integrated-desktop\iv_integrated_desktop.exe`, and beside it the `assets\` and `plugins\` folders, `openh264-2.6.0-win64.dll` and `scrcpy-server-v4.1`. The build links the C runtime statically. So the app needs nothing from the machine except Windows itself, and you can give it as a plain, unsigned zip, with no installer.
+- **VSCode:** the `win32-x64` package, with `build\windows-release\apps\logcat-engine\iv_logcat_host.exe` in its `bin\` folder. In VSCode, `.vscode/launch.json` finds the engine at that path on Windows.
 
 ```sh
 cd apps\vscode
@@ -65,6 +65,7 @@ Do not make the Linux packages of the extension on Windows. There, the engine lo
 This section lists the settings that the Windows build uses.
 
 - The desktop apps use the Windows subsystem, so no console window opens behind the app. `cmake/WindowsGuiApp.cmake` sets this. It also sets the entry point back to `mainCRTStartup`, because the apps define `main`, not `WinMain`.
+- When the app crashes, it writes `iv_integrated_desktop_crash.log` beside the program and shows a message box with the same text. The handlers cover a crash of the system (such as an access violation) and an exception that nobody catches (`CrashReport`).
 - Abseil uses the static C runtime (`ABSL_MSVC_STATIC_RUNTIME`), to match the rest of the build.
 - `windows-profile` adds CodeView debug information and a `.pdb`. Then samply, WPA or Visual Studio can show the names of functions.
 - Windows does not delete a file that a program holds open. The explorer then shows an error from the system, not "in use".

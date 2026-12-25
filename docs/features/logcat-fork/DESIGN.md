@@ -210,7 +210,7 @@ flowchart LR
     PL["platform<br/>locks, ProcessStarter, BrowserWindow"]
     AC["apps/common<br/>+ ForkStart"]
   end
-  AD["apps/integrated-desktop<br/>apps/logcat-desktop"]
+  AD["apps/integrated-desktop"]
   AW["apps/integrated-web<br/>apps/logcat-web"]
   IU --> IA
   LU --> LA
@@ -222,7 +222,7 @@ flowchart LR
 
 - `integrated/app` and `integrated/ui` still do not know the features. The shell knows pages by number only.
 - `ForkTicket` is in `logcat/app`, because it holds logcat things: the capture and the quick filter.
-- The apps know how to start a window. The rest does not. The integrated apps and the logcat apps each fork into themselves (see [Logcat in one view](../logcat-one-view/DESIGN.md)).
+- The apps know how to start a window. The rest does not. The integrated apps and the web logcat app each fork into themselves (see [Logcat in one view](../logcat-one-view/DESIGN.md)).
 
 ### 3.2 Classes
 
@@ -329,13 +329,13 @@ classDiagram
 
 ### 3.4 Changes to the shell
 
-The shell has a small runtime of its own. `IntegratedState` holds `Page page`, and `IntegratedMsg` is `PagePicked{Page}`. It has no commands, so it runs with `mvu::NoEffects`. The menu bar has its own runtime, the same in the integrated apps and the logcat apps.
+The shell has a small runtime of its own. `IntegratedState` holds `Page page`, and `IntegratedMsg` is `PagePicked{Page}`. It has no commands, so it runs with `mvu::NoEffects`. The menu bar has its own runtime, the same in the integrated apps and the web logcat app.
 
 `IntegratedView` keeps the three widgets and the splitters, and draws in the area that it is given. It loses the menu bar and the dialog. `ShellView` draws the rail, then the bar that the app gives (`Pages::bar`), then the page that the app gives for `IntegratedState::page`. The app draws the dialog of a device change after the shell. `ShellView` takes the keys ⌘1 and ⌘2 before it draws the page, unless a dialog is open. The rail items are `ui::RailItem`, a new component of the UI kit, 60 px wide in a rail of 68 px, so that the name "Integrated" fits.
 
-`AppView::fill` draws the logcat viewer in the current area. The logcat apps draw it in `LogcatWindow`, under the same menu bar.
+`AppView::fill` draws the logcat viewer in the current area. The web logcat app draws it in `LogcatWindow`, under the same menu bar.
 
-The integrated apps have hosts, so that **Open files** works on the Logcat page: `DesktopHost` (in `apps/integrated-desktop`) with the disk volumes on the desktop, and `WebHost` (in `apps/logcat-web`) with the files picked in the browser on the web. The logcat apps use the same hosts. **Save** writes a capture to a file that the user names on the desktop, and gives it as a download on the web, as the logcat apps do. Each host takes an optional function that opens a window. On the web, the picture of the mirror is a video element over the canvas: the app hides it while the Logcat page is shown.
+The integrated apps have hosts, so that **Open files** works on the Logcat page: `DesktopHost` (in `apps/integrated-desktop`) with the disk volumes on the desktop, and `WebHost` (in `apps/logcat-web`) with the files picked in the browser on the web. The web logcat app uses `WebHost` too. **Save** writes a capture to a file that the user names on the desktop, and gives it as a download on the web, as the web logcat app does. Each host takes an optional function that opens a window. On the web, the picture of the mirror is a video element over the canvas: the app hides it while the Logcat page is shown.
 
 A fork window starts its shell on the Logcat page, and its menu bar with the serial of the ticket as the chosen device (`ForkStart::bar`). Until the first device list comes, the menu bar keeps a chosen device that it does not know yet. After that, the normal rules apply: the joined stream is active, so the bar keeps the device.
 

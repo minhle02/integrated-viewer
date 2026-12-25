@@ -107,7 +107,6 @@ This section lists each target.
 |---|---|---|---|
 | Integrated app, desktop | `--title` | Yes. | Yes. On on the Integrated page, off on the Logcat page. |
 | Integrated app, web | `window.ivTitle` | Yes, with the site's host for adb. | Yes, as on the desktop. |
-| Standalone app, desktop | `--title` | Yes. | No. |
 | Standalone app, web, with the site's host for adb | `window.ivTitle` | Yes. | No. |
 | Standalone app, web, with no host for adb | `window.ivTitle` | No. | No. |
 | Standalone app, web, with a remote engine | `window.ivRemote.title` | No. | No. |
