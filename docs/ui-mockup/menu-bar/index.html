@@ -119,6 +119,19 @@
   .mini .top { grid-column: 1 / 3; }
   .lcard .nm { display:flex; align-items:center; gap:6px; font-size:12px; }
   .lcard .nm .ck { width:14px; display:flex; color:var(--focus); }
+  /* The picture alignment, under the layouts */
+  .pop .ln.wide { margin:12px -12px 10px; }
+  .arow { display:flex; align-items:center; gap:10px; height:30px; }
+  .arow .nm2 { width:104px; font-size:12px; }
+  .seg { display:flex; border:1px solid var(--strong); border-radius:4px; overflow:hidden; background:var(--raised); }
+  .seg > div { height:22px; display:flex; align-items:center; gap:5px; padding:0 9px; font-size:12px; color:var(--dim);
+               border-left:1px solid var(--strong); }
+  .seg > div:first-child { border-left:none; }
+  .seg > div.on { background:var(--selected); color:var(--text); box-shadow: inset 0 0 0 1px var(--focus); }
+  .seg.icons > div { width:30px; padding:0; justify-content:center; }
+  .arow .combo { min-width:150px; height:22px; }
+  .arow.offr { color:var(--faint); }
+  .arow.offr .seg > div { color:var(--faint); }
 
   /* Controls under the bar */
   .bar { height:36px; flex:none; background:var(--bar); border-bottom:1px solid var(--line);
@@ -144,8 +157,11 @@
   .widget.term { flex:none; width:40%; }
   .widget.term.full { flex:1; width:auto; }
   .mirror { flex:1; background:var(--table); display:flex; justify-content:center; align-items:center; padding:8px; min-height:0; }
+  .mirror.left { justify-content:flex-start; }
+  .mirror.right { justify-content:flex-end; }
   .scr { background:#d9dce3; border-radius:2px; height:100%; aspect-ratio: 16 / 9; max-width:100%; }
   .scr.cluster { background:#3c4352; aspect-ratio: 8 / 3; height:auto; width:92%; }
+  .scr.portrait { aspect-ratio: 9 / 16; }
   .screen { flex:1; background:var(--table); padding:6px 0 0 10px; font:12.5px/17px "JetBrains Mono", Menlo, monospace; white-space:pre; }
   .g { color:var(--green); } .bl { color:var(--m-blue); }
 
@@ -320,7 +336,22 @@ function viewPanel(o) {
   const cards = card('one', 'Mirror, terminal, logcat', cell('top', 'M') + cell('', 'T') + cell('', 'L'))
               + card('two', 'Two mirrors, terminal', cell('top', 'M') + cell('', 'T') + cell('', 'M'));
   // Under the View button, by its right edge.
-  return `<div class="pop cards${mark(o.markPanel)}" style="right:206px;top:36px"><div class="hd">Integrated layout</div><div class="cardrow">${cards}</div></div>`;
+  return `<div class="pop cards${mark(o.markPanel)}" style="right:206px;top:36px"><div class="hd">Integrated layout</div><div class="cardrow">${cards}</div>${o.alignPanel ? alignSection(o) : ''}</div>`;
+}
+
+// The alignment of each mirror's picture, under the layouts.
+const ALIGN = [['left', 'Left', 'align-horizontal-justify-start'], ['center', 'Center', 'align-horizontal-justify-center'], ['right', 'Right', 'align-horizontal-justify-end']];
+function alignControl(value) {
+  return `<div class="seg">${ALIGN.map(([v, t, i]) =>
+    `<div class="${v === value ? 'on' : ''}"><i data-lucide="${i}"></i>${t}</div>`).join('')}</div>`;
+}
+function alignSection(o) {
+  const layout = (o.settings || {}).layout || 'one';
+  const align = (o.settings || {}).align || ['center', 'center'];
+  const row = (name, value, off) => `<div class="arow${off ? ' offr' : ''}"><span class="nm2">${name}</span>${alignControl(value)}</div>`;
+  let rows = row('Mirror', align[0]);
+  if (layout === 'two') rows += row('Second mirror', align[1]);
+  return `<div class="ln wide"></div><div class="${mark(o.markAlign).trim()}"><div class="hd">Picture alignment</div>${rows}</div>`;
 }
 
 function rowsHtml(o) {
@@ -344,12 +375,12 @@ function status(o) {
   return `<div class="status"><span><span class="dot"></span>Streaming from R8YL70ED51F</span><span>2,924 lines</span><span>2,924 shown</span></div>`;
 }
 
-function mirrorWidget(display, cluster, markIt) {
+function mirrorWidget(display, cluster, markIt, align, portrait) {
   return `<div class="widget${mark(markIt)}"><div class="bar"><span class="title">Scrcpy</span>
       <div class="combo disp"><i data-lucide="monitor"></i><span class="val">${display}</span><i class="chev" data-lucide="chevron-down"></i></div>
       <div class="btn"><i data-lucide="square"></i>Stop</div><div class="grow"></div>
       <div class="btn icon"><i data-lucide="chevron-left"></i></div><div class="btn icon"><i data-lucide="circle"></i></div><div class="btn icon"><i data-lucide="rectangle-vertical"></i></div></div>
-    <div class="mirror"><div class="scr${cluster ? ' cluster' : ''}"></div></div></div>`;
+    <div class="mirror${align && align !== 'center' ? ' ' + align : ''}"><div class="scr${cluster ? ' cluster' : ''}${portrait ? ' portrait' : ''}"></div></div></div>`;
 }
 
 function terminalWidget(full) {
@@ -372,11 +403,13 @@ function logcatWidget() {
 
 function integratedPage(o) {
   const layout = (o.settings || {}).layout || 'one';
+  const align = (o.settings || {}).align || ['center', 'center'];
+  const portrait = !!(o.settings || {}).portrait;
   if (layout === 'two') {
-    return `<div class="body"><div class="top-half">${mirrorWidget('HWC display 0 (Display 0)', false)}</div><div class="hsplit"></div>
-      <div class="bottom-half">${terminalWidget(false)}<div class="vsplit"></div>${mirrorWidget('HWC display 1 (Display 2)', true, o.markWidgets)}</div></div>`;
+    return `<div class="body"><div class="top-half">${mirrorWidget('HWC display 0 (Display 0)', false, o.markPicture, align[0])}</div><div class="hsplit"></div>
+      <div class="bottom-half">${terminalWidget(false)}<div class="vsplit"></div>${mirrorWidget(portrait ? 'Display 3' : 'HWC display 1 (Display 2)', !portrait, o.markWidgets || o.markPicture, align[1], portrait)}</div></div>`;
   }
-  return `<div class="body"><div class="top-half">${mirrorWidget('HWC display 0 (Display 0)', false)}</div><div class="hsplit"></div>
+  return `<div class="body"><div class="top-half">${mirrorWidget('HWC display 0 (Display 0)', false, o.markPicture, align[0])}</div><div class="hsplit"></div>
     <div class="bottom-half">${terminalWidget(false)}<div class="vsplit"></div>${logcatWidget()}</div></div>`;
 }
 
@@ -478,6 +511,18 @@ const CASES = [
     text: ['The title is not wider than 360 points. A longer title scrolls while the user selects: the user drags to select it, and the text moves. Copy copies all of the selection, also the part out of view. A tooltip shows all of the title.',
            'Here the user selected the words "Cluster goes black".'],
     o: { app: 'logcat', page: 'logcat', title: LONG, titleScroll: '-62px', selectFrom: 13, selectTo: 31, devices: false, remote: true, theme: 'light', short: true } },
+  { title: '9. Picture alignment, one mirror',
+    text: ['Under the layouts, a divider, then <b>Picture alignment</b>: one row for each mirror of the layout now. Each row has <b>Left</b>, <b>Center</b> and <b>Right</b>. Center is the default: the picture is in the middle, as now.',
+           'A click changes the alignment at once. The panel stays open, so the user sees the picture move and can set the other row. Esc or a click outside closes it.',
+           'The picture stays in the middle up and down. The alignment acts only when there are bars at the sides. Here the user chose Right: the bar is all at the left.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', menu: true, alignPanel: true, settings: { align: ['right', 'center'] }, markAlign: true, markPicture: true } },
+  { title: '10. Picture alignment, two mirrors',
+    text: ['With <b>Two mirrors, terminal</b>, the section has a row for each mirror. Each mirror keeps its own alignment between runs, as each keeps its own display.',
+           'The first mirror is Left. The second mirror is Right: it shows a portrait display, so it has bars at the sides.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', menu: true, alignPanel: true, settings: { layout: 'two', align: ['left', 'right'], portrait: true }, markAlign: true, markPicture: true } },
+  { title: '11. A display as wide as its area',
+    text: ['The cluster display is wide, so its picture fills the width of its area, with bars above and below. Left, Center and Right then change nothing: the picture stays in the middle up and down.'],
+    o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'two', align: ['left', 'right'] } } },
 ];
 
 function render() {
