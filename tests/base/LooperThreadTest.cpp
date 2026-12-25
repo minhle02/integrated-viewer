@@ -4,28 +4,29 @@
 #include <thread>
 #include <vector>
 
-#include "FunctionHandler.h"
-#include "LooperThread.h"
+#include "RecordingHandler.h"
+#include "iv/base/Looper.h"
+#include "iv/base/LooperThread.h"
 
-namespace iv::logcat {
+namespace iv::base {
 namespace {
 
 TEST_CASE("LooperThread handles messages in order on its own thread") {
-  Looper looper;
+  Looper<uint32_t> looper;
   std::vector<uint32_t> handled;  // written by the looper's thread
   std::thread::id handlerThread;
   std::latch done(3);
-  FunctionHandler handler([&](const Request& i_request) {
-    handled.push_back(FunctionHandler::numberOf(i_request));
+  RecordingHandler handler([&](const uint32_t i_number) {
+    handled.push_back(i_number);
     handlerThread = std::this_thread::get_id();
     done.count_down();
   });
-  looper.post(FunctionHandler::numbered(1U));
-  LooperThread thread(looper, handler);
+  looper.post(1U);
+  LooperThread<uint32_t> thread(looper, handler);
 
   thread.start();
-  looper.post(FunctionHandler::numbered(2U));
-  looper.post(FunctionHandler::numbered(3U));
+  looper.post(2U);
+  looper.post(3U);
   done.wait();
   thread.shutdown();
   thread.shutdown();
@@ -35,17 +36,17 @@ TEST_CASE("LooperThread handles messages in order on its own thread") {
 }
 
 TEST_CASE("LooperThread can be shut down or destroyed in any state") {
-  Looper neverStartedLooper;
-  Looper sleepingLooper;
+  Looper<uint32_t> neverStartedLooper;
+  Looper<uint32_t> sleepingLooper;
   std::latch handled(1);
-  FunctionHandler handler([&](const Request&) { handled.count_down(); });
-  LooperThread neverStarted(neverStartedLooper, handler);
+  RecordingHandler handler([&](uint32_t) { handled.count_down(); });
+  LooperThread<uint32_t> neverStarted(neverStartedLooper, handler);
   neverStarted.shutdown();
 
   {
-    LooperThread sleeping(sleepingLooper, handler);
+    LooperThread<uint32_t> sleeping(sleepingLooper, handler);
     sleeping.start();
-    sleepingLooper.post(FunctionHandler::numbered(1U));
+    sleepingLooper.post(1U);
     handled.wait();
   }  // the destructor quits and joins
 
@@ -53,4 +54,4 @@ TEST_CASE("LooperThread can be shut down or destroyed in any state") {
 }
 
 }  // namespace
-}  // namespace iv::logcat
+}  // namespace iv::base

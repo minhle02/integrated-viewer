@@ -400,9 +400,8 @@ This section sketches the main interfaces.
 ```cpp
 namespace iv::ports {
 
-// A channel or a timer of one feature: the feature's id and its own number.
+// A channel of one feature: the feature's id and its own number.
 struct ChannelKey { uint32_t feature; uint32_t local; };
-struct TimerKey { uint32_t feature; uint32_t local; };
 
 // Where a channel goes. Now only the adb server. Plugin helpers come later.
 struct AdbServer {};
@@ -440,6 +439,11 @@ class Reactor : public base::Waiter {
 ```cpp
 namespace iv::base {
 
+using Clock = std::chrono::steady_clock;
+
+// A timer of one owner, such as a feature: the owner's id and its own number.
+struct TimerKey { uint32_t owner; uint32_t local; };
+
 class Waiter {
  public:
   // Returns at the deadline, on wake(), or when the waiter has events. A
@@ -451,7 +455,8 @@ class Waiter {
 template <class Message>
 class Looper {
  public:
-  explicit Looper(Waiter& i_waiter);
+  Looper();                           // sleeps on a CondVarWaiter of its own
+  explicit Looper(Waiter& i_waiter);  // the waiter must outlive the looper
   void post(Message i_message);  // any thread; wakes the waiter
   // On the looper's thread. A timer with the same key takes the place of the
   // one there was. A timer fires as the message that it was started with.
@@ -459,6 +464,7 @@ class Looper {
   void cancelTimer(TimerKey i_key);
   void loop(Handler<Message>& i_handler);      // until quit
   bool loopOnce(Handler<Message>& i_handler);  // never sleeps; for the web
+  std::optional<Clock::time_point> nextDue();  // for a loop that sleeps outside
   void quit();
 };
 

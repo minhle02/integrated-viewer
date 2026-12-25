@@ -73,7 +73,7 @@ TEST_CASE("ThreadPool runs every posted task") {
 TEST_CASE("ThreadPool starts higher priorities first, then in posting order") {
   std::latch started(1);
   std::latch release(1);
-  std::latch done(5);
+  std::latch done(6);
   std::vector<uint32_t> order;  // written by the one pool thread
   ThreadPool pool(1U);
   // Holds the thread while the others are queued.
@@ -94,10 +94,11 @@ TEST_CASE("ThreadPool starts higher priorities first, then in posting order") {
   post(pool, ports::TASK_PRIORITY_HIGH, record(0U));
   post(pool, ports::TASK_PRIORITY_LOW, record(5U));
   post(pool, ports::TASK_PRIORITY_HIGH, record(1U));
+  post(pool, ports::TASK_PRIORITY_VIDEO, record(9U));
   release.count_down();
   done.wait();
 
-  CHECK(order == std::vector<uint32_t>{0U, 1U, 2U, 4U, 5U});
+  CHECK(order == std::vector<uint32_t>{9U, 0U, 1U, 2U, 4U, 5U});
 }
 
 TEST_CASE("ThreadPool runs tasks at the same time") {

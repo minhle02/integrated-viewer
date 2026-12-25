@@ -1,16 +1,11 @@
 #pragma once
 
 #include "Message.h"
+#include "iv/base/Handler.h"
 
 namespace iv::logcat {
 
-// Receives the messages of a Looper, one at a time.
-class Handler {
- public:
-  virtual ~Handler() = default;
-
-  // A handler reports its own errors: one that escapes ends the program.
-  virtual void handle(Message i_message) noexcept = 0;
-};
+// Receives the messages of the engine's looper.
+using Handler = base::Handler<Message>;
 
 }  // namespace iv::logcat

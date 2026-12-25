@@ -25,7 +25,11 @@ iv_add_test(iv_adb_tests
   DEPS iv_adb)
 
 iv_add_test(iv_base_tests
-  SOURCES base/PathTextTest.cpp
+  SOURCES
+    base/CondVarWaiterTest.cpp
+    base/LooperTest.cpp
+    base/LooperThreadTest.cpp
+    base/PathTextTest.cpp
   DEPS iv_base)
 
 iv_add_test(iv_device_tests
@@ -223,8 +227,6 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/CaptureTailTest.cpp
     logcat/engine/EventOutboxTest.cpp
     logcat/engine/InputManagerTest.cpp
-    logcat/engine/LooperTest.cpp
-    logcat/engine/LooperThreadTest.cpp
     logcat/engine/RowMapTest.cpp
     logcat/engine/RowReaderTest.cpp
     logcat/engine/RowViewTest.cpp

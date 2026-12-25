@@ -7,7 +7,8 @@ namespace iv::ports {
 
 // Which waiting task an Executor starts first: the lowest value.
 enum TaskPriority : uint8_t {
-  TASK_PRIORITY_HIGH = 0,
+  TASK_PRIORITY_VIDEO = 0,  // a picture that the screen waits for
+  TASK_PRIORITY_HIGH,
   TASK_PRIORITY_NORMAL,
   TASK_PRIORITY_LOW,
   TASK_PRIORITY_MAX,

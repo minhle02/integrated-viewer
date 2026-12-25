@@ -16,14 +16,16 @@ namespace iv::mvu {
 // wants done, it puts in Out. The root of an app is a feature too, whose Out is
 // its commands.
 //
+// The message comes as an rvalue, so apply may also take it as Msg&& and move
+// out of it, as a feature does whose messages give back things on lease.
+//
 // This is a C++20 concept: a compile-time check that a type has these members.
 template <class F>
-concept Feature =
-    requires(typename F::State i_state, const typename F::Msg& i_msg) {
-      typename F::Out;
-      {
-        F::apply(std::move(i_state), i_msg)
-      } -> std::same_as<Step<typename F::State, typename F::Out>>;
-    };
+concept Feature = requires(typename F::State i_state, typename F::Msg&& i_msg) {
+  typename F::Out;
+  {
+    F::apply(std::move(i_state), std::move(i_msg))
+  } -> std::same_as<Step<typename F::State, typename F::Out>>;
+};
 
 }  // namespace iv::mvu

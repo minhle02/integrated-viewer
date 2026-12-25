@@ -20,8 +20,6 @@ iv_add_module(iv_logcat_engine
     src/LayerSet.cpp
     src/LayeredBlock.cpp
     src/LoadPipeline.cpp
-    src/Looper.cpp
-    src/LooperThread.cpp
     src/PanelSet.cpp
     src/Recheck.cpp
     src/RowMap.cpp
