@@ -52,7 +52,8 @@ This subsection lists the main choices and the reason for each one.
 | How does a message reach a feature? | `io::Router::post(handle, msg)`. The handle has the feature's type. The looper's queue holds an `io::Envelope`: the feature's id and the message as a closure. | The type is checked where the message is made. The queue needs one type only. |
 | Which priority does a decode have? | A new level, `TASK_PRIORITY_VIDEO`, above `TASK_PRIORITY_HIGH` | A picture has a time limit of about 16 ms. Rows that the user waits for can take longer. |
 | Can one busy channel hold the others back? | No. A turn reads at most 64 KB from each channel that has bytes. | A video channel must not hold back the keys or the shell. |
-| How does the web wake the loop? | `emscripten_proxy_async` to the main thread, and `emscripten_set_timeout` for timers | The main thread must not wait. The browser runs it when an event comes. |
+| Can a busy queue hold the channels back? | No. On desktop, the loop looks at the channels after 64 messages in a row. On the web, a run of the loop gives the main thread back after 8 ms. | The reactor reports events only from `wait`, and a looper waits only when no message waits. |
+| How does the web wake the loop? | `emscripten_proxy_async` to the main thread, and a JavaScript `setTimeout` for timers | The main thread must not wait. The browser runs it when an event comes. `emscripten_clear_timeout` does not release the hold that `emscripten_set_timeout` puts on the runtime. |
 | What waits on the system and is not an event? | The start of the adb server, disk writes, large copies, and OPFS. They are tasks of the file worker. | No port of the system reports them as events. |
 | Which step is too long? | Longer than 4 ms, in a debug build. This answers open question 2 of the intent. | A frame at 60 Hz is 16 ms. Four steps of that length still leave time for a frame. |
 
@@ -117,6 +118,9 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `platform::PollReactor` | `modules/platform` | The reactor of desktop: `poll` or `WSAPoll` on the sockets and on a wake pipe. |
 | `platform::BrowserReactor` | `modules/platform`, `src/web/` | The reactor of the web: channels through `window.ivAdbHost`, callbacks on the main thread. |
 | `io::Router` | `modules/io` | The `base::Handler` of the device loop's looper, and the sink of its reactor. It gives each envelope to its feature's host, which calls `apply`, and does the effects. |
+| `io::DeviceLoop` | `modules/io` | The device loop: a reactor, a looper and a router. The app adds the features to `router()`, then calls `start()`. |
+| `io::ThreadLoop` | `modules/io` | The `io::DeviceLoop` of desktop, on a thread of its own. It takes any reactor. |
+| `platform::BrowserLoop` | `modules/platform`, `src/web/` | The `io::DeviceLoop` of the web, on the main thread. The `BrowserReactor` runs it. |
 | `io::FeatureHost<F>` | `modules/io` | Holds the state of one feature `F`, as `mvu::Runtime` holds the state of the app. It turns the feature's outputs into effects and news. |
 | `adb::StreamUpdate` | `modules/adb` | A part of a feature's state, not a feature of its own: one stream to the adb server, from the handshake to its end. |
 | `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server when it cannot reach it. |
@@ -276,9 +280,10 @@ sequenceDiagram
 
 ### 2.9 The web
 
-- The loop has no thread of its own. The main thread calls `looper.loopOnce(router)` until no message waits, after each callback and each post. `loopOnce` never sleeps.
-- A post from another thread, such as the result of a task, goes to the main thread with `emscripten_proxy_async`, which then runs the looper in the same way.
-- `BrowserAdb.js` gets calls that do not wait: `open`, `send` and `close`. It calls the reactor back with `opened`, `received`, `sent` and `closed`. The calls that proxy and sleep go away.
+- The loop has no thread of its own. `BrowserLoop` gives the reactor a pump. The pump calls `looper.loopOnce(router)` until no message waits, or for 8 ms at most. Then it asks the reactor to run it again when the next timer is due, or soon if messages still wait. `loopOnce` never sleeps.
+- A post from another thread, such as the result of a task, wakes the reactor. The wake goes to the main thread with `emscripten_proxy_async`. A wake on the main thread goes with `emscripten_set_timeout` and a delay of 0, because the pump can be running.
+- A wake that comes after the reactor is gone does nothing. Each wake holds a shared target, which the reactor's destructor clears.
+- `BrowserReactor.js` gets calls that do not wait: `open`, `send`, `pause` and `close`. It calls the reactor back with `opened`, `received`, `sent` and `closed`. The calls that proxy and sleep go away with the last user of `BrowserTransport`.
 - `OpfsCacheStore` and `OpfsTempFileStore` share the thread of the file worker. The engine's tasks still call them and sleep, as now, because they run on the CPU pool, not on the main thread.
 
 ## 3. Low-level design
@@ -532,8 +537,10 @@ struct Envelope {
 
 struct Executors { ports::Executor& cpu; ports::Executor& file; };
 
-// The handler of the device loop. Desktop: looper.loop(router) on the loop
-// thread. Web: looper.loopOnce(router) on the main thread, until it is false.
+// The handler of the device loop. Desktop: ThreadLoop runs looper.loopOnce(
+// router) on its thread, and looks at the channels after 64 messages in a row.
+// Web: BrowserLoop runs looper.loopOnce(router) on the main thread, until it
+// is false or 8 ms pass.
 class Router final : public base::Handler<Envelope>, public ports::IoSink {
  public:
   Router(base::Looper<Envelope>& o_looper, ports::Reactor& o_reactor,

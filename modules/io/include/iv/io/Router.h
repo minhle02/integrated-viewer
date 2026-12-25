@@ -44,8 +44,7 @@ class RouterLane {
 // The handler of the loop's looper. It holds the features of the loop, gives
 // each envelope to its feature's host, and does the effects of the features.
 //
-// Desktop: looper.loop(router) on the loop's thread. Web: looper.loopOnce(
-// router) on the main thread, until it returns false.
+// It runs in a DeviceLoop: ThreadLoop on desktop, BrowserLoop on the web.
 //
 // Each channel that a feature opens gets a serial number of the router for
 // the reactor. An event of a channel that was closed since, even one opened

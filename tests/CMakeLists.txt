@@ -107,6 +107,7 @@ endif()
 if(UNIX AND NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE
     platform/PollReactorTest.cpp
+    platform/ThreadLoopTest.cpp
     platform/ProcessServerLauncherTest.cpp
     platform/ProcessStarterTest.cpp
     platform/SocketTransportTest.cpp
@@ -123,6 +124,7 @@ if(EMSCRIPTEN)
     platform/web/BrowserAssetTest.cpp
     platform/web/BrowserFileSystemTest.cpp
     platform/web/BrowserKvBackendTest.cpp
+    platform/web/BrowserLoopTest.cpp
     platform/web/BrowserNavTest.cpp
     platform/web/BrowserOverlayTest.cpp
     platform/web/BrowserRemoteTest.cpp

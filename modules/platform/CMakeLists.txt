@@ -8,7 +8,7 @@ iv_add_module(iv_platform
     src/StdFileSystem.cpp
     src/TempFileName.cpp
     src/ThreadPool.cpp
-  DEPS iv_adb iv_ports)
+  DEPS iv_adb iv_io iv_ports)
 # Its private headers, for the sources in its folders.
 target_include_directories(iv_platform PRIVATE src)
 if(UNIX)
@@ -70,8 +70,10 @@ if(EMSCRIPTEN)
     src/web/BrowserFilePicker.cpp
     src/web/BrowserFileSystem.cpp
     src/web/BrowserKvBackend.cpp
+    src/web/BrowserLoop.cpp
     src/web/BrowserNav.cpp
     src/web/BrowserOverlay.cpp
+    src/web/BrowserReactor.cpp
     src/web/BrowserRemote.cpp
     src/web/BrowserTransport.cpp
     src/web/BrowserVideo.cpp
@@ -91,6 +93,7 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserNav.js)
   iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
   iv_add_js_library(iv_platform src/web/BrowserOverlay.js)
+  iv_add_js_library(iv_platform src/web/BrowserReactor.js)
   iv_add_js_library(iv_platform src/web/BrowserRemote.js)
   iv_add_js_library(iv_platform src/web/BrowserVideo.js)
   iv_add_js_library(iv_platform src/web/BrowserWindow.js)

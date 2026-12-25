@@ -9,14 +9,9 @@
 #include "iv/adb/Stream.h"
 #include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
+#include "iv/platform/BrowserTimes.h"
 
 namespace iv::platform {
-
-// How long the page's host may take. A read has a time limit of its own.
-struct BrowserTimes {
-  std::chrono::milliseconds open{15000};   // to open a connection
-  std::chrono::milliseconds write{10000};  // to take what is written
-};
 
 // Streams to an adb server that the page offers, through window.ivAdbHost. How
 // they get there is the page's business. Web only.

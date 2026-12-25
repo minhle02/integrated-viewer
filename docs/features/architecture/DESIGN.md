@@ -164,7 +164,7 @@ flowchart TB
 | `iv_ui_window` | `iv_base`, SDL3, Dear ImGui | logcat |
 | `iv_adb` | `iv_base`. It defines the transport that it needs | OS calls, I/O, threads |
 | `iv_device` | `iv_adb`, `iv_ports` | code of a feature, OS calls |
-| `iv_platform` | `iv_adb`, `iv_ports`, the OS | code of a feature, UI |
+| `iv_platform` | `iv_adb`, `iv_io`, `iv_ports`, the OS | code of a feature, UI |
 | `iv_host` | `iv_bridge_local`, `iv_logcat_capture`, `iv_logcat_wire`, `iv_platform`, FlatBuffers | UI |
 
 - Features depend on `ports`, never on `platform`. `platform` depends on no feature.
