@@ -5,5 +5,6 @@ iv_add_module(iv_adb
     src/HexLength.cpp
     src/ServiceName.cpp
     src/ShellPacket.cpp
+    src/StreamUpdate.cpp
     src/SyncPush.cpp
   DEPS iv_base)

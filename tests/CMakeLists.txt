@@ -21,6 +21,7 @@ iv_add_test(iv_adb_tests
     adb/DeviceListDecoderTest.cpp
     adb/HandshakeTest.cpp
     adb/ShellPacketTest.cpp
+    adb/StreamUpdateTest.cpp
     adb/SyncPushTest.cpp
   DEPS iv_adb)
 
