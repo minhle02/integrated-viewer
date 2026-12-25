@@ -26,7 +26,7 @@ class JournalTask final : public ports::Task {
 
   // Looks at one cache of run i_run, and adds what it found to o_news. Says
   // whether to go on watching it: not once it is sealed or taken over.
-  static bool look(const uint64_t i_run, WatchedCache& io_watched,
+  static bool look(const uint64_t i_run, WatchedCache& o_watched,
                    std::vector<JournalNews>& o_news);
 
  private:

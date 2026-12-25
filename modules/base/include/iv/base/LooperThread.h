@@ -4,7 +4,6 @@
 #include <thread>
 
 #include "iv/base/Handler.h"
-#include "iv/base/Log.h"
 #include "iv/base/Looper.h"
 
 namespace iv::base {
@@ -23,11 +22,7 @@ class LooperThread {
   // Call once.
   void start() {
     assert(!m_thread.joinable());
-    m_thread = std::jthread([this] {
-      IV_LOG_DEBUG("looper thread starting");
-      m_looper.loop(m_handler);
-      IV_LOG_DEBUG("looper thread ending");
-    });
+    m_thread = std::jthread([this] { m_looper.loop(m_handler); });
   }
 
   // Quits the looper and joins the thread. Safe to call again. Must not be

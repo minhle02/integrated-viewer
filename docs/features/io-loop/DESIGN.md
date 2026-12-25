@@ -98,7 +98,7 @@ flowchart LR
     Decode -- "one result (post)" --> Looper
     FileTasks -- "one result (post)" --> Looper
     Router -- "news" --> Outboxes
-    Router -- "Show" --> Pictures
+    Router -- "news Picture" --> Pictures
     Outboxes -- "waker" --> Runtime
     Pictures -- "buffer back (post)" --> Looper
     Runtime -- "requests" --> Session
@@ -116,7 +116,7 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `ports::Reactor` | `modules/ports` | A `base::Waiter` that also opens channels, sends bytes, and reports the events of channels. |
 | `platform::PollReactor` | `modules/platform` | The reactor of desktop: `poll` or `WSAPoll` on the sockets and on a wake pipe. |
 | `platform::BrowserReactor` | `modules/platform`, `src/web/` | The reactor of the web: channels through `window.ivAdbHost`, callbacks on the main thread. |
-| `io::Router` | `modules/io` | The `base::Handler` of the device loop's looper. It gives each envelope to its feature's host, which calls `apply` and does the effects. |
+| `io::Router` | `modules/io` | The `base::Handler` of the device loop's looper, and the sink of its reactor. It gives each envelope to its feature's host, which calls `apply`, and does the effects. |
 | `io::FeatureHost<F>` | `modules/io` | Holds the state of one feature `F`, as `mvu::Runtime` holds the state of the app. It turns the feature's outputs into effects and news. |
 | `adb::StreamUpdate` | `modules/adb` | A part of a feature's state, not a feature of its own: one stream to the adb server, from the handshake to its end. |
 | `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server when it cannot reach it. |
@@ -126,7 +126,7 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `platform::ThreadPool` | `modules/platform` | The CPU pool. It runs tasks by priority. |
 | `platform::FileWorker` | `modules/platform` | An `Executor` with one thread. On the web it is the thread that makes the OPFS calls. |
 | `ports::VideoDecoder` | `modules/ports` | Decodes packets into a picture buffer. `OpenH264Decoder` on desktop, `BrowserDecoder` (WebCodecs) on the web. |
-| `ui::PictureMailbox` | `modules/ui-window` | The newest picture of each mirror. It takes the place of `PictureSlot`. |
+| `ui::PictureMailbox` | `modules/ui-window` | The newest picture of each mirror. It takes the place of `PictureSlot`. The mirror hub's news `Picture` goes to it, not to the outbox of events. |
 
 ### 2.2 Threads on each target
 
@@ -202,9 +202,9 @@ sequenceDiagram
     P->>P: decoder.decode(packets, buffer)
     P-->>L: post(hub, Decoded{decoder, buffer, picture})
     L->>H: apply(Decoded)
-    H-->>L: Show(mirror, buffer)
+    H-->>L: news Picture(mirror, buffer)
     Note over H: Packets waited, so the next lease goes at once.
-    L->>U: PictureMailbox.put(buffer), then the waker
+    L->>U: the hub's outbox puts it in PictureMailbox, then the waker
     U->>U: upload to a texture
     U-->>L: post(hub, BufferBack{buffer})
 ```
@@ -380,7 +380,7 @@ classDiagram
     VideoDecoder <|.. OpenH264Decoder
     VideoDecoder <|.. BrowserDecoder
     Router --> Executor : Submit
-    Router --> PictureMailbox : Show
+    MirrorHubUpdate ..> PictureMailbox : news Picture
 ```
 
 - A feature `F` is an `mvu::Feature`: the types `State`, `Msg` and `Out`, and the function `apply`. A feature of the device loop also has `Event`, and its `Out` is `std::variant<io::Effect, Event>`. The concept `io::DeviceFeature` checks this.
@@ -401,8 +401,10 @@ This section sketches the main interfaces.
 ```cpp
 namespace iv::ports {
 
-// A channel of one feature: the feature's id and its own number.
-struct ChannelKey { uint32_t feature; uint32_t local; };
+// A channel of one owner: the owner's id and a number. The router gives each
+// channel that a feature opens a serial number of its own, so that an event
+// of a channel closed since is dropped.
+struct ChannelKey { uint32_t owner; uint32_t local; };
 
 // Where a channel goes. Now only the adb server. Plugin helpers come later.
 struct AdbServer {};
@@ -419,7 +421,8 @@ class IoSink {
   virtual void deliver(IoEvent i_event) = 0;  // on the loop's thread
 };
 
-// Channels that do not block. All calls are made on the loop's thread.
+// Channels that do not block. All calls are made on the loop's thread. Events
+// come to the sink only from wait, never from inside another call.
 class Reactor : public base::Waiter {
  public:
   virtual void setSink(IoSink& i_sink) = 0;
@@ -477,20 +480,20 @@ class Looper {
 ```cpp
 namespace iv::io {
 
-struct Open { ports::ChannelKey channel; ports::Endpoint to; };
-struct Send { ports::ChannelKey channel; std::vector<std::byte> bytes; };
-struct Close { ports::ChannelKey channel; };
-struct PauseRead { ports::ChannelKey channel; };
-struct ResumeRead { ports::ChannelKey channel; };
-struct StartTimer { uint32_t local; Clock::duration after; };
-struct CancelTimer { uint32_t local; };
-enum ExecutorRole : uint8_t { EXECUTOR_ROLE_CPU = 0, EXECUTOR_ROLE_FILE };
+// A feature names its channels and timers with numbers of its own choice.
+struct Open { uint32_t channel; ports::Endpoint to; };
+struct Send { uint32_t channel; std::vector<std::byte> bytes; };
+struct Close { uint32_t channel; };
+struct PauseRead { uint32_t channel; };
+struct ResumeRead { uint32_t channel; };
+struct StartTimer { uint32_t timer; base::Clock::duration after; };
+struct CancelTimer { uint32_t timer; };
+enum ExecutorRole : uint8_t { EXECUTOR_ROLE_CPU = 0, EXECUTOR_ROLE_FILE, ... };
 struct Submit { ExecutorRole on; std::unique_ptr<ports::Task> task; };
-struct Show { uint32_t mirror; PictureBuffer buffer; };
 using Effect = std::variant<Open, Send, Close, PauseRead, ResumeRead,
-                            StartTimer, CancelTimer, Submit, Show>;
+                            StartTimer, CancelTimer, Submit>;
 
-struct TimerFired { uint32_t local; };
+struct TimerFired { uint32_t timer; };
 
 // Where a feature's news waits for the app: the drain() of its service. A put
 // wakes the UI.
@@ -501,10 +504,13 @@ class Outbox {
   std::vector<Event> drain();        // on the UI thread
 };
 
-// What a feature's state keeps to get results back. Tasks copy it.
+// What a feature's state keeps to get results back. Tasks copy it. After the
+// router is gone, a result is dropped, and its leases are freed on the task's
+// thread. A test gives a Reply a target of its own.
 template <class Msg>
 class Reply {
  public:
+  explicit Reply(std::shared_ptr<ReplyTarget<Msg>> i_target);
   void post(Msg i_msg) const;  // any thread
 };
 
@@ -517,25 +523,31 @@ concept DeviceFeature =
     std::constructible_from<typename F::Msg, ports::IoEvent> &&
     std::constructible_from<typename F::Msg, TimerFired>;
 
-// What the looper's queue holds: which feature, and the message for it.
+// What the looper's queue holds: which feature, and what for it: a message,
+// the event of a channel, or a timer.
 struct Envelope {
   uint32_t feature;
-  std::move_only_function<void(FeatureHostBase&)> deliver;
+  std::unique_ptr<Delivery> delivery;  // Delivery::deliverTo(FeatureHostBase&)
 };
+
+struct Executors { ports::Executor& cpu; ports::Executor& file; };
 
 // The handler of the device loop. Desktop: looper.loop(router) on the loop
 // thread. Web: looper.loopOnce(router) on the main thread, until it is false.
-class Router final : public base::Handler<Envelope> {
+class Router final : public base::Handler<Envelope>, public ports::IoSink {
  public:
-  Router(base::Looper<Envelope>& i_looper, ports::Reactor& i_reactor,
-         Executors i_executors, PictureMailbox* i_pictures);
-  template <DeviceFeature F>
-  FeatureHandle<F> add(typename F::State i_state,
-                       Outbox<typename F::Event>& i_outbox);
+  Router(base::Looper<Envelope>& o_looper, ports::Reactor& o_reactor,
+         Executors i_executors);
+  // i_make makes the state from the feature's own Reply. Before the loop
+  // runs, or on the loop's thread.
+  template <DeviceFeature F, class MakeState>
+  FeatureHandle<F> add(Outbox<typename F::Event>& o_outbox, MakeState&& i_make);
   template <DeviceFeature F>
   void post(FeatureHandle<F> i_to, typename F::Msg i_msg);  // any thread
   // Gives the envelope to its feature's host: apply, then the effects.
   void handle(Envelope i_envelope) noexcept override;
+  // From the reactor: posts the event to the looper, to its feature.
+  void deliver(ports::IoEvent i_event) override;
 };
 
 }  // namespace iv::io

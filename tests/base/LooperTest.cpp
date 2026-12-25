@@ -188,7 +188,7 @@ TEST_CASE("Looper gives its loop the deadline of the next timer") {
   RecordingHandler handler([&](uint32_t) { looper.quit(); });
   looper.startTimer(TimerKey{1U, 1U}, milliseconds(1), 1U);
   looper.startTimer(TimerKey{1U, 2U}, std::chrono::hours(1), 2U);
-  const Clock::time_point due = *looper.nextDue();
+  const std::optional<Clock::time_point> due = looper.nextDue();
 
   looper.loop(handler);  // the waiter does not sleep, so it spins to the timer
 

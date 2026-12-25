@@ -87,7 +87,8 @@ TEST_CASE("JournalWatcher lends its caches to one task at a time") {
       std::get<JournalLooked>(std::move(handler.inputs.back()));
   CHECK(first.run == RUN);
   CHECK(first.watched.size() == 1U);  // the writer still holds it
-  CHECK(watcher->looked(std::move(first)).empty());
+  const std::vector<JournalNews> none = watcher->looked(std::move(first));
+  CHECK(none.empty());
   CHECK(looper->nextDue());
 
   // Both caches go to the next task. The writer of the second is gone.

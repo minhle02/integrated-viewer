@@ -73,6 +73,8 @@ if(EMSCRIPTEN AND NOT IV_WEB_THREADS)
   endif()
   add_subdirectory(apps/logcat-webview)
 else()
+  # The loop that waits for devices, sockets and timers.
+  add_subdirectory(modules/io)
   add_subdirectory(modules/adb)
   add_subdirectory(modules/device)
   add_subdirectory(modules/platform)

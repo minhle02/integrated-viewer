@@ -148,6 +148,7 @@ flowchart TB
 | `iv_base` | the standard library | code of a feature |
 | `iv_ports` | `iv_base` | implementations |
 | `iv_mvu` | nothing | logcat, ImGui, OS calls |
+| `iv_io` | `iv_base`, `iv_mvu`, `iv_ports` | code of a feature, OS calls. It holds the router of the device loop: the features come to it, it does not know them |
 | `iv_table_model` | nothing | ImGui, logcat |
 | `iv_logcat_core` | `iv_base`, RE2 | I/O, threads, UI |
 | `iv_logcat_api` | `iv_logcat_core`, `iv_ports` | implementations. It is header-only. It holds `Engine`, `Streamer`, the requests, the events and the rows |

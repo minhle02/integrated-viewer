@@ -1,0 +1,83 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "iv/base/Error.h"
+#include "iv/base/Waiter.h"
+
+namespace iv::ports {
+
+// A channel of one owner, such as a feature of a loop: the owner's id and its
+// own number for the channel.
+struct ChannelKey {
+  uint32_t owner = 0U;
+  uint32_t local = 0U;
+};
+
+// Where a channel goes: the adb server of this machine.
+struct AdbServer {};
+
+using Endpoint = std::variant<AdbServer>;
+
+// The channel is open: bytes can be sent, and bytes come in.
+struct Opened {
+  ChannelKey channel;
+};
+
+// Bytes came in, in order.
+struct Received {
+  ChannelKey channel;
+  std::vector<std::byte> bytes;
+};
+
+// All the bytes sent so far are written.
+struct Sent {
+  ChannelKey channel;
+};
+
+// The channel is closed: the other end closed it, it could not open, or it
+// failed. A channel that the owner closes does not report this.
+struct Closed {
+  ChannelKey channel;
+  std::optional<base::Error> error;  // none for an end of the other side
+};
+
+using IoEvent = std::variant<Opened, Received, Sent, Closed>;
+
+// Gets the events of a reactor's channels, on the loop's thread.
+class IoSink {
+ public:
+  virtual ~IoSink() = default;
+  virtual void deliver(IoEvent i_event) = 0;
+};
+
+// Channels that never wait, and the waiter of the loop that runs them. Calls
+// other than wake are made on the loop's thread. Events come to the sink only
+// from wait, never from inside another call, so an owner can open, send and
+// close while it handles an event.
+class Reactor : public base::Waiter {
+ public:
+  // The sink must outlive the reactor's use. Call it before the first open.
+  virtual void setSink(IoSink& i_sink) = 0;
+
+  // Opened or Closed comes later. A key that is open must not be opened again.
+  virtual void open(ChannelKey i_channel, const Endpoint& i_to) = 0;
+
+  // Keeps what the channel cannot take yet. Sent comes when all of it is
+  // written. Bytes sent before Opened wait for it.
+  virtual void send(ChannelKey i_channel, std::vector<std::byte> i_bytes) = 0;
+
+  // Received does not come while reading is paused. A channel starts reading.
+  virtual void pauseRead(ChannelKey i_channel) = 0;
+  virtual void resumeRead(ChannelKey i_channel) = 0;
+
+  // Closes the channel at once, dropping what was not written. No event of it
+  // comes after this. A key that is not open is ignored.
+  virtual void close(ChannelKey i_channel) = 0;
+};
+
+}  // namespace iv::ports

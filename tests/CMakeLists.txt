@@ -69,6 +69,10 @@ iv_add_test(iv_webview_tests
 target_include_directories(iv_webview_tests PRIVATE
   ${PROJECT_SOURCE_DIR}/apps/logcat-webview)
 
+iv_add_test(iv_io_tests
+  SOURCES io/RouterTest.cpp
+  DEPS iv_io)
+
 iv_add_test(iv_mvu_tests
   SOURCES
     mvu/ComposeTest.cpp
