@@ -8,7 +8,7 @@ A **scheduler** in each plugin runs tasks. A task is a Lua coroutine. A call tha
 
 One **overlay** over the picture holds the shapes that the plugins keep, apart for each plugin. The app draws them over the picture: with Dear ImGui on desktop, and on a canvas of its own on the web. Any plugin can watch the input on the picture. One plugin at a time can capture it, and then the device gets none of it.
 
-**Streams** are ADB connections of their own, with a thread that reads each one. Their bytes go into a buffer that the thread fills and a task empties. **Assets** come from a port that the platform gives: a folder on desktop, a fetch on the web.
+**Streams** are ADB connections of their own, which the mirror hub reads on the device loop. Their bytes go into a buffer that the loop fills and a task empties. **Assets** come from a port that the platform gives: a folder on desktop, a fetch on the web.
 
 | | As-is (API 1) | To-be (API 2) |
 |---|---|---|
@@ -45,13 +45,13 @@ One **overlay** over the picture holds the shapes that the plugins keep, apart f
 | Which calls are not tasks? | The load, `draw` of `Custom`, `onInput`, `release_all`, and the callback of `dev.exec` in API 1 | They must give an answer at once, or they run in each frame |
 | When does `task.spawn` start its task? | At the next run of the scheduler: in this frame if it did not run yet, if not in the next | The caller goes on first, as with `launch` in Kotlin |
 | What happens to an error in a task? | The plugin stops | The same rule as API 1. A plugin that is half broken is hard to understand |
-| Lua on a thread of its own? | No | `draw` and the handlers touch the same Lua state as the tasks, and ImGui needs them in the frame. The slow work is in C++ threads already |
+| Lua on a thread of its own? | No | `draw` and the handlers touch the same Lua state as the tasks, and ImGui needs them in the frame. The slow work is on the device loop and in the pools already |
 | How does a long task not stop the frame? | The count hook yields the task when the frame budget is used. It continues in the next frame | A coroutine can yield from a count hook. This gives a smooth UI with no thread |
 | What ends a loop that does not end? | 5 s of Lua time in a task with no wait of its own | A task that the budget yields still runs. A limit of instructions for each call cannot see it |
 | Do tasks end when the mirror stops? | No. Waits for the device end with `"no device"` | A task that watches the device can wait for the next mirror. `dev.ready()` tells |
 | How does `dev.exec` get a longer time? | An option `timeout`, at most 10 s. It stays in the ordered queue | The order of shell commands must stay. A command with no end goes to `dev.spawn` |
 | Does API 2 keep the callback of `dev.exec`? | No. API 1 plugins keep it | A task that calls `dev.exec` does the same. One way to get an answer is easier to learn, and to write for an AI |
-| How does a stream read? | A thread for each stream reads into a buffer of at most 1 MB. When it is full, the thread stops reading | ADB then stops the device. No byte is lost, and the memory has a limit |
+| How does a stream read? | The hub reads each stream on the device loop, into a buffer of at most 1 MB (`MirrorStream`). When it is full, the hub pauses the channel, and it reads again when the buffer has room | ADB then stops the device. No byte is lost, and the memory has a limit |
 | Do stream bytes go through `MirrorMsg`? | No. Only the open and the end go through it. The bytes go through the stream's own buffer | A message for each piece of a fast stream costs too much. The update must still check that a mirror runs, and give the serial |
 | How does a plugin reach a port? | An ADB stream to `tcp:<port>` or `localabstract:<name>` | It is what `adb forward` does after its socket on the computer. It works on the web, and opens no port on the computer |
 | How does Lua get the result of a long C++ job? | A handle (`DeviceStream`, `DeviceJob`, `AssetJob`) that C++ fills, and that the scheduler checks each frame | One way for streams, pushes, assets and, later, computer vision |
@@ -64,7 +64,7 @@ One **overlay** over the picture holds the shapes that the plugins keep, apart f
 | Who gets the input on the picture? | The device, or one capture. Any plugin can watch the input that goes to the device | Rules for each layer, such as claims and their order, give results that the user cannot see or guess. With one owner, the status line can say who has the mouse |
 | How does a selection take the mouse? | It is a capture that the app draws and ends | One rule for all input. The device never sees half a gesture |
 | Where do assets come from? | An `AssetSource` port: a folder, or a fetch on the web | The plugin modules do not open files of the platform. The web fetches only on first use |
-| How do the bytes of a push travel? | A `base::ByteSource` gives them on the push thread, in pieces of 64 KB, to `SyncPush` | Lua never holds them, and a large file is never all in memory on the desktop |
+| How do the bytes of a push travel? | A `base::ByteSource` gives them in pieces of 64 KB, read by a task of the file worker, to `SyncPush` in the hub | Lua never holds them, and a large file is never all in memory on the desktop |
 
 ## 2. High-level design
 
@@ -92,7 +92,7 @@ flowchart LR
     subgraph Scrcpy["scrcpy feature"]
         View["MirrorView"]
         Update["MirrorUpdate"]
-        Service["MirrorService<br/>shell queue, streams, pushes"]
+        Service["MirrorService<br/>+ MirrorHub: shell queue, streams, pushes"]
     end
 
     View -- "frame, pointer, key" --> PO
@@ -246,7 +246,7 @@ sequenceDiagram
     participant D as MirrorPluginDevice
     participant A as MirrorUpdate
     participant S as MirrorService
-    participant R as StreamRun (reader thread)
+    participant R as MirrorHubUpdate (device loop)
     participant B as MirrorStream (buffer)
 
     T->>D: dev.spawn("getevent -lt")
@@ -254,8 +254,8 @@ sequenceDiagram
     D->>A: PluginOpenStream{stream, target}
     alt a mirror runs
         A->>S: OpenStream{serial, stream, target}
-        S->>R: start
-        R->>R: DeviceLink::spawn: "shell,v2,raw:getevent -lt"
+        S->>R: post(HubOpenStream)
+        R->>R: ask for the features, then open "shell,v2,raw:getevent -lt"
         R->>B: opened: OPEN
     else no mirror
         A->>B: RefuseStream: ENDED, NO_DEVICE
@@ -263,19 +263,19 @@ sequenceDiagram
     T->>T: Wait{stream open}, yield
     T-->>T: the Process
     loop
-        R->>R: ProcessChannel::read
+        R->>R: the channel gives bytes, ShellPacketReader cuts them
         R->>B: append: stdout or stderr
-        Note over R,B: when 1 MB waits, R waits for room
+        Note over R,B: when 1 MB waits, R pauses the channel
         T->>B: readLine(): a line, or Wait{stream line}
     end
     R->>B: exited(code), then ENDED
     T->>B: p:wait(): the exit code
 ```
 
-- `DeviceLink::spawn` asks the device for its `features`. A device with no `shell_v2` gets `shell:<command>`. Then `stderr` is in `stdout`, `p.stderr` ends at once, and `p:wait()` gives `nil`.
-- A write puts bytes in the stream's send queue. A sender thread starts at the first write, and writes the queue to the stream. Shell v2 wraps the bytes as `STDIN`. `p:closeInput()` sends `CLOSE_STDIN`.
-- `close` ends the stream and cancels its channel. The threads end soon after. `MirrorService` keeps each `StreamRun` until both of its threads end, and removes it at the next `openStream`. It does not wait for the threads on the UI thread: on the web, the socket calls of those threads go through the UI thread.
-- The stop of the mirror (`EndDeviceWork`), or of the plugin, ends each of its streams.
+- The hub asks the adb server for the `features` of the device (`host-serial:<serial>:features`). A device with no `shell_v2` gets `shell:<command>`. Then `stderr` is in `stdout`, `p.stderr` ends at once, and `p:wait()` gives `nil`.
+- A write puts bytes in the stream's send queue. The hook `toSend` makes the service take the bytes and post one write. The hub posts the next write when the first one is done. Shell v2 wraps the bytes as `STDIN`. `p:closeInput()` sends `CLOSE_STDIN`. A write that takes more than 5 s (`MirrorTimes::streamWrite`) fails the stream.
+- `close` ends the stream, and the hub closes its channel. No call waits.
+- The stop of the mirror (`EndDeviceWork`), or of the plugin, ends each of its streams. The hub closes their channels.
 - `dev.connect` is the same, with `tcp:<port>` or `localabstract:<name>` and no packets (`PlainProcess`). The device closes the stream at once when no one listens on the port: the open gives `nil, "failed"` with the device's message.
 - At most 16 streams are open at once, for all plugins. `dev.spawn` and `dev.connect` give `nil, "busy"` past that.
 
@@ -287,7 +287,7 @@ sequenceDiagram
     participant L as LuaPlugin
     participant AS as AssetSource
     participant D as MirrorPluginDevice
-    participant S as MirrorService (push thread)
+    participant S as MirrorHubUpdate (device loop)
 
     T->>L: dev.push("assets/server.apk", "/data/local/tmp/s.apk")
     L->>L: declared? If not: a Lua error
@@ -303,7 +303,7 @@ sequenceDiagram
     D-->>L: DeviceJob
     D->>S: PluginPush, then RunPush (or RefusePush with no mirror)
     T->>T: Wait{job}, yield
-    S->>S: SyncPush: SEND, DATA pieces of 64 KB from ByteSource::read, DONE
+    S->>S: SyncPush: SEND, DATA pieces of 64 KB (read by a task of the file worker from ByteSource::read), DONE
     S->>D: MirrorPush ends: OK, or FAILED with the device's reason. The app wakes
     T-->>T: true, or nil and the reason
 ```
@@ -311,7 +311,7 @@ sequenceDiagram
 - `assets.read` is the same up to the `AssetJob`. Then it reads the bytes into a Lua string.
 - On the web, the page names the URL of each plugin folder that it fetched in `Module.ivPluginUrls`. A folder with no URL (the app's own plugins) is in the page's data: `FetchAssetSource` opens it as a folder.
 - On the web, the bytes of a fetched asset stay in memory only until the last job that holds them ends. The browser's cache keeps the file for the next time.
-- The copies to the device run one after the other on one push thread (`PushRun`), which starts at the first copy. The stop of the mirror ends each copy with `NO_DEVICE`. A copy that runs stops at its next piece: its `ByteSource` then gives no bytes.
+- The copies of a mirror run one after the other in the hub. A task of the file worker (`PieceTask`) reads each piece of 64 KB. The next piece is read after the one before is written. The stop of the mirror ends each copy with `NO_DEVICE`, and the hub closes its channel. A piece that the device does not take in `MirrorTimes::copyLimit` (30 s) fails the copy.
 
 ### 2.8 The overlay on the web
 
@@ -335,16 +335,14 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_plugin_lua` | `TaskScheduler` (inside the module). The bindings of `task`, `overlay`, `assets`, and the new `dev` calls. The hook with the frame budget. The record of fingers and keys that are down |
 | `iv_plugin_ui` | `OverlayPainter`, `OverlayCanvas`, `paintOverlay`, `ImGuiOverlayPainter`, `OverlayCommands`. `ExtensionPanel` no longer reads the answers of `dev.exec` |
 | `iv_platform` | `BrowserOverlay` and `BrowserOverlay.js` (web only): the overlay canvas, which follows the video canvas. `BrowserAsset` and `BrowserAsset.js` (web only): the fetch of a file of a site's plugin |
-| `iv_ports` | `ProcessChannel`: a command's input, its two outputs and its exit code. `PlainProcess`: a `DeviceChannel` as a process. In `DeviceLink`: `spawn` and `connectTcp`. `push` takes a `ByteSource` and a mode |
-| `iv_adb` | `ServiceName::shellRaw` (`shell,v2,raw:`) and `ServiceName::tcp`. `SyncPush::addSend`, `addData` and `addDone`, for a file in pieces |
-| `iv_device` | `ProcessStream`: the packets of shell protocol 2. `AdbDeviceLink::spawn` and `connectTcp` |
-| `iv_scrcpy_api` | `MirrorStream`: the buffer of a stream that the mirror's threads fill and the app reads, and `StreamTarget`. `MirrorPush`: the state of a copy, which the push thread ends once. In `Mirror`: `openStream`, `push`, `endDeviceWork` |
+| `iv_adb` | `ServiceName::shellRaw` (`shell,v2,raw:`), `ServiceName::tcp` and `ServiceName::features`. `ShellPacketReader`: the packets of shell protocol 2. `FeatureList`: the features of a device. `SyncPush::addSend`, `addData` and `addDone`, for a file in pieces |
+| `iv_scrcpy_api` | `MirrorStream`: the buffer of a stream that the device loop fills and the app reads, with no call that waits, and `StreamTarget`. `MirrorPush`: the state of a copy, which the device loop ends once. In `Mirror`: `openStream`, `push`, `endDeviceWork` |
 | `iv_plugin_host` | `PluginHost::tick`, the frame budget, `FolderAssetSource`. `PluginHost` owns the `AssetSource`: `FolderAssetSource` when the app gives none |
 | `iv_scrcpy_app` | Messages to open streams and to push. `MirrorPluginDevice` makes the stream and job objects. `overlayShown` in the state |
-| `iv_scrcpy_mirror` | `StreamRun`: the reader and sender threads of one stream. `PushRun`: the push thread and its queue. Streams and pushes in `MirrorService` |
+| `iv_scrcpy_mirror` | `HubStreamSteps`: the streams of the hub, side by side. `HubCopySteps`: the copies, one after the other, with `PieceTask` on the file worker. `MirrorService` posts them and takes their news |
 | `iv_scrcpy_ui` | `Overlay` gets `pointer`, `key`, `paint` and `statusNote`. `MirrorParts::input` asks it. The overlay button |
 | `apps/scrcpy-common` | `PanelOverlay` ticks the host each frame, holds the scene and the capture |
-| `apps/scrcpy-web` | `BrowserOverlayPainter` (the integrated web app uses it too), `FetchAssetSource`. `PTHREAD_POOL_SIZE` goes from 8 to 13, and from 22 to 27 in the integrated web app: 4 threads for streams, 1 for pushes. The pages write `Module.ivPluginUrls` |
+| `apps/scrcpy-web` | `BrowserOverlayPainter` (the integrated web app uses it too), `FetchAssetSource`. The streams and pushes need no thread: the device loop runs on the main thread. The pages write `Module.ivPluginUrls` |
 
 ### 3.2 A plugin's files
 
@@ -637,7 +635,7 @@ enum StreamChannel : uint8_t {
 };
 
 // A connection to the device that stays open: a process, or a socket. The
-// device fills it on threads of its own. All calls are on the UI thread, and
+// device loop fills it. All calls are on the UI thread, and
 // none waits.
 class DeviceStream {
  public:
@@ -860,7 +858,7 @@ void TaskScheduler::tick(const TimePoint i_now, const TimePoint i_budgetEnd) {
 | `MirrorMsg` | Gets `OverlayToggled`, `PluginOpenStream{stream, target}`, `PluginPush{push, data, path, mode}`. `PluginExec` gets `timeout` |
 | `MirrorCmd` | Gets `OpenStream{serial, stream, target}`, `RefuseStream{stream}`, `RunPush{serial, push, data, path, mode}`, `RefusePush{push}` and `EndDeviceWork{}`. `RunExec` gets `timeout` |
 | `MirrorUpdate` | `PluginOpenStream` and `PluginPush` while a mirror runs: the command with the mirror's serial. With no mirror: `RefuseStream` or `RefusePush`: it ends with `NO_DEVICE` at once. `EndDeviceWork` before each stop and start of the mirror, a new display, and when the mirror stops by itself |
-| `MirrorService` | Streams: a `StreamRun` for each, with a reader thread, and a sender thread from the first write. It opens `shell,v2,raw:<command>` (or `shell:<command>` with no `shell_v2`), `tcp:<port>` or `localabstract:<name>`. Pushes: one push thread with a queue (`PushRun`); `DeviceLink::push` opens `sync:` and writes `SyncPush` in pieces of 64 KB that it reads from the `ByteSource`. `endDeviceWork` ends each stream and copy with `NO_DEVICE`. The destructor joins the threads. `exec` uses the time limit of its command |
+| `MirrorService`, `MirrorHubUpdate` | Streams: the hub keeps each one, side by side, with no thread. It opens `shell,v2,raw:<command>` (or `shell:<command>` with no `shell_v2`), `tcp:<port>` or `localabstract:<name>`. Pushes: one at a time for each mirror; the hub opens `sync:` and writes `SyncPush` in pieces of 64 KB that a task of the file worker reads from the `ByteSource`. `endDeviceWork` ends each stream and copy with `NO_DEVICE`, and the hub closes their channels. The destructor of the service leaves the hub, and ends them the same way. `exec` uses the time limit of its command |
 | `MirrorPluginDevice` | Makes each `MirrorStream` and `MirrorPush`, and sends the message. A `DeviceJob` adapter reads a `MirrorPush`. A `DeviceStream` adapter over a `MirrorStream` closes it when Lua lets it go. It keeps the streams that are open, at most 16 in all. A stream or job that changes asks the window for a frame |
 | `MirrorParts::input` | Calls `Overlay::pointer` before each `Pointer` and `Wheel`, and for a move with no button. Calls `Overlay::key` before each key |
 | `MirrorParts::area` | Calls `Overlay::paint` after `Screen::draw` |
@@ -933,12 +931,12 @@ This section lists how each part is tested.
 | Overlay in Lua | Shapes, the limit of 4096, `clear` that keeps the shapes of another plugin, the shapes of a plugin that reloads, `onResize` after a rotation, `onInput` that watches and cannot block, a capture: its events in order, moves that join, a full queue, `"busy"`, each way that ends it, a gesture that started before it; `selectRegion` with a release, Esc, a short drag, `"no device"` |
 | `ImGuiOverlayPainter` | Drawn in a hidden window: the scale from display pixels to the picture, at two sizes of window, width and text in UI units |
 | `MirrorUpdate` | `PluginOpenStream` and `PluginPush` with and without a mirror; `OverlayToggled`; the display size with a rotation and with no size |
-| `MirrorStream` | Lines across appends, `\r\n`, a line longer than 64 KB, a full buffer that waits, the send queue, the first end wins, the outputs of a plain process |
-| `MirrorService` | With the fake `DeviceLink`: a stream with shell v2 packets and without; the buffer of 1 MB stops the reader; a write; the stop of the mirror ends all streams and jobs; a push in pieces of 64 KB, and its error |
-| `AdbDeviceLink` | A fake transport: `spawn` with and without `shell_v2`, the input packets, `connectTcp` |
+| `MirrorStream` | Lines across appends, `\r\n`, a line longer than 64 KB, a full buffer that tells the hub and has room again, the send queue and its hooks, the first end wins, the outputs of a plain process |
+| `MirrorHubUpdate` | Pure steps: a stream with shell v2 packets and without; the buffer of 1 MB pauses the channel, and the channel goes on when the buffer has room; a write, and the next write after it is done; the stop of the mirror ends all streams and jobs; a push in pieces of 64 KB, and its error; the queue of pushes, one at a time |
+| `MirrorService` | On a router that the test runs by hand, with a fake reactor: a stream opens, gets bytes and ends; a write goes through the `toSend` hook; the destructor ends the streams and copies with `NO_DEVICE` |
+| `FeatureList` | Unit tests: the answer of the adb server with and without `shell_v2`, and a bad answer |
 | `MirrorParts::input` | A fake `Overlay`: a press that the capture takes sends no `Pointer`, its moves and release none too; a press that is not taken goes as before; Esc in a capture |
 | Assets | `FolderAssetSource` with a temporary folder: a declared file, a missing file, a link out of the folder. A fake source in Lua: `assets.read` of a ready file, of a file that loads, not found, failed, more than 1 MB, not declared; `dev.push` with its mode, a failure with the device's reason, no device, a mode that is not octal |
 | `BrowserAsset` | A fake `fetch` in the web tests: a folder with no URL, a file, 404 and 500, a fetch that is dropped |
-| `AdbDeviceLink` push | A file of more than 64 KB in two writes, with its mode; a source that gives no bytes |
 | The web | By hand, in the browser: the overlay canvas over the video, the holes of the panel, a capture, a selection, `dev.connect`, an asset fetched at first use |
 | A real device | By hand: a finger held by a task while the mouse touches, with **Pointer location** on; `getevent` through `dev.spawn`; a push of an APK. The checks go in [development.md](../../development.md) |

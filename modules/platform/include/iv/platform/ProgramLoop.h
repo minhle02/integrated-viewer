@@ -7,13 +7,15 @@
 #include "iv/base/Error.h"
 #include "iv/io/DeviceLoop.h"
 #include "iv/io/Router.h"
+#include "iv/platform/InlineExecutor.h"
 #include "iv/platform/ThreadPool.h"
 
 namespace iv::platform {
 
-// The device loop of a program, with the worker that its tasks go to. Desktop:
-// an io::ThreadLoop on a PollReactor that reaches the local adb server. Web: a
-// BrowserLoop, made on the main thread.
+// The device loop of a program, with the executors that its tasks go to.
+// Desktop: an io::ThreadLoop on a PollReactor that reaches the local adb
+// server, and a CPU pool for the video decoders. Web: a BrowserLoop, made on
+// the main thread. Its CPU tasks run inline: the browser decodes the video.
 //
 //   auto loop = ProgramLoop::make();
 //   device::AdbDeviceService devices(loop->router(), ...);  // the features
@@ -53,16 +55,22 @@ class ProgramLoop {
   io::DeviceLoop& deviceLoop() { return *m_loop; }
   // Call once, after the features are added.
   [[nodiscard]] Running start();
-  // Stops the loop, then the worker. Safe to call again.
+  // Stops the loop, then the executors: no task runs after it returns. Safe to
+  // call again.
   void shutdown();
 
  private:
+  // The threads of the CPU pool on desktop: one decoder each, for the two
+  // mirrors of the integrated app.
+  static constexpr uint32_t CPU_THREADS = 2U;
+
   ProgramLoop();
 
-  // The file worker: the start of the adb server now. Until the mirrors come
-  // to the loop, it also takes the tasks for the CPU.
+  // The file worker: the start of the adb server, and the files of the logs.
   ThreadPool m_worker;
-  std::unique_ptr<io::DeviceLoop> m_loop;  // uses the worker
+  std::unique_ptr<ThreadPool> m_cpu;       // desktop only
+  InlineExecutor m_inline;                 // the CPU of the web
+  std::unique_ptr<io::DeviceLoop> m_loop;  // uses the executors
 };
 
 }  // namespace iv::platform

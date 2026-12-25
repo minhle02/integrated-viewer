@@ -1,10 +1,9 @@
-#include <atomic>
 #include <catch2/catch_test_macros.hpp>
-#include <chrono>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
-#include <thread>
+#include <vector>
 
 #include "iv/scrcpy/api/MirrorStream.h"
 
@@ -67,32 +66,38 @@ TEST_CASE("MirrorStream: with no shell protocol 2, stderr ends at once") {
   CHECK_FALSE(separate.drained(STREAM_OUTPUT_STDERR));
 }
 
-TEST_CASE("MirrorStream: the reader waits for room past MOST_WAITING") {
+TEST_CASE("MirrorStream: past MOST_WAITING it is full, then has room") {
   MirrorStream stream;
+  std::vector<bool> fills;
+  stream.setHooks(
+      {.wake = {},
+       .cancel = {},
+       .toSend = {},
+       .fill = [&fills](const bool i_full) { fills.push_back(i_full); }});
   stream.opened(true);
   give(stream, STREAM_OUTPUT_STDOUT,
-       std::string(MirrorStream::MOST_WAITING, 'a'));
-  std::atomic<bool> done{false};
-  std::thread reader([&] {
-    const std::string more = "b";
-    static_cast<void>(
-        stream.append(STREAM_OUTPUT_STDOUT, std::as_bytes(std::span(more))));
-    done = true;
-  });
-  std::this_thread::sleep_for(std::chrono::milliseconds(20));
-  CHECK_FALSE(done);
+       std::string(MirrorStream::MOST_WAITING - 1U, 'a'));
+  CHECK(fills.empty());
+  // The bytes past the limit are taken too: they were read already.
+  give(stream, STREAM_OUTPUT_STDERR, "bc");
+  give(stream, STREAM_OUTPUT_STDOUT, "d");
+  CHECK(fills == std::vector<bool>{true});
+  CHECK(stream.waiting(STREAM_OUTPUT_STDOUT) == MirrorStream::MOST_WAITING);
+
+  CHECK(stream.take(STREAM_OUTPUT_STDERR, 1U) == "b");
+  CHECK(fills == std::vector<bool>{true});
+  CHECK(stream.takeLine(STREAM_OUTPUT_STDERR) == std::nullopt);
   CHECK(stream.take(STREAM_OUTPUT_STDOUT, 10U).size() == 10U);
-  reader.join();
-  CHECK(done);
-  CHECK(stream.waiting(STREAM_OUTPUT_STDOUT) ==
-        MirrorStream::MOST_WAITING - 10U + 1U);
+  CHECK(fills == std::vector<bool>{true, false});
 }
 
 TEST_CASE("MirrorStream: close drops what waits, and cancels the connection") {
   MirrorStream stream;
   uint32_t cancels = 0U;
-  stream.setHooks(
-      {.wake = {}, .cancel = [&cancels] { ++cancels; }, .startSending = {}});
+  stream.setHooks({.wake = {},
+                   .cancel = [&cancels] { ++cancels; },
+                   .toSend = {},
+                   .fill = {}});
   stream.opened(true);
   give(stream, STREAM_OUTPUT_STDOUT, "x");
 
@@ -123,43 +128,66 @@ TEST_CASE("MirrorStream: an end keeps its fault, its message and the bytes") {
 
 TEST_CASE("MirrorStream: bytes to send, then the end of the input") {
   MirrorStream stream;
-  uint32_t starts = 0U;
+  uint32_t calls = 0U;
   stream.setHooks(
-      {.wake = {}, .cancel = {}, .startSending = [&starts] { ++starts; }});
+      {.wake = {}, .cancel = {}, .toSend = [&calls] { ++calls; }, .fill = {}});
   CHECK_FALSE(stream.canSend());  // not open yet
   stream.opened(true);
   CHECK(stream.canSend());
   stream.send("ab");
   stream.send("cd");
-  CHECK(starts == 1U);  // once, for the first bytes
+  CHECK(calls == 1U);  // once, until the mirror finds nothing to take
   stream.closeInput();
   CHECK_FALSE(stream.canSend());
+  CHECK(calls == 1U);
 
   std::string bytes;
   const auto ended = stream.takeToSend(bytes);
   REQUIRE(ended.has_value());
   CHECK(*ended);
   CHECK(bytes == "abcd");
+  // The end of the input is given once.
+  CHECK(stream.takeToSend(bytes) == std::optional<bool>(false));
+  CHECK(bytes.empty());
   stream.end(STREAM_FAULT_NONE);
   CHECK_FALSE(stream.takeToSend(bytes).has_value());
 }
 
-TEST_CASE(
-    "MirrorStream: a sender asked for before the hooks starts with them") {
+TEST_CASE("MirrorStream: once nothing was taken, the next send calls again") {
+  MirrorStream stream;
+  uint32_t calls = 0U;
+  stream.setHooks(
+      {.wake = {}, .cancel = {}, .toSend = [&calls] { ++calls; }, .fill = {}});
+  stream.opened(true);
+  stream.send("a");
+  std::string bytes;
+  CHECK(stream.takeToSend(bytes) == std::optional<bool>(false));
+  CHECK(bytes == "a");
+  stream.send("b");
+  CHECK(calls == 1U);  // the mirror still takes: it looks again
+  CHECK(stream.takeToSend(bytes) == std::optional<bool>(false));
+  CHECK(bytes == "b");
+  CHECK(stream.takeToSend(bytes) == std::optional<bool>(false));
+  CHECK(bytes.empty());
+  stream.send("c");
+  CHECK(calls == 2U);
+}
+
+TEST_CASE("MirrorStream: bytes given before the hooks call them at once") {
   MirrorStream stream;
   stream.opened(true);
   stream.send("x");
-  uint32_t starts = 0U;
+  uint32_t calls = 0U;
   stream.setHooks(
-      {.wake = {}, .cancel = {}, .startSending = [&starts] { ++starts; }});
-  CHECK(starts == 1U);
+      {.wake = {}, .cancel = {}, .toSend = [&calls] { ++calls; }, .fill = {}});
+  CHECK(calls == 1U);
 }
 
 TEST_CASE("MirrorStream: the mirror's side wakes the app") {
   MirrorStream stream;
   uint32_t wakes = 0U;
   stream.setHooks(
-      {.wake = [&wakes] { ++wakes; }, .cancel = {}, .startSending = {}});
+      {.wake = [&wakes] { ++wakes; }, .cancel = {}, .toSend = {}, .fill = {}});
   stream.opened(true);
   give(stream, STREAM_OUTPUT_STDOUT, "x");
   stream.exited(0);

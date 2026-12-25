@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -51,26 +50,31 @@ enum StreamOutput : uint8_t {
 };
 
 // A connection of the app to a device that stays open: the bytes that came,
-// and those to send. The mirror's threads fill it, and the app reads it on the
-// UI thread, so no call of the app's side waits. Each call is safe on any
-// thread.
+// and those to send. The device loop fills it, and the app reads it on the UI
+// thread. No call waits. Each call is safe on any thread.
 class MirrorStream {
  public:
-  // The most bytes of output that wait, of both outputs together. The thread
-  // that reads the device waits for room past it.
+  // The most bytes of output that wait, of both outputs together. Past it,
+  // the stream is full, and the device loop stops reading it.
   static constexpr size_t MOST_WAITING = size_t{1} << 20U;
   // The most bytes to send that wait. The app waits past it.
   static constexpr size_t MOST_TO_SEND = size_t{1} << 20U;
   // A line longer than this comes in pieces of this size.
   static constexpr size_t LONGEST_LINE = size_t{64} << 10U;
 
-  // What the run of the stream gives, once it opened. Each is called without
-  // the lock, and may be called after the run has ended: it must then do
-  // nothing.
+  // What the mirror gives, to hear of the stream. They may be called after the
+  // stream's connection has ended: they must then do nothing.
   struct Hooks {
-    std::function<void()> wake;          // the app should look at the stream
-    std::function<void()> cancel;        // end the connection now
-    std::function<void()> startSending;  // bytes, or the end of input, wait
+    // The app should look at the stream. Without the lock.
+    std::function<void()> wake;
+    // End the connection now. Without the lock.
+    std::function<void()> cancel;
+    // Bytes to send, or the end of the input, wait: call takeToSend. Without
+    // the lock. It is not called again until takeToSend finds nothing.
+    std::function<void()> toSend;
+    // The stream is full (true), or has room again (false). Called under the
+    // lock, so that the two come in order: it must not call the stream.
+    std::function<void(bool)> fill;
   };
 
   MirrorStream() = default;
@@ -82,15 +86,16 @@ class MirrorStream {
   void setHooks(Hooks i_hooks);
   // i_separate: the errors come apart from the output, with an exit code.
   void opened(bool i_separate);
-  // Waits while MOST_WAITING bytes wait. False: the stream ended; drop it all.
+  // Takes the bytes, past MOST_WAITING too. False: the stream ended; drop
+  // them.
   bool append(StreamOutput i_output, std::span<const std::byte> i_bytes);
   void exited(int32_t i_code);
   // The stream has ended. Bytes that came stay to be read. A later end, and
   // one after close, does not change the fault.
   void end(StreamFault i_fault, std::string i_message = {});
-  // Waits for bytes to send, the end of the input, or the end of the stream.
-  // i_bytes gets the bytes. True: the input has ended after them. None: the
-  // stream has ended.
+  // The bytes to send, in o_bytes, which may be none. True: the input has
+  // ended after them. None: the stream has ended. When there is nothing, the
+  // next send or closeInput calls toSend again.
   std::optional<bool> takeToSend(std::string& o_bytes);
 
   // The app's side.
@@ -127,10 +132,14 @@ class MirrorStream {
   size_t waitingLocked(StreamOutput i_output) const;
   std::optional<size_t> lineEnd(const Output& i_output) const;
   void compact(Output& o_output);
+  // Tells the mirror that the stream has room again, if it was full.
+  void tellRoomLocked();
+  // Marks that the mirror takes the bytes now. Gives the hook to call, if it
+  // was not taking them yet.
+  std::function<void()> toSendLocked();
   void wake();
 
   mutable std::mutex m_mutex;
-  std::condition_variable m_changed;
   Hooks m_hooks;
   StreamState m_state = STREAM_STATE_OPENING;
   StreamFault m_fault = STREAM_FAULT_NONE;
@@ -140,8 +149,9 @@ class MirrorStream {
   std::array<Output, STREAM_OUTPUT_MAX> m_outputs;
   std::string m_toSend;
   bool m_inputClosed = false;
-  bool m_inputEndTaken = false;  // the sender has the end of the input
-  bool m_sendStarted = false;    // startSending was called, or is due
+  bool m_inputEndTaken = false;  // the mirror has the end of the input
+  bool m_sending = false;  // the mirror takes the bytes: toSend was called
+  bool m_full = false;     // fill(true) was told, and not fill(false) yet
 };
 
 }  // namespace iv::scrcpy

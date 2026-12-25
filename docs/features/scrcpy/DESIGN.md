@@ -6,15 +6,15 @@ This document describes how the design meets [INTENT.md](INTENT.md). The words s
 
 This section gives the main idea of the design.
 
-A **mirror service** runs beside the app, as the capture service does for logcat. It copies the server to the device, starts it, and connects to it. It reads the packets on a thread of its own and gives them to a **video sink**. The sink is a port: on desktop it decodes with OpenH264, and on the web it gives the packets to the browser. The app holds the state of the mirror, as data. The view draws the picture through a **screen**, which each target gives.
+A **mirror service** is the app's side of a mirror, as the capture service is for logcat. It posts the calls of the app to the **mirror hub**, a state machine on the device loop of the program. The hub holds all mirrors of the process. It copies the server to the device, starts it, and connects to it. It reads the packets with no thread of its own, and gives them to a **video sink** in tasks of the CPU pool. The sink is a port: on desktop it decodes with OpenH264, and on the web it gives the packets to the browser. The app holds the state of the mirror, as data. The view draws the picture through a **screen**, which each target gives.
 
 All connections go through the ADB server, as the logcat streams do. On the web, each connection is one more stream of the host's tunnel. The server's own socket is on the device, so the system of the computer does not matter.
 
 | As is | To be |
 |---|---|
 | The tool shows logs only. | A second app shows the screen of a device and controls it. |
-| `DeviceService` opens only the log of a device. | A new port, `DeviceLink`, copies a file to a device, runs a command and connects to a socket of the device. |
-| `iv_adb` knows the services `track-devices`, `transport` and `logcat`. | It also knows `sync`, `shell` and `localabstract`, and it encodes a file copy. |
+| `DeviceService` opens only the log of a device. | The mirror hub copies a file to a device, runs a command and connects to a socket of the device, with the channels of the loop's reactor. |
+| `iv_adb` knows the services `track-devices`, `transport` and `logcat`. | It also knows `sync`, `shell` and `localabstract`, it encodes a file copy, and it reads the features of a device. |
 | The window draws text and shapes only. | `ui-window` also gives a YUV texture, for pictures. |
 | The reference web app uses the TypeScript library `@yume-chan/adb-scrcpy`. | The protocol is in C++, in `scrcpy/core`, for desktop and web. |
 
@@ -23,14 +23,14 @@ All connections go through the ADB server, as the logcat streams do. On the web,
 This subsection lists the principles that the design follows.
 
 - Scrcpy and logcat do not know each other.
-- The app holds the state of a mirror. The mirror service holds the connections.
+- The app holds the state of a mirror. The mirror hub holds the connections.
 - `scrcpy/core` holds the protocol: bytes in, data out. No I/O, no threads, no clock.
 - Every connection goes through the ADB server. The app never opens a port on the computer.
 - The shell carries the server's text only. The video and the control messages use the server's socket.
 - One mirror is one server process, one video channel and one control channel.
 - A call from the app never waits.
 - Drop pictures, never packets.
-- The decoder runs on the thread that reads the video.
+- The decoder runs in a task of the CPU pool, never in a step of the hub.
 - The view draws only when a picture arrives or the user acts.
 - The view knows a rectangle. The screen knows the pixels.
 - On the web, pictures stay in the browser. Only packets leave WebAssembly.
@@ -39,7 +39,7 @@ This subsection lists the principles that the design follows.
 - A touch is a finger, never a mouse.
 - Each touch that goes down comes up once.
 - A drag that starts on the picture stays on the picture.
-- A thread that waits for the device is the mirror's own. A mirror takes no worker of a pool.
+- No thread of a mirror waits for the device. The device loop waits for all mirrors, and a mirror takes no worker of the engine's pool.
 - A missing capability is a null port, never a port that fails.
 
 ### 1.2 Decisions
@@ -80,8 +80,8 @@ This subsection lists the main choices and the reason for each one.
 | When do the fingers of a swipe go down? | When the drag tells its direction: three DOWN at the press, then three MOVE at the mouse. A release before that is a tap: three DOWN and three UP, in a row | The direction is not known at the press. |
 | Which pointer ids has a swipe? | 100, 101 and 102 | The mouse has −2 and a plugin 0 to 9. The server makes the second and third DOWN `ACTION_POINTER_DOWN`, and the first two UP `ACTION_POINTER_UP`. |
 | How long is the swipe asked for? | For the next press only, as in the reference web app. The button again, Stop, a change of display, a new video size and the end of the mirror cancel it. Leaving the picture does not | The reference web app cancelled it when the mouse left the picture. The mouse then went back to the button, and the press turned it on again. |
-| Do the threads of a mirror come from a pool? | No. `MirrorService` has four threads of its own: mirror, log, control and display | Each one waits for the device nearly all the time. A waiting thread in the engine's pool takes a worker from the logcat engine. The standalone app has no engine and no pool. A control message must not wait behind a task of a pool. |
-| How many threads does the web app need? | 4 for the mirror, 1 to watch the devices. The page makes 8 at start (`PTHREAD_POOL_SIZE=8`) | A thread of WebAssembly is a Web Worker, which the page makes at start. A thread past that number waits until the browser makes a worker. The logcat page makes 12. A page that holds both apps needs the sum. |
+| Which threads has a mirror? | None of its own. The device loop of the program runs the steps of all mirrors. A decoder runs in a task of the loop's CPU pool: 2 threads on desktop | A mirror waits for the device nearly all the time. A waiting thread in the engine's pool takes a worker from the logcat engine, and the standalone app has no engine. The loop waits for all mirrors at once. A control message does not wait behind a decoder, because the decoder is in the pool. |
+| How many threads does the web app need? | None for the mirror. The loop and the decoder run on the main thread. The file worker reads the files of plugins | A thread of WebAssembly is a Web Worker, which the page makes at start (`PTHREAD_POOL_SIZE`). A thread past that number waits until the browser makes a worker. A page that holds both apps needs the sum. |
 
 ## 2. High-level design
 
@@ -110,12 +110,12 @@ flowchart TB
 
     subgraph Svc["scrcpy/mirror"]
         Service["MirrorService<br/>implements Mirror"]
+        Hub["MirrorHub, MirrorHubUpdate<br/>on the device loop"]
     end
 
     Core["scrcpy/core<br/>protocol, SPS, control messages"]
 
     subgraph Plat["Platform"]
-        Link["AdbDeviceLink<br/>implements DeviceLink"]
         Devices["AdbDeviceService"]
         Sink["OpenH264Sink or BrowserVideo<br/>implements VideoSink"]
         Adb["iv_adb"]
@@ -128,9 +128,11 @@ flowchart TB
     Effects --> Service
     Service -.->|events| Source
     Source -.-> Update
-    Service --> Core & Link & Sink
+    Service -->|calls| Hub
+    Hub -.->|news| Service
+    Hub --> Core & Sink & Adb
     Update --> Core
-    Link & Devices --> Adb
+    Devices --> Adb
     Sink -.->|newest picture, desktop only| Screen
 ```
 
@@ -138,73 +140,80 @@ flowchart TB
 |---|---|---|---|
 | `MirrorView` | which pop-up is open | drawing the toolbar and the screen area, turning input into messages | holds the video size apart from the state |
 | `MirrorUpdate` | devices, displays, phase, video size, keyboard on or off | the state machine of a mirror, control messages from input | waits, opens a connection |
-| `MirrorService` | the connections and the threads of one mirror | push, start, connect, read, send, stop | decides what the user sees |
+| `MirrorService` | the events, streams and copies of one mirror | posting the calls to the hub, taking its news | waits, decides what the user sees |
+| `MirrorHubUpdate` | the runs of all mirrors, the queue of server starts, the decoders on lease | push, start, connect, read, send, stop | I/O of its own, waits |
 | `scrcpy/core` | nothing | encoding and decoding the protocol | I/O, threads |
 | `VideoSink` | the decoder | decoding or passing on the packets | knows scrcpy |
 | `Screen` | the texture or the canvas | putting the newest picture in a rectangle | knows the state of the app |
 
 ### 2.2 Start
 
-The user presses **Start**. The steps after `startMirror` run on the mirror's thread.
+The user presses **Start**. The steps after `startMirror` run on the device loop, in `MirrorHubUpdate`.
 
 ```mermaid
 sequenceDiagram
     actor U as User
     participant A as MirrorUpdate
     participant M as MirrorService
-    participant L as DeviceLink
+    participant H as MirrorHubUpdate
     participant D as Device
     participant K as VideoSink
 
     U->>A: StartPressed
     A->>M: start(serial, display, ticket)
-    M-->>A: Phase PUSHING
-    M->>L: push(server bytes, /data/local/tmp/iv-scrcpy-server.jar)
-    M-->>A: Phase STARTING
-    M->>L: run(CLASSPATH=... app_process / ... Server 4.1 scid=... display_id=...)
-    L->>D: shell: starts the server
+    M->>H: post(Start)
+    H-->>A: Phase PUSHING
+    H->>D: push(server bytes, /data/local/tmp/iv-scrcpy-server.jar)
+    H-->>A: Phase STARTING
+    H->>D: shell: CLASSPATH=... app_process / ... Server 4.1 scid=... display_id=...
     loop every 100 ms, for at most 10 s
-        M->>L: connect(scrcpy_<scid>)
+        H->>D: connect(scrcpy_<scid>)
     end
-    M->>L: connect(scrcpy_<scid>) for control
-    D-->>M: dummy byte, device name, codec, session packet (video size)
-    M-->>A: Started(device name, video size)
+    H->>D: connect(scrcpy_<scid>) for control
+    D-->>H: dummy byte, device name, codec, session packet (video size)
+    H-->>A: Started(device name, video size)
     loop each packet
         alt a session packet: a new capture, such as after a rotation
-            D-->>M: session packet (width, height)
+            D-->>H: session packet (width, height)
             opt the video size changed
-                M-->>A: VideoSized(width, height)
+                H-->>A: VideoSized(width, height)
             end
         else a media packet
-            D-->>M: packet
-            M->>M: ConfigJoiner, SpsReader (codec string)
-            M->>K: push(packet)
+            D-->>H: packet
+            H->>H: ConfigJoiner, SpsReader (codec string)
+            H->>K: push(packet), in a task of the CPU pool
         end
     end
 ```
 
 - The server accepts the video channel first and the control channel second, on the same socket name. Only the first channel has the dummy byte and the device name.
 - After a rotation, the server sends a session packet with the new size, then a config packet, then the pictures. The size of the state changes before the first picture of the new size arrives.
-- While the server starts, `connect` fails. The service tries again every 100 ms, for at most 10 s.
-- If the server ends before the channels connect, the service stops the mirror with the error lines that the server wrote.
+- The hub gives its news to the service. The service puts them in the events that the app takes with `drain`.
+- The hub starts one server at a time, because the server file has one place on the device. A second start waits in a queue until the first one has its video channel.
+- While the server starts, a connection fails. The hub tries again every 100 ms (`MirrorTimes::retryPause`), for at most 10 s (`connectLimit`). Both are timers.
+- `Started` comes when the control channel is open too. Until then the video channel is paused.
+- If the server ends before the channels connect, the hub stops the mirror at once, with the error lines that the server wrote.
 
 ### 2.3 A picture, on desktop and on the web
 
-This subsection shows what happens to one packet after `push`.
+This subsection shows what happens to one packet after the hub cuts it.
 
 ```mermaid
 sequenceDiagram
-    participant M as Mirror thread
+    participant H as MirrorHubUpdate (device loop)
+    participant T as DecodeTask (CPU pool)
     participant K as OpenH264Sink
     participant S as PictureSlot
     participant W as Window (UI thread)
     participant V as MirrorView
     participant X as DesktopScreen
 
-    M->>K: push(packet)
+    H->>T: lease the decoder, with the packets that wait
+    T->>K: push(packet)
     K->>K: decode, 3 to 5 ms
     K->>S: put(picture), drops a picture nobody took
     K->>W: wake
+    T-->>H: HubDecoded, the decoder comes back
     W->>V: draw
     V->>X: draw(rect)
     X->>S: take()
@@ -213,7 +222,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant M as Mirror thread (WebAssembly)
+    participant M as MirrorHubUpdate (main thread)
     participant B as BrowserVideo.js (main thread)
     participant C as canvas over ImGui
     participant V as MirrorView
@@ -225,6 +234,10 @@ sequenceDiagram
     V->>X: draw(rect)
     X->>B: place(rect in CSS pixels)
 ```
+
+- The hub leases the decoder of a mirror to one `DecodeTask` at a time, so the decoder gets the packets in order. The packets that come while the decoder is out wait in the run. The next task takes them when the decoder comes back.
+- When more than 30 packets wait, the hub drops them up to the last key frame. With no key frame, it drops them all and asks the server for a new video with the reset-video control message (type 17, server 4.1).
+- On the web, the CPU role of the loop is an `InlineExecutor`. The task runs on the main thread, and `BrowserVideo` gives the packet to the browser at once. So no packet waits there.
 
 On the web, the canvas draws pictures by itself. The ImGui frame only moves the canvas when the rectangle changes.
 
@@ -239,7 +252,7 @@ sequenceDiagram
     participant A as MirrorUpdate
     participant E as MirrorEffects
     participant M as MirrorService
-    participant T as Control thread
+    participant H as MirrorHubUpdate
 
     U->>V: press the mouse on the picture
     V->>V: Letterbox::toVideo(mouse, rect, video size)
@@ -247,8 +260,8 @@ sequenceDiagram
     A->>A: pressed = (x, y), Touch DOWN with the video size of the state
     A->>E: SendControl(message)
     E->>M: send(message)
-    M->>T: queue
-    T->>T: ControlCodec::encode, then write
+    M->>H: post(Control)
+    H->>H: ControlCodec::encode, then write
     loop while the button is down, once each frame that the mouse moved
         U->>V: move, also off the picture
         V->>V: Letterbox::clampToVideo(mouse, rect, video size)
@@ -261,7 +274,7 @@ sequenceDiagram
     A->>E: SendControl(Touch UP)
 ```
 
-- `send` puts the message in a queue and returns. A control thread writes the queue to the control channel.
+- `send` posts the message to the hub and returns. The hub encodes it and gives it to the reactor. The reactor writes it when the socket can take it.
 - A press starts a touch only on the picture. After that, each point is clamped to the picture, so a drag past the edge goes on at the edge.
 - The state holds the point of a touch that is down (`pressed`). The app sends UP itself when the touch ends in another way:
 
@@ -287,24 +300,28 @@ sequenceDiagram
     actor U as User
     participant A as MirrorUpdate
     participant M as MirrorService
+    participant H as MirrorHubUpdate
     participant D as Device
 
     alt the user presses Stop
         U->>A: StopPressed
         A->>M: stop()
+        M->>H: post(Stop)
     else the user picks another display
         U->>A: DisplayChosen(id)
         A->>M: stop()
+        M->>H: post(Stop)
         A->>M: start(serial, id, new ticket)
     else the device goes away or the server ends
-        D-->>M: the video channel ends
+        D-->>H: the video channel ends
     end
-    M->>M: cancel the channels and the shell, join the threads
+    H->>H: close the channels and the shell, cancel the timers
     D->>D: the server's sockets close, so it ends
-    M-->>A: Stopped(ticket, error if the user did not ask)
+    H-->>A: Stopped(ticket, error if the user did not ask)
 ```
 
 - An event with an old ticket changes nothing. So the events of a stopped mirror do not change the new one.
+- A stop waits for the control messages that the hub wrote, for `MirrorTimes::controlWrite` (1 s) at most. If the decoder is out at the stop, it is reset when it comes back.
 - The last picture stays on the screen after the mirror ends, in grey.
 
 ### 2.6 The display list
@@ -315,15 +332,15 @@ This subsection shows how the app lists the displays of a device.
 sequenceDiagram
     participant A as MirrorUpdate
     participant M as MirrorService
-    participant L as DeviceLink
+    participant H as MirrorHubUpdate
     participant D as Device
 
     A->>M: listDisplays(serial, ticket)
-    M->>L: run("dumpsys display")
-    L->>D: shell:
-    D-->>M: the text of the command
-    M->>M: DisplayList::parse(text)
-    M-->>A: Displays(ticket, list)
+    M->>H: post(ListDisplays)
+    H->>D: shell:dumpsys display
+    D-->>H: the text of the command
+    H->>H: DisplayList::parse(text)
+    H-->>A: Displays(ticket, list)
 ```
 
 What the command prints, on the SM-X133 (the lines that the app reads):
@@ -336,6 +353,7 @@ What the command prints, on the SM-X133 (the lines that the app reads):
     mOverrideDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, ..., real 1920 x 1080, ...}
 ```
 
+- The command has a limit of 10 s (`MirrorTimes::listLimit`), which is a timer. A new request cancels the old one.
 - `DisplayList::parse` starts a block at each line `Display <n>:`. In the block, the first line `mDisplayId=<id>` gives the id.
 - The size is the `real <w> x <h>` of the line `mOverrideDisplayInfo=`, or if there is none, of `mBaseDisplayInfo=`. The size is 0 x 0 when neither line has it.
 - Only the first line of each kind in a block counts, because the text after the last block has lines of other kinds of blocks.
@@ -345,37 +363,38 @@ What the command prints, on the SM-X133 (the lines that the app reads):
 
 ### 2.7 The web viewer
 
-This subsection gives the parts that only the web viewer has. The app, the view, the mirror service and the protocol are the same as on desktop.
+This subsection gives the parts that only the web viewer has. The app, the view, the mirror service, the mirror hub and the protocol are the same as on desktop.
 
 **The page.** `apps/scrcpy-web` builds `iv_scrcpy_web.js`, `.wasm.xz` and `.data.xz`. Its page is `scrcpy.html`. The `web` install component puts all of them in `dist/web`, beside the logcat viewer. The pages share `host.js` and the files of `apps/web-common`: `CoiServiceWorker.js`, `CanvasScaleFix.js` and `XzDecoder.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/scrcpy.html`.
 
 | Question | Answer | Why |
 |---|---|---|
 | Where is the page? | `dist/web/scrcpy.html`, beside `logcat.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. `integrated.html`, the [integrated view](../integrated-view/DESIGN.md), is in the same folder. |
-| How does the app reach devices? | `BrowserTransport`, `AdbDeviceService` and `AdbDeviceLink` with no launcher | The same as the logcat web viewer. `AdbDeviceLink` already has a constructor with no launcher. |
+| How does the app reach devices? | `BrowserTransport` and `AdbDeviceService` with no launcher. The loop of `ProgramLoop` runs on the main thread, and `MirrorHub` is on its router | The same as the logcat web viewer. |
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
 | What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/scrcpy-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the view shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to `MirrorView`. |
 | What if the browser has no `VideoDecoder`? | The sink is null. Start ends with the error "the video decoder is missing", as desktop does with no OpenH264 | One path for a missing decoder. |
 | What covers what? | The video canvas is over the ImGui canvas. It gets a hole for each ImGui window over the picture: a pop-up, a tooltip, the extension panel of the [plugins](../plugins/DESIGN.md). `WebScreen` hides the canvas only after the mirror ends | Those windows are drawn by ImGui, under the video. A CSS `clip-path` cuts them out of the canvas at no cost, and the video still shows around them. The end banner is not a window: desktop keeps the last picture in grey, and the web shows the empty area with the banner. |
-| How many threads? | `PTHREAD_POOL_SIZE=8` | 4 for the mirror and 1 to watch devices, with room to spare. |
+| How many threads? | The file worker, and room to spare in `PTHREAD_POOL_SIZE` | The loop and the decoder run on the main thread. No thread of the mirror waits. |
 
-**BrowserVideo.** It is in `iv_platform`, for the web only, with `BrowserVideo.js` as its JavaScript library.
+**BrowserVideo.** It is in `iv_platform`, for the web only, with `BrowserVideo.js` as its JavaScript library. The hub calls it on the main thread, in a `DecodeTask` that runs inline.
 
 ```cpp
 namespace iv::platform {
 
 // Decodes with the browser's VideoDecoder and draws on a canvas over the page.
-// Web only.
+// Only the main thread can reach the decoder. The device loop runs there, so
+// push and reset call the browser at once. On another thread, they give their
+// work to the main thread and do not wait for it. Web only.
 class BrowserVideo final : public ports::VideoSink {
  public:
   // Whether the browser has VideoDecoder.
   static bool isOffered();
 
-  // Called on the mirror thread. Copies the packet, and gives the copy to the
-  // main thread without a wait. Returns the error of an earlier packet, if
-  // the browser could not decode it.
+  // Gives the packet to the browser's decoder, without a wait. Returns the
+  // error of an earlier packet, if the browser could not decode it.
   std::expected<void, base::Error> push(ports::VideoPacket i_packet) override;
-  void reset() override;  // on the mirror thread too, without a wait
+  void reset() override;  // without a wait
 
   // Puts the canvas at a rectangle in ImGui units. i_display is
   // the size of ImGui's display, which the page's canvas fills. i_holes are the
@@ -399,17 +418,17 @@ class BrowserVideo final : public ports::VideoSink {
 
 What `BrowserVideo.js` does:
 
-- **First use:** it makes `<canvas id="iv-video">` with `position: fixed`, `pointer-events: none`, hidden, and puts it after the ImGui canvas. Mouse and keys still go to ImGui.
+- **First use:** it makes `<canvas id="iv-video-<n>">`, where `n` is the number of the `BrowserVideo`, with `position: fixed`, `pointer-events: none`, hidden, and puts it after the ImGui canvas. Mouse and keys still go to ImGui.
 - **A packet:**
   - Before the first key packet, and after `reset`, it drops a packet that is not a key packet.
   - On a key packet, it makes the decoder if there is none, or configures it again if the packet's codec string is not the configured one. It configures with `{codec, optimizeForLatency: true}` and no `description`, so the decoder reads Annex B, with the SPS and PPS in the packet.
   - It gives an `EncodedVideoChunk` with `type` key or delta, `timestamp` the PTS in microseconds, and the bytes.
 - **A picture (`output`):** it sets the canvas's width and height to the picture's `displayWidth` and `displayHeight` when they change, draws the picture with `drawImage`, and closes it.
 - **An error:** the decoder's `error` callback, or a failed `configure`, calls the exported `ivBrowserVideoFailed(owner, message)`, where `owner` is the `BrowserVideo` that pushed the last packet. `BrowserVideo` keeps it, and the next `push` returns it. So the mirror ends with the message.
-- **reset:** it closes the decoder. The next key packet makes a new one. The error of the old video goes too, on the main thread, after the decoder: so an old error cannot end the new mirror. The destructor of `BrowserVideo` waits for the main thread to run the work that it holds, and lets the decoder go.
+- **reset:** it closes the decoder. The next key packet makes a new one. The error of the old video goes too, on the main thread, after the decoder: so an old error cannot end the new mirror. The destructor of `BrowserVideo` runs the work that it holds, and lets the decoder go. On a thread other than the main thread, it waits for the main thread.
 - **place:** it scales the rectangle from ImGui units to the ImGui canvas's `getBoundingClientRect()`, sets `left`, `top`, `width` and `height` in CSS pixels, and shows the canvas. The canvas keeps the video's pixels; the browser scales them.
 
-The copy out of WebAssembly is the only copy. `push` never waits for the main thread, so a busy page cannot stall the mirror. The decoder needs each packet, so none is dropped after the first key packet.
+The copy out of WebAssembly is the only copy. `push` never waits: on the main thread it calls the browser, and on another thread it gives the work to the main thread. The decoder needs each packet, so none is dropped after the first key packet.
 
 **WebScreen.** It is in `apps/scrcpy-web`.
 
@@ -431,14 +450,14 @@ This section gives the modules, their interfaces and their rules.
 
 | Module | Holds | Depends on |
 |---|---|---|
-| `iv_adb` | Adds `ServiceName::sync`, `shell`, `localAbstract`, and `SyncPush`, which encodes a file copy and decodes its answer | `iv_base` |
-| `iv_ports` | Adds `DeviceLink`, `DeviceChannel`, `VideoSink`, `VideoPacket` | `iv_base` |
-| `iv_device` | Adds `AdbDeviceLink` | `iv_adb`, `iv_ports` |
-| `iv_platform` | Adds `OpenH264Sink` and `PictureSlot` (desktop), `BrowserVideo` (web) | `iv_ports` |
+| `iv_adb` | Adds `ServiceName::sync`, `shell`, `localAbstract`, `SyncPush`, which encodes a file copy and decodes its answer, and `FeatureList`, which reads the features of a device | `iv_base` |
+| `iv_ports` | Adds `VideoSink`, `VideoPacket` | `iv_base` |
+| `iv_device` | Gives `AdbDeviceService`, the list of devices, as for logcat | `iv_adb`, `iv_io`, `iv_ports` |
+| `iv_platform` | Adds `OpenH264Sink` and `PictureSlot` (desktop), `BrowserVideo` (web), and the `ProgramLoop` with its CPU pool | `iv_adb`, `iv_io`, `iv_ports` |
 | `iv_ui_window` | Adds `YuvTexture` | SDL3, Dear ImGui |
-| `iv_scrcpy_core` | `ServerArgs`, `StreamIntro`, `PacketReader`, `ConfigJoiner`, `SpsReader`, `ControlMessage`, `ControlCodec`, `DisplayList`, `Letterbox`, `FingerLine` | `iv_base` |
+| `iv_scrcpy_core` | `ServerArgs`, `StreamIntro`, `PacketReader`, `ConfigJoiner`, `SpsReader`, `ServerLog`, `ControlMessage`, `ControlCodec`, `DisplayList`, `Letterbox`, `FingerLine` | `iv_base` |
 | `iv_scrcpy_api` | `Mirror`, `MirrorRequest`, `MirrorEvent`. Header only | `iv_scrcpy_core` |
-| `iv_scrcpy_mirror` | `MirrorService` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_ports` |
+| `iv_scrcpy_mirror` | `MirrorHub`, `MirrorHubUpdate`, `MirrorService`, `MirrorTimes` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_adb`, `iv_io`, `iv_ports` |
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
 | `iv_scrcpy_ui` | `MirrorView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/scrcpy-desktop` | `Main`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
@@ -459,40 +478,26 @@ flowchart TB
     DEV["iv_device"]
     PLAT["iv_platform"]
     ADB["iv_adb"]
+    IO["iv_io"]
 
     APPS --> SUI & SMIR & WIN & DEV & PLAT
     SUI --> SAPP & KIT
     SAPP --> SAPI & SCORE & MVU & PORTS
-    SMIR --> SAPI & SCORE & PORTS
+    SMIR --> SAPI & SCORE & PORTS & ADB & IO
     SAPI --> SCORE
-    DEV --> ADB & PORTS
-    PLAT --> ADB & PORTS
+    DEV --> ADB & IO & PORTS
+    PLAT --> ADB & IO & PORTS
 ```
 
 No `iv_scrcpy_*` module depends on an `iv_logcat_*` module, and no `iv_logcat_*` module depends on an `iv_scrcpy_*` module. As for logcat, the build checks with a test that must fail to compile: the app does not include `iv_scrcpy_mirror`.
 
 ### 3.2 Ports
 
-This subsection gives the new ports.
+This subsection gives the port that the mirror adds. The mirror reaches the device with the channels of the loop's reactor, so it needs no port of its own for the device.
 
 ```mermaid
 classDiagram
     direction TB
-    class DeviceLink {
-        <<interface ports>>
-        push(serial, bytes, remotePath)
-        run(serial, command) LiveSource
-        connect(serial, socketName) DeviceChannel
-    }
-    class LiveSource {
-        <<interface ports>>
-        read(buffer, timeout) ReadResult
-        cancel()
-    }
-    class DeviceChannel {
-        <<interface ports>>
-        write(bytes)
-    }
     class VideoSink {
         <<interface ports>>
         push(VideoPacket)
@@ -508,10 +513,6 @@ classDiagram
         height
         device
     }
-    LiveSource <|-- DeviceChannel
-    DeviceLink ..> LiveSource : run
-    DeviceLink ..> DeviceChannel : connect
-    DeviceLink <|.. AdbDeviceLink
     VideoSink <|.. OpenH264Sink
     VideoSink <|.. BrowserVideo
     VideoSink ..> VideoPacket
@@ -520,36 +521,6 @@ classDiagram
 
 ```cpp
 namespace iv::ports {
-
-// Bytes both ways, such as a socket of a device. Writes and reads may come from
-// two threads.
-class DeviceChannel : public LiveSource {
- public:
-  // Writes all of i_bytes, or fails. Waits at most i_timeout.
-  virtual std::expected<void, base::Error> write(
-      std::span<const std::byte> i_bytes, std::chrono::milliseconds i_timeout) = 0;
-};
-
-// The services of a device, other than its log. Any thread may call it. Each
-// call may take seconds, so it is not for the UI thread.
-class DeviceLink {
- public:
-  virtual ~DeviceLink() = default;
-
-  // Writes i_bytes to i_remotePath, with the mode 0644.
-  virtual std::expected<void, base::Error> push(
-      const std::string& i_serial, std::span<const std::byte> i_bytes,
-      const std::string& i_remotePath) = 0;
-
-  // Runs a command. The source gives what it writes. Ending the source ends the
-  // connection, and the command with it.
-  virtual std::expected<std::unique_ptr<LiveSource>, base::Error> run(
-      const std::string& i_serial, const std::string& i_command) = 0;
-
-  // Connects to a Unix socket in the abstract namespace of the device.
-  virtual std::expected<std::unique_ptr<DeviceChannel>, base::Error> connect(
-      const std::string& i_serial, const std::string& i_socketName) = 0;
-};
 
 // One packet of video, with the settings that its decoder needs.
 struct VideoPacket {
@@ -561,13 +532,13 @@ struct VideoPacket {
   uint32_t height = 0U;
 };
 
-// Takes the packets of one video, in order. Called on one thread.
+// Takes the packets of one video, in order, one task at a time.
 class VideoSink {
  public:
   virtual ~VideoSink() = default;
 
-  // Must return soon. It may decode, but it must not wait for the UI. An error
-  // ends the mirror: the decoder cannot read the video.
+  // Must return soon. It may decode, but it must not wait for the UI. It fails
+  // if the video cannot be read, and then the mirror ends.
   virtual std::expected<void, base::Error> push(VideoPacket i_packet) = 0;
 
   // The video ended. The next packet starts a new video, with a config packet.
@@ -577,11 +548,14 @@ class VideoSink {
 }  // namespace iv::ports
 ```
 
-- `AdbDeviceLink` uses the same `adb::Transport` and `ServerLauncher` as `AdbDeviceService`. Each call opens its own connection to the ADB server.
-- `push` sends `sync:`, then `SEND`, the `DATA` pieces of at most 64 KiB, and `DONE`. It waits for `OKAY` or `FAIL`.
-- `run` sends `shell:<command>`.
-- `connect` sends `localabstract:<name>`. A refusal is an error, and the caller tries again.
-- `OpenH264Sink` loads the library from beside the program. If the library is not there, the target gives no sink, and `MirrorService::start` fails with "the video decoder is missing".
+- The hub leases a sink to one `DecodeTask` at a time. So the sink gets its packets in order, from one thread at a time. That thread is not always the same.
+- The sink must be made before the loop starts, and must end after the loop stops.
+- Each connection of the hub is a channel of the loop's reactor to the ADB server, with its own `adb::StreamUpdate`. The hub sends `host:transport:<serial>`, then the service.
+- The copy of the server sends `sync:`, then `SEND`, the `DATA` pieces of at most 64 KiB, and `DONE`. It waits for `OKAY` or `FAIL`.
+- The server runs with `shell:<command>`.
+- The sockets use `localabstract:<name>`. A refusal is an error, and the hub tries again with a timer.
+- The streams of plugins use `shell_v2` when the device has it (`adb::FeatureList` reads the answer to `host-serial:<serial>:features`), and else `shell:`.
+- `OpenH264Sink` loads the library from beside the program. If the library is not there, the target gives no sink, and a start of `MirrorService` fails with "the video decoder is missing".
 
 ### 3.3 Protocol, in `scrcpy/core`
 
@@ -679,7 +653,7 @@ classDiagram
 
 ### 3.4 The mirror service
 
-This subsection gives the interface that the app uses, and its threads.
+This subsection gives the interface that the app uses, and where the work runs.
 
 ```mermaid
 classDiagram
@@ -708,35 +682,56 @@ classDiagram
         Displays(ticket, list or error)
     }
     class MirrorService {
-        -DeviceLink& link
-        -VideoSink* sink
-        -bytes server
+        -MirrorHub& hub
         -function wake
-        -jthread mirrorThread
-        -jthread logThread
-        -jthread controlThread
-        -jthread displayThread
+        -uint32 mirror
+        -vector events
+    }
+    class MirrorHub {
+        join(service, decoder) uint32
+        leave(mirror)
+        post(MirrorHubMsg)
+    }
+    class MirrorHubUpdate {
+        <<feature>>
+        apply(state, message) effects and news
     }
     Mirror <|.. MirrorService
     Mirror ..> MirrorRequest
     Mirror ..> MirrorEvent
-    MirrorService ..> DeviceLink
-    MirrorService ..> VideoSink
+    MirrorService --> MirrorHub : post
+    MirrorHub --> MirrorHubUpdate : adds to the router
+    MirrorHub ..> MirrorService : news
+    MirrorHubUpdate ..> VideoSink : lease
 ```
 
-| Thread | Does |
+| Where | Does |
 |---|---|
-| Mirror thread | Push, start, connect. Then reads the video channel: `PacketReader`, then for a session packet `VideoSized`, and for a media packet `ConfigJoiner`, `SpsReader` and `VideoSink::push`. It ends with the channel. |
-| Log thread | Reads the shell. Keeps the last 20 lines for the error of a failed start. Finds `[server] ERROR:`. |
-| Control thread | Writes the control messages from the queue. Reads the control channel and drops what the device sends. |
-| Display thread | Runs the display command of section 2.6 and reads all of its text. It does not copy the server. One at a time; a new request cancels the old one. |
+| UI thread | `MirrorService` posts each call to the hub, and returns. `drain` takes the events. |
+| Device loop | `MirrorHubUpdate` does all the steps. It copies the server, starts it and connects. It reads the video channel: `PacketReader`, then for a session packet `VideoSized`, and for a media packet `ConfigJoiner` and `SpsReader`. It writes the control messages. It reads the shell with `ServerLog`, which keeps the last 20 lines for the error of a failed start and finds `[server] ERROR:`. It lists the displays (section 2.6). |
+| CPU pool | `DecodeTask` calls `VideoSink::push` for the packets that wait. Desktop: 2 threads. Web: the main thread, inline. |
+| File worker | `PieceTask` reads one piece of 64 KB of the file that a plugin copies. |
 
-- `start`, `stop`, `send` and `listDisplays` return at once. `stop` cancels the channels; the threads end on their own, and the next `start` joins them first.
-- Each event goes in a queue, and `wake` is called. The app takes the queue with `drain` in `MirrorSource::poll`.
+- `start`, `stop`, `send` and `listDisplays` return at once. A `stop` closes the channels and the timers of the run. A `start` ends the run before it.
+- `MirrorHub` adds `MirrorHubUpdate` to the router of the loop, once for the program. It gives the news of the hub to the services. It must be made before the services and before the loop starts.
+- Each service has a number, which the hub gave it. The hub holds the runs, the displays, the shell commands, the streams and the copies of all mirrors, each under the number of its mirror.
+- Each event goes in a queue of the service, and `wake` is called. The app takes the queue with `drain` in `MirrorSource::poll`.
 - `MirrorSource` also takes a `wake` function, which it calls when the list of devices changes.
 - The server removes its file from the device when it ends (`cleanup=true`). Each start copies it again.
-- The service holds one mirror at a time. `start` stops the earlier one.
-- The threads are the service's own, not a pool's (section 1.2). The display thread runs only while displays are listed. The others run only while a mirror runs.
+- A service holds one mirror at a time. `start` stops the earlier one. The hub has one service for each mirror of the program.
+- The hub starts one server at a time. The shell commands of a mirror run one after the other, and so do its copies. Its streams run side by side.
+- A service has no thread of its own (section 1.2). Its destructor leaves the hub, and ends its streams and copies with `NO_DEVICE`.
+
+The plugins use four more calls of the service, which the hub does on the loop:
+
+| Call | Does |
+|---|---|
+| `shell`, `exec` | A command of the shell, one after the other for a mirror. |
+| `openStream` | A `MirrorStream` for a command, a TCP port or a socket of the device. The hub asks the adb server for the features of the device first. With `shell_v2` it opens `shell,v2,raw:<command>`, so that the error output and the exit code come apart. Without, it opens `shell:<command>`. TCP is `tcp:<port>`, and a socket is `localabstract:<name>`. |
+| `push` | A file copy, one at a time for a mirror. A task of the file worker reads each piece of 64 KB, and the next piece is read after the one before is written. A piece that the device does not take in `copyLimit` (30 s) fails the copy. |
+| `endDeviceWork` | Ends the streams and the copies with `NO_DEVICE` at once. The hub closes their channels. |
+
+`MirrorStream` is the mailbox between the loop and the app. No call of it waits. `append` never waits. When more than 1 MB of output waits, the stream tells the hub through its `fill` hook, and the hub pauses the channel. It reads again when the app has read the output below 1 MB. The `toSend` hook makes the service take the bytes (`takeToSend`) and post one write. The next bytes go when the hub reports that the write is done. A write that takes more than `streamWrite` (5 s) fails the stream. The open of a stream has a limit of its own, `reply` (10 s).
 
 ### 3.5 The screen
 
@@ -940,14 +935,18 @@ int main() {
   auto window = ui::Window::create({"Scrcpy"});
   platform::SocketTransport transport{...};
   platform::ProcessServerLauncher launcher{...};
-  device::AdbDeviceService devices{transport, launcher, {}};
-  device::AdbDeviceLink link{transport, launcher, {}};
+  auto loop = platform::ProgramLoop::make();
+  device::AdbDeviceService devices{(*loop)->router(), transport, launcher, {}};
+  const auto server = ServerFile::read(besideProgram("scrcpy-server-v4.1"));
+  scrcpy::MirrorHub hub{(*loop)->router(), server};
 
+  // The decoder runs on the loop's CPU pool: it is made before the loop
+  // starts, and ends after it stops.
   platform::PictureSlot slot;
   auto sink = platform::OpenH264Sink::load(besideProgram("libopenh264"), slot,
                                            window->waker());  // none if missing
-  const auto server = ServerFile::read(besideProgram("scrcpy-server-v4.1"));
-  scrcpy::MirrorService mirror{link, sink.get(), server, window->waker()};
+  scrcpy::MirrorService mirror{hub, sink.get(), window->waker()};
+  const auto running = (*loop)->start();  // last, so that it ends first
 
   scrcpy::MirrorEffects effects{mirror, devices};
   scrcpy::MirrorSource source{mirror, devices, window->waker()};
@@ -959,7 +958,7 @@ int main() {
 }
 ```
 
-The web wiring is the same, with `BrowserTransport`, no launcher, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/logcat-web` does. Section 2.7 gives the details.
+The web wiring is the same, with `BrowserTransport`, no launcher, a loop on the main thread, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/logcat-web` does. Section 2.7 gives the details.
 
 ## 5. Tests
 
@@ -969,7 +968,9 @@ This section lists how each part is tested.
 |---|---|
 | `scrcpy/core` | Unit tests with bytes: the intro and the packets cut at each place, an SPS of each profile, the control messages against the bytes of scrcpy's own tests, the text of the display command (a display with its size, a virtual display, the override size and the base size, an `mDisplayId` that differs from the header, the device name with and without `(`, the order of the list, lines after the last block), session packets and media packets cut at each place, the letterbox at each shape, a clamp from each side, a scale across a rotation |
 | `SyncPush` | Unit tests: the frames of a file of 0 bytes, of 64 KiB, and of 64 KiB + 1, and the answers `OKAY` and `FAIL` |
-| `MirrorService` | Tests with a fake `DeviceLink` that plays a recorded mirror: start, a server error, a refused connect, a device that goes away, a stop during each phase, an old ticket |
+| `MirrorHubUpdate` | Tests of the pure steps of the hub, with no threads and no reactor: start, a server error, a refused connect, a device that goes away, a stop during each phase, an old ticket, the queue of server starts, the lease of the decoder, a decoder that falls behind |
+| `MirrorService` | Tests of the service on a router that the test runs by hand, with a fake reactor: the calls of the app reach the hub, and the news of the hub reach the events, the streams and the copies |
+| `MirrorStream` | Tests of the mailbox: the output and its limit, the bytes to send, the hooks `fill` and `toSend`, the end of a stream |
 | `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag. For the three-finger swipe: the button with and without a mirror, a drag too short to tell its direction, a swipe down, a swipe to a side, a swipe at an edge, a tap, Stop before and during the drag, a new video size, the end of the mirror |
 | `FingerLine` | Unit tests: the length that tells the direction, the step across a drag down, up, to each side and on a slant, a line that fits, a line at each edge, a line longer than the video, a line that follows the mouse past an edge |
 | `MirrorView` | Drawn in a hidden window for each phase, as for logcat |

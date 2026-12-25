@@ -20,7 +20,6 @@
 #include "WebScreen.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
-#include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
@@ -35,6 +34,7 @@
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorHub.h"
 #include "iv/scrcpy/mirror/MirrorService.h"
 #include "iv/scrcpy/ui/MirrorView.h"
 #include "iv/ui/Fonts.h"
@@ -150,14 +150,14 @@ class WebApp {
         m_transport(platform::BrowserTimes{}),
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
-        m_running(m_loop->start()),
-        m_link(m_transport, device::AdbTimes{}),
+        m_hub(m_loop->router(), readServer()),
         // scrcpy.html has loaded the page's host.js, if any, before this.
         // A browser with no decoder gets no sink: a start then fails.
         m_video(platform::BrowserVideo::isOffered()
                     ? std::make_unique<platform::BrowserVideo>()
                     : nullptr),
-        m_mirror(m_link, m_video.get(), readServer(), m_window->waker()),
+        m_mirror(m_hub, m_video.get(), m_window->waker()),
+        m_running(m_loop->start()),
         m_effects(m_mirror, *m_devices, m_execInbox),
         m_source(m_mirror, *m_devices, m_window->waker()),
         m_backend("iv:default:"),
@@ -203,10 +203,10 @@ class WebApp {
   // made, and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
-  platform::ProgramLoop::Running m_running;
-  device::AdbDeviceLink m_link;
+  MirrorHub m_hub;
   std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
   MirrorService m_mirror;
+  platform::ProgramLoop::Running m_running;  // after the features
   ExecInbox m_execInbox;
   MirrorEffects m_effects;
   MirrorSource m_source;

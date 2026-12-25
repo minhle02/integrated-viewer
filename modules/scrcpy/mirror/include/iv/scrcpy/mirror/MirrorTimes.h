@@ -19,6 +19,11 @@ struct MirrorTimes {
   std::chrono::milliseconds shellLimit{30000};
   // How long a write of a plugin's stream may take, before the stream fails.
   std::chrono::milliseconds streamWrite{5000};
+  // How long the device may take for a copy: to take a piece of the file, or
+  // to answer after the last one.
+  std::chrono::milliseconds copyLimit{30000};
+  // How long the adb server may take to open a stream of a plugin.
+  std::chrono::milliseconds reply{10000};
 };
 
 }  // namespace iv::scrcpy

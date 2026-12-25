@@ -17,8 +17,8 @@ void MirrorStream::setHooks(Hooks i_hooks) {
   {
     const std::lock_guard lock(m_mutex);
     m_hooks = std::move(i_hooks);
-    if (m_sendStarted) {
-      start = m_hooks.startSending;
+    if (m_sending) {
+      start = m_hooks.toSend;  // bytes came before the hooks
     }
   }
   if (start) {
@@ -41,19 +41,21 @@ void MirrorStream::opened(const bool i_separate) {
 bool MirrorStream::append(const StreamOutput i_output,
                           const std::span<const std::byte> i_bytes) {
   {
-    std::unique_lock lock(m_mutex);
-    m_changed.wait(lock, [this] {
-      return m_state == STREAM_STATE_ENDED ||
-             waitingLocked(STREAM_OUTPUT_STDOUT) +
-                     waitingLocked(STREAM_OUTPUT_STDERR) <
-                 MOST_WAITING;
-    });
+    const std::lock_guard lock(m_mutex);
     if (m_state == STREAM_STATE_ENDED) {
       return false;
     }
     std::string& bytes = m_outputs.at(i_output).bytes;
     for (const std::byte byte : i_bytes) {
       bytes.push_back(static_cast<char>(byte));
+    }
+    if (!m_full && waitingLocked(STREAM_OUTPUT_STDOUT) +
+                           waitingLocked(STREAM_OUTPUT_STDERR) >=
+                       MOST_WAITING) {
+      m_full = true;
+      if (m_hooks.fill) {
+        m_hooks.fill(true);
+      }
     }
   }
   wake();
@@ -78,24 +80,22 @@ void MirrorStream::end(const StreamFault i_fault, std::string i_message) {
     m_fault = i_fault;
     m_message = std::move(i_message);
   }
-  m_changed.notify_all();
   wake();
 }
 
 std::optional<bool> MirrorStream::takeToSend(std::string& o_bytes) {
-  std::unique_lock lock(m_mutex);
-  m_changed.wait(lock, [this] {
-    return m_state == STREAM_STATE_ENDED || !m_toSend.empty() ||
-           (m_inputClosed && !m_inputEndTaken);
-  });
+  const std::lock_guard lock(m_mutex);
   if (m_state == STREAM_STATE_ENDED) {
+    m_sending = false;
     return std::nullopt;
   }
   o_bytes = std::exchange(m_toSend, {});
-  if (m_inputClosed) {
-    m_inputEndTaken = true;
+  const bool ends = m_inputClosed && !m_inputEndTaken;
+  m_inputEndTaken = m_inputEndTaken || ends;
+  if (o_bytes.empty() && !ends) {
+    m_sending = false;  // the next send calls toSend
   }
-  return m_inputClosed;
+  return ends;
 }
 
 StreamState MirrorStream::state() const {
@@ -149,8 +149,8 @@ std::string MirrorStream::take(const StreamOutput i_output,
     out = output.bytes.substr(output.taken, count);
     output.taken += count;
     compact(output);
+    tellRoomLocked();
   }
-  m_changed.notify_all();
   return out;
 }
 
@@ -177,8 +177,8 @@ std::optional<std::string> MirrorStream::takeLine(const StreamOutput i_output) {
       return std::nullopt;
     }
     compact(output);
+    tellRoomLocked();
   }
-  m_changed.notify_all();
   return out;
 }
 
@@ -204,12 +204,8 @@ void MirrorStream::send(const std::string_view i_bytes) {
       return;
     }
     m_toSend.append(i_bytes);
-    if (!m_sendStarted) {
-      m_sendStarted = true;
-      start = m_hooks.startSending;
-    }
+    start = toSendLocked();
   }
-  m_changed.notify_all();
   if (start) {
     start();
   }
@@ -223,12 +219,8 @@ void MirrorStream::closeInput() {
       return;
     }
     m_inputClosed = true;
-    if (!m_sendStarted) {
-      m_sendStarted = true;
-      start = m_hooks.startSending;
-    }
+    start = toSendLocked();
   }
-  m_changed.notify_all();
   if (start) {
     start();
   }
@@ -248,7 +240,6 @@ void MirrorStream::close() {
     m_toSend.clear();
     cancel = m_hooks.cancel;
   }
-  m_changed.notify_all();
   if (cancel) {
     cancel();
   }
@@ -280,6 +271,25 @@ void MirrorStream::compact(Output& o_output) {
     o_output.bytes.erase(0U, o_output.taken);
     o_output.taken = 0U;
   }
+}
+
+void MirrorStream::tellRoomLocked() {
+  if (m_full && waitingLocked(STREAM_OUTPUT_STDOUT) +
+                        waitingLocked(STREAM_OUTPUT_STDERR) <
+                    MOST_WAITING) {
+    m_full = false;
+    if (m_hooks.fill) {
+      m_hooks.fill(false);
+    }
+  }
+}
+
+std::function<void()> MirrorStream::toSendLocked() {
+  if (m_sending) {
+    return nullptr;  // the mirror takes them already
+  }
+  m_sending = true;
+  return m_hooks.toSend;
 }
 
 void MirrorStream::wake() {

@@ -41,7 +41,6 @@
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/bridge/LocalBridge.h"
-#include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
 #include "iv/integrated/ui/AlignPicker.h"
@@ -353,11 +352,12 @@ class WebApp {
         // Taken out of the address at once, so that a reload is a plain page.
         m_ticket(browserTicket()),
         // Made once for the whole page: the transport, the devices and the
-        // link. host.js has loaded the page's host, if it has one, before this.
+        // mirrors' hub. host.js has loaded the page's host, if it has one,
+        // before this.
         m_transport(platform::BrowserTimes{}),
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
-        m_link(m_transport, device::AdbTimes{}),
+        m_hub(m_loop->router(), readServer()),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
         // The buttons that the site added to the rail with window.ivNav.
@@ -366,11 +366,11 @@ class WebApp {
         // those that the page fetched before main. Each panel keeps its own
         // choice. The second takes no display by itself: SecondDisplay gives
         // it one.
-        m_first(m_link, *m_devices, *m_window, readServer(),
-                scrcpy::MirrorState{}, VIEWER_WINDOW,
+        m_first(m_hub, *m_devices, *m_window, scrcpy::MirrorState{},
+                VIEWER_WINDOW,
                 MirrorPanel{.folders = {"/plugins", "/user-plugins"},
                             .settings = &m_store}),
-        m_second(m_link, *m_devices, *m_window, readServer(),
+        m_second(m_hub, *m_devices, *m_window,
                  scrcpy::MirrorState{.displayId = std::nullopt,
                                      .takesBuiltIn = false},
                  VIEWER_WINDOW,
@@ -553,7 +553,7 @@ class WebApp {
   // made (see m_running), and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
-  device::AdbDeviceLink m_link;
+  scrcpy::MirrorHub m_hub;
   platform::BrowserKvBackend m_backend;
   kvstorage::Store m_store;
   platform::BrowserNav m_nav;

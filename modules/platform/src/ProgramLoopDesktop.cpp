@@ -13,8 +13,9 @@ std::expected<std::unique_ptr<ProgramLoop>, base::Error> ProgramLoop::make() {
     return std::unexpected(std::move(reactor.error()));
   }
   std::unique_ptr<ProgramLoop> loop(new ProgramLoop());
+  loop->m_cpu = std::make_unique<ThreadPool>(CPU_THREADS);
   loop->m_loop = std::make_unique<io::ThreadLoop>(
-      std::move(*reactor), io::Executors{loop->m_worker, loop->m_worker});
+      std::move(*reactor), io::Executors{*loop->m_cpu, loop->m_worker});
   return loop;
 }
 

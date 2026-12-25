@@ -25,7 +25,6 @@
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
-#include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
@@ -44,6 +43,7 @@
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorHub.h"
 #include "iv/scrcpy/mirror/MirrorService.h"
 #include "iv/scrcpy/ui/MirrorView.h"
 #include "iv/ui/Fonts.h"
@@ -240,9 +240,10 @@ int32_t run(const Options& i_options) {
   }
   device::AdbDeviceService devices((*loop)->router(), transport, launcher,
                                    device::AdbTimes{});
-  const platform::ProgramLoop::Running running = (*loop)->start();
-  device::AdbDeviceLink link(transport, launcher, device::AdbTimes{});
+  MirrorHub hub((*loop)->router(), readServer());
 
+  // The decoder runs on the loop's CPU pool: it is made before the loop
+  // starts, and ends after it stops.
   platform::PictureSlot slot;
   auto sink = platform::OpenH264Sink::load(beside(IV_OPENH264_FILE), slot,
                                            screen.waker());
@@ -251,8 +252,8 @@ int32_t run(const Options& i_options) {
     std::println(stderr, "iv_scrcpy_desktop: no video decoder: {}",
                  sink.error().message);
   }
-  MirrorService mirror(link, sink ? sink->get() : nullptr, readServer(),
-                       screen.waker());
+  MirrorService mirror(hub, sink ? sink->get() : nullptr, screen.waker());
+  const platform::ProgramLoop::Running running = (*loop)->start();
   ExecInbox execInbox;
   MirrorEffects effects(mirror, devices, execInbox);
   MirrorSource source(mirror, devices, screen.waker());

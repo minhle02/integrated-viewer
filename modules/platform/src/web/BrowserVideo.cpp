@@ -37,7 +37,13 @@ namespace iv::platform {
 BrowserVideo::BrowserVideo() { ivWebVideoAdd(this); }
 
 BrowserVideo::~BrowserVideo() {
-  // After the work that is waiting, which holds this pointer.
+  // After the work that is waiting, which holds this pointer. The main thread
+  // cannot wait for itself: it runs that work now.
+  if (emscripten_is_main_runtime_thread() != 0) {
+    m_queue.execute();
+    ivWebVideoForget(this);
+    return;
+  }
   static_cast<void>(m_queue.proxySync(emscripten_main_runtime_thread_id(),
                                       [this] { ivWebVideoForget(this); }));
 }
@@ -53,6 +59,15 @@ std::expected<void, base::Error> BrowserVideo::push(
       m_error.reset();
       return std::unexpected(std::move(error));
     }
+  }
+  // The device loop of the web runs on the main thread: the packet goes at
+  // once.
+  if (emscripten_is_main_runtime_thread() != 0) {
+    ivWebVideoPush(this, i_packet.bytes.data(),
+                   static_cast<uint32_t>(i_packet.bytes.size()),
+                   static_cast<double>(i_packet.pts),
+                   i_packet.isKeyFrame ? 1 : 0, i_packet.codec.c_str());
+    return {};
   }
   // A std::function must be copyable. The packet is freed when the main thread
   // has run the call, and so has copied the bytes.
@@ -74,11 +89,16 @@ std::expected<void, base::Error> BrowserVideo::push(
 
 void BrowserVideo::reset() {
   // The error of the old video goes with it, after the decoder does.
-  m_queue.proxyAsync(emscripten_main_runtime_thread_id(), [this] {
+  const auto clear = [this] {
     ivWebVideoReset(this);
     const std::scoped_lock lock(m_mutex);
     m_error.reset();
-  });
+  };
+  if (emscripten_is_main_runtime_thread() != 0) {
+    clear();
+    return;
+  }
+  m_queue.proxyAsync(emscripten_main_runtime_thread_id(), clear);
 }
 
 void BrowserVideo::place(const float i_x, const float i_y, const float i_width,

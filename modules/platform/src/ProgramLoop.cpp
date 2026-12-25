@@ -13,6 +13,9 @@ ProgramLoop::Running ProgramLoop::start() {
 
 void ProgramLoop::shutdown() {
   m_loop->shutdown();
+  if (m_cpu) {
+    m_cpu->shutdown();
+  }
   m_worker.shutdown();
 }
 

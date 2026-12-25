@@ -16,6 +16,7 @@ constexpr uint8_t TYPE_TEXT = 1U;
 constexpr uint8_t TYPE_TOUCH = 2U;
 constexpr uint8_t TYPE_SCROLL = 3U;
 constexpr uint8_t TYPE_BACK_OR_SCREEN_ON = 4U;
+constexpr uint8_t TYPE_RESET_VIDEO = 17U;  // as in the server of version 4.1
 
 // A scroll value is from -SCROLL_RANGE to SCROLL_RANGE.
 constexpr float SCROLL_RANGE = 16.0F;
@@ -115,6 +116,12 @@ std::vector<std::byte> ControlCodec::encode(const ControlMessage& i_message) {
     put8(out, TYPE_BACK_OR_SCREEN_ON);
     put8(out, back->action);
   }
+  return out;
+}
+
+std::vector<std::byte> ControlCodec::resetVideo() {
+  std::vector<std::byte> out;
+  put8(out, TYPE_RESET_VIDEO);
   return out;
 }
 

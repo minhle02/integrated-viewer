@@ -51,16 +51,16 @@ class Mirror {
                     const uint64_t i_ticket,
                     const std::chrono::milliseconds i_time) = 0;
 
-  // Opens a connection to the device that stays open, apart from the mirror,
-  // on threads of its own. What comes goes into i_stream, and what the app
-  // sends on it goes to the device. A failure ends the stream.
+  // Opens a connection to the device that stays open, apart from the mirror.
+  // What comes goes into i_stream, and what the app sends on it goes to the
+  // device. A failure ends the stream.
   virtual void openStream(const std::string& i_serial,
                           std::shared_ptr<MirrorStream> i_stream,
                           const StreamTarget& i_target) = 0;
 
   // Copies the bytes of i_data to i_path on the device, as a file with the
   // permissions i_mode, apart from the mirror. Copies run one after the other,
-  // on a thread of their own, and each ends i_push.
+  // and each ends i_push.
   virtual void push(const std::string& i_serial,
                     std::shared_ptr<MirrorPush> i_push,
                     std::shared_ptr<const base::ByteSource> i_data,

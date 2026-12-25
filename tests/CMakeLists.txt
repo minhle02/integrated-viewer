@@ -19,6 +19,7 @@ endfunction()
 iv_add_test(iv_adb_tests
   SOURCES
     adb/DeviceListDecoderTest.cpp
+    adb/FeatureListTest.cpp
     adb/HandshakeTest.cpp
     adb/ShellPacketTest.cpp
     adb/StreamUpdateTest.cpp
@@ -183,7 +184,10 @@ iv_add_test(iv_scrcpy_app_tests
   DEPS iv_scrcpy_app)
 
 iv_add_test(iv_scrcpy_mirror_tests
-  SOURCES scrcpy/mirror/MirrorServiceTest.cpp scrcpy/mirror/MirrorStreamTest.cpp
+  SOURCES
+    scrcpy/mirror/MirrorHubUpdateTest.cpp
+    scrcpy/mirror/MirrorServiceTest.cpp
+    scrcpy/mirror/MirrorStreamTest.cpp
   DEPS iv_scrcpy_mirror)
 
 iv_add_test(iv_logcat_api_tests

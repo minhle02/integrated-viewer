@@ -15,12 +15,12 @@
 #include "iv/platform/OpenH264Sink.h"
 #include "iv/platform/PictureSlot.h"
 #include "iv/plugin/host/PanelSettings.h"
-#include "iv/ports/DeviceLink.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorHub.h"
 #include "iv/scrcpy/mirror/MirrorService.h"
 #include "iv/scrcpy/ui/ScrcpyWidgetView.h"
 #include "iv/ui/Window.h"
@@ -41,14 +41,15 @@ struct MirrorPanel {
 // made, and go in the reverse of it.
 class DesktopMirror {
  public:
-  // The link, the devices and the window must outlive this object. A decoder
+  // The hub, the devices and the window must outlive this object. A decoder
   // that cannot be loaded gives no sink: a start then fails with the reason.
-  DesktopMirror(ports::DeviceLink& o_link, ports::DeviceService& o_devices,
+  // The decoder runs on the loop's CPU pool: make this object before the
+  // loop starts, and end it after the loop stops.
+  DesktopMirror(scrcpy::MirrorHub& o_hub, ports::DeviceService& o_devices,
                 ui::Window& o_window, const std::filesystem::path& i_decoder,
-                std::vector<std::byte> i_server, scrcpy::MirrorState i_start,
-                MirrorPanel i_panel)
+                scrcpy::MirrorState i_start, MirrorPanel i_panel)
       : m_sink(loadSink(i_decoder, m_slot, o_window)),
-        m_service(o_link, m_sink.get(), std::move(i_server), o_window.waker()),
+        m_service(o_hub, m_sink.get(), o_window.waker()),
         m_effects(m_service, o_devices, m_inbox),
         m_source(m_service, o_devices, o_window.waker()),
         m_runtime(scrcpy::PanelOverlay::startState(

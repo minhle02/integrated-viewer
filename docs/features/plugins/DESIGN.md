@@ -8,7 +8,7 @@ A **plugin host** finds the plugins, and runs each one in a Lua state of its own
 
 An **extension panel view** draws the trees in a floating window over the picture, with Dear ImGui and the UI kit. The ready components are C++. When the user presses a part, the view runs its action. An action that is a short form (`key` or `shell`) runs in C++. An action that is a function runs in Lua, on the UI thread, and calls `dev`.
 
-`dev` is a port: `PluginDevice`. The scrcpy app gives it, and turns each call into a message of the app. A key, a touch or a text goes to the mirror's control connection. A shell command goes to a new shell queue of the mirror service, which runs the commands in their order on a thread of its own.
+`dev` is a port: `PluginDevice`. The scrcpy app gives it, and turns each call into a message of the app. A key, a touch or a text goes to the mirror's control connection. A shell command goes to the shell queue of the mirror in the mirror hub. The hub runs the commands of a mirror one after the other, on the device loop.
 
 ### 1.1 Philosophy
 
@@ -29,7 +29,7 @@ An **extension panel view** draws the trees in a floating window over the pictur
 | Where does Lua run? | On the UI thread, in the frame | The tree, the drawing and the input are on that thread. No lock is needed. |
 | What does a call of `dev` do? | It sends a message to the app, and returns at once | The frame never waits for the device. |
 | How does a plugin read the output of a command? | `dev.exec(command, callback)`. It returns at once. The callback runs in a later frame, with the output or an error. A command has 500 ms | A call that waits would stop the UI. In the browser it could not work: the adb streams go through the main thread, which is also the UI thread. |
-| How do shell commands keep their order? | One queue in the mirror service, on one thread | A press and its release must not change places. |
+| How do shell commands keep their order? | One queue for each mirror, in the mirror hub. It runs one command at a time | A press and its release must not change places. |
 | What happens to a key, touch or text with no mirror? | It is dropped | The controls are grey then. A held part is released when the mirror stops. |
 | What does a touch use for its point? | Fractions of the screen, from 0 to 1 | The plugin does not know the video size, which changes with the rotation. |
 | Which pointer ids do plugin fingers use? | 0 to 9. The mouse's finger is −2 (`GENERIC_FINGER`) | A plugin's finger and the user's finger do not mix. |
@@ -64,7 +64,7 @@ flowchart LR
         View["MirrorView"]
         Update["MirrorUpdate"]
         Dev["MirrorPluginDevice<br/>implements PluginDevice"]
-        Service["MirrorService<br/>+ shell queue"]
+        Service["MirrorService<br/>+ MirrorHub with the shell queue"]
     end
     subgraph Plugin["plugin modules"]
         Host["PluginHost<br/>finds and loads plugins"]
@@ -153,7 +153,7 @@ sequenceDiagram
     participant L as LuaPlugin
     participant D as MirrorPluginDevice
     participant A as MirrorUpdate
-    participant S as ShellRun (thread)
+    participant S as MirrorHubUpdate (device loop)
     participant E as MirrorEffects
     participant I as ExecInbox
     participant P as ExtensionPanel
@@ -164,7 +164,7 @@ sequenceDiagram
     alt no mirror
         A->>E: ReportExec(NO_DEVICE)
     else
-        A->>S: RunExec: the command joins the queue
+        A->>S: RunExec: the command joins the shell queue
         S->>S: runs it, 500 ms from its start
         S->>A: ShellDone{ticket, status, output}
         A->>E: ReportExec
@@ -192,7 +192,7 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them. `PanelSettings`: reads and writes the section `plugins.panel` | `iv_plugin_core`, `iv_plugin_lua`, `iv_kvstorage` (it reads folders with `std::filesystem`, so it has no `iv_ports`) |
 | `iv_scrcpy_app` | Adds `MirrorPluginDevice`, the plugin messages, `RunShell`, `RunExec`, `ExecInbox` | adds `iv_plugin_core` |
 | `iv_scrcpy_ui` | `MirrorView` takes an `Overlay`, and has the toolbar button | adds nothing: `Overlay` is its own interface |
-| `iv_scrcpy_mirror` | Adds the shell queue | none new |
+| `iv_scrcpy_mirror` | Adds the shell queue, in `MirrorHubUpdate` | none new |
 
 `iv_plugin_core` is built on every target, as `iv_scrcpy_app` needs it. The Lua, host and UI modules are built only with `IV_BUILD_UI`, because Lua is fetched only then. A plugin whose manifest does not parse is in the list with an error, named by its folder.
 
@@ -575,12 +575,12 @@ open = true                        # whether the panel is open; none: closed
 | `MirrorUpdate` | A key, touch or text while a mirror runs: `SendControl`. A touch becomes pixels of the video size. With no mirror: dropped. `PluginShell` while a mirror runs: `RunShell` with the mirror's serial. `PluginExec` while a mirror runs: `RunExec` with the serial. With no mirror: `ReportExec` with `SHELL_STATUS_NO_DEVICE`. The event `ShellDone` is not about a mirror, so the ticket check does not drop it: it becomes `ReportExec` |
 | `Mirror` (api) | Gets `shell(serial, command)` and `exec(serial, command, ticket)`. The answer of `exec` is the event `ShellDone{ticket, status, output}`. Its ticket is the call's, not a mirror's |
 | `MirrorPluginDevice` (app) | Implements `PluginDevice` as messages. It maps the plugins' touch numbers (MOVE 1, UP 2) to Android's (UP 1, MOVE 2) by name. A touch is in pixels `min(size - 1, floor(fraction * size))`. `exec` gives the next ticket (from 1) and sends `PluginExec`. `takeExecDone` takes the answers from the `ExecInbox` and maps their status |
-| `MirrorService` | A shell thread with a queue. It runs each command with `DeviceLink::run`, reads its output to the end, and logs it. The destructor of the service drops the commands that wait, cancels the one that runs, and ends the thread. A command that runs longer than 30 s (`MirrorTimes::shellLimit`) is let go. `exec` puts a command in the same queue, so it keeps its place among the shell commands. It does not log the output: when the command ends, it keeps the first 64 KB and tells `ShellDone`. The limit comes with each command (500 ms in API 1), from the start of the command. A command that is still open then is cancelled, and the answer is `SHELL_STATUS_TIMEOUT` |
+| `MirrorService`, `MirrorHubUpdate` | The service posts each command to the hub. The hub keeps a queue of the commands of each mirror, and runs the first one: it opens a shell channel to the adb server, reads the output to the end, and logs it. The destructor of the service leaves the hub, which drops the commands that wait and closes the one that runs. A command that runs longer than 30 s (`MirrorTimes::shellLimit`) is let go: its timer fires. `exec` puts a command in the same queue, so it keeps its place among the shell commands. It does not log the output: when the command ends, it keeps the first 64 KB and tells `ShellDone`. The limit comes with each command (500 ms in API 1), from the start of the command. A command that is still open then is cancelled, and the answer is `SHELL_STATUS_TIMEOUT` |
 | `MirrorEffects` | `RunExec` calls `Mirror::exec`. `ReportExec` puts the answer in the `ExecInbox`. The inbox is shared with `MirrorPluginDevice` (through `PanelOverlay`), and both are on the UI thread |
 | `MirrorView` | Draws the `Overlay` after the picture when `panelOpen`, with the area of the picture as its bounds. The picture keeps the whole area. A toolbar button (`panel-left`) after the keyboard button sends `PanelToggled` |
 | Toolbar keys | The toolbar has no Back, Home and Recent apps buttons, and no divider before the keyboard button. `MirrorMsg` has no message of its own for these keys: the `navigation` plugin (section 4a) sends them through `PluginKey` |
 | `WebScreen`, `BrowserVideo` | The video canvas gets holes for the ImGui windows over it, in place of hiding while a pop-up is open. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md) |
-| Web | One more thread: `PTHREAD_POOL_SIZE` stays 8 |
+| Web | No thread: the shell queue runs on the device loop, on the main thread |
 
 ### 3.7 Where the host finds plugins
 
@@ -712,6 +712,6 @@ This section lists how each part is tested.
 | The Navigation plugin | Loaded in a test: no error, one card with three key buttons (BACK, HOME, APP_SWITCH). A press on each sends key down, and the release key up |
 | Grid and Single | `ExtensionPanel` tests: the columns of a wide panel and a press in one, a click on each mode button and on the shown one, the one card and its width in a wide and a narrow window, a choice in the drop-down, `i_onChoice`, a chosen id that is not there, a reload, no plugins. A held part cannot meet a change in a test: the mouse that holds it cannot click a button |
 | `MirrorUpdate` | Tests of the plugin messages: with and without a mirror, a touch in fractions to pixels, `RunShell` and `RunExec` with the serial, the answer of a command with no mirror |
-| `MirrorService` | The fake `DeviceLink` records the shell commands: their order, and a stop while one runs. `exec`: the output and the ticket, a timeout, the time that starts when the command starts, a long output that is cut |
+| `MirrorHubUpdate` | Pure steps with no reactor: the shell commands in their order, and a stop while one runs. `exec`: the output and the ticket, a timeout, the time that starts when the command starts, a long output that is cut |
 | The AAOS plugin | Loaded in a test: no error, and the tree has the expected parts |
 | A real device | By hand: key buttons on the test tablet (Back, Search, Vol+), and Back, Home and Recents of the Navigation card. The rotary and the car service: on the AAOS emulator. The checks go in [development.md](../../development.md) |

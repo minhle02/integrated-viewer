@@ -42,7 +42,6 @@
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
 #include "iv/bridge/LocalBridge.h"
-#include "iv/device/AdbDeviceLink.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
 #include "iv/integrated/ui/AlignPicker.h"
@@ -188,7 +187,7 @@ int32_t run(const Options& i_options) {
   }
 
   // Made once for the whole app, and before everything that uses them, as long
-  // as it lives: the transport, the launcher, the devices and the link.
+  // as it lives: the transport, the launcher, the devices and the mirrors' hub.
   platform::SocketTransport transport(platform::AdbLocator::serverPort());
   platform::ProcessServerLauncher launcher(
       platform::AdbLocator::find(i_options.adb,
@@ -202,7 +201,7 @@ int32_t run(const Options& i_options) {
   }
   device::AdbDeviceService devices((*loop)->router(), transport, launcher,
                                    device::AdbTimes{});
-  device::AdbDeviceLink link(transport, launcher, device::AdbTimes{});
+  scrcpy::MirrorHub hub((*loop)->router(), readServer());
 
   // The settings of the user, for the quick commands of the terminal, the
   // recent values of the log's quick filter, and the mode of the plugins'
@@ -228,12 +227,11 @@ int32_t run(const Options& i_options) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
   const std::filesystem::path decoder = beside(IV_OPENH264_FILE);
-  const std::vector<std::byte> server = readServer();
   DesktopMirror first(
-      link, devices, screen, decoder, server, scrcpy::MirrorState{},
+      hub, devices, screen, decoder, scrcpy::MirrorState{},
       MirrorPanel{.folders = pluginFolders, .settings = settingsStore});
   DesktopMirror second(
-      link, devices, screen, decoder, server,
+      hub, devices, screen, decoder,
       scrcpy::MirrorState{.displayId = std::nullopt, .takesBuiltIn = false},
       MirrorPanel{.folders = std::move(pluginFolders),
                   .settings = settingsStore,

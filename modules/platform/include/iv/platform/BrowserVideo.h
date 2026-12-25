@@ -27,8 +27,9 @@ struct VideoHole {
 // iv-video-<n>: n is the lowest number that no other has when it is made.
 // BrowserOverlay draws the plugins' shapes over it. Web only.
 //
-// Only the main thread can reach the decoder, so push and reset give their work
-// to that thread and do not wait for it. A busy page cannot stall the mirror.
+// Only the main thread can reach the decoder. The device loop runs there, so
+// push and reset call the browser at once. On another thread, they give their
+// work to the main thread and do not wait for it.
 class BrowserVideo final : public ports::VideoSink {
  public:
   // Takes its number, which names its canvas. Waits for the main thread.
@@ -41,11 +42,10 @@ class BrowserVideo final : public ports::VideoSink {
   // Whether the browser has VideoDecoder.
   static bool isOffered();
 
-  // Called on the mirror thread. Gives the packet to the main thread, without a
-  // wait. Returns the error of an earlier packet, if the browser could not
-  // decode it.
+  // Gives the packet to the browser's decoder, without a wait. Returns the
+  // error of an earlier packet, if the browser could not decode it.
   std::expected<void, base::Error> push(ports::VideoPacket i_packet) override;
-  void reset() override;  // on the mirror thread too, without a wait
+  void reset() override;  // without a wait
 
   // Puts the canvas at a rectangle in Dear ImGui's units. i_displayWidth and
   // i_displayHeight are the size of Dear ImGui's display, which the page's

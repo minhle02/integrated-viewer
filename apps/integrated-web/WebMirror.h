@@ -16,12 +16,12 @@
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserVideo.h"
 #include "iv/plugin/host/PanelSettings.h"
-#include "iv/ports/DeviceLink.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
 #include "iv/scrcpy/app/MirrorSource.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/mirror/MirrorHub.h"
 #include "iv/scrcpy/mirror/MirrorService.h"
 #include "iv/scrcpy/ui/ScrcpyWidgetView.h"
 #include "iv/ui/Window.h"
@@ -42,17 +42,17 @@ struct MirrorPanel {
 // members are in the order that they are made, and go in the reverse of it.
 class WebMirror {
  public:
-  // The link, the devices and the window must outlive this object. A browser
+  // The hub, the devices and the window must outlive this object. A browser
   // with no decoder gives no video: a start then fails. i_viewerWindow is the
-  // window of Dear ImGui that holds the picture.
-  WebMirror(ports::DeviceLink& o_link, ports::DeviceService& o_devices,
-            ui::Window& o_window, std::vector<std::byte> i_server,
-            scrcpy::MirrorState i_start, const char* const i_viewerWindow,
-            MirrorPanel i_panel)
+  // window of Dear ImGui that holds the picture. Make this object before the
+  // loop starts, and end it after the loop stops.
+  WebMirror(scrcpy::MirrorHub& o_hub, ports::DeviceService& o_devices,
+            ui::Window& o_window, scrcpy::MirrorState i_start,
+            const char* const i_viewerWindow, MirrorPanel i_panel)
       : m_video(platform::BrowserVideo::isOffered()
                     ? std::make_unique<platform::BrowserVideo>()
                     : nullptr),
-        m_service(o_link, m_video.get(), std::move(i_server), o_window.waker()),
+        m_service(o_hub, m_video.get(), o_window.waker()),
         m_effects(m_service, o_devices, m_inbox),
         m_source(m_service, o_devices, o_window.waker()),
         m_runtime(scrcpy::PanelOverlay::startState(

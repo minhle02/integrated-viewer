@@ -14,8 +14,8 @@ enum PushStatus : uint8_t {
   PUSH_STATUS_MAX,
 };
 
-// The state of a copy of a file to the device, which the mirror's thread ends
-// once, and the app reads. Any thread may call it.
+// The state of a copy of a file to the device, which the mirror ends once, and
+// the app reads. Any thread may call it.
 class MirrorPush {
  public:
   PushStatus status() const;

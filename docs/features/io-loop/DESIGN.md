@@ -13,7 +13,7 @@ The protocol code of the apps does no I/O already. `adb::Handshake`, `adb::SyncP
 | The device ports block: `adb::Stream`, `LiveSource`, `DeviceChannel`, `ShellChannel`, `ProcessChannel`, `DeviceLink`, `ShellLink`. A read waits with a time limit, and another thread cancels it. | One port, `ports::Reactor`, opens channels and timers, and reports events. Nothing in it waits. |
 | Each connection has one or two threads. A mirror has 3. A shell has 2, and a restart of the adb daemon 1 more. A log stream has 1. The device watcher has 1. | One loop thread runs all state machines: `DeviceWatchUpdate`, `MirrorHubUpdate`, `ShellUpdate` and `IngestUpdate`. |
 | `MirrorRun` checks `m_cancelled` under a lock after each step. A global lock, `serverStarts()`, keeps two server starts apart. | A stop is an event. The starts wait in a queue in `MirrorHubState`. |
-| `OpenH264Sink` decodes on the video thread, and puts the picture in `PictureSlot`. | The mirror hub leases the decoder and a picture buffer to the CPU pool. The picture comes back as an event, and the loop puts it in the UI's picture mailbox. |
+| `OpenH264Sink` decodes on the video thread, and puts the picture in `PictureSlot`. | The mirror hub leases the decoder (`ports::VideoSink`) to a task of the CPU pool, with the packets that wait. The decoder puts the picture in `PictureSlot`, as before. |
 | The engine's `Looper` is in `modules/logcat/engine/src` and has no timers. `JournalWatcher` has a thread of its own. | `base::Looper` has timers. A run's `JournalWatcher` starts a timer, and leases the journals to a task of the CPU pool. |
 | On the web, two OPFS stores have a thread each. Each call proxies to that thread and sleeps. | One file worker serves both stores and the log stream. |
 | On the web, each adb call proxies from a worker to the main thread, and the worker sleeps. | The loop runs on the main thread. `BrowserAdb.js` calls the loop back. |
@@ -43,7 +43,7 @@ This subsection lists the main choices and the reason for each one.
 | Question | Choice | Reason |
 |---|---|---|
 | Coroutines or state machines? | State machines, as `mvu::Feature`s with `apply` | The app and the engine use this model. `apply` is a pure function, so a test needs no thread. |
-| How does a lease come back through `apply`? | `mvu::Feature` calls `apply` with the message as an rvalue, not as `const Msg&`. | A result such as `Decoded` holds a `unique_ptr`, which cannot move out of a `const` reference. A feature of the app with `const Msg&` still fits, because a `const` reference binds to an rvalue. |
+| How does a lease come back through `apply`? | `mvu::Feature` calls `apply` with the message as an rvalue, not as `const Msg&`. | A result can carry what was on lease, such as a `unique_ptr`, which cannot move out of a `const` reference. A feature of the app with `const Msg&` still fits, because a `const` reference binds to an rvalue. |
 | Who gets the messages of the device loop? | `io::Router`, the `base::Handler` of the loop's `base::Looper` | The engine's looper calls its `Session` the same way. The router knows features only through their types. |
 | Which reactor? | `poll` on POSIX and `WSAPoll` on Windows, with a wake pipe | `SocketTransport` uses them already. A process has tens of sockets, not thousands. |
 | How many loops? | One for the device features of a process | A count of threads that does not grow with the devices. |
@@ -70,7 +70,7 @@ flowchart LR
     subgraph UI["UI thread"]
         Runtime["MVU runtime and views"]
         Outboxes["outboxes of the services<br/>(drain)"]
-        Pictures["PictureMailbox<br/>(newest wins)"]
+        Pictures["PictureSlot<br/>(newest wins)"]
     end
     subgraph Loop["Loop thread (main thread on the web)"]
         Looper["base::Looper"]
@@ -99,9 +99,8 @@ flowchart LR
     Decode -- "one result (post)" --> Looper
     FileTasks -- "one result (post)" --> Looper
     Router -- "news" --> Outboxes
-    Router -- "news Picture" --> Pictures
+    Decode -- "picture" --> Pictures
     Outboxes -- "waker" --> Runtime
-    Pictures -- "buffer back (post)" --> Looper
     Runtime -- "requests" --> Session
     Session -- "Submit" --> EngineTasks
     EngineTasks -- "one result (post)" --> Session
@@ -125,13 +124,16 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `io::FeatureHost<F>` | `modules/io` | Holds the state of one feature `F`, as `mvu::Runtime` holds the state of the app. It turns the feature's outputs into effects and news. |
 | `adb::StreamUpdate` | `modules/adb` | A part of a feature's state, not a feature of its own: one stream to the adb server, from the handshake to its end. |
 | `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server on the file worker when it cannot reach it. `AdbDeviceService` adds it to the router, and tells its listeners of its news on the loop's thread. |
-| `scrcpy::MirrorHubUpdate` | `modules/scrcpy/mirror` | All mirrors of the process, their queue of server starts, and the streams and copies of plugins. |
+| `scrcpy::MirrorHubUpdate` | `modules/scrcpy/mirror` | All mirrors of the process, their queue of server starts, the lists of displays, and the shell commands, streams and copies of plugins. Its steps are in `HubRunSteps`, `HubShellSteps`, `HubCopySteps` and `HubStreamSteps`. Each piece of work takes a block of channel and timer numbers, and gives it back at its end. |
+| `scrcpy::MirrorHub` | `modules/scrcpy/mirror` | Adds `MirrorHubUpdate` to the router, once for the program, and gives its news to the mirror services. |
+| `scrcpy::MirrorService` | `modules/scrcpy/mirror` | One mirror: the app's port `Mirror`. It posts the calls to the hub, and takes the hub's news for its events, its streams and its copies. |
 | `terminal::ShellUpdate` | `modules/terminal/session` | One shell, and the restarts of the adb daemon. `ShellService` adds it to the router. The output goes to the `Feed` on the loop's thread. The feed tells the shell when it is full and when it has room again, under the feed's lock, so the two come in order. |
 | `logcat::IngestUpdate` | `modules/logcat/capture` | The log streams of a program, each into its capture file. `CaptureService` adds it to the router, posts `StartIngest` and `CancelIngest`, and takes its news on the loop's thread. Its tasks are in `IngestTasks`. |
 | `platform::ThreadPool` | `modules/platform` | The CPU pool. It runs tasks by priority. |
+| `platform::InlineExecutor` | `modules/platform` | Runs a task at once, on the thread that posts it. The CPU role of the web's loop. |
 | `platform::FileWorker` | `modules/platform` | An `Executor` with one thread. On the web it is the thread that makes the OPFS calls. |
-| `ports::VideoDecoder` | `modules/ports` | Decodes packets into a picture buffer. `OpenH264Decoder` on desktop, `BrowserDecoder` (WebCodecs) on the web. |
-| `ui::PictureMailbox` | `modules/ui-window` | The newest picture of each mirror. It takes the place of `PictureSlot`. The mirror hub's news `Picture` goes to it, not to the outbox of events. |
+| `ports::VideoSink` | `modules/ports` | The decoder of one mirror. It takes the packets in order, and shows the pictures itself. `OpenH264Sink` on desktop puts them in `PictureSlot`. `BrowserVideo` on the web gives them to the browser's `VideoDecoder`, which draws on a canvas. |
+| `platform::PictureSlot` | `modules/platform` | The newest picture of a mirror on desktop. The decoder puts it, and the UI takes it. A picture that the UI did not take is dropped for a newer one. |
 
 ### 2.2 Threads on each target
 
@@ -139,9 +141,9 @@ This subsection lists the threads that stay.
 
 | Target | Threads |
 |---|---|
-| Desktop | The UI thread, the loop, the file worker, the engine's looper, the CPU pool (2 to 6), and the system's own threads. |
-| Web, integrated page | The main thread (UI and loop), the file worker, the engine's looper, the CPU pool (6), and spare Workers for plugin helpers. `PTHREAD_POOL_SIZE` is 10: the 8 logcat threads and 2 spare. |
-| Web, with WebCodecs | No thread decodes. `BrowserDecoder` runs as an inline task on the main thread, and gives the packets to the browser. |
+| Desktop | The UI thread, the loop, the file worker, the loop's CPU pool (2, for the decoders), the engine's looper, the engine's pool (2 to 6), and the system's own threads. |
+| Web, integrated page | The main thread (UI and loop), the file worker, the engine's looper, the engine's pool (6), and spare Workers for plugin helpers. `PTHREAD_POOL_SIZE` is 10: the 8 logcat threads and 2 spare. |
+| Web, with WebCodecs | No thread decodes. The CPU role of the loop is an `InlineExecutor`: `DecodeTask` runs on the main thread, and `BrowserVideo` gives the packets to the browser at once. |
 
 ### 2.3 A mirror starts
 
@@ -184,7 +186,9 @@ sequenceDiagram
 ```
 
 - The mirror hub starts one server at a time. A second start waits in `starts`, a queue in `MirrorHubState`. It leaves the queue when the first one has its video channel. This takes the place of the global lock `serverStarts()`.
-- The time limit to connect, `MirrorTimes::connectLimit`, is a timer. When it fires first, the start ends with the error of the last try.
+- The time limit to connect, `MirrorTimes::connectLimit`, is a timer. When it fires first, the start ends with the error of the last try. The control channel has a limit of its own, from the open video channel.
+- `Started` comes when the control channel is open too. Until then the video channel is paused, and the bytes that came with its `OKAY` wait in the state.
+- A server whose shell ends before the channels connect ends the start at once, with the error that the server wrote.
 
 ### 2.4 A video packet
 
@@ -201,21 +205,21 @@ sequenceDiagram
     R-->>L: Received(video, bytes)
     L->>H: apply(Received)
     Note over H: PacketReader and ConfigJoiner make packets.<br/>The packets go in the queue of the mirror.
-    H-->>L: Submit(CPU, DecodeTask{decoder, packets, buffer})
-    Note over H: The decoder and the buffer are on lease.<br/>New packets wait in the queue.
+    H-->>L: Submit(CPU, DecodeTask{decoder, packets})
+    Note over H: The decoder is on lease.<br/>New packets wait in the queue.
     L->>P: post(task), TASK_PRIORITY_VIDEO
-    P->>P: decoder.decode(packets, buffer)
-    P-->>L: post(hub, Decoded{decoder, buffer, picture})
-    L->>H: apply(Decoded)
-    H-->>L: news Picture(mirror, buffer)
+    P->>P: decoder.push(each packet)
+    P->>U: PictureSlot.put, then the waker
+    P-->>L: post(hub, HubDecoded{run, error})
+    L->>H: apply(HubDecoded)
     Note over H: Packets waited, so the next lease goes at once.
-    L->>U: the hub's outbox puts it in PictureMailbox, then the waker
-    U->>U: upload to a texture
-    U-->>L: post(hub, BufferBack{buffer})
+    U->>U: take from PictureSlot, upload to a texture
 ```
 
-- A picture that the UI did not take goes back to the hub when a newer one comes. The hub owns 3 buffers for each mirror.
-- When more than 30 packets wait, the hub drops the packets up to the next key frame, and asks the device for a new one with the reset-video message of scrcpy. `ControlCodec` does not encode this message yet. Its number must be checked against the server, version 4.1.
+- The decoder of a mirror is on lease to one task at a time, so it gets the packets in order. A run that ends while the decoder is out resets it when it comes back, before the packets of the next run.
+- A failure of the decoder comes back in `HubDecoded`. It ends the run whose packets it had.
+- When more than 30 packets wait, the hub drops the packets before the last key frame. With no key frame, it drops them all, skips the packets up to the next key frame, and asks the device for a new video with the reset-video message of scrcpy. Its type is 17, with no data, in the server of version 4.1. `ControlCodec::resetVideo` encodes it.
+- On the web, `DecodeTask` runs at once on the main thread. `BrowserVideo` gives the packet to the browser and returns, so the queue never grows there.
 
 ### 2.5 A key press
 
@@ -350,21 +354,24 @@ classDiagram
     }
     class ThreadPool
     class FileWorker
-    class VideoDecoder {
+    class VideoSink {
         <<interface>>
-        +decode(packets, PictureBuffer) Picture
+        +push(VideoPacket)
+        +reset()
     }
-    class OpenH264Decoder
-    class BrowserDecoder
+    class OpenH264Sink
+    class BrowserVideo
     class MirrorHubUpdate
     class ShellUpdate
     class DeviceWatchUpdate
     class IngestUpdate
     class DecodeTask
-    class PictureMailbox {
-        +put(mirror, PictureBuffer) PictureBuffer
-        +take(mirror) PictureBuffer
+    class PictureSlot {
+        +put(Picture)
+        +take(Picture) bool
     }
+    class MirrorHub
+    class MirrorService
 
     Waiter <|.. CondVarWaiter
     Waiter <|-- Reactor
@@ -384,12 +391,14 @@ classDiagram
     Executor <|.. ThreadPool
     Executor <|.. FileWorker
     Task <|.. DecodeTask
-    DecodeTask --> VideoDecoder : lease
+    DecodeTask --> VideoSink : lease
     DecodeTask --> Reply
-    VideoDecoder <|.. OpenH264Decoder
-    VideoDecoder <|.. BrowserDecoder
+    VideoSink <|.. OpenH264Sink
+    VideoSink <|.. BrowserVideo
+    OpenH264Sink --> PictureSlot : put
     Router --> Executor : Submit
-    MirrorHubUpdate ..> PictureMailbox : news Picture
+    MirrorHub --> Router : add, post
+    MirrorService --> MirrorHub : join, post
 ```
 
 - A feature `F` is an `mvu::Feature`: the types `State`, `Msg` and `Out`, and the function `apply`. A feature of the device loop also has `Event`, and its `Out` is `std::variant<io::Effect, Event>`. The concept `io::DeviceFeature` checks this.
@@ -397,8 +406,8 @@ classDiagram
 - `apply` gives `mvu::Step<State, Out>`. `FeatureHost<F>` does each `io::Effect`, and puts each `Event` in the feature's `io::Outbox`, which the service's `drain()` empties.
 - The state holds `self`, an `io::Reply` that the router gives when it adds the feature. `apply` copies it into the tasks that it makes. In a test, a fake `Reply` keeps what tasks post.
 - `adb::StreamState` is a value in the state of a feature, and `adb::StreamUpdate::apply` changes it, as a child feature of the app does. It holds a `Handshake`, and says when the stream is open. `MirrorHubState`, `ShellState`, `DeviceWatchState` and `IngestState` each hold some.
-- These ports go away: `adb::Stream`, `adb::Transport`, `LiveSource`, `DeviceChannel`, `ShellChannel`, `ProcessChannel`, `DeviceLink`, `ShellLink` and `VideoSink`. `DeviceService::openLogcat` goes away. The app's ports `Mirror`, `Shell` and `DeviceService::watch` stay.
-- `MirrorStream` and `MirrorPush` stay. They are mailboxes between the loop and the UI.
+- These ports go away: `adb::Stream`, `adb::Transport`, `LiveSource`, `DeviceChannel`, `ShellChannel`, `ProcessChannel`, `DeviceLink` and `ShellLink`. `VideoSink` stays: the decode task leases it. `DeviceService::openLogcat` goes away. The app's ports `Mirror`, `Shell` and `DeviceService::watch` stay.
+- `MirrorStream` and `MirrorPush` stay. They are mailboxes between the loop and the UI, and no call of them waits. A stream that has 1 MB of output tells the hub through its `fill` hook, under its lock, and the hub pauses the channel. When the app reads it below 1 MB, the hook tells the hub to read again. The bytes to send go one write at a time: the service takes the next bytes when the hub reports that the write before is done.
 - The engine's `Session` stays a `base::Handler` that does its own work, not an `mvu::Feature`. A `Handler` is the name for code that acts. An `mvu::Feature` is the name for code that only gives outputs.
 
 ## 4. Pseudocode
@@ -567,37 +576,35 @@ class Router final : public base::Handler<Envelope>, public ports::IoSink {
 ### 4.4 A part of the mirror hub's apply
 
 ```cpp
-// While a mirror runs: bytes of its video channel.
-MirrorHubUpdate::Out MirrorHubUpdate::onVideo(MirrorHubState& io_state,
-                                              Mirror& io_mirror,
-                                              const ports::Received& i_received) {
-  Out out;
-  io_mirror.reader.feed(i_received.bytes);
-  while (auto unit = io_mirror.reader.next()) {
-    io_mirror.waiting.push_back(io_mirror.joiner.join(std::move(*unit)));
+// While a mirror runs: the data of its video channel (HubRunSteps.cpp).
+void onVideo(MirrorHubState& o_state, uint32_t i_mirror,
+             std::span<const std::byte> i_bytes, HubOuts& o_out) {
+  HubRun& run = *runOf(o_state, i_mirror);
+  auto units = run.reader.feed(i_bytes);  // after the intro
+  for (Unit& unit : *units) {
+    // A session packet: Started or VideoSized. A packet: joined to its
+    // config, and skipped while the run waits for a key frame.
+    run.waiting.push_back(packetOf(run, std::move(unit)));
   }
-  if (io_mirror.waiting.size() > MOST_WAITING_PACKETS) {
-    dropToKeyFrame(io_mirror.waiting);
-    out.push_back(io::Send{io_mirror.control, ControlCodec::encode(ResetVideo{})});
-  }
-  leaseDecoder(io_state, io_mirror, out);
-  return out;
+  trimWaiting(o_state, run, o_out);  // past 30: drop to a key frame
+  leaseDecoder(o_state, i_mirror, o_out);
 }
 
-// Gives the decoder, the waiting packets and a free buffer to one task, if
-// the decoder is home and a buffer is free.
-void MirrorHubUpdate::leaseDecoder(MirrorHubState& io_state, Mirror& io_mirror,
-                                   Out& o_out) {
-  if (!io_mirror.decoder || io_mirror.waiting.empty() ||
-      io_mirror.freeBuffers.empty()) {
+// Gives the decoder and the waiting packets to one task, if the decoder is
+// home.
+void leaseDecoder(MirrorHubState& o_state, uint32_t i_mirror, HubOuts& o_out) {
+  HubMirror& mirror = o_state.mirrors.at(i_mirror);
+  if (mirror.decoder == nullptr || mirror.decoderOut || !mirror.run ||
+      mirror.run->waiting.empty()) {
     return;
   }
-  o_out.push_back(io::Submit{
+  mirror.decoderOut = true;
+  o_out.emplace_back(io::Submit{
       io::EXECUTOR_ROLE_CPU,
-      std::make_unique<DecodeTask>(io_state.self, io_mirror.id,
-                                   std::move(io_mirror.decoder),
-                                   std::exchange(io_mirror.waiting, {}),
-                                   takeOne(io_mirror.freeBuffers))});
+      std::make_unique<DecodeTask>(o_state.self, i_mirror, mirror.run->base,
+                                   *mirror.decoder,
+                                   std::exchange(mirror.run->waiting, {}),
+                                   false)});
 }
 ```
 
@@ -610,20 +617,31 @@ class DecodeTask final : public ports::Task {
     return ports::TASK_PRIORITY_VIDEO;
   }
   void run() noexcept override {
-    auto picture = m_decoder->decode(m_packets, m_buffer);
-    // The one result. It gives back the decoder and the buffer.
-    m_reply.post(Decoded{m_mirror, std::move(m_decoder), std::move(m_buffer),
-                         std::move(picture)});
+    if (m_reset) {
+      m_decoder.reset();  // the run before ended
+    }
+    HubDecoded decoded{m_mirror, m_run, std::nullopt};
+    for (ports::VideoPacket& packet : m_packets) {
+      if (auto pushed = m_decoder.push(std::move(packet)); !pushed) {
+        decoded.error = std::move(pushed.error());
+        break;
+      }
+    }
+    // The one result. It gives the decoder back.
+    m_reply.post(std::move(decoded));
   }
 
  private:
   io::Reply<MirrorHubMsg> m_reply;  // carried back, never called otherwise
   uint32_t m_mirror;
-  std::unique_ptr<ports::VideoDecoder> m_decoder;  // on lease
-  std::vector<ports::VideoPacket> m_packets;
-  PictureBuffer m_buffer;                          // on lease
+  uint32_t m_run;                   // the number of the run of the packets
+  ports::VideoSink& m_decoder;      // on lease
+  std::deque<ports::VideoPacket> m_packets;
+  bool m_reset;
 };
 ```
+
+The decoder belongs to the app, which makes it before the loop starts and ends it after the loop stops. `ProgramLoop::shutdown` stops the loop and then the CPU pool, so no task holds the decoder after it.
 
 ### 4.6 The engine's timer
 
@@ -652,14 +670,14 @@ This section lists how the design is tested.
 
 - **Features.** A test makes a state, gives a list of messages, and checks the state and the outputs. It needs no thread, no socket and no device. Examples:
   - a mirror start where the video socket refuses twice, then connects;
-  - a stop while the decoder is on lease, then the `Decoded` result;
+  - a stop while the decoder is on lease, then the `HubDecoded` result;
   - more than 30 waiting packets, which drop to a key frame and send the reset-video message;
   - a log stream that flushes by time, and one that flushes at 1 MB;
   - a shell whose daemon restarts as root, and whose device comes back.
 - **Tasks.** A test runs a task on its own thread and checks the one result that its fake `Reply` keeps.
 - **The router.** `FakeReactor` gives channel events. A test checks that each envelope reaches its feature, that timers fire in order, that a turn reads at most 64 KB from a channel, and that a debug build reports a step longer than 4 ms.
 - **The reactors.** `PollReactor` connects to a local socket server in the test. `BrowserReactor` runs in the web tests with a fake `ivAdbHost`.
-- **Threads.** Only `Looper`, `PollReactor`, `ThreadPool`, `FileWorker` and `PictureMailbox` hold locks. TSan runs on their tests and on the apps.
+- **Threads.** Only `Looper`, `PollReactor`, `ThreadPool`, `FileWorker`, `PictureSlot` and the mailboxes `MirrorStream` and `MirrorPush` hold locks. TSan runs on their tests and on the apps.
 - **The web page.** The project owner checks it in a browser.
 
 ## 6. Risks
@@ -671,7 +689,7 @@ This section lists what can go wrong, and the answer of the design.
 | A step takes long. | Every device waits. On the web, the UI stutters. | A debug build reports a step longer than 4 ms. Heavy work goes to tasks. The parsers are linear in their bytes. |
 | A video channel sends much. | The keys and the shell wait behind it. | A turn reads at most 64 KB from each channel. |
 | A log stream sends 100,000 lines each second. | The loop has much to do. | `LineAssembler` only cuts lines. The file worker writes. The rate is to be measured against the target in the engine-loading intent. |
-| OpenH264 runs on a different thread for each lease. | A decoder that keeps state in a thread fails. | OpenH264 runs in single-thread mode, and keeps its state in the decoder. The pool's lock orders one lease before the next. |
+| OpenH264 runs on a different thread for each lease. | A decoder that keeps state in a thread fails. | The app does not ask OpenH264 for threads of its own, so its decoder keeps its state in itself. The lease orders one task before the next. |
 | The features replace much working code. | Old bugs come back, or new ones come in. | The tests of each feature repeat the cases of the code that it replaces. The parsers do not change. |
 | On Windows, a pipe does not work with `WSAPoll`. | Plugin helpers cannot use the loop on Windows. | Not in this design. See open question 1 of the intent. |
 | The engine's tasks read files and wait. | A CPU thread waits for the disk. | As now. The engine's reading is not in this feature. |

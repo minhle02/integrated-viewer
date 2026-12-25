@@ -137,4 +137,9 @@ TEST_CASE("ControlCodec: back or screen on") {
         bytes({4, 0x01}));
 }
 
+// The type of TYPE_RESET_VIDEO in the server of version 4.1, with no data.
+TEST_CASE("ControlCodec: a reset of the video is one byte") {
+  CHECK(ControlCodec::resetVideo() == bytes({17}));
+}
+
 }  // namespace iv::scrcpy

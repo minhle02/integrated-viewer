@@ -1,13 +1,11 @@
 #include "iv/terminal/session/ShellUpdate.h"
 
 #include <algorithm>
-#include <charconv>
 #include <span>
-#include <sstream>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
+#include "iv/adb/FeatureList.h"
 #include "iv/adb/ServiceName.h"
 #include "iv/base/Log.h"
 #include "iv/mvu/Overloaded.h"
@@ -18,9 +16,7 @@ namespace {
 using Out = ShellUpdate::Out;
 using Outs = std::vector<Out>;
 
-constexpr size_t LENGTH_DIGITS = 4U;
 constexpr std::string_view OKAY = "OKAY";
-constexpr std::string_view FEATURE_SHELL_V2 = "shell_v2";
 constexpr std::string_view RESTARTING = "restarting";
 constexpr const char* NO_SHELL_V2 =
     "This device has no shell protocol 2 (Android 7 or later)";
@@ -55,38 +51,6 @@ std::string trimmed(const std::string& i_text) {
   }
   const size_t last = i_text.find_last_not_of(" \t\r\n");
   return i_text.substr(first, last - first + 1U);
-}
-
-// The length that starts a text of the server, if all its digits are there.
-std::optional<size_t> lengthOf(const std::string& i_text) {
-  if (i_text.size() < LENGTH_DIGITS) {
-    return std::nullopt;
-  }
-  size_t size = 0U;
-  const auto parsed =
-      std::from_chars(i_text.data(), i_text.data() + LENGTH_DIGITS, size, 16);
-  if (parsed.ec != std::errc()) {
-    return std::nullopt;
-  }
-  return size;
-}
-
-// The features in a whole answer, or nothing if more must come.
-std::optional<std::vector<std::string>> featuresOf(const std::string& i_text) {
-  const std::optional<size_t> size = lengthOf(i_text);
-  if (!size || i_text.size() < LENGTH_DIGITS + *size) {
-    return std::nullopt;
-  }
-  std::vector<std::string> out;
-  std::istringstream list(i_text.substr(LENGTH_DIGITS, *size));
-  std::string name;
-  while (std::getline(list, name, ',')) {
-    name = trimmed(name);
-    if (!name.empty()) {
-      out.push_back(std::move(name));
-    }
-  }
-  return out;
 }
 
 std::vector<std::byte> stdinOf(const std::string& i_bytes) {
@@ -206,11 +170,12 @@ void onFeatures(ShellState& o_state, ports::IoEvent& i_event, Outs& o_out) {
     }
     send(o_out, ShellUpdate::CHANNEL_FEATURES, std::move(step.send));
     append(o_state.features, step.data);
-    const auto features = featuresOf(o_state.features);
+    const auto features = adb::FeatureList::parse(o_state.features);
     if (!features) {
       return;
     }
-    if (std::ranges::find(*features, FEATURE_SHELL_V2) == features->end()) {
+    if (std::ranges::find(*features, adb::FeatureList::SHELL_V2) ==
+        features->end()) {
       failShell(o_state, base::Error{base::ERROR_CODE_NOT_FOUND, NO_SHELL_V2},
                 o_out);
       return;

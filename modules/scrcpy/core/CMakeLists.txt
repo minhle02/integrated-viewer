@@ -8,6 +8,7 @@ iv_add_module(iv_scrcpy_core
     src/Letterbox.cpp
     src/PacketReader.cpp
     src/ServerArgs.cpp
+    src/ServerLog.cpp
     src/SpsReader.cpp
     src/StreamIntro.cpp
   DEPS iv_base)

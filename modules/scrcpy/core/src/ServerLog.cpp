@@ -1,12 +1,12 @@
-#include "ServerLog.h"
+#include "iv/scrcpy/core/ServerLog.h"
 
-#include <algorithm>
 #include <utility>
+
+#include "iv/scrcpy/core/DisplayList.h"
 
 namespace iv::scrcpy {
 
 void ServerLog::add(const std::span<const std::byte> i_bytes) {
-  const std::lock_guard lock(m_mutex);
   for (const std::byte byte : i_bytes) {
     if (byte == std::byte{'\n'}) {
       addLine(std::exchange(m_partial, {}));
@@ -17,28 +17,13 @@ void ServerLog::add(const std::span<const std::byte> i_bytes) {
 }
 
 void ServerLog::finish() {
-  {
-    const std::lock_guard lock(m_mutex);
-    if (!m_partial.empty()) {
-      addLine(std::exchange(m_partial, {}));
-    }
-    m_ended = true;
+  if (!m_partial.empty()) {
+    addLine(std::exchange(m_partial, {}));
   }
-  m_changed.notify_all();
+  m_ended = true;
 }
 
-bool ServerLog::isEnded() {
-  const std::lock_guard lock(m_mutex);
-  return m_ended;
-}
-
-bool ServerLog::waitEnded(const std::chrono::milliseconds i_limit) {
-  std::unique_lock lock(m_mutex);
-  return m_changed.wait_for(lock, i_limit, [this] { return m_ended; });
-}
-
-std::optional<std::string> ServerLog::reason() {
-  const std::lock_guard lock(m_mutex);
+std::optional<std::string> ServerLog::reason() const {
   if (m_error) {
     return m_error;
   }
