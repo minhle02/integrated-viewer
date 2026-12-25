@@ -785,15 +785,17 @@ if(IV_BUILD_UI)
         --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-components-${theme}.png"
         ${theme} components)
   endforeach()
-  # The desktop app opens a log in a hidden window and saves what it drew: the
-  # providers, the engine, the app, the views and the kit together. Like the
-  # gallery's, these need a desktop session.
+  # The desktop app opens a log on its Logcat page in a hidden window and saves
+  # what it drew: the engine, the app, the views and the kit together. Like the
+  # gallery's, these need a desktop session. The app needs OpenH264.
   function(iv_add_desktop_test name)
-    add_test(NAME ${name}
-      COMMAND iv_logcat_desktop --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${name}.png"
-        ${ARGN})
+    if(TARGET iv_integrated_desktop)
+      add_test(NAME ${name}
+        COMMAND iv_integrated_desktop
+          --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${name}.png" ${ARGN})
+    endif()
   endfunction()
-  iv_add_desktop_test(desktop_draws_nothing_open dark)
+  iv_add_desktop_test(desktop_draws_nothing_open dark --page logcat)
   iv_add_desktop_test(desktop_draws_a_log light select "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_a_search dark --search sample "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_filters dark --color-tag MNLD --hide-tag wpa

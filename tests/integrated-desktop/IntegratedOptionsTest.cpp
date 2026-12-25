@@ -62,9 +62,64 @@ TEST_CASE("IntegratedOptions: --title goes with the other options") {
 TEST_CASE("IntegratedOptions: words that make no sense give nothing") {
   CHECK_FALSE(OptionsParser::parse({"--title"}).has_value());
   CHECK_FALSE(OptionsParser::parse({"--page", "other"}).has_value());
-  CHECK_FALSE(OptionsParser::parse({"file.log"}).has_value());
-  CHECK_FALSE(OptionsParser::parse({"--screenshot", "out.png", "no-such-theme"})
+  CHECK_FALSE(OptionsParser::parse({"--no-such-option", "a"}).has_value());
+  CHECK_FALSE(OptionsParser::parse({"--screenshot"}).has_value());
+  // The set-up of a picture needs a picture first.
+  CHECK_FALSE(OptionsParser::parse({"--quick", "text"}).has_value());
+  CHECK_FALSE(OptionsParser::parse({"--screenshot", "out.png", "--search"})
                   .has_value());
+}
+
+TEST_CASE("IntegratedOptions: other words are files to open") {
+  const auto parsed =
+      OptionsParser::parse({"--title", "AAOS-48213", "a.log", "b.log"});
+  REQUIRE(parsed.has_value());
+  const Options options = parsed.value_or(Options{});
+  CHECK(options.title == std::optional<std::string>("AAOS-48213"));
+  CHECK(options.files == std::vector<std::filesystem::path>{"a.log", "b.log"});
+  CHECK_FALSE(options.screenshot.has_value());
+  CHECK_FALSE(options.fork.has_value());
+}
+
+TEST_CASE("IntegratedOptions: before --screenshot, a set-up word is a file") {
+  const auto parsed = OptionsParser::parse({"select", "dark"});
+  REQUIRE(parsed.has_value());
+  const Options options = parsed.value_or(Options{});
+  CHECK(options.files == std::vector<std::filesystem::path>{"select", "dark"});
+  CHECK_FALSE(options.select);
+  CHECK_FALSE(options.theme.has_value());
+}
+
+TEST_CASE("IntegratedOptions: after --screenshot, words set up the log") {
+  const auto parsed = OptionsParser::parse(
+      {"--screenshot", "out.png", "light", "select", "bookmark", "filter",
+       "order", "stream", "pause", "--quick", "q", "--search", "s",
+       "--color-tag", "C", "--hide-tag", "H", "a.log"});
+  REQUIRE(parsed.has_value());
+  const Options options = parsed.value_or(Options{});
+  CHECK(options.screenshot == std::optional<std::filesystem::path>("out.png"));
+  CHECK(options.theme.has_value());
+  CHECK(options.select);
+  CHECK(options.bookmark);
+  CHECK(options.filterDialog);
+  CHECK(options.order);
+  CHECK(options.stream);
+  CHECK(options.pause);
+  CHECK(options.quickMessage == std::optional<std::string>("q"));
+  CHECK(options.search == std::optional<std::string>("s"));
+  CHECK(options.colorTag == std::optional<std::string>("C"));
+  CHECK(options.hideTag == std::optional<std::string>("H"));
+  CHECK(options.files == std::vector<std::filesystem::path>{"a.log"});
+}
+
+TEST_CASE("IntegratedOptions: a theme name may come later in a picture") {
+  const auto parsed =
+      OptionsParser::parse({"--screenshot", "out.png", "select", "dark"});
+  REQUIRE(parsed.has_value());
+  const Options options = parsed.value_or(Options{});
+  CHECK(options.select);
+  CHECK(options.theme.has_value());
+  CHECK(options.files.empty());
 }
 
 }  // namespace iv::integrated

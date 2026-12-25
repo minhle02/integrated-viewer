@@ -8,51 +8,103 @@
 #include "iv/ui/Theme.h"
 
 namespace iv::integrated {
+namespace {
+
+// The theme that a word names, if it names one.
+std::optional<ui::ThemeId> themeOf(const std::string_view i_word) {
+  if (i_word == "dark" || i_word == "light") {
+    return ui::Theme::forSystem(i_word == "dark");
+  }
+  return ui::Theme::find(i_word);
+}
+
+// Whether a word that does not start with -- sets up a picture. Only after
+// --screenshot does it: before, it is a file.
+bool takeSetUpWord(Options& o_options, const std::string_view i_word) {
+  if (!o_options.screenshot) {
+    return false;
+  }
+  bool* const flag = i_word == "select"     ? &o_options.select
+                     : i_word == "bookmark" ? &o_options.bookmark
+                     : i_word == "filter"   ? &o_options.filterDialog
+                     : i_word == "order"    ? &o_options.order
+                     : i_word == "stream"   ? &o_options.stream
+                     : i_word == "pause"    ? &o_options.pause
+                                            : nullptr;
+  if (flag != nullptr) {
+    *flag = true;
+    return true;
+  }
+  if (const auto theme = themeOf(i_word)) {
+    o_options.theme = theme;
+    return true;
+  }
+  return false;
+}
+
+// The text option of a picture that a word names. Empty if it names none, or
+// if no --screenshot came before it.
+std::optional<std::string>* textOf(Options& o_options,
+                                   const std::string_view i_word) {
+  if (!o_options.screenshot) {
+    return nullptr;
+  }
+  return i_word == "--quick"       ? &o_options.quickMessage
+         : i_word == "--search"    ? &o_options.search
+         : i_word == "--color-tag" ? &o_options.colorTag
+         : i_word == "--hide-tag"  ? &o_options.hideTag
+                                   : nullptr;
+}
+
+// Takes an option with its value. Whether the two make sense.
+bool takeOption(Options& o_options, const std::string_view i_word,
+                const std::string& i_value) {
+  if (i_word == "--adb") {
+    o_options.adb = base::PathText::fromUtf8(i_value);
+  } else if (i_word == "--screenshot") {
+    o_options.screenshot = base::PathText::fromUtf8(i_value);
+  } else if (i_word == "--fork") {
+    o_options.fork = i_value;
+  } else if (i_word == "--title") {
+    o_options.title = i_value;
+  } else if (i_word == "--layout") {
+    const auto* const found =
+        std::ranges::find(LAYOUTS, i_value, &LayoutGrid::key);
+    if (found == LAYOUTS.end()) {
+      return false;
+    }
+    o_options.layout = static_cast<Layout>(found - LAYOUTS.begin());
+  } else if (i_word == "--page") {
+    if (i_value != "logcat" && i_value != "integrated") {
+      return false;
+    }
+    o_options.page = i_value == "logcat" ? PAGE_LOGCAT : PAGE_INTEGRATED;
+  } else if (auto* const text = textOf(o_options, i_word)) {
+    *text = i_value;
+  } else {
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
 
 std::optional<Options> OptionsParser::parse(
     const std::vector<std::string>& i_arguments) {
   Options options;
   for (size_t index = 0U; index < i_arguments.size(); ++index) {
     const std::string_view word = i_arguments[index];
-    if ((word != "--adb" && word != "--screenshot" && word != "--fork" &&
-         word != "--title" && word != "--page" && word != "--layout") ||
-        index + 1U >= i_arguments.size()) {
+    if (!word.starts_with("--")) {
+      if (!takeSetUpWord(options, word)) {
+        options.files.push_back(base::PathText::fromUtf8(i_arguments[index]));
+      }
+      continue;
+    }
+    if (index + 1U >= i_arguments.size() ||
+        !takeOption(options, word, i_arguments[index + 1U])) {
       return std::nullopt;
     }
-    const std::string& value = i_arguments[++index];
-    if (word == "--adb") {
-      options.adb = base::PathText::fromUtf8(value);
-    } else if (word == "--screenshot") {
-      options.screenshot = base::PathText::fromUtf8(value);
-      // A theme word may come after the file name.
-      if (index + 1U < i_arguments.size() &&
-          !i_arguments[index + 1U].starts_with("--")) {
-        const std::string_view name = i_arguments[++index];
-        if (name == "dark" || name == "light") {
-          options.theme = ui::Theme::forSystem(name == "dark");
-        } else {
-          options.theme = ui::Theme::find(name);
-          if (!options.theme) {
-            return std::nullopt;
-          }
-        }
-      }
-    } else if (word == "--fork") {
-      options.fork = value;
-    } else if (word == "--title") {
-      options.title = value;
-    } else if (word == "--layout") {
-      const auto* const found =
-          std::ranges::find(LAYOUTS, value, &LayoutGrid::key);
-      if (found == LAYOUTS.end()) {
-        return std::nullopt;
-      }
-      options.layout = static_cast<Layout>(found - LAYOUTS.begin());
-    } else if (value == "logcat") {
-      options.page = PAGE_LOGCAT;
-    } else if (value != "integrated") {
-      return std::nullopt;
-    }
+    ++index;
   }
   return options;
 }

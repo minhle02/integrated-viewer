@@ -2,7 +2,7 @@
 # log of one Android device in one window, with one menu bar. It needs
 # OpenH264's library to decode the video, which only some systems have.
 add_executable(iv_integrated_desktop DesktopHost.cpp DesktopScreen.cpp
-  DesktopVolumes.cpp IntegratedOptions.cpp Main.cpp)
+  DesktopVolumes.cpp IntegratedOptions.cpp LogcatPicture.cpp Main.cpp)
 target_link_libraries(iv_integrated_desktop PRIVATE
   iv_apps_common
   iv_apps_integrated

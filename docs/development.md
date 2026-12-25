@@ -716,7 +716,11 @@ This section lists the checks for the integrated view: one window with a menu ba
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png   # draws the idle window, saves it, stops
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png --page logcat   # the Logcat page
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log   # opens the files on the Logcat page
+build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png dark select --search sample path/to/a.log   # the Logcat page, set up
 ```
+
+Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT` and `--hide-tag TEXT`. Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
 
 For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. Use Chrome or Edge.
 

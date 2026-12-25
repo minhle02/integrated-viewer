@@ -23,14 +23,30 @@ struct Options {
   Layout layout = LAYOUT_MIRROR_TERMINAL_LOGCAT;
   // The theme that a picture shows. Empty: the theme of the system.
   std::optional<ui::ThemeId> theme;
+  // The logs to open at the start, on the Logcat page.
+  std::vector<std::filesystem::path> files;
+  // What a picture of the Logcat page sets up before it is saved.
+  std::optional<std::string> quickMessage;  // quick filter on the message
+  std::optional<std::string> search;
+  std::optional<std::string> colorTag;  // a color filter on this tag
+  std::optional<std::string> hideTag;   // a negative filter on this tag
+  bool select = false;                  // a line selected
+  bool bookmark = false;                // the first two lines bookmarked
+  bool filterDialog = false;            // the dialog for a new filter, open
+  bool order = false;                   // the files chosen, not opened yet
+  bool stream = false;                  // a stream from the device started
+  bool pause = false;                   // that stream's view paused
 };
 
 class OptionsParser {
  public:
-  // --adb PATH, --fork TICKET, --title TEXT, and for a picture --screenshot
-  // FILE with a theme after it if wanted, --page integrated|logcat, and
-  // --layout with the key of a layout, in any order. Nothing if the words make
-  // no sense.
+  // --adb PATH, --fork TICKET, --title TEXT and files, and for a picture
+  // --screenshot FILE with a theme after it if wanted, --page
+  // integrated|logcat, and --layout with the key of a layout, in any order.
+  // After --screenshot, these words set up the Logcat page: dark, light or a
+  // theme name, select, bookmark, filter, order, stream, pause, --quick TEXT,
+  // --search TEXT, --color-tag TEXT and --hide-tag TEXT. Any other word that
+  // does not start with -- is a file. Nothing if the words make no sense.
   static std::optional<Options> parse(
       const std::vector<std::string>& i_arguments);
 };

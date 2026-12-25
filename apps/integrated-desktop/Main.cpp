@@ -28,6 +28,7 @@
 #include "LayoutQuestion.h"
 #include "LayoutSettings.h"
 #include "LogcatLink.h"
+#include "LogcatPicture.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
 #include "PruneTask.h"
@@ -59,6 +60,7 @@
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/ui/AppView.h"
+#include "iv/logcat/ui/FilterDialog.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
 #include "iv/menubar/app/MenuBarSource.h"
 #include "iv/menubar/app/MenuBarUpdate.h"
@@ -79,6 +81,7 @@
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/plugin/host/PanelSettings.h"
+#include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
@@ -96,6 +99,8 @@ namespace {
 
 // How long a picture of the window waits for the devices to be known.
 constexpr std::chrono::seconds SCREENSHOT_PATIENCE{5};
+// How long a picture of the Logcat page then waits for its log.
+constexpr std::chrono::seconds LOGCAT_PICTURE_PATIENCE{10};
 // What a change of device asks while a widget is active.
 constexpr const char* CHANGE_QUESTION =
     "Changing device will stop the scrcpy, shell, and logcat. Are you sure?";
@@ -138,12 +143,13 @@ uint32_t workerCount() {
   return std::clamp(std::thread::hardware_concurrency(), 2U, 6U);
 }
 
-// Draws the idle window, once the devices are known or the time is out, and
-// saves it.
+// Draws the window, once the devices are known or the time is out, then sets
+// up the rest with i_setUp, and saves it.
 int32_t screenshot(ui::Window& o_window,
                    const mvu::Runtime<menubar::MenuBarUpdate>& i_runtime,
                    const std::filesystem::path& i_picture,
-                   const std::function<void()>& i_draw) {
+                   const std::function<void()>& i_draw,
+                   const std::function<bool()>& i_setUp) {
   const auto wake = o_window.waker();
   const auto deadline = std::chrono::steady_clock::now() + SCREENSHOT_PATIENCE;
   uint32_t settled = 0U;
@@ -158,6 +164,9 @@ int32_t screenshot(ui::Window& o_window,
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   // The window as it is, with or without devices.
+  if (!i_setUp()) {
+    return fail("the window never became ready");
+  }
   const auto saved = o_window.saveFrame(i_draw, i_picture);
   return saved ? EXIT_SUCCESS : fail(saved.error().message);
 }
@@ -253,8 +262,7 @@ int32_t run(const Options& i_options) {
              .menuPaste = true});
   terminal::TerminalWidgetView terminalView(screenView);
 
-  // The log, as apps/logcat-desktop has it: the files of the disk, and the
-  // captures of streams.
+  // The log: the files of the disk, and the captures of streams.
   platform::StdFileSystem diskFiles;
   const auto disk = std::make_unique<platform::RoutedFileSystem>();
   const std::filesystem::path capturesFolder = beside("temp-live-run");
@@ -265,14 +273,18 @@ int32_t run(const Options& i_options) {
   const platform::ProgramLoop::Running running = (*loop)->start();
   disk->route(ports::VOLUME_ID_FILES, diskFiles);
   disk->route(ports::VOLUME_ID_CAPTURES, captures);
-  platform::DiskCacheStore caches;
+  // A picture of the window leaves no cache beside the files it shows.
+  std::optional<platform::DiskCacheStore> caches;
+  if (!i_options.screenshot) {
+    caches.emplace();
+  }
   platform::ThreadPool pool(workerCount());
   pool.post(std::make_unique<apps::PruneTask>(captures));
   logcat::EngineSettings engineSettings;
   engineSettings.bufferCount = workerCount() + 1U;
   auto engine = bridge::LocalBridge::connect(
-      logcat::Ports{*disk, pool, &streamer, &caches}, engineSettings,
-      screen.waker());
+      logcat::Ports{*disk, pool, &streamer, caches ? &*caches : nullptr},
+      engineSettings, screen.waker());
   // A new window is a new process of this program, with the same adb.
   platform::ProcessStarter starter;
   desktop::DesktopHost host(screen, [&](const std::string& i_ticket) {
@@ -314,6 +326,20 @@ int32_t run(const Options& i_options) {
   // The Logcat page: the menu bar chooses its device and the theme.
   logcat::AppViewMemory pageMemory;
   pageMemory.offers = {.devices = true, .newWindow = true};
+  if (i_options.screenshot && i_options.colorTag) {
+    pageMemory.filters.selected = 1U;  // so that its buttons show
+  }
+  if (i_options.filterDialog) {
+    logcat::FilterDialog::openNew(pageMemory.filterDialog);
+  }
+  // The files of the command line, opened unless a picture shows their order.
+  if (!i_options.files.empty()) {
+    logcatRuntime.dispatch(logcat::ToFiles{logcat::FilesChosen{
+        ports::FileRefs::of(ports::VOLUME_ID_FILES, i_options.files)}});
+    if (!i_options.order) {
+      logcatRuntime.dispatch(logcat::ToFiles{logcat::FilesOpenPressed{}});
+    }
+  }
 
   // The links, the menu bar and the window.
   apps::ScrcpyLink scrcpyLink(first.runtime());
@@ -331,14 +357,16 @@ int32_t run(const Options& i_options) {
                           ? i_options.layout
                           : apps::LayoutSettings::read(settingsStore);
   shellStart.aligns = apps::LayoutSettings::readAligns(settingsStore);
-  if (ticket) {
+  const bool forLog = ticket.has_value() || !i_options.files.empty();
+  if (forLog) {
     shellStart.page = PAGE_LOGCAT;
   } else if (i_options.screenshot) {
     shellStart.page = i_options.page;
   }
-  // A picture shows the idle window, and a fork window is for the log.
+  // A picture shows the idle window, and a window for the log starts no
+  // other feature: a fork, or one that opens files.
   apps::AutoStart autoStart(apps::AutoStart::widgetsOf(shellStart.layout),
-                            !i_options.screenshot && !ticket,
+                            !i_options.screenshot && !forLog,
                             apps::AutoStart::Clock::now(), AUTO_START_PATIENCE);
   menubar::MenuBarSource barSource(devices, screen.waker());
   menubar::MenuBarState barStart = apps::ForkStart::bar(ticket);
@@ -462,7 +490,12 @@ int32_t run(const Options& i_options) {
 
   int32_t code = EXIT_SUCCESS;
   if (i_options.screenshot) {
-    code = screenshot(screen, bar, *i_options.screenshot, draw);
+    code = screenshot(screen, bar, *i_options.screenshot, draw, [&] {
+      return shellStart.page != PAGE_LOGCAT ||
+             LogcatPicture::setUp(
+                 screen, logcatRuntime, i_options, draw,
+                 std::chrono::steady_clock::now() + LOGCAT_PICTURE_PATIENCE);
+    });
   } else {
     const auto wake = screen.waker();
     while (screen.frame(draw)) {
@@ -512,14 +545,18 @@ int main(const int argc, const char* const argv[]) {
     }
     std::fputs(
         "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET] [--title "
-        "TEXT]\n"
+        "TEXT] [FILE...]\n"
         "       iv_integrated_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "                             [--adb PATH]\n"
         "                             [--page integrated|logcat]\n"
         "                             [--layout mirror-terminal-logcat|\n"
         "                                       two-mirrors-terminal|\n"
         "                                       two-mirrors|\n"
-        "                                       two-mirrors-logcat]\n",
+        "                                       two-mirrors-logcat]\n"
+        "                             [select] [bookmark] [filter] [order]\n"
+        "                             [stream] [pause] [--quick TEXT]\n"
+        "                             [--search TEXT] [--color-tag TEXT]\n"
+        "                             [--hide-tag TEXT] [FILE...]\n",
         stderr);
   } catch (const std::exception& error) {
     // fputs cannot throw, which logging might.
