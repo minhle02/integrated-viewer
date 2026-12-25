@@ -15,14 +15,6 @@
 
 namespace iv::scrcpy {
 
-// The buttons of the device that the app has.
-enum NavButton : uint8_t {
-  NAV_BUTTON_BACK = 0,
-  NAV_BUTTON_HOME,
-  NAV_BUTTON_RECENTS,
-  NAV_BUTTON_MAX,
-};
-
 // From the view.
 struct DeviceChosen {
   std::string serial;
@@ -106,9 +98,6 @@ struct PluginPush {
 struct TextTyped {
   std::string utf8;
 };
-struct NavPressed {
-  NavButton button = NAV_BUTTON_BACK;
-};
 
 // From the sources.
 struct DevicesChanged {
@@ -121,9 +110,8 @@ struct FromMirror {
 using MirrorMsg =
     std::variant<DeviceChosen, DisplayChosen, DisplaysAsked, StartPressed,
                  StopPressed, RetryPressed, KeyboardToggled, SwipeToggled,
-                 Pointer, Wheel, Key, TextTyped, NavPressed, PanelToggled,
-                 OverlayToggled, PluginKey, PluginTouch, PluginText,
-                 PluginShell, PluginExec, PluginOpenStream, PluginPush,
-                 DevicesChanged, FromMirror>;
+                 Pointer, Wheel, Key, TextTyped, PanelToggled, OverlayToggled,
+                 PluginKey, PluginTouch, PluginText, PluginShell, PluginExec,
+                 PluginOpenStream, PluginPush, DevicesChanged, FromMirror>;
 
 }  // namespace iv::scrcpy

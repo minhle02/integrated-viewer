@@ -354,27 +354,21 @@ TEST_CASE("MirrorView: Retry is a button when the devices cannot be known") {
   CHECK(viewer.first<RetryPressed>() != nullptr);
 }
 
-// The right block ends 8 from the edge of the window: back is its first.
-// Four buttons of 30, two gaps of 4, a divider with 12 on each side.
-constexpr float BACK_X =
-    WIDTH - 8.0F - (4.0F * 30.0F + 2.0F * 4.0F + 25.0F) + 15.0F;
+// With no overlay, the keyboard button is the last of the toolbar, 8 from the
+// edge of the window. The keys of the device are not in the toolbar: they are
+// the navigation plugin.
+constexpr float KEYBOARD_X = WIDTH - 8.0F - 15.0F;
 
-TEST_CASE("MirrorView: the buttons of the device work while mirroring") {
+TEST_CASE("MirrorView: the keyboard button is the last of the toolbar") {
   Viewer viewer;
   viewer.state() = running();
   viewer.frames(2U);
-  viewer.click(BACK_X, 20.0F);
-  const NavPressed* const nav = viewer.first<NavPressed>();
-  REQUIRE(nav != nullptr);
-  CHECK(nav->button == NAV_BUTTON_BACK);
-}
-
-TEST_CASE("MirrorView: the buttons of the device do nothing before a mirror") {
-  Viewer idle;
-  idle.state().devices = {{"R1", ports::DEVICE_STATUS_READY}};
-  idle.frames(2U);
-  idle.click(BACK_X, 20.0F);
-  CHECK(idle.first<NavPressed>() == nullptr);
+  viewer.click(KEYBOARD_X, 20.0F);
+  CHECK(viewer.first<KeyboardToggled>() != nullptr);
+  // No button is left of it, in the place of the old keys of the device.
+  viewer.sent.clear();
+  viewer.click(KEYBOARD_X - 34.0F, 20.0F);
+  CHECK(viewer.sent.empty());
 }
 
 // The panel button is the last of the toolbar, 8 from the edge of the window.
@@ -395,12 +389,10 @@ TEST_CASE("MirrorView: the panel button sends PanelToggled") {
   viewer.frames(2U);
   viewer.click(PANEL_X, 20.0F);
   CHECK(viewer.first<PanelToggled>() != nullptr);
-  // The buttons before it keep their places.
+  // The keyboard button is just before it.
   viewer.sent.clear();
-  viewer.click(BACK_X - 34.0F, 20.0F);
-  const NavPressed* const nav = viewer.first<NavPressed>();
-  REQUIRE(nav != nullptr);
-  CHECK(nav->button == NAV_BUTTON_BACK);
+  viewer.click(PANEL_X - 34.0F, 20.0F);
+  CHECK(viewer.first<KeyboardToggled>() != nullptr);
 }
 
 // The swipe button goes in the middle of the toolbar, but at this width what

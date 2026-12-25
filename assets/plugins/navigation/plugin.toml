@@ -1,0 +1,5 @@
+id = "navigation"
+name = "Navigation"
+api = 2
+entry = "panel.lua"
+files = ["panel.lua"]

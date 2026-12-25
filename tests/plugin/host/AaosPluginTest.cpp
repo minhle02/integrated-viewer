@@ -14,6 +14,7 @@
 #include "PluginTestSupport.h"
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
+#include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/host/PluginHost.h"
 
 namespace iv::plugin {
@@ -130,6 +131,43 @@ TEST_CASE("The AAOS plugin loads, with the parts of its two cards") {
   CHECK(at<IconButton>(swhl, 4U).text == "Vol+");
   CHECK(shellOf(at<IconButton>(swhl, 4U)) == "cmd car_service inject-key 24");
   CHECK(shellOf(at<IconButton>(swhl, 7U)) == "cmd car_service inject-key 164");
+}
+
+// The navigation plugin that ships: Back, Home and Recent apps, as keys that
+// go down on press and up on release.
+TEST_CASE("The navigation plugin loads, with its three keys in a row") {
+  const PluginHost host({std::filesystem::path(IV_ASSET_DIR) / "plugins"});
+  const uint32_t slot = slotOf(host, "navigation");
+  const LuaPlugin& plugin = *host.plugins()[slot];
+  REQUIRE_FALSE(plugin.error().has_value());
+  CHECK(plugin.manifest().name == "Navigation");
+  // The folders are read in sorted order: after the AAOS plugin, before the
+  // pointer plugin.
+  CHECK(slotOf(host, "aaos") < slot);
+  CHECK(slot < slotOf(host, "pointer"));
+
+  const auto& column = std::get<GridLayout>(plugin.root().node);
+  REQUIRE(column.cells.size() == 1U);
+  const auto& keys = at<GridLayout>(column, 0U);
+  CHECK(keys.title.empty());
+  CHECK(keys.rows == 1U);
+  CHECK(keys.cols == 3U);
+  REQUIRE(keys.cells.size() == 3U);
+  const struct {
+    const char* text;
+    const char* icon;
+    uint32_t code;
+  } expected[] = {{"Back", "chevron-left", 4U},
+                  {"Home", "circle", 3U},
+                  {"Recents", "square", 187U}};
+  for (size_t index = 0U; index < keys.cells.size(); ++index) {
+    const auto& button = at<IconButton>(keys, index);
+    CHECK(button.text == expected[index].text);
+    CHECK(button.icon == IconNames::glyphOf(expected[index].icon));
+    const auto* const key = std::get_if<KeyForm>(&button.press);
+    REQUIRE(key != nullptr);
+    CHECK(key->code == expected[index].code);
+  }
 }
 
 // The example in the docs, which does not ship, must still load.

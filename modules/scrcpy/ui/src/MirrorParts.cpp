@@ -25,7 +25,6 @@
 #include "iv/ui/Text.h"
 #include "iv/ui/Theme.h"
 #include "iv/ui/ToggleButton.h"
-#include "iv/ui/Toolbar.h"
 
 namespace iv::scrcpy {
 namespace {
@@ -38,9 +37,8 @@ constexpr float FOCUS_WIDTH = 2.0F;
 constexpr float BANNER_HEIGHT = ui::CONTROL_HEIGHT + ui::SPACING_8;
 // An icon button is a little wider than a control is high.
 constexpr float ICON_BUTTON_WIDTH = 30.0F;
-// The width of the buttons on the right: three buttons, a divider and one more.
-constexpr float RIGHT_BLOCK = 4.0F * ICON_BUTTON_WIDTH + 2.0F * ui::SPACING_4 +
-                              2.0F * ui::SPACING_12 + 1.0F;
+// The width of the buttons on the right: the keyboard button.
+constexpr float RIGHT_BLOCK = ICON_BUTTON_WIDTH;
 // The button of the panel, and that of the overlay, are one more each, with a
 // gap before it.
 constexpr float OVERLAY_BUTTON_BLOCK = ICON_BUTTON_WIDTH + ui::SPACING_4;
@@ -51,19 +49,6 @@ constexpr float NOTE_ICON = 12.0F;
 constexpr const char* ESCAPE_KEY = "Esc";
 // Android's keycode of Esc.
 constexpr uint32_t ESCAPE_KEYCODE = 111U;
-
-void navButton(const char* const i_id, const char* const i_icon,
-               const char* const i_tooltip, const NavButton i_button,
-               const bool i_enabled, const ui::Look& i_look,
-               const mvu::Dispatch<MirrorMsg>& i_dispatch) {
-  if (ui::Button::draw({.id = i_id,
-                        .icon = i_icon,
-                        .disabled = !i_enabled,
-                        .tooltip = i_tooltip},
-                       i_look)) {
-    i_dispatch.send(NavPressed{i_button});
-  }
-}
 
 // Words in the middle of the area, one line under the other.
 void centered(const std::string_view i_text, const ui::TextKind i_kind,
@@ -375,16 +360,6 @@ void MirrorParts::rightButtons(const MirrorState& i_state,
       std::max(ImGui::GetCursorPosX(),
                ImGui::GetWindowWidth() - RIGHT_BLOCK - extra - ui::SPACING_8);
   ImGui::SetCursorPosX(right);
-  const bool running = isRunning(i_state);
-  navButton("back", ICON_CHEVRON_LEFT, "Back", NAV_BUTTON_BACK, running, i_look,
-            i_dispatch);
-  ImGui::SameLine(0.0F, ui::SPACING_4);
-  navButton("home", ICON_CIRCLE, "Home", NAV_BUTTON_HOME, running, i_look,
-            i_dispatch);
-  ImGui::SameLine(0.0F, ui::SPACING_4);
-  navButton("recents", ui::ICON_SQUARE, "Recent apps", NAV_BUTTON_RECENTS,
-            running, i_look, i_dispatch);
-  ui::Toolbar::divider(i_look);
   if (ui::ToggleButton::draw(
           {.id = "keyboard",
            .label = i_state.keyboardOn ? ICON_KEYBOARD : ICON_KEYBOARD_OFF,

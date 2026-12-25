@@ -37,9 +37,9 @@ class MirrorParts {
   static void swipeButton(const MirrorState& i_state, const ui::Look& i_look,
                           const mvu::Dispatch<MirrorMsg>& i_dispatch);
 
-  // The buttons at the right end of the toolbar: Back, Home, Recent apps, the
-  // keyboard, and with an overlay the plugins, and the overlay button if a
-  // plugin can draw.
+  // The buttons at the right end of the toolbar: the keyboard, and with an
+  // overlay the plugins, and the overlay button if a plugin can draw. The keys
+  // of the device (Back, Home, Recent apps) are a plugin: navigation.
   static void rightButtons(const MirrorState& i_state, const Overlay* i_overlay,
                            const ui::Look& i_look,
                            const mvu::Dispatch<MirrorMsg>& i_dispatch);

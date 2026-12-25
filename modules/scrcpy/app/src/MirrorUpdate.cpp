@@ -16,24 +16,6 @@ namespace {
 
 using Step = mvu::Step<MirrorState, MirrorCmd>;
 
-// Android's key codes of the device's buttons.
-constexpr uint32_t KEYCODE_HOME = 3U;
-constexpr uint32_t KEYCODE_BACK = 4U;
-constexpr uint32_t KEYCODE_APP_SWITCH = 187U;
-
-uint32_t keycodeOf(const NavButton i_button) {
-  switch (i_button) {
-    case NAV_BUTTON_BACK:
-      return KEYCODE_BACK;
-    case NAV_BUTTON_HOME:
-      return KEYCODE_HOME;
-    case NAV_BUTTON_RECENTS:
-    case NAV_BUTTON_MAX:
-      break;
-  }
-  return KEYCODE_APP_SWITCH;
-}
-
 bool isRunning(const MirrorState& i_state) {
   return std::holds_alternative<MirrorRunning>(i_state.phase);
 }
@@ -280,16 +262,6 @@ Step wheel(MirrorState i_state, const Wheel& i_wheel) {
   return {std::move(i_state), {SendControl{scroll}}};
 }
 
-Step navPressed(MirrorState i_state, const NavPressed& i_nav) {
-  if (!isRunning(i_state)) {
-    return {std::move(i_state), {}};
-  }
-  const uint32_t keycode = keycodeOf(i_nav.button);
-  return {std::move(i_state),
-          {SendControl{InjectKeycode{KEY_ACTION_DOWN, keycode, 0U, 0U}},
-           SendControl{InjectKeycode{KEY_ACTION_UP, keycode, 0U, 0U}}}};
-}
-
 // Pixels of a fraction from 0 to 1 of a side: the last pixel at most.
 uint32_t pixelOf(const float i_fraction, const uint32_t i_side) {
   if (i_side == 0U) {
@@ -486,9 +458,6 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
             }
             return Step{std::move(i_state),
                         {SendControl{InjectText{i_text.utf8}}}};
-          },
-          [&i_state](const NavPressed& i_nav) {
-            return navPressed(std::move(i_state), i_nav);
           },
           [&i_state](const PanelToggled&) {
             i_state.panelOpen = !i_state.panelOpen;

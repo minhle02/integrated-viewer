@@ -468,7 +468,7 @@ build/macos-release/apps/scrcpy-desktop/iv_scrcpy_desktop --screenshot out.png -
 | 7 | Scroll the wheel and the trackpad over the picture | The device scrolls in the same direction | |
 | 8 | Click the picture, then type text, Backspace, Enter and the arrow keys into a field on the device | The field receives them. A focus ring shows around the picture | |
 | 9 | Type Korean text with an input method | The device receives the characters | |
-| 10 | Press **Back**, **Home** and **Recents** | The device does each | |
+| 10 | Press **Plugins**, then **Back**, **Home** and **Recents** in the **Navigation** card. Hold **Back** | The device does each. The toolbar has no buttons for these keys. A held **Back** stays held on the device until the release | |
 | 11 | Turn the keyboard button off, click the picture, type | Nothing goes to the device. The ring and the words **Keys go to the device** go away | |
 | 12 | Press **Stop** | The mirror ends. The last picture stays, dark, with a banner **The mirror stopped.** | |
 | 13 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
@@ -648,13 +648,13 @@ The automatic tests cover the Lua sandbox, the layout, the panel in a hidden win
 | # | Do | Expect | OK |
 |---|---|---|---|
 | 1 | Start the app before a mirror runs | The toolbar has a **Plugins** button (panel-left) after the keyboard button. The panel is closed | |
-| 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins**, the **Grid** and **Single** buttons, and **Reload**. **Grid** is selected at the first start. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys), and the card **Pointer** | |
+| 2 | Start a mirror, then press **Plugins** | A window opens at the top left of the picture area, 300 wide. Its title bar has a grip, **Plugins**, the **Grid** and **Single** buttons, and **Reload**. **Grid** is selected at the first start. It shows the card **AAOS controls** with **CCP KNOB** (a knob, and the keys **Apps**, **Search**, **Back**) and **SWHL** (eight keys), the card **Navigation** (**Back**, **Home**, **Recents** in one row), and the card **Pointer** | |
 | 3 | Press **Plugins** again | The window closes, and the picture is not changed. Open it again | |
 | 4 | Drag the title bar over the picture, then past each edge of the area | The window follows the mouse, and stays inside the area. No touch goes to the device | |
 | 5 | Drag the bottom right corner to make it small, then large | It is not smaller than 240 x 160, and not larger than the area. The cards scroll when they do not fit | |
 | 6 | Make the app window smaller while the panel is at the right edge | The panel moves back inside the area | |
 | 7 | Click an empty place in the panel, between two cards | Nothing goes to the device. The picture does not get a touch | |
-| 8 | Click **Back** (a key button) on a tablet | The device goes back, as the toolbar's **Back** does | |
+| 8 | Click **Back** of the AAOS card on a tablet | The device goes back, as **Back** of the Navigation card does | |
 | 9 | Click **Search** and **Vol+** on a tablet | The device opens its search, and the volume goes up. Hold **Vol+**: the volume goes up each repeat, and the key goes up when the mouse does | |
 | 10 | Press the mouse on **Vol+**, move away from the button, and release | The key goes up at the release. The volume does not go on | |
 | 11 | Press the mouse on **Vol+**, then press **Stop** | The key goes up. The device does not get a stuck key | |
@@ -680,12 +680,12 @@ These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scr
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Start a mirror, then press **Plugins** | The window opens over the picture, with the cards **AAOS controls** and **Pointer**. The picture is visible around the window, and the window is not hidden by it | |
+| 1 | Start a mirror, then press **Plugins** | The window opens over the picture, with the cards **AAOS controls**, **Navigation** and **Pointer**. The picture is visible around the window, and the window is not hidden by it | |
 | 2 | Drag the window over the picture | The picture is cut where the window is, with no gap between them, and it follows the window with no lag | |
 | 3 | Open the display list in the toolbar while the panel is open and over it | Both windows show over the picture. The picture does not show through either of them | |
 | 4 | Close the panel | The whole picture shows at once | |
 | 5 | In the console run `document.getElementById('iv-video').style.clipPath` with the panel open | It starts with `path(`. After the panel closes, it is empty | |
-| 6 | Click **Back** and **Vol+** on a tablet | The same as on the desktop | |
+| 6 | Click **Back**, **Home** and **Recents** of the Navigation card, and **Vol+**, on a tablet | The same as on the desktop | |
 | 7 | Press the mouse on **Vol+**, then leave the tab with Ctrl+Tab | The key goes up when the tab loses the focus | |
 | 8 | Open the page with `window.ivPlugins` set to the folder of a plugin, with one card | The panel has the card of the aaos plugin and the card of that plugin | |
 | 9 | Set `window.ivPlugins` to a URL that gives 404 | The page loads. The console says that the folder was skipped. The AAOS card shows | |

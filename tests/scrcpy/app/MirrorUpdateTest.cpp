@@ -681,32 +681,6 @@ TEST_CASE("MirrorUpdate: keys and text go only when the keyboard is on") {
   CHECK(MirrorUpdate::apply(chosenState(), key).out.empty());
 }
 
-TEST_CASE("MirrorUpdate: a button of the device is a key down and up") {
-  const struct {
-    NavButton button;
-    uint32_t keycode;
-  } cases[] = {
-      {NAV_BUTTON_BACK, 4U}, {NAV_BUTTON_HOME, 3U}, {NAV_BUTTON_RECENTS, 187U}};
-  for (const auto& one : cases) {
-    const Step step =
-        MirrorUpdate::apply(runningState(), NavPressed{one.button});
-    REQUIRE(step.out.size() == 2U);
-    const auto* const down = std::get_if<SendControl>(&step.out[0]);
-    const auto* const up = std::get_if<SendControl>(&step.out[1]);
-    REQUIRE(down != nullptr);
-    REQUIRE(up != nullptr);
-    const auto* const downKey = std::get_if<InjectKeycode>(&down->message);
-    const auto* const upKey = std::get_if<InjectKeycode>(&up->message);
-    REQUIRE(downKey != nullptr);
-    REQUIRE(upKey != nullptr);
-    CHECK(downKey->keycode == one.keycode);
-    CHECK(downKey->action == KEY_ACTION_DOWN);
-    CHECK(upKey->action == KEY_ACTION_UP);
-  }
-  CHECK(MirrorUpdate::apply(chosenState(), NavPressed{NAV_BUTTON_HOME})
-            .out.empty());
-}
-
 TEST_CASE("MirrorUpdate: the devices are kept, and a gone device is dropped") {
   MirrorState state = chosenState();
   state = MirrorUpdate::apply(std::move(state),
