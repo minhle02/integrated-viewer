@@ -16,7 +16,7 @@ The engine only indexes, caches and queries logs. A **capture service** runs bes
 
 | Need | How the design meets it |
 |---|---|
-| Devices, on desktop and web | One ADB client. It holds pure logic and uses a `Transport`. On desktop, the transport is a TCP socket. On the web, the website's host is the transport. |
+| Devices, on desktop and web | One ADB client. It holds pure logic. The device loop opens the connections. On desktop, a connection is a TCP socket. On the web, a connection is a stream of the website's host. |
 | A stream that the engine can filter and search | The stream is one growing file. The engine opens it with `OpenFiles`. It follows the file through the `GrowingFiles` port. |
 | An app or page without devices | It has no `Streamer` and no `GrowingFiles` port. Nothing asks it for devices. |
 | Pause | The view stops following the newest line. The engine and the capture service do not know about pause. |
@@ -24,7 +24,7 @@ The engine only indexes, caches and queries logs. A **capture service** runs bes
 **Philosophy**
 
 - The ADB client turns bytes into meaning. It opens no sockets. It starts no threads. It reads no clock.
-- A transport gives byte streams to an ADB server. One ADB connection is one stream.
+- The device loop gives byte streams to an ADB server. One ADB connection is one channel of the loop.
 - The tool speaks to the ADB server, not to the USB protocol of the device.
 - On the web, the website's host owns the network. The host handles addresses, tokens, WebRTC, WebSocket and PacketMux. The viewer asks its host for a stream. The viewer knows nothing about how the host carries it.
 - The engine queries logs. It does not manage devices.
@@ -77,10 +77,10 @@ This section lists each module, what it holds, and what it depends on.
 
 | Module | Holds | Depends on |
 |---|---|---|
-| `iv_adb` | Encoding and decoding of the protocol: `Handshake`, `DeviceListDecoder`, `ServiceName`, and the `Stream` and `Transport` interfaces | `iv_base` |
-| `iv_ports` | `DeviceService`, `LiveSource`, `ServerLauncher`, `CaptureStore`, `TempFileStore`, `TempFile`, `GrowingFiles` | `iv_base` |
-| `iv_device` | `AdbDeviceService` | `iv_adb`, `iv_ports` |
-| `iv_platform` | Desktop: `SocketTransport`, `ProcessServerLauncher`, `AdbLocator`, `DiskTempFileStore`. Web: `BrowserTransport`, `OpfsTempFileStore` | `iv_adb`, `iv_ports` |
+| `iv_adb` | Encoding and decoding of the protocol: `Handshake`, `DeviceListDecoder`, `ServiceName`, and `StreamUpdate`, the state machine of one stream | `iv_base` |
+| `iv_ports` | `DeviceService`, `Reactor`, `ServerLauncher`, `CaptureStore`, `TempFileStore`, `TempFile`, `GrowingFiles` | `iv_base` |
+| `iv_device` | `AdbDeviceService`, `DeviceWatchUpdate` | `iv_adb`, `iv_ports` |
+| `iv_platform` | Desktop: `PollReactor`, `ProcessServerLauncher`, `AdbLocator`, `DiskTempFileStore`. Web: `BrowserReactor`, `OpfsTempFileStore` | `iv_ports` |
 | `iv_logcat_core` | `LineAssembler` | Same as other core code |
 | `iv_logcat_capture` | `CaptureService`, `IngestUpdate` and its file tasks, `JoinFinder` | The api, core and ports modules, `iv_adb`, `iv_io`. Not the engine. |
 | `iv_logcat_engine` | `GrowthFeed`, `CaptureReader`, `CaptureTail` | Never `iv_adb` or `iv_logcat_capture` |
@@ -92,21 +92,26 @@ The platform module does not know logcat. The app gives the store a folder, `tem
 
 This section gives the interfaces of each layer and the rules that they follow.
 
-### 4.1 ADB, transport and device
+### 4.1 ADB, reactor and device
 
-This subsection describes the ADB client, the transports and the device service.
+This subsection describes the ADB client, the reactor and the device service.
 
 ```mermaid
 classDiagram
-    class Transport {
-        <<interface adb>>
-        open() Stream
+    class Reactor {
+        <<interface ports>>
+        open(channel, endpoint)
+        send(channel, bytes)
+        pauseRead(channel)
+        resumeRead(channel)
+        close(channel)
     }
-    class Stream {
-        <<interface adb>>
-        read(buffer, timeout) ReadResult
-        write(bytes)
-        cancel()
+    class StreamUpdate {
+        <<adb>>
+        start(services) StreamState
+        opened(state) StreamStep
+        received(state, bytes) StreamStep
+        closed(state, error) StreamStep
     }
     class Handshake {
         request() bytes
@@ -121,32 +126,27 @@ classDiagram
         watch(listener)
         unwatch(listener)
         retry()
-        openLogcat(serial) LiveSource
-    }
-    class LiveSource {
-        <<interface ports>>
-        read(buffer, timeout) ReadResult
-        cancel()
     }
     class ServerLauncher {
         <<interface ports>>
-        startServer()
+        startCommand() optional~Process~
     }
-    Transport ..> Stream : opens
     DeviceService <|.. AdbDeviceService
-    DeviceService ..> LiveSource : opens
-    AdbDeviceService --> Transport
+    AdbDeviceService --> DeviceWatchUpdate : adds to the Router
     AdbDeviceService --> ServerLauncher : desktop only
-    AdbDeviceService ..> Handshake
-    AdbDeviceService ..> DeviceListDecoder
-    Transport <|.. SocketTransport
-    Transport <|.. BrowserTransport
+    DeviceWatchUpdate ..> StreamUpdate
+    DeviceWatchUpdate ..> DeviceListDecoder
+    DeviceWatchUpdate ..> Reactor : channels, through the Router
+    StreamUpdate --> Handshake
+    Reactor <|.. PollReactor
+    Reactor <|.. BrowserReactor
     ServerLauncher <|.. ProcessServerLauncher
 ```
 
-- `Stream::read` waits at most for the timeout. It returns data, a timeout or the end. Any thread can call `cancel`. A call to `cancel` wakes a read that waits.
-- `LiveSource` has the same shape as `Stream`. The reason is that the ports may not depend on `iv_adb`.
-- `ReadResult` and `ReadState` are in `iv_base`.
+- `Reactor` opens channels and does not wait. A channel goes to an `Endpoint`: the ADB server (`AdbServer`) or a program (`Process`). The reactor reports `Opened`, `Received`, `Sent` and `Closed` to the loop.
+- `StreamUpdate` drives a `Handshake` from the events of one channel. It does no I/O. The feature that owns the channel writes what `StreamUpdate` gives, and closes the channel when the stream ends.
+- `DeviceWatchUpdate` is a feature of the device loop. It follows `host:track-devices`. `AdbDeviceService` adds it to the `io::Router` and passes its news to the listeners.
+- `ServerLauncher` gives only the program that starts the server (`adb start-server`) as a `Process`. It starts nothing itself.
 
 ### 4.2 Capture service and engine
 
@@ -218,9 +218,9 @@ using StreamEvent = std::variant<DeviceList, StreamChanged>;
 - `CaptureService::start` removes the captures that have ended. It cancels the capture that runs. Then it posts `StartIngest` for the new capture. `stop` posts `CancelIngest` for the last capture. Neither call waits.
 - The device loop must stop before the capture service ends. The engine follows the files of the service, so the service must exist longer than the engine.
 
-## 5. ADB client and transports
+## 5. ADB client and reactors
 
-This section describes the ADB protocol that the client speaks, the two transports, and the device list with the server.
+This section describes the ADB protocol that the client speaks, the two reactors, and the device list with the server.
 
 ### 5.1 Protocol
 
@@ -240,18 +240,18 @@ A request has 4 hex digits of length. The service name follows. The reply is `OK
 
 These are the client files: [Handshake.h](../../../modules/adb/include/iv/adb/Handshake.h), [DeviceListDecoder.h](../../../modules/adb/include/iv/adb/DeviceListDecoder.h), [AdbDeviceService.h](../../../modules/device/include/iv/device/AdbDeviceService.h).
 
-### 5.2 Transports
+### 5.2 Reactors
 
-This subsection compares the desktop transport with the web transport.
+This subsection compares the desktop reactor with the web reactor.
 
-| | Desktop `SocketTransport` | Web `BrowserTransport` |
+| | Desktop `PollReactor` | Web `BrowserReactor` |
 |---|---|---|
-| `open` | TCP to `127.0.0.1:5037` | Asks the host for a stream |
-| `read` | Waits for the socket up to the timeout, then reads | Calls the host stream's `read`. It cancels the call at the timeout. |
-| `cancel` | Wakes the wait | Calls the host stream's `close` |
-| Backpressure | The TCP window | The host reads from the network only as fast as the viewer reads |
+| `open` to the ADB server | TCP to `127.0.0.1:5037` | Asks the host for a stream |
+| Bytes in | The loop waits on the sockets with `poll`, and reads when a socket has bytes | The host's reads call the reactor back. The reactor reports `Received`. |
+| `close` | Closes the socket | Calls the host stream's `close` |
+| Backpressure | `pauseRead`, and the TCP window | `pauseRead`. The host reads from the network only as fast as the viewer reads. |
 
-Reads wait, as `ByteSource::read` waits. Only the device thread and the ingest thread make reads.
+No call waits. The reactor reports every result as an event on the loop's thread. The web checks for the page's adb host with `BrowserReactor::isOffered()`.
 
 ### 5.3 The device list and the server
 
@@ -260,17 +260,17 @@ This subsection describes how the device service gets the device list and starts
 ```mermaid
 sequenceDiagram
     participant C as CaptureService
-    participant D as AdbDeviceService
-    participant T as Transport
-    participant L as ServerLauncher
+    participant D as DeviceWatchUpdate<br/>(device loop)
+    participant R as Reactor
     participant A as ADB server
 
     C->>D: watch
-    D->>T: open
-    T-->>D: refused
-    D->>L: startServer
-    L->>A: adb start-server
-    D->>T: open
+    D->>R: open AdbServer channel
+    R-->>D: Closed, refused
+    D->>R: open Process channel: adb start-server
+    R->>A: starts it
+    R-->>D: Closed, exit code 0
+    D->>R: open AdbServer channel
     D->>A: host:track-devices
     A-->>D: OKAY
     loop each change of devices
@@ -280,9 +280,11 @@ sequenceDiagram
     end
 ```
 
-- When the connection ends, the service sends an empty list with the reason. It tries again after a pause. The pause starts at 500 ms and grows to 8 s (`AdbTimes`). It starts the server only on the first try and on **Retry**.
-- One mutex stops two threads from starting the server at the same time. A `FAIL` reply never starts the server.
-- The launcher runs `<adb> start-server` without a shell. It sends the output to the null device. The reason: the daemon that it leaves would hold a pipe open.
+- When the connection ends, the watch sends an empty list with the reason. It tries again after a pause. The pause starts at 500 ms and grows to 8 s (`AdbTimes`).
+- When the watch cannot reach the server, it starts the server with a process channel. It does this only on the first try and on **Retry**. The program is `<adb> start-server`, from `ServerLauncher::startCommand`. The start may run for 15 s at most (`AdbTimes::serverStart`). When the program ends with exit code 0, the watch connects again.
+- The watch is one feature on one loop, so two starts of the server cannot run together. A `FAIL` reply never starts the server.
+- The launcher runs `<adb> start-server` without a shell. The reactor reads the output of the process as `Received` events. The watch keeps the last words of it for the error message.
+- A close of the process channel by the watch ends the process (SIGTERM, then SIGKILL after 500 ms). The server that the process started stays.
 - `AdbLocator` finds `adb` in this order:
   1. The `--adb` option.
   2. `ANDROID_HOME`.
@@ -290,7 +292,7 @@ sequenceDiagram
   4. `PATH`.
 
   An app opened from Finder does not get the shell's `PATH`. The locator also honors `ANDROID_ADB_SERVER_PORT`.
-- On the web, there is nothing to start. `AdbDeviceService` has no launcher. The app shows the reason that the host gives.
+- On the web, there is nothing to start. `AdbDeviceService` has no launcher. A process channel is not available on the web. The app shows the reason that the host gives.
 
 ## 6. Captures
 
@@ -381,8 +383,8 @@ This subsection shows the parts on the web and what each one does.
 
 ```mermaid
 flowchart LR
-    subgraph wasm["Viewer (WASM threads)"]
-        T["BrowserTransport<br/>device and ingest threads"]
+    subgraph wasm["Viewer (WASM)"]
+        T["BrowserReactor<br/>device loop, main thread"]
         O["OpfsTempFileStore<br/>its own thread"]
     end
     subgraph page["Host website, main thread (JS)"]
@@ -426,9 +428,9 @@ interface IvAdbHost {
 
 - Without `ivAdbHost`, the viewer works with files. It shows no device controls.
 - Another website can set its own `ivAdbHost`. The viewer does not change. See [How to integrate the web viewer](../../guides/how-to-integrate-web.md).
-- `BrowserTransport` gives `open` 15 s and `write` 10 s (`BrowserTimes`). If the host does not take a write in time, the write fails. The transport then closes its stream. A host's promise cannot be taken back. So the transport ignores anything that the host does later.
+- `BrowserReactor` gives `open` 15 s and `write` 10 s. If the host does not take a write in time, the channel closes with an error. A host's promise cannot be taken back. So the reactor ignores anything that the host does later.
 - A piece larger than the reader's buffer stays in the page. It waits there until the next read.
-- Before `write`, the transport copies the bytes out of the WASM memory. WebSockets and data channels refuse shared memory.
+- Before `write`, the reactor copies the bytes out of the WASM memory. WebSockets and data channels refuse shared memory.
 
 ### 8.3 Opening a connection
 
@@ -436,7 +438,7 @@ This subsection shows the steps from the first `open` to a stream on the backend
 
 ```mermaid
 sequenceDiagram
-    participant V as BrowserTransport
+    participant V as BrowserReactor
     participant H as ivAdbHost
     participant M as SessionManager
     participant P as Vite proxy
@@ -487,7 +489,7 @@ This section lists what each build and each program gets.
 
 | Where | Gets |
 |---|---|
-| Desktop | `CaptureService` over `AdbDeviceService`. `AdbDeviceService` uses `SocketTransport` and `ProcessServerLauncher`. The capture service also uses `DiskTempFileStore`. It is the engine's `growing` port and the app's streamer. The `--adb PATH` option sets the path to `adb`. |
-| Web, with `ivAdbHost` | The same, but over `BrowserTransport` and `OpfsTempFileStore` |
+| Desktop | `CaptureService` over `AdbDeviceService`. The loop of the program runs `PollReactor`. `AdbDeviceService` runs on that loop and uses `ProcessServerLauncher`. The capture service also uses `DiskTempFileStore`. It is the engine's `growing` port and the app's streamer. The `--adb PATH` option sets the path to `adb`. |
+| Web, with `ivAdbHost` | The same, but over `BrowserReactor` and `OpfsTempFileStore`, with no launcher |
 | The engine program, for VSCode | The same as desktop, behind the host program. The extension reaches it as a remote streamer. See [Remote engine](../remote-engine/DESIGN.md). |
 | Web without devices, web with a host's engine, the command line | No streamer. The command line's `devices` and `logcat` commands use the device service directly. |

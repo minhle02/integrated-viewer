@@ -343,9 +343,9 @@ sequenceDiagram
 
 - The app drives a stream, and the program runs it. The program decides nothing about when to start.
 - With `--streams`, `Main` makes these parts:
-  - A `SocketTransport` to the port of the adb server.
   - A `ProcessServerLauncher`.
-  - An `AdbDeviceService` with the default `AdbTimes`.
+  - A `ProgramLoop`, the device loop.
+  - An `AdbDeviceService` on that loop, with the default `AdbTimes`.
   - A `DiskTempFileStore(folder, "logcat")`.
 
   Before it serves, it removes the captures that are older than 72 hours.

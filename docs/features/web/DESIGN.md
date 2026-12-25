@@ -22,7 +22,7 @@ This design has a cost. Threads need `SharedArrayBuffer`. The browser gives `Sha
 
 This section lists the rules that the web design follows.
 
-- Browser code sits behind the existing interfaces: `FileSystem`, `ByteSource`, `CacheStore`, `TempFileStore`, `adb::Transport`, `Host`.
+- Browser code sits behind the existing interfaces: `FileSystem`, `ByteSource`, `CacheStore`, `TempFileStore`, `ports::Reactor`, `Host`.
 - CMake picks the source files for each platform. Shared code has no `#ifdef`.
 - A **picked file** is a file that the user chooses in the browser. The engine knows a picked file by a made-up path.
 - Only the main thread of the browser uses browser objects.
@@ -46,7 +46,7 @@ flowchart TB
     Start -->|"else"| Local["LocalWiring"]
     Local --> LE["engine in the page<br/>LocalBridge, ThreadPool, OpfsCacheStore"]
     Local --> LF["picked files<br/>BrowserFilePicker, BrowserFileSystem"]
-    Local -->|"window.ivAdbHost is set"| LD["devices<br/>BrowserTransport, AdbDeviceService,<br/>OpfsTempFileStore, CaptureService"]
+    Local -->|"window.ivAdbHost is set"| LD["devices<br/>BrowserReactor, AdbDeviceService,<br/>OpfsTempFileStore, CaptureService"]
     Remote --> RE["engine on the server<br/>RpcBridge over BrowserRemote"]
     Remote --> RF["the host's files<br/>RemoteFilePicker, RemoteHostFiles"]
 ```
@@ -220,7 +220,7 @@ This section lists the other browser parts and what each one does.
 |---|---|---|
 | `OpfsCacheStore` | `CacheStore` | Stores caches in the private file system of the origin (OPFS), under `iv_cache/`. It makes one folder for each identity. A lock file lets only one tab write a cache. One thread of the store does all the work. At the start, `removeAll` removes every cache whose lock is free. |
 | `OpfsTempFileStore` | `TempFileStore` | Stores the captures in `temp-live-run`. Stores the files made for downloads in `temp-save`. |
-| `BrowserTransport` | `adb::Transport` | Reaches adb through `window.ivAdbHost` |
+| `BrowserReactor` | `ports::Reactor` | Gives the device loop its channels to adb through `window.ivAdbHost`. `BrowserReactor::isOffered()` tells whether the page has an adb host. |
 | `BrowserDownload` | | Starts a download of a file in OPFS |
 | `BrowserRemote` | `ByteLink` | Provides a link over `window.ivRemote`. It runs on the main thread. |
 | `RemoteFilePicker` | | Turns the names from `ivRemote.chooseFiles()` into the chosen files |

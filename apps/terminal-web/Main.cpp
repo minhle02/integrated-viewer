@@ -18,7 +18,7 @@
 #include "iv/kvstorage/Store.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserKvBackend.h"
-#include "iv/platform/BrowserTransport.h"
+#include "iv/platform/BrowserReactor.h"
 #include "iv/platform/ProgramLoop.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/terminal/app/QuickSettings.h"
@@ -59,11 +59,6 @@ class NoDevices final : public ports::DeviceService {
   }
   void unwatch(ports::DeviceListener& /*i_listener*/) override {}
   void retry() override {}
-  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
-      const std::string& /*i_serial*/) override {
-    return std::unexpected(
-        base::Error{base::ERROR_CODE_IO, "this page has no devices"});
-  }
 };
 
 using Runtime = mvu::Runtime<TerminalUpdate>;
@@ -123,7 +118,6 @@ class WebApp {
          const ui::FontSet i_fonts)
       : m_fontFiles(std::move(i_fontFiles)),
         m_window(std::move(i_window)),
-        m_transport(platform::BrowserTimes{}),
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
         m_feed(FEED_LIMIT),
@@ -156,16 +150,15 @@ class WebApp {
   }
 
   std::unique_ptr<ports::DeviceService> makeDevices() {
-    if (platform::BrowserTransport::isOffered()) {
-      return std::make_unique<device::AdbDeviceService>(
-          m_loop->router(), m_transport, device::AdbTimes{});
+    if (platform::BrowserReactor::isOffered()) {
+      return std::make_unique<device::AdbDeviceService>(m_loop->router(),
+                                                        device::AdbTimes{});
     }
     return std::make_unique<NoDevices>();
   }
 
   apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
   std::unique_ptr<ui::Window> m_window;
-  platform::BrowserTransport m_transport;
   // The loop of the device features, on this thread. It runs once they are
   // made, and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;

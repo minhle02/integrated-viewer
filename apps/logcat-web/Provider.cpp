@@ -16,7 +16,6 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/BrowserKvBackend.h"
-#include "iv/platform/BrowserTransport.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/OpfsTempFileStore.h"
 
@@ -115,13 +114,9 @@ Provider<platform::RemoteHostFiles>::create() {
   return std::make_unique<platform::RemoteHostFiles>();
 }
 
-std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {
-  return std::make_unique<platform::BrowserTransport>(platform::BrowserTimes{});
-}
-
 std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
-    io::Router& o_router, adb::Transport& i_transport) {
-  return std::make_unique<device::AdbDeviceService>(o_router, i_transport,
+    io::Router& o_router) {
+  return std::make_unique<device::AdbDeviceService>(o_router,
                                                     device::AdbTimes{});
 }
 

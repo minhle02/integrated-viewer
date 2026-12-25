@@ -1,21 +1,20 @@
 // The launcher and the locator, with shell scripts standing in for adb.
 
 #include <catch2/catch_test_macros.hpp>
-#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <random>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/ProcessServerLauncher.h"
 
 namespace iv::platform {
 namespace {
-
-constexpr std::chrono::milliseconds PATIENCE{10000};
 
 // A stand-in for adb: a shell script in a folder.
 struct Script {
@@ -55,40 +54,23 @@ class Folder {
   std::filesystem::path m_path;
 };
 
-std::string contentOf(const std::filesystem::path& i_file) {
-  std::ifstream stream(i_file);
-  std::string text;
-  std::getline(stream, text);
-  return text;
+TEST_CASE("ProcessServerLauncher names adb start-server as the command") {
+  const Folder folder;
+  const auto adb = folder.make({"ok", ""});
+  const ProcessServerLauncher launcher(adb);
+
+  // Empty if there is no command, which the checks then find.
+  const ports::Process command =
+      launcher.startCommand().value_or(ports::Process{});
+
+  CHECK(command.program == adb);
+  CHECK(command.words == std::vector<std::string>{"start-server"});
 }
 
-TEST_CASE("ProcessServerLauncher runs adb start-server") {
-  const Folder folder;
-  const std::filesystem::path said = folder.path() / "said";
-  const auto adb =
-      folder.make({"ok", std::format("echo \"$@\" > '{}'", said.string())});
-  ProcessServerLauncher launcher(adb, PATIENCE);
+TEST_CASE("ProcessServerLauncher has no command without an adb program") {
+  const ProcessServerLauncher launcher(std::nullopt);
 
-  const auto started = launcher.startServer();
-
-  CHECK(started.has_value());
-  CHECK(contentOf(said) == "start-server");
-}
-
-TEST_CASE("ProcessServerLauncher reports what goes wrong") {
-  const Folder folder;
-  ProcessServerLauncher none(std::nullopt, PATIENCE);
-  ProcessServerLauncher missing(folder.path() / "no-adb", PATIENCE);
-  ProcessServerLauncher failing(folder.make({"bad", "exit 3"}), PATIENCE);
-  ProcessServerLauncher slow(folder.make({"slow", "exec sleep 30"}),
-                             std::chrono::milliseconds(50));
-
-  CHECK_FALSE(none.startServer().has_value());
-  CHECK_FALSE(missing.startServer().has_value());
-  CHECK_FALSE(failing.startServer().has_value());
-  const auto late = slow.startServer();
-  REQUIRE_FALSE(late.has_value());
-  CHECK(late.error().message.ends_with("did not finish"));
+  CHECK_FALSE(launcher.startCommand().has_value());
 }
 
 TEST_CASE("AdbLocator takes the server's port from the environment") {

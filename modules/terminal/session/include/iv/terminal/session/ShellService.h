@@ -9,7 +9,7 @@
 #include "iv/io/DeviceFeature.h"
 #include "iv/io/Outbox.h"
 #include "iv/io/Router.h"
-#include "iv/ports/ShellLink.h"
+#include "iv/ports/AdbdUser.h"
 #include "iv/terminal/api/Shell.h"
 #include "iv/terminal/core/Feed.h"
 #include "iv/terminal/session/ShellTimes.h"

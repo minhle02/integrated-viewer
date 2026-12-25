@@ -25,7 +25,7 @@ These words have one meaning in the I/O loop documents:
 
 This section explains the problems that the I/O loop must solve.
 
-The apps use one thread for each wait. The `adb::Stream` port is blocking: a read waits with a time limit, and another thread cancels it. So each connection needs its own thread, and often two: one to read and one to write.
+The apps use one thread for each wait. The device ports block: a read waits with a time limit, and another thread cancels it. So each connection needs its own thread, and often two: one to read and one to write.
 
 These are the threads of the integrated app. The desktop numbers are measured with `ps -M` and `sample` on macOS, with the release build. The web numbers come from the `PTHREAD_POOL_SIZE` of each page and from the count in its build file.
 

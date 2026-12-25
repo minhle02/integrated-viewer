@@ -46,11 +46,6 @@ class FakeDevices final : public ports::DeviceService {
     listener = nullptr;
   }
   void retry() override { ++retries; }
-  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
-      const std::string& /*i_serial*/) override {
-    return std::unexpected(base::Error{base::ERROR_CODE_IO, "no"});
-  }
-
   ports::DeviceListener* listener = nullptr;
   int64_t retries = 0;
 };

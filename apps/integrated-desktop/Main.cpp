@@ -76,7 +76,6 @@
 #include "iv/platform/ProcessStarter.h"
 #include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
-#include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/plugin/host/PanelSettings.h"
@@ -95,8 +94,6 @@
 namespace iv::integrated {
 namespace {
 
-// How long "adb start-server" may take.
-constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 // How long a picture of the window waits for the devices to be known.
 constexpr std::chrono::seconds SCREENSHOT_PATIENCE{5};
 // What a change of device asks while a widget is active.
@@ -187,19 +184,16 @@ int32_t run(const Options& i_options) {
   }
 
   // Made once for the whole app, and before everything that uses them, as long
-  // as it lives: the transport, the launcher, the devices and the mirrors' hub.
-  platform::SocketTransport transport(platform::AdbLocator::serverPort());
-  platform::ProcessServerLauncher launcher(
-      platform::AdbLocator::find(i_options.adb,
-                                 platform::AdbLocator::environment()),
-      ADB_START_PATIENCE);
+  // as it lives: the launcher, the devices and the mirrors' hub.
+  platform::ProcessServerLauncher launcher(platform::AdbLocator::find(
+      i_options.adb, platform::AdbLocator::environment()));
   // The loop of the device features. It runs once they are made (see running),
   // and stops before they end.
   auto loop = platform::ProgramLoop::make();
   if (!loop) {
     return fail(loop.error().message);
   }
-  device::AdbDeviceService devices((*loop)->router(), transport, launcher,
+  device::AdbDeviceService devices((*loop)->router(), launcher,
                                    device::AdbTimes{});
   scrcpy::MirrorHub hub((*loop)->router(), readServer());
 

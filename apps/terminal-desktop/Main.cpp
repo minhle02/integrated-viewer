@@ -30,7 +30,6 @@
 #include "iv/platform/DiskKvBackend.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/ProgramLoop.h"
-#include "iv/platform/SocketTransport.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
 #include "iv/terminal/app/TerminalSource.h"
@@ -47,8 +46,6 @@ namespace {
 
 using Runtime = mvu::Runtime<TerminalUpdate>;
 
-// How long "adb start-server" may take.
-constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 // How long a step of a screenshot may take.
 constexpr std::chrono::seconds STEP_PATIENCE{10};
 // How much output may wait for the screen.
@@ -203,18 +200,15 @@ int32_t run(const Options& i_options) {
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
 
   // Before everything that uses them, as long as it lives.
-  platform::SocketTransport transport(platform::AdbLocator::serverPort());
-  platform::ProcessServerLauncher launcher(
-      platform::AdbLocator::find(i_options.adb,
-                                 platform::AdbLocator::environment()),
-      ADB_START_PATIENCE);
+  platform::ProcessServerLauncher launcher(platform::AdbLocator::find(
+      i_options.adb, platform::AdbLocator::environment()));
   // The loop of the device features. It runs once they are made, and stops
   // before they end.
   auto loop = platform::ProgramLoop::make();
   if (!loop) {
     return fail(loop.error().message);
   }
-  device::AdbDeviceService devices((*loop)->router(), transport, launcher,
+  device::AdbDeviceService devices((*loop)->router(), launcher,
                                    device::AdbTimes{});
 
   Feed feed(FEED_LIMIT);

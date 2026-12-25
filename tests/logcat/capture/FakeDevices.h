@@ -152,13 +152,6 @@ class FakeDeviceService final : public ports::DeviceService,
     ++m_retryCount;
   }
 
-  // The logs are opened through the loop.
-  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
-      const std::string& /*i_serial*/) override {
-    return std::unexpected(
-        base::Error{base::ERROR_CODE_NOT_FOUND, "use the device loop"});
-  }
-
   // Reactor, on the loop's thread but for wake.
 
   void wait(const std::optional<base::Clock::time_point> i_deadline) override {

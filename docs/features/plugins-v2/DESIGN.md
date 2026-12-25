@@ -276,7 +276,7 @@ sequenceDiagram
 - A write puts bytes in the stream's send queue. The hook `toSend` makes the service take the bytes and post one write. The hub posts the next write when the first one is done. Shell v2 wraps the bytes as `STDIN`. `p:closeInput()` sends `CLOSE_STDIN`. A write that takes more than 5 s (`MirrorTimes::streamWrite`) fails the stream.
 - `close` ends the stream, and the hub closes its channel. No call waits.
 - The stop of the mirror (`EndDeviceWork`), or of the plugin, ends each of its streams. The hub closes their channels.
-- `dev.connect` is the same, with `tcp:<port>` or `localabstract:<name>` and no packets (`PlainProcess`). The device closes the stream at once when no one listens on the port: the open gives `nil, "failed"` with the device's message.
+- `dev.connect` is the same, with `tcp:<port>` or `localabstract:<name>` and no packets. The device closes the stream at once when no one listens on the port: the open gives `nil, "failed"` with the device's message.
 - At most 16 streams are open at once, for all plugins. `dev.spawn` and `dev.connect` give `nil, "busy"` past that.
 
 ### 2.7 An asset to the device

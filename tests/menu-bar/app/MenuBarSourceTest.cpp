@@ -21,11 +21,6 @@ class FakeDevices final : public ports::DeviceService {
     ++unwatched;
   }
   void retry() override {}
-  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
-      const std::string& /*i_serial*/) override {
-    return std::unexpected(base::Error{base::ERROR_CODE_IO, "none"});
-  }
-
   std::vector<ports::DeviceListener*> listeners;
   uint32_t watched = 0U;
   uint32_t unwatched = 0U;

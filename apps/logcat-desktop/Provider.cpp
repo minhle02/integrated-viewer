@@ -17,14 +17,10 @@
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ExecutablePath.h"
 #include "iv/platform/ProcessServerLauncher.h"
-#include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 
 namespace iv::desktop {
 namespace {
-
-// How long "adb start-server" may take.
-constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 
 // One thread per core, but no more than 6: that keeps up with a disk of
 // 1.4 GB/s, and leaves the other cores to the rest of the machine.
@@ -84,23 +80,16 @@ std::unique_ptr<logcat::Engine> Provider<logcat::Engine>::create(
   return bridge::LocalBridge::connect(i_ports, settings, std::move(i_wake));
 }
 
-std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {
-  return std::make_unique<platform::SocketTransport>(
-      platform::AdbLocator::serverPort());
-}
-
 std::unique_ptr<ports::ServerLauncher> Provider<ports::ServerLauncher>::create(
     const std::optional<std::filesystem::path>& i_adb) {
   return std::make_unique<platform::ProcessServerLauncher>(
-      platform::AdbLocator::find(i_adb, platform::AdbLocator::environment()),
-      ADB_START_PATIENCE);
+      platform::AdbLocator::find(i_adb, platform::AdbLocator::environment()));
 }
 
 std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
-    io::Router& o_router, adb::Transport& i_transport,
-    ports::ServerLauncher& i_launcher) {
-  return std::make_unique<device::AdbDeviceService>(
-      o_router, i_transport, i_launcher, device::AdbTimes{});
+    io::Router& o_router, ports::ServerLauncher& i_launcher) {
+  return std::make_unique<device::AdbDeviceService>(o_router, i_launcher,
+                                                    device::AdbTimes{});
 }
 
 std::filesystem::path Provider<ports::TempFileStore>::folder() {

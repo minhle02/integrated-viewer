@@ -43,7 +43,7 @@ build\windows-release\apps\desktop\iv_logcat_desktop.exe
 
 These tests build only on macOS and Linux, because they use POSIX calls:
 
-- `MappedFileTest`, `ProcessServerLauncherTest`, `SocketTransportTest` and `StdioPipesTest` in the platform tests.
+- `MappedFileTest`, `ProcessServerLauncherTest` and `StdioPipesTest` in the platform tests.
 - `iv_engine_program_tests`, which runs `iv_logcat_host` as a process.
 
 ## Release files

@@ -1,21 +1,14 @@
 #include "DeviceCommands.h"
 
-#include <chrono>
-#include <cstddef>
-#include <cstdio>
 #include <cstdlib>
 #include <mutex>
 #include <optional>
 #include <print>
 #include <semaphore>
 #include <string>
-#include <vector>
 
 namespace iv::cli {
 namespace {
-
-constexpr size_t READ_SIZE = 65536U;
-constexpr std::chrono::milliseconds READ_WAIT{1000};
 
 // Keeps the first thing it is told.
 class FirstSnapshot final : public ports::DeviceListener {
@@ -70,10 +63,11 @@ int32_t fail(const std::string& i_message) {
 }  // namespace
 
 int32_t DeviceCommands::run(ports::DeviceService& i_devices,
+                            LogPrinter& o_printer,
                             const DeviceOptions& i_options) {
   return i_options.command == DEVICE_COMMAND_LIST
              ? list(i_devices)
-             : logcat(i_devices, i_options);
+             : logcat(i_devices, o_printer, i_options);
 }
 
 int32_t DeviceCommands::list(ports::DeviceService& i_devices) {
@@ -91,13 +85,16 @@ int32_t DeviceCommands::list(ports::DeviceService& i_devices) {
 }
 
 int32_t DeviceCommands::logcat(ports::DeviceService& i_devices,
+                               LogPrinter& o_printer,
                                const DeviceOptions& i_options) {
   std::optional<std::string> serial = i_options.serial;
+  // The watch starts the adb server if it is not running: the log's own
+  // connection does not.
+  const ports::DeviceSnapshot snapshot = devicesNow(i_devices);
+  if (snapshot.error) {
+    return fail(snapshot.error->message);
+  }
   if (!serial) {
-    const ports::DeviceSnapshot snapshot = devicesNow(i_devices);
-    if (snapshot.error) {
-      return fail(snapshot.error->message);
-    }
     for (const ports::Device& device : snapshot.devices) {
       if (device.status != ports::DEVICE_STATUS_READY) {
         continue;
@@ -112,26 +109,7 @@ int32_t DeviceCommands::logcat(ports::DeviceService& i_devices,
     }
   }
 
-  auto source = i_devices.openLogcat(*serial);
-  if (!source) {
-    return fail(source.error().message);
-  }
-  std::vector<std::byte> buffer(READ_SIZE);
-  while (true) {
-    const auto result = (*source)->read(buffer, READ_WAIT);
-    if (!result) {
-      return fail(result.error().message);
-    }
-    if (result->state == base::READ_STATE_END) {
-      std::println(stderr, "iv_cli: the log ended");
-      return EXIT_SUCCESS;
-    }
-    if (result->state == base::READ_STATE_DATA &&
-        (std::fwrite(buffer.data(), 1U, result->size, stdout) != result->size ||
-         std::fflush(stdout) != 0)) {
-      return EXIT_FAILURE;  // nobody is reading any more
-    }
-  }
+  return o_printer.print(*serial);
 }
 
 }  // namespace iv::cli

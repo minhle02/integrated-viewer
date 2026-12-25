@@ -10,7 +10,6 @@
 #include <string>
 #include <string_view>
 
-#include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/capture/CaptureService.h"
@@ -134,20 +133,12 @@ class Provider<platform::RemoteFilePicker> {
   static std::unique_ptr<platform::RemoteFilePicker> create();
 };
 
-// The page's connections to an adb server, through window.ivAdbHost.
-template <>
-class Provider<adb::Transport> {
- public:
-  static std::unique_ptr<adb::Transport> create();
-};
-
 // The server is the host's to run, so the service starts none.
 template <>
 class Provider<ports::DeviceService> {
  public:
   // Its watch is a feature of i_router's loop.
-  static std::unique_ptr<ports::DeviceService> create(
-      io::Router& o_router, adb::Transport& i_transport);
+  static std::unique_ptr<ports::DeviceService> create(io::Router& o_router);
 };
 
 // Where streams are written: temp-live-run, in the origin's private file

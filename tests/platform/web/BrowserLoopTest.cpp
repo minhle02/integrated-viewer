@@ -14,6 +14,7 @@
 #include "iv/io/Outbox.h"
 #include "iv/io/Reply.h"
 #include "iv/platform/BrowserLoop.h"
+#include "iv/platform/BrowserReactor.h"
 #include "iv/ports/Executor.h"
 
 // In FakeAdbHost.js.
@@ -204,6 +205,14 @@ TEST_CASE("BrowserLoop takes many posts from a worker") {
 
   const auto news = rig.waitFor({"timer " + std::to_string(COUNT - 1U)});
   CHECK(news.size() == COUNT);
+}
+
+TEST_CASE("BrowserReactor knows whether the page offers devices") {
+  CHECK_FALSE(BrowserReactor::isOffered());
+
+  ivTestAddAdbHost(0U);
+
+  CHECK(BrowserReactor::isOffered());
 }
 
 }  // namespace

@@ -8,7 +8,6 @@
 #include <memory>
 #include <optional>
 
-#include "iv/adb/Transport.h"
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/ports/CacheStore.h"
@@ -61,12 +60,6 @@ class Provider<logcat::Engine> {
 };
 
 template <>
-class Provider<adb::Transport> {
- public:
-  static std::unique_ptr<adb::Transport> create();
-};
-
-template <>
 class Provider<ports::ServerLauncher> {
  public:
   // i_adb is the program to use, or nothing to look for one.
@@ -79,8 +72,7 @@ class Provider<ports::DeviceService> {
  public:
   // Its watch is a feature of i_router's loop.
   static std::unique_ptr<ports::DeviceService> create(
-      io::Router& o_router, adb::Transport& i_transport,
-      ports::ServerLauncher& i_launcher);
+      io::Router& o_router, ports::ServerLauncher& i_launcher);
 };
 
 }  // namespace iv::cli

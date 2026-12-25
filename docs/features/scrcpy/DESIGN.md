@@ -370,7 +370,7 @@ This subsection gives the parts that only the web viewer has. The app, the view,
 | Question | Answer | Why |
 |---|---|---|
 | Where is the page? | `dist/web/scrcpy.html`, beside `logcat.html` | One origin and one `host.js` for both viewers. The service worker covers the folder. `integrated.html`, the [integrated view](../integrated-view/DESIGN.md), is in the same folder. |
-| How does the app reach devices? | `BrowserTransport` and `AdbDeviceService` with no launcher. The loop of `ProgramLoop` runs on the main thread, and `MirrorHub` is on its router | The same as the logcat web viewer. |
+| How does the app reach devices? | `BrowserReactor` under the loop, and `AdbDeviceService` with no launcher. The loop of `ProgramLoop` runs on the main thread, and `MirrorHub` is on its router | The same as the logcat web viewer. |
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
 | What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/scrcpy-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the view shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to `MirrorView`. |
 | What if the browser has no `VideoDecoder`? | The sink is null. Start ends with the error "the video decoder is missing", as desktop does with no OpenH264 | One path for a missing decoder. |
@@ -461,7 +461,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
 | `iv_scrcpy_ui` | `MirrorView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/scrcpy-desktop` | `Main`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
-| `apps/scrcpy-web` | `Main`, `WebScreen`, `scrcpy.html` | the same, with `BrowserTransport` and `BrowserVideo` |
+| `apps/scrcpy-web` | `Main`, `WebScreen`, `scrcpy.html` | the same, with `BrowserReactor` and `BrowserVideo` |
 
 ```mermaid
 flowchart TB
@@ -933,10 +933,9 @@ void MirrorView::draw(const MirrorState& s, const Dispatch<MirrorMsg>& send) {
 ```cpp
 int main() {
   auto window = ui::Window::create({"Scrcpy"});
-  platform::SocketTransport transport{...};
-  platform::ProcessServerLauncher launcher{...};
+  platform::ProcessServerLauncher launcher{platform::AdbLocator::find(...)};
   auto loop = platform::ProgramLoop::make();
-  device::AdbDeviceService devices{(*loop)->router(), transport, launcher, {}};
+  device::AdbDeviceService devices{(*loop)->router(), launcher, device::AdbTimes{}};
   const auto server = ServerFile::read(besideProgram("scrcpy-server-v4.1"));
   scrcpy::MirrorHub hub{(*loop)->router(), server};
 
@@ -958,7 +957,7 @@ int main() {
 }
 ```
 
-The web wiring is the same, with `BrowserTransport`, no launcher, a loop on the main thread, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/logcat-web` does. Section 2.7 gives the details.
+The web wiring is the same, with `BrowserReactor` under the loop, no launcher, a loop on the main thread, `BrowserVideo` as the sink (none if `BrowserVideo::isOffered()` is false), `WebScreen` as the screen, and `emscripten_set_main_loop_arg` in place of the `while` loop, as `apps/logcat-web` does. Section 2.7 gives the details.
 
 ## 5. Tests
 

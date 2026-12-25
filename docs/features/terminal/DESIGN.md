@@ -6,14 +6,14 @@ This document describes how the design meets [INTENT.md](INTENT.md). The words s
 
 This section gives the main idea of the design.
 
-A **shell service** runs beside the app, as the mirror service does for scrcpy. It opens the device's shell on a pty through the ADB server, reads what the shell writes on a thread of its own, and puts the bytes in a **feed**. The **emulator** takes the bytes from the feed on the UI thread, once for each frame, and keeps the screen and the scrollback. The emulator is the C library libvterm, with a small C++ class around it. The view draws the cells of the emulator with Dear ImGui. Keys go the other way: the view asks the emulator for the bytes of a key, and the app gives them to the shell service.
+A **shell service** runs beside the app, as the mirror service does for scrcpy. It opens the device's shell on a pty through the ADB server, reads what the shell writes on the device loop, and puts the bytes in a **feed**. The **emulator** takes the bytes from the feed on the UI thread, once for each frame, and keeps the screen and the scrollback. The emulator is the C library libvterm, with a small C++ class around it. The view draws the cells of the emulator with Dear ImGui. Keys go the other way: the view asks the emulator for the bytes of a key, and the app gives them to the shell service.
 
 The app holds the state of the shell and the quick commands, as data. The screen is not in the state, because it is large and changes with each byte. The emulator holds it, as `Screen` holds the picture in scrcpy.
 
 | As is | To be |
 |---|---|
 | The tool has a log viewer and a screen viewer. | A third app gives the shell of a device. |
-| `DeviceLink::run` runs a command with no pty and no input. | A new port, `ShellLink`, opens a shell on a pty, with input, a size and an exit code. It also restarts the device's ADB daemon. |
+| The ADB streams of the apps carry commands with no pty and no input. | `ShellUpdate` opens a shell on a pty on the device loop, with input, a size and an exit code. It also restarts the device's ADB daemon. |
 | `iv_adb` knows `shell:` only. | It also knows `shell,v2,…,pty:`, `root:`, `unroot:` and the `wait-for-any-…` services, and it encodes the packets of shell protocol 2. |
 | The reference web app uses xterm.js. | libvterm 0.3.3, in C, for desktop and web. The view draws its cells. |
 | The reference web app keeps quick commands in `localStorage` as JSON. | `kvstorage` keeps them in the section `terminal.quick`, on each target. |
@@ -34,7 +34,7 @@ This subsection lists the principles that the design follows.
 - The view draws only for output, input or the blink of the cursor.
 - Every connection goes through the ADB server.
 - One shell is one connection to the device.
-- A thread that waits for the device is the service's own. The service takes no worker of a pool.
+- The shell has no thread of its own. It runs on the device loop.
 - Quick commands are data in the state. `kvstorage` keeps them; the features do not know TOML.
 - A missing capability is a null port, never a port that fails.
 
@@ -51,7 +51,7 @@ This subsection lists the main choices and the reason for each one.
 | How does the service learn of `shell_v2`? | `host-serial:<serial>:features`, once for each start | It is one short request to the ADB server. |
 | Where does the emulator run? | On the UI thread, in the frame, before the view draws | libvterm is not thread-safe. The view needs the cells in each frame. No lock and no copy of the screen are needed. |
 | How much does a frame feed? | At most 128 KiB. If more is waiting, the frame wakes the window again | libvterm takes about 27 MB/s in a release build, with colored lines of text. So 128 KiB is about 5 ms, and a flood still leaves the window free to answer. A file of 10 MB takes about 80 frames, which is 1.3 s at 60 Hz. |
-| What if the UI falls behind? | The feed holds at most 4 MiB. The reader thread waits while it is full | No output is lost. The ADB server then holds the rest, and the device's shell waits. |
+| What if the UI falls behind? | The feed holds at most 4 MiB. The loop stops reading the shell while the feed is full | No output is lost. The ADB server then holds the rest, and the device's shell waits. |
 | How does the scrollback keep memory low? | A line in the scrollback is its text in UTF-8 and a list of style runs, not cells | A libvterm cell is about 40 bytes. A line of 120 columns is then about 4.8 KB as cells, and about 150 bytes as text and runs. So 10,000 lines take about 2 MB. |
 | Do lines reflow when the width changes? | No. A line keeps the width that it had. A narrower screen cuts it | Reflow needs the line breaks that the shell wrote, and libvterm 0.3 does not keep them in the scrollback. |
 | How do output and app notes keep their order? | The feed holds both: bytes from the shell, and notes from the app, such as "The shell ended" | The order in the feed is the order on the screen. |
@@ -313,8 +313,7 @@ This section gives the modules, their interfaces and their rules.
 | Module | Holds | Depends on |
 |---|---|---|
 | `iv_adb` | Adds `ServiceName::shellPty`, `features`, `root`, `unroot`, `waitForDisconnect`, `waitForDevice`, and `ShellPacket`, which encodes and decodes the packets of shell protocol 2 | `iv_base` |
-| `iv_ports` | Adds `ShellLink`, `ShellChannel`, `ShellSpec`, `AdbdUser` | `iv_base` |
-| `iv_device` | `AdbDeviceLink` also implements `ShellLink` | `iv_adb`, `iv_ports` |
+| `iv_ports` | Adds `AdbdUser`: the root or shell user of the device's ADB daemon | `iv_base` |
 | `libvterm` | The C library, as a static library | none |
 | `iv_terminal_core` | `Emulator`, `Scrollback`, `Selection`, `Feed`, `Palette`, `QuickCommands` | `iv_base`, `libvterm`, `iv_table_model` (for the mark colors and the user colors) |
 | `iv_terminal_api` | `Shell`, `ShellRequest`, `ShellEvent`. Header only | `iv_terminal_core`, `iv_ports` |
@@ -322,7 +321,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_terminal_app` | `TerminalUpdate`, `TerminalEffects`, `TerminalSource`, `QuickSettings` | `iv_terminal_api`, `iv_terminal_core`, `iv_mvu`, `iv_ports`, `iv_kvstorage` |
 | `iv_terminal_ui` | `TerminalView`, `ScreenView`, `QuickDialog`, `KeyMap` | `iv_terminal_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/terminal-desktop` | `Main` | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
-| `apps/terminal-web` | `Main`, `terminal.html` | the same, with `BrowserTransport` |
+| `apps/terminal-web` | `Main`, `terminal.html` | the same, with `BrowserReactor` |
 
 ```mermaid
 flowchart TB
@@ -354,114 +353,26 @@ flowchart TB
 
 No `iv_terminal_*` module depends on an `iv_logcat_*` or an `iv_scrcpy_*` module, and the reverse. The desktop app does not link `iv_apps_common`, which links the logcat app. It loads its fonts through `ui::Fonts` with the bytes of the files that it needs. As for logcat, a test that must fail to compile checks that the app does not include `iv_terminal_session`.
 
-### 3.2 Ports
+### 3.2 The shell protocol
 
-This subsection gives the new port. scrcpy does not need a shell on a pty, so it is a port apart from `DeviceLink`. `AdbDeviceLink` implements both.
+This subsection gives what `ShellUpdate` uses to speak to the device. scrcpy does not need a shell on a pty, so none of it is in the scrcpy design.
 
-```mermaid
-classDiagram
-    direction TB
-    class ShellLink {
-        <<interface ports>>
-        features(serial) set~string~
-        openShell(serial, ShellSpec) ShellChannel
-        run(serial, command) LiveSource
-        restartAdbd(serial, AdbdUser) string
-        waitForDisconnect(serial, timeout) bool
-        waitForDevice(serial, timeout) bool
-    }
-    class ShellChannel {
-        <<interface ports>>
-        read(buffer, timeout) ShellRead
-        write(bytes, timeout)
-        resize(cols, rows)
-        cancel()
-    }
-    class ShellSpec {
-        <<struct>>
-        term
-        cols
-        rows
-    }
-    class ShellRead {
-        <<struct>>
-        size
-        exitCode
-        ended
-        timedOut
-    }
-    ShellLink ..> ShellChannel : openShell
-    ShellLink ..> ShellSpec
-    ShellChannel ..> ShellRead
-    ShellLink <|.. AdbDeviceLink
-    DeviceLink <|.. AdbDeviceLink
-```
+`ShellUpdate` drives the channels of the loop. It has no port of its own. It uses `adb::StreamUpdate` for each stream to the ADB server, `adb::ShellPacket` and `adb::ShellPacketReader` for the packets of shell protocol 2, and the `ServiceName` functions for the service texts. The only new port type is the user of the daemon.
 
 ```cpp
 namespace iv::ports {
 
-// What a shell is opened with.
-struct ShellSpec {
-  std::string term = "xterm-256color";
-  uint16_t cols = 80U;
-  uint16_t rows = 24U;
-};
-
-// One read of a shell: bytes, or how it ended.
-struct ShellRead {
-  size_t size = 0U;                 // bytes put in the buffer
-  std::optional<uint8_t> exitCode;  // the shell exited
-  bool ended = false;               // the connection is gone
-  bool timedOut = false;
-  std::optional<base::Error> error; // why a read or a packet failed
-};
-
-// The input and output of one shell on a pty. One thread may write while
-// another reads. cancel ends both and the shell.
-class ShellChannel {
- public:
-  virtual ~ShellChannel() = default;
-  virtual ShellRead read(std::span<std::byte> o_buffer,
-                         std::chrono::milliseconds i_timeout) = 0;
-  virtual std::expected<void, base::Error> write(
-      std::span<const std::byte> i_bytes, std::chrono::milliseconds i_timeout) = 0;
-  virtual std::expected<void, base::Error> resize(uint16_t i_cols, uint16_t i_rows) = 0;
-  virtual void cancel() = 0;
-};
-
+// The user that the device's adb daemon runs as.
 enum AdbdUser : uint8_t { ADBD_USER_ROOT = 0, ADBD_USER_SHELL, ADBD_USER_MAX };
-
-// The shell of a device, and its ADB daemon. Any thread may call it. Each call
-// may take seconds, so none is for the UI thread.
-class ShellLink {
- public:
-  virtual ~ShellLink() = default;
-  virtual std::expected<std::set<std::string>, base::Error> features(
-      const std::string& i_serial) = 0;
-  virtual std::expected<std::unique_ptr<ShellChannel>, base::Error> openShell(
-      const std::string& i_serial, const ShellSpec& i_spec) = 0;
-  // A command with no pty, as DeviceLink::run.
-  virtual std::expected<std::unique_ptr<LiveSource>, base::Error> run(
-      const std::string& i_serial, const std::string& i_command) = 0;
-  // "root:" or "unroot:". Gives the daemon's answer, such as
-  // "restarting adbd as root".
-  virtual std::expected<std::string, base::Error> restartAdbd(
-      const std::string& i_serial, AdbdUser i_user) = 0;
-  // False if the time ran out.
-  virtual std::expected<bool, base::Error> waitForDisconnect(
-      const std::string& i_serial, std::chrono::milliseconds i_timeout) = 0;
-  virtual std::expected<bool, base::Error> waitForDevice(
-      const std::string& i_serial, std::chrono::milliseconds i_timeout) = 0;
-};
 
 }  // namespace iv::ports
 ```
 
-- `openShell` sends `host:transport:<serial>`, then `shell,v2,TERM=<term>,pty:` with no command, then a window size packet.
-- `ShellPacket` in `iv_adb` has the packet format: one byte of id, four bytes of length (little-endian), then the data. The ids are 0 stdin, 1 stdout, 2 stderr, 3 exit, 4 close stdin, 5 window size. A pty sends stderr as stdout, so the channel treats 2 as 1.
+- The shell channel sends `host:transport:<serial>`, then `shell,v2,TERM=<term>,pty:` with no command, then a window size packet.
+- `ShellPacket` in `iv_adb` has the packet format: one byte of id, four bytes of length (little-endian), then the data. The ids are 0 stdin, 1 stdout, 2 stderr, 3 exit, 4 close stdin, 5 window size. A pty sends stderr as stdout, so the shell treats 2 as 1.
 - The data of a window size packet is the text `<rows>x<cols>,0x0`.
-- `read` decodes packets from what arrives. A packet cut across two reads is kept for the next read.
-- `waitForDisconnect` and `waitForDevice` send `host-serial:<serial>:wait-for-any-disconnect` and `…-device`. They read `OKAY`, then wait for the second `OKAY` up to the timeout.
+- `ShellPacketReader` cuts the bytes of the channel into packets. A packet cut across two events is kept for the next event.
+- The waits for the device send `host-serial:<serial>:wait-for-any-disconnect` and `…-device`. The channel reads `OKAY`, then waits for the second `OKAY`. A timer of the loop gives the time limit. If the time runs out, `ShellUpdate` closes the channel and goes on.
 
 ### 3.3 The emulator, in `terminal/core`
 
@@ -537,7 +448,7 @@ classDiagram
 
 ### 3.4 The shell service
 
-This subsection gives the interface that the app uses, and its threads.
+This subsection gives the interface that the app uses, and the channels of the shell.
 
 ```mermaid
 classDiagram
@@ -589,7 +500,7 @@ classDiagram
 | User | Runs `id -u` once the shell is open. Its answer sends `UserKnown`. After 3 s, it is dropped. |
 | Daemon and wait | Run `root:` or `unroot:`, then the waits for the device to go and come back. One restart at a time. |
 
-- `start`, `stop`, `write`, `resize` and `restartAdbd` return at once. `stop` cancels the channel; the threads end on their own, and the next `start` joins them first.
+- `start`, `stop`, `write`, `resize` and `restartAdbd` return at once. Each one posts a message to the loop. `stop` closes the channels of the shell.
 - Each event goes in a queue, and `wake` is called. `TerminalSource::poll` takes the queue with `drain`.
 - The service holds one shell at a time. `start` stops the earlier one.
 - `write` drops bytes while no shell runs.
@@ -807,14 +718,13 @@ void ScreenView::draw(const TerminalState& s, const Dispatch<TerminalMsg>& send)
 ```cpp
 int main() {
   auto window = ui::Window::create({"Terminal"});
-  platform::SocketTransport transport{...};
-  platform::ProcessServerLauncher launcher{...};
-  auto loop = platform::ProgramLoop::make().value();
-  device::AdbDeviceService devices{loop->router(), transport, launcher, {}};
+  platform::ProcessServerLauncher launcher{platform::AdbLocator::find(...)};
+  auto loop = platform::ProgramLoop::make();
+  device::AdbDeviceService devices{(*loop)->router(), launcher, device::AdbTimes{}};
 
   terminal::Feed feed{4 * 1024 * 1024};
-  terminal::ShellService shell{loop->router(), feed, window->waker()};
-  const auto running = loop->start();  // after the features: it stops first
+  terminal::ShellService shell{(*loop)->router(), feed, window->waker()};
+  const auto running = (*loop)->start();  // after the features: it stops first
   auto store = kvstorage::Store::open(backend);
   terminal::TerminalEffects effects{shell, devices, feed, store};
   terminal::TerminalSource source{shell, devices, window->waker()};
@@ -833,7 +743,7 @@ int main() {
 }
 ```
 
-The web wiring is the same, with `BrowserTransport`, no launcher, the `localStorage` backend, and `emscripten_set_main_loop_arg` in place of the `while` loop.
+The web wiring is the same, with `BrowserReactor` under the loop, no launcher, the `localStorage` backend, and `emscripten_set_main_loop_arg` in place of the `while` loop.
 
 ### 4.5 The saved quick commands
 
@@ -880,7 +790,6 @@ This section lists how each part is tested.
 | Part | How |
 |---|---|
 | `ShellPacket` | Unit tests with bytes: each packet id, a packet cut at each place, two packets in one read, a window size packet, an empty stdin packet |
-| `AdbDeviceLink` as `ShellLink` | Tests with a fake ADB server, as for `DeviceLink`: the service text of `openShell`, the first window size packet, the `root:` answers, a wait that times out |
 | `Emulator` | Unit tests with bytes, with no window: text and line wrap, colors and attributes of SGR (16, 256 and RGB), a wide character, the alternate screen and back, the scrollback after 10,050 lines, a resize taller and shorter, the keys in normal and application cursor mode, bracketed paste on and off, the answer to a cursor position question, a note between two pieces of output |
 | `Scrollback` | Unit tests: the ring at its limit, a line with runs and a wide character, memory of 10,000 lines of 120 columns under 10 MB |
 | `Selection` | Unit tests: a drag across rows, a word, a line, a selection into the scrollback, spaces at the end of a row |

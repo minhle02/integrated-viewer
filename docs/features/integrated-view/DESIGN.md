@@ -208,7 +208,7 @@ The 30 seconds need no timer. A device that comes or goes wakes the frame loop, 
 
 - the fonts, the plugins and the scrcpy server file, loaded before `main`.
 - a local engine for logcat, with its pool and its OPFS cache store. The page has no remote engine.
-- one `BrowserTransport`, one device service, and one `ProgramLoop` with one `MirrorHub`. The loop runs on the main thread. The mirror, the shell and the log stream are separate streams through `window.ivAdbHost`.
+- one `BrowserReactor` under the loop, one device service, and one `ProgramLoop` with one `MirrorHub`. The loop runs on the main thread. The mirror, the shell and the log stream are separate streams through `window.ivAdbHost`.
 - `BrowserVideo` for the picture. The canvas lies over the area of the scrcpy widget.
 
 The threads that start before `main` are those of the logcat engine, the file worker, and spare Workers for plugin helpers. The mirrors, the shell and the log streams need none, because the device loop and the decoders run on the main thread. The build sets the number after a count on the running page.
@@ -551,10 +551,9 @@ LogcatWidgetResult LogcatWidgetView::draw(const AppState& s, const ui::Look& loo
 int32_t run(const Options& options) {
   // Once for the whole app.
   auto window = ui::Window::create({.title = "Integrated Viewer", .width = 1600, .height = 1000});
-  platform::SocketTransport transport(AdbLocator::serverPort());
-  platform::ProcessServerLauncher launcher(AdbLocator::find(options.adb, ...), ADB_START_PATIENCE);
+  platform::ProcessServerLauncher launcher(AdbLocator::find(options.adb, ...));
   auto loop = platform::ProgramLoop::make();  // the device loop, with its pools
-  device::AdbDeviceService devices((*loop)->router(), transport, launcher, {});
+  device::AdbDeviceService devices((*loop)->router(), launcher, device::AdbTimes{});
   scrcpy::MirrorHub hub((*loop)->router(), readServer());
   platform::DiskKvBackend backend(SettingsFolder::of("default"));
   kvstorage::Store store = kvstorage::Store::open(backend);

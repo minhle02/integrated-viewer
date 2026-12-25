@@ -8,7 +8,7 @@
 #include "Provider.h"
 #include "PruneTask.h"
 #include "WebVolumes.h"
-#include "iv/platform/BrowserTransport.h"
+#include "iv/platform/BrowserReactor.h"
 #include "iv/ports/FileRefs.h"
 
 namespace iv::web {
@@ -59,19 +59,16 @@ void LocalWiring::addVolumes(logcat::Volumes& o_volumes) {
 
 std::optional<LocalWiring::DeviceParts> LocalWiring::makeDeviceParts(
     std::function<void()> i_wake) {
-  if (!platform::BrowserTransport::isOffered()) {
+  if (!platform::BrowserReactor::isOffered()) {
     return std::nullopt;
   }
   DeviceParts parts;
-  parts.transport = Provider<adb::Transport>::create();
   parts.loop = platform::ProgramLoop::make().value();
-  parts.service = Provider<ports::DeviceService>::create(parts.loop->router(),
-                                                         *parts.transport);
+  parts.service = Provider<ports::DeviceService>::create(parts.loop->router());
   parts.captures = Provider<ports::TempFileStore>::create();
   parts.saves = Provider<ports::TempFileStore>::createSaves();
   parts.streamer = Provider<logcat::CaptureService>::create(
-      parts.loop->router(), *parts.service, *parts.captures,
-      std::move(i_wake));
+      parts.loop->router(), *parts.service, *parts.captures, std::move(i_wake));
   parts.running.emplace(parts.loop->start());
   return parts;
 }

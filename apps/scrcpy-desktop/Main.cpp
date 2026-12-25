@@ -21,7 +21,6 @@
 #include "DesktopScreen.h"
 #include "PanelOverlay.h"
 #include "SettingsFolder.h"
-#include "iv/adb/Transport.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
@@ -37,7 +36,6 @@
 #include "iv/platform/PictureSlot.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/ProgramLoop.h"
-#include "iv/platform/SocketTransport.h"
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/scrcpy/app/ExecInbox.h"
 #include "iv/scrcpy/app/MirrorEffects.h"
@@ -55,8 +53,6 @@ namespace {
 
 using Runtime = mvu::Runtime<MirrorUpdate>;
 
-// How long "adb start-server" may take.
-constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 // How long a picture waits for the first picture of the mirror.
 constexpr std::chrono::seconds PICTURE_PATIENCE{10};
 // A changed setting is written 0.5 s after the last change; the frame after
@@ -227,18 +223,15 @@ int32_t run(const Options& i_options) {
   }
 
   // Before everything that uses them, as long as it lives.
-  platform::SocketTransport transport(platform::AdbLocator::serverPort());
-  platform::ProcessServerLauncher launcher(
-      platform::AdbLocator::find(i_options.adb,
-                                 platform::AdbLocator::environment()),
-      ADB_START_PATIENCE);
+  platform::ProcessServerLauncher launcher(platform::AdbLocator::find(
+      i_options.adb, platform::AdbLocator::environment()));
   // The loop of the device features. It runs once they are made, and stops
   // before they end.
   auto loop = platform::ProgramLoop::make();
   if (!loop) {
     return fail(loop.error().message);
   }
-  device::AdbDeviceService devices((*loop)->router(), transport, launcher,
+  device::AdbDeviceService devices((*loop)->router(), launcher,
                                    device::AdbTimes{});
   MirrorHub hub((*loop)->router(), readServer());
 

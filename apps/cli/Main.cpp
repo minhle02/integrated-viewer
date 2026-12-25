@@ -14,6 +14,7 @@
 #include "Arguments.h"
 #include "CliLogHandler.h"
 #include "DeviceCommands.h"
+#include "LogPrinter.h"
 #include "Provider.h"
 #include "Report.h"
 #include "iv/base/Log.h"
@@ -98,7 +99,6 @@ int32_t run(const Options& i_options) {
 }
 
 int32_t runDevice(const DeviceOptions& i_options) {
-  const auto transport = Provider<adb::Transport>::create();
   const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
   auto loop = platform::ProgramLoop::make();
   if (!loop) {
@@ -107,10 +107,13 @@ int32_t runDevice(const DeviceOptions& i_options) {
     std::fputs("\n", stderr);
     return EXIT_FAILURE;
   }
-  const auto devices = Provider<ports::DeviceService>::create(
-      (*loop)->router(), *transport, *launcher);
+  const auto devices =
+      Provider<ports::DeviceService>::create((*loop)->router(), *launcher);
+  // A feature of the loop too, so before it starts.
+  LogPrinter printer((*loop)->router());
+  // After the features, so that the loop stops before they end.
   const platform::ProgramLoop::Running running = (*loop)->start();
-  return DeviceCommands::run(*devices, i_options);
+  return DeviceCommands::run(*devices, printer, i_options);
 }
 
 }  // namespace

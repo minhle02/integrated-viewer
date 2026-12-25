@@ -42,14 +42,21 @@ class Listener {
     REQUIRE(m_connection >= 0);
   }
 
-  void send(const std::string_view i_text) {
+  void send(const std::string_view i_text) { REQUIRE(trySend(i_text)); }
+
+  // As send, but it does not assert, so another thread may call it: Catch2's
+  // assertions belong on the test's thread.
+  bool trySend(const std::string_view i_text) {
     size_t sent = 0U;
     while (sent < i_text.size()) {
       const ssize_t count =
           ::send(m_connection, i_text.data() + sent, i_text.size() - sent, 0);
-      REQUIRE(count > 0);
+      if (count <= 0) {
+        return false;
+      }
       sent += static_cast<size_t>(count);
     }
+    return true;
   }
 
   // Reads until i_size bytes came.

@@ -7,8 +7,8 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/ports/AdbdUser.h"
 #include "iv/ports/DeviceService.h"
-#include "iv/ports/ShellLink.h"
 #include "iv/terminal/core/QuickCommands.h"
 
 namespace iv::terminal {

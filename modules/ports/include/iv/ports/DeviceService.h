@@ -1,14 +1,11 @@
 #pragma once
 
 #include <cstdint>
-#include <expected>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "iv/base/Error.h"
-#include "iv/ports/LiveSource.h"
 
 namespace iv::ports {
 
@@ -41,7 +38,7 @@ class DeviceListener {
   virtual void devicesChanged(const DeviceSnapshot& i_snapshot) = 0;
 };
 
-// The devices, and their logs. Any thread may call it.
+// The devices. Any thread may call it.
 class DeviceService {
  public:
   virtual ~DeviceService() = default;
@@ -56,11 +53,6 @@ class DeviceService {
   // Tries again to reach the devices, now and with everything that can be done
   // for it, such as starting a server.
   virtual void retry() = 0;
-
-  // Starts the log of a device, from now on. It may take seconds, so it is not
-  // for the UI thread.
-  virtual std::expected<std::unique_ptr<LiveSource>, base::Error> openLogcat(
-      const std::string& i_serial) = 0;
 };
 
 }  // namespace iv::ports

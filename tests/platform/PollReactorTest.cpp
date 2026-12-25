@@ -178,11 +178,13 @@ TEST_CASE("PollReactor reads a busy channel in pieces") {
   rig.reactor->open(KEY, ports::AdbServer{});
   rig.listener.accept();
   const std::string much(PollReactor::READ_PIECE * 3U + 100U, 'x');
-  std::thread sender([&] { rig.listener.send(much); });
+  bool sentAll = false;
+  std::thread sender([&] { sentAll = rig.listener.trySend(much); });
 
   pumpUntil(*rig.reactor,
             [&] { return rig.recorder.received().size() == much.size(); });
   sender.join();
+  CHECK(sentAll);
 
   for (const ports::IoEvent& event : rig.recorder.events) {
     if (const auto* const bytes = std::get_if<ports::Received>(&event)) {

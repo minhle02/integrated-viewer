@@ -24,7 +24,6 @@
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
-#include "iv/platform/BrowserTransport.h"
 #include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
@@ -96,8 +95,7 @@ class MainLoop {
 class Viewer {
  public:
   Viewer()
-      : m_transport(platform::BrowserTimes{}),
-        m_devices(m_loop.router(), m_transport, device::AdbTimes{}),
+      : m_devices(m_loop.router(), device::AdbTimes{}),
         m_captures("temp-live-run", "logcat"),
         m_pool(3U),
         m_streamer(m_loop.router(), m_devices, m_captures,
@@ -168,7 +166,6 @@ class Viewer {
   }
 
   platform::StdFileSystem m_files;  // for opened files, of which there are none
-  platform::BrowserTransport m_transport;
   MainLoop m_loop;
   device::AdbDeviceService m_devices;
   platform::OpfsTempFileStore m_captures;

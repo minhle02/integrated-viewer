@@ -5,7 +5,6 @@
 #include <optional>
 
 #include "Wiring.h"
-#include "iv/adb/Transport.h"
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/platform/BrowserDownload.h"
 #include "iv/platform/BrowserFilePicker.h"
@@ -46,7 +45,6 @@ class LocalWiring final : public Wiring {
  private:
   // What streaming takes: a page has all of it or none.
   struct DeviceParts {
-    std::unique_ptr<adb::Transport> transport;
     // The loop of the device features. It runs once they are made, and stops
     // before they end.
     std::unique_ptr<platform::ProgramLoop> loop;

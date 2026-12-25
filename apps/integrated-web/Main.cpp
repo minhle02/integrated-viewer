@@ -69,7 +69,7 @@
 #include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserNav.h"
-#include "iv/platform/BrowserTransport.h"
+#include "iv/platform/BrowserReactor.h"
 #include "iv/platform/BrowserWindow.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/OpfsCacheStore.h"
@@ -144,11 +144,6 @@ class NoDevices final : public ports::DeviceService {
   }
   void unwatch(ports::DeviceListener& /*i_listener*/) override {}
   void retry() override {}
-  std::expected<std::unique_ptr<ports::LiveSource>, base::Error> openLogcat(
-      const std::string& /*i_serial*/) override {
-    return std::unexpected(
-        base::Error{base::ERROR_CODE_IO, "this page has no devices"});
-  }
 };
 
 // The scrcpy server file, whole. Empty if it is missing: a start then fails
@@ -351,10 +346,8 @@ class WebApp {
         m_title(std::move(i_title).value_or(std::string())),
         // Taken out of the address at once, so that a reload is a plain page.
         m_ticket(browserTicket()),
-        // Made once for the whole page: the transport, the devices and the
-        // mirrors' hub. host.js has loaded the page's host, if it has one,
-        // before this.
-        m_transport(platform::BrowserTimes{}),
+        // Made once for the whole page: the devices and the mirrors' hub.
+        // host.js has loaded the page's host, if it has one, before this.
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
         m_hub(m_loop->router(), readServer()),
@@ -517,9 +510,9 @@ class WebApp {
   }
 
   std::unique_ptr<ports::DeviceService> makeDevices() {
-    if (platform::BrowserTransport::isOffered()) {
-      return std::make_unique<device::AdbDeviceService>(
-          m_loop->router(), m_transport, device::AdbTimes{});
+    if (platform::BrowserReactor::isOffered()) {
+      return std::make_unique<device::AdbDeviceService>(m_loop->router(),
+                                                        device::AdbTimes{});
     }
     return std::make_unique<NoDevices>();
   }
@@ -548,7 +541,6 @@ class WebApp {
   std::unique_ptr<ui::Window> m_window;
   std::string m_title;  // at the left end of the menu bar; empty: none
   std::optional<logcat::ForkTicket> m_ticket;
-  platform::BrowserTransport m_transport;
   // The loop of the device features, on this thread. It runs once they are
   // made (see m_running), and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;

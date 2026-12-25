@@ -33,7 +33,8 @@ if(NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE src/DiskCacheStore.cpp
     src/DiskFolders.cpp
     src/DiskKvBackend.cpp
-    src/FileConcat.cpp)
+    src/FileConcat.cpp
+    src/ProcessServerLauncher.cpp)
 endif()
 # A browser has no sockets and runs no programs.
 if(UNIX AND NOT EMSCRIPTEN)
@@ -44,9 +45,7 @@ if(UNIX AND NOT EMSCRIPTEN)
     src/PollProcessesPosix.cpp
     src/PollSocketsPosix.cpp
     src/ProgramLoopDesktop.cpp
-    src/ProcessServerLauncherPosix.cpp
     src/ProcessStarterPosix.cpp
-    src/SocketTransportPosix.cpp
     src/StdioPipesPosix.cpp)
 endif()
 if(WIN32)
@@ -58,9 +57,7 @@ if(WIN32)
     src/PollProcessesWindows.cpp
     src/PollSocketsWindows.cpp
     src/ProgramLoopDesktop.cpp
-    src/ProcessServerLauncherWindows.cpp
     src/ProcessStarterWindows.cpp
-    src/SocketTransportWindows.cpp
     src/StdioPipesWindows.cpp)
   # shell32: CommandLineToArgvW.
   target_link_libraries(iv_platform PRIVATE shell32 ws2_32)
@@ -80,7 +77,6 @@ if(EMSCRIPTEN)
     src/web/BrowserOverlay.cpp
     src/web/BrowserReactor.cpp
     src/web/BrowserRemote.cpp
-    src/web/BrowserTransport.cpp
     src/web/BrowserVideo.cpp
     src/web/BrowserWindow.cpp
     src/web/OpfsCacheStore.cpp

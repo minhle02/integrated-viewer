@@ -36,7 +36,6 @@ iv_add_test(iv_base_tests
 
 iv_add_test(iv_device_tests
   SOURCES
-    device/AdbDeviceLinkTest.cpp
     device/AdbDeviceServiceTest.cpp
     device/DeviceWatchUpdateTest.cpp
   DEPS iv_device)
@@ -113,7 +112,6 @@ if(UNIX AND NOT EMSCRIPTEN)
     platform/ThreadLoopTest.cpp
     platform/ProcessServerLauncherTest.cpp
     platform/ProcessStarterTest.cpp
-    platform/SocketTransportTest.cpp
     platform/StdioPipesTest.cpp)
 endif()
 # Adds a JavaScript library of the web tests to what the test links.
@@ -131,7 +129,6 @@ if(EMSCRIPTEN)
     platform/web/BrowserNavTest.cpp
     platform/web/BrowserOverlayTest.cpp
     platform/web/BrowserRemoteTest.cpp
-    platform/web/BrowserTransportTest.cpp
     platform/web/BrowserVideoTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp
@@ -605,6 +602,15 @@ endif()
 if(EMSCRIPTEN)
   return()
 endif()
+
+# The tool's feature of the loop that prints the log of a device. It has no
+# library: the program's own source is built into the test.
+iv_add_test(iv_cli_tests
+  SOURCES
+    cli/LogPrintUpdateTest.cpp
+    ${PROJECT_SOURCE_DIR}/apps/cli/LogPrintUpdate.cpp
+  DEPS iv_adb iv_io iv_ports)
+target_include_directories(iv_cli_tests PRIVATE ${PROJECT_SOURCE_DIR}/apps/cli)
 
 # End to end: providers, platform, engine and core together. Runs the tool and
 # checks its exit code, output and error output. i_arguments are separated by '|'.

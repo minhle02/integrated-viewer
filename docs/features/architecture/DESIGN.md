@@ -237,7 +237,6 @@ classDiagram
         <<interface>>
         +watch(listener)
         +retry()
-        +openLogcat(serial) LiveSource
     }
     class Executor {
         <<interface>>
@@ -259,7 +258,8 @@ classDiagram
 | `CacheStore` | Where the cache store keeps a file's cache, and its writer lock | `DiskCacheStore`, `OpfsCacheStore`, `RootedCacheStore`, `VolumeCacheStore` |
 | `CaptureStore`, `TempFileStore` | Make the files of streams. List, remove and prune them. | `DiskTempFileStore`, `OpfsTempFileStore` |
 | `GrowingFiles` | Which files are still written, and how far they go | `CaptureService` |
-| `DeviceService`, `LiveSource`, `ServerLauncher` | The devices, the log of one, and how to start their server | `AdbDeviceService`, `ProcessServerLauncher` |
+| `DeviceService`, `ServerLauncher` | The devices, and the program that starts their server | `AdbDeviceService`, `ProcessServerLauncher` |
+| `Reactor` | The channels to the adb server and to programs, and the timers of the device loop. Nothing in it waits. | `PollReactor`, `BrowserReactor` |
 | `Executor`, `Task` | Run work on threads, by priority | `ThreadPool` |
 | `ByteLink` | Send one whole message to the other end of a connection | `BrowserRemote`, `FrameLink` |
 | `PipeIn`, `PipeOut` | The ends of a pipe | `StdioPipes` |

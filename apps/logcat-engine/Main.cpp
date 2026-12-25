@@ -23,7 +23,6 @@
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/ProgramLoop.h"
-#include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/StdioPipes.h"
 
@@ -31,9 +30,6 @@ namespace iv::engine {
 namespace {
 
 constexpr int EXIT_BAD_ARGUMENTS = 2;
-
-// How long "adb start-server" may take.
-constexpr std::chrono::seconds ADB_START_PATIENCE{15};
 
 // A stream's file is kept this long after it was last written, as at the
 // desktop.
@@ -44,12 +40,10 @@ struct Streams {
   Streams(const std::filesystem::path& i_folder,
           std::unique_ptr<platform::ProgramLoop> i_loop)
       : captures(i_folder, "logcat"),
-        transport(platform::AdbLocator::serverPort()),
         launcher(platform::AdbLocator::find(
-                     std::nullopt, platform::AdbLocator::environment()),
-                 ADB_START_PATIENCE),
+            std::nullopt, platform::AdbLocator::environment())),
         loop(std::move(i_loop)),
-        devices(loop->router(), transport, launcher, device::AdbTimes{}) {}
+        devices(loop->router(), launcher, device::AdbTimes{}) {}
   Streams(const Streams&) = delete;
   Streams& operator=(const Streams&) = delete;
   Streams(Streams&&) = delete;
@@ -58,7 +52,6 @@ struct Streams {
   ~Streams() { loop->shutdown(); }
 
   platform::DiskTempFileStore captures;
-  platform::SocketTransport transport;
   platform::ProcessServerLauncher launcher;
   std::unique_ptr<platform::ProgramLoop> loop;  // of the device features
   device::AdbDeviceService devices;             // it uses what is above

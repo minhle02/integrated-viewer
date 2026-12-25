@@ -212,7 +212,6 @@ int32_t run(const Options& i_options) {
   // A picture leaves adb and the captures alone, unless it is of a stream.
   const bool streams = !i_options.screenshot || i_options.stream;
   // Before the pool and the engine, which use them as long as they live.
-  const auto transport = Provider<adb::Transport>::create();
   const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
   // The loop of the device features. It runs once they are made, and stops
   // before they end.
@@ -229,8 +228,7 @@ int32_t run(const Options& i_options) {
       return fail(made.error());
     }
     loop = std::move(*made);
-    devices = Provider<ports::DeviceService>::create(loop->router(), *transport,
-                                                     *launcher);
+    devices = Provider<ports::DeviceService>::create(loop->router(), *launcher);
     captures = Provider<ports::TempFileStore>::create();
     streamer = Provider<logcat::CaptureService>::create(
         loop->router(), *devices, *captures, screen.waker());

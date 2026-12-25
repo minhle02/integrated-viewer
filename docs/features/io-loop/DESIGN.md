@@ -45,7 +45,7 @@ This subsection lists the main choices and the reason for each one.
 | Coroutines or state machines? | State machines, as `mvu::Feature`s with `apply` | The app and the engine use this model. `apply` is a pure function, so a test needs no thread. |
 | How does a lease come back through `apply`? | `mvu::Feature` calls `apply` with the message as an rvalue, not as `const Msg&`. | A result can carry what was on lease, such as a `unique_ptr`, which cannot move out of a `const` reference. A feature of the app with `const Msg&` still fits, because a `const` reference binds to an rvalue. |
 | Who gets the messages of the device loop? | `io::Router`, the `base::Handler` of the loop's `base::Looper` | The engine's looper calls its `Session` the same way. The router knows features only through their types. |
-| Which reactor? | `poll` on POSIX and `WSAPoll` on Windows, with a wake pipe | `SocketTransport` uses them already. A process has tens of sockets, not thousands. |
+| Which reactor? | `poll` on POSIX and `WSAPoll` on Windows, with a wake pipe | The `PollReactor` uses them. A process has tens of sockets, not thousands. |
 | How many loops? | One for the device features of a process | A count of threads that does not grow with the devices. |
 | How does `apply` name a channel or a timer, and stay pure? | The feature picks a small number. The router adds the feature's id. | The router does not hand out ids, so `apply` needs nothing from it. |
 | What does a feature give out? | `Out = std::variant<io::Effect, Event>`. `io::Effect` is the I/O. `Event` is the feature's news for the app. | The router does the effects of every feature the same way. It gives the news to the feature's outbox and does not know its type. |
@@ -293,7 +293,7 @@ sequenceDiagram
 - The loop has no thread of its own. `BrowserLoop` gives the reactor a pump. The pump calls `looper.loopOnce(router)` until no message waits, or for 8 ms at most. Then it asks the reactor to run it again when the next timer is due, or soon if messages still wait. `loopOnce` never sleeps.
 - A post from another thread, such as the result of a task, wakes the reactor. The wake goes to the main thread with `emscripten_proxy_async`. A wake on the main thread goes with `emscripten_set_timeout` and a delay of 0, because the pump can be running.
 - A wake that comes after the reactor is gone does nothing. Each wake holds a shared target, which the reactor's destructor clears.
-- `BrowserReactor.js` gets calls that do not wait: `open`, `send`, `pause` and `close`. It calls the reactor back with `opened`, `received`, `sent` and `closed`. The calls that proxy and sleep go away with the last user of `BrowserTransport`.
+- `BrowserReactor.js` gets calls that do not wait: `open`, `send`, `pause` and `close`. It calls the reactor back with `opened`, `received`, `sent` and `closed`. No call of it proxies to another thread or sleeps.
 - `OpfsCacheStore` and `OpfsTempFileStore` share the thread of the file worker. The engine's tasks still call them and sleep, as now, because they run on the CPU pool, not on the main thread.
 
 ## 3. Low-level design
@@ -408,8 +408,8 @@ classDiagram
 - `apply` gives `mvu::Step<State, Out>`. `FeatureHost<F>` does each `io::Effect`, and puts each `Event` in the feature's `io::Outbox`, which the service's `drain()` empties.
 - The state holds `self`, an `io::Reply` that the router gives when it adds the feature. `apply` copies it into the tasks that it makes. In a test, a fake `Reply` keeps what tasks post.
 - `adb::StreamState` is a value in the state of a feature, and `adb::StreamUpdate::apply` changes it, as a child feature of the app does. It holds a `Handshake`, and says when the stream is open. `MirrorHubState`, `ShellState`, `DeviceWatchState` and `IngestState` each hold some.
-- These ports go away: `adb::Stream`, `adb::Transport`, `LiveSource`, `DeviceChannel`, `ShellChannel`, `ProcessChannel`, `DeviceLink` and `ShellLink`. `VideoSink` stays: the decode task leases it. `DeviceService::openLogcat` goes away. The app's ports `Mirror`, `Shell` and `DeviceService::watch` stay.
-- `MirrorStream` and `MirrorPush` stay. They are mailboxes between the loop and the UI, and no call of them waits. A stream that has 1 MB of output tells the hub through its `fill` hook, under its lock, and the hub pauses the channel. When the app reads it below 1 MB, the hook tells the hub to read again. The bytes to send go one write at a time: the service takes the next bytes when the hub reports that the write before is done.
+- The design has no blocking device ports: no `adb::Stream`, no `adb::Transport`, no `LiveSource`, `DeviceChannel`, `ShellChannel`, `ProcessChannel`, `DeviceLink` or `ShellLink`, and no `DeviceService::openLogcat`. `ports::Reactor` replaces them. `VideoSink` is a port: the decode task leases it. The app's ports are `Mirror`, `Shell` and `DeviceService` (`watch`, `unwatch` and `retry`).
+- `MirrorStream` and `MirrorPush` are mailboxes between the loop and the UI, and no call of them waits. A stream that has 1 MB of output tells the hub through its `fill` hook, under its lock, and the hub pauses the channel. When the app reads it below 1 MB, the hook tells the hub to read again. The bytes to send go one write at a time: the service takes the next bytes when the hub reports that the write before is done.
 - The engine's `Session` stays a `base::Handler` that does its own work, not an `mvu::Feature`. A `Handler` is the name for code that acts. An `mvu::Feature` is the name for code that only gives outputs.
 
 ## 4. Pseudocode
