@@ -1,0 +1,82 @@
+# Builds and tests the targets that the Mac does not check: the engine side for
+# Linux (glibc and musl) and everything for Windows. macOS and the web are
+# checked on the Mac before each push. See docs/development.md, section CI.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the push before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.libc }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        libc: [glibc, musl]
+    steps:
+      - uses: actions/checkout@v4
+      # The same container build as on a developer's machine.
+      - name: Build and test in a container
+        run: scripts/linux_build.sh ${{ matrix.libc }} x64
+        env:
+          JOBS: 4
+
+  windows:
+    name: Windows release
+    runs-on: windows-2025
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      # MSVC, the Windows SDK, and their paths, as a developer prompt has them.
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Make sure Ninja is there
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          ninja --version
+          cmake --version
+      # The OpenH264 download is a .bz2 file. Git for Windows has bunzip2, but
+      # its folder is not put on PATH: its link.exe would hide the linker's.
+      # MSVC, not the MinGW GCC that the runner also has on PATH.
+      - name: Configure
+        env:
+          CC: cl
+          CXX: cl
+        run: >
+          cmake --preset windows-release
+          "-DIV_BUNZIP2=C:/Program Files/Git/usr/bin/bunzip2.exe"
+      - name: Build
+        run: cmake --build --preset windows-release
+      # Without OpenH264, CMake skips the desktop app with only a warning.
+      - name: Check that the desktop app was built
+        shell: pwsh
+        run: |
+          $app = "build/windows-release/apps/integrated-desktop/iv_integrated_desktop.exe"
+          if (-not (Test-Path $app)) { throw "$app was not built" }
+      - name: Test
+        run: ctest --preset windows-release -j 4 --timeout 300
+      - name: Keep the test log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-log
+          path: build/windows-release/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
