@@ -12,6 +12,7 @@
 #include "iv/bridge/LocalBridge.h"
 #include "iv/bridge/RpcBridge.h"
 #include "iv/device/AdbDeviceService.h"
+#include "iv/io/Router.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/BrowserFileSystem.h"
 #include "iv/platform/BrowserKvBackend.h"
@@ -119,8 +120,8 @@ std::unique_ptr<adb::Transport> Provider<adb::Transport>::create() {
 }
 
 std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
-    adb::Transport& i_transport) {
-  return std::make_unique<device::AdbDeviceService>(i_transport,
+    io::Router& o_router, adb::Transport& i_transport) {
+  return std::make_unique<device::AdbDeviceService>(o_router, i_transport,
                                                     device::AdbTimes{});
 }
 

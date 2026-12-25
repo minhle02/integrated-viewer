@@ -19,6 +19,7 @@
 #include "iv/base/Log.h"
 #include "iv/base/LogHandler.h"
 #include "iv/platform/CommandLine.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/FileRefs.h"
 
@@ -99,8 +100,16 @@ int32_t run(const Options& i_options) {
 int32_t runDevice(const DeviceOptions& i_options) {
   const auto transport = Provider<adb::Transport>::create();
   const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
-  const auto devices =
-      Provider<ports::DeviceService>::create(*transport, *launcher);
+  auto loop = platform::ProgramLoop::make();
+  if (!loop) {
+    std::fputs("iv_cli: ", stderr);
+    std::fputs(loop.error().message.c_str(), stderr);
+    std::fputs("\n", stderr);
+    return EXIT_FAILURE;
+  }
+  const auto devices = Provider<ports::DeviceService>::create(
+      (*loop)->router(), *transport, *launcher);
+  const platform::ProgramLoop::Running running = (*loop)->start();
   return DeviceCommands::run(*devices, i_options);
 }
 

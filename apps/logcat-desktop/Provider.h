@@ -26,6 +26,10 @@
 #include "iv/ports/TempFileStore.h"
 #include "iv/ui/Window.h"
 
+namespace iv::io {
+class Router;
+}  // namespace iv::io
+
 namespace iv::desktop {
 
 template <class T>
@@ -106,8 +110,10 @@ class Provider<ports::ServerLauncher> {
 template <>
 class Provider<ports::DeviceService> {
  public:
+  // Its watch is a feature of i_router's loop.
   static std::unique_ptr<ports::DeviceService> create(
-      adb::Transport& i_transport, ports::ServerLauncher& i_launcher);
+      io::Router& o_router, adb::Transport& i_transport,
+      ports::ServerLauncher& i_launcher);
 };
 
 // Where streams are written: temp-live-run, beside the program.

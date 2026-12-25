@@ -16,6 +16,10 @@
 #include "iv/ports/FileSystem.h"
 #include "iv/ports/ServerLauncher.h"
 
+namespace iv::io {
+class Router;
+}  // namespace iv::io
+
 namespace iv::platform {
 class ThreadPool;
 }  // namespace iv::platform
@@ -73,8 +77,10 @@ class Provider<ports::ServerLauncher> {
 template <>
 class Provider<ports::DeviceService> {
  public:
+  // Its watch is a feature of i_router's loop.
   static std::unique_ptr<ports::DeviceService> create(
-      adb::Transport& i_transport, ports::ServerLauncher& i_launcher);
+      io::Router& o_router, adb::Transport& i_transport,
+      ports::ServerLauncher& i_launcher);
 };
 
 }  // namespace iv::cli

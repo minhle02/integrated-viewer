@@ -50,6 +50,7 @@
 #include "iv/platform/CommandLine.h"
 #include "iv/platform/ExecutablePath.h"
 #include "iv/platform/ProcessStarter.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Theme.h"
@@ -213,12 +214,23 @@ int32_t run(const Options& i_options) {
   // Before the pool and the engine, which use them as long as they live.
   const auto transport = Provider<adb::Transport>::create();
   const auto launcher = Provider<ports::ServerLauncher>::create(i_options.adb);
+  // The loop of the device features. It runs once they are made, and stops
+  // before they end.
+  std::unique_ptr<platform::ProgramLoop> loop;
   std::unique_ptr<ports::DeviceService> devices;
+  std::optional<platform::ProgramLoop::Running> running;
   std::unique_ptr<ports::TempFileStore> captures;
   // Before the engine, which follows its files.
   std::unique_ptr<logcat::CaptureService> streamer;
   if (streams) {
-    devices = Provider<ports::DeviceService>::create(*transport, *launcher);
+    auto made = platform::ProgramLoop::make();
+    if (!made) {
+      return fail(made.error());
+    }
+    loop = std::move(*made);
+    devices = Provider<ports::DeviceService>::create(loop->router(), *transport,
+                                                     *launcher);
+    running.emplace(loop->start());
     captures = Provider<ports::TempFileStore>::create();
     streamer = Provider<logcat::CaptureService>::create(*devices, *captures,
                                                         screen.waker());

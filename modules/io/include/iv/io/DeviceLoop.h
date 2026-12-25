@@ -19,6 +19,10 @@ class DeviceLoop {
   virtual Router& router() = 0;
   // Call once, after the features are added.
   virtual void start() = 0;
+  // Stops the loop: its messages and timers are dropped, and the features get
+  // nothing more. Call it before the outboxes of the features end. Safe to
+  // call again. Not from the loop's own steps.
+  virtual void shutdown() = 0;
 };
 
 }  // namespace iv::io

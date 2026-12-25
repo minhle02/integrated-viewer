@@ -30,8 +30,8 @@ class ThreadLoop final : public DeviceLoop {
 
   Router& router() override { return m_router; }
   void start() override;
-  // Stops the thread. Safe to call again. Not from the loop's thread.
-  void shutdown();
+  // Also joins the thread.
+  void shutdown() override;
 
  private:
   void run();

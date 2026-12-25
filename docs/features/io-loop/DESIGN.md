@@ -121,9 +121,10 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `io::DeviceLoop` | `modules/io` | The device loop: a reactor, a looper and a router. The app adds the features to `router()`, then calls `start()`. |
 | `io::ThreadLoop` | `modules/io` | The `io::DeviceLoop` of desktop, on a thread of its own. It takes any reactor. |
 | `platform::BrowserLoop` | `modules/platform`, `src/web/` | The `io::DeviceLoop` of the web, on the main thread. The `BrowserReactor` runs it. |
+| `platform::ProgramLoop` | `modules/platform` | The device loop of a program and its file worker, made the same way on desktop and on the web. `start()` gives a guard that stops the loop before the features that were made before it end. |
 | `io::FeatureHost<F>` | `modules/io` | Holds the state of one feature `F`, as `mvu::Runtime` holds the state of the app. It turns the feature's outputs into effects and news. |
 | `adb::StreamUpdate` | `modules/adb` | A part of a feature's state, not a feature of its own: one stream to the adb server, from the handshake to its end. |
-| `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server when it cannot reach it. |
+| `device::DeviceWatchUpdate` | `modules/device` | Follows `host:track-devices`, and starts the adb server on the file worker when it cannot reach it. `AdbDeviceService` adds it to the router, and tells its listeners of its news on the loop's thread. |
 | `scrcpy::MirrorHubUpdate` | `modules/scrcpy/mirror` | All mirrors of the process, their queue of server starts, and the streams and copies of plugins. |
 | `terminal::ShellUpdate` | `modules/terminal/session` | One shell, and the restarts of the adb daemon. |
 | `logcat::IngestUpdate` | `modules/logcat/capture` | One log stream into its capture file. |

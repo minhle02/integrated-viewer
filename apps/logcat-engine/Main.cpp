@@ -4,9 +4,11 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "HostArguments.h"
@@ -20,6 +22,7 @@
 #include "iv/platform/DiskCacheStore.h"
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ProcessServerLauncher.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/StdioPipes.h"
@@ -38,18 +41,23 @@ constexpr std::chrono::hours CAPTURES_KEPT{72};
 
 // The devices of this machine, and the folder their logs are written to.
 struct Streams {
-  explicit Streams(const std::filesystem::path& i_folder)
+  Streams(const std::filesystem::path& i_folder,
+          std::unique_ptr<platform::ProgramLoop> i_loop)
       : captures(i_folder, "logcat"),
         transport(platform::AdbLocator::serverPort()),
         launcher(platform::AdbLocator::find(
                      std::nullopt, platform::AdbLocator::environment()),
                  ADB_START_PATIENCE),
-        devices(transport, launcher, device::AdbTimes{}) {}
+        loop(std::move(i_loop)),
+        devices(loop->router(), transport, launcher, device::AdbTimes{}),
+        running(loop->start()) {}
 
   platform::DiskTempFileStore captures;
   platform::SocketTransport transport;
   platform::ProcessServerLauncher launcher;
-  device::AdbDeviceService devices;  // last: it uses what is above
+  std::unique_ptr<platform::ProgramLoop> loop;  // of the device features
+  device::AdbDeviceService devices;             // it uses what is above
+  platform::ProgramLoop::Running running;       // last: the loop stops first
 };
 
 int serve(const HostOptions& i_options) {
@@ -76,7 +84,13 @@ int serve(const HostOptions& i_options) {
 
   std::optional<Streams> streams;
   if (i_options.streams && i_options.captureFolder) {
-    streams.emplace(*i_options.captureFolder);
+    auto loop = platform::ProgramLoop::make();
+    if (!loop) {
+      std::fprintf(stderr, "iv_logcat_host: %s\n",
+                   loop.error().message.c_str());
+      return 1;
+    }
+    streams.emplace(*i_options.captureFolder, std::move(*loop));
     if (const auto pruned = streams->captures.removeOlderThan(
             std::chrono::system_clock::now() - CAPTURES_KEPT);
         !pruned) {

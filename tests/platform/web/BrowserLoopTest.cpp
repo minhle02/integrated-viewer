@@ -1,6 +1,3 @@
-#include <emscripten/proxying.h>
-#include <emscripten/threading.h>
-
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
@@ -13,6 +10,7 @@
 #include <vector>
 
 #include "../../io/ProbeUpdate.h"
+#include "OnMain.h"
 #include "iv/io/Outbox.h"
 #include "iv/io/Reply.h"
 #include "iv/platform/BrowserLoop.h"
@@ -44,12 +42,6 @@ class InlineExecutor final : public ports::Executor {
  public:
   void post(std::unique_ptr<ports::Task> i_task) override { i_task->run(); }
 };
-
-// Runs i_work on the main thread, and waits for it to end.
-void onMain(const std::function<void()>& i_work) {
-  static emscripten::ProxyingQueue queue;
-  REQUIRE(queue.proxySync(emscripten_main_runtime_thread_id(), i_work));
-}
 
 // A loop of the web with one probe feature. The test runs on a worker; the
 // loop lives on the main thread.

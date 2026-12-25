@@ -75,6 +75,7 @@
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/ProcessServerLauncher.h"
 #include "iv/platform/ProcessStarter.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/SocketTransport.h"
 #include "iv/platform/StdFileSystem.h"
@@ -193,7 +194,15 @@ int32_t run(const Options& i_options) {
       platform::AdbLocator::find(i_options.adb,
                                  platform::AdbLocator::environment()),
       ADB_START_PATIENCE);
-  device::AdbDeviceService devices(transport, launcher, device::AdbTimes{});
+  // The loop of the device features. It runs once they are made, and stops
+  // before they end.
+  auto loop = platform::ProgramLoop::make();
+  if (!loop) {
+    return fail(loop.error().message);
+  }
+  device::AdbDeviceService devices((*loop)->router(), transport, launcher,
+                                   device::AdbTimes{});
+  const platform::ProgramLoop::Running running = (*loop)->start();
   device::AdbDeviceLink link(transport, launcher, device::AdbTimes{});
 
   // The settings of the user, for the quick commands of the terminal, the

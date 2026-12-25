@@ -77,6 +77,7 @@
 #include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/PageTitle.h"
 #include "iv/platform/PickedFiles.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/plugin/host/PanelSettings.h"
@@ -354,7 +355,9 @@ class WebApp {
         // Made once for the whole page: the transport, the devices and the
         // link. host.js has loaded the page's host, if it has one, before this.
         m_transport(platform::BrowserTimes{}),
+        m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
+        m_running(m_loop->start()),
         m_link(m_transport, device::AdbTimes{}),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
@@ -515,8 +518,8 @@ class WebApp {
 
   std::unique_ptr<ports::DeviceService> makeDevices() {
     if (platform::BrowserTransport::isOffered()) {
-      return std::make_unique<device::AdbDeviceService>(m_transport,
-                                                        device::AdbTimes{});
+      return std::make_unique<device::AdbDeviceService>(
+          m_loop->router(), m_transport, device::AdbTimes{});
     }
     return std::make_unique<NoDevices>();
   }
@@ -546,7 +549,11 @@ class WebApp {
   std::string m_title;  // at the left end of the menu bar; empty: none
   std::optional<logcat::ForkTicket> m_ticket;
   platform::BrowserTransport m_transport;
+  // The loop of the device features, on this thread. It runs once they are
+  // made, and stops before they end.
+  std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
+  platform::ProgramLoop::Running m_running;
   device::AdbDeviceLink m_link;
   platform::BrowserKvBackend m_backend;
   kvstorage::Store m_store;

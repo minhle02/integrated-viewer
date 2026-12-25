@@ -61,9 +61,10 @@ class Runtime {
       source.poll(send);
     }
     while (!m_queue.empty()) {
-      Msg msg = std::move(m_queue.front());
+      // apply is pure: the queue does not change before the pop.
+      Step<State, Cmd> next =
+          Root::apply(std::move(m_state), std::move(m_queue.front()));
       m_queue.pop_front();
-      Step<State, Cmd> next = Root::apply(std::move(m_state), std::move(msg));
       m_state = std::move(next.state);
       for (const Cmd& cmd : next.out) {
         m_effects.run(cmd, send);

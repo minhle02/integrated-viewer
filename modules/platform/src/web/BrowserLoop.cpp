@@ -14,16 +14,20 @@ BrowserLoop::BrowserLoop(const io::Executors i_executors,
   assert(emscripten_is_main_runtime_thread());
 }
 
-BrowserLoop::~BrowserLoop() {
-  // Drops what waits, so that a run that comes later finds nothing.
-  m_looper.quit();
-  m_reactor.setPump({});
-}
+BrowserLoop::~BrowserLoop() { shutdown(); }
 
 void BrowserLoop::start() {
   assert(emscripten_is_main_runtime_thread());
   m_reactor.setPump([this] { run(); });
   m_reactor.wake();  // for what was posted before
+}
+
+void BrowserLoop::shutdown() {
+  assert(emscripten_is_main_runtime_thread());
+  // Drops what waits, so that a run that comes later finds nothing.
+  m_looper.quit();
+  m_reactor.setPump({});
+  m_reactor.wakeAt(std::nullopt);
 }
 
 void BrowserLoop::run() {

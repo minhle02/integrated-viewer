@@ -28,6 +28,7 @@
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/BrowserVideo.h"
 #include "iv/platform/MappedFile.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/scrcpy/app/ExecInbox.h"
@@ -147,7 +148,9 @@ class WebApp {
       : m_fontFiles(std::move(i_fontFiles)),
         m_window(std::move(i_window)),
         m_transport(platform::BrowserTimes{}),
+        m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
+        m_running(m_loop->start()),
         m_link(m_transport, device::AdbTimes{}),
         // scrcpy.html has loaded the page's host.js, if any, before this.
         // A browser with no decoder gets no sink: a start then fails.
@@ -187,8 +190,8 @@ class WebApp {
 
   std::unique_ptr<ports::DeviceService> makeDevices() {
     if (platform::BrowserTransport::isOffered()) {
-      return std::make_unique<device::AdbDeviceService>(m_transport,
-                                                        device::AdbTimes{});
+      return std::make_unique<device::AdbDeviceService>(
+          m_loop->router(), m_transport, device::AdbTimes{});
     }
     return std::make_unique<NoDevices>();
   }
@@ -196,7 +199,11 @@ class WebApp {
   apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
   std::unique_ptr<ui::Window> m_window;
   platform::BrowserTransport m_transport;
+  // The loop of the device features, on this thread. It runs once they are
+  // made, and stops before they end.
+  std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
+  platform::ProgramLoop::Running m_running;
   device::AdbDeviceLink m_link;
   std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
   MirrorService m_mirror;

@@ -20,6 +20,7 @@
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserTransport.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
@@ -124,7 +125,9 @@ class WebApp {
       : m_fontFiles(std::move(i_fontFiles)),
         m_window(std::move(i_window)),
         m_transport(platform::BrowserTimes{}),
+        m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
+        m_running(m_loop->start()),
         m_link(m_transport, device::AdbTimes{}),
         m_feed(FEED_LIMIT),
         m_shell(m_link, m_feed, m_window->waker()),
@@ -156,8 +159,8 @@ class WebApp {
 
   std::unique_ptr<ports::DeviceService> makeDevices() {
     if (platform::BrowserTransport::isOffered()) {
-      return std::make_unique<device::AdbDeviceService>(m_transport,
-                                                        device::AdbTimes{});
+      return std::make_unique<device::AdbDeviceService>(
+          m_loop->router(), m_transport, device::AdbTimes{});
     }
     return std::make_unique<NoDevices>();
   }
@@ -165,7 +168,11 @@ class WebApp {
   apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
   std::unique_ptr<ui::Window> m_window;
   platform::BrowserTransport m_transport;
+  // The loop of the device features, on this thread. It runs once they are
+  // made, and stops before they end.
+  std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
+  platform::ProgramLoop::Running m_running;
   device::AdbDeviceLink m_link;
   Feed m_feed;
   ShellService m_shell;

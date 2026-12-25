@@ -4,6 +4,7 @@ iv_add_module(iv_platform
     src/ConcatToTemp.cpp
     src/DiskTempFileStore.cpp
     src/EdgeIdentity.cpp
+    src/ProgramLoop.cpp
     src/RoutedFileSystem.cpp
     src/StdFileSystem.cpp
     src/TempFileName.cpp
@@ -41,6 +42,7 @@ if(UNIX AND NOT EMSCRIPTEN)
     src/ExecutablePathPosix.cpp
     src/PollReactor.cpp
     src/PollSocketsPosix.cpp
+    src/ProgramLoopDesktop.cpp
     src/ProcessServerLauncherPosix.cpp
     src/ProcessStarterPosix.cpp
     src/SocketTransportPosix.cpp
@@ -53,6 +55,7 @@ if(WIN32)
     src/ExecutablePathWindows.cpp
     src/PollReactor.cpp
     src/PollSocketsWindows.cpp
+    src/ProgramLoopDesktop.cpp
     src/ProcessServerLauncherWindows.cpp
     src/ProcessStarterWindows.cpp
     src/SocketTransportWindows.cpp
@@ -82,6 +85,7 @@ if(EMSCRIPTEN)
     src/web/OpfsTempFileStore.cpp
     src/web/PageTitle.cpp
     src/web/PickedFiles.cpp
+    src/web/ProgramLoopBrowser.cpp
     src/web/RemoteFilePicker.cpp
     src/web/RemoteHostFiles.cpp)
   iv_add_js_library(iv_platform src/web/BrowserAdb.js)

@@ -31,6 +31,7 @@ class BrowserLoop final : public io::DeviceLoop {
 
   io::Router& router() override { return m_router; }
   void start() override;
+  void shutdown() override;
 
  private:
   void run();

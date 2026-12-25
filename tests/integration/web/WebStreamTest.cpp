@@ -16,6 +16,7 @@
 #include <variant>
 #include <vector>
 
+#include "../../platform/web/OnMain.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/logcat/api/Engine.h"
@@ -25,6 +26,7 @@
 #include "iv/logcat/engine/Ports.h"
 #include "iv/platform/BrowserTransport.h"
 #include "iv/platform/OpfsTempFileStore.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
@@ -58,12 +60,44 @@ StreamStatus statusOf(const Heard& i_heard) {
   return i_heard.stream ? i_heard.stream->status : STREAM_STATUS_MAX;
 }
 
+// The device loop of the web, which lives on the main thread: it is made,
+// started and ended there.
+class MainLoop {
+ public:
+  MainLoop() {
+    platform::onMain(
+        [this] { m_loop = platform::ProgramLoop::make().value(); });
+  }
+  MainLoop(const MainLoop&) = delete;
+  MainLoop& operator=(const MainLoop&) = delete;
+  MainLoop(MainLoop&&) = delete;
+  MainLoop& operator=(MainLoop&&) = delete;
+  ~MainLoop() {
+    platform::onMain([this] {
+      m_running.reset();
+      m_loop.reset();
+    });
+  }
+
+  io::Router& router() { return m_loop->router(); }
+  void start() {
+    platform::onMain([this] { m_running.emplace(m_loop->start()); });
+  }
+  void stop() {
+    platform::onMain([this] { m_running.reset(); });
+  }
+
+ private:
+  std::unique_ptr<platform::ProgramLoop> m_loop;
+  std::optional<platform::ProgramLoop::Running> m_running;
+};
+
 // A session on its own thread, wired as the web app wires it.
 class Viewer {
  public:
   Viewer()
       : m_transport(platform::BrowserTimes{}),
-        m_devices(m_transport, device::AdbTimes{}),
+        m_devices(m_loop.router(), m_transport, device::AdbTimes{}),
         m_captures("temp-live-run", "logcat"),
         m_pool(3U),
         m_streamer(m_devices, m_captures, [this] { m_wake.release(); }),
@@ -73,12 +107,14 @@ class Viewer {
     // Before anything is opened.
     m_routed.route(ports::VOLUME_ID_FILES, m_files);
     m_routed.route(ports::VOLUME_ID_CAPTURES, m_captures);
+    m_loop.start();
   }
   Viewer(const Viewer&) = delete;
   Viewer& operator=(const Viewer&) = delete;
   ~Viewer() {
     m_engine.reset();
     m_pool.shutdown();
+    m_loop.stop();  // before the device service ends
   }
 
   template <class Request>
@@ -132,6 +168,7 @@ class Viewer {
 
   platform::StdFileSystem m_files;  // for opened files, of which there are none
   platform::BrowserTransport m_transport;
+  MainLoop m_loop;
   device::AdbDeviceService m_devices;
   platform::OpfsTempFileStore m_captures;
   platform::RoutedFileSystem m_routed;

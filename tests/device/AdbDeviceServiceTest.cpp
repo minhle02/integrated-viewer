@@ -11,13 +11,16 @@
 #include <utility>
 #include <vector>
 
+#include "../io/FakeReactor.h"
+#include "iv/base/Looper.h"
 #include "iv/device/AdbDeviceService.h"
+#include "iv/io/Envelope.h"
+#include "iv/io/Router.h"
+#include "iv/ports/Executor.h"
 
 namespace iv::device {
 namespace {
 
-// Long enough that a test waiting this long has failed.
-constexpr std::chrono::seconds PATIENCE{10};
 constexpr AdbTimes TIMES{std::chrono::milliseconds(1),
                          std::chrono::milliseconds(4),
                          std::chrono::milliseconds(2000)};
@@ -167,37 +170,51 @@ class FakeServer final : public adb::Transport, public ports::ServerLauncher {
 class Recorder final : public ports::DeviceListener {
  public:
   void devicesChanged(const ports::DeviceSnapshot& i_snapshot) override {
-    {
-      const std::lock_guard lock(m_mutex);
-      m_snapshots.push_back(i_snapshot);
+    snapshots.push_back(i_snapshot);
+  }
+  std::vector<ports::DeviceSnapshot> snapshots;
+};
+
+// Runs each task at once, on the thread that posts it.
+class InlineExecutor final : public ports::Executor {
+ public:
+  void post(std::unique_ptr<ports::Task> i_task) override { i_task->run(); }
+};
+
+// The device loop, which the test runs by hand, and the service on it.
+class Rig {
+ public:
+  explicit Rig(FakeServer& o_server)
+      : router(looper, reactor, io::Executors{cpu, file}),
+        service(router, o_server, o_server, TIMES) {}
+
+  // Handles all that waits.
+  void run() {
+    while (looper.loopOnce(router)) {
     }
-    m_changed.notify_all();
   }
 
-  // The snapshot at i_index, once it has come.
-  ports::DeviceSnapshot at(const size_t i_index) {
-    std::unique_lock lock(m_mutex);
-    REQUIRE(m_changed.wait_for(lock, PATIENCE, [this, i_index] {
-      return m_snapshots.size() > i_index;
-    }));
-    return m_snapshots[i_index];
+  // The channel that the watch opened last.
+  ports::ChannelKey channel() const {
+    REQUIRE_FALSE(reactor.opened.empty());
+    return reactor.opened.back();
   }
 
-  // Whether a snapshot says i_message.
-  bool waitForError(const std::string& i_message) {
-    std::unique_lock lock(m_mutex);
-    return m_changed.wait_for(lock, PATIENCE, [this, &i_message] {
-      return std::ranges::any_of(
-          m_snapshots, [&i_message](const ports::DeviceSnapshot& i_one) {
-            return i_one.error && i_one.error->message == i_message;
-          });
-    });
+  void emit(ports::IoEvent i_event) {
+    reactor.emit(std::move(i_event));
+    run();
   }
 
- private:
-  std::mutex m_mutex;
-  std::condition_variable m_changed;
-  std::vector<ports::DeviceSnapshot> m_snapshots;
+  void received(const std::string& i_text) {
+    emit(ports::Received{channel(), io::FakeReactor::bytes(i_text)});
+  }
+
+  base::Looper<io::Envelope> looper;
+  io::FakeReactor reactor;
+  InlineExecutor cpu;
+  InlineExecutor file;
+  io::Router router;
+  AdbDeviceService service;
 };
 
 // All a source gives until it ends.
@@ -224,7 +241,8 @@ TEST_CASE("AdbDeviceService opens the log of a device") {
       std::vector<std::string>{"OK", "AY", "OKAYfirst\n", "second\n"});
   script->close();
   server.accept(script);
-  AdbDeviceService service(server, server, TIMES);
+  Rig rig(server);
+  AdbDeviceService& service = rig.service;
 
   auto source = service.openLogcat("abc");
 
@@ -241,7 +259,8 @@ TEST_CASE("AdbDeviceService starts a server that cannot be reached") {
       std::make_shared<Script>(std::vector<std::string>{"OKAY", "OKAY"});
   script->close();
   server.accept(script);
-  AdbDeviceService service(server, server, TIMES);
+  Rig rig(server);
+  AdbDeviceService& service = rig.service;
 
   const auto source = service.openLogcat("abc");
 
@@ -252,7 +271,8 @@ TEST_CASE("AdbDeviceService starts a server that cannot be reached") {
 TEST_CASE("AdbDeviceService says why the server cannot be started") {
   FakeServer server(false);
   server.breakStarting();
-  AdbDeviceService service(server, server, TIMES);
+  Rig rig(server);
+  AdbDeviceService& service = rig.service;
 
   const auto source = service.openLogcat("abc");
 
@@ -264,7 +284,8 @@ TEST_CASE("AdbDeviceService does not start a server that refuses") {
   FakeServer server(true);
   server.accept(std::make_shared<Script>(
       std::vector<std::string>{"FAIL0016device 'abc' not found"}));
-  AdbDeviceService service(server, server, TIMES);
+  Rig rig(server);
+  AdbDeviceService& service = rig.service;
 
   const auto source = service.openLogcat("abc");
 
@@ -276,7 +297,11 @@ TEST_CASE("AdbDeviceService does not start a server that refuses") {
 TEST_CASE("AdbDeviceService gives up on a server that says nothing") {
   FakeServer server(true);
   server.accept(std::make_shared<Script>(std::vector<std::string>{}));
-  AdbDeviceService service(server, server,
+  base::Looper<io::Envelope> looper;
+  io::FakeReactor reactor;
+  InlineExecutor worker;
+  io::Router router(looper, reactor, io::Executors{worker, worker});
+  AdbDeviceService service(router, server, server,
                            AdbTimes{TIMES.firstPause, TIMES.longestPause,
                                     std::chrono::milliseconds(20)});
 
@@ -288,74 +313,63 @@ TEST_CASE("AdbDeviceService gives up on a server that says nothing") {
 
 TEST_CASE("AdbDeviceService tells of the devices as they change") {
   FakeServer server(false);
-  const auto script = std::make_shared<Script>(std::vector<std::string>{
-      "OKAY0000", "0022a\tdevice\nb\toffline\nc\tunauthorized\n"});
-  server.accept(script);
+  Rig rig(server);
   Recorder recorder;
-  AdbDeviceService service(server, server, TIMES);
 
-  service.watch(recorder);
-
-  CHECK(recorder.at(0U).devices.empty());
-  const ports::DeviceSnapshot three = recorder.at(1U);
-  REQUIRE(three.devices.size() == 3U);
-  CHECK(three.devices[0].serial == "a");
-  CHECK(three.devices[0].status == ports::DEVICE_STATUS_READY);
-  CHECK(three.devices[1].status == ports::DEVICE_STATUS_OFFLINE);
-  CHECK(three.devices[2].status == ports::DEVICE_STATUS_UNAUTHORIZED);
-  CHECK_FALSE(three.error.has_value());
+  rig.service.watch(recorder);
+  rig.run();
+  REQUIRE(rig.reactor.opened.size() == 1U);
+  // Not reached: the server starts on the file worker, and the watch tries
+  // again.
+  rig.emit(ports::Closed{
+      rig.channel(), base::Error{base::ERROR_CODE_IO, "connection refused"}});
   CHECK(server.startCount() == 1U);
+  REQUIRE(rig.reactor.opened.size() == 2U);
+  rig.emit(ports::Opened{rig.channel()});
+  REQUIRE_FALSE(rig.reactor.sent.empty());
+  CHECK(io::FakeReactor::text(rig.reactor.sent.back().second) ==
+        "0012host:track-devices");
+  CHECK(recorder.snapshots.empty());
+
+  rig.received("OKAY0009a\tdevice\n");
+
+  REQUIRE(recorder.snapshots.size() == 1U);
+  REQUIRE(recorder.snapshots[0].devices.size() == 1U);
+  CHECK(recorder.snapshots[0].devices[0].serial == "a");
+  CHECK_FALSE(recorder.snapshots[0].error.has_value());
 
   // A listener that comes later is told what is known.
   Recorder later;
-  service.watch(later);
-  CHECK(later.at(0U).devices.size() == 3U);
-  service.unwatch(later);
-  service.unwatch(recorder);
+  rig.service.watch(later);
+  REQUIRE(later.snapshots.size() == 1U);
+  CHECK(later.snapshots[0].devices.size() == 1U);
+  rig.service.unwatch(later);
+
+  rig.received("0000");
+  CHECK(recorder.snapshots.size() == 2U);
+  CHECK(later.snapshots.size() == 1U);
+  rig.service.unwatch(recorder);
 }
 
-TEST_CASE("AdbDeviceService starts the server again only when asked") {
-  FakeServer server(false);
-  server.breakStarting();
-  Recorder recorder;
-  AdbDeviceService service(server, server, TIMES);
-
-  service.watch(recorder);
-  CHECK(recorder.waitForError("adb was not found"));
-  // It goes on trying to connect, without starting anything.
-  CHECK(recorder.waitForError("connection refused"));
-  CHECK(server.startCount() == 1U);
-
-  service.retry();
-  // The retry's start also fails.
-  const auto deadline = std::chrono::steady_clock::now() + PATIENCE;
-  while (server.startCount() < 2U &&
-         std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::yield();
-  }
-  CHECK(server.startCount() == 2U);
-  service.unwatch(recorder);
-}
-
-TEST_CASE("AdbDeviceService reports a lost server and comes back") {
+TEST_CASE("AdbDeviceService tries again at once when asked") {
   FakeServer server(true);
-  const auto first =
-      std::make_shared<Script>(std::vector<std::string>{"OKAY0009a\tdevice\n"});
-  first->close();
-  server.accept(first);
-  const auto second =
-      std::make_shared<Script>(std::vector<std::string>{"OKAY0009b\tdevice\n"});
-  server.accept(second);
+  Rig rig(server);
   Recorder recorder;
-  AdbDeviceService service(server, server, TIMES);
+  rig.service.watch(recorder);
+  rig.run();
+  // The server runs: a lost connection starts nothing.
+  rig.emit(ports::Opened{rig.channel()});
+  rig.emit(ports::Closed{rig.channel(), std::nullopt});
+  REQUIRE(recorder.snapshots.size() == 1U);
+  CHECK(recorder.snapshots[0].error.has_value());
+  CHECK(rig.reactor.opened.size() == 1U);
 
-  service.watch(recorder);
+  rig.service.retry();
+  rig.run();
 
-  CHECK(recorder.at(0U).devices.at(0U).serial == "a");
-  CHECK(recorder.at(1U).devices.empty());
-  CHECK(recorder.at(1U).error.has_value());
-  CHECK(recorder.at(2U).devices.at(0U).serial == "b");
-  service.unwatch(recorder);
+  CHECK(rig.reactor.opened.size() == 2U);
+  CHECK(server.startCount() == 0U);
+  rig.service.unwatch(recorder);
 }
 
 }  // namespace

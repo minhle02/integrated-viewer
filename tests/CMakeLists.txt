@@ -37,6 +37,7 @@ iv_add_test(iv_device_tests
   SOURCES
     device/AdbDeviceLinkTest.cpp
     device/AdbDeviceServiceTest.cpp
+    device/DeviceWatchUpdateTest.cpp
   DEPS iv_device)
 
 if(IV_BUILD_UI)

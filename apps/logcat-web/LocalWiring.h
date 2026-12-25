@@ -11,6 +11,7 @@
 #include "iv/platform/BrowserFilePicker.h"
 #include "iv/platform/OpfsCacheStore.h"
 #include "iv/platform/PickedFiles.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/DeviceService.h"
@@ -46,7 +47,11 @@ class LocalWiring final : public Wiring {
   // What streaming takes: a page has all of it or none.
   struct DeviceParts {
     std::unique_ptr<adb::Transport> transport;
+    // The loop of the device features. It runs once they are made, and stops
+    // before they end.
+    std::unique_ptr<platform::ProgramLoop> loop;
     std::unique_ptr<ports::DeviceService> service;
+    std::optional<platform::ProgramLoop::Running> running;
     std::unique_ptr<ports::TempFileStore> captures;
     // Where the files to download are made.
     std::unique_ptr<ports::TempFileStore> saves;

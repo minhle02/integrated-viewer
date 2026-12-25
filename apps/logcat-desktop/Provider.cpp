@@ -9,6 +9,7 @@
 #include "SettingsFolder.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
+#include "iv/io/Router.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/DiskCacheStore.h"
@@ -96,9 +97,10 @@ std::unique_ptr<ports::ServerLauncher> Provider<ports::ServerLauncher>::create(
 }
 
 std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
-    adb::Transport& i_transport, ports::ServerLauncher& i_launcher) {
-  return std::make_unique<device::AdbDeviceService>(i_transport, i_launcher,
-                                                    device::AdbTimes{});
+    io::Router& o_router, adb::Transport& i_transport,
+    ports::ServerLauncher& i_launcher) {
+  return std::make_unique<device::AdbDeviceService>(
+      o_router, i_transport, i_launcher, device::AdbTimes{});
 }
 
 std::filesystem::path Provider<ports::TempFileStore>::folder() {
