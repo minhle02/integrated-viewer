@@ -15,7 +15,7 @@ These words have one meaning in the I/O loop documents:
 | state machine | The code of one connection or one task, written as a state and a step. The step takes the state and one event, and gives the new state and a list of effects. In code, a state machine is an `mvu::Feature`, and its step is `apply`. |
 | effect | A request that a step gives to the loop, such as "write these bytes", "start a timer" or "tell the app". The loop does it. The step does not. |
 | port | An interface in `modules/ports` or a module's `api`. A platform gives one implementation for each target. |
-| CPU pool | The one pool of threads that the app gives to CPU work: the engine's tasks and the decoding of video. The app makes it, and the engine and the mirrors use it. |
+| CPU pool | The pool of threads that the loop gives CPU work to, such as the decoding of video. The app makes it. The engine does not use it: the engine has a pool of its own, the engine's pool. |
 | lease | A resource that a state machine gives to a task with its work, such as a decoder with packets, or a file with bytes to write. While the task has it, the state machine does not. The task gives it back in an event. |
 | task | One piece of work that a state machine gives to an executor, such as the CPU pool or the file worker. |
 | mailbox | The thread-safe queue of one thread, where other threads put events for it: the queue of a loop, the queue of the UI, and the engine's outbox to the app. A mailbox can keep only the newest event of a kind, as the UI does for pictures. |
@@ -53,7 +53,7 @@ None of the measured I/O threads does CPU work. Each one waits in `poll` on a so
 
 This section lists the goals of the I/O loop.
 
-1. On the web, the apps use at most 4 threads outside the logcat threads. The logcat threads are the CPU pool, the engine's looper, and the file worker.
+1. On the web, the apps use at most 4 threads outside the logcat threads. The logcat threads are the engine's pool, the engine's looper, and the file worker.
 2. The web pages make fewer Workers before they start. The pool of each page holds only what the page uses.
 3. On desktop, one loop thread does the waits of all devices. The count of threads does not grow with the count of mirrors, shells or connections.
 4. The user sees the same behavior as before. The speed, the time limits, the messages and the order of events do not change.
@@ -74,14 +74,13 @@ This section lists the rules of the I/O loop.
 - A step is short. A step that takes long stops every connection. A debug build reports a step that takes longer than a limit.
 - Work that uses the CPU stays on a CPU thread. Examples are the engine's work and the decoding of video. The CPU thread sends its result to the loop as an event.
 - The loop reads the video of a mirror from its socket, and gives each packet to the CPU pool to decode. A decode of one picture takes some milliseconds, so on the loop it would hold back the keys, the shell and the log. On the web, WebCodecs decodes in the browser, with no thread of ours. The OpenH264 fallback decodes on the CPU pool.
-- The engine and the decoding of video share one CPU pool. There is no thread for each mirror. The CPU pool keeps these rules:
-  - The decoding of video starts before any task of the engine, also before the rows that the user waits for. A picture waits at most for one task of the engine to end.
+- The decoding of video and the engine use different pools. There is no thread for each mirror. The CPU pool keeps these rules:
+  - A decode does not wait for a task of the engine, because the engine's tasks run on the engine's pool.
   - The state machine of a mirror owns its decoder and its waiting packets. It leases the decoder and the waiting packets to one task, and leases again only when the decoder comes back. So the packets decode in their order, one task at a time, on any thread of the pool.
   - A decoder keeps its state in itself, not in a thread. OpenH264 does not start threads of its own.
   - The task gives back the decoder and the picture in one event. The state machine sends the picture to the UI, which keeps only the newest one.
   - The state machine owns a few picture buffers. It leases one with each decode, and the UI gives it back after it shows the picture. So the decode makes no new buffer for each picture.
   - If the decoder falls behind past a limit, the state machine drops the packets up to the next key frame, and asks the device for one.
-  - The tasks of the engine are short, about one block each, so a picture does not wait long.
 - File work is an effect. The loop gives it to the file worker, and gets an event when it is done. A disk can be slow, and on the web the main thread cannot use OPFS while it waits. One file worker serves the log stream, the caches and the temporary files.
 
 ### 3.2 State machines
@@ -138,11 +137,11 @@ This section lists the targets.
 | Item | Target |
 |---|---|
 | Web, integrated page: threads outside logcat | at most 4 |
-| Web, integrated page: logcat threads | 8: the CPU pool's 6, the engine's looper, the file worker |
+| Web, integrated page: logcat threads | 8: the engine's pool of 6, the engine's looper, the file worker |
 | Web, integrated page: Worker pool | the logcat threads and at most 4 others, about 12 |
 | Desktop: I/O threads | 2, the loop and the file worker, for any count of mirrors, shells, log streams and connections |
-| Desktop: threads for video | 0 of its own: the CPU pool decodes |
-| Time from a video packet on the socket to its picture, during a large filter | at most one task of the engine longer than with no filter |
+| Desktop: threads for video | 2, the CPU pool, for any count of mirrors |
+| Time from a video packet on the socket to its picture, during a large filter | not longer than with no filter, because the decode does not wait for the engine's tasks |
 | Time from a key or a touch to the device | not longer than before |
 | Time from a log line or a video frame on the socket to the app | not longer than before |
 | Debug build: a step longer than the limit | reported |
@@ -151,7 +150,7 @@ This section lists the targets.
 
 This section lists what the I/O loop does not change. Each item can come later.
 
-- The engine's looper. It gets timers, but it stays a thread of its own. The pool becomes the CPU pool, and the engine is one of its users.
+- The engine's looper. It gets timers, but it stays a thread of its own. The engine keeps its own pool. The CPU pool of the loop is a different pool.
 - The host program `iv_logcat_host` and its pipes.
 - The plugin API. Plugin API 3 comes after the I/O loop, and its channels and taps use the loop.
 - Coroutines in C++.

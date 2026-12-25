@@ -14,7 +14,7 @@ The protocol code of the apps does no I/O already. `adb::Handshake`, `adb::SyncP
 | Each connection has one or two threads. A mirror has 3. A shell has 2, and a restart of the adb daemon 1 more. A log stream has 1. The device watcher has 1. | One loop thread runs all state machines: `DeviceWatchUpdate`, `MirrorHubUpdate`, `ShellUpdate` and `IngestUpdate`. |
 | `MirrorRun` checks `m_cancelled` under a lock after each step. A global lock, `serverStarts()`, keeps two server starts apart. | A stop is an event. The starts wait in a queue in `MirrorHubState`. |
 | `OpenH264Sink` decodes on the video thread, and puts the picture in `PictureSlot`. | The mirror hub leases the decoder (`ports::VideoSink`) to a task of the CPU pool, with the packets that wait. The decoder puts the picture in `PictureSlot`, as before. |
-| The engine's `Looper` is in `modules/logcat/engine/src` and has no timers. `JournalWatcher` has a thread of its own. | `base::Looper` has timers. A run's `JournalWatcher` starts a timer, and leases the journals to a task of the CPU pool. |
+| The engine's `Looper` is in `modules/logcat/engine/src` and has no timers. `JournalWatcher` has a thread of its own. | `base::Looper` has timers. A run's `JournalWatcher` starts a timer, and leases the journals to a task of the engine's pool. |
 | On the web, two OPFS stores have a thread each. Each call proxies to that thread and sleeps. | One file worker serves both stores and the log stream. |
 | On the web, each adb call proxies from a worker to the main thread, and the worker sleeps. | The loop runs on the main thread. `BrowserAdb.js` calls the loop back. |
 
@@ -50,6 +50,7 @@ This subsection lists the main choices and the reason for each one.
 | How does `apply` name a channel or a timer, and stay pure? | The feature picks a small number. The router adds the feature's id. | The router does not hand out ids, so `apply` needs nothing from it. |
 | What does a feature give out? | `Out = std::variant<io::Effect, Event>`. `io::Effect` is the I/O. `Event` is the feature's news for the app. | The router does the effects of every feature the same way. It gives the news to the feature's outbox and does not know its type. |
 | How does a message reach a feature? | `io::Router::post(handle, msg)`. The handle has the feature's type. The looper's queue holds an `io::Envelope`: the feature's id and the message as a closure. | The type is checked where the message is made. The queue needs one type only. |
+| Does the decode use the engine's pool? | No. The loop has a CPU pool of its own: 2 threads on desktop, and the main thread on the web. | The user decided this. A large filter does not hold back a picture, and the size of the engine's pool stays for the engine alone. |
 | Which priority does a decode have? | A new level, `TASK_PRIORITY_VIDEO`, above `TASK_PRIORITY_HIGH` | A picture has a time limit of about 16 ms. Rows that the user waits for can take longer. |
 | Can one busy channel hold the others back? | No. A turn reads at most 64 KB from each channel that has bytes. | A video channel must not hold back the keys or the shell. |
 | Can a busy queue hold the channels back? | No. On desktop, the loop looks at the channels after 64 messages in a row. On the web, a run of the loop gives the main thread back after 8 ms. | The reactor reports events only from `wait`, and a looper waits only when no message waits. |
@@ -82,6 +83,8 @@ flowchart LR
     end
     subgraph Cpu["CPU pool"]
         Decode["DecodeTask"]
+    end
+    subgraph EnginePool["Engine's pool"]
         EngineTasks["engine tasks"]
     end
     subgraph Files["File worker"]
@@ -131,7 +134,7 @@ This table lists the parts. Each feature `XUpdate` has its `XState` and `XMsg`, 
 | `scrcpy::MirrorService` | `modules/scrcpy/mirror` | One mirror: the app's port `Mirror`. It posts the calls to the hub, and takes the hub's news for its events, its streams and its copies. |
 | `terminal::ShellUpdate` | `modules/terminal/session` | One shell, and the restarts of the adb daemon. `ShellService` adds it to the router. The output goes to the `Feed` on the loop's thread. The feed tells the shell when it is full and when it has room again, under the feed's lock, so the two come in order. |
 | `logcat::IngestUpdate` | `modules/logcat/capture` | The log streams of a program, each into its capture file. `CaptureService` adds it to the router, posts `StartIngest` and `CancelIngest`, and takes its news on the loop's thread. Its tasks are in `IngestTasks`. |
-| `platform::ThreadPool` | `modules/platform` | The CPU pool. It runs tasks by priority. |
+| `platform::ThreadPool` | `modules/platform` | The CPU pool, and the engine's pool. It runs tasks by priority. |
 | `platform::InlineExecutor` | `modules/platform` | Runs a task at once, on the thread that posts it. The CPU role of the web's loop. |
 | `platform::FileWorker` | `modules/platform` | An `Executor` with one thread. On the web it is the thread that makes the OPFS calls. |
 | `ports::VideoSink` | `modules/ports` | The decoder of one mirror. It takes the packets in order, and shows the pictures itself. `OpenH264Sink` on desktop puts them in `PictureSlot`. `BrowserVideo` on the web gives them to the browser's `VideoDecoder`, which draws on a canvas. |
@@ -284,7 +287,7 @@ sequenceDiagram
 
 - Each run has its `JournalWatcher`, as now. It runs on the session's thread and has no thread of its own.
 - While it follows a cache, the watcher has a timer of the looper, with the period `EngineSettings::followPeriod`. The timer's key holds the run's number, so a watcher cancels only its own timer.
-- When the timer fires, the session gives `JournalPeriod` to its run. The watcher posts a `JournalTask` to the CPU pool, at `TASK_PRIORITY_LOW`, with the caches on lease.
+- When the timer fires, the session gives `JournalPeriod` to its run. The watcher posts a `JournalTask` to the engine's pool, at `TASK_PRIORITY_LOW`, with the caches on lease.
 - The task reads the journals, tries the writers' locks, and posts one result, `JournalLooked`: the caches to follow on, and for each cache `JournalGrew`, `WriterGone`, or nothing.
 - The session drops a result of a run that was replaced. Otherwise the watcher takes the caches back and starts the timer again, and the run handles what the task found.
 
@@ -294,7 +297,7 @@ sequenceDiagram
 - A post from another thread, such as the result of a task, wakes the reactor. The wake goes to the main thread with `emscripten_proxy_async`. A wake on the main thread goes with `emscripten_set_timeout` and a delay of 0, because the pump can be running.
 - A wake that comes after the reactor is gone does nothing. Each wake holds a shared target, which the reactor's destructor clears.
 - `BrowserReactor.js` gets calls that do not wait: `open`, `send`, `pause` and `close`. It calls the reactor back with `opened`, `received`, `sent` and `closed`. No call of it proxies to another thread or sleeps.
-- `OpfsCacheStore` and `OpfsTempFileStore` share the thread of the file worker. The engine's tasks still call them and sleep, as now, because they run on the CPU pool, not on the main thread.
+- `OpfsCacheStore` and `OpfsTempFileStore` share the thread of the file worker. The engine's tasks still call them and sleep, as now, because they run on the engine's pool, not on the main thread.
 
 ## 3. Low-level design
 
