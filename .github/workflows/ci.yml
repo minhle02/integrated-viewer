@@ -79,5 +79,8 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: windows-test-log
-          path: build/windows-release/Testing/Temporary/LastTest.log
+          # iv.log: the log of the desktop app, which has no console on Windows.
+          path: |
+            build/windows-release/Testing/Temporary/LastTest.log
+            build/windows-release/apps/integrated-desktop/iv.log
           if-no-files-found: ignore
