@@ -514,7 +514,9 @@ int main(const int argc, const char* const argv[]) {
         "                             [--adb PATH]\n"
         "                             [--page integrated|logcat]\n"
         "                             [--layout mirror-terminal-logcat|\n"
-        "                                       two-mirrors-terminal]\n",
+        "                                       two-mirrors-terminal|\n"
+        "                                       two-mirrors|\n"
+        "                                       two-mirrors-logcat]\n",
         stderr);
   } catch (const std::exception& error) {
     // fputs cannot throw, which logging might.

@@ -1,9 +1,11 @@
 // The words of the command line of iv_integrated_desktop.
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "IntegratedOptions.h"
@@ -21,11 +23,20 @@ TEST_CASE("IntegratedOptions: no words is the plain window") {
   CHECK(options.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
 }
 
-TEST_CASE("IntegratedOptions: --layout takes the key of a layout") {
-  const auto parsed = OptionsParser::parse(
-      {"--screenshot", "out.png", "--layout", "two-mirrors-terminal"});
-  REQUIRE(parsed.has_value());
-  CHECK(parsed.value_or(Options{}).layout == LAYOUT_TWO_MIRRORS_TERMINAL);
+TEST_CASE("IntegratedOptions: --layout takes the key of each layout") {
+  const std::array<std::pair<std::string, Layout>, LAYOUT_MAX> keys{{
+      {"mirror-terminal-logcat", LAYOUT_MIRROR_TERMINAL_LOGCAT},
+      {"two-mirrors-terminal", LAYOUT_TWO_MIRRORS_TERMINAL},
+      {"two-mirrors", LAYOUT_TWO_MIRRORS},
+      {"two-mirrors-logcat", LAYOUT_TWO_MIRRORS_LOGCAT},
+  }};
+  for (const auto& [key, layout] : keys) {
+    CAPTURE(key);
+    const auto parsed =
+        OptionsParser::parse({"--screenshot", "out.png", "--layout", key});
+    REQUIRE(parsed.has_value());
+    CHECK(parsed.value_or(Options{}).layout == layout);
+  }
   CHECK_FALSE(OptionsParser::parse({"--layout", "three-mirrors"}).has_value());
   CHECK_FALSE(OptionsParser::parse({"--layout"}).has_value());
 }

@@ -320,6 +320,11 @@ TEST_CASE(
             .set(integrated::WIDGET_TERMINAL));
   CHECK(AutoStart::widgetsOf(integrated::LAYOUT_TWO_MIRRORS_TERMINAL) ==
         twoMirrors());
+  const menubar::LinkSet mirrors = menubar::LinkSet()
+                                       .set(integrated::WIDGET_SCRCPY)
+                                       .set(integrated::WIDGET_SCRCPY_2);
+  CHECK(AutoStart::widgetsOf(integrated::LAYOUT_TWO_MIRRORS) == mirrors);
+  CHECK(AutoStart::widgetsOf(integrated::LAYOUT_TWO_MIRRORS_LOGCAT) == mirrors);
 }
 
 TEST_CASE("AutoStart: a widget that watch adds waits, then starts") {

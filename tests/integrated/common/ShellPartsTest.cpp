@@ -75,6 +75,18 @@ TEST_CASE("LayoutSettings: each key gives its layout, and a write reads back") {
         integrated::LAYOUT_MIRROR_TERMINAL_LOGCAT);
 }
 
+TEST_CASE("LayoutSettings: the new layouts have their own keys") {
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  const kvstorage::SettingKey key{"integrated.layout", "layout"};
+  LayoutSettings::write(store, integrated::LAYOUT_TWO_MIRRORS);
+  CHECK(store.getOr(key, std::string()) == "two-mirrors");
+  CHECK(LayoutSettings::read(&store) == integrated::LAYOUT_TWO_MIRRORS);
+  LayoutSettings::write(store, integrated::LAYOUT_TWO_MIRRORS_LOGCAT);
+  CHECK(store.getOr(key, std::string()) == "two-mirrors-logcat");
+  CHECK(LayoutSettings::read(&store) == integrated::LAYOUT_TWO_MIRRORS_LOGCAT);
+}
+
 TEST_CASE("LayoutSettings: an unknown key, or no store, gives the first") {
   kvstorage::MemoryKvBackend backend;
   kvstorage::Store store = kvstorage::Store::open(backend);

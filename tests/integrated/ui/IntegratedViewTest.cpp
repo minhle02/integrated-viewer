@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -217,12 +218,12 @@ TEST_CASE(
 TEST_CASE("IntegratedView: each widget has a smallest size") {
   Viewer viewer;
   viewer.memory.topHeight = 0.99F;
-  viewer.memory.terminalWidth = 0.99F;
+  viewer.memory.lowerLeftWidth = 0.99F;
   viewer.frames(2U);
   CHECK(viewer.terminal.y >= 120.0F);
   CHECK(viewer.logcat.x >= 320.0F);
   viewer.memory.topHeight = 0.01F;
-  viewer.memory.terminalWidth = 0.01F;
+  viewer.memory.lowerLeftWidth = 0.01F;
   viewer.frames(2U);
   CHECK(viewer.scrcpy.y >= 160.0F);
   CHECK(viewer.terminal.x >= 280.0F);
@@ -243,7 +244,7 @@ TEST_CASE("IntegratedView: a drag of the splitters changes the sizes") {
   viewer.frames(2U);
   CHECK(viewer.memory.topHeight > before);
 
-  const float sideBefore = viewer.memory.terminalWidth;
+  const float sideBefore = viewer.memory.lowerLeftWidth;
   const float side = RAIL + viewer.terminal.x + 2.0F;
   const float low = BAR + viewer.scrcpy.y + 4.0F + 100.0F;
   io.AddMousePosEvent(side, low);
@@ -254,7 +255,7 @@ TEST_CASE("IntegratedView: a drag of the splitters changes the sizes") {
   viewer.frames(2U);
   io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
   viewer.frames(2U);
-  CHECK(viewer.memory.terminalWidth < sideBefore);
+  CHECK(viewer.memory.lowerLeftWidth < sideBefore);
 }
 
 TEST_CASE("ShellView: the bar is above the page") {
@@ -352,7 +353,7 @@ TEST_CASE("ShellView: the keys do not pick a page while a dialog is open") {
   CHECK(viewer.state.page == PAGE_INTEGRATED);
 }
 
-TEST_CASE("IntegratedView: each layout draws its three widgets, and no other") {
+TEST_CASE("IntegratedView: each layout draws its widgets, and no other") {
   Viewer viewer;
   CHECK(viewer.drawn ==
         IntegratedUpdate::widgetsOf(LAYOUT_MIRROR_TERMINAL_LOGCAT));
@@ -378,26 +379,80 @@ TEST_CASE("IntegratedView: each layout draws its three widgets, and no other") {
   CHECK(shown("scrcpy-2"));
   CHECK(shown("scrcpy"));
   CHECK_FALSE(shown("logcat"));
+
+  viewer.state.layout = LAYOUT_TWO_MIRRORS_LOGCAT;
+  viewer.frames(2U);
+  CHECK(viewer.drawn == IntegratedUpdate::widgetsOf(LAYOUT_TWO_MIRRORS_LOGCAT));
+  // The log is at the lower left, where the terminal was.
+  CHECK(viewer.sizes.at(WIDGET_LOGCAT).x == viewer.terminal.x);
+  CHECK(viewer.sizes.at(WIDGET_SCRCPY_2).x == logcat.x);
+}
+
+TEST_CASE(
+    "IntegratedView: in Two mirrors the second mirror has all the width, and "
+    "the side splitter stays") {
+  Viewer viewer;
+  viewer.memory.lowerLeftWidth = 0.3F;
+  viewer.state.layout = LAYOUT_TWO_MIRRORS;
+  viewer.frames(2U);
+  CHECK(viewer.drawn == IntegratedUpdate::widgetsOf(LAYOUT_TWO_MIRRORS));
+  const float body = HEIGHT - BAR;
+  const ImVec2 second = viewer.sizes.at(WIDGET_SCRCPY_2);
+  CHECK(second.x == WIDTH);
+  CHECK(viewer.scrcpy.y + 4.0F + second.y == body);
+  // No side splitter: a drag where it was does not move it.
+  ImGuiIO& io = ImGui::GetIO();
+  const float side = RAIL + (0.3F * WIDTH) + 2.0F;
+  const float low = BAR + viewer.scrcpy.y + 4.0F + 100.0F;
+  io.AddMousePosEvent(side, low);
+  viewer.frames(2U);
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  viewer.frames(2U);
+  io.AddMousePosEvent(side + 80.0F, low);
+  viewer.frames(2U);
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  viewer.frames(2U);
+  CHECK(viewer.memory.lowerLeftWidth == 0.3F);
+  // Back to a layout with two lower widgets: the share is as it was.
+  viewer.state.layout = LAYOUT_MIRROR_TERMINAL_LOGCAT;
+  viewer.frames(2U);
+  CHECK(viewer.terminal.x ==
+        static_cast<float>(static_cast<int32_t>(0.3F * WIDTH)));
 }
 
 TEST_CASE("LayoutPicker: a click on a picture picks that layout") {
   Viewer viewer;
   viewer.pickerOpen = true;
   viewer.frames(3U);
-  // The second card is the last item; the first is left of it, 10 apart.
+  // Two rows of two cards, 10 apart. The fourth card is the last item, at the
+  // lower right.
   const ImVec2 from = viewer.lastCard[0];
   const ImVec2 to = viewer.lastCard[1];
-  CHECK(to.x - from.x >= 180.0F);
-  viewer.click((from.x + to.x) / 2.0F, (from.y + to.y) / 2.0F);
-  CHECK(viewer.state.layout == LAYOUT_TWO_MIRRORS_TERMINAL);
-  CHECK(viewer.picks == 1U);
   const float width = to.x - from.x;
-  viewer.click(from.x - 10.0F - width / 2.0F, (from.y + to.y) / 2.0F);
-  CHECK(viewer.state.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
-  CHECK(viewer.picks == 2U);
+  const float height = to.y - from.y;
+  CHECK(width >= 180.0F);
+  const float right = (from.x + to.x) / 2.0F;
+  const float left = right - 10.0F - width;
+  const float lower = (from.y + to.y) / 2.0F;
+  const float upper = lower - 10.0F - height;
+  const std::array<std::pair<ImVec2, Layout>, LAYOUT_MAX> cards{{
+      {ImVec2(right, upper), LAYOUT_TWO_MIRRORS_TERMINAL},
+      {ImVec2(left, lower), LAYOUT_TWO_MIRRORS},
+      {ImVec2(right, lower), LAYOUT_TWO_MIRRORS_LOGCAT},
+      {ImVec2(left, upper), LAYOUT_MIRROR_TERMINAL_LOGCAT},
+  }};
+  size_t picks = 0U;
+  for (const auto& [at, layout] : cards) {
+    viewer.click(at.x, at.y);
+    CHECK(viewer.state.layout == layout);
+    CHECK(viewer.picks == ++picks);
+  }
   // A click on the layout now sends it, which changes nothing.
-  viewer.click(from.x - 10.0F - width / 2.0F, (from.y + to.y) / 2.0F);
+  viewer.click(left, upper);
   CHECK(viewer.state.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+  // A click in the gap between the rows picks nothing.
+  viewer.click(left, from.y - 5.0F);
+  CHECK(viewer.picks == picks + 1U);
 }
 
 TEST_CASE("AlignPicker: a row for each mirror of the layout") {
@@ -413,6 +468,12 @@ TEST_CASE("AlignPicker: a row for each mirror of the layout") {
   CHECK(second[0].y > mirror[1].y);
   CHECK(second[0].x == mirror[0].x);
   CHECK(second[1].x == mirror[1].x);
+  // Each layout with the second mirror has its row.
+  for (const Layout layout : {LAYOUT_TWO_MIRRORS, LAYOUT_TWO_MIRRORS_LOGCAT}) {
+    viewer.state.layout = layout;
+    viewer.frames(3U);
+    CHECK(viewer.lastAlign[0].y == second[0].y);
+  }
 }
 
 TEST_CASE("AlignPicker: a click picks the alignment of that row's mirror") {

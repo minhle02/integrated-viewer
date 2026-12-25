@@ -14,7 +14,11 @@ WidgetSet IntegratedUpdate::widgetsOf(const Layout i_layout) {
     return {};
   }
   const LayoutGrid& grid = LAYOUTS.at(i_layout);
-  return WidgetSet().set(grid.top).set(grid.lowerLeft).set(grid.lowerRight);
+  WidgetSet widgets = WidgetSet().set(grid.top).set(grid.lowerLeft);
+  if (grid.lowerRight) {
+    widgets.set(*grid.lowerRight);
+  }
+  return widgets;
 }
 
 WidgetSet IntegratedUpdate::stopping(const State& i_state,

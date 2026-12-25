@@ -59,11 +59,17 @@ void IntegratedView::draw(const ui::Look& i_look,
     o_memory.topHeight = *size / body;
   }
 
+  // The lower left one alone, with all the width.
+  if (!i_grid.lowerRight) {
+    widget(i_grid.lowerLeft, ImVec2(0.0F, 0.0F), i_widgets);
+    return;
+  }
+
   // The lower two, side by side.
   const float width = std::max(1.0F, ImGui::GetContentRegionAvail().x);
   const float highestLeft =
       std::max(SMALLEST_LOWER_LEFT, width - SPLITTER - SMALLEST_LOWER_RIGHT);
-  const float left = std::clamp(o_memory.terminalWidth * width,
+  const float left = std::clamp(o_memory.lowerLeftWidth * width,
                                 SMALLEST_LOWER_LEFT, highestLeft);
   widget(i_grid.lowerLeft, ImVec2(left, 0.0F), i_widgets);
   ImGui::SameLine(0.0F, 0.0F);
@@ -72,10 +78,10 @@ void IntegratedView::draw(const ui::Look& i_look,
                                             .smallest = SMALLEST_LOWER_LEFT,
                                             .largest = highestLeft},
                                            i_look, o_memory.sideSplitter)) {
-    o_memory.terminalWidth = *size / width;
+    o_memory.lowerLeftWidth = *size / width;
   }
   ImGui::SameLine(0.0F, 0.0F);
-  widget(i_grid.lowerRight, ImVec2(0.0F, 0.0F), i_widgets);
+  widget(*i_grid.lowerRight, ImVec2(0.0F, 0.0F), i_widgets);
 }
 
 }  // namespace iv::integrated

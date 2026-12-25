@@ -14,8 +14,9 @@ namespace iv::integrated {
 struct IntegratedViewMemory {
   ui::SplitterMemory topSplitter;
   ui::SplitterMemory sideSplitter;
-  float topHeight = 0.52F;      // of the body, as a share
-  float terminalWidth = 0.46F;  // the lower left, of the lower half, as a share
+  float topHeight = 0.52F;  // of the body, as a share
+  float lowerLeftWidth =
+      0.46F;  // the lower left, of the lower half, as a share
 };
 
 // The widgets, in the order of Widget. The app gives these. Each fills the

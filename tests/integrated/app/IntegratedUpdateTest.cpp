@@ -28,12 +28,17 @@ IntegratedState twoMirrors(const WidgetSet i_active) {
 
 }  // namespace
 
-TEST_CASE("IntegratedUpdate: each layout has three widgets") {
+TEST_CASE("IntegratedUpdate: the widgets of each layout") {
   CHECK(IntegratedUpdate::widgetsOf(LAYOUT_MIRROR_TERMINAL_LOGCAT) ==
         WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL).set(WIDGET_LOGCAT));
   CHECK(
       IntegratedUpdate::widgetsOf(LAYOUT_TWO_MIRRORS_TERMINAL) ==
       WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL).set(WIDGET_SCRCPY_2));
+  // One widget under the first mirror.
+  CHECK(IntegratedUpdate::widgetsOf(LAYOUT_TWO_MIRRORS) ==
+        WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_SCRCPY_2));
+  CHECK(IntegratedUpdate::widgetsOf(LAYOUT_TWO_MIRRORS_LOGCAT) ==
+        WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_LOGCAT).set(WIDGET_SCRCPY_2));
   CHECK(IntegratedUpdate::widgetsOf(LAYOUT_MAX).none());
 }
 
@@ -87,6 +92,39 @@ TEST_CASE(
   const auto* const keep = std::get_if<KeepLayout>(&yes.out.back());
   REQUIRE(keep != nullptr);
   CHECK(keep->layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+}
+
+TEST_CASE(
+    "IntegratedUpdate: a pick that stops the terminal asks, and Yes stops "
+    "it") {
+  IntegratedState state;
+  state.active = WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_TERMINAL);
+  const auto asked =
+      IntegratedUpdate::apply(state, LayoutPicked{LAYOUT_TWO_MIRRORS});
+  CHECK(asked.state.layout == LAYOUT_MIRROR_TERMINAL_LOGCAT);
+  CHECK(asked.state.pending == LAYOUT_TWO_MIRRORS);
+  CHECK(asked.out.empty());
+
+  const auto yes = IntegratedUpdate::apply(asked.state, LayoutConfirmed{});
+  CHECK(yes.state.layout == LAYOUT_TWO_MIRRORS);
+  REQUIRE(yes.out.size() == 2U);
+  const auto* const stop = std::get_if<StopWidgets>(yes.out.data());
+  REQUIRE(stop != nullptr);
+  CHECK(stop->which == WidgetSet().set(WIDGET_TERMINAL));
+}
+
+TEST_CASE(
+    "IntegratedUpdate: a pick that brings the logcat widget back stops "
+    "nothing") {
+  // Two mirrors run in "Two mirrors": "Two mirrors, logcat" has both.
+  IntegratedState state;
+  state.layout = LAYOUT_TWO_MIRRORS;
+  state.active = WidgetSet().set(WIDGET_SCRCPY).set(WIDGET_SCRCPY_2);
+  const auto step =
+      IntegratedUpdate::apply(state, LayoutPicked{LAYOUT_TWO_MIRRORS_LOGCAT});
+  CHECK(step.state.layout == LAYOUT_TWO_MIRRORS_LOGCAT);
+  CHECK_FALSE(step.state.pending.has_value());
+  CHECK(step.out.size() == 1U);
 }
 
 TEST_CASE("IntegratedUpdate: No changes nothing") {

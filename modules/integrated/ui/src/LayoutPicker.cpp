@@ -17,6 +17,7 @@ namespace iv::integrated {
 namespace {
 
 // A card: the picture of the grid, then the name with a check before it.
+constexpr size_t CARDS_IN_ROW = 2U;
 constexpr float CARD_NARROWEST = 180.0F;  // wider if a name needs more
 constexpr float CARD_PADDING = 8.0F;
 constexpr float CARD_GAP = 10.0F;
@@ -127,7 +128,7 @@ bool card(const LayoutGrid& i_grid, const bool i_now, const float i_width,
       packed(i_look, i_now ? ui::COLOR_TOKEN_FOCUS : ui::COLOR_TOKEN_LINE),
       CARD_CORNER);
 
-  // The picture: one block across the top, two under it.
+  // The picture: one block across the top, and one or two under it.
   const float left = from.x + CARD_PADDING;
   const float right = to.x - CARD_PADDING;
   const float top = from.y + CARD_PADDING;
@@ -137,10 +138,15 @@ bool card(const LayoutGrid& i_grid, const bool i_now, const float i_width,
       std::floor(left + (right - left - CELL_GAP) * LOWER_LEFT_SHARE);
   cell(paint, ImVec2(left, top), ImVec2(right, top + rowHeight), i_grid,
        i_grid.top, i_look);
-  cell(paint, ImVec2(left, lower), ImVec2(split, lower + rowHeight), i_grid,
-       i_grid.lowerLeft, i_look);
-  cell(paint, ImVec2(split + CELL_GAP, lower), ImVec2(right, lower + rowHeight),
-       i_grid, i_grid.lowerRight, i_look);
+  if (i_grid.lowerRight) {
+    cell(paint, ImVec2(left, lower), ImVec2(split, lower + rowHeight), i_grid,
+         i_grid.lowerLeft, i_look);
+    cell(paint, ImVec2(split + CELL_GAP, lower),
+         ImVec2(right, lower + rowHeight), i_grid, *i_grid.lowerRight, i_look);
+  } else {
+    cell(paint, ImVec2(left, lower), ImVec2(right, lower + rowHeight), i_grid,
+         i_grid.lowerLeft, i_look);
+  }
 
   // The name, with a check if it is the layout now.
   ImFont& font = *i_look.fonts.text.font;
@@ -174,8 +180,12 @@ bool LayoutPicker::draw(const Layout i_layout, const ui::Look& i_look,
   }
   bool picked = false;
   for (size_t index = 0U; index < LAYOUTS.size(); ++index) {
-    if (index > 0U) {
+    // Two cards in a row, with a gap between the rows as between the cards.
+    if (index % CARDS_IN_ROW != 0U) {
       ImGui::SameLine(0.0F, CARD_GAP);
+    } else if (index > 0U) {
+      ImGui::SetCursorPosY(ImGui::GetCursorPosY() -
+                           ImGui::GetStyle().ItemSpacing.y + CARD_GAP);
     }
     ImGui::PushID(static_cast<int>(index));
     if (card(LAYOUTS.at(index), index == i_layout, width, i_look)) {

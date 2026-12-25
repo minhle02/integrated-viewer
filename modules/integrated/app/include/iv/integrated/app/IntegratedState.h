@@ -30,14 +30,17 @@ enum Page : uint8_t {
 enum Layout : uint8_t {
   LAYOUT_MIRROR_TERMINAL_LOGCAT = 0,
   LAYOUT_TWO_MIRRORS_TERMINAL,
+  LAYOUT_TWO_MIRRORS,
+  LAYOUT_TWO_MIRRORS_LOGCAT,
   LAYOUT_MAX,
 };
 
-// One widget across the top, and two side by side under it.
+// One widget across the top. Under it, two side by side, or the lower left
+// one with all the width when there is no lower right one.
 struct LayoutGrid {
   Widget top = WIDGET_SCRCPY;
   Widget lowerLeft = WIDGET_TERMINAL;
-  Widget lowerRight = WIDGET_LOGCAT;
+  std::optional<Widget> lowerRight = WIDGET_LOGCAT;
   std::string_view name = {};  // as the View panel shows it
   std::string_view key = {};   // as the settings keep it
 };
@@ -53,12 +56,22 @@ inline constexpr std::array<LayoutGrid, LAYOUT_MAX> LAYOUTS = {{
      .lowerRight = WIDGET_SCRCPY_2,
      .name = "Two mirrors, terminal",
      .key = "two-mirrors-terminal"},
+    {.top = WIDGET_SCRCPY,
+     .lowerLeft = WIDGET_SCRCPY_2,
+     .lowerRight = std::nullopt,
+     .name = "Two mirrors",
+     .key = "two-mirrors"},
+    {.top = WIDGET_SCRCPY,
+     .lowerLeft = WIDGET_LOGCAT,
+     .lowerRight = WIDGET_SCRCPY_2,
+     .name = "Two mirrors, logcat",
+     .key = "two-mirrors-logcat"},
 }};
 
 // The mirrors of the Integrated page, and the widget of each.
 enum Mirror : uint8_t {
   MIRROR_FIRST = 0,  // at the top, in each layout
-  MIRROR_SECOND,     // at the lower right of "Two mirrors, terminal"
+  MIRROR_SECOND,     // under the first, in the layouts with two mirrors
   MIRROR_MAX,
 };
 
