@@ -3,91 +3,62 @@
 #include <iterator>
 #include <utility>
 
-#include "iv/base/Log.h"
+#include "cache/JournalTask.h"
 
 namespace iv::logcat {
 
+// The owner of the timers of journal watchers, in the engine's looper. A
+// watcher's own number is that of its run.
+constexpr uint32_t JOURNAL_TIMER_OWNER = 1U;
+
 JournalWatcher::JournalWatcher(std::shared_ptr<Looper> i_looper,
+                               ports::Executor& i_executor,
                                const uint64_t i_run,
                                const std::chrono::milliseconds i_period)
     : m_looper(std::move(i_looper)),
+      m_executor(i_executor),
       m_run(i_run),
-      m_period(i_period),
-      m_thread([this](const std::stop_token& i_stop) { loop(i_stop); }) {}
+      m_period(i_period) {}
 
-JournalWatcher::~JournalWatcher() {
-  m_thread.request_stop();
-  m_wake.notify_all();
-}
+JournalWatcher::~JournalWatcher() { m_looper->cancelTimer(key()); }
 
 void JournalWatcher::watch(const uint32_t i_file,
                            std::shared_ptr<ports::CacheFolder> i_folder,
                            JournalRead i_read) {
-  const std::lock_guard lock(m_mutex);
   m_watched.push_back({i_file, std::move(i_folder), std::move(i_read)});
+  arm();
 }
 
-void JournalWatcher::loop(const std::stop_token& i_stop) {
-  std::unique_lock lock(m_mutex);
-  while (!i_stop.stop_requested()) {
-    m_wake.wait_for(lock, i_stop, m_period, [] { return false; });
-    if (i_stop.stop_requested()) {
-      return;
-    }
-    // The files are looked at without the lock, which watch() may want.
-    std::vector<Watched> watched = std::move(m_watched);
-    m_watched.clear();
-    lock.unlock();
-    std::vector<Watched> kept;
-    for (Watched& one : watched) {
-      try {
-        if (look(one)) {
-          kept.push_back(std::move(one));
-        }
-      } catch (const std::exception& error) {
-        IV_LOG_ERROR("cannot follow a cache: {}", error.what());
-        kept.push_back(std::move(one));
-      }
-    }
-    lock.lock();
-    std::move(kept.begin(), kept.end(), std::back_inserter(m_watched));
+void JournalWatcher::period() {
+  m_armed = false;
+  if (m_leased || m_watched.empty()) {
+    return;
   }
+  m_leased = true;
+  m_executor.post(std::make_unique<JournalTask>(m_looper, m_run,
+                                                std::exchange(m_watched, {})));
 }
 
-bool JournalWatcher::look(Watched& io_watched) {
-  const auto readMore = [&io_watched]() -> std::vector<BlockRecord> {
-    const size_t before = io_watched.read.records.size();
-    auto source = io_watched.folder->read(ports::CACHE_FILE_JOURNAL);
-    if (!source || !Journal::read(**source, io_watched.read)) {
-      return {};
-    }
-    return {
-        io_watched.read.records.begin() + static_cast<std::ptrdiff_t>(before),
-        io_watched.read.records.end()};
-  };
-  std::vector<BlockRecord> added = readMore();
-  std::unique_ptr<ports::WriterLock> taken;
-  if (added.empty() && !io_watched.read.sealed) {
-    taken = io_watched.folder->tryLock();
-    if (taken) {
-      // It may have sealed it just before it let go.
-      added = readMore();
-    }
+std::vector<JournalNews> JournalWatcher::looked(JournalLooked i_looked) {
+  m_leased = false;
+  // Caches watched while the task was out come after those it gives back.
+  std::move(m_watched.begin(), m_watched.end(),
+            std::back_inserter(i_looked.watched));
+  m_watched = std::move(i_looked.watched);
+  arm();
+  return std::move(i_looked.news);
+}
+
+void JournalWatcher::arm() {
+  if (m_armed || m_leased || m_watched.empty()) {
+    return;
   }
-  if (!added.empty() || io_watched.read.sealed) {
-    m_looper->post(LiveInput(JournalGrew{
-        m_run, io_watched.file, std::move(added), io_watched.read.sealed}));
-  }
-  if (io_watched.read.sealed) {
-    return false;
-  }
-  if (taken) {
-    m_looper->post(LiveInput(
-        WriterGone{m_run, io_watched.file,
-                   std::shared_ptr<ports::WriterLock>(std::move(taken))}));
-    return false;
-  }
-  return true;
+  m_armed = true;
+  m_looper->startTimer(key(), m_period, LiveInput(JournalPeriod{m_run}));
+}
+
+base::TimerKey JournalWatcher::key() const {
+  return base::TimerKey{JOURNAL_TIMER_OWNER, static_cast<uint32_t>(m_run)};
 }
 
 }  // namespace iv::logcat

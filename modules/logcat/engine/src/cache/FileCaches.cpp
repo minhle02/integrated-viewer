@@ -13,10 +13,11 @@ FileCaches::FileCaches(ports::FileSystem& i_files,
                        ports::CacheStore* const i_store,
                        const std::vector<ports::FileRef>& i_refs,
                        const bool i_capture, std::shared_ptr<Looper> i_looper,
-                       const uint64_t i_run,
+                       ports::Executor& i_followers, const uint64_t i_run,
                        const std::chrono::milliseconds i_followPeriod)
     : m_refs(i_refs),
       m_looper(std::move(i_looper)),
+      m_followers(i_followers),
       m_run(i_run),
       m_followPeriod(i_followPeriod),
       m_folders(std::make_shared<CacheFolders>(i_refs.size())),
@@ -58,8 +59,8 @@ FilePlan FileCaches::checked(const uint32_t i_file, FileCheck i_check) {
     plan.following = true;
     plan.textAfter = false;
     if (!m_watcher) {
-      m_watcher =
-          std::make_unique<JournalWatcher>(m_looper, m_run, m_followPeriod);
+      m_watcher = std::make_unique<JournalWatcher>(m_looper, m_followers, m_run,
+                                                   m_followPeriod);
     }
     m_watcher->watch(i_file, i_check.folder, std::move(i_check.journal));
   }
@@ -68,6 +69,19 @@ FilePlan FileCaches::checked(const uint32_t i_file, FileCheck i_check) {
   plan.splitDates = cache.isBuilding();
   ++m_checked;
   return plan;
+}
+
+void FileCaches::journalPeriod() {
+  if (m_watcher) {
+    m_watcher->period();
+  }
+}
+
+std::vector<JournalNews> FileCaches::journalLooked(JournalLooked i_looked) {
+  if (!m_watcher) {
+    return {};
+  }
+  return m_watcher->looked(std::move(i_looked));
 }
 
 void FileCaches::writerGone(const uint32_t i_file,

@@ -93,9 +93,9 @@ class Run : public std::enable_shared_from_this<Run> {
   void on(FileChecked i_result);
   void on(UnitRead i_result);
   void on(BlockWritten i_result);
-  // From the JournalWatcher, about a cache another engine writes.
-  void on(JournalGrew i_input);
-  void on(WriterGone i_input);
+  // For the JournalWatcher, which follows caches another engine writes.
+  void on(JournalPeriod i_input);
+  void on(JournalLooked i_input);
   void on(ReadFailed i_result);
   void on(ReadDone i_result);
   void on(BlockParsed i_result);
@@ -113,6 +113,10 @@ class Run : public std::enable_shared_from_this<Run> {
 
   // Has the pipeline read on.
   void readNext();
+
+  // What the JournalWatcher found of a cache another engine writes.
+  void journalGrew(JournalGrew i_news);
+  void writerGone(WriterGone i_news);
 
   // Adds to the list the blocks that the pipeline can give now, and lets the
   // panels and the rechecks know.
@@ -142,6 +146,7 @@ class Run : public std::enable_shared_from_this<Run> {
   GatedExecutor m_loadWorkers;
   GatedExecutor m_recheckWorkers;
   GatedExecutor m_rowWorkers;
+  GatedExecutor m_followWorkers;  // the tasks that follow caches
   std::vector<ports::FileRef> m_refs;
   FileCaches m_caches;
   BlockList m_blocks;

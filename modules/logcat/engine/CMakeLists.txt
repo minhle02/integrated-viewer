@@ -10,6 +10,7 @@ iv_add_module(iv_logcat_engine
     src/cache/FileCache.cpp
     src/cache/FileCaches.cpp
     src/cache/Journal.cpp
+    src/cache/JournalTask.cpp
     src/cache/JournalWatcher.cpp
     src/cache/PlanSource.cpp
     src/CaptureReader.cpp

@@ -14,7 +14,7 @@ The protocol code of the apps does no I/O already. `adb::Handshake`, `adb::SyncP
 | Each connection has one or two threads. A mirror has 3. A shell has 2, and a restart of the adb daemon 1 more. A log stream has 1. The device watcher has 1. | One loop thread runs all state machines: `DeviceWatchUpdate`, `MirrorHubUpdate`, `ShellUpdate` and `IngestUpdate`. |
 | `MirrorRun` checks `m_cancelled` under a lock after each step. A global lock, `serverStarts()`, keeps two server starts apart. | A stop is an event. The starts wait in a queue in `MirrorHubState`. |
 | `OpenH264Sink` decodes on the video thread, and puts the picture in `PictureSlot`. | The mirror hub leases the decoder and a picture buffer to the CPU pool. The picture comes back as an event, and the loop puts it in the UI's picture mailbox. |
-| The engine's `Looper` is in `modules/logcat/engine/src` and has no timers. `JournalWatcher` has a thread of its own. | `base::Looper` has timers. The engine's session starts a timer, and leases the journals to a task of the CPU pool. |
+| The engine's `Looper` is in `modules/logcat/engine/src` and has no timers. `JournalWatcher` has a thread of its own. | `base::Looper` has timers. A run's `JournalWatcher` starts a timer, and leases the journals to a task of the CPU pool. |
 | On the web, two OPFS stores have a thread each. Each call proxies to that thread and sleeps. | One file worker serves both stores and the log stream. |
 | On the web, each adb call proxies from a worker to the main thread, and the worker sleeps. | The loop runs on the main thread. `BrowserAdb.js` calls the loop back. |
 
@@ -268,10 +268,11 @@ sequenceDiagram
 
 ### 2.8 The engine follows the caches of another tab
 
-- `Session` starts a timer of its looper, with the period that `JournalWatcher` has now.
-- When the timer fires, the session posts a `JournalTask` to the CPU pool, at `TASK_PRIORITY_LOW`. The task takes the watched cache folders and their `JournalRead` on lease.
-- The task reads the journals, tries the writers' locks, and posts one result: the folders, and for each one `JournalGrew`, `WriterGone`, or nothing.
-- The session handles the result as it handles the messages of `JournalWatcher` now, and starts the timer again.
+- Each run has its `JournalWatcher`, as now. It runs on the session's thread and has no thread of its own.
+- While it follows a cache, the watcher has a timer of the looper, with the period `EngineSettings::followPeriod`. The timer's key holds the run's number, so a watcher cancels only its own timer.
+- When the timer fires, the session gives `JournalPeriod` to its run. The watcher posts a `JournalTask` to the CPU pool, at `TASK_PRIORITY_LOW`, with the caches on lease.
+- The task reads the journals, tries the writers' locks, and posts one result, `JournalLooked`: the caches to follow on, and for each cache `JournalGrew`, `WriterGone`, or nothing.
+- The session drops a result of a run that was replaced. Otherwise the watcher takes the caches back and starts the timer again, and the run handles what the task found.
 
 ### 2.9 The web
 
@@ -604,19 +605,21 @@ class DecodeTask final : public ports::Task {
 ### 4.6 The engine's timer
 
 ```cpp
-void Session::handle(Message i_message) noexcept {
-  std::visit(Overloaded{
-      [this](const JournalPeriod&) {
-        m_pool.post(std::make_unique<JournalTask>(
-            m_looper, m_run, std::exchange(m_watched, {})));  // on lease
-      },
-      [this](JournalLooked i_looked) {
-        m_watched = std::move(i_looked.watched);  // back from lease
-        applyJournals(i_looked.found);            // as JournalWatcher's posts
-        m_looper->startTimer(JOURNAL_TIMER, m_period, JournalPeriod{});
-      },
-      // ... the other messages, as now
-  }, std::move(i_message));
+void JournalWatcher::period() {  // the timer fired
+  m_armed = false;
+  if (m_leased || m_watched.empty()) {
+    return;
+  }
+  m_leased = true;
+  m_executor.post(std::make_unique<JournalTask>(
+      m_looper, m_run, std::exchange(m_watched, {})));  // on lease
+}
+
+std::vector<JournalNews> JournalWatcher::looked(JournalLooked i_looked) {
+  m_leased = false;
+  m_watched = std::move(i_looked.watched);  // back from lease
+  arm();  // m_looper->startTimer(key(), m_period, JournalPeriod{m_run})
+  return std::move(i_looked.news);
 }
 ```
 

@@ -221,6 +221,7 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/cache/ColumnBlockTest.cpp
     logcat/engine/cache/FileCacheTest.cpp
     logcat/engine/cache/JournalTest.cpp
+    logcat/engine/cache/JournalWatcherTest.cpp
     logcat/engine/cache/PlanSourceTest.cpp
     logcat/engine/cache/SessionCacheTest.cpp
     logcat/engine/CaptureReaderTest.cpp

@@ -1,6 +1,7 @@
 #include "Run.h"
 
 #include <utility>
+#include <variant>
 
 #include "RunTasks.h"
 
@@ -17,10 +18,11 @@ Run::Run(const uint64_t i_number, std::vector<ports::FileRef> i_refs,
       m_loadWorkers(i_ports.executor),
       m_recheckWorkers(i_ports.executor),
       m_rowWorkers(i_ports.executor),
+      m_followWorkers(i_ports.executor),
       m_refs(std::move(i_refs)),
       m_caches(i_ports.files, i_settings.useCache ? i_ports.caches : nullptr,
-               m_refs, i_capture.has_value(), m_context.looper, i_number,
-               i_settings.followPeriod),
+               m_refs, i_capture.has_value(), m_context.looper, m_followWorkers,
+               i_number, i_settings.followPeriod),
       m_blocks(fileCount()),
       m_panels(m_context, m_blocks, i_ports.files, m_refs, m_caches.folders(),
                m_rowWorkers),
@@ -53,6 +55,7 @@ void Run::detach() {
   m_loadWorkers.stop();
   m_recheckWorkers.stop();
   m_rowWorkers.stop();
+  m_followWorkers.stop();
 }
 
 void Run::fail(base::Error i_error) {
@@ -100,15 +103,27 @@ void Run::on(BlockWritten i_result) {
   readNext();
 }
 
-void Run::on(JournalGrew i_input) {
-  m_caches.at(i_input.file).grew(i_input.records, i_input.sealed);
-  m_pipeline.follow(i_input.file, std::move(i_input.records), i_input.sealed);
+void Run::on(JournalPeriod) { m_caches.journalPeriod(); }
+
+void Run::on(JournalLooked i_input) {
+  for (JournalNews& news : m_caches.journalLooked(std::move(i_input))) {
+    if (JournalGrew* const grew = std::get_if<JournalGrew>(&news)) {
+      journalGrew(std::move(*grew));
+    } else {
+      writerGone(std::get<WriterGone>(std::move(news)));
+    }
+  }
+}
+
+void Run::journalGrew(JournalGrew i_news) {
+  m_caches.at(i_news.file).grew(i_news.records, i_news.sealed);
+  m_pipeline.follow(i_news.file, std::move(i_news.records), i_news.sealed);
   readNext();
 }
 
-void Run::on(WriterGone i_input) {
-  m_caches.writerGone(i_input.file, std::move(i_input.lock));
-  m_pipeline.resume(i_input.file);
+void Run::writerGone(WriterGone i_news) {
+  m_caches.writerGone(i_news.file, std::move(i_news.lock));
+  m_pipeline.resume(i_news.file);
   readNext();
 }
 

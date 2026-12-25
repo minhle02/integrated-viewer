@@ -124,13 +124,13 @@ void Session::on(const FileGrew& i_input) {
 }
 
 // Of a run that was replaced, it is dropped.
-void Session::on(JournalGrew i_input) {
+void Session::on(JournalPeriod i_input) {
   if (m_run->number() == i_input.run) {
-    m_run->on(std::move(i_input));
+    m_run->on(i_input);
   }
 }
 
-void Session::on(WriterGone i_input) {
+void Session::on(JournalLooked i_input) {
   if (m_run->number() == i_input.run) {
     m_run->on(std::move(i_input));
   }

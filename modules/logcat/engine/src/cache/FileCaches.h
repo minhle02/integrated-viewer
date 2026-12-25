@@ -15,6 +15,7 @@
 #include "cache/PlanSource.h"
 #include "iv/logcat/api/Event.h"
 #include "iv/ports/CacheStore.h"
+#include "iv/ports/Executor.h"
 #include "iv/ports/FileSystem.h"
 
 namespace iv::logcat {
@@ -29,12 +30,14 @@ namespace iv::logcat {
 // be.
 class FileCaches {
  public:
-  // i_files, i_store and i_refs must outlive this object. i_store may be null.
+  // i_files, i_store, i_refs and i_followers must outlive this object.
+  // i_store may be null. The tasks that follow caches go to i_followers.
   // With i_capture, i_refs is the one file of a capture. i_run is the number
   // of the load, which what is watched is reported with.
   FileCaches(ports::FileSystem& i_files, ports::CacheStore* const i_store,
              const std::vector<ports::FileRef>& i_refs, const bool i_capture,
-             std::shared_ptr<Looper> i_looper, const uint64_t i_run,
+             std::shared_ptr<Looper> i_looper, ports::Executor& i_followers,
+             const uint64_t i_run,
              const std::chrono::milliseconds i_followPeriod);
   FileCaches(const FileCaches&) = delete;
   FileCaches& operator=(const FileCaches&) = delete;
@@ -48,6 +51,12 @@ class FileCaches {
   // The writer of a followed cache is gone: goes on writing it, if it can.
   void writerGone(const uint32_t i_file,
                   std::shared_ptr<ports::WriterLock> i_lock);
+
+  // The timer of the watcher fired.
+  void journalPeriod();
+
+  // The watcher's task is done: gives what it found.
+  std::vector<JournalNews> journalLooked(JournalLooked i_looked);
 
   // Seals the cache of a file, if it is written here, as covering i_size bytes.
   void seal(const uint32_t i_file, const uint64_t i_size);
@@ -66,6 +75,7 @@ class FileCaches {
 
   const std::vector<ports::FileRef>& m_refs;
   std::shared_ptr<Looper> m_looper;
+  ports::Executor& m_followers;
   uint64_t m_run;
   std::chrono::milliseconds m_followPeriod;
   std::shared_ptr<CacheFolders> m_folders;  // shared with the readers
@@ -73,7 +83,7 @@ class FileCaches {
   std::vector<CacheState> m_found;          // one per path
   uint32_t m_checked = 0U;                  // files checked
   uint32_t m_checkCount = 0U;               // files to check
-  // While caches are followed. Last, so that it stops first.
+  // While caches are followed.
   std::unique_ptr<JournalWatcher> m_watcher;
 };
 

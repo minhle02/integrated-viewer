@@ -55,8 +55,8 @@ class Session final : public Handler {
   void unfollow();
 
   void on(const FileGrew& i_input);
-  void on(JournalGrew i_input);
-  void on(WriterGone i_input);
+  void on(JournalPeriod i_input);
+  void on(JournalLooked i_input);
 
   Ports m_ports;
   std::shared_ptr<Looper> m_looper;

@@ -6,11 +6,12 @@
 #include <vector>
 
 #include "cache/BlockRecord.h"
+#include "cache/WatchedCache.h"
 #include "iv/ports/CacheStore.h"
 #include "iv/ports/GrowingFiles.h"
 
-// What reaches the session from the threads that follow what is written by
-// others.
+// What reaches the session about what others write: the growth of a capture,
+// and the caches that other engines write.
 
 namespace iv::logcat {
 
@@ -21,7 +22,7 @@ struct FileGrew {
   ports::FileExtent extent;
 };
 
-// What JournalWatcher finds of a cache that another engine writes. `run` is
+// What a JournalTask finds of a cache that another engine writes. `run` is
 // the load it is for, and `file` the file's place in it.
 //
 // The journal has more records, or was sealed.
@@ -40,6 +41,21 @@ struct WriterGone {
   std::shared_ptr<ports::WriterLock> lock;
 };
 
-using LiveInput = std::variant<FileGrew, JournalGrew, WriterGone>;
+using JournalNews = std::variant<JournalGrew, WriterGone>;
+
+// The timer of a run's JournalWatcher fired: it is time to look again.
+struct JournalPeriod {
+  uint64_t run = 0U;
+};
+
+// The one result of a JournalTask: the caches to go on watching, back from
+// lease, and what it found, in order.
+struct JournalLooked {
+  uint64_t run = 0U;
+  std::vector<WatchedCache> watched;
+  std::vector<JournalNews> news;
+};
+
+using LiveInput = std::variant<FileGrew, JournalPeriod, JournalLooked>;
 
 }  // namespace iv::logcat
