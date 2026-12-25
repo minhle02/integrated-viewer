@@ -52,7 +52,7 @@ std::filesystem::path makeAged(const std::filesystem::path& i_folder,
                                const std::string& i_name,
                                const std::chrono::hours i_age) {
   const std::filesystem::path file = i_folder / i_name;
-  std::ofstream(file) << "line\n";
+  std::ofstream(file, std::ios::binary) << "line\n";
   std::filesystem::last_write_time(
       file, std::filesystem::file_time_type::clock::now() - i_age);
   return file;
@@ -121,7 +121,8 @@ TEST_CASE("DiskTempFileStore lists its own files with sizes and times") {
   auto file = store.create();
   REQUIRE(file.has_value());
   REQUIRE((*file)->append(bytesOf("one\n")).has_value());
-  std::ofstream(folder.path() / "temp-live-run" / "notes.txt") << "not ours";
+  std::ofstream(folder.path() / "temp-live-run" / "notes.txt", std::ios::binary)
+      << "not ours";
   std::filesystem::create_directories(folder.path() / "temp-live-run" /
                                       "logcat-5.log");
 
@@ -145,9 +146,9 @@ TEST_CASE("DiskTempFileStore removes a file with its cache, and says if gone") {
   file->reset();
   const auto cache = DiskCacheStore::cachesOf(path) / "identity";
   std::filesystem::create_directories(cache);
-  std::ofstream(cache / "blocks.pack") << "data";
+  std::ofstream(cache / "blocks.pack", std::ios::binary) << "data";
   const auto other = folder.path() / "temp-live-run" / "logcat-9.log";
-  std::ofstream(other) << "other";
+  std::ofstream(other, std::ios::binary) << "other";
 
   const auto removed = store.remove(path);
   REQUIRE(removed.has_value());
@@ -167,10 +168,11 @@ TEST_CASE(
   const auto folderPath = folder.path() / "temp-live-run";
   std::filesystem::create_directories(folderPath);
   DiskTempFileStore store(folderPath, "logcat");
-  std::ofstream(folderPath / "notes.txt") << "mine";
+  std::ofstream(folderPath / "notes.txt", std::ios::binary) << "mine";
   std::filesystem::create_directories(folderPath / "logcat-5.log");
-  std::ofstream(folder.path() / "logcat-7.log") << "elsewhere";
-  std::ofstream(folderPath / "target.log") << "target";
+  std::ofstream(folder.path() / "logcat-7.log", std::ios::binary)
+      << "elsewhere";
+  std::ofstream(folderPath / "target.log", std::ios::binary) << "target";
   std::error_code ignored;
   std::filesystem::create_symlink(folderPath / "target.log",
                                   folderPath / "logcat-8.log", ignored);
@@ -190,7 +192,7 @@ TEST_CASE(
     CHECK(std::filesystem::exists(folderPath / "target.log"));
   }
   // The folder spelled another way is the same folder.
-  std::ofstream(folderPath / "logcat-6.log") << "x";
+  std::ofstream(folderPath / "logcat-6.log", std::ios::binary) << "x";
   const auto spelled = store.remove(folderPath / "." / "logcat-6.log");
   REQUIRE(spelled.has_value());
   CHECK(*spelled == ports::REMOVE_OUTCOME_REMOVED);
@@ -275,7 +277,7 @@ TEST_CASE("DiskTempFileStore has nothing to delete before its folder is made") {
 TEST_CASE("DiskTempFileStore says why it cannot make a file") {
   const Folder folder;
   std::filesystem::create_directories(folder.path());
-  std::ofstream(folder.path() / "file") << "in the way\n";
+  std::ofstream(folder.path() / "file", std::ios::binary) << "in the way\n";
   DiskTempFileStore store(folder.path() / "file" / "temp-live-run", "logcat");
 
   const auto file = store.create();

@@ -45,7 +45,8 @@ class Folder {
     const std::filesystem::path folder = m_path / i_script.folder;
     std::filesystem::create_directories(folder);
     const std::filesystem::path file = folder / "adb";
-    std::ofstream(file) << "#!/bin/sh\n" << i_script.body << "\n";
+    std::ofstream(file, std::ios::binary) << "#!/bin/sh\n"
+                                          << i_script.body << "\n";
     std::filesystem::permissions(file, std::filesystem::perms::owner_all);
     return file;
   }

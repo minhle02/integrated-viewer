@@ -32,7 +32,8 @@ class Folder {
                std::format("iv-cache-{}-{}", std::random_device{}(),
                            std::random_device{}())) {
     std::filesystem::create_directories(m_path);
-    std::ofstream(source()) << "11-29 09:21:04.101  1277  1356 D MNLD    : a\n";
+    std::ofstream(source(), std::ios::binary)
+        << "11-29 09:21:04.101  1277  1356 D MNLD    : a\n";
   }
   Folder(const Folder&) = delete;
   Folder& operator=(const Folder&) = delete;
@@ -117,7 +118,8 @@ TEST_CASE("DiskCacheStore: a source named in Korean has a cache") {
   const std::filesystem::path inside = folder.path() / u8"로그 😀";
   std::filesystem::create_directories(inside);
   const std::filesystem::path source = inside / u8"한글.log";
-  std::ofstream(source) << "11-29 09:21:04.101  1277  1356 D MNLD    : a\n";
+  std::ofstream(source, std::ios::binary)
+      << "11-29 09:21:04.101  1277  1356 D MNLD    : a\n";
   DiskCacheStore store;
 
   const auto cache = store.open({ports::VOLUME_ID_FILES, source}, "abc123");
