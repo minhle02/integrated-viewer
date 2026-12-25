@@ -25,6 +25,7 @@
 #include "iv/plugin/lua/LuaPlugin.h"
 #include "iv/plugin/ui/PanelMetrics.h"
 #include "iv/ui/Dropdown.h"
+#include "iv/ui/EmptyState.h"
 #include "iv/ui/Theme.h"
 #include "iv/ui/Tooltip.h"
 
@@ -359,6 +360,20 @@ struct ExtensionPanel::Impl {
     return plugins.empty() ? nullptr : plugins.front().get();
   }
 
+  // Whether Grid leaves out the card of the plugin.
+  bool isHidden(const std::string& i_id) const {
+    return std::ranges::binary_search(choice.hidden, i_id);
+  }
+
+  // Whether the plugins are there, and Grid shows none of them.
+  bool allHidden() const {
+    const auto& plugins = host.plugins();
+    return choice.mode == PANEL_MODE_GRID && !plugins.empty() &&
+           std::ranges::all_of(plugins, [this](const auto& i_plugin) {
+             return isHidden(i_plugin->manifest().id);
+           });
+  }
+
   // The card of a plugin in a width, at the top left.
   static CardView cardOf(LuaPlugin& o_plugin, const float i_width,
                          const ui::Look& i_look) {
@@ -432,6 +447,9 @@ struct ExtensionPanel::Impl {
         body, {.least = PANEL_COLUMN_MIN_WIDTH, .gap = PANEL_CARD_GAP});
     std::vector<float> heights;
     for (const auto& plugin : host.plugins()) {
+      if (isHidden(plugin->manifest().id)) {
+        continue;
+      }
       cards.push_back(cardOf(*plugin, columns.width, i_look));
       heights.push_back(cards.back().height);
     }
@@ -442,12 +460,8 @@ struct ExtensionPanel::Impl {
     cardsHeight = flowed.height;
   }
 
-  // The height of the strip under the title bar: the drop-down of Single.
-  float stripHeight() const {
-    return choice.mode == PANEL_MODE_SINGLE
-               ? PANEL_BODY_PADDING + PANEL_PICK_HEIGHT
-               : 0.0F;
-  }
+  // The height of the strip under the title bar: the drop-down of the mode.
+  static float stripHeight() { return PANEL_BODY_PADDING + PANEL_PICK_HEIGHT; }
 
   // ---- The window
 
@@ -739,6 +753,68 @@ struct ExtensionPanel::Impl {
     }
   }
 
+  // Grid: the drop-down of the plugins that it shows, under the title bar,
+  // with a check box on each. A click switches the box of its plugin, and the
+  // list stays open.
+  void drawShown(const ui::Look& i_look) {
+    const auto& plugins = host.plugins();
+    const PanelChoice& now = choiceAsked ? *choiceAsked : choice;
+    const auto hidden = [&now](const std::string& i_id) {
+      return std::ranges::binary_search(now.hidden, i_id);
+    };
+    std::vector<ui::DropdownOption> options;
+    size_t shown = 0U;
+    for (const auto& plugin : plugins) {
+      const bool on = !hidden(plugin->manifest().id);
+      shown += on ? 1U : 0U;
+      options.push_back({.label = plugin->manifest().name,
+                         .note = plugin->error() ? "failed" : "",
+                         .chip = plugin->manifest().id,
+                         .chipStrong = false,
+                         .disabled = false,
+                         .groupStart = false,
+                         .italic = false,
+                         .checked = on});
+    }
+    std::string label;
+    if (!plugins.empty()) {
+      label = shown == plugins.size()
+                  ? std::format("all {}", plugins.size())
+                  : std::format("{} of {}", shown, plugins.size());
+    }
+    const std::string icon = IconNames::glyphOf("eye").value_or("");
+    const float width = size.x - 2.0F * PANEL_BODY_PADDING;
+    ImGui::SetCursorScreenPos(
+        ImVec2(pos.x + PANEL_BODY_PADDING,
+               pos.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING));
+    const std::optional<size_t> clicked = ui::Dropdown::draw(
+        {.id = "shown",
+         .icon = icon,
+         .prefix = plugins.empty() ? std::string_view() : "Shown:",
+         .label = plugins.empty() ? std::string_view("No plugins") : label,
+         .options = options,
+         .chosen = std::nullopt,
+         .empty = "No plugins",
+         .width = width,
+         .listWidth = width,
+         .monospace = false,
+         .wrong = false,
+         .disabled = false,
+         .staysOpen = true},
+        i_look);
+    if (clicked && *clicked < plugins.size()) {
+      PanelChoice next = now;
+      const std::string& id = plugins[*clicked]->manifest().id;
+      const auto at = std::ranges::lower_bound(next.hidden, id);
+      if (at != next.hidden.end() && *at == id) {
+        next.hidden.erase(at);
+      } else {
+        next.hidden.insert(at, id);
+      }
+      choiceAsked = std::move(next);
+    }
+  }
+
   // One side or corner that resizes the window. i_left, i_right, i_bottom: the
   // sides that it moves. It keeps the window inside the area and at least as
   // big as the minimum, and the opposite sides stay where they are.
@@ -828,6 +904,8 @@ struct ExtensionPanel::Impl {
     const float strip = stripHeight();
     if (choice.mode == PANEL_MODE_SINGLE) {
       drawPick(i_look);
+    } else {
+      drawShown(i_look);
     }
     const Rect body{pos.x + 1.0F, pos.y + PANEL_TITLE_HEIGHT + strip,
                     size.x - 2.0F,
@@ -859,6 +937,14 @@ struct ExtensionPanel::Impl {
       if (frame.y < body.y + body.height && frame.y + frame.height > body.y) {
         drawCard(card, frame, i_enabled, i_look, content, wheelUsed);
       }
+    }
+    if (allHidden()) {
+      ImGui::SetCursorScreenPos(ImVec2(body.x, top));
+      ui::EmptyState::draw({.id = "none-shown",
+                            .message = "No plugin is shown.",
+                            .action = {},
+                            .note = "Check plugins in the list above."},
+                           i_look);
     }
     ImGui::PopClipRect();
 

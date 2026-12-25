@@ -121,17 +121,31 @@ bool option(const DropdownOption& i_option, const bool i_chosen,
   } else if (usable && press.hovered) {
     Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_HOVER));
   }
-  const Rect inside{ImVec2(press.area.min.x + SPACING_12, press.area.min.y),
-                    ImVec2(press.area.max.x - SPACING_12, press.area.max.y)};
+  Rect inside{ImVec2(press.area.min.x + SPACING_12, press.area.min.y),
+              ImVec2(press.area.max.x - SPACING_12, press.area.max.y)};
+  // A row with a check box starts closer to the edge, as the box is its edge.
+  if (i_option.checked) {
+    inside.min.x = press.area.min.x + SPACING_8;
+    const float top =
+        press.area.min.y + (CONTROL_HEIGHT - Draw::CHECK_BOX) / 2.0F;
+    Draw::checkBox(ImVec2(inside.min.x, top), CONTROL_HEIGHT, *i_option.checked,
+                   usable && press.hovered, i_look);
+    inside.min.x += Draw::CHECK_BOX + SPACING_8;
+  }
   const FontRef font = i_spec.monospace ? i_look.fonts.log : i_look.fonts.text;
   Rect room = inside;
   if (!i_option.chip.empty()) {
     room.max.x -= chip(i_option, inside, i_look) + SPACING_8;
   }
+  ColorToken ink = COLOR_TOKEN_TEXT;
+  if (!usable) {
+    ink = COLOR_TOKEN_FAINT;
+  } else if (i_option.checked == false) {
+    ink = COLOR_TOKEN_DIM;
+  }
   Draw::text(room, {.text = i_option.label,
                     .font = font,
-                    .color = Draw::color(
-                        i_look, usable ? COLOR_TOKEN_TEXT : COLOR_TOKEN_FAINT),
+                    .color = Draw::color(i_look, ink),
                     .slanted = i_option.italic});
   if (!i_option.note.empty()) {
     Draw::text(room, {i_option.note, smallFont(i_look),
@@ -194,7 +208,7 @@ std::optional<size_t> Dropdown::draw(const DropdownSpec& i_spec,
   std::optional<size_t> clicked;
   if (shown) {
     clicked = list(i_spec, i_look);
-    if (clicked || i_spec.disabled ||
+    if ((clicked && !i_spec.staysOpen) || i_spec.disabled ||
         ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
       ImGui::CloseCurrentPopup();
     }

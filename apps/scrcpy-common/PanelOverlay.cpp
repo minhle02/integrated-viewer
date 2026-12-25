@@ -52,11 +52,25 @@ PanelOverlay::PanelOverlay(std::vector<std::filesystem::path> i_folders,
               }),
       m_redrawWithin(std::move(i_redrawWithin)),
       m_painter(i_painter ? std::move(i_painter)
-                          : std::make_unique<plugin::ImGuiOverlayPainter>()) {}
+                          : std::make_unique<plugin::ImGuiOverlayPainter>()),
+      m_settings(o_settings),
+      m_section(i_section) {}
+
+MirrorState PanelOverlay::startState(const kvstorage::Store* const i_settings,
+                                     const std::string_view i_section,
+                                     MirrorState i_start) {
+  i_start.panelOpen = plugin::PanelSettings::readOpen(i_settings, i_section);
+  return i_start;
+}
 
 void PanelOverlay::draw(const Rect& i_bounds, const OverlayFrame& i_frame,
                         const ui::Look& i_look) {
   m_display = {i_frame.displayWidth, i_frame.displayHeight};
+  // The first frame only takes the value that the app started with.
+  if (m_open && *m_open != i_frame.panelOpen && m_settings != nullptr) {
+    plugin::PanelSettings::writeOpen(*m_settings, i_frame.panelOpen, m_section);
+  }
+  m_open = i_frame.panelOpen;
   m_host.scene().setShown(i_frame.overlayShown);
   if (m_display.width == 0U || m_display.height == 0U) {
     m_host.scene().setMouse(std::nullopt);

@@ -247,17 +247,8 @@ int32_t run(const Options& i_options) {
   ExecInbox execInbox;
   MirrorEffects effects(mirror, devices, execInbox);
   MirrorSource source(mirror, devices, screen.waker());
-  Runtime runtime(MirrorState{}, effects, {source}, screen.waker());
-
-  DesktopScreen picture(slot, screen);
-  // The plugins beside the program, then those of the user: a later one
-  // replaces an earlier one with the same id.
-  std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
-  if (const auto userFolder = apps::SettingsFolder::root()) {
-    pluginFolders.push_back(*userFolder / "plugins");
-  }
-  // The settings of the user: the mode of the plugins' panel. A picture
-  // neither reads nor changes them.
+  // The settings of the user: the choice of the plugins' panel, and whether
+  // it is open. A picture neither reads nor changes them.
   std::optional<platform::DiskKvBackend> backend;
   std::optional<kvstorage::Store> store;
   if (!i_options.screenshot) {
@@ -269,6 +260,17 @@ int32_t run(const Options& i_options) {
     }
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
+  Runtime runtime(
+      PanelOverlay::startState(settingsStore, plugin::PanelSettings::SECTION),
+      effects, {source}, screen.waker());
+
+  DesktopScreen picture(slot, screen);
+  // The plugins beside the program, then those of the user: a later one
+  // replaces an earlier one with the same id.
+  std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
+  if (const auto userFolder = apps::SettingsFolder::root()) {
+    pluginFolders.push_back(*userFolder / "plugins");
+  }
   PanelOverlay overlay(std::move(pluginFolders), runtime.dispatcher(),
                        execInbox, settingsStore, plugin::PanelSettings::SECTION,
                        [&screen](const uint32_t i_milliseconds) {

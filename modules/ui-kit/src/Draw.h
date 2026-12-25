@@ -62,6 +62,14 @@ class Draw {
 
   // An item of this size at the cursor, that takes the mouse as a button does.
   static Press press(const char* const i_id, const ImVec2& i_size);
+
+  // The box of a checkbox, CHECK_BOX wide and high, with its top left at
+  // i_at. i_row is the height of the row that it sits in, where the tick, an
+  // icon, sits level with text. i_hovered: the mouse is over what the box
+  // belongs to.
+  static constexpr float CHECK_BOX = 14.0F;
+  static void checkBox(const ImVec2& i_at, float i_row, bool i_checked,
+                       bool i_hovered, const Look& i_look);
 };
 
 }  // namespace iv::ui

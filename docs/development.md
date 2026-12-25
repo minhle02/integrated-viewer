@@ -673,6 +673,13 @@ The automatic tests cover the Lua sandbox, the layout, the panel in a hidden win
 | 24 | Open the drop-down and choose **Pointer** | Only the Pointer card shows. The list shows the id of each plugin as a chip | |
 | 25 | Close the app and start it again, then open the panel | Single is still selected, with **Pointer**. `plugins.panel.toml` in the settings folder has `mode = 'single'` and `chosen = 'pointer'` | |
 | 26 | In Single, choose the plugin `broken` of row 17 | The drop-down has a red border and text, and the card shows the error | |
+| 27 | Press **Grid** | A drop-down under the title bar reads **Shown: all N**, where N is the number of plugins. The cards start under it, at the same height as in Single | |
+| 28 | Open it, uncheck **Pointer**, then **AAOS controls** | Each row has a check box. The list stays open after each click, and the cards of the two plugins go at once. The button reads **Shown: K of N**. The unchecked names are dim | |
+| 29 | Click outside the list. Then press **Single** and open its drop-down | The list closes. Single still lists **Pointer** and **AAOS controls**, and shows either one when chosen | |
+| 30 | Back in Grid, uncheck every plugin | The body says **No plugin is shown.** and **Check plugins in the list above.** A plugin with an overlay (Pointer) still draws on the picture | |
+| 31 | Check **Navigation** again, leave the panel open, and close the app. Start it again | The panel is open at start, in Grid, with only the Navigation card. `plugins.panel.toml` has `hidden = [...]` with the unchecked ids, and `open = true` | |
+| 32 | Close the panel, close the app, and start it again | The panel is closed at start. `plugins.panel.toml` has `open = false` | |
+| 33 | Put the `touch-lab` example of API 2 in the plugins folder of the settings folder, and press **Reload** | Its card shows in Grid at once: a new plugin is checked. The unchecked plugins stay hidden | |
 
 ### Plugins on the web
 
@@ -692,6 +699,8 @@ These checks use the scrcpy viewer in a browser, as the [web viewer checks](#scr
 | 10 | Press **Reload** in the title bar | The cards load again from the page's data. A plugin that was changed on the server is not fetched again until the page is loaded again | |
 | 11 | Press **Single**, open the drop-down over the picture, and choose **Pointer** | The list shows over the picture, not under it. Only the Pointer card shows | |
 | 12 | Load the page again | Single is still selected, with **Pointer**. In the console, `localStorage.getItem('iv:default:plugins.panel')` has `mode = 'single'` | |
+| 13 | Press **Grid**, open its drop-down over the picture, and uncheck **Pointer** | The list shows over the picture and stays open. The Pointer card goes | |
+| 14 | Leave the panel open and load the page again | The panel is open at start, and Pointer is still hidden. `localStorage.getItem('iv:default:plugins.panel')` has `open = true` and `hidden = [ 'pointer' ]` | |
 
 ### Plugin API 2
 
@@ -802,7 +811,7 @@ These checks are for the View panel of the Integrated page and the second mirror
 | 7 | Web page: with the second mirror stopped, pick **Mirror, terminal, logcat** | The picture of the second mirror goes with it | |
 | 8 | Run `iv_integrated_desktop --screenshot out.png dark --layout two-mirrors-terminal` | The picture shows the second mirror at the lower right | |
 | 9 | With **Two mirrors, terminal**, open the plugin panel of each mirror. Press a key button in the panel of the second mirror | Both panels show all the plugins. The key goes to the display of the second mirror only | |
-| 10 | Set the first panel to **Single** and the second to **Grid**. Close the app and open it again | Each panel opens with its own choice | |
+| 10 | Set the first panel to **Single** and the second to **Grid**, and uncheck **Pointer** in the second. Leave the first panel open and close the second. Close the app and open it again | Each panel opens with its own choice. The first panel is open at start and the second is closed. Only the second hides Pointer | |
 | 11 | Move the side splitter to the left. With the terminal stopped, pick **Two mirrors** | The second mirror has all the width under the first mirror. There is no side splitter. The top splitter stays where it was | |
 | 12 | Start the terminal, then pick **Two mirrors, logcat** from **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop the terminal.** **Yes** stops it. The logcat widget is at the lower left, and the second mirror at the lower right. The side splitter is where step 11 left it | |
 | 13 | Run `iv_integrated_desktop --screenshot out.png dark --layout two-mirrors`, then with `--layout two-mirrors-logcat` | Each picture shows its layout | |

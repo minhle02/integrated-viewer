@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace iv::plugin {
 
@@ -17,6 +18,9 @@ struct PanelChoice {
   PanelMode mode = PANEL_MODE_GRID;
   // The id of the plugin that Single shows. Empty: none was chosen.
   std::string chosen;
+  // The ids of the plugins that Grid does not show, sorted, each once. Empty:
+  // Grid shows all. An id may name a plugin that is not there now.
+  std::vector<std::string> hidden;
 
   bool operator==(const PanelChoice&) const = default;
 };

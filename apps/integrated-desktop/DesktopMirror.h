@@ -51,7 +51,9 @@ class DesktopMirror {
         m_service(o_link, m_sink.get(), std::move(i_server), o_window.waker()),
         m_effects(m_service, o_devices, m_inbox),
         m_source(m_service, o_devices, o_window.waker()),
-        m_runtime(std::move(i_start), m_effects, {m_source}, o_window.waker()),
+        m_runtime(scrcpy::PanelOverlay::startState(
+                      i_panel.settings, i_panel.section, std::move(i_start)),
+                  m_effects, {m_source}, o_window.waker()),
         m_screen(m_slot, o_window),
         m_overlay(makeOverlay(std::move(i_panel), o_window)),
         m_view(m_screen, &m_overlay) {}

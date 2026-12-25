@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "iv/ui/Icons.h"
 #include "iv/ui/TextCut.h"
 #include "iv/ui/Theme.h"
 #include "iv/ui/UserPalette.h"
@@ -115,6 +116,23 @@ Press Draw::press(const char* const i_id, const ImVec2& i_size) {
   press.hovered = ImGui::IsItemHovered();
   press.held = ImGui::IsItemActive();
   return press;
+}
+
+void Draw::checkBox(const ImVec2& i_at, const float i_row, const bool i_checked,
+                    const bool i_hovered, const Look& i_look) {
+  const Rect box{i_at, ImVec2(i_at.x + CHECK_BOX, i_at.y + CHECK_BOX)};
+  if (i_checked) {
+    fill(box, color(i_look, COLOR_TOKEN_ACCENT), corner(i_look));
+    // The tick is an icon as wide as the box. It is given room to spare, and
+    // the height of the row, where icons sit level with text.
+    const float top = i_at.y - (i_row - CHECK_BOX) / 2.0F;
+    text({ImVec2(box.min.x, top), ImVec2(box.max.x + SPACING_4, top + i_row)},
+         {ICON_CHECK, i_look.fonts.text, color(i_look, COLOR_TOKEN_ON_ACCENT)});
+  } else {
+    fill(box, color(i_look, i_hovered ? COLOR_TOKEN_HOVER : COLOR_TOKEN_TABLE),
+         corner(i_look));
+    border(box, color(i_look, COLOR_TOKEN_STRONG), corner(i_look));
+  }
 }
 
 }  // namespace iv::ui

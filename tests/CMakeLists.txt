@@ -497,6 +497,14 @@ if(IV_BUILD_UI)
     ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine
     ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage)
 
+  # The plugins' window that the scrcpy apps share.
+  iv_add_test(iv_apps_scrcpy_tests
+    SOURCES scrcpy-common/PanelOverlayTest.cpp
+    DEPS iv_apps_scrcpy iv_imgui)
+  # The fake backend of the store's tests.
+  target_include_directories(iv_apps_scrcpy_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage)
+
   iv_add_test(iv_integrated_ui_tests
     SOURCES integrated/ui/IntegratedViewTest.cpp
     DEPS iv_integrated_ui iv_integrated_app iv_platform iv_ui_kit iv_imgui)

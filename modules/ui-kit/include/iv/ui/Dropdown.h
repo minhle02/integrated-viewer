@@ -23,6 +23,9 @@ struct DropdownOption {
   bool groupStart = false;
   // The label is in italic, such as a choice that is not one of the others.
   bool italic = false;
+  // A check box before the label, as Checkbox draws it. None: no box. An
+  // option that is not checked has a dim label.
+  std::optional<bool> checked = {};
 };
 
 struct DropdownSpec {
@@ -41,6 +44,9 @@ struct DropdownSpec {
   bool monospace = false;  // the options are in the log's font
   bool wrong = false;      // the button says that something has gone wrong
   bool disabled = false;
+  // A click on an option does not close the list, as for options with check
+  // boxes. draw still gives the option that was clicked.
+  bool staysOpen = false;
 };
 
 // A button that shows one of several, and lists them under it when pressed. A
@@ -48,7 +54,8 @@ struct DropdownSpec {
 // place.
 class Dropdown {
  public:
-  // The option clicked, which closes the list.
+  // The option clicked, which closes the list unless the spec says that it
+  // stays open.
   static std::optional<size_t> draw(const DropdownSpec& i_spec,
                                     const Look& i_look);
 };

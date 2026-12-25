@@ -157,10 +157,12 @@ class WebApp {
         m_mirror(m_link, m_video.get(), readServer(), m_window->waker()),
         m_effects(m_mirror, *m_devices, m_execInbox),
         m_source(m_mirror, *m_devices, m_window->waker()),
-        m_runtime(MirrorState{}, m_effects, {m_source}, m_window->waker()),
-        m_screen(m_video.get()),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
+        m_runtime(
+            PanelOverlay::startState(&m_store, plugin::PanelSettings::SECTION),
+            m_effects, {m_source}, m_window->waker()),
+        m_screen(m_video.get()),
         // The plugins of the app, then those that the page fetched before main.
         m_overlay(
             {"/plugins", "/user-plugins"}, m_runtime.dispatcher(), m_execInbox,
@@ -201,10 +203,11 @@ class WebApp {
   ExecInbox m_execInbox;
   MirrorEffects m_effects;
   MirrorSource m_source;
+  // Before the runtime, which starts with whether the plugins' panel is open.
+  platform::BrowserKvBackend m_backend;  // the page's localStorage
+  kvstorage::Store m_store;              // the choice of the plugins' panel
   Runtime m_runtime;
   WebScreen m_screen;
-  platform::BrowserKvBackend m_backend;  // the page's localStorage
-  kvstorage::Store m_store;              // the mode of the plugins' panel
   PanelOverlay m_overlay;
   MirrorView m_view;
   ui::Look m_look;

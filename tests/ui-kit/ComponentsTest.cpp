@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "iv/ui/Button.h"
 #include "iv/ui/Checkbox.h"
@@ -170,6 +171,37 @@ TEST_CASE("A dropdown option with a chip can be chosen, with a note too") {
   screen.click(20.0F,
                CONTROL_HEIGHT + SPACING_2 + SPACING_4 + CONTROL_HEIGHT * 1.5F);
   REQUIRE(picked.value_or(0U) == 1U);
+}
+
+TEST_CASE("A dropdown with check boxes stays open after a click") {
+  std::array<DropdownOption, 2> options = {
+      DropdownOption{.label = "one", .checked = true},
+      DropdownOption{.label = "two", .checked = false}};
+  std::vector<size_t> clicks;
+  Screen screen([&](const Look& i_look) {
+    const auto clicked =
+        Dropdown::draw({.options = options, .staysOpen = true}, i_look);
+    if (clicked) {
+      clicks.push_back(*clicked);
+      options.at(*clicked).checked = !*options.at(*clicked).checked;
+    }
+  });
+  const auto line = [](const float i_index) {
+    return CONTROL_HEIGHT + SPACING_2 + SPACING_4 +
+           CONTROL_HEIGHT * (i_index + 0.5F);
+  };
+  screen.click(20.0F, MIDDLE);
+  // On the box of the second option, then on the label of the first.
+  screen.click(SPACING_8 + 7.0F, line(1.0F));
+  screen.click(60.0F, line(0.0F));
+  CHECK(clicks == std::vector<size_t>{1U, 0U});
+  CHECK(options[0].checked == false);
+  CHECK(options[1].checked == true);
+
+  // A click outside the list closes it.
+  screen.click(400.0F, 400.0F);
+  screen.click(60.0F, line(0.0F));
+  CHECK(clicks.size() == 2U);
 }
 
 TEST_CASE("A dropdown's group line takes room, and no click") {

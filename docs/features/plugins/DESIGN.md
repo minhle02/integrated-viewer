@@ -542,7 +542,7 @@ struct DropdownSpec {
 
 **Open or closed.** `MirrorState::panelOpen` stays the one place that knows whether the panel is open. The section only keeps it between runs:
 
-- At start, each app reads `PanelSettings::readOpen` of the mirror's section, and puts it in the `MirrorState` that the runtime starts with. `DesktopMirror` and `WebMirror` do it for each mirror of the integrated apps, with the section of that mirror.
+- At start, each app gives its runtime `PanelOverlay::startState(store, section)`: the `MirrorState` with `panelOpen` from `PanelSettings::readOpen`. `DesktopMirror` and `WebMirror` do it for each mirror of the integrated apps, with the section of that mirror. So the store is made before the runtime.
 - `PanelOverlay` keeps the `OverlayFrame::panelOpen` of the last frame. When the value of a frame is not the same, it calls `PanelSettings::writeOpen`. The first frame only takes the value.
 - Without a store, nothing is read or written, and the panel is closed at start.
 
@@ -706,9 +706,9 @@ This section lists how each part is tested.
 | `PluginHost` | Tests with folders in a temporary folder: two folders, a replaced id, a broken plugin next to a good one, reload |
 | `CardFlow` | Unit tests: the number of columns at each edge, the width of a column, the shortest column, the left column of two equal ones, no cards |
 | `PanelSettings` | Tests with the memory backend: no store, an empty section, each mode, bad text, what is written reads back the same. `hidden`: none, a list, an item that is not a string, ids out of order and twice, an empty list that removes the key. `open`: none, true, false, not a bool. Each of the two sections |
-| The Grid drop-down | `ExtensionPanel` tests: a click on an option hides its card and the list stays open, a second click shows it again, the text of the button (`all N`, `K of N`), an id in `hidden` with no plugin, all hidden (the empty state), a hidden card has no `cardRect`, `i_onChoice` with the new list, Single still lists a hidden plugin, a reload keeps `hidden` |
-| `ui::Dropdown` | UI kit tests: an option with `checked` draws the box, `staysOpen` keeps the list open after a click and still gives the option |
-| Open or closed | `PanelOverlay` test with the memory backend: a frame with another `panelOpen` writes it, the first frame does not, the same value twice writes once. An app test (desktop): a section with `open = true` starts with the panel drawn |
+| The Grid drop-down | `ExtensionPanel` tests: a click on an option hides its card and the list stays open, a second click shows it again, the first shown card at the top left, an id in `hidden` with no plugin, all hidden (no card, and a click in the body is no press), a hidden card has no `cardRect`, `i_onChoice` with the new list, Single still lists a hidden plugin, a reload keeps `hidden`, no plugins. The text of the button is checked by hand |
+| `ui::Dropdown` | UI kit tests: with `checked` and `staysOpen`, a click on the box or on the label gives the option, the list stays open, and a click outside closes it |
+| Open or closed | `PanelOverlay` tests with the memory backend: a frame with another `panelOpen` writes it, the first frame does not, the same value twice writes once. `PanelOverlay::startState` reads `open` of the section into `MirrorState::panelOpen`, which all four apps use. The start of a real app is checked by hand |
 | The Navigation plugin | Loaded in a test: no error, one card with three key buttons (BACK, HOME, APP_SWITCH). A press on each sends key down, and the release key up |
 | Grid and Single | `ExtensionPanel` tests: the columns of a wide panel and a press in one, a click on each mode button and on the shown one, the one card and its width in a wide and a narrow window, a choice in the drop-down, `i_onChoice`, a chosen id that is not there, a reload, no plugins. A held part cannot meet a change in a test: the mouse that holds it cannot click a button |
 | `MirrorUpdate` | Tests of the plugin messages: with and without a mirror, a touch in fractions to pixels, `RunShell` and `RunExec` with the serial, the answer of a command with no mirror |

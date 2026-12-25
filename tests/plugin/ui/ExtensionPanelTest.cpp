@@ -160,7 +160,9 @@ class Harness {
   Rect rectOf(const size_t i_plugin, const size_t i_item) const {
     const Rect window = m_panel->windowRect();
     const LuaPlugin& plugin = *m_host->plugins()[i_plugin];
-    float top = window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING;
+    // Under the strip with the drop-down, in each mode.
+    float top = window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING +
+                PANEL_PICK_HEIGHT + PANEL_BODY_PADDING;
     if (!enabled) {
       top += PANEL_HINT_HEIGHT + PANEL_BODY_PADDING;
     }
@@ -233,16 +235,28 @@ class Harness {
     up();
   }
 
-  // Single: opens the drop-down and clicks the option that has the index.
-  void pick(const size_t i_index) {
+  // Clicks the drop-down of the mode, which opens or closes its list.
+  void openList() {
     const Rect window = m_panel->windowRect();
     const float top = window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING;
     click(window.x + PANEL_BODY_PADDING + 40.0F,
           top + PANEL_PICK_HEIGHT / 2.0F);
+  }
+
+  // Clicks the option that has the index, in the open list.
+  void clickOption(const size_t i_index) {
+    const Rect window = m_panel->windowRect();
+    const float top = window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING;
     // The list is 2 under the button, with 4 above its first row of 24.
     click(window.x + PANEL_BODY_PADDING + 40.0F,
           top + PANEL_PICK_HEIGHT + 2.0F + 4.0F +
               (static_cast<float>(i_index) + 0.5F) * PANEL_PICK_HEIGHT);
+  }
+
+  // Single: opens the drop-down and clicks the option that has the index.
+  void pick(const size_t i_index) {
+    openList();
+    clickOption(i_index);
   }
 
   LuaPlugin& plugin(const size_t i_index) {
@@ -307,7 +321,8 @@ TEST_CASE("ExtensionPanel: the window opens at the top left of the area") {
   CHECK(window.width == Approx(PANEL_WIDTH));
   // The cards are shorter than the area: the window is as high as they are.
   CHECK(window.height ==
-        Approx(PANEL_TITLE_HEIGHT + 2.0F * PANEL_BODY_PADDING +
+        Approx(PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING + PANEL_PICK_HEIGHT +
+               2.0F * PANEL_BODY_PADDING +
                Harness::cardHeight(harness.plugin(0), PANEL_WIDTH)));
 }
 
@@ -1167,7 +1182,7 @@ TEST_CASE("ExtensionPanel: a click on the shown mode does nothing") {
 }
 
 TEST_CASE("ExtensionPanel: Single in a narrow window is as wide as the body") {
-  Harness harness({{"a", ONE_BUTTON}}, 1U, {PANEL_MODE_SINGLE, "a"});
+  Harness harness({{"a", ONE_BUTTON}}, 1U, {PANEL_MODE_SINGLE, "a", {}});
   const Rect window = harness.panel().windowRect();
   const Rect a = harness.card("a");
   CHECK(a.width == Approx(window.width - 2.0F * PANEL_BODY_PADDING));
@@ -1176,11 +1191,11 @@ TEST_CASE("ExtensionPanel: Single in a narrow window is as wide as the body") {
 
 TEST_CASE("ExtensionPanel: the drop-down of Single chooses the plugin") {
   Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}}, 1U,
-                  {PANEL_MODE_SINGLE, ""});
+                  {PANEL_MODE_SINGLE, "", {}});
   CHECK(harness.panel().cardRect("a").has_value());
   harness.pick(2U);
   REQUIRE(harness.choices.size() == 1U);
-  CHECK(harness.choices[0] == PanelChoice{PANEL_MODE_SINGLE, "c"});
+  CHECK(harness.choices[0] == PanelChoice{PANEL_MODE_SINGLE, "c", {}});
   CHECK_FALSE(harness.panel().cardRect("a").has_value());
   CHECK(harness.panel().cardRect("c").has_value());
   // The press on the list is not a press on the card under it.
@@ -1191,7 +1206,7 @@ TEST_CASE(
     "ExtensionPanel: Single shows the first plugin if the chosen one is not "
     "there") {
   Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
-                  {PANEL_MODE_SINGLE, "gone"});
+                  {PANEL_MODE_SINGLE, "gone", {}});
   CHECK(harness.panel().cardRect("a").has_value());
   CHECK_FALSE(harness.panel().cardRect("b").has_value());
   // Not written until the user chooses.
@@ -1201,7 +1216,7 @@ TEST_CASE(
 
 TEST_CASE("ExtensionPanel: Single keeps its plugin through a reload") {
   Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
-                  {PANEL_MODE_SINGLE, "b"});
+                  {PANEL_MODE_SINGLE, "b", {}});
   CHECK(harness.panel().cardRect("b").has_value());
   harness.host().reload(harness.device);
   harness.frames(2U);
@@ -1210,9 +1225,107 @@ TEST_CASE("ExtensionPanel: Single keeps its plugin through a reload") {
 }
 
 TEST_CASE("ExtensionPanel: Single with no plugins draws only the drop-down") {
-  Harness harness({}, 1U, {PANEL_MODE_SINGLE, ""});
+  Harness harness({}, 1U, {PANEL_MODE_SINGLE, "", {}});
   CHECK_FALSE(harness.panel().cardRect("a").has_value());
   harness.frames(2U);
+}
+
+// ---- The plugins that Grid shows
+
+TEST_CASE(
+    "ExtensionPanel: a check box in the Grid list hides and shows a card") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}});
+  CHECK(harness.panel().cardRect("b").has_value());
+  harness.openList();
+  harness.clickOption(1U);
+  REQUIRE(harness.choices.size() == 1U);
+  CHECK(harness.choices[0].mode == PANEL_MODE_GRID);
+  CHECK(harness.choices[0].hidden == std::vector<std::string>{"b"});
+  CHECK_FALSE(harness.panel().cardRect("b").has_value());
+  CHECK(harness.panel().cardRect("a").has_value());
+  CHECK(harness.panel().cardRect("c").has_value());
+  // The list stays open: the next click on it is one more change.
+  harness.clickOption(0U);
+  REQUIRE(harness.choices.size() == 2U);
+  CHECK(harness.choices[1].hidden == std::vector<std::string>{"a", "b"});
+  harness.clickOption(1U);
+  REQUIRE(harness.choices.size() == 3U);
+  CHECK(harness.choices[2].hidden == std::vector<std::string>{"a"});
+  CHECK(harness.panel().cardRect("b").has_value());
+  CHECK_FALSE(harness.panel().cardRect("a").has_value());
+  // The clicks on the list are not presses on the cards under it.
+  CHECK(harness.device.calls.empty());
+}
+
+TEST_CASE("ExtensionPanel: the shown cards fill the columns from the left") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_GRID, "", {"a"}});
+  const Rect window = harness.panel().windowRect();
+  CHECK_FALSE(harness.panel().cardRect("a").has_value());
+  // b is the first card now: at the top left of the body.
+  const Rect b = harness.card("b");
+  CHECK(b.x == Approx(window.x + PANEL_BODY_PADDING));
+  CHECK(b.y == Approx(window.y + PANEL_TITLE_HEIGHT + PANEL_BODY_PADDING +
+                      PANEL_PICK_HEIGHT + PANEL_BODY_PADDING));
+}
+
+TEST_CASE("ExtensionPanel: a hidden id with no plugin hides nothing") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_GRID, "", {"gone"}});
+  CHECK(harness.panel().cardRect("a").has_value());
+  CHECK(harness.panel().cardRect("b").has_value());
+  CHECK(harness.choices.empty());
+  // It stays kept when the user changes another.
+  harness.openList();
+  harness.clickOption(0U);
+  REQUIRE(harness.choices.size() == 1U);
+  CHECK(harness.choices[0].hidden == std::vector<std::string>{"a", "gone"});
+}
+
+TEST_CASE("ExtensionPanel: with all plugins hidden, Grid draws no card") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_GRID, "", {"a", "b"}});
+  CHECK_FALSE(harness.panel().cardRect("a").has_value());
+  CHECK_FALSE(harness.panel().cardRect("b").has_value());
+  // A click in the empty body is no press.
+  const Rect window = harness.panel().windowRect();
+  harness.click(window.x + window.width / 2.0F,
+                window.y + window.height - 20.0F);
+  CHECK(harness.device.calls.empty());
+  // Checking one shows it again.
+  harness.openList();
+  harness.clickOption(1U);
+  CHECK(harness.panel().cardRect("b").has_value());
+}
+
+TEST_CASE("ExtensionPanel: Single lists and shows a plugin that Grid hides") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_SINGLE, "", {"b"}});
+  harness.pick(1U);
+  REQUIRE(harness.choices.size() == 1U);
+  CHECK(harness.choices[0].chosen == "b");
+  CHECK(harness.choices[0].hidden == std::vector<std::string>{"b"});
+  CHECK(harness.panel().cardRect("b").has_value());
+  // Back in Grid, it is still hidden.
+  harness.clickMode(PANEL_MODE_GRID);
+  CHECK_FALSE(harness.panel().cardRect("b").has_value());
+}
+
+TEST_CASE("ExtensionPanel: a reload keeps the plugins that Grid hides") {
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+                  {PANEL_MODE_GRID, "", {"a"}});
+  harness.host().reload(harness.device);
+  harness.frames(2U);
+  CHECK_FALSE(harness.panel().cardRect("a").has_value());
+  CHECK(harness.panel().cardRect("b").has_value());
+  CHECK(harness.panel().choice().hidden == std::vector<std::string>{"a"});
+}
+
+TEST_CASE("ExtensionPanel: Grid with no plugins draws only the drop-down") {
+  Harness harness({});
+  harness.openList();
+  harness.clickOption(0U);
+  CHECK(harness.choices.empty());
 }
 
 }  // namespace iv::plugin
