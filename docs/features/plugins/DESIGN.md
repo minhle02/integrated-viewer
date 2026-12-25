@@ -41,7 +41,12 @@ An **extension panel view** draws the trees in a floating window over the pictur
 | Where is the panel? | A floating window over the picture: it moves by its title bar and resizes by its sides and bottom corners. A toolbar button shows it | As in the reference web app. The picture keeps the whole area. |
 | Are the ready components in C++ or in Lua? | C++ | They need no Lua for each frame. Their geometry, hold and release are tested once, and a release still runs after the plugin's Lua fails. They use the UI kit's tokens and follow the theme. A plugin that needs another look draws it with `Custom`. |
 | How does a wide panel show the cards? | Two modes, Grid and Single, chosen in the title bar. Grid puts the cards in columns, at least 282 wide each. Single shows one card, at most 420 wide, in the middle | A card as wide as the panel makes buttons that are too wide to read. See section 3.5a |
-| Where does the app keep the mode and the chosen plugin? | The `kvstorage` section `plugins.panel` | They are a choice of the user, as the quick commands of the terminal are. The place and the size of the panel are still not kept |
+| Where does the app keep the mode and the chosen plugin? | The `kvstorage` section `plugins.panel` (`plugins.panel-2` for the second mirror of the integrated apps). It also keeps the plugins that Grid does not show, and whether the panel is open | They are a choice of the user, as the quick commands of the terminal are. The place and the size of the panel are still not kept |
+| Which plugins does Grid show? | All, less those that the user unchecked in the drop-down under the title bar. The section keeps the unchecked ids | A plugin that comes later (a new folder, a site plugin on the web) shows with no step by the user. An id stays kept when its plugin goes, so the plugin is still hidden when it comes back |
+| What does a hidden plugin do? | It runs as before: its tasks, its overlay drawing and its input on the picture. Only its card is not drawn | The same rule as for a plugin that Single does not show. Hiding is a choice of layout, not a stop |
+| Why are Back, Home and Recents a plugin? | The `navigation` plugin ships with the app. The toolbar of the mirror keeps only the controls of the mirror | The keys of a device differ by device: a head unit has the AAOS card, which has its own Back. A card can be hidden, and a vendor can replace it with a plugin of the same id |
+| Does a held Back stay held? | Yes. The buttons use the short form `key`: down on press, up on release | The same as the other key buttons. A long press of Back reaches the device |
+| Is the panel open at start? | As the user left it. Each app reads `open` of the section into `MirrorState::panelOpen` before the first frame. `PanelOverlay` writes it when it changes | With the navigation keys in the panel, a closed panel at each start would hide them |
 | How does the panel show on the web, where the video canvas is over ImGui? | The video canvas gets holes: a CSS `clip-path` cuts out each ImGui window over the picture | The panel, a pop-up or a tooltip shows through, and the video still shows around it. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md). |
 
 ## 2. High-level design
@@ -422,6 +427,9 @@ enum PanelMode : uint8_t {
 struct PanelChoice {
   PanelMode mode = PANEL_MODE_GRID;
   std::string chosen;  // the id of the plugin that Single shows; empty: none
+  // The ids of the plugins that Grid does not show, sorted, each once. Empty:
+  // Grid shows all.
+  std::vector<std::string> hidden;
 };
 
 // iv_plugin_core: the columns of Grid. No Dear ImGui.
@@ -450,18 +458,29 @@ class PanelSettings {
  public:
   static constexpr int64_t VERSION = 1;
   static constexpr std::string_view SECTION = "plugins.panel";
-  static PanelChoice read(const kvstorage::Store* i_store);  // none: Grid
-  static void write(kvstorage::Store& o_store, const PanelChoice& i_choice);
+  static constexpr std::string_view SECOND_SECTION = "plugins.panel-2";
+  // None: Grid, no plugin chosen, none hidden.
+  static PanelChoice read(const kvstorage::Store* i_store,
+                          std::string_view i_section = SECTION);
+  static void write(kvstorage::Store& o_store, const PanelChoice& i_choice,
+                    std::string_view i_section = SECTION);
+  // Whether the panel is open. None, or not a bool: closed.
+  static bool readOpen(const kvstorage::Store* i_store,
+                       std::string_view i_section = SECTION);
+  static void writeOpen(kvstorage::Store& o_store, bool i_open,
+                        std::string_view i_section = SECTION);
 };
 
 // iv_plugin_ui
 class ExtensionPanel {
  public:
-  // i_onChoice is called when the user changes the mode or the plugin.
+  // i_onChoice is called when the user changes the mode, the plugin, or the
+  // plugins that Grid shows.
   ExtensionPanel(PluginHost& o_host, PluginDevice& o_device,
                  PanelChoice i_choice = {},
                  std::function<void(const PanelChoice&)> i_onChoice = {});
-  // Where the card of the plugin is, as drawn last. None: not shown.
+  // Where the card of the plugin is, as drawn last. None: not shown (Single
+  // shows another, or Grid hides it).
   std::optional<Rect> cardRect(std::string_view i_id) const;
   // ... as before
 };
@@ -478,7 +497,10 @@ class ExtensionPanel {
 | Body | The panel width, less 8 at each side |
 | Columns | `max(1, ⌊(body + 8) / (282 + 8)⌋)`. 282 is the 268 that plugins are written for, plus the border and the padding of a card |
 | Column width | `(body − 8 × (columns − 1)) / columns`. One column is as wide as the body, as before |
-| Place of a card | In the order of the plugins, each card goes to the top of the shortest column. When two columns are equally short, the left one |
+| Strip | Under the title bar, as in Single: a `ui::Dropdown`, 8 from each side, as wide as the body. See "The Grid drop-down" |
+| Cards | The plugins whose id is not in `PanelChoice::hidden`, in the order of the plugins |
+| Place of a card | Each shown card, in order, goes to the top of the shortest column. When two columns are equally short, the left one |
+| No card | With plugins, but all hidden: `ui::EmptyState` with "No plugin is shown." and the note "Check plugins in the list above." With no plugins at all: the drop-down says "No plugins", and the body is empty |
 | Height of the cards | The height of the longest column. The scroll bar scrolls all columns together |
 
 **Single.**
@@ -489,15 +511,52 @@ class ExtensionPanel {
 | Card | Only the card of the chosen plugin, `min(body, 420)` wide, in the middle of the body. It scrolls under the drop-down, which stays |
 | Chosen plugin | The id in `PanelChoice::chosen`. If no plugin has it (the first start, or the plugin went after Reload), the first plugin. That one is not written to the store until the user chooses |
 
-**A change of mode or of plugin.** The panel lets go of the part that is held, as Reload does, and scrolls to the top. It then calls `i_onChoice`. A plugin that is not shown still runs its tasks. A `Custom` area that is not shown is not drawn.
+**The Grid drop-down.** The mockup is [docs/ui-mockup/plugins-shown](../../ui-mockup/plugins-shown/index.html).
+
+| Rule | Value |
+|---|---|
+| Button | The icon `eye`, the prefix "Shown:", then `all N` when no plugin is hidden, or `K of N`. N counts the plugins that the host has now; K those of them that are not hidden. An id in `hidden` with no plugin does not count |
+| Options | One for each plugin, in the order of the plugins: a check box, the name, the note "failed" for a plugin that failed, and the id as a dimmed chip. An unchecked plugin has a dim name |
+| A click on an option | Adds the id to `hidden`, or takes it out. The list stays open. A click outside the list, or Escape, closes it |
+| Reload | `hidden` does not change |
+
+`ui::Dropdown` gets two fields for this. They change nothing for the drop-downs that do not set them:
+
+```cpp
+namespace iv::ui {
+struct DropdownOption {
+  // ... as before
+  // A check box before the label, as ui::Checkbox draws it. None: no box.
+  std::optional<bool> checked = {};
+};
+struct DropdownSpec {
+  // ... as before
+  // A click on an option does not close the list. Dropdown::draw still gives
+  // the option that was clicked.
+  bool staysOpen = false;
+};
+}  // namespace iv::ui
+```
+
+**A change of mode, of plugin, or of what Grid shows.** The panel lets go of the part that is held, as Reload does, and scrolls to the top. It then calls `i_onChoice`. A plugin that is not shown still runs its tasks and its overlay. A `Custom` area that is not shown is not drawn.
+
+**Open or closed.** `MirrorState::panelOpen` stays the one place that knows whether the panel is open. The section only keeps it between runs:
+
+- At start, each app reads `PanelSettings::readOpen` of the mirror's section, and puts it in the `MirrorState` that the runtime starts with. `DesktopMirror` and `WebMirror` do it for each mirror of the integrated apps, with the section of that mirror.
+- `PanelOverlay` keeps the `OverlayFrame::panelOpen` of the last frame. When the value of a frame is not the same, it calls `PanelSettings::writeOpen`. The first frame only takes the value.
+- Without a store, nothing is read or written, and the panel is closed at start.
 
 **The section `plugins.panel`.** `PanelOverlay` takes an optional `kvstorage::Store*`. It reads the choice into the panel, and writes each change. Without a store (a screenshot run), the choice is not kept.
 
 ```toml
 version = 1
-mode = "single"     # "grid" or "single"; other text or none: "grid"
-chosen = "aaos"     # the id of the plugin that Single shows; none: the first plugin
+mode = "grid"                      # "grid" or "single"; other text or none: "grid"
+chosen = "aaos"                    # the id of the plugin that Single shows; none: the first plugin
+hidden = ["pointer", "touch-lab"]  # the ids that Grid does not show; none: Grid shows all
+open = true                        # whether the panel is open; none: closed
 ```
+
+`hidden` and `open` are new keys. The version stays 1: a build that does not know them reads the section as before. In `hidden`, an item that is not a string is skipped, and the ids are sorted and made unique when read. An empty `hidden` removes the key.
 
 | App | Store |
 |---|---|
@@ -510,7 +569,7 @@ chosen = "aaos"     # the id of the plugin that Single shows; none: the first pl
 | Part | Change |
 |---|---|
 | `Touch` (core) | Gets `pointerId`. The mouse's touch keeps −2. The control codec writes it |
-| `MirrorState` | Gets `panelOpen`, false at start |
+| `MirrorState` | Gets `panelOpen`. Its value at start comes from the app: `open` of the panel's section (see "Open or closed" in 3.5a) |
 | `MirrorMsg` | Gets `PanelToggled`, `PluginKey{action, code}`, `PluginTouch{action, x, y, finger}`, `PluginText{utf8}`, `PluginShell{command}`, `PluginExec{ticket, command}` |
 | `MirrorCmd` | Gets `RunShell{serial, command}`, `RunExec{serial, command, ticket}` and `ReportExec{done}` |
 | `MirrorUpdate` | A key, touch or text while a mirror runs: `SendControl`. A touch becomes pixels of the video size. With no mirror: dropped. `PluginShell` while a mirror runs: `RunShell` with the mirror's serial. `PluginExec` while a mirror runs: `RunExec` with the serial. With no mirror: `ReportExec` with `SHELL_STATUS_NO_DEVICE`. The event `ShellDone` is not about a mirror, so the ticket check does not drop it: it becomes `ReportExec` |
@@ -519,6 +578,7 @@ chosen = "aaos"     # the id of the plugin that Single shows; none: the first pl
 | `MirrorService` | A shell thread with a queue. It runs each command with `DeviceLink::run`, reads its output to the end, and logs it. The destructor of the service drops the commands that wait, cancels the one that runs, and ends the thread. A command that runs longer than 30 s (`MirrorTimes::shellLimit`) is let go. `exec` puts a command in the same queue, so it keeps its place among the shell commands. It does not log the output: when the command ends, it keeps the first 64 KB and tells `ShellDone`. The limit comes with each command (500 ms in API 1), from the start of the command. A command that is still open then is cancelled, and the answer is `SHELL_STATUS_TIMEOUT` |
 | `MirrorEffects` | `RunExec` calls `Mirror::exec`. `ReportExec` puts the answer in the `ExecInbox`. The inbox is shared with `MirrorPluginDevice` (through `PanelOverlay`), and both are on the UI thread |
 | `MirrorView` | Draws the `Overlay` after the picture when `panelOpen`, with the area of the picture as its bounds. The picture keeps the whole area. A toolbar button (`panel-left`) after the keyboard button sends `PanelToggled` |
+| Toolbar keys | The toolbar has no Back, Home and Recent apps buttons, and no divider before the keyboard button. `MirrorMsg` has no message of its own for these keys: the `navigation` plugin (section 4a) sends them through `PluginKey` |
 | `WebScreen`, `BrowserVideo` | The video canvas gets holes for the ImGui windows over it, in place of hiding while a pop-up is open. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md) |
 | Web | One more thread: `PTHREAD_POOL_SIZE` stays 8 |
 
@@ -606,6 +666,31 @@ panel.add(swhl)
 
 An example plugin, `docs/features/plugins/examples/vendor-bytes`, shows a vendor's steering wheel that writes bytes to a device file with `dev.shell("printf ... > /dev/...")`, as the reference web app does. It does not ship with the app.
 
+## 4a. The Navigation plugin
+
+This section gives the second plugin that ships with the app. It is in `assets/plugins/navigation`. It has the keys that every Android device has.
+
+```toml
+id = "navigation"
+name = "Navigation"
+api = 2
+entry = "panel.lua"
+files = ["panel.lua"]
+```
+
+```lua
+-- Back, Home and Recent apps: the navigation keys of any Android device.
+local keys = ui.GridLayout{ rows = 1, cols = 3 }
+keys:at(0, 0, ui.IconButton{ icon = "chevron-left", text = "Back",    key = "BACK" })
+keys:at(0, 1, ui.IconButton{ icon = "circle",       text = "Home",    key = "HOME" })
+keys:at(0, 2, ui.IconButton{ icon = "square",       text = "Recents", key = "APP_SWITCH" })
+panel.add(keys)
+```
+
+- The icons are the usual signs of the three keys on Android: a chevron, a circle and a square. The text is "Recents", not "Recent apps": a third of a 268 card is about 86 wide, and "RECENT APPS" in the card's capitals does not fit.
+- The card has no title in its grid: the card's own title, "Navigation", is enough.
+- The folders are read in sorted order, so the card comes after **AAOS controls** and before **Pointer**.
+
 ## 5. Tests
 
 This section lists how each part is tested.
@@ -620,9 +705,13 @@ This section lists how each part is tested.
 | `ExtensionPanel` | Drawn in a hidden window, as `MirrorView` is: a click on each part, a press and a release (`onPressed` and `onReleased` of a button and of the knob), the answer of `dev.exec` that reaches its callback, one that is dropped after a reload, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |
 | `PluginHost` | Tests with folders in a temporary folder: two folders, a replaced id, a broken plugin next to a good one, reload |
 | `CardFlow` | Unit tests: the number of columns at each edge, the width of a column, the shortest column, the left column of two equal ones, no cards |
-| `PanelSettings` | Tests with the memory backend: no store, an empty section, each mode, bad text, what is written reads back the same |
+| `PanelSettings` | Tests with the memory backend: no store, an empty section, each mode, bad text, what is written reads back the same. `hidden`: none, a list, an item that is not a string, ids out of order and twice, an empty list that removes the key. `open`: none, true, false, not a bool. Each of the two sections |
+| The Grid drop-down | `ExtensionPanel` tests: a click on an option hides its card and the list stays open, a second click shows it again, the text of the button (`all N`, `K of N`), an id in `hidden` with no plugin, all hidden (the empty state), a hidden card has no `cardRect`, `i_onChoice` with the new list, Single still lists a hidden plugin, a reload keeps `hidden` |
+| `ui::Dropdown` | UI kit tests: an option with `checked` draws the box, `staysOpen` keeps the list open after a click and still gives the option |
+| Open or closed | `PanelOverlay` test with the memory backend: a frame with another `panelOpen` writes it, the first frame does not, the same value twice writes once. An app test (desktop): a section with `open = true` starts with the panel drawn |
+| The Navigation plugin | Loaded in a test: no error, one card with three key buttons (BACK, HOME, APP_SWITCH). A press on each sends key down, and the release key up |
 | Grid and Single | `ExtensionPanel` tests: the columns of a wide panel and a press in one, a click on each mode button and on the shown one, the one card and its width in a wide and a narrow window, a choice in the drop-down, `i_onChoice`, a chosen id that is not there, a reload, no plugins. A held part cannot meet a change in a test: the mouse that holds it cannot click a button |
 | `MirrorUpdate` | Tests of the plugin messages: with and without a mirror, a touch in fractions to pixels, `RunShell` and `RunExec` with the serial, the answer of a command with no mirror |
 | `MirrorService` | The fake `DeviceLink` records the shell commands: their order, and a stop while one runs. `exec`: the output and the ticket, a timeout, the time that starts when the command starts, a long output that is cut |
 | The AAOS plugin | Loaded in a test: no error, and the tree has the expected parts |
-| A real device | By hand: key buttons on the test tablet (Back, Search, Vol+). The rotary and the car service: on the AAOS emulator. The checks go in [development.md](../../development.md) |
+| A real device | By hand: key buttons on the test tablet (Back, Search, Vol+), and Back, Home and Recents of the Navigation card. The rotary and the car service: on the AAOS emulator. The checks go in [development.md](../../development.md) |

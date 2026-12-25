@@ -355,7 +355,7 @@ Each widget view is in the UI module of its feature, beside the standalone view.
 
 | Widget view | Draws | Leaves out |
 |---|---|---|
-| `ScrcpyWidgetView` | The toolbar (display drop-down, **Start**/**Stop**, Back, Home, Recent apps, keyboard, plugins), the picture and its input, the banner, the placeholder, the plugin panel. | The device drop-down, the status line. |
+| `ScrcpyWidgetView` | The toolbar (display drop-down, **Start**/**Stop**, swipe, keyboard, plugins), the picture and its input, the banner, the placeholder, the plugin panel. | The device drop-down, the status line. |
 | `TerminalWidgetView` | The toolbar (**Start**/**Stop**, **Root**, **Unroot**, `as root` or `as shell`), the screen, the quick bar, the quick commands dialog. | The device drop-down, the status line. |
 | `LogcatWidgetView` | One toolbar row (**Start**/**Stop**/**Retry**, `QuickFilterBar`), `LogView` with a menu of **Copy** only, `StatusLine`. | Everything else of `AppView`. |
 

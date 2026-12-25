@@ -825,14 +825,13 @@ struct Pointer { TouchAction action; uint32_t x; uint32_t y; };  // video pixels
 struct Wheel { uint32_t x; uint32_t y; float dx; float dy; };
 struct Key { KeyAction action; uint32_t androidKeycode; uint32_t meta; };
 struct TextTyped { std::string utf8; };
-struct NavPressed { NavButton button; };  // BACK, HOME, RECENTS
 // From the sources.
 struct DevicesChanged { ports::DeviceSnapshot snapshot; };
 struct FromMirror { MirrorEvent event; };
 
 using MirrorMsg = std::variant<DeviceChosen, DisplayChosen, StartPressed, StopPressed,
                                RetryPressed, KeyboardToggled, Pointer, Wheel, Key,
-                               TextTyped, NavPressed, DevicesChanged, FromMirror>;
+                               TextTyped, DevicesChanged, FromMirror>;
 
 struct StartMirror { MirrorRequest request; };
 struct StopMirror {};
@@ -894,7 +893,7 @@ Step<MirrorState, MirrorCmd> MirrorUpdate::apply(MirrorState s, const MirrorMsg&
 
 ```cpp
 void MirrorView::draw(const MirrorState& s, const Dispatch<MirrorMsg>& send) {
-  drawToolbar(s, send);  // device, display, Start or Stop, Back, Home, Recents, keyboard
+  drawToolbar(s, send);  // device, display, Start or Stop, swipe, keyboard, plugins
 
   const Rect area = ImGui::GetContentRegionAvail();
   if (s.videoWidth == 0U) {

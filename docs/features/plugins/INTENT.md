@@ -4,7 +4,7 @@ This file says what plugins do for the user and for the people who write them.
 
 A plugin adds controls to the scrcpy viewer, such as the rotary knob and the steering wheel buttons of a car's head unit (Android Automotive, AAOS). A plugin is a small Lua script. It builds its controls from ready components, and it can draw controls of its own. The controls send keys, touches and text to the device, and run shell commands on it.
 
-The app ships one plugin for standard AAOS. A vendor whose head unit needs other commands writes a plugin of its own, with no change to the app.
+The app ships a plugin for standard AAOS, and a **Navigation** plugin with the Back, Home and Recent apps keys of any Android device. A vendor whose head unit needs other commands writes a plugin of its own, with no change to the app.
 
 This file describes plugin API 1. [Plugin API 2](../plugins-v2/INTENT.md) adds tasks, the overlay, streams and assets.
 
@@ -25,17 +25,20 @@ These words have one meaning in the plugin documents:
 
 This section lists what the user can do.
 
-- A button in the toolbar shows or hides the extension panel. The panel is hidden at each start: the app does not keep it.
+- A button in the toolbar shows or hides the extension panel. The app keeps whether the panel is open, and opens it again at the next start. Each mirror keeps its own. At the first start the panel is hidden.
 - The panel floats over the picture. The user moves it by its title bar and resizes it by its sides and bottom corners. It stays inside the area of the picture. A press on the panel is never a touch on the picture.
 - On the web, the picture shows around the panel, as on desktop.
 - The panel has one card for each plugin. The card of the AAOS plugin has:
   - **CCP KNOB**: a rotary control with a center button, a ring that turns, and 8 nudge buttons. Under it: Apps, Search and Back.
   - **SWHL**: the steering wheel keys: Call, OK, Seek, Track, Vol+, Vol−, Voice and Mute.
+- The card of the Navigation plugin has one row of three buttons: **Back**, **Home** and **Recents**. The toolbar of the mirror has no buttons for these keys: they are in this card, so the user can hide them, as any other card.
 - Two buttons in the title bar set how the panel shows the cards:
-  - **Grid**: the cards are in columns. A wider panel has more columns, so a card does not stretch.
-  - **Single**: a drop-down under the title bar lists the plugins. The panel shows only the card of the plugin that the user chooses, and that card is never wider than 420.
-  The app keeps the mode and the chosen plugin. At the first start the mode is Grid.
-- A button that sends a key presses the key on the device, and its release releases it. So a held button stays held on the device. Apps, Search and Back work so. The steering wheel keys go through the car service, which presses and releases at once (section 7).
+  - **Grid**: the cards are in columns. A wider panel has more columns, so a card does not stretch. A drop-down under the title bar says how many plugins Grid shows, as `Shown: 4 of 6`. Its list has a check box for each plugin. Grid shows the cards of the checked plugins only. The list stays open while the user checks and unchecks plugins.
+  - **Single**: a drop-down under the title bar lists all the plugins, also those that Grid does not show. The panel shows only the card of the plugin that the user chooses, and that card is never wider than 420.
+  The app keeps the mode, the chosen plugin and the plugins that Grid does not show. Each mirror keeps its own. At the first start the mode is Grid, and Grid shows all plugins.
+- A plugin that the app finds for the first time is checked, so Grid shows it. The app keeps only the plugins that the user unchecks.
+- A plugin that the panel does not show still runs. Its tasks and its drawing on the picture go on.
+- A button that sends a key presses the key on the device, and its release releases it. So a held button stays held on the device. Apps, Search and Back of the AAOS card work so, and the three buttons of the Navigation card. The steering wheel keys go through the car service, which presses and releases at once (section 7).
 - The ring turns one step for each click on its left (counter-clockwise) or right (clockwise) half. The mouse wheel over the knob also turns it, one step for each notch.
 - The controls work while a mirror runs. At other times they are grey.
 - The device never keeps a button held. The app releases a held part when the user releases the mouse button, and also when the mirror stops, the window loses the focus, or the plugins reload.
@@ -80,8 +83,8 @@ This section lists where each target finds plugins.
 
 | Target | Plugins |
 |---|---|
-| Desktop | The plugins beside the program (the AAOS plugin), and the user's plugins in the `plugins` folder of the app's settings folder. A user's plugin with the same id replaces the one beside the program. |
-| Web | The plugins in the page's data (the AAOS plugin), and the plugins that the host lists in `window.ivPlugins`. |
+| Desktop | The plugins beside the program (the plugins that ship with the app), and the user's plugins in the `plugins` folder of the app's settings folder. A user's plugin with the same id replaces the one beside the program. |
+| Web | The plugins in the page's data (the plugins that ship with the app), and the plugins that the host lists in `window.ivPlugins`. |
 
 ## 5. Targets
 
@@ -92,7 +95,7 @@ This section lists the numbers that plugins must meet. Use a release build to me
 | Memory of each plugin | Less than 1 MB for the AAOS plugin. At most 8 MB, or the plugin is stopped. |
 | Time of each frame for the AAOS card | Less than 0.2 ms |
 | Size of the app | It grows by less than 400 KB: Lua and the plugin code |
-| From a press to the key on the device | The same as the toolbar's Back button |
+| From a press to the key on the device | The same as a key that the user types on the picture: both go through the mirror's control connection |
 
 ## 6. Not in this feature
 
@@ -110,5 +113,6 @@ This section lists what plugins do not do. Each item can come later.
 This section says what is checked on AAOS.
 
 - Each control of the AAOS plugin works on the AAOS emulator: the rotary control (center, ring, 8 nudges), Apps, Search, Back, and the steering wheel keys.
+- Back, Home and Recents of the Navigation plugin work on a phone or a tablet, and on the AAOS emulator.
 - The steering wheel keys and the rotary go through `cmd car_service`, which presses and releases a key at once. So these keys are not held while the button is held.
 - The head units of other vendors are not in this feature. A vendor that needs other commands writes a plugin of its own.

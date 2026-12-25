@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the Navigation plugin and the plugins that Grid shows</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --raised:#2c2c2c;
+           --line:#343434; --strong:#4d4d4d; --hover:#2a2a2a; --text:#dbdbdb;
+           --dim:#a1a1a1; --faint:#696969; --selected:#253645; --focus:#74a4cd;
+           --accent:#d4d4d4; --on-accent:#181818; --red:#f2a39c; --green:#8ecc9a; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --raised:#ffffff;
+           --line:#dcdcdc; --strong:#bebebe; --hover:#ededed; --text:#242424;
+           --dim:#5d5d5d; --faint:#929292; --selected:#d0e6f9; --focus:#3c7aab;
+           --accent:#2e2e2e; --on-accent:#fcfcfc; --red:#923a37; --green:#146d34; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.case { font-size:13px; font-weight:600; margin:0 0 8px; color:#dbdbdb; }
+  p.lead, p.case { margin:0 0 12px; color:#a1a1a1; max-width:960px; }
+  p.lead { margin-bottom:24px; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+  code { color:#dbdbdb; }
+
+  /* The area of the picture, with the car's screen in it */
+  .stage { position:relative; width:1000px; height:700px; margin-bottom:32px; overflow:hidden;
+           background:var(--table); border:1px solid var(--line); border-radius:6px; color:var(--text); }
+  .stage.short { height:520px; }
+  .stage.narrow { width:520px; }
+  .stage .picture { position:absolute; inset:12px; background:#000; }
+
+  /* Extension panel */
+  .ext { position:absolute; left:8px; top:8px; width:300px; height:calc(100% - 16px); z-index:1;
+         background:var(--panel); border:1px solid var(--strong); border-radius:6px;
+         box-shadow:0 8px 24px rgba(0,0,0,.45); display:flex; flex-direction:column; min-height:0;
+         min-width:240px; max-width:calc(100% - 16px); }
+  .ext.live { resize:horizontal; overflow:hidden; }
+  .ext:not(.live)::after { content:''; position:absolute; right:3px; bottom:3px; width:9px; height:9px;
+                border-right:2px solid var(--faint); border-bottom:2px solid var(--faint); border-radius:0 0 3px 0; }
+  .ext-head { height:30px; flex:none; display:flex; align-items:center; gap:6px; padding:0 6px 0 4px;
+              border-bottom:1px solid var(--line); font-size:12px; font-weight:600;
+              background:var(--bar); border-radius:6px 6px 0 0; cursor:move; }
+  .ext-head .grip { color:var(--faint); }
+  .grow { flex:1; }
+  .btn { height:22px; display:flex; align-items:center; gap:6px; padding:0 8px; font-size:12px; font-weight:400;
+         background:var(--raised); border:1px solid var(--strong); border-radius:3px; color:var(--text);
+         white-space:nowrap; cursor:pointer; }
+
+  /* ui::SegmentedControl: one box, the chosen segment SELECTED */
+  .seg { display:flex; height:22px; border:1px solid var(--strong); border-radius:3px; overflow:hidden; }
+  .seg span { width:26px; display:flex; align-items:center; justify-content:center; color:var(--dim);
+              background:var(--raised); cursor:pointer; position:relative; }
+  .seg span + span { border-left:1px solid var(--strong); }
+  .seg span:hover { background:var(--hover); }
+  .seg span.on { background:var(--selected); color:var(--text); }
+  .seg span[data-tip]:hover::after { content:attr(data-tip); position:absolute; top:26px; left:50%;
+              transform:translateX(-50%); background:var(--raised); border:1px solid var(--strong); color:var(--text);
+              padding:2px 6px; border-radius:2px; font-weight:400; white-space:nowrap; z-index:5; }
+
+  .ext-body { flex:1; overflow:auto; padding:8px; min-height:0; }
+  .ext-body::-webkit-scrollbar { width:3px; }
+  .ext-body::-webkit-scrollbar-thumb { background:var(--strong); border-radius:2px; }
+
+  /* Grid: columns of cards; each card goes to the shortest column */
+  .cols { display:flex; gap:8px; align-items:flex-start; }
+  .col { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:8px; }
+
+  /* Single: the drop-down strip, then one card, at most 420 wide, in the middle */
+  .pick { flex:none; padding:8px 8px 0; position:relative; }
+  .dd { height:24px; display:flex; align-items:center; gap:6px; padding:0 8px; cursor:pointer;
+        background:var(--raised); border:1px solid var(--strong); border-radius:3px; }
+  .dd .val { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dd .chev { color:var(--dim); }
+  .dd.wrong { border-color:var(--red); }
+  .dd.wrong .val { color:var(--red); }
+  .single { max-width:420px; margin:0 auto; }
+
+  .list { position:absolute; left:8px; right:8px; top:34px; z-index:4; background:var(--raised);
+          border:1px solid var(--strong); border-radius:2px; padding:4px 0; box-shadow:0 6px 18px rgba(0,0,0,.4); }
+  .opt { height:24px; display:flex; align-items:center; padding:0 12px; gap:8px; cursor:pointer; }
+  .opt:hover { background:var(--hover); }
+  .opt.sel { background:var(--selected); }
+  .opt .name { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .opt .note { color:var(--dim); font-size:12px; }
+  .chip { height:16px; line-height:16px; padding:0 6px; border-radius:2px; font-size:11px; white-space:nowrap;
+          background:var(--line); color:var(--dim); opacity:.75; }
+
+  /* Cards, as in docs/ui-mockup/plugins */
+  .card { background:var(--bar); border:1px solid var(--line); border-radius:6px; padding:6px; }
+  .card-title { display:flex; align-items:center; gap:6px; font-weight:600; margin:0 0 6px 2px; }
+  .card-title .id { color:var(--faint); font-weight:400; font-size:12px; margin-left:auto; }
+  .card.bad { border-color:var(--red); }
+  .card .err { color:var(--red); display:flex; gap:6px; align-items:flex-start; }
+  .card .err code { color:var(--text); }
+  .card .trace { margin:6px 0 0 20px; color:var(--dim); font:11px/1.5 ui-monospace, Menlo, monospace; }
+  .grid { display:grid; gap:6px; }
+  .grid-title { text-align:center; letter-spacing:.18em; font-size:11px; font-weight:600; color:var(--dim); margin:4px 0 6px; }
+  .section { background:var(--raised); border:1px solid var(--line); border-radius:6px; padding:6px; }
+  .section + .section { margin-top:6px; }
+  .cell { display:flex; justify-content:center; align-items:center; min-width:0; }
+  .ib { width:100%; min-width:0; height:56px; border-radius:6px; background:var(--panel); border:1px solid var(--line);
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+        font-size:10px; letter-spacing:.08em; text-transform:uppercase; }
+  .ib svg.lucide { width:16px; height:16px; }
+  .ib.lit { background:var(--selected); border-color:var(--focus); }
+  .custom { display:block; margin:6px auto 0; }
+  .readout { width:268px; height:74px; margin:6px auto 0; font:11px/18px ui-monospace, Menlo, monospace; color:var(--dim); }
+  .readout b { color:var(--text); font-weight:400; }
+
+  /* The car's screen: its colors, not the app's. */
+  .car { position:absolute; inset:0; background:#0e1116; color:#e8eaed; overflow:hidden; font-size:24px;
+         font-family:Roboto, -apple-system, sans-serif; display:flex; }
+  .car .rail { width:9%; background:#151a21; display:flex; flex-direction:column; align-items:center; gap:8%; padding-top:6%; }
+  .car .rail i { width:42%; aspect-ratio:1; border-radius:50%; background:#2a323d; }
+  .car .rail i.on { background:#8ab4f8; }
+  .car .main { flex:1; padding:3% 4%; display:flex; flex-direction:column; gap:4%; }
+  .car .clock { font-size:1.6em; font-weight:300; }
+  .car .tiles { display:grid; grid-template-columns:1fr 1fr; gap:4%; flex:1; }
+  .car .tile { background:#1b222c; border-radius:12px; padding:5%; font-size:.7em; color:#b6bcc6; }
+  .car .tile b { display:block; color:#e8eaed; font-size:1.3em; font-weight:500; margin-bottom:4%; }
+
+  .note { max-width:960px; color:#a1a1a1; margin:0 0 32px; padding-left:20px; }
+  .note li { margin:4px 0; }
+  .note b { color:#dbdbdb; font-weight:600; }
+  .width-tag { position:absolute; right:8px; bottom:8px; z-index:2; font:11px ui-monospace, Menlo, monospace;
+               color:#a1a1a1; background:rgba(0,0,0,.6); padding:2px 6px; border-radius:2px; }
+  pre.toml { background:#181818; border:1px solid #343434; border-radius:4px; padding:10px 14px; max-width:640px;
+             font:12px/1.5 ui-monospace, Menlo, monospace; color:#dbdbdb; margin:0 0 32px; }
+
+  /* The mirror: top bar, then the area of the picture */
+  .view { width:1000px; margin-bottom:32px; border:1px solid var(--line); border-radius:6px; overflow:hidden;
+          background:var(--panel); color:var(--text); }
+  .view .stage { border:none; border-radius:0; margin:0; }
+  .top { height:36px; display:flex; align-items:center; gap:6px; padding:0 8px; position:relative;
+         background:var(--bar); border-bottom:1px solid var(--line); }
+  .top .sep { width:1px; height:18px; background:var(--line); margin:0 4px; }
+  .top .combo, .top .btn { height:24px; font-size:13px; }
+  .combo { display:flex; align-items:center; gap:6px; padding:0 8px; min-width:150px; background:var(--raised);
+           border:1px solid var(--strong); border-radius:3px; white-space:nowrap; }
+  .combo .val { flex:1; }
+  .combo .sub, .combo .chev { color:var(--dim); font-size:12px; }
+  .btn.icon { width:24px; padding:0; justify-content:center; }
+  .btn.on { background:var(--selected); border-color:var(--focus); }
+  .btn.gone { opacity:.35; outline:1px dashed var(--red); outline-offset:2px; }
+  .top .mid { position:absolute; left:50%; transform:translateX(-50%); }
+  .label-row { font-size:12px; color:#a1a1a1; margin:0 0 4px; }
+
+  /* The Grid strip: a drop-down whose list has a check box on each row */
+  .dd .pre { color:var(--dim); }
+  .list.checks .opt { padding:0 12px 0 8px; }
+  .box { width:14px; height:14px; border-radius:2px; flex:none; display:flex; align-items:center; justify-content:center;
+         background:var(--table); border:1px solid var(--strong); box-sizing:border-box; }
+  .opt:hover .box:not(.on) { background:var(--hover); }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .box.on svg.lucide { width:12px; height:12px; stroke-width:2.5; }
+  .opt.off .name { color:var(--dim); }
+  .empty { padding:40px 16px; text-align:center; color:var(--dim); }
+  .empty b { display:block; color:var(--text); font-weight:400; margin-bottom:4px; }
+</style>
+</head>
+<body>
+<h1>The Navigation plugin, and the plugins that Grid shows</h1>
+<p class="lead">Back, Home and Recent apps leave the top bar of the mirror. They become a plugin that ships with the
+app: <b>Navigation</b>, one card with the three buttons in a row. In Grid, a drop-down under the title bar says which
+plugins the panel shows. Its list has a check box on each plugin, so you can show several. The app keeps the
+plugins that you uncheck, and whether the panel is open. Each mirror keeps its own.</p>
+
+<!-- 0. Live -->
+<h2 class="case">0. Try it: open the drop-down, check and uncheck plugins, click Grid / Single, drag the panel's corner</h2>
+<p class="case">The list stays open while you check plugins; a click outside it closes it. The cards move as soon as a
+box changes.</p>
+<div class="view dark" id="live">
+  <div class="top" data-top="after"></div>
+  <div class="stage">
+    <div class="picture" data-car></div>
+    <div class="ext live" data-mode="grid" data-hidden="pointer touch-lab" data-chosen="navigation" style="width:620px"></div>
+    <div class="width-tag"></div>
+  </div>
+</div>
+
+<!-- 1. Top bar -->
+<h2 class="case">1. The top bar, before and after</h2>
+<p class="case">The three buttons and the divider after them go. The swipe button stays in the middle; the keyboard,
+plugins and overlay buttons stay at the right end.</p>
+<div class="label-row">Before (the parts that go have a red dashed line)</div>
+<div class="view dark"><div class="top" data-top="before"></div></div>
+<div class="label-row">After</div>
+<div class="view dark"><div class="top" data-top="after"></div></div>
+
+<!-- 2. Grid, list open -->
+<h2 class="case">2. Grid, the list open, 360 wide</h2>
+<p class="case">The strip is where Single has its drop-down, so the cards start at the same height in both modes. The
+drop-down says how many plugins Grid shows. Each row: a check box (<code>ui::Checkbox</code> look), the name,
+"failed" for a plugin that failed, and the id as a dimmed chip. An unchecked plugin has a dim name. The order is the
+panel's order.</p>
+<div class="stage dark short narrow">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="grid" data-hidden="pointer touch-lab" data-open="1" style="width:360px"></div>
+</div>
+
+<!-- 3. Grid, nothing checked -->
+<h2 class="case">3. Grid, no plugin checked</h2>
+<p class="case">The body says why it is empty. The plugins still run: their tasks and their drawing on the picture go
+on, as for a plugin that Single does not show.</p>
+<div class="stage dark short narrow">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="grid" data-hidden="navigation aaos pointer touch-lab acme-rotary hkmc-swhl" style="width:360px"></div>
+</div>
+
+<!-- 4. Light, narrow -->
+<h2 class="case">4. Light theme, Grid, 240 wide (the smallest): only Navigation checked</h2>
+<p class="case">On a phone, uncheck AAOS controls and the others: Navigation is all that is left.</p>
+<div class="stage light short narrow">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="grid" data-hidden="aaos pointer touch-lab acme-rotary hkmc-swhl" style="width:240px"></div>
+</div>
+
+<!-- 5. Single -->
+<h2 class="case">5. Single, the list open: no change, it lists every plugin</h2>
+<p class="case">The check boxes belong to Grid. Single still chooses one plugin from all of them, also from those that
+Grid hides.</p>
+<div class="stage dark short narrow">
+  <div class="picture" data-car></div>
+  <div class="ext" data-mode="single" data-chosen="navigation" data-hidden="pointer touch-lab" data-open="1" style="width:360px"></div>
+</div>
+
+<ul class="note">
+  <li><b>Navigation plugin:</b> <code>assets/plugins/navigation</code>, id <code>navigation</code>, API 2. One
+    row of three <code>IconButton</code>s: <code>chevron-left</code> BACK (key BACK), <code>circle</code> HOME (key HOME),
+    <code>square</code> RECENTS (key APP_SWITCH). Same keys and icons as the old top-bar buttons. "Recent apps" does not
+    fit a third of a 268 card in the card's capitals, so the text is RECENTS.</li>
+  <li><b>Grid strip:</b> 24 high, 8 around it, as in Single. The drop-down reads <code>Shown: 4 of 6</code>; with every plugin
+    checked it reads <code>Shown: all 6</code>. With no plugins: "No plugins", and the list is empty.</li>
+  <li><b>List:</b> a click on a row switches its box; the list stays open. A click outside the list closes it. A
+    change lets go of the part that is held, as a change of mode does.</li>
+  <li><b>New plugins:</b> shown. The app keeps only the ids that you uncheck, so a plugin that appears later (a new
+    folder, a site plugin on the web) is checked. An id stays in the kept list when its plugin is gone, so it is still
+    hidden when it comes back.</li>
+  <li><b>Panel open:</b> each mirror keeps whether its panel is open, and opens it again at the next start.</li>
+  <li><b>Two mirrors:</b> each has its own section (<code>plugins.panel</code>, <code>plugins.panel-2</code>), as for
+    Grid / Single today.</li>
+</ul>
+
+<h2 class="case">The section <code>plugins.panel</code> (plugins.panel.toml on desktop), with the two new keys</h2>
+<pre class="toml">version = 1
+mode = "grid"                      # "grid" or "single"; other text or none: "grid"
+chosen = "aaos"                    # the id of the plugin that Single shows; none: the first plugin
+hidden = ["pointer", "touch-lab"]  # new: the ids that Grid does not show; none: Grid shows all
+open = true                        # new: whether the panel is open; none: closed</pre>
+
+<script>
+  // ---- Cards: the shipped plugins, a vendor plugin and one that failed. The same as in the app.
+  const SWHL = [['phone','Call'],['circle-check','OK'],['rewind','Seek'],['fast-forward','Track'],
+                ['volume-2','Vol+'],['volume-1','Vol-'],['mic','Voice'],['volume-x','Mute']];
+  const ib = (icon, text, lit) => `<div class="cell"><div class="ib${lit ? ' lit' : ''}"><i data-lucide="${icon}"></i>${text}</div></div>`;
+  const PLUGINS = [
+    { id:'aaos', name:'AAOS controls', body:() => `
+      <div class="section"><div class="grid-title">CCP KNOB</div>
+        <div class="cell"><div class="knob" data-nudges="8"></div></div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr); margin-top:8px">
+          ${ib('layout-grid','Apps')}${ib('search','Search')}${ib('chevron-left','Back')}</div></div>
+      <div class="section"><div class="grid-title">SWHL</div>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr)">${SWHL.map(([i, t]) => ib(i, t)).join('')}</div></div>` },
+    { id:'navigation', name:'Navigation', body:() => `
+      <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+        ${ib('chevron-left','Back')}${ib('circle','Home')}${ib('square','Recents')}</div>` },
+    { id:'pointer', name:'Pointer', body:() => `
+      <div class="section"><div class="grid-title">POINTER</div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+          ${ib('square-dashed','Region')}${ib('crosshair','Point')}${ib('eraser','Clear')}</div></div>
+      <div class="readout">Mouse <b>812, 344</b><br>Press <b>640, 360</b><br>Region <b>120, 80 · 400 × 220</b><br>Display <b>1280 × 720</b></div>` },
+    { id:'touch-lab', name:'Touch lab', body:() => `
+      <div class="section"><div class="grid-title">TOUCH LAB</div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+          ${ib('hand','Hold 3 s')}${ib('square-dashed','Region')}${ib('eraser','Clear')}</div></div>
+      <div class="readout" style="height:20px">Fingers <b>0</b></div>` },
+    { id:'acme-rotary', name:'Vendor rotary', body:() => `
+      <div class="section"><div class="grid-title">KNOB</div>
+        <div class="cell"><div class="knob" data-nudges="4" data-size="124"></div></div></div>` },
+    { id:'hkmc-swhl', name:'HKMC steering wheel', failed:true, body:() => `
+      <div class="err"><i data-lucide="circle-alert"></i><span>The plugin stopped. <code>panel.lua:14</code>: unknown icon "volume-3".</span></div>
+      <div class="trace">panel.lua:14: in main chunk</div>` },
+  ];
+  const card = p => `<div class="card${p.failed ? ' bad' : ''}"><div class="card-title">${p.name}<span class="id">${p.id}</span></div>${p.body()}</div>`;
+
+  // ---- The top bar of the mirror
+  function toolbar(which) {
+    const gone = which === 'before' ? ' gone' : '';
+    const nav = which === 'before'
+      ? `<div class="btn icon${gone}"><i data-lucide="chevron-left"></i></div><div class="btn icon${gone}"><i data-lucide="circle"></i></div>
+         <div class="btn icon${gone}"><i data-lucide="square"></i></div><div class="sep${gone}" style="${gone ? 'outline:1px dashed var(--red)' : ''}"></div>`
+      : '';
+    return `<div class="combo"><i data-lucide="smartphone"></i><span class="val">AAOS emulator</span><span class="sub">emulator-5554</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="combo"><i data-lucide="monitor"></i><span class="val">HWC display 0</span><i class="chev" data-lucide="chevron-down"></i></div>
+      <div class="btn"><i data-lucide="square"></i>Stop</div>
+      <div class="btn icon mid"><i data-lucide="hand"></i></div><div class="grow"></div>
+      ${nav}<div class="btn icon on"><i data-lucide="keyboard"></i></div>
+      <div class="btn icon on"><i data-lucide="panel-left"></i></div><div class="btn icon"><i data-lucide="layers"></i></div>`;
+  }
+  for (const t of document.querySelectorAll('[data-top]')) t.innerHTML = toolbar(t.dataset.top);
+
+  // ---- The panel
+  const COL = 282, GAP = 8;
+  function columnsFor(panelWidth) { return Math.max(1, Math.floor((panelWidth - 16 + GAP) / (COL + GAP))); }
+  const hiddenOf = ext => new Set((ext.dataset.hidden || '').split(' ').filter(Boolean));
+  const ORDER = ['aaos', 'navigation', 'pointer', 'touch-lab', 'acme-rotary', 'hkmc-swhl'];
+  PLUGINS.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+
+  function render(ext) {
+    const mode = ext.dataset.mode, chosen = ext.dataset.chosen || PLUGINS[0].id;
+    const hidden = hiddenOf(ext);
+    const shown = PLUGINS.filter(p => !hidden.has(p.id));
+    const picked = PLUGINS.find(p => p.id === chosen) || PLUGINS[0];
+    let html = `<div class="ext-head"><i class="grip" data-lucide="grip-vertical"></i><span>Plugins</span><div class="grow"></div>
+      <div class="seg"><span data-m="grid" data-tip="Grid" class="${mode === 'grid' ? 'on' : ''}"><i data-lucide="layout-grid"></i></span><span data-m="single" data-tip="Single" class="${mode === 'single' ? 'on' : ''}"><i data-lucide="square"></i></span></div>
+      <div class="btn"><i data-lucide="rotate-cw"></i>Reload</div></div>`;
+    const open = ext.dataset.open === '1';
+    if (mode === 'single') {
+      html += `<div class="pick"><div class="dd${picked.failed ? ' wrong' : ''}"><i data-lucide="puzzle"></i><span class="val">${picked.name}</span><span class="chip">${picked.id}</span><i class="chev" data-lucide="chevron-down"></i></div>`;
+      if (open) {
+        html += '<div class="list">' + PLUGINS.map(p => `<div class="opt${p.id === picked.id ? ' sel' : ''}" data-id="${p.id}"><span class="name">${p.name}</span>${p.failed ? '<span class="note">failed</span>' : ''}<span class="chip">${p.id}</span></div>`).join('') + '</div>';
+      }
+      html += `</div><div class="ext-body"><div class="single">${card(picked)}</div></div>`;
+    } else {
+      const count = shown.length === PLUGINS.length ? `all ${PLUGINS.length}` : `${shown.length} of ${PLUGINS.length}`;
+      html += `<div class="pick"><div class="dd"><i data-lucide="eye"></i><span class="val"><span class="pre">Shown:</span> ${count}</span><i class="chev" data-lucide="chevron-down"></i></div>`;
+      if (open) {
+        html += '<div class="list checks">' + PLUGINS.map(p => {
+          const on = !hidden.has(p.id);
+          return `<div class="opt${on ? '' : ' off'}" data-id="${p.id}"><span class="box${on ? ' on' : ''}">${on ? '<i data-lucide="check"></i>' : ''}</span><span class="name">${p.name}</span>${p.failed ? '<span class="note">failed</span>' : ''}<span class="chip">${p.id}</span></div>`;
+        }).join('') + '</div>';
+      }
+      html += shown.length === 0
+        ? '</div><div class="ext-body"><div class="empty"><b>No plugin is shown.</b>Check plugins in the list above.</div></div>'
+        : '</div><div class="ext-body"><div class="cols"></div></div>';
+    }
+    ext.innerHTML = html;
+    if (mode === 'grid' && shown.length > 0) flow(ext, shown);
+    drawKnobs(ext);
+    lucide.createIcons();
+    wire(ext);
+  }
+
+  // Each card to the shortest column; the left one when equal.
+  function flow(ext, shown) {
+    const cols = ext.querySelector('.cols');
+    const n = columnsFor(ext.offsetWidth);
+    for (let i = 0; i < n; ++i) cols.insertAdjacentHTML('beforeend', '<div class="col"></div>');
+    const colEls = [...cols.children];
+    for (const p of shown) {
+      const shortest = colEls.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a));
+      shortest.insertAdjacentHTML('beforeend', card(p));
+      drawKnobs(shortest);
+    }
+  }
+
+  function wire(ext) {
+    if (!ext.classList.contains('live')) return;
+    for (const s of ext.querySelectorAll('.seg span')) {
+      s.onclick = () => { ext.dataset.mode = s.dataset.m; ext.dataset.open = '0'; render(ext); tag(); };
+    }
+    const dd = ext.querySelector('.dd');
+    if (dd) dd.onclick = e => { e.stopPropagation(); ext.dataset.open = ext.dataset.open === '1' ? '0' : '1'; render(ext); };
+    for (const o of ext.querySelectorAll('.opt')) {
+      o.onclick = e => {
+        e.stopPropagation();
+        if (ext.dataset.mode === 'single') {
+          ext.dataset.chosen = o.dataset.id; ext.dataset.open = '0';
+        } else {
+          const hidden = hiddenOf(ext);
+          if (hidden.has(o.dataset.id)) hidden.delete(o.dataset.id); else hidden.add(o.dataset.id);
+          ext.dataset.hidden = [...hidden].join(' ');
+        }
+        render(ext); tag();
+      };
+    }
+  }
+  document.addEventListener('click', () => {
+    if (live.dataset.open === '1') { live.dataset.open = '0'; render(live); }
+  });
+
+  // ---- The rotary control, as in docs/ui-mockup/plugins
+  function knob(nudges, size) {
+    const R = size / 2, c = R, r0 = 0.3 * R, r1 = 0.62 * R, r2 = R - 1;
+    const step = 2 * Math.PI / nudges;
+    const pt = (r, a) => [c + r * Math.cos(a), c + r * Math.sin(a)];
+    let svg = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`;
+    for (let i = 0; i < nudges; ++i) {
+      const a0 = i * step - step / 2, a1 = i * step + step / 2;
+      const [x0, y0] = pt(r2, a0), [x1, y1] = pt(r2, a1), [x2, y2] = pt(r1, a1), [x3, y3] = pt(r1, a0);
+      svg += `<path d="M${x0},${y0} A${r2},${r2} 0 0 1 ${x1},${y1} L${x2},${y2} A${r1},${r1} 0 0 0 ${x3},${y3} Z" fill="var(--panel)" stroke="var(--line)"/>`;
+      const a = i * step, rm = (r1 + r2) / 2, k = 0.07 * R;
+      const [mx, my] = pt(rm + k * 0.5, a), [lx, ly] = pt(rm - k * 0.5, a - 0.12), [qx, qy] = pt(rm - k * 0.5, a + 0.12);
+      svg += `<polyline points="${lx},${ly} ${mx},${my} ${qx},${qy}" fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-linecap="round"/>`;
+    }
+    svg += `<circle cx="${c}" cy="${c}" r="${r1}" fill="var(--raised)" stroke="var(--strong)"/>`;
+    const ra = (r0 + r1) / 2;
+    const arc = (from, to, sweep) => { const [ax, ay] = pt(ra, from), [bx, by] = pt(ra, to);
+      return `M${ax},${ay} A${ra},${ra} 0 0 ${sweep} ${bx},${by}`; };
+    svg += `<path d="${arc(Math.PI * 1.25, Math.PI * 0.75, 0)}" fill="none" stroke="var(--dim)" stroke-width="1.6" marker-end="url(#h)"/>`;
+    svg += `<path d="${arc(-Math.PI * 0.25, Math.PI * 0.25, 1)}" fill="none" stroke="var(--dim)" stroke-width="1.6" marker-end="url(#h)"/>`;
+    svg += `<circle cx="${c}" cy="${c}" r="${r0}" fill="var(--panel)" stroke="var(--strong)"/></svg>`;
+    return svg;
+  }
+  function drawKnobs(root) {
+    for (const k of root.querySelectorAll('.knob:empty')) k.innerHTML = knob(Number(k.dataset.nudges), Number(k.dataset.size || 160));
+  }
+  document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><defs>
+    <marker id="h" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+    <path d="M0,1 L8,5 L0,9" fill="none" stroke="#a1a1a1" stroke-width="1.6"/></marker></defs></svg>`);
+
+  // ---- The car's screen
+  for (const picture of document.querySelectorAll('[data-car]')) {
+    picture.innerHTML = `<div class="car"><div class="rail"><i class="on"></i><i></i><i></i><i></i></div>
+      <div class="main"><div class="clock">9:41</div><div class="tiles">
+      <div class="tile"><b>Maps</b>Home · 12 min</div><div class="tile"><b>Media</b>Radio 101.1</div>
+      <div class="tile"><b>Phone</b>Recent calls</div><div class="tile"><b>Climate</b>21 °C</div></div></div></div>`;
+  }
+  const live = document.querySelector('#live .ext');
+  for (const ext of document.querySelectorAll('.ext')) render(ext);
+
+  // ---- The live panel follows its width
+  const tagEl = document.querySelector('#live .width-tag');
+  function tag() {
+    const w = live.offsetWidth;
+    tagEl.textContent = `panel ${w} · ` + (live.dataset.mode === 'grid' ? `${columnsFor(w)} column${columnsFor(w) > 1 ? 's' : ''}` : 'single, card ≤ 420');
+  }
+  let lastCols = columnsFor(live.offsetWidth);
+  new ResizeObserver(() => {
+    const n = columnsFor(live.offsetWidth);
+    if (live.dataset.mode === 'grid' && n !== lastCols) render(live);
+    lastCols = n;
+    tag();
+  }).observe(live);
+  tag();
+</script>
+</body>
+</html>
