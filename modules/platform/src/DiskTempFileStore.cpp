@@ -212,8 +212,11 @@ DiskTempFileStore::list() {
         entry->is_symlink(failure) || !entry->is_regular_file(failure)) {
       continue;
     }
-    const uint64_t size = entry->file_size(failure);
-    const auto written = entry->last_write_time(failure);
+    // The file itself is asked, not the entry: on Windows the folder's entry
+    // keeps an old size and time while a writer holds the file open.
+    const uint64_t size = std::filesystem::file_size(entry->path(), failure);
+    const auto written =
+        std::filesystem::last_write_time(entry->path(), failure);
     if (failure) {
       continue;
     }
@@ -231,7 +234,7 @@ std::expected<ports::RemoveOutcome, base::Error> DiskTempFileStore::remove(
   const std::string name = base::PathText::utf8(i_path.filename());
   // The folder spelled as the caller spells it: "./a" is "a".
   const auto plain = [](const std::filesystem::path& i_folder) {
-    std::filesystem::path folder = i_folder.lexically_normal();
+    const std::filesystem::path folder = i_folder.lexically_normal();
     return folder.has_filename() ? folder : folder.parent_path();
   };
   if (plain(i_path.parent_path()) != plain(m_folder) ||
@@ -345,7 +348,9 @@ std::expected<void, base::Error> DiskTempFileStore::removeOlderThan(
         entry->is_symlink(failure) || !entry->is_regular_file(failure)) {
       continue;
     }
-    const auto written = entry->last_write_time(failure);
+    // The file itself is asked, as in list().
+    const auto written =
+        std::filesystem::last_write_time(entry->path(), failure);
     if (failure || now - written <= limitAge) {
       continue;
     }
