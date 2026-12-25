@@ -61,7 +61,7 @@ flowchart LR
         Wire["wiring"]
     end
     subgraph Scrcpy["scrcpy feature"]
-        View["MirrorView"]
+        View["ScrcpyWidgetView"]
         Update["MirrorUpdate"]
         Dev["MirrorPluginDevice<br/>implements PluginDevice"]
         Service["MirrorService<br/>+ MirrorHub with the shell queue"]
@@ -191,7 +191,7 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_plugin_ui` | `ExtensionPanel`: draws the cards, takes input, runs actions, draws `Custom` areas | `iv_plugin_core`, `iv_plugin_lua`, `iv_ui_kit`, Dear ImGui |
 | `iv_plugin_host` | `PluginHost`: finds the plugins in folders, loads and reloads them. `PanelSettings`: reads and writes the section `plugins.panel` | `iv_plugin_core`, `iv_plugin_lua`, `iv_kvstorage` (it reads folders with `std::filesystem`, so it has no `iv_ports`) |
 | `iv_scrcpy_app` | Adds `MirrorPluginDevice`, the plugin messages, `RunShell`, `RunExec`, `ExecInbox` | adds `iv_plugin_core` |
-| `iv_scrcpy_ui` | `MirrorView` takes an `Overlay`, and has the toolbar button | adds nothing: `Overlay` is its own interface |
+| `iv_scrcpy_ui` | `ScrcpyWidgetView` takes an `Overlay`, and has the toolbar button | adds nothing: `Overlay` is its own interface |
 | `iv_scrcpy_mirror` | Adds the shell queue, in `MirrorHubUpdate` | none new |
 
 `iv_plugin_core` is built on every target, as `iv_scrcpy_app` needs it. The Lua, host and UI modules are built only with `IV_BUILD_UI`, because Lua is fetched only then. A plugin whose manifest does not parse is in the list with an error, named by its folder.
@@ -380,7 +380,7 @@ class ExtensionPanel {
 }  // namespace iv::plugin
 ```
 
-`MirrorView` takes an optional `Overlay`:
+`ScrcpyWidgetView` takes an optional `Overlay`:
 
 ```cpp
 namespace iv::scrcpy {
@@ -573,7 +573,7 @@ The integrated apps (`integrated-desktop` and `integrated-web`) give `PanelOverl
 | `MirrorPluginDevice` (app) | Implements `PluginDevice` as messages. It maps the plugins' touch numbers (MOVE 1, UP 2) to Android's (UP 1, MOVE 2) by name. A touch is in pixels `min(size - 1, floor(fraction * size))`. `exec` gives the next ticket (from 1) and sends `PluginExec`. `takeExecDone` takes the answers from the `ExecInbox` and maps their status |
 | `MirrorService`, `MirrorHubUpdate` | The service posts each command to the hub. The hub keeps a queue of the commands of each mirror, and runs the first one: it opens a shell channel to the adb server, reads the output to the end, and logs it. The destructor of the service leaves the hub, which drops the commands that wait and closes the one that runs. A command that runs longer than 30 s (`MirrorTimes::shellLimit`) is let go: its timer fires. `exec` puts a command in the same queue, so it keeps its place among the shell commands. It does not log the output: when the command ends, it keeps the first 64 KB and tells `ShellDone`. The limit comes with each command (500 ms in API 1), from the start of the command. A command that is still open then is cancelled, and the answer is `SHELL_STATUS_TIMEOUT` |
 | `MirrorEffects` | `RunExec` calls `Mirror::exec`. `ReportExec` puts the answer in the `ExecInbox`. The inbox is shared with `MirrorPluginDevice` (through `PanelOverlay`), and both are on the UI thread |
-| `MirrorView` | Draws the `Overlay` after the picture when `panelOpen`, with the area of the picture as its bounds. The picture keeps the whole area. A toolbar button (`panel-left`) after the keyboard button sends `PanelToggled` |
+| `ScrcpyWidgetView` | Draws the `Overlay` after the picture when `panelOpen`, with the area of the picture as its bounds. The picture keeps the whole area. A toolbar button (`panel-left`) after the keyboard button sends `PanelToggled` |
 | Toolbar keys | The toolbar has no Back, Home and Recent apps buttons, and no divider before the keyboard button. `MirrorMsg` has no message of its own for these keys: the `navigation` plugin (section 4a) sends them through `PluginKey` |
 | `WebScreen`, `BrowserVideo` | The video canvas gets holes for the ImGui windows over it, in place of hiding while a pop-up is open. See section 2.7 of the scrcpy [DESIGN.md](../scrcpy/DESIGN.md) |
 | Web | No thread: the shell queue runs on the device loop, on the main thread |
@@ -698,7 +698,7 @@ This section lists how each part is tested.
 | `SliderGeometry` | Unit tests with no Lua and no ImGui: each rule of `check`, whole and float sliders, the digits, the nearest step, `max` as a value, floats that do not drift, each end, the parts and the thumb |
 | `RotaryControl` geometry | Unit tests: the part at points on each ring and each sector, for 4 and 8 nudges, and on the borders |
 | `LuaPlugin` | Tests with scripts in strings: each component and each form of action (`onPressed`, `onReleased`), `dev.exec` with each status, the limit of 16 waiting commands, a wrong argument with its line, an unknown icon or key, `require` in the folder and out of it, each removed function, the memory limit, the instruction limit, an error in a function action |
-| `ExtensionPanel` | Drawn in a hidden window, as `MirrorView` is: a click on each part, a press and a release (`onPressed` and `onReleased` of a button and of the knob), the answer of `dev.exec` that reaches its callback, one that is dropped after a reload, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |
+| `ExtensionPanel` | Drawn in a hidden window, as `ScrcpyWidgetView` is: a click on each part, a press and a release (`onPressed` and `onReleased` of a button and of the knob), the answer of `dev.exec` that reaches its callback, one that is dropped after a reload, a release by each rule of 2.4, a disabled panel, a card with an error, a `Custom` area with `hit` |
 | `PluginHost` | Tests with folders in a temporary folder: two folders, a replaced id, a broken plugin next to a good one, reload |
 | `CardFlow` | Unit tests: the number of columns at each edge, the width of a column, the shortest column, the left column of two equal ones, no cards |
 | `PanelSettings` | Tests with the memory backend: no store, an empty section, each mode, bad text, what is written reads back the same. `hidden`: none, a list, an item that is not a string, ids out of order and twice, an empty list that removes the key. `open`: none, true, false, not a bool. Each of the two sections |

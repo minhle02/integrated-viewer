@@ -12,8 +12,8 @@
 
 namespace iv::terminal {
 
-// What the view of the whole window and the view of a widget both draw. It is
-// private to this module. Each part draws in the current Dear ImGui window.
+// What the widget view draws. It is private to this module. Each part draws in
+// the current Dear ImGui window.
 class TerminalParts {
  public:
   static uint32_t packed(const ui::Look& i_look, ui::ColorToken i_token);

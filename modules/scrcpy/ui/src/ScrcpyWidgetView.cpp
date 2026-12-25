@@ -13,10 +13,10 @@
 namespace iv::scrcpy {
 namespace {
 
-// What the area says while the mirror has not been asked for.
 // The line of the overlay's note, above the bottom of the area.
 constexpr float NOTE_LINE = 14.0F;
 
+// What the area says while the mirror has not been asked for.
 std::string idleNote(const MirrorState& i_state) {
   if (i_state.chosen && !MirrorUpdate::startBlock(i_state).empty()) {
     return std::format("Choose a display of {}, then press Start.",

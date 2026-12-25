@@ -81,7 +81,7 @@ flowchart TB
     end
 
     subgraph UI["terminal/ui"]
-        View["TerminalView<br/>toolbar, screen area, quick bar, status"]
+        View["TerminalWidgetView<br/>toolbar, screen area, quick bar"]
         ScreenView["ScreenView<br/>draws cells, selection, keys"]
         Dialog["QuickDialog<br/>manage quick commands"]
     end
@@ -130,7 +130,7 @@ flowchart TB
 
 | Part | Owns | Responsible for | Never |
 |---|---|---|---|
-| `TerminalView` | which pop-up is open, the fields of the dialog | drawing the toolbar, the quick bar and the status, turning input into messages | holds the phase apart from the state |
+| `TerminalWidgetView` | which pop-up is open, the fields of the dialog | drawing the toolbar and the quick bar, turning input into messages | holds the phase apart from the state |
 | `ScreenView` | the selection while a drag runs, the blink | feeding the emulator, drawing its cells, turning keys into bytes through the emulator | sends bytes to the service itself |
 | `Emulator` | libvterm, the scrollback, the selection | the screen, the encoding of keys and paste | knows ADB or ImGui |
 | `Feed` | the bytes and notes that wait | handing them from the device loop to the UI thread, in order. It says when it is full, and when it has room again | parses bytes |
@@ -243,7 +243,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor U as User
-    participant V as TerminalView
+    participant V as TerminalWidgetView
     participant A as TerminalUpdate
     participant S as ShellService
 
@@ -319,7 +319,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_terminal_api` | `Shell`, `ShellRequest`, `ShellEvent`. Header only | `iv_terminal_core`, `iv_ports` |
 | `iv_terminal_session` | `ShellService`, `ShellUpdate` | `iv_adb`, `iv_io`, `iv_terminal_api`, `iv_terminal_core`, `iv_ports` |
 | `iv_terminal_app` | `TerminalUpdate`, `TerminalEffects`, `TerminalSource`, `QuickSettings` | `iv_terminal_api`, `iv_terminal_core`, `iv_mvu`, `iv_ports`, `iv_kvstorage` |
-| `iv_terminal_ui` | `TerminalView`, `ScreenView`, `QuickDialog`, `KeyMap` | `iv_terminal_app`, `iv_ui_kit`, Dear ImGui |
+| `iv_terminal_ui` | `TerminalWidgetView`, `ScreenView`, `QuickDialog`, `KeyMap` | `iv_terminal_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/integrated-desktop` | `Main` | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
 | `apps/integrated-web` | `Main`, `integrated.html` | the same, with `BrowserReactor` |
 
@@ -800,6 +800,6 @@ This section lists how each part is tested.
 | `ShellService` | Tests on a router that the test runs, with a fake reactor: the news and the output reach the app, and a full feed holds the shell back until it is read |
 | `TerminalUpdate` | Tests of messages and commands, with no threads: Start with no device, a quick command while no shell runs, a multi-line quick command, each edit of the groups and its `SaveQuick`, Root while a shell runs and while none runs, the end of the shell during Root, an answer that does not restart |
 | `QuickSettings` | Unit tests: the TOML text above in and out, a command with no group, a bad color, an empty section |
-| `TerminalView` | Drawn in a hidden window for each phase and for the dialog, as for logcat |
+| `TerminalWidgetView` | Drawn in a hidden window, in a child area, for each phase and given mouse and key events: the size of the grid and its change, the output of the feed, typed text, Ctrl and a letter, the selection and its copy, the quick bar, a tab and a quick command |
 | Web | By hand, in a browser, with a device on the host. The checks go in [development.md](../../development.md) |
 | A real device | By hand, with `top`, `vi`, a long `logcat -d`, Root and Unroot on the car emulator. The checks go in [development.md](../../development.md) |

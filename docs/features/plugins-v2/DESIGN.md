@@ -61,7 +61,7 @@ One **overlay** over the picture holds the shapes that the plugins keep, apart f
 | Where does the display size come from? | The display list (`real <w> x <h>`). Width and height swap when the picture's orientation differs. With no size, the video size | The video can be smaller than the display (`max_size`) |
 | Which pointer ids do plugin fingers use? | `10 × slot + finger`, where the slot is the plugin's place in the host. On the device, 1000 more (`POINTER_ID_PLUGIN`) | Each plugin has its own fingers. The mouse keeps −2, and the swipe of three fingers 100 to 102 |
 | How many layers? | One overlay for all plugins, with no layer objects. The app keeps the shapes of each plugin apart | `clear` takes out only the caller's shapes, and a reload or an error only that plugin's shapes. Layers can come later. To take them away later is not possible |
-| Who gets the input on the picture? | The device, or one capture. Any plugin can watch the input that goes to the device | Rules for each layer, such as claims and their order, give results that the user cannot see or guess. With one owner, the status line can say who has the mouse |
+| Who gets the input on the picture? | The device, or one capture. Any plugin can watch the input that goes to the device | Rules for each layer, such as claims and their order, give results that the user cannot see or guess. With one owner, a note on the picture can say who has the mouse |
 | How does a selection take the mouse? | It is a capture that the app draws and ends | One rule for all input. The device never sees half a gesture |
 | Where do assets come from? | An `AssetSource` port: a folder, or a fetch on the web | The plugin modules do not open files of the platform. The web fetches only on first use |
 | How do the bytes of a push travel? | A `base::ByteSource` gives them in pieces of 64 KB, read by a task of the file worker, to `SyncPush` in the hub | Lua never holds them, and a large file is never all in memory on the desktop |
@@ -90,7 +90,7 @@ flowchart LR
         Paint["ImGuiOverlayPainter /<br/>BrowserOverlayPainter"]
     end
     subgraph Scrcpy["scrcpy feature"]
-        View["MirrorView"]
+        View["ScrcpyWidgetView"]
         Update["MirrorUpdate"]
         Service["MirrorService<br/>+ MirrorHub: shell queue, streams, pushes"]
     end
@@ -220,7 +220,7 @@ sequenceDiagram
     actor U as User
     participant T as Task
     participant O as PanelOverlay
-    participant V as MirrorView
+    participant V as ScrcpyWidgetView
 
     T->>O: overlay.capture()
     O-->>T: a Capture, or nil and "busy"
@@ -236,7 +236,7 @@ sequenceDiagram
 - These end a capture: `cap:release()`, its `<close>`, Lua's collection of it, the end of the task that made it, Esc, the overlay button, a reload, and a stop of its plugin. Then `cap:next()` gives `nil, "cancelled"`. The end of the mirror ends it with `nil, "no device"`.
 - The queue of a capture holds at most 256 events. The moves of one frame join into one. When the queue is full, the oldest moves go. A press, a release and a wheel step never go.
 - Esc during a capture does not go to the device.
-- `overlay.selectRegion()` is a capture that the app runs. The app draws the rectangle of the drag over the shapes of all plugins, and the status line says "Select a region for (the plugin). Esc cancels." At the release, the capture ends and the call gives `{ x, y, w, h }`. A drag shorter than 4 UI units is a click: `selectRegion` waits for a new drag. `selectPoint` takes the release point.
+- `overlay.selectRegion()` is a capture that the app runs. The app draws the rectangle of the drag over the shapes of all plugins, and the note at the bottom of the picture says "Select a region for (the plugin). Esc cancels." At the release, the capture ends and the call gives `{ x, y, w, h }`. A drag shorter than 4 UI units is a click: `selectRegion` waits for a new drag. `selectPoint` takes the release point.
 
 ### 2.6 A stream
 
@@ -781,7 +781,7 @@ class PluginHost {
 ```cpp
 namespace iv::scrcpy {
 
-// What floats over the picture. MirrorView calls each part in each frame.
+// What floats over the picture. ScrcpyWidgetView calls each part in each frame.
 class Overlay {
  public:
   virtual ~Overlay() = default;
@@ -862,7 +862,7 @@ void TaskScheduler::tick(const TimePoint i_now, const TimePoint i_budgetEnd) {
 | `MirrorPluginDevice` | Makes each `MirrorStream` and `MirrorPush`, and sends the message. A `DeviceJob` adapter reads a `MirrorPush`. A `DeviceStream` adapter over a `MirrorStream` closes it when Lua lets it go. It keeps the streams that are open, at most 16 in all. A stream or job that changes asks the window for a frame |
 | `MirrorParts::input` | Calls `Overlay::pointer` before each `Pointer` and `Wheel`, and for a move with no button. Calls `Overlay::key` before each key |
 | `MirrorParts::area` | Calls `Overlay::paint` after `Screen::draw` |
-| `MirrorView` | Calls `Overlay::draw` in each frame, not only when the panel is open. The status line shows `statusNote` when there is one. The toolbar has an overlay button (icon `layers`) after the panel button, only when `hasOverlay()`. It sends `OverlayToggled`. The look of the button, the selection and the status note is in [the mockup](../../ui-mockup/plugins-v2/index.html) |
+| `ScrcpyWidgetView` | Calls `Overlay::draw` in each frame, not only when the panel is open. It draws `statusNote` as a box at the bottom of the picture area, when there is one. The toolbar has an overlay button (icon `layers`) after the panel button, only when `hasOverlay()`. It sends `OverlayToggled`. The look of the button, the selection and the note is in [the mockup](../../ui-mockup/plugins-v2/index.html) |
 | Display size | `MirrorUpdate::displaySize(state)`: the `real` size of the chosen display, with width and height swapped when its orientation differs from the video's. With no size: the video size |
 | `BrowserVideo` | The holes are given to `BrowserOverlay` too |
 

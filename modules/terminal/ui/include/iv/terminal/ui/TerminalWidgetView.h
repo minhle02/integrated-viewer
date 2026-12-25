@@ -9,11 +9,10 @@
 
 namespace iv::terminal {
 
-// The terminal as a widget of a larger window: the toolbar without the device
-// drop-down and with the user of the shell (`as root` or `as shell`), the
-// screen, and the quick bar, and no status line. It fills the Dear ImGui child
-// area that the caller has opened, and does not place itself. It reads the
-// state and sends the messages that TerminalView does.
+// The terminal as a widget of a larger window: the toolbar with the user of the
+// shell (`as root` or `as shell`), the screen, and the quick bar. It fills the
+// Dear ImGui child area that the caller has opened, and does not place itself.
+// It reads the state and sends messages.
 class TerminalWidgetView {
  public:
   // i_screen must outlive this object.

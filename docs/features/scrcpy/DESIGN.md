@@ -99,7 +99,7 @@ flowchart TB
     end
 
     subgraph UI["scrcpy/ui"]
-        View["MirrorView<br/>toolbar, screen area, status"]
+        View["ScrcpyWidgetView<br/>toolbar, screen area"]
     end
 
     subgraph App["scrcpy/app"]
@@ -138,7 +138,7 @@ flowchart TB
 
 | Part | Owns | Responsible for | Never |
 |---|---|---|---|
-| `MirrorView` | which pop-up is open | drawing the toolbar and the screen area, turning input into messages | holds the video size apart from the state |
+| `ScrcpyWidgetView` | which pop-up is open | drawing the toolbar and the screen area, turning input into messages | holds the video size apart from the state |
 | `MirrorUpdate` | devices, displays, phase, video size, keyboard on or off | the state machine of a mirror, control messages from input | waits, opens a connection |
 | `MirrorService` | the events, streams and copies of one mirror | posting the calls to the hub, taking its news | waits, decides what the user sees |
 | `MirrorHubUpdate` | the runs of all mirrors, the queue of server starts, the decoders on lease | push, start, connect, read, send, stop | I/O of its own, waits |
@@ -205,7 +205,7 @@ sequenceDiagram
     participant K as OpenH264Sink
     participant S as PictureSlot
     participant W as Window (UI thread)
-    participant V as MirrorView
+    participant V as ScrcpyWidgetView
     participant X as DesktopScreen
 
     H->>T: lease the decoder, with the packets that wait
@@ -225,7 +225,7 @@ sequenceDiagram
     participant M as MirrorHubUpdate (main thread)
     participant B as BrowserVideo.js (main thread)
     participant C as canvas over ImGui
-    participant V as MirrorView
+    participant V as ScrcpyWidgetView
     participant X as WebScreen
 
     M->>B: push(packet), a copy out of WebAssembly
@@ -248,7 +248,7 @@ This subsection shows how input reaches the device.
 ```mermaid
 sequenceDiagram
     actor U as User
-    participant V as MirrorView
+    participant V as ScrcpyWidgetView
     participant A as MirrorUpdate
     participant E as MirrorEffects
     participant M as MirrorService
@@ -440,7 +440,7 @@ The copy out of WebAssembly is the only copy. `push` never waits: on the main th
 
 `BrowserVideo::place` takes the holes as a list of rectangles, in ImGui units. `BrowserVideo.js` scales them as it scales the picture, and sets the canvas's `clip-path` to a `path(...)` of the pieces of the canvas that are left when the holes are cut out of it, each hole relative to the canvas. The pieces do not overlap, so holes that overlap each other (a tooltip over the extension panel) are right: a path of the canvas and its holes with `evenodd` would show the video again where two holes overlap. With no hole that touches the canvas, it removes the `clip-path`. If the holes cover all of it, the `clip-path` is `inset(100%)`. A hole that does not touch the picture changes nothing.
 
-**Keys.** The keys and text go through SDL and ImGui, as on desktop: the fix in `MirrorView` that turns text input on applies to the web too. The browser keeps some keys for itself, such as Cmd+W and Cmd+R. Those do not reach the device.
+**Keys.** The keys and text go through SDL and ImGui, as on desktop: the fix in `MirrorParts` that turns text input on applies to the web too. The browser keeps some keys for itself, such as Cmd+W and Cmd+R. Those do not reach the device.
 
 ## 3. Low-level design
 
@@ -459,7 +459,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_scrcpy_api` | `Mirror`, `MirrorRequest`, `MirrorEvent`. Header only | `iv_scrcpy_core` |
 | `iv_scrcpy_mirror` | `MirrorHub`, `MirrorHubUpdate`, `MirrorService`, `MirrorTimes` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_adb`, `iv_io`, `iv_ports` |
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
-| `iv_scrcpy_ui` | `MirrorView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
+| `iv_scrcpy_ui` | `ScrcpyWidgetView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/scrcpy-common` | `PanelOverlay`, the plugins' window over the picture | `iv_scrcpy_app`, `iv_scrcpy_ui`, `iv_plugin_host`, `iv_plugin_ui`, `iv_kvstorage`, `iv_mvu` |
 | `apps/integrated-desktop` | `Main`, `DesktopMirror`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
 | `apps/integrated-web` | `Main`, `WebMirror`, `WebScreen`, `BrowserOverlayPainter`, `FetchAssetSource`, `integrated.html` | the same, with `BrowserReactor` and `BrowserVideo` |
@@ -888,8 +888,8 @@ Step<MirrorState, MirrorCmd> MirrorUpdate::apply(MirrorState s, const MirrorMsg&
 ### 4.3 View
 
 ```cpp
-void MirrorView::draw(const MirrorState& s, const Dispatch<MirrorMsg>& send) {
-  drawToolbar(s, send);  // device, display, Start or Stop, swipe, keyboard, plugins
+void ScrcpyWidgetView::draw(const MirrorState& s, const Dispatch<MirrorMsg>& send) {
+  drawToolbar(s, send);  // display, Start or Stop, swipe, keyboard, plugins
 
   const Rect area = ImGui::GetContentRegionAvail();
   if (s.videoWidth == 0U) {
@@ -971,7 +971,7 @@ This section lists how each part is tested.
 | `MirrorStream` | Tests of the mailbox: the output and its limit, the bytes to send, the hooks `fill` and `toSend`, the end of a stream |
 | `MirrorUpdate` | Tests of messages and commands, with no threads. For touch: a press on a bar, a drag off each edge, a second DOWN, an UP with no DOWN, Stop and a display change during a drag, a new video size during a drag, a mirror that ends during a drag. For the three-finger swipe: the button with and without a mirror, a drag too short to tell its direction, a swipe down, a swipe to a side, a swipe at an edge, a tap, Stop before and during the drag, a new video size, the end of the mirror |
 | `FingerLine` | Unit tests: the length that tells the direction, the step across a drag down, up, to each side and on a slant, a line that fits, a line at each edge, a line longer than the video, a line that follows the mouse past an edge |
-| `MirrorView` | Drawn in a hidden window for each phase, as for logcat |
+| `ScrcpyWidgetView` | Drawn in a hidden window, in a child area, for each phase and given mouse and key events: the buttons of the toolbar, touch, the wheel, typed text, the plugin panel, the overlay, and the place of the picture |
 | `OpenH264Sink` | A recorded H.264 stream from the test device, decoded to a known size |
 | `BrowserVideo` | Under Node, with a fake `VideoDecoder` and a fake `document` on `globalThis`, as `FakeAdbHost.js` fakes the host: delta packets before the first key packet are dropped, a key packet configures the decoder with its codec, a new codec configures again, `reset` closes the decoder, a decoder error comes back from the next `push` |
 | Web | By hand, in a browser, with a device on the host. The checks go in [development.md](../../development.md) |

@@ -18,7 +18,7 @@ class WebScreen final : public Screen {
   // i_viewerWindow is the name of the window of Dear ImGui that holds the
   // picture, and does not cut it.
   explicit WebScreen(platform::BrowserVideo* o_video,
-                     const char* const i_viewerWindow = "scrcpy")
+                     const char* const i_viewerWindow)
       : m_video(o_video), m_viewerWindow(i_viewerWindow) {}
 
   // Keeps the rectangle for afterFrame. Hides the canvas if i_dimmed: the end

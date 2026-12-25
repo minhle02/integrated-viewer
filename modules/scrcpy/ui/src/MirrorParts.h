@@ -14,8 +14,8 @@
 
 namespace iv::scrcpy {
 
-// What the view of the whole window and the view of a widget both draw. It is
-// private to this module. Each part draws in the current Dear ImGui window.
+// What the widget view draws. It is private to this module. Each part draws in
+// the current Dear ImGui window.
 class MirrorParts {
  public:
   static bool isRunning(const MirrorState& i_state);
@@ -51,8 +51,7 @@ class MirrorParts {
   static Rect area(const MirrorState& i_state, Screen& o_screen,
                    Overlay* o_overlay, std::string_view i_idleNote,
                    float i_height, const ui::Look& i_look,
-                   const mvu::Dispatch<MirrorMsg>& i_dispatch,
-                   Align i_align = ALIGN_CENTER);
+                   const mvu::Dispatch<MirrorMsg>& i_dispatch, Align i_align);
 
   // The note of the overlay, such as who has the mouse, as a box on the line:
   // the icon, the words, and the Esc key.

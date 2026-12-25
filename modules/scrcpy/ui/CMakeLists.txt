@@ -5,7 +5,6 @@ iv_add_module(iv_scrcpy_ui
     src/DisplayLabel.cpp
     src/KeyMap.cpp
     src/MirrorParts.cpp
-    src/MirrorView.cpp
     src/ScrcpyWidgetView.cpp
   DEPS iv_scrcpy_app iv_ui_kit)
 # For laying out only: what is drawn comes from the kit.

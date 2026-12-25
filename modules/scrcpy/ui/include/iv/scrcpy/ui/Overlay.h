@@ -64,7 +64,7 @@ class Overlay {
   virtual bool escape() { return false; }
   // Whether the toolbar shows the overlay button: a plugin can draw.
   virtual bool hasOverlay() const { return false; }
-  // What the status line says about the overlay, such as who has the mouse.
+  // What the picture area says about the overlay, such as who has the mouse.
   virtual std::optional<std::string> statusNote() const { return std::nullopt; }
 };
 

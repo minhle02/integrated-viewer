@@ -80,7 +80,7 @@ This section lists what a plugin can do over the picture.
 - Any number of plugins can watch: `overlay.onInput(f)` sees each press, move, release, wheel step, and move with no button, that goes to the device. A plugin that watches never blocks the input.
 - `overlay.capture()` takes the input for one plugin. Then the device gets nothing from the mouse, and the plugin reads each event with `cap:next()`. `cap:release()` gives the input back to the device.
 - One plugin at a time can capture. When another plugin has the capture, `overlay.capture()` gives `nil` and `"busy"`.
-- During a capture, the status line says which plugin has the mouse, and that Esc gives it back.
+- During a capture, a note at the bottom of the picture says which plugin has the mouse, and that Esc gives it back.
 - A gesture goes all to the device or all to the capture. A capture that starts while the mouse button is down takes the next press.
 - `overlay.selectRegion()` waits for the user to drag a rectangle on the picture, and gives it in display pixels. `overlay.selectPoint()` waits for one click. Each one is a short capture: after it, input goes to the device again.
 - These end a capture and a selection: Esc, the overlay button, a reload, and the end of the task that started it.
@@ -126,7 +126,7 @@ This section says what changes in the safety of plugins.
 
 - A plugin still reaches only the device. `dev.connect` opens ports of the device, not of the computer or the network.
 - A plugin reads only the assets that it declares. It still writes no file of the computer.
-- A plugin can capture the input on the picture. Only one plugin can at a time, the status line names it, and Esc or the overlay button always gives the mouse back.
+- A plugin can capture the input on the picture. Only one plugin can at a time, a note at the bottom of the picture names it, and Esc or the overlay button always gives the mouse back.
 - The limits of section 8 stop a plugin that uses too much.
 
 ## 7. Not in this feature

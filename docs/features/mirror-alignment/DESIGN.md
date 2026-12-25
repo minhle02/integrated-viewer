@@ -11,7 +11,7 @@ The alignment of each mirror is in the state of the shell, beside the layout. Th
 | As is | To be |
 |---|---|
 | `Letterbox::fit` puts the picture in the middle of the area. `toVideo` and `clampToVideo` read the same place. | `Letterbox::fit`, `toVideo` and `clampToVideo` take a `scrcpy::Align`: `ALIGN_LEFT`, `ALIGN_CENTER` or `ALIGN_RIGHT`. `ALIGN_CENTER` is the default, so each caller that does not give one does not change. Up and down, the picture stays in the middle. |
-| `ScrcpyWidgetView::draw` and `MirrorParts::area` draw the picture in the middle. | They take a `scrcpy::Align`, `ALIGN_CENTER` by default. `MirrorView` does not change. |
+| `ScrcpyWidgetView::draw` and `MirrorParts::area` draw the picture in the middle. | They take a `scrcpy::Align`. |
 | `IntegratedState` has the page, the layout, the pending layout and the active widgets. | It also has `aligns`: an `integrated::PictureAlign` for each `integrated::Mirror`. |
 | The View panel of the Integrated page draws `LayoutPicker`. | It draws `LayoutPicker`, then the new `AlignPicker`. |
 | `LayoutSettings` keeps the layout in the section `integrated.layout`. | It also keeps the alignment of each mirror there, with the keys `first-mirror-align` and `second-mirror-align`. |
@@ -187,8 +187,8 @@ classDiagram
 ### 3.3 Changes to existing parts
 
 - `scrcpy::Letterbox`: `fit`, `toVideo` and `clampToVideo` take `Align i_align = ALIGN_CENTER` as the last argument. `Align` is in `Letterbox.h`.
-- `scrcpy::MirrorParts::area` and `input` take the alignment. `MirrorView` gives `ALIGN_CENTER`.
-- `scrcpy::ScrcpyWidgetView::draw` takes `Align i_align = ALIGN_CENTER` as the last argument.
+- `scrcpy::MirrorParts::area` and `input` take the alignment.
+- `scrcpy::ScrcpyWidgetView::draw` takes `Align i_align` as the last argument.
 - `integrated::IntegratedState` gets `Mirror`, `MIRROR_WIDGETS`, `PictureAlign`, `ALIGNS` (the name and the key of each) and `aligns`.
 - `integrated::IntegratedMsg` gets `AlignPicked`. `integrated::IntegratedCmd` gets `KeepAlign`.
 - `integrated::IntegratedUpdate::apply` takes `AlignPicked`.

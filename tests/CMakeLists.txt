@@ -479,7 +479,6 @@ if(IV_BUILD_UI)
   iv_add_test(iv_scrcpy_ui_tests
     SOURCES
       scrcpy/ui/KeyMapTest.cpp
-      scrcpy/ui/MirrorViewTest.cpp
       scrcpy/ui/ScrcpyWidgetViewTest.cpp
     DEPS iv_scrcpy_ui iv_scrcpy_app iv_platform iv_ui_kit iv_imgui)
   target_compile_definitions(iv_scrcpy_ui_tests
@@ -531,7 +530,7 @@ if(IV_BUILD_UI)
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_terminal_ui_tests
-    SOURCES terminal/ui/TerminalViewTest.cpp terminal/ui/TerminalWidgetViewTest.cpp
+    SOURCES terminal/ui/TerminalWidgetViewTest.cpp
     DEPS iv_terminal_ui iv_terminal_app iv_platform iv_ui_kit iv_imgui)
   target_compile_definitions(iv_terminal_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
