@@ -383,9 +383,10 @@ TEST_CASE("IntegratedView: each layout draws its widgets, and no other") {
   viewer.state.layout = LAYOUT_TWO_MIRRORS_LOGCAT;
   viewer.frames(2U);
   CHECK(viewer.drawn == IntegratedUpdate::widgetsOf(LAYOUT_TWO_MIRRORS_LOGCAT));
-  // The log is at the lower left, where the terminal was.
-  CHECK(viewer.sizes.at(WIDGET_LOGCAT).x == viewer.terminal.x);
-  CHECK(viewer.sizes.at(WIDGET_SCRCPY_2).x == logcat.x);
+  // The second mirror is at the lower left, where the terminal was, and the
+  // log is at the lower right, as in the first layout.
+  CHECK(viewer.sizes.at(WIDGET_SCRCPY_2).x == viewer.terminal.x);
+  CHECK(viewer.sizes.at(WIDGET_LOGCAT).x == logcat.x);
 }
 
 TEST_CASE(

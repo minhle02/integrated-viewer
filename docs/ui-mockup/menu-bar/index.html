@@ -339,7 +339,7 @@ function viewPanel(o) {
   const cards = card('one', 'Mirror, terminal, logcat', cell('top', 'M') + cell('', 'T') + cell('', 'L'))
               + card('two', 'Two mirrors, terminal', cell('top', 'M', 'Mirror 1') + cell('', 'T') + cell('', 'M', 'Mirror 2'))
               + card('stack', 'Two mirrors', cell('top', 'M', 'Mirror 1') + cell('top', 'M', 'Mirror 2'), true)
-              + card('twolog', 'Two mirrors, logcat', cell('top', 'M', 'Mirror 1') + cell('', 'L') + cell('', 'M', 'Mirror 2'));
+              + card('twolog', 'Two mirrors, logcat', cell('top', 'M', 'Mirror 1') + cell('', 'M', 'Mirror 2') + cell('', 'L'));
   // Under the View button, by its right edge.
   return `<div class="pop cards${mark(o.markPanel)}" style="right:206px;top:36px"><div class="hd">Integrated layout</div><div class="cardrow">${cards}</div>${o.alignPanel ? alignSection(o) : ''}</div>`;
 }
@@ -417,7 +417,7 @@ function integratedPage(o) {
   }
   if (layout === 'twolog') {
     const m2 = mirrorWidget('HWC display 1 (Display 2)', true, o.markWidgets, align[1]);
-    const lower = `${logcatWidget(true)}<div class="vsplit"></div>${m2}`;
+    const lower = `${m2}<div class="vsplit"></div>${logcatWidget()}`;
     return `<div class="body"><div class="top-half">${m1}</div><div class="hsplit"></div><div class="bottom-half">${lower}</div></div>`;
   }
   if (layout === 'two') {
@@ -548,8 +548,8 @@ const CASES = [
            'The terminal and the logcat widget are not on this page. The logcat stream goes on in the Logcat page. A terminal that runs stops, after the dialog (case 15).'],
     o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'stack' }, markWidgets: true } },
   { title: '14. The layout "Two mirrors, logcat"',
-    text: ['Mirror 1 across the top. Under it, the logcat widget and Mirror 2 side by side, with a splitter between them. The knob above chooses which is at the left.',
-           'With <b>Logcat | Mirror 2</b>, Mirror 2 stays at the lower right, as in <b>Two mirrors, terminal</b>, and the logcat widget takes the place of the terminal. With <b>Mirror 2 | Logcat</b>, the logcat widget stays at the lower right, as in <b>Mirror, terminal, logcat</b>, and Mirror 2 takes the place of the terminal.'],
+    text: ['Mirror 1 across the top. Under it, Mirror 2 and the logcat widget side by side, with a splitter between them.',
+           'The logcat widget stays at the lower right, as in <b>Mirror, terminal, logcat</b>: its view is made for that place. Mirror 2 takes the place of the terminal.'],
     o: { app: 'integrated', page: 'integrated', title: 'AAOS-48213', settings: { layout: 'twolog' }, markWidgets: true } },
   { title: '15. A layout without the terminal, while the terminal runs',
     text: ['The terminal is not in <b>Two mirrors</b> or <b>Two mirrors, logcat</b>. When it runs, a pick of one of them asks first, as for a mirror. <b>Yes</b> stops the shell.'],

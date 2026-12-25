@@ -62,8 +62,8 @@ inline constexpr std::array<LayoutGrid, LAYOUT_MAX> LAYOUTS = {{
      .name = "Two mirrors",
      .key = "two-mirrors"},
     {.top = WIDGET_SCRCPY,
-     .lowerLeft = WIDGET_LOGCAT,
-     .lowerRight = WIDGET_SCRCPY_2,
+     .lowerLeft = WIDGET_SCRCPY_2,
+     .lowerRight = WIDGET_LOGCAT,
      .name = "Two mirrors, logcat",
      .key = "two-mirrors-logcat"},
 }};

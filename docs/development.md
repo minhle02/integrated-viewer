@@ -813,7 +813,7 @@ These checks are for the View panel of the Integrated page and the second mirror
 | 9 | With **Two mirrors, terminal**, open the plugin panel of each mirror. Press a key button in the panel of the second mirror | Both panels show all the plugins. The key goes to the display of the second mirror only | |
 | 10 | Set the first panel to **Single** and the second to **Grid**, and uncheck **Pointer** in the second. Leave the first panel open and close the second. Close the app and open it again | Each panel opens with its own choice. The first panel is open at start and the second is closed. Only the second hides Pointer | |
 | 11 | Move the side splitter to the left. With the terminal stopped, pick **Two mirrors** | The second mirror has all the width under the first mirror. There is no side splitter. The top splitter stays where it was | |
-| 12 | Start the terminal, then pick **Two mirrors, logcat** from **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop the terminal.** **Yes** stops it. The logcat widget is at the lower left, and the second mirror at the lower right. The side splitter is where step 11 left it | |
+| 12 | Start the terminal, then pick **Two mirrors, logcat** from **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop the terminal.** **Yes** stops it. The second mirror is at the lower left, and the logcat widget at the lower right. The side splitter is where step 11 left it | |
 | 13 | Run `iv_integrated_desktop --screenshot out.png dark --layout two-mirrors`, then with `--layout two-mirrors-logcat` | Each picture shows its layout | |
 
 #### Mirror alignment

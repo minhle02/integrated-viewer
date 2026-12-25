@@ -70,8 +70,9 @@ This section lists what the user can do.
   | **Mirror, terminal, logcat** (the layout at the first start) | Mirror | Terminal | Logcat widget |
   | **Two mirrors, terminal** | Mirror | Terminal | Second mirror |
   | **Two mirrors** | Mirror | Second mirror, with all the width | |
-  | **Two mirrors, logcat** | Mirror | Logcat widget | Second mirror |
+  | **Two mirrors, logcat** | Mirror | Second mirror | Logcat widget |
 
+- In each layout that has the logcat widget, it is at the lower right. Its view is made for that place, not for the lower left.
 - A splitter is between the top and the lower part, and one is between two lower widgets. Each splitter keeps its place when the layout changes: the top has the same share of the height in each layout, and the lower left has the same share of the width in each layout that has two lower widgets.
 
 - The two mirrors show two displays of the chosen device, such as the main display and the cluster display of a car. Each mirror has its own display drop-down, its own **Start** and **Stop**, and its own buttons.

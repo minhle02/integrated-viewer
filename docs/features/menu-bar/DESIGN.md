@@ -531,7 +531,7 @@ inline constexpr std::array<LayoutGrid, LAYOUT_MAX> LAYOUTS = {{
      "Two mirrors, terminal", "two-mirrors-terminal"},
     {WIDGET_SCRCPY, WIDGET_SCRCPY_2, std::nullopt,
      "Two mirrors", "two-mirrors"},
-    {WIDGET_SCRCPY, WIDGET_LOGCAT, WIDGET_SCRCPY_2,
+    {WIDGET_SCRCPY, WIDGET_SCRCPY_2, WIDGET_LOGCAT,
      "Two mirrors, logcat", "two-mirrors-logcat"},
 }};
 
