@@ -68,8 +68,8 @@ bool takeOption(Options& o_options, const std::string_view i_word,
   } else if (i_word == "--title") {
     o_options.title = i_value;
   } else if (i_word == "--layout") {
-    const auto* const found =
-        std::ranges::find(LAYOUTS, i_value, &LayoutGrid::key);
+    // An iterator, which MSVC does not make a pointer.
+    const auto found = std::ranges::find(LAYOUTS, i_value, &LayoutGrid::key);
     if (found == LAYOUTS.end()) {
       return false;
     }
