@@ -199,23 +199,23 @@ TEST_CASE("SecondDisplay: a display chosen stays, also the first's") {
   CHECK(secondDisplay(mirror(0U, {0U, 2U}), mirror(5U, {0U, 2U})).empty());
 }
 
-TEST_CASE("LayoutQuestion: names the mirror by its display") {
+TEST_CASE("LayoutQuestion: names the mirror, and its display") {
   scrcpy::MirrorState second = mirror(2U, {0U, 2U});
   second.displays[1].device = "HWC display 1";
   CHECK(LayoutQuestion::of(
             integrated::WidgetSet().set(integrated::WIDGET_SCRCPY_2),
             mirror(0U, {0U, 2U}), second) ==
-        "Changing the layout will stop the mirror of HWC display 1 (Display "
-        "2). Are you sure?");
+        "Changing the layout will stop Mirror 2 on HWC display 1 (Display 2). "
+        "Are you sure?");
   // A display that the device does not name, and one that it does not list.
   CHECK(LayoutQuestion::of(
             integrated::WidgetSet().set(integrated::WIDGET_SCRCPY_2), {},
             mirror(7U, {0U})) ==
-        "Changing the layout will stop the mirror of Display 7. Are you sure?");
+        "Changing the layout will stop Mirror 2 on Display 7. Are you sure?");
   CHECK(LayoutQuestion::of(
             integrated::WidgetSet().set(integrated::WIDGET_SCRCPY_2), {},
             mirror(std::nullopt, {})) ==
-        "Changing the layout will stop the second mirror. Are you sure?");
+        "Changing the layout will stop Mirror 2. Are you sure?");
 }
 
 TEST_CASE("LayoutQuestion: names each widget that stops") {
@@ -224,8 +224,8 @@ TEST_CASE("LayoutQuestion: names each widget that stops") {
                                .set(integrated::WIDGET_TERMINAL)
                                .set(integrated::WIDGET_SCRCPY_2),
                            mirror(0U, {}), mirror(2U, {})) ==
-        "Changing the layout will stop the mirror of Display 0, the terminal "
-        "and the mirror of Display 2. Are you sure?");
+        "Changing the layout will stop Mirror 1 on Display 0, the terminal "
+        "and Mirror 2 on Display 2. Are you sure?");
 }
 
 }  // namespace iv::apps

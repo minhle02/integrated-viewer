@@ -59,7 +59,7 @@ This subsection lists the choices that the design makes, and why.
 | How does the shell know the active widgets? | The app sends `WidgetsActive{set}` when the active set of the menu bar changes. The links are in the order of `Widget`, so the bits are the same. | The hand-over finds that set already. The shell does not read the bar. |
 | What does a pick of a layout do? | It finds the widgets that the new layout does not have and that are active, apart from the logcat widget. None: the layout changes, and `KeepLayout` keeps it. Some: `pending` holds the pick, and the dialog shows. | The intent. The logcat stream goes on in the Logcat page. |
 | What does **Yes** do? | It finds those widgets again, gives `StopWidgets{them}` and `KeepLayout`, and changes the layout at once. | The stopped mirror is not drawn any more. Its service stops it in the background. |
-| Who draws the dialog? | `integrated::ChangeLayoutDialog`, with the question that `apps::LayoutQuestion` makes from the widgets that stop. A mirror is named by its display: `scrcpy::DisplayLabel::ofMirror` gives "HWC display 1 (Display 2)" when the device names the display, else "Display 2". `MirrorParts` uses `DisplayLabel::of` for its drop-down. | The shell does not know displays. |
+| Who draws the dialog? | `integrated::ChangeLayoutDialog`, with the question that `apps::LayoutQuestion` makes from the widgets that stop. A mirror is named as the View panel names it, **Mirror 1** or **Mirror 2**, then "on" and its display: `scrcpy::DisplayLabel::ofMirror` gives "HWC display 1 (Display 2)" when the device names the display, else "Display 2". `MirrorParts` uses `DisplayLabel::of` for its drop-down. | The shell does not know displays. |
 | Where is the layout kept between runs? | `apps::LayoutSettings`, section `integrated.layout`, key `layout`, version 1. The values are `mirror-terminal-logcat` and `two-mirrors-terminal`. A value that is not known gives the first layout. | As `ThemeSettings`. A name survives a change of the order of the table. |
 | When are the parts of the second mirror made? | At the start, with the first. | The links and their order stay fixed. `MirrorService` starts its threads only when a mirror runs. The sink keeps no picture until it decodes one. |
 | Does the second mirror have the plugin panel? | Yes. Each mirror has its own `PanelOverlay`, with all the plugins: its own `PluginHost`, its own Lua state and its own device. The panel of the second mirror keeps its choice in the section `plugins.panel-2`; the first keeps it in `plugins.panel`, as the standalone app does. | The intent: the two mirrors are the same, except for the rules that choose their display. A plugin sends its keys and touches to its own mirror, so it works on the display of that mirror. |
@@ -180,7 +180,7 @@ sequenceDiagram
   User->>LP: "Mirror, terminal, logcat"
   LP->>S: LayoutPicked{LAYOUT_MIRROR_TERMINAL_LOGCAT}
   Note over S: mirror 2 goes, and it is active:<br/>pending = the pick
-  D-->>User: Changing the layout will stop the mirror of<br/>HWC display 1 (Display 2). Are you sure?
+  D-->>User: Changing the layout will stop Mirror 2 on<br/>HWC display 1 (Display 2). Are you sure?
   User->>D: Yes
   D->>S: LayoutConfirmed
   Note over S: layout = pending, pending = none
@@ -774,7 +774,7 @@ This section lists what the automatic tests check.
   - A pick that takes away an active mirror sets `pending` and gives nothing. **Yes** changes the layout and gives `StopWidgets` with that mirror and `KeepLayout`. **No** changes nothing.
   - A pick that takes away the logcat widget while its stream runs changes the layout at once.
   - A pick of the layout now does nothing. `WidgetsActive` sets `active`.
-- `LayoutQuestion`: a mirror is named by its display, with the name that the device gives it if there is one. With no display: "the second mirror". More than one widget: "A, B and C".
+- `LayoutQuestion`: a mirror is named "Mirror 1" or "Mirror 2", then "on" and its display, with the name that the device gives the display if there is one. With no display: "Mirror 2" alone. More than one widget: "A, B and C".
 - `BrowserVideo` (web): each video has its own canvas, named in the order that the videos are made. A video that goes removes its canvas, and a new one takes the free number. A reset of one does not close the decoder of the other.
 - `BrowserOverlay` (web): each video has its own plugins' canvas, named as its video, that takes the place of that video and hides with it. A video that goes removes its plugins' canvas.
 - `ExtensionPanel`: two panels draw in their own windows, and a key of each goes to the device of that panel.

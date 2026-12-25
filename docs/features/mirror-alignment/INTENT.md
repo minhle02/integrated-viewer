@@ -30,8 +30,10 @@ This section lists what the user can do.
 
   | Layout | Rows |
   |---|---|
-  | **Mirror, terminal, logcat** | **Mirror** |
-  | **Two mirrors, terminal** | **Mirror**, then **Second mirror** |
+  | **Mirror, terminal, logcat** | **Mirror 1** |
+  | **Two mirrors, terminal** | **Mirror 1**, then **Mirror 2** |
+
+- The rows name the mirrors as the picture of **Two mirrors, terminal** does: the first mirror is **Mirror 1**, and the second mirror is **Mirror 2**.
 
 - Each row has the name of the mirror, then three buttons side by side: **Left**, **Center** and **Right**. Each button has an icon and its word. The button of the alignment now is marked.
 - A click on a button changes the alignment of that mirror at once. The panel stays open, so the user sees the picture move and can set the other row.

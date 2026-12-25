@@ -62,6 +62,7 @@ This section lists what the user can do.
 
 - The View panel of the Integrated page has the section **Integrated layout**. It shows a picture of each layout: a small grid with a block for each widget, with its icon and its name. A check and a blue frame mark the layout now.
 - Both layouts use the same grid: one widget across the top, and two widgets side by side under it.
+- In the picture of **Two mirrors, terminal**, the blocks of the mirrors say **Mirror 1** (the top) and **Mirror 2** (the lower right). In the picture of **Mirror, terminal, logcat**, the block says **Mirror**.
 
   | Layout | Top | Lower left | Lower right |
   |---|---|---|---|
@@ -84,7 +85,7 @@ This section lists what the user can do.
 - The logcat widget is not on the page in **Two mirrors, terminal**. The logcat stream does not stop: the Logcat page of the rail shows it.
 - A change of layout that takes away a mirror or the terminal while it is active opens a dialog:
   - The title is **Change the layout?**
-  - The text names what stops, such as **Changing the layout will stop the mirror of HWC display 1 (Display 2). Are you sure?**
+  - The text names what stops, such as **Changing the layout will stop Mirror 2 on HWC display 1 (Display 2). Are you sure?** A mirror has the name that the View panel gives it, **Mirror 1** or **Mirror 2**, and then the display that it shows, if it has one.
   - Under it: **From** the layout now, **to** the layout picked.
   - The buttons are **No** and **Yes**.
 - **Yes** stops what the new layout does not have, then changes the layout. **No**, Esc, or a click outside the dialog closes it. Nothing changes.

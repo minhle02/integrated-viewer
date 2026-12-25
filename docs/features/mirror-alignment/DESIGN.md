@@ -42,7 +42,7 @@ This subsection lists the choices that the design makes, and why.
 | The text of a mirror with no picture | It stays in the middle. `placeholder` does not take the alignment. | The intent. |
 | What draws the section? | `integrated::AlignPicker::draw`, in `integrated/ui`. It draws a divider, the header **Picture alignment**, then a row for each mirror of the layout: the name, and a `ui::SegmentedControl` with **Left**, **Center** and **Right**. | The kit has the segmented control. The picker is beside `LayoutPicker`, which draws the other section. |
 | The icons | Each label is an icon of Lucide, two spaces, and the word: `align-horizontal-justify-start`, `-center` and `-end`. They go into `ui/Icons.h` with the names of Lucide, as the others: `ICON_ALIGN_HORIZONTAL_JUSTIFY_START`, `_CENTER` and `_END`. | The fonts of the kit have the Lucide glyphs in the text font. `MirrorParts` makes its labels the same way. |
-| The width of the names | The names are in a column as wide as the wider name, **Second mirror**, plus `SPACING_12`. | The three buttons of each row then line up. |
+| The width of the names | The names are in a column as wide as the wider name, **Mirror 1** or **Mirror 2**, plus `SPACING_12`. | The three buttons of each row then line up. |
 | Does a click close the panel? | No. `AlignPicker::draw` returns nothing. The panel's function returns what `LayoutPicker::draw` returns. | The intent: the user sees the picture move, and can set the other row. |
 | What does the update do with `AlignPicked`? | It ignores a mirror or an alignment that is not valid, and the alignment that the mirror has. Else it changes the alignment and gives `KeepAlign`. | As `LayoutPicked` gives `KeepLayout`. |
 | Can the user change an alignment while the dialog of the layout is open? | The message is taken, but the user cannot send it: the dialog is modal and the View panel is closed. | No rule is needed. |
@@ -87,7 +87,7 @@ sequenceDiagram
   participant E as ShellEffects
   participant S as LayoutSettings
   participant W as the second mirror
-  User->>AP: click Right in the row "Second mirror"
+  User->>AP: click Right in the row "Mirror 2"
   AP->>R: AlignPicked{MIRROR_SECOND, PICTURE_ALIGN_RIGHT}
   R->>U: apply
   Note over U: aligns[MIRROR_SECOND] = PICTURE_ALIGN_RIGHT
@@ -309,7 +309,7 @@ struct KeepAlign {
 namespace iv::integrated {
 
 constexpr std::array<const char*, MIRROR_MAX> MIRROR_NAMES = {
-    "Mirror", "Second mirror"};
+    "Mirror 1", "Mirror 2"};
 constexpr std::array<const char*, PICTURE_ALIGN_MAX> ALIGN_ICONS = {
     ui::ICON_ALIGN_HORIZONTAL_JUSTIFY_START,
     ui::ICON_ALIGN_HORIZONTAL_JUSTIFY_CENTER,

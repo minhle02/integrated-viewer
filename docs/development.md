@@ -795,7 +795,7 @@ These checks are for the View panel of the Integrated page and the second mirror
 |---|---|---|---|
 | 1 | On the Integrated page, press **View** | The panel shows **Integrated layout** and a picture of each layout. A check and a blue frame mark **Mirror, terminal, logcat** | |
 | 2 | Start the logcat stream. Then pick **Two mirrors, terminal** | The panel closes, with no question. A second mirror takes the place of the logcat widget. It takes the second display, and starts by itself. The stream goes on in the Logcat page | |
-| 3 | While both mirrors run, pick **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop the mirror of …**, with the name of the second display. **No**, Esc and a click outside change nothing. **Yes** stops the second mirror and changes the layout | |
+| 3 | While both mirrors run, pick **Mirror, terminal, logcat** | A dialog asks: **Changing the layout will stop Mirror 2 on …**, with the name of the second display. **No**, Esc and a click outside change nothing. **Yes** stops the second mirror and changes the layout | |
 | 4 | Pick **Two mirrors, terminal**, then close the app and open it again | The app opens with two mirrors | |
 | 5 | With **Two mirrors, terminal**, use a device with one display | The second mirror says **Choose a display**, and **Start** is off, with the reason. Choose **Display 0**: both mirrors can show it | |
 | 6 | Web page: run both mirrors, open the plugin panel of each, then go to the Logcat page and back | Each picture is in its own place. The shapes of the plugins of each mirror are over that mirror only. Both pictures and their shapes go on the Logcat page, and come back | |
@@ -810,11 +810,11 @@ These checks are for the section **Picture alignment** of the View panel. Use a 
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | On the Integrated page, open **View** | Under the layouts are a line and **Picture alignment**, with one row, **Mirror**. **Center** is marked | |
+| 1 | On the Integrated page, open **View** | Under the layouts are a line and **Picture alignment**, with one row, **Mirror 1**. **Center** is marked | |
 | 2 | Start the mirror. Click **Left**, then **Right**, then **Center** | The picture goes to the left edge, the right edge, then the middle, at once. The panel stays open. Up and down, the picture stays in the middle | |
 | 3 | With the picture at the right, touch the picture, drag on it, and use the wheel on it. Click the bar at the left | The device gets each touch at the point under the mouse. A click on the bar does nothing on the device | |
 | 4 | Open the plugin panel and show a plugin's shapes, with the picture at the left | The shapes are over the picture. The plugin panel stays at the top left of the area | |
-| 5 | Pick **Two mirrors, terminal**, then open **View** | The section has two rows: **Mirror** and **Second mirror**. Their buttons line up. A click in one row moves only that mirror's picture | |
+| 5 | Pick **Two mirrors, terminal**, then open **View** | The picture of **Two mirrors, terminal** says **Mirror 1** and **Mirror 2**. The section has two rows: **Mirror 1** and **Mirror 2**. Their buttons line up. A click in one row moves only that mirror's picture | |
 | 6 | Set the first mirror to **Left** and the second to **Right**. Pick **Mirror, terminal, logcat**, then **Two mirrors, terminal** again | The section has one row while the layout has one mirror. The second mirror comes back with **Right** | |
 | 7 | Close the app and open it again | Each mirror has the alignment that it had | |
 | 8 | Show a wide display, such as a cluster display, that fills the width of its area. Click each alignment | The picture does not move | |

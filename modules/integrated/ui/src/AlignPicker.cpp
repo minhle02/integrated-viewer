@@ -20,8 +20,8 @@ namespace iv::integrated {
 namespace {
 
 // In the order of Mirror.
-constexpr std::array<std::string_view, MIRROR_MAX> MIRROR_NAMES = {
-    "Mirror", "Second mirror"};
+constexpr std::array<std::string_view, MIRROR_MAX> MIRROR_NAMES = {"Mirror 1",
+                                                                   "Mirror 2"};
 
 // In the order of PictureAlign.
 constexpr std::array<const char*, PICTURE_ALIGN_MAX> ALIGN_ICONS = {

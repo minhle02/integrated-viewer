@@ -9,11 +9,12 @@
 namespace iv::apps {
 namespace {
 
-// "the mirror of Display 2", or the words for a mirror with no display.
+// "Mirror 2 on Display 2", or "Mirror 2" with no display: the name of the
+// View panel, and the display that the mirror shows.
 std::string mirrorOf(const scrcpy::MirrorState& i_state,
-                     const std::string& i_without) {
+                     const std::string& i_name) {
   const std::string display = scrcpy::DisplayLabel::ofMirror(i_state);
-  return display.empty() ? i_without : "the mirror of " + display;
+  return display.empty() ? i_name : i_name + " on " + display;
 }
 
 }  // namespace
@@ -23,7 +24,7 @@ std::string LayoutQuestion::of(const integrated::WidgetSet i_stopping,
                                const scrcpy::MirrorState& i_second) {
   std::vector<std::string> parts;
   if (i_stopping.test(integrated::WIDGET_SCRCPY)) {
-    parts.push_back(mirrorOf(i_first, "the first mirror"));
+    parts.push_back(mirrorOf(i_first, "Mirror 1"));
   }
   if (i_stopping.test(integrated::WIDGET_TERMINAL)) {
     parts.emplace_back("the terminal");
@@ -32,7 +33,7 @@ std::string LayoutQuestion::of(const integrated::WidgetSet i_stopping,
     parts.emplace_back("the logcat stream");
   }
   if (i_stopping.test(integrated::WIDGET_SCRCPY_2)) {
-    parts.push_back(mirrorOf(i_second, "the second mirror"));
+    parts.push_back(mirrorOf(i_second, "Mirror 2"));
   }
   std::string names;
   for (size_t index = 0U; index < parts.size(); ++index) {

@@ -45,8 +45,19 @@ constexpr std::array<WidgetLabel, WIDGET_MAX> LABELS{{
     {ui::ICON_MONITOR, "Mirror"},
     {ui::ICON_SQUARE_TERMINAL, "Terminal"},
     {ui::ICON_SCROLL_TEXT, "Logcat"},
-    {ui::ICON_MONITOR, "Mirror"},
+    {ui::ICON_MONITOR, "Mirror 2"},
 }};
+
+// The first mirror is "Mirror 1" in a layout that has the second.
+std::string_view nameOf(const LayoutGrid& i_grid, const Widget i_widget) {
+  const bool two = i_grid.top == WIDGET_SCRCPY_2 ||
+                   i_grid.lowerLeft == WIDGET_SCRCPY_2 ||
+                   i_grid.lowerRight == WIDGET_SCRCPY_2;
+  if (i_widget == WIDGET_SCRCPY && two) {
+    return "Mirror 1";
+  }
+  return LABELS.at(i_widget).name;
+}
 
 uint32_t packed(const ui::Look& i_look, const ui::ColorToken i_token) {
   return ui::Theme::packed(ui::Theme::color(i_look.theme, i_token));
@@ -63,7 +74,8 @@ float widthOf(ImFont& o_font, const float i_size,
 // One block of the picture: the icon and the name of the widget, in the
 // middle. A block too narrow for both shows the name only.
 void cell(ImDrawList& o_paint, const ImVec2 i_from, const ImVec2 i_to,
-          const Widget i_widget, const ui::Look& i_look) {
+          const LayoutGrid& i_grid, const Widget i_widget,
+          const ui::Look& i_look) {
   o_paint.AddRectFilled(i_from, i_to, packed(i_look, ui::COLOR_TOKEN_RAISED),
                         CELL_CORNER);
   o_paint.AddRect(i_from, i_to, packed(i_look, ui::COLOR_TOKEN_STRONG),
@@ -72,10 +84,11 @@ void cell(ImDrawList& o_paint, const ImVec2 i_from, const ImVec2 i_to,
     return;
   }
   const WidgetLabel& label = LABELS.at(i_widget);
+  const std::string_view text = nameOf(i_grid, i_widget);
   ImFont& iconFont = *i_look.fonts.text.font;
   ImFont& nameFont = *i_look.fonts.header.font;
   const float nameSize = i_look.fonts.header.size;
-  const float name = widthOf(nameFont, nameSize, label.name);
+  const float name = widthOf(nameFont, nameSize, text);
   float icon = widthOf(iconFont, CELL_ICON, label.icon) + CELL_ICON_GAP;
   if (icon + name > i_to.x - i_from.x - 2.0F * CELL_GAP) {
     icon = 0.0F;
@@ -89,8 +102,8 @@ void cell(ImDrawList& o_paint, const ImVec2 i_from, const ImVec2 i_to,
   }
   o_paint.AddText(&nameFont, nameSize,
                   ImVec2(left + icon, std::floor(middle - nameSize / 2.0F)),
-                  packed(i_look, ui::COLOR_TOKEN_TEXT), label.name.data(),
-                  label.name.data() + label.name.size());
+                  packed(i_look, ui::COLOR_TOKEN_TEXT), text.data(),
+                  text.data() + text.size());
 }
 
 // One card, at the cursor. True when it was clicked.
@@ -122,12 +135,12 @@ bool card(const LayoutGrid& i_grid, const bool i_now, const float i_width,
   const float lower = top + rowHeight + CELL_GAP;
   const float split =
       std::floor(left + (right - left - CELL_GAP) * LOWER_LEFT_SHARE);
-  cell(paint, ImVec2(left, top), ImVec2(right, top + rowHeight), i_grid.top,
-       i_look);
-  cell(paint, ImVec2(left, lower), ImVec2(split, lower + rowHeight),
+  cell(paint, ImVec2(left, top), ImVec2(right, top + rowHeight), i_grid,
+       i_grid.top, i_look);
+  cell(paint, ImVec2(left, lower), ImVec2(split, lower + rowHeight), i_grid,
        i_grid.lowerLeft, i_look);
   cell(paint, ImVec2(split + CELL_GAP, lower), ImVec2(right, lower + rowHeight),
-       i_grid.lowerRight, i_look);
+       i_grid, i_grid.lowerRight, i_look);
 
   // The name, with a check if it is the layout now.
   ImFont& font = *i_look.fonts.text.font;

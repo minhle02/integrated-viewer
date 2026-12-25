@@ -327,14 +327,14 @@ function menuBar(o) {
 function viewPanel(o) {
   const layout = (o.settings || {}).layout || 'one';
   const icon = { M: 'monitor', T: 'square-terminal', L: 'scroll-text' };
-  const cell = (cls, k) => `<div class="${cls}"><i data-lucide="${icon[k]}"></i>${k === 'M' ? 'Mirror' : k === 'T' ? 'Terminal' : 'Logcat'}</div>`;
+  const cell = (cls, k, n) => `<div class="${cls}"><i data-lucide="${icon[k]}"></i>${n || (k === 'M' ? 'Mirror' : k === 'T' ? 'Terminal' : 'Logcat')}</div>`;
   const card = (id, name, cells) => {
     const on = layout === id;
     return `<div class="lcard${on ? ' on' : ''}"><div class="mini">${cells}</div>
       <div class="nm"><span class="ck">${on ? '<i data-lucide="check"></i>' : ''}</span>${name}</div></div>`;
   };
   const cards = card('one', 'Mirror, terminal, logcat', cell('top', 'M') + cell('', 'T') + cell('', 'L'))
-              + card('two', 'Two mirrors, terminal', cell('top', 'M') + cell('', 'T') + cell('', 'M'));
+              + card('two', 'Two mirrors, terminal', cell('top', 'M', 'Mirror 1') + cell('', 'T') + cell('', 'M', 'Mirror 2'));
   // Under the View button, by its right edge.
   return `<div class="pop cards${mark(o.markPanel)}" style="right:206px;top:36px"><div class="hd">Integrated layout</div><div class="cardrow">${cards}</div>${o.alignPanel ? alignSection(o) : ''}</div>`;
 }
@@ -349,8 +349,8 @@ function alignSection(o) {
   const layout = (o.settings || {}).layout || 'one';
   const align = (o.settings || {}).align || ['center', 'center'];
   const row = (name, value, off) => `<div class="arow${off ? ' offr' : ''}"><span class="nm2">${name}</span>${alignControl(value)}</div>`;
-  let rows = row('Mirror', align[0]);
-  if (layout === 'two') rows += row('Second mirror', align[1]);
+  let rows = row('Mirror 1', align[0]);
+  if (layout === 'two') rows += row('Mirror 2', align[1]);
   return `<div class="ln wide"></div><div class="${mark(o.markAlign).trim()}"><div class="hd">Picture alignment</div>${rows}</div>`;
 }
 
@@ -462,7 +462,7 @@ function logcatPage(o) {
 function dialog(o) {
   if (!o.dialog) return '';
   return `<div class="dlg-back"><div class="dlg${mark(true)}"><h3>Change the layout?</h3>
-    <p>Changing the layout will stop the mirror of HWC display 1 (Display 2). Are you sure?</p>
+    <p>Changing the layout will stop Mirror 2 on HWC display 1 (Display 2). Are you sure?</p>
     <p class="sub">From <b>Two mirrors, terminal</b> to <b>Mirror, terminal, logcat</b>.</p>
     <div class="row"><div class="btn">No</div><div class="btn main">Yes</div></div></div></div>`;
 }
