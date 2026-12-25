@@ -460,7 +460,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_scrcpy_mirror` | `MirrorHub`, `MirrorHubUpdate`, `MirrorService`, `MirrorTimes` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_adb`, `iv_io`, `iv_ports` |
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
 | `iv_scrcpy_ui` | `ScrcpyWidgetView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
-| `apps/scrcpy-common` | `PanelOverlay`, the plugins' window over the picture | `iv_scrcpy_app`, `iv_scrcpy_ui`, `iv_plugin_host`, `iv_plugin_ui`, `iv_kvstorage`, `iv_mvu` |
+| `apps/integrated-common` | `PanelOverlay`, the plugins' window over the picture | `iv_scrcpy_app`, `iv_scrcpy_ui`, `iv_plugin_host`, `iv_plugin_ui`, `iv_kvstorage`, `iv_mvu` |
 | `apps/integrated-desktop` | `Main`, `DesktopMirror`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
 | `apps/integrated-web` | `Main`, `WebMirror`, `WebScreen`, `BrowserOverlayPainter`, `FetchAssetSource`, `integrated.html` | the same, with `BrowserReactor` and `BrowserVideo` |
 

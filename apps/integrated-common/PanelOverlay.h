@@ -24,7 +24,7 @@ namespace iv::scrcpy {
 
 // The plugins over the picture: the plugins that the folders hold, their device
 // (the mirror, as messages), the panel that draws them, and the overlay where
-// they draw and take the mouse. The scrcpy apps share it.
+// they draw and take the mouse. Each mirror of the integrated apps has one.
 class PanelOverlay final : public Overlay {
  public:
   // The folders are in the order of PluginHost: a later one replaces a plugin

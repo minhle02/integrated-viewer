@@ -501,26 +501,20 @@ if(IV_BUILD_UI)
     DEPS iv_integrated_app)
 
   # The links from the menu bar to the features, their start by themselves,
-  # and the parts of the shell: its effects, its layout between runs, and the
-  # display of the second mirror.
+  # the plugins' window over each mirror, and the parts of the shell: its
+  # effects, its layout between runs, and the display of the second mirror.
   iv_add_test(iv_apps_integrated_tests
     SOURCES
       integrated/common/AutoStartTest.cpp
       integrated/common/FeatureLinksTest.cpp
+      integrated/common/PanelOverlayTest.cpp
       integrated/common/RailButtonsTest.cpp
       integrated/common/ShellPartsTest.cpp
-    DEPS iv_apps_integrated)
-  # The fakes of the engine's tests: a store of strings, and a pool.
+    DEPS iv_apps_integrated iv_imgui)
+  # The fakes of the engine's tests: a store of strings, and a pool; and the
+  # fake backend of the store's tests.
   target_include_directories(iv_apps_integrated_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine
-    ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage)
-
-  # The plugins' window that the scrcpy apps share.
-  iv_add_test(iv_apps_scrcpy_tests
-    SOURCES scrcpy-common/PanelOverlayTest.cpp
-    DEPS iv_apps_scrcpy iv_imgui)
-  # The fake backend of the store's tests.
-  target_include_directories(iv_apps_scrcpy_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage)
 
   iv_add_test(iv_integrated_ui_tests

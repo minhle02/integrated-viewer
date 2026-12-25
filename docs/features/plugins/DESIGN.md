@@ -394,7 +394,7 @@ class Overlay {
 }
 ```
 
-The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `apps/scrcpy-common`, which owns the `PluginHost`, the `MirrorPluginDevice` and the panel, and is shared by the two integrated apps. `Overlay` has only `draw`. Without an `Overlay`, the toolbar has no panel button.
+The app gives an adapter from `ExtensionPanel` to `Overlay`: `PanelOverlay` in `apps/integrated-common`, which owns the `PluginHost`, the `MirrorPluginDevice` and the panel, and is shared by the two integrated apps. `Overlay` has only `draw`. Without an `Overlay`, the toolbar has no panel button.
 
 **The floating window.**
 

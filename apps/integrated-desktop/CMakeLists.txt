@@ -7,7 +7,6 @@ add_executable(iv_integrated_desktop CrashReport.cpp DesktopHost.cpp
 target_link_libraries(iv_integrated_desktop PRIVATE
   iv_apps_common
   iv_apps_integrated
-  iv_apps_scrcpy
   iv_bridge_local
   iv_device
   iv_menu_bar_ui

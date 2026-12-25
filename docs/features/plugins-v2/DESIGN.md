@@ -83,7 +83,7 @@ flowchart LR
         Painter["OverlayPainter (port)"]
         Assets["AssetSource (port)"]
     end
-    subgraph App["apps/scrcpy-common and the app"]
+    subgraph App["apps/integrated-common and the app"]
         PO["PanelOverlay<br/>implements Overlay"]
         Dev["MirrorPluginDevice"]
         Fold["FolderAssetSource /<br/>FetchAssetSource"]
@@ -341,7 +341,7 @@ This section gives the modules, the Lua API and the C++ interfaces.
 | `iv_scrcpy_app` | Messages to open streams and to push. `MirrorPluginDevice` makes the stream and job objects. `overlayShown` in the state |
 | `iv_scrcpy_mirror` | `HubStreamSteps`: the streams of the hub, side by side. `HubCopySteps`: the copies, one after the other, with `PieceTask` on the file worker. `MirrorService` posts them and takes their news |
 | `iv_scrcpy_ui` | `Overlay` gets `pointer`, `key`, `paint` and `statusNote`. `MirrorParts::input` asks it. The overlay button |
-| `apps/scrcpy-common` | `PanelOverlay` ticks the host each frame, holds the scene and the capture |
+| `apps/integrated-common` | `PanelOverlay` ticks the host each frame, holds the scene and the capture |
 | `apps/integrated-web` | `BrowserOverlayPainter`, `FetchAssetSource`. The streams and pushes need no thread: the device loop runs on the main thread. The page writes `Module.ivPluginUrls` |
 
 ### 3.2 A plugin's files

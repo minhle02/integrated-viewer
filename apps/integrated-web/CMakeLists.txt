@@ -11,7 +11,6 @@ target_include_directories(iv_integrated_web PRIVATE ../logcat-web)
 target_link_libraries(iv_integrated_web PRIVATE
   iv_apps_common
   iv_apps_integrated
-  iv_apps_scrcpy
   iv_bridge_local
   iv_device
   iv_menu_bar_ui

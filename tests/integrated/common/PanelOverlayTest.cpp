@@ -1,5 +1,5 @@
-// The plugins' window over the picture, as the scrcpy apps share it: whether
-// the panel is open is kept between runs.
+// The plugins' window over each mirror of the integrated apps: whether the
+// panel is open is kept between runs.
 
 #include <imgui.h>
 
