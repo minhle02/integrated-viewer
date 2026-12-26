@@ -40,7 +40,7 @@ The **engine** is the part that reads, filters and searches the logs. `iv_logcat
 | `linux-musl-release` | the engine for Linux, with no window, static against musl | used, through `scripts/linux_build.sh` |
 | `linux-glibc-release` | the same, against glibc. The musl build is compared with this build for speed. | used, through `scripts/linux_build.sh` |
 | `linux-x64-debug`, `linux-x64-release` | everything, for Linux, but not the desktop app | not verified |
-| `windows-debug`, `windows-release` | everything, for Windows, with MSVC | builds. Some tests fail. |
+| `windows-debug`, `windows-release` | everything, for Windows, with MSVC | `windows-debug` passes all tests in CI. `windows-release` builds. |
 | `windows-profile` | `windows-release` with symbols, with Clang | not verified |
 | `windows-xwin` | a Windows cross-build from macOS or Linux, with Clang and xwin | not set up |
 
