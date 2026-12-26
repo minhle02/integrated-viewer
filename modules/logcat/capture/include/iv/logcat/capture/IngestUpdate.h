@@ -64,10 +64,9 @@ struct IngestReleased {
   uint32_t capture = 0U;
 };
 
-using IngestMsg =
-    std::variant<ports::IoEvent, io::TimerFired, StartIngest, CancelIngest,
-                 IngestFileMade, IngestWritten, IngestLooked, IngestCopied,
-                 IngestReleased>;
+using IngestMsg = std::variant<ports::IoEvent, io::TimerFired, StartIngest,
+                               CancelIngest, IngestFileMade, IngestWritten,
+                               IngestLooked, IngestCopied, IngestReleased>;
 
 // The news of a stream, in this order: made, started (if the log opens),
 // joined (if it joins another capture), grew, and ended last, always.
