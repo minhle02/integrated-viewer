@@ -530,6 +530,7 @@ sequenceDiagram
 ```
 
 - A plugin that the user turned off is found and listed, but not loaded.
+- The switch of one plugin stops and loads only that plugin, in its place. The tasks of the other plugins go on. **Reload** loads all plugins again.
 - A plugin whose files are not there yet shows "loading" in the plugin list.
 - A reload stops all plugins first: their tasks end, their helpers end, and what they hold down on the device goes up.
 
@@ -585,6 +586,7 @@ sequenceDiagram
 ```
 
 - A value that does not fit the spec stays in the field, with a red border and the reason. It is not kept.
+- A value at its default is not kept: the key goes from the section, so the section holds only the values that are not at their default.
 - **Reset** removes the key from the section, so the default shows again, and calls `onChanged` with the default.
 - `options.set` from Lua writes through the same catalog entry, but does not call `onChanged`.
 - The Appearance part reads and writes the theme through the menu bar's state, so the menu bar and the settings page always agree.
@@ -651,14 +653,14 @@ This section gives the modules, the classes and the main interfaces.
 |---|---|---|
 | `options` | new | `OptionSpec`, `OptionValue`, `OptionRules` (check and parse a value), `OptionCatalog`, `OptionSearch`. Pure: no UI, no Lua |
 | `settings-page/app`, `settings-page/ui` | new | The MVU feature of the settings page, and its view with the UI kit |
-| `plugin/core` | changed | The component tree with all kinds, the registry (`OptionSpec` list, `RailPageSpec` list, `CardSpec`), `MirrorSlot`, the ports `AdbDeviceChannel` and `ScrcpyChannel` (in place of `PluginDevice`), `PluginFileSource`, `ProcessHelpers`, `WorkerHelpers`, `HelperChannel`, `PluginLog` |
+| `plugin/core` | changed | The component tree with all kinds, the registry (`OptionSpec` list, `RailPageSpec` list, `CardSpec`), `MirrorSlot`, the ports `AdbDeviceChannel` and `ScrcpyChannel` (in place of `PluginDevice`), `PluginFileSource`, `ProcessHelpers`, `WorkerHelpers`, `HelperChannel`, `PluginLog`, the port `OptionStore` (the values of the options of each plugin) |
 | `plugin/lua` | changed | One API: the bindings of `plugin`, `options`, the components, `helper`, `system`, `require`. API 1 code goes |
 | `plugin/ui` | changed | `ComponentPainter`. `ExtensionPanel` takes the host and a mirror slot |
-| `plugin/host` | changed | `PluginHost` for a window, `FolderFileSource`, `PackFileSource` (with miniz), `PackUnpacker` |
+| `plugin/host` | changed | `PluginHost` for a window, `FolderFileSource`, `PackFileSource` (with miniz), `PackUnpacker`, `KvOptionStore` (`OptionStore` on kvstorage), `PluginListSettings` (the off list) |
 | `plugin/helper` | new | `HelperHub`, the loop's feature that runs process channels for `ProcessHelpers` |
 | `adb-device-jobs` | new | `AdbDeviceJobsUpdate` and its hub: the shell queue, the streams, the tunnels and the pushes, by serial, taken out of `MirrorHubUpdate` |
 | `scrcpy/mirror`, `scrcpy/app` | changed | The hub keeps only the mirror. `MirrorScrcpyChannel` replaces `MirrorPluginDevice` |
-| `ui-kit` | changed | `Switch`, `Divider`, `Section` and `Slider` (moved from `plugin/ui`) |
+| `ui-kit` | changed | `Switch` (new), `Divider`, `Section` and `Slider` (moved from `plugin/ui`) |
 | `ports` | changed | `Process` gets a folder, an environment, error output apart, and a group end |
 | `integrated/app`, `integrated/ui` | changed | `PAGE_SETTINGS`, the page of a plugin, rail items, the More item |
 | `platform` | changed | The process changes in `PollReactor` (POSIX and Windows). `BrowserWorker.js` and `WorkerHelpers` on the web |
@@ -674,13 +676,14 @@ classDiagram
         +drawPage(PluginPageRef, Look)
         +catalogParts() vector~OptionPart~
         +pluginRows() vector~PluginRow~
-        +setEnabled(name, on)
+        +setOff(name, off)
         +reload()
     }
     class PluginHost {
         +setAdbDeviceChannel(AdbDeviceChannel*)
         +setScrcpyChannel(MirrorSlot, ScrcpyChannel*)
         +reload()
+        +setOff(name, off)
         +tick(TickInput)
         +plugins() span~LuaPlugin~
         +generation() uint64
@@ -690,6 +693,8 @@ classDiagram
         +pageTree(id) Component*
         +cardTree(MirrorSlot) Component*
         +handle(ComponentEvent)
+        +option(key) OptionValue
+        +setOption(key, OptionValue) bool
         +optionChanged(key, OptionValue)
         +log() PluginLog
         +stop()
@@ -728,8 +733,8 @@ classDiagram
     }
     class OptionCatalog {
         +parts() span~OptionPart~
-        +write(part, key, OptionValue) expected
-        +reset(part, key)
+        +write(OptionId, OptionValue) expected
+        +reset(OptionId)
     }
     class HelperHub {
         +post(HelperHubMsg)
@@ -849,43 +854,67 @@ struct OptionPart {
   std::vector<OptionEntry> entries;
 };
 
+struct OptionId {    // which option
+  std::string part;  // the id of its part
+  std::string key;
+};
+
 struct OptionEntry {
   OptionSpec spec;
   std::function<OptionValue()> read;              // the value now
-  std::function<void(OptionValue)> write;          // keep it
+  std::function<std::expected<void, std::string>(const OptionValue&)> write;
+                                                   // keep it, or the reason
   std::function<void()> reset;                     // back to the default
 };
 
 class OptionRules {
  public:
   // The text of a field, as a value of the spec, or the reason it does not fit.
+  // A boolean takes "true" and "false"; a choice takes one of its values.
   static std::expected<OptionValue, std::string> parse(const OptionSpec& i_spec,
                                                        std::string_view i_text);
-  static bool fits(const OptionSpec& i_spec, const OptionValue& i_value);
+  // The value in the kind of the spec, or the reason that it does not fit. An
+  // integer for a number becomes a double.
+  static std::expected<OptionValue, std::string> check(
+      const OptionSpec& i_spec, const OptionValue& i_value);
+  // Whether a spec is good (its key, its range, its choices, its default), or
+  // the reason. registerOption gives the reason as a Lua error.
+  static std::expected<void, std::string> checkSpec(const OptionSpec& i_spec);
+  // The value as a field shows it.
+  static std::string text(const OptionValue& i_value);
 };
 ```
 
-- A plugin's entries read and write `plugins.options.<name>` in kvstorage. A value that does not fit when it is read gives the default.
+- A plugin's entries read and write `plugins.options.<name>` in kvstorage, through the port `OptionStore` that the host gives to each plugin. Lua cannot reach kvstorage. A value that does not fit when it is read gives the default.
+- A number is not a number when it is NaN or infinite. A string is at most 1024 bytes.
 - The Appearance entry reads and writes the theme of the menu bar's state, which `ThemeSettings` keeps.
 
 The settings page is an MVU feature:
 
 ```cpp
-struct SettingsPageState {
-  std::string search;
-  std::string partInView;              // the part that the tree marks
-  std::optional<std::string> logOpen;  // the plugin whose log is open
-  std::map<std::string, std::string> refused;  // key -> reason, for red fields
+struct RefusedText {
+  std::string text;    // as the user typed it
+  std::string reason;  // shown under the field
 };
 
-using SettingsPageMsg = std::variant<SearchEdited, PartPicked, OptionEdited,
-    OptionReset, PluginSwitched, PluginsReloaded, LogToggled>;
+struct SettingsPageState {
+  std::string search;
+  std::optional<std::string> logOpen;  // the plugin whose log is open
+  std::map<OptionId, RefusedText> refused;  // the red fields
+};
+
+// OptionEdited carries the spec, and the update parses the text with it. The
+// check box and the drop-down send their value as text too.
+using SettingsPageMsg = std::variant<SearchEdited, OptionEdited, OptionReset,
+    PluginSwitched, PluginsReloaded, LogToggled>;
 
 using SettingsPageCmd = std::variant<WriteOption, ResetOption, SwitchPlugin,
     ReloadPlugins>;
 ```
 
 The view gets the parts and the plugin rows for each frame from `WindowPlugins`. It keeps no copy.
+
+Some work is only in the view, as ImGui keeps it: a click in the tree scrolls the list to its part, the tree marks the part at the top of the list, and a field that has the keyboard keeps its text until Enter or a click outside it.
 
 ### 4.6 The page of a plugin in the shell
 
@@ -906,6 +935,7 @@ struct RailItem {          // from WindowPlugins, in the order of the rail
 ```
 
 - `Rail::draw` gets the rail items. It shows as many as fit over the gear, and puts the rest in **More**.
+- Ctrl+, (⌘, on macOS, as in VSCode) shows the settings page. The View menu is off on it.
 - `IntegratedUpdate` takes `PluginPagesChanged{refs}` after a reload. If the page shown is gone, the Integrated page shows.
 
 ### 4.7 Files of a plugin
@@ -1002,12 +1032,12 @@ This section lists what the tests check.
 | Part | Checks |
 |---|---|
 | Manifest | Each field; `name` rules; `files` and `assets` with folders; a path with `..` is refused; no `api` field |
-| Load | Register calls fill the registry; an unknown key, a wrong type, a twice-used key or id is an error with the line; a call in the wrong place is an error; an off plugin is not loaded |
+| Load | Register calls fill the registry; an unknown key, a wrong type, a twice-used key or id is an error with the line; a call in the wrong place is an error; an off plugin is not loaded but is listed; the switch of one plugin keeps the tasks of the others |
 | Channels | `adbDeviceChannel` runs `exec` with no mirror; a change of device ends its streams with `"no device"`; a card's `scrcpyChannel` reaches its own mirror; the global reaches the first; a mirror's stop cancels its card's tasks (and the tasks they spawned) and no other task; the next start builds the card again |
 | Components | Each kind from Lua to the tree and back; `setValue` calls no handler; a user change calls `onChanged` once; a node in two containers is an error; indexes from 1 |
 | Painter | Events come after the paint; a disabled tree gives no events; a Gallery page shows each kind (by-hand and screenshot check) |
-| Options | `OptionRules` for each kind and range; a stored value that does not fit gives the default; Reset removes the key; `options.set` does not call `onChanged`; the search finds by title, description and key |
-| Settings page | The MVU update for each message; Appearance and the menu bar show the same theme |
+| Options | `OptionRules` for each kind and range; a stored value that does not fit gives the default; Reset removes the key; a value at its default is not kept; `options.set` does not call `onChanged`; the search finds by title, description and key |
+| Settings page | The MVU update for each message; a refused field keeps its text and its reason, and a good value clears them; Appearance and the menu bar show the same theme |
 | Rail | Plugin pages in order; More when they do not fit; a page that a reload takes away shows the Integrated page |
 | Files | Folder, pack and site sources give the same files; a pack with `..` or a link is refused; the unpack runs again only when the pack changes |
 | Helpers | The search order of `spawnProcess`; bytes with a test helper, and frames made in Lua with `string.pack`; `readExactly` across many pieces; error output goes to the log and never into the output; 16 MB stops the reads and no byte is lost; `kill` ends a script's child; a stop of the plugin ends its helpers |

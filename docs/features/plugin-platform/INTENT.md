@@ -83,7 +83,7 @@ This section lists the targets.
 
 This section says what the user gets on the settings page.
 
-- A gear at the bottom of the rail opens the settings page. It is always the last item of the rail.
+- A gear at the bottom of the rail opens the settings page. It is always the last item of the rail. Ctrl+, (⌘, on macOS) also opens it.
 - The page looks like the settings of VSCode:
   - A search box at the top. It finds options by their title, their description and their key, in all parts of the page.
   - A tree at the left: the parts of the app, then **Extensions** with one item for each plugin that has options. A click on an item scrolls the list to it.
