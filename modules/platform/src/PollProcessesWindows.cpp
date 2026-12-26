@@ -3,11 +3,14 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 #include "PollProcesses.h"
 #include "iv/base/PathText.h"
@@ -105,6 +108,50 @@ bool keepInParent(const HANDLE i_end) {
          ::SetNamedPipeHandleState(i_end, &mode, nullptr, nullptr) != 0;
 }
 
+// The handles that a child inherits: only these, not every inheritable handle
+// of this program. Without the list, a child also took the handles that this
+// program inherited (the pipes of a test runner, say) and the pipes of other
+// children, and gave them to what it started: an adb server that outlives it
+// held them open, so their readers never saw the end.
+class InheritedHandles {
+ public:
+  InheritedHandles() = default;
+  InheritedHandles(const InheritedHandles&) = delete;
+  InheritedHandles& operator=(const InheritedHandles&) = delete;
+  ~InheritedHandles() {
+    if (m_made) {
+      ::DeleteProcThreadAttributeList(list());
+    }
+  }
+
+  // i_handles: each one once, and each one inheritable. They must outlive
+  // the start of the child.
+  bool make(const std::array<HANDLE, 2>& i_handles) {
+    m_handles = i_handles;
+    SIZE_T size = 0U;
+    // Fails, and gives the size that the list needs.
+    static_cast<void>(
+        ::InitializeProcThreadAttributeList(nullptr, 1U, 0U, &size));
+    m_buffer.resize(size);
+    if (::InitializeProcThreadAttributeList(list(), 1U, 0U, &size) == 0) {
+      return false;
+    }
+    m_made = true;
+    return ::UpdateProcThreadAttribute(
+               list(), 0U, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, m_handles.data(),
+               sizeof(m_handles), nullptr, nullptr) != 0;
+  }
+
+  LPPROC_THREAD_ATTRIBUTE_LIST list() {
+    return reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(m_buffer.data());
+  }
+
+ private:
+  std::array<HANDLE, 2> m_handles{};
+  std::vector<std::byte> m_buffer;
+  bool m_made = false;
+};
+
 DWORD sizeOf(const size_t i_size) {
   return static_cast<DWORD>(
       std::min<size_t>(i_size, std::numeric_limits<DWORD>::max()));
@@ -130,17 +177,24 @@ std::expected<ChildProcess, base::Error> PollProcesses::spawn(
     command += L' ';
     command += quoted(base::PathText::fromUtf8(word).wstring());
   }
-  STARTUPINFOW startup{};
-  startup.cb = sizeof(startup);
-  startup.dwFlags = STARTF_USESTDHANDLES;
-  startup.hStdInput = input.reader();
-  startup.hStdOutput = output.writer();
-  startup.hStdError = output.writer();
+  InheritedHandles inherited;
+  if (!inherited.make({input.reader(), output.writer()})) {
+    return std::unexpected(
+        systemError("cannot list the handles of a child", ::GetLastError()));
+  }
+  STARTUPINFOEXW startup{};
+  startup.StartupInfo.cb = sizeof(startup);
+  startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  startup.StartupInfo.hStdInput = input.reader();
+  startup.StartupInfo.hStdOutput = output.writer();
+  startup.StartupInfo.hStdError = output.writer();
+  startup.lpAttributeList = inherited.list();
   PROCESS_INFORMATION created{};
   // No window: a console program would otherwise flash one open.
   if (::CreateProcessW(i_process.program.c_str(), command.data(), nullptr,
-                       nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr,
-                       &startup, &created) == 0) {
+                       nullptr, TRUE,
+                       CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                       nullptr, &startup.StartupInfo, &created) == 0) {
     return std::unexpected(
         systemError(base::PathText::utf8(i_process.program), ::GetLastError()));
   }
