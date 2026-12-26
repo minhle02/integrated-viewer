@@ -43,10 +43,42 @@ class ProcessHelpers {
   virtual std::shared_ptr<DeviceStream> spawn(ProcessRequest i_request) = 0;
 };
 
+// A script that a plugin starts as its helper in a Worker of the page.
+struct WorkerRequest {
+  // The path of the asset, for the messages, and its bytes.
+  std::string script;
+  std::string bytes;
+  std::vector<std::string> args;
+  // The plugin's folder and the paths of its assets: the page gives the Worker
+  // a URL for each asset of a plugin that a site offers.
+  std::string folder;
+  std::vector<std::string> assets;
+};
+
+// Starts the helpers of the plugins as Workers of the page: the port of
+// helper.spawnWorker, on the web. Used on the UI thread.
+class WorkerHelpers {
+ public:
+  static constexpr size_t MOST_RUNNING = ProcessHelpers::MOST_RUNNING;
+  static constexpr size_t MOST_WAITING = ProcessHelpers::MOST_WAITING;
+
+  WorkerHelpers() = default;
+  WorkerHelpers(const WorkerHelpers&) = delete;
+  WorkerHelpers& operator=(const WorkerHelpers&) = delete;
+  virtual ~WorkerHelpers() = default;
+
+  // Starts the script. What it posts comes on STREAM_CHANNEL_STDOUT, and its
+  // console.error lines on STREAM_CHANNEL_STDERR. A close() of the Worker
+  // ends the stream with the code 0; an error that it does not catch ends it
+  // with the reason. None: MOST_RUNNING run already.
+  virtual std::shared_ptr<DeviceStream> spawn(WorkerRequest i_request) = 0;
+};
+
 // The helpers that a window gives to its plugins. A null one: the call of its
 // platform gives "failed".
 struct PluginHelpers {
-  ProcessHelpers* processes = nullptr;
+  ProcessHelpers* processes = nullptr;  // desktop
+  WorkerHelpers* workers = nullptr;     // the web
 };
 
 }  // namespace iv::plugin

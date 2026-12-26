@@ -1,6 +1,6 @@
--- A rail page that starts helpers on desktop: a Python helper that gives back
--- frames, and a shell script. The error output of each goes to the plugin log
--- (Settings, Extensions, Log).
+-- A rail page that starts helpers: a helper that gives back frames (a Python
+-- program on desktop, a Worker on the web), and a shell script on desktop. The
+-- error output of each goes to the plugin log (Settings, Extensions, Log).
 
 local status = ui.Text{ text = "", mono = true }
 local lines = ui.Column{ gap = 2 }
@@ -23,7 +23,12 @@ local function receiveFrame(h)
 end
 
 local function startEcho()
-  local h, reason, message = helper.spawnProcess("python3", { "bin/echo.py" })
+  local h, reason, message
+  if helper.spawnProcess then
+    h, reason, message = helper.spawnProcess("python3", { "bin/echo.py" })
+  else
+    h, reason, message = helper.spawnWorker("bin/echo-worker.js", { "lab" })
+  end
   if not h then
     status:setText("No helper: " .. reason .. " " .. (message or ""))
   end
@@ -80,18 +85,17 @@ plugin.registerRailPage{
   title = "Helpers",
   icon = "terminal",
   build = function(page)
-    if not helper.spawnProcess then
-      page:add(ui.Text{ text = "Helpers start on desktop only." })
-      return
-    end
-    page:add(ui.Row{
+    local row = ui.Row{
       ui.Button{ text = "Ping", onPressed = ping },
       ui.Button{ text = "Speed", onPressed = speed },
-      ui.Button{ text = "Script", onPressed = script },
-      ui.Button{ text = "Missing", onPressed = missing },
-      ui.Button{ text = "Clear", onPressed = function() lines:clear() end },
-      status,
-    })
+    }
+    if helper.spawnProcess then  -- desktop
+      row:add(ui.Button{ text = "Script", onPressed = script })
+      row:add(ui.Button{ text = "Missing", onPressed = missing })
+    end
+    row:add(ui.Button{ text = "Clear", onPressed = function() lines:clear() end })
+    row:add(status)
+    page:add(row)
     page:add(ui.Divider{})
     page:add(lines)
   end,

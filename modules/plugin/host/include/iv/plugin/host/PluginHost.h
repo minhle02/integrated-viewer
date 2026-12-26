@@ -48,6 +48,7 @@ class PluginHost {
   // The helpers of the window. It must outlive this object, or be set to none
   // before it goes. None: a spawn gives "failed".
   void setProcessHelpers(ProcessHelpers* o_helpers);
+  void setWorkerHelpers(WorkerHelpers* o_helpers);
 
   // Reads all the folders, and the plugins that are off, again. The tasks of
   // the old plugins end first, and what they hold down goes up. Then the old

@@ -873,3 +873,17 @@ helper = {}
 ---@return "not found"|"busy"|"failed"? reason
 ---@return string? message Where the app looked, or the system's message
 function helper.spawnProcess(program, args, opts) end
+
+---The web only: nil on desktop. Waits. Starts `script`, a `.js` file of
+---`assets`, in a Worker of the page. Its first message is `{ args, assets }`:
+---`assets` has a URL for each asset of a plugin that a site offers. Each
+---message of the Worker (an ArrayBuffer, a typed array or a string) adds its
+---bytes to the output; `write` posts an ArrayBuffer; `closeInput` posts null.
+---Its `console.error` goes to the plugin log. `close()` ends it with the code
+---0; an error that it does not catch ends it with "failed".
+---@param script string
+---@param args? string[]
+---@return IvHelper? helper
+---@return "not found"|"busy"|"failed"? reason
+---@return string? message
+function helper.spawnWorker(script, args) end

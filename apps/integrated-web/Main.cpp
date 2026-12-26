@@ -20,6 +20,7 @@
 
 #include "AppearancePart.h"
 #include "AutoStart.h"
+#include "BrowserWorkerHelpers.h"
 #include "BundledFonts.h"
 #include "FetchAssetSource.h"
 #include "ForkStart.h"
@@ -375,6 +376,7 @@ class WebApp {
         m_store(kvstorage::Store::open(m_backend)),
         // The buttons that the site added to the rail with window.ivNav.
         m_nav(m_window->waker()),
+        m_workers(m_window->waker()),
         // The plugins of the page: those of the app, then those that the page
         // fetched before main. Their declared files are on the site. They
         // reach the device that the menu bar chose.
@@ -470,6 +472,7 @@ class WebApp {
                      m_window->waker()),
         m_settingsEffects(m_plugins),
         m_settingsPage({}, m_settingsEffects, {}, m_window->waker()) {
+    m_plugins.host().setWorkerHelpers(&m_workers);
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
@@ -605,6 +608,8 @@ class WebApp {
   std::vector<integrated::RailButton> m_railButtons;  // of the last frame
   std::optional<uint32_t> m_pressedButton;            // of the last frame
 
+  // The helpers of the plugins, as Workers of the page: before the plugins.
+  scrcpy::BrowserWorkerHelpers m_workers;
   // Before the mirrors, which give it their channels. The menu bar, whose
   // device it reaches, is made later: the plugins call it from the first frame.
   apps::WindowPlugins m_plugins;

@@ -94,6 +94,10 @@ void PluginHost::setProcessHelpers(ProcessHelpers* const o_helpers) {
   m_helpers.processes = o_helpers;
 }
 
+void PluginHost::setWorkerHelpers(WorkerHelpers* const o_helpers) {
+  m_helpers.workers = o_helpers;
+}
+
 void PluginHost::reload() {
   // The old plugins end first: their tasks end, then their Lua states go,
   // before the new ones start.

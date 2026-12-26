@@ -799,6 +799,9 @@ The helpers use the example `helper-lab` on desktop, with `python3` on `PATH`. I
 | 48 | Press **Missing** | The page shows `missing: not found:` and how many folders of `PATH` the app looked in | |
 | 49 | Press **Speed**, and turn helper-lab off in Extensions before it ends | `ps -A \| grep echo.py` (Windows: Task Manager) shows no `echo.py` | |
 | 50 | Windows: press **Ping** and **Script** | As on macOS. **Script** needs `sh` on `PATH`, such as the one of Git for Windows. With none, it gives `script: not found no interpreter of hello.sh on PATH` | |
+| 51 | Web: list helper-lab in `host.js`, open **Helpers**, and press **Ping** | The page shows `ping: kind 2, HELLO HELPER`, then `ping: exit 0`. The log has `helper: echo-worker.js: ready, args lab` and `helper: echo-worker.js: 1 frames`. Only **Ping**, **Speed** and **Clear** show | |
+| 52 | Web: press **Speed** | The page shows `speed: 8 MB in … ms` | |
+| 53 | Web: press **Speed**, and turn helper-lab off in Extensions before it ends | The Workers of the page (the browser's tools, Sources or Threads) show no `echo-worker` | |
 
 ### Integrated view
 

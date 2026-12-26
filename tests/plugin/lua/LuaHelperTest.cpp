@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "LuaTestSupport.h"
+#include "iv/base/ByteSource.h"
+#include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Helpers.h"
 
 namespace iv::plugin {
@@ -332,6 +334,115 @@ TEST_CASE("Helpers: a spawn needs a task, and checks its arguments") {
   )");
   rig->tick();
   CHECK(has(rig->loaded.error(), "args[1] must be a string"));
+}
+
+#else
+
+namespace {
+
+// Gives fake streams, and keeps what the plugin asked for.
+class FakeWorkerHelpers final : public WorkerHelpers {
+ public:
+  std::shared_ptr<DeviceStream> spawn(WorkerRequest i_request) override {
+    requests.push_back(std::move(i_request));
+    streams.push_back(std::make_shared<FakeStream>());
+    return streams.back();
+  }
+
+  std::vector<WorkerRequest> requests;
+  std::vector<std::shared_ptr<FakeStream>> streams;
+};
+
+// The script bin/echo.js, at once; any other asset is not found.
+class ScriptAssets final : public AssetSource {
+ public:
+  std::shared_ptr<AssetJob> open(const std::filesystem::path& /*i_folder*/,
+                                 const std::string& i_path) override {
+    if (i_path != "bin/echo.js") {
+      return std::make_shared<DoneAsset>(ASSET_STATUS_NOT_FOUND);
+    }
+    return std::make_shared<DoneAsset>(
+        base::MemorySource::ofText("onmessage = () => {};"));
+  }
+};
+
+struct WorkerRig {
+  test::Loaded loaded;
+  ScriptAssets assets;
+  FakeWorkerHelpers workers;
+  PluginHelpers helpers;
+};
+
+std::unique_ptr<WorkerRig> loadWorker(const std::string& i_script) {
+  auto rig = std::make_unique<WorkerRig>();
+  rig->helpers.workers = &rig->workers;
+  test::Loaded& loaded = rig->loaded;
+  loaded.folder.write("panel.lua", i_script);
+  Limits limits;
+  limits.clock = loaded.clock.function();
+  Manifest manifest;
+  manifest.name = "workers";
+  manifest.title = "Workers";
+  manifest.entryPoint = "panel.lua";
+  manifest.files = {"panel.lua"};
+  manifest.assets = {"bin/echo.js", "bin/gone.js", "data.bin"};
+  loaded.plugin =
+      LuaPlugin::load(manifest, loaded.folder.path(), limits,
+                      {.index = 0U,
+                       .scenes = {&loaded.scene, &loaded.secondScene},
+                       .assets = &rig->assets,
+                       .channels = &loaded.device.channels(),
+                       .options = &loaded.options,
+                       .helpers = &rig->helpers});
+  return rig;
+}
+
+}  // namespace
+
+TEST_CASE("Helpers: spawnWorker starts the script's bytes, with its args") {
+  const auto rig = loadWorker(R"(
+    task.spawn(function()
+      local h = helper.spawnWorker("bin/echo.js", { "one", "two" })
+      h:write("ping")
+      adbDeviceChannel.shell("got " .. h:readExactly(4))
+      h:closeInput()
+      adbDeviceChannel.shell("code " .. h:wait())
+    end)
+  )");
+  rig->loaded.tick();
+  REQUIRE(rig->workers.requests.size() == 1U);
+  const WorkerRequest& request = rig->workers.requests[0];
+  CHECK(request.script == "bin/echo.js");
+  CHECK(request.bytes == "onmessage = () => {};");
+  CHECK(request.args == std::vector<std::string>{"one", "two"});
+  CHECK(request.folder == rig->loaded.folder.path().generic_string());
+  CHECK(request.assets.size() == 3U);
+  FakeStream& stream = *rig->workers.streams[0];
+  stream.open();
+  rig->loaded.tick();
+  CHECK(stream.written == "ping");
+  stream.give(STREAM_CHANNEL_STDOUT, "PING");
+  rig->loaded.tick();
+  CHECK(stream.inputClosed);
+  stream.exit(0);
+  stream.end();
+  rig->loaded.tick();
+  CHECK(rig->loaded.error().empty());
+  CHECK(rig->loaded.device.calls == Calls{"shell got PING", "shell code 0"});
+}
+
+TEST_CASE("Helpers: spawnWorker takes a .js asset, and gives the reasons") {
+  const auto rig = loadWorker(R"(
+    task.spawn(function()
+      local h, why, message = helper.spawnWorker("bin/gone.js")
+      adbDeviceChannel.shell(why .. ": " .. message)
+      helper.spawnWorker("data.bin")
+    end)
+  )");
+  rig->loaded.tick();
+  CHECK(rig->loaded.device.calls ==
+        Calls{"shell not found: the script is not in the plugin"});
+  CHECK(has(rig->loaded.error(), "is not a .js file in the assets"));
 }
 
 #endif

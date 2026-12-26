@@ -271,7 +271,7 @@ A plugin starts a helper with the call of its platform. Each call exists only wh
 -- macOS and Windows: a program
 local h, reason, message = helper.spawnProcess(program, args, opts)  -- waits
 -- The web: a Worker
-local h, reason, message = helper.spawnWorker(script, args, opts)    -- waits
+local h, reason, message = helper.spawnWorker(script, args)          -- waits
 ```
 
 | Argument | Meaning |
@@ -637,8 +637,9 @@ sequenceDiagram
 
 ### 3.7 A helper on the web
 
-- `WorkerHelpers` makes a Worker from the bytes of the script, through `BrowserWorker.js`. All of it runs on the main thread, as the rest of the page's I/O.
-- The first message to the Worker is `{ args, assets }`. For a plugin from a site, each asset has its URL. For a pack, `BrowserWorker.js` makes a Blob URL for each asset at the start.
+- `WorkerHelpers` makes a Worker from the bytes of the script, through `BrowserWorker.js`. All of it runs on the main thread, as the rest of the page's I/O. `BrowserWorkerHelpers` (apps/integrated-web) is the port: each Worker fills a `JobStream`, as a process does on desktop.
+- `helper.spawnWorker` reads the script through the plugin's asset source, then gives its bytes to the port. The page puts one line before the script: it sends `console.error` and `close()` to the app as messages of their own.
+- The first message to the Worker is `{ args, assets }`. For a plugin from a site, each asset has its URL. A plugin of the app's own files gives no URLs. For a pack, `BrowserWorker.js` makes a Blob URL for each asset at the start.
 - A message from the Worker goes straight into the stream of the helper. A `console.error` of the Worker comes as a message of its own, which goes to the plugin log.
 - A Worker that ends itself, or fails, ends the channel. `kill` calls `terminate()`.
 
@@ -1018,9 +1019,10 @@ struct ProcessRequest {
 
 struct WorkerRequest {
   std::string script;                 // the asset's path
-  std::vector<std::byte> bytes;       // the script
+  std::string bytes;                  // the script
   std::vector<std::string> args;
-  std::map<std::string, std::string> assets;  // path -> URL
+  std::string folder;                 // the plugin's folder
+  std::vector<std::string> assets;    // the page gives each one a URL
 };
 
 class ProcessHelpers {   // desktop
