@@ -371,9 +371,11 @@ This section tells you how a change gets to `main`.
 |---|---|---|
 | Linux glibc | Ubuntu 24.04 | `scripts/linux_build.sh glibc x64`: the engine side, against glibc, in the container of [development.linux.md](development.linux.md) |
 | Linux musl | Ubuntu 24.04 | `scripts/linux_build.sh musl x64`: the static engine that the VSCode extension ships |
-| Windows release | Windows Server 2025 | `windows-release` with MSVC: everything, with the desktop app, and all tests |
+| Windows debug | Windows Server 2025 | `windows-debug` with MSVC: everything, with the desktop app, and all tests. A debug build logs each step of the desktop app to `iv.log`, and its stacks have names. |
 
-The pipeline runs for each pull request to `main`, for each push to `main`, and on demand from the **Actions** tab. A new push to a pull request stops the run before it. When the Windows tests fail, the job keeps `LastTest.log` as an artifact.
+The pipeline runs for each pull request to `main`, for each push to `main`, and on demand from the **Actions** tab. A new push to a pull request stops the run before it. When the Windows tests fail, the job runs the picture of a search (`desktop_draws_a_search`) once more, alone. If the picture still runs after 60 s, `cdb` prints the stacks of its threads. If it crashed, `cdb` prints the line of the crash and the stacks in the dump that Windows kept. The job keeps `LastTest.log`, `iv.log`, these outputs and the dumps as the artifact `windows-test-log`.
+
+For a picture (`--screenshot`), the desktop app shows no box when it crashes, because no one can close the box in CI. It writes `iv_integrated_desktop_crash.log`, and Windows can keep a dump.
 
 The pipeline does not build for macOS or the web. The Mac checks them before each push, and macOS runners on GitHub are few.
 
