@@ -114,6 +114,13 @@ if(UNIX AND NOT EMSCRIPTEN)
     platform/ProcessStarterTest.cpp
     platform/StdioPipesTest.cpp)
 endif()
+# What a child gets of the program on Windows: with the internal header of the
+# processes, which only this test sees.
+if(WIN32)
+  target_sources(iv_platform_tests PRIVATE platform/PollProcessesWindowsTest.cpp)
+  target_include_directories(iv_platform_tests
+    PRIVATE ${PROJECT_SOURCE_DIR}/modules/platform/src)
+endif()
 # Adds a JavaScript library of the web tests to what the test links.
 function(iv_add_test_js_library name file)
   set(path "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/${file}")
