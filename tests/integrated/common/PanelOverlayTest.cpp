@@ -14,14 +14,16 @@
 namespace iv::scrcpy {
 namespace {
 
-// An overlay with no plugins over a store. The area is empty, so the panel is
-// never drawn, but the overlay still sees whether it is open.
+// The overlay of the second mirror, with no plugins, over a store. The area is
+// empty, so the panel is never drawn, but the overlay still sees whether it is
+// open.
 class Harness {
  public:
   explicit Harness(const std::string& i_text = "")
       : m_store(open(m_backend, i_text)),
-        m_overlay({}, mvu::Dispatch<MirrorMsg>([](const MirrorMsg&) {}),
-                  m_inbox, &m_store, plugin::PanelSettings::SECOND_SECTION) {
+        m_host({}),
+        m_overlay(m_host, plugin::MIRROR_SLOT_SECOND, &m_store,
+                  plugin::PanelSettings::SECOND_SECTION) {
     ImGui::CreateContext();
   }
   Harness(const Harness&) = delete;
@@ -45,6 +47,7 @@ class Harness {
   }
 
   kvstorage::Store& store() { return m_store; }
+  PanelOverlay& overlay() { return m_overlay; }
 
  private:
   static kvstorage::Store open(kvstorage::MemoryKvBackend& o_backend,
@@ -57,7 +60,7 @@ class Harness {
 
   kvstorage::MemoryKvBackend m_backend;
   kvstorage::Store m_store;
-  ExecInbox m_inbox;
+  plugin::PluginHost m_host;
   PanelOverlay m_overlay;
 };
 
@@ -100,6 +103,17 @@ TEST_CASE("PanelOverlay: each change of the panel is written to its section") {
   harness.frame(true);
   CHECK(plugin::PanelSettings::readOpen(&harness.store(),
                                         plugin::PanelSettings::SECOND_SECTION));
+}
+
+TEST_CASE("PanelOverlay: the second mirror has no overlay") {
+  Harness harness;
+  harness.frame(false);
+  CHECK_FALSE(harness.overlay().hasOverlay());
+  CHECK_FALSE(harness.overlay().escape());
+  CHECK_FALSE(harness.overlay().statusNote());
+  OverlayPointer event;
+  event.picture = Rect{0.0F, 0.0F, 100.0F, 200.0F};
+  CHECK_FALSE(harness.overlay().pointer(event));
 }
 
 }  // namespace iv::scrcpy

@@ -1,5 +1,7 @@
 # Plugins: design
 
+> The [plugin platform](../plugin-platform/DESIGN.md) replaces the API and the device port of this file. Read this file for the history of the components and actions. Where the two differ, the plugin platform is correct.
+
 This file gives how plugins work in the scrcpy viewer. [INTENT.md](INTENT.md) says what they do.
 
 ## 1. Summary
@@ -600,8 +602,8 @@ A web plugin from a host lists its files in `plugin.toml`, as `files = ["panel.l
 This subsection says how an editor checks a plugin as it is written.
 
 - The editor uses [lua-language-server](https://luals.github.io) (LuaLS): in VS Code, the "Lua" extension by sumneko.
-- `docs/features/plugins/types/iv-plugin.lua` describes the API of section 3.3 with LuaLS annotations. It never runs.
-- `docs/features/plugins/types/iv-names.lua` lists the key names and the icon names that the app takes. `scripts/generate_plugin_types.py` makes it from the app's own tables. Run it after `generate_plugin_tables.py`.
+- `docs/features/plugin-platform/types/iv-plugin.lua` describes the API of section 3.3 with LuaLS annotations. It never runs.
+- `docs/features/plugin-platform/types/iv-names.lua` lists the key names and the icon names that the app takes. `scripts/generate_plugin_types.py` makes it from the app's own tables. Run it after `generate_plugin_tables.py`.
 - `.luarc.json` at the root of the repo sets Lua 5.4, turns off the libraries that a plugin does not have, and adds the two files. So the editor completes `ui.IconButton{`, its fields, the icon names and the key names, and marks a wrong field or name.
 - An author outside the repo copies the `types` folder, and sets `workspace.library` to it in a `.luarc.json` of their own.
 - LuaLS still offers `dofile`, `loadfile` and `load` of the base library. A plugin that calls them fails at load.
@@ -660,7 +662,7 @@ panel.add(ccp)
 panel.add(swhl)
 ```
 
-An example plugin, `docs/features/plugins/examples/vendor-bytes`, shows a vendor's steering wheel that writes bytes to a device file with `dev.shell("printf ... > /dev/...")`, as the reference web app does. It does not ship with the app.
+An example plugin, `docs/features/plugin-platform/examples/vendor-bytes`, shows a vendor's steering wheel that writes bytes to a device file with `adbDeviceChannel.shell("printf ... > /dev/...")`, as the reference web app does. It does not ship with the app.
 
 ## 4a. The Navigation plugin
 

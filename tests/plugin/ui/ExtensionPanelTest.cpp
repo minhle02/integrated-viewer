@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -64,35 +65,46 @@ class FontFiles {
   std::vector<std::unique_ptr<platform::MappedFile>> m_files;
 };
 
-// The plugins of a test: id and script. The manifest is made for each.
+// The plugins of a test: name and the body of build(card, scrcpyChannel). The
+// manifest and the card are made for each.
 using Scripts = std::vector<std::pair<std::string, std::string>>;
 
 const char* const KEYS_AND_KNOB = R"(
-  panel.add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
-  panel.add(ui.IconButton{ icon = "search", text = "Go", shell = "echo go" })
-  panel.add(ui.RotaryControl{
+  card:add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
+  card:add(ui.IconButton{ icon = "search", text = "Go", shell = "echo go" })
+  card:add(ui.RotaryControl{
     nudges = 8, size = 160,
     center = { key = "DPAD_CENTER" },
     rotate = { cw = { shell = "cw" }, ccw = { shell = "ccw" } },
-    nudge = function(dev, direction, pressed)
-      dev.shell(direction .. " " .. tostring(pressed))
+    nudge = function(direction, pressed)
+      adbDeviceChannel.shell(direction .. " " .. tostring(pressed))
     end })
 )";
 
 class Harness {
  public:
-  explicit Harness(const Scripts& i_scripts, const uint32_t i_api = 1U,
-                   PanelChoice i_choice = {}) {
-    for (const auto& [id, script] : i_scripts) {
-      m_folder.write(id + "/plugin.toml",
-                     "id = \"" + id + "\"\nname = \"Plugin " + id +
-                         "\"\napi = " + std::to_string(i_api) + "\n");
-      m_folder.write(id + "/panel.lua", script);
+  explicit Harness(const Scripts& i_scripts, PanelChoice i_choice = {}) {
+    for (const auto& [name, body] : i_scripts) {
+      m_folder.write(name + "/plugin.toml",
+                     std::format("name = \"{0}\"\ntitle = \"Plugin {0}\"\n"
+                                 "entry_point = \"panel.lua\"\n"
+                                 "files = [\"panel.lua\"]\n",
+                                 name));
+      // A line of the body is one more in panel.lua.
+      m_folder.write(name + "/panel.lua",
+                     "plugin.registerMirrorPluginCard{ build = function(card, "
+                     "scrcpyChannel)\n" +
+                         body + "\nend }\n");
     }
     m_host = std::make_unique<PluginHost>(
         std::vector<std::filesystem::path>{m_folder.path()});
+    m_host->setAdbDeviceChannel(&device.adb());
+    m_host->setScrcpyChannel(MIRROR_SLOT_FIRST,
+                             &device.scrcpy(MIRROR_SLOT_FIRST));
+    m_host->setScrcpyChannel(MIRROR_SLOT_SECOND,
+                             &device.scrcpy(MIRROR_SLOT_SECOND));
     m_panel = std::make_unique<ExtensionPanel>(
-        *m_host, device, std::move(i_choice),
+        *m_host, MIRROR_SLOT_FIRST, std::move(i_choice),
         [this](const PanelChoice& i_choice) { choices.push_back(i_choice); });
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -109,14 +121,16 @@ class Harness {
   ~Harness() {
     m_second.reset();
     m_panel.reset();
+    m_host.reset();  // before the device, which its plugins may still call
     ImGui::DestroyContext();
   }
 
-  // A second panel of the same plugins, as the second mirror of the
-  // integrated apps has: in i_bounds, with its own device.
+  // The panel of the second mirror of the integrated app, in i_bounds. That
+  // mirror runs from now.
   void addSecond(const Rect& i_bounds) {
     m_secondBounds = i_bounds;
-    m_second = std::make_unique<ExtensionPanel>(*m_host, secondDevice,
+    device.secondReady = true;
+    m_second = std::make_unique<ExtensionPanel>(*m_host, MIRROR_SLOT_SECOND,
                                                 PanelChoice{}, nullptr);
     frames(3U);
   }
@@ -127,8 +141,8 @@ class Harness {
       ImGui::NewFrame();
       ui::Theme::apply(m_look.theme);
       drawPicture();
-      // As PanelOverlay: the host's tick, then the panel.
-      m_host->tick(device, {.ready = enabled, .display = {}});
+      // As the window: the host's tick, then the panel.
+      m_host->tick();
       m_panel->draw(BOUNDS, enabled, m_look);
       if (m_second) {
         m_second->draw(m_secondBounds, enabled, m_look);
@@ -176,14 +190,21 @@ class Harness {
         window.x + PANEL_BODY_PADDING + 1.0F + PANEL_CARD_PADDING,
         top + 1.0F + PANEL_CARD_PADDING + PANEL_CARD_TITLE_HEIGHT +
             PANEL_CARD_PADDING};
-    return Layout::arrange(plugin.root(), origin, inner).items.at(i_item).rect;
+    return Layout::arrange(treeOf(plugin), origin, inner).items.at(i_item).rect;
   }
 
   static float cardHeight(const LuaPlugin& i_plugin, const float i_width) {
     const float inner = i_width - 2.0F * PANEL_BODY_PADDING -
                         2.0F * (1.0F + PANEL_CARD_PADDING);
     return 2.0F + 2.0F * PANEL_CARD_PADDING + PANEL_CARD_TITLE_HEIGHT +
-           Layout::arrange(i_plugin.root(), {}, inner).height;
+           Layout::arrange(treeOf(i_plugin), {}, inner).height;
+  }
+
+  // The tree of the plugin's card on the first mirror, which must be there.
+  static const Component& treeOf(const LuaPlugin& i_plugin) {
+    const Component* const tree = i_plugin.cardTree(MIRROR_SLOT_FIRST);
+    REQUIRE(tree != nullptr);
+    return *tree;
   }
 
   Point centerOf(const size_t i_plugin, const size_t i_item) const {
@@ -267,8 +288,9 @@ class Harness {
   ExtensionPanel& second() { return *m_second; }
   const ui::Look& look() const { return m_look; }
 
+  // The channels of the window. The first mirror runs.
   RecordingDevice device;
-  RecordingDevice secondDevice;
+  // What the panel is told: a mirror runs.
   bool enabled = true;
   // Each choice that the panel told.
   std::vector<PanelChoice> choices;
@@ -330,7 +352,7 @@ TEST_CASE(
     "ExtensionPanel: cards taller than the area make a window as high as it") {
   std::string script;
   for (uint32_t index = 0U; index < 8U; ++index) {
-    script += "panel.add(ui.RotaryControl{ size = 160 })\n";
+    script += "card:add(ui.RotaryControl{ size = 160 })\n";
   }
   Harness harness({{"a", script}});
   const Rect window = harness.panel().windowRect();
@@ -355,16 +377,20 @@ TEST_CASE("ExtensionPanel: two panels have their own windows") {
   CHECK(first.x == Approx(PANEL_EDGE));
   CHECK(second.x == Approx(WIDTH / 2.0F + PANEL_EDGE));
 
-  // Vol+ of each panel goes to the device of that panel.
+  // Vol+ of each panel goes to the mirror of that panel. A shell goes to the
+  // one device.
   const Point at = harness.centerOf(0U, 1U);
   harness.click(at.x, at.y);
   CHECK(harness.device.calls ==
         std::vector<std::string>{"key down 24", "key up 24"});
-  CHECK(harness.secondDevice.calls.empty());
+  harness.device.calls.clear();
   harness.click(at.x + second.x - first.x, at.y + second.y - first.y);
-  CHECK(harness.device.calls.size() == 2U);
-  CHECK(harness.secondDevice.calls ==
-        std::vector<std::string>{"key down 24", "key up 24"});
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"second key down 24", "second key up 24"});
+  harness.device.calls.clear();
+  const Point go = harness.centerOf(0U, 2U);
+  harness.click(go.x + second.x - first.x, go.y + second.y - first.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell echo go"});
 }
 
 TEST_CASE(
@@ -469,6 +495,28 @@ TEST_CASE("ExtensionPanel: a part is let go when the panel is not enabled") {
   CHECK(harness.device.calls.size() == 2U);
 }
 
+TEST_CASE(
+    "ExtensionPanel: a card waits for its mirror, and lets go of a part") {
+  Harness harness({{"a", KEYS_AND_KNOB}});
+  const Point at = harness.centerOf(0U, 1U);
+  harness.down(at.x, at.y);
+  harness.device.scrcpyReady = false;
+  harness.frames(2U);
+  // The mirror is gone: no key goes up to it, and the card has no tree.
+  CHECK(harness.device.calls == std::vector<std::string>{"key down 24"});
+  CHECK(harness.plugin(0U).cardTree(MIRROR_SLOT_FIRST) == nullptr);
+  harness.up();
+  // The card stays in the panel, with its note.
+  CHECK(harness.panel().cardRect("a").has_value());
+  // The mirror starts again: a new card, which works.
+  harness.device.scrcpyReady = true;
+  harness.frames(2U);
+  harness.device.calls.clear();
+  harness.clickItem(0U, 1U);
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"key down 24", "key up 24"});
+}
+
 TEST_CASE("ExtensionPanel: a part is let go when the window loses the focus") {
   Harness harness({{"a", KEYS_AND_KNOB}});
   const Point at = harness.centerOf(0U, 1U);
@@ -516,7 +564,7 @@ TEST_CASE("ExtensionPanel: a plugin that changes under a held part ends it") {
   Harness harness({{"a", KEYS_AND_KNOB}});
   const Point at = harness.centerOf(0U, 1U);
   harness.down(at.x, at.y);
-  harness.host().reload(harness.device);
+  harness.host().reload();
   harness.frames(2U);
   // Only the key goes up: the plugin it came from is gone.
   CHECK(harness.device.calls ==
@@ -527,9 +575,9 @@ TEST_CASE(
     "ExtensionPanel: a plugin that fails while a part is held still lets its "
     "key go") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "A", key = "A",
-      onReleased = function(dev) error("late") end })
-    panel.add(ui.IconButton{ icon = "mic", text = "B", onPressed = function(dev)
+    card:add(ui.IconButton{ icon = "mic", text = "A", key = "A",
+      onReleased = function() error("late") end })
+    card:add(ui.IconButton{ icon = "mic", text = "B", onPressed = function()
       error("broken") end })
   )"}});
   const Point at = harness.centerOf(0U, 1U);
@@ -544,7 +592,7 @@ TEST_CASE(
 
 TEST_CASE("ExtensionPanel: an error in a press turns the card into its error") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "B", onPressed = function(dev)
+    card:add(ui.IconButton{ icon = "mic", text = "B", onPressed = function()
       error("broken") end })
   )"}});
   harness.clickItem(0U, 1U);
@@ -720,7 +768,7 @@ TEST_CASE(
     "ExtensionPanel: cards taller than the window scroll with the wheel") {
   std::string script;
   for (uint32_t index = 0U; index < 6U; ++index) {
-    script += "panel.add(ui.IconButton{ icon = 'mic', text = 'B" +
+    script += "card:add(ui.IconButton{ icon = 'mic', text = 'B" +
               std::to_string(index) + "', shell = 'b" + std::to_string(index) +
               "' })\n";
   }
@@ -753,15 +801,15 @@ TEST_CASE(
     "areas") {
   Harness harness({{"a", R"(
     local pressed = 0
-    panel.add(ui.Custom{ width = 120, height = 60,
-      draw = function(ui, dev)
+    card:add(ui.Custom{ width = 120, height = 60,
+      draw = function(ui)
         ui.rect(0, 0, 120, 60, { fill = "raised", radius = 4 })
         ui.text(4, 4, "FAN", { size = "small", fill = "dim" })
         local h = ui.hit("slider", 10, 20, 100, 20)
-        if h.pressed then dev.shell("slider down") end
-        if h.released then dev.shell("slider up") end
+        if h.pressed then adbDeviceChannel.shell("slider down") end
+        if h.released then adbDeviceChannel.shell("slider up") end
       end,
-      release_all = function(dev) dev.shell("release_all") end })
+      release_all = function() adbDeviceChannel.shell("release_all") end })
   )"}});
   REQUIRE_FALSE(harness.plugin(0U).error().has_value());
   const Rect area = harness.rectOf(0U, 1U);
@@ -776,9 +824,9 @@ TEST_CASE(
 TEST_CASE(
     "ExtensionPanel: a Custom area is let go when the panel is not enabled") {
   Harness harness({{"a", R"(
-    panel.add(ui.Custom{ width = 120, height = 60,
-      draw = function(ui, dev) ui.hit("a", 0, 0, 120, 60) end,
-      release_all = function(dev) dev.shell("release_all") end })
+    card:add(ui.Custom{ width = 120, height = 60,
+      draw = function(ui) ui.hit("a", 0, 0, 120, 60) end,
+      release_all = function() adbDeviceChannel.shell("release_all") end })
   )"}});
   const Rect area = harness.rectOf(0U, 1U);
   harness.down(area.x + 50.0F, area.y + 30.0F);
@@ -790,8 +838,8 @@ TEST_CASE(
 
 TEST_CASE("ExtensionPanel: a Custom area that fails is shown as an error") {
   Harness harness({{"a", R"(
-    panel.add(ui.Custom{ width = 120, height = 60,
-      draw = function(ui, dev) ui.rect(0, 0, 1, 1, { fill = "mauve" }) end })
+    card:add(ui.Custom{ width = 120, height = 60,
+      draw = function(ui) ui.rect(0, 0, 1, 1, { fill = "mauve" }) end })
   )"}});
   CHECK(harness.plugin(0U).error().has_value());
   harness.frames(3U);
@@ -820,9 +868,9 @@ TEST_CASE(
     "ExtensionPanel: onPressed runs on the press and onReleased on the "
     "release") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "A",
-      onPressed = function(dev) dev.shell("down") end,
-      onReleased = function(dev) dev.shell("up") end })
+    card:add(ui.IconButton{ icon = "mic", text = "A",
+      onPressed = function() adbDeviceChannel.shell("down") end,
+      onReleased = function() adbDeviceChannel.shell("up") end })
   )"}});
   const Point at = harness.centerOf(0U, 0U);
   harness.down(at.x, at.y);
@@ -835,17 +883,16 @@ TEST_CASE(
 TEST_CASE(
     "ExtensionPanel: a second press of a button whose task runs ends it") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "A",
-      onPressed = function(dev)
+    card:add(ui.IconButton{ icon = "mic", text = "A",
+      onPressed = function()
         local stop <close> = setmetatable({}, { __close = function()
-          dev.shell("stopped")
+          adbDeviceChannel.shell("stopped")
         end })
-        dev.shell("started")
+        adbDeviceChannel.shell("started")
         while true do task.sleep(1000) end
       end,
-      onReleased = function(dev) dev.shell("released") end })
-  )"}},
-                  2U);
+      onReleased = function() adbDeviceChannel.shell("released") end })
+  )"}});
   const Point at = harness.centerOf(0U, 0U);
   harness.click(at.x, at.y);
   CHECK(harness.device.calls ==
@@ -864,8 +911,8 @@ TEST_CASE(
 TEST_CASE(
     "ExtensionPanel: a button with onReleased only runs it on the release") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "A",
-      onReleased = function(dev) dev.shell("up") end })
+    card:add(ui.IconButton{ icon = "mic", text = "A",
+      onReleased = function() adbDeviceChannel.shell("up") end })
   )"}});
   const Point at = harness.centerOf(0U, 0U);
   harness.down(at.x, at.y);
@@ -876,12 +923,12 @@ TEST_CASE(
 
 TEST_CASE("ExtensionPanel: the knob's onPressed and onReleased") {
   Harness harness({{"a", R"(
-    panel.add(ui.RotaryControl{
+    card:add(ui.RotaryControl{
       nudges = 8, size = 160,
-      center = { onPressed = function(dev) dev.shell("c down") end,
-                 onReleased = function(dev) dev.shell("c up") end },
-      nudge = { onPressed = function(dev, d) dev.shell(d .. " down") end,
-                onReleased = function(dev, d) dev.shell(d .. " up") end } })
+      center = { onPressed = function() adbDeviceChannel.shell("c down") end,
+                 onReleased = function() adbDeviceChannel.shell("c up") end },
+      nudge = { onPressed = function(d) adbDeviceChannel.shell(d .. " down") end,
+                onReleased = function(d) adbDeviceChannel.shell(d .. " up") end } })
   )"}});
   const Point at = harness.centerOf(0U, 0U);
   harness.down(at.x, at.y);
@@ -897,10 +944,11 @@ TEST_CASE("ExtensionPanel: the knob's onPressed and onReleased") {
 }
 
 TEST_CASE(
-    "ExtensionPanel: the answer of dev.exec reaches its callback in a frame") {
+    "ExtensionPanel: the answer of adbDeviceChannel.exec comes in a frame") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "A", onPressed = function(dev)
-      dev.exec("getprop a", function(out, err) dev.shell("got " .. tostring(out)) end)
+    card:add(ui.IconButton{ icon = "mic", text = "A", onPressed = function()
+      local out = adbDeviceChannel.exec("getprop a")
+      adbDeviceChannel.shell("got " .. tostring(out))
     end })
   )"}});
   harness.clickItem(0U, 0U);
@@ -920,12 +968,13 @@ TEST_CASE(
 
 TEST_CASE("ExtensionPanel: an answer after a reload is dropped") {
   Harness harness({{"a", R"(
-    panel.add(ui.IconButton{ icon = "mic", text = "A", onPressed = function(dev)
-      dev.exec("ls", function(out) dev.shell("late") end)
+    card:add(ui.IconButton{ icon = "mic", text = "A", onPressed = function()
+      adbDeviceChannel.exec("ls")
+      adbDeviceChannel.shell("late")
     end })
   )"}});
   harness.clickItem(0U, 0U);
-  harness.host().reload(harness.device);
+  harness.host().reload();
   harness.frames(2U);
   harness.device.answers.push_back({1U, EXEC_STATUS_OK, "x"});
   harness.frames(2U);
@@ -937,12 +986,13 @@ namespace {
 
 const char* const SLIDER_SCRIPT = R"(
   slider = ui.Slider{ min = 0, max = 10, step = 1, value = 5,
-    onChanged = function(dev, value) dev.shell("changed " .. value) end }
-  panel.add(slider)
+    onChanged = function(value) adbDeviceChannel.shell("changed " .. value) end }
+  card:add(slider)
 )";
 
 const Slider& sliderOf(Harness& i_harness) {
-  const auto& column = std::get<GridLayout>(i_harness.plugin(0U).root().node);
+  const auto& column =
+      std::get<GridLayout>(Harness::treeOf(i_harness.plugin(0U)).node);
   return std::get<Slider>(column.cells.at(0U)->node);
 }
 
@@ -974,8 +1024,8 @@ TEST_CASE("ExtensionPanel: the buttons of a slider move it one step") {
 
 TEST_CASE("ExtensionPanel: a button at the end of the range changes nothing") {
   Harness harness({{"a", R"(
-    panel.add(ui.Slider{ min = 0, max = 2, step = 1, value = 2,
-      onChanged = function(dev, value) dev.shell("changed " .. value) end })
+    card:add(ui.Slider{ min = 0, max = 2, step = 1, value = 2,
+      onChanged = function(value) adbDeviceChannel.shell("changed " .. value) end })
   )"}});
   const SliderParts parts = partsOf(harness);
   const Point more = centerOf(parts.more);
@@ -1024,8 +1074,8 @@ TEST_CASE(
 
 TEST_CASE("ExtensionPanel: a button that is held repeats") {
   Harness harness({{"a", R"(
-    panel.add(ui.Slider{ min = 0, max = 100, step = 1,
-      onChanged = function(dev, value) dev.shell("v " .. value) end })
+    card:add(ui.Slider{ min = 0, max = 100, step = 1,
+      onChanged = function(value) adbDeviceChannel.shell("v " .. value) end })
   )"}});
   const SliderParts parts = partsOf(harness);
   const Point more = centerOf(parts.more);
@@ -1054,7 +1104,7 @@ TEST_CASE("ExtensionPanel: a slider does nothing while the panel is disabled") {
 
 TEST_CASE("ExtensionPanel: a slider with no onChanged still moves") {
   Harness harness({{"a", R"(
-    panel.add(ui.Slider{ min = 0, max = 1, step = 0.25 })
+    card:add(ui.Slider{ min = 0, max = 1, step = 0.25 })
   )"}});
   const SliderParts parts = partsOf(harness);
   const Point more = centerOf(parts.more);
@@ -1065,8 +1115,8 @@ TEST_CASE("ExtensionPanel: a slider with no onChanged still moves") {
 
 TEST_CASE("ExtensionPanel: an error in onChanged turns the plugin off") {
   Harness harness({{"a", R"(
-    panel.add(ui.Slider{ min = 0, max = 5, step = 1,
-      onChanged = function(dev, value) error("no") end })
+    card:add(ui.Slider{ min = 0, max = 5, step = 1,
+      onChanged = function(value) error("no") end })
   )"}});
   const SliderParts parts = partsOf(harness);
   const Point more = centerOf(parts.more);
@@ -1077,9 +1127,9 @@ TEST_CASE("ExtensionPanel: an error in onChanged turns the plugin off") {
 TEST_CASE("ExtensionPanel: a script sets the value from a command's answer") {
   Harness harness({{"a", R"(
     local s = ui.Slider{ min = 0, max = 100, step = 1 }
-    panel.add(s)
-    panel.add(ui.IconButton{ icon = "mic", text = "Read", onPressed = function(dev)
-      dev.exec("settings get x", function(out) s:setValue(tonumber(out)) end)
+    card:add(s)
+    card:add(ui.IconButton{ icon = "mic", text = "Read", onPressed = function()
+      s:setValue(tonumber(adbDeviceChannel.exec("settings get x")))
     end })
   )"}});
   harness.clickItem(0U, 2U);
@@ -1095,12 +1145,12 @@ namespace iv::plugin {
 namespace {
 
 const char* const ONE_BUTTON = R"(
-  panel.add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
+  card:add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
 )";
 
 const char* const TALL = R"(
-  panel.add(ui.RotaryControl{ size = 160 })
-  panel.add(ui.RotaryControl{ size = 160 })
+  card:add(ui.RotaryControl{ size = 160 })
+  card:add(ui.RotaryControl{ size = 160 })
 )";
 
 }  // namespace
@@ -1182,7 +1232,7 @@ TEST_CASE("ExtensionPanel: a click on the shown mode does nothing") {
 }
 
 TEST_CASE("ExtensionPanel: Single in a narrow window is as wide as the body") {
-  Harness harness({{"a", ONE_BUTTON}}, 1U, {PANEL_MODE_SINGLE, "a", {}});
+  Harness harness({{"a", ONE_BUTTON}}, {PANEL_MODE_SINGLE, "a", {}});
   const Rect window = harness.panel().windowRect();
   const Rect a = harness.card("a");
   CHECK(a.width == Approx(window.width - 2.0F * PANEL_BODY_PADDING));
@@ -1190,7 +1240,7 @@ TEST_CASE("ExtensionPanel: Single in a narrow window is as wide as the body") {
 }
 
 TEST_CASE("ExtensionPanel: the drop-down of Single chooses the plugin") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}},
                   {PANEL_MODE_SINGLE, "", {}});
   CHECK(harness.panel().cardRect("a").has_value());
   harness.pick(2U);
@@ -1205,7 +1255,7 @@ TEST_CASE("ExtensionPanel: the drop-down of Single chooses the plugin") {
 TEST_CASE(
     "ExtensionPanel: Single shows the first plugin if the chosen one is not "
     "there") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}},
                   {PANEL_MODE_SINGLE, "gone", {}});
   CHECK(harness.panel().cardRect("a").has_value());
   CHECK_FALSE(harness.panel().cardRect("b").has_value());
@@ -1215,17 +1265,17 @@ TEST_CASE(
 }
 
 TEST_CASE("ExtensionPanel: Single keeps its plugin through a reload") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}},
                   {PANEL_MODE_SINGLE, "b", {}});
   CHECK(harness.panel().cardRect("b").has_value());
-  harness.host().reload(harness.device);
+  harness.host().reload();
   harness.frames(2U);
   CHECK(harness.panel().cardRect("b").has_value());
   CHECK_FALSE(harness.panel().cardRect("a").has_value());
 }
 
 TEST_CASE("ExtensionPanel: Single with no plugins draws only the drop-down") {
-  Harness harness({}, 1U, {PANEL_MODE_SINGLE, "", {}});
+  Harness harness({}, {PANEL_MODE_SINGLE, "", {}});
   CHECK_FALSE(harness.panel().cardRect("a").has_value());
   harness.frames(2U);
 }
@@ -1258,7 +1308,7 @@ TEST_CASE(
 }
 
 TEST_CASE("ExtensionPanel: the shown cards fill the columns from the left") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}, {"c", ONE_BUTTON}},
                   {PANEL_MODE_GRID, "", {"a"}});
   const Rect window = harness.panel().windowRect();
   CHECK_FALSE(harness.panel().cardRect("a").has_value());
@@ -1270,7 +1320,7 @@ TEST_CASE("ExtensionPanel: the shown cards fill the columns from the left") {
 }
 
 TEST_CASE("ExtensionPanel: a hidden id with no plugin hides nothing") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}},
                   {PANEL_MODE_GRID, "", {"gone"}});
   CHECK(harness.panel().cardRect("a").has_value());
   CHECK(harness.panel().cardRect("b").has_value());
@@ -1283,7 +1333,7 @@ TEST_CASE("ExtensionPanel: a hidden id with no plugin hides nothing") {
 }
 
 TEST_CASE("ExtensionPanel: with all plugins hidden, Grid draws no card") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}},
                   {PANEL_MODE_GRID, "", {"a", "b"}});
   CHECK_FALSE(harness.panel().cardRect("a").has_value());
   CHECK_FALSE(harness.panel().cardRect("b").has_value());
@@ -1299,7 +1349,7 @@ TEST_CASE("ExtensionPanel: with all plugins hidden, Grid draws no card") {
 }
 
 TEST_CASE("ExtensionPanel: Single lists and shows a plugin that Grid hides") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}},
                   {PANEL_MODE_SINGLE, "", {"b"}});
   harness.pick(1U);
   REQUIRE(harness.choices.size() == 1U);
@@ -1312,9 +1362,9 @@ TEST_CASE("ExtensionPanel: Single lists and shows a plugin that Grid hides") {
 }
 
 TEST_CASE("ExtensionPanel: a reload keeps the plugins that Grid hides") {
-  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}}, 1U,
+  Harness harness({{"a", ONE_BUTTON}, {"b", ONE_BUTTON}},
                   {PANEL_MODE_GRID, "", {"a"}});
-  harness.host().reload(harness.device);
+  harness.host().reload();
   harness.frames(2U);
   CHECK_FALSE(harness.panel().cardRect("a").has_value());
   CHECK(harness.panel().cardRect("b").has_value());

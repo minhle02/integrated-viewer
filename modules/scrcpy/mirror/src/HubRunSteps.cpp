@@ -575,7 +575,7 @@ void HubRunSteps::start(MirrorHubState& o_state, HubStart&& i_start,
     return;
   }
   HubRun run;
-  run.base = HubBook::take(o_state, HubTag{i_start.mirror, HUB_PART_RUN, 0U});
+  run.base = HubBook::take(o_state, HubTag{i_start.mirror, HUB_PART_RUN});
   run.request = std::move(i_start.request);
   run.scid = i_start.scid;
   run.modified = i_start.modified;

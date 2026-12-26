@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstdint>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -10,22 +9,24 @@
 
 namespace iv::plugin {
 
-// The plugin API that this app has.
-constexpr uint32_t PLUGIN_API_VERSION = 2U;
-
+// The file plugin.toml at the top of a plugin.
 struct Manifest {
-  std::string id;
-  std::string name;  // the card's title: the id if the file gives none
-  uint32_t api = 0U;
-  std::string entry = "panel.lua";
-  // The files of the plugin, for a web server that cannot list a folder.
+  // Names the plugin everywhere: lowercase letters, digits and "-".
+  std::string name;
+  // What the user sees: the name if the file gives none.
+  std::string title;
+  // The Lua file that the host runs. One of files.
+  std::string entryPoint;
+  // The Lua files: paths in the plugin, such as "gen/schema.lua". require
+  // loads only these.
   std::vector<std::string> files;
-  // The files that the plugin reads or copies to the device (API 2): paths in
-  // its folder, such as "assets/server.apk". The web fetches them on first
+  // The other files that the plugin reads or copies to the device: paths in
+  // the plugin, such as "assets/server.apk". The web fetches them on first
   // use.
   std::vector<std::string> assets;
 
   bool declares(std::string_view i_asset) const;
+  bool hasFile(std::string_view i_file) const;
 };
 
 // Reads plugin.toml.
@@ -33,19 +34,12 @@ class ManifestParser {
  public:
   static std::expected<Manifest, base::Error> parse(std::string_view i_text);
 
-  // Whether a plugin that needs i_api can run in this app.
-  static bool isSupported(uint32_t i_api);
+  // The name has lowercase letters, digits and "-" only, and is not empty.
+  static bool isValidName(std::string_view i_name);
 
-  // The id has letters, digits and "-" only, and is not empty.
-  static bool isValidId(std::string_view i_id);
-
-  // A file of a plugin's own folder: a name with no "/", "\" or "..", ending in
-  // ".lua" or any other, but not empty.
-  static bool isPlainName(std::string_view i_name);
-
-  // A path in a plugin's folder: parts of letters, digits, ".", "_" and "-",
-  // joined by "/". No empty part, no "." or ".." part.
-  static bool isAssetPath(std::string_view i_path);
+  // A path in a plugin: parts of letters, digits, ".", "_" and "-", joined by
+  // "/". No empty part, no "." or ".." part.
+  static bool isPluginPath(std::string_view i_path);
 };
 
 }  // namespace iv::plugin

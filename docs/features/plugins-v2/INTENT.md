@@ -1,5 +1,7 @@
 # Plugins, API 2: intent
 
+> The [plugin platform](../plugin-platform/INTENT.md) replaces the API of this file with one API. Read this file for the history of tasks, the overlay, streams and assets. Where the two differ, the plugin platform is correct.
+
 This file says what plugin API 2 gives to the people who write plugins, and to the user. API 1 is in [plugins/INTENT.md](../plugins/INTENT.md). Everything there stays true, except where this file says otherwise.
 
 API 2 turns plugins from a panel of buttons into a small framework. A plugin can run steps in order and wait between them, draw over the picture of the device and take input there, keep long connections to the device, and use files of its own. Examples that the framework must make possible:

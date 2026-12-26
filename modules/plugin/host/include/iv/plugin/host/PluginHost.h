@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -12,44 +13,55 @@
 
 namespace iv::plugin {
 
-// Finds the plugins in folders, and loads them. Each subfolder that has a
-// plugin.toml is a plugin. A plugin that does not load is still in the list,
-// with its error, and the others load. Used on the UI thread only.
+// The plugins of a window. It finds them in folders and loads them: each
+// subfolder that has a plugin.toml is a plugin. A plugin that does not load is
+// still in the list, with its error, and the others load. It gives them the
+// channels of the window, starts and stops the card of each mirror, and runs
+// their tasks. Used on the UI thread only.
 class PluginHost {
  public:
   // The built-in folders come first. A plugin of a later folder replaces one of
-  // an earlier folder that has the same id, in its place. A folder that does
+  // an earlier folder that has the same name, in its place. A folder that does
   // not exist has no plugins. The declared files of the plugins come from
   // i_assets; with none, from their folders.
   explicit PluginHost(std::vector<std::filesystem::path> i_folders,
                       const Limits& i_limits = {},
                       std::unique_ptr<AssetSource> i_assets = nullptr);
+  PluginHost(const PluginHost&) = delete;
+  PluginHost& operator=(const PluginHost&) = delete;
 
   // The time that the tasks of all plugins share in each frame.
   static constexpr std::chrono::milliseconds FRAME_BUDGET{4};
 
-  // Reads all the folders again. The tasks of the old plugins end first, and
-  // what they hold down goes up on o_device. Then the old plugins are gone:
-  // nothing may hold them. generation() changes.
-  void reload(PluginDevice& o_device);
+  // The channels of the window. Each must outlive this object, or be set to
+  // none before it goes. None: the calls get "no device", or are dropped.
+  void setAdbDeviceChannel(AdbDeviceChannel* o_channel);
+  void setScrcpyChannel(MirrorSlot i_slot, ScrcpyChannel* o_channel);
+  AdbDeviceChannel* adbDeviceChannel() const;
+  ScrcpyChannel* scrcpyChannel(MirrorSlot i_slot) const;
 
-  // Once each frame: gives the answers of dev.exec to the plugins, then runs
-  // their tasks within FRAME_BUDGET, in turns that start at another plugin in
-  // each frame.
-  void tick(PluginDevice& o_device, const TickInput& i_input);
+  // Reads all the folders again. The tasks of the old plugins end first, and
+  // what they hold down goes up. Then the old plugins are gone: nothing may
+  // hold them. generation() changes. The cards start again at the next tick.
+  void reload();
+
+  // Once each frame: starts the cards of a mirror that started, and stops
+  // those of a mirror that stopped. Gives the answers of exec to the plugins.
+  // Then runs their tasks within FRAME_BUDGET, in turns that start at another
+  // plugin in each frame.
+  void tick();
 
   // How long until a task needs a frame: zero if one is ready, the time to the
   // nearest sleep, or none.
   std::optional<std::chrono::milliseconds> nextWake() const;
 
-  // An event of the mouse on the picture, in display pixels. True: the capture
-  // took it, and the device must not get it. False: it goes to the device, and
-  // the plugins that watch see it. A drag of a selection shorter than
-  // i_shortest display pixels is a click.
-  bool pointer(const PointerEvent& i_event, float i_shortest,
-               PluginDevice& o_device);
+  // An event of the mouse on the picture of the first mirror, in display
+  // pixels. True: the capture took it, and the device must not get it. False:
+  // it goes to the device, and the plugins that watch see it. A drag of a
+  // selection shorter than i_shortest display pixels is a click.
+  bool pointer(const PointerEvent& i_event, float i_shortest);
 
-  // The overlay of all plugins.
+  // The overlay of all plugins, over the first mirror.
   OverlayScene& scene();
   const OverlayScene& scene() const;
 
@@ -60,15 +72,20 @@ class PluginHost {
 
  private:
   void loadAll();
+  // Starts or stops the cards of each mirror whose state changed.
+  void followMirrors();
   TimePoint now() const;
 
   std::vector<std::filesystem::path> m_folders;
   Limits m_limits;
   // Before the plugins, so that they outlive them.
   std::unique_ptr<AssetSource> m_assets;
+  PluginChannels m_channels;
   OverlayScene m_scene;
   std::vector<std::unique_ptr<LuaPlugin>> m_plugins;
-  // The last display size that was not 0.
+  // The mirrors whose cards run.
+  std::array<bool, MIRROR_SLOT_MAX> m_cardsRun{};
+  // The last display size of the first mirror that was not 0.
   ScreenInfo m_display;
   uint64_t m_generation = 0U;
   // The plugin that goes first in the next tick.

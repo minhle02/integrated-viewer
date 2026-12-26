@@ -717,9 +717,9 @@ These checks use the mirror of the integrated page in a browser, as the [scrcpy 
 | 13 | Press **Grid**, open its drop-down over the picture, and uncheck **Pointer** | The list shows over the picture and stays open. The Pointer card goes | |
 | 14 | Leave the panel open and load the page again | The panel is open at start, and Pointer is still hidden. `localStorage.getItem('iv:default:plugins.panel')` has `open = true` and `hidden = [ 'pointer' ]` | |
 
-### Plugin API 2
+### Plugin platform
 
-These checks use the two examples in `docs/features/plugins-v2/examples`: `touch-lab` (the overlay and fingers) and `device-lab` (streams and assets). On the desktop, copy both folders into the plugins folder of the settings folder. On the web, serve them with the host, and list them in `host.js` as `window.ivPlugins = ['/touch-lab', '/device-lab']`. Do each check on the desktop and on the web, unless the row says one. Use a device with USB debugging on, and turn on **Pointer location** in its developer options.
+These checks use the two examples in `docs/features/plugin-platform/examples`: `touch-lab` (the overlay and fingers) and `device-lab` (streams and assets). On the desktop, copy both folders into the plugins folder of the settings folder. On the web, serve them with the host, and list them in `host.js` as `window.ivPlugins = ['/touch-lab', '/device-lab']`. Do each check on the desktop and on the web, unless the row says one. Use a device with USB debugging on, and turn on **Pointer location** in its developer options.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
@@ -742,8 +742,12 @@ These checks use the two examples in `docs/features/plugins-v2/examples`: `touch
 | 12 | Press **Push** | The card shows `Push: Hello from the device lab plugin.` `adb shell ls -l /data/local/tmp/iv-hello.txt` shows `-rw-r--r--` | |
 | 13 | Press **Read** | The card shows `Read: Hello from the device lab plugin.` | |
 | 14 | Web: press **Read** with the network panel of the browser open | The first press fetches `/device-lab/data/hello.txt`. **Push** after it fetches it again or takes it from the cache | |
-| 15 | Press **Touches**, then stop the mirror | The card shows `Touches: getevent ended` or an error of no device. The app does not freeze | |
-| 16 | Stop the mirror, then press **Push** | The card shows `Push: no device` | |
+| 15 | Press **Touches**, then stop the mirror | Each card shows its title and `Starts with the mirror`. `adb shell ps -A \| grep getevent` shows no getevent of the app. The app does not freeze | |
+| 16 | Start the mirror again | The cards come back as at the first start. The card shows `-` | |
+| 17 | Press **Touches**, then pick another device in the device bar | The card shows `Touches: getevent ended`. The old device has no getevent of the app | |
+| 18 | Start the second mirror, and open its panel | Each plugin has a card there too. The Pointer card says `The overlay is on the first mirror.` A key of the Navigation card goes to the display of the second mirror | |
+| 19 | Stop the second mirror | Its cards show `Starts with the mirror`. The cards of the first mirror do not change | |
+| 20 | In the AAOS card, press a nudge of the rotary control | The device gets the nudge (a shell command over ADB) | |
 
 ### Integrated view
 

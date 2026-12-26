@@ -37,7 +37,8 @@ TaskScheduler::TaskScheduler(lua_State* const o_main, PluginContext& o_context,
     : m_main(o_main), m_context(o_context), m_most(i_most) {}
 
 std::optional<uint64_t> TaskScheduler::create(lua_State* const o_from,
-                                              const int32_t i_args) {
+                                              const int32_t i_args,
+                                              const uint8_t i_owner) {
   if (liveCount() >= m_most) {
     return std::nullopt;
   }
@@ -51,6 +52,7 @@ std::optional<uint64_t> TaskScheduler::create(lua_State* const o_from,
   lua_xmove(o_from, thread, i_args + 1);
   Task task;
   task.id = ++m_lastId;
+  task.owner = i_owner;
   task.thread = thread;
   task.threadRef = threadRef;
   task.startValues = i_args + 1;
@@ -164,7 +166,24 @@ void TaskScheduler::cancelAll() {
   }
   for (const uint64_t id : ids) {
     if (const auto error = cancel(id, m_main)) {
-      IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.id, *error);
+      IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.name,
+                     *error);
+    }
+  }
+}
+
+void TaskScheduler::cancelOwned(const uint8_t i_owner) {
+  std::vector<uint64_t> ids;
+  for (const auto& [id, task] : m_tasks) {
+    if (task.owner == i_owner && task.state != TASK_STATE_ENDED &&
+        task.state != TASK_STATE_RUNNING) {
+      ids.push_back(id);
+    }
+  }
+  for (const uint64_t id : ids) {
+    if (const auto error = cancel(id, m_main)) {
+      IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.name,
+                     *error);
     }
   }
 }
@@ -375,7 +394,7 @@ void TaskScheduler::end(Task& o_task) {
   o_task.wait = std::monostate{};
   // A capture ends with the task that made it.
   if (m_context.scene != nullptr) {
-    m_context.scene->endCaptureOfTask(m_context.slot, o_task.id);
+    m_context.scene->endCaptureOfTask(m_context.index, o_task.id);
   }
   luaL_unref(m_main, LUA_REGISTRYINDEX, o_task.threadRef);
   o_task.threadRef = LUA_NOREF;

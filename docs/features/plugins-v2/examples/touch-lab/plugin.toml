@@ -1,5 +1,0 @@
-id = "touch-lab"
-name = "Touch lab"
-api = 2
-entry = "panel.lua"
-files = ["panel.lua"]

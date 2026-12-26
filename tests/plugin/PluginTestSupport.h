@@ -1,7 +1,7 @@
 #pragma once
 
 // What the tests of the plugin modules share: a folder of files that goes away,
-// and a device that writes down its calls.
+// and channels that write down their calls.
 
 #include <atomic>
 #include <chrono>
@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-#include "iv/plugin/core/PluginDevice.h"
+#include "iv/plugin/core/DeviceChannels.h"
 
 namespace iv::plugin {
 
@@ -180,74 +180,128 @@ inline std::string textOf(const base::ByteSource& i_source) {
   return text;
 }
 
-class RecordingDevice final : public PluginDevice {
+// The channels of one window, as fakes that write down their calls in one
+// list: the device of the window and the two mirrors. The calls of the second
+// mirror start with "second ". The device and the first mirror are ready, the
+// second is not. Each display is 1000 x 2000.
+class RecordingDevice {
  public:
+  RecordingDevice() = default;
+  RecordingDevice(const RecordingDevice&) = delete;
+  RecordingDevice& operator=(const RecordingDevice&) = delete;
+
   std::vector<std::string> calls;
 
-  void key(const KeyAction i_action, const uint32_t i_code) override {
-    calls.push_back(std::format(
-        "key {} {}", i_action == KEY_ACTION_DOWN ? "down" : "up", i_code));
-  }
-  void touch(const TouchAction i_action, const float i_x, const float i_y,
-             const uint64_t i_pointer) override {
-    const char* const names[] = {"down", "move", "up"};
-    calls.push_back(std::format("touch {} {:.2f} {:.2f} {}", names[i_action],
-                                i_x, i_y, i_pointer));
-  }
-  void text(std::string i_utf8) override {
-    calls.push_back(std::format("text {}", i_utf8));
-  }
-  void shell(std::string i_command) override {
-    calls.push_back(std::format("shell {}", i_command));
-  }
-  // The tickets count from 1. A test puts the answers in `answers`.
-  uint64_t exec(std::string i_command,
-                const std::chrono::milliseconds i_time) override {
-    calls.push_back(std::format("exec {}", i_command));
-    execTimes.push_back(i_time);
-    return ++lastTicket;
-  }
-  std::vector<ExecDone> takeExecDone() override {
-    return std::exchange(answers, {});
-  }
-  // Each stream that the plugin opens, for the test to drive. With full,
-  // none is given.
-  std::shared_ptr<DeviceStream> spawn(std::string i_command) override {
-    calls.push_back(std::format("spawn {}", i_command));
-    return newStream();
-  }
-  std::shared_ptr<DeviceStream> connect(std::string i_address) override {
-    calls.push_back(std::format("connect {}", i_address));
-    return newStream();
-  }
-  std::shared_ptr<DeviceStream> newStream() {
-    if (full) {
-      return nullptr;
-    }
-    streams.push_back(std::make_shared<FakeStream>());
-    return streams.back();
-  }
+  // Not ready: each call of the channel is dropped, and the plugin sees it.
+  bool adbReady = true;
+  bool scrcpyReady = true;
+  bool secondReady = false;
+  ScreenInfo display{1000U, 2000U};
 
-  // Each copy, for the test to end.
-  std::shared_ptr<DeviceJob> push(
-      std::shared_ptr<const base::ByteSource> i_data, std::string i_path,
-      const uint32_t i_mode) override {
-    calls.push_back(std::format("push {} {:o}", i_path, i_mode));
-    auto job = std::make_shared<FakeJob>();
-    job->bytes = textOf(*i_data);
-    job->path = std::move(i_path);
-    job->mode = i_mode;
-    jobs.push_back(job);
-    return job;
-  }
-
+  // With full, spawn and openTunnel give none.
   bool full = false;
   std::vector<std::shared_ptr<FakeStream>> streams;
   std::vector<std::shared_ptr<FakeJob>> jobs;
 
+  // The tickets of exec count from 1. A test puts the answers in `answers`.
   uint64_t lastTicket = 0U;
   std::vector<ExecDone> answers;
   std::vector<std::chrono::milliseconds> execTimes;
+
+  AdbDeviceChannel& adb() { return m_adb; }
+  ScrcpyChannel& scrcpy(const MirrorSlot i_slot = MIRROR_SLOT_FIRST) {
+    return i_slot == MIRROR_SLOT_FIRST ? m_scrcpy : m_second;
+  }
+  const PluginChannels& channels() const { return m_channels; }
+
+ private:
+  class Adb final : public AdbDeviceChannel {
+   public:
+    explicit Adb(RecordingDevice& o_owner) : m_owner(o_owner) {}
+
+    bool ready() const override { return m_owner.adbReady; }
+    void shell(std::string i_command) override {
+      m_owner.calls.push_back(std::format("shell {}", i_command));
+    }
+    uint64_t exec(std::string i_command,
+                  const std::chrono::milliseconds i_time) override {
+      m_owner.calls.push_back(std::format("exec {}", i_command));
+      m_owner.execTimes.push_back(i_time);
+      return ++m_owner.lastTicket;
+    }
+    std::vector<ExecDone> takeExecDone() override {
+      return std::exchange(m_owner.answers, {});
+    }
+    std::shared_ptr<DeviceStream> spawn(std::string i_command) override {
+      m_owner.calls.push_back(std::format("spawn {}", i_command));
+      return newStream();
+    }
+    std::shared_ptr<DeviceStream> openTunnel(std::string i_address) override {
+      m_owner.calls.push_back(std::format("tunnel {}", i_address));
+      return newStream();
+    }
+    std::shared_ptr<DeviceJob> push(
+        std::shared_ptr<const base::ByteSource> i_data, std::string i_path,
+        const uint32_t i_mode) override {
+      m_owner.calls.push_back(std::format("push {} {:o}", i_path, i_mode));
+      auto job = std::make_shared<FakeJob>();
+      job->bytes = textOf(*i_data);
+      job->path = std::move(i_path);
+      job->mode = i_mode;
+      m_owner.jobs.push_back(job);
+      return job;
+    }
+
+   private:
+    std::shared_ptr<DeviceStream> newStream() {
+      if (m_owner.full) {
+        return nullptr;
+      }
+      m_owner.streams.push_back(std::make_shared<FakeStream>());
+      return m_owner.streams.back();
+    }
+
+    RecordingDevice& m_owner;
+  };
+
+  class Scrcpy final : public ScrcpyChannel {
+   public:
+    Scrcpy(RecordingDevice& o_owner, const MirrorSlot i_slot)
+        : m_owner(o_owner), m_slot(i_slot) {}
+
+    bool ready() const override {
+      return m_slot == MIRROR_SLOT_FIRST ? m_owner.scrcpyReady
+                                         : m_owner.secondReady;
+    }
+    ScreenInfo display() const override { return m_owner.display; }
+    void key(const KeyAction i_action, const uint32_t i_code) override {
+      record(std::format("key {} {}",
+                         i_action == KEY_ACTION_DOWN ? "down" : "up", i_code));
+    }
+    void touch(const TouchAction i_action, const float i_x, const float i_y,
+               const uint64_t i_pointer) override {
+      const char* const names[] = {"down", "move", "up"};
+      record(std::format("touch {} {:.0f} {:.0f} {}", names[i_action], i_x, i_y,
+                         i_pointer));
+    }
+    void text(std::string i_utf8) override {
+      record(std::format("text {}", i_utf8));
+    }
+
+   private:
+    void record(std::string i_call) {
+      m_owner.calls.push_back(m_slot == MIRROR_SLOT_FIRST ? std::move(i_call)
+                                                          : "second " + i_call);
+    }
+
+    RecordingDevice& m_owner;
+    MirrorSlot m_slot;
+  };
+
+  Adb m_adb{*this};
+  Scrcpy m_scrcpy{*this, MIRROR_SLOT_FIRST};
+  Scrcpy m_second{*this, MIRROR_SLOT_SECOND};
+  PluginChannels m_channels{.adb = &m_adb, .scrcpy = {&m_scrcpy, &m_second}};
 };
 
 }  // namespace iv::plugin

@@ -405,14 +405,12 @@ TEST_CASE("MirrorUpdate: Stop during a drag sends UP before it stops") {
   const MirrorState state =
       pointer(runningState(), TOUCH_ACTION_DOWN, 7U, 9U).state;
   const Step step = MirrorUpdate::apply(state, StopPressed{});
-  REQUIRE(step.out.size() == 3U);
+  REQUIRE(step.out.size() == 2U);
   const Touch* const touch = touchOf(step.out.front());
   REQUIRE(touch != nullptr);
   CHECK(touch->action == TOUCH_ACTION_UP);
   CHECK(touch->x == 7U);
   CHECK(touch->y == 9U);
-  // The plugins' streams are of the mirror that ends.
-  CHECK(std::holds_alternative<EndDeviceWork>(step.out[1]));
   CHECK(std::holds_alternative<StopMirror>(step.out.back()));
   CHECK_FALSE(step.state.pressed);
 }
@@ -421,13 +419,12 @@ TEST_CASE("MirrorUpdate: a display change during a drag ends the touch") {
   const MirrorState state =
       pointer(runningState(), TOUCH_ACTION_DOWN, 7U, 9U).state;
   const Step step = MirrorUpdate::apply(state, DisplayChosen{4U});
-  REQUIRE(step.out.size() == 4U);
+  REQUIRE(step.out.size() == 3U);
   const Touch* const touch = touchOf(step.out[0]);
   REQUIRE(touch != nullptr);
   CHECK(touch->action == TOUCH_ACTION_UP);
-  CHECK(std::holds_alternative<EndDeviceWork>(step.out[1]));
-  CHECK(std::holds_alternative<StopMirror>(step.out[2]));
-  const auto* const start = std::get_if<StartMirror>(&step.out[3]);
+  CHECK(std::holds_alternative<StopMirror>(step.out[1]));
+  const auto* const start = std::get_if<StartMirror>(&step.out[2]);
   REQUIRE(start != nullptr);
   CHECK(start->request.displayId == 4U);
   CHECK(start->request.ticket == step.state.ticket);
@@ -474,9 +471,7 @@ TEST_CASE("MirrorUpdate: a mirror that ends during a drag sends nothing") {
   const Step step = MirrorUpdate::apply(
       state, FromMirror{Stopped{state.ticket,
                                 base::Error{base::ERROR_CODE_IO, "gone"}}});
-  // No touch: only the plugins' streams end.
-  REQUIRE(step.out.size() == 1U);
-  CHECK(std::holds_alternative<EndDeviceWork>(step.out.front()));
+  CHECK(step.out.empty());
   CHECK_FALSE(step.state.pressed);
 }
 
@@ -596,7 +591,7 @@ TEST_CASE("MirrorUpdate: Stop during a swipe lifts the three fingers") {
   state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
   state = pointer(std::move(state), TOUCH_ACTION_MOVE, 400U, 850U).state;
   const Step step = MirrorUpdate::apply(state, StopPressed{});
-  REQUIRE(step.out.size() == 5U);  // three fingers, EndDeviceWork, StopMirror
+  REQUIRE(step.out.size() == 4U);  // three fingers, StopMirror
   for (size_t index = 0U; index < 3U; ++index) {
     CHECK(touchOf(step.out[index])->action == TOUCH_ACTION_UP);
     CHECK(touchOf(step.out[index])->y == 850U);
@@ -608,12 +603,11 @@ TEST_CASE("MirrorUpdate: Stop during a swipe lifts the three fingers") {
 TEST_CASE("MirrorUpdate: Stop before the drag of a swipe sends no finger") {
   MirrorState state = MirrorUpdate::apply(runningState(), SwipeToggled{}).state;
   const Step armed = MirrorUpdate::apply(state, StopPressed{});
-  REQUIRE(armed.out.size() == 2U);  // EndDeviceWork, StopMirror
+  REQUIRE(armed.out.size() == 1U);  // StopMirror
   CHECK_FALSE(armed.state.swipeArmed);
   state = pointer(std::move(state), TOUCH_ACTION_DOWN, 400U, 800U).state;
   const Step held = MirrorUpdate::apply(state, StopPressed{});
-  REQUIRE(held.out.size() == 2U);
-  CHECK(std::holds_alternative<EndDeviceWork>(held.out.front()));
+  REQUIRE(held.out.size() == 1U);
   CHECK(std::holds_alternative<StopMirror>(held.out.back()));
   CHECK_FALSE(held.state.swipe);
 }
@@ -649,8 +643,7 @@ TEST_CASE("MirrorUpdate: a rotation or the end of the mirror ends the swipe") {
   const Step ended = MirrorUpdate::apply(
       armed, FromMirror{Stopped{armed.ticket,
                                 base::Error{base::ERROR_CODE_IO, "gone"}}});
-  REQUIRE(ended.out.size() == 1U);  // the streams end: no finger
-  CHECK(std::holds_alternative<EndDeviceWork>(ended.out.front()));
+  CHECK(ended.out.empty());  // no finger is down
   CHECK_FALSE(ended.state.swipeArmed);
 }
 
@@ -724,9 +717,8 @@ TEST_CASE("MirrorUpdate: plugin messages are dropped with no mirror") {
   const MirrorState idle = chosenState();
   CHECK(MirrorUpdate::apply(idle, PluginKey{KEY_ACTION_DOWN, 4U}).out.empty());
   CHECK(MirrorUpdate::apply(idle, PluginText{"a"}).out.empty());
-  CHECK(MirrorUpdate::apply(idle, PluginShell{"ls"}).out.empty());
   CHECK(
-      MirrorUpdate::apply(idle, PluginTouch{TOUCH_ACTION_DOWN, 0.5F, 0.5F, 0U})
+      MirrorUpdate::apply(idle, PluginTouch{TOUCH_ACTION_DOWN, 5.0F, 5.0F, 0U})
           .out.empty());
 }
 
@@ -741,10 +733,11 @@ TEST_CASE("MirrorUpdate: a plugin text goes to the device") {
   CHECK(MirrorUpdate::apply(runningState(), PluginText{""}).out.empty());
 }
 
-TEST_CASE("MirrorUpdate: a plugin touch is in pixels of the video") {
-  // The video is 800 x 1600.
+TEST_CASE("MirrorUpdate: a plugin touch is in pixels of the display") {
+  // The video is 800 x 1600, and no display is listed: the display is the
+  // video.
   const Step step = MirrorUpdate::apply(
-      runningState(), PluginTouch{TOUCH_ACTION_DOWN, 0.25F, 0.5F, 3U});
+      runningState(), PluginTouch{TOUCH_ACTION_DOWN, 200.0F, 800.0F, 3U});
   REQUIRE(step.out.size() == 1U);
   const Touch* const touch = touchOf(step.out[0]);
   REQUIRE(touch != nullptr);
@@ -792,123 +785,28 @@ TEST_CASE(
   CHECK(MirrorUpdate::displaySize(state) == VideoSize{});
 }
 
+TEST_CASE("MirrorUpdate: a plugin touch on a larger display is scaled") {
+  // The display is 1600 x 3200, and the video half of it.
+  MirrorState state = runningState();
+  state.displays = {{0U, 1600U, 3200U, std::nullopt}};
+  state.displayId = 0U;
+  const Step step = MirrorUpdate::apply(
+      state, PluginTouch{TOUCH_ACTION_DOWN, 400.0F, 1600.0F, 0U});
+  const Touch* const touch = touchOf(step.out.at(0U));
+  REQUIRE(touch != nullptr);
+  CHECK(touch->x == 200U);
+  CHECK(touch->y == 800U);
+  CHECK(touch->videoWidth == 800U);
+}
+
 TEST_CASE("MirrorUpdate: a plugin touch at the far edge is the last pixel") {
   const Step step = MirrorUpdate::apply(
-      runningState(), PluginTouch{TOUCH_ACTION_UP, 1.0F, 2.0F, 0U});
+      runningState(), PluginTouch{TOUCH_ACTION_UP, 800.0F, 1700.0F, 0U});
   const Touch* const touch = touchOf(step.out.at(0U));
   REQUIRE(touch != nullptr);
   CHECK(touch->x == 799U);
   CHECK(touch->y == 1599U);
   CHECK(touch->action == TOUCH_ACTION_UP);
-}
-
-TEST_CASE("MirrorUpdate: a plugin shell goes to the mirror's device") {
-  const Step step =
-      MirrorUpdate::apply(runningState(), PluginShell{"printf a > /x"});
-  const auto* const shell = firstOf<RunShell>(step);
-  REQUIRE(shell != nullptr);
-  CHECK(shell->serial == "R1");
-  CHECK(shell->command == "printf a > /x");
-}
-
-TEST_CASE(
-    "MirrorUpdate: a plugin exec goes to the mirror's device, with its "
-    "ticket") {
-  const Step step = MirrorUpdate::apply(
-      runningState(),
-      PluginExec{7U, "getprop a", std::chrono::milliseconds(1500)});
-  const auto* const exec = firstOf<RunExec>(step);
-  REQUIRE(exec != nullptr);
-  CHECK(exec->serial == "R1");
-  CHECK(exec->command == "getprop a");
-  CHECK(exec->ticket == 7U);
-  CHECK(exec->time == std::chrono::milliseconds(1500));
-}
-
-TEST_CASE("MirrorUpdate: a plugin exec with no mirror is answered: no device") {
-  for (const MirrorState& state : {chosenState(), MirrorState{}}) {
-    const Step step = MirrorUpdate::apply(state, PluginExec{3U, "ls"});
-    REQUIRE(step.out.size() == 1U);
-    const auto* const report = firstOf<ReportExec>(step);
-    REQUIRE(report != nullptr);
-    CHECK(report->done.ticket == 3U);
-    CHECK(report->done.status == SHELL_STATUS_NO_DEVICE);
-  }
-  const Step empty = MirrorUpdate::apply(runningState(), PluginExec{4U, ""});
-  const auto* const report = firstOf<ReportExec>(empty);
-  REQUIRE(report != nullptr);
-  CHECK(report->done.status == SHELL_STATUS_NO_DEVICE);
-}
-
-TEST_CASE("MirrorUpdate: a plugin's stream opens on the mirror's device") {
-  const auto stream = std::make_shared<MirrorStream>();
-  const StreamTarget target{STREAM_KIND_TCP, {}, 8080U};
-  const Step step =
-      MirrorUpdate::apply(runningState(), PluginOpenStream{stream, target});
-  REQUIRE(step.out.size() == 1U);
-  const auto* const open = firstOf<OpenStream>(step);
-  REQUIRE(open != nullptr);
-  CHECK(open->serial == "R1");
-  CHECK(open->stream == stream);
-  CHECK(open->target == target);
-}
-
-TEST_CASE("MirrorUpdate: a plugin's stream with no mirror is refused") {
-  for (const MirrorState& state : {chosenState(), MirrorState{}}) {
-    const auto stream = std::make_shared<MirrorStream>();
-    const Step step = MirrorUpdate::apply(
-        state, PluginOpenStream{stream, {STREAM_KIND_PROCESS, "ls", 0U}});
-    REQUIRE(step.out.size() == 1U);
-    const auto* const refuse = firstOf<RefuseStream>(step);
-    REQUIRE(refuse != nullptr);
-    CHECK(refuse->stream == stream);
-  }
-}
-
-TEST_CASE("MirrorUpdate: a plugin's copy goes to the device of the mirror") {
-  const auto push = std::make_shared<MirrorPush>();
-  const auto data = base::MemorySource::ofText("ELF");
-  const Step step = MirrorUpdate::apply(
-      runningState(), PluginPush{push, data, "/data/local/tmp/t", 0755U});
-  REQUIRE(step.out.size() == 1U);
-  const auto* const run = firstOf<RunPush>(step);
-  REQUIRE(run != nullptr);
-  CHECK(run->serial == "R1");
-  CHECK(run->push == push);
-  CHECK(run->data == data);
-  CHECK(run->path == "/data/local/tmp/t");
-  CHECK(run->mode == 0755U);
-}
-
-TEST_CASE("MirrorUpdate: a plugin's copy with no mirror is refused") {
-  for (const MirrorState& state : {chosenState(), MirrorState{}}) {
-    const auto push = std::make_shared<MirrorPush>();
-    const Step step = MirrorUpdate::apply(
-        state, PluginPush{push, base::MemorySource::ofText("x"), "/x", 0644U});
-    REQUIRE(step.out.size() == 1U);
-    const auto* const refuse = firstOf<RefusePush>(step);
-    REQUIRE(refuse != nullptr);
-    CHECK(refuse->push == push);
-  }
-}
-
-TEST_CASE("MirrorUpdate: a new mirror ends the streams of the old one") {
-  const Step step = MirrorUpdate::apply(chosenState(), StartPressed{});
-  REQUIRE(step.out.size() == 2U);
-  CHECK(std::holds_alternative<EndDeviceWork>(step.out.front()));
-}
-
-TEST_CASE(
-    "MirrorUpdate: the answer of a command is reported, whatever the mirror") {
-  // Its ticket is the command's: it is not the mirror's, and is not dropped.
-  MirrorState state = runningState();
-  const Step step = MirrorUpdate::apply(
-      state, FromMirror{ShellDone{999U, SHELL_STATUS_OK, "out"}});
-  const auto* const report = firstOf<ReportExec>(step);
-  REQUIRE(report != nullptr);
-  CHECK(report->done.ticket == 999U);
-  CHECK(report->done.output == "out");
-  CHECK(MirrorUpdate::isActive(step.state));
 }
 
 TEST_CASE("MirrorUpdate: Retry asks the devices again") {

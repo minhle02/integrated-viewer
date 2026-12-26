@@ -13,6 +13,8 @@ namespace iv::plugin {
 
 // The most assets that a plugin declares.
 constexpr size_t MOST_ASSETS = 64U;
+// The most Lua files that a plugin declares.
+constexpr size_t MOST_FILES = 256U;
 
 enum AssetStatus : uint8_t {
   ASSET_STATUS_LOADING = 0,  // on the web, while the page fetches it

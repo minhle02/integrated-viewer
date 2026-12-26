@@ -1,5 +1,7 @@
 # Plugins, API 2: design
 
+> The [plugin platform](../plugin-platform/DESIGN.md) replaces the API and the device port of this file. Read this file for the history of tasks, the overlay, streams and assets. Where the two differ, the plugin platform is correct.
+
 This file gives how plugin API 2 works. [INTENT.md](INTENT.md) says what it does. The design of API 1, which stays, is in [plugins/DESIGN.md](../plugins/DESIGN.md). This file uses its names: `LuaPlugin`, `PluginHost`, `ExtensionPanel`, `PluginDevice`, `MirrorPluginDevice`, `PanelOverlay`.
 
 ## 1. Summary
@@ -876,7 +878,7 @@ void TaskScheduler::tick(const TimePoint i_now, const TimePoint i_budgetEnd) {
 
 ### 3.13 Editor support
 
-`docs/features/plugins/types/iv-plugin.lua` gets the classes `IvTask`, `IvProcess`, `IvSocket`, `IvReader`, `IvCapture`, `IvInputEvent`, the tables `task`, `overlay` and `assets`, and the new calls of `dev`. Each one says `API 2` in its comment.
+`docs/features/plugin-platform/types/iv-plugin.lua` gets the classes `IvTask`, `IvProcess`, `IvSocket`, `IvReader`, `IvCapture`, `IvInputEvent`, the tables `task`, `overlay` and `assets`, and the new calls of `dev`. Each one says `API 2` in its comment.
 
 ## 4. Examples
 

@@ -1,5 +1,5 @@
-// The overlay of plugin API 2: shapes, overlay.onInput, captures and
-// selections.
+// The overlay of the first mirror: shapes, mirrorOverlay.onInput, captures
+// and selections.
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
@@ -22,19 +22,20 @@ PointerEvent at(const PointerKind i_kind, const float i_x, const float i_y) {
 
 }  // namespace
 
-TEST_CASE("Overlay: API 1 has no overlay") {
-  const auto loaded = load("assert(overlay == nil)", 1U);
+TEST_CASE("Overlay: the global is mirrorOverlay, not overlay") {
+  const auto loaded =
+      load("assert(overlay == nil)\nassert(mirrorOverlay ~= nil)");
   CHECK(loaded->error().empty());
 }
 
 TEST_CASE("Overlay: the shapes of a plugin go to its slot") {
   const auto loaded = load(R"(
-    overlay.line(0, 0, 10, 20, { stroke = "accent", width = 2 })
-    overlay.rect(1, 2, 3, 4, { fill = "red", alpha = 0.5 })
-    overlay.circle(5, 6, 7)
-    overlay.text(8, 9, "hi", { size = "small" })
+    mirrorOverlay.line(0, 0, 10, 20, { stroke = "accent", width = 2 })
+    mirrorOverlay.rect(1, 2, 3, 4, { fill = "red", alpha = 0.5 })
+    mirrorOverlay.circle(5, 6, 7)
+    mirrorOverlay.text(8, 9, "hi", { size = "small" })
   )",
-                           2U, {}, 1U);
+                           {}, 1U);
   REQUIRE(loaded->error().empty());
   const auto& shapes = loaded->scene.drawing(1U).shapes;
   REQUIRE(shapes.size() == 4U);
@@ -54,14 +55,14 @@ TEST_CASE("Overlay: the shapes of a plugin go to its slot") {
 
 TEST_CASE("Overlay: clear, setVisible and the limit of shapes") {
   const auto loaded = load(R"(
-    overlay.rect(0, 0, 1, 1)
-    overlay.setVisible(false)
+    mirrorOverlay.rect(0, 0, 1, 1)
+    mirrorOverlay.setVisible(false)
   )");
   CHECK_FALSE(loaded->scene.drawing(0U).visible);
   CHECK(loaded->scene.drawing(0U).shapes.size() == 1U);
   const auto many = load(R"(
-    overlay.clear()
-    for i = 1, 5000 do overlay.circle(i, i, 1) end
+    mirrorOverlay.clear()
+    for i = 1, 5000 do mirrorOverlay.circle(i, i, 1) end
   )");
   CHECK(has(many->error(), "at most 4096 shapes"));
   // The plugin stopped: its shapes went.
@@ -70,9 +71,11 @@ TEST_CASE("Overlay: clear, setVisible and the limit of shapes") {
 
 TEST_CASE("Overlay: a bad shape or style is an error") {
   for (const char* const code :
-       {"overlay.line(0, 0, 'x', 1)", "overlay.rect(0, 0, 1, 1, { alpha = 2 })",
-        "overlay.circle(0, 0, 1, { glow = 1 })", "overlay.text(0, 0, 5)",
-        "overlay.setVisible(1)", "overlay.onInput(5)"}) {
+       {"mirrorOverlay.line(0, 0, 'x', 1)",
+        "mirrorOverlay.rect(0, 0, 1, 1, { alpha = 2 })",
+        "mirrorOverlay.circle(0, 0, 1, { glow = 1 })",
+        "mirrorOverlay.text(0, 0, 5)", "mirrorOverlay.setVisible(1)",
+        "mirrorOverlay.onInput(5)"}) {
     const auto loaded = load(code);
     CHECK_FALSE(loaded->error().empty());
   }
@@ -81,12 +84,12 @@ TEST_CASE("Overlay: a bad shape or style is an error") {
 TEST_CASE("Overlay: size and pointer are in display pixels") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local w, h = overlay.size()
-      local x, y = overlay.pointer()
-      dev.shell(w .. " " .. h .. " " .. tostring(x))
+      local w, h = mirrorOverlay.size()
+      local x, y = mirrorOverlay.pointer()
+      adbDeviceChannel.shell(w .. " " .. h .. " " .. tostring(x))
       task.sleep(0)
-      x, y = overlay.pointer()
-      dev.shell(x .. " " .. y)
+      x, y = mirrorOverlay.pointer()
+      adbDeviceChannel.shell(x .. " " .. y)
     end)
   )");
   loaded->tick();
@@ -98,36 +101,35 @@ TEST_CASE("Overlay: size and pointer are in display pixels") {
 
 TEST_CASE("Overlay: onInput sees each event, as a call that is not a task") {
   const auto loaded = load(R"(
-    overlay.onInput(function(e)
-      dev.shell(e.kind .. " " .. e.x .. " " .. e.y .. " " .. tostring(e.steps))
+    mirrorOverlay.onInput(function(e)
+      adbDeviceChannel.shell(e.kind .. " " .. e.x .. " " .. e.y .. " " .. tostring(e.steps))
     end)
   )");
-  loaded->plugin->watch(at(POINTER_KIND_PRESS, 1.0F, 2.0F), loaded->device);
-  loaded->plugin->watch({POINTER_KIND_WHEEL, 3.0F, 4.0F, -1.0F},
-                        loaded->device);
+  loaded->plugin->watch(at(POINTER_KIND_PRESS, 1.0F, 2.0F));
+  loaded->plugin->watch({POINTER_KIND_WHEEL, 3.0F, 4.0F, -1.0F});
   CHECK(loaded->device.calls ==
         Calls{"shell press 1.0 2.0 nil", "shell wheel 3.0 4.0 -1.0"});
   const auto waits = load(R"(
-    overlay.onInput(function(e) task.sleep(1) end)
+    mirrorOverlay.onInput(function(e) task.sleep(1) end)
   )");
-  waits->plugin->watch(at(POINTER_KIND_HOVER, 0.0F, 0.0F), waits->device);
+  waits->plugin->watch(at(POINTER_KIND_HOVER, 0.0F, 0.0F));
   CHECK(has(waits->error(), "task.sleep can wait only in a task"));
 }
 
 TEST_CASE("Overlay: onInput(nil) stops the watch") {
   const auto loaded = load(R"(
-    overlay.onInput(function(e) dev.shell("seen") end)
-    overlay.onInput(nil)
+    mirrorOverlay.onInput(function(e) adbDeviceChannel.shell("seen") end)
+    mirrorOverlay.onInput(nil)
   )");
-  loaded->plugin->watch(at(POINTER_KIND_PRESS, 1.0F, 2.0F), loaded->device);
+  loaded->plugin->watch(at(POINTER_KIND_PRESS, 1.0F, 2.0F));
   CHECK(loaded->device.calls.empty());
 }
 
 TEST_CASE("Overlay: onResize starts a task with the size") {
   const auto loaded = load(R"(
-    overlay.onResize(function(w, h)
+    mirrorOverlay.onResize(function(w, h)
       task.sleep(1)
-      dev.shell("size " .. w .. " " .. h)
+      adbDeviceChannel.shell("size " .. w .. " " .. h)
     end)
   )");
   loaded->plugin->resized({1080U, 2400U});
@@ -140,10 +142,10 @@ TEST_CASE("Overlay: onResize starts a task with the size") {
 TEST_CASE("Overlay: a capture reads the events that the device does not get") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local cap <close> = overlay.capture()
+      local cap <close> = mirrorOverlay.capture()
       for i = 1, 3 do
         local e = cap:next()
-        dev.shell(e.kind .. " " .. e.x .. " " .. e.y)
+        adbDeviceChannel.shell(e.kind .. " " .. e.x .. " " .. e.y)
       end
     end)
   )");
@@ -166,12 +168,12 @@ TEST_CASE("Overlay: a capture reads the events that the device does not get") {
 TEST_CASE("Overlay: a capture that ends gives nil and the reason") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local cap = overlay.capture()
+      local cap = mirrorOverlay.capture()
       local e, why = cap:next()
-      dev.shell(tostring(e) .. " " .. why)
+      adbDeviceChannel.shell(tostring(e) .. " " .. why)
       cap:release()
       e, why = cap:next()
-      dev.shell("again " .. tostring(e) .. " " .. why)
+      adbDeviceChannel.shell("again " .. tostring(e) .. " " .. why)
     end)
   )");
   loaded->tick();
@@ -184,18 +186,18 @@ TEST_CASE("Overlay: a capture that ends gives nil and the reason") {
 TEST_CASE("Overlay: a second capture is busy; none with no device or hidden") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local a = overlay.capture()
-      local b, why = overlay.capture()
-      dev.shell(tostring(b) .. " " .. why)
-      local p, pwhy = overlay.selectPoint()
-      dev.shell(tostring(p) .. " " .. pwhy)
+      local a = mirrorOverlay.capture()
+      local b, why = mirrorOverlay.capture()
+      adbDeviceChannel.shell(tostring(b) .. " " .. why)
+      local p, pwhy = mirrorOverlay.selectPoint()
+      adbDeviceChannel.shell(tostring(p) .. " " .. pwhy)
       a:release()
       task.sleep(0)
-      local c, cwhy = overlay.capture()
-      dev.shell(tostring(c) .. " " .. cwhy)
+      local c, cwhy = mirrorOverlay.capture()
+      adbDeviceChannel.shell(tostring(c) .. " " .. cwhy)
       task.sleep(0)
-      local d, dwhy = overlay.capture()
-      dev.shell(tostring(d) .. " " .. dwhy)
+      local d, dwhy = mirrorOverlay.capture()
+      adbDeviceChannel.shell(tostring(d) .. " " .. dwhy)
     end)
   )");
   loaded->tick();
@@ -211,7 +213,7 @@ TEST_CASE("Overlay: a second capture is busy; none with no device or hidden") {
 TEST_CASE("Overlay: the end of the task that made a capture ends it") {
   const auto loaded = load(R"(
     task.spawn(function()
-      kept = overlay.capture()
+      kept = mirrorOverlay.capture()
     end)
   )");
   loaded->tick();
@@ -221,12 +223,12 @@ TEST_CASE("Overlay: the end of the task that made a capture ends it") {
 TEST_CASE("Overlay: selectRegion gives the box of the drag") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local box = overlay.selectRegion()
-      dev.shell(box.x .. " " .. box.y .. " " .. box.w .. " " .. box.h)
-      local x, y = overlay.selectPoint()
-      dev.shell(x .. " " .. y)
-      local none, why = overlay.selectRegion()
-      dev.shell(tostring(none) .. " " .. why)
+      local box = mirrorOverlay.selectRegion()
+      adbDeviceChannel.shell(box.x .. " " .. box.y .. " " .. box.w .. " " .. box.h)
+      local x, y = mirrorOverlay.selectPoint()
+      adbDeviceChannel.shell(x .. " " .. y)
+      local none, why = mirrorOverlay.selectRegion()
+      adbDeviceChannel.shell(tostring(none) .. " " .. why)
     end)
   )");
   loaded->tick();
@@ -246,8 +248,8 @@ TEST_CASE("Overlay: selectRegion gives the box of the drag") {
 }
 
 TEST_CASE("Overlay: a capture works only in a task") {
-  const auto loaded = load("overlay.capture()");
-  CHECK(has(loaded->error(), "overlay.capture can wait only in a task"));
+  const auto loaded = load("mirrorOverlay.capture()");
+  CHECK(has(loaded->error(), "mirrorOverlay.capture can wait only in a task"));
 }
 
 }  // namespace iv::plugin

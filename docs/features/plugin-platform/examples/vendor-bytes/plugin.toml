@@ -1,0 +1,4 @@
+name = "vendor-bytes"
+title = "Vendor steering wheel"
+entry_point = "panel.lua"
+files = ["panel.lua"]

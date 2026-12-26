@@ -1,13 +1,10 @@
 # The mirrors on the device loop: the server's copy and start, the video to the
-# decoder, the control messages, and the shell work, streams and copies of the
-# plugins.
+# decoder, the control messages, and the list of displays.
 iv_add_module(iv_scrcpy_mirror
   SOURCES
     src/HubBook.cpp
-    src/HubCopySteps.cpp
+    src/HubListingSteps.cpp
     src/HubRunSteps.cpp
-    src/HubShellSteps.cpp
-    src/HubStreamSteps.cpp
     src/HubTasks.cpp
     src/MirrorHub.cpp
     src/MirrorHubUpdate.cpp

@@ -39,7 +39,9 @@
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
+#include "WindowPlugins.h"
 #include "WindowTitle.h"
+#include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
@@ -81,6 +83,7 @@
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -198,7 +201,8 @@ int32_t run(const Options& i_options) {
   }
 
   // Made once for the whole app, and before everything that uses them, as long
-  // as it lives: the launcher, the devices and the mirrors' hub.
+  // as it lives: the launcher, the devices, the mirrors' hub and the hub of the
+  // other work on the devices.
   platform::ProcessServerLauncher launcher(platform::AdbLocator::find(
       i_options.adb, platform::AdbLocator::environment()));
   // The loop of the device features. It runs once they are made (see running),
@@ -210,6 +214,7 @@ int32_t run(const Options& i_options) {
   device::AdbDeviceService devices((*loop)->router(), launcher,
                                    device::AdbTimes{});
   scrcpy::MirrorHub hub((*loop)->router(), readServer());
+  adbdevicejobs::AdbDeviceJobsHub deviceJobs((*loop)->router());
 
   // The settings of the user, for the quick commands of the terminal, the
   // recent values of the log's quick filter, and the mode of the plugins'
@@ -226,22 +231,38 @@ int32_t run(const Options& i_options) {
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
 
-  // The two mirrors, each with all the plugins: those beside the program,
-  // then those of the user, where a later one replaces an earlier one with the
-  // same id. Each panel keeps its own choice. The second takes no display by
-  // itself: SecondDisplay gives it one.
+  // The plugins of the window: those beside the program, then those of the
+  // user, where a later one replaces an earlier one with the same name. They
+  // reach the device that the menu bar chose, which is made later: until then,
+  // there is none.
   std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
+  const mvu::Runtime<menubar::MenuBarUpdate>* barOfPlugins = nullptr;
+  apps::WindowPlugins plugins(
+      std::move(pluginFolders), deviceJobs,
+      {.serial = [&barOfPlugins]() -> std::optional<std::string> {
+         return barOfPlugins != nullptr ? barOfPlugins->state().chosen
+                                        : std::nullopt;
+       },
+       .wake = screen.waker(),
+       .redrawWithin =
+           [&screen](const uint32_t i_milliseconds) {
+             screen.redrawWithin(i_milliseconds);
+           }});
+
+  // The two mirrors, each with a card of each plugin. Each panel keeps its own
+  // choice. The second takes no display by itself: SecondDisplay gives it one.
   const std::filesystem::path decoder = beside(IV_OPENH264_FILE);
   DesktopMirror first(
       hub, devices, screen, decoder, scrcpy::MirrorState{},
-      MirrorPanel{.folders = pluginFolders, .settings = settingsStore});
+      MirrorPanel{.host = &plugins.host(), .settings = settingsStore});
   DesktopMirror second(
       hub, devices, screen, decoder,
       scrcpy::MirrorState{.displayId = std::nullopt, .takesBuiltIn = false},
-      MirrorPanel{.folders = std::move(pluginFolders),
+      MirrorPanel{.host = &plugins.host(),
+                  .slot = plugin::MIRROR_SLOT_SECOND,
                   .settings = settingsStore,
                   .section = plugin::PanelSettings::SECOND_SECTION});
 
@@ -383,6 +404,7 @@ int32_t run(const Options& i_options) {
   }
   mvu::Runtime<menubar::MenuBarUpdate> bar(std::move(barStart), barEffects,
                                            {barSource}, screen.waker());
+  barOfPlugins = &bar;
   apps::ShellEffects shellEffects(links, settingsStore);
   mvu::Runtime<IntegratedUpdate> integrated(shellStart, shellEffects, {},
                                             screen.waker());
@@ -455,6 +477,8 @@ int32_t run(const Options& i_options) {
     bar.step();
     integrated.step();
     apps::HandOver::run(bar.state(), links, bar.dispatcher());
+    // After the mirrors' steps: the plugins see each mirror as it is now.
+    plugins.tick();
     // The links are in the order of Widget, so the bits are the same.
     const WidgetSet active(bar.state().active.to_ulong());
     if (active != integrated.state().active) {

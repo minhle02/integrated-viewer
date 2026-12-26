@@ -1,5 +1,0 @@
-id = "vendor-bytes"
-name = "Vendor steering wheel"
-api = 1
-entry = "panel.lua"
-files = ["panel.lua"]

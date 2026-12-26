@@ -4,8 +4,8 @@
 
 It reads the tables that the app uses (modules/plugin/core/src/KeyNameData.inc
 and IconNameData.inc, which generate_plugin_tables.py makes), and writes
-docs/features/plugins/types/iv-names.lua. So the editor knows exactly the names
-that the app takes. Run it after generate_plugin_tables.py.
+docs/features/plugin-platform/types/iv-names.lua. So the editor knows exactly
+the names that the app takes. Run it after generate_plugin_tables.py.
 """
 
 import re
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "modules/plugin/core/src"
-OUTPUT = ROOT / "docs/features/plugins/types/iv-names.lua"
+OUTPUT = ROOT / "docs/features/plugin-platform/types/iv-names.lua"
 ROW = re.compile(r'\{"([^"]+)", (\d+)U\},')
 
 

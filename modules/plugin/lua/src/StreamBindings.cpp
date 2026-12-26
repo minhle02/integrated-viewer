@@ -44,7 +44,7 @@ StreamHandle& handleAt(lua_State* const o_lua, const int32_t i_index,
                        const char* const i_what) {
   StreamHandle* const handle = handleOf(o_lua, i_index);
   if (handle == nullptr) {
-    fail(std::format("{} works on what dev.spawn or dev.connect gave", i_what));
+    fail(std::format("{} works on what spawn or openTunnel gave", i_what));
   }
   return *handle;
 }
@@ -92,14 +92,14 @@ int pushText(lua_State* const o_lua) {
 
 // ---- Opening
 
-// After dev.spawn or dev.connect: the handle is at the top of the stack.
+// After spawn or openTunnel: the handle is at the top of the stack.
 int opened(lua_State* const o_lua) {
   {
     const StreamHandle& handle =
-        handleAt(o_lua, lua_gettop(o_lua), "dev.spawn");
+        handleAt(o_lua, lua_gettop(o_lua), "adbDeviceChannel.spawn");
     DeviceStream& stream = *handle.stream;
     if (stream.phase() == STREAM_PHASE_OPENING) {
-      Task& task = runningTask(o_lua, "dev.spawn");
+      Task& task = runningTask(o_lua, "adbDeviceChannel.spawn");
       task.wait =
           StreamWait{handle.stream, STREAM_WAIT_OPEN, STREAM_CHANNEL_STDOUT};
     } else if (stream.phase() == STREAM_PHASE_OPEN) {
@@ -138,17 +138,17 @@ bool keepStream(lua_State* const o_lua, StreamHandle& o_handle) {
   return true;
 }
 
-// dev.spawn(command): a Process, or nil and the reason.
-int devSpawn(lua_State* const o_lua) {
+// adbDeviceChannel.spawn(command): a Process, or nil and the reason.
+int adbSpawn(lua_State* const o_lua) {
   {
-    runningTask(o_lua, "dev.spawn");
-    PluginDevice& device = deviceOf(o_lua);
+    runningTask(o_lua, "adbDeviceChannel.spawn");
     const std::string_view command =
-        stringAt(o_lua, 1, "dev.spawn: the command");
+        stringAt(o_lua, 1, "adbDeviceChannel.spawn: the command");
     if (command.empty()) {
-      fail("dev.spawn: the command is empty");
+      fail("adbDeviceChannel.spawn: the command is empty");
     }
-    if (!Sandbox::contextOf(o_lua).ready) {
+    AdbDeviceChannel* const device = adbOf(o_lua);
+    if (device == nullptr || !device->ready()) {
       lua_pushnil(o_lua);
       lua_pushliteral(o_lua, "no device");
       return 2;
@@ -156,7 +156,7 @@ int devSpawn(lua_State* const o_lua) {
     lua_settop(o_lua, 1);
     StreamHandle& process = newHandle(o_lua, PROCESS_TYPE, 2);
     process.owner = true;
-    process.stream = device.spawn(std::string(command));
+    process.stream = device->spawn(std::string(command));
     if (!keepStream(o_lua, process)) {
       return 2;
     }
@@ -187,13 +187,12 @@ std::optional<uint16_t> portOf(const std::string_view i_text) {
   return static_cast<uint16_t>(port);
 }
 
-// dev.connect(address): a Socket, or nil and the reason.
-int devConnect(lua_State* const o_lua) {
+// adbDeviceChannel.openTunnel(address): a Socket, or nil and the reason.
+int adbOpenTunnel(lua_State* const o_lua) {
   {
-    runningTask(o_lua, "dev.connect");
-    PluginDevice& device = deviceOf(o_lua);
+    runningTask(o_lua, "adbDeviceChannel.openTunnel");
     const std::string_view address =
-        stringAt(o_lua, 1, "dev.connect: the address");
+        stringAt(o_lua, 1, "adbDeviceChannel.openTunnel: the address");
     constexpr std::string_view TCP = "tcp:";
     constexpr std::string_view LOCAL = "localabstract:";
     const bool tcp =
@@ -202,10 +201,11 @@ int devConnect(lua_State* const o_lua) {
         address.starts_with(LOCAL) && address.size() > LOCAL.size();
     if (!tcp && !local) {
       fail(
-          "dev.connect: the address is \"tcp:<1-65535>\" or "
+          "adbDeviceChannel.openTunnel: the address is \"tcp:<1-65535>\" or "
           "\"localabstract:<name>\"");
     }
-    if (!Sandbox::contextOf(o_lua).ready) {
+    AdbDeviceChannel* const device = adbOf(o_lua);
+    if (device == nullptr || !device->ready()) {
       lua_pushnil(o_lua);
       lua_pushliteral(o_lua, "no device");
       return 2;
@@ -214,7 +214,7 @@ int devConnect(lua_State* const o_lua) {
     StreamHandle& socket = newHandle(o_lua, READER_TYPE, 1);
     socket.owner = true;
     socket.socket = true;
-    socket.stream = device.connect(std::string(address));
+    socket.stream = device->openTunnel(std::string(address));
     if (!keepStream(o_lua, socket)) {
       return 2;
     }
@@ -382,8 +382,8 @@ void makeType(lua_State* const o_lua, const char* const i_name,
 
 }  // namespace
 
-void StreamBindings::install(lua_State* const o_lua, const int32_t i_dev) {
-  const int32_t dev = lua_absindex(o_lua, i_dev);
+void StreamBindings::install(lua_State* const o_lua, const int32_t i_channel) {
+  const int32_t channel = lua_absindex(o_lua, i_channel);
   const luaL_Reg processMethods[] = {entry<streamWrite>("write"),
                                      entry<processCloseInput>("closeInput"),
                                      entry<processWait>("wait"),
@@ -396,10 +396,10 @@ void StreamBindings::install(lua_State* const o_lua, const int32_t i_dev) {
       entry<streamClose>("close"), {nullptr, nullptr}};
   makeType(o_lua, READER_TYPE, readerMethods, false);
 
-  lua_pushcfunction(o_lua, guarded<devSpawn>);
-  lua_setfield(o_lua, dev, "spawn");
-  lua_pushcfunction(o_lua, guarded<devConnect>);
-  lua_setfield(o_lua, dev, "connect");
+  lua_pushcfunction(o_lua, guarded<adbSpawn>);
+  lua_setfield(o_lua, channel, "spawn");
+  lua_pushcfunction(o_lua, guarded<adbOpenTunnel>);
+  lua_setfield(o_lua, channel, "openTunnel");
 }
 
 void StreamBindings::closeAll(PluginContext& o_context) {

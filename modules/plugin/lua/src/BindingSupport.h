@@ -25,12 +25,17 @@ constexpr luaL_Reg entry(const char* const i_name) {
   return luaL_Reg{i_name, guarded<Binding>};
 }
 
-inline PluginDevice& deviceOf(lua_State* const o_lua) {
-  PluginDevice* const device = Sandbox::contextOf(o_lua).device;
-  if (device == nullptr) {
-    fail("dev works only while the app calls the plugin");
-  }
-  return *device;
+// The device channel of the window, or null.
+inline AdbDeviceChannel* adbOf(lua_State* const o_lua) {
+  const PluginChannels* const channels = Sandbox::contextOf(o_lua).channels;
+  return channels != nullptr ? channels->adb : nullptr;
+}
+
+// The channel of a mirror, or null.
+inline ScrcpyChannel* scrcpyOf(lua_State* const o_lua,
+                               const MirrorSlot i_slot) {
+  const PluginChannels* const channels = Sandbox::contextOf(o_lua).channels;
+  return channels != nullptr ? channels->scrcpy.at(i_slot) : nullptr;
 }
 
 inline std::string_view stringAt(lua_State* const o_lua, const int32_t i_index,

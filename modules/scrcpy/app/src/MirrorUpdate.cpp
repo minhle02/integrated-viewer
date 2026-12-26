@@ -101,9 +101,7 @@ Step startPressed(MirrorState i_state) {
   request.serial = *i_state.chosen;
   request.displayId = i_state.displayId.value_or(0U);
   request.ticket = i_state.ticket;
-  // A stream is of the mirror that ran before.
-  return {std::move(i_state),
-          {EndDeviceWork{}, StartMirror{std::move(request)}}};
+  return {std::move(i_state), {StartMirror{std::move(request)}}};
 }
 
 Step stopPressed(MirrorState i_state) {
@@ -114,7 +112,6 @@ Step stopPressed(MirrorState i_state) {
   // The news of the mirror that ends no longer counts.
   ++i_state.ticket;
   i_state.phase = MirrorStopped{};
-  out.emplace_back(EndDeviceWork{});
   out.emplace_back(StopMirror{});
   return {std::move(i_state), std::move(out)};
 }
@@ -135,7 +132,6 @@ Step displayChosen(MirrorState i_state, const DisplayChosen& i_choice) {
   i_state.phase = MirrorPushing{};
   i_state.videoWidth = 0U;
   i_state.videoHeight = 0U;
-  out.emplace_back(EndDeviceWork{});
   out.emplace_back(StopMirror{});
   MirrorRequest request;
   request.serial = *i_state.chosen;
@@ -262,26 +258,27 @@ Step wheel(MirrorState i_state, const Wheel& i_wheel) {
   return {std::move(i_state), {SendControl{scroll}}};
 }
 
-// Pixels of a fraction from 0 to 1 of a side: the last pixel at most.
-uint32_t pixelOf(const float i_fraction, const uint32_t i_side) {
-  if (i_side == 0U) {
-    return 0U;
-  }
-  const float clamped = std::clamp(i_fraction, 0.0F, 1.0F);
+// The video pixel of a display pixel, on one side. A point out of the display
+// is at its edge.
+uint32_t videoPixelOf(const float i_display, const uint32_t i_displaySide,
+                      const uint32_t i_videoSide) {
+  const float fraction =
+      std::clamp(i_display / static_cast<float>(i_displaySide), 0.0F, 1.0F);
   const auto pixel =
-      static_cast<uint32_t>(clamped * static_cast<float>(i_side));
-  return std::min(pixel, i_side - 1U);
+      static_cast<uint32_t>(fraction * static_cast<float>(i_videoSide));
+  return std::min(pixel, i_videoSide - 1U);
 }
 
+// x and y are display pixels: the video can be smaller than the display.
 Step pluginTouch(MirrorState i_state, const PluginTouch& i_touch) {
-  if (!isRunning(i_state) || i_state.videoWidth == 0U ||
-      i_state.videoHeight == 0U) {
+  const VideoSize display = MirrorUpdate::displaySize(i_state);
+  if (!isRunning(i_state) || display.width == 0U || display.height == 0U) {
     return {std::move(i_state), {}};
   }
   Touch touch;
   touch.action = i_touch.action;
-  touch.x = pixelOf(i_touch.x, i_state.videoWidth);
-  touch.y = pixelOf(i_touch.y, i_state.videoHeight);
+  touch.x = videoPixelOf(i_touch.x, display.width, i_state.videoWidth);
+  touch.y = videoPixelOf(i_touch.y, display.height, i_state.videoHeight);
   touch.videoWidth = i_state.videoWidth;
   touch.videoHeight = i_state.videoHeight;
   // The mouse has the generic finger, and the plugins their own range.
@@ -289,53 +286,9 @@ Step pluginTouch(MirrorState i_state, const PluginTouch& i_touch) {
   return {std::move(i_state), {SendControl{touch}}};
 }
 
-Step pluginShell(MirrorState i_state, const PluginShell& i_shell) {
-  if (!isRunning(i_state) || !i_state.chosen || i_shell.command.empty()) {
-    return {std::move(i_state), {}};
-  }
-  std::string serial = *i_state.chosen;
-  return {std::move(i_state), {RunShell{std::move(serial), i_shell.command}}};
-}
-
-// A command that the plugin reads the output of. With no mirror, or no device,
-// the answer is that there is none.
-Step pluginExec(MirrorState i_state, const PluginExec& i_exec) {
-  if (!isRunning(i_state) || !i_state.chosen || i_exec.command.empty()) {
-    return {std::move(i_state),
-            {ReportExec{{i_exec.ticket, SHELL_STATUS_NO_DEVICE, {}}}}};
-  }
-  std::string serial = *i_state.chosen;
-  return {
-      std::move(i_state),
-      {RunExec{std::move(serial), i_exec.command, i_exec.ticket, i_exec.time}}};
-}
-
-Step pluginOpenStream(MirrorState i_state, const PluginOpenStream& i_open) {
-  if (!isRunning(i_state) || !i_state.chosen) {
-    return {std::move(i_state), {RefuseStream{i_open.stream}}};
-  }
-  std::string serial = *i_state.chosen;
-  return {std::move(i_state),
-          {OpenStream{std::move(serial), i_open.stream, i_open.target}}};
-}
-
-Step pluginPush(MirrorState i_state, const PluginPush& i_push) {
-  if (!isRunning(i_state) || !i_state.chosen) {
-    return {std::move(i_state), {RefusePush{i_push.push}}};
-  }
-  std::string serial = *i_state.chosen;
-  return {std::move(i_state),
-          {RunPush{std::move(serial), i_push.push, i_push.data, i_push.path,
-                   i_push.mode}}};
-}
-
 // The news of the mirror asked for last.
 Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
   std::vector<MirrorCmd> out;
-  if (const auto* const done = std::get_if<ShellDone>(&i_event)) {
-    // Not about a mirror: its ticket is a command's.
-    return {std::move(i_state), {ReportExec{*done}}};
-  }
   if (const auto* const listed = std::get_if<DisplaysListed>(&i_event)) {
     if (listed->ticket == i_state.listTicket && !listed->error) {
       i_state.displays = listed->displays;
@@ -397,7 +350,6 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
     i_state.swipe.reset();
     i_state.swipeArmed = false;
     i_state.phase = MirrorStopped{stopped->error};
-    out.emplace_back(EndDeviceWork{});
   }
   return {std::move(i_state), std::move(out)};
 }
@@ -484,18 +436,6 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
             }
             return Step{std::move(i_state),
                         {SendControl{InjectText{i_text.utf8}}}};
-          },
-          [&i_state](const PluginShell& i_shell) {
-            return pluginShell(std::move(i_state), i_shell);
-          },
-          [&i_state](const PluginExec& i_exec) {
-            return pluginExec(std::move(i_state), i_exec);
-          },
-          [&i_state](const PluginOpenStream& i_open) {
-            return pluginOpenStream(std::move(i_state), i_open);
-          },
-          [&i_state](const PluginPush& i_push) {
-            return pluginPush(std::move(i_state), i_push);
           },
           [&i_state](const DevicesChanged& i_changed) {
             return devicesChanged(std::move(i_state), i_changed);

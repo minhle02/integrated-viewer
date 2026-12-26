@@ -6,9 +6,9 @@
 #include <string_view>
 #include <vector>
 
+#include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Geometry.h"
 #include "iv/plugin/core/OverlayScene.h"
-#include "iv/plugin/core/PluginDevice.h"
 #include "iv/ui/Fonts.h"
 #include "iv/ui/Look.h"
 

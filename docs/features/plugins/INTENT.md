@@ -1,5 +1,7 @@
 # Plugins: intent
 
+> The [plugin platform](../plugin-platform/INTENT.md) replaces the API of this file with one API. Read this file for the history of the components and actions. Where the two differ, the plugin platform is correct.
+
 This file says what plugins do for the user and for the people who write them.
 
 A plugin adds controls to the scrcpy viewer, such as the rotary knob and the steering wheel buttons of a car's head unit (Android Automotive, AAOS). A plugin is a small Lua script. It builds its controls from ready components, and it can draw controls of its own. The controls send keys, touches and text to the device, and run shell commands on it.

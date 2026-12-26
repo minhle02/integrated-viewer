@@ -11,9 +11,9 @@
 
 #include "PluginContext.h"
 #include "iv/plugin/core/Asset.h"
+#include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/DeviceStream.h"
 #include "iv/plugin/core/OverlayScene.h"
-#include "iv/plugin/core/PluginDevice.h"
 
 struct lua_State;
 
@@ -73,9 +73,17 @@ enum TaskState : uint8_t {
   TASK_STATE_MAX,
 };
 
+// Who a task belongs to: the plugin, or the card of one mirror. The tasks of a
+// card end when its mirror stops.
+constexpr uint8_t TASK_OWNER_PLUGIN = 0U;
+constexpr uint8_t ownerOfCard(const MirrorSlot i_slot) {
+  return static_cast<uint8_t>(i_slot + 1U);
+}
+
 // One task: a Lua thread that runs a function of the plugin.
 struct Task {
   uint64_t id = 0U;
+  uint8_t owner = TASK_OWNER_PLUGIN;
   lua_State* thread = nullptr;
   int32_t threadRef = -2;  // LUA_NOREF
   TaskState state = TASK_STATE_READY;
@@ -114,7 +122,8 @@ class TaskScheduler {
   // Makes a task of the function under i_args arguments at the top of o_from's
   // stack, and takes them off. Must run in protected mode, as it takes memory.
   // None, and nothing taken, if too many tasks live.
-  std::optional<uint64_t> create(lua_State* o_from, int32_t i_args);
+  std::optional<uint64_t> create(lua_State* o_from, int32_t i_args,
+                                 uint8_t i_owner);
 
   // Runs a task that is ready, until it waits, yields or ends. Gives an error
   // of the task, with its traceback.
@@ -133,6 +142,8 @@ class TaskScheduler {
   std::optional<std::string> cancel(uint64_t i_id, lua_State* o_from);
   // Ends all the tasks, before the plugin goes. Their errors are logged only.
   void cancelAll();
+  // Ends the tasks of i_owner, as cancelAll does.
+  void cancelOwned(uint8_t i_owner);
 
   // The task that runs now, if its thread is i_lua.
   Task* running(const lua_State* i_lua) const;

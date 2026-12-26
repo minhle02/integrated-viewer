@@ -29,7 +29,7 @@ namespace {
 
 constexpr const char* BOX_TYPE = "iv.plugin.Component";
 constexpr const char* TASK_TYPE = "iv.plugin.Task";
-// The time limits that a plugin may give to dev.exec, in milliseconds.
+// The time limits that a plugin may give to exec, in milliseconds.
 constexpr int64_t LEAST_EXEC_TIME = 1;
 constexpr int64_t MOST_EXEC_TIME = 10000;
 // The most that a server of the key text takes in one message.
@@ -443,12 +443,12 @@ int gridAt(lua_State* const o_lua) {
     fail("at works on a GridLayout");
   }
   if (lua_type(o_lua, 2) != LUA_TNUMBER || lua_type(o_lua, 3) != LUA_TNUMBER) {
-    fail("at needs a row and a column, from 0");
+    fail("at needs a row and a column, from 1");
   }
   const double row = lua_tonumber(o_lua, 2);
   const double col = lua_tonumber(o_lua, 3);
-  if (std::floor(row) != row || std::floor(col) != col || row < 0.0 ||
-      col < 0.0 || row >= grid->rows || col >= grid->cols) {
+  if (std::floor(row) != row || std::floor(col) != col || row < 1.0 ||
+      col < 1.0 || row > grid->rows || col > grid->cols) {
     fail(
         std::format("at: the cell ({}, {}) is not in a grid of {} rows and {} "
                     "columns",
@@ -461,8 +461,9 @@ int gridAt(lua_State* const o_lua) {
   if (Layout::contains(*cell.component, *gridBox.component)) {
     fail("a grid cannot hold itself");
   }
-  std::shared_ptr<Component>& slot = grid->cells.at(
-      static_cast<size_t>(row) * grid->cols + static_cast<size_t>(col));
+  std::shared_ptr<Component>& slot =
+      grid->cells.at((static_cast<size_t>(row) - 1U) * grid->cols +
+                     static_cast<size_t>(col) - 1U);
   if (slot) {
     slot->placed = false;
   }
@@ -571,13 +572,55 @@ int newCustom(lua_State* const o_lua) {
   return 1;
 }
 
-// panel.add(component)
-int panelAdd(lua_State* const o_lua) {
-  PluginContext& context = Sandbox::contextOf(o_lua);
-  if (!context.loading) {
-    fail("panel.add works while the plugin loads only");
+// ---- The card of a mirror
+
+constexpr const char* CARD_TYPE = "iv.plugin.Card";
+
+// A card that a build function holds: the column of its components.
+struct CardHandle {
+  std::shared_ptr<Component> root;
+};
+
+CardHandle& cardAt(lua_State* const o_lua, const char* const i_method) {
+  auto* const card =
+      static_cast<CardHandle*>(luaL_testudata(o_lua, 1, CARD_TYPE));
+  if (card == nullptr || !card->root) {
+    fail(std::format("{} works on the card that build gets", i_method));
   }
-  Box& box = boxAt(o_lua, 1, "panel.add");
+  return *card;
+}
+
+int collectCard(lua_State* const o_lua) {
+  static_cast<CardHandle*>(lua_touserdata(o_lua, 1))->~CardHandle();
+  return 0;
+}
+
+// The components of a card, in order. The column has one empty cell when
+// there is none.
+std::vector<std::shared_ptr<Component>> childrenOf(const Component& i_root) {
+  std::vector<std::shared_ptr<Component>> children;
+  for (const auto& cell : std::get<GridLayout>(i_root.node).cells) {
+    if (cell) {
+      children.push_back(cell);
+    }
+  }
+  return children;
+}
+
+void setChildren(Component& o_root,
+                 std::vector<std::shared_ptr<Component>> i_children) {
+  auto& column = std::get<GridLayout>(o_root.node);
+  column.rows = static_cast<uint32_t>(std::max<size_t>(i_children.size(), 1U));
+  column.cols = 1U;
+  column.cells = std::move(i_children);
+  column.cells.resize(column.rows);
+}
+
+// A component that a card may take: in no place yet, and not too wide.
+std::shared_ptr<Component> newChildAt(lua_State* const o_lua,
+                                      const int32_t i_index,
+                                      const char* const i_method) {
+  const Box& box = boxAt(o_lua, i_index, i_method);
   if (box.component->placed) {
     fail("this component is in a place already");
   }
@@ -589,77 +632,163 @@ int panelAdd(lua_State* const o_lua) {
                     "is {:.0f}. Use fewer columns",
                     narrowest, ICON_BUTTON_MIN_WIDTH));
   }
-  box.component->placed = true;
-  context.cards.push_back(box.component);
+  return box.component;
+}
+
+// card:add(component): at the end.
+int cardAdd(lua_State* const o_lua) {
+  const CardHandle& card = cardAt(o_lua, "card:add");
+  std::shared_ptr<Component> child = newChildAt(o_lua, 2, "card:add");
+  std::vector<std::shared_ptr<Component>> children = childrenOf(*card.root);
+  child->placed = true;
+  children.push_back(std::move(child));
+  setChildren(*card.root, std::move(children));
   return 0;
 }
 
-// ---- The device
+// card:insert(index, component): at index, from 1.
+int cardInsert(lua_State* const o_lua) {
+  const CardHandle& card = cardAt(o_lua, "card:insert");
+  std::vector<std::shared_ptr<Component>> children = childrenOf(*card.root);
+  const double index =
+      lua_type(o_lua, 2) == LUA_TNUMBER ? lua_tonumber(o_lua, 2) : 0.0;
+  if (std::floor(index) != index || index < 1.0 ||
+      index > static_cast<double>(children.size() + 1U)) {
+    fail(std::format("card:insert: the index is from 1 to {}",
+                     children.size() + 1U));
+  }
+  std::shared_ptr<Component> child = newChildAt(o_lua, 3, "card:insert");
+  child->placed = true;
+  children.insert(children.begin() + static_cast<ptrdiff_t>(index) - 1,
+                  std::move(child));
+  setChildren(*card.root, std::move(children));
+  return 0;
+}
 
-// dev.key(code, action)
-int devKey(lua_State* const o_lua) {
-  PluginDevice& device = deviceOf(o_lua);
-  const uint32_t code = keyCodeAt(o_lua, 1, "dev.key");
+// card:remove(component): it may be placed again.
+int cardRemove(lua_State* const o_lua) {
+  const CardHandle& card = cardAt(o_lua, "card:remove");
+  const Box& box = boxAt(o_lua, 2, "card:remove");
+  std::vector<std::shared_ptr<Component>> children = childrenOf(*card.root);
+  const auto found = std::ranges::find(children, box.component);
+  if (found == children.end()) {
+    fail("card:remove: the component is not in the card");
+  }
+  (*found)->placed = false;
+  children.erase(found);
+  setChildren(*card.root, std::move(children));
+  return 0;
+}
+
+int cardClear(lua_State* const o_lua) {
+  const CardHandle& card = cardAt(o_lua, "card:clear");
+  for (const auto& child : childrenOf(*card.root)) {
+    child->placed = false;
+  }
+  setChildren(*card.root, {});
+  return 0;
+}
+
+// ---- plugin
+
+// plugin.registerMirrorPluginCard{ build = function(card, scrcpyChannel) }
+int registerMirrorPluginCard(lua_State* const o_lua) {
+  PluginContext& context = Sandbox::contextOf(o_lua);
+  if (!context.loading) {
+    fail("plugin.registerMirrorPluginCard works while the plugin loads only");
+  }
+  const Fields fields(o_lua, 1, "registerMirrorPluginCard");
+  fields.allow({"build"});
+  if (context.cardBuildRef != PluginContext::NO_REF) {
+    fail("a plugin has at most one card");
+  }
+  if (fields.push("build") != LUA_TFUNCTION) {
+    lua_pop(o_lua, 1);
+    fail("registerMirrorPluginCard: build must be a function");
+  }
+  context.cardBuildRef = luaL_ref(o_lua, LUA_REGISTRYINDEX);
+  return 0;
+}
+
+// ---- system
+
+const char* platformName() {
+#if defined(__EMSCRIPTEN__)
+  return "web";
+#elif defined(_WIN32)
+  return "windows";
+#elif defined(__APPLE__)
+  return "macos";
+#else
+  return "linux";
+#endif
+}
+
+// ---- scrcpyChannel
+
+// The mirror of a function of a scrcpyChannel table: its first upvalue.
+MirrorSlot slotOf(lua_State* const o_lua) {
+  return static_cast<MirrorSlot>(lua_tointeger(o_lua, lua_upvalueindex(1)));
+}
+
+// scrcpyChannel.ready(): the mirror runs.
+int scrcpyReady(lua_State* const o_lua) {
+  const ScrcpyChannel* const channel = scrcpyOf(o_lua, slotOf(o_lua));
+  lua_pushboolean(o_lua, channel != nullptr && channel->ready() ? 1 : 0);
+  return 1;
+}
+
+// scrcpyChannel.key(code, action)
+int scrcpyKey(lua_State* const o_lua) {
+  const MirrorSlot slot = slotOf(o_lua);
+  const uint32_t code = keyCodeAt(o_lua, 1, "scrcpyChannel.key");
   std::string_view action = "press";
   if (!lua_isnoneornil(o_lua, 2)) {
-    action = stringAt(o_lua, 2, "dev.key: the action");
+    action = stringAt(o_lua, 2, "scrcpyChannel.key: the action");
   }
-  PluginContext& context = Sandbox::contextOf(o_lua);
-  if (action == "down") {
-    context.keysDown.insert(code);
-    device.key(KEY_ACTION_DOWN, code);
-  } else if (action == "up") {
-    context.keysDown.erase(code);
-    device.key(KEY_ACTION_UP, code);
-  } else if (action == "press") {
-    device.key(KEY_ACTION_DOWN, code);
-    device.key(KEY_ACTION_UP, code);
-  } else {
+  if (action != "down" && action != "up" && action != "press") {
     fail(
-        std::format("dev.key: the action is \"down\", \"up\" or \"press\", "
-                    "not \"{}\"",
+        std::format("scrcpyChannel.key: the action is \"down\", \"up\" or "
+                    "\"press\", not \"{}\"",
                     action));
+  }
+  ScrcpyChannel* const channel = scrcpyOf(o_lua, slot);
+  if (channel == nullptr || !channel->ready()) {
+    return 0;  // no mirror runs: dropped
+  }
+  std::set<uint32_t>& down = Sandbox::contextOf(o_lua).held.at(slot).keysDown;
+  if (action == "down") {
+    down.insert(code);
+    channel->key(KEY_ACTION_DOWN, code);
+  } else if (action == "up") {
+    down.erase(code);
+    channel->key(KEY_ACTION_UP, code);
+  } else {
+    channel->key(KEY_ACTION_DOWN, code);
+    channel->key(KEY_ACTION_UP, code);
   }
   return 0;
 }
 
-float unitAt(lua_State* const o_lua, const int32_t i_index,
-             const char* const i_what) {
-  if (lua_type(o_lua, i_index) != LUA_TNUMBER) {
-    fail(std::format("dev.touch: {} must be a number from 0 to 1", i_what));
-  }
-  const double value = lua_tonumber(o_lua, i_index);
-  if (!(value >= 0.0 && value <= 1.0)) {
-    fail(std::format("dev.touch: {} must be from 0 to 1", i_what));
-  }
-  return static_cast<float>(value);
-}
-
-// A position of API 2 in display pixels, as a fraction from 0 to 1 of i_side:
-// the middle of its pixel. A position out of the display is at its edge. None
-// when there is no display.
-std::optional<float> fractionOf(lua_State* const o_lua, const int32_t i_index,
-                                const char* const i_what,
-                                const uint32_t i_side) {
+float pixelAt(lua_State* const o_lua, const int32_t i_index,
+              const char* const i_what) {
   const double value = lua_type(o_lua, i_index) == LUA_TNUMBER
                            ? lua_tonumber(o_lua, i_index)
                            : std::nan("");
   if (!std::isfinite(value)) {
-    fail(std::format("dev.touch: {} must be a number of display pixels",
-                     i_what));
+    fail(
+        std::format("scrcpyChannel.touch: {} must be a number of display "
+                    "pixels",
+                    i_what));
   }
-  if (i_side == 0U) {
-    return std::nullopt;
-  }
-  const double side = static_cast<double>(i_side);
-  const double pixel = std::clamp(value, 0.0, side - 1.0);
-  return static_cast<float>((pixel + 0.5) / side);
+  return static_cast<float>(value);
 }
 
-// dev.touch(action, x, y, finger)
-int devTouch(lua_State* const o_lua) {
-  PluginDevice& device = deviceOf(o_lua);
-  const std::string_view name = stringAt(o_lua, 1, "dev.touch: the action");
+// scrcpyChannel.touch(action, x, y, finger): x and y in display pixels.
+int scrcpyTouch(lua_State* const o_lua) {
+  const MirrorSlot slot = slotOf(o_lua);
+  const std::string_view name =
+      stringAt(o_lua, 1, "scrcpyChannel.touch: the action");
   TouchAction action = TOUCH_ACTION_DOWN;
   if (name == "move") {
     action = TOUCH_ACTION_MOVE;
@@ -667,47 +796,43 @@ int devTouch(lua_State* const o_lua) {
     action = TOUCH_ACTION_UP;
   } else if (name != "down") {
     fail(
-        std::format("dev.touch: the action is \"down\", \"move\" or \"up\", "
-                    "not \"{}\"",
+        std::format("scrcpyChannel.touch: the action is \"down\", \"move\" or "
+                    "\"up\", not \"{}\"",
                     name));
   }
-  PluginContext& context = Sandbox::contextOf(o_lua);
-  std::optional<float> x;
-  std::optional<float> y;
-  if (context.api >= 2U) {
-    x = fractionOf(o_lua, 2, "x", context.display.width);
-    y = fractionOf(o_lua, 3, "y", context.display.height);
-  } else {
-    x = unitAt(o_lua, 2, "x");
-    y = unitAt(o_lua, 3, "y");
-  }
+  const float x = pixelAt(o_lua, 2, "x");
+  const float y = pixelAt(o_lua, 3, "y");
   uint32_t finger = 0U;
   if (!lua_isnoneornil(o_lua, 4)) {
     const double value =
         lua_type(o_lua, 4) == LUA_TNUMBER ? lua_tonumber(o_lua, 4) : -1.0;
     if (!(std::floor(value) == value && value >= 0.0 &&
           value < static_cast<double>(FINGER_COUNT))) {
-      fail("dev.touch: the finger is a number from 0 to 9");
+      fail("scrcpyChannel.touch: the finger is a number from 0 to 9");
     }
     finger = static_cast<uint32_t>(value);
   }
-  if (!x || !y) {
-    return 0;  // no picture, so no device to touch
+  ScrcpyChannel* const channel = scrcpyOf(o_lua, slot);
+  if (channel == nullptr || !channel->ready()) {
+    return 0;  // no mirror runs: dropped
   }
+  PluginContext& context = Sandbox::contextOf(o_lua);
+  auto& fingers = context.held.at(slot).fingersDown;
   if (action == TOUCH_ACTION_UP) {
-    context.fingersDown.erase(finger);
-  } else if (action == TOUCH_ACTION_DOWN ||
-             context.fingersDown.contains(finger)) {
-    context.fingersDown[finger] = {*x, *y};
+    fingers.erase(finger);
+  } else if (action == TOUCH_ACTION_DOWN || fingers.contains(finger)) {
+    fingers[finger] = {x, y};
   }
-  device.touch(action, *x, *y, uint64_t{context.slot} * FINGER_COUNT + finger);
+  channel->touch(action, x, y, uint64_t{context.index} * FINGER_COUNT + finger);
   return 0;
 }
 
-// dev.text(s): in pieces that the server takes, cut between characters.
-int devText(lua_State* const o_lua) {
-  PluginDevice& device = deviceOf(o_lua);
-  std::string_view text = stringAt(o_lua, 1, "dev.text: the text");
+// scrcpyChannel.text(s): in pieces that the server takes, cut between
+// characters.
+int scrcpyText(lua_State* const o_lua) {
+  const MirrorSlot slot = slotOf(o_lua);
+  std::string_view text = stringAt(o_lua, 1, "scrcpyChannel.text: the text");
+  ScrcpyChannel* const channel = scrcpyOf(o_lua, slot);
   while (!text.empty()) {
     size_t length = std::min(text.size(), TEXT_PIECE);
     // A byte that starts with 10 continues a character.
@@ -716,22 +841,36 @@ int devText(lua_State* const o_lua) {
       --length;
     }
     if (length == 0U) {
-      fail("dev.text: the text is not UTF-8");
+      fail("scrcpyChannel.text: the text is not UTF-8");
     }
-    device.text(std::string(text.substr(0U, length)));
+    if (channel != nullptr && channel->ready()) {
+      channel->text(std::string(text.substr(0U, length)));
+    }
     text.remove_prefix(length);
   }
   return 0;
 }
 
-// dev.shell(command)
-int devShell(lua_State* const o_lua) {
-  PluginDevice& device = deviceOf(o_lua);
-  const std::string_view command = stringAt(o_lua, 1, "dev.shell: the command");
+// ---- adbDeviceChannel
+
+// adbDeviceChannel.ready(): a device is chosen.
+int adbReady(lua_State* const o_lua) {
+  const AdbDeviceChannel* const channel = adbOf(o_lua);
+  lua_pushboolean(o_lua, channel != nullptr && channel->ready() ? 1 : 0);
+  return 1;
+}
+
+// adbDeviceChannel.shell(command)
+int adbShell(lua_State* const o_lua) {
+  const std::string_view command =
+      stringAt(o_lua, 1, "adbDeviceChannel.shell: the command");
   if (command.empty()) {
-    fail("dev.shell: the command is empty");
+    fail("adbDeviceChannel.shell: the command is empty");
   }
-  device.shell(std::string(command));
+  AdbDeviceChannel* const channel = adbOf(o_lua);
+  if (channel != nullptr && channel->ready()) {
+    channel->shell(std::string(command));
+  }
   return 0;
 }
 
@@ -773,7 +912,12 @@ int taskSpawn(lua_State* const o_lua) {
     fail("task.spawn needs a function");
   }
   const int32_t args = lua_gettop(o_lua) - 1;
-  const std::optional<uint64_t> id = schedulerOf(o_lua).create(o_lua, args);
+  // The new task belongs to the owner of the code that made it.
+  const Task* const parent = schedulerOf(o_lua).running(o_lua);
+  const uint8_t owner =
+      parent != nullptr ? parent->owner : Sandbox::contextOf(o_lua).callOwner;
+  const std::optional<uint64_t> id =
+      schedulerOf(o_lua).create(o_lua, args, owner);
   if (!id) {
     lua_pushnil(o_lua);
     lua_pushliteral(o_lua, "busy");
@@ -866,74 +1010,45 @@ int collectTask(lua_State* const o_lua) {
   return 0;
 }
 
-// dev.ready(): a mirror runs.
-int devReady(lua_State* const o_lua) {
-  lua_pushboolean(o_lua, Sandbox::contextOf(o_lua).ready ? 1 : 0);
-  return 1;
-}
-
-// dev.exec(command, options) of API 2: the task waits for the output, or nil
-// and the reason.
-int devExecWait(lua_State* const o_lua) {
+// adbDeviceChannel.exec(command, options): the task waits for the output, or
+// nil and the reason.
+int adbExec(lua_State* const o_lua) {
   {
-    PluginDevice& device = deviceOf(o_lua);
     const std::string_view command =
-        stringAt(o_lua, 1, "dev.exec: the command");
+        stringAt(o_lua, 1, "adbDeviceChannel.exec: the command");
     if (command.empty()) {
-      fail("dev.exec: the command is empty");
+      fail("adbDeviceChannel.exec: the command is empty");
     }
     if (lua_type(o_lua, 2) == LUA_TFUNCTION) {
-      fail("dev.exec takes no callback in API 2: call it in a task");
+      fail("adbDeviceChannel.exec takes no callback: call it in a task");
     }
-    std::chrono::milliseconds time = PluginDevice::EXEC_TIME;
+    std::chrono::milliseconds time = AdbDeviceChannel::EXEC_TIME;
     if (!lua_isnoneornil(o_lua, 2)) {
-      const Fields fields(o_lua, 2, "dev.exec: the options");
+      const Fields fields(o_lua, 2, "adbDeviceChannel.exec: the options");
       fields.allow({"timeout"});
       if (const auto timeout = fields.integer("timeout")) {
         if (*timeout < LEAST_EXEC_TIME || *timeout > MOST_EXEC_TIME) {
-          fail(std::format("dev.exec: timeout is from {} to {} ms",
+          fail(std::format("adbDeviceChannel.exec: timeout is from {} to {} ms",
                            LEAST_EXEC_TIME, MOST_EXEC_TIME));
         }
         time = std::chrono::milliseconds{*timeout};
       }
     }
-    Task& task = runningTask(o_lua, "dev.exec");
+    Task& task = runningTask(o_lua, "adbDeviceChannel.exec");
+    AdbDeviceChannel* const channel = adbOf(o_lua);
+    if (channel == nullptr || !channel->ready()) {
+      lua_pushnil(o_lua);
+      lua_pushliteral(o_lua, "no device");
+      return 2;
+    }
     if (schedulerOf(o_lua).execWaits() >= PluginContext::MOST_EXECS) {
       lua_pushnil(o_lua);
       lua_pushliteral(o_lua, "busy");
       return 2;
     }
-    task.wait = ExecWait{device.exec(std::string(command), time)};
+    task.wait = ExecWait{channel->exec(std::string(command), time)};
   }
   return lua_yieldk(o_lua, 0, 0, afterWait);
-}
-
-// dev.exec(command, callback) of API 1: the command runs, and callback(output)
-// comes in a later frame. It gives true, or false and "busy" if too many
-// commands wait.
-int devExec(lua_State* const o_lua) {
-  if (Sandbox::contextOf(o_lua).api >= 2U) {
-    return devExecWait(o_lua);
-  }
-  PluginDevice& device = deviceOf(o_lua);
-  const std::string_view command = stringAt(o_lua, 1, "dev.exec: the command");
-  if (command.empty()) {
-    fail("dev.exec: the command is empty");
-  }
-  if (lua_type(o_lua, 2) != LUA_TFUNCTION) {
-    fail("dev.exec: the second argument must be a function");
-  }
-  PluginContext& context = Sandbox::contextOf(o_lua);
-  if (context.execs.size() >= PluginContext::MOST_EXECS) {
-    lua_pushboolean(o_lua, 0);
-    lua_pushliteral(o_lua, "busy");
-    return 2;
-  }
-  const uint64_t ticket =
-      device.exec(std::string(command), PluginDevice::EXEC_TIME);
-  context.execs.emplace(ticket, refOf(o_lua, 2).id);
-  lua_pushboolean(o_lua, 1);
-  return 1;
 }
 
 // ---- Drawing
@@ -1098,7 +1213,8 @@ int32_t keep(lua_State* const o_lua) {
   return luaL_ref(o_lua, LUA_REGISTRYINDEX);
 }
 
-// The overlay of API 2. Each call works on the shapes of the plugin's slot.
+// mirrorOverlay: over the picture of the first mirror. Each call works on the
+// shapes of the plugin.
 
 constexpr const char* CAPTURE_TYPE = "iv.plugin.Capture";
 
@@ -1109,15 +1225,15 @@ struct CaptureHandle {
 OverlayScene& sceneOf(lua_State* const o_lua) {
   OverlayScene* const scene = Sandbox::contextOf(o_lua).scene;
   if (scene == nullptr) {
-    fail("the overlay works only over the picture of a mirror");
+    fail("mirrorOverlay works only in a window with a mirror");
   }
   return *scene;
 }
 
 void addShape(lua_State* const o_lua, Shape i_shape) {
-  const uint32_t slot = Sandbox::contextOf(o_lua).slot;
+  const uint32_t slot = Sandbox::contextOf(o_lua).index;
   if (!sceneOf(o_lua).add(slot, std::move(i_shape))) {
-    fail(std::format("overlay: a plugin has at most {} shapes",
+    fail(std::format("mirrorOverlay: a plugin has at most {} shapes",
                      OverlayScene::MOST_SHAPES));
   }
 }
@@ -1139,9 +1255,16 @@ void overlayStyleAt(lua_State* const o_lua, const int32_t i_index,
   }
 }
 
-// overlay.size(): w, h in display pixels, or nil with no picture.
+// The first mirror's display. 0 while there is no picture.
+ScreenInfo firstDisplay(lua_State* const o_lua) {
+  const ScrcpyChannel* const channel = scrcpyOf(o_lua, MIRROR_SLOT_FIRST);
+  return channel != nullptr && channel->ready() ? channel->display()
+                                                : ScreenInfo{};
+}
+
+// mirrorOverlay.size(): w, h in display pixels, or nil with no picture.
 int overlaySize(lua_State* const o_lua) {
-  const ScreenInfo& display = Sandbox::contextOf(o_lua).display;
+  const ScreenInfo display = firstDisplay(o_lua);
   if (display.width == 0U || display.height == 0U) {
     lua_pushnil(o_lua);
     return 1;
@@ -1151,7 +1274,7 @@ int overlaySize(lua_State* const o_lua) {
   return 2;
 }
 
-// overlay.pointer(): x, y in display pixels, or nil.
+// mirrorOverlay.pointer(): x, y in display pixels, or nil.
 int overlayPointer(lua_State* const o_lua) {
   const std::optional<PointerEvent>& mouse = sceneOf(o_lua).mouse();
   if (!mouse) {
@@ -1163,8 +1286,8 @@ int overlayPointer(lua_State* const o_lua) {
   return 2;
 }
 
-// Keeps a function of overlay.onInput or overlay.onResize in o_ref. nil
-// forgets it.
+// Keeps a function of mirrorOverlay.onInput or mirrorOverlay.onResize in o_ref.
+// nil forgets it.
 void keepHandler(lua_State* const o_lua, int& o_ref, const char* const i_what) {
   if (!lua_isnoneornil(o_lua, 1) && lua_type(o_lua, 1) != LUA_TFUNCTION) {
     fail(std::format("{} needs a function, or nil", i_what));
@@ -1179,25 +1302,27 @@ void keepHandler(lua_State* const o_lua, int& o_ref, const char* const i_what) {
 }
 
 int overlayOnInput(lua_State* const o_lua) {
-  keepHandler(o_lua, Sandbox::contextOf(o_lua).inputRef, "overlay.onInput");
+  keepHandler(o_lua, Sandbox::contextOf(o_lua).inputRef,
+              "mirrorOverlay.onInput");
   return 0;
 }
 
 int overlayOnResize(lua_State* const o_lua) {
-  keepHandler(o_lua, Sandbox::contextOf(o_lua).resizeRef, "overlay.onResize");
+  keepHandler(o_lua, Sandbox::contextOf(o_lua).resizeRef,
+              "mirrorOverlay.onResize");
   return 0;
 }
 
 int overlayClear(lua_State* const o_lua) {
-  sceneOf(o_lua).clear(Sandbox::contextOf(o_lua).slot);
+  sceneOf(o_lua).clear(Sandbox::contextOf(o_lua).index);
   return 0;
 }
 
 int overlaySetVisible(lua_State* const o_lua) {
   if (lua_type(o_lua, 1) != LUA_TBOOLEAN) {
-    fail("overlay.setVisible needs true or false");
+    fail("mirrorOverlay.setVisible needs true or false");
   }
-  sceneOf(o_lua).setVisible(Sandbox::contextOf(o_lua).slot,
+  sceneOf(o_lua).setVisible(Sandbox::contextOf(o_lua).index,
                             lua_toboolean(o_lua, 1) != 0);
   return 0;
 }
@@ -1250,8 +1375,8 @@ int overlayText(lua_State* const o_lua) {
 
 // Why a capture or a selection cannot start now, or none.
 const char* refusalOf(lua_State* const o_lua) {
-  const PluginContext& context = Sandbox::contextOf(o_lua);
-  if (!context.ready) {
+  const ScrcpyChannel* const channel = scrcpyOf(o_lua, MIRROR_SLOT_FIRST);
+  if (channel == nullptr || !channel->ready()) {
     return "no device";
   }
   if (!sceneOf(o_lua).shown()) {
@@ -1260,16 +1385,16 @@ const char* refusalOf(lua_State* const o_lua) {
   return nullptr;
 }
 
-// overlay.capture(): a Capture, or nil and the reason.
+// mirrorOverlay.capture(): a Capture, or nil and the reason.
 int overlayCapture(lua_State* const o_lua) {
-  const Task& task = runningTask(o_lua, "overlay.capture");
+  const Task& task = runningTask(o_lua, "mirrorOverlay.capture");
   if (const char* const refusal = refusalOf(o_lua)) {
     lua_pushnil(o_lua);
     lua_pushstring(o_lua, refusal);
     return 2;
   }
   const std::optional<uint64_t> id = sceneOf(o_lua).startCapture(
-      Sandbox::contextOf(o_lua).slot, task.id, CAPTURE_KIND_EVENTS);
+      Sandbox::contextOf(o_lua).index, task.id, CAPTURE_KIND_EVENTS);
   if (!id) {
     lua_pushnil(o_lua);
     lua_pushliteral(o_lua, "busy");
@@ -1281,7 +1406,8 @@ int overlayCapture(lua_State* const o_lua) {
   return 1;
 }
 
-// overlay.selectRegion() and overlay.selectPoint(): the app runs a capture.
+// mirrorOverlay.selectRegion() and mirrorOverlay.selectPoint(): the app runs a
+// capture.
 int overlaySelect(lua_State* const o_lua, const CaptureKind i_kind,
                   const char* const i_what) {
   {
@@ -1292,7 +1418,7 @@ int overlaySelect(lua_State* const o_lua, const CaptureKind i_kind,
       return 2;
     }
     const std::optional<uint64_t> id = sceneOf(o_lua).startCapture(
-        Sandbox::contextOf(o_lua).slot, task.id, i_kind);
+        Sandbox::contextOf(o_lua).index, task.id, i_kind);
     if (!id) {
       lua_pushnil(o_lua);
       lua_pushliteral(o_lua, "busy");
@@ -1304,18 +1430,19 @@ int overlaySelect(lua_State* const o_lua, const CaptureKind i_kind,
 }
 
 int overlaySelectRegion(lua_State* const o_lua) {
-  return overlaySelect(o_lua, CAPTURE_KIND_REGION, "overlay.selectRegion");
+  return overlaySelect(o_lua, CAPTURE_KIND_REGION,
+                       "mirrorOverlay.selectRegion");
 }
 
 int overlaySelectPoint(lua_State* const o_lua) {
-  return overlaySelect(o_lua, CAPTURE_KIND_POINT, "overlay.selectPoint");
+  return overlaySelect(o_lua, CAPTURE_KIND_POINT, "mirrorOverlay.selectPoint");
 }
 
 uint64_t captureAt(lua_State* const o_lua, const int32_t i_index) {
   const auto* const handle =
       static_cast<CaptureHandle*>(luaL_testudata(o_lua, i_index, CAPTURE_TYPE));
   if (handle == nullptr) {
-    fail("this works on a capture that overlay.capture gave");
+    fail("this works on a capture that mirrorOverlay.capture gave");
   }
   return handle->id;
 }
@@ -1392,30 +1519,62 @@ void Bindings::install(lua_State* const o_lua) {
   context.uiRef = keep(o_lua);
   lua_pop(o_lua, 1);
 
-  const luaL_Reg panelFunctions[] = {entry<panelAdd>("add"),
-                                     {nullptr, nullptr}};
+  luaL_newmetatable(o_lua, CARD_TYPE);
+  lua_pushcfunction(o_lua, collectCard);
+  lua_setfield(o_lua, -2, "__gc");
+  const luaL_Reg cardMethods[] = {entry<cardAdd>("add"),
+                                  entry<cardInsert>("insert"),
+                                  entry<cardRemove>("remove"),
+                                  entry<cardClear>("clear"),
+                                  {nullptr, nullptr}};
   lua_newtable(o_lua);
-  luaL_setfuncs(o_lua, panelFunctions, 0);
-  lua_setglobal(o_lua, "panel");
+  luaL_setfuncs(o_lua, cardMethods, 0);
+  lua_setfield(o_lua, -2, "__index");
+  lua_pop(o_lua, 1);
 
-  const luaL_Reg devFunctions[] = {
-      entry<devKey>("key"),   entry<devTouch>("touch"),
-      entry<devText>("text"), entry<devShell>("shell"),
-      entry<devExec>("exec"), {nullptr, nullptr}};
+  // plugin: the name, the title and the register calls.
+  const luaL_Reg pluginFunctions[] = {
+      entry<registerMirrorPluginCard>("registerMirrorPluginCard"),
+      {nullptr, nullptr}};
   lua_newtable(o_lua);
-  luaL_setfuncs(o_lua, devFunctions, 0);
-  context.devRef = keep(o_lua);
-  if (context.api < 2U) {
-    lua_pop(o_lua, 1);
-    return;
+  luaL_setfuncs(o_lua, pluginFunctions, 0);
+  lua_pushstring(o_lua, context.name.c_str());
+  lua_setfield(o_lua, -2, "name");
+  lua_pushstring(o_lua, context.title.c_str());
+  lua_setfield(o_lua, -2, "title");
+  lua_setglobal(o_lua, "plugin");
+
+  lua_newtable(o_lua);
+  lua_pushstring(o_lua, platformName());
+  lua_setfield(o_lua, -2, "platform");
+  lua_setglobal(o_lua, "system");
+
+  // A scrcpyChannel table for each mirror. The global is the first one's.
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    const luaL_Reg scrcpyFunctions[] = {entry<scrcpyReady>("ready"),
+                                        entry<scrcpyKey>("key"),
+                                        entry<scrcpyTouch>("touch"),
+                                        entry<scrcpyText>("text"),
+                                        {nullptr, nullptr}};
+    lua_newtable(o_lua);
+    lua_pushinteger(o_lua, each);
+    luaL_setfuncs(o_lua, scrcpyFunctions, 1);
+    if (each == MIRROR_SLOT_FIRST) {
+      lua_pushvalue(o_lua, -1);
+      lua_setglobal(o_lua, "scrcpyChannel");
+    }
+    context.scrcpyRefs.at(each) = luaL_ref(o_lua, LUA_REGISTRYINDEX);
   }
 
-  // API 2: dev is a global too, so that a task of task.spawn reaches it.
-  lua_pushcfunction(o_lua, guarded<devReady>);
-  lua_setfield(o_lua, -2, "ready");
+  const luaL_Reg adbFunctions[] = {entry<adbReady>("ready"),
+                                   entry<adbShell>("shell"),
+                                   entry<adbExec>("exec"),
+                                   {nullptr, nullptr}};
+  lua_newtable(o_lua);
+  luaL_setfuncs(o_lua, adbFunctions, 0);
   StreamBindings::install(o_lua, -1);
   AssetBindings::install(o_lua, -1);
-  lua_setglobal(o_lua, "dev");
+  lua_setglobal(o_lua, "adbDeviceChannel");
 
   luaL_newmetatable(o_lua, TASK_TYPE);
   lua_pushcfunction(o_lua, collectTask);
@@ -1467,7 +1626,7 @@ void Bindings::install(lua_State* const o_lua) {
       {nullptr, nullptr}};
   lua_newtable(o_lua);
   luaL_setfuncs(o_lua, overlayFunctions, 0);
-  lua_setglobal(o_lua, "overlay");
+  lua_setglobal(o_lua, "mirrorOverlay");
 }
 
 void Bindings::pushEvent(lua_State* const o_lua, const PointerEvent& i_event) {
@@ -1491,22 +1650,25 @@ const char* Bindings::reasonOf(const CaptureEnd i_end) {
   return i_end == CAPTURE_END_NO_DEVICE ? "no device" : "cancelled";
 }
 
-std::shared_ptr<Component> Bindings::rootOf(lua_State* const i_lua) {
+std::shared_ptr<Component> Bindings::newCard() {
   auto root = std::make_shared<Component>();
-  GridLayout column;
-  if (i_lua != nullptr) {
-    column.cells = Sandbox::contextOf(i_lua).cards;
-  }
-  column.rows =
-      static_cast<uint32_t>(std::max<size_t>(column.cells.size(), 1U));
-  column.cols = 1U;
-  column.cells.resize(column.rows);
-  root->node = std::move(column);
+  root->node = GridLayout{};
+  setChildren(*root, {});
   return root;
 }
 
-void Bindings::pushDev(lua_State* const o_lua) {
-  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, Sandbox::contextOf(o_lua).devRef);
+void Bindings::pushCard(lua_State* const o_lua,
+                        std::shared_ptr<Component> i_root) {
+  void* const memory = lua_newuserdatauv(o_lua, sizeof(CardHandle), 0);
+  auto* const card = new (memory) CardHandle{};
+  luaL_setmetatable(o_lua, CARD_TYPE);
+  card->root = std::move(i_root);
+}
+
+void Bindings::pushScrcpyChannel(lua_State* const o_lua,
+                                 const MirrorSlot i_slot) {
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX,
+              Sandbox::contextOf(o_lua).scrcpyRefs.at(i_slot));
 }
 
 void Bindings::pushUi(lua_State* const o_lua) {

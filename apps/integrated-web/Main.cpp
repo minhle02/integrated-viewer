@@ -20,6 +20,7 @@
 
 #include "AutoStart.h"
 #include "BundledFonts.h"
+#include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "LayoutQuestion.h"
@@ -37,7 +38,9 @@
 #include "WebHost.h"
 #include "WebMirror.h"
 #include "WebVolumes.h"
+#include "WindowPlugins.h"
 #include "WindowTitle.h"
+#include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/bridge/LocalBridge.h"
@@ -79,6 +82,7 @@
 #include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileRefs.h"
@@ -256,6 +260,8 @@ class WebApp {
       m_bar.step();
       m_integrated.step();
       apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
+      // After the mirrors' steps: the plugins see each mirror as it is now.
+      m_plugins.tick();
       // The links are in the order of Widget, so the bits are the same.
       const WidgetSet active(m_bar.state().active.to_ulong());
       if (active != m_integrated.state().active) {
@@ -351,23 +357,34 @@ class WebApp {
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
         m_hub(m_loop->router(), readServer()),
+        m_deviceJobs(m_loop->router()),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
         // The buttons that the site added to the rail with window.ivNav.
         m_nav(m_window->waker()),
-        // The two mirrors, each with all the plugins: those of the app, then
-        // those that the page fetched before main. Each panel keeps its own
-        // choice. The second takes no display by itself: SecondDisplay gives
-        // it one.
+        // The plugins of the page: those of the app, then those that the page
+        // fetched before main. Their declared files are on the site. They
+        // reach the device that the menu bar chose.
+        m_plugins({"/plugins", "/user-plugins"}, m_deviceJobs,
+                  {.serial = [this]() { return m_bar.state().chosen; },
+                   .wake = m_window->waker(),
+                   .redrawWithin =
+                       [this](const uint32_t i_milliseconds) {
+                         m_window->redrawWithin(i_milliseconds);
+                       }},
+                  std::make_unique<scrcpy::FetchAssetSource>()),
+        // The two mirrors, each with a card of each plugin. Each panel keeps
+        // its own choice. The second takes no display by itself:
+        // SecondDisplay gives it one.
         m_first(m_hub, *m_devices, *m_window, scrcpy::MirrorState{},
                 VIEWER_WINDOW,
-                MirrorPanel{.folders = {"/plugins", "/user-plugins"},
-                            .settings = &m_store}),
+                MirrorPanel{.host = &m_plugins.host(), .settings = &m_store}),
         m_second(m_hub, *m_devices, *m_window,
                  scrcpy::MirrorState{.displayId = std::nullopt,
                                      .takesBuiltIn = false},
                  VIEWER_WINDOW,
-                 MirrorPanel{.folders = {"/plugins", "/user-plugins"},
+                 MirrorPanel{.host = &m_plugins.host(),
+                             .slot = plugin::MIRROR_SLOT_SECOND,
                              .settings = &m_store,
                              .section = plugin::PanelSettings::SECOND_SECTION}),
         // The terminal.
@@ -546,12 +563,16 @@ class WebApp {
   std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
   scrcpy::MirrorHub m_hub;
+  adbdevicejobs::AdbDeviceJobsHub m_deviceJobs;
   platform::BrowserKvBackend m_backend;
   kvstorage::Store m_store;
   platform::BrowserNav m_nav;
   std::vector<integrated::RailButton> m_railButtons;  // of the last frame
   std::optional<uint32_t> m_pressedButton;            // of the last frame
 
+  // Before the mirrors, which give it their channels. The menu bar, whose
+  // device it reaches, is made later: the plugins call it from the first frame.
+  apps::WindowPlugins m_plugins;
   // The first video is made first, so it is iv-video-1.
   WebMirror m_first;
   WebMirror m_second;

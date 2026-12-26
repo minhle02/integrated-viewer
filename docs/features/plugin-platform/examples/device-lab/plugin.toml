@@ -1,0 +1,5 @@
+name = "device-lab"
+title = "Device lab"
+entry_point = "panel.lua"
+files = ["panel.lua"]
+assets = ["data/hello.txt"]

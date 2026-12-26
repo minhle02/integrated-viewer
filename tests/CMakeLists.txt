@@ -184,7 +184,7 @@ iv_add_test(iv_scrcpy_core_tests
 
 iv_add_test(iv_scrcpy_app_tests
   SOURCES
-    scrcpy/app/MirrorPluginDeviceTest.cpp
+    scrcpy/app/MirrorScrcpyChannelTest.cpp
     scrcpy/app/MirrorUpdateTest.cpp
   DEPS iv_scrcpy_app)
 
@@ -192,8 +192,14 @@ iv_add_test(iv_scrcpy_mirror_tests
   SOURCES
     scrcpy/mirror/MirrorHubUpdateTest.cpp
     scrcpy/mirror/MirrorServiceTest.cpp
-    scrcpy/mirror/MirrorStreamTest.cpp
   DEPS iv_scrcpy_mirror)
+
+iv_add_test(iv_adb_device_jobs_tests
+  SOURCES
+    adb-device-jobs/AdbDeviceJobsClientTest.cpp
+    adb-device-jobs/AdbDeviceJobsUpdateTest.cpp
+    adb-device-jobs/JobStreamTest.cpp
+  DEPS iv_adb_device_jobs)
 
 iv_add_test(iv_logcat_api_tests
   SOURCES
@@ -517,6 +523,7 @@ if(IV_BUILD_UI)
       integrated/common/PanelOverlayTest.cpp
       integrated/common/RailButtonsTest.cpp
       integrated/common/ShellPartsTest.cpp
+      integrated/common/WindowAdbDeviceChannelTest.cpp
     DEPS iv_apps_integrated iv_imgui)
   # The fakes of the engine's tests: a store of strings, and a pool; and the
   # fake backend of the store's tests.

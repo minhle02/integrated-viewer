@@ -1,5 +1,6 @@
 -- Where the mouse is on the device's display, in display pixels, and checks of
--- the overlay's selections. Plugin API 2.
+-- the overlay's selections. The overlay is on the first mirror, so the tools
+-- are on the card of the first mirror only.
 --
 -- Mouse: the position under the mouse now. Compare it with the device's
 -- Pointer location (developer options).
@@ -12,6 +13,9 @@
 -- to stop.
 -- Clear: takes out the shapes of this plugin.
 
+-- The global is the channel of the first mirror.
+local firstMirror = scrcpyChannel
+
 local lastPress = nil
 local picked = "Picked: -"
 
@@ -19,7 +23,7 @@ local function at(x, y)
   return string.format("%.0f, %.0f", x, y)
 end
 
-overlay.onInput(function(event)
+mirrorOverlay.onInput(function(event)
   if event.kind == "press" then
     lastPress = at(event.x, event.y)
   end
@@ -29,13 +33,13 @@ end)
 -- after Esc. A second press of the button ends the task at its wait.
 local function region()
   while true do
-    local box, why = overlay.selectRegion()
+    local box, why = mirrorOverlay.selectRegion()
     if not box then
       picked = "Region: " .. why
       return
     end
-    overlay.rect(box.x, box.y, box.w, box.h, { stroke = "yellow", width = 2 })
-    overlay.text(box.x, box.y + box.h + 4,
+    mirrorOverlay.rect(box.x, box.y, box.w, box.h, { stroke = "yellow", width = 2 })
+    mirrorOverlay.text(box.x, box.y + box.h + 4,
       string.format("%.0f x %.0f", box.w, box.h), { fill = "yellow" })
     picked = string.format("Region: %s, %.0f x %.0f", at(box.x, box.y), box.w,
       box.h)
@@ -44,43 +48,51 @@ end
 
 local function point()
   while true do
-    local x, y = overlay.selectPoint()
+    local x, y = mirrorOverlay.selectPoint()
     if not x then
       picked = "Point: " .. y  -- the reason
       return
     end
-    overlay.circle(x, y, 10, { stroke = "accent", width = 2 })
-    overlay.text(x + 14, y - 8, at(x, y), { fill = "accent" })
+    mirrorOverlay.circle(x, y, 10, { stroke = "accent", width = 2 })
+    mirrorOverlay.text(x + 14, y - 8, at(x, y), { fill = "accent" })
     picked = "Point: " .. at(x, y)
   end
 end
 
 local function clear()
-  overlay.clear()
+  mirrorOverlay.clear()
   picked = "Picked: -"
   lastPress = nil
 end
 
 -- A rotation clears the overlay.
-overlay.onResize(function()
+mirrorOverlay.onResize(function()
   picked = "Picked: -"
 end)
 
-local tools = ui.GridLayout{ rows = 1, cols = 3, title = "POINTER" }
-tools:at(0, 0, ui.IconButton{ icon = "square-dashed", text = "Region",
-  onPressed = region })
-tools:at(0, 1, ui.IconButton{ icon = "crosshair", text = "Point",
-  onPressed = point })
-tools:at(0, 2, ui.IconButton{ icon = "eraser", text = "Clear",
-  onPressed = clear })
-panel.add(tools)
+plugin.registerMirrorPluginCard{ build = function(card, channel)
+  if channel ~= firstMirror then
+    card:add(ui.Custom{ width = 268, height = 20, draw = function(ui)
+      ui.text(0, 2, "The overlay is on the first mirror.", { fill = "dim" })
+    end })
+    return
+  end
+  local tools = ui.GridLayout{ rows = 1, cols = 3, title = "POINTER" }
+  tools:at(1, 1, ui.IconButton{ icon = "square-dashed", text = "Region",
+    onPressed = region })
+  tools:at(1, 2, ui.IconButton{ icon = "crosshair", text = "Point",
+    onPressed = point })
+  tools:at(1, 3, ui.IconButton{ icon = "eraser", text = "Clear",
+    onPressed = clear })
+  card:add(tools)
 
-panel.add(ui.Custom{ width = 268, height = 74, draw = function(ui)
-  local x, y = overlay.pointer()
-  local w, h = overlay.size()
-  ui.text(0, 0, "Mouse: " .. (x and at(x, y) or "-"), { fill = "text" })
-  ui.text(0, 18, "Press: " .. (lastPress or "-"), { fill = "dim" })
-  ui.text(0, 36, picked, { fill = "dim" })
-  ui.text(0, 54, "Display: " .. (w and string.format("%.0f x %.0f", w, h) or "-"),
-    { fill = "dim" })
-end })
+  card:add(ui.Custom{ width = 268, height = 74, draw = function(ui)
+    local x, y = mirrorOverlay.pointer()
+    local w, h = mirrorOverlay.size()
+    ui.text(0, 0, "Mouse: " .. (x and at(x, y) or "-"), { fill = "text" })
+    ui.text(0, 18, "Press: " .. (lastPress or "-"), { fill = "dim" })
+    ui.text(0, 36, picked, { fill = "dim" })
+    ui.text(0, 54, "Display: " .. (w and string.format("%.0f x %.0f", w, h) or "-"),
+      { fill = "dim" })
+  end })
+end }

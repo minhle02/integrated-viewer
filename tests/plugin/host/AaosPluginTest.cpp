@@ -1,4 +1,5 @@
-// The AAOS plugin that ships with the app, loaded from the assets folder.
+// The plugins that ship with the app, from the assets folder, and the examples
+// of the docs.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -32,31 +33,52 @@ std::string shellOf(const IconButton& i_button) {
   return shell->command;
 }
 
-// The place of the plugin with the id in the host: its slot.
-uint32_t slotOf(const PluginHost& i_host, const std::string& i_id) {
+// The place of the plugin with the name in the host: its number.
+uint32_t indexOf(const PluginHost& i_host, const std::string& i_name) {
   const auto plugins = i_host.plugins();
-  uint32_t slot = 0U;
-  while (slot < plugins.size() && plugins[slot]->manifest().id != i_id) {
-    ++slot;
+  uint32_t index = 0U;
+  while (index < plugins.size() && plugins[index]->manifest().name != i_name) {
+    ++index;
   }
-  INFO("no plugin " << i_id);
-  REQUIRE(slot < plugins.size());
-  return slot;
+  INFO("no plugin " << i_name);
+  REQUIRE(index < plugins.size());
+  return index;
 }
 
-std::filesystem::path examplesOfApi2() {
+std::filesystem::path shipped() {
+  return std::filesystem::path(IV_ASSET_DIR) / "plugins";
+}
+
+std::filesystem::path examples() {
   return std::filesystem::path(IV_ASSET_DIR).parent_path() / "docs" /
-         "features" / "plugins-v2" / "examples";
+         "features" / "plugin-platform" / "examples";
+}
+
+// A host with the channels of the device, after its first tick: the cards of
+// the first mirror run.
+void start(PluginHost& o_host, RecordingDevice& o_device) {
+  o_host.setAdbDeviceChannel(&o_device.adb());
+  o_host.setScrcpyChannel(MIRROR_SLOT_FIRST,
+                          &o_device.scrcpy(MIRROR_SLOT_FIRST));
+  o_host.setScrcpyChannel(MIRROR_SLOT_SECOND,
+                          &o_device.scrcpy(MIRROR_SLOT_SECOND));
+  o_host.tick();
+}
+
+// The column of the plugin's card on the first mirror.
+const GridLayout& columnOf(const LuaPlugin& i_plugin,
+                           const MirrorSlot i_slot = MIRROR_SLOT_FIRST) {
+  const Component* const tree = i_plugin.cardTree(i_slot);
+  REQUIRE(tree != nullptr);
+  return std::get<GridLayout>(tree->node);
 }
 
 // Gives the task of the press, if it did not end at once.
-std::optional<uint64_t> pressAt(LuaPlugin& o_plugin, const size_t i_index,
-                                PluginDevice& o_device) {
-  const auto& column = std::get<GridLayout>(o_plugin.root().node);
-  const auto& tools = at<GridLayout>(column, 0U);
+std::optional<uint64_t> pressAt(LuaPlugin& o_plugin, const size_t i_index) {
+  const auto& tools = at<GridLayout>(columnOf(o_plugin), 0U);
   return o_plugin.call(
-      std::get<FunctionRef>(at<IconButton>(tools, i_index).press), o_device,
-      {CALL_KIND_PLAIN, 0, DIRECTION_UP, false});
+      std::get<FunctionRef>(at<IconButton>(tools, i_index).press),
+      {CALL_KIND_PLAIN, 0, DIRECTION_UP, false}, MIRROR_SLOT_FIRST);
 }
 
 // A canvas that keeps the texts only.
@@ -80,25 +102,27 @@ class TextCanvas final : public CustomCanvas {
 };
 
 // The lines of the plugin's second card, a Custom area.
-std::vector<std::string> cardTexts(LuaPlugin& o_plugin,
-                                   PluginDevice& o_device) {
-  const auto& column = std::get<GridLayout>(o_plugin.root().node);
-  REQUIRE(column.cells.size() == 2U);
+std::vector<std::string> cardTexts(
+    LuaPlugin& o_plugin, const MirrorSlot i_slot = MIRROR_SLOT_FIRST) {
+  const auto& column = columnOf(o_plugin, i_slot);
+  const size_t last = column.cells.size() - 1U;
   TextCanvas canvas;
-  o_plugin.drawCustom(std::get<Custom>(column.cells.at(1U)->node), canvas,
-                      o_device);
+  o_plugin.drawCustom(std::get<Custom>(column.cells.at(last)->node), canvas,
+                      i_slot);
   return canvas.texts;
 }
 
 }  // namespace
 
 TEST_CASE("The AAOS plugin loads, with the parts of its two cards") {
-  const PluginHost host({std::filesystem::path(IV_ASSET_DIR) / "plugins"});
-  const LuaPlugin& plugin = *host.plugins()[slotOf(host, "aaos")];
+  RecordingDevice device;  // outlives the host
+  PluginHost host({shipped()});
+  start(host, device);
+  const LuaPlugin& plugin = *host.plugins()[indexOf(host, "aaos")];
   REQUIRE_FALSE(plugin.error().has_value());
-  CHECK(plugin.manifest().name == "AAOS controls");
+  CHECK(plugin.manifest().title == "AAOS controls");
 
-  const auto& column = std::get<GridLayout>(plugin.root().node);
+  const auto& column = columnOf(plugin);
   REQUIRE(column.cells.size() == 2U);
 
   // The knob card: the rotary, and three keys under it.
@@ -136,17 +160,19 @@ TEST_CASE("The AAOS plugin loads, with the parts of its two cards") {
 // The navigation plugin that ships: Back, Home and Recent apps, as keys that
 // go down on press and up on release.
 TEST_CASE("The navigation plugin loads, with its three keys in a row") {
-  const PluginHost host({std::filesystem::path(IV_ASSET_DIR) / "plugins"});
-  const uint32_t slot = slotOf(host, "navigation");
-  const LuaPlugin& plugin = *host.plugins()[slot];
+  RecordingDevice device;  // outlives the host
+  PluginHost host({shipped()});
+  start(host, device);
+  const uint32_t index = indexOf(host, "navigation");
+  const LuaPlugin& plugin = *host.plugins()[index];
   REQUIRE_FALSE(plugin.error().has_value());
-  CHECK(plugin.manifest().name == "Navigation");
+  CHECK(plugin.manifest().title == "Navigation");
   // The folders are read in sorted order: after the AAOS plugin, before the
   // pointer plugin.
-  CHECK(slotOf(host, "aaos") < slot);
-  CHECK(slot < slotOf(host, "pointer"));
+  CHECK(indexOf(host, "aaos") < index);
+  CHECK(index < indexOf(host, "pointer"));
 
-  const auto& column = std::get<GridLayout>(plugin.root().node);
+  const auto& column = columnOf(plugin);
   REQUIRE(column.cells.size() == 1U);
   const auto& keys = at<GridLayout>(column, 0U);
   CHECK(keys.title.empty());
@@ -160,62 +186,62 @@ TEST_CASE("The navigation plugin loads, with its three keys in a row") {
   } expected[] = {{"Back", "chevron-left", 4U},
                   {"Home", "circle", 3U},
                   {"Recents", "square", 187U}};
-  for (size_t index = 0U; index < keys.cells.size(); ++index) {
-    const auto& button = at<IconButton>(keys, index);
-    CHECK(button.text == expected[index].text);
-    CHECK(button.icon == IconNames::glyphOf(expected[index].icon));
+  for (size_t cell = 0U; cell < keys.cells.size(); ++cell) {
+    const auto& button = at<IconButton>(keys, cell);
+    CHECK(button.text == expected[cell].text);
+    CHECK(button.icon == IconNames::glyphOf(expected[cell].icon));
     const auto* const key = std::get_if<KeyForm>(&button.press);
     REQUIRE(key != nullptr);
-    CHECK(key->code == expected[index].code);
+    CHECK(key->code == expected[cell].code);
   }
 }
 
 // The example in the docs, which does not ship, must still load.
 TEST_CASE("The vendor-bytes example loads, with six buttons that write bytes") {
-  const std::filesystem::path examples =
-      std::filesystem::path(IV_ASSET_DIR).parent_path() / "docs" / "features" /
-      "plugins" / "examples";
-  const PluginHost host({examples});
-  REQUIRE(host.plugins().size() == 1U);
-  const LuaPlugin& plugin = *host.plugins()[0];
+  RecordingDevice device;  // outlives the host
+  PluginHost host({examples()});
+  start(host, device);
+  LuaPlugin& plugin = *host.plugins()[indexOf(host, "vendor-bytes")];
   REQUIRE_FALSE(plugin.error().has_value());
-  CHECK(plugin.manifest().id == "vendor-bytes");
-  const auto& column = std::get<GridLayout>(plugin.root().node);
+  const auto& column = columnOf(plugin);
   REQUIRE(column.cells.size() == 1U);
   const auto& wheel = at<GridLayout>(column, 0U);
   REQUIRE(wheel.cells.size() == 6U);
   const auto& call = at<IconButton>(wheel, 0U);
   CHECK(std::holds_alternative<FunctionRef>(call.press));
   CHECK(std::holds_alternative<FunctionRef>(call.release));
+  plugin.call(std::get<FunctionRef>(call.press),
+              {CALL_KIND_PLAIN, 0, DIRECTION_UP, false}, MIRROR_SLOT_FIRST);
+  CHECK(device.calls ==
+        std::vector<std::string>{
+            "shell printf '\\001\\001' > /dev/vcs_simulator_rx"});
 }
 
-// The example of API 2: Hold 3 s picks a point, then holds a finger on it.
+// The touch-lab example: Hold 3 s picks a point, then holds a finger on it.
 TEST_CASE("The touch-lab example holds a finger on the point picked") {
   auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
-  PluginHost host({examplesOfApi2()}, limits);
-  const uint32_t slot = slotOf(host, "touch-lab");
-  LuaPlugin& plugin = *host.plugins()[slot];
+  RecordingDevice device;  // outlives the host
+  PluginHost host({examples()}, limits);
+  const uint32_t index = indexOf(host, "touch-lab");
+  LuaPlugin& plugin = *host.plugins()[index];
   REQUIRE_FALSE(plugin.error().has_value());
-  RecordingDevice device;
-  const TickInput input{.ready = true, .display = {1000U, 2000U}};
-  host.tick(device, input);
-  pressAt(plugin, 0U, device);
+  start(host, device);
+  pressAt(plugin, 0U);
   REQUIRE(host.scene().capture().has_value());
-  CHECK(host.pointer({POINTER_KIND_PRESS, 499.5F, 999.5F, 0.0F}, 4.0F, device));
-  CHECK(
-      host.pointer({POINTER_KIND_RELEASE, 499.5F, 999.5F, 0.0F}, 4.0F, device));
-  host.tick(device, input);
-  // The finger is 1 of the plugin's slot.
-  const uint64_t pointer = uint64_t{slot} * FINGER_COUNT + 1U;
+  CHECK(host.pointer({POINTER_KIND_PRESS, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer({POINTER_KIND_RELEASE, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  host.tick();
+  // The finger is 1 of the plugin's number.
+  const uint64_t pointer = uint64_t{index} * FINGER_COUNT + 1U;
   CHECK(device.calls == std::vector<std::string>{
-                            std::format("touch down 0.50 0.50 {}", pointer)});
-  CHECK(host.scene().drawing(slot).shapes.size() == 1U);
+                            std::format("touch down 500 1000 {}", pointer)});
+  CHECK(host.scene().drawing(index).shapes.size() == 1U);
   *now += std::chrono::milliseconds(3000);
-  host.tick(device, input);
-  CHECK(device.calls.back() == std::format("touch up 0.50 0.50 {}", pointer));
-  CHECK(host.scene().drawing(slot).shapes.empty());
+  host.tick();
+  CHECK(device.calls.back() == std::format("touch up 500 1000 {}", pointer));
+  CHECK(host.scene().drawing(index).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());
 }
 
@@ -225,25 +251,24 @@ TEST_CASE("The device-lab example pushes and reads its asset") {
   auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
-  PluginHost host({examplesOfApi2()}, limits);
-  LuaPlugin& plugin = *host.plugins()[slotOf(host, "device-lab")];
+  RecordingDevice device;  // outlives the host
+  PluginHost host({examples()}, limits);
+  LuaPlugin& plugin = *host.plugins()[indexOf(host, "device-lab")];
   REQUIRE_FALSE(plugin.error().has_value());
-  RecordingDevice device;
-  const TickInput input{.ready = true, .display = {1000U, 2000U}};
-  host.tick(device, input);
+  start(host, device);
 
-  pressAt(plugin, 1U, device);
+  pressAt(plugin, 1U);
   REQUIRE(device.jobs.size() == 1U);
   CHECK(device.jobs[0]->bytes == "Hello from the device lab plugin.\n");
   CHECK(device.jobs[0]->path == "/data/local/tmp/iv-hello.txt");
   CHECK(device.jobs[0]->mode == 0644U);
   device.jobs[0]->end(JOB_STATUS_OK);
-  host.tick(device, input);
+  host.tick();
   CHECK(device.calls.back() == "exec cat /data/local/tmp/iv-hello.txt");
 
-  pressAt(plugin, 2U, device);
-  pressAt(plugin, 0U, device);
-  host.tick(device, input);  // its task starts
+  pressAt(plugin, 2U);
+  pressAt(plugin, 0U);
+  host.tick();  // its task starts
   CHECK(device.calls.back() == "spawn getevent -lt");
   CHECK_FALSE(plugin.error().has_value());
 }
@@ -254,21 +279,18 @@ TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
   auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
-  PluginHost host({std::filesystem::path(IV_ASSET_DIR) / "plugins"}, limits);
-  const uint32_t slot = slotOf(host, "pointer");
-  LuaPlugin& plugin = *host.plugins()[slot];
+  RecordingDevice device;  // outlives the host
+  PluginHost host({shipped()}, limits);
+  const uint32_t index = indexOf(host, "pointer");
+  LuaPlugin& plugin = *host.plugins()[index];
   REQUIRE_FALSE(plugin.error().has_value());
-  CHECK(plugin.manifest().name == "Pointer");
-  RecordingDevice device;
-  const TickInput input{.ready = true, .display = {1000U, 2000U}};
-  host.tick(device, input);
+  CHECK(plugin.manifest().title == "Pointer");
+  start(host, device);
 
   // A press that goes to the device: the plugin watches it.
-  CHECK_FALSE(
-      host.pointer({POINTER_KIND_PRESS, 10.0F, 20.0F, 0.0F}, 4.0F, device));
-  CHECK_FALSE(
-      host.pointer({POINTER_KIND_RELEASE, 10.0F, 20.0F, 0.0F}, 4.0F, device));
-  auto texts = cardTexts(plugin, device);
+  CHECK_FALSE(host.pointer({POINTER_KIND_PRESS, 10.0F, 20.0F, 0.0F}, 4.0F));
+  CHECK_FALSE(host.pointer({POINTER_KIND_RELEASE, 10.0F, 20.0F, 0.0F}, 4.0F));
+  auto texts = cardTexts(plugin);
   REQUIRE(texts.size() == 4U);
   CHECK(texts[0].starts_with("Mouse: "));
   CHECK(texts[1] == "Press: 10, 20");
@@ -277,43 +299,42 @@ TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
 
   // Point picks points until its task is cancelled, as a second press of the
   // button does.
-  const std::optional<uint64_t> points = pressAt(plugin, 1U, device);
+  const std::optional<uint64_t> points = pressAt(plugin, 1U);
   REQUIRE(points.has_value());
   const auto click = [&](const float i_x, const float i_y) {
     REQUIRE(host.scene().capture().has_value());
-    CHECK(host.pointer({POINTER_KIND_PRESS, i_x, i_y, 0.0F}, 4.0F, device));
-    CHECK(host.pointer({POINTER_KIND_RELEASE, i_x, i_y, 0.0F}, 4.0F, device));
-    host.tick(device, input);
+    CHECK(host.pointer({POINTER_KIND_PRESS, i_x, i_y, 0.0F}, 4.0F));
+    CHECK(host.pointer({POINTER_KIND_RELEASE, i_x, i_y, 0.0F}, 4.0F));
+    host.tick();
   };
   click(250.0F, 500.0F);
-  CHECK(host.scene().drawing(slot).shapes.size() == 2U);  // a ring, its text
-  CHECK(cardTexts(plugin, device)[2] == "Point: 250, 500");
+  CHECK(host.scene().drawing(index).shapes.size() == 2U);  // a ring, its text
+  CHECK(cardTexts(plugin)[2] == "Point: 250, 500");
   click(600.0F, 700.0F);
-  CHECK(host.scene().drawing(slot).shapes.size() == 4U);
-  CHECK(cardTexts(plugin, device)[2] == "Point: 600, 700");
+  CHECK(host.scene().drawing(index).shapes.size() == 4U);
+  CHECK(cardTexts(plugin)[2] == "Point: 600, 700");
   CHECK(plugin.runs(*points));
-  plugin.cancel(*points, device);
+  plugin.cancel(*points);
   CHECK_FALSE(plugin.runs(*points));
   CHECK_FALSE(host.scene().capture().has_value());
 
   // Region selects regions until Esc.
-  const std::optional<uint64_t> regions = pressAt(plugin, 0U, device);
+  const std::optional<uint64_t> regions = pressAt(plugin, 0U);
   REQUIRE(regions.has_value());
-  CHECK(host.pointer({POINTER_KIND_PRESS, 100.0F, 100.0F, 0.0F}, 4.0F, device));
-  CHECK(host.pointer({POINTER_KIND_MOVE, 300.0F, 400.0F, 0.0F}, 4.0F, device));
-  CHECK(
-      host.pointer({POINTER_KIND_RELEASE, 300.0F, 400.0F, 0.0F}, 4.0F, device));
-  host.tick(device, input);
-  CHECK(host.scene().drawing(slot).shapes.size() == 6U);
-  CHECK(cardTexts(plugin, device)[2] == "Region: 100, 100, 200 x 300");
+  CHECK(host.pointer({POINTER_KIND_PRESS, 100.0F, 100.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer({POINTER_KIND_MOVE, 300.0F, 400.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer({POINTER_KIND_RELEASE, 300.0F, 400.0F, 0.0F}, 4.0F));
+  host.tick();
+  CHECK(host.scene().drawing(index).shapes.size() == 6U);
+  CHECK(cardTexts(plugin)[2] == "Region: 100, 100, 200 x 300");
   REQUIRE(host.scene().capture().has_value());     // the next region
   host.scene().endCapture(CAPTURE_END_CANCELLED);  // Esc
-  host.tick(device, input);
+  host.tick();
   CHECK_FALSE(plugin.runs(*regions));
-  CHECK(cardTexts(plugin, device)[2] == "Region: cancelled");
+  CHECK(cardTexts(plugin)[2] == "Region: cancelled");
 
-  pressAt(plugin, 2U, device);  // Clear
-  CHECK(host.scene().drawing(slot).shapes.empty());
+  pressAt(plugin, 2U);  // Clear
+  CHECK(host.scene().drawing(index).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());
   // No touch went to the device from the plugin.
   CHECK(device.calls.empty());
@@ -324,24 +345,41 @@ TEST_CASE("The touch-lab example lifts its finger when the hold is cancelled") {
   auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
-  PluginHost host({examplesOfApi2()}, limits);
-  const uint32_t slot = slotOf(host, "touch-lab");
-  LuaPlugin& plugin = *host.plugins()[slot];
-  RecordingDevice device;
-  const TickInput input{.ready = true, .display = {1000U, 2000U}};
-  host.tick(device, input);
-  const std::optional<uint64_t> hold = pressAt(plugin, 0U, device);
+  RecordingDevice device;  // outlives the host
+  PluginHost host({examples()}, limits);
+  const uint32_t index = indexOf(host, "touch-lab");
+  LuaPlugin& plugin = *host.plugins()[index];
+  start(host, device);
+  const std::optional<uint64_t> hold = pressAt(plugin, 0U);
   REQUIRE(hold.has_value());
-  CHECK(host.pointer({POINTER_KIND_PRESS, 499.5F, 999.5F, 0.0F}, 4.0F, device));
-  CHECK(
-      host.pointer({POINTER_KIND_RELEASE, 499.5F, 999.5F, 0.0F}, 4.0F, device));
-  host.tick(device, input);
-  const uint64_t pointer = uint64_t{slot} * FINGER_COUNT + 1U;
-  CHECK(device.calls.back() == std::format("touch down 0.50 0.50 {}", pointer));
-  plugin.cancel(*hold, device);
-  CHECK(device.calls.back() == std::format("touch up 0.50 0.50 {}", pointer));
-  CHECK(host.scene().drawing(slot).shapes.empty());
+  CHECK(host.pointer({POINTER_KIND_PRESS, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer({POINTER_KIND_RELEASE, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  host.tick();
+  const uint64_t pointer = uint64_t{index} * FINGER_COUNT + 1U;
+  CHECK(device.calls.back() == std::format("touch down 500 1000 {}", pointer));
+  plugin.cancel(*hold);
+  CHECK(device.calls.back() == std::format("touch up 500 1000 {}", pointer));
+  CHECK(host.scene().drawing(index).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());
+}
+
+// Each plugin that ships has a card on each mirror. The tools of Pointer are on
+// the first mirror only, as the overlay is.
+TEST_CASE("The plugins that ship have a card on each mirror") {
+  RecordingDevice device;  // outlives the host
+  device.secondReady = true;
+  PluginHost host({shipped()});
+  start(host, device);
+  for (const auto& plugin : host.plugins()) {
+    INFO(plugin->manifest().name);
+    REQUIRE_FALSE(plugin->error().has_value());
+    CHECK(plugin->cardTree(MIRROR_SLOT_FIRST) != nullptr);
+    CHECK(plugin->cardTree(MIRROR_SLOT_SECOND) != nullptr);
+  }
+  LuaPlugin& pointer = *host.plugins()[indexOf(host, "pointer")];
+  CHECK(columnOf(pointer, MIRROR_SLOT_FIRST).cells.size() == 2U);
+  CHECK(cardTexts(pointer, MIRROR_SLOT_SECOND) ==
+        std::vector<std::string>{"The overlay is on the first mirror."});
 }
 
 }  // namespace iv::plugin

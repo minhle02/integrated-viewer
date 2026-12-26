@@ -5,22 +5,24 @@
 #include <optional>
 #include <string_view>
 
+#include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Geometry.h"
 #include "iv/plugin/core/PanelChoice.h"
-#include "iv/plugin/core/PluginDevice.h"
 #include "iv/plugin/host/PluginHost.h"
 #include "iv/ui/Look.h"
 
 namespace iv::plugin {
 
-// The floating window over the picture that holds the cards of the plugins. It
+// The floating window over the picture of one mirror that holds the cards of
+// the plugins for that mirror. It
 // draws the cards, takes the mouse, and runs the actions of the parts that the
 // user presses. Called on the UI thread, in the frame. Needs a Dear ImGui
 // context.
 //
 // The panel holds at most one pressed part, and lets it go when the mouse
 // button goes up, when it is not enabled, when the window loses the focus, when
-// the plugins reload, when the plugins change under it, and when the user
+// the plugins reload, when the plugins change under it, when a card starts or
+// stops with its mirror, and when the user
 // changes the mode or the plugin that Single shows.
 //
 // Two buttons in the title bar set the mode. Grid puts the cards in columns,
@@ -30,10 +32,11 @@ class ExtensionPanel {
  public:
   using ChoiceChanged = std::function<void(const PanelChoice&)>;
 
-  // The host and the device must outlive this object. i_choice: the mode and
-  // the plugin at first. i_onChoice is called, in the frame, each time that
-  // the user changes them.
-  ExtensionPanel(PluginHost& o_host, PluginDevice& o_device,
+  // The host must outlive this object. i_slot: the mirror of the panel. Its
+  // cards show, and the keys of short forms go to its scrcpyChannel.
+  // i_choice: the mode and the plugin at first. i_onChoice is called, in the
+  // frame, each time that the user changes them.
+  ExtensionPanel(PluginHost& o_host, MirrorSlot i_slot,
                  PanelChoice i_choice = {}, ChoiceChanged i_onChoice = {});
   ExtensionPanel(const ExtensionPanel&) = delete;
   ExtensionPanel& operator=(const ExtensionPanel&) = delete;

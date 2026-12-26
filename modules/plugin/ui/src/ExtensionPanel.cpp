@@ -9,6 +9,7 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -45,6 +46,8 @@ constexpr float SCROLLBAR_WIDTH = 3.0F;
 constexpr float TRACE_LINE_HEIGHT = 14.0F;
 constexpr size_t MOST_TRACE_LINES = 8U;
 constexpr float ERROR_ICON_WIDTH = 20.0F;
+// In place of a card whose mirror does not run.
+constexpr std::string_view STARTS_WITH_MIRROR = "Starts with the mirror";
 
 struct Pressed {
   bool hovered = false;
@@ -98,15 +101,17 @@ struct CardView {
   std::string headline;
   std::vector<std::string> trace;
   float headlineHeight = 0.0F;
+  // For a card whose mirror does not run: a note in its place.
+  std::string note;
 };
 
 }  // namespace
 
 struct ExtensionPanel::Impl {
-  Impl(PluginHost& o_host, PluginDevice& o_device, PanelChoice i_choice,
+  Impl(PluginHost& o_host, const MirrorSlot i_slot, PanelChoice i_choice,
        ChoiceChanged i_onChoice)
       : host(o_host),
-        device(o_device),
+        slot(i_slot),
         choice(std::move(i_choice)),
         onChoice(std::move(i_onChoice)),
         generation(o_host.generation()),
@@ -115,7 +120,8 @@ struct ExtensionPanel::Impl {
         windowName(std::format("##iv-plugins-{}", static_cast<void*>(this))) {}
 
   PluginHost& host;
-  PluginDevice& device;
+  // The mirror of the panel: its cards, and where their keys go.
+  MirrorSlot slot;
 
   // The mode and the plugin of Single, and the change that the user asked for
   // in this frame: it is made after the frame, as a reload is.
@@ -150,7 +156,8 @@ struct ExtensionPanel::Impl {
   std::vector<CardView> cards;
   float cardsWidth = -1.0F;
   uint64_t cardsGeneration = ~uint64_t{0};
-  std::vector<bool> cardsFailed;
+  // For each plugin of the panel: whether it failed, and the tree of its card.
+  std::vector<std::pair<bool, const Component*>> cardsState;
   PanelChoice cardsChoice;
   float cardsHeight = 0.0F;
   // Each card as it was drawn last, in the window.
@@ -171,21 +178,37 @@ struct ExtensionPanel::Impl {
 
   // ---- Releasing
 
+  // A key of a short form, to the panel's mirror. Dropped with no mirror.
+  void sendKey(const KeyAction i_action, const uint32_t i_code) const {
+    if (ScrcpyChannel* const channel = host.scrcpyChannel(slot);
+        channel != nullptr && channel->ready()) {
+      channel->key(i_action, i_code);
+    }
+  }
+
+  // A command of a short form, to the device of the window.
+  void sendShell(const std::string& i_command) const {
+    if (AdbDeviceChannel* const channel = host.adbDeviceChannel();
+        channel != nullptr && channel->ready()) {
+      channel->shell(i_command);
+    }
+  }
+
   void runRelease(const Held& i_held) {
     if (i_held.keyUp) {
-      device.key(KEY_ACTION_UP, *i_held.keyUp);
+      sendKey(KEY_ACTION_UP, *i_held.keyUp);
     }
     if (i_held.plugin == nullptr) {
       return;
     }
     if (const auto* const shell = std::get_if<ShellForm>(&i_held.onRelease)) {
-      device.shell(shell->command);
+      sendShell(shell->command);
     } else if (const auto* const key =
                    std::get_if<KeyForm>(&i_held.onRelease)) {
-      device.key(KEY_ACTION_UP, key->code);
+      sendKey(KEY_ACTION_UP, key->code);
     } else if (const auto* const function =
                    std::get_if<FunctionRef>(&i_held.onRelease)) {
-      i_held.plugin->call(*function, device, i_held.releaseArgs);
+      i_held.plugin->call(*function, i_held.releaseArgs, slot);
     }
   }
 
@@ -198,14 +221,14 @@ struct ExtensionPanel::Impl {
     const std::vector<CustomPress> pressed = std::move(customs);
     customs.clear();
     for (const CustomPress& press : pressed) {
-      press.plugin->releaseCustom(*press.custom, device);
+      press.plugin->releaseCustom(*press.custom, slot);
     }
   }
 
   // The plugins went: no Lua runs, and only a key that is down goes up.
   void dropStale() {
     if (held && held->keyUp) {
-      device.key(KEY_ACTION_UP, *held->keyUp);
+      sendKey(KEY_ACTION_UP, *held->keyUp);
     }
     held.reset();
     customs.clear();
@@ -221,13 +244,13 @@ struct ExtensionPanel::Impl {
   void runOnce(LuaPlugin& o_plugin, const Action& i_action,
                const CallArgs& i_args) {
     if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
-      device.shell(shell->command);
+      sendShell(shell->command);
     } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
-      device.key(KEY_ACTION_DOWN, key->code);
-      device.key(KEY_ACTION_UP, key->code);
+      sendKey(KEY_ACTION_DOWN, key->code);
+      sendKey(KEY_ACTION_UP, key->code);
     } else if (const auto* const function =
                    std::get_if<FunctionRef>(&i_action)) {
-      o_plugin.call(*function, device, i_args);
+      o_plugin.call(*function, i_args, slot);
     }
   }
 
@@ -242,20 +265,20 @@ struct ExtensionPanel::Impl {
                                       const bool i_functionAtRelease) {
     std::optional<uint64_t> task;
     if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
-      device.shell(shell->command);
+      sendShell(shell->command);
     } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
-      device.key(KEY_ACTION_DOWN, key->code);
+      sendKey(KEY_ACTION_DOWN, key->code);
       o_held.keyUp = key->code;
     } else if (const auto* const function =
                    std::get_if<FunctionRef>(&i_action)) {
-      task = o_plugin.call(*function, device, i_pressArgs);
+      task = o_plugin.call(*function, i_pressArgs, slot);
       if (i_functionAtRelease) {
         o_held.onRelease = *function;
         o_held.releaseArgs = i_releaseArgs;
       }
     } else if (const auto* const pair = std::get_if<PressedForm>(&i_action)) {
       if (pair->pressed) {
-        task = o_plugin.call(*pair->pressed, device, i_plainArgs);
+        task = o_plugin.call(*pair->pressed, i_plainArgs, slot);
       }
       if (pair->released) {
         o_held.onRelease = *pair->released;
@@ -308,7 +331,7 @@ struct ExtensionPanel::Impl {
     let.component = &i_component;
     let.plugin = &o_plugin;
     held = std::move(let);  // it looks pressed until the release
-    o_plugin.cancel(task, device);
+    o_plugin.cancel(task);
   }
 
   void pressRotary(LuaPlugin& o_plugin, const Component& i_component,
@@ -348,16 +371,28 @@ struct ExtensionPanel::Impl {
 
   // ---- Layout of the cards
 
+  // The plugins of the panel: those that registered a card, and those that
+  // failed, so that their error shows.
+  std::vector<LuaPlugin*> panelPlugins() const {
+    std::vector<LuaPlugin*> found;
+    for (const auto& plugin : host.plugins()) {
+      if (plugin->hasCard() || plugin->error()) {
+        found.push_back(plugin.get());
+      }
+    }
+    return found;
+  }
+
   // The plugin that Single shows: the chosen one, or the first one if it is
   // not there. Null with no plugins.
   LuaPlugin* shownPlugin() const {
-    const auto& plugins = host.plugins();
-    for (const auto& plugin : plugins) {
-      if (plugin->manifest().id == choice.chosen) {
-        return plugin.get();
+    const std::vector<LuaPlugin*> plugins = panelPlugins();
+    for (LuaPlugin* const plugin : plugins) {
+      if (plugin->manifest().name == choice.chosen) {
+        return plugin;
       }
     }
-    return plugins.empty() ? nullptr : plugins.front().get();
+    return plugins.empty() ? nullptr : plugins.front();
   }
 
   // Whether Grid leaves out the card of the plugin.
@@ -367,16 +402,16 @@ struct ExtensionPanel::Impl {
 
   // Whether the plugins are there, and Grid shows none of them.
   bool allHidden() const {
-    const auto& plugins = host.plugins();
+    const std::vector<LuaPlugin*> plugins = panelPlugins();
     return choice.mode == PANEL_MODE_GRID && !plugins.empty() &&
-           std::ranges::all_of(plugins, [this](const auto& i_plugin) {
-             return isHidden(i_plugin->manifest().id);
+           std::ranges::all_of(plugins, [this](const LuaPlugin* i_plugin) {
+             return isHidden(i_plugin->manifest().name);
            });
   }
 
   // The card of a plugin in a width, at the top left.
-  static CardView cardOf(LuaPlugin& o_plugin, const float i_width,
-                         const ui::Look& i_look) {
+  CardView cardOf(LuaPlugin& o_plugin, const float i_width,
+                  const ui::Look& i_look) const {
     CardView card;
     card.plugin = &o_plugin;
     card.width = i_width;
@@ -409,26 +444,36 @@ struct ExtensionPanel::Impl {
                ? 0.0F
                : PANEL_CARD_PADDING +
                      TRACE_LINE_HEIGHT * static_cast<float>(card.trace.size()));
-    } else {
-      card.arranged = Layout::arrange(o_plugin.root(), {0.0F, 0.0F}, inner);
+    } else if (const Component* const tree = o_plugin.cardTree(slot)) {
+      card.arranged = Layout::arrange(*tree, {0.0F, 0.0F}, inner);
       card.height = top + card.arranged.height;
+    } else {
+      // The mirror does not run: the card has no tree yet.
+      card.note = STARTS_WITH_MIRROR;
+      card.height = top + i_look.fonts.text.size;
     }
     return card;
   }
 
   // Lays out the cards for the width of the window, in the mode.
-  void ensureCards(const float i_width, const ui::Look& i_look) {
-    std::vector<bool> failed;
-    for (const auto& plugin : host.plugins()) {
-      failed.push_back(plugin->error().has_value());
+  // What the cards show now, for each plugin of the panel.
+  std::vector<std::pair<bool, const Component*>> stateOfCards() const {
+    std::vector<std::pair<bool, const Component*>> state;
+    for (const LuaPlugin* const plugin : panelPlugins()) {
+      state.emplace_back(plugin->error().has_value(), plugin->cardTree(slot));
     }
+    return state;
+  }
+
+  void ensureCards(const float i_width, const ui::Look& i_look) {
+    std::vector<std::pair<bool, const Component*>> state = stateOfCards();
     if (i_width == cardsWidth && host.generation() == cardsGeneration &&
-        failed == cardsFailed && choice == cardsChoice) {
+        state == cardsState && choice == cardsChoice) {
       return;
     }
     cardsWidth = i_width;
     cardsGeneration = host.generation();
-    cardsFailed = failed;
+    cardsState = std::move(state);
     cardsChoice = choice;
     cards.clear();
     cardsHeight = 0.0F;
@@ -446,8 +491,8 @@ struct ExtensionPanel::Impl {
     const Columns columns = CardFlow::columnsFor(
         body, {.least = PANEL_COLUMN_MIN_WIDTH, .gap = PANEL_CARD_GAP});
     std::vector<float> heights;
-    for (const auto& plugin : host.plugins()) {
-      if (isHidden(plugin->manifest().id)) {
+    for (LuaPlugin* const plugin : panelPlugins()) {
+      if (isHidden(plugin->manifest().name)) {
         continue;
       }
       cards.push_back(cardOf(*plugin, columns.width, i_look));
@@ -506,9 +551,13 @@ struct ExtensionPanel::Impl {
 
   void draw(const Rect& i_bounds, const bool i_enabled,
             const ui::Look& i_look) {
+    // New plugins, or a card that started or stopped with its mirror: what
+    // is held of the old trees is let go.
     if (host.generation() != generation) {
       dropStale();
       generation = host.generation();
+    } else if (stateOfCards() != cardsState) {
+      dropStale();
     }
     const ImGuiIO& io = ImGui::GetIO();
     if ((held || !customs.empty()) &&
@@ -528,7 +577,7 @@ struct ExtensionPanel::Impl {
     if (reloadAsked) {
       reloadAsked = false;
       releaseAll();
-      host.reload(device);
+      host.reload();
       dropStale();
       generation = host.generation();
       scroll = 0.0F;
@@ -712,15 +761,15 @@ struct ExtensionPanel::Impl {
   // Single: the drop-down of the plugins, under the title bar. A choice asks
   // for its plugin.
   void drawPick(const ui::Look& i_look) {
-    const auto& plugins = host.plugins();
+    const std::vector<LuaPlugin*> plugins = panelPlugins();
     const LuaPlugin* const shown = shownPlugin();
     std::vector<ui::DropdownOption> options;
     std::optional<size_t> chosen;
     for (size_t index = 0U; index < plugins.size(); ++index) {
       const LuaPlugin& plugin = *plugins[index];
-      options.push_back({.label = plugin.manifest().name,
+      options.push_back({.label = plugin.manifest().title,
                          .note = plugin.error() ? "failed" : "",
-                         .chip = plugin.manifest().id,
+                         .chip = plugin.manifest().name,
                          .chipStrong = false,
                          .disabled = false});
       if (&plugin == shown) {
@@ -735,7 +784,7 @@ struct ExtensionPanel::Impl {
     const std::optional<size_t> picked = ui::Dropdown::draw(
         {.id = "plugin",
          .icon = icon,
-         .label = shown != nullptr ? std::string_view(shown->manifest().name)
+         .label = shown != nullptr ? std::string_view(shown->manifest().title)
                                    : std::string_view(),
          .options = options,
          .chosen = chosen,
@@ -746,9 +795,9 @@ struct ExtensionPanel::Impl {
          .wrong = shown != nullptr && shown->error().has_value(),
          .disabled = false},
         i_look);
-    if (picked && *picked < plugins.size() && plugins[*picked].get() != shown) {
+    if (picked && *picked < plugins.size() && plugins[*picked] != shown) {
       PanelChoice next = choiceAsked.value_or(choice);
-      next.chosen = plugins[*picked]->manifest().id;
+      next.chosen = plugins[*picked]->manifest().name;
       choiceAsked = std::move(next);
     }
   }
@@ -757,19 +806,19 @@ struct ExtensionPanel::Impl {
   // with a check box on each. A click switches the box of its plugin, and the
   // list stays open.
   void drawShown(const ui::Look& i_look) {
-    const auto& plugins = host.plugins();
+    const std::vector<LuaPlugin*> plugins = panelPlugins();
     const PanelChoice& now = choiceAsked ? *choiceAsked : choice;
     const auto hidden = [&now](const std::string& i_id) {
       return std::ranges::binary_search(now.hidden, i_id);
     };
     std::vector<ui::DropdownOption> options;
     size_t shown = 0U;
-    for (const auto& plugin : plugins) {
-      const bool on = !hidden(plugin->manifest().id);
+    for (const LuaPlugin* const plugin : plugins) {
+      const bool on = !hidden(plugin->manifest().name);
       shown += on ? 1U : 0U;
-      options.push_back({.label = plugin->manifest().name,
+      options.push_back({.label = plugin->manifest().title,
                          .note = plugin->error() ? "failed" : "",
-                         .chip = plugin->manifest().id,
+                         .chip = plugin->manifest().name,
                          .chipStrong = false,
                          .disabled = false,
                          .groupStart = false,
@@ -804,7 +853,7 @@ struct ExtensionPanel::Impl {
         i_look);
     if (clicked && *clicked < plugins.size()) {
       PanelChoice next = now;
-      const std::string& id = plugins[*clicked]->manifest().id;
+      const std::string& id = plugins[*clicked]->manifest().name;
       const auto at = std::ranges::lower_bound(next.hidden, id);
       if (at != next.hidden.end() && *at == id) {
         next.hidden.erase(at);
@@ -933,7 +982,7 @@ struct ExtensionPanel::Impl {
     for (CardView& card : cards) {
       const Rect frame{pos.x + PANEL_BODY_PADDING + card.at.x, top + card.at.y,
                        card.width, card.height};
-      drawnCards.emplace_back(card.plugin->manifest().id, frame);
+      drawnCards.emplace_back(card.plugin->manifest().name, frame);
       if (frame.y < body.y + body.height && frame.y + frame.height > body.y) {
         drawCard(card, frame, i_enabled, i_look, content, wheelUsed);
       }
@@ -982,7 +1031,7 @@ struct ExtensionPanel::Impl {
     const float top = i_frame.y + 1.0F + PANEL_CARD_PADDING;
     const float inner = i_frame.width - 2.0F * (1.0F + PANEL_CARD_PADDING);
 
-    // The name of the plugin, and its id at the right.
+    // The title of the plugin, and its name at the right.
     const ui::FontRef& text = i_look.fonts.text;
     const ui::FontRef& small = i_look.fonts.header;
     list.PushClipRect(ImVec2(left, top),
@@ -990,8 +1039,8 @@ struct ExtensionPanel::Impl {
                       true);
     list.AddText(text.font, text.size, ImVec2(left + 2.0F, top + 2.0F),
                  PanelPaint::color(plain, ui::COLOR_TOKEN_TEXT),
-                 plugin.manifest().name.c_str());
-    const std::string& id = plugin.manifest().id;
+                 plugin.manifest().title.c_str());
+    const std::string& id = plugin.manifest().name;
     const float idWidth =
         small.font->CalcTextSizeA(small.size, FLT_MAX, 0.0F, id.c_str()).x;
     list.AddText(small.font, small.size,
@@ -1016,6 +1065,12 @@ struct ExtensionPanel::Impl {
                      line.c_str());
         lineTop += TRACE_LINE_HEIGHT;
       }
+      return;
+    }
+    if (!o_card.note.empty()) {
+      list.AddText(text.font, text.size, ImVec2(left + 2.0F, contentTop),
+                   PanelPaint::color(plain, ui::COLOR_TOKEN_DIM),
+                   o_card.note.c_str());
       return;
     }
     const Point origin{left, contentTop};
@@ -1109,7 +1164,7 @@ struct ExtensionPanel::Impl {
         args.kind = CALL_KIND_VALUE;
         args.value = next;
         args.whole = i_slider.whole;
-        o_plugin.call(*i_slider.onChanged, device, args);
+        o_plugin.call(*i_slider.onChanged, args, slot);
       }
     }
     const auto state = [i_enabled](const Pressed& i_part) {
@@ -1168,7 +1223,7 @@ struct ExtensionPanel::Impl {
                        i_enabled, over, hitHeld);
     ImGui::PushClipRect(PanelPaint::corner(i_rect),
                         PanelPaint::farCorner(i_rect), true);
-    o_plugin.drawCustom(i_custom, canvas, device);
+    o_plugin.drawCustom(i_custom, canvas, slot);
     ImGui::PopClipRect();
     if (canvas.pressed()) {
       const auto same =
@@ -1183,9 +1238,9 @@ struct ExtensionPanel::Impl {
   }
 };
 
-ExtensionPanel::ExtensionPanel(PluginHost& o_host, PluginDevice& o_device,
+ExtensionPanel::ExtensionPanel(PluginHost& o_host, const MirrorSlot i_slot,
                                PanelChoice i_choice, ChoiceChanged i_onChoice)
-    : m_impl(std::make_unique<Impl>(o_host, o_device, std::move(i_choice),
+    : m_impl(std::make_unique<Impl>(o_host, i_slot, std::move(i_choice),
                                     std::move(i_onChoice))) {}
 
 ExtensionPanel::~ExtensionPanel() = default;
