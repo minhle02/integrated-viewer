@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -126,8 +127,8 @@ class InheritedHandles {
 
   // i_handles: each one once, and each one inheritable. They must outlive
   // the start of the child.
-  bool make(const std::array<HANDLE, 2>& i_handles) {
-    m_handles = i_handles;
+  bool make(std::vector<HANDLE> i_handles) {
+    m_handles = std::move(i_handles);
     SIZE_T size = 0U;
     // Fails, and gives the size that the list needs.
     static_cast<void>(
@@ -139,7 +140,7 @@ class InheritedHandles {
     m_made = true;
     return ::UpdateProcThreadAttribute(
                list(), 0U, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, m_handles.data(),
-               sizeof(m_handles), nullptr, nullptr) != 0;
+               m_handles.size() * sizeof(HANDLE), nullptr, nullptr) != 0;
   }
 
   LPPROC_THREAD_ATTRIBUTE_LIST list() {
@@ -147,7 +148,7 @@ class InheritedHandles {
   }
 
  private:
-  std::array<HANDLE, 2> m_handles{};
+  std::vector<HANDLE> m_handles;
   std::vector<std::byte> m_buffer;
   bool m_made = false;
 };
@@ -157,16 +158,79 @@ DWORD sizeOf(const size_t i_size) {
       std::min<size_t>(i_size, std::numeric_limits<DWORD>::max()));
 }
 
+// The environment block of this program, with i_more on top: a pair replaces
+// a value of the same name, in any case. Each entry ends with a null, and the
+// block with one more.
+std::wstring environmentWith(
+    const std::vector<std::pair<std::string, std::string>>& i_more) {
+  std::vector<std::wstring> names;
+  for (const auto& [name, value] : i_more) {
+    names.push_back(base::PathText::fromUtf8(name).wstring());
+  }
+  const auto replaced = [&names](const std::wstring_view i_name) {
+    return std::ranges::any_of(names, [i_name](const std::wstring& i_one) {
+      return i_one.size() == i_name.size() &&
+             ::CompareStringOrdinal(i_one.data(),
+                                    static_cast<int>(i_one.size()),
+                                    i_name.data(),
+                                    static_cast<int>(i_name.size()),
+                                    TRUE) == CSTR_EQUAL;
+    });
+  };
+  std::wstring block;
+  wchar_t* const strings = ::GetEnvironmentStringsW();
+  if (strings != nullptr) {
+    for (const wchar_t* entry = strings; *entry != L'\0';) {
+      const std::wstring_view text(entry);
+      // A name may start with "=", as the hidden "=C:" entries do.
+      const size_t equals = text.find(L'=', 1U);
+      if (!replaced(text.substr(0U, equals))) {
+        block.append(text);
+        block.push_back(L'\0');
+      }
+      entry += text.size() + 1U;
+    }
+    ::FreeEnvironmentStringsW(strings);
+  }
+  for (size_t index = 0U; index < i_more.size(); ++index) {
+    block += names[index];
+    block += L'=';
+    block += base::PathText::fromUtf8(i_more[index].second).wstring();
+    block.push_back(L'\0');
+  }
+  block.push_back(L'\0');
+  return block;
+}
+
+// A job whose programs end when its handle closes.
+HANDLE makeJob() {
+  const HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
+  if (job == nullptr) {
+    return nullptr;
+  }
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (::SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                                &limits, sizeof(limits)) == 0) {
+    ::CloseHandle(job);
+    return nullptr;
+  }
+  return job;
+}
+
 }  // namespace
 
 std::expected<ChildProcess, base::Error> PollProcesses::spawn(
     const ports::Process& i_process) {
   Pipe input;
   Pipe output;
-  if (!input.make() || !output.make()) {
+  Pipe errors;
+  const bool separate = i_process.separateErrors;
+  if (!input.make() || !output.make() || (separate && !errors.make())) {
     return std::unexpected(systemError("cannot make a pipe", ::GetLastError()));
   }
-  if (!keepInParent(input.writer()) || !keepInParent(output.reader())) {
+  if (!keepInParent(input.writer()) || !keepInParent(output.reader()) ||
+      (separate && !keepInParent(errors.reader()))) {
     return std::unexpected(
         systemError("cannot set up a pipe", ::GetLastError()));
   }
@@ -177,8 +241,12 @@ std::expected<ChildProcess, base::Error> PollProcesses::spawn(
     command += L' ';
     command += quoted(base::PathText::fromUtf8(word).wstring());
   }
+  std::vector<HANDLE> handles{input.reader(), output.writer()};
+  if (separate) {
+    handles.push_back(errors.writer());
+  }
   InheritedHandles inherited;
-  if (!inherited.make({input.reader(), output.writer()})) {
+  if (!inherited.make(std::move(handles))) {
     return std::unexpected(
         systemError("cannot list the handles of a child", ::GetLastError()));
   }
@@ -187,16 +255,50 @@ std::expected<ChildProcess, base::Error> PollProcesses::spawn(
   startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
   startup.StartupInfo.hStdInput = input.reader();
   startup.StartupInfo.hStdOutput = output.writer();
-  startup.StartupInfo.hStdError = output.writer();
+  startup.StartupInfo.hStdError = separate ? errors.writer() : output.writer();
   startup.lpAttributeList = inherited.list();
+  std::wstring variables;
+  if (!i_process.environment.empty()) {
+    variables = environmentWith(i_process.environment);
+  }
+  HANDLE job = nullptr;
+  if (i_process.ownGroup) {
+    job = makeJob();
+    if (job == nullptr) {
+      return std::unexpected(
+          systemError("cannot make a job", ::GetLastError()));
+    }
+  }
+  // No window: a console program would otherwise flash one open. In a job,
+  // it starts held, so that it is in the job before it starts others.
+  DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT |
+                CREATE_UNICODE_ENVIRONMENT;
+  if (job != nullptr) {
+    flags |= CREATE_SUSPENDED;
+  }
   PROCESS_INFORMATION created{};
-  // No window: a console program would otherwise flash one open.
-  if (::CreateProcessW(i_process.program.c_str(), command.data(), nullptr,
-                       nullptr, TRUE,
-                       CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
-                       nullptr, &startup.StartupInfo, &created) == 0) {
+  if (::CreateProcessW(
+          i_process.program.c_str(), command.data(), nullptr, nullptr, TRUE,
+          flags, variables.empty() ? nullptr : variables.data(),
+          i_process.folder.empty() ? nullptr : i_process.folder.c_str(),
+          &startup.StartupInfo, &created) == 0) {
+    const DWORD code = ::GetLastError();
+    if (job != nullptr) {
+      ::CloseHandle(job);
+    }
     return std::unexpected(
-        systemError(base::PathText::utf8(i_process.program), ::GetLastError()));
+        systemError(base::PathText::utf8(i_process.program), code));
+  }
+  if (job != nullptr) {
+    if (::AssignProcessToJobObject(job, created.hProcess) == 0) {
+      const DWORD code = ::GetLastError();
+      ::TerminateProcess(created.hProcess, 1U);
+      ::CloseHandle(created.hThread);
+      ::CloseHandle(created.hProcess);
+      ::CloseHandle(job);
+      return std::unexpected(systemError("cannot put it in a job", code));
+    }
+    ::ResumeThread(created.hThread);
   }
   ::CloseHandle(created.hThread);
 
@@ -204,14 +306,23 @@ std::expected<ChildProcess, base::Error> PollProcesses::spawn(
   out.process = numberOf(created.hProcess);
   out.input = input.takeWriter();
   out.output = output.takeReader();
+  if (separate) {
+    out.errorOutput = errors.takeReader();
+  }
+  if (job != nullptr) {
+    out.group = true;
+    out.job = numberOf(job);
+  }
   // The child's ends close with the pipes: the child has its own copies.
   return out;
 }
 
-IoResult PollProcesses::read(const ChildProcess& i_child,
-                             const std::span<std::byte> o_bytes) {
+namespace {
+
+// Reads a pipe that does not wait.
+IoResult readPipe(const int64_t i_pipe, const std::span<std::byte> o_bytes) {
   DWORD got = 0U;
-  if (::ReadFile(handleOf(i_child.output), o_bytes.data(),
+  if (::ReadFile(handleOf(i_pipe), o_bytes.data(),
                  sizeOf(o_bytes.size()), &got, nullptr) != 0) {
     if (got == 0U) {
       return IoResult{IO_STATUS_WOULD_BLOCK, 0U, std::nullopt};
@@ -227,6 +338,18 @@ IoResult PollProcesses::read(const ChildProcess& i_child,
   }
   return IoResult{IO_STATUS_FAILED, 0U,
                   systemError("cannot read from the process", code)};
+}
+
+}  // namespace
+
+IoResult PollProcesses::read(const ChildProcess& i_child,
+                             const std::span<std::byte> o_bytes) {
+  return readPipe(i_child.output, o_bytes);
+}
+
+IoResult PollProcesses::readErrors(const ChildProcess& i_child,
+                                   const std::span<std::byte> o_bytes) {
+  return readPipe(i_child.errorOutput, o_bytes);
 }
 
 IoResult PollProcesses::write(const ChildProcess& i_child,
@@ -258,11 +381,18 @@ std::optional<ChildExit> PollProcesses::exited(const ChildProcess& i_child) {
 }
 
 void PollProcesses::stop(const ChildProcess& i_child) {
+  if (isHandle(i_child.job)) {
+    ::TerminateJobObject(handleOf(i_child.job), 1U);
+    return;
+  }
   ::TerminateProcess(handleOf(i_child.process), 1U);
 }
 
 void PollProcesses::reap(const ChildProcess& i_child) {
   const HANDLE process = handleOf(i_child.process);
+  if (isHandle(i_child.job)) {
+    ::TerminateJobObject(handleOf(i_child.job), 1U);
+  }
   ::TerminateProcess(process, 1U);
   ::WaitForSingleObject(process, INFINITE);
 }
@@ -270,10 +400,13 @@ void PollProcesses::reap(const ChildProcess& i_child) {
 void PollProcesses::closeIo(ChildProcess& o_child) {
   closeNumber(o_child.input);
   closeNumber(o_child.output);
+  closeNumber(o_child.errorOutput);
 }
 
 void PollProcesses::release(ChildProcess& o_child) {
   closeNumber(o_child.process);
+  // The programs that are still in the job end with it.
+  closeNumber(o_child.job);
 }
 
 }  // namespace iv::platform

@@ -27,7 +27,10 @@ constexpr AdbTimes TIMES{std::chrono::milliseconds(1),
 class FakeLauncher final : public ports::ServerLauncher {
  public:
   std::optional<ports::Process> startCommand() const override {
-    return ports::Process{"adb", {"start-server"}};
+    ports::Process process;
+    process.program = "adb";
+    process.words = {"start-server"};
+    return process;
   }
 };
 

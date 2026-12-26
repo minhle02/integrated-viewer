@@ -5,12 +5,14 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -44,10 +46,12 @@ class Recorder final : public ports::IoSink {
     return nullptr;
   }
 
-  std::string received() const {
+  // The bytes of the output, or of the errors when they come apart.
+  std::string received(const bool i_errors = false) const {
     std::string text;
     for (const ports::IoEvent& event : events) {
-      if (const auto* const bytes = std::get_if<ports::Received>(&event)) {
+      if (const auto* const bytes = std::get_if<ports::Received>(&event);
+          bytes != nullptr && bytes->errors == i_errors) {
         for (const std::byte byte : bytes->bytes) {
           text.push_back(static_cast<char>(byte));
         }
@@ -67,8 +71,17 @@ std::vector<std::byte> bytesOf(const std::string_view i_text) {
   return bytes;
 }
 
+// A process of the program with the words, and the other fields as new.
+ports::Process processOf(std::filesystem::path i_program,
+                         std::vector<std::string> i_words) {
+  ports::Process process;
+  process.program = std::move(i_program);
+  process.words = std::move(i_words);
+  return process;
+}
+
 ports::Process shell(const std::string& i_script) {
-  return ports::Process{"/bin/sh", {"-c", i_script}};
+  return processOf("/bin/sh", {"-c", i_script});
 }
 
 struct Rig {
@@ -127,7 +140,7 @@ TEST_CASE("PollReactor: the exit code of a process that fails") {
 
 TEST_CASE("PollReactor: a program that cannot start closes its channel") {
   Rig rig;
-  rig.reactor->open(KEY, ports::Process{"/no/such/program", {}});
+  rig.reactor->open(KEY, processOf("/no/such/program", {}));
   rig.pumpUntilClosed();
   CHECK(rig.recorder.first<ports::Opened>() == nullptr);
   const auto* const closed = rig.recorder.first<ports::Closed>();
@@ -220,6 +233,56 @@ TEST_CASE("PollReactor: the reactor's end kills the processes it runs") {
     REQUIRE(pid > 0);
   }
   CHECK_FALSE(runs(pid));
+}
+
+TEST_CASE("PollReactor: a process starts in its folder, with more variables") {
+  const std::filesystem::path folder =
+      std::filesystem::canonical(std::filesystem::temp_directory_path());
+  ports::Process process = shell("pwd -P; echo \"$IV_ONE $IV_TWO\"");
+  process.folder = folder;
+  process.environment = {{"IV_ONE", "one"}, {"IV_TWO", "two"}};
+  Rig rig;
+  rig.reactor->open(KEY, process);
+  rig.pumpUntilClosed();
+  CHECK(rig.recorder.received() == folder.string() + "\none two\n");
+  // The variables of this program are there too.
+  ports::Process inherits = shell("echo \"$HOME\"");
+  inherits.environment = {{"IV_ONE", "one"}};
+  Rig other;
+  other.reactor->open(KEY, inherits);
+  other.pumpUntilClosed();
+  CHECK(other.recorder.received() ==
+        std::string(std::getenv("HOME") != nullptr ? std::getenv("HOME") : "") +
+            "\n");
+}
+
+TEST_CASE("PollReactor: the errors of a process can come apart") {
+  ports::Process process = shell("echo out; echo err >&2; echo more");
+  process.separateErrors = true;
+  Rig rig;
+  rig.reactor->open(KEY, process);
+  rig.pumpUntilClosed();
+  CHECK(rig.recorder.received() == "out\nmore\n");
+  CHECK(rig.recorder.received(true) == "err\n");
+  CHECK(rig.recorder.first<ports::Closed>()->exitCode == 0);
+}
+
+TEST_CASE("PollReactor: the close of a process group ends its children too") {
+  const std::filesystem::path file =
+      std::filesystem::temp_directory_path() /
+      ("iv-poll-group-" + std::to_string(::getpid()));
+  ports::Process process =
+      shell("sleep 30 & echo $! > '" + file.string() + "'; echo ready; wait");
+  process.ownGroup = true;
+  Rig rig;
+  rig.reactor->open(KEY, process);
+  rig.pumpUntil([&rig] { return rig.recorder.received() == "ready\n"; });
+  const pid_t child = readPid(file);
+  std::filesystem::remove(file);
+  REQUIRE(child > 0);
+  REQUIRE(runs(child));
+  rig.reactor->close(KEY);
+  rig.pumpUntil([child] { return !runs(child); });
 }
 
 }  // namespace

@@ -22,6 +22,14 @@ struct ChildProcess {
   SocketHandle socket = NO_SOCKET;
   int64_t input = -1;   // Windows: the pipe to the child's input
   int64_t output = -1;  // Windows: the pipe from the child's output
+  // The error output, when it comes apart: the end to poll (POSIX), or the
+  // pipe (Windows).
+  SocketHandle errors = NO_SOCKET;
+  int64_t errorOutput = -1;
+  // The end ends the programs that it started too: its process group (POSIX),
+  // or its job (Windows).
+  bool group = false;
+  int64_t job = -1;  // Windows
 };
 
 // How a process ended.
@@ -35,7 +43,8 @@ struct ChildExit {
 class PollProcesses {
  public:
   // Starts the program. Its input, output and errors go to one end that does
-  // not wait. No other file of this program stays open in the child.
+  // not wait; with separateErrors, its errors go to a second end. No other
+  // file of this program stays open in the child.
   static std::expected<ChildProcess, base::Error> spawn(
       const ports::Process& i_process);
 
@@ -43,6 +52,9 @@ class PollProcesses {
                        std::span<std::byte> o_bytes);
   static IoResult write(const ChildProcess& i_child,
                         std::span<const std::byte> i_bytes);
+  // Reads the error output of a child whose errors come apart.
+  static IoResult readErrors(const ChildProcess& i_child,
+                             std::span<std::byte> o_bytes);
 
   // How the process ended, if it did. On POSIX this reaps it, so ask again
   // only until it gives a value.
@@ -54,7 +66,7 @@ class PollProcesses {
   // Kills the process (SIGKILL), and waits until the system has ended it.
   static void reap(const ChildProcess& i_child);
 
-  // Closes the ends of the input and the output.
+  // Closes the ends of the input, the output and the errors.
   static void closeIo(ChildProcess& o_child);
   // Lets the process go, once it has ended (Windows: its HANDLE).
   static void release(ChildProcess& o_child);

@@ -9,10 +9,12 @@
 #include <crt_externs.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <format>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -89,15 +91,33 @@ class SocketPair {
   std::array<int32_t, 2U> m_ends{-1, -1};
 };
 
+// The folder where the child starts. macOS 26 gave the call a new name.
+void addFolder(posix_spawn_file_actions_t* const o_actions,
+               const char* const i_folder) {
+#if defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && \
+    __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+  ::posix_spawn_file_actions_addchdir(o_actions, i_folder);
+#else
+  ::posix_spawn_file_actions_addchdir_np(o_actions, i_folder);
+#endif
+}
+
 // What posix_spawn does for the child: the child's end as its input, output
-// and errors, no other file of this program, and the signals as new.
+// and errors (or i_errorEnd as its errors), no other file of this program, and
+// the signals as new. With a folder, it starts there. With i_group, it is the
+// first of a new process group.
 class SpawnSettings {
  public:
-  explicit SpawnSettings(const int32_t i_childEnd) {
+  SpawnSettings(const int32_t i_childEnd, const int32_t i_errorEnd,
+                const std::string& i_folder, const bool i_group) {
     ::posix_spawn_file_actions_init(&m_actions);
     ::posix_spawn_file_actions_adddup2(&m_actions, i_childEnd, STDIN_FILENO);
     ::posix_spawn_file_actions_adddup2(&m_actions, i_childEnd, STDOUT_FILENO);
-    ::posix_spawn_file_actions_adddup2(&m_actions, i_childEnd, STDERR_FILENO);
+    ::posix_spawn_file_actions_adddup2(
+        &m_actions, i_errorEnd >= 0 ? i_errorEnd : i_childEnd, STDERR_FILENO);
+    if (!i_folder.empty()) {
+      addFolder(&m_actions, i_folder.c_str());
+    }
     ::posix_spawnattr_init(&m_attributes);
     sigset_t none;
     sigemptyset(&none);
@@ -108,6 +128,10 @@ class SpawnSettings {
     sigaddset(&defaults, SIGPIPE);
     ::posix_spawnattr_setsigdefault(&m_attributes, &defaults);
     int32_t flags = joined(POSIX_SPAWN_SETSIGMASK, POSIX_SPAWN_SETSIGDEF);
+    if (i_group) {
+      ::posix_spawnattr_setpgroup(&m_attributes, 0);
+      flags = joined(flags, POSIX_SPAWN_SETPGROUP);
+    }
 #ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
     flags = joined(flags, POSIX_SPAWN_CLOEXEC_DEFAULT);
 #endif
@@ -128,6 +152,59 @@ class SpawnSettings {
   posix_spawnattr_t m_attributes{};
 };
 
+// The environment of this program, with i_more on top: a pair replaces a
+// value of the same name.
+std::vector<std::string> environmentWith(
+    const std::vector<std::pair<std::string, std::string>>& i_more) {
+  std::vector<std::string> out;
+  for (const char* const* entry = environment(); *entry != nullptr; ++entry) {
+    const std::string_view text(*entry);
+    const std::string_view name = text.substr(0U, text.find('='));
+    const bool replaced = std::ranges::any_of(
+        i_more, [name](const auto& i_pair) { return i_pair.first == name; });
+    if (!replaced) {
+      out.emplace_back(text);
+    }
+  }
+  for (const auto& [name, value] : i_more) {
+    std::string entry = name;
+    entry += '=';
+    entry += value;
+    out.push_back(std::move(entry));
+  }
+  return out;
+}
+
+// Pointers to each text, and a null at the end, as exec takes them.
+std::vector<char*> pointersOf(std::vector<std::string>& o_texts) {
+  std::vector<char*> out;
+  out.reserve(o_texts.size() + 1U);
+  for (std::string& text : o_texts) {
+    out.push_back(text.data());
+  }
+  out.push_back(nullptr);
+  return out;
+}
+
+// The parent's end of a socket: it does not wait, and a write after the child
+// ended gives an error instead of ending this app.
+void keepInParent(const int32_t i_end) {
+  ::fcntl(i_end, F_SETFL, joined(::fcntl(i_end, F_GETFL, 0), O_NONBLOCK));
+#ifdef SO_NOSIGPIPE
+  const int32_t on = 1;
+  ::setsockopt(i_end, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
+}
+
+// Sends a signal to the child, or to its group.
+void sendSignal(const ChildProcess& i_child, const int32_t i_signal) {
+  if (i_child.group) {
+    ::killpg(pidOf(i_child), i_signal);
+  } else {
+    ::kill(pidOf(i_child), i_signal);
+  }
+}
+
 }  // namespace
 
 std::expected<ChildProcess, base::Error> PollProcesses::spawn(
@@ -136,37 +213,46 @@ std::expected<ChildProcess, base::Error> PollProcesses::spawn(
   if (auto made = pair.make(); !made) {
     return std::unexpected(made.error());
   }
+  SocketPair errors;
+  if (i_process.separateErrors) {
+    if (auto made = errors.make(); !made) {
+      return std::unexpected(made.error());
+    }
+  }
   const std::string program = base::PathText::utf8(i_process.program);
   std::vector<std::string> words;
   words.reserve(i_process.words.size() + 1U);
   words.push_back(program);
   words.insert(words.end(), i_process.words.begin(), i_process.words.end());
-  std::vector<char*> arguments;
-  arguments.reserve(words.size() + 1U);
-  for (std::string& word : words) {
-    arguments.push_back(word.data());
+  std::vector<char*> arguments = pointersOf(words);
+  std::vector<std::string> variables;
+  std::vector<char*> variablePointers;
+  if (!i_process.environment.empty()) {
+    variables = environmentWith(i_process.environment);
+    variablePointers = pointersOf(variables);
   }
-  arguments.push_back(nullptr);
 
-  const SpawnSettings settings(pair.child());
+  const SpawnSettings settings(
+      pair.child(), i_process.separateErrors ? errors.child() : -1,
+      base::PathText::utf8(i_process.folder), i_process.ownGroup);
   pid_t child = 0;
-  const int32_t failure =
-      ::posix_spawn(&child, program.c_str(), settings.actions(),
-                    settings.attributes(), arguments.data(), environment());
+  const int32_t failure = ::posix_spawn(
+      &child, program.c_str(), settings.actions(), settings.attributes(),
+      arguments.data(),
+      variablePointers.empty() ? environment() : variablePointers.data());
   if (failure != 0) {
     return std::unexpected(systemError(program, failure));
   }
 
-  const int32_t parent = pair.parent();
-  ::fcntl(parent, F_SETFL, joined(::fcntl(parent, F_GETFL, 0), O_NONBLOCK));
-#ifdef SO_NOSIGPIPE
-  // A write after the child ended gives an error instead of ending this app.
-  const int32_t on = 1;
-  ::setsockopt(parent, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
-#endif
+  keepInParent(pair.parent());
   ChildProcess out;
   out.process = child;
   out.socket = pair.takeParent();
+  out.group = i_process.ownGroup;
+  if (i_process.separateErrors) {
+    keepInParent(errors.parent());
+    out.errors = errors.takeParent();
+  }
   return out;
 }
 
@@ -178,6 +264,11 @@ IoResult PollProcesses::read(const ChildProcess& i_child,
 IoResult PollProcesses::write(const ChildProcess& i_child,
                               const std::span<const std::byte> i_bytes) {
   return PollSockets::transmit(i_child.socket, i_bytes);
+}
+
+IoResult PollProcesses::readErrors(const ChildProcess& i_child,
+                                   const std::span<std::byte> o_bytes) {
+  return PollSockets::receive(i_child.errors, o_bytes);
 }
 
 std::optional<ChildExit> PollProcesses::exited(const ChildProcess& i_child) {
@@ -203,20 +294,22 @@ std::optional<ChildExit> PollProcesses::exited(const ChildProcess& i_child) {
 }
 
 void PollProcesses::stop(const ChildProcess& i_child) {
-  ::kill(pidOf(i_child), SIGTERM);
+  sendSignal(i_child, SIGTERM);
 }
 
 void PollProcesses::reap(const ChildProcess& i_child) {
-  ::kill(pidOf(i_child), SIGKILL);
+  sendSignal(i_child, SIGKILL);
   int32_t status = 0;
   while (::waitpid(pidOf(i_child), &status, 0) < 0 && errno == EINTR) {
   }
 }
 
 void PollProcesses::closeIo(ChildProcess& o_child) {
-  if (o_child.socket != NO_SOCKET) {
-    PollSockets::close(o_child.socket);
-    o_child.socket = NO_SOCKET;
+  for (SocketHandle* const end : {&o_child.socket, &o_child.errors}) {
+    if (*end != NO_SOCKET) {
+      PollSockets::close(*end);
+      *end = NO_SOCKET;
+    }
   }
 }
 

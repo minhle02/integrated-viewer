@@ -65,6 +65,10 @@ class PollReactor final : public ports::Reactor {
     // A process channel: its process, until it ends.
     std::shared_ptr<ChildProcess> child;
     bool outputEnded = false;
+    // The error output of a process whose errors come apart: the end to poll,
+    // as socket. errorsEnded: none comes, or it ended.
+    int64_t errorSocket = -1;
+    bool errorsEnded = true;
   };
 
   // A process of a channel that closed, until it ends.
@@ -82,6 +86,9 @@ class PollReactor final : public ports::Reactor {
   // Writes what waits, until the socket takes no more.
   void flush(Channel& o_channel);
   void readOnce(Channel& o_channel);
+  void readErrorsOnce(Channel& o_channel);
+  // Reads each output of a process channel once, where it can.
+  void readProcess(Channel& o_channel);
   void fail(Channel& o_channel, std::optional<base::Error> i_error);
   // Closes the socket or the process of a channel.
   void release(Channel& o_channel);
