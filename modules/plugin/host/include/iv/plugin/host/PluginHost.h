@@ -45,6 +45,9 @@ class PluginHost {
   void setScrcpyChannel(MirrorSlot i_slot, ScrcpyChannel* o_channel);
   AdbDeviceChannel* adbDeviceChannel() const;
   ScrcpyChannel* scrcpyChannel(MirrorSlot i_slot) const;
+  // The helpers of the window. It must outlive this object, or be set to none
+  // before it goes. None: a spawn gives "failed".
+  void setProcessHelpers(ProcessHelpers* o_helpers);
 
   // Reads all the folders, and the plugins that are off, again. The tasks of
   // the old plugins end first, and what they hold down goes up. Then the old
@@ -107,6 +110,7 @@ class PluginHost {
   // The names of the plugins that the user turned off.
   PluginListSettings::Names m_off;
   PluginChannels m_channels;
+  PluginHelpers m_helpers;
   std::array<OverlayScene, MIRROR_SLOT_MAX> m_scenes;
   std::vector<std::unique_ptr<LuaPlugin>> m_plugins;
   // The mirrors whose cards run.

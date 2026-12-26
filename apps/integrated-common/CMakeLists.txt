@@ -14,7 +14,7 @@ add_library(iv_apps_integrated STATIC
 target_include_directories(iv_apps_integrated PUBLIC .)
 target_link_libraries(iv_apps_integrated
   PUBLIC iv_adb_device_jobs iv_apps_common iv_integrated_app iv_integrated_ui iv_kvstorage
-         iv_logcat_app iv_mvu iv_options iv_platform iv_plugin_core iv_plugin_host
-         iv_plugin_ui iv_ports iv_scrcpy_app iv_scrcpy_core iv_scrcpy_ui
+         iv_logcat_app iv_mvu iv_options iv_platform iv_plugin_core iv_plugin_helper
+         iv_plugin_host iv_plugin_ui iv_ports iv_scrcpy_app iv_scrcpy_core iv_scrcpy_ui
          iv_settings_page_app iv_settings_page_ui iv_terminal_app iv_ui_kit
   PRIVATE iv_warnings)

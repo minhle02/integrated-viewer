@@ -16,6 +16,7 @@ iv_add_module(iv_plugin_core
     src/OptionStore.cpp
     src/OverlayScene.cpp
     src/PluginLog.cpp
+    src/ProgramSearch.cpp
     src/RotaryGeometry.cpp
     src/SliderGeometry.cpp
   DEPS iv_options iv_base)

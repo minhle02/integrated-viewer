@@ -397,6 +397,10 @@ void PollProcesses::reap(const ChildProcess& i_child) {
   ::WaitForSingleObject(process, INFINITE);
 }
 
+void PollProcesses::closeInput(ChildProcess& o_child) {
+  closeNumber(o_child.input);
+}
+
 void PollProcesses::closeIo(ChildProcess& o_child) {
   closeNumber(o_child.input);
   closeNumber(o_child.output);

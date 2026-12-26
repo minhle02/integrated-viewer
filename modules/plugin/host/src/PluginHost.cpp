@@ -90,6 +90,10 @@ ScrcpyChannel* PluginHost::scrcpyChannel(const MirrorSlot i_slot) const {
   return m_channels.scrcpy.at(i_slot);
 }
 
+void PluginHost::setProcessHelpers(ProcessHelpers* const o_helpers) {
+  m_helpers.processes = o_helpers;
+}
+
 void PluginHost::reload() {
   // The old plugins end first: their tasks end, then their Lua states go,
   // before the new ones start.
@@ -117,7 +121,8 @@ std::unique_ptr<LuaPlugin> PluginHost::loadOne(
                                          &m_scenes[MIRROR_SLOT_SECOND]},
                               .assets = m_assets.get(),
                               .channels = &m_channels,
-                              .options = m_options.get()});
+                              .options = m_options.get(),
+                              .helpers = &m_helpers});
   }
   IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().name,
               i_folder.string(),

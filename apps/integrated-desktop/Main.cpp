@@ -86,6 +86,7 @@
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/plugin/core/DeviceChannels.h"
+#include "iv/plugin/helper/HelperHub.h"
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
@@ -223,6 +224,8 @@ int32_t run(const Options& i_options) {
                                    device::AdbTimes{});
   scrcpy::MirrorHub hub((*loop)->router(), readServer());
   adbdevicejobs::AdbDeviceJobsHub deviceJobs((*loop)->router());
+  // The helpers of the plugins, as processes of this machine.
+  plugin::HelperHub helpers((*loop)->router(), screen.waker());
 
   // The settings of the user, for the quick commands of the terminal, the
   // recent values of the log's quick filter, and the mode of the plugins'
@@ -263,6 +266,7 @@ int32_t run(const Options& i_options) {
              screen.redrawWithin(i_milliseconds);
            }},
       settingsStore);
+  plugins.host().setProcessHelpers(&helpers);
 
   // The two mirrors, each with a card of each plugin. Each panel keeps its own
   // choice. The second takes no display by itself: SecondDisplay gives it one.

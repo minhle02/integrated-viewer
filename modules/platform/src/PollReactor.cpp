@@ -286,12 +286,29 @@ void PollReactor::openProcess(const ports::ChannelKey i_channel,
 void PollReactor::send(const ports::ChannelKey i_channel,
                        std::vector<std::byte> i_bytes) {
   Channel* const channel = find(i_channel);
-  if (channel == nullptr || i_bytes.empty()) {
+  if (channel == nullptr || i_bytes.empty() || channel->inputEnds) {
     return;
   }
   channel->out.push_back(std::move(i_bytes));
   if (!channel->connecting) {
     flush(*channel);
+  }
+}
+
+void PollReactor::closeInput(const ports::ChannelKey i_channel) {
+  Channel* const channel = find(i_channel);
+  if (channel == nullptr || channel->child == nullptr) {
+    return;
+  }
+  channel->inputEnds = true;
+  endInputIfWritten(*channel);
+}
+
+void PollReactor::endInputIfWritten(Channel& o_channel) {
+  if (o_channel.inputEnds && !o_channel.inputClosed && o_channel.out.empty() &&
+      o_channel.child != nullptr) {
+    o_channel.inputClosed = true;
+    PollProcesses::closeInput(*o_channel.child);
   }
 }
 
@@ -355,6 +372,7 @@ void PollReactor::flush(Channel& o_channel) {
     }
   }
   m_pending.emplace_back(ports::Sent{o_channel.key});
+  endInputIfWritten(o_channel);
 }
 
 void PollReactor::readOnce(Channel& o_channel) {

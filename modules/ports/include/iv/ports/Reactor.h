@@ -99,6 +99,11 @@ class Reactor : public base::Waiter {
   // written. Bytes sent before Opened wait for it.
   virtual void send(ChannelKey i_channel, std::vector<std::byte> i_bytes) = 0;
 
+  // The process of the channel sees the end of its input, once what was sent
+  // before is written. Later sends are dropped. Only a process channel can do
+  // this: the others ignore it, as does a reactor with no processes.
+  virtual void closeInput(ChannelKey /*i_channel*/) {}
+
   // Received does not come while reading is paused. A channel starts reading.
   virtual void pauseRead(ChannelKey i_channel) = 0;
   virtual void resumeRead(ChannelKey i_channel) = 0;

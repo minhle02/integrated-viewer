@@ -123,6 +123,12 @@ void Router::perform(const uint32_t i_feature, Effect i_effect) {
               m_reactor.send(keyOf(*open), std::move(i_send.bytes));
             }
           },
+          [&](const CloseInput& i_close) {
+            if (const OpenChannel* const open =
+                    findLocal(i_feature, i_close.channel)) {
+              m_reactor.closeInput(keyOf(*open));
+            }
+          },
           [&](const Close& i_close) { close(i_feature, i_close.channel); },
           [&](const PauseRead& i_pause) {
             if (const OpenChannel* const open =

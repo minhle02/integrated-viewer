@@ -304,6 +304,12 @@ void PollProcesses::reap(const ChildProcess& i_child) {
   }
 }
 
+void PollProcesses::closeInput(ChildProcess& o_child) {
+  if (o_child.socket != NO_SOCKET) {
+    ::shutdown(static_cast<int32_t>(o_child.socket), SHUT_WR);
+  }
+}
+
 void PollProcesses::closeIo(ChildProcess& o_child) {
   for (SocketHandle* const end : {&o_child.socket, &o_child.errors}) {
     if (*end != NO_SOCKET) {

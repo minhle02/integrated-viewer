@@ -45,6 +45,7 @@ enum StreamWaitKind : uint8_t {
   STREAM_WAIT_LINE,      // a line, or the end of the channel
   STREAM_WAIT_WRITE,     // room to write, or the end
   STREAM_WAIT_END,       // the end of the stream
+  STREAM_WAIT_EXACT,     // count bytes, or the end of the stream
   STREAM_WAIT_MAX,
 };
 // The call that waits runs again once the wait is over, and gives the answer
@@ -53,6 +54,7 @@ struct StreamWait {
   std::shared_ptr<DeviceStream> stream;
   StreamWaitKind kind = STREAM_WAIT_OPEN;
   StreamChannel channel = STREAM_CHANNEL_STDOUT;
+  size_t count = 0U;  // of STREAM_WAIT_EXACT
 };
 // A declared file of the plugin that loads. On the web, a fetch: the
 // scheduler asks for a frame every ASSET_POLL until it ends.

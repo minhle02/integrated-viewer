@@ -789,6 +789,17 @@ The overlay of the second mirror uses `touch-lab` and Pointer, with a layout tha
 | 43 | Draw a region on each mirror, then stop the second mirror and start it again | The region of the second mirror goes. The region of the first mirror stays | |
 | 44 | Press the overlay button of the second mirror | The shapes of the second mirror hide. Those of the first mirror stay | |
 
+The helpers use the example `helper-lab` on desktop, with `python3` on `PATH`. Its page is **Helpers** (terminal) on the rail. The log is in Settings, Extensions, Log of helper-lab.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 45 | Press **Ping** | The page shows `ping: kind 2, HELLO HELPER`, then `ping: exit 0`. The log has `helper: echo.py: ready` and `helper: echo.py: 1 frames` | |
+| 46 | Press **Speed** | The page shows `speed: 8 MB in … ms` with 20 Mbit/s or more | |
+| 47 | Press **Script** | The page shows `script: hello from` the folder of helper-lab, `script: LAB_NAME is helper-lab`, then `script: exit 3`. The log has `helper: a line of the error output` | |
+| 48 | Press **Missing** | The page shows `missing: not found:` and how many folders of `PATH` the app looked in | |
+| 49 | Press **Speed**, and turn helper-lab off in Extensions before it ends | `ps -A \| grep echo.py` (Windows: Task Manager) shows no `echo.py` | |
+| 50 | Windows: press **Ping** and **Script** | As on macOS. **Script** needs `sh` on `PATH`, such as the one of Git for Windows. With none, it gives `script: not found no interpreter of hello.sh on PATH` | |
+
 ### Integrated view
 
 This section lists the checks for the integrated view: one window with a menu bar, the scrcpy mirror, the shell terminal and the logcat. The automatic tests cover the rules of the menu bar, the hand-over of the device, and each widget in a hidden window. They do not cover a real device. These checks need a device with USB debugging on. Use a release build:

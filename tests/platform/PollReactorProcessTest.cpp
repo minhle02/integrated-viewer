@@ -256,6 +256,17 @@ TEST_CASE("PollReactor: a process starts in its folder, with more variables") {
             "\n");
 }
 
+TEST_CASE("PollReactor: the end of the input comes after what was sent") {
+  Rig rig;
+  rig.reactor->open(KEY, shell("cat; echo end"));
+  rig.reactor->send(KEY, bytesOf("abc"));
+  rig.reactor->closeInput(KEY);
+  rig.reactor->send(KEY, bytesOf("dropped"));
+  rig.pumpUntilClosed();
+  CHECK(rig.recorder.received() == "abcend\n");
+  CHECK(rig.recorder.first<ports::Closed>()->exitCode == 0);
+}
+
 TEST_CASE("PollReactor: the errors of a process can come apart") {
   ports::Process process = shell("echo out; echo err >&2; echo more");
   process.separateErrors = true;

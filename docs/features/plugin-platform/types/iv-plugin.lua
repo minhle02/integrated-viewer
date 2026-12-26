@@ -527,7 +527,8 @@ system = {}
 
 ---Loads a Lua file of the plugin once, and gives what it returned. Dots are
 ---folders: "gen.schema" is the file gen/schema.lua. The file must be in `files`
----of plugin.toml.
+---of plugin.toml. "flatbuffers" and its parts, such as "flatbuffers.builder",
+---come from the app: the FlatBuffers runtime for Lua.
 ---@param name string
 ---@return any
 function require(name) end
@@ -803,3 +804,72 @@ firstMirrorWindowsOverlay = {}
 ---secondMirrorWindowsOverlay`.
 ---@type IvOverlay
 secondMirrorWindowsOverlay = {}
+
+-- Helpers -------------------------------------------------------------------
+
+---@class IvSpawnOptions
+---@field cwd? string The folder where it starts. A relative one is in the plugin's folder. Default: the plugin's folder
+---@field env? table<string, string> Names and values added to the app's environment
+
+---A program or a Worker that a plugin starts, and talks to in bytes. Closes
+---with `<close>`, which ends it.
+---@class IvHelper
+local IvHelper = {}
+
+---Waits while 16 MB wait to go.
+---@param bytes string
+---@return true? ok
+---@return "failed"|"closed"? reason
+function IvHelper:write(bytes) end
+
+---Waits for at least one byte of the output.
+---@param max? integer 65536 if not given
+---@return string? bytes nil at the end
+---@return "failed"? reason
+function IvHelper:read(max) end
+
+---Waits for all n bytes of the output.
+---@param n integer From 1 to 16 MB
+---@return string? bytes nil if the helper ends first
+---@return "failed"? reason
+function IvHelper:readExactly(n) end
+
+---Waits for a whole line of the output, with no "\n" or "\r".
+---@return string? line nil at the end
+---@return "failed"? reason
+function IvHelper:readLine() end
+
+---For `for line in h:lines() do`.
+---@return fun(): string?
+function IvHelper:lines() end
+
+---The helper sees the end of its input, after the bytes before it.
+function IvHelper:closeInput() end
+
+---Waits for the end.
+---@return integer? code nil if it did not end by itself
+---@return "failed"? reason
+---@return string? message
+function IvHelper:wait() end
+
+---Ends the helper at once, and the programs that it started.
+function IvHelper:kill() end
+
+---@return boolean running true until it ends
+function IvHelper:running() end
+
+---Helpers. The error output of each helper goes to the plugin log, line by
+---line. A plugin has 4 helpers at once; the app has 16.
+helper = {}
+
+---Desktop only: nil on the web. Waits. Finds `program` in this order: a full
+---path; a path in `assets` of plugin.toml, in the plugin's folder; a name with
+---no "/" on PATH (with PATHEXT on Windows). A `.sh` starts with /bin/sh
+---(Windows: sh on PATH), a `.ps1` with PowerShell.
+---@param program string
+---@param args? string[]
+---@param opts? IvSpawnOptions
+---@return IvHelper? helper
+---@return "not found"|"busy"|"failed"? reason
+---@return string? message Where the app looked, or the system's message
+function helper.spawnProcess(program, args, opts) end

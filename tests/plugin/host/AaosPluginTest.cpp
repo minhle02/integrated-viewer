@@ -276,6 +276,16 @@ TEST_CASE("The device-lab example pushes and reads its asset") {
   CHECK_FALSE(plugin.error().has_value());
 }
 
+// The example of helpers: a rail page, with or without the helpers of the
+// window.
+TEST_CASE("The helper-lab example loads, with its page") {
+  const PluginHost host({examples()});
+  const LuaPlugin& plugin = *host.plugins()[indexOf(host, "helper-lab")];
+  REQUIRE_FALSE(plugin.error().has_value());
+  REQUIRE(plugin.registry().railPages.size() == 1U);
+  CHECK(plugin.registry().railPages[0].title == "Helpers");
+}
+
 // The pointer plugin that ships: Point and Region leave their shapes on the
 // overlay, and Clear takes them out.
 TEST_CASE("The pointer plugin marks a point and a region, and clears them") {

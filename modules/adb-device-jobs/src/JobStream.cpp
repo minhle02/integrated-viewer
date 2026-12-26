@@ -5,12 +5,15 @@
 #include <utility>
 
 namespace iv::adbdevicejobs {
+
 namespace {
 
 // Bytes that were read are cut off once they are this many, and half or more.
 constexpr size_t COMPACT_FROM = size_t{4} << 10U;
 
 }  // namespace
+
+JobStream::JobStream(const JobStreamLimits& i_limits) : m_limits(i_limits) {}
 
 void JobStream::setHooks(Hooks i_hooks) {
   std::function<void()> start;
@@ -51,7 +54,7 @@ bool JobStream::append(const StreamOutput i_output,
     }
     if (!m_full && waitingLocked(STREAM_OUTPUT_STDOUT) +
                            waitingLocked(STREAM_OUTPUT_STDERR) >=
-                       MOST_WAITING) {
+                       m_limits.waiting) {
       m_full = true;
       if (m_hooks.fill) {
         m_hooks.fill(true);
@@ -192,7 +195,7 @@ bool JobStream::hasLine(const StreamOutput i_output) const {
 bool JobStream::canSend() const {
   const std::lock_guard lock(m_mutex);
   return m_state == STREAM_STATE_OPEN && !m_inputClosed &&
-         m_toSend.size() < MOST_TO_SEND;
+         m_toSend.size() < m_limits.toSend;
 }
 
 void JobStream::send(const std::string_view i_bytes) {
@@ -275,7 +278,7 @@ void JobStream::compact(Output& o_output) {
 void JobStream::tellRoomLocked() {
   if (m_full && waitingLocked(STREAM_OUTPUT_STDOUT) +
                         waitingLocked(STREAM_OUTPUT_STDERR) <
-                    MOST_WAITING) {
+                    m_limits.waiting) {
     m_full = false;
     if (m_hooks.fill) {
       m_hooks.fill(false);

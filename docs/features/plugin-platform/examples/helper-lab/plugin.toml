@@ -1,0 +1,5 @@
+name = "helper-lab"
+title = "Helper lab"
+entry_point = "main.lua"
+files = ["main.lua"]
+assets = ["bin/echo.py", "bin/hello.sh"]

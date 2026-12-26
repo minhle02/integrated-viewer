@@ -19,6 +19,7 @@
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
+#include "iv/plugin/core/Helpers.h"
 #include "iv/plugin/core/Manifest.h"
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/OverlayScene.h"
@@ -59,6 +60,8 @@ struct PluginPlace {
   // Where the values of its options are kept. None: options.set fails, and
   // options.get gives the defaults.
   OptionStore* options = nullptr;
+  // The helpers of the window. None: a spawn gives "failed".
+  const PluginHelpers* helpers = nullptr;
 };
 
 // One plugin: its Lua state, what its entry point registered, the tree of the

@@ -66,6 +66,8 @@ class PollProcesses {
   // Kills the process (SIGKILL), and waits until the system has ended it.
   static void reap(const ChildProcess& i_child);
 
+  // The child sees the end of its input. Its output stays.
+  static void closeInput(ChildProcess& o_child);
   // Closes the ends of the input, the output and the errors.
   static void closeIo(ChildProcess& o_child);
   // Lets the process go, once it has ended (Windows: its HANDLE).

@@ -7,6 +7,7 @@
 #include <iterator>
 #include <string>
 
+#include "BuiltinModules.h"
 #include "ScriptError.h"
 #include "TaskScheduler.h"
 #include "iv/base/Log.h"
@@ -140,6 +141,13 @@ void loadModule(lua_State* const o_lua, const std::string_view i_name) {
   std::string file(i_name);
   std::ranges::replace(file, '.', '/');
   file += ".lua";
+  // The app's own modules, such as "flatbuffers", come first.
+  if (const auto builtin = BuiltinModules::textOf(file)) {
+    if (const auto error = Sandbox::loadText(o_lua, *builtin, file)) {
+      throw ScriptError{*error, false};
+    }
+    return;
+  }
   const PluginContext& context = Sandbox::contextOf(o_lua);
   if (std::ranges::find(context.files, file) == context.files.end()) {
     throw ScriptError{std::format(

@@ -6,6 +6,7 @@
 
 #include "iv/adbdevicejobs/AdbDeviceJobsUpdate.h"
 #include "iv/adbdevicejobs/JobPush.h"
+#include "iv/plugin/helper/JobDeviceStream.h"
 
 namespace iv::apps {
 namespace {
@@ -26,78 +27,6 @@ plugin::ExecStatus execStatusOf(const jobs::ShellStatus i_status) {
   }
   return plugin::EXEC_STATUS_FAILED;
 }
-
-// A stream of the device jobs, as the plugins see it.
-class PluginStream final : public plugin::DeviceStream {
- public:
-  explicit PluginStream(std::shared_ptr<jobs::JobStream> i_stream)
-      : m_stream(std::move(i_stream)) {}
-  // A stream that Lua no longer holds ends.
-  ~PluginStream() override { m_stream->close(); }
-  PluginStream(const PluginStream&) = delete;
-  PluginStream& operator=(const PluginStream&) = delete;
-
-  plugin::StreamPhase phase() const override {
-    switch (m_stream->state()) {
-      case jobs::STREAM_STATE_OPENING:
-        return plugin::STREAM_PHASE_OPENING;
-      case jobs::STREAM_STATE_OPEN:
-        return plugin::STREAM_PHASE_OPEN;
-      case jobs::STREAM_STATE_ENDED:
-      case jobs::STREAM_STATE_MAX:
-        break;
-    }
-    return plugin::STREAM_PHASE_ENDED;
-  }
-  plugin::StreamError error() const override {
-    switch (m_stream->fault()) {
-      case jobs::STREAM_FAULT_NONE:
-        return plugin::STREAM_ERROR_NONE;
-      case jobs::STREAM_FAULT_NO_DEVICE:
-        return plugin::STREAM_ERROR_NO_DEVICE;
-      case jobs::STREAM_FAULT_FAILED:
-      case jobs::STREAM_FAULT_MAX:
-        break;
-    }
-    return plugin::STREAM_ERROR_FAILED;
-  }
-  std::string message() const override { return m_stream->message(); }
-  std::optional<int32_t> exitCode() const override {
-    return m_stream->exitCode();
-  }
-  size_t waiting(const plugin::StreamChannel i_channel) const override {
-    return m_stream->waiting(outputOf(i_channel));
-  }
-  bool drained(const plugin::StreamChannel i_channel) const override {
-    return m_stream->drained(outputOf(i_channel));
-  }
-  std::string take(const plugin::StreamChannel i_channel,
-                   const size_t i_most) override {
-    return m_stream->take(outputOf(i_channel), i_most);
-  }
-  bool hasLine(const plugin::StreamChannel i_channel) const override {
-    return m_stream->hasLine(outputOf(i_channel));
-  }
-  std::optional<std::string> takeLine(
-      const plugin::StreamChannel i_channel) override {
-    return m_stream->takeLine(outputOf(i_channel));
-  }
-  bool canWrite() const override { return m_stream->canSend(); }
-  void write(const std::string_view i_bytes) override {
-    m_stream->send(i_bytes);
-  }
-  void closeInput() override { m_stream->closeInput(); }
-  void close() override { m_stream->close(); }
-
- private:
-  static jobs::StreamOutput outputOf(const plugin::StreamChannel i_channel) {
-    return i_channel == plugin::STREAM_CHANNEL_STDERR
-               ? jobs::STREAM_OUTPUT_STDERR
-               : jobs::STREAM_OUTPUT_STDOUT;
-  }
-
-  std::shared_ptr<jobs::JobStream> m_stream;
-};
 
 // A copy of a plugin's file, as the plugins see it.
 class PluginJob final : public plugin::DeviceJob {
@@ -215,7 +144,7 @@ std::shared_ptr<plugin::DeviceStream> WindowAdbDeviceChannel::open(
   } else {
     stream->end(jobs::STREAM_FAULT_NO_DEVICE);
   }
-  return std::make_shared<PluginStream>(std::move(stream));
+  return std::make_shared<plugin::JobDeviceStream>(std::move(stream));
 }
 
 std::shared_ptr<plugin::DeviceJob> WindowAdbDeviceChannel::push(

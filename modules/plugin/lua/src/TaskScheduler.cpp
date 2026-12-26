@@ -458,6 +458,9 @@ bool TaskScheduler::isOver(const StreamWait& i_wait) {
       return stream.hasLine(i_wait.channel) || stream.drained(i_wait.channel);
     case STREAM_WAIT_WRITE:
       return stream.canWrite() || stream.phase() == STREAM_PHASE_ENDED;
+    case STREAM_WAIT_EXACT:
+      return stream.waiting(i_wait.channel) >= i_wait.count ||
+             stream.phase() == STREAM_PHASE_ENDED;
     case STREAM_WAIT_END:
     case STREAM_WAIT_MAX:
       break;

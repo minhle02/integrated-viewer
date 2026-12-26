@@ -364,6 +364,7 @@ std::unique_ptr<LuaPlugin> LuaPlugin::load(
   impl->context.scenes = i_place.scenes;
   impl->context.assets = i_place.assets;
   impl->context.channels = i_place.channels;
+  impl->context.helpers = i_place.helpers;
   impl->context.optionStore = i_place.options;
   impl->context.assetNames = i_manifest.assets;
   impl->context.name = i_manifest.name;
@@ -677,7 +678,9 @@ void LuaPlugin::tick(const TimePoint i_budgetEnd) {
   }
   if (auto message = impl.scheduler->tick(i_budgetEnd)) {
     impl.failAt(std::move(*message));
+    return;
   }
+  StreamBindings::logHelperErrors(impl.context);
 }
 
 std::optional<TimePoint> LuaPlugin::nextWake() const {

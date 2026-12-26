@@ -49,16 +49,23 @@ enum StreamOutput : uint8_t {
   STREAM_OUTPUT_MAX,
 };
 
+// How many bytes a stream keeps. The defaults suit a stream of the device.
+struct JobStreamLimits {
+  // The most bytes of output that wait, of both outputs together. Past it,
+  // the stream is full, and the loop stops reading it.
+  size_t waiting = size_t{1} << 20U;
+  // The most bytes to send that wait. The app waits past it.
+  size_t toSend = size_t{1} << 20U;
+};
+
 // A connection of the app to a device that stays open: the bytes that came,
 // and those to send. The device loop fills it, and the app reads it on the UI
 // thread. No call waits. Each call is safe on any thread.
 class JobStream {
  public:
-  // The most bytes of output that wait, of both outputs together. Past it,
-  // the stream is full, and the device loop stops reading it.
-  static constexpr size_t MOST_WAITING = size_t{1} << 20U;
-  // The most bytes to send that wait. The app waits past it.
-  static constexpr size_t MOST_TO_SEND = size_t{1} << 20U;
+  // The limits of a stream that is made with none.
+  static constexpr size_t MOST_WAITING = JobStreamLimits{}.waiting;
+  static constexpr size_t MOST_TO_SEND = JobStreamLimits{}.toSend;
   // A line longer than this comes in pieces of this size.
   static constexpr size_t LONGEST_LINE = size_t{64} << 10U;
 
@@ -78,6 +85,7 @@ class JobStream {
   };
 
   JobStream() = default;
+  explicit JobStream(const JobStreamLimits& i_limits);
   JobStream(const JobStream&) = delete;
   JobStream& operator=(const JobStream&) = delete;
 
@@ -86,7 +94,7 @@ class JobStream {
   void setHooks(Hooks i_hooks);
   // i_separate: the errors come apart from the output, with an exit code.
   void opened(bool i_separate);
-  // Takes the bytes, past MOST_WAITING too. False: the stream ended; drop
+  // Takes the bytes, past the limit too. False: the stream ended; drop
   // them.
   bool append(StreamOutput i_output, std::span<const std::byte> i_bytes);
   void exited(int32_t i_code);
@@ -115,7 +123,7 @@ class JobStream {
   // or the last bytes, at the end. None: not yet.
   std::optional<std::string> takeLine(StreamOutput i_output);
   bool hasLine(StreamOutput i_output) const;
-  // False: MOST_TO_SEND bytes wait already, or the input has ended.
+  // False: the limit of bytes to send waits already, or the input has ended.
   bool canSend() const;
   // Adds the bytes to send, past the limit too.
   void send(std::string_view i_bytes);
@@ -139,6 +147,7 @@ class JobStream {
   std::function<void()> toSendLocked();
   void wake();
 
+  JobStreamLimits m_limits;
   mutable std::mutex m_mutex;
   Hooks m_hooks;
   StreamState m_state = STREAM_STATE_OPENING;

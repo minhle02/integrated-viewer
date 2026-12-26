@@ -1,0 +1,163 @@
+#include "iv/plugin/helper/HelperHub.h"
+
+#include <exception>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "iv/mvu/Overloaded.h"
+#include "iv/plugin/helper/JobDeviceStream.h"
+
+namespace iv::plugin {
+namespace {
+
+namespace jobs = adbdevicejobs;
+
+}  // namespace
+
+HelperHub::HelperHub(io::Router& o_router, std::function<void()> i_wake)
+    : m_router(o_router),
+      m_wake(std::move(i_wake)),
+      m_news([this] { publish(); }),
+      m_feature(o_router.add<HelperProcessesUpdate>(
+          m_news, [](io::Reply<HelperProcessesMsg>&& /*i_self*/) {
+            return HelperProcessesState{};
+          })) {}
+
+HelperHub::~HelperHub() {
+  try {
+    std::map<uint32_t, std::shared_ptr<jobs::JobStream>> streams;
+    {
+      const std::lock_guard lock(m_mutex);
+      streams = std::move(m_streams);
+    }
+    for (const auto& [helper, stream] : streams) {
+      stream->setHooks({});  // Lua may hold it longer than the hub lives
+      stream->end(jobs::STREAM_FAULT_FAILED, "the app ended the helper");
+      m_router.post(m_feature, HelperClose{helper});
+    }
+  } catch (...) {
+    std::terminate();  // no memory to end the helpers
+  }
+}
+
+std::shared_ptr<DeviceStream> HelperHub::spawn(ProcessRequest i_request) {
+  auto stream = std::make_shared<jobs::JobStream>(
+      jobs::JobStreamLimits{.waiting = MOST_WAITING, .toSend = MOST_WAITING});
+  uint32_t helper = 0U;
+  std::vector<std::shared_ptr<jobs::JobStream>> closed;
+  {
+    const std::lock_guard lock(m_mutex);
+    // A helper that the app closed got no news of its end.
+    std::erase_if(m_streams, [&closed](const auto& i_entry) {
+      if (i_entry.second->state() != jobs::STREAM_STATE_ENDED) {
+        return false;
+      }
+      closed.push_back(i_entry.second);
+      return true;
+    });
+    if (m_streams.size() >= MOST_RUNNING) {
+      return nullptr;
+    }
+    helper = m_next++;
+    m_streams[helper] = stream;
+  }
+  for (const auto& old : closed) {
+    old->setHooks({});
+  }
+  ports::Process process;
+  process.program = std::move(i_request.program);
+  process.words = std::move(i_request.args);
+  process.folder = std::move(i_request.folder);
+  process.environment = std::move(i_request.environment);
+  m_router.post(m_feature, HelperStart{helper, std::move(process)});
+  // After the start: bytes that wait go with the first hook. The hooks hold
+  // the router, not this object, and the stream calls them itself.
+  io::Router* const router = &m_router;
+  const io::FeatureHandle<HelperProcessesUpdate> feature = m_feature;
+  jobs::JobStream* const raw = stream.get();
+  stream->setHooks(
+      {.wake = m_wake,
+       .cancel = [router, feature,
+                  helper] { router->post(feature, HelperClose{helper}); },
+       .toSend =
+           [router, feature, helper, raw] {
+             std::string bytes;
+             const std::optional<bool> ends = raw->takeToSend(bytes);
+             if (ends && (!bytes.empty() || *ends)) {
+               router->post(feature,
+                            HelperWrite{helper, std::move(bytes), *ends});
+             }
+           },
+       .fill =
+           [router, feature, helper](const bool i_full) {
+             router->post(feature, HelperFill{helper, i_full});
+           }});
+  return std::make_shared<JobDeviceStream>(std::move(stream));
+}
+
+std::shared_ptr<jobs::JobStream> HelperHub::streamOf(const uint32_t i_helper) {
+  const std::lock_guard lock(m_mutex);
+  const auto found = m_streams.find(i_helper);
+  return found == m_streams.end() ? nullptr : found->second;
+}
+
+void HelperHub::publish() {
+  for (HelperProcessesNews& news : m_news.drain()) {
+    std::visit(mvu::Overloaded{
+                   [this](const HelperOpened& i_opened) {
+                     if (const auto stream = streamOf(i_opened.helper)) {
+                       stream->opened(true);
+                     }
+                   },
+                   [this](const HelperOutput& i_output) {
+                     if (const auto stream = streamOf(i_output.helper)) {
+                       static_cast<void>(stream->append(
+                           i_output.errors ? jobs::STREAM_OUTPUT_STDERR
+                                           : jobs::STREAM_OUTPUT_STDOUT,
+                           i_output.bytes));
+                     }
+                   },
+                   [this](const HelperSent& i_sent) {
+                     const auto stream = streamOf(i_sent.helper);
+                     if (!stream) {
+                       return;
+                     }
+                     std::string bytes;
+                     const std::optional<bool> ends = stream->takeToSend(bytes);
+                     if (ends && (!bytes.empty() || *ends)) {
+                       m_router.post(
+                           m_feature,
+                           HelperWrite{i_sent.helper, std::move(bytes), *ends});
+                     }
+                   },
+                   [this](HelperEnded& i_ended) {
+                     std::shared_ptr<jobs::JobStream> stream;
+                     {
+                       const std::lock_guard lock(m_mutex);
+                       const auto found = m_streams.find(i_ended.helper);
+                       if (found == m_streams.end()) {
+                         return;
+                       }
+                       stream = std::move(found->second);
+                       m_streams.erase(found);
+                     }
+                     if (i_ended.exitCode) {
+                       stream->exited(*i_ended.exitCode);
+                     }
+                     if (i_ended.error) {
+                       stream->end(jobs::STREAM_FAULT_FAILED,
+                                   std::move(*i_ended.error));
+                     } else {
+                       stream->end(jobs::STREAM_FAULT_NONE);
+                     }
+                     stream->setHooks({});
+                   },
+               },
+               news);
+  }
+}
+
+}  // namespace iv::plugin

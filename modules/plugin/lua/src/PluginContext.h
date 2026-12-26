@@ -17,6 +17,7 @@
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
+#include "iv/plugin/core/Helpers.h"
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/PluginLog.h"
 #include "iv/plugin/core/Registry.h"
@@ -93,8 +94,13 @@ struct PluginContext {
   // The most commands of exec that wait at once.
   static constexpr size_t MOST_EXECS = 16U;
 
-  // The streams that the plugin opened. They close when it stops.
+  // The streams that the plugin opened, its helpers too. They close when it
+  // stops.
   std::vector<std::weak_ptr<DeviceStream>> streams;
+  // The helpers that the window gives. None: none.
+  const PluginHelpers* helpers = nullptr;
+  // The helpers of the plugin: their error lines go to the log.
+  std::vector<std::weak_ptr<DeviceStream>> helperStreams;
   // A text that a binding pushes, such as the bytes of a stream or a reason of
   // the device. It is not a local of the binding: an error of memory in the
   // push jumps over the binding's frame.

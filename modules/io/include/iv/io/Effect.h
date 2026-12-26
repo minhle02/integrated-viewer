@@ -27,6 +27,12 @@ struct Send {
   std::vector<std::byte> bytes;
 };
 
+// The process of a channel sees the end of its input, after the bytes sent
+// before.
+struct CloseInput {
+  uint32_t channel = 0U;
+};
+
 // Closes a channel. No event of it comes after this.
 struct Close {
   uint32_t channel = 0U;
@@ -65,8 +71,8 @@ struct Submit {
   std::unique_ptr<ports::Task> task;
 };
 
-using Effect = std::variant<Open, Send, Close, PauseRead, ResumeRead,
-                            StartTimer, CancelTimer, Submit>;
+using Effect = std::variant<Open, Send, CloseInput, Close, PauseRead,
+                            ResumeRead, StartTimer, CancelTimer, Submit>;
 
 // The timer that a feature started fired.
 struct TimerFired {

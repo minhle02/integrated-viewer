@@ -292,7 +292,7 @@ If no step finds a file, the result is `nil`, `"not found"`, and a message that 
 
 The reasons: `"not found"`, `"busy"` (4 helpers of this plugin, or 16 in all), and `"failed"` with the system's message.
 
-`spawnProcess` starts a script by its end: `.sh` with `/bin/sh`, `.ps1` with `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File`.
+`spawnProcess` starts a script by its end: `.sh` with `/bin/sh` (Windows: `sh` on `PATH`), `.ps1` with `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File` (macOS: `pwsh` on `PATH`). With no interpreter, the result is `"not found"`.
 
 `spawnWorker` starts the script in a Worker, from the bytes of the asset. The first message to the Worker is `{ args, assets }`: `assets` gives a URL for each asset of the plugin, so that the Worker can load a `.wasm` asset. What the Worker writes with `console.error` goes to the plugin log.
 
@@ -470,7 +470,7 @@ flowchart LR
         Panel["ExtensionPanel"]
         Files["PluginFileSource (port)<br/>folder, pack, site"]
         Helpers["ProcessHelpers,<br/>WorkerHelpers (ports)"]
-        Chan["HelperChannel<br/>bytes"]
+        Chan["DeviceStream of a helper<br/>bytes"]
     end
     subgraph Mirror["scrcpy feature"]
         Scr["MirrorScrcpyChannel<br/>one for each mirror"]
@@ -509,7 +509,7 @@ flowchart LR
 - **`WindowAdbDeviceChannel`** sends ADB work for the serial of the device bar to **`AdbDeviceJobsUpdate`**, a feature of the loop. It needs no mirror.
 - **`MirrorScrcpyChannel`** sends keys, touches and text to one mirror, as `MirrorPluginDevice` did.
 - **`PluginFileSource`** gives the files of one plugin: from a folder, from a pack, or from a site on the web.
-- **`ProcessHelpers`** (desktop) and **`WorkerHelpers`** (web) start helpers. Each gives a **`HelperChannel`**, which the loop or the page fills and a task empties.
+- **`ProcessHelpers`** (desktop) and **`WorkerHelpers`** (web) start helpers. Each gives a **`DeviceStream`**, the same interface as a stream of the device, which the loop or the page fills and a task empties. On desktop it is a `JobStream` of `adb-device-jobs`, seen through `JobDeviceStream`.
 
 ### 3.2 Load
 
@@ -608,12 +608,12 @@ sequenceDiagram
     participant PH as ProcessHelpers
     participant HH as HelperHub (loop)
     participant R as Reactor
-    participant Ch as HelperChannel
+    participant Ch as DeviceStream (JobStream)
     participant Log as Plugin log
 
     T->>PH: spawnProcess(program, args)
     PH->>PH: find program: full path, asset, PATH
-    PH->>HH: StartHelper{program, args, folder, env}
+    PH->>HH: HelperStart{program, args, folder, env}
     T->>Ch: wait for open
     HH->>R: open a process channel: stdin, stdout, stderr apart, own group
     R-->>HH: Opened
@@ -624,12 +624,14 @@ sequenceDiagram
     HH->>Ch: bytes into the in queue
     T->>Ch: readExactly(n): n bytes
     R-->>HH: Received (stderr)
-    HH->>Log: one line for each line
+    HH->>Ch: bytes into the error queue
+    Ch->>Log: one line for each line, at each tick
     R-->>HH: Closed{exit code}
     HH-->>Ch: ended, with the code
 ```
 
-- Bytes cross threads only in the `HelperChannel`, under its lock, as `MirrorStream` does for device streams.
+- Bytes cross threads only in the `JobStream`, under its lock, as for the streams of the device.
+- `PH` finds the program on the UI thread, in `helper.spawnProcess`. `HelperHub` is the port `ProcessHelpers`: it posts `HelperStart` to `HelperProcessesUpdate`, the loop's feature.
 - When the in queue holds 16 MB, the hub stops reading the channel until the task takes some. The helper then waits on its own output. No byte is lost.
 - `kill`, a stop of the plugin, a reload and the end of the window close the channel. The reactor ends the process group (macOS) or the job (Windows), so a script's children end too.
 
@@ -637,7 +639,7 @@ sequenceDiagram
 
 - `WorkerHelpers` makes a Worker from the bytes of the script, through `BrowserWorker.js`. All of it runs on the main thread, as the rest of the page's I/O.
 - The first message to the Worker is `{ args, assets }`. For a plugin from a site, each asset has its URL. For a pack, `BrowserWorker.js` makes a Blob URL for each asset at the start.
-- A message from the Worker goes straight into the `HelperChannel`. A `console.error` of the Worker comes as a message of its own, which goes to the plugin log.
+- A message from the Worker goes straight into the stream of the helper. A `console.error` of the Worker comes as a message of its own, which goes to the plugin log.
 - A Worker that ends itself, or fails, ends the channel. `kill` calls `terminate()`.
 
 ### 3.8 Packs
@@ -662,11 +664,11 @@ This section gives the modules, the classes and the main interfaces.
 |---|---|---|
 | `options` | new | `OptionSpec`, `OptionValue`, `OptionRules` (check and parse a value), `OptionCatalog`, `OptionSearch`. Pure: no UI, no Lua |
 | `settings-page/app`, `settings-page/ui` | new | The MVU feature of the settings page, and its view with the UI kit |
-| `plugin/core` | changed | The component tree with all kinds, the registry (`OptionSpec` list, `RailPageSpec` list, `CardSpec`), `MirrorSlot`, the ports `AdbDeviceChannel` and `ScrcpyChannel` (in place of `PluginDevice`), `PluginFileSource`, `ProcessHelpers`, `WorkerHelpers`, `HelperChannel`, `PluginLog`, the port `OptionStore` (the values of the options of each plugin) |
+| `plugin/core` | changed | The component tree with all kinds, the registry (`OptionSpec` list, `RailPageSpec` list, `CardSpec`), `MirrorSlot`, the ports `AdbDeviceChannel` and `ScrcpyChannel` (in place of `PluginDevice`), `PluginFileSource`, `ProcessHelpers`, `WorkerHelpers`, `ProgramSearch`, `PluginLog`, the port `OptionStore` (the values of the options of each plugin) |
 | `plugin/lua` | changed | One API: the bindings of `plugin`, `options`, the components, `helper`, `system`, `require`. API 1 code goes |
 | `plugin/ui` | changed | `ComponentPainter` and `RailPageView` for the pages. `ExtensionPanel` takes the host and a mirror slot, and keeps its own painter for the cards, for now |
 | `plugin/host` | changed | `PluginHost` for a window, `FolderFileSource`, `PackFileSource` (with miniz), `PackUnpacker`, `KvOptionStore` (`OptionStore` on kvstorage), `PluginListSettings` (the off list) |
-| `plugin/helper` | new | `HelperHub`, the loop's feature that runs process channels for `ProcessHelpers` |
+| `plugin/helper` | new | `HelperHub` (the port `ProcessHelpers` on desktop), `HelperProcessesUpdate` (the loop's feature that runs the process channels), `JobDeviceStream`. Uses `JobStream` of `adb-device-jobs` |
 | `adb-device-jobs` | new | `AdbDeviceJobsUpdate` and its hub: the shell queue, the streams, the tunnels and the pushes, by serial, taken out of `MirrorHubUpdate` |
 | `scrcpy/mirror`, `scrcpy/app` | changed | The hub keeps only the mirror. `MirrorScrcpyChannel` replaces `MirrorPluginDevice` |
 | `ui-kit` | changed | `Switch` (new). `Divider`, `Section` and `Slider` of a page are drawn by `ComponentPainter` for now |
@@ -728,20 +730,20 @@ classDiagram
     }
     class ProcessHelpers {
         <<port>>
-        +spawn(ProcessRequest) shared_ptr~HelperChannel~
+        +spawn(ProcessRequest) shared_ptr~DeviceStream~
     }
     class WorkerHelpers {
         <<port>>
-        +spawn(WorkerRequest) shared_ptr~HelperChannel~
+        +spawn(WorkerRequest) shared_ptr~DeviceStream~
     }
-    class HelperChannel {
-        +state() HelperState
-        +write(bytes) bool
-        +read(max) string
-        +readExactly(n) optional~string~
-        +errorLines() vector~string~
+    class DeviceStream {
+        <<port>>
+        +phase() StreamPhase
+        +write(bytes)
+        +take(channel, most) string
+        +takeLine(channel) optional~string~
         +exitCode() optional~int~
-        +kill()
+        +close()
     }
     class OptionCatalog {
         +parts() span~OptionPart~
@@ -749,7 +751,7 @@ classDiagram
         +reset(OptionId)
     }
     class HelperHub {
-        +post(HelperHubMsg)
+        +spawn(ProcessRequest) shared_ptr~DeviceStream~
     }
     WindowPlugins --> PluginHost
     WindowPlugins --> OptionCatalog
@@ -759,9 +761,9 @@ classDiagram
     LuaPlugin --> Registry
     LuaPlugin --> ProcessHelpers
     LuaPlugin --> WorkerHelpers
-    ProcessHelpers --> HelperChannel
-    WorkerHelpers --> HelperChannel
-    HelperHub --> HelperChannel
+    ProcessHelpers --> DeviceStream
+    WorkerHelpers --> DeviceStream
+    HelperHub ..|> ProcessHelpers
 ```
 
 ### 4.3 Device channels
@@ -1023,17 +1025,20 @@ struct WorkerRequest {
 
 class ProcessHelpers {   // desktop
  public:
-  virtual std::shared_ptr<HelperChannel> spawn(ProcessRequest i_request) = 0;
+  virtual std::shared_ptr<DeviceStream> spawn(ProcessRequest i_request) = 0;
 };
 
 class WorkerHelpers {    // the web
  public:
-  virtual std::shared_ptr<HelperChannel> spawn(WorkerRequest i_request) = 0;
+  virtual std::shared_ptr<DeviceStream> spawn(WorkerRequest i_request) = 0;
 };
 ```
 
 - The host gets one of them, or none. The binding of `helper` makes only the call whose port is there.
-- `HelperChannel` is shared by the task and the hub. Its lock guards its queues: in (16 MB), out (16 MB), error lines, the state and the exit code.
+- The stream of a helper is shared by the task and the hub. On desktop it is a `JobStream` with limits of 16 MB each way: its lock guards the output, the error output, the bytes to send, the state and the exit code. The helper object of Lua reads it as a `DeviceStream`: the output on `STREAM_CHANNEL_STDOUT`, the errors on `STREAM_CHANNEL_STDERR`.
+- `ProgramSearch` finds the program: a full path, an asset, then `PATH` (with `PATHEXT` on Windows). It is pure: the tests give it the folders. A `.sh` starts with `/bin/sh` on macOS, and with `sh` from `PATH` on Windows. A `.ps1` starts with `powershell` from `PATH` on Windows (with `PATHEXT`), and with `pwsh` from `PATH` on macOS. With no interpreter, the result is `"not found"`.
+- The error lines of each helper go to the plugin log at each tick, as warnings that start with `helper: `.
+- `plugin/helper` uses `JobStream` of `adb-device-jobs`. A move of `JobStream` to a module of its own is a later choice.
 - The hub ends each channel of a plugin when the plugin stops.
 
 The process channel of the reactor gets four changes:

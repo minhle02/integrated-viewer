@@ -15,6 +15,7 @@
 #include "BindingSupport.h"
 #include "ComponentBindings.h"
 #include "ComponentSupport.h"
+#include "HelperBindings.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
@@ -1394,6 +1395,7 @@ void Bindings::install(lua_State* const o_lua) {
   StreamBindings::install(o_lua, -1);
   AssetBindings::install(o_lua, -1);
   lua_setglobal(o_lua, "adbDeviceChannel");
+  HelperBindings::install(o_lua);
 
   luaL_newmetatable(o_lua, TASK_TYPE);
   lua_pushcfunction(o_lua, collectTask);
