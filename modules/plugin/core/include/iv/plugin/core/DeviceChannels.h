@@ -38,8 +38,8 @@ struct ScreenInfo {
   bool operator==(const ScreenInfo&) const = default;
 };
 
-// The mirrors of a window. The global scrcpyChannel and mirrorOverlay are of
-// the first.
+// The mirrors of a window. The global scrcpyChannel is of the first. Each has
+// its overlay: firstMirrorWindowsOverlay and secondMirrorWindowsOverlay.
 enum MirrorSlot : uint8_t {
   MIRROR_SLOT_FIRST = 0,
   MIRROR_SLOT_SECOND,

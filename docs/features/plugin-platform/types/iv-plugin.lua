@@ -551,7 +551,7 @@ function scrcpyChannel.key(code, action) end
 
 ---Puts a finger on the screen. Out of the display: moved to the edge.
 ---@param action IvTouchAction
----@param x number Display pixels, as `mirrorOverlay.size()` gives them
+---@param x number Display pixels, as the `size()` of an overlay gives them
 ---@param y number Display pixels
 ---@param finger? integer From 0 to 9. 0 if not given
 function scrcpyChannel.touch(action, x, y, finger) end
@@ -737,55 +737,69 @@ function IvCapture:release() end
 ---@field w number
 ---@field h number
 
----Shapes over the first mirror, in display pixels. Each call works on the
----shapes of this plugin.
-mirrorOverlay = {}
+---Shapes and input over the picture of one mirror, in display pixels. Each
+---call works on the shapes of this plugin. Call them with a dot:
+---`firstMirrorWindowsOverlay.rect(...)`. When the mirror stops, the shapes go
+---and a capture ends with "no device"; the handlers stay.
+---@class IvOverlay
+local IvOverlay = {}
 
 ---@return number? width nil with no picture
 ---@return number? height
-function mirrorOverlay.size() end
+function IvOverlay.size() end
 
 ---@return number? x nil when the mouse is not over the picture
 ---@return number? y
-function mirrorOverlay.pointer() end
+function IvOverlay.pointer() end
 
----`f(w, h)` runs as a task when the display size changes.
+---`f(w, h)` runs as a task when the display size of the mirror changes. The
+---shapes of the overlay are gone then.
 ---@param f fun(w: number, h: number)
-function mirrorOverlay.onResize(f) end
+function IvOverlay.onResize(f) end
 
-function mirrorOverlay.clear() end
-
----@param style? IvOverlayStyle
-function mirrorOverlay.line(x1, y1, x2, y2, style) end
+function IvOverlay.clear() end
 
 ---@param style? IvOverlayStyle
-function mirrorOverlay.rect(x, y, w, h, style) end
+function IvOverlay.line(x1, y1, x2, y2, style) end
 
 ---@param style? IvOverlayStyle
-function mirrorOverlay.circle(x, y, r, style) end
+function IvOverlay.rect(x, y, w, h, style) end
+
+---@param style? IvOverlayStyle
+function IvOverlay.circle(x, y, r, style) end
 
 ---Its top left corner at `x`, `y`.
 ---@param style? IvOverlayStyle
-function mirrorOverlay.text(x, y, s, style) end
+function IvOverlay.text(x, y, s, style) end
 
 ---@param shown boolean
-function mirrorOverlay.setVisible(shown) end
+function IvOverlay.setVisible(shown) end
 
 ---Watches each event that goes to the device. `nil` stops the watch.
 ---@param f? fun(event: IvInputEvent)
-function mirrorOverlay.onInput(f) end
+function IvOverlay.onInput(f) end
 
 ---Waits.
 ---@return IvCapture? capture
 ---@return "busy"|"no device"? reason
-function mirrorOverlay.capture() end
+function IvOverlay.capture() end
 
 ---Waits for the user to drag a rectangle.
 ---@return IvRegion? region
 ---@return "busy"|"cancelled"|"no device"? reason
-function mirrorOverlay.selectRegion() end
+function IvOverlay.selectRegion() end
 
 ---Waits for the user to click a point.
 ---@return number? x
 ---@return number|"busy"|"cancelled"|"no device"? y Or the reason
-function mirrorOverlay.selectPoint() end
+function IvOverlay.selectPoint() end
+
+---The overlay of the first mirror.
+---@type IvOverlay
+firstMirrorWindowsOverlay = {}
+
+---The overlay of the second mirror. A card picks the overlay of its mirror:
+---`channel == scrcpyChannel and firstMirrorWindowsOverlay or
+---secondMirrorWindowsOverlay`.
+---@type IvOverlay
+secondMirrorWindowsOverlay = {}

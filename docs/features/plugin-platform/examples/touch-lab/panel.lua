@@ -7,54 +7,64 @@
 -- Clear: takes out the shapes of this plugin.
 -- The card shows where the mouse is, in display pixels.
 --
--- The overlay is on the first mirror, so the finger goes to the first mirror
--- too: through the global scrcpyChannel.
+-- The card of each mirror works on the overlay of that mirror, and its finger
+-- goes to that mirror: through the channel that build gets.
 
 local HOLD_MS = 3000
 
-local function hold()
-  local x, y = mirrorOverlay.selectPoint()
+-- The global is the channel of the first mirror.
+local firstMirror = scrcpyChannel
+
+local function hold(overlay, channel)
+  local x, y = overlay.selectPoint()
   if not x then
     return
   end
-  mirrorOverlay.circle(x, y, 24, { stroke = "accent", width = 2 })
-  scrcpyChannel.touch("down", x, y, 1)
+  overlay.circle(x, y, 24, { stroke = "accent", width = 2 })
+  channel.touch("down", x, y, 1)
   -- The finger goes up also when the task ends early: a second press of the
   -- button, which is lit while the finger is down, cancels it.
   local lift <close> = setmetatable({}, { __close = function()
-    scrcpyChannel.touch("up", x, y, 1)
-    mirrorOverlay.clear()
+    channel.touch("up", x, y, 1)
+    overlay.clear()
   end })
   task.sleep(HOLD_MS)
 end
 
-local function region()
-  local box = mirrorOverlay.selectRegion()
+local function region(overlay)
+  local box = overlay.selectRegion()
   if not box then
     return
   end
-  mirrorOverlay.rect(box.x, box.y, box.w, box.h, { stroke = "yellow", width = 2 })
-  mirrorOverlay.text(box.x, box.y + box.h + 4,
+  overlay.rect(box.x, box.y, box.w, box.h, { stroke = "yellow", width = 2 })
+  overlay.text(box.x, box.y + box.h + 4,
     string.format("%.0f x %.0f", box.w, box.h), { fill = "yellow" })
 end
 
-plugin.registerMirrorPluginCard{ build = function(card)
+plugin.registerMirrorPluginCard{ build = function(card, channel)
+  local overlay = channel == firstMirror and firstMirrorWindowsOverlay
+    or secondMirrorWindowsOverlay
   local tools = ui.GridLayout{ rows = 1, cols = 3, title = "TOUCH LAB" }
-  tools:at(1, 1, ui.IconButton{ icon = "hand", text = "Hold 3 s", onPressed = hold })
+  tools:at(1, 1, ui.IconButton{ icon = "hand", text = "Hold 3 s",
+    onPressed = function() hold(overlay, channel) end })
   tools:at(1, 2, ui.IconButton{ icon = "square-dashed", text = "Region",
-    onPressed = region })
+    onPressed = function() region(overlay) end })
   tools:at(1, 3, ui.IconButton{ icon = "eraser", text = "Clear",
-    onPressed = function() mirrorOverlay.clear() end })
+    onPressed = function() overlay.clear() end })
   card:add(tools)
 
   card:add(ui.Custom{ width = 268, height = 20, draw = function(ui)
-    local x, y = mirrorOverlay.pointer()
+    local x, y = overlay.pointer()
     local text = x and string.format("Mouse: %.0f, %.0f", x, y) or "Mouse: -"
     ui.text(0, 2, text, { fill = "dim" })
   end })
 end }
 
 -- A rotation clears the overlay.
-mirrorOverlay.onResize(function(w, h)
-  print(string.format("display: %d x %d", w, h))
-end)
+local function sized(name)
+  return function(w, h)
+    print(string.format("%s display: %d x %d", name, w, h))
+  end
+end
+firstMirrorWindowsOverlay.onResize(sized("first"))
+secondMirrorWindowsOverlay.onResize(sized("second"))

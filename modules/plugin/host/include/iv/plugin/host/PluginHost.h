@@ -69,15 +69,18 @@ class PluginHost {
   // nearest sleep, or none.
   std::optional<std::chrono::milliseconds> nextWake() const;
 
-  // An event of the mouse on the picture of the first mirror, in display
-  // pixels. True: the capture took it, and the device must not get it. False:
-  // it goes to the device, and the plugins that watch see it. A drag of a
-  // selection shorter than i_shortest display pixels is a click.
-  bool pointer(const PointerEvent& i_event, float i_shortest);
+  // An event of the mouse on the picture of the mirror of i_slot, in display
+  // pixels. True: the capture of its overlay took it, and the device must not
+  // get it. False: it goes to the device, and the plugins that watch that
+  // overlay see it. A drag of a selection shorter than i_shortest display
+  // pixels is a click.
+  bool pointer(MirrorSlot i_slot, const PointerEvent& i_event,
+               float i_shortest);
 
-  // The overlay of all plugins, over the first mirror.
-  OverlayScene& scene();
-  const OverlayScene& scene() const;
+  // The overlay of all plugins over the mirror of i_slot. When the mirror
+  // stops, its shapes go and its capture ends.
+  OverlayScene& scene(MirrorSlot i_slot);
+  const OverlayScene& scene(MirrorSlot i_slot) const;
 
   std::span<const std::unique_ptr<LuaPlugin>> plugins() const;
 
@@ -91,6 +94,8 @@ class PluginHost {
                                      uint32_t i_index);
   // Starts or stops the cards of each mirror whose state changed.
   void followMirrors();
+  // Gives each overlay a slot for each plugin.
+  void resizeScenes();
   TimePoint now() const;
 
   std::vector<std::filesystem::path> m_folders;
@@ -102,12 +107,12 @@ class PluginHost {
   // The names of the plugins that the user turned off.
   PluginListSettings::Names m_off;
   PluginChannels m_channels;
-  OverlayScene m_scene;
+  std::array<OverlayScene, MIRROR_SLOT_MAX> m_scenes;
   std::vector<std::unique_ptr<LuaPlugin>> m_plugins;
   // The mirrors whose cards run.
   std::array<bool, MIRROR_SLOT_MAX> m_cardsRun{};
-  // The last display size of the first mirror that was not 0.
-  ScreenInfo m_display;
+  // The last display size of each mirror that was not 0.
+  std::array<ScreenInfo, MIRROR_SLOT_MAX> m_displays{};
   uint64_t m_generation = 0U;
   // The plugin that goes first in the next tick.
   size_t m_turn = 0U;

@@ -998,27 +998,48 @@ int32_t keep(lua_State* const o_lua) {
   return luaL_ref(o_lua, LUA_REGISTRYINDEX);
 }
 
-// mirrorOverlay: over the picture of the first mirror. Each call works on the
-// shapes of the plugin.
+// The overlays: firstMirrorWindowsOverlay and secondMirrorWindowsOverlay, each
+// over the picture of its mirror. Their functions are the same, with the slot
+// of the mirror as their upvalue. Each call works on the shapes of the plugin.
 
 constexpr const char* CAPTURE_TYPE = "iv.plugin.Capture";
 
 struct CaptureHandle {
   uint64_t id = 0U;
+  MirrorSlot slot = MIRROR_SLOT_FIRST;
 };
 
-OverlayScene& sceneOf(lua_State* const o_lua) {
-  OverlayScene* const scene = Sandbox::contextOf(o_lua).scene;
+// The mirror of the overlay whose function runs.
+MirrorSlot overlaySlot(lua_State* const o_lua) {
+  const lua_Integer slot = lua_tointeger(o_lua, lua_upvalueindex(1));
+  return slot >= 0 && slot < MIRROR_SLOT_MAX ? static_cast<MirrorSlot>(slot)
+                                             : MIRROR_SLOT_FIRST;
+}
+
+// The name of a function of the overlay whose function runs, for a message.
+std::string overlayCall(lua_State* const o_lua, const std::string_view i_name) {
+  return std::format("{}.{}", Bindings::overlayNameOf(overlaySlot(o_lua)),
+                     i_name);
+}
+
+OverlayScene& sceneAt(lua_State* const o_lua, const MirrorSlot i_slot) {
+  OverlayScene* const scene = Sandbox::contextOf(o_lua).scenes.at(i_slot);
   if (scene == nullptr) {
-    fail("mirrorOverlay works only in a window with a mirror");
+    fail(std::format("{} works only in a window with a mirror",
+                     Bindings::overlayNameOf(i_slot)));
   }
   return *scene;
+}
+
+OverlayScene& sceneOf(lua_State* const o_lua) {
+  return sceneAt(o_lua, overlaySlot(o_lua));
 }
 
 void addShape(lua_State* const o_lua, Shape i_shape) {
   const uint32_t slot = Sandbox::contextOf(o_lua).index;
   if (!sceneOf(o_lua).add(slot, std::move(i_shape))) {
-    fail(std::format("mirrorOverlay: a plugin has at most {} shapes",
+    fail(std::format("{}: a plugin has at most {} shapes",
+                     Bindings::overlayNameOf(overlaySlot(o_lua)),
                      OverlayScene::MOST_SHAPES));
   }
 }
@@ -1040,16 +1061,16 @@ void overlayStyleAt(lua_State* const o_lua, const int32_t i_index,
   }
 }
 
-// The first mirror's display. 0 while there is no picture.
-ScreenInfo firstDisplay(lua_State* const o_lua) {
-  const ScrcpyChannel* const channel = scrcpyOf(o_lua, MIRROR_SLOT_FIRST);
+// The display of the overlay's mirror. 0 while there is no picture.
+ScreenInfo overlayDisplay(lua_State* const o_lua) {
+  const ScrcpyChannel* const channel = scrcpyOf(o_lua, overlaySlot(o_lua));
   return channel != nullptr && channel->ready() ? channel->display()
                                                 : ScreenInfo{};
 }
 
-// mirrorOverlay.size(): w, h in display pixels, or nil with no picture.
+// <overlay>.size(): w, h in display pixels, or nil with no picture.
 int overlaySize(lua_State* const o_lua) {
-  const ScreenInfo display = firstDisplay(o_lua);
+  const ScreenInfo display = overlayDisplay(o_lua);
   if (display.width == 0U || display.height == 0U) {
     lua_pushnil(o_lua);
     return 1;
@@ -1059,7 +1080,7 @@ int overlaySize(lua_State* const o_lua) {
   return 2;
 }
 
-// mirrorOverlay.pointer(): x, y in display pixels, or nil.
+// <overlay>.pointer(): x, y in display pixels, or nil.
 int overlayPointer(lua_State* const o_lua) {
   const std::optional<PointerEvent>& mouse = sceneOf(o_lua).mouse();
   if (!mouse) {
@@ -1071,11 +1092,13 @@ int overlayPointer(lua_State* const o_lua) {
   return 2;
 }
 
-// Keeps a function of mirrorOverlay.onInput or mirrorOverlay.onResize in o_ref.
-// nil forgets it.
-void keepHandler(lua_State* const o_lua, int& o_ref, const char* const i_what) {
+// Keeps a function of onInput or onResize of an overlay in o_ref. nil forgets
+// it.
+void keepHandler(lua_State* const o_lua, int& o_ref,
+                 const std::string_view i_what) {
   if (!lua_isnoneornil(o_lua, 1) && lua_type(o_lua, 1) != LUA_TFUNCTION) {
-    fail(std::format("{} needs a function, or nil", i_what));
+    fail(
+        std::format("{} needs a function, or nil", overlayCall(o_lua, i_what)));
   }
   sceneOf(o_lua);
   luaL_unref(o_lua, LUA_REGISTRYINDEX, o_ref);
@@ -1087,14 +1110,17 @@ void keepHandler(lua_State* const o_lua, int& o_ref, const char* const i_what) {
 }
 
 int overlayOnInput(lua_State* const o_lua) {
-  keepHandler(o_lua, Sandbox::contextOf(o_lua).inputRef,
-              "mirrorOverlay.onInput");
+  keepHandler(
+      o_lua, Sandbox::contextOf(o_lua).overlayRefs.at(overlaySlot(o_lua)).input,
+      "onInput");
   return 0;
 }
 
 int overlayOnResize(lua_State* const o_lua) {
-  keepHandler(o_lua, Sandbox::contextOf(o_lua).resizeRef,
-              "mirrorOverlay.onResize");
+  keepHandler(
+      o_lua,
+      Sandbox::contextOf(o_lua).overlayRefs.at(overlaySlot(o_lua)).resize,
+      "onResize");
   return 0;
 }
 
@@ -1105,7 +1131,8 @@ int overlayClear(lua_State* const o_lua) {
 
 int overlaySetVisible(lua_State* const o_lua) {
   if (lua_type(o_lua, 1) != LUA_TBOOLEAN) {
-    fail("mirrorOverlay.setVisible needs true or false");
+    fail(std::format("{} needs true or false",
+                     overlayCall(o_lua, "setVisible")));
   }
   sceneOf(o_lua).setVisible(Sandbox::contextOf(o_lua).index,
                             lua_toboolean(o_lua, 1) != 0);
@@ -1160,7 +1187,7 @@ int overlayText(lua_State* const o_lua) {
 
 // Why a capture or a selection cannot start now, or none.
 const char* refusalOf(lua_State* const o_lua) {
-  const ScrcpyChannel* const channel = scrcpyOf(o_lua, MIRROR_SLOT_FIRST);
+  const ScrcpyChannel* const channel = scrcpyOf(o_lua, overlaySlot(o_lua));
   if (channel == nullptr || !channel->ready()) {
     return "no device";
   }
@@ -1170,14 +1197,15 @@ const char* refusalOf(lua_State* const o_lua) {
   return nullptr;
 }
 
-// mirrorOverlay.capture(): a Capture, or nil and the reason.
+// <overlay>.capture(): a Capture, or nil and the reason.
 int overlayCapture(lua_State* const o_lua) {
-  const Task& task = runningTask(o_lua, "mirrorOverlay.capture");
+  const Task& task = runningTask(o_lua, overlayCall(o_lua, "capture").c_str());
   if (const char* const refusal = refusalOf(o_lua)) {
     lua_pushnil(o_lua);
     lua_pushstring(o_lua, refusal);
     return 2;
   }
+  const MirrorSlot slot = overlaySlot(o_lua);
   const std::optional<uint64_t> id = sceneOf(o_lua).startCapture(
       Sandbox::contextOf(o_lua).index, task.id, CAPTURE_KIND_EVENTS);
   if (!id) {
@@ -1186,17 +1214,17 @@ int overlayCapture(lua_State* const o_lua) {
     return 2;
   }
   void* const memory = lua_newuserdatauv(o_lua, sizeof(CaptureHandle), 0);
-  new (memory) CaptureHandle{*id};
+  new (memory) CaptureHandle{.id = *id, .slot = slot};
   luaL_setmetatable(o_lua, CAPTURE_TYPE);
   return 1;
 }
 
-// mirrorOverlay.selectRegion() and mirrorOverlay.selectPoint(): the app runs a
+// <overlay>.selectRegion() and <overlay>.selectPoint(): the app runs a
 // capture.
 int overlaySelect(lua_State* const o_lua, const CaptureKind i_kind,
-                  const char* const i_what) {
+                  const std::string_view i_name) {
   {
-    Task& task = runningTask(o_lua, i_what);
+    Task& task = runningTask(o_lua, overlayCall(o_lua, i_name).c_str());
     if (const char* const refusal = refusalOf(o_lua)) {
       lua_pushnil(o_lua);
       lua_pushstring(o_lua, refusal);
@@ -1209,47 +1237,50 @@ int overlaySelect(lua_State* const o_lua, const CaptureKind i_kind,
       lua_pushliteral(o_lua, "busy");
       return 2;
     }
-    task.wait = CaptureWait{*id, i_kind};
+    task.wait =
+        CaptureWait{.capture = *id, .kind = i_kind, .slot = overlaySlot(o_lua)};
   }
   return lua_yieldk(o_lua, 0, 0, afterWait);
 }
 
 int overlaySelectRegion(lua_State* const o_lua) {
-  return overlaySelect(o_lua, CAPTURE_KIND_REGION,
-                       "mirrorOverlay.selectRegion");
+  return overlaySelect(o_lua, CAPTURE_KIND_REGION, "selectRegion");
 }
 
 int overlaySelectPoint(lua_State* const o_lua) {
-  return overlaySelect(o_lua, CAPTURE_KIND_POINT, "mirrorOverlay.selectPoint");
+  return overlaySelect(o_lua, CAPTURE_KIND_POINT, "selectPoint");
 }
 
-uint64_t captureAt(lua_State* const o_lua, const int32_t i_index) {
+CaptureHandle captureAt(lua_State* const o_lua, const int32_t i_index) {
   const auto* const handle =
       static_cast<CaptureHandle*>(luaL_testudata(o_lua, i_index, CAPTURE_TYPE));
   if (handle == nullptr) {
-    fail("this works on a capture that mirrorOverlay.capture gave");
+    fail("this works on a capture that the capture of an overlay gave");
   }
-  return handle->id;
+  return *handle;
 }
 
 // cap:next(): the next event, or nil and the reason of the end.
 int captureNext(lua_State* const o_lua) {
   {
-    const uint64_t id = captureAt(o_lua, 1);
+    const CaptureHandle handle = captureAt(o_lua, 1);
     Task& task = runningTask(o_lua, "cap:next");
-    const OverlayScene& scene = sceneOf(o_lua);
+    const CaptureWait wait{
+        .capture = handle.id, .kind = CAPTURE_KIND_EVENTS, .slot = handle.slot};
+    const OverlayScene& scene = sceneAt(o_lua, handle.slot);
     const std::optional<OverlayScene::Capture>& active = scene.capture();
-    if (scene.hasEvent(id) || !active || active->id != id) {
+    if (scene.hasEvent(handle.id) || !active || active->id != handle.id) {
       // An event waits, or the capture ended: no need to wait.
-      return schedulerOf(o_lua).pushCapture(o_lua, {id, CAPTURE_KIND_EVENTS});
+      return schedulerOf(o_lua).pushCapture(o_lua, wait);
     }
-    task.wait = CaptureWait{id, CAPTURE_KIND_EVENTS};
+    task.wait = wait;
   }
   return lua_yieldk(o_lua, 0, 0, afterWait);
 }
 
 int captureRelease(lua_State* const o_lua) {
-  sceneOf(o_lua).release(captureAt(o_lua, 1));
+  const CaptureHandle handle = captureAt(o_lua, 1);
+  sceneAt(o_lua, handle.slot).release(handle.id);
   return 0;
 }
 
@@ -1257,8 +1288,11 @@ int captureRelease(lua_State* const o_lua) {
 int collectCapture(lua_State* const o_lua) {
   const auto* const handle =
       static_cast<CaptureHandle*>(lua_touserdata(o_lua, 1));
-  if (OverlayScene* const scene = Sandbox::contextOf(o_lua).scene;
-      handle != nullptr && scene != nullptr) {
+  if (handle == nullptr || handle->slot >= MIRROR_SLOT_MAX) {
+    return 0;
+  }
+  if (OverlayScene* const scene =
+          Sandbox::contextOf(o_lua).scenes.at(handle->slot)) {
     scene->release(handle->id);
     scene->forget(handle->id);
   }
@@ -1409,9 +1443,17 @@ void Bindings::install(lua_State* const o_lua) {
       entry<overlaySelectRegion>("selectRegion"),
       entry<overlaySelectPoint>("selectPoint"),
       {nullptr, nullptr}};
-  lua_newtable(o_lua);
-  luaL_setfuncs(o_lua, overlayFunctions, 0);
-  lua_setglobal(o_lua, "mirrorOverlay");
+  for (uint8_t slot = 0U; slot < MIRROR_SLOT_MAX; ++slot) {
+    lua_newtable(o_lua);
+    lua_pushinteger(o_lua, slot);
+    luaL_setfuncs(o_lua, overlayFunctions, 1);
+    lua_setglobal(o_lua, overlayNameOf(static_cast<MirrorSlot>(slot)));
+  }
+}
+
+const char* Bindings::overlayNameOf(const MirrorSlot i_slot) {
+  return i_slot == MIRROR_SLOT_SECOND ? "secondMirrorWindowsOverlay"
+                                      : "firstMirrorWindowsOverlay";
 }
 
 void Bindings::pushEvent(lua_State* const o_lua, const PointerEvent& i_event) {

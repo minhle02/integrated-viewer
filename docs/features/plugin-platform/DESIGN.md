@@ -46,7 +46,7 @@ The host moves from each mirror to the window. A plugin registers what it gives 
 | Can a plugin change its own option? | Yes, `options.set`. It does not call `onChanged` | A page can have a switch for an option. As `setValue`, the plugin knows what it changed |
 | Who cuts the bytes of a helper into messages? | The plugin, in Lua. The app moves bytes only, and gives `readExactly(n)` so that Lua never joins pieces. Frames of FlatBuffers are a convention, with an example in section 2.12 | Lua 5.4 has `string.pack` and `string.unpack`: a frame is about ten lines. A smaller C++ API, and any format: frames, lines, JSON, or the output of a tool such as `ffmpeg` |
 | Where does a helper's error output go? | To the plugin log, line by line | It never mixes with the output, and the author sees it |
-| Which mirror does `mirrorOverlay` reach? | The first mirror of the window | The second mirror shows another display. An overlay on it can come later |
+| Which mirror does an overlay reach? | Each mirror has its global: `firstMirrorWindowsOverlay` and `secondMirrorWindowsOverlay`. The two have the same calls. A card's `build` gets no overlay | Simpler, and open to more: a plugin draws on a mirror by the name of its global, from any place. A card picks the global of its mirror. A new target gets a new global |
 | One call or two to start a helper? | Two: `helper.spawnProcess` and `helper.spawnWorker`. Each exists only on its platforms | A program and a Worker take different things: a program takes `PATH`, a folder and an environment; a Worker takes a script. The name says what starts |
 | Why two device channels? | `adbDeviceChannel` for what goes over ADB by the device's serial: `shell`, `exec`, `spawn`, `openTunnel`, `push`. `scrcpyChannel` for what goes through the control socket of one mirror: `key`, `touch`, `text` | They are two paths with two lifetimes. ADB work needs only the device; input needs a running mirror and goes to its display. One `dev` hid this, so a page needed a mirror to run a shell command |
 | Where does ADB work run? | In a feature of its own on the loop, `AdbDeviceJobsUpdate`, which takes the shell queue, the streams and the pushes out of the mirror hub | The mirror hub keeps only the mirror: server, video and control. The window's channel reaches the device with no mirror |
@@ -54,7 +54,7 @@ The host moves from each mirror to the window. A plugin registers what it gives 
 | What happens to a card when its mirror stops? | The card ends: its tasks are cancelled, its fingers and keys go up, and its tree goes. When the mirror starts again, `build` runs again. Tasks of pages, options and the load go on | A card lives only while its mirror runs, so card code never sees a stopped mirror and never keeps a finger down across a restart. Other tasks use `adbDeviceChannel`, which does not need the mirror |
 | Why `openTunnel`, not `connect`? | It opens an ADB stream to a socket of the device: `tcp:<port>` or `localabstract:<name>` | The name says what it makes. No port opens on the computer |
 | How does a plugin name fit kvstorage? | A plugin name has lowercase letters, digits and `-` only | Its options are in the section `plugins.options.<name>`, and section names are lowercase |
-| What changed from API 2 in the names? | `overlay` is `mirrorOverlay`. The plugin's options are `options`, not settings | The names say their targets. "Setting" is any value that kvstorage keeps; an option is one that the user sees |
+| What changed from API 2 in the names? | `overlay` is `firstMirrorWindowsOverlay`, and the second mirror has `secondMirrorWindowsOverlay`. The plugin's options are `options`, not settings | The names say their targets. "Setting" is any value that kvstorage keeps; an option is one that the user sees |
 | Which components go where, for now? | A page takes the flow kinds: `Text`, `Button`, `ToggleButton`, `Checkbox`, `Switch`, `Slider`, `TextField`, `Dropdown`, `SegmentedControl`, `ListRow`, `Progress`, `Divider`, `Spacer`, `Column`, `Row`, `Section`, `Tabs`. A card keeps `IconButton`, `RotaryControl`, `GridLayout`, `Custom` and `Slider`, and the panel's own painter. A wrong kind is an error that says so | The panel's painter has its own press model for keys, knobs and areas, which works and was checked by hand. Cards move to `ComponentPainter` later |
 | What stays of `panel.add`? | Nothing. `plugin.registerMirrorPluginCard` replaces it | One way. The plugins that ship with the app move with it |
 | How are the register calls named? | `register` and the exact target: `registerRailPage` puts a page on the rail, `registerMirrorPluginCard` puts a card in the extension panel of the mirror | A name that says where the thing shows. Later targets, such as a card in the logcat side panel, get their own name |
@@ -75,7 +75,8 @@ This section is the contract with the authors of plugins. The types file `types/
 | `task` | Tasks and waits (API 2) |
 | `adbDeviceChannel` | The device of the window, over ADB: shell commands, streams, tunnels, pushes |
 | `scrcpyChannel` | Keys, touches and text through the first mirror |
-| `mirrorOverlay` | Shapes and input over the picture of the first mirror (API 2's `overlay`) |
+| `firstMirrorWindowsOverlay` | Shapes and input over the picture of the first mirror (API 2's `overlay`) |
+| `secondMirrorWindowsOverlay` | The same, over the picture of the second mirror |
 | `assets` | The declared assets of the plugin (API 2) |
 | `require`, `print` | Lua files of the plugin, and the plugin log |
 
@@ -88,13 +89,13 @@ A plugin's code runs in one of three places:
 | Place | What runs there | Can wait |
 |---|---|---|
 | Load | The file `entry_point`, and the files that it requires | No |
-| Task | A handler, a `build`, `options.onChanged`, `mirrorOverlay.onResize`, and `task.spawn` | Yes |
-| Frame | `draw` of a `Custom`, `mirrorOverlay.onInput` | No |
+| Task | A handler, a `build`, `options.onChanged`, `onResize` of an overlay, and `task.spawn` | Yes |
+| Frame | `draw` of a `Custom`, `onInput` of an overlay | No |
 
 | Call | Load | Task | Frame |
 |---|---|---|---|
 | `plugin.register*` | yes | no | no |
-| `options.onChanged`, `mirrorOverlay.onInput`, `mirrorOverlay.onResize` | yes | yes | no |
+| `options.onChanged`, and `onInput`, `onResize` of an overlay | yes | yes | no |
 | `ui.*` constructors, component methods | no | yes | yes |
 | `options.get`, `options.set` | no | yes | yes |
 | `task.spawn` | yes: the task starts after the load | yes | yes |
@@ -360,7 +361,7 @@ These calls stay as [API 2](../plugins-v2/INTENT.md) gives them, with the change
 |---|---|---|
 | Tasks | `task.spawn`, `task.sleep`, `task.now`, `t:await`, `t:cancel`, `t:done` | None |
 | Device | `dev.*` | Split in `adbDeviceChannel` and `scrcpyChannel` (section 2.10). `connect` is now `openTunnel`. `touch` takes only display pixels. `exec` has no callback |
-| Overlay | `overlay.*` | Now `mirrorOverlay.*`. On the first mirror only |
+| Overlay | `overlay.*` | Now `firstMirrorWindowsOverlay.*`, and `secondMirrorWindowsOverlay.*` with the same calls on the second mirror. Each overlay has its own shapes, `onInput`, `onResize` and capture. When a mirror stops, the shapes of its overlay go and its capture ends with `"no device"`; the handlers stay |
 | Assets | `assets.read` | None |
 
 ### 2.12 An example
@@ -571,6 +572,8 @@ sequenceDiagram
 - Each `PanelOverlay` has its own `ExtensionPanel`, for its mirror. The panel asks the host for the card of each plugin on that mirror.
 - The host builds a card for a mirror when the mirror runs and the panel shows the card. `build` gets the `scrcpyChannel` of that mirror. So each mirror has its own tree, and its handlers use its own channel.
 - When the mirror stops, the host ends the card: it cancels the card's tasks, releases its fingers and keys, and drops the tree. The next start of the mirror builds it again. A reload ends all cards too.
+- Each mirror has its overlay: the host keeps an `OverlayScene`, the mouse path and the last display size for each `MirrorSlot`. `PanelOverlay` paints the scene of its mirror and gives it the mouse. A card that draws picks the global of its mirror, for example `channel == scrcpyChannel and firstMirrorWindowsOverlay or secondMirrorWindowsOverlay`.
+- When a mirror stops, the shapes of its overlay go and its capture ends. A new display size of a mirror clears the shapes of its overlay and calls `onResize` of that overlay. The other overlay does not change.
 
 ### 3.5 An option changes
 
@@ -692,6 +695,8 @@ classDiagram
         +reload()
         +setOff(name, off)
         +tick(TickInput)
+        +pointer(MirrorSlot, PointerEvent, shortest) bool
+        +scene(MirrorSlot) OverlayScene
         +plugins() span~LuaPlugin~
         +generation() uint64
     }
@@ -799,10 +804,15 @@ class PluginHost {
   // None: the calls get "no device", or are dropped, as before.
   void setAdbDeviceChannel(AdbDeviceChannel* o_channel);
   void setScrcpyChannel(MirrorSlot i_slot, ScrcpyChannel* o_channel);
+  // The mouse on the picture of a mirror, and the overlay of that mirror.
+  bool pointer(MirrorSlot i_slot, const PointerEvent& i_event,
+               float i_shortest);
+  OverlayScene& scene(MirrorSlot i_slot);
 };
 ```
 
 - Lua's `scrcpyChannel` tables hold their mirror slot. The global holds the first; a card's `build` gets the table of its mirror.
+- The two overlay globals have the same C functions, with the mirror slot as their upvalue. A capture keeps its slot, so `cap:next()` and the wait of a selection find the scene of their mirror.
 - Each task has an owner: the plugin, or the card of one mirror. `task.spawn` gives the new task the owner of the task that called it. `PluginHost::mirrorStopped(slot)` cancels the tasks whose owner is that mirror's card, then drops the card.
 - The fingers and keys of a plugin are kept for each mirror. A stop releases them on each mirror.
 - `AdbDeviceJobsUpdate` keeps the rules of the shell queue, the streams (1 MB each way, 16 in all) and the pushes that the mirror hub had. The window's channel gives it the serial of the device bar with each request. When the serial changes, the jobs of the old serial end with `"no device"`.
@@ -1063,6 +1073,7 @@ This section lists what the tests check.
 |---|---|
 | Manifest | Each field; `name` rules; `files` and `assets` with folders; a path with `..` is refused; no `api` field |
 | Load | Register calls fill the registry; an unknown key, a wrong type, a twice-used key or id is an error with the line; a call in the wrong place is an error; an off plugin is not loaded but is listed; the switch of one plugin keeps the tasks of the others |
+| Overlays | Each global draws on the overlay of its mirror only; each mirror calls the `onInput` and `onResize` of its own global; a capture of one overlay takes the input of its mirror only; a stop of a mirror clears its shapes and ends its capture, and the other overlay keeps its shapes; `mirrorOverlay` is gone |
 | Channels | `adbDeviceChannel` runs `exec` with no mirror; a change of device ends its streams with `"no device"`; a card's `scrcpyChannel` reaches its own mirror; the global reaches the first; a mirror's stop cancels its card's tasks (and the tasks they spawned) and no other task; the next start builds the card again |
 | Components | Each kind from Lua to the tree and back; `setValue` calls no handler; a user change calls `onChanged` once; a node in two containers is an error; indexes from 1 |
 | Painter | Events come after the paint; a disabled tree gives no events; a Gallery page shows each kind (by-hand and screenshot check) |

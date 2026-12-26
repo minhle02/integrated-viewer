@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -47,9 +48,10 @@ struct Limits {
 // Where a plugin is in its host. What it points to must outlive the plugin.
 struct PluginPlace {
   // The plugin's number in the host: it sets its fingers on each mirror and
-  // its shapes on the overlay.
+  // its shapes on each overlay.
   uint32_t index = 0U;
-  OverlayScene* scene = nullptr;  // none: no overlay
+  // The overlay of each mirror. None: no overlay on that mirror.
+  std::array<OverlayScene*, MIRROR_SLOT_MAX> scenes{};
   // Where its declared files come from. None: each one is not found.
   AssetSource* assets = nullptr;
   // The channels of the window. None: the device calls get "no device".
@@ -169,13 +171,13 @@ class LuaPlugin {
   // Ends all tasks, as t:cancel() does, before the plugin goes. Then each
   // finger and key that the plugin holds down goes up, on each mirror.
   void stop();
-  // An event of the mouse that goes to the first mirror:
-  // mirrorOverlay.onInput sees it, as a call that is not a task. An error
+  // An event of the mouse that goes to the mirror of i_slot: onInput of the
+  // overlay of that mirror sees it, as a call that is not a task. An error
   // turns the plugin off.
-  void watch(const PointerEvent& i_event);
-  // The display of the first mirror changed: mirrorOverlay.onResize(w, h)
+  void watch(MirrorSlot i_slot, const PointerEvent& i_event);
+  // The display of the mirror of i_slot changed: onResize(w, h) of its overlay
   // starts as a task.
-  void resized(const ScreenInfo& i_display);
+  void resized(MirrorSlot i_slot, const ScreenInfo& i_display);
   // The draw function of a Custom area of the card of i_card, once for a
   // frame.
   void drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,

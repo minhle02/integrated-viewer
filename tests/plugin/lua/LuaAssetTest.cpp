@@ -77,11 +77,13 @@ std::unique_ptr<WithAssets> loadWith(const std::string& i_script,
   manifest.files = {"panel.lua"};
   manifest.assets = std::move(i_assets);
   loaded.scene.resize(1U);
-  loaded.plugin = LuaPlugin::load(manifest, loaded.folder.path(), limits,
-                                  {.index = 0U,
-                                   .scene = &loaded.scene,
-                                   .assets = &out->source,
-                                   .channels = &loaded.device.channels()});
+  loaded.secondScene.resize(1U);
+  loaded.plugin =
+      LuaPlugin::load(manifest, loaded.folder.path(), limits,
+                      {.index = 0U,
+                       .scenes = {&loaded.scene, &loaded.secondScene},
+                       .assets = &out->source,
+                       .channels = &loaded.device.channels()});
   return out;
 }
 

@@ -164,7 +164,7 @@ int createEventTask(lua_State* const o_lua) {
   return 1;
 }
 
-// The call of mirrorOverlay.onInput: the function, and the event as a light
+// The call of onInput of an overlay: the function, and the event as a light
 // userdata. The event's table is made here, where an error is caught.
 int callWatch(lua_State* const o_lua) {
   const auto* const event =
@@ -194,9 +194,11 @@ struct LuaPlugin::Impl {
 
   void closeState() {
     // The plugin's shapes and capture go with it.
-    if (context.scene != nullptr) {
-      context.scene->dropSlot(context.index);
-      context.scene = nullptr;
+    for (OverlayScene*& scene : context.scenes) {
+      if (scene != nullptr) {
+        scene->dropSlot(context.index);
+        scene = nullptr;
+      }
     }
     if (scheduler) {
       scheduler->close();
@@ -359,7 +361,7 @@ std::unique_ptr<LuaPlugin> LuaPlugin::load(
   impl->manifest = i_manifest;
   impl->limits = i_limits;
   impl->context.index = i_place.index;
-  impl->context.scene = i_place.scene;
+  impl->context.scenes = i_place.scenes;
   impl->context.assets = i_place.assets;
   impl->context.channels = i_place.channels;
   impl->context.optionStore = i_place.options;
@@ -694,29 +696,37 @@ void LuaPlugin::stop() {
   impl.release();
 }
 
-void LuaPlugin::watch(const PointerEvent& i_event) {
+void LuaPlugin::watch(const MirrorSlot i_slot, const PointerEvent& i_event) {
   Impl& impl = *m_impl;
-  if (!impl.isOn() || impl.context.inputRef == PluginContext::NO_REF) {
+  if (i_slot >= MIRROR_SLOT_MAX || !impl.isOn()) {
+    return;
+  }
+  const int ref = impl.context.overlayRefs.at(i_slot).input;
+  if (ref == PluginContext::NO_REF) {
     return;
   }
   lua_State* const lua = impl.lua;
   // The table of the event is made in the protected call.
   lua_pushcfunction(lua, callWatch);
-  lua_rawgeti(lua, LUA_REGISTRYINDEX, impl.context.inputRef);
+  lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
   lua_pushlightuserdata(lua, const_cast<PointerEvent*>(&i_event));
   if (auto message = Sandbox::call(lua, 2, 0)) {
     impl.failAt(std::move(*message));
   }
 }
 
-void LuaPlugin::resized(const ScreenInfo& i_display) {
+void LuaPlugin::resized(const MirrorSlot i_slot, const ScreenInfo& i_display) {
   Impl& impl = *m_impl;
-  if (!impl.isOn() || impl.context.resizeRef == PluginContext::NO_REF) {
+  if (i_slot >= MIRROR_SLOT_MAX || !impl.isOn()) {
+    return;
+  }
+  const int ref = impl.context.overlayRefs.at(i_slot).resize;
+  if (ref == PluginContext::NO_REF) {
     return;
   }
   lua_State* const lua = impl.lua;
   lua_pushcfunction(lua, createTask);
-  lua_rawgeti(lua, LUA_REGISTRYINDEX, impl.context.resizeRef);
+  lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
   lua_pushinteger(lua, i_display.width);
   lua_pushinteger(lua, i_display.height);
   if (auto message = Sandbox::call(lua, 3, 1)) {
@@ -724,7 +734,8 @@ void LuaPlugin::resized(const ScreenInfo& i_display) {
     return;
   }
   if (lua_isnil(lua, -1)) {
-    impl.warn("too many tasks, mirrorOverlay.onResize is dropped");
+    impl.warn(std::format("too many tasks, {}.onResize is dropped",
+                          Bindings::overlayNameOf(i_slot)));
   }
   lua_pop(lua, 1);
 }

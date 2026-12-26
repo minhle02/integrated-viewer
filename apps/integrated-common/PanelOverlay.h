@@ -19,8 +19,8 @@
 namespace iv::scrcpy {
 
 // The plugins over the picture of one mirror: the panel that draws their cards
-// of this mirror, and, on the first mirror, the overlay where they draw and
-// take the mouse. Each mirror of the integrated apps has one. The window ticks
+// of this mirror, and the overlay of this mirror, where they draw and take the
+// mouse. Each mirror of the integrated apps has one. The window ticks
 // the plugins: this object does not.
 class PanelOverlay final : public Overlay {
  public:
@@ -57,9 +57,6 @@ class PanelOverlay final : public Overlay {
   // A point of the screen in display pixels, held in the display.
   plugin::PointerEvent toDisplay(const ScreenPoint& i_at,
                                  const Rect& i_picture) const;
-
-  // This mirror has the overlay.
-  bool hasScene() const;
 
   plugin::PluginHost& m_host;
   plugin::MirrorSlot m_slot;

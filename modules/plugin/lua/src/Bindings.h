@@ -33,6 +33,9 @@ class Bindings {
   static void pushEvent(lua_State* o_lua, const PointerEvent& i_event);
   // The reason of a capture's end: "cancelled" or "no device".
   static const char* reasonOf(CaptureEnd i_end);
+  // The name of the global overlay of a mirror: firstMirrorWindowsOverlay or
+  // secondMirrorWindowsOverlay.
+  static const char* overlayNameOf(MirrorSlot i_slot);
 };
 
 }  // namespace iv::plugin

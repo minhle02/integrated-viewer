@@ -35,6 +35,8 @@ struct JoinWait {
 struct CaptureWait {
   uint64_t capture = 0U;
   CaptureKind kind = CAPTURE_KIND_EVENTS;
+  // The mirror whose overlay has the capture.
+  MirrorSlot slot = MIRROR_SLOT_FIRST;
 };
 // What a task waits for on a stream of the device.
 enum StreamWaitKind : uint8_t {

@@ -67,13 +67,17 @@ struct PluginContext {
   };
   std::array<HeldInput, MIRROR_SLOT_MAX> held;
 
-  // The overlay of all plugins, where this one draws in its slot. None: the
-  // plugin runs alone, with no overlay.
-  OverlayScene* scene = nullptr;
-  // Registry references of overlay.onInput and overlay.onResize, or NO_REF.
+  // The overlay of all plugins on each mirror, where this one draws in its
+  // slot. None: no overlay on that mirror, as when the plugin runs alone.
+  std::array<OverlayScene*, MIRROR_SLOT_MAX> scenes{};
+  // Registry references of the onInput and onResize of the overlay of a
+  // mirror, or NO_REF.
   static constexpr int NO_REF = -2;  // LUA_NOREF
-  int inputRef = NO_REF;
-  int resizeRef = NO_REF;
+  struct OverlayRefs {
+    int input = NO_REF;
+    int resize = NO_REF;
+  };
+  std::array<OverlayRefs, MIRROR_SLOT_MAX> overlayRefs{};
 
   // The tasks of the plugin, and the clock that they use.
   TaskScheduler* scheduler = nullptr;

@@ -69,11 +69,10 @@ void PanelOverlay::draw(const Rect& i_bounds, const OverlayFrame& i_frame,
     plugin::PanelSettings::writeOpen(*m_settings, i_frame.panelOpen, m_section);
   }
   m_open = i_frame.panelOpen;
-  if (hasScene()) {
-    m_host.scene().setShown(i_frame.overlayShown);
-    if (m_display.width == 0U || m_display.height == 0U) {
-      m_host.scene().setMouse(std::nullopt);
-    }
+  plugin::OverlayScene& scene = m_host.scene(m_slot);
+  scene.setShown(i_frame.overlayShown);
+  if (m_display.width == 0U || m_display.height == 0U) {
+    scene.setMouse(std::nullopt);
   }
   if (i_frame.panelOpen) {
     m_panel.draw(
@@ -99,19 +98,12 @@ plugin::PointerEvent PanelOverlay::toDisplay(const ScreenPoint& i_at,
   return event;
 }
 
-bool PanelOverlay::hasScene() const {
-  return m_slot == plugin::MIRROR_SLOT_FIRST;
-}
-
 void PanelOverlay::paint(const Rect& i_picture,
                          const std::optional<ScreenPoint>& i_mouse,
                          const ui::Look& i_look) {
-  if (!hasScene()) {
-    return;
-  }
   const bool known = m_display.width != 0U && m_display.height != 0U &&
                      i_picture.width > 0.0F && i_picture.height > 0.0F;
-  plugin::OverlayScene& scene = m_host.scene();
+  plugin::OverlayScene& scene = m_host.scene(m_slot);
   if (known && i_mouse) {
     plugin::PointerEvent mouse = toDisplay(*i_mouse, i_picture);
     mouse.kind = plugin::POINTER_KIND_HOVER;
@@ -130,7 +122,7 @@ void PanelOverlay::paint(const Rect& i_picture,
 }
 
 bool PanelOverlay::pointer(const OverlayPointer& i_event) {
-  if (!hasScene() || m_display.width == 0U || m_display.height == 0U ||
+  if (m_display.width == 0U || m_display.height == 0U ||
       i_event.picture.width <= 0.0F || i_event.picture.height <= 0.0F) {
     return false;
   }
@@ -139,12 +131,12 @@ bool PanelOverlay::pointer(const OverlayPointer& i_event) {
   event.steps = i_event.steps;
   const float shortest = SHORTEST_DRAG * static_cast<float>(m_display.width) /
                          i_event.picture.width;
-  return m_host.pointer(event, shortest);
+  return m_host.pointer(m_slot, event, shortest);
 }
 
 bool PanelOverlay::escape() {
-  plugin::OverlayScene& scene = m_host.scene();
-  if (!hasScene() || !scene.capture()) {
+  plugin::OverlayScene& scene = m_host.scene(m_slot);
+  if (!scene.capture()) {
     return false;
   }
   scene.endCapture(plugin::CAPTURE_END_CANCELLED);
@@ -152,15 +144,14 @@ bool PanelOverlay::escape() {
 }
 
 bool PanelOverlay::hasOverlay() const {
-  return hasScene() &&
-         std::ranges::any_of(m_host.plugins(), [](const auto& i_plugin) {
-           return !i_plugin->error();
-         });
+  return std::ranges::any_of(m_host.plugins(), [](const auto& i_plugin) {
+    return !i_plugin->error();
+  });
 }
 
 std::optional<std::string> PanelOverlay::statusNote() const {
-  const auto& capture = m_host.scene().capture();
-  if (!hasScene() || !capture || capture->slot >= m_host.plugins().size()) {
+  const auto& capture = m_host.scene(m_slot).capture();
+  if (!capture || capture->slot >= m_host.plugins().size()) {
     return std::nullopt;
   }
   const std::string& name = m_host.plugins()[capture->slot]->manifest().title;

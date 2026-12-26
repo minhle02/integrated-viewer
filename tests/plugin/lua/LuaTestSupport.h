@@ -46,7 +46,9 @@ inline std::string card(const std::string& i_body) {
 struct Loaded {
   TempFolder folder;
   FakeClock clock;
-  OverlayScene scene;         // before the plugin, which it outlives
+  // The overlays of the two mirrors, before the plugin, which they outlive.
+  OverlayScene scene;
+  OverlayScene secondScene;
   RecordingDevice device;     // as the scene
   MemoryOptionStore options;  // as the scene
   std::unique_ptr<LuaPlugin> plugin;
@@ -98,11 +100,13 @@ inline std::unique_ptr<Loaded> load(const std::string& i_script,
   manifest.entryPoint = "panel.lua";
   manifest.files = {"panel.lua"};
   loaded->scene.resize(i_index + 1U);
-  loaded->plugin = LuaPlugin::load(manifest, loaded->folder.path(), i_limits,
-                                   {.index = i_index,
-                                    .scene = &loaded->scene,
-                                    .channels = &loaded->device.channels(),
-                                    .options = &loaded->options});
+  loaded->secondScene.resize(i_index + 1U);
+  loaded->plugin =
+      LuaPlugin::load(manifest, loaded->folder.path(), i_limits,
+                      {.index = i_index,
+                       .scenes = {&loaded->scene, &loaded->secondScene},
+                       .channels = &loaded->device.channels(),
+                       .options = &loaded->options});
   if (loaded->plugin->hasCard()) {
     loaded->plugin->startCard(MIRROR_SLOT_FIRST);
   }

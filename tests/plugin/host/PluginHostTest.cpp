@@ -294,13 +294,13 @@ TEST_CASE("PluginHost: reload starts the cards of the mirrors again") {
 TEST_CASE("PluginHost: the input goes to the watchers or to the capture") {
   const TempFolder root;
   writePlugin(root, {.folder = "a", .name = "a", .script = R"(
-    mirrorOverlay.onInput(function(e) adbDeviceChannel.shell("a " .. e.kind) end)
+    firstMirrorWindowsOverlay.onInput(function(e) adbDeviceChannel.shell("a " .. e.kind) end)
   )"});
   writePlugin(root, {.folder = "b", .name = "b", .script = R"(
-    mirrorOverlay.onInput(function(e) adbDeviceChannel.shell("b " .. e.kind) end)
+    firstMirrorWindowsOverlay.onInput(function(e) adbDeviceChannel.shell("b " .. e.kind) end)
     task.spawn(function()
       task.sleep(10)
-      local cap = mirrorOverlay.capture()
+      local cap = firstMirrorWindowsOverlay.capture()
       local e = cap:next()
       adbDeviceChannel.shell("b took " .. e.kind)
     end)
@@ -314,16 +314,19 @@ TEST_CASE("PluginHost: the input goes to the watchers or to the capture") {
   PluginHost host({root.path()}, limits);
   connect(host, device);
   host.tick();
-  CHECK_FALSE(host.pointer({POINTER_KIND_PRESS, 1.0F, 1.0F, 0.0F}, 4.0F));
+  CHECK_FALSE(host.pointer(MIRROR_SLOT_FIRST,
+                           {POINTER_KIND_PRESS, 1.0F, 1.0F, 0.0F}, 4.0F));
   CHECK(device.calls == Calls{"shell a press", "shell b press"});
   device.calls.clear();
-  host.pointer({POINTER_KIND_RELEASE, 1.0F, 1.0F, 0.0F}, 4.0F);
+  host.pointer(MIRROR_SLOT_FIRST, {POINTER_KIND_RELEASE, 1.0F, 1.0F, 0.0F},
+               4.0F);
   device.calls.clear();
   *now += std::chrono::milliseconds(10);
   host.tick();
-  REQUIRE(host.scene().capture().has_value());
+  REQUIRE(host.scene(MIRROR_SLOT_FIRST).capture().has_value());
   // The capture takes it: no one watches it.
-  CHECK(host.pointer({POINTER_KIND_PRESS, 1.0F, 1.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer(MIRROR_SLOT_FIRST, {POINTER_KIND_PRESS, 1.0F, 1.0F, 0.0F},
+                     4.0F));
   host.tick();
   CHECK(device.calls == Calls{"shell b took press"});
 }
@@ -331,49 +334,54 @@ TEST_CASE("PluginHost: the input goes to the watchers or to the capture") {
 TEST_CASE("PluginHost: a hidden overlay has no watch and no capture") {
   const TempFolder root;
   writePlugin(root, {.folder = "a", .name = "a", .script = R"(
-    mirrorOverlay.onInput(function(e) adbDeviceChannel.shell("seen") end)
+    firstMirrorWindowsOverlay.onInput(function(e) adbDeviceChannel.shell("seen") end)
   )"});
   RecordingDevice device;  // outlives the host
   PluginHost host({root.path()});
   connect(host, device);
-  host.scene().setShown(false);
-  CHECK_FALSE(host.pointer({POINTER_KIND_HOVER, 1.0F, 1.0F, 0.0F}, 4.0F));
+  host.scene(MIRROR_SLOT_FIRST).setShown(false);
+  CHECK_FALSE(host.pointer(MIRROR_SLOT_FIRST,
+                           {POINTER_KIND_HOVER, 1.0F, 1.0F, 0.0F}, 4.0F));
   CHECK(device.calls.empty());
 }
 
 TEST_CASE("PluginHost: a new display size clears the shapes and is told") {
   const TempFolder root;
   writePlugin(root, {.folder = "a", .name = "a", .script = R"(
-    mirrorOverlay.rect(0, 0, 1, 1)
-    mirrorOverlay.onResize(function(w, h)
-      mirrorOverlay.text(0, 0, w .. "x" .. h)
+    firstMirrorWindowsOverlay.rect(0, 0, 1, 1)
+    firstMirrorWindowsOverlay.onResize(function(w, h)
+      firstMirrorWindowsOverlay.text(0, 0, w .. "x" .. h)
     end)
   )"});
   RecordingDevice device;  // outlives the host
   PluginHost host({root.path()});
   device.display = {1080U, 2400U};
   connect(host, device);
-  REQUIRE(host.scene().drawing(0U).shapes.size() == 1U);
+  REQUIRE(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes.size() == 1U);
   host.tick();
-  REQUIRE(host.scene().drawing(0U).shapes.size() == 1U);
-  CHECK(host.scene().drawing(0U).shapes[0].text == "1080x2400");
-  // No mirror, then the same size again: nothing changes.
+  REQUIRE(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes.size() == 1U);
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes[0].text ==
+        "1080x2400");
+  // No mirror: the shapes go. The same size again: onResize does not run.
   device.scrcpyReady = false;
   host.tick();
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes.empty());
   device.scrcpyReady = true;
   host.tick();
-  CHECK(host.scene().drawing(0U).shapes.size() == 1U);
+  host.tick();
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes.empty());
   device.display = {2400U, 1080U};
   host.tick();
-  REQUIRE(host.scene().drawing(0U).shapes.size() == 1U);
-  CHECK(host.scene().drawing(0U).shapes[0].text == "2400x1080");
+  REQUIRE(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes.size() == 1U);
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes[0].text ==
+        "2400x1080");
 }
 
 TEST_CASE("PluginHost: the end of the first mirror ends a capture") {
   const TempFolder root;
   writePlugin(root, {.folder = "a", .name = "a", .script = R"(
     task.spawn(function()
-      local cap = mirrorOverlay.capture()
+      local cap = firstMirrorWindowsOverlay.capture()
       local e, why = cap:next()
       adbDeviceChannel.shell(why)
     end)
@@ -382,11 +390,73 @@ TEST_CASE("PluginHost: the end of the first mirror ends a capture") {
   PluginHost host({root.path()});
   connect(host, device);
   host.tick();
-  REQUIRE(host.scene().capture().has_value());
+  REQUIRE(host.scene(MIRROR_SLOT_FIRST).capture().has_value());
   device.scrcpyReady = false;
   host.tick();
   host.tick();
   CHECK(device.calls == Calls{"shell no device"});
+}
+
+TEST_CASE("PluginHost: each mirror has its overlay") {
+  const TempFolder root;
+  writePlugin(root, {.folder = "a", .name = "a", .script = R"(
+    -- A new display clears the shapes: draw after it.
+    firstMirrorWindowsOverlay.onResize(function()
+      firstMirrorWindowsOverlay.rect(0, 0, 1, 1)
+    end)
+    firstMirrorWindowsOverlay.onInput(function(e)
+      adbDeviceChannel.shell("first " .. e.kind)
+    end)
+    secondMirrorWindowsOverlay.onInput(function(e)
+      adbDeviceChannel.shell("second " .. e.kind)
+    end)
+    secondMirrorWindowsOverlay.onResize(function(w, h)
+      secondMirrorWindowsOverlay.rect(0, 0, 2, 2)
+      adbDeviceChannel.shell("second size " .. w .. " " .. h)
+    end)
+    task.spawn(function()
+      task.sleep(10)
+      local cap = secondMirrorWindowsOverlay.capture()
+      local e, why = cap:next()
+      adbDeviceChannel.shell("second took " .. tostring(e and e.kind or why))
+    end)
+  )"});
+  const auto now = std::make_shared<TimePoint>();
+  Limits limits;
+  limits.clock = [now] { return *now; };
+  RecordingDevice device;  // outlives the host
+  PluginHost host({root.path()}, limits);
+  connect(host, device);
+  device.secondReady = true;
+  host.tick();
+  host.tick();
+  CHECK(device.calls == Calls{"shell second size 1000 2000"});
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes.size() == 1U);
+  CHECK(host.scene(MIRROR_SLOT_SECOND).drawing(0U).shapes.size() == 1U);
+  device.calls.clear();
+  // The input of a mirror goes to the watchers of its overlay only.
+  CHECK_FALSE(host.pointer(MIRROR_SLOT_SECOND,
+                           {POINTER_KIND_HOVER, 1.0F, 1.0F, 0.0F}, 4.0F));
+  CHECK(device.calls == Calls{"shell second hover"});
+  device.calls.clear();
+  // A capture of the second overlay takes the input of the second mirror
+  // only.
+  *now += std::chrono::milliseconds(10);
+  host.tick();
+  CHECK_FALSE(host.scene(MIRROR_SLOT_FIRST).capture().has_value());
+  REQUIRE(host.scene(MIRROR_SLOT_SECOND).capture().has_value());
+  CHECK_FALSE(host.pointer(MIRROR_SLOT_FIRST,
+                           {POINTER_KIND_PRESS, 1.0F, 1.0F, 0.0F}, 4.0F));
+  CHECK(device.calls == Calls{"shell first press"});
+  device.calls.clear();
+  // The second mirror stops: its shapes go, and its capture ends. The first
+  // overlay keeps its shapes.
+  device.secondReady = false;
+  host.tick();
+  host.tick();
+  CHECK(device.calls == Calls{"shell second took no device"});
+  CHECK(host.scene(MIRROR_SLOT_SECOND).drawing(0U).shapes.empty());
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(0U).shapes.size() == 1U);
 }
 
 TEST_CASE("PluginHost: a plugin that is off is listed, but not loaded") {

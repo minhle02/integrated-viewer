@@ -249,7 +249,9 @@ int32_t TaskScheduler::pushWake(lua_State* const o_lua, Task& o_task) {
 
 int32_t TaskScheduler::pushCapture(lua_State* const o_lua,
                                    const CaptureWait& i_wait) {
-  OverlayScene* const scene = m_context.scene;
+  OverlayScene* const scene = i_wait.slot < MIRROR_SLOT_MAX
+                                  ? m_context.scenes.at(i_wait.slot)
+                                  : nullptr;
   if (scene == nullptr) {
     lua_pushnil(o_lua);
     lua_pushliteral(o_lua, "cancelled");
@@ -397,8 +399,10 @@ void TaskScheduler::end(Task& o_task) {
   o_task.state = TASK_STATE_ENDED;
   o_task.wait = std::monostate{};
   // A capture ends with the task that made it.
-  if (m_context.scene != nullptr) {
-    m_context.scene->endCaptureOfTask(m_context.index, o_task.id);
+  for (OverlayScene* const scene : m_context.scenes) {
+    if (scene != nullptr) {
+      scene->endCaptureOfTask(m_context.index, o_task.id);
+    }
   }
   luaL_unref(m_main, LUA_REGISTRYINDEX, o_task.threadRef);
   o_task.threadRef = LUA_NOREF;
@@ -432,7 +436,9 @@ bool TaskScheduler::isOver(const Task& i_task,
     return job->job->status() != JOB_STATUS_RUNNING;
   }
   if (const auto* const capture = std::get_if<CaptureWait>(&i_task.wait)) {
-    const OverlayScene* const scene = m_context.scene;
+    const OverlayScene* const scene = capture->slot < MIRROR_SLOT_MAX
+                                          ? m_context.scenes.at(capture->slot)
+                                          : nullptr;
     // A capture that is not the one that has the input has ended.
     return scene == nullptr || scene->hasEvent(capture->capture) ||
            !scene->capture() || scene->capture()->id != capture->capture;

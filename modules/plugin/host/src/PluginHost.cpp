@@ -113,7 +113,8 @@ std::unique_ptr<LuaPlugin> PluginHost::loadOne(
   } else {
     loaded = LuaPlugin::load(*manifest, i_folder, m_limits,
                              {.index = i_index,
-                              .scene = &m_scene,
+                              .scenes = {&m_scenes[MIRROR_SLOT_FIRST],
+                                         &m_scenes[MIRROR_SLOT_SECOND]},
                               .assets = m_assets.get(),
                               .channels = &m_channels,
                               .options = m_options.get()});
@@ -154,8 +155,11 @@ void PluginHost::setOff(const std::string_view i_name, const bool i_off) {
       plugin.startCard(static_cast<MirrorSlot>(each));
     }
   }
-  if (m_display.width != 0U && m_display.height != 0U) {
-    plugin.resized(m_display);
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    const ScreenInfo& display = m_displays.at(each);
+    if (display.width != 0U && display.height != 0U) {
+      plugin.resized(static_cast<MirrorSlot>(each), display);
+    }
   }
   ++m_generation;
 }
@@ -181,32 +185,44 @@ void PluginHost::loadAll() {
         same->reset();
       } else {
         m_plugins.emplace_back();
-        m_scene.resize(m_plugins.size());
+        resizeScenes();
       }
       m_plugins[index] = loadOne(plugin, index);
     }
   }
-  m_scene.resize(m_plugins.size());
+  resizeScenes();
   ++m_generation;
 }
 
-bool PluginHost::pointer(const PointerEvent& i_event, const float i_shortest) {
-  if (!m_scene.shown()) {
-    m_scene.pointer(i_event, i_shortest);  // to know where a gesture is
+void PluginHost::resizeScenes() {
+  for (OverlayScene& scene : m_scenes) {
+    scene.resize(m_plugins.size());
+  }
+}
+
+bool PluginHost::pointer(const MirrorSlot i_slot, const PointerEvent& i_event,
+                         const float i_shortest) {
+  OverlayScene& scene = m_scenes.at(i_slot);
+  if (!scene.shown()) {
+    scene.pointer(i_event, i_shortest);  // to know where a gesture is
     return false;
   }
-  if (m_scene.pointer(i_event, i_shortest)) {
+  if (scene.pointer(i_event, i_shortest)) {
     return true;
   }
   for (const auto& plugin : m_plugins) {
-    plugin->watch(i_event);
+    plugin->watch(i_slot, i_event);
   }
   return false;
 }
 
-OverlayScene& PluginHost::scene() { return m_scene; }
+OverlayScene& PluginHost::scene(const MirrorSlot i_slot) {
+  return m_scenes.at(i_slot);
+}
 
-const OverlayScene& PluginHost::scene() const { return m_scene; }
+const OverlayScene& PluginHost::scene(const MirrorSlot i_slot) const {
+  return m_scenes.at(i_slot);
+}
 
 std::span<const std::unique_ptr<LuaPlugin>> PluginHost::plugins() const {
   return m_plugins;
@@ -223,8 +239,10 @@ void PluginHost::followMirrors() {
       continue;
     }
     m_cardsRun.at(slot) = runs;
-    if (!runs && slot == MIRROR_SLOT_FIRST) {
-      m_scene.endCapture(CAPTURE_END_NO_DEVICE);
+    if (!runs) {
+      // The shapes were of the picture that went.
+      m_scenes.at(slot).endCapture(CAPTURE_END_NO_DEVICE);
+      m_scenes.at(slot).clearAll();
     }
     for (const auto& plugin : m_plugins) {
       if (runs) {
@@ -238,16 +256,23 @@ void PluginHost::followMirrors() {
 
 void PluginHost::tick() {
   followMirrors();
-  // A new display size of the first mirror: the shapes of all plugins go, and
-  // each plugin hears of it. The same size after a new mirror changes nothing.
-  const ScrcpyChannel* const first = m_channels.scrcpy.at(MIRROR_SLOT_FIRST);
-  const ScreenInfo display =
-      first != nullptr && first->ready() ? first->display() : ScreenInfo{};
-  if (display.width != 0U && display.height != 0U && display != m_display) {
-    m_display = display;
-    m_scene.clearAll();
+  // A new display size of a mirror: the shapes of all plugins on its overlay
+  // go, and each plugin hears of it. The same size after a new mirror changes
+  // nothing.
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    const auto slot = static_cast<MirrorSlot>(each);
+    const ScrcpyChannel* const channel = m_channels.scrcpy.at(slot);
+    const ScreenInfo display = channel != nullptr && channel->ready()
+                                   ? channel->display()
+                                   : ScreenInfo{};
+    if (display.width == 0U || display.height == 0U ||
+        display == m_displays.at(slot)) {
+      continue;
+    }
+    m_displays.at(slot) = display;
+    m_scenes.at(slot).clearAll();
     for (const auto& plugin : m_plugins) {
-      plugin->resized(m_display);
+      plugin->resized(slot, display);
     }
   }
   // An answer that no plugin waits for, as its plugin was reloaded, is

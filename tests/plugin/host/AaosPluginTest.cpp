@@ -230,19 +230,21 @@ TEST_CASE("The touch-lab example holds a finger on the point picked") {
   REQUIRE_FALSE(plugin.error().has_value());
   start(host, device);
   pressAt(plugin, 0U);
-  REQUIRE(host.scene().capture().has_value());
-  CHECK(host.pointer({POINTER_KIND_PRESS, 500.0F, 1000.0F, 0.0F}, 4.0F));
-  CHECK(host.pointer({POINTER_KIND_RELEASE, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  REQUIRE(host.scene(MIRROR_SLOT_FIRST).capture().has_value());
+  CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                     {POINTER_KIND_PRESS, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                     {POINTER_KIND_RELEASE, 500.0F, 1000.0F, 0.0F}, 4.0F));
   host.tick();
   // The finger is 1 of the plugin's number.
   const uint64_t pointer = uint64_t{index} * FINGER_COUNT + 1U;
   CHECK(device.calls == std::vector<std::string>{
                             std::format("touch down 500 1000 {}", pointer)});
-  CHECK(host.scene().drawing(index).shapes.size() == 1U);
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(index).shapes.size() == 1U);
   *now += std::chrono::milliseconds(3000);
   host.tick();
   CHECK(device.calls.back() == std::format("touch up 500 1000 {}", pointer));
-  CHECK(host.scene().drawing(index).shapes.empty());
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(index).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());
 }
 
@@ -289,8 +291,10 @@ TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
   start(host, device);
 
   // A press that goes to the device: the plugin watches it.
-  CHECK_FALSE(host.pointer({POINTER_KIND_PRESS, 10.0F, 20.0F, 0.0F}, 4.0F));
-  CHECK_FALSE(host.pointer({POINTER_KIND_RELEASE, 10.0F, 20.0F, 0.0F}, 4.0F));
+  CHECK_FALSE(host.pointer(MIRROR_SLOT_FIRST,
+                           {POINTER_KIND_PRESS, 10.0F, 20.0F, 0.0F}, 4.0F));
+  CHECK_FALSE(host.pointer(MIRROR_SLOT_FIRST,
+                           {POINTER_KIND_RELEASE, 10.0F, 20.0F, 0.0F}, 4.0F));
   auto texts = cardTexts(plugin);
   REQUIRE(texts.size() == 4U);
   CHECK(texts[0].starts_with("Mouse: "));
@@ -303,39 +307,46 @@ TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
   const std::optional<uint64_t> points = pressAt(plugin, 1U);
   REQUIRE(points.has_value());
   const auto click = [&](const float i_x, const float i_y) {
-    REQUIRE(host.scene().capture().has_value());
-    CHECK(host.pointer({POINTER_KIND_PRESS, i_x, i_y, 0.0F}, 4.0F));
-    CHECK(host.pointer({POINTER_KIND_RELEASE, i_x, i_y, 0.0F}, 4.0F));
+    REQUIRE(host.scene(MIRROR_SLOT_FIRST).capture().has_value());
+    CHECK(host.pointer(MIRROR_SLOT_FIRST, {POINTER_KIND_PRESS, i_x, i_y, 0.0F},
+                       4.0F));
+    CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                       {POINTER_KIND_RELEASE, i_x, i_y, 0.0F}, 4.0F));
     host.tick();
   };
   click(250.0F, 500.0F);
-  CHECK(host.scene().drawing(index).shapes.size() == 2U);  // a ring, its text
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(index).shapes.size() ==
+        2U);  // a ring, its text
   CHECK(cardTexts(plugin)[2] == "Point: 250, 500");
   click(600.0F, 700.0F);
-  CHECK(host.scene().drawing(index).shapes.size() == 4U);
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(index).shapes.size() == 4U);
   CHECK(cardTexts(plugin)[2] == "Point: 600, 700");
   CHECK(plugin.runs(testsupport::Required::of(points)));
   plugin.cancel(testsupport::Required::of(points));
   CHECK_FALSE(plugin.runs(testsupport::Required::of(points)));
-  CHECK_FALSE(host.scene().capture().has_value());
+  CHECK_FALSE(host.scene(MIRROR_SLOT_FIRST).capture().has_value());
 
   // Region selects regions until Esc.
   const std::optional<uint64_t> regions = pressAt(plugin, 0U);
   REQUIRE(regions.has_value());
-  CHECK(host.pointer({POINTER_KIND_PRESS, 100.0F, 100.0F, 0.0F}, 4.0F));
-  CHECK(host.pointer({POINTER_KIND_MOVE, 300.0F, 400.0F, 0.0F}, 4.0F));
-  CHECK(host.pointer({POINTER_KIND_RELEASE, 300.0F, 400.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                     {POINTER_KIND_PRESS, 100.0F, 100.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                     {POINTER_KIND_MOVE, 300.0F, 400.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                     {POINTER_KIND_RELEASE, 300.0F, 400.0F, 0.0F}, 4.0F));
   host.tick();
-  CHECK(host.scene().drawing(index).shapes.size() == 6U);
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(index).shapes.size() == 6U);
   CHECK(cardTexts(plugin)[2] == "Region: 100, 100, 200 x 300");
-  REQUIRE(host.scene().capture().has_value());     // the next region
-  host.scene().endCapture(CAPTURE_END_CANCELLED);  // Esc
+  REQUIRE(
+      host.scene(MIRROR_SLOT_FIRST).capture().has_value());  // the next region
+  host.scene(MIRROR_SLOT_FIRST).endCapture(CAPTURE_END_CANCELLED);  // Esc
   host.tick();
   CHECK_FALSE(plugin.runs(testsupport::Required::of(regions)));
   CHECK(cardTexts(plugin)[2] == "Region: cancelled");
 
   pressAt(plugin, 2U);  // Clear
-  CHECK(host.scene().drawing(index).shapes.empty());
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(index).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());
   // No touch went to the device from the plugin.
   CHECK(device.calls.empty());
@@ -353,19 +364,21 @@ TEST_CASE("The touch-lab example lifts its finger when the hold is cancelled") {
   start(host, device);
   const std::optional<uint64_t> hold = pressAt(plugin, 0U);
   REQUIRE(hold.has_value());
-  CHECK(host.pointer({POINTER_KIND_PRESS, 500.0F, 1000.0F, 0.0F}, 4.0F));
-  CHECK(host.pointer({POINTER_KIND_RELEASE, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                     {POINTER_KIND_PRESS, 500.0F, 1000.0F, 0.0F}, 4.0F));
+  CHECK(host.pointer(MIRROR_SLOT_FIRST,
+                     {POINTER_KIND_RELEASE, 500.0F, 1000.0F, 0.0F}, 4.0F));
   host.tick();
   const uint64_t pointer = uint64_t{index} * FINGER_COUNT + 1U;
   CHECK(device.calls.back() == std::format("touch down 500 1000 {}", pointer));
   plugin.cancel(testsupport::Required::of(hold));
   CHECK(device.calls.back() == std::format("touch up 500 1000 {}", pointer));
-  CHECK(host.scene().drawing(index).shapes.empty());
+  CHECK(host.scene(MIRROR_SLOT_FIRST).drawing(index).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());
 }
 
-// Each plugin that ships has a card on each mirror. The tools of Pointer are on
-// the first mirror only, as the overlay is.
+// Each plugin that ships has a card on each mirror. Pointer has its tools on
+// each, for the overlay of that mirror.
 TEST_CASE("The plugins that ship have a card on each mirror") {
   RecordingDevice device;  // outlives the host
   device.secondReady = true;
@@ -377,10 +390,9 @@ TEST_CASE("The plugins that ship have a card on each mirror") {
     CHECK(plugin->cardTree(MIRROR_SLOT_FIRST) != nullptr);
     CHECK(plugin->cardTree(MIRROR_SLOT_SECOND) != nullptr);
   }
-  LuaPlugin& pointer = *host.plugins()[indexOf(host, "pointer")];
+  const LuaPlugin& pointer = *host.plugins()[indexOf(host, "pointer")];
   CHECK(columnOf(pointer, MIRROR_SLOT_FIRST).cells.size() == 2U);
-  CHECK(cardTexts(pointer, MIRROR_SLOT_SECOND) ==
-        std::vector<std::string>{"The overlay is on the first mirror."});
+  CHECK(columnOf(pointer, MIRROR_SLOT_SECOND).cells.size() == 2U);
 }
 
 // The examples of rail pages: their pages build with no error.

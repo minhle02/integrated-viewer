@@ -746,7 +746,7 @@ These checks use the two examples in `docs/features/plugin-platform/examples`: `
 | 15 | Press **Touches**, then stop the mirror | Each card shows its title and `Starts with the mirror`. `adb shell ps -A \| grep getevent` shows no getevent of the app. The app does not freeze | |
 | 16 | Start the mirror again | The cards come back as at the first start. The card shows `-` | |
 | 17 | Press **Touches**, then pick another device in the device bar | The card shows `Touches: getevent ended`. The old device has no getevent of the app | |
-| 18 | Start the second mirror, and open its panel | Each plugin has a card there too. The Pointer card says `The overlay is on the first mirror.` A key of the Navigation card goes to the display of the second mirror | |
+| 18 | Start the second mirror, and open its panel | Each plugin has a card there too, and the Pointer card has its tools. A key of the Navigation card goes to the display of the second mirror | |
 | 19 | Stop the second mirror | Its cards show `Starts with the mirror`. The cards of the first mirror do not change | |
 | 20 | In the AAOS card, press a nudge of the rotary control | The device gets the nudge (a shell command over ADB) | |
 
@@ -779,6 +779,15 @@ The rail pages use the examples `components-lab` and `app-manager`: copy them, o
 | 38 | Press **Start** on a row, then **Stop** | The app starts on the device, then stops | |
 | 39 | Make the window short, so that the pages do not fit | **More** (`…`) shows. A click opens a menu with the other pages, and a pick opens the page | |
 | 40 | Turn **components-lab** off in Extensions while its page shows | Its rail item goes, and the Integrated page shows | |
+
+The overlay of the second mirror uses `touch-lab` and Pointer, with a layout that has two mirrors.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 41 | Start both mirrors. In the Pointer card of the second mirror, press **Point**, and click the second picture | The ring and its position show on the second picture only. The card of the second mirror gives **Point:**; the card of the first mirror does not change | |
+| 42 | In touch-lab on the second mirror, press **Hold 3 s**, and click a point | The second mirror's device display shows a finger there for 3 s. The note at the bottom names Touch lab on the second mirror only | |
+| 43 | Draw a region on each mirror, then stop the second mirror and start it again | The region of the second mirror goes. The region of the first mirror stays | |
+| 44 | Press the overlay button of the second mirror | The shapes of the second mirror hide. Those of the first mirror stay | |
 
 ### Integrated view
 
