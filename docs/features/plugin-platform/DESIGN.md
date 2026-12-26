@@ -468,7 +468,8 @@ flowchart LR
         Tree["Component trees<br/>pages, cards"]
         Painter["ComponentPainter"]
         Panel["ExtensionPanel"]
-        Files["PluginFileSource (port)<br/>folder, pack, site"]
+        Files["AssetSource (port)<br/>the declared files"]
+        Packs["PackUnpacker<br/>pack to folder"]
         Helpers["ProcessHelpers,<br/>WorkerHelpers (ports)"]
         Chan["DeviceStream of a helper<br/>bytes"]
     end
@@ -484,6 +485,7 @@ flowchart LR
     Store[("kvstorage")]
 
     WP --> Host --> Lua --> Tree
+    Host -- "each pack" --> Packs
     Lua -- "files, require" --> Files
     Lua -- "helper.*" --> Helpers --> Chan
     Helpers -. desktop .- HH --> Reactor
@@ -508,7 +510,8 @@ flowchart LR
 - **`SettingsPage`** is an MVU feature: its state is the search text and the part in view. It draws the catalog and the plugin list.
 - **`WindowAdbDeviceChannel`** sends ADB work for the serial of the device bar to **`AdbDeviceJobsUpdate`**, a feature of the loop. It needs no mirror.
 - **`MirrorScrcpyChannel`** sends keys, touches and text to one mirror, as `MirrorPluginDevice` did.
-- **`PluginFileSource`** gives the files of one plugin: from a folder, from a pack, or from a site on the web.
+- **`PackUnpacker`** unpacks a pack into a folder of the cache. After that, the host loads it as any folder.
+- **`AssetSource`** gives the declared files (`assets`) of a plugin: from its folder, or on the web from the site that offers the plugin.
 - **`ProcessHelpers`** (desktop) and **`WorkerHelpers`** (web) start helpers. Each gives a **`DeviceStream`**, the same interface as a stream of the device, which the loop or the page fills and a task empties. On desktop it is a `JobStream` of `adb-device-jobs`, seen through `JobDeviceStream`.
 
 ### 3.2 Load
@@ -517,17 +520,16 @@ flowchart LR
 sequenceDiagram
     participant WP as WindowPlugins
     participant H as PluginHost
-    participant S as PluginFileSource
+    participant P as PackUnpacker
     participant L as LuaPlugin
     participant C as OptionCatalog
 
     WP->>H: reload()
-    H->>S: find the plugins: folders, packs, site URLs
-    H->>S: read plugin.toml
-    H->>H: parse the manifest, check the name
-    H->>S: read each file of files
-    Note over S: a folder answers at once, a site or a pack on the web in a later frame
-    S-->>H: the files are there
+    H->>H: find the plugins: folders with a plugin.toml, and packs
+    H->>P: unpack each pack into the cache
+    P-->>H: the folder of the pack, or why not
+    H->>H: read plugin.toml, parse the manifest, check the name
+    H->>H: read each file of files from the folder
     H->>L: load(manifest, files, limits)
     L->>L: run entry_point: register calls fill the registry
     L-->>H: the registry, or the error with file and line
@@ -538,7 +540,8 @@ sequenceDiagram
 
 - A plugin that the user turned off is found and listed, but not loaded.
 - The switch of one plugin stops and loads only that plugin, in its place. The tasks of the other plugins go on. **Reload** loads all plugins again.
-- A plugin whose files are not there yet shows "loading" in the plugin list.
+- On the web, the page fetches the plugins of `window.ivPlugins` before the app starts, and writes them in its file system: a folder URL as a folder (its `plugin.toml` and its `files`), a pack URL as a pack. So the load is the same on desktop and on the web.
+- A pack that does not unpack shows in the plugin list as a broken plugin, named by its file name, with the reason.
 - A reload stops all plugins first: their tasks end, their helpers end, and what they hold down on the device goes up.
 
 ### 3.3 A rail page
@@ -639,15 +642,19 @@ sequenceDiagram
 
 - `WorkerHelpers` makes a Worker from the bytes of the script, through `BrowserWorker.js`. All of it runs on the main thread, as the rest of the page's I/O. `BrowserWorkerHelpers` (apps/integrated-web) is the port: each Worker fills a `JobStream`, as a process does on desktop.
 - `helper.spawnWorker` reads the script through the plugin's asset source, then gives its bytes to the port. The page puts one line before the script: it sends `console.error` and `close()` to the app as messages of their own.
-- The first message to the Worker is `{ args, assets }`. For a plugin from a site, each asset has its URL. A plugin of the app's own files gives no URLs. For a pack, `BrowserWorker.js` makes a Blob URL for each asset at the start.
+- The first message to the Worker is `{ args, assets }`. For a plugin from a site, each asset has its URL. A plugin of the app's own files, or of a pack, gives no URLs: its Worker gets its data in messages.
 - A message from the Worker goes straight into the stream of the helper. A `console.error` of the Worker comes as a message of its own, which goes to the plugin log.
 - A Worker that ends itself, or fails, ends the channel. `kill` calls `terminate()`.
 
 ### 3.8 Packs
 
-- **Desktop:** the host unpacks a pack into `plugin-cache/<name>/` in the app's settings folder, with a stamp of the pack's size and time. A pack with the same stamp is not unpacked again. After that, the plugin is a folder: `spawnProcess` can run its files.
-- **Web:** the page fetches the pack once. `PackFileSource` reads each file from the bytes in memory, when the plugin asks for it.
-- The same reader checks each path in the pack: no `..`, no absolute path, no link.
+- `PackUnpacker` unpacks a pack into `<cache>/<name>-<hash of the pack's full path>/`. Two packs of the same name in two folders do not share a folder.
+- **Desktop:** the cache is `plugin-cache` in the app's settings folder. **Web:** the cache is `/plugin-cache` in the page's file system (in memory, for this visit).
+- A stamp file in the folder keeps the pack's size and time. A pack with the same stamp is not unpacked again.
+- The unpack writes into `<folder>.partial`, then puts the stamp, then renames it. An unpack that stops halfway leaves no folder with a stamp.
+- After that, the plugin is a folder: the load, `require`, `assets` and `spawnProcess` are the same as for a folder.
+- Each entry is checked before a byte is written. An empty part, `.`, `..`, a full path, a drive (`:`), a `\`, a link or an encrypted entry refuses the whole pack. `plugin.toml` must be at the top. A pack holds at most 4096 files and 256 MB unpacked.
+- A window with no cache loads no packs.
 
 ### 3.9 Threads
 
@@ -665,10 +672,10 @@ This section gives the modules, the classes and the main interfaces.
 |---|---|---|
 | `options` | new | `OptionSpec`, `OptionValue`, `OptionRules` (check and parse a value), `OptionCatalog`, `OptionSearch`. Pure: no UI, no Lua |
 | `settings-page/app`, `settings-page/ui` | new | The MVU feature of the settings page, and its view with the UI kit |
-| `plugin/core` | changed | The component tree with all kinds, the registry (`OptionSpec` list, `RailPageSpec` list, `CardSpec`), `MirrorSlot`, the ports `AdbDeviceChannel` and `ScrcpyChannel` (in place of `PluginDevice`), `PluginFileSource`, `ProcessHelpers`, `WorkerHelpers`, `ProgramSearch`, `PluginLog`, the port `OptionStore` (the values of the options of each plugin) |
+| `plugin/core` | changed | The component tree with all kinds, the registry (`OptionSpec` list, `RailPageSpec` list, `CardSpec`), `MirrorSlot`, the ports `AdbDeviceChannel` and `ScrcpyChannel` (in place of `PluginDevice`), `AssetSource`, `ProcessHelpers`, `WorkerHelpers`, `ProgramSearch`, `PluginLog`, the port `OptionStore` (the values of the options of each plugin) |
 | `plugin/lua` | changed | One API: the bindings of `plugin`, `options`, the components, `helper`, `system`, `require`. API 1 code goes |
 | `plugin/ui` | changed | `ComponentPainter` and `RailPageView` for the pages. `ExtensionPanel` takes the host and a mirror slot, and keeps its own painter for the cards, for now |
-| `plugin/host` | changed | `PluginHost` for a window, `FolderFileSource`, `PackFileSource` (with miniz), `PackUnpacker`, `KvOptionStore` (`OptionStore` on kvstorage), `PluginListSettings` (the off list) |
+| `plugin/host` | changed | `PluginHost` for a window, `FolderAssetSource`, `PackUnpacker` (with miniz), `KvOptionStore` (`OptionStore` on kvstorage), `PluginListSettings` (the off list) |
 | `plugin/helper` | new | `HelperHub` (the port `ProcessHelpers` on desktop), `HelperProcessesUpdate` (the loop's feature that runs the process channels), `JobDeviceStream`. Uses `JobStream` of `adb-device-jobs` |
 | `adb-device-jobs` | new | `AdbDeviceJobsUpdate` and its hub: the shell queue, the streams, the tunnels and the pushes, by serial, taken out of `MirrorHubUpdate` |
 | `scrcpy/mirror`, `scrcpy/app` | changed | The hub keeps only the mirror. `MirrorScrcpyChannel` replaces `MirrorPluginDevice` |
@@ -722,12 +729,12 @@ classDiagram
     class ComponentPainter {
         +draw(Component, Look, bool enabled) vector~ComponentEvent~
     }
-    class PluginFileSource {
+    class AssetSource {
         <<port>>
-        +where() string
-        +read(path) shared_ptr~FileJob~
-        +localPath(path) optional~path~
-        +url(path) optional~string~
+        +open(folder, path) shared_ptr~AssetJob~
+    }
+    class PackUnpacker {
+        +unpack(pack, cache, limits)$ expected~path~
     }
     class ProcessHelpers {
         <<port>>
@@ -758,7 +765,8 @@ classDiagram
     WindowPlugins --> OptionCatalog
     WindowPlugins --> ComponentPainter
     PluginHost --> LuaPlugin
-    PluginHost --> PluginFileSource
+    PluginHost --> AssetSource
+    PluginHost --> PackUnpacker
     LuaPlugin --> Registry
     LuaPlugin --> ProcessHelpers
     LuaPlugin --> WorkerHelpers
@@ -984,28 +992,30 @@ struct RailPage {          // from WindowPlugins, in the order of the rail
 ### 4.7 Files of a plugin
 
 ```cpp
-// The files of one plugin. Reads may end in a later frame.
-class PluginFileSource {
+// Where the declared files (assets) of plugins come from. Does not wait.
+class AssetSource {
  public:
-  virtual std::string where() const = 0;   // for the plugin list
-  virtual std::shared_ptr<FileJob> read(std::string i_path) = 0;
-  // A file on the disk, for spawnProcess and a folder for cwd. Web: none.
-  virtual std::optional<std::filesystem::path> localPath(
-      std::string_view i_path) const = 0;
-  // A URL that a Worker can fetch. Desktop: none.
-  virtual std::optional<std::string> url(std::string_view i_path) const = 0;
+  virtual std::shared_ptr<AssetJob> open(const std::filesystem::path& i_folder,
+                                         const std::string& i_path) = 0;
+};
+
+// Unpacks a pack into a folder of its own, which the host loads as a folder.
+class PackUnpacker {
+ public:
+  static std::expected<std::filesystem::path, base::Error> unpack(
+      const std::filesystem::path& i_pack, const std::filesystem::path& i_cache,
+      const PackLimits& i_limits = {});
 };
 ```
 
 | Source | Where | Reads |
 |---|---|---|
-| `FolderFileSource` | A folder on desktop; the page's data on the web (the plugins that ship with the app) | At once |
-| `PackFileSource` | A pack in memory, on the web | At once, after the one fetch of the pack |
-| `SiteFileSource` | A folder URL of `window.ivPlugins` | A fetch for each file |
+| `FolderAssetSource` | The plugin's folder (on desktop; and on the web for the app's own plugins and for packs) | At once |
+| `FetchAssetSource` (apps/integrated-web) | The folder URL of a plugin of `window.ivPlugins` | A fetch on first use |
 
-- On desktop a pack is unpacked by `PackUnpacker`, then read by `FolderFileSource`.
-- The web page no longer reads the manifest. It gives the C++ app the URLs of `window.ivPlugins`, and the host reads each `plugin.toml` itself.
-- `require` and `assets.read` go through the source. `require` reads only from the files that the load fetched.
+- The manifest and the Lua files (`files`) always come from the folder. On the web, the page wrote them there before the app started.
+- `require` reads only from the files that the load read.
+- A Worker gets the URL of each asset only for a plugin from a site.
 
 ### 4.8 Helpers
 
@@ -1087,7 +1097,7 @@ This section lists what the tests check.
 | Options | `OptionRules` for each kind and range; a stored value that does not fit gives the default; Reset removes the key; a value at its default is not kept; `options.set` does not call `onChanged`; the search finds by title, description and key |
 | Settings page | The MVU update for each message; a refused field keeps its text and its reason, and a good value clears them; Appearance and the menu bar show the same theme |
 | Rail | Plugin pages in order; More when they do not fit; a page that a reload takes away shows the Integrated page |
-| Files | Folder, pack and site sources give the same files; a pack with `..` or a link is refused; the unpack runs again only when the pack changes |
+| Files | A pack and a folder of the same plugin give the same result; a pack with `..`, a full path, a drive or a link is refused; a pack with no top `plugin.toml`, or over the limits, is refused; the unpack runs again only when the pack changes; two packs of one name stay apart |
 | Helpers | The search order of `spawnProcess`; bytes with a test helper, and frames made in Lua with `string.pack`; `readExactly` across many pieces; error output goes to the log and never into the output; 16 MB stops the reads and no byte is lost; `kill` ends a script's child; a stop of the plugin ends its helpers |
 | Web | A Worker in bytes, and frames made in Lua; `console.error` to the log; a Worker that fails ends the channel (by-hand check in the browser) |
 | The plugins that ship with the app | AAOS, Navigation and Pointer work on each mirror, with the one API |

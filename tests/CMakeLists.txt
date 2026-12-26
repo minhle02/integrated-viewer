@@ -506,8 +506,8 @@ if(IV_BUILD_UI)
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/FolderAssetSourceTest.cpp
       plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
-      plugin/host/PluginOptionSettingsTest.cpp
-    DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage)
+      plugin/host/PackUnpackerTest.cpp plugin/host/PluginOptionSettingsTest.cpp
+    DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage iv_miniz)
   # The fake backend of the store's tests, beside the plugins' support.
   target_include_directories(iv_plugin_host_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin" "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")

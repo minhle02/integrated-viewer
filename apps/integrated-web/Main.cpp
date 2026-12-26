@@ -378,15 +378,17 @@ class WebApp {
         m_nav(m_window->waker()),
         m_workers(m_window->waker()),
         // The plugins of the page: those of the app, then those that the page
-        // fetched before main. Their declared files are on the site. They
-        // reach the device that the menu bar chose.
+        // fetched before main. Their declared files are on the site; a pack
+        // is unpacked into the page's file system. They reach the device that
+        // the menu bar chose.
         m_plugins({"/plugins", "/user-plugins"}, m_deviceJobs,
                   {.serial = [this]() { return m_bar.state().chosen; },
                    .wake = m_window->waker(),
                    .redrawWithin =
                        [this](const uint32_t i_milliseconds) {
                          m_window->redrawWithin(i_milliseconds);
-                       }},
+                       },
+                   .packCache = "/plugin-cache"},
                   &m_store, std::make_unique<scrcpy::FetchAssetSource>()),
         // The two mirrors, each with a card of each plugin. Each panel keeps
         // its own choice. The second takes no display by itself:

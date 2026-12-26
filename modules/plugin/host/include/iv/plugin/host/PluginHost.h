@@ -28,11 +28,14 @@ class PluginHost {
   // not exist has no plugins. The declared files of the plugins come from
   // i_assets; with none, from their folders. The store keeps the values of the
   // options and the plugins that are off, and must outlive this object. With
-  // none, both are kept in memory, for this run only.
+  // none, both are kept in memory, for this run only. A pack (.ivplugin) in a
+  // folder is unpacked into i_packCache, then loaded as a folder; with no
+  // cache, a pack does not load.
   explicit PluginHost(std::vector<std::filesystem::path> i_folders,
                       const Limits& i_limits = {},
                       std::unique_ptr<AssetSource> i_assets = nullptr,
-                      kvstorage::Store* o_store = nullptr);
+                      kvstorage::Store* o_store = nullptr,
+                      std::filesystem::path i_packCache = {});
   PluginHost(const PluginHost&) = delete;
   PluginHost& operator=(const PluginHost&) = delete;
 
@@ -103,6 +106,7 @@ class PluginHost {
   TimePoint now() const;
 
   std::vector<std::filesystem::path> m_folders;
+  std::filesystem::path m_packCache;
   Limits m_limits;
   // Before the plugins, so that they outlive them.
   std::unique_ptr<AssetSource> m_assets;

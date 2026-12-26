@@ -246,9 +246,12 @@ int32_t run(const Options& i_options) {
   // user, where a later one replaces an earlier one with the same name. They
   // reach the device that the menu bar chose, which is made later: until then,
   // there is none.
+  // A pack is unpacked into plugin-cache in the settings folder.
   std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
+  std::filesystem::path packCache;
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
+    packCache = *userFolder / "plugin-cache";
   }
   if (i_options.plugins) {
     pluginFolders.push_back(*i_options.plugins);
@@ -264,7 +267,8 @@ int32_t run(const Options& i_options) {
        .redrawWithin =
            [&screen](const uint32_t i_milliseconds) {
              screen.redrawWithin(i_milliseconds);
-           }},
+           },
+       .packCache = std::move(packCache)},
       settingsStore);
   plugins.host().setProcessHelpers(&helpers);
 

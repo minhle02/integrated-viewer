@@ -201,6 +201,32 @@ if(IV_BUILD_UI)
   endif()
 endif()
 
+# The packs of the plugins (.ivplugin) are zip files: miniz 3.1.0, its one
+# source file of the release, built as C. Its zlib names are off, so that they
+# meet no other library's, and so is its stdio: the app reads the pack itself,
+# so that a path on Windows is not cut to its code page. Its warnings are off:
+# it is not our code.
+if(IV_BUILD_UI)
+  FetchContent_Declare(miniz
+    URL https://github.com/richgel999/miniz/releases/download/3.1.0/miniz-3.1.0.zip
+    URL_HASH SHA256=f9d3e769ec5fd5583955a3c22eea457fe806be0d507805966d1a5b0410c77dda
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    SOURCE_SUBDIR iv-none  # fetched only: its CMake file is for the sources
+    EXCLUDE_FROM_ALL
+    SYSTEM)
+  FetchContent_MakeAvailable(miniz)
+  add_library(iv_miniz STATIC ${miniz_SOURCE_DIR}/miniz.c)
+  set_target_properties(iv_miniz PROPERTIES C_STANDARD 99 C_EXTENSIONS OFF)
+  target_include_directories(iv_miniz SYSTEM PUBLIC ${miniz_SOURCE_DIR})
+  target_compile_definitions(iv_miniz PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+    MINIZ_NO_STDIO)
+  if(MSVC)
+    target_compile_options(iv_miniz PRIVATE /w)
+  else()
+    target_compile_options(iv_miniz PRIVATE -w)
+  endif()
+endif()
+
 # The terminal emulator of the terminal app: libvterm 0.3.3, built from its
 # source as C. The archive has the generated tables already, so the build needs
 # no Perl. Its warnings are off: it is not our code.

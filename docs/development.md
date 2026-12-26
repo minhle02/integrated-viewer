@@ -803,6 +803,16 @@ The helpers use the example `helper-lab` on desktop, with `python3` on `PATH`. I
 | 52 | Web: press **Speed** | The page shows `speed: 8 MB in … ms` | |
 | 53 | Web: press **Speed**, and turn helper-lab off in Extensions before it ends | The Workers of the page (the browser's tools, Sources or Threads) show no `echo-worker` | |
 
+The packs use a pack of `helper-lab`. Make it from the source folder, so that `plugin.toml` is at its top: `cd docs/features/plugin-platform/examples/helper-lab && zip -r ~/helper-lab.ivplugin .`. On the desktop, do not load the examples with `--plugins` for these checks.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 54 | Put `helper-lab.ivplugin` in the plugins folder of the settings folder, and press **Reload** in Extensions | **Helpers** shows on the rail. **Ping** and **Script** give the same lines as in checks 45 and 47. **Script** shows a folder in `plugin-cache` of the settings folder, such as `helper-lab-0f3a…` | |
+| 55 | Press **Reload** again | The time of the folder in `plugin-cache` does not change: the pack is not unpacked again | |
+| 56 | Make the pack again with another `title` in `plugin.toml`, put it in place of the old one, and press **Reload** | Extensions shows the new title | |
+| 57 | Put a text file named `bad.ivplugin` in the plugins folder, and press **Reload** | Extensions lists `bad` as broken, with `the pack is not a zip file:` and the reason. The other plugins load | |
+| 58 | Web: serve `helper-lab.ivplugin` with the host, list it in `host.js` as `window.ivPlugins = ['/helper-lab.ivplugin']`, open **Helpers**, and press **Ping** | As check 51 | |
+
 ### Integrated view
 
 This section lists the checks for the integrated view: one window with a menu bar, the scrcpy mirror, the shell terminal and the logcat. The automatic tests cover the rules of the menu bar, the hand-over of the device, and each widget in a hidden window. They do not cover a real device. These checks need a device with USB debugging on. Use a release build:

@@ -3,6 +3,7 @@
 
 #include "MemoryKvBackend.h"
 #include "PluginTestSupport.h"
+#include "ZipOf.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/plugin/host/PluginHost.h"
 #include "support/Required.h"
@@ -551,6 +552,45 @@ TEST_CASE("PluginHost: the options of the plugins are kept in the store") {
   alone.setOff("rec", true);
   alone.reload();
   CHECK(alone.plugins()[0]->isOff());
+}
+
+TEST_CASE("PluginHost: a pack loads as its folder would") {
+  const TempFolder root;
+  root.write("packs/rec.ivplugin",
+             test::zipOf({{"plugin.toml",
+                           "name = \"rec\"\ntitle = \"Recorder\"\n"
+                           "entry_point = \"panel.lua\"\n"
+                           "files = [\"panel.lua\"]\n"},
+                          {"panel.lua", BUTTON_CARD}}));
+  writePlugin(root, {.folder = "packs/folder", .name = "folder"});
+  const PluginHost host({root.path() / "packs"}, {}, nullptr, nullptr,
+                        root.path() / "cache");
+  REQUIRE(namesOf(host) == std::vector<std::string>{"folder", "rec"});
+  const LuaPlugin& pack = *host.plugins()[1];
+  CHECK_FALSE(pack.error().has_value());
+  CHECK(pack.manifest().title == "Recorder");
+  CHECK(pack.folder().parent_path() == root.path() / "cache");
+}
+
+TEST_CASE("PluginHost: a pack that does not unpack is a broken plugin") {
+  const TempFolder root;
+  root.write("rec.ivplugin", "not a zip");
+  root.write("other.ivplugin", test::zipOf({{"panel.lua", BUTTON_CARD}}));
+  const PluginHost host({root.path()}, {}, nullptr, nullptr,
+                        root.path() / "cache");
+  REQUIRE(namesOf(host) == std::vector<std::string>{"other", "rec"});
+  CHECK(host.plugins()[0]->error().has_value());
+  CHECK(host.plugins()[1]->error().has_value());
+
+  // With no cache, a pack does not load.
+  const TempFolder bare;
+  bare.write("rec.ivplugin",
+             test::zipOf({{"plugin.toml", "name = \"rec\"\n"}}));
+  const PluginHost noCache({bare.path()});
+  REQUIRE(namesOf(noCache) == std::vector<std::string>{"rec"});
+  REQUIRE(noCache.plugins()[0]->error().has_value());
+  CHECK(testsupport::Required::of(noCache.plugins()[0]->error()).message ==
+        "this window loads no packs");
 }
 
 }  // namespace iv::plugin

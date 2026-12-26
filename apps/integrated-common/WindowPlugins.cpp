@@ -65,7 +65,8 @@ WindowPlugins::WindowPlugins(std::vector<std::filesystem::path> i_folders,
                              std::unique_ptr<plugin::AssetSource> i_assets)
     : m_redrawWithin(std::move(i_window.redrawWithin)),
       m_adb(o_jobs, std::move(i_window.serial), std::move(i_window.wake)),
-      m_host(std::move(i_folders), {}, std::move(i_assets), o_store) {
+      m_host(std::move(i_folders), {}, std::move(i_assets), o_store,
+             std::move(i_window.packCache)) {
   m_host.setAdbDeviceChannel(&m_adb);
   buildCatalog();
 }

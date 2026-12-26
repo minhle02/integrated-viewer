@@ -49,7 +49,7 @@ This section says what a plugin is.
 - `assets` lists the other files of the plugin, such as programs, scripts, data and schemas.
 - Paths are relative to the top of the plugin, and can have folders. The app never guesses a file: a file that the manifest does not list does not exist for the plugin.
 - A pack is a zip file with the same content as the folder. A plugin works the same from a folder or from a pack.
-- On desktop, the app unpacks a pack into a folder of its own before it loads it. It unpacks it again only when the pack changes.
+- The app unpacks a pack into a folder of its own before it loads it. It unpacks it again only when the pack changes. On the web, that folder is in the page's memory, for one visit.
 
 ## 2. Load, errors and the plugin list
 

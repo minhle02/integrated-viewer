@@ -59,7 +59,8 @@ class Rig {
         plugins({root.path()}, hub,
                 {.serial = [] { return std::optional<std::string>(); },
                  .wake = [] {},
-                 .redrawWithin = {}},
+                 .redrawWithin = {},
+                 .packCache = {}},
                 nullptr) {}
 
   // The last line of the log of a plugin.

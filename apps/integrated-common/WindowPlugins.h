@@ -39,6 +39,8 @@ class WindowPlugins {
     std::function<void()> wake;
     // Asks for a frame within so many milliseconds.
     std::function<void(uint32_t)> redrawWithin;
+    // Where the packs of the plugins are unpacked. None: a pack does not load.
+    std::filesystem::path packCache;
   };
 
   // The folders are in the order of PluginHost. The store keeps the options

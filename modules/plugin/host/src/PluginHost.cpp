@@ -4,28 +4,38 @@
 #include <expected>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "iv/base/Log.h"
 #include "iv/plugin/host/FolderAssetSource.h"
 #include "iv/plugin/host/KvOptionStore.h"
+#include "iv/plugin/host/PackUnpacker.h"
 
 namespace iv::plugin {
 namespace {
 
 constexpr const char* MANIFEST_NAME = "plugin.toml";
 
-// The plugin folders inside a folder, by name.
-std::vector<std::filesystem::path> subfolders(
+bool isPack(const std::filesystem::path& i_path) {
+  return i_path.extension() == PackUnpacker::EXTENSION;
+}
+
+// The plugins inside a folder, by name: the folders that have a plugin.toml,
+// and the packs.
+std::vector<std::filesystem::path> pluginsIn(
     const std::filesystem::path& i_folder) {
   std::vector<std::filesystem::path> found;
   std::error_code error;
   for (std::filesystem::directory_iterator it(i_folder, error), end;
        !error && it != end; it.increment(error)) {
     std::error_code kind;
-    if (it->is_directory(kind) && !kind &&
-        std::filesystem::exists(it->path() / MANIFEST_NAME, kind)) {
+    const bool isFolder =
+        it->is_directory(kind) && !kind &&
+        std::filesystem::exists(it->path() / MANIFEST_NAME, kind);
+    if (isFolder ||
+        (it->is_regular_file(kind) && !kind && isPack(it->path()))) {
       found.push_back(it->path());
     }
   }
@@ -33,13 +43,19 @@ std::vector<std::filesystem::path> subfolders(
   return found;
 }
 
+// The manifest that names a plugin that has none: its file name.
+Manifest namedBy(const std::filesystem::path& i_path) {
+  Manifest named;
+  named.name = i_path.stem().string();
+  named.title = named.name;
+  return named;
+}
+
 // The manifest of a plugin folder, or the manifest that names the folder and
 // why the plugin cannot start.
 std::expected<Manifest, std::pair<Manifest, base::Error>> readManifest(
     const std::filesystem::path& i_folder) {
-  Manifest named;
-  named.name = i_folder.filename().string();
-  named.title = named.name;
+  const Manifest named = namedBy(i_folder);
   std::ifstream stream(i_folder / MANIFEST_NAME, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(stream),
                          std::istreambuf_iterator<char>()};
@@ -60,8 +76,10 @@ std::expected<Manifest, std::pair<Manifest, base::Error>> readManifest(
 PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
                        const Limits& i_limits,
                        std::unique_ptr<AssetSource> i_assets,
-                       kvstorage::Store* const o_store)
+                       kvstorage::Store* const o_store,
+                       std::filesystem::path i_packCache)
     : m_folders(std::move(i_folders)),
+      m_packCache(std::move(i_packCache)),
       m_limits(i_limits),
       m_assets(i_assets ? std::move(i_assets)
                         : std::make_unique<FolderAssetSource>()),
@@ -179,10 +197,26 @@ void PluginHost::loadAll() {
     m_off = PluginListSettings::readOff(m_store);
   }
   for (const std::filesystem::path& folder : m_folders) {
-    for (const std::filesystem::path& plugin : subfolders(folder)) {
+    for (const std::filesystem::path& found : pluginsIn(folder)) {
+      std::filesystem::path plugin = found;
+      std::optional<base::Error> packError;
+      if (isPack(found)) {
+        auto unpacked =
+            m_packCache.empty()
+                ? std::expected<std::filesystem::path, base::Error>(
+                      std::unexpected(base::Error{
+                          base::ERROR_CODE_IO, "this window loads no packs"}))
+                : PackUnpacker::unpack(found, m_packCache);
+        if (unpacked) {
+          plugin = std::move(*unpacked);
+        } else {
+          packError = std::move(unpacked.error());
+        }
+      }
       const auto manifest = readManifest(plugin);
-      const std::string& name =
-          manifest ? manifest->name : manifest.error().first.name;
+      const std::string name = packError  ? namedBy(found).name
+                               : manifest ? manifest->name
+                                          : manifest.error().first.name;
       const auto same = std::ranges::find_if(
           m_plugins, [&name](const std::unique_ptr<LuaPlugin>& i_other) {
             return i_other->manifest().name == name;
@@ -196,7 +230,13 @@ void PluginHost::loadAll() {
         m_plugins.emplace_back();
         resizeScenes();
       }
-      m_plugins[index] = loadOne(plugin, index);
+      if (packError) {
+        IV_LOG_INFO("plugin pack {}: {}", found.string(), packError->message);
+        m_plugins[index] =
+            LuaPlugin::broken(namedBy(found), found, std::move(*packError));
+      } else {
+        m_plugins[index] = loadOne(plugin, index);
+      }
     }
   }
   resizeScenes();
