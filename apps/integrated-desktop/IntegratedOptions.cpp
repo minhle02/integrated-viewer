@@ -81,9 +81,19 @@ bool takeOption(Options& o_options, const std::string_view i_word,
       o_options.page = PAGE_SETTINGS;
     } else if (i_value == "integrated") {
       o_options.page = PAGE_INTEGRATED;
+    } else if (i_value.starts_with("plugin:") &&
+               i_value.find('/') != std::string_view::npos) {
+      // plugin:NAME/ID
+      const std::string_view ref = std::string_view(i_value).substr(7U);
+      const size_t slash = ref.find('/');
+      o_options.page = PAGE_PLUGIN;
+      o_options.pluginPage = {.plugin = std::string(ref.substr(0U, slash)),
+                              .id = std::string(ref.substr(slash + 1U))};
     } else {
       return false;
     }
+  } else if (i_word == "--plugins") {
+    o_options.plugins = base::PathText::fromUtf8(i_value);
   } else if (auto* const text = textOf(o_options, i_word)) {
     *text = i_value;
   } else {

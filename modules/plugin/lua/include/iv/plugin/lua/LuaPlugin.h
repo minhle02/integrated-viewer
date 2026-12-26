@@ -119,6 +119,21 @@ class LuaPlugin {
   // print, the load, and the warnings and errors of the plugin.
   const PluginLog& log() const;
 
+  // The tree of a rail page, from its first show on. None before, and for an
+  // id that the plugin did not register.
+  const Component* pageTree(std::string_view i_id) const;
+  // The page shows: build(page) runs as a task of the plugin at the first
+  // show, then onShow(page). Nothing if it shows already, or if the plugin is
+  // off or failed.
+  void showPage(std::string_view i_id);
+  // The page no longer shows: onHide(page) runs as a task of the plugin.
+  void hidePage(std::string_view i_id);
+  bool isShown(std::string_view i_id) const;
+  // What the user did to a component of a page: its handler runs as a task of
+  // the plugin, with the value of the event. Nothing for a component with no
+  // handler for it.
+  void handle(const ComponentEvent& i_event);
+
   // The plugin registered a card for the mirrors' panels.
   bool hasCard() const;
   // The tree of the card of the mirror, while the mirror runs. None before

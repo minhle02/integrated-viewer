@@ -383,4 +383,31 @@ TEST_CASE("The plugins that ship have a card on each mirror") {
         std::vector<std::string>{"The overlay is on the first mirror."});
 }
 
+// The examples of rail pages: their pages build with no error.
+TEST_CASE("The page examples build their pages") {
+  RecordingDevice device;  // outlives the host
+  PluginHost host({examples()});
+  start(host, device);
+  // The name, the page, and the components at the top of the page.
+  struct Example {
+    const char* name;
+    const char* page;
+    size_t top;
+  };
+  for (const auto& [name, page, top] : {Example{"components-lab", "lab", 5U},
+                                        Example{"app-manager", "apps", 3U}}) {
+    INFO(name);
+    LuaPlugin& plugin = *host.plugins()[indexOf(host, name)];
+    REQUIRE_FALSE(plugin.error().has_value());
+    REQUIRE(plugin.registry().railPages.size() == 1U);
+    plugin.showPage(page);
+    host.tick();
+    host.tick();
+    CHECK_FALSE(plugin.error().has_value());
+    const Component* const tree = plugin.pageTree(page);
+    REQUIRE(tree != nullptr);
+    CHECK(tree->children.size() == top);
+  }
+}
+
 }  // namespace iv::plugin

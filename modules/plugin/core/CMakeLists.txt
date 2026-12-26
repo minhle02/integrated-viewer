@@ -7,6 +7,7 @@
 iv_add_module(iv_plugin_core
   SOURCES
     src/CardFlow.cpp
+    src/ComponentKinds.cpp
     src/CustomCanvas.cpp
     src/IconNames.cpp
     src/KeyNames.cpp

@@ -481,6 +481,7 @@ if(IV_BUILD_UI)
     SOURCES plugin/lua/LuaPluginTest.cpp plugin/lua/LuaTaskTest.cpp
       plugin/lua/LuaOverlayTest.cpp plugin/lua/LuaStreamTest.cpp
       plugin/lua/LuaAssetTest.cpp plugin/lua/LuaOptionsTest.cpp
+      plugin/lua/LuaPagesTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -497,7 +498,8 @@ if(IV_BUILD_UI)
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_plugin_ui_tests
-    SOURCES plugin/ui/ExtensionPanelTest.cpp plugin/ui/OverlayPaintTest.cpp
+    SOURCES plugin/ui/ComponentPainterTest.cpp plugin/ui/ExtensionPanelTest.cpp
+            plugin/ui/OverlayPaintTest.cpp
     DEPS iv_plugin_ui iv_plugin_host iv_plugin_lua iv_plugin_core iv_platform
          iv_ui_kit iv_imgui)
   target_include_directories(iv_plugin_ui_tests PRIVATE

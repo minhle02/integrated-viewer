@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <string>
 
 #include "iv/integrated/ui/Rail.h"
 #include "iv/ui/FullWindow.h"
@@ -57,11 +58,12 @@ void endFullWindow() {
 std::optional<size_t> ShellView::draw(
     const IntegratedState& i_state, const ui::Look& i_look,
     const mvu::Dispatch<IntegratedMsg>& i_dispatch, const Pages& i_pages,
-    const std::span<const RailButton> i_buttons) {
+    const std::span<const RailButton> i_buttons,
+    const std::span<const RailPage> i_railPages) {
   pageKeys(i_state, i_dispatch);
   beginFullWindow();
   const std::optional<size_t> pressed =
-      Rail::draw(i_state.page, i_buttons, i_look, i_dispatch);
+      Rail::draw(i_state, i_railPages, i_buttons, i_look, i_dispatch);
   ImGui::SameLine(0.0F, 0.0F);
   ImGui::BeginChild("shell", ImVec2(0.0F, 0.0F), ImGuiChildFlags_None,
                     PAGE_FLAGS);
@@ -78,6 +80,19 @@ std::optional<size_t> ShellView::draw(
   } else if (i_state.page == PAGE_SETTINGS) {
     name = "page-settings";
     page = &i_pages.settings;
+  } else if (i_state.page == PAGE_PLUGIN) {
+    // Each page of a plugin has a child of its own.
+    const std::string plugin = "page-plugin-" + i_state.pluginPage.plugin +
+                               "/" + i_state.pluginPage.id;
+    ImGui::BeginChild(plugin.c_str(), ImVec2(0.0F, 0.0F), ImGuiChildFlags_None,
+                      PAGE_FLAGS);
+    if (i_pages.plugin) {
+      i_pages.plugin(i_state.pluginPage);
+    }
+    ImGui::EndChild();
+    ImGui::EndChild();
+    endFullWindow();
+    return pressed;
   }
   ImGui::BeginChild(name, ImVec2(0.0F, 0.0F), ImGuiChildFlags_None, PAGE_FLAGS);
   if (*page) {

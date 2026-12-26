@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "iv/plugin/ui/RailPageView.h"
+
 namespace iv::apps {
 namespace {
 
@@ -101,6 +103,13 @@ void WindowPlugins::buildCatalog() {
     parts.push_back(std::move(part));
   }
   m_catalog.setParts(std::move(parts));
+  if (m_built != m_host.generation()) {
+    // The plugins are new: their pages show again at the next showPage, and
+    // the painter's memory is of nodes that are gone.
+    m_pagesChanged = true;
+    m_shown.reset();
+    m_painted.clear();
+  }
   m_built = m_host.generation();
 }
 
@@ -133,6 +142,63 @@ void WindowPlugins::setOff(const std::string_view i_name, const bool i_off) {
 void WindowPlugins::reload() {
   m_host.reload();
   buildCatalog();
+}
+
+plugin::LuaPlugin* WindowPlugins::pluginNamed(
+    const std::string_view i_name) const {
+  return apps::pluginNamed(m_host, i_name);
+}
+
+std::vector<integrated::RailPage> WindowPlugins::railPages() const {
+  std::vector<integrated::RailPage> pages;
+  for (const auto& plugin : m_host.plugins()) {
+    if (plugin->isOff() || plugin->error()) {
+      continue;
+    }
+    for (const plugin::RailPageSpec& spec : plugin->registry().railPages) {
+      pages.push_back(
+          {.icon = spec.icon,
+           .title = spec.title,
+           .page = {.plugin = plugin->manifest().name, .id = spec.id}});
+    }
+  }
+  return pages;
+}
+
+std::vector<integrated::PluginPageRef> WindowPlugins::pageRefs() const {
+  std::vector<integrated::PluginPageRef> refs;
+  for (integrated::RailPage& page : railPages()) {
+    refs.push_back(std::move(page.page));
+  }
+  return refs;
+}
+
+bool WindowPlugins::takePagesChanged() {
+  return std::exchange(m_pagesChanged, false);
+}
+
+void WindowPlugins::showPage(
+    const std::optional<integrated::PluginPageRef>& i_page) {
+  if (i_page == m_shown) {
+    return;
+  }
+  if (m_shown) {
+    if (plugin::LuaPlugin* const plugin = pluginNamed(m_shown->plugin)) {
+      plugin->hidePage(m_shown->id);
+    }
+  }
+  m_shown = i_page;
+  if (m_shown) {
+    if (plugin::LuaPlugin* const plugin = pluginNamed(m_shown->plugin)) {
+      plugin->showPage(m_shown->id);
+    }
+  }
+}
+
+void WindowPlugins::drawPage(const integrated::PluginPageRef& i_page,
+                             const ui::Look& i_look) {
+  plugin::RailPageView::draw(pluginNamed(i_page.plugin), i_page.id, i_look,
+                             m_painted[{i_page.plugin, i_page.id}]);
 }
 
 }  // namespace iv::apps

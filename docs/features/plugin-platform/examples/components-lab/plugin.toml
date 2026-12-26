@@ -1,0 +1,4 @@
+name = "components-lab"
+title = "Components lab"
+entry_point = "main.lua"
+files = ["main.lua"]

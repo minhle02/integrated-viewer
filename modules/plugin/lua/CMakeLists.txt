@@ -5,6 +5,7 @@ iv_add_module(iv_plugin_lua
   SOURCES
     src/AssetBindings.cpp
     src/Bindings.cpp
+    src/ComponentBindings.cpp
     src/LuaPlugin.cpp
     src/OptionBindings.cpp
     src/Sandbox.cpp

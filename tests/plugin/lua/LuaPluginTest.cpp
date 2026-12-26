@@ -912,9 +912,12 @@ TEST_CASE("LuaPlugin: setValue and getValue are wrong on other things") {
        "must be a number"},
       {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue(0/0)", "finite"},
       {"ui.Slider{ min = 0, max = 1, step = 1 }:setValue(1/0)", "finite"},
-      {"ui.GridLayout{ rows = 1, cols = 1 }:getValue()", "works on a Slider"},
-      {"ui.GridLayout{ rows = 1, cols = 1 }:setValue(1)", "works on a Slider"},
-      {"ui.IconButton{ icon = 'mic' }:getValue()", "works on a Slider"}};
+      {"ui.GridLayout{ rows = 1, cols = 1 }:getValue()",
+       "GridLayout has no method getValue"},
+      {"ui.GridLayout{ rows = 1, cols = 1 }:setValue(1)",
+       "GridLayout has no method setValue"},
+      {"ui.IconButton{ icon = 'mic' }:getValue()",
+       "IconButton has no method getValue"}};
   for (const auto& [call, why] : cases) {
     INFO(call);
     const auto loaded = load(call);

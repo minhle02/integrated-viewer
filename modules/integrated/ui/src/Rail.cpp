@@ -7,7 +7,9 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <vector>
 
+#include "iv/ui/ContextMenu.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/RailItem.h"
 #include "iv/ui/Theme.h"
@@ -54,11 +56,54 @@ uint32_t packed(const ui::Look& i_look, const ui::ColorToken i_token) {
   return ui::Theme::packed(ui::Theme::color(i_look.theme, i_token));
 }
 
+// The height of the items of the plugins' pages, of More, and of the
+// buttons, after the top items.
+float stepsHeight(const size_t i_pages, const size_t i_buttons) {
+  const auto items = static_cast<float>(i_pages + i_buttons);
+  float height = items * (ui::RAIL_ITEM_HEIGHT + ui::SPACING_2);
+  if (i_pages > 0U) {
+    height += ui::SPACING_16;
+  }
+  if (i_buttons > 0U) {
+    height += ui::SPACING_16;
+  }
+  return height;
+}
+
+// The height of the top items, with the room above the first.
+constexpr float TOP_HEIGHT =
+    ui::SPACING_4 +
+    (static_cast<float>(TOP_ITEMS.size()) * ui::RAIL_ITEM_HEIGHT) +
+    ui::SPACING_2;
+
+// The gear, and the room over it.
+constexpr float GEAR_HEIGHT =
+    ui::RAIL_ITEM_HEIGHT + ui::SPACING_4 + ui::SPACING_16;
+
 }  // namespace
 
+size_t Rail::fittingPages(const float i_height,
+                          const std::span<const RailPage> i_pages,
+                          const std::span<const RailButton> i_buttons) {
+  const size_t pages = i_pages.size();
+  const size_t buttons = i_buttons.size();
+  const float free = i_height - TOP_HEIGHT - GEAR_HEIGHT;
+  if (stepsHeight(pages, buttons) <= free) {
+    return pages;
+  }
+  // More takes the place of one page.
+  size_t fit = 0U;
+  while (fit + 1U < pages && stepsHeight(fit + 2U, buttons) <= free) {
+    ++fit;
+  }
+  return fit;
+}
+
 std::optional<size_t> Rail::draw(
-    const Page i_page, const std::span<const RailButton> i_buttons,
-    const ui::Look& i_look, const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
+    const IntegratedState& i_state, const std::span<const RailPage> i_pages,
+    const std::span<const RailButton> i_buttons, const ui::Look& i_look,
+    const mvu::Dispatch<IntegratedMsg>& i_dispatch) {
+  const Page page = i_state.page;
   const float height = ImGui::GetContentRegionAvail().y;
   ImGui::BeginChild("rail", ImVec2(ui::RAIL_WIDTH, height));
   const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -72,7 +117,54 @@ std::optional<size_t> Rail::draw(
     // Room above the first item, and between the others.
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
                          (index == 0U ? ui::SPACING_4 : ui::SPACING_2));
-    pageItem(TOP_ITEMS.at(index), i_page, i_look, i_dispatch);
+    pageItem(TOP_ITEMS.at(index), page, i_look, i_dispatch);
+  }
+  // The pages of the plugins, set apart from the app's pages.
+  const auto shows = [&i_state](const RailPage& i_item) {
+    return i_state.page == PAGE_PLUGIN && i_state.pluginPage == i_item.page;
+  };
+  const size_t fit = fittingPages(height, i_pages, i_buttons);
+  for (size_t index = 0U; index < fit; ++index) {
+    const RailPage& item = i_pages[index];
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+                         (index == 0U ? ui::SPACING_16 : ui::SPACING_2));
+    const std::string id = "rail-page-" + std::to_string(index);
+    if (ui::RailItem::draw({.id = id.c_str(),
+                            .icon = item.icon,
+                            .label = item.title,
+                            .on = shows(item),
+                            .tooltip = item.title},
+                           i_look) &&
+        !shows(item)) {
+      i_dispatch.send(PluginPagePicked{item.page});
+    }
+  }
+  if (fit < i_pages.size()) {
+    const std::span<const RailPage> rest = i_pages.subspan(fit);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+                         (fit == 0U ? ui::SPACING_16 : ui::SPACING_2));
+    const bool open =
+        ui::RailItem::draw({.id = "rail-more",
+                            .icon = ui::ICON_ELLIPSIS,
+                            .label = "More",
+                            .on = std::ranges::any_of(rest, shows),
+                            .tooltip = "More pages"},
+                           i_look);
+    std::vector<std::string> labels;
+    labels.reserve(rest.size());
+    for (const RailPage& item : rest) {
+      labels.push_back(item.icon + "  " + item.title);
+    }
+    std::vector<ui::MenuItem> items;
+    items.reserve(rest.size());
+    for (const std::string& label : labels) {
+      items.push_back({.label = label});
+    }
+    const ui::ContextMenuResult menu = ui::ContextMenu::draw(
+        {.id = "rail-more-menu", .open = open, .items = items}, i_look);
+    if (menu.chosen && !shows(rest[*menu.chosen])) {
+      i_dispatch.send(PluginPagePicked{rest[*menu.chosen].page});
+    }
   }
   // The buttons of the app, set apart from the pages.
   std::optional<size_t> pressed;
@@ -93,7 +185,7 @@ std::optional<size_t> Rail::draw(
   // The gear sits at the bottom. Buttons that reach it are under it.
   ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY() + ui::SPACING_16,
                                 height - ui::RAIL_ITEM_HEIGHT - ui::SPACING_4));
-  pageItem(SETTINGS_ITEM, i_page, i_look, i_dispatch);
+  pageItem(SETTINGS_ITEM, page, i_look, i_dispatch);
   ImGui::EndChild();
   return pressed;
 }

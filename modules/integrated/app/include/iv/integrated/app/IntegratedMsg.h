@@ -1,14 +1,27 @@
 #pragma once
 
 #include <variant>
+#include <vector>
 
 #include "iv/integrated/app/IntegratedState.h"
 
 namespace iv::integrated {
 
 // From the rail, its keys, or a widget that asks for a page.
+// PAGE_PLUGIN does nothing: PluginPagePicked names the page.
 struct PagePicked {
   Page page = PAGE_INTEGRATED;
+};
+
+// From the rail: a page of a plugin.
+struct PluginPagePicked {
+  PluginPageRef page;
+};
+
+// From the app, when the plugins changed: the pages that they have now. If the
+// page shown is gone, the Integrated page shows.
+struct PluginPagesChanged {
+  std::vector<PluginPageRef> pages;
 };
 
 // From the View panel of the Integrated page.
@@ -33,7 +46,8 @@ struct WidgetsActive {
   WidgetSet active = {};
 };
 
-using IntegratedMsg = std::variant<PagePicked, LayoutPicked, LayoutConfirmed,
-                                   LayoutCancelled, AlignPicked, WidgetsActive>;
+using IntegratedMsg =
+    std::variant<PagePicked, PluginPagePicked, PluginPagesChanged, LayoutPicked,
+                 LayoutConfirmed, LayoutCancelled, AlignPicked, WidgetsActive>;
 
 }  // namespace iv::integrated

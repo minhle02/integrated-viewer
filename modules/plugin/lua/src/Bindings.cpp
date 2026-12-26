@@ -13,6 +13,8 @@
 
 #include "AssetBindings.h"
 #include "BindingSupport.h"
+#include "ComponentBindings.h"
+#include "ComponentSupport.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
@@ -28,7 +30,6 @@
 namespace iv::plugin {
 namespace {
 
-constexpr const char* BOX_TYPE = "iv.plugin.Component";
 constexpr const char* TASK_TYPE = "iv.plugin.Task";
 // The time limits that a plugin may give to exec, in milliseconds.
 constexpr int64_t LEAST_EXEC_TIME = 1;
@@ -39,109 +40,6 @@ constexpr int64_t MOST_CELLS = 64;
 constexpr float MIN_KNOB = 60.0F;
 constexpr float MAX_KNOB = 400.0F;
 constexpr float MAX_AREA = 1000.0F;
-
-// A component that a script holds. The component is shared with the tree.
-struct Box {
-  std::shared_ptr<Component> component;
-};
-
-// A table argument, read by name. Every access is raw, so a table with a
-// metatable cannot run a script in the middle of a binding.
-class Fields {
- public:
-  Fields(lua_State* const o_lua, const int32_t i_index, std::string i_what)
-      : m_lua(o_lua),
-        m_table(lua_absindex(o_lua, i_index)),
-        m_what(std::move(i_what)) {
-    if (lua_type(o_lua, m_table) != LUA_TTABLE) {
-      fail(std::format("{} needs a table", m_what));
-    }
-  }
-
-  // Refuses a field that is not in the list: a mistake in a name is found at
-  // once.
-  void allow(const std::initializer_list<std::string_view> i_names) const {
-    lua_pushnil(m_lua);
-    while (lua_next(m_lua, m_table) != 0) {
-      if (lua_type(m_lua, -2) != LUA_TSTRING) {
-        lua_pop(m_lua, 2);
-        fail(std::format("{}: the names of fields are strings", m_what));
-      }
-      size_t size = 0U;
-      const char* const key = lua_tolstring(m_lua, -2, &size);
-      const std::string_view name(key, size);
-      lua_pop(m_lua, 1);
-      if (std::ranges::find(i_names, name) == i_names.end()) {
-        const std::string text(name);
-        lua_pop(m_lua, 1);
-        fail(std::format("{}: unknown field \"{}\"", m_what, text));
-      }
-    }
-  }
-
-  // Pushes the field and gives its type: LUA_TNIL if it is not there.
-  int32_t push(const char* const i_name) const {
-    lua_pushstring(m_lua, i_name);
-    return lua_rawget(m_lua, m_table);
-  }
-
-  bool has(const char* const i_name) const {
-    const bool found = push(i_name) != LUA_TNIL;
-    lua_pop(m_lua, 1);
-    return found;
-  }
-
-  std::optional<std::string_view> string(const char* const i_name) const {
-    const int32_t type = push(i_name);
-    if (type == LUA_TNIL) {
-      lua_pop(m_lua, 1);
-      return std::nullopt;
-    }
-    if (type != LUA_TSTRING) {
-      lua_pop(m_lua, 1);
-      fail(std::format("{}: \"{}\" must be a string", m_what, i_name));
-    }
-    size_t size = 0U;
-    const char* const text = lua_tolstring(m_lua, -1, &size);
-    lua_pop(m_lua, 1);  // the table keeps the string
-    return std::string_view(text, size);
-  }
-
-  std::optional<double> number(const char* const i_name) const {
-    const int32_t type = push(i_name);
-    if (type == LUA_TNIL) {
-      lua_pop(m_lua, 1);
-      return std::nullopt;
-    }
-    if (type != LUA_TNUMBER) {
-      lua_pop(m_lua, 1);
-      fail(std::format("{}: \"{}\" must be a number", m_what, i_name));
-    }
-    const double value = lua_tonumber(m_lua, -1);
-    lua_pop(m_lua, 1);
-    return value;
-  }
-
-  std::optional<int64_t> integer(const char* const i_name) const {
-    const std::optional<double> value = number(i_name);
-    if (!value) {
-      return std::nullopt;
-    }
-    if (std::floor(*value) != *value || std::abs(*value) > 1e9) {
-      fail(std::format("{}: \"{}\" must be a whole number", m_what, i_name));
-    }
-    return static_cast<int64_t>(*value);
-  }
-
-  const std::string& what() const { return m_what; }
-  int32_t index() const { return m_table; }
-  lua_State* lua() const { return m_lua; }
-
- private:
-  lua_State* m_lua;
-  int32_t m_table;
-  std::string m_what;
-};
 
 uint32_t keyCodeAt(lua_State* const o_lua, const int32_t i_index,
                    const std::string& i_what) {
@@ -162,34 +60,6 @@ uint32_t keyCodeAt(lua_State* const o_lua, const int32_t i_index,
   }
   fail(std::format("{}: a key is a name such as \"VOLUME_UP\", or a number",
                    i_what));
-}
-
-// The function at the index, kept in the registry.
-FunctionRef refOf(lua_State* const o_lua, const int32_t i_index) {
-  lua_pushvalue(o_lua, i_index);
-  return FunctionRef{luaL_ref(o_lua, LUA_REGISTRYINDEX)};
-}
-
-// A function that a script gave for a field.
-FunctionRef functionAt(lua_State* const o_lua, const int32_t i_index,
-                       const std::string& i_what) {
-  if (lua_type(o_lua, i_index) != LUA_TFUNCTION) {
-    fail(std::format("{} must be a function", i_what));
-  }
-  return refOf(o_lua, i_index);
-}
-
-// The function of a field, if the field is there.
-std::optional<FunctionRef> optionalFunction(const Fields& i_fields,
-                                            const char* const i_name) {
-  if (i_fields.push(i_name) == LUA_TNIL) {
-    lua_pop(i_fields.lua(), 1);
-    return std::nullopt;
-  }
-  const FunctionRef function = functionAt(
-      i_fields.lua(), -1, std::format("{}: {}", i_fields.what(), i_name));
-  lua_pop(i_fields.lua(), 1);
-  return function;
 }
 
 bool isPressedForm(const Fields& i_fields) {
@@ -260,27 +130,6 @@ std::optional<Action> optionalAction(const Fields& i_fields,
 bool isShortForm(const Fields& i_fields, const bool i_held = false) {
   return i_fields.has("key") || i_fields.has("shell") ||
          (i_held && isPressedForm(i_fields));
-}
-
-void pushBox(lua_State* const o_lua, std::shared_ptr<Component> i_component) {
-  void* const memory = lua_newuserdatauv(o_lua, sizeof(Box), 0);
-  auto* const box = new (memory) Box{};
-  luaL_setmetatable(o_lua, BOX_TYPE);
-  box->component = std::move(i_component);
-}
-
-Box& boxAt(lua_State* const o_lua, const int32_t i_index,
-           const std::string& i_what) {
-  auto* const box = static_cast<Box*>(luaL_testudata(o_lua, i_index, BOX_TYPE));
-  if (box == nullptr || !box->component) {
-    fail(std::format("{} needs a component", i_what));
-  }
-  return *box;
-}
-
-int collectBox(lua_State* const o_lua) {
-  static_cast<Box*>(lua_touserdata(o_lua, 1))->~Box();
-  return 0;
 }
 
 // ---- Components
@@ -456,6 +305,7 @@ int gridAt(lua_State* const o_lua) {
                     row, col, grid->rows, grid->cols));
   }
   const Box& cell = boxAt(o_lua, 4, "at");
+  requireCardKind(*cell.component);
   if (cell.component->placed) {
     fail("this component is in a place already");
   }
@@ -471,73 +321,6 @@ int gridAt(lua_State* const o_lua) {
   slot = cell.component;
   slot->placed = true;
   return 0;
-}
-
-void pushSliderValue(lua_State* const o_lua, const Slider& i_slider,
-                     const double i_value) {
-  if (i_slider.whole) {
-    lua_pushinteger(o_lua, static_cast<lua_Integer>(std::llround(i_value)));
-  } else {
-    lua_pushnumber(o_lua, i_value);
-  }
-}
-
-// ui.Slider{ min, max, step, value, onChanged }
-int newSlider(lua_State* const o_lua) {
-  const Fields fields(o_lua, 1, "Slider");
-  fields.allow({"min", "max", "step", "value", "onChanged"});
-  const auto min = fields.number("min");
-  const auto max = fields.number("max");
-  const auto step = fields.number("step");
-  if (!min || !max || !step) {
-    fail("Slider needs min, max and step");
-  }
-  if (const auto wrong = SliderGeometry::check(*min, *max, *step)) {
-    fail(std::format("Slider: {}", *wrong));
-  }
-  Slider slider = SliderGeometry::make(*min, *max, *step);
-  if (const auto value = fields.number("value")) {
-    slider.value = SliderGeometry::snap(slider, *value);
-  }
-  slider.onChanged = optionalFunction(fields, "onChanged");
-  auto component = std::make_shared<Component>();
-  component->node = slider;
-  pushBox(o_lua, std::move(component));
-  return 1;
-}
-
-// The slider of the first argument of a method.
-Slider& sliderAt(lua_State* const o_lua, const char* const i_method) {
-  const Box& box = boxAt(o_lua, 1, i_method);
-  auto* const slider = std::get_if<Slider>(&box.component->node);
-  if (slider == nullptr) {
-    fail(std::format("{} works on a Slider", i_method));
-  }
-  return *slider;
-}
-
-// slider:setValue(value): the value is kept from min to max, and made to fit a
-// step. Gives the value that it kept. It does not call onChanged: only the
-// user's changes do.
-int sliderSetValue(lua_State* const o_lua) {
-  Slider& slider = sliderAt(o_lua, "setValue");
-  if (lua_type(o_lua, 2) != LUA_TNUMBER) {
-    fail("setValue: the value must be a number");
-  }
-  const double raw = lua_tonumber(o_lua, 2);
-  if (!std::isfinite(raw)) {
-    fail("setValue: the value must be a finite number");
-  }
-  slider.value = SliderGeometry::snap(slider, raw);
-  pushSliderValue(o_lua, slider, slider.value);
-  return 1;
-}
-
-// slider:getValue(): an integer if min, max and step are whole numbers.
-int sliderGetValue(lua_State* const o_lua) {
-  const Slider& slider = sliderAt(o_lua, "getValue");
-  pushSliderValue(o_lua, slider, slider.value);
-  return 1;
 }
 
 int newCustom(lua_State* const o_lua) {
@@ -622,6 +405,7 @@ std::shared_ptr<Component> newChildAt(lua_State* const o_lua,
                                       const int32_t i_index,
                                       const char* const i_method) {
   const Box& box = boxAt(o_lua, i_index, i_method);
+  requireCardKind(*box.component);
   if (box.component->placed) {
     fail("this component is in a place already");
   }
@@ -1485,6 +1269,7 @@ int collectCapture(lua_State* const o_lua) {
 
 void Bindings::install(lua_State* const o_lua) {
   PluginContext& context = Sandbox::contextOf(o_lua);
+  ComponentBindings::install(o_lua);
 
   luaL_newmetatable(o_lua, BOX_TYPE);
   lua_pushcfunction(o_lua, collectBox);
@@ -1492,10 +1277,7 @@ void Bindings::install(lua_State* const o_lua) {
   lua_newtable(o_lua);
   lua_pushcfunction(o_lua, guarded<gridAt>);
   lua_setfield(o_lua, -2, "at");
-  lua_pushcfunction(o_lua, guarded<sliderSetValue>);
-  lua_setfield(o_lua, -2, "setValue");
-  lua_pushcfunction(o_lua, guarded<sliderGetValue>);
-  lua_setfield(o_lua, -2, "getValue");
+  ComponentBindings::addMethods(o_lua, -1);
   lua_setfield(o_lua, -2, "__index");
   lua_pop(o_lua, 1);
 
@@ -1503,7 +1285,6 @@ void Bindings::install(lua_State* const o_lua) {
                                   entry<newRotaryControl>("RotaryControl"),
                                   entry<newGridLayout>("GridLayout"),
                                   entry<newCustom>("Custom"),
-                                  entry<newSlider>("Slider"),
                                   entry<drawLine>("line"),
                                   entry<drawRect>("rect"),
                                   entry<drawCircle>("circle"),
@@ -1515,6 +1296,7 @@ void Bindings::install(lua_State* const o_lua) {
                                   {nullptr, nullptr}};
   lua_newtable(o_lua);
   luaL_setfuncs(o_lua, uiFunctions, 0);
+  ComponentBindings::addConstructors(o_lua, -1);
   lua_pushvalue(o_lua, -1);
   lua_setglobal(o_lua, "ui");
   context.uiRef = keep(o_lua);
@@ -1544,6 +1326,7 @@ void Bindings::install(lua_State* const o_lua) {
   lua_pushstring(o_lua, context.title.c_str());
   lua_setfield(o_lua, -2, "title");
   OptionBindings::install(o_lua, -1);
+  ComponentBindings::addRegister(o_lua, -1);
   lua_setglobal(o_lua, "plugin");
 
   lua_newtable(o_lua);

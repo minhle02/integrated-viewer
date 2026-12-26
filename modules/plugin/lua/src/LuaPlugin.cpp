@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "Bindings.h"
+#include "ComponentBindings.h"
 #include "LuaApi.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
@@ -117,6 +118,52 @@ int createChangedTask(lua_State* const o_lua) {
   return 1;
 }
 
+// A task of a rail page: the function, with the page. The page's userdata is
+// made here, where an error is caught.
+struct PageCall {
+  size_t page = 0U;
+  FunctionRef function;
+};
+
+int createPageTask(lua_State* const o_lua) {
+  const auto* const call =
+      static_cast<const PageCall*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, call->function.id);
+  ComponentBindings::pushPage(o_lua, call->page);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, 1, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
+// The task of a handler of a component: the function, with the value of the
+// event, if it has one.
+struct EventCall {
+  FunctionRef function;
+  const ComponentValue* value = nullptr;
+};
+
+int createEventTask(lua_State* const o_lua) {
+  const auto* const call =
+      static_cast<const EventCall*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, call->function.id);
+  const int32_t count = ComponentBindings::pushValue(o_lua, *call->value);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, count, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
 // The call of mirrorOverlay.onInput: the function, and the event as a light
 // userdata. The event's table is made here, where an error is caught.
 int callWatch(lua_State* const o_lua) {
@@ -212,6 +259,40 @@ struct LuaPlugin::Impl {
   }
 
   bool isOn() const { return !error && lua != nullptr; }
+
+  // The index of a rail page in the registry, by its id.
+  std::optional<size_t> pageIndex(const std::string_view i_id) const {
+    const auto& pages = context.registry.railPages;
+    const auto found = std::ranges::find(pages, i_id, &RailPageSpec::id);
+    if (found == pages.end()) {
+      return std::nullopt;
+    }
+    return static_cast<size_t>(found - pages.begin());
+  }
+
+  // Runs the maker of a task that is on the stack with its light userdata,
+  // then the new task. i_dropped: the warning when too many tasks live.
+  void startMade(const std::string_view i_dropped) {
+    if (auto message = Sandbox::call(lua, 1, 1)) {
+      failAt(std::move(*message));
+      return;
+    }
+    if (lua_isnil(lua, -1)) {
+      lua_pop(lua, 1);
+      warn(i_dropped);
+      return;
+    }
+    const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
+    lua_pop(lua, 1);
+    runNew(id);
+  }
+
+  // build, onShow or onHide of a page, as a task of the plugin.
+  void startPageTask(PageCall i_call, const std::string_view i_what) {
+    lua_pushcfunction(lua, createPageTask);
+    lua_pushlightuserdata(lua, &i_call);
+    startMade(std::format("too many tasks, {} of a page is dropped", i_what));
+  }
 
   // Runs a task that a call made, within the slice of an event.
   std::optional<uint64_t> runNew(const uint64_t i_id) {
@@ -396,6 +477,72 @@ void LuaPlugin::optionChanged(const std::string_view i_key,
 }
 
 const PluginLog& LuaPlugin::log() const { return m_impl->context.log; }
+
+const Component* LuaPlugin::pageTree(const std::string_view i_id) const {
+  const auto index = m_impl->pageIndex(i_id);
+  return index ? m_impl->context.pages.at(*index).root.get() : nullptr;
+}
+
+bool LuaPlugin::isShown(const std::string_view i_id) const {
+  const auto index = m_impl->pageIndex(i_id);
+  return index && m_impl->context.pages.at(*index).shown;
+}
+
+void LuaPlugin::showPage(const std::string_view i_id) {
+  Impl& impl = *m_impl;
+  const auto index = impl.pageIndex(i_id);
+  if (!index || !impl.isOn()) {
+    return;
+  }
+  PluginContext::PageState& page = impl.context.pages.at(*index);
+  if (page.shown) {
+    return;
+  }
+  page.shown = true;
+  const RailPageSpec& spec = impl.context.registry.railPages.at(*index);
+  if (!page.root) {
+    page.root = std::make_shared<Component>();
+    page.root->node = Column{};
+    impl.startPageTask({.page = *index, .function = spec.build}, "build");
+  }
+  if (spec.onShow && impl.isOn()) {
+    impl.startPageTask({.page = *index, .function = *spec.onShow}, "onShow");
+  }
+}
+
+void LuaPlugin::hidePage(const std::string_view i_id) {
+  Impl& impl = *m_impl;
+  const auto index = impl.pageIndex(i_id);
+  if (!index) {
+    return;
+  }
+  PluginContext::PageState& page = impl.context.pages.at(*index);
+  if (!page.shown) {
+    return;
+  }
+  page.shown = false;
+  const RailPageSpec& spec = impl.context.registry.railPages.at(*index);
+  if (spec.onHide && impl.isOn()) {
+    impl.startPageTask({.page = *index, .function = *spec.onHide}, "onHide");
+  }
+}
+
+void LuaPlugin::handle(const ComponentEvent& i_event) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || !i_event.component) {
+    return;
+  }
+  const auto function =
+      ComponentKinds::handlerOf(*i_event.component, i_event.kind);
+  if (!function) {
+    return;
+  }
+  lua_State* const lua = impl.lua;
+  EventCall call{.function = *function, .value = &i_event.value};
+  lua_pushcfunction(lua, createEventTask);
+  lua_pushlightuserdata(lua, &call);
+  impl.startMade("too many tasks, an event of a page is dropped");
+}
 
 bool LuaPlugin::hasCard() const {
   return m_impl->context.cardBuildRef != PluginContext::NO_REF;

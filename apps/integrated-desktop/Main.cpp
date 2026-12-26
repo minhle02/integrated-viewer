@@ -247,6 +247,9 @@ int32_t run(const Options& i_options) {
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
   }
+  if (i_options.plugins) {
+    pluginFolders.push_back(*i_options.plugins);
+  }
   const mvu::Runtime<menubar::MenuBarUpdate>* barOfPlugins = nullptr;
   apps::WindowPlugins plugins(
       std::move(pluginFolders), deviceJobs,
@@ -397,6 +400,7 @@ int32_t run(const Options& i_options) {
     shellStart.page = PAGE_LOGCAT;
   } else if (i_options.screenshot) {
     shellStart.page = i_options.page;
+    shellStart.pluginPage = i_options.pluginPage;
   }
   // A picture shows the idle window, and a window for the log starts no
   // other feature: a fork, or one that opens files.
@@ -467,7 +471,8 @@ int32_t run(const Options& i_options) {
               return picked;
             }},
        {.offReason = "The Logcat page has no view settings"},
-       {.offReason = "The Settings page has no view settings"}}};
+       {.offReason = "The Settings page has no view settings"},
+       {.offReason = "The page of a plugin has no view settings"}}};
   const std::string_view title =
       i_options.title ? std::string_view(*i_options.title) : std::string_view{};
   const Pages pages{
@@ -499,7 +504,9 @@ int32_t run(const Options& i_options) {
                  .appParts = plugins.appPartCount(),
                  .plugins = rows},
                 look, settingsMemory, settingsPage.dispatcher());
-          }};
+          },
+      .plugin =
+          [&](const PluginPageRef& i_page) { plugins.drawPage(i_page, look); }};
   const std::function<void()> draw = [&] {
     first.runtime().step();
     second.runtime().step();
@@ -511,6 +518,12 @@ int32_t run(const Options& i_options) {
     apps::HandOver::run(bar.state(), links, bar.dispatcher());
     // After the mirrors' steps: the plugins see each mirror as it is now.
     plugins.tick();
+    if (plugins.takePagesChanged()) {
+      integrated.dispatch(PluginPagesChanged{plugins.pageRefs()});
+    }
+    plugins.showPage(integrated.state().page == PAGE_PLUGIN
+                         ? std::optional(integrated.state().pluginPage)
+                         : std::nullopt);
     // The links are in the order of Widget, so the bits are the same.
     const WidgetSet active(bar.state().active.to_ulong());
     if (active != integrated.state().active) {
@@ -529,7 +542,9 @@ int32_t run(const Options& i_options) {
     ui::Theme::apply(look.theme);
     after = {};
     pageAfter = {};
-    ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages);
+    const std::vector<RailPage> railPages = plugins.railPages();
+    ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages,
+                    {}, railPages);
     menubar::ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, look,
                                       bar.dispatcher());
     const IntegratedState& shell = integrated.state();
@@ -616,10 +631,12 @@ int main(const int argc, const char* const argv[]) {
     }
     std::fputs(
         "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET] [--title "
-        "TEXT] [FILE...]\n"
+        "TEXT]\n"
+        "                             [--plugins FOLDER] [FILE...]\n"
         "       iv_integrated_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "                             [--adb PATH]\n"
-        "                             [--page integrated|logcat|settings]\n"
+        "                             [--page integrated|logcat|settings|\n"
+        "                                     plugin:NAME/ID]\n"
         "                             [--layout mirror-terminal-logcat|\n"
         "                                       two-mirrors-terminal|\n"
         "                                       two-mirrors|\n"

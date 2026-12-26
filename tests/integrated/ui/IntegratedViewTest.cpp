@@ -113,13 +113,17 @@ class Viewer {
       pages.settings = [this] {
         settingsPage = ImGui::GetContentRegionAvail();
       };
-      const mvu::Dispatch<IntegratedMsg> dispatch([this](IntegratedMsg i_msg) {
-        sent.push_back(i_msg);
-        // As the runtime would.
-        state = IntegratedUpdate::apply(state, i_msg).state;
-      });
+      pages.plugin = [this](const PluginPageRef& i_page) {
+        drawnPluginPages.push_back(i_page);
+      };
+      const mvu::Dispatch<IntegratedMsg> dispatch(
+          [this](const IntegratedMsg& i_msg) {
+            sent.push_back(i_msg);
+            // As the runtime would.
+            state = IntegratedUpdate::apply(state, i_msg).state;
+          });
       const std::optional<size_t> pressed =
-          ShellView::draw(state, m_look, dispatch, pages, buttons);
+          ShellView::draw(state, m_look, dispatch, pages, buttons, railPages);
       if (pressed) {
         pressedButtons.push_back(*pressed);
       }
@@ -187,7 +191,9 @@ class Viewer {
   WidgetSet drawn;  // in the last frame
   std::array<ImVec2, WIDGET_MAX> sizes;
   IntegratedViewMemory memory;
-  std::vector<RailButton> buttons;     // under the pages of the rail
+  std::vector<RailButton> buttons;  // under the pages of the rail
+  std::vector<RailPage> railPages;  // of the plugins, after Logcat
+  std::vector<PluginPageRef> drawnPluginPages;
   std::vector<size_t> pressedButtons;  // the index of each press that came
   std::vector<IntegratedMsg> sent;
   ImVec2& scrcpy = sizes.at(WIDGET_SCRCPY);
@@ -331,6 +337,61 @@ TEST_CASE("ShellView: Ctrl+, picks the settings page") {
   io.AddKeyEvent(ImGuiMod_Ctrl, false);
   viewer.frames(2U);
   CHECK(viewer.state.page == PAGE_SETTINGS);
+}
+
+TEST_CASE("ShellView: the pages of the plugins follow Logcat") {
+  Viewer viewer;
+  viewer.railPages = {
+      {ui::ICON_PLUS, "Apps", {.plugin = "app-manager", .id = "apps"}},
+      {ui::ICON_SEARCH, "Find", {.plugin = "finder", .id = "find"}}};
+  viewer.buttons = {{ui::ICON_PLUS, "Button"}};
+  viewer.frames(3U);
+  // The pages end at 4 + 48 + 2 + 48; the first plugin page is 16 below.
+  const float first = 4.0F + 48.0F + 2.0F + 48.0F + 16.0F;
+  viewer.click(RAIL / 2.0F, first + 48.0F + 2.0F + 24.0F);
+  CHECK(viewer.state.page == PAGE_PLUGIN);
+  CHECK(viewer.state.pluginPage.plugin == "finder");
+  REQUIRE_FALSE(viewer.drawnPluginPages.empty());
+  CHECK(viewer.drawnPluginPages.back().id == "find");
+  // The button of the app is 16 under the last page.
+  viewer.click(RAIL / 2.0F, first + (2.0F * 50.0F) + 16.0F + 24.0F);
+  CHECK(viewer.pressedButtons.size() == 1U);
+  CHECK(viewer.state.page == PAGE_PLUGIN);
+  viewer.click(RAIL / 2.0F, 4.0F + 24.0F);
+  CHECK(viewer.state.page == PAGE_INTEGRATED);
+}
+
+TEST_CASE("Rail: the pages that do not fit go into More") {
+  // 1000 high: 830 between the top items and the gear, 50 for each item,
+  // and 16 before the first page.
+  using Pages = std::vector<RailPage>;
+  const std::vector<RailButton> buttons(2U);
+  CHECK(Rail::fittingPages(1000.0F, Pages(16U), {}) == 16U);
+  CHECK(Rail::fittingPages(1000.0F, Pages(17U), {}) == 15U);
+  CHECK(Rail::fittingPages(1000.0F, Pages(40U), {}) == 15U);
+  // The buttons take room too.
+  CHECK(Rail::fittingPages(1000.0F, Pages(17U), buttons) == 12U);
+  // No room: all in More.
+  CHECK(Rail::fittingPages(200.0F, Pages(3U), {}) == 0U);
+}
+
+TEST_CASE("ShellView: More shows the pages that do not fit") {
+  Viewer viewer;
+  // Two in More: its menu fits under the mouse.
+  for (int32_t each = 0; each < 17; ++each) {
+    const std::string id = "p" + std::to_string(each);
+    viewer.railPages.push_back(
+        {ui::ICON_PLUS, id, {.plugin = "many", .id = id}});
+  }
+  viewer.frames(3U);
+  // More is in place of the 16th page.
+  const float more = 4.0F + 48.0F + 2.0F + 48.0F + 16.0F + (15.0F * 50.0F);
+  viewer.click(RAIL / 2.0F, more + 24.0F);
+  // The menu opened at the mouse: its first item is a little under it.
+  CHECK(viewer.state.page == PAGE_INTEGRATED);
+  viewer.click(RAIL / 2.0F + 30.0F, more + 24.0F + 12.0F);
+  CHECK(viewer.state.page == PAGE_PLUGIN);
+  CHECK(viewer.state.pluginPage.id == "p15");
 }
 
 TEST_CASE("ShellView: the buttons of the app are under the pages") {

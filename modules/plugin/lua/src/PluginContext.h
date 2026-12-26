@@ -121,6 +121,18 @@ struct PluginContext {
   // The tree of the card of each mirror, while that mirror runs.
   std::array<std::shared_ptr<Component>, MIRROR_SLOT_MAX> cards;
 
+  // A rail page of registerRailPage, in the order of the registry.
+  struct PageState {
+    // Its tree, from the first show on. Empty before.
+    std::shared_ptr<Component> root;
+    // The page that build, onShow and onHide get, or NO_REF.
+    int handleRef = NO_REF;
+    bool shown = false;
+  };
+  std::vector<PageState> pages;
+
+  // The weak table from a component to its userdata.
+  int boxesRef = NO_REF;
   // Registry references of the tables that are given to functions.
   int uiRef = -1;
   std::array<int, MIRROR_SLOT_MAX> scrcpyRefs{-1, -1};

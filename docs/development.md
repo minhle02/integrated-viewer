@@ -71,7 +71,8 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 | `--title TEXT` | shows the text at the left end of the menu bar, and in the name of the window. |
 | `--fork TICKET` | joins the log of another window. **New window** gives this option to the new process. |
 | `--screenshot FILE.png` | draws one picture in a hidden window, then stops. The tests also use it. |
-| `--page integrated\|logcat\|settings` | with `--screenshot`: the page that the picture shows. |
+| `--page integrated\|logcat\|settings\|plugin:NAME/ID` | with `--screenshot`: the page that the picture shows. `plugin:app-manager/apps` is the page `apps` of the plugin `app-manager`. |
+| `--plugins FOLDER` | a folder of plugins, after the others: `docs/features/plugin-platform/examples` gives the examples. |
 | `--layout KEY` | with `--screenshot`: the layout that the picture shows. The usage text lists the keys. |
 
 The [Integrated view](#integrated-view) section lists the words that set up a picture of the Logcat page.
@@ -765,6 +766,19 @@ The settings page uses the example `options-lab` too: copy it, or list it in `ho
 | 30 | In Extensions, turn **Pointer** off with its switch | Its dot goes grey, its card leaves the panels, and its tasks stop. The other plugins go on. After a restart it stays off | |
 | 31 | Turn it on again | It loads again, with its card on each mirror that runs | |
 | 32 | Put `error('broke')` as the first line of `options-lab/main.lua`, and press **Reload** | The row of options-lab has a red dot and `main.lua:1: broke`. Its options leave the tree. Its log has the error. Take the line out, and press **Reload**: it is back | |
+
+The rail pages use the examples `components-lab` and `app-manager`: copy them, or list them in `host.js`, as the others. On the desktop, `--plugins docs/features/plugin-platform/examples` loads all examples from the source folder, and `--page plugin:components-lab/lab` opens the page at start.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 33 | Look at the rail | **Components** (shapes) and **Apps** (package) show after **Logcat**, before the gear | |
+| 34 | Click **Components** | The rail marks it. The page shows its title, then three sections with each kind of component. The View menu is off on it | |
+| 35 | Click each control in **Components** | The log of components-lab (Settings, Extensions, Log) gets one line for each change: the new value, or `pressed` and `released` for **Normal**. Disabled controls are grey and do nothing | |
+| 36 | Type in the text field, then click out of it | The log gets an `edit:` line at each key, and one `text:` line when you leave or press Enter | |
+| 37 | Click **Apps**, then **Refresh** | The list shows the packages of the device. Type a part of a name in the filter: only matching rows stay | |
+| 38 | Press **Start** on a row, then **Stop** | The app starts on the device, then stops | |
+| 39 | Make the window short, so that the pages do not fit | **More** (`…`) shows. A click opens a menu with the other pages, and a pick opens the page | |
+| 40 | Turn **components-lab** off in Extensions while its page shows | Its rail item goes, and the Integrated page shows | |
 
 ### Integrated view
 

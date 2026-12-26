@@ -55,6 +55,7 @@ The host moves from each mirror to the window. A plugin registers what it gives 
 | Why `openTunnel`, not `connect`? | It opens an ADB stream to a socket of the device: `tcp:<port>` or `localabstract:<name>` | The name says what it makes. No port opens on the computer |
 | How does a plugin name fit kvstorage? | A plugin name has lowercase letters, digits and `-` only | Its options are in the section `plugins.options.<name>`, and section names are lowercase |
 | What changed from API 2 in the names? | `overlay` is `mirrorOverlay`. The plugin's options are `options`, not settings | The names say their targets. "Setting" is any value that kvstorage keeps; an option is one that the user sees |
+| Which components go where, for now? | A page takes the flow kinds: `Text`, `Button`, `ToggleButton`, `Checkbox`, `Switch`, `Slider`, `TextField`, `Dropdown`, `SegmentedControl`, `ListRow`, `Progress`, `Divider`, `Spacer`, `Column`, `Row`, `Section`, `Tabs`. A card keeps `IconButton`, `RotaryControl`, `GridLayout`, `Custom` and `Slider`, and the panel's own painter. A wrong kind is an error that says so | The panel's painter has its own press model for keys, knobs and areas, which works and was checked by hand. Cards move to `ComponentPainter` later |
 | What stays of `panel.add`? | Nothing. `plugin.registerMirrorPluginCard` replaces it | One way. The plugins that ship with the app move with it |
 | How are the register calls named? | `register` and the exact target: `registerRailPage` puts a page on the rail, `registerMirrorPluginCard` puts a card in the extension panel of the mirror | A name that says where the thing shows. Later targets, such as a card in the logcat side panel, get their own name |
 
@@ -169,6 +170,7 @@ page:add(component)                 -- at the end
 page:insert(index, component)       -- at index, from 1
 page:remove(component)
 page:clear()
+page:children()                     --> a list of the components, in order
 page.id                             -- "apps"
 page:isShown()                      --> true while the user sees the page
 ```
@@ -192,7 +194,7 @@ A card lives while its mirror runs:
 | `enabled` | boolean | `true`. Grey and with no input when `false` |
 | `visible` | boolean | `true`. Takes no room when `false` |
 | `tooltip` | string | none |
-| `width` | number, in UI units | the component's own width |
+| `width` | number, in UI units | the component's own width. It sets the width of a control, and of a cell in a `Row` |
 | `grow` | boolean | `false`. In a `Row`, takes the free width |
 
 ```lua
@@ -202,12 +204,16 @@ c:setTooltip(text)
 c:parent()          --> the container, or nil
 ```
 
+- A component has one userdata: `c:parent() == column` is true.
+- A child of a page or a card has no parent: `parent()` gives `nil`.
+- A page holds at most 5000 components.
+
 #### 2.7.2 Text and actions
 
 | Component | Fields | Methods | Events |
 |---|---|---|---|
 | `Text` | `text`, `size` (`"normal"`, `"small"`, `"title"`), `mono`, `color` | `setText`, `getText` | none |
-| `Button` | `text`, `icon`, `kind` (`"normal"`, `"main"`, `"ghost"`, `"danger"`) | `setText` | `onPressed()`, `onReleased()` |
+| `Button` | `text`, `icon`, `kind` (`"normal"`, `"main"`; the UI kit has no other kind for now) | `setText` | `onPressed()`, `onReleased()` |
 | `IconButton` | `icon`, `text`, `key`, `shell` (as API 1) | `setText` | `onPressed()`, `onReleased()` |
 | `ToggleButton` | `text`, `icon`, `value` (boolean) | value API | `onChanged(on)` |
 
@@ -655,14 +661,14 @@ This section gives the modules, the classes and the main interfaces.
 | `settings-page/app`, `settings-page/ui` | new | The MVU feature of the settings page, and its view with the UI kit |
 | `plugin/core` | changed | The component tree with all kinds, the registry (`OptionSpec` list, `RailPageSpec` list, `CardSpec`), `MirrorSlot`, the ports `AdbDeviceChannel` and `ScrcpyChannel` (in place of `PluginDevice`), `PluginFileSource`, `ProcessHelpers`, `WorkerHelpers`, `HelperChannel`, `PluginLog`, the port `OptionStore` (the values of the options of each plugin) |
 | `plugin/lua` | changed | One API: the bindings of `plugin`, `options`, the components, `helper`, `system`, `require`. API 1 code goes |
-| `plugin/ui` | changed | `ComponentPainter`. `ExtensionPanel` takes the host and a mirror slot |
+| `plugin/ui` | changed | `ComponentPainter` and `RailPageView` for the pages. `ExtensionPanel` takes the host and a mirror slot, and keeps its own painter for the cards, for now |
 | `plugin/host` | changed | `PluginHost` for a window, `FolderFileSource`, `PackFileSource` (with miniz), `PackUnpacker`, `KvOptionStore` (`OptionStore` on kvstorage), `PluginListSettings` (the off list) |
 | `plugin/helper` | new | `HelperHub`, the loop's feature that runs process channels for `ProcessHelpers` |
 | `adb-device-jobs` | new | `AdbDeviceJobsUpdate` and its hub: the shell queue, the streams, the tunnels and the pushes, by serial, taken out of `MirrorHubUpdate` |
 | `scrcpy/mirror`, `scrcpy/app` | changed | The hub keeps only the mirror. `MirrorScrcpyChannel` replaces `MirrorPluginDevice` |
-| `ui-kit` | changed | `Switch` (new), `Divider`, `Section` and `Slider` (moved from `plugin/ui`) |
+| `ui-kit` | changed | `Switch` (new). `Divider`, `Section` and `Slider` of a page are drawn by `ComponentPainter` for now |
 | `ports` | changed | `Process` gets a folder, an environment, error output apart, and a group end |
-| `integrated/app`, `integrated/ui` | changed | `PAGE_SETTINGS`, the page of a plugin, rail items, the More item |
+| `integrated/app`, `integrated/ui` | changed | `PAGE_SETTINGS`, `PAGE_PLUGIN` with its `PluginPageRef`, rail items, the More item |
 | `platform` | changed | The process changes in `PollReactor` (POSIX and Windows). `BrowserWorker.js` and `WorkerHelpers` on the web |
 | `apps/integrated-common` | changed | `WindowPlugins`, `WindowAdbDeviceChannel`, the Appearance part of the catalog. `PanelOverlay` keeps only its panel and overlay |
 
@@ -672,7 +678,8 @@ This section gives the modules, the classes and the main interfaces.
 classDiagram
     class WindowPlugins {
         +tick(TickInput)
-        +railItems() span~RailItem~
+        +railPages() vector~RailPage~
+        +showPage(optional PluginPageRef)
         +drawPage(PluginPageRef, Look)
         +catalogParts() vector~OptionPart~
         +pluginRows() vector~PluginRow~
@@ -805,20 +812,31 @@ class PluginHost {
 ```cpp
 // One node. A container keeps its children; any node can have handlers.
 struct Component {
-  std::variant<Text, Button, IconButton, ToggleButton, Checkbox, Switch,
-               Slider, TextField, Dropdown, SegmentedControl, ListRow,
-               Progress, Divider, Column, Row, Section, GridLayout, Tabs,
-               Spacer, RotaryControl, Custom> node;
+  std::variant<IconButton, RotaryControl, GridLayout, Custom, Slider, Text,
+               Button, ToggleButton, Checkbox, Switch, TextField, Dropdown,
+               SegmentedControl, ListRow, Progress, Divider, Spacer, Column,
+               Row, Section, Tabs> node;
   Common common;              // enabled, visible, tooltip, width, grow
-  Component* parent = nullptr;
+  bool placed = false;        // in a container, a page or a card
   std::vector<std::shared_ptr<Component>> children;  // containers only
+  std::weak_ptr<Component> parent;  // empty in a page, a card or no place
+};
+
+// Which kinds go where, for now, and the handler of an event.
+class ComponentKinds {
+ public:
+  static bool isFlow(ComponentKind i_kind);       // a page takes it
+  static bool isCard(ComponentKind i_kind);       // a card takes it
+  static bool isContainer(ComponentKind i_kind);
+  static std::optional<FunctionRef> handlerOf(const Component& i_component,
+                                              ComponentEventKind i_event);
 };
 
 // What the user did in one frame, for the host to run after the paint.
 struct ComponentEvent {
   std::shared_ptr<Component> component;
   ComponentEventKind kind;   // PRESSED, RELEASED, CHANGED, EDITED
-  OptionValue value;         // for CHANGED and EDITED
+  ComponentValue value;      // none, bool, int64_t, double or string
 };
 
 class ComponentPainter {
@@ -827,10 +845,14 @@ class ComponentPainter {
   // changed is in the tree already; the events say which handlers to run.
   static std::vector<ComponentEvent> draw(const Component& i_root,
                                           const ui::Look& i_look,
-                                          bool i_enabled);
+                                          bool i_enabled,
+                                          ComponentPainterMemory& o_memory);
 };
 ```
 
+- `ComponentPainterMemory` keeps the text of a `TextField` while the user edits it, and the height of each node of a `Row`, to align it.
+- A `Row` whose children do not grow puts them one after another. A `Row` with a child that grows is a table of one row, so the child takes the free width.
+- `RailPageView` draws the title of a page and its tree, then gives the events to `LuaPlugin::handle`.
 - A handler never runs inside the paint. The host runs the events after the paint, as tasks, so a handler can change the tree with no harm to the paint.
 - A Lua userdata holds a `shared_ptr` to its node. A node that Lua no longer holds and no tree holds goes away.
 
@@ -919,16 +941,22 @@ Some work is only in the view, as ImGui keeps it: a click in the tree scrolls th
 ### 4.6 The page of a plugin in the shell
 
 ```cpp
-enum Page : uint8_t { PAGE_INTEGRATED, PAGE_LOGCAT, PAGE_SETTINGS, PAGE_MAX };
+enum Page : uint8_t {
+  PAGE_INTEGRATED, PAGE_LOGCAT, PAGE_SETTINGS, PAGE_PLUGIN, PAGE_MAX
+};
 
 struct PluginPageRef {
   std::string plugin;   // its name
   std::string id;       // the id of its rail page
 };
 
-using PageRef = std::variant<Page, PluginPageRef>;   // IntegratedState::page
+struct IntegratedState {
+  Page page;
+  PluginPageRef pluginPage;   // while page is PAGE_PLUGIN
+  // ...
+};
 
-struct RailItem {          // from WindowPlugins, in the order of the rail
+struct RailPage {          // from WindowPlugins, in the order of the rail
   std::string icon, title;
   PluginPageRef page;
 };
@@ -936,6 +964,8 @@ struct RailItem {          // from WindowPlugins, in the order of the rail
 
 - `Rail::draw` gets the rail items. It shows as many as fit over the gear, and puts the rest in **More**.
 - Ctrl+, (⌘, on macOS, as in VSCode) shows the settings page. The View menu is off on it.
+- `PluginPagePicked{ref}` shows a page of a plugin. `PAGE_PLUGIN` with a field, not a variant of pages: the shell compares the page in many places, and they stay as they are.
+- `WindowPlugins::showPage` runs once in each frame with the page shown: the first show of a page runs its `build`, and a change runs `onHide` and `onShow`.
 - `IntegratedUpdate` takes `PluginPagesChanged{refs}` after a reload. If the page shown is gone, the Integrated page shows.
 
 ### 4.7 Files of a plugin

@@ -1,0 +1,4 @@
+name = "app-manager"
+title = "App manager"
+entry_point = "main.lua"
+files = ["main.lua"]

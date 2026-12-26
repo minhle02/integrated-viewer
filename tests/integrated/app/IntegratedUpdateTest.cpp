@@ -18,6 +18,30 @@ TEST_CASE("IntegratedUpdate: PagePicked sets the page") {
         PAGE_LOGCAT);
 }
 
+TEST_CASE("IntegratedUpdate: a page of a plugin shows until it is gone") {
+  const PluginPageRef apps{.plugin = "app-manager", .id = "apps"};
+  // PagePicked cannot name a plugin's page.
+  CHECK(IntegratedUpdate::apply({}, PagePicked{PAGE_PLUGIN}).state.page ==
+        PAGE_INTEGRATED);
+  const auto step = IntegratedUpdate::apply({}, PluginPagePicked{apps});
+  CHECK(step.state.page == PAGE_PLUGIN);
+  CHECK(step.state.pluginPage == apps);
+  CHECK(step.out.empty());
+  // Still there: it stays.
+  const auto kept =
+      IntegratedUpdate::apply(step.state, PluginPagesChanged{{apps}});
+  CHECK(kept.state.page == PAGE_PLUGIN);
+  // Gone: the Integrated page shows.
+  const auto gone = IntegratedUpdate::apply(
+      step.state, PluginPagesChanged{{{.plugin = "app-manager", .id = "x"}}});
+  CHECK(gone.state.page == PAGE_INTEGRATED);
+  // Another page shows: nothing changes.
+  IntegratedState logcat;
+  logcat.page = PAGE_LOGCAT;
+  CHECK(IntegratedUpdate::apply(logcat, PluginPagesChanged{}).state.page ==
+        PAGE_LOGCAT);
+}
+
 namespace {
 
 // The state with the layout of two mirrors, and these widgets active.

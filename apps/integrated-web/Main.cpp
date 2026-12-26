@@ -269,6 +269,12 @@ class WebApp {
       apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
       // After the mirrors' steps: the plugins see each mirror as it is now.
       m_plugins.tick();
+      if (m_plugins.takePagesChanged()) {
+        m_integrated.dispatch(PluginPagesChanged{m_plugins.pageRefs()});
+      }
+      m_plugins.showPage(m_integrated.state().page == PAGE_PLUGIN
+                             ? std::optional(m_integrated.state().pluginPage)
+                             : std::nullopt);
       // The links are in the order of Widget, so the bits are the same.
       const WidgetSet active(m_bar.state().active.to_ulong());
       if (active != m_integrated.state().active) {
@@ -291,9 +297,9 @@ class WebApp {
       // The buttons that the site added. A frame is drawn after each change.
       const std::vector<platform::NavButton>& siteButtons = m_nav.buttons();
       m_railButtons = apps::RailButtons::of(siteButtons);
-      const std::optional<size_t> pressed =
-          ShellView::draw(m_integrated.state(), m_look,
-                          m_integrated.dispatcher(), m_pages, m_railButtons);
+      const std::optional<size_t> pressed = ShellView::draw(
+          m_integrated.state(), m_look, m_integrated.dispatcher(), m_pages,
+          m_railButtons, m_plugins.railPages());
       menubar::ChangeDeviceDialog::draw(m_bar.state(), CHANGE_QUESTION, m_look,
                                         m_bar.dispatcher());
       const IntegratedState& shell = m_integrated.state();
@@ -492,7 +498,8 @@ class WebApp {
                         return picked;
                       }},
                  {.offReason = "The Logcat page has no view settings"},
-                 {.offReason = "The Settings page has no view settings"}}};
+                 {.offReason = "The Settings page has no view settings"},
+                 {.offReason = "The page of a plugin has no view settings"}}};
     m_pages.bar = [this](const Page i_page) {
       menubar::MenuBarView::draw({.state = m_bar.state(),
                                   .title = m_title,
@@ -522,6 +529,9 @@ class WebApp {
            .appParts = m_plugins.appPartCount(),
            .plugins = rows},
           m_look, m_settingsMemory, m_settingsPage.dispatcher());
+    };
+    m_pages.plugin = [this](const PluginPageRef& i_page) {
+      m_plugins.drawPage(i_page, m_look);
     };
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
     m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));

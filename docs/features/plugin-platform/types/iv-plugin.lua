@@ -24,8 +24,154 @@
 
 -- Components ----------------------------------------------------------------
 
----A component, made by one of the `ui` constructors.
+---A component, made by one of the `ui` constructors. A card takes
+---IconButton, RotaryControl, GridLayout, Custom and Slider; a page takes the
+---others and Slider, for now.
 ---@class IvComponent
+local IvComponent = {}
+
+---@param on boolean Grey and with no input when false
+function IvComponent:setEnabled(on) end
+---@return boolean
+function IvComponent:isEnabled() end
+---@param on boolean Takes no room when false
+function IvComponent:setVisible(on) end
+---@return boolean
+function IvComponent:isVisible() end
+---@param text string? nil: none
+function IvComponent:setTooltip(text) end
+---The container, or nil: in a page, in a card, or in no place.
+---@return IvComponent?
+function IvComponent:parent() end
+
+---The fields of all components of a page.
+---@class IvCommonSpec
+---@field enabled? boolean true if not given
+---@field visible? boolean true if not given
+---@field tooltip? string
+---@field width? number The width of a control, or of a cell in a Row
+---@field grow? boolean In a Row: takes the free width
+
+---@class IvTextSpec: IvCommonSpec
+---@field text? string
+---@field size? "normal"|"small"|"title"
+---@field mono? boolean
+---@field color? IvColor
+
+---@class IvButtonSpec: IvCommonSpec
+---@field text? string A text or an icon, or both
+---@field icon? IvIconName
+---@field kind? "normal"|"main"
+---@field onPressed? fun() When the button goes down
+---@field onReleased? fun() When it goes up
+
+---@class IvToggleButtonSpec: IvCommonSpec
+---@field text? string
+---@field icon? IvIconName
+---@field value? boolean
+---@field onChanged? fun(on: boolean)
+
+---@class IvOnOffSpec: IvCommonSpec
+---@field text? string
+---@field value? boolean
+---@field onChanged? fun(on: boolean)
+
+---@class IvTextFieldSpec: IvCommonSpec
+---@field value? string
+---@field placeholder? string
+---@field mono? boolean
+---@field onChanged? fun(text: string) When the user presses Enter or leaves the field
+---@field onEdit? fun(text: string) At each edit
+
+---@class IvChoiceSpec: IvCommonSpec
+---@field choices (string|IvOptionChoice)[] From 1 to 1000, each value once
+---@field value? string One of the values. The first if not given
+---@field onChanged? fun(value: string)
+
+---@class IvListRowSpec: IvCommonSpec
+---@field text? string
+---@field detail? string At the right
+---@field icon? IvIconName
+---@field mono? boolean
+---@field selected? boolean
+---@field onPressed? fun()
+---The array part: components at the right of the row.
+
+---@class IvProgressSpec: IvCommonSpec
+---@field value? number From 0 to 1. nil: busy
+
+---@class IvSpacerSpec: IvCommonSpec
+---@field size? number 8 if not given
+
+---@class IvColumnSpec: IvCommonSpec
+---@field gap? number 8 if not given
+---The array part: the children.
+
+---@class IvRowSpec: IvCommonSpec
+---@field gap? number 8 if not given
+---@field align? "start"|"center"|"end" Up and down. "center" if not given
+---The array part: the children.
+
+---@class IvSectionSpec: IvCommonSpec
+---@field title? string
+---@field icon? IvIconName
+---The array part: the children.
+
+---@class IvTab
+---@field title string
+---@field content IvComponent
+
+---@class IvTabsSpec: IvCommonSpec
+---@field value? integer The tab shown, from 1
+---@field onChanged? fun(tab: integer)
+---The array part: IvTab tables.
+
+---A component with a value: Checkbox, Switch, ToggleButton, TextField,
+---Dropdown, SegmentedControl, Progress, Tabs and Slider. `setValue` gives back
+---the value that it kept, and never calls `onChanged`.
+---@class IvValue: IvComponent
+local IvValue = {}
+---@return boolean|integer|number|string|nil
+function IvValue:getValue() end
+---@param value boolean|integer|number|string|nil
+---@return boolean|integer|number|string|nil
+function IvValue:setValue(value) end
+---Dropdown and SegmentedControl. A value that is no longer a choice becomes
+---the first.
+---@param choices (string|IvOptionChoice)[]
+function IvValue:setChoices(choices) end
+
+---Text, Button, ToggleButton, Checkbox, Switch, ListRow and IconButton.
+---@class IvTexted: IvComponent
+local IvTexted = {}
+---@param text string
+function IvTexted:setText(text) end
+---@return string
+function IvTexted:getText() end
+---ListRow only.
+---@param text string
+function IvTexted:setDetail(text) end
+---ListRow only.
+---@param on boolean
+function IvTexted:setSelected(on) end
+
+---Column, Row, Section, Tabs and ListRow. A component is in one place at a
+---time: remove it before it goes to another.
+---@class IvContainer: IvComponent
+local IvContainer = {}
+---@param component IvComponent|IvTab An IvTab for Tabs
+function IvContainer:add(component) end
+---@param index integer From 1
+---@param component IvComponent|IvTab
+function IvContainer:insert(index, component) end
+---@param component IvComponent
+function IvContainer:remove(component) end
+function IvContainer:clear() end
+---@return IvComponent[]
+function IvContainer:children() end
+---Section only.
+---@param title string
+function IvContainer:setTitle(title) end
 
 ---@class IvIconButtonSpec
 ---@field icon IvIconName Lucide's name
@@ -151,6 +297,55 @@ function ui.Custom(spec) end
 ---@return IvSlider
 function ui.Slider(spec) end
 
+---@param spec IvTextSpec
+---@return IvTexted
+function ui.Text(spec) end
+---@param spec IvButtonSpec
+---@return IvTexted
+function ui.Button(spec) end
+---@param spec IvToggleButtonSpec
+---@return IvValue
+function ui.ToggleButton(spec) end
+---@param spec IvOnOffSpec
+---@return IvValue
+function ui.Checkbox(spec) end
+---@param spec IvOnOffSpec
+---@return IvValue
+function ui.Switch(spec) end
+---@param spec IvTextFieldSpec
+---@return IvValue
+function ui.TextField(spec) end
+---@param spec IvChoiceSpec
+---@return IvValue
+function ui.Dropdown(spec) end
+---@param spec IvChoiceSpec
+---@return IvValue
+function ui.SegmentedControl(spec) end
+---@param spec IvListRowSpec
+---@return IvContainer
+function ui.ListRow(spec) end
+---@param spec IvProgressSpec
+---@return IvValue
+function ui.Progress(spec) end
+---@param spec? IvCommonSpec
+---@return IvComponent
+function ui.Divider(spec) end
+---@param spec? IvSpacerSpec
+---@return IvComponent
+function ui.Spacer(spec) end
+---@param spec IvColumnSpec
+---@return IvContainer
+function ui.Column(spec) end
+---@param spec IvRowSpec
+---@return IvContainer
+function ui.Row(spec) end
+---@param spec IvSectionSpec
+---@return IvContainer
+function ui.Section(spec) end
+---@param spec IvTabsSpec
+---@return IvValue|IvContainer
+function ui.Tabs(spec) end
+
 -- The calls below work only in the `draw` function of a `Custom` area. Points
 -- are from the area's top left corner.
 
@@ -232,6 +427,31 @@ function IvCard:remove(component) end
 ---Takes all components out.
 function IvCard:clear() end
 
+---A rail page of a plugin: a column of components, with its title over it.
+---@class IvPage
+---@field id string The id of registerRailPage
+local IvPage = {}
+---@param component IvComponent
+function IvPage:add(component) end
+---@param index integer From 1
+---@param component IvComponent
+function IvPage:insert(index, component) end
+---@param component IvComponent
+function IvPage:remove(component) end
+function IvPage:clear() end
+---@return IvComponent[]
+function IvPage:children() end
+---@return boolean shown The user sees the page now
+function IvPage:isShown() end
+
+---@class IvRailPageSpec
+---@field id string Letters, digits, "-" and "_". Unique in the plugin
+---@field title string On the rail and at the top of the page
+---@field icon IvIconName
+---@field build fun(page: IvPage) A task, at the first show
+---@field onShow? fun(page: IvPage) A task, at each show
+---@field onHide? fun(page: IvPage) A task, at each hide
+
 ---@class IvMirrorPluginCardSpec
 ---@field build fun(card: IvCard, scrcpyChannel: IvScrcpyChannel) A task, each time that the mirror starts. The card's tasks end when the mirror stops
 
@@ -245,6 +465,11 @@ plugin = {}
 ---and once.
 ---@param spec IvMirrorPluginCardSpec
 function plugin.registerMirrorPluginCard(spec) end
+
+---Gives the plugin a page on the rail, after the app's pages. Only while the
+---plugin loads; at most 16. Pages that do not fit go into More.
+---@param spec IvRailPageSpec
+function plugin.registerRailPage(spec) end
 
 ---@alias IvOptionValue boolean|integer|number|string
 
