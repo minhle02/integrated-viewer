@@ -295,9 +295,39 @@ TEST_CASE("LuaPlugin: an unsafe library or function is not there") {
   CHECK(errorOf(*loaded->plugin).empty());
 }
 
-TEST_CASE("LuaPlugin: print goes to the log and does not fail") {
-  const auto loaded = loadScript("print('hello', 1, nil, {})");
+TEST_CASE("LuaPlugin: print goes to the plugin log") {
+  const auto loaded = loadScript("print('hello', 1, nil)\nprint('a\\nb')");
   CHECK_FALSE(loaded->plugin->error().has_value());
+  const auto& lines = loaded->plugin->log().lines();
+  REQUIRE(lines.size() == 4U);
+  CHECK(lines[0].text == "hello\t1\tnil");
+  CHECK(lines[0].level == PLUGIN_LOG_LEVEL_INFO);
+  CHECK(lines[1].text == "a");
+  CHECK(lines[2].text == "b");
+  CHECK(lines[3].text == "loaded: 0 options");
+}
+
+TEST_CASE("LuaPlugin: an error goes to the plugin log") {
+  const auto loaded = loadScript("print('before')\nerror('broke')");
+  REQUIRE(loaded->plugin->error().has_value());
+  const auto& lines = loaded->plugin->log().lines();
+  REQUIRE(lines.size() >= 2U);
+  CHECK(lines[0].text == "before");
+  CHECK(lines[1].level == PLUGIN_LOG_LEVEL_ERROR);
+  CHECK(has(lines[1].text, "panel.lua:2: broke"));
+}
+
+TEST_CASE("LuaPlugin: a plugin that is off has no state and no error") {
+  const Manifest manifest = manifestOf();
+  const auto off = LuaPlugin::off(manifest, "/plugins/test");
+  CHECK(off->isOff());
+  CHECK_FALSE(off->error().has_value());
+  CHECK(off->folder() == "/plugins/test");
+  CHECK(off->registry().options.empty());
+  CHECK_FALSE(off->hasCard());
+  off->startCard(MIRROR_SLOT_FIRST);
+  CHECK(off->cardTree(MIRROR_SLOT_FIRST) == nullptr);
+  CHECK(off->taskCount() == 0U);
 }
 
 TEST_CASE("LuaPlugin: require finds a file of files, by its dots") {

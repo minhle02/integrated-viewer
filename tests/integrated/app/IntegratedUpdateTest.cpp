@@ -11,6 +11,8 @@ TEST_CASE("IntegratedUpdate: PagePicked sets the page") {
   CHECK(step.out.empty());
   CHECK(IntegratedUpdate::apply(step.state, PagePicked{PAGE_INTEGRATED})
             .state.page == PAGE_INTEGRATED);
+  CHECK(IntegratedUpdate::apply(step.state, PagePicked{PAGE_SETTINGS})
+            .state.page == PAGE_SETTINGS);
   // A page that is not there changes nothing.
   CHECK(IntegratedUpdate::apply(step.state, PagePicked{PAGE_MAX}).state.page ==
         PAGE_LOGCAT);

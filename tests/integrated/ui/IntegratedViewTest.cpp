@@ -110,6 +110,9 @@ class Viewer {
         IntegratedView::draw(m_look, memory, LAYOUTS.at(state.layout), widgets);
       };
       pages.logcat = [this] { logcatPage = ImGui::GetContentRegionAvail(); };
+      pages.settings = [this] {
+        settingsPage = ImGui::GetContentRegionAvail();
+      };
       const mvu::Dispatch<IntegratedMsg> dispatch([this](IntegratedMsg i_msg) {
         sent.push_back(i_msg);
         // As the runtime would.
@@ -191,6 +194,7 @@ class Viewer {
   ImVec2& terminal = sizes.at(WIDGET_TERMINAL);
   ImVec2& logcat = sizes.at(WIDGET_LOGCAT);
   ImVec2 logcatPage;
+  ImVec2 settingsPage;
 
  private:
   FontFiles m_fontFiles;
@@ -302,6 +306,31 @@ TEST_CASE("ShellView: Ctrl+2 and Ctrl+1 pick the pages") {
   CHECK(viewer.state.page == PAGE_LOGCAT);
   chord(ImGuiKey_1);
   CHECK(viewer.state.page == PAGE_INTEGRATED);
+}
+
+TEST_CASE("ShellView: the gear at the bottom of the rail shows the settings") {
+  Viewer viewer;
+  viewer.buttons = {{ui::ICON_PLUS, "First"}};
+  viewer.frames(3U);
+  viewer.click(RAIL / 2.0F, HEIGHT - 4.0F - 24.0F);
+  CHECK(viewer.state.page == PAGE_SETTINGS);
+  CHECK(viewer.pressedButtons.empty());
+  viewer.frames(2U);
+  CHECK(viewer.settingsPage.x == WIDTH);
+  CHECK(viewer.settingsPage.y == HEIGHT - BAR);
+}
+
+TEST_CASE("ShellView: Ctrl+, picks the settings page") {
+  Viewer viewer;
+  ImGuiIO& io = ImGui::GetIO();
+  io.AddKeyEvent(ImGuiMod_Ctrl, true);
+  viewer.frames(2U);
+  io.AddKeyEvent(ImGuiKey_Comma, true);
+  viewer.frames(2U);
+  io.AddKeyEvent(ImGuiKey_Comma, false);
+  io.AddKeyEvent(ImGuiMod_Ctrl, false);
+  viewer.frames(2U);
+  CHECK(viewer.state.page == PAGE_SETTINGS);
 }
 
 TEST_CASE("ShellView: the buttons of the app are under the pages") {

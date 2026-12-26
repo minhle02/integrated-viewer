@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "AppearancePart.h"
 #include "AutoStart.h"
 #include "BundledFonts.h"
 #include "FetchAssetSource.h"
@@ -32,6 +33,7 @@
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
+#include "SettingsPageEffects.h"
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
@@ -87,6 +89,8 @@
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/settingspage/app/SettingsPageUpdate.h"
+#include "iv/settingspage/ui/SettingsPageView.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
 #include "iv/terminal/app/TerminalSource.h"
@@ -261,6 +265,7 @@ class WebApp {
       m_logcatRuntime.step();
       m_bar.step();
       m_integrated.step();
+      m_settingsPage.step();
       apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
       // After the mirrors' steps: the plugins see each mirror as it is now.
       m_plugins.tick();
@@ -374,7 +379,7 @@ class WebApp {
                        [this](const uint32_t i_milliseconds) {
                          m_window->redrawWithin(i_milliseconds);
                        }},
-                  std::make_unique<scrcpy::FetchAssetSource>()),
+                  &m_store, std::make_unique<scrcpy::FetchAssetSource>()),
         // The two mirrors, each with a card of each plugin. Each panel keeps
         // its own choice. The second takes no display by itself:
         // SecondDisplay gives it one.
@@ -456,7 +461,9 @@ class WebApp {
               m_window->waker()),
         m_shellEffects(m_links, &m_store),
         m_integrated(shellStart(m_ticket, m_store), m_shellEffects, {},
-                     m_window->waker()) {
+                     m_window->waker()),
+        m_settingsEffects(m_plugins),
+        m_settingsPage({}, m_settingsEffects, {}, m_window->waker()) {
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
@@ -484,7 +491,8 @@ class WebApp {
                                           m_integrated.dispatcher());
                         return picked;
                       }},
-                 {.offReason = "The Logcat page has no view settings"}}};
+                 {.offReason = "The Logcat page has no view settings"},
+                 {.offReason = "The Settings page has no view settings"}}};
     m_pages.bar = [this](const Page i_page) {
       menubar::MenuBarView::draw({.state = m_bar.state(),
                                   .title = m_title,
@@ -499,6 +507,21 @@ class WebApp {
       m_pageAfter =
           logcat::AppView::fill(m_logcatRuntime.state(), m_look, m_pageMemory,
                                 m_logcatRuntime.dispatcher());
+    };
+    // The Appearance part of the settings page is the theme of the menu bar.
+    m_plugins.setAppParts({apps::AppearancePart::make(
+        [this] { return m_bar.state().theme; },
+        [this](std::optional<std::string> i_name) {
+          m_bar.dispatch(menubar::ThemePicked{std::move(i_name)});
+        })});
+    m_pages.settings = [this] {
+      const std::vector<settingspage::PluginRow> rows = m_plugins.pluginRows();
+      settingspage::SettingsPageView::draw(
+          {.state = m_settingsPage.state(),
+           .parts = m_plugins.catalog().parts(),
+           .appParts = m_plugins.appPartCount(),
+           .plugins = rows},
+          m_look, m_settingsMemory, m_settingsPage.dispatcher());
     };
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
     m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));
@@ -624,6 +647,9 @@ class WebApp {
   mvu::Runtime<menubar::MenuBarUpdate> m_bar;
   apps::ShellEffects m_shellEffects;
   mvu::Runtime<IntegratedUpdate> m_integrated;
+  apps::SettingsPageEffects m_settingsEffects;
+  mvu::Runtime<settingspage::SettingsPageUpdate> m_settingsPage;
+  settingspage::SettingsPageMemory m_settingsMemory;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;
   std::array<menubar::ViewPanel, PAGE_MAX> m_panels;

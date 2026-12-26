@@ -246,6 +246,55 @@ plugin = {}
 ---@param spec IvMirrorPluginCardSpec
 function plugin.registerMirrorPluginCard(spec) end
 
+---@alias IvOptionValue boolean|integer|number|string
+
+---A choice of a "choice" option: the value that is kept, and what the
+---drop-down shows. A plain string is a value and its label.
+---@class IvOptionChoice
+---@field value string
+---@field label? string The value, if none
+
+---@class IvOptionSpec
+---@field key string Letters, digits, "-" and "_"; not "version". Unique in the plugin
+---@field type "boolean"|"integer"|"number"|"string"|"choice"
+---@field default IvOptionValue Of the type, in the range, one of the choices
+---@field title string The name that the settings page shows
+---@field description? string Under the title
+---@field min? number "integer" and "number" only
+---@field max? number "integer" and "number" only
+---@field choices? (string|IvOptionChoice)[] "choice" only, in the drop-down's order
+
+---Gives the plugin an option on the settings page, in the order of the calls.
+---Only while the plugin loads. At most 200. A spec that breaks a rule is an
+---error with its line.
+---@param spec IvOptionSpec
+function plugin.registerOption(spec) end
+
+---The options of the plugin. The app keeps them between runs.
+---@class IvOptions
+options = {}
+
+---The value of an option, or its default. Not while the plugin loads.
+---@param key string A key that the plugin registered
+---@return IvOptionValue
+function options.get(key) end
+
+---Keeps a value and shows it on the settings page. It does not call the
+---function of `onChanged`. Not while the plugin loads. A value at the default
+---is not kept: the default shows again after it.
+---@param key string A key that the plugin registered
+---@param value IvOptionValue
+---@return true|nil ok
+---@return "invalid"|"not kept"|nil reason
+---@return string|nil message Such as "Must be from 1 to 40"
+function options.set(key, value) end
+
+---Runs a function as a task for each change on the settings page, and for
+---Reset, with the default. One for each plugin: a second call replaces it;
+---nil stops it. Not in a draw function.
+---@param handler fun(key: string, value: IvOptionValue)|nil
+function options.onChanged(handler) end
+
 ---Facts about the app.
 ---@class IvSystem
 ---@field platform "macos"|"windows"|"linux"|"web"

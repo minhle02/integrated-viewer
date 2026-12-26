@@ -22,10 +22,11 @@ struct RailButton {
 };
 
 // The narrow bar at the left edge of the window, from the top to the bottom:
-// one item for each page, and the page shown is marked. Under them, a little
-// apart, are the buttons of the app. It fills the height of the current Dear
-// ImGui area, at its left. Room for the buttons is the app's care: those that
-// do not fit are cut off.
+// an item for the Integrated and Logcat pages, and the page shown is marked.
+// Under them, a little apart, are the buttons of the app. The gear of the
+// settings page is always last, at the bottom. It fills the height of the
+// current Dear ImGui area, at its left. Room for the buttons is the app's care:
+// those that do not fit are cut off.
 class Rail {
  public:
   // The index in i_buttons of the button that was pressed, if one was.

@@ -20,13 +20,14 @@ struct Pages {
   std::function<void(Page)> bar;
   std::function<void()> integrated;
   std::function<void()> logcat;
+  std::function<void()> settings;
 };
 
 // The whole window: the rail at the left, with the app's buttons under its
 // pages; at its right the menu bar, and under it the page shown. The app
 // draws its dialogs after it.
-// Ctrl+1 and Ctrl+2 (⌘1 and ⌘2 on macOS) pick the pages, unless a dialog is
-// open.
+// Ctrl+1 and Ctrl+2 (⌘1 and ⌘2 on macOS) pick the pages, and Ctrl+, (⌘, on
+// macOS) the settings page, unless a dialog is open.
 class ShellView {
  public:
   // The index in i_buttons of the button of the rail that was pressed in this

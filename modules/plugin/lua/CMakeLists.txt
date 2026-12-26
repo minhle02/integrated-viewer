@@ -6,6 +6,7 @@ iv_add_module(iv_plugin_lua
     src/AssetBindings.cpp
     src/Bindings.cpp
     src/LuaPlugin.cpp
+    src/OptionBindings.cpp
     src/Sandbox.cpp
     src/StreamBindings.cpp
     src/TaskScheduler.cpp

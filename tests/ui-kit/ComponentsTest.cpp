@@ -26,6 +26,7 @@
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/Splitter.h"
+#include "iv/ui/Switch.h"
 #include "iv/ui/TabBar.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ThemeDropdown.h"
@@ -276,6 +277,25 @@ TEST_CASE("A toggle button and a checkbox report their clicks") {
   REQUIRE(checks == 0U);
   screen.click(5.0F, CONTROL_HEIGHT + 8.0F + MIDDLE - 4.0F);
   REQUIRE(checks == 1U);
+}
+
+TEST_CASE("A switch reports a click on its track or its label") {
+  uint32_t clicks = 0U;
+  bool on = false;
+  Screen screen([&](const Look& i_look) {
+    if (Switch::draw({.label = "on", .on = on}, i_look)) {
+      ++clicks;
+      on = !on;
+    }
+  });
+  screen.click(Switch::TRACK_WIDTH / 2.0F, MIDDLE);
+  CHECK(clicks == 1U);
+  CHECK(on);
+  screen.click(Switch::TRACK_WIDTH + 12.0F, MIDDLE);
+  CHECK(clicks == 2U);
+  CHECK_FALSE(on);
+  screen.click(200.0F, MIDDLE);
+  CHECK(clicks == 2U);
 }
 
 TEST_CASE("A segmented control reports a segment other than the chosen one") {

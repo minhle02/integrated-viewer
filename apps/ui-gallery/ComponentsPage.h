@@ -59,6 +59,7 @@ class ComponentsPage {
   // V, D, I, W, E, F and S.
   std::array<bool, 7> m_levels = {};
   bool m_matchCase = false;
+  bool m_pluginOn = true;
   uint32_t m_kind = 0U;
   ui::UserColor m_color{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE};
   uint32_t m_style = ui::USER_COLOR_STYLE_TEXT;

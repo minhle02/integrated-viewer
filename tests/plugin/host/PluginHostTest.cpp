@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
+#include "MemoryKvBackend.h"
 #include "PluginTestSupport.h"
+#include "iv/kvstorage/Store.h"
 #include "iv/plugin/host/PluginHost.h"
 #include "support/Required.h"
 
@@ -385,6 +387,100 @@ TEST_CASE("PluginHost: the end of the first mirror ends a capture") {
   host.tick();
   host.tick();
   CHECK(device.calls == Calls{"shell no device"});
+}
+
+TEST_CASE("PluginHost: a plugin that is off is listed, but not loaded") {
+  const TempFolder root;
+  writePlugin(root, {.folder = "a", .name = "a"});
+  writePlugin(root, {.folder = "b", .name = "b"});
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["plugins.list"] = "off = ['b']\n";
+  auto store = kvstorage::Store::open(backend);
+  RecordingDevice device;  // outlives the host
+  PluginHost host({root.path()}, {}, nullptr, &store);
+  connect(host, device);
+  host.tick();
+  CHECK(namesOf(host) == std::vector<std::string>{"a", "b"});
+  CHECK_FALSE(host.plugins()[0]->isOff());
+  CHECK(host.plugins()[1]->isOff());
+  CHECK_FALSE(host.plugins()[1]->error().has_value());
+  CHECK(host.plugins()[1]->cardTree(MIRROR_SLOT_FIRST) == nullptr);
+  CHECK(host.plugins()[1]->folder() == root.path() / "b");
+}
+
+TEST_CASE("PluginHost: the switch of one plugin keeps the tasks of others") {
+  const TempFolder root;
+  writePlugin(root, {.folder = "a", .name = "a", .script = R"(
+    task.spawn(function() task.sleep(100000) end)
+  )"});
+  writePlugin(root, {.folder = "b", .name = "b"});
+  kvstorage::MemoryKvBackend backend;
+  auto store = kvstorage::Store::open(backend);
+  RecordingDevice device;  // outlives the host
+  PluginHost host({root.path()}, {}, nullptr, &store);
+  connect(host, device);
+  host.tick();
+  REQUIRE(host.plugins()[0]->taskCount() == 1U);
+  const LuaPlugin* const first = host.plugins()[0].get();
+  const uint64_t generation = host.generation();
+
+  host.setOff("b", true);
+  CHECK(host.generation() == generation + 1U);
+  CHECK(host.plugins()[1]->isOff());
+  CHECK(host.plugins()[0].get() == first);
+  CHECK(host.plugins()[0]->taskCount() == 1U);
+  CHECK(PluginListSettings::readOff(&store) == PluginListSettings::Names{"b"});
+
+  // On again: loaded in its place, with its card on the mirror that runs.
+  host.setOff("b", false);
+  CHECK_FALSE(host.plugins()[1]->isOff());
+  CHECK(host.plugins()[1]->cardTree(MIRROR_SLOT_FIRST) != nullptr);
+  CHECK(PluginListSettings::readOff(&store).empty());
+
+  // No such plugin, or no change: nothing.
+  host.setOff("b", false);
+  host.setOff("nobody", true);
+  CHECK(host.generation() == generation + 2U);
+}
+
+TEST_CASE("PluginHost: reload reads the off list again") {
+  const TempFolder root;
+  writePlugin(root, {.folder = "a", .name = "a"});
+  kvstorage::MemoryKvBackend backend;
+  auto store = kvstorage::Store::open(backend);
+  PluginHost host({root.path()}, {}, nullptr, &store);
+  CHECK_FALSE(host.plugins()[0]->isOff());
+  PluginListSettings::writeOff(store, {"a"});
+  host.reload();
+  CHECK(host.plugins()[0]->isOff());
+}
+
+TEST_CASE("PluginHost: the options of the plugins are kept in the store") {
+  const TempFolder root;
+  writePlugin(root, {.folder = "a", .name = "rec", .script = R"(
+    plugin.registerOption{ key = "bitrate", type = "integer", default = 8,
+      title = "Bit rate" }
+  )"});
+  kvstorage::MemoryKvBackend backend;
+  auto store = kvstorage::Store::open(backend);
+  {
+    const PluginHost host({root.path()}, {}, nullptr, &store);
+    REQUIRE(host.plugins()[0]->setOption("bitrate", int64_t{20}));
+  }
+  const PluginHost again({root.path()}, {}, nullptr, &store);
+  CHECK(again.plugins()[0]->option("bitrate") ==
+        options::OptionValue{int64_t{20}});
+
+  // With no store, the values live in the host, across a reload.
+  PluginHost alone({root.path()});
+  REQUIRE(alone.plugins()[0]->setOption("bitrate", int64_t{30}));
+  alone.reload();
+  CHECK(alone.plugins()[0]->option("bitrate") ==
+        options::OptionValue{int64_t{30}});
+  // And so does the off list.
+  alone.setOff("rec", true);
+  alone.reload();
+  CHECK(alone.plugins()[0]->isOff());
 }
 
 }  // namespace iv::plugin

@@ -94,7 +94,7 @@ int addTraceback(lua_State* const o_lua) {
   return 1;
 }
 
-// `print` writes to the app's log, with the plugin's name.
+// `print` writes one line to the plugin log, not to the app's log.
 int printToLog(lua_State* const o_lua) {
   const int32_t count = lua_gettop(o_lua);
   luaL_Buffer buffer;
@@ -108,9 +108,9 @@ int printToLog(lua_State* const o_lua) {
   }
   luaL_pushresult(&buffer);
   size_t size = 0U;
-  [[maybe_unused]] const char* const text = lua_tolstring(o_lua, -1, &size);
-  IV_LOG_INFO("plugin {}: {}", Sandbox::contextOf(o_lua).name,
-              std::string_view(text, size));
+  const char* const text = lua_tolstring(o_lua, -1, &size);
+  Sandbox::contextOf(o_lua).log.add(PLUGIN_LOG_LEVEL_INFO,
+                                    std::string_view(text, size));
   return 0;
 }
 

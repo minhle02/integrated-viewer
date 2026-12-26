@@ -11,7 +11,7 @@ namespace {
 
 // Wide enough for a name such as "Integrated".
 constexpr float ITEM_WIDTH = 60.0F;
-constexpr float ITEM_HEIGHT = 48.0F;
+constexpr float ITEM_HEIGHT = RAIL_ITEM_HEIGHT;
 // The icon's line, and the name's under it, from the top of the item.
 constexpr float ICON_TOP = 8.0F;
 constexpr float LABEL_TOP = 28.0F;

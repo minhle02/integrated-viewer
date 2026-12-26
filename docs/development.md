@@ -71,7 +71,7 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 | `--title TEXT` | shows the text at the left end of the menu bar, and in the name of the window. |
 | `--fork TICKET` | joins the log of another window. **New window** gives this option to the new process. |
 | `--screenshot FILE.png` | draws one picture in a hidden window, then stops. The tests also use it. |
-| `--page integrated\|logcat` | with `--screenshot`: the page that the picture shows. |
+| `--page integrated\|logcat\|settings` | with `--screenshot`: the page that the picture shows. |
 | `--layout KEY` | with `--screenshot`: the layout that the picture shows. The usage text lists the keys. |
 
 The [Integrated view](#integrated-view) section lists the words that set up a picture of the Logcat page.
@@ -748,6 +748,23 @@ These checks use the two examples in `docs/features/plugin-platform/examples`: `
 | 18 | Start the second mirror, and open its panel | Each plugin has a card there too. The Pointer card says `The overlay is on the first mirror.` A key of the Navigation card goes to the display of the second mirror | |
 | 19 | Stop the second mirror | Its cards show `Starts with the mirror`. The cards of the first mirror do not change | |
 | 20 | In the AAOS card, press a nudge of the rotary control | The device gets the nudge (a shell command over ADB) | |
+
+The settings page uses the example `options-lab` too: copy it, or list it in `host.js`, as the others.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 21 | Press the gear at the bottom of the rail, then Ctrl+1, then Ctrl+, (⌘, on macOS) | The settings page shows, with the gear marked, then the Integrated page, then the settings page again. The View menu is off on it | |
+| 22 | Pick another theme in **Appearance: Theme** | The window takes the theme at once. The Theme drop-down of the menu bar shows the same one. The option has a mark at its left | |
+| 23 | Pick a theme in the menu bar | **Appearance: Theme** shows it | |
+| 24 | Move the mouse over **Theme**, and press **Reset to System** | The theme follows the system again, and the mark goes | |
+| 25 | In **Options lab**, type 99 in **Video bit rate**, and press Enter | The field stays red, with `Must be from 1 to 40` under it. Type 12 and press Enter: the red goes, the mark shows, and the log of options-lab gets `hello: bitrate is 12` | |
+| 26 | Tick **Verbose**, pick **Whole output** in **Output**, type 1.5 in **Scale** | Each change gives a log line, and with Verbose on, a line for each option | |
+| 27 | Close the app and start it again | The options keep their values. Settings, Extensions, Log of options-lab: a new `started` line | |
+| 28 | Type `pre` in the search | Only options with `pre` in the title, the description or the key show. The tree shows the count of each part, and hides a part with none. The plugin list and Reload are hidden | |
+| 29 | Click **Options lab** in the tree | The list scrolls to its part, and the tree marks it | |
+| 30 | In Extensions, turn **Pointer** off with its switch | Its dot goes grey, its card leaves the panels, and its tasks stop. The other plugins go on. After a restart it stays off | |
+| 31 | Turn it on again | It loads again, with its card on each mirror that runs | |
+| 32 | Put `error('broke')` as the first line of `options-lab/main.lua`, and press **Reload** | The row of options-lab has a red dot and `main.lua:1: broke`. Its options leave the tree. Its log has the error. Take the line out, and press **Reload**: it is back | |
 
 ### Integrated view
 

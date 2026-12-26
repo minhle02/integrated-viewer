@@ -168,6 +168,8 @@ void TaskScheduler::cancelAll() {
     if (const auto error = cancel(id, m_main)) {
       IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.name,
                      *error);
+      m_context.log.add(PLUGIN_LOG_LEVEL_WARNING,
+                        std::format("a task that ended: {}", *error));
     }
   }
 }
@@ -184,6 +186,8 @@ void TaskScheduler::cancelOwned(const uint8_t i_owner) {
     if (const auto error = cancel(id, m_main)) {
       IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.name,
                      *error);
+      m_context.log.add(PLUGIN_LOG_LEVEL_WARNING,
+                        std::format("a task that ended: {}", *error));
     }
   }
 }

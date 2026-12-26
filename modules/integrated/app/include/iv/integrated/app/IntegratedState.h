@@ -23,6 +23,7 @@ using WidgetSet = std::bitset<WIDGET_MAX>;
 enum Page : uint8_t {
   PAGE_INTEGRATED = 0,  // the widgets of the layout
   PAGE_LOGCAT,          // the full logcat viewer
+  PAGE_SETTINGS,        // the options of the app and of the plugins
   PAGE_MAX,
 };
 

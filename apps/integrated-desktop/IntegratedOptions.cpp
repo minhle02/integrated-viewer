@@ -75,10 +75,15 @@ bool takeOption(Options& o_options, const std::string_view i_word,
     }
     o_options.layout = static_cast<Layout>(found - LAYOUTS.begin());
   } else if (i_word == "--page") {
-    if (i_value != "logcat" && i_value != "integrated") {
+    if (i_value == "logcat") {
+      o_options.page = PAGE_LOGCAT;
+    } else if (i_value == "settings") {
+      o_options.page = PAGE_SETTINGS;
+    } else if (i_value == "integrated") {
+      o_options.page = PAGE_INTEGRATED;
+    } else {
       return false;
     }
-    o_options.page = i_value == "logcat" ? PAGE_LOGCAT : PAGE_INTEGRATED;
   } else if (auto* const text = textOf(o_options, i_word)) {
     *text = i_value;
   } else {

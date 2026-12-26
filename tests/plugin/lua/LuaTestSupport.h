@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "PluginTestSupport.h"
+#include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/OverlayScene.h"
 #include "iv/plugin/lua/LuaPlugin.h"
 
@@ -45,8 +46,9 @@ inline std::string card(const std::string& i_body) {
 struct Loaded {
   TempFolder folder;
   FakeClock clock;
-  OverlayScene scene;      // before the plugin, which it outlives
-  RecordingDevice device;  // as the scene
+  OverlayScene scene;         // before the plugin, which it outlives
+  RecordingDevice device;     // as the scene
+  MemoryOptionStore options;  // as the scene
   std::unique_ptr<LuaPlugin> plugin;
 
   // One frame of the host. The first mirror runs or not: its card starts or
@@ -99,7 +101,8 @@ inline std::unique_ptr<Loaded> load(const std::string& i_script,
   loaded->plugin = LuaPlugin::load(manifest, loaded->folder.path(), i_limits,
                                    {.index = i_index,
                                     .scene = &loaded->scene,
-                                    .channels = &loaded->device.channels()});
+                                    .channels = &loaded->device.channels(),
+                                    .options = &loaded->options});
   if (loaded->plugin->hasCard()) {
     loaded->plugin->startCard(MIRROR_SLOT_FIRST);
   }

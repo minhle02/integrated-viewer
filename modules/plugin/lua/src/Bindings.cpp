@@ -13,6 +13,7 @@
 
 #include "AssetBindings.h"
 #include "BindingSupport.h"
+#include "OptionBindings.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
 #include "ScriptError.h"
@@ -1542,6 +1543,7 @@ void Bindings::install(lua_State* const o_lua) {
   lua_setfield(o_lua, -2, "name");
   lua_pushstring(o_lua, context.title.c_str());
   lua_setfield(o_lua, -2, "title");
+  OptionBindings::install(o_lua, -1);
   lua_setglobal(o_lua, "plugin");
 
   lua_newtable(o_lua);

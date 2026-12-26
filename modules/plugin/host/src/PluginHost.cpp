@@ -9,6 +9,7 @@
 
 #include "iv/base/Log.h"
 #include "iv/plugin/host/FolderAssetSource.h"
+#include "iv/plugin/host/KvOptionStore.h"
 
 namespace iv::plugin {
 namespace {
@@ -58,11 +59,17 @@ std::expected<Manifest, std::pair<Manifest, base::Error>> readManifest(
 
 PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
                        const Limits& i_limits,
-                       std::unique_ptr<AssetSource> i_assets)
+                       std::unique_ptr<AssetSource> i_assets,
+                       kvstorage::Store* const o_store)
     : m_folders(std::move(i_folders)),
       m_limits(i_limits),
       m_assets(i_assets ? std::move(i_assets)
-                        : std::make_unique<FolderAssetSource>()) {
+                        : std::make_unique<FolderAssetSource>()),
+      m_store(o_store),
+      m_options(o_store != nullptr
+                    ? std::unique_ptr<OptionStore>(
+                          std::make_unique<KvOptionStore>(*o_store))
+                    : std::make_unique<MemoryOptionStore>()) {
   loadAll();
 }
 
@@ -94,10 +101,73 @@ void PluginHost::reload() {
   loadAll();
 }
 
+std::unique_ptr<LuaPlugin> PluginHost::loadOne(
+    const std::filesystem::path& i_folder, const uint32_t i_index) {
+  auto manifest = readManifest(i_folder);
+  std::unique_ptr<LuaPlugin> loaded;
+  if (!manifest) {
+    loaded = LuaPlugin::broken(manifest.error().first, i_folder,
+                               manifest.error().second);
+  } else if (m_off.contains(manifest->name)) {
+    loaded = LuaPlugin::off(*manifest, i_folder);
+  } else {
+    loaded = LuaPlugin::load(*manifest, i_folder, m_limits,
+                             {.index = i_index,
+                              .scene = &m_scene,
+                              .assets = m_assets.get(),
+                              .channels = &m_channels,
+                              .options = m_options.get()});
+  }
+  IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().name,
+              i_folder.string(),
+              loaded->error()   ? loaded->error()->message
+              : loaded->isOff() ? "off"
+                                : "loaded");
+  return loaded;
+}
+
+void PluginHost::setOff(const std::string_view i_name, const bool i_off) {
+  const auto same = std::ranges::find_if(
+      m_plugins, [i_name](const std::unique_ptr<LuaPlugin>& i_plugin) {
+        return i_plugin->manifest().name == i_name;
+      });
+  if (same == m_plugins.end() || m_off.contains(i_name) == i_off) {
+    return;
+  }
+  if (i_off) {
+    m_off.emplace(i_name);
+  } else {
+    m_off.erase(m_off.find(i_name));
+  }
+  if (m_store != nullptr) {
+    PluginListSettings::writeOff(*m_store, m_off);
+  }
+  // The old one goes first, so that its shapes go before the new one draws.
+  const std::filesystem::path folder = (*same)->folder();
+  const auto index = static_cast<uint32_t>(same - m_plugins.begin());
+  (*same)->stop();
+  same->reset();
+  *same = loadOne(folder, index);
+  LuaPlugin& plugin = **same;
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    if (m_cardsRun.at(each)) {
+      plugin.startCard(static_cast<MirrorSlot>(each));
+    }
+  }
+  if (m_display.width != 0U && m_display.height != 0U) {
+    plugin.resized(m_display);
+  }
+  ++m_generation;
+}
+
 void PluginHost::loadAll() {
+  // With no store, the list lives in memory, across reloads.
+  if (m_store != nullptr) {
+    m_off = PluginListSettings::readOff(m_store);
+  }
   for (const std::filesystem::path& folder : m_folders) {
     for (const std::filesystem::path& plugin : subfolders(folder)) {
-      auto manifest = readManifest(plugin);
+      const auto manifest = readManifest(plugin);
       const std::string& name =
           manifest ? manifest->name : manifest.error().first.name;
       const auto same = std::ranges::find_if(
@@ -113,18 +183,7 @@ void PluginHost::loadAll() {
         m_plugins.emplace_back();
         m_scene.resize(m_plugins.size());
       }
-      std::unique_ptr<LuaPlugin> loaded =
-          manifest ? LuaPlugin::load(*manifest, plugin, m_limits,
-                                     {.index = index,
-                                      .scene = &m_scene,
-                                      .assets = m_assets.get(),
-                                      .channels = &m_channels})
-                   : LuaPlugin::broken(manifest.error().first,
-                                       manifest.error().second);
-      IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().name,
-                  plugin.string(),
-                  loaded->error() ? loaded->error()->message : "loaded");
-      m_plugins[index] = std::move(loaded);
+      m_plugins[index] = loadOne(plugin, index);
     }
   }
   m_scene.resize(m_plugins.size());

@@ -9,6 +9,9 @@
 #include <span>
 #include <vector>
 
+#include "iv/kvstorage/Store.h"
+#include "iv/plugin/core/OptionStore.h"
+#include "iv/plugin/host/PluginListSettings.h"
 #include "iv/plugin/lua/LuaPlugin.h"
 
 namespace iv::plugin {
@@ -23,10 +26,13 @@ class PluginHost {
   // The built-in folders come first. A plugin of a later folder replaces one of
   // an earlier folder that has the same name, in its place. A folder that does
   // not exist has no plugins. The declared files of the plugins come from
-  // i_assets; with none, from their folders.
+  // i_assets; with none, from their folders. The store keeps the values of the
+  // options and the plugins that are off, and must outlive this object. With
+  // none, both are kept in memory, for this run only.
   explicit PluginHost(std::vector<std::filesystem::path> i_folders,
                       const Limits& i_limits = {},
-                      std::unique_ptr<AssetSource> i_assets = nullptr);
+                      std::unique_ptr<AssetSource> i_assets = nullptr,
+                      kvstorage::Store* o_store = nullptr);
   PluginHost(const PluginHost&) = delete;
   PluginHost& operator=(const PluginHost&) = delete;
 
@@ -40,10 +46,18 @@ class PluginHost {
   AdbDeviceChannel* adbDeviceChannel() const;
   ScrcpyChannel* scrcpyChannel(MirrorSlot i_slot) const;
 
-  // Reads all the folders again. The tasks of the old plugins end first, and
-  // what they hold down goes up. Then the old plugins are gone: nothing may
-  // hold them. generation() changes. The cards start again at the next tick.
+  // Reads all the folders, and the plugins that are off, again. The tasks of
+  // the old plugins end first, and what they hold down goes up. Then the old
+  // plugins are gone: nothing may hold them. generation() changes. The cards
+  // start again at the next tick. A plugin that is off is listed, but not
+  // loaded.
   void reload();
+
+  // Turns one plugin off or on, and keeps that. The plugin stops, and is
+  // listed again in its place: off, or loaded from its folder, with its cards
+  // on the mirrors that run. The other plugins go on. generation() changes.
+  // Nothing if no plugin has the name, or if it already is so.
+  void setOff(std::string_view i_name, bool i_off);
 
   // Once each frame: starts the cards of a mirror that started, and stops
   // those of a mirror that stopped. Gives the answers of exec to the plugins.
@@ -72,6 +86,9 @@ class PluginHost {
 
  private:
   void loadAll();
+  // The plugin of a folder: loaded, off, or broken, at its index.
+  std::unique_ptr<LuaPlugin> loadOne(const std::filesystem::path& i_folder,
+                                     uint32_t i_index);
   // Starts or stops the cards of each mirror whose state changed.
   void followMirrors();
   TimePoint now() const;
@@ -80,6 +97,10 @@ class PluginHost {
   Limits m_limits;
   // Before the plugins, so that they outlive them.
   std::unique_ptr<AssetSource> m_assets;
+  kvstorage::Store* m_store;
+  std::unique_ptr<OptionStore> m_options;
+  // The names of the plugins that the user turned off.
+  PluginListSettings::Names m_off;
   PluginChannels m_channels;
   OverlayScene m_scene;
   std::vector<std::unique_ptr<LuaPlugin>> m_plugins;

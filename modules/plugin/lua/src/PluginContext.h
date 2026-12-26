@@ -17,6 +17,9 @@
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
+#include "iv/plugin/core/OptionStore.h"
+#include "iv/plugin/core/PluginLog.h"
+#include "iv/plugin/core/Registry.h"
 
 struct lua_State;
 
@@ -103,6 +106,15 @@ struct PluginContext {
   // The owner of the tasks that task.spawn makes outside a task, such as in
   // the draw function of a card's Custom area. See TaskScheduler.
   uint8_t callOwner = 0U;
+
+  // What the entry point registered.
+  Registry registry;
+  // Where the values of the options are kept. The host owns it.
+  OptionStore* optionStore = nullptr;
+  // The function of options.onChanged, or NO_REF.
+  int changedRef = NO_REF;
+  // print, the load, and the errors and warnings of the plugin.
+  PluginLog log;
 
   // The build function of registerMirrorPluginCard, or NO_REF.
   int cardBuildRef = NO_REF;

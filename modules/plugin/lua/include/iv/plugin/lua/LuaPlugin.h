@@ -3,19 +3,26 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include "iv/base/Error.h"
+#include "iv/options/OptionSpec.h"
 #include "iv/plugin/core/Action.h"
 #include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Manifest.h"
+#include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/OverlayScene.h"
+#include "iv/plugin/core/PluginLog.h"
+#include "iv/plugin/core/Registry.h"
 
 namespace iv::plugin {
 
@@ -47,6 +54,9 @@ struct PluginPlace {
   AssetSource* assets = nullptr;
   // The channels of the window. None: the device calls get "no device".
   const PluginChannels* channels = nullptr;
+  // Where the values of its options are kept. None: options.set fails, and
+  // options.get gives the defaults.
+  OptionStore* options = nullptr;
 };
 
 // One plugin: its Lua state, what its entry point registered, the tree of the
@@ -66,8 +76,14 @@ class LuaPlugin {
 
   // A plugin that could not even start, as its manifest is wrong: only its
   // error.
-  static std::unique_ptr<LuaPlugin> broken(const Manifest& i_manifest,
-                                           base::Error i_error);
+  static std::unique_ptr<LuaPlugin> broken(
+      const Manifest& i_manifest, const std::filesystem::path& i_folder,
+      base::Error i_error);
+
+  // A plugin that the user turned off: it is listed, but nothing of it runs.
+  // It has no error.
+  static std::unique_ptr<LuaPlugin> off(const Manifest& i_manifest,
+                                        const std::filesystem::path& i_folder);
 
   LuaPlugin(const LuaPlugin&) = delete;
   LuaPlugin& operator=(const LuaPlugin&) = delete;
@@ -77,6 +93,31 @@ class LuaPlugin {
   // Set: the plugin is off. The first line is the message, with its file and
   // line. The rest, if any, is the traceback.
   const std::optional<base::Error>& error() const;
+  // The user turned the plugin off.
+  bool isOff() const;
+  // The folder that the plugin came from.
+  const std::filesystem::path& folder() const;
+
+  // What the entry point registered. Empty for a plugin that is off, or that
+  // failed in its load.
+  const Registry& registry() const;
+  // The value of a registered option: the kept one if it fits, or the
+  // default. None for a key that the plugin did not register.
+  std::optional<options::OptionValue> option(std::string_view i_key) const;
+  // Keeps a value of a registered option, as options.set does. The default
+  // removes the key. The reason if the key is not registered, if the value
+  // does not fit, or if the store did not keep it. onChanged does not run.
+  std::expected<void, std::string> setOption(
+      std::string_view i_key, const options::OptionValue& i_value);
+  // The option goes back to its default: the key goes from the store.
+  void resetOption(std::string_view i_key);
+  // The user changed an option on the settings page: options.onChanged(key,
+  // value) starts as a task of the plugin. Nothing if the plugin is off,
+  // failed, or has no onChanged.
+  void optionChanged(std::string_view i_key,
+                     const options::OptionValue& i_value);
+  // print, the load, and the warnings and errors of the plugin.
+  const PluginLog& log() const;
 
   // The plugin registered a card for the mirrors' panels.
   bool hasCard() const;

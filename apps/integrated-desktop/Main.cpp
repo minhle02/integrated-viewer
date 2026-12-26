@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "AppearancePart.h"
 #include "AutoStart.h"
 #include "BundledFonts.h"
 #include "CrashReport.h"
@@ -36,6 +37,7 @@
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
 #include "SettingsFolder.h"
+#include "SettingsPageEffects.h"
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
@@ -87,6 +89,8 @@
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/settingspage/app/SettingsPageUpdate.h"
+#include "iv/settingspage/ui/SettingsPageView.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
 #include "iv/terminal/app/TerminalSource.h"
@@ -254,7 +258,8 @@ int32_t run(const Options& i_options) {
        .redrawWithin =
            [&screen](const uint32_t i_milliseconds) {
              screen.redrawWithin(i_milliseconds);
-           }});
+           }},
+      settingsStore);
 
   // The two mirrors, each with a card of each plugin. Each panel keeps its own
   // choice. The second takes no display by itself: SecondDisplay gives it one.
@@ -409,6 +414,16 @@ int32_t run(const Options& i_options) {
   mvu::Runtime<menubar::MenuBarUpdate> bar(std::move(barStart), barEffects,
                                            {barSource}, screen.waker());
   barOfPlugins = &bar;
+  // The Appearance part of the settings page is the theme of the menu bar.
+  plugins.setAppParts({apps::AppearancePart::make(
+      [&bar] { return bar.state().theme; },
+      [&bar](std::optional<std::string> i_name) {
+        bar.dispatch(menubar::ThemePicked{std::move(i_name)});
+      })});
+  apps::SettingsPageEffects settingsEffects(plugins);
+  mvu::Runtime<settingspage::SettingsPageUpdate> settingsPage(
+      {}, settingsEffects, {}, screen.waker());
+  settingspage::SettingsPageMemory settingsMemory;
   apps::ShellEffects shellEffects(links, settingsStore);
   mvu::Runtime<IntegratedUpdate> integrated(shellStart, shellEffects, {},
                                             screen.waker());
@@ -451,7 +466,8 @@ int32_t run(const Options& i_options) {
                                 integrated.dispatcher());
               return picked;
             }},
-       {.offReason = "The Logcat page has no view settings"}}};
+       {.offReason = "The Logcat page has no view settings"},
+       {.offReason = "The Settings page has no view settings"}}};
   const std::string_view title =
       i_options.title ? std::string_view(*i_options.title) : std::string_view{};
   const Pages pages{
@@ -472,6 +488,17 @@ int32_t run(const Options& i_options) {
             pageAfter =
                 logcat::AppView::fill(logcatRuntime.state(), look, pageMemory,
                                       logcatRuntime.dispatcher());
+          },
+      .settings =
+          [&] {
+            const std::vector<settingspage::PluginRow> rows =
+                plugins.pluginRows();
+            settingspage::SettingsPageView::draw(
+                {.state = settingsPage.state(),
+                 .parts = plugins.catalog().parts(),
+                 .appParts = plugins.appPartCount(),
+                 .plugins = rows},
+                look, settingsMemory, settingsPage.dispatcher());
           }};
   const std::function<void()> draw = [&] {
     first.runtime().step();
@@ -480,6 +507,7 @@ int32_t run(const Options& i_options) {
     logcatRuntime.step();
     bar.step();
     integrated.step();
+    settingsPage.step();
     apps::HandOver::run(bar.state(), links, bar.dispatcher());
     // After the mirrors' steps: the plugins see each mirror as it is now.
     plugins.tick();
@@ -591,7 +619,7 @@ int main(const int argc, const char* const argv[]) {
         "TEXT] [FILE...]\n"
         "       iv_integrated_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "                             [--adb PATH]\n"
-        "                             [--page integrated|logcat]\n"
+        "                             [--page integrated|logcat|settings]\n"
         "                             [--layout mirror-terminal-logcat|\n"
         "                                       two-mirrors-terminal|\n"
         "                                       two-mirrors|\n"

@@ -42,9 +42,10 @@ class OptionsParser {
  public:
   // --adb PATH, --fork TICKET, --title TEXT and files, and for a picture
   // --screenshot FILE with a theme after it if wanted, --page
-  // integrated|logcat, and --layout with the key of a layout, in any order.
-  // After --screenshot, these words set up the Logcat page: dark, light or a
-  // theme name, select, bookmark, filter, order, stream, pause, --quick TEXT,
+  // integrated|logcat|settings, and --layout with the key of a layout, in any
+  // order. After --screenshot, these words set up the Logcat page: dark, light
+  // or a theme name, select, bookmark, filter, order, stream, pause, --quick
+  // TEXT,
   // --search TEXT, --color-tag TEXT and --hide-tag TEXT. Any other word that
   // does not start with -- is a file. Nothing if the words make no sense.
   static std::optional<Options> parse(

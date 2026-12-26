@@ -64,6 +64,13 @@ iv_add_test(iv_kvstorage_tests
     kvstorage/TomlCodecTest.cpp
   DEPS iv_kvstorage)
 
+iv_add_test(iv_options_tests
+  SOURCES
+    options/OptionCatalogTest.cpp
+    options/OptionRulesTest.cpp
+    options/OptionSearchTest.cpp
+  DEPS iv_options)
+
 # The page of a webview keeps its settings through the extension. The backend
 # has no code of a browser, so it is tested as it is.
 iv_add_test(iv_webview_tests
@@ -454,12 +461,17 @@ if(IV_BUILD_UI)
   target_include_directories(iv_terminal_app_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
 
+  iv_add_test(iv_settings_page_tests
+    SOURCES settings-page/SettingsPageUpdateTest.cpp
+    DEPS iv_settings_page_app)
+
   iv_add_test(iv_plugin_core_tests
     SOURCES
       plugin/core/CardFlowTest.cpp
       plugin/core/LayoutTest.cpp
       plugin/core/ManifestTest.cpp
       plugin/core/OverlaySceneTest.cpp
+      plugin/core/PluginLogTest.cpp
       plugin/core/RotaryGeometryTest.cpp
       plugin/core/SliderGeometryTest.cpp
       plugin/core/TablesTest.cpp
@@ -468,7 +480,7 @@ if(IV_BUILD_UI)
   iv_add_test(iv_plugin_lua_tests
     SOURCES plugin/lua/LuaPluginTest.cpp plugin/lua/LuaTaskTest.cpp
       plugin/lua/LuaOverlayTest.cpp plugin/lua/LuaStreamTest.cpp
-      plugin/lua/LuaAssetTest.cpp
+      plugin/lua/LuaAssetTest.cpp plugin/lua/LuaOptionsTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -476,6 +488,7 @@ if(IV_BUILD_UI)
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/FolderAssetSourceTest.cpp
       plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
+      plugin/host/PluginOptionSettingsTest.cpp
     DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage)
   # The fake backend of the store's tests, beside the plugins' support.
   target_include_directories(iv_plugin_host_tests PRIVATE
@@ -525,6 +538,7 @@ if(IV_BUILD_UI)
       integrated/common/FeatureLinksTest.cpp
       integrated/common/PanelOverlayTest.cpp
       integrated/common/RailButtonsTest.cpp
+      integrated/common/SettingsPartsTest.cpp
       integrated/common/ShellPartsTest.cpp
       integrated/common/WindowAdbDeviceChannelTest.cpp
     DEPS iv_apps_integrated iv_imgui)
@@ -532,7 +546,8 @@ if(IV_BUILD_UI)
   # fake backend of the store's tests.
   target_include_directories(iv_apps_integrated_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine
-    ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage)
+    ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugin)
 
   iv_add_test(iv_integrated_ui_tests
     SOURCES integrated/ui/IntegratedViewTest.cpp
