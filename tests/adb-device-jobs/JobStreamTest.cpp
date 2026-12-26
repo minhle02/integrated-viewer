@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "iv/adbdevicejobs/JobStream.h"
+#include "support/Required.h"
 
 namespace iv::adbdevicejobs {
 namespace {
@@ -144,7 +145,7 @@ TEST_CASE("JobStream: bytes to send, then the end of the input") {
   std::string bytes;
   const auto ended = stream.takeToSend(bytes);
   REQUIRE(ended.has_value());
-  CHECK(*ended);
+  CHECK(testsupport::Required::of(ended));
   CHECK(bytes == "abcd");
   // The end of the input is given once.
   CHECK(stream.takeToSend(bytes) == std::optional<bool>(false));

@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <optional>
 #include <span>
@@ -48,6 +49,7 @@ class ClearCachesTask final : public ports::Task {
       m_caches.removeAll();
     } catch (...) {
       // They are tried again at the next start.
+      std::fputs("iv: old captures stay until the next start\n", stderr);
     }
   }
 

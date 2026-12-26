@@ -53,7 +53,7 @@ std::string blockText(Random& o_random, const size_t i_lines,
     } else if (kind == 1U) {
       text += "--------- beginning of main\n";
     } else if (kind == 2U) {
-      text += "\n";
+      text += '\n';
     } else {
       // Messages of words the patterns look for: some in other cases, some with
       // the letters the engine folds beyond ASCII (U+017F and U+212A), and some
@@ -311,7 +311,8 @@ TEST_CASE("FilterEvaluator on columns: the answers it gives on lines") {
 }
 
 TEST_CASE("FilterEvaluator on columns: a block without a column it needs") {
-  Random random(1U);
+  const uint32_t seed = GENERATE(1U);
+  Random random(seed);
   Decoded decoded;
   const ColumnParts levelsOnly;
   decode(decoded, blockText(random, 50U), &levelsOnly);
@@ -326,8 +327,8 @@ TEST_CASE("FilterEvaluator on columns: a block without a column it needs") {
   CHECK_FALSE(evaluator->evaluate(decoded.columns, {}, bits));
 
   // Filters that are not on, or are colors, need nothing.
-  Filter color{2U, FILTER_KIND_COLOR, true, when};
-  Filter off{3U, FILTER_KIND_POSITIVE, false, when};
+  const Filter color{2U, FILTER_KIND_COLOR, true, when};
+  const Filter off{3U, FILTER_KIND_POSITIVE, false, when};
   const std::vector<Filter> idleFilters{color, off};
   auto idle = FilterEvaluator::create(idleFilters);
   REQUIRE(idle.has_value());

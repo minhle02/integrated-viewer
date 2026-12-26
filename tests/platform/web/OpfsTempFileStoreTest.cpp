@@ -207,7 +207,7 @@ TEST_CASE("A capture is opened as a file of the captures' volume") {
   const std::string name = (*file)->path().filename().string();
   REQUIRE((*file)->append(bytesOf("one\ntwo\n")).has_value());
 
-  PickedFiles picked;
+  const PickedFiles picked;
   BrowserFileSystem browser(picked);
   RoutedFileSystem files;
   files.route(ports::VOLUME_ID_FILES, browser);

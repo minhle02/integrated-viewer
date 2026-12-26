@@ -38,7 +38,7 @@ void Recheck::next(const std::shared_ptr<Run>& i_owner) {
     }
     // A layer that no line of a block of the cache may pass, by its summary,
     // needs no read of the block.
-    LayerRules rules = BlockProcessor::rulesOf(
+    const LayerRules rules = BlockProcessor::rulesOf(
         layers, m_next, LayeredBlocks::summaryOf(*block));
     if (block->position.fileIndex == m_failedFile) {
       setUnread(m_next, *block, layers);

@@ -297,8 +297,8 @@ void FilterEvaluator::buildTables(const ColumnSource& i_block) {
          {std::span<const Rule>(m_negatives),
           std::span<const Rule>(m_positives)}) {
       for (const Rule& rule : rules) {
-        if (rule.patterns[field]) {
-          count = std::max(count, *rule.patterns[field] + 1U);
+        if (const auto& pattern = rule.patterns[field]) {
+          count = std::max(count, *pattern + 1U);
         }
       }
     }
@@ -347,10 +347,10 @@ bool FilterEvaluator::columnMatches(
       const Answer answer = field == MESSAGE_FIELD
                                 ? m_messageShown.ask(*pattern, o_search.line)
                                 : m_rowShown.ask(*pattern, o_search.line);
-      if (answer == Answer::No) {
+      if (answer == Answer::ANSWER_NO) {
         return false;
       }
-      if (answer == Answer::Yes) {
+      if (answer == Answer::ANSWER_YES) {
         continue;
       }
     }
@@ -391,10 +391,10 @@ bool FilterEvaluator::columnAnyFound(
       const Answer answer = field == MESSAGE_FIELD
                                 ? i_message.askAny(o_search.line)
                                 : i_row.askAny(o_search.line);
-      if (answer == Answer::Yes) {
+      if (answer == Answer::ANSWER_YES) {
         return true;
       }
-      if (answer == Answer::No) {
+      if (answer == Answer::ANSWER_NO) {
         continue;
       }
     }

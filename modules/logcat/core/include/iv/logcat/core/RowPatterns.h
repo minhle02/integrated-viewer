@@ -55,9 +55,9 @@ class RowPatterns {
   static constexpr uint8_t SKIP_BLOCKS = 8U;
 
   // Finds what the plans can for a block, of which i_aliveLines lines are to be
-  // looked at, and adds to io_stats what was done.
+  // looked at, and adds to o_stats what was done.
   void prepare(const ColumnSource& i_block, const MessageBlock& i_messages,
-               size_t i_aliveLines, MessageStats& io_stats);
+               size_t i_aliveLines, MessageStats& o_stats);
 
   // Whether the pattern may match some line of the block prepared.
   bool possible(size_t i_pattern) const { return m_possible[i_pattern] != 0U; }

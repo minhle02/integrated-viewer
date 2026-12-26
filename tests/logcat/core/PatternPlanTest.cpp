@@ -357,7 +357,7 @@ TEST_CASE("PatternPlan: a literal plan says what the engine says") {
     }
     const bool ignoreCase = random() % 3U == 0U;
     if (random() % 3U == 0U) {
-      pattern = "(?i)" + pattern;
+      pattern.insert(0U, "(?i)");
     }
     CAPTURE(pattern, ignoreCase);
     const TextMatch match{pattern, ignoreCase};

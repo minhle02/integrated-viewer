@@ -505,11 +505,13 @@ Offset<fb::NoticesSection> noticesSection(Builder& o_builder,
 // The 40 user colors, from the palette alone.
 Offset<fb::UserColorsSection> userColorsSection(Builder& o_builder) {
   std::vector<String> hues;
+  hues.reserve(ui::USER_HUE_MAX);
   for (uint8_t hue = 0U; hue < ui::USER_HUE_MAX; ++hue) {
     hues.push_back(text(
         o_builder, ui::UserPalette::hueLabel(static_cast<ui::UserHue>(hue))));
   }
   std::vector<String> shades;
+  shades.reserve(ui::USER_SHADE_MAX);
   for (uint8_t shade = 0U; shade < ui::USER_SHADE_MAX; ++shade) {
     shades.push_back(text(o_builder, ui::UserPalette::shadeLabel(
                                          static_cast<ui::UserShade>(shade))));

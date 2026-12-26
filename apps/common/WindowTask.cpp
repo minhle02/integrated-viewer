@@ -1,5 +1,6 @@
 #include "WindowTask.h"
 
+#include <cstdio>
 #include <utility>
 
 namespace iv::apps {
@@ -18,6 +19,7 @@ void WindowTask::run() noexcept {
   } catch (...) {
     // The work reports what goes wrong with an error in its answer. Anything
     // else is dropped: the answer is not given.
+    std::fputs("iv: a window task gave no answer\n", stderr);
   }
 }
 

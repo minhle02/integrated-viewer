@@ -19,9 +19,13 @@ class NoEffects final : public mvu::EffectRunner<Cmd, Msg> {
            const mvu::Dispatch<Msg>& /*i_dispatch*/) override {}
 };
 
-const ports::DeviceSnapshot DEVICES{
-    {{"R1", ports::DEVICE_STATUS_READY}, {"R2", ports::DEVICE_STATUS_OFFLINE}},
-    {}};
+const ports::DeviceSnapshot& devices() {
+  static const ports::DeviceSnapshot snapshot{
+      {{"R1", ports::DEVICE_STATUS_READY},
+       {"R2", ports::DEVICE_STATUS_OFFLINE}},
+      {}};
+  return snapshot;
+}
 
 }  // namespace
 
@@ -32,7 +36,7 @@ TEST_CASE("ScrcpyLink: it follows the scrcpy runtime") {
   ScrcpyLink link(runtime);
   CHECK_FALSE(link.active());
   CHECK_FALSE(link.hasReady("R1"));
-  runtime.dispatch(scrcpy::DevicesChanged{DEVICES});
+  runtime.dispatch(scrcpy::DevicesChanged{devices()});
   runtime.step();
   CHECK(link.hasReady("R1"));
   CHECK_FALSE(link.hasReady("R2"));
@@ -54,7 +58,7 @@ TEST_CASE("ScrcpyLink: start, and a mirror that ends with an error is lost") {
   mvu::Runtime<scrcpy::MirrorUpdate> runtime(scrcpy::MirrorState{}, effects, {},
                                              [] {});
   ScrcpyLink link(runtime);
-  runtime.dispatch(scrcpy::DevicesChanged{DEVICES});
+  runtime.dispatch(scrcpy::DevicesChanged{devices()});
   link.choose("R1");
   runtime.step();
   link.start();
@@ -72,7 +76,7 @@ TEST_CASE("ScrcpyLink: startable only with a list that has the display") {
   mvu::Runtime<scrcpy::MirrorUpdate> runtime(scrcpy::MirrorState{}, effects, {},
                                              [] {});
   ScrcpyLink link(runtime);
-  runtime.dispatch(scrcpy::DevicesChanged{DEVICES});
+  runtime.dispatch(scrcpy::DevicesChanged{devices()});
   link.choose("R1");
   runtime.step();
   // Display 0, but the list is not known yet.
@@ -97,7 +101,7 @@ TEST_CASE("TerminalLink: start, and a shell is lost only with an error") {
   mvu::Runtime<terminal::TerminalUpdate> runtime(terminal::TerminalState{},
                                                  effects, {}, [] {});
   TerminalLink link(runtime);
-  runtime.dispatch(terminal::DevicesChanged{DEVICES});
+  runtime.dispatch(terminal::DevicesChanged{devices()});
   link.choose("R1");
   runtime.step();
   link.start();
@@ -129,7 +133,7 @@ TEST_CASE("TerminalLink: it follows the terminal runtime") {
                                                  effects, {}, [] {});
   TerminalLink link(runtime);
   CHECK_FALSE(link.active());
-  runtime.dispatch(terminal::DevicesChanged{DEVICES});
+  runtime.dispatch(terminal::DevicesChanged{devices()});
   runtime.step();
   CHECK(link.hasReady("R1"));
   CHECK_FALSE(link.hasReady("R2"));
@@ -149,7 +153,7 @@ TEST_CASE("TerminalLink: a restart of adbd is busy too") {
   terminal::TerminalState state;
   state.restarting = terminal::AdbdRestart{};
   mvu::Runtime<terminal::TerminalUpdate> runtime(state, effects, {}, [] {});
-  TerminalLink link(runtime);
+  const TerminalLink link(runtime);
   CHECK(link.active());
 }
 
@@ -159,8 +163,8 @@ TEST_CASE("LogcatLink: it follows the logcat runtime") {
                                           [] {});
   LogcatLink link(runtime);
   CHECK_FALSE(link.active());
-  runtime.dispatch(
-      logcat::ToStream{logcat::DevicesListed{{DEVICES.devices, std::nullopt}}});
+  runtime.dispatch(logcat::ToStream{
+      logcat::DevicesListed{{devices().devices, std::nullopt}}});
   runtime.step();
   CHECK(link.hasReady("R1"));
   CHECK_FALSE(link.hasReady("R2"));

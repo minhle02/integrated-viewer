@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "iv/host/ProgressPacer.h"
+#include "support/Required.h"
 
 namespace iv::host {
 namespace {
@@ -11,7 +12,7 @@ namespace {
 using std::chrono::milliseconds;
 using Clock = ProgressPacer::Clock;
 
-const Clock::time_point START = Clock::time_point{} + std::chrono::hours{1};
+constexpr Clock::time_point START = Clock::time_point{} + std::chrono::hours{1};
 
 logcat::Event panel(const logcat::Panel i_panel, const uint64_t i_rows) {
   return logcat::PanelProgress{1U, i_panel, 1U, i_rows, i_rows, 100U};
@@ -47,7 +48,7 @@ TEST_CASE("ProgressPacer: progress goes at once after a rest, then waits",
                   START + milliseconds{50})
             .empty());
   REQUIRE(pacer.due());
-  CHECK(*pacer.due() == START + milliseconds{200});
+  CHECK(testsupport::Required::of(pacer.due()) == START + milliseconds{200});
 
   const auto sent = pacer.take({}, START + milliseconds{200});
   REQUIRE(sent.size() == 1U);

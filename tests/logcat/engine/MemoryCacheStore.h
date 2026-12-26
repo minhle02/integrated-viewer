@@ -85,7 +85,8 @@ class MemoryCacheStore final : public ports::CacheStore {
     const std::lock_guard lock(m_mutex);
     const std::string name = nameOf(i_source, i_identity);
     m_folders[name].locked = true;
-    return {nullptr, [this, name](void*) { unlock(name); }};
+    // The capture is not const, so that moving the lambda cannot throw.
+    return {nullptr, [this, name = std::string(name)](void*) { unlock(name); }};
   }
 
   // Reads of the packs, from any thread.

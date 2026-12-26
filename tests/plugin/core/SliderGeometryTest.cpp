@@ -185,7 +185,7 @@ TEST_CASE("SliderGeometry: a very narrow slider does not divide by zero") {
 }
 
 TEST_CASE("Layout: a slider is as wide as its cell, and has its own height") {
-  auto slider = std::make_shared<Component>();
+  const auto slider = std::make_shared<Component>();
   slider->node = SliderGeometry::make(0.0, 1.0, 0.1);
   CHECK(Layout::heightOf(*slider, 200.0F) == Approx(SLIDER_HEIGHT));
   const Arranged arranged = Layout::arrange(*slider, {0.0F, 0.0F}, 200.0F);

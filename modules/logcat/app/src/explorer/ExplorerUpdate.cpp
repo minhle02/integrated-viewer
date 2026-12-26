@@ -111,8 +111,8 @@ void on(const ExplorerStarted& i_msg, ExplorerState& o_state, Outs&) {
   }
 }
 
-void on(const FolderPressed&, ExplorerState& o_state, Outs& o_out) {
-  if (ExplorerRows::canOpenFolders(o_state)) {
+void on(const FolderPressed&, ExplorerState const& i_state, Outs& o_out) {
+  if (ExplorerRows::canOpenFolders(i_state)) {
     o_out.emplace_back(FolderChoiceWanted{});
   }
 }
@@ -205,8 +205,8 @@ void on(const SaveTickedPressed&, ExplorerState& o_state, Outs& o_out) {
   o_out.emplace_back(ExplorerSaveWanted{std::move(files)});
 }
 
-void on(const FileOpened& i_msg, ExplorerState& o_state, Outs& o_out) {
-  if (isFile(o_state, i_msg.file)) {
+void on(const FileOpened& i_msg, ExplorerState const& i_state, Outs& o_out) {
+  if (isFile(i_state, i_msg.file)) {
     o_out.emplace_back(ExplorerOpenWanted{{i_msg.file}});
   }
 }

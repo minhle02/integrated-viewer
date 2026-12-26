@@ -3,6 +3,7 @@
 
 #include "PluginTestSupport.h"
 #include "iv/plugin/host/PluginHost.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 namespace {
@@ -68,8 +69,8 @@ TEST_CASE("PluginHost: a folder that is not there has no plugins") {
 }
 
 TEST_CASE("PluginHost: a plugin of a later folder replaces one with its name") {
-  TempFolder builtin;
-  TempFolder user;
+  const TempFolder builtin;
+  const TempFolder user;
   writePlugin(builtin, {.folder = "aaos", .name = "aaos"});
   writePlugin(builtin, {.folder = "other", .name = "other"});
   writePlugin(user, {.folder = "mine", .name = "aaos", .script = R"(
@@ -111,12 +112,12 @@ TEST_CASE("PluginHost: a broken plugin is in the list and the others load") {
   // A bad manifest is named by its folder.
   CHECK(host.plugins()[2]->manifest().name == "c-manifest");
   CHECK(host.plugins()[2]->manifest().title == "c-manifest");
-  CHECK(host.plugins()[2]->error()->message.find("name is missing") !=
-        std::string::npos);
+  CHECK(testsupport::Required::of(host.plugins()[2]->error())
+            .message.find("name is missing") != std::string::npos);
   CHECK(host.plugins()[3]->error().has_value());
   REQUIRE(host.plugins()[4]->error().has_value());
-  CHECK(host.plugins()[4]->error()->message.find("\"id\" is gone") !=
-        std::string::npos);
+  CHECK(testsupport::Required::of(host.plugins()[4]->error())
+            .message.find("\"id\" is gone") != std::string::npos);
 }
 
 TEST_CASE("PluginHost: reload reads the folders again") {
@@ -153,7 +154,7 @@ TEST_CASE("PluginHost: tick runs the tasks of each plugin and says when next") {
       adbDeviceChannel.shell("b woke")
     end)
   )"});
-  auto now = std::make_shared<TimePoint>();
+  const auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
   RecordingDevice device;  // outlives the host
@@ -186,8 +187,8 @@ TEST_CASE("PluginHost: with no channels, a command gets no device") {
   PluginHost host({root.path()});
   host.tick();
   REQUIRE(host.plugins()[0]->error().has_value());
-  CHECK(host.plugins()[0]->error()->message.find("got nil no device") !=
-        std::string::npos);
+  CHECK(testsupport::Required::of(host.plugins()[0]->error())
+            .message.find("got nil no device") != std::string::npos);
 }
 
 TEST_CASE("PluginHost: an answer that no plugin waits for is dropped") {
@@ -304,7 +305,7 @@ TEST_CASE("PluginHost: the input goes to the watchers or to the capture") {
   )"});
   writePlugin(root,
               {.folder = "c", .name = "c", .script = "assert(overlay == nil)"});
-  auto now = std::make_shared<TimePoint>();
+  const auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
   RecordingDevice device;  // outlives the host

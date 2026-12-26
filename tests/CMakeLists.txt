@@ -1,5 +1,8 @@
 include(Catch)
 
+# For the helpers in tests/support.
+include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+
 # One executable per module, linking only that module, so a test cannot lean on
 # a layer the module itself cannot see.
 function(iv_add_test name)

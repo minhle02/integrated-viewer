@@ -45,9 +45,9 @@ void markLinesWithHit(const LiteralMatcher& i_matcher,
 
 // What is said of a pattern and a line without the regular expression engine.
 enum class Answer : uint8_t {
-  No,   // the line does not match
-  Yes,  // it does
-  Ask,  // the engine must say
+  ANSWER_NO,   // the line does not match
+  ANSWER_YES,  // it does
+  ANSWER_ASK,  // the engine must say
 };
 
 // How many patterns were answered by each plan, over the blocks looked at.
@@ -92,7 +92,7 @@ class MessagePatterns {
   // Finds what the plans can for a block, of which i_aliveLines lines are to be
   // looked at, and adds to i_stats what was done.
   void prepare(const MessageBlock& i_block, size_t i_aliveLines,
-               MessageStats& io_stats);
+               MessageStats& o_stats);
 
   // Whether the pattern may match some line of the block prepared: false only
   // if its plan found that no line has it, or can.

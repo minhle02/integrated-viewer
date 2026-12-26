@@ -33,6 +33,7 @@
 #include "iv/scrcpy/core/ServerArgs.h"
 #include "iv/scrcpy/core/StreamIntro.h"
 #include "iv/scrcpy/mirror/MirrorHubUpdate.h"
+#include "support/Required.h"
 
 namespace iv::scrcpy {
 namespace {
@@ -1182,7 +1183,8 @@ TEST_CASE("MirrorHubUpdate: a write that takes too long ends the run") {
   const auto* const stopped = rig.firstOf<Stopped>();
   REQUIRE(stopped != nullptr);
   REQUIRE(stopped->error.has_value());
-  CHECK(stopped->error->message == "the device did not take the input in time");
+  CHECK(testsupport::Required::of(stopped->error).message ==
+        "the device did not take the input in time");
   CHECK(rig.runEnded(base));
 }
 

@@ -199,7 +199,7 @@ TEST_CASE("ColumnBlock: a block decoded into again keeps nothing of the last") {
   ColumnBlock columns;
   REQUIRE(codec.decodeColumns(big.encoded.bytes, big.encoded.record,
                               ColumnParts::all(), columns));
-  ColumnParts levelsOnly;
+  const ColumnParts levelsOnly;
   REQUIRE(codec.decodeColumns(small.encoded.bytes, small.encoded.record,
                               levelsOnly, columns));
   checkBlock(columns, small, levelsOnly);

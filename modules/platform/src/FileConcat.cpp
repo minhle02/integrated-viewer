@@ -11,7 +11,7 @@
 namespace iv::platform {
 namespace {
 
-constexpr size_t PIECE = size_t{1} << 20;
+constexpr size_t PIECE = size_t{1U} << 20U;
 
 base::Error error(const base::ErrorCode i_code, const std::string& i_what,
                   const std::filesystem::path& i_path) {

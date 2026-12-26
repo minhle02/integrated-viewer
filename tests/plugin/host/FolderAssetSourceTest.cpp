@@ -9,7 +9,7 @@
 namespace iv::plugin {
 
 TEST_CASE("FolderAssetSource: a declared file is ready at once") {
-  TempFolder folder;
+  const TempFolder folder;
   folder.write("plugin/data/keys.txt", "KEY_A 30");
   FolderAssetSource source;
 
@@ -28,7 +28,7 @@ TEST_CASE("FolderAssetSource: a declared file is ready at once") {
 }
 
 TEST_CASE("FolderAssetSource: a missing file, or a folder, is not found") {
-  TempFolder folder;
+  const TempFolder folder;
   folder.write("plugin/data/keys.txt", "x");
   FolderAssetSource source;
   CHECK(source.open(folder.path() / "plugin", "data/none.txt")->status() ==
@@ -40,7 +40,7 @@ TEST_CASE("FolderAssetSource: a missing file, or a folder, is not found") {
 }
 
 TEST_CASE("FolderAssetSource: a link out of the folder is not found") {
-  TempFolder folder;
+  const TempFolder folder;
   folder.write("secret.txt", "password");
   folder.write("plugin/panel.lua", "");
   folder.write("plugin/inside.txt", "fine");

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "CaptureDeletion.h"
+#include "support/Required.h"
 
 namespace iv::apps {
 namespace {
@@ -77,7 +78,8 @@ TEST_CASE("A file the store refuses is the first error, and the others go on") {
   const auto result =
       CaptureDeletion::run(store, {"elsewhere/x.log", "t/b.log", "y.log"});
   REQUIRE(result.error.has_value());
-  CHECK(result.error->code == base::ERROR_CODE_INVALID_ARGUMENT);
+  CHECK(testsupport::Required::of(result.error).code ==
+        base::ERROR_CODE_INVALID_ARGUMENT);
   CHECK(result.removed.size() == 1U);
   CHECK(store.asked.size() == 3U);
 }

@@ -7,6 +7,7 @@
 #include "iv/logcat/app/explorer/ExplorerRows.h"
 #include "iv/logcat/app/explorer/ExplorerUpdate.h"
 #include "iv/mvu/Compose.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -200,7 +201,7 @@ TEST_CASE("A failed listing is shown in place of the folder's content") {
   const auto rows = ExplorerRows::of(state);
   REQUIRE(rows.size() == 2U);
   REQUIRE(rows.back().kind == EXPLORER_ROW_FAILED);
-  REQUIRE(rows.back().error->message == "gone");
+  REQUIRE(testsupport::Required::of(rows.back().error).message == "gone");
 }
 
 TEST_CASE("A folder is listed when first opened, and not again") {
@@ -415,7 +416,7 @@ TEST_CASE("A folder of caches that cannot be deleted stays, with the reason") {
                                 base::Error{base::ERROR_CODE_IO, "in use"}});
   REQUIRE(out.empty());
   REQUIRE(!state.deleting);
-  REQUIRE(state.problem->message == "in use");
+  REQUIRE(testsupport::Required::of(state.problem).message == "in use");
   REQUIRE(shown(state).size() == 5U);
   apply(state, ExplorerProblemDismissed{});
   REQUIRE(!state.problem);
@@ -456,8 +457,10 @@ TEST_CASE("Delete asks first, and asks nothing of the host until confirmed") {
   apply(state, FolderTicked{folderAt("/app/temp-live-run")});  // all of them
   REQUIRE(apply(state, DeletePressed{}).empty());
   REQUIRE(state.deletingCaptures.has_value());
-  REQUIRE(state.deletingCaptures->files.paths.size() == 3U);
-  REQUIRE(state.deletingCaptures->bytes == 60U);
+  REQUIRE(
+      testsupport::Required::of(state.deletingCaptures).files.paths.size() ==
+      3U);
+  REQUIRE(testsupport::Required::of(state.deletingCaptures).bytes == 60U);
 
   apply(state, CapturesDeleteCancelled{});
   REQUIRE(!state.deletingCaptures);
@@ -474,7 +477,7 @@ TEST_CASE("Delete asks first, and asks nothing of the host until confirmed") {
   REQUIRE(state.deletingCaptures.has_value());
   REQUIRE(apply(state, CapturesDeleteConfirmed{}).empty());
   apply(state, DeletePressed{});
-  REQUIRE(state.deletingCaptures->started);
+  REQUIRE(testsupport::Required::of(state.deletingCaptures).started);
 }
 
 TEST_CASE("Deleted captures leave the ticks, and the folder is listed again") {
@@ -507,7 +510,8 @@ TEST_CASE("Captures that were kept, or could not be deleted, are said") {
   kept.removed = {"/app/temp-live-run/c1.log"};
   kept.kept = 1U;
   apply(state, CapturesDeleted{kept});
-  REQUIRE(state.problem->message == "1 kept: in use by another window.");
+  REQUIRE(testsupport::Required::of(state.problem).message ==
+          "1 kept: in use by another window.");
   // The file that stayed is still ticked, to try again.
   REQUIRE(state.ticked ==
           std::set<ports::FileRef>{fileAt("/app/temp-live-run/c2.log")});
@@ -517,7 +521,7 @@ TEST_CASE("Captures that were kept, or could not be deleted, are said") {
   CaptureDeleteResult failed;
   failed.error = base::Error{base::ERROR_CODE_IO, "disk error"};
   apply(state, CapturesDeleted{failed});
-  REQUIRE(state.problem->message == "disk error");
+  REQUIRE(testsupport::Required::of(state.problem).message == "disk error");
   REQUIRE(!state.deletingCaptures);
 }
 
@@ -563,8 +567,10 @@ TEST_CASE("A question about captures drops those that become in use") {
   apply(state, FolderTicked{folderAt("/app/temp-live-run")});
   apply(state, DeletePressed{});
   apply(state, ExplorerBusyChanged{{"/app/temp-live-run/c3.log"}, {}});
-  REQUIRE(state.deletingCaptures->files.paths.size() == 2U);
-  REQUIRE(state.deletingCaptures->bytes == 30U);
+  REQUIRE(
+      testsupport::Required::of(state.deletingCaptures).files.paths.size() ==
+      2U);
+  REQUIRE(testsupport::Required::of(state.deletingCaptures).bytes == 30U);
   // All of them in use: nothing is left to ask about.
   apply(state, ExplorerBusyChanged{
                    {"/app/temp-live-run/c1.log", "/app/temp-live-run/c2.log",
@@ -641,7 +647,9 @@ TEST_CASE("A capture the log shows can be ticked, saved and deleted") {
   REQUIRE(ExplorerRows::deletable(state));
   apply(state, DeletePressed{});
   REQUIRE(state.deletingCaptures.has_value());
-  REQUIRE(state.deletingCaptures->files.paths.size() == 3U);
+  REQUIRE(
+      testsupport::Required::of(state.deletingCaptures).files.paths.size() ==
+      3U);
 }
 
 // A host's files: a root named by the ticket, whose files are named as the

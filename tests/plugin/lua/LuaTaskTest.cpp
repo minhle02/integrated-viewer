@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "LuaTestSupport.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 
@@ -433,12 +434,12 @@ TEST_CASE("Tasks: a press gives the task that still runs, until it ends") {
   };
   const std::optional<uint64_t> waiting = pressOf(0U);
   REQUIRE(waiting.has_value());
-  CHECK(loaded->plugin->runs(*waiting));
+  CHECK(loaded->plugin->runs(testsupport::Required::of(waiting)));
   CHECK_FALSE(pressOf(1U).has_value());  // it ended at once
 
   loaded->clock.advance(milliseconds(100));
   loaded->tick();
-  CHECK_FALSE(loaded->plugin->runs(*waiting));
+  CHECK_FALSE(loaded->plugin->runs(testsupport::Required::of(waiting)));
   CHECK(loaded->error().empty());
 }
 

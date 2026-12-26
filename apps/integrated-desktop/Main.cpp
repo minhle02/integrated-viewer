@@ -101,6 +101,10 @@
 namespace iv::integrated {
 namespace {
 
+void reportUnknownProgram() {
+  IV_LOG_ERROR("cannot open a window: the program is not known");
+}
+
 // How long a picture of the window waits for the devices to be known.
 constexpr std::chrono::seconds SCREENSHOT_PATIENCE{5};
 // How long a picture of the Logcat page then waits for its log.
@@ -316,7 +320,7 @@ int32_t run(const Options& i_options) {
   desktop::DesktopHost host(screen, [&](const std::string& i_ticket) {
     const auto program = platform::ExecutablePath::file();
     if (!program) {
-      IV_LOG_ERROR("cannot open a window: the program is not known");
+      reportUnknownProgram();
       return false;
     }
     std::vector<std::string> words;

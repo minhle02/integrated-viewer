@@ -44,7 +44,9 @@ TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
   }
   const bool select = storage.GetBool(selecting, false);
   if (select) {
-    flags |= ImGuiInputTextFlags_AutoSelectAll;
+    flags = static_cast<ImGuiInputTextFlags>(
+        static_cast<uint32_t>(flags) |
+        static_cast<uint32_t>(ImGuiInputTextFlags_AutoSelectAll));
   }
   if (multiline) {
     ImGui::InputTextMultiline("##text", &text, ImVec2(width, i_spec.height),

@@ -1,5 +1,6 @@
 #include "Session.h"
 
+#include <cstdio>
 #include <exception>
 #include <utility>
 #include <variant>
@@ -7,6 +8,14 @@
 #include "iv/base/Log.h"
 
 namespace iv::logcat {
+
+namespace {
+
+void reportWorkerFailure(const std::exception& i_error) {
+  IV_LOG_ERROR("worker result failed: {}", i_error.what());
+}
+
+}  // namespace
 
 Session::Session(const Ports i_ports, std::shared_ptr<Looper> i_looper,
                  const EngineSettings& i_settings, std::function<void()> i_wake)
@@ -35,7 +44,7 @@ void Session::handle(Message i_message) noexcept {
             try {
               owner->on(std::move(i_result));
             } catch (const std::exception& error) {
-              IV_LOG_ERROR("worker result failed: {}", error.what());
+              reportWorkerFailure(error);
               owner->fail({base::ERROR_CODE_UNKNOWN, error.what()});
             }
           },
@@ -57,7 +66,11 @@ void Session::handle(Message i_message) noexcept {
       }
     }
   } catch (...) {
-    IV_LOG_FATAL("unrecoverable failure handling a message");
+    try {
+      IV_LOG_FATAL("unrecoverable failure handling a message");
+    } catch (...) {
+      std::fputs("iv: unrecoverable failure handling a message\n", stderr);
+    }
     std::terminate();  // the failure itself cannot be reported
   }
 }

@@ -102,14 +102,21 @@ class Viewer {
     m_runtime.step();
   }
 
-  void open(std::vector<std::filesystem::path> i_paths) {
-    ports::VolumeId volume = ports::VOLUME_ID_FILES;
+  // The volume the files are to be chosen on: of a remote engine, they are
+  // served first.
+  ports::VolumeId serve(
+      [[maybe_unused]] const std::vector<std::filesystem::path>& i_paths) {
 #ifdef IV_TEST_REMOTE
     if (m_remote) {
       m_remote->serve(i_paths);
-      volume = ports::VOLUME_ID_HOST;
+      return ports::VOLUME_ID_HOST;
     }
 #endif
+    return ports::VOLUME_ID_FILES;
+  }
+
+  void open(std::vector<std::filesystem::path> i_paths) {
+    const ports::VolumeId volume = serve(i_paths);
     m_chooser.willChoose(std::move(i_paths), volume);
     send(FilesBrowsePressed{});
     send(FilesOpenPressed{});

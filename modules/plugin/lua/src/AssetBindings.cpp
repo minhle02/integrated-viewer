@@ -55,7 +55,7 @@ AssetLoad& newLoad(lua_State* const o_lua, const std::string_view i_name) {
   void* const memory = lua_newuserdatauv(o_lua, sizeof(AssetLoad), 0);
   auto* const load = new (memory) AssetLoad{};
   luaL_setmetatable(o_lua, LOAD_TYPE);
-  PluginContext& context = Sandbox::contextOf(o_lua);
+  const PluginContext& context = Sandbox::contextOf(o_lua);
   // Nothing of Lua runs here: the temporaries cannot be jumped over.
   load->asset = context.assets != nullptr
                     ? context.assets->open(context.folder, std::string(i_name))

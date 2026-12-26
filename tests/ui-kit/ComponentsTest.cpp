@@ -32,6 +32,7 @@
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/TreeRow.h"
 #include "iv/ui/UserPalette.h"
+#include "support/Required.h"
 
 namespace iv::ui {
 namespace {
@@ -239,27 +240,28 @@ TEST_CASE(
   constexpr float TOP = CONTROL_HEIGHT + SPACING_2 + SPACING_4;
   constexpr float GAP = SPACING_8 + 1.0F;
   const auto row = [](const uint32_t i_id) {
+    const uint32_t gaps = i_id / 2U + 1U;
     return TOP + CONTROL_HEIGHT * (static_cast<float>(i_id) + 1.5F) +
-           GAP * static_cast<float>(i_id / 2U + 1U);
+           GAP * static_cast<float>(gaps);
   };
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_STONE_LIGHT));
   REQUIRE(picked.has_value());
-  CHECK(picked->theme == THEME_ID_STONE_LIGHT);
+  CHECK(testsupport::Required::of(picked).theme == THEME_ID_STONE_LIGHT);
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_SLATE_LIGHT));
   REQUIRE(picked.has_value());
-  CHECK(picked->theme == THEME_ID_SLATE_LIGHT);
+  CHECK(testsupport::Required::of(picked).theme == THEME_ID_SLATE_LIGHT);
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_GRAPHITE_DARK));
   REQUIRE(picked.has_value());
-  CHECK(picked->theme == THEME_ID_GRAPHITE_DARK);
+  CHECK(testsupport::Required::of(picked).theme == THEME_ID_GRAPHITE_DARK);
   // System: no theme, so the app follows the system.
   picked.reset();
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, TOP + CONTROL_HEIGHT * 0.5F);
   REQUIRE(picked.has_value());
-  CHECK_FALSE(picked->theme.has_value());
+  CHECK_FALSE(testsupport::Required::of(picked).theme.has_value());
 }
 
 TEST_CASE("A toggle button and a checkbox report their clicks") {

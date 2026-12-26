@@ -437,7 +437,7 @@ int newGridLayout(lua_State* const o_lua) {
 
 // grid:at(row, col, component)
 int gridAt(lua_State* const o_lua) {
-  Box& gridBox = boxAt(o_lua, 1, "at");
+  const Box& gridBox = boxAt(o_lua, 1, "at");
   auto* const grid = std::get_if<GridLayout>(&gridBox.component->node);
   if (grid == nullptr) {
     fail("at works on a GridLayout");
@@ -454,7 +454,7 @@ int gridAt(lua_State* const o_lua) {
                     "columns",
                     row, col, grid->rows, grid->cols));
   }
-  Box& cell = boxAt(o_lua, 4, "at");
+  const Box& cell = boxAt(o_lua, 4, "at");
   if (cell.component->placed) {
     fail("this component is in a place already");
   }
@@ -500,14 +500,14 @@ int newSlider(lua_State* const o_lua) {
   }
   slider.onChanged = optionalFunction(fields, "onChanged");
   auto component = std::make_shared<Component>();
-  component->node = std::move(slider);
+  component->node = slider;
   pushBox(o_lua, std::move(component));
   return 1;
 }
 
 // The slider of the first argument of a method.
 Slider& sliderAt(lua_State* const o_lua, const char* const i_method) {
-  Box& box = boxAt(o_lua, 1, i_method);
+  const Box& box = boxAt(o_lua, 1, i_method);
   auto* const slider = std::get_if<Slider>(&box.component->node);
   if (slider == nullptr) {
     fail(std::format("{} works on a Slider", i_method));
@@ -567,7 +567,7 @@ int newCustom(lua_State* const o_lua) {
   }
   lua_pop(o_lua, 1);
   auto component = std::make_shared<Component>();
-  component->node = std::move(custom);
+  component->node = custom;
   pushBox(o_lua, std::move(component));
   return 1;
 }
@@ -1003,7 +1003,7 @@ int taskDone(lua_State* const o_lua) {
 
 int collectTask(lua_State* const o_lua) {
   const auto* const handle = static_cast<TaskHandle*>(lua_touserdata(o_lua, 1));
-  if (PluginContext& context = Sandbox::contextOf(o_lua);
+  if (const PluginContext& context = Sandbox::contextOf(o_lua);
       context.scheduler != nullptr) {
     context.scheduler->dropHandle(handle->id);
   }
@@ -1087,17 +1087,17 @@ std::optional<PaintColor> colorOf(const Fields& i_fields,
 }
 
 // The fields of a style that Custom and the overlay share.
-DrawStyle styleOf(const Fields& fields) {
+DrawStyle styleOf(const Fields& i_fields) {
   DrawStyle style;
-  style.fill = colorOf(fields, "fill");
-  style.stroke = colorOf(fields, "stroke");
-  if (const auto width = fields.number("width")) {
+  style.fill = colorOf(i_fields, "fill");
+  style.stroke = colorOf(i_fields, "stroke");
+  if (const auto width = i_fields.number("width")) {
     style.width = static_cast<float>(*width);
   }
-  if (const auto radius = fields.number("radius")) {
+  if (const auto radius = i_fields.number("radius")) {
     style.radius = static_cast<float>(*radius);
   }
-  if (const auto size = fields.string("size")) {
+  if (const auto size = i_fields.string("size")) {
     if (*size == "small") {
       style.size = TEXT_SIZE_SMALL;
     } else if (*size == "title") {
@@ -1452,7 +1452,7 @@ int captureNext(lua_State* const o_lua) {
   {
     const uint64_t id = captureAt(o_lua, 1);
     Task& task = runningTask(o_lua, "cap:next");
-    OverlayScene& scene = sceneOf(o_lua);
+    const OverlayScene& scene = sceneOf(o_lua);
     const std::optional<OverlayScene::Capture>& active = scene.capture();
     if (scene.hasEvent(id) || !active || active->id != id) {
       // An event waits, or the capture ended: no need to wait.

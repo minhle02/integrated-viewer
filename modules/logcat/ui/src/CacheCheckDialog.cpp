@@ -38,8 +38,9 @@ std::optional<double> CacheCheckDialog::draw(const FilesState& i_files,
                                                      .width = DIALOG_WIDTH},
                                                     i_look);
   if (dialog.visible) {
-    const uint32_t count = std::max(checking->fileCount, 1U);
-    const uint32_t index = std::min(checking->fileIndex, count - 1U);
+    const uint32_t count = std::max(checking ? checking->fileCount : 1U, 1U);
+    const uint32_t index =
+        std::min(checking ? checking->fileIndex : 0U, count - 1U);
     const std::string name = index < i_files.open.size()
                                  ? Format::fileName(i_files.open[index].path)
                                  : std::string("the files");

@@ -130,6 +130,7 @@ void report(const char* const i_message) {
     IV_LOG_FATAL("{}", i_message);
   } catch (...) {
     // Logging might throw. fputs is the path that cannot.
+    std::fputs("(not logged) ", stderr);
   }
   std::fputs("iv_integrated_web: ", stderr);
   std::fputs(i_message, stderr);
@@ -208,6 +209,7 @@ class ClearCachesTask final : public ports::Task {
       m_caches.removeAll();
     } catch (...) {
       // They are tried again at the next start.
+      std::fputs("iv: old captures stay until the next start\n", stderr);
     }
   }
 

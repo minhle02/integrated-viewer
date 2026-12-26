@@ -13,6 +13,7 @@
 #include "iv/logcat/core/LiteralMatcher.h"
 #include "iv/logcat/core/PatternPlan.h"
 #include "iv/logcat/core/TextMatcher.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -191,7 +192,7 @@ TEST_CASE("LiteralMatcher: going on from an offset") {
     for (size_t index = 0U; index < taken; ++index) {
       const auto hit = scan.next();
       REQUIRE(hit.has_value());
-      CHECK(sameHit(*hit, everything[index]));
+      CHECK(sameHit(testsupport::Required::of(hit), everything[index]));
     }
     const size_t offset = random() % (text.size() + 2U);
     scan.skipTo(offset);

@@ -55,7 +55,7 @@ class LiteralMatcher {
    public:
     // A text of at least this many bytes is sampled in this many parts of this
     // size.
-    static constexpr size_t SAMPLE_FROM = 16U * 1024U;
+    static constexpr size_t SAMPLE_FROM = size_t{16U} * 1024U;
     static constexpr size_t SAMPLE_PARTS = 4U;
     static constexpr size_t SAMPLE_PART = 1024U;
 

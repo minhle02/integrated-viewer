@@ -10,6 +10,7 @@
 #include "iv/logcat/app/filters/FiltersUpdate.h"
 #include "iv/logcat/app/filters/RowColor.h"
 #include "iv/mvu/Compose.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -154,8 +155,10 @@ TEST_CASE("A color filter whose pattern is not right is told at once") {
 
   apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "(", 2U)});
   REQUIRE(state.colorError.has_value());
-  CHECK(state.colorError->filterId == std::optional<FilterId>(4U));
-  CHECK_FALSE(state.colorError->error.message.empty());
+  CHECK(testsupport::Required::of(state.colorError).filterId ==
+        std::optional<FilterId>(4U));
+  CHECK_FALSE(
+      testsupport::Required::of(state.colorError).error.message.empty());
   // Nothing goes to the engine for it: colors are the app's.
   CHECK(std::holds_alternative<FiltersEditing>(state.phase));
 

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "LuaTestSupport.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 
@@ -17,7 +18,7 @@ namespace {
 // An asset that the test makes ready, or fails.
 class FakeAsset final : public AssetJob {
  public:
-  void ready(std::string i_text) {
+  void ready(const std::string& i_text) {
     m_data = base::MemorySource::ofText(i_text);
     m_status = ASSET_STATUS_READY;
   }
@@ -117,7 +118,8 @@ TEST_CASE("Assets: read waits for a file that loads") {
   // The page fetches it: the host looks again soon.
   const auto wake = with->loaded->plugin->nextWake();
   REQUIRE(wake.has_value());
-  CHECK(*wake - *with->loaded->clock.now <= std::chrono::milliseconds(50));
+  CHECK(testsupport::Required::of(wake) - *with->loaded->clock.now <=
+        std::chrono::milliseconds(50));
   asset.ready("abc");
   with->loaded->tick();
   CHECK(with->loaded->device.calls == Calls{"shell got abc"});

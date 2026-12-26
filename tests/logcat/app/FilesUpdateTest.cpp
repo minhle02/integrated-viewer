@@ -9,6 +9,7 @@
 #include "iv/logcat/app/files/FilesUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/ports/FileRefs.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -185,12 +186,12 @@ TEST_CASE("Opening files checks their caches first, until the load begins") {
         FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a", "b"})});
   apply(state, FilesOpenPressed{});
   REQUIRE(state.checking.has_value());
-  CHECK(state.checking->fileIndex == 0U);
-  CHECK(state.checking->fileCount == 2U);
+  CHECK(testsupport::Required::of(state.checking).fileIndex == 0U);
+  CHECK(testsupport::Required::of(state.checking).fileCount == 2U);
 
   apply(state, FilesCheckProgressed{CacheChecking{1U, 1U, 2U}});
   REQUIRE(state.checking.has_value());
-  CHECK(state.checking->fileIndex == 1U);
+  CHECK(testsupport::Required::of(state.checking).fileIndex == 1U);
 
   apply(state, FilesChecked{});
   CHECK_FALSE(state.checking.has_value());

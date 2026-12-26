@@ -298,9 +298,10 @@ constexpr float THEME_LIST_TOP =
 // before each theme.
 float themeRow(const uint32_t i_id) {
   constexpr float GAP = ui::SPACING_8 + 1.0F;
+  const uint32_t gaps = i_id / 2U + 1U;
   return THEME_LIST_TOP +
          ui::CONTROL_HEIGHT * (static_cast<float>(i_id) + 1.5F) +
-         GAP * static_cast<float>(i_id / 2U + 1U);
+         GAP * static_cast<float>(gaps);
 }
 
 TEST_CASE("MenuBarView: the theme drop-down at the right end sends the pick") {

@@ -510,18 +510,18 @@ struct ExtensionPanel::Impl {
 
   // ---- The window
 
-  // Sets io_pos and io_size to the wanted values, made to fit i_bounds.
-  void fit(const Rect& i_bounds, Point& io_pos, Point& io_size) const {
-    io_size.x =
+  // Sets o_pos and o_size to the wanted values, made to fit i_bounds.
+  void fit(const Rect& i_bounds, Point& o_pos, Point& o_size) const {
+    o_size.x =
         std::clamp(wantedSize.x, std::min(PANEL_MIN_WIDTH, i_bounds.width),
                    i_bounds.width);
-    io_size.y =
+    o_size.y =
         std::clamp(wantedSize.y, std::min(PANEL_MIN_HEIGHT, i_bounds.height),
                    i_bounds.height);
-    io_pos.x = std::clamp(wantedPos.x, i_bounds.x,
-                          i_bounds.x + i_bounds.width - io_size.x);
-    io_pos.y = std::clamp(wantedPos.y, i_bounds.y,
-                          i_bounds.y + i_bounds.height - io_size.y);
+    o_pos.x = std::clamp(wantedPos.x, i_bounds.x,
+                         i_bounds.x + i_bounds.width - o_size.x);
+    o_pos.y = std::clamp(wantedPos.y, i_bounds.y,
+                         i_bounds.y + i_bounds.height - o_size.y);
   }
 
   void place(const Rect& i_bounds, const ui::Look& i_look) {

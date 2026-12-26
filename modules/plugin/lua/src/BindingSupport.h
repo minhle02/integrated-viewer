@@ -54,7 +54,7 @@ inline TaskScheduler& schedulerOf(lua_State* const o_lua) {
 
 // The task that runs this call. A call that waits needs one.
 inline Task& runningTask(lua_State* const o_lua, const char* const i_what) {
-  TaskScheduler* const scheduler = Sandbox::contextOf(o_lua).scheduler;
+  const TaskScheduler* const scheduler = Sandbox::contextOf(o_lua).scheduler;
   Task* const task = scheduler != nullptr ? scheduler->running(o_lua) : nullptr;
   if (task == nullptr) {
     fail(std::format("{} can wait only in a task", i_what));

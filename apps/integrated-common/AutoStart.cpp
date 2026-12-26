@@ -92,7 +92,7 @@ void AutoStart::runOne(Wait& o_wait, FeatureLink& o_link,
   std::optional<std::string> serial = i_state.chosen;
   if (o_wait.afterLoss) {
     serial = o_wait.serial;
-    if (!o_link.hasReady(*serial)) {
+    if (!serial || !o_link.hasReady(*serial)) {
       o_wait.deviceGone = true;
       return;
     }
@@ -106,7 +106,7 @@ void AutoStart::runOne(Wait& o_wait, FeatureLink& o_link,
     if (!i_state.chosen) {
       // The menu bar let go of the device when it went. It has it again, as
       // it would for a click on it. With a widget active it would ask first.
-      if (i_state.active.none()) {
+      if (serial && i_state.active.none()) {
         i_bar.send(menubar::DevicePicked{*serial});
       }
       return;

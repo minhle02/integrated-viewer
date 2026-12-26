@@ -17,6 +17,7 @@
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/host/PluginHost.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 namespace {
@@ -219,7 +220,7 @@ TEST_CASE("The vendor-bytes example loads, with six buttons that write bytes") {
 
 // The touch-lab example: Hold 3 s picks a point, then holds a finger on it.
 TEST_CASE("The touch-lab example holds a finger on the point picked") {
-  auto now = std::make_shared<TimePoint>();
+  const auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
   RecordingDevice device;  // outlives the host
@@ -248,7 +249,7 @@ TEST_CASE("The touch-lab example holds a finger on the point picked") {
 // The example of streams and assets: Push copies its file, then reads it back;
 // Read shows it; Touches runs getevent.
 TEST_CASE("The device-lab example pushes and reads its asset") {
-  auto now = std::make_shared<TimePoint>();
+  const auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
   RecordingDevice device;  // outlives the host
@@ -276,7 +277,7 @@ TEST_CASE("The device-lab example pushes and reads its asset") {
 // The pointer plugin that ships: Point and Region leave their shapes on the
 // overlay, and Clear takes them out.
 TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
-  auto now = std::make_shared<TimePoint>();
+  const auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
   RecordingDevice device;  // outlives the host
@@ -313,9 +314,9 @@ TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
   click(600.0F, 700.0F);
   CHECK(host.scene().drawing(index).shapes.size() == 4U);
   CHECK(cardTexts(plugin)[2] == "Point: 600, 700");
-  CHECK(plugin.runs(*points));
-  plugin.cancel(*points);
-  CHECK_FALSE(plugin.runs(*points));
+  CHECK(plugin.runs(testsupport::Required::of(points)));
+  plugin.cancel(testsupport::Required::of(points));
+  CHECK_FALSE(plugin.runs(testsupport::Required::of(points)));
   CHECK_FALSE(host.scene().capture().has_value());
 
   // Region selects regions until Esc.
@@ -330,7 +331,7 @@ TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
   REQUIRE(host.scene().capture().has_value());     // the next region
   host.scene().endCapture(CAPTURE_END_CANCELLED);  // Esc
   host.tick();
-  CHECK_FALSE(plugin.runs(*regions));
+  CHECK_FALSE(plugin.runs(testsupport::Required::of(regions)));
   CHECK(cardTexts(plugin)[2] == "Region: cancelled");
 
   pressAt(plugin, 2U);  // Clear
@@ -342,7 +343,7 @@ TEST_CASE("The pointer plugin marks a point and a region, and clears them") {
 
 // A second press of Hold 3 s cancels its task: the finger goes up at once.
 TEST_CASE("The touch-lab example lifts its finger when the hold is cancelled") {
-  auto now = std::make_shared<TimePoint>();
+  const auto now = std::make_shared<TimePoint>();
   Limits limits;
   limits.clock = [now] { return *now; };
   RecordingDevice device;  // outlives the host
@@ -357,7 +358,7 @@ TEST_CASE("The touch-lab example lifts its finger when the hold is cancelled") {
   host.tick();
   const uint64_t pointer = uint64_t{index} * FINGER_COUNT + 1U;
   CHECK(device.calls.back() == std::format("touch down 500 1000 {}", pointer));
-  plugin.cancel(*hold);
+  plugin.cancel(testsupport::Required::of(hold));
   CHECK(device.calls.back() == std::format("touch up 500 1000 {}", pointer));
   CHECK(host.scene().drawing(index).shapes.empty());
   CHECK_FALSE(plugin.error().has_value());

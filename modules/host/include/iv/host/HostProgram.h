@@ -85,7 +85,7 @@ class HostProgram {
   // Tells the pacing thread when the waiting progress is due, if any is.
   void setDue(std::optional<ProgressPacer::Clock::time_point> i_due);
   // The pacing thread: pumps when the waiting progress is due.
-  void pace(std::stop_token i_stop);
+  void pace(const std::stop_token& i_stop);
   // The same for the news of the streams. Apart from pump, which takes the
   // engine's locks: the streams call the engine, and so may be the one that
   // wakes it.

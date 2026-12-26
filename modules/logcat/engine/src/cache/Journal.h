@@ -44,10 +44,10 @@ class Journal {
   // not read, and its cache is built again.
   static constexpr uint32_t FORMAT = 1U;
 
-  // Reads on from io_read.goodBytes, to the first record that is not whole or
+  // Reads on from o_read.goodBytes, to the first record that is not whole or
   // not right, or the sealed one. Fails only if the source cannot be read.
   static std::expected<void, base::Error> read(ports::ByteSource& i_source,
-                                               JournalRead& io_read);
+                                               JournalRead& o_read);
 
   // The format is only ever another one in tests.
   static std::vector<std::byte> header(std::string_view i_identity,

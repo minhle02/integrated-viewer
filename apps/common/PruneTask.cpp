@@ -15,6 +15,7 @@ void report(const char* const i_message) {
   try {
     IV_LOG_ERROR("{}", i_message);
   } catch (...) {
+    std::fputs("(not logged) ", stderr);
   }
   std::fputs("iv: old captures: ", stderr);
   std::fputs(i_message, stderr);

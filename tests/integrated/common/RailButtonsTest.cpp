@@ -5,6 +5,7 @@
 
 #include "RailButtons.h"
 #include "iv/plugin/core/IconNames.h"
+#include "support/Required.h"
 
 namespace iv::apps {
 
@@ -27,7 +28,7 @@ TEST_CASE("RailButtons: a name that is not Lucide's gives the unknown icon") {
   const auto unknown = plugin::IconNames::glyphOf(RailButtons::UNKNOWN_ICON);
   REQUIRE(unknown.has_value());
   for (const auto& button : buttons) {
-    CHECK(button.icon == *unknown);
+    CHECK(button.icon == testsupport::Required::of(unknown));
   }
 }
 

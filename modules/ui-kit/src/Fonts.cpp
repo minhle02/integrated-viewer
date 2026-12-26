@@ -95,7 +95,7 @@ std::optional<float> heightInEms(const std::span<const std::byte> i_data) {
                          const uint32_t i_tag) -> std::optional<size_t> {
     const auto count = u16(i_font + 4U);
     for (uint32_t index = 0U; count && index < *count; ++index) {
-      const size_t record = i_font + 12U + 16U * index;
+      const size_t record = i_font + 12U + size_t{16U} * index;
       if (u32(record) == i_tag) {
         const auto offset = u32(record + 8U);
         return offset ? std::optional<size_t>(*offset) : std::nullopt;

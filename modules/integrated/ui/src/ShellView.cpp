@@ -13,9 +13,9 @@
 namespace iv::integrated {
 namespace {
 
-constexpr ImGuiWindowFlags PAGE_FLAGS =
-    static_cast<ImGuiWindowFlags>(ImGuiWindowFlags_NoScrollbar) |
-    static_cast<ImGuiWindowFlags>(ImGuiWindowFlags_NoScrollWithMouse);
+constexpr ImGuiWindowFlags PAGE_FLAGS = static_cast<ImGuiWindowFlags>(
+    static_cast<uint32_t>(ImGuiWindowFlags_NoScrollbar) |
+    static_cast<uint32_t>(ImGuiWindowFlags_NoScrollWithMouse));
 
 // Ctrl+1 and Ctrl+2. On macOS Dear ImGui reports ⌘ as Ctrl.
 void pageKeys(const IntegratedState& i_state,

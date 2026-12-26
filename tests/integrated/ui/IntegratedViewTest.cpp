@@ -202,7 +202,7 @@ class Viewer {
 TEST_CASE(
     "IntegratedView: the scrcpy widget is above, the terminal and the log "
     "below") {
-  Viewer viewer;
+  const Viewer viewer;
   const float body = HEIGHT - BAR;
   CHECK(viewer.scrcpy.x == WIDTH);
   CHECK(viewer.scrcpy.y ==

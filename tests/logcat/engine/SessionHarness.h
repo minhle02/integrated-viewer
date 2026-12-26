@@ -98,7 +98,7 @@ class SessionHarness {
   // Handles what other threads posted meanwhile.
   void handlePosted() { handleMessages(); }
 
-  void open(std::vector<std::filesystem::path> i_paths) {
+  void open(const std::vector<std::filesystem::path>& i_paths) {
     const auto posted = m_input.post(
         OpenFiles{ports::FileRefs::of(ports::VOLUME_ID_FILES, i_paths)});
     REQUIRE(posted.has_value());

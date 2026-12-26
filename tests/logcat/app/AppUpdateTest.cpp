@@ -14,6 +14,7 @@
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/ports/FileRefs.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -290,8 +291,8 @@ TEST_CASE("Files ticked in the explorer go to be put in order") {
   apply(state, ToExplorer{FolderTicked{folderAt("/logs")}});
   apply(state, ToExplorer{OpenPressed{}});
   REQUIRE(state.files.ordering.has_value());
-  REQUIRE(state.files.ordering->size() == 2U);
-  REQUIRE(state.files.ordering->front().path ==
+  REQUIRE(testsupport::Required::of(state.files.ordering).size() == 2U);
+  REQUIRE(testsupport::Required::of(state.files.ordering).front().path ==
           std::filesystem::path("/logs/a.log"));
   REQUIRE(state.explorer.ticked.empty());
 }

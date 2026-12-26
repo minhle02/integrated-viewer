@@ -8,7 +8,7 @@
 namespace iv::platform {
 namespace {
 
-constexpr size_t PIECE = size_t{1} << 20;
+constexpr size_t PIECE = size_t{1U} << 20U;
 
 }  // namespace
 
@@ -28,7 +28,7 @@ std::expected<ConcatToTemp::Result, base::Error> ConcatToTemp::run(
   const auto fail = [&](base::Error i_error) {
     file.reset();
     // Nothing was kept of it, if nothing was written; else it is removed.
-    static_cast<void>(o_target.remove(path));
+    [[maybe_unused]] const auto removed = o_target.remove(path);
     return std::unexpected(std::move(i_error));
   };
 

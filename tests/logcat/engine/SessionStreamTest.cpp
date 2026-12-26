@@ -496,7 +496,6 @@ TEST_CASE("Cached stream: rows do not move as the tail grows into blocks") {
   const std::vector<std::string> all = messagesOf("dev", log);
 
   harness.stream();
-  std::string sent;
   size_t lines = 0U;
   for (size_t start = 0U; start < log.content.size();) {
     const size_t end = log.content.find('\n', start) + 1U;

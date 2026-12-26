@@ -191,6 +191,9 @@ Step swipePointer(MirrorState i_state, const Pointer& i_pointer) {
   if (i_pointer.action == TOUCH_ACTION_DOWN) {
     return {std::move(i_state), {}};  // it is down already
   }
+  if (!i_state.swipe) {
+    return {std::move(i_state), {}};
+  }
   SwipeTouch& swipe = *i_state.swipe;
   const VideoSize size = MirrorUpdate::videoSize(i_state);
   const VideoPoint at{i_pointer.x, i_pointer.y};

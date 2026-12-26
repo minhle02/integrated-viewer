@@ -30,8 +30,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <exception>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -165,7 +167,7 @@ class SyncPush {
       o_error = "SEND failed";
       return false;
     }
-    constexpr size_t MAX_CHUNK = 64 * 1024;
+    constexpr size_t MAX_CHUNK = size_t{64} * 1024;
     for (size_t offset = 0; offset < i_bytes.size(); offset += MAX_CHUNK) {
       const size_t size = std::min(MAX_CHUNK, i_bytes.size() - offset);
       if (!sendHeader(*connection, "DATA", static_cast<uint32_t>(size)) ||
@@ -198,16 +200,16 @@ class SyncPush {
     std::array<uint8_t, 8> header{};
     std::memcpy(header.data(), i_id.data(), 4);
     for (size_t i = 0; i < 4; ++i) {
-      header[4 + i] = static_cast<uint8_t>(i_value >> (8 * i));
+      header[4 + i] = static_cast<uint8_t>(i_value >> (8U * i));
     }
     return i_connection.writeAll(header.data(), header.size());
   }
 
   static uint32_t littleEndian(const uint8_t* const i_bytes) {
     return static_cast<uint32_t>(i_bytes[0]) |
-           static_cast<uint32_t>(i_bytes[1]) << 8 |
-           static_cast<uint32_t>(i_bytes[2]) << 16 |
-           static_cast<uint32_t>(i_bytes[3]) << 24;
+           static_cast<uint32_t>(i_bytes[1]) << 8U |
+           static_cast<uint32_t>(i_bytes[2]) << 16U |
+           static_cast<uint32_t>(i_bytes[3]) << 24U;
   }
 };
 
@@ -252,9 +254,9 @@ struct Frame {
 // What the reader thread gives the main thread.
 class FrameSlot {
  public:
-  void put(Frame& io_frame) {
+  void put(Frame& o_frame) {
     const std::lock_guard lock(m_mutex);
-    std::swap(m_frame, io_frame);
+    std::swap(m_frame, o_frame);
     m_fresh = true;
   }
 
@@ -293,14 +295,14 @@ struct Options {
 class ScrcpyProto {
  public:
   static uint32_t bigEndian32(const uint8_t* const i_bytes) {
-    return static_cast<uint32_t>(i_bytes[0]) << 24 |
-           static_cast<uint32_t>(i_bytes[1]) << 16 |
-           static_cast<uint32_t>(i_bytes[2]) << 8 |
+    return static_cast<uint32_t>(i_bytes[0]) << 24U |
+           static_cast<uint32_t>(i_bytes[1]) << 16U |
+           static_cast<uint32_t>(i_bytes[2]) << 8U |
            static_cast<uint32_t>(i_bytes[3]);
   }
 
   static uint64_t bigEndian64(const uint8_t* const i_bytes) {
-    return static_cast<uint64_t>(bigEndian32(i_bytes)) << 32 |
+    return static_cast<uint64_t>(bigEndian32(i_bytes)) << 32U |
            bigEndian32(i_bytes + 4);
   }
 
@@ -341,7 +343,7 @@ class ScrcpyProto {
   }
 
   // Reads the packets and decodes them, until the connection ends.
-  static void readVideo(const AdbConnection& i_video, ISVCDecoder& io_decoder,
+  static void readVideo(const AdbConnection& i_video, ISVCDecoder& o_decoder,
                         FrameSlot& o_slot, Stats& o_stats) {
     std::vector<uint8_t> payload;
     Frame frame;
@@ -354,12 +356,12 @@ class ScrcpyProto {
       if (!i_video.readExact(payload.data(), size)) break;
       ++o_stats.packets;
       o_stats.bytes += size;
-      const bool isConfig = (ptsAndFlags >> 63) != 0;
+      const bool isConfig = (ptsAndFlags >> 63U) != 0;
 
       std::array<uint8_t*, 3> planes{};
       SBufferInfo info{};
       const auto start = std::chrono::steady_clock::now();
-      const DECODING_STATE state = io_decoder.DecodeFrameNoDelay(
+      const DECODING_STATE state = o_decoder.DecodeFrameNoDelay(
           payload.data(), static_cast<int32_t>(size), planes.data(), &info);
       const auto micros = static_cast<uint64_t>(
           std::chrono::duration_cast<std::chrono::microseconds>(
@@ -496,8 +498,8 @@ class ScrcpyProto {
 
   // The window, until it is closed.
   static int32_t show(const std::string& i_title, const uint32_t i_width,
-                      const uint32_t i_height, FrameSlot& io_slot,
-                      Stats& io_stats) {
+                      const uint32_t i_height, FrameSlot& o_slot,
+                      Stats& o_stats) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
       std::println(stderr, "SDL_Init: {}", SDL_GetError());
       return 1;
@@ -527,7 +529,7 @@ class ScrcpyProto {
       while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT) running = false;
       }
-      if (io_slot.take(frame)) {
+      if (o_slot.take(frame)) {
         if (texture == nullptr || frame.width != textureWidth ||
             frame.height != textureHeight) {
           if (texture != nullptr) SDL_DestroyTexture(texture);
@@ -556,11 +558,11 @@ class ScrcpyProto {
 
       const auto now = std::chrono::steady_clock::now();
       if (now - lastReport >= std::chrono::seconds(1)) {
-        const uint32_t frames = io_stats.frames.exchange(0);
-        const uint32_t packets = io_stats.packets.exchange(0);
-        const uint64_t micros = io_stats.decodeMicros.exchange(0);
-        const uint64_t maxMicros = io_stats.maxDecodeMicros.exchange(0);
-        const uint64_t bytes = io_stats.bytes.exchange(0);
+        const uint32_t frames = o_stats.frames.exchange(0);
+        const uint32_t packets = o_stats.packets.exchange(0);
+        const uint64_t micros = o_stats.decodeMicros.exchange(0);
+        const uint64_t maxMicros = o_stats.maxDecodeMicros.exchange(0);
+        const uint64_t bytes = o_stats.bytes.exchange(0);
         std::println(
             stderr,
             "[spike] {} packets, {} decoded, {} shown, {:.1f} Mbit/s, "
@@ -582,12 +584,12 @@ class ScrcpyProto {
 
 }  // namespace iv::proto
 
-int main(const int argc, char** const argv) {
+int runMain(const int i_argc, char* const* const i_argv) {
   iv::proto::Options options;
   options.library = IV_OPENH264_LIBRARY;
-  for (int32_t i = 1; i + 1 < argc; i += 2) {
-    const std::string_view key = argv[i];
-    const std::string value = argv[i + 1];
+  for (int32_t i = 1; i + 1 < i_argc; i += 2) {
+    const std::string_view key = i_argv[i];
+    const std::string value = i_argv[i + 1];
     if (key == "--serial")
       options.serial = value;
     else if (key == "--jar")
@@ -609,4 +611,15 @@ int main(const int argc, char** const argv) {
     return 2;
   }
   return iv::proto::ScrcpyProto::run(options);
+}
+
+int main(const int argc, char* const* const argv) {
+  try {
+    return runMain(argc, argv);
+  } catch (const std::exception& error) {
+    std::fputs(error.what(), stderr);
+  } catch (...) {
+    std::fputs("unknown error", stderr);
+  }
+  return EXIT_FAILURE;
 }

@@ -202,7 +202,7 @@ void OverlayScene::push(Capture& o_capture, const PointerEvent& i_event) {
 }
 
 std::optional<PointerEvent> OverlayScene::takeEvent(const uint64_t i_capture) {
-  if (!hasEvent(i_capture)) {
+  if (!m_capture || !hasEvent(i_capture)) {
     return std::nullopt;
   }
   const PointerEvent event = m_capture->events.front();
@@ -228,6 +228,9 @@ void OverlayScene::forget(const uint64_t i_capture) {
 }
 
 void OverlayScene::finish(CaptureResult i_result) {
+  if (!m_capture) {
+    return;
+  }
   m_ended[m_capture->id] = {m_capture->slot, i_result};
   m_capture.reset();
   ++m_version;

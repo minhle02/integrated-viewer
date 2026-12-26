@@ -97,7 +97,7 @@ int opened(lua_State* const o_lua) {
   {
     const StreamHandle& handle =
         handleAt(o_lua, lua_gettop(o_lua), "adbDeviceChannel.spawn");
-    DeviceStream& stream = *handle.stream;
+    const DeviceStream& stream = *handle.stream;
     if (stream.phase() == STREAM_PHASE_OPENING) {
       Task& task = runningTask(o_lua, "adbDeviceChannel.spawn");
       task.wait =
@@ -128,13 +128,13 @@ StreamHandle& newHandle(lua_State* const o_lua, const char* const i_type,
 
 // The stream that the device gave, in the handle at the top of the stack. None:
 // too many are open.
-bool keepStream(lua_State* const o_lua, StreamHandle& o_handle) {
-  if (!o_handle.stream) {
+bool keepStream(lua_State* const o_lua, StreamHandle const& i_handle) {
+  if (!i_handle.stream) {
     lua_pushnil(o_lua);
     lua_pushliteral(o_lua, "busy");
     return false;
   }
-  Sandbox::contextOf(o_lua).streams.push_back(o_handle.stream);
+  Sandbox::contextOf(o_lua).streams.push_back(i_handle.stream);
   return true;
 }
 
@@ -179,8 +179,9 @@ int adbSpawn(lua_State* const o_lua) {
 // The port of "tcp:<port>", or none.
 std::optional<uint16_t> portOf(const std::string_view i_text) {
   uint32_t port = 0U;
-  const char* const last = i_text.data() + i_text.size();
-  const auto [end, error] = std::from_chars(i_text.data(), last, port);
+  const char* const first = std::to_address(i_text.begin());
+  const char* const last = std::to_address(i_text.end());
+  const auto [end, error] = std::from_chars(first, last, port);
   if (error != std::errc{} || end != last || port == 0U || port > 65535U) {
     return std::nullopt;
   }
@@ -317,7 +318,7 @@ int processWait(lua_State* const o_lua) {
   {
     const StreamHandle& handle = handleAt(o_lua, 1, "p:wait");
     Task& task = runningTask(o_lua, "p:wait");
-    DeviceStream& stream = *handle.stream;
+    const DeviceStream& stream = *handle.stream;
     if (stream.phase() == STREAM_PHASE_ENDED) {
       if (const std::optional<int32_t> code = stream.exitCode()) {
         lua_pushinteger(o_lua, *code);

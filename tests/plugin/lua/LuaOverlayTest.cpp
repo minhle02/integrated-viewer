@@ -4,6 +4,7 @@
 #include <string>
 
 #include "LuaTestSupport.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 
@@ -233,7 +234,8 @@ TEST_CASE("Overlay: selectRegion gives the box of the drag") {
   )");
   loaded->tick();
   REQUIRE(loaded->scene.capture().has_value());
-  CHECK(loaded->scene.capture()->kind == CAPTURE_KIND_REGION);
+  CHECK(testsupport::Required::of(loaded->scene.capture()).kind ==
+        CAPTURE_KIND_REGION);
   loaded->scene.pointer(at(POINTER_KIND_PRESS, 100.0F, 200.0F), SHORTEST);
   loaded->scene.pointer(at(POINTER_KIND_RELEASE, 300.0F, 260.0F), SHORTEST);
   loaded->tick();

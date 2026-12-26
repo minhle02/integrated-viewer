@@ -18,7 +18,7 @@ constexpr int32_t TRACE_LEVELS = 12;
 // After the function of the plugin returned: its results are the whole stack.
 int bodyDone(lua_State* const o_lua, const int /*i_status*/,
              const lua_KContext /*i_context*/) {
-  PluginContext& context = Sandbox::contextOf(o_lua);
+  const PluginContext& context = Sandbox::contextOf(o_lua);
   context.scheduler->keepResults(o_lua, lua_gettop(o_lua));
   return 0;
 }
@@ -211,7 +211,7 @@ int32_t TaskScheduler::pushWake(lua_State* const o_lua, Task& o_task) {
   if (std::holds_alternative<ExecWait>(wait)) {
     const ExecStatus status =
         o_task.execAnswer ? o_task.execAnswer->status : EXEC_STATUS_FAILED;
-    if (status == EXEC_STATUS_OK) {
+    if (o_task.execAnswer && status == EXEC_STATUS_OK) {
       const std::string& output = o_task.execAnswer->output;
       lua_pushlstring(o_lua, output.data(), output.size());
       o_task.execAnswer.reset();

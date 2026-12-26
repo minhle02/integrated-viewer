@@ -61,21 +61,21 @@ std::vector<std::byte> framed(const RecordKind i_kind,
   return out;
 }
 
-std::optional<BlockRecord> blockOf(ByteReader& io_in) {
+std::optional<BlockRecord> blockOf(ByteReader& o_in) {
   BlockRecord record;
-  record.packOffset = io_in.u64();
+  record.packOffset = o_in.u64();
   for (uint32_t& size : record.frameSizes) {
-    size = io_in.u32();
+    size = o_in.u32();
   }
-  record.sourceOffset = io_in.u64();
-  record.sourceBytes = io_in.u64();
-  record.lineCount = io_in.u32();
-  record.summary.levels = io_in.u8();
-  record.firstMs = static_cast<int32_t>(io_in.u32());
-  record.lastMs = static_cast<int32_t>(io_in.u32());
-  record.tagBloom = io_in.u64();
-  record.date = std::string(io_in.text());
-  if (io_in.failed() || !io_in.atEnd()) {
+  record.sourceOffset = o_in.u64();
+  record.sourceBytes = o_in.u64();
+  record.lineCount = o_in.u32();
+  record.summary.levels = o_in.u8();
+  record.firstMs = static_cast<int32_t>(o_in.u32());
+  record.lastMs = static_cast<int32_t>(o_in.u32());
+  record.tagBloom = o_in.u64();
+  record.date = std::string(o_in.text());
+  if (o_in.failed() || !o_in.atEnd()) {
     return std::nullopt;
   }
   return record;
@@ -84,18 +84,18 @@ std::optional<BlockRecord> blockOf(ByteReader& io_in) {
 }  // namespace
 
 std::expected<void, base::Error> Journal::read(ports::ByteSource& i_source,
-                                               JournalRead& io_read) {
-  if (io_read.sealed || io_read.foreign) {
+                                               JournalRead& o_read) {
+  if (o_read.sealed || o_read.foreign) {
     return {};
   }
   // What is left of the source, read whole: a journal is small, about 80 bytes
   // a block of 1 MB.
   std::vector<std::byte> bytes;
   const uint64_t size = i_source.size();
-  while (io_read.goodBytes + bytes.size() < size) {
+  while (o_read.goodBytes + bytes.size() < size) {
     const size_t start = bytes.size();
     bytes.resize(start + READ_SIZE);
-    const auto count = i_source.read(io_read.goodBytes + start,
+    const auto count = i_source.read(o_read.goodBytes + start,
                                      std::span(bytes).subspan(start));
     if (!count) {
       return std::unexpected(count.error());
@@ -121,9 +121,9 @@ std::expected<void, base::Error> Journal::read(ports::ByteSource& i_source,
     }
     ByteReader in(body);
     const auto kind = static_cast<RecordKind>(in.u8());
-    const bool first = io_read.goodBytes == 0U;
+    const bool first = o_read.goodBytes == 0U;
     if (first != (kind == RECORD_KIND_HEADER)) {
-      io_read.foreign = true;
+      o_read.foreign = true;
       return {};
     }
     if (kind == RECORD_KIND_HEADER) {
@@ -131,25 +131,25 @@ std::expected<void, base::Error> Journal::read(ports::ByteSource& i_source,
       const uint32_t format = in.u32();
       const std::string_view identity = in.text();
       if (in.failed() || magic != MAGIC || format != FORMAT) {
-        io_read.foreign = true;
+        o_read.foreign = true;
         return {};
       }
-      io_read.identity = std::string(identity);
+      o_read.identity = std::string(identity);
     } else if (kind == RECORD_KIND_BLOCK) {
       std::optional<BlockRecord> record = blockOf(in);
       if (!record) {
         break;
       }
-      io_read.records.push_back(std::move(*record));
+      o_read.records.push_back(std::move(*record));
     } else if (kind == RECORD_KIND_SEALED) {
-      io_read.sealedSourceSize = in.u64();
-      io_read.sealed = !in.failed();
+      o_read.sealedSourceSize = in.u64();
+      o_read.sealed = !in.failed();
     } else {
       break;
     }
-    io_read.goodBytes += FRAMING_BYTES + length;
+    o_read.goodBytes += FRAMING_BYTES + length;
     rest = rest.subspan(FRAMING_BYTES + length);
-    if (io_read.sealed) {
+    if (o_read.sealed) {
       break;
     }
   }

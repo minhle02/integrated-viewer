@@ -26,7 +26,7 @@ TEST_CASE("A window task whose work throws gives no answer, and goes on") {
   std::size_t posted = 0U;
   WindowTask task(
       []() -> WindowTask::Answer { throw std::runtime_error("broken"); },
-      [&posted](std::function<void()>) { ++posted; });
+      [&posted](const std::function<void()>&) { ++posted; });
   task.run();
   CHECK(posted == 0U);
 }

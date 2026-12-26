@@ -4,6 +4,7 @@
 
 #include "LuaTestSupport.h"
 #include "iv/plugin/lua/LuaPlugin.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 namespace {
@@ -300,7 +301,7 @@ TEST_CASE("LuaPlugin: print goes to the log and does not fail") {
 }
 
 TEST_CASE("LuaPlugin: require finds a file of files, by its dots") {
-  TempFolder folder;
+  const TempFolder folder;
   folder.write("panel.lua", R"(
     local keys = require("keys")
     local again = require("keys")
@@ -322,7 +323,7 @@ TEST_CASE("LuaPlugin: require finds a file of files, by its dots") {
 TEST_CASE("LuaPlugin: require refuses a bad name, or a file not in files") {
   for (const char* const name : {"../outside", "sub/file", "sub\\\\file", "..",
                                  ".sub", "sub.", "missing", "other", ""}) {
-    TempFolder folder;
+    const TempFolder folder;
     folder.write("panel.lua", std::string("require('") + name + "')");
     folder.write("sub/file.lua", "return 1");
     folder.write("other.lua", "return 1");
@@ -347,7 +348,7 @@ TEST_CASE("LuaPlugin: require says which file is missing") {
 }
 
 TEST_CASE("LuaPlugin: require of a file that does not compile gives its line") {
-  TempFolder folder;
+  const TempFolder folder;
   folder.write("panel.lua", "require('bad')");
   folder.write("bad.lua", "local x = 1\nlocal = 2\n");
   const auto plugin =
@@ -357,7 +358,7 @@ TEST_CASE("LuaPlugin: require of a file that does not compile gives its line") {
 }
 
 TEST_CASE("LuaPlugin: a compiled chunk does not load") {
-  TempFolder folder;
+  const TempFolder folder;
   folder.write("panel.lua", "require('blob')");
   folder.write("blob.lua", std::string("\x1bLua\x54\x00", 6U));
   const auto plugin =
@@ -366,7 +367,7 @@ TEST_CASE("LuaPlugin: a compiled chunk does not load") {
 }
 
 TEST_CASE("LuaPlugin: modules that require each other are refused") {
-  TempFolder folder;
+  const TempFolder folder;
   folder.write("panel.lua", "require('a')");
   folder.write("a.lua", "require('b')");
   folder.write("b.lua", "require('a')");
@@ -403,11 +404,12 @@ TEST_CASE("LuaPlugin: a short plugin uses little memory") {
 }
 
 TEST_CASE("LuaPlugin: a missing entry file is an error") {
-  TempFolder folder;
+  const TempFolder folder;
   const auto plugin = LuaPlugin::load(manifestOf(), folder.path(), {});
   REQUIRE(plugin->error().has_value());
   CHECK(has(errorOf(*plugin), "panel.lua"));
-  CHECK(plugin->error()->code == base::ERROR_CODE_NOT_FOUND);
+  CHECK(testsupport::Required::of(plugin->error()).code ==
+        base::ERROR_CODE_NOT_FOUND);
 }
 
 TEST_CASE("LuaPlugin: a function action uses the channels") {
@@ -741,12 +743,14 @@ TEST_CASE("LuaPlugin: the knob's center and nudge take onPressed/onReleased") {
   REQUIRE(center.pressed.has_value());
   REQUIRE(center.released.has_value());
   const auto& nudge = std::get<PressedForm>(knob.actions.nudgeAll);
-  loaded->plugin->call(*center.pressed, PLAIN, MIRROR_SLOT_FIRST);
-  loaded->plugin->call(*center.released, PLAIN, MIRROR_SLOT_FIRST);
-  loaded->plugin->call(*nudge.pressed,
+  loaded->plugin->call(testsupport::Required::of(center.pressed), PLAIN,
+                       MIRROR_SLOT_FIRST);
+  loaded->plugin->call(testsupport::Required::of(center.released), PLAIN,
+                       MIRROR_SLOT_FIRST);
+  loaded->plugin->call(testsupport::Required::of(nudge.pressed),
                        {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false},
                        MIRROR_SLOT_FIRST);
-  loaded->plugin->call(*nudge.released,
+  loaded->plugin->call(testsupport::Required::of(nudge.released),
                        {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false},
                        MIRROR_SLOT_FIRST);
   const std::vector<std::string> expected = {
@@ -922,12 +926,14 @@ TEST_CASE("LuaPlugin: onChanged gets the value, whole or not") {
   args.kind = CALL_KIND_VALUE;
   args.value = 7.0;
   args.whole = true;
-  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 0U).onChanged, args,
-                       MIRROR_SLOT_FIRST);
+  loaded->plugin->call(
+      testsupport::Required::of(nodeAt<Slider>(*loaded->plugin, 0U).onChanged),
+      args, MIRROR_SLOT_FIRST);
   args.value = 0.5;
   args.whole = false;
-  loaded->plugin->call(*nodeAt<Slider>(*loaded->plugin, 1U).onChanged, args,
-                       MIRROR_SLOT_FIRST);
+  loaded->plugin->call(
+      testsupport::Required::of(nodeAt<Slider>(*loaded->plugin, 1U).onChanged),
+      args, MIRROR_SLOT_FIRST);
   CHECK(loaded->device.calls ==
         std::vector<std::string>{"shell integer 7", "shell float 0.5"});
 }

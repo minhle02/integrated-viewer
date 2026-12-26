@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -128,12 +129,12 @@ uint64_t getVarint(std::span<const std::byte>& o_in) {
 
 uint64_t zigzag(const int64_t i_value) {
   return (static_cast<uint64_t>(i_value) << 1U) ^
-         static_cast<uint64_t>(i_value >> 63);
+         (i_value < 0 ? ~uint64_t{0U} : uint64_t{0U});
 }
 
 int64_t unzigzag(const uint64_t i_value) {
-  return static_cast<int64_t>(i_value >> 1U) ^
-         -static_cast<int64_t>(i_value & 1U);
+  return static_cast<int64_t>((i_value >> 1U) ^
+                              (uint64_t{0U} - (i_value & 1U)));
 }
 
 void putText(std::vector<std::byte>& o_out, const std::string_view i_text) {
@@ -541,7 +542,8 @@ void compareSearches(const std::vector<Block>& i_blocks,
       }
     });
     std::vector<uint8_t> rebuilt;
-    std::vector<std::string> rebuiltLines;  // kept only to show differences
+    const std::vector<std::string>
+        rebuiltLines;  // kept only to show differences
     const double rebuiltSeconds = medianSeconds(i_repeat, [&] {
       rebuilt.clear();
       for (const StoredBlock& block : i_stored) {
@@ -771,17 +773,18 @@ int run(const uint32_t i_repeat, const std::vector<std::string>& i_paths,
 
 }  // namespace
 
-int main(const int argc, const char* const argv[]) {
+int runMain(const int i_argc, const char* const i_argv[]) {
   uint32_t repeat = 5U;
   std::vector<std::string> paths;
   std::vector<iv::logcat::TextMatch> queries;
-  for (int index = 1; index < argc; ++index) {
-    const std::string_view argument = argv[index];
-    if (argument == "--repeat" && index + 1 < argc) {
-      repeat = static_cast<uint32_t>(std::max(1, std::atoi(argv[++index])));
+  for (int index = 1; index < i_argc; ++index) {
+    const std::string_view argument = i_argv[index];
+    if (argument == "--repeat" && index + 1 < i_argc) {
+      repeat = static_cast<uint32_t>(
+          std::max(1L, std::strtol(i_argv[++index], nullptr, 10)));
     } else if ((argument == "--search" || argument == "--search-i") &&
-               index + 1 < argc) {
-      queries.push_back({argv[++index], argument == "--search-i"});
+               index + 1 < i_argc) {
+      queries.push_back({i_argv[++index], argument == "--search-i"});
     } else {
       paths.emplace_back(argument);
     }
@@ -794,4 +797,15 @@ int main(const int argc, const char* const argv[]) {
     return EXIT_FAILURE;
   }
   return run(repeat, paths, queries.empty() ? defaultQueries() : queries);
+}
+
+int main(const int argc, const char* const argv[]) {
+  try {
+    return runMain(argc, argv);
+  } catch (const std::exception& error) {
+    std::fputs(error.what(), stderr);
+  } catch (...) {
+    std::fputs("unknown error", stderr);
+  }
+  return EXIT_FAILURE;
 }
