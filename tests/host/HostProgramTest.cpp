@@ -491,8 +491,9 @@ TEST_CASE(
   const logcat::StreamChanged starting =
       streamOf(talk, logcat::STREAM_STATUS_STARTING);
   CHECK(starting.file.volume == ports::VOLUME_ID_CAPTURES);
-  CHECK(starting.file.path.string().starts_with(
-      (rig.folder.path() / "captures").string()));
+  // The wire carries a path with '/' on every system.
+  CHECK(starting.file.path.generic_string().starts_with(
+      (rig.folder.path() / "captures").generic_string()));
 
   // The file is opened, as the app does once it is told of it.
   talk.send(logcat::OpenFiles{{starting.file}});

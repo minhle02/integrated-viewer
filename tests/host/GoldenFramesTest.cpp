@@ -113,7 +113,7 @@ TEST_CASE("Golden frames: what is written is what the file says, and it reads",
   // After a change of the format that is meant, the file is made again with
   // IV_WRITE_GOLDEN=<path of the file> set.
   if (const char* const target = std::getenv("IV_WRITE_GOLDEN")) {
-    std::ofstream out(target);
+    std::ofstream out(target, std::ios::binary);
     out << "# Frames as the wire has them, in hex, one per line as \"label: "
            "hex\":\n"
            "# [u32 length, little-endian][u8 kind][payload]. The C++ codec "

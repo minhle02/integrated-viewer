@@ -35,13 +35,13 @@ std::string shellOf(const IconButton& i_button) {
 // The place of the plugin with the id in the host: its slot.
 uint32_t slotOf(const PluginHost& i_host, const std::string& i_id) {
   const auto plugins = i_host.plugins();
-  for (uint32_t slot = 0U; slot < plugins.size(); ++slot) {
-    if (plugins[slot]->manifest().id == i_id) {
-      return slot;
-    }
+  uint32_t slot = 0U;
+  while (slot < plugins.size() && plugins[slot]->manifest().id != i_id) {
+    ++slot;
   }
-  FAIL("no plugin " << i_id);
-  return 0U;
+  INFO("no plugin " << i_id);
+  REQUIRE(slot < plugins.size());
+  return slot;
 }
 
 std::filesystem::path examplesOfApi2() {

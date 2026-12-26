@@ -44,11 +44,11 @@ class Folder {
 std::filesystem::path recorder(const Folder& i_folder,
                                const std::filesystem::path& i_out) {
   const std::filesystem::path file = i_folder.path() / "program";
-  std::ofstream(file) << "#!/bin/sh\n"
-                      << "for word in \"$@\"; do echo \"$word\"; done > '"
-                      << i_out.string() << ".part'\n"
-                      << "mv '" << i_out.string() << ".part' '"
-                      << i_out.string() << "'\n";
+  std::ofstream(file, std::ios::binary)
+      << "#!/bin/sh\n"
+      << "for word in \"$@\"; do echo \"$word\"; done > '" << i_out.string()
+      << ".part'\n"
+      << "mv '" << i_out.string() << ".part' '" << i_out.string() << "'\n";
   std::filesystem::permissions(file, std::filesystem::perms::owner_all);
   return file;
 }

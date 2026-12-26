@@ -1,0 +1,8 @@
+# Files that must keep their bytes as they are, on every system. Git on Windows
+# (core.autocrlf) changes "\n" to "\r\n" in text files when it checks them out.
+
+# A plugin pushes its assets to the device byte for byte.
+docs/features/plugins-v2/examples/*/data/** -text
+
+# Tests compare these bytes, and the same bytes on every system.
+tests/data/** -text

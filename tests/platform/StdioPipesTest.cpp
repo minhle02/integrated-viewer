@@ -168,7 +168,9 @@ TEST_CASE("StdioPipes: takeOver keeps stdout for frames only",
       ::_exit(10);
     }
     // A stray print goes to stderr.
-    ::write(1, "stray\n", 6);
+    if (::write(1, "stray\n", 6) != 6) {
+      ::_exit(11);
+    }
     // What the host said is read from stdin as it was.
     std::array<std::byte, 16> buffer{};
     const auto got = (*pipes)->read(buffer);

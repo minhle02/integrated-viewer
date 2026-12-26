@@ -40,7 +40,7 @@ The **engine** is the part that reads, filters and searches the logs. `iv_logcat
 | `linux-musl-release` | the engine for Linux, with no window, static against musl | used, through `scripts/linux_build.sh` |
 | `linux-glibc-release` | the same, against glibc. The musl build is compared with this build for speed. | used, through `scripts/linux_build.sh` |
 | `linux-x64-debug`, `linux-x64-release` | everything, for Linux, but not the desktop app | not verified |
-| `windows-debug`, `windows-release` | everything, for Windows, with MSVC | builds. Some tests fail. |
+| `windows-debug`, `windows-release` | everything, for Windows, with MSVC | `windows-debug` passes all tests in CI. `windows-release` builds. |
 | `windows-profile` | `windows-release` with symbols, with Clang | not verified |
 | `windows-xwin` | a Windows cross-build from macOS or Linux, with Clang and xwin | not set up |
 
@@ -354,7 +354,30 @@ A change is done when all of these are true:
 - The code follows [STYLE.md](../STYLE.md).
 - The feature's `DESIGN.md` agrees with the code.
 - Where the feature has performance targets, its `DESIGN.md` gives the results.
-- The project owner reviewed and committed it.
+- The CI pipeline passes on its pull request.
+- The project owner reviewed and merged it.
+
+## Branches and CI
+
+This section tells you how a change gets to `main`.
+
+1. Make each change on a feature branch, such as `ci/linux-windows` or `feature/plugin-api-3`. Do not commit to `main`.
+2. Run the checks of the Mac on the branch: `macos-debug`, `macos-release` and `web-release`, and `macos-asan` and `macos-tsan` when the feature is done.
+3. Push the branch, and open a pull request to `main`.
+4. The CI pipeline, `.github/workflows/ci.yml`, builds and tests the targets that the Mac does not check. A failed job stops the merge.
+5. Merge the pull request when all jobs pass.
+
+| Job | Runner | What it does |
+|---|---|---|
+| Linux glibc | Ubuntu 24.04 | `scripts/linux_build.sh glibc x64`: the engine side, against glibc, in the container of [development.linux.md](development.linux.md) |
+| Linux musl | Ubuntu 24.04 | `scripts/linux_build.sh musl x64`: the static engine that the VSCode extension ships |
+| Windows debug | Windows Server 2025 | `windows-debug` with MSVC: everything, with the desktop app, and all tests. A debug build logs each step of the desktop app to `iv.log`, and its stacks have names. |
+
+The pipeline runs for each pull request to `main`, for each push to `main`, and on demand from the **Actions** tab. A new push to a pull request stops the run before it. When the Windows tests fail, the job runs the picture of a search (`desktop_draws_a_search`) once more, alone. If the picture still runs after 60 s, `cdb` prints the stacks of its threads. If it crashed, `cdb` prints the line of the crash and the stacks in the dump that Windows kept. The job keeps `LastTest.log`, `iv.log`, these outputs and the dumps as the artifact `windows-test-log`.
+
+For a picture (`--screenshot`), the desktop app shows no box when it crashes, because no one can close the box in CI. It writes `iv_integrated_desktop_crash.log`, and Windows can keep a dump.
+
+The pipeline does not build for macOS or the web. The Mac checks them before each push, and macOS runners on GitHub are few.
 
 ## Writing docs
 

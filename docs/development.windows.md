@@ -4,7 +4,7 @@ This guide tells you how to build and test the project on Windows. The general g
 
 ## State
 
-The `windows-debug` and `windows-release` presets build on Windows. Some tests fail. The list of failed tests is not in this guide yet.
+The `windows-debug` and `windows-release` presets build on Windows. The CI pipeline builds `windows-debug` and runs all its tests for each pull request. All tests pass there. See [Branches and CI](development.md#branches-and-ci).
 
 ## What builds for Windows
 

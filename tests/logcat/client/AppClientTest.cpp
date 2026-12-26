@@ -371,8 +371,8 @@ TEST_CASE("The user colors are sent once, from the palette") {
     for (uint8_t hue = 0U; hue < ui::USER_HUE_MAX; ++hue) {
       const ui::UserColor color{static_cast<ui::UserHue>(hue),
                                 static_cast<ui::UserShade>(shade)};
-      const viewfb::UserSwatch* const swatch =
-          colors->swatches()->Get(shade * ui::USER_HUE_MAX + hue);
+      const viewfb::UserSwatch* const swatch = colors->swatches()->Get(
+          uint32_t{shade} * ui::USER_HUE_MAX + uint32_t{hue});
       REQUIRE(swatch->rgb() == ui::UserPalette::rgb(color));
       REQUIRE(swatch->ink() == ui::UserPalette::ink(color));
     }

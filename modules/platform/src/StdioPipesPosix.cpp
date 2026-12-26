@@ -89,7 +89,8 @@ void StdioPipes::cancel() {
   // One byte, once: the pipe stays readable, so every read after it wakes.
   if (m_wakeWrite >= 0 && !m_cancelled.exchange(true)) {
     const char byte = 0;
-    ::write(m_wakeWrite, &byte, 1);
+    // A full pipe is already readable, so a write that fails changes nothing.
+    [[maybe_unused]] const ssize_t written = ::write(m_wakeWrite, &byte, 1);
   }
 }
 

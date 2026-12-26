@@ -47,15 +47,17 @@ const RowsReady& lastRows(const std::vector<Event>& i_events) {
 // What the run said of the caches.
 std::vector<CacheState> statesOf(const std::vector<Event>& i_events,
                                  const uint64_t i_run) {
+  const CacheChecked* found = nullptr;
   for (const Event& event : i_events) {
-    if (const auto* const checked = std::get_if<CacheChecked>(&event)) {
-      if (checked->run == i_run) {
-        return checked->files;
-      }
+    if (const auto* const checked = std::get_if<CacheChecked>(&event);
+        checked != nullptr && checked->run == i_run) {
+      found = checked;
+      break;
     }
   }
-  FAIL("no CacheChecked");
-  return {};
+  INFO("no CacheChecked");
+  REQUIRE(found != nullptr);
+  return found->files;
 }
 
 // Opens the files, loads them, and gives the fields of every row.

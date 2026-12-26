@@ -57,7 +57,7 @@ TEST_CASE("Each hue goes from light to dark") {
         return lightness(UserPalette::rgb(
             {static_cast<UserHue>(hue), static_cast<UserShade>(i_shade)}));
       };
-      REQUIRE(at(shade) < at(shade - 1U));
+      REQUIRE(at(shade) < at(static_cast<uint8_t>(shade - 1U)));
     }
   }
 }

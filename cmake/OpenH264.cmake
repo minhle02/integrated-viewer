@@ -28,20 +28,23 @@ else()
   return()
 endif()
 
-set(openh264_headers_url
-  https://raw.githubusercontent.com/cisco/openh264/v${IV_OPENH264_VERSION}/codec/api/wels)
-foreach(header_and_hash
-    codec_api.h=21f29b20c24f7c7946f2e243d0bc2532fb3542f6c28af338209477e70d9036c9
-    codec_app_def.h=a40581a24263866dca19911928f7bc4eb354ff78d9dd56dbf0f55fc4fd923726
-    codec_def.h=f974d269b5935e8dc7265b8bfc02f60e5185b4d6165d30541d2758a4506f1979
-    codec_ver.h=9a241e20b7c9221a5786cccd9eae3afed91afba3525b5b9b16c2101976516f94)
-  string(REPLACE "=" ";" pair ${header_and_hash})
-  list(GET pair 0 header)
-  list(GET pair 1 hash)
-  file(DOWNLOAD ${openh264_headers_url}/${header}
-    ${openh264_dir}/include/wels/${header}
-    EXPECTED_HASH SHA256=${hash} TLS_VERIFY ON)
-endforeach()
+# The headers, from the source archive of the same version. raw.githubusercontent.com
+# refuses the shared addresses of CI runners now and then; github.com does not.
+if(NOT EXISTS ${openh264_dir}/include/wels/codec_api.h)
+  set(openh264_source ${openh264_dir}/openh264-${IV_OPENH264_VERSION}.tar.gz)
+  file(DOWNLOAD
+    https://github.com/cisco/openh264/archive/refs/tags/v${IV_OPENH264_VERSION}.tar.gz
+    ${openh264_source}
+    EXPECTED_HASH SHA256=558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69
+    TLS_VERIFY ON)
+  file(ARCHIVE_EXTRACT INPUT ${openh264_source} DESTINATION ${openh264_dir}/source
+    PATTERNS "openh264-${IV_OPENH264_VERSION}/codec/api/wels/*.h")
+  file(GLOB openh264_headers
+    ${openh264_dir}/source/openh264-${IV_OPENH264_VERSION}/codec/api/wels/*.h)
+  file(COPY ${openh264_headers} DESTINATION ${openh264_dir}/include/wels)
+  file(REMOVE_RECURSE ${openh264_dir}/source)
+  file(REMOVE ${openh264_source})
+endif()
 
 set(IV_OPENH264_LIBRARY ${openh264_dir}/${IV_OPENH264_FILE_NAME})
 if(NOT EXISTS ${IV_OPENH264_LIBRARY})

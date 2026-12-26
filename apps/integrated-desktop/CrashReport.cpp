@@ -3,8 +3,10 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <crtdbg.h>
 #include <windows.h>
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -23,11 +25,20 @@ std::filesystem::path crashLogPath() {
          "iv_integrated_desktop_crash.log";
 }
 
+// Whether quiet() was called.
+std::atomic<bool>& isQuiet() {
+  static std::atomic<bool> value{false};
+  return value;
+}
+
 void writeAndShow(const std::wstring& i_text) {
   if (FILE* const file = _wfopen(crashLogPath().c_str(), L"w");
       file != nullptr) {
     std::fputws(i_text.c_str(), file);
     std::fclose(file);
+  }
+  if (isQuiet()) {
+    return;
   }
   ::MessageBoxW(nullptr, i_text.c_str(), L"iv_integrated_desktop crashed",
                 MB_OK | MB_ICONERROR);
@@ -58,7 +69,8 @@ LONG WINAPI onUnhandledException(EXCEPTION_POINTERS* const i_info) {
       module != nullptr ? modulePath : L"(unknown)", base,
       module != nullptr ? address - base : address);
   writeAndShow(text);
-  return EXCEPTION_EXECUTE_HANDLER;
+  // Quiet: Windows goes on with it, and can keep a dump.
+  return isQuiet() ? EXCEPTION_CONTINUE_SEARCH : EXCEPTION_EXECUTE_HANDLER;
 }
 
 // std::terminate() (an exception that escaped a noexcept function, or one of
@@ -101,6 +113,18 @@ void CrashReport::install() {
   std::set_terminate(&onTerminate);
 }
 
+void CrashReport::quiet() {
+  isQuiet() = true;
+  static_cast<void>(_set_abort_behavior(0U, _WRITE_ABORT_MSG));
+  // In a release build these are nothing: only the debug C runtime has them.
+  static_cast<void>(
+      _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG));
+  static_cast<void>(_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR));
+  static_cast<void>(
+      _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG));
+  static_cast<void>(_CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR));
+}
+
 }  // namespace iv::integrated
 
 #else
@@ -108,6 +132,8 @@ void CrashReport::install() {
 namespace iv::integrated {
 
 void CrashReport::install() {}
+
+void CrashReport::quiet() {}
 
 }  // namespace iv::integrated
 

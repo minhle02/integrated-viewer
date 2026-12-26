@@ -12,6 +12,7 @@
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -65,22 +66,37 @@ class Collector {
             m_bytes.insert(m_bytes.end(), buffer.begin(), buffer.begin() + got);
           }
           ::close(i_fd);
+          {
+            const std::scoped_lock lock(m_mutex);
+            m_ended = true;
+          }
+          m_endedChanged.notify_all();
         }) {}
   Collector(const Collector&) = delete;
   Collector& operator=(const Collector&) = delete;
   ~Collector() { m_thread.join(); }
 
+  // What has come so far.
   std::vector<std::byte> bytes() {
     const std::scoped_lock lock(m_mutex);
     return m_bytes;
   }
-  std::string text() {
-    const auto bytes = this->bytes();
+  // All that comes until the pipe closes, or 10 s. The program can end
+  // before this thread has read its last bytes.
+  std::vector<std::byte> allBytes() {
+    std::unique_lock lock(m_mutex);
+    m_endedChanged.wait_for(lock, 10s, [this] { return m_ended; });
+    return m_bytes;
+  }
+  std::string allText() {
+    const auto bytes = allBytes();
     return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
   }
 
  private:
   std::mutex m_mutex;
+  std::condition_variable m_endedChanged;
+  bool m_ended = false;
   std::vector<std::byte> m_bytes;
   std::thread m_thread;  // last
 };
@@ -218,11 +234,11 @@ class Program {
   // anything else.
   bool stdoutIsFramesOnly() {
     FrameReader reader;
-    return reader.feed(m_stdout->bytes()).has_value() && !reader.midFrame();
+    return reader.feed(m_stdout->allBytes()).has_value() && !reader.midFrame();
   }
 
-  std::string errorText() { return m_stderr->text(); }
-  std::string outputText() { return m_stdout->text(); }
+  std::string errorText() { return m_stderr->allText(); }
+  std::string outputText() { return m_stdout->allText(); }
   bool waitForStream(
       const std::function<bool(const logcat::StreamEvent&)>& i_is) {
     return waitFor([&] { return std::ranges::any_of(m_streamEvents, i_is); });
@@ -314,10 +330,14 @@ class FakeAdbServer {
         std::string request(
             std::stoul(std::string(length.data(), length.size()), nullptr, 16),
             ' ');
-        static_cast<void>(::read(client, request.data(), request.size()));
+        // GCC does not take a cast to void as using the result. The fake
+        // server answers as well as it can; the test checks what arrives.
+        [[maybe_unused]] const ssize_t asked =
+            ::read(client, request.data(), request.size());
         const std::string reply =
             std::format("OKAY{:04x}{}", m_devices.size(), m_devices);
-        static_cast<void>(::write(client, reply.data(), reply.size()));
+        [[maybe_unused]] const ssize_t answered =
+            ::write(client, reply.data(), reply.size());
         // Held until the program goes: its end closes the connection.
         std::array<char, 64> sink{};
         while (!m_stop && ::read(client, sink.data(), sink.size()) > 0) {
