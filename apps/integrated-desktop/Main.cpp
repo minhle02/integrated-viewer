@@ -164,11 +164,15 @@ int32_t screenshot(ui::Window& o_window,
     settled = known ? settled + 1U : 0U;
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
+  IV_LOG_INFO("picture: the devices are {}",
+              settled >= 5U ? "known" : "not known in time");
   // The window as it is, with or without devices.
   if (!i_setUp()) {
     return fail("the window never became ready");
   }
+  IV_LOG_INFO("picture: set up, saving it");
   const auto saved = o_window.saveFrame(i_draw, i_picture);
+  IV_LOG_INFO("picture: saved: {}", saved.has_value());
   return saved ? EXIT_SUCCESS : fail(saved.error().message);
 }
 
@@ -524,11 +528,14 @@ int32_t run(const Options& i_options) {
       }
     }
   }
+  IV_LOG_INFO("run: ends with {}", code);
   if (settingsStore != nullptr) {
     settingsStore->flush();
   }
   engine.reset();  // the runtime, effects and source are done with it by now
+  IV_LOG_INFO("run: the engine is gone");
   pool.shutdown();
+  IV_LOG_INFO("run: the pool is shut down");
   return code;
 }
 
@@ -543,7 +550,13 @@ int main(const int argc, const char* const argv[]) {
         iv::platform::CommandLine::arguments({argv, argv + argc});
     const auto options = iv::integrated::OptionsParser::parse(arguments);
     if (options) {
-      return iv::integrated::run(*options);
+      if (options->screenshot) {
+        iv::integrated::CrashReport::quiet();
+      }
+      const int32_t code = iv::integrated::run(*options);
+      // After run(): what it made is gone by now, whatever waits for it.
+      IV_LOG_INFO("main: run is over with {}", code);
+      return code;
     }
     std::fputs(
         "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET] [--title "

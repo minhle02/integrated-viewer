@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <variant>
 
+#include "iv/base/Log.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
 #include "iv/ui/UserColor.h"
 
@@ -35,6 +39,18 @@ bool isReady(const logcat::AppState& i_state, const bool i_searches) {
          !i_state.search.results.pending;
 }
 
+// The parts of the state that isReady reads, for the log: the index of each
+// phase is the place of its type in the variant.
+std::string describe(const logcat::AppState& i_state) {
+  return std::format(
+      "files open {}, files phase {}, rows {} phase {} pending {}, search "
+      "phase {}, results pending {}",
+      i_state.files.open.size(), i_state.files.phase.index(),
+      i_state.log.rows.rowCount, i_state.log.rows.phase.index(),
+      i_state.log.rows.pending.has_value(), i_state.search.phase.index(),
+      i_state.search.results.pending.has_value());
+}
+
 // Adds a filter on a tag: a color, or one that hides the tag.
 void addFilter(mvu::Runtime<logcat::AppUpdate>& o_runtime,
                const logcat::FilterKind i_kind, const std::string& i_tag) {
@@ -47,39 +63,62 @@ void addFilter(mvu::Runtime<logcat::AppUpdate>& o_runtime,
   o_runtime.dispatch(logcat::ToFilters{logcat::FilterAdded{item}});
 }
 
+// Draws frames until i_done holds for 5 frames, or i_deadline, and logs the
+// step. A function, not a lambda in setUp, so that a log names it.
+bool waitUntil(ui::Window& o_window,
+               const mvu::Runtime<logcat::AppUpdate>& i_runtime,
+               const std::function<void()>& i_draw,
+               const std::chrono::steady_clock::time_point i_deadline,
+               const std::string_view i_step,
+               const std::function<bool()>& i_done) {
+  const auto wake = o_window.waker();
+  IV_LOG_INFO("picture: waits for {}: {}", i_step, describe(i_runtime.state()));
+  uint32_t settled = 0U;
+  uint32_t frames = 0U;
+  while (settled < 5U && std::chrono::steady_clock::now() < i_deadline) {
+    wake();  // a hidden window gets no input to wake it
+    if (!o_window.frame(i_draw)) {
+      IV_LOG_WARNING("picture: the window closed at {}", i_step);
+      return false;
+    }
+    ++frames;
+    settled = i_done() ? settled + 1U : 0U;
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  const bool done = settled >= 5U;
+  if (done) {
+    IV_LOG_INFO("picture: {} after {} frames", i_step, frames);
+  } else {
+    IV_LOG_WARNING("picture: no {} after {} frames: {}", i_step, frames,
+                   describe(i_runtime.state()));
+  }
+  return done;
+}
+
 }  // namespace
 
 bool LogcatPicture::setUp(
     ui::Window& o_window, mvu::Runtime<logcat::AppUpdate>& o_runtime,
     const Options& i_options, const std::function<void()>& i_draw,
     const std::chrono::steady_clock::time_point i_deadline) {
-  const auto wake = o_window.waker();
   // Draws frames until i_done holds for 5 frames, or the deadline.
-  const auto until = [&](const auto& i_done) {
-    uint32_t settled = 0U;
-    while (settled < 5U && std::chrono::steady_clock::now() < i_deadline) {
-      wake();  // a hidden window gets no input to wake it
-      if (!o_window.frame(i_draw)) {
-        return false;
-      }
-      settled = i_done() ? settled + 1U : 0U;
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    return settled >= 5U;
+  const auto until = [&](const std::string_view i_step,
+                         const std::function<bool()>& i_done) {
+    return waitUntil(o_window, o_runtime, i_draw, i_deadline, i_step, i_done);
   };
   const auto loaded = [&] { return isReady(o_runtime.state(), false); };
   const auto ready = [&] {
     return isReady(o_runtime.state(), i_options.search.has_value());
   };
 
-  bool reached = until(loaded);
+  bool reached = until("the load", loaded);
   if (i_options.stream) {
-    reached = until([&] {
+    reached = until("a stream that can start", [&] {
       return logcat::StreamUpdate::canStart(o_runtime.state().stream);
     });
     o_runtime.dispatch(logcat::ToStream{logcat::StreamStartPressed{}});
     reached =
-        reached && until([&] {
+        reached && until("the stream", [&] {
           return logcat::StreamUpdate::isShown(o_runtime.state().stream) &&
                  loaded();
         });
@@ -101,31 +140,34 @@ bool LogcatPicture::setUp(
   }
   if (i_options.colorTag || i_options.hideTag) {
     o_runtime.dispatch(logcat::ToFilters{logcat::FiltersApplyPressed{}});
-    reached = until(loaded);
+    reached = until("the filters", loaded);
   }
   if (i_options.quickMessage) {
     o_runtime.dispatch(logcat::ToFilters{logcat::QuickEdited{
         {}, {}, {}, logcat::TextMatch{*i_options.quickMessage, true}}});
     o_runtime.dispatch(logcat::ToFilters{logcat::QuickApplyPressed{}});
-    reached = until(loaded);
+    reached = until("the quick filter", loaded);
   }
   if (i_options.search) {
     // As the option has always been: a regular expression.
+    IV_LOG_INFO("picture: searches for {}", *i_options.search);
     o_runtime.dispatch(logcat::ToSearch{logcat::SearchRegexSet{true}});
     o_runtime.dispatch(
         logcat::ToSearch{logcat::SearchEdited{{*i_options.search, true}}});
     o_runtime.dispatch(logcat::ToSearch{logcat::SearchPressed{}});
-    reached = until(ready);
+    IV_LOG_INFO("picture: the search is pressed: {}",
+                describe(o_runtime.state()));
+    reached = until("the search", ready);
   }
   if (i_options.select) {
     const logcat::RowListState& rows = o_runtime.state().log.rows;
     o_runtime.dispatch(logcat::ToLog{logcat::RowsReported{
         rows.scroll, rows.visible, ui::TableSelection{1U, 1U}}});
-    reached = until(ready);
+    reached = until("the selection", ready);
   }
   if (i_options.pause) {
     o_runtime.dispatch(logcat::ToStream{logcat::StreamPausePressed{}});
-    reached = until(ready);
+    reached = until("the pause", ready);
   }
   return reached;
 }
