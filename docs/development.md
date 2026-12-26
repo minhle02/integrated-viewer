@@ -495,12 +495,12 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 | 9 | Type Korean text with an input method | The device receives the characters | |
 | 10 | Press **Plugins**, then **Back**, **Home** and **Recents** in the **Navigation** card. Hold **Back** | The device does each. The toolbar has no buttons for these keys. A held **Back** stays held on the device until the release | |
 | 11 | Turn the keyboard button off, click the picture, type | Nothing goes to the device. The ring and the words **Keys go to the device** go away | |
-| 12 | Press **Stop** | The mirror ends. The last picture stays, dark, with a banner **The mirror stopped.** | |
+| 12 | Press **Stop** | The mirror ends. The picture goes, and the area shows **No mirror** | |
 | 13 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
 | 14 | Start a mirror, press on the picture and hold, then press **Stop** | The device shows no stuck touch | |
 | 15 | Rotate the device during a mirror, from portrait to landscape and back. Or run `adb shell cmd window user-rotation lock 1`, then `adb shell cmd window user-rotation free` | The picture changes shape at once and fills the area with its own bars. No black bar shows inside the picture. The touch lands on the right place | |
 | 16 | Rotate the device while you drag | The touch ends. No stuck touch remains | |
-| 17 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The last picture stays | |
+| 17 | Pull the cable during a mirror | The picture goes. The area shows **The mirror stopped.** with the reason | |
 | 18 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
 | 19 | Connect a device that has not allowed this computer | The device list of the menu bar shows it in grey, with **not allowed on this computer** | |
 | 20 | Open the list of displays | It shows the screens only, as `Display 0 (1920x1200)`. The built-in screen is first, with a chip that stands out. A display with another device name has a dimmed chip. A display with no device name has no chip and is last. The closed list shows the same text, with no chip. A virtual display, such as the one of another mirror, is not in the list | |
@@ -589,13 +589,13 @@ This section lists the checks for the scrcpy mirror in a browser. Under Node, a 
 | 10 | Rotate the device from portrait to landscape, then back | The picture changes shape at once and fills the area. No black bar shows inside the picture. The touch lands on the right place | |
 | 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. The picture still shows around the list: it is cut where the list is, and does not go. When the list closes, the whole picture shows at once | |
 | 12 | Open and close the device list of the menu bar while a mirror runs | The same as 11 | |
-| 13 | Press **Stop** | The mirror ends. The picture goes. The area shows the banner **The mirror stopped.** | |
+| 13 | Press **Stop** | The mirror ends. The picture goes, and the area shows **No mirror** | |
 | 14 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
-| 15 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The picture goes | |
+| 15 | Pull the cable during a mirror | The picture goes. The area shows **The mirror stopped.** with the reason | |
 | 16 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
 | 17 | Open the page in a browser with no `VideoDecoder`, and start a mirror | The mirror ends at once with **the video decoder is missing** | |
 | 18 | With a mirror running, open the console and run `document.getElementById('iv-video-1').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video-1').style.clipPath` starts with `path(` | |
-| 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once with **test** in the banner. Reload the page to undo it | |
+| 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once. The area shows **test** under the message. Reload the page to undo it | |
 | 20 | Leave a mirror running 10 minutes on a screen that changes | The picture stays smooth. The tab's memory, in the browser's task manager, does not grow | |
 | 21 | Do rows 25 and 26 of the [desktop checks](#scrcpy-viewer) | The same results. The mouse is a hand over the picture while the button is on | |
 

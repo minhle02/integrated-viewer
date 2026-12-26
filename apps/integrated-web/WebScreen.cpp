@@ -17,11 +17,7 @@ bool same(const platform::VideoHole& i_one, const platform::VideoHole& i_two) {
 
 }  // namespace
 
-void WebScreen::draw(const Rect& i_rect, const bool i_dimmed) {
-  if (i_dimmed) {
-    hide();
-    return;
-  }
+void WebScreen::draw(const Rect& i_rect) {
   m_pending = true;
   m_rect = i_rect;
 }

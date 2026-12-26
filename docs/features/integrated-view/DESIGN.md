@@ -61,7 +61,7 @@ This subsection lists the choices that the design makes, and why.
 | The filter list of the logcat viewer | The integrated app keeps it, as the standalone app does. The widget and the Logcat page share one logcat runtime, so they share one list. | The list is made on the Logcat page. When filters are on, the widget shows a chip, so a list that hides lines can be seen. See the [logcat-fork design](../logcat-fork/DESIGN.md). |
 | The sizes of the widgets | Kept in the view's memory, and not saved. | Saving them is a small feature of its own. |
 | Does the menu bar choose a device by itself? | Yes, when exactly one device is ready and none is chosen, and no widget is active. | The logcat stream already does this. Without it in the bar, logcat alone would be ready while the bar is empty. |
-| Status lines | The logcat widget keeps `StatusLine`. The other two have none. | Their errors already show in their own area: the banner over the picture, and the note in the screen. |
+| Status lines | The logcat widget keeps `StatusLine`. The other two have none. | Their errors already show in their own area: the placeholder of the mirror area, and the note in the screen. |
 
 ## 2. High-level design
 
@@ -355,7 +355,7 @@ Each widget view is in the UI module of its feature.
 
 | Widget view | Draws | Leaves out |
 |---|---|---|
-| `ScrcpyWidgetView` | The toolbar (display drop-down, **Start**/**Stop**, swipe, keyboard, plugins), the picture and its input, the banner, the placeholder, the plugin panel. | A device drop-down and a status line: the menu bar chooses the device. |
+| `ScrcpyWidgetView` | The toolbar (display drop-down, **Start**/**Stop**, swipe, keyboard, plugins), the picture and its input, the placeholder, the plugin panel. | A device drop-down and a status line: the menu bar chooses the device. |
 | `TerminalWidgetView` | The toolbar (**Start**/**Stop**, **Root**, **Unroot**, `as root` or `as shell`), the screen, the quick bar, the quick commands dialog. | A device drop-down and a status line: the menu bar chooses the device. |
 | `LogcatWidgetView` | One toolbar row (**Start**/**Stop**/**Retry**, `QuickFilterBar`), `LogView` with a menu of **Copy** only, `StatusLine`. | Everything else of `AppView`. |
 

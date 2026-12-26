@@ -34,7 +34,7 @@ This section lists what the user can do.
   - **Back**, **Home** and **Recent apps** are in the Navigation card of the plugin panel, not in the toolbar. See the [plugins intent](../plugins/INTENT.md).
   - A **three-finger swipe** button in the middle of the toolbar makes the next drag on the picture a swipe of three fingers. The fingers are on a line at right angles to the drag, as the fingers of a hand: a row for a swipe up or down, a column for a swipe to the side, a slant for a slant. The first few pixels of the drag give the direction. The line keeps that direction until the release, and all three fingers stay on the picture. A release with no drag is a tap of three fingers in a row. The button shows on, and the mouse is a hand over the picture, until the swipe ends. The button is for one swipe only. A second press before the drag, Stop, a change of display or a rotation cancels it.
   - When keyboard input is on and the screen has the focus, keys and typed text go to the device. Keyboard input is on by default. A button turns it off, so that the user can use shortcuts of the app.
-- **Stop** ends the mirror. The server ends on the device. The last picture stays, dimmed.
+- **Stop** ends the mirror. The server ends on the device. The picture goes, so that an old picture never looks live. The area shows **No mirror**. A mirror that ends with an error shows **The mirror stopped.** and the reason, with **Try again** while the device is there.
 - The app shows a device that is not ready in grey, with the reason: offline, or not allowed on this computer.
 - The mirror stops and says why when one of these happens:
   - the device goes away.

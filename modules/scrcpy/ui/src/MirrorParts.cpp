@@ -34,7 +34,6 @@ constexpr float DEVICE_LIST_WIDTH = 320.0F;
 constexpr float ACTION_WIDTH = 72.0F;
 constexpr float FOCUS_OFFSET = 3.0F;
 constexpr float FOCUS_WIDTH = 2.0F;
-constexpr float BANNER_HEIGHT = ui::CONTROL_HEIGHT + ui::SPACING_8;
 // An icon button is a little wider than a control is high.
 constexpr float ICON_BUTTON_WIDTH = 30.0F;
 // The width of the buttons on the right: the keyboard button.
@@ -97,9 +96,12 @@ void placeholder(const MirrorState& i_state, const std::string_view i_idleNote,
   }
   if (const auto* const stopped = std::get_if<MirrorStopped>(&i_state.phase);
       stopped != nullptr && stopped->error) {
+    // The size of the last picture stays: a mirror that showed one ran.
+    const bool ran = i_state.videoWidth != 0U;
     if (ui::EmptyState::draw(
             {.id = "failed",
-             .message = "The mirror did not start.",
+             .message =
+                 ran ? "The mirror stopped." : "The mirror did not start.",
              .action = MirrorUpdate::canStart(i_state) ? "Try again" : "",
              .note = stopped->error->message},
             i_look)) {
@@ -119,30 +121,6 @@ void placeholder(const MirrorState& i_state, const std::string_view i_idleNote,
   }
   ui::EmptyState::draw(
       {.id = "idle", .message = "No mirror", .note = i_idleNote}, i_look);
-}
-
-// A strip over the top of the picture, once the mirror has ended.
-void banner(const MirrorStopped& i_stopped, const ui::Look& i_look) {
-  const ImVec2 at = ImGui::GetWindowPos();
-  const float width = ImGui::GetWindowWidth();
-  ImDrawList& list = *ImGui::GetWindowDrawList();
-  list.AddRectFilled(at, ImVec2(at.x + width, at.y + BANNER_HEIGHT),
-                     MirrorParts::packed(i_look, ui::COLOR_TOKEN_BAR));
-  list.AddLine(ImVec2(at.x, at.y + BANNER_HEIGHT),
-               ImVec2(at.x + width, at.y + BANNER_HEIGHT),
-               MirrorParts::packed(i_look, ui::COLOR_TOKEN_LINE));
-  const ImVec2 saved = ImGui::GetCursorScreenPos();
-  ImGui::SetCursorScreenPos(ImVec2(at.x + ui::SPACING_8, at.y + ui::SPACING_4));
-  const std::string text =
-      i_stopped.error
-          ? std::format("The mirror stopped. {}", i_stopped.error->message)
-          : std::string("The mirror stopped.");
-  ui::Text::draw(
-      {.text = text,
-       .kind = i_stopped.error ? ui::TEXT_KIND_ERROR : ui::TEXT_KIND_NORMAL,
-       .margin = ui::SPACING_8},
-      i_look);
-  ImGui::SetCursorScreenPos(saved);
 }
 
 // The mouse as a finger, the wheel, and the keys, over the picture. The overlay
@@ -445,13 +423,14 @@ Rect MirrorParts::area(const MirrorState& i_state, Screen& o_screen,
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const ImVec2 space = ImGui::GetContentRegionAvail();
   const Rect area{origin.x, origin.y, space.x, space.y};
-  if (i_state.videoWidth == 0U) {
+  // A mirror that stopped shows no picture: an old one would look live.
+  if (i_state.videoWidth == 0U || isStopped(i_state)) {
     o_screen.hide();
     placeholder(i_state, i_idleNote, i_look, i_dispatch);
   } else {
     const Rect picture =
         Letterbox::fit(area, MirrorUpdate::videoSize(i_state), i_align);
-    o_screen.draw(picture, isStopped(i_state));
+    o_screen.draw(picture);
     ImGui::InvisibleButton("screen", space);
     input(i_state, area, picture, i_align, o_overlay, i_dispatch);
     if (o_overlay != nullptr) {
@@ -469,10 +448,6 @@ Rect MirrorParts::area(const MirrorState& i_state, Screen& o_screen,
           ImVec2(picture.x + picture.width + FOCUS_OFFSET,
                  picture.y + picture.height + FOCUS_OFFSET),
           packed(i_look, ui::COLOR_TOKEN_FOCUS), 0.0F, FOCUS_WIDTH);
-    }
-    if (const auto* const stopped =
-            std::get_if<MirrorStopped>(&i_state.phase)) {
-      banner(*stopped, i_look);
     }
   }
   ImGui::EndChild();
