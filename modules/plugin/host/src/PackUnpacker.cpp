@@ -19,11 +19,16 @@ namespace {
 
 constexpr const char* STAMP_NAME = ".iv-pack-stamp";
 constexpr const char* MANIFEST_NAME = "plugin.toml";
+// Changes when the unpack gives other files for the same pack, so that the
+// cache of an older app is unpacked again.
+constexpr uint32_t UNPACK_VERSION = 2U;
 // The kind of a file in the upper half of the external attributes, as a zip
 // tool of a POSIX system writes it.
 constexpr uint32_t KIND_MASK = 0170000U;
 constexpr uint32_t KIND_LINK = 0120000U;
 constexpr uint32_t ATTRIBUTE_SHIFT = 16U;
+// The bits of a mode that let a file run: of the owner, the group and others.
+constexpr uint32_t RUN_MASK = 0111U;
 
 base::Error failure(std::string i_message) {
   return base::Error{base::ERROR_CODE_IO, std::move(i_message)};
@@ -41,7 +46,8 @@ uint64_t nameOf(const std::string_view i_text) {
   return hash;
 }
 
-// The size and the time of the pack, as the stamp keeps them.
+// What the stamp keeps: the version of the unpack, and the size and the time of
+// the pack.
 std::optional<std::string> stampOf(const std::filesystem::path& i_pack) {
   std::error_code error;
   const uintmax_t size = std::filesystem::file_size(i_pack, error);
@@ -52,7 +58,8 @@ std::optional<std::string> stampOf(const std::filesystem::path& i_pack) {
   if (error) {
     return std::nullopt;
   }
-  return std::format("{} {}\n", size, time.time_since_epoch().count());
+  return std::format("{} {} {}\n", UNPACK_VERSION, size,
+                     time.time_since_epoch().count());
 }
 
 std::string textOf(const std::filesystem::path& i_file) {
@@ -200,6 +207,17 @@ std::expected<void, base::Error> unpackInto(
       return std::unexpected(
           failure(std::format("\"{}\" could not be unpacked: {}",
                               entry.m_filename, o_zip.error())));
+    }
+    // A helper that runs in the folder of a plugin also runs from its pack.
+    // Only the bits to run come from the zip. Windows has none.
+    const auto run = static_cast<std::filesystem::perms>(
+        (entry.m_external_attr >> ATTRIBUTE_SHIFT) & RUN_MASK);
+    if (run != std::filesystem::perms::none) {
+      std::filesystem::permissions(target, run,
+                                   std::filesystem::perm_options::add, error);
+      if (error) {
+        return std::unexpected(failure(error.message()));
+      }
     }
   }
   return {};

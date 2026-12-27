@@ -650,7 +650,8 @@ sequenceDiagram
 
 - `PackUnpacker` unpacks a pack into `<cache>/<name>-<hash of the pack's full path>/`. Two packs of the same name in two folders do not share a folder.
 - **Desktop:** the cache is `plugin-cache` in the app's settings folder. **Web:** the cache is `/plugin-cache` in the page's file system (in memory, for this visit).
-- A stamp file in the folder keeps the pack's size and time. A pack with the same stamp is not unpacked again.
+- A stamp file in the folder keeps the version of the unpack, and the pack's size and time. A pack with the same stamp is not unpacked again.
+- A file that has a run bit in the zip gets it in the folder, so that a helper also runs from a pack. No other part of the mode comes from the zip. A zip that was made on Windows has no run bits: make a pack with a native helper for macOS on macOS.
 - The unpack writes into `<folder>.partial`, then puts the stamp, then renames it. An unpack that stops halfway leaves no folder with a stamp.
 - After that, the plugin is a folder: the load, `require`, `assets` and `spawnProcess` are the same as for a folder.
 - Each entry is checked before a byte is written. An empty part, `.`, `..`, a full path, a drive (`:`), a `\`, a link or an encrypted entry refuses the whole pack. `plugin.toml` must be at the top. A pack holds at most 4096 files and 256 MB unpacked.

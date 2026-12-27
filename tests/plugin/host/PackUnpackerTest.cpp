@@ -44,21 +44,28 @@ std::string replaced(std::string i_zip, const std::string& i_from,
   return i_zip;
 }
 
-// Marks each file of the zip as a link of a POSIX system.
-std::string asLinks(std::string i_zip) {
+// Gives each file of the zip a mode, as a zip tool of a POSIX system does.
+std::string withMode(std::string i_zip, const uint32_t i_mode) {
   constexpr std::string_view CENTRAL = "PK\x01\x02";
   constexpr size_t ATTRIBUTES = 38U;
-  constexpr uint32_t LINK = 0120777U << 16U;
+  const uint32_t value = i_mode << 16U;
   size_t at = 0U;
   while ((at = i_zip.find(CENTRAL, at)) != std::string::npos) {
     for (size_t byte = 0U; byte < 4U; ++byte) {
       i_zip[at + ATTRIBUTES + byte] =
-          static_cast<char>((LINK >> (8U * byte)) & 0xFFU);
+          static_cast<char>((value >> (8U * byte)) & 0xFFU);
     }
     at += CENTRAL.size();
   }
   return i_zip;
 }
+
+#if !defined(_WIN32)
+bool runs(const std::filesystem::path& i_file) {
+  return (std::filesystem::status(i_file).permissions() &
+          std::filesystem::perms::owner_exec) != std::filesystem::perms::none;
+}
+#endif
 
 }  // namespace
 
@@ -139,9 +146,25 @@ TEST_CASE("PackUnpacker: a path that leaves the folder refuses the pack") {
                   .has_value());
 }
 
+#if !defined(_WIN32)
+TEST_CASE("PackUnpacker: a file that runs in the zip runs after the unpack") {
+  const TempFolder root;
+  root.write("run.ivplugin", withMode(zipOf(labFiles()), 0100755U));
+  root.write("data.ivplugin", withMode(zipOf(labFiles()), 0100644U));
+  const auto run =
+      PackUnpacker::unpack(root.path() / "run.ivplugin", root.path() / "cache");
+  const auto data = PackUnpacker::unpack(root.path() / "data.ivplugin",
+                                         root.path() / "cache");
+  REQUIRE(run.has_value());
+  REQUIRE(data.has_value());
+  CHECK(runs(run.value() / "bin/run.sh"));
+  CHECK_FALSE(runs(data.value() / "bin/run.sh"));
+}
+#endif
+
 TEST_CASE("PackUnpacker: a link refuses the pack") {
   const TempFolder root;
-  root.write("link.ivplugin", asLinks(zipOf(labFiles())));
+  root.write("link.ivplugin", withMode(zipOf(labFiles()), 0120777U));
   const auto link = PackUnpacker::unpack(root.path() / "link.ivplugin",
                                          root.path() / "cache");
   REQUIRE_FALSE(link.has_value());
