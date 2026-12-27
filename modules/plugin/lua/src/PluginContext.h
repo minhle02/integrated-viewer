@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -7,15 +8,19 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
-#include "iv/plugin/core/PluginDevice.h"
+#include "iv/plugin/core/DeviceChannels.h"
+#include "iv/plugin/core/Helpers.h"
+#include "iv/plugin/core/OptionStore.h"
+#include "iv/plugin/core/PluginLog.h"
+#include "iv/plugin/core/Registry.h"
 
 struct lua_State;
 
@@ -28,10 +33,11 @@ struct Task;
 // What the bindings of one plugin's state need, kept in the extra space of the
 // state. One for each plugin, and it outlives the state.
 struct PluginContext {
-  std::string id;
+  std::string name;
+  std::string title;
   std::filesystem::path folder;
-  // The plugin API that the plugin asked for.
-  uint32_t api = 1U;
+  // The Lua files of the manifest: require loads only these.
+  std::vector<std::string> files;
 
   // The allocator's count, and its limit.
   uint64_t memoryUsed = 0U;
@@ -41,32 +47,38 @@ struct PluginContext {
   int64_t hooksLeft = 0;
   int64_t hooksPerCall = 0;
 
-  // The device and the canvas that a call may use: set around a call only.
-  PluginDevice* device = nullptr;
+  // The channels of the window. The host owns them, and they outlive the
+  // plugin. None: the calls get "no device", or are dropped.
+  const PluginChannels* channels = nullptr;
+  // The canvas of the draw function of a Custom area: set around a call only.
   CustomCanvas* canvas = nullptr;
-  // A mirror runs: what dev.ready() gives. Set at each tick.
-  bool ready = false;
-  // The display that dev.touch of API 2 is in. Set at each tick.
-  ScreenInfo display;
-  // The plugin's place in the host: its fingers are slot × FINGER_COUNT + 0 to
-  // 9 on the device.
-  uint32_t slot = 0U;
-  // The fingers that are down, with their last point from 0 to 1, and the keys
-  // that are down. The app releases them when the plugin stops.
+  // The plugin's number in the host: its fingers are index × FINGER_COUNT + 0
+  // to 9 on each mirror, and its shapes are its own on the overlay.
+  uint32_t index = 0U;
+  // For each mirror, the fingers that are down, with their last point in
+  // display pixels, and the keys that are down. They go up when the plugin
+  // stops, and are forgotten when the mirror stops.
   struct FingerPoint {
     float x = 0.0F;
     float y = 0.0F;
   };
-  std::map<uint32_t, FingerPoint> fingersDown;
-  std::set<uint32_t> keysDown;
+  struct HeldInput {
+    std::map<uint32_t, FingerPoint> fingersDown;
+    std::set<uint32_t> keysDown;
+  };
+  std::array<HeldInput, MIRROR_SLOT_MAX> held;
 
-  // The overlay of all plugins, where this one draws in its slot. None: the
-  // plugin runs alone, with no overlay.
-  OverlayScene* scene = nullptr;
-  // Registry references of overlay.onInput and overlay.onResize, or NO_REF.
+  // The overlay of all plugins on each mirror, where this one draws in its
+  // slot. None: no overlay on that mirror, as when the plugin runs alone.
+  std::array<OverlayScene*, MIRROR_SLOT_MAX> scenes{};
+  // Registry references of the onInput and onResize of the overlay of a
+  // mirror, or NO_REF.
   static constexpr int NO_REF = -2;  // LUA_NOREF
-  int inputRef = NO_REF;
-  int resizeRef = NO_REF;
+  struct OverlayRefs {
+    int input = NO_REF;
+    int resize = NO_REF;
+  };
+  std::array<OverlayRefs, MIRROR_SLOT_MAX> overlayRefs{};
 
   // The tasks of the plugin, and the clock that they use.
   TaskScheduler* scheduler = nullptr;
@@ -79,13 +91,16 @@ struct PluginContext {
   // The count hook made the task that runs yield, at the end of the budget.
   bool budgetYield = false;
 
-  // The callbacks of dev.exec that wait for their answer: the ticket of the
-  // command, and the registry reference of the function.
+  // The most commands of exec that wait at once.
   static constexpr size_t MOST_EXECS = 16U;
-  std::unordered_map<uint64_t, int> execs;
 
-  // The streams that the plugin opened. They close when it stops.
+  // The streams that the plugin opened, its helpers too. They close when it
+  // stops.
   std::vector<std::weak_ptr<DeviceStream>> streams;
+  // The helpers that the window gives. None: none.
+  const PluginHelpers* helpers = nullptr;
+  // The helpers of the plugin: their error lines go to the log.
+  std::vector<std::weak_ptr<DeviceStream>> helperStreams;
   // A text that a binding pushes, such as the bytes of a stream or a reason of
   // the device. It is not a local of the binding: an error of memory in the
   // push jumps over the binding's frame.
@@ -96,13 +111,41 @@ struct PluginContext {
   AssetSource* assets = nullptr;
   std::vector<std::string> assetNames;
 
-  // What panel.add was given, while the script loads.
+  // The entry point runs: the register calls work.
   bool loading = false;
-  std::vector<std::shared_ptr<Component>> cards;
+  // The owner of the tasks that task.spawn makes outside a task, such as in
+  // the draw function of a card's Custom area. See TaskScheduler.
+  uint8_t callOwner = 0U;
 
+  // What the entry point registered.
+  Registry registry;
+  // Where the values of the options are kept. The host owns it.
+  OptionStore* optionStore = nullptr;
+  // The function of options.onChanged, or NO_REF.
+  int changedRef = NO_REF;
+  // print, the load, and the errors and warnings of the plugin.
+  PluginLog log;
+
+  // The build function of registerMirrorPluginCard, or NO_REF.
+  int cardBuildRef = NO_REF;
+  // The tree of the card of each mirror, while that mirror runs.
+  std::array<std::shared_ptr<Component>, MIRROR_SLOT_MAX> cards;
+
+  // A rail page of registerRailPage, in the order of the registry.
+  struct PageState {
+    // Its tree, from the first show on. Empty before.
+    std::shared_ptr<Component> root;
+    // The page that build, onShow and onHide get, or NO_REF.
+    int handleRef = NO_REF;
+    bool shown = false;
+  };
+  std::vector<PageState> pages;
+
+  // The weak table from a component to its userdata.
+  int boxesRef = NO_REF;
   // Registry references of the tables that are given to functions.
-  int devRef = -1;
   int uiRef = -1;
+  std::array<int, MIRROR_SLOT_MAX> scrcpyRefs{-1, -1};
 };
 
 }  // namespace iv::plugin

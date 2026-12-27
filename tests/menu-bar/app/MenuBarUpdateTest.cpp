@@ -155,7 +155,8 @@ TEST_CASE("MenuBarUpdate: a chosen device that goes away") {
           std::optional<std::string>("R1"));
   }
   SECTION("while adb cannot be reached, it stays") {
-    ports::DeviceSnapshot lost{{}, base::Error{base::ERROR_CODE_IO, "no adb"}};
+    const ports::DeviceSnapshot lost{
+        {}, base::Error{base::ERROR_CODE_IO, "no adb"}};
     const Step step = MenuBarUpdate::apply(state, DevicesChanged{lost});
     CHECK(step.state.chosen == std::optional<std::string>("R1"));
     CHECK(step.state.devicesError.has_value());

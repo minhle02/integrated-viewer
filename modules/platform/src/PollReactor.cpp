@@ -25,6 +25,8 @@ ports::ChannelKey keyOf(const ports::IoEvent& i_event) {
 
 // A pass that reads the output of a process that ended, at most.
 constexpr size_t MOST_LAST_READS = 16U;
+// The reads of a pipe in one pass: the sink can pause it only between passes.
+constexpr size_t MOST_PIPE_READS = 4U;
 
 // Milliseconds to poll for, rounded up so that the deadline has passed.
 int32_t timeoutUntil(const std::optional<base::Clock::time_point> i_deadline) {
@@ -85,7 +87,9 @@ void PollReactor::wait(
   }
   std::vector<PollEntry> entries;
   entries.push_back(PollEntry{m_wakeReader, true, false, false, false});
-  std::vector<size_t> polled;  // the channel of each entry after the first
+  // The channel of each entry after the first, and whether the entry is its
+  // error output.
+  std::vector<std::pair<size_t, bool>> polled;
   for (size_t index = 0U; index < m_channels.size(); ++index) {
     const Channel& channel = m_channels[index];
     if (channel.socket == NO_SOCKET) {
@@ -97,12 +101,20 @@ void PollReactor::wait(
     if (wantRead || wantWrite) {
       entries.push_back(
           PollEntry{channel.socket, wantRead, wantWrite, false, false});
-      polled.push_back(index);
+      polled.emplace_back(index, false);
+    }
+    if (channel.errorSocket != NO_SOCKET && !channel.paused &&
+        !channel.errorsEnded) {
+      entries.push_back(
+          PollEntry{channel.errorSocket, true, false, false, false});
+      polled.emplace_back(index, true);
     }
   }
   int32_t timeout = timeoutUntil(i_deadline);
   if (hasProcesses()) {
-    const auto most = static_cast<int32_t>(PROCESS_CHECK.count());
+    const auto most = static_cast<int32_t>(base::Clock::now() < m_pipesBusyUntil
+                                               ? PIPE_BUSY.count()
+                                               : PROCESS_CHECK.count());
     timeout = timeout < 0 ? most : std::min(timeout, most);
   }
   const auto polledOk = PollSockets::poll(entries, timeout);
@@ -114,8 +126,16 @@ void PollReactor::wait(
     PollSockets::drain(m_wakeReader);
   }
   for (size_t entry = 1U; entry < entries.size(); ++entry) {
-    Channel& channel = m_channels[polled[entry - 1U]];
+    const auto [index, errors] = polled[entry - 1U];
+    Channel& channel = m_channels[index];
     const PollEntry& ready = entries[entry];
+    if (errors) {
+      if (ready.readable && !channel.dead && !channel.paused &&
+          !channel.errorsEnded) {
+        readErrorsOnce(channel);
+      }
+      continue;
+    }
     if (channel.connecting) {
       if (ready.writable || ready.readable) {
         if (auto error = PollSockets::connectError(channel.socket)) {
@@ -154,10 +174,7 @@ void PollReactor::checkProcesses() {
       continue;
     }
     if (channel.socket == NO_SOCKET) {
-      flush(channel);
-      if (!channel.dead && !channel.paused && !channel.outputEnded) {
-        readOnce(channel);
-      }
+      servicePipes(channel);
       if (channel.dead) {
         continue;
       }
@@ -168,11 +185,11 @@ void PollReactor::checkProcesses() {
     }
     PollProcesses::release(*channel.child);
     // What it wrote before its end comes first. A paused channel loses it.
-    for (size_t pass = 0U;
-         pass < MOST_LAST_READS && !channel.paused && !channel.outputEnded;
+    for (size_t pass = 0U; pass < MOST_LAST_READS && !channel.paused &&
+                           (!channel.outputEnded || !channel.errorsEnded);
          ++pass) {
       const size_t before = m_pending.size();
-      readOnce(channel);
+      readProcess(channel);
       if (m_pending.size() == before) {
         break;  // nothing more now
       }
@@ -194,6 +211,24 @@ void PollReactor::checkProcesses() {
   std::erase_if(m_ending, [](const Ending& i_ending) {
     return i_ending.child->process == -1;
   });
+}
+
+void PollReactor::servicePipes(Channel& o_channel) {
+  const size_t pieces = o_channel.out.size();
+  const size_t taken = o_channel.outTaken;
+  flush(o_channel);
+  bool moved = o_channel.out.size() != pieces || o_channel.outTaken != taken;
+  for (size_t pass = 0U; pass < MOST_PIPE_READS && !o_channel.dead; ++pass) {
+    const size_t before = m_pending.size();
+    readProcess(o_channel);
+    if (m_pending.size() == before) {
+      break;  // nothing more now
+    }
+    moved = true;
+  }
+  if (moved) {
+    m_pipesBusyUntil = base::Clock::now() + PIPE_BUSY_FOR;
+  }
 }
 
 void PollReactor::release(Channel& o_channel) {
@@ -260,6 +295,8 @@ void PollReactor::openProcess(const ports::ChannelKey i_channel,
   Channel channel;
   channel.key = i_channel;
   channel.socket = child->socket;
+  channel.errorSocket = child->errors;
+  channel.errorsEnded = !i_to.separateErrors;
   channel.child = std::make_shared<ChildProcess>(*child);
   m_channels.push_back(std::move(channel));
   m_pending.emplace_back(ports::Opened{i_channel});
@@ -268,12 +305,29 @@ void PollReactor::openProcess(const ports::ChannelKey i_channel,
 void PollReactor::send(const ports::ChannelKey i_channel,
                        std::vector<std::byte> i_bytes) {
   Channel* const channel = find(i_channel);
-  if (channel == nullptr || i_bytes.empty()) {
+  if (channel == nullptr || i_bytes.empty() || channel->inputEnds) {
     return;
   }
   channel->out.push_back(std::move(i_bytes));
   if (!channel->connecting) {
     flush(*channel);
+  }
+}
+
+void PollReactor::closeInput(const ports::ChannelKey i_channel) {
+  Channel* const channel = find(i_channel);
+  if (channel == nullptr || channel->child == nullptr) {
+    return;
+  }
+  channel->inputEnds = true;
+  endInputIfWritten(*channel);
+}
+
+void PollReactor::endInputIfWritten(Channel& o_channel) {
+  if (o_channel.inputEnds && !o_channel.inputClosed && o_channel.out.empty() &&
+      o_channel.child != nullptr) {
+    o_channel.inputClosed = true;
+    PollProcesses::closeInput(*o_channel.child);
   }
 }
 
@@ -337,6 +391,7 @@ void PollReactor::flush(Channel& o_channel) {
     }
   }
   m_pending.emplace_back(ports::Sent{o_channel.key});
+  endInputIfWritten(o_channel);
 }
 
 void PollReactor::readOnce(Channel& o_channel) {
@@ -369,6 +424,37 @@ void PollReactor::readOnce(Channel& o_channel) {
       break;
     default:
       break;
+  }
+}
+
+void PollReactor::readErrorsOnce(Channel& o_channel) {
+  const IoResult result = PollProcesses::readErrors(*o_channel.child, m_buffer);
+  if (result.status == IO_STATUS_DONE) {
+    const auto size = static_cast<std::ptrdiff_t>(result.size);
+    m_pending.emplace_back(ports::Received{
+        o_channel.key,
+        std::vector<std::byte>(m_buffer.begin(), m_buffer.begin() + size),
+        true});
+    return;
+  }
+  if (result.status == IO_STATUS_ENDED || result.status == IO_STATUS_FAILED) {
+    // Not the end of the process, which checkProcesses finds.
+    if (result.error) {
+      IV_LOG_DEBUG("{}", result.error->message);
+    }
+    o_channel.errorsEnded = true;
+  }
+}
+
+void PollReactor::readProcess(Channel& o_channel) {
+  if (o_channel.paused) {
+    return;
+  }
+  if (!o_channel.outputEnded) {
+    readOnce(o_channel);
+  }
+  if (!o_channel.dead && !o_channel.errorsEnded) {
+    readErrorsOnce(o_channel);
   }
 }
 

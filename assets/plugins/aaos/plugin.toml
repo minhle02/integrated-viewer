@@ -1,5 +1,4 @@
-id = "aaos"
-name = "AAOS controls"
-api = 1
-entry = "panel.lua"
+name = "aaos"
+title = "AAOS controls"
+entry_point = "panel.lua"
 files = ["panel.lua"]

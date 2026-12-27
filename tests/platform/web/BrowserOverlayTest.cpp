@@ -40,8 +40,11 @@ struct Fake {
 };
 
 // A picture of 200 x 100 UI units, and a red line in it, 2 wide.
-const std::vector<double> LINE = {200.0, 100.0, 0.0, 10.0, 20.0,
-                                  30.0,  40.0,  RED, 2.0};
+const std::vector<double>& line() {
+  static const std::vector<double> picture = {200.0, 100.0, 0.0, 10.0, 20.0,
+                                              30.0,  40.0,  RED, 2.0};
+  return picture;
+}
 
 // The page's canvas is 800 x 400 CSS pixels for a display of 400 x 200 UI
 // units: 2 CSS pixels to a unit.
@@ -57,7 +60,7 @@ TEST_CASE("BrowserOverlay has the place of the video, at the device's pixels") {
   BrowserVideo video;
   place(video);
 
-  BrowserOverlay::draw(video, LINE, {});
+  BrowserOverlay::draw(video, line(), {});
 
   CHECK(textOf(ivTestOverlayStyle) ==
         "iv-overlay-1 block fixed none 210px 120px 400px 200px 800x400 -");
@@ -68,7 +71,7 @@ TEST_CASE("BrowserOverlay draws the commands in UI units") {
   BrowserVideo video;
   place(video);
 
-  BrowserOverlay::draw(video, LINE, {});
+  BrowserOverlay::draw(video, line(), {});
 
   // 400 pixels for 200 units: a scale of 2.
   CHECK(textOf(ivTestOverlayLog) ==
@@ -110,7 +113,7 @@ TEST_CASE("BrowserOverlay draws the last commands again at a new size") {
   const Fake fake;
   BrowserVideo video;
   place(video);
-  BrowserOverlay::draw(video, LINE, {});
+  BrowserOverlay::draw(video, line(), {});
   static_cast<void>(textOf(ivTestOverlayLog));
 
   video.place(0.0F, 0.0F, 100.0F, 50.0F, 400.0F, 200.0F);
@@ -126,7 +129,7 @@ TEST_CASE("BrowserOverlay draws the last commands again at a new size") {
 TEST_CASE("BrowserOverlay has the holes of the video, and hides with it") {
   const Fake fake;
   BrowserVideo video;
-  BrowserOverlay::draw(video, LINE, {});
+  BrowserOverlay::draw(video, line(), {});
   CHECK(textOf(ivTestOverlayStyle).starts_with("iv-overlay-1 none "));
 
   place(video, {{150.0F, 50.0F, 200.0F, 200.0F}});
@@ -145,8 +148,8 @@ TEST_CASE("BrowserOverlay has a canvas over each video, which follows it") {
   place(first);
   second.place(250.0F, 50.0F, 100.0F, 100.0F, 400.0F, 200.0F);
 
-  BrowserOverlay::draw(second, LINE, {});
-  BrowserOverlay::draw(first, LINE, {});
+  BrowserOverlay::draw(second, line(), {});
+  BrowserOverlay::draw(first, line(), {});
 
   // Each is made at its first draw, named as its video.
   CHECK(textOf(ivTestOverlayCanvases) ==
@@ -163,8 +166,8 @@ TEST_CASE("BrowserOverlay's canvas goes with its video") {
   auto second = std::make_unique<BrowserVideo>();
   place(first);
   place(*second);
-  BrowserOverlay::draw(first, LINE, {});
-  BrowserOverlay::draw(*second, LINE, {});
+  BrowserOverlay::draw(first, line(), {});
+  BrowserOverlay::draw(*second, line(), {});
 
   second.reset();
 

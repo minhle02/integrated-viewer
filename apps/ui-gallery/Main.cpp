@@ -140,6 +140,7 @@ int main(const int argc, const char* const argv[]) {
     try {
       IV_LOG_FATAL("{}", error.what());
     } catch (...) {
+      std::fputs("(not logged) ", stderr);
     }
     std::fputs("iv_ui_gallery: ", stderr);
     std::fputs(error.what(), stderr);
@@ -148,6 +149,7 @@ int main(const int argc, const char* const argv[]) {
     try {
       IV_LOG_FATAL("unknown error");
     } catch (...) {
+      std::fputs("(not logged) ", stderr);
     }
     std::fputs("iv_ui_gallery: unknown error\n", stderr);
   }

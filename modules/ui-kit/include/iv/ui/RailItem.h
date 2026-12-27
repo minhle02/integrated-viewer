@@ -8,6 +8,8 @@ namespace iv::ui {
 
 // The width of a rail, with its items in the middle.
 constexpr float RAIL_WIDTH = 68.0F;
+// The height of an item.
+constexpr float RAIL_ITEM_HEIGHT = 48.0F;
 
 struct RailItemSpec {
   // Names the item among its neighbours.

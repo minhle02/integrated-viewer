@@ -101,20 +101,17 @@ void CaptureService::publish() {
   {
     const std::lock_guard lock(m_mutex);
     for (IngestNews& news : m_news.drain()) {
-      wake = std::visit(
-                 mvu::Overloaded{
-                     [this](const IngestMade& i_one) { return made(i_one); },
-                     [this](const IngestStarted& i_one) {
-                       return started(i_one);
-                     },
-                     [this](const IngestJoined& i_one) {
-                       return joined(i_one);
-                     },
-                     [this](const IngestGrew& i_one) { return grew(i_one); },
-                     [this](IngestEnded& i_one) { return ended(i_one); },
-                 },
-                 news) ||
-             wake;
+      wake =
+          std::visit(
+              mvu::Overloaded{
+                  [this](const IngestMade& i_one) { return made(i_one); },
+                  [this](const IngestStarted& i_one) { return started(i_one); },
+                  [this](const IngestJoined& i_one) { return joined(i_one); },
+                  [this](const IngestGrew& i_one) { return grew(i_one); },
+                  [this](IngestEnded& i_one) { return ended(i_one); },
+              },
+              news) ||
+          wake;
     }
   }
   if (wake) {

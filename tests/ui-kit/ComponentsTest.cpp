@@ -26,12 +26,14 @@
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/Splitter.h"
+#include "iv/ui/Switch.h"
 #include "iv/ui/TabBar.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ThemeDropdown.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/TreeRow.h"
 #include "iv/ui/UserPalette.h"
+#include "support/Required.h"
 
 namespace iv::ui {
 namespace {
@@ -239,27 +241,28 @@ TEST_CASE(
   constexpr float TOP = CONTROL_HEIGHT + SPACING_2 + SPACING_4;
   constexpr float GAP = SPACING_8 + 1.0F;
   const auto row = [](const uint32_t i_id) {
+    const uint32_t gaps = i_id / 2U + 1U;
     return TOP + CONTROL_HEIGHT * (static_cast<float>(i_id) + 1.5F) +
-           GAP * static_cast<float>(i_id / 2U + 1U);
+           GAP * static_cast<float>(gaps);
   };
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_STONE_LIGHT));
   REQUIRE(picked.has_value());
-  CHECK(picked->theme == THEME_ID_STONE_LIGHT);
+  CHECK(testsupport::Required::of(picked).theme == THEME_ID_STONE_LIGHT);
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_SLATE_LIGHT));
   REQUIRE(picked.has_value());
-  CHECK(picked->theme == THEME_ID_SLATE_LIGHT);
+  CHECK(testsupport::Required::of(picked).theme == THEME_ID_SLATE_LIGHT);
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, row(THEME_ID_GRAPHITE_DARK));
   REQUIRE(picked.has_value());
-  CHECK(picked->theme == THEME_ID_GRAPHITE_DARK);
+  CHECK(testsupport::Required::of(picked).theme == THEME_ID_GRAPHITE_DARK);
   // System: no theme, so the app follows the system.
   picked.reset();
   screen.click(20.0F, MIDDLE);
   screen.click(20.0F, TOP + CONTROL_HEIGHT * 0.5F);
   REQUIRE(picked.has_value());
-  CHECK_FALSE(picked->theme.has_value());
+  CHECK_FALSE(testsupport::Required::of(picked).theme.has_value());
 }
 
 TEST_CASE("A toggle button and a checkbox report their clicks") {
@@ -274,6 +277,25 @@ TEST_CASE("A toggle button and a checkbox report their clicks") {
   REQUIRE(checks == 0U);
   screen.click(5.0F, CONTROL_HEIGHT + 8.0F + MIDDLE - 4.0F);
   REQUIRE(checks == 1U);
+}
+
+TEST_CASE("A switch reports a click on its track or its label") {
+  uint32_t clicks = 0U;
+  bool on = false;
+  Screen screen([&](const Look& i_look) {
+    if (Switch::draw({.label = "on", .on = on}, i_look)) {
+      ++clicks;
+      on = !on;
+    }
+  });
+  screen.click(Switch::TRACK_WIDTH / 2.0F, MIDDLE);
+  CHECK(clicks == 1U);
+  CHECK(on);
+  screen.click(Switch::TRACK_WIDTH + 12.0F, MIDDLE);
+  CHECK(clicks == 2U);
+  CHECK_FALSE(on);
+  screen.click(200.0F, MIDDLE);
+  CHECK(clicks == 2U);
 }
 
 TEST_CASE("A segmented control reports a segment other than the chosen one") {

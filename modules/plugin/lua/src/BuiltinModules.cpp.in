@@ -1,0 +1,28 @@
+// Made by CMake from BuiltinModules.cpp.in: the Lua runtime of FlatBuffers
+// @IV_FLATBUFFERS_VERSION@, with no parts for Lua 5.1 or LuaJIT.
+#include "BuiltinModules.h"
+
+#include <array>
+#include <utility>
+
+namespace iv::plugin {
+namespace {
+
+constexpr std::array<std::pair<std::string_view, std::string_view>, @IV_BUILTIN_COUNT@>
+    MODULES{{
+@IV_BUILTIN_ENTRIES@
+    }};
+
+}  // namespace
+
+std::optional<std::string_view> BuiltinModules::textOf(
+    const std::string_view i_file) {
+  for (const auto& [file, text] : MODULES) {
+    if (file == i_file) {
+      return text;
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace iv::plugin

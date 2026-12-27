@@ -4,6 +4,7 @@
 #include <bitset>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace iv::integrated {
@@ -23,7 +24,17 @@ using WidgetSet = std::bitset<WIDGET_MAX>;
 enum Page : uint8_t {
   PAGE_INTEGRATED = 0,  // the widgets of the layout
   PAGE_LOGCAT,          // the full logcat viewer
+  PAGE_SETTINGS,        // the options of the app and of the plugins
+  PAGE_PLUGIN,          // a rail page of a plugin: IntegratedState::pluginPage
   PAGE_MAX,
+};
+
+// A rail page of a plugin: the plugin's name, and the id of the page.
+struct PluginPageRef {
+  std::string plugin;
+  std::string id;
+
+  bool operator==(const PluginPageRef&) const = default;
 };
 
 // The layouts of the Integrated page, in the order of the View panel.
@@ -104,6 +115,8 @@ using MirrorAligns = std::array<PictureAlign, MIRROR_MAX>;
 // picture. The menu bar has a state of its own.
 struct IntegratedState {
   Page page = PAGE_INTEGRATED;
+  // The page of a plugin that shows while page is PAGE_PLUGIN.
+  PluginPageRef pluginPage;
   Layout layout = LAYOUT_MIRROR_TERMINAL_LOGCAT;
   // A layout that the user picked, which would stop a widget: the dialog asks
   // about it.

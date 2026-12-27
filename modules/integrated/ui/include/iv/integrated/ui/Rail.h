@@ -21,17 +21,34 @@ struct RailButton {
   std::string title;
 };
 
+// A rail page of a plugin: an item of the rail, marked while it shows.
+struct RailPage {
+  std::string icon;  // as UTF-8
+  std::string title;
+  PluginPageRef page;
+};
+
 // The narrow bar at the left edge of the window, from the top to the bottom:
-// one item for each page, and the page shown is marked. Under them, a little
-// apart, are the buttons of the app. It fills the height of the current Dear
-// ImGui area, at its left. Room for the buttons is the app's care: those that
-// do not fit are cut off.
+// an item for the Integrated and Logcat pages, then one for each page of the
+// plugins, and the page shown is marked. Under them, a little apart, are the
+// buttons of the app. The gear of the settings page is always last, at the
+// bottom. It fills the height of the current Dear ImGui area, at its left.
+//
+// The pages of the plugins that do not fit over the buttons and the gear go
+// into More, the last of them: a menu, marked while one of its pages shows.
+// Room for the buttons is the app's care: those that do not fit are cut off.
 class Rail {
  public:
+  // The most items of the plugins' pages that the rail shows when they all
+  // fit, More aside.
+  static size_t fittingPages(float i_height, std::span<const RailPage> i_pages,
+                             std::span<const RailButton> i_buttons);
+
   // The index in i_buttons of the button that was pressed, if one was.
   static std::optional<size_t> draw(
-      Page i_page, std::span<const RailButton> i_buttons,
-      const ui::Look& i_look, const mvu::Dispatch<IntegratedMsg>& i_dispatch);
+      const IntegratedState& i_state, std::span<const RailPage> i_pages,
+      std::span<const RailButton> i_buttons, const ui::Look& i_look,
+      const mvu::Dispatch<IntegratedMsg>& i_dispatch);
 };
 
 }  // namespace iv::integrated

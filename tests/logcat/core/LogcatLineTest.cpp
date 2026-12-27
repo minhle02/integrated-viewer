@@ -16,14 +16,18 @@ std::string rebuilt(const std::string_view i_text) {
 
 TEST_CASE("LogcatLine: lines logcat wrote rebuild byte for byte") {
   // From tests/data/Sample.log and an Android Automotive emulator.
+  constexpr std::string_view CRASH =
+      "12-06 00:03:18.043  4628  4628 E crash_dump64: failed to get the guest "
+      "state header for thread 473: Bad address";
+  constexpr std::string_view REASSIGN =
+      "12-06 00:03:18.044   645   856 D ConnectivityService: NetReassign [no "
+      "changes] [c 0] [a 0] [i 0]";
   constexpr std::string_view LINES[] = {
       "--------- beginning of main",
       "11-29 09:21:04.101  1277  1356 D MNLD    : sample debug message",
       "11-29 09:21:04.103  2040  2040 I wpa_supplicant: sample info message",
-      "12-06 00:03:18.043  4628  4628 E crash_dump64: failed to get the guest "
-      "state header for thread 473: Bad address",
-      "12-06 00:03:18.044   645   856 D ConnectivityService: NetReassign [no "
-      "changes] [c 0] [a 0] [i 0]",
+      CRASH,
+      REASSIGN,
       "12-06 00:03:18.044  4597  4597 I wpa_supplicant: AIDL client version: 3",
       "12-06 00:03:18.044  4597  4597 I wpa     : ",
       "2026-12-06 00:03:18.044  4597  4597 W Tag     :     indented",

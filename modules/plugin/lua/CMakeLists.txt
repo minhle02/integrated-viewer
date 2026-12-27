@@ -5,10 +5,38 @@ iv_add_module(iv_plugin_lua
   SOURCES
     src/AssetBindings.cpp
     src/Bindings.cpp
+    src/ComponentBindings.cpp
+    src/HelperBindings.cpp
     src/LuaPlugin.cpp
+    src/OptionBindings.cpp
     src/Sandbox.cpp
     src/StreamBindings.cpp
     src/TaskScheduler.cpp
   DEPS iv_plugin_core iv_base)
 target_link_libraries(iv_plugin_lua PRIVATE iv_lua)
 target_include_directories(iv_plugin_lua PRIVATE src)
+
+# require("flatbuffers"): the Lua runtime of FlatBuffers, in the program. Each
+# file is a raw string; the largest is about 10 KB, under the limit of MSVC.
+set(IV_BUILTIN_FILES
+  flatbuffers.lua
+  flatbuffers/binaryarray.lua
+  flatbuffers/builder.lua
+  flatbuffers/compat.lua
+  flatbuffers/compat_5_3.lua
+  flatbuffers/numTypes.lua
+  flatbuffers/view.lua)
+set(IV_BUILTIN_ENTRIES "")
+foreach(file IN LISTS IV_BUILTIN_FILES)
+  set(source ${flatbuffers_SOURCE_DIR}/lua/${file})
+  file(READ ${source} text)
+  string(APPEND IV_BUILTIN_ENTRIES
+    "        {\"${file}\", R\"iv_lua(${text})iv_lua\"},\n")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source})
+endforeach()
+list(LENGTH IV_BUILTIN_FILES IV_BUILTIN_COUNT)
+set(IV_FLATBUFFERS_VERSION v25.12.19)
+configure_file(src/BuiltinModules.cpp.in
+  ${CMAKE_CURRENT_BINARY_DIR}/BuiltinModules.cpp @ONLY)
+target_sources(iv_plugin_lua PRIVATE
+  ${CMAKE_CURRENT_BINARY_DIR}/BuiltinModules.cpp)

@@ -96,12 +96,17 @@ void MessagePatterns::findLiterals(const Entry& i_entry,
                                    const MessageBlock& i_block,
                                    std::vector<uint64_t>& o_lines) const {
   o_lines.assign((i_block.lineCount() + 63U) / 64U, 0U);
-  markLinesWithHit(*i_entry.matcher, i_block, o_lines);
+  if (i_entry.matcher) {
+    markLinesWithHit(*i_entry.matcher, i_block, o_lines);
+  }
 }
 
 bool MessagePatterns::findCandidates(const Entry& i_entry,
                                      const MessageBlock& i_block,
                                      std::vector<uint64_t>& o_lines) const {
+  if (!i_entry.matcher) {
+    return false;
+  }
   const size_t lines = i_block.lineCount();
   // The atoms found in each line that has any, in the order of the lines.
   struct Found {
@@ -151,7 +156,7 @@ bool MessagePatterns::findCandidates(const Entry& i_entry,
 
 void MessagePatterns::prepare(const MessageBlock& i_block,
                               const size_t i_aliveLines,
-                              MessageStats& io_stats) {
+                              MessageStats& o_stats) {
   const size_t lines = i_block.lineCount();
   // A pass over the text is not worth it for a few lines: the engine is asked
   // for each.
@@ -162,7 +167,7 @@ void MessagePatterns::prepare(const MessageBlock& i_block,
     m_possible[index] = 1U;
     if (m_skip[index] > 0U) {
       --m_skip[index];  // it was busy in the blocks before
-      ++io_stats.regexes;
+      ++o_stats.regexes;
       continue;
     }
     const bool usable = worth && entry.matcher &&
@@ -171,19 +176,19 @@ void MessagePatterns::prepare(const MessageBlock& i_block,
       findLiterals(entry, i_block, m_lines[index]);
       m_modes[index] = MODE_LITERALS;
       m_possible[index] = anyBit(m_lines[index]) ? 1U : 0U;
-      ++io_stats.literals;
+      ++o_stats.literals;
     } else if (usable && entry.plan.kind() == PLAN_PREFILTER &&
                findCandidates(entry, i_block, m_lines[index])) {
       m_modes[index] = MODE_CANDIDATES;
       m_possible[index] = anyBit(m_lines[index]) ? 1U : 0U;
-      ++io_stats.candidates;
+      ++o_stats.candidates;
     } else {
       // A pattern that needs atoms and has too many lines with them is not
       // tried again at once.
       if (usable && entry.plan.kind() == PLAN_PREFILTER) {
         m_skip[index] = SKIP_BLOCKS;
       }
-      ++io_stats.regexes;
+      ++o_stats.regexes;
     }
   }
 }
@@ -196,13 +201,15 @@ bool MessagePatterns::anyPossible() const {
 Answer MessagePatterns::ask(const size_t i_pattern, const size_t i_line) const {
   switch (m_modes[i_pattern]) {
     case MODE_LITERALS:
-      return testBit(m_lines[i_pattern], i_line) ? Answer::Yes : Answer::No;
+      return testBit(m_lines[i_pattern], i_line) ? Answer::ANSWER_YES
+                                                 : Answer::ANSWER_NO;
     case MODE_CANDIDATES:
-      return testBit(m_lines[i_pattern], i_line) ? Answer::Ask : Answer::No;
+      return testBit(m_lines[i_pattern], i_line) ? Answer::ANSWER_ASK
+                                                 : Answer::ANSWER_NO;
     case MODE_REGEX:
       break;
   }
-  return Answer::Ask;
+  return Answer::ANSWER_ASK;
 }
 
 Answer MessagePatterns::askAny(const size_t i_line) const {
@@ -211,7 +218,7 @@ Answer MessagePatterns::askAny(const size_t i_line) const {
     switch (m_modes[index]) {
       case MODE_LITERALS:
         if (testBit(m_lines[index], i_line)) {
-          return Answer::Yes;
+          return Answer::ANSWER_YES;
         }
         break;
       case MODE_CANDIDATES:
@@ -222,7 +229,7 @@ Answer MessagePatterns::askAny(const size_t i_line) const {
         break;
     }
   }
-  return ask ? Answer::Ask : Answer::No;
+  return ask ? Answer::ANSWER_ASK : Answer::ANSWER_NO;
 }
 
 }  // namespace iv::logcat

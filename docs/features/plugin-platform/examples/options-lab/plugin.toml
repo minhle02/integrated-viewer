@@ -1,0 +1,4 @@
+name = "options-lab"
+title = "Options lab"
+entry_point = "main.lua"
+files = ["main.lua"]

@@ -56,6 +56,7 @@
 #include "iv/ui/TableSelect.h"
 #include "iv/ui/Theme.h"
 #include "iv/ui/Tokens.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -1052,7 +1053,7 @@ TEST_CASE("UI: Ctrl-click selects lines apart, which copy together") {
   // The menu acts on all of them.
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 7.0F * ROW}, MENU_FILE_NAMES);
   const std::string file = log.path().filename().string();
-  REQUIRE(viewer.clipboard() == file + "\n" + file + "\n" + file);
+  REQUIRE(viewer.clipboard() == std::format("{0}\n{0}\n{0}", file));
 }
 
 TEST_CASE("UI: Ctrl-click in the search results does not move the log") {
@@ -1077,7 +1078,7 @@ TEST_CASE("UI: Ctrl-click in the search results does not move the log") {
   REQUIRE(viewer.state().log.rows.scroll.position.row == top);
   const auto& selection = viewer.state().search.results.selection;
   REQUIRE(selection.has_value());
-  REQUIRE(ui::TableSelect::count(*selection) == 2U);
+  REQUIRE(ui::TableSelect::count(testsupport::Required::of(selection)) == 2U);
 }
 
 TEST_CASE("UI: Ctrl+F goes to the search, which takes what is typed as words") {
@@ -1146,7 +1147,7 @@ TEST_CASE("UI: the right-click menu copies, and bookmarks one line") {
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_FILE_NAMES);
   REQUIRE(viewer.state().bookmarks.items.size() == 1U);
   const std::string file = log.path().filename().string();
-  REQUIRE(viewer.clipboard() == file + "\n" + file + "\n" + file);
+  REQUIRE(viewer.clipboard() == std::format("{0}\n{0}\n{0}", file));
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_COPY);
   REQUIRE(viewer.clipboard() ==
           written(4U) + "\n" + written(5U) + "\n" + written(6U));
@@ -1480,7 +1481,8 @@ constexpr Point WIDGET_FIRST_ROW{600.0F, 78.0F};
 // Clicks along the toolbar until a text field has the keyboard: the first is
 // PID.
 bool focusFirstField(Viewer& o_viewer) {
-  for (float x = 200.0F; x < 900.0F; x += 10.0F) {
+  for (uint32_t step = 0U; step < 70U; ++step) {
+    const float x = 200.0F + 10.0F * static_cast<float>(step);
     o_viewer.click({x, 20.0F});
     if (ImGui::IsAnyItemActive()) {
       return true;
@@ -1542,7 +1544,8 @@ TEST_CASE("Widget: the quick filter applies once typing pauses") {
 // Clicks along that part of the row, left to right, until i_done.
 template <class Done>
 void clickAlong(Viewer& o_viewer, const Done& i_done) {
-  for (float x = 146.0F; x < 320.0F && !i_done(); x += 6.0F) {
+  for (uint32_t step = 0U; step < 29U && !i_done(); ++step) {
+    const float x = 146.0F + 6.0F * static_cast<float>(step);
     o_viewer.click({x, 20.0F});
   }
 }

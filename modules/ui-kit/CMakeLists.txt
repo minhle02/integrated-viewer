@@ -21,6 +21,7 @@ iv_add_module(iv_ui_kit
     src/Splitter.cpp
     src/StatusBar.cpp
     src/Suggestions.cpp
+    src/Switch.cpp
     src/TabBar.cpp
     src/TextField.cpp
     src/ToggleButton.cpp

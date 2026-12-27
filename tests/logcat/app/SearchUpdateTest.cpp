@@ -9,6 +9,7 @@
 #include "iv/logcat/app/search/SearchPattern.h"
 #include "iv/logcat/app/search/SearchUpdate.h"
 #include "iv/mvu/Compose.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -261,7 +262,8 @@ TEST_CASE("A search is not a regular expression until the user says so") {
   REQUIRE(submitted->pattern.pattern == SearchPattern::words("a.b (c)"));
   REQUIRE(submitted->pattern.pattern != "a.b (c)");
   REQUIRE(state.entered.pattern == "a.b (c)");
-  REQUIRE(state.sent->pattern == SearchPattern::words("a.b (c)"));
+  REQUIRE(testsupport::Required::of(state.sent).pattern ==
+          SearchPattern::words("a.b (c)"));
 }
 
 TEST_CASE("The results are highlighted by the pattern that was searched") {

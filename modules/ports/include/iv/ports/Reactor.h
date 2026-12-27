@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -25,12 +26,21 @@ struct AdbServer {};
 
 // Where a channel goes: a new process of a program of this machine. What the
 // channel sends goes to the process's input. Its output and its errors come in
-// as one flow. Closed comes when the process ends, with its exit code. A close
-// by the owner ends the process: it is asked to end, then killed after a short
-// time. Not on the web.
+// as one flow, unless separateErrors. Closed comes when the process ends, with
+// its exit code. A close by the owner ends the process: it is asked to end,
+// then killed after a short time. Not on the web.
 struct Process {
   std::filesystem::path program;
   std::vector<std::string> words;  // after the program's name
+  // Where it starts. Empty: where this program is.
+  std::filesystem::path folder;
+  // Names and values that it gets on top of the environment of this program.
+  std::vector<std::pair<std::string, std::string>> environment;
+  // Its errors come apart, as Received with errors.
+  bool separateErrors = false;
+  // The end of the channel ends the programs that it started too: its process
+  // group (POSIX), or its job (Windows).
+  bool ownGroup = false;
 };
 
 using Endpoint = std::variant<AdbServer, Process>;
@@ -44,6 +54,9 @@ struct Opened {
 struct Received {
   ChannelKey channel;
   std::vector<std::byte> bytes;
+  // Of the error output of a process with separateErrors. Each output is in
+  // order; the two are not in order with each other.
+  bool errors = false;
 };
 
 // All the bytes sent so far are written.
@@ -85,6 +98,11 @@ class Reactor : public base::Waiter {
   // Keeps what the channel cannot take yet. Sent comes when all of it is
   // written. Bytes sent before Opened wait for it.
   virtual void send(ChannelKey i_channel, std::vector<std::byte> i_bytes) = 0;
+
+  // The process of the channel sees the end of its input, once what was sent
+  // before is written. Later sends are dropped. Only a process channel can do
+  // this: the others ignore it, as does a reactor with no processes.
+  virtual void closeInput(ChannelKey /*i_channel*/) {}
 
   // Received does not come while reading is paused. A channel starts reading.
   virtual void pauseRead(ChannelKey i_channel) = 0;

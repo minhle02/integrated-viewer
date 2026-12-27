@@ -4,6 +4,7 @@
 #include <emscripten/emscripten.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstdio>
 #include <string>
 
 #include "iv/platform/BrowserNav.h"
@@ -33,7 +34,13 @@ class SiteButton {
   }
   SiteButton(const SiteButton&) = delete;
   SiteButton& operator=(const SiteButton&) = delete;
-  ~SiteButton() { remove(); }
+  ~SiteButton() {
+    try {
+      remove();
+    } catch (...) {
+      std::fputs("cannot remove the site button\n", stderr);
+    }
+  }
 
   void remove() const { run("globalThis.removers['" + m_name + "'](); 0"); }
   int clicks() const { return run("globalThis.clicks['" + m_name + "']"); }

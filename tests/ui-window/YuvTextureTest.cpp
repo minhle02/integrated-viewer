@@ -44,7 +44,7 @@ uint8_t redAt(SDL_Surface& i_picture, const float i_x, const float i_y) {
 }
 
 std::filesystem::path save(Window& o_window, const YuvTexture& i_texture,
-                           const bool i_dimmed, const char* const i_name) {
+                           const char* const i_name) {
   const std::filesystem::path path =
       std::filesystem::temp_directory_path() / i_name;
   const auto saved = o_window.saveFrame(
@@ -54,7 +54,7 @@ std::filesystem::path save(Window& o_window, const YuvTexture& i_texture,
         ImGui::Begin(
             "picture", nullptr,
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground);
-        i_texture.draw({20.0F, 20.0F, 128.0F, 128.0F}, i_dimmed);
+        i_texture.draw({20.0F, 20.0F, 128.0F, 128.0F});
         ImGui::End();
       },
       path);
@@ -79,34 +79,12 @@ TEST_CASE("YuvTexture: draws the picture where it is told to") {
   REQUIRE(texture.update(SIZE, SIZE, halves.y, halves.u, halves.v));
   CHECK(texture.hasPicture());
 
-  const auto path = save(**window, texture, false, "iv_yuv_texture.png");
+  const auto path = save(**window, texture, "iv_yuv_texture.png");
   SDL_Surface* const picture = SDL_LoadPNG(path.string().c_str());
   REQUIRE(picture != nullptr);
   CHECK(redAt(*picture, 50.0F, 80.0F) > 200U);  // left half: white
   CHECK(redAt(*picture, 120.0F, 80.0F) < 40U);  // right half: black
   CHECK(redAt(*picture, 5.0F, 80.0F) < 40U);    // outside: the window's
-  SDL_DestroySurface(picture);
-  std::filesystem::remove(path);
-}
-
-TEST_CASE("YuvTexture: a dimmed picture is darker") {
-  WindowSettings settings;
-  settings.title = "yuv";
-  settings.width = static_cast<uint32_t>(WINDOW);
-  settings.height = static_cast<uint32_t>(WINDOW);
-  settings.visible = false;
-  auto window = Window::create(settings);
-  REQUIRE(window.has_value());
-  YuvTexture texture(**window);
-  const Halves halves;
-  REQUIRE(texture.update(SIZE, SIZE, halves.y, halves.u, halves.v));
-
-  const auto path = save(**window, texture, true, "iv_yuv_texture_dim.png");
-  SDL_Surface* const picture = SDL_LoadPNG(path.string().c_str());
-  REQUIRE(picture != nullptr);
-  const uint8_t red = redAt(*picture, 50.0F, 80.0F);
-  CHECK(red > 90U);
-  CHECK(red < 140U);
   SDL_DestroySurface(picture);
   std::filesystem::remove(path);
 }

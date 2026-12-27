@@ -4,27 +4,38 @@
 #include <expected>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "iv/base/Log.h"
 #include "iv/plugin/host/FolderAssetSource.h"
+#include "iv/plugin/host/KvOptionStore.h"
+#include "iv/plugin/host/PackUnpacker.h"
 
 namespace iv::plugin {
 namespace {
 
 constexpr const char* MANIFEST_NAME = "plugin.toml";
 
-// The plugin folders inside a folder, by name.
-std::vector<std::filesystem::path> subfolders(
+bool isPack(const std::filesystem::path& i_path) {
+  return i_path.extension() == PackUnpacker::EXTENSION;
+}
+
+// The plugins inside a folder, by name: the folders that have a plugin.toml,
+// and the packs.
+std::vector<std::filesystem::path> pluginsIn(
     const std::filesystem::path& i_folder) {
   std::vector<std::filesystem::path> found;
   std::error_code error;
   for (std::filesystem::directory_iterator it(i_folder, error), end;
        !error && it != end; it.increment(error)) {
     std::error_code kind;
-    if (it->is_directory(kind) && !kind &&
-        std::filesystem::exists(it->path() / MANIFEST_NAME, kind)) {
+    const bool isFolder =
+        it->is_directory(kind) && !kind &&
+        std::filesystem::exists(it->path() / MANIFEST_NAME, kind);
+    if (isFolder ||
+        (it->is_regular_file(kind) && !kind && isPack(it->path()))) {
       found.push_back(it->path());
     }
   }
@@ -32,13 +43,19 @@ std::vector<std::filesystem::path> subfolders(
   return found;
 }
 
+// The manifest that names a plugin that has none: its file name.
+Manifest namedBy(const std::filesystem::path& i_path) {
+  Manifest named;
+  named.name = i_path.stem().string();
+  named.title = named.name;
+  return named;
+}
+
 // The manifest of a plugin folder, or the manifest that names the folder and
 // why the plugin cannot start.
 std::expected<Manifest, std::pair<Manifest, base::Error>> readManifest(
     const std::filesystem::path& i_folder) {
-  Manifest named;
-  named.id = i_folder.filename().string();
-  named.name = named.id;
+  const Manifest named = namedBy(i_folder);
   std::ifstream stream(i_folder / MANIFEST_NAME, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(stream),
                          std::istreambuf_iterator<char>()};
@@ -58,78 +75,203 @@ std::expected<Manifest, std::pair<Manifest, base::Error>> readManifest(
 
 PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
                        const Limits& i_limits,
-                       std::unique_ptr<AssetSource> i_assets)
+                       std::unique_ptr<AssetSource> i_assets,
+                       kvstorage::Store* const o_store,
+                       std::filesystem::path i_packCache)
     : m_folders(std::move(i_folders)),
+      m_packCache(std::move(i_packCache)),
       m_limits(i_limits),
       m_assets(i_assets ? std::move(i_assets)
-                        : std::make_unique<FolderAssetSource>()) {
+                        : std::make_unique<FolderAssetSource>()),
+      m_store(o_store),
+      m_options(o_store != nullptr
+                    ? std::unique_ptr<OptionStore>(
+                          std::make_unique<KvOptionStore>(*o_store))
+                    : std::make_unique<MemoryOptionStore>()) {
   loadAll();
 }
 
-void PluginHost::reload(PluginDevice& o_device) {
+void PluginHost::setAdbDeviceChannel(AdbDeviceChannel* const o_channel) {
+  m_channels.adb = o_channel;
+}
+
+void PluginHost::setScrcpyChannel(const MirrorSlot i_slot,
+                                  ScrcpyChannel* const o_channel) {
+  m_channels.scrcpy.at(i_slot) = o_channel;
+}
+
+AdbDeviceChannel* PluginHost::adbDeviceChannel() const {
+  return m_channels.adb;
+}
+
+ScrcpyChannel* PluginHost::scrcpyChannel(const MirrorSlot i_slot) const {
+  return m_channels.scrcpy.at(i_slot);
+}
+
+void PluginHost::setProcessHelpers(ProcessHelpers* const o_helpers) {
+  m_helpers.processes = o_helpers;
+}
+
+void PluginHost::setWorkerHelpers(WorkerHelpers* const o_helpers) {
+  m_helpers.workers = o_helpers;
+}
+
+void PluginHost::reload() {
   // The old plugins end first: their tasks end, then their Lua states go,
   // before the new ones start.
   for (const auto& plugin : m_plugins) {
-    plugin->stop(o_device);
+    plugin->stop();
   }
   m_plugins.clear();
+  m_cardsRun = {};
   loadAll();
 }
 
+std::unique_ptr<LuaPlugin> PluginHost::loadOne(
+    const std::filesystem::path& i_folder, const uint32_t i_index) {
+  auto manifest = readManifest(i_folder);
+  std::unique_ptr<LuaPlugin> loaded;
+  if (!manifest) {
+    loaded = LuaPlugin::broken(manifest.error().first, i_folder,
+                               manifest.error().second);
+  } else if (m_off.contains(manifest->name)) {
+    loaded = LuaPlugin::off(*manifest, i_folder);
+  } else {
+    loaded = LuaPlugin::load(*manifest, i_folder, m_limits,
+                             {.index = i_index,
+                              .scenes = {&m_scenes[MIRROR_SLOT_FIRST],
+                                         &m_scenes[MIRROR_SLOT_SECOND]},
+                              .assets = m_assets.get(),
+                              .channels = &m_channels,
+                              .options = m_options.get(),
+                              .helpers = &m_helpers});
+  }
+  IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().name,
+              i_folder.string(),
+              loaded->error()   ? loaded->error()->message
+              : loaded->isOff() ? "off"
+                                : "loaded");
+  return loaded;
+}
+
+void PluginHost::setOff(const std::string_view i_name, const bool i_off) {
+  const auto same = std::ranges::find_if(
+      m_plugins, [i_name](const std::unique_ptr<LuaPlugin>& i_plugin) {
+        return i_plugin->manifest().name == i_name;
+      });
+  if (same == m_plugins.end() || m_off.contains(i_name) == i_off) {
+    return;
+  }
+  if (i_off) {
+    m_off.emplace(i_name);
+  } else {
+    m_off.erase(m_off.find(i_name));
+  }
+  if (m_store != nullptr) {
+    PluginListSettings::writeOff(*m_store, m_off);
+  }
+  // The old one goes first, so that its shapes go before the new one draws.
+  const std::filesystem::path folder = (*same)->folder();
+  const auto index = static_cast<uint32_t>(same - m_plugins.begin());
+  (*same)->stop();
+  same->reset();
+  *same = loadOne(folder, index);
+  LuaPlugin& plugin = **same;
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    if (m_cardsRun.at(each)) {
+      plugin.startCard(static_cast<MirrorSlot>(each));
+    }
+  }
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    const ScreenInfo& display = m_displays.at(each);
+    if (display.width != 0U && display.height != 0U) {
+      plugin.resized(static_cast<MirrorSlot>(each), display);
+    }
+  }
+  ++m_generation;
+}
+
 void PluginHost::loadAll() {
+  // With no store, the list lives in memory, across reloads.
+  if (m_store != nullptr) {
+    m_off = PluginListSettings::readOff(m_store);
+  }
   for (const std::filesystem::path& folder : m_folders) {
-    for (const std::filesystem::path& plugin : subfolders(folder)) {
-      auto manifest = readManifest(plugin);
-      const std::string& id =
-          manifest ? manifest->id : manifest.error().first.id;
+    for (const std::filesystem::path& found : pluginsIn(folder)) {
+      std::filesystem::path plugin = found;
+      std::optional<base::Error> packError;
+      if (isPack(found)) {
+        auto unpacked =
+            m_packCache.empty()
+                ? std::expected<std::filesystem::path, base::Error>(
+                      std::unexpected(base::Error{
+                          base::ERROR_CODE_IO, "this window loads no packs"}))
+                : PackUnpacker::unpack(found, m_packCache);
+        if (unpacked) {
+          plugin = std::move(*unpacked);
+        } else {
+          packError = std::move(unpacked.error());
+        }
+      }
+      const auto manifest = readManifest(plugin);
+      const std::string name = packError  ? namedBy(found).name
+                               : manifest ? manifest->name
+                                          : manifest.error().first.name;
       const auto same = std::ranges::find_if(
-          m_plugins, [&id](const std::unique_ptr<LuaPlugin>& i_other) {
-            return i_other->manifest().id == id;
+          m_plugins, [&name](const std::unique_ptr<LuaPlugin>& i_other) {
+            return i_other->manifest().name == name;
           });
       // A plugin that replaces one takes its place. The old one goes first,
       // so that its shapes go before the new one draws.
-      const auto slot = static_cast<uint32_t>(same - m_plugins.begin());
+      const auto index = static_cast<uint32_t>(same - m_plugins.begin());
       if (same != m_plugins.end()) {
         same->reset();
       } else {
         m_plugins.emplace_back();
-        m_scene.resize(m_plugins.size());
+        resizeScenes();
       }
-      std::unique_ptr<LuaPlugin> loaded =
-          manifest
-              ? LuaPlugin::load(
-                    *manifest, plugin, m_limits,
-                    {.slot = slot, .scene = &m_scene, .assets = m_assets.get()})
-              : LuaPlugin::broken(manifest.error().first,
-                                  manifest.error().second);
-      IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().id,
-                  plugin.string(),
-                  loaded->error() ? loaded->error()->message : "loaded");
-      m_plugins[slot] = std::move(loaded);
+      if (packError) {
+        IV_LOG_INFO("plugin pack {}: {}", found.string(), packError->message);
+        m_plugins[index] =
+            LuaPlugin::broken(namedBy(found), found, std::move(*packError));
+      } else {
+        m_plugins[index] = loadOne(plugin, index);
+      }
     }
   }
-  m_scene.resize(m_plugins.size());
+  resizeScenes();
   ++m_generation;
 }
 
-bool PluginHost::pointer(const PointerEvent& i_event, const float i_shortest,
-                         PluginDevice& o_device) {
-  if (!m_scene.shown()) {
-    m_scene.pointer(i_event, i_shortest);  // to know where a gesture is
+void PluginHost::resizeScenes() {
+  for (OverlayScene& scene : m_scenes) {
+    scene.resize(m_plugins.size());
+  }
+}
+
+bool PluginHost::pointer(const MirrorSlot i_slot, const PointerEvent& i_event,
+                         const float i_shortest) {
+  OverlayScene& scene = m_scenes.at(i_slot);
+  if (!scene.shown()) {
+    scene.pointer(i_event, i_shortest);  // to know where a gesture is
     return false;
   }
-  if (m_scene.pointer(i_event, i_shortest)) {
+  if (scene.pointer(i_event, i_shortest)) {
     return true;
   }
   for (const auto& plugin : m_plugins) {
-    plugin->watch(i_event, o_device);
+    plugin->watch(i_slot, i_event);
   }
   return false;
 }
 
-OverlayScene& PluginHost::scene() { return m_scene; }
+OverlayScene& PluginHost::scene(const MirrorSlot i_slot) {
+  return m_scenes.at(i_slot);
+}
 
-const OverlayScene& PluginHost::scene() const { return m_scene; }
+const OverlayScene& PluginHost::scene(const MirrorSlot i_slot) const {
+  return m_scenes.at(i_slot);
+}
 
 std::span<const std::unique_ptr<LuaPlugin>> PluginHost::plugins() const {
   return m_plugins;
@@ -137,26 +279,59 @@ std::span<const std::unique_ptr<LuaPlugin>> PluginHost::plugins() const {
 
 uint64_t PluginHost::generation() const { return m_generation; }
 
-void PluginHost::tick(PluginDevice& o_device, const TickInput& i_input) {
-  if (!i_input.ready) {
-    m_scene.endCapture(CAPTURE_END_NO_DEVICE);
-  }
-  // A new display size: the shapes of all plugins go, and each plugin hears
-  // of it. The same size after a new mirror changes nothing.
-  if (i_input.display.width != 0U && i_input.display.height != 0U &&
-      i_input.display != m_display) {
-    m_display = i_input.display;
-    m_scene.clearAll();
+void PluginHost::followMirrors() {
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    const auto slot = static_cast<MirrorSlot>(each);
+    const ScrcpyChannel* const channel = m_channels.scrcpy.at(slot);
+    const bool runs = channel != nullptr && channel->ready();
+    if (runs == m_cardsRun.at(slot)) {
+      continue;
+    }
+    m_cardsRun.at(slot) = runs;
+    if (!runs) {
+      // The shapes were of the picture that went.
+      m_scenes.at(slot).endCapture(CAPTURE_END_NO_DEVICE);
+      m_scenes.at(slot).clearAll();
+    }
     for (const auto& plugin : m_plugins) {
-      plugin->resized(m_display);
+      if (runs) {
+        plugin->startCard(slot);
+      } else {
+        plugin->stopCard(slot);
+      }
+    }
+  }
+}
+
+void PluginHost::tick() {
+  followMirrors();
+  // A new display size of a mirror: the shapes of all plugins on its overlay
+  // go, and each plugin hears of it. The same size after a new mirror changes
+  // nothing.
+  for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+    const auto slot = static_cast<MirrorSlot>(each);
+    const ScrcpyChannel* const channel = m_channels.scrcpy.at(slot);
+    const ScreenInfo display = channel != nullptr && channel->ready()
+                                   ? channel->display()
+                                   : ScreenInfo{};
+    if (display.width == 0U || display.height == 0U ||
+        display == m_displays.at(slot)) {
+      continue;
+    }
+    m_displays.at(slot) = display;
+    m_scenes.at(slot).clearAll();
+    for (const auto& plugin : m_plugins) {
+      plugin->resized(slot, display);
     }
   }
   // An answer that no plugin waits for, as its plugin was reloaded, is
   // dropped.
-  for (const ExecDone& done : o_device.takeExecDone()) {
-    for (const auto& plugin : m_plugins) {
-      if (plugin->finishExec(done, o_device)) {
-        break;
+  if (m_channels.adb != nullptr) {
+    for (const ExecDone& done : m_channels.adb->takeExecDone()) {
+      for (const auto& plugin : m_plugins) {
+        if (plugin->finishExec(done)) {
+          break;
+        }
       }
     }
   }
@@ -165,10 +340,10 @@ void PluginHost::tick(PluginDevice& o_device, const TickInput& i_input) {
   }
   const TimePoint budgetEnd = now() + FRAME_BUDGET;
   const size_t count = m_plugins.size();
-  const size_t first = m_turn % count;
-  m_turn = first + 1U;
+  const size_t turn = m_turn % count;
+  m_turn = turn + 1U;
   for (size_t step = 0U; step < count; ++step) {
-    m_plugins[(first + step) % count]->tick(o_device, budgetEnd, i_input);
+    m_plugins[(turn + step) % count]->tick(budgetEnd);
   }
 }
 

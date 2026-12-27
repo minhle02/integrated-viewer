@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "iv/logcat/core/LineIndex.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -77,9 +78,9 @@ TEST_CASE("LineIndex made from lengths locates lines as one fed the text") {
     const auto right = fed.locate(line);
     REQUIRE(left.has_value() == right.has_value());
     if (left) {
-      CHECK(left->offset == right->offset);
-      CHECK(left->endOffset == right->endOffset);
-      CHECK(left->skipCount == right->skipCount);
+      CHECK(left->offset == testsupport::Required::of(right).offset);
+      CHECK(left->endOffset == testsupport::Required::of(right).endOffset);
+      CHECK(left->skipCount == testsupport::Required::of(right).skipCount);
     }
   }
 }

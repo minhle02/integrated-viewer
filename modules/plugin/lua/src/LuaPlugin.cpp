@@ -9,21 +9,25 @@
 #include <utility>
 
 #include "Bindings.h"
+#include "ComponentBindings.h"
 #include "LuaApi.h"
+#include "OptionBindings.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
 #include "StreamBindings.h"
 #include "TaskScheduler.h"
 #include "iv/base/Log.h"
+#include "iv/options/OptionRules.h"
 
 namespace iv::plugin {
 namespace {
 
 // Makes a task of the function under its arguments on the stack, in protected
-// mode. Gives its id, or nil if too many tasks live.
+// mode, for the owner of the call. Gives its id, or nil if too many tasks live.
 int createTask(lua_State* const o_lua) {
-  const std::optional<uint64_t> id =
-      Sandbox::contextOf(o_lua).scheduler->create(o_lua, lua_gettop(o_lua) - 1);
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  const std::optional<uint64_t> id = context.scheduler->create(
+      o_lua, lua_gettop(o_lua) - 1, context.callOwner);
   if (!id) {
     return 0;
   }
@@ -31,7 +35,7 @@ int createTask(lua_State* const o_lua) {
   return 1;
 }
 
-// Pushes the arguments of a function action after dev. Gives their count.
+// Pushes the arguments of a function action. Gives their count.
 int32_t pushArgs(lua_State* const o_lua, const CallArgs& i_args) {
   switch (i_args.kind) {
     case CALL_KIND_PRESS:
@@ -63,7 +67,104 @@ int32_t pushArgs(lua_State* const o_lua, const CallArgs& i_args) {
   return 0;
 }
 
-// The call of overlay.onInput: the function, and the event as a light
+// The start of a card: build(card, scrcpyChannel) as a task of the card.
+struct CardStart {
+  std::shared_ptr<Component> root;
+  MirrorSlot slot = MIRROR_SLOT_FIRST;
+};
+
+// Makes the task of a card's build, in protected mode. The argument is the
+// CardStart, as a light userdata. Gives the id, or nil if too many tasks live.
+int createCardTask(lua_State* const o_lua) {
+  const auto* const start =
+      static_cast<const CardStart*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, context.cardBuildRef);
+  Bindings::pushCard(o_lua, start->root);
+  Bindings::pushScrcpyChannel(o_lua, start->slot);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, 2, ownerOfCard(start->slot));
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
+// An option that the user changed, for options.onChanged.
+struct ChangedOption {
+  std::string_view key;
+  const options::OptionValue* value = nullptr;
+};
+
+// Makes the task of options.onChanged(key, value), in protected mode. The
+// argument is the ChangedOption, as a light userdata. Gives the id, or nil if
+// too many tasks live.
+int createChangedTask(lua_State* const o_lua) {
+  const auto* const changed =
+      static_cast<const ChangedOption*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, context.changedRef);
+  lua_pushlstring(o_lua, changed->key.data(), changed->key.size());
+  OptionBindings::pushValue(o_lua, *changed->value);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, 2, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
+// A task of a rail page: the function, with the page. The page's userdata is
+// made here, where an error is caught.
+struct PageCall {
+  size_t page = 0U;
+  FunctionRef function;
+};
+
+int createPageTask(lua_State* const o_lua) {
+  const auto* const call =
+      static_cast<const PageCall*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, call->function.id);
+  ComponentBindings::pushPage(o_lua, call->page);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, 1, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
+// The task of a handler of a component: the function, with the value of the
+// event, if it has one.
+struct EventCall {
+  FunctionRef function;
+  const ComponentValue* value = nullptr;
+};
+
+int createEventTask(lua_State* const o_lua) {
+  const auto* const call =
+      static_cast<const EventCall*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, call->function.id);
+  const int32_t count = ComponentBindings::pushValue(o_lua, *call->value);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, count, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
+// The call of onInput of an overlay: the function, and the event as a light
 // userdata. The event's table is made here, where an error is caught.
 int callWatch(lua_State* const o_lua) {
   const auto* const event =
@@ -82,8 +183,9 @@ struct LuaPlugin::Impl {
   PluginContext context;
   lua_State* lua = nullptr;
   std::optional<base::Error> error;
-  std::shared_ptr<Component> root;
   std::unique_ptr<TaskScheduler> scheduler;
+  // The user turned the plugin off: it never loaded.
+  bool off = false;
 
   Impl() = default;
   Impl(const Impl&) = delete;
@@ -91,11 +193,12 @@ struct LuaPlugin::Impl {
   ~Impl() { closeState(); }
 
   void closeState() {
-    context.execs.clear();  // the functions go with the state
     // The plugin's shapes and capture go with it.
-    if (context.scene != nullptr) {
-      context.scene->dropSlot(context.slot);
-      context.scene = nullptr;
+    for (OverlayScene*& scene : context.scenes) {
+      if (scene != nullptr) {
+        scene->dropSlot(context.index);
+        scene = nullptr;
+      }
     }
     if (scheduler) {
       scheduler->close();
@@ -111,43 +214,104 @@ struct LuaPlugin::Impl {
 
   // Turns the plugin off. Its state goes, and with it the memory.
   void fail(std::string i_message, const base::ErrorCode i_code) {
-    IV_LOG_WARNING("plugin {} stopped: {}", manifest.id, i_message);
+    IV_LOG_WARNING("plugin {} stopped: {}", manifest.name, i_message);
+    context.log.add(PLUGIN_LOG_LEVEL_ERROR, i_message);
     error = base::Error{i_code, std::move(i_message)};
     closeState();
+  }
+
+  // A warning of the plugin: in its log, and in the app's log.
+  void warn(const std::string_view i_text) {
+    IV_LOG_WARNING("plugin {}: {}", manifest.name, i_text);
+    context.log.add(PLUGIN_LOG_LEVEL_WARNING, i_text);
   }
 
   void failScript(std::string i_message) {
     fail(std::move(i_message), base::ERROR_CODE_INVALID_ARGUMENT);
   }
 
-  // Each finger and key that the plugin holds down goes up.
-  void release(PluginDevice& o_device) {
-    for (const auto& [finger, point] : context.fingersDown) {
-      o_device.touch(TOUCH_ACTION_UP, point.x, point.y,
-                     uint64_t{context.slot} * FINGER_COUNT + finger);
+  ScrcpyChannel* scrcpy(const MirrorSlot i_slot) const {
+    return context.channels != nullptr ? context.channels->scrcpy.at(i_slot)
+                                       : nullptr;
+  }
+
+  // Each finger and key that the plugin holds down goes up, on each mirror.
+  void release() {
+    for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
+      PluginContext::HeldInput& held = context.held.at(each);
+      if (ScrcpyChannel* const channel = scrcpy(static_cast<MirrorSlot>(each));
+          channel != nullptr && channel->ready()) {
+        for (const auto& [finger, point] : held.fingersDown) {
+          channel->touch(TOUCH_ACTION_UP, point.x, point.y,
+                         uint64_t{context.index} * FINGER_COUNT + finger);
+        }
+        for (const uint32_t code : held.keysDown) {
+          channel->key(KEY_ACTION_UP, code);
+        }
+      }
+      held = {};
     }
-    for (const uint32_t code : context.keysDown) {
-      o_device.key(KEY_ACTION_UP, code);
-    }
-    context.fingersDown.clear();
-    context.keysDown.clear();
     StreamBindings::closeAll(context);
   }
 
-  // An error of a call with a device: the plugin is off, then what it holds
-  // down goes up.
-  void failAt(std::string i_message, PluginDevice& o_device) {
+  // An error of a call: the plugin is off, then what it holds down goes up.
+  void failAt(std::string i_message) {
     failScript(std::move(i_message));
-    release(o_device);
+    release();
   }
 
   bool isOn() const { return !error && lua != nullptr; }
 
-  // The entry script, run once: it builds the tree.
+  // The index of a rail page in the registry, by its id.
+  std::optional<size_t> pageIndex(const std::string_view i_id) const {
+    const auto& pages = context.registry.railPages;
+    const auto found = std::ranges::find(pages, i_id, &RailPageSpec::id);
+    if (found == pages.end()) {
+      return std::nullopt;
+    }
+    return static_cast<size_t>(found - pages.begin());
+  }
+
+  // Runs the maker of a task that is on the stack with its light userdata,
+  // then the new task. i_dropped: the warning when too many tasks live.
+  void startMade(const std::string_view i_dropped) {
+    if (auto message = Sandbox::call(lua, 1, 1)) {
+      failAt(std::move(*message));
+      return;
+    }
+    if (lua_isnil(lua, -1)) {
+      lua_pop(lua, 1);
+      warn(i_dropped);
+      return;
+    }
+    const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
+    lua_pop(lua, 1);
+    runNew(id);
+  }
+
+  // build, onShow or onHide of a page, as a task of the plugin.
+  void startPageTask(PageCall i_call, const std::string_view i_what) {
+    lua_pushcfunction(lua, createPageTask);
+    lua_pushlightuserdata(lua, &i_call);
+    startMade(std::format("too many tasks, {} of a page is dropped", i_what));
+  }
+
+  // Runs a task that a call made, within the slice of an event.
+  std::optional<uint64_t> runNew(const uint64_t i_id) {
+    context.budgetEnd = context.clock() + limits.slice;
+    if (auto message = scheduler->run(i_id)) {
+      failAt(std::move(*message));
+      return std::nullopt;
+    }
+    return scheduler->lives(i_id) ? std::optional<uint64_t>(i_id)
+                                  : std::nullopt;
+  }
+
+  // The entry point, run once: it registers what the plugin gives.
   void run(const std::filesystem::path& i_folder) {
-    std::ifstream stream(i_folder / manifest.entry, std::ios::binary);
+    std::ifstream stream(i_folder / manifest.entryPoint, std::ios::binary);
     if (!stream) {
-      fail(std::format("{} is not in the plugin's folder", manifest.entry),
+      fail(std::format("{} is not in the plugin", manifest.entryPoint),
            base::ERROR_CODE_NOT_FOUND);
       return;
     }
@@ -169,7 +333,7 @@ struct LuaPlugin::Impl {
       failScript(std::move(*message));
       return;
     }
-    if (auto message = Sandbox::loadText(lua, text, manifest.entry)) {
+    if (auto message = Sandbox::loadText(lua, text, manifest.entryPoint)) {
       failScript(std::move(*message));
       return;
     }
@@ -178,7 +342,10 @@ struct LuaPlugin::Impl {
       return;
     }
     context.loading = false;
-    root = Bindings::rootOf(lua);
+    const size_t count = context.registry.options.size();
+    context.log.add(
+        PLUGIN_LOG_LEVEL_INFO,
+        std::format("loaded: {} option{}", count, count == 1U ? "" : "s"));
   }
 };
 
@@ -193,15 +360,17 @@ std::unique_ptr<LuaPlugin> LuaPlugin::load(
   auto impl = std::make_unique<Impl>();
   impl->manifest = i_manifest;
   impl->limits = i_limits;
-  impl->context.slot = i_place.slot;
-  if (i_manifest.api >= 2U) {
-    impl->context.scene = i_place.scene;
-    impl->context.assets = i_place.assets;
-    impl->context.assetNames = i_manifest.assets;
-  }
-  impl->context.id = i_manifest.id;
+  impl->context.index = i_place.index;
+  impl->context.scenes = i_place.scenes;
+  impl->context.assets = i_place.assets;
+  impl->context.channels = i_place.channels;
+  impl->context.helpers = i_place.helpers;
+  impl->context.optionStore = i_place.options;
+  impl->context.assetNames = i_manifest.assets;
+  impl->context.name = i_manifest.name;
+  impl->context.title = i_manifest.title;
+  impl->context.files = i_manifest.files;
   impl->context.folder = i_folder;
-  impl->context.api = i_manifest.api;
   impl->context.taskTime = i_limits.taskTime;
   impl->context.clock =
       i_limits.clock ? i_limits.clock : std::function<TimePoint()>([] {
@@ -210,26 +379,29 @@ std::unique_ptr<LuaPlugin> LuaPlugin::load(
   impl->context.memoryLimit = i_limits.memoryBytes;
   impl->context.hooksPerCall = std::max<int64_t>(
       1, static_cast<int64_t>(i_limits.instructions) / Sandbox::HOOK_STEP);
-  if (!ManifestParser::isSupported(i_manifest.api)) {
-    impl->fail(std::format("This plugin needs plugin API {}. This app has {}.",
-                           i_manifest.api, PLUGIN_API_VERSION),
-               base::ERROR_CODE_INVALID_ARGUMENT);
-  } else {
-    impl->run(i_folder);
-  }
-  if (!impl->root) {
-    // Off at load: a column with nothing in it.
-    impl->root = Bindings::rootOf(nullptr);
-  }
+  impl->run(i_folder);
   return std::unique_ptr<LuaPlugin>(new LuaPlugin(std::move(impl)));
 }
 
-std::unique_ptr<LuaPlugin> LuaPlugin::broken(const Manifest& i_manifest,
-                                             base::Error i_error) {
+std::unique_ptr<LuaPlugin> LuaPlugin::broken(
+    const Manifest& i_manifest, const std::filesystem::path& i_folder,
+    base::Error i_error) {
   auto impl = std::make_unique<Impl>();
   impl->manifest = i_manifest;
+  impl->context.name = i_manifest.name;
+  impl->context.folder = i_folder;
   impl->fail(std::move(i_error.message), i_error.code);
-  impl->root = Bindings::rootOf(nullptr);
+  return std::unique_ptr<LuaPlugin>(new LuaPlugin(std::move(impl)));
+}
+
+std::unique_ptr<LuaPlugin> LuaPlugin::off(
+    const Manifest& i_manifest, const std::filesystem::path& i_folder) {
+  auto impl = std::make_unique<Impl>();
+  impl->manifest = i_manifest;
+  impl->context.name = i_manifest.name;
+  impl->context.title = i_manifest.title;
+  impl->context.folder = i_folder;
+  impl->off = true;
   return std::unique_ptr<LuaPlugin>(new LuaPlugin(std::move(impl)));
 }
 
@@ -239,41 +411,210 @@ const std::optional<base::Error>& LuaPlugin::error() const {
   return m_impl->error;
 }
 
-const Component& LuaPlugin::root() const { return *m_impl->root; }
+bool LuaPlugin::isOff() const { return m_impl->off; }
 
-std::optional<uint64_t> LuaPlugin::call(const FunctionRef& i_function,
-                                        PluginDevice& o_device,
-                                        const CallArgs& i_args) {
+const std::filesystem::path& LuaPlugin::folder() const {
+  return m_impl->context.folder;
+}
+
+const Registry& LuaPlugin::registry() const { return m_impl->context.registry; }
+
+std::optional<options::OptionValue> LuaPlugin::option(
+    const std::string_view i_key) const {
+  const PluginContext& context = m_impl->context;
+  const options::OptionSpec* const spec =
+      OptionBindings::specOf(context, i_key);
+  if (spec == nullptr) {
+    return std::nullopt;
+  }
+  return OptionBindings::valueOf(context, *spec);
+}
+
+std::expected<void, std::string> LuaPlugin::setOption(
+    const std::string_view i_key, const options::OptionValue& i_value) {
+  PluginContext& context = m_impl->context;
+  const options::OptionSpec* const spec =
+      OptionBindings::specOf(context, i_key);
+  if (spec == nullptr) {
+    return std::unexpected("No such option");
+  }
+  auto fits = options::OptionRules::check(*spec, i_value);
+  if (!fits) {
+    return std::unexpected(std::move(fits.error()));
+  }
+  return OptionBindings::keep(context, *spec, *fits);
+}
+
+void LuaPlugin::resetOption(const std::string_view i_key) {
+  PluginContext& context = m_impl->context;
+  if (const options::OptionSpec* const spec =
+          OptionBindings::specOf(context, i_key)) {
+    // The default is never kept: keeping it removes the key.
+    [[maybe_unused]] const auto removed =
+        OptionBindings::keep(context, *spec, spec->fallback);
+  }
+}
+
+void LuaPlugin::optionChanged(const std::string_view i_key,
+                              const options::OptionValue& i_value) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || impl.context.changedRef == PluginContext::NO_REF) {
+    return;
+  }
+  lua_State* const lua = impl.lua;
+  ChangedOption changed{i_key, &i_value};
+  lua_pushcfunction(lua, createChangedTask);
+  lua_pushlightuserdata(lua, &changed);
+  if (auto message = Sandbox::call(lua, 1, 1)) {
+    impl.failAt(std::move(*message));
+    return;
+  }
+  if (lua_isnil(lua, -1)) {
+    lua_pop(lua, 1);
+    impl.warn("too many tasks, options.onChanged is dropped");
+    return;
+  }
+  const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
+  lua_pop(lua, 1);
+  impl.runNew(id);
+}
+
+const PluginLog& LuaPlugin::log() const { return m_impl->context.log; }
+
+const Component* LuaPlugin::pageTree(const std::string_view i_id) const {
+  const auto index = m_impl->pageIndex(i_id);
+  return index ? m_impl->context.pages.at(*index).root.get() : nullptr;
+}
+
+bool LuaPlugin::isShown(const std::string_view i_id) const {
+  const auto index = m_impl->pageIndex(i_id);
+  return index && m_impl->context.pages.at(*index).shown;
+}
+
+void LuaPlugin::showPage(const std::string_view i_id) {
+  Impl& impl = *m_impl;
+  const auto index = impl.pageIndex(i_id);
+  if (!index || !impl.isOn()) {
+    return;
+  }
+  PluginContext::PageState& page = impl.context.pages.at(*index);
+  if (page.shown) {
+    return;
+  }
+  page.shown = true;
+  const RailPageSpec& spec = impl.context.registry.railPages.at(*index);
+  if (!page.root) {
+    page.root = std::make_shared<Component>();
+    page.root->node = Column{};
+    impl.startPageTask({.page = *index, .function = spec.build}, "build");
+  }
+  if (spec.onShow && impl.isOn()) {
+    impl.startPageTask({.page = *index, .function = *spec.onShow}, "onShow");
+  }
+}
+
+void LuaPlugin::hidePage(const std::string_view i_id) {
+  Impl& impl = *m_impl;
+  const auto index = impl.pageIndex(i_id);
+  if (!index) {
+    return;
+  }
+  PluginContext::PageState& page = impl.context.pages.at(*index);
+  if (!page.shown) {
+    return;
+  }
+  page.shown = false;
+  const RailPageSpec& spec = impl.context.registry.railPages.at(*index);
+  if (spec.onHide && impl.isOn()) {
+    impl.startPageTask({.page = *index, .function = *spec.onHide}, "onHide");
+  }
+}
+
+void LuaPlugin::handle(const ComponentEvent& i_event) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || !i_event.component) {
+    return;
+  }
+  const auto function =
+      ComponentKinds::handlerOf(*i_event.component, i_event.kind);
+  if (!function) {
+    return;
+  }
+  lua_State* const lua = impl.lua;
+  EventCall call{.function = *function, .value = &i_event.value};
+  lua_pushcfunction(lua, createEventTask);
+  lua_pushlightuserdata(lua, &call);
+  impl.startMade("too many tasks, an event of a page is dropped");
+}
+
+bool LuaPlugin::hasCard() const {
+  return m_impl->context.cardBuildRef != PluginContext::NO_REF;
+}
+
+const Component* LuaPlugin::cardTree(const MirrorSlot i_slot) const {
+  return m_impl->context.cards.at(i_slot).get();
+}
+
+void LuaPlugin::startCard(const MirrorSlot i_slot) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || !hasCard()) {
+    return;
+  }
+  CardStart start{Bindings::newCard(), i_slot};
+  impl.context.cards.at(i_slot) = start.root;
+  lua_State* const lua = impl.lua;
+  lua_pushcfunction(lua, createCardTask);
+  lua_pushlightuserdata(lua, &start);
+  if (auto message = Sandbox::call(lua, 1, 1)) {
+    impl.failAt(std::move(*message));
+    return;
+  }
+  if (lua_isnil(lua, -1)) {
+    lua_pop(lua, 1);
+    impl.warn("too many tasks, a card is not built");
+    return;
+  }
+  const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
+  lua_pop(lua, 1);
+  impl.runNew(id);
+}
+
+void LuaPlugin::stopCard(const MirrorSlot i_slot) {
+  Impl& impl = *m_impl;
+  if (impl.isOn()) {
+    impl.scheduler->cancelOwned(ownerOfCard(i_slot));
+  }
+  // The mirror is gone: what was down on it is forgotten.
+  impl.context.held.at(i_slot) = {};
+  impl.context.cards.at(i_slot).reset();
+}
+
+std::optional<uint64_t> LuaPlugin::call(
+    const FunctionRef& i_function, const CallArgs& i_args,
+    const std::optional<MirrorSlot> i_card) {
   Impl& impl = *m_impl;
   if (!impl.isOn()) {
     return std::nullopt;
   }
   lua_State* const lua = impl.lua;
+  impl.context.callOwner = i_card ? ownerOfCard(*i_card) : TASK_OWNER_PLUGIN;
   lua_pushcfunction(lua, createTask);
   lua_rawgeti(lua, LUA_REGISTRYINDEX, i_function.id);
-  Bindings::pushDev(lua);
-  const int32_t count = 2 + pushArgs(lua, i_args);
-  if (auto message = Sandbox::call(lua, count, 1)) {
-    impl.failAt(std::move(*message), o_device);
+  const int32_t count = 1 + pushArgs(lua, i_args);
+  auto failure = Sandbox::call(lua, count, 1);
+  impl.context.callOwner = TASK_OWNER_PLUGIN;
+  if (failure) {
+    impl.failAt(std::move(*failure));
     return std::nullopt;
   }
   if (lua_isnil(lua, -1)) {
     lua_pop(lua, 1);
-    IV_LOG_WARNING("plugin {}: too many tasks, an event is dropped",
-                   impl.manifest.id);
+    impl.warn("too many tasks, an event is dropped");
     return std::nullopt;
   }
   const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
   lua_pop(lua, 1);
-  impl.context.device = &o_device;
-  impl.context.budgetEnd = impl.context.clock() + impl.limits.slice;
-  auto message = impl.scheduler->run(id);
-  impl.context.device = nullptr;
-  if (message) {
-    impl.failAt(std::move(*message), o_device);
-    return std::nullopt;
-  }
-  return runs(id) ? std::optional<uint64_t>(id) : std::nullopt;
+  return impl.runNew(id);
 }
 
 bool LuaPlugin::runs(const uint64_t i_task) const {
@@ -281,110 +622,65 @@ bool LuaPlugin::runs(const uint64_t i_task) const {
   return impl.isOn() && impl.scheduler && impl.scheduler->lives(i_task);
 }
 
-void LuaPlugin::cancel(const uint64_t i_task, PluginDevice& o_device) {
+void LuaPlugin::cancel(const uint64_t i_task) {
   Impl& impl = *m_impl;
   if (!runs(i_task)) {
     return;
   }
-  impl.context.device = &o_device;
-  auto error = impl.scheduler->cancel(i_task, impl.lua);
-  impl.context.device = nullptr;
-  if (error) {
-    impl.failAt(std::move(*error), o_device);
+  if (auto error = impl.scheduler->cancel(i_task, impl.lua)) {
+    impl.failAt(std::move(*error));
   }
 }
 
-bool LuaPlugin::finishExec(const ExecDone& i_done, PluginDevice& o_device) {
+bool LuaPlugin::finishExec(const ExecDone& i_done) {
   Impl& impl = *m_impl;
-  const auto waiting = impl.context.execs.find(i_done.ticket);
-  if (waiting == impl.context.execs.end()) {
-    return impl.scheduler && impl.scheduler->deliverExec(i_done);
-  }
-  const int reference = waiting->second;
-  impl.context.execs.erase(waiting);
-  if (!impl.isOn()) {
-    return true;
-  }
-  lua_State* const lua = impl.lua;
-  impl.context.device = &o_device;
-  lua_rawgeti(lua, LUA_REGISTRYINDEX, reference);
-  luaL_unref(lua, LUA_REGISTRYINDEX, reference);
-  int32_t count = 1;
-  if (i_done.status == EXEC_STATUS_OK) {
-    lua_pushlstring(lua, i_done.output.data(), i_done.output.size());
-  } else {
-    const char* reason = "failed";
-    if (i_done.status == EXEC_STATUS_TIMEOUT) {
-      reason = "timeout";
-    } else if (i_done.status == EXEC_STATUS_NO_DEVICE) {
-      reason = "no device";
-    }
-    lua_pushnil(lua);
-    lua_pushstring(lua, reason);
-    count = 2;
-  }
-  auto message = Sandbox::call(lua, count, 0);
-  impl.context.device = nullptr;
-  if (message) {
-    impl.failAt(std::move(*message), o_device);
-  }
-  return true;
+  return impl.scheduler && impl.scheduler->deliverExec(i_done);
 }
 
 void LuaPlugin::drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,
-                           PluginDevice& o_device) {
+                           const MirrorSlot i_card) {
   Impl& impl = *m_impl;
   if (!impl.isOn()) {
     return;
   }
   lua_State* const lua = impl.lua;
-  impl.context.device = &o_device;
   impl.context.canvas = &o_canvas;
+  impl.context.callOwner = ownerOfCard(i_card);
   lua_rawgeti(lua, LUA_REGISTRYINDEX, i_custom.draw.id);
   Bindings::pushUi(lua);
-  Bindings::pushDev(lua);
-  auto message = Sandbox::call(lua, 2, 0);
-  impl.context.device = nullptr;
+  auto message = Sandbox::call(lua, 1, 0);
   impl.context.canvas = nullptr;
+  impl.context.callOwner = TASK_OWNER_PLUGIN;
   if (message) {
-    impl.failAt(std::move(*message), o_device);
+    impl.failAt(std::move(*message));
   }
 }
 
-void LuaPlugin::releaseCustom(const Custom& i_custom, PluginDevice& o_device) {
+void LuaPlugin::releaseCustom(const Custom& i_custom, const MirrorSlot i_card) {
   Impl& impl = *m_impl;
   if (!impl.isOn() || !i_custom.releaseAll) {
     return;
   }
   lua_State* const lua = impl.lua;
-  impl.context.device = &o_device;
+  impl.context.callOwner = ownerOfCard(i_card);
   lua_rawgeti(lua, LUA_REGISTRYINDEX, i_custom.releaseAll->id);
-  Bindings::pushDev(lua);
-  auto message = Sandbox::call(lua, 1, 0);
-  impl.context.device = nullptr;
+  auto message = Sandbox::call(lua, 0, 0);
+  impl.context.callOwner = TASK_OWNER_PLUGIN;
   if (message) {
-    impl.failAt(std::move(*message), o_device);
+    impl.failAt(std::move(*message));
   }
 }
 
-void LuaPlugin::tick(PluginDevice& o_device, const TimePoint i_budgetEnd,
-                     const TickInput& i_input) {
+void LuaPlugin::tick(const TimePoint i_budgetEnd) {
   Impl& impl = *m_impl;
-  impl.context.ready = i_input.ready;
-  impl.context.display = i_input.display;
-  if (!i_input.ready) {
-    impl.context.fingersDown.clear();
-    impl.context.keysDown.clear();
-  }
   if (!impl.isOn()) {
     return;
   }
-  impl.context.device = &o_device;
-  auto message = impl.scheduler->tick(i_budgetEnd);
-  impl.context.device = nullptr;
-  if (message) {
-    impl.failAt(std::move(*message), o_device);
+  if (auto message = impl.scheduler->tick(i_budgetEnd)) {
+    impl.failAt(std::move(*message));
+    return;
   }
+  StreamBindings::logHelperErrors(impl.context);
 }
 
 std::optional<TimePoint> LuaPlugin::nextWake() const {
@@ -395,42 +691,45 @@ std::optional<TimePoint> LuaPlugin::nextWake() const {
   return impl.scheduler->nextWake();
 }
 
-void LuaPlugin::stop(PluginDevice& o_device) {
+void LuaPlugin::stop() {
   Impl& impl = *m_impl;
   if (impl.isOn()) {
-    impl.context.device = &o_device;
     impl.scheduler->cancelAll();
-    impl.context.device = nullptr;
   }
-  impl.release(o_device);
+  impl.release();
 }
 
-void LuaPlugin::watch(const PointerEvent& i_event, PluginDevice& o_device) {
+void LuaPlugin::watch(const MirrorSlot i_slot, const PointerEvent& i_event) {
   Impl& impl = *m_impl;
-  if (!impl.isOn() || impl.context.inputRef == PluginContext::NO_REF) {
+  if (i_slot >= MIRROR_SLOT_MAX || !impl.isOn()) {
+    return;
+  }
+  const int ref = impl.context.overlayRefs.at(i_slot).input;
+  if (ref == PluginContext::NO_REF) {
     return;
   }
   lua_State* const lua = impl.lua;
   // The table of the event is made in the protected call.
   lua_pushcfunction(lua, callWatch);
-  lua_rawgeti(lua, LUA_REGISTRYINDEX, impl.context.inputRef);
+  lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
   lua_pushlightuserdata(lua, const_cast<PointerEvent*>(&i_event));
-  impl.context.device = &o_device;
-  auto message = Sandbox::call(lua, 2, 0);
-  impl.context.device = nullptr;
-  if (message) {
-    impl.failAt(std::move(*message), o_device);
+  if (auto message = Sandbox::call(lua, 2, 0)) {
+    impl.failAt(std::move(*message));
   }
 }
 
-void LuaPlugin::resized(const ScreenInfo& i_display) {
+void LuaPlugin::resized(const MirrorSlot i_slot, const ScreenInfo& i_display) {
   Impl& impl = *m_impl;
-  if (!impl.isOn() || impl.context.resizeRef == PluginContext::NO_REF) {
+  if (i_slot >= MIRROR_SLOT_MAX || !impl.isOn()) {
+    return;
+  }
+  const int ref = impl.context.overlayRefs.at(i_slot).resize;
+  if (ref == PluginContext::NO_REF) {
     return;
   }
   lua_State* const lua = impl.lua;
   lua_pushcfunction(lua, createTask);
-  lua_rawgeti(lua, LUA_REGISTRYINDEX, impl.context.resizeRef);
+  lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
   lua_pushinteger(lua, i_display.width);
   lua_pushinteger(lua, i_display.height);
   if (auto message = Sandbox::call(lua, 3, 1)) {
@@ -438,8 +737,8 @@ void LuaPlugin::resized(const ScreenInfo& i_display) {
     return;
   }
   if (lua_isnil(lua, -1)) {
-    IV_LOG_WARNING("plugin {}: too many tasks, overlay.onResize is dropped",
-                   impl.manifest.id);
+    impl.warn(std::format("too many tasks, {}.onResize is dropped",
+                          Bindings::overlayNameOf(i_slot)));
   }
   lua_pop(lua, 1);
 }

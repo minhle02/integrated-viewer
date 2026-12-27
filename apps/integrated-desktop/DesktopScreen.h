@@ -14,7 +14,7 @@ class DesktopScreen final : public Screen {
   // Both must outlive this object.
   DesktopScreen(platform::PictureSlot& o_slot, const ui::Window& i_window);
 
-  void draw(const Rect& i_rect, bool i_dimmed) override;
+  void draw(const Rect& i_rect) override;
   void hide() override;
 
   // Whether a picture has been shown.

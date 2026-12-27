@@ -1,0 +1,50 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+
+#include "iv/adbdevicejobs/JobStream.h"
+#include "iv/io/Outbox.h"
+#include "iv/io/Router.h"
+#include "iv/plugin/core/Helpers.h"
+#include "iv/plugin/helper/HelperProcessesUpdate.h"
+
+namespace iv::plugin {
+
+// The helpers of the plugins as processes of this machine: it adds
+// HelperProcessesUpdate to the router of the loop, and gives each helper a
+// stream that the plugins read on the UI thread. Make it before the loop
+// starts: it outlives the loop's run.
+class HelperHub final : public ProcessHelpers {
+ public:
+  // i_wake asks the UI for a frame, on any thread, when bytes of a helper
+  // came. It must not throw.
+  HelperHub(io::Router& o_router, std::function<void()> i_wake);
+  HelperHub(const HelperHub&) = delete;
+  HelperHub& operator=(const HelperHub&) = delete;
+  HelperHub(HelperHub&&) = delete;
+  HelperHub& operator=(HelperHub&&) = delete;
+  // Ends each helper that runs.
+  ~HelperHub() override;
+
+  std::shared_ptr<DeviceStream> spawn(ProcessRequest i_request) override;
+
+ private:
+  // Gives the news to the streams. On the loop's thread.
+  void publish();
+  std::shared_ptr<adbdevicejobs::JobStream> streamOf(uint32_t i_helper);
+
+  io::Router& m_router;
+  std::function<void()> m_wake;
+  io::Outbox<HelperProcessesNews> m_news;
+  io::FeatureHandle<HelperProcessesUpdate> m_feature;
+
+  std::mutex m_mutex;  // of what follows
+  std::map<uint32_t, std::shared_ptr<adbdevicejobs::JobStream>> m_streams;
+  uint32_t m_next = 1U;
+};
+
+}  // namespace iv::plugin

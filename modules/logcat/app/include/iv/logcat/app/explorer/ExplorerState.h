@@ -23,8 +23,8 @@ constexpr size_t EXPLORER_ENTRY_LIMIT = 2000U;
 
 // The name of a folder of caches, which may be deleted from the tree.
 inline const std::filesystem::path& cacheFolderName() {
-  static const std::filesystem::path NAME = ".iv_cache";
-  return NAME;
+  static const std::filesystem::path name = ".iv_cache";
+  return name;
 }
 
 // The folder is being listed.

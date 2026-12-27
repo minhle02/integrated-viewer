@@ -1,7 +1,9 @@
 #include "iv/plugin/core/Manifest.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
+#include <optional>
 #include <toml++/toml.hpp>
 #include <utility>
 
@@ -15,6 +17,49 @@ std::unexpected<base::Error> bad(std::string i_message) {
       base::Error{base::ERROR_CODE_INVALID_ARGUMENT, std::move(i_message)});
 }
 
+// The keys of the old manifests, and what took their place.
+struct OldKey {
+  const char* old;
+  const char* now;
+};
+constexpr std::array<OldKey, 3> OLD_KEYS{{
+    {"id", "the key \"name\""},
+    {"entry", "the key \"entry_point\""},
+    {"api", "nothing: there is one API"},
+}};
+
+constexpr std::array<const char*, 5> KEYS{"name", "title", "entry_point",
+                                          "files", "assets"};
+
+// A list of paths in the plugin, each once, at most i_most.
+std::expected<std::vector<std::string>, base::Error> pathsOf(
+    const toml::table& i_table, const char* const i_key, const size_t i_most) {
+  std::vector<std::string> paths;
+  const toml::node* const node = i_table.get(i_key);
+  if (node == nullptr) {
+    return paths;
+  }
+  const toml::array* const array = node->as_array();
+  if (array == nullptr) {
+    return bad(std::format("plugin.toml: {} must be a list of paths", i_key));
+  }
+  for (const toml::node& element : *array) {
+    const auto path = element.value<std::string>();
+    if (!path || !ManifestParser::isPluginPath(*path)) {
+      return bad(std::format(
+          "plugin.toml: {} must be paths in the plugin, such as \"src/a.lua\"",
+          i_key));
+    }
+    if (paths.size() == i_most ||
+        std::ranges::find(paths, *path) != paths.end()) {
+      return bad(
+          std::format("plugin.toml: at most {} {}, each once", i_most, i_key));
+    }
+    paths.push_back(*path);
+  }
+  return paths;
+}
+
 }  // namespace
 
 std::expected<Manifest, base::Error> ManifestParser::parse(
@@ -26,67 +71,61 @@ std::expected<Manifest, base::Error> ManifestParser::parse(
                            error.description()));
   }
   const toml::table& table = result.table();
+  for (const OldKey& key : OLD_KEYS) {
+    if (table.contains(key.old)) {
+      return bad(
+          std::format("plugin.toml: \"{}\" is gone; use {}", key.old, key.now));
+    }
+  }
+  for (const auto& [key, value] : table) {
+    if (std::ranges::find(KEYS, key.str()) == KEYS.end()) {
+      return bad(std::format("plugin.toml: unknown key \"{}\"", key.str()));
+    }
+  }
   Manifest manifest;
 
-  const auto id = table["id"].value<std::string>();
-  if (!id) {
-    return bad("plugin.toml: id is missing");
+  const auto name = table["name"].value<std::string>();
+  if (!name) {
+    return bad("plugin.toml: name is missing");
   }
-  if (!isValidId(*id)) {
+  if (!isValidName(*name)) {
     return bad(std::format(
-        "plugin.toml: the id \"{}\" must have letters, digits and \"-\" only",
-        *id));
+        "plugin.toml: the name \"{}\" must have lowercase letters, digits and "
+        "\"-\" only",
+        *name));
   }
-  manifest.id = *id;
-  manifest.name = table["name"].value_or(manifest.id);
-
-  const auto api = table["api"].value<int64_t>();
-  if (!api || *api < 1 || *api > 0xFFFF) {
-    return bad("plugin.toml: api is missing, or not a number from 1");
-  }
-  manifest.api = static_cast<uint32_t>(*api);
-
-  if (const toml::node* const entry = table.get("entry"); entry != nullptr) {
-    const auto name = entry->value<std::string>();
-    if (!name || !isPlainName(*name)) {
-      return bad("plugin.toml: entry must be a file name of the folder");
+  manifest.name = *name;
+  if (const toml::node* const title = table.get("title"); title != nullptr) {
+    const auto text = title->value<std::string>();
+    if (!text || text->empty()) {
+      return bad("plugin.toml: title must be a text");
     }
-    manifest.entry = *name;
+    manifest.title = *text;
+  } else {
+    manifest.title = manifest.name;
   }
 
-  if (const toml::node* const files = table.get("files"); files != nullptr) {
-    const toml::array* const array = files->as_array();
-    if (array == nullptr) {
-      return bad("plugin.toml: files must be a list of file names");
-    }
-    for (const toml::node& element : *array) {
-      const auto name = element.value<std::string>();
-      if (!name || !isPlainName(*name)) {
-        return bad("plugin.toml: files must be file names of the folder");
-      }
-      manifest.files.push_back(*name);
-    }
+  auto files = pathsOf(table, "files", MOST_FILES);
+  if (!files) {
+    return std::unexpected(files.error());
   }
+  manifest.files = std::move(*files);
 
-  if (const toml::node* const assets = table.get("assets"); assets != nullptr) {
-    if (manifest.api < 2U) {
-      return bad("plugin.toml: assets needs api 2");
-    }
-    const toml::array* const array = assets->as_array();
-    if (array == nullptr) {
-      return bad("plugin.toml: assets must be paths in the folder");
-    }
-    for (const toml::node& element : *array) {
-      const auto path = element.value<std::string>();
-      if (!path || !isAssetPath(*path)) {
-        return bad("plugin.toml: assets must be paths in the folder");
-      }
-      if (manifest.assets.size() == MOST_ASSETS || manifest.declares(*path)) {
-        return bad("plugin.toml: at most 64 assets, each once");
-      }
-      manifest.assets.push_back(*path);
-    }
+  const auto entry = table["entry_point"].value<std::string>();
+  if (!entry) {
+    return bad("plugin.toml: entry_point is missing");
   }
+  if (!manifest.hasFile(*entry)) {
+    return bad(std::format("plugin.toml: entry_point \"{}\" must be in files",
+                           *entry));
+  }
+  manifest.entryPoint = *entry;
+
+  auto assets = pathsOf(table, "assets", MOST_ASSETS);
+  if (!assets) {
+    return std::unexpected(assets.error());
+  }
+  manifest.assets = std::move(*assets);
   return manifest;
 }
 
@@ -94,25 +133,18 @@ bool Manifest::declares(const std::string_view i_asset) const {
   return std::ranges::find(assets, i_asset) != assets.end();
 }
 
-bool ManifestParser::isSupported(const uint32_t i_api) {
-  return i_api >= 1U && i_api <= PLUGIN_API_VERSION;
+bool Manifest::hasFile(const std::string_view i_file) const {
+  return std::ranges::find(files, i_file) != files.end();
 }
 
-bool ManifestParser::isValidId(const std::string_view i_id) {
-  return !i_id.empty() && std::ranges::all_of(i_id, [](const char i_char) {
+bool ManifestParser::isValidName(const std::string_view i_name) {
+  return !i_name.empty() && std::ranges::all_of(i_name, [](const char i_char) {
     return (i_char >= 'a' && i_char <= 'z') ||
-           (i_char >= 'A' && i_char <= 'Z') ||
            (i_char >= '0' && i_char <= '9') || i_char == '-';
   });
 }
 
-bool ManifestParser::isPlainName(const std::string_view i_name) {
-  return !i_name.empty() && i_name.find('/') == std::string_view::npos &&
-         i_name.find('\\') == std::string_view::npos &&
-         i_name.find("..") == std::string_view::npos;
-}
-
-bool ManifestParser::isAssetPath(const std::string_view i_path) {
+bool ManifestParser::isPluginPath(const std::string_view i_path) {
   if (i_path.empty()) {
     return false;
   }

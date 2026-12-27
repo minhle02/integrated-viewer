@@ -281,7 +281,7 @@ class LoadRun {
         }
       }
       m_quickTime.reset();
-      if (!quick(true)) {
+      if (!quick(true) || !m_quickTime) {
         return false;
       }
       m_quickTimes.push_back(*m_quickTime);
@@ -293,6 +293,9 @@ class LoadRun {
   // long the log takes to be built again: from the request to the last block
   // checked.
   bool quick(const bool i_apply) {
+    if (!m_settings.quick) {
+      return false;
+    }
     const logcat::Predicate& when = *m_settings.quick;
     const auto start = Clock::now();
     m_lastEvent = start;
@@ -344,7 +347,7 @@ class LoadRun {
       m_searchTime.reset();
       m_firstHits.reset();
       m_hitCount = 0U;
-      if (!search(true)) {
+      if (!search(true) || !m_searchTime) {
         return false;
       }
       m_searchTimes.push_back(*m_searchTime);

@@ -6,7 +6,8 @@
 # shared.
 add_executable(iv_integrated_web
   ../logcat-web/WebHost.cpp ../logcat-web/WebVolumes.cpp
-  BrowserOverlayPainter.cpp FetchAssetSource.cpp WebScreen.cpp Main.cpp)
+  BrowserOverlayPainter.cpp BrowserWorkerHelpers.cpp FetchAssetSource.cpp
+  WebScreen.cpp Main.cpp)
 target_include_directories(iv_integrated_web PRIVATE ../logcat-web)
 target_link_libraries(iv_integrated_web PRIVATE
   iv_apps_common

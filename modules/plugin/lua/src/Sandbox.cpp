@@ -1,11 +1,13 @@
 #include "Sandbox.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
 
+#include "BuiltinModules.h"
 #include "ScriptError.h"
 #include "TaskScheduler.h"
 #include "iv/base/Log.h"
@@ -93,7 +95,7 @@ int addTraceback(lua_State* const o_lua) {
   return 1;
 }
 
-// `print` writes to the app's log, with the plugin's id.
+// `print` writes one line to the plugin log, not to the app's log.
 int printToLog(lua_State* const o_lua) {
   const int32_t count = lua_gettop(o_lua);
   luaL_Buffer buffer;
@@ -107,35 +109,52 @@ int printToLog(lua_State* const o_lua) {
   }
   luaL_pushresult(&buffer);
   size_t size = 0U;
-  [[maybe_unused]] const char* const text = lua_tolstring(o_lua, -1, &size);
-  IV_LOG_INFO("plugin {}: {}", Sandbox::contextOf(o_lua).id,
-              std::string_view(text, size));
+  const char* const text = lua_tolstring(o_lua, -1, &size);
+  Sandbox::contextOf(o_lua).log.add(PLUGIN_LOG_LEVEL_INFO,
+                                    std::string_view(text, size));
   return 0;
 }
 
-// The text of <name>.lua in the plugin's folder. Throws if there is none.
+// The text of a Lua file of the plugin. Throws if there is none.
 std::string moduleText(const PluginContext& i_context,
-                       const std::string& i_file) {
+                       const std::string& i_name, const std::string& i_file) {
   std::ifstream stream(i_context.folder / i_file, std::ios::binary);
   if (!stream) {
-    throw ScriptError{
-        std::format("module '{}' not found: no file {} in the plugin's folder",
-                    i_file.substr(0U, i_file.size() - 4U), i_file)};
+    throw ScriptError{std::format(
+        "module '{}' not found: {} is in files, but not in the plugin", i_name,
+        i_file)};
   }
   return std::string(std::istreambuf_iterator<char>(stream),
                      std::istreambuf_iterator<char>());
 }
 
 // Puts the module's function on the stack. Everything that holds a string is
-// here, and gone when it returns.
+// here, and gone when it returns. The dots of the name are folders:
+// "gen.schema" is the file gen/schema.lua, which must be in files.
 void loadModule(lua_State* const o_lua, const std::string_view i_name) {
   if (i_name.empty() || i_name.find('/') != std::string_view::npos ||
       i_name.find('\\') != std::string_view::npos ||
-      i_name.find("..") != std::string_view::npos) {
+      i_name.find("..") != std::string_view::npos || i_name.front() == '.' ||
+      i_name.back() == '.') {
     throw ScriptError{std::format("bad module name '{}'", i_name)};
   }
-  const std::string file = std::format("{}.lua", i_name);
-  const std::string text = moduleText(Sandbox::contextOf(o_lua), file);
+  std::string file(i_name);
+  std::ranges::replace(file, '.', '/');
+  file += ".lua";
+  // The app's own modules, such as "flatbuffers", come first.
+  if (const auto builtin = BuiltinModules::textOf(file)) {
+    if (const auto error = Sandbox::loadText(o_lua, *builtin, file)) {
+      throw ScriptError{*error, false};
+    }
+    return;
+  }
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  if (std::ranges::find(context.files, file) == context.files.end()) {
+    throw ScriptError{std::format(
+        "module '{}' not found: {} is not in the files of plugin.toml", i_name,
+        file)};
+  }
+  const std::string text = moduleText(context, std::string(i_name), file);
   if (const auto error = Sandbox::loadText(o_lua, text, file)) {
     throw ScriptError{*error, false};
   }

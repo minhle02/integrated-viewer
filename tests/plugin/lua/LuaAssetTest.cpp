@@ -1,4 +1,4 @@
-// The declared files of plugin API 2: assets.read and dev.push.
+// The declared files of a plugin: assets.read and adbDeviceChannel.push.
 #include <catch2/catch_test_macros.hpp>
 #include <map>
 #include <memory>
@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "LuaTestSupport.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 
@@ -17,7 +18,7 @@ namespace {
 // An asset that the test makes ready, or fails.
 class FakeAsset final : public AssetJob {
  public:
-  void ready(std::string i_text) {
+  void ready(const std::string& i_text) {
     m_data = base::MemorySource::ofText(i_text);
     m_status = ASSET_STATUS_READY;
   }
@@ -70,32 +71,35 @@ std::unique_ptr<WithAssets> loadWith(const std::string& i_script,
   Limits limits;
   limits.clock = loaded.clock.function();
   Manifest manifest;
-  manifest.id = "assets";
-  manifest.api = 2U;
+  manifest.name = "assets";
+  manifest.title = "Assets";
+  manifest.entryPoint = "panel.lua";
+  manifest.files = {"panel.lua"};
   manifest.assets = std::move(i_assets);
   loaded.scene.resize(1U);
-  loaded.plugin = LuaPlugin::load(
-      manifest, loaded.folder.path(), limits,
-      {.slot = 0U, .scene = &loaded.scene, .assets = &out->source});
+  loaded.secondScene.resize(1U);
+  loaded.plugin =
+      LuaPlugin::load(manifest, loaded.folder.path(), limits,
+                      {.index = 0U,
+                       .scenes = {&loaded.scene, &loaded.secondScene},
+                       .assets = &out->source,
+                       .channels = &loaded.device.channels()});
   return out;
 }
 
 }  // namespace
 
-TEST_CASE("Assets: API 1 has no assets and no dev.push") {
+TEST_CASE("Assets: push is on adbDeviceChannel") {
   const auto loaded = test::load(R"(
-    assert(assets == nil)
-    panel.add(ui.IconButton{ icon = "play", text = "x",
-      onPressed = function(dev) assert(dev.push == nil) end })
-  )",
-                                 1U);
-  test::press(*loaded);
+    assert(type(assets.read) == "function")
+    assert(type(adbDeviceChannel.push) == "function")
+  )");
   CHECK(loaded->error().empty());
 }
 
 TEST_CASE("Assets: read gives the bytes of a declared file") {
   const auto with = loadWith(R"(
-    task.spawn(function() dev.shell(assets.read("data/keys.txt")) end)
+    task.spawn(function() adbDeviceChannel.shell(assets.read("data/keys.txt")) end)
   )",
                              {"data/keys.txt"});
   with->source.add("data/keys.txt").ready("KEY_A 30");
@@ -107,7 +111,7 @@ TEST_CASE("Assets: read gives the bytes of a declared file") {
 
 TEST_CASE("Assets: read waits for a file that loads") {
   const auto with = loadWith(R"(
-    task.spawn(function() dev.shell("got " .. assets.read("k")) end)
+    task.spawn(function() adbDeviceChannel.shell("got " .. assets.read("k")) end)
   )",
                              {"k"});
   FakeAsset& asset = with->source.add("k");
@@ -116,7 +120,8 @@ TEST_CASE("Assets: read waits for a file that loads") {
   // The page fetches it: the host looks again soon.
   const auto wake = with->loaded->plugin->nextWake();
   REQUIRE(wake.has_value());
-  CHECK(*wake - *with->loaded->clock.now <= std::chrono::milliseconds(50));
+  CHECK(testsupport::Required::of(wake) - *with->loaded->clock.now <=
+        std::chrono::milliseconds(50));
   asset.ready("abc");
   with->loaded->tick();
   CHECK(with->loaded->device.calls == Calls{"shell got abc"});
@@ -127,7 +132,7 @@ TEST_CASE("Assets: read gives the reason when a file does not come") {
     task.spawn(function()
       for _, name in ipairs({ "gone", "broken", "big" }) do
         local bytes, why = assets.read(name)
-        dev.shell(tostring(bytes) .. " " .. why)
+        adbDeviceChannel.shell(tostring(bytes) .. " " .. why)
       end
     end)
   )",
@@ -163,9 +168,9 @@ TEST_CASE("Assets: read waits, so it works only in a task") {
 TEST_CASE("Assets: push copies a file, and waits for the device") {
   const auto with = loadWith(R"(
     task.spawn(function()
-      dev.shell("pushed " .. tostring(dev.push("bin/tool", "/data/local/tmp/t")))
-      dev.shell("pushed " ..
-        tostring(dev.push("bin/tool", "/data/local/tmp/u", { mode = "755" })))
+      adbDeviceChannel.shell("pushed " .. tostring(adbDeviceChannel.push("bin/tool", "/data/local/tmp/t")))
+      adbDeviceChannel.shell("pushed " ..
+        tostring(adbDeviceChannel.push("bin/tool", "/data/local/tmp/u", { mode = "755" })))
     end)
   )",
                              {"bin/tool"});
@@ -194,12 +199,12 @@ TEST_CASE("Assets: push copies a file, and waits for the device") {
 TEST_CASE("Assets: push gives the reason of a copy that fails") {
   const auto with = loadWith(R"(
     task.spawn(function()
-      local ok, why, message = dev.push("k", "/system/k")
-      dev.shell(tostring(ok) .. " " .. why .. " " .. message)
-      ok, why = dev.push("k", "/x")
-      dev.shell(tostring(ok) .. " " .. why)
-      ok, why = dev.push("none", "/x")
-      dev.shell(tostring(ok) .. " " .. why)
+      local ok, why, message = adbDeviceChannel.push("k", "/system/k")
+      adbDeviceChannel.shell(tostring(ok) .. " " .. why .. " " .. message)
+      ok, why = adbDeviceChannel.push("k", "/x")
+      adbDeviceChannel.shell(tostring(ok) .. " " .. why)
+      ok, why = adbDeviceChannel.push("none", "/x")
+      adbDeviceChannel.shell(tostring(ok) .. " " .. why)
     end)
   )",
                              {"k", "none"});
@@ -216,24 +221,27 @@ TEST_CASE("Assets: push gives the reason of a copy that fails") {
               "push /x 644", "shell nil no device", "shell nil not found"});
 }
 
-TEST_CASE("Assets: push with no mirror gives no device") {
+TEST_CASE("Assets: push with no device gives no device") {
+  // The error shows what push gave: with no device, a shell is dropped.
   const auto with = loadWith(R"(
     task.spawn(function()
-      local ok, why = dev.push("k", "/x")
-      dev.shell(tostring(ok) .. " " .. why)
+      local ok, why = adbDeviceChannel.push("k", "/x")
+      error("got " .. tostring(ok) .. " " .. why)
     end)
   )",
                              {"k"});
   with->source.add("k").ready("1");
-  with->loaded->tick(false);
-  CHECK(with->loaded->device.calls == Calls{"shell nil no device"});
+  with->loaded->device.adbReady = false;
+  with->loaded->tick();
+  CHECK(has(with->loaded->error(), "got nil no device"));
+  CHECK(with->loaded->device.calls.empty());
   CHECK(with->source.opened.empty());
 }
 
 TEST_CASE("Assets: push refuses a mode that is not octal") {
   for (const char* const mode : {"9", "888", "12345", "abc"}) {
     const auto with = loadWith(std::string(R"(
-      task.spawn(function() dev.push("k", "/x", { mode = ")") +
+      task.spawn(function() adbDeviceChannel.push("k", "/x", { mode = ")") +
                                    mode +
                                    R"(" }) end)
     )",
@@ -241,7 +249,7 @@ TEST_CASE("Assets: push refuses a mode that is not octal") {
     with->loaded->tick();
     INFO(mode);
     CHECK(has(with->loaded->error(),
-              "dev.push: mode must be 3 or 4 octal digits"));
+              "adbDeviceChannel.push: mode must be 3 or 4 octal digits"));
   }
 }
 

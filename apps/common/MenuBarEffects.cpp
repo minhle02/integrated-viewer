@@ -17,7 +17,7 @@ void keepTheme(kvstorage::Store& o_settings, const menubar::KeepTheme& i_keep) {
   if (!i_keep.name) {
     ThemeSettings::write(o_settings, std::nullopt);
   } else if (const auto theme = ui::Theme::find(*i_keep.name)) {
-    ThemeSettings::write(o_settings, *theme);
+    ThemeSettings::write(o_settings, theme);
   }
 }
 

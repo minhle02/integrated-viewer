@@ -6,12 +6,12 @@ DesktopScreen::DesktopScreen(platform::PictureSlot& o_slot,
                              const ui::Window& i_window)
     : m_slot(o_slot), m_texture(i_window) {}
 
-void DesktopScreen::draw(const Rect& i_rect, const bool i_dimmed) {
+void DesktopScreen::draw(const Rect& i_rect) {
   if (m_slot.take(m_picture)) {
     m_texture.update(m_picture.width, m_picture.height, m_picture.y,
                      m_picture.u, m_picture.v);
   }
-  m_texture.draw({i_rect.x, i_rect.y, i_rect.width, i_rect.height}, i_dimmed);
+  m_texture.draw({i_rect.x, i_rect.y, i_rect.width, i_rect.height});
 }
 
 void DesktopScreen::hide() {

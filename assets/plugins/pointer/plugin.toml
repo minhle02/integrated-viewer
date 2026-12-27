@@ -1,5 +1,4 @@
-id = "pointer"
-name = "Pointer"
-api = 2
-entry = "panel.lua"
+name = "pointer"
+title = "Pointer"
+entry_point = "panel.lua"
 files = ["panel.lua"]

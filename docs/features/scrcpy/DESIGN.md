@@ -322,7 +322,7 @@ sequenceDiagram
 
 - An event with an old ticket changes nothing. So the events of a stopped mirror do not change the new one.
 - A stop waits for the control messages that the hub wrote, for `MirrorTimes::controlWrite` (1 s) at most. If the decoder is out at the stop, it is reset when it comes back.
-- The last picture stays on the screen after the mirror ends, in grey.
+- No picture shows after the mirror ends: the area shows the placeholder, with the error if there is one.
 
 ### 2.6 The display list
 
@@ -374,7 +374,7 @@ This subsection gives the parts that only the web viewer has. The app, the view,
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
 | What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/integrated-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the menu bar shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to the mirror's view. |
 | What if the browser has no `VideoDecoder`? | The sink is null. Start ends with the error "the video decoder is missing", as desktop does with no OpenH264 | One path for a missing decoder. |
-| What covers what? | The video canvas is over the ImGui canvas. It gets a hole for each ImGui window over the picture: a pop-up, a tooltip, the extension panel of the [plugins](../plugins/DESIGN.md). `WebScreen` hides the canvas only after the mirror ends | Those windows are drawn by ImGui, under the video. A CSS `clip-path` cuts them out of the canvas at no cost, and the video still shows around them. The end banner is not a window: desktop keeps the last picture in grey, and the web shows the empty area with the banner. |
+| What covers what? | The video canvas is over the ImGui canvas. It gets a hole for each ImGui window over the picture: a pop-up, a tooltip, the extension panel of the [plugins](../plugin-platform/DESIGN.md). `WebScreen` hides the canvas when there is no picture, and after the mirror ends | Those windows are drawn by ImGui, under the video. A CSS `clip-path` cuts them out of the canvas at no cost, and the video still shows around them. |
 | How many threads? | The file worker, and room to spare in `PTHREAD_POOL_SIZE` | The loop and the decoder run on the main thread. No thread of the mirror waits. |
 
 **BrowserVideo.** It is in `iv_platform`, for the web only, with `BrowserVideo.js` as its JavaScript library. The hub calls it on the main thread, in a `DecodeTask` that runs inline.
@@ -434,7 +434,7 @@ The copy out of WebAssembly is the only copy. `push` never waits: on the main th
 
 | Call | Does |
 |---|---|
-| `draw(rect, dimmed)` | Keeps the rectangle for `afterFrame`. Hides the canvas if `dimmed` |
+| `draw(rect)` | Keeps the rectangle for `afterFrame` |
 | `hide()` | Calls `BrowserVideo::hide` once |
 | `afterFrame()` | Called by the web wiring after the view, when every window of the frame has its place. It takes the rectangles of the visible ImGui windows that are not the viewer's own window and that overlap the picture: pop-ups, tooltips, the extension panel. Then it calls `place` with the picture's rectangle, ImGui's display size and those holes, only when one of them changed |
 
@@ -748,8 +748,8 @@ class Screen {
   virtual ~Screen() = default;
 
   // i_rect is where the picture goes, in ImGui coordinates. It already keeps
-  // the shape of the video. i_dimmed: the mirror has ended.
-  virtual void draw(const Rect& i_rect, bool i_dimmed) = 0;
+  // the shape of the video.
+  virtual void draw(const Rect& i_rect) = 0;
 
   // Nothing of the picture shows, such as before the first picture.
   virtual void hide() = 0;

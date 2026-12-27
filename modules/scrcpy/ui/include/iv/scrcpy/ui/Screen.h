@@ -11,8 +11,8 @@ class Screen {
   virtual ~Screen() = default;
 
   // i_rect is where the picture goes, in Dear ImGui's coordinates. It already
-  // keeps the shape of the video. i_dimmed: the mirror has ended.
-  virtual void draw(const Rect& i_rect, bool i_dimmed) = 0;
+  // keeps the shape of the video.
+  virtual void draw(const Rect& i_rect) = 0;
 
   // Nothing of the picture shows, such as while there is no picture to show.
   virtual void hide() = 0;

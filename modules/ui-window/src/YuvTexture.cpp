@@ -9,9 +9,7 @@
 namespace iv::ui {
 namespace {
 
-// What a video that has ended is multiplied with: dark, and the same in each
-// color.
-constexpr ImU32 DIMMED = IM_COL32(115, 115, 115, 255);
+// What the picture is multiplied with: white, so that it shows as it is.
 constexpr ImU32 NORMAL = IM_COL32(255, 255, 255, 255);
 
 }  // namespace
@@ -64,7 +62,7 @@ bool YuvTexture::update(const uint32_t i_width, const uint32_t i_height,
 
 bool YuvTexture::hasPicture() const { return m_texture != nullptr; }
 
-void YuvTexture::draw(const TextureRect& i_rect, const bool i_dimmed) const {
+void YuvTexture::draw(const TextureRect& i_rect) const {
   if (m_texture == nullptr) {
     return;
   }
@@ -74,7 +72,7 @@ void YuvTexture::draw(const TextureRect& i_rect, const bool i_dimmed) const {
   ImGui::GetWindowDrawList()->AddImage(
       ImTextureRef(texture), ImVec2(i_rect.x, i_rect.y),
       ImVec2(i_rect.x + i_rect.width, i_rect.y + i_rect.height), ImVec2(0, 0),
-      ImVec2(1, 1), i_dimmed ? DIMMED : NORMAL);
+      ImVec2(1, 1), NORMAL);
 }
 
 }  // namespace iv::ui

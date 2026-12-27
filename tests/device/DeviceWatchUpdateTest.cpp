@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
@@ -26,9 +27,16 @@ constexpr AdbTimes TIMES{milliseconds(10), milliseconds(40), milliseconds(1000),
 constexpr ports::ChannelKey KEY{1U, DeviceWatchUpdate::CHANNEL};
 constexpr ports::ChannelKey START_KEY{1U, DeviceWatchUpdate::START_CHANNEL};
 
-ports::Process adbStart() {
-  return ports::Process{"/sdk/adb", {"start-server"}};
+// A process of the program with the words, and the other fields as new.
+ports::Process processOf(std::filesystem::path i_program,
+                         std::vector<std::string> i_words) {
+  ports::Process process;
+  process.program = std::move(i_program);
+  process.words = std::move(i_words);
+  return process;
 }
+
+ports::Process adbStart() { return processOf("/sdk/adb", {"start-server"}); }
 
 std::vector<std::byte> bytesOf(const std::string& i_text) {
   std::vector<std::byte> bytes;

@@ -17,8 +17,8 @@ namespace {
 
 constexpr const char* LOAD_TYPE = "iv.plugin.AssetLoad";
 
-// What assets.read and dev.push keep across their waits, in a userdata at the
-// top of the stack.
+// What assets.read and adbDeviceChannel.push keep across their waits, in a
+// userdata at the top of the stack.
 struct AssetLoad {
   std::shared_ptr<AssetJob> asset;
   std::shared_ptr<const base::ByteSource> data;  // once the asset is ready
@@ -55,7 +55,7 @@ AssetLoad& newLoad(lua_State* const o_lua, const std::string_view i_name) {
   void* const memory = lua_newuserdatauv(o_lua, sizeof(AssetLoad), 0);
   auto* const load = new (memory) AssetLoad{};
   luaL_setmetatable(o_lua, LOAD_TYPE);
-  PluginContext& context = Sandbox::contextOf(o_lua);
+  const PluginContext& context = Sandbox::contextOf(o_lua);
   // Nothing of Lua runs here: the temporaries cannot be jumped over.
   load->asset = context.assets != nullptr
                     ? context.assets->open(context.folder, std::string(i_name))
@@ -141,7 +141,7 @@ int assetsRead(lua_State* const o_lua) {
   return readStep(o_lua);
 }
 
-// ---- dev.push
+// ---- adbDeviceChannel.push
 
 // The permissions of options.mode, such as "755". 0644 with none.
 uint32_t modeAt(lua_State* const o_lua, const int32_t i_index) {
@@ -150,7 +150,7 @@ uint32_t modeAt(lua_State* const o_lua, const int32_t i_index) {
     return PLAIN;
   }
   if (lua_type(o_lua, i_index) != LUA_TTABLE) {
-    fail("dev.push: the options must be a table");
+    fail("adbDeviceChannel.push: the options must be a table");
   }
   lua_getfield(o_lua, i_index, "mode");
   if (lua_isnil(o_lua, -1)) {
@@ -167,7 +167,9 @@ uint32_t modeAt(lua_State* const o_lua, const int32_t i_index) {
             end == text + size && mode <= 07777U;
   }
   if (!valid) {
-    fail("dev.push: mode must be 3 or 4 octal digits, such as \"755\"");
+    fail(
+        "adbDeviceChannel.push: mode must be 3 or 4 octal digits, such as "
+        "\"755\"");
   }
   lua_pop(o_lua, 1);
   return mode;
@@ -179,29 +181,29 @@ int noDevice(lua_State* const o_lua) {
   return 2;
 }
 
-// After dev.push: the arguments are 1 to 3, and the load is at 4.
+// After adbDeviceChannel.push: the arguments are 1 to 3, and the load is at 4.
 int pushStep(lua_State* const o_lua) {
   {
     AssetLoad& load = loadAt(o_lua, 4);
     int count = 0;
     if (!load.job) {
-      if (!assetReady(o_lua, load, "dev.push", &count)) {
+      if (!assetReady(o_lua, load, "adbDeviceChannel.push", &count)) {
         if (count >= 0) {
           return count;
         }
-      } else if (!Sandbox::contextOf(o_lua).ready) {
+      } else if (adbOf(o_lua) == nullptr || !adbOf(o_lua)->ready()) {
         return noDevice(o_lua);
       } else {
-        const std::string_view path = stringAt(o_lua, 2, "dev.push: the path");
-        load.job =
-            deviceOf(o_lua).push(load.data, std::string(path), load.mode);
+        const std::string_view path =
+            stringAt(o_lua, 2, "adbDeviceChannel.push: the path");
+        load.job = adbOf(o_lua)->push(load.data, std::string(path), load.mode);
       }
     }
     if (load.job) {
       switch (load.job->status()) {
         case JOB_STATUS_RUNNING:
         case JOB_STATUS_MAX:
-          runningTask(o_lua, "dev.push").wait = JobWait{load.job};
+          runningTask(o_lua, "adbDeviceChannel.push").wait = JobWait{load.job};
           break;
         case JOB_STATUS_OK:
           lua_pushboolean(o_lua, 1);
@@ -226,18 +228,18 @@ int pushStep(lua_State* const o_lua) {
   return lua_yieldk(o_lua, 0, 0, again<pushStep>);
 }
 
-// dev.push(asset, path, options): true, or nil and the reason.
-int devPush(lua_State* const o_lua) {
+// adbDeviceChannel.push(asset, path, options): true, or nil and the reason.
+int adbPush(lua_State* const o_lua) {
   {
-    runningTask(o_lua, "dev.push");
-    deviceOf(o_lua);
-    const std::string_view name = declaredAt(o_lua, 1, "dev.push");
-    const std::string_view path = stringAt(o_lua, 2, "dev.push: the path");
+    runningTask(o_lua, "adbDeviceChannel.push");
+    const std::string_view name = declaredAt(o_lua, 1, "adbDeviceChannel.push");
+    const std::string_view path =
+        stringAt(o_lua, 2, "adbDeviceChannel.push: the path");
     if (path.empty()) {
-      fail("dev.push: the path is empty");
+      fail("adbDeviceChannel.push: the path is empty");
     }
     const uint32_t mode = modeAt(o_lua, 3);
-    if (!Sandbox::contextOf(o_lua).ready) {
+    if (adbOf(o_lua) == nullptr || !adbOf(o_lua)->ready()) {
       return noDevice(o_lua);
     }
     lua_settop(o_lua, 3);
@@ -248,15 +250,15 @@ int devPush(lua_State* const o_lua) {
 
 }  // namespace
 
-void AssetBindings::install(lua_State* const o_lua, const int32_t i_dev) {
-  const int32_t dev = lua_absindex(o_lua, i_dev);
+void AssetBindings::install(lua_State* const o_lua, const int32_t i_channel) {
+  const int32_t channel = lua_absindex(o_lua, i_channel);
   luaL_newmetatable(o_lua, LOAD_TYPE);
   lua_pushcfunction(o_lua, collectLoad);
   lua_setfield(o_lua, -2, "__gc");
   lua_pop(o_lua, 1);
 
-  lua_pushcfunction(o_lua, guarded<devPush>);
-  lua_setfield(o_lua, dev, "push");
+  lua_pushcfunction(o_lua, guarded<adbPush>);
+  lua_setfield(o_lua, channel, "push");
 
   const luaL_Reg assetFunctions[] = {entry<assetsRead>("read"),
                                      {nullptr, nullptr}};

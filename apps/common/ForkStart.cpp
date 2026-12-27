@@ -7,6 +7,13 @@
 #include "iv/base/Log.h"
 
 namespace iv::apps {
+namespace {
+
+void reportUnchecked(const std::string& i_message) {
+  IV_LOG_WARNING("the capture of the fork cannot be checked: {}", i_message);
+}
+
+}  // namespace
 
 std::optional<logcat::ForkTicket> ForkStart::read(
     const std::string_view i_text) {
@@ -38,8 +45,7 @@ void ForkStart::check(const logcat::ForkTicket& i_ticket,
           if (written) {
             logcat.send(logcat::ForkArrived{ticket, *written});
           } else {
-            IV_LOG_WARNING("the capture of the fork cannot be checked: {}",
-                           written.error().message);
+            reportUnchecked(written.error().message);
             logcat.send(logcat::ForkFailed{written.error()});
           }
         };

@@ -50,13 +50,13 @@ enum Direction : uint8_t {
 
 // What a call of a function action says to it.
 enum CallKind : uint8_t {
-  CALL_KIND_PRESS = 0,  // f(dev, true)
-  CALL_KIND_RELEASE,    // f(dev, false)
-  CALL_KIND_ROTATE,     // f(dev, steps)
-  CALL_KIND_NUDGE,      // f(dev, direction, pressed)
-  CALL_KIND_PLAIN,      // f(dev): onPressed and onReleased of a part
-  CALL_KIND_DIRECTION,  // f(dev, direction): the same, for a nudge
-  CALL_KIND_VALUE,      // f(dev, value): onChanged of a slider
+  CALL_KIND_PRESS = 0,  // f(true)
+  CALL_KIND_RELEASE,    // f(false)
+  CALL_KIND_ROTATE,     // f(steps)
+  CALL_KIND_NUDGE,      // f(direction, pressed)
+  CALL_KIND_PLAIN,      // f(): onPressed and onReleased of a part
+  CALL_KIND_DIRECTION,  // f(direction): the same, for a nudge
+  CALL_KIND_VALUE,      // f(value): onChanged of a slider
   CALL_KIND_MAX,
 };
 

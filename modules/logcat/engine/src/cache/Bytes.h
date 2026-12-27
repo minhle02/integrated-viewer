@@ -31,7 +31,7 @@ class ByteWriter {
   // A signed number, small whether above or below 0.
   void signedVarint(const int64_t i_value) {
     varint((static_cast<uint64_t>(i_value) << 1U) ^
-           static_cast<uint64_t>(i_value >> 63));
+           (i_value < 0 ? ~uint64_t{0U} : uint64_t{0U}));
   }
 
   // Its length, then its bytes.
@@ -107,8 +107,7 @@ class ByteReader {
 
   int64_t signedVarint() {
     const uint64_t value = varint();
-    return static_cast<int64_t>(value >> 1U) ^
-           -static_cast<int64_t>(value & 1U);
+    return static_cast<int64_t>((value >> 1U) ^ (uint64_t{0U} - (value & 1U)));
   }
 
   // A view into the bytes read.

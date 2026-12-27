@@ -128,6 +128,7 @@ int main(const int argc, const char* const argv[]) {
     const std::vector<std::string> arguments =
         iv::platform::CommandLine::arguments({argv, argv + argc});
     std::vector<const char*> words;
+    words.reserve(arguments.size());
     for (const std::string& argument : arguments) {
       words.push_back(argument.c_str());
     }
@@ -152,6 +153,7 @@ int main(const int argc, const char* const argv[]) {
     try {
       IV_LOG_FATAL("{}", error.what());
     } catch (...) {
+      std::fputs("(not logged) ", stderr);
     }
     std::fputs("iv_cli: ", stderr);
     std::fputs(error.what(), stderr);
@@ -160,6 +162,7 @@ int main(const int argc, const char* const argv[]) {
     try {
       IV_LOG_FATAL("unknown error");
     } catch (...) {
+      std::fputs("(not logged) ", stderr);
     }
     std::fputs("iv_cli: unknown error\n", stderr);
   }

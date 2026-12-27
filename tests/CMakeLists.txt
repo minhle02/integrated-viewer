@@ -1,5 +1,8 @@
 include(Catch)
 
+# For the helpers in tests/support.
+include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+
 # One executable per module, linking only that module, so a test cannot lean on
 # a layer the module itself cannot see.
 function(iv_add_test name)
@@ -60,6 +63,13 @@ iv_add_test(iv_kvstorage_tests
     kvstorage/StoreTest.cpp
     kvstorage/TomlCodecTest.cpp
   DEPS iv_kvstorage)
+
+iv_add_test(iv_options_tests
+  SOURCES
+    options/OptionCatalogTest.cpp
+    options/OptionRulesTest.cpp
+    options/OptionSearchTest.cpp
+  DEPS iv_options)
 
 # The page of a webview keeps its settings through the extension. The backend
 # has no code of a browser, so it is tested as it is.
@@ -137,6 +147,7 @@ if(EMSCRIPTEN)
     platform/web/BrowserOverlayTest.cpp
     platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserVideoTest.cpp
+    platform/web/BrowserWorkerTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp
     platform/web/PageTitleTest.cpp)
@@ -147,6 +158,7 @@ if(EMSCRIPTEN)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
   iv_add_test_js_library(iv_platform_tests FakeRemote.js)
   iv_add_test_js_library(iv_platform_tests FakeVideo.js)
+  iv_add_test_js_library(iv_platform_tests FakeWorker.js)
   # The page's own script for the rail's buttons, as the page has it.
   set(nav_buttons "${PROJECT_SOURCE_DIR}/apps/integrated-web/NavButtons.js")
   target_link_options(iv_platform_tests PRIVATE
@@ -184,7 +196,7 @@ iv_add_test(iv_scrcpy_core_tests
 
 iv_add_test(iv_scrcpy_app_tests
   SOURCES
-    scrcpy/app/MirrorPluginDeviceTest.cpp
+    scrcpy/app/MirrorScrcpyChannelTest.cpp
     scrcpy/app/MirrorUpdateTest.cpp
   DEPS iv_scrcpy_app)
 
@@ -192,8 +204,32 @@ iv_add_test(iv_scrcpy_mirror_tests
   SOURCES
     scrcpy/mirror/MirrorHubUpdateTest.cpp
     scrcpy/mirror/MirrorServiceTest.cpp
-    scrcpy/mirror/MirrorStreamTest.cpp
   DEPS iv_scrcpy_mirror)
+
+iv_add_test(iv_adb_device_jobs_tests
+  SOURCES
+    adb-device-jobs/AdbDeviceJobsClientTest.cpp
+    adb-device-jobs/AdbDeviceJobsUpdateTest.cpp
+    adb-device-jobs/JobStreamTest.cpp
+  DEPS iv_adb_device_jobs)
+
+# The helpers of the plugins as processes: on desktop only.
+if(NOT EMSCRIPTEN)
+  iv_add_test(iv_plugin_helper_tests
+    SOURCES
+      plugin/helper/HelperHubTest.cpp
+      plugin/helper/HelperProcessRunTest.cpp
+      plugin/helper/HelperProcessesUpdateTest.cpp
+    DEPS iv_plugin_helper iv_platform)
+  # With a plugin in Lua: only where the Lua module is built.
+  if(TARGET iv_plugin_lua)
+    target_sources(iv_plugin_helper_tests PRIVATE
+      plugin/helper/HelperProcessLuaTest.cpp)
+    target_link_libraries(iv_plugin_helper_tests PRIVATE iv_plugin_lua)
+    target_include_directories(iv_plugin_helper_tests PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+  endif()
+endif()
 
 iv_add_test(iv_logcat_api_tests
   SOURCES
@@ -445,21 +481,30 @@ if(IV_BUILD_UI)
   target_include_directories(iv_terminal_app_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
 
+  iv_add_test(iv_settings_page_tests
+    SOURCES settings-page/SettingsPageUpdateTest.cpp
+    DEPS iv_settings_page_app)
+
   iv_add_test(iv_plugin_core_tests
     SOURCES
       plugin/core/CardFlowTest.cpp
       plugin/core/LayoutTest.cpp
       plugin/core/ManifestTest.cpp
       plugin/core/OverlaySceneTest.cpp
+      plugin/core/PluginLogTest.cpp
+      plugin/core/ProgramSearchTest.cpp
       plugin/core/RotaryGeometryTest.cpp
       plugin/core/SliderGeometryTest.cpp
       plugin/core/TablesTest.cpp
     DEPS iv_plugin_core)
+  target_include_directories(iv_plugin_core_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
 
   iv_add_test(iv_plugin_lua_tests
     SOURCES plugin/lua/LuaPluginTest.cpp plugin/lua/LuaTaskTest.cpp
       plugin/lua/LuaOverlayTest.cpp plugin/lua/LuaStreamTest.cpp
-      plugin/lua/LuaAssetTest.cpp
+      plugin/lua/LuaAssetTest.cpp plugin/lua/LuaOptionsTest.cpp
+      plugin/lua/LuaPagesTest.cpp plugin/lua/LuaHelperTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -467,7 +512,8 @@ if(IV_BUILD_UI)
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/FolderAssetSourceTest.cpp
       plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
-    DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage)
+      plugin/host/PackUnpackerTest.cpp plugin/host/PluginOptionSettingsTest.cpp
+    DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage iv_miniz)
   # The fake backend of the store's tests, beside the plugins' support.
   target_include_directories(iv_plugin_host_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin" "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
@@ -475,7 +521,8 @@ if(IV_BUILD_UI)
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_plugin_ui_tests
-    SOURCES plugin/ui/ExtensionPanelTest.cpp plugin/ui/OverlayPaintTest.cpp
+    SOURCES plugin/ui/ComponentPainterTest.cpp plugin/ui/ExtensionPanelTest.cpp
+            plugin/ui/OverlayPaintTest.cpp
     DEPS iv_plugin_ui iv_plugin_host iv_plugin_lua iv_plugin_core iv_platform
          iv_ui_kit iv_imgui)
   target_include_directories(iv_plugin_ui_tests PRIVATE
@@ -516,13 +563,16 @@ if(IV_BUILD_UI)
       integrated/common/FeatureLinksTest.cpp
       integrated/common/PanelOverlayTest.cpp
       integrated/common/RailButtonsTest.cpp
+      integrated/common/SettingsPartsTest.cpp
       integrated/common/ShellPartsTest.cpp
+      integrated/common/WindowAdbDeviceChannelTest.cpp
     DEPS iv_apps_integrated iv_imgui)
   # The fakes of the engine's tests: a store of strings, and a pool; and the
   # fake backend of the store's tests.
   target_include_directories(iv_apps_integrated_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine
-    ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage)
+    ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugin)
 
   iv_add_test(iv_integrated_ui_tests
     SOURCES integrated/ui/IntegratedViewTest.cpp

@@ -449,10 +449,10 @@ TEST_CASE(
   const JournalRead journal =
       journalOf(caches.content("log", ports::CACHE_FILE_JOURNAL));
   REQUIRE_FALSE(journal.records.empty());
-  auto block = std::make_shared<LayeredBlock>();
+  const auto block = std::make_shared<LayeredBlock>();
   block->position.fileIndex = 0U;
   block->packed = std::make_shared<const BlockRecord>(journal.records[0]);
-  auto folders = std::make_shared<CacheFolders>(1U);
+  const auto folders = std::make_shared<CacheFolders>(1U);
   (*folders)[0] = caches.open({ports::VOLUME_ID_FILES, "log"},
                               caches.identities("log").front());
   BlockRereader reader(files, {{ports::VOLUME_ID_FILES, "log"}}, folders);

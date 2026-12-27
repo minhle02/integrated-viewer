@@ -38,6 +38,9 @@ class FakeReactor final : public ports::Reactor {
   void close(const ports::ChannelKey i_channel) override {
     closed.push_back(i_channel);
   }
+  void closeInput(const ports::ChannelKey i_channel) override {
+    inputClosed.push_back(i_channel);
+  }
 
   // As the reactor's wait would, on the loop's thread.
   void emit(ports::IoEvent i_event) { m_sink->deliver(std::move(i_event)); }
@@ -64,6 +67,7 @@ class FakeReactor final : public ports::Reactor {
   std::vector<ports::ChannelKey> paused;
   std::vector<ports::ChannelKey> resumed;
   std::vector<ports::ChannelKey> closed;
+  std::vector<ports::ChannelKey> inputClosed;
   uint32_t wakes = 0U;
 
  private:

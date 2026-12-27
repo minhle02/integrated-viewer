@@ -71,7 +71,8 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 | `--title TEXT` | shows the text at the left end of the menu bar, and in the name of the window. |
 | `--fork TICKET` | joins the log of another window. **New window** gives this option to the new process. |
 | `--screenshot FILE.png` | draws one picture in a hidden window, then stops. The tests also use it. |
-| `--page integrated\|logcat` | with `--screenshot`: the page that the picture shows. |
+| `--page integrated\|logcat\|settings\|plugin:NAME/ID` | with `--screenshot`: the page that the picture shows. `plugin:app-manager/apps` is the page `apps` of the plugin `app-manager`. |
+| `--plugins FOLDER` | a folder of plugins, after the others: `docs/features/plugin-platform/examples` gives the examples. |
 | `--layout KEY` | with `--screenshot`: the layout that the picture shows. The usage text lists the keys. |
 
 The [Integrated view](#integrated-view) section lists the words that set up a picture of the Logcat page.
@@ -495,12 +496,12 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 | 9 | Type Korean text with an input method | The device receives the characters | |
 | 10 | Press **Plugins**, then **Back**, **Home** and **Recents** in the **Navigation** card. Hold **Back** | The device does each. The toolbar has no buttons for these keys. A held **Back** stays held on the device until the release | |
 | 11 | Turn the keyboard button off, click the picture, type | Nothing goes to the device. The ring and the words **Keys go to the device** go away | |
-| 12 | Press **Stop** | The mirror ends. The last picture stays, dark, with a banner **The mirror stopped.** | |
+| 12 | Press **Stop** | The mirror ends. The picture goes, and the area shows **No mirror** | |
 | 13 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
 | 14 | Start a mirror, press on the picture and hold, then press **Stop** | The device shows no stuck touch | |
 | 15 | Rotate the device during a mirror, from portrait to landscape and back. Or run `adb shell cmd window user-rotation lock 1`, then `adb shell cmd window user-rotation free` | The picture changes shape at once and fills the area with its own bars. No black bar shows inside the picture. The touch lands on the right place | |
 | 16 | Rotate the device while you drag | The touch ends. No stuck touch remains | |
-| 17 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The last picture stays | |
+| 17 | Pull the cable during a mirror | The picture goes. The area shows **The mirror stopped.** with the reason | |
 | 18 | Run `adb kill-server`, then start the app. Then start it with `--adb /nowhere` | The first starts a server. The second shows **adb not reachable** and **Retry** | |
 | 19 | Connect a device that has not allowed this computer | The device list of the menu bar shows it in grey, with **not allowed on this computer** | |
 | 20 | Open the list of displays | It shows the screens only, as `Display 0 (1920x1200)`. The built-in screen is first, with a chip that stands out. A display with another device name has a dimmed chip. A display with no device name has no chip and is last. The closed list shows the same text, with no chip. A virtual display, such as the one of another mirror, is not in the list | |
@@ -589,13 +590,13 @@ This section lists the checks for the scrcpy mirror in a browser. Under Node, a 
 | 10 | Rotate the device from portrait to landscape, then back | The picture changes shape at once and fills the area. No black bar shows inside the picture. The touch lands on the right place | |
 | 11 | Open the display list in the top bar, with a mirror running | The list shows over the picture, and is not hidden by it. The picture still shows around the list: it is cut where the list is, and does not go. When the list closes, the whole picture shows at once | |
 | 12 | Open and close the device list of the menu bar while a mirror runs | The same as 11 | |
-| 13 | Press **Stop** | The mirror ends. The picture goes. The area shows the banner **The mirror stopped.** | |
+| 13 | Press **Stop** | The mirror ends. The picture goes, and the area shows **No mirror** | |
 | 14 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
-| 15 | Pull the cable during a mirror | The banner says that the mirror stopped, with the reason. The picture goes | |
+| 15 | Pull the cable during a mirror | The picture goes. The area shows **The mirror stopped.** with the reason | |
 | 16 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
 | 17 | Open the page in a browser with no `VideoDecoder`, and start a mirror | The mirror ends at once with **the video decoder is missing** | |
 | 18 | With a mirror running, open the console and run `document.getElementById('iv-video-1').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video-1').style.clipPath` starts with `path(` | |
-| 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once with **test** in the banner. Reload the page to undo it | |
+| 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once. The area shows **test** under the message. Reload the page to undo it | |
 | 20 | Leave a mirror running 10 minutes on a screen that changes | The picture stays smooth. The tab's memory, in the browser's task manager, does not grow | |
 | 21 | Do rows 25 and 26 of the [desktop checks](#scrcpy-viewer) | The same results. The mouse is a hand over the picture while the button is on | |
 
@@ -717,9 +718,9 @@ These checks use the mirror of the integrated page in a browser, as the [scrcpy 
 | 13 | Press **Grid**, open its drop-down over the picture, and uncheck **Pointer** | The list shows over the picture and stays open. The Pointer card goes | |
 | 14 | Leave the panel open and load the page again | The panel is open at start, and Pointer is still hidden. `localStorage.getItem('iv:default:plugins.panel')` has `open = true` and `hidden = [ 'pointer' ]` | |
 
-### Plugin API 2
+### Plugin platform
 
-These checks use the two examples in `docs/features/plugins-v2/examples`: `touch-lab` (the overlay and fingers) and `device-lab` (streams and assets). On the desktop, copy both folders into the plugins folder of the settings folder. On the web, serve them with the host, and list them in `host.js` as `window.ivPlugins = ['/touch-lab', '/device-lab']`. Do each check on the desktop and on the web, unless the row says one. Use a device with USB debugging on, and turn on **Pointer location** in its developer options.
+These checks use the two examples in `docs/features/plugin-platform/examples`: `touch-lab` (the overlay and fingers) and `device-lab` (streams and assets). On the desktop, copy both folders into the plugins folder of the settings folder. On the web, serve them with the host, and list them in `host.js` as `window.ivPlugins = ['/touch-lab', '/device-lab']`. Do each check on the desktop and on the web, unless the row says one. Use a device with USB debugging on, and turn on **Pointer location** in its developer options.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
@@ -742,8 +743,75 @@ These checks use the two examples in `docs/features/plugins-v2/examples`: `touch
 | 12 | Press **Push** | The card shows `Push: Hello from the device lab plugin.` `adb shell ls -l /data/local/tmp/iv-hello.txt` shows `-rw-r--r--` | |
 | 13 | Press **Read** | The card shows `Read: Hello from the device lab plugin.` | |
 | 14 | Web: press **Read** with the network panel of the browser open | The first press fetches `/device-lab/data/hello.txt`. **Push** after it fetches it again or takes it from the cache | |
-| 15 | Press **Touches**, then stop the mirror | The card shows `Touches: getevent ended` or an error of no device. The app does not freeze | |
-| 16 | Stop the mirror, then press **Push** | The card shows `Push: no device` | |
+| 15 | Press **Touches**, then stop the mirror | Each card shows its title and `Starts with the mirror`. `adb shell ps -A \| grep getevent` shows no getevent of the app. The app does not freeze | |
+| 16 | Start the mirror again | The cards come back as at the first start. The card shows `-` | |
+| 17 | Press **Touches**, then pick another device in the device bar | The card shows `Touches: getevent ended`. The old device has no getevent of the app | |
+| 18 | Start the second mirror, and open its panel | Each plugin has a card there too, and the Pointer card has its tools. A key of the Navigation card goes to the display of the second mirror | |
+| 19 | Stop the second mirror | Its cards show `Starts with the mirror`. The cards of the first mirror do not change | |
+| 20 | In the AAOS card, press a nudge of the rotary control | The device gets the nudge (a shell command over ADB) | |
+
+The settings page uses the example `options-lab` too: copy it, or list it in `host.js`, as the others.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 21 | Press the gear at the bottom of the rail, then Ctrl+1, then Ctrl+, (⌘, on macOS) | The settings page shows, with the gear marked, then the Integrated page, then the settings page again. The View menu is off on it | |
+| 22 | Pick another theme in **Appearance: Theme** | The window takes the theme at once. The Theme drop-down of the menu bar shows the same one. The option has a mark at its left | |
+| 23 | Pick a theme in the menu bar | **Appearance: Theme** shows it | |
+| 24 | Move the mouse over **Theme**, and press **Reset to System** | The theme follows the system again, and the mark goes | |
+| 25 | In **Options lab**, type 99 in **Video bit rate**, and press Enter | The field stays red, with `Must be from 1 to 40` under it. Type 12 and press Enter: the red goes, the mark shows, and the log of options-lab gets `hello: bitrate is 12` | |
+| 26 | Tick **Verbose**, pick **Whole output** in **Output**, type 1.5 in **Scale** | Each change gives a log line, and with Verbose on, a line for each option | |
+| 27 | Close the app and start it again | The options keep their values. Settings, Extensions, Log of options-lab: a new `started` line | |
+| 28 | Type `pre` in the search | Only options with `pre` in the title, the description or the key show. The tree shows the count of each part, and hides a part with none. The plugin list and Reload are hidden | |
+| 29 | Click **Options lab** in the tree | The list scrolls to its part, and the tree marks it | |
+| 30 | In Extensions, turn **Pointer** off with its switch | Its dot goes grey, its card leaves the panels, and its tasks stop. The other plugins go on. After a restart it stays off | |
+| 31 | Turn it on again | It loads again, with its card on each mirror that runs | |
+| 32 | Put `error('broke')` as the first line of `options-lab/main.lua`, and press **Reload** | The row of options-lab has a red dot and `main.lua:1: broke`. Its options leave the tree. Its log has the error. Take the line out, and press **Reload**: it is back | |
+
+The rail pages use the examples `components-lab` and `app-manager`: copy them, or list them in `host.js`, as the others. On the desktop, `--plugins docs/features/plugin-platform/examples` loads all examples from the source folder, and `--page plugin:components-lab/lab` opens the page at start.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 33 | Look at the rail | **Components** (shapes) and **Apps** (package) show after **Logcat**, before the gear | |
+| 34 | Click **Components** | The rail marks it. The page shows its title, then three sections with each kind of component. The View menu is off on it | |
+| 35 | Click each control in **Components** | The log of components-lab (Settings, Extensions, Log) gets one line for each change: the new value, or `pressed` and `released` for **Normal**. Disabled controls are grey and do nothing | |
+| 36 | Type in the text field, then click out of it | The log gets an `edit:` line at each key, and one `text:` line when you leave or press Enter | |
+| 37 | Click **Apps**, then **Refresh** | The list shows the packages of the device. Type a part of a name in the filter: only matching rows stay | |
+| 38 | Press **Start** on a row, then **Stop** | The app starts on the device, then stops | |
+| 39 | Make the window short, so that the pages do not fit | **More** (`…`) shows. A click opens a menu with the other pages, and a pick opens the page | |
+| 40 | Turn **components-lab** off in Extensions while its page shows | Its rail item goes, and the Integrated page shows | |
+
+The overlay of the second mirror uses `touch-lab` and Pointer, with a layout that has two mirrors.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 41 | Start both mirrors. In the Pointer card of the second mirror, press **Point**, and click the second picture | The ring and its position show on the second picture only. The card of the second mirror gives **Point:**; the card of the first mirror does not change | |
+| 42 | In touch-lab on the second mirror, press **Hold 3 s**, and click a point | The second mirror's device display shows a finger there for 3 s. The note at the bottom names Touch lab on the second mirror only | |
+| 43 | Draw a region on each mirror, then stop the second mirror and start it again | The region of the second mirror goes. The region of the first mirror stays | |
+| 44 | Press the overlay button of the second mirror | The shapes of the second mirror hide. Those of the first mirror stay | |
+
+The helpers use the example `helper-lab` on desktop, with `python3` on `PATH`. Its page is **Helpers** (terminal) on the rail. The log is in Settings, Extensions, Log of helper-lab.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 45 | Press **Ping** | The page shows `ping: kind 2, HELLO HELPER`, then `ping: exit 0`. The log has `helper: echo.py: ready` and `helper: echo.py: 1 frames` | |
+| 46 | Press **Speed** | The page shows `speed: 8 MB in … ms` with 20 Mbit/s or more | |
+| 47 | Press **Script** | The page shows `script: hello from` the folder of helper-lab, `script: LAB_NAME is helper-lab`, then `script: exit 3`. The log has `helper: a line of the error output` | |
+| 48 | Press **Missing** | The page shows `missing: not found:` and how many folders of `PATH` the app looked in | |
+| 49 | Press **Speed**, and turn helper-lab off in Extensions before it ends | `ps -A \| grep echo.py` (Windows: Task Manager) shows no `echo.py` | |
+| 50 | Windows: press **Ping** and **Script** | As on macOS. **Script** needs `sh` on `PATH`, such as the one of Git for Windows. With none, it gives `script: not found no interpreter of hello.sh on PATH` | |
+| 51 | Web: list helper-lab in `host.js`, open **Helpers**, and press **Ping** | The page shows `ping: kind 2, HELLO HELPER`, then `ping: exit 0`. The log has `helper: echo-worker.js: ready, args lab` and `helper: echo-worker.js: 1 frames`. Only **Ping**, **Speed** and **Clear** show | |
+| 52 | Web: press **Speed** | The page shows `speed: 8 MB in … ms` | |
+| 53 | Web: press **Speed**, and turn helper-lab off in Extensions before it ends | The Workers of the page (the browser's tools, Sources or Threads) show no `echo-worker` | |
+
+The packs use a pack of `helper-lab`. Make it from the source folder, so that `plugin.toml` is at its top: `cd docs/features/plugin-platform/examples/helper-lab && zip -r ~/helper-lab.ivplugin .`. On the desktop, do not load the examples with `--plugins` for these checks.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 54 | Put `helper-lab.ivplugin` in the plugins folder of the settings folder, and press **Reload** in Extensions | **Helpers** shows on the rail. **Ping** and **Script** give the same lines as in checks 45 and 47. **Script** shows a folder in `plugin-cache` of the settings folder, such as `helper-lab-0f3a…` | |
+| 55 | Press **Reload** again | The time of the folder in `plugin-cache` does not change: the pack is not unpacked again | |
+| 56 | Make the pack again with another `title` in `plugin.toml`, put it in place of the old one, and press **Reload** | Extensions shows the new title | |
+| 57 | Put a text file named `bad.ivplugin` in the plugins folder, and press **Reload** | Extensions lists `bad` as broken, with `the pack is not a zip file:` and the reason. The other plugins load | |
+| 58 | Web: serve `helper-lab.ivplugin` with the host, list it in `host.js` as `window.ivPlugins = ['/helper-lab.ivplugin']`, open **Helpers**, and press **Ping** | As check 51 | |
 
 ### Integrated view
 

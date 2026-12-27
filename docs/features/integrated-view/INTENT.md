@@ -45,9 +45,9 @@ This section lists what the user can do.
 
 ### 1.3 The scrcpy widget
 
-- It is the scrcpy viewer. It has no device drop-down and no status line: the menu bar chooses the device. It has the display drop-down, **Start** and **Stop**, the keyboard button, the plugin panel (with Back, Home and Recents in its Navigation card), touch, the wheel and the keys. See the [scrcpy intent](../scrcpy/INTENT.md) and the [plugins intent](../plugins/INTENT.md).
+- It is the scrcpy viewer. It has no device drop-down and no status line: the menu bar chooses the device. It has the display drop-down, **Start** and **Stop**, the keyboard button, the plugin panel (with Back, Home and Recents in its Navigation card), touch, the wheel and the keys. See the [scrcpy intent](../scrcpy/INTENT.md) and the [plugin platform intent](../plugin-platform/INTENT.md).
 - The plugin panel stays inside the area of the scrcpy widget.
-- A mirror that stops with an error shows the error in the banner over the picture, as today.
+- A mirror that stops with an error shows the error in the mirror area, where the picture was.
 
 ### 1.4 The terminal widget
 

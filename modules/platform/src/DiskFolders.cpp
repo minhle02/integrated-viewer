@@ -22,8 +22,8 @@ namespace {
 
 // The file a cache is locked by while it is written.
 const std::filesystem::path& lockName() {
-  static const std::filesystem::path NAME = "writer.lock";
-  return NAME;
+  static const std::filesystem::path name = "writer.lock";
+  return name;
 }
 
 base::Error errorOf(const std::filesystem::path& i_path,

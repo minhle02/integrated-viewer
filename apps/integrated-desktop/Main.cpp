@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "AppearancePart.h"
 #include "AutoStart.h"
 #include "BundledFonts.h"
 #include "CrashReport.h"
@@ -36,10 +37,13 @@
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
 #include "SettingsFolder.h"
+#include "SettingsPageEffects.h"
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
+#include "WindowPlugins.h"
 #include "WindowTitle.h"
+#include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/base/PathText.h"
@@ -81,9 +85,13 @@
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/StdFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/plugin/core/DeviceChannels.h"
+#include "iv/plugin/helper/HelperHub.h"
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/settingspage/app/SettingsPageUpdate.h"
+#include "iv/settingspage/ui/SettingsPageView.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
 #include "iv/terminal/app/TerminalSource.h"
@@ -97,6 +105,10 @@
 
 namespace iv::integrated {
 namespace {
+
+void reportUnknownProgram() {
+  IV_LOG_ERROR("cannot open a window: the program is not known");
+}
 
 // How long a picture of the window waits for the devices to be known.
 constexpr std::chrono::seconds SCREENSHOT_PATIENCE{5};
@@ -198,7 +210,8 @@ int32_t run(const Options& i_options) {
   }
 
   // Made once for the whole app, and before everything that uses them, as long
-  // as it lives: the launcher, the devices and the mirrors' hub.
+  // as it lives: the launcher, the devices, the mirrors' hub and the hub of the
+  // other work on the devices.
   platform::ProcessServerLauncher launcher(platform::AdbLocator::find(
       i_options.adb, platform::AdbLocator::environment()));
   // The loop of the device features. It runs once they are made (see running),
@@ -210,6 +223,9 @@ int32_t run(const Options& i_options) {
   device::AdbDeviceService devices((*loop)->router(), launcher,
                                    device::AdbTimes{});
   scrcpy::MirrorHub hub((*loop)->router(), readServer());
+  adbdevicejobs::AdbDeviceJobsHub deviceJobs((*loop)->router());
+  // The helpers of the plugins, as processes of this machine.
+  plugin::HelperHub helpers((*loop)->router(), screen.waker());
 
   // The settings of the user, for the quick commands of the terminal, the
   // recent values of the log's quick filter, and the mode of the plugins'
@@ -226,22 +242,47 @@ int32_t run(const Options& i_options) {
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
 
-  // The two mirrors, each with all the plugins: those beside the program,
-  // then those of the user, where a later one replaces an earlier one with the
-  // same id. Each panel keeps its own choice. The second takes no display by
-  // itself: SecondDisplay gives it one.
+  // The plugins of the window: those beside the program, then those of the
+  // user, where a later one replaces an earlier one with the same name. They
+  // reach the device that the menu bar chose, which is made later: until then,
+  // there is none.
+  // A pack is unpacked into plugin-cache in the settings folder.
   std::vector<std::filesystem::path> pluginFolders{beside("plugins")};
+  std::filesystem::path packCache;
   if (const auto userFolder = apps::SettingsFolder::root()) {
     pluginFolders.push_back(*userFolder / "plugins");
+    packCache = *userFolder / "plugin-cache";
   }
+  if (i_options.plugins) {
+    pluginFolders.push_back(*i_options.plugins);
+  }
+  const mvu::Runtime<menubar::MenuBarUpdate>* barOfPlugins = nullptr;
+  apps::WindowPlugins plugins(
+      std::move(pluginFolders), deviceJobs,
+      {.serial = [&barOfPlugins]() -> std::optional<std::string> {
+         return barOfPlugins != nullptr ? barOfPlugins->state().chosen
+                                        : std::nullopt;
+       },
+       .wake = screen.waker(),
+       .redrawWithin =
+           [&screen](const uint32_t i_milliseconds) {
+             screen.redrawWithin(i_milliseconds);
+           },
+       .packCache = std::move(packCache)},
+      settingsStore);
+  plugins.host().setProcessHelpers(&helpers);
+
+  // The two mirrors, each with a card of each plugin. Each panel keeps its own
+  // choice. The second takes no display by itself: SecondDisplay gives it one.
   const std::filesystem::path decoder = beside(IV_OPENH264_FILE);
   DesktopMirror first(
       hub, devices, screen, decoder, scrcpy::MirrorState{},
-      MirrorPanel{.folders = pluginFolders, .settings = settingsStore});
+      MirrorPanel{.host = &plugins.host(), .settings = settingsStore});
   DesktopMirror second(
       hub, devices, screen, decoder,
       scrcpy::MirrorState{.displayId = std::nullopt, .takesBuiltIn = false},
-      MirrorPanel{.folders = std::move(pluginFolders),
+      MirrorPanel{.host = &plugins.host(),
+                  .slot = plugin::MIRROR_SLOT_SECOND,
                   .settings = settingsStore,
                   .section = plugin::PanelSettings::SECOND_SECTION});
 
@@ -295,7 +336,7 @@ int32_t run(const Options& i_options) {
   desktop::DesktopHost host(screen, [&](const std::string& i_ticket) {
     const auto program = platform::ExecutablePath::file();
     if (!program) {
-      IV_LOG_ERROR("cannot open a window: the program is not known");
+      reportUnknownProgram();
       return false;
     }
     std::vector<std::string> words;
@@ -367,6 +408,7 @@ int32_t run(const Options& i_options) {
     shellStart.page = PAGE_LOGCAT;
   } else if (i_options.screenshot) {
     shellStart.page = i_options.page;
+    shellStart.pluginPage = i_options.pluginPage;
   }
   // A picture shows the idle window, and a window for the log starts no
   // other feature: a fork, or one that opens files.
@@ -383,6 +425,17 @@ int32_t run(const Options& i_options) {
   }
   mvu::Runtime<menubar::MenuBarUpdate> bar(std::move(barStart), barEffects,
                                            {barSource}, screen.waker());
+  barOfPlugins = &bar;
+  // The Appearance part of the settings page is the theme of the menu bar.
+  plugins.setAppParts({apps::AppearancePart::make(
+      [&bar] { return bar.state().theme; },
+      [&bar](std::optional<std::string> i_name) {
+        bar.dispatch(menubar::ThemePicked{std::move(i_name)});
+      })});
+  apps::SettingsPageEffects settingsEffects(plugins);
+  mvu::Runtime<settingspage::SettingsPageUpdate> settingsPage(
+      {}, settingsEffects, {}, screen.waker());
+  settingspage::SettingsPageMemory settingsMemory;
   apps::ShellEffects shellEffects(links, settingsStore);
   mvu::Runtime<IntegratedUpdate> integrated(shellStart, shellEffects, {},
                                             screen.waker());
@@ -425,7 +478,9 @@ int32_t run(const Options& i_options) {
                                 integrated.dispatcher());
               return picked;
             }},
-       {.offReason = "The Logcat page has no view settings"}}};
+       {.offReason = "The Logcat page has no view settings"},
+       {.offReason = "The Settings page has no view settings"},
+       {.offReason = "The page of a plugin has no view settings"}}};
   const std::string_view title =
       i_options.title ? std::string_view(*i_options.title) : std::string_view{};
   const Pages pages{
@@ -446,7 +501,20 @@ int32_t run(const Options& i_options) {
             pageAfter =
                 logcat::AppView::fill(logcatRuntime.state(), look, pageMemory,
                                       logcatRuntime.dispatcher());
-          }};
+          },
+      .settings =
+          [&] {
+            const std::vector<settingspage::PluginRow> rows =
+                plugins.pluginRows();
+            settingspage::SettingsPageView::draw(
+                {.state = settingsPage.state(),
+                 .parts = plugins.catalog().parts(),
+                 .appParts = plugins.appPartCount(),
+                 .plugins = rows},
+                look, settingsMemory, settingsPage.dispatcher());
+          },
+      .plugin =
+          [&](const PluginPageRef& i_page) { plugins.drawPage(i_page, look); }};
   const std::function<void()> draw = [&] {
     first.runtime().step();
     second.runtime().step();
@@ -454,7 +522,16 @@ int32_t run(const Options& i_options) {
     logcatRuntime.step();
     bar.step();
     integrated.step();
+    settingsPage.step();
     apps::HandOver::run(bar.state(), links, bar.dispatcher());
+    // After the mirrors' steps: the plugins see each mirror as it is now.
+    plugins.tick();
+    if (plugins.takePagesChanged()) {
+      integrated.dispatch(PluginPagesChanged{plugins.pageRefs()});
+    }
+    plugins.showPage(integrated.state().page == PAGE_PLUGIN
+                         ? std::optional(integrated.state().pluginPage)
+                         : std::nullopt);
     // The links are in the order of Widget, so the bits are the same.
     const WidgetSet active(bar.state().active.to_ulong());
     if (active != integrated.state().active) {
@@ -473,7 +550,9 @@ int32_t run(const Options& i_options) {
     ui::Theme::apply(look.theme);
     after = {};
     pageAfter = {};
-    ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages);
+    const std::vector<RailPage> railPages = plugins.railPages();
+    ShellView::draw(integrated.state(), look, integrated.dispatcher(), pages,
+                    {}, railPages);
     menubar::ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, look,
                                       bar.dispatcher());
     const IntegratedState& shell = integrated.state();
@@ -560,10 +639,12 @@ int main(const int argc, const char* const argv[]) {
     }
     std::fputs(
         "usage: iv_integrated_desktop [--adb PATH] [--fork TICKET] [--title "
-        "TEXT] [FILE...]\n"
+        "TEXT]\n"
+        "                             [--plugins FOLDER] [FILE...]\n"
         "       iv_integrated_desktop --screenshot OUT.png [dark|light|THEME]\n"
         "                             [--adb PATH]\n"
-        "                             [--page integrated|logcat]\n"
+        "                             [--page integrated|logcat|settings|\n"
+        "                                     plugin:NAME/ID]\n"
         "                             [--layout mirror-terminal-logcat|\n"
         "                                       two-mirrors-terminal|\n"
         "                                       two-mirrors|\n"

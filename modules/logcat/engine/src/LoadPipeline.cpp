@@ -64,7 +64,9 @@ void LoadPipeline::resume(const uint32_t i_file) {
 
 void LoadPipeline::grow(const ports::FileExtent& i_capture) {
   assert(m_tail);
-  m_tail->grow(i_capture);
+  if (m_tail) {
+    m_tail->grow(i_capture);
+  }
 }
 
 bool LoadPipeline::readNext(const std::shared_ptr<Run>& i_owner) {

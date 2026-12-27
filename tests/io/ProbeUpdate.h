@@ -103,31 +103,38 @@ class ProbeUpdate {
               out.emplace_back("timer " + std::to_string(i_fired.timer));
             },
             [&](const Connect& i_connect) {
-              out.emplace_back(
-                  Effect(Open{i_connect.channel, ports::AdbServer{}}));
+              out.emplace_back(std::in_place_type<Effect>,
+                               Open{i_connect.channel, ports::AdbServer{}});
             },
             [&](const Write& i_write) {
-              out.emplace_back(Effect(
-                  Send{i_write.channel, FakeReactor::bytes(i_write.text)}));
+              out.emplace_back(
+                  std::in_place_type<Effect>,
+                  Send{i_write.channel, FakeReactor::bytes(i_write.text)});
             },
             [&](const Disconnect& i_close) {
-              out.emplace_back(Effect(Close{i_close.channel}));
+              out.emplace_back(std::in_place_type<Effect>,
+                               Close{i_close.channel});
             },
             [&](const Pause& i_pause) {
-              out.emplace_back(Effect(PauseRead{i_pause.channel}));
-              out.emplace_back(Effect(ResumeRead{i_pause.channel}));
+              out.emplace_back(std::in_place_type<Effect>,
+                               PauseRead{i_pause.channel});
+              out.emplace_back(std::in_place_type<Effect>,
+                               ResumeRead{i_pause.channel});
             },
             [&](const Wait& i_wait) {
-              out.emplace_back(Effect(StartTimer{i_wait.timer, i_wait.after}));
+              out.emplace_back(std::in_place_type<Effect>,
+                               StartTimer{i_wait.timer, i_wait.after});
             },
             [&](const Cancel& i_cancel) {
-              out.emplace_back(Effect(CancelTimer{i_cancel.timer}));
+              out.emplace_back(std::in_place_type<Effect>,
+                               CancelTimer{i_cancel.timer});
             },
             [&](Compute& i_compute) {
-              out.emplace_back(Effect(Submit{
-                  i_compute.on,
-                  std::make_unique<ComputeTask>(i_state.self, i_compute.value,
-                                                std::move(i_compute.lease))}));
+              out.emplace_back(
+                  std::in_place_type<Effect>,
+                  Submit{i_compute.on, std::make_unique<ComputeTask>(
+                                           i_state.self, i_compute.value,
+                                           std::move(i_compute.lease))});
             },
             [&](Computed& i_computed) {
               i_state.leases.push_back(std::move(i_computed.lease));

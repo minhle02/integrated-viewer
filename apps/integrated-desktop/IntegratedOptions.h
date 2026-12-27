@@ -18,8 +18,11 @@ struct Options {
   std::optional<std::string> fork;
   // At the left end of the menu bar, and in the name of the window.
   std::optional<std::string> title;
-  // The page and the layout that a picture shows.
+  // The page and the layout that a picture shows. pluginPage: of PAGE_PLUGIN.
   Page page = PAGE_INTEGRATED;
+  PluginPageRef pluginPage;
+  // A folder of plugins after the others, such as the examples of the docs.
+  std::optional<std::filesystem::path> plugins;
   Layout layout = LAYOUT_MIRROR_TERMINAL_LOGCAT;
   // The theme that a picture shows. Empty: the theme of the system.
   std::optional<ui::ThemeId> theme;
@@ -40,11 +43,12 @@ struct Options {
 
 class OptionsParser {
  public:
-  // --adb PATH, --fork TICKET, --title TEXT and files, and for a picture
-  // --screenshot FILE with a theme after it if wanted, --page
-  // integrated|logcat, and --layout with the key of a layout, in any order.
-  // After --screenshot, these words set up the Logcat page: dark, light or a
-  // theme name, select, bookmark, filter, order, stream, pause, --quick TEXT,
+  // --adb PATH, --fork TICKET, --title TEXT, --plugins FOLDER and files, and
+  // for a picture --screenshot FILE with a theme after it if wanted, --page
+  // integrated|logcat|settings|plugin:NAME/ID, and --layout with the key of a
+  // layout, in any order. After --screenshot, these words set up the Logcat
+  // page: dark, light or a theme name, select, bookmark, filter, order, stream,
+  // pause, --quick TEXT,
   // --search TEXT, --color-tag TEXT and --hide-tag TEXT. Any other word that
   // does not start with -- is a file. Nothing if the words make no sense.
   static std::optional<Options> parse(

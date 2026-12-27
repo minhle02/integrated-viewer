@@ -40,8 +40,8 @@ class YuvTexture {
   bool hasPicture() const;
 
   // Adds the picture to the draw list of the Dear ImGui window that is being
-  // drawn. i_dimmed draws it dark, for a video that has ended.
-  void draw(const TextureRect& i_rect, const bool i_dimmed) const;
+  // drawn.
+  void draw(const TextureRect& i_rect) const;
 
  private:
   // The texture of the renderer, and its size.

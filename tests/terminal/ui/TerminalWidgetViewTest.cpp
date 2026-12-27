@@ -233,7 +233,8 @@ TEST_CASE(
   };
   frames(3U);
   // Start is the first button, after the title, in the toolbar of the child.
-  for (float x = 110.0F; x < 400.0F && sent.empty(); x += 10.0F) {
+  for (uint32_t step = 0U; step < 29U && sent.empty(); ++step) {
+    const float x = 110.0F + 10.0F * static_cast<float>(step);
     io.AddMousePosEvent(x, 50.0F + TOOLBAR / 2.0F);
     frames(2U);
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);

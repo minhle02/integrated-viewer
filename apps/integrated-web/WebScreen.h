@@ -21,9 +21,8 @@ class WebScreen final : public Screen {
                      const char* const i_viewerWindow)
       : m_video(o_video), m_viewerWindow(i_viewerWindow) {}
 
-  // Keeps the rectangle for afterFrame. Hides the canvas if i_dimmed: the end
-  // banner is drawn by Dear ImGui under the canvas.
-  void draw(const Rect& i_rect, bool i_dimmed) override;
+  // Keeps the rectangle for afterFrame.
+  void draw(const Rect& i_rect) override;
   void hide() override;
 
   // Called after the view, when every window of the frame has its place. Puts

@@ -24,6 +24,7 @@
 #include "iv/ui/SelectableText.h"
 #include "iv/ui/SidePanel.h"
 #include "iv/ui/StatusBar.h"
+#include "iv/ui/Switch.h"
 #include "iv/ui/TabBar.h"
 #include "iv/ui/Text.h"
 #include "iv/ui/TextField.h"
@@ -335,6 +336,14 @@ void ComponentsPage::drawControls(const ui::Look& i_look) {
                               .tooltip = "Match case"},
                              i_look)) {
     m_matchCase = !m_matchCase;
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_16);
+  if (ui::Switch::draw({.id = "plugin-on",
+                        .label = "Plugin on",
+                        .on = m_pluginOn,
+                        .tooltip = "Turns the plugin on or off"},
+                       i_look)) {
+    m_pluginOn = !m_pluginOn;
   }
 
   drawDevices(i_look);

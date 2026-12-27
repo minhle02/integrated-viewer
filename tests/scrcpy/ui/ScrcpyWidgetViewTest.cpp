@@ -74,17 +74,15 @@ class FontFiles {
 
 class FakeScreen final : public Screen {
  public:
-  void draw(const Rect& i_rect, const bool i_dimmed) override {
+  void draw(const Rect& i_rect) override {
     ++drawn;
     lastRect = i_rect;
-    lastDimmed = i_dimmed;
   }
   void hide() override { ++hidden; }
 
   uint32_t drawn = 0U;
   uint32_t hidden = 0U;
   Rect lastRect;
-  bool lastDimmed = false;
 };
 
 class FakeOverlay final : public Overlay {
@@ -285,11 +283,16 @@ TEST_CASE(
   rig.state = running();
   rig.frames(2U);
   CHECK(rig.screen.drawn > 0U);
-  CHECK_FALSE(rig.screen.lastDimmed);
 
+  // A mirror that stopped shows no picture, with or without an error.
+  const uint32_t drawn = rig.screen.drawn;
+  const uint32_t hidden = rig.screen.hidden;
   rig.state.phase = MirrorStopped{base::Error{base::ERROR_CODE_IO, "gone"}};
   rig.frames(2U);
-  CHECK(rig.screen.lastDimmed);
+  rig.state.phase = MirrorStopped{};
+  rig.frames(2U);
+  CHECK(rig.screen.drawn == drawn);
+  CHECK(rig.screen.hidden == hidden + 4U);
 
   rig.state = MirrorState{};
   rig.state.devicesError = base::Error{base::ERROR_CODE_IO, "no adb"};

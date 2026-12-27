@@ -18,8 +18,11 @@
 #include <utility>
 #include <vector>
 
+#include "AppearancePart.h"
 #include "AutoStart.h"
+#include "BrowserWorkerHelpers.h"
 #include "BundledFonts.h"
+#include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "LayoutQuestion.h"
@@ -31,13 +34,16 @@
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
+#include "SettingsPageEffects.h"
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
 #include "WebHost.h"
 #include "WebMirror.h"
 #include "WebVolumes.h"
+#include "WindowPlugins.h"
 #include "WindowTitle.h"
+#include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
 #include "iv/bridge/LocalBridge.h"
@@ -79,10 +85,13 @@
 #include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/ThreadPool.h"
+#include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/host/PanelSettings.h"
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/settingspage/app/SettingsPageUpdate.h"
+#include "iv/settingspage/ui/SettingsPageView.h"
 #include "iv/terminal/app/QuickSettings.h"
 #include "iv/terminal/app/TerminalEffects.h"
 #include "iv/terminal/app/TerminalSource.h"
@@ -126,6 +135,7 @@ void report(const char* const i_message) {
     IV_LOG_FATAL("{}", i_message);
   } catch (...) {
     // Logging might throw. fputs is the path that cannot.
+    std::fputs("(not logged) ", stderr);
   }
   std::fputs("iv_integrated_web: ", stderr);
   std::fputs(i_message, stderr);
@@ -204,6 +214,7 @@ class ClearCachesTask final : public ports::Task {
       m_caches.removeAll();
     } catch (...) {
       // They are tried again at the next start.
+      std::fputs("iv: old captures stay until the next start\n", stderr);
     }
   }
 
@@ -255,7 +266,16 @@ class WebApp {
       m_logcatRuntime.step();
       m_bar.step();
       m_integrated.step();
+      m_settingsPage.step();
       apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
+      // After the mirrors' steps: the plugins see each mirror as it is now.
+      m_plugins.tick();
+      if (m_plugins.takePagesChanged()) {
+        m_integrated.dispatch(PluginPagesChanged{m_plugins.pageRefs()});
+      }
+      m_plugins.showPage(m_integrated.state().page == PAGE_PLUGIN
+                             ? std::optional(m_integrated.state().pluginPage)
+                             : std::nullopt);
       // The links are in the order of Widget, so the bits are the same.
       const WidgetSet active(m_bar.state().active.to_ulong());
       if (active != m_integrated.state().active) {
@@ -278,9 +298,9 @@ class WebApp {
       // The buttons that the site added. A frame is drawn after each change.
       const std::vector<platform::NavButton>& siteButtons = m_nav.buttons();
       m_railButtons = apps::RailButtons::of(siteButtons);
-      const std::optional<size_t> pressed =
-          ShellView::draw(m_integrated.state(), m_look,
-                          m_integrated.dispatcher(), m_pages, m_railButtons);
+      const std::optional<size_t> pressed = ShellView::draw(
+          m_integrated.state(), m_look, m_integrated.dispatcher(), m_pages,
+          m_railButtons, m_plugins.railPages());
       menubar::ChangeDeviceDialog::draw(m_bar.state(), CHANGE_QUESTION, m_look,
                                         m_bar.dispatcher());
       const IntegratedState& shell = m_integrated.state();
@@ -351,23 +371,37 @@ class WebApp {
         m_loop(platform::ProgramLoop::make().value()),
         m_devices(makeDevices()),
         m_hub(m_loop->router(), readServer()),
+        m_deviceJobs(m_loop->router()),
         m_backend("iv:default:"),
         m_store(kvstorage::Store::open(m_backend)),
         // The buttons that the site added to the rail with window.ivNav.
         m_nav(m_window->waker()),
-        // The two mirrors, each with all the plugins: those of the app, then
-        // those that the page fetched before main. Each panel keeps its own
-        // choice. The second takes no display by itself: SecondDisplay gives
-        // it one.
+        m_workers(m_window->waker()),
+        // The plugins of the page: those of the app, then those that the page
+        // fetched before main. Their declared files are on the site; a pack
+        // is unpacked into the page's file system. They reach the device that
+        // the menu bar chose.
+        m_plugins({"/plugins", "/user-plugins"}, m_deviceJobs,
+                  {.serial = [this]() { return m_bar.state().chosen; },
+                   .wake = m_window->waker(),
+                   .redrawWithin =
+                       [this](const uint32_t i_milliseconds) {
+                         m_window->redrawWithin(i_milliseconds);
+                       },
+                   .packCache = "/plugin-cache"},
+                  &m_store, std::make_unique<scrcpy::FetchAssetSource>()),
+        // The two mirrors, each with a card of each plugin. Each panel keeps
+        // its own choice. The second takes no display by itself:
+        // SecondDisplay gives it one.
         m_first(m_hub, *m_devices, *m_window, scrcpy::MirrorState{},
                 VIEWER_WINDOW,
-                MirrorPanel{.folders = {"/plugins", "/user-plugins"},
-                            .settings = &m_store}),
+                MirrorPanel{.host = &m_plugins.host(), .settings = &m_store}),
         m_second(m_hub, *m_devices, *m_window,
                  scrcpy::MirrorState{.displayId = std::nullopt,
                                      .takesBuiltIn = false},
                  VIEWER_WINDOW,
-                 MirrorPanel{.folders = {"/plugins", "/user-plugins"},
+                 MirrorPanel{.host = &m_plugins.host(),
+                             .slot = plugin::MIRROR_SLOT_SECOND,
                              .settings = &m_store,
                              .section = plugin::PanelSettings::SECOND_SECTION}),
         // The terminal.
@@ -437,7 +471,10 @@ class WebApp {
               m_window->waker()),
         m_shellEffects(m_links, &m_store),
         m_integrated(shellStart(m_ticket, m_store), m_shellEffects, {},
-                     m_window->waker()) {
+                     m_window->waker()),
+        m_settingsEffects(m_plugins),
+        m_settingsPage({}, m_settingsEffects, {}, m_window->waker()) {
+    m_plugins.host().setWorkerHelpers(&m_workers);
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
@@ -465,7 +502,9 @@ class WebApp {
                                           m_integrated.dispatcher());
                         return picked;
                       }},
-                 {.offReason = "The Logcat page has no view settings"}}};
+                 {.offReason = "The Logcat page has no view settings"},
+                 {.offReason = "The Settings page has no view settings"},
+                 {.offReason = "The page of a plugin has no view settings"}}};
     m_pages.bar = [this](const Page i_page) {
       menubar::MenuBarView::draw({.state = m_bar.state(),
                                   .title = m_title,
@@ -480,6 +519,24 @@ class WebApp {
       m_pageAfter =
           logcat::AppView::fill(m_logcatRuntime.state(), m_look, m_pageMemory,
                                 m_logcatRuntime.dispatcher());
+    };
+    // The Appearance part of the settings page is the theme of the menu bar.
+    m_plugins.setAppParts({apps::AppearancePart::make(
+        [this] { return m_bar.state().theme; },
+        [this](std::optional<std::string> i_name) {
+          m_bar.dispatch(menubar::ThemePicked{std::move(i_name)});
+        })});
+    m_pages.settings = [this] {
+      const std::vector<settingspage::PluginRow> rows = m_plugins.pluginRows();
+      settingspage::SettingsPageView::draw(
+          {.state = m_settingsPage.state(),
+           .parts = m_plugins.catalog().parts(),
+           .appParts = m_plugins.appPartCount(),
+           .plugins = rows},
+          m_look, m_settingsMemory, m_settingsPage.dispatcher());
+    };
+    m_pages.plugin = [this](const PluginPageRef& i_page) {
+      m_plugins.drawPage(i_page, m_look);
     };
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
     m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));
@@ -546,12 +603,18 @@ class WebApp {
   std::unique_ptr<platform::ProgramLoop> m_loop;
   std::unique_ptr<ports::DeviceService> m_devices;
   scrcpy::MirrorHub m_hub;
+  adbdevicejobs::AdbDeviceJobsHub m_deviceJobs;
   platform::BrowserKvBackend m_backend;
   kvstorage::Store m_store;
   platform::BrowserNav m_nav;
   std::vector<integrated::RailButton> m_railButtons;  // of the last frame
   std::optional<uint32_t> m_pressedButton;            // of the last frame
 
+  // The helpers of the plugins, as Workers of the page: before the plugins.
+  scrcpy::BrowserWorkerHelpers m_workers;
+  // Before the mirrors, which give it their channels. The menu bar, whose
+  // device it reaches, is made later: the plugins call it from the first frame.
+  apps::WindowPlugins m_plugins;
   // The first video is made first, so it is iv-video-1.
   WebMirror m_first;
   WebMirror m_second;
@@ -601,6 +664,9 @@ class WebApp {
   mvu::Runtime<menubar::MenuBarUpdate> m_bar;
   apps::ShellEffects m_shellEffects;
   mvu::Runtime<IntegratedUpdate> m_integrated;
+  apps::SettingsPageEffects m_settingsEffects;
+  mvu::Runtime<settingspage::SettingsPageUpdate> m_settingsPage;
+  settingspage::SettingsPageMemory m_settingsMemory;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;
   std::array<menubar::ViewPanel, PAGE_MAX> m_panels;

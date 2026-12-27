@@ -1,0 +1,4 @@
+name = "touch-lab"
+title = "Touch lab"
+entry_point = "panel.lua"
+files = ["panel.lua"]

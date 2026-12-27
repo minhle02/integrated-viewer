@@ -21,7 +21,6 @@
 #include <vector>
 
 #include "iv/adb/ServiceName.h"
-#include "iv/adb/ShellPacket.h"
 #include "iv/adb/SyncPush.h"
 #include "iv/base/ByteSource.h"
 #include "iv/base/Error.h"
@@ -34,6 +33,7 @@
 #include "iv/scrcpy/core/ServerArgs.h"
 #include "iv/scrcpy/core/StreamIntro.h"
 #include "iv/scrcpy/mirror/MirrorHubUpdate.h"
+#include "support/Required.h"
 
 namespace iv::scrcpy {
 namespace {
@@ -43,7 +43,6 @@ using Out = Hub::Out;
 
 constexpr uint32_t MIRROR = 1U;
 constexpr uint32_t OTHER = 2U;
-constexpr uint32_t STREAM = 5U;
 constexpr uint32_t SCID = 0x1234ABCDU;
 constexpr uint32_t MODIFIED = 1700000000U;
 constexpr uint64_t TICKET = 1U;
@@ -61,8 +60,6 @@ constexpr PictureSize PORTRAIT{800U, 1340U};
 constexpr PictureSize TURNED{1340U, 800U};
 constexpr PictureSize WIDE{1920U, 1080U};
 constexpr PictureSize SMALL{10U, 10U};
-constexpr uint32_t FILE_MODE = 0755U;
-constexpr const char* TARGET_PATH = "/data/local/tmp/plugin.bin";
 
 std::vector<std::byte> bytesOf(const std::string_view i_text) {
   std::vector<std::byte> bytes;
@@ -157,12 +154,6 @@ std::string config() {
   return bytes;
 }
 
-// A packet of shell protocol 2.
-std::string shellPacket(const adb::ShellPacketId i_id,
-                        const std::string_view i_text) {
-  return textOf(adb::ShellPacket::encode(i_id, bytesOf(i_text)));
-}
-
 MirrorTimes times() {
   MirrorTimes out;
   out.retryPause = std::chrono::milliseconds(7);
@@ -170,10 +161,7 @@ MirrorTimes times() {
   out.listLimit = std::chrono::milliseconds(2100);
   out.controlWrite = std::chrono::milliseconds(1000);
   out.logGrace = std::chrono::milliseconds(50);
-  out.shellLimit = std::chrono::milliseconds(3000);
-  out.streamWrite = std::chrono::milliseconds(4000);
   out.copyLimit = std::chrono::milliseconds(5000);
-  out.reply = std::chrono::milliseconds(6000);
   return out;
 }
 
@@ -215,16 +203,6 @@ class Mailbox final : public io::ReplyTarget<MirrorHubMsg> {
   }
 
   std::deque<MirrorHubMsg> messages;
-};
-
-// A file that says it has bytes, and gives none.
-class BrokenSource final : public base::ByteSource {
- public:
-  uint64_t size() const override { return 5U; }
-  size_t read(const uint64_t /*i_offset*/,
-              const std::span<std::byte> /*o_buffer*/) const override {
-    return 0U;
-  }
 };
 
 // One hub, and what its steps gave since the last clear.
@@ -513,7 +491,6 @@ class Rig {
               [](const VideoSized&) -> std::string { return "sized"; },
               [](const Stopped&) -> std::string { return "stopped"; },
               [](const DisplaysListed&) -> std::string { return "listed"; },
-              [](const ShellDone&) -> std::string { return "shell"; },
           },
           one.event));
     }
@@ -563,32 +540,6 @@ class Rig {
   MirrorHubState m_state;
   std::vector<uint32_t> m_opened;
 };
-
-// A stream of a process that is open, with or without shell protocol 2.
-// Gives its channel.
-uint32_t openProcess(Rig& o_rig, const bool i_shellV2) {
-  o_rig << HubOpenStream{
-      MIRROR, STREAM, "R1", {STREAM_KIND_PROCESS, "logcat", 0U}};
-  const uint32_t channel = o_rig.lastOpen();
-  o_rig.emitOpened(channel);
-  o_rig.emitText(channel, "OKAY");
-  o_rig.emitText(channel, request(i_shellV2 ? "cmd,shell_v2" : "cmd,abb_exec"));
-  o_rig.accept(channel);
-  return channel;
-}
-
-// A copy of a file that is waiting to be read, with the channel.
-uint32_t beginCopy(Rig& o_rig, const uint32_t i_copy,
-                   std::shared_ptr<const base::ByteSource> i_data) {
-  o_rig << HubPush{MIRROR,      i_copy,    "R1",    std::move(i_data),
-                   TARGET_PATH, FILE_MODE, MODIFIED};
-  return o_rig.lastOpen();
-}
-
-std::shared_ptr<const base::ByteSource> memory(
-    const std::vector<std::byte>& i_bytes) {
-  return std::make_shared<base::MemorySource>(i_bytes);
-}
 
 }  // namespace
 
@@ -1232,7 +1183,8 @@ TEST_CASE("MirrorHubUpdate: a write that takes too long ends the run") {
   const auto* const stopped = rig.firstOf<Stopped>();
   REQUIRE(stopped != nullptr);
   REQUIRE(stopped->error.has_value());
-  CHECK(stopped->error->message == "the device did not take the input in time");
+  CHECK(testsupport::Required::of(stopped->error).message ==
+        "the device did not take the input in time");
   CHECK(rig.runEnded(base));
 }
 
@@ -1529,182 +1481,27 @@ TEST_CASE("MirrorHubUpdate: a list that takes too long is an error") {
   CHECK(rig.countOf<io::Close>(channel) == 1U);
 }
 
-// The shell commands.
-
-TEST_CASE("MirrorHubUpdate: shell commands run one after the other") {
-  Rig rig;
-  rig << HubShell{MIRROR, "R1", "first", false, 0U, {}}
-      << HubShell{MIRROR, "R1", "second", false, 0U, {}}
-      << HubShell{MIRROR, "R1", "third", false, 0U, {}};
-  // The second starts only when the first has ended.
-  CHECK(rig.openedCount() == 1U);
-  const uint32_t one = rig.lastOpen();
-  CHECK(rig.timerStarted(one + 1U) == times().shellLimit);
-  rig.accept(one);
-  CHECK(rig.sentOn(one) ==
-        request("host:transport:R1") + request("shell:first"));
-  rig.emitText(one, "done\n");
-  CHECK(rig.openedCount() == 1U);
-  rig.emitClosed(one);
-
-  CHECK(rig.openedCount() == 2U);
-  const uint32_t two = rig.lastOpen();
-  CHECK(two != one);
-  CHECK(rig.countOf<io::Close>(one) == 1U);
-  CHECK(rig.timerCancelled(one + 1U));
-  rig.accept(two);
-  CHECK(rig.sentOn(two) ==
-        request("host:transport:R1") + request("shell:second"));
-  rig.emitClosed(two);
-
-  CHECK(rig.openedCount() == 3U);
-  const uint32_t three = rig.lastOpen();
-  rig.accept(three);
-  CHECK(rig.sentOn(three) ==
-        request("host:transport:R1") + request("shell:third"));
-  rig.emitClosed(three);
-  CHECK(rig.openedCount() == 3U);
-  // The output of such a command is only logged.
-  CHECK(rig.news.empty());
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: exec tells what the command wrote, with its ticket") {
-  Rig rig;
-  rig << HubShell{MIRROR, "R1", "getprop a",
-                  true,   5U,   std::chrono::milliseconds(500)};
-  const uint32_t channel = rig.lastOpen();
-  CHECK(rig.timerStarted(channel + 1U) == std::chrono::milliseconds(500));
-  rig.accept(channel);
-  rig.emitText(channel, "hel");
-  rig.emitText(channel, "lo\n");
-  CHECK(rig.eventCount<ShellDone>() == 0U);
-  rig.emitClosed(channel);
-
-  const auto* const done = rig.firstOf<ShellDone>();
-  REQUIRE(done != nullptr);
-  CHECK(done->ticket == 5U);
-  CHECK(done->status == SHELL_STATUS_OK);
-  CHECK(done->output == "hello\n");
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-}
-
-TEST_CASE("MirrorHubUpdate: exec that is too slow ends with a timeout") {
-  Rig rig;
-  rig << HubShell{MIRROR, "R1", "sleep 5",
-                  true,   6U,   std::chrono::milliseconds(100)};
-  const uint32_t channel = rig.lastOpen();
-  rig.accept(channel);
-  rig.emitText(channel, "part");  // it never ends
-  rig.fire(channel + 1U);
-
-  const auto* const done = rig.firstOf<ShellDone>();
-  REQUIRE(done != nullptr);
-  CHECK(done->ticket == 6U);
-  CHECK(done->status == SHELL_STATUS_TIMEOUT);
-  CHECK(done->output.empty());
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-}
-
-TEST_CASE("MirrorHubUpdate: the time of exec counts from its start") {
-  Rig rig;
-  rig << HubShell{MIRROR, "R1", "first", false, 0U, {}}
-      << HubShell{MIRROR, "R1", "second",
-                  true,   8U,   std::chrono::milliseconds(300)};
-  const uint32_t one = rig.lastOpen();
-  // The second waits, and its timer has not started.
-  CHECK(rig.openedCount() == 1U);
-  CHECK(rig.state().mirrors.at(MIRROR).commands.back().base == 0U);
-  CHECK(rig.timerStarts(one + 1U) == 1U);
-  CHECK(rig.timerStarted(one + 1U) == times().shellLimit);
-
-  rig.accept(one);
-  rig.clear();
-  rig.emitClosed(one);
-  const uint32_t two = rig.lastOpen();
-  CHECK(rig.timerStarted(two + 1U) == std::chrono::milliseconds(300));
-  rig.accept(two);
-  rig.emitText(two, "ok");
-  rig.emitClosed(two);
-  const auto* const done = rig.firstOf<ShellDone>();
-  REQUIRE(done != nullptr);
-  CHECK(done->output == "ok");
-}
-
-TEST_CASE("MirrorHubUpdate: a long output of exec is cut") {
-  Rig rig;
-  rig << HubShell{MIRROR, "R1", "cat big",
-                  true,   9U,   std::chrono::milliseconds(500)};
-  const uint32_t channel = rig.lastOpen();
-  rig.accept(channel);
-  rig.emitText(channel, std::string(Hub::MOST_ANSWER + 100U, 'x'));
-
-  const auto* const done = rig.firstOf<ShellDone>();
-  REQUIRE(done != nullptr);
-  CHECK(done->status == SHELL_STATUS_OK);
-  CHECK(done->output.size() == Hub::MOST_ANSWER);
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-}
-
-TEST_CASE("MirrorHubUpdate: exec of a command that cannot start fails") {
-  Rig rig;
-  rig << HubShell{MIRROR, "R1", "ls", true, 4U, std::chrono::milliseconds(500)};
-  const uint32_t channel = rig.lastOpen();
-  rig.emitOpened(channel);
-  rig.emitText(channel, refusal("device offline"));
-
-  const auto* const done = rig.firstOf<ShellDone>();
-  REQUIRE(done != nullptr);
-  CHECK(done->ticket == 4U);
-  CHECK(done->status == SHELL_STATUS_FAILED);
-  CHECK(done->output.empty());
-}
-
-TEST_CASE("MirrorHubUpdate: exec of a command with a broken connection fails") {
-  Rig rig;
-  rig << HubShell{MIRROR, "R1", "ls", true, 4U, std::chrono::milliseconds(500)};
-  const uint32_t channel = rig.lastOpen();
-  rig.accept(channel);
-  rig.emitText(channel, "some");
-  rig.emitClosed(channel, base::Error{base::ERROR_CODE_IO, "reset"});
-  const auto* const done = rig.firstOf<ShellDone>();
-  REQUIRE(done != nullptr);
-  CHECK(done->status == SHELL_STATUS_FAILED);
-}
-
-// A mirror that leaves.
-
 TEST_CASE(
     "MirrorHubUpdate: a mirror that leaves ends all its work, with no news") {
   Rig rig;
   const uint32_t base = rig.running(PORTRAIT);
   rig << HubListDisplays{MIRROR, "R1", 1U};
   const uint32_t listing = rig.lastOpen();
-  rig << HubShell{MIRROR, "R1", "ls", false, 0U, {}};
-  const uint32_t command = rig.lastOpen();
-  const uint32_t stream = [&] {
-    rig << HubOpenStream{MIRROR, STREAM, "R1", {STREAM_KIND_TCP, "", 80U}};
-    return rig.lastOpen();
-  }();
-  const uint32_t copy = beginCopy(rig, 3U, memory(std::vector<std::byte>(4U)));
   rig.clear();
 
   rig << HubLeave{MIRROR};
   CHECK(rig.news.empty());
   CHECK(rig.runEnded(base));
-  for (const uint32_t channel : {listing, command, stream, copy}) {
-    CHECK(rig.countOf<io::Close>(channel) == 1U);
-    CHECK(rig.timerCancelled(channel + 1U));
-  }
+  CHECK(rig.countOf<io::Close>(listing) == 1U);
+  CHECK(rig.timerCancelled(listing + 1U));
   CHECK_FALSE(rig.state().mirrors.contains(MIRROR));
 
   // Later events of its channels are ignored.
   rig.clear();
   rig.emitClosed(base + Hub::CHANNEL_VIDEO);
   rig.emitText(listing, "x");
-  rig.emitClosed(stream);
   rig.fire(base + Hub::TIMER_GRACE);
-  rig.fire(command + 1U);
+  rig.fire(listing + 1U);
   CHECK(rig.news.empty());
   CHECK(rig.effects.empty());
 }
@@ -1735,519 +1532,6 @@ TEST_CASE(
   CHECK(rig.eventCount<Stopped>(MIRROR) == 0U);
   CHECK(rig.kinds(OTHER) == std::vector<std::string>{"pushing"});
   CHECK(rig.openedEver(second + Hub::CHANNEL_PUSH) == 1U);
-}
-
-// The streams of the plugins.
-
-TEST_CASE("MirrorHubUpdate: a process asks for the features, then opens raw") {
-  Rig rig;
-  rig << HubOpenStream{
-      MIRROR, STREAM, "R1", {STREAM_KIND_PROCESS, "logcat", 0U}};
-  const uint32_t channel = rig.lastOpen();
-  CHECK(rig.timerStarted(channel + 1U) == times().reply);
-  rig.emitOpened(channel);
-  CHECK(rig.sentOn(channel) == request("host-serial:R1:features"));
-  rig.emitText(channel, "OKAY");
-  CHECK(rig.openedEver(channel) == 1U);
-  rig.emitText(channel, "0010cmd,shell_v2");  // the answer, cut in two
-  CHECK(rig.openedEver(channel) == 1U);
-
-  rig.clear();
-  rig.emitText(channel, ",abb");
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-  CHECK(rig.countOf<io::Open>(channel) == 1U);
-  rig.accept(channel);
-  CHECK(rig.sentOn(channel) ==
-        request("host:transport:R1") + request("shell,v2,raw:logcat"));
-
-  const auto opened = rig.newsOf<HubStreamOpened>();
-  REQUIRE(opened.size() == 1U);
-  CHECK(opened[0].mirror == MIRROR);
-  CHECK(opened[0].stream == STREAM);
-  CHECK(opened[0].separate);
-  CHECK(rig.timerCancelled(channel + 1U));
-}
-
-TEST_CASE("MirrorHubUpdate: a process with shell protocol 2 gives its parts") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig.clear();
-  rig.emitText(channel, shellPacket(adb::SHELL_PACKET_ID_STDOUT, "hello") +
-                            shellPacket(adb::SHELL_PACKET_ID_STDERR, "oops"));
-
-  const auto outputs = rig.newsOf<HubStreamOutput>();
-  REQUIRE(outputs.size() == 2U);
-  CHECK(outputs[0].stream == STREAM);
-  CHECK(outputs[0].output == STREAM_OUTPUT_STDOUT);
-  CHECK(textOf(outputs[0].bytes) == "hello");
-  CHECK(outputs[1].output == STREAM_OUTPUT_STDERR);
-  CHECK(textOf(outputs[1].bytes) == "oops");
-
-  // A packet that comes in two pieces is told when it is whole.
-  rig.clear();
-  const std::string more = shellPacket(adb::SHELL_PACKET_ID_STDOUT, "again");
-  rig.emitText(channel, more.substr(0U, 3U));
-  CHECK(rig.newsOf<HubStreamOutput>().empty());
-  rig.emitText(channel, more.substr(3U));
-  REQUIRE(rig.newsOf<HubStreamOutput>().size() == 1U);
-
-  // The exit code, then the end.
-  rig.clear();
-  rig.emitText(channel, shellPacket(adb::SHELL_PACKET_ID_EXIT, "\x03"));
-  const auto exited = rig.newsOf<HubStreamExited>();
-  REQUIRE(exited.size() == 1U);
-  CHECK(exited[0].code == 3);
-  const auto ended = rig.newsOf<HubStreamEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].stream == STREAM);
-  CHECK(ended[0].fault == STREAM_FAULT_NONE);
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-  CHECK(rig.timerCancelled(channel + 1U));
-  CHECK(rig.state().mirrors.at(MIRROR).streams.empty());
-}
-
-TEST_CASE("MirrorHubUpdate: input goes to the process as packets") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig.clear();
-  rig << HubStreamWrite{MIRROR, STREAM, "in", false};
-  CHECK(rig.sentOn(channel) == shellPacket(adb::SHELL_PACKET_ID_STDIN, "in"));
-  CHECK(rig.timerStarted(channel + 1U) == times().streamWrite);
-  CHECK(rig.newsOf<HubStreamSent>().empty());
-
-  rig.clear();
-  rig.emitSent(channel);
-  CHECK(rig.newsOf<HubStreamSent>().size() == 1U);
-  CHECK(rig.timerCancelled(channel + 1U));
-
-  // The end of the input is a packet too.
-  rig.clear();
-  rig << HubStreamWrite{MIRROR, STREAM, "", true};
-  CHECK(rig.sentOn(channel) ==
-        shellPacket(adb::SHELL_PACKET_ID_CLOSE_STDIN, ""));
-  rig.clear();
-  rig << HubStreamWrite{MIRROR, STREAM, "x", true};
-  CHECK(rig.sentOn(channel).empty());  // the write before has not ended
-}
-
-TEST_CASE("MirrorHubUpdate: input and its end go together") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig.clear();
-  rig << HubStreamWrite{MIRROR, STREAM, "last", true};
-  CHECK(rig.sentOn(channel) ==
-        shellPacket(adb::SHELL_PACKET_ID_STDIN, "last") +
-            shellPacket(adb::SHELL_PACKET_ID_CLOSE_STDIN, ""));
-}
-
-TEST_CASE("MirrorHubUpdate: the next input goes after the last was written") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig.clear();
-  rig << HubStreamWrite{MIRROR, STREAM, "a", false}
-      << HubStreamWrite{MIRROR, STREAM, "b", false}
-      << HubStreamWrite{MIRROR, STREAM, "c", false};
-  CHECK(rig.sentOn(channel) == shellPacket(adb::SHELL_PACKET_ID_STDIN, "a"));
-
-  rig.clear();
-  rig.emitSent(channel);
-  // What waited goes together, and nothing is told as written yet.
-  CHECK(rig.sentOn(channel) == shellPacket(adb::SHELL_PACKET_ID_STDIN, "bc"));
-  CHECK(rig.newsOf<HubStreamSent>().empty());
-  rig.clear();
-  rig.emitSent(channel);
-  CHECK(rig.newsOf<HubStreamSent>().size() == 1U);
-}
-
-TEST_CASE("MirrorHubUpdate: input that comes before the stream opens waits") {
-  Rig rig;
-  rig << HubOpenStream{MIRROR, STREAM, "R1", {STREAM_KIND_PROCESS, "cat", 0U}};
-  const uint32_t channel = rig.lastOpen();
-  rig << HubStreamWrite{MIRROR, STREAM, "early", false};
-  CHECK(rig.sentOn(channel).empty());
-  rig.emitOpened(channel);
-  rig.emitText(channel, "OKAY");
-  rig.emitText(channel, request("cmd,shell_v2"));  // the features
-  rig.accept(channel);
-
-  const std::string expected = shellPacket(adb::SHELL_PACKET_ID_STDIN, "early");
-  CHECK(rig.sentOn(channel).ends_with(expected));
-}
-
-TEST_CASE("MirrorHubUpdate: with no shell protocol 2 the bytes pass raw") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, false);
-  // The shell of the plain service, and a stream with no parts.
-  CHECK(rig.sentOn(channel) == request("host-serial:R1:features") +
-                                   request("host:transport:R1") +
-                                   request("shell:logcat"));
-  const auto opened = rig.newsOf<HubStreamOpened>();
-  REQUIRE(opened.size() == 1U);
-  CHECK_FALSE(opened[0].separate);
-
-  rig.clear();
-  rig.emitText(channel, "raw bytes");
-  const auto outputs = rig.newsOf<HubStreamOutput>();
-  REQUIRE(outputs.size() == 1U);
-  CHECK(outputs[0].output == STREAM_OUTPUT_STDOUT);
-  CHECK(textOf(outputs[0].bytes) == "raw bytes");
-
-  rig.clear();
-  rig << HubStreamWrite{MIRROR, STREAM, "in", false};
-  CHECK(rig.sentOn(channel) == "in");
-}
-
-TEST_CASE("MirrorHubUpdate: a plain stream that ends gives no exit code") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, false);
-  rig.clear();
-  rig.emitClosed(channel);
-  CHECK(rig.newsOf<HubStreamExited>().empty());
-  const auto ended = rig.newsOf<HubStreamEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].fault == STREAM_FAULT_NONE);
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-}
-
-TEST_CASE("MirrorHubUpdate: a stream to a TCP port opens it at once") {
-  Rig rig;
-  rig << HubOpenStream{MIRROR, STREAM, "R1", {STREAM_KIND_TCP, "", 5555U}};
-  const uint32_t channel = rig.lastOpen();
-  rig.accept(channel);
-  CHECK(rig.sentOn(channel) ==
-        request("host:transport:R1") + request("tcp:5555"));
-  const auto opened = rig.newsOf<HubStreamOpened>();
-  REQUIRE(opened.size() == 1U);
-  CHECK_FALSE(opened[0].separate);
-}
-
-TEST_CASE("MirrorHubUpdate: a stream to a socket of the device opens it") {
-  Rig rig;
-  rig << HubOpenStream{
-      MIRROR, STREAM, "R1", {STREAM_KIND_LOCAL_ABSTRACT, "my_socket", 0U}};
-  const uint32_t channel = rig.lastOpen();
-  rig.accept(channel);
-  CHECK(rig.sentOn(channel) ==
-        request("host:transport:R1") + request("localabstract:my_socket"));
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: a stream that does not open fails with the reason") {
-  Rig rig;
-  rig << HubOpenStream{MIRROR, STREAM, "R1", {STREAM_KIND_TCP, "", 9U}};
-  const uint32_t channel = rig.lastOpen();
-  rig.emitOpened(channel);
-  rig.emitText(channel, "OKAY");
-  rig.emitText(channel, refusal("connection refused"));
-
-  const auto ended = rig.newsOf<HubStreamEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].fault == STREAM_FAULT_FAILED);
-  CHECK(ended[0].message == "connection refused");
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-  CHECK(rig.newsOf<HubStreamOpened>().empty());
-}
-
-TEST_CASE("MirrorHubUpdate: a stream that is not answered in time fails") {
-  Rig rig;
-  rig << HubOpenStream{MIRROR, STREAM, "R1", {STREAM_KIND_TCP, "", 9U}};
-  const uint32_t channel = rig.lastOpen();
-  rig.fire(channel + 1U);
-  const auto ended = rig.newsOf<HubStreamEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].fault == STREAM_FAULT_FAILED);
-  CHECK(ended[0].message == "the adb server did not answer");
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: a write that is not taken in time fails the stream") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig << HubStreamWrite{MIRROR, STREAM, "in", false};
-  rig.clear();
-  rig.fire(channel + 1U);
-  const auto ended = rig.newsOf<HubStreamEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].fault == STREAM_FAULT_FAILED);
-  CHECK(ended[0].message == "the device did not take the bytes in time");
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: a connection that breaks ends the stream as failed") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig.clear();
-  rig.emitClosed(channel, base::Error{base::ERROR_CODE_IO, "connection reset"});
-
-  const auto ended = rig.newsOf<HubStreamEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].fault == STREAM_FAULT_FAILED);
-  CHECK(ended[0].message == "connection reset");
-}
-
-TEST_CASE("MirrorHubUpdate: a stream whose other side closes it ends well") {
-  Rig rig;
-  rig << HubOpenStream{MIRROR, STREAM, "R1", {STREAM_KIND_TCP, "", 80U}};
-  const uint32_t channel = rig.lastOpen();
-  rig.accept(channel);
-  rig.clear();
-  rig.emitClosed(channel);
-  const auto ended = rig.newsOf<HubStreamEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].fault == STREAM_FAULT_NONE);
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: a full stream pauses its channel, room resumes it") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig.clear();
-  rig << HubStreamFill{MIRROR, STREAM, true};
-  CHECK(rig.countOf<io::PauseRead>(channel) == 1U);
-  CHECK(rig.countOf<io::ResumeRead>(channel) == 0U);
-  rig << HubStreamFill{MIRROR, STREAM, false};
-  CHECK(rig.countOf<io::ResumeRead>(channel) == 1U);
-  CHECK(rig.news.empty());
-}
-
-TEST_CASE("MirrorHubUpdate: a stream that the app closes ends with no news") {
-  Rig rig;
-  const uint32_t channel = openProcess(rig, true);
-  rig.clear();
-  rig << HubStreamClose{MIRROR, STREAM};
-  CHECK(rig.news.empty());
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-  CHECK(rig.timerCancelled(channel + 1U));
-  CHECK(rig.state().mirrors.at(MIRROR).streams.empty());
-
-  // Later events and calls of the stream are ignored.
-  rig.clear();
-  rig.emitText(channel, shellPacket(adb::SHELL_PACKET_ID_STDOUT, "late"));
-  rig.emitClosed(channel);
-  rig << HubStreamWrite{MIRROR, STREAM, "x", false}
-      << HubStreamFill{MIRROR, STREAM, true};
-  CHECK(rig.news.empty());
-  CHECK(rig.effects.empty());
-}
-
-TEST_CASE("MirrorHubUpdate: two streams run side by side") {
-  Rig rig;
-  const uint32_t first = openProcess(rig, true);
-  rig << HubOpenStream{MIRROR, STREAM + 1U, "R1", {STREAM_KIND_TCP, "", 80U}};
-  const uint32_t second = rig.lastOpen();
-  CHECK(second != first);
-  rig.accept(second);
-  rig.clear();
-  rig.emitText(second, "tcp bytes");
-  rig.emitText(first, shellPacket(adb::SHELL_PACKET_ID_STDOUT, "proc bytes"));
-
-  const auto outputs = rig.newsOf<HubStreamOutput>();
-  REQUIRE(outputs.size() == 2U);
-  CHECK(outputs[0].stream == STREAM + 1U);
-  CHECK(outputs[1].stream == STREAM);
-}
-
-TEST_CASE("MirrorHubUpdate: a stream of a number in use is not opened twice") {
-  Rig rig;
-  openProcess(rig, true);
-  const size_t opened = rig.openedCount();
-  rig << HubOpenStream{MIRROR, STREAM, "R1", {STREAM_KIND_TCP, "", 80U}};
-  CHECK(rig.openedCount() == opened);
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: the end of the device work closes streams and copies") {
-  Rig rig;
-  const uint32_t base = rig.running(PORTRAIT);
-  const uint32_t stream = openProcess(rig, true);
-  const uint32_t copy = beginCopy(rig, 3U, memory(std::vector<std::byte>(4U)));
-  rig.clear();
-  rig << HubEndDeviceWork{MIRROR};
-
-  CHECK(rig.news.empty());
-  for (const uint32_t channel : {stream, copy}) {
-    CHECK(rig.countOf<io::Close>(channel) == 1U);
-    CHECK(rig.timerCancelled(channel + 1U));
-  }
-  CHECK(rig.state().mirrors.at(MIRROR).streams.empty());
-  CHECK(rig.state().mirrors.at(MIRROR).copies.empty());
-  // The mirror itself goes on.
-  CHECK(rig.state().mirrors.at(MIRROR).run.has_value());
-  CHECK(rig.countOf<io::Close>(base + Hub::CHANNEL_VIDEO) == 0U);
-
-  rig.clear();
-  rig.emitText(stream, "late");
-  CHECK(rig.news.empty());
-}
-
-// The copies of the plugins.
-
-TEST_CASE("MirrorHubUpdate: a file of 64 KiB and 5 bytes goes in two pieces") {
-  Rig rig;
-  rig.hold = true;
-  const std::vector<std::byte> file(adb::SyncPush::MAX_DATA + 5U, std::byte{7});
-  const uint32_t channel = beginCopy(rig, 3U, memory(file));
-  CHECK(rig.timerStarted(channel + 1U) == times().copyLimit);
-  rig.accept(channel);
-
-  // The first piece is read on the file worker.
-  REQUIRE(rig.held.size() == 1U);
-  CHECK(rig.submitted == std::vector<io::ExecutorRole>{io::EXECUTOR_ROLE_FILE});
-  rig.runHeld();
-  const std::string head = request("host:transport:R1") + request("sync:");
-  const std::string whole =
-      textOf(adb::SyncPush::encode(TARGET_PATH, FILE_MODE, file, MODIFIED));
-  const size_t firstPiece =
-      std::string("SEND").size() + 4U + std::string(TARGET_PATH).size() +
-      std::string(",493").size() + 8U + adb::SyncPush::MAX_DATA;
-  CHECK(rig.sentOn(channel) == head + whole.substr(0U, firstPiece));
-  // The second is read only after the first is written.
-  CHECK(rig.held.empty());
-
-  rig.emitSent(channel);
-  REQUIRE(rig.held.size() == 1U);
-  CHECK(rig.timerStarts(channel + 1U) == 2U);  // from the copy, and the piece
-  rig.runHeld();
-  // SEND once, two DATA, DONE last: what SyncPush::encode gives.
-  CHECK(rig.sentOn(channel) == head + whole);
-  CHECK(rig.newsOf<HubCopyEnded>().empty());
-
-  rig.emitSent(channel);
-  rig.emitText(channel, syncOkay());
-  const auto ended = rig.newsOf<HubCopyEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].mirror == MIRROR);
-  CHECK(ended[0].copy == 3U);
-  CHECK(ended[0].status == PUSH_STATUS_OK);
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-  CHECK(rig.timerCancelled(channel + 1U));
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: a copy that the device refuses fails with its reason") {
-  Rig rig;
-  const uint32_t channel =
-      beginCopy(rig, 3U, memory(std::vector<std::byte>(8U)));
-  rig.accept(channel);
-  rig.emitSent(channel);
-  rig.emitText(channel, syncFail("no space left"));
-
-  const auto ended = rig.newsOf<HubCopyEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].status == PUSH_STATUS_FAILED);
-  CHECK(ended[0].message == "the device refused the file: no space left");
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-}
-
-TEST_CASE("MirrorHubUpdate: a small file is one write: SEND, DATA and DONE") {
-  Rig rig;
-  const std::vector<std::byte> file = bytesOf("abc");
-  const uint32_t channel = beginCopy(rig, 3U, memory(file));
-  rig.accept(channel);
-  CHECK(rig.sentOn(channel) ==
-        request("host:transport:R1") + request("sync:") +
-            textOf(
-                adb::SyncPush::encode(TARGET_PATH, FILE_MODE, file, MODIFIED)));
-}
-
-TEST_CASE("MirrorHubUpdate: a file of no bytes is SEND and DONE") {
-  Rig rig;
-  const uint32_t channel = beginCopy(rig, 3U, memory({}));
-  rig.accept(channel);
-  CHECK(rig.sentOn(channel) == request("host:transport:R1") + request("sync:") +
-                                   textOf(adb::SyncPush::encode(
-                                       TARGET_PATH, FILE_MODE, {}, MODIFIED)));
-  rig.emitSent(channel);
-  rig.emitText(channel, syncOkay());
-  const auto ended = rig.newsOf<HubCopyEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].status == PUSH_STATUS_OK);
-}
-
-TEST_CASE("MirrorHubUpdate: copies run one after the other") {
-  Rig rig;
-  const uint32_t first = beginCopy(rig, 1U, memory(bytesOf("one")));
-  CHECK(rig.openedCount() == 1U);
-  beginCopy(rig, 2U, memory(bytesOf("two")));
-  CHECK(rig.openedCount() == 1U);  // the second waits
-
-  rig.accept(first);
-  rig.emitSent(first);
-  rig.emitText(first, syncOkay());
-  REQUIRE(rig.openedCount() == 2U);
-  const uint32_t second = rig.lastOpen();
-  CHECK(second != first);
-  const auto one = rig.newsOf<HubCopyEnded>();
-  REQUIRE(one.size() == 1U);
-  CHECK(one[0].copy == 1U);
-
-  rig.accept(second);
-  rig.emitSent(second);
-  rig.emitText(second, syncOkay());
-  const auto both = rig.newsOf<HubCopyEnded>();
-  REQUIRE(both.size() == 2U);
-  CHECK(both[1].copy == 2U);
-  CHECK(both[1].status == PUSH_STATUS_OK);
-}
-
-TEST_CASE("MirrorHubUpdate: a failed copy lets the next one go") {
-  Rig rig;
-  const uint32_t first = beginCopy(rig, 1U, memory(bytesOf("one")));
-  beginCopy(rig, 2U, memory(bytesOf("two")));
-  rig.emitOpened(first);
-  rig.emitText(first, refusal("device offline"));
-  const auto ended = rig.newsOf<HubCopyEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].status == PUSH_STATUS_FAILED);
-  CHECK(ended[0].message == "device offline");
-  CHECK(rig.openedCount() == 2U);
-}
-
-TEST_CASE("MirrorHubUpdate: a piece that reads empty fails the copy") {
-  Rig rig;
-  const uint32_t channel = beginCopy(rig, 3U, std::make_shared<BrokenSource>());
-  rig.accept(channel);
-
-  const auto ended = rig.newsOf<HubCopyEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].status == PUSH_STATUS_FAILED);
-  CHECK(ended[0].message == "the file could not be read to the end");
-  CHECK(rig.countOf<io::Close>(channel) == 1U);
-}
-
-TEST_CASE("MirrorHubUpdate: a copy that the device does not answer fails") {
-  Rig rig;
-  const uint32_t channel = beginCopy(rig, 3U, memory(bytesOf("abc")));
-  rig.accept(channel);
-  rig.fire(channel + 1U);
-  const auto ended = rig.newsOf<HubCopyEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].status == PUSH_STATUS_FAILED);
-  CHECK(ended[0].message == "the device did not answer to the copy");
-}
-
-TEST_CASE("MirrorHubUpdate: a copy that is cut fails with the reason") {
-  Rig rig;
-  const uint32_t channel = beginCopy(rig, 3U, memory(bytesOf("abc")));
-  rig.accept(channel);
-  rig.emitClosed(channel, base::Error{base::ERROR_CODE_IO, "reset"});
-  const auto ended = rig.newsOf<HubCopyEnded>();
-  REQUIRE(ended.size() == 1U);
-  CHECK(ended[0].message == "reset");
-}
-
-TEST_CASE(
-    "MirrorHubUpdate: a piece that is read after its copy ended is dropped") {
-  Rig rig;
-  rig.hold = true;
-  const uint32_t channel = beginCopy(rig, 3U, memory(bytesOf("abc")));
-  rig.accept(channel);
-  REQUIRE(rig.held.size() == 1U);
-  rig << HubEndDeviceWork{MIRROR};
-  rig.clear();
-  rig.runHeld();
-  CHECK(rig.news.empty());
-  CHECK(rig.effects.empty());
 }
 
 }  // namespace iv::scrcpy

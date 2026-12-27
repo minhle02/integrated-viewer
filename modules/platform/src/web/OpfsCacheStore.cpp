@@ -15,7 +15,7 @@
 namespace iv::platform {
 namespace {
 
-constexpr std::string_view LOCK_NAME = "writer.lock";
+constexpr const char* LOCK_NAME = "writer.lock";
 constexpr std::array<const char*, ports::CACHE_FILE_MAX> FILE_NAMES = {
     "journal", "blocks.pack"};
 constexpr double LOCK_ANSWER_HELD = -1.0;
@@ -112,7 +112,7 @@ class OpfsCacheFolder final : public ports::CacheFolder {
   std::unique_ptr<ports::WriterLock> tryLock() override {
     const auto number = BrowserCall::make(
         m_queue, m_thread, [this](const BrowserCall::Answer& i_answer) {
-          ivWebOpfsLock(m_folder.c_str(), LOCK_NAME.data(), i_answer.context,
+          ivWebOpfsLock(m_folder.c_str(), LOCK_NAME, i_answer.context,
                         i_answer.value, i_answer.error);
         });
     if (!number || *number == LOCK_ANSWER_HELD) {
@@ -190,8 +190,8 @@ std::unique_ptr<ports::CacheFolder> OpfsCacheStore::open(
   const auto number = BrowserCall::make(
       m_queue, m_thread.native_handle(),
       [&path](const BrowserCall::Answer& i_answer) {
-        ivWebOpfsLock(path.c_str(), LOCK_NAME.data(), i_answer.context,
-                      i_answer.value, i_answer.error);
+        ivWebOpfsLock(path.c_str(), LOCK_NAME, i_answer.context, i_answer.value,
+                      i_answer.error);
       });
   if (!number) {
     IV_LOG_INFO("no cache for {}: {}", i_source.path.string(),
@@ -199,7 +199,7 @@ std::unique_ptr<ports::CacheFolder> OpfsCacheStore::open(
     return nullptr;
   }
   if (*number != LOCK_ANSWER_HELD) {
-    OpfsWriterLock let(*number, m_queue, m_thread.native_handle());
+    const OpfsWriterLock let(*number, m_queue, m_thread.native_handle());
   }
   return std::make_unique<OpfsCacheFolder>(path, m_queue,
                                            m_thread.native_handle());

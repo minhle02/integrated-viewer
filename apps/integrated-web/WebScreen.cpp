@@ -17,11 +17,7 @@ bool same(const platform::VideoHole& i_one, const platform::VideoHole& i_two) {
 
 }  // namespace
 
-void WebScreen::draw(const Rect& i_rect, const bool i_dimmed) {
-  if (i_dimmed) {
-    hide();
-    return;
-  }
+void WebScreen::draw(const Rect& i_rect) {
   m_pending = true;
   m_rect = i_rect;
 }
@@ -44,7 +40,8 @@ std::vector<platform::VideoHole> WebScreen::holes(const Rect& i_picture) const {
     // active until the end of the frame, though it is never drawn.
     if (!window->Active || window->Hidden || window->Collapsed ||
         window->IsFallbackWindow ||
-        (window->Flags & ImGuiWindowFlags_ChildWindow) != 0) {
+        (static_cast<uint32_t>(window->Flags) &
+         static_cast<uint32_t>(ImGuiWindowFlags_ChildWindow)) != 0U) {
       continue;
     }
     if (std::strcmp(window->Name, m_viewerWindow) == 0) {

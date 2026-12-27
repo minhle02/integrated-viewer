@@ -1,5 +1,4 @@
-id = "navigation"
-name = "Navigation"
-api = 2
-entry = "panel.lua"
+name = "navigation"
+title = "Navigation"
+entry_point = "panel.lua"
 files = ["panel.lua"]

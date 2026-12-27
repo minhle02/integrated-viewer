@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: the settings page and plugin pages</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --raised:#2c2c2c;
+           --line:#343434; --strong:#4d4d4d; --hover:#2a2a2a; --text:#dbdbdb;
+           --dim:#a1a1a1; --faint:#696969; --selected:#253645; --focus:#74a4cd;
+           --accent:#d4d4d4; --on-accent:#181818; --red:#f2a39c; --green:#8ecc9a;
+           --m-yellow:#d2b871; --m-blue:#86c1f4; }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --raised:#ffffff;
+           --line:#dcdcdc; --strong:#bebebe; --hover:#ededed; --text:#242424;
+           --dim:#5d5d5d; --faint:#929292; --selected:#d0e6f9; --focus:#3c7aab;
+           --accent:#2e2e2e; --on-accent:#fcfcfc; --red:#923a37; --green:#146d34;
+           --m-yellow:#705800; --m-blue:#015f98; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.case { font-size:13px; font-weight:600; margin:0 0 8px; color:#dbdbdb; }
+  p.lead { margin:0 0 24px; color:#a1a1a1; max-width:1280px; }
+  ul.case { margin:0 0 12px; color:#a1a1a1; max-width:1280px; padding-left:18px; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+  .mono { font-family:"JetBrains Mono", Menlo, monospace; font-size:12px; }
+
+  .window { position:relative; width:1280px; height:760px; margin-bottom:40px;
+            background:var(--panel); border:1px solid var(--line); border-radius:6px;
+            overflow:hidden; color:var(--text); display:flex; }
+  .wtitle { position:absolute; right:10px; top:-22px; color:#a1a1a1; font-size:12px; }
+  .frame { position:relative; margin-top:22px; }
+  .content { flex:1; display:flex; flex-direction:column; min-width:0; position:relative; }
+
+  /* The rail */
+  .rail { width:56px; flex:none; background:var(--bar); border-right:1px solid var(--line);
+          display:flex; flex-direction:column; align-items:center; padding:6px 0 6px; gap:2px; position:relative; }
+  .ritem { width:48px; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           gap:3px; border-radius:4px; color:var(--dim); font-size:10px; position:relative; flex:none; }
+  .ritem span { max-width:46px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ritem svg.lucide { width:18px; height:18px; }
+  .ritem.on { background:var(--raised); color:var(--text); }
+  .ritem.on::before { content:""; position:absolute; left:-4px; top:10px; bottom:10px; width:2px; border-radius:1px; background:var(--accent); }
+  .ritem.hover { background:var(--hover); }
+  .rgap { height:14px; flex:none; }
+  .rgrow { flex:1; }
+
+  /* The menu bar */
+  .mbar { height:40px; flex:none; background:var(--panel); border-bottom:1px solid var(--line);
+          display:flex; align-items:center; gap:8px; padding:0 8px; white-space:nowrap; position:relative; }
+  .ttl { height:24px; display:flex; align-items:center; padding:0 8px; box-sizing:border-box; flex:none;
+         background:var(--table); border:1px solid var(--line); border-radius:4px; font-weight:700; }
+  .sep { width:1px; height:18px; background:var(--line); margin:0 4px; flex:none; }
+  .grow { flex:1; }
+  .combo, .btn { height:24px; display:flex; align-items:center; gap:6px; padding:0 8px;
+                 background:var(--raised); border:1px solid var(--strong); border-radius:4px;
+                 color:var(--text); white-space:nowrap; box-sizing:border-box; flex:none; }
+  .combo .pre { color:var(--dim); }
+  .combo .val { flex:1; }
+  .combo .chev { color:var(--dim); }
+  .menu { height:24px; display:flex; align-items:center; gap:4px; padding:0 8px; color:var(--text); }
+  .menu.off { color:var(--faint); }
+  .btn.ghost { background:none; border-color:transparent; color:var(--dim); }
+  .btn.main { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .btn.small { height:22px; padding:0 7px; font-size:12px; }
+  .btn.danger { color:var(--red); }
+
+  /* The settings page */
+  .sp { flex:1; display:flex; flex-direction:column; min-height:0; background:var(--panel); }
+  .sp-top { flex:none; padding:12px 20px 10px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; }
+  .search { flex:1; height:28px; display:flex; align-items:center; gap:8px; padding:0 8px; box-sizing:border-box;
+            background:var(--table); border:1px solid var(--strong); border-radius:4px; color:var(--text); }
+  .search.set { border-color:var(--focus); }
+  .search .ph { color:var(--faint); }
+  .search .count { margin-left:auto; color:var(--dim); font-size:12px; }
+  .sp-body { flex:1; display:flex; min-height:0; }
+  .tree { width:220px; flex:none; border-right:1px solid var(--line); padding:10px 0; font-size:13px; }
+  .tnode { height:26px; display:flex; align-items:center; gap:4px; padding:0 10px; color:var(--dim); }
+  .tnode.child { padding-left:28px; }
+  .tnode.on { background:var(--selected); color:var(--text); box-shadow: inset 2px 0 0 var(--focus); }
+  .tnode b { color:var(--text); font-weight:600; }
+  .tnode .n { margin-left:auto; color:var(--faint); font-size:12px; }
+  .list { flex:1; overflow:hidden; padding:6px 32px 0 28px; position:relative; }
+  .list h2 { font-size:20px; font-weight:600; margin:16px 0 4px; }
+  .list h3 { font-size:15px; font-weight:600; margin:22px 0 2px; display:flex; align-items:center; gap:8px; }
+  .list h3 .nm { font-weight:400; color:var(--faint); }
+  .opt { position:relative; padding:10px 12px 12px 14px; margin-left:-14px; border-radius:4px; max-width:820px; }
+  .opt.hover { background:var(--hover); }
+  .opt.mod { box-shadow: inset 2px 0 0 var(--focus); }
+  .opt .t { font-weight:400; }
+  .opt .t .cat { color:var(--dim); }
+  .opt .t b { font-weight:600; }
+  .opt .d { color:var(--dim); margin:2px 0 8px; max-width:720px; }
+  .opt .reset { position:absolute; right:12px; top:10px; display:flex; align-items:center; gap:4px; color:var(--focus); font-size:12px; }
+  .ctl-row { display:flex; align-items:center; gap:8px; color:var(--dim); }
+  .box { width:14px; height:14px; border:1px solid var(--strong); border-radius:3px; background:var(--raised); display:flex; align-items:center; justify-content:center; flex:none; box-sizing:border-box; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .box.on svg.lucide { width:11px; height:11px; stroke-width:3; }
+  .tf { height:26px; width:320px; display:flex; align-items:center; padding:0 8px; box-sizing:border-box;
+        background:var(--table); border:1px solid var(--strong); border-radius:4px; }
+  .tf.num { width:120px; }
+  .tf.wide { width:420px; }
+  .tf .ph { color:var(--faint); }
+  .range { color:var(--faint); font-size:12px; }
+  .dd { height:26px; width:240px; display:flex; align-items:center; padding:0 8px; box-sizing:border-box; gap:6px;
+        background:var(--raised); border:1px solid var(--strong); border-radius:4px; }
+  .dd .v { flex:1; }
+  mark { background:rgba(210,184,113,.35); color:inherit; border-radius:2px; }
+  .light mark { background:rgba(112,88,0,.18); }
+
+  /* Plugin list */
+  .plist { border:1px solid var(--line); border-radius:4px; max-width:980px; margin-top:8px; background:var(--table); }
+  .prow { display:grid; grid-template-columns: 18px 210px 150px 1fr 90px 40px 60px; align-items:center; gap:10px;
+          padding:0 12px; height:40px; border-top:1px solid var(--line); }
+  .prow:first-child { border-top:none; }
+  .prow .ti { font-weight:600; }
+  .prow .src { color:var(--dim); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .prow .st { font-size:12px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .prow .st.bad { color:var(--red); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--green); }
+  .dot.off { background:var(--faint); }
+  .dot.bad { background:var(--red); }
+  .sw { width:28px; height:16px; border-radius:8px; background:var(--strong); position:relative; flex:none; }
+  .sw::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--panel); }
+  .sw.on { background:var(--accent); }
+  .sw.on::after { left:14px; background:var(--on-accent); }
+  .plog { border-top:1px solid var(--line); padding:8px 12px 10px 40px; font:12px/18px "JetBrains Mono", Menlo, monospace; color:var(--dim); background:var(--panel); }
+  .plog .e { color:var(--red); }
+  .plog .w { color:var(--m-yellow); }
+
+  /* A plugin page */
+  .pp { flex:1; overflow:hidden; padding:18px 28px; position:relative; }
+  .pp h2 { font-size:18px; font-weight:600; margin:0 0 14px; display:flex; align-items:center; gap:10px; }
+  .pp h2 .by { font-size:12px; font-weight:400; color:var(--faint); }
+  .sect { border:1px solid var(--line); border-radius:4px; background:var(--panel); margin-bottom:14px; max-width:1100px; position:relative; }
+  .sect .sh { height:34px; display:flex; align-items:center; padding:0 12px; font-weight:600; border-bottom:1px solid var(--line); gap:8px; }
+  .sect .sb { padding:10px 12px; }
+  .hrow { display:flex; align-items:center; gap:10px; position:relative; }
+  .seg { display:flex; height:24px; border:1px solid var(--strong); border-radius:4px; overflow:hidden; flex:none; }
+  .seg div { padding:0 10px; display:flex; align-items:center; color:var(--dim); border-left:1px solid var(--strong); }
+  .seg div:first-child { border-left:none; }
+  .seg div.on { background:var(--selected); color:var(--text); }
+  .lrow { height:34px; display:flex; align-items:center; gap:10px; padding:0 8px; border-top:1px solid var(--line); position:relative; }
+  .lrow:first-child { border-top:none; }
+  .lrow .pk { flex:1; }
+  .lrow .ver { color:var(--faint); font-size:12px; width:90px; }
+  .lrow .badge { font-size:11px; color:var(--green); border:1px solid var(--green); border-radius:9px; padding:0 6px; height:16px; display:flex; align-items:center; }
+  .lrow.sel { background:var(--selected); }
+  .lwrap { border:1px solid var(--line); border-radius:4px; background:var(--table); margin-top:10px; }
+  .prog { height:4px; background:var(--line); border-radius:2px; overflow:hidden; width:240px; }
+  .prog div { height:100%; width:62%; background:var(--focus); }
+  .foot { display:flex; align-items:center; gap:10px; margin-top:8px; color:var(--dim); font-size:12px; }
+  .bigerr { margin:60px auto 0; max-width:640px; border:1px solid var(--line); border-radius:4px; background:var(--table); padding:18px 20px; }
+  .bigerr .h { display:flex; align-items:center; gap:8px; font-weight:600; color:var(--red); margin-bottom:8px; }
+  .bigerr pre { margin:8px 0 14px; font:12px/18px "JetBrains Mono", Menlo, monospace; color:var(--dim); white-space:pre-wrap; }
+
+  /* Component names: only in the mockup */
+  .cn { position:absolute; top:-9px; right:-2px; font:10px/14px "JetBrains Mono", Menlo, monospace; color:#101010;
+        background:var(--m-yellow); padding:0 4px; border-radius:2px; z-index:2; white-space:nowrap; }
+  .cbox { position:relative; outline:1px dashed var(--m-yellow); outline-offset:2px; }
+
+  .tip { position:absolute; background:var(--raised); border:1px solid var(--strong); border-radius:3px; padding:4px 8px;
+         font-size:12px; color:var(--text); z-index:3; box-shadow:0 6px 18px rgba(0,0,0,.35); white-space:nowrap; }
+  .pop { position:absolute; background:var(--raised); border:1px solid var(--strong); border-radius:4px; padding:4px 0;
+         z-index:3; box-shadow:0 8px 24px rgba(0,0,0,.4); min-width:200px; }
+  .pop .pi { height:28px; display:flex; align-items:center; gap:8px; padding:0 12px; }
+  .pop .pi.hover { background:var(--hover); }
+  .pop .ph { padding:4px 12px; color:var(--faint); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  .callout { outline:2px dashed var(--m-yellow); outline-offset:2px; }
+</style>
+</head>
+<body>
+<h1>Mockup: the settings page and plugin pages</h1>
+<p class="lead">The settings page opens from the gear at the bottom of the rail. It looks like the settings of VSCode: a search box, a tree at the left, and one list that scrolls at the right. The app draws every option from what the plugins declare. Plugin pages get items on the rail, after the app's pages. A plugin draws its pages with the app's components. Dashed yellow outlines and yellow name tags are only in this mockup, to show what is new and which component is which.</p>
+<div id="cases"></div>
+
+<script>
+const mark = (on) => on ? ' callout' : '';
+const ic = (n) => `<i data-lucide="${n}"></i>`;
+
+// ---- Data ---------------------------------------------------------------
+
+const PLUGINS = [
+  { name: 'recorder', title: 'Issue recorder', src: 'recorder.ivplugin, user folder', state: 'on', note: 'Running. 1 helper: bin/record.sh',
+    options: [
+      { key: 'output', title: 'Output folder', desc: 'Where each recording goes. Each recording is a new folder in it.', kind: 'string', value: '~/Recordings' },
+      { key: 'bitrate', title: 'Video bit rate', desc: 'Mbit/s of the H.264 stream of the mirror while it records.', kind: 'integer', value: '20', range: '1 to 40', mod: true },
+      { key: 'preroll', title: 'Pre-roll', desc: 'Keep the last seconds of video, so that a recording starts before Record is pressed. Uses about 25 MB for 10 s.', kind: 'boolean', value: false },
+      { key: 'prerollSeconds', title: 'Pre-roll length', desc: 'Seconds of video that Pre-roll keeps.', kind: 'integer', value: '10', range: '1 to 30' },
+      { key: 'terminal', title: 'Terminal track', desc: 'What the terminal track keeps.', kind: 'choice', value: 'Commands only' },
+    ] },
+  { name: 'app-manager', title: 'App manager', src: 'user folder', state: 'on', note: 'Running',
+    options: [
+      { key: 'showSystem', title: 'Show system packages', desc: 'List the packages of the system image too.', kind: 'boolean', value: false },
+      { key: 'confirm', title: 'Confirm before Force stop and Clear data', desc: 'Both change the device, which other people may use.', kind: 'boolean', value: true },
+    ] },
+  { name: 'aaos', title: 'AAOS controls', src: 'ships with the app', state: 'on', note: 'Running', options: [] },
+  { name: 'navigation', title: 'Navigation', src: 'ships with the app', state: 'on', note: 'Running', options: [] },
+  { name: 'pointer', title: 'Pointer', src: 'ships with the app', state: 'off', note: 'Off', options: [] },
+  { name: 'design-shot', title: 'Design screenshot', src: 'user folder', state: 'bad',
+    note: "main.lua:12: registerSetting: unknown key 'defualt'", options: [] },
+];
+
+// ---- Frame ----------------------------------------------------------------
+
+function rail(o) {
+  const pages = o.pluginPages || [{ icon: 'package', label: 'Apps', id: 'apps' }, { icon: 'circle-dot', label: 'Recorder', id: 'rec' }];
+  const shown = o.overflow ? pages.slice(0, 5) : pages;
+  let html = `<div class="ritem${o.page === 'integrated' ? ' on' : ''}">${ic('layout-dashboard')}<span>Integrated</span></div>
+    <div class="ritem${o.page === 'logcat' ? ' on' : ''}">${ic('scroll-text')}<span>Logcat</span></div>
+    <div class="rgap"></div>`;
+  const plug = shown.map(p => `<div class="ritem${o.page === p.id ? ' on' : ''}${o.railHover === p.id ? ' hover' : ''}">${ic(p.icon)}<span>${p.label}</span></div>`).join('');
+  html += o.markPages ? `<div class="callout" style="display:flex;flex-direction:column;gap:2px">${plug}</div>` : plug;
+  if (o.overflow) html += `<div class="ritem${o.moreOpen ? ' on' : ''}${mark(o.markMore)}">${ic('ellipsis')}<span>More</span></div>`;
+  html += `<div class="rgrow"></div><div class="ritem${o.page === 'settings' ? ' on' : ''}${mark(o.markGear)}">${ic('settings')}<span>Settings</span></div>`;
+  let tip = '';
+  if (o.railTip) tip = `<div class="tip" style="left:62px;top:${o.railTip.top}px">${o.railTip.text}</div>`;
+  let more = '';
+  if (o.moreOpen) {
+    more = `<div class="pop" style="left:60px;top:${6 + 2 * 50 + 14 + 5 * 50}px">
+      <div class="ph">More pages</div>
+      ${pages.slice(5).map((p, i) => `<div class="pi${i === 1 ? ' hover' : ''}">${ic(p.icon)}${p.full || p.label}<span style="margin-left:auto;color:var(--faint);font-size:12px">${p.plugin}</span></div>`).join('')}
+    </div>`;
+  }
+  return `<div class="rail">${html}</div>${tip}${more}`;
+}
+
+function menuBar(o) {
+  return `<div class="mbar"><div class="ttl">Integrated Viewer</div><div class="grow"></div>
+    <div class="combo"><span class="pre">Device:</span><span class="val mono">R8YL70ED51F</span>${ic('chevron-down')}</div>
+    <div class="sep"></div>
+    <div class="menu${o.page === 'integrated' ? '' : ' off'}">View${ic('chevron-down')}</div>
+    <div class="combo"><span class="pre">Theme:</span><span class="val">${o.theme === 'light' ? 'Graphite Light' : 'Graphite Dark'}</span>${ic('chevron-down')}</div></div>`;
+}
+
+function windowOf(o) {
+  let page = '';
+  if (o.page === 'settings') page = settingsPage(o);
+  else if (o.page === 'apps') page = appsPage(o);
+  else if (o.page === 'broken') page = brokenPage(o);
+  return `<div class="frame"><div class="wtitle">${o.wtitle || ''}</div><div class="window ${o.theme || 'dark'}">${rail(o)}<div class="content">${menuBar(o)}${page}</div></div></div>`;
+}
+
+// ---- The settings page ------------------------------------------------------
+
+function hl(text, q) {
+  if (!q) return text;
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return text;
+  return text.slice(0, i) + '<mark>' + text.slice(i, i + q.length) + '</mark>' + text.slice(i + q.length);
+}
+function hits(opt, q) {
+  if (!q) return true;
+  q = q.toLowerCase();
+  return opt.title.toLowerCase().includes(q) || opt.desc.toLowerCase().includes(q) || opt.key.toLowerCase().includes(q);
+}
+
+const APPEARANCE = [
+  { key: 'theme', title: 'Theme', desc: 'The colors of the window. System follows the dark or light mode of the computer. The Theme drop-down of the menu bar sets the same option.', kind: 'choice', value: 'System' },
+];
+
+function control(opt, o) {
+  if (opt.kind === 'boolean') {
+    return `<div class="ctl-row"><div class="box${opt.value ? ' on' : ''}">${opt.value ? ic('check') : ''}</div>${hl(opt.desc, o.search)}</div>`;
+  }
+  let c = '';
+  if (opt.kind === 'string') c = `<div class="tf wide mono">${opt.value}</div>`;
+  if (opt.kind === 'integer') c = `<div class="ctl-row"><div class="tf num mono">${opt.value}</div><span class="range">${opt.range}</span></div>`;
+  if (opt.kind === 'choice') c = `<div class="dd"><span class="v">${opt.value}</span>${ic('chevron-down')}</div>`;
+  return `<div class="d">${hl(opt.desc, o.search)}</div>${c}`;
+}
+
+function optionHtml(opt, cat, o) {
+  const hover = o.hoverOpt === opt.key;
+  const reset = opt.mod && hover ? `<div class="reset">${ic('rotate-ccw')}Reset to 8</div>` : '';
+  const desc = opt.kind === 'boolean' ? '' : '';
+  return `<div class="opt${opt.mod ? ' mod' : ''}${hover ? ' hover' : ''}${mark(o.markOpt === opt.key)}">${reset}
+    <div class="t"><span class="cat">${cat}: </span><b>${hl(opt.title, o.search)}</b></div>
+    ${opt.kind === 'boolean' ? '<div style="height:6px"></div>' : ''}${control(opt, o)}${desc}</div>`;
+}
+
+function pluginList(o) {
+  const rows = PLUGINS.map(p => {
+    const dot = p.state === 'on' ? '' : p.state === 'off' ? ' off' : ' bad';
+    const log = o.logOf === p.name ? `<div class="plog">
+        <div>12:04:51.207  load: 2 options, 1 page</div>
+        <div>12:05:02.884  spawn bin/record.sh (pid 48211)</div>
+        <div class="w">12:05:02.991  [helper] WARNING: ffprobe not found, duration check off</div>
+        <div>12:05:03.120  helper ready: recorder.Hello{version=1}</div>
+        <div>12:06:40.418  recording: ~/Recordings/2026-12-26_12-06-40</div>
+      </div>` : '';
+    return `<div class="prow"><div class="dot${dot}"></div>
+      <div><span class="ti">${p.title}</span></div>
+      <div class="mono" style="color:var(--dim)">${p.name}</div>
+      <div class="st${p.state === 'bad' ? ' bad' : ''}">${p.state === 'bad' ? p.note : p.src + ' · ' + p.note}</div>
+      <div class="btn small ghost">${ic('file-text')}${o.logOf === p.name ? 'Hide log' : 'Log'}</div>
+      <div class="sw${p.state === 'off' ? '' : ' on'}"></div><div></div></div>${log}`;
+  }).join('');
+  return `<div class="plist${mark(o.markList)}">${rows}</div>`;
+}
+
+function settingsPage(o) {
+  const q = o.search || '';
+  const app = APPEARANCE.filter(x => hits(x, q));
+  const plugs = PLUGINS.filter(p => p.options.length).map(p => ({ p, opts: p.options.filter(x => hits(x, q)) })).filter(x => !q || x.opts.length);
+  const total = app.length + plugs.reduce((a, x) => a + x.opts.length, 0);
+
+  // The tree
+  let tree = '';
+  const on = o.treeOn || 'appearance';
+  if (!q || app.length) tree += `<div class="tnode${on === 'appearance' ? ' on' : ''}">${ic('chevron-right')}<b>Appearance</b>${q ? `<span class="n">${app.length}</span>` : ''}</div>`;
+  tree += `<div class="tnode${on === 'extensions' ? ' on' : ''}">${ic('chevron-down')}<b>Extensions</b>${q ? `<span class="n">${total - app.length}</span>` : ''}</div>`;
+  tree += plugs.map(x => `<div class="tnode child${on === x.p.name ? ' on' : ''}">${x.p.title}${q ? `<span class="n">${x.opts.length}</span>` : ''}</div>`).join('');
+
+  // The list. startAt shows it scrolled so that this part is at the top.
+  const parts = [];
+  if (!q || app.length) parts.push({ id: 'appearance', html: `<h2>Appearance</h2>` + app.map(x => optionHtml(x, 'Appearance', o)).join('') });
+  let ext = `<h2 style="display:flex;align-items:center;gap:10px">Extensions${q ? '' : `<span class="grow"></span><div class="btn small${mark(o.markReload)}">${ic('rotate-cw')}Reload</div>`}</h2>`;
+  if (!q) ext += `<div style="color:var(--dim);max-width:820px">The plugins of this window. A switch turns a plugin on or off. <b style="color:var(--text);font-weight:600">Reload</b> reads all plugins again. A plugin can start programs with your rights: add only plugins that you trust.</div>` + pluginList(o);
+  parts.push({ id: 'extensions', html: ext });
+  plugs.forEach(x => parts.push({ id: x.p.name, html: `<h3>${x.p.title}<span class="nm mono">${x.p.name}</span></h3>` + x.opts.map(opt => optionHtml(opt, x.p.title, o)).join('') }));
+  const from = o.startAt ? Math.max(0, parts.findIndex(x => x.id === o.startAt)) : 0;
+  const list = parts.slice(from).map(x => x.html).join('');
+  const scroll = '';
+
+  return `<div class="sp${mark(o.markPage)}">
+    <div class="sp-top"><div class="search${q ? ' set' : ''}">${ic('search')}${q ? `<span>${q}</span><span class="count">${total} options</span>` : '<span class="ph">Search settings</span>'}</div></div>
+    <div class="sp-body"><div class="tree">${tree}</div><div class="list"><div${scroll}>${list}</div></div></div></div>`;
+}
+
+// ---- A plugin page ------------------------------------------------------------
+
+const PACKAGES = [
+  ['com.android.car.settings', '14', true],
+  ['com.android.car.media', '14', false],
+  ['com.hkmc.navigation', '3.2.118', true],
+  ['com.hkmc.radio', '2.0.7', false],
+  ['com.hkmc.vehiclesettings', '5.1.0', true],
+  ['com.google.android.apps.maps', '11.104.1', false],
+  ['com.spotify.music', '8.9.88', false],
+];
+
+function cn(name, o) { return o.names ? `<span class="cn">${name}</span>` : ''; }
+function cb(o) { return o.names ? ' cbox' : ''; }
+
+function appsPage(o) {
+  const rows = PACKAGES.map((p, i) => `<div class="lrow${i === 2 ? ' sel' : ''}${i === 0 ? cb(o) : ''}">${i === 0 ? cn('ListRow', o) : ''}
+      <span class="pk mono">${p[0]}</span><span class="ver mono">${p[1]}</span>
+      ${p[2] ? `<span class="badge">running</span>` : '<span style="width:58px"></span>'}
+      <div class="btn small${i === 0 ? cb(o) : ''}">${i === 0 ? cn('Button', o) : ''}${ic('square')}Force stop</div>
+      <div class="btn small danger">${ic('eraser')}Clear data</div>
+      <div class="btn small ghost${i === 0 ? cb(o) : ''}" style="width:24px;padding:0;justify-content:center">${i === 0 ? cn('IconButton', o) : ''}${ic('ellipsis')}</div></div>`).join('');
+  return `<div class="pp${mark(o.markPage)}">
+    <h2>App manager<span class="by mono">app-manager</span></h2>
+    <div class="sect${cb(o)}">${cn('Section', o)}<div class="sh">${ic('package')}Packages<span class="grow"></span><span style="color:var(--dim);font-weight:400;font-size:12px">R8YL70ED51F</span></div>
+      <div class="sb">
+        <div class="hrow">
+          <div class="tf${cb(o)}" style="width:340px">${cn('TextField', o)}<span class="ph">Filter packages</span></div>
+          <div class="seg${cb(o)}">${cn('SegmentedControl', o)}<div class="on">User</div><div>System</div><div>All</div></div>
+          <div class="ctl-row${cb(o)}">${cn('Switch', o)}<div class="sw on"></div>Only running</div>
+          <span class="grow"></span>
+          <div class="btn${cb(o)}">${cn('Button', o)}${ic('rotate-cw')}Refresh</div>
+        </div>
+        <div class="lwrap${cb(o)}">${cn('Column', o)}${rows}</div>
+        <div class="foot"><span class="${o.names ? 'cbox' : ''}" style="position:relative">${cn('Text', o)}7 of 142 packages</span><span class="grow"></span>
+          <span>Reading package sizes</span><div class="prog${cb(o)}">${cn('Progress', o)}<div></div></div></div>
+      </div></div>
+    <div class="sect${cb(o)}">${cn('Section', o)}<div class="sh">${ic('shield')}Permissions of com.hkmc.navigation</div>
+      <div class="sb" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px 24px">
+        ${['ACCESS_FINE_LOCATION', 'RECORD_AUDIO', 'POST_NOTIFICATIONS', 'READ_CONTACTS', 'CAMERA', 'BLUETOOTH_CONNECT'].map((p, i) =>
+          `<div class="ctl-row${i === 0 ? cb(o) : ''}">${i === 0 ? cn('Checkbox', o) : ''}<div class="box${i % 3 !== 2 ? ' on' : ''}">${i % 3 !== 2 ? ic('check') : ''}</div><span class="mono" style="color:var(--text)">${p}</span></div>`).join('')}
+      </div></div>
+  </div>`;
+}
+
+function brokenPage(o) {
+  return `<div class="pp"><div class="bigerr">
+    <div class="h">${ic('triangle-alert')}The plugin Issue recorder stopped</div>
+    <div style="color:var(--dim)">An error that the plugin did not catch stopped it. Its pages, its card and its helpers stopped too.</div>
+    <pre>pages/record.lua:88: attempt to index a nil value (local 'track')
+  pages/record.lua:88: in function 'onPressed'
+  main.lua:31: in function &lt;main.lua:27&gt;</pre>
+    <div style="display:flex;gap:8px"><div class="btn main">${ic('rotate-cw')}Reload</div><div class="btn">${ic('file-text')}Show the plugin log</div></div>
+  </div></div>`;
+}
+
+// ---- Cases ---------------------------------------------------------------------
+
+const MANY = [
+  { icon: 'package', label: 'Apps', id: 'apps', full: 'Apps', plugin: 'app-manager' },
+  { icon: 'circle-dot', label: 'Recorder', id: 'rec', full: 'Recorder', plugin: 'recorder' },
+  { icon: 'camera', label: 'Shot', id: 'shot', full: 'Shot', plugin: 'design-shot' },
+  { icon: 'gauge', label: 'Vehicle', id: 'veh', full: 'Vehicle', plugin: 'vhal-tools' },
+  { icon: 'wifi', label: 'Network', id: 'net', full: 'Network', plugin: 'net-tools' },
+  { icon: 'cpu', label: 'CPU', id: 'cpu', full: 'CPU load', plugin: 'perf' },
+  { icon: 'memory-stick', label: 'Memory', id: 'mem', full: 'Memory', plugin: 'perf' },
+  { icon: 'battery-medium', label: 'Power', id: 'pwr', full: 'Power rails', plugin: 'perf' },
+];
+
+const CASES = [
+  { title: '1. The settings page',
+    text: ['The gear is the last item of the rail, at the bottom, always. The settings page fills the area under the menu bar.',
+           'The tree at the left has the parts of the app (only Appearance in this mockup), then Extensions, with one item for each plugin that has options. A click on an item scrolls the list to its part.',
+           'The list at the right scrolls as a whole. Each option has its part in grey before its title, its description, and its control.'],
+    o: { page: 'settings', markGear: true, markPage: true } },
+  { title: '2. Extensions: the plugin list, and the log of a plugin',
+    text: ['Extensions starts with all plugins of the window: title, name, where it comes from, and its state. A switch turns a plugin on or off. The app keeps the switch.',
+           'Design screenshot failed at load: its manifest is fine, but a register call has a key with a typo. The error names the file and the line. Its options are not in the tree.',
+           'Log shows the last lines of the plugin: its print calls and errors, and the error output of its helpers (yellow: a warning that the helper wrote).',
+           'Reload reads all plugins again, with no restart.'],
+    o: { page: 'settings', treeOn: 'extensions', startAt: 'extensions', logOf: 'recorder', markList: true, markReload: true } },
+  { title: '3. The options of a plugin',
+    text: ['The options of Issue recorder, in the order of its registerSetting calls. Four kinds: a text field (string), a number field with its range (integer, number), a check box (boolean) and a drop-down (choice).',
+           'Video bit rate is not at its default: a blue line at its left marks it. On hover, Reset gives back the default.',
+           'A change shows at once in this window: the plugin\'s onChanged handler runs. Other windows get it at their next start.'],
+    o: { page: 'settings', treeOn: 'recorder', startAt: 'recorder', hoverOpt: 'bitrate', markOpt: 'bitrate' } },
+  { title: '4. Search',
+    text: ['The search finds options by title, description and key, in all parts. Here "pre" finds two options of Issue recorder. Parts with no match are hidden; the tree shows the count of each part.'],
+    o: { page: 'settings', search: 'pre', treeOn: 'recorder' } },
+  { title: '5. A plugin page',
+    text: ['App manager registered one page: the Apps item on the rail, after the pages of the app, with a space between them. The page was built when the user first opened it.',
+           'The menu bar and its Device drop-down stay. The plugin reaches the device of the window through dev.',
+           'Everything on the page is a component of the app, with the theme\'s colors. The plugin built the tree once, and changes it with setText, setValue, add and remove. The app draws it, scrolls the page, and sends onPressed and onChanged to the plugin.'],
+    o: { page: 'apps', markPages: true } },
+  { title: '6. The same page, with the name of each component',
+    text: ['Only in the mockup: a tag names the component of each part. Section, TextField, SegmentedControl, Switch, Button, Column of ListRow, IconButton, Text, Progress, Checkbox.'],
+    o: { page: 'apps', names: true } },
+  { title: '7. More plugin pages than the rail can show',
+    text: ['Here 8 plugin pages. The rail shows as many as fit; the rest go into More, which opens a list of them with the name of each plugin. The gear always shows.'],
+    o: { page: 'apps', pluginPages: MANY, overflow: true, moreOpen: true, markMore: true } },
+  { title: '8. A page whose plugin stopped',
+    text: ['An error that the plugin did not catch stopped it. Its pages show the error with the file, the line and the traceback, and Reload. The app and the other plugins go on.'],
+    o: { page: 'broken', pluginPages: [{ icon: 'package', label: 'Apps', id: 'apps' }, { icon: 'circle-dot', label: 'Recorder', id: 'broken' }] } },
+  { title: '9. The light theme',
+    text: ['The settings page and plugin pages follow the theme. A plugin names colors only by the theme\'s names and the user colors.'],
+    o: { page: 'settings', theme: 'light', treeOn: 'recorder', startAt: 'recorder' } },
+];
+
+document.getElementById('cases').innerHTML = CASES.map(c =>
+  `<h2 class="case">${c.title}</h2><ul class="case">${c.text.map(t => `<li>${t}</li>`).join('')}</ul>${windowOf(c.o)}`).join('');
+lucide.createIcons();
+</script>
+</body>
+</html>

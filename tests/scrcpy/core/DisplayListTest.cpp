@@ -108,6 +108,7 @@ TEST_CASE(
       "    mPrimaryDisplayDevice=Overlay #1(local:4)\n";
   const auto displays = DisplayList::parse(text);
   std::vector<uint32_t> ids;
+  ids.reserve(displays.size());
   for (const Display& display : displays) {
     ids.push_back(display.id);
   }

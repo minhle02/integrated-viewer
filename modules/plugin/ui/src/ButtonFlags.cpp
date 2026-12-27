@@ -2,16 +2,18 @@
 
 #include <imgui_internal.h>
 
+#include <cstdint>
+
 namespace iv::plugin {
 
 ImGuiButtonFlags ButtonFlags::of(
     const std::initializer_list<ImGuiButtonFlags> i_flags) {
-  ImGuiButtonFlags joined =
-      ImGuiButtonFlags_NoNavFocus | ImGuiButtonFlags_NoFocus;
+  uint32_t joined = static_cast<uint32_t>(ImGuiButtonFlags_NoNavFocus) |
+                    static_cast<uint32_t>(ImGuiButtonFlags_NoFocus);
   for (const ImGuiButtonFlags flag : i_flags) {
-    joined |= flag;
+    joined |= static_cast<uint32_t>(flag);
   }
-  return joined;
+  return static_cast<ImGuiButtonFlags>(joined);
 }
 
 }  // namespace iv::plugin

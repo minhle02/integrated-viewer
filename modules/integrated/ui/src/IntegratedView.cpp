@@ -20,9 +20,9 @@ constexpr float SMALLEST_LOWER_RIGHT = 320.0F;
 constexpr std::array<const char*, WIDGET_MAX> CHILD_IDS = {
     "scrcpy", "terminal", "logcat", "scrcpy-2"};
 
-constexpr ImGuiWindowFlags WIDGET_FLAGS =
-    static_cast<ImGuiWindowFlags>(ImGuiWindowFlags_NoScrollbar) |
-    static_cast<ImGuiWindowFlags>(ImGuiWindowFlags_NoScrollWithMouse);
+constexpr ImGuiWindowFlags WIDGET_FLAGS = static_cast<ImGuiWindowFlags>(
+    static_cast<uint32_t>(ImGuiWindowFlags_NoScrollbar) |
+    static_cast<uint32_t>(ImGuiWindowFlags_NoScrollWithMouse));
 
 // A child area of the window, in which a widget draws.
 void widget(const Widget i_widget, const ImVec2 i_size,

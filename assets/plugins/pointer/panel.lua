@@ -1,5 +1,6 @@
 -- Where the mouse is on the device's display, in display pixels, and checks of
--- the overlay's selections. Plugin API 2.
+-- the overlay's selections. Each mirror has its overlay, and the card of a
+-- mirror works on the overlay of that mirror.
 --
 -- Mouse: the position under the mouse now. Compare it with the device's
 -- Pointer location (developer options).
@@ -12,75 +13,88 @@
 -- to stop.
 -- Clear: takes out the shapes of this plugin.
 
-local lastPress = nil
-local picked = "Picked: -"
+-- The global is the channel of the first mirror.
+local firstMirror = scrcpyChannel
 
 local function at(x, y)
   return string.format("%.0f, %.0f", x, y)
 end
 
-overlay.onInput(function(event)
-  if event.kind == "press" then
-    lastPress = at(event.x, event.y)
-  end
-end)
+-- The tools of one mirror: its overlay, and what its card shows.
+local function toolsOf(overlay)
+  local tools = { overlay = overlay, lastPress = nil, picked = "Picked: -" }
+  overlay.onInput(function(event)
+    if event.kind == "press" then
+      tools.lastPress = at(event.x, event.y)
+    end
+  end)
+  -- A rotation clears the overlay.
+  overlay.onResize(function()
+    tools.picked = "Picked: -"
+  end)
+  return tools
+end
+
+local first = toolsOf(firstMirrorWindowsOverlay)
+local second = toolsOf(secondMirrorWindowsOverlay)
 
 -- Each one loops until a selection ends with a reason, such as "cancelled"
 -- after Esc. A second press of the button ends the task at its wait.
-local function region()
+local function region(tools)
+  local overlay = tools.overlay
   while true do
     local box, why = overlay.selectRegion()
     if not box then
-      picked = "Region: " .. why
+      tools.picked = "Region: " .. why
       return
     end
     overlay.rect(box.x, box.y, box.w, box.h, { stroke = "yellow", width = 2 })
     overlay.text(box.x, box.y + box.h + 4,
       string.format("%.0f x %.0f", box.w, box.h), { fill = "yellow" })
-    picked = string.format("Region: %s, %.0f x %.0f", at(box.x, box.y), box.w,
-      box.h)
+    tools.picked = string.format("Region: %s, %.0f x %.0f", at(box.x, box.y),
+      box.w, box.h)
   end
 end
 
-local function point()
+local function point(tools)
+  local overlay = tools.overlay
   while true do
     local x, y = overlay.selectPoint()
     if not x then
-      picked = "Point: " .. y  -- the reason
+      tools.picked = "Point: " .. y  -- the reason
       return
     end
     overlay.circle(x, y, 10, { stroke = "accent", width = 2 })
     overlay.text(x + 14, y - 8, at(x, y), { fill = "accent" })
-    picked = "Point: " .. at(x, y)
+    tools.picked = "Point: " .. at(x, y)
   end
 end
 
-local function clear()
-  overlay.clear()
-  picked = "Picked: -"
-  lastPress = nil
+local function clear(tools)
+  tools.overlay.clear()
+  tools.picked = "Picked: -"
+  tools.lastPress = nil
 end
 
--- A rotation clears the overlay.
-overlay.onResize(function()
-  picked = "Picked: -"
-end)
+plugin.registerMirrorPluginCard{ build = function(card, channel)
+  local tools = channel == firstMirror and first or second
+  local overlay = tools.overlay
+  local grid = ui.GridLayout{ rows = 1, cols = 3, title = "POINTER" }
+  grid:at(1, 1, ui.IconButton{ icon = "square-dashed", text = "Region",
+    onPressed = function() region(tools) end })
+  grid:at(1, 2, ui.IconButton{ icon = "crosshair", text = "Point",
+    onPressed = function() point(tools) end })
+  grid:at(1, 3, ui.IconButton{ icon = "eraser", text = "Clear",
+    onPressed = function() clear(tools) end })
+  card:add(grid)
 
-local tools = ui.GridLayout{ rows = 1, cols = 3, title = "POINTER" }
-tools:at(0, 0, ui.IconButton{ icon = "square-dashed", text = "Region",
-  onPressed = region })
-tools:at(0, 1, ui.IconButton{ icon = "crosshair", text = "Point",
-  onPressed = point })
-tools:at(0, 2, ui.IconButton{ icon = "eraser", text = "Clear",
-  onPressed = clear })
-panel.add(tools)
-
-panel.add(ui.Custom{ width = 268, height = 74, draw = function(ui)
-  local x, y = overlay.pointer()
-  local w, h = overlay.size()
-  ui.text(0, 0, "Mouse: " .. (x and at(x, y) or "-"), { fill = "text" })
-  ui.text(0, 18, "Press: " .. (lastPress or "-"), { fill = "dim" })
-  ui.text(0, 36, picked, { fill = "dim" })
-  ui.text(0, 54, "Display: " .. (w and string.format("%.0f x %.0f", w, h) or "-"),
-    { fill = "dim" })
-end })
+  card:add(ui.Custom{ width = 268, height = 74, draw = function(ui)
+    local x, y = overlay.pointer()
+    local w, h = overlay.size()
+    ui.text(0, 0, "Mouse: " .. (x and at(x, y) or "-"), { fill = "text" })
+    ui.text(0, 18, "Press: " .. (tools.lastPress or "-"), { fill = "dim" })
+    ui.text(0, 36, tools.picked, { fill = "dim" })
+    ui.text(0, 54, "Display: " .. (w and string.format("%.0f x %.0f", w, h) or "-"),
+      { fill = "dim" })
+  end })
+end }

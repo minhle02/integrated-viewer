@@ -26,11 +26,14 @@ struct ChildProcess;
 // returns after PROCESS_CHECK at most, to see whether it ended: the end of
 // its output is not its end, because a process that it started may hold the
 // output open. On Windows, where a pipe cannot be polled, that pass also reads
-// and writes the pipes.
+// and writes the pipes. While they move bytes, a wait returns after PIPE_BUSY.
 class PollReactor final : public ports::Reactor {
  public:
   static constexpr size_t READ_PIECE = size_t{64U} * 1024U;
   static constexpr std::chrono::milliseconds PROCESS_CHECK{50};
+  // The check while pipes move bytes, and how long after the last bytes.
+  static constexpr std::chrono::milliseconds PIPE_BUSY{1};
+  static constexpr std::chrono::milliseconds PIPE_BUSY_FOR{100};
   // From the request to end to the kill, for a process that the owner closes.
   static constexpr std::chrono::milliseconds STOP_GRACE{500};
 
@@ -49,6 +52,7 @@ class PollReactor final : public ports::Reactor {
   void open(ports::ChannelKey i_channel, const ports::Endpoint& i_to) override;
   void send(ports::ChannelKey i_channel,
             std::vector<std::byte> i_bytes) override;
+  void closeInput(ports::ChannelKey i_channel) override;
   void pauseRead(ports::ChannelKey i_channel) override;
   void resumeRead(ports::ChannelKey i_channel) override;
   void close(ports::ChannelKey i_channel) override;
@@ -65,6 +69,13 @@ class PollReactor final : public ports::Reactor {
     // A process channel: its process, until it ends.
     std::shared_ptr<ChildProcess> child;
     bool outputEnded = false;
+    // The error output of a process whose errors come apart: the end to poll,
+    // as socket. errorsEnded: none comes, or it ended.
+    int64_t errorSocket = -1;
+    bool errorsEnded = true;
+    // The owner ended the input: it ends once out is written.
+    bool inputEnds = false;
+    bool inputClosed = false;
   };
 
   // A process of a channel that closed, until it ends.
@@ -81,7 +92,14 @@ class PollReactor final : public ports::Reactor {
   void openProcess(ports::ChannelKey i_channel, const ports::Process& i_to);
   // Writes what waits, until the socket takes no more.
   void flush(Channel& o_channel);
+  // Ends the input of a process when the owner asked and all is written.
+  void endInputIfWritten(Channel& o_channel);
   void readOnce(Channel& o_channel);
+  void readErrorsOnce(Channel& o_channel);
+  // Reads each output of a process channel once, where it can.
+  void readProcess(Channel& o_channel);
+  // Writes and reads the pipes of a process that cannot be polled.
+  void servicePipes(Channel& o_channel);
   void fail(Channel& o_channel, std::optional<base::Error> i_error);
   // Closes the socket or the process of a channel.
   void release(Channel& o_channel);
@@ -102,6 +120,7 @@ class PollReactor final : public ports::Reactor {
   std::vector<Ending> m_ending;
   std::vector<ports::IoEvent> m_pending;  // to deliver from the next wait
   std::vector<std::byte> m_buffer;
+  base::Clock::time_point m_pipesBusyUntil{};
 };
 
 }  // namespace iv::platform

@@ -83,7 +83,7 @@ TEST_CASE(
   }
 
   std::string wrong = next;
-  wrong[10] ^= 0x01;
+  wrong[10] = static_cast<char>(static_cast<uint8_t>(wrong[10]) ^ 1U);
   const JournalRead read = readAll(good + wrong + next);
   CHECK(read.records.size() == 1U);
   CHECK(read.goodBytes == good.size());

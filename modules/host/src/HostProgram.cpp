@@ -128,7 +128,7 @@ int HostProgram::run() {
     m_ports.streams.loop->start();
   }
   m_pacing =
-      std::jthread([this](const std::stop_token i_stop) { pace(i_stop); });
+      std::jthread([this](const std::stop_token& i_stop) { pace(i_stop); });
   {
     const std::scoped_lock lock(m_pumpMutex);
     m_engine = std::make_unique<HostEngine>(
@@ -228,7 +228,7 @@ void HostProgram::setDue(
   m_dueChanged.notify_all();
 }
 
-void HostProgram::pace(const std::stop_token i_stop) {
+void HostProgram::pace(const std::stop_token& i_stop) {
   std::unique_lock lock(m_dueMutex);
   while (!i_stop.stop_requested()) {
     if (!m_due) {

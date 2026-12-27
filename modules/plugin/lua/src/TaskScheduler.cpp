@@ -18,7 +18,7 @@ constexpr int32_t TRACE_LEVELS = 12;
 // After the function of the plugin returned: its results are the whole stack.
 int bodyDone(lua_State* const o_lua, const int /*i_status*/,
              const lua_KContext /*i_context*/) {
-  PluginContext& context = Sandbox::contextOf(o_lua);
+  const PluginContext& context = Sandbox::contextOf(o_lua);
   context.scheduler->keepResults(o_lua, lua_gettop(o_lua));
   return 0;
 }
@@ -37,7 +37,8 @@ TaskScheduler::TaskScheduler(lua_State* const o_main, PluginContext& o_context,
     : m_main(o_main), m_context(o_context), m_most(i_most) {}
 
 std::optional<uint64_t> TaskScheduler::create(lua_State* const o_from,
-                                              const int32_t i_args) {
+                                              const int32_t i_args,
+                                              const uint8_t i_owner) {
   if (liveCount() >= m_most) {
     return std::nullopt;
   }
@@ -51,6 +52,7 @@ std::optional<uint64_t> TaskScheduler::create(lua_State* const o_from,
   lua_xmove(o_from, thread, i_args + 1);
   Task task;
   task.id = ++m_lastId;
+  task.owner = i_owner;
   task.thread = thread;
   task.threadRef = threadRef;
   task.startValues = i_args + 1;
@@ -164,7 +166,28 @@ void TaskScheduler::cancelAll() {
   }
   for (const uint64_t id : ids) {
     if (const auto error = cancel(id, m_main)) {
-      IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.id, *error);
+      IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.name,
+                     *error);
+      m_context.log.add(PLUGIN_LOG_LEVEL_WARNING,
+                        std::format("a task that ended: {}", *error));
+    }
+  }
+}
+
+void TaskScheduler::cancelOwned(const uint8_t i_owner) {
+  std::vector<uint64_t> ids;
+  for (const auto& [id, task] : m_tasks) {
+    if (task.owner == i_owner && task.state != TASK_STATE_ENDED &&
+        task.state != TASK_STATE_RUNNING) {
+      ids.push_back(id);
+    }
+  }
+  for (const uint64_t id : ids) {
+    if (const auto error = cancel(id, m_main)) {
+      IV_LOG_WARNING("plugin {}: a task that ended: {}", m_context.name,
+                     *error);
+      m_context.log.add(PLUGIN_LOG_LEVEL_WARNING,
+                        std::format("a task that ended: {}", *error));
     }
   }
 }
@@ -192,7 +215,7 @@ int32_t TaskScheduler::pushWake(lua_State* const o_lua, Task& o_task) {
   if (std::holds_alternative<ExecWait>(wait)) {
     const ExecStatus status =
         o_task.execAnswer ? o_task.execAnswer->status : EXEC_STATUS_FAILED;
-    if (status == EXEC_STATUS_OK) {
+    if (o_task.execAnswer && status == EXEC_STATUS_OK) {
       const std::string& output = o_task.execAnswer->output;
       lua_pushlstring(o_lua, output.data(), output.size());
       o_task.execAnswer.reset();
@@ -226,7 +249,9 @@ int32_t TaskScheduler::pushWake(lua_State* const o_lua, Task& o_task) {
 
 int32_t TaskScheduler::pushCapture(lua_State* const o_lua,
                                    const CaptureWait& i_wait) {
-  OverlayScene* const scene = m_context.scene;
+  OverlayScene* const scene = i_wait.slot < MIRROR_SLOT_MAX
+                                  ? m_context.scenes.at(i_wait.slot)
+                                  : nullptr;
   if (scene == nullptr) {
     lua_pushnil(o_lua);
     lua_pushliteral(o_lua, "cancelled");
@@ -374,8 +399,10 @@ void TaskScheduler::end(Task& o_task) {
   o_task.state = TASK_STATE_ENDED;
   o_task.wait = std::monostate{};
   // A capture ends with the task that made it.
-  if (m_context.scene != nullptr) {
-    m_context.scene->endCaptureOfTask(m_context.slot, o_task.id);
+  for (OverlayScene* const scene : m_context.scenes) {
+    if (scene != nullptr) {
+      scene->endCaptureOfTask(m_context.index, o_task.id);
+    }
   }
   luaL_unref(m_main, LUA_REGISTRYINDEX, o_task.threadRef);
   o_task.threadRef = LUA_NOREF;
@@ -409,7 +436,9 @@ bool TaskScheduler::isOver(const Task& i_task,
     return job->job->status() != JOB_STATUS_RUNNING;
   }
   if (const auto* const capture = std::get_if<CaptureWait>(&i_task.wait)) {
-    const OverlayScene* const scene = m_context.scene;
+    const OverlayScene* const scene = capture->slot < MIRROR_SLOT_MAX
+                                          ? m_context.scenes.at(capture->slot)
+                                          : nullptr;
     // A capture that is not the one that has the input has ended.
     return scene == nullptr || scene->hasEvent(capture->capture) ||
            !scene->capture() || scene->capture()->id != capture->capture;
@@ -429,6 +458,9 @@ bool TaskScheduler::isOver(const StreamWait& i_wait) {
       return stream.hasLine(i_wait.channel) || stream.drained(i_wait.channel);
     case STREAM_WAIT_WRITE:
       return stream.canWrite() || stream.phase() == STREAM_PHASE_ENDED;
+    case STREAM_WAIT_EXACT:
+      return stream.waiting(i_wait.channel) >= i_wait.count ||
+             stream.phase() == STREAM_PHASE_ENDED;
     case STREAM_WAIT_END:
     case STREAM_WAIT_MAX:
       break;

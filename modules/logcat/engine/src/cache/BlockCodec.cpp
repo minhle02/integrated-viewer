@@ -240,7 +240,7 @@ std::expected<EncodedBlock, base::Error> BlockCodec::encode(
       columnOut.text(line.clockTime);
       continue;
     }
-    const int64_t ms = *msOf(line.clockTime);
+    const int64_t ms = msOf(line.clockTime).value_or(0);
     columnOut.signedVarint(ms - before);
     before = ms;
     if (record.firstMs < 0) {

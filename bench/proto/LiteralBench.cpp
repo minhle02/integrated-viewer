@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <iterator>
 #include <print>
@@ -25,7 +27,14 @@
 
 namespace {
 
-using namespace iv::logcat;
+using iv::logcat::LiteralMatcher;
+using iv::logcat::LogLine;
+using iv::logcat::LogLineParser;
+using iv::logcat::PatternPlan;
+using iv::logcat::PLAN_LITERALS;
+using iv::logcat::PlanLiteral;
+using iv::logcat::TextMatch;
+using iv::logcat::TextMatcher;
 using Clock = std::chrono::steady_clock;
 
 constexpr size_t CHUNK = size_t{1} << 20U;
@@ -44,12 +53,14 @@ double best(const int i_repeats, Work&& i_work) {
 
 }  // namespace
 
-int main(int i_count, char** i_arguments) {
+int runMain(int i_count, char** i_arguments) {
   if (i_count < 2) {
     std::println(stderr, "usage: iv_literal_proto <file.log> [repeats]");
     return 2;
   }
-  const int repeats = i_count > 2 ? std::atoi(i_arguments[2]) : 5;
+  const int repeats =
+      i_count > 2 ? static_cast<int>(std::strtol(i_arguments[2], nullptr, 10))
+                  : 5;
   std::ifstream file(i_arguments[1], std::ios::binary);
   const std::string text((std::istreambuf_iterator<char>(file)),
                          std::istreambuf_iterator<char>());
@@ -159,4 +170,15 @@ int main(int i_count, char** i_arguments) {
         chunksByLiteral == chunksByEngine ? "" : " DIFFERENT");
   }
   return 0;
+}
+
+int main(const int i_count, char** const i_arguments) {
+  try {
+    return runMain(i_count, i_arguments);
+  } catch (const std::exception& error) {
+    std::fputs(error.what(), stderr);
+  } catch (...) {
+    std::fputs("unknown error", stderr);
+  }
+  return EXIT_FAILURE;
 }

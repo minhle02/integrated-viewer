@@ -170,7 +170,7 @@ void RowPatterns::findWord(const Entry& i_entry, const size_t i_word,
 
 void RowPatterns::prepare(const ColumnSource& i_block,
                           const MessageBlock& i_messages,
-                          const size_t i_aliveLines, MessageStats& io_stats) {
+                          const size_t i_aliveLines, MessageStats& o_stats) {
   const size_t lines = i_messages.lineCount();
   const bool worth = lines > 0U && i_aliveLines * LOOKED_AT_IN >= lines;
   // Whether every text of the block is ASCII, found when a pattern needs it.
@@ -195,34 +195,34 @@ void RowPatterns::prepare(const ColumnSource& i_block,
     m_possible[index] = 1U;
     if (m_skip[index] > 0U) {
       --m_skip[index];  // it was busy in the blocks before: not tried again yet
-      ++io_stats.regexes;
+      ++o_stats.regexes;
       continue;
     }
     if (!worth || !entry.usable ||
         (entry.plan.needsAsciiText() && !allAscii())) {
-      ++io_stats.regexes;
+      ++o_stats.regexes;
       continue;
     }
     // The lines that have each word. For a pattern that needs atoms, as soon
     // as too many lines have one, the rest is not looked for.
     const size_t wordsOfBits = (lines + 63U) / 64U;
     std::vector<std::vector<uint64_t>> words(entry.words.size());
-    std::vector<uint64_t> union_(wordsOfBits, 0U);
+    std::vector<uint64_t> anyWord(wordsOfBits, 0U);
     bool busy = false;
     for (size_t word = 0U; word < entry.words.size() && !busy; ++word) {
       findWord(entry, word, i_block, i_messages, words[word]);
       if (entry.plan.kind() == PLAN_PREFILTER) {
         size_t count = 0U;
         for (size_t at = 0U; at < wordsOfBits; ++at) {
-          union_[at] |= words[word][at];
-          count += static_cast<size_t>(std::popcount(union_[at]));
+          anyWord[at] |= words[word][at];
+          count += static_cast<size_t>(std::popcount(anyWord[at]));
         }
         busy = count * BUSY_LINES_IN > lines;
       }
     }
     if (busy) {
       m_skip[index] = SKIP_BLOCKS;
-      ++io_stats.regexes;
+      ++o_stats.regexes;
       continue;
     }
     std::vector<uint64_t>& yes = m_yes[index];
@@ -239,12 +239,12 @@ void RowPatterns::prepare(const ColumnSource& i_block,
       for (size_t at = 0U; at < wordsOfBits; ++at) {
         ask[at] &= ~yes[at];  // what is known is not asked
       }
-      ++io_stats.literals;
+      ++o_stats.literals;
     } else {
       // The atoms found in each line that has any of their words.
       std::vector<int> found;
       for (size_t line = 0U; line < lines; ++line) {
-        if (!testBit(union_, line)) {
+        if (!testBit(anyWord, line)) {
           continue;
         }
         found.clear();
@@ -257,7 +257,7 @@ void RowPatterns::prepare(const ColumnSource& i_block,
           setBit(ask, line);
         }
       }
-      ++io_stats.candidates;
+      ++o_stats.candidates;
     }
     m_modes[index] = MODE_PLAN;
     m_possible[index] = (anyBit(yes) || anyBit(ask)) ? 1U : 0U;
@@ -271,26 +271,25 @@ bool RowPatterns::anyPossible() const {
 
 Answer RowPatterns::ask(const size_t i_pattern, const size_t i_line) const {
   if (m_modes[i_pattern] == MODE_REGEX) {
-    return Answer::Ask;
+    return Answer::ANSWER_ASK;
   }
   if (testBit(m_yes[i_pattern], i_line)) {
-    return Answer::Yes;
+    return Answer::ANSWER_YES;
   }
-  return testBit(m_ask[i_pattern], i_line) ? Answer::Ask : Answer::No;
+  return testBit(m_ask[i_pattern], i_line) ? Answer::ANSWER_ASK
+                                           : Answer::ANSWER_NO;
 }
 
 Answer RowPatterns::askAny(const size_t i_line) const {
   bool ask = false;
   for (size_t index = 0U; index < m_modes.size(); ++index) {
-    if (m_modes[index] == MODE_REGEX) {
-      ask = true;
-    } else if (testBit(m_yes[index], i_line)) {
-      return Answer::Yes;
-    } else if (testBit(m_ask[index], i_line)) {
-      ask = true;
+    const bool regex = m_modes[index] == MODE_REGEX;
+    if (!regex && testBit(m_yes[index], i_line)) {
+      return Answer::ANSWER_YES;
     }
+    ask = ask || regex || testBit(m_ask[index], i_line);
   }
-  return ask ? Answer::Ask : Answer::No;
+  return ask ? Answer::ANSWER_ASK : Answer::ANSWER_NO;
 }
 
 }  // namespace iv::logcat

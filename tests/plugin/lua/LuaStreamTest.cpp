@@ -1,4 +1,4 @@
-// The streams of plugin API 2: dev.spawn, dev.connect, and the readers.
+// The streams of adbDeviceChannel: spawn, openTunnel, and the readers.
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
 #include <string>
@@ -21,23 +21,23 @@ FakeStream& streamOf(test::Loaded& o_loaded, const size_t i_index = 0U) {
 
 }  // namespace
 
-TEST_CASE("Streams: API 1 has no spawn") {
+TEST_CASE("Streams: adbDeviceChannel has spawn and openTunnel") {
   const auto loaded = load(R"(
-    panel.add(ui.IconButton{ icon = "play", text = "x",
-      onPressed = function(dev) assert(dev.spawn == nil) end })
-  )",
-                           1U);
+    assert(type(adbDeviceChannel.spawn) == "function")
+    assert(type(adbDeviceChannel.openTunnel) == "function")
+    assert(adbDeviceChannel.connect == nil)
+  )");
   CHECK(loaded->error().empty());
 }
 
 TEST_CASE("Streams: spawn waits for the process, then reads its lines") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local p = dev.spawn("getevent -l")
-      dev.shell("open")
-      for line in p.stdout:lines() do dev.shell("out " .. line) end
-      dev.shell("err " .. p.stderr:read())
-      dev.shell("code " .. p:wait())
+      local p = adbDeviceChannel.spawn("getevent -l")
+      adbDeviceChannel.shell("open")
+      for line in p.stdout:lines() do adbDeviceChannel.shell("out " .. line) end
+      adbDeviceChannel.shell("err " .. p.stderr:read())
+      adbDeviceChannel.shell("code " .. p:wait())
     end)
   )");
   loaded->tick();
@@ -66,14 +66,14 @@ TEST_CASE("Streams: spawn waits for the process, then reads its lines") {
 TEST_CASE("Streams: read gives at most max, and nil at the end") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local s = dev.connect("tcp:8080")
-      dev.shell(s:read(3))
-      dev.shell(s:read())
-      dev.shell(tostring(s:read()))
+      local s = adbDeviceChannel.openTunnel("tcp:8080")
+      adbDeviceChannel.shell(s:read(3))
+      adbDeviceChannel.shell(s:read())
+      adbDeviceChannel.shell(tostring(s:read()))
     end)
   )");
   loaded->tick();
-  CHECK(loaded->device.calls == Calls{"connect tcp:8080"});
+  CHECK(loaded->device.calls == Calls{"tunnel tcp:8080"});
   FakeStream& stream = streamOf(*loaded);
   stream.open(false);
   stream.give(STREAM_CHANNEL_STDOUT, "hello");
@@ -81,17 +81,17 @@ TEST_CASE("Streams: read gives at most max, and nil at the end") {
   stream.end();
   loaded->tick();
   CHECK(loaded->device.calls ==
-        Calls{"connect tcp:8080", "shell hel", "shell lo", "shell nil"});
+        Calls{"tunnel tcp:8080", "shell hel", "shell lo", "shell nil"});
 }
 
 TEST_CASE("Streams: an error gives nil, the reason and the device's message") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local s, why, message = dev.connect("localabstract:x")
-      dev.shell(tostring(s) .. " " .. why .. " " .. message)
-      local p = dev.spawn("ls")
+      local s, why, message = adbDeviceChannel.openTunnel("localabstract:x")
+      adbDeviceChannel.shell(tostring(s) .. " " .. why .. " " .. message)
+      local p = adbDeviceChannel.spawn("ls")
       local a, b = p.stdout:read()
-      dev.shell(tostring(a) .. " " .. b)
+      adbDeviceChannel.shell(tostring(a) .. " " .. b)
     end)
   )");
   loaded->tick();
@@ -103,7 +103,7 @@ TEST_CASE("Streams: an error gives nil, the reason and the device's message") {
   process.end(STREAM_ERROR_NO_DEVICE);
   loaded->tick();
   CHECK(loaded->error().empty());
-  CHECK(loaded->device.calls == Calls{"connect localabstract:x",
+  CHECK(loaded->device.calls == Calls{"tunnel localabstract:x",
                                       "shell nil failed connection refused",
                                       "spawn ls", "shell nil no device"});
 }
@@ -111,12 +111,12 @@ TEST_CASE("Streams: an error gives nil, the reason and the device's message") {
 TEST_CASE("Streams: write waits for room, and stops at the end") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local p = dev.spawn("cat")
-      dev.shell(tostring(p:write("a")))
+      local p = adbDeviceChannel.spawn("cat")
+      adbDeviceChannel.shell(tostring(p:write("a")))
       p:closeInput()
       p:close()
       local ok, why = p:write("b")
-      dev.shell(tostring(ok) .. " " .. why)
+      adbDeviceChannel.shell(tostring(ok) .. " " .. why)
     end)
   )");
   loaded->tick();
@@ -139,9 +139,12 @@ TEST_CASE("Streams: write waits for room, and stops at the end") {
 
 TEST_CASE("Streams: a bad address or command is an error") {
   for (const char* const call :
-       {"dev.connect('tcp:0')", "dev.connect('tcp:70000')",
-        "dev.connect('tcp:80x')", "dev.connect('localabstract:')",
-        "dev.connect('udp:53')", "dev.spawn('')", "dev.spawn(3)"}) {
+       {"adbDeviceChannel.openTunnel('tcp:0')",
+        "adbDeviceChannel.openTunnel('tcp:70000')",
+        "adbDeviceChannel.openTunnel('tcp:80x')",
+        "adbDeviceChannel.openTunnel('localabstract:')",
+        "adbDeviceChannel.openTunnel('udp:53')", "adbDeviceChannel.spawn('')",
+        "adbDeviceChannel.spawn(3)"}) {
     const auto loaded =
         load(std::string("task.spawn(function() ") + call + " end)");
     loaded->tick();
@@ -152,26 +155,29 @@ TEST_CASE("Streams: a bad address or command is an error") {
 
 TEST_CASE("Streams: spawn waits only in a task") {
   const auto loaded = load(R"(
-    local ok, why = pcall(dev.spawn, "ls")
+    local ok, why = pcall(adbDeviceChannel.spawn, "ls")
     assert(not ok and why:find("can wait only in a task"))
   )");
   CHECK(loaded->error().empty());
 }
 
-TEST_CASE("Streams: with no mirror, or too many streams, none opens") {
+TEST_CASE("Streams: with no device, or too many streams, none opens") {
+  // The error shows what spawn gave: with no device, a shell is dropped.
   const auto loaded = load(R"(
     task.spawn(function()
-      local p, why = dev.spawn("ls")
-      dev.shell(tostring(p) .. " " .. why)
+      local p, why = adbDeviceChannel.spawn("ls")
+      error("got " .. tostring(p) .. " " .. why)
     end)
   )");
-  loaded->tick(false);
-  CHECK(loaded->device.calls == Calls{"shell nil no device"});
+  loaded->device.adbReady = false;
+  loaded->tick();
+  CHECK(has(loaded->error(), "got nil no device"));
+  CHECK(loaded->device.calls.empty());
 
   const auto full = load(R"(
     task.spawn(function()
-      local p, why = dev.spawn("ls")
-      dev.shell(tostring(p) .. " " .. why)
+      local p, why = adbDeviceChannel.spawn("ls")
+      adbDeviceChannel.shell(tostring(p) .. " " .. why)
     end)
   )");
   full->device.full = true;
@@ -183,11 +189,11 @@ TEST_CASE("Streams: a stream closes with <close>, collection and the stop") {
   const auto loaded = load(R"(
     task.spawn(function()
       do
-        local p <close> = dev.spawn("one")
+        local p <close> = adbDeviceChannel.spawn("one")
       end
-      dev.spawn("two")  -- dropped at once
+      adbDeviceChannel.spawn("two")  -- dropped at once
       collectgarbage()
-      kept = dev.spawn("three")
+      kept = adbDeviceChannel.spawn("three")
     end)
   )");
   loaded->tick();
@@ -202,14 +208,14 @@ TEST_CASE("Streams: a stream closes with <close>, collection and the stop") {
   loaded->tick();
   CHECK_FALSE(streamOf(*loaded, 2U).closed);
 
-  loaded->plugin->stop(loaded->device);
+  loaded->plugin->stop();
   CHECK(streamOf(*loaded, 2U).closed);
 }
 
 TEST_CASE("Streams: a cancelled task that waits on a stream lets it go") {
   const auto loaded = load(R"(
     local t = task.spawn(function()
-      local p <close> = dev.spawn("top")
+      local p <close> = adbDeviceChannel.spawn("top")
       p.stdout:read()
     end)
     task.spawn(function() task.sleep(10); t:cancel() end)
@@ -228,7 +234,7 @@ TEST_CASE("Streams: a cancelled task that waits on a stream lets it go") {
 TEST_CASE("Streams: write works only on a process or a socket") {
   const auto loaded = load(R"(
     task.spawn(function()
-      local p = dev.spawn("ls")
+      local p = adbDeviceChannel.spawn("ls")
       p.stdout:write("x")
     end)
   )");
