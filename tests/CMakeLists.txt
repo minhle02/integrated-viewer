@@ -220,9 +220,15 @@ if(NOT EMSCRIPTEN)
       plugin/helper/HelperHubTest.cpp
       plugin/helper/HelperProcessRunTest.cpp
       plugin/helper/HelperProcessesUpdateTest.cpp
-    DEPS iv_plugin_helper iv_plugin_lua iv_platform)
-  target_include_directories(iv_plugin_helper_tests PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+    DEPS iv_plugin_helper iv_platform)
+  # With a plugin in Lua: only where the Lua module is built.
+  if(TARGET iv_plugin_lua)
+    target_sources(iv_plugin_helper_tests PRIVATE
+      plugin/helper/HelperProcessLuaTest.cpp)
+    target_link_libraries(iv_plugin_helper_tests PRIVATE iv_plugin_lua)
+    target_include_directories(iv_plugin_helper_tests PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+  endif()
 endif()
 
 iv_add_test(iv_logcat_api_tests
