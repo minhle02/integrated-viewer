@@ -38,6 +38,9 @@ LogcatWidgetResult LogcatWidgetView::draw(
   const mvu::Dispatch<BookmarksMsg> bookmarks = i_dispatch.child<ToBookmarks>();
 
   LogcatWidgetResult result;
+  if (o_memory.painter != nullptr) {
+    o_memory.painter->see(PaintViews::of(i_state.search, i_state.filters));
+  }
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
   ui::Toolbar::begin("logcat-bar", i_look);
   ui::Text::draw({.text = "Logcat", .kind = ui::TEXT_KIND_DIM}, i_look);
@@ -91,7 +94,8 @@ LogcatWidgetResult LogcatWidgetView::draw(
                                     .stream = i_state.stream,
                                     .offersDevices = true,
                                     .offerBookmark = false,
-                                    .offerFiles = false},
+                                    .offerFiles = false,
+                                    .painter = o_memory.painter},
                                    i_look, o_memory.log, log, files, bookmarks);
   ImGui::EndChild();
   StatusLine::draw(i_state, {.devices = true, .files = false}, i_look);

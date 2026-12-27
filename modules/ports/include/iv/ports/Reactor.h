@@ -57,6 +57,9 @@ struct Received {
   // Of the error output of a process with separateErrors. Each output is in
   // order; the two are not in order with each other.
   bool errors = false;
+  // Not bytes of the output: what a helper that serves adb says of its source.
+  // bytes is then one byte, 1 for connected. See Reactor::serveAdbFrom.
+  bool sourceStatus = false;
 };
 
 // All the bytes sent so far are written.
@@ -111,6 +114,16 @@ class Reactor : public base::Waiter {
   // Closes the channel at once, dropping what was not written. No event of it
   // comes after this. A key that is not open is ignored.
   virtual void close(ChannelKey i_channel) = 0;
+
+  // Where the channels to AdbServer go: to the server of this machine, or,
+  // remote, through the helper that serveAdbFrom names. Each open one closes,
+  // with Closed. Remote, with no helper, a channel to AdbServer cannot open.
+  // A reactor with no processes ignores both.
+  virtual void useAdb(bool /*i_remote*/) {}
+  // The process channel of the helper of the remote adb server. It runs. Its
+  // output is the reactor's from now on; its errors and its end still come to
+  // the sink.
+  virtual void serveAdbFrom(ChannelKey /*i_helper*/) {}
 };
 
 }  // namespace iv::ports

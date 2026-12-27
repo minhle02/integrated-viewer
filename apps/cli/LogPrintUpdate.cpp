@@ -11,8 +11,11 @@ namespace {
 using Out = LogPrintUpdate::Out;
 using Outs = std::vector<Out>;
 
-void effect(Outs& o_out, io::Effect i_effect) {
-  o_out.emplace_back(std::move(i_effect));
+// The effect is made in its place: GCC 14 warns (maybe-uninitialized), with no
+// cause, when a whole io::Effect is moved into the list.
+template <class T>
+void effect(Outs& o_out, T i_effect) {
+  o_out.emplace_back(std::in_place_type<io::Effect>, std::move(i_effect));
 }
 
 void send(Outs& o_out, std::vector<std::byte> i_bytes) {

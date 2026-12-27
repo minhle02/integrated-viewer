@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "iv/ui/Button.h"
+#include "iv/ui/Chip.h"
 #include "iv/ui/Dropdown.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/MarkColor.h"
@@ -76,6 +77,20 @@ ui::SelectableTextSpec titleSpec(const std::string_view i_title,
           .mark = ui::MARK_COLOR_BLUE};
 }
 
+ui::ChipSpec chipSpec(const RemoteChip i_remote) {
+  switch (i_remote) {
+    case REMOTE_CHIP_ON:
+      return {.text = "Remote ADB: On", .tone = ui::CHIP_TONE_ON};
+    case REMOTE_CHIP_FAILED:
+      return {.text = "Remote ADB: Fail", .tone = ui::CHIP_TONE_WRONG};
+    case REMOTE_CHIP_NONE:
+    case REMOTE_CHIP_LOADING:
+    case REMOTE_CHIP_MAX:
+      break;
+  }
+  return {.text = "Remote ADB: Loading..."};
+}
+
 // Where each part of the bar goes: the width of the title, and of the reason
 // when adb cannot be reached, then of all that is at the right end.
 struct Widths {
@@ -100,6 +115,12 @@ Widths widthsOf(const MenuBarInput& i_input, const ui::Look& i_look,
       fixed += GAP + ACTION_WIDTH + REASON_GAP;
     }
   }
+  // The chip stands at the left, and takes its room from the title.
+  const float chip =
+      i_input.remote == REMOTE_CHIP_NONE
+          ? 0.0F
+          : ui::Chip::width(chipSpec(i_input.remote), i_look) + GAP;
+  fixed += chip;
   Widths widths;
   if (!i_input.title.empty()) {
     widths.title = std::min(
@@ -113,7 +134,7 @@ Widths widthsOf(const MenuBarInput& i_input, const ui::Look& i_look,
         ui::Text::width(reasonSpec(i_input.state, 0.0F), i_look) + 1.0F,
         std::max(0.0F, i_room - fixed - used));
   }
-  widths.right = fixed + widths.reason;
+  widths.right = fixed - chip + widths.reason;
   return widths;
 }
 
@@ -221,8 +242,16 @@ void MenuBarView::draw(const MenuBarInput& i_input, const ui::Look& i_look,
   if (widths.title > 0.0F) {
     ui::SelectableText::draw(titleSpec(i_input.title, widths.title), i_look);
   }
+  float left = start.x + widths.title;
+  if (i_input.remote != REMOTE_CHIP_NONE) {
+    const ui::ChipSpec chip = chipSpec(i_input.remote);
+    const float at = widths.title > 0.0F ? left + GAP : start.x;
+    ImGui::SetCursorScreenPos(ImVec2(at, start.y));
+    ui::Chip::draw(chip, i_look);
+    left = at + ui::Chip::width(chip, i_look) + GAP;
+  }
   ImGui::SetCursorScreenPos(
-      ImVec2(std::max(start.x + widths.title, right - widths.right), start.y));
+      ImVec2(std::max(left, right - widths.right), start.y));
   if (i_input.devices) {
     deviceGroup(i_input.state, widths.reason, i_look, i_dispatch);
     ui::Toolbar::divider(i_look);

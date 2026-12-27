@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <variant>
 
 #include "BindingSupport.h"
@@ -50,6 +51,9 @@ StreamHandle& handleAt(lua_State* const o_lua, const int32_t i_index,
     fail(std::format("{} works on what spawn, openTunnel or a helper call gave",
                      i_what));
   }
+  if (!handle->stream) {
+    fail(std::format("{}: the app has this helper now", i_what));
+  }
   return *handle;
 }
 
@@ -62,6 +66,9 @@ StreamHandle& readerAt(lua_State* const o_lua, const char* const i_what) {
   if (handle == nullptr) {
     fail(std::format("{} works on p.stdout, p.stderr, a socket or a helper",
                      i_what));
+  }
+  if (!handle->stream) {
+    fail(std::format("{}: the app has this helper now", i_what));
   }
   return *handle;
 }
@@ -415,6 +422,15 @@ int streamClose(lua_State* const o_lua) {
   return 0;
 }
 
+// The __close of each: nothing for a helper that the app has now.
+int closeVariable(lua_State* const o_lua) {
+  const StreamHandle* const handle = handleOf(o_lua, 1);
+  if (handle != nullptr && !handle->stream) {
+    return 0;
+  }
+  return streamClose(o_lua);
+}
+
 // The __gc of each: a process or a socket closes; a reader lets it go.
 int collectStream(lua_State* const o_lua) {
   auto* const handle = static_cast<StreamHandle*>(lua_touserdata(o_lua, 1));
@@ -449,7 +465,7 @@ void makeType(lua_State* const o_lua, const char* const i_name,
   luaL_newmetatable(o_lua, i_name);
   lua_pushcfunction(o_lua, collectStream);
   lua_setfield(o_lua, -2, "__gc");
-  lua_pushcfunction(o_lua, guarded<streamClose>);
+  lua_pushcfunction(o_lua, guarded<closeVariable>);
   lua_setfield(o_lua, -2, "__close");
   lua_newtable(o_lua);
   luaL_setfuncs(o_lua, i_methods, 0);
@@ -503,6 +519,18 @@ bool StreamBindings::pushHelper(lua_State* const o_lua,
   }
   Sandbox::contextOf(o_lua).helperStreams.push_back(helper.stream);
   return true;
+}
+
+std::shared_ptr<DeviceStream> StreamBindings::takeHelper(
+    lua_State* const o_lua, const int32_t i_index) {
+  auto* const handle =
+      static_cast<StreamHandle*>(luaL_testudata(o_lua, i_index, HELPER_TYPE));
+  if (handle == nullptr || !handle->stream) {
+    return nullptr;
+  }
+  logLastErrors(o_lua, i_index);
+  handle->owner = false;
+  return std::exchange(handle->stream, nullptr);
 }
 
 int StreamBindings::waitOpened(lua_State* const o_lua) { return opened(o_lua); }

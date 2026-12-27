@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/options/OptionSpec.h"
@@ -20,6 +21,7 @@
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Helpers.h"
+#include "iv/plugin/core/LogPaint.h"
 #include "iv/plugin/core/Manifest.h"
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/OverlayScene.h"
@@ -124,6 +126,20 @@ class LuaPlugin {
   // print, the load, and the warnings and errors of the plugin.
   const PluginLog& log() const;
 
+  // The source of ADB of the id serves now: its connect function runs as a
+  // task of the plugin, and the helper that it gives goes to the app. What
+  // served before ends first. Nothing if the plugin is off or failed, or
+  // registered no such source.
+  void connectAdb(std::string_view i_id);
+  // The helper of the source ends, and the task of connect if it runs.
+  void disconnectAdb();
+  // The helper that connect gave runs.
+  bool servesAdb() const;
+  // The helper that serves adb says that it reaches its source.
+  bool adbConnected() const;
+  // connect runs, and has given no helper yet.
+  bool connectsAdb() const;
+
   // The tree of a rail page, from its first show on. None before, and for an
   // id that the plugin did not register.
   const Component* pageTree(std::string_view i_id) const;
@@ -181,6 +197,19 @@ class LuaPlugin {
   // The display of the mirror of i_slot changed: onResize(w, h) of its overlay
   // starts as a task.
   void resized(MirrorSlot i_slot, const ScreenInfo& i_display);
+  // Runs the painter of rows of the plugin, and appends its paints. i_version
+  // changes with i_context. Nothing for a plugin with no painter, or that is
+  // off. An error turns the plugin off, and gives no paint.
+  void paintLine(const LogContext& i_context, uint64_t i_version,
+                 const LogLineView& i_line, LogPanel i_panel,
+                 std::vector<LogPaint>& o_paints);
+  // The same for the painter of the query, when there is an active search.
+  void paintQuery(const LogContext& i_context, uint64_t i_version,
+                  std::vector<LogPaint>& o_paints);
+  // Rises when the paints of the plugin may have changed: an option changed,
+  // the plugin asked, or it failed.
+  uint64_t paintEpoch() const;
+
   // The draw function of a Custom area of the card of i_card, once for a
   // frame.
   void drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,

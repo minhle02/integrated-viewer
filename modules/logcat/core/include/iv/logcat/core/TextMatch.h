@@ -8,6 +8,7 @@ namespace iv::logcat {
 struct TextMatch {
   std::string pattern;  // a regular expression, in RE2 syntax
   bool ignoreCase = false;
+  bool operator==(const TextMatch&) const = default;
 };
 
 }  // namespace iv::logcat

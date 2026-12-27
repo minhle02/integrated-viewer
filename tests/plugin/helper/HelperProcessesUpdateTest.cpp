@@ -177,3 +177,32 @@ TEST_CASE("HelperProcessesUpdate: a close of the app closes the channel once") {
 }
 
 }  // namespace iv::plugin
+
+namespace iv::plugin {
+
+TEST_CASE(
+    "HelperProcessesUpdate: a helper serves adb once all of its input is "
+    "written") {
+  Rig rig;
+  rig.open();
+  CHECK(countOf<io::Send>(rig.write("config")) == 1U);
+  CHECK(countOf<io::ServeAdb>(rig.apply(HelperServeAdb{HELPER})) == 0U);
+  const auto out = rig.event(ports::Sent{keyOf(HELPER)});
+  REQUIRE(countOf<io::ServeAdb>(out) == 1U);
+  CHECK(first<io::ServeAdb>(out).channel == HELPER);
+  // Once only.
+  CHECK(countOf<io::ServeAdb>(rig.event(ports::Sent{keyOf(HELPER)})) == 0U);
+  CHECK(first<io::UseAdb>(rig.apply(HelperUseAdb{true})).remote);
+}
+
+TEST_CASE("HelperProcessesUpdate: what a helper says of its source is news") {
+  Rig rig;
+  rig.open();
+  const auto out = rig.event(ports::Received{
+      .channel = keyOf(HELPER), .bytes = {std::byte{1}}, .sourceStatus = true});
+  REQUIRE(out.size() == 1U);
+  const auto& news = std::get<HelperProcessesNews>(out.front());
+  CHECK(std::get<HelperAdbStatus>(news).connected);
+}
+
+}  // namespace iv::plugin

@@ -7,6 +7,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "iv/kvstorage/Store.h"
@@ -15,6 +17,21 @@
 #include "iv/plugin/lua/LuaPlugin.h"
 
 namespace iv::plugin {
+
+// A remote source of ADB that a plugin offers.
+struct AdbSourceChoice {
+  std::string value;  // "plugin/id", as setAdbSource takes it
+  std::string title;
+};
+
+// What the app's ADB connections reach now.
+enum AdbLink : uint8_t {
+  ADB_LINK_LOCAL = 0,  // the server of this machine
+  ADB_LINK_LOADING,    // a remote source that connects, or lost its server
+  ADB_LINK_ON,         // a remote source whose helper reaches its server
+  ADB_LINK_FAILED,     // a remote source with no helper
+  ADB_LINK_MAX,
+};
 
 // The plugins of a window. It finds them in folders and loads them: each
 // subfolder that has a plugin.toml is a plugin. A plugin that does not load is
@@ -52,6 +69,19 @@ class PluginHost {
   // before it goes. None: a spawn gives "failed".
   void setProcessHelpers(ProcessHelpers* o_helpers);
   void setWorkerHelpers(WorkerHelpers* o_helpers);
+  // Whether the window runs programs as helpers, as a remote source needs.
+  bool runsProcesses() const { return m_helpers.processes != nullptr; }
+
+  // The sources that the plugins that run registered, in their order.
+  std::vector<AdbSourceChoice> adbSources() const;
+  // The source that the user picked: ConnectionSettings::LOCAL, or "plugin/id",
+  // which may be of a plugin that is not there.
+  const std::string& adbSource() const;
+  // The user picked a source. It is kept. Each ADB connection ends, the helper
+  // of the source before ends, and connect of a remote one runs at the next
+  // tick. Nothing if it is picked already.
+  void setAdbSource(std::string_view i_source);
+  AdbLink adbLink() const;
 
   // Reads all the folders, and the plugins that are off, again. The tasks of
   // the old plugins end first, and what they hold down goes up. Then the old
@@ -91,11 +121,32 @@ class PluginHost {
 
   std::span<const std::unique_ptr<LuaPlugin>> plugins() const;
 
+  // What is applied to the log now, which the painters read.
+  void setLogContext(LogContext i_context);
+  // Whether a plugin that runs has a painter of rows, or of the query.
+  bool paintsLines() const;
+  bool paintsQuery() const;
+  // Appends the paints of each plugin, in the order of the list: a later one
+  // is over an earlier one.
+  void paintLine(const LogLineView& i_line, LogPanel i_panel,
+                 std::vector<LogPaint>& o_paints);
+  void paintQuery(std::vector<LogPaint>& o_paints);
+  // Changes when the paints may have: the plugins loaded again, one was turned
+  // off or on or failed, an option changed, or a plugin asked.
+  uint64_t paintRevision() const;
+
   // Counts the loads. A user of the plugins knows by it that they are new.
   uint64_t generation() const;
 
  private:
   void loadAll();
+  bool isRemote() const;
+  // Runs connect of the picked source, once its plugin and the helpers of the
+  // window are there.
+  void startAdbSource();
+  // The plugin of the picked source, if it can connect. Null: missing, off or
+  // broken.
+  LuaPlugin* sourcePlugin() const;
   // The plugin of a folder: loaded, off, or broken, at its index.
   std::unique_ptr<LuaPlugin> loadOne(const std::filesystem::path& i_folder,
                                      uint32_t i_index);
@@ -123,6 +174,12 @@ class PluginHost {
   // The last display size of each mirror that was not 0.
   std::array<ScreenInfo, MIRROR_SLOT_MAX> m_displays{};
   uint64_t m_generation = 0U;
+  LogContext m_logContext;
+  // Counts the contexts. 0: none was set.
+  uint64_t m_logVersion = 0U;
+  std::string m_adbSource;
+  // connect of the source ran since its plugin loaded.
+  bool m_adbStarted = false;
   // The plugin that goes first in the next tick.
   size_t m_turn = 0U;
 };

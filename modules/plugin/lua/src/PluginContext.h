@@ -18,6 +18,7 @@
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Helpers.h"
+#include "iv/plugin/core/LogPaint.h"
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/PluginLog.h"
 #include "iv/plugin/core/Registry.h"
@@ -97,6 +98,10 @@ struct PluginContext {
   // The streams that the plugin opened, its helpers too. They close when it
   // stops.
   std::vector<std::weak_ptr<DeviceStream>> streams;
+  // The connect function of each registry.adbSources, in their order.
+  std::vector<int> adbConnectRefs;
+  // The helper that serves the remote ADB source now, which connect gave.
+  std::shared_ptr<DeviceStream> adbHelper;
   // The helpers that the window gives. None: none.
   const PluginHelpers* helpers = nullptr;
   // The helpers of the plugin: their error lines go to the log.
@@ -140,6 +145,17 @@ struct PluginContext {
     bool shown = false;
   };
   std::vector<PageState> pages;
+
+  // The tables that the painters get, made once for each version of what is
+  // applied: the view of each panel, and the active search. Or NO_REF.
+  std::array<int, LOG_PANEL_MAX> logViewRefs{NO_REF, NO_REF};
+  int logSearchRef = NO_REF;
+  uint64_t logVersion = 0U;
+  // What find and matches work in. It is not a local of the binding, as
+  // scratchText.
+  std::vector<LogMatch> logMatches;
+  // Rises when this plugin's paints may have changed.
+  uint64_t paintEpoch = 0U;
 
   // The weak table from a component to its userdata.
   int boxesRef = NO_REF;

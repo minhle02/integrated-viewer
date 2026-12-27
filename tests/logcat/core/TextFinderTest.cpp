@@ -51,5 +51,25 @@ TEST_CASE("A pattern that is not right is refused") {
   REQUIRE(!TextFinder::create({"(", false}).has_value());
 }
 
+TEST_CASE("Each match says where its capture groups are") {
+  const auto finder = TextFinder::create({"took (\\d+)ms( late)?", true});
+  REQUIRE(finder);
+  std::vector<GroupMatch> matches;
+  finder->findGroups("Took 5ms late, took 12ms", 0U, matches);
+
+  REQUIRE(matches.size() == 2U);
+  CHECK(matches[0].whole.length == 13U);
+  REQUIRE(matches[0].groups.size() == 2U);
+  REQUIRE(matches[0].groups[0]);
+  CHECK(matches[0].groups[0]->offset == 5U);
+  CHECK(matches[0].groups[1]);
+  CHECK(matches[1].groups[0]->length == 2U);
+  CHECK_FALSE(matches[1].groups[1]);
+
+  matches.clear();
+  finder->findGroups("Took 5ms late, took 12ms", 1U, matches);
+  CHECK(matches.size() == 1U);
+}
+
 }  // namespace
 }  // namespace iv::logcat

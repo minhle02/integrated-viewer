@@ -9,7 +9,23 @@ iv_add_module(iv_platform
     src/StdFileSystem.cpp
     src/TempFileName.cpp
     src/ThreadPool.cpp
+    src/TunnelFrames.cpp
+    src/TunnelReactor.cpp
   DEPS iv_adb iv_io iv_ports)
+# The code of the messages of a remote ADB source's helper.
+set(IV_TUNNEL_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated)
+set(IV_TUNNEL_SCHEMA ${CMAKE_CURRENT_SOURCE_DIR}/schema/tunnel.fbs)
+add_custom_command(
+  OUTPUT ${IV_TUNNEL_GENERATED}/tunnel_generated.h
+  COMMAND ${IV_FLATC} --cpp --scoped-enums -o ${IV_TUNNEL_GENERATED}
+    ${IV_TUNNEL_SCHEMA}
+  DEPENDS ${IV_TUNNEL_SCHEMA} ${IV_FLATC_TARGET}
+  COMMENT "Making the code of the tunnel schema"
+  VERBATIM)
+target_sources(iv_platform PRIVATE ${IV_TUNNEL_GENERATED}/tunnel_generated.h)
+# Not ours to warn about.
+target_include_directories(iv_platform SYSTEM PRIVATE ${IV_TUNNEL_GENERATED})
+target_link_libraries(iv_platform PRIVATE iv_flatbuffers)
 # Its private headers, for the sources in its folders.
 target_include_directories(iv_platform PRIVATE src)
 if(UNIX)

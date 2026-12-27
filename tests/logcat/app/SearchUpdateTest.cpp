@@ -363,4 +363,31 @@ TEST_CASE("The same search again moves to the top and gives no copy") {
   CHECK(state.recent == RecentValues{"one", "two"});
 }
 
+TEST_CASE("The active search is the one taken, as it was typed") {
+  SearchState state;
+  apply(state, SearchEdited{{"took (ms)", true}});
+  apply(state, SearchRegexSet{true});
+  apply(state, SearchPressed{});
+  REQUIRE_FALSE(state.active);
+  // The mode and the field change while the search waits to be taken.
+  apply(state, SearchRegexSet{false});
+  apply(state, SearchEdited{{"other", true}});
+  apply(state, SearchReplied{});
+
+  REQUIRE(state.active);
+  CHECK(state.active->text == "took (ms)");
+  CHECK(state.active->regex);
+  CHECK(state.active->pattern.pattern == "took (ms)");
+
+  // A refused one leaves it, a clear and a reset forget it.
+  apply(state, SearchPressed{});
+  apply(state, SearchReplied{RequestError{}});
+  CHECK(state.active->text == "took (ms)");
+  apply(state, SearchClearPressed{});
+  CHECK_FALSE(state.active);
+  state = taken();
+  apply(state, SearchReset{});
+  CHECK_FALSE(state.active);
+}
+
 }  // namespace iv::logcat

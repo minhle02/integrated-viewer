@@ -61,7 +61,7 @@ The host moves from each mirror to the window. A plugin registers what it gives 
 
 ## 2. The Lua API
 
-This section is the contract with the authors of plugins. The types file `types/iv-plugin.lua` gives the same API for the editor.
+This section is the contract with the authors of plugins. The [types file](../../../sdk/lua/types/iv-plugin.lua) gives the same API for the editor.
 
 ### 2.1 The globals
 
@@ -355,7 +355,7 @@ scrcpyChannel.text(utf8)
 
 ### 2.11 What stays from API 2
 
-These calls stay as API 2 gave them, with the changes of this table. [The types file](types/iv-plugin.lua) gives each call:
+These calls stay as API 2 gave them, with the changes of this table. [The types file](../../../sdk/lua/types/iv-plugin.lua) gives each call:
 
 | Part | Calls | Change |
 |---|---|---|
@@ -650,7 +650,8 @@ sequenceDiagram
 
 - `PackUnpacker` unpacks a pack into `<cache>/<name>-<hash of the pack's full path>/`. Two packs of the same name in two folders do not share a folder.
 - **Desktop:** the cache is `plugin-cache` in the app's settings folder. **Web:** the cache is `/plugin-cache` in the page's file system (in memory, for this visit).
-- A stamp file in the folder keeps the pack's size and time. A pack with the same stamp is not unpacked again.
+- A stamp file in the folder keeps the version of the unpack, and the pack's size and time. A pack with the same stamp is not unpacked again.
+- A file that has a run bit in the zip gets it in the folder, so that a helper also runs from a pack. No other part of the mode comes from the zip. A zip that was made on Windows has no run bits: make a pack with a native helper for macOS on macOS.
 - The unpack writes into `<folder>.partial`, then puts the stamp, then renames it. An unpack that stops halfway leaves no folder with a stamp.
 - After that, the plugin is a folder: the load, `require`, `assets` and `spawnProcess` are the same as for a folder.
 - Each entry is checked before a byte is written. An empty part, `.`, `..`, a full path, a drive (`:`), a `\`, a link or an encrypted entry refuses the whole pack. `plugin.toml` must be at the top. A pack holds at most 4096 files and 256 MB unpacked.
@@ -1080,7 +1081,7 @@ The process channel of the reactor gets four changes:
 
 ### 4.11 Editor support
 
-`types/iv-plugin.lua` moves to this feature's folder and describes the one API. `scripts/generate_plugin_types.py` still makes the names of keys and icons.
+`sdk/lua/types/iv-plugin.lua` describes the one API. `scripts/generate_plugin_types.py` still makes the names of keys and icons.
 
 ## 5. Tests
 

@@ -4,6 +4,7 @@
 
 #include <format>
 #include <utility>
+#include <vector>
 
 namespace iv::logcat {
 
@@ -32,30 +33,71 @@ TextFinder::TextFinder(TextFinder&& i_other) noexcept = default;
 TextFinder& TextFinder::operator=(TextFinder&& i_other) noexcept = default;
 TextFinder::~TextFinder() = default;
 
-void TextFinder::find(const std::string_view i_text,
-                      std::vector<MatchSpan>& o_spans) const {
-  size_t from = 0U;
+namespace {
+
+// Where to look next after a match of nothing at i_at: the next character, past
+// the bytes that continue this one.
+size_t after(const std::string_view i_text, const size_t i_at) {
+  size_t next = i_at + 1U;
+  while (next < i_text.size() &&
+         (static_cast<uint8_t>(i_text[next]) & 0xC0U) == 0x80U) {
+    ++next;
+  }
+  return next;
+}
+
+MatchSpan spanOf(const std::string_view i_text, const std::string_view i_part) {
+  return {static_cast<uint32_t>(i_part.data() - i_text.data()),
+          static_cast<uint32_t>(i_part.size())};
+}
+
+// Calls i_each with the parts of each match from i_from on: the whole match,
+// then its i_count - 1 first groups. Matches of nothing are left out.
+template <class Each>
+void eachMatch(const re2::RE2& i_pattern, const std::string_view i_text,
+               const size_t i_from, std::vector<std::string_view>& o_parts,
+               const Each& i_each) {
+  size_t from = i_from;
   uint32_t found = 0U;
-  std::string_view match;
-  while (found < MOST && from < i_text.size() &&
-         m_compiled->pattern->Match(i_text, from, i_text.size(),
-                                    re2::RE2::UNANCHORED, &match, 1)) {
-    const auto at = static_cast<size_t>(match.data() - i_text.data());
-    if (!match.empty()) {
-      o_spans.push_back(
-          {static_cast<uint32_t>(at), static_cast<uint32_t>(match.size())});
-      ++found;
-      from = at + match.size();
+  while (found < TextFinder::MOST && from < i_text.size() &&
+         i_pattern.Match(i_text, from, i_text.size(), re2::RE2::UNANCHORED,
+                         o_parts.data(), static_cast<int>(o_parts.size()))) {
+    const MatchSpan whole = spanOf(i_text, o_parts.front());
+    if (whole.length == 0U) {
+      from = after(i_text, whole.offset);
       continue;
     }
-    // A match of nothing: go on from the next character, past the bytes that
-    // continue this one.
-    from = at + 1U;
-    while (from < i_text.size() &&
-           (static_cast<uint8_t>(i_text[from]) & 0xC0U) == 0x80U) {
-      ++from;
-    }
+    i_each();
+    ++found;
+    from = size_t{whole.offset} + whole.length;
   }
+}
+
+}  // namespace
+
+void TextFinder::find(const std::string_view i_text,
+                      std::vector<MatchSpan>& o_spans) const {
+  std::vector<std::string_view> parts(1U);
+  eachMatch(*m_compiled->pattern, i_text, 0U, parts,
+            [&] { o_spans.push_back(spanOf(i_text, parts.front())); });
+}
+
+void TextFinder::findGroups(const std::string_view i_text, const size_t i_from,
+                            std::vector<GroupMatch>& o_matches) const {
+  const auto groups =
+      static_cast<size_t>(m_compiled->pattern->NumberOfCapturingGroups());
+  std::vector<std::string_view> parts(groups + 1U);
+  eachMatch(*m_compiled->pattern, i_text, i_from, parts, [&] {
+    GroupMatch match{spanOf(i_text, parts.front()), {}};
+    match.groups.reserve(groups);
+    for (size_t group = 1U; group < parts.size(); ++group) {
+      // A group that took no part has no place in the text.
+      match.groups.push_back(parts[group].data() == nullptr
+                                 ? std::nullopt
+                                 : std::optional(spanOf(i_text, parts[group])));
+    }
+    o_matches.push_back(std::move(match));
+  });
 }
 
 }  // namespace iv::logcat

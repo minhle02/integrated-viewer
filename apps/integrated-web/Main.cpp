@@ -491,6 +491,8 @@ class WebApp {
     }
     // The Logcat page: the menu bar chooses its device and the theme.
     m_pageMemory.offers = {.devices = true, .newWindow = true};
+    m_pageMemory.painter = &m_plugins.logPainter();
+    m_logcatMemory.painter = &m_plugins.logPainter();
     // The View panel of each page: the layouts of the Integrated page, and the
     // alignment of its mirrors. Only a layout closes the panel.
     m_panels = {{{.draw =

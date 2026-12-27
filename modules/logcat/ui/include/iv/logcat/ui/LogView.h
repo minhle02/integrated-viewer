@@ -27,6 +27,7 @@ struct LogViewInput {
   // Whether, with nothing open, the view offers to open files. Without it, it
   // speaks of the stream alone.
   bool offerFiles = true;
+  LogPainter* painter = nullptr;
 };
 
 // The log table, in the space left.

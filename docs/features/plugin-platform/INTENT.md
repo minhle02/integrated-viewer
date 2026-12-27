@@ -193,7 +193,7 @@ This section lists what the plugin platform does not do. Each item can come late
 - Commands, a command palette and keyboard shortcuts for plugins.
 - Items of a plugin in the menu bar or in the row menu of the log.
 - Log lines, video or input events given to a plugin (taps), and the one-time scan of the log.
-- Decorations of log rows by a plugin.
+- Decorations of log rows by a plugin, other than the colors of the [logcat painter](../logcat-painter/INTENT.md).
 - Plugins in VSCode, in the logcat web app and in the command line.
 - Installing a plugin from the app, and signed plugins.
 - Options that change in other windows at once.

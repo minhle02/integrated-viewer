@@ -12,6 +12,7 @@
 #include "iv/logcat/app/rows/LogColumn.h"
 #include "iv/logcat/app/rows/RowListMsg.h"
 #include "iv/logcat/app/rows/RowListState.h"
+#include "iv/logcat/ui/LogPainter.h"
 #include "iv/ui/Look.h"
 #include "iv/ui/VirtualTable.h"
 
@@ -36,6 +37,9 @@ struct RowTableSpec {
   const BookmarksState& bookmarks;
   // Whether the right-click menu offers a bookmark. Without it, copies only.
   bool offerBookmark = true;
+  // Who paints the rows, or null, and which panel this table is.
+  LogPainter* painter = nullptr;
+  PaintPanel panel = PAINT_PANEL_LOG;
 };
 
 // What the user did, for the view to send on.

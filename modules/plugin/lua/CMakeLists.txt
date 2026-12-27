@@ -3,16 +3,18 @@
 # headers are for the sources of this module only.
 iv_add_module(iv_plugin_lua
   SOURCES
+    src/AdbSourceBindings.cpp
     src/AssetBindings.cpp
     src/Bindings.cpp
     src/ComponentBindings.cpp
     src/HelperBindings.cpp
+    src/LogPaintBindings.cpp
     src/LuaPlugin.cpp
     src/OptionBindings.cpp
     src/Sandbox.cpp
     src/StreamBindings.cpp
     src/TaskScheduler.cpp
-  DEPS iv_plugin_core iv_base)
+  DEPS iv_plugin_core iv_options iv_base)
 target_link_libraries(iv_plugin_lua PRIVATE iv_lua)
 target_include_directories(iv_plugin_lua PRIVATE src)
 

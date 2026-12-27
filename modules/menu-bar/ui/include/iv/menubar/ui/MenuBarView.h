@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -23,6 +24,15 @@ struct ViewPanel {
   std::string_view offReason = {};
 };
 
+// Where the app's ADB connections go, for the chip beside the title.
+enum RemoteChip : uint8_t {
+  REMOTE_CHIP_NONE = 0,  // the server of this machine: no chip
+  REMOTE_CHIP_LOADING,   // a remote source that is not connected yet
+  REMOTE_CHIP_ON,
+  REMOTE_CHIP_FAILED,  // a remote source that will not connect by itself
+  REMOTE_CHIP_MAX,
+};
+
 // What the bar reads.
 struct MenuBarInput {
   const MenuBarState& state;
@@ -33,9 +43,11 @@ struct MenuBarInput {
   std::string_view title = {};
   // The panel of the page shown. Null: the app has no View button.
   const ViewPanel* view = nullptr;
+  RemoteChip remote = REMOTE_CHIP_NONE;
 };
 
-// The bar across the top of the current area. At the left end, the title. At
+// The bar across the top of the current area. At the left end, the title, and
+// the chip of a remote ADB source. At
 // the right end: the device group, which is the drop-down of the devices, or,
 // when adb cannot be reached, the drop-down, Retry and the reason; a divider;
 // then View and the drop-down of the themes.

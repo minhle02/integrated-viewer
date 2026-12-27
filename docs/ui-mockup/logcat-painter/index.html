@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: a plugin colors the search groups</title>
+<style>
+  /* The page around the mockup: fixed, so that only the app changes. */
+  body { margin:0; padding:24px; background:#111; color:#d8d8d8; font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; margin:26px 0 2px; color:#eee; }
+  p { margin:0 0 10px; color:#9a9a9a; max-width:1100px; }
+  .switches { display:flex; gap:18px; flex-wrap:wrap; margin:12px 0 0; }
+  .switches div { display:flex; gap:4px; align-items:center; }
+  .switches button { font:12px -apple-system, sans-serif; color:#ddd; background:#222; border:1px solid #3a3a3a; border-radius:4px; padding:4px 10px; cursor:pointer; }
+  .switches button.on { background:#3a3a3a; border-color:#888; color:#fff; }
+
+  .dark  { --table:#1e1f22; --panel:#26282b; --bar:#2b2d30; --raised:#313337; --line:#393b40; --strong:#4e5157;
+           --text:#dfe1e5; --dim:#a2a5ad; --faint:#6f737a; --focus:#548af7; --on:#25395c; --hit:rgba(232,196,106,.35); }
+  .light { --table:#ffffff; --panel:#f7f8fa; --bar:#f2f3f5; --raised:#ffffff; --line:#ebecf0; --strong:#c9ccd6;
+           --text:#222428; --dim:#5e6270; --faint:#a8adbd; --focus:#2f66d6; --on:#d5e1ff; --hit:rgba(232,196,106,.55); }
+
+  .app { width:1100px; background:var(--table); color:var(--text); border:1px solid #333; border-radius:6px; overflow:hidden; }
+  .top { height:36px; display:flex; align-items:center; gap:4px; padding:0 8px; background:var(--bar); border-bottom:1px solid var(--line); }
+  .top .title { font-weight:600; color:var(--dim); margin-right:8px; }
+  .field { flex:1; height:24px; display:flex; align-items:center; padding:0 8px; background:var(--table); border:1px solid var(--strong);
+           border-radius:4px; font:12px "JetBrains Mono", Menlo, monospace; white-space:pre; overflow:hidden; }
+  .field.editing { border-color:var(--focus); }
+  .caret { width:1px; height:14px; background:var(--text); }
+  .btn { height:24px; min-width:26px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; padding:0 6px;
+         border:1px solid var(--strong); border-radius:4px; background:var(--raised); color:var(--dim); font-size:12px; }
+  .btn.on { background:var(--on); color:var(--text); border-color:var(--focus); }
+
+  .phead { min-height:26px; display:flex; align-items:center; gap:10px; padding:0 8px; background:var(--bar); border-top:1px solid var(--line);
+           border-bottom:1px solid var(--line); font-size:12px; color:var(--dim); }
+  .phead b { color:var(--text); font-weight:600; white-space:nowrap; }
+  .phead .query { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre; padding:0 6px; line-height:18px;
+                  background:var(--table); border:1px solid var(--line); border-radius:4px; color:var(--text);
+                  font:12px/18px "JetBrains Mono", Menlo, monospace; }
+  .phead .note { white-space:nowrap; }
+  .phead .x { margin-left:auto; }
+
+  .table { font:12px/20px "JetBrains Mono", Menlo, monospace; }
+  .tr, .th { display:grid; grid-template-columns:52px 132px 18px 160px 1fr; }
+  .tr > div, .th > div { padding:0 6px; overflow:hidden; text-overflow:ellipsis; white-space:pre; }
+  .th { background:var(--panel); color:var(--dim); border-bottom:1px solid var(--line); font:600 11px/22px -apple-system, sans-serif; }
+  .n { color:var(--faint); text-align:right; }
+  .t { color:var(--dim); }
+  .W { color:#d9a93f; } .E { color:#e5645e; } .D { color:var(--dim); }
+  .hit { background:var(--hit); border-radius:2px; }
+</style>
+</head>
+<body>
+<h1>Mockup: a plugin colors the search groups</h1>
+<p>One plugin gives each group of the active search one color. The app draws these colors in two places: the rows of the search
+results, and a copy of the query in the header of that panel. The search box does not change. With <b>Re</b> on, a group is a
+capture group, or each branch of plain text such as <b>App|Data</b>. With <b>Re</b> off, the whole search is one group. The matches below are real: the page runs each pattern on the lines.</p>
+
+<div class="switches">
+  <div>Theme <button data-k="theme" data-v="dark" class="on">Dark</button><button data-k="theme" data-v="light">Light</button></div>
+  <div>Plugin <button data-k="plugin" data-v="on" class="on">On</button><button data-k="plugin" data-v="off">Off (today)</button></div>
+  <div>Style the plugin asks for <button data-k="style" data-v="hl" class="on">Highlight</button><button data-k="style" data-v="text">Color</button></div>
+</div>
+
+<div id="cases"></div>
+
+<script>
+/* cyan, orange, magenta, green, yellow: the true user colors */
+const COLORS = ["#00ffff", "#ff8000", "#ff00ff", "#00ff00", "#ffff00"];
+
+const LINES = [
+  [1042, "10:15:02.114", 1532, 1601, "W", "ActivityManager", "Slow operation: startService took 812ms"],
+  [1187, "10:15:03.020", 1532, 1601, "I", "ActivityManager", "Start proc 4821:com.example.car/u0a112 for service"],
+  [1304, "10:15:04.551", 2210, 2244, "D", "CarAudioService", "requestFocus took 36ms for zone 0"],
+  [1560, "10:15:06.908", 1532, 1588, "W", "ActivityManager", "Slow dispatch: bindService took 1204ms"],
+  [1712, "10:15:08.377", 4821, 4821, "E", "CarService", "Binder call took 5012ms, caller pid 4821"],
+  [1903, "10:15:09.640", 2210, 2290, "I", "ClusterService", "frame took 18ms, buffer queue is full"],
+];
+
+const CASES = [
+  { title: "1. Re on, three groups",
+    note: "Each group has its color, in the query and in every row. The rest of a match has no color.",
+    regex: true, query: "(\\w+)Service\\b.*?(took) (\\d+)ms" },
+  { title: "2. Re on, a group that crosses two columns",
+    note: "The search reads the line as one string, with a ':' after the tag. Group 1 is in the Tag column, group 2 in the Message column.",
+    regex: true, query: "(ActivityManager): Slow (\\w+)" },
+  { title: "3. Re off: the whole search is one group",
+    note: "The words match across spaces and punctuation, as the search does today. The whole match and the whole query take the first color.",
+    regex: false, query: "slow operation" },
+  { title: "4. Re on, plain branches without parentheses",
+    note: "No capture group, and each branch is plain text: each branch is a group.",
+    regex: true, query: "Slow|Service|took" },
+  { title: "5. Re on, branches that are not plain",
+    note: "One branch has \\d+, so there are no groups. The plugin paints nothing: the rows keep the normal hit color and the header has no copy.",
+    regex: true, query: "Slow|took \\d+" },
+  { title: "6. The user edits the box and has not pressed Enter",
+    note: "The header shows the active search, which is what the colors belong to. The box shows what is typed now.",
+    regex: true, query: "(took) (\\d+)ms", typed: "(took) (\\d+)ms.*caller (" },
+  { title: "7. A long query",
+    note: "The copy is cut with “…” at the room that the header has. The full query shows as a tooltip.",
+    regex: true, query: "(ActivityManager|CarAudioService|CarService|ClusterService): .*?(took|proc|frame|requestFocus|Binder call|dispatch|operation) .*?(\\d+)(ms)?" },
+];
+
+const state = { theme: "dark", plugin: "on", style: "hl" };
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+function compile(c) {
+  if (c.regex) return new RegExp(c.query, "dgi");
+  const words = c.query.split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
+  return new RegExp(words.join("[^\\p{L}\\p{N}_]+"), "dgiu");
+}
+
+/* Where each branch is, when the pattern is only plain texts with | between. */
+function plainBranches(query) {
+  const plain = /^(?:[^.*+?()\[\]{}^$|\\]|\\[!-\/:-@\[-`{-~])+/;
+  const out = [];
+  for (let at = 0;;) {
+    const found = query.slice(at).match(plain);
+    if (!found) return null;
+    out.push([at, at + found[0].length]);
+    at += found[0].length;
+    if (at === query.length) return out.length > 1 ? out : null;
+    if (query[at++] !== "|") return null;
+  }
+}
+
+/* Where each capture group is in the query text: the app's job, not the plugin's. */
+function queryGroups(c) {
+  if (!c.regex) return [[0, c.query.length]];
+  const branches = plainBranches(c.query);
+  if (branches) return branches;
+  const out = [], open = [];
+  let inClass = false;
+  for (let i = 0; i < c.query.length; i++) {
+    const ch = c.query[i];
+    if (ch === "\\") { i++; continue; }
+    if (inClass) { inClass = ch !== "]"; continue; }
+    if (ch === "[") inClass = true;
+    else if (ch === "(") {
+      if (c.query[i + 1] === "?") open.push(-1);
+      else { open.push(out.length); out.push([i, i + 1]); }
+    } else if (ch === ")") {
+      const g = open.pop();
+      if (g >= 0) out[g][1] = i + 1;
+    }
+  }
+  return out;
+}
+
+/* Text with painted ranges: one look for each character, the last one wins. */
+function paint(text, ranges) {
+  const look = new Array(text.length).fill(null);
+  for (const [from, to, what] of ranges)
+    for (let i = Math.max(0, from); i < Math.min(text.length, to); i++) look[i] = what;
+  let html = "";
+  for (let i = 0; i < text.length;) {
+    let j = i + 1;
+    while (j < text.length && look[j] === look[i]) j++;
+    const part = esc(text.slice(i, j));
+    if (look[i] === null) html += part;
+    else if (look[i] === "hit") html += `<span class="hit">${part}</span>`;
+    else if (state.style === "hl") html += `<span style="background:${COLORS[look[i] % 5]};color:${look[i] % 5 === 2 ? "#fff" : "#000"};border-radius:2px">${part}</span>`;
+    else html += `<span style="color:${COLORS[look[i] % 5]}">${part}</span>`;
+    i = j;
+  }
+  return html;
+}
+
+function row(c, re, [n, time, pid, tid, level, tag, message]) {
+  const full = `12-27 ${time} ${pid} ${tid} ${level} ${tag}: ${message}`;
+  const matches = [...full.matchAll(re)];
+  if (!matches.length) return "";
+  const ranges = [];
+  for (const m of matches) {
+    ranges.push([...m.indices[0], "hit"]);
+    if (state.plugin === "off") continue;
+    const branches = c.regex && plainBranches(c.query);
+    const groups = branches
+      ? branches.map(([f, t]) => c.query.slice(f, t).replace(/\\/g, "").toLowerCase() === m[0].toLowerCase() ? m.indices[0] : null)
+      : c.regex ? m.indices.slice(1) : [m.indices[0]];
+    groups.forEach((g, i) => { if (g) ranges.push([g[0], g[1], i]); });
+  }
+  const cell = (shown, start) => paint(shown, ranges.map(([f, t, w]) => [f - start, t - start, w]));
+  const atTag = full.indexOf(` ${level} `) + 3;
+  return `<div class="tr ${level}">
+    <div class="n">${n}</div>
+    <div class="t">${cell(`12-27 ${time}`, 0)}</div>
+    <div>${cell(level, atTag - 2)}</div>
+    <div>${cell(tag, atTag)}</div>
+    <div>${cell(message, atTag + tag.length + 2)}</div>
+  </div>`;
+}
+
+function app(c) {
+  const re = compile(c);
+  const rows = LINES.map(l => row(c, re, l)).filter(Boolean);
+  const copy = state.plugin === "on" && queryGroups(c).length
+    ? `<span class="query" title="${esc(c.query)}">${paint(c.query, queryGroups(c).map(([f, t], i) => [f, t, i]))}</span>`
+    : "";
+  return `<h2>${c.title}</h2><p>${c.note}</p>
+  <div class="app ${state.theme}">
+    <div class="top">
+      <span class="title">Logcat</span>
+      <div class="field ${c.typed ? "editing" : ""}">${esc(c.typed || c.query)}${c.typed ? '<span class="caret"></span>' : ""}</div>
+      <span class="btn">Aa</span><span class="btn ${c.regex ? "on" : ""}">Re</span>
+    </div>
+    <div class="phead"><b>Search results</b>${copy}<span class="note">${rows.length} matches</span><span class="x">✕</span></div>
+    <div class="table">
+      <div class="th"><div>Line</div><div>Time</div><div></div><div>Tag</div><div>Message</div></div>
+      ${rows.join("")}
+    </div>
+  </div>`;
+}
+
+function draw() { document.getElementById("cases").innerHTML = CASES.map(app).join(""); }
+
+for (const button of document.querySelectorAll(".switches button")) {
+  button.onclick = () => {
+    state[button.dataset.k] = button.dataset.v;
+    for (const other of button.parentNode.querySelectorAll("button")) other.classList.toggle("on", other === button);
+    draw();
+  };
+}
+draw();
+</script>
+</body>
+</html>

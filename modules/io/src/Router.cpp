@@ -151,6 +151,13 @@ void Router::perform(const uint32_t i_feature, Effect i_effect) {
           [&](const CancelTimer& i_cancel) {
             m_looper.cancelTimer(base::TimerKey{i_feature, i_cancel.timer});
           },
+          [&](const UseAdb& i_use) { m_reactor.useAdb(i_use.remote); },
+          [&](const ServeAdb& i_serve) {
+            if (const OpenChannel* const open =
+                    findLocal(i_feature, i_serve.channel)) {
+              m_reactor.serveAdbFrom(keyOf(*open));
+            }
+          },
           [&](Submit& i_submit) {
             ports::Executor& executor = i_submit.on == EXECUTOR_ROLE_FILE
                                             ? m_executors.file

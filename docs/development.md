@@ -72,7 +72,7 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 | `--fork TICKET` | joins the log of another window. **New window** gives this option to the new process. |
 | `--screenshot FILE.png` | draws one picture in a hidden window, then stops. The tests also use it. |
 | `--page integrated\|logcat\|settings\|plugin:NAME/ID` | with `--screenshot`: the page that the picture shows. `plugin:app-manager/apps` is the page `apps` of the plugin `app-manager`. |
-| `--plugins FOLDER` | a folder of plugins, after the others: `docs/features/plugin-platform/examples` gives the examples. |
+| `--plugins FOLDER` | a folder of plugins, after the others: `sdk/lua/examples` and `docs/features/plugin-platform/examples` give examples. |
 | `--layout KEY` | with `--screenshot`: the layout that the picture shows. The usage text lists the keys. |
 
 The [Integrated view](#integrated-view) section lists the words that set up a picture of the Logcat page.
@@ -767,7 +767,7 @@ The settings page uses the example `options-lab` too: copy it, or list it in `ho
 | 31 | Turn it on again | It loads again, with its card on each mirror that runs | |
 | 32 | Put `error('broke')` as the first line of `options-lab/main.lua`, and press **Reload** | The row of options-lab has a red dot and `main.lua:1: broke`. Its options leave the tree. Its log has the error. Take the line out, and press **Reload**: it is back | |
 
-The rail pages use the examples `components-lab` and `app-manager`: copy them, or list them in `host.js`, as the others. On the desktop, `--plugins docs/features/plugin-platform/examples` loads all examples from the source folder, and `--page plugin:components-lab/lab` opens the page at start.
+The rail pages use two examples: `docs/features/plugin-platform/examples/components-lab` and `sdk/lua/examples/app-manager`. On the desktop, copy both folders into the plugins folder of the settings folder. On the web, list them in `host.js`, as the others. The option `--page plugin:components-lab/lab` opens the page at start.
 
 | # | Do | Expect | OK |
 |---|---|---|---|

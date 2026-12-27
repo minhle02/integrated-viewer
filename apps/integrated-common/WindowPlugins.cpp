@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "ConnectionPart.h"
 #include "iv/plugin/ui/RailPageView.h"
 
 namespace iv::apps {
@@ -66,7 +67,12 @@ WindowPlugins::WindowPlugins(std::vector<std::filesystem::path> i_folders,
     : m_redrawWithin(std::move(i_window.redrawWithin)),
       m_adb(o_jobs, std::move(i_window.serial), std::move(i_window.wake)),
       m_host(std::move(i_folders), {}, std::move(i_assets), o_store,
-             std::move(i_window.packCache)) {
+             std::move(i_window.packCache)),
+      m_logPainter(m_host, [this] {
+        if (m_redrawWithin) {
+          m_redrawWithin(0U);
+        }
+      }) {
   m_host.setAdbDeviceChannel(&m_adb);
   buildCatalog();
 }
@@ -88,6 +94,11 @@ void WindowPlugins::setAppParts(std::vector<options::OptionPart> i_parts) {
 
 void WindowPlugins::buildCatalog() {
   std::vector<options::OptionPart> parts = m_appParts;
+  // Only a window that runs helpers can use a remote source.
+  if (m_host.runsProcesses()) {
+    parts.push_back(ConnectionPart::make(m_host));
+  }
+  m_shownAppParts = parts.size();
   for (const auto& plugin : m_host.plugins()) {
     // A plugin that is off, or that failed, shows no options.
     const auto& specs = plugin->registry().options;

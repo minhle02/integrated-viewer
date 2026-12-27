@@ -55,6 +55,12 @@ std::filesystem::path examples() {
          "features" / "plugin-platform" / "examples";
 }
 
+// The examples of the plugin kit.
+std::filesystem::path kitExamples() {
+  return std::filesystem::path(IV_ASSET_DIR).parent_path() / "sdk" / "lua" /
+         "examples";
+}
+
 // A host with the channels of the device, after its first tick: the cards of
 // the first mirror run.
 void start(PluginHost& o_host, RecordingDevice& o_device) {
@@ -405,10 +411,22 @@ TEST_CASE("The plugins that ship have a card on each mirror") {
   CHECK(columnOf(pointer, MIRROR_SLOT_SECOND).cells.size() == 2U);
 }
 
+// The kit gives these to authors: each one loads, and the card builds.
+TEST_CASE("The examples of the plugin kit load with no error") {
+  RecordingDevice device;  // outlives the host
+  PluginHost host({kitExamples()});
+  start(host, device);
+  for (const char* const name :
+       {"app-manager", "card-example", "helper-example", "search-groups"}) {
+    INFO(name);
+    CHECK_FALSE(host.plugins()[indexOf(host, name)]->error().has_value());
+  }
+}
+
 // The examples of rail pages: their pages build with no error.
 TEST_CASE("The page examples build their pages") {
   RecordingDevice device;  // outlives the host
-  PluginHost host({examples()});
+  PluginHost host({examples(), kitExamples()});
   start(host, device);
   // The name, the page, and the components at the top of the page.
   struct Example {

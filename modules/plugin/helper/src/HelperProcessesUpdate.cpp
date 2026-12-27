@@ -43,6 +43,17 @@ void sendInput(const uint32_t i_helper, HelperWork& o_work, Outs& o_out) {
   }
 }
 
+// Gives the helper to the reactor, once it runs and nothing waits to be
+// written to it.
+void serveWhenWritten(const uint32_t i_helper, HelperWork& o_work,
+                      Outs& o_out) {
+  if (o_work.serveAdb && o_work.open && !o_work.writing &&
+      o_work.input.empty()) {
+    o_work.serveAdb = false;
+    effect(o_out, io::ServeAdb{i_helper});
+  }
+}
+
 void onChannel(HelperProcessesState& o_state, ports::IoEvent&& i_event,
                Outs& o_out) {
   const uint32_t helper = std::visit(
@@ -53,36 +64,44 @@ void onChannel(HelperProcessesState& o_state, ports::IoEvent&& i_event,
     return;  // of a helper that the app closed
   }
   HelperWork& work = found->second;
-  std::visit(mvu::Overloaded{
-                 [&](const ports::Opened&) {
-                   work.open = true;
-                   tell(o_out, HelperOpened{helper});
-                   if (!work.input.empty() || work.inputEnds) {
-                     sendInput(helper, work, o_out);
-                   }
-                 },
-                 [&](ports::Received& i_received) {
-                   tell(o_out, HelperOutput{helper, i_received.errors,
-                                            std::move(i_received.bytes)});
-                 },
-                 [&](const ports::Sent&) {
-                   if (!work.writing) {
-                     return;
-                   }
-                   work.writing = false;
-                   sendInput(helper, work, o_out);
-                 },
-                 [&](ports::Closed& i_closed) {
-                   std::optional<std::string> error;
-                   if (i_closed.error) {
-                     error = std::move(i_closed.error->message);
-                   }
-                   tell(o_out, HelperEnded{helper, i_closed.exitCode,
-                                           std::move(error)});
-                   o_state.helpers.erase(found);
-                 },
-             },
-             i_event);
+  std::visit(
+      mvu::Overloaded{
+          [&](const ports::Opened&) {
+            work.open = true;
+            tell(o_out, HelperOpened{helper});
+            if (!work.input.empty() || work.inputEnds) {
+              sendInput(helper, work, o_out);
+            }
+            serveWhenWritten(helper, work, o_out);
+          },
+          [&](ports::Received& i_received) {
+            if (i_received.sourceStatus) {
+              tell(o_out, HelperAdbStatus{helper, i_received.bytes.front() !=
+                                                      std::byte{0}});
+              return;
+            }
+            tell(o_out, HelperOutput{helper, i_received.errors,
+                                     std::move(i_received.bytes)});
+          },
+          [&](const ports::Sent&) {
+            if (!work.writing) {
+              return;
+            }
+            work.writing = false;
+            sendInput(helper, work, o_out);
+            serveWhenWritten(helper, work, o_out);
+          },
+          [&](ports::Closed& i_closed) {
+            std::optional<std::string> error;
+            if (i_closed.error) {
+              error = std::move(i_closed.error->message);
+            }
+            tell(o_out,
+                 HelperEnded{helper, i_closed.exitCode, std::move(error)});
+            o_state.helpers.erase(found);
+          },
+      },
+      i_event);
 }
 
 }  // namespace
@@ -95,6 +114,17 @@ HelperProcessesUpdate::apply(State i_state, Msg&& i_msg) {
                    onChannel(i_state, std::move(i_event), out);
                  },
                  [&](const io::TimerFired&) {},
+                 [&](const HelperUseAdb& i_use) {
+                   effect(out, io::UseAdb{i_use.remote});
+                 },
+                 [&](const HelperServeAdb& i_serve) {
+                   const auto found = i_state.helpers.find(i_serve.helper);
+                   if (found == i_state.helpers.end()) {
+                     return;
+                   }
+                   found->second.serveAdb = true;
+                   serveWhenWritten(i_serve.helper, found->second, out);
+                 },
                  [&](HelperStart& i_start) {
                    if (!i_state.helpers.try_emplace(i_start.helper).second) {
                      return;

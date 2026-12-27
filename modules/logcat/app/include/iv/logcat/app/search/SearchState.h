@@ -30,6 +30,14 @@ struct SearchStopped {
 using SearchPhase = std::variant<SearchIdle, SearchStarting, SearchRunning,
                                  SearchDone, SearchStopped>;
 
+// The search that the engine took, and that the results belong to.
+struct ActiveSearch {
+  std::string text;  // as typed
+  bool regex = false;
+  TextMatch pattern;  // what the engine has
+  bool operator==(const ActiveSearch&) const = default;
+};
+
 struct SearchState {
   TextMatch entered{"", true};  // in the search field, case ignored at first
   // Whether the field holds a regular expression. If not, what is typed is
@@ -39,6 +47,10 @@ struct SearchState {
   // The text in the field when Enter was pressed, as typed: not the pattern
   // that was sent. It is kept while the search waits to be taken.
   std::optional<std::string> sentText;
+  // Whether the one sent was taken as a regular expression.
+  bool sentRegex = false;
+  // The search of the results, if there is one.
+  std::optional<ActiveSearch> active;
   std::optional<RequestError> refusal;  // why the last one sent was not
   TextMatch pattern;                    // that of the results, to highlight
   SearchPhase phase;

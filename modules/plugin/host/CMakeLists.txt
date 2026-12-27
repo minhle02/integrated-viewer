@@ -4,6 +4,7 @@
 # values of the options and the plugins that are off in the user's settings.
 iv_add_module(iv_plugin_host
   SOURCES
+    src/ConnectionSettings.cpp
     src/FolderAssetSource.cpp
     src/KvOptionStore.cpp
     src/PackUnpacker.cpp

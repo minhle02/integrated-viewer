@@ -36,6 +36,7 @@ struct Predicate {
   // The search line: the fields joined by one space, with a ':' after the tag
   // and no padding, as LogLineReconstructor builds it.
   std::optional<TextMatch> line;
+  bool operator==(const Predicate&) const = default;
 };
 
 enum FilterKind : uint8_t {
@@ -53,6 +54,7 @@ struct Filter {
   FilterKind kind = FILTER_KIND_POSITIVE;
   bool enabled = true;
   Predicate when;
+  bool operator==(const Filter&) const = default;
 };
 
 struct FilterSet {

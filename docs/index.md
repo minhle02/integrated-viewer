@@ -9,6 +9,8 @@ The viewer replaces a web app. That web app is slow on large logs. It also uses 
 
 The integrated app also has the scrcpy viewer, which shows the screen of a device and controls it, and the terminal, which gives the shell of a device. The integrated view shows both, and a small logcat view, in one window.
 
+To write a plugin for the integrated app, use the [plugin kit](../sdk/lua/README.md).
+
 ## Where it runs
 
 This section lists each target and its state. The engine is the part that reads, filters and searches the logs. The engine has no dependency on a UI. Different front ends can therefore use the same engine.
@@ -80,6 +82,8 @@ This section lists the features and the pages that describe them. Each feature h
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
 | [Scrcpy viewer](features/scrcpy/INTENT.md) | The screen of a device in the integrated app, with control of the device: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 | [Plugin platform](features/plugin-platform/INTENT.md) | Lua as the extension layer of the integrated app: one API, the manifest and packs, the settings page with options of the plugins, plugin pages on the rail, components, and helper programs that talk in FlatBuffers frames. Replaces the two API versions |
+| [Logcat painter](features/logcat-painter/INTENT.md) | A plugin colors ranges of rows in the log and in the search results, and the groups of the search query. Built |
+| [Remote ADB](features/remote-adb/INTENT.md) | A plugin gives the desktop app a remote source of ADB, which the user picks on the Settings page: a helper on stdin and stdout, four requests, and no port |
 | [Terminal](features/terminal/INTENT.md) | The shell of a device in the integrated app, on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
 | [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One menu bar picks the device for all three |
 | [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |
@@ -146,4 +150,5 @@ This section links to the mockups of these screens.
 | The log viewer in a VSCode tab | [ui-mockup/vscode-tab](ui-mockup/vscode-tab/index.html) |
 | The right-click menu of rows: copies of fields, and filters | [ui-mockup/row-menu](ui-mockup/row-menu/index.html) |
 | The terminal, its quick bar, and the dialog of quick commands | [ui-mockup/terminal](ui-mockup/terminal/index.html) |
+| The search results and the query with the colors of a painter plugin | [ui-mockup/logcat-painter](ui-mockup/logcat-painter/index.html) |
 | The rail, the Logcat page of the integrated app, and a fork window | [ui-mockup/logcat-fork](ui-mockup/logcat-fork/index.html) |

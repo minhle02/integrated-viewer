@@ -8,8 +8,10 @@
 #include <string>
 #include <utility>
 
+#include "AdbSourceBindings.h"
 #include "Bindings.h"
 #include "ComponentBindings.h"
+#include "LogPaintBindings.h"
 #include "LuaApi.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
@@ -164,6 +166,23 @@ int createEventTask(lua_State* const o_lua) {
   return 1;
 }
 
+// Makes the task of the connect function of a source of ADB, in protected
+// mode. The argument is the index of the source, as a light userdata. Gives
+// the id, or nil if too many tasks live.
+int createConnectTask(lua_State* const o_lua) {
+  const size_t source = *static_cast<const size_t*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  AdbSourceBindings::pushConnect(o_lua, source);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, 1, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
 // The call of onInput of an overlay: the function, and the event as a light
 // userdata. The event's table is made here, where an error is caught.
 int callWatch(lua_State* const o_lua) {
@@ -186,6 +205,8 @@ struct LuaPlugin::Impl {
   std::unique_ptr<TaskScheduler> scheduler;
   // The user turned the plugin off: it never loaded.
   bool off = false;
+  // The task of connect of a source of ADB, while it runs.
+  std::optional<uint64_t> adbTask;
 
   Impl() = default;
   Impl(const Impl&) = delete;
@@ -217,6 +238,7 @@ struct LuaPlugin::Impl {
     IV_LOG_WARNING("plugin {} stopped: {}", manifest.name, i_message);
     context.log.add(PLUGIN_LOG_LEVEL_ERROR, i_message);
     error = base::Error{i_code, std::move(i_message)};
+    ++context.paintEpoch;
     closeState();
   }
 
@@ -252,6 +274,7 @@ struct LuaPlugin::Impl {
       held = {};
     }
     StreamBindings::closeAll(context);
+    context.adbHelper.reset();
   }
 
   // An error of a call: the plugin is off, then what it holds down goes up.
@@ -632,10 +655,103 @@ void LuaPlugin::cancel(const uint64_t i_task) {
   }
 }
 
+void LuaPlugin::connectAdb(const std::string_view i_id) {
+  disconnectAdb();
+  Impl& impl = *m_impl;
+  if (!impl.isOn()) {
+    return;
+  }
+  const auto& sources = impl.context.registry.adbSources;
+  const auto found = std::ranges::find(sources, i_id, &AdbSourceSpec::id);
+  if (found == sources.end()) {
+    return;
+  }
+  auto source = static_cast<size_t>(found - sources.begin());
+  lua_State* const lua = impl.lua;
+  lua_pushcfunction(lua, createConnectTask);
+  lua_pushlightuserdata(lua, &source);
+  if (auto message = Sandbox::call(lua, 1, 1)) {
+    impl.failAt(std::move(*message));
+    return;
+  }
+  if (lua_isnil(lua, -1)) {
+    lua_pop(lua, 1);
+    impl.warn("too many tasks, the ADB source does not connect");
+    return;
+  }
+  const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
+  lua_pop(lua, 1);
+  impl.adbTask = impl.runNew(id);
+}
+
+void LuaPlugin::disconnectAdb() {
+  Impl& impl = *m_impl;
+  if (const auto task = std::exchange(impl.adbTask, std::nullopt)) {
+    cancel(*task);
+  }
+  if (const auto helper = std::exchange(impl.context.adbHelper, nullptr)) {
+    StreamBindings::logHelperErrors(impl.context);
+    helper->close();
+  }
+}
+
+bool LuaPlugin::servesAdb() const {
+  const Impl& impl = *m_impl;
+  return impl.context.adbHelper &&
+         impl.context.adbHelper->phase() != STREAM_PHASE_ENDED;
+}
+
+bool LuaPlugin::adbConnected() const {
+  const Impl& impl = *m_impl;
+  const ProcessHelpers* const port = impl.context.helpers != nullptr
+                                         ? impl.context.helpers->processes
+                                         : nullptr;
+  return port != nullptr && servesAdb() &&
+         port->adbConnected(*impl.context.adbHelper);
+}
+
+bool LuaPlugin::connectsAdb() const {
+  const Impl& impl = *m_impl;
+  return impl.isOn() && impl.adbTask && impl.scheduler->lives(*impl.adbTask);
+}
+
 bool LuaPlugin::finishExec(const ExecDone& i_done) {
   Impl& impl = *m_impl;
   return impl.scheduler && impl.scheduler->deliverExec(i_done);
 }
+
+void LuaPlugin::paintLine(const LogContext& i_context, const uint64_t i_version,
+                          const LogLineView& i_line, const LogPanel i_panel,
+                          std::vector<LogPaint>& o_paints) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || !impl.context.registry.logPainter) {
+    return;
+  }
+  const size_t before = o_paints.size();
+  if (auto message = LogPaintBindings::paintLine(impl.lua, i_context, i_version,
+                                                 i_line, i_panel, o_paints)) {
+    o_paints.resize(before);
+    impl.failAt(std::move(*message));
+  }
+}
+
+void LuaPlugin::paintQuery(const LogContext& i_context,
+                           const uint64_t i_version,
+                           std::vector<LogPaint>& o_paints) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || !impl.context.registry.logQueryPainter ||
+      !i_context.search) {
+    return;
+  }
+  const size_t before = o_paints.size();
+  if (auto message = LogPaintBindings::paintQuery(impl.lua, i_context,
+                                                  i_version, o_paints)) {
+    o_paints.resize(before);
+    impl.failAt(std::move(*message));
+  }
+}
+
+uint64_t LuaPlugin::paintEpoch() const { return m_impl->context.paintEpoch; }
 
 void LuaPlugin::drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,
                            const MirrorSlot i_card) {

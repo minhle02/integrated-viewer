@@ -2,7 +2,10 @@
 
 // Private to the module: what the files of the bindings share.
 
+#include <algorithm>
 #include <format>
+#include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -50,6 +53,55 @@ inline std::string_view stringAt(lua_State* const o_lua, const int32_t i_index,
 
 inline TaskScheduler& schedulerOf(lua_State* const o_lua) {
   return *Sandbox::contextOf(o_lua).scheduler;
+}
+
+// The field of the table at i_table, pushed. Raw, so that no metatable runs.
+inline int32_t pushField(lua_State* const o_lua, const int32_t i_table,
+                         const char* const i_name) {
+  lua_pushstring(o_lua, i_name);
+  return lua_rawget(o_lua, i_table);
+}
+
+// Refuses a field of the table that is not in the list.
+inline void allowOnly(lua_State* const o_lua, const int32_t i_table,
+                      const std::initializer_list<std::string_view> i_names,
+                      const char* const i_what) {
+  lua_pushnil(o_lua);
+  while (lua_next(o_lua, i_table) != 0) {
+    lua_pop(o_lua, 1);
+    if (lua_type(o_lua, -1) != LUA_TSTRING) {
+      lua_pop(o_lua, 1);
+      fail(std::format("{}: the names of fields are strings", i_what));
+    }
+    size_t size = 0U;
+    const char* const key = lua_tolstring(o_lua, -1, &size);
+    const std::string name(key, size);
+    if (std::ranges::find(i_names, name) == i_names.end()) {
+      lua_pop(o_lua, 1);
+      fail(std::format("{}: unknown field \"{}\"", i_what, name));
+    }
+  }
+}
+
+// A string field, or none if it is not there.
+inline std::optional<std::string> stringField(lua_State* const o_lua,
+                                              const int32_t i_table,
+                                              const char* const i_name,
+                                              const char* const i_what) {
+  const int32_t type = pushField(o_lua, i_table, i_name);
+  if (type == LUA_TNIL) {
+    lua_pop(o_lua, 1);
+    return std::nullopt;
+  }
+  if (type != LUA_TSTRING) {
+    lua_pop(o_lua, 1);
+    fail(std::format("{}: \"{}\" must be a string", i_what, i_name));
+  }
+  size_t size = 0U;
+  const char* const text = lua_tolstring(o_lua, -1, &size);
+  std::string value(text, size);
+  lua_pop(o_lua, 1);
+  return value;
 }
 
 // The task that runs this call. A call that waits needs one.

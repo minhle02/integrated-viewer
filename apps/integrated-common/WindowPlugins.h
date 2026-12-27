@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "WindowAdbDeviceChannel.h"
+#include "WindowLogPainter.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/integrated/app/IntegratedState.h"
 #include "iv/integrated/ui/Rail.h"
@@ -26,9 +27,9 @@ namespace iv::apps {
 
 // The plugins of a window: the host, the adbDeviceChannel that it gives them,
 // the pages of the plugins on the rail, and the parts of the settings page: the
-// parts of the app, then a part for each plugin with options. Each mirror sets
-// its scrcpyChannel on the host. The window ticks this object once in each
-// frame, before it draws. On the UI thread.
+// parts of the app and Connection, then a part for each plugin with options.
+// Each mirror sets its scrcpyChannel on the host. The window ticks this object
+// once in each frame, before it draws. On the UI thread.
 class WindowPlugins {
  public:
   // What the window gives to its plugins.
@@ -56,13 +57,16 @@ class WindowPlugins {
 
   plugin::PluginHost& host() { return m_host; }
 
+  // The painters of the plugins, for the log views.
+  logcat::LogPainter& logPainter() { return m_logPainter; }
+
   // Runs the plugins for this frame, and asks for the next frame that a task
   // needs. After a load of the plugins, the catalog is built again.
   void tick();
 
   // The parts of the app, such as Appearance, before those of the plugins.
   void setAppParts(std::vector<options::OptionPart> i_parts);
-  size_t appPartCount() const { return m_appParts.size(); }
+  size_t appPartCount() const { return m_shownAppParts; }
 
   // The parts of the settings page. An entry of a plugin finds the plugin by
   // its name at each call, so it holds no plugin: one that is gone reads its
@@ -102,7 +106,10 @@ class WindowPlugins {
   // Before the host: a plugin may call it while it ends.
   WindowAdbDeviceChannel m_adb;
   plugin::PluginHost m_host;
+  WindowLogPainter m_logPainter;
   std::vector<options::OptionPart> m_appParts;
+  // m_appParts, and the part Connection if there is one.
+  size_t m_shownAppParts = 0U;
   options::OptionCatalog m_catalog;
   // The generation of the host that the catalog was built for.
   uint64_t m_built = 0U;

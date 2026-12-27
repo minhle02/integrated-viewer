@@ -1,0 +1,323 @@
+#include "iv/platform/TunnelReactor.h"
+
+#include <algorithm>
+#include <span>
+#include <utility>
+#include <variant>
+
+#include "iv/base/Log.h"
+
+namespace iv::platform {
+namespace {
+
+bool sameKey(const ports::ChannelKey i_one, const ports::ChannelKey i_other) {
+  return i_one.owner == i_other.owner && i_one.local == i_other.local;
+}
+
+ports::ChannelKey keyOf(const ports::IoEvent& i_event) {
+  return std::visit([](const auto& i_one) { return i_one.channel; }, i_event);
+}
+
+ports::Closed closedWith(const ports::ChannelKey i_channel,
+                         const std::string& i_why) {
+  return ports::Closed{i_channel, base::Error{base::ERROR_CODE_IO, i_why},
+                       std::nullopt};
+}
+
+}  // namespace
+
+TunnelReactor::TunnelReactor(std::unique_ptr<ports::Reactor> i_inner)
+    : m_inner(std::move(i_inner)) {
+  m_inner->setSink(*this);
+}
+
+void TunnelReactor::wait(
+    const std::optional<base::Clock::time_point> i_deadline) {
+  if (!m_pending.empty()) {
+    m_inner->wake();  // no sleep while events wait
+  }
+  m_inner->wait(i_deadline);
+  // Those that wait now. What the sink asks for comes at the next wait.
+  for (size_t left = m_pending.size(); left > 0U && !m_pending.empty();
+       --left) {
+    ports::IoEvent event = std::move(m_pending.front());
+    m_pending.pop_front();
+    if (m_sink != nullptr) {
+      m_sink->deliver(std::move(event));
+    }
+  }
+}
+
+void TunnelReactor::wake() { m_inner->wake(); }
+
+void TunnelReactor::setSink(ports::IoSink& i_sink) { m_sink = &i_sink; }
+
+void TunnelReactor::open(const ports::ChannelKey i_channel,
+                         const ports::Endpoint& i_to) {
+  if (!std::holds_alternative<ports::AdbServer>(i_to)) {
+    m_inner->open(i_channel, i_to);
+    return;
+  }
+  if (!m_remote) {
+    m_local.push_back(i_channel);
+    m_inner->open(i_channel, i_to);
+    return;
+  }
+  if (!m_helper) {
+    queue(closedWith(i_channel, "the remote ADB source is not connected"));
+    return;
+  }
+  Remote channel;
+  channel.key = i_channel;
+  channel.number = ++m_lastNumber;
+  request(TUNNEL_KIND_OPEN, channel.number);
+  m_channels.push_back(std::move(channel));
+}
+
+void TunnelReactor::send(const ports::ChannelKey i_channel,
+                         std::vector<std::byte> i_bytes) {
+  Remote* const channel = find(i_channel);
+  if (channel == nullptr) {
+    m_inner->send(i_channel, std::move(i_bytes));
+    return;
+  }
+  if (i_bytes.empty()) {
+    return;
+  }
+  channel->out.push_back(std::move(i_bytes));
+  write(*channel);
+}
+
+void TunnelReactor::closeInput(const ports::ChannelKey i_channel) {
+  m_inner->closeInput(i_channel);  // a channel to adb ignores it
+}
+
+void TunnelReactor::pauseRead(const ports::ChannelKey i_channel) {
+  if (Remote* const channel = find(i_channel)) {
+    channel->paused = true;
+    return;
+  }
+  m_inner->pauseRead(i_channel);
+}
+
+void TunnelReactor::resumeRead(const ports::ChannelKey i_channel) {
+  Remote* const channel = find(i_channel);
+  if (channel == nullptr) {
+    m_inner->resumeRead(i_channel);
+    return;
+  }
+  channel->paused = false;
+  if (!channel->held.empty()) {
+    queue(ports::Received{channel->key, std::exchange(channel->held, {})});
+  }
+  receive(*channel);
+}
+
+void TunnelReactor::close(const ports::ChannelKey i_channel) {
+  std::erase_if(m_pending, [i_channel](const ports::IoEvent& i_event) {
+    return sameKey(keyOf(i_event), i_channel);
+  });
+  if (const Remote* const channel = find(i_channel)) {
+    request(TUNNEL_KIND_CLOSE, channel->number);
+    erase(channel->number);
+    return;
+  }
+  std::erase_if(m_local, [i_channel](const ports::ChannelKey i_one) {
+    return sameKey(i_one, i_channel);
+  });
+  const bool helper = isHelper(i_channel);
+  m_inner->close(i_channel);
+  if (helper) {
+    dropHelper("the helper of the remote ADB source ended");
+  }
+}
+
+void TunnelReactor::useAdb(const bool i_remote) {
+  m_remote = i_remote;
+  dropHelper("the ADB source changed");
+  for (const ports::ChannelKey channel : std::exchange(m_local, {})) {
+    m_inner->close(channel);
+    queue(closedWith(channel, "the ADB source changed"));
+  }
+}
+
+void TunnelReactor::serveAdbFrom(const ports::ChannelKey i_helper) {
+  if (!m_remote) {
+    return;
+  }
+  dropHelper("the helper of the remote ADB source was replaced");
+  m_helper = i_helper;
+  m_frames = TunnelFrames{};
+  request(TUNNEL_KIND_HELLO, 0U);
+}
+
+void TunnelReactor::deliver(ports::IoEvent i_event) {
+  const ports::ChannelKey key = keyOf(i_event);
+  if (isHelper(key)) {
+    if (auto* const received = std::get_if<ports::Received>(&i_event);
+        received != nullptr && !received->errors) {
+      m_frames.feed(received->bytes);
+      while (m_helper) {
+        auto frame = m_frames.next();
+        if (!frame) {
+          IV_LOG_ERROR("{}", frame.error().message);
+          // It ends when its input does, and its owner hears of that.
+          m_inner->closeInput(*m_helper);
+          dropHelper(frame.error().message);
+          return;
+        }
+        if (!*frame) {
+          return;
+        }
+        take(std::move(**frame));
+      }
+      return;
+    }
+    if (std::holds_alternative<ports::Closed>(i_event)) {
+      dropHelper("the helper of the remote ADB source ended");
+    }
+  } else if (std::holds_alternative<ports::Closed>(i_event)) {
+    std::erase_if(m_local, [key](const ports::ChannelKey i_one) {
+      return sameKey(i_one, key);
+    });
+  }
+  if (m_sink != nullptr) {
+    m_sink->deliver(std::move(i_event));
+  }
+}
+
+bool TunnelReactor::isHelper(const ports::ChannelKey i_channel) const {
+  return m_helper && sameKey(*m_helper, i_channel);
+}
+
+TunnelReactor::Remote* TunnelReactor::find(const ports::ChannelKey i_channel) {
+  const auto found =
+      std::ranges::find_if(m_channels, [i_channel](const Remote& i_one) {
+        return sameKey(i_one.key, i_channel);
+      });
+  return found == m_channels.end() ? nullptr : &*found;
+}
+
+void TunnelReactor::take(TunnelFrame&& i_frame) {
+  if (i_frame.kind == TUNNEL_KIND_STATUS) {
+    const bool connected =
+        !i_frame.payload.empty() && i_frame.payload.front() == std::byte{1};
+    if (m_helper) {
+      queue(ports::Received{.channel = *m_helper,
+                            .bytes = {std::byte{connected}},
+                            .sourceStatus = true});
+    }
+    return;
+  }
+  const auto found =
+      std::ranges::find(m_channels, i_frame.channel, &Remote::number);
+  if (found == m_channels.end()) {
+    return;  // a late reply of a channel that closed
+  }
+  Remote& channel = *found;
+  switch (i_frame.kind) {
+    case TUNNEL_KIND_OPENED:
+      if (channel.opened) {
+        break;
+      }
+      channel.opened = true;
+      queue(ports::Opened{channel.key});
+      receive(channel);
+      write(channel);
+      break;
+    case TUNNEL_KIND_WRITTEN:
+      if (!channel.writing) {
+        break;
+      }
+      channel.writing = false;
+      if (channel.out.empty()) {
+        queue(ports::Sent{channel.key});
+      } else {
+        write(channel);
+      }
+      break;
+    case TUNNEL_KIND_DATA:
+      channel.receiving = false;
+      if (i_frame.payload.empty()) {
+        queue(ports::Closed{channel.key, std::nullopt, std::nullopt});
+        erase(channel.number);
+        break;
+      }
+      if (channel.paused) {
+        channel.held = std::move(i_frame.payload);
+        break;
+      }
+      queue(ports::Received{channel.key, std::move(i_frame.payload)});
+      receive(channel);
+      break;
+    case TUNNEL_KIND_FAILED:
+      queue(closedWith(channel.key, std::string(reinterpret_cast<const char*>(
+                                                    i_frame.payload.data()),
+                                                i_frame.payload.size())));
+      erase(channel.number);
+      break;
+    case TUNNEL_KIND_NONE:
+    case TUNNEL_KIND_HELLO:
+    case TUNNEL_KIND_OPEN:
+    case TUNNEL_KIND_WRITE:
+    case TUNNEL_KIND_RECEIVE:
+    case TUNNEL_KIND_CLOSE:
+    case TUNNEL_KIND_STATUS:
+    case TUNNEL_KIND_MAX:
+      break;  // none of a channel
+  }
+}
+
+void TunnelReactor::request(const TunnelKind i_kind, const uint32_t i_number,
+                            const std::span<const std::byte> i_payload) {
+  if (m_helper) {
+    m_inner->send(*m_helper, TunnelFrames::encode(i_kind, i_number, i_payload));
+  }
+}
+
+void TunnelReactor::receive(Remote& o_channel) {
+  if (!o_channel.opened || o_channel.paused || o_channel.receiving) {
+    return;
+  }
+  o_channel.receiving = true;
+  request(TUNNEL_KIND_RECEIVE, o_channel.number,
+          TunnelFrames::number(static_cast<uint32_t>(PIECE)));
+}
+
+void TunnelReactor::write(Remote& o_channel) {
+  if (!o_channel.opened || o_channel.writing || o_channel.out.empty()) {
+    return;
+  }
+  const std::vector<std::byte>& front = o_channel.out.front();
+  const std::span<const std::byte> rest =
+      std::span<const std::byte>(front).subspan(o_channel.outTaken);
+  const std::span<const std::byte> piece =
+      rest.first(std::min(rest.size(), PIECE));
+  o_channel.writing = true;
+  request(TUNNEL_KIND_WRITE, o_channel.number, piece);
+  o_channel.outTaken += piece.size();
+  if (o_channel.outTaken == front.size()) {
+    o_channel.out.pop_front();
+    o_channel.outTaken = 0U;
+  }
+}
+
+void TunnelReactor::queue(ports::IoEvent i_event) {
+  m_pending.push_back(std::move(i_event));
+  m_inner->wake();
+}
+
+void TunnelReactor::erase(const uint32_t i_number) {
+  std::erase_if(m_channels, [i_number](const Remote& i_one) {
+    return i_one.number == i_number;
+  });
+}
+
+void TunnelReactor::dropHelper(const std::string& i_why) {
+  m_helper.reset();
+  for (const Remote& channel : std::exchange(m_channels, {})) {
+    queue(closedWith(channel.key, i_why));
+  }
+}
+
+}  // namespace iv::platform

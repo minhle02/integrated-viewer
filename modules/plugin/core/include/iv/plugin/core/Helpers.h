@@ -41,6 +41,20 @@ class ProcessHelpers {
   // opens, or ends with the reason. Its close ends the programs that it
   // started too. None: MOST_RUNNING run already.
   virtual std::shared_ptr<DeviceStream> spawn(ProcessRequest i_request) = 0;
+
+  // Where the app's connections to the adb server go: to this machine, or to a
+  // remote source. Each open one ends. Remote, with no helper from serveAdb,
+  // none opens.
+  virtual void useAdb(bool /*i_remote*/) {}
+  // The helper of i_stream, a stream that spawn gave, serves the remote
+  // source. Its output is no longer the stream's: the caller reads only its
+  // errors and its end. False: no helper of i_stream runs.
+  virtual bool serveAdb(const DeviceStream& /*i_stream*/) { return false; }
+  // The helper of i_stream, which serves adb, last said that it reaches its
+  // source. False until it says so.
+  virtual bool adbConnected(const DeviceStream& /*i_stream*/) const {
+    return false;
+  }
 };
 
 // A script that a plugin starts as its helper in a Worker of the page.

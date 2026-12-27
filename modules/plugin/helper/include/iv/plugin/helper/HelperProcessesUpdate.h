@@ -41,9 +41,20 @@ struct HelperClose {
   uint32_t helper = 0U;
 };
 
+// Where the channels to the adb server go. See ports::Reactor::useAdb.
+struct HelperUseAdb {
+  bool remote = false;
+};
+
+// The helper serves the remote adb server, once all that was given to write is
+// written. See ports::Reactor::serveAdbFrom.
+struct HelperServeAdb {
+  uint32_t helper = 0U;
+};
+
 using HelperProcessesMsg =
     std::variant<ports::IoEvent, io::TimerFired, HelperStart, HelperWrite,
-                 HelperFill, HelperClose>;
+                 HelperFill, HelperClose, HelperUseAdb, HelperServeAdb>;
 
 // The news of the helpers.
 
@@ -69,15 +80,22 @@ struct HelperEnded {
   std::optional<std::string> error;
 };
 
-using HelperProcessesNews =
-    std::variant<HelperOpened, HelperOutput, HelperSent, HelperEnded>;
+// What a helper that serves adb says: whether it reaches its source.
+struct HelperAdbStatus {
+  uint32_t helper = 0U;
+  bool connected = false;
+};
+
+using HelperProcessesNews = std::variant<HelperOpened, HelperOutput, HelperSent,
+                                         HelperEnded, HelperAdbStatus>;
 
 // A helper that runs, or starts.
 struct HelperWork {
   bool open = false;
   std::string input;  // waits for the channel to open, or for a write to end
   bool inputEnds = false;
-  bool writing = false;  // a write is given, and not yet written
+  bool writing = false;   // a write is given, and not yet written
+  bool serveAdb = false;  // to serve adb once nothing waits to be written
 };
 
 struct HelperProcessesState {

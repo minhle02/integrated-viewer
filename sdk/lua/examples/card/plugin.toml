@@ -1,0 +1,4 @@
+name = "card-example"
+title = "Card example"
+entry_point = "main.lua"
+files = ["main.lua"]

@@ -372,6 +372,8 @@ int32_t run(const Options& i_options) {
   // The Logcat page: the menu bar chooses its device and the theme.
   logcat::AppViewMemory pageMemory;
   pageMemory.offers = {.devices = true, .newWindow = true};
+  pageMemory.painter = &plugins.logPainter();
+  logcatMemory.painter = &plugins.logPainter();
   if (i_options.screenshot && i_options.colorTag) {
     pageMemory.filters.selected = 1U;  // so that its buttons show
   }
@@ -486,10 +488,15 @@ int32_t run(const Options& i_options) {
   const Pages pages{
       .bar =
           [&](const Page i_page) {
-            menubar::MenuBarView::draw({.state = bar.state(),
-                                        .title = title,
-                                        .view = &panels.at(i_page)},
-                                       look, bar.dispatcher());
+            constexpr std::array<menubar::RemoteChip, plugin::ADB_LINK_MAX>
+                CHIPS{menubar::REMOTE_CHIP_NONE, menubar::REMOTE_CHIP_LOADING,
+                      menubar::REMOTE_CHIP_ON, menubar::REMOTE_CHIP_FAILED};
+            menubar::MenuBarView::draw(
+                {.state = bar.state(),
+                 .title = title,
+                 .view = &panels.at(i_page),
+                 .remote = CHIPS.at(plugins.host().adbLink())},
+                look, bar.dispatcher());
           },
       .integrated =
           [&] {
