@@ -1127,8 +1127,10 @@ int32_t ComponentBindings::pushValue(lua_State* const o_lua,
   return std::visit(
       [o_lua](const auto& i_held) -> int32_t {
         using Held = std::decay_t<decltype(i_held)>;
+        // One return: MSVC refuses code after a return that always runs.
+        int32_t pushed = 1;
         if constexpr (std::is_same_v<Held, std::monostate>) {
-          return 0;
+          pushed = 0;
         } else if constexpr (std::is_same_v<Held, bool>) {
           lua_pushboolean(o_lua, i_held ? 1 : 0);
         } else if constexpr (std::is_same_v<Held, int64_t>) {
@@ -1138,7 +1140,7 @@ int32_t ComponentBindings::pushValue(lua_State* const o_lua,
         } else {
           lua_pushlstring(o_lua, i_held.data(), i_held.size());
         }
-        return 1;
+        return pushed;
       },
       i_value);
 }

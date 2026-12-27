@@ -2,6 +2,8 @@
 
 #include <imgui_internal.h>
 
+#include <cstdint>
+
 namespace iv::plugin {
 
 ImGuiButtonFlags ButtonFlags::of(
