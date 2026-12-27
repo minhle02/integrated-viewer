@@ -107,9 +107,23 @@ struct Rig {
   std::unique_ptr<PollReactor> reactor;
 };
 
-// Whether a process of this pid still runs (or is a zombie of another
-// parent). A pid that this test's reactor reaped is free.
-bool runs(const pid_t i_pid) { return ::kill(i_pid, 0) == 0; }
+// Whether a process of this pid still runs. A zombie ended: where its new
+// parent does not reap, as ctest as PID 1 of a container, its pid stays.
+bool runs(const pid_t i_pid) {
+  if (::kill(i_pid, 0) != 0) {
+    return false;
+  }
+#ifdef __linux__
+  std::ifstream in("/proc/" + std::to_string(i_pid) + "/stat");
+  std::string stat;
+  std::getline(in, stat);
+  // "pid (name) state ...": the name can hold spaces and brackets.
+  const size_t name = stat.rfind(')');
+  return name != std::string::npos && !stat.substr(name).starts_with(") Z");
+#else
+  return true;
+#endif
+}
 
 pid_t readPid(const std::filesystem::path& i_file) {
   std::ifstream in(i_file);
