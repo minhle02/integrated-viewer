@@ -486,10 +486,15 @@ int32_t run(const Options& i_options) {
   const Pages pages{
       .bar =
           [&](const Page i_page) {
-            menubar::MenuBarView::draw({.state = bar.state(),
-                                        .title = title,
-                                        .view = &panels.at(i_page)},
-                                       look, bar.dispatcher());
+            constexpr std::array<menubar::RemoteChip, plugin::ADB_LINK_MAX>
+                CHIPS{menubar::REMOTE_CHIP_NONE, menubar::REMOTE_CHIP_REMOTE,
+                      menubar::REMOTE_CHIP_DOWN};
+            menubar::MenuBarView::draw(
+                {.state = bar.state(),
+                 .title = title,
+                 .view = &panels.at(i_page),
+                 .remote = CHIPS.at(plugins.host().adbLink())},
+                look, bar.dispatcher());
           },
       .integrated =
           [&] {

@@ -98,6 +98,7 @@ iv_add_test(iv_platform_tests
     platform/RoutedFileSystemTest.cpp
     platform/StdFileSystemTest.cpp
     platform/ThreadPoolTest.cpp
+    platform/TunnelReactorTest.cpp
   DEPS iv_platform)
 if(UNIX)
   target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
@@ -510,7 +511,8 @@ if(IV_BUILD_UI)
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
 
   iv_add_test(iv_plugin_host_tests
-    SOURCES plugin/host/AaosPluginTest.cpp plugin/host/FolderAssetSourceTest.cpp
+    SOURCES plugin/host/AaosPluginTest.cpp plugin/host/AdbSourceTest.cpp
+      plugin/host/FolderAssetSourceTest.cpp
       plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
       plugin/host/PackUnpackerTest.cpp plugin/host/PluginOptionSettingsTest.cpp
     DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage iv_miniz)

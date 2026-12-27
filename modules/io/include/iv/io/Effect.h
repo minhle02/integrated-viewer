@@ -47,6 +47,17 @@ struct ResumeRead {
   uint32_t channel = 0U;
 };
 
+// Where the channels to the adb server go. See ports::Reactor::useAdb.
+struct UseAdb {
+  bool remote = false;
+};
+
+// The process of a channel serves the remote adb server. See
+// ports::Reactor::serveAdbFrom.
+struct ServeAdb {
+  uint32_t channel = 0U;
+};
+
 // TimerFired comes back after the time, unless the timer is cancelled or
 // started again first.
 struct StartTimer {
@@ -71,8 +82,9 @@ struct Submit {
   std::unique_ptr<ports::Task> task;
 };
 
-using Effect = std::variant<Open, Send, CloseInput, Close, PauseRead,
-                            ResumeRead, StartTimer, CancelTimer, Submit>;
+using Effect =
+    std::variant<Open, Send, CloseInput, Close, PauseRead, ResumeRead,
+                 StartTimer, CancelTimer, Submit, UseAdb, ServeAdb>;
 
 // The timer that a feature started fired.
 struct TimerFired {

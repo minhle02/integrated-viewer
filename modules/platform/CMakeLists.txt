@@ -9,6 +9,8 @@ iv_add_module(iv_platform
     src/StdFileSystem.cpp
     src/TempFileName.cpp
     src/ThreadPool.cpp
+    src/TunnelFrames.cpp
+    src/TunnelReactor.cpp
   DEPS iv_adb iv_io iv_ports)
 # Its private headers, for the sources in its folders.
 target_include_directories(iv_platform PRIVATE src)

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "iv/base/Log.h"
+#include "iv/plugin/host/ConnectionSettings.h"
 #include "iv/plugin/host/FolderAssetSource.h"
 #include "iv/plugin/host/KvOptionStore.h"
 #include "iv/plugin/host/PackUnpacker.h"
@@ -87,7 +88,8 @@ PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
       m_options(o_store != nullptr
                     ? std::unique_ptr<OptionStore>(
                           std::make_unique<KvOptionStore>(*o_store))
-                    : std::make_unique<MemoryOptionStore>()) {
+                    : std::make_unique<MemoryOptionStore>()),
+      m_adbSource(ConnectionSettings::readSource(o_store)) {
   loadAll();
 }
 
@@ -110,6 +112,78 @@ ScrcpyChannel* PluginHost::scrcpyChannel(const MirrorSlot i_slot) const {
 
 void PluginHost::setProcessHelpers(ProcessHelpers* const o_helpers) {
   m_helpers.processes = o_helpers;
+  // Before any connection: none goes to this machine while a remote source is
+  // picked.
+  if (o_helpers != nullptr && isRemote()) {
+    o_helpers->useAdb(true);
+  }
+}
+
+std::vector<AdbSourceChoice> PluginHost::adbSources() const {
+  std::vector<AdbSourceChoice> sources;
+  for (const auto& plugin : m_plugins) {
+    if (plugin->isOff() || plugin->error()) {
+      continue;
+    }
+    for (const AdbSourceSpec& spec : plugin->registry().adbSources) {
+      sources.push_back({.value = plugin->manifest().name + "/" + spec.id,
+                         .title = spec.title});
+    }
+  }
+  return sources;
+}
+
+const std::string& PluginHost::adbSource() const { return m_adbSource; }
+
+void PluginHost::setAdbSource(const std::string_view i_source) {
+  if (i_source == m_adbSource) {
+    return;
+  }
+  for (const auto& plugin : m_plugins) {
+    plugin->disconnectAdb();
+  }
+  m_adbSource = i_source;
+  m_adbStarted = false;
+  if (m_store != nullptr) {
+    ConnectionSettings::writeSource(*m_store, m_adbSource);
+  }
+  if (m_helpers.processes != nullptr) {
+    m_helpers.processes->useAdb(isRemote());
+  }
+}
+
+AdbLink PluginHost::adbLink() const {
+  if (!isRemote()) {
+    return ADB_LINK_LOCAL;
+  }
+  const bool serves = std::ranges::any_of(
+      m_plugins, [](const std::unique_ptr<LuaPlugin>& i_plugin) {
+        return i_plugin->servesAdb();
+      });
+  return serves ? ADB_LINK_REMOTE : ADB_LINK_DOWN;
+}
+
+bool PluginHost::isRemote() const {
+  return m_adbSource != ConnectionSettings::LOCAL;
+}
+
+void PluginHost::startAdbSource() {
+  if (m_adbStarted || !isRemote() || m_helpers.processes == nullptr) {
+    return;
+  }
+  const size_t slash = m_adbSource.find('/');
+  if (slash == std::string::npos) {
+    return;
+  }
+  const std::string_view name = std::string_view(m_adbSource).substr(0U, slash);
+  for (const auto& plugin : m_plugins) {
+    if (plugin->manifest().name == name && !plugin->isOff() &&
+        !plugin->error()) {
+      m_adbStarted = true;
+      plugin->connectAdb(std::string_view(m_adbSource).substr(slash + 1U));
+      return;
+    }
+  }
 }
 
 void PluginHost::setWorkerHelpers(WorkerHelpers* const o_helpers) {
@@ -124,6 +198,7 @@ void PluginHost::reload() {
   }
   m_plugins.clear();
   m_cardsRun = {};
+  m_adbStarted = false;
   loadAll();
 }
 
@@ -176,6 +251,9 @@ void PluginHost::setOff(const std::string_view i_name, const bool i_off) {
   (*same)->stop();
   same->reset();
   *same = loadOne(folder, index);
+  if (m_adbSource.starts_with(std::string(i_name) + "/")) {
+    m_adbStarted = false;
+  }
   LuaPlugin& plugin = **same;
   for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
     if (m_cardsRun.at(each)) {
@@ -304,6 +382,7 @@ void PluginHost::followMirrors() {
 }
 
 void PluginHost::tick() {
+  startAdbSource();
   followMirrors();
   // A new display size of a mirror: the shapes of all plugins on its overlay
   // go, and each plugin hears of it. The same size after a new mirror changes

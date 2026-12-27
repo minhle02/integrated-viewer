@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "ConnectionPart.h"
 #include "iv/plugin/ui/RailPageView.h"
 
 namespace iv::apps {
@@ -88,6 +89,11 @@ void WindowPlugins::setAppParts(std::vector<options::OptionPart> i_parts) {
 
 void WindowPlugins::buildCatalog() {
   std::vector<options::OptionPart> parts = m_appParts;
+  // Only a window that runs helpers can use a remote source.
+  if (m_host.runsProcesses()) {
+    parts.push_back(ConnectionPart::make(m_host));
+  }
+  m_shownAppParts = parts.size();
   for (const auto& plugin : m_host.plugins()) {
     // A plugin that is off, or that failed, shows no options.
     const auto& specs = plugin->registry().options;

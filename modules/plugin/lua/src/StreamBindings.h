@@ -26,6 +26,11 @@ class StreamBindings {
   // With the handle at the top: waits until the stream opens, and gives it,
   // or nil and the reason. The last call of a binding.
   static int waitOpened(lua_State* o_lua);
+  // The stream of the helper handle at i_index, which the handle gives up: its
+  // methods fail from now on, and its collection closes nothing. Null if there
+  // is no helper there.
+  static std::shared_ptr<DeviceStream> takeHelper(lua_State* o_lua,
+                                                  int32_t i_index);
   // Puts the lines of the error output of each helper in the log. Once in
   // each tick.
   static void logHelperErrors(PluginContext& o_context);

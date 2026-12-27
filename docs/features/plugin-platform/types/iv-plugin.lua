@@ -471,6 +471,17 @@ function plugin.registerMirrorPluginCard(spec) end
 ---@param spec IvRailPageSpec
 function plugin.registerRailPage(spec) end
 
+---@class IvAdbSourceSpec
+---@field id string Unique in the plugin; the rules of an option key.
+---@field title string The choice of "ADB source" on the Settings page.
+---@field connect fun(): IvHelper?, string?, string? A task. Returns a helper of helper.spawnProcess, which the app then owns.
+
+---Desktop only: nil on the web. In the load phase only. A remote source of
+---ADB, served by a helper over its input and output. The protocol is in
+---docs/features/remote-adb/DESIGN.md.
+---@param spec IvAdbSourceSpec
+function plugin.registerAdbSource(spec) end
+
 ---@alias IvOptionValue boolean|integer|number|string
 
 ---A choice of a "choice" option: the value that is kept, and what the

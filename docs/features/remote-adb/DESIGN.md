@@ -1,0 +1,188 @@
+# Remote ADB: design
+
+This document describes how the design meets [INTENT.md](INTENT.md). The words ADB source, local source, remote source and helper have the meanings that INTENT.md gives.
+
+## 1. Summary
+
+All ADB connections of the app go through one reactor, as channels to `AdbServer`. A new `TunnelReactor` wraps the `PollReactor`. With the local source, it passes all calls through. With a remote source, it sends the calls of ADB channels as requests to one helper, on the helper's input and output. The code that uses channels does not change.
+
+The app opens no port.
+
+### 1.1 Decisions
+
+- The user switches, on the Settings page. A plugin only registers a source.
+- A switch closes all ADB channels. The retry rules that the features have do the rest.
+- The app never changes the source by itself.
+- The app moves ADB bytes. It does not know the protocol between the helper and its server.
+- ADB bytes do not go into Lua.
+
+## 2. Lua API
+
+```lua
+plugin.registerAdbSource{
+  id = "lab",              -- unique in the plugin; the rules of an option key
+  title = "Lab server",    -- the choice on the Settings page
+  connect = function()     -- runs as a task, and can wait
+    local server = options.get("server")
+    local h = helper.spawnProcess("bin/lab-tunnel", {})
+    h:write(string.pack("<s4", server))  -- any format that the helper reads
+    return h
+  end,
+}
+```
+
+- The call is valid in the load phase only.
+- The app calls `connect` when the user picks the source. It also calls `connect` when the selected source registers, at start and after a reload.
+- `connect` returns a helper of `helper.spawnProcess`. The app then owns its input and output. A later call to the helper's methods is an error.
+- An error in `connect` goes to the plugin log. The source is then not connected.
+- The helper counts in the limits of helpers. Its error output goes to the plugin log.
+- When the plugin reloads or stops, the helper ends.
+- A plugin that fails in `connect` stays on. The user can pick the source again.
+- `plugin.registerAdbSource` is `nil` on the web.
+
+## 3. The protocol
+
+A frame on the helper's input and output is:
+
+```
+[u32 length, little-endian] [u8 kind] [payload of that length]
+```
+
+This is the frame of the remote engine. Each payload starts with a `u32` channel number. The app gives the numbers and does not use a number again.
+
+| Request | Kind | Payload after the channel | Reply |
+|---|---|---|---|
+| `open` | 1 | none | `opened`, or `failed` |
+| `write` | 2 | the bytes, at most 64 KiB | `written`, or `failed` |
+| `receive` | 3 | `u32` most bytes | `data`, or `failed` |
+| `close` | 4 | none | none |
+
+| Reply | Kind | Payload after the channel |
+|---|---|---|
+| `opened` | 11 | none |
+| `written` | 12 | none |
+| `data` | 13 | 1 byte up to the asked number. No bytes: the connection ended |
+| `failed` | 14 | the reason, as UTF-8 text |
+
+Rules:
+
+- A channel is one connection to the ADB server of the remote source.
+- A channel has at most one `write` and one `receive` without a reply. `close` can come at any time.
+- After `failed`, or `data` with no bytes, the channel is closed. The app can ignore later replies for it.
+- The helper replies to `open` when it can. It can hold the reply while it connects to its server.
+- The helper sends nothing before the first request.
+- The helper ends when its input ends.
+
+The `write` reply gives the flow control from the app to the server. `receive` gives it from the server to the app: the app does not ask while a channel is paused.
+
+## 4. High-level design
+
+```mermaid
+flowchart LR
+  F["features: devices, logcat, mirror, terminal"] --> T["TunnelReactor"]
+  T -- "local source, and all processes" --> P["PollReactor"]
+  T -- "remote source: requests on the helper's channel" --> P
+  P --> S["local ADB server"]
+  P <--> H["helper"]
+  H <--> R["remote ADB server"]
+```
+
+### 4.1 Connect
+
+```mermaid
+sequenceDiagram
+  participant U as Settings page
+  participant H as Plugin host
+  participant L as Lua
+  participant T as TunnelReactor
+  participant X as Helper
+  U->>H: ADB source = lab
+  H->>T: effect UseAdb(remote)
+  T->>T: close all ADB channels
+  H->>L: connect()
+  L->>X: spawnProcess, write configuration
+  L-->>H: helper
+  H->>T: effect ServeAdb(helper's channel)
+  T->>X: open, write, receive
+  X-->>T: opened, written, data
+```
+
+Between `UseAdb` and `ServeAdb`, and when the helper does not run, an `open` of an ADB channel ends with `Closed` and the reason.
+
+### 4.2 Start
+
+The app reads the saved source before the loop starts. If it is remote, the `TunnelReactor` starts in the remote state. No connection goes to the local server before the plugin loads.
+
+If the plugin of the saved source is missing, off or broken, the source stays remote and not connected. The choice stays in the list, marked as missing.
+
+## 5. Low-level design
+
+### 5.1 `TunnelReactor` (modules/platform, desktop)
+
+It is a `ports::Reactor`, and also the sink of the reactor that it wraps.
+
+```cpp
+class TunnelReactor final : public ports::Reactor, private ports::IoSink {
+ public:
+  explicit TunnelReactor(std::unique_ptr<ports::Reactor> i_inner);
+  // ports::Reactor, on the loop's thread.
+  void useAdb(bool i_remote) override;  // remote: not connected until served
+  void serveAdbFrom(ports::ChannelKey i_helper) override;  // a process
+  // AdbServer channels go by the source; other channels pass.
+};
+```
+
+- `useAdb` closes each open ADB channel. `Closed`, with the reason, comes from the next `wait`, as each event of a reactor does.
+- After `serveAdbFrom`, the reactor takes the output and the `Sent` events of the helper's channel. Its error output and its `Closed` go on to the owner, the helper hub.
+- When the helper's channel closes, each remote channel closes.
+- `send` splits bytes into `write` requests of at most 64 KiB, one at a time. `Sent` comes when all are written.
+- While a channel reads, one `receive` of 64 KiB is open. `pauseRead` stops the next one. Data that comes for a paused channel waits for `resumeRead`.
+- A frame with an unknown kind, or longer than 1 MiB, ends the helper.
+
+The frame code is a class with no I/O, so that tests can use it alone.
+
+### 5.2 Other parts
+
+| Part | Change |
+|---|---|
+| `modules/plugin/lua` | `plugin.registerAdbSource` |
+| `modules/plugin/host` | Keeps the sources. Runs `connect`. Takes the returned helper |
+| `modules/plugin/helper` | Posts `UseAdb`. Posts `ServeAdb` once the helper is open and what the plugin wrote has gone |
+| `modules/io` | The effects `UseAdb` and `ServeAdb`, which the router gives to the reactor |
+| Settings page | The app adds the part **Connection**, with one option of kind choice, in a window that can run helpers. The options module does not change |
+| Settings storage | Section `connection`, key `source`: `local`, or `plugin/id` |
+| `modules/menu-bar` | The chip, with three states: none, remote, not connected |
+
+## 6. The example: `remote-backend`
+
+[examples/remote-backend](examples/remote-backend) is a plugin whose helper is one Python script, [tunnel.py](examples/remote-backend/tunnel.py). The script names its packages in its head (PEP 723), so `uv run --script` gets them on the first run.
+
+It reaches the backend of the v3 remote client: one PacketMux session over WebSocket, WebRTC, or WebRTC with a WebSocket fallback, with no login and no token. It gets its values as arguments, from the options of the plugin:
+
+| Option | Default | Argument |
+|---|---|---|
+| Backend URL | `http://127.0.0.1:7878` | `--server` |
+| Transport | `websocket` | `--transport` |
+| Verify the certificate | off | `--verify-tls` |
+| uv | `uv` | none: the program that runs the script |
+
+With the certificate not verified, another machine on the network path can read or change the traffic of an `https` backend.
+
+To try it, copy the folder into a plugin folder of the app. An app that does not start from a terminal can need the full path of `uv`.
+
+## 7. Limits
+
+- The chip shows whether the helper runs. It does not show whether the helper reaches its server. The device list shows that.
+- The mirrors and the terminal wait 30 s for a device. A source that needs more time leaves them for the user to start.
+- With a remote source, the device watch can still run `adb start-server` on this machine after a failed connection. This does no harm.
+
+## 8. Tests
+
+| Test | What it shows |
+|---|---|
+| Frame code | Each frame goes out and comes back, also in parts. Bad frames are refused |
+| `TunnelReactor` with a fake inner reactor | Open, write, receive, pause, close, switch, end of the helper |
+| Lua and host | Registration, `connect`, a missing source, reload |
+| By hand | With a real helper and device: switch both ways, start with a remote source, stop the server, push a large file, on macOS and Windows |
+
+The speed of `receive`, with one request at a time on each channel, must be measured with a real device. The target is that USB stays the limit.

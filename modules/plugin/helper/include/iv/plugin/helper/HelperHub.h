@@ -31,6 +31,8 @@ class HelperHub final : public ProcessHelpers {
   ~HelperHub() override;
 
   std::shared_ptr<DeviceStream> spawn(ProcessRequest i_request) override;
+  void useAdb(bool i_remote) override;
+  bool serveAdb(const DeviceStream& i_stream) override;
 
  private:
   // Gives the news to the streams. On the loop's thread.
@@ -44,6 +46,8 @@ class HelperHub final : public ProcessHelpers {
 
   std::mutex m_mutex;  // of what follows
   std::map<uint32_t, std::shared_ptr<adbdevicejobs::JobStream>> m_streams;
+  // The stream that spawn gave for each helper.
+  std::map<uint32_t, const DeviceStream*> m_views;
   uint32_t m_next = 1U;
 };
 

@@ -20,11 +20,19 @@ struct RailPageSpec {
   std::optional<FunctionRef> onHide;
 };
 
+// A remote source of ADB, from plugin.registerAdbSource.
+struct AdbSourceSpec {
+  std::string id;     // unique in the plugin
+  std::string title;  // the choice on the settings page
+};
+
 struct Registry {
   // In the order of the calls: the settings page shows them so.
   std::vector<options::OptionSpec> options;
   // In the order of the calls: the rail shows them so.
   std::vector<RailPageSpec> railPages;
+  // In the order of the calls: the settings page shows them so.
+  std::vector<AdbSourceSpec> adbSources;
 };
 
 }  // namespace iv::plugin

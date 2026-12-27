@@ -97,6 +97,10 @@ struct PluginContext {
   // The streams that the plugin opened, its helpers too. They close when it
   // stops.
   std::vector<std::weak_ptr<DeviceStream>> streams;
+  // The connect function of each registry.adbSources, in their order.
+  std::vector<int> adbConnectRefs;
+  // The helper that serves the remote ADB source now, which connect gave.
+  std::shared_ptr<DeviceStream> adbHelper;
   // The helpers that the window gives. None: none.
   const PluginHelpers* helpers = nullptr;
   // The helpers of the plugin: their error lines go to the log.

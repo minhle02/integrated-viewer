@@ -2,6 +2,7 @@ iv_add_module(iv_ui_kit
   SOURCES
     src/Button.cpp
     src/Checkbox.cpp
+    src/Chip.cpp
     src/ColorPicker.cpp
     src/ColorPreview.cpp
     src/ContextMenu.cpp

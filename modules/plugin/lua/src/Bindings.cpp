@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 
+#include "AdbSourceBindings.h"
 #include "AssetBindings.h"
 #include "BindingSupport.h"
 #include "ComponentBindings.h"
@@ -1361,6 +1362,7 @@ void Bindings::install(lua_State* const o_lua) {
   lua_pushstring(o_lua, context.title.c_str());
   lua_setfield(o_lua, -2, "title");
   OptionBindings::install(o_lua, -1);
+  AdbSourceBindings::install(o_lua, -1);
   ComponentBindings::addRegister(o_lua, -1);
   lua_setglobal(o_lua, "plugin");
 

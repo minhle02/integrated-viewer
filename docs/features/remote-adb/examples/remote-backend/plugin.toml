@@ -1,0 +1,5 @@
+name = "remote-backend"
+title = "Remote backend"
+entry_point = "main.lua"
+files = ["main.lua"]
+assets = ["tunnel.py"]

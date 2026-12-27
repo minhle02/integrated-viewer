@@ -7,7 +7,7 @@
 # that the device bar chose, are here too, with the parts of the settings page
 # and what its commands do.
 add_library(iv_apps_integrated STATIC
-  AppearancePart.cpp AutoStart.cpp LayoutQuestion.cpp LayoutSettings.cpp
+  AppearancePart.cpp AutoStart.cpp ConnectionPart.cpp LayoutQuestion.cpp LayoutSettings.cpp
   MirrorAlign.cpp PanelOverlay.cpp RailButtons.cpp ScrcpyLink.cpp
   SecondDisplay.cpp SettingsPageEffects.cpp ShellEffects.cpp TerminalLink.cpp
   WindowAdbDeviceChannel.cpp WindowPlugins.cpp)
