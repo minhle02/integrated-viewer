@@ -25,6 +25,8 @@ ports::ChannelKey keyOf(const ports::IoEvent& i_event) {
 
 // A pass that reads the output of a process that ended, at most.
 constexpr size_t MOST_LAST_READS = 16U;
+// The reads of a pipe in one pass: the sink can pause it only between passes.
+constexpr size_t MOST_PIPE_READS = 4U;
 
 // Milliseconds to poll for, rounded up so that the deadline has passed.
 int32_t timeoutUntil(const std::optional<base::Clock::time_point> i_deadline) {
@@ -110,7 +112,9 @@ void PollReactor::wait(
   }
   int32_t timeout = timeoutUntil(i_deadline);
   if (hasProcesses()) {
-    const auto most = static_cast<int32_t>(PROCESS_CHECK.count());
+    const auto most = static_cast<int32_t>(base::Clock::now() < m_pipesBusyUntil
+                                               ? PIPE_BUSY.count()
+                                               : PROCESS_CHECK.count());
     timeout = timeout < 0 ? most : std::min(timeout, most);
   }
   const auto polledOk = PollSockets::poll(entries, timeout);
@@ -170,10 +174,7 @@ void PollReactor::checkProcesses() {
       continue;
     }
     if (channel.socket == NO_SOCKET) {
-      flush(channel);
-      if (!channel.dead) {
-        readProcess(channel);
-      }
+      servicePipes(channel);
       if (channel.dead) {
         continue;
       }
@@ -210,6 +211,24 @@ void PollReactor::checkProcesses() {
   std::erase_if(m_ending, [](const Ending& i_ending) {
     return i_ending.child->process == -1;
   });
+}
+
+void PollReactor::servicePipes(Channel& o_channel) {
+  const size_t pieces = o_channel.out.size();
+  const size_t taken = o_channel.outTaken;
+  flush(o_channel);
+  bool moved = o_channel.out.size() != pieces || o_channel.outTaken != taken;
+  for (size_t pass = 0U; pass < MOST_PIPE_READS && !o_channel.dead; ++pass) {
+    const size_t before = m_pending.size();
+    readProcess(o_channel);
+    if (m_pending.size() == before) {
+      break;  // nothing more now
+    }
+    moved = true;
+  }
+  if (moved) {
+    m_pipesBusyUntil = base::Clock::now() + PIPE_BUSY_FOR;
+  }
 }
 
 void PollReactor::release(Channel& o_channel) {

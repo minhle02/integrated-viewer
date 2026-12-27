@@ -19,6 +19,10 @@
 namespace iv::platform {
 namespace {
 
+// The buffer of each pipe, and the most that one write gives it.
+constexpr DWORD PIPE_BUFFER = 256U * 1024U;
+constexpr DWORD PIPE_PIECE = 64U * 1024U;
+
 base::Error systemError(const std::string& i_what, const DWORD i_code) {
   return {base::ERROR_CODE_IO,
           i_what + ": " +
@@ -84,7 +88,7 @@ class Pipe {
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE reader = nullptr;
     HANDLE writer = nullptr;
-    if (::CreatePipe(&reader, &writer, &inheritable, 0U) == 0) {
+    if (::CreatePipe(&reader, &writer, &inheritable, PIPE_BUFFER) == 0) {
       return false;
     }
     m_reader = numberOf(reader);
@@ -170,11 +174,9 @@ std::wstring environmentWith(
   const auto replaced = [&names](const std::wstring_view i_name) {
     return std::ranges::any_of(names, [i_name](const std::wstring& i_one) {
       return i_one.size() == i_name.size() &&
-             ::CompareStringOrdinal(i_one.data(),
-                                    static_cast<int>(i_one.size()),
-                                    i_name.data(),
-                                    static_cast<int>(i_name.size()),
-                                    TRUE) == CSTR_EQUAL;
+             ::CompareStringOrdinal(
+                 i_one.data(), static_cast<int>(i_one.size()), i_name.data(),
+                 static_cast<int>(i_name.size()), TRUE) == CSTR_EQUAL;
     });
   };
   std::wstring block;
@@ -210,8 +212,8 @@ HANDLE makeJob() {
   }
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
   limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-  if (::SetInformationJobObject(job, JobObjectExtendedLimitInformation,
-                                &limits, sizeof(limits)) == 0) {
+  if (::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits,
+                                sizeof(limits)) == 0) {
     ::CloseHandle(job);
     return nullptr;
   }
@@ -322,8 +324,8 @@ namespace {
 // Reads a pipe that does not wait.
 IoResult readPipe(const int64_t i_pipe, const std::span<std::byte> o_bytes) {
   DWORD got = 0U;
-  if (::ReadFile(handleOf(i_pipe), o_bytes.data(),
-                 sizeOf(o_bytes.size()), &got, nullptr) != 0) {
+  if (::ReadFile(handleOf(i_pipe), o_bytes.data(), sizeOf(o_bytes.size()), &got,
+                 nullptr) != 0) {
     if (got == 0U) {
       return IoResult{IO_STATUS_WOULD_BLOCK, 0U, std::nullopt};
     }
@@ -354,16 +356,25 @@ IoResult PollProcesses::readErrors(const ChildProcess& i_child,
 
 IoResult PollProcesses::write(const ChildProcess& i_child,
                               const std::span<const std::byte> i_bytes) {
-  DWORD put = 0U;
-  if (::WriteFile(handleOf(i_child.input), i_bytes.data(),
-                  sizeOf(i_bytes.size()), &put, nullptr) != 0) {
-    if (put == 0U && !i_bytes.empty()) {
+  // A pipe that does not wait can take nothing of a write that is larger than
+  // its free space: then a smaller one is tried.
+  DWORD size = std::min(sizeOf(i_bytes.size()), PIPE_PIECE);
+  while (true) {
+    DWORD put = 0U;
+    if (::WriteFile(handleOf(i_child.input), i_bytes.data(), size, &put,
+                    nullptr) == 0) {
+      return IoResult{
+          IO_STATUS_FAILED, 0U,
+          systemError("cannot write to the process", ::GetLastError())};
+    }
+    if (put > 0U || size == 0U) {
+      return IoResult{IO_STATUS_DONE, put, std::nullopt};
+    }
+    if (size == 1U) {
       return IoResult{IO_STATUS_WOULD_BLOCK, 0U, std::nullopt};
     }
-    return IoResult{IO_STATUS_DONE, put, std::nullopt};
+    size /= 2U;
   }
-  return IoResult{IO_STATUS_FAILED, 0U,
-                  systemError("cannot write to the process", ::GetLastError())};
 }
 
 std::optional<ChildExit> PollProcesses::exited(const ChildProcess& i_child) {

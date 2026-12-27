@@ -26,11 +26,14 @@ struct ChildProcess;
 // returns after PROCESS_CHECK at most, to see whether it ended: the end of
 // its output is not its end, because a process that it started may hold the
 // output open. On Windows, where a pipe cannot be polled, that pass also reads
-// and writes the pipes.
+// and writes the pipes. While they move bytes, a wait returns after PIPE_BUSY.
 class PollReactor final : public ports::Reactor {
  public:
   static constexpr size_t READ_PIECE = size_t{64U} * 1024U;
   static constexpr std::chrono::milliseconds PROCESS_CHECK{50};
+  // The check while pipes move bytes, and how long after the last bytes.
+  static constexpr std::chrono::milliseconds PIPE_BUSY{1};
+  static constexpr std::chrono::milliseconds PIPE_BUSY_FOR{100};
   // From the request to end to the kill, for a process that the owner closes.
   static constexpr std::chrono::milliseconds STOP_GRACE{500};
 
@@ -95,6 +98,8 @@ class PollReactor final : public ports::Reactor {
   void readErrorsOnce(Channel& o_channel);
   // Reads each output of a process channel once, where it can.
   void readProcess(Channel& o_channel);
+  // Writes and reads the pipes of a process that cannot be polled.
+  void servicePipes(Channel& o_channel);
   void fail(Channel& o_channel, std::optional<base::Error> i_error);
   // Closes the socket or the process of a channel.
   void release(Channel& o_channel);
@@ -115,6 +120,7 @@ class PollReactor final : public ports::Reactor {
   std::vector<Ending> m_ending;
   std::vector<ports::IoEvent> m_pending;  // to deliver from the next wait
   std::vector<std::byte> m_buffer;
+  base::Clock::time_point m_pipesBusyUntil{};
 };
 
 }  // namespace iv::platform
