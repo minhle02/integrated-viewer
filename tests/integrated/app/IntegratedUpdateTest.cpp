@@ -229,8 +229,8 @@ TEST_CASE("IntegratedUpdate: no page before the first page shows") {
   CHECK(step.state.page == PAGE_SETTINGS);
 
   // The page of a plugin that is gone gives way to the first page.
-  step = IntegratedUpdate::apply(step.state,
-                                 PluginPagePicked{{"plugin", "page"}});
+  step =
+      IntegratedUpdate::apply(step.state, PluginPagePicked{{"plugin", "page"}});
   step = IntegratedUpdate::apply(step.state, PluginPagesChanged{});
   CHECK(step.state.page == PAGE_LOGCAT);
 }
