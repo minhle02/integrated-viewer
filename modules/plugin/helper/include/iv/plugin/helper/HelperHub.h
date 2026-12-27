@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 
 #include "iv/adbdevicejobs/JobStream.h"
 #include "iv/io/Outbox.h"
@@ -33,6 +34,7 @@ class HelperHub final : public ProcessHelpers {
   std::shared_ptr<DeviceStream> spawn(ProcessRequest i_request) override;
   void useAdb(bool i_remote) override;
   bool serveAdb(const DeviceStream& i_stream) override;
+  bool adbConnected(const DeviceStream& i_stream) const override;
 
  private:
   // Gives the news to the streams. On the loop's thread.
@@ -44,10 +46,12 @@ class HelperHub final : public ProcessHelpers {
   io::Outbox<HelperProcessesNews> m_news;
   io::FeatureHandle<HelperProcessesUpdate> m_feature;
 
-  std::mutex m_mutex;  // of what follows
+  mutable std::mutex m_mutex;  // of what follows
   std::map<uint32_t, std::shared_ptr<adbdevicejobs::JobStream>> m_streams;
   // The stream that spawn gave for each helper.
   std::map<uint32_t, const DeviceStream*> m_views;
+  // The helpers that said they reach their source.
+  std::set<uint32_t> m_connected;
   uint32_t m_next = 1U;
 };
 

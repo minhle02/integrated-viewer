@@ -27,8 +27,9 @@ struct ViewPanel {
 // Where the app's ADB connections go, for the chip beside the title.
 enum RemoteChip : uint8_t {
   REMOTE_CHIP_NONE = 0,  // the server of this machine: no chip
-  REMOTE_CHIP_REMOTE,
-  REMOTE_CHIP_DOWN,  // a remote source that is not connected
+  REMOTE_CHIP_LOADING,   // a remote source that is not connected yet
+  REMOTE_CHIP_ON,
+  REMOTE_CHIP_FAILED,  // a remote source that will not connect by itself
   REMOTE_CHIP_MAX,
 };
 

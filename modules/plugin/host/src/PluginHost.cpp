@@ -156,11 +156,15 @@ AdbLink PluginHost::adbLink() const {
   if (!isRemote()) {
     return ADB_LINK_LOCAL;
   }
-  const bool serves = std::ranges::any_of(
-      m_plugins, [](const std::unique_ptr<LuaPlugin>& i_plugin) {
-        return i_plugin->servesAdb();
-      });
-  return serves ? ADB_LINK_REMOTE : ADB_LINK_DOWN;
+  for (const auto& plugin : m_plugins) {
+    if (plugin->servesAdb()) {
+      return plugin->adbConnected() ? ADB_LINK_ON : ADB_LINK_LOADING;
+    }
+  }
+  const LuaPlugin* const source = sourcePlugin();
+  const bool coming =
+      source != nullptr && (!m_adbStarted || source->connectsAdb());
+  return coming ? ADB_LINK_LOADING : ADB_LINK_FAILED;
 }
 
 bool PluginHost::isRemote() const {
@@ -171,19 +175,26 @@ void PluginHost::startAdbSource() {
   if (m_adbStarted || !isRemote() || m_helpers.processes == nullptr) {
     return;
   }
+  if (LuaPlugin* const plugin = sourcePlugin()) {
+    m_adbStarted = true;
+    plugin->connectAdb(
+        std::string_view(m_adbSource).substr(m_adbSource.find('/') + 1U));
+  }
+}
+
+LuaPlugin* PluginHost::sourcePlugin() const {
   const size_t slash = m_adbSource.find('/');
   if (slash == std::string::npos) {
-    return;
+    return nullptr;
   }
   const std::string_view name = std::string_view(m_adbSource).substr(0U, slash);
   for (const auto& plugin : m_plugins) {
     if (plugin->manifest().name == name && !plugin->isOff() &&
         !plugin->error()) {
-      m_adbStarted = true;
-      plugin->connectAdb(std::string_view(m_adbSource).substr(slash + 1U));
-      return;
+      return plugin.get();
     }
   }
+  return nullptr;
 }
 
 void PluginHost::setWorkerHelpers(WorkerHelpers* const o_helpers) {

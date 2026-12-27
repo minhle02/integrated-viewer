@@ -699,6 +699,20 @@ bool LuaPlugin::servesAdb() const {
          impl.context.adbHelper->phase() != STREAM_PHASE_ENDED;
 }
 
+bool LuaPlugin::adbConnected() const {
+  const Impl& impl = *m_impl;
+  const ProcessHelpers* const port = impl.context.helpers != nullptr
+                                         ? impl.context.helpers->processes
+                                         : nullptr;
+  return port != nullptr && servesAdb() &&
+         port->adbConnected(*impl.context.adbHelper);
+}
+
+bool LuaPlugin::connectsAdb() const {
+  const Impl& impl = *m_impl;
+  return impl.isOn() && impl.adbTask && impl.scheduler->lives(*impl.adbTask);
+}
+
 bool LuaPlugin::finishExec(const ExecDone& i_done) {
   Impl& impl = *m_impl;
   return impl.scheduler && impl.scheduler->deliverExec(i_done);

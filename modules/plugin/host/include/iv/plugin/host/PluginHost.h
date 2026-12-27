@@ -27,8 +27,9 @@ struct AdbSourceChoice {
 // What the app's ADB connections reach now.
 enum AdbLink : uint8_t {
   ADB_LINK_LOCAL = 0,  // the server of this machine
-  ADB_LINK_REMOTE,     // a remote source, whose helper runs
-  ADB_LINK_DOWN,       // a remote source, with no helper
+  ADB_LINK_LOADING,    // a remote source that connects, or lost its server
+  ADB_LINK_ON,         // a remote source whose helper reaches its server
+  ADB_LINK_FAILED,     // a remote source with no helper
   ADB_LINK_MAX,
 };
 
@@ -129,6 +130,9 @@ class PluginHost {
   // Runs connect of the picked source, once its plugin and the helpers of the
   // window are there.
   void startAdbSource();
+  // The plugin of the picked source, if it can connect. Null: missing, off or
+  // broken.
+  LuaPlugin* sourcePlugin() const;
   // The plugin of a folder: loaded, off, or broken, at its index.
   std::unique_ptr<LuaPlugin> loadOne(const std::filesystem::path& i_folder,
                                      uint32_t i_index);

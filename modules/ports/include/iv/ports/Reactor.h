@@ -57,6 +57,9 @@ struct Received {
   // Of the error output of a process with separateErrors. Each output is in
   // order; the two are not in order with each other.
   bool errors = false;
+  // Not bytes of the output: what a helper that serves adb says of its source.
+  // bytes is then one byte, 1 for connected. See Reactor::serveAdbFrom.
+  bool sourceStatus = false;
 };
 
 // All the bytes sent so far are written.

@@ -31,6 +31,12 @@ class FakeHelpers final : public ProcessHelpers {
     served.push_back(&i_stream);
     return true;
   }
+  bool adbConnected(const DeviceStream& /*i_stream*/) const override {
+    return connected;
+  }
+
+  // What the helper last said of its source.
+  bool connected = false;
 
   std::vector<std::shared_ptr<FakeStream>> streams;
   std::vector<bool> uses;
@@ -82,19 +88,24 @@ TEST_CASE("AdbSource: a picked source connects, and its helper serves adb") {
 
   host.setAdbSource("lab/far");
   CHECK(helpers.uses == std::vector<bool>{true});
-  CHECK(host.adbLink() == ADB_LINK_DOWN);
+  CHECK(host.adbLink() == ADB_LINK_LOADING);
   host.tick();
   host.tick();
   REQUIRE(helpers.streams.size() == 1U);
   FakeStream& stream = *helpers.streams[0];
   CHECK(stream.written == "config");
   CHECK(helpers.served == std::vector<const DeviceStream*>{&stream});
-  CHECK(host.adbLink() == ADB_LINK_REMOTE);
+  // On only once the helper says so, and loading again when it loses it.
+  CHECK(host.adbLink() == ADB_LINK_LOADING);
+  helpers.connected = true;
+  CHECK(host.adbLink() == ADB_LINK_ON);
+  helpers.connected = false;
+  CHECK(host.adbLink() == ADB_LINK_LOADING);
   CHECK(ConnectionSettings::readSource(&store) == "lab/far");
 
   // A helper that ends leaves the source picked.
   stream.end();
-  CHECK(host.adbLink() == ADB_LINK_DOWN);
+  CHECK(host.adbLink() == ADB_LINK_FAILED);
   CHECK(host.adbSource() == "lab/far");
 
   host.setAdbSource(ConnectionSettings::LOCAL);
@@ -110,30 +121,31 @@ TEST_CASE("AdbSource: the saved source connects at start") {
   kvstorage::Store store = kvstorage::Store::open(backend);
   ConnectionSettings::writeSource(store, "lab/far");
   FakeHelpers helpers;
+  helpers.connected = true;
   PluginHost host({folder.path()}, {}, nullptr, &store);
   host.setProcessHelpers(&helpers);
   // No connection goes to this machine before the plugin connects.
   CHECK(helpers.uses == std::vector<bool>{true});
   host.tick();
   host.tick();
-  CHECK(host.adbLink() == ADB_LINK_REMOTE);
+  CHECK(host.adbLink() == ADB_LINK_ON);
 
   SECTION("a reload connects again") {
     host.reload();
     host.tick();
     host.tick();
     CHECK(helpers.streams.size() == 2U);
-    CHECK(host.adbLink() == ADB_LINK_REMOTE);
+    CHECK(host.adbLink() == ADB_LINK_ON);
   }
   SECTION("off, then on again") {
     host.setOff("lab", true);
-    CHECK(host.adbLink() == ADB_LINK_DOWN);
+    CHECK(host.adbLink() == ADB_LINK_FAILED);
     CHECK(host.adbSources().empty());
     CHECK(host.adbSource() == "lab/far");
     host.setOff("lab", false);
     host.tick();
     host.tick();
-    CHECK(host.adbLink() == ADB_LINK_REMOTE);
+    CHECK(host.adbLink() == ADB_LINK_ON);
   }
 }
 
@@ -160,7 +172,7 @@ TEST_CASE("AdbSource: a connect that fails is logged, and the plugin goes on") {
   host.tick();
   CHECK(logOf(host).find(expected) != std::string::npos);
   CHECK_FALSE(host.plugins().front()->error().has_value());
-  CHECK(host.adbLink() == ADB_LINK_DOWN);
+  CHECK(host.adbLink() == ADB_LINK_FAILED);
 }
 
 // The example in the docs, which does not ship, must still load.

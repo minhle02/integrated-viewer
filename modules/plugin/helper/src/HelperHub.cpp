@@ -1,5 +1,6 @@
 #include "iv/plugin/helper/HelperHub.h"
 
+#include <algorithm>
 #include <exception>
 #include <optional>
 #include <string>
@@ -138,6 +139,15 @@ bool HelperHub::serveAdb(const DeviceStream& i_stream) {
   return true;
 }
 
+bool HelperHub::adbConnected(const DeviceStream& i_stream) const {
+  const std::lock_guard lock(m_mutex);
+  return std::ranges::any_of(
+      m_connected, [this, &i_stream](const uint32_t i_helper) {
+        const auto view = m_views.find(i_helper);
+        return view != m_views.end() && view->second == &i_stream;
+      });
+}
+
 std::shared_ptr<jobs::JobStream> HelperHub::streamOf(const uint32_t i_helper) {
   const std::lock_guard lock(m_mutex);
   const auto found = m_streams.find(i_helper);
@@ -173,6 +183,17 @@ void HelperHub::publish() {
                            HelperWrite{i_sent.helper, std::move(bytes), *ends});
                      }
                    },
+                   [this](const HelperAdbStatus& i_status) {
+                     {
+                       const std::lock_guard lock(m_mutex);
+                       if (i_status.connected) {
+                         m_connected.insert(i_status.helper);
+                       } else {
+                         m_connected.erase(i_status.helper);
+                       }
+                     }
+                     m_wake();
+                   },
                    [this](HelperEnded& i_ended) {
                      std::shared_ptr<jobs::JobStream> stream;
                      {
@@ -183,6 +204,7 @@ void HelperHub::publish() {
                        }
                        stream = std::move(found->second);
                        m_streams.erase(found);
+                       m_connected.erase(i_ended.helper);
                      }
                      if (i_ended.exitCode) {
                        stream->exited(*i_ended.exitCode);

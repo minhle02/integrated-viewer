@@ -80,8 +80,14 @@ struct HelperEnded {
   std::optional<std::string> error;
 };
 
-using HelperProcessesNews =
-    std::variant<HelperOpened, HelperOutput, HelperSent, HelperEnded>;
+// What a helper that serves adb says: whether it reaches its source.
+struct HelperAdbStatus {
+  uint32_t helper = 0U;
+  bool connected = false;
+};
+
+using HelperProcessesNews = std::variant<HelperOpened, HelperOutput, HelperSent,
+                                         HelperEnded, HelperAdbStatus>;
 
 // A helper that runs, or starts.
 struct HelperWork {

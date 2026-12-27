@@ -133,6 +133,10 @@ class LuaPlugin {
   void disconnectAdb();
   // The helper that connect gave runs.
   bool servesAdb() const;
+  // The helper that serves adb says that it reaches its source.
+  bool adbConnected() const;
+  // connect runs, and has given no helper yet.
+  bool connectsAdb() const;
 
   // The tree of a rail page, from its first show on. None before, and for an
   // id that the plugin did not register.

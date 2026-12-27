@@ -99,6 +99,7 @@ struct Rig {
   void serve() {
     reactor->useAdb(true);
     reactor->serveAdbFrom(HELPER);
+    static_cast<void>(asked());  // the hello
   }
   void fromHelper(std::vector<std::byte> i_bytes) {
     inner->sink->deliver(ports::Received{HELPER, std::move(i_bytes)});
@@ -277,6 +278,22 @@ TEST_CASE("TunnelReactor: the errors of the helper go to its owner") {
   rig.serve();
   rig.inner->sink->deliver(ports::Received{HELPER, bytesOf("oops"), true});
   CHECK(only<ports::Received>(rig.sink.events).errors);
+}
+
+TEST_CASE("TunnelReactor: hello goes first, and the status reaches the owner") {
+  Rig rig;
+  rig.reactor->useAdb(true);
+  rig.reactor->serveAdbFrom(HELPER);
+  CHECK(rig.asked() == std::vector<Request>{{TUNNEL_KIND_HELLO, 0U, ""}});
+  for (const uint8_t state : {uint8_t{1}, uint8_t{0}}) {
+    rig.sink.events.clear();
+    rig.fromHelper(reply(TUNNEL_KIND_STATUS, 0U,
+                         std::string(1U, static_cast<char>(state))));
+    const auto& received = only<ports::Received>(rig.sink.events);
+    CHECK(received.sourceStatus);
+    CHECK(received.channel.local == HELPER.local);
+    CHECK(received.bytes == std::vector<std::byte>{std::byte{state}});
+  }
 }
 
 }  // namespace iv::platform

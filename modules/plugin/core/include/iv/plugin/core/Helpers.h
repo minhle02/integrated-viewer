@@ -50,6 +50,11 @@ class ProcessHelpers {
   // source. Its output is no longer the stream's: the caller reads only its
   // errors and its end. False: no helper of i_stream runs.
   virtual bool serveAdb(const DeviceStream& /*i_stream*/) { return false; }
+  // The helper of i_stream, which serves adb, last said that it reaches its
+  // source. False until it says so.
+  virtual bool adbConnected(const DeviceStream& /*i_stream*/) const {
+    return false;
+  }
 };
 
 // A script that a plugin starts as its helper in a Worker of the page.

@@ -20,11 +20,13 @@ enum TunnelKind : uint8_t {
   TUNNEL_KIND_WRITE = 2,
   TUNNEL_KIND_RECEIVE = 3,
   TUNNEL_KIND_CLOSE = 4,
+  TUNNEL_KIND_HELLO = 5,  // the first request, of channel 0
   // From the helper.
   TUNNEL_KIND_OPENED = 11,
   TUNNEL_KIND_WRITTEN = 12,
   TUNNEL_KIND_DATA = 13,
   TUNNEL_KIND_FAILED = 14,
+  TUNNEL_KIND_STATUS = 15,  // of channel 0: 1 byte, 1 for connected
   TUNNEL_KIND_MAX,
 };
 

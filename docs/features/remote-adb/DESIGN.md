@@ -56,6 +56,7 @@ This is the frame of the remote engine. Each payload starts with a `u32` channel
 | `write` | 2 | the bytes, at most 64 KiB | `written`, or `failed` |
 | `receive` | 3 | `u32` most bytes | `data`, or `failed` |
 | `close` | 4 | none | none |
+| `hello` | 5 | none, channel 0 | `status`, now and at each change |
 
 | Reply | Kind | Payload after the channel |
 |---|---|---|
@@ -63,6 +64,7 @@ This is the frame of the remote engine. Each payload starts with a `u32` channel
 | `written` | 12 | none |
 | `data` | 13 | 1 byte up to the asked number. No bytes: the connection ended |
 | `failed` | 14 | the reason, as UTF-8 text |
+| `status` | 15 | channel 0. 1 byte: 1 when the helper reaches its server, else 0 |
 
 Rules:
 
@@ -70,7 +72,8 @@ Rules:
 - A channel has at most one `write` and one `receive` without a reply. `close` can come at any time.
 - After `failed`, or `data` with no bytes, the channel is closed. The app can ignore later replies for it.
 - The helper replies to `open` when it can. It can hold the reply while it connects to its server.
-- The helper sends nothing before the first request.
+- The first request is `hello`, which the app sends when it takes the helper. The helper sends nothing before it.
+- After `hello`, the helper sends `status` with its state, and again at each change. It shows as connected only after it says so.
 - The helper ends when its input ends.
 
 The `write` reply gives the flow control from the app to the server. `receive` gives it from the server to the app: the app does not ask while a channel is paused.
@@ -103,6 +106,8 @@ sequenceDiagram
   L->>X: spawnProcess, write configuration
   L-->>H: helper
   H->>T: effect ServeAdb(helper's channel)
+  T->>X: hello
+  X-->>T: status
   T->>X: open, write, receive
   X-->>T: opened, written, data
 ```
@@ -151,13 +156,13 @@ The frame code is a class with no I/O, so that tests can use it alone.
 | `modules/io` | The effects `UseAdb` and `ServeAdb`, which the router gives to the reactor |
 | Settings page | The app adds the part **Connection**, with one option of kind choice, in a window that can run helpers. The options module does not change |
 | Settings storage | Section `connection`, key `source`: `local`, or `plugin/id` |
-| `modules/menu-bar` | The chip, with three states: none, remote, not connected |
+| `modules/menu-bar` | The chip: none, `Remote ADB: Loading...`, `Remote ADB: On`, `Remote ADB: Fail` |
 
 ## 6. The example: `remote-backend`
 
 [examples/remote-backend](examples/remote-backend) is a plugin whose helper is one Python script, [tunnel.py](examples/remote-backend/tunnel.py). The script names its packages in its head (PEP 723), so `uv run --script` gets them on the first run.
 
-It reaches the backend of the v3 remote client: one PacketMux session over WebSocket, WebRTC, or WebRTC with a WebSocket fallback, with no login and no token. It gets its values as arguments, from the options of the plugin:
+It reaches the backend of the v3 remote client: one PacketMux session over WebSocket, WebRTC, or WebRTC with a WebSocket fallback, with no login and no token. It keeps trying when the backend is away, also after the backend ended the session in order, because the app does not start a helper again. It gets its values as arguments, from the options of the plugin:
 
 | Option | Default | Argument |
 |---|---|---|
@@ -172,7 +177,7 @@ To try it, copy the folder into a plugin folder of the app. An app that does not
 
 ## 7. Limits
 
-- The chip shows whether the helper runs. It does not show whether the helper reaches its server. The device list shows that.
+- The chip shows what the helper says. A server that cannot be reached, such as with a wrong address, stays at `Loading...`; the reason is in the plugin log.
 - The mirrors and the terminal wait 30 s for a device. A source that needs more time leaves them for the user to start.
 - With a remote source, the device watch can still run `adb start-server` on this machine after a failed connection. This does no harm.
 

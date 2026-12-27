@@ -64,38 +64,44 @@ void onChannel(HelperProcessesState& o_state, ports::IoEvent&& i_event,
     return;  // of a helper that the app closed
   }
   HelperWork& work = found->second;
-  std::visit(mvu::Overloaded{
-                 [&](const ports::Opened&) {
-                   work.open = true;
-                   tell(o_out, HelperOpened{helper});
-                   if (!work.input.empty() || work.inputEnds) {
-                     sendInput(helper, work, o_out);
-                   }
-                   serveWhenWritten(helper, work, o_out);
-                 },
-                 [&](ports::Received& i_received) {
-                   tell(o_out, HelperOutput{helper, i_received.errors,
-                                            std::move(i_received.bytes)});
-                 },
-                 [&](const ports::Sent&) {
-                   if (!work.writing) {
-                     return;
-                   }
-                   work.writing = false;
-                   sendInput(helper, work, o_out);
-                   serveWhenWritten(helper, work, o_out);
-                 },
-                 [&](ports::Closed& i_closed) {
-                   std::optional<std::string> error;
-                   if (i_closed.error) {
-                     error = std::move(i_closed.error->message);
-                   }
-                   tell(o_out, HelperEnded{helper, i_closed.exitCode,
-                                           std::move(error)});
-                   o_state.helpers.erase(found);
-                 },
-             },
-             i_event);
+  std::visit(
+      mvu::Overloaded{
+          [&](const ports::Opened&) {
+            work.open = true;
+            tell(o_out, HelperOpened{helper});
+            if (!work.input.empty() || work.inputEnds) {
+              sendInput(helper, work, o_out);
+            }
+            serveWhenWritten(helper, work, o_out);
+          },
+          [&](ports::Received& i_received) {
+            if (i_received.sourceStatus) {
+              tell(o_out, HelperAdbStatus{helper, i_received.bytes.front() !=
+                                                      std::byte{0}});
+              return;
+            }
+            tell(o_out, HelperOutput{helper, i_received.errors,
+                                     std::move(i_received.bytes)});
+          },
+          [&](const ports::Sent&) {
+            if (!work.writing) {
+              return;
+            }
+            work.writing = false;
+            sendInput(helper, work, o_out);
+            serveWhenWritten(helper, work, o_out);
+          },
+          [&](ports::Closed& i_closed) {
+            std::optional<std::string> error;
+            if (i_closed.error) {
+              error = std::move(i_closed.error->message);
+            }
+            tell(o_out,
+                 HelperEnded{helper, i_closed.exitCode, std::move(error)});
+            o_state.helpers.erase(found);
+          },
+      },
+      i_event);
 }
 
 }  // namespace

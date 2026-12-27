@@ -148,6 +148,7 @@ void TunnelReactor::serveAdbFrom(const ports::ChannelKey i_helper) {
   dropHelper("the helper of the remote ADB source was replaced");
   m_helper = i_helper;
   m_frames = TunnelFrames{};
+  request(TUNNEL_KIND_HELLO, 0U);
 }
 
 void TunnelReactor::deliver(ports::IoEvent i_event) {
@@ -198,6 +199,16 @@ TunnelReactor::Remote* TunnelReactor::find(const ports::ChannelKey i_channel) {
 }
 
 void TunnelReactor::take(TunnelFrame&& i_frame) {
+  if (i_frame.kind == TUNNEL_KIND_STATUS) {
+    const bool connected =
+        !i_frame.payload.empty() && i_frame.payload.front() == std::byte{1};
+    if (m_helper) {
+      queue(ports::Received{.channel = *m_helper,
+                            .bytes = {std::byte{connected}},
+                            .sourceStatus = true});
+    }
+    return;
+  }
   const auto found =
       std::ranges::find(m_channels, i_frame.channel, &Remote::number);
   if (found == m_channels.end()) {
@@ -250,6 +261,8 @@ void TunnelReactor::take(TunnelFrame&& i_frame) {
     case TUNNEL_KIND_WRITE:
     case TUNNEL_KIND_RECEIVE:
     case TUNNEL_KIND_CLOSE:
+    case TUNNEL_KIND_HELLO:
+    case TUNNEL_KIND_STATUS:
     case TUNNEL_KIND_MAX:
       break;  // next() gives none of these
   }

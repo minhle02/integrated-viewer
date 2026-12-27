@@ -37,10 +37,10 @@ import httpx
 from packetmux import (
     Client,
     ClientOptions,
+    ClientState,
     NoConnection,
     PacketMuxError,
     Reason,
-    SessionNotFound,
     Transport,
     TransportClosed,
     connect,
@@ -56,8 +56,8 @@ log = logging.getLogger("tunnel")
 HEADER = struct.Struct("<IB")
 NUMBER = struct.Struct("<I")
 
-OPEN, WRITE, RECEIVE, CLOSE = 1, 2, 3, 4  # app -> helper
-OPENED, WRITTEN, DATA, FAILED = 11, 12, 13, 14  # helper -> app
+OPEN, WRITE, RECEIVE, CLOSE, HELLO = 1, 2, 3, 4, 5  # app -> helper
+OPENED, WRITTEN, DATA, FAILED, STATUS = 11, 12, 13, 14, 15  # helper -> app
 
 
 def read_frame() -> tuple[int, int, bytes] | None:
@@ -283,6 +283,7 @@ class Tunnel:
         self.port = port
         self.client: Client | None = None  # None between sessions
         self.connected = asyncio.Event()
+        self.greeted = False  # the app takes a status from HELLO on
         self.channels: dict[int, Channel] = {}
         self.tasks: set[asyncio.Task] = set()  # asyncio alone does not keep them
         # One thread writes the output. A full pipe holds the caller back.
@@ -293,8 +294,26 @@ class Tunnel:
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(self.output, write_frame, kind, channel.number, rest)
 
+    def tell_status(self) -> None:
+        """Says whether the backend is reached. The app shows it."""
+        if self.greeted:
+            up = bytes([self.connected.is_set()])
+            self.output.submit(write_frame, STATUS, 0, up)
+
+    def on_state(self, state: ClientState) -> None:
+        """A dropped connection leaves the session, so PacketMux reports it here."""
+        if state is ClientState.CONNECTED:
+            self.connected.set()
+        else:
+            self.connected.clear()
+        self.tell_status()
+
     async def stay_connected(self) -> None:
-        """PacketMux keeps one session alive. This starts the next when the server lost it."""
+        """One session after the other, until the app ends the script.
+
+        PacketMux dials again when a connection drops. A session that the server ended, or
+        refused, gets a new one too: the app does not start the script again.
+        """
         await self.backend.resolve()
         options = ClientOptions(connect_timeout=CONNECT_SECONDS, reconnect_backoff=RETRY_DELAYS)
         while True:
@@ -304,18 +323,18 @@ class Tunnel:
                 log.info("cannot connect (%s), still trying", error)
                 continue
             except PacketMuxError as error:
-                log.error("connection refused: %r", error)
-                return
+                log.warning("connection refused: %r, still trying", error)
+                await asyncio.sleep(RETRY_DELAYS[-1])
+                continue
             self.client = client
-            self.connected.set()
             log.info("connected to %s", self.backend.server)
+            client.on_state_change(self.on_state)
+            self.on_state(client.state)
             await client.wait_closed()
-            self.connected.clear()
             self.client = None
-            if not isinstance(client.close_error, SessionNotFound):
-                log.error("the server ended the session: %r", client.close_error)
-                return
-            log.info("the server lost the session, starting a new one")
+            self.on_state(ClientState.CLOSED)
+            log.warning("the session ended (%r), starting a new one", client.close_error)
+            await asyncio.sleep(RETRY_DELAYS[0])
 
     async def carry(self, channel: Channel) -> None:
         """One connection to the ADB server of the backend, from OPEN to CLOSE."""
@@ -371,7 +390,10 @@ class Tunnel:
             self.channels.pop(channel.number, None)
 
     def take(self, kind: int, number: int, rest: bytes) -> None:
-        if kind == OPEN:
+        if kind == HELLO:
+            self.greeted = True
+            self.tell_status()
+        elif kind == OPEN:
             channel = self.channels[number] = Channel(number)
             task = asyncio.create_task(self.carry(channel))
             self.tasks.add(task)
@@ -400,7 +422,7 @@ class Tunnel:
         threading.Thread(target=read_input, daemon=True).start()
         session = asyncio.create_task(self.stay_connected())
         session.add_done_callback(lambda _: ended.set())
-        await ended.wait()  # the app closed the input, or the session is over
+        await ended.wait()  # the app closed the input, or the script failed
         session.cancel()
         for task in self.tasks:
             task.cancel()

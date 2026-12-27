@@ -195,4 +195,14 @@ TEST_CASE(
   CHECK(first<io::UseAdb>(rig.apply(HelperUseAdb{true})).remote);
 }
 
+TEST_CASE("HelperProcessesUpdate: what a helper says of its source is news") {
+  Rig rig;
+  rig.open();
+  const auto out = rig.event(ports::Received{
+      .channel = keyOf(HELPER), .bytes = {std::byte{1}}, .sourceStatus = true});
+  REQUIRE(out.size() == 1U);
+  const auto& news = std::get<HelperProcessesNews>(out.front());
+  CHECK(std::get<HelperAdbStatus>(news).connected);
+}
+
 }  // namespace iv::plugin

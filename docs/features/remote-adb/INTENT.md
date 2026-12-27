@@ -26,8 +26,10 @@ The app gives only the means to switch. The plugin and its helper decide how to 
 
 ### 1.2 The chip
 
-- With a remote source, the menu bar shows a chip **Remote ADB On** beside its title. With no title, the chip is at the left end.
-- When the helper does not run, the chip shows **Remote ADB: not connected**.
+- With a remote source, the menu bar shows a chip beside its title. With no title, the chip is at the left end.
+- **Remote ADB: Loading...**: the source connects, or the connection to its server dropped and the helper tries again.
+- **Remote ADB: On**: the helper says that it reaches its server.
+- **Remote ADB: Fail**: the source did not start, its helper ended, or its plugin is missing, off or broken.
 - With the local source, there is no chip.
 
 ### 1.3 A switch
@@ -50,7 +52,7 @@ The app gives only the means to switch. The plugin and its helper decide how to 
 ## 2. What the author of a plugin gets
 
 - One call, `plugin.registerAdbSource`, which names the source and starts its helper.
-- A small protocol of four requests between the app and the helper. A helper can be in any language.
+- A small protocol between the app and the helper: four requests that carry ADB, and the state of the connection. A helper can be in any language.
 
 ## 3. Targets
 

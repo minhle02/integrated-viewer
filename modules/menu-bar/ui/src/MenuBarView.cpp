@@ -78,9 +78,17 @@ ui::SelectableTextSpec titleSpec(const std::string_view i_title,
 }
 
 ui::ChipSpec chipSpec(const RemoteChip i_remote) {
-  const bool down = i_remote == REMOTE_CHIP_DOWN;
-  return {.text = down ? "Remote ADB: not connected" : "Remote ADB On",
-          .wrong = down};
+  switch (i_remote) {
+    case REMOTE_CHIP_ON:
+      return {.text = "Remote ADB: On", .tone = ui::CHIP_TONE_ON};
+    case REMOTE_CHIP_FAILED:
+      return {.text = "Remote ADB: Fail", .tone = ui::CHIP_TONE_WRONG};
+    case REMOTE_CHIP_NONE:
+    case REMOTE_CHIP_LOADING:
+    case REMOTE_CHIP_MAX:
+      break;
+  }
+  return {.text = "Remote ADB: Loading..."};
 }
 
 // Where each part of the bar goes: the width of the title, and of the reason
