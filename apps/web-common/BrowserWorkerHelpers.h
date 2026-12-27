@@ -6,7 +6,7 @@
 
 #include "iv/plugin/core/Helpers.h"
 
-namespace iv::scrcpy {
+namespace iv::web {
 
 // The helpers of the plugins as Workers of the page (BrowserWorker): the port
 // of helper.spawnWorker. Each Worker gives a JobStream, which the plugins read
@@ -31,4 +31,4 @@ class BrowserWorkerHelpers final : public plugin::WorkerHelpers {
   std::vector<std::unique_ptr<Run>> m_runs;
 };
 
-}  // namespace iv::scrcpy
+}  // namespace iv::web

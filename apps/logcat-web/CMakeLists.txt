@@ -1,7 +1,13 @@
-add_executable(iv_logcat_web LocalWiring.cpp Main.cpp Provider.cpp RemoteWiring.cpp
-  WebApp.cpp WebHost.cpp WebVolumes.cpp)
+# The logcat app for a browser: the Logcat page and the Settings page of the
+# integrated app, with its rail, its menu bar and its plugins.
+add_executable(iv_logcat_web
+  ../web-common/BrowserWorkerHelpers.cpp ../web-common/FetchAssetSource.cpp
+  LocalWiring.cpp Main.cpp Provider.cpp RemoteWiring.cpp WebApp.cpp WebHost.cpp
+  WebVolumes.cpp)
+target_include_directories(iv_logcat_web PRIVATE ../web-common)
 target_link_libraries(iv_logcat_web PRIVATE
   iv_apps_common
+  iv_apps_window
   iv_bridge_local
   iv_bridge_rpc
   iv_device

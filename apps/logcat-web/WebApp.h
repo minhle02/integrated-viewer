@@ -9,11 +9,15 @@
 #include <string>
 #include <vector>
 
+#include "BrowserWorkerHelpers.h"
 #include "BundledFonts.h"
 #include "LogcatLink.h"
+#include "LogcatShell.h"
 #include "MenuBarEffects.h"
 #include "WebHost.h"
+#include "WindowPlugins.h"
 #include "Wiring.h"
+#include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppUpdate.h"
@@ -26,7 +30,9 @@
 #include "iv/menubar/app/MenuBarSource.h"
 #include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserNav.h"
 #include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/ProgramLoop.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/KvBackend.h"
 #include "iv/ui/Fonts.h"
@@ -78,12 +84,18 @@ class WebApp {
   std::unique_ptr<ui::Window> m_window;
   ui::FontSet m_fonts;
   std::string m_title;  // at the left end of the menu bar; empty: none
+  // The loop of the device features and of the plugins' work on the devices.
+  // It runs once they are made (see m_running), and stops before they end.
+  std::unique_ptr<platform::ProgramLoop> m_loop;
+  adbdevicejobs::AdbDeviceJobsHub m_deviceJobs;
   // What the engine uses, if it is the page's own. The caches are cleared at
   // the start on every page, as an earlier visit may have left some.
   std::unique_ptr<platform::OpfsCacheStore> m_caches;
   std::unique_ptr<platform::ThreadPool> m_pool;
   // After what it uses, and before what holds a reference to it.
   std::unique_ptr<Wiring> m_wiring;
+  // After the last feature of the loop, so that the loop stops first.
+  platform::ProgramLoop::Running m_running;
   // Taken out of the address at once, so that a reload is a plain page.
   std::optional<logcat::ForkTicket> m_ticket;
   WebHost m_host;
@@ -103,8 +115,13 @@ class WebApp {
   apps::MenuBarEffects m_barEffects;
   std::optional<menubar::MenuBarSource> m_barSource;
   mvu::Runtime<menubar::MenuBarUpdate> m_bar;
+  // The helpers of the plugins, as Workers of the page: before the plugins.
+  BrowserWorkerHelpers m_workers;
+  apps::WindowPlugins m_plugins;
+  apps::LogcatShell m_shell;
+  // The buttons that the site added to the rail with window.ivNav.
+  platform::BrowserNav m_nav;
   std::function<void()> m_wake;
-  logcat::AppViewMemory m_memory;
   logcat::AppViewResult m_after;  // of the last frame drawn
 };
 

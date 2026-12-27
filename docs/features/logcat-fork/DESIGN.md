@@ -333,7 +333,7 @@ The shell has a small runtime of its own. `IntegratedState` holds `Page page`, a
 
 `IntegratedView` keeps the three widgets and the splitters, and draws in the area that it is given. It loses the menu bar and the dialog. `ShellView` draws the rail, then the bar that the app gives (`Pages::bar`), then the page that the app gives for `IntegratedState::page`. The app draws the dialog of a device change after the shell. `ShellView` takes the keys ⌘1 and ⌘2 before it draws the page, unless a dialog is open. The rail items are `ui::RailItem`, a new component of the UI kit, 60 px wide in a rail of 68 px, so that the name "Integrated" fits.
 
-`AppView::fill` draws the logcat viewer in the current area. The web logcat app draws it in `LogcatWindow`, under the same menu bar.
+`AppView::fill` draws the logcat viewer in the current area. The logcat apps draw it in `LogcatShell`, under the same menu bar.
 
 The integrated apps have hosts, so that **Open files** works on the Logcat page: `DesktopHost` (in `apps/integrated-desktop`) with the disk volumes on the desktop, and `WebHost` (in `apps/logcat-web`) with the files picked in the browser on the web. The web logcat app uses `WebHost` too. **Save** writes a capture to a file that the user names on the desktop, and gives it as a download on the web, as the web logcat app does. Each host takes an optional function that opens a window. On the web, the picture of the mirror is a video element over the canvas: the app hides it while the Logcat page is shown.
 

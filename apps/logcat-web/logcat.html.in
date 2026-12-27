@@ -21,6 +21,8 @@
   <div id="status">Loading…</div>
   <script src="@IV_CANVAS_SCALE_FIX_JS@"></script>
   <script src="@IV_XZ_DECODER_JS@"></script>
+  <script src="@IV_USER_PLUGINS_JS@"></script>
+  <script src="@IV_NAV_BUTTONS_JS@"></script>
   <script>
     const status = document.getElementById('status');
     const say = (text) => { status.textContent = text; status.hidden = false; };
@@ -99,8 +101,11 @@
 
     const start = () => isolate().then(async (ready) => {
       if (!ready) return;
-      // The app's files come while host.js loads.
-      await Promise.all([loadHost(), ivXz.load(Module, {wasm: '@IV_APP_WASM@', data: '@IV_APP_DATA@'}, say)]);
+      // The app's files come while host.js and the plugins load.
+      await Promise.all([
+        loadHost().then(window.ivLoadUserPlugins),
+        ivXz.load(Module, {wasm: '@IV_APP_WASM@', data: '@IV_APP_DATA@'}, say),
+      ]);
       const script = document.createElement('script');
       script.src = '@IV_APP_JS@';
       script.onload = () => sessionStorage.removeItem(REPAIRED);
@@ -113,6 +118,8 @@
     const missing = [
       ['@IV_CANVAS_SCALE_FIX_JS@', window.ivFixCanvasScale],
       ['@IV_XZ_DECODER_JS@', window.ivXz],
+      ['@IV_NAV_BUTTONS_JS@', window.ivNav],
+      ['@IV_USER_PLUGINS_JS@', window.ivLoadUserPlugins],
     ].filter(([, loaded]) => !loaded).map(([file]) => file);
     if (missing.length) {
       repairOnce(missing.join(', '));

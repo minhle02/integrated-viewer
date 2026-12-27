@@ -6,9 +6,9 @@
 # shared.
 add_executable(iv_integrated_web
   ../logcat-web/WebHost.cpp ../logcat-web/WebVolumes.cpp
-  BrowserOverlayPainter.cpp BrowserWorkerHelpers.cpp FetchAssetSource.cpp
-  WebScreen.cpp Main.cpp)
-target_include_directories(iv_integrated_web PRIVATE ../logcat-web)
+  ../web-common/BrowserWorkerHelpers.cpp ../web-common/FetchAssetSource.cpp
+  BrowserOverlayPainter.cpp WebScreen.cpp Main.cpp)
+target_include_directories(iv_integrated_web PRIVATE ../logcat-web ../web-common)
 target_link_libraries(iv_integrated_web PRIVATE
   iv_apps_common
   iv_apps_integrated
@@ -51,8 +51,7 @@ set_property(TARGET iv_integrated_web APPEND PROPERTY LINK_DEPENDS
 
 # The page, written from its template, and the files that it loads, with a
 # hash of their content in their names. The .wasm and .data are packed.
-iv_web_page(iv_integrated_web PAGE integrated.html.in
-  FILES NAV_BUTTONS_JS=${CMAKE_CURRENT_SOURCE_DIR}/NavButtons.js)
+iv_web_page(iv_integrated_web PAGE integrated.html.in)
 
 # Beside the logcat viewer, in the same folder of the same component: the
 # license of libvterm.

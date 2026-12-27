@@ -161,7 +161,7 @@ if(EMSCRIPTEN)
   iv_add_test_js_library(iv_platform_tests FakeVideo.js)
   iv_add_test_js_library(iv_platform_tests FakeWorker.js)
   # The page's own script for the rail's buttons, as the page has it.
-  set(nav_buttons "${PROJECT_SOURCE_DIR}/apps/integrated-web/NavButtons.js")
+  set(nav_buttons "${PROJECT_SOURCE_DIR}/apps/web-common/NavButtons.js")
   target_link_options(iv_platform_tests PRIVATE
     "SHELL:--pre-js \"${nav_buttons}\"")
   set_property(TARGET iv_platform_tests APPEND PROPERTY
@@ -601,7 +601,7 @@ if(IV_BUILD_UI)
   iv_add_test(iv_desktop_ui_tests
     SOURCES integration/DesktopUiTest.cpp
     DEPS iv_apps_common iv_logcat_ui iv_logcat_capture iv_bridge_local
-         iv_ui_kit iv_platform iv_imgui)
+         iv_menu_bar_ui iv_ui_kit iv_platform iv_imgui)
   target_compile_definitions(iv_desktop_ui_tests
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
   # The fake devices that the capture service's tests use.
@@ -619,10 +619,10 @@ if(IV_BUILD_UI AND NOT EMSCRIPTEN)
   # The command line of the desktop integrated app.
   iv_add_test(iv_integrated_desktop_tests
     SOURCES integrated-desktop/IntegratedOptionsTest.cpp
-            ${PROJECT_SOURCE_DIR}/apps/integrated-desktop/IntegratedOptions.cpp
+            ${PROJECT_SOURCE_DIR}/apps/desktop-common/IntegratedOptions.cpp
     DEPS iv_base iv_ui_kit iv_integrated_app)
   target_include_directories(iv_integrated_desktop_tests PRIVATE
-    ${PROJECT_SOURCE_DIR}/apps/integrated-desktop)
+    ${PROJECT_SOURCE_DIR}/apps/desktop-common)
 endif()
 
 iv_add_test(iv_table_model_tests
@@ -855,6 +855,17 @@ if(IV_BUILD_UI)
   iv_add_desktop_test(desktop_draws_the_file_order dark order "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_bookmarks dark bookmark --quick warning
     "${IV_SAMPLE}")
+  # The logcat app: its two pages.
+  if(TARGET iv_logcat_desktop)
+    add_test(NAME logcat_desktop_draws_a_log
+      COMMAND iv_logcat_desktop --screenshot
+        "${CMAKE_CURRENT_BINARY_DIR}/logcat_desktop_draws_a_log.png" dark
+        --search sample "${IV_SAMPLE}")
+    add_test(NAME logcat_desktop_draws_the_settings
+      COMMAND iv_logcat_desktop --screenshot
+        "${CMAKE_CURRENT_BINARY_DIR}/logcat_desktop_draws_the_settings.png" light
+        --page settings)
+  endif()
 
   add_test(NAME ui_gallery_draws_the_dialog
     COMMAND iv_ui_gallery

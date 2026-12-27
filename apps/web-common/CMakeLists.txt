@@ -1,4 +1,5 @@
-# What every web page uses: the fix of the canvas at some display scales, the
+# What every web page uses: the buttons that a site adds to the rail, the
+# plugins that a site offers, the fix of the canvas at some display scales, the
 # service worker that makes a page cross-origin isolated, and the decoder of the
 # .xz files that the pages fetch in place of their apps' .wasm and .data.
 
@@ -46,10 +47,10 @@ add_custom_target(iv_xz_decoder ALL DEPENDS ${IV_XZ_DECODER_JS})
 set(IV_WEB_COMMON_FOLDER ${CMAKE_CURRENT_BINARY_DIR}/web)
 add_custom_command(OUTPUT ${IV_WEB_COMMON_NAMES}
   COMMAND ${CMAKE_COMMAND} -DFOLDER=${IV_WEB_COMMON_FOLDER}
-    "-DFILES=XZ_DECODER_JS=${IV_XZ_DECODER_JS}|CANVAS_SCALE_FIX_JS=${CMAKE_CURRENT_SOURCE_DIR}/CanvasScaleFix.js"
+    "-DFILES=XZ_DECODER_JS=${IV_XZ_DECODER_JS}|CANVAS_SCALE_FIX_JS=${CMAKE_CURRENT_SOURCE_DIR}/CanvasScaleFix.js|NAV_BUTTONS_JS=${CMAKE_CURRENT_SOURCE_DIR}/NavButtons.js|USER_PLUGINS_JS=${CMAKE_CURRENT_SOURCE_DIR}/UserPlugins.js"
     -DNAMES=${IV_WEB_COMMON_NAMES}
     -P ${PROJECT_SOURCE_DIR}/cmake/WebStage.cmake
-  DEPENDS ${IV_XZ_DECODER_JS} CanvasScaleFix.js
+  DEPENDS ${IV_XZ_DECODER_JS} CanvasScaleFix.js NavButtons.js UserPlugins.js
     ${PROJECT_SOURCE_DIR}/cmake/WebStage.cmake
   COMMENT "Writing the hashed files that every web page loads"
   VERBATIM)

@@ -70,11 +70,13 @@ jobs:
         # -k 0: every failure in one run, not only the first.
         run: cmake --build --preset ${{ env.PRESET }} -- -k 0
       # Without OpenH264, CMake skips the desktop app with only a warning.
-      - name: Check that the desktop app was built
+      - name: Check that the desktop apps were built
         shell: pwsh
         run: |
-          $app = "build/$env:PRESET/apps/integrated-desktop/iv_integrated_desktop.exe"
-          if (-not (Test-Path $app)) { throw "$app was not built" }
+          foreach ($name in 'integrated-desktop/iv_integrated_desktop', 'logcat-desktop/iv_logcat_desktop') {
+            $app = "build/$env:PRESET/apps/$name.exe"
+            if (-not (Test-Path $app)) { throw "$app was not built" }
+          }
       # Windows keeps a dump of each program that crashes, with no dialog.
       - name: Keep crash dumps
         continue-on-error: true
@@ -162,6 +164,7 @@ jobs:
           path: |
             build/${{ env.PRESET }}/Testing/Temporary/LastTest.log
             build/${{ env.PRESET }}/apps/integrated-desktop/iv.log
+            build/${{ env.PRESET }}/apps/logcat-desktop/iv.log
             ${{ runner.temp }}/diagnose
             ${{ runner.temp }}/dumps/iv_integrated_desktop*.dmp
           if-no-files-found: ignore

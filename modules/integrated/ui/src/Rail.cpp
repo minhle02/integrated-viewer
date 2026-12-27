@@ -70,11 +70,18 @@ float stepsHeight(const size_t i_pages, const size_t i_buttons) {
   return height;
 }
 
-// The height of the top items, with the room above the first.
-constexpr float TOP_HEIGHT =
-    ui::SPACING_4 +
-    (static_cast<float>(TOP_ITEMS.size()) * ui::RAIL_ITEM_HEIGHT) +
-    ui::SPACING_2;
+// The top items of a window whose first page is i_home.
+std::span<const PageItem> topItems(const Page i_home) {
+  return std::span<const PageItem>(TOP_ITEMS).subspan(
+      std::min<size_t>(i_home, TOP_ITEMS.size()));
+}
+
+// The height of the top items, with the room above the first and between them.
+float topHeight(const Page i_home) {
+  const auto items = static_cast<float>(topItems(i_home).size());
+  return ui::SPACING_4 + (items * ui::RAIL_ITEM_HEIGHT) +
+         ((items - 1.0F) * ui::SPACING_2);
+}
 
 // The gear, and the room over it.
 constexpr float GEAR_HEIGHT =
@@ -84,10 +91,11 @@ constexpr float GEAR_HEIGHT =
 
 size_t Rail::fittingPages(const float i_height,
                           const std::span<const RailPage> i_pages,
-                          const std::span<const RailButton> i_buttons) {
+                          const std::span<const RailButton> i_buttons,
+                          const Page i_home) {
   const size_t pages = i_pages.size();
   const size_t buttons = i_buttons.size();
-  const float free = i_height - TOP_HEIGHT - GEAR_HEIGHT;
+  const float free = i_height - topHeight(i_home) - GEAR_HEIGHT;
   if (stepsHeight(pages, buttons) <= free) {
     return pages;
   }
@@ -113,17 +121,18 @@ std::optional<size_t> Rail::draw(
   paint.AddRectFilled(ImVec2(at.x + ui::RAIL_WIDTH - 1.0F, at.y),
                       ImVec2(at.x + ui::RAIL_WIDTH, at.y + height),
                       packed(i_look, ui::COLOR_TOKEN_LINE));
-  for (size_t index = 0U; index < TOP_ITEMS.size(); ++index) {
+  const std::span<const PageItem> top = topItems(i_state.home);
+  for (size_t index = 0U; index < top.size(); ++index) {
     // Room above the first item, and between the others.
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
                          (index == 0U ? ui::SPACING_4 : ui::SPACING_2));
-    pageItem(TOP_ITEMS.at(index), page, i_look, i_dispatch);
+    pageItem(top[index], page, i_look, i_dispatch);
   }
   // The pages of the plugins, set apart from the app's pages.
   const auto shows = [&i_state](const RailPage& i_item) {
     return i_state.page == PAGE_PLUGIN && i_state.pluginPage == i_item.page;
   };
-  const size_t fit = fittingPages(height, i_pages, i_buttons);
+  const size_t fit = fittingPages(height, i_pages, i_buttons, i_state.home);
   for (size_t index = 0U; index < fit; ++index) {
     const RailPage& item = i_pages[index];
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() +

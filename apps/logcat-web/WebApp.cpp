@@ -12,16 +12,15 @@
 #include <utility>
 #include <vector>
 
+#include "FetchAssetSource.h"
 #include "ForkStart.h"
-#include "HandOver.h"
 #include "LocalWiring.h"
-#include "LogcatWindow.h"
 #include "Provider.h"
+#include "RailButtons.h"
 #include "RemoteWiring.h"
 #include "ThemeSettings.h"
 #include "WindowTitle.h"
 #include "iv/logcat/app/AppSettings.h"
-#include "iv/menubar/ui/MenuBarView.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/platform/BrowserWindow.h"
 #include "iv/platform/PageTitle.h"
@@ -33,6 +32,8 @@ namespace {
 
 // The key of the fork ticket in the address: logcat.html#fork=<ticket>.
 constexpr const char* FORK_KEY = "fork";
+// A frame this long after a change of the settings writes them.
+constexpr uint32_t SETTINGS_WAIT_MS = 600U;
 
 // Removes the caches no tab holds. It runs once, at the start, on the pool,
 // since the main thread may not wait for the browser.
@@ -105,14 +106,18 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_window(std::move(i_window)),
       m_fonts(i_fonts),
       m_title(std::move(i_title).value_or(std::string())),
+      // The browser always gives a loop.
+      m_loop(platform::ProgramLoop::make().value()),
+      m_deviceJobs(m_loop->router()),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
       // logcat.html has loaded the page's host.js, if it has one, before this.
-      m_wiring(
-          platform::BrowserRemote::isOffered()
-              ? std::unique_ptr<Wiring>(
-                    std::make_unique<RemoteWiring>(*m_window))
-              : std::make_unique<LocalWiring>(*m_window, *m_pool, *m_caches)),
+      m_wiring(platform::BrowserRemote::isOffered()
+                   ? std::unique_ptr<Wiring>(
+                         std::make_unique<RemoteWiring>(*m_window))
+                   : std::make_unique<LocalWiring>(*m_window, m_loop->router(),
+                                                   *m_pool, *m_caches)),
+      m_running(m_loop->start()),
       m_ticket(forkTicket()),
       m_host(
           [this](logcat::Host::FilesDone i_done) {
@@ -138,10 +143,31 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                    : std::span<apps::FeatureLink* const>()),
       m_barEffects(m_linked, m_wiring->devices(), &m_settings),
       m_bar(barStart(), m_barEffects, barSources(), m_window->waker()),
+      m_workers(m_window->waker()),
+      // The plugins that the page fetched before main. Their declared files
+      // are on the site; a pack is unpacked into the page's file system. None
+      // ships with this page: those of the integrated app work on its mirrors.
+      m_plugins({"/user-plugins"}, m_deviceJobs,
+                {.serial = [this]() { return m_bar.state().chosen; },
+                 .wake = m_window->waker(),
+                 .redrawWithin =
+                     [this](const uint32_t i_milliseconds) {
+                       m_window->redrawWithin(i_milliseconds);
+                     },
+                 .packCache = "/plugin-cache"},
+                &m_settings, std::make_unique<FetchAssetSource>()),
+      // Only a page with devices streams, and so only it can fork.
+      m_shell({.window = *m_window,
+               .plugins = m_plugins,
+               .bar = m_bar,
+               .logcat = m_runtime,
+               .links = m_linked,
+               .title = m_title,
+               .devices = m_wiring->devices() != nullptr},
+              m_fonts),
+      m_nav(m_window->waker()),
       m_wake(m_window->waker()) {
-  // Only a page with devices streams, and so only it can fork.
-  m_memory.offers.devices = m_wiring->devices() != nullptr;
-  m_memory.offers.newWindow = m_memory.offers.devices;
+  m_plugins.host().setWorkerHelpers(&m_workers);
   m_wiring->addVolumes(m_volumes);
   // Only a page with a remote engine can ask to choose files at start.
   const bool chooseFiles = platform::BrowserRemote::isOffered() &&
@@ -197,22 +223,27 @@ menubar::MenuBarState WebApp::barStart() const {
 }
 
 void WebApp::tick() {
-  const auto draw = [this] {
-    m_runtime.step();
-    m_bar.step();
-    apps::HandOver::run(m_bar.state(), m_linked, m_bar.dispatcher());
-    const ui::ThemeId theme = menubar::MenuBarView::themeOf(
-        m_bar.state().theme, m_window->systemPrefersDark());
-    ui::Theme::apply(theme);
-    m_after = apps::LogcatWindow::draw(
-        {.bar = m_bar.state(),
-         .logcat = m_runtime.state(),
-         .devices = m_memory.offers.devices,
-         .title = m_title},
-        {theme, m_fonts}, m_memory, m_bar.dispatcher(), m_runtime.dispatcher());
+  std::optional<uint32_t> pressed;  // the button of the site, if one was
+  const auto draw = [this, &pressed] {
+    // The buttons that the site added. A frame is drawn after each change.
+    const std::vector<platform::NavButton>& siteButtons = m_nav.buttons();
+    const std::vector<integrated::RailButton> buttons =
+        apps::RailButtons::of(siteButtons);
+    const apps::LogcatShellFrame frame = m_shell.draw(buttons);
+    m_after = frame.logcat;
+    if (frame.pressed && *frame.pressed < siteButtons.size()) {
+      pressed = siteButtons[*frame.pressed].id;
+    }
   };
   m_window->frame(draw);  // never false: a page is not closed from within
+  // After the frame, since the site's function may do anything.
+  if (pressed) {
+    platform::BrowserNav::press(*pressed);
+  }
   m_settings.tick(std::chrono::steady_clock::now());
+  if (m_settings.hasPending()) {
+    m_window->redrawWithin(SETTINGS_WAIT_MS);
+  }
   if (m_after.animating) {
     m_wake();
   }

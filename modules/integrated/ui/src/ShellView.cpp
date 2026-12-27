@@ -30,7 +30,7 @@ void pageKeys(const IntegratedState& i_state,
     return;
   }
   if (ImGui::IsKeyPressed(ImGuiKey_1, false) &&
-      i_state.page != PAGE_INTEGRATED) {
+      i_state.page != PAGE_INTEGRATED && i_state.home == PAGE_INTEGRATED) {
     i_dispatch.send(PagePicked{PAGE_INTEGRATED});
   } else if (ImGui::IsKeyPressed(ImGuiKey_2, false) &&
              i_state.page != PAGE_LOGCAT) {

@@ -12,7 +12,7 @@
 #include "iv/platform/BrowserWorker.h"
 #include "iv/plugin/helper/JobDeviceStream.h"
 
-namespace iv::scrcpy {
+namespace iv::web {
 
 namespace jobs = adbdevicejobs;
 
@@ -121,4 +121,4 @@ std::shared_ptr<plugin::DeviceStream> BrowserWorkerHelpers::spawn(
   return std::make_shared<plugin::JobDeviceStream>(std::move(stream));
 }
 
-}  // namespace iv::scrcpy
+}  // namespace iv::web

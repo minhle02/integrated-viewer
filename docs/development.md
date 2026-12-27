@@ -77,6 +77,14 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 
 The [Integrated view](#integrated-view) section lists the words that set up a picture of the Logcat page.
 
+**The logcat app:** `iv_logcat_desktop` is the logcat viewer alone. Its rail has **Logcat** and **Settings**. It builds on macOS and Windows, and needs no OpenH264. It takes the same options, without `--layout` and `--page integrated`.
+
+```sh
+build/macos-release/apps/logcat-desktop/iv_logcat_desktop path/to/*.log
+```
+
+It loads the plugins of your plugins folder, and those of `--plugins`. No plugin ships with it: the plugins of the integrated app work on its mirrors. Its release files are the program and the `assets/` folder.
+
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
 **Release files:** `build/macos-release/apps/integrated-desktop/iv_integrated_desktop`, and these beside it:
@@ -141,6 +149,7 @@ npm run typecheck
 - `iv_integrated_web-<hash>.wasm.xz`
 - `iv_integrated_web-<hash>.data.xz`
 - `NavButtons-<hash>.js`
+- `UserPlugins-<hash>.js`
 - `CanvasScaleFix-<hash>.js`
 - `CoiServiceWorker.js`
 - `XzDecoder-<hash>.js`
@@ -150,6 +159,8 @@ npm run typecheck
 The build packs each `.wasm` and `.data` into an `.xz` file. The `.xz` file is about a third of the size. Each page fetches the `.xz` files and unpacks them with `XzDecoder.js`. The shared page files are in `apps/web-common`. `<hash>` is 6 hex digits of the SHA-256 of the file, so a browser never mixes the files of two builds. The build writes each page from its template, such as `logcat.html.in`, with the hashed names. The install removes the hashed files of earlier builds and the same names without a hash. It removes no other file, such as an old `index.html`. See [web file names](features/web-file-names/DESIGN.md).
 
 Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
+
+**Logcat page:** `logcat.html` is the logcat app, with a rail that has **Logcat** and **Settings**. A site gives it plugins (`window.ivPlugins`) and rail buttons (`window.ivNav`) as it does for the integrated page.
 
 **Integrated page:** the same build makes the integrated page, with the scrcpy mirror, the terminal and the logcat widget. After `npm run build` and `npm run serve`, open `https://localhost:8443/integrated.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. The browser needs `VideoDecoder`, which Chrome and Edge have on `localhost` and on HTTPS pages. The browser decodes the video, so there is no OpenH264 file. The terminal keeps the quick commands in the `localStorage` of the page.
 
@@ -530,7 +541,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
-| 1 | Open the page | It loads as before. The menu bar is at the top, with your device selected and the theme drop-down at the right. Under it, the top bar has two rows, with **Start** and pause, then **New window** under them | |
+| 1 | Open the page | It loads as before. The rail at the left has **Logcat** and **Settings**. The menu bar is at the top, with your device selected and the theme drop-down at the right. Under it, the top bar has two rows, with **Start** and pause, then **New window** under them | |
 | 1a | In the developer tools, set the network to **Slow 4G**, turn off the cache, and reload `logcat.html`. Then open `integrated.html` | Each page says `Loading… x / y MB` while it downloads. y is about 2.6 MB for `logcat.html`. Then the page starts. The **Network** tab shows only `.xz` files for the app, no `.wasm` or `.data` | |
 | 2 | Open `/api/v3/transport/sessions` in another tab | One session. Its `transport` says `webrtc` or `websocket` | |
 | 3 | Press **Start** | New lines appear, and the view follows them. The side panel names a `logcat-<number>.log` file | |
@@ -564,6 +575,8 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 21 | Turn on the pop-up blocker, then press **New window** | The status line says that a new window could not open | |
 | 22 | Open the page with a host engine (`?ticket=…`) | The menu bar shows the theme drop-down only. There is no device chooser, no **Start** and no **New window** | |
 | 23 | Search, then press the **×** of the search results. Click a line, then change the tab | The search results show only while there is a search. The selected line stays at the bottom of the side panel, under both tabs | |
+| 24 | Press **Settings** in the rail, then **Logcat** | The settings page shows **Appearance** and **Extensions**. The log is as you left it | |
+| 25 | Set `window.ivPlugins` in `host.js` to the folder of `sdk/lua/examples/search-groups`, reload, then search with groups | The plugin is in **Extensions**, and it colors the groups | |
 
 To list the captures, run this in the console:
 

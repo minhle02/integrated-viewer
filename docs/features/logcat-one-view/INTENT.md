@@ -12,7 +12,7 @@ These words have one meaning in the documents of this feature. The words widget,
 
 | Term | Meaning |
 |---|---|
-| standalone app | The logcat app with no other features: `logcat.html` on the web. The desktop has none: there, the logcat view is the Logcat page of the integrated app. |
+| standalone app | The logcat app with no other features: `iv_logcat_desktop` on the desktop, `logcat.html` on the web. |
 | integrated app | The app with the rail: `iv_integrated_desktop` on the desktop, `integrated.html` on the web. |
 | logcat view | The full logcat viewer: its top bar, the side panel, the log, the search results, the selected line and the status line. |
 | menu bar | The bar above the logcat view, from the left edge to the right edge: the device drop-down, the reason and **Retry** when adb cannot be reached, and the theme drop-down at the right end. |
@@ -24,7 +24,9 @@ This section lists what the user can do.
 
 ### 1.1 One look
 
-- The standalone app shows the menu bar, and the logcat view under it. The Logcat page of the integrated app shows the same. The only difference is the rail of the integrated app.
+- The standalone app shows the rail, the menu bar, and the logcat view under it. The Logcat page of the integrated app shows the same. The rail of the standalone app has **Logcat** and **Settings** only.
+- The Settings page of the standalone app is the one of the integrated app: the theme, the ADB source, and the plugins.
+- The standalone app loads plugins, as the integrated app does. No plugin ships with it.
 - The logcat top bar is the same in both apps. It has three groups, from left to right:
   1. **Open files**, and **Save** under it.
   2. **Start**, **Stop** or **Retry**, and the pause button. **New window** is under them.
@@ -73,6 +75,7 @@ This section lists each target.
 
 | Target | Menu bar | Dialog on a change of device | New window |
 |---|---|---|---|
+| Desktop, macOS and Windows (`iv_logcat_desktop`) | The devices and the theme. | Yes. | A new process of `iv_logcat_desktop`, with the same `--adb`. |
 | Desktop, macOS and Windows (the Logcat page of the integrated app) | The devices and the theme. | Yes. | A new process of `iv_integrated_desktop`, on its Logcat page, with the same `--adb`. |
 | Web, with the site's host for adb (`window.ivAdbHost`) | The devices and the theme. | Yes. | A new tab of `logcat.html`, at the same address. |
 | Web, with no host for adb | The theme only. | No: there are no devices. | No. |
@@ -95,7 +98,6 @@ This section lists the numbers that the feature must meet. Use a release build t
 
 This section lists what this feature does not do. Each item can come later.
 
-- A rail in the standalone app.
 - A fork from one app into the other.
 - A change to the logcat widget of the Integrated page.
 - A start of the stream after a change of device, by itself.

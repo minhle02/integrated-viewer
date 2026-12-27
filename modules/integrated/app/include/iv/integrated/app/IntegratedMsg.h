@@ -19,7 +19,7 @@ struct PluginPagePicked {
 };
 
 // From the app, when the plugins changed: the pages that they have now. If the
-// page shown is gone, the Integrated page shows.
+// page shown is gone, the first page of the rail shows.
 struct PluginPagesChanged {
   std::vector<PluginPageRef> pages;
 };

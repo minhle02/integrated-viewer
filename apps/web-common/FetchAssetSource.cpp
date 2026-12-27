@@ -9,7 +9,7 @@
 
 #include "iv/platform/BrowserAsset.h"
 
-namespace iv::scrcpy {
+namespace iv::web {
 namespace {
 
 // Bytes that malloc gave, which it frees.
@@ -95,4 +95,4 @@ std::shared_ptr<plugin::AssetJob> FetchAssetSource::open(
   return std::make_shared<FetchJob>(id);
 }
 
-}  // namespace iv::scrcpy
+}  // namespace iv::web

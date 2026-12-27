@@ -389,7 +389,7 @@ class WebApp {
                          m_window->redrawWithin(i_milliseconds);
                        },
                    .packCache = "/plugin-cache"},
-                  &m_store, std::make_unique<scrcpy::FetchAssetSource>()),
+                  &m_store, std::make_unique<web::FetchAssetSource>()),
         // The two mirrors, each with a card of each plugin. Each panel keeps
         // its own choice. The second takes no display by itself:
         // SecondDisplay gives it one.
@@ -613,7 +613,7 @@ class WebApp {
   std::optional<uint32_t> m_pressedButton;            // of the last frame
 
   // The helpers of the plugins, as Workers of the page: before the plugins.
-  scrcpy::BrowserWorkerHelpers m_workers;
+  web::BrowserWorkerHelpers m_workers;
   // Before the mirrors, which give it their channels. The menu bar, whose
   // device it reaches, is made later: the plugins call it from the first frame.
   apps::WindowPlugins m_plugins;
