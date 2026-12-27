@@ -1,0 +1,36 @@
+// The messages between the app and the helper of a remote ADB source, on the
+// helper's input and output. Each one comes after its length, a u32,
+// little-endian. See docs/features/remote-adb/DESIGN.md.
+//
+// A table only ever gets new fields at its end, and the union new members at
+// its end. A side ignores a member that it does not know.
+
+namespace iv.tunnel.fb;
+
+file_identifier "IVTN";
+
+// From the app.
+table Hello {}                // the first message, of channel 0
+table Open {}
+table Write { data: [ubyte] (required); }
+table Receive { most: uint; }  // the most bytes of the next Data
+table Close {}
+
+// From the helper.
+table Opened {}
+table Written {}
+table Data { data: [ubyte]; }        // no bytes: the connection ended
+table Failed { reason: string; }
+table Status { connected: bool; }    // of channel 0
+
+union Body {
+  Hello, Open, Write, Receive, Close,
+  Opened, Written, Data, Failed, Status
+}
+
+table Message {
+  channel: uint;
+  body: Body (required);
+}
+
+root_type Message;

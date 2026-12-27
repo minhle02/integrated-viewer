@@ -45,38 +45,40 @@ plugin.registerAdbSource{
 A frame on the helper's input and output is:
 
 ```
-[u32 length, little-endian] [u8 kind] [payload of that length]
+[u32 length, little-endian] [a Message of that length]
 ```
 
-This is the frame of the remote engine. Each payload starts with a `u32` channel number. The app gives the numbers and does not use a number again.
+The message is a FlatBuffers table of [tunnel.fbs](../../../modules/platform/schema/tunnel.fbs), with the identifier `IVTN`: a channel number, and a body that is one member of a union. The app gives the numbers and does not use a number again.
 
-| Request | Kind | Payload after the channel | Reply |
-|---|---|---|---|
-| `open` | 1 | none | `opened`, or `failed` |
-| `write` | 2 | the bytes, at most 64 KiB | `written`, or `failed` |
-| `receive` | 3 | `u32` most bytes | `data`, or `failed` |
-| `close` | 4 | none | none |
-| `hello` | 5 | none, channel 0 | `status`, now and at each change |
-
-| Reply | Kind | Payload after the channel |
+| Request | Fields | Reply |
 |---|---|---|
-| `opened` | 11 | none |
-| `written` | 12 | none |
-| `data` | 13 | 1 byte up to the asked number. No bytes: the connection ended |
-| `failed` | 14 | the reason, as UTF-8 text |
-| `status` | 15 | channel 0. 1 byte: 1 when the helper reaches its server, else 0 |
+| `Hello` | none, channel 0 | `Status`, now and at each change |
+| `Open` | none | `Opened`, or `Failed` |
+| `Write` | `data`, at most 64 KiB | `Written`, or `Failed` |
+| `Receive` | `most`, the most bytes | `Data`, or `Failed` |
+| `Close` | none | none |
+
+| Reply | Fields |
+|---|---|
+| `Opened` | none |
+| `Written` | none |
+| `Data` | `data`: 1 byte up to the asked number. No bytes: the connection ended |
+| `Failed` | `reason`, text |
+| `Status` | channel 0. `connected`: whether the helper reaches its server |
+
+The schema can grow: a table gets new fields at its end, and the union gets new members at its end. Each side passes over a member that it does not know. A helper in another language makes its code with `flatc`.
 
 Rules:
 
 - A channel is one connection to the ADB server of the remote source.
-- A channel has at most one `write` and one `receive` without a reply. `close` can come at any time.
-- After `failed`, or `data` with no bytes, the channel is closed. The app can ignore later replies for it.
-- The helper replies to `open` when it can. It can hold the reply while it connects to its server.
-- The first request is `hello`, which the app sends when it takes the helper. The helper sends nothing before it.
-- After `hello`, the helper sends `status` with its state, and again at each change. It shows as connected only after it says so.
+- A channel has at most one `Write` and one `Receive` without a reply. `Close` can come at any time.
+- After `Failed`, or `Data` with no bytes, the channel is closed. The app can ignore later replies for it.
+- The helper replies to `Open` when it can. It can hold the reply while it connects to its server.
+- The first request is `Hello`, which the app sends when it takes the helper. The helper sends nothing before it.
+- After `Hello`, the helper sends `Status` with its state, and again at each change. It shows as connected only after it says so.
 - The helper ends when its input ends.
 
-The `write` reply gives the flow control from the app to the server. `receive` gives it from the server to the app: the app does not ask while a channel is paused.
+The `Write` reply gives the flow control from the app to the server. `Receive` gives it from the server to the app: the app does not ask while a channel is paused.
 
 ## 4. High-level design
 
@@ -142,7 +144,7 @@ class TunnelReactor final : public ports::Reactor, private ports::IoSink {
 - When the helper's channel closes, each remote channel closes.
 - `send` splits bytes into `write` requests of at most 64 KiB, one at a time. `Sent` comes when all are written.
 - While a channel reads, one `receive` of 64 KiB is open. `pauseRead` stops the next one. Data that comes for a paused channel waits for `resumeRead`.
-- A frame with an unknown kind, or longer than 1 MiB, ends the helper.
+- A frame that is not a message of the schema, or longer than 1 MiB, ends the helper.
 
 The frame code is a class with no I/O, so that tests can use it alone.
 
@@ -160,7 +162,7 @@ The frame code is a class with no I/O, so that tests can use it alone.
 
 ## 6. The example: `remote-backend`
 
-[examples/remote-backend](examples/remote-backend) is a plugin whose helper is one Python script, [tunnel.py](examples/remote-backend/tunnel.py). The script names its packages in its head (PEP 723), so `uv run --script` gets them on the first run.
+[examples/remote-backend](examples/remote-backend) is a plugin whose helper is a Python script, [tunnel.py](examples/remote-backend/tunnel.py), with [tunnel_generated.py](examples/remote-backend/tunnel_generated.py), the code that `flatc` makes of the schema. A test fails when that file is not of the schema as it is now. The script names its packages in its head (PEP 723), so `uv run --script` gets them on the first run.
 
 It reaches the backend of the v3 remote client: one PacketMux session over WebSocket, WebRTC, or WebRTC with a WebSocket fallback, with no login and no token. It keeps trying when the backend is away, also after the backend ended the session in order, because the app does not start a helper again. It gets its values as arguments, from the options of the plugin:
 

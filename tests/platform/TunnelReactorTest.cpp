@@ -54,13 +54,17 @@ class FakeReactor final : public ports::Reactor {
                           i_bytes.size());
       return;
     }
-    // A frame: the length, the kind, the channel and the payload.
-    REQUIRE(i_bytes.size() >= 9U);
+    TunnelFrames app(TUNNEL_SENDER_APP);
+    app.feed(i_bytes);
+    const auto frame = app.next();
+    REQUIRE(frame.has_value());
+    REQUIRE(frame->has_value());
+    const TunnelFrame sent = frame->value_or(TunnelFrame{});
     Request request;
-    request.kind = std::to_integer<uint8_t>(i_bytes[4]);
-    request.channel = std::to_integer<uint32_t>(i_bytes[5]);
-    request.payload.assign(reinterpret_cast<const char*>(i_bytes.data()) + 9,
-                           i_bytes.size() - 9U);
+    request.kind = sent.kind;
+    request.channel = sent.channel;
+    request.payload.assign(reinterpret_cast<const char*>(sent.payload.data()),
+                           sent.payload.size());
     requests.push_back(std::move(request));
   }
   void closeInput(ports::ChannelKey i_channel) override {
@@ -157,13 +161,24 @@ TEST_CASE("TunnelFrames: a frame that comes in pieces is one frame") {
   CHECK(got.payload == bytesOf("hello"));
 }
 
-TEST_CASE("TunnelFrames: what is not a frame of the helper is refused") {
-  TunnelFrames app;
-  app.feed(TunnelFrames::encode(TUNNEL_KIND_OPEN, 1U));
-  CHECK_FALSE(app.next().has_value());
+TEST_CASE("TunnelFrames: what the helper does not send is passed over") {
+  TunnelFrames frames;
+  frames.feed(TunnelFrames::encode(TUNNEL_KIND_OPEN, 1U));
+  frames.feed(reply(TUNNEL_KIND_OPENED, 2U));
+  const auto frame = frames.next();
+  REQUIRE(frame.has_value());
+  REQUIRE(frame->has_value());
+  CHECK(frame->value_or(TunnelFrame{}).channel == 2U);
+}
+
+TEST_CASE("TunnelFrames: what is not a frame is refused") {
   TunnelFrames text;
   text.feed(bytesOf("Traceback (most recent call last):"));
   CHECK_FALSE(text.next().has_value());
+  TunnelFrames noMessage;
+  noMessage.feed(TunnelFrames::number(4U));
+  noMessage.feed(bytesOf("abcd"));
+  CHECK_FALSE(noMessage.next().has_value());
 }
 
 TEST_CASE("TunnelReactor: with the local source, all goes to the reactor") {

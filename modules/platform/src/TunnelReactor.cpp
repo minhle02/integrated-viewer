@@ -257,14 +257,14 @@ void TunnelReactor::take(TunnelFrame&& i_frame) {
       erase(channel.number);
       break;
     case TUNNEL_KIND_NONE:
+    case TUNNEL_KIND_HELLO:
     case TUNNEL_KIND_OPEN:
     case TUNNEL_KIND_WRITE:
     case TUNNEL_KIND_RECEIVE:
     case TUNNEL_KIND_CLOSE:
-    case TUNNEL_KIND_HELLO:
     case TUNNEL_KIND_STATUS:
     case TUNNEL_KIND_MAX:
-      break;  // next() gives none of these
+      break;  // none of a channel
   }
 }
 

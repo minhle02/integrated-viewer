@@ -857,3 +857,13 @@ if(IV_BUILD_UI)
     COMMAND iv_ui_gallery
       --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-menu.png" dark menu)
 endif()
+
+# The example helper of a remote ADB source keeps the Python code of the schema.
+if(NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME tunnel_python_is_of_the_schema
+    COMMAND ${CMAKE_COMMAND} -D FLATC=$<TARGET_FILE:flatc>
+      -D SCHEMA=${PROJECT_SOURCE_DIR}/modules/platform/schema/tunnel.fbs
+      -D KEPT=${PROJECT_SOURCE_DIR}/docs/features/remote-adb/examples/remote-backend/tunnel_generated.py
+      -D WORK=${CMAKE_CURRENT_BINARY_DIR}/tunnel-python
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckTunnelPython.cmake)
+endif()

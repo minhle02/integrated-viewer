@@ -1,14 +1,22 @@
 #include "iv/platform/TunnelFrames.h"
 
+#include <flatbuffers/flatbuffers.h>
+
 #include <format>
+
+#include "tunnel_generated.h"
 
 namespace iv::platform {
 namespace {
 
-constexpr size_t LENGTH_BYTES = 4U;
-constexpr size_t KIND_BYTES = 1U;
-constexpr size_t CHANNEL_BYTES = 4U;
-constexpr size_t HEAD_BYTES = LENGTH_BYTES + KIND_BYTES;
+namespace fb = iv::tunnel::fb;
+
+constexpr size_t NUMBER_BYTES = 4U;
+
+static_assert(static_cast<uint8_t>(fb::Body::Status) == TUNNEL_KIND_STATUS,
+              "TunnelKind follows the union of the schema");
+static_assert(static_cast<uint8_t>(fb::Body::MAX) + 1 == TUNNEL_KIND_MAX,
+              "TunnelKind follows the union of the schema");
 
 void append(std::vector<std::byte>& o_bytes, const uint32_t i_value) {
   for (uint32_t shift = 0U; shift < 32U; shift += 8U) {
@@ -18,10 +26,93 @@ void append(std::vector<std::byte>& o_bytes, const uint32_t i_value) {
 
 uint32_t numberAt(const std::span<const std::byte> i_bytes) {
   uint32_t value = 0U;
-  for (size_t index = 0U; index < LENGTH_BYTES; ++index) {
+  for (size_t index = 0U; index < NUMBER_BYTES && index < i_bytes.size();
+       ++index) {
     value |= std::to_integer<uint32_t>(i_bytes[index]) << (8U * index);
   }
   return value;
+}
+
+std::vector<std::byte> copied(const flatbuffers::Vector<uint8_t>* i_vector) {
+  if (i_vector == nullptr) {
+    return {};
+  }
+  const auto bytes =
+      std::as_bytes(std::span(i_vector->data(), i_vector->size()));
+  return {bytes.begin(), bytes.end()};
+}
+
+// The table of the body, with the value of the payload.
+flatbuffers::Offset<void> bodyOf(flatbuffers::FlatBufferBuilder& o_builder,
+                                 const TunnelKind i_kind,
+                                 const std::span<const std::byte> i_payload) {
+  const auto* const data = reinterpret_cast<const uint8_t*>(i_payload.data());
+  switch (i_kind) {
+    case TUNNEL_KIND_HELLO:
+      return fb::CreateHello(o_builder).Union();
+    case TUNNEL_KIND_OPEN:
+      return fb::CreateOpen(o_builder).Union();
+    case TUNNEL_KIND_WRITE:
+      return fb::CreateWrite(o_builder,
+                             o_builder.CreateVector(data, i_payload.size()))
+          .Union();
+    case TUNNEL_KIND_RECEIVE:
+      return fb::CreateReceive(o_builder, numberAt(i_payload)).Union();
+    case TUNNEL_KIND_CLOSE:
+      return fb::CreateClose(o_builder).Union();
+    case TUNNEL_KIND_OPENED:
+      return fb::CreateOpened(o_builder).Union();
+    case TUNNEL_KIND_WRITTEN:
+      return fb::CreateWritten(o_builder).Union();
+    case TUNNEL_KIND_DATA:
+      return fb::CreateData(o_builder,
+                            o_builder.CreateVector(data, i_payload.size()))
+          .Union();
+    case TUNNEL_KIND_FAILED:
+      return fb::CreateFailed(
+                 o_builder,
+                 o_builder.CreateString(reinterpret_cast<const char*>(data),
+                                        i_payload.size()))
+          .Union();
+    case TUNNEL_KIND_STATUS:
+      return fb::CreateStatus(o_builder, !i_payload.empty() &&
+                                             i_payload.front() == std::byte{1})
+          .Union();
+    case TUNNEL_KIND_NONE:
+    case TUNNEL_KIND_MAX:
+      break;
+  }
+  return 0;
+}
+
+// The message as a frame, if it is one that the sender sends.
+std::optional<TunnelFrame> frameOf(const fb::Message& i_message,
+                                   const TunnelSender i_from) {
+  const auto kind =
+      static_cast<TunnelKind>(static_cast<uint8_t>(i_message.body_type()));
+  const bool app = kind >= TUNNEL_KIND_HELLO && kind <= TUNNEL_KIND_CLOSE;
+  const bool helper = kind >= TUNNEL_KIND_OPENED && kind < TUNNEL_KIND_MAX;
+  if (i_from == TUNNEL_SENDER_APP ? !app : !helper) {
+    return std::nullopt;
+  }
+  TunnelFrame frame{
+      .kind = kind, .channel = i_message.channel(), .payload = {}};
+  if (const auto* const write = i_message.body_as_Write()) {
+    frame.payload = copied(write->data());
+  } else if (const auto* const receive = i_message.body_as_Receive()) {
+    frame.payload = TunnelFrames::number(receive->most());
+  } else if (const auto* const data = i_message.body_as_Data()) {
+    frame.payload = copied(data->data());
+  } else if (const auto* const failed = i_message.body_as_Failed()) {
+    if (const auto* const reason = failed->reason()) {
+      const auto bytes =
+          std::as_bytes(std::span(reason->data(), reason->size()));
+      frame.payload.assign(bytes.begin(), bytes.end());
+    }
+  } else if (const auto* const status = i_message.body_as_Status()) {
+    frame.payload = {std::byte{status->connected()}};
+  }
+  return frame;
 }
 
 }  // namespace
@@ -29,12 +120,17 @@ uint32_t numberAt(const std::span<const std::byte> i_bytes) {
 std::vector<std::byte> TunnelFrames::encode(
     const TunnelKind i_kind, const uint32_t i_channel,
     const std::span<const std::byte> i_payload) {
+  flatbuffers::FlatBufferBuilder builder;
+  const flatbuffers::Offset<void> body = bodyOf(builder, i_kind, i_payload);
+  fb::FinishMessageBuffer(
+      builder, fb::CreateMessage(builder, i_channel,
+                                 static_cast<fb::Body>(i_kind), body));
+  const auto message =
+      std::as_bytes(std::span(builder.GetBufferPointer(), builder.GetSize()));
   std::vector<std::byte> bytes;
-  bytes.reserve(HEAD_BYTES + CHANNEL_BYTES + i_payload.size());
-  append(bytes, static_cast<uint32_t>(CHANNEL_BYTES + i_payload.size()));
-  bytes.push_back(static_cast<std::byte>(i_kind));
-  append(bytes, i_channel);
-  bytes.insert(bytes.end(), i_payload.begin(), i_payload.end());
+  bytes.reserve(NUMBER_BYTES + message.size());
+  append(bytes, static_cast<uint32_t>(message.size()));
+  bytes.insert(bytes.end(), message.begin(), message.end());
   return bytes;
 }
 
@@ -52,31 +148,37 @@ void TunnelFrames::feed(const std::span<const std::byte> i_bytes) {
 }
 
 std::expected<std::optional<TunnelFrame>, base::Error> TunnelFrames::next() {
-  const std::span<const std::byte> rest =
-      std::span<const std::byte>(m_bytes).subspan(m_taken);
-  if (rest.size() < HEAD_BYTES) {
-    return std::nullopt;
+  while (true) {
+    const std::span<const std::byte> rest =
+        std::span<const std::byte>(m_bytes).subspan(m_taken);
+    if (rest.size() < NUMBER_BYTES) {
+      return std::nullopt;
+    }
+    const size_t length = numberAt(rest);
+    const auto bad = [length] {
+      return std::unexpected(base::Error{
+          base::ERROR_CODE_IO,
+          std::format("the helper sent a bad frame, of length {}", length)});
+    };
+    if (length > MOST_LENGTH) {
+      return bad();
+    }
+    if (rest.size() < NUMBER_BYTES + length) {
+      return std::nullopt;
+    }
+    // A copy of its own, which starts where a message may be read.
+    const std::span<const std::byte> body = rest.subspan(NUMBER_BYTES, length);
+    const std::vector<std::byte> message(body.begin(), body.end());
+    const auto* const data = reinterpret_cast<const uint8_t*>(message.data());
+    flatbuffers::Verifier verifier(data, message.size());
+    if (!fb::VerifyMessageBuffer(verifier)) {
+      return bad();
+    }
+    m_taken += NUMBER_BYTES + length;
+    if (auto frame = frameOf(*fb::GetMessage(data), m_from)) {
+      return frame;
+    }
   }
-  const size_t length = numberAt(rest);
-  const auto kind = std::to_integer<uint8_t>(rest[LENGTH_BYTES]);
-  // Only the helper's frames are read.
-  if (length < CHANNEL_BYTES || length > MOST_LENGTH ||
-      kind < TUNNEL_KIND_OPENED || kind >= TUNNEL_KIND_MAX) {
-    return std::unexpected(base::Error{
-        base::ERROR_CODE_IO,
-        std::format("the helper sent a bad frame, of kind {} and length {}",
-                    kind, length)});
-  }
-  if (rest.size() < HEAD_BYTES + length) {
-    return std::nullopt;
-  }
-  const std::span<const std::byte> body = rest.subspan(HEAD_BYTES, length);
-  TunnelFrame frame;
-  frame.kind = static_cast<TunnelKind>(kind);
-  frame.channel = numberAt(body);
-  frame.payload.assign(body.begin() + CHANNEL_BYTES, body.end());
-  m_taken += HEAD_BYTES + length;
-  return frame;
 }
 
 }  // namespace iv::platform

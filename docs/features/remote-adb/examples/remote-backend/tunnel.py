@@ -2,6 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #   "aiortc>=1.15.0",
+#   "flatbuffers>=25.12.19",
 #   "httpx>=0.28.1",
 #   "websockets>=16.0",
 #   "packetmux @ https://github.com/minhle02/packetmux/releases/download/v0.3.0/packetmux-0.3.0-py3-none-macosx_11_0_arm64.whl ; platform_machine == 'arm64' and sys_platform == 'darwin'",
@@ -16,7 +17,9 @@ The tunnel is that of the v3 remote client: one PacketMux session, over WebSocke
 WebRTC with a WebSocket fallback. Where the client listens on a local port, this speaks the wire of
 docs/features/remote-adb/DESIGN.md, so nothing listens:
 
-    [u32 length, little-endian] [u8 kind] [u32 channel] [rest]     length counts channel and rest
+    [u32 length, little-endian] [a Message of modules/platform/schema/tunnel.fbs]
+
+tunnel_generated.py beside this file is that schema, as flatc writes it.
 
 The script ends when its input ends. The error output goes to the plugin log.
 """
@@ -33,6 +36,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+import flatbuffers
 import httpx
 from packetmux import (
     Client,
@@ -49,31 +53,86 @@ from packetmux import (
 from websockets.asyncio.client import connect as open_websocket
 from websockets.exceptions import ConnectionClosed
 
+sys.dont_write_bytecode = True  # the folder of a plugin is not for caches
+import tunnel_generated as fb  # noqa: E402
+
 log = logging.getLogger("tunnel")
 
 # --- The wire ------------------------------------------------------------------------------------
 
-HEADER = struct.Struct("<IB")
-NUMBER = struct.Struct("<I")
+LENGTH = struct.Struct("<I")
 
-OPEN, WRITE, RECEIVE, CLOSE, HELLO = 1, 2, 3, 4, 5  # app -> helper
-OPENED, WRITTEN, DATA, FAILED, STATUS = 11, 12, 13, 14, 15  # helper -> app
+# app -> helper
+HELLO, OPEN, WRITE = fb.Body.Hello, fb.Body.Open, fb.Body.Write
+RECEIVE, CLOSE = fb.Body.Receive, fb.Body.Close
+# helper -> app
+OPENED, WRITTEN, DATA = fb.Body.Opened, fb.Body.Written, fb.Body.Data
+FAILED, STATUS = fb.Body.Failed, fb.Body.Status
 
 
-def read_frame() -> tuple[int, int, bytes] | None:
-    """The next request of the app, or None at the end of the input."""
-    head = sys.stdin.buffer.read(HEADER.size)
-    if len(head) < HEADER.size:
+def _bytes_of(table) -> bytes:
+    """The bytes of the first field, a [ubyte], without a copy of each one."""
+    offset = table._tab.Offset(4)
+    if not offset:
+        return b""
+    start = table._tab.Vector(offset)
+    return bytes(table._tab.Bytes[start : start + table._tab.VectorLen(offset)])
+
+
+def read_frame() -> tuple[int, int, object] | None:
+    """The next message of the app, or None at the end of the input.
+
+    Its kind, its channel, and its value: the bytes of WRITE, the number of RECEIVE, else None.
+    """
+    head = sys.stdin.buffer.read(LENGTH.size)
+    if len(head) < LENGTH.size:
         return None
-    length, kind = HEADER.unpack(head)
+    (length,) = LENGTH.unpack(head)
     body = sys.stdin.buffer.read(length)
     if len(body) < length:
         return None
-    return kind, NUMBER.unpack_from(body)[0], body[NUMBER.size :]
+    message = fb.Message.GetRootAs(body)
+    kind = message.BodyType()
+    value: object = None
+    if kind in (WRITE, RECEIVE):
+        union = message.Body()
+        table = fb.Write() if kind == WRITE else fb.Receive()
+        table.Init(union.Bytes, union.Pos)
+        value = _bytes_of(table) if kind == WRITE else table.Most()
+    return kind, message.Channel(), value
 
 
-def write_frame(kind: int, channel: int, rest: bytes) -> None:
-    sys.stdout.buffer.write(HEADER.pack(NUMBER.size + len(rest), kind) + NUMBER.pack(channel) + rest)
+def write_frame(kind: int, channel: int, value: object = None) -> None:
+    """value: the bytes of DATA, the text of FAILED, the truth of STATUS."""
+    builder = flatbuffers.Builder(256)
+    if kind == DATA:
+        data = builder.CreateByteVector(value)
+        fb.DataStart(builder)
+        fb.DataAddData(builder, data)
+        body = fb.DataEnd(builder)
+    elif kind == FAILED:
+        reason = builder.CreateString(value)
+        fb.FailedStart(builder)
+        fb.FailedAddReason(builder, reason)
+        body = fb.FailedEnd(builder)
+    elif kind == STATUS:
+        fb.StatusStart(builder)
+        fb.StatusAddConnected(builder, value)
+        body = fb.StatusEnd(builder)
+    else:  # an empty table
+        start, end = {
+            OPENED: (fb.OpenedStart, fb.OpenedEnd),
+            WRITTEN: (fb.WrittenStart, fb.WrittenEnd),
+        }[kind]
+        start(builder)
+        body = end(builder)
+    fb.MessageStart(builder)
+    fb.MessageAddChannel(builder, channel)
+    fb.MessageAddBodyType(builder, kind)
+    fb.MessageAddBody(builder, body)
+    builder.Finish(fb.MessageEnd(builder), file_identifier=b"IVTN")
+    message = builder.Output()
+    sys.stdout.buffer.write(LENGTH.pack(len(message)) + message)
     sys.stdout.buffer.flush()
 
 
@@ -289,16 +348,15 @@ class Tunnel:
         # One thread writes the output. A full pipe holds the caller back.
         self.output = ThreadPoolExecutor(max_workers=1)
 
-    async def reply(self, channel: Channel, kind: int, rest: bytes = b"") -> None:
+    async def reply(self, channel: Channel, kind: int, value: object = None) -> None:
         if not channel.closed:
             loop = asyncio.get_running_loop()
-            await loop.run_in_executor(self.output, write_frame, kind, channel.number, rest)
+            await loop.run_in_executor(self.output, write_frame, kind, channel.number, value)
 
     def tell_status(self) -> None:
         """Says whether the backend is reached. The app shows it."""
         if self.greeted:
-            up = bytes([self.connected.is_set()])
-            self.output.submit(write_frame, STATUS, 0, up)
+            self.output.submit(write_frame, STATUS, 0, self.connected.is_set())
 
     def on_state(self, state: ClientState) -> None:
         """A dropped connection leaves the session, so PacketMux reports it here."""
@@ -379,9 +437,9 @@ class Tunnel:
                     while await stream.read():
                         pass
         except TimeoutError:  # no session in time; nothing to say once it is closed
-            await self.reply(channel, FAILED, b"not connected to the backend")
+            await self.reply(channel, FAILED, "not connected to the backend")
         except PacketMuxError as error:
-            await self.reply(channel, FAILED, repr(error).encode())
+            await self.reply(channel, FAILED, repr(error))
         finally:
             for task in tasks:
                 task.cancel()
@@ -389,7 +447,7 @@ class Tunnel:
                 stream.reset(Reason.OK)
             self.channels.pop(channel.number, None)
 
-    def take(self, kind: int, number: int, rest: bytes) -> None:
+    def take(self, kind: int, number: int, value: object) -> None:
         if kind == HELLO:
             self.greeted = True
             self.tell_status()
@@ -400,9 +458,9 @@ class Tunnel:
             task.add_done_callback(self.tasks.discard)
         elif channel := self.channels.get(number):
             if kind == WRITE:
-                channel.writes.put_nowait(rest)
+                channel.writes.put_nowait(value)
             elif kind == RECEIVE:
-                channel.wanted.put_nowait(NUMBER.unpack(rest)[0])
+                channel.wanted.put_nowait(value)
             elif kind == CLOSE:
                 # The writes before it still go out.
                 channel.closed = True
