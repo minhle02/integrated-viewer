@@ -305,7 +305,7 @@ Each step builds and passes its tests.
 2. Logcat: the active search, `PaintView`, `LogPainter`, `RowSource`, the query copy, `findGroups`, `RegexGroups`.
 3. Plugins: the types, the three calls, the host.
 4. The window: `WindowLogPainter`, the wiring of the desktop and web apps.
-5. The example plugin [search-groups](examples/search-groups/main.lua), the types file [iv-plugin.lua](../plugin-platform/types/iv-plugin.lua), and the out-of-scope list of the [plugin platform](../plugin-platform/INTENT.md).
+5. The example plugin [search-groups](../../../sdk/lua/examples/search-groups/main.lua), the types file [iv-plugin.lua](../../../sdk/lua/types/iv-plugin.lua), and the out-of-scope list of the [plugin platform](../plugin-platform/INTENT.md).
 
 ## 8. Risks
 

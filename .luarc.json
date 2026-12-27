@@ -8,8 +8,8 @@
     "os": "disable",
     "package": "disable"
   },
-  "workspace.library": ["docs/features/plugin-platform/types"],
-  "workspace.ignoreDir": ["build", "dist", "node_modules", "docs/features/plugin-platform/types"],
+  "workspace.library": ["sdk/lua/types"],
+  "workspace.ignoreDir": ["build", "dist", "node_modules", "sdk/lua/types"],
   "diagnostics.globals": [],
   "diagnostics.disable": ["lowercase-global"]
 }

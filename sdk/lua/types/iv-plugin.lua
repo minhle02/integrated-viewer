@@ -1,6 +1,7 @@
 ---@meta
 -- The plugin API of the app, for lua-language-server. It describes; it never
--- runs. See docs/features/plugin-platform/DESIGN.md, section 2. The names of
+-- runs. The design in the app's repository is
+-- docs/features/plugin-platform/DESIGN.md, section 2. The names of
 -- keys and icons are in iv-names.lua, which scripts/generate_plugin_types.py
 -- makes. A call that waits works only in a task: outside one, it is an error.
 

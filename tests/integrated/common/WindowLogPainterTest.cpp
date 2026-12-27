@@ -12,8 +12,8 @@
 namespace iv::apps {
 namespace {
 
-const std::filesystem::path EXAMPLES = std::filesystem::path(IV_SOURCE_DIR) /
-                                       "docs/features/logcat-painter/examples";
+const std::filesystem::path EXAMPLES =
+    std::filesystem::path(IV_SOURCE_DIR) / "sdk/lua/examples";
 
 logcat::Row rowOf(const std::string& i_message) {
   logcat::Row row;
@@ -52,8 +52,13 @@ Painted paintedOf(WindowLogPainter& o_painter, const std::string& i_message) {
 
 TEST_CASE("WindowLogPainter: the example colors the groups of the search") {
   plugin::PluginHost host({EXAMPLES});
-  REQUIRE(host.plugins().size() == 1U);
-  REQUIRE_FALSE(host.plugins()[0]->error());
+  // The other examples of the folder paint nothing.
+  size_t found = 0U;
+  for (const auto& each : host.plugins()) {
+    REQUIRE_FALSE(each->error());
+    found += each->manifest().name == "search-groups" ? 1U : 0U;
+  }
+  REQUIRE(found == 1U);
   WindowLogPainter painter(host, {});
   const auto cyan = ui::USER_HUE_CYAN;
   const auto orange = ui::USER_HUE_ORANGE;

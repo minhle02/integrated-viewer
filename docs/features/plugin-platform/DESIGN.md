@@ -61,7 +61,7 @@ The host moves from each mirror to the window. A plugin registers what it gives 
 
 ## 2. The Lua API
 
-This section is the contract with the authors of plugins. The types file `types/iv-plugin.lua` gives the same API for the editor.
+This section is the contract with the authors of plugins. The [types file](../../../sdk/lua/types/iv-plugin.lua) gives the same API for the editor.
 
 ### 2.1 The globals
 
@@ -355,7 +355,7 @@ scrcpyChannel.text(utf8)
 
 ### 2.11 What stays from API 2
 
-These calls stay as API 2 gave them, with the changes of this table. [The types file](types/iv-plugin.lua) gives each call:
+These calls stay as API 2 gave them, with the changes of this table. [The types file](../../../sdk/lua/types/iv-plugin.lua) gives each call:
 
 | Part | Calls | Change |
 |---|---|---|
@@ -1081,7 +1081,7 @@ The process channel of the reactor gets four changes:
 
 ### 4.11 Editor support
 
-`types/iv-plugin.lua` moves to this feature's folder and describes the one API. `scripts/generate_plugin_types.py` still makes the names of keys and icons.
+`sdk/lua/types/iv-plugin.lua` describes the one API. `scripts/generate_plugin_types.py` still makes the names of keys and icons.
 
 ## 5. Tests
 
