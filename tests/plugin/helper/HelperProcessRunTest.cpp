@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "iv/platform/ProgramLoop.h"
+#include "iv/plugin/core/ProgramSearch.h"
 #include "iv/plugin/helper/HelperHub.h"
 
 namespace iv::plugin {
@@ -39,8 +40,15 @@ TEST_CASE("HelperProcess: 8 MB go through cat and come back in order") {
   HelperHub hub((*loop)->router(), [] {});
   const auto running = (*loop)->start();
 
+  // cat by way of sh: Windows has both with Git, but only sh is on PATH.
+  std::string looked;
+  const auto shell = ProgramSearch::find(
+      "sh", ProgramSearch::placesOfMachine({}, {}), &looked);
+  INFO(looked);
+  REQUIRE(shell);
   ProcessRequest request;
-  request.program = "/bin/cat";
+  request.program = *shell;
+  request.args = {"-c", "cat"};
   const auto stream = hub.spawn(std::move(request));
   REQUIRE(stream);
 

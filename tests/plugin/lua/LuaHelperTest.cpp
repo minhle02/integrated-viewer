@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -10,6 +11,13 @@
 #include "iv/base/ByteSource.h"
 #include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Helpers.h"
+
+// The shell of a .sh asset: none is at a fixed place on Windows.
+#if defined(_WIN32)
+#define IV_SYSTEM_SHELL ""
+#else
+#define IV_SYSTEM_SHELL "/bin/sh"
+#endif
 
 namespace iv::plugin {
 
@@ -126,7 +134,11 @@ TEST_CASE("Helpers: a script asset starts through the shell, in the folder") {
   REQUIRE(rig->processes.requests.size() == 1U);
   const ProcessRequest& request = rig->processes.requests[0];
   const std::filesystem::path folder = rig->loaded.folder.path();
-  CHECK(request.program == "/bin/sh");
+  if (std::string_view(IV_SYSTEM_SHELL).empty()) {
+    CHECK(request.program.stem() == "sh");  // the sh.exe found on PATH
+  } else {
+    CHECK(request.program == IV_SYSTEM_SHELL);
+  }
   CHECK(request.args ==
         std::vector<std::string>{(folder / "bin/run.sh").string(), "a", "b"});
   CHECK(request.folder == folder / "work");
@@ -145,7 +157,7 @@ TEST_CASE("Helpers: a name is found on PATH, and the folder is the plugin's") {
   rig->tick();
   REQUIRE(rig->processes.requests.size() == 1U);
   const ProcessRequest& request = rig->processes.requests[0];
-  CHECK(request.program.filename() == "sh");
+  CHECK(request.program.stem() == "sh");  // sh.EXE on Windows
   CHECK(request.args.empty());
   CHECK(request.folder == rig->loaded.folder.path());
 }
