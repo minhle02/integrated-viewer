@@ -9,6 +9,8 @@ The viewer replaces a web app. That web app is slow on large logs. It also uses 
 
 The integrated app also has the scrcpy viewer, which shows the screen of a device and controls it, and the terminal, which gives the shell of a device. The integrated view shows both, and a small logcat view, in one window.
 
+To write a plugin for the integrated app, use the [plugin kit](../sdk/lua/README.md).
+
 ## Where it runs
 
 This section lists each target and its state. The engine is the part that reads, filters and searches the logs. The engine has no dependency on a UI. Different front ends can therefore use the same engine.
