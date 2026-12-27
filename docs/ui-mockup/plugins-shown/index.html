@@ -87,7 +87,7 @@
   .chip { height:16px; line-height:16px; padding:0 6px; border-radius:2px; font-size:11px; white-space:nowrap;
           background:var(--line); color:var(--dim); opacity:.75; }
 
-  /* Cards, as in docs/ui-mockup/plugins */
+  /* Cards */
   .card { background:var(--bar); border:1px solid var(--line); border-radius:6px; padding:6px; }
   .card-title { display:flex; align-items:center; gap:6px; font-weight:600; margin:0 0 6px 2px; }
   .card-title .id { color:var(--faint); font-weight:400; font-size:12px; margin-left:auto; }
@@ -381,7 +381,7 @@ open = true                        # new: whether the panel is open; none: close
     if (live.dataset.open === '1') { live.dataset.open = '0'; render(live); }
   });
 
-  // ---- The rotary control, as in docs/ui-mockup/plugins
+  // ---- The rotary control
   function knob(nudges, size) {
     const R = size / 2, c = R, r0 = 0.3 * R, r1 = 0.62 * R, r2 = R - 1;
     const step = 2 * Math.PI / nudges;

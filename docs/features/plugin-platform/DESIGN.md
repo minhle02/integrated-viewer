@@ -1,6 +1,6 @@
 # Plugin platform: design
 
-This file gives how the plugin platform works. [INTENT.md](INTENT.md) says what it does. It uses the names of the plugin designs before it: `LuaPlugin`, `PluginHost`, `ExtensionPanel`, `TaskScheduler`, `OverlayScene` ([API 1](../plugins/DESIGN.md), [API 2](../plugins-v2/DESIGN.md)).
+This file gives how the plugin platform works. [INTENT.md](INTENT.md) says what it does. It uses the names of the plugin designs before it: `LuaPlugin`, `PluginHost`, `ExtensionPanel`, `TaskScheduler`, `OverlayScene` (API 1 and API 2).
 
 ## 1. Summary
 
@@ -355,7 +355,7 @@ scrcpyChannel.text(utf8)
 
 ### 2.11 What stays from API 2
 
-These calls stay as [API 2](../plugins-v2/INTENT.md) gives them, with the changes of this table:
+These calls stay as API 2 gave them, with the changes of this table. [The types file](types/iv-plugin.lua) gives each call:
 
 | Part | Calls | Change |
 |---|---|---|

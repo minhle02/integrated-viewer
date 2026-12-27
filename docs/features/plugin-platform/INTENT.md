@@ -11,7 +11,7 @@ Before this feature, a plugin was a card in the extension panel of one mirror, a
 
 The team can then add features to the app with no change to the C++ code. Heavy work and outside libraries go in a program that the plugin starts, in any language. The plugin is the bridge between that program and the app.
 
-This feature replaces the two plugin API versions ([API 1](../plugins/INTENT.md), [API 2](../plugins-v2/INTENT.md)) with one API. What stays true from them is in section 9.
+This feature replaces the two earlier plugin API versions, API 1 and API 2, with one API. What stays true from them is in section 9.
 
 These words have one meaning in the plugin documents:
 
