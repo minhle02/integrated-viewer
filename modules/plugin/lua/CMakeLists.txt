@@ -8,6 +8,7 @@ iv_add_module(iv_plugin_lua
     src/Bindings.cpp
     src/ComponentBindings.cpp
     src/HelperBindings.cpp
+    src/LogPaintBindings.cpp
     src/LuaPlugin.cpp
     src/OptionBindings.cpp
     src/Sandbox.cpp

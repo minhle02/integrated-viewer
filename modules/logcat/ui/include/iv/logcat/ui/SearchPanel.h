@@ -18,6 +18,7 @@ struct SearchPanelInput {
   const SearchState& search;
   const FiltersState& filters;  // row colors
   const BookmarksState& bookmarks;
+  LogPainter* painter = nullptr;
 };
 
 // The search results, under a header saying how the search is going.

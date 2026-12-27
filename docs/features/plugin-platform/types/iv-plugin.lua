@@ -482,6 +482,89 @@ function plugin.registerRailPage(spec) end
 ---@param spec IvAdbSourceSpec
 function plugin.registerAdbSource(spec) end
 
+-- The logcat painters ----------------------------------------------------------
+-- docs/features/logcat-painter/DESIGN.md
+
+---@alias IvUserColor string "red", "orange", "yellow", "green", "cyan", "blue", "purple" or "magenta", alone or with " lightest", " lighter", " darker" or " darkest"
+
+---@class IvPosition
+---@field from integer From 1, as string.find
+---@field to integer The last byte
+
+---@class IvLogPaint
+---@field color IvUserColor
+---@field style? "color"|"highlight" "color" if not given
+---@field field? "time"|"pid"|"tid"|"level"|"tag"|"message" What from and to count in. The search line if not given
+---@field from? integer The start of the field if not given
+---@field to? integer The end of the field if not given. With no field, from and to: the whole row
+
+---@class IvLogMatch: IvPosition
+---@field groups (IvPosition|false)[] false for a group with no part in the match
+
+---@class IvLogQuery
+---@field pattern string The RE2 pattern
+---@field ignoreCase boolean
+local IvLogQuery = {}
+---The first match in s at or after init, or nothing.
+---@param s string
+---@param init? integer
+---@return integer? from
+---@return integer? to
+function IvLogQuery:find(s, init) end
+---The matches in s, at most 32.
+---@param s string
+---@return IvLogMatch[]
+function IvLogQuery:matches(s) end
+
+---@class IvLogSearch: IvLogQuery
+---@field text string As typed
+---@field regex boolean The Re button
+---@field groups IvPosition[] Where each group is in text
+
+---@class IvLogFilterFields
+---@field levels? ("V"|"D"|"I"|"W"|"E"|"F"|"S")[]
+---@field pid? IvLogQuery
+---@field tid? IvLogQuery
+---@field tag? IvLogQuery
+---@field message? IvLogQuery
+---@field line? IvLogQuery
+
+---@class IvLogFilter: IvLogFilterFields
+---@field name string
+---@field kind "positive"|"negative"|"color"
+---@field color? IvUserColor
+---@field style "color"|"highlight"
+
+---@class IvLogView
+---@field panel "log"|"search"
+---@field search? IvLogSearch The search of the results
+---@field quick IvLogFilterFields The quick filter that is applied
+---@field filters IvLogFilter[] Those that are on, in the user's order
+
+---@class IvLogLine
+---@field time? string "MM-DD HH:MM:SS.mmm"
+---@field pid? integer
+---@field tid? integer
+---@field level? "V"|"D"|"I"|"W"|"E"|"F"|"S"
+---@field tag string
+---@field message string
+---@field text string The search line: the fields joined, as a search reads them
+
+---Colors rows of the log and of the search results. Only while the plugin
+---loads, and once. The function cannot wait, and runs once for each row that
+---comes on screen.
+---@param painter fun(line: IvLogLine, view: IvLogView): IvLogPaint[]?
+function plugin.registerLogcatPainter(painter) end
+
+---Colors the copy of the query in the header of the search results. Only while
+---the plugin loads, and once. Positions are in search.text; no "field".
+---@param painter fun(search: IvLogSearch): IvLogPaint[]?
+function plugin.registerLogcatQueryPainter(painter) end
+
+---Asks the app to paint the rows again, as a painter's rules changed. In a
+---task only. A change of the search, the filters or an option does it already.
+function plugin.repaintLogcat() end
+
 ---@alias IvOptionValue boolean|integer|number|string
 
 ---A choice of a "choice" option: the value that is kept, and what the

@@ -71,7 +71,8 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
       LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,  LOG_COLUMN_MESSAGE};
   const RowTableResult result =
       RowTable::draw({"log", COLUMNS, Highlighter::patternsOf(i_input.filters),
-                      i_input.bookmarks, i_input.offerBookmark},
+                      i_input.bookmarks, i_input.offerBookmark, i_input.painter,
+                      PAINT_PANEL_LOG},
                      i_input.log.rows, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {

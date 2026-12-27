@@ -39,6 +39,9 @@ struct TableCell {
   std::string_view text;
   // Parts to highlight, such as what a search found: in order, not overlapping.
   std::span<const TextSpan> highlights;
+  // Parts in looks of their own, over the highlights and the row's colors. A
+  // later one is over an earlier one. Each starts and ends at a character.
+  std::span<const TextPaint> paints = {};
 };
 
 // The rows of a table. It answers at once, from memory: it never reads a disk

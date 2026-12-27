@@ -593,4 +593,40 @@ TEST_CASE("PluginHost: a pack that does not unpack is a broken plugin") {
         "this window loads no packs");
 }
 
+TEST_CASE("PluginHost: painters paint in list order, and a failing one goes") {
+  const TempFolder root;
+  writePlugin(root, {.folder = "a", .name = "ay", .script = R"(
+    plugin.registerLogcatPainter(function(line)
+      if line.tag == "boom" then error("boom") end
+      return { { color = "red" } }
+    end))"});
+  writePlugin(root, {.folder = "b", .name = "bee", .script = R"(
+    plugin.registerLogcatPainter(function() return { { color = "blue" } } end))"});
+  PluginHost host({root.path()});
+  host.setLogContext({});
+  CHECK(host.paintsLines());
+  CHECK_FALSE(host.paintsQuery());
+
+  LogLineView line;
+  line.text = "text";
+  std::vector<LogPaint> paints;
+  host.paintLine(line, LOG_PANEL_LOG, paints);
+  REQUIRE(paints.size() == 2U);
+  CHECK(paints[0].look.color.hue == ui::USER_HUE_RED);
+  CHECK(paints[1].look.color.hue == ui::USER_HUE_BLUE);
+
+  const uint64_t before = host.paintRevision();
+  paints.clear();
+  line.tag = "boom";
+  host.paintLine(line, LOG_PANEL_LOG, paints);
+  CHECK(paints.size() == 1U);
+  CHECK(host.plugins()[0]->error());
+  CHECK(host.paintRevision() > before);
+
+  const uint64_t failed = host.paintRevision();
+  host.setOff("bee", true);
+  CHECK(host.paintRevision() != failed);
+  CHECK_FALSE(host.paintsLines());
+}
+
 }  // namespace iv::plugin

@@ -8,6 +8,7 @@
 #include "iv/logcat/ui/CacheCheckDialog.h"
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/logcat/ui/FilterPanel.h"
+#include "iv/logcat/ui/LogPainter.h"
 #include "iv/logcat/ui/RowTable.h"
 #include "iv/logcat/ui/TopBar.h"
 #include "iv/mvu/Dispatch.h"
@@ -48,6 +49,8 @@ struct AppViewMemory {
   float bottomHeight = 248.0F;  // of the search results
   float detailHeight = 260.0F;  // of the selected line, in the side panel
   AppViewOffers offers;
+  // Who paints rows and the query, or null. It must outlive the view.
+  LogPainter* painter = nullptr;
 };
 
 // What the loop must do after a frame.

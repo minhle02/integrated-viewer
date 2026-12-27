@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "iv/base/Error.h"
 #include "iv/options/OptionSpec.h"
@@ -20,6 +21,7 @@
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Helpers.h"
+#include "iv/plugin/core/LogPaint.h"
 #include "iv/plugin/core/Manifest.h"
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/OverlayScene.h"
@@ -195,6 +197,19 @@ class LuaPlugin {
   // The display of the mirror of i_slot changed: onResize(w, h) of its overlay
   // starts as a task.
   void resized(MirrorSlot i_slot, const ScreenInfo& i_display);
+  // Runs the painter of rows of the plugin, and appends its paints. i_version
+  // changes with i_context. Nothing for a plugin with no painter, or that is
+  // off. An error turns the plugin off, and gives no paint.
+  void paintLine(const LogContext& i_context, uint64_t i_version,
+                 const LogLineView& i_line, LogPanel i_panel,
+                 std::vector<LogPaint>& o_paints);
+  // The same for the painter of the query, when there is an active search.
+  void paintQuery(const LogContext& i_context, uint64_t i_version,
+                  std::vector<LogPaint>& o_paints);
+  // Rises when the paints of the plugin may have changed: an option changed,
+  // the plugin asked, or it failed.
+  uint64_t paintEpoch() const;
+
   // The draw function of a Custom area of the card of i_card, once for a
   // frame.
   void drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,

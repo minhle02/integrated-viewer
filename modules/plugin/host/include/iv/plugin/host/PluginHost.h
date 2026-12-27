@@ -121,6 +121,20 @@ class PluginHost {
 
   std::span<const std::unique_ptr<LuaPlugin>> plugins() const;
 
+  // What is applied to the log now, which the painters read.
+  void setLogContext(LogContext i_context);
+  // Whether a plugin that runs has a painter of rows, or of the query.
+  bool paintsLines() const;
+  bool paintsQuery() const;
+  // Appends the paints of each plugin, in the order of the list: a later one
+  // is over an earlier one.
+  void paintLine(const LogLineView& i_line, LogPanel i_panel,
+                 std::vector<LogPaint>& o_paints);
+  void paintQuery(std::vector<LogPaint>& o_paints);
+  // Changes when the paints may have: the plugins loaded again, one was turned
+  // off or on or failed, an option changed, or a plugin asked.
+  uint64_t paintRevision() const;
+
   // Counts the loads. A user of the plugins knows by it that they are new.
   uint64_t generation() const;
 
@@ -160,6 +174,9 @@ class PluginHost {
   // The last display size of each mirror that was not 0.
   std::array<ScreenInfo, MIRROR_SLOT_MAX> m_displays{};
   uint64_t m_generation = 0U;
+  LogContext m_logContext;
+  // Counts the contexts. 0: none was set.
+  uint64_t m_logVersion = 0U;
   std::string m_adbSource;
   // connect of the source ran since its plugin loaded.
   bool m_adbStarted = false;

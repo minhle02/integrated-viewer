@@ -180,6 +180,7 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/LogLineParserTest.cpp
     logcat/core/PatternPlanTest.cpp
     logcat/core/LogLineReconstructorTest.cpp
+    logcat/core/RegexGroupsTest.cpp
     logcat/core/TextFinderTest.cpp
     logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
@@ -506,6 +507,7 @@ if(IV_BUILD_UI)
       plugin/lua/LuaOverlayTest.cpp plugin/lua/LuaStreamTest.cpp
       plugin/lua/LuaAssetTest.cpp plugin/lua/LuaOptionsTest.cpp
       plugin/lua/LuaPagesTest.cpp plugin/lua/LuaHelperTest.cpp
+      plugin/lua/LuaLogPainterTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -568,9 +570,12 @@ if(IV_BUILD_UI)
       integrated/common/SettingsPartsTest.cpp
       integrated/common/ShellPartsTest.cpp
       integrated/common/WindowAdbDeviceChannelTest.cpp
+      integrated/common/WindowLogPainterTest.cpp
     DEPS iv_apps_integrated iv_imgui)
   # The fakes of the engine's tests: a store of strings, and a pool; and the
   # fake backend of the store's tests.
+  target_compile_definitions(iv_apps_integrated_tests
+    PRIVATE IV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   target_include_directories(iv_apps_integrated_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine
     ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage
@@ -589,7 +594,7 @@ if(IV_BUILD_UI)
     PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_logcat_ui_tests
-    SOURCES logcat/ui/FormatTest.cpp
+    SOURCES logcat/ui/FormatTest.cpp logcat/ui/RowSourceTest.cpp
     DEPS iv_logcat_ui)
 
   # The views over the real engine, without a window.
@@ -624,6 +629,7 @@ iv_add_test(iv_table_model_tests
   SOURCES
     table-model/TableScrollTest.cpp
     table-model/TableSelectTest.cpp
+    table-model/TextPiecesTest.cpp
     table-model/UserColorTest.cpp
     table-model/UserPaletteTest.cpp
   DEPS iv_table_model)

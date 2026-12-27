@@ -32,4 +32,11 @@ struct TextSpan {
   uint32_t length = 0U;
 };
 
+// A part of a cell's text in a look of its own, such as one that a plugin
+// gives. It takes the place of every other color of those characters.
+struct TextPaint {
+  TextSpan span;
+  UserLook look;
+};
+
 }  // namespace iv::ui

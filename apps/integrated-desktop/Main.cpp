@@ -372,6 +372,8 @@ int32_t run(const Options& i_options) {
   // The Logcat page: the menu bar chooses its device and the theme.
   logcat::AppViewMemory pageMemory;
   pageMemory.offers = {.devices = true, .newWindow = true};
+  pageMemory.painter = &plugins.logPainter();
+  logcatMemory.painter = &plugins.logPainter();
   if (i_options.screenshot && i_options.colorTag) {
     pageMemory.filters.selected = 1U;  // so that its buttons show
   }

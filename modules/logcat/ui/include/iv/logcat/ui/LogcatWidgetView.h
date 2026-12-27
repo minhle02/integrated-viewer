@@ -4,6 +4,7 @@
 
 #include "iv/logcat/app/AppMsg.h"
 #include "iv/logcat/app/AppState.h"
+#include "iv/logcat/ui/LogPainter.h"
 #include "iv/logcat/ui/QuickFilterBar.h"
 #include "iv/logcat/ui/RecentDropDown.h"
 #include "iv/logcat/ui/RowTable.h"
@@ -17,6 +18,8 @@ struct LogcatWidgetMemory {
   QuickFilterMemory quick;
   SuggestMemory suggest;
   RowTableMemory log;
+  // Who paints rows, or null. It must outlive the view.
+  LogPainter* painter = nullptr;
 };
 
 // What the loop must do after a frame.

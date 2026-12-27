@@ -368,6 +368,48 @@ std::span<const std::unique_ptr<LuaPlugin>> PluginHost::plugins() const {
 
 uint64_t PluginHost::generation() const { return m_generation; }
 
+void PluginHost::setLogContext(LogContext i_context) {
+  m_logContext = std::move(i_context);
+  ++m_logVersion;
+}
+
+bool PluginHost::paintsLines() const {
+  return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
+    return !i_plugin->isOff() && !i_plugin->error() &&
+           i_plugin->registry().logPainter.has_value();
+  });
+}
+
+bool PluginHost::paintsQuery() const {
+  return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
+    return !i_plugin->isOff() && !i_plugin->error() &&
+           i_plugin->registry().logQueryPainter.has_value();
+  });
+}
+
+void PluginHost::paintLine(const LogLineView& i_line, const LogPanel i_panel,
+                           std::vector<LogPaint>& o_paints) {
+  for (const auto& plugin : m_plugins) {
+    plugin->paintLine(m_logContext, m_logVersion, i_line, i_panel, o_paints);
+  }
+}
+
+void PluginHost::paintQuery(std::vector<LogPaint>& o_paints) {
+  for (const auto& plugin : m_plugins) {
+    plugin->paintQuery(m_logContext, m_logVersion, o_paints);
+  }
+}
+
+uint64_t PluginHost::paintRevision() const {
+  // The epochs only rise within one load of the plugins, and the generation
+  // counts the loads.
+  uint64_t epochs = 0U;
+  for (const auto& plugin : m_plugins) {
+    epochs += plugin->paintEpoch();
+  }
+  return (m_generation << 32U) + epochs;
+}
+
 void PluginHost::followMirrors() {
   for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
     const auto slot = static_cast<MirrorSlot>(each);

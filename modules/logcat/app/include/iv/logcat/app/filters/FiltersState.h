@@ -22,6 +22,7 @@ struct FilterItem {
   // The color it gives its lines, and how: in the text, or behind it.
   std::optional<ui::UserColor> color;
   ui::UserColorStyle style = ui::USER_COLOR_STYLE_TEXT;
+  bool operator==(const FilterItem&) const = default;
 };
 
 // Nothing is being waited for.

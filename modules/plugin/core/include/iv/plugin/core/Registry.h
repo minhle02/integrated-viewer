@@ -33,6 +33,9 @@ struct Registry {
   std::vector<RailPageSpec> railPages;
   // In the order of the calls: the settings page shows them so.
   std::vector<AdbSourceSpec> adbSources;
+  // From plugin.registerLogcatPainter and registerLogcatQueryPainter.
+  std::optional<FunctionRef> logPainter;
+  std::optional<FunctionRef> logQueryPainter;
 };
 
 }  // namespace iv::plugin

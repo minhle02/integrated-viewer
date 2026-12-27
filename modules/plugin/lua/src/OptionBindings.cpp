@@ -279,6 +279,8 @@ OptionValue OptionBindings::valueOf(const PluginContext& i_context,
 std::expected<void, std::string> OptionBindings::keep(
     PluginContext& o_context, const OptionSpec& i_spec,
     const OptionValue& i_value) {
+  // A painter may read the option.
+  ++o_context.paintEpoch;
   if (o_context.optionStore == nullptr) {
     return std::unexpected("The app keeps no options");
   }

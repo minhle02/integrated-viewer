@@ -138,7 +138,7 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
   ImGui::BeginChild("log", ImVec2(0.0F, std::max(1.0F, log)));
   bool animating = LogView::draw(
       {i_state.log, i_state.files, i_state.filters, i_state.bookmarks,
-       i_state.stream, o_memory.offers.devices},
+       i_state.stream, o_memory.offers.devices, true, true, o_memory.painter},
       i_look, o_memory.log, i_features.log, i_features.files,
       i_features.bookmarks);
   ImGui::EndChild();
@@ -154,9 +154,10 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
                                              i_look, o_memory.bottomSplitter)
                               .value_or(o_memory.bottomHeight);
   ImGui::BeginChild("search", ImVec2(0.0F, 0.0F));
-  animating = SearchPanel::draw(
-                  {i_state.search, i_state.filters, i_state.bookmarks}, i_look,
-                  o_memory.results, i_features.search, i_features.bookmarks) ||
+  animating = SearchPanel::draw({i_state.search, i_state.filters,
+                                 i_state.bookmarks, o_memory.painter},
+                                i_look, o_memory.results, i_features.search,
+                                i_features.bookmarks) ||
               animating;
   ImGui::EndChild();
   return animating;
@@ -177,6 +178,9 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
 
   AppViewResult result;
   const AppViewOffers& offers = o_memory.offers;
+  if (o_memory.painter != nullptr) {
+    o_memory.painter->see(PaintViews::of(i_state.search, i_state.filters));
+  }
   result.redrawAfter =
       TopBar::draw({.filters = i_state.filters,
                     .search = i_state.search,

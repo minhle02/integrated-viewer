@@ -11,6 +11,7 @@
 #include "AdbSourceBindings.h"
 #include "Bindings.h"
 #include "ComponentBindings.h"
+#include "LogPaintBindings.h"
 #include "LuaApi.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
@@ -237,6 +238,7 @@ struct LuaPlugin::Impl {
     IV_LOG_WARNING("plugin {} stopped: {}", manifest.name, i_message);
     context.log.add(PLUGIN_LOG_LEVEL_ERROR, i_message);
     error = base::Error{i_code, std::move(i_message)};
+    ++context.paintEpoch;
     closeState();
   }
 
@@ -717,6 +719,39 @@ bool LuaPlugin::finishExec(const ExecDone& i_done) {
   Impl& impl = *m_impl;
   return impl.scheduler && impl.scheduler->deliverExec(i_done);
 }
+
+void LuaPlugin::paintLine(const LogContext& i_context, const uint64_t i_version,
+                          const LogLineView& i_line, const LogPanel i_panel,
+                          std::vector<LogPaint>& o_paints) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || !impl.context.registry.logPainter) {
+    return;
+  }
+  const size_t before = o_paints.size();
+  if (auto message = LogPaintBindings::paintLine(impl.lua, i_context, i_version,
+                                                 i_line, i_panel, o_paints)) {
+    o_paints.resize(before);
+    impl.failAt(std::move(*message));
+  }
+}
+
+void LuaPlugin::paintQuery(const LogContext& i_context,
+                           const uint64_t i_version,
+                           std::vector<LogPaint>& o_paints) {
+  Impl& impl = *m_impl;
+  if (!impl.isOn() || !impl.context.registry.logQueryPainter ||
+      !i_context.search) {
+    return;
+  }
+  const size_t before = o_paints.size();
+  if (auto message = LogPaintBindings::paintQuery(impl.lua, i_context,
+                                                  i_version, o_paints)) {
+    o_paints.resize(before);
+    impl.failAt(std::move(*message));
+  }
+}
+
+uint64_t LuaPlugin::paintEpoch() const { return m_impl->context.paintEpoch; }
 
 void LuaPlugin::drawCustom(const Custom& i_custom, CustomCanvas& o_canvas,
                            const MirrorSlot i_card) {

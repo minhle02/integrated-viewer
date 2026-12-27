@@ -1,6 +1,7 @@
 iv_add_module(iv_ui_kit
   SOURCES
     src/Button.cpp
+    src/CellLine.cpp
     src/Checkbox.cpp
     src/Chip.cpp
     src/ColorPicker.cpp
@@ -14,6 +15,7 @@ iv_add_module(iv_ui_kit
     src/FullWindow.cpp
     src/ListRow.cpp
     src/MenuButton.cpp
+    src/PaintedText.cpp
     src/Progress.cpp
     src/RailItem.cpp
     src/SegmentedControl.cpp

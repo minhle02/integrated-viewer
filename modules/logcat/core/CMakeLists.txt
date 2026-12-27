@@ -12,6 +12,7 @@ iv_add_module(iv_logcat_core
     src/PatternPlan.cpp
     src/RowPatterns.cpp
     src/LogLineReconstructor.cpp
+    src/RegexGroups.cpp
     src/TextFinder.cpp
     src/TextMatcher.cpp
   DEPS iv_base)

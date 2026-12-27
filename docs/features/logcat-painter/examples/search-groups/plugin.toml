@@ -1,0 +1,4 @@
+name = "search-groups"
+title = "Search groups"
+entry_point = "main.lua"
+files = ["main.lua"]

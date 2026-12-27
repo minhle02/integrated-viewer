@@ -10,10 +10,11 @@
 #include <memory>
 #include <string_view>
 
+#include "CellLine.h"
 #include "Draw.h"
 #include "iv/ui/TableScroll.h"
 #include "iv/ui/TableSelect.h"
-#include "iv/ui/TextCut.h"
+#include "iv/ui/TextPieces.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::ui {
@@ -47,13 +48,6 @@ struct Layout {
 };
 
 // What one line of text is drawn with.
-struct Ink {
-  FontRef font;
-  uint32_t text = 0U;
-  uint32_t hit = 0U;
-  uint32_t hitText = 0U;
-};
-
 Layout layout(const ImVec2& i_at, const ImVec2& i_size) {
   const float right = i_at.x + i_size.x - SCROLLBAR_WIDTH;
   const float top = i_at.y + TABLE_HEADER_HEIGHT;
@@ -311,85 +305,20 @@ void forColumns(const std::span<const TableColumn> i_columns, const Area& i_row,
   }
 }
 
-float widthOf(const FontRef& i_font, const std::string_view i_text) {
-  return i_font.font
-      ->CalcTextSizeA(i_font.size, FLT_MAX, 0.0F,
-                      std::to_address(i_text.begin()),
-                      std::to_address(i_text.end()))
-      .x;
-}
-
-// Draws a piece of a line from i_at and gives where it ends.
-float piece(const FontRef& i_font, const Area& i_area, const ImVec2& i_at,
-            const uint32_t i_color, const std::string_view i_text) {
-  // Clipped as it is made, which costs no further draw call.
-  const ImVec4 clip(i_area.min.x, i_area.min.y, i_area.max.x, i_area.max.y);
-  ImGui::GetWindowDrawList()->AddText(
-      i_font.font, i_font.size, i_at, i_color, std::to_address(i_text.begin()),
-      std::to_address(i_text.end()), 0.0F, &clip);
-  return i_at.x + widthOf(i_font, i_text);
-}
-
-// One line of text in a cell: cut with "…" if it does not fit, and highlighted.
-void line(const Ink& i_ink, const Area& i_area, const TableCell& i_cell,
-          const TextAlign i_align) {
-  const CutText cut =
-      TextCut::fit(i_ink.font, i_cell.text, i_area.max.x - i_area.min.x);
-  const std::string_view shown = i_cell.text.substr(0U, cut.length);
-  float x = i_area.min.x;
-  if (i_align == TEXT_ALIGN_RIGHT) {
-    const float width =
-        cut.width + (cut.cut ? widthOf(i_ink.font, TextCut::DOTS) : 0.0F);
-    x = std::max(i_area.min.x, i_area.max.x - width);
-  }
-  const float y =
-      i_area.min.y + (i_area.max.y - i_area.min.y - i_ink.font.size) / 2.0F;
-
-  // The plain and highlighted pieces in turn, so that none is drawn twice.
-  size_t drawn = 0U;
-  bool hidden = false;  // whether something to highlight was cut off
-  for (const TextSpan& span : i_cell.highlights) {
-    const size_t from = std::max<size_t>(drawn, span.offset);
-    const size_t to =
-        std::min<size_t>(shown.size(), size_t{span.offset} + span.length);
-    hidden = hidden || size_t{span.offset} + span.length > shown.size();
-    if (from >= to) {
-      continue;
-    }
-    x = piece(i_ink.font, i_area, ImVec2(x, y), i_ink.text,
-              shown.substr(drawn, from - drawn));
-    const std::string_view found = shown.substr(from, to - from);
-    const float right = std::min(i_area.max.x, x + widthOf(i_ink.font, found));
-    fill({ImVec2(x, y), ImVec2(right, y + i_ink.font.size)}, i_ink.hit);
-    x = piece(i_ink.font, i_area, ImVec2(x, y), i_ink.hitText, found);
-    drawn = to;
-  }
-  x = piece(i_ink.font, i_area, ImVec2(x, y), i_ink.text, shown.substr(drawn));
-
-  if (cut.cut) {
-    // Highlighted dots say that a match is among what was cut off.
-    if (hidden) {
-      const float right =
-          std::min(i_area.max.x, x + widthOf(i_ink.font, TextCut::DOTS));
-      fill({ImVec2(x, y), ImVec2(right, y + i_ink.font.size)}, i_ink.hit);
-    }
-    piece(i_ink.font, i_area, ImVec2(x, y), hidden ? i_ink.hitText : i_ink.text,
-          TextCut::DOTS);
-  }
-}
-
 // The titles, and the edges by which the columns of a fixed width are dragged.
 void header(const std::span<const TableColumn> i_columns, const Area& i_header,
             const float i_rowsRight, const Look& i_look, TableMemory& o_memory,
             TableResult& o_result) {
   fill(i_header, packed(i_look, COLOR_TOKEN_BAR));
   const Area titles{i_header.min, ImVec2(i_rowsRight, i_header.max.y)};
+  std::vector<TextPiece> pieces;
   forColumns(
       i_columns, titles,
       [&](const uint32_t i_index, const TableColumn& i_column,
           const Area& i_area) {
-        const Ink ink{i_look.fonts.header, packed(i_look, COLOR_TOKEN_DIM)};
-        line(ink, i_area, {i_column.title, {}}, i_column.align);
+        const CellInk ink{i_look.fonts.header, packed(i_look, COLOR_TOKEN_DIM)};
+        CellLine::draw(ink, {i_area.min, i_area.max}, {i_column.title, {}, {}},
+                       i_column.align, pieces);
         if (i_column.width <= 0.0F) {
           return;
         }
@@ -495,30 +424,36 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
   const float first =
       i_body.min.y -
       static_cast<float>(i_state.scroll.position.offset) * ROW_HEIGHT;
+  std::vector<TextPiece> pieces;
   for (uint64_t i = 0U; i < i_state.visible.count; ++i) {
     const uint64_t index = i_state.visible.first + i;
     const float top = first + static_cast<float>(i) * ROW_HEIGHT;
     const Area row{ImVec2(i_body.min.x, top),
                    ImVec2(i_body.max.x, top + ROW_HEIGHT)};
     const std::optional<RowStyle> style = i_source.style(index);
-    rowBackground(
-        row, style,
-        i_state.selection && TableSelect::contains(*i_state.selection, index),
-        i_look);
+    const bool selected =
+        i_state.selection && TableSelect::contains(*i_state.selection, index);
+    rowBackground(row, style, selected, i_look);
     if (!style) {
       placeholder(i_columns, row, index, i_look);
       continue;
     }
+    std::optional<uint32_t> under;
+    if (style->look && style->look->style == USER_COLOR_STYLE_HIGHLIGHT) {
+      under =
+          packed(i_look, selected ? COLOR_TOKEN_SELECTED : COLOR_TOKEN_TABLE);
+    }
     forColumns(i_columns, row,
                [&](const uint32_t i_column, const TableColumn& i_spec,
                    const Area& i_area) {
-                 const Ink ink{
+                 const CellInk ink{
                      i_spec.strong ? i_look.fonts.logStrong : i_look.fonts.log,
                      textColor(i_look, *style, i_spec),
                      packed(i_look, COLOR_TOKEN_HIT),
-                     packed(i_look, COLOR_TOKEN_HIT_TEXT)};
-                 line(ink, i_area, i_source.cell({index, i_column}),
-                      i_spec.align);
+                     packed(i_look, COLOR_TOKEN_HIT_TEXT), under};
+                 CellLine::draw(ink, {i_area.min, i_area.max},
+                                i_source.cell({index, i_column}), i_spec.align,
+                                pieces);
                });
   }
   ImGui::PopClipRect();

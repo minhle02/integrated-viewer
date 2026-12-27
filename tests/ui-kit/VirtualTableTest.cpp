@@ -43,12 +43,15 @@ class Rows final : public TableSource {
 
   TableCell cell(const CellId& i_cell) const override {
     m_read.insert(i_cell.row);
-    return {"text", {}};
+    return {"text", {}, m_paints};
   }
 
   void setCount(const uint64_t i_count) { m_count = i_count; }
   void setArrived(const uint64_t i_arrived) { m_arrived = i_arrived; }
   void setStyle(const RowStyle& i_style) { m_style = i_style; }
+  void setPaints(const std::vector<TextPaint>& i_paints) {
+    m_paints = i_paints;
+  }
   void forget() {
     m_styled.clear();
     m_read.clear();
@@ -60,6 +63,7 @@ class Rows final : public TableSource {
   uint64_t m_count = HUGE_COUNT;
   uint64_t m_arrived = HUGE_COUNT;
   RowStyle m_style;
+  std::vector<TextPaint> m_paints;
   mutable std::set<uint64_t> m_styled;
   mutable std::set<uint64_t> m_read;
 };
@@ -559,6 +563,31 @@ TEST_CASE("A selected row in Highlight keeps its fill, with a frame") {
   screen.rows.setStyle(lookStyle(UserLook{color}));
   screen.settle();
   REQUIRE(screen.drawn.contains(tokenOf(COLOR_TOKEN_SELECTED)));
+}
+
+TEST_CASE("A paint colors its text, over the colors of the row") {
+  constexpr UserColor cyan{USER_HUE_CYAN, USER_SHADE_TRUE};
+  constexpr UserColor orange{USER_HUE_ORANGE, USER_SHADE_TRUE};
+  Screen screen;
+  screen.settle();
+  const uint32_t first = IM_COL32((UserPalette::rgb(cyan) >> 16U) & 0xFFU,
+                                  (UserPalette::rgb(cyan) >> 8U) & 0xFFU,
+                                  UserPalette::rgb(cyan) & 0xFFU, 0xFF);
+  const uint32_t second = IM_COL32((UserPalette::rgb(orange) >> 16U) & 0xFFU,
+                                   (UserPalette::rgb(orange) >> 8U) & 0xFFU,
+                                   UserPalette::rgb(orange) & 0xFFU, 0xFF);
+  REQUIRE_FALSE(screen.drawn.contains(first));
+
+  screen.rows.setPaints({{{0U, 2U}, {cyan}}});
+  screen.settle();
+  CHECK(screen.drawn.contains(first));
+
+  // A later paint over all of it leaves nothing of the first.
+  screen.rows.setPaints(
+      {{{0U, 2U}, {cyan}}, {{0U, 4U}, {orange, USER_COLOR_STYLE_HIGHLIGHT}}});
+  screen.settle();
+  CHECK_FALSE(screen.drawn.contains(first));
+  CHECK(screen.drawn.contains(second));
 }
 
 }  // namespace

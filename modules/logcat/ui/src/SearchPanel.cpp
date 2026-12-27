@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <format>
 #include <string>
@@ -11,6 +12,7 @@
 #include "iv/ui/Button.h"
 #include "iv/ui/EmptyState.h"
 #include "iv/ui/Icons.h"
+#include "iv/ui/PaintedText.h"
 #include "iv/ui/Progress.h"
 #include "iv/ui/SidePanel.h"
 #include "iv/ui/Text.h"
@@ -42,7 +44,11 @@ std::string noteOf(const SearchState& i_state) {
   return note;
 }
 
-void header(const SearchState& i_state, const ui::Look& i_look,
+// The width the header keeps for the query at least, and the most it takes.
+constexpr float NARROWEST_QUERY = 80.0F;
+
+void header(const SearchState& i_state, LogPainter* const o_painter,
+            const ui::Look& i_look,
             const mvu::Dispatch<SearchMsg>& i_dispatch) {
   const bool idle = std::holds_alternative<SearchIdle>(i_state.phase);
   const float right = ImGui::GetCursorScreenPos().x +
@@ -51,6 +57,21 @@ void header(const SearchState& i_state, const ui::Look& i_look,
   ui::SidePanel::header("Search results", i_look, [&] {
     const float top = ImGui::GetCursorScreenPos().y;
     const std::string note = noteOf(i_state);
+    // A copy of the query in the colors of a painter, before the note.
+    if (o_painter != nullptr && i_state.active) {
+      const std::span<const ui::TextPaint> paints = o_painter->query();
+      if (!paints.empty()) {
+        const float noteWidth = ImGui::CalcTextSize(note.c_str()).x;
+        const float room = right - ImGui::GetCursorScreenPos().x - noteWidth -
+                           ui::SPACING_8 * 2.0F;
+        ui::PaintedText::draw({.id = "query",
+                               .text = i_state.active->text,
+                               .paints = paints,
+                               .width = std::max(NARROWEST_QUERY, room)},
+                              i_look);
+        ImGui::SameLine(0.0F, ui::SPACING_8);
+      }
+    }
     ui::Text::draw({.text = note, .kind = ui::TEXT_KIND_DIM}, i_look);
     if (std::holds_alternative<SearchRunning>(i_state.phase) &&
         i_state.rowsCovered > 0U) {
@@ -79,7 +100,7 @@ bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
                        const mvu::Dispatch<SearchMsg>& i_dispatch,
                        const mvu::Dispatch<BookmarksMsg>& i_bookmarks) {
   const SearchState& state = i_input.search;
-  header(state, i_look, i_dispatch);
+  header(state, i_input.painter, i_look, i_dispatch);
   if (state.refusal) {
     const std::string refused =
         std::format("Not searched: {}", state.refusal->error.message);
@@ -104,7 +125,8 @@ bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
       LOG_COLUMN_LINE, LOG_COLUMN_TIME, LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,
       LOG_COLUMN_MESSAGE};
   const RowTableResult result = RowTable::draw(
-      {"results", COLUMNS, Highlighter::patternsOf(state), i_input.bookmarks},
+      {"results", COLUMNS, Highlighter::patternsOf(state), i_input.bookmarks,
+       true, i_input.painter, PAINT_PANEL_SEARCH},
       state.results, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {

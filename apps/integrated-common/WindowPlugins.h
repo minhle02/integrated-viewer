@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "WindowAdbDeviceChannel.h"
+#include "WindowLogPainter.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/integrated/app/IntegratedState.h"
 #include "iv/integrated/ui/Rail.h"
@@ -55,6 +56,9 @@ class WindowPlugins {
   WindowPlugins& operator=(const WindowPlugins&) = delete;
 
   plugin::PluginHost& host() { return m_host; }
+
+  // The painters of the plugins, for the log views.
+  logcat::LogPainter& logPainter() { return m_logPainter; }
 
   // Runs the plugins for this frame, and asks for the next frame that a task
   // needs. After a load of the plugins, the catalog is built again.
@@ -102,6 +106,7 @@ class WindowPlugins {
   // Before the host: a plugin may call it while it ends.
   WindowAdbDeviceChannel m_adb;
   plugin::PluginHost m_host;
+  WindowLogPainter m_logPainter;
   std::vector<options::OptionPart> m_appParts;
   // m_appParts, and the part Connection if there is one.
   size_t m_shownAppParts = 0U;

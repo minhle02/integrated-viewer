@@ -77,6 +77,7 @@ void on(const SearchPressed&, SearchState& o_state, Outs& o_out) {
                     o_state.entered.ignoreCase};
   o_state.sent = pattern;
   o_state.sentText = o_state.entered.pattern;
+  o_state.sentRegex = o_state.regex;
   o_out.emplace_back(SearchSubmitted{std::move(pattern)});
 }
 
@@ -86,6 +87,7 @@ void on(const SearchClearPressed&, SearchState& o_state, Outs& o_out) {
     return;
   }
   o_state.phase = SearchIdle{};
+  o_state.active.reset();
   clearFound(o_state, o_out);
   o_out.emplace_back(SearchCancelled{});
 }
@@ -103,6 +105,8 @@ void on(const SearchReplied& i_msg, SearchState& o_state, Outs& o_out) {
   if (!i_msg.error) {
     clearFound(o_state, o_out);
     o_state.pattern = pattern;
+    o_state.active =
+        ActiveSearch{text.value_or(""), o_state.sentRegex, pattern};
     o_state.phase = SearchStarting{};
     if (text && RecentList::pushed(o_state.recent, *text)) {
       o_out.emplace_back(SearchRecentChanged{});
@@ -144,6 +148,7 @@ void on(const SearchReset&, SearchState& o_state, Outs& o_out) {
   o_state.sentText.reset();
   o_state.refusal.reset();
   o_state.phase = SearchIdle{};
+  o_state.active.reset();
   clearFound(o_state, o_out);
 }
 

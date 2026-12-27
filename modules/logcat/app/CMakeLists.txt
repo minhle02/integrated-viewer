@@ -25,6 +25,7 @@ iv_add_module(iv_logcat_app
     src/filters/RowColor.cpp
     src/log/EmptyLog.cpp
     src/log/LogUpdate.cpp
+    src/paint/PaintViews.cpp
     src/rows/Highlighter.cpp
     src/rows/RowList.cpp
     src/rows/RowListUpdate.cpp

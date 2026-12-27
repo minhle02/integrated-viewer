@@ -10,6 +10,8 @@
 #include "iv/logcat/app/rows/Highlighter.h"
 #include "iv/logcat/app/rows/LogColumn.h"
 #include "iv/logcat/app/rows/RowListState.h"
+#include "iv/logcat/core/LogLineReconstructor.h"
+#include "iv/logcat/ui/LogPainter.h"
 #include "iv/ui/TableSource.h"
 
 namespace iv::logcat {
@@ -22,7 +24,8 @@ class RowSource final : public ui::TableSource {
   RowSource(const RowListState& i_list,
             const std::span<const LogColumn> i_columns,
             const std::vector<FilterItem>& i_filters,
-            const Highlighter& i_highlighter);
+            const Highlighter& i_highlighter, LogPainter* const o_painter,
+            const PaintPanel i_panel);
 
   uint64_t rowCount() const override;
   std::optional<ui::RowStyle> style(const uint64_t i_row) const override;
@@ -36,6 +39,17 @@ class RowSource final : public ui::TableSource {
   // What the last cell given points into.
   mutable std::string m_number;
   mutable std::vector<ui::TextSpan> m_spans;
+  mutable std::vector<ui::TextPaint> m_paints;
+  mutable std::string m_shown;  // the search line, to place the paints
+  mutable ShownParts m_parts;
+
+  // Null with no painter.
+  LogPainter* m_painter;
+  PaintPanel m_panel;
+
+  // Fills m_paints with what is painted of a column of a row.
+  void paintsOf(const Row& i_row, const RowPaint& i_paint,
+                const LogColumn i_column, const size_t i_length) const;
 };
 
 }  // namespace iv::logcat
