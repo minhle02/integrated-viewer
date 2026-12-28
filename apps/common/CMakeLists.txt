@@ -21,18 +21,23 @@ function(iv_copy_assets target)
 endfunction()
 
 # The plugins that ship with the app, in the first folder that it looks in
-# (plugins beside the program). They are copied again when one of their files
-# changes, also when the program is not built again.
+# (plugins beside the program). The folder is made again when one of their files
+# or the list of plugins changes, also when the program is not built again.
 function(iv_copy_plugins target)
-  file(GLOB_RECURSE files CONFIGURE_DEPENDS
-    "${PROJECT_SOURCE_DIR}/assets/plugins/*")
+  set(destination "$<TARGET_FILE_DIR:${target}>/plugins")
+  set(copies "")
+  foreach(folder IN LISTS IV_PLUGIN_FOLDERS)
+    cmake_path(GET folder FILENAME name)
+    list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_directory
+      "${folder}" "${destination}/${name}")
+  endforeach()
   set(stamp "${CMAKE_CURRENT_BINARY_DIR}/${target}-plugins.stamp")
   add_custom_command(OUTPUT "${stamp}"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-      ${PROJECT_SOURCE_DIR}/assets/plugins
-      $<TARGET_FILE_DIR:${target}>/plugins
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${destination}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${destination}"
+    ${copies}
     COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
-    DEPENDS ${files}
+    DEPENDS ${IV_PLUGIN_FILES}
     VERBATIM)
   add_custom_target(${target}_plugins DEPENDS "${stamp}")
   add_dependencies(${target} ${target}_plugins)

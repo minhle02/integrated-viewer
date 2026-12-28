@@ -87,6 +87,19 @@ It loads the plugins of your plugins folder, and those of `--plugins`. No plugin
 
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
+**Bundled plugins:** the integrated app, desktop and web, ships with all the plugins of `assets/plugins/`. Two CMake settings change that:
+
+| Setting | Meaning |
+|---|---|
+| `IV_BUNDLED_PLUGINS` | The plugins of `assets/plugins/` that ship: `all` (the default), a list of folder names with `;`, or empty for none. |
+| `IV_EXTRA_PLUGINS` | A list of plugin folders from other places that also ship. A relative path starts at the root of the repository. |
+
+```sh
+cmake --preset macos-release "-DIV_BUNDLED_PLUGINS=navigation;pointer" -DIV_EXTRA_PLUGINS=$HOME/plugins/my-plugin
+```
+
+The configure step stops if a folder has no `plugin.toml`, or if two folders have the same name. The build directory keeps the two settings. To go back to the default, set `-DIV_BUNDLED_PLUGINS=all -DIV_EXTRA_PLUGINS=`. The build makes the `plugins/` folder beside the program again, so do not put files into it by hand.
+
 **Release files:** `build/macos-release/apps/integrated-desktop/iv_integrated_desktop`, and these beside it:
 
 - the `assets/` folder. The build copies the fonts into `assets/`. The app reads the fonts from there.
