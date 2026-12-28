@@ -25,7 +25,7 @@ This section gives the words that this feature uses.
 | search line | The text of a row as the search reads it: time, PID, TID, level, tag with `:`, and message, joined by one space. |
 | active search | The search that the engine took and that the results belong to. Text that the user types and has not sent is not part of it. |
 | group | A part of the active search that can get its own color. Section 3.4 says what the groups are. |
-| plain branches | A regular expression that is only plain texts with `\|` between them, such as `App\|Data`. |
+| branches | The parts of a regular expression that a `\|` out of all parentheses and brackets cuts, such as `App.*` and `Data` in `App.*\|Data`. |
 
 ## 3. What the user gets
 
@@ -61,11 +61,13 @@ The first rule that applies gives the groups.
 |---|---|---|
 | **Re** off | One: the whole search | `App\|Data` is one group |
 | **Re** on, with a capture group | The capture groups | `(App)Data\|Info` has one group, `(App)` |
-| **Re** on, plain branches | One for each branch | `App\|Data` has two groups |
-| **Re** on, any other expression | None | `took \d+` and `App.*\|Data` have none |
+| **Re** on, branches | One for each branch | `App.*\|took \d+` has two groups |
+| **Re** on, any other expression | None | `took \d+` and `(?:App\|Data)` have none |
 
-- Plain branches are a help for a user who does not write the parentheses.
-- In a plain branch, each character means itself. A punctuation mark with `\` before it, such as `\.`, is plain too.
+- Branches are a help for a user who does not write the parentheses.
+- A capture group anywhere turns this help off.
+- A flag at the start, such as `(?i)`, applies to all branches, as in the search. A flag that is set later, out of all parentheses, gives no groups.
+- An empty branch, as in `App\|`, gives no groups.
 - Where two branches can match at the same place, the first one wins, as in the search. In `App|Application`, the second branch never matches.
 
 ### 3.5 Control
