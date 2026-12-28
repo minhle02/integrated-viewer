@@ -14,7 +14,7 @@ The menu bar is the only part that knows all three features. It does not send th
 
 | As is | To be |
 |---|---|
-| A feature has its own window and its own device drop-down. | `iv_integrated_desktop` and `integrated.html` show the three as widgets in one window, with one menu bar. |
+| A feature has its own window and its own device drop-down. | `iv_integrated_desktop` and `integrated-web/index.html` show the three as widgets in one window, with one menu bar. |
 | A feature view takes the whole window. | Each feature has a widget view that fills the space given to it. Logcat also keeps `AppView`, which takes the whole window of the logcat app. |
 | The quick filter is private to the logcat `TopBar`. | `QuickFilterBar`, a public part of `logcat/ui`, draws it. `TopBar` and `LogcatWidgetView` both use it. |
 | The right-click menu of the log offers **Copy** and a bookmark. | `RowTableSpec` says whether to offer the bookmark. The logcat widget offers **Copy** only. |
@@ -204,7 +204,7 @@ The 30 seconds need no timer. A device that comes or goes wakes the frame loop, 
 
 ### 2.6 The web page
 
-`integrated.html` is beside `logcat.html` in the web build. It loads the same `host.js`, the same service worker for cross-origin isolation, the same `XzDecoder.js`, and `iv_integrated_web.js`. The program holds:
+`integrated-web/index.html` is in its own folder of the web build. It loads a copy of the same `host.js`, service worker for cross-origin isolation and `XzDecoder.js` as `logcat-web`, and `iv_integrated_web.js`. The program holds:
 
 - the fonts, the plugins and the scrcpy server file, loaded before `main`.
 - a local engine for logcat, with its pool and its OPFS cache store. The page has no remote engine.
@@ -215,7 +215,7 @@ The threads that start before `main` are those of the logcat engine, the file wo
 
 ### 2.7 Buttons that a site adds
 
-The rail draws these buttons. The site's script keeps them. The two sides meet at a small object, `window.ivNav`, in `apps/web-common/NavButtons.js`. `integrated.html` loads it as a plain script, before `host.js` and before the program. So `host.js` can add buttons while it loads.
+The rail draws these buttons. The site's script keeps them. The two sides meet at a small object, `window.ivNav`, in `apps/web-common/NavButtons.js`. `integrated-web/index.html` loads it as a plain script, before `host.js` and before the program. So `host.js` can add buttons while it loads.
 
 ```mermaid
 flowchart LR

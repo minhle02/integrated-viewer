@@ -302,7 +302,7 @@ The web app is the desktop app with other ports, as for scrcpy. It is in the pag
 - The screen is drawn by ImGui in the canvas. Nothing of the terminal is in HTML.
 - The browser keeps some keys and never gives them to the page, such as Ctrl+W, Ctrl+T and Ctrl+N. They do not reach the shell on the web.
 - Paste comes from the browser's paste event, as for text fields.
-- `integrated.html` sets `PTHREAD_POOL_SIZE=12`, as each web page does. The terminal starts no thread of its own.
+- `integrated-web/index.html` sets `PTHREAD_POOL_SIZE=12`, as each web page does. The terminal starts no thread of its own.
 
 ## 3. Low-level design
 
@@ -321,7 +321,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_terminal_app` | `TerminalUpdate`, `TerminalEffects`, `TerminalSource`, `QuickSettings` | `iv_terminal_api`, `iv_terminal_core`, `iv_mvu`, `iv_ports`, `iv_kvstorage` |
 | `iv_terminal_ui` | `TerminalWidgetView`, `ScreenView`, `QuickDialog`, `KeyMap` | `iv_terminal_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/integrated-desktop` | `Main` | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
-| `apps/integrated-web` | `Main`, `integrated.html` | the same, with `BrowserReactor` |
+| `apps/integrated-web` | `Main`, `integrated-web/index.html` | the same, with `BrowserReactor` |
 
 ```mermaid
 flowchart TB

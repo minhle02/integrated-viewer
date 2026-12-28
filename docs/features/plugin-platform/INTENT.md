@@ -70,8 +70,8 @@ This section lists the targets.
 | Target | Plugins |
 |---|---|
 | Integrated app, desktop | Yes |
-| Integrated app, web (`integrated.html`) | Yes. Helpers are Workers |
-| Logcat app, web (`logcat.html`) | No |
+| Integrated app, web (`integrated-web/index.html`) | Yes. Helpers are Workers |
+| Logcat app, web (`logcat-web/index.html`) | No |
 | VSCode | No. VSCode has its own extensions, and the VSCode target shows only logcat |
 | Command line | No |
 

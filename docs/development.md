@@ -143,39 +143,30 @@ This section shows how to build, test and run the web viewer. The web viewer is 
 ```sh
 cd apps/web-common/server
 npm install
-npm run build           # the viewer and host.js, into dist/web
-npm run serve           # https://localhost:8443/logcat.html. Use serve:plain for http://localhost:8080
+npm run build           # the viewer and host.js, into dist/web/<app>
+npm run serve           # https://localhost:8443/logcat-web/. Use serve:plain for http://localhost:8080
 npm test                # the host's tests (Vitest)
 npm run typecheck
 ```
 
-`npm run build` configures and builds the `web-release` preset. It installs the `web` component into `dist/web`. Then it builds `host.js`.
+`npm run build` configures and builds the `web-release` preset. It installs the `web` component into `dist/web`, with one folder for each app. Then it builds `host.js` into both folders.
 
-**Release files:** everything in `dist/web/`:
+**Release files:** two folders in `dist/web/`. A site can serve one folder without the other.
 
-- `logcat.html`
-- `iv_logcat_web-<hash>.js`
-- `iv_logcat_web-<hash>.wasm.xz`
-- `iv_logcat_web-<hash>.data.xz`
-- `integrated.html`
-- `iv_integrated_web-<hash>.js`
-- `iv_integrated_web-<hash>.wasm.xz`
-- `iv_integrated_web-<hash>.data.xz`
-- `NavButtons-<hash>.js`
-- `UserPlugins-<hash>.js`
-- `CanvasScaleFix-<hash>.js`
-- `CoiServiceWorker.js`
-- `XzDecoder-<hash>.js`
-- `host.js`
-- `licenses/`
+| Folder | Its own files | The server's address |
+|---|---|---|
+| `logcat-web/` | `iv_logcat_web-<hash>.js`, `.wasm.xz` and `.data.xz` | `https://localhost:8443/logcat-web/` |
+| `integrated-web/` | `iv_integrated_web-<hash>.js`, `.wasm.xz` and `.data.xz` | `https://localhost:8443/integrated-web/` |
 
-The build packs each `.wasm` and `.data` into an `.xz` file. The `.xz` file is about a third of the size. Each page fetches the `.xz` files and unpacks them with `XzDecoder.js`. The shared page files are in `apps/web-common`. `<hash>` is 6 hex digits of the SHA-256 of the file, so a browser never mixes the files of two builds. The build writes each page from its template, such as `logcat.html.in`, with the hashed names. The install removes the hashed files of earlier builds and the same names without a hash. It removes no other file, such as an old `index.html`. See [web file names](features/web-file-names/DESIGN.md).
+Each folder also has `index.html`, `host.js`, `CoiServiceWorker.js`, `licenses/`, and `NavButtons-<hash>.js`, `UserPlugins-<hash>.js`, `CanvasScaleFix-<hash>.js` and `XzDecoder-<hash>.js`. Type the `/` at the end of the address.
+
+The build packs each `.wasm` and `.data` into an `.xz` file. The `.xz` file is about a third of the size. Each page fetches the `.xz` files and unpacks them with `XzDecoder.js`. The shared page files are in `apps/web-common`. `<hash>` is 6 hex digits of the SHA-256 of the file, so a browser never mixes the files of two builds. The build writes each page from its template, such as `index.html.in`, with the hashed names. The install removes the hashed files of earlier builds and the same names without a hash. It removes no other file, such as `host.js`. See [web file names](features/web-file-names/DESIGN.md).
 
 Any static web server can serve these files. To give the viewer devices on your own website, read [guides/how-to-integrate-web.md](guides/how-to-integrate-web.md).
 
-**Logcat page:** `logcat.html` is the logcat app, with a rail that has **Logcat** and **Settings**. A site gives it plugins (`window.ivPlugins`) and rail buttons (`window.ivNav`) as it does for the integrated page.
+**Logcat page:** `logcat-web/index.html` is the logcat app, with a rail that has **Logcat** and **Settings**. A site gives it plugins (`window.ivPlugins`) and rail buttons (`window.ivNav`) as it does for the integrated page.
 
-**Integrated page:** the same build makes the integrated page, with the scrcpy mirror, the terminal and the logcat widget. After `npm run build` and `npm run serve`, open `https://localhost:8443/integrated.html`. It shares `host.js` with the logcat viewer, so it needs the same backend and a device with USB debugging enabled. The browser needs `VideoDecoder`, which Chrome and Edge have on `localhost` and on HTTPS pages. The browser decodes the video, so there is no OpenH264 file. The terminal keeps the quick commands in the `localStorage` of the page.
+**Integrated page:** the same build makes the integrated page, with the scrcpy mirror, the terminal and the logcat widget. After `npm run build` and `npm run serve`, open `https://localhost:8443/integrated-web/`. It has a copy of the same `host.js` as the logcat viewer, so it needs the same backend and a device with USB debugging enabled. The browser needs `VideoDecoder`, which Chrome and Edge have on `localhost` and on HTTPS pages. The browser decodes the video, so there is no OpenH264 file. The terminal keeps the quick commands in the `localStorage` of the page.
 
 **Tests:** `ctest --preset web-release` runs the C++ tests under Node. Run them through `ctest`. Do not run them as one Node run, because the tests share one fake OPFS in each process.
 
@@ -547,7 +538,7 @@ This section lists the checks for the web viewer. Under Node, a fake `ivAdbHost`
 ```sh
 cd apps/web-common/server
 npm run build
-npm run serve          # https://localhost:8443/logcat.html
+npm run serve          # https://localhost:8443/logcat-web/
 ```
 
 Keep the browser console open. If a check fails, send what the console shows.
@@ -555,7 +546,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | # | Do | Expect | OK |
 |---|---|---|---|
 | 1 | Open the page | It loads as before. The rail at the left has **Logcat** and **Settings**. The menu bar is at the top, with your device selected and the theme drop-down at the right. Under it, the top bar has two rows, with **Start** and pause, then **New window** under them | |
-| 1a | In the developer tools, set the network to **Slow 4G**, turn off the cache, and reload `logcat.html`. Then open `integrated.html` | Each page says `Loading… x / y MB` while it downloads. y is about 2.6 MB for `logcat.html`. Then the page starts. The **Network** tab shows only `.xz` files for the app, no `.wasm` or `.data` | |
+| 1a | In the developer tools, set the network to **Slow 4G**, turn off the cache, and reload `logcat-web/index.html`. Then open `integrated-web/index.html` | Each page says `Loading… x / y MB` while it downloads. y is about 2.6 MB for `logcat-web/index.html`. Then the page starts. The **Network** tab shows only `.xz` files for the app, no `.wasm` or `.data` | |
 | 2 | Open `/api/v3/transport/sessions` in another tab | One session. Its `transport` says `webrtc` or `websocket` | |
 | 3 | Press **Start** | New lines appear, and the view follows them. The side panel names a `logcat-<number>.log` file | |
 | 4 | Scroll up, or press pause. Then press it again | The view freezes while the line count grows. Then it follows again | |
@@ -580,10 +571,10 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 13 | Run the snippet below | There is one file for each stream that gave lines, with its size | |
 | 14 | Stream a busy device for 10 minutes. Then change a filter | No lines are lost compared with `adb logcat`. Note how long the new filter takes, and the tab's memory | |
 | 15 | Open files, with and without a stream before | Files load as before | |
-| 16 | Rename `dist/web/host.js`, then reload the page | Files work. There are no device controls | |
+| 16 | Rename `dist/web/logcat-web/host.js`, then reload the page | Files work. There are no device controls | |
 | 17 | After 3 days, reload the page and run the snippet | The old captures are gone | |
 | 18 | Stream, then pick another device in the menu bar. Press **No**, then do it again and press **Yes** | The dialog asks first. **No** changes nothing. **Yes** stops the stream and shows the new device | |
-| 19 | While the log streams, press **New window** | A new tab opens `logcat.html#fork=…`. It joins the log of the first tab, then streams. The `#fork=` part leaves the address | |
+| 19 | While the log streams, press **New window** | A new tab opens `logcat-web/#fork=…`. It joins the log of the first tab, then streams. The `#fork=` part leaves the address | |
 | 20 | Press **Stop**, then **New window** | The new tab opens the capture as a file | |
 | 21 | Turn on the pop-up blocker, then press **New window** | The status line says that a new window could not open | |
 | 22 | Open the page with a host engine (`?ticket=…`) | The menu bar shows the theme drop-down only. There is no device chooser, no **Start** and no **New window** | |
@@ -600,7 +591,7 @@ for await (const [name, file] of folder.entries()) console.log(name, (await file
 
 ### Scrcpy web viewer
 
-This section lists the checks for the scrcpy mirror in a browser. Under Node, a fake `VideoDecoder` and a fake `document` test `BrowserVideo`. These checks need a real browser. Use Chrome or Edge. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. The mirror is the widget in the upper half of the page. The page starts the mirror by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Keep the browser console open. If a check fails, send what the console shows.
+This section lists the checks for the scrcpy mirror in a browser. Under Node, a fake `VideoDecoder` and a fake `document` test `BrowserVideo`. These checks need a real browser. Use Chrome or Edge. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/integrated-web/`. The mirror is the widget in the upper half of the page. The page starts the mirror by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Keep the browser console open. If a check fails, send what the console shows.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
@@ -619,7 +610,7 @@ This section lists the checks for the scrcpy mirror in a browser. Under Node, a 
 | 13 | Press **Stop** | The mirror ends. The picture goes, and the area shows **No mirror** | |
 | 14 | Press **Start** again, then **Stop** and **Start** quickly, 5 times | Each start works. No stale picture or error shows | |
 | 15 | Pull the cable during a mirror | The picture goes. The area shows **The mirror stopped.** with the reason | |
-| 16 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
+| 16 | Open the page with `host.js` removed from `dist/web/integrated-web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices. The console says that `host.js` did not load | |
 | 17 | Open the page in a browser with no `VideoDecoder`, and start a mirror | The mirror ends at once with **the video decoder is missing** | |
 | 18 | With a mirror running, open the console and run `document.getElementById('iv-video-1').style.display` | `block` while the picture shows, and `none` after **Stop**. While a list is open, it stays `block`, and `document.getElementById('iv-video-1').style.clipPath` starts with `path(` | |
 | 19 | A decoder error. In the console, before **Start**, run `VideoDecoder.prototype.decode = function () { throw new Error('test') }`. Then press **Start** | The mirror ends at once. The area shows **test** under the message. Reload the page to undo it | |
@@ -667,7 +658,7 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop
 
 ### Terminal web
 
-This section lists the checks for the terminal in a browser. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. The terminal is the widget at the lower left of the page. The page starts the shell by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Keep the browser console open. If a check fails, send what the console shows.
+This section lists the checks for the terminal in a browser. Set up the backend, a device and the server as for the [web viewer](#web), then open `https://localhost:8443/integrated-web/`. The terminal is the widget at the lower left of the page. The page starts the shell by itself when one device is ready, so press **Stop** and **Start** to start it by hand. Keep the browser console open. If a check fails, send what the console shows.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
@@ -680,7 +671,7 @@ This section lists the checks for the terminal in a browser. Set up the backend,
 | 7 | Right-click the screen | The menu has **Copy**, **Select all** and **Clear scrollback**, and no **Paste** | |
 | 8 | Add a group and a command, then reload the page | They are there. They are in the `localStorage` of the page, under the key `iv:default:terminal.quick` | |
 | 9 | Press **Root**, then **Unroot** on the car emulator | As checks 22 and 23 of the desktop list | |
-| 10 | Open the page with `host.js` removed from `dist/web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices | |
+| 10 | Open the page with `host.js` removed from `dist/web/integrated-web`, or with the backend off | The page loads. The menu bar says that adb is not reachable, and that the page has no devices | |
 | 11 | Close the tab during a shell, then check `adb shell ps` | No shell of the page stays on the device | |
 
 ### Plugins on the desktop
@@ -725,7 +716,7 @@ The automatic tests cover the Lua sandbox, the layout, the panel in a hidden win
 
 ### Plugins on the web
 
-These checks use the mirror of the integrated page in a browser, as the [scrcpy mirror checks on the web](#scrcpy-web-viewer). Serve a folder of plugins with the host, and list it in `host.js` as `window.ivPlugins = ['/my-plugin']`. The folder has a `plugin.toml` with `files = ["panel.lua"]`.
+These checks use the mirror of the integrated page in a browser, as the [scrcpy mirror checks on the web](#scrcpy-web-viewer). Put a folder of plugins in `dist/web/integrated-web/plugins`, and list it in `host.js` as `window.ivPlugins = ['plugins/my-plugin']`. The folder has a `plugin.toml` with `files = ["panel.lua"]`.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
@@ -746,7 +737,7 @@ These checks use the mirror of the integrated page in a browser, as the [scrcpy 
 
 ### Plugin platform
 
-These checks use the two examples in `docs/features/plugin-platform/examples`: `touch-lab` (the overlay and fingers) and `device-lab` (streams and assets). On the desktop, copy both folders into the plugins folder of the settings folder. On the web, serve them with the host, and list them in `host.js` as `window.ivPlugins = ['/touch-lab', '/device-lab']`. Do each check on the desktop and on the web, unless the row says one. Use a device with USB debugging on, and turn on **Pointer location** in its developer options.
+These checks use the two examples in `docs/features/plugin-platform/examples`: `touch-lab` (the overlay and fingers) and `device-lab` (streams and assets). On the desktop, copy both folders into the plugins folder of the settings folder. On the web, serve them with the host, and list them in `host.js` as `window.ivPlugins = ['plugins/touch-lab', 'plugins/device-lab']`. Do each check on the desktop and on the web, unless the row says one. Use a device with USB debugging on, and turn on **Pointer location** in its developer options.
 
 | # | Do | Expect | OK |
 |---|---|---|---|
@@ -837,7 +828,7 @@ The packs use a pack of `helper-lab`. Make it from the source folder, so that `p
 | 55 | Press **Reload** again | The time of the folder in `plugin-cache` does not change: the pack is not unpacked again | |
 | 56 | Make the pack again with another `title` in `plugin.toml`, put it in place of the old one, and press **Reload** | Extensions shows the new title | |
 | 57 | Put a text file named `bad.ivplugin` in the plugins folder, and press **Reload** | Extensions lists `bad` as broken, with `the pack is not a zip file:` and the reason. The other plugins load | |
-| 58 | Web: serve `helper-lab.ivplugin` with the host, list it in `host.js` as `window.ivPlugins = ['/helper-lab.ivplugin']`, open **Helpers**, and press **Ping** | As check 51 | |
+| 58 | Web: serve `helper-lab.ivplugin` with the host, list it in `host.js` as `window.ivPlugins = ['plugins/helper-lab.ivplugin']`, open **Helpers**, and press **Ping** | As check 51 | |
 
 ### Integrated view
 
@@ -853,7 +844,7 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot o
 
 Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT` and `--hide-tag TEXT`. Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
 
-For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated.html`. Use Chrome or Edge.
+For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated-web/`. Use Chrome or Edge.
 
 | # | Do | Expect | OK |
 |---|---|---|---|

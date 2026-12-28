@@ -97,7 +97,7 @@ This section lists where the feature works.
 |---|---|
 | Integrated app, desktop | Yes |
 | Integrated app, web | Yes |
-| Logcat app, web (`logcat.html`) | No. It runs no plugins |
+| Logcat app, web (`logcat-web/index.html`) | No. It runs no plugins |
 | VSCode | No. It runs no plugins |
 
 ## 6. Out of scope

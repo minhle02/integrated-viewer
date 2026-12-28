@@ -209,7 +209,7 @@ This section tells you how to run the example host with the web viewer.
    npm run serve
    ```
 
-3. Open `https://localhost:8443/logcat.html?ticket=android-logs`. The ticket is the name of the zip without `.zip`.
+3. Open `https://localhost:8443/logcat-web/?ticket=android-logs`. The ticket is the name of the zip without `.zip`.
 
 ## 10. Messages, if you need them
 

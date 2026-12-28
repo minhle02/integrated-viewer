@@ -66,14 +66,14 @@ This section shows how the data moves between the main parts.
 
 ```mermaid
 flowchart TB
-  subgraph SA["window of iv_logcat_desktop / logcat.html"]
+  subgraph SA["window of iv_logcat_desktop / logcat-web/index.html"]
     SL["frame loop"]
     SB["menu bar runtime<br/>MenuBarState"]
     SR["logcat runtime<br/>AppState"]
     SH["HandOver + LogcatLink"]
     SW["LogcatShell<br/>ShellView: rail, menu bar,<br/>pages; ChangeDeviceDialog"]
   end
-  subgraph IA["window of iv_integrated_desktop / integrated.html"]
+  subgraph IA["window of iv_integrated_desktop / integrated-web/index.html"]
     IL["frame loop"]
     IB["menu bar runtime<br/>MenuBarState"]
     IS["shell runtime<br/>IntegratedState: page"]
@@ -155,7 +155,7 @@ sequenceDiagram
   participant FL as logcat runtime (fork)
   User->>L: New window
   L->>H: OpenWindow{ticket}
-  H->>F: iv_integrated_desktop --adb ... --fork text<br/>(web: logcat.html#fork=text)
+  H->>F: iv_integrated_desktop --adb ... --fork text<br/>(web: logcat-web/#fork=text)
   F->>F: ForkStart::read(text)
   F->>B: start state: ForkStart::bar(ticket)<br/>chosen = serial of the ticket
   F->>FL: ForkStart::check: ForkArrived or ForkFailed
@@ -314,7 +314,7 @@ classDiagram
 - Each frame: step the menu bar runtime, step the logcat runtime, then `LogcatShell::draw`, which runs `HandOver` and the plugins and draws the window.
 - The theme comes from `MenuBarState::theme`. At the start, `apps::ThemeSettings::read` gives it. `MenuBarEffects` writes it on `KeepTheme`.
 - `iv_integrated_desktop` has the option `--fork TEXT`. Its `DesktopHost` has an open-window function that starts the program again with `ProcessStarter`, with the same `--adb`.
-- `logcat.html` reads `#fork=` with `BrowserWindow::takeFragment`. With `LocalWiring` and a streamer, its `WebHost` gets an open-window function that calls `BrowserWindow::openPage`. With `RemoteWiring`, or with no streamer, it gets none.
+- `logcat-web/index.html` reads `#fork=` with `BrowserWindow::takeFragment`. With `LocalWiring` and a streamer, its `WebHost` gets an open-window function that calls `BrowserWindow::openPage`. With `RemoteWiring`, or with no streamer, it gets none.
 - `AppViewOffers::newWindow` is true when the host has an open-window function.
 
 ## 4. Pseudocode

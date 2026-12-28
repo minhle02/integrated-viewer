@@ -9,7 +9,7 @@ The mockups are [theme-picker](../../ui-mockup/theme-picker/index.html), for the
 This section describes the drop-down and what a pick does.
 
 - **The integrated app.** The drop-down is at the right end of the menu bar. It replaces the three buttons for system, dark and light. The desktop app and the web page have it.
-- **The logcat app.** The logcat app, `logcat.html` on the web, has the same menu bar, with the drop-down at its right end. It replaces the three buttons and the drop-down **Theme: Default**. See [Logcat in one view](../logcat-one-view/INTENT.md).
+- **The logcat app.** The logcat app, `logcat-web/index.html` on the web, has the same menu bar, with the drop-down at its right end. It replaces the three buttons and the drop-down **Theme: Default**. See [Logcat in one view](../logcat-one-view/INTENT.md).
 - **The list.** The first row is **System**, in italic. Under it, the drop-down lists ten rows, by theme, dark before light. A line separates System and each theme:
   1. Graphite Dark, Graphite Light
   2. Deep Dark, Deep Light

@@ -365,11 +365,11 @@ What the command prints, on the SM-X133 (the lines that the app reads):
 
 This subsection gives the parts that only the web viewer has. The app, the view, the mirror service, the mirror hub and the protocol are the same as on desktop.
 
-**The page.** The mirror is in the page of the integrated web app. `apps/integrated-web` builds `iv_integrated_web.js`, `.wasm.xz` and `.data.xz`. Its page is `integrated.html`. The `web` install component puts all of them in `dist/web`, beside the logcat viewer. The pages share `host.js` and the files of `apps/web-common`: `CoiServiceWorker.js`, `CanvasScaleFix.js` and `XzDecoder.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/integrated.html`.
+**The page.** The mirror is in the page of the integrated web app. `apps/integrated-web` builds `iv_integrated_web.js`, `.wasm.xz` and `.data.xz`. Its page is `integrated-web/index.html`. The `web` install component puts all of them in `dist/web/integrated-web`. Each folder has its own copy of `host.js` and of the files of `apps/web-common`: `CoiServiceWorker.js`, `CanvasScaleFix.js` and `XzDecoder.js`. So the host site needs no change: `npm run serve` serves `https://localhost:8443/integrated-web/`.
 
 | Question | Answer | Why |
 |---|---|---|
-| Where is the page? | `dist/web/integrated.html`, beside `logcat.html`. The [integrated view](../integrated-view/DESIGN.md) describes it | One origin and one `host.js` for both pages. The service worker covers the folder. |
+| Where is the page? | `dist/web/integrated-web/index.html`, apart from `dist/web/logcat-web`. The [integrated view](../integrated-view/DESIGN.md) describes it | One origin and one `host.js` source for both pages. Each folder can be served alone. |
 | How does the app reach devices? | `BrowserReactor` under the loop, and `AdbDeviceService` with no launcher. The loop of `ProgramLoop` runs on the main thread, and `MirrorHub` is on its router | The same as the logcat web viewer. |
 | Where is the server file? | Preloaded at `/assets/scrcpy-server-v4.1`, as the fonts are. `cmake/ScrcpyServer.cmake` downloads it for the web build too | The same code reads the file on each target. |
 | What if the page has no `window.ivAdbHost`? | The device list stays empty. A `NoDevices` service in `apps/integrated-web` reports the error "This page has no devices: it has no window.ivAdbHost.", and the menu bar shows it as it shows an adb that cannot be reached | The same rule as the logcat viewer, with no change to the mirror's view. |
@@ -462,7 +462,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_scrcpy_ui` | `ScrcpyWidgetView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/integrated-common` | `PanelOverlay`, the plugins' window over the picture | `iv_scrcpy_app`, `iv_scrcpy_ui`, `iv_plugin_host`, `iv_plugin_ui`, `iv_kvstorage`, `iv_mvu` |
 | `apps/integrated-desktop` | `Main`, `DesktopMirror`, `DesktopScreen`, the server file | all of the above, `iv_ui_window`, `iv_platform`, `iv_device` |
-| `apps/integrated-web` | `Main`, `WebMirror`, `WebScreen`, `BrowserOverlayPainter`, `integrated.html` | the same, with `BrowserReactor` and `BrowserVideo` |
+| `apps/integrated-web` | `Main`, `WebMirror`, `WebScreen`, `BrowserOverlayPainter`, `integrated-web/index.html` | the same, with `BrowserReactor` and `BrowserVideo` |
 
 ```mermaid
 flowchart TB

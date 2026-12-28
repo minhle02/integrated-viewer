@@ -9,7 +9,7 @@ These words have one meaning in this document:
 | hash | The first 6 hex digits, in lower case, of the SHA-256 of a file's bytes |
 | hashed name | The name of a file with `-<hash>` before the first dot: `iv_logcat_web.wasm.xz` becomes `iv_logcat_web-a07e42.wasm.xz` |
 | stem, tail | The two parts of a name, at its first dot: the stem `iv_logcat_web` and the tail `.wasm.xz` |
-| page template | The source of a page, such as `logcat.html.in`, with placeholders such as `@IV_APP_WASM@` |
+| page template | The source of a page, such as `index.html.in`, with placeholders such as `@IV_APP_WASM@` |
 | stage folder | A folder in the build tree, `web/`, that holds the files of one target with their hashed names. The install copies it. |
 
 ## 1. Summary
@@ -66,7 +66,7 @@ This section shows the main parts and how they work together.
 
 ### 2.1 Build and install
 
-This subsection shows how the files get their names and reach `dist/web`.
+This subsection shows how the files get their names and reach `dist/web/<app>`.
 
 [WebStage.cmake](../../../cmake/WebStage.cmake) makes the stage folders. It runs one time for `apps/web-common` and one time for each page. For `apps/web-common`, it also writes `WebCommonNames.cmake`, which gives the names of the shared files to the pages. [WebPrune.cmake](../../../cmake/WebPrune.cmake) runs in the install.
 
@@ -83,17 +83,17 @@ flowchart LR
         L --> JS["iv_logcat_web.js"]
         P --> SA["WebStage.cmake"]
         JS --> SA
-        T["logcat.html.in"] --> SA
+        T["index.html.in"] --> SA
         N --> SA
-        SA --> AW["web/iv_logcat_web-3f9a1c.js<br/>web/iv_logcat_web-a07e42.wasm.xz<br/>web/iv_logcat_web-5bd210.data.xz<br/>web/logcat.html"]
+        SA --> AW["web/iv_logcat_web-3f9a1c.js<br/>web/iv_logcat_web-a07e42.wasm.xz<br/>web/iv_logcat_web-5bd210.data.xz<br/>web/index.html"]
     end
     CW --> I["cmake --install<br/>WebPrune.cmake, then<br/>copy each web/"]
     AW --> I
     CS["CoiServiceWorker.js"] --> I
-    I --> D["dist/web"]
+    I --> D["dist/web/logcat-web"]
 ```
 
-- `WebStage.cmake` writes the page last, first to `logcat.html.part`, then renames it. The page is the output that the build tracks. So a build that stops before the end runs the step again.
+- `WebStage.cmake` writes the page last, first to `index.html.part`, then renames it. The page is the output that the build tracks. So a build that stops before the end runs the step again.
 - The step of a page depends on the app target, on the page template, on `WebCommonNames.cmake` and on the scripts. The link of the app makes its `.xz` files, so the target stands for them. A change to the page template alone writes the page again.
 - Each run empties the stage folder first. So the folder holds only the files of the last build.
 - `iv_logcat_web.js` makes the workers of the pool from its own URL. So its hashed name needs no change in Emscripten.
@@ -102,12 +102,12 @@ flowchart LR
 
 This subsection shows how the install keeps one release in the folder.
 
-For each stage folder, the install runs `WebPrune.cmake` and then copies the folder. `WebPrune.cmake` reads the hashed names in the stage folder. For each name, it removes from `dist/web` the other files with the same stem and the same tail and any hash. It also removes the name without a hash, which builds before this design made.
+For each stage folder, the install runs `WebPrune.cmake` and then copies the folder. `WebPrune.cmake` reads the hashed names in the stage folder. For each name, it removes from the folder of the app in `dist/web` the other files with the same stem and the same tail and any hash. It also removes the name without a hash, which builds before this design made.
 
-| In the stage folder | `WebPrune.cmake` removes from `dist/web` | It keeps |
+| In the stage folder | `WebPrune.cmake` removes from `dist/web/logcat-web` | It keeps |
 |---|---|---|
 | `iv_logcat_web-a07e42.wasm.xz` | `iv_logcat_web-91c3d0.wasm.xz`, `iv_logcat_web.wasm.xz` | `iv_logcat_web-3f9a1c.js`, `iv_scrcpy_web-77aa01.wasm.xz` |
-| `XzDecoder-c81f07.js` | `XzDecoder-02b4e9.js`, `XzDecoder.js` | `host.js`, `logcat.html` |
+| `XzDecoder-c81f07.js` | `XzDecoder-02b4e9.js`, `XzDecoder.js` | `host.js`, `index.html` |
 
 The match is exact: the stem, a dash, 6 hex digits, the tail. So `iv_logcat_web` does not match `iv_logcat_web2-...`.
 
@@ -118,9 +118,9 @@ This subsection shows the page load, and the repair of a page that is out of dat
 ```mermaid
 sequenceDiagram
     participant B as Browser
-    participant P as logcat.html
+    participant P as index.html
     participant S as Server
-    B->>S: logcat.html (fixed name)
+    B->>S: index.html (fixed name)
     B->>S: XzDecoder-c81f07.js, CanvasScaleFix-0e6b93.js
     P->>P: isolate (service worker), as before
     par
@@ -133,7 +133,7 @@ sequenceDiagram
     alt a hashed file is missing (404), or a shared script did not load
         alt no repair mark in sessionStorage
             P->>P: set the repair mark
-            P->>S: fetch logcat.html with cache 'reload'
+            P->>S: fetch index.html with cache 'reload'
             P->>B: location.reload()
         else repair mark is set
             P->>P: show "Could not load <file>. Reload the page."
@@ -177,7 +177,7 @@ classDiagram
         IV_CANVAS_SCALE_FIX_JS
     }
     class PageTemplate {
-        <<logcat.html.in and the others>>
+        <<index.html.in and the others>>
         @IV_XZ_DECODER_JS@
         @IV_CANVAS_SCALE_FIX_JS@
         @IV_APP_JS@
@@ -211,12 +211,12 @@ This section shows the main interfaces as short sketches.
 The function in [Web.cmake](../../../cmake/Web.cmake), which replaces `iv_web_pack`:
 
 ```cmake
-iv_web_page(iv_integrated_web PAGE integrated.html.in)
+iv_web_page(iv_integrated_web FOLDER integrated-web PAGE index.html.in)
 # adds: APP_JS=$<TARGET_FILE>, APP_WASM=<dir>/<target>.wasm.xz, APP_DATA=<dir>/<target>.data.xz
-# OUTPUT web/integrated.html, DEPENDS the target, the files, the template,
+# OUTPUT web/index.html, DEPENDS the target, the files, the template,
 #   WebCommonNames.cmake, WebStage.cmake
-# install(CODE WebPrune.cmake STAGED=web PREFIX=$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX})
-# install(DIRECTORY web/ DESTINATION . COMPONENT web)
+# install(CODE WebPrune.cmake STAGED=web PREFIX=$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/integrated-web)
+# install(DIRECTORY web/ DESTINATION integrated-web COMPONENT web)
 ```
 
 `WebStage.cmake`:

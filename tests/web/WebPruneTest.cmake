@@ -8,7 +8,7 @@ set(staged "${FOLDER}/web")
 set(prefix "${FOLDER}/dist")
 file(MAKE_DIRECTORY "${staged}" "${prefix}/licenses")
 
-foreach(name iv_logcat_web-a07e42.wasm.xz XzDecoder-c81f07.js logcat.html)
+foreach(name iv_logcat_web-a07e42.wasm.xz XzDecoder-c81f07.js index.html)
   file(WRITE "${staged}/${name}" "new")
 endforeach()
 set(removed
@@ -24,7 +24,7 @@ set(kept
   iv_logcat_web-91c3d.wasm.xz   # 5 digits: not a hashed name
   iv_logcat_web-ABCDEF.wasm.xz  # upper case: not a hashed name
   host.js
-  logcat.html
+  index.html
   CoiServiceWorker.js
   licenses/RE2-BSD.txt)
 foreach(name IN LISTS removed kept)

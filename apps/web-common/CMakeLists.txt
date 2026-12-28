@@ -56,10 +56,28 @@ add_custom_command(OUTPUT ${IV_WEB_COMMON_NAMES}
   VERBATIM)
 add_custom_target(iv_web_common ALL DEPENDS ${IV_WEB_COMMON_NAMES})
 
-# The folder a web server is pointed at, with the pages:
+# The folders a web server can be pointed at, one for each app:
 #   cmake --install build/web-release --component web --prefix dist/web
-# The service worker keeps its name: the pages register it by its URL.
-iv_web_install_stage(${IV_WEB_COMMON_FOLDER})
-install(FILES CoiServiceWorker.js DESTINATION . COMPONENT web)
-install(FILES "${xz_embedded_SOURCE_DIR}/COPYING"
-  DESTINATION licenses RENAME XZEmbedded-0BSD.txt COMPONENT web)
+# Each gets the shared files and the licenses of what both apps link. The
+# service worker keeps its name: the pages register it by its URL.
+foreach(app IN LISTS IV_WEB_APP_FOLDERS)
+  iv_web_install_stage(${IV_WEB_COMMON_FOLDER} ${app})
+  install(FILES CoiServiceWorker.js DESTINATION ${app} COMPONENT web)
+  # The component keeps out what dependencies would install.
+  install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/licenses
+    DESTINATION ${app}
+    COMPONENT web)
+  foreach(item
+      "${absl_SOURCE_DIR}/LICENSE|Abseil-Apache.txt"
+      "${imgui_SOURCE_DIR}/LICENSE.txt|DearImGui-MIT.txt"
+      "${re2_SOURCE_DIR}/LICENSE|RE2-BSD.txt"
+      "${sdl3_SOURCE_DIR}/LICENSE.txt|SDL-Zlib.txt"
+      "${tomlplusplus_SOURCE_DIR}/LICENSE|tomlplusplus-MIT.txt"
+      "${xz_embedded_SOURCE_DIR}/COPYING|XZEmbedded-0BSD.txt")
+    string(REPLACE "|" ";" item "${item}")
+    list(GET item 0 source)
+    list(GET item 1 name)
+    install(FILES "${source}" DESTINATION ${app}/licenses RENAME "${name}"
+      COMPONENT web)
+  endforeach()
+endforeach()

@@ -55,9 +55,8 @@ set_property(TARGET iv_integrated_web APPEND PROPERTY LINK_DEPENDS
 
 # The page, written from its template, and the files that it loads, with a
 # hash of their content in their names. The .wasm and .data are packed.
-iv_web_page(iv_integrated_web PAGE integrated.html.in)
+iv_web_page(iv_integrated_web FOLDER integrated-web PAGE index.html.in)
 
-# Beside the logcat viewer, in the same folder of the same component: the
-# license of libvterm.
+# The license of libvterm, which only this app links.
 install(FILES "${libvterm_SOURCE_DIR}/LICENSE"
-  DESTINATION licenses RENAME libvterm-MIT.txt COMPONENT web)
+  DESTINATION integrated-web/licenses RENAME libvterm-MIT.txt COMPONENT web)

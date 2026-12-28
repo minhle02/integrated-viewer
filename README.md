@@ -16,7 +16,7 @@ Features:
 Apps:
 - `iv_integrated_desktop` (Windows / MacOS): the scrcpy viewer, the shell and the full logcat viewer in one window
 - `iv_logcat_desktop` (Windows / MacOS): the logcat viewer alone, with its settings page and plugins
-- `integrated.html` and `logcat.html` (web via WASM): the same two apps
+- `integrated-web/index.html` and `logcat-web/index.html` (web via WASM): the same two apps
 
 ## Build
 

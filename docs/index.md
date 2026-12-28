@@ -19,7 +19,7 @@ This section lists each target and its state. The engine is the part that reads,
 |---|---|---|
 | Desktop | `iv_integrated_desktop`, a window app. It has the scrcpy viewer, the terminal and the full logcat viewer. It builds only where CMake has an OpenH264 library: macOS with Apple silicon, and Windows. | Runs on macOS. Builds on Windows, where some tests fail. |
 | Desktop, logcat only | `iv_logcat_desktop`, the logcat viewer with its settings page and plugins. macOS and Windows. | Runs on macOS. |
-| Web | A static WebAssembly build with two pages: `integrated.html`, the integrated app, and `logcat.html`, the logcat app alone. A website serves them. The website can give the pages devices and a remote engine. | Runs in the browser. |
+| Web | A static WebAssembly build with two pages: `integrated-web/index.html`, the integrated app, and `logcat-web/index.html`, the logcat app alone. A website serves them. The website can give the pages devices and a remote engine. | Runs in the browser. |
 | VSCode | An extension that opens logs and device streams in editor tabs. Each tab has its own engine. | Only the `darwin-arm64` package was made and tried. |
 | Engine program and SDKs | `iv_logcat_host`, a program that holds one engine. The Python SDK `ivlogcat` and the TypeScript SDK `ivlogcat` control it. | It builds on macOS, and for Linux in a container. |
 | Command line | `iv_cli`. It loads, filters and searches logs. It streams devices. | Runs on macOS. |
