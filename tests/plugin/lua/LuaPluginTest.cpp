@@ -55,7 +55,11 @@ const Node& nodeAt(const LuaPlugin& i_plugin, const size_t i_card) {
 }
 
 // The arguments of a plain press.
-constexpr CallArgs PLAIN{CALL_KIND_PLAIN, 0, DIRECTION_UP, false};
+constexpr CallArgs PLAIN{};
+
+FunctionRef pressedOf(const IconButton& i_button) {
+  return testsupport::Required::of(i_button.action.pressed);
+}
 
 }  // namespace
 
@@ -103,67 +107,53 @@ TEST_CASE("LuaPlugin: plugin and system say who and where") {
   CHECK(loaded->error().empty());
 }
 
-TEST_CASE("LuaPlugin: IconButton has an icon, a text and a short form") {
+TEST_CASE("LuaPlugin: IconButton has an icon, a text and two functions") {
   const auto loaded = load(R"(
-    card:add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
-    card:add(ui.IconButton{ icon = "search", text = "Go", shell = "echo hi" })
-    card:add(ui.IconButton{ icon = "mic", shell = "a", onReleased = function() end })
-    card:add(ui.IconButton{ icon = "mic", onPressed = function() end, onReleased = function() end })
+    card:add(ui.IconButton{ icon = "volume-2", text = "Vol+" })
+    card:add(ui.IconButton{ icon = "mic", onPressed = function() end })
+    card:add(ui.IconButton{ icon = "mic", onReleased = function() end })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
   const auto& first = nodeAt<IconButton>(*loaded->plugin, 0U);
   CHECK(first.icon == std::string("\xee\x86\xab"));
   CHECK(first.text == "Vol+");
-  REQUIRE(std::holds_alternative<KeyForm>(first.press));
-  CHECK(std::get<KeyForm>(first.press).code == 24U);
+  CHECK_FALSE(first.action.pressed.has_value());
+  CHECK_FALSE(first.action.released.has_value());
   const auto& second = nodeAt<IconButton>(*loaded->plugin, 1U);
-  REQUIRE(std::holds_alternative<ShellForm>(second.press));
-  CHECK(std::get<ShellForm>(second.press).command == "echo hi");
+  CHECK(second.action.pressed.has_value());
+  CHECK_FALSE(second.action.released.has_value());
   const auto& third = nodeAt<IconButton>(*loaded->plugin, 2U);
-  CHECK(std::holds_alternative<ShellForm>(third.press));
-  CHECK(std::holds_alternative<FunctionRef>(third.release));
-  const auto& fourth = nodeAt<IconButton>(*loaded->plugin, 3U);
-  CHECK(std::holds_alternative<FunctionRef>(fourth.press));
-  CHECK(std::holds_alternative<FunctionRef>(fourth.release));
+  CHECK_FALSE(third.action.pressed.has_value());
+  CHECK(third.action.released.has_value());
 }
 
-TEST_CASE("LuaPlugin: a key can be a number") {
-  const auto loaded =
-      load("card:add(ui.IconButton{ icon = \"mic\", key = 231 })");
-  REQUIRE_FALSE(loaded->plugin->error().has_value());
-  CHECK(std::get<KeyForm>(nodeAt<IconButton>(*loaded->plugin, 0U).press).code ==
-        231U);
-}
-
-TEST_CASE("LuaPlugin: RotaryControl takes each form of action") {
+TEST_CASE("LuaPlugin: RotaryControl takes onPressed and onReleased for parts") {
   const auto loaded = load(R"(
+    local function f() end
     card:add(ui.RotaryControl{
       nudges = 4, size = 120,
-      center = { key = "DPAD_CENTER" },
-      rotate = { cw = { shell = "cw" }, ccw = function(steps) end },
-      nudge = { up = { key = "DPAD_UP" }, left = function(d, p) end },
+      center = { onPressed = f, onReleased = f },
+      rotate = { cw = { onPressed = f }, ccw = { onReleased = f } },
+      nudge = { up = { onReleased = f }, left = { onPressed = f } },
     })
-    card:add(ui.RotaryControl{ rotate = function(steps) end,
-                                nudge = { shell = "n" } })
+    card:add(ui.RotaryControl{ nudge = { onPressed = f } })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
   const auto& knob = nodeAt<RotaryControl>(*loaded->plugin, 0U);
   CHECK(knob.nudges == 4U);
   CHECK(knob.size == 120.0F);
-  CHECK(std::get<KeyForm>(knob.actions.center).code == 23U);
-  CHECK(std::get<ShellForm>(knob.actions.clockwise).command == "cw");
-  CHECK(std::holds_alternative<FunctionRef>(knob.actions.counterClockwise));
-  CHECK(std::get<KeyForm>(knob.actions.nudge.at(DIRECTION_UP)).code == 19U);
-  CHECK(std::holds_alternative<FunctionRef>(
-      knob.actions.nudge.at(DIRECTION_LEFT)));
-  CHECK(std::holds_alternative<std::monostate>(
-      knob.actions.nudge.at(DIRECTION_DOWN)));
+  CHECK(knob.actions.center.pressed.has_value());
+  CHECK(knob.actions.center.released.has_value());
+  CHECK(knob.actions.clockwise.pressed.has_value());
+  CHECK_FALSE(knob.actions.clockwise.released.has_value());
+  CHECK(knob.actions.counterClockwise.released.has_value());
+  CHECK(knob.actions.nudge.at(DIRECTION_UP).released.has_value());
+  CHECK(knob.actions.nudge.at(DIRECTION_LEFT).pressed.has_value());
+  CHECK_FALSE(knob.actions.nudge.at(DIRECTION_DOWN).pressed.has_value());
   const auto& second = nodeAt<RotaryControl>(*loaded->plugin, 1U);
   CHECK(second.nudges == 8U);
   CHECK(second.size == 160.0F);
-  CHECK(std::holds_alternative<FunctionRef>(second.actions.clockwise));
-  CHECK(std::holds_alternative<FunctionRef>(second.actions.counterClockwise));
-  CHECK(std::get<ShellForm>(second.actions.nudgeAll).command == "n");
+  CHECK(second.actions.nudgeAll.pressed.has_value());
 }
 
 TEST_CASE("LuaPlugin: GridLayout holds cells, and a grid can hold a grid") {
@@ -206,16 +196,12 @@ TEST_CASE(
   CHECK(loaded->plugin->cardTree(MIRROR_SLOT_FIRST) == nullptr);
 }
 
-TEST_CASE("LuaPlugin: an unknown icon or key is an error") {
+TEST_CASE("LuaPlugin: an unknown icon is an error") {
   const auto icon =
       loadScript("ui.IconButton{ icon = \"volume-3\", text = \"x\" }");
   REQUIRE(icon->plugin->error().has_value());
   CHECK(has(errorOf(*icon->plugin), "panel.lua:1:"));
   CHECK(has(errorOf(*icon->plugin), "unknown icon \"volume-3\""));
-  const auto key =
-      loadScript("ui.IconButton{ icon = \"mic\", key = \"VOLUME_SIDEWAYS\" }");
-  REQUIRE(key->plugin->error().has_value());
-  CHECK(has(errorOf(*key->plugin), "unknown key \"VOLUME_SIDEWAYS\""));
 }
 
 TEST_CASE("LuaPlugin: a field that is not known is an error") {
@@ -229,8 +215,14 @@ TEST_CASE("LuaPlugin: each bad argument of a component is refused") {
   for (const char* const script : {
            "ui.RotaryControl{ nudges = 6 }",
            "ui.RotaryControl{ size = 10 }",
-           "ui.RotaryControl{ nudge = { sideways = { key = \"A\" } } }",
+           "ui.RotaryControl{ nudge = { sideways = { onPressed = print } } }",
            "ui.RotaryControl{ rotate = 5 }",
+           "ui.RotaryControl{ rotate = function() end }",
+           "ui.RotaryControl{ rotate = { onPressed = function() end } }",
+           "ui.RotaryControl{ nudge = function() end }",
+           "ui.RotaryControl{ center = function() end }",
+           "ui.RotaryControl{ center = {} }",
+           "ui.RotaryControl{ center = { key = \"A\" } }",
            "ui.GridLayout{ rows = 0, cols = 1 }",
            "ui.GridLayout{ rows = 1 }",
            "ui.Custom{ width = 10, height = 10 }",
@@ -246,7 +238,8 @@ TEST_CASE("LuaPlugin: each bad argument of a component is refused") {
            "local b = ui.IconButton{ icon = \"mic\" } local g = ui.GridLayout{ "
            "rows = 1, cols = 2 } g:at(1, 1, b) g:at(1, 2, b)",
            "card:add(5)",
-           "ui.IconButton{ icon = \"mic\", key = \"A\", shell = \"x\" }",
+           "ui.IconButton{ icon = \"mic\", key = \"A\" }",
+           "ui.IconButton{ icon = \"mic\", shell = \"x\" }",
            "ui.line(0, 0, 1, 1)",
        }) {
     INFO(script);
@@ -338,7 +331,7 @@ TEST_CASE("LuaPlugin: require finds a file of files, by its dots") {
     assert(keys == again and keys.volume == "VOLUME_UP")
     assert(require("gen.names").home == "HOME")
     plugin.registerMirrorPluginCard{ build = function(card)
-      card:add(ui.IconButton{ icon = "mic", key = keys.volume })
+      card:add(ui.IconButton{ icon = "mic", text = keys.volume })
     end }
   )");
   folder.write("keys.lua", "return { volume = 'VOLUME_UP' }");
@@ -347,7 +340,7 @@ TEST_CASE("LuaPlugin: require finds a file of files, by its dots") {
                                       folder.path(), {});
   CHECK(errorOf(*plugin).empty());
   plugin->startCard(MIRROR_SLOT_FIRST);
-  CHECK(std::get<KeyForm>(nodeAt<IconButton>(*plugin, 0U).press).code == 24U);
+  CHECK(nodeAt<IconButton>(*plugin, 0U).text == "VOLUME_UP");
 }
 
 TEST_CASE("LuaPlugin: require refuses a bad name, or a file not in files") {
@@ -427,8 +420,8 @@ TEST_CASE("LuaPlugin: a loop that does not end stops the plugin") {
 }
 
 TEST_CASE("LuaPlugin: a short plugin uses little memory") {
-  const auto loaded = load(
-      "card:add(ui.IconButton{ icon = \"mic\", text = \"x\", key = \"A\" })");
+  const auto loaded =
+      load("card:add(ui.IconButton{ icon = \"mic\", text = \"x\" })");
   CHECK(loaded->plugin->memoryUsed() < (uint64_t{1} << 20U));
   CHECK(loaded->plugin->memoryUsed() > 0U);
 }
@@ -456,35 +449,13 @@ TEST_CASE("LuaPlugin: a function action uses the channels") {
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
   const auto& button = nodeAt<IconButton>(*loaded->plugin, 0U);
-  loaded->plugin->call(std::get<FunctionRef>(button.press), PLAIN,
-                       MIRROR_SLOT_FIRST);
+  loaded->plugin->call(pressedOf(button), PLAIN, MIRROR_SLOT_FIRST);
   CHECK_FALSE(loaded->plugin->error().has_value());
   const std::vector<std::string> expected = {
       "key down 24",          "key up 25",
       "key down 4",           "key up 4",
       "touch down 500 250 3", "touch up 1000 0 0",
       "text héllo",           "shell echo done"};
-  CHECK(loaded->device.calls == expected);
-}
-
-TEST_CASE("LuaPlugin: the arguments of rotate and nudge") {
-  const auto loaded = load(R"(
-    card:add(ui.RotaryControl{
-      rotate = function(steps) adbDeviceChannel.shell("r " .. steps) end,
-      nudge = function(direction, pressed)
-        adbDeviceChannel.shell(direction .. " " .. tostring(pressed))
-      end })
-  )");
-  REQUIRE_FALSE(loaded->plugin->error().has_value());
-  const auto& knob = nodeAt<RotaryControl>(*loaded->plugin, 0U);
-  loaded->plugin->call(std::get<FunctionRef>(knob.actions.clockwise),
-                       {CALL_KIND_ROTATE, -1, DIRECTION_UP, false},
-                       MIRROR_SLOT_FIRST);
-  loaded->plugin->call(std::get<FunctionRef>(knob.actions.nudgeAll),
-                       {CALL_KIND_NUDGE, 0, DIRECTION_DOWN_LEFT, true},
-                       MIRROR_SLOT_FIRST);
-  const std::vector<std::string> expected = {"shell r -1",
-                                             "shell down-left true"};
   CHECK(loaded->device.calls == expected);
 }
 
@@ -496,9 +467,8 @@ TEST_CASE(
     end })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
-  loaded->plugin->call(
-      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
-      PLAIN, MIRROR_SLOT_FIRST);
+  loaded->plugin->call(pressedOf(nodeAt<IconButton>(*loaded->plugin, 0U)),
+                       PLAIN, MIRROR_SLOT_FIRST);
   REQUIRE(loaded->device.calls.size() == 3U);
   // The first piece stops before the two bytes of é: they would not fit.
   CHECK(loaded->device.calls.at(0).size() ==
@@ -520,9 +490,8 @@ TEST_CASE(
                                          "'mic', onPressed = function()\n") +
                              call + "\nend })");
     REQUIRE_FALSE(loaded->plugin->error().has_value());
-    loaded->plugin->call(
-        std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
-        PLAIN, MIRROR_SLOT_FIRST);
+    loaded->plugin->call(pressedOf(nodeAt<IconButton>(*loaded->plugin, 0U)),
+                         PLAIN, MIRROR_SLOT_FIRST);
     REQUIRE(loaded->plugin->error().has_value());
     CHECK(has(errorOf(*loaded->plugin), "panel.lua:3:"));
   }
@@ -536,8 +505,7 @@ TEST_CASE("LuaPlugin: an error in a function turns the plugin off") {
     end })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
-  const FunctionRef press =
-      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press);
+  const FunctionRef press = pressedOf(nodeAt<IconButton>(*loaded->plugin, 0U));
   loaded->plugin->call(press, PLAIN, MIRROR_SLOT_FIRST);
   REQUIRE(loaded->plugin->error().has_value());
   CHECK(has(errorOf(*loaded->plugin), "panel.lua:5: broken"));
@@ -562,9 +530,8 @@ TEST_CASE("LuaPlugin: a handler that runs too long turns the plugin off") {
   )",
                            limits);
   *loaded->clock.step = std::chrono::milliseconds(1);
-  loaded->plugin->call(
-      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press),
-      PLAIN, MIRROR_SLOT_FIRST);
+  loaded->plugin->call(pressedOf(nodeAt<IconButton>(*loaded->plugin, 0U)),
+                       PLAIN, MIRROR_SLOT_FIRST);
   CHECK_FALSE(loaded->plugin->error().has_value());
   CHECK(loaded->plugin->taskCount() == 1U);
   uint32_t frames = 0U;
@@ -589,8 +556,7 @@ TEST_CASE("LuaPlugin: the limit is for each call, not for all") {
   )",
                            limits);
   REQUIRE_FALSE(loaded->plugin->error().has_value());
-  const FunctionRef press =
-      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press);
+  const FunctionRef press = pressedOf(nodeAt<IconButton>(*loaded->plugin, 0U));
   for (uint32_t index = 0U; index < 20U; ++index) {
     loaded->plugin->call(press, PLAIN, MIRROR_SLOT_FIRST);
   }
@@ -721,17 +687,15 @@ TEST_CASE("LuaPlugin: release_all of a Custom area runs") {
   CHECK(loaded->device.calls == expected);
 }
 
-TEST_CASE("LuaPlugin: IconButton takes onPressed and onReleased, not press") {
-  const auto loaded = load(R"(
-    card:add(ui.IconButton{ icon = "mic", press = function() end })
-  )");
-  REQUIRE(loaded->plugin->error().has_value());
-  CHECK(has(errorOf(*loaded->plugin), "unknown field \"press\""));
-  const auto both = load(R"(
-    card:add(ui.IconButton{ icon = "mic", key = "A", onPressed = function() end })
-  )");
-  REQUIRE(both->plugin->error().has_value());
-  CHECK(has(errorOf(*both->plugin), "use one of key, shell and onPressed"));
+TEST_CASE("LuaPlugin: IconButton takes onPressed and onReleased only") {
+  for (const char* const field : {"press", "key", "shell"}) {
+    const auto loaded = load(std::string("card:add(ui.IconButton{ icon = "
+                                         "'mic', ") +
+                             field + " = 'A' })");
+    REQUIRE(loaded->plugin->error().has_value());
+    CHECK(has(errorOf(*loaded->plugin),
+              std::string("unknown field \"") + field + "\""));
+  }
   const auto notFunction = load(R"(
     card:add(ui.IconButton{ icon = "mic", onReleased = "ls" })
   )");
@@ -749,58 +713,31 @@ TEST_CASE("LuaPlugin: onPressed and onReleased are called with nothing") {
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
   const auto& button = nodeAt<IconButton>(*loaded->plugin, 0U);
-  loaded->plugin->call(std::get<FunctionRef>(button.press), PLAIN,
-                       MIRROR_SLOT_FIRST);
-  loaded->plugin->call(std::get<FunctionRef>(button.release), PLAIN,
+  loaded->plugin->call(pressedOf(button), PLAIN, MIRROR_SLOT_FIRST);
+  loaded->plugin->call(testsupport::Required::of(button.action.released), PLAIN,
                        MIRROR_SLOT_FIRST);
   CHECK_FALSE(loaded->plugin->error().has_value());
   CHECK(loaded->device.calls == std::vector<std::string>{"shell up"});
 }
 
-TEST_CASE("LuaPlugin: the knob's center and nudge take onPressed/onReleased") {
+TEST_CASE("LuaPlugin: the knob's nudge for all gets the direction") {
   const auto loaded = load(R"(
     card:add(ui.RotaryControl{
-      center = { onPressed = function() adbDeviceChannel.shell("c down") end,
-                 onReleased = function() adbDeviceChannel.shell("c up") end },
       nudge = { onPressed = function(direction) adbDeviceChannel.shell(direction .. " down") end,
                 onReleased = function(direction) adbDeviceChannel.shell(direction .. " up") end } })
-    card:add(ui.RotaryControl{
-      nudge = { up = { onReleased = function(d) end }, left = { shell = "l" } } })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
-  const auto& knob = nodeAt<RotaryControl>(*loaded->plugin, 0U);
-  const auto& center = std::get<PressedForm>(knob.actions.center);
-  REQUIRE(center.pressed.has_value());
-  REQUIRE(center.released.has_value());
-  const auto& nudge = std::get<PressedForm>(knob.actions.nudgeAll);
-  loaded->plugin->call(testsupport::Required::of(center.pressed), PLAIN,
-                       MIRROR_SLOT_FIRST);
-  loaded->plugin->call(testsupport::Required::of(center.released), PLAIN,
-                       MIRROR_SLOT_FIRST);
+  const auto& nudge =
+      nodeAt<RotaryControl>(*loaded->plugin, 0U).actions.nudgeAll;
   loaded->plugin->call(testsupport::Required::of(nudge.pressed),
-                       {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false},
+                       {CALL_KIND_DIRECTION, DIRECTION_UP_LEFT},
                        MIRROR_SLOT_FIRST);
   loaded->plugin->call(testsupport::Required::of(nudge.released),
-                       {CALL_KIND_DIRECTION, 0, DIRECTION_UP_LEFT, false},
+                       {CALL_KIND_DIRECTION, DIRECTION_UP_LEFT},
                        MIRROR_SLOT_FIRST);
-  const std::vector<std::string> expected = {
-      "shell c down", "shell c up", "shell up-left down", "shell up-left up"};
+  const std::vector<std::string> expected = {"shell up-left down",
+                                             "shell up-left up"};
   CHECK(loaded->device.calls == expected);
-  // One for each direction.
-  const auto& second = nodeAt<RotaryControl>(*loaded->plugin, 1U);
-  const auto& up = std::get<PressedForm>(second.actions.nudge.at(DIRECTION_UP));
-  CHECK_FALSE(up.pressed.has_value());
-  CHECK(up.released.has_value());
-  CHECK(std::holds_alternative<ShellForm>(
-      second.actions.nudge.at(DIRECTION_LEFT)));
-}
-
-TEST_CASE("LuaPlugin: rotate does not take onPressed") {
-  const auto loaded = load(R"(
-    card:add(ui.RotaryControl{ rotate = { onPressed = function() end } })
-  )");
-  REQUIRE(loaded->plugin->error().has_value());
-  CHECK(has(errorOf(*loaded->plugin), "unknown field \"onPressed\""));
 }
 
 TEST_CASE("LuaPlugin: at most 16 commands wait for an answer") {
@@ -811,8 +748,7 @@ TEST_CASE("LuaPlugin: at most 16 commands wait for an answer") {
     end })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
-  const FunctionRef press =
-      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 0U).press);
+  const FunctionRef press = pressedOf(nodeAt<IconButton>(*loaded->plugin, 0U));
   for (uint32_t index = 0U; index < 17U; ++index) {
     loaded->plugin->call(press, PLAIN, MIRROR_SLOT_FIRST);
   }
@@ -937,8 +873,7 @@ TEST_CASE("LuaPlugin: a function can set and read a slider") {
     end })
   )");
   REQUIRE_FALSE(loaded->plugin->error().has_value());
-  const FunctionRef press =
-      std::get<FunctionRef>(nodeAt<IconButton>(*loaded->plugin, 1U).press);
+  const FunctionRef press = pressedOf(nodeAt<IconButton>(*loaded->plugin, 1U));
   loaded->plugin->call(press, PLAIN, MIRROR_SLOT_FIRST);
   loaded->plugin->call(press, PLAIN, MIRROR_SLOT_FIRST);
   // setValue is the script's own change: it does not call onChanged.

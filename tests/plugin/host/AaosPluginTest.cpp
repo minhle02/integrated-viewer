@@ -28,10 +28,14 @@ const Node& at(const GridLayout& i_grid, const size_t i_index) {
   return std::get<Node>(i_grid.cells.at(i_index)->node);
 }
 
-std::string shellOf(const IconButton& i_button) {
-  const auto* const shell = std::get_if<ShellForm>(&i_button.press);
-  REQUIRE(shell != nullptr);
-  return shell->command;
+// Calls onPressed, and onReleased if there is one.
+void click(LuaPlugin& o_plugin, const Action& i_action,
+           const CallArgs& i_args = {}) {
+  o_plugin.call(testsupport::Required::of(i_action.pressed), i_args,
+                MIRROR_SLOT_FIRST);
+  if (i_action.released) {
+    o_plugin.call(*i_action.released, i_args, MIRROR_SLOT_FIRST);
+  }
 }
 
 // The place of the plugin with the name in the host: its number.
@@ -84,8 +88,8 @@ const GridLayout& columnOf(const LuaPlugin& i_plugin,
 std::optional<uint64_t> pressAt(LuaPlugin& o_plugin, const size_t i_index) {
   const auto& tools = at<GridLayout>(columnOf(o_plugin), 0U);
   return o_plugin.call(
-      std::get<FunctionRef>(at<IconButton>(tools, i_index).press),
-      {CALL_KIND_PLAIN, 0, DIRECTION_UP, false}, MIRROR_SLOT_FIRST);
+      testsupport::Required::of(at<IconButton>(tools, i_index).action.pressed),
+      CallArgs{}, MIRROR_SLOT_FIRST);
 }
 
 // A canvas that keeps the texts only.
@@ -125,7 +129,7 @@ TEST_CASE("The AAOS plugin loads, with the parts of its two cards") {
   RecordingDevice device;  // outlives the host
   PluginHost host({shipped()});
   start(host, device);
-  const LuaPlugin& plugin = *host.plugins()[indexOf(host, "aaos")];
+  LuaPlugin& plugin = *host.plugins()[indexOf(host, "aaos")];
   REQUIRE_FALSE(plugin.error().has_value());
   CHECK(plugin.manifest().title == "AAOS controls");
 
@@ -137,19 +141,26 @@ TEST_CASE("The AAOS plugin loads, with the parts of its two cards") {
   CHECK(ccp.title == "CCP KNOB");
   const auto& knob = at<RotaryControl>(ccp, 0U);
   CHECK(knob.nudges == 8U);
-  CHECK(std::get<ShellForm>(knob.actions.center).command ==
-        "cmd car_service inject-key 23");
-  CHECK(std::get<ShellForm>(knob.actions.clockwise).command ==
-        "cmd car_service inject-rotary -c true");
-  CHECK(std::get<ShellForm>(knob.actions.counterClockwise).command ==
-        "cmd car_service inject-rotary -c false");
-  CHECK(std::holds_alternative<FunctionRef>(knob.actions.nudgeAll));
+  click(plugin, knob.actions.center);
+  click(plugin, knob.actions.clockwise);
+  click(plugin, knob.actions.counterClockwise);
+  click(plugin, knob.actions.nudgeAll,
+        {CALL_KIND_DIRECTION, DIRECTION_UP_LEFT});
+  CHECK(device.calls ==
+        std::vector<std::string>{"shell cmd car_service inject-key 23",
+                                 "shell cmd car_service inject-rotary -c true",
+                                 "shell cmd car_service inject-rotary -c false",
+                                 "shell cmd car_service inject-key 268"});
   const auto& keys = at<GridLayout>(ccp, 1U);
   REQUIRE(keys.cells.size() == 3U);
   CHECK(at<IconButton>(keys, 0U).text == "Apps");
-  CHECK(std::get<KeyForm>(at<IconButton>(keys, 0U).press).code == 284U);
-  CHECK(std::get<KeyForm>(at<IconButton>(keys, 1U).press).code == 84U);
-  CHECK(std::get<KeyForm>(at<IconButton>(keys, 2U).press).code == 4U);
+  device.calls.clear();
+  for (size_t cell = 0U; cell < 3U; ++cell) {
+    click(plugin, at<IconButton>(keys, cell).action);
+  }
+  CHECK(device.calls == std::vector<std::string>{"key down 284", "key up 284",
+                                                 "key down 84", "key up 84",
+                                                 "key down 4", "key up 4"});
 
   // The steering wheel card: eight keys in two rows.
   const auto& swhl = at<GridLayout>(column, 1U);
@@ -158,10 +169,15 @@ TEST_CASE("The AAOS plugin loads, with the parts of its two cards") {
   CHECK(swhl.cols == 4U);
   REQUIRE(swhl.cells.size() == 8U);
   CHECK(at<IconButton>(swhl, 0U).text == "Call");
-  CHECK(shellOf(at<IconButton>(swhl, 0U)) == "cmd car_service inject-key 5");
   CHECK(at<IconButton>(swhl, 4U).text == "Vol+");
-  CHECK(shellOf(at<IconButton>(swhl, 4U)) == "cmd car_service inject-key 24");
-  CHECK(shellOf(at<IconButton>(swhl, 7U)) == "cmd car_service inject-key 164");
+  device.calls.clear();
+  for (const size_t cell : {0U, 4U, 7U}) {
+    click(plugin, at<IconButton>(swhl, cell).action);
+  }
+  CHECK(device.calls ==
+        std::vector<std::string>{"shell cmd car_service inject-key 5",
+                                 "shell cmd car_service inject-key 24",
+                                 "shell cmd car_service inject-key 164"});
 }
 
 // The navigation plugin that ships: Back, Home and Recent apps, as keys that
@@ -171,7 +187,7 @@ TEST_CASE("The navigation plugin loads, with its three keys in a row") {
   PluginHost host({shipped()});
   start(host, device);
   const uint32_t index = indexOf(host, "navigation");
-  const LuaPlugin& plugin = *host.plugins()[index];
+  LuaPlugin& plugin = *host.plugins()[index];
   REQUIRE_FALSE(plugin.error().has_value());
   CHECK(plugin.manifest().title == "Navigation");
   // The folders are read in sorted order: after the AAOS plugin, before the
@@ -197,9 +213,11 @@ TEST_CASE("The navigation plugin loads, with its three keys in a row") {
     const auto& button = at<IconButton>(keys, cell);
     CHECK(button.text == expected[cell].text);
     CHECK(button.icon == IconNames::glyphOf(expected[cell].icon));
-    const auto* const key = std::get_if<KeyForm>(&button.press);
-    REQUIRE(key != nullptr);
-    CHECK(key->code == expected[cell].code);
+    device.calls.clear();
+    click(plugin, button.action);
+    CHECK(device.calls == std::vector<std::string>{
+                              std::format("key down {}", expected[cell].code),
+                              std::format("key up {}", expected[cell].code)});
   }
 }
 
@@ -215,10 +233,9 @@ TEST_CASE("The vendor-bytes example loads, with six buttons that write bytes") {
   const auto& wheel = at<GridLayout>(column, 0U);
   REQUIRE(wheel.cells.size() == 6U);
   const auto& call = at<IconButton>(wheel, 0U);
-  CHECK(std::holds_alternative<FunctionRef>(call.press));
-  CHECK(std::holds_alternative<FunctionRef>(call.release));
-  plugin.call(std::get<FunctionRef>(call.press),
-              {CALL_KIND_PLAIN, 0, DIRECTION_UP, false}, MIRROR_SLOT_FIRST);
+  CHECK(call.action.released.has_value());
+  plugin.call(testsupport::Required::of(call.action.pressed), {},
+              MIRROR_SLOT_FIRST);
   CHECK(device.calls ==
         std::vector<std::string>{
             "shell printf '\\001\\001' > /dev/vcs_simulator_rx"});

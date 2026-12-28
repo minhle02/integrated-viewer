@@ -14,14 +14,11 @@
 
 namespace iv::plugin {
 
-// A button with an icon over a short text. A key or a shell form is in press:
-// on release the key goes up. A function runs on press, and release runs on
-// release.
+// A button with an icon over a short text.
 struct IconButton {
   std::string icon;  // the glyph of the Lucide font, as UTF-8
   std::string text;
-  Action press;
-  Action release;
+  Action action;
 };
 
 // What a click on the ring does when it turns the knob one step.
