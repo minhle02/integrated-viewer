@@ -1,6 +1,8 @@
 # Logcat settings: intent
 
-The logcat viewer keeps the filters of the user between runs. It also keeps
+The logcat viewer keeps the filters of the user between runs. It keeps the
+case buttons of the quick filter, and the case and regex buttons of the search.
+It also keeps
 the values that the user recently used in the quick filter and in the search.
 While a field has the keyboard, the drop-down under the field shows the recent
 values that match the text in the field. The user can choose a value from the
@@ -124,6 +126,9 @@ This section lists the rules.
   one setting. When two windows change the same list, the last write is the one
   that stays.
 - A window does not show the changes of another window before it starts again.
+- The viewer keeps the case button of each quick field, the case button of the
+  search, and the regex button. A button is as the user left it when the viewer
+  starts again. The file is `logcat.toggles.toml`.
 - The viewer does not keep the quick filter as entered, and it does not keep
   the level buttons. They are empty when the viewer starts.
 - The viewer does not keep the search as entered. It also does not keep the

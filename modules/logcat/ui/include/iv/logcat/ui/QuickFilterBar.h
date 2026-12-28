@@ -14,8 +14,6 @@ namespace iv::logcat {
 // What the quick filter keeps between frames. The drop-downs keep theirs in a
 // SuggestMemory, which the caller passes, since the search field shares it.
 struct QuickFilterMemory {
-  // Whether each quick field matches case, while it is empty.
-  std::array<bool, 4> matchCase = {};
   // When a quick field was last typed in, until that has been applied.
   std::optional<double> typedAt;
 };

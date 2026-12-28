@@ -50,6 +50,11 @@ struct QuickEdited {
   std::optional<TextMatch> tag;
   std::optional<TextMatch> message;
 };
+// The case button of a quick field. A field with text applies at once.
+struct QuickCaseSet {
+  QuickField field = QUICK_FIELD_PID;
+  bool matchCase = false;
+};
 // Apply the quick filter alone: a pause in typing. Changes waiting in the list
 // of filters keep waiting.
 struct QuickApplyPressed {};
@@ -81,7 +86,7 @@ struct FiltersReplied {
 using FiltersMsg =
     std::variant<FilterAdded, FilterChanged, FilterRemoved, FilterMoved,
                  FilterToggled, FiltersAllToggled, QuickEdited,
-                 QuickApplyPressed, QuickCommitted, QuickCleared, QuickSet,
-                 LevelToggled, FiltersApplyPressed, FiltersReplied>;
+                 QuickCaseSet, QuickApplyPressed, QuickCommitted, QuickCleared,
+                 QuickSet, LevelToggled, FiltersApplyPressed, FiltersReplied>;
 
 }  // namespace iv::logcat

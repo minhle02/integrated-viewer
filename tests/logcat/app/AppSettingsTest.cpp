@@ -260,5 +260,33 @@ TEST_CASE("AppSettings: an empty filter list is written as an empty list") {
   CHECK(value == kvstorage::Value{kvstorage::Records{}});
 }
 
+TEST_CASE("AppSettings: the toggles come back after a restart") {
+  AppState state;
+  state.filters.quickMatchCase[QUICK_FIELD_TAG] = true;
+  state.search.entered.ignoreCase = false;
+  state.search.regex = true;
+
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  keep(AppSettings::quickCase(state.filters), store);
+  keep(AppSettings::searchOptions(state.search), store);
+  store.flush();
+  const kvstorage::Store again = kvstorage::Store::open(backend);
+  const AppState back = AppSettings::read(&again);
+  CHECK(back.filters.quickMatchCase == state.filters.quickMatchCase);
+  CHECK_FALSE(back.search.entered.ignoreCase);
+  CHECK(back.search.regex);
+  CHECK(backend.texts.at("logcat.toggles").starts_with("version = 1\n"));
+}
+
+TEST_CASE("AppSettings: with no toggles kept, every button is off") {
+  kvstorage::MemoryKvBackend backend;
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  CHECK(state.search.entered.ignoreCase);
+  CHECK_FALSE(state.search.regex);
+  CHECK_FALSE(state.filters.quickMatchCase[QUICK_FIELD_PID]);
+}
+
 }  // namespace
 }  // namespace iv::logcat

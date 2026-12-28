@@ -61,16 +61,16 @@ class QuickField extends Field {
   #ignoreCase = true;
 
   constructor(
-      id: string, name: string, changed: (now: boolean) => void,
-      committed: () => void) {
+      id: string, name: string, changed: () => void, committed: () => void,
+      caseSet: (matchCase: boolean) => void) {
     const matchCase = toggle('Aa', 'Match case', () => {
       this.#ignoreCase = !this.#ignoreCase;
       setOn(this.#case, !this.#ignoreCase);
-      changed(true);
+      caseSet(!this.#ignoreCase);
     });
     super(id, name, matchCase);
     this.#case = matchCase;
-    this.input.addEventListener('input', () => changed(false));
+    this.input.addEventListener('input', () => changed());
     this.suggest = new Suggest(this.element, this.input, {
       picked: (text) => {
         this.input.value = text;
@@ -87,10 +87,10 @@ class QuickField extends Field {
         new view.MatchT(this.input.value, this.#ignoreCase);
   }
 
-  showMatch(match: view.Match|null): void {
+  showMatch(match: view.Match|null, matchCase: boolean): void {
     this.show(match?.pattern() ?? '');
     if (document.activeElement !== this.input) {
-      this.#ignoreCase = match?.ignoreCase() ?? true;
+      this.#ignoreCase = match?.ignoreCase() ?? !matchCase;
       setOn(this.#case, !this.#ignoreCase);
     }
   }
@@ -133,12 +133,13 @@ export class Toolbar {
       return element;
     });
 
-    const quickChanged = (now: boolean) => this.#quickChanged(now);
+    const quickChanged = () => this.#quickChanged();
     const names = ['PID', 'TID', 'Tag', 'Message'];
     this.#quick = names.map(
         (name, index) => new QuickField(
             `quick-${name.toLowerCase()}`, name, quickChanged,
-            () => this.#quickCommitted(index)));
+            () => this.#quickCommitted(index),
+            (matchCase) => send(new view.QuickCaseT(index, matchCase))));
     this.#quick[0]!.element.classList.add('narrow');
     this.#quick[1]!.element.classList.add('narrow');
     this.#quick[3]!.element.classList.add('grow');
@@ -232,10 +233,12 @@ export class Toolbar {
       found.push(search!.suggestions(at)!);
     }
     this.#search.suggest?.update(suggestionData(found));
-    this.#quick[0]!.showMatch(quick?.pid() ?? null);
-    this.#quick[1]!.showMatch(quick?.tid() ?? null);
-    this.#quick[2]!.showMatch(quick?.tag() ?? null);
-    this.#quick[3]!.showMatch(quick?.message() ?? null);
+    const matches =
+        [quick?.pid(), quick?.tid(), quick?.tag(), quick?.message()];
+    for (const [index, field] of this.#quick.entries()) {
+      field.showMatch(
+          matches[index] ?? null, filters?.quickMatchCase(index) ?? false);
+    }
     const rejected = filters?.quickRejected() ?? false;
     for (const field of this.#quick) {
       field.element.classList.toggle('invalid', rejected);
@@ -260,16 +263,12 @@ export class Toolbar {
     setOn(this.#pane, paneShown);
   }
 
-  #quickChanged(now: boolean): void {
+  #quickChanged(): void {
     const [pid, tid, tag, message] = this.#quick.map((field) => field.match);
     this.#actions.send(new view.QuickEditT(pid, tid, tag, message));
     clearTimeout(this.#quickTimer);
-    if (now) {
-      this.#actions.send(new view.QuickApplyT());
-    } else {
-      this.#quickTimer = setTimeout(
-          () => this.#actions.send(new view.QuickApplyT()), QUICK_PAUSE_MS);
-    }
+    this.#quickTimer = setTimeout(
+        () => this.#actions.send(new view.QuickApplyT()), QUICK_PAUSE_MS);
   }
 
   /** The user left a quick field: Enter, a click outside, Tab, or a pick. */

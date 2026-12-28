@@ -106,6 +106,11 @@ table QuickCommit {
   field: ubyte;  // a QuickField, from 0
 }
 table QuickClear {}
+// The case button of a quick field. A field with text applies at once.
+table QuickCase {
+  field: ubyte;  // a QuickField, from 0
+  match_case: bool;
+}
 table LevelToggle {
   level: ubyte;  // a LogLevel
 }
@@ -215,7 +220,8 @@ union IntentBody {
   TableResized, TableScrolled, TablePaged, TableToEnd, ThumbDragged,
   ThumbReleased, RowPressed, RowDragged, RowMenuOpened, SelectionStepped,
   CopySelection, BookmarkRow, BookmarkPress, BookmarkRemove, DeviceChoose,
-  StreamStart, StreamStop, DevicesRetry, StreamPause, StreamResume, StreamSave
+  StreamStart, StreamStop, DevicesRetry, StreamPause, StreamResume, StreamSave,
+  QuickCase
 }
 
 table Intent {
@@ -277,6 +283,8 @@ table FiltersSection {
   // For each quick field, in the order PID, TID, Tag, Message: the matches of
   // its recent list for its text.
   suggestions: [SuggestionList];
+  // For each quick field, in the same order: whether it matches case.
+  quick_match_case: [bool];
 }
 
 struct Span {

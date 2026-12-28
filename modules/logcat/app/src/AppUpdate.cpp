@@ -132,6 +132,9 @@ void onSearch(const SearchOut& i_out, AppState& o_state, Cmds& o_cmds) {
           [&o_state, &o_cmds](const SearchResultOpened& i_opened) {
             toLog(RowsReveal{i_opened.line}, o_state, o_cmds);
           },
+          [&o_state, &o_cmds](const SearchOptionsChanged&) {
+            append(o_cmds, AppSettings::searchOptions(o_state.search));
+          },
           [&o_state, &o_cmds](const SearchRecentChanged&) {
             append(o_cmds, AppSettings::searchRecent(o_state.search));
           },
@@ -347,6 +350,9 @@ void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
                    if (i_state.filters.keepList) {
                      append(o_cmds, AppSettings::filterList(i_state.filters));
                    }
+                 },
+                 [&i_state, &o_cmds](const QuickCaseChanged&) {
+                   append(o_cmds, AppSettings::quickCase(i_state.filters));
                  },
                  [&i_state, &o_cmds](const QuickRecentChanged& i_changed) {
                    append(o_cmds, AppSettings::quickRecent(i_state.filters,
