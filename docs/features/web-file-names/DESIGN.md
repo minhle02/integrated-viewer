@@ -183,7 +183,8 @@ classDiagram
         @IV_APP_JS@
         @IV_APP_WASM@
         @IV_APP_DATA@
-        @IV_NAV_BUTTONS_JS@ integrated only
+        @IV_NAV_BUTTONS_JS@
+        @IV_USER_PLUGINS_JS@
     }
     class ivXz {
         <<XzDecoder.js>>
@@ -198,7 +199,7 @@ classDiagram
     PageTemplate --> ivXz : load(Module, wasm and data names)
 ```
 
-- **Keys and placeholders.** A key `APP_WASM` sets the variable `IV_APP_WASM` to the hashed name. The page template uses it as `@IV_APP_WASM@`. `iv_web_page` gives the keys `APP_JS`, `APP_WASM` and `APP_DATA` for each app. The integrated page adds `NAV_BUTTONS_JS`.
+- **Keys and placeholders.** A key `APP_WASM` sets the variable `IV_APP_WASM` to the hashed name. The page template uses it as `@IV_APP_WASM@`. `iv_web_page` gives the keys `APP_JS`, `APP_WASM` and `APP_DATA` for each app. `NAV_BUTTONS_JS` and `USER_PLUGINS_JS` are shared page files, as `XZ_DECODER_JS` is.
 - **`@ONLY`.** `configure_file` replaces only `@NAME@`. The `${...}` of the JavaScript template strings stay as they are.
 - **A check before `configure_file`.** `configure_file` writes an empty text for a variable without a value. So `WebStage.cmake` finds each `@IV_...@` in the page template first. If one has no value, the build stops with its name. A page template uses `@` only in placeholders.
 - **`ivXz.fetch` errors.** An error for an HTTP status has the field `status`, such as 404. The message stays the same: `<url>: 404 Not Found`. The page uses `status` to know that a file is missing.
@@ -210,9 +211,7 @@ This section shows the main interfaces as short sketches.
 The function in [Web.cmake](../../../cmake/Web.cmake), which replaces `iv_web_pack`:
 
 ```cmake
-iv_web_page(iv_integrated_web
-  PAGE integrated.html.in
-  FILES NAV_BUTTONS_JS=${CMAKE_CURRENT_SOURCE_DIR}/NavButtons.js)
+iv_web_page(iv_integrated_web PAGE integrated.html.in)
 # adds: APP_JS=$<TARGET_FILE>, APP_WASM=<dir>/<target>.wasm.xz, APP_DATA=<dir>/<target>.data.xz
 # OUTPUT web/integrated.html, DEPENDS the target, the files, the template,
 #   WebCommonNames.cmake, WebStage.cmake

@@ -1,10 +1,10 @@
 # What the apps with a window share: also how the menu bar gives its device
-# to the features through their links, and stops them, how a fork window
-# starts, and the window of the standalone logcat app.
+# to the features through their links, and stops them, and how a fork window
+# starts.
 add_library(iv_apps_common STATIC
   BundledFonts.cpp CaptureDeletion.cpp CaptureListing.cpp CaptureVolume.cpp
   MenuBarEffects.cpp ForkStart.cpp HandOver.cpp LogcatLink.cpp
-  LogcatWindow.cpp PruneTask.cpp SettingsFolder.cpp ThemeSettings.cpp
+  PruneTask.cpp SettingsFolder.cpp ThemeSettings.cpp
   WindowTask.cpp WindowTitle.cpp)
 target_include_directories(iv_apps_common PUBLIC .)
 target_link_libraries(iv_apps_common

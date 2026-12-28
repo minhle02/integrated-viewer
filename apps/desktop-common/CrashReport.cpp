@@ -18,11 +18,17 @@
 namespace iv::integrated {
 namespace {
 
+// The program, as install() had it.
+std::wstring& programName() {
+  static std::wstring value;
+  return value;
+}
+
 std::filesystem::path crashLogPath() {
   wchar_t exePath[MAX_PATH]{};
   ::GetModuleFileNameW(nullptr, exePath, MAX_PATH);
   return std::filesystem::path(exePath).parent_path() /
-         "iv_integrated_desktop_crash.log";
+         (programName() + L"_crash.log");
 }
 
 // Whether quiet() was called.
@@ -40,7 +46,7 @@ void writeAndShow(const std::wstring& i_text) {
   if (isQuiet()) {
     return;
   }
-  ::MessageBoxW(nullptr, i_text.c_str(), L"iv_integrated_desktop crashed",
+  ::MessageBoxW(nullptr, i_text.c_str(), (programName() + L" crashed").c_str(),
                 MB_OK | MB_ICONERROR);
 }
 
@@ -108,7 +114,11 @@ void onTerminate() {
 
 }  // namespace
 
-void CrashReport::install() {
+void CrashReport::install(const char* const i_program) {
+  // The name of a program is ASCII.
+  for (const char* at = i_program; *at != '\0'; ++at) {
+    programName().push_back(static_cast<wchar_t>(*at));
+  }
   ::SetUnhandledExceptionFilter(&onUnhandledException);
   std::set_terminate(&onTerminate);
 }
@@ -131,7 +141,7 @@ void CrashReport::quiet() {
 
 namespace iv::integrated {
 
-void CrashReport::install() {}
+void CrashReport::install(const char* /*i_program*/) {}
 
 void CrashReport::quiet() {}
 

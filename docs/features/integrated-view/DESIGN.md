@@ -215,7 +215,7 @@ The threads that start before `main` are those of the logcat engine, the file wo
 
 ### 2.7 Buttons that a site adds
 
-The rail draws these buttons. The site's script keeps them. The two sides meet at a small object, `window.ivNav`, in `apps/integrated-web/NavButtons.js`. `integrated.html` loads it as a plain script, before `host.js` and before the program. So `host.js` can add buttons while it loads.
+The rail draws these buttons. The site's script keeps them. The two sides meet at a small object, `window.ivNav`, in `apps/web-common/NavButtons.js`. `integrated.html` loads it as a plain script, before `host.js` and before the program. So `host.js` can add buttons while it loads.
 
 ```mermaid
 flowchart LR

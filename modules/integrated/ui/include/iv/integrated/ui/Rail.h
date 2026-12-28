@@ -30,9 +30,10 @@ struct RailPage {
 
 // The narrow bar at the left edge of the window, from the top to the bottom:
 // an item for the Integrated and Logcat pages, then one for each page of the
-// plugins, and the page shown is marked. Under them, a little apart, are the
-// buttons of the app. The gear of the settings page is always last, at the
-// bottom. It fills the height of the current Dear ImGui area, at its left.
+// plugins (a window whose first page is Logcat has no Integrated item), and the
+// page shown is marked. Under them, a little apart, are the buttons of the app.
+// The gear of the settings page is always last, at the bottom. It fills the
+// height of the current Dear ImGui area, at its left.
 //
 // The pages of the plugins that do not fit over the buttons and the gear go
 // into More, the last of them: a menu, marked while one of its pages shows.
@@ -42,7 +43,8 @@ class Rail {
   // The most items of the plugins' pages that the rail shows when they all
   // fit, More aside.
   static size_t fittingPages(float i_height, std::span<const RailPage> i_pages,
-                             std::span<const RailButton> i_buttons);
+                             std::span<const RailButton> i_buttons,
+                             Page i_home = PAGE_INTEGRATED);
 
   // The index in i_buttons of the button that was pressed, if one was.
   static std::optional<size_t> draw(

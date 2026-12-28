@@ -1,4 +1,4 @@
-// BrowserNav over the real apps/integrated-web/NavButtons.js, which the test
+// BrowserNav over the real apps/web-common/NavButtons.js, which the test
 // links as a pre-js: the page's window.ivNav is globalThis.ivNav here.
 
 #include <emscripten/emscripten.h>

@@ -640,7 +640,7 @@ sequenceDiagram
 
 ### 3.7 A helper on the web
 
-- `WorkerHelpers` makes a Worker from the bytes of the script, through `BrowserWorker.js`. All of it runs on the main thread, as the rest of the page's I/O. `BrowserWorkerHelpers` (apps/integrated-web) is the port: each Worker fills a `JobStream`, as a process does on desktop.
+- `WorkerHelpers` makes a Worker from the bytes of the script, through `BrowserWorker.js`. All of it runs on the main thread, as the rest of the page's I/O. `BrowserWorkerHelpers` (apps/web-common) is the port: each Worker fills a `JobStream`, as a process does on desktop.
 - `helper.spawnWorker` reads the script through the plugin's asset source, then gives its bytes to the port. The page puts one line before the script: it sends `console.error` and `close()` to the app as messages of their own.
 - The first message to the Worker is `{ args, assets }`. For a plugin from a site, each asset has its URL. A plugin of the app's own files, or of a pack, gives no URLs: its Worker gets its data in messages.
 - A message from the Worker goes straight into the stream of the helper. A `console.error` of the Worker comes as a message of its own, which goes to the plugin log.
@@ -1012,7 +1012,7 @@ class PackUnpacker {
 | Source | Where | Reads |
 |---|---|---|
 | `FolderAssetSource` | The plugin's folder (on desktop; and on the web for the app's own plugins and for packs) | At once |
-| `FetchAssetSource` (apps/integrated-web) | The folder URL of a plugin of `window.ivPlugins` | A fetch on first use |
+| `FetchAssetSource` (apps/web-common) | The folder URL of a plugin of `window.ivPlugins` | A fetch on first use |
 
 - The manifest and the Lua files (`files`) always come from the folder. On the web, the page wrote them there before the app started.
 - `require` reads only from the files that the load read.

@@ -28,7 +28,6 @@
 #include "FakeDevices.h"
 #include "HandOver.h"
 #include "LogcatLink.h"
-#include "LogcatWindow.h"
 #include "MenuBarEffects.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/logcat/api/Engine.h"
@@ -46,6 +45,8 @@
 #include "iv/logcat/ui/AppView.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
 #include "iv/menubar/app/MenuBarUpdate.h"
+#include "iv/menubar/ui/ChangeDeviceDialog.h"
+#include "iv/menubar/ui/MenuBarView.h"
 #include "iv/mvu/Runtime.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/StdFileSystem.h"
@@ -242,8 +243,8 @@ class Fonts {
 enum Shown : uint8_t {
   SHOWN_WINDOW = 0,  // AppView
   SHOWN_WIDGET,      // LogcatWidgetView, as the integrated view has it
-  // LogcatWindow, as the standalone app has it: the menu bar above AppView,
-  // with the hand-over from the bar to the log.
+  // As a logcat app has its Logcat page: the menu bar above AppView, with the
+  // hand-over from the bar to the log.
   SHOWN_STANDALONE,
   SHOWN_MAX,
 };
@@ -321,11 +322,14 @@ class Viewer {
       } else if (m_shown == SHOWN_STANDALONE) {
         m_bar.step();
         apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
-        apps::LogcatWindow::draw({.bar = m_bar.state(),
-                                  .logcat = m_runtime.state(),
-                                  .devices = true},
-                                 m_look, m_memory, m_bar.dispatcher(),
-                                 m_runtime.dispatcher());
+        ui::FullWindow::begin("viewer");
+        menubar::MenuBarView::draw({.state = m_bar.state(), .devices = true},
+                                   m_look, m_bar.dispatcher());
+        AppView::fill(m_runtime.state(), m_look, m_memory,
+                      m_runtime.dispatcher());
+        ui::FullWindow::end();
+        menubar::ChangeDeviceDialog::draw(m_bar.state(), "Change device?",
+                                          m_look, m_bar.dispatcher());
       } else {
         ui::FullWindow::begin("viewer");
         AppView::fill(m_runtime.state(), m_look, m_memory,

@@ -120,7 +120,7 @@ flowchart TB
   L --> D
 ```
 
-The standalone app has the menu bar runtime, the logcat runtime and `LogcatWindow`. Its `MenuBarView` gets no `ViewPanel`.
+The standalone app has the menu bar runtime, the logcat runtime and `LogcatShell`. Its View button is off.
 
 ### 2.2 The title at the start
 
@@ -249,7 +249,7 @@ flowchart LR
     IU["integrated/ui<br/>ShellView, IntegratedView,<br/>LayoutPicker, ChangeLayoutDialog"]
     UK["ui-kit<br/>SelectableText, Dropdown,<br/>ThemeDropdown, + MenuButton"]
     PL["platform<br/>PageTitle, BrowserVideo"]
-    AC["apps/common<br/>MenuBarEffects, WindowTitle,<br/>FeatureLink, LogcatWindow"]
+    AC["apps/common<br/>MenuBarEffects, WindowTitle,<br/>FeatureLink"]
     AI["apps/integrated-common<br/>ShellEffects, LayoutSettings,<br/>SecondDisplay, AutoStart, ScrcpyLink"]
   end
   MU --> MA & UK
@@ -380,7 +380,7 @@ classDiagram
 - `IntegratedView::draw` takes a `const LayoutGrid&` and a `std::array<std::function<void()>, WIDGET_MAX>`. The child area of each widget is named after the widget: `scrcpy`, `terminal`, `logcat`, `scrcpy-2`, so that each keeps what Dear ImGui keeps for it. With no `lowerRight`, the lower left widget has all the width under the top splitter, and the side splitter is not drawn. `IntegratedViewMemory::terminalWidth` becomes `lowerLeftWidth`: it is the share of the lower left widget in each layout, not only of the terminal.
 - `LayoutPicker` draws two cards in a row. A card with no lower right widget draws one lower block with all the width.
 - `AlignPicker`, `AutoStart::widgetsOf` and the hide of the web canvases use `IntegratedUpdate::widgetsOf`, so they need no change. `AlignPicker` shows two rows in each layout with the second mirror.
-- `LogcatWindow::draw` takes the title, and gives `MenuBarView` no `ViewPanel`.
+- `LogcatShell` takes the title, and gives `MenuBarView` a `ViewPanel` that is off.
 - `ui::MenuButton` is new.
 - `scrcpy::DisplayLabel` is new and public: the words of `MirrorParts::label`, and the name of the display of a mirror.
 - `scrcpy::MirrorHubUpdate`: the push and the start of the server of each mirror take turns in the process, in the queue `starts`. Each mirror has its own `MirrorService`, which joins the one `MirrorHub` of the program.

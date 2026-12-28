@@ -8,7 +8,7 @@ This section gives the main idea of the design.
 
 `logcat::AppView` is already the one view class of the logcat viewer. Both apps draw it. The two looks come from `AppViewOffers`, which lets the logcat top bar draw a device drop-down and a theme drop-down, or **New window** in their place. This design removes those choices. The top bar gets one layout.
 
-The menu bar, its dialog and its state move out of the integrated modules into new modules of their own, `menu-bar/app` and `menu-bar/ui`. The parts of the apps that join the menu bar to the features move to `apps/common`. Then the standalone app is built as the integrated app is: a menu bar runtime, the logcat runtime, a link between them, and the hand-over rule. The integrated app adds the rail, the pages and two more features.
+The menu bar, its dialog and its state move out of the integrated modules into new modules of their own, `menu-bar/app` and `menu-bar/ui`. The parts of the apps that join the menu bar to the features move to `apps/common`. Then the standalone app is built as the integrated app is: a menu bar runtime, the logcat runtime, a link between them, the hand-over rule, and the shell with its rail. The integrated app adds the Integrated page and two more features.
 
 | As is | To be |
 |---|---|
@@ -50,7 +50,9 @@ This subsection lists the choices that the design makes, and why.
 | Who sends `DeviceChosen` to the logcat runtime? | `LogcatLink::choose`, from the hand-over. The stream controls have no chooser any more. `StreamJoinWanted` still chooses the device of a fork. | One place chooses. |
 | The page of the integrated app | `IntegratedState` keeps `Page page` and `PagePicked` only. | The menu bar's state leaves it. The page stays a state, because a fork and a picture start on a page. |
 | Who draws the menu bar in the integrated app? | The app, through a new `Pages::bar` function that `ShellView` calls above the page. | The shell keeps knowing pages, not devices. |
-| The window around the standalone view | `apps::LogcatWindow::draw`: one full window with the menu bar, `AppView::fill` under it, then the dialog. The standalone app calls it. | The web page draws its frame in one place. |
+| The window around the standalone view | `apps::LogcatShell`, in `apps/window-common`: the shell of the integrated app with the first page `PAGE_LOGCAT`, its Settings page, the pages of the plugins, the menu bar and the dialog. Both standalone apps draw it. | One frame for the desktop and the web. |
+| How does the rail lose the Integrated item? | `IntegratedState::home` is the first page of the rail. The rail, its keys and `IntegratedUpdate` skip the pages before it. | One rail for all apps. |
+| Where are the plugins and the Settings page? | `apps/window-common` has `WindowPlugins` and the parts of the page. `apps/integrated-common` uses it. | The standalone app must not link the mirrors and the terminal. |
 | The name `WidgetLink` | `FeatureLink`. | The standalone app has no widgets. |
 | The fork ticket, the captures and the join | No change. | Each app forks into itself. Both windows of a fork use one captures folder: the folder beside the program, or the origin of the page. |
 | `--screenshot` of the desktop | `iv_integrated_desktop` has the words of the Logcat page. The theme of the picture goes into the start state of the menu bar. | The pictures show the menu bar too. |
@@ -64,12 +66,12 @@ This section shows how the data moves between the main parts.
 
 ```mermaid
 flowchart TB
-  subgraph SA["window of logcat.html"]
+  subgraph SA["window of iv_logcat_desktop / logcat.html"]
     SL["frame loop"]
     SB["menu bar runtime<br/>MenuBarState"]
     SR["logcat runtime<br/>AppState"]
     SH["HandOver + LogcatLink"]
-    SW["LogcatWindow<br/>MenuBarView, AppView::fill,<br/>ChangeDeviceDialog"]
+    SW["LogcatShell<br/>ShellView: rail, menu bar,<br/>pages; ChangeDeviceDialog"]
   end
   subgraph IA["window of iv_integrated_desktop / integrated.html"]
     IL["frame loop"]
@@ -103,14 +105,14 @@ sequenceDiagram
   participant B as menu bar runtime
   participant L as logcat runtime
   participant H as HandOver
-  participant W as LogcatWindow
+  participant W as LogcatShell
   FL->>B: step
   FL->>L: step
   FL->>H: run(B.state, [LogcatLink])
   H->>L: DeviceChosen{bar.chosen}<br/>(only when not active and another device)
   H->>B: LinksChanged{active}<br/>(only when it changed)
   FL->>W: draw(B.state, L.state)
-  W->>W: MenuBarView, AppView::fill, ChangeDeviceDialog
+  W->>W: ShellView, ChangeDeviceDialog
 ```
 
 ### 2.3 A change of device during a stream
@@ -178,7 +180,7 @@ flowchart LR
     IA["integrated/app<br/>IntegratedState: page"]
     IU["integrated/ui<br/>ShellView, Rail, IntegratedView"]
     LU["logcat/ui<br/>TopBar, StreamControls, AppView"]
-    AC["apps/common<br/>+ FeatureLink, LogcatLink, HandOver,<br/>MenuBarEffects, ForkStart, LogcatWindow"]
+    AC["apps/common<br/>+ FeatureLink, LogcatLink, HandOver,<br/>MenuBarEffects, ForkStart"]
     AI["apps/integrated-common<br/>ScrcpyLink, TerminalLink,<br/>AutoStart, RailButtons"]
   end
   UK["ui-kit"]
@@ -292,8 +294,8 @@ classDiagram
 - `DeviceControls` goes. `AppViewOffers` becomes `{bool devices; bool newWindow;}`.
 - `TopBar` draws its three groups only. It loses `themeGroup`, `TopBarMemory::theme` and `TopBarInput::themeChoice`. The second group is drawn when `devices` is true.
 - `StreamControls` loses `chooser`, `labelOf` and `noteOf`. It draws **Start**, **Stop** or **Retry** and the pause button in the first row. It draws **New window** in the second row when `newWindow` is true.
-- `AppView::draw`, the form over the whole window, goes. `LogcatWindow` opens the window. `AppView::fill` stays.
-- The UI kit gets `ui::FullWindow::begin` and `end`: a window over the main viewport, with no padding, no border and no decoration. `ShellView` and `LogcatWindow` use it. It replaces the copies in `AppView::draw` and in `ShellView`.
+- `AppView::draw`, the form over the whole window, goes. `ShellView` opens the window. `AppView::fill` stays.
+- The UI kit gets `ui::FullWindow::begin` and `end`: a window over the main viewport, with no padding, no border and no decoration. `ShellView` uses it. It replaces the copies in `AppView::draw` and in `ShellView`.
 - `StatusLine` and `LogView` take `devices` as a `bool`, as they do now through `DEVICE_CONTROLS_NONE`.
 - `StreamState::chosen`, `DeviceChosen` and the choice of the only ready device in `StreamUpdate` stay. The hand-over and the fork use them. The logcat widget also uses them.
 
@@ -309,7 +311,7 @@ classDiagram
 ### 3.5 Changes to the standalone app
 
 - The standalone app makes a `MenuBarSource`, a `MenuBarEffects` with one link, `LogcatLink`, and a runtime of `MenuBarUpdate`. With no `DeviceService`, it makes no source and no link, and the menu bar shows the theme only.
-- Each frame: step the menu bar runtime, step the logcat runtime, run `HandOver`, then draw `LogcatWindow`.
+- Each frame: step the menu bar runtime, step the logcat runtime, then `LogcatShell::draw`, which runs `HandOver` and the plugins and draws the window.
 - The theme comes from `MenuBarState::theme`. At the start, `apps::ThemeSettings::read` gives it. `MenuBarEffects` writes it on `KeepTheme`.
 - `iv_integrated_desktop` has the option `--fork TEXT`. Its `DesktopHost` has an open-window function that starts the program again with `ProcessStarter`, with the same `--adb`.
 - `logcat.html` reads `#fork=` with `BrowserWindow::takeFragment`. With `LocalWiring` and a streamer, its `WebHost` gets an open-window function that calls `BrowserWindow::openPage`. With `RemoteWiring`, or with no streamer, it gets none.
@@ -410,40 +412,15 @@ std::optional<double> TopBar::draw(const TopBarInput& in, ...) {
 ### 4.4 The window of the standalone app
 
 ```cpp
-// In apps/common. The standalone app calls it once a frame.
-struct LogcatWindowInput {
-  const menubar::MenuBarState& bar;
-  const logcat::AppState& logcat;
-  bool devices = false;
-};
-
-logcat::AppViewResult LogcatWindow::draw(const LogcatWindowInput& in, const ui::Look& look,
-                                         logcat::AppViewMemory& memory,
-                                         const mvu::Dispatch<menubar::MenuBarMsg>& bar,
-                                         const mvu::Dispatch<logcat::AppMsg>& logcat) {
-  ui::FullWindow::begin("logcat");  // over the main viewport, no padding
-  menubar::MenuBarView::draw({in.bar, in.devices}, look, bar);
-  const auto result = logcat::AppView::fill(in.logcat, look, memory, logcat);
-  ui::FullWindow::end();
-  menubar::ChangeDeviceDialog::draw(
-      in.bar, "Changing device will stop the logcat. Are you sure?", look, bar);
-  return result;
+// apps/window-common/LogcatShell
+LogcatShellFrame LogcatShell::draw(buttons) {
+  step the logcat, menu bar, shell and settings page runtimes;
+  HandOver::run(bar.state(), links, bar.dispatcher());
+  plugins.tick();  // and tell the shell the rail pages of the plugins
+  ShellView::draw(shell.state(), ..., pages, buttons, plugins.railPages());
+  ChangeDeviceDialog::draw(bar.state(), CHANGE_QUESTION, ...);
+  return {what the log asked for, the button of the site that was pressed};
 }
-
-// The frame of logcat.html, in WebApp::tick.
-const auto draw = [&] {
-  barRuntime.step();
-  logcatRuntime.step();
-  if (logcatLink) {
-    apps::HandOver::run(barRuntime.state(), links, barRuntime.dispatcher());
-  }
-  const ui::ThemeId theme = menubar::MenuBarView::themeOf(
-      barRuntime.state().theme, screen.systemPrefersDark());
-  ui::Theme::apply(theme);
-  after = apps::LogcatWindow::draw({barRuntime.state(), logcatRuntime.state(), devices != nullptr},
-                                   {theme, *fonts}, memory,
-                                   barRuntime.dispatcher(), logcatRuntime.dispatcher());
-};
 ```
 
 ### 4.5 The fork start

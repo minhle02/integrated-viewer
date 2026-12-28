@@ -115,6 +115,9 @@ using MirrorAligns = std::array<PictureAlign, MIRROR_MAX>;
 // picture. The menu bar has a state of its own.
 struct IntegratedState {
   Page page = PAGE_INTEGRATED;
+  // The first page of the rail. An app without the Integrated page has
+  // PAGE_LOGCAT here: it shows no item and takes no key for the pages before.
+  Page home = PAGE_INTEGRATED;
   // The page of a plugin that shows while page is PAGE_PLUGIN.
   PluginPageRef pluginPage;
   Layout layout = LAYOUT_MIRROR_TERMINAL_LOGCAT;

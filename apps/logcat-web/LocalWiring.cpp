@@ -13,14 +13,15 @@
 
 namespace iv::web {
 
-LocalWiring::LocalWiring(ui::Window& i_window, platform::ThreadPool& i_pool,
+LocalWiring::LocalWiring(ui::Window& i_window, io::Router& o_router,
+                         platform::ThreadPool& i_pool,
                          platform::OpfsCacheStore& i_caches)
     : m_window(i_window),
       m_pool(i_pool),
       m_picked(Provider<platform::PickedFiles>::create()),
       m_picker(Provider<platform::BrowserFilePicker>::create(*m_picked)),
       m_pickedFiles(Provider<ports::FileSystem>::create(*m_picked)),
-      m_devices(makeDeviceParts(i_window.waker())),
+      m_devices(makeDeviceParts(o_router, i_window.waker())),
       m_files(Provider<platform::RoutedFileSystem>::create(
           *m_pickedFiles, m_devices ? m_devices->captures.get() : nullptr)) {
   m_engine = Provider<logcat::Engine>::create(
@@ -58,18 +59,16 @@ void LocalWiring::addVolumes(logcat::Volumes& o_volumes) {
 }
 
 std::optional<LocalWiring::DeviceParts> LocalWiring::makeDeviceParts(
-    std::function<void()> i_wake) {
+    io::Router& o_router, std::function<void()> i_wake) {
   if (!platform::BrowserReactor::isOffered()) {
     return std::nullopt;
   }
   DeviceParts parts;
-  parts.loop = platform::ProgramLoop::make().value();
-  parts.service = Provider<ports::DeviceService>::create(parts.loop->router());
+  parts.service = Provider<ports::DeviceService>::create(o_router);
   parts.captures = Provider<ports::TempFileStore>::create();
   parts.saves = Provider<ports::TempFileStore>::createSaves();
   parts.streamer = Provider<logcat::CaptureService>::create(
-      parts.loop->router(), *parts.service, *parts.captures, std::move(i_wake));
-  parts.running.emplace(parts.loop->start());
+      o_router, *parts.service, *parts.captures, std::move(i_wake));
   return parts;
 }
 

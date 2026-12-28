@@ -24,6 +24,7 @@
 #include "DesktopHost.h"
 #include "DesktopMirror.h"
 #include "DesktopVolumes.h"
+#include "ForkProcess.h"
 #include "ForkStart.h"
 #include "HandOver.h"
 #include "IntegratedOptions.h"
@@ -34,6 +35,7 @@
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
 #include "PruneTask.h"
+#include "RemoteChips.h"
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
 #include "SettingsFolder.h"
@@ -41,12 +43,12 @@
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
+#include "WindowPicture.h"
 #include "WindowPlugins.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
-#include "iv/base/PathText.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
@@ -80,7 +82,6 @@
 #include "iv/platform/ExecutablePath.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/ProcessServerLauncher.h"
-#include "iv/platform/ProcessStarter.h"
 #include "iv/platform/ProgramLoop.h"
 #include "iv/platform/RoutedFileSystem.h"
 #include "iv/platform/StdFileSystem.h"
@@ -106,12 +107,6 @@
 namespace iv::integrated {
 namespace {
 
-void reportUnknownProgram() {
-  IV_LOG_ERROR("cannot open a window: the program is not known");
-}
-
-// How long a picture of the window waits for the devices to be known.
-constexpr std::chrono::seconds SCREENSHOT_PATIENCE{5};
 // How long a picture of the Logcat page then waits for its log.
 constexpr std::chrono::seconds LOGCAT_PICTURE_PATIENCE{10};
 // What a change of device asks while a widget is active.
@@ -154,38 +149,6 @@ std::vector<std::byte> readServer() {
 // One thread per core, but no more than 6, as the logcat viewer has it.
 uint32_t workerCount() {
   return std::clamp(std::thread::hardware_concurrency(), 2U, 6U);
-}
-
-// Draws the window, once the devices are known or the time is out, then sets
-// up the rest with i_setUp, and saves it.
-int32_t screenshot(ui::Window& o_window,
-                   const mvu::Runtime<menubar::MenuBarUpdate>& i_runtime,
-                   const std::filesystem::path& i_picture,
-                   const std::function<void()>& i_draw,
-                   const std::function<bool()>& i_setUp) {
-  const auto wake = o_window.waker();
-  const auto deadline = std::chrono::steady_clock::now() + SCREENSHOT_PATIENCE;
-  uint32_t settled = 0U;
-  while (settled < 5U && std::chrono::steady_clock::now() < deadline) {
-    wake();  // a hidden window gets no input to wake it
-    if (!o_window.frame(i_draw)) {
-      return fail("the window was closed");
-    }
-    const bool known = !i_runtime.state().devices.empty() ||
-                       i_runtime.state().devicesError.has_value();
-    settled = known ? settled + 1U : 0U;
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-  }
-  IV_LOG_INFO("picture: the devices are {}",
-              settled >= 5U ? "known" : "not known in time");
-  // The window as it is, with or without devices.
-  if (!i_setUp()) {
-    return fail("the window never became ready");
-  }
-  IV_LOG_INFO("picture: set up, saving it");
-  const auto saved = o_window.saveFrame(i_draw, i_picture);
-  IV_LOG_INFO("picture: saved: {}", saved.has_value());
-  return saved ? EXIT_SUCCESS : fail(saved.error().message);
 }
 
 int32_t run(const Options& i_options) {
@@ -331,25 +294,10 @@ int32_t run(const Options& i_options) {
   auto engine = bridge::LocalBridge::connect(
       logcat::Ports{*disk, pool, &streamer, caches ? &*caches : nullptr},
       engineSettings, screen.waker());
-  // A new window is a new process of this program, with the same adb.
-  platform::ProcessStarter starter;
-  desktop::DesktopHost host(screen, [&](const std::string& i_ticket) {
-    const auto program = platform::ExecutablePath::file();
-    if (!program) {
-      reportUnknownProgram();
-      return false;
-    }
-    std::vector<std::string> words;
-    if (i_options.adb) {
-      words = {"--adb", base::PathText::utf8(*i_options.adb)};
-    }
-    // The new window shows the same title.
-    if (i_options.title) {
-      words.insert(words.end(), {"--title", *i_options.title});
-    }
-    words.insert(words.end(), {"--fork", i_ticket});
-    return starter.start(*program, words).has_value();
-  });
+  // A new window is a new process of this program, with the same adb and the
+  // same title.
+  desktop::DesktopHost host(
+      screen, desktop::ForkProcess::opener(i_options.adb, i_options.title));
   logcat::Volumes volumes;
   desktop::DesktopVolumes::addTo(volumes, pool, screen.poster(), &captures,
                                  capturesFolder);
@@ -488,14 +436,11 @@ int32_t run(const Options& i_options) {
   const Pages pages{
       .bar =
           [&](const Page i_page) {
-            constexpr std::array<menubar::RemoteChip, plugin::ADB_LINK_MAX>
-                CHIPS{menubar::REMOTE_CHIP_NONE, menubar::REMOTE_CHIP_LOADING,
-                      menubar::REMOTE_CHIP_ON, menubar::REMOTE_CHIP_FAILED};
             menubar::MenuBarView::draw(
                 {.state = bar.state(),
                  .title = title,
                  .view = &panels.at(i_page),
-                 .remote = CHIPS.at(plugins.host().adbLink())},
+                 .remote = apps::RemoteChips::of(plugins.host())},
                 look, bar.dispatcher());
           },
       .integrated =
@@ -581,12 +526,16 @@ int32_t run(const Options& i_options) {
 
   int32_t code = EXIT_SUCCESS;
   if (i_options.screenshot) {
-    code = screenshot(screen, bar, *i_options.screenshot, draw, [&] {
-      return shellStart.page != PAGE_LOGCAT ||
-             LogcatPicture::setUp(
-                 screen, logcatRuntime, i_options, draw,
-                 std::chrono::steady_clock::now() + LOGCAT_PICTURE_PATIENCE);
-    });
+    const bool taken = desktop::WindowPicture::save(
+        screen, bar, *i_options.screenshot, draw,
+        [&] {
+          return shellStart.page != PAGE_LOGCAT ||
+                 LogcatPicture::setUp(screen, logcatRuntime, i_options, draw,
+                                      std::chrono::steady_clock::now() +
+                                          LOGCAT_PICTURE_PATIENCE);
+        },
+        "iv_integrated_desktop");
+    code = taken ? EXIT_SUCCESS : EXIT_FAILURE;
   } else {
     const auto wake = screen.waker();
     while (screen.frame(draw)) {
@@ -630,7 +579,7 @@ int32_t run(const Options& i_options) {
 
 // `int` appears only because the language requires it for main().
 int main(const int argc, const char* const argv[]) {
-  iv::integrated::CrashReport::install();
+  iv::integrated::CrashReport::install("iv_integrated_desktop");
   try {
     const std::vector<std::string> arguments =
         iv::platform::CommandLine::arguments({argv, argv + argc});

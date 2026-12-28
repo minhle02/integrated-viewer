@@ -217,4 +217,22 @@ TEST_CASE("IntegratedUpdate: WidgetsActive sets the active widgets") {
   CHECK(step.out.empty());
 }
 
+TEST_CASE("IntegratedUpdate: no page before the first page shows") {
+  IntegratedState state;
+  state.home = PAGE_LOGCAT;
+  state.page = PAGE_LOGCAT;
+
+  auto step = IntegratedUpdate::apply(state, PagePicked{PAGE_INTEGRATED});
+  CHECK(step.state.page == PAGE_LOGCAT);
+
+  step = IntegratedUpdate::apply(step.state, PagePicked{PAGE_SETTINGS});
+  CHECK(step.state.page == PAGE_SETTINGS);
+
+  // The page of a plugin that is gone gives way to the first page.
+  step =
+      IntegratedUpdate::apply(step.state, PluginPagePicked{{"plugin", "page"}});
+  step = IntegratedUpdate::apply(step.state, PluginPagesChanged{});
+  CHECK(step.state.page == PAGE_LOGCAT);
+}
+
 }  // namespace iv::integrated

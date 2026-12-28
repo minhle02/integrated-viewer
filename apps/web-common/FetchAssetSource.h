@@ -7,7 +7,7 @@
 #include "iv/plugin/core/Asset.h"
 #include "iv/plugin/host/FolderAssetSource.h"
 
-namespace iv::scrcpy {
+namespace iv::web {
 
 // The declared files of the plugins on the web. A plugin that a site offers
 // has its files fetched from the site, on first use (BrowserAsset). A plugin
@@ -21,4 +21,4 @@ class FetchAssetSource final : public plugin::AssetSource {
   plugin::FolderAssetSource m_folders;
 };
 
-}  // namespace iv::scrcpy
+}  // namespace iv::web
