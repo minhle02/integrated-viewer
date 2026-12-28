@@ -46,7 +46,7 @@ struct FiltersState {
   Predicate quick;                // the quick filters, as entered
   // Whether each quick field matches case. It is kept for an empty field too.
   std::array<bool, QUICK_FIELD_MAX> quickMatchCase = {};
-  FilterSet applied;              // what the engine has, as the user sees it
+  FilterSet applied;  // what the engine has, as the user sees it
   FiltersPhase phase;
   // A color filter that is on and cannot be used, as its pattern is not
   // right: the first of them. The app colors rows itself, so the engine never

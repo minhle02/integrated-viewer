@@ -120,8 +120,7 @@ void quickField(const size_t i_index, const float i_width,
 
   ImGui::SameLine(0.0F, ui::SPACING_2);
   if (QuickFilterBar::caseButton(matchCase, i_look)) {
-    i_dispatch.send(
-        QuickCaseSet{static_cast<QuickField>(i_index), !matchCase});
+    i_dispatch.send(QuickCaseSet{static_cast<QuickField>(i_index), !matchCase});
   }
   ImGui::PopID();
 }

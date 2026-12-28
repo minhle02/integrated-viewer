@@ -85,8 +85,8 @@ struct FiltersReplied {
 
 using FiltersMsg =
     std::variant<FilterAdded, FilterChanged, FilterRemoved, FilterMoved,
-                 FilterToggled, FiltersAllToggled, QuickEdited,
-                 QuickCaseSet, QuickApplyPressed, QuickCommitted, QuickCleared,
-                 QuickSet, LevelToggled, FiltersApplyPressed, FiltersReplied>;
+                 FilterToggled, FiltersAllToggled, QuickEdited, QuickCaseSet,
+                 QuickApplyPressed, QuickCommitted, QuickCleared, QuickSet,
+                 LevelToggled, FiltersApplyPressed, FiltersReplied>;
 
 }  // namespace iv::logcat

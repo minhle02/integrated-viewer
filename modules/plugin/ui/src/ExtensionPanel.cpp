@@ -183,7 +183,7 @@ struct ExtensionPanel::Impl {
 
   void releaseAll() {
     if (held) {
-      const Held let = std::move(*held);
+      const Held let = *held;
       held.reset();
       runRelease(let);
     }
@@ -245,7 +245,7 @@ struct ExtensionPanel::Impl {
     } else {
       running.erase(&i_component);
     }
-    held = std::move(let);
+    held = let;
   }
 
   // A press of a button that is lit, as its task runs: the task ends, and
@@ -258,7 +258,7 @@ struct ExtensionPanel::Impl {
     Held let;
     let.component = &i_component;
     let.plugin = &o_plugin;
-    held = std::move(let);  // it looks pressed until the release
+    held = let;  // it looks pressed until the release
     o_plugin.cancel(task);
   }
 
@@ -286,7 +286,7 @@ struct ExtensionPanel::Impl {
                       : actions.counterClockwise,
                   {}, let);
     }
-    held = std::move(let);
+    held = let;
   }
 
   // ---- Layout of the cards

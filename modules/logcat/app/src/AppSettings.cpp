@@ -308,8 +308,7 @@ std::vector<Cmd> AppSettings::quickCase(const FiltersState& i_state) {
 std::vector<Cmd> AppSettings::searchOptions(const SearchState& i_state) {
   std::vector<Cmd> cmds;
   cmds.emplace_back(togglesVersion());
-  cmds.emplace_back(
-      toggleCmd(SEARCH_CASE_KEY, !i_state.entered.ignoreCase));
+  cmds.emplace_back(toggleCmd(SEARCH_CASE_KEY, !i_state.entered.ignoreCase));
   cmds.emplace_back(toggleCmd(SEARCH_REGEX_KEY, i_state.regex));
   return cmds;
 }

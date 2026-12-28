@@ -227,16 +227,17 @@ TEST_CASE("LuaPlugin: each bad argument of a component is refused") {
            "ui.GridLayout{ rows = 1 }",
            "ui.Custom{ width = 10, height = 10 }",
            "ui.Custom{ width = 0, height = 10, draw = function() end }",
-           "local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(2, 1, "
-           "ui.GridLayout{ rows = 1, cols = 1 })",
-           "local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(0, 1, "
-           "ui.GridLayout{ rows = 1, cols = 1 })",
-           "local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(1, 0, "
-           "ui.GridLayout{ rows = 1, cols = 1 })",
+           ("local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(2, 1, "
+            "ui.GridLayout{ rows = 1, cols = 1 })"),
+           ("local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(0, 1, "
+            "ui.GridLayout{ rows = 1, cols = 1 })"),
+           ("local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(1, 0, "
+            "ui.GridLayout{ rows = 1, cols = 1 })"),
            "local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(1, 1, 5)",
            "local g = ui.GridLayout{ rows = 1, cols = 1 } g:at(1, 1, g)",
-           "local b = ui.IconButton{ icon = \"mic\" } local g = ui.GridLayout{ "
-           "rows = 1, cols = 2 } g:at(1, 1, b) g:at(1, 2, b)",
+           ("local b = ui.IconButton{ icon = \"mic\" } local g = "
+            "ui.GridLayout{ "
+            "rows = 1, cols = 2 } g:at(1, 1, b) g:at(1, 2, b)"),
            "card:add(5)",
            "ui.IconButton{ icon = \"mic\", key = \"A\" }",
            "ui.IconButton{ icon = \"mic\", shell = \"x\" }",

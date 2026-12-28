@@ -157,7 +157,8 @@ void on(const QuickEdited& i_msg, FiltersState& o_state, Outs& o_out) {
   o_state.quick.message = i_msg.message;
   for (uint8_t index = 0U; index < QUICK_FIELD_MAX; ++index) {
     const auto field = static_cast<QuickField>(index);
-    if (const std::optional<TextMatch>& text = quickText(o_state.quick, field)) {
+    if (const std::optional<TextMatch>& text =
+            quickText(o_state.quick, field)) {
       keepCase(field, !text->ignoreCase, o_state, o_out);
     }
   }

@@ -202,7 +202,7 @@ int newRotaryControl(lua_State* const o_lua) {
   readRotate(fields, knob.actions);
   readNudge(fields, knob.actions);
   auto component = std::make_shared<Component>();
-  component->node = std::move(knob);
+  component->node = knob;
   pushBox(o_lua, std::move(component));
   return 1;
 }

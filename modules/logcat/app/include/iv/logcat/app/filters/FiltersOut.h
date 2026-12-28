@@ -26,8 +26,7 @@ struct QuickRecentChanged {
   QuickField field = QUICK_FIELD_PID;
 };
 
-using FiltersOut =
-    std::variant<FiltersSubmitted, FilterListChanged, QuickCaseChanged,
-                 QuickRecentChanged>;
+using FiltersOut = std::variant<FiltersSubmitted, FilterListChanged,
+                                QuickCaseChanged, QuickRecentChanged>;
 
 }  // namespace iv::logcat

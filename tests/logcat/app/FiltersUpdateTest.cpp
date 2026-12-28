@@ -539,20 +539,20 @@ TEST_CASE("A reply alone, and the quick filter, give no FilterListChanged") {
 
 TEST_CASE("The case button of a quick field is kept, also with no text") {
   FiltersState state;
-  auto out = apply(state, QuickCaseSet{QUICK_FIELD_TAG, true});
+  const auto out = apply(state, QuickCaseSet{QUICK_FIELD_TAG, true});
   CHECK(state.quickMatchCase[QUICK_FIELD_TAG]);
   CHECK(has<QuickCaseChanged>(out));
   CHECK_FALSE(has<FiltersSubmitted>(out));
-  CHECK_FALSE(has<QuickCaseChanged>(
-      apply(state, QuickCaseSet{QUICK_FIELD_TAG, true})));
+  CHECK_FALSE(
+      has<QuickCaseChanged>(apply(state, QuickCaseSet{QUICK_FIELD_TAG, true})));
 }
 
 TEST_CASE("The case button applies to the text of its field at once") {
   FiltersState state;
   apply(state, quickTag("x"));
-  const bool before = !state.quick.tag->ignoreCase;
+  const bool before = !state.quick.tag.value_or(TextMatch{}).ignoreCase;
   const auto out = apply(state, QuickCaseSet{QUICK_FIELD_TAG, !before});
-  CHECK(state.quick.tag->ignoreCase == before);
+  CHECK(state.quick.tag.value_or(TextMatch{}).ignoreCase == before);
   CHECK(has<FiltersSubmitted>(out));
 }
 
