@@ -35,18 +35,18 @@ This subsection lists the choices that the design makes, and why.
 | Question | Choice | Why |
 |---|---|---|
 | What is the unit of a height? | One row of 20 px. A row of `n` text lines has the height `(20 + 16 × (n - 1)) / 20`. | `TableExtent::visibleRows` has this unit now. With all heights 1, the arithmetic gives the same results as before. VSCode uses that path. |
-| How does the arithmetic get a height? | Each function of `TableScroll` that needs heights takes a `const RowHeights&`. `OneLineHeights` gives 1 for each row. | A pointer in `TableExtent` could outlive its table, because a drag of the scrollbar keeps a `TableExtent`. |
+| How does the arithmetic get a height? | Each function of `TableScroll` that needs heights takes a `const RowHeights&`. `OneLineHeights` gives 1 for each row, and is the default argument. | A pointer in `TableExtent` could outlive its table, because a drag of the scrollbar keeps a `TableExtent`. |
 | What does the scrollbar show? | The position in rows, as now: the row at the top, against the row at the top at the end of the log. | The real height of the log needs the text of each row. That is a read of the whole file. |
 | The size of the thumb | `visibleRows / rowCount`, as now. | A thumb that uses the rows in view changes its size at each scroll. |
 | Where is the end? | The walk starts at the last row and goes up until the heights fill the view. | It looks at one view of rows at most. |
 | The end when the last rows are not here | They count as one text line each. While the view follows, each frame finds the end again. | The view is at the true end one frame after the rows arrive. |
 | The end during a drag of the thumb | `TableDrag` keeps the end that it had at the start. | The thumb must not move under the mouse when rows arrive. |
-| A jump to a row that is not in view | `TableMemory` holds the row. Each frame puts it in the middle again. The hold stops when all rows from the top of the view to that row are here, or when the user scrolls. | The rows above it arrive later and can be tall. Without the hold, they push the row out of the view. |
+| A jump to a row that is not in view | `TableMemory` holds the row and the position that it got (`TableHold`). Each frame puts it in the middle again. The hold stops when all rows from the top of the view to that row are here. It also stops when the view is at another position, when the user clicks a row, or when the row itself is not here. | The rows above it arrive later and can be tall. Without the hold, they push the row out of the view. |
 | A row above the view arrives and is tall | Nothing moves. | The position is from the top row down. |
 | The top row arrives and is tall | The part of the row above the edge stays the same part. The rows below it move down. | It occurs only after a scroll past the rows that are held. |
 | Who measures? | `TextWrap`, in `ui-kit`. It asks the font for the characters that fit, then it asks `LineBreak` for the break. | Only `ui-kit` knows the fonts. `LineBreak` has no font, so a test checks each rule alone. |
 | Why not the word wrap of Dear ImGui? | It treats a space and `. , ; ! ? "` the same. It does not break after `/`, `:` or `=`. It has no rule of the half line. | INTENT.md 3.3 needs other breaks. |
-| How long do the text lines of a row live? | One frame, in `RowWraps`. The next frame makes them again. | The key would be the text, the width, the font and the setting. A frame measures about as much text as it draws, so a longer life gains little. |
+| How long do the text lines of a row live? | One frame, in a `RowWraps` that `VirtualTable::draw` makes. The next frame makes them again. | The key would be the text, the width, the font and the setting. A frame measures about as much text as it draws, so a longer life gains little. |
 | How does the table get text to measure? | `TableSource::text(cell)`: the text, or nothing if the row is not here. | `cell()` also finds the highlights and runs the painters. A row that is measured and not drawn does not need them. |
 | How many rows load around the view? | `RowsReported::fits` says how many rows of one text line fit. The list uses the larger of `fits` and the rows in view. | With a max of 10, a view can show 6 rows. Half of that is 3 rows, and one move of the wheel passes them. |
 | Which column wraps? | `TableColumn::wraps`. Only the message has it. | The kit does not know what a message is. |
@@ -80,7 +80,7 @@ sequenceDiagram
   participant C as CellLine
   V->>R: draw(maxLines of the view)
   R->>T: draw(spec, source)
-  T->>W: start(source, message column, width, maxLines)
+  T->>W: make(source, message column, font, width, maxLines)
   T->>S: settle, jump, move, reveal (heights = RowWraps)
   S->>W: of(row)
   W->>W: source.text(row), TextWrap::lines, kept for this frame
@@ -148,7 +148,7 @@ This section shows the classes and the modules.
 | `logcat/ui` | `RowTableSpec::maxLines`, which `LogView` and `SearchPanel` fill from their input. `RowSource::text` |
 | `apps/window-common` | `LogcatPart` |
 
-`logcat/client` calls `TableScroll` with `OneLineHeights`. It leaves `fits` at 0, so the list counts the rows in view, as before.
+`logcat/client` calls `TableScroll` without heights, so it gets `OneLineHeights`. It leaves `fits` at 0, so the list counts the rows in view, as before.
 
 ### 3.2 Classes
 
@@ -165,11 +165,14 @@ classDiagram
     +end(extent, heights)$ ScrollPosition
     +settle(state, extent, heights)$ ScrollState
     +move(state, rows, extent, heights)$ ScrollState
+    +isInView(position, row, extent, heights)$ bool
     +reveal(state, row, extent, heights)$ ScrollState
+    +center(row, extent, heights)$ ScrollPosition
     +jump(state, row, extent, heights)$ ScrollState
     +visible(position, extent, heights)$ RowRange
     +rowAt(position, height, extent, heights)$ uint64
-    +thumb(position, end, extent, track)$ ScrollThumb
+    +thumb(position, extent, track, end)$ optional~ScrollThumb~
+    +atThumb(thumbTop, extent, track, end)$ ScrollPosition
   }
   class LineBreak {
     +end(text, from, fit)$ size_t
@@ -178,18 +181,22 @@ classDiagram
     +lines(font, text, width, most, out)$ bool
   }
   class RowWraps {
-    +start(source, column, width, most)
+    +RowWraps(source, WrapSpec)
+    +wraps() bool
     +of(row) double
     +lines(row) WrappedText
   }
   class WrappedText {
-    vector~TextSpan~ lines
+    span~TextSpan~ lines
     bool cut
   }
   class TableMemory {
     optional~TableDrag~ drag
-    optional~uint64~ hold
-    RowWraps wraps
+    optional~TableHold~ hold
+  }
+  class TableHold {
+    uint64 row
+    ScrollPosition position
   }
   class TableSource {
     <<interface>>
@@ -206,9 +213,10 @@ classDiagram
   TableScroll ..> RowHeights
   RowWraps ..> TextWrap
   RowWraps ..> TableSource : text
-  RowWraps *-- WrappedText
+  RowWraps ..> WrappedText
   TextWrap ..> LineBreak
-  TableMemory *-- RowWraps
+  TableMemory *-- TableHold
+  VirtualTable ..> RowWraps : one for each draw
   VirtualTable ..> TableScroll
   VirtualTable --> TableMemory
 ```
@@ -290,18 +298,20 @@ Spaces at a break stay at the end of their text line, past the edge, where they 
 
 ```cpp
 // TextWrap.h, in ui-kit
-// Replaces o_lines with the text lines of i_text, i_most at most. Whether text
+// Adds the text lines of i_text to o_lines, i_most at most. Whether text
 // was left out: the last line then leaves room for TextCut::DOTS.
 static bool lines(const FontRef& i_font, std::string_view i_text,
                   float i_width, uint32_t i_most,
                   std::vector<TextSpan>& o_lines);
 
 bool TextWrap::lines(font, text, width, most, o_lines) {
-  o_lines.clear();
   size_t from = 0;
-  while (o_lines.size() + 1 < most) {
-    const size_t fit = from + whatFits(font, text.substr(from), width);
-    if (fit == text.size()) break;
+  for (uint32_t line = 1; line < most; ++line) {
+    const size_t fit = from + TextCut::fitting(font, text.substr(from), width);
+    if (fit == text.size()) {
+      o_lines.push_back({from, fit - from});
+      return false;
+    }
     const size_t end = LineBreak::end(text, from, fit);
     o_lines.push_back({from, end - from});
     from = end;
@@ -313,7 +323,7 @@ bool TextWrap::lines(font, text, width, most, o_lines) {
 }
 ```
 
-`whatFits` stops at the width, as `TextCut::fit` does, and gives one character at least. So a message of 1 MB costs no more than the text that shows.
+`TextCut::fitting` stops at the width, as `TextCut::fit` does, and gives one character at least. So a message of 1 MB costs no more than the text that shows.
 
 If the spaces of a break end the text, no empty text line follows.
 
@@ -364,26 +374,34 @@ The offset stays from 0 up to but not 1, as now. If a row fits the room exactly,
 
 ```cpp
 // VirtualTable::draw, after settle
-if (spec.jumpTo && !TableScroll::isInView(result.scroll.position, *spec.jumpTo, extent, wraps)) {
-  memory.hold = spec.jumpTo;
-}
-const ScrollState before = result.scroll;
-bodyInput(...);
-result.scroll = scrollbarInput(...);
-if (userMoved(before, result.scroll)) {
+if (spec.jumpTo) {
+  const ScrollPosition before = result.scroll.position;
+  result.scroll = TableScroll::jump(result.scroll, *spec.jumpTo, extent, wraps);
   memory.hold.reset();
-}
-if (memory.hold) {
-  result.scroll = TableScroll::center(result.scroll, *memory.hold, extent, wraps);
-  if (allHere(source, result.scroll.position.row, *memory.hold)) {
-    memory.hold.reset();
+  if (wraps.wraps() && before != result.scroll.position) {
+    memory.hold = TableHold{*spec.jumpTo, result.scroll.position};
   }
+}
+bodyInput(...);       // a click on a row also stops the hold
+scrollbarInput(...);
+holdRow(...);
+
+void holdRow(source, extent, heights, memory, result) {
+  if (!memory.hold) return;
+  if (memory.hold->position != result.scroll.position ||  // the user scrolled
+      result.scroll.following || !source.style(memory.hold->row)) {
+    memory.hold.reset();
+    return;
+  }
+  memory.hold->position = TableScroll::center(memory.hold->row, extent, heights);
+  result.scroll.position = memory.hold->position;
+  if (each row from the top of the view to the row is here) memory.hold.reset();
 }
 ```
 
 `center` puts the middle of the row at the middle of the view. If the row is taller than the view, its first text line is at the top.
 
-A new list of rows, such as after new filters, also stops the hold.
+New filters give the rows new numbers, so the row that is held is not here. This also stops the hold.
 
 ### 4.6 The rows to load
 

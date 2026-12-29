@@ -427,7 +427,7 @@ This subsection describes the top bar and its sizes.
 
 This section describes the table that shows the log and the search results.
 
-`VirtualTable` shows the log and the search results. **It holds no rows.** It asks for the rows in view. So its cost does not grow with the log. `table-model` has the arithmetic (`TableScroll`) and the selection (`TableSelect`). The kit has the drawing, the scrollbar, the column drags, the cut text (`TextCut`), and the highlights.
+`VirtualTable` shows the log and the search results. **It holds no rows.** It asks for the rows in view. So its cost does not grow with the log. `table-model` has the arithmetic (`TableScroll`) and the selection (`TableSelect`). The kit has the drawing, the scrollbar, the column drags, the cut text (`TextCut`), and the highlights. A row can have more than one line of text: see [Logcat wrap](../logcat-wrap/DESIGN.md).
 
 ```cpp
 class TableSource {

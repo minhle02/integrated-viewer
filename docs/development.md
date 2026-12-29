@@ -326,6 +326,8 @@ uv run scripts/evict_cache.py build/logs
 - `--rows`, `--workers`, `--buffers` and `--block-size` change the sizes. The defaults are the settings of the command-line tool.
 - Run `iv_bench` with no arguments to see all options.
 
+`build/macos-release/bench/iv_table_bench` measures the time to draw a table of messages, with a max of 1, 4 and 10 text lines. It needs no logs.
+
 Use these rules to measure:
 
 - Use a release build, with logs from `scripts/log_gen.py`.
@@ -486,6 +488,14 @@ The app opens on the Integrated page. Press **Logcat** in the rail (⌘2, Ctrl+2
 | 53 | Search, then press the **×** of the search results | The search results open under the log, with all the width. **×** closes them, and the log takes all the height again. The text stays in the search field | |
 | 54 | Turn on **Re**, search `(` | The search results open and say why the search was refused. Change the text: they close | |
 | 55 | Click a line, then change the tab of the side panel. Drag the divider above the selected line | The selected line stays under both tabs. The divider changes its height, and the tab keeps room for its content | |
+| 56 | In **Settings**, set **Max lines per message** to 4. Open a log with long messages | Long messages go on more lines under the message column, in the log and in the search results. A message that needs more than 4 lines ends with "…". The logcat widget does not change | |
+| 57 | Set **Max lines per message in the widget** to 3 | Only the logcat widget changes | |
+| 58 | Type 0, then 11, in one of the two settings | The page refuses each value and shows the reason | |
+| 59 | With 10 lines, scroll with the wheel, the keys and the scrollbar, then press End | The scroll is smooth. At the end, the last row is at the bottom edge | |
+| 60 | With 10 lines, click a search result far away in a large log | The log jumps to the line. The line stays in view when the rows above it arrive | |
+| 61 | With 4 lines, click the second line of a message, then drag the edge of the tag column | The full row is selected. The messages wrap again at the new width, and the top row stays | |
+| 62 | With 4 lines, stream from a device | The view follows the last line | |
+| 63 | Close the app and start it again | Both settings are the same | |
 
 Items 24 to 34 and 46 to 50 need a device with USB debugging enabled.
 
@@ -842,7 +852,7 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png dark select --search sample path/to/a.log   # the Logcat page, set up
 ```
 
-Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT` and `--hide-tag TEXT`. Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
+Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT`, `--hide-tag TEXT` and `--lines N` (the max lines per message, 1 to 10). Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
 
 For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated-web/`. Use Chrome or Edge.
 
