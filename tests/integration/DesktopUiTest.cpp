@@ -704,7 +704,8 @@ TEST_CASE("UI: the quick filter applies on Enter, or once typing pauses") {
   viewer.frames(40U);  // two thirds of a second
   REQUIRE(viewer.shows(LINES / 2U));
 
-  viewer.click(MESSAGE_FIELD);
+  // The tag field is wide now, so the message starts further to the right.
+  viewer.click({MESSAGE_FIELD.x + 250.0F, MESSAGE_FIELD.y});
   viewer.type("line 1");
   viewer.press(ImGuiKey_Enter);
   REQUIRE(viewer.state().filters.applied.quick.message.has_value());
@@ -747,6 +748,57 @@ TEST_CASE("UI: a quick field opens its drop-down, and Enter keeps the value") {
     return i_state.filters.recent[QUICK_FIELD_TAG] == RecentValues{"even"};
   }));
   REQUIRE(!viewer.memory().top.suggest.open.has_value());
+}
+
+TEST_CASE("UI: the quick field that the user is in is wider") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  const auto wide = [&viewer] { return viewer.memory().top.quick.wide; };
+  const auto place = [&viewer] {
+    return viewer.memory().top.suggest.place.transform(
+        [](const SuggestPlace& i_place) { return i_place.field; });
+  };
+  // It takes 360 from the message, and the fields at its right move by that.
+  constexpr float EXTRA = 360.0F;
+  constexpr Point PID_FIELD{170.0F, 20.0F};
+  constexpr Point TID_FIELD{280.0F, 20.0F};
+  constexpr Point TAG_CASE{533.0F, 20.0F};
+  CHECK_FALSE(wide().has_value());
+
+  viewer.click(PID_FIELD);
+  viewer.frames(2U);
+  CHECK(wide() == SUGGEST_FIELD_PID);
+  // Its new part is the field too.
+  viewer.click({TID_FIELD.x, TID_FIELD.y});
+  viewer.frames(2U);
+  CHECK(place() == SUGGEST_FIELD_PID);
+
+  // The next field, where it is now. It is still under the mouse after that.
+  for (uint32_t click = 0U; click < 2U; ++click) {
+    viewer.click({TID_FIELD.x + EXTRA, TID_FIELD.y});
+    viewer.frames(2U);
+    CHECK(place() == SUGGEST_FIELD_TID);
+    CHECK(wide() == SUGGEST_FIELD_TID);
+  }
+
+  // A button that moves back after the click gets the click.
+  viewer.click({TAG_FIELD.x + EXTRA, TAG_FIELD.y});
+  viewer.frames(2U);
+  CHECK(wide() == SUGGEST_FIELD_TAG);
+  viewer.click({TAG_CASE.x + EXTRA, TAG_CASE.y});
+  viewer.frames(5U);
+  CHECK(viewer.state().filters.quickMatchCase.at(QUICK_FIELD_TAG));
+  CHECK_FALSE(wide().has_value());
+
+  // The level buttons do not move.
+  viewer.click(TAG_FIELD);
+  viewer.click(LEVEL_W);
+  REQUIRE(viewer.shows(LINES / 3U));
+  viewer.click(MESSAGE_FIELD);
+  viewer.frames(2U);
+  CHECK(place() == SUGGEST_FIELD_MESSAGE);
+  CHECK_FALSE(wide().has_value());
 }
 
 TEST_CASE("UI: a click outside keeps the value one time") {

@@ -31,6 +31,11 @@ constexpr float NARROWEST_ID = 52.0F;
 constexpr float NARROWEST_TAG = 96.0F;
 constexpr float WANTED_MESSAGE = 160.0F;
 constexpr float NARROWEST_MESSAGE = 100.0F;
+// The field that the user is in takes this much from the message at most, and
+// leaves it this much. It is the same for each field: after a press on a field
+// at the right of a wide one, the new wide one is still under the mouse.
+constexpr float MOST_EXTRA = 360.0F;
+constexpr float LEAST_MESSAGE = 60.0F;
 constexpr float CASE_WIDTH = 30.0F;
 // The seven level buttons, as wide as ToggleButton makes them, and the space
 // between them.
@@ -134,6 +139,21 @@ void quickField(const size_t i_index, const float i_width,
   ImGui::PopID();
 }
 
+// The field that is to be wide now. The message has the most width already.
+std::optional<SuggestField> wideOf(const SuggestMemory& i_suggest) {
+  if (i_suggest.place && i_suggest.place->field < SUGGEST_FIELD_MESSAGE) {
+    return i_suggest.place->field;
+  }
+  return std::nullopt;
+}
+
+// Whether the fields can move. A button that moves between the press and the
+// release of the mouse would lose the click.
+bool canMove() {
+  return !ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+         !ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+}
+
 void quickFields(const float i_room, const QuickFilterInput& i_input,
                  const ui::Look& i_look, QuickFilterMemory& o_memory,
                  SuggestMemory& o_suggest,
@@ -146,8 +166,17 @@ void quickFields(const float i_room, const QuickFilterInput& i_input,
                                NARROWEST_TAG, TAG_WIDTH);
   const float id =
       std::clamp((room - tag - WANTED_MESSAGE) / 2.0F, NARROWEST_ID, ID_WIDTH);
-  const std::array<float, 4> widths = {
+  std::array<float, 4> widths = {
       id, id, tag, std::max(NARROWEST_MESSAGE, room - id * 2.0F - tag)};
+  if (canMove()) {
+    o_memory.wide = wideOf(o_suggest);
+  }
+  if (o_memory.wide) {
+    float& message = widths[SUGGEST_FIELD_MESSAGE];
+    const float extra = std::clamp(message - LEAST_MESSAGE, 0.0F, MOST_EXTRA);
+    widths.at(*o_memory.wide) += extra;
+    message -= extra;
+  }
   for (size_t index = 0U; index < widths.size(); ++index) {
     if (index > 0U) {
       ImGui::SameLine(0.0F, ui::SPACING_8);
@@ -176,19 +205,24 @@ std::optional<double> QuickFilterBar::draw(
   ImGui::SameLine(0.0F, ui::SPACING_8);
   levels(i_input.filters, i_look, i_dispatch);
 
+  // The next frame has the new widths.
+  const bool moves = o_memory.wide != wideOf(o_suggest) &&
+                     !ImGui::IsMouseDown(ImGuiMouseButton_Left);
+  const std::optional<double> soon =
+      moves ? std::optional<double>(0.0) : std::nullopt;
   if (!o_memory.typedAt) {
-    return std::nullopt;
+    return soon;
   }
   const double waited = ImGui::GetTime() - *o_memory.typedAt;
   if (waited < PAUSE) {
-    return PAUSE - waited;
+    return soon.value_or(PAUSE - waited);
   }
   // A text that is held waits for Enter, a pick or leaving the field.
   if (i_input.suggester == nullptr || !i_input.suggester->isHeld()) {
     i_dispatch.send(QuickApplyPressed{});
   }
   o_memory.typedAt.reset();
-  return std::nullopt;
+  return soon;
 }
 
 }  // namespace iv::logcat

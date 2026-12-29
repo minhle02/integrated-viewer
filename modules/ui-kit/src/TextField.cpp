@@ -96,6 +96,18 @@ TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
         static_cast<uint32_t>(flags) |
         static_cast<uint32_t>(ImGuiInputTextFlags_CallbackAlways));
   }
+  // Dear ImGui keeps how far a long text is scrolled when the field gets
+  // another width. It starts again from the cursor.
+  const ImGuiID widthId = ImGui::GetID("##width");
+  if (storage.GetFloat(widthId, width) != width) {
+    if (ImGuiInputTextState* const state =
+            ImGui::GetInputTextState(ImGui::GetID("##text"));
+        state != nullptr) {
+      state->Scroll.x = 0.0F;
+      state->CursorFollow = true;
+    }
+  }
+  storage.SetFloat(widthId, width);
   if (multiline) {
     ImGui::InputTextMultiline("##text", &text, ImVec2(width, i_spec.height),
                               flags);

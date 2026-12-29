@@ -2,6 +2,7 @@
 // top left, and given mouse and key events as a backend would.
 
 #include <imgui.h>
+#include <imgui_internal.h>  // the scroll of a text field
 
 #include <array>
 #include <catch2/catch_approx.hpp>
@@ -470,6 +471,29 @@ TEST_CASE("A text field takes an edit, with or without the keyboard") {
   screen.settle();
   type("w");
   CHECK(value == "wxy");
+}
+
+TEST_CASE("A text field that gets wider shows its text from the start") {
+  std::string value = "^1320$|^2201$|^6188$";
+  float width = 72.0F;
+  Screen screen([&](const Look& i_look) {
+    const TextFieldResult result =
+        TextField::draw({.value = value, .width = width}, i_look);
+    value = result.changed.value_or(value);
+  });
+  const auto scroll = [] {
+    return ImGui::GetCurrentContext()->InputTextState.Scroll.x;
+  };
+  screen.click(20.0F, MIDDLE);
+  screen.press(ImGuiKey_End);
+  CHECK(scroll() > 0.0F);
+  width = 400.0F;
+  screen.settle();
+  CHECK(scroll() == 0.0F);
+  // Narrow again: the cursor stays in sight.
+  width = 72.0F;
+  screen.settle();
+  CHECK(scroll() > 0.0F);
 }
 
 TEST_CASE("The suggestions scroll to the row that the keys chose") {
