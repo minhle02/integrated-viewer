@@ -28,8 +28,8 @@ The types are the only list of the calls. This file does not repeat them.
 | Target | Plugins |
 |---|---|
 | Integrated app, desktop (macOS and Windows) | Yes |
-| Integrated app, web (`integrated.html`) | Yes |
-| Logcat app (`logcat.html`), VSCode, command line | No |
+| Integrated app, web (`integrated-web/index.html`) | Yes |
+| Logcat app (`logcat-web/index.html`), VSCode, command line | No |
 
 ## 3. Start a plugin repository
 
@@ -120,10 +120,10 @@ On desktop, put the pack, or the plugin folder, into the `plugins` folder of the
 
 Then press **Reload** in **Settings > Extensions**. A plugin of this folder replaces a plugin of the app that has the same name.
 
-On the web, the website gives the plugins. It serves each pack or plugin folder, and lists the URLs before the app starts:
+On the web, the website gives the plugins. It serves each pack or plugin folder, and lists the URLs before the app starts. A URL without a `/` at its start is relative to the folder of the page:
 
 ```js
-window.ivPlugins = ['/plugins/recorder.ivplugin'];
+window.ivPlugins = ['plugins/recorder.ivplugin'];
 ```
 
 ## 9. Share the source code

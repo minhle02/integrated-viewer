@@ -41,19 +41,22 @@ target_link_options(iv_integrated_web PRIVATE
   # The fonts, where BundledFonts looks for them, and the server file, where
   # Main looks for it.
   "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/fonts@/assets/fonts\""
-  # The plugins that ship with the app. The page adds /user-plugins before main.
-  "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/plugins@/plugins\""
   "SHELL:--preload-file \"${IV_SCRCPY_SERVER_FILE}@${IV_INTEGRATED_WEB_SERVER_PATH}\"")
-file(GLOB_RECURSE IV_INTEGRATED_WEB_ASSETS CONFIGURE_DEPENDS
-  "${PROJECT_SOURCE_DIR}/assets/fonts/*" "${PROJECT_SOURCE_DIR}/assets/plugins/*")
+# The plugins that ship with the app. The page adds /user-plugins before main.
+foreach(folder IN LISTS IV_PLUGIN_FOLDERS)
+  cmake_path(GET folder FILENAME name)
+  target_link_options(iv_integrated_web PRIVATE
+    "SHELL:--preload-file \"${folder}@/plugins/${name}\"")
+endforeach()
+file(GLOB_RECURSE IV_INTEGRATED_WEB_FONTS CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/assets/fonts/*")
 set_property(TARGET iv_integrated_web APPEND PROPERTY LINK_DEPENDS
-  ${IV_INTEGRATED_WEB_ASSETS} ${IV_SCRCPY_SERVER_FILE})
+  ${IV_INTEGRATED_WEB_FONTS} ${IV_PLUGIN_FILES} ${IV_SCRCPY_SERVER_FILE})
 
 # The page, written from its template, and the files that it loads, with a
 # hash of their content in their names. The .wasm and .data are packed.
-iv_web_page(iv_integrated_web PAGE integrated.html.in)
+iv_web_page(iv_integrated_web FOLDER integrated-web PAGE index.html.in)
 
-# Beside the logcat viewer, in the same folder of the same component: the
-# license of libvterm.
+# The license of libvterm, which only this app links.
 install(FILES "${libvterm_SOURCE_DIR}/LICENSE"
-  DESTINATION licenses RENAME libvterm-MIT.txt COMPONENT web)
+  DESTINATION integrated-web/licenses RENAME libvterm-MIT.txt COMPONENT web)

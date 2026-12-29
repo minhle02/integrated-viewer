@@ -55,12 +55,18 @@ bool isSearching(const SearchState& i_state) {
 
 // One function for each message. A message without one stops the build.
 
-void on(const SearchEdited& i_msg, SearchState& o_state, Outs&) {
+void on(const SearchEdited& i_msg, SearchState& o_state, Outs& o_out) {
+  if (o_state.entered.ignoreCase != i_msg.entered.ignoreCase) {
+    o_out.emplace_back(SearchOptionsChanged{});
+  }
   o_state.entered = i_msg.entered;
   o_state.refusal.reset();
 }
 
-void on(const SearchRegexSet& i_msg, SearchState& o_state, Outs&) {
+void on(const SearchRegexSet& i_msg, SearchState& o_state, Outs& o_out) {
+  if (o_state.regex != i_msg.regex) {
+    o_out.emplace_back(SearchOptionsChanged{});
+  }
   o_state.regex = i_msg.regex;
   o_state.refusal.reset();
 }

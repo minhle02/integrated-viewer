@@ -28,23 +28,7 @@ file(GLOB IV_WEB_FONTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/assets/fonts/*")
 set_property(TARGET iv_logcat_web APPEND PROPERTY LINK_DEPENDS ${IV_WEB_FONTS})
 
 # The page, written from its template, and the files that it loads, with a
-# hash of their content in their names. The .wasm and .data are packed.
-iv_web_page(iv_logcat_web PAGE logcat.html.in)
-
-# The folder a web server is pointed at:
-#   cmake --install build/web-release --component web --prefix dist/web
-# The component keeps out what dependencies would install.
-install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/licenses
-  DESTINATION .
-  COMPONENT web)
-foreach(item
-    "${absl_SOURCE_DIR}/LICENSE|Abseil-Apache.txt"
-    "${imgui_SOURCE_DIR}/LICENSE.txt|DearImGui-MIT.txt"
-    "${re2_SOURCE_DIR}/LICENSE|RE2-BSD.txt"
-    "${sdl3_SOURCE_DIR}/LICENSE.txt|SDL-Zlib.txt"
-    "${tomlplusplus_SOURCE_DIR}/LICENSE|tomlplusplus-MIT.txt")
-  string(REPLACE "|" ";" item "${item}")
-  list(GET item 0 source)
-  list(GET item 1 name)
-  install(FILES "${source}" DESTINATION licenses RENAME "${name}" COMPONENT web)
-endforeach()
+# hash of their content in their names. The .wasm and .data are packed. The
+# install puts them in the folder of this app, beside the shared files that
+# apps/web-common puts there.
+iv_web_page(iv_logcat_web FOLDER logcat-web PAGE index.html.in)

@@ -206,6 +206,14 @@ std::optional<ReadIntent> ofPanels(const fb::Intent& i_intent) {
     }
     case fb::IntentBody::QuickClear:
       return toFilters(QuickCleared{});
+    case fb::IntentBody::QuickCase: {
+      const auto& pressed = *i_intent.body_as_QuickCase();
+      if (pressed.field() >= QUICK_FIELD_MAX) {
+        return std::nullopt;
+      }
+      return toFilters(QuickCaseSet{static_cast<QuickField>(pressed.field()),
+                                    pressed.match_case()});
+    }
     case fb::IntentBody::LevelToggle: {
       const uint8_t level = i_intent.body_as_LevelToggle()->level();
       if (level == LOG_LEVEL_UNKNOWN || level >= LOG_LEVEL_MAX) {

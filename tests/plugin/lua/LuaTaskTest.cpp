@@ -428,9 +428,9 @@ TEST_CASE("Tasks: a press gives the task that still runs, until it ends") {
   const auto& column = loaded->column();
   const auto pressOf = [&](const size_t i_index) {
     const auto& button = std::get<IconButton>(column.cells.at(i_index)->node);
-    return loaded->plugin->call(std::get<FunctionRef>(button.press),
-                                {CALL_KIND_PLAIN, 0, DIRECTION_UP, false},
-                                MIRROR_SLOT_FIRST);
+    return loaded->plugin->call(
+        testsupport::Required::of(button.action.pressed), CallArgs{},
+        MIRROR_SLOT_FIRST);
   };
   const std::optional<uint64_t> waiting = pressOf(0U);
   REQUIRE(waiting.has_value());
@@ -447,7 +447,7 @@ TEST_CASE("Tasks: the tasks of a card end when its mirror stops") {
   const auto loaded = load(R"(
     task.spawn(function() task.sleep(100000) end)
     plugin.registerMirrorPluginCard{ build = function(card, scrcpyChannel)
-      card:add(ui.IconButton{ icon = "mic", key = "HOME" })
+      card:add(ui.IconButton{ icon = "mic" })
       -- A task that build spawns belongs to the card too.
       task.spawn(function()
         local guard <close> = setmetatable({}, {

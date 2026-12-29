@@ -14,6 +14,7 @@
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/OverlayScene.h"
 #include "iv/plugin/lua/LuaPlugin.h"
+#include "support/Required.h"
 
 namespace iv::plugin::test {
 
@@ -123,9 +124,8 @@ using Calls = std::vector<std::string>;
 inline void press(Loaded& o_loaded) {
   const auto& button =
       std::get<IconButton>(o_loaded.column().cells.at(0U)->node);
-  o_loaded.plugin->call(std::get<FunctionRef>(button.press),
-                        {CALL_KIND_PLAIN, 0, DIRECTION_UP, false},
-                        MIRROR_SLOT_FIRST);
+  o_loaded.plugin->call(testsupport::Required::of(button.action.pressed),
+                        CallArgs{}, MIRROR_SLOT_FIRST);
 }
 
 }  // namespace iv::plugin::test

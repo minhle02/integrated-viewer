@@ -38,7 +38,7 @@ This section shows the main parts and how they work together.
 
 This section explains how the app picks its wiring. A **wiring** is the group of parts that the app uses for the engine, the files and the devices.
 
-When it starts, `WebApp` picks one wiring. Before the app starts, `logcat.html` loads the site's `host.js`, if there is one.
+When it starts, `WebApp` picks one wiring. Before the app starts, `logcat-web/index.html` loads the site's `host.js`, if there is one.
 
 ```mermaid
 flowchart TB
@@ -69,7 +69,7 @@ sequenceDiagram
     participant B as Browser
     participant S as Server
     participant M as main()
-    B->>S: logcat.html, XzDecoder-<hash>.js
+    B->>S: logcat-web/index.html, XzDecoder-<hash>.js
     opt not cross-origin isolated
         B->>B: register CoiServiceWorker.js, reload one time
     end
@@ -258,7 +258,7 @@ This section lists the build flags and the presets.
 | Environment | `-sENVIRONMENT=web,worker` |
 | Fonts | Preloaded into `iv_logcat_web.data` at `/assets/fonts`. So `BundledFonts` does not change. The Hangul font (1.6 MB) has only Hangul characters, because a browser has no system font for Hangul. |
 
-The preset `web-release` builds the app. The command `cmake --install build/web-release --component web --prefix dist/web` makes the folder.
+The preset `web-release` builds the app. The command `cmake --install build/web-release --component web --prefix dist/web` makes the folders `logcat-web` and `integrated-web`.
 
 ### 4.1 Packed files
 

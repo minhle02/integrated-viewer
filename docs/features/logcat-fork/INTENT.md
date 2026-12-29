@@ -77,7 +77,7 @@ This section lists each target.
 | Target | The new window | The source capture |
 |---|---|---|
 | Desktop, macOS and Windows | A new process of `iv_integrated_desktop`, with the same `--adb`. | The fork window reads it in `temp-live-run`, beside the program. |
-| Web | A new tab of `integrated.html`, at the same address. | The fork window reads it in the private file system of the browser (OPFS). Both tabs have the same origin, so they share it. |
+| Web | A new tab of `integrated-web/index.html`, at the same address. | The fork window reads it in the private file system of the browser (OPFS). Both tabs have the same origin, so they share it. |
 
 The fork window reaches the device as the source window does: through the ADB server of the machine, or through the website's host (`window.ivAdbHost`). Two streams of one device at the same time are normal for ADB.
 

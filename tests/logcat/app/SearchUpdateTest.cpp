@@ -37,7 +37,7 @@ bool is(const SearchState& i_state) {
   return std::holds_alternative<Phase>(i_state.phase);
 }
 
-SearchEdited typed(const char* i_pattern) { return {{i_pattern, false}}; }
+SearchEdited typed(const char* i_pattern) { return {{i_pattern, true}}; }
 
 // A search the engine has taken.
 SearchState taken(const char* i_pattern = "boom") {
@@ -250,6 +250,14 @@ TEST_CASE("A search that is not there is not restarted") {
   REQUIRE(is<SearchIdle>(state));
 }
 
+TEST_CASE("A change of a search button is told, typing is not") {
+  SearchState state;
+  CHECK(apply(state, SearchEdited{{"a", true}}).empty());
+  CHECK(only<SearchOptionsChanged>(apply(state, SearchEdited{{"a", false}})));
+  CHECK(only<SearchOptionsChanged>(apply(state, SearchRegexSet{true})));
+  CHECK(apply(state, SearchRegexSet{true}).empty());
+}
+
 }  // namespace
 TEST_CASE("A search is not a regular expression until the user says so") {
   SearchState state;
@@ -314,7 +322,7 @@ TEST_CASE("Switching the mode searches nothing, and forgets a refusal") {
   apply(state, SearchReplied{RequestError{}});
   REQUIRE(state.refusal.has_value());
   const auto out = apply(state, SearchRegexSet{false});
-  REQUIRE(out.empty());
+  REQUIRE(only<SearchSubmitted>(out) == nullptr);
   REQUIRE(!state.refusal.has_value());
   REQUIRE(is<SearchIdle>(state));
   // Typed again as text, the same "(" is a plain character.

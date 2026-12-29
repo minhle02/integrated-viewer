@@ -82,10 +82,8 @@ struct Held {
   const Component* component = nullptr;
   std::optional<RotaryPart> part;
   LuaPlugin* plugin = nullptr;
-  // The short form of a key: it goes up.
-  std::optional<uint32_t> keyUp;
   // What runs on release, in the plugin.
-  Action onRelease;
+  std::optional<FunctionRef> onReleased;
   CallArgs releaseArgs;
 };
 
@@ -174,47 +172,18 @@ struct ExtensionPanel::Impl {
   // The task that the last press of a button started, while it may run: the
   // button stays lit until it ends, such as while the user selects a region.
   std::unordered_map<const Component*, uint64_t> running;
-  float wheelCarry = 0.0F;
 
   // ---- Releasing
 
-  // A key of a short form, to the panel's mirror. Dropped with no mirror.
-  void sendKey(const KeyAction i_action, const uint32_t i_code) const {
-    if (ScrcpyChannel* const channel = host.scrcpyChannel(slot);
-        channel != nullptr && channel->ready()) {
-      channel->key(i_action, i_code);
-    }
-  }
-
-  // A command of a short form, to the device of the window.
-  void sendShell(const std::string& i_command) const {
-    if (AdbDeviceChannel* const channel = host.adbDeviceChannel();
-        channel != nullptr && channel->ready()) {
-      channel->shell(i_command);
-    }
-  }
-
   void runRelease(const Held& i_held) {
-    if (i_held.keyUp) {
-      sendKey(KEY_ACTION_UP, *i_held.keyUp);
-    }
-    if (i_held.plugin == nullptr) {
-      return;
-    }
-    if (const auto* const shell = std::get_if<ShellForm>(&i_held.onRelease)) {
-      sendShell(shell->command);
-    } else if (const auto* const key =
-                   std::get_if<KeyForm>(&i_held.onRelease)) {
-      sendKey(KEY_ACTION_UP, key->code);
-    } else if (const auto* const function =
-                   std::get_if<FunctionRef>(&i_held.onRelease)) {
-      i_held.plugin->call(*function, i_held.releaseArgs, slot);
+    if (i_held.plugin != nullptr && i_held.onReleased) {
+      i_held.plugin->call(*i_held.onReleased, i_held.releaseArgs, slot);
     }
   }
 
   void releaseAll() {
     if (held) {
-      const Held let = std::move(*held);
+      const Held let = *held;
       held.reset();
       runRelease(let);
     }
@@ -225,11 +194,9 @@ struct ExtensionPanel::Impl {
     }
   }
 
-  // The plugins went: no Lua runs, and only a key that is down goes up.
+  // The plugins went: no Lua runs. The host lets go of the keys and fingers
+  // of a plugin that goes.
   void dropStale() {
-    if (held && held->keyUp) {
-      sendKey(KEY_ACTION_UP, *held->keyUp);
-    }
     held.reset();
     customs.clear();
     hitHeld.clear();
@@ -240,52 +207,17 @@ struct ExtensionPanel::Impl {
 
   // ---- Pressing
 
-  // Runs an action once. A key goes down and up: for a click on a ring.
-  void runOnce(LuaPlugin& o_plugin, const Action& i_action,
-               const CallArgs& i_args) {
-    if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
-      sendShell(shell->command);
-    } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
-      sendKey(KEY_ACTION_DOWN, key->code);
-      sendKey(KEY_ACTION_UP, key->code);
-    } else if (const auto* const function =
-                   std::get_if<FunctionRef>(&i_action)) {
-      o_plugin.call(*function, i_args, slot);
-    }
-  }
-
-  // The press of an action that is held until the mouse goes up.
-  // i_plainArgs: what onPressed and onReleased are called with. Gives the task
-  // of a function that did not end at once.
+  // The press of an action that is held until the mouse goes up. Gives the
+  // task of an onPressed that did not end at once.
   std::optional<uint64_t> pressAction(LuaPlugin& o_plugin,
                                       const Action& i_action,
-                                      const CallArgs& i_pressArgs,
-                                      const CallArgs& i_releaseArgs,
-                                      const CallArgs& i_plainArgs, Held& o_held,
-                                      const bool i_functionAtRelease) {
-    std::optional<uint64_t> task;
-    if (const auto* const shell = std::get_if<ShellForm>(&i_action)) {
-      sendShell(shell->command);
-    } else if (const auto* const key = std::get_if<KeyForm>(&i_action)) {
-      sendKey(KEY_ACTION_DOWN, key->code);
-      o_held.keyUp = key->code;
-    } else if (const auto* const function =
-                   std::get_if<FunctionRef>(&i_action)) {
-      task = o_plugin.call(*function, i_pressArgs, slot);
-      if (i_functionAtRelease) {
-        o_held.onRelease = *function;
-        o_held.releaseArgs = i_releaseArgs;
-      }
-    } else if (const auto* const pair = std::get_if<PressedForm>(&i_action)) {
-      if (pair->pressed) {
-        task = o_plugin.call(*pair->pressed, i_plainArgs, slot);
-      }
-      if (pair->released) {
-        o_held.onRelease = *pair->released;
-        o_held.releaseArgs = i_plainArgs;
-      }
+                                      const CallArgs& i_args, Held& o_held) {
+    o_held.onReleased = i_action.released;
+    o_held.releaseArgs = i_args;
+    if (!i_action.pressed) {
+      return std::nullopt;
     }
-    return task;
+    return o_plugin.call(*i_action.pressed, i_args, slot);
   }
 
   // The task that a press of the button started runs still.
@@ -306,18 +238,14 @@ struct ExtensionPanel::Impl {
     Held let;
     let.component = &i_component;
     let.plugin = &o_plugin;
-    const CallArgs plain{CALL_KIND_PLAIN, 0, DIRECTION_UP, false};
     const std::optional<uint64_t> task =
-        pressAction(o_plugin, i_button.press, plain, {}, plain, let, false);
+        pressAction(o_plugin, i_button.action, {}, let);
     if (task) {
       running[&i_component] = *task;
     } else {
       running.erase(&i_component);
     }
-    // The release slot is its own action.
-    let.onRelease = i_button.release;
-    let.releaseArgs = plain;
-    held = std::move(let);
+    held = let;
   }
 
   // A press of a button that is lit, as its task runs: the task ends, and
@@ -330,7 +258,7 @@ struct ExtensionPanel::Impl {
     Held let;
     let.component = &i_component;
     let.plugin = &o_plugin;
-    held = std::move(let);  // it looks pressed until the release
+    held = let;  // it looks pressed until the release
     o_plugin.cancel(task);
   }
 
@@ -342,31 +270,23 @@ struct ExtensionPanel::Impl {
     let.plugin = &o_plugin;
     const RotaryActions& actions = i_knob.actions;
     if (i_part.kind == ROTARY_PART_KIND_CENTER) {
-      pressAction(o_plugin, actions.center,
-                  {CALL_KIND_PRESS, 0, DIRECTION_UP, true},
-                  {CALL_KIND_RELEASE, 0, DIRECTION_UP, false},
-                  {CALL_KIND_PLAIN, 0, DIRECTION_UP, false}, let, true);
+      pressAction(o_plugin, actions.center, {}, let);
     } else if (i_part.kind == ROTARY_PART_KIND_NUDGE) {
       const Action& own = actions.nudge.at(i_part.direction);
-      const Action& action =
-          std::holds_alternative<std::monostate>(own) ? actions.nudgeAll : own;
-      pressAction(o_plugin, action,
-                  {CALL_KIND_NUDGE, 0, i_part.direction, true},
-                  {CALL_KIND_NUDGE, 0, i_part.direction, false},
-                  {CALL_KIND_DIRECTION, 0, i_part.direction, false}, let, true);
+      if (own.pressed || own.released) {
+        pressAction(o_plugin, own, {}, let);
+      } else {
+        pressAction(o_plugin, actions.nudgeAll,
+                    {CALL_KIND_DIRECTION, i_part.direction}, let);
+      }
     } else {
-      step(o_plugin, i_knob,
-           i_part.kind == ROTARY_PART_KIND_RING_CLOCKWISE ? 1 : -1);
+      pressAction(o_plugin,
+                  i_part.kind == ROTARY_PART_KIND_RING_CLOCKWISE
+                      ? actions.clockwise
+                      : actions.counterClockwise,
+                  {}, let);
     }
-    held = std::move(let);
-  }
-
-  // One step of the ring: +1 is clockwise.
-  void step(LuaPlugin& o_plugin, const RotaryControl& i_knob,
-            const int32_t i_steps) {
-    const Action& action = i_steps > 0 ? i_knob.actions.clockwise
-                                       : i_knob.actions.counterClockwise;
-    runOnce(o_plugin, action, {CALL_KIND_ROTATE, i_steps, DIRECTION_UP, false});
+    held = let;
   }
 
   // ---- Layout of the cards
@@ -1094,7 +1014,6 @@ struct ExtensionPanel::Impl {
                 const ui::Look& i_look, const PaintContext& i_context,
                 bool& o_wheelUsed) {
     ImGui::PushID(&i_component);
-    const ImGuiIO& io = ImGui::GetIO();
     if (const auto* const grid = std::get_if<GridLayout>(&i_component.node)) {
       PanelPaint::gridBackground(i_context, *grid, i_rect);
     } else if (const auto* const button =
@@ -1118,8 +1037,7 @@ struct ExtensionPanel::Impl {
                taskRuns(o_plugin, i_component)});
     } else if (const auto* const knob =
                    std::get_if<RotaryControl>(&i_component.node)) {
-      drawKnob(o_plugin, i_component, *knob, i_rect, i_enabled, i_context,
-               o_wheelUsed);
+      drawKnob(o_plugin, i_component, *knob, i_rect, i_enabled, i_context);
     } else if (const auto* const custom =
                    std::get_if<Custom>(&i_component.node)) {
       drawCustom(o_plugin, *custom, i_rect, i_enabled, i_look, i_context,
@@ -1129,7 +1047,6 @@ struct ExtensionPanel::Impl {
       drawSlider(o_plugin, *slider, i_rect, i_enabled, i_context);
     }
     ImGui::PopID();
-    static_cast<void>(io);
   }
 
   // The buttons step the value, and repeat while they are held. A drag on the
@@ -1176,8 +1093,7 @@ struct ExtensionPanel::Impl {
 
   void drawKnob(LuaPlugin& o_plugin, const Component& i_component,
                 const RotaryControl& i_knob, const Rect& i_rect,
-                const bool i_enabled, const PaintContext& i_context,
-                bool& o_wheelUsed) {
+                const bool i_enabled, const PaintContext& i_context) {
     const ImGuiIO& io = ImGui::GetIO();
     const Pressed state =
         claim(ImGui::GetID("part"), i_rect,
@@ -1192,18 +1108,6 @@ struct ExtensionPanel::Impl {
     }
     if (state.pressed && i_enabled && !held && under) {
       pressRotary(o_plugin, i_component, i_knob, *under);
-    }
-    // The wheel turns the ring, a step for each notch, down is clockwise.
-    if (under) {
-      o_wheelUsed = true;
-      wheelCarry += io.MouseWheel;
-      while (wheelCarry <= -1.0F || wheelCarry >= 1.0F) {
-        const int32_t direction = wheelCarry < 0.0F ? 1 : -1;
-        wheelCarry += wheelCarry < 0.0F ? 1.0F : -1.0F;
-        step(o_plugin, i_knob, direction);
-      }
-    } else if (!state.hovered) {
-      wheelCarry = 0.0F;
     }
     std::optional<RotaryPart> heldPart;
     if (held && held->component == &i_component) {

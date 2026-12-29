@@ -91,7 +91,7 @@ This section shows how the data moves between the main parts.
 
 ```mermaid
 flowchart TB
-  subgraph IA["window of iv_integrated_desktop / integrated.html"]
+  subgraph IA["window of iv_integrated_desktop / integrated-web/index.html"]
     L["frame loop"]
     B["menu bar runtime<br/>MenuBarState"]
     S["shell runtime<br/>IntegratedState: page, layout,<br/>pending, active"]

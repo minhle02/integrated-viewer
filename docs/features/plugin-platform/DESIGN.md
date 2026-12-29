@@ -176,7 +176,7 @@ page.id                             -- "apps"
 page:isShown()                      --> true while the user sees the page
 ```
 
-A card has the same calls except `id` and `isShown`. The app builds a card for each mirror's panel, with that mirror's `scrcpyChannel`. The short forms `key` and `shell` of an `IconButton` go to the card's mirror and to `adbDeviceChannel`.
+A card has the same calls except `id` and `isShown`. The app builds a card for each mirror's panel, with that mirror's `scrcpyChannel`. A handler of a card sends a key or a touch to the card's mirror through that `scrcpyChannel`.
 
 A card lives while its mirror runs:
 
@@ -215,11 +215,11 @@ c:parent()          --> the container, or nil
 |---|---|---|---|
 | `Text` | `text`, `size` (`"normal"`, `"small"`, `"title"`), `mono`, `color` | `setText`, `getText` | none |
 | `Button` | `text`, `icon`, `kind` (`"normal"`, `"main"`; the UI kit has no other kind for now) | `setText` | `onPressed()`, `onReleased()` |
-| `IconButton` | `icon`, `text`, `key`, `shell` (as API 1) | `setText` | `onPressed()`, `onReleased()` |
+| `IconButton` | `icon`, `text` | `setText` | `onPressed()`, `onReleased()` |
 | `ToggleButton` | `text`, `icon`, `value` (boolean) | value API | `onChanged(on)` |
 
 - `color` takes a name of the theme or a user color: `"dim"`, `"red"`, `"teal"`. Never a number.
-- A `Button` with `key` or `shell` does not exist: these short forms stay on `IconButton`.
+- Each button, and each part of a knob, acts only through `onPressed` and `onReleased`. There are no short forms for a key or a shell command.
 
 #### 2.7.3 Values
 
@@ -260,7 +260,7 @@ All have the value API: `getValue()`, `setValue(v)`, which gives back the value 
 
 | Component | Fields |
 |---|---|
-| `RotaryControl` | as API 1, with no `dev` argument: `center(pressed)`, `rotate(steps)`, `nudge(direction, pressed)` |
+| `RotaryControl` | `nudges`, `size`, and `center`, `rotate.cw`, `rotate.ccw`, `nudge`, each a table of `onPressed` and `onReleased`. A `nudge` for all directions gets the direction. The parts act only when the user presses them: the wheel does nothing |
 | `Custom` | `width`, `height`, `draw(ui)` in each frame, with the drawing calls of API 1 |
 
 ### 2.8 `helper`

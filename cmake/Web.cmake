@@ -22,10 +22,15 @@ endif()
 # IV_XZ_DECODER_JS, for the pages. See cmake/WebStage.cmake.
 set(IV_WEB_COMMON_NAMES "${PROJECT_BINARY_DIR}/apps/web-common/WebCommonNames.cmake")
 
+# The folders of the web apps in the install of the web component. Each app has
+# its page, index.html, and all that the page loads, so a site can serve either
+# folder alone.
+set(IV_WEB_APP_FOLDERS logcat-web integrated-web)
+
 # Makes the page of a web app, and installs it with the files that it loads.
 # See docs/features/web-file-names/DESIGN.md.
 #
-#   iv_web_page(<target> PAGE <page.html.in> [FILES KEY=path...])
+#   iv_web_page(<target> FOLDER <folder> PAGE <page.html.in> [FILES KEY=path...])
 #
 # Each time the app links, its .wasm and .data are packed into .xz files, about
 # a third of their size. The page fetches those, and unpacks them with
@@ -34,9 +39,9 @@ set(IV_WEB_COMMON_NAMES "${PROJECT_BINARY_DIR}/apps/web-common/WebCommonNames.cm
 # hash of their content in their names, and writes the page from its template.
 # The template names them as @IV_APP_JS@, @IV_APP_WASM@, @IV_APP_DATA@ and
 # @IV_<KEY>@, and the shared files as WebCommonNames.cmake names them. The
-# install removes the files of earlier builds, then copies web/.
+# install removes the files of earlier builds, then copies web/ into <folder>.
 function(iv_web_page target)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "PAGE" "FILES")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "FOLDER;PAGE" "FILES")
   set(dir "$<TARGET_FILE_DIR:${target}>")
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} "-DFILE=${dir}/${target}.wasm"
@@ -74,17 +79,17 @@ function(iv_web_page target)
     VERBATIM)
   add_custom_target(${target}_page ALL DEPENDS "${page}")
   add_dependencies(${target}_page iv_web_common)
-  iv_web_install_stage("${folder}")
+  iv_web_install_stage("${folder}" "${arg_FOLDER}")
 endfunction()
 
-# Installs a stage folder of cmake/WebStage.cmake into the web component:
-# first removes the files that it replaces, then copies it.
-function(iv_web_install_stage folder)
+# Installs a stage folder of cmake/WebStage.cmake into a folder of the web
+# component: first removes the files that it replaces, then copies it.
+function(iv_web_install_stage folder destination)
   install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\"
-    \"-DSTAGED=${folder}\" \"-DPREFIX=\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\"
+    \"-DSTAGED=${folder}\" \"-DPREFIX=\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}\"
     -P \"${PROJECT_SOURCE_DIR}/cmake/WebPrune.cmake\" COMMAND_ERROR_IS_FATAL ANY)"
     COMPONENT web)
-  install(DIRECTORY "${folder}/" DESTINATION . COMPONENT web)
+  install(DIRECTORY "${folder}/" DESTINATION "${destination}" COMPONENT web)
 endfunction()
 
 # Links a JavaScript library into whatever links the target.

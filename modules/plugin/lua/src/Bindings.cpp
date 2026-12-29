@@ -65,81 +65,43 @@ uint32_t keyCodeAt(lua_State* const o_lua, const int32_t i_index,
                    i_what));
 }
 
-bool isPressedForm(const Fields& i_fields) {
-  return i_fields.has("onPressed") || i_fields.has("onReleased");
-}
-
-// An action: a function, or a table with `key` or `shell`. A part that is held
-// (i_held) takes `onPressed` and `onReleased` as well.
+// A part of a knob: { onPressed = f, onReleased = g }, with one of them at
+// least.
 Action actionAt(lua_State* const o_lua, const int32_t i_index,
-                const std::string& i_what, const bool i_held = false) {
+                const std::string& i_what) {
   const int32_t index = lua_absindex(o_lua, i_index);
-  if (lua_type(o_lua, index) == LUA_TFUNCTION) {
-    return refOf(o_lua, index);
-  }
   if (lua_type(o_lua, index) != LUA_TTABLE) {
-    if (i_held) {
-      fail(std::format(
-          "{} must be a function, {{ key = ... }}, {{ shell = ... }} or "
-          "{{ onPressed = ..., onReleased = ... }}",
-          i_what));
-    }
-    fail(std::format(
-        "{} must be a function, {{ key = ... }} or {{ shell = ... }}", i_what));
+    fail(std::format("{} must be {{ onPressed = ..., onReleased = ... }}",
+                     i_what));
   }
   const Fields fields(o_lua, index, i_what);
-  if (i_held && isPressedForm(fields)) {
-    fields.allow({"onPressed", "onReleased"});
-    PressedForm form;
-    form.pressed = optionalFunction(fields, "onPressed");
-    form.released = optionalFunction(fields, "onReleased");
-    return form;
+  fields.allow({"onPressed", "onReleased"});
+  Action action{optionalFunction(fields, "onPressed"),
+                optionalFunction(fields, "onReleased")};
+  if (!action.pressed && !action.released) {
+    fail(std::format("{} needs onPressed or onReleased", i_what));
   }
-  fields.allow({"key", "shell"});
-  const bool hasKey = fields.has("key");
-  const bool hasShell = fields.has("shell");
-  if (hasKey == hasShell) {
-    fail(std::format("{} needs one of key and shell", i_what));
-  }
-  if (hasKey) {
-    fields.push("key");
-    const uint32_t code = keyCodeAt(o_lua, -1, i_what);
-    lua_pop(o_lua, 1);
-    return KeyForm{code};
-  }
-  const auto command = fields.string("shell");
-  if (!command || command->empty()) {
-    fail(std::format("{}: shell needs a command", i_what));
-  }
-  return ShellForm{std::string(*command)};
+  return action;
 }
 
 // The action of a field, if the field is there.
 std::optional<Action> optionalAction(const Fields& i_fields,
-                                     const char* const i_name,
-                                     const bool i_held = false) {
+                                     const char* const i_name) {
   if (i_fields.push(i_name) == LUA_TNIL) {
     lua_pop(i_fields.lua(), 1);
     return std::nullopt;
   }
-  Action action =
-      actionAt(i_fields.lua(), -1,
-               std::format("{}: {}", i_fields.what(), i_name), i_held);
+  Action action = actionAt(i_fields.lua(), -1,
+                           std::format("{}: {}", i_fields.what(), i_name));
   lua_pop(i_fields.lua(), 1);
   return action;
-}
-
-// A table that is one action for all, and not one for each name.
-bool isShortForm(const Fields& i_fields, const bool i_held = false) {
-  return i_fields.has("key") || i_fields.has("shell") ||
-         (i_held && isPressedForm(i_fields));
 }
 
 // ---- Components
 
 int newIconButton(lua_State* const o_lua) {
   const Fields fields(o_lua, 1, "IconButton");
-  fields.allow({"icon", "text", "key", "shell", "onPressed", "onReleased"});
+  fields.allow({"icon", "text", "onPressed", "onReleased"});
   IconButton button;
   const auto icon = fields.string("icon");
   if (!icon) {
@@ -152,64 +114,37 @@ int newIconButton(lua_State* const o_lua) {
   button.icon = *glyph;
   button.text = std::string(fields.string("text").value_or(""));
 
-  const int32_t forms = static_cast<int32_t>(fields.has("key")) +
-                        static_cast<int32_t>(fields.has("shell")) +
-                        static_cast<int32_t>(fields.has("onPressed"));
-  if (forms > 1) {
-    fail("IconButton: use one of key, shell and onPressed");
-  }
-  if (fields.has("key")) {
-    fields.push("key");
-    button.press = KeyForm{keyCodeAt(o_lua, -1, "IconButton: key")};
-    lua_pop(o_lua, 1);
-  } else if (fields.has("shell")) {
-    const auto command = fields.string("shell");
-    if (!command || command->empty()) {
-      fail("IconButton: shell needs a command");
-    }
-    button.press = ShellForm{std::string(*command)};
-  } else if (const auto pressed = optionalFunction(fields, "onPressed")) {
-    button.press = *pressed;
-  }
-  if (const auto released = optionalFunction(fields, "onReleased")) {
-    button.release = *released;
-  }
+  button.action = {optionalFunction(fields, "onPressed"),
+                   optionalFunction(fields, "onReleased")};
   auto component = std::make_shared<Component>();
   component->node = std::move(button);
   pushBox(o_lua, std::move(component));
   return 1;
 }
 
-// `rotate` and `nudge` take a function, a short form, or a table of actions.
 void readRotate(const Fields& i_fields, RotaryActions& o_actions) {
   lua_State* const lua = i_fields.lua();
   if (i_fields.push("rotate") == LUA_TNIL) {
     lua_pop(lua, 1);
     return;
   }
-  const int32_t index = lua_absindex(lua, -1);
-  bool perDirection = false;
-  if (lua_type(lua, index) == LUA_TTABLE) {
-    const Fields rotate(lua, index, "RotaryControl: rotate");
-    perDirection = !isShortForm(rotate);
-    if (perDirection) {
-      rotate.allow({"cw", "ccw"});
-      if (auto cw = optionalAction(rotate, "cw")) {
-        o_actions.clockwise = std::move(*cw);
-      }
-      if (auto ccw = optionalAction(rotate, "ccw")) {
-        o_actions.counterClockwise = std::move(*ccw);
-      }
-    }
+  if (lua_type(lua, -1) != LUA_TTABLE) {
+    fail("RotaryControl: rotate must be { cw = ..., ccw = ... }");
   }
-  if (!perDirection) {
-    o_actions.clockwise = actionAt(lua, index, "RotaryControl: rotate");
-    o_actions.counterClockwise = o_actions.clockwise;
-    // A function is shared: one reference, two uses.
+  {
+    const Fields rotate(lua, lua_absindex(lua, -1), "RotaryControl: rotate");
+    rotate.allow({"cw", "ccw"});
+    if (const auto cw = optionalAction(rotate, "cw")) {
+      o_actions.clockwise = *cw;
+    }
+    if (const auto ccw = optionalAction(rotate, "ccw")) {
+      o_actions.counterClockwise = *ccw;
+    }
   }
   lua_pop(lua, 1);
 }
 
+// `nudge` is one action for all directions, or an action for each.
 void readNudge(const Fields& i_fields, RotaryActions& o_actions) {
   lua_State* const lua = i_fields.lua();
   if (i_fields.push("nudge") == LUA_TNIL) {
@@ -217,24 +152,29 @@ void readNudge(const Fields& i_fields, RotaryActions& o_actions) {
     return;
   }
   const int32_t index = lua_absindex(lua, -1);
-  bool perDirection = false;
-  if (lua_type(lua, index) == LUA_TTABLE) {
+  if (lua_type(lua, index) != LUA_TTABLE) {
+    fail(
+        "RotaryControl: nudge must be { onPressed = ..., onReleased = ... } "
+        "or one such table for each direction");
+  }
+  bool forAll = false;
+  {
     const Fields nudge(lua, index, "RotaryControl: nudge");
-    perDirection = !isShortForm(nudge, true);
-    if (perDirection) {
+    forAll = nudge.has("onPressed") || nudge.has("onReleased");
+    if (!forAll) {
       nudge.allow({"up", "up-right", "right", "down-right", "down", "down-left",
                    "left", "up-left"});
       for (uint8_t each = 0U; each < DIRECTION_MAX; ++each) {
         const auto direction = static_cast<Direction>(each);
-        if (auto action = optionalAction(
-                nudge, RotaryGeometry::nameOf(direction), true)) {
-          o_actions.nudge.at(each) = std::move(*action);
+        if (const auto action =
+                optionalAction(nudge, RotaryGeometry::nameOf(direction))) {
+          o_actions.nudge.at(each) = *action;
         }
       }
     }
   }
-  if (!perDirection) {
-    o_actions.nudgeAll = actionAt(lua, index, "RotaryControl: nudge", true);
+  if (forAll) {
+    o_actions.nudgeAll = actionAt(lua, index, "RotaryControl: nudge");
   }
   lua_pop(lua, 1);
 }
@@ -256,13 +196,13 @@ int newRotaryControl(lua_State* const o_lua) {
     }
     knob.size = static_cast<float>(*size);
   }
-  if (auto center = optionalAction(fields, "center", true)) {
-    knob.actions.center = std::move(*center);
+  if (const auto center = optionalAction(fields, "center")) {
+    knob.actions.center = *center;
   }
   readRotate(fields, knob.actions);
   readNudge(fields, knob.actions);
   auto component = std::make_shared<Component>();
-  component->node = std::move(knob);
+  component->node = knob;
   pushBox(o_lua, std::move(component));
   return 1;
 }

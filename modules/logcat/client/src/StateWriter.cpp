@@ -214,11 +214,13 @@ Offset<fb::FiltersSection> filters(Builder& o_builder,
     lists.push_back(fb::CreateSuggestionList(o_builder, matches));
   }
   const auto perField = o_builder.CreateVector(lists);
+  const auto matchCase = o_builder.CreateVector(std::vector<uint8_t>(
+      state.quickMatchCase.begin(), state.quickMatchCase.end()));
   return fb::CreateFiltersSection(
       o_builder, list, quick, FilterChanges::isSet(state.quick),
       refused != nullptr && !refused->error.filterId,
       std::holds_alternative<FiltersApplying>(state.phase), rejected,
-      colorError, FilterChanges::listNeedsReading(state), perField);
+      colorError, FilterChanges::listNeedsReading(state), perField, matchCase);
 }
 
 Offset<fb::Cell> cell(Builder& o_builder, const Row& i_row,

@@ -12,8 +12,8 @@ These words have one meaning in the documents of this feature. The words widget,
 
 | Term | Meaning |
 |---|---|
-| standalone app | The logcat app with no other features: `iv_logcat_desktop` on the desktop, `logcat.html` on the web. |
-| integrated app | The app with the rail: `iv_integrated_desktop` on the desktop, `integrated.html` on the web. |
+| standalone app | The logcat app with no other features: `iv_logcat_desktop` on the desktop, `logcat-web/index.html` on the web. |
+| integrated app | The app with the rail: `iv_integrated_desktop` on the desktop, `integrated-web/index.html` on the web. |
 | logcat view | The full logcat viewer: its top bar, the side panel, the log, the search results, the selected line and the status line. |
 | menu bar | The bar above the logcat view, from the left edge to the right edge: the device drop-down, the reason and **Retry** when adb cannot be reached, and the theme drop-down at the right end. |
 | feature | A part of an app that uses the chosen device: the logcat stream, the scrcpy mirror or the terminal. |
@@ -77,7 +77,7 @@ This section lists each target.
 |---|---|---|---|
 | Desktop, macOS and Windows (`iv_logcat_desktop`) | The devices and the theme. | Yes. | A new process of `iv_logcat_desktop`, with the same `--adb`. |
 | Desktop, macOS and Windows (the Logcat page of the integrated app) | The devices and the theme. | Yes. | A new process of `iv_integrated_desktop`, on its Logcat page, with the same `--adb`. |
-| Web, with the site's host for adb (`window.ivAdbHost`) | The devices and the theme. | Yes. | A new tab of `logcat.html`, at the same address. |
+| Web, with the site's host for adb (`window.ivAdbHost`) | The devices and the theme. | Yes. | A new tab of `logcat-web/index.html`, at the same address. |
 | Web, with no host for adb | The theme only. | No: there are no devices. | No. |
 | Web, with a remote engine (`window.ivRemote`) | The theme only. | No: there are no devices. | No: the captures are on the remote host. |
 

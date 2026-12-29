@@ -70,15 +70,27 @@ class FontFiles {
 using Scripts = std::vector<std::pair<std::string, std::string>>;
 
 const char* const KEYS_AND_KNOB = R"(
-  card:add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
-  card:add(ui.IconButton{ icon = "search", text = "Go", shell = "echo go" })
+  local function shell(command)
+    return { onPressed = function() adbDeviceChannel.shell(command) end }
+  end
+  card:add(ui.IconButton{ icon = "volume-2", text = "Vol+",
+    onPressed = function() scrcpyChannel.key("VOLUME_UP", "down") end,
+    onReleased = function() scrcpyChannel.key("VOLUME_UP", "up") end })
+  card:add(ui.IconButton{ icon = "search", text = "Go",
+    onPressed = shell("echo go").onPressed })
   card:add(ui.RotaryControl{
     nudges = 8, size = 160,
-    center = { key = "DPAD_CENTER" },
-    rotate = { cw = { shell = "cw" }, ccw = { shell = "ccw" } },
-    nudge = function(direction, pressed)
-      adbDeviceChannel.shell(direction .. " " .. tostring(pressed))
-    end })
+    center = {
+      onPressed = function() scrcpyChannel.key("DPAD_CENTER", "down") end,
+      onReleased = function() scrcpyChannel.key("DPAD_CENTER", "up") end },
+    rotate = { cw = shell("cw"), ccw = shell("ccw") },
+    nudge = {
+      onPressed = function(direction)
+        adbDeviceChannel.shell(direction .. " down")
+      end,
+      onReleased = function(direction)
+        adbDeviceChannel.shell(direction .. " up")
+      end } })
 )";
 
 class Harness {
@@ -434,32 +446,45 @@ TEST_CASE(
   CHECK(harness.device.calls == std::vector<std::string>{"shell cw"});
 }
 
-TEST_CASE("ExtensionPanel: the wheel over the knob turns the ring") {
+TEST_CASE("ExtensionPanel: a half of the ring is held as a button is") {
+  Harness harness({{"a", R"(
+    card:add(ui.RotaryControl{ size = 160, rotate = { cw = {
+      onPressed = function() adbDeviceChannel.shell("down") end,
+      onReleased = function() adbDeviceChannel.shell("up") end } } })
+  )"}});
+  const Point at = harness.centerOf(0U, 0U);
+  harness.down(at.x + 0.45F * 80.0F, at.y);
+  CHECK(harness.device.calls == std::vector<std::string>{"shell down"});
+  harness.up();
+  CHECK(harness.device.calls ==
+        std::vector<std::string>{"shell down", "shell up"});
+}
+
+TEST_CASE("ExtensionPanel: the wheel over the knob does nothing") {
   Harness harness({{"a", KEYS_AND_KNOB}});
   const Point at = harness.centerOf(0U, 3U);
-  harness.move(at.x + 20.0F, at.y - 20.0F);
-  ImGui::GetIO().AddMouseWheelEvent(0.0F, -1.0F);  // down: clockwise
-  harness.frames(2U);
-  CHECK(harness.device.calls == std::vector<std::string>{"shell cw"});
-  harness.device.calls.clear();
-  ImGui::GetIO().AddMouseWheelEvent(0.0F, 2.0F);  // up, two notches
-  harness.frames(2U);
-  CHECK(harness.device.calls ==
-        std::vector<std::string>{"shell ccw", "shell ccw"});
+  for (const float offset : {-36.0F, 0.0F, 36.0F, 70.0F}) {
+    harness.move(at.x + offset, at.y);
+    ImGui::GetIO().AddMouseWheelEvent(0.0F, -1.0F);
+    harness.frames(2U);
+    ImGui::GetIO().AddMouseWheelEvent(0.0F, 2.0F);
+    harness.frames(2U);
+  }
+  CHECK(harness.device.calls.empty());
 }
 
 TEST_CASE("ExtensionPanel: a nudge calls its function on press and release") {
   Harness harness({{"a", KEYS_AND_KNOB}});
   const Point at = harness.centerOf(0U, 3U);
   harness.down(at.x + 70.0F, at.y);  // the right nudge
-  CHECK(harness.device.calls == std::vector<std::string>{"shell right true"});
+  CHECK(harness.device.calls == std::vector<std::string>{"shell right down"});
   harness.up();
-  CHECK(harness.device.calls.back() == "shell right false");
+  CHECK(harness.device.calls.back() == "shell right up");
   harness.device.calls.clear();
   harness.down(at.x - 50.0F, at.y - 50.0F);  // up and left
   harness.up();
   CHECK(harness.device.calls ==
-        std::vector<std::string>{"shell up-left true", "shell up-left false"});
+        std::vector<std::string>{"shell up-left down", "shell up-left up"});
 }
 
 TEST_CASE(
@@ -575,7 +600,8 @@ TEST_CASE(
     "ExtensionPanel: a plugin that fails while a part is held still lets its "
     "key go") {
   Harness harness({{"a", R"(
-    card:add(ui.IconButton{ icon = "mic", text = "A", key = "A",
+    card:add(ui.IconButton{ icon = "mic", text = "A",
+      onPressed = function() scrcpyChannel.key("A", "down") end,
       onReleased = function() error("late") end })
     card:add(ui.IconButton{ icon = "mic", text = "B", onPressed = function()
       error("broken") end })
@@ -769,8 +795,9 @@ TEST_CASE(
   std::string script;
   for (uint32_t index = 0U; index < 6U; ++index) {
     script += "card:add(ui.IconButton{ icon = 'mic', text = 'B" +
-              std::to_string(index) + "', shell = 'b" + std::to_string(index) +
-              "' })\n";
+              std::to_string(index) +
+              "', onPressed = function() adbDeviceChannel.shell('b" +
+              std::to_string(index) + "') end })\n";
   }
   Harness harness({{"a", script}});
   // Make the window short: 6 buttons need 6 * 62 and more.
@@ -1145,7 +1172,9 @@ namespace iv::plugin {
 namespace {
 
 const char* const ONE_BUTTON = R"(
-  card:add(ui.IconButton{ icon = "volume-2", text = "Vol+", key = "VOLUME_UP" })
+  card:add(ui.IconButton{ icon = "volume-2", text = "Vol+",
+    onPressed = function() scrcpyChannel.key("VOLUME_UP", "down") end,
+    onReleased = function() scrcpyChannel.key("VOLUME_UP", "up") end })
 )";
 
 const char* const TALL = R"(

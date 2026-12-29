@@ -11,18 +11,6 @@
 ---@alias IvTouchAction "down"|"move"|"up"
 ---@alias IvDirection "up"|"up-right"|"right"|"down-right"|"down"|"down-left"|"left"|"up-left"
 
----A key: down on press, up on release. For `rotate`: down and up.
----@class IvKeyForm
----@field key IvKeyName|integer
-
----A shell command: runs on press. Nothing on release.
----@class IvShellForm
----@field shell string
-
----What a part does. A key goes to the card's mirror, a shell command to
----`adbDeviceChannel`.
----@alias IvAction fun()|IvKeyForm|IvShellForm
-
 -- Components ----------------------------------------------------------------
 
 ---A component, made by one of the `ui` constructors. A card takes
@@ -177,17 +165,10 @@ function IvContainer:setTitle(title) end
 ---@class IvIconButtonSpec
 ---@field icon IvIconName Lucide's name
 ---@field text string Short. Shown in capitals under the icon
----@field key? IvKeyName|integer Down on press, up on release
----@field shell? string Runs on press
----@field onPressed? fun() Runs when the user presses the button. Not with `key` or `shell`
----@field onReleased? fun() Runs when the user lets the button go. Can go with `key` or `shell`
+---@field onPressed? fun() Runs when the user presses the button
+---@field onReleased? fun() Runs when the user lets the button go
 
----The ring: one action for each direction, or a function of the steps.
----@class IvRotateForm
----@field cw IvAction Clockwise
----@field ccw IvAction Counter-clockwise
-
----The two functions of a part that is held. Each one is optional.
+---The two functions of a part of a knob. Give one of them at least.
 ---@class IvPressedForm
 ---@field onPressed? fun() Runs on press
 ---@field onReleased? fun() Runs on release
@@ -197,22 +178,28 @@ function IvContainer:setTitle(title) end
 ---@field onPressed? fun(direction: IvDirection)
 ---@field onReleased? fun(direction: IvDirection)
 
+---The two halves of the ring. A press is one step.
+---@class IvRotateForm
+---@field cw? IvPressedForm Clockwise
+---@field ccw? IvPressedForm Counter-clockwise
+
+---One action for each direction.
 ---@class IvNudgeForm
----@field up? IvAction|IvNudgePressedForm
----@field ["up-right"]? IvAction|IvNudgePressedForm
----@field right? IvAction|IvNudgePressedForm
----@field ["down-right"]? IvAction|IvNudgePressedForm
----@field down? IvAction|IvNudgePressedForm
----@field ["down-left"]? IvAction|IvNudgePressedForm
----@field left? IvAction|IvNudgePressedForm
----@field ["up-left"]? IvAction|IvNudgePressedForm
+---@field up? IvPressedForm
+---@field ["up-right"]? IvPressedForm
+---@field right? IvPressedForm
+---@field ["down-right"]? IvPressedForm
+---@field down? IvPressedForm
+---@field ["down-left"]? IvPressedForm
+---@field left? IvPressedForm
+---@field ["up-left"]? IvPressedForm
 
 ---@class IvRotaryControlSpec
 ---@field nudges? 4|8 8 if not given
 ---@field size? number The diameter. 160 if not given
----@field center? IvKeyForm|IvShellForm|IvPressedForm|fun(pressed: boolean) A function is called on press and on release
----@field rotate? IvRotateForm|fun(steps: integer) +1 is clockwise, -1 counter-clockwise
----@field nudge? IvNudgeForm|IvNudgePressedForm|fun(direction: IvDirection, pressed: boolean)
+---@field center? IvPressedForm
+---@field rotate? IvRotateForm
+---@field nudge? IvNudgeForm|IvNudgePressedForm
 
 ---@class IvGridLayoutSpec
 ---@field rows integer

@@ -40,17 +40,6 @@ int createTask(lua_State* const o_lua) {
 // Pushes the arguments of a function action. Gives their count.
 int32_t pushArgs(lua_State* const o_lua, const CallArgs& i_args) {
   switch (i_args.kind) {
-    case CALL_KIND_PRESS:
-    case CALL_KIND_RELEASE:
-      lua_pushboolean(o_lua, i_args.kind == CALL_KIND_PRESS ? 1 : 0);
-      return 1;
-    case CALL_KIND_ROTATE:
-      lua_pushinteger(o_lua, i_args.steps);
-      return 1;
-    case CALL_KIND_NUDGE:
-      lua_pushstring(o_lua, Bindings::nameOfDirection(i_args.direction));
-      lua_pushboolean(o_lua, i_args.pressed ? 1 : 0);
-      return 2;
     case CALL_KIND_DIRECTION:
       lua_pushstring(o_lua, Bindings::nameOfDirection(i_args.direction));
       return 1;

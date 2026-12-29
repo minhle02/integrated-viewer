@@ -37,9 +37,11 @@ cmake --build --preset web-release
 cmake --install build/web-release --component web --prefix dist/web
 ```
 
-| File in `dist/web/` | What it is |
+The install makes `dist/web/logcat-web/` and `dist/web/integrated-web/`. Each folder is complete. This guide uses `logcat-web`.
+
+| File in `dist/web/logcat-web/` | What it is |
 |---|---|
-| `logcat.html` | The page that starts the viewer |
+| `index.html` | The page that starts the viewer |
 | `iv_logcat_web-<hash>.js`, `iv_logcat_web-<hash>.wasm.xz`, `iv_logcat_web-<hash>.data.xz` | The viewer and its fonts: 2.8 MB, packed with xz. The page unpacks them |
 | `XzDecoder-<hash>.js` | Unpacks the `.xz` files in the page |
 | `CoiServiceWorker.js` | Adds the two headers below, if your server does not add them |
@@ -49,7 +51,7 @@ cmake --install build/web-release --component web --prefix dist/web
 
 `<hash>` is 6 hex digits of the SHA-256 of the file. A file gets a new name only when its content changes. The install removes the files of earlier builds. See [web file names](../features/web-file-names/INTENT.md).
 
-Put the folder anywhere on your site, for example `/viewer/`. All addresses in it are relative. Link to `logcat.html`: the folder has no `index.html`.
+Put the folder anywhere on your site, for example `/viewer/`. All addresses in it are relative. Link to the folder with the `/` at the end, such as `/viewer/`. Without the `/`, the relative addresses are wrong.
 
 **Requirements:**
 
@@ -69,18 +71,18 @@ Put the folder anywhere on your site, for example `/viewer/`. All addresses in i
 - Serve `.js` files as JavaScript. The `.xz` files can have any type. The page unpacks them, so do not configure compression for them: it gains nothing.
 - **Caching.** If you can set headers, send `Cache-Control: no-cache` for the `.html` files and `Cache-Control: public, max-age=31536000, immutable` for the files with a hash in their names. Then a browser checks the page at each visit and never downloads an unchanged file again. Without these headers, the viewer still works: a page that the browser kept from an earlier version, and whose files are gone, loads itself again one time.
 
-If your site has a Content Security Policy (not tried by us): `logcat.html` has an inline script and an inline style. The viewer also needs WebAssembly and workers from its own origin.
+If your site has a Content Security Policy (not tried by us): `index.html` has an inline script and an inline style. The viewer also needs WebAssembly and workers from its own origin.
 
 ## 2. Give it devices: `host.js`
 
 This section tells you how to write `host.js`, which gives the viewer its connections to devices.
 
-`logcat.html` imports `./host.js`. Then it starts the viewer. The module sets `window.ivAdbHost`.
+`index.html` imports `./host.js`, from its own folder. Then it starts the viewer. The module sets `window.ivAdbHost`.
 
 - Set `window.ivAdbHost` **while the module loads**. The viewer looks for it once, at start. Do slow work, such as fetching a token, inside `open`.
 - Without it, the viewer works with files. It shows no device controls. A missing or broken `host.js` only logs a message in the console.
 - `host.js` is any ES module. Plain JavaScript is enough.
-- Do not edit the files in `dist/web`. The next install overwrites them.
+- Do not edit the files that the install puts in `dist/web`. The next install overwrites them.
 - To give the page a title, set `window.ivTitle` to a string while the module loads, such as `window.ivTitle = "AAOS-48213"`. The viewer shows it at the left end of the menu bar, and the tab shows `AAOS-48213 — Integrated Viewer`. A page with `window.ivRemote` uses `ivRemote.title` first. The viewer reads them one time, at the start.
 
 This is the whole contract, in [IvAdbHost.ts](../../apps/web-common/server/src/IvAdbHost.ts):
@@ -211,7 +213,7 @@ window.ivAdbHost ??= createAdbHost(window, () => new SessionManager(config));
 ```sh
 cd apps/web-common/server
 npm install
-npm run build:host      # writes dist/web/host.js, one file
+npm run build:host      # writes host.js, one file, into each folder of dist/web
 npm test                # with IV_BACKEND_URL set, also tries a backend with our paths and no token
 ```
 

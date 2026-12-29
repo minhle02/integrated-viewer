@@ -17,11 +17,11 @@ This section says what the user can do in the browser.
 
 This section says what the site receives and how it adds the app.
 
-The site gets one folder, `dist/web/`. A static web server can serve this folder. The folder needs no server code.
+The site gets one folder for each app: `dist/web/logcat-web/` and `dist/web/integrated-web/`. A static web server can serve each folder. The folders need no server code. This page describes `logcat-web`.
 
 ```
-dist/web/
-  logcat.html                    the canvas, the load progress, error messages
+dist/web/logcat-web/
+  index.html                     the canvas, the load progress, error messages
   iv_logcat_web-<hash>.js        the loader of Emscripten
   iv_logcat_web-<hash>.wasm.xz   the app, packed: 0.9 MB, 3.7 MB unpacked
   iv_logcat_web-<hash>.data.xz   the bundled fonts, packed: 1.6 MB, 4.2 MB unpacked
@@ -34,7 +34,7 @@ dist/web/
 - All URLs are relative. So the folder also works under a sub-path.
 - A file name has a hash of its content, so a browser never mixes two releases. See [web file names](../web-file-names/INTENT.md).
 - The files are packed for slow networks. The page unpacks them, so the server needs no setting for compression.
-- A site can add `host.js` next to `logcat.html`. The file `host.js` gives the app devices (`window.ivAdbHost`), a remote engine (`window.ivRemote`), or both. Without `host.js`, the app opens only local files.
+- A site can add `host.js` next to `index.html`. The file `host.js` gives the app devices (`window.ivAdbHost`), a remote engine (`window.ivRemote`), or both. Without `host.js`, the app opens only local files.
 - See [the integration guide](../../guides/how-to-integrate-web.md) for how to add the app to a site.
 
 ## 3. Rules
@@ -44,7 +44,7 @@ This section lists the limits that the app and the site must respect.
 - The page must load over HTTPS or from `localhost`.
 - Threads need `SharedArrayBuffer`. The browser gives `SharedArrayBuffer` only on those pages.
 - Over plain HTTP to another machine, the app does not start.
-- Opening `logcat.html` from the disk (`file://`) does not work.
+- Opening `index.html` from the disk (`file://`) does not work.
 - The app never uses the network itself. The file `host.js` gives the app the links.
 - The engine, the app layer, the views and the UI kit are the same code as on the desktop.
 

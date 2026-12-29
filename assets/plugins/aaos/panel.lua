@@ -3,9 +3,14 @@
 -- the device, not to one mirror. The three keys under the knob go to the
 -- mirror of the card.
 
+-- A command on the device when the part is pressed.
+local function on_press(command)
+  return { onPressed = function() adbDeviceChannel.shell(command) end }
+end
+
 -- A key through the car service.
 local function car_key(code)
-  return { shell = "cmd car_service inject-key " .. code }
+  return on_press("cmd car_service inject-key " .. code)
 end
 
 local NUDGE = {
@@ -14,24 +19,33 @@ local NUDGE = {
   ["up-right"] = 270, ["down-right"] = 271,
 }
 
-local function ccp_grid()
+local function ccp_grid(channel)
+  -- A key of the mirror: down on press, up on release.
+  local function key_button(icon, text, key)
+    return ui.IconButton{
+      icon = icon, text = text,
+      onPressed = function() channel.key(key, "down") end,
+      onReleased = function() channel.key(key, "up") end,
+    }
+  end
+
   local knob = ui.RotaryControl{
     nudges = 8,
     center = car_key(23),                                      -- DPAD_CENTER
     rotate = {
-      cw  = { shell = "cmd car_service inject-rotary -c true" },
-      ccw = { shell = "cmd car_service inject-rotary -c false" },
+      cw  = on_press("cmd car_service inject-rotary -c true"),
+      ccw = on_press("cmd car_service inject-rotary -c false"),
     },
-    nudge = function(direction, pressed)
-      if pressed then
+    nudge = {
+      onPressed = function(direction)
         adbDeviceChannel.shell("cmd car_service inject-key " .. NUDGE[direction])
-      end
-    end,
+      end,
+    },
   }
   local keys = ui.GridLayout{ rows = 1, cols = 3 }
-  keys:at(1, 1, ui.IconButton{ icon = "layout-grid",  text = "Apps",   key = "ALL_APPS" })
-  keys:at(1, 2, ui.IconButton{ icon = "search",       text = "Search", key = "SEARCH" })
-  keys:at(1, 3, ui.IconButton{ icon = "chevron-left", text = "Back",   key = "BACK" })
+  keys:at(1, 1, key_button("layout-grid",  "Apps",   "ALL_APPS"))
+  keys:at(1, 2, key_button("search",       "Search", "SEARCH"))
+  keys:at(1, 3, key_button("chevron-left", "Back",   "BACK"))
 
   local ccp = ui.GridLayout{ rows = 2, cols = 1, title = "CCP KNOB" }
   ccp:at(1, 1, knob)
@@ -51,12 +65,12 @@ local function wheel_grid()
   for i, b in ipairs(BUTTONS) do
     local row, col = (i - 1) // 4 + 1, (i - 1) % 4 + 1
     swhl:at(row, col, ui.IconButton{ icon = b[1], text = b[2],
-                                     shell = "cmd car_service inject-key " .. b[3] })
+                                     onPressed = car_key(b[3]).onPressed })
   end
   return swhl
 end
 
-plugin.registerMirrorPluginCard{ build = function(card)
-  card:add(ccp_grid())
+plugin.registerMirrorPluginCard{ build = function(card, scrcpyChannel)
+  card:add(ccp_grid(scrcpyChannel))
   card:add(wheel_grid())
 end }

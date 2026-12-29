@@ -75,7 +75,7 @@ TEST_CASE("WindowLogPainter: the example colors the groups of the search") {
               .spans.empty());
   }
 
-  SECTION("plain branches") {
+  SECTION("branches") {
     painter.see(searched("App|Data", true, "App|Data"));
     CHECK(paintedOf(painter, "data of an app") ==
           Painted{{"data", orange}, {"app", cyan}});

@@ -79,7 +79,7 @@ void quickField(const size_t i_index, const float i_width,
   const auto* const rejected = std::get_if<FiltersRejected>(&i_filters.phase);
   const bool wrong = match && rejected != nullptr && !rejected->error.filterId;
   const bool matchCase =
-      match ? !match->ignoreCase : o_memory.matchCase.at(i_index);
+      match ? !match->ignoreCase : i_filters.quickMatchCase.at(i_index);
 
   ImGui::PushID(static_cast<int>(i_index));
   const std::string_view text =
@@ -101,7 +101,6 @@ void quickField(const size_t i_index, const float i_width,
       *fields.at(i_index) = TextMatch{i_text, !matchCase};
     }
     i_dispatch.send(std::move(edited));
-    o_memory.matchCase.at(i_index) = matchCase;
   };
   if (typed.changed) {
     edit(*typed.changed);
@@ -121,15 +120,7 @@ void quickField(const size_t i_index, const float i_width,
 
   ImGui::SameLine(0.0F, ui::SPACING_2);
   if (QuickFilterBar::caseButton(matchCase, i_look)) {
-    o_memory.matchCase.at(i_index) = !matchCase;
-    if (match) {
-      QuickEdited edited = editedOf(i_filters.quick);
-      const std::array<std::optional<TextMatch>*, 4> fields = {
-          &edited.pid, &edited.tid, &edited.tag, &edited.message};
-      *fields.at(i_index) = TextMatch{match->pattern, matchCase};
-      i_dispatch.send(std::move(edited));
-      i_dispatch.send(QuickApplyPressed{});
-    }
+    i_dispatch.send(QuickCaseSet{static_cast<QuickField>(i_index), !matchCase});
   }
   ImGui::PopID();
 }

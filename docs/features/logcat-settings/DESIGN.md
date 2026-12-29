@@ -9,8 +9,10 @@ have the meanings that [kvstorage](../kvstorage/INTENT.md) gives.
 
 This section gives the main idea of the design.
 
-The app keeps two sections. `logcat.filters` holds the filter list.
-`logcat.recent` holds the five recent lists. The platform reads both sections
+The app keeps three sections. `logcat.filters` holds the filter list.
+`logcat.recent` holds the five recent lists. `logcat.toggles` holds the case
+buttons of the quick fields, and the case and regex buttons of the search. The
+platform reads the sections
 before the runtime starts, and the app gets them in its first `AppState`. The
 features change their state, and `AppUpdate` sends `PutSetting` for each list
 that changed.

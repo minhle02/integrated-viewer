@@ -16,7 +16,7 @@ These words have one meaning in the integrated view documents:
 | menu bar | The bar across the top of the window. It holds the device drop-down. |
 | chosen device | The device that the menu bar shows. All three widgets use it. |
 | active | A widget is active from **Start** until it has stopped: the mirror runs or starts, the shell runs or starts, or the log streams or starts. |
-| standalone app | The logcat viewer as its own app: `logcat.html` on the web. The scrcpy viewer and the terminal have no app of their own. |
+| standalone app | The logcat viewer as its own app: `logcat-web/index.html` on the web. The scrcpy viewer and the terminal have no app of their own. |
 
 ## 1. What the user gets
 
@@ -96,11 +96,11 @@ This section lists each target.
 | Target | What you get | Devices |
 |---|---|---|
 | Desktop, macOS and Windows | `iv_integrated_desktop`, a window app | The ADB server of the machine. The app starts the server if necessary. |
-| Web | `integrated.html`, a page beside the other pages of the web build | The website's host, through `window.ivAdbHost`, as for the other pages. |
+| Web | `integrated-web/index.html`, a page beside the other pages of the web build | The website's host, through `window.ivAdbHost`, as for the other pages. |
 
 The integrated view is not in VSCode.
 
-The scrcpy viewer and the terminal have no app of their own: they are in the integrated app only. The logcat viewer stays as its own app on the web, `logcat.html`, and does not change for the user. On the desktop, the logcat viewer is the Logcat page of the integrated app.
+The scrcpy viewer and the terminal have no app of their own: they are in the integrated app only. The logcat viewer stays as its own app on the web, `logcat-web/index.html`, and does not change for the user. On the desktop, the logcat viewer is the Logcat page of the integrated app.
 
 ## 3. Targets
 

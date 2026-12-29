@@ -20,12 +20,17 @@ namespace {
 
 constexpr std::string_view FILTERS_SECTION = "logcat.filters";
 constexpr std::string_view RECENT_SECTION = "logcat.recent";
+constexpr std::string_view TOGGLES_SECTION = "logcat.toggles";
+constexpr std::string_view SEARCH_CASE_KEY = "searchMatchCase";
+constexpr std::string_view SEARCH_REGEX_KEY = "searchRegex";
 constexpr std::string_view FILTERS_KEY = "filters";
 constexpr std::string_view SEARCH_KEY = "search";
 constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
 
 constexpr std::array<std::string_view, QUICK_FIELD_MAX> QUICK_KEYS = {
     "pid", "tid", "tag", "message"};
+constexpr std::array<std::string_view, QUICK_FIELD_MAX> QUICK_CASE_KEYS = {
+    "pidMatchCase", "tidMatchCase", "tagMatchCase", "messageMatchCase"};
 
 // The text of the kind in a record, in the order of FilterKind.
 constexpr std::array<std::string_view, FILTER_KIND_MAX> KIND_NAMES = {
@@ -232,6 +237,22 @@ std::vector<Cmd> recentCmds(const std::string_view i_key,
   return cmds;
 }
 
+// A toggle that is not there, or is not a flag, is off.
+bool toggleOf(const kvstorage::Store& i_store, const std::string_view i_key) {
+  const std::optional<kvstorage::Value> value =
+      i_store.get({std::string(TOGGLES_SECTION), std::string(i_key)});
+  const bool* const flag = value ? std::get_if<bool>(&*value) : nullptr;
+  return flag != nullptr && *flag;
+}
+
+Cmd toggleCmd(const std::string_view i_key, const bool i_on) {
+  return PutSetting{{std::string(TOGGLES_SECTION), std::string(i_key)}, i_on};
+}
+
+Cmd togglesVersion() {
+  return PutVersion{std::string(TOGGLES_SECTION), AppSettings::TOGGLES_VERSION};
+}
+
 }  // namespace
 
 AppState AppSettings::read(const kvstorage::Store* const i_store) {
@@ -242,7 +263,11 @@ AppState AppSettings::read(const kvstorage::Store* const i_store) {
   readFilters(*i_store, state.filters);
   for (size_t field = 0U; field < QUICK_FIELD_MAX; ++field) {
     state.filters.recent[field] = recentOf(*i_store, QUICK_KEYS[field]);
+    state.filters.quickMatchCase[field] =
+        toggleOf(*i_store, QUICK_CASE_KEYS[field]);
   }
+  state.search.entered.ignoreCase = !toggleOf(*i_store, SEARCH_CASE_KEY);
+  state.search.regex = toggleOf(*i_store, SEARCH_REGEX_KEY);
   state.search.recent = recentOf(*i_store, SEARCH_KEY);
   return state;
 }
@@ -268,6 +293,24 @@ std::vector<Cmd> AppSettings::quickRecent(const FiltersState& i_state,
 
 std::vector<Cmd> AppSettings::searchRecent(const SearchState& i_state) {
   return recentCmds(SEARCH_KEY, i_state.recent);
+}
+
+std::vector<Cmd> AppSettings::quickCase(const FiltersState& i_state) {
+  std::vector<Cmd> cmds;
+  cmds.emplace_back(togglesVersion());
+  for (size_t field = 0U; field < QUICK_FIELD_MAX; ++field) {
+    cmds.emplace_back(
+        toggleCmd(QUICK_CASE_KEYS[field], i_state.quickMatchCase[field]));
+  }
+  return cmds;
+}
+
+std::vector<Cmd> AppSettings::searchOptions(const SearchState& i_state) {
+  std::vector<Cmd> cmds;
+  cmds.emplace_back(togglesVersion());
+  cmds.emplace_back(toggleCmd(SEARCH_CASE_KEY, !i_state.entered.ignoreCase));
+  cmds.emplace_back(toggleCmd(SEARCH_REGEX_KEY, i_state.regex));
+  return cmds;
 }
 
 }  // namespace iv::logcat

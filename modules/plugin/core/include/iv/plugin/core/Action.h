@@ -2,8 +2,6 @@
 
 #include <cstdint>
 #include <optional>
-#include <string>
-#include <variant>
 
 namespace iv::plugin {
 
@@ -13,27 +11,12 @@ struct FunctionRef {
   int32_t id = 0;
 };
 
-// The short form { key = "NAME" }: down on press, up on release.
-struct KeyForm {
-  uint32_t code = 0U;
-};
-
-// The short form { shell = "command" }: the command runs on press.
-struct ShellForm {
-  std::string command;
-};
-
-// The form { onPressed = f, onReleased = g }: f runs on press and g on release.
-// Each one is optional. A function that has no flag in its arguments: its
-// plugin knows which one it is.
-struct PressedForm {
+// What a button or a part of a knob does: onPressed runs when the mouse goes
+// down on it, and onReleased when the mouse goes up. Each one is optional.
+struct Action {
   std::optional<FunctionRef> pressed;
   std::optional<FunctionRef> released;
 };
-
-// What a part does. Nothing is the first alternative.
-using Action =
-    std::variant<std::monostate, KeyForm, ShellForm, FunctionRef, PressedForm>;
 
 // The eight directions of a nudge, clockwise from the top.
 enum Direction : uint8_t {
@@ -48,23 +31,17 @@ enum Direction : uint8_t {
   DIRECTION_MAX,
 };
 
-// What a call of a function action says to it.
+// What a call of a function says to it.
 enum CallKind : uint8_t {
-  CALL_KIND_PRESS = 0,  // f(true)
-  CALL_KIND_RELEASE,    // f(false)
-  CALL_KIND_ROTATE,     // f(steps)
-  CALL_KIND_NUDGE,      // f(direction, pressed)
-  CALL_KIND_PLAIN,      // f(): onPressed and onReleased of a part
+  CALL_KIND_PLAIN = 0,  // f(): onPressed and onReleased
   CALL_KIND_DIRECTION,  // f(direction): the same, for a nudge
   CALL_KIND_VALUE,      // f(value): onChanged of a slider
   CALL_KIND_MAX,
 };
 
 struct CallArgs {
-  CallKind kind = CALL_KIND_PRESS;
-  int32_t steps = 0;  // +1 clockwise, -1 counter-clockwise
+  CallKind kind = CALL_KIND_PLAIN;
   Direction direction = DIRECTION_UP;
-  bool pressed = false;
   double value = 0.0;  // of a slider
   bool whole = false;  // the value goes to Lua as an integer
 };

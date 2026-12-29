@@ -30,7 +30,7 @@
 namespace iv::web {
 namespace {
 
-// The key of the fork ticket in the address: logcat.html#fork=<ticket>.
+// The key of the fork ticket in the address: logcat-web/#fork=<ticket>.
 constexpr const char* FORK_KEY = "fork";
 // A frame this long after a change of the settings writes them.
 constexpr uint32_t SETTINGS_WAIT_MS = 600U;
@@ -111,7 +111,7 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_deviceJobs(m_loop->router()),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
-      // logcat.html has loaded the page's host.js, if it has one, before this.
+      // The page has loaded the page's host.js, if it has one, before this.
       m_wiring(platform::BrowserRemote::isOffered()
                    ? std::unique_ptr<Wiring>(
                          std::make_unique<RemoteWiring>(*m_window))

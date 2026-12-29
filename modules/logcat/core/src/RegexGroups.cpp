@@ -9,13 +9,6 @@
 namespace iv::logcat {
 namespace {
 
-constexpr std::string_view SPECIAL = ".*+?()[]{}^$";
-
-bool isPunctuation(const char i_char) {
-  return (i_char >= '!' && i_char <= '/') || (i_char >= ':' && i_char <= '@') ||
-         (i_char >= '[' && i_char <= '`') || (i_char >= '{' && i_char <= '~');
-}
-
 MatchSpan between(const size_t i_from, const size_t i_to) {
   return {static_cast<uint32_t>(i_from), static_cast<uint32_t>(i_to - i_from)};
 }
@@ -50,6 +43,34 @@ bool captures(const std::string_view i_pattern, const size_t i_at) {
          rest.starts_with("?<");
 }
 
+// Where to read on after i_at: past an escape or a class, else the next
+// character. So what means itself there is not read as syntax.
+size_t pastAtom(const std::string_view i_pattern, const size_t i_at) {
+  if (i_pattern[i_at] == '[') {
+    return pastClass(i_pattern, i_at);
+  }
+  if (i_pattern[i_at] != '\\') {
+    return i_at + 1U;
+  }
+  // "\Q" makes all up to "\E" mean itself.
+  if (i_pattern.substr(i_at).starts_with("\\Q")) {
+    const size_t end = i_pattern.find("\\E", i_at + 2U);
+    return end == std::string_view::npos ? i_pattern.size() : end + 2U;
+  }
+  return i_at + 2U;
+}
+
+// Where the flags that are set at i_at end, as in "(?i)", or i_at with none. A
+// group with flags, as "(?i:x)", is not one of these.
+size_t pastFlags(const std::string_view i_pattern, const size_t i_at) {
+  if (!i_pattern.substr(i_at).starts_with("(?")) {
+    return i_at;
+  }
+  const size_t end = i_pattern.find_first_not_of("imsU-", i_at + 2U);
+  return end != std::string_view::npos && i_pattern[end] == ')' ? end + 1U
+                                                                : i_at;
+}
+
 // Where each capture group of a pattern that is right is in it.
 std::vector<MatchSpan> captureGroups(const std::string_view i_pattern) {
   std::vector<MatchSpan> groups;
@@ -58,56 +79,58 @@ std::vector<MatchSpan> captureGroups(const std::string_view i_pattern) {
   size_t at = 0U;
   while (at < i_pattern.size()) {
     const char next = i_pattern[at];
-    if (next == '\\') {
-      // "\Q" makes all up to "\E" mean itself.
-      if (i_pattern.substr(at).starts_with("\\Q")) {
-        const size_t end = i_pattern.find("\\E", at + 2U);
-        at = end == std::string_view::npos ? i_pattern.size() : end + 2U;
-      } else {
-        at += 2U;
+    if (next == '(' && captures(i_pattern, at)) {
+      open.emplace_back(groups.size());
+      groups.push_back(between(at, at + 1U));
+    } else if (next == '(') {
+      open.emplace_back(std::nullopt);
+    } else if (next == ')' && !open.empty()) {
+      if (const std::optional<size_t> group = open.back()) {
+        groups[*group] = between(groups[*group].offset, at + 1U);
       }
-    } else if (next == '[') {
-      at = pastClass(i_pattern, at);
-    } else {
-      if (next == '(' && captures(i_pattern, at)) {
-        open.emplace_back(groups.size());
-        groups.push_back(between(at, at + 1U));
-      } else if (next == '(') {
-        open.emplace_back(std::nullopt);
-      } else if (next == ')' && !open.empty()) {
-        if (const std::optional<size_t> group = open.back()) {
-          groups[*group] = between(groups[*group].offset, at + 1U);
-        }
-        open.pop_back();
-      }
-      ++at;
+      open.pop_back();
     }
+    at = pastAtom(i_pattern, at);
   }
   return groups;
 }
 
-// The branches of a pattern that is only plain texts with '|' between them, or
-// none. One text alone has no branches.
-std::vector<MatchSpan> plainBranches(const std::string_view i_pattern) {
-  std::vector<MatchSpan> branches;
+// The branches of a pattern: what the '|' that are in no group cut it into.
+// Flags that are set at its start are before the first branch. None with one
+// branch, with an empty one, or with flags set later out of all groups: these
+// go on into the next branches, and parentheses would end them.
+std::vector<MatchSpan> topBranches(const std::string_view i_pattern) {
   size_t from = 0U;
-  for (size_t at = 0U; at <= i_pattern.size(); ++at) {
-    if (at == i_pattern.size() || i_pattern[at] == '|') {
+  for (size_t next = pastFlags(i_pattern, from); next != from;
+       next = pastFlags(i_pattern, from)) {
+    from = next;
+  }
+  std::vector<MatchSpan> branches;
+  size_t depth = 0U;
+  size_t at = from;
+  while (at < i_pattern.size()) {
+    const char next = i_pattern[at];
+    if (next == '|' && depth == 0U) {
       if (at == from) {
         return {};
       }
       branches.push_back(between(from, at));
       from = at + 1U;
-    } else if (i_pattern[at] == '\\') {
-      if (at + 1U >= i_pattern.size() || !isPunctuation(i_pattern[at + 1U])) {
+    } else if (next == '(') {
+      if (depth == 0U && pastFlags(i_pattern, at) != at) {
         return {};
       }
-      ++at;
-    } else if (SPECIAL.find(i_pattern[at]) != std::string_view::npos) {
-      return {};
+      ++depth;
+    } else if (next == ')' && depth > 0U) {
+      --depth;
     }
+    at = pastAtom(i_pattern, at);
   }
-  return branches.size() > 1U ? branches : std::vector<MatchSpan>{};
+  if (branches.empty() || from == i_pattern.size()) {
+    return {};
+  }
+  branches.push_back(between(from, i_pattern.size()));
+  return branches;
 }
 
 }  // namespace
@@ -128,17 +151,24 @@ PatternGroups RegexGroups::of(const std::string_view i_pattern) {
     }
     return {std::move(groups), std::nullopt};
   }
-  PatternGroups found{plainBranches(i_pattern), std::nullopt};
-  if (!found.groups.empty()) {
-    std::string branched;
-    for (const MatchSpan& branch : found.groups) {
-      branched += branched.empty() ? "(" : "|(";
-      branched += i_pattern.substr(branch.offset, branch.length);
-      branched += ')';
-    }
-    found.branched = std::move(branched);
+  std::vector<MatchSpan> branches = topBranches(i_pattern);
+  if (branches.empty()) {
+    return {};
   }
-  return found;
+  std::string branched(i_pattern.substr(0U, branches.front().offset));
+  for (size_t index = 0U; index < branches.size(); ++index) {
+    branched += index == 0U ? "(" : "|(";
+    branched +=
+        i_pattern.substr(branches[index].offset, branches[index].length);
+    branched += ')';
+  }
+  // Never a wrong color: each branch must be one group for RE2 too.
+  const re2::RE2 wrapped(branched, options);
+  if (!wrapped.ok() ||
+      std::cmp_not_equal(branches.size(), wrapped.NumberOfCapturingGroups())) {
+    return {};
+  }
+  return {std::move(branches), std::move(branched)};
 }
 
 }  // namespace iv::logcat

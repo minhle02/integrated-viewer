@@ -87,11 +87,11 @@ const CASES = [
   { title: "3. Re off: the whole search is one group",
     note: "The words match across spaces and punctuation, as the search does today. The whole match and the whole query take the first color.",
     regex: false, query: "slow operation" },
-  { title: "4. Re on, plain branches without parentheses",
-    note: "No capture group, and each branch is plain text: each branch is a group.",
+  { title: "4. Re on, branches without parentheses",
+    note: "No capture group: each branch is a group.",
     regex: true, query: "Slow|Service|took" },
-  { title: "5. Re on, branches that are not plain",
-    note: "One branch has \\d+, so there are no groups. The plugin paints nothing: the rows keep the normal hit color and the header has no copy.",
+  { title: "5. Re on, branches with regex syntax",
+    note: "A branch can use any syntax that has no capture group.",
     regex: true, query: "Slow|took \\d+" },
   { title: "6. The user edits the box and has not pressed Enter",
     note: "The header shows the active search, which is what the colors belong to. The box shows what is typed now.",
@@ -110,24 +110,26 @@ function compile(c) {
   return new RegExp(words.join("[^\\p{L}\\p{N}_]+"), "dgiu");
 }
 
-/* Where each branch is, when the pattern is only plain texts with | between. */
-function plainBranches(query) {
-  const plain = /^(?:[^.*+?()\[\]{}^$|\\]|\\[!-\/:-@\[-`{-~])+/;
+/* Where each branch is, when the pattern has no capture group. Enough for the
+   queries of this page: it does not read classes or flags. */
+function topBranches(query) {
   const out = [];
-  for (let at = 0;;) {
-    const found = query.slice(at).match(plain);
-    if (!found) return null;
-    out.push([at, at + found[0].length]);
-    at += found[0].length;
-    if (at === query.length) return out.length > 1 ? out : null;
-    if (query[at++] !== "|") return null;
+  let from = 0, depth = 0;
+  for (let i = 0; i < query.length; i++) {
+    if (query[i] === "\\") { i++; continue; }
+    if (query[i] === "(") {
+      if (query[i + 1] !== "?") return null;
+      depth++;
+    } else if (query[i] === ")") depth--;
+    else if (query[i] === "|" && !depth) { out.push([from, i]); from = i + 1; }
   }
+  return out.length ? [...out, [from, query.length]] : null;
 }
 
 /* Where each capture group is in the query text: the app's job, not the plugin's. */
 function queryGroups(c) {
   if (!c.regex) return [[0, c.query.length]];
-  const branches = plainBranches(c.query);
+  const branches = topBranches(c.query);
   if (branches) return branches;
   const out = [], open = [];
   let inClass = false;
@@ -174,9 +176,9 @@ function row(c, re, [n, time, pid, tid, level, tag, message]) {
   for (const m of matches) {
     ranges.push([...m.indices[0], "hit"]);
     if (state.plugin === "off") continue;
-    const branches = c.regex && plainBranches(c.query);
+    const branches = c.regex && topBranches(c.query);
     const groups = branches
-      ? branches.map(([f, t]) => c.query.slice(f, t).replace(/\\/g, "").toLowerCase() === m[0].toLowerCase() ? m.indices[0] : null)
+      ? branches.map(([f, t]) => new RegExp(`^(?:${c.query.slice(f, t)})$`, "i").test(m[0]) ? m.indices[0] : null)
       : c.regex ? m.indices.slice(1) : [m.indices[0]];
     groups.forEach((g, i) => { if (g) ranges.push([g[0], g[1], i]); });
   }

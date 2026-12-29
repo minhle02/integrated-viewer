@@ -126,12 +126,42 @@ void on(const FiltersAllToggled& i_msg, FiltersState& o_state, Outs&) {
   }
 }
 
-void on(const QuickEdited& i_msg, FiltersState& o_state, Outs&) {
+std::optional<TextMatch>& quickText(Predicate& o_quick,
+                                    const QuickField i_field) {
+  switch (i_field) {
+    case QUICK_FIELD_PID:
+      return o_quick.pid;
+    case QUICK_FIELD_TID:
+      return o_quick.tid;
+    case QUICK_FIELD_TAG:
+      return o_quick.tag;
+    default:
+      return o_quick.message;
+  }
+}
+
+// Keeps whether a field matches case, and tells the parent when that changed.
+void keepCase(const QuickField i_field, const bool i_matchCase,
+              FiltersState& o_state, Outs& o_out) {
+  if (o_state.quickMatchCase[i_field] != i_matchCase) {
+    o_state.quickMatchCase[i_field] = i_matchCase;
+    o_out.emplace_back(QuickCaseChanged{});
+  }
+}
+
+void on(const QuickEdited& i_msg, FiltersState& o_state, Outs& o_out) {
   edited(o_state);
   o_state.quick.pid = i_msg.pid;
   o_state.quick.tid = i_msg.tid;
   o_state.quick.tag = i_msg.tag;
   o_state.quick.message = i_msg.message;
+  for (uint8_t index = 0U; index < QUICK_FIELD_MAX; ++index) {
+    const auto field = static_cast<QuickField>(index);
+    if (const std::optional<TextMatch>& text =
+            quickText(o_state.quick, field)) {
+      keepCase(field, !text->ignoreCase, o_state, o_out);
+    }
+  }
 }
 
 // The quick filter goes to the engine alone: what has been changed in the list
@@ -145,6 +175,19 @@ void submitQuick(FiltersState& o_state, Outs& o_out) {
 void on(const QuickApplyPressed&, FiltersState& o_state, Outs& o_out) {
   if (!isApplying(o_state) && FilterChanges::quickNeedsReading(o_state)) {
     submitQuick(o_state, o_out);
+  }
+}
+
+void on(const QuickCaseSet& i_msg, FiltersState& o_state, Outs& o_out) {
+  if (i_msg.field >= QUICK_FIELD_MAX) {
+    return;
+  }
+  keepCase(i_msg.field, i_msg.matchCase, o_state, o_out);
+  std::optional<TextMatch>& text = quickText(o_state.quick, i_msg.field);
+  if (text) {
+    edited(o_state);
+    text->ignoreCase = !i_msg.matchCase;
+    on(QuickApplyPressed{}, o_state, o_out);
   }
 }
 

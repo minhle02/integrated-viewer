@@ -78,7 +78,7 @@ std::optional<plugin::LogQuery> queryOf(
   return query;
 }
 
-// With Re on, the groups are those of the expression, or its plain branches.
+// With Re on, the groups are those of the expression, or its branches.
 // With Re off, the whole search is one group.
 plugin::LogQuery searchOf(const logcat::ActiveSearch& i_search) {
   plugin::LogQuery query;

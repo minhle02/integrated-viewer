@@ -39,17 +39,30 @@ TEST_CASE("RegexGroups: a '(' that means itself starts no group") {
   CHECK(groupsOf("\\Q(x)\\E(a)") == Parts{"(a)"});
 }
 
-TEST_CASE("RegexGroups: plain branches are groups") {
+TEST_CASE("RegexGroups: the branches are groups") {
   CHECK(groupsOf("App|Data") == Parts{"App", "Data"});
-  CHECK(groupsOf("ANR in|com\\.foo|a b") ==
-        Parts{"ANR in", "com\\.foo", "a b"});
+  CHECK(groupsOf("App.*|took \\d+ms|^a{2}$") ==
+        Parts{"App.*", "took \\d+ms", "^a{2}$"});
   CHECK(RegexGroups::of("App|Data").branched == "(App)|(Data)");
+}
+
+TEST_CASE("RegexGroups: only a '|' out of all groups cuts") {
+  CHECK(groupsOf("^a|(?:on|off)$") == Parts{"^a", "(?:on|off)$"});
+  CHECK(groupsOf("[|]x|y") == Parts{"[|]x", "y"});
+  CHECK(groupsOf("a\\|b|c") == Parts{"a\\|b", "c"});
+  CHECK(groupsOf("\\Q(|\\E|c") == Parts{"\\Q(|\\E", "c"});
+}
+
+TEST_CASE("RegexGroups: flags keep their reach") {
+  CHECK(groupsOf("(?i)app|data") == Parts{"app", "data"});
+  CHECK(RegexGroups::of("(?i)app|data").branched == "(?i)(app)|(data)");
+  CHECK(groupsOf("(?i:app)|data") == Parts{"(?i:app)", "data"});
 }
 
 TEST_CASE("RegexGroups: any other pattern has no groups") {
   for (const char* const pattern :
-       {"App", "took \\d+|Data", "App.*|Data", "App||Data", "App|", "|App",
-        "[ab]|c", "a{2}|b", "^a|b", "(?:App|Data)", "a\\|b", "(broken"}) {
+       {"App", "App||Data", "App|", "|App", "(?:App|Data)", "a\\|b", "a(?i)|b",
+        "a|(?i)b", "a|\\Qb", "(broken"}) {
     INFO(pattern);
     CHECK(groupsOf(pattern).empty());
     CHECK_FALSE(RegexGroups::of(pattern).branched);

@@ -537,5 +537,24 @@ TEST_CASE("A reply alone, and the quick filter, give no FilterListChanged") {
   CHECK_FALSE(has<FilterListChanged>(apply(state, QuickApplyPressed{})));
 }
 
+TEST_CASE("The case button of a quick field is kept, also with no text") {
+  FiltersState state;
+  const auto out = apply(state, QuickCaseSet{QUICK_FIELD_TAG, true});
+  CHECK(state.quickMatchCase[QUICK_FIELD_TAG]);
+  CHECK(has<QuickCaseChanged>(out));
+  CHECK_FALSE(has<FiltersSubmitted>(out));
+  CHECK_FALSE(
+      has<QuickCaseChanged>(apply(state, QuickCaseSet{QUICK_FIELD_TAG, true})));
+}
+
+TEST_CASE("The case button applies to the text of its field at once") {
+  FiltersState state;
+  apply(state, quickTag("x"));
+  const bool before = !state.quick.tag.value_or(TextMatch{}).ignoreCase;
+  const auto out = apply(state, QuickCaseSet{QUICK_FIELD_TAG, !before});
+  CHECK(state.quick.tag.value_or(TextMatch{}).ignoreCase == before);
+  CHECK(has<FiltersSubmitted>(out));
+}
+
 }  // namespace
 }  // namespace iv::logcat

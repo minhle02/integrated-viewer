@@ -119,7 +119,7 @@ constexpr size_t FEED_LIMIT = size_t{4} * 1024U * 1024U;
 constexpr uint32_t SETTINGS_WAIT_MS = 600U;
 // The window of Dear ImGui that holds the pictures of the mirrors.
 constexpr const char* VIEWER_WINDOW = "integrated";
-// The key of the fork ticket in the address: integrated.html#fork=<ticket>.
+// The key of the fork ticket in the address: integrated-web/#fork=<ticket>.
 constexpr const char* FORK_KEY = "fork";
 // The folders of the page's private file system, as the logcat page has them,
 // so that both pages share their captures.

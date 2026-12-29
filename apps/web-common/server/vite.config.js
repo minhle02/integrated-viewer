@@ -1,6 +1,7 @@
 // Builds this site's host.js, and serves the built folder, dist/web.
 //
-//   npm run build:host   src/host.ts into dist/web/host.js, next to the viewer
+//   npm run build:host   src/host.ts into host.js, next to each page of
+//                        dist/web: logcat-web/ and integrated-web/
 //   npm run serve        HTTPS, with the headers that threads need
 //   npm run serve:plain  HTTP, without them, as a server that knows nothing of
 //                        this app: the service worker has to add them
@@ -24,7 +25,7 @@ export default defineConfig(({mode}) => {
     plugins: plain ? [] : [basicSsl()],
     build: {
       outDir: '../../../dist/web',
-      // The viewer is already there.
+      // build:host names the folder of each app. The viewer is already there.
       emptyOutDir: false,
       // One file, with PacketMux's WASM inside it.
       lib: {entry: 'src/host.ts', formats: ['es'], fileName: () => 'host.js'},

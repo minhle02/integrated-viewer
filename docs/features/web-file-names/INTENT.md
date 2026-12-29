@@ -15,11 +15,11 @@ This section says what the user sees after a new release.
 
 This section says what the folder contains and what the site does with it.
 
-The site still gets one folder, `dist/web/`, for a static web server. The server needs no setting.
+The site gets one folder for each app, `dist/web/logcat-web/` and `dist/web/integrated-web/`, for a static web server. The server needs no setting.
 
 ```
-dist/web/
-  logcat.html                        fixed name: the address of the app
+dist/web/logcat-web/
+  index.html                         fixed name: the address of the app
   iv_logcat_web-3f9a1c.js            the loader of Emscripten
   iv_logcat_web-a07e42.wasm.xz       the app, packed
   iv_logcat_web-5bd210.data.xz       the bundled files, packed
@@ -30,7 +30,7 @@ dist/web/
   licenses/
 ```
 
-`integrated.html` has its files in the same form. It also loads `NavButtons-<hash>.js`.
+`integrated-web/` has its files in the same form. It also loads `NavButtons-<hash>.js`.
 
 - **Fixed names.** The pages, `CoiServiceWorker.js`, `host.js` and the licenses keep their names. Links to the app do not change.
 - **Hashed names.** All other files that a page loads have a hash in the name.

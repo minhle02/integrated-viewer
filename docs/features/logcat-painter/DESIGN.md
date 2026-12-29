@@ -15,7 +15,7 @@ A table asks a port, `LogPainter`, for the paints of each row that it draws. The
 | In what text? | In a field, or in the search line | A match of the search can cross fields |
 | Who finds the matches of a query? | The app, with `find` and `matches` | Lua patterns are not regular expressions. With **Re** off, the search matches words, not the exact text |
 | Who reads the groups of a regular expression? | The app | A plugin does not parse RE2 syntax |
-| Are the branches of `App\|Data` groups? | Yes, when the expression has no capture group and each branch is plain text | Users do not always write the parentheses. A wider rule would make the groups hard to predict |
+| Are the branches of `App.*\|Data` groups? | Yes, when the expression has no capture group | Users do not always write the parentheses. RE2 reads the branches, so a branch can use all of its syntax |
 | Where is the answer kept? | In the adapter of the window, not in the app state | It is a cache of a pure question, as the `Highlighter` is. No message and no update changes |
 | What is the key of an answer? | The panel and the text of the line | The same text gets the same paint. A new source needs no care |
 
@@ -75,7 +75,7 @@ A field that the user did not set is nil. Each `q` is a query. A plugin that cha
 - The groups follow the first rule that applies, as [INTENT.md](INTENT.md) 3.4 says:
   - With **Re** off, `groups` has one entry, which is all of `text`. Each match has one group, which is the match.
   - With capture groups, they are the groups, in the order of their `(`.
-  - With plain branches, each branch is a group. Each match has one group that is not `false`.
+  - With branches, each branch is a group. Each match has one group that is not `false`.
   - Else `groups` is empty, and each match has an empty `groups`.
 - A group with no part in a match is `false`, so that `ipairs` goes on.
 - A match of no characters is not given.
@@ -260,9 +260,9 @@ A paint with a `field` becomes a range of the search line in `plugin/lua`, from 
 
 `RegexGroups::of(pattern)` scans RE2 syntax: `(`, `(?P<name>` and `(?<name>` start a group. `(?:` and flags do not. It skips escapes, `\Q…\E` and character classes. If its count is not the count of RE2, it gives no groups, so the query gets no paint and never a wrong one.
 
-**Plain branches.** When the pattern has no capture group, `RegexGroups` also looks for plain branches: it cuts the pattern at each `|`, and each part must not be empty and must have only characters that mean themselves, or an ASCII punctuation mark after `\`. The characters `. * + ? ( ) [ ] { } ^ $` and each other `\` escape make the pattern not plain.
+**Branches.** When the pattern has no capture group, `RegexGroups` cuts it at each `|` that is in no group, class, escape or `\Q…\E`. No branch can be empty. Flags at the start, such as `(?i)`, stay before the first branch. Flags that are set later, out of all groups, give no groups, because the parentheses would end their reach.
 
-For plain branches, `matches` searches with `(a)|(b)`: each branch in parentheses. So the capture groups of RE2 say which branch matched, and the rest of the code does not know the difference. The search itself does not change.
+For branches, `matches` searches with `(a)|(b)`: each branch in parentheses. So the capture groups of RE2 say which branch matched, and the rest of the code does not know the difference. If RE2 does not count one group for each branch, there are no groups. The search itself does not change.
 
 With **Re** off, the adapter does not call `RegexGroups`: there is one group.
 
@@ -287,7 +287,7 @@ Use a release build to measure. These numbers are proposals.
 | Test | What it checks |
 |---|---|
 | `TextPiecesTest` | Order of paints and hits, overlaps, UTF-8 ends, cut cells |
-| `RegexGroupsTest` | Each syntax of 4.6, the same count as RE2, and which patterns are plain branches |
+| `RegexGroupsTest` | Each syntax of 4.6, the same count as RE2, and which patterns have branches |
 | `TextFinderTest` | `findGroups`: groups with no part, case, matches of nothing |
 | `SearchUpdateTest` | `active` after a taken, a refused and a cleared search, and when **Re** changes while a search waits |
 | `LuaLogPainterTest` | Each key of a paint, defaults, wrong values, the places of the calls, `find`, `matches`, the instruction limit |

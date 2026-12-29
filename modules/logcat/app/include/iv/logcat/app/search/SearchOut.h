@@ -32,12 +32,14 @@ struct SearchResultOpened {
   LineId line;
 };
 
+// The case button or the regex button of the search is not as it was.
+struct SearchOptionsChanged {};
 // The recent list of the search has a new top.
 struct SearchRecentChanged {};
 
 using SearchOut =
     std::variant<SearchSubmitted, SearchCancelled, SearchRowsWanted,
                  SearchCopyWanted, SearchResultsDropped, SearchResultOpened,
-                 SearchRecentChanged>;
+                 SearchOptionsChanged, SearchRecentChanged>;
 
 }  // namespace iv::logcat
