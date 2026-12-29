@@ -90,6 +90,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |
 | [Logcat in one view](features/logcat-one-view/INTENT.md) | The logcat apps and the Logcat page of the integrated app show the same window: one menu bar above one logcat view. The logcat apps have a rail with the Logcat and Settings pages, and plugins |
 | [Logcat layout](features/logcat-layout/INTENT.md) | The one layout of the Logcat page: the selected line at the bottom of the side panel, under both tabs, and the search results only while there is a search |
+| [Logcat wrap](features/logcat-wrap/INTENT.md) | A long message takes several lines in the log, up to a number from 1 to 10 that the user sets for the Logcat page and for the widget |
 | [Menu bar](features/menu-bar/INTENT.md) | The device bar becomes the menu bar: a title from the integrator at the left, **Device:** and **Theme:** inside their drop-downs, and a **View** panel that the page draws, with a picture of each Integrated layout (one or two mirrors) |
 | [Mirror alignment](features/mirror-alignment/INTENT.md) | In the View panel of the Integrated page, each mirror puts its picture at the left, in the middle or at the right of its area, and keeps the choice between runs |
 
@@ -152,4 +153,5 @@ This section links to the mockups of these screens.
 | The right-click menu of rows: copies of fields, and filters | [ui-mockup/row-menu](ui-mockup/row-menu/index.html) |
 | The terminal, its quick bar, and the dialog of quick commands | [ui-mockup/terminal](ui-mockup/terminal/index.html) |
 | The search results and the query with the colors of a painter plugin | [ui-mockup/logcat-painter](ui-mockup/logcat-painter/index.html) |
+| Long messages on more lines, and its settings | [ui-mockup/logcat-wrap](ui-mockup/logcat-wrap/index.html) |
 | The rail, the Logcat page of the integrated app, and a fork window | [ui-mockup/logcat-fork](ui-mockup/logcat-fork/index.html) |
