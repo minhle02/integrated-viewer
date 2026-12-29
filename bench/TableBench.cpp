@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <format>
 #include <string>
 #include <vector>
@@ -43,8 +44,14 @@ class Messages final : public iv::ui::TableSource {
   std::string m_text;
 };
 
+// What a table shows: messages of so many bytes, on so many lines at most.
+struct Case {
+  size_t bytes = 0U;
+  uint32_t maxLines = 1U;
+};
+
 // The median time of a frame, in microseconds.
-double frameTime(const size_t i_bytes, const uint32_t i_maxLines) {
+double frameTime(const Case& i_case) {
   ImGui::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;
@@ -58,7 +65,7 @@ double frameTime(const size_t i_bytes, const uint32_t i_maxLines) {
       iv::ui::TableColumn{"Line", 420.0F}, iv::ui::TableColumn{"Message"}};
   columns[1].wraps = true;
 
-  const Messages messages(i_bytes);
+  const Messages messages(i_case.bytes);
   iv::ui::TableMemory memory;
   iv::ui::ScrollState scroll{{5'000'000U, 0.0}, false};
   std::vector<double> times;
@@ -72,7 +79,7 @@ double frameTime(const size_t i_bytes, const uint32_t i_maxLines) {
     iv::ui::TableSpec spec;
     spec.columns = columns;
     spec.scroll = scroll;
-    spec.maxLines = i_maxLines;
+    spec.maxLines = i_case.maxLines;
     scroll = iv::ui::VirtualTable::draw(spec, messages, look, memory).scroll;
     ImGui::End();
     ImGui::Render();
@@ -85,18 +92,27 @@ double frameTime(const size_t i_bytes, const uint32_t i_maxLines) {
   return times[FRAMES / 2U];
 }
 
-}  // namespace
-
-int main() {
+void run() {
   constexpr std::array<size_t, 4> BYTES = {60U, 300U, 2000U, 100'000U};
   constexpr std::array<uint32_t, 3> LINES = {1U, 4U, 10U};
   for (const size_t bytes : BYTES) {
     for (const uint32_t lines : LINES) {
       const std::string text =
           std::format("messages of {} bytes, max lines {}: {:.0f} us a frame\n",
-                      bytes, lines, frameTime(bytes, lines));
+                      bytes, lines, frameTime({bytes, lines}));
       std::fputs(text.c_str(), stdout);
     }
+  }
+}
+
+}  // namespace
+
+int main() {
+  try {
+    run();
+  } catch (const std::exception& error) {
+    std::fputs(error.what(), stderr);
+    return 1;
   }
   return 0;
 }

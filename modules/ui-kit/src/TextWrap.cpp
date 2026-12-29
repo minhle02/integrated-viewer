@@ -13,12 +13,11 @@ TextSpan spanOf(const size_t i_from, const size_t i_length) {
 }  // namespace
 
 bool TextWrap::lines(const FontRef& i_font, const std::string_view i_text,
-                     const float i_width, const uint32_t i_most,
-                     std::vector<TextSpan>& o_lines) {
+                     const WrapRoom& i_room, std::vector<TextSpan>& o_lines) {
   size_t from = 0U;
-  for (uint32_t line = 1U; line < i_most; ++line) {
+  for (uint32_t line = 1U; line < i_room.maxLines; ++line) {
     const size_t fit =
-        from + TextCut::fitting(i_font, i_text.substr(from), i_width);
+        from + TextCut::fitting(i_font, i_text.substr(from), i_room.width);
     if (fit >= i_text.size()) {
       o_lines.push_back(spanOf(from, i_text.size() - from));
       return false;
@@ -30,7 +29,7 @@ bool TextWrap::lines(const FontRef& i_font, const std::string_view i_text,
       return false;  // it ends with spaces, which need no line
     }
   }
-  const CutText last = TextCut::fit(i_font, i_text.substr(from), i_width);
+  const CutText last = TextCut::fit(i_font, i_text.substr(from), i_room.width);
   o_lines.push_back(spanOf(from, last.length));
   return last.cut;
 }

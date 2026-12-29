@@ -29,10 +29,15 @@ class FakeEngine final : public Engine {
   bool refuse = false;
 };
 
-ScanDone answer(const uint64_t i_ticket, const uint64_t i_lineCount) {
+struct Answer {
+  uint64_t ticket = 0U;
+  uint64_t lineCount = 0U;
+};
+
+ScanDone answer(const Answer& i_answer) {
   ScanDone done;
-  done.ticket = i_ticket;
-  done.lineCount = i_lineCount;
+  done.ticket = i_answer.ticket;
+  done.lineCount = i_answer.lineCount;
   return done;
 }
 
@@ -54,8 +59,9 @@ TEST_CASE("ScanGate: each answer goes to its asker, and the rest pass") {
   CHECK(std::get<CountLinesByTag>(engine.posted[0]).ticket == *count);
   CHECK(std::get<FindLines>(engine.posted[1]).ticket == *find);
 
-  engine.events = {LoadFinished{1U},    answer(*find, 20U), LoadFinished{2U},
-                   answer(*count, 10U), answer(99U, 5U),    LoadFinished{3U}};
+  engine.events = {LoadFinished{1U},  answer({*find, 20U}),
+                   LoadFinished{2U},  answer({*count, 10U}),
+                   answer({99U, 5U}), LoadFinished{3U}};
   const std::vector<Event> events = gate.drain();
 
   CHECK(counted == std::vector<uint64_t>{10U});
@@ -65,7 +71,7 @@ TEST_CASE("ScanGate: each answer goes to its asker, and the rest pass") {
     CHECK(std::get<LoadFinished>(events[index]).run == index + 1U);
   }
   // A second answer to the same ticket is nobody's.
-  engine.events = {answer(*count, 11U)};
+  engine.events = {answer({*count, 11U})};
   CHECK(gate.drain().empty());
   CHECK(counted.size() == 1U);
 }
@@ -80,7 +86,7 @@ TEST_CASE("ScanGate: no answer after forget, nor for a wrong request") {
   gate.forget(*ticket);
   engine.refuse = true;
   CHECK_FALSE(gate.find({}, done).has_value());
-  engine.events = {answer(*ticket, 1U), answer(*ticket + 1U, 1U)};
+  engine.events = {answer({*ticket, 1U}), answer({*ticket + 1U, 1U})};
   CHECK(gate.drain().empty());
   CHECK(calls == 0U);
 }
@@ -95,7 +101,7 @@ TEST_CASE("ScanGate: an answer may ask again and forget others") {
     CHECK(gate.count({}, [](const ScanDone&) {}).has_value());
   });
   other = *gate.count({}, [&others](const ScanDone&) { ++others; });
-  engine.events = {answer(*first, 1U), answer(*other, 1U)};
+  engine.events = {answer({*first, 1U}), answer({*other, 1U})};
   CHECK(gate.drain().empty());
   CHECK(others == 0U);
   CHECK(engine.posted.size() == 3U);

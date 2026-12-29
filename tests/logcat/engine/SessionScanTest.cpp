@@ -17,6 +17,7 @@
 #include "MemoryCacheStore.h"
 #include "SessionHarness.h"
 #include "iv/logcat/api/RowText.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -34,10 +35,16 @@ struct MixedLog {
   uint64_t lineCount = 0U;
 };
 
-MixedLog mixedLog(const uint32_t i_lineCount, const uint32_t i_shift = 0U) {
+// Lines from the value of the shift on.
+struct LogShape {
+  uint32_t lineCount = 0U;
+  uint32_t shift = 0U;
+};
+
+MixedLog mixedLog(const LogShape& i_shape) {
   MixedLog log;
-  for (uint32_t line = 0U; line < i_lineCount; ++line) {
-    const uint32_t value = line + i_shift;
+  for (uint32_t line = 0U; line < i_shape.lineCount; ++line) {
+    const uint32_t value = line + i_shape.shift;
     ++log.lineCount;
     if (line % 11U == 3U) {
       // Not logcat, though it says so.
@@ -113,7 +120,7 @@ std::vector<uint64_t> linesOf(const ScanDone& i_done) {
 class Loaded {
  public:
   explicit Loaded(const bool i_cached)
-      : m_first(mixedLog(200U)), m_second(mixedLog(90U, 1U)) {
+      : m_first(mixedLog({200U, 0U})), m_second(mixedLog({90U, 1U})) {
     m_files.add("first", m_first.content);
     m_files.add("second", m_second.content);
     if (i_cached) {
@@ -125,7 +132,7 @@ class Loaded {
     m_harness->open({"first", "second"});
   }
 
-  SessionHarness& harness() { return *m_harness; }
+  SessionHarness& harness() { return testsupport::Required::of(m_harness); }
 
   Counts counts(const TagCountId i_id) const {
     const bool pid = i_id == TAG_COUNT_ID_PID;
@@ -276,8 +283,8 @@ TEST_CASE("Scan: a load that replaces the log answers its scans first") {
   REQUIRE(scans.size() == 4U);
   for (const size_t index : {0U, 1U, 3U}) {
     CHECK(scans[index].ticket == index + 1U);
-    REQUIRE(scans[index].error.has_value());
-    CHECK(scans[index].error->code == base::ERROR_CODE_NOT_FOUND);
+    CHECK(testsupport::Required::of(scans[index].error).code ==
+          base::ERROR_CODE_NOT_FOUND);
   }
   CHECK_FALSE(scans[2].error.has_value());
   CHECK(scans[2].run == 2U);
@@ -353,12 +360,12 @@ TEST_CASE("Scan: a stream that grows is covered as far as it went") {
     }
   };
   looper->post(Request{OpenFiles{{captures.add("logcat-1.log")}}});
-  const MixedLog first = mixedLog(50U);
+  const MixedLog first = mixedLog({50U, 0U});
   captures.send(first.content);
   run();
   looper->post(Request{CountLinesByTag{1U, TAG_COUNT_ID_PID}});
   run();
-  captures.send(mixedLog(40U).content);
+  captures.send(mixedLog({40U, 0U}).content);
   run();
   looper->post(Request{CountLinesByTag{2U, TAG_COUNT_ID_PID}});
   run();

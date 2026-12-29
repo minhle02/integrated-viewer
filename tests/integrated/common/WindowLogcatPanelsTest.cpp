@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,9 +38,9 @@ class Rig {
   explicit Rig(const Names& i_panels) {
     for (const std::string& name : i_panels) {
       root.write(name + "/plugin.toml",
-                 "name = \"" + name + "\"\ntitle = \"" + name +
-                     "\"\nentry_point = \"main.lua\"\nfiles = "
-                     "[\"main.lua\"]\n");
+                 std::format("name = \"{0}\"\ntitle = \"{0}\"\nentry_point = "
+                             "\"main.lua\"\nfiles = [\"main.lua\"]\n",
+                             name));
       root.write(name + "/main.lua", PANEL);
     }
     // A clock that stands: a task never uses up its time in a frame.

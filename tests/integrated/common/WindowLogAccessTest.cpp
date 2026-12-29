@@ -11,6 +11,7 @@
 #include "WindowFieldSuggester.h"
 #include "WindowLogAccess.h"
 #include "iv/logcat/core/LogLineReconstructor.h"
+#include "support/Required.h"
 
 namespace iv::apps {
 namespace {
@@ -66,11 +67,15 @@ struct Rig {
   }
 
   // The load with this number has so many lines.
-  void loaded(const uint64_t i_run, const uint64_t i_lines) {
-    state.run = i_run;
+  struct Load {
+    uint64_t run = 0U;
+    uint64_t lines = 0U;
+  };
+  void loaded(const Load& i_load) {
+    state.run = i_load.run;
     logcat::LoadProgress progress;
-    progress.run = i_run;
-    progress.lineCount = i_lines;
+    progress.run = i_load.run;
+    progress.lineCount = i_load.lines;
     engine.events = {progress};
     static_cast<void>(gate.drain());
   }
@@ -94,7 +99,7 @@ end))";
 
 TEST_CASE("WindowLogAccess: a count goes to the engine, and comes back") {
   Rig rig(COUNT);
-  rig.loaded(3U, 20U);
+  rig.loaded({3U, 20U});
   rig.host->tick();
   REQUIRE(rig.engine.posted.size() == 1U);
   const auto& asked = std::get<logcat::CountLinesByTag>(rig.engine.posted[0]);
@@ -113,19 +118,19 @@ TEST_CASE("WindowLogAccess: why there is no answer") {
   Rig rig(COUNT);
   SECTION("no line is read") {
     // The app has asked for the next load, and nothing of it has come.
-    rig.loaded(3U, 20U);
+    rig.loaded({3U, 20U});
     rig.state.run = 4U;
     rig.host->tick();
     CHECK(rig.device.calls == Calls{"shell no log "});
   }
   SECTION("the engine refuses") {
-    rig.loaded(1U, 5U);
+    rig.loaded({1U, 5U});
     rig.engine.refuse = true;
     rig.host->tick();
     CHECK(rig.device.calls == Calls{"shell failed wrong pattern"});
   }
   SECTION("the log was replaced") {
-    rig.loaded(1U, 5U);
+    rig.loaded({1U, 5U});
     rig.host->tick();
     logcat::ScanDone done;
     done.ticket =
@@ -135,7 +140,7 @@ TEST_CASE("WindowLogAccess: why there is no answer") {
     CHECK(rig.device.calls == Calls{"shell closed replaced"});
   }
   SECTION("the window ends first") {
-    rig.loaded(1U, 5U);
+    rig.loaded({1U, 5U});
     rig.access.reset();
     rig.host->tick();
     CHECK(rig.device.calls == Calls{"shell no log "});
@@ -147,7 +152,7 @@ TEST_CASE("WindowLogAccess: found lines have the fields of the row") {
     local l = logcat.findLines{ tag = "Gps", levels = { "W", "E" }, limit = 9 }
     say(l[1].time, l[1].pid, l[1].tid, l[1].level, l[1].tag, l[1].message)
   end))");
-  rig.loaded(1U, 5U);
+  rig.loaded({1U, 5U});
   rig.host->tick();
   const auto& asked = std::get<logcat::FindLines>(rig.engine.posted.at(0U));
   CHECK(asked.limit == 9U);
@@ -222,9 +227,8 @@ TEST_CASE("WindowFieldSuggester: the rows, a hold and an edit of a plugin") {
   // Not for another text.
   SECTION("the text is the same") {
     const auto edit = suggester.takeEdit(now);
-    REQUIRE(edit.has_value());
-    CHECK(edit->text == "^7$");
-    CHECK(edit->cursor == 3U);
+    CHECK(testsupport::Required::of(edit).text == "^7$");
+    CHECK(testsupport::Required::of(edit).cursor == 3U);
   }
   SECTION("the user typed more") {
     CHECK_FALSE(

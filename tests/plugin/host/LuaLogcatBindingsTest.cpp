@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <format>
 #include <memory>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "FakeLog.h"
 #include "PluginTestSupport.h"
 #include "iv/plugin/host/PluginHost.h"
+#include "support/Required.h"
 
 namespace iv::plugin {
 namespace {
@@ -116,7 +118,8 @@ TEST_CASE("logcat: the counts and the lines of a scan") {
   const auto& find = std::get<LogFind>(rig.log.asked.back());
   CHECK(find.levels == "IW");
   CHECK(find.limit == 5U);
-  CHECK(find.patterns[QUICK_SLOT_MESSAGE]->ignoreCase);
+  CHECK(
+      testsupport::Required::of(find.patterns[QUICK_SLOT_MESSAGE]).ignoreCase);
   CHECK_FALSE(find.patterns[QUICK_SLOT_PID].has_value());
   // One more line, and the answer is no longer of the whole log.
   rig.log.add(1, 1, "x", "y");
@@ -197,7 +200,7 @@ TEST_CASE("logcat: mistakes stop the plugin") {
   CHECK(has(Rig({"logcat.quickFilter()"}).error(), "in a task only"));
   CHECK(has(mistake("plugin.registerLogcatFieldListener{}"), "loads only"));
   const std::string good = listener("");
-  CHECK(has(Rig({good + "\n" + good}).error(), "works once"));
+  CHECK(has(Rig({std::format("{0}\n{0}", good)}).error(), "works once"));
   CHECK(has(Rig({"plugin.registerLogcatFieldListener{ fields = { 'level' }, "
                  "onEdit = print }"})
                 .error(),
@@ -249,9 +252,8 @@ TEST_CASE("field listener: rows show, and a pick replaces a part") {
   CHECK_FALSE(rig.host->takeLogFieldEdit().has_value());
   rig.host->pickLogField(0U);
   const auto edit = rig.host->takeLogFieldEdit();
-  REQUIRE(edit.has_value());
-  CHECK(edit->text == "^7$|^1320$");
-  CHECK(edit->cursor == 10U);
+  CHECK(testsupport::Required::of(edit).text == "^7$|^1320$");
+  CHECK(testsupport::Required::of(edit).cursor == 10U);
   CHECK_FALSE(rig.host->takeLogFieldEdit().has_value());
   CHECK(rig.device.calls ==
         Calls{"shell true", "shell picked ^7$|act act", "shell true"});

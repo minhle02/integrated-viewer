@@ -30,8 +30,8 @@ const RowWraps::Kept& RowWraps::kept(const uint64_t i_row) const {
     row.first = m_lines.size();
     const std::string_view text =
         m_source.text({i_row, m_spec.column}).value_or(std::string_view());
-    row.cut = TextWrap::lines(m_spec.font, text, m_spec.width, m_spec.maxLines,
-                              m_lines);
+    row.cut = TextWrap::lines(m_spec.font, text,
+                              {m_spec.width, m_spec.maxLines}, m_lines);
     row.count = m_lines.size() - row.first;
   }
   return row;

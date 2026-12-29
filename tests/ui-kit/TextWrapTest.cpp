@@ -42,7 +42,7 @@ Wrapped wrap(const Context& i_context, const std::string_view i_text,
   std::vector<TextSpan> spans;
   Wrapped wrapped;
   wrapped.cut =
-      TextWrap::lines(i_context.font(), i_text, i_width, i_most, spans);
+      TextWrap::lines(i_context.font(), i_text, {i_width, i_most}, spans);
   for (const TextSpan& span : spans) {
     wrapped.lines.emplace_back(i_text.substr(span.offset, span.length));
   }
@@ -98,7 +98,8 @@ TEST_CASE("TextWrap: Korean text ends its lines between characters") {
   const Context context;
   constexpr std::string_view TEXT = "화면초기화완료화면초기화완료";
   const float whole = context.widthOf(TEXT);
-  for (float width = 0.0F; width < whole; width += 1.0F) {
+  for (uint32_t step = 0U; static_cast<float>(step) < whole; ++step) {
+    const auto width = static_cast<float>(step);
     const Wrapped wrapped = wrap(context, TEXT, width, 100U);
     std::string joined;
     for (const std::string& line : wrapped.lines) {

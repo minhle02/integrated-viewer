@@ -1266,8 +1266,8 @@ TEST_CASE("UI: the page's lines are for the log and the search results") {
 
   // The third line of the first row is where a third row was.
   viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
-  REQUIRE(viewer.state().log.rows.selection.has_value());
-  CHECK(viewer.state().log.rows.selection->cursor == 0U);
+  CHECK(testsupport::Required::of(viewer.state().log.rows.selection).cursor ==
+        0U);
 }
 
 TEST_CASE("UI: a result is shown in a log whose rows are tall") {
