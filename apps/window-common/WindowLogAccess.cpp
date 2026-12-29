@@ -23,10 +23,13 @@ static_assert(static_cast<int>(plugin::QUICK_SLOT_MESSAGE) ==
 constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
 static_assert(LEVEL_LETTERS.size() == logcat::LOG_LEVEL_MAX);
 
-constexpr std::array<std::optional<logcat::TextMatch> logcat::Predicate::*,
+// MSVC does not read "logcat::Predicate::*" in a template argument, so the
+// class has a name of one part here.
+using Predicate = logcat::Predicate;
+constexpr std::array<std::optional<logcat::TextMatch> Predicate::*,
                      plugin::QUICK_SLOT_MAX>
-    MEMBERS{&logcat::Predicate::pid, &logcat::Predicate::tid,
-            &logcat::Predicate::tag, &logcat::Predicate::message};
+    MEMBERS{&Predicate::pid, &Predicate::tid, &Predicate::tag,
+            &Predicate::message};
 
 std::optional<int64_t> numberOf(const std::string_view i_text) {
   int64_t number = 0;
