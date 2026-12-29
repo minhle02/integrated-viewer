@@ -42,12 +42,16 @@ std::string show(const std::optional<TextMatch>& i_match) {
                  : "none";
 }
 
+std::string show(const Predicate& i_when) {
+  return std::format("{},{},{},{},{},{}", i_when.levels, show(i_when.pid),
+                     show(i_when.tid), show(i_when.tag), show(i_when.message),
+                     show(i_when.line));
+}
+
 std::string show(const Filter& i_filter) {
-  const Predicate& when = i_filter.when;
-  return std::format("filter({},{},{},{},{},{},{},{},{})", i_filter.id,
+  return std::format("filter({},{},{},{})", i_filter.id,
                      static_cast<int>(i_filter.kind), i_filter.enabled,
-                     when.levels, show(when.pid), show(when.tid),
-                     show(when.tag), show(when.message), show(when.line));
+                     show(i_filter.when));
 }
 
 std::string show(const TextRange& i_range) {
@@ -156,6 +160,30 @@ struct Shower {
     }
     return text;
   }
+  std::string operator()(const CountLinesByTag& i_count) const {
+    return std::format("count({},{})", i_count.ticket,
+                       static_cast<int>(i_count.id));
+  }
+  std::string operator()(const FindLines& i_find) const {
+    return std::format("find({},{},{})", i_find.ticket, show(i_find.where),
+                       i_find.limit);
+  }
+  std::string operator()(const ScanDone& i_event) const {
+    std::string text = std::format(
+        "scan({},{},{},{},{}):", i_event.run, i_event.ticket, i_event.lineCount,
+        i_event.cut, i_event.error ? show(*i_event.error) : "none");
+    for (const TagCount& tag : i_event.tags) {
+      text += std::format("{}={}", tag.tag, tag.lines);
+      for (const uint32_t id : tag.ids) {
+        text += std::format(" {}", id);
+      }
+      for (const uint64_t lines : tag.idLines) {
+        text += std::format(" +{}", lines);
+      }
+      text += ';';
+    }
+    return text + show(i_event.rows);
+  }
 };
 
 template <typename... T>
@@ -192,6 +220,8 @@ std::vector<Request> allRequests() {
                LAYER_EXTENT_SHOWN},
       SetLayer{LAYER_SEARCH, {}, LAYER_EXTENT_ALL},
       FetchCopy{PANEL_SEARCH, {{1U, 2U}, {9'000'000'000ULL, 3U}}, 11U},
+      CountLinesByTag{12U, TAG_COUNT_ID_TID},
+      FindLines{13U, when, 500U},
   };
 }
 
@@ -230,6 +260,15 @@ std::vector<Event> allEvents() {
       CacheChecking{30U, 31U, 32U},
       CacheChecked{
           33U, {CACHE_STATE_SEALED, CACHE_STATE_TEXT, CACHE_STATE_FOLLOWED}},
+      ScanDone{34U,
+               35U,
+               9'000'000'000ULL,
+               true,
+               {{"Tag", 7'000'000'000ULL, {1U, 2U}, {6'999'999'999ULL, 1U}},
+                {"", 0U, {}, {}}},
+               {row(4U)},
+               std::nullopt},
+      ScanDone{36U, 37U, 0U, false, {}, {}, fault},
   };
 }
 

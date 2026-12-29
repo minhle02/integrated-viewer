@@ -1,13 +1,17 @@
-# The plugins that ship with the integrated app, on desktop and on the web. A
-# build for one target can take only some of those of assets/plugins, and add
-# plugins of its own.
+# The plugins that ship with the apps, on desktop and on the web. A build for one
+# target can take only some of those of assets/plugins, and add plugins of its
+# own.
 set(IV_BUNDLED_PLUGINS "all" CACHE STRING
-  "Plugins of assets/plugins that ship with the app: 'all', names with ';', or empty")
+  "Plugins of assets/plugins that ship with the apps: 'all', names with ';', or empty")
 set(IV_EXTRA_PLUGINS "" CACHE STRING
-  "Plugin folders from other places that also ship with the app, with ';'")
+  "Plugin folders from other places that also ship with the integrated app, with ';'")
+# The logcat apps have no mirror, so they ship only the plugins that need none,
+# and of these only those that IV_BUNDLED_PLUGINS takes.
+set(IV_LOGCAT_APP_PLUGINS "pid-finder")
 
 # Sets IV_PLUGIN_FOLDERS, the folders to ship, and IV_PLUGIN_FILES, all the
-# files in them.
+# files in them. IV_LOGCAT_PLUGIN_FOLDERS and IV_LOGCAT_PLUGIN_FILES are those of
+# the logcat apps.
 function(iv_find_bundled_plugins)
   set(root "${PROJECT_SOURCE_DIR}/assets/plugins")
   set(folders "")
@@ -31,6 +35,8 @@ function(iv_find_bundled_plugins)
 
   set(names "")
   set(files "")
+  set(logcat_folders "")
+  set(logcat_files "")
   foreach(folder IN LISTS folders)
     if(NOT EXISTS "${folder}/plugin.toml")
       message(FATAL_ERROR "No plugin in ${folder}: it has no plugin.toml")
@@ -42,8 +48,14 @@ function(iv_find_bundled_plugins)
     list(APPEND names "${name}")
     file(GLOB_RECURSE found CONFIGURE_DEPENDS "${folder}/*")
     list(APPEND files ${found})
+    if(name IN_LIST IV_LOGCAT_APP_PLUGINS)
+      list(APPEND logcat_folders "${folder}")
+      list(APPEND logcat_files ${found})
+    endif()
   endforeach()
   message(STATUS "Bundled plugins: ${names}")
   set(IV_PLUGIN_FOLDERS "${folders}" PARENT_SCOPE)
   set(IV_PLUGIN_FILES "${files}" PARENT_SCOPE)
+  set(IV_LOGCAT_PLUGIN_FOLDERS "${logcat_folders}" PARENT_SCOPE)
+  set(IV_LOGCAT_PLUGIN_FILES "${logcat_files}" PARENT_SCOPE)
 endfunction()

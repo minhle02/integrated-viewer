@@ -214,7 +214,8 @@ const std::optional<TextMatch>& appliedText(const FiltersState& i_state,
 // Puts what the engine has for a quick field at the top of its recent list.
 void record(const QuickField i_field, FiltersState& o_state, Outs& o_out) {
   const std::optional<TextMatch>& text = appliedText(o_state, i_field);
-  if (text && RecentList::pushed(o_state.recent[i_field], text->pattern)) {
+  if (o_state.keepsRecent && text &&
+      RecentList::pushed(o_state.recent[i_field], text->pattern)) {
     o_out.emplace_back(QuickRecentChanged{i_field});
   }
 }

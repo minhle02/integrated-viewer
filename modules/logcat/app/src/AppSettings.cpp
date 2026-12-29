@@ -23,6 +23,7 @@ constexpr std::string_view RECENT_SECTION = "logcat.recent";
 constexpr std::string_view TOGGLES_SECTION = "logcat.toggles";
 constexpr std::string_view VIEW_SECTION = "logcat.view";
 constexpr std::string_view TABLE_BORDERS_KEY = "tableBorders";
+constexpr std::string_view RECENT_SHOWN_KEY = "recentValues";
 constexpr std::string_view SEARCH_CASE_KEY = "searchMatchCase";
 constexpr std::string_view SEARCH_REGEX_KEY = "searchRegex";
 constexpr std::string_view FILTERS_KEY = "filters";
@@ -242,12 +243,18 @@ std::vector<Cmd> recentCmds(const std::string_view i_key,
   return cmds;
 }
 
+// A flag that is not there, or is not a flag, is i_fallback.
+bool flagOf(const kvstorage::Store& i_store, const kvstorage::SettingKey& i_key,
+            const bool i_fallback) {
+  const std::optional<kvstorage::Value> value = i_store.get(i_key);
+  const bool* const flag = value ? std::get_if<bool>(&*value) : nullptr;
+  return flag != nullptr ? *flag : i_fallback;
+}
+
 // A toggle that is not there, or is not a flag, is off.
 bool toggleOf(const kvstorage::Store& i_store,
               const kvstorage::SettingKey& i_key) {
-  const std::optional<kvstorage::Value> value = i_store.get(i_key);
-  const bool* const flag = value ? std::get_if<bool>(&*value) : nullptr;
-  return flag != nullptr && *flag;
+  return flagOf(i_store, i_key, false);
 }
 
 kvstorage::SettingKey toggleKey(const std::string_view i_key) {
@@ -297,6 +304,8 @@ AppState AppSettings::read(const kvstorage::Store* const i_store) {
     state.maxLines[view] = maxLinesOf(*i_store, MAX_LINES_KEYS[view]);
   }
   state.tableBorders = toggleOf(*i_store, viewKey(TABLE_BORDERS_KEY));
+  state.filters.keepsRecent = flagOf(*i_store, viewKey(RECENT_SHOWN_KEY), true);
+  state.search.keepsRecent = state.filters.keepsRecent;
   return state;
 }
 
@@ -355,6 +364,14 @@ std::vector<Cmd> AppSettings::tableBorders(const AppState& i_state) {
   cmds.emplace_back(PutVersion{std::string(VIEW_SECTION), VIEW_VERSION});
   cmds.emplace_back(
       PutSetting{viewKey(TABLE_BORDERS_KEY), i_state.tableBorders});
+  return cmds;
+}
+
+std::vector<Cmd> AppSettings::recentShown(const AppState& i_state) {
+  std::vector<Cmd> cmds;
+  cmds.emplace_back(PutVersion{std::string(VIEW_SECTION), VIEW_VERSION});
+  cmds.emplace_back(
+      PutSetting{viewKey(RECENT_SHOWN_KEY), i_state.filters.keepsRecent});
   return cmds;
 }
 

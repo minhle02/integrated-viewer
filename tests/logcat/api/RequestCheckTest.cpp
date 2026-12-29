@@ -182,5 +182,25 @@ TEST_CASE("RequestCheck rejects a wrong layer and names the filter") {
   REQUIRE_FALSE(quick.has_value());
   CHECK_FALSE(quick.error().filterId.has_value());
 }
+
+TEST_CASE("RequestCheck of the scans") {
+  CHECK(RequestCheck::check(CountLinesByTag{1U, TAG_COUNT_ID_TID}).has_value());
+  CHECK_FALSE(
+      RequestCheck::check(CountLinesByTag{1U, TAG_COUNT_ID_MAX}).has_value());
+
+  FindLines find{1U, {}, 10000U};
+  CHECK_FALSE(RequestCheck::check(find).has_value());  // no condition
+  find.where.tag = TextMatch{"^a$", false};
+  CHECK(RequestCheck::check(find).has_value());
+  find.limit = 10001U;
+  CHECK_FALSE(RequestCheck::check(find).has_value());
+  find.limit = 0U;
+  CHECK_FALSE(RequestCheck::check(find).has_value());
+  find.limit = 1U;
+  find.where.tag = TextMatch{"(", false};
+  const auto wrong = RequestCheck::check(find);
+  REQUIRE_FALSE(wrong.has_value());
+  CHECK_FALSE(wrong.error().filterId.has_value());
+}
 }  // namespace
 }  // namespace iv::logcat

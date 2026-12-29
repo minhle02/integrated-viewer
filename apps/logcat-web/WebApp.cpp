@@ -131,9 +131,10 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
           }),
       m_settingsBackend(Provider<ports::KvBackend>::create("default")),
       m_settings(kvstorage::Store::open(*m_settingsBackend)),
-      m_effects(m_wiring->engine(), m_host, m_volumes, nullptr,
-                m_wiring->streamer(), &m_settings),
-      m_source(m_wiring->engine()),
+      m_gate(m_wiring->engine()),
+      m_effects(m_gate, m_host, m_volumes, nullptr, m_wiring->streamer(),
+                &m_settings),
+      m_source(m_gate),
       m_runtime(logcat::AppSettings::read(&m_settings), m_effects, sources(),
                 m_window->waker()),
       m_logcatLink(m_runtime),
@@ -144,10 +145,10 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_barEffects(m_linked, m_wiring->devices(), &m_settings),
       m_bar(barStart(), m_barEffects, barSources(), m_window->waker()),
       m_workers(m_window->waker()),
-      // The plugins that the page fetched before main. Their declared files
-      // are on the site; a pack is unpacked into the page's file system. None
-      // ships with this page: those of the integrated app work on its mirrors.
-      m_plugins({"/user-plugins"}, m_deviceJobs,
+      // The plugins that ship with the page, then those that it fetched before
+      // main. The declared files of these are on the site; a pack is unpacked
+      // into the page's file system.
+      m_plugins({"/plugins", "/user-plugins"}, m_deviceJobs,
                 {.serial = [this]() { return m_bar.state().chosen; },
                  .wake = m_window->waker(),
                  .redrawWithin =
@@ -156,6 +157,12 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                      },
                  .packCache = "/plugin-cache"},
                 &m_settings, std::make_unique<FetchAssetSource>()),
+      m_logAccess(
+          m_gate, m_plugins.host(),
+          [this]() -> const logcat::AppState& { return m_runtime.state(); },
+          [this](logcat::AppMsg i_msg) {
+            m_runtime.dispatch(std::move(i_msg));
+          }),
       // Only a page with devices streams, and so only it can fork.
       m_shell({.window = *m_window,
                .plugins = m_plugins,

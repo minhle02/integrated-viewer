@@ -29,7 +29,7 @@ This section shows the screen and the parts that draw it.
 
 ```
 ┌───────────────────────────────────────┐
-│ File Explorer │ Filter & Bookmark     │  <- TabBar
+│ Files │ Filters                       │  <- TabBar
 ├───────────────────────────────────────┤
 │ [folder] [Open 2] [save]      [trash] │  <- header
 │ ▾ past-streaming-data       [refresh] │

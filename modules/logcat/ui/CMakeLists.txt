@@ -7,6 +7,7 @@ iv_add_module(iv_logcat_ui
     src/CacheCheckDialog.cpp
     src/DetailPanel.cpp
     src/ExplorerPanel.cpp
+    src/FieldDropDown.cpp
     src/FilesPanel.cpp
     src/FilterDialog.cpp
     src/FilterPanel.cpp
@@ -14,7 +15,7 @@ iv_add_module(iv_logcat_ui
     src/LogcatWidgetView.cpp
     src/LogView.cpp
     src/QuickFilterBar.cpp
-    src/RecentDropDown.cpp
+    src/RecentRows.cpp
     src/RowMenu.cpp
     src/RowSource.cpp
     src/RowTable.cpp

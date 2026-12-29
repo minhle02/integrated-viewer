@@ -83,16 +83,16 @@ The [Integrated view](#integrated-view) section lists the words that set up a pi
 build/macos-release/apps/logcat-desktop/iv_logcat_desktop path/to/*.log
 ```
 
-It loads the plugins of your plugins folder, and those of `--plugins`. No plugin ships with it: the plugins of the integrated app work on its mirrors. Its release files are the program and the `assets/` folder.
+It loads the plugins of your plugins folder, and those of `--plugins`. The PID finder ships with it. The other plugins of the integrated app do not, because they work on its mirrors. Its release files are the program, and the folders `assets/` and `plugins/`.
 
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
-**Bundled plugins:** the integrated app, desktop and web, ships with all the plugins of `assets/plugins/`. Two CMake settings change that:
+**Bundled plugins:** the integrated app, desktop and web, ships with all the plugins of `assets/plugins/`. The logcat apps ship only the plugins that need no mirror, which are in the list `IV_LOGCAT_APP_PLUGINS` of `cmake/BundledPlugins.cmake`. Two CMake settings change that:
 
 | Setting | Meaning |
 |---|---|
-| `IV_BUNDLED_PLUGINS` | The plugins of `assets/plugins/` that ship: `all` (the default), a list of folder names with `;`, or empty for none. |
-| `IV_EXTRA_PLUGINS` | A list of plugin folders from other places that also ship. A relative path starts at the root of the repository. |
+| `IV_BUNDLED_PLUGINS` | The plugins of `assets/plugins/` that ship: `all` (the default), a list of folder names with `;`, or empty for none. A plugin that is not in the list does not ship with the logcat apps either. |
+| `IV_EXTRA_PLUGINS` | A list of plugin folders from other places that also ship with the integrated app. A relative path starts at the root of the repository. |
 
 ```sh
 cmake --preset macos-release "-DIV_BUNDLED_PLUGINS=navigation;pointer" -DIV_EXTRA_PLUGINS=$HOME/plugins/my-plugin
@@ -324,6 +324,7 @@ uv run scripts/evict_cache.py build/logs
 - `--filters none|plain|mixed|sparse` loads the logs through a fixed set of filters. The filters come from [bench/FilterSets.h](../bench/FilterSets.h).
 - `--search RE` then times a search.
 - `--rows`, `--workers`, `--buffers` and `--block-size` change the sizes. The defaults are the settings of the command-line tool.
+- `--scans N` counts the lines of each tag and PID, counts them with TIDs, and finds the `Start proc` lines, N times each, after the load.
 - Run `iv_bench` with no arguments to see all options.
 
 `build/macos-release/bench/iv_table_bench` measures the time to draw a table of messages, with a max of 1, 4 and 10 text lines. It needs no logs.
@@ -569,7 +570,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 5d | Tick two captures of past-streaming-data. Press the Explorer's **Save** icon | The browser downloads one file, `combined.log`. It holds the two captures in the order of their names | |
 | 5e | Open the page with no devices. Press **Save** with no stream running | The button is off. Its tooltip says why | |
 | 5f | Save in Chrome, Firefox and Safari. Reload the page a day later | Each browser downloads the file. Safari is the browser that may refuse a download that comes late. The files made for it (`temp-save`) are gone after a day | |
-| 5g | With a host engine (`?ticket=…`, the example host), open the **File Explorer** tab | One root, named after the ticket. It opens to the logs, with their sizes. It has no close button | |
+| 5g | With a host engine (`?ticket=…`, the example host), open the **Files** tab | One root, named after the ticket. It opens to the logs, with their sizes. It has no close button | |
 | 5h | Tick two of the host's logs. Press **Open** | The "put in order" dialog opens. Then the rows appear | |
 | 5i | Tick two of the host's logs. Press the Explorer's **Save** icon | One download holds both logs, in the order of their names. The status bar says "Saved to …" (no size) | |
 | 5j | Tick host logs, and check **Delete**. Then tick a capture and a host log together | **Delete** is off. It says "Files of the host are not deleted here". With both kinds ticked, **Save** is off too | |
@@ -963,6 +964,27 @@ These checks are for the rail, the Logcat page and **New window**. Do them on th
 | 9 | Web page: reload a fork tab | It starts as a plain page: the fork is not done again | |
 | 10 | Web page: show the Logcat page while the mirror runs | The picture of the mirror does not show over the Logcat page. It comes back on the Integrated page | |
 | 11 | Web page: stream, then press **Save** on the Logcat page | The browser downloads the log. The status line says it was saved | |
+
+#### Suggestions and the Plugins tab
+
+These checks are for the PID finder and the **Plugins** tab. Open a log of an Android boot, which has `Start proc` lines. Do them on the desktop apps, then on the web pages. On the web, use Safari and Chrome, because the keyboard after a click depends on the browser.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | On the Logcat page, click the **PID** field. Type a part of a tag, such as `activity` | The rows under **Tags** have the number of PIDs and of lines. The log does not change while you type and wait | |
+| 2 | Click a row | The word becomes `^<PID>$`, joined by `\|` for more than one. The log shows only the lines of these PIDs. The field keeps the keyboard, with the cursor at the end | |
+| 3 | Type `\|` and a part of a package. Select a row with Down, and press Enter | The rows under **Packages** say that they are a guess. Only the last word changes | |
+| 4 | Type the full name of a tag with more than one PID | Each PID has a row under the name. A click takes that one only | |
+| 5 | Type a tag with one wrong character | The row has the chip **Did you mean** | |
+| 6 | Type a word in the **TID** field | Only tags show, with TIDs | |
+| 7 | Add a filter, and type a tag in its **PID** field. Click a row. Then select a row with the keys and press Enter | The rows show in front of the dialog. The dialog stays open | |
+| 8 | In the integrated app, do rows 1 and 2 in the logcat widget | The same | |
+| 9 | Stream from a device. Type a tag again and again for 20 seconds, and scroll | New tags show after some seconds. The scroll stays smooth | |
+| 10 | Turn off **Recent values** on the Settings page. Use the quick filter and the search | No recent values show. The suggestions show. After you turn it on, the values from before are there | |
+| 11 | Open the **Plugins** tab of the side panel | The section **PID finder** is open. It lists 20 processes. A click on one adds its PID to the quick filter | |
+| 12 | Add a second plugin with a logcat panel, such as `sdk/lua/examples/tag-suggestions` | Both sections are closed, if you did not open one before. **Shown** hides a section. A restart keeps the open and the hidden sections | |
+| 13 | Turn off the PID finder on the Settings page | The **Plugins** tab goes, if no other plugin has a panel. The PID field applies after a pause again | |
+| 14 | Use an input method, such as Vietnamese or Japanese, in the **Message** field | The text is correct, as before | |
 
 #### Buttons that a site adds (web)
 

@@ -106,7 +106,7 @@ logcat.isCurrent(tags)   -- true: the log did not change since this answer
 - A line that is not logcat does not count, and is not found.
 - `cut` in an answer is `true` if something is missing: lines after the limit, or the pairs with the fewest lines when there are more than 50,000.
 - `isCurrent` is `false` after new lines came, and after another log opened.
-- The reasons are `"no log"` (nothing is open), `"closed"` (the log closed during the scan), `"busy"` (4 scans of the plugin wait) and `"failed"` with a message, such as for a wrong pattern.
+- The reasons are `"no log"` (nothing is open, or no line is loaded yet), `"closed"` (the log closed during the scan), `"busy"` (4 scans of the plugin wait) and `"failed"` with a message, such as for a wrong pattern.
 
 ### 2.3 The quick filter
 
@@ -460,13 +460,15 @@ plugin.registerLogcatFieldListener{ fields = { "pid", "tid" },
 - A pick writes `^<id>$` for each ID, joined by `|`.
 - The TID field shows tags only. `logcat.countLinesByTagAndTid` runs when the user first types a name there.
 - The lines of a process, for its row in the panel, are the sum of its lines over all tags.
+- A text with no letter in the word at the cursor gives no rows. For an empty word, the note says what to type.
+- Tags and packages share the rows: each has a half, and more if the other needs less. The PIDs of a full name take a quarter at most.
 - While the first scan runs, the note says **Reading the log…**.
 - When the first scan fails, the note gives the reason.
 - A log with more than 10,000 `Start proc` lines misses the last ones. The note says so.
 - An option sets the number of rows: 20 if not changed.
-- The panel shows the 20 processes with the most lines. It calls `refresh` each time that it opens.
+- The panel shows the 20 processes with the most lines. It reads the log when it opens, and again while the log changes. It waits 20 times as long as the last read took, and 5 s at least, so a large log is not read all the time.
 
-The memory limit of a plugin is 8 MB. The counts come as two flat lists for each tag, not as one table for each pair, so 50,000 pairs take a few MB. Step 5 measures it.
+The memory limit of a plugin was 8 MB. The largest answer of one scan, with 50,000 tags of one PID each, takes about 20 MB, and 5,000 tags with 50,000 pairs and 10,000 `Start proc` lines take more than 8 MB together. So the limit is now 64 MB. A plugin uses that much only for such a log. The plugin also drops the old names before it reads a log with more than 20,000 tags again.
 
 ### 4.10 Shipping
 

@@ -123,11 +123,12 @@ TEST_CASE("AppearancePart: the theme of the menu bar, or System") {
                      "graphite-dark", std::nullopt, std::nullopt});
 }
 
-TEST_CASE("LogcatPart: lines from 1 to 10 for each view, and the borders") {
+TEST_CASE(
+    "LogcatPart: lines from 1 to 10 for each view, borders, recent values") {
   logcat::AppState state;
   const auto read = [&state]() -> const logcat::AppState& { return state; };
-  const auto send = [&state](logcat::AppMsg i_msg) {
-    state = logcat::AppUpdate::apply(std::move(state), std::move(i_msg)).state;
+  const auto send = [&state](const logcat::AppMsg& i_msg) {
+    state = logcat::AppUpdate::apply(std::move(state), i_msg).state;
   };
   const logcat::MaxLinesOfViews& lines = state.maxLines;
   options::OptionCatalog catalog;
@@ -155,9 +156,16 @@ TEST_CASE("LogcatPart: lines from 1 to 10 for each view, and the borders") {
   catalog.reset(borders);
   CHECK_FALSE(state.tableBorders);
 
+  const OptionId recent{"logcat", "recentValues"};
+  CHECK(catalog.find(recent)->read() == OptionValue{true});
+  REQUIRE(catalog.write(recent, false));
+  CHECK_FALSE(state.filters.keepsRecent);
+  catalog.reset(recent);
+  CHECK(state.search.keepsRecent);
+
   // An app without the widget.
   CHECK(LogcatPart::make(std::array{logcat::LOG_VIEW_KIND_PAGE}, read, send)
-            .entries.size() == 2U);
+            .entries.size() == 3U);
 }
 
 TEST_CASE("WindowPlugins: the app parts, then each plugin with options") {

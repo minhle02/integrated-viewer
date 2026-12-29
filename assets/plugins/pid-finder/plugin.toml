@@ -1,0 +1,4 @@
+name = "pid-finder"
+title = "PID finder"
+entry_point = "panel.lua"
+files = ["panel.lua"]

@@ -24,7 +24,8 @@ target_compile_definitions(iv_integrated_desktop PRIVATE
   IV_OPENH264_FILE="${IV_OPENH264_FILE_NAME}"
   IV_SCRCPY_SERVER_FILE="${IV_SCRCPY_SERVER_NAME}")
 iv_copy_assets(iv_integrated_desktop)
-iv_copy_plugins(iv_integrated_desktop)
+iv_copy_plugins(iv_integrated_desktop
+  FOLDERS ${IV_PLUGIN_FOLDERS} FILES ${IV_PLUGIN_FILES})
 iv_copy_openh264(iv_integrated_desktop)
 iv_copy_scrcpy_server(iv_integrated_desktop)
 iv_windows_gui_app(iv_integrated_desktop)

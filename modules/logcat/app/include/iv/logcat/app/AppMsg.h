@@ -92,11 +92,16 @@ struct MaxLinesSet {
 struct TableBordersSet {
   bool on = false;
 };
+// The user turned the recent values of the quick filter and the search on or
+// off. While off, none is added and none shows, but those there are stay.
+struct RecentShownSet {
+  bool on = true;
+};
 
 using AppMsg =
     std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
                  ToSave, ToSearch, ToStream, EngineEvent, RequestReplied,
                  NewWindowPressed, NewWindowFailed, ForkArrived, ForkFailed,
-                 MaxLinesSet, TableBordersSet>;
+                 MaxLinesSet, TableBordersSet, RecentShownSet>;
 
 }  // namespace iv::logcat

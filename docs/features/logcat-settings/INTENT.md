@@ -96,8 +96,8 @@ This section describes what the user sees.
 
 ### 1.4 Turning the recent values off
 
-The [logcat plugins](../logcat-plugins/INTENT.md) feature adds a switch for the
-recent values to the Settings page. See its section 3.7. It is not built yet.
+The switch **Recent values** is on the Settings page, in the Logcat part. See
+[logcat plugins](../logcat-plugins/INTENT.md), section 3.7.
 
 ## 2. Rules
 

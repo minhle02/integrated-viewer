@@ -180,14 +180,17 @@ const Component* pageRootOf(const PluginContext& i_context,
   while (auto up = top->parent.lock()) {
     top = std::move(up);
   }
-  for (const PluginContext::PageState& page : i_context.pages) {
-    if (page.root == top ||
-        (page.root && std::ranges::find(page.root->children, top) !=
-                          page.root->children.end())) {
-      return page.root.get();
-    }
+  const auto holds = [&top](const PluginContext::PageState& i_page) {
+    return i_page.root == top ||
+           (i_page.root && std::ranges::find(i_page.root->children, top) !=
+                               i_page.root->children.end());
+  };
+  const auto page = std::ranges::find_if(i_context.pages, holds);
+  if (page != i_context.pages.end()) {
+    return page->root.get();
   }
-  return nullptr;
+  return holds(i_context.logcatPanel) ? i_context.logcatPanel.root.get()
+                                      : nullptr;
 }
 
 // Puts i_child in i_container at i_at. i_container is a component, or the
@@ -948,14 +951,15 @@ PageHandle& pageAt(lua_State* const o_lua, const char* const i_method) {
 int pageIsShown(lua_State* const o_lua) {
   const PageHandle& page = pageAt(o_lua, "isShown");
   const PluginContext& context = Sandbox::contextOf(o_lua);
-  lua_pushboolean(o_lua, context.pages.at(page.index).shown ? 1 : 0);
+  lua_pushboolean(o_lua, context.pageAt(page.index).shown ? 1 : 0);
   return 1;
 }
 
-// page.id, then the methods of the upvalue.
+// page.id, then the methods of the upvalue. A logcat panel has no id.
 int pageIndex(lua_State* const o_lua) {
   const PageHandle& page = pageAt(o_lua, "a field");
-  if (lua_type(o_lua, 2) == LUA_TSTRING &&
+  if (page.index != PluginContext::LOGCAT_PANEL &&
+      lua_type(o_lua, 2) == LUA_TSTRING &&
       std::string_view(lua_tostring(o_lua, 2)) == "id") {
     const std::string& id =
         Sandbox::contextOf(o_lua).registry.railPages.at(page.index).id;
@@ -1015,6 +1019,26 @@ int registerRailPage(lua_State* const o_lua) {
   spec.onHide = optionalFunction(fields, "onHide");
   context.registry.railPages.push_back(std::move(spec));
   context.pages.emplace_back();
+  return 0;
+}
+
+// plugin.registerLogcatPanel{ build, onOpen }
+int registerLogcatPanel(lua_State* const o_lua) {
+  PluginContext& context = Sandbox::contextOf(o_lua);
+  if (!context.loading) {
+    fail("plugin.registerLogcatPanel works while the plugin loads only");
+  }
+  if (context.registry.logcatPanel) {
+    fail("plugin.registerLogcatPanel works once in a plugin");
+  }
+  const Fields fields(o_lua, 1, "registerLogcatPanel");
+  fields.allow({"build", "onOpen"});
+  const auto build = optionalFunction(fields, "build");
+  if (!build) {
+    fail("registerLogcatPanel: build must be a function");
+  }
+  context.registry.logcatPanel = LogcatPanelSpec{
+      .build = *build, .onOpen = optionalFunction(fields, "onOpen")};
   return 0;
 }
 
@@ -1106,11 +1130,13 @@ void ComponentBindings::addRegister(lua_State* const o_lua,
   const int32_t plugin = lua_absindex(o_lua, i_plugin);
   lua_pushcfunction(o_lua, guarded<registerRailPage>);
   lua_setfield(o_lua, plugin, "registerRailPage");
+  lua_pushcfunction(o_lua, guarded<registerLogcatPanel>);
+  lua_setfield(o_lua, plugin, "registerLogcatPanel");
 }
 
 void ComponentBindings::pushPage(lua_State* const o_lua, const size_t i_page) {
   PluginContext& context = Sandbox::contextOf(o_lua);
-  PluginContext::PageState& page = context.pages.at(i_page);
+  PluginContext::PageState& page = context.pageAt(i_page);
   if (page.handleRef == PluginContext::NO_REF) {
     void* const memory = lua_newuserdatauv(o_lua, sizeof(PageHandle), 0);
     auto* const handle = new (memory) PageHandle{};

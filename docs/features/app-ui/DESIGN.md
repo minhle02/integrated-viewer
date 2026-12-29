@@ -397,7 +397,7 @@ A view receives its feature's state. It also receives what it must read from oth
 |---|---|
 | `TopBar` | The four groups of the top bar. |
 | `StreamControls`, `StreamPanel` | The device group, and the stream's file in the side panel. |
-| `ExplorerPanel`, `FilterPanel`, `BookmarkPanel`, `FilesPanel` | The side panel, in the tabs **File Explorer** and **Filter & Bookmark**. |
+| `ExplorerPanel`, `FilterPanel`, `BookmarkPanel`, `FilesPanel` | The side panel, in the tabs **Files** and **Filters**. |
 | `LogView`, `SearchPanel` | The log and the search results. Both use `RowTable` and the kit's `VirtualTable`. |
 | `DetailPanel` | The whole selected line. Each value is a `SelectableText`. Two columns when `SelectableText::width` says that every value fits on one line in a column, else one field on each line. |
 | `RowMenu` | The right-click menu. |

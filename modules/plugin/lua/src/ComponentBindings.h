@@ -10,7 +10,8 @@ struct lua_State;
 namespace iv::plugin {
 
 // The components of the pages: the constructors of the flow kinds, the
-// methods of all components, and plugin.registerRailPage with its pages.
+// methods of all components, and plugin.registerRailPage and
+// plugin.registerLogcatPanel with their pages.
 class ComponentBindings {
  public:
   // The most rail pages of a plugin.
@@ -26,7 +27,8 @@ class ComponentBindings {
   static void addMethods(lua_State* o_lua, int32_t i_methods);
   // Adds the constructors of the flow kinds to the `ui` table at i_ui.
   static void addConstructors(lua_State* o_lua, int32_t i_ui);
-  // Adds registerRailPage to the plugin table at i_plugin.
+  // Adds registerRailPage and registerLogcatPanel to the plugin table at
+  // i_plugin.
   static void addRegister(lua_State* o_lua, int32_t i_plugin);
 
   // Pushes the page of the rail page at i_page, as build, onShow and onHide

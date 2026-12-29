@@ -4,6 +4,7 @@ iv_add_module(iv_ui_kit
     src/CellLine.cpp
     src/Checkbox.cpp
     src/Chip.cpp
+    src/CollapsibleSection.cpp
     src/ColorPicker.cpp
     src/ColorPreview.cpp
     src/ContextMenu.cpp

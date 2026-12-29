@@ -80,9 +80,13 @@ LogcatWidgetResult LogcatWidgetView::draw(
   ui::Toolbar::divider(i_look);
   const float room = ImGui::GetContentRegionAvail().x - ui::SPACING_8;
   result.redrawAfter =
-      QuickFilterBar::draw({i_state.filters, room}, i_look, o_memory.quick,
-                           o_memory.suggest, filters);
+      QuickFilterBar::draw({i_state.filters, room, o_memory.suggester}, i_look,
+                           o_memory.quick, o_memory.suggest, filters);
   ui::Toolbar::end();
+  if (o_memory.suggester != nullptr &&
+      !FieldDropDown::isSeen(o_memory.suggest)) {
+    o_memory.suggester->see(std::nullopt);
+  }
 
   const float height =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
@@ -101,6 +105,8 @@ LogcatWidgetResult LogcatWidgetView::draw(
                      .borders = i_state.tableBorders},
                     i_look, o_memory.log, log, files, bookmarks);
   ImGui::EndChild();
+  result.animating =
+      result.animating || FieldDropDown::isReturning(o_memory.suggest);
   StatusLine::draw(i_state, {.devices = true, .files = false}, i_look);
   ImGui::PopStyleVar();
   return result;

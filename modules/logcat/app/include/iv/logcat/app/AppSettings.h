@@ -40,6 +40,8 @@ class AppSettings {
   static std::vector<Cmd> maxLines(const AppState& i_state,
                                    const LogViewKind i_view);
   static std::vector<Cmd> tableBorders(const AppState& i_state);
+  // Whether the recent values are on.
+  static std::vector<Cmd> recentShown(const AppState& i_state);
 };
 
 }  // namespace iv::logcat

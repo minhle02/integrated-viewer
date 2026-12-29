@@ -44,6 +44,7 @@
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
+#include "WindowLogAccess.h"
 #include "WindowPicture.h"
 #include "WindowPlugins.h"
 #include "WindowTitle.h"
@@ -63,6 +64,7 @@
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/ScanGate.h"
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/logcat/capture/CaptureService.h"
@@ -302,14 +304,24 @@ int32_t run(const Options& i_options) {
   logcat::Volumes volumes;
   desktop::DesktopVolumes::addTo(volumes, pool, screen.poster(), &captures,
                                  capturesFolder);
-  logcat::LogcatEffects logcatEffects(*engine, host, volumes, &host, &streamer,
+  // The scans of the plugins go through it, beside the app.
+  logcat::ScanGate gate(*engine);
+  logcat::LogcatEffects logcatEffects(gate, host, volumes, &host, &streamer,
                                       settingsStore);
-  logcat::EngineSource engineSource(*engine);
+  logcat::EngineSource engineSource(gate);
   logcat::StreamSource streamSource(streamer);
   mvu::Runtime<logcat::AppUpdate> logcatRuntime(
       logcat::AppSettings::read(settingsStore), logcatEffects,
       {engineSource, streamSource}, screen.waker());
   logcatRuntime.dispatch(logcat::AppStarted{volumes.specs()});
+  const apps::WindowLogAccess logAccess(
+      gate, plugins.host(),
+      [&logcatRuntime]() -> const logcat::AppState& {
+        return logcatRuntime.state();
+      },
+      [&logcatRuntime](logcat::AppMsg i_msg) {
+        logcatRuntime.dispatch(std::move(i_msg));
+      });
   // A fork goes on from the log of the window that opened it.
   const auto ticket =
       i_options.fork ? apps::ForkStart::read(*i_options.fork) : std::nullopt;
@@ -323,6 +335,9 @@ int32_t run(const Options& i_options) {
   pageMemory.offers = {.devices = true, .newWindow = true};
   pageMemory.painter = &plugins.logPainter();
   logcatMemory.painter = &plugins.logPainter();
+  pageMemory.suggester = &plugins.fieldSuggester();
+  pageMemory.sideTabExtra = &plugins.logcatPanels();
+  logcatMemory.suggester = &plugins.fieldSuggester();
   if (i_options.screenshot && i_options.colorTag) {
     pageMemory.filters.selected = 1U;  // so that its buttons show
   }

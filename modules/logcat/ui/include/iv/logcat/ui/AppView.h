@@ -10,6 +10,7 @@
 #include "iv/logcat/ui/FilterPanel.h"
 #include "iv/logcat/ui/LogPainter.h"
 #include "iv/logcat/ui/RowTable.h"
+#include "iv/logcat/ui/SideTabExtra.h"
 #include "iv/logcat/ui/TopBar.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -21,6 +22,7 @@ namespace iv::logcat {
 enum SideTab : uint8_t {
   SIDE_TAB_EXPLORER = 0,
   SIDE_TAB_FILTERS,
+  SIDE_TAB_EXTRA,  // only while the window offers one
   SIDE_TAB_MAX,
 };
 
@@ -51,6 +53,12 @@ struct AppViewMemory {
   AppViewOffers offers;
   // Who paints rows and the query, or null. It must outlive the view.
   LogPainter* painter = nullptr;
+  // Who suggests values for the quick filter and in the filter dialog, or null.
+  // It must outlive the view.
+  FieldSuggester* suggester = nullptr;
+  // Who fills one more tab of the side panel, or null. It must outlive the
+  // view.
+  SideTabExtra* sideTabExtra = nullptr;
 };
 
 // What the loop must do after a frame.

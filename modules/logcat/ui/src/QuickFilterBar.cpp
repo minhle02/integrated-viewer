@@ -72,28 +72,34 @@ void levels(const FiltersState& i_filters, const ui::Look& i_look,
 
 // One quick field and its button for matching case.
 void quickField(const size_t i_index, const float i_width,
-                const FiltersState& i_filters, const ui::Look& i_look,
+                const QuickFilterInput& i_input, const ui::Look& i_look,
                 QuickFilterMemory& o_memory, SuggestMemory& o_suggest,
                 const mvu::Dispatch<FiltersMsg>& i_dispatch) {
-  const std::optional<TextMatch>& match = i_filters.quick.*MEMBERS.at(i_index);
-  const auto* const rejected = std::get_if<FiltersRejected>(&i_filters.phase);
+  const FiltersState& filters = i_input.filters;
+  const std::optional<TextMatch>& match = filters.quick.*MEMBERS.at(i_index);
+  const auto* const rejected = std::get_if<FiltersRejected>(&filters.phase);
   const bool wrong = match && rejected != nullptr && !rejected->error.filterId;
   const bool matchCase =
-      match ? !match->ignoreCase : i_filters.quickMatchCase.at(i_index);
+      match ? !match->ignoreCase : filters.quickMatchCase.at(i_index);
 
   ImGui::PushID(static_cast<int>(i_index));
   const std::string_view text =
       match ? std::string_view(match->pattern) : std::string_view();
+  const auto field = static_cast<SuggestField>(i_index);
+  const std::optional<FieldReturn> back =
+      FieldDropDown::before(field, text, i_input.suggester, o_suggest);
+  const bool isPicked = back && back->isPick;
   const ui::TextFieldResult typed =
       ui::TextField::draw({.id = "quick",
                            .value = text,
                            .hint = NAMES.at(i_index),
                            .wrong = wrong,
                            .width = i_width,
-                           .monospace = true},
+                           .monospace = true,
+                           .edit = FieldDropDown::editOf(back)},
                           i_look);
   const auto edit = [&](const std::string& i_text) {
-    QuickEdited edited = editedOf(i_filters.quick);
+    QuickEdited edited = editedOf(filters.quick);
     const std::array<std::optional<TextMatch>*, 4> fields = {
         &edited.pid, &edited.tid, &edited.tag, &edited.message};
     fields.at(i_index)->reset();
@@ -106,14 +112,17 @@ void quickField(const size_t i_index, const float i_width,
     edit(*typed.changed);
     o_memory.typedAt = ImGui::GetTime();
   }
-  const DropOutcome dropped = RecentDropDown::draw(
-      static_cast<SuggestField>(i_index), typed,
-      typed.changed ? std::string_view(*typed.changed) : text,
-      i_filters.recent.at(i_index), i_look, o_suggest);
+  const DropOutcome dropped = FieldDropDown::draw(
+      {.field = field,
+       .text = typed.changed ? std::string_view(*typed.changed) : text,
+       .recent = filters.keepsRecent ? &filters.recent.at(i_index) : nullptr,
+       .suggester = i_input.suggester,
+       .isPicked = isPicked},
+      typed, i_look, o_suggest);
   if (dropped.picked) {
     edit(*dropped.picked);
   }
-  if (dropped.picked || dropped.entered || dropped.left) {
+  if (isPicked || dropped.picked || dropped.entered || dropped.left) {
     i_dispatch.send(QuickCommitted{static_cast<QuickField>(i_index)});
     o_memory.typedAt.reset();
   }
@@ -125,7 +134,7 @@ void quickField(const size_t i_index, const float i_width,
   ImGui::PopID();
 }
 
-void quickFields(const float i_room, const FiltersState& i_filters,
+void quickFields(const float i_room, const QuickFilterInput& i_input,
                  const ui::Look& i_look, QuickFilterMemory& o_memory,
                  SuggestMemory& o_suggest,
                  const mvu::Dispatch<FiltersMsg>& i_dispatch) {
@@ -143,7 +152,7 @@ void quickFields(const float i_room, const FiltersState& i_filters,
     if (index > 0U) {
       ImGui::SameLine(0.0F, ui::SPACING_8);
     }
-    quickField(index, widths.at(index), i_filters, i_look, o_memory, o_suggest,
+    quickField(index, widths.at(index), i_input, i_look, o_memory, o_suggest,
                i_dispatch);
   }
 }
@@ -162,8 +171,8 @@ std::optional<double> QuickFilterBar::draw(
     const QuickFilterInput& i_input, const ui::Look& i_look,
     QuickFilterMemory& o_memory, SuggestMemory& o_suggest,
     const mvu::Dispatch<FiltersMsg>& i_dispatch) {
-  quickFields(i_input.room - LEVELS_WIDTH - ui::SPACING_8, i_input.filters,
-              i_look, o_memory, o_suggest, i_dispatch);
+  quickFields(i_input.room - LEVELS_WIDTH - ui::SPACING_8, i_input, i_look,
+              o_memory, o_suggest, i_dispatch);
   ImGui::SameLine(0.0F, ui::SPACING_8);
   levels(i_input.filters, i_look, i_dispatch);
 
@@ -174,7 +183,10 @@ std::optional<double> QuickFilterBar::draw(
   if (waited < PAUSE) {
     return PAUSE - waited;
   }
-  i_dispatch.send(QuickApplyPressed{});
+  // A text that is held waits for Enter, a pick or leaving the field.
+  if (i_input.suggester == nullptr || !i_input.suggester->isHeld()) {
+    i_dispatch.send(QuickApplyPressed{});
+  }
   o_memory.typedAt.reset();
   return std::nullopt;
 }

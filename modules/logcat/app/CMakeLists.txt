@@ -9,6 +9,7 @@ iv_add_module(iv_logcat_app
     src/LogcatEffects.cpp
     src/RecentList.cpp
     src/RecentMatch.cpp
+    src/ScanGate.cpp
     src/StreamSource.cpp
     src/bookmarks/BookmarkList.cpp
     src/bookmarks/BookmarksUpdate.cpp

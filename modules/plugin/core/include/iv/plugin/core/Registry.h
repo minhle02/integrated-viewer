@@ -6,6 +6,7 @@
 
 #include "iv/options/OptionSpec.h"
 #include "iv/plugin/core/Action.h"
+#include "iv/plugin/core/LogFields.h"
 
 namespace iv::plugin {
 
@@ -26,6 +27,13 @@ struct AdbSourceSpec {
   std::string title;  // the choice on the settings page
 };
 
+// The section of the plugin in the tab Plugins of the Logcat page, from
+// plugin.registerLogcatPanel. It has the title of the plugin.
+struct LogcatPanelSpec {
+  FunctionRef build;  // when it opens for the first time
+  std::optional<FunctionRef> onOpen;
+};
+
 struct Registry {
   // In the order of the calls: the settings page shows them so.
   std::vector<options::OptionSpec> options;
@@ -36,6 +44,10 @@ struct Registry {
   // From plugin.registerLogcatPainter and registerLogcatQueryPainter.
   std::optional<FunctionRef> logPainter;
   std::optional<FunctionRef> logQueryPainter;
+  // From plugin.registerLogcatFieldListener.
+  std::optional<LogFieldListener> logFieldListener;
+  // From plugin.registerLogcatPanel.
+  std::optional<LogcatPanelSpec> logcatPanel;
 };
 
 }  // namespace iv::plugin

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -7,6 +8,12 @@
 #include "iv/ui/Look.h"
 
 namespace iv::ui {
+
+// A text for a field to take, and where the cursor goes in it, in bytes.
+struct TextFieldEdit {
+  std::string_view text;
+  size_t cursor = 0U;
+};
 
 struct TextFieldSpec {
   const char* id = "field";
@@ -27,6 +34,10 @@ struct TextFieldSpec {
   // Takes the keyboard in this frame, with its text selected, so that typing
   // replaces it. Set it for one frame, when the user asks to go to the field.
   bool focus = false;
+  // Takes this text, and the keyboard if it does not have it, with nothing
+  // selected. Set it for one frame. A text that is not the value is reported as
+  // changed. For a field of one line.
+  std::optional<TextFieldEdit> edit = {};
 };
 
 struct TextFieldResult {
@@ -39,6 +50,9 @@ struct TextFieldResult {
   // The field lost the keyboard in this frame: Enter, Escape, the Tab key, or a
   // press of the mouse outside it. Enter sets this and entered both.
   bool left = false;
+  // The field has the keyboard, and its cursor, in bytes from the start.
+  bool active = false;
+  size_t cursor = 0U;
 };
 
 class TextField {

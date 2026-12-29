@@ -556,6 +556,8 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
           [&o_state, &o_cmds](const CacheChecked&) {
             toFiles(FilesChecked{}, o_state, o_cmds);
           },
+          // ScanGate gives it to who asked, and the app itself asks nothing.
+          [](const ScanDone&) {},
       },
       i_event);
 }
@@ -671,6 +673,13 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
             if (i_state.tableBorders != i_set.on) {
               i_state.tableBorders = i_set.on;
               append(cmds, AppSettings::tableBorders(i_state));
+            }
+          },
+          [&i_state, &cmds](const RecentShownSet& i_set) {
+            if (i_state.filters.keepsRecent != i_set.on) {
+              i_state.filters.keepsRecent = i_set.on;
+              i_state.search.keepsRecent = i_set.on;
+              append(cmds, AppSettings::recentShown(i_state));
             }
           },
       },

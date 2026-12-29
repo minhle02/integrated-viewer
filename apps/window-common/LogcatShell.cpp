@@ -36,6 +36,8 @@ LogcatShell::LogcatShell(LogcatShellParts i_parts, const ui::FontSet i_fonts,
   m_look.fonts = i_fonts;
   m_memory.offers = {.devices = m_parts.devices, .newWindow = m_parts.devices};
   m_memory.painter = &m_parts.plugins.logPainter();
+  m_memory.suggester = &m_parts.plugins.fieldSuggester();
+  m_memory.sideTabExtra = &m_parts.plugins.logcatPanels();
   // The Appearance part of the settings page is the theme of the menu bar. The
   // Logcat part has no widget here.
   m_parts.plugins.setAppParts(

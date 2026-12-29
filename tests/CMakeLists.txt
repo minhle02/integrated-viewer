@@ -32,6 +32,7 @@ iv_add_test(iv_adb_tests
 iv_add_test(iv_base_tests
   SOURCES
     base/CondVarWaiterTest.cpp
+    base/FuzzyMatchTest.cpp
     base/LooperTest.cpp
     base/LooperThreadTest.cpp
     base/PathTextTest.cpp
@@ -289,6 +290,7 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/RowViewTest.cpp
     logcat/engine/SessionFetchTest.cpp
     logcat/engine/SessionFilterTest.cpp
+    logcat/engine/SessionScanTest.cpp
     logcat/engine/SessionSearchTest.cpp
     logcat/engine/SessionStreamTest.cpp
     logcat/engine/SessionTest.cpp
@@ -445,6 +447,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/RowMarksTest.cpp
     logcat/app/RowStylesTest.cpp
     logcat/app/SaveUpdateTest.cpp
+    logcat/app/ScanGateTest.cpp
     logcat/app/SearchPatternTest.cpp
     logcat/app/SearchUpdateTest.cpp
     logcat/app/StreamUpdateTest.cpp
@@ -507,6 +510,7 @@ if(IV_BUILD_UI)
       plugin/lua/LuaOverlayTest.cpp plugin/lua/LuaStreamTest.cpp
       plugin/lua/LuaAssetTest.cpp plugin/lua/LuaOptionsTest.cpp
       plugin/lua/LuaPagesTest.cpp plugin/lua/LuaHelperTest.cpp
+      plugin/lua/LuaFuzzyTest.cpp
       plugin/lua/LuaLogPainterTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
@@ -516,7 +520,10 @@ if(IV_BUILD_UI)
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/AdbSourceTest.cpp
       plugin/host/FolderAssetSourceTest.cpp
       plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
-      plugin/host/PackUnpackerTest.cpp plugin/host/PluginOptionSettingsTest.cpp
+      plugin/host/LogcatPanelSettingsTest.cpp
+      plugin/host/LuaLogcatBindingsTest.cpp
+      plugin/host/PackUnpackerTest.cpp plugin/host/PidFinderTest.cpp
+      plugin/host/PluginOptionSettingsTest.cpp
     DEPS iv_plugin_host iv_plugin_lua iv_plugin_core iv_kvstorage iv_miniz)
   # The fake backend of the store's tests, beside the plugins' support.
   target_include_directories(iv_plugin_host_tests PRIVATE
@@ -570,7 +577,9 @@ if(IV_BUILD_UI)
       integrated/common/SettingsPartsTest.cpp
       integrated/common/ShellPartsTest.cpp
       integrated/common/WindowAdbDeviceChannelTest.cpp
+      integrated/common/WindowLogAccessTest.cpp
       integrated/common/WindowLogPainterTest.cpp
+      integrated/common/WindowLogcatPanelsTest.cpp
     DEPS iv_apps_integrated iv_imgui)
   # The fakes of the engine's tests: a store of strings, and a pool; and the
   # fake backend of the store's tests.

@@ -102,6 +102,10 @@ void PluginHost::setScrcpyChannel(const MirrorSlot i_slot,
   m_channels.scrcpy.at(i_slot) = o_channel;
 }
 
+void PluginHost::setLogAccess(LogAccess* const o_log) {
+  m_channels.log = o_log;
+}
+
 AdbDeviceChannel* PluginHost::adbDeviceChannel() const {
   return m_channels.adb;
 }
@@ -208,6 +212,7 @@ void PluginHost::reload() {
     plugin->stop();
   }
   m_plugins.clear();
+  m_logFieldOwners.clear();
   m_cardsRun = {};
   m_adbStarted = false;
   loadAll();
@@ -398,6 +403,79 @@ void PluginHost::paintQuery(std::vector<LogPaint>& o_paints) {
   for (const auto& plugin : m_plugins) {
     plugin->paintQuery(m_logContext, m_logVersion, o_paints);
   }
+}
+
+void PluginHost::finishScan(LogScanDone i_done) {
+  for (const auto& plugin : m_plugins) {
+    if (plugin->finishScan(i_done)) {
+      return;
+    }
+  }
+}
+
+void PluginHost::seeLogField(const std::optional<LogFieldText>& i_field) {
+  // Plugins that loaded again have not heard of the field.
+  if (i_field == m_logField && m_logFieldSeen == m_generation) {
+    return;
+  }
+  m_logField = i_field;
+  m_logFieldSeen = m_generation;
+  for (const auto& plugin : m_plugins) {
+    if (i_field) {
+      plugin->editLogField(*i_field);
+    } else {
+      plugin->leaveLogField();
+    }
+  }
+}
+
+const LogFieldRows& PluginHost::logFieldRows() {
+  m_logFieldRows = {};
+  m_logFieldOwners.clear();
+  for (size_t at = 0U; at < m_plugins.size(); ++at) {
+    const LogFieldRows& rows = m_plugins[at]->logFieldRows();
+    for (size_t group = 0U; group < rows.groups.size(); ++group) {
+      const LogFieldGroup& from = rows.groups[group];
+      const size_t count = std::min(
+          from.rows.size(), LogFieldRows::MOST - m_logFieldOwners.size());
+      if (count == 0U) {
+        continue;
+      }
+      LogFieldGroup& to = m_logFieldRows.groups.emplace_back();
+      to.heading = from.heading;
+      for (size_t row = 0U; row < count; ++row) {
+        to.rows.push_back(from.rows[row]);
+        m_logFieldOwners.push_back({at, group, row});
+      }
+    }
+    if (!rows.note.empty()) {
+      m_logFieldRows.note += m_logFieldRows.note.empty() ? "" : "  ";
+      m_logFieldRows.note += rows.note;
+    }
+  }
+  return m_logFieldRows;
+}
+
+bool PluginHost::holdsLogField() const {
+  return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
+    return i_plugin->holdsLogField();
+  });
+}
+
+void PluginHost::pickLogField(const size_t i_row) {
+  if (i_row < m_logFieldOwners.size()) {
+    const RowOwner owner = m_logFieldOwners[i_row];
+    m_plugins[owner.plugin]->pickLogField(owner.group, owner.row);
+  }
+}
+
+std::optional<LogFieldEdit> PluginHost::takeLogFieldEdit() {
+  for (const auto& plugin : m_plugins) {
+    if (auto edit = plugin->takeLogFieldEdit()) {
+      return edit;
+    }
+  }
+  return std::nullopt;
 }
 
 uint64_t PluginHost::paintRevision() const {

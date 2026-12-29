@@ -12,7 +12,7 @@ These words have one meaning in the documents of this feature. The words standal
 
 | Term | Meaning |
 |---|---|
-| side panel | The panel at the left of the log, with the tabs **File Explorer** and **Filter & Bookmark**. |
+| side panel | The panel at the left of the log, with the tabs **Files** and **Filters**. |
 | search results | The panel that lists the lines that the search finds, under a header that says how the search goes. |
 | selected line | The panel that shows all the fields of the line that the user clicked. |
 | search | What starts when the user presses Enter in the search field, until the user ends it. |

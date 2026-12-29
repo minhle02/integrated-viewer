@@ -6,7 +6,8 @@ add_library(iv_apps_window STATIC
   AppearancePart.cpp ConnectionPart.cpp LogcatPart.cpp LogcatShell.cpp
   RailButtons.cpp
   RemoteChips.cpp SettingsPageEffects.cpp WindowAdbDeviceChannel.cpp
-  WindowLogPainter.cpp WindowPlugins.cpp)
+  WindowFieldSuggester.cpp WindowLogAccess.cpp WindowLogPainter.cpp
+  WindowLogcatPanels.cpp WindowPlugins.cpp)
 target_include_directories(iv_apps_window PUBLIC .)
 target_link_libraries(iv_apps_window
   PUBLIC iv_adb_device_jobs iv_apps_common iv_integrated_app iv_integrated_ui
@@ -14,4 +15,4 @@ target_link_libraries(iv_apps_window
          iv_options iv_platform iv_plugin_core iv_plugin_helper iv_plugin_host
          iv_plugin_ui iv_ports iv_settings_page_app iv_settings_page_ui
          iv_ui_kit iv_ui_window
-  PRIVATE iv_warnings)
+  PRIVATE iv_imgui iv_warnings)

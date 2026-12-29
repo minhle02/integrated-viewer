@@ -156,6 +156,10 @@ class BlockProcessor {
                                  const FilteredBlock& i_block,
                                  const std::span<const uint64_t> i_lines);
 
+  // The row of a line, whose text is without its line ending. Its line number
+  // across files is not set.
+  static Row rowOf(std::string i_line, const LineId& i_id);
+
  private:
   // An evaluation under way: the block, and the bits the layers get.
   struct Evaluation {

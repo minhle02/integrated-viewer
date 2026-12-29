@@ -1046,5 +1046,16 @@ TEST_CASE("The table borders are set for every view, and kept") {
   CHECK(AppUpdate::apply(set, TableBordersSet{true}).out.empty());
 }
 
+TEST_CASE("The recent values turn off for the filters and the search") {
+  const auto [set, cmds] = AppUpdate::apply(AppState{}, RecentShownSet{false});
+  CHECK_FALSE(set.filters.keepsRecent);
+  CHECK_FALSE(set.search.keepsRecent);
+  REQUIRE(cmds.size() == 2U);
+  const auto* const put = std::get_if<PutSetting>(&cmds.back());
+  REQUIRE(put != nullptr);
+  CHECK(put->setting == kvstorage::SettingKey{"logcat.view", "recentValues"});
+  CHECK(AppUpdate::apply(set, RecentShownSet{false}).out.empty());
+}
+
 }  // namespace
 }  // namespace iv::logcat

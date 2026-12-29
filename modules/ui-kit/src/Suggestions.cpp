@@ -12,12 +12,12 @@
 namespace iv::ui {
 namespace {
 
-constexpr float ROW_HEIGHT_LIST = 22.0F;
 constexpr float LIST_PADDING = 2.0F;
 constexpr float MIN_WIDTH = 240.0F;
 constexpr float MAX_WIDTH = 480.0F;
 constexpr float CHIP_HEIGHT = 16.0F;
 constexpr float CHIP_PADDING = 6.0F;
+constexpr float INDENT = 16.0F;
 constexpr const char* CHIP_TEXT = "Did you mean";
 
 // A part of a value that is marked, or is not.
@@ -59,14 +59,28 @@ float chipWidth(const Look& i_look) {
   return Draw::width(chipFont(i_look), CHIP_TEXT) + CHIP_PADDING * 2.0F;
 }
 
-// The width that a row wants, with its padding and its chip.
-float rowWidth(const SuggestionRow& i_row, const Look& i_look) {
-  float width = SPACING_8 * 2.0F;
-  for (const Run& run : runsOf(i_row)) {
-    width += Draw::width(fontOf(i_look, run.marked), run.text);
-  }
+// The details, the headings and the note are smaller than the values.
+FontRef smallFont(const Look& i_look) { return chipFont(i_look); }
+
+// What a row has at the right of its value: the detail and the chip, with the
+// space before each.
+float sideWidth(const SuggestionRow& i_row, const Look& i_look) {
+  float width = 0.0F;
   if (i_row.guess) {
     width += SPACING_8 + chipWidth(i_look);
+  }
+  if (!i_row.detail.empty()) {
+    width += SPACING_8 + Draw::width(smallFont(i_look), i_row.detail);
+  }
+  return width;
+}
+
+// The width that a row wants, with its padding.
+float rowWidth(const SuggestionRow& i_row, const Look& i_look) {
+  float width = SPACING_8 * 2.0F + sideWidth(i_row, i_look) +
+                (i_row.indent ? INDENT : 0.0F);
+  for (const Run& run : runsOf(i_row)) {
+    width += Draw::width(fontOf(i_look, run.marked), run.text);
   }
   return width;
 }
@@ -99,17 +113,69 @@ void drawValue(const SuggestionRow& i_row, const Rect& i_area,
   }
 }
 
+// With its right end at that of i_row.
 void drawChip(const Rect& i_row, const Look& i_look) {
   const float width = chipWidth(i_look);
   const float top =
       i_row.min.y + (i_row.max.y - i_row.min.y - CHIP_HEIGHT) / 2.0F;
-  const Rect chip{ImVec2(i_row.max.x - SPACING_8 - width, top),
-                  ImVec2(i_row.max.x - SPACING_8, top + CHIP_HEIGHT)};
+  const Rect chip{ImVec2(i_row.max.x - width, top),
+                  ImVec2(i_row.max.x, top + CHIP_HEIGHT)};
   Draw::fill(chip, Draw::color(i_look, COLOR_TOKEN_LINE), Draw::corner(i_look));
   Draw::text(
       {ImVec2(chip.min.x + CHIP_PADDING, chip.min.y),
        ImVec2(chip.max.x - CHIP_PADDING, chip.max.y)},
       {CHIP_TEXT, chipFont(i_look), Draw::color(i_look, COLOR_TOKEN_DIM)});
+}
+
+// One dimmed line of words, which is not a row.
+void drawWords(const char* const i_id, const std::string_view i_words,
+               const FontRef& i_font, const float i_width, const Look& i_look) {
+  const Press space =
+      Draw::press(i_id, ImVec2(i_width, Suggestions::LINE_HEIGHT));
+  Draw::text({ImVec2(space.area.min.x + SPACING_8, space.area.min.y),
+              ImVec2(space.area.max.x - SPACING_8, space.area.max.y)},
+             {i_words, i_font, Draw::color(i_look, COLOR_TOKEN_DIM)});
+}
+
+// Whether it was clicked.
+bool drawRow(const SuggestionRow& i_row, const bool i_selected,
+             const float i_width, const Look& i_look) {
+  const Press press =
+      Draw::press("row", ImVec2(i_width, Suggestions::LINE_HEIGHT));
+  if (i_selected) {
+    Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_SELECTED));
+  } else if (press.hovered) {
+    Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_HOVER));
+  }
+  const float left =
+      press.area.min.x + SPACING_8 + (i_row.indent ? INDENT : 0.0F);
+  float right = press.area.max.x - SPACING_8;
+  drawValue(i_row,
+            {ImVec2(left, press.area.min.y),
+             ImVec2(right - sideWidth(i_row, i_look), press.area.max.y)},
+            i_look);
+  if (!i_row.detail.empty()) {
+    const FontRef font = smallFont(i_look);
+    const float width = Draw::width(font, i_row.detail);
+    Draw::text({ImVec2(right - width, press.area.min.y),
+                ImVec2(right + 1.0F, press.area.max.y)},
+               {i_row.detail, font, Draw::color(i_look, COLOR_TOKEN_DIM)});
+    right -= width + SPACING_8;
+  }
+  if (i_row.guess) {
+    drawChip({press.area.min, ImVec2(right, press.area.max.y)}, i_look);
+  }
+  return press.clicked;
+}
+
+// The lines of the rows and of their headings.
+size_t lineCount(const std::span<const SuggestionRow> i_rows) {
+  return i_rows.size() + static_cast<size_t>(std::ranges::count_if(
+                             i_rows,
+                             [](const std::string_view i_heading) {
+                               return !i_heading.empty();
+                             },
+                             &SuggestionRow::heading));
 }
 
 }  // namespace
@@ -118,9 +184,16 @@ float Suggestions::widthFor(const SuggestionsSpec& i_spec,
                             const float i_fieldWidth, const Look& i_look) {
   float wanted = i_fieldWidth;
   for (const SuggestionRow& row : i_spec.rows) {
-    wanted = std::max(wanted, rowWidth(row, i_look));
+    wanted = std::max(
+        {wanted, rowWidth(row, i_look),
+         Draw::width(smallFont(i_look), row.heading) + SPACING_8 * 2.0F});
   }
-  if (i_spec.rows.empty()) {
+  wanted = std::max(
+      wanted, Draw::width(smallFont(i_look), i_spec.note) + SPACING_8 * 2.0F);
+  if (static_cast<float>(lineCount(i_spec.rows)) > MAX_LINES) {
+    wanted += ImGui::GetStyle().ScrollbarSize;
+  }
+  if (i_spec.rows.empty() && i_spec.note.empty()) {
     wanted = std::max(wanted, Draw::width(i_look.fonts.text, i_spec.empty) +
                                   SPACING_8 * 2.0F);
   }
@@ -132,9 +205,12 @@ SuggestionsResult Suggestions::draw(const SuggestionsSpec& i_spec,
   const ImVec2 field = ImGui::GetItemRectMin();
   const ImVec2 fieldEnd = ImGui::GetItemRectMax();
   const float width = widthFor(i_spec, fieldEnd.x - field.x, i_look);
-  const size_t lines = std::max<size_t>(1U, i_spec.rows.size());
+  const bool isBlank = i_spec.rows.empty() && i_spec.note.empty();
+  const float lines =
+      isBlank ? 1.0F : static_cast<float>(lineCount(i_spec.rows));
+  const float list = LINE_HEIGHT * std::min(lines, MAX_LINES);
   const float height =
-      ROW_HEIGHT_LIST * static_cast<float>(lines) + LIST_PADDING * 2.0F;
+      list + (i_spec.note.empty() ? 0.0F : LINE_HEIGHT) + LIST_PADDING * 2.0F;
   // Inside the window, as far to the right as the field allows.
   const float left =
       std::max(0.0F, std::min(field.x, ImGui::GetIO().DisplaySize.x - width));
@@ -147,7 +223,7 @@ SuggestionsResult Suggestions::draw(const SuggestionsSpec& i_spec,
   ImGui::PushStyleColor(ImGuiCol_WindowBg,
                         Draw::color(i_look, COLOR_TOKEN_PANEL));
   ImGui::PushStyleColor(ImGuiCol_Border, Draw::color(i_look, COLOR_TOKEN_LINE));
-  // It must not take the keyboard from the field, and it has nothing to scroll.
+  // It must not take the keyboard from the field. Its rows scroll in a child.
   const auto flags = static_cast<ImGuiWindowFlags>(
       static_cast<uint32_t>(ImGuiWindowFlags_NoTitleBar) |
       static_cast<uint32_t>(ImGuiWindowFlags_NoResize) |
@@ -166,41 +242,44 @@ SuggestionsResult Suggestions::draw(const SuggestionsSpec& i_spec,
     // Over the panels, also after one of them was clicked.
     ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
-    if (i_spec.rows.empty()) {
-      const Press space =
-          Draw::press("none", ImVec2(width - 2.0F, ROW_HEIGHT_LIST));
-      Draw::text({ImVec2(space.area.min.x + SPACING_8, space.area.min.y),
-                  space.area.max},
-                 {i_spec.empty, i_look.fonts.text,
-                  Draw::color(i_look, COLOR_TOKEN_DIM)});
+    if (isBlank) {
+      drawWords("none", i_spec.empty, i_look.fonts.text, width - 2.0F, i_look);
     }
-    for (size_t index = 0U; index < i_spec.rows.size(); ++index) {
-      const SuggestionRow& row = i_spec.rows[index];
-      ImGui::PushID(static_cast<int>(index));
-      const Press press =
-          Draw::press("row", ImVec2(width - 2.0F, ROW_HEIGHT_LIST));
-      if (i_spec.selected == index) {
-        Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_SELECTED));
-      } else if (press.hovered) {
-        Draw::fill(press.area, Draw::color(i_look, COLOR_TOKEN_HOVER));
+    if (!i_spec.rows.empty()) {
+      ImGui::BeginChild("rows", ImVec2(0.0F, list));
+      const float room = ImGui::GetContentRegionAvail().x;
+      for (size_t index = 0U; index < i_spec.rows.size(); ++index) {
+        const SuggestionRow& row = i_spec.rows[index];
+        ImGui::PushID(static_cast<int>(index));
+        if (!row.heading.empty()) {
+          drawWords("heading", row.heading, smallFont(i_look), room, i_look);
+        }
+        const bool selected = i_spec.selected == index;
+        if (drawRow(row, selected, room, i_look)) {
+          result.picked = index;
+        }
+        if (selected && i_spec.reveal) {
+          ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+        }
+        ImGui::PopID();
       }
-      const float chip =
-          row.guess ? chipWidth(i_look) + SPACING_8 * 2.0F : SPACING_8;
-      drawValue(row,
-                {ImVec2(press.area.min.x + SPACING_8, press.area.min.y),
-                 ImVec2(press.area.max.x - chip, press.area.max.y)},
-                i_look);
-      if (row.guess) {
-        drawChip(press.area, i_look);
-      }
-      if (press.clicked) {
-        result.picked = index;
-      }
-      if (press.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        result.pressed = true;
-      }
-      ImGui::PopID();
+      ImGui::EndChild();
     }
+    if (!i_spec.note.empty()) {
+      const ImVec2 at = ImGui::GetCursorScreenPos();
+      drawWords("note", i_spec.note, smallFont(i_look), width - 2.0F, i_look);
+      if (!i_spec.rows.empty()) {
+        Draw::fill({at, ImVec2(at.x + width - 2.0F, at.y + 1.0F)},
+                   Draw::color(i_look, COLOR_TOKEN_LINE));
+      }
+    }
+    // While an item is held, as one is from the frame of the press, the window
+    // does not count as hovered unless that is asked for.
+    result.pressed = !isBlank && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                     ImGui::IsWindowHovered(static_cast<ImGuiHoveredFlags>(
+                         static_cast<uint32_t>(ImGuiHoveredFlags_ChildWindows) |
+                         static_cast<uint32_t>(
+                             ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)));
     ImGui::PopStyleVar();
   }
   ImGui::End();

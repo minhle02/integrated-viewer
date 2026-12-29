@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "BlockRereader.h"
+#include "BlockScanner.h"
 #include "LayerSet.h"
 #include "LayeredBlock.h"
 #include "ReadBuffer.h"
@@ -143,9 +144,23 @@ struct RecheckFailed {
   base::Error error;
 };
 
+// A block was scanned, or could not be read.
+struct BlockScanned {
+  std::shared_ptr<Run> owner;
+  std::unique_ptr<BlockScanner> scanner;
+  std::expected<BlockScan, base::Error> scan;
+};
+
+// A task of a scan could not do its work at all.
+struct ScanFailed {
+  std::shared_ptr<Run> owner;
+  base::Error error;
+};
+
 using WorkerResult =
     std::variant<FileChecked, UnitRead, ReadFailed, ReadDone, BlockParsed,
                  BlockWritten, RowsRead, LoadFailed, RecheckRead,
-                 RecheckReadFailed, BlockRechecked, RecheckFailed>;
+                 RecheckReadFailed, BlockRechecked, RecheckFailed, BlockScanned,
+                 ScanFailed>;
 
 }  // namespace iv::logcat

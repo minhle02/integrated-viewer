@@ -45,6 +45,40 @@ options::OptionSpec bordersSpec() {
           .choices = {}};
 }
 
+options::OptionSpec recentSpec() {
+  return {.key = std::string(LogcatPart::RECENT_KEY),
+          .title = "Recent values",
+          .description =
+              "The quick filter and the search show the values that you used "
+              "before. While this is off, no new value is kept.",
+          .kind = options::OPTION_KIND_BOOLEAN,
+          .fallback = true,
+          .min = std::nullopt,
+          .max = std::nullopt,
+          .choices = {}};
+}
+
+// An option that is on or off.
+options::OptionEntry flagEntry(options::OptionSpec i_spec,
+                               std::function<bool()> i_read,
+                               const std::function<void(bool)>& i_set) {
+  const bool fallback = std::get<bool>(i_spec.fallback);
+  return {.spec = std::move(i_spec),
+          .read = [read = std::move(i_read)]() -> options::OptionValue {
+            return read();
+          },
+          .write = [i_set](const options::OptionValue& i_value)
+              -> std::expected<void, std::string> {
+            const bool* const on = std::get_if<bool>(&i_value);
+            if (on == nullptr) {
+              return std::unexpected("Must be on or off");
+            }
+            i_set(*on);
+            return {};
+          },
+          .reset = [i_set, fallback] { i_set(fallback); }};
+}
+
 }  // namespace
 
 options::OptionPart LogcatPart::make(
@@ -72,20 +106,12 @@ options::OptionPart LogcatPart::make(
                i_send(logcat::MaxLinesSet{view, logcat::MaxLines::LEAST});
              }});
   }
-  entries.push_back({.spec = bordersSpec(),
-                     .read = [i_read]() -> options::OptionValue {
-                       return i_read().tableBorders;
-                     },
-                     .write = [i_send](const options::OptionValue& i_value)
-                         -> std::expected<void, std::string> {
-                       const bool* const on = std::get_if<bool>(&i_value);
-                       if (on == nullptr) {
-                         return std::unexpected("Must be on or off");
-                       }
-                       i_send(logcat::TableBordersSet{*on});
-                       return {};
-                     },
-                     .reset = [i_send] { i_send(logcat::TableBordersSet{}); }});
+  entries.push_back(flagEntry(
+      bordersSpec(), [i_read] { return i_read().tableBorders; },
+      [i_send](const bool i_on) { i_send(logcat::TableBordersSet{i_on}); }));
+  entries.push_back(flagEntry(
+      recentSpec(), [i_read] { return i_read().filters.keepsRecent; },
+      [i_send](const bool i_on) { i_send(logcat::RecentShownSet{i_on}); }));
   return {
       .id = std::string(ID), .title = "Logcat", .entries = std::move(entries)};
 }

@@ -314,6 +314,21 @@ TEST_CASE("AppSettings: table borders that are not a flag are off") {
   CHECK_FALSE(AppSettings::read(&store).tableBorders);
 }
 
+TEST_CASE("AppSettings: the recent values are on, until they are turned off") {
+  CHECK(AppSettings::read(nullptr).filters.keepsRecent);
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.view"] = "recentValues = 0\n";
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  CHECK(AppSettings::read(&store).filters.keepsRecent);
+  AppState state;
+  state.filters.keepsRecent = false;
+  keep(AppSettings::recentShown(state), store);
+  store.flush();
+  const kvstorage::Store again = kvstorage::Store::open(backend);
+  CHECK_FALSE(AppSettings::read(&again).filters.keepsRecent);
+  CHECK_FALSE(AppSettings::read(&again).search.keepsRecent);
+}
+
 TEST_CASE("AppSettings: with no toggles kept, every button is off") {
   kvstorage::MemoryKvBackend backend;
   const kvstorage::Store store = kvstorage::Store::open(backend);

@@ -410,8 +410,8 @@ TEST_CASE("The touch-lab example lifts its finger when the hold is cancelled") {
   CHECK_FALSE(plugin.error().has_value());
 }
 
-// Each plugin that ships has a card on each mirror. Pointer has its tools on
-// each, for the overlay of that mirror.
+// Each plugin that ships loads, and those with a card have one on each mirror.
+// Pointer has its tools on each, for the overlay of that mirror.
 TEST_CASE("The plugins that ship have a card on each mirror") {
   RecordingDevice device;  // outlives the host
   device.secondReady = true;
@@ -420,8 +420,12 @@ TEST_CASE("The plugins that ship have a card on each mirror") {
   for (const auto& plugin : host.plugins()) {
     INFO(plugin->manifest().name);
     REQUIRE_FALSE(plugin->error().has_value());
-    CHECK(plugin->cardTree(MIRROR_SLOT_FIRST) != nullptr);
-    CHECK(plugin->cardTree(MIRROR_SLOT_SECOND) != nullptr);
+    // The PID finder works on the log.
+    CHECK(plugin->hasCard() == (plugin->manifest().name != "pid-finder"));
+    if (plugin->hasCard()) {
+      CHECK(plugin->cardTree(MIRROR_SLOT_FIRST) != nullptr);
+      CHECK(plugin->cardTree(MIRROR_SLOT_SECOND) != nullptr);
+    }
   }
   const LuaPlugin& pointer = *host.plugins()[indexOf(host, "pointer")];
   CHECK(columnOf(pointer, MIRROR_SLOT_FIRST).cells.size() == 2U);
@@ -434,7 +438,8 @@ TEST_CASE("The examples of the plugin kit load with no error") {
   PluginHost host({kitExamples()});
   start(host, device);
   for (const char* const name :
-       {"app-manager", "card-example", "helper-example", "search-groups"}) {
+       {"app-manager", "card-example", "helper-example", "search-groups",
+        "tag-suggestions"}) {
     INFO(name);
     CHECK_FALSE(host.plugins()[indexOf(host, name)]->error().has_value());
   }

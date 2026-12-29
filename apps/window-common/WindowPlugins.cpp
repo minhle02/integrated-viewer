@@ -68,20 +68,30 @@ WindowPlugins::WindowPlugins(std::vector<std::filesystem::path> i_folders,
       m_adb(o_jobs, std::move(i_window.serial), std::move(i_window.wake)),
       m_host(std::move(i_folders), {}, std::move(i_assets), o_store,
              std::move(i_window.packCache)),
-      m_logPainter(m_host, [this] {
-        if (m_redrawWithin) {
-          m_redrawWithin(0U);
-        }
-      }) {
+      m_logPainter(m_host,
+                   [this] {
+                     if (m_redrawWithin) {
+                       m_redrawWithin(0U);
+                     }
+                   }),
+      m_fieldSuggester(m_host, [this] { wakeForTasks(); }),
+      m_logcatPanels(m_host, o_store) {
   m_host.setAdbDeviceChannel(&m_adb);
   buildCatalog();
 }
 
 void WindowPlugins::tick() {
+  if (m_logcatPanels.newFrame()) {
+    m_host.reload();
+  }
   m_host.tick();
   if (m_host.generation() != m_built) {
     buildCatalog();
   }
+  wakeForTasks();
+}
+
+void WindowPlugins::wakeForTasks() {
   if (const auto wake = m_host.nextWake(); wake && m_redrawWithin) {
     m_redrawWithin(static_cast<uint32_t>(wake->count()));
   }

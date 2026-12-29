@@ -64,6 +64,18 @@ std::expected<void, RequestError> RequestCheck::check(
   if (const auto* const set = std::get_if<SetLayer>(&i_request)) {
     return checkLayer(*set);
   }
+  if (const auto* const count = std::get_if<CountLinesByTag>(&i_request);
+      count != nullptr && count->id >= TAG_COUNT_ID_MAX) {
+    return wrong("no such ID to count by");
+  }
+  if (const auto* const find = std::get_if<FindLines>(&i_request)) {
+    if (!isFetchCount(find->limit)) {
+      return wrong("a search for lines finds 1 to 10000 lines");
+    }
+    // The conditions of one filter, as a quick filter has.
+    return checkLayer(SetLayer{
+        LAYER_QUICK, {Filter{0U, FILTER_KIND_POSITIVE, true, find->where}}});
+  }
   return {};
 }
 
