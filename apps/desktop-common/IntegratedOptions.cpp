@@ -1,10 +1,15 @@
 #include "IntegratedOptions.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string_view>
+#include <system_error>
 
 #include "iv/base/PathText.h"
+#include "iv/logcat/app/MaxLines.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::integrated {
@@ -56,6 +61,17 @@ std::optional<std::string>* textOf(Options& o_options,
                                    : nullptr;
 }
 
+// The most lines of a message, or nothing if the number does not fit.
+std::optional<uint32_t> linesOf(const std::string_view i_text) {
+  uint32_t lines = 0U;
+  const char* const end = std::to_address(i_text.end());
+  const auto [stop, error] =
+      std::from_chars(std::to_address(i_text.begin()), end, lines);
+  return error == std::errc{} && stop == end && logcat::MaxLines::fits(lines)
+             ? std::optional(lines)
+             : std::nullopt;
+}
+
 // Takes an option with its value. Whether the two make sense.
 bool takeOption(Options& o_options, const std::string_view i_word,
                 const std::string& i_value) {
@@ -94,6 +110,9 @@ bool takeOption(Options& o_options, const std::string_view i_word,
     }
   } else if (i_word == "--plugins") {
     o_options.plugins = base::PathText::fromUtf8(i_value);
+  } else if (i_word == "--lines" && o_options.screenshot) {
+    o_options.lines = linesOf(i_value);
+    return o_options.lines.has_value();
   } else if (auto* const text = textOf(o_options, i_word)) {
     *text = i_value;
   } else {

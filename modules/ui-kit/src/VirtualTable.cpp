@@ -12,8 +12,11 @@
 
 #include "CellLine.h"
 #include "Draw.h"
+#include "RowWraps.h"
+#include "iv/ui/RowHeights.h"
 #include "iv/ui/TableScroll.h"
 #include "iv/ui/TableSelect.h"
+#include "iv/ui/TextCut.h"
 #include "iv/ui/TextPieces.h"
 #include "iv/ui/Theme.h"
 
@@ -34,6 +37,8 @@ constexpr double DRAG_SPEED_MOST = 1000.0;
 constexpr double LONGEST_FRAME = 0.1;
 // The frame of a selected row that is highlighted.
 constexpr float SELECTED_FRAME = 2.0F;
+// A column with less room than this text does not wrap.
+constexpr std::string_view LEAST_WRAPPED = "00";
 
 struct Area {
   ImVec2 min;
@@ -79,21 +84,23 @@ bool hitArea(const char* const i_id, const Area& i_area) {
 // The arrows move the selection, which the view follows, or scroll the view
 // when nothing is selected.
 void arrow(const SelectStep i_step, const TableExtent& i_extent,
-           TableResult& o_result) {
+           const RowHeights& i_heights, TableResult& o_result) {
   if (!o_result.selection) {
-    o_result.scroll = TableScroll::move(
-        o_result.scroll, i_step == SELECT_STEP_UP ? -1.0 : 1.0, i_extent);
+    o_result.scroll = TableScroll::move(o_result.scroll,
+                                        i_step == SELECT_STEP_UP ? -1.0 : 1.0,
+                                        i_extent, i_heights);
     return;
   }
   o_result.selection = TableSelect::step(o_result.selection, i_step,
                                          ImGui::GetIO().KeyShift, i_extent);
   if (o_result.selection) {
-    o_result.scroll = TableScroll::reveal(o_result.scroll,
-                                          o_result.selection->cursor, i_extent);
+    o_result.scroll = TableScroll::reveal(
+        o_result.scroll, o_result.selection->cursor, i_extent, i_heights);
   }
 }
 
-void keys(const TableExtent& i_extent, TableResult& o_result) {
+void keys(const TableExtent& i_extent, const RowHeights& i_heights,
+          TableResult& o_result) {
   const double page = std::max(1.0, std::floor(i_extent.visibleRows) - 1.0);
   ScrollState& scroll = o_result.scroll;
   // On macOS Dear ImGui reports ⌘ as Ctrl.
@@ -107,40 +114,41 @@ void keys(const TableExtent& i_extent, TableResult& o_result) {
     o_result.copy = TableSelect::ranges(*o_result.selection);
   }
   if (!command && up) {
-    arrow(SELECT_STEP_UP, i_extent, o_result);
+    arrow(SELECT_STEP_UP, i_extent, i_heights, o_result);
   }
   if (!command && down) {
-    arrow(SELECT_STEP_DOWN, i_extent, o_result);
+    arrow(SELECT_STEP_DOWN, i_extent, i_heights, o_result);
   }
   if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
-    scroll = TableScroll::move(scroll, -page, i_extent);
+    scroll = TableScroll::move(scroll, -page, i_extent, i_heights);
   }
   if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
-    scroll = TableScroll::move(scroll, page, i_extent);
+    scroll = TableScroll::move(scroll, page, i_extent, i_heights);
   }
   if (home) {
-    scroll = TableScroll::moveTo(scroll, {}, i_extent);
+    scroll = TableScroll::moveTo(scroll, {}, i_extent, i_heights);
   }
   if (end) {
-    scroll = TableScroll::moveTo(scroll, TableScroll::end(i_extent), i_extent);
+    scroll = TableScroll::moveTo(scroll, TableScroll::end(i_extent, i_heights),
+                                 i_extent, i_heights);
   }
 }
 
-// The number of the row at a height, counted from the top of the rows. It may
-// be past the last row.
-uint64_t rowAt(const ScrollPosition& i_top, const double i_height) {
-  const double below = i_top.offset + i_height / ROW_HEIGHT;
-  return i_top.row + static_cast<uint64_t>(std::max(0.0, below));
+// The number of the row at a height, counted from the top of the rows. The
+// number of rows if it is past the last.
+uint64_t rowAt(const ScrollPosition& i_top, const double i_height,
+               const TableExtent& i_extent, const RowHeights& i_heights) {
+  return TableScroll::rowAt(i_top, i_height / ROW_HEIGHT, i_extent, i_heights);
 }
 
 // The row under the mouse is selected, or the selection extended to it with
 // Shift, or added or taken out with Ctrl (⌘ on macOS). Following stops, so that
 // rows do not move away from what was clicked. False where there is no row.
 bool click(const Area& i_body, const TableExtent& i_extent,
-           TableResult& o_result) {
+           const RowHeights& i_heights, TableResult& o_result) {
   const ImGuiIO& io = ImGui::GetIO();
-  const uint64_t row =
-      rowAt(o_result.scroll.position, io.MousePos.y - i_body.min.y);
+  const uint64_t row = rowAt(o_result.scroll.position,
+                             io.MousePos.y - i_body.min.y, i_extent, i_heights);
   if (row >= i_extent.rowCount) {
     return false;
   }
@@ -162,9 +170,10 @@ bool click(const Area& i_body, const TableExtent& i_extent,
 // A right-click on a row asks for a menu. It keeps a selection that has the
 // row, and otherwise selects the row alone.
 void rightClick(const Area& i_body, const TableExtent& i_extent,
-                TableResult& o_result) {
+                const RowHeights& i_heights, TableResult& o_result) {
   const uint64_t row =
-      rowAt(o_result.scroll.position, ImGui::GetIO().MousePos.y - i_body.min.y);
+      rowAt(o_result.scroll.position, ImGui::GetIO().MousePos.y - i_body.min.y,
+            i_extent, i_heights);
   if (row >= i_extent.rowCount) {
     return;
   }
@@ -177,7 +186,7 @@ void rightClick(const Area& i_body, const TableExtent& i_extent,
 
 // Scrolls toward a mouse held above or below the rows. Whether it moved.
 bool scrollToward(const Area& i_body, const TableExtent& i_extent,
-                  ScrollState& o_scroll) {
+                  const RowHeights& i_heights, ScrollState& o_scroll) {
   const ImGuiIO& io = ImGui::GetIO();
   // Negative above the rows, positive below them.
   const double outside = std::min(0.0F, io.MousePos.y - i_body.min.y) +
@@ -193,16 +202,17 @@ bool scrollToward(const Area& i_body, const TableExtent& i_extent,
       speed * std::min(static_cast<double>(io.DeltaTime), LONGEST_FRAME),
       std::max(1.0, i_extent.visibleRows - 1.0));
   const ScrollPosition before = o_scroll.position;
-  o_scroll =
-      TableScroll::move(o_scroll, outside < 0.0 ? -rows : rows, i_extent);
+  o_scroll = TableScroll::move(o_scroll, outside < 0.0 ? -rows : rows, i_extent,
+                               i_heights);
   return o_scroll.position.row != before.row ||
          o_scroll.position.offset != before.offset;
 }
 
 // Extends the selection to the row under a mouse dragged from a row.
 void drag(const Area& i_body, const TableExtent& i_extent,
-          TableResult& o_result) {
-  o_result.animating = scrollToward(i_body, i_extent, o_result.scroll);
+          const RowHeights& i_heights, TableResult& o_result) {
+  o_result.animating =
+      scrollToward(i_body, i_extent, i_heights, o_result.scroll);
   // Scrolling down to the end must not start following, which would move rows
   // away under a selection being made.
   o_result.scroll.following = false;
@@ -211,45 +221,48 @@ void drag(const Area& i_body, const TableExtent& i_extent,
                                  std::max(0.0F, height - 1.0F));
   if (i_extent.rowCount > 0U) {
     o_result.selection = TableSelect::dragTo(
-        o_result.selection, std::min(rowAt(o_result.scroll.position, mouse),
-                                     i_extent.rowCount - 1U));
+        o_result.selection,
+        std::min(rowAt(o_result.scroll.position, mouse, i_extent, i_heights),
+                 i_extent.rowCount - 1U));
   }
 }
 
 // The wheel and the mouse over the rows, and the keys once clicked.
 void bodyInput(const Area& i_body, const TableExtent& i_extent,
-               TableMemory& o_memory, TableResult& o_result) {
+               const RowHeights& i_heights, TableMemory& o_memory,
+               TableResult& o_result) {
   if (hitArea("body", i_body)) {
     const float wheel = ImGui::GetIO().MouseWheel;
     if (wheel != 0.0F && ImGui::IsItemHovered()) {
       o_result.scroll = TableScroll::move(
           o_result.scroll,
-          TableWheel::rows({wheel, ImGui::GetTime()}, o_memory.wheel),
-          i_extent);
+          TableWheel::rows({wheel, ImGui::GetTime()}, o_memory.wheel), i_extent,
+          i_heights);
     }
     if (ImGui::IsItemActivated()) {
-      o_memory.pressedRow = click(i_body, i_extent, o_result);
+      o_memory.pressedRow = click(i_body, i_extent, i_heights, o_result);
     }
     // On release, so that a right-click elsewhere first closes the menu there
     // is, and then brings up the next.
     if (ImGui::IsItemHovered() &&
         ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
-      rightClick(i_body, i_extent, o_result);
+      rightClick(i_body, i_extent, i_heights, o_result);
     }
     // Only once the mouse has moved: a click held while rows arrive is a click.
     if (ImGui::IsItemActive() && o_memory.pressedRow &&
         ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-      drag(i_body, i_extent, o_result);
+      drag(i_body, i_extent, i_heights, o_result);
     }
   }
   if (ImGui::IsWindowFocused()) {
-    keys(i_extent, o_result);
+    keys(i_extent, i_heights, o_result);
   }
 }
 
 // Dragging the thumb, or pressing the track to bring the thumb there.
 ScrollState scrollbarInput(const ScrollState& i_state, const Area& i_bar,
-                           const TableExtent& i_extent, TableMemory& o_memory) {
+                           const TableExtent& i_extent,
+                           const RowHeights& i_heights, TableMemory& o_memory) {
   if (!hitArea("scrollbar", i_bar) || !ImGui::IsItemActive()) {
     o_memory.drag.reset();
     return i_state;
@@ -257,20 +270,22 @@ ScrollState scrollbarInput(const ScrollState& i_state, const Area& i_bar,
   const ScrollTrack track{i_bar.max.y - i_bar.min.y, SCROLLBAR_MIN_THUMB};
   const double mouse = ImGui::GetIO().MousePos.y - i_bar.min.y;
   if (ImGui::IsItemActivated()) {
-    const auto thumb = TableScroll::thumb(i_state.position, i_extent, track);
+    const ScrollPosition end = TableScroll::end(i_extent, i_heights);
+    const auto thumb =
+        TableScroll::thumb(i_state.position, i_extent, track, end);
     if (!thumb) {
       return i_state;
     }
     const bool onThumb =
         mouse >= thumb->top && mouse < thumb->top + thumb->height;
-    o_memory.drag =
-        TableDrag{onThumb ? mouse - thumb->top : thumb->height / 2.0, i_extent};
+    o_memory.drag = TableDrag{
+        onThumb ? mouse - thumb->top : thumb->height / 2.0, i_extent, end};
   }
   if (!o_memory.drag) {
     return i_state;
   }
   const TableDrag& drag = *o_memory.drag;
-  const auto thumb = TableScroll::thumb({}, drag.extent, track);
+  const auto thumb = TableScroll::thumb({}, drag.extent, track, drag.end);
   if (!thumb) {
     return i_state;
   }
@@ -278,9 +293,42 @@ ScrollState scrollbarInput(const ScrollState& i_state, const Area& i_bar,
   // Dragged to the bottom means the newest row, also if more have come since.
   const ScrollPosition position =
       top >= track.length - thumb->height
-          ? TableScroll::end(i_extent)
-          : TableScroll::atThumb(top, drag.extent, track);
-  return TableScroll::moveTo(i_state, position, i_extent);
+          ? TableScroll::end(i_extent, i_heights)
+          : TableScroll::atThumb(top, drag.extent, track, drag.end);
+  return TableScroll::moveTo(i_state, position, i_extent, i_heights);
+}
+
+bool isSame(const ScrollPosition& i_one, const ScrollPosition& i_other) {
+  // A caller need not keep a move that is far less than a pixel.
+  constexpr double STILL = 1e-3;
+  return i_one.row == i_other.row &&
+         std::abs(i_one.offset - i_other.offset) <= STILL;
+}
+
+// Keeps a row that a jump brought into view in its place while the rows above
+// it arrive, until all of them are here or the user does something else.
+void holdRow(const TableSource& i_source, const TableExtent& i_extent,
+             const RowHeights& i_heights, TableMemory& o_memory,
+             TableResult& o_result) {
+  if (!o_memory.hold) {
+    return;
+  }
+  TableHold& hold = *o_memory.hold;
+  // The row goes with new filters, which number the rows anew.
+  if (!isSame(hold.position, o_result.scroll.position) ||
+      o_result.scroll.following || !i_source.style(hold.row)) {
+    o_memory.hold.reset();
+    return;
+  }
+  hold.position = TableScroll::center(hold.row, i_extent, i_heights);
+  o_result.scroll.position = hold.position;
+  bool allHere = true;
+  for (uint64_t row = hold.position.row; row < hold.row && allHere; ++row) {
+    allHere = i_source.style(row).has_value();
+  }
+  if (allHere) {
+    o_memory.hold.reset();
+  }
 }
 
 // Calls i_each with each column and where it is, from the left.
@@ -356,6 +404,26 @@ void header(const std::span<const TableColumn> i_columns, const Area& i_header,
        packed(i_look, COLOR_TOKEN_LINE));
 }
 
+// The column that wraps in a row, and the room it has. One line if there is no
+// such column, or no room.
+WrapSpec wrapOf(const TableSpec& i_spec, const Area& i_body,
+                const Look& i_look) {
+  WrapSpec wrap;
+  forColumns(i_spec.columns, i_body,
+             [&](const uint32_t i_index, const TableColumn& i_column,
+                 const Area& i_area) {
+               if (!i_column.wraps) {
+                 return;
+               }
+               const FontRef& font =
+                   i_column.strong ? i_look.fonts.logStrong : i_look.fonts.log;
+               const float width = i_area.max.x - i_area.min.x;
+               const bool room = !TextCut::fit(font, LEAST_WRAPPED, width).cut;
+               wrap = {i_index, font, width, room ? i_spec.maxLines : 1U};
+             });
+  return wrap;
+}
+
 void placeholder(const std::span<const TableColumn> i_columns,
                  const Area& i_row, const uint64_t i_index,
                  const Look& i_look) {
@@ -419,23 +487,29 @@ void rowBackground(const Area& i_row, const std::optional<RowStyle>& i_style,
 
 void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
           const TableResult& i_state, const TableSource& i_source,
-          const Look& i_look) {
+          const RowWraps& i_wraps, const Look& i_look) {
   ImGui::PushClipRect(i_body.min, i_body.max, true);
-  const float first =
-      i_body.min.y -
-      static_cast<float>(i_state.scroll.position.offset) * ROW_HEIGHT;
+  const ScrollPosition& position = i_state.scroll.position;
+  float top = i_body.min.y;
+  if (position.offset > 0.0) {
+    top -= static_cast<float>(position.offset * i_wraps.of(position.row)) *
+           ROW_HEIGHT;
+  }
+  float next = top;
   std::vector<TextPiece> pieces;
   for (uint64_t i = 0U; i < i_state.visible.count; ++i) {
     const uint64_t index = i_state.visible.first + i;
-    const float top = first + static_cast<float>(i) * ROW_HEIGHT;
-    const Area row{ImVec2(i_body.min.x, top),
-                   ImVec2(i_body.max.x, top + ROW_HEIGHT)};
+    top = next;
+    next += static_cast<float>(i_wraps.of(index)) * ROW_HEIGHT;
+    const Area row{ImVec2(i_body.min.x, top), ImVec2(i_body.max.x, next)};
+    // Every column has its text on the first line of the row.
+    const Area firstLine{row.min, ImVec2(row.max.x, top + ROW_HEIGHT)};
     const std::optional<RowStyle> style = i_source.style(index);
     const bool selected =
         i_state.selection && TableSelect::contains(*i_state.selection, index);
     rowBackground(row, style, selected, i_look);
     if (!style) {
-      placeholder(i_columns, row, index, i_look);
+      placeholder(i_columns, firstLine, index, i_look);
       continue;
     }
     std::optional<uint32_t> under;
@@ -443,7 +517,7 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
       under =
           packed(i_look, selected ? COLOR_TOKEN_SELECTED : COLOR_TOKEN_TABLE);
     }
-    forColumns(i_columns, row,
+    forColumns(i_columns, firstLine,
                [&](const uint32_t i_column, const TableColumn& i_spec,
                    const Area& i_area) {
                  const CellInk ink{
@@ -451,20 +525,27 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
                      textColor(i_look, *style, i_spec),
                      packed(i_look, COLOR_TOKEN_HIT),
                      packed(i_look, COLOR_TOKEN_HIT_TEXT), under};
-                 CellLine::draw(ink, {i_area.min, i_area.max},
-                                i_source.cell({index, i_column}), i_spec.align,
-                                pieces);
+                 const Rect area{i_area.min, i_area.max};
+                 if (i_spec.wraps && i_wraps.wraps()) {
+                   const WrappedText text = i_wraps.lines(index);
+                   CellLine::drawLines(
+                       ink, area, i_source.cell({index, i_column}), text.lines,
+                       text.cut, ROW_LINE_STEP, pieces);
+                   return;
+                 }
+                 CellLine::draw(ink, area, i_source.cell({index, i_column}),
+                                i_spec.align, pieces);
                });
   }
   ImGui::PopClipRect();
 }
 
 void scrollbar(const Area& i_bar, const ScrollPosition& i_position,
-               const TableExtent& i_extent, const bool i_dragged,
-               const Look& i_look) {
+               const TableExtent& i_extent, const ScrollPosition& i_end,
+               const bool i_dragged, const Look& i_look) {
   fill(i_bar, packed(i_look, COLOR_TOKEN_PANEL));
   const ScrollTrack track{i_bar.max.y - i_bar.min.y, SCROLLBAR_MIN_THUMB};
-  const auto thumb = TableScroll::thumb(i_position, i_extent, track);
+  const auto thumb = TableScroll::thumb(i_position, i_extent, track, i_end);
   if (!thumb) {
     return;
   }
@@ -496,25 +577,41 @@ TableResult VirtualTable::draw(const TableSpec& i_spec,
   const float height = std::max(0.0F, parts.body.max.y - parts.body.min.y);
   const TableExtent extent{i_source.rowCount(), height / ROW_HEIGHT};
 
+  const RowWraps wraps(i_source, wrapOf(i_spec, parts.body, i_look));
+
   TableResult result;
-  result.scroll = TableScroll::settle(i_spec.scroll, extent);
+  result.scroll = TableScroll::settle(i_spec.scroll, extent, wraps);
   result.selection = TableSelect::clamp(i_spec.selection, extent);
   if (i_spec.jumpTo) {
-    result.scroll = TableScroll::jump(result.scroll, *i_spec.jumpTo, extent);
+    const ScrollPosition before = result.scroll.position;
+    result.scroll =
+        TableScroll::jump(result.scroll, *i_spec.jumpTo, extent, wraps);
+    o_memory.hold.reset();
+    if (wraps.wraps() && !isSame(before, result.scroll.position)) {
+      o_memory.hold = TableHold{*i_spec.jumpTo, result.scroll.position};
+    }
   }
-  bodyInput(parts.body, extent, o_memory, result);
+  const std::optional<TableSelection> selected = result.selection;
+  bodyInput(parts.body, extent, wraps, o_memory, result);
   result.scroll =
-      scrollbarInput(result.scroll, parts.scrollbar, extent, o_memory);
-  result.visible = TableScroll::visible(result.scroll.position, extent);
+      scrollbarInput(result.scroll, parts.scrollbar, extent, wraps, o_memory);
+  if (result.selection != selected) {
+    o_memory.hold.reset();  // a row clicked must not move away
+  }
+  holdRow(i_source, extent, wraps, o_memory, result);
+  result.visible = TableScroll::visible(result.scroll.position, extent, wraps);
+  result.fits = static_cast<uint64_t>(std::ceil(extent.visibleRows));
 
   if (!i_spec.columns.empty()) {
     header(i_spec.columns, parts.header, parts.body.max.x, i_look, o_memory,
            result);
-    rows(i_spec.columns, parts.body, result, i_source, i_look);
+    rows(i_spec.columns, parts.body, result, i_source, wraps, i_look);
   }
-  scrollbar(parts.scrollbar, result.scroll.position,
-            o_memory.drag ? o_memory.drag->extent : extent,
-            o_memory.drag.has_value(), i_look);
+  scrollbar(
+      parts.scrollbar, result.scroll.position,
+      o_memory.drag ? o_memory.drag->extent : extent,
+      o_memory.drag ? o_memory.drag->end : TableScroll::end(extent, wraps),
+      o_memory.drag.has_value(), i_look);
   ImGui::EndChild();
   return result;
 }

@@ -1,9 +1,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
+#include "iv/ui/RowHeights.h"
 #include "iv/ui/TableScroll.h"
 
 namespace iv::ui {
@@ -15,6 +18,20 @@ constexpr TableExtent HUGE_LOG{HUGE_COUNT, 40.5};
 constexpr ScrollTrack TRACK{1000.0, 20.0};
 
 ScrollState at(const uint64_t i_row) { return {{i_row, 0.0}, false}; }
+
+// Rows of one line, but for some that are taller.
+class Heights final : public RowHeights {
+ public:
+  explicit Heights(std::map<uint64_t, double> i_tall)
+      : m_tall(std::move(i_tall)) {}
+  double of(const uint64_t i_row) const override {
+    const auto found = m_tall.find(i_row);
+    return found == m_tall.end() ? 1.0 : found->second;
+  }
+
+ private:
+  std::map<uint64_t, double> m_tall;
+};
 
 // The value, failing the test if there is none.
 template <class T>
@@ -181,6 +198,91 @@ TEST_CASE("A track shorter than the thumb does not break the arithmetic") {
   REQUIRE(thumb.height == SHORT.length);
   REQUIRE(thumb.top == 0.0);
   REQUIRE(TableScroll::atThumb(5.0, {1000U, 40.0}, SHORT).row == 0U);
+}
+
+TEST_CASE("With tall rows, the end shows the last row at the bottom edge") {
+  constexpr TableExtent EXTENT{100U, 10.0};
+  // 4 for the last, 1 for the one before, and 5 of the 8 of row 97.
+  const Heights heights({{99U, 4.0}, {97U, 8.0}});
+  const ScrollPosition end = TableScroll::end(EXTENT, heights);
+  CHECK(end.row == 97U);
+  CHECK(end.offset == Catch::Approx(3.0 / 8.0));
+  CHECK(TableScroll::visible(end, EXTENT, heights) == RowRange{97U, 3U});
+
+  const Heights exact({{99U, 6.0}, {98U, 4.0}});
+  CHECK(TableScroll::end(EXTENT, exact).row == 98U);
+  CHECK(TableScroll::end(EXTENT, exact).offset == 0.0);
+}
+
+TEST_CASE("A few tall rows can be more than fit") {
+  constexpr TableExtent FEW{5U, 10.0};
+  CHECK_FALSE(TableScroll::canScroll(FEW));
+  const Heights heights({{1U, 8.0}});
+  CHECK(TableScroll::canScroll(FEW, heights));
+  CHECK(TableScroll::move({}, 100.0, FEW, heights).following);
+  CHECK(TableScroll::end(FEW, heights).row == 1U);
+}
+
+TEST_CASE("Moving down and back up over tall rows changes nothing") {
+  constexpr TableExtent EXTENT{100U, 10.0};
+  const Heights heights({{3U, 8.2}, {4U, 1.8}, {9U, 5.0}});
+  ScrollState state = at(2U);
+  for (uint32_t i = 0U; i < 40U; ++i) {
+    state = TableScroll::move(state, 0.7, EXTENT, heights);
+  }
+  // 28 down: the rest of 1, 8.2 and 1.8, 4 more, 5, and 8 of one.
+  CHECK(static_cast<double>(state.position.row) + state.position.offset ==
+        Catch::Approx(18.0));
+  for (uint32_t i = 0U; i < 40U; ++i) {
+    state = TableScroll::move(state, -0.7, EXTENT, heights);
+  }
+  CHECK(static_cast<double>(state.position.row) + state.position.offset ==
+        Catch::Approx(2.0));
+}
+
+TEST_CASE("A row is found by its height") {
+  constexpr TableExtent EXTENT{6U, 10.0};
+  const Heights heights({{1U, 4.0}});
+  CHECK(TableScroll::rowAt({}, 0.5, EXTENT, heights) == 0U);
+  CHECK(TableScroll::rowAt({}, 1.0, EXTENT, heights) == 1U);
+  CHECK(TableScroll::rowAt({}, 4.9, EXTENT, heights) == 1U);
+  CHECK(TableScroll::rowAt({}, 5.0, EXTENT, heights) == 2U);
+  // From half of the tall row.
+  CHECK(TableScroll::rowAt({1U, 0.5}, 2.1, EXTENT, heights) == 2U);
+  CHECK(TableScroll::rowAt({}, 9.5, EXTENT, heights) == 6U);
+  CHECK(TableScroll::rowAt({}, -3.0, EXTENT, heights) == 0U);
+}
+
+TEST_CASE("Revealing shows all of a tall row, or its top") {
+  constexpr TableExtent EXTENT{100U, 10.0};
+  const Heights heights({{20U, 6.0}, {40U, 15.0}});
+  const ScrollState below = TableScroll::reveal(at(12U), 20U, EXTENT, heights);
+  CHECK(below.position.row == 16U);
+  CHECK(below.position.offset == 0.0);
+  CHECK(TableScroll::isInView(below.position, 20U, EXTENT, heights));
+
+  CHECK(TableScroll::reveal(at(35U), 40U, EXTENT, heights).position.row == 40U);
+  CHECK(TableScroll::reveal(at(60U), 40U, EXTENT, heights).position.row == 40U);
+}
+
+TEST_CASE("A jump puts the middle of a tall row in the middle") {
+  constexpr TableExtent EXTENT{100U, 10.0};
+  const Heights heights({{50U, 4.0}, {49U, 2.0}, {70U, 12.0}});
+  const ScrollState jumped = TableScroll::jump(at(0U), 50U, EXTENT, heights);
+  CHECK(jumped.position.row == 48U);
+  CHECK(jumped.position.offset == 0.0);
+  CHECK(TableScroll::jump(at(0U), 70U, EXTENT, heights).position.row == 70U);
+}
+
+TEST_CASE("The thumb reaches the bottom of its track with tall rows") {
+  constexpr TableExtent EXTENT{100U, 10.0};
+  const Heights heights({{99U, 8.0}});
+  const ScrollPosition end = TableScroll::end(EXTENT, heights);
+  const ScrollThumb thumb = got(TableScroll::thumb(end, EXTENT, TRACK, end));
+  CHECK(thumb.top + thumb.height == Catch::Approx(TRACK.length));
+  const ScrollPosition last =
+      TableScroll::atThumb(thumb.top, EXTENT, TRACK, end);
+  CHECK(TableScroll::isAtEnd(last, EXTENT, heights));
 }
 
 }  // namespace

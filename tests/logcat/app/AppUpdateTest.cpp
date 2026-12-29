@@ -1017,5 +1017,24 @@ TEST_CASE("A search that the engine took is kept in the recent list") {
   CHECK(state.search.recent == RecentValues{"timeout"});
 }
 
+TEST_CASE("The lines of a message are set for one view, and kept") {
+  const auto [set, cmds] =
+      AppUpdate::apply(AppState{}, MaxLinesSet{LOG_VIEW_KIND_WIDGET, 5U});
+  CHECK(set.maxLines == MaxLinesOfViews{1U, 5U});
+  REQUIRE(cmds.size() == 2U);
+  const auto* const put = std::get_if<PutSetting>(&cmds.back());
+  REQUIRE(put != nullptr);
+  CHECK(put->setting.section == "logcat.view");
+  CHECK(put->setting.key == "widgetMaxLines");
+
+  // The same number again writes nothing, and one that does not fit is dropped.
+  CHECK(
+      AppUpdate::apply(set, MaxLinesSet{LOG_VIEW_KIND_WIDGET, 5U}).out.empty());
+  const auto [kept, none] =
+      AppUpdate::apply(set, MaxLinesSet{LOG_VIEW_KIND_PAGE, 11U});
+  CHECK(kept.maxLines == set.maxLines);
+  CHECK(none.empty());
+}
+
 }  // namespace
 }  // namespace iv::logcat

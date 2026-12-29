@@ -87,16 +87,18 @@ LogcatWidgetResult LogcatWidgetView::draw(
   const float height =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
   ImGui::BeginChild("log", ImVec2(0.0F, height));
-  result.animating = LogView::draw({.log = i_state.log,
-                                    .files = i_state.files,
-                                    .filters = i_state.filters,
-                                    .bookmarks = i_state.bookmarks,
-                                    .stream = i_state.stream,
-                                    .offersDevices = true,
-                                    .offerBookmark = false,
-                                    .offerFiles = false,
-                                    .painter = o_memory.painter},
-                                   i_look, o_memory.log, log, files, bookmarks);
+  result.animating =
+      LogView::draw({.log = i_state.log,
+                     .files = i_state.files,
+                     .filters = i_state.filters,
+                     .bookmarks = i_state.bookmarks,
+                     .stream = i_state.stream,
+                     .offersDevices = true,
+                     .offerBookmark = false,
+                     .offerFiles = false,
+                     .painter = o_memory.painter,
+                     .maxLines = i_state.maxLines.at(LOG_VIEW_KIND_WIDGET)},
+                    i_look, o_memory.log, log, files, bookmarks);
   ImGui::EndChild();
   StatusLine::draw(i_state, {.devices = true, .files = false}, i_look);
   ImGui::PopStyleVar();

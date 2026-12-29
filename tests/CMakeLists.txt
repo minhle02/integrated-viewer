@@ -620,13 +620,14 @@ if(IV_BUILD_UI AND NOT EMSCRIPTEN)
   iv_add_test(iv_integrated_desktop_tests
     SOURCES integrated-desktop/IntegratedOptionsTest.cpp
             ${PROJECT_SOURCE_DIR}/apps/desktop-common/IntegratedOptions.cpp
-    DEPS iv_base iv_ui_kit iv_integrated_app)
+    DEPS iv_base iv_ui_kit iv_integrated_app iv_logcat_app)
   target_include_directories(iv_integrated_desktop_tests PRIVATE
     ${PROJECT_SOURCE_DIR}/apps/desktop-common)
 endif()
 
 iv_add_test(iv_table_model_tests
   SOURCES
+    table-model/LineBreakTest.cpp
     table-model/TableScrollTest.cpp
     table-model/TableSelectTest.cpp
     table-model/TextPiecesTest.cpp
@@ -641,6 +642,7 @@ if(IV_BUILD_UI)
       ui-kit/FontsTest.cpp
       ui-kit/TableWheelTest.cpp
       ui-kit/TextCutTest.cpp
+      ui-kit/TextWrapTest.cpp
       ui-kit/VirtualTableTest.cpp
       ui-kit/ThemeTest.cpp
     DEPS iv_ui_kit iv_platform iv_imgui)
@@ -851,6 +853,8 @@ if(IV_BUILD_UI)
   iv_add_desktop_test(desktop_draws_a_search dark --search sample "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_filters dark --color-tag MNLD --hide-tag wpa
     --quick sample "${IV_SAMPLE}")
+  iv_add_desktop_test(desktop_draws_wrapped_messages dark --lines 4
+    "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_the_filter_dialog dark filter "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_the_file_order dark order "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_bookmarks dark bookmark --quick warning

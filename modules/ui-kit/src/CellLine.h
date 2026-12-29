@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "Draw.h"
@@ -30,6 +31,15 @@ class CellLine {
   static void draw(const CellInk& i_ink, const Rect& i_area,
                    const TableCell& i_cell, const TextAlign i_align,
                    std::vector<TextPiece>& o_pieces);
+
+  // The same on several lines, from the left. i_area is that of the first. Each
+  // other is i_step under the one before. i_lines are parts of the text, in
+  // order, and i_cut says that text was left out after the last of them.
+  static void drawLines(const CellInk& i_ink, const Rect& i_area,
+                        const TableCell& i_cell,
+                        const std::span<const TextSpan> i_lines,
+                        const bool i_cut, const float i_step,
+                        std::vector<TextPiece>& o_pieces);
 };
 
 }  // namespace iv::ui

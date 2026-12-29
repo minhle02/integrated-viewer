@@ -587,5 +587,27 @@ TEST_CASE("A new end that cannot be read is counted all the same") {
   CHECK(state.rowCount == 50'000U);
 }
 
+TEST_CASE("With few tall rows in view, as many are asked for as could be") {
+  RowListState state;
+  apply(state, RowsCounted{MANY});
+  RowsReported tall = at(5000U, 6U);
+  tall.fits = 50U;
+  const RowsWanted first = asks(state, tall);
+  CHECK(rowOf(first) == 5000U);
+  CHECK(first.count == 6U);
+  // Then 50 more on each side, and not 6.
+  const RowsWanted more = asks(state, answer(first));
+  CHECK(rowOf(more) == 4950U);
+  CHECK(more.count == 106U);
+  CHECK_FALSE(apply(state, answer(more)));
+
+  // Without the number, as many as are in view.
+  RowListState other;
+  apply(other, RowsCounted{MANY});
+  const RowsWanted again = asks(other, answer(asks(other, at(5000U, 6U))));
+  CHECK(rowOf(again) == 4994U);
+  CHECK(again.count == 18U);
+}
+
 }  // namespace
 }  // namespace iv::logcat

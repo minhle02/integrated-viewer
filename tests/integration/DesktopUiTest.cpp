@@ -127,14 +127,15 @@ constexpr uint32_t LINES = 600U;
 // Lines alternate between two tags, and every third one is a warning.
 class Log {
  public:
-  Log()
+  // i_more goes at the end of each message.
+  explicit Log(const std::string& i_more = {})
       : m_path(std::filesystem::temp_directory_path() /
                std::format("iv-ui-{}.log", std::random_device{}())) {
     std::ofstream out(m_path, std::ios::binary);
     for (uint32_t line = 0U; line < LINES; ++line) {
-      out << std::format("11-29 09:21:04.103  1  2 {} {}: line {}\n",
+      out << std::format("11-29 09:21:04.103  1  2 {} {}: line {}{}\n",
                          line % 3U == 0U ? "W" : "I",
-                         line % 2U == 0U ? "Even" : "Odd", line);
+                         line % 2U == 0U ? "Even" : "Odd", line, i_more);
     }
   }
   Log(const Log&) = delete;
@@ -930,6 +931,87 @@ float logBottom() {
   const ImGuiWindow* const log = shownWindow("/log_");
   REQUIRE(log != nullptr);
   return log->Pos.y + log->Size.y;
+}
+
+// Far more than 10 lines of the message column.
+std::string longEnd() {
+  std::string text;
+  for (uint32_t word = 0U; word < 500U; ++word) {
+    text += " word";
+  }
+  return text;
+}
+
+TEST_CASE("UI: the page's lines are for the log and the search results") {
+  const Log log(longEnd());
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           i_state.search.results.rowCount == LINES;
+  }));
+  viewer.frames(5U);
+  const uint64_t inLog = viewer.state().log.rows.visible.count;
+  const uint64_t inResults = viewer.state().search.results.visible.count;
+
+  // The widget's number changes nothing here.
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_WIDGET, 10U});
+  viewer.frames(5U);
+  CHECK(viewer.state().log.rows.visible.count == inLog);
+
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_PAGE, 10U});
+  viewer.frames(5U);
+  // A row is 8.2 times as tall.
+  CHECK(viewer.state().log.rows.visible.count <= inLog / 8U + 1U);
+  CHECK(viewer.state().search.results.visible.count <= inResults / 8U + 1U);
+
+  // The third line of the first row is where a third row was.
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  REQUIRE(viewer.state().log.rows.selection.has_value());
+  CHECK(viewer.state().log.rows.selection->cursor == 0U);
+}
+
+TEST_CASE("UI: a result is shown in a log whose rows are tall") {
+  const Log log(longEnd());
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_PAGE, 10U});
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line 400");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           !i_state.search.results.held.empty();
+  }));
+  viewer.click(FIRST_RESULT);
+  REQUIRE(viewer.shows(LINES));
+  viewer.frames(10U);
+  const ui::RowRange& visible = viewer.state().log.rows.visible;
+  CHECK(visible.first <= 400U);
+  CHECK(visible.first + visible.count > 400U);
+}
+
+TEST_CASE("UI: the widget has its own number of lines") {
+  const Log log(longEnd());
+  Viewer viewer(DEVICES_NONE, SHOWN_WIDGET);
+  viewer.send(ToFiles{FilesChosen{{{ports::VOLUME_ID_FILES, log.path()}}}});
+  viewer.send(ToFiles{FilesOpenPressed{}});
+  REQUIRE(viewer.shows(LINES));
+  viewer.frames(5U);
+  const uint64_t inWidget = viewer.state().log.rows.visible.count;
+
+  // The page's number changes nothing here.
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_PAGE, 10U});
+  viewer.frames(5U);
+  CHECK(viewer.state().log.rows.visible.count == inWidget);
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_WIDGET, 10U});
+  viewer.frames(5U);
+  CHECK(viewer.state().log.rows.visible.count <= inWidget / 8U + 1U);
 }
 
 TEST_CASE("UI: the search results show only while there is a search") {

@@ -28,6 +28,7 @@
 #include "LayoutQuestion.h"
 #include "LayoutSettings.h"
 #include "LogcatLink.h"
+#include "LogcatPart.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
 #include "PruneTask.h"
@@ -523,11 +524,19 @@ class WebApp {
                                 m_logcatRuntime.dispatcher());
     };
     // The Appearance part of the settings page is the theme of the menu bar.
-    m_plugins.setAppParts({apps::AppearancePart::make(
-        [this] { return m_bar.state().theme; },
-        [this](std::optional<std::string> i_name) {
-          m_bar.dispatch(menubar::ThemePicked{std::move(i_name)});
-        })});
+    m_plugins.setAppParts(
+        {apps::AppearancePart::make([this] { return m_bar.state().theme; },
+                                    [this](std::optional<std::string> i_name) {
+                                      m_bar.dispatch(menubar::ThemePicked{
+                                          std::move(i_name)});
+                                    }),
+         apps::LogcatPart::make(
+             std::array{logcat::LOG_VIEW_KIND_PAGE,
+                        logcat::LOG_VIEW_KIND_WIDGET},
+             [this] { return m_logcatRuntime.state().maxLines; },
+             [this](const logcat::MaxLinesSet i_set) {
+               m_logcatRuntime.dispatch(i_set);
+             })});
     m_pages.settings = [this] {
       const std::vector<settingspage::PluginRow> rows = m_plugins.pluginRows();
       settingspage::SettingsPageView::draw(

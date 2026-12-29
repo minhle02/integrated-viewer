@@ -20,6 +20,7 @@ class AppSettings {
   static constexpr int64_t FILTERS_VERSION = 2;
   static constexpr int64_t RECENT_VERSION = 1;
   static constexpr int64_t TOGGLES_VERSION = 1;
+  static constexpr int64_t VIEW_VERSION = 1;
 
   // The first state of the app. With no store, the default state. The filters
   // get new IDs from 1.
@@ -35,6 +36,9 @@ class AppSettings {
   static std::vector<Cmd> quickCase(const FiltersState& i_state);
   // The case button and the regex button of the search.
   static std::vector<Cmd> searchOptions(const SearchState& i_state);
+  // The most lines of a message in a view.
+  static std::vector<Cmd> maxLines(const AppState& i_state,
+                                   const LogViewKind i_view);
 };
 
 }  // namespace iv::logcat

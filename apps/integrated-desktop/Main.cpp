@@ -31,6 +31,7 @@
 #include "LayoutQuestion.h"
 #include "LayoutSettings.h"
 #include "LogcatLink.h"
+#include "LogcatPart.h"
 #include "LogcatPicture.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
@@ -377,11 +378,18 @@ int32_t run(const Options& i_options) {
                                            {barSource}, screen.waker());
   barOfPlugins = &bar;
   // The Appearance part of the settings page is the theme of the menu bar.
-  plugins.setAppParts({apps::AppearancePart::make(
-      [&bar] { return bar.state().theme; },
-      [&bar](std::optional<std::string> i_name) {
-        bar.dispatch(menubar::ThemePicked{std::move(i_name)});
-      })});
+  plugins.setAppParts(
+      {apps::AppearancePart::make([&bar] { return bar.state().theme; },
+                                  [&bar](std::optional<std::string> i_name) {
+                                    bar.dispatch(menubar::ThemePicked{
+                                        std::move(i_name)});
+                                  }),
+       apps::LogcatPart::make(
+           std::array{logcat::LOG_VIEW_KIND_PAGE, logcat::LOG_VIEW_KIND_WIDGET},
+           [&logcatRuntime] { return logcatRuntime.state().maxLines; },
+           [&logcatRuntime](const logcat::MaxLinesSet i_set) {
+             logcatRuntime.dispatch(i_set);
+           })});
   apps::SettingsPageEffects settingsEffects(plugins);
   mvu::Runtime<settingspage::SettingsPageUpdate> settingsPage(
       {}, settingsEffects, {}, screen.waker());
@@ -608,7 +616,8 @@ int main(const int argc, const char* const argv[]) {
         "                             [select] [bookmark] [filter] [order]\n"
         "                             [stream] [pause] [--quick TEXT]\n"
         "                             [--search TEXT] [--color-tag TEXT]\n"
-        "                             [--hide-tag TEXT] [FILE...]\n",
+        "                             [--hide-tag TEXT] [--lines N] "
+        "[FILE...]\n",
         stderr);
   } catch (const std::exception& error) {
     // fputs cannot throw, which logging might.

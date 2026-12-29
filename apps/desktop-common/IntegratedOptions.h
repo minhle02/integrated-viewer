@@ -33,6 +33,7 @@ struct Options {
   std::optional<std::string> search;
   std::optional<std::string> colorTag;  // a color filter on this tag
   std::optional<std::string> hideTag;   // a negative filter on this tag
+  std::optional<uint32_t> lines;        // the most lines of a message
   bool select = false;                  // a line selected
   bool bookmark = false;                // the first two lines bookmarked
   bool filterDialog = false;            // the dialog for a new filter, open
@@ -48,9 +49,9 @@ class OptionsParser {
   // integrated|logcat|settings|plugin:NAME/ID, and --layout with the key of a
   // layout, in any order. After --screenshot, these words set up the Logcat
   // page: dark, light or a theme name, select, bookmark, filter, order, stream,
-  // pause, --quick TEXT,
-  // --search TEXT, --color-tag TEXT and --hide-tag TEXT. Any other word that
-  // does not start with -- is a file. Nothing if the words make no sense.
+  // pause, --quick TEXT, --search TEXT, --color-tag TEXT, --hide-tag TEXT and
+  // --lines N, from 1 to 10. Any other word that does not start with -- is a
+  // file. Nothing if the words make no sense.
   static std::optional<Options> parse(
       const std::vector<std::string>& i_arguments);
 };

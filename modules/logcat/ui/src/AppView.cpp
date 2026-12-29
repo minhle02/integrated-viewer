@@ -130,17 +130,19 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
 // there is a search. Whether a table needs another frame.
 bool mainArea(const AppState& i_state, const ui::Look& i_look,
               AppViewMemory& o_memory, const Features& i_features) {
+  const uint32_t maxLines = i_state.maxLines.at(LOG_VIEW_KIND_PAGE);
   const float height = ImGui::GetContentRegionAvail().y;
   const bool searched = SearchUpdate::isShown(i_state.search);
   const float highest = std::max(LOWEST_BOTTOM, height - LOWEST_LOG);
   const float lower = std::clamp(o_memory.bottomHeight, LOWEST_BOTTOM, highest);
   const float log = searched ? height - lower - SPLITTER : height;
   ImGui::BeginChild("log", ImVec2(0.0F, std::max(1.0F, log)));
-  bool animating = LogView::draw(
-      {i_state.log, i_state.files, i_state.filters, i_state.bookmarks,
-       i_state.stream, o_memory.offers.devices, true, true, o_memory.painter},
-      i_look, o_memory.log, i_features.log, i_features.files,
-      i_features.bookmarks);
+  bool animating =
+      LogView::draw({i_state.log, i_state.files, i_state.filters,
+                     i_state.bookmarks, i_state.stream, o_memory.offers.devices,
+                     true, true, o_memory.painter, maxLines},
+                    i_look, o_memory.log, i_features.log, i_features.files,
+                    i_features.bookmarks);
   ImGui::EndChild();
   if (!searched) {
     return animating;
@@ -155,7 +157,7 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
                               .value_or(o_memory.bottomHeight);
   ImGui::BeginChild("search", ImVec2(0.0F, 0.0F));
   animating = SearchPanel::draw({i_state.search, i_state.filters,
-                                 i_state.bookmarks, o_memory.painter},
+                                 i_state.bookmarks, o_memory.painter, maxLines},
                                 i_look, o_memory.results, i_features.search,
                                 i_features.bookmarks) ||
               animating;

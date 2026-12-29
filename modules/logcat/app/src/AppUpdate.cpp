@@ -660,6 +660,13 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
                 std::format("The log of the other window cannot open: {}",
                             i_failed.why.message);
           },
+          [&i_state, &cmds](const MaxLinesSet& i_set) {
+            if (MaxLines::fits(i_set.lines) &&
+                i_state.maxLines.at(i_set.view) != i_set.lines) {
+              i_state.maxLines.at(i_set.view) = i_set.lines;
+              append(cmds, AppSettings::maxLines(i_state, i_set.view));
+            }
+          },
       },
       i_msg);
   tellBusy(i_state, cmds);

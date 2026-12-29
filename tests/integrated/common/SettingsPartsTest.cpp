@@ -1,7 +1,9 @@
 // The parts of the settings page of a window: Appearance, and a part for each
 // plugin with options, with what the commands of the page do to them.
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,6 +12,7 @@
 
 #include "../../io/FakeReactor.h"
 #include "AppearancePart.h"
+#include "LogcatPart.h"
 #include "PluginTestSupport.h"
 #include "SettingsPageEffects.h"
 #include "WindowPlugins.h"
@@ -117,6 +120,34 @@ TEST_CASE("AppearancePart: the theme of the menu bar, or System") {
   entry.reset();
   CHECK(picks == std::vector<std::optional<std::string>>{
                      "graphite-dark", std::nullopt, std::nullopt});
+}
+
+TEST_CASE("LogcatPart: an option for each view, from 1 to 10") {
+  logcat::MaxLinesOfViews lines{1U, 1U};
+  const auto read = [&lines] { return lines; };
+  const auto set = [&lines](const logcat::MaxLinesSet i_set) {
+    lines.at(i_set.view) = i_set.lines;
+  };
+  options::OptionCatalog catalog;
+  catalog.setParts({LogcatPart::make(
+      std::array{logcat::LOG_VIEW_KIND_PAGE, logcat::LOG_VIEW_KIND_WIDGET},
+      read, set)});
+  const OptionId page{"logcat", "pageMaxLines"};
+  const OptionId widget{"logcat", "widgetMaxLines"};
+  REQUIRE(catalog.write(page, int64_t{10}));
+  REQUIRE(catalog.write(widget, int64_t{3}));
+  CHECK(lines == logcat::MaxLinesOfViews{10U, 3U});
+  CHECK(catalog.find(page)->read() == OptionValue{int64_t{10}});
+
+  CHECK(catalog.write(page, int64_t{0}).error() == "Must be from 1 to 10");
+  CHECK(catalog.write(page, int64_t{11}).error() == "Must be from 1 to 10");
+  CHECK(lines == logcat::MaxLinesOfViews{10U, 3U});
+  catalog.reset(page);
+  CHECK(lines == logcat::MaxLinesOfViews{1U, 3U});
+
+  // An app without the widget.
+  CHECK(LogcatPart::make(std::array{logcat::LOG_VIEW_KIND_PAGE}, read, set)
+            .entries.size() == 1U);
 }
 
 TEST_CASE("WindowPlugins: the app parts, then each plugin with options") {

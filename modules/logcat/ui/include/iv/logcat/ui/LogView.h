@@ -28,6 +28,8 @@ struct LogViewInput {
   // speaks of the stream alone.
   bool offerFiles = true;
   LogPainter* painter = nullptr;
+  // The most lines of text that a message takes.
+  uint32_t maxLines = 1U;
 };
 
 // The log table, in the space left.

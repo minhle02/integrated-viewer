@@ -30,6 +30,8 @@ class RowSource final : public ui::TableSource {
   uint64_t rowCount() const override;
   std::optional<ui::RowStyle> style(const uint64_t i_row) const override;
   ui::TableCell cell(const ui::CellId& i_cell) const override;
+  // Runs no highlighter and no painter.
+  std::optional<std::string_view> text(const ui::CellId& i_cell) const override;
 
  private:
   const RowListState& m_list;

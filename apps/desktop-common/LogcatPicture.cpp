@@ -111,6 +111,12 @@ bool LogcatPicture::setUp(
     return isReady(o_runtime.state(), i_options.search.has_value());
   };
 
+  if (i_options.lines) {
+    for (const logcat::LogViewKind view :
+         {logcat::LOG_VIEW_KIND_PAGE, logcat::LOG_VIEW_KIND_WIDGET}) {
+      o_runtime.dispatch(logcat::MaxLinesSet{view, *i_options.lines});
+    }
+  }
   bool reached = until("the load", loaded);
   if (i_options.stream) {
     reached = until("a stream that can start", [&] {

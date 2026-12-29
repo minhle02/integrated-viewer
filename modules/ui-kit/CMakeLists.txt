@@ -18,6 +18,7 @@ iv_add_module(iv_ui_kit
     src/PaintedText.cpp
     src/Progress.cpp
     src/RailItem.cpp
+    src/RowWraps.cpp
     src/SegmentedControl.cpp
     src/SelectableText.cpp
     src/SidePanel.cpp
@@ -34,6 +35,7 @@ iv_add_module(iv_ui_kit
     src/TableWheel.cpp
     src/Text.cpp
     src/TextCut.cpp
+    src/TextWrap.cpp
     src/Theme.cpp
     src/ThemeDropdown.cpp
     src/VirtualTable.cpp

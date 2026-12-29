@@ -3,7 +3,8 @@
 # its commands do, the buttons that a site adds to the rail, and the whole
 # window of the logcat apps. Nothing here knows the mirrors or the terminal.
 add_library(iv_apps_window STATIC
-  AppearancePart.cpp ConnectionPart.cpp LogcatShell.cpp RailButtons.cpp
+  AppearancePart.cpp ConnectionPart.cpp LogcatPart.cpp LogcatShell.cpp
+  RailButtons.cpp
   RemoteChips.cpp SettingsPageEffects.cpp WindowAdbDeviceChannel.cpp
   WindowLogPainter.cpp WindowPlugins.cpp)
 target_include_directories(iv_apps_window PUBLIC .)

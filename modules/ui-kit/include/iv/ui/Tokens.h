@@ -461,6 +461,8 @@ constexpr float SPACING_16 = 16.0F;
 constexpr float SPACING_24 = 24.0F;
 
 constexpr float ROW_HEIGHT = 20.0F;
+// What each line of text after the first adds to the height of a row.
+constexpr float ROW_LINE_STEP = 16.0F;
 constexpr float CONTROL_HEIGHT = 24.0F;
 constexpr float STATUS_BAR_HEIGHT = 22.0F;
 constexpr float TOOLBAR_HEIGHT = 40.0F;

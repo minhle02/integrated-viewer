@@ -279,6 +279,30 @@ TEST_CASE("AppSettings: the toggles come back after a restart") {
   CHECK(backend.texts.at("logcat.toggles").starts_with("version = 1\n"));
 }
 
+TEST_CASE("AppSettings: the lines of each view come back after a restart") {
+  AppState state;
+  state.maxLines = {4U, 10U};
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  keep(AppSettings::maxLines(state, LOG_VIEW_KIND_PAGE), store);
+  keep(AppSettings::maxLines(state, LOG_VIEW_KIND_WIDGET), store);
+  store.flush();
+  const kvstorage::Store again = kvstorage::Store::open(backend);
+  CHECK(AppSettings::read(&again).maxLines == MaxLinesOfViews{4U, 10U});
+  CHECK(backend.texts.at("logcat.view").starts_with("version = 1\n"));
+}
+
+TEST_CASE("AppSettings: a number of lines that does not fit is 1") {
+  CHECK(AppSettings::read(nullptr).maxLines == MaxLinesOfViews{1U, 1U});
+  for (const char* const text : {"0", "11", "-3", "2.5", "'4'"}) {
+    kvstorage::MemoryKvBackend backend;
+    backend.texts["logcat.view"] =
+        "widgetMaxLines = 3\npageMaxLines = " + std::string(text) + "\n";
+    const kvstorage::Store store = kvstorage::Store::open(backend);
+    CHECK(AppSettings::read(&store).maxLines == MaxLinesOfViews{1U, 3U});
+  }
+}
+
 TEST_CASE("AppSettings: with no toggles kept, every button is off") {
   kvstorage::MemoryKvBackend backend;
   const kvstorage::Store store = kvstorage::Store::open(backend);
