@@ -86,6 +86,7 @@ Now the quick filter applies after a pause in typing. In an ID field, that would
 - The PID finder ships with the integrated app and with the logcat apps.
 - It gives the suggestions of 3.1 to 3.4.
 - Its logcat panel lists the processes with the most lines: the PID, a name and the number of lines. The name is the package. If the log does not have the start of the process, it is `tag:` and the tag with the most lines. A header names the three columns. A double click adds the PID to the quick filter, and a single click does nothing.
+- The panel has a search field. It looks through all processes, not only those in the list, and the list changes while the user types. Digits find the PIDs that have them. Other text finds the names in the list by a fuzzy match, the best first. Names with a typing mistake show only if no name has the whole text.
 - The user can turn it off on the Settings page, as each plugin.
 
 ### 3.7 Recent values can be turned off

@@ -299,8 +299,8 @@ Names panelRows(const Rig& i_rig) {
   const Component* const tree =
       i_rig.host->plugins().front()->logcatPanelTree();
   REQUIRE(tree != nullptr);
-  REQUIRE(tree->children.size() == 2U);
-  for (const auto& child : tree->children[1]->children) {
+  REQUIRE(tree->children.size() == 3U);
+  for (const auto& child : tree->children[2]->children) {
     const auto& row = std::get<ListRow>(child->node);
     made.push_back(row.prefix + " " + row.text + ": " + row.detail);
   }
@@ -327,7 +327,7 @@ TEST_CASE("PID finder: the panel lists processes, and a double click filters") {
               " 2201 tag: ActivityManager: 1", " 6188 com.example.browser: 1"});
   const auto press = [&](const size_t i_row, const ComponentEventKind i_kind) {
     const auto& row =
-        plugin.logcatPanelTree()->children.at(1U)->children.at(i_row);
+        plugin.logcatPanelTree()->children.at(2U)->children.at(i_row);
     plugin.handle({.component = row, .kind = i_kind, .value = {}});
     rig.settle();
     return rig.log.quick.at(QUICK_SLOT_PID).value_or("none");
@@ -356,6 +356,59 @@ TEST_CASE("PID finder: the panel lists processes, and a double click filters") {
   *rig.now += std::chrono::seconds(1);
   rig.settle();
   CHECK_FALSE(rig.host->nextWake().has_value());
+}
+
+TEST_CASE("PID finder: the panel searches all processes") {
+  Rig rig;
+  rig.fill();
+  for (int32_t extra = 0; extra < 30; ++extra) {
+    rig.log.add(9000 + extra, 1, "Filler", "x");
+    rig.log.add(9000 + extra, 1, "Filler", "x");
+  }
+  LuaPlugin& plugin = *rig.host->plugins().front();
+  plugin.openLogcatPanel();
+  rig.settle();
+  const std::string header = "  PID Package, or top tag: Lines";
+  const auto note = [&plugin] {
+    return std::get<Text>(plugin.logcatPanelTree()->children.at(1U)->node).text;
+  };
+  const auto send = [&](const std::string& i_text) {
+    const auto& field =
+        plugin.logcatPanelTree()->children.at(0U)->children.at(0U);
+    plugin.handle({.component = field,
+                   .kind = COMPONENT_EVENT_KIND_EDITED,
+                   .value = i_text});
+  };
+  const auto search = [&](const std::string& i_text) {
+    send(i_text);
+    rig.settle();
+    return panelRows(rig);
+  };
+  CHECK(panelRows(rig).size() == 21U);
+  CHECK(note().ends_with("The list shows 20 of 34."));
+  // Not in the list before.
+  CHECK(search("browser") == Names{header, " 6188 com.example.browser: 1"});
+  CHECK(search("  surface ") == Names{header, "  702 tag: SurfaceFlinger: 1"});
+  // Digits are a part of a PID.
+  CHECK(search("20") == Names{header, " 1320 tag: ActivityManager: 6",
+                              " 9020 tag: Filler: 2",
+                              " 2201 tag: ActivityManager: 1"});
+  CHECK(search("SurfaecFlinger") ==
+        Names{header, "  702 tag: SurfaceFlinger: 1"});
+  CHECK(note().starts_with("No exact match. Did you mean"));
+  CHECK(search("nothing like it").empty());
+  CHECK(note() == "No process matches");
+  // Keys faster than the tasks: the last one counts.
+  send("surface");
+  send("browser");
+  rig.settle();
+  CHECK(panelRows(rig) == Names{header, " 6188 com.example.browser: 1"});
+  // The search stays when the log grows.
+  rig.log.add(6188, 6190, "chromium", "y");
+  *rig.now += std::chrono::seconds(6);
+  rig.settle();
+  CHECK(panelRows(rig) == Names{header, " 6188 com.example.browser: 2"});
+  CHECK(search("").size() == 21U);
 }
 
 TEST_CASE("PID finder: a very large log stays in the memory of a plugin") {

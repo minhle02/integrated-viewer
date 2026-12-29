@@ -6,7 +6,7 @@
 -- guess: it comes from the lines "Start proc <PID>:<process>" of the log.
 --
 -- The panel lists the processes with the most lines. A double click adds the
--- PID of one to the quick filter.
+-- PID of one to the quick filter. Its search field looks through all of them.
 
 local START_LINES = 10000   -- the most that one findLines gives
 local MOST_NAMES = 20000    -- the most that one fuzzy.match takes
@@ -292,6 +292,8 @@ plugin.registerLogcatFieldListener{
 
 -- Its components, from the first time that it opens.
 local state, list
+-- What the user typed in its search field.
+local search = ""
 
 local function add_to_filter(pid)
   local part = pattern_of({ pid })
@@ -301,45 +303,113 @@ local function add_to_filter(pid)
   logcat.setQuickFilter{ pid = now .. bar .. part }
 end
 
--- The name of each PID: its package, or else "tag: " and the tag with the most
--- lines, if the log does not have its start. An ended process can give its PID
--- to a new one: the last package has it.
-local function names_of(known)
+-- All processes, the one with the most lines first: their PIDs, their names, and
+-- the names as the panel shows them. The name is the package, or else the tag
+-- with the most lines, if the log does not have the start of the process. An
+-- ended process can give its PID to a new one: the last package has it.
+local function processes_of(known)
+  if known.processes then return known.processes end
   local package_of = {}
   for i, ids in ipairs(known.packages.ids) do
     for _, id in ipairs(ids) do package_of[id] = known.packages.names[i] end
   end
-  return function(id)
-    return package_of[id] or ("tag: " .. known.tags[known.tag_of[id]].tag)
-  end
-end
-
-local function fill_panel()
-  if not list then return end
-  local source = SOURCES.pid
-  local known = source.known
-  list:clear()
-  if not known then
-    state:setText(source.failure or "Reading the log…")
-    return
-  end
-  local pids = {}
+  local pids, names, shown = {}, {}, {}
   for id in pairs(known.lines_of) do pids[#pids + 1] = id end
   table.sort(pids, function(a, b)
     local of_a, of_b = known.lines_of[a], known.lines_of[b]
     if of_a ~= of_b then return of_a > of_b end
     return a < b
   end)
-  state:setText("Double-click a process to add its PID to the quick filter.")
+  for i, pid in ipairs(pids) do
+    local package = package_of[pid]
+    names[i] = package or known.tags[known.tag_of[pid]].tag
+    shown[i] = package or ("tag: " .. names[i])
+  end
+  known.processes = { pids = pids, names = names, shown = shown }
+  return known.processes
+end
+
+-- Which processes match, as positions in the list of all, and whether they are
+-- a guess. Digits find the PIDs that have them; other text finds names, the best
+-- first.
+local function find_processes(processes, text)
+  local found = {}
+  if text == "" then
+    for i in ipairs(processes.pids) do found[i] = i end
+    return found, false
+  end
+  if text:find("^%d+$") then
+    for i, pid in ipairs(processes.pids) do
+      if tostring(pid):find(text, 1, true) then found[#found + 1] = i end
+    end
+    return found, false
+  end
+  local names = processes.names
+  if #names > MOST_NAMES then names = table.move(names, 1, MOST_NAMES, 1, {}) end
+  local hits = fuzzy.match(text, names, MOST_HITS)
+  -- A name with a typing mistake shows only if no name has the whole text.
+  local is_guess = true
+  for _, hit in ipairs(hits) do
+    if hit.distance == 0 then is_guess = false end
+  end
+  for _, hit in ipairs(hits) do
+    if is_guess or hit.distance == 0 then found[#found + 1] = hit.index end
+  end
+  return found, is_guess and #found > 0
+end
+
+local function fill_once()
+  local source = SOURCES.pid
+  local known = source.known
+  if not known then
+    list:clear()
+    state:setText(source.failure or "Reading the log…")
+    return
+  end
+  local processes = processes_of(known)
+  local found, is_guess = find_processes(processes, search)
+  list:clear()
+  if #found == 0 then
+    state:setText("No process matches")
+    return
+  end
+  local note = "Double-click a process to add its PID to the quick filter."
+  if is_guess then note = "No exact match. Did you mean one of these? " .. note end
+  if #found > PROCESSES then
+    note = ("%s The list shows %d of %s."):format(note, PROCESSES, grouped(#found))
+  end
+  state:setText(note)
   list:add(ui.ListRow{ prefix = ("%5s"):format("PID"), text = "Package, or top tag",
                        detail = "Lines", enabled = false })
-  local name_of = names_of(known)
-  for i = 1, math.min(#pids, PROCESSES) do
-    local pid = pids[i]
-    list:add(ui.ListRow{ prefix = ("%5d"):format(pid), text = name_of(pid),
+  for i = 1, math.min(#found, PROCESSES) do
+    local at = found[i]
+    local pid = processes.pids[at]
+    list:add(ui.ListRow{ prefix = ("%5d"):format(pid), text = processes.shown[at],
                          detail = grouped(known.lines_of[pid]),
                          onDoublePressed = function() add_to_filter(pid) end })
   end
+end
+
+-- Fills the panel. A task can stop at any place and let another one run, so one
+-- task fills, and fills again if something changed in between.
+local wanted, filled, is_filling = 0, 0, false
+local function fill_panel()
+  if not list then return end
+  wanted = wanted + 1
+  while not is_filling and filled ~= wanted do
+    is_filling = true
+    local now = wanted
+    fill_once()
+    filled = now
+    is_filling = false
+  end
+end
+
+local function search_for(text)
+  text = text:match("^%s*(.-)%s*$")
+  if text == search then return end
+  search = text
+  fill_panel()
 end
 
 after_read = function(source)
@@ -351,6 +421,9 @@ plugin.registerLogcatPanel{
   build = function(panel)
     state = ui.Text{ size = "small" }
     list = ui.Column{ gap = 0 }
+    panel:add(ui.Row{ ui.TextField{ placeholder = "Search PID, package or tag",
+                                    grow = true, onEdit = search_for,
+                                    onChanged = search_for } })
     panel:add(state)
     panel:add(list)
     fill_panel()

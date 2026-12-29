@@ -466,7 +466,7 @@ plugin.registerLogcatFieldListener{ fields = { "pid", "tid" },
 - When the first scan fails, the note gives the reason.
 - A log with more than 10,000 `Start proc` lines misses the last ones. The note says so.
 - An option sets the number of rows: 20 if not changed.
-- The panel shows the 20 processes with the most lines. The PIDs are at the right of a column of five characters, through `prefix` of `ListRow`. The header is a `ListRow` that is not enabled. It reads the log when it opens, and again while the log changes. It waits 20 times as long as the last read took, and 5 s at least, so a large log is not read all the time.
+- The panel shows the 20 processes with the most lines. The PIDs are at the right of a column of five characters, through `prefix` of `ListRow`. The header is a `ListRow` that is not enabled. The search is in Lua: a `TextField` with `onEdit`, and `fuzzy.match` over the names. One task at a time fills the list, because a task can stop at any place. The panel reads the log when it opens, and again while the log changes. It waits 20 times as long as the last read took, and 5 s at least, so a large log is not read all the time.
 
 The memory limit of a plugin was 8 MB. The largest answer of one scan, with 50,000 tags of one PID each, takes about 20 MB, and 5,000 tags with 50,000 pairs and 10,000 `Start proc` lines take more than 8 MB together. So the limit is now 64 MB. A plugin uses that much only for such a log. The plugin also drops the old names before it reads a log with more than 20,000 tags again.
 
