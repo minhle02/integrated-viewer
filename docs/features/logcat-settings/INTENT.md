@@ -94,6 +94,11 @@ This section describes what the user sees.
   value is selected. Enter picks the selected value. With no selection, Enter
   keeps the text in the field.
 
+### 1.4 Turning the recent values off
+
+The [logcat plugins](../logcat-plugins/INTENT.md) feature adds a switch for the
+recent values to the Settings page. See its section 3.7. It is not built yet.
+
 ## 2. Rules
 
 This section lists the rules.

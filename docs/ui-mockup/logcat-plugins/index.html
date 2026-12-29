@@ -258,7 +258,8 @@ function suggest(word, field, limit) {
   const find = list => list.map(r => ({ ...r, m: fuzzy(word, r.name) })).filter(r => r.m)
     .sort((a, b) => a.m.distance - b.m.distance || a.m.spread - b.m.spread || b.lines - a.lines);
   const tags = find(TAGS.map(([name, pids]) => ({ name, pids, lines: pids.reduce((s, p) => s + p[1], 0) })));
-  const packages = find(PACKAGES.map(([name, pids]) => ({ name, pids: pids.map(p => [p, linesOf(p)]), lines: 0 })));
+  // All the TIDs of a package show the same lines as its PIDs: the PID field does that.
+  const packages = field === 'tid' ? [] : find(PACKAGES.map(([name, pids]) => ({ name, pids: pids.map(p => [p, linesOf(p)]), lines: 0 })));
   const total = tags.length + packages.length;
   let left = limit;
   const rowsOf = (list, exact) => {
@@ -350,7 +351,8 @@ function drawDrop() {
       return `<div class="item${r.child ? ' child' : ''}${at === state.selected ? ' sel' : ''}" data-row="${at}"><span class="t">${marked(r)}</span>${r.guess ? '<span class="guess">Did you mean</span>' : ''}<span class="d">${r.detail}</span></div>`;
     }).join('')).join('');
     const foot = a.total > a.shown ? `${a.shown} of ${a.total} match. Type more to narrow.`
-      : a.total > 0 ? '' : /[a-z]/i.test(word) ? 'No tag or package matches' : 'Type a tag or a package to find its ' + field.toUpperCase() + 's';
+      : a.total > 0 ? '' : /[a-z]/i.test(word) ? (field === 'tid' ? 'No tag matches' : 'No tag or package matches')
+        : field === 'tid' ? 'Type a tag to find its TIDs' : 'Type a tag or a package to find its PIDs';
     $(`${field}-list`).innerHTML = `<div class="list"><div class="rows">${body}</div>${foot ? `<div class="foot"${body ? '' : ' style="border:0;margin:0"'}>${foot}</div>` : ''}</div>`;
     $(`${field}-list`).querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
   }

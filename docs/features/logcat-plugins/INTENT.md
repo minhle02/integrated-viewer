@@ -32,13 +32,14 @@ This section describes what the user sees.
 
 ### 3.1 Suggestions in the ID fields
 
-- The user types a part of a tag or a package in an ID field. The drop-down shows the tags and the packages that match, each with the number of its PIDs or TIDs.
+- The user types a part of a name in an ID field. The PID field finds tags and packages. The TID field finds tags.
+- The drop-down shows the names that match, each with the number of its PIDs or TIDs.
 - A pick replaces the word at the cursor. The rest of the text stays. For example, `^702$|activity` becomes `^702$|^1320$|^2201$`.
 - A pick writes whole numbers, such as `^1320$`. A plain `1320` also matches the PID `13201`.
 - A pick applies the quick filter at once. In the filter dialog, a pick only changes the text.
 - After a pick, the field keeps the keyboard. The user can type `|` and add more.
 - When the word is the full name of a tag or a package with more than one PID, the drop-down also shows each PID as a row of its own.
-- The recent values stay in the drop-down, above the suggestions.
+- The recent values stay in the drop-down, above the suggestions. The user can turn them off (section 3.7).
 - The keys are those of the recent values: Down and Up select, Enter picks, Escape closes.
 
 ### 3.2 Matching
@@ -49,11 +50,12 @@ This section describes what the user sees.
 
 ### 3.3 When an ID field applies
 
-Now the quick filter applies after a pause in typing. In an ID field, that would empty the log while the user types a name. So this rule changes:
+Now the quick filter applies after a pause in typing. In an ID field, that would empty the log while the user types a name. So a plugin can hold the text of a field: the pause then does not apply it.
 
-- An ID field does not apply after a pause while its text has a letter.
-- It also does not apply after a pause while the text has an empty part beside a `|`, as in `1320|`. That text matches every line.
-- Enter, or a click outside the field, applies the text as it is, as now.
+- The PID finder holds an ID field while its text has a letter.
+- It also holds the field while the text has an empty part beside a `|`, as in `1320|`. That text matches every line.
+- Enter, a pick, or a click outside the field applies the text as it is. A plugin cannot stop that.
+- With the PID finder off, the quick filter applies as it does now.
 
 ### 3.4 Where the PIDs come from
 
@@ -66,6 +68,7 @@ Now the quick filter applies after a pause in typing. In an ID field, that would
 - A package that started more than once has more than one PID. A pick gives all of them.
 - A process that started before the log has no such line, so its package does not show. The user can type one of its tags.
 - Android can give the PID of an ended process to a new one. The filter then shows the lines of both. This is accepted.
+- The TID field does not find packages. All the TIDs of a package show the same lines as its PIDs, so the PID field does that.
 - The source is the log only, for files and for streams. The plugin does not ask the device.
 
 ### 3.5 The Plugins tab
@@ -85,14 +88,25 @@ Now the quick filter applies after a pause in typing. In an ID field, that would
 - Its logcat panel lists the processes with the most lines: the PID, a name and the number of lines. The name is the package, or else the tag with the most lines. A click adds the PID to the quick filter.
 - The user can turn it off on the Settings page, as each plugin.
 
+### 3.7 Recent values can be turned off
+
+Some users do not want the recent values. So the Logcat part of the Settings page gets the switch **Recent values**. It is on by default.
+
+- The switch is for the quick filter and the search field, in the Logcat page and in the logcat widget.
+- While it is off, the app does not show recent values, and it does not add new ones.
+- The values from before stay in the settings. They show again when the user turns the switch on.
+- While it is off, a field with no suggestions of a plugin has no drop-down.
+- The recent values are a part of the app, not a plugin. VSCode has them too, and it runs no plugins.
+
 ## 4. What the author of a plugin gets
 
 This section describes what a plugin can do.
 
 - **Listen to a field.** The function gets the name of the field, the text and the cursor. The fields are PID, TID, Tag and Message.
 - **Show suggestions.** The plugin decides what to look for, how many rows to show, and in what order. The app sets the maximum.
+- **Hold a field.** The plugin stops the pause in typing from applying the text that the field has now. The next edit ends the hold.
 - **Change the text.** On a pick, the plugin replaces a part of the text of that field.
-- **Count lines.** The plugin asks how many lines each PID, TID or tag has, also for pairs such as tag and PID. The question reads all the lines of the log, not only those that the filters show.
+- **Count lines.** The plugin asks which PIDs, or which TIDs, wrote each tag, and how many lines each one wrote. The answer covers all the loaded lines, not only those that the filters show.
 - **Read lines.** The plugin asks for the lines that match a pattern, up to a maximum.
 - **Match names.** The plugin gives a word and a list of names, and gets the matches of 3.2. It can use the result in its own order.
 - **Set the quick filter.**
@@ -124,6 +138,8 @@ These numbers are proposals. Use a release build to measure them.
 
 This section lists what the feature does not do. Each item can come later.
 
+- The switch **Recent values** in VSCode.
+- Packages in the TID field.
 - PIDs from the device, such as from `ps -A`.
 - PIDs from other lines, such as those of a crash or of the events buffer.
 - A way to tell two processes with the same PID apart.
