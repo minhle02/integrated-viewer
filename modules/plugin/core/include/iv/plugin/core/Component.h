@@ -145,12 +145,15 @@ struct SegmentedControl {
 
 // A line of a list. Its children show at its right.
 struct ListRow {
+  // Before the text, in the log's font: spaces in it line up the rows.
+  std::string prefix;
   std::string text;
   std::string detail;
   std::string icon;
   bool mono = false;
   bool selected = false;
   std::optional<FunctionRef> onPressed;
+  std::optional<FunctionRef> onDoublePressed;
 };
 
 // How much is done, from 0 to 1. None: busy, for a time that is not known.
@@ -258,6 +261,8 @@ enum ComponentEventKind : uint8_t {
   COMPONENT_EVENT_KIND_RELEASED,
   COMPONENT_EVENT_KIND_CHANGED,  // the value is the new one
   COMPONENT_EVENT_KIND_EDITED,   // a TextField: the text so far
+  // A ListRow: the second press goes down. Its PRESSED comes at the release.
+  COMPONENT_EVENT_KIND_DOUBLE_PRESSED,
   COMPONENT_EVENT_KIND_MAX,
 };
 

@@ -277,10 +277,13 @@ TEST_CASE("LuaPages: an event runs its handler with the value") {
     onEdit = function(t) print("edit", t) end })
   page:add(ui.Tabs{ onChanged = function(tab) print("tab", tab) end,
     { title = "A", content = ui.Text{} } })
-  page:add(ui.Text{ text = "no handler" }))"));
+  page:add(ui.Text{ text = "no handler" })
+  page:add(ui.ListRow{ prefix = "    7", text = "row",
+    onDoublePressed = function() print("double") end }))"));
   REQUIRE(loaded->error().empty());
   const auto& kids = rootOf(*loaded).children;
-  REQUIRE(kids.size() == 5U);
+  REQUIRE(kids.size() == 6U);
+  CHECK(std::get<ListRow>(kids[5]->node).prefix == "    7");
   const auto run = [&](const size_t i_index, const ComponentEventKind i_kind,
                        ComponentValue i_value) {
     loaded->plugin->handle({.component = kids[i_index],
@@ -296,6 +299,8 @@ TEST_CASE("LuaPages: an event runs its handler with the value") {
   CHECK(run(2, COMPONENT_EVENT_KIND_EDITED, std::string("h")) == "edit\th");
   CHECK(run(3, COMPONENT_EVENT_KIND_CHANGED, int64_t{1}) == "tab\t1");
   CHECK(run(4, COMPONENT_EVENT_KIND_PRESSED, {}) == "tab\t1");
+  CHECK(run(5, COMPONENT_EVENT_KIND_PRESSED, {}) == "tab\t1");
+  CHECK(run(5, COMPONENT_EVENT_KIND_DOUBLE_PRESSED, {}) == "double");
 }
 
 TEST_CASE("LuaPages: a logcat panel builds once, and hears of each open") {

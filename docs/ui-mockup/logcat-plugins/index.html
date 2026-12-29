@@ -401,9 +401,10 @@ for (const field of ['pid', 'tid']) {
 function sectionBody(name) {
   if (name !== 'PID finder') return 'The components of this plugin.';
   const pids = [...new Set(TAGS.flatMap(([, p]) => p.map(x => x[0])))].sort((a, b) => linesOf(b) - linesOf(a));
-  const nameOf = pid => PACKAGES.find(([, p]) => p.includes(pid))?.[0] ?? TAGS.filter(([, p]) => p.some(x => x[0] === pid)).sort((a, b) => b[1][0][1] - a[1][0][1])[0][0];
-  return '<div style="margin-bottom:6px">Processes by lines. A click adds the PID to the quick filter.</div>'
-    + pids.slice(0, 8).map(p => `<div class="proc" data-pid="${p}"><span class="c">${p}</span><span class="nm">${nameOf(p)}</span><span class="c">${linesOf(p).toLocaleString('en-US')}</span></div>`).join('');
+  const nameOf = pid => PACKAGES.find(([, p]) => p.includes(pid))?.[0] ?? 'tag: ' + TAGS.filter(([, p]) => p.some(x => x[0] === pid)).sort((a, b) => b[1][0][1] - a[1][0][1])[0][0];
+  return '<div style="margin-bottom:6px">Double-click a process to add its PID to the quick filter.</div>'
+    + '<div class="proc" style="opacity:.6"><span class="c" style="white-space:pre">  PID</span><span class="nm">Package, or top tag</span><span class="c">Lines</span></div>'
+    + pids.slice(0, 8).map(p => `<div class="proc" data-pid="${p}"><span class="c" style="white-space:pre">${String(p).padStart(5)}</span><span class="nm">${nameOf(p)}</span><span class="c">${linesOf(p).toLocaleString('en-US')}</span></div>`).join('');
 }
 
 function drawTab() {
@@ -420,7 +421,7 @@ function drawTab() {
 const toggle = (set, key) => set.has(key) ? set.delete(key) : set.add(key);
 document.addEventListener('click', e => {
   const button = e.target.closest('[data-key]'), check = e.target.closest('.check'),
-        head = e.target.closest('[data-section]'), proc = e.target.closest('[data-pid]');
+        head = e.target.closest('[data-section]');
   if (button) {
     const { key, value } = button.dataset;
     state[key] = key === 'limit' || key === 'plugins' ? Number(value) : value;
@@ -430,12 +431,15 @@ document.addEventListener('click', e => {
   else if (e.target.closest('#combo')) state.checksOpen = !state.checksOpen;
   else state.checksOpen = false;
   if (head) toggle(state.open, head.dataset.section);
-  if (proc) {
-    const pid = joined([proc.dataset.pid]);
-    $('pid').value += ($('pid').value && !$('pid').value.endsWith('|') ? '|' : '') + pid;
-    typed('pid');
-  }
-  drawTab();
+  // The second press of a double click must find the same row.
+  if (!e.target.closest('[data-pid]')) drawTab();
+});
+document.addEventListener('dblclick', e => {
+  const proc = e.target.closest('[data-pid]');
+  if (!proc) return;
+  const pid = joined([proc.dataset.pid]);
+  $('pid').value += ($('pid').value && !$('pid').value.endsWith('|') ? '|' : '') + pid;
+  typed('pid');
 });
 
 $('pid').value = '^702$|';

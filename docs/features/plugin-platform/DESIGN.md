@@ -253,7 +253,7 @@ All have the value API: `getValue()`, `setValue(v)`, which gives back the value 
 
 | Component | Fields | Methods | Events |
 |---|---|---|---|
-| `ListRow` | `text`, `detail`, `icon`, `mono`, `selected`; children in the array part show at its right | `setText`, `setDetail`, `setSelected`, and the container methods | `onPressed()` |
+| `ListRow` | `prefix` (before the text, in the font of the log), `text`, `detail`, `icon`, `mono`, `selected`; children in the array part show at its right | `setText`, `setDetail`, `setSelected`, and the container methods | `onPressed()`, `onDoublePressed()` |
 | `Progress` | `value`: from 0 to 1, or `nil` for "busy" | value API | none |
 
 #### 2.7.6 Device and free drawing

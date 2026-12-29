@@ -5,8 +5,8 @@
 -- A tag is exact: each of its lines has its PID and its TID. A package is a
 -- guess: it comes from the lines "Start proc <PID>:<process>" of the log.
 --
--- The panel lists the processes with the most lines. A click adds the PID of
--- one to the quick filter.
+-- The panel lists the processes with the most lines. A double click adds the
+-- PID of one to the quick filter.
 
 local START_LINES = 10000   -- the most that one findLines gives
 local MOST_NAMES = 20000    -- the most that one fuzzy.match takes
@@ -301,15 +301,16 @@ local function add_to_filter(pid)
   logcat.setQuickFilter{ pid = now .. bar .. part }
 end
 
--- The name of each PID: its package, or else the tag with the most lines. An
--- ended process can give its PID to a new one: the last package has it.
+-- The name of each PID: its package, or else "tag: " and the tag with the most
+-- lines, if the log does not have its start. An ended process can give its PID
+-- to a new one: the last package has it.
 local function names_of(known)
   local package_of = {}
   for i, ids in ipairs(known.packages.ids) do
     for _, id in ipairs(ids) do package_of[id] = known.packages.names[i] end
   end
   return function(id)
-    return package_of[id] or known.tags[known.tag_of[id]].tag
+    return package_of[id] or ("tag: " .. known.tags[known.tag_of[id]].tag)
   end
 end
 
@@ -329,13 +330,15 @@ local function fill_panel()
     if of_a ~= of_b then return of_a > of_b end
     return a < b
   end)
-  state:setText("Processes by lines. A click adds the PID to the quick filter.")
+  state:setText("Double-click a process to add its PID to the quick filter.")
+  list:add(ui.ListRow{ prefix = ("%5s"):format("PID"), text = "Package, or top tag",
+                       detail = "Lines", enabled = false })
   local name_of = names_of(known)
   for i = 1, math.min(#pids, PROCESSES) do
     local pid = pids[i]
-    list:add(ui.ListRow{ text = pid .. "  " .. name_of(pid),
+    list:add(ui.ListRow{ prefix = ("%5d"):format(pid), text = name_of(pid),
                          detail = grouped(known.lines_of[pid]),
-                         onPressed = function() add_to_filter(pid) end })
+                         onDoublePressed = function() add_to_filter(pid) end })
   end
 end
 

@@ -293,7 +293,7 @@ TEST_CASE("PID finder: a log that changed is read again, but not at each key") {
 
 namespace {
 
-// What the panel lists, as "text: detail".
+// What the panel lists, as "prefix text: detail", with the header first.
 Names panelRows(const Rig& i_rig) {
   Names made;
   const Component* const tree =
@@ -302,14 +302,14 @@ Names panelRows(const Rig& i_rig) {
   REQUIRE(tree->children.size() == 2U);
   for (const auto& child : tree->children[1]->children) {
     const auto& row = std::get<ListRow>(child->node);
-    made.push_back(row.text + ": " + row.detail);
+    made.push_back(row.prefix + " " + row.text + ": " + row.detail);
   }
   return made;
 }
 
 }  // namespace
 
-TEST_CASE("PID finder: the panel lists the processes, and a click filters") {
+TEST_CASE("PID finder: the panel lists processes, and a double click filters") {
   Rig rig;
   LuaPlugin& plugin = *rig.host->plugins().front();
   rig.log.refusal = LogScanFailure{"no log", ""};
@@ -322,19 +322,21 @@ TEST_CASE("PID finder: the panel lists the processes, and a click filters") {
   *rig.now += std::chrono::seconds(1);
   rig.settle();
   CHECK(panelRows(rig) ==
-        Names{"1320  ActivityManager: 6", "702  SurfaceFlinger: 1",
-              "2201  ActivityManager: 1", "6188  com.example.browser: 1"});
-  const auto press = [&](const size_t i_row) {
+        Names{"  PID Package, or top tag: Lines",
+              " 1320 tag: ActivityManager: 6", "  702 tag: SurfaceFlinger: 1",
+              " 2201 tag: ActivityManager: 1", " 6188 com.example.browser: 1"});
+  const auto press = [&](const size_t i_row, const ComponentEventKind i_kind) {
     const auto& row =
         plugin.logcatPanelTree()->children.at(1U)->children.at(i_row);
-    plugin.handle(
-        {.component = row, .kind = COMPONENT_EVENT_KIND_PRESSED, .value = {}});
+    plugin.handle({.component = row, .kind = i_kind, .value = {}});
     rig.settle();
     return rig.log.quick.at(QUICK_SLOT_PID).value_or("none");
   };
-  CHECK(press(1U) == "^702$");
-  CHECK(press(0U) == "^702$|^1320$");
-  CHECK(press(1U) == "^702$|^1320$");  // there already
+  CHECK(press(2U, COMPONENT_EVENT_KIND_PRESSED) == "none");
+  CHECK(press(2U, COMPONENT_EVENT_KIND_DOUBLE_PRESSED) == "^702$");
+  CHECK(press(1U, COMPONENT_EVENT_KIND_DOUBLE_PRESSED) == "^702$|^1320$");
+  // It is there already.
+  CHECK(press(2U, COMPONENT_EVENT_KIND_DOUBLE_PRESSED) == "^702$|^1320$");
   // The log grew: it is read again after a pause.
   rig.log.add(9, 9, "New", "x");
   const size_t scans = rig.log.asked.size();
@@ -343,7 +345,7 @@ TEST_CASE("PID finder: the panel lists the processes, and a click filters") {
   CHECK(rig.log.asked.size() == scans);
   *rig.now += std::chrono::seconds(1);
   rig.settle();
-  CHECK(panelRows(rig).size() == 5U);
+  CHECK(panelRows(rig).size() == 6U);
   // With no new line, there is no read.
   const size_t now = rig.log.asked.size();
   *rig.now += std::chrono::seconds(9);

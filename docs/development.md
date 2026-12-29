@@ -981,7 +981,7 @@ These checks are for the PID finder and the **Plugins** tab. Open a log of an An
 | 8 | In the integrated app, do rows 1 and 2 in the logcat widget | The same | |
 | 9 | Stream from a device. Type a tag again and again for 20 seconds, and scroll | New tags show after some seconds. The scroll stays smooth | |
 | 10 | Turn off **Recent values** on the Settings page. Use the quick filter and the search | No recent values show. The suggestions show. After you turn it on, the values from before are there | |
-| 11 | Open the **Plugins** tab of the side panel | The section **PID finder** is open. It lists 20 processes. A click on one adds its PID to the quick filter | |
+| 11 | Open the **Plugins** tab of the side panel | The section **PID finder** is open. It lists 20 processes, under the header **PID**, **Package, or top tag**, **Lines**. A single click on one does nothing. A double click adds its PID to the quick filter | |
 | 12 | Add a second plugin with a logcat panel, such as `sdk/lua/examples/tag-suggestions` | Both sections are closed, if you did not open one before. **Shown** hides a section. A restart keeps the open and the hidden sections | |
 | 13 | Turn off the PID finder on the Settings page | The **Plugins** tab goes, if no other plugin has a panel. The PID field applies after a pause again | |
 | 14 | Use an input method, such as Vietnamese or Japanese, in the **Message** field | The text is correct, as before | |

@@ -78,12 +78,14 @@ function IvComponent:parent() end
 ---@field onChanged? fun(value: string)
 
 ---@class IvListRowSpec: IvCommonSpec
+---@field prefix? string Before the text, in the font of the log. Pad it with spaces to line up the rows
 ---@field text? string
 ---@field detail? string At the right
 ---@field icon? IvIconName
 ---@field mono? boolean
 ---@field selected? boolean
 ---@field onPressed? fun()
+---@field onDoublePressed? fun() A row with onPressed too runs that for each of the two clicks
 ---The array part: components at the right of the row.
 
 ---@class IvProgressSpec: IvCommonSpec

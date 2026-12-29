@@ -411,15 +411,18 @@ constexpr char SEGMENTED_NAME[] = "SegmentedControl";
 
 int newListRow(lua_State* const o_lua) {
   const Fields fields(o_lua, 1, "ListRow");
-  fields.allow({"text", "detail", "icon", "mono", "selected", "onPressed"},
+  fields.allow({"prefix", "text", "detail", "icon", "mono", "selected",
+                "onPressed", "onDoublePressed"},
                COMMON_FIELDS, true);
   ListRow row;
+  row.prefix = textOf(fields, "prefix");
   row.text = textOf(fields, "text");
   row.detail = textOf(fields, "detail");
   row.icon = iconOf(fields);
   row.mono = fields.boolean("mono").value_or(false);
   row.selected = fields.boolean("selected").value_or(false);
   row.onPressed = optionalFunction(fields, "onPressed");
+  row.onDoublePressed = optionalFunction(fields, "onDoublePressed");
   Component component;
   component.node = std::move(row);
   readCommon(fields, component.common);
