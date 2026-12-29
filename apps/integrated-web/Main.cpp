@@ -533,9 +533,11 @@ class WebApp {
          apps::LogcatPart::make(
              std::array{logcat::LOG_VIEW_KIND_PAGE,
                         logcat::LOG_VIEW_KIND_WIDGET},
-             [this] { return m_logcatRuntime.state().maxLines; },
-             [this](const logcat::MaxLinesSet i_set) {
-               m_logcatRuntime.dispatch(i_set);
+             [this]() -> const logcat::AppState& {
+               return m_logcatRuntime.state();
+             },
+             [this](logcat::AppMsg i_msg) {
+               m_logcatRuntime.dispatch(std::move(i_msg));
              })});
     m_pages.settings = [this] {
       const std::vector<settingspage::PluginRow> rows = m_plugins.pluginRows();

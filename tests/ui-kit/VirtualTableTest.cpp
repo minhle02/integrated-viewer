@@ -132,6 +132,7 @@ class Screen {
     spec.selection = m_selection;
     spec.jumpTo = jumpTo;
     spec.maxLines = maxLines;
+    spec.borders = borders;
     const TableResult result = VirtualTable::draw(spec, rows, m_look, m_memory);
     ImGui::End();
     ImGui::PopStyleVar();
@@ -203,6 +204,7 @@ class Screen {
   std::optional<std::vector<RowRange>> copied;
   std::optional<uint64_t> pressed;
   uint32_t maxLines = 1U;
+  bool borders = false;
   uint32_t menus = 0U;  // right-clicks that asked for a menu
   // The colors of the last frame, and how many vertices had each.
   std::map<uint32_t, size_t> drawn;
@@ -670,6 +672,24 @@ TEST_CASE("Tall rows leave room for fewer, and what fits stays the same") {
   CHECK(tall.fits == flat.fits);
   // 9 lines of 16 are the height of 7.2 rows.
   CHECK(tall.visible.count == flat.visible.count - 7U);
+}
+
+TEST_CASE("Borders separate rows and columns, and take no room") {
+  Screen screen;
+  const uint32_t ink =
+      Theme::packed(Theme::color(THEME_ID_GRAPHITE_DARK, COLOR_TOKEN_LINE));
+  screen.rows.setText(0U, longText());
+  wrapTo(4U, screen);
+  const TableResult plain = screen.settle();
+  const size_t before = screen.drawn[ink];
+
+  screen.borders = true;
+  const TableResult bordered = screen.settle();
+  CHECK(bordered.visible.count == plain.visible.count);
+  // Each row has one line under it, also a tall one, and one after each column
+  // but the last. A line is a rectangle of 4 corners.
+  const uint64_t lines = bordered.visible.count * screen.columns.size();
+  CHECK(screen.drawn[ink] == before + 4U * lines);
 }
 
 TEST_CASE("With one line, no text is measured") {

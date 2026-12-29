@@ -386,9 +386,11 @@ int32_t run(const Options& i_options) {
                                   }),
        apps::LogcatPart::make(
            std::array{logcat::LOG_VIEW_KIND_PAGE, logcat::LOG_VIEW_KIND_WIDGET},
-           [&logcatRuntime] { return logcatRuntime.state().maxLines; },
-           [&logcatRuntime](const logcat::MaxLinesSet i_set) {
-             logcatRuntime.dispatch(i_set);
+           [&logcatRuntime]() -> const logcat::AppState& {
+             return logcatRuntime.state();
+           },
+           [&logcatRuntime](logcat::AppMsg i_msg) {
+             logcatRuntime.dispatch(std::move(i_msg));
            })});
   apps::SettingsPageEffects settingsEffects(plugins);
   mvu::Runtime<settingspage::SettingsPageUpdate> settingsPage(

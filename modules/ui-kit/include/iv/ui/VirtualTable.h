@@ -60,6 +60,8 @@ struct TableSpec {
   std::optional<uint64_t> jumpTo;
   // The most lines of text that a column that wraps gives a row.
   uint32_t maxLines = 1U;
+  // Whether lines separate the rows and the columns. They take no room.
+  bool borders = false;
 };
 
 struct TableResult {

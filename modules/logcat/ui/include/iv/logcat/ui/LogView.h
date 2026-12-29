@@ -30,6 +30,8 @@ struct LogViewInput {
   LogPainter* painter = nullptr;
   // The most lines of text that a message takes.
   uint32_t maxLines = 1U;
+  // Whether lines separate the rows and the columns.
+  bool borders = false;
 };
 
 // The log table, in the space left.

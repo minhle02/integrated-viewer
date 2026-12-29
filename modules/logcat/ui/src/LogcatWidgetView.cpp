@@ -97,7 +97,8 @@ LogcatWidgetResult LogcatWidgetView::draw(
                      .offerBookmark = false,
                      .offerFiles = false,
                      .painter = o_memory.painter,
-                     .maxLines = i_state.maxLines.at(LOG_VIEW_KIND_WIDGET)},
+                     .maxLines = i_state.maxLines.at(LOG_VIEW_KIND_WIDGET),
+                     .borders = i_state.tableBorders},
                     i_look, o_memory.log, log, files, bookmarks);
   ImGui::EndChild();
   StatusLine::draw(i_state, {.devices = true, .files = false}, i_look);

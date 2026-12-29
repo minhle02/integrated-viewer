@@ -485,9 +485,27 @@ void rowBackground(const Area& i_row, const std::optional<RowStyle>& i_style,
   }
 }
 
-void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
+// Over the background of a row and under its text: a line on the last pixel of
+// the row, and one after each column of a fixed width, below the header's edge.
+void rowBorders(const std::span<const TableColumn> i_columns, const Area& i_row,
+                const Look& i_look) {
+  const uint32_t ink = packed(i_look, COLOR_TOKEN_LINE);
+  fill({ImVec2(i_row.min.x, i_row.max.y - 1.0F), i_row.max}, ink);
+  forColumns(
+      i_columns, i_row,
+      [&](const uint32_t, const TableColumn& i_column, const Area& i_area) {
+        if (i_column.width > 0.0F) {
+          const float edge = i_area.max.x + SPACING_4;
+          fill({ImVec2(edge, i_row.min.y), ImVec2(edge + 1.0F, i_row.max.y)},
+               ink);
+        }
+      });
+}
+
+void rows(const TableSpec& i_spec, const Area& i_body,
           const TableResult& i_state, const TableSource& i_source,
           const RowWraps& i_wraps, const Look& i_look) {
+  const std::span<const TableColumn> columns = i_spec.columns;
   ImGui::PushClipRect(i_body.min, i_body.max, true);
   const ScrollPosition& position = i_state.scroll.position;
   float top = i_body.min.y;
@@ -508,8 +526,11 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
     const bool selected =
         i_state.selection && TableSelect::contains(*i_state.selection, index);
     rowBackground(row, style, selected, i_look);
+    if (i_spec.borders) {
+      rowBorders(columns, row, i_look);
+    }
     if (!style) {
-      placeholder(i_columns, firstLine, index, i_look);
+      placeholder(columns, firstLine, index, i_look);
       continue;
     }
     std::optional<uint32_t> under;
@@ -517,25 +538,25 @@ void rows(const std::span<const TableColumn> i_columns, const Area& i_body,
       under =
           packed(i_look, selected ? COLOR_TOKEN_SELECTED : COLOR_TOKEN_TABLE);
     }
-    forColumns(i_columns, firstLine,
-               [&](const uint32_t i_column, const TableColumn& i_spec,
-                   const Area& i_area) {
-                 const CellInk ink{
-                     i_spec.strong ? i_look.fonts.logStrong : i_look.fonts.log,
-                     textColor(i_look, *style, i_spec),
-                     packed(i_look, COLOR_TOKEN_HIT),
-                     packed(i_look, COLOR_TOKEN_HIT_TEXT), under};
-                 const Rect area{i_area.min, i_area.max};
-                 if (i_spec.wraps && i_wraps.wraps()) {
-                   const WrappedText text = i_wraps.lines(index);
-                   CellLine::drawLines(
-                       ink, area, i_source.cell({index, i_column}), text.lines,
-                       text.cut, ROW_LINE_STEP, pieces);
-                   return;
-                 }
-                 CellLine::draw(ink, area, i_source.cell({index, i_column}),
-                                i_spec.align, pieces);
-               });
+    forColumns(
+        columns, firstLine,
+        [&](const uint32_t i_index, const TableColumn& i_column,
+            const Area& i_area) {
+          const CellInk ink{
+              i_column.strong ? i_look.fonts.logStrong : i_look.fonts.log,
+              textColor(i_look, *style, i_column),
+              packed(i_look, COLOR_TOKEN_HIT),
+              packed(i_look, COLOR_TOKEN_HIT_TEXT), under};
+          const Rect area{i_area.min, i_area.max};
+          if (i_column.wraps && i_wraps.wraps()) {
+            const WrappedText text = i_wraps.lines(index);
+            CellLine::drawLines(ink, area, i_source.cell({index, i_index}),
+                                text.lines, text.cut, ROW_LINE_STEP, pieces);
+            return;
+          }
+          CellLine::draw(ink, area, i_source.cell({index, i_index}),
+                         i_column.align, pieces);
+        });
   }
   ImGui::PopClipRect();
 }
@@ -605,7 +626,7 @@ TableResult VirtualTable::draw(const TableSpec& i_spec,
   if (!i_spec.columns.empty()) {
     header(i_spec.columns, parts.header, parts.body.max.x, i_look, o_memory,
            result);
-    rows(i_spec.columns, parts.body, result, i_source, wraps, i_look);
+    rows(i_spec, parts.body, result, i_source, wraps, i_look);
   }
   scrollbar(
       parts.scrollbar, result.scroll.position,

@@ -48,6 +48,8 @@ struct AppState {
   std::optional<std::string> forkNote;
   // By LogViewKind.
   MaxLinesOfViews maxLines{MaxLines::LEAST, MaxLines::LEAST};
+  // Whether lines separate the rows and the columns, in every view.
+  bool tableBorders = false;
 };
 
 }  // namespace iv::logcat

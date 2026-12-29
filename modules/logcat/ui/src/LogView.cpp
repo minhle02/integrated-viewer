@@ -72,7 +72,7 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
   const RowTableResult result =
       RowTable::draw({"log", COLUMNS, Highlighter::patternsOf(i_input.filters),
                       i_input.bookmarks, i_input.offerBookmark, i_input.painter,
-                      PAINT_PANEL_LOG, i_input.maxLines},
+                      PAINT_PANEL_LOG, i_input.maxLines, i_input.borders},
                      i_input.log.rows, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {

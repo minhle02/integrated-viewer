@@ -21,6 +21,8 @@ struct SearchPanelInput {
   LogPainter* painter = nullptr;
   // The most lines of text that a message takes.
   uint32_t maxLines = 1U;
+  // Whether lines separate the rows and the columns.
+  bool borders = false;
 };
 
 // The search results, under a header saying how the search is going.

@@ -46,9 +46,11 @@ LogcatShell::LogcatShell(LogcatShellParts i_parts, const ui::FontSet i_fonts,
                             }),
        LogcatPart::make(
            std::array{logcat::LOG_VIEW_KIND_PAGE},
-           [this] { return m_parts.logcat.state().maxLines; },
-           [this](const logcat::MaxLinesSet i_set) {
-             m_parts.logcat.dispatch(i_set);
+           [this]() -> const logcat::AppState& {
+             return m_parts.logcat.state();
+           },
+           [this](logcat::AppMsg i_msg) {
+             m_parts.logcat.dispatch(std::move(i_msg));
            })});
   m_pages.bar = [this](const integrated::Page i_shown) {
     // As in the integrated app, View is there, and off.

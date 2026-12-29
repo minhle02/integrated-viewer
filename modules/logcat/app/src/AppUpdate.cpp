@@ -667,6 +667,12 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
               append(cmds, AppSettings::maxLines(i_state, i_set.view));
             }
           },
+          [&i_state, &cmds](const TableBordersSet& i_set) {
+            if (i_state.tableBorders != i_set.on) {
+              i_state.tableBorders = i_set.on;
+              append(cmds, AppSettings::tableBorders(i_state));
+            }
+          },
       },
       i_msg);
   tellBusy(i_state, cmds);

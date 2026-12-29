@@ -38,7 +38,8 @@ This section describes what the user sees.
 - With 1, the view looks and works as it does without this feature.
 - The page refuses any other value and shows the reason, as for each number on that page.
 - A change applies at once in this window. The viewer keeps it between runs. Other open windows keep their value until they start again.
-- An app without the widget shows only **Max lines per message**.
+- An app without the widget does not show **Max lines per message in the widget**.
+- **Table borders** turns the lines between rows and columns on or off, in every view. The default is off. See 3.6.
 
 ### 3.2 A wrapped message
 
@@ -79,6 +80,14 @@ A break adds nothing to the text and removes nothing from it.
 - When the setting or the width of a column changes, the row at the top stays at the top. A view that follows stays at the end.
 - A click on a search result shows its row in the log, and the row stays in view while the rows around it load.
 - A copy gives the same text as without this feature. It has no added line breaks.
+
+### 3.6 Table borders
+
+- With **Table borders** on, a thin line separates each row from the next, and each column from the next. This applies to the log, the search results and the logcat widget.
+- The line of a row is under its last text line. So the user sees where each message ends.
+- The line of a column is below the edge that the user drags in the header.
+- The borders take no room. The text and the number of rows in view stay the same.
+- The borders have the faint line color of the theme.
 
 ## 4. Targets
 

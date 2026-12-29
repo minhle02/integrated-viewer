@@ -282,13 +282,16 @@ TEST_CASE("AppSettings: the toggles come back after a restart") {
 TEST_CASE("AppSettings: the lines of each view come back after a restart") {
   AppState state;
   state.maxLines = {4U, 10U};
+  state.tableBorders = true;
   kvstorage::MemoryKvBackend backend;
   kvstorage::Store store = kvstorage::Store::open(backend);
   keep(AppSettings::maxLines(state, LOG_VIEW_KIND_PAGE), store);
   keep(AppSettings::maxLines(state, LOG_VIEW_KIND_WIDGET), store);
+  keep(AppSettings::tableBorders(state), store);
   store.flush();
   const kvstorage::Store again = kvstorage::Store::open(backend);
   CHECK(AppSettings::read(&again).maxLines == MaxLinesOfViews{4U, 10U});
+  CHECK(AppSettings::read(&again).tableBorders);
   CHECK(backend.texts.at("logcat.view").starts_with("version = 1\n"));
 }
 
@@ -301,6 +304,14 @@ TEST_CASE("AppSettings: a number of lines that does not fit is 1") {
     const kvstorage::Store store = kvstorage::Store::open(backend);
     CHECK(AppSettings::read(&store).maxLines == MaxLinesOfViews{1U, 3U});
   }
+}
+
+TEST_CASE("AppSettings: table borders that are not a flag are off") {
+  CHECK_FALSE(AppSettings::read(nullptr).tableBorders);
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.view"] = "tableBorders = 1\n";
+  const kvstorage::Store store = kvstorage::Store::open(backend);
+  CHECK_FALSE(AppSettings::read(&store).tableBorders);
 }
 
 TEST_CASE("AppSettings: with no toggles kept, every button is off") {

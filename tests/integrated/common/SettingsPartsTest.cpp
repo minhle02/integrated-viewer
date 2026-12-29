@@ -20,6 +20,7 @@
 #include "iv/base/Looper.h"
 #include "iv/io/Envelope.h"
 #include "iv/io/Router.h"
+#include "iv/logcat/app/AppUpdate.h"
 #include "iv/ports/Executor.h"
 
 namespace iv::apps {
@@ -122,16 +123,17 @@ TEST_CASE("AppearancePart: the theme of the menu bar, or System") {
                      "graphite-dark", std::nullopt, std::nullopt});
 }
 
-TEST_CASE("LogcatPart: an option for each view, from 1 to 10") {
-  logcat::MaxLinesOfViews lines{1U, 1U};
-  const auto read = [&lines] { return lines; };
-  const auto set = [&lines](const logcat::MaxLinesSet i_set) {
-    lines.at(i_set.view) = i_set.lines;
+TEST_CASE("LogcatPart: lines from 1 to 10 for each view, and the borders") {
+  logcat::AppState state;
+  const auto read = [&state]() -> const logcat::AppState& { return state; };
+  const auto send = [&state](logcat::AppMsg i_msg) {
+    state = logcat::AppUpdate::apply(std::move(state), std::move(i_msg)).state;
   };
+  const logcat::MaxLinesOfViews& lines = state.maxLines;
   options::OptionCatalog catalog;
   catalog.setParts({LogcatPart::make(
       std::array{logcat::LOG_VIEW_KIND_PAGE, logcat::LOG_VIEW_KIND_WIDGET},
-      read, set)});
+      read, send)});
   const OptionId page{"logcat", "pageMaxLines"};
   const OptionId widget{"logcat", "widgetMaxLines"};
   REQUIRE(catalog.write(page, int64_t{10}));
@@ -145,9 +147,17 @@ TEST_CASE("LogcatPart: an option for each view, from 1 to 10") {
   catalog.reset(page);
   CHECK(lines == logcat::MaxLinesOfViews{1U, 3U});
 
+  const OptionId borders{"logcat", "tableBorders"};
+  CHECK(catalog.find(borders)->read() == OptionValue{false});
+  REQUIRE(catalog.write(borders, true));
+  CHECK(state.tableBorders);
+  CHECK_FALSE(catalog.write(borders, int64_t{1}));
+  catalog.reset(borders);
+  CHECK_FALSE(state.tableBorders);
+
   // An app without the widget.
-  CHECK(LogcatPart::make(std::array{logcat::LOG_VIEW_KIND_PAGE}, read, set)
-            .entries.size() == 1U);
+  CHECK(LogcatPart::make(std::array{logcat::LOG_VIEW_KIND_PAGE}, read, send)
+            .entries.size() == 2U);
 }
 
 TEST_CASE("WindowPlugins: the app parts, then each plugin with options") {

@@ -54,6 +54,8 @@ This subsection lists the choices that the design makes, and why.
 | Where is the setting? | `AppState::maxLines`, one number for each `LogViewKind`. The message is `MaxLinesSet`. | The page and the widget draw one `AppState`, so a change shows in both at once. |
 | Where does it stay between runs? | Section `logcat.view`, version 1, keys `pageMaxLines` and `widgetMaxLines`. | One section for each kind of setting, as `logcat.toggles`. |
 | A stored value that is not a whole number from 1 to 10 | The default, 1. | A value of a wrong type also gives the default. |
+| How does the table draw borders? | `TableSpec::borders`. The line of a row is its last pixel. The line of a column is in the middle of the gap after it, as the edge in the header is. The table draws them over the background of a row and under its text. | They take no room, so heights, clicks and wraps do not change. |
+| Why one setting for the borders of all views? | `AppState::tableBorders`, set by `TableBordersSet`, with the key `tableBorders` in `logcat.view`. | The max lines depend on the width of a view. The borders are a matter of taste. |
 | Who makes the part of the Settings page? | `LogcatPart`, in `apps/window-common`, beside `AppearancePart`. | The three programs that have a Settings page share it. It says which views the program has. |
 
 ### 1.3 Limits
@@ -143,9 +145,9 @@ This section shows the classes and the modules.
 | Module | What it gets |
 |---|---|
 | `table-model` | `RowHeights` and `OneLineHeights`. `TableScroll` with heights. `LineBreak`, the rule of INTENT.md 3.3 |
-| `ui-kit` | `TextWrap`. `RowWraps`, private to the kit. `CellLine` for several text lines. The token `ROW_LINE_STEP`, 16. `TableSpec::maxLines`, `TableColumn::wraps`, `TableSource::text`, `TableResult::fits` |
-| `logcat/app` | `MaxLines`, `MaxLinesSet`, and the settings of `logcat.view`. `RowsReported::fits`, and its use in `RowListUpdate` |
-| `logcat/ui` | `RowTableSpec::maxLines`, which `LogView` and `SearchPanel` fill from their input. `RowSource::text` |
+| `ui-kit` | `TextWrap`. `RowWraps`, private to the kit. `CellLine` for several text lines. The token `ROW_LINE_STEP`, 16. `TableSpec::maxLines`, `TableSpec::borders`, `TableColumn::wraps`, `TableSource::text`, `TableResult::fits` |
+| `logcat/app` | `MaxLines`, `MaxLinesSet`, `TableBordersSet`, and the settings of `logcat.view`. `RowsReported::fits`, and its use in `RowListUpdate` |
+| `logcat/ui` | `RowTableSpec::maxLines` and `borders`, which `LogView` and `SearchPanel` fill from their input. `RowSource::text` |
 | `apps/window-common` | `LogcatPart` |
 
 `logcat/client` calls `TableScroll` without heights, so it gets `OneLineHeights`. It leaves `fits` at 0, so the list counts the rows in view, as before.
@@ -237,24 +239,30 @@ classDiagram
   }
   class AppState {
     array~uint32~ maxLines
+    bool tableBorders
   }
   class MaxLinesSet {
     LogViewKind view
     uint32 lines
   }
+  class TableBordersSet {
+    bool on
+  }
   class AppSettings {
     +VIEW_VERSION$ = 1
     +read(store)$ AppState
-    +maxLines(state)$ Cmds
+    +maxLines(state, view)$ Cmds
+    +tableBorders(state)$ Cmds
   }
   class LogcatPart {
-    +make(views, read, set)$ OptionPart
+    +make(views, read, send)$ OptionPart
   }
   AppState ..> LogViewKind
   MaxLinesSet ..> LogViewKind
   AppSettings ..> MaxLines
   LogcatPart ..> MaxLines
-  LogcatPart ..> MaxLinesSet : set sends it
+  LogcatPart ..> MaxLinesSet : sends it
+  LogcatPart ..> TableBordersSet : sends it
 ```
 
 `AppView` gives the value of the page to `LogView` and to `SearchPanel`. `LogcatWidgetView` gives the value of the widget to `LogView`.
@@ -420,15 +428,15 @@ uint64_t reach(const RowListState& i_state) {
 
 ```cpp
 // LogcatPart.h, in apps/window-common
-// The Logcat part of the settings page: one option for each view that the
-// program has.
+// The Logcat part of the settings page: the max lines, one option for each view
+// that the program has, and the table borders.
 static options::OptionPart make(
     std::span<const logcat::LogViewKind> i_views,
-    std::function<uint32_t(logcat::LogViewKind)> i_read,
-    std::function<void(logcat::MaxLinesSet)> i_set);
+    const std::function<const logcat::AppState&()>& i_read,
+    const std::function<void(logcat::AppMsg)>& i_send);
 ```
 
-Each option is an `OPTION_KIND_INTEGER` with the fallback 1, the minimum 1 and the maximum 10. The Settings page checks the value and shows the reason for a refusal. A reset sends `MaxLinesSet` with 1.
+Each option for the max lines is an `OPTION_KIND_INTEGER` with the fallback 1, the minimum 1 and the maximum 10. The Settings page checks the value and shows the reason for a refusal. A reset sends `MaxLinesSet` with 1. The option for the borders is an `OPTION_KIND_BOOLEAN` with the fallback `false`.
 
 ## 5. Tests
 
@@ -444,8 +452,9 @@ This section lists what the automatic tests check.
   - A view that follows stays at the end when a tall row arrives.
   - A change of the max lines or of a column keeps the top row.
   - The highlights of a row that is only measured are not asked for.
+  - The borders do not change the rows in view. Each row, also a tall one, has one line under it.
 - `RowListUpdate`: with 6 rows in view and `fits` of 50, the list loads the rows around the view from `fits`. With `fits` of 0, it asks for the same rows as before.
-- `AppSettings`: both values are the same after a write and a read. A value of 0, 11 or text gives 1.
-- `LogcatPart`: 0 and 11 are refused with the reason. An app with no widget has one option.
+- `AppSettings`: both values are the same after a write and a read. A value of 0, 11 or text gives 1. Borders that are not a flag are off.
+- `LogcatPart`: 0 and 11 are refused with the reason. An app with no widget has no option for it. The borders go on and off.
 - The desktop UI tests, driven: the first setting changes the log and the search results of the Logcat page. The second setting changes the widget only.
 - `bench/`: the time to draw a view of long messages, with a max of 1 and of 10.

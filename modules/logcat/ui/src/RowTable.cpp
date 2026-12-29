@@ -45,10 +45,10 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
   o_memory.highlighter.use(i_spec.highlight);
   const RowSource source(i_list, i_spec.columns, i_filters,
                          o_memory.highlighter, i_spec.painter, i_spec.panel);
-  const ui::TableResult drawn =
-      ui::VirtualTable::draw({i_spec.id, columns, i_list.scroll,
-                              i_list.selection, i_list.jumpTo, i_spec.maxLines},
-                             source, i_look, o_memory.table);
+  const ui::TableResult drawn = ui::VirtualTable::draw(
+      {i_spec.id, columns, i_list.scroll, i_list.selection, i_list.jumpTo,
+       i_spec.maxLines, i_spec.borders},
+      source, i_look, o_memory.table);
 
   if (drawn.resize && drawn.resize->column < o_memory.widths.size()) {
     o_memory.widths[drawn.resize->column] = drawn.resize->width;

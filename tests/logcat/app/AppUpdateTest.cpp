@@ -1036,5 +1036,15 @@ TEST_CASE("The lines of a message are set for one view, and kept") {
   CHECK(none.empty());
 }
 
+TEST_CASE("The table borders are set for every view, and kept") {
+  const auto [set, cmds] = AppUpdate::apply(AppState{}, TableBordersSet{true});
+  CHECK(set.tableBorders);
+  REQUIRE(cmds.size() == 2U);
+  const auto* const put = std::get_if<PutSetting>(&cmds.back());
+  REQUIRE(put != nullptr);
+  CHECK(put->setting == kvstorage::SettingKey{"logcat.view", "tableBorders"});
+  CHECK(AppUpdate::apply(set, TableBordersSet{true}).out.empty());
+}
+
 }  // namespace
 }  // namespace iv::logcat

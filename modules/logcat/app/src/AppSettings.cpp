@@ -22,6 +22,7 @@ constexpr std::string_view FILTERS_SECTION = "logcat.filters";
 constexpr std::string_view RECENT_SECTION = "logcat.recent";
 constexpr std::string_view TOGGLES_SECTION = "logcat.toggles";
 constexpr std::string_view VIEW_SECTION = "logcat.view";
+constexpr std::string_view TABLE_BORDERS_KEY = "tableBorders";
 constexpr std::string_view SEARCH_CASE_KEY = "searchMatchCase";
 constexpr std::string_view SEARCH_REGEX_KEY = "searchRegex";
 constexpr std::string_view FILTERS_KEY = "filters";
@@ -242,22 +243,29 @@ std::vector<Cmd> recentCmds(const std::string_view i_key,
 }
 
 // A toggle that is not there, or is not a flag, is off.
-bool toggleOf(const kvstorage::Store& i_store, const std::string_view i_key) {
-  const std::optional<kvstorage::Value> value =
-      i_store.get({std::string(TOGGLES_SECTION), std::string(i_key)});
+bool toggleOf(const kvstorage::Store& i_store,
+              const kvstorage::SettingKey& i_key) {
+  const std::optional<kvstorage::Value> value = i_store.get(i_key);
   const bool* const flag = value ? std::get_if<bool>(&*value) : nullptr;
   return flag != nullptr && *flag;
 }
 
+kvstorage::SettingKey toggleKey(const std::string_view i_key) {
+  return {std::string(TOGGLES_SECTION), std::string(i_key)};
+}
+
 Cmd toggleCmd(const std::string_view i_key, const bool i_on) {
-  return PutSetting{{std::string(TOGGLES_SECTION), std::string(i_key)}, i_on};
+  return PutSetting{toggleKey(i_key), i_on};
+}
+
+kvstorage::SettingKey viewKey(const std::string_view i_key) {
+  return {std::string(VIEW_SECTION), std::string(i_key)};
 }
 
 // A number that is not there, or does not fit, is the default.
 uint32_t maxLinesOf(const kvstorage::Store& i_store,
                     const std::string_view i_key) {
-  const std::optional<kvstorage::Value> value =
-      i_store.get({std::string(VIEW_SECTION), std::string(i_key)});
+  const std::optional<kvstorage::Value> value = i_store.get(viewKey(i_key));
   const int64_t* const lines = value ? std::get_if<int64_t>(&*value) : nullptr;
   return lines != nullptr && MaxLines::fits(*lines)
              ? static_cast<uint32_t>(*lines)
@@ -279,14 +287,16 @@ AppState AppSettings::read(const kvstorage::Store* const i_store) {
   for (size_t field = 0U; field < QUICK_FIELD_MAX; ++field) {
     state.filters.recent[field] = recentOf(*i_store, QUICK_KEYS[field]);
     state.filters.quickMatchCase[field] =
-        toggleOf(*i_store, QUICK_CASE_KEYS[field]);
+        toggleOf(*i_store, toggleKey(QUICK_CASE_KEYS[field]));
   }
-  state.search.entered.ignoreCase = !toggleOf(*i_store, SEARCH_CASE_KEY);
-  state.search.regex = toggleOf(*i_store, SEARCH_REGEX_KEY);
+  state.search.entered.ignoreCase =
+      !toggleOf(*i_store, toggleKey(SEARCH_CASE_KEY));
+  state.search.regex = toggleOf(*i_store, toggleKey(SEARCH_REGEX_KEY));
   state.search.recent = recentOf(*i_store, SEARCH_KEY);
   for (size_t view = 0U; view < LOG_VIEW_KIND_MAX; ++view) {
     state.maxLines[view] = maxLinesOf(*i_store, MAX_LINES_KEYS[view]);
   }
+  state.tableBorders = toggleOf(*i_store, viewKey(TABLE_BORDERS_KEY));
   return state;
 }
 
@@ -335,9 +345,16 @@ std::vector<Cmd> AppSettings::maxLines(const AppState& i_state,
                                        const LogViewKind i_view) {
   std::vector<Cmd> cmds;
   cmds.emplace_back(PutVersion{std::string(VIEW_SECTION), VIEW_VERSION});
-  cmds.emplace_back(PutSetting{
-      {std::string(VIEW_SECTION), std::string(MAX_LINES_KEYS.at(i_view))},
-      int64_t{i_state.maxLines.at(i_view)}});
+  cmds.emplace_back(PutSetting{viewKey(MAX_LINES_KEYS.at(i_view)),
+                               int64_t{i_state.maxLines.at(i_view)}});
+  return cmds;
+}
+
+std::vector<Cmd> AppSettings::tableBorders(const AppState& i_state) {
+  std::vector<Cmd> cmds;
+  cmds.emplace_back(PutVersion{std::string(VIEW_SECTION), VIEW_VERSION});
+  cmds.emplace_back(
+      PutSetting{viewKey(TABLE_BORDERS_KEY), i_state.tableBorders});
   return cmds;
 }
 

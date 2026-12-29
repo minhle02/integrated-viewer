@@ -495,7 +495,9 @@ The app opens on the Integrated page. Press **Logcat** in the rail (⌘2, Ctrl+2
 | 60 | With 10 lines, click a search result far away in a large log | The log jumps to the line. The line stays in view when the rows above it arrive | |
 | 61 | With 4 lines, click the second line of a message, then drag the edge of the tag column | The full row is selected. The messages wrap again at the new width, and the top row stays | |
 | 62 | With 4 lines, stream from a device | The view follows the last line | |
-| 63 | Close the app and start it again | Both settings are the same | |
+| 63 | Turn **Table borders** on in **Settings**. Look at the Logcat page, with a search, and at the logcat widget, in a dark and a light theme | Thin lines separate the rows and the columns in all three tables. No text moves. A message of several lines has a line only under its last one | |
+| 64 | With **Table borders** on, scroll, drag a column edge, select lines and give a filter a **Highlight** color | The lines stay in place under the header edges. The text stays easy to read | |
+| 65 | Close the app and start it again | The two numbers and **Table borders** are the same | |
 
 Items 24 to 34 and 46 to 50 need a device with USB debugging enabled.
 

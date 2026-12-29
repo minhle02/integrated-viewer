@@ -60,7 +60,9 @@
   .th .edge:hover::after { background:var(--focus); }
   .tr .more div { height:var(--step); line-height:var(--step); }
   .tr::after { content:""; display:block; grid-column:1 / -1; height:2px; }
-  .tr.sel { background:var(--selected); }
+  .tr.sel { background-color:var(--selected); }
+  /* Borders: 1 px in the gap after a column, and the last pixel of a row. They take no room. */
+  .bordered .tr { background-image:var(--border-images); background-position:var(--border-places); background-size:var(--border-sizes); background-repeat:no-repeat; }
   .W { color:var(--yellow); } .E { color:var(--red); }
   .hit { background:var(--hit); color:var(--hit-text); }
 
@@ -76,6 +78,10 @@
   .opt input:focus { border-color:var(--focus); }
   .opt input.bad { border-color:var(--red); }
   .opt .error { color:var(--red); }
+  .toggle { width:28px; height:16px; padding:2px; box-sizing:border-box; border:0; border-radius:8px; background:var(--strong); cursor:pointer; }
+  .toggle::after { content:""; display:block; width:12px; height:12px; border-radius:50%; background:var(--table); }
+  .toggle[aria-checked=true] { background:var(--text); }
+  .toggle[aria-checked=true]::after { margin-left:12px; }
 </style>
 </head>
 <body>
@@ -87,6 +93,8 @@ while you are in the middle of the log. The line at the top stays at the top.</p
 <div class="switches" id="switches">
   <div>Logcat page <span id="counts-page"></span></div>
   <div>Widget <span id="counts-widget"></span></div>
+  <div>Table borders <button data-k="borders" data-v="on">On</button><button data-k="borders" data-v="off">Off</button></div>
+  <div>Border color <button data-k="ink" data-v="line">Faint</button><button data-k="ink" data-v="strong">Strong</button></div>
   <div>Line step <button data-k="step" data-v="16">16 px</button><button data-k="step" data-v="20">20 px</button></div>
   <div>Search <button data-k="search" data-v="on">On</button><button data-k="search" data-v="off">Off</button></div>
   <div>Stream <button data-k="stream" data-v="on">On</button><button data-k="stream" data-v="off">Off</button></div>
@@ -94,7 +102,7 @@ while you are in the middle of the log. The line at the top stays at the top.</p
 </div>
 
 <h2>1. The settings</h2>
-<p>A new part, Logcat, on the settings page, with one number for each view. A change applies at once. Try 0 or 11.</p>
+<p>A new part, Logcat, on the settings page, with one number for each view, and one switch for the table borders of both views. A change applies at once. Try 0 or 11.</p>
 <div class="app settings">
   <h3>Logcat</h3>
   <div class="opt" id="option-page">
@@ -106,6 +114,11 @@ while you are in the middle of the log. The line at the top stays at the top.</p
     <div><span class="cat">Logcat: </span><b>Max lines per message in the widget</b></div>
     <div class="d">The same, for the logcat widget of the Integrated page.</div>
     <div class="row"><input id="field-widget" inputmode="numeric" aria-label="Max lines per message in the widget"><span>1 to 10</span><span class="error" id="error-widget"></span></div>
+  </div>
+  <div class="opt" id="option-borders">
+    <div><span class="cat">Logcat: </span><b>Table borders</b></div>
+    <div class="d">Lines between the rows and the columns of the log, the search results and the logcat widget.</div>
+    <div class="row"><button class="toggle" id="toggle-borders" role="switch" aria-label="Table borders"></button></div>
   </div>
 </div>
 
@@ -152,7 +165,7 @@ const SAMPLES = [
   [1532, 1601, "D", "PowerManager", "userActivity uid=10112 event=touch"],
 ];
 
-const state = { page: 4, widget: 3, step: "16", search: "on", stream: "off", theme: "dark", selected: 2 };
+const state = { page: 4, widget: 3, step: "16", search: "on", stream: "off", theme: "dark", borders: "on", ink: "line", selected: 2 };
 const lines = [];
 function addLine() {
   const n = lines.length;
@@ -265,6 +278,12 @@ function drawTable(id, shown) {
     x += GAP + w;
     return `<span class="edge" data-column="${i}" style="left:${x}px"></span>`;
   }).join("");
+  const edges = [...table.querySelectorAll(".edge")].map(e => parseFloat(e.style.left) + GAP / 2);
+  const ink = `linear-gradient(var(--${state.ink}), var(--${state.ink}))`;
+  table.classList.toggle("bordered", state.borders === "on");
+  table.style.setProperty("--border-images", Array(edges.length + 1).fill(ink).join(", "));
+  table.style.setProperty("--border-places", [...edges.map(e => `${e}px 0`), "0 100%"].join(", "));
+  table.style.setProperty("--border-sizes", [...edges.map(() => "1px 100%"), "100% 1px"].join(", "));
   const body = table.querySelector(".body");
   const follows = body.scrollHeight > body.clientHeight && body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
   const edge = body.getBoundingClientRect().top;
@@ -294,6 +313,8 @@ function draw() {
     .map(([k, v]) => `<div><i>${k}</i>${esc(v)}</div>`).join("") + `<div class="msg">${esc(line.message)}</div>`;
   for (const each of document.querySelectorAll("[data-status]")) each.textContent = `${lines.length} lines`;
   for (const view of ["page", "widget"]) $("option-" + view).classList.toggle("changed", state[view] !== 1);
+  $("option-borders").classList.toggle("changed", state.borders === "on");
+  $("toggle-borders").setAttribute("aria-checked", state.borders === "on");
   for (const b of document.querySelectorAll("#switches button")) b.classList.toggle("on", String(state[b.dataset.k]) === b.dataset.v);
 }
 
@@ -322,6 +343,7 @@ $("switches").onclick = e => {
   state[b.dataset.k] = b.dataset.v;
   draw();
 };
+$("toggle-borders").onclick = () => { state.borders = state.borders === "on" ? "off" : "on"; draw(); };
 for (const id of ["log", "results", "small"]) {
   $(id).onclick = e => {
     const row = e.target.closest(".tr");

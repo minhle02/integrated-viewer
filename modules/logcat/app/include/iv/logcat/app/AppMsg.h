@@ -88,11 +88,15 @@ struct MaxLinesSet {
   LogViewKind view = LOG_VIEW_KIND_PAGE;
   uint32_t lines = MaxLines::LEAST;
 };
+// The user turned the lines between rows and columns on or off, in every view.
+struct TableBordersSet {
+  bool on = false;
+};
 
 using AppMsg =
     std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
                  ToSave, ToSearch, ToStream, EngineEvent, RequestReplied,
                  NewWindowPressed, NewWindowFailed, ForkArrived, ForkFailed,
-                 MaxLinesSet>;
+                 MaxLinesSet, TableBordersSet>;
 
 }  // namespace iv::logcat

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -31,30 +32,60 @@ options::OptionSpec specOf(const logcat::LogViewKind i_view) {
       .choices = {}};
 }
 
+options::OptionSpec bordersSpec() {
+  return {.key = std::string(LogcatPart::BORDERS_KEY),
+          .title = "Table borders",
+          .description =
+              "Lines between the rows and the columns of the log, in "
+              "every view that shows it.",
+          .kind = options::OPTION_KIND_BOOLEAN,
+          .fallback = false,
+          .min = std::nullopt,
+          .max = std::nullopt,
+          .choices = {}};
+}
+
 }  // namespace
 
 options::OptionPart LogcatPart::make(
     const std::span<const logcat::LogViewKind> i_views,
-    const std::function<logcat::MaxLinesOfViews()>& i_read,
-    const std::function<void(logcat::MaxLinesSet)>& i_set) {
+    const std::function<const logcat::AppState&()>& i_read,
+    const std::function<void(logcat::AppMsg)>& i_send) {
   std::vector<options::OptionEntry> entries;
   for (const logcat::LogViewKind view : i_views) {
     entries.push_back(
         {.spec = specOf(view),
          .read = [i_read, view]() -> options::OptionValue {
-           return int64_t{i_read().at(view)};
+           return int64_t{i_read().maxLines.at(view)};
          },
-         .write = [i_set, view](const options::OptionValue& i_value)
+         .write = [i_send, view](const options::OptionValue& i_value)
              -> std::expected<void, std::string> {
            const auto* const lines = std::get_if<int64_t>(&i_value);
            if (lines == nullptr || !logcat::MaxLines::fits(*lines)) {
              return std::unexpected("Must be a whole number from 1 to 10");
            }
-           i_set({view, static_cast<uint32_t>(*lines)});
+           i_send(logcat::MaxLinesSet{view, static_cast<uint32_t>(*lines)});
            return {};
          },
-         .reset = [i_set, view] { i_set({view, logcat::MaxLines::LEAST}); }});
+         .reset =
+             [i_send, view] {
+               i_send(logcat::MaxLinesSet{view, logcat::MaxLines::LEAST});
+             }});
   }
+  entries.push_back({.spec = bordersSpec(),
+                     .read = [i_read]() -> options::OptionValue {
+                       return i_read().tableBorders;
+                     },
+                     .write = [i_send](const options::OptionValue& i_value)
+                         -> std::expected<void, std::string> {
+                       const bool* const on = std::get_if<bool>(&i_value);
+                       if (on == nullptr) {
+                         return std::unexpected("Must be on or off");
+                       }
+                       i_send(logcat::TableBordersSet{*on});
+                       return {};
+                     },
+                     .reset = [i_send] { i_send(logcat::TableBordersSet{}); }});
   return {
       .id = std::string(ID), .title = "Logcat", .entries = std::move(entries)};
 }

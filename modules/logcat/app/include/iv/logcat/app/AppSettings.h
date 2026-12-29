@@ -39,6 +39,7 @@ class AppSettings {
   // The most lines of a message in a view.
   static std::vector<Cmd> maxLines(const AppState& i_state,
                                    const LogViewKind i_view);
+  static std::vector<Cmd> tableBorders(const AppState& i_state);
 };
 
 }  // namespace iv::logcat
