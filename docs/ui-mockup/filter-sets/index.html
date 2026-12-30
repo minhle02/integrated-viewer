@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: filter sets, export and import</title>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h, Slate Dark and Slate Light. */
+  .dark  { --table:#1e1f22; --panel:#26282b; --bar:#2b2d30; --raised:#313337;
+           --line:#393b40; --strong:#4e5157; --hover:#36383d; --text:#dfe1e5;
+           --dim:#a2a5ad; --faint:#6f737a; --selected:#25395c; --focus:#548af7;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#f2a39c; --u-yellow:#d2b871;
+           --u-blue:#8cc2f5; --u-red:#f2a39c; --shadow:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.45); }
+  .light { --table:#ffffff; --panel:#f7f8fa; --bar:#f2f3f5; --raised:#ffffff;
+           --line:#ebecf0; --strong:#c9ccd6; --hover:#eceef2; --text:#222428;
+           --dim:#5e6270; --faint:#a8adbd; --selected:#d5e1ff; --focus:#2f66d6;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#923a37; --u-yellow:#705800;
+           --u-blue:#0b5c99; --u-red:#923a37; --shadow:rgba(0,0,0,.16); --scrim:rgba(0,0,0,.2); }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; margin:20px 0 6px; }
+  p, ul, ol { color:#a1a1a1; max-width:1100px; margin:0 0 12px; }
+  li { margin:3px 0; }
+  p b, li b { color:#dbdbdb; }
+
+  .knobs { display:flex; gap:10px 24px; flex-wrap:wrap; margin:0 0 16px; padding:10px 12px;
+           background:#1a1a1a; border:1px solid #2c2c2c; border-radius:6px; max-width:1156px; }
+  .knob { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .knob b { font-weight:600; margin-right:4px; }
+  .knob button { background:#262626; color:#cfcfcf; border:1px solid #3a3a3a; border-radius:4px;
+                 padding:3px 9px; font:12px -apple-system, "Segoe UI", sans-serif; cursor:pointer; }
+  .knob button.on { background:#2f66d6; border-color:#2f66d6; color:#fff; }
+
+  .window { position:relative; width:1180px; height:760px; box-sizing:border-box; background:var(--panel);
+            border:1px solid var(--line); border-radius:6px; color:var(--text);
+            display:flex; flex-direction:column; overflow:hidden; }
+  input, select { height:24px; box-sizing:border-box; background:var(--table); color:var(--text);
+          border:1px solid var(--strong); border-radius:4px; padding:0 6px; outline:none;
+          font:12px Menlo, Consolas, monospace; min-width:0; }
+  select { font-family:-apple-system, "Segoe UI", sans-serif; }
+  input::placeholder { color:var(--faint); }
+  input:focus { border-color:var(--focus); }
+  .btn { height:24px; min-width:24px; box-sizing:border-box; display:inline-flex; align-items:center;
+         justify-content:center; padding:0 8px; border:1px solid var(--strong); border-radius:4px;
+         background:var(--raised); color:var(--text); font-size:12px; white-space:nowrap; cursor:pointer;
+         user-select:none; }
+  .btn:hover { background:var(--hover); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .btn.off { opacity:.45; cursor:default; }
+  .btn.ghost { border-color:transparent; background:transparent; color:var(--dim); padding:0 4px; }
+  .btn.ghost:hover { background:var(--hover); color:var(--text); }
+
+  .box { flex:none; width:12px; height:12px; box-sizing:border-box; border:1px solid var(--strong);
+         border-radius:2px; font-size:10px; line-height:10px; text-align:center; cursor:pointer; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .switch { flex:none; position:relative; width:24px; height:14px; border-radius:7px; cursor:pointer;
+            background:var(--strong); }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:10px; height:10px;
+                   border-radius:50%; background:var(--on-accent); }
+  .switch.on { background:var(--accent); }
+  .switch.on::after { left:12px; }
+
+  .top { flex:none; display:flex; align-items:center; gap:8px; padding:8px; border-bottom:1px solid var(--line); }
+  .banner { flex:none; display:flex; align-items:center; gap:12px; padding:5px 10px; background:var(--selected);
+            border-bottom:1px solid var(--line); font-size:12px; }
+  .banner span { flex:1; }
+  .main { flex:1; display:flex; min-height:0; }
+  .side { width:280px; flex:none; display:flex; flex-direction:column; min-height:0;
+          border-right:4px solid var(--line); }
+  .tabs { flex:none; height:32px; display:flex; align-items:flex-end; gap:16px; padding:0 12px;
+          border-bottom:1px solid var(--line); }
+  .tab { padding-bottom:6px; color:var(--dim); }
+  .tab.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  .phead { flex:none; display:flex; align-items:center; gap:6px; padding:8px; }
+  .phead b { flex:1; font-size:12px; }
+  .phead label { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--dim); cursor:pointer; }
+  .sets { flex:1; overflow-y:auto; min-height:0; border-top:1px solid var(--line); }
+  .shead { display:flex; align-items:center; gap:6px; height:28px; padding:0 6px; background:var(--bar);
+           border-bottom:1px solid var(--line); font-size:12px; }
+  .shead .arrow { flex:none; width:12px; color:var(--dim); cursor:pointer; text-align:center; }
+  .shead .name { flex:1; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+  .shead input { flex:1; }
+  .shead .count { color:var(--dim); font-size:11px; }
+  .shead.off .name, .frow.setoff { color:var(--faint); }
+  .frow { display:flex; align-items:center; gap:8px; height:24px; padding:0 6px 0 24px; font-size:12px; }
+  .frow:hover { background:var(--hover); }
+  .frow .sign { width:8px; text-align:center; color:var(--dim); }
+  .frow .name { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .frow .tools { display:none; }
+  .frow:hover .tools { display:inline-flex; }
+  .frow.setoff .box, .frow.setoff .name span { opacity:.5; }
+  .empty { padding:8px 24px; color:var(--dim); font-size:12px; }
+  .u-red { color:var(--u-red); } .u-yellow { color:var(--u-yellow); } .u-blue { color:var(--u-blue); }
+  .detail { flex:none; height:90px; border-top:4px solid var(--line); font-size:12px; }
+  .detail .shead { font-weight:600; }
+
+  .table { flex:1; min-width:0; background:var(--table); overflow:hidden;
+           font:12px/20px Menlo, Consolas, monospace; }
+  .tr { display:grid; grid-template-columns:110px 54px 54px 22px 190px 1fr; height:20px; }
+  .tr > div { padding:0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tr.h { height:24px; line-height:24px; background:var(--bar); color:var(--dim);
+          border-bottom:1px solid var(--line); font-family:-apple-system, "Segoe UI", sans-serif; }
+  .tr .p { color:var(--dim); text-align:right; }
+  .tr.W { color:var(--u-yellow); } .tr.E { color:var(--red); }
+  .status { flex:none; height:24px; display:flex; align-items:center; gap:16px; padding:0 10px;
+            background:var(--bar); border-top:1px solid var(--line); color:var(--dim); font-size:12px; }
+
+  .page { flex:1; background:var(--table); padding:24px 32px; min-width:0; }
+  .page h3 { margin:0 0 16px; font-size:18px; }
+  .setting { max-width:560px; padding:12px 0; border-top:1px solid var(--line); display:flex; align-items:center; gap:16px; }
+  .setting div { flex:1; }
+  .setting small { display:block; color:var(--dim); font-size:12px; }
+
+  .menu { position:absolute; z-index:6; min-width:140px; background:var(--raised); border:1px solid var(--strong);
+          border-radius:4px; box-shadow:0 8px 24px var(--shadow); padding:4px 0; font-size:12px; }
+  .menu div { padding:3px 12px; cursor:pointer; }
+  .menu div:hover { background:var(--hover); }
+  .menu div.off { color:var(--faint); cursor:default; background:none; }
+  .menu hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
+  .scrim { position:absolute; inset:0; z-index:8; background:var(--scrim); display:flex;
+           align-items:center; justify-content:center; }
+  .dialog.wide { width:600px; }
+  .dialog { width:480px; max-height:690px; display:flex; flex-direction:column; background:var(--panel);
+            border:1px solid var(--strong); border-radius:6px; box-shadow:0 16px 48px var(--shadow); }
+  .dialog h4 { margin:0; padding:12px 16px; font-size:13px; border-bottom:1px solid var(--line); }
+  .dialog .body { padding:12px 16px; overflow-y:auto; font-size:12px; }
+  .dialog .foot { display:flex; justify-content:flex-end; gap:8px; padding:10px 16px; border-top:1px solid var(--line); }
+  .dialog .note { color:var(--dim); margin:0 0 10px; }
+  .field { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .field label { width:64px; color:var(--dim); }
+  .field input, .field select { flex:1; }
+  .entry { border-bottom:1px solid var(--line); padding:8px 0; }
+  .entry .line { display:flex; align-items:center; gap:8px; min-height:24px; }
+  .entry .title { flex:1; font-weight:600; }
+  .entry .what { margin:2px 0 0 20px; color:var(--dim); }
+  .entry code { display:block; font:11px/18px Menlo, Consolas, monospace; color:var(--text); }
+  .marks { flex:none; height:200px; display:flex; flex-direction:column; border-top:1px solid var(--line); }
+  .marks .phead { padding:6px 8px; }
+  .marks .phead small { color:var(--dim); font-size:11px; }
+  .marks .list { flex:1; overflow-y:auto; min-height:0; }
+  .mark { display:flex; align-items:center; gap:8px; height:24px; padding:0 6px 0 8px;
+          font:11px Menlo, Consolas, monospace; }
+  .mark:hover { background:var(--hover); }
+  .mark .n { color:var(--dim); }
+  .mark .t { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mark.hidden .t, .mark.hidden .n { color:var(--faint); }
+
+  .term { flex:1; display:flex; flex-direction:column; min-width:0; background:var(--table); }
+  .screen { flex:1; padding:12px 16px; font:12px/20px Menlo, Consolas, monospace; white-space:pre-wrap; }
+  .quick { flex:none; background:var(--bar); border-top:1px solid var(--line); padding:4px 8px; }
+  .qrow { display:flex; align-items:center; gap:8px; min-height:28px; font-size:12px; }
+  .qrow b { min-width:48px; }
+  .group { border:1px solid var(--line); border-radius:4px; padding:8px; margin-bottom:8px; }
+  .chip { display:inline-block; border:1px solid var(--strong); background:var(--raised); border-radius:3px;
+          padding:1px 8px; margin:6px 6px 0 0; }
+
+  .tabbar { display:flex; gap:16px; border-bottom:1px solid var(--line); margin-bottom:12px; }
+  .tabbar span { padding-bottom:6px; color:var(--dim); cursor:pointer; }
+  .tabbar span.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  textarea { width:100%; height:220px; box-sizing:border-box; resize:none; background:var(--table); color:var(--text);
+             border:1px solid var(--strong); border-radius:4px; padding:8px; outline:none;
+             font:11px/17px Menlo, Consolas, monospace; }
+  textarea:focus { border-color:var(--focus); }
+  .pick { display:flex; flex-direction:column; align-items:center; gap:8px; padding:24px; border:1px dashed var(--strong);
+          border-radius:4px; }
+  .samples { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .heading { margin:12px 0 0; font-weight:600; color:var(--dim); }
+  .heading:first-child { margin-top:0; }
+  .entry input { flex:1; }
+  .entry .line small { color:var(--dim); }
+  .item { display:flex; align-items:baseline; gap:8px; margin:4px 0 0 20px; }
+  .item .sign { flex:none; width:8px; color:var(--dim); }
+  .item input { flex:none; width:150px; height:22px; }
+  .item .what { flex:1; margin:0; font:11px/17px Menlo, Consolas, monospace; color:var(--text);
+                white-space:pre-wrap; word-break:break-all; }
+  .err { display:none; margin:4px 0 0 20px; color:var(--red); }
+  .entry.refused .err { display:block; }
+  .entry.refused .line input { border-color:var(--red); }
+  .fault { color:var(--red); margin:8px 0 0; }
+  .foot .summary { flex:1; align-self:center; color:var(--dim); font-size:12px; }
+
+  .when { flex:none; font-size:11px; line-height:16px; color:var(--dim); border:1px solid var(--line);
+          background:var(--bar); border-radius:3px; padding:0 5px; }
+</style>
+</head>
+<body>
+<h1>Filter sets, export and import</h1>
+<p>The mockup works. The data is made up, and the text format of a file is only an example.</p>
+<ol>
+  <li>Turn <b>Car boot</b> on, then press <b>Apply</b>. It has positive filters, so the log shows only boot lines.
+      The noise set still hides its lines. <b>Bookmarks</b> stay below the sets. Right-click a line to add one.</li>
+  <li>Open <b>⋯</b> at the top of the Filters tab, then <b>Import…</b>. Pick <b>team-filters.toml</b>.</li>
+  <li>The staging window refuses the set with a name that you have. Change the name, and the set can be imported.</li>
+  <li>Press <b>Apply</b>, then import the same file again. Every name is refused, so nothing is added twice.</li>
+  <li>In the tab <b>From text</b>, paste a file. <b>Paste an example</b> fills it for you. <b>Copy text</b> in an export
+      window gives text that you can paste here.</li>
+</ol>
+
+<div class="knobs" id="knobs"></div>
+<div class="window dark" id="window"></div>
+
+<h2>Rules shown here</h2>
+<ul>
+  <li>A filter is active when its box is checked <b>and</b> its set is on. A set that is off keeps its boxes.</li>
+  <li>All active filters work as one list, from the top set to the bottom set.</li>
+  <li>Import is one window with two tabs, then a staging window. Nothing changes before <b>Apply</b>.</li>
+  <li>A set or a group with a name that the app has is refused. It can be renamed in the staging window.</li>
+  <li>Imported sets are off unless you turn them on there.</li>
+  <li>Sets and quick commands are added at once. Other parts change at the next start.</li>
+</ul>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+const F = (name, kind, patterns, color) => ({ name, kind, tag: '', message: '', color: color ?? null, on: true, ...patterns });
+const SETS = () => [
+  { name: 'My filters', on: true, open: true, filters: [
+    F('Errors in text', 'color', { message: 'error|failed' }, 'red'),
+    F('Activity manager', 'color', { tag: '^ActivityManager$' }, 'blue')] },
+  { name: 'Engineering build noise', on: true, open: true, filters: [
+    F('SELinux denials', '-', { message: 'avc: denied' }),
+    F('Missing services', '-', { tag: 'ServiceManager' }),
+    F('io_stats', '-', { tag: '^io_stats$' })] },
+  { name: 'Car boot', on: false, open: true, filters: [
+    F('Boot timing', '+', { tag: 'SystemServerTiming|BootReceiver' }),
+    F('Zygote', '+', { tag: '^Zygote$' }),
+    F('Car service', '+', { tag: '^CarService$' }),
+    F('Boot done', '+', { message: 'boot_completed' }, 'yellow')] },
+];
+
+const state = { theme: 'dark', show: 'panel', sets: SETS(), applied: '', colored: [], page: 'logcat', menu: null, dialog: null, rename: -1,
+                restart: false, marks: [4, 9, 21],
+                quick: [{ name: 'device', color: 'blue', commands: [{ label: 'build', command: 'getprop ro.build.fingerprint' }, { label: 'top 5', command: 'top -n 1 -m 5' }] },
+                        { name: 'logs', color: 'yellow', commands: [{ label: 'crashes', command: 'logcat -d -b crash | tail -40' }] }] };
+
+const LINES = [
+  ['I', 'Zygote', 'Preloading classes...'], ['W', 'ServiceManager', 'Service vehicle.hal not found'],
+  ['I', 'SystemServerTiming', 'StartActivityManager took 214ms'], ['I', 'ActivityManager', 'Start proc 2590:com.android.car'],
+  ['W', 'auditd', 'avc: denied { read } for comm="app_process"'], ['D', 'CarService', 'onCreate'],
+  ['I', 'io_stats', 'sdb 8:16 r=1204 w=88'], ['E', 'CarService', 'Vehicle HAL connect failed'],
+  ['D', 'WindowManager', 'addWindow: com.android.car/.Home'], ['I', 'BootReceiver', 'Copying audit logs'],
+  ['W', 'libbinder.ServiceManager', 'Waiting for service carwatchdog'], ['I', 'SystemServer', 'sys.boot_completed=1, boot_completed sent'],
+  ['D', 'OkHttp', 'request failed: timeout'], ['I', 'PackageManager', 'Finished scanning system apps'],
+];
+const ROWS = Array.from({ length: 140 }, (_, i) => {
+  const [level, tag, message] = LINES[(i * 5 + Math.floor(i / 14)) % LINES.length];
+  return { time: `09:21:${String(4 + Math.floor(i / 12)).padStart(2, '0')}.${String((i * 137) % 1000).padStart(3, '0')}`,
+           pid: 700 + (tag.length * 97) % 2000, level, tag, message };
+});
+
+const matches = (f, row) => {
+  const test = (pattern, text) => { if (!pattern) return true; try { return new RegExp(pattern, 'i').test(text); } catch { return false; } };
+  return Boolean(f.tag || f.message) && test(f.tag, row.tag) && test(f.message, row.message);
+};
+const active = () => state.sets.filter(s => s.on).flatMap(s => s.filters.filter(f => f.on));
+// The part of the active filters that changes which lines the log shows.
+const lineRules = () => JSON.stringify(active().filter(f => f.kind !== 'color').map(f => [f.kind, f.tag, f.message]));
+// What Apply does: the lines, and the colors of the positive filters, follow it.
+function apply() {
+  state.applied = lineRules();
+  state.colored = active().filter(f => f.kind === '+' && f.color);
+}
+apply();
+
+function shownRows() {
+  const applied = JSON.parse(state.applied).map(([kind, tag, message]) => ({ kind, tag, message }));
+  const hide = applied.filter(f => f.kind === '-'), keep = applied.filter(f => f.kind === '+');
+  return ROWS.filter(r => !hide.some(f => matches(f, r)) && (!keep.length || keep.some(f => matches(f, r))));
+}
+
+const button = (label, act, extra = '') => `<span class="btn ${extra}" data-act="${act}">${label}</span>`;
+const box = (on, act) => `<span class="box${on ? ' on' : ''}" data-act="${act}">${on ? '✓' : ''}</span>`;
+
+function freeName(name) {
+  const taken = n => state.sets.some(s => s.name.toLowerCase() === n.toLowerCase());
+  if (!taken(name)) return name;
+  let i = 2;
+  while (taken(`${name} (${i})`)) i++;
+  return `${name} (${i})`;
+}
+
+function panel() {
+  const sets = state.sets.map((s, i) => {
+    const name = state.rename === i ? `<input id="rename" value="${esc(s.name)}" maxlength="64">`
+      : `<span class="name" data-act="open:${i}" title="${esc(s.name)}">${esc(s.name)}</span>`;
+    const head = `<div class="shead${s.on ? '' : ' off'}"><span class="arrow" data-act="open:${i}">${s.open ? '▾' : '▸'}</span>`
+      + `<span class="switch${s.on ? ' on' : ''}" data-act="switch:${i}"></span>${name}<span class="count">${s.filters.length}</span>`
+      + button('+', `add:${i}`, 'ghost') + button('⋯', `setmenu:${i}`, 'ghost') + '</div>';
+    if (!s.open) return head;
+    const rows = s.filters.map((f, j) => `<div class="frow${s.on ? '' : ' setoff'}" data-edit="${i}:${j}">${box(f.on, `check:${i}:${j}`)}`
+      + `<span class="sign">${f.kind === '+' ? '+' : f.kind === '-' ? '−' : ''}</span>`
+      + `<span class="name"><span class="${f.color ? 'u-' + f.color : ''}">${esc(f.name || f.tag || f.message)}</span></span>`
+      + `<span class="tools">${button('✎', `edit:${i}:${j}`, 'ghost')}${button('✕', `remove:${i}:${j}`, 'ghost')}</span></div>`).join('');
+    return head + (rows || '<div class="empty">No filters. Press + to add one.</div>');
+  }).join('');
+  const all = state.sets.every(s => s.on);
+  return `<div class="tabs"><div class="tab">Files</div><div class="tab on">Filters</div></div>
+    <div class="phead"><b>Filters</b><label data-act="all">${box(all, 'all')} all</label>${button('New set', 'newset')}`
+    + button('Apply', 'apply', lineRules() === state.applied ? 'off' : 'primary')
+    + button('⋯', 'panelmenu', 'ghost') + `</div><div class="sets">${sets}</div>${bookmarks()}`;
+}
+
+function bookmarks() {
+  const shown = shownRows();
+  const rows = state.marks.map(i => `<div class="mark${shown.includes(ROWS[i]) ? '' : ' hidden'}"><span class="n">${i + 1}</span>`
+    + `<span class="t">${esc(ROWS[i].tag)}: ${esc(ROWS[i].message)}</span>${button('✕', `unmark:${i}`, 'ghost')}</div>`).join('');
+  return `<div class="marks"><div class="phead"><b>Bookmarks</b><small>${state.marks.length} / 20</small></div>`
+    + `<div class="list">${rows || '<div class="empty">Right-click a line to bookmark it.</div>'}</div></div>`;
+}
+
+function log() {
+  const rows = shownRows(), colors = active();
+  return '<div class="tr h"><div>Time</div><div>PID</div><div>TID</div><div>L</div><div>Tag</div><div>Message</div></div>'
+    + rows.slice(0, 29).map(r => {
+      // A color filter replaces the color that a positive filter gave.
+      const color = (colors.find(f => f.kind === 'color' && matches(f, r)) ?? state.colored.find(f => matches(f, r)))?.color;
+      return `<div data-line="${ROWS.indexOf(r)}" class="tr ${color ? 'u-' + color : r.level}"><div>${r.time}</div><div class="p">${r.pid}</div><div class="p">${r.pid + 7}</div><div>${r.level}</div><div>${esc(r.tag)}</div><div>${esc(r.message)}</div></div>`;
+    }).join('');
+}
+
+function menu() {
+  const m = state.menu;
+  if (!m) return '';
+  const item = (label, act, off) => `<div class="${off ? 'off' : ''}" data-act="${off ? 'none' : act}">${label}</div>`;
+  const items = m.set === null
+    ? item('Import…', 'import') + item('Export…', 'export:all')
+    : item('Rename', `rename:${m.set}`) + item('Move up', `up:${m.set}`, m.set === 0)
+      + item('Move down', `down:${m.set}`, m.set === state.sets.length - 1) + item('Export…', `export:${m.set}`)
+      + '<hr>' + item('Delete', `delete:${m.set}`, state.sets.length === 1);
+  return `<div class="menu" style="left:${m.x}px;top:${m.y}px">${items}</div>`;
+}
+
+const frame = (title, body, foot, extra = '') => `<div class="scrim"><div class="dialog ${extra}"><h4>${title}</h4><div class="body">${body}</div><div class="foot">${foot}</div></div></div>`;
+const cancel = () => button('Cancel', 'close');
+
+const entry = (checkAct, on, title, right, what) => `<div class="entry"><div class="line">${checkAct ? box(on, checkAct) : ''}<span class="title">${title}</span>${right}</div>${what ? `<div class="what">${what}</div>` : ''}</div>`;
+
+function dialog() {
+  const d = state.dialog;
+  if (!d) return '';
+  if (d.type === 'filter') {
+    const option = (value, label, now) => `<option value="${value}"${String(now) === String(value) ? ' selected' : ''}>${label}</option>`;
+    const f = d.filter;
+    return frame(d.at === null ? 'New filter' : 'Edit filter',
+      `<div class="field"><label>Set</label><select id="f-set">${state.sets.map((s, i) => option(i, esc(s.name), d.set)).join('')}</select></div>
+       <div class="field"><label>Name</label><input id="f-name" value="${esc(f.name)}"></div>
+       <div class="field"><label>Kind</label><select id="f-kind">${option('+', 'Positive: keep the lines', f.kind)}${option('-', 'Negative: hide the lines', f.kind)}${option('color', 'Color: only color the lines', f.kind)}</select></div>
+       <div class="field"><label>Tag</label><input id="f-tag" value="${esc(f.tag)}" placeholder="Regular expression"></div>
+       <div class="field"><label>Message</label><input id="f-message" value="${esc(f.message)}" placeholder="Regular expression"></div>
+       <p class="note">The real dialog keeps its other fields: levels, PID, TID, line, color and case.</p>`,
+      cancel() + button('OK', 'savefilter', 'primary'));
+  }
+  if (d.type === 'delete') {
+    const s = state.sets[d.set];
+    return frame('Delete filter set', `<p>Delete <b>${esc(s.name)}</b> and its ${s.filters.length} filters?</p>`,
+      cancel() + button('Delete', 'confirmdelete', 'primary'));
+  }
+  if (d.type === 'export') {
+    const list = d.of === 'sets' ? state.sets.map(s => [esc(s.name), `${s.filters.length} filters`])
+      : d.of === 'groups' ? state.quick.map(g => [esc(g.name), `${g.commands.length} commands`]) : PARTS;
+    const note = d.of === 'all' ? '<p class="note">The file holds your choices. It does not hold bookmarks, recent values, open panels, secrets or plugins.</p>' : '';
+    const title = d.of === 'sets' ? 'Export filter sets' : d.of === 'groups' ? 'Export quick commands' : 'Export configuration';
+    return frame(title, note + list.map((p, i) => entry(`pick:${i}`, d.picked[i], p[0], '', p[1])).join(''),
+      cancel() + button('Copy text', 'copytext', d.picked.some(Boolean) ? '' : 'off')
+        + button('Export…', 'doexport', d.picked.some(Boolean) ? 'primary' : 'off'));
+  }
+  if (d.type === 'saved') return frame('Exported', `<p>${d.text}</p><p class="note">The desktop app asks where to save. The web page downloads the file.</p>`, button('OK', 'close', 'primary'));
+  if (d.type === 'copied') return frame('Copied', `<p class="note">The text is on the clipboard. Paste it in <b>From text</b>, or send it to another person.</p><textarea readonly>${esc(d.text)}</textarea>`,
+    button('OK', 'close', 'primary'));
+  if (d.type === 'manage') {
+    const groups = state.quick.map(g => `<div class="group"><b class="u-${g.color}">${esc(g.name)}</b><br>${g.commands.map(c => `<span class="chip" title="${esc(c.command)}">${esc(c.label)}</span>`).join('')}</div>`).join('');
+    return frame('Manage quick commands', `<p class="note">The real dialog also adds, changes and removes groups and commands, as now.</p>${groups}`,
+      button('Import…', 'import') + button('Export…', 'exportgroups') + '<span class="summary"></span>' + button('Close', 'close', 'primary'));
+  }
+  if (d.type === 'import') {
+    const tab = (id, label) => `<span class="${d.tab === id ? 'on' : ''}" data-act="tab:${id}">${label}</span>`;
+    const body = d.tab === 'file'
+      ? `<div class="pick"><span>Choose a configuration file.</span><div class="samples">${Object.keys(FILES).map(name => button(name, `file:${name}`)).join('')}</div><small>In the mockup, these buttons stand for the file picker.</small></div>`
+      : `<textarea id="paste" placeholder="Paste the text of a configuration file here." spellcheck="false">${esc(d.text)}</textarea>`
+        + (d.error ? `<p class="fault">${esc(d.error)}</p>` : '')
+        + `<p>${button('Paste an example', 'example', 'ghost')}</p>`;
+    return frame('Import', `<div class="tabbar">${tab('file', 'From file')}${tab('text', 'From text')}</div>${body}`,
+      cancel() + (d.tab === 'text' ? button('Next', 'next', d.text.trim() ? 'primary' : 'off') : ''));
+  }
+  return stage(d);
+}
+
+const FILES = {
+  'team-filters.toml': `[[filter-sets]]
+name = "ANR hunt"
+
+[[filter-sets.filters]]
+name = "ANR"
+kind = "positive"
+message = 'ANR in'
+
+[[filter-sets.filters]]
+name = "Watchdog"
+kind = "positive"
+tag = '^Watchdog$'
+
+[[filter-sets]]
+name = "Engineering build noise"
+
+[[filter-sets.filters]]
+name = "SELinux denials"
+kind = "negative"
+message = 'avc: denied'
+
+[[filter-sets.filters]]
+name = "Lazy HALs"
+kind = "negative"
+message = 'interface_start'
+`,
+  'quick-commands.toml': `[[quick-groups]]
+name = "car"
+
+[[quick-groups.commands]]
+label = "restart car"
+command = 'am force-stop com.android.car'
+
+[[quick-groups.commands]]
+label = "verbose"
+command = 'setprop log.tag.CarService VERBOSE'
+
+[[quick-groups]]
+name = "logs"
+
+[[quick-groups.commands]]
+label = "clear tmp"
+command = 'rm -rf /data/local/tmp/*'
+`,
+  'new-machine.toml': `[[filter-sets]]
+name = "Media"
+
+[[filter-sets.filters]]
+name = "Media sessions"
+kind = "positive"
+tag = '^MediaSessionService$'
+
+[[quick-groups]]
+name = "audio"
+
+[[quick-groups.commands]]
+label = "dump audio"
+command = 'dumpsys audio'
+
+[log-view]
+message-lines = 3
+table-borders = true
+
+[appearance]
+theme = "Slate Light"
+`,
+};
+const PART_NAMES = { 'log-view': 'Log view', appearance: 'Appearance', layout: 'Layout', plugins: 'Plugins' };
+const PARTS = [['Filter sets', 'All sets'], ['Log view', 'Lines of a message, table borders, recent values switch'],
+  ['Appearance', 'Theme'], ['Layout', 'Layout, mirror alignment'], ['Terminal', 'Quick command groups'],
+  ['Plugins', 'Options, plugins that are off, panel choices']];
+
+// Reads the example format: lists in [[...]], other parts in [...], then key = value.
+function parse(text) {
+  const found = { sets: [], groups: [], parts: [] };
+  let into = null;
+  const lines = text.split('\n');
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n].trim(), fail = why => ({ error: `Line ${n + 1}: ${why}` });
+    if (!line || line.startsWith('#')) continue;
+    if (line === '[[filter-sets]]') found.sets.push(into = { name: '', filters: [], on: false, take: true });
+    else if (line === '[[quick-groups]]') found.groups.push(into = { name: '', commands: [], take: true });
+    else if (line === '[[filter-sets.filters]]') {
+      if (!found.sets.length) return fail('a filter needs a filter set above it.');
+      found.sets.at(-1).filters.push(into = { name: '', kind: 'positive', tag: '', message: '' });
+    } else if (line === '[[quick-groups.commands]]') {
+      if (!found.groups.length) return fail('a command needs a group above it.');
+      found.groups.at(-1).commands.push(into = { label: '', command: '' });
+    } else if (/^\[[a-z-]+\]$/.test(line)) {
+      const id = line.slice(1, -1);
+      found.parts.push(into = { id, values: [], take: true });
+    } else {
+      const pair = line.match(/^([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(true|false|\d+))$/);
+      if (!pair || !into) return fail('this is not a setting.');
+      const value = pair[2] ?? pair[3] ?? pair[4];
+      if (into.values) into.values.push(`${pair[1]}: ${value}`);
+      else into[pair[1]] = value;
+    }
+  }
+  return found.sets.length || found.groups.length || found.parts.length ? found : { error: 'The text holds no configuration.' };
+}
+
+// The text of a file, in the example format.
+function textOf(d) {
+  const quote = v => v.includes("'") ? `"${v}"` : `'${v}'`;
+  const lines = pairs => pairs.filter(([, v]) => v).map(([k, v]) => `${k} = ${quote(v)}`).join('\n');
+  const sets = list => list.flatMap(s => [`[[filter-sets]]\n${lines([['name', s.name]])}`, ...s.filters.map(f => '[[filter-sets.filters]]\n'
+    + lines([['name', f.name], ['kind', f.kind === '+' ? 'positive' : f.kind === '-' ? 'negative' : 'color'], ['color', f.color], ['tag', f.tag], ['message', f.message]]))]);
+  const groups = list => list.flatMap(g => [`[[quick-groups]]\n${lines([['name', g.name], ['color', g.color]])}`,
+    ...g.commands.map(c => `[[quick-groups.commands]]\n${lines([['label', c.label], ['command', c.command]])}`)]);
+  const picked = list => list.filter((_, i) => d.picked[i]);
+  const others = [null, '[log-view]\nmessage-lines = 3', `[appearance]\ntheme = 'Slate ${state.theme === 'dark' ? 'Dark' : 'Light'}'`,
+    "[layout]\nlayout = 'one-mirror'", null, "[plugins]\noff = 'app-manager'"];
+  const blocks = d.of === 'sets' ? sets(picked(state.sets)) : d.of === 'groups' ? groups(picked(state.quick))
+    : [...(d.picked[0] ? sets(state.sets) : []), ...(d.picked[4] ? groups(state.quick) : []), ...picked(others).filter(Boolean)];
+  return blocks.join('\n\n') + '\n';
+}
+
+// Why each set and group of the staging window is refused, or ''.
+function verdicts(d) {
+  const check = (list, existing) => {
+    const taken = new Set(existing.map(x => x.name.trim().toLowerCase()));
+    return list.map(item => {
+      const name = item.name.trim().toLowerCase();
+      if (!item.take) return '';
+      if (!name) return 'Give it a name.';
+      if (taken.has(name)) return 'Refused: this name is in use. Change the name to import it.';
+      taken.add(name);
+      return '';
+    });
+  };
+  return { sets: check(d.sets, state.sets), groups: check(d.groups, state.quick) };
+}
+
+// What Apply imports.
+function accepted(d) {
+  const why = verdicts(d);
+  return { sets: d.sets.filter((s, i) => s.take && !why.sets[i]), groups: d.groups.filter((g, i) => g.take && !why.groups[i]),
+           parts: d.parts.filter(p => p.take), refused: [...why.sets, ...why.groups].filter(Boolean).length };
+}
+
+const summaryOf = a => a.refused ? `${a.refused} refused: not imported.` : '';
+const canApply = a => a.sets.length + a.groups.length + a.parts.length > 0;
+
+function stage(d) {
+  const why = verdicts(d), now = accepted(d);
+  const sign = f => f.kind === 'positive' ? '+' : f.kind === 'negative' ? '−' : '';
+  const heading = (title, list) => list ? `<div class="heading">${title}</div>` : '';
+  const sets = d.sets.map((s, i) => `<div class="entry${why.sets[i] ? ' refused' : ''}" data-entry="sets:${i}"><div class="line">${box(s.take, `take:sets:${i}`)}`
+    + `<input data-name="sets:${i}" value="${esc(s.name)}" maxlength="64"><small>on</small><span class="switch${s.on ? ' on' : ''}" data-act="stageon:${i}"></span></div>`
+    + `<div class="err">${why.sets[i]}</div>`
+    + s.filters.map((f, j) => `<div class="item"><span class="sign">${sign(f)}</span><input data-filter="${i}:${j}" value="${esc(f.name)}"><span class="what">${esc([f.tag && `tag: ${f.tag}`, f.message && `message: ${f.message}`].filter(Boolean).join('   '))}</span></div>`).join('')
+    + '</div>').join('');
+  const groups = d.groups.map((g, i) => `<div class="entry${why.groups[i] ? ' refused' : ''}" data-entry="groups:${i}"><div class="line">${box(g.take, `take:groups:${i}`)}`
+    + `<input data-name="groups:${i}" value="${esc(g.name)}"></div><div class="err">${why.groups[i]}</div>`
+    + g.commands.map(c => `<div class="item"><span class="sign"></span><span style="flex:none;width:150px">${esc(c.label)}</span><span class="what">${esc(c.command)}</span></div>`).join('')
+    + '</div>').join('');
+  const parts = d.parts.map((p, i) => entry(`take:parts:${i}`, p.take, PART_NAMES[p.id] ?? esc(p.id), '<span class="when">At next start</span>', p.values.map(esc).join(' · '))).join('');
+  return frame(`Check before you apply: ${esc(d.source)}`,
+    heading('Filter sets', d.sets.length) + sets + heading('Quick commands', d.groups.length) + groups + heading('Other settings', d.parts.length) + parts,
+    `<span class="summary" id="summary">${summaryOf(now)}</span>` + button('Back', 'back') + cancel()
+      + button('Apply', 'doapply', canApply(now) ? 'primary' : 'off'), 'wide');
+}
+
+// After a change of a name: the window stays as it is, so the field keeps the keyboard.
+function judge() {
+  const d = state.dialog, why = verdicts(d), now = accepted(d);
+  for (const list of ['sets', 'groups'])
+    why[list].forEach((text, i) => {
+      const at = document.querySelector(`[data-entry="${list}:${i}"]`);
+      at.classList.toggle('refused', Boolean(text));
+      at.querySelector('.err').textContent = text;
+    });
+  $('summary').textContent = summaryOf(now);
+  document.querySelector('[data-act="doapply"]').className = `btn ${canApply(now) ? 'primary' : 'off'}`;
+}
+
+function draw() {
+  $('window').className = `window ${state.theme}`;
+  const main = state.page === 'settings'
+    ? `<div class="page"><h3>Settings · Configuration</h3>
+        <div class="setting"><div>Export<small>Write your configuration to a file.</small></div>${button('Export…', 'exportall')}</div>
+        <div class="setting"><div>Import<small>From a file, or from pasted text. You check it before it is applied.</small></div>${button('Import…', 'import')}</div></div>`
+    : state.page === 'terminal'
+    ? `<div class="term"><div class="screen">emulator:/ $ getprop ro.build.type\nuserdebug\nemulator:/ $ ▌</div><div class="quick">`
+      + `<div class="qrow">${button('✎', 'manage')}${state.quick.map(g => `<span class="btn u-${g.color}">${esc(g.name)}</span>`).join('')}</div>`
+      + state.quick.map(g => `<div class="qrow"><b class="u-${g.color}">${esc(g.name)}</b>${g.commands.map(c => `<span class="btn" title="${esc(c.command)}">${esc(c.label)}</span>`).join('')}</div>`).join('')
+      + '</div></div>'
+    : `<div class="side">${panel()}<div class="detail"><div class="shead">Selected line</div><div class="empty">Click a line to see all of it</div></div></div><div class="table">${log()}</div>`;
+  const top = state.page === 'terminal' ? '<span class="btn">Terminal</span>'
+    : '<input style="width:130px" placeholder="PID" disabled><input style="width:100px" placeholder="TID" disabled>'
+      + '<input style="width:180px" placeholder="Tag" disabled><input style="flex:1" placeholder="Message" disabled>';
+  $('window').innerHTML = `<div class="top">${top}</div>`
+    + (state.restart ? `<div class="banner"><span>Restart the app to use the imported log view and appearance settings.</span>${button('Reload', 'reload', 'primary')}</div>` : '')
+    + `<div class="main">${main}</div><div class="status"><span>${ROWS.length} lines</span><span>${shownRows().length} shown</span></div>`
+    + menu() + dialog();
+  const knob = (name, key, values) => `<div class="knob"><b>${name}</b>` + values.map(([v, label]) =>
+    `<button data-key="${key}" data-value="${v}" class="${state[key] === v ? 'on' : ''}">${label}</button>`).join('') + '</div>';
+  $('knobs').innerHTML = knob('Theme', 'theme', [['dark', 'Dark'], ['light', 'Light']])
+    + knob('Show', 'show', [['panel', 'Filters tab'], ['export', 'Export sets'], ['import', 'Import'], ['text', 'Import from text'],
+      ['stage', 'Staging window'], ['terminal', 'Quick commands'], ['settings', 'Settings page'], ['restart', 'After import']]);
+  $('rename')?.focus();
+}
+
+const importWindow = tab => ({ type: 'import', tab, text: '', error: '' });
+
+// The staging window for a text, or the import window with what is wrong.
+function staged(source, text, from) {
+  const found = parse(text);
+  if (found.error) return { type: 'import', tab: 'text', text, error: found.error };
+  return { type: 'stage', source, text, from, ...found };
+}
+
+function show(what) {
+  state.show = what;
+  state.menu = null;
+  state.restart = what === 'restart';
+  if (what === 'settings') state.page = 'settings';
+  else if (what === 'terminal') state.page = 'terminal';
+  else if (what !== 'restart') state.page = 'logcat';
+  state.dialog = what === 'export' ? { type: 'export', of: 'sets', picked: state.sets.map(() => true) }
+    : what === 'import' ? importWindow('file')
+    : what === 'text' ? importWindow('text')
+    : what === 'stage' ? staged('new-machine.toml', FILES['new-machine.toml'], 'file')
+    : what === 'terminal' ? { type: 'manage' } : null;
+}
+
+function saveFilter() {
+  const d = state.dialog;
+  const filter = { ...d.filter, name: $('f-name').value, kind: $('f-kind').value, tag: $('f-tag').value, message: $('f-message').value };
+  if (filter.kind === 'color' && !filter.color) filter.color = 'yellow';
+  if (filter.kind !== 'color' && d.filter.kind === 'color') filter.color = null;
+  const to = Number($('f-set').value);
+  if (d.at === null) state.sets[to].filters.push(filter);
+  else if (to === d.set) state.sets[to].filters[d.at] = filter;
+  else { state.sets[d.set].filters.splice(d.at, 1); state.sets[to].filters.push(filter); }
+  state.sets[to].open = true;
+}
+
+function doImport() {
+  const now = accepted(state.dialog);
+  if (!canApply(now)) return false;
+  for (const set of now.sets) {
+    state.sets.push({ name: set.name.trim(), on: set.on, open: true,
+      filters: set.filters.map(f => F(f.name, f.kind === 'positive' ? '+' : f.kind === 'negative' ? '-' : 'color', { tag: f.tag, message: f.message }, f.color)) });
+  }
+  const colors = ['red', 'yellow', 'blue'];
+  for (const group of now.groups) state.quick.push({ name: group.name.trim(), color: group.color ?? colors[state.quick.length % 3], commands: group.commands });
+  if (now.sets.some(s => s.on)) apply();
+  if (now.parts.length) state.restart = true;
+  return true;
+}
+
+function act(name, at) {
+  const [what, a, b] = name.split(':');
+  const i = Number(a), j = Number(b);
+  const menuWas = state.menu;
+  state.menu = null;
+  switch (what) {
+    case 'open': state.sets[i].open = !state.sets[i].open; break;
+    case 'switch': state.sets[i].on = !state.sets[i].on; break;
+    case 'check': state.sets[i].filters[j].on = !state.sets[i].filters[j].on; break;
+    case 'all': { const on = !state.sets.every(s => s.on); state.sets.forEach(s => s.on = on); break; }
+    case 'apply': apply(); break;
+    case 'newset': state.sets.push({ name: freeName('New set'), on: true, open: true, filters: [] }); state.rename = state.sets.length - 1; break;
+    case 'add': state.dialog = { type: 'filter', set: i, at: null, filter: F('', '+', {}) }; break;
+    case 'edit': state.dialog = { type: 'filter', set: i, at: j, filter: state.sets[i].filters[j] }; break;
+    case 'remove': state.sets[i].filters.splice(j, 1); break;
+    case 'savefilter': saveFilter(); state.dialog = null; break;
+    case 'panelmenu': case 'setmenu': {
+      const window = $('window').getBoundingClientRect(), r = at.getBoundingClientRect();
+      const set = what === 'panelmenu' ? null : i;
+      if (!menuWas || menuWas.set !== set) state.menu = { set, x: r.left - window.left, y: Math.min(r.bottom - window.top + 2, 520) };
+      break;
+    }
+    case 'rename': state.rename = i; break;
+    case 'up': case 'down': {
+      const to = i + (what === 'up' ? -1 : 1);
+      [state.sets[i], state.sets[to]] = [state.sets[to], state.sets[i]];
+      break;
+    }
+    case 'delete':
+      if (state.sets[i].filters.length) state.dialog = { type: 'delete', set: i };
+      else state.sets.splice(i, 1);
+      break;
+    case 'confirmdelete': state.sets.splice(state.dialog.set, 1); state.dialog = null; break;
+    case 'export': state.dialog = { type: 'export', of: 'sets', picked: state.sets.map((_, k) => a === 'all' || k === i) }; break;
+    case 'exportgroups': state.dialog = { type: 'export', of: 'groups', picked: state.quick.map(() => true) }; break;
+    case 'exportall': state.dialog = { type: 'export', of: 'all', picked: PARTS.map(() => true) }; break;
+    case 'pick': state.dialog.picked[i] = !state.dialog.picked[i]; break;
+    case 'doexport': {
+      const d = state.dialog;
+      if (!d.picked.some(Boolean)) break;
+      const names = d.of === 'sets' ? state.sets.map(s => esc(s.name)) : d.of === 'groups' ? state.quick.map(g => esc(g.name)) : PARTS.map(p => p[0]);
+      state.dialog = { type: 'saved', text: `The file holds: ${names.filter((_, k) => d.picked[k]).join(', ')}.` };
+      break;
+    }
+    case 'copytext': {
+      if (!state.dialog.picked.some(Boolean)) break;
+      const text = textOf(state.dialog);
+      // A browser can refuse the clipboard. The window shows the text in any case.
+      navigator.clipboard?.writeText(text).catch(() => {});
+      state.dialog = { type: 'copied', text };
+      break;
+    }
+    case 'manage': state.dialog = { type: 'manage' }; break;
+    case 'import': state.dialog = importWindow('file'); break;
+    case 'tab': state.dialog.tab = a; break;
+    case 'file': state.dialog = staged(a, FILES[a], 'file'); break;
+    case 'example': state.dialog.text = FILES['team-filters.toml']; state.dialog.error = ''; break;
+    case 'next': if (state.dialog.text.trim()) state.dialog = staged('pasted text', state.dialog.text, 'text'); break;
+    case 'back': state.dialog = { ...importWindow(state.dialog.from), text: state.dialog.from === 'text' ? state.dialog.text : '' }; break;
+    case 'take': { const item = state.dialog[a][Number(b)]; item.take = !item.take; break; }
+    case 'stageon': state.dialog.sets[i].on = !state.dialog.sets[i].on; break;
+    case 'doapply': if (doImport()) state.dialog = null; break;
+    case 'unmark': state.marks = state.marks.filter(m => m !== i); break;
+    case 'reload': state.restart = false; state.dialog = null; break;
+    case 'close': state.dialog = null; break;
+  }
+}
+
+function commitRename() {
+  const input = $('rename');
+  if (state.rename < 0 || !input) return;
+  const set = state.sets[state.rename], name = input.value.trim();
+  if (name && name.toLowerCase() !== set.name.toLowerCase()) set.name = freeName(name);
+  else if (name) set.name = name;
+  state.rename = -1;
+}
+
+document.addEventListener('click', e => {
+  if (e.target.closest('#rename')) return;
+  const knob = e.target.closest('[data-key]'), target = e.target.closest('[data-act]');
+  // A press in a drop-down or in a text field must not draw the window again.
+  if (!knob && !target && e.target.closest('select, input, textarea, .dialog')) return;
+  commitRename();
+  if (knob) {
+    if (knob.dataset.key === 'theme') state.theme = knob.dataset.value;
+    else show(knob.dataset.value);
+  } else if (target) act(target.dataset.act, target);
+  else state.menu = null;
+  // A new drawing keeps the place in a long dialog.
+  const scroll = document.querySelector('.dialog .body')?.scrollTop ?? 0;
+  draw();
+  const body = document.querySelector('.dialog .body');
+  if (body) body.scrollTop = scroll;
+});
+document.addEventListener('contextmenu', e => {
+  const line = e.target.closest('[data-line]');
+  if (!line) return;
+  e.preventDefault();
+  const at = Number(line.dataset.line);
+  if (!state.marks.includes(at) && state.marks.length < 20) state.marks.push(at);
+  draw();
+});
+document.addEventListener('input', e => {
+  const d = state.dialog, at = e.target.dataset;
+  if (e.target.id === 'paste') {
+    d.text = e.target.value;
+    document.querySelector('[data-act="next"]').className = `btn ${d.text.trim() ? 'primary' : 'off'}`;
+  } else if (at?.name) {
+    const [list, i] = at.name.split(':');
+    d[list][Number(i)].name = e.target.value;
+    judge();
+  } else if (at?.filter) {
+    const [i, j] = at.filter.split(':').map(Number);
+    d.sets[i].filters[j].name = e.target.value;
+  }
+});
+document.addEventListener('dblclick', e => {
+  const row = e.target.closest('[data-edit]');
+  if (row && !e.target.closest('.box, .btn')) { act(`edit:${row.dataset.edit}`); draw(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && state.rename >= 0) commitRename();
+  else if (e.key === 'Escape') { state.rename = -1; state.menu = null; state.dialog = null; }
+  else if (e.key === 'Enter' && !state.dialog && state.page === 'logcat') apply();
+  else return;
+  draw();
+});
+
+draw();
+</script>
+</body>
+</html>
