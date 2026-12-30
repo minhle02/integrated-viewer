@@ -397,7 +397,7 @@ A view receives its feature's state. It also receives what it must read from oth
 |---|---|
 | `TopBar` | The four groups of the top bar. |
 | `StreamControls`, `StreamPanel` | The device group, and the stream's file in the side panel. |
-| `ExplorerPanel`, `FilterPanel`, `BookmarkPanel`, `FilesPanel` | The side panel, in the tabs **File Explorer** and **Filter & Bookmark**. |
+| `ExplorerPanel`, `FilterPanel`, `BookmarkPanel`, `FilesPanel` | The side panel, in the tabs **Files** and **Filters**. |
 | `LogView`, `SearchPanel` | The log and the search results. Both use `RowTable` and the kit's `VirtualTable`. |
 | `DetailPanel` | The whole selected line. Each value is a `SelectableText`. Two columns when `SelectableText::width` says that every value fits on one line in a column, else one field on each line. |
 | `RowMenu` | The right-click menu. |
@@ -427,7 +427,7 @@ This subsection describes the top bar and its sizes.
 
 This section describes the table that shows the log and the search results.
 
-`VirtualTable` shows the log and the search results. **It holds no rows.** It asks for the rows in view. So its cost does not grow with the log. `table-model` has the arithmetic (`TableScroll`) and the selection (`TableSelect`). The kit has the drawing, the scrollbar, the column drags, the cut text (`TextCut`), and the highlights.
+`VirtualTable` shows the log and the search results. **It holds no rows.** It asks for the rows in view. So its cost does not grow with the log. `table-model` has the arithmetic (`TableScroll`) and the selection (`TableSelect`). The kit has the drawing, the scrollbar, the column drags, the cut text (`TextCut`), and the highlights. A row can have more than one line of text: see [Logcat wrap](../logcat-wrap/DESIGN.md).
 
 ```cpp
 class TableSource {

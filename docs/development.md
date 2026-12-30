@@ -83,16 +83,16 @@ The [Integrated view](#integrated-view) section lists the words that set up a pi
 build/macos-release/apps/logcat-desktop/iv_logcat_desktop path/to/*.log
 ```
 
-It loads the plugins of your plugins folder, and those of `--plugins`. No plugin ships with it: the plugins of the integrated app work on its mirrors. Its release files are the program and the `assets/` folder.
+It loads the plugins of your plugins folder, and those of `--plugins`. The PID finder ships with it. The other plugins of the integrated app do not, because they work on its mirrors. Its release files are the program, and the folders `assets/` and `plugins/`.
 
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
-**Bundled plugins:** the integrated app, desktop and web, ships with all the plugins of `assets/plugins/`. Two CMake settings change that:
+**Bundled plugins:** the integrated app, desktop and web, ships with all the plugins of `assets/plugins/`. The logcat apps ship only the plugins that need no mirror, which are in the list `IV_LOGCAT_APP_PLUGINS` of `cmake/BundledPlugins.cmake`. Two CMake settings change that:
 
 | Setting | Meaning |
 |---|---|
-| `IV_BUNDLED_PLUGINS` | The plugins of `assets/plugins/` that ship: `all` (the default), a list of folder names with `;`, or empty for none. |
-| `IV_EXTRA_PLUGINS` | A list of plugin folders from other places that also ship. A relative path starts at the root of the repository. |
+| `IV_BUNDLED_PLUGINS` | The plugins of `assets/plugins/` that ship: `all` (the default), a list of folder names with `;`, or empty for none. A plugin that is not in the list does not ship with the logcat apps either. |
+| `IV_EXTRA_PLUGINS` | A list of plugin folders from other places that also ship with the integrated app. A relative path starts at the root of the repository. |
 
 ```sh
 cmake --preset macos-release "-DIV_BUNDLED_PLUGINS=navigation;pointer" -DIV_EXTRA_PLUGINS=$HOME/plugins/my-plugin
@@ -324,7 +324,10 @@ uv run scripts/evict_cache.py build/logs
 - `--filters none|plain|mixed|sparse` loads the logs through a fixed set of filters. The filters come from [bench/FilterSets.h](../bench/FilterSets.h).
 - `--search RE` then times a search.
 - `--rows`, `--workers`, `--buffers` and `--block-size` change the sizes. The defaults are the settings of the command-line tool.
+- `--scans N` counts the lines of each tag and PID, counts them with TIDs, and finds the `Start proc` lines, N times each, after the load.
 - Run `iv_bench` with no arguments to see all options.
+
+`build/macos-release/bench/iv_table_bench` measures the time to draw a table of messages, with a max of 1, 4 and 10 text lines. It needs no logs.
 
 Use these rules to measure:
 
@@ -486,6 +489,16 @@ The app opens on the Integrated page. Press **Logcat** in the rail (⌘2, Ctrl+2
 | 53 | Search, then press the **×** of the search results | The search results open under the log, with all the width. **×** closes them, and the log takes all the height again. The text stays in the search field | |
 | 54 | Turn on **Re**, search `(` | The search results open and say why the search was refused. Change the text: they close | |
 | 55 | Click a line, then change the tab of the side panel. Drag the divider above the selected line | The selected line stays under both tabs. The divider changes its height, and the tab keeps room for its content | |
+| 56 | In **Settings**, set **Max lines per message** to 4. Open a log with long messages | Long messages go on more lines under the message column, in the log and in the search results. A message that needs more than 4 lines ends with "…". The logcat widget does not change | |
+| 57 | Set **Max lines per message in the widget** to 3 | Only the logcat widget changes | |
+| 58 | Type 0, then 11, in one of the two settings | The page refuses each value and shows the reason | |
+| 59 | With 10 lines, scroll with the wheel, the keys and the scrollbar, then press End | The scroll is smooth. At the end, the last row is at the bottom edge | |
+| 60 | With 10 lines, click a search result far away in a large log | The log jumps to the line. The line stays in view when the rows above it arrive | |
+| 61 | With 4 lines, click the second line of a message, then drag the edge of the tag column | The full row is selected. The messages wrap again at the new width, and the top row stays | |
+| 62 | With 4 lines, stream from a device | The view follows the last line | |
+| 63 | Turn **Table borders** on in **Settings**. Look at the Logcat page, with a search, and at the logcat widget, in a dark and a light theme | Thin lines separate the rows and the columns in all three tables. No text moves. A message of several lines has a line only under its last one | |
+| 64 | With **Table borders** on, scroll, drag a column edge, select lines and give a filter a **Highlight** color | The lines stay in place under the header edges. The text stays easy to read | |
+| 65 | Close the app and start it again | The two numbers and **Table borders** are the same | |
 
 Items 24 to 34 and 46 to 50 need a device with USB debugging enabled.
 
@@ -557,7 +570,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 5d | Tick two captures of past-streaming-data. Press the Explorer's **Save** icon | The browser downloads one file, `combined.log`. It holds the two captures in the order of their names | |
 | 5e | Open the page with no devices. Press **Save** with no stream running | The button is off. Its tooltip says why | |
 | 5f | Save in Chrome, Firefox and Safari. Reload the page a day later | Each browser downloads the file. Safari is the browser that may refuse a download that comes late. The files made for it (`temp-save`) are gone after a day | |
-| 5g | With a host engine (`?ticket=…`, the example host), open the **File Explorer** tab | One root, named after the ticket. It opens to the logs, with their sizes. It has no close button | |
+| 5g | With a host engine (`?ticket=…`, the example host), open the **Files** tab | One root, named after the ticket. It opens to the logs, with their sizes. It has no close button | |
 | 5h | Tick two of the host's logs. Press **Open** | The "put in order" dialog opens. Then the rows appear | |
 | 5i | Tick two of the host's logs. Press the Explorer's **Save** icon | One download holds both logs, in the order of their names. The status bar says "Saved to …" (no size) | |
 | 5j | Tick host logs, and check **Delete**. Then tick a capture and a host log together | **Delete** is off. It says "Files of the host are not deleted here". With both kinds ticked, **Save** is off too | |
@@ -842,7 +855,7 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png dark select --search sample path/to/a.log   # the Logcat page, set up
 ```
 
-Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT` and `--hide-tag TEXT`. Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
+Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT`, `--hide-tag TEXT` and `--lines N` (the max lines per message, 1 to 10). Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
 
 For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated-web/`. Use Chrome or Edge.
 
@@ -951,6 +964,28 @@ These checks are for the rail, the Logcat page and **New window**. Do them on th
 | 9 | Web page: reload a fork tab | It starts as a plain page: the fork is not done again | |
 | 10 | Web page: show the Logcat page while the mirror runs | The picture of the mirror does not show over the Logcat page. It comes back on the Integrated page | |
 | 11 | Web page: stream, then press **Save** on the Logcat page | The browser downloads the log. The status line says it was saved | |
+
+#### Suggestions and the Plugins tab
+
+These checks are for the PID finder and the **Plugins** tab. Open a log of an Android boot, which has `Start proc` lines. Do them on the desktop apps, then on the web pages. On the web, use Safari and Chrome, because the keyboard after a click depends on the browser.
+
+| # | Do | Expect | OK |
+|---|---|---|---|
+| 1 | On the Logcat page, click the **PID** field. Type a part of a tag, such as `activity` | The rows under **Tags** have the number of PIDs and of lines. The log does not change while you type and wait | |
+| 2 | Click a row | The word becomes `^<PID>$`, joined by `\|` for more than one. The log shows only the lines of these PIDs. The field keeps the keyboard, with the cursor at the end | |
+| 3 | Type `\|` and a part of a package. Select a row with Down, and press Enter | The rows under **Packages** say that they are a guess. Only the last word changes | |
+| 4 | Type the full name of a tag with more than one PID | Each PID has a row under the name. A click takes that one only | |
+| 5 | Type a tag with one wrong character | The row has the chip **Did you mean** | |
+| 6 | Type a word in the **TID** field | Only tags show, with TIDs | |
+| 7 | Add a filter, and type a tag in its **PID** field. Click a row. Then select a row with the keys and press Enter | The rows show in front of the dialog. The dialog stays open | |
+| 8 | In the integrated app, do rows 1 and 2 in the logcat widget | The same | |
+| 9 | Stream from a device. Type a tag again and again for 20 seconds, and scroll | New tags show after some seconds. The scroll stays smooth | |
+| 10 | Turn off **Recent values** on the Settings page. Use the quick filter and the search | No recent values show. The suggestions show. After you turn it on, the values from before are there | |
+| 11 | Click **PID**, then **TID**, then **Tag** in the top bar, also with the Tab key. Then click a case button at the right of the wide field | Each field gets wider while you are in it, and the message gets narrower. A long text shows from its start when it fits. The case button takes the click | |
+| 12 | Open the **Plugins** tab of the side panel | The section **PID finder** is open. It lists 20 processes, under the header **PID**, **Package, or top tag**, **Lines**. A single click on one does nothing. A double click adds its PID to the quick filter. Type a part of a package in its search field: the list narrows at each key, and the field keeps the keyboard | |
+| 13 | Add a second plugin with a logcat panel, such as `sdk/lua/examples/tag-suggestions` | Both sections are closed, if you did not open one before. **Shown** hides a section. A restart keeps the open and the hidden sections | |
+| 14 | Turn off the PID finder on the Settings page | The **Plugins** tab goes, if no other plugin has a panel. The PID field applies after a pause again | |
+| 15 | Use an input method, such as Vietnamese or Japanese, in the **Message** field | The text is correct, as before | |
 
 #### Buttons that a site adds (web)
 

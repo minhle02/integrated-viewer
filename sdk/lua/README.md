@@ -22,6 +22,7 @@ The types are the only list of the calls. This file does not repeat them.
 | [helper](examples/helper/main.lua) | A page that starts a Python program and reads its answer |
 | [app-manager](examples/app-manager/main.lua) | A page with a list, a filter field and shell commands |
 | [search-groups](examples/search-groups/main.lua) | Colors in the rows of the log and of the search results |
+| [tag-suggestions](examples/tag-suggestions/main.lua) | Suggestions in the Tag field, and a panel on the Logcat page |
 
 ## 2. Where plugins run
 

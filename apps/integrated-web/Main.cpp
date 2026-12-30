@@ -28,6 +28,7 @@
 #include "LayoutQuestion.h"
 #include "LayoutSettings.h"
 #include "LogcatLink.h"
+#include "LogcatPart.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
 #include "PruneTask.h"
@@ -41,6 +42,7 @@
 #include "WebHost.h"
 #include "WebMirror.h"
 #include "WebVolumes.h"
+#include "WindowLogAccess.h"
 #include "WindowPlugins.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
@@ -59,6 +61,7 @@
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/ScanGate.h"
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/logcat/capture/CaptureService.h"
@@ -449,12 +452,21 @@ class WebApp {
               return platform::BrowserWindow::openPage(std::string(FORK_KEY) +
                                                        "=" + i_ticket);
             }),
-        m_logcatEffects(makeEngine(), m_host, m_volumes, nullptr, &m_streamer,
+        m_gate(makeEngine()),
+        m_logcatEffects(m_gate, m_host, m_volumes, nullptr, &m_streamer,
                         &m_store),
-        m_engineSource(*m_engine),
+        m_engineSource(m_gate),
         m_streamSource(m_streamer),
         m_logcatRuntime(startState(), m_logcatEffects,
                         {m_engineSource, m_streamSource}, m_window->waker()),
+        m_logAccess(
+            m_gate, m_plugins.host(),
+            [this]() -> const logcat::AppState& {
+              return m_logcatRuntime.state();
+            },
+            [this](logcat::AppMsg i_msg) {
+              m_logcatRuntime.dispatch(std::move(i_msg));
+            }),
         // The links, the menu bar and the window.
         m_scrcpyLink(m_first.runtime()),
         m_terminalLink(m_terminalRuntime),
@@ -493,6 +505,9 @@ class WebApp {
     m_pageMemory.offers = {.devices = true, .newWindow = true};
     m_pageMemory.painter = &m_plugins.logPainter();
     m_logcatMemory.painter = &m_plugins.logPainter();
+    m_pageMemory.suggester = &m_plugins.fieldSuggester();
+    m_pageMemory.sideTabExtra = &m_plugins.logcatPanels();
+    m_logcatMemory.suggester = &m_plugins.fieldSuggester();
     // The View panel of each page: the layouts of the Integrated page, and the
     // alignment of its mirrors. Only a layout closes the panel.
     m_panels = {{{.draw =
@@ -523,11 +538,21 @@ class WebApp {
                                 m_logcatRuntime.dispatcher());
     };
     // The Appearance part of the settings page is the theme of the menu bar.
-    m_plugins.setAppParts({apps::AppearancePart::make(
-        [this] { return m_bar.state().theme; },
-        [this](std::optional<std::string> i_name) {
-          m_bar.dispatch(menubar::ThemePicked{std::move(i_name)});
-        })});
+    m_plugins.setAppParts(
+        {apps::AppearancePart::make([this] { return m_bar.state().theme; },
+                                    [this](std::optional<std::string> i_name) {
+                                      m_bar.dispatch(menubar::ThemePicked{
+                                          std::move(i_name)});
+                                    }),
+         apps::LogcatPart::make(
+             std::array{logcat::LOG_VIEW_KIND_PAGE,
+                        logcat::LOG_VIEW_KIND_WIDGET},
+             [this]() -> const logcat::AppState& {
+               return m_logcatRuntime.state();
+             },
+             [this](logcat::AppMsg i_msg) {
+               m_logcatRuntime.dispatch(std::move(i_msg));
+             })});
     m_pages.settings = [this] {
       const std::vector<settingspage::PluginRow> rows = m_plugins.pluginRows();
       settingspage::SettingsPageView::draw(
@@ -582,7 +607,7 @@ class WebApp {
     return text ? apps::ForkStart::read(*text) : std::nullopt;
   }
 
-  // Makes the engine, and gives it for the effects to hold.
+  // Makes the engine, and gives it for the gate to hold.
   logcat::Engine& makeEngine() {
     m_files.route(ports::VOLUME_ID_FILES, m_pickedFiles);
     m_files.route(ports::VOLUME_ID_CAPTURES, m_captures);
@@ -645,10 +670,13 @@ class WebApp {
   std::unique_ptr<logcat::Engine> m_engine;
   web::WebHost m_host;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
+  // The scans of the plugins go through it, beside the app.
+  logcat::ScanGate m_gate;
   logcat::LogcatEffects m_logcatEffects;
   logcat::EngineSource m_engineSource;
   logcat::StreamSource m_streamSource;
   mvu::Runtime<logcat::AppUpdate> m_logcatRuntime;
+  apps::WindowLogAccess m_logAccess;
   logcat::LogcatWidgetMemory m_logcatMemory;
   logcat::LogcatWidgetResult m_after;  // of the last frame drawn
   logcat::AppViewMemory m_pageMemory;

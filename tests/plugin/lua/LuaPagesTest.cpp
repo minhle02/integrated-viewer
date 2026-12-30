@@ -277,10 +277,13 @@ TEST_CASE("LuaPages: an event runs its handler with the value") {
     onEdit = function(t) print("edit", t) end })
   page:add(ui.Tabs{ onChanged = function(tab) print("tab", tab) end,
     { title = "A", content = ui.Text{} } })
-  page:add(ui.Text{ text = "no handler" }))"));
+  page:add(ui.Text{ text = "no handler" })
+  page:add(ui.ListRow{ prefix = "    7", text = "row",
+    onDoublePressed = function() print("double") end }))"));
   REQUIRE(loaded->error().empty());
   const auto& kids = rootOf(*loaded).children;
-  REQUIRE(kids.size() == 5U);
+  REQUIRE(kids.size() == 6U);
+  CHECK(std::get<ListRow>(kids[5]->node).prefix == "    7");
   const auto run = [&](const size_t i_index, const ComponentEventKind i_kind,
                        ComponentValue i_value) {
     loaded->plugin->handle({.component = kids[i_index],
@@ -296,6 +299,57 @@ TEST_CASE("LuaPages: an event runs its handler with the value") {
   CHECK(run(2, COMPONENT_EVENT_KIND_EDITED, std::string("h")) == "edit\th");
   CHECK(run(3, COMPONENT_EVENT_KIND_CHANGED, int64_t{1}) == "tab\t1");
   CHECK(run(4, COMPONENT_EVENT_KIND_PRESSED, {}) == "tab\t1");
+  CHECK(run(5, COMPONENT_EVENT_KIND_PRESSED, {}) == "tab\t1");
+  CHECK(run(5, COMPONENT_EVENT_KIND_DOUBLE_PRESSED, {}) == "double");
+}
+
+TEST_CASE("LuaPages: a logcat panel builds once, and hears of each open") {
+  const auto loaded = test::load(R"(plugin.registerLogcatPanel{
+  build = function(panel)
+    print("build " .. tostring(panel.id) .. " " .. tostring(panel:isShown()))
+    panel:add(ui.Text{ text = "hello" })
+  end,
+  onOpen = function(panel)
+    print("open " .. #panel:children())
+    task.sleep(0)
+    print("shown " .. tostring(panel:isShown()))
+  end })");
+  REQUIRE(loaded->error().empty());
+  LuaPlugin& plugin = *loaded->plugin;
+  CHECK(plugin.registry().logcatPanel.has_value());
+  CHECK(plugin.logcatPanelTree() == nullptr);
+  plugin.openLogcatPanel();
+  plugin.openLogcatPanel();  // it is open
+  loaded->tick();
+  plugin.closeLogcatPanel();
+  plugin.openLogcatPanel();
+  plugin.closeLogcatPanel();
+  loaded->tick();
+  REQUIRE(plugin.logcatPanelTree() != nullptr);
+  CHECK(plugin.logcatPanelTree()->children.size() == 1U);
+  std::vector<std::string> said;
+  for (const auto& line : plugin.log().lines()) {
+    if (has(line.text, "build ") || has(line.text, "open ") ||
+        has(line.text, "shown ")) {
+      said.push_back(line.text);
+    }
+  }
+  CHECK(said == std::vector<std::string>{"build nil true", "open 1",
+                                         "shown true", "open 1",
+                                         "shown false"});
+  CHECK(loaded->error().empty());
+}
+
+TEST_CASE("LuaPages: a wrong logcat panel fails the load") {
+  const auto error = [](const std::string& i_script) {
+    return test::load(i_script)->error();
+  };
+  const std::string good =
+      "plugin.registerLogcatPanel{ build = function() end }\n";
+  CHECK(has(error(good + good), "works once in a plugin"));
+  CHECK(has(error("plugin.registerLogcatPanel{}"), "build must be a function"));
+  CHECK(has(error("plugin.registerLogcatPanel{ build = print, title = 'x' }"),
+            "unknown field \"title\""));
 }
 
 }  // namespace iv::plugin

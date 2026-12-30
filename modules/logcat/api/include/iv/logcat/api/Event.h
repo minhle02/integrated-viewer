@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -112,8 +113,32 @@ struct CopyReady {
   std::vector<Row> rows;
 };
 
+// The lines of one tag.
+struct TagCount {
+  std::string tag;
+  uint64_t lines = 0U;
+  // The IDs that wrote them, the one with the most lines first, and how many
+  // each wrote.
+  std::vector<uint32_t> ids;
+  std::vector<uint64_t> idLines;
+};
+
+// The answer to CountLinesByTag or to FindLines. With an error, there is
+// nothing else in it.
+struct ScanDone {
+  uint64_t run = 0U;
+  uint64_t ticket = 0U;
+  uint64_t lineCount = 0U;  // the lines that it covers
+  // Something is missing: lines after the limit, or the tags and IDs with the
+  // fewest lines, as there are too many.
+  bool cut = false;
+  std::vector<TagCount> tags;  // of CountLinesByTag, the most lines first
+  std::vector<Row> rows;       // of FindLines
+  std::optional<base::Error> error;
+};
+
 using Event = std::variant<LoadProgress, PanelProgress, PanelFinished,
                            PanelError, RowsReady, LoadFinished, EngineError,
-                           CopyReady, CacheChecking, CacheChecked>;
+                           CopyReady, CacheChecking, CacheChecked, ScanDone>;
 
 }  // namespace iv::logcat

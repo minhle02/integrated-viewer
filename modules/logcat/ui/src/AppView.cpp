@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "iv/logcat/app/AppUpdate.h"
@@ -48,9 +49,6 @@ struct Features {
   mvu::Dispatch<SearchMsg> search;
   mvu::Dispatch<StreamMsg> stream;
 };
-
-constexpr std::array<std::string_view, SIDE_TAB_MAX> SIDE_TABS = {
-    "File Explorer", "Filter & Bookmark"};
 
 // The filters, taking the height there is, and the bookmarks under them.
 void filterTab(const AppState& i_state, const ui::Look& i_look,
@@ -94,9 +92,18 @@ void explorerTab(const AppState& i_state, const ui::Look& i_look,
 void sidePanel(const AppState& i_state, const ui::Look& i_look,
                AppViewMemory& o_memory, const Features& i_features) {
   ui::SidePanel::begin({.id = "side", .width = o_memory.sideWidth}, i_look);
+  SideTabExtra* const extra = o_memory.sideTabExtra;
+  const bool offered = extra != nullptr && extra->isOffered();
+  if (!offered && o_memory.sideTab == SIDE_TAB_EXTRA) {
+    o_memory.sideTab = SIDE_TAB_FILTERS;
+  }
+  const std::array<std::string_view, SIDE_TAB_MAX> names = {
+      "Files", "Filters", offered ? extra->label() : std::string_view()};
+  const std::span<const std::string_view> labels =
+      std::span(names).first(offered ? SIDE_TAB_MAX : SIDE_TAB_EXTRA);
   const auto tab = static_cast<uint32_t>(o_memory.sideTab);
   if (const std::optional<uint32_t> clicked = ui::TabBar::draw(
-          {.id = "side-tabs", .labels = SIDE_TABS, .chosen = tab}, i_look)) {
+          {.id = "side-tabs", .labels = labels, .chosen = tab}, i_look)) {
     o_memory.sideTab = static_cast<SideTab>(*clicked);
   }
   const float height = ImGui::GetContentRegionAvail().y;
@@ -107,6 +114,8 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
                     ImVec2(0.0F, std::max(1.0F, height - detail - SPLITTER)));
   if (o_memory.sideTab == SIDE_TAB_EXPLORER) {
     explorerTab(i_state, i_look, i_features);
+  } else if (o_memory.sideTab == SIDE_TAB_EXTRA) {
+    extra->draw(i_look);
   } else {
     filterTab(i_state, i_look, o_memory, i_features);
   }
@@ -130,6 +139,7 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
 // there is a search. Whether a table needs another frame.
 bool mainArea(const AppState& i_state, const ui::Look& i_look,
               AppViewMemory& o_memory, const Features& i_features) {
+  const uint32_t maxLines = i_state.maxLines.at(LOG_VIEW_KIND_PAGE);
   const float height = ImGui::GetContentRegionAvail().y;
   const bool searched = SearchUpdate::isShown(i_state.search);
   const float highest = std::max(LOWEST_BOTTOM, height - LOWEST_LOG);
@@ -138,7 +148,8 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
   ImGui::BeginChild("log", ImVec2(0.0F, std::max(1.0F, log)));
   bool animating = LogView::draw(
       {i_state.log, i_state.files, i_state.filters, i_state.bookmarks,
-       i_state.stream, o_memory.offers.devices, true, true, o_memory.painter},
+       i_state.stream, o_memory.offers.devices, true, true, o_memory.painter,
+       maxLines, i_state.tableBorders},
       i_look, o_memory.log, i_features.log, i_features.files,
       i_features.bookmarks);
   ImGui::EndChild();
@@ -154,11 +165,12 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
                                              i_look, o_memory.bottomSplitter)
                               .value_or(o_memory.bottomHeight);
   ImGui::BeginChild("search", ImVec2(0.0F, 0.0F));
-  animating = SearchPanel::draw({i_state.search, i_state.filters,
-                                 i_state.bookmarks, o_memory.painter},
-                                i_look, o_memory.results, i_features.search,
-                                i_features.bookmarks) ||
-              animating;
+  animating =
+      SearchPanel::draw({i_state.search, i_state.filters, i_state.bookmarks,
+                         o_memory.painter, maxLines, i_state.tableBorders},
+                        i_look, o_memory.results, i_features.search,
+                        i_features.bookmarks) ||
+      animating;
   ImGui::EndChild();
   return animating;
 }
@@ -189,7 +201,8 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
                     .following = i_state.log.rows.scroll.following,
                     .devices = offers.devices,
                     .newWindow = offers.newWindow,
-                    .canFork = AppUpdate::canFork(i_state)},
+                    .canFork = AppUpdate::canFork(i_state),
+                    .suggester = o_memory.suggester},
                    i_look, o_memory.top,
                    {features.files, features.filters, features.save,
                     features.search, features.stream, i_dispatch});
@@ -214,7 +227,16 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
   StatusLine::draw(i_state, {.devices = offers.devices}, i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
   ExplorerPanel::drawDialogs(i_state.explorer, i_look, features.explorer);
-  FilterDialog::draw(i_look, o_memory.filterDialog, features.filters);
+  FilterDialog::draw(i_look, o_memory.suggester, o_memory.filterDialog,
+                     features.filters);
+  // The dialog keeps its last field when it closes.
+  const bool inDialog = o_memory.filterDialog.open;
+  const SuggestMemory& suggest =
+      inDialog ? o_memory.filterDialog.suggest : o_memory.top.suggest;
+  if (o_memory.suggester != nullptr && !FieldDropDown::isSeen(suggest)) {
+    o_memory.suggester->see(std::nullopt);
+  }
+  result.animating = result.animating || FieldDropDown::isReturning(suggest);
   if (const std::optional<double> later =
           CacheCheckDialog::draw(i_state.files, i_look, o_memory.cacheCheck)) {
     result.redrawAfter = std::min(result.redrawAfter.value_or(*later), *later);

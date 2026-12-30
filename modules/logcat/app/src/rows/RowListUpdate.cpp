@@ -94,6 +94,12 @@ ui::RowRange inView(const RowListState& i_state) {
   return view;
 }
 
+// How many rows a screen can need. Those in view can be tall and few, and the
+// next ones short.
+uint64_t reach(const RowListState& i_state) {
+  return std::max(inView(i_state).count, std::min(i_state.fits, TALLEST_VIEW));
+}
+
 // Whether there are rows on screen that must follow the end of the list.
 bool isFollowing(const RowListState& i_state) {
   return i_state.scroll.following && inView(i_state).count > 0U;
@@ -116,22 +122,22 @@ void want(RowListState& o_state, Outs& o_out) {
     // One at a time: a newer fetch would take the place of the one on its way,
     // and with rows coming fast none would ever be the newest.
     if (!o_state.pending) {
-      const uint64_t count =
-          std::min(*o_state.ahead, std::max(view.count * 2U, FEWEST_AT_END));
+      const uint64_t count = std::min(
+          *o_state.ahead, std::max(reach(o_state) * 2U, FEWEST_AT_END));
       ask({*o_state.ahead - count, count}, o_state, o_out);
     }
     return;
   }
-  const ui::RowRange near = around(view, view.count / 2U, o_state.rowCount);
+  const ui::RowRange near = around(view, reach(o_state) / 2U, o_state.rowCount);
   if (!covers(heldRows(o_state), near) && !isAsked(o_state, near)) {
-    ask(around(view, view.count, o_state.rowCount), o_state, o_out);
+    ask(around(view, reach(o_state), o_state.rowCount), o_state, o_out);
   }
 }
 
 // Asks for the screen from a line on, and one more below it, and waits.
 void seek(const LineId i_line, const SeekPurpose i_purpose, const bool i_stale,
           const uint64_t i_rowCount, RowListState& o_state, Outs& o_out) {
-  const uint64_t count = std::max<uint64_t>(inView(o_state).count, 1U) * 2U;
+  const uint64_t count = std::max<uint64_t>(reach(o_state), 1U) * 2U;
   const uint64_t ticket = ++o_state.lastTicket;
   o_state.pending.reset();
   o_state.jumpTo.reset();
@@ -152,6 +158,7 @@ void abandon(const RowsSeeking& i_seek, RowListState& o_state) {
 
 void on(const RowsReported& i_msg, RowListState& o_state, Outs& o_out) {
   o_state.jumpTo.reset();  // the table has had it
+  o_state.fits = i_msg.fits;
   if (const auto* const sought = std::get_if<RowsSeeking>(&o_state.phase)) {
     // Selecting in stale rows means nothing, so only scrolling counts there.
     const bool acted = moved(o_state.scroll, i_msg.scroll) ||

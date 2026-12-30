@@ -71,7 +71,10 @@ constexpr const char* const USAGE =
     "                  1 << level, from Verbose 1 to Silent 7 (Error is 32)\n"
     "  --search RE     then time a search for this pattern\n"
     "  --search-repeat N  do the search N times, with it off between, and\n"
-    "                  report the fastest and the median (default 1)\n";
+    "                  report the fastest and the median (default 1)\n"
+    "  --scans N       then time the scans N times: the lines of each tag and\n"
+    "                  PID, those of each tag and TID, the first 10,000\n"
+    "                  \"Start proc\" lines, and lines that are not there\n";
 
 // While loading, the next fetch is sent no sooner than a frame after the last.
 constexpr std::chrono::milliseconds FRAME{16};
@@ -90,6 +93,7 @@ struct Settings {
   uint32_t quickRepeat = 1U;
   std::optional<logcat::TextMatch> search;
   uint32_t searchRepeat = 1U;
+  uint32_t scans = 0U;  // how many times each scan is timed
   std::filesystem::path folder;
 };
 
@@ -146,6 +150,8 @@ std::optional<Settings> parse(const std::span<const char* const> i_arguments) {
     }
     if (name == "--search-repeat") {
       settings.searchRepeat = static_cast<uint32_t>(*value);
+    } else if (name == "--scans") {
+      settings.scans = static_cast<uint32_t>(*value);
     } else if (name == "--quick-repeat") {
       settings.quickRepeat = static_cast<uint32_t>(*value);
     } else if (name == "--quick-levels") {
@@ -232,7 +238,7 @@ class LoadRun {
     if (loaded) {
       fetchAfterLoad();
       loaded = (!m_settings.quick || quickRepeated()) &&
-               (!m_settings.search || searchRepeated());
+               (!m_settings.search || searchRepeated()) && scansRepeated();
     }
     m_engine.reset();
     m_pool.shutdown();
@@ -353,6 +359,60 @@ class LoadRun {
       m_searchTimes.push_back(*m_searchTime);
     }
     return true;
+  }
+
+  // Times each scan as many times as asked.
+  bool scansRepeated() {
+    logcat::FindLines starts{0U, {}, 10000U};
+    starts.where.tag = logcat::TextMatch{"^ActivityManager$", false};
+    starts.where.message = logcat::TextMatch{"^Start proc ", false};
+    // It reads the whole log, as a search below its limit does.
+    logcat::FindLines none = starts;
+    none.where.message = logcat::TextMatch{"^Start proc x", false};
+    for (uint32_t time = 0U; time < m_settings.scans; ++time) {
+      if (!scan("lines by tag and PID",
+                logcat::CountLinesByTag{0U, logcat::TAG_COUNT_ID_PID}) ||
+          !scan("lines by tag and TID",
+                logcat::CountLinesByTag{0U, logcat::TAG_COUNT_ID_TID}) ||
+          !scan("Start proc lines", starts) ||
+          !scan("lines that are not there", none)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Posts one scan, and prints how long its answer took.
+  bool scan(const std::string_view i_name, logcat::Request i_request) {
+    const auto start = Clock::now();
+    if (!post(std::move(i_request))) {
+      return false;
+    }
+    while (Clock::now() - start < STALLED_AFTER) {
+      if (!m_wake.try_acquire_for(std::chrono::milliseconds(100))) {
+        continue;
+      }
+      for (const logcat::Event& event : m_engine->drain()) {
+        const auto* const done = std::get_if<logcat::ScanDone>(&event);
+        if (done == nullptr) {
+          continue;
+        }
+        if (done->error) {
+          std::println(stderr, "iv_bench: {}", done->error->message);
+          return false;
+        }
+        uint64_t pairs = 0U;
+        for (const logcat::TagCount& tag : done->tags) {
+          pairs += tag.ids.size();
+        }
+        std::println("{}: {:.0f} ms, tags: {}, pairs: {}, rows: {}, cut: {}",
+                     i_name, millisecondsSince(start), done->tags.size(), pairs,
+                     done->rows.size(), done->cut);
+        return true;
+      }
+    }
+    std::println(stderr, "iv_bench: no answer from the engine");
+    return false;
   }
 
   // Searches what is loaded, fetching the first screen of hits as soon as there

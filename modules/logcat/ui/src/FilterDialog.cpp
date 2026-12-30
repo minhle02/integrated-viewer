@@ -4,6 +4,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -92,23 +93,36 @@ void levelRow(const ui::Look& i_look, Predicate& o_when) {
 }
 
 // The four pattern fields. Whether Enter was pressed in one.
-bool patternRows(const ui::Look& i_look, FilterDialogMemory& o_memory) {
+bool patternRows(const ui::Look& i_look, FieldSuggester* const i_suggester,
+                 FilterDialogMemory& o_memory) {
   bool entered = false;
   for (size_t index = 0U; index < FIELDS.size(); ++index) {
     ImGui::PushID(static_cast<int>(index));
     label(FIELDS.at(index), i_look);
     const float width =
         ImGui::GetContentRegionAvail().x - ASPECT_WIDTH - ui::SPACING_4;
+    const auto field = static_cast<SuggestField>(index);
+    std::string& pattern = o_memory.patterns.at(index);
+    const std::optional<FieldReturn> back =
+        FieldDropDown::before(field, pattern, i_suggester, o_memory.suggest);
     const ui::TextFieldResult typed =
         ui::TextField::draw({.id = "pattern",
-                             .value = o_memory.patterns.at(index),
+                             .value = pattern,
                              .width = width,
-                             .monospace = true},
+                             .monospace = true,
+                             .edit = FieldDropDown::editOf(back)},
                             i_look);
     if (typed.changed) {
-      o_memory.patterns.at(index) = *typed.changed;
+      pattern = *typed.changed;
     }
-    entered = entered || typed.entered;
+    // No recent values here. On a row, Enter picks it, and does not apply.
+    const DropOutcome dropped =
+        FieldDropDown::draw({.field = field,
+                             .text = pattern,
+                             .suggester = i_suggester,
+                             .isPicked = back && back->isPick},
+                            typed, i_look, o_memory.suggest);
+    entered = entered || dropped.entered;
     ImGui::SameLine(0.0F, ui::SPACING_4);
     if (ui::ToggleButton::draw({.id = "case",
                                 .label = ui::ICON_CASE_SENSITIVE,
@@ -138,6 +152,7 @@ FilterItem itemOf(const FilterDialogMemory& i_memory) {
 
 // Draws the content. Whether to apply, or nothing if the dialog stays.
 std::optional<bool> content(const ui::Look& i_look,
+                            FieldSuggester* const i_suggester,
                             FilterDialogMemory& o_memory) {
   label("Name", i_look);
   const ui::TextFieldResult name = ui::TextField::draw(
@@ -172,7 +187,8 @@ std::optional<bool> content(const ui::Look& i_look,
   }
   styleRow(i_look, o_memory.item);
   levelRow(i_look, o_memory.item.filter.when);
-  const bool entered = patternRows(i_look, o_memory) || name.entered;
+  const bool entered =
+      patternRows(i_look, i_suggester, o_memory) || name.entered;
 
   const bool blank = FilterRules::isBlank(itemOf(o_memory));
   std::optional<bool> done;
@@ -211,7 +227,9 @@ void FilterDialog::openEdit(FilterDialogMemory& o_memory,
   }
 }
 
-void FilterDialog::draw(const ui::Look& i_look, FilterDialogMemory& o_memory,
+void FilterDialog::draw(const ui::Look& i_look,
+                        FieldSuggester* const i_suggester,
+                        FilterDialogMemory& o_memory,
                         const mvu::Dispatch<FiltersMsg>& i_dispatch) {
   const ui::DialogResult dialog =
       ui::Dialog::begin({.id = "filter",
@@ -222,7 +240,7 @@ void FilterDialog::draw(const ui::Look& i_look, FilterDialogMemory& o_memory,
   if (!dialog.visible) {
     return;
   }
-  std::optional<bool> done = content(i_look, o_memory);
+  std::optional<bool> done = content(i_look, i_suggester, o_memory);
   if (dialog.dismissed) {
     done = false;
   }

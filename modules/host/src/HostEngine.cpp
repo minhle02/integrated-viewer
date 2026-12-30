@@ -25,6 +25,10 @@ void withoutRows(logcat::Event& o_event) {
     ready->rows.clear();
   } else if (auto* const copy = std::get_if<logcat::CopyReady>(&o_event)) {
     copy->rows.clear();
+  } else if (auto* const scan = std::get_if<logcat::ScanDone>(&o_event)) {
+    scan->rows.clear();
+    scan->tags.clear();
+    scan->cut = true;
   }
 }
 

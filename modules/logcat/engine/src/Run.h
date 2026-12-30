@@ -16,6 +16,7 @@
 #include "PanelSet.h"
 #include "Recheck.h"
 #include "RunContext.h"
+#include "Scans.h"
 #include "WorkerResult.h"
 #include "cache/FileCaches.h"
 #include "iv/base/Error.h"
@@ -42,6 +43,7 @@ namespace iv::logcat {
 //   BlockList     the blocks it has given out
 //   PanelSet      what each panel takes of those blocks, and its fetches
 //   Recheck       the blocks that are stale for newer layers
+//   Scans         the questions about all lines, answered one after another
 //
 // A new set of layers does not start a new load. It makes the committed blocks
 // stale from its lowest changed layer, and the panels that show that layer or
@@ -68,7 +70,8 @@ class Run : public std::enable_shared_from_this<Run> {
   // files.
   void grow(const ports::FileExtent& i_capture);
 
-  // From now on, nothing leaves the run: its events and tasks are dropped.
+  // From now on, nothing leaves the run: its events and tasks are dropped. Its
+  // scans are answered with an error first.
   // Results still to come can be handled as before.
   void detach();
 
@@ -82,6 +85,9 @@ class Run : public std::enable_shared_from_this<Run> {
 
   // Answers with CopyReady, with rows of a panel.
   void copy(const FetchCopy& i_request);
+
+  // Answers with ScanDone.
+  void scan(ScanRequest i_request);
 
   // Takes these layers, which differ from the last in at least one version.
   void setLayer(std::shared_ptr<const LayerSet> i_layers);
@@ -105,6 +111,8 @@ class Run : public std::enable_shared_from_this<Run> {
   void on(RecheckReadFailed i_result);
   void on(BlockRechecked i_result);
   void on(const RecheckFailed& i_result);
+  void on(BlockScanned i_result);
+  void on(const ScanFailed& i_result);
 
  private:
   // Posts the check of the next file's cache, or starts reading once all are
@@ -146,6 +154,7 @@ class Run : public std::enable_shared_from_this<Run> {
   GatedExecutor m_loadWorkers;
   GatedExecutor m_recheckWorkers;
   GatedExecutor m_rowWorkers;
+  GatedExecutor m_scanWorkers;
   GatedExecutor m_followWorkers;  // the tasks that follow caches
   std::vector<ports::FileRef> m_refs;
   FileCaches m_caches;
@@ -153,6 +162,7 @@ class Run : public std::enable_shared_from_this<Run> {
   PanelSet m_panels;
   LoadPipeline m_pipeline;
   Recheck m_recheck;
+  Scans m_scans;
 };
 
 }  // namespace iv::logcat

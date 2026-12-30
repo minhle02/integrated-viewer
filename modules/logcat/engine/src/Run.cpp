@@ -18,6 +18,7 @@ Run::Run(const uint64_t i_number, std::vector<ports::FileRef> i_refs,
       m_loadWorkers(i_ports.executor),
       m_recheckWorkers(i_ports.executor),
       m_rowWorkers(i_ports.executor),
+      m_scanWorkers(i_ports.executor),
       m_followWorkers(i_ports.executor),
       m_refs(std::move(i_refs)),
       m_caches(i_ports.files, i_settings.useCache ? i_ports.caches : nullptr,
@@ -29,7 +30,9 @@ Run::Run(const uint64_t i_number, std::vector<ports::FileRef> i_refs,
       m_pipeline(m_context, m_caches, i_ports.files, m_refs, m_loadWorkers,
                  i_settings, i_capture),
       m_recheck(m_context, m_blocks, m_panels, i_ports.files, m_refs,
-                m_caches.folders(), m_recheckWorkers, i_settings.bufferCount) {
+                m_caches.folders(), m_recheckWorkers, i_settings.bufferCount),
+      m_scans(m_context, m_blocks, i_ports.files, m_refs, m_caches.folders(),
+              m_scanWorkers) {
   if (m_refs.empty()) {
     m_panels.finishAll();  // there is nothing to load
   }
@@ -51,10 +54,12 @@ void Run::grow(const ports::FileExtent& i_capture) {
 }
 
 void Run::detach() {
+  m_scans.cancel();  // who asked waits for an answer
   m_context.events.close();
   m_loadWorkers.stop();
   m_recheckWorkers.stop();
   m_rowWorkers.stop();
+  m_scanWorkers.stop();
   m_followWorkers.stop();
 }
 
@@ -71,6 +76,10 @@ void Run::fetch(const FetchRows& i_request) {
 
 void Run::copy(const FetchCopy& i_request) {
   m_panels.copy(shared_from_this(), i_request, outlook());
+}
+
+void Run::scan(ScanRequest i_request) {
+  m_scans.add(shared_from_this(), std::move(i_request));
 }
 
 void Run::setLayer(std::shared_ptr<const LayerSet> i_layers) {
@@ -180,6 +189,10 @@ void Run::on(const RecheckFailed& i_result) {
     advancePanels();  // fetches that waited for rows that will not come
   }
 }
+
+void Run::on(BlockScanned i_result) { m_scans.scanned(std::move(i_result)); }
+
+void Run::on(const ScanFailed& i_result) { m_scans.failed(i_result); }
 
 void Run::checkOrRead() {
   if (const std::optional<uint32_t> file = m_caches.nextUnchecked()) {

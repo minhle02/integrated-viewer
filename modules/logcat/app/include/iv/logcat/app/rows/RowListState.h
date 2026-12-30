@@ -51,6 +51,7 @@ struct RowListState {
   std::map<uint64_t, Row> picked;
   std::optional<uint64_t> jumpTo;  // a row for the table to bring into view
   ui::RowRange visible;            // the rows in view, as the table last said
+  uint64_t fits = 0U;              // the most rows in view, as it said too
   uint64_t firstHeld = 0U;         // row number of held[0]
   std::vector<Row> held;
   // The ids of the filters that match each held row, by index, as RowMarks

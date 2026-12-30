@@ -11,6 +11,7 @@
 #include "AdbSourceBindings.h"
 #include "Bindings.h"
 #include "ComponentBindings.h"
+#include "LogFieldBindings.h"
 #include "LogPaintBindings.h"
 #include "LuaApi.h"
 #include "OptionBindings.h"
@@ -218,6 +219,7 @@ struct LuaPlugin::Impl {
       lua = nullptr;
     }
     scheduler.reset();
+    context.logField = {};  // its functions are gone
     context.scheduler = nullptr;
     context.currentTask = nullptr;
   }
@@ -274,6 +276,26 @@ struct LuaPlugin::Impl {
 
   bool isOn() const { return !error && lua != nullptr; }
 
+  // A page starts to show, if it did not: i_build runs at the first time, then
+  // i_onShow, whose name in the log is i_name.
+  void showPage(const PageCall& i_build,
+                const std::optional<FunctionRef>& i_onShow,
+                const std::string_view i_name) {
+    PluginContext::PageState& page = context.pageAt(i_build.page);
+    if (page.shown) {
+      return;
+    }
+    page.shown = true;
+    if (!page.root) {
+      page.root = std::make_shared<Component>();
+      page.root->node = Column{};
+      startPageTask(i_build, "build");
+    }
+    if (i_onShow && isOn()) {
+      startPageTask({.page = i_build.page, .function = *i_onShow}, i_name);
+    }
+  }
+
   // The index of a rail page in the registry, by its id.
   std::optional<size_t> pageIndex(const std::string_view i_id) const {
     const auto& pages = context.registry.railPages;
@@ -287,18 +309,25 @@ struct LuaPlugin::Impl {
   // Runs the maker of a task that is on the stack with its light userdata,
   // then the new task. i_dropped: the warning when too many tasks live.
   void startMade(const std::string_view i_dropped) {
+    if (const std::optional<uint64_t> id = made(i_dropped)) {
+      runNew(*id);
+    }
+  }
+
+  // The same, but the new task does not run yet. None if there is no task.
+  std::optional<uint64_t> made(const std::string_view i_dropped) {
     if (auto message = Sandbox::call(lua, 1, 1)) {
       failAt(std::move(*message));
-      return;
+      return std::nullopt;
     }
     if (lua_isnil(lua, -1)) {
       lua_pop(lua, 1);
       warn(i_dropped);
-      return;
+      return std::nullopt;
     }
     const auto id = static_cast<uint64_t>(lua_tointeger(lua, -1));
     lua_pop(lua, 1);
-    runNew(id);
+    return id;
   }
 
   // build, onShow or onHide of a page, as a task of the plugin.
@@ -509,20 +538,27 @@ void LuaPlugin::showPage(const std::string_view i_id) {
   if (!index || !impl.isOn()) {
     return;
   }
-  PluginContext::PageState& page = impl.context.pages.at(*index);
-  if (page.shown) {
-    return;
-  }
-  page.shown = true;
   const RailPageSpec& spec = impl.context.registry.railPages.at(*index);
-  if (!page.root) {
-    page.root = std::make_shared<Component>();
-    page.root->node = Column{};
-    impl.startPageTask({.page = *index, .function = spec.build}, "build");
+  impl.showPage({.page = *index, .function = spec.build}, spec.onShow,
+                "onShow");
+}
+
+const Component* LuaPlugin::logcatPanelTree() const {
+  return m_impl->context.logcatPanel.root.get();
+}
+
+void LuaPlugin::openLogcatPanel() {
+  Impl& impl = *m_impl;
+  if (const auto& spec = impl.context.registry.logcatPanel;
+      spec && impl.isOn()) {
+    impl.showPage(
+        {.page = PluginContext::LOGCAT_PANEL, .function = spec->build},
+        spec->onOpen, "onOpen");
   }
-  if (spec.onShow && impl.isOn()) {
-    impl.startPageTask({.page = *index, .function = *spec.onShow}, "onShow");
-  }
+}
+
+void LuaPlugin::closeLogcatPanel() {
+  m_impl->context.logcatPanel.shown = false;
 }
 
 void LuaPlugin::hidePage(const std::string_view i_id) {
@@ -707,6 +743,90 @@ bool LuaPlugin::connectsAdb() const {
 bool LuaPlugin::finishExec(const ExecDone& i_done) {
   Impl& impl = *m_impl;
   return impl.scheduler && impl.scheduler->deliverExec(i_done);
+}
+
+bool LuaPlugin::finishScan(LogScanDone& o_done) {
+  Impl& impl = *m_impl;
+  return impl.scheduler && impl.scheduler->deliverScan(o_done);
+}
+
+void LuaPlugin::editLogField(const LogFieldText& i_field) {
+  Impl& impl = *m_impl;
+  const std::optional<LogFieldListener>& listener =
+      impl.context.registry.logFieldListener;
+  if (!impl.isOn() || !listener) {
+    return;
+  }
+  PluginContext::LogField& field = impl.context.logField;
+  const bool isSame = field.text && field.text->slot == i_field.slot;
+  if (!isSame) {
+    leaveLogField();
+  }
+  if (!impl.isOn() || !listener->slots.at(i_field.slot)) {
+    return;
+  }
+  if (const auto task = std::exchange(field.editTask, std::nullopt)) {
+    cancel(*task);  // its <close> variables may turn the plugin off
+    if (!impl.isOn()) {
+      return;
+    }
+  }
+  field.text = i_field;
+  ++field.revision;
+  field.isHeld = false;
+  field.edit.reset();
+  lua_pushcfunction(impl.lua, LogFieldBindings::createEdit);
+  lua_pushnil(impl.lua);
+  // The id first: holdApply looks for it while the task runs.
+  field.editTask = impl.made("too many tasks, onEdit of a field is dropped");
+  if (const std::optional<uint64_t> task = field.editTask) {
+    impl.runNew(*task);
+  }
+}
+
+void LuaPlugin::leaveLogField() {
+  Impl& impl = *m_impl;
+  PluginContext::LogField& field = impl.context.logField;
+  if (!impl.isOn() || !field.text) {
+    return;
+  }
+  field.text.reset();
+  ++field.revision;
+  field.isHeld = false;
+  field.edit.reset();
+  LogFieldBindings::dropRows(impl.lua, field.rows);
+  if (const auto task = std::exchange(field.editTask, std::nullopt)) {
+    cancel(*task);
+  }
+}
+
+const LogFieldRows& LuaPlugin::logFieldRows() const {
+  return m_impl->context.logField.rows;
+}
+
+bool LuaPlugin::holdsLogField() const {
+  return m_impl->context.logField.isHeld;
+}
+
+void LuaPlugin::pickLogField(const size_t i_group, const size_t i_row) {
+  Impl& impl = *m_impl;
+  const PluginContext::LogField& field = impl.context.logField;
+  if (!impl.isOn() || !field.text || i_group >= field.rows.groups.size() ||
+      i_row >= field.rows.groups[i_group].rows.size()) {
+    return;
+  }
+  std::optional<FunctionRef> picked =
+      field.rows.groups[i_group].rows[i_row].onPicked;
+  if (!picked) {
+    return;
+  }
+  lua_pushcfunction(impl.lua, LogFieldBindings::createPick);
+  lua_pushlightuserdata(impl.lua, &*picked);
+  impl.startMade("too many tasks, onPicked of a row is dropped");
+}
+
+std::optional<LogFieldEdit> LuaPlugin::takeLogFieldEdit() {
+  return std::exchange(m_impl->context.logField.edit, std::nullopt);
 }
 
 void LuaPlugin::paintLine(const LogContext& i_context, const uint64_t i_version,

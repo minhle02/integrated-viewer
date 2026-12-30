@@ -16,8 +16,11 @@
 #include "BindingSupport.h"
 #include "ComponentBindings.h"
 #include "ComponentSupport.h"
+#include "FuzzyBindings.h"
 #include "HelperBindings.h"
+#include "LogFieldBindings.h"
 #include "LogPaintBindings.h"
+#include "LogcatBindings.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
@@ -1304,6 +1307,7 @@ void Bindings::install(lua_State* const o_lua) {
   lua_setfield(o_lua, -2, "title");
   OptionBindings::install(o_lua, -1);
   LogPaintBindings::install(o_lua, -1);
+  LogFieldBindings::install(o_lua, -1);
   AdbSourceBindings::install(o_lua, -1);
   ComponentBindings::addRegister(o_lua, -1);
   lua_setglobal(o_lua, "plugin");
@@ -1340,6 +1344,8 @@ void Bindings::install(lua_State* const o_lua) {
   AssetBindings::install(o_lua, -1);
   lua_setglobal(o_lua, "adbDeviceChannel");
   HelperBindings::install(o_lua);
+  FuzzyBindings::install(o_lua);
+  LogcatBindings::install(o_lua);
 
   luaL_newmetatable(o_lua, TASK_TYPE);
   lua_pushcfunction(o_lua, collectTask);

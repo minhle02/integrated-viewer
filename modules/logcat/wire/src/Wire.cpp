@@ -76,15 +76,18 @@ Offset<fb::TextMatch> textMatch(Builder& o_builder,
                              i_match->ignoreCase);
 }
 
+Offset<fb::Predicate> predicate(Builder& o_builder, const Predicate& i_when) {
+  return fb::CreatePredicate(
+      o_builder, i_when.levels, textMatch(o_builder, i_when.pid),
+      textMatch(o_builder, i_when.tid), textMatch(o_builder, i_when.tag),
+      textMatch(o_builder, i_when.message), textMatch(o_builder, i_when.line));
+}
+
 Offset<fb::Filter> filter(Builder& o_builder, const Filter& i_filter) {
-  const Predicate& when = i_filter.when;
-  const auto predicate = fb::CreatePredicate(
-      o_builder, when.levels, textMatch(o_builder, when.pid),
-      textMatch(o_builder, when.tid), textMatch(o_builder, when.tag),
-      textMatch(o_builder, when.message), textMatch(o_builder, when.line));
+  const auto when = predicate(o_builder, i_filter.when);
   return fb::CreateFilter(o_builder, i_filter.id,
                           toWire<fb::FilterKind>(i_filter.kind),
-                          i_filter.enabled, predicate);
+                          i_filter.enabled, when);
 }
 
 struct RequestEncoder {
@@ -143,6 +146,21 @@ struct RequestEncoder {
         fb::CreateFetchCopy(builder, toWire<fb::Panel>(i_copy.from),
                             builder.CreateVectorOfStructs(spans), i_copy.ticket)
             .Union()};
+  }
+
+  std::pair<fb::Request, Offset<void>> operator()(
+      const CountLinesByTag& i_count) {
+    return {fb::Request::CountLinesByTag,
+            fb::CreateCountLinesByTag(builder, i_count.ticket,
+                                      toWire<fb::TagCountId>(i_count.id))
+                .Union()};
+  }
+
+  std::pair<fb::Request, Offset<void>> operator()(const FindLines& i_find) {
+    const auto where = predicate(builder, i_find.where);
+    return {fb::Request::FindLines,
+            fb::CreateFindLines(builder, i_find.ticket, where, i_find.limit)
+                .Union()};
   }
 };
 
@@ -253,6 +271,26 @@ struct EventEncoder {
                                    builder.CreateVector(files))
                 .Union()};
   }
+
+  std::pair<fb::Event, Offset<void>> operator()(const ScanDone& i_event) {
+    std::vector<Offset<fb::TagCount>> tags;
+    tags.reserve(i_event.tags.size());
+    for (const TagCount& each : i_event.tags) {
+      const auto tag = text(builder, each.tag);
+      const auto ids = builder.CreateVector(each.ids);
+      const auto lines = builder.CreateVector(each.idLines);
+      tags.push_back(fb::CreateTagCount(builder, tag, each.lines, ids, lines));
+    }
+    const auto counts = builder.CreateVector(tags);
+    const auto found = rows(builder, i_event.rows);
+    const auto fault =
+        i_event.error ? error(builder, *i_event.error) : Offset<fb::Error>{};
+    return {
+        fb::Event::ScanDone,
+        fb::CreateScanDone(builder, i_event.run, i_event.ticket,
+                           i_event.lineCount, i_event.cut, counts, found, fault)
+            .Union()};
+  }
 };
 
 // Decoding. A Reader takes the values of a message apart, and keeps the first
@@ -327,20 +365,22 @@ class Reader {
     return TextMatch{text(i_match->pattern()), i_match->ignore_case()};
   }
 
-  Filter filter(const fb::Filter& i_filter) {
-    Filter filter{i_filter.id(),
-                  value(i_filter.kind(), FILTER_KIND_MAX, "filter kind"),
-                  i_filter.enabled(),
-                  {}};
-    if (const fb::Predicate* const when = i_filter.when()) {
-      filter.when = Predicate{when->levels(),
-                              textMatch(when->pid()),
-                              textMatch(when->tid()),
-                              textMatch(when->tag()),
-                              textMatch(when->message()),
-                              textMatch(when->line())};
+  static Predicate predicate(const fb::Predicate* const i_when) {
+    if (i_when == nullptr) {
+      return {};
     }
-    return filter;
+    return {i_when->levels(),
+            textMatch(i_when->pid()),
+            textMatch(i_when->tid()),
+            textMatch(i_when->tag()),
+            textMatch(i_when->message()),
+            textMatch(i_when->line())};
+  }
+
+  Filter filter(const fb::Filter& i_filter) {
+    return {i_filter.id(),
+            value(i_filter.kind(), FILTER_KIND_MAX, "filter kind"),
+            i_filter.enabled(), predicate(i_filter.when())};
   }
 
   Request request(const fb::RequestBody& i_body) {
@@ -388,6 +428,15 @@ class Reader {
         }
         return copy;
       }
+      case fb::Request::CountLinesByTag: {
+        const fb::CountLinesByTag& count = *i_body.request_as_CountLinesByTag();
+        return CountLinesByTag{
+            count.ticket(), value(count.id(), TAG_COUNT_ID_MAX, "ID of a tag")};
+      }
+      case fb::Request::FindLines: {
+        const fb::FindLines& find = *i_body.request_as_FindLines();
+        return FindLines{find.ticket(), predicate(find.where()), find.limit()};
+      }
       case fb::Request::NONE:
         break;
     }
@@ -426,6 +475,32 @@ class Reader {
       rows.push_back(std::move(row));
     }
     return rows;
+  }
+
+  ScanDone scanDone(const fb::ScanDone& i_done) {
+    ScanDone done{.run = i_done.run(),
+                  .ticket = i_done.ticket(),
+                  .lineCount = i_done.line_count(),
+                  .cut = i_done.cut(),
+                  .tags = {},
+                  .rows = rows(i_done.rows()),
+                  .error = optionalError(i_done.error())};
+    if (const auto* const tags = i_done.tags()) {
+      done.tags.reserve(tags->size());
+      for (const fb::TagCount* const each : *tags) {
+        TagCount count{text(each->tag()), each->lines(), {}, {}};
+        if (each->ids() != nullptr && each->id_lines() != nullptr) {
+          count.ids.assign(each->ids()->begin(), each->ids()->end());
+          count.idLines.assign(each->id_lines()->begin(),
+                               each->id_lines()->end());
+        }
+        if (count.ids.size() != count.idLines.size()) {
+          fail("IDs of a tag without their lines");
+        }
+        done.tags.push_back(std::move(count));
+      }
+    }
+    return done;
   }
 
   Event event(const fb::EventItem& i_item) {
@@ -490,6 +565,8 @@ class Reader {
         }
         return checked;
       }
+      case fb::Event::ScanDone:
+        return scanDone(*i_item.event_as_ScanDone());
       case fb::Event::NONE:
         break;
     }

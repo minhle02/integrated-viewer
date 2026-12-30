@@ -1,12 +1,41 @@
 #include "iv/ui/TextField.h"
 
 #include <imgui.h>
-#include <imgui_internal.h>  // ClearActiveID
+#include <imgui_internal.h>  // ClearActiveID, GetInputTextState
 #include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <cstdint>
 
 #include "Draw.h"
 
 namespace iv::ui {
+namespace {
+
+// What the field takes over while it has the keyboard: it then keeps its own
+// copy of the text, which only its callback changes.
+struct Takeover {
+  // None: the text stays.
+  std::optional<std::string_view> text;
+  int32_t cursor = 0;
+  bool done = false;
+};
+
+int takeOver(ImGuiInputTextCallbackData* const o_data) {
+  Takeover& takeover = *static_cast<Takeover*>(o_data->UserData);
+  if (takeover.text) {
+    o_data->DeleteChars(0, o_data->BufTextLen);
+    o_data->InsertChars(0, takeover.text->data(),
+                        takeover.text->data() + takeover.text->size());
+  }
+  o_data->CursorPos = std::clamp(takeover.cursor, 0, o_data->BufTextLen);
+  o_data->SelectionStart = o_data->CursorPos;
+  o_data->SelectionEnd = o_data->CursorPos;
+  takeover.done = true;
+  return 0;
+}
+
+}  // namespace
 
 TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
                                 const Look& i_look) {
@@ -48,15 +77,56 @@ TextFieldResult TextField::draw(const TextFieldSpec& i_spec,
         static_cast<uint32_t>(flags) |
         static_cast<uint32_t>(ImGuiInputTextFlags_AutoSelectAll));
   }
+  // The same goes for the place of the cursor. It is kept as the place from 1,
+  // and 0 is none.
+  const ImGuiID placing = ImGui::GetID("##placing");
+  Takeover takeover;
+  if (i_spec.edit) {
+    text = i_spec.edit->text;
+    takeover.text = i_spec.edit->text;
+    storage.SetInt(placing, static_cast<int32_t>(i_spec.edit->cursor) + 1);
+    if (ImGui::GetActiveID() != ImGui::GetID("##text")) {
+      ImGui::SetKeyboardFocusHere();
+    }
+  }
+  const int32_t place = storage.GetInt(placing, 0);
+  if (place > 0) {
+    takeover.cursor = place - 1;
+    flags = static_cast<ImGuiInputTextFlags>(
+        static_cast<uint32_t>(flags) |
+        static_cast<uint32_t>(ImGuiInputTextFlags_CallbackAlways));
+  }
+  // Dear ImGui keeps how far a long text is scrolled when the field gets
+  // another width. It starts again from the cursor.
+  const ImGuiID widthId = ImGui::GetID("##width");
+  if (storage.GetFloat(widthId, width) != width) {
+    if (ImGuiInputTextState* const state =
+            ImGui::GetInputTextState(ImGui::GetID("##text"));
+        state != nullptr) {
+      state->Scroll.x = 0.0F;
+      state->CursorFollow = true;
+    }
+  }
+  storage.SetFloat(widthId, width);
   if (multiline) {
     ImGui::InputTextMultiline("##text", &text, ImVec2(width, i_spec.height),
                               flags);
   } else {
     result.entered =
-        ImGui::InputTextWithHint("##text", hint.c_str(), &text, flags);
+        ImGui::InputTextWithHint("##text", hint.c_str(), &text, flags,
+                                 place > 0 ? takeOver : nullptr, &takeover);
   }
   result.activated = ImGui::IsItemActivated();
   result.left = ImGui::IsItemDeactivated();
+  result.active = ImGui::IsItemActive();
+  if (takeover.done) {
+    storage.SetInt(placing, 0);
+  }
+  if (const ImGuiInputTextState* const state =
+          ImGui::GetInputTextState(ImGui::GetItemID());
+      result.active && state != nullptr) {
+    result.cursor = static_cast<size_t>(state->GetCursorPos());
+  }
   if (select && !i_spec.focus && ImGui::IsItemActive()) {
     storage.SetBool(selecting, false);
   }

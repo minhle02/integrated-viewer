@@ -6,18 +6,23 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "iv/base/FuzzyMatch.h"
 #include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Component.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Helpers.h"
+#include "iv/plugin/core/LogAccess.h"
+#include "iv/plugin/core/LogFields.h"
 #include "iv/plugin/core/LogPaint.h"
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/PluginLog.h"
@@ -95,6 +100,31 @@ struct PluginContext {
   // The most commands of exec that wait at once.
   static constexpr size_t MOST_EXECS = 16U;
 
+  // The most scans of the log that wait at once.
+  static constexpr size_t MOST_SCANS = 4U;
+  // The weak table from the answer of a scan to its LogMark, or NO_REF.
+  int scanMarksRef = NO_REF;
+  // What logcat.quickFilter works in, as scratchText.
+  QuickTexts quickTexts;
+
+  // The field of the log that the user is in, for the field listener.
+  struct LogField {
+    // None: the user is in no field that the plugin listens to.
+    std::optional<LogFieldText> text;
+    // Counts the changes of text. A `field` of Lua has the one it was made for.
+    uint64_t revision = 0U;
+    // The task of onEdit for this revision.
+    std::optional<uint64_t> editTask;
+    // The pause in typing does not apply this revision.
+    bool isHeld = false;
+    // What the plugin shows, and what a call of showSuggestions reads into.
+    LogFieldRows rows;
+    LogFieldRows draft;
+    // What onPicked made of the text, until the window takes it.
+    std::optional<LogFieldEdit> edit;
+  };
+  LogField logField;
+
   // The streams that the plugin opened, its helpers too. They close when it
   // stops.
   std::vector<std::weak_ptr<DeviceStream>> streams;
@@ -145,6 +175,16 @@ struct PluginContext {
     bool shown = false;
   };
   std::vector<PageState> pages;
+  // The panel of registerLogcatPanel. It is shown while its section is open.
+  PageState logcatPanel;
+  // Its number, beside the indices of pages.
+  static constexpr size_t LOGCAT_PANEL = std::numeric_limits<size_t>::max();
+  PageState& pageAt(const size_t i_page) {
+    return i_page == LOGCAT_PANEL ? logcatPanel : pages.at(i_page);
+  }
+  const PageState& pageAt(const size_t i_page) const {
+    return i_page == LOGCAT_PANEL ? logcatPanel : pages.at(i_page);
+  }
 
   // The tables that the painters get, made once for each version of what is
   // applied: the view of each panel, and the active search. Or NO_REF.
@@ -154,6 +194,9 @@ struct PluginContext {
   // What find and matches work in. It is not a local of the binding, as
   // scratchText.
   std::vector<LogMatch> logMatches;
+  // What fuzzy.match works in, for the same reason.
+  std::vector<std::string_view> fuzzyNames;
+  std::vector<base::FuzzyHit> fuzzyHits;
   // Rises when this plugin's paints may have changed.
   uint64_t paintEpoch = 0U;
 

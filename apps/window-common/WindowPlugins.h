@@ -12,7 +12,9 @@
 #include <vector>
 
 #include "WindowAdbDeviceChannel.h"
+#include "WindowFieldSuggester.h"
 #include "WindowLogPainter.h"
+#include "WindowLogcatPanels.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/integrated/app/IntegratedState.h"
 #include "iv/integrated/ui/Rail.h"
@@ -60,6 +62,12 @@ class WindowPlugins {
   // The painters of the plugins, for the log views.
   logcat::LogPainter& logPainter() { return m_logPainter; }
 
+  // What the plugins suggest for the fields of the log views.
+  logcat::FieldSuggester& fieldSuggester() { return m_fieldSuggester; }
+
+  // The panels of the plugins, for the side panel of the Logcat page.
+  logcat::SideTabExtra& logcatPanels() { return m_logcatPanels; }
+
   // Runs the plugins for this frame, and asks for the next frame that a task
   // needs. After a load of the plugins, the catalog is built again.
   void tick();
@@ -100,6 +108,8 @@ class WindowPlugins {
 
  private:
   void buildCatalog();
+  // Asks for the frame that a task of the plugins needs, if one does.
+  void wakeForTasks();
   plugin::LuaPlugin* pluginNamed(std::string_view i_name) const;
 
   std::function<void(uint32_t)> m_redrawWithin;
@@ -107,6 +117,8 @@ class WindowPlugins {
   WindowAdbDeviceChannel m_adb;
   plugin::PluginHost m_host;
   WindowLogPainter m_logPainter;
+  WindowFieldSuggester m_fieldSuggester;
+  WindowLogcatPanels m_logcatPanels;
   std::vector<options::OptionPart> m_appParts;
   // m_appParts, and the part Connection if there is one.
   size_t m_shownAppParts = 0U;

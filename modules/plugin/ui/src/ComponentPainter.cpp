@@ -321,15 +321,21 @@ class Painter {
   }
 
   void listRow(const std::shared_ptr<Component>& i_self, const ListRow& i_row) {
-    if (ui::ListRow::draw({.id = "list-row",
+    const ui::ListRowResult result =
+        ui::ListRow::draw({.id = "list-row",
                            .label = i_row.text,
                            .sign = i_row.icon,
+                           .prefix = i_row.prefix,
                            .note = i_row.detail,
                            .selected = i_row.selected,
-                           .monospace = i_row.mono},
-                          m_look)
-            .clicked) {
+                           .monospace = i_row.mono,
+                           .disabled = m_disabled > 0U},
+                          m_look);
+    if (result.clicked) {
       add(i_self, COMPONENT_EVENT_KIND_PRESSED);
+    }
+    if (result.opened) {
+      add(i_self, COMPONENT_EVENT_KIND_DOUBLE_PRESSED);
     }
   }
 

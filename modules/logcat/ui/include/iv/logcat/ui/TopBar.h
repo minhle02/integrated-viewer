@@ -15,8 +15,8 @@
 #include "iv/logcat/app/search/SearchState.h"
 #include "iv/logcat/app/stream/StreamMsg.h"
 #include "iv/logcat/app/stream/StreamState.h"
+#include "iv/logcat/ui/FieldDropDown.h"
 #include "iv/logcat/ui/QuickFilterBar.h"
-#include "iv/logcat/ui/RecentDropDown.h"
 #include "iv/logcat/ui/StreamControls.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -43,6 +43,8 @@ struct TopBarInput {
   // New window, under them.
   bool newWindow = false;
   bool canFork = false;
+  // Suggests values for the quick filter, or null.
+  FieldSuggester* suggester = nullptr;
 };
 
 // Where the top bar's messages go.

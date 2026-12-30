@@ -27,6 +27,11 @@ class TextCut {
   // long it is. Needs a Dear ImGui context.
   static CutText fit(const FontRef& i_font, const std::string_view i_text,
                      const float i_width);
+
+  // How many bytes of UTF-8 text fit without dots, ending at the end of a
+  // character: one character at least. As fit, it measures only what fits.
+  static size_t fitting(const FontRef& i_font, const std::string_view i_text,
+                        const float i_width);
 };
 
 }  // namespace iv::ui

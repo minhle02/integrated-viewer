@@ -59,6 +59,9 @@ struct SearchState {
   std::vector<FileProblem> problems;  // files it could not read
   RowListState results;               // as many rows as there are hits
   RecentValues recent;                // the texts that searches were taken for
+  // Whether texts are added to them. While false, they stay as they are, and do
+  // not show.
+  bool keepsRecent = true;
 };
 
 }  // namespace iv::logcat

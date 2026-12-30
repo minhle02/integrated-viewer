@@ -3,6 +3,7 @@
 # layer can hold these as well as a UI can draw them.
 iv_add_module(iv_table_model
   SOURCES
+    src/LineBreak.cpp
     src/TableScroll.cpp
     src/TableSelect.cpp
     src/TextPieces.cpp

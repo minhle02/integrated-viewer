@@ -1,7 +1,9 @@
 // The parts of the settings page of a window: Appearance, and a part for each
 // plugin with options, with what the commands of the page do to them.
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,6 +12,7 @@
 
 #include "../../io/FakeReactor.h"
 #include "AppearancePart.h"
+#include "LogcatPart.h"
 #include "PluginTestSupport.h"
 #include "SettingsPageEffects.h"
 #include "WindowPlugins.h"
@@ -17,6 +20,7 @@
 #include "iv/base/Looper.h"
 #include "iv/io/Envelope.h"
 #include "iv/io/Router.h"
+#include "iv/logcat/app/AppUpdate.h"
 #include "iv/ports/Executor.h"
 
 namespace iv::apps {
@@ -117,6 +121,51 @@ TEST_CASE("AppearancePart: the theme of the menu bar, or System") {
   entry.reset();
   CHECK(picks == std::vector<std::optional<std::string>>{
                      "graphite-dark", std::nullopt, std::nullopt});
+}
+
+TEST_CASE(
+    "LogcatPart: lines from 1 to 10 for each view, borders, recent values") {
+  logcat::AppState state;
+  const auto read = [&state]() -> const logcat::AppState& { return state; };
+  const auto send = [&state](const logcat::AppMsg& i_msg) {
+    state = logcat::AppUpdate::apply(std::move(state), i_msg).state;
+  };
+  const logcat::MaxLinesOfViews& lines = state.maxLines;
+  options::OptionCatalog catalog;
+  catalog.setParts({LogcatPart::make(
+      std::array{logcat::LOG_VIEW_KIND_PAGE, logcat::LOG_VIEW_KIND_WIDGET},
+      read, send)});
+  const OptionId page{"logcat", "pageMaxLines"};
+  const OptionId widget{"logcat", "widgetMaxLines"};
+  REQUIRE(catalog.write(page, int64_t{10}));
+  REQUIRE(catalog.write(widget, int64_t{3}));
+  CHECK(lines == logcat::MaxLinesOfViews{10U, 3U});
+  CHECK(catalog.find(page)->read() == OptionValue{int64_t{10}});
+
+  CHECK(catalog.write(page, int64_t{0}).error() == "Must be from 1 to 10");
+  CHECK(catalog.write(page, int64_t{11}).error() == "Must be from 1 to 10");
+  CHECK(lines == logcat::MaxLinesOfViews{10U, 3U});
+  catalog.reset(page);
+  CHECK(lines == logcat::MaxLinesOfViews{1U, 3U});
+
+  const OptionId borders{"logcat", "tableBorders"};
+  CHECK(catalog.find(borders)->read() == OptionValue{false});
+  REQUIRE(catalog.write(borders, true));
+  CHECK(state.tableBorders);
+  CHECK_FALSE(catalog.write(borders, int64_t{1}));
+  catalog.reset(borders);
+  CHECK_FALSE(state.tableBorders);
+
+  const OptionId recent{"logcat", "recentValues"};
+  CHECK(catalog.find(recent)->read() == OptionValue{true});
+  REQUIRE(catalog.write(recent, false));
+  CHECK_FALSE(state.filters.keepsRecent);
+  catalog.reset(recent);
+  CHECK(state.search.keepsRecent);
+
+  // An app without the widget.
+  CHECK(LogcatPart::make(std::array{logcat::LOG_VIEW_KIND_PAGE}, read, send)
+            .entries.size() == 3U);
 }
 
 TEST_CASE("WindowPlugins: the app parts, then each plugin with options") {

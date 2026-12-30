@@ -43,6 +43,7 @@
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
 #include "iv/logcat/ui/AppView.h"
+#include "iv/logcat/ui/FieldSuggester.h"
 #include "iv/logcat/ui/LogcatWidgetView.h"
 #include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/menubar/ui/ChangeDeviceDialog.h"
@@ -127,14 +128,15 @@ constexpr uint32_t LINES = 600U;
 // Lines alternate between two tags, and every third one is a warning.
 class Log {
  public:
-  Log()
+  // i_more goes at the end of each message.
+  explicit Log(const std::string& i_more = {})
       : m_path(std::filesystem::temp_directory_path() /
                std::format("iv-ui-{}.log", std::random_device{}())) {
     std::ofstream out(m_path, std::ios::binary);
     for (uint32_t line = 0U; line < LINES; ++line) {
-      out << std::format("11-29 09:21:04.103  1  2 {} {}: line {}\n",
+      out << std::format("11-29 09:21:04.103  1  2 {} {}: line {}{}\n",
                          line % 3U == 0U ? "W" : "I",
-                         line % 2U == 0U ? "Even" : "Odd", line);
+                         line % 2U == 0U ? "Even" : "Odd", line, i_more);
     }
   }
   Log(const Log&) = delete;
@@ -496,6 +498,13 @@ class Viewer {
   MemoryTempFileStore& captures() { return m_captures; }
   const AppState& state() const { return m_runtime.state(); }
   const AppViewMemory& memory() const { return m_memory; }
+  // For the full view and for the widget. Null takes it away.
+  void suggestFrom(FieldSuggester* const i_suggester) {
+    m_memory.suggester = i_suggester;
+    m_widgetMemory.suggester = i_suggester;
+  }
+  // One more tab in the side panel. Null takes it away.
+  void addTab(SideTabExtra* const i_tab) { m_memory.sideTabExtra = i_tab; }
   const std::string& clipboard() const { return m_desk.clipboard(); }
   // What Dear ImGui copied, as a text field does with Ctrl+C.
   const std::string& textCopied() const { return m_textCopied; }
@@ -695,7 +704,8 @@ TEST_CASE("UI: the quick filter applies on Enter, or once typing pauses") {
   viewer.frames(40U);  // two thirds of a second
   REQUIRE(viewer.shows(LINES / 2U));
 
-  viewer.click(MESSAGE_FIELD);
+  // The tag field is wide now, so the message starts further to the right.
+  viewer.click({MESSAGE_FIELD.x + 250.0F, MESSAGE_FIELD.y});
   viewer.type("line 1");
   viewer.press(ImGuiKey_Enter);
   REQUIRE(viewer.state().filters.applied.quick.message.has_value());
@@ -738,6 +748,57 @@ TEST_CASE("UI: a quick field opens its drop-down, and Enter keeps the value") {
     return i_state.filters.recent[QUICK_FIELD_TAG] == RecentValues{"even"};
   }));
   REQUIRE(!viewer.memory().top.suggest.open.has_value());
+}
+
+TEST_CASE("UI: the quick field that the user is in is wider") {
+  const Log log;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  const auto wide = [&viewer] { return viewer.memory().top.quick.wide; };
+  const auto place = [&viewer] {
+    return viewer.memory().top.suggest.place.transform(
+        [](const SuggestPlace& i_place) { return i_place.field; });
+  };
+  // It takes 360 from the message, and the fields at its right move by that.
+  constexpr float EXTRA = 360.0F;
+  constexpr Point PID_FIELD{170.0F, 20.0F};
+  constexpr Point TID_FIELD{280.0F, 20.0F};
+  constexpr Point TAG_CASE{533.0F, 20.0F};
+  CHECK_FALSE(wide().has_value());
+
+  viewer.click(PID_FIELD);
+  viewer.frames(2U);
+  CHECK(wide() == SUGGEST_FIELD_PID);
+  // Its new part is the field too.
+  viewer.click({TID_FIELD.x, TID_FIELD.y});
+  viewer.frames(2U);
+  CHECK(place() == SUGGEST_FIELD_PID);
+
+  // The next field, where it is now. It is still under the mouse after that.
+  for (uint32_t click = 0U; click < 2U; ++click) {
+    viewer.click({TID_FIELD.x + EXTRA, TID_FIELD.y});
+    viewer.frames(2U);
+    CHECK(place() == SUGGEST_FIELD_TID);
+    CHECK(wide() == SUGGEST_FIELD_TID);
+  }
+
+  // A button that moves back after the click gets the click.
+  viewer.click({TAG_FIELD.x + EXTRA, TAG_FIELD.y});
+  viewer.frames(2U);
+  CHECK(wide() == SUGGEST_FIELD_TAG);
+  viewer.click({TAG_CASE.x + EXTRA, TAG_CASE.y});
+  viewer.frames(5U);
+  CHECK(viewer.state().filters.quickMatchCase.at(QUICK_FIELD_TAG));
+  CHECK_FALSE(wide().has_value());
+
+  // The level buttons do not move.
+  viewer.click(TAG_FIELD);
+  viewer.click(LEVEL_W);
+  REQUIRE(viewer.shows(LINES / 3U));
+  viewer.click(MESSAGE_FIELD);
+  viewer.frames(2U);
+  CHECK(place() == SUGGEST_FIELD_MESSAGE);
+  CHECK_FALSE(wide().has_value());
 }
 
 TEST_CASE("UI: a click outside keeps the value one time") {
@@ -858,6 +919,240 @@ TEST_CASE("UI: the search keeps a pattern on Enter, and picks it again") {
   }));
 }
 
+// Suggests two rows for a text with a letter, and holds it. A pick replaces the
+// whole text by the text of the row and "!".
+class Names final : public FieldSuggester {
+ public:
+  void see(const std::optional<FieldText>& i_field) override {
+    seen = i_field.transform(
+        [](const FieldText& i_text) { return std::string(i_text.text); });
+    const bool named =
+        seen &&
+        seen->find_first_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos;
+    m_rows.groups.clear();
+    if (named) {
+      m_rows.groups.push_back({"Tags", {row("Even"), row("Odd")}});
+    }
+    m_rows.note = note;
+    m_held = named && holds;
+  }
+  const FieldRows& rows() override { return m_rows; }
+  bool isHeld() const override { return m_held; }
+  void pick(const size_t i_row, const FieldText& i_now) override {
+    picked = i_row;
+    before = std::string(i_now.text);
+    if (edits) {
+      const std::string text = m_rows.groups.front().rows.at(i_row).text;
+      m_edit = FieldEdit{"^" + text + "$", text.size() + 2U};
+    }
+  }
+  std::optional<FieldEdit> takeEdit(const FieldText&) override {
+    return std::exchange(m_edit, std::nullopt);
+  }
+
+  bool holds = true;
+  bool edits = true;
+  std::string note;
+  std::optional<std::string> seen;
+  std::optional<size_t> picked;
+  std::string before;
+
+ private:
+  static FieldRow row(const std::string& i_text) {
+    FieldRow made;
+    made.text = i_text;
+    return made;
+  }
+  FieldRows m_rows;
+  std::optional<FieldEdit> m_edit;
+  bool m_held = false;
+};
+
+std::string quickTag(const Viewer& i_viewer) {
+  const std::optional<TextMatch>& tag = i_viewer.state().filters.quick.tag;
+  return tag ? tag->pattern : std::string();
+}
+
+// The middle of a line of the drop-down under the tag field.
+Point tagLine(const float i_line) {
+  return {TAG_LEFT + 40.0F, 47.0F + 22.0F * i_line};
+}
+
+TEST_CASE("UI: a click on a suggestion replaces the text, and applies it") {
+  const Log log;
+  Names names;
+  Viewer viewer;
+  viewer.suggestFrom(&names);
+  REQUIRE(viewer.open(log));
+
+  viewer.click(TAG_FIELD);
+  viewer.type("ev");
+  CHECK(names.seen == "ev");
+  // Held: a pause does not apply it.
+  viewer.frames(60U);
+  CHECK_FALSE(viewer.state().filters.applied.quick.tag.has_value());
+  // Under the heading.
+  viewer.click(tagLine(1.0F));
+  CHECK(names.picked == std::optional<size_t>{0U});
+  CHECK(names.before == "ev");
+  CHECK(quickTag(viewer) == "^Even$");
+  REQUIRE(viewer.shows(LINES / 2U));
+  CHECK_FALSE(viewer.memory().top.suggest.open.has_value());
+  CHECK(viewer.state().filters.recent[QUICK_FIELD_TAG] ==
+        RecentValues{"^Even$"});
+  // The field has the keyboard, with the cursor at the end.
+  viewer.type("|^Odd$");
+  CHECK(quickTag(viewer) == "^Even$|^Odd$");
+  CHECK(viewer.memory().top.suggest.open == SUGGEST_FIELD_TAG);
+  // Leaving the field applies it, held or not.
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW});
+  REQUIRE(viewer.shows(LINES));
+  CHECK_FALSE(names.seen.has_value());
+}
+
+TEST_CASE("UI: the keys go through the recent values, then the suggestions") {
+  const Log log;
+  Names names;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  keepTag(viewer, "even");
+  viewer.suggestFrom(&names);
+
+  viewer.click(TAG_FIELD);
+  viewer.type("e");
+  viewer.press(ImGuiKey_DownArrow);  // "even"
+  viewer.press(ImGuiKey_DownArrow);
+  viewer.press(ImGuiKey_DownArrow);  // "Odd"
+  viewer.press(ImGuiKey_DownArrow);  // no more
+  CHECK(viewer.memory().top.suggest.selected == std::optional<size_t>{2U});
+  viewer.press(ImGuiKey_Enter);
+  CHECK(names.picked == std::optional<size_t>{1U});
+  CHECK(quickTag(viewer) == "^Odd$");
+  REQUIRE(viewer.shows(LINES / 2U));
+  // Enter on the row did not keep the half-typed text.
+  CHECK(viewer.state().filters.recent[QUICK_FIELD_TAG] ==
+        RecentValues{"^Odd$", "even"});
+  viewer.type("|x");
+  CHECK(quickTag(viewer) == "^Odd$|x");
+
+  // A recent value replaces the whole text, and the suggester hears nothing.
+  names.picked.reset();
+  viewer.press(ImGuiKey_Escape);
+  viewer.send(ToFilters{QuickCleared{}});
+  viewer.click(TAG_FIELD);
+  viewer.type("eve");
+  viewer.press(ImGuiKey_DownArrow);
+  viewer.press(ImGuiKey_Enter);
+  CHECK(quickTag(viewer) == "even");
+  CHECK_FALSE(names.picked.has_value());
+}
+
+TEST_CASE("UI: a held text applies with Enter, and one not held by itself") {
+  const Log log;
+  Names names;
+  Viewer viewer;
+  viewer.suggestFrom(&names);
+  REQUIRE(viewer.open(log));
+  viewer.click(TAG_FIELD);
+  viewer.type("Even");
+  viewer.frames(60U);
+  CHECK_FALSE(viewer.state().filters.applied.quick.tag.has_value());
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.shows(LINES / 2U));
+  viewer.send(ToFilters{QuickCleared{}});
+  REQUIRE(viewer.shows(LINES));
+
+  names.holds = false;
+  viewer.click(TAG_FIELD);
+  viewer.type("Even");
+  viewer.frames(40U);
+  REQUIRE(viewer.shows(LINES / 2U));
+}
+
+TEST_CASE("UI: a pick that changes nothing gives the keyboard back") {
+  const Log log;
+  Names names;
+  names.edits = false;
+  Viewer viewer;
+  viewer.suggestFrom(&names);
+  REQUIRE(viewer.open(log));
+  viewer.click(TAG_FIELD);
+  viewer.type("ev");
+  viewer.click(tagLine(1.0F));
+  REQUIRE(names.picked.has_value());
+  CHECK(quickTag(viewer) == "ev");
+  viewer.type("en");
+  CHECK(quickTag(viewer) == "even");
+
+  // So does a click on the heading, and the drop-down stays.
+  names.picked.reset();
+  viewer.click(tagLine(0.0F));
+  CHECK_FALSE(names.picked.has_value());
+  CHECK(viewer.memory().top.suggest.open == SUGGEST_FIELD_TAG);
+  viewer.type("x");
+  CHECK(quickTag(viewer) == "evenx");
+  CHECK(viewer.wakesWhileIdle() < 60U);
+}
+
+TEST_CASE("UI: with the recent values off, only suggestions show") {
+  const Log log;
+  Names names;
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  keepTag(viewer, "even");
+  viewer.send(RecentShownSet{false});
+  viewer.suggestFrom(&names);
+
+  viewer.click(TAG_FIELD);
+  viewer.type("e");
+  viewer.press(ImGuiKey_DownArrow);
+  viewer.press(ImGuiKey_Enter);
+  CHECK(names.picked == std::optional<size_t>{0U});
+  REQUIRE(viewer.shows(LINES / 2U));
+  // Nothing is kept, and nothing is lost.
+  CHECK(viewer.state().filters.recent[QUICK_FIELD_TAG] == RecentValues{"even"});
+
+  // No suggester and no recent values: Down has nothing to choose.
+  viewer.press(ImGuiKey_Escape);
+  viewer.suggestFrom(nullptr);
+  viewer.click(TAG_FIELD);
+  viewer.press(ImGuiKey_DownArrow);
+  CHECK_FALSE(viewer.memory().top.suggest.selected.has_value());
+}
+
+TEST_CASE("UI: a suggestion in the filter dialog only changes the text") {
+  const Log log;
+  Names names;
+  Viewer viewer;
+  viewer.suggestFrom(&names);
+  REQUIRE(viewer.open(log));
+  viewer.click(ADD_FILTER);
+  viewer.click(DIALOG_TAG);
+  viewer.type("od");
+  CHECK(names.seen == "od");
+  viewer.press(ImGuiKey_DownArrow);
+  viewer.press(ImGuiKey_DownArrow);
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.memory().filterDialog.open);
+  CHECK(viewer.memory().filterDialog.patterns.at(QUICK_FIELD_TAG) == "^Odd$");
+  viewer.type("|ev");
+  CHECK(viewer.memory().filterDialog.patterns.at(QUICK_FIELD_TAG) ==
+        "^Odd$|ev");
+  // A click on the first row, under the heading, in front of the dialog.
+  viewer.click({DIALOG_TAG.x, DIALOG_TAG.y + 12.0F + 4.0F + 33.0F});
+  REQUIRE(viewer.memory().filterDialog.open);
+  CHECK(viewer.memory().filterDialog.patterns.at(QUICK_FIELD_TAG) == "^Even$");
+  viewer.type("|x");
+  // Enter with no row chosen applies the dialog.
+  viewer.press(ImGuiKey_Enter);
+  CHECK_FALSE(viewer.memory().filterDialog.open);
+  REQUIRE(viewer.state().filters.items.size() == 1U);
+  CHECK(viewer.state().filters.items.front().filter.when.tag.transform(
+            [](const TextMatch& i_match) { return i_match.pattern; }) ==
+        "^Even$|x");
+  CHECK_FALSE(names.seen.has_value());
+}
+
 TEST_CASE("UI: a filter is added in the dialog, unticked and applied") {
   const Log log;
   Viewer viewer;
@@ -932,6 +1227,88 @@ float logBottom() {
   return log->Pos.y + log->Size.y;
 }
 
+// Far more than 10 lines of the message column.
+std::string longEnd() {
+  std::string text;
+  for (uint32_t word = 0U; word < 500U; ++word) {
+    text += " word";
+  }
+  return text;
+}
+
+TEST_CASE("UI: the page's lines are for the log and the search results") {
+  const Log log(longEnd());
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           i_state.search.results.rowCount == LINES;
+  }));
+  viewer.frames(5U);
+  const uint64_t inLog = viewer.state().log.rows.visible.count;
+  const uint64_t inResults = viewer.state().search.results.visible.count;
+
+  // The widget's number changes nothing here.
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_WIDGET, 10U});
+  viewer.frames(5U);
+  CHECK(viewer.state().log.rows.visible.count == inLog);
+
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_PAGE, 10U});
+  // A row is 8.2 times as tall, once the engine sent it.
+  CHECK(viewer.until([&](const AppState& i_state) {
+    return i_state.log.rows.visible.count <= inLog / 8U + 1U &&
+           i_state.search.results.visible.count <= inResults / 8U + 1U;
+  }));
+
+  // The third line of the first row is where a third row was.
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  CHECK(testsupport::Required::of(viewer.state().log.rows.selection).cursor ==
+        0U);
+}
+
+TEST_CASE("UI: a result is shown in a log whose rows are tall") {
+  const Log log(longEnd());
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_PAGE, 10U});
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line 400");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return std::holds_alternative<SearchDone>(i_state.search.phase) &&
+           !i_state.search.results.held.empty();
+  }));
+  viewer.click(FIRST_RESULT);
+  REQUIRE(viewer.shows(LINES));
+  viewer.frames(10U);
+  const ui::RowRange& visible = viewer.state().log.rows.visible;
+  CHECK(visible.first <= 400U);
+  CHECK(visible.first + visible.count > 400U);
+}
+
+TEST_CASE("UI: the widget has its own number of lines") {
+  const Log log(longEnd());
+  Viewer viewer(DEVICES_NONE, SHOWN_WIDGET);
+  viewer.send(ToFiles{FilesChosen{{{ports::VOLUME_ID_FILES, log.path()}}}});
+  viewer.send(ToFiles{FilesOpenPressed{}});
+  REQUIRE(viewer.shows(LINES));
+  viewer.frames(5U);
+  const uint64_t inWidget = viewer.state().log.rows.visible.count;
+
+  // The page's number changes nothing here.
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_PAGE, 10U});
+  viewer.frames(5U);
+  CHECK(viewer.state().log.rows.visible.count == inWidget);
+  viewer.send(MaxLinesSet{LOG_VIEW_KIND_WIDGET, 10U});
+  viewer.frames(5U);
+  CHECK(viewer.state().log.rows.visible.count <= inWidget / 8U + 1U);
+}
+
 TEST_CASE("UI: the search results show only while there is a search") {
   const Log log;
   Viewer viewer;
@@ -999,7 +1376,7 @@ TEST_CASE("UI: the selected line is in the side panel, under both tabs") {
   REQUIRE(std::string_view(line->Name).find("/side_") !=
           std::string_view::npos);
 
-  // File Explorer, the first tab.
+  // Files, the first tab.
   viewer.click({side->Pos.x + 40.0F, side->Pos.y + 14.0F});
   REQUIRE(viewer.memory().sideTab == SIDE_TAB_EXPLORER);
   line = shownWindow("/line_");
@@ -1007,6 +1384,45 @@ TEST_CASE("UI: the selected line is in the side panel, under both tabs") {
   REQUIRE(std::string_view(line->Name).find("/side_") !=
           std::string_view::npos);
   REQUIRE(detail(viewer.state()) == "line 2");
+}
+
+namespace {
+
+class OneMoreTab final : public SideTabExtra {
+ public:
+  bool isOffered() const override { return offered; }
+  std::string_view label() const override { return "Plugins"; }
+  void draw(const ui::Look&) override {
+    ++draws;
+    size = ImGui::GetContentRegionAvail();
+  }
+
+  bool offered = true;
+  uint32_t draws = 0U;
+  ImVec2 size;
+};
+
+}  // namespace
+
+TEST_CASE("UI: the window can add a tab to the side panel, and take it away") {
+  const Log log;
+  Viewer viewer;
+  OneMoreTab tab;
+  viewer.addTab(&tab);
+  REQUIRE(viewer.open(log));
+  const ImGuiWindow* const side = shownWindow("/side_");
+  REQUIRE(side != nullptr);
+  CHECK(tab.draws == 0U);  // another tab shows
+  // Files, Filters and Plugins, from the left.
+  viewer.click({side->Pos.x + 150.0F, side->Pos.y + 14.0F});
+  viewer.frames(1U);
+  REQUIRE(viewer.memory().sideTab == SIDE_TAB_EXTRA);
+  CHECK(tab.draws > 0U);
+  CHECK(tab.size.x > 200.0F);
+  CHECK(tab.size.y > 100.0F);
+  tab.offered = false;
+  viewer.frames(1U);
+  CHECK(viewer.memory().sideTab == SIDE_TAB_FILTERS);
 }
 
 TEST_CASE("UI: a search lists its lines, and a clicked one is shown") {

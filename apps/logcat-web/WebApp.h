@@ -15,6 +15,7 @@
 #include "LogcatShell.h"
 #include "MenuBarEffects.h"
 #include "WebHost.h"
+#include "WindowLogAccess.h"
 #include "WindowPlugins.h"
 #include "Wiring.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
@@ -24,6 +25,7 @@
 #include "iv/logcat/app/EngineSource.h"
 #include "iv/logcat/app/ForkTicket.h"
 #include "iv/logcat/app/LogcatEffects.h"
+#include "iv/logcat/app/ScanGate.h"
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/logcat/ui/AppView.h"
@@ -103,6 +105,8 @@ class WebApp {
   std::unique_ptr<ports::KvBackend> m_settingsBackend;
   kvstorage::Store m_settings;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
+  // The scans of the plugins go through it, beside the app.
+  logcat::ScanGate m_gate;
   logcat::LogcatEffects m_effects;
   logcat::EngineSource m_source;
   std::optional<logcat::StreamSource> m_streamSource;
@@ -118,6 +122,7 @@ class WebApp {
   // The helpers of the plugins, as Workers of the page: before the plugins.
   BrowserWorkerHelpers m_workers;
   apps::WindowPlugins m_plugins;
+  apps::WindowLogAccess m_logAccess;
   apps::LogcatShell m_shell;
   // The buttons that the site added to the rail with window.ivNav.
   platform::BrowserNav m_nav;

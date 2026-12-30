@@ -23,10 +23,12 @@ endfunction()
 # The plugins that ship with the app, in the first folder that it looks in
 # (plugins beside the program). The folder is made again when one of their files
 # or the list of plugins changes, also when the program is not built again.
+# Usage: iv_copy_plugins(<target> FOLDERS <folder>... FILES <all their files>...)
 function(iv_copy_plugins target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "FOLDERS;FILES")
   set(destination "$<TARGET_FILE_DIR:${target}>/plugins")
   set(copies "")
-  foreach(folder IN LISTS IV_PLUGIN_FOLDERS)
+  foreach(folder IN LISTS arg_FOLDERS)
     cmake_path(GET folder FILENAME name)
     list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_directory
       "${folder}" "${destination}/${name}")
@@ -37,8 +39,19 @@ function(iv_copy_plugins target)
     COMMAND ${CMAKE_COMMAND} -E make_directory "${destination}"
     ${copies}
     COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
-    DEPENDS ${IV_PLUGIN_FILES}
+    DEPENDS ${arg_FILES}
     VERBATIM)
   add_custom_target(${target}_plugins DEPENDS "${stamp}")
   add_dependencies(${target} ${target}_plugins)
+endfunction()
+
+# The same for a web page: the plugins are in /plugins of its file system.
+function(iv_preload_plugins target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "FOLDERS;FILES")
+  foreach(folder IN LISTS arg_FOLDERS)
+    cmake_path(GET folder FILENAME name)
+    target_link_options(${target} PRIVATE
+      "SHELL:--preload-file \"${folder}@/plugins/${name}\"")
+  endforeach()
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${arg_FILES})
 endfunction()

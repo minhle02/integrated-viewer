@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "BlockRereader.h"
+#include "BlockScanner.h"
 #include "EngineTask.h"
 #include "LayerSet.h"
 #include "LayeredBlock.h"
@@ -160,6 +161,25 @@ class RecheckTask final : public RecheckBase {
   WorkerResult work() override;
 
   RecheckRead m_read;
+};
+
+// Reads one block for a scan, and scans it. A scan has one of these at a time,
+// so the read and the work are one task.
+class ScanTask final : public EngineTask<Run, ScanFailed> {
+ public:
+  // i_scanner was told what to scan for.
+  ScanTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
+           std::unique_ptr<BlockScanner> i_scanner,
+           std::shared_ptr<const LayeredBlock> i_block, const size_t i_maxRows);
+
+  ports::TaskPriority priority() const override;
+
+ private:
+  WorkerResult work() override;
+
+  std::unique_ptr<BlockScanner> m_scanner;
+  std::shared_ptr<const LayeredBlock> m_block;
+  size_t m_maxRows;
 };
 
 }  // namespace iv::logcat

@@ -7,9 +7,9 @@ The user finds log files in a tree, ticks several, and opens, saves or deletes t
 This section lists what the user sees and does in the Explorer.
 
 - **Stream and capture.** A **stream** writes to a **capture**, which is a log file.
-- **Two tabs in the side panel:** **File Explorer** and **Filter & Bookmark**. The titles are in a row at the top. A click on a title shows that tab.
-  - **Filter & Bookmark** has the filters at the top. The bookmarks are under the filters.
-  - **File Explorer** has the tree at the top. Under the tree, it shows either the list of open files, or the stream controls while a stream is shown.
+- **Two tabs in the side panel:** **Files** and **Filters**. A third tab, **Plugins**, shows while a plugin has a [logcat panel](../logcat-plugins/INTENT.md). The titles are in a row at the top. A click on a title shows that tab.
+  - **Filters** has the filters at the top. The bookmarks are under the filters.
+  - **Files** has the tree at the top. Under the tree, it shows either the list of open files, or the stream controls while a stream is shown.
   - Starting a stream and opening files do not change the tab.
 - **The tree** shows folders and files under one or more roots. A **root** is a top-level entry in the tree.
   - The user clicks the arrow, or double-clicks, to open or close a folder.

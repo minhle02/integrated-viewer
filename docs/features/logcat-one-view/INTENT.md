@@ -26,7 +26,7 @@ This section lists what the user can do.
 
 - The standalone app shows the rail, the menu bar, and the logcat view under it. The Logcat page of the integrated app shows the same. The rail of the standalone app has **Logcat** and **Settings** only.
 - The Settings page of the standalone app is the one of the integrated app: the theme, the ADB source, and the plugins.
-- The standalone app loads plugins, as the integrated app does. No plugin ships with it.
+- The standalone app loads plugins, as the integrated app does. The [PID finder](../logcat-plugins/INTENT.md) ships with it.
 - The logcat top bar is the same in both apps. It has three groups, from left to right:
   1. **Open files**, and **Save** under it.
   2. **Start**, **Stop** or **Retry**, and the pause button. **New window** is under them.

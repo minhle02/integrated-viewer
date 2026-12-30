@@ -80,24 +80,33 @@ LogcatWidgetResult LogcatWidgetView::draw(
   ui::Toolbar::divider(i_look);
   const float room = ImGui::GetContentRegionAvail().x - ui::SPACING_8;
   result.redrawAfter =
-      QuickFilterBar::draw({i_state.filters, room}, i_look, o_memory.quick,
-                           o_memory.suggest, filters);
+      QuickFilterBar::draw({i_state.filters, room, o_memory.suggester}, i_look,
+                           o_memory.quick, o_memory.suggest, filters);
   ui::Toolbar::end();
+  if (o_memory.suggester != nullptr &&
+      !FieldDropDown::isSeen(o_memory.suggest)) {
+    o_memory.suggester->see(std::nullopt);
+  }
 
   const float height =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
   ImGui::BeginChild("log", ImVec2(0.0F, height));
-  result.animating = LogView::draw({.log = i_state.log,
-                                    .files = i_state.files,
-                                    .filters = i_state.filters,
-                                    .bookmarks = i_state.bookmarks,
-                                    .stream = i_state.stream,
-                                    .offersDevices = true,
-                                    .offerBookmark = false,
-                                    .offerFiles = false,
-                                    .painter = o_memory.painter},
-                                   i_look, o_memory.log, log, files, bookmarks);
+  result.animating =
+      LogView::draw({.log = i_state.log,
+                     .files = i_state.files,
+                     .filters = i_state.filters,
+                     .bookmarks = i_state.bookmarks,
+                     .stream = i_state.stream,
+                     .offersDevices = true,
+                     .offerBookmark = false,
+                     .offerFiles = false,
+                     .painter = o_memory.painter,
+                     .maxLines = i_state.maxLines.at(LOG_VIEW_KIND_WIDGET),
+                     .borders = i_state.tableBorders},
+                    i_look, o_memory.log, log, files, bookmarks);
   ImGui::EndChild();
+  result.animating =
+      result.animating || FieldDropDown::isReturning(o_memory.suggest);
   StatusLine::draw(i_state, {.devices = true, .files = false}, i_look);
   ImGui::PopStyleVar();
   return result;

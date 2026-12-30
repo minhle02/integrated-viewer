@@ -337,6 +337,17 @@ TEST_CASE("The mode stays through a search, and its clearing") {
   REQUIRE(state.regex);
 }
 
+TEST_CASE("With the recent values off, a taken search is not recorded") {
+  SearchState state;
+  state.recent = {"one"};
+  state.keepsRecent = false;
+  apply(state, typed("a.b"));
+  apply(state, SearchPressed{});
+  CHECK_FALSE(asksFor<SearchRecentChanged>(apply(state, SearchReplied{})));
+  CHECK(state.active.has_value());
+  CHECK(state.recent == RecentValues{"one"});
+}
+
 TEST_CASE("A taken search records the typed text, not the pattern") {
   SearchState state;
   apply(state, typed("a.b"));

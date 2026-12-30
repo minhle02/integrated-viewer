@@ -4,6 +4,7 @@ iv_add_module(iv_logcat_engine
     src/BlockProcessor.cpp
     src/BlockReader.cpp
     src/BlockRereader.cpp
+    src/BlockScanner.cpp
     src/cache/BlockCodec.cpp
     src/cache/CacheCheck.cpp
     src/cache/CacheWriter.cpp
@@ -28,6 +29,7 @@ iv_add_module(iv_logcat_engine
     src/RowView.cpp
     src/Run.cpp
     src/RunTasks.cpp
+    src/Scans.cpp
     src/Session.cpp
     src/ThreadedEngine.cpp
   DEPS iv_logcat_api iv_logcat_core iv_ports)

@@ -556,6 +556,8 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
           [&o_state, &o_cmds](const CacheChecked&) {
             toFiles(FilesChecked{}, o_state, o_cmds);
           },
+          // ScanGate gives it to who asked, and the app itself asks nothing.
+          [](const ScanDone&) {},
       },
       i_event);
 }
@@ -659,6 +661,26 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
             i_state.forkNote =
                 std::format("The log of the other window cannot open: {}",
                             i_failed.why.message);
+          },
+          [&i_state, &cmds](const MaxLinesSet& i_set) {
+            if (MaxLines::fits(i_set.lines) &&
+                i_state.maxLines.at(i_set.view) != i_set.lines) {
+              i_state.maxLines.at(i_set.view) = i_set.lines;
+              append(cmds, AppSettings::maxLines(i_state, i_set.view));
+            }
+          },
+          [&i_state, &cmds](const TableBordersSet& i_set) {
+            if (i_state.tableBorders != i_set.on) {
+              i_state.tableBorders = i_set.on;
+              append(cmds, AppSettings::tableBorders(i_state));
+            }
+          },
+          [&i_state, &cmds](const RecentShownSet& i_set) {
+            if (i_state.filters.keepsRecent != i_set.on) {
+              i_state.filters.keepsRecent = i_set.on;
+              i_state.search.keepsRecent = i_set.on;
+              append(cmds, AppSettings::recentShown(i_state));
+            }
           },
       },
       i_msg);

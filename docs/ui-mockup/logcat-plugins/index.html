@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: plugins on the Logcat page</title>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h, Slate Dark and Slate Light. */
+  .dark  { --table:#1e1f22; --panel:#26282b; --bar:#2b2d30; --raised:#313337;
+           --line:#393b40; --strong:#4e5157; --hover:#36383d; --text:#dfe1e5;
+           --dim:#a2a5ad; --faint:#6f737a; --selected:#25395c; --focus:#548af7;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#f2a39c; --m-yellow:#d2b871;
+           --m-blue:#8cc2f5; --shadow:rgba(0,0,0,.45); }
+  .light { --table:#ffffff; --panel:#f7f8fa; --bar:#f2f3f5; --raised:#ffffff;
+           --line:#ebecf0; --strong:#c9ccd6; --hover:#eceef2; --text:#222428;
+           --dim:#5e6270; --faint:#a8adbd; --selected:#d5e1ff; --focus:#2f66d6;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#923a37; --m-yellow:#705800;
+           --m-blue:#0b5c99; --shadow:rgba(0,0,0,.16); }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; margin:20px 0 6px; }
+  p, ul, ol { color:#a1a1a1; max-width:1100px; margin:0 0 12px; }
+  li { margin:3px 0; }
+  code, .mono { font-family:Menlo, Consolas, monospace; font-size:12px; }
+  p code, li code { color:#dbdbdb; }
+
+  .knobs { display:flex; gap:10px 24px; flex-wrap:wrap; margin:0 0 16px; padding:10px 12px;
+           background:#1a1a1a; border:1px solid #2c2c2c; border-radius:6px; max-width:1156px; }
+  .knob { display:flex; align-items:center; gap:6px; }
+  .knob b { font-weight:600; margin-right:4px; }
+  .knob button { background:#262626; color:#cfcfcf; border:1px solid #3a3a3a; border-radius:4px;
+                 padding:3px 9px; font:12px -apple-system, "Segoe UI", sans-serif; cursor:pointer; }
+  .knob button.on { background:#2f66d6; border-color:#2f66d6; color:#fff; }
+
+  .window { width:1180px; height:680px; box-sizing:border-box; background:var(--panel);
+            border:1px solid var(--line); border-radius:6px; color:var(--text);
+            display:flex; flex-direction:column; overflow:hidden; }
+  .top { flex:none; display:flex; align-items:center; gap:8px; padding:8px;
+         border-bottom:1px solid var(--line); }
+  .group { position:relative; display:flex; gap:2px; }
+  input { height:24px; box-sizing:border-box; background:var(--table); color:var(--text);
+          border:1px solid var(--strong); border-radius:4px; padding:0 6px; outline:none;
+          font:12px Menlo, Consolas, monospace; min-width:0; }
+  input::placeholder { color:var(--faint); }
+  input:focus { border-color:var(--focus); }
+  .btn { height:24px; min-width:26px; box-sizing:border-box; display:flex; align-items:center;
+         justify-content:center; padding:0 6px; border:1px solid var(--strong); border-radius:4px;
+         background:var(--raised); color:var(--dim); font-size:12px; }
+
+  /* The drop-down */
+  .list { position:absolute; top:27px; left:0; z-index:5; width:480px; box-sizing:border-box;
+          background:var(--raised); border:1px solid var(--strong); border-radius:4px;
+          box-shadow:0 8px 24px var(--shadow); padding:4px 0; }
+  .rows { max-height:396px; overflow-y:auto; }
+  .hd { padding:4px 10px 2px; font-size:11px; font-weight:600; color:var(--dim); }
+  .item { display:flex; align-items:center; gap:8px; height:22px; padding:0 10px; cursor:default; }
+  .item .t { flex:1; font:12px Menlo, Consolas, monospace; white-space:nowrap; overflow:hidden;
+             text-overflow:ellipsis; }
+  .item .t b { color:var(--m-blue); }
+  .item .d { flex:none; color:var(--dim); font-size:11px; font-variant-numeric:tabular-nums; }
+  .item.child { padding-left:26px; }
+  .item:hover { background:var(--hover); }
+  .item.sel { background:var(--selected); }
+  .guess { flex:none; font-size:11px; line-height:16px; color:var(--dim); background:var(--panel);
+           border:1px solid var(--line); border-radius:3px; padding:0 5px; }
+  .foot { padding:4px 10px 2px; color:var(--dim); font-size:11px; border-top:1px solid var(--line);
+          margin-top:4px; }
+
+  .main { flex:1; display:flex; min-height:0; }
+  .side { width:260px; flex:none; display:flex; flex-direction:column; min-height:0;
+          border-right:4px solid var(--line); }
+  .tabs { flex:none; height:32px; display:flex; align-items:flex-end; gap:16px; padding:0 12px;
+          border-bottom:1px solid var(--line); }
+  .tab { padding-bottom:6px; color:var(--dim); }
+  .tab.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  .strip { flex:none; position:relative; padding:8px; }
+  .combo { height:24px; box-sizing:border-box; display:flex; align-items:center; padding:0 8px;
+           background:var(--raised); border:1px solid var(--strong); border-radius:4px; cursor:pointer; }
+  .combo span:first-child { flex:1; }
+  .checks { position:absolute; z-index:4; left:8px; right:8px; top:35px; background:var(--raised);
+            border:1px solid var(--strong); border-radius:4px; box-shadow:0 8px 24px var(--shadow);
+            padding:4px 0; }
+  .check { display:flex; align-items:center; gap:8px; height:24px; padding:0 8px; cursor:pointer; }
+  .check:hover { background:var(--hover); }
+  .check.off { color:var(--dim); }
+  .box { width:12px; height:12px; border:1px solid var(--strong); border-radius:2px; font-size:10px;
+         line-height:12px; text-align:center; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .sections { flex:1; overflow-y:auto; min-height:0; border-top:1px solid var(--line); }
+  .shead { height:28px; display:flex; align-items:center; gap:6px; padding:0 8px; cursor:pointer;
+           background:var(--bar); border-bottom:1px solid var(--line); font-weight:600; font-size:12px;
+           position:sticky; top:0; }
+  .shead:hover { background:var(--hover); }
+  .shead .a { width:12px; color:var(--dim); }
+  .sbody { padding:8px; border-bottom:1px solid var(--line); font-size:12px; color:var(--dim); }
+  .proc { display:flex; gap:6px; align-items:center; height:24px; color:var(--text); padding:0 4px;
+          border-radius:3px; cursor:pointer; }
+  .proc:hover { background:var(--hover); }
+  .proc .nm { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+              font:11px Menlo, Consolas, monospace; }
+  .proc .c { color:var(--dim); font-size:11px; }
+  .empty { padding:24px 16px; text-align:center; color:var(--dim); }
+  .detail { flex:none; height:110px; border-top:4px solid var(--line); }
+  .detail .shead { cursor:default; }
+
+  .table { flex:1; min-width:0; background:var(--table); overflow:hidden;
+           font:12px/20px Menlo, Consolas, monospace; }
+  .tr { display:grid; grid-template-columns:110px 54px 54px 22px 190px 1fr; height:20px; }
+  .tr > div { padding:0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tr.h { height:24px; line-height:24px; background:var(--bar); color:var(--dim);
+          border-bottom:1px solid var(--line); font-family:-apple-system, "Segoe UI", sans-serif; }
+  .tr .p { color:var(--dim); text-align:right; }
+  .tr.W .l { color:var(--m-yellow); } .tr.E .l { color:var(--red); }
+  .status { flex:none; height:24px; display:flex; align-items:center; gap:16px; padding:0 10px;
+            background:var(--bar); border-top:1px solid var(--line); color:var(--dim); font-size:12px; }
+</style>
+</head>
+<body>
+<h1>Plugins on the Logcat page: suggestions and the Plugins tab</h1>
+<p>The mockup works: type in the PID or TID field, click a suggestion, and open or hide sections in the
+<b>Plugins</b> tab. The data is made up. The match rules are those of the recent values.</p>
+
+<ol>
+  <li>Click in <b>PID</b>, after <code>^702$|</code>, and type <code>activity</code>. The log does not change while the
+      field has letters, or ends in <code>|</code>.</li>
+  <li>Click <b>ActivityManager</b>. Only the word at the cursor changes. The PIDs take its place, as
+      <code>^1320$|^2201$</code>, and the log follows.</li>
+  <li>Type <code>|actvtymn</code>, then <code>|ActivityMnaager</code>. The first has all letters in order. The second has a typo,
+      so its row has the chip <b>Did you mean</b>.</li>
+  <li>Type the full name <code>chromium</code>. Its PIDs also show one by one.</li>
+</ol>
+
+<div class="knobs" id="knobs"></div>
+<div class="window dark" id="window">
+  <div class="top">
+    <div class="group"><input id="pid" style="width:190px" placeholder="PID" spellcheck="false" autocomplete="off"><div class="btn">Aa</div><div id="pid-list"></div></div>
+    <div class="group"><input id="tid" style="width:110px" placeholder="TID" spellcheck="false" autocomplete="off"><div class="btn">Aa</div><div id="tid-list"></div></div>
+    <div class="group"><input style="width:150px" placeholder="Tag" disabled><div class="btn">Aa</div></div>
+    <div class="group" style="flex:1"><input style="flex:1" placeholder="Message" disabled><div class="btn">Aa</div></div>
+    <div class="group"><div class="btn">V</div><div class="btn">D</div><div class="btn">I</div><div class="btn">W</div><div class="btn">E</div><div class="btn">F</div><div class="btn">S</div></div>
+  </div>
+  <div class="main">
+    <div class="side">
+      <div class="tabs"><div class="tab">Files</div><div class="tab">Filters</div><div class="tab on">Plugins</div></div>
+      <div class="strip" id="strip"></div>
+      <div class="sections" id="sections"></div>
+      <div class="detail"><div class="shead">Selected line</div><div class="empty">Click a line to see all of it</div></div>
+    </div>
+    <div class="table" id="table"></div>
+  </div>
+  <div class="status" id="status"></div>
+</div>
+
+<h2>Suggestions</h2>
+<ul>
+  <li><b>The plugin decides</b> what to look for, how many rows to show, and what a click changes. The app caps the
+      number of rows (50 here), draws the list, and ignores an answer that comes after a newer edit.</li>
+  <li><b>Order:</b> values with all the letters in order come first, the closest letters first. Values that miss one or two
+      letters come after them, with the chip.</li>
+  <li><b>Tags are exact:</b> each line has its tag, PID and TID. <b>Packages are a guess:</b> the plugin reads them from
+      the <code>Start proc</code> lines of the log. The heading says so.</li>
+  <li><b>Keys:</b> Down and Up select a row, and Enter picks it. With no row selected, Enter applies the text as it is.
+      Escape closes the list.</li>
+  <li><b>After a pick</b> the field keeps the keyboard, so you can type <code>|</code> and add more.</li>
+</ul>
+<h2>The Plugins tab</h2>
+<ul>
+  <li>It shows only when a plugin has a panel for the Logcat page. Each plugin is one section.</li>
+  <li>Sections start collapsed, except when there is only one. A plugin builds its section when you first open it.</li>
+  <li>The list at the top hides plugins that you do not want. The app keeps the open and the hidden sections.</li>
+  <li>The tabs are now <b>Files</b>, <b>Filters</b> and <b>Plugins</b>: the old names do not fit with a third tab.</li>
+  <li>Only <b>PID finder</b> is part of this feature. The other plugins here are examples that fill the tab.</li>
+</ul>
+
+<script id="logic">
+// The match rules of docs/features/logcat-settings/INTENT.md, section 2.
+const allowedDistance = n => n < 3 ? 0 : n < 6 ? 1 : 2;
+
+// The longest common subsequence of q and v, with the marks in v.
+function common(q, v) {
+  const t = Array.from({ length: q.length + 1 }, () => new Array(v.length + 1).fill(0));
+  for (let i = q.length - 1; i >= 0; i--)
+    for (let j = v.length - 1; j >= 0; j--)
+      t[i][j] = q[i] === v[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const marks = [];
+  for (let i = 0, j = 0; i < q.length && j < v.length;) {
+    if (q[i] === v[j]) { marks.push(j); i++; j++; }
+    else if (t[i + 1][j] >= t[i][j + 1]) i++;
+    else j++;
+  }
+  return marks;
+}
+
+function fuzzy(query, value) {
+  const q = query.toLowerCase(), v = value.toLowerCase();
+  const most = common(q, v).length;
+  const distance = q.length - most;
+  if (most === 0 || distance > allowedDistance(q.length)) return null;
+  // The shortest part of the value that has that many of the letters.
+  let best = null;
+  for (let from = 0; from < v.length; from++) {
+    for (let to = from + most; to <= v.length; to++) {
+      if (best && to - from >= best.size) break;
+      const marks = common(q, v.slice(from, to));
+      if (marks.length === most) { best = { size: to - from, marks: marks.map(m => m + from) }; break; }
+    }
+  }
+  const spread = best.size - most;
+  return spread > 3 * q.length ? null : { distance, spread, marks: best.marks };
+}
+
+// The part between the separators of a regular expression, at the cursor.
+function wordAt(text, cursor) {
+  const separator = c => '|()^$'.includes(c);
+  let from = cursor, to = cursor;
+  while (from > 0 && !separator(text[from - 1])) from--;
+  while (to < text.length && !separator(text[to])) to++;
+  return { from, to, text: text.slice(from, to) };
+}
+
+// Whole numbers: a plain 1320 also matches 13201.
+const joined = ids => ids.map(id => `^${id}$`).join('|');
+const replaced = (text, word, by) => text.slice(0, word.from) + by + text.slice(word.to);
+
+// [name, [[pid, lines], ...]]
+const TAGS = [
+  ['ActivityManager', [[1320, 48210], [2201, 312]]], ['ActivityTaskManager', [[1320, 9120]]],
+  ['ActivityThread', [[13342, 220], [4410, 184], [5128, 90]]], ['ActivityManagerPerf', [[1320, 640]]],
+  ['ActivityMetricsLogger', [[1320, 402]]], ['ActivityRecognition', [[5128, 77]]],
+  ['CarService', [[2590, 22140]]], ['CarPowerManagementService', [[2590, 1804]]],
+  ['CarEvsService', [[2590, 960]]], ['CarAudioService', [[2590, 3310]]],
+  ['ClusterHomeService', [[2590, 712]]], ['VhalClient', [[2590, 30412]]],
+  ['chromium', [[6120, 5210], [6188, 2204], [6201, 1310], [6244, 87]]],
+  ['SurfaceFlinger', [[702, 18044]]], ['BufferQueueProducer', [[702, 2210], [13342, 340], [4410, 128]]],
+  ['WindowManager', [[1320, 15420]]], ['PackageManager', [[1320, 8213]]], ['PowerManagerService', [[1320, 2045]]],
+  ['InputDispatcher', [[1320, 6120]]], ['libbinder.ServiceManager', [[2590, 940], [702, 211], [812, 86]]],
+  ['libc', [[812, 1402], [2590, 310], [702, 62], [6120, 12]]], ['AudioFlinger', [[812, 7120]]],
+  ['MediaCodec', [[4410, 1932]]], ['MediaSessionService', [[1320, 540]]], ['ExoPlayerImpl', [[4410, 226]]],
+  ['OkHttp', [[4410, 3904], [5128, 1207]]], ['GnssLocationProvider', [[1320, 803]]],
+  ['LocationManagerService', [[1320, 1120]]], ['io_stats', [[455, 11200]]], ['System', [[13342, 64], [4410, 31]]],
+];
+// [name, pids]: a package can start more than once.
+const PACKAGES = [
+  ['com.android.car.settings', [13342]], ['com.android.car', [2590]], ['com.android.car.media', [4410]],
+  ['com.google.android.gms', [5128]], ['com.example.browser', [6120, 6188]], ['com.android.systemui', [2201]],
+  ['com.example.activitytracker', [7012, 7455]],
+];
+const linesOf = pid => TAGS.reduce((sum, [, pids]) => sum + pids.filter(p => p[0] === pid).reduce((s, p) => s + p[1], 0), 0);
+const tidOf = pid => pid + 7;   // one thread a process is enough here
+const count = (n, one) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
+
+// What the PID finder answers for a word. The app then cuts it at its own maximum.
+function suggest(word, field, limit) {
+  if (!/[a-z]/i.test(word)) return { groups: [], shown: 0, total: 0 };
+  const id = field === 'tid' ? tidOf : pid => pid;
+  const unit = field === 'tid' ? 'TID' : 'PID';
+  const find = list => list.map(r => ({ ...r, m: fuzzy(word, r.name) })).filter(r => r.m)
+    .sort((a, b) => a.m.distance - b.m.distance || a.m.spread - b.m.spread || b.lines - a.lines);
+  const tags = find(TAGS.map(([name, pids]) => ({ name, pids, lines: pids.reduce((s, p) => s + p[1], 0) })));
+  // All the TIDs of a package show the same lines as its PIDs: the PID field does that.
+  const packages = field === 'tid' ? [] : find(PACKAGES.map(([name, pids]) => ({ name, pids: pids.map(p => [p, linesOf(p)]), lines: 0 })));
+  const total = tags.length + packages.length;
+  let left = limit;
+  const rowsOf = (list, exact) => {
+    const rows = [];
+    for (const r of list) {
+      if (left === 0) break;
+      left--;
+      const detail = count(r.pids.length, unit) + (exact ? ` · ${count(r.lines, 'line')}` : '');
+      rows.push({ text: r.name, marks: r.m.marks, guess: r.m.distance > 0, detail, ids: r.pids.map(p => id(p[0])) });
+      if (exact && r.pids.length > 1 && r.name.toLowerCase() === word.toLowerCase())
+        for (const p of r.pids) rows.push({ text: `${id(p[0])}`, marks: [], child: true, detail: count(p[1], 'line'), ids: [id(p[0])] });
+    }
+    return rows;
+  };
+  const groups = [{ title: 'Tags', rows: rowsOf(tags, true) },
+                  { title: 'Packages, from "Start proc" lines (a guess)', rows: rowsOf(packages, false) }]
+    .filter(g => g.rows.length > 0);
+  return { groups, shown: limit - left, total };
+}
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const APP_MAX = 50;
+const NAMES = ['PID finder', 'Top tags', 'App manager', 'Search groups', 'Crash list', 'Boot timeline',
+               'Vehicle properties', 'ANR helper', 'Memory watch', 'Network calls'];
+const state = { theme: 'dark', limit: 20, plugins: 4, hidden: new Set(), open: new Set(['PID finder']),
+                checksOpen: false, drop: null, selected: -1, applied: { pid: '', tid: '' } };
+
+const MESSAGES = ['onPropertyEvent 0.0', 'setCurrentState: ON(6)', 'Waited one second for the service',
+                  'START u10 {cmp=com.android.car/.Home}', 'queueBuffer: slot 2', 'Displayed .Settings: +412ms',
+                  'request done in 38 ms'];
+const ROWS = Array.from({ length: 300 }, (_, i) => {
+  const [tag, pids] = TAGS[(i * 7) % TAGS.length];
+  const pid = pids[i % pids.length][0];
+  return { time: `09:21:${String(4 + Math.floor(i / 20)).padStart(2, '0')}.${String((i * 53) % 1000).padStart(3, '0')}`,
+           pid, tid: tidOf(pid), level: 'DIIWDIE'[i % 7], tag, message: MESSAGES[i % MESSAGES.length] };
+});
+
+function drawKnobs() {
+  const knob = (name, key, values) => `<div class="knob"><b>${name}</b>` + values.map(([v, label]) =>
+    `<button data-key="${key}" data-value="${v}" class="${String(state[key]) === String(v) ? 'on' : ''}">${label}</button>`).join('') + '</div>';
+  $('knobs').innerHTML = knob('Theme', 'theme', [['dark', 'Dark'], ['light', 'Light']])
+    + knob('Rows the plugin asks for', 'limit', [[3, '3'], [20, '20'], [100, '100 (app cuts at 50)']])
+    + knob('Plugins with a panel', 'plugins', [[1, '1'], [4, '4'], [10, '10']]);
+}
+
+function matcher(text) {
+  if (!text) return () => true;
+  try { const re = new RegExp(text, 'i'); return id => re.test(String(id)); } catch { return null; }
+}
+
+function drawLog() {
+  const pid = matcher(state.applied.pid) ?? (() => true), tid = matcher(state.applied.tid) ?? (() => true);
+  const rows = ROWS.filter(r => pid(r.pid) && tid(r.tid));
+  $('table').innerHTML = '<div class="tr h"><div>Time</div><div>PID</div><div>TID</div><div>L</div><div>Tag</div><div>Message</div></div>'
+    + rows.slice(0, 32).map(r => `<div class="tr ${r.level}"><div>${r.time}</div><div class="p">${r.pid}</div><div class="p">${r.tid}</div><div class="l">${r.level}</div><div>${r.tag}</div><div>${esc(r.message)}</div></div>`).join('');
+  const waiting = ['pid', 'tid'].filter(f => $(f).value !== state.applied[f]);
+  $('status').innerHTML = `<span>${ROWS.length} lines</span><span>${rows.length} shown</span>`
+    + waiting.map(f => `<span>${f.toUpperCase()}: Enter applies the text</span>`).join('');
+}
+
+// Digits apply as typed. Text with letters, or with an empty part beside a
+// "|" (it matches every line), waits for Enter or a pick.
+const waits = text => /[a-z]/i.test(text) || /^\||\|\||\|$/.test(text);
+function typed(field) {
+  const text = $(field).value;
+  if (!waits(text) && matcher(text)) state.applied[field] = text;
+  drawLog();
+}
+
+const answer = field => suggest(wordAt($(field).value, $(field).selectionStart).text, field, Math.min(state.limit, APP_MAX));
+const rowsOfAnswer = a => a.groups.flatMap(g => g.rows);
+
+function marked(row) {
+  const marks = new Set(row.marks);
+  return [...row.text].map((c, i) => marks.has(i) ? `<b>${esc(c)}</b>` : esc(c)).join('');
+}
+
+function drawDrop() {
+  for (const field of ['pid', 'tid']) {
+    if (state.drop !== field) { $(`${field}-list`).innerHTML = ''; continue; }
+    const a = answer(field);
+    const word = wordAt($(field).value, $(field).selectionStart).text;
+    let index = 0;
+    const body = a.groups.map(g => `<div class="hd">${esc(g.title)}</div>` + g.rows.map(r => {
+      const at = index++;
+      return `<div class="item${r.child ? ' child' : ''}${at === state.selected ? ' sel' : ''}" data-row="${at}"><span class="t">${marked(r)}</span>${r.guess ? '<span class="guess">Did you mean</span>' : ''}<span class="d">${r.detail}</span></div>`;
+    }).join('')).join('');
+    const foot = a.total > a.shown ? `${a.shown} of ${a.total} match. Type more to narrow.`
+      : a.total > 0 ? '' : /[a-z]/i.test(word) ? (field === 'tid' ? 'No tag matches' : 'No tag or package matches')
+        : field === 'tid' ? 'Type a tag to find its TIDs' : 'Type a tag or a package to find its PIDs';
+    $(`${field}-list`).innerHTML = `<div class="list"><div class="rows">${body}</div>${foot ? `<div class="foot"${body ? '' : ' style="border:0;margin:0"'}>${foot}</div>` : ''}</div>`;
+    $(`${field}-list`).querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function pick(field, index) {
+  const row = rowsOfAnswer(answer(field))[index];
+  if (!row) return;
+  const input = $(field), word = wordAt(input.value, input.selectionStart);
+  const by = joined(row.ids);
+  input.value = replaced(input.value, word, by);
+  input.focus();
+  input.setSelectionRange(word.from + by.length, word.from + by.length);
+  state.drop = null;
+  state.selected = -1;
+  typed(field);
+  drawDrop();
+}
+
+for (const field of ['pid', 'tid']) {
+  const input = $(field);
+  const reopen = () => { state.drop = field; state.selected = -1; drawDrop(); };
+  input.addEventListener('focus', reopen);
+  input.addEventListener('click', reopen);
+  input.addEventListener('input', () => { typed(field); reopen(); });
+  input.addEventListener('blur', () => { if (state.drop === field) state.drop = null; drawDrop(); });
+  input.addEventListener('keydown', e => {
+    const n = state.drop === field ? rowsOfAnswer(answer(field)).length : 0;
+    if (e.key === 'ArrowDown' && n) state.selected = Math.min(state.selected + 1, n - 1);
+    else if (e.key === 'ArrowUp' && n) state.selected = Math.max(state.selected - 1, -1);
+    else if (e.key === 'Escape') state.drop = null;
+    else if (e.key === 'Enter' && state.selected >= 0) return pick(field, state.selected);
+    else if (e.key === 'Enter') { if (matcher(input.value)) state.applied[field] = input.value; state.drop = null; drawLog(); }
+    else return;
+    e.preventDefault();
+    drawDrop();
+  });
+  // A press on the list does not take the keyboard from the field.
+  $(`${field}-list`).addEventListener('mousedown', e => {
+    e.preventDefault();
+    const row = e.target.closest('[data-row]');
+    if (row) pick(field, Number(row.dataset.row));
+  });
+}
+
+function sectionBody(name) {
+  if (name !== 'PID finder') return 'The components of this plugin.';
+  const pids = [...new Set(TAGS.flatMap(([, p]) => p.map(x => x[0])))].sort((a, b) => linesOf(b) - linesOf(a));
+  const nameOf = pid => PACKAGES.find(([, p]) => p.includes(pid))?.[0] ?? 'tag: ' + TAGS.filter(([, p]) => p.some(x => x[0] === pid)).sort((a, b) => b[1][0][1] - a[1][0][1])[0][0];
+  return '<div style="margin-bottom:6px">Double-click a process to add its PID to the quick filter.</div>'
+    + '<div class="proc" style="opacity:.6"><span class="c" style="white-space:pre">  PID</span><span class="nm">Package, or top tag</span><span class="c">Lines</span></div>'
+    + pids.slice(0, 8).map(p => `<div class="proc" data-pid="${p}"><span class="c" style="white-space:pre">${String(p).padStart(5)}</span><span class="nm">${nameOf(p)}</span><span class="c">${linesOf(p).toLocaleString('en-US')}</span></div>`).join('');
+}
+
+function drawTab() {
+  const all = NAMES.slice(0, state.plugins), shown = all.filter(n => !state.hidden.has(n));
+  const label = shown.length === all.length ? `Shown: all ${all.length}` : `Shown: ${shown.length} of ${all.length}`;
+  $('strip').innerHTML = `<div class="combo" id="combo"><span>${label}</span><span>▾</span></div>` + (state.checksOpen
+    ? '<div class="checks">' + all.map(n => `<div class="check${state.hidden.has(n) ? ' off' : ''}" data-name="${n}"><span class="box${state.hidden.has(n) ? '' : ' on'}">${state.hidden.has(n) ? '' : '✓'}</span>${n}</div>`).join('') + '</div>' : '');
+  $('sections').innerHTML = shown.length ? shown.map(n => {
+    const open = state.open.has(n);
+    return `<div><div class="shead" data-section="${n}"><span class="a">${open ? '▾' : '▸'}</span>${n}</div>${open ? `<div class="sbody">${sectionBody(n)}</div>` : ''}</div>`;
+  }).join('') : '<div class="empty">No plugin is shown. Check plugins in the list above.</div>';
+}
+
+const toggle = (set, key) => set.has(key) ? set.delete(key) : set.add(key);
+document.addEventListener('click', e => {
+  const button = e.target.closest('[data-key]'), check = e.target.closest('.check'),
+        head = e.target.closest('[data-section]');
+  if (button) {
+    const { key, value } = button.dataset;
+    state[key] = key === 'limit' || key === 'plugins' ? Number(value) : value;
+    if (key === 'theme') $('window').className = `window ${value}`;
+    drawKnobs();
+  } else if (check) toggle(state.hidden, check.dataset.name);
+  else if (e.target.closest('#combo')) state.checksOpen = !state.checksOpen;
+  else state.checksOpen = false;
+  if (head) toggle(state.open, head.dataset.section);
+  // The second press of a double click must find the same row.
+  if (!e.target.closest('[data-pid]')) drawTab();
+});
+document.addEventListener('dblclick', e => {
+  const proc = e.target.closest('[data-pid]');
+  if (!proc) return;
+  const pid = joined([proc.dataset.pid]);
+  $('pid').value += ($('pid').value && !$('pid').value.endsWith('|') ? '|' : '') + pid;
+  typed('pid');
+});
+
+$('pid').value = '^702$|';
+state.applied.pid = '^702$';
+drawKnobs();
+drawTab();
+drawLog();
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+name = "tag-suggestions"
+title = "Tag suggestions"
+entry_point = "main.lua"
+files = ["main.lua"]

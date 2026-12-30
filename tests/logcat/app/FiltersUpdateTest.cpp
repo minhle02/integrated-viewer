@@ -401,6 +401,17 @@ bool has(const std::vector<FiltersOut>& i_out) {
   });
 }
 
+TEST_CASE(
+    "With the recent values off, a quick field is applied, not recorded") {
+  FiltersState state;
+  state.recent[QUICK_FIELD_TAG] = {"chatty"};
+  state.keepsRecent = false;
+  apply(state, quickTag("ActivityManager"));
+  CHECK(submitted(apply(state, QuickCommitted{QUICK_FIELD_TAG})).has_value());
+  CHECK(apply(state, FiltersReplied{}).empty());
+  CHECK(state.recent[QUICK_FIELD_TAG] == RecentValues{"chatty"});
+}
+
 TEST_CASE("QuickCommitted applies the quick filter, and records on the reply") {
   FiltersState state;
   apply(state, quickTag("ActivityManager"));

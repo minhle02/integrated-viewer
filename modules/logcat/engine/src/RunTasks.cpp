@@ -283,4 +283,22 @@ WorkerResult RecheckTask::work() {
                         std::move(m_read.layers), std::move(*rechecked)};
 }
 
+ScanTask::ScanTask(std::shared_ptr<Looper> i_looper, std::shared_ptr<Run> i_run,
+                   std::unique_ptr<BlockScanner> i_scanner,
+                   std::shared_ptr<const LayeredBlock> i_block,
+                   const size_t i_maxRows)
+    : EngineTask(std::move(i_looper), std::move(i_run)),
+      m_scanner(std::move(i_scanner)),
+      m_block(std::move(i_block)),
+      m_maxRows(i_maxRows) {}
+
+ports::TaskPriority ScanTask::priority() const {
+  return ports::TASK_PRIORITY_LOW;
+}
+
+WorkerResult ScanTask::work() {
+  auto scan = m_scanner->scan(*m_block, m_maxRows);
+  return BlockScanned{owner(), std::move(m_scanner), std::move(scan)};
+}
+
 }  // namespace iv::logcat

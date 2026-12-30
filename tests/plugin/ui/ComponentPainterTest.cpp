@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <filesystem>
@@ -156,6 +157,23 @@ TEST_CASE("ComponentPainter: a button gives a press and a release") {
   CHECK(screen.events[0].kind == COMPONENT_EVENT_KIND_PRESSED);
   CHECK(screen.events[1].kind == COMPONENT_EVENT_KIND_RELEASED);
   CHECK(screen.events[1].component == button);
+}
+
+TEST_CASE("ComponentPainter: a list row tells one press from two") {
+  Screen screen;
+  const auto row = screen.add(labeled<ListRow>("row"));
+  screen.frames(2U);
+  screen.click(40.0F, LINE * 0.5F);
+  REQUIRE(screen.events.size() == 1U);
+  CHECK(screen.events[0].kind == COMPONENT_EVENT_KIND_PRESSED);
+  screen.click(40.0F, LINE * 0.5F);
+  const auto doubles = std::ranges::count_if(
+      screen.events, [&row](const ComponentEvent& i_event) {
+        return i_event.component == row &&
+               i_event.kind == COMPONENT_EVENT_KIND_DOUBLE_PRESSED;
+      });
+  CHECK(doubles == 1);
+  CHECK(screen.events.size() == 3U);
 }
 
 TEST_CASE("ComponentPainter: a hidden component takes no room") {

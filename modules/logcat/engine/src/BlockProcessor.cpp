@@ -375,30 +375,9 @@ std::expected<std::vector<Row>, base::Error> BlockProcessor::readRows(
       takeLine(rest);
     }
     const std::string_view text = takeText(rest);
-    // Every line is a row: one that is not logcat has only a message.
-    const LogLine parsed = LogLineParser::read(text);
-    // Where a field of the line is in it. An empty field of a logcat line is
-    // still at its place; one a line that is not logcat does not have points
-    // nowhere, and is the empty range at the start.
-    const auto rangeOf = [&text](const std::string_view i_field) {
-      if (i_field.data() == nullptr) {
-        return TextRange{};
-      }
-      return TextRange{static_cast<uint32_t>(i_field.data() - text.data()),
-                       static_cast<uint32_t>(i_field.size())};
-    };
-    // The line number across files is not known here, so it is left out.
-    rows.push_back(Row{
-        .id = {i_block.position.fileIndex, i_block.position.firstLine + line},
-        .line = std::string(text),
-        .date = rangeOf(parsed.date),
-        .clockTime = rangeOf(parsed.clockTime),
-        .pid = rangeOf(parsed.pid),
-        .tid = rangeOf(parsed.tid),
-        .levelText = rangeOf(parsed.levelText),
-        .tag = rangeOf(parsed.tag),
-        .message = rangeOf(parsed.message),
-        .level = parsed.level});
+    rows.push_back(
+        rowOf(std::string(text),
+              {i_block.position.fileIndex, i_block.position.firstLine + line}));
   }
   return rows;
 }
@@ -412,31 +391,42 @@ std::vector<Row> BlockProcessor::rowsOf(
     if (line >= i_decoded.lines.size()) {
       continue;
     }
-    Row row;
-    row.id = {i_block.position.fileIndex, i_block.position.firstLine + line};
-    LogcatLine::build(i_decoded.lines[static_cast<size_t>(line)], row.line);
+    std::string text;
+    LogcatLine::build(i_decoded.lines[static_cast<size_t>(line)], text);
     // The rebuilt line reads back as the same fields, so the ranges are found
     // as for a line of text.
-    const LogLine parsed = LogLineParser::read(row.line);
-    const std::string_view text = row.line;
-    const auto rangeOf = [&text](const std::string_view i_field) {
-      if (i_field.data() == nullptr) {
-        return TextRange{};
-      }
-      return TextRange{static_cast<uint32_t>(i_field.data() - text.data()),
-                       static_cast<uint32_t>(i_field.size())};
-    };
-    row.date = rangeOf(parsed.date);
-    row.clockTime = rangeOf(parsed.clockTime);
-    row.pid = rangeOf(parsed.pid);
-    row.tid = rangeOf(parsed.tid);
-    row.levelText = rangeOf(parsed.levelText);
-    row.tag = rangeOf(parsed.tag);
-    row.message = rangeOf(parsed.message);
-    row.level = parsed.level;
-    rows.push_back(std::move(row));
+    rows.push_back(rowOf(std::move(text), {i_block.position.fileIndex,
+                                           i_block.position.firstLine + line}));
   }
   return rows;
+}
+
+Row BlockProcessor::rowOf(std::string i_line, const LineId& i_id) {
+  Row row;
+  row.id = i_id;
+  row.line = std::move(i_line);
+  // Every line is a row: one that is not logcat has only a message.
+  const LogLine parsed = LogLineParser::read(row.line);
+  // Where a field of the line is in it. An empty field of a logcat line is
+  // still at its place; one a line that is not logcat does not have points
+  // nowhere, and is the empty range at the start.
+  const std::string_view text = row.line;
+  const auto rangeOf = [&text](const std::string_view i_field) {
+    if (i_field.data() == nullptr) {
+      return TextRange{};
+    }
+    return TextRange{static_cast<uint32_t>(i_field.data() - text.data()),
+                     static_cast<uint32_t>(i_field.size())};
+  };
+  row.date = rangeOf(parsed.date);
+  row.clockTime = rangeOf(parsed.clockTime);
+  row.pid = rangeOf(parsed.pid);
+  row.tid = rangeOf(parsed.tid);
+  row.levelText = rangeOf(parsed.levelText);
+  row.tag = rangeOf(parsed.tag);
+  row.message = rangeOf(parsed.message);
+  row.level = parsed.level;
+  return row;
 }
 
 }  // namespace iv::logcat

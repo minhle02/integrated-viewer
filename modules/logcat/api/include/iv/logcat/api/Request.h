@@ -72,8 +72,35 @@ struct FetchCopy {
   uint64_t ticket = 0U;        // as in FetchRows
 };
 
+// Which ID the lines of a tag are counted by.
+enum TagCountId : uint8_t {
+  TAG_COUNT_ID_PID = 0,
+  TAG_COUNT_ID_TID,
+  TAG_COUNT_ID_MAX,
+};
+
+// Counts the lines of each tag and PID, or of each tag and TID. It covers all
+// the lines loaded when it starts, whatever the layers let through. A line that
+// is not logcat does not count.
+//
+// This and FindLines are scans: each reads the log once, behind any load,
+// recheck or fetch, and is answered by one ScanDone. They run one after
+// another. A load that takes the place of theirs ends them, with an error.
+struct CountLinesByTag {
+  uint64_t ticket = 0U;  // as in FetchRows
+  TagCountId id = TAG_COUNT_ID_PID;
+};
+
+// Finds the first lines that match, in the order of the log, among those that
+// CountLinesByTag covers.
+struct FindLines {
+  uint64_t ticket = 0U;
+  Predicate where;  // with at least one condition
+  uint32_t limit = 0U;
+};
+
 // What the app can ask of the engine.
-using Request =
-    std::variant<OpenFiles, FetchRows, CloseSession, SetLayer, FetchCopy>;
+using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetLayer,
+                             FetchCopy, CountLinesByTag, FindLines>;
 
 }  // namespace iv::logcat

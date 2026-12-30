@@ -18,6 +18,9 @@ struct RowsReported {
   ui::ScrollState scroll;
   ui::RowRange visible;
   std::optional<ui::TableSelection> selection;
+  // How many rows would be in view if each had one line of text. 0 from a table
+  // whose rows all have: as many as there are in view.
+  uint64_t fits = 0U;
 };
 // There are this many rows now.
 struct RowsCounted {

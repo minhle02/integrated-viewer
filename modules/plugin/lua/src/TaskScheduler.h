@@ -13,6 +13,7 @@
 #include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/DeviceStream.h"
+#include "iv/plugin/core/LogAccess.h"
 #include "iv/plugin/core/OverlayScene.h"
 
 struct lua_State;
@@ -26,6 +27,10 @@ struct SleepWait {
   TaskClock::time_point until;
 };
 struct ExecWait {
+  uint64_t ticket = 0U;
+};
+// The answer of a scan of the log.
+struct ScanWait {
   uint64_t ticket = 0U;
 };
 struct JoinWait {
@@ -66,8 +71,9 @@ struct JobWait {
   std::shared_ptr<DeviceJob> job;
 };
 // Nothing: the task is ready, or it yielded at the end of the budget.
-using TaskWait = std::variant<std::monostate, SleepWait, ExecWait, JoinWait,
-                              CaptureWait, StreamWait, AssetWait, JobWait>;
+using TaskWait =
+    std::variant<std::monostate, SleepWait, ExecWait, JoinWait, CaptureWait,
+                 StreamWait, AssetWait, JobWait, ScanWait>;
 
 enum TaskState : uint8_t {
   TASK_STATE_READY = 0,  // runs at the next tick
@@ -96,6 +102,10 @@ struct Task {
   int32_t startValues = 0;
   // The answer of an ExecWait, once it came.
   std::optional<ExecDone> execAnswer;
+  // The answer of a ScanWait, once it came.
+  std::optional<LogScanDone> scanAnswer;
+  // The task has waited since it started. The end of the budget is no wait.
+  bool hasWaited = false;
   // The Lua time since the task's last wait of its own.
   std::chrono::nanoseconds ownTime{0};
   bool cancelled = false;
@@ -141,6 +151,9 @@ class TaskScheduler {
   // An answer of exec for the task that waits for it. False if none does.
   bool deliverExec(const ExecDone& i_done);
 
+  // The same for the answer of a scan, which it takes if a task waits for it.
+  bool deliverScan(LogScanDone& o_done);
+
   // Ends a task that does not run now. Its <close> variables run, called from
   // o_from. Gives the error of a <close>, if any.
   std::optional<std::string> cancel(uint64_t i_id, lua_State* o_from);
@@ -176,6 +189,8 @@ class TaskScheduler {
   bool lives(uint64_t i_id) const;
   // The tasks that wait for an answer of exec.
   size_t execWaits() const;
+  // The tasks that wait for the answer of a scan.
+  size_t scanWaits() const;
   // Now if a task is ready, the end of the nearest sleep, or none.
   std::optional<TaskClock::time_point> nextWake() const;
 

@@ -26,6 +26,9 @@ target_link_options(iv_logcat_web PRIVATE
   "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/assets/fonts@/assets/fonts\"")
 file(GLOB IV_WEB_FONTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/assets/fonts/*")
 set_property(TARGET iv_logcat_web APPEND PROPERTY LINK_DEPENDS ${IV_WEB_FONTS})
+# The plugins that need no mirror. The page adds /user-plugins before main.
+iv_preload_plugins(iv_logcat_web
+  FOLDERS ${IV_LOGCAT_PLUGIN_FOLDERS} FILES ${IV_LOGCAT_PLUGIN_FILES})
 
 # The page, written from its template, and the files that it loads, with a
 # hash of their content in their names. The .wasm and .data are packed. The

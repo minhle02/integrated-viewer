@@ -92,6 +92,10 @@ void Session::handleRequest(Request i_request) {
     m_run->setLayer(m_layers);
   } else if (const auto* const copy = std::get_if<FetchCopy>(&i_request)) {
     m_run->copy(*copy);
+  } else if (auto* const count = std::get_if<CountLinesByTag>(&i_request)) {
+    m_run->scan(*count);
+  } else if (auto* const find = std::get_if<FindLines>(&i_request)) {
+    m_run->scan(std::move(*find));
   } else {
     m_run->fetch(std::get<FetchRows>(i_request));
   }

@@ -192,9 +192,9 @@ This section lists what the plugin platform does not do. Each item can come late
 - A panel that a plugin draws on the settings page.
 - Commands, a command palette and keyboard shortcuts for plugins.
 - Items of a plugin in the menu bar or in the row menu of the log.
-- Log lines, video or input events given to a plugin (taps), and the one-time scan of the log.
+- Each new log line, video or input events given to a plugin (taps). A plugin can scan the loaded lines: see the [logcat plugins](../logcat-plugins/INTENT.md).
 - Decorations of log rows by a plugin, other than the colors of the [logcat painter](../logcat-painter/INTENT.md).
-- Plugins in VSCode, in the logcat web app and in the command line.
+- Plugins in VSCode and in the command line.
 - Installing a plugin from the app, and signed plugins.
 - Options that change in other windows at once.
 - Lua on a thread of its own.

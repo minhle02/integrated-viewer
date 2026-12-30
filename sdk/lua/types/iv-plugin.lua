@@ -78,12 +78,14 @@ function IvComponent:parent() end
 ---@field onChanged? fun(value: string)
 
 ---@class IvListRowSpec: IvCommonSpec
+---@field prefix? string Before the text, in the font of the log. Pad it with spaces to line up the rows
 ---@field text? string
 ---@field detail? string At the right
 ---@field icon? IvIconName
 ---@field mono? boolean
 ---@field selected? boolean
 ---@field onPressed? fun()
+---@field onDoublePressed? fun() A row with onPressed too runs that for each of the two clicks
 ---The array part: components at the right of the row.
 
 ---@class IvProgressSpec: IvCommonSpec
@@ -552,6 +554,178 @@ function plugin.registerLogcatQueryPainter(painter) end
 ---Asks the app to paint the rows again, as a painter's rules changed. In a
 ---task only. A change of the search, the filters or an option does it already.
 function plugin.repaintLogcat() end
+
+-- The Logcat page -------------------------------------------------------------
+-- docs/features/logcat-plugins/DESIGN.md
+
+---@alias IvLogFieldName "pid"|"tid"|"tag"|"message"
+
+---The part of the text at the cursor, between "|", "(", ")", "^", "$" or the
+---ends of the text. For an empty word, `to` is `from - 1`.
+---@class IvLogWord: IvPosition
+---@field text string
+
+---A field of the quick filter or of the filter dialog, as it was at one edit
+---or at one pick.
+---@class IvLogField
+---@field name IvLogFieldName
+---@field text string
+---@field cursor integer From 1 to #text + 1
+---@field word IvLogWord
+local IvLogField = {}
+---Shows rows in place of those that the plugin showed before. An empty list
+---with no note removes them. The app shows at most 50 rows for all plugins.
+---@param groups IvSuggestionGroup[]
+---@param options? { note?: string } note: a line under the rows
+---@return boolean shown false if the text is no longer field.text
+function IvLogField:showSuggestions(groups, options) end
+---The pause in typing does not apply this text. Only in onEdit, before its
+---first wait. The next edit ends the hold. Enter, a pick and leaving the field
+---still apply the text.
+function IvLogField:holdApply() end
+---Puts text in place of the bytes from..to, and the cursor after it. To add
+---text and replace none, to is from - 1. Only in onPicked.
+---@param from integer
+---@param to integer
+---@param text string
+---@return boolean replaced false if the text changed since the pick
+function IvLogField:replace(from, to, text) end
+
+---@class IvSuggestion
+---@field text string
+---@field detail? string At the right
+---@field marks? integer[] The positions in text to mark, from 1, such as those of a match
+---@field guess? boolean Shows the chip "Did you mean"
+---@field indent? boolean Moves the row to the right
+---@field onPicked? fun(field: IvLogField) A task. Gets the field as it is at the pick
+
+---@class IvSuggestionGroup
+---@field heading? string
+---@field rows IvSuggestion[]
+
+---@class IvLogFieldListenerSpec
+---@field fields IvLogFieldName[] The fields to hear of
+---@field onEdit fun(field: IvLogField) A task, when a field gets the keyboard, and at each change of its text or its cursor. The next one ends it
+
+---Hears of what the user types in the fields of the log. Only while the plugin
+---loads, and once.
+---@param spec IvLogFieldListenerSpec
+function plugin.registerLogcatFieldListener(spec) end
+
+---The section of the plugin in the Plugins tab of the Logcat page.
+---@class IvLogcatPanel
+local IvLogcatPanel = {}
+---@param component IvComponent
+function IvLogcatPanel:add(component) end
+---@param index integer From 1
+---@param component IvComponent
+function IvLogcatPanel:insert(index, component) end
+---@param component IvComponent
+function IvLogcatPanel:remove(component) end
+function IvLogcatPanel:clear() end
+---@return IvComponent[]
+function IvLogcatPanel:children() end
+---@return boolean open Whether the section is open, in a tab that shows
+function IvLogcatPanel:isShown() end
+
+---@class IvLogcatPanelSpec
+---@field build fun(panel: IvLogcatPanel) A task, when the section opens for the first time
+---@field onOpen? fun(panel: IvLogcatPanel) A task, each time that it opens, and when the tab shows again
+
+---Gives the plugin a section in the Plugins tab, with the title of the plugin.
+---Only while the plugin loads, and once.
+---@param spec IvLogcatPanelSpec
+function plugin.registerLogcatPanel(spec) end
+
+---The log of the window. All its calls work in a task only.
+logcat = {}
+
+---"no log": no line is loaded. "closed": the log closed during the scan.
+---"busy": 4 scans of the plugin wait. "failed": see the message.
+---@alias IvScanReason "no log"|"closed"|"busy"|"failed"
+
+---@class IvTagCount
+---@field tag string
+---@field lines integer
+---@field ids integer[] The PIDs, or the TIDs, that wrote the tag: the one with the most lines first
+---@field idLines integer[] The lines of each of ids
+
+---The tag with the most lines is first.
+---@class IvTagCounts
+---@field [integer] IvTagCount
+---@field cut boolean The pairs with the fewest lines are missing: there are more than 50,000
+
+---@class IvFoundLines
+---@field [integer] IvLogLine
+---@field cut boolean More lines match than the limit
+
+---Counts the lines of each tag and PID, in all the loaded lines, also those
+---that the filters hide. It waits, and reads the whole log.
+---@return IvTagCounts|nil counts
+---@return IvScanReason|nil reason
+---@return string|nil message
+function logcat.countLinesByTagAndPid() end
+
+---The same with TIDs.
+---@return IvTagCounts|nil counts
+---@return IvScanReason|nil reason
+---@return string|nil message
+function logcat.countLinesByTagAndTid() end
+
+---An RE2 pattern, or a table with one. It matches a part of the field.
+---@alias IvLogPattern string|{ [1]: string, ignoreCase?: boolean }
+
+---A line must match all that is given.
+---@class IvFindSpec
+---@field limit integer From 1 to 10,000
+---@field pid? IvLogPattern
+---@field tid? IvLogPattern
+---@field tag? IvLogPattern
+---@field message? IvLogPattern
+---@field levels? ("V"|"D"|"I"|"W"|"E"|"F"|"S")[]
+
+---The first lines that match, in the order of the log. It waits.
+---@param spec IvFindSpec
+---@return IvFoundLines|nil lines
+---@return IvScanReason|nil reason
+---@return string|nil message
+function logcat.findLines(spec) end
+
+---Whether the log is the same as when this answer was made: no new line, and
+---no other log.
+---@param answer IvTagCounts|IvFoundLines
+---@return boolean
+function logcat.isCurrent(answer) end
+
+---@class IvQuickFilter
+---@field pid? string
+---@field tid? string
+---@field tag? string
+---@field message? string
+
+---The texts of the quick filter, as typed.
+---@return IvQuickFilter
+function logcat.quickFilter() end
+
+---Sets the fields that are given, and applies them at once. "" clears a field.
+---@param texts IvQuickFilter
+function logcat.setQuickFilter(texts) end
+
+fuzzy = {}
+
+---@class IvFuzzyHit
+---@field index integer In names
+---@field distance integer The characters of the word that are missing: 0 to 2
+---@field spread integer The length of the part that matches
+---@field marks integer[] The positions that match, from 1
+
+---The names that have the characters of the word in the same order, the best
+---first. Equal hits keep the order of names. In a task only.
+---@param word string An empty one gives no hits
+---@param names string[] At most 20,000
+---@param limit integer At most 1,000
+---@return IvFuzzyHit[]
+function fuzzy.match(word, names, limit) end
 
 ---@alias IvOptionValue boolean|integer|number|string
 

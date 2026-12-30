@@ -99,12 +99,27 @@ table FetchCopy {
   ticket: ulong;
 }
 
+enum TagCountId : ubyte { Pid, Tid }
+
+table CountLinesByTag {
+  ticket: ulong;
+  id: TagCountId;
+}
+
+table FindLines {
+  ticket: ulong;
+  where: Predicate;
+  limit: uint;
+}
+
 union Request {
   OpenFiles,
   FetchRows,
   CloseSession,
   SetLayer,
   FetchCopy,
+  CountLinesByTag,
+  FindLines,
 }
 
 // Events.
@@ -208,6 +223,23 @@ table CacheChecked {
   files: [CacheState];
 }
 
+table TagCount {
+  tag: string;
+  lines: ulong;
+  ids: [uint];
+  id_lines: [ulong];  // of each of ids
+}
+
+table ScanDone {
+  run: ulong;
+  ticket: ulong;
+  line_count: ulong;
+  cut: bool;
+  tags: [TagCount];
+  rows: [Row];
+  error: Error;
+}
+
 union Event {
   LoadProgress,
   PanelProgress,
@@ -219,6 +251,7 @@ union Event {
   CopyReady,
   CacheChecking,
   CacheChecked,
+  ScanDone,
 }
 
 // A union cannot be the element of a vector in every language, so each event

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Bindings.h"
+#include "LogcatBindings.h"
 #include "LuaApi.h"
 #include "Sandbox.h"
 #include "iv/base/Log.h"
@@ -84,6 +85,7 @@ std::optional<std::string> TaskScheduler::run(const uint64_t i_id) {
       task->state = TASK_STATE_READY;
     } else {
       task->state = TASK_STATE_WAITING;
+      task->hasWaited = true;
       task->ownTime = std::chrono::nanoseconds{0};
     }
     return std::nullopt;
@@ -128,6 +130,18 @@ bool TaskScheduler::deliverExec(const ExecDone& i_done) {
     if (task.state == TASK_STATE_WAITING && wait != nullptr &&
         wait->ticket == i_done.ticket && !task.execAnswer) {
       task.execAnswer = i_done;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool TaskScheduler::deliverScan(LogScanDone& o_done) {
+  for (auto& [id, task] : m_tasks) {
+    const auto* const wait = std::get_if<ScanWait>(&task.wait);
+    if (task.state == TASK_STATE_WAITING && wait != nullptr &&
+        wait->ticket == o_done.ticket && !task.scanAnswer) {
+      task.scanAnswer = std::move(o_done);
       return true;
     }
   }
@@ -231,6 +245,11 @@ int32_t TaskScheduler::pushWake(lua_State* const o_lua, Task& o_task) {
     lua_pushnil(o_lua);
     lua_pushstring(o_lua, reason);
     return 2;
+  }
+  if (std::holds_alternative<ScanWait>(wait)) {
+    const int32_t count = LogcatBindings::pushScan(o_lua, o_task.scanAnswer);
+    o_task.scanAnswer.reset();
+    return count;
   }
   if (const auto* const capture = std::get_if<CaptureWait>(&wait)) {
     return pushCapture(o_lua, *capture);
@@ -368,6 +387,14 @@ size_t TaskScheduler::execWaits() const {
   return count;
 }
 
+size_t TaskScheduler::scanWaits() const {
+  size_t count = 0U;
+  for (const auto& [id, task] : m_tasks) {
+    count += std::holds_alternative<ScanWait>(task.wait) ? 1U : 0U;
+  }
+  return count;
+}
+
 std::optional<TaskClock::time_point> TaskScheduler::nextWake() const {
   std::optional<TaskClock::time_point> wake;
   const TaskClock::time_point now = m_context.clock();
@@ -397,6 +424,12 @@ void TaskScheduler::close() { m_closing = true; }
 
 void TaskScheduler::end(Task& o_task) {
   o_task.state = TASK_STATE_ENDED;
+  if (const auto* const scan = std::get_if<ScanWait>(&o_task.wait);
+      scan != nullptr && !o_task.scanAnswer && m_context.channels != nullptr &&
+      m_context.channels->log != nullptr) {
+    m_context.channels->log->forget(scan->ticket);
+  }
+  o_task.scanAnswer.reset();
   o_task.wait = std::monostate{};
   // A capture ends with the task that made it.
   for (OverlayScene* const scene : m_context.scenes) {
@@ -421,6 +454,9 @@ bool TaskScheduler::isOver(const Task& i_task,
   }
   if (std::holds_alternative<ExecWait>(i_task.wait)) {
     return i_task.execAnswer.has_value();
+  }
+  if (std::holds_alternative<ScanWait>(i_task.wait)) {
+    return i_task.scanAnswer.has_value();
   }
   if (const auto* const join = std::get_if<JoinWait>(&i_task.wait)) {
     const auto found = m_tasks.find(join->task);

@@ -16,8 +16,19 @@ namespace iv::ui {
 struct TableDrag {
   // How far below the thumb's top it was grabbed.
   double grab = 0.0;
-  // The rows there were then. The scrollbar keeps to them until let go.
+  // The rows there were then, and the end of them. The scrollbar keeps to both
+  // until let go.
   TableExtent extent;
+  ScrollPosition end;
+};
+
+// A row that a jump brought into view while rows above it were still to arrive.
+// They can be tall and push it out of view, so it is put in its place again
+// until they are here.
+struct TableHold {
+  uint64_t row = 0U;
+  // Where it was put last. The hold is over once the view is elsewhere.
+  ScrollPosition position;
 };
 
 // A drag of a column's edge.
@@ -33,6 +44,7 @@ struct ColumnDrag {
 struct TableMemory {
   std::optional<TableDrag> drag;
   std::optional<ColumnDrag> columnDrag;
+  std::optional<TableHold> hold;
   // Whether the button now held was pressed on a row, so that dragging selects.
   bool pressedRow = false;
   WheelState wheel;
@@ -46,12 +58,18 @@ struct TableSpec {
   std::optional<TableSelection> selection;
   // A row to bring into view, given for one frame (TableScroll::jump).
   std::optional<uint64_t> jumpTo;
+  // The most lines of text that a column that wraps gives a row.
+  uint32_t maxLines = 1U;
+  // Whether lines separate the rows and the columns. They take no room.
+  bool borders = false;
 };
 
 struct TableResult {
   ScrollState scroll;
   // The rows drawn, which are those to have ready.
   RowRange visible;
+  // How many rows would be in view if each had one line of text.
+  uint64_t fits = 0U;
   std::optional<TableSelection> selection;
   // A row clicked in this frame without Shift or Ctrl (⌘ on macOS), also one
   // that was selected already.
@@ -73,6 +91,9 @@ struct TableResult {
 // does not grow with their number. It scrolls by itself, with 64-bit rows,
 // because Dear ImGui's float positions cannot tell the rows of a large log
 // apart.
+//
+// A row is as tall as the text of its column that wraps. The table measures the
+// rows in view and those up to a view away, in each frame, and no others.
 class VirtualTable {
  public:
   // Draws into the space left in the current window.

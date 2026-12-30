@@ -84,12 +84,14 @@ This section lists the features and the pages that describe them. Each feature h
 | [Scrcpy viewer](features/scrcpy/INTENT.md) | The screen of a device in the integrated app, with control of the device: the scrcpy server, H.264 with OpenH264 or WebCodecs, touch and keys |
 | [Plugin platform](features/plugin-platform/INTENT.md) | Lua as the extension layer of the integrated app: one API, the manifest and packs, the settings page with options of the plugins, plugin pages on the rail, components, and helper programs that talk in FlatBuffers frames. Replaces the two API versions |
 | [Logcat painter](features/logcat-painter/INTENT.md) | A plugin colors ranges of rows in the log and in the search results, and the groups of the search query. Built |
+| [Logcat plugins](features/logcat-plugins/INTENT.md) | A plugin suggests values in the quick filter and changes the typed text, and it has a section in the **Plugins** tab of the side panel. The PID finder plugin finds the PIDs of a tag or a package. Built |
 | [Remote ADB](features/remote-adb/INTENT.md) | A plugin gives the desktop app a remote source of ADB, which the user picks on the Settings page: a helper on stdin and stdout, four requests, and no port |
 | [Terminal](features/terminal/INTENT.md) | The shell of a device in the integrated app, on a pty, with libvterm: colors, full-screen programs, scrollback, copy and paste, Root and Unroot, and a bar of quick commands in groups |
 | [Integrated view](features/integrated-view/INTENT.md) | One window with three widgets of one device: the scrcpy picture, the terminal, and a small logcat view with the quick filter only. One menu bar picks the device for all three |
 | [Logcat fork](features/logcat-fork/INTENT.md) | A rail in the integrated window switches between the three widgets and the full logcat viewer, on one log. **New window** forks the log into a new window, which copies the capture of the first window and then streams by itself |
 | [Logcat in one view](features/logcat-one-view/INTENT.md) | The logcat apps and the Logcat page of the integrated app show the same window: one menu bar above one logcat view. The logcat apps have a rail with the Logcat and Settings pages, and plugins |
 | [Logcat layout](features/logcat-layout/INTENT.md) | The one layout of the Logcat page: the selected line at the bottom of the side panel, under both tabs, and the search results only while there is a search |
+| [Logcat wrap](features/logcat-wrap/INTENT.md) | A long message takes several lines in the log, up to a number from 1 to 10 that the user sets for the Logcat page and for the widget. A setting turns on lines between rows and columns |
 | [Menu bar](features/menu-bar/INTENT.md) | The device bar becomes the menu bar: a title from the integrator at the left, **Device:** and **Theme:** inside their drop-downs, and a **View** panel that the page draws, with a picture of each Integrated layout (one or two mirrors) |
 | [Mirror alignment](features/mirror-alignment/INTENT.md) | In the View panel of the Integrated page, each mirror puts its picture at the left, in the middle or at the right of its area, and keeps the choice between runs |
 
@@ -152,4 +154,6 @@ This section links to the mockups of these screens.
 | The right-click menu of rows: copies of fields, and filters | [ui-mockup/row-menu](ui-mockup/row-menu/index.html) |
 | The terminal, its quick bar, and the dialog of quick commands | [ui-mockup/terminal](ui-mockup/terminal/index.html) |
 | The search results and the query with the colors of a painter plugin | [ui-mockup/logcat-painter](ui-mockup/logcat-painter/index.html) |
+| Suggestions of a plugin in the PID field, and the Plugins tab | [ui-mockup/logcat-plugins](ui-mockup/logcat-plugins/index.html) |
+| Long messages on more lines, and its settings | [ui-mockup/logcat-wrap](ui-mockup/logcat-wrap/index.html) |
 | The rail, the Logcat page of the integrated app, and a fork window | [ui-mockup/logcat-fork](ui-mockup/logcat-fork/index.html) |

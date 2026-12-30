@@ -4,9 +4,9 @@
 
 #include "iv/logcat/app/AppMsg.h"
 #include "iv/logcat/app/AppState.h"
+#include "iv/logcat/ui/FieldDropDown.h"
 #include "iv/logcat/ui/LogPainter.h"
 #include "iv/logcat/ui/QuickFilterBar.h"
-#include "iv/logcat/ui/RecentDropDown.h"
 #include "iv/logcat/ui/RowTable.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -20,6 +20,9 @@ struct LogcatWidgetMemory {
   RowTableMemory log;
   // Who paints rows, or null. It must outlive the view.
   LogPainter* painter = nullptr;
+  // Who suggests values for the quick filter, or null. It must outlive the
+  // view.
+  FieldSuggester* suggester = nullptr;
 };
 
 // What the loop must do after a frame.

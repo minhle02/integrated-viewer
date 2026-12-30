@@ -26,6 +26,9 @@ struct TableColumn {
   // Drawn dim, such as a time, unless the whole row is marked.
   bool secondary = false;
   bool strong = false;
+  // Text that does not fit goes on more lines, as many as TableSpec::maxLines
+  // allows. Only the last column that has this wraps.
+  bool wraps = false;
 };
 
 // Which cell: named fields, so that row and column cannot be swapped.
@@ -60,6 +63,12 @@ class TableSource {
   virtual std::optional<RowStyle> style(const uint64_t i_row) const = 0;
   // One cell of a row that has arrived.
   virtual TableCell cell(const CellId& i_cell) const = 0;
+  // Only the text of a cell, to find how tall its row is, or empty if the row
+  // has not arrived. It is asked also of rows that are not drawn, so a source
+  // whose highlights take work gives it without them.
+  virtual std::optional<std::string_view> text(const CellId& i_cell) const {
+    return style(i_cell.row) ? std::optional(cell(i_cell).text) : std::nullopt;
+  }
 };
 
 }  // namespace iv::ui

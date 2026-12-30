@@ -94,6 +94,21 @@ This section describes what the user sees.
   value is selected. Enter picks the selected value. With no selection, Enter
   keeps the text in the field.
 
+### 1.4 The width of the field in use
+
+- **The PID, TID or Tag field gets wider while the user is in it.** It takes the
+  width from the Message field. When the user leaves the field, it gets its
+  normal width again. The Message field and the search field are wide already.
+- **The width that it takes is 360 at most.** The Message field keeps 60 at
+  least. So in a narrow window the field gets less, or nothing.
+- **Nothing moves while the mouse button is down.** So a click on a field or a
+  button at the right of the wide field is never lost.
+
+### 1.5 Turning the recent values off
+
+The switch **Recent values** is on the Settings page, in the Logcat part. See
+[logcat plugins](../logcat-plugins/INTENT.md), section 3.7.
+
 ## 2. Rules
 
 This section lists the rules.

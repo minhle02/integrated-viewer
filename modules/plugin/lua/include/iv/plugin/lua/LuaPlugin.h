@@ -21,6 +21,8 @@
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Helpers.h"
+#include "iv/plugin/core/LogAccess.h"
+#include "iv/plugin/core/LogFields.h"
 #include "iv/plugin/core/LogPaint.h"
 #include "iv/plugin/core/Manifest.h"
 #include "iv/plugin/core/OptionStore.h"
@@ -33,8 +35,10 @@ namespace iv::plugin {
 using TimePoint = std::chrono::steady_clock::time_point;
 
 struct Limits {
-  // The memory that the plugin's Lua state may hold, in bytes.
-  uint64_t memoryBytes = uint64_t{8} << 20U;
+  // The memory that the plugin's Lua state may hold, in bytes. The largest
+  // answer of a scan of the log takes about 20 MB, and a plugin holds the one
+  // from before while it reads the next.
+  uint64_t memoryBytes = uint64_t{64} << 20U;
   // The Lua instructions of one call that is not a task. A load is one call.
   uint32_t instructions = 1000000U;
   // The tasks that may live at once.
@@ -150,6 +154,11 @@ class LuaPlugin {
   // The page no longer shows: onHide(page) runs as a task of the plugin.
   void hidePage(std::string_view i_id);
   bool isShown(std::string_view i_id) const;
+  // The same for the logcat panel. Nothing if the plugin registered none.
+  // build runs at the first open, and onOpen at each one.
+  const Component* logcatPanelTree() const;
+  void openLogcatPanel();
+  void closeLogcatPanel();
   // What the user did to a component of a page: its handler runs as a task of
   // the plugin, with the value of the event. Nothing for a component with no
   // handler for it.
@@ -182,6 +191,25 @@ class LuaPlugin {
   // Gives the answer of an exec to the task that waits for it. False if the
   // ticket is not one of this plugin. The task gets it at the next tick.
   bool finishExec(const ExecDone& i_done);
+  // The same for the answer of a scan of the log, which it takes if it is one
+  // of this plugin.
+  bool finishScan(LogScanDone& o_done);
+
+  // The user is in this field of the log, and its text or its cursor is new:
+  // onEdit starts, in place of the one before. For a field that the plugin does
+  // not listen to, as leaveLogField.
+  void editLogField(const LogFieldText& i_field);
+  // The user is in no field of the log: the rows of the plugin go.
+  void leaveLogField();
+  // What the plugin suggests for the field.
+  const LogFieldRows& logFieldRows() const;
+  // The pause in typing must not apply the text.
+  bool holdsLogField() const;
+  // The user picked this row of the plugin: its onPicked starts.
+  void pickLogField(size_t i_group, size_t i_row);
+  // What onPicked made of the text, once.
+  std::optional<LogFieldEdit> takeLogFieldEdit();
+
   // Once each frame: continues the tasks whose wait is over, until i_budgetEnd.
   void tick(TimePoint i_budgetEnd);
   // When a task needs the next tick: now if one is ready, the end of the

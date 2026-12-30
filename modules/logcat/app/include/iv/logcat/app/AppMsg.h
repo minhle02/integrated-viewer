@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "iv/logcat/api/Event.h"
 #include "iv/logcat/api/RequestError.h"
 #include "iv/logcat/app/ForkTicket.h"
+#include "iv/logcat/app/MaxLines.h"
 #include "iv/logcat/app/RequestOrigin.h"
 #include "iv/logcat/app/bookmarks/BookmarksMsg.h"
 #include "iv/logcat/app/explorer/ExplorerMsg.h"
@@ -80,10 +82,26 @@ struct ForkArrived {
 struct ForkFailed {
   base::Error why;
 };
+// The user gave a view another number of lines for each message. One that does
+// not fit is dropped.
+struct MaxLinesSet {
+  LogViewKind view = LOG_VIEW_KIND_PAGE;
+  uint32_t lines = MaxLines::LEAST;
+};
+// The user turned the lines between rows and columns on or off, in every view.
+struct TableBordersSet {
+  bool on = false;
+};
+// The user turned the recent values of the quick filter and the search on or
+// off. While off, none is added and none shows, but those there are stay.
+struct RecentShownSet {
+  bool on = true;
+};
 
 using AppMsg =
     std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
                  ToSave, ToSearch, ToStream, EngineEvent, RequestReplied,
-                 NewWindowPressed, NewWindowFailed, ForkArrived, ForkFailed>;
+                 NewWindowPressed, NewWindowFailed, ForkArrived, ForkFailed,
+                 MaxLinesSet, TableBordersSet, RecentShownSet>;
 
 }  // namespace iv::logcat

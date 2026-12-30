@@ -10,6 +10,7 @@
 
 #include "iv/base/ByteSource.h"
 #include "iv/plugin/core/DeviceStream.h"
+#include "iv/plugin/core/LogAccess.h"
 
 namespace iv::plugin {
 
@@ -157,6 +158,8 @@ class ScrcpyChannel {
 struct PluginChannels {
   AdbDeviceChannel* adb = nullptr;
   std::array<ScrcpyChannel*, MIRROR_SLOT_MAX> scrcpy{};
+  // The log of the window. Null: its scans get "no log".
+  LogAccess* log = nullptr;
 };
 
 }  // namespace iv::plugin

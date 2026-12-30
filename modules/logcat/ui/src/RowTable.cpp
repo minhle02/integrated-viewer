@@ -18,7 +18,7 @@ constexpr std::array<ui::TableColumn, LOG_COLUMN_MAX> COLUMNS = {{
     {"TID", 40.0F, ui::TEXT_ALIGN_RIGHT, true, false},
     {"L", 12.0F, ui::TEXT_ALIGN_LEFT, false, true},
     {"Tag", 132.0F, ui::TEXT_ALIGN_LEFT, false, false},
-    {"Message", 0.0F, ui::TEXT_ALIGN_LEFT, false, false},
+    {"Message", 0.0F, ui::TEXT_ALIGN_LEFT, false, false, true},
 }};
 
 }  // namespace
@@ -46,7 +46,8 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
   const RowSource source(i_list, i_spec.columns, i_filters,
                          o_memory.highlighter, i_spec.painter, i_spec.panel);
   const ui::TableResult drawn = ui::VirtualTable::draw(
-      {i_spec.id, columns, i_list.scroll, i_list.selection, i_list.jumpTo},
+      {i_spec.id, columns, i_list.scroll, i_list.selection, i_list.jumpTo,
+       i_spec.maxLines, i_spec.borders},
       source, i_look, o_memory.table);
 
   if (drawn.resize && drawn.resize->column < o_memory.widths.size()) {
@@ -57,8 +58,8 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
       {openMenu, i_list, i_spec.bookmarks, i_spec.offerBookmark}, i_look);
 
   RowTableResult result;
-  result.report =
-      RowList::news(i_list, {drawn.scroll, drawn.visible, drawn.selection});
+  result.report = RowList::news(
+      i_list, {drawn.scroll, drawn.visible, drawn.selection, drawn.fits});
   result.copy =
       drawn.copy ? std::optional(RowsCopyPressed{*drawn.copy}) : menu.copy;
   result.pressed = drawn.pressed;

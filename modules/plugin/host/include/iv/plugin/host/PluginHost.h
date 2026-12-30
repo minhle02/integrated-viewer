@@ -2,6 +2,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -65,6 +66,9 @@ class PluginHost {
   void setScrcpyChannel(MirrorSlot i_slot, ScrcpyChannel* o_channel);
   AdbDeviceChannel* adbDeviceChannel() const;
   ScrcpyChannel* scrcpyChannel(MirrorSlot i_slot) const;
+  // The log of the window, as the channels. None: its scans get "no log".
+  void setLogAccess(LogAccess* o_log);
+
   // The helpers of the window. It must outlive this object, or be set to none
   // before it goes. None: a spawn gives "failed".
   void setProcessHelpers(ProcessHelpers* o_helpers);
@@ -131,6 +135,25 @@ class PluginHost {
   void paintLine(const LogLineView& i_line, LogPanel i_panel,
                  std::vector<LogPaint>& o_paints);
   void paintQuery(std::vector<LogPaint>& o_paints);
+  // The answer of a scan of the log: the task that waits for it gets it at the
+  // next tick. One that no plugin waits for is dropped.
+  void finishScan(LogScanDone i_done);
+
+  // The field of the log that the user is in, or none, in each frame. When it
+  // is new, the field listeners of the plugins hear of it.
+  void seeLogField(const std::optional<LogFieldText>& i_field);
+  // What the plugins suggest for that field, in the order of the list, up to
+  // LogFieldRows::MOST rows. Their notes are one line. Valid until the next
+  // call of this function.
+  const LogFieldRows& logFieldRows();
+  // Whether a plugin holds the text of that field.
+  bool holdsLogField() const;
+  // The user picked a row, counted through the groups that logFieldRows gave
+  // last.
+  void pickLogField(size_t i_row);
+  // What a pick made of the text of that field, once.
+  std::optional<LogFieldEdit> takeLogFieldEdit();
+
   // Changes when the paints may have: the plugins loaded again, one was turned
   // off or on or failed, an option changed, or a plugin asked.
   uint64_t paintRevision() const;
@@ -177,6 +200,18 @@ class PluginHost {
   LogContext m_logContext;
   // Counts the contexts. 0: none was set.
   uint64_t m_logVersion = 0U;
+  // The field of the log that the plugins heard of last, and the generation of
+  // the plugins then.
+  std::optional<LogFieldText> m_logField;
+  uint64_t m_logFieldSeen = 0U;
+  LogFieldRows m_logFieldRows;
+  // Whose row each of m_logFieldRows is.
+  struct RowOwner {
+    size_t plugin = 0U;
+    size_t group = 0U;
+    size_t row = 0U;
+  };
+  std::vector<RowOwner> m_logFieldOwners;
   std::string m_adbSource;
   // connect of the source ran since its plugin loaded.
   bool m_adbStarted = false;

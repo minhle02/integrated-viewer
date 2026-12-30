@@ -40,6 +40,10 @@ struct RowTableSpec {
   // Who paints the rows, or null, and which panel this table is.
   LogPainter* painter = nullptr;
   PaintPanel panel = PAINT_PANEL_LOG;
+  // The most lines of text that a message takes.
+  uint32_t maxLines = 1U;
+  // Whether lines separate the rows and the columns.
+  bool borders = false;
 };
 
 // What the user did, for the view to send on.

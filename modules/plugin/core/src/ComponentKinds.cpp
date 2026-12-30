@@ -48,6 +48,9 @@ std::optional<FunctionRef> ComponentKinds::handlerOf(
           if (i_event == COMPONENT_EVENT_KIND_PRESSED) {
             return i_node.onPressed;
           }
+          if (i_event == COMPONENT_EVENT_KIND_DOUBLE_PRESSED) {
+            return i_node.onDoublePressed;
+          }
         } else if constexpr (std::is_same_v<Node, TextField>) {
           if (i_event == COMPONENT_EVENT_KIND_CHANGED) {
             return i_node.onChanged;

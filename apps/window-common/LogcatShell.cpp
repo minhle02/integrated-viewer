@@ -1,10 +1,12 @@
 #include "LogcatShell.h"
 
+#include <array>
 #include <utility>
 #include <vector>
 
 #include "AppearancePart.h"
 #include "HandOver.h"
+#include "LogcatPart.h"
 #include "RemoteChips.h"
 #include "iv/menubar/ui/ChangeDeviceDialog.h"
 #include "iv/ui/Theme.h"
@@ -34,12 +36,24 @@ LogcatShell::LogcatShell(LogcatShellParts i_parts, const ui::FontSet i_fonts,
   m_look.fonts = i_fonts;
   m_memory.offers = {.devices = m_parts.devices, .newWindow = m_parts.devices};
   m_memory.painter = &m_parts.plugins.logPainter();
-  // The Appearance part of the settings page is the theme of the menu bar.
-  m_parts.plugins.setAppParts({AppearancePart::make(
-      [this] { return m_parts.bar.state().theme; },
-      [this](std::optional<std::string> i_name) {
-        m_parts.bar.dispatch(menubar::ThemePicked{std::move(i_name)});
-      })});
+  m_memory.suggester = &m_parts.plugins.fieldSuggester();
+  m_memory.sideTabExtra = &m_parts.plugins.logcatPanels();
+  // The Appearance part of the settings page is the theme of the menu bar. The
+  // Logcat part has no widget here.
+  m_parts.plugins.setAppParts(
+      {AppearancePart::make([this] { return m_parts.bar.state().theme; },
+                            [this](std::optional<std::string> i_name) {
+                              m_parts.bar.dispatch(
+                                  menubar::ThemePicked{std::move(i_name)});
+                            }),
+       LogcatPart::make(
+           std::array{logcat::LOG_VIEW_KIND_PAGE},
+           [this]() -> const logcat::AppState& {
+             return m_parts.logcat.state();
+           },
+           [this](logcat::AppMsg i_msg) {
+             m_parts.logcat.dispatch(std::move(i_msg));
+           })});
   m_pages.bar = [this](const integrated::Page i_shown) {
     // As in the integrated app, View is there, and off.
     const menubar::ViewPanel view{

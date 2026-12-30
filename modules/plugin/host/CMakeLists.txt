@@ -8,6 +8,7 @@ iv_add_module(iv_plugin_host
     src/FolderAssetSource.cpp
     src/KvOptionStore.cpp
     src/PackUnpacker.cpp
+    src/LogcatPanelSettings.cpp
     src/PanelSettings.cpp
     src/PluginHost.cpp
     src/PluginListSettings.cpp

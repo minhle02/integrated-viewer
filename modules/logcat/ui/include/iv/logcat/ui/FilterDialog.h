@@ -5,6 +5,7 @@
 
 #include "iv/logcat/app/filters/FiltersMsg.h"
 #include "iv/logcat/app/filters/FiltersState.h"
+#include "iv/logcat/ui/FieldDropDown.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
 
@@ -19,6 +20,7 @@ struct FilterDialogMemory {
   // The patterns as typed: PID, TID, tag and message.
   std::array<std::string, 4> patterns;
   std::array<bool, 4> matchCase = {};
+  SuggestMemory suggest;
 };
 
 class FilterDialog {
@@ -26,7 +28,9 @@ class FilterDialog {
   static void openNew(FilterDialogMemory& o_memory);
   static void openEdit(FilterDialogMemory& o_memory, const FilterItem& i_item);
 
-  static void draw(const ui::Look& i_look, FilterDialogMemory& o_memory,
+  // i_suggester suggests values for the four patterns, or is null.
+  static void draw(const ui::Look& i_look, FieldSuggester* i_suggester,
+                   FilterDialogMemory& o_memory,
                    const mvu::Dispatch<FiltersMsg>& i_dispatch);
 };
 

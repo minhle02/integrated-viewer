@@ -88,6 +88,21 @@ ui::TableCell RowSource::cell(const ui::CellId& i_cell) const {
   return {RowText::of(*row, *range), m_spans, m_paints};
 }
 
+std::optional<std::string_view> RowSource::text(
+    const ui::CellId& i_cell) const {
+  const Row* const row = RowList::at(m_list, i_cell.row);
+  if (row == nullptr || i_cell.column >= m_columns.size()) {
+    return std::nullopt;
+  }
+  const LogColumn column = m_columns[i_cell.column];
+  if (column == LOG_COLUMN_LINE) {
+    m_number = Format::count(row->lineNumber + 1U);
+    return m_number;
+  }
+  const std::optional<TextRange> range = RowCells::range(*row, column);
+  return range ? RowText::of(*row, *range) : std::string_view();
+}
+
 void RowSource::paintsOf(const Row& i_row, const RowPaint& i_paint,
                          const LogColumn i_column,
                          const size_t i_length) const {

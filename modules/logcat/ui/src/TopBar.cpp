@@ -3,13 +3,13 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 
-#include "iv/logcat/app/RecentMatch.h"
 #include "iv/logcat/app/filters/FilterChanges.h"
 #include "iv/logcat/app/save/SaveUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
@@ -18,7 +18,6 @@
 #include "iv/logcat/ui/StreamControls.h"
 #include "iv/ui/Button.h"
 #include "iv/ui/Icons.h"
-#include "iv/ui/Suggestions.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
 #include "iv/ui/Toolbar.h"
@@ -44,6 +43,8 @@ void searchField(const float i_room, const TopBarInput& i_input,
                  const TopBarOutput& i_output) {
   const TextMatch& entered = i_input.search.entered;
   const bool regex = i_input.search.regex;
+  const std::optional<FieldReturn> back = FieldDropDown::before(
+      SUGGEST_FIELD_SEARCH, entered.pattern, nullptr, o_memory.suggest);
   const ui::TextFieldResult typed = ui::TextField::draw(
       {.id = "search",
        .value = entered.pattern,
@@ -53,18 +54,20 @@ void searchField(const float i_room, const TopBarInput& i_input,
        .width = std::max(NARROWEST_MESSAGE,
                          i_room - CASE_WIDTH * 2.0F - ui::SPACING_2 * 2.0F),
        .monospace = true,
-       .focus = std::exchange(o_memory.focusSearch, false)},
+       .focus = std::exchange(o_memory.focusSearch, false),
+       .edit = FieldDropDown::editOf(back)},
       i_look);
   if (typed.changed) {
     i_output.search.send(SearchEdited{{*typed.changed, entered.ignoreCase}});
   }
   // The text that the drop-down compares is the one just typed, as the state
   // has it only after this frame.
-  const DropOutcome dropped =
-      RecentDropDown::draw(SUGGEST_FIELD_SEARCH, typed,
-                           typed.changed ? std::string_view(*typed.changed)
-                                         : std::string_view(entered.pattern),
-                           i_input.search.recent, i_look, o_memory.suggest);
+  const DropOutcome dropped = FieldDropDown::draw(
+      {.field = SUGGEST_FIELD_SEARCH,
+       .text = typed.changed ? std::string_view(*typed.changed)
+                             : std::string_view(entered.pattern),
+       .recent = i_input.search.keepsRecent ? &i_input.search.recent : nullptr},
+      typed, i_look, o_memory.suggest);
   if (dropped.picked) {
     i_output.search.send(SearchEdited{{*dropped.picked, entered.ignoreCase}});
   }
@@ -136,8 +139,8 @@ std::optional<double> filterGroup(const float i_room,
   ImGui::BeginGroup();
   const ImVec2 start = ImGui::GetCursorScreenPos();
   const std::optional<double> pause =
-      QuickFilterBar::draw({i_input.filters, i_room}, i_look, o_memory.quick,
-                           o_memory.suggest, i_output.filters);
+      QuickFilterBar::draw({i_input.filters, i_room, i_input.suggester}, i_look,
+                           o_memory.quick, o_memory.suggest, i_output.filters);
   ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
   searchField(i_room, i_input, i_look, o_memory, i_output);
   ImGui::EndGroup();

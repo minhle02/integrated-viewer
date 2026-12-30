@@ -91,10 +91,26 @@ TEST_CASE("IntegratedOptions: before --screenshot, a set-up word is a file") {
 }
 
 TEST_CASE("IntegratedOptions: after --screenshot, words set up the log") {
-  const auto parsed = OptionsParser::parse(
-      {"--screenshot", "out.png", "light", "select", "bookmark", "filter",
-       "order", "stream", "pause", "--quick", "q", "--search", "s",
-       "--color-tag", "C", "--hide-tag", "H", "a.log"});
+  const auto parsed = OptionsParser::parse({"--screenshot",
+                                            "out.png",
+                                            "light",
+                                            "select",
+                                            "bookmark",
+                                            "filter",
+                                            "order",
+                                            "stream",
+                                            "pause",
+                                            "--quick",
+                                            "q",
+                                            "--search",
+                                            "s",
+                                            "--color-tag",
+                                            "C",
+                                            "--hide-tag",
+                                            "H",
+                                            "--lines",
+                                            "4",
+                                            "a.log"});
   REQUIRE(parsed.has_value());
   const Options options = parsed.value_or(Options{});
   CHECK(options.screenshot == std::optional<std::filesystem::path>("out.png"));
@@ -109,7 +125,12 @@ TEST_CASE("IntegratedOptions: after --screenshot, words set up the log") {
   CHECK(options.search == std::optional<std::string>("s"));
   CHECK(options.colorTag == std::optional<std::string>("C"));
   CHECK(options.hideTag == std::optional<std::string>("H"));
+  CHECK(options.lines == std::optional<uint32_t>(4U));
   CHECK(options.files == std::vector<std::filesystem::path>{"a.log"});
+  for (const char* const lines : {"0", "11", "4x", ""}) {
+    CHECK_FALSE(
+        OptionsParser::parse({"--screenshot", "out.png", "--lines", lines}));
+  }
 }
 
 TEST_CASE("IntegratedOptions: a theme name may come later in a picture") {

@@ -114,7 +114,8 @@ void on(const SearchReplied& i_msg, SearchState& o_state, Outs& o_out) {
     o_state.active =
         ActiveSearch{text.value_or(""), o_state.sentRegex, pattern};
     o_state.phase = SearchStarting{};
-    if (text && RecentList::pushed(o_state.recent, *text)) {
+    if (o_state.keepsRecent && text &&
+        RecentList::pushed(o_state.recent, *text)) {
       o_out.emplace_back(SearchRecentChanged{});
     }
   }

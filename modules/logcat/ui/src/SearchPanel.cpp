@@ -124,10 +124,11 @@ bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
   constexpr std::array<LogColumn, 5> COLUMNS = {
       LOG_COLUMN_LINE, LOG_COLUMN_TIME, LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,
       LOG_COLUMN_MESSAGE};
-  const RowTableResult result = RowTable::draw(
-      {"results", COLUMNS, Highlighter::patternsOf(state), i_input.bookmarks,
-       true, i_input.painter, PAINT_PANEL_SEARCH},
-      state.results, i_input.filters.items, i_look, o_memory);
+  const RowTableResult result =
+      RowTable::draw({"results", COLUMNS, Highlighter::patternsOf(state),
+                      i_input.bookmarks, true, i_input.painter,
+                      PAINT_PANEL_SEARCH, i_input.maxLines, i_input.borders},
+                     state.results, i_input.filters.items, i_look, o_memory);
 
   if (result.report) {
     i_dispatch.send(SearchRows{*result.report});

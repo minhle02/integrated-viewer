@@ -53,7 +53,7 @@ This section describes how the user moves through, selects and copies log lines.
 - The app pads the tag to 8 characters. Then `: ` follows.
 - The app copies a line that logcat wrote byte for byte.
 - Lines do not scroll sideways.
-- Text that does not fit ends with "…".
+- Text that does not fit ends with "…". The user can let a long message go on more lines first: see [Logcat wrap](../logcat-wrap/INTENT.md).
 - The user can drag the column widths.
 - The app does not keep the column widths after a restart.
 - The time column shows the full timestamp.

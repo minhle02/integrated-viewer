@@ -35,8 +35,8 @@
 namespace iv::gallery {
 namespace {
 
-constexpr std::array<std::string_view, 2> TABS = {"File Explorer",
-                                                  "Filter & Bookmark"};
+constexpr std::array<std::string_view, 3> TABS = {"Files", "Filters",
+                                                  "Plugins"};
 constexpr std::array<std::string_view, 3> KINDS = {"Positive", "Negative",
                                                    "Color"};
 constexpr float FIELD_WIDTH = 260.0F;

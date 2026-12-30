@@ -13,7 +13,8 @@ target_link_libraries(iv_logcat_desktop PRIVATE
   iv_platform
   iv_ui_window
   iv_warnings)
-# The fonts. No plugin ships with it: those of the integrated app work on the
-# mirrors, which this app has not.
+# The fonts, and the plugins that need no mirror.
 iv_copy_assets(iv_logcat_desktop)
+iv_copy_plugins(iv_logcat_desktop
+  FOLDERS ${IV_LOGCAT_PLUGIN_FOLDERS} FILES ${IV_LOGCAT_PLUGIN_FILES})
 iv_windows_gui_app(iv_logcat_desktop)

@@ -2,6 +2,7 @@
 // top left, and given mouse and key events as a backend would.
 
 #include <imgui.h>
+#include <imgui_internal.h>  // the scroll of a text field
 
 #include <array>
 #include <catch2/catch_approx.hpp>
@@ -26,6 +27,7 @@
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/Splitter.h"
+#include "iv/ui/Suggestions.h"
 #include "iv/ui/Switch.h"
 #include "iv/ui/TabBar.h"
 #include "iv/ui/TextField.h"
@@ -410,6 +412,137 @@ TEST_CASE("A text field reports what is typed, and Enter") {
   REQUIRE(entered == 0U);
   screen.press(ImGuiKey_Enter);
   REQUIRE(entered == 1U);
+}
+
+TEST_CASE("A text field reports its cursor while it has the keyboard") {
+  std::string value = "ab";
+  TextFieldResult last;
+  Screen screen([&](const Look& i_look) {
+    last = TextField::draw({.value = value, .width = 200.0F}, i_look);
+    value = last.changed.value_or(value);
+  });
+  CHECK_FALSE(last.active);
+  screen.click(100.0F, MIDDLE);
+  CHECK(last.active);
+  screen.press(ImGuiKey_Home);
+  CHECK(last.cursor == 0U);
+  // In bytes: each of these letters is three.
+  ImGui::GetIO().AddInputCharactersUTF8("오류");
+  screen.settle();
+  CHECK(last.cursor == 6U);
+  screen.press(ImGuiKey_Escape);
+  CHECK_FALSE(last.active);
+}
+
+TEST_CASE("A text field takes an edit, with or without the keyboard") {
+  std::string value = "one|two";
+  std::optional<TextFieldEdit> edit;
+  TextFieldResult last;
+  uint32_t lefts = 0U;
+  Screen screen([&](const Look& i_look) {
+    last = TextField::draw(
+        {.value = value, .width = 200.0F, .edit = std::exchange(edit, {})},
+        i_look);
+    value = last.changed.value_or(value);
+    lefts += last.left ? 1U : 0U;
+  });
+  const auto type = [&screen](const char* const i_text) {
+    ImGui::GetIO().AddInputCharactersUTF8(i_text);
+    screen.settle();
+  };
+  // Without the keyboard: it gets it, and nothing is selected.
+  edit = TextFieldEdit{"1320|two", 4U};
+  screen.settle();
+  CHECK(value == "1320|two");
+  CHECK(last.active);
+  CHECK(last.cursor == 4U);
+  type("5");
+  CHECK(value == "13205|two");
+  // With the keyboard: it keeps it.
+  edit = TextFieldEdit{"x", 1U};
+  screen.settle();
+  CHECK(value == "x");
+  CHECK(last.cursor == 1U);
+  type("y");
+  CHECK(value == "xy");
+  CHECK(lefts == 0U);
+  // The same text only moves the cursor.
+  edit = TextFieldEdit{"xy", 0U};
+  screen.settle();
+  type("w");
+  CHECK(value == "wxy");
+}
+
+TEST_CASE("A text field that gets wider shows its text from the start") {
+  std::string value = "^1320$|^2201$|^6188$";
+  float width = 72.0F;
+  Screen screen([&](const Look& i_look) {
+    const TextFieldResult result =
+        TextField::draw({.value = value, .width = width}, i_look);
+    value = result.changed.value_or(value);
+  });
+  const auto scroll = [] {
+    return ImGui::GetCurrentContext()->InputTextState.Scroll.x;
+  };
+  screen.click(20.0F, MIDDLE);
+  screen.press(ImGuiKey_End);
+  CHECK(scroll() > 0.0F);
+  width = 400.0F;
+  screen.settle();
+  CHECK(scroll() == 0.0F);
+  // Narrow again: the cursor stays in sight.
+  width = 72.0F;
+  screen.settle();
+  CHECK(scroll() > 0.0F);
+}
+
+TEST_CASE("The suggestions scroll to the row that the keys chose") {
+  std::vector<std::string> names;
+  names.reserve(50U);
+  for (uint32_t index = 0U; index < 50U; ++index) {
+    names.push_back("name" + std::to_string(index));
+  }
+  std::vector<SuggestionRow> rows;
+  rows.reserve(names.size());
+  for (const std::string& name : names) {
+    rows.push_back({.text = name, .detail = "2 PIDs"});
+  }
+  rows.front().heading = "Tags";
+  std::optional<size_t> selected;
+  std::optional<size_t> picked;
+  bool pressed = false;
+  Screen screen([&](const Look& i_look) {
+    Button::draw({.label = "field"}, i_look);
+    const SuggestionsResult result =
+        Suggestions::draw({.rows = rows,
+                           .selected = selected,
+                           .reveal = selected.has_value(),
+                           .note = "50 of 60"},
+                          i_look);
+    picked = result.picked ? result.picked : picked;
+    pressed = pressed || result.pressed;
+  });
+  const auto line = [](const float i_index) {
+    return CONTROL_HEIGHT + SPACING_2 * 2.0F +
+           Suggestions::LINE_HEIGHT * (i_index + 0.5F);
+  };
+  // The heading is no row, but a press on it is on the drop-down.
+  screen.click(20.0F, line(0.0F));
+  CHECK_FALSE(picked.has_value());
+  CHECK(pressed);
+  screen.click(20.0F, line(1.0F));
+  CHECK(picked == std::optional<size_t>{0U});
+  // The note stays under the rows, and is no row.
+  picked.reset();
+  pressed = false;
+  screen.click(20.0F, line(Suggestions::MAX_LINES));
+  CHECK_FALSE(picked.has_value());
+  CHECK(pressed);
+  // The last row comes to the last line.
+  selected = 49U;
+  screen.settle();
+  screen.click(20.0F, line(Suggestions::MAX_LINES - 1.0F));
+  CHECK(picked == std::optional<size_t>{49U});
 }
 
 TEST_CASE("A list row reports its checkbox, buttons and label apart") {

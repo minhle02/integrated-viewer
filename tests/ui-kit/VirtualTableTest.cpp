@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "iv/ui/TableScroll.h"
@@ -35,7 +36,7 @@ class Rows final : public TableSource {
 
   std::optional<RowStyle> style(const uint64_t i_row) const override {
     m_styled.insert(i_row);
-    if (i_row >= m_arrived) {
+    if (i_row >= m_arrived || i_row < m_first) {
       return std::nullopt;
     }
     return m_style;
@@ -43,8 +44,25 @@ class Rows final : public TableSource {
 
   TableCell cell(const CellId& i_cell) const override {
     m_read.insert(i_cell.row);
-    return {"text", {}, m_paints};
+    return {textOf(i_cell), m_highlights, m_paints};
   }
+
+  std::optional<std::string_view> text(const CellId& i_cell) const override {
+    m_measured.insert(i_cell.row);
+    return i_cell.row < m_arrived && i_cell.row >= m_first
+               ? std::optional(textOf(i_cell))
+               : std::nullopt;
+  }
+
+  // The message of one row, in place of the short one of the others.
+  void setText(const uint64_t i_row, const std::string& i_text) {
+    m_texts[i_row] = i_text;
+  }
+  void setHighlights(const std::vector<TextSpan>& i_highlights) {
+    m_highlights = i_highlights;
+  }
+  // The only rows here, as after a jump: from i_first on.
+  void setFirst(const uint64_t i_first) { m_first = i_first; }
 
   void setCount(const uint64_t i_count) { m_count = i_count; }
   void setArrived(const uint64_t i_arrived) { m_arrived = i_arrived; }
@@ -55,17 +73,30 @@ class Rows final : public TableSource {
   void forget() {
     m_styled.clear();
     m_read.clear();
+    m_measured.clear();
   }
   const std::set<uint64_t>& styled() const { return m_styled; }
   const std::set<uint64_t>& read() const { return m_read; }
+  const std::set<uint64_t>& measured() const { return m_measured; }
 
  private:
+  std::string_view textOf(const CellId& i_cell) const {
+    const auto found = m_texts.find(i_cell.row);
+    return i_cell.column == 1U && found != m_texts.end()
+               ? std::string_view(found->second)
+               : std::string_view("text");
+  }
+
   uint64_t m_count = HUGE_COUNT;
   uint64_t m_arrived = HUGE_COUNT;
+  uint64_t m_first = 0U;
+  std::map<uint64_t, std::string> m_texts;
+  std::vector<TextSpan> m_highlights;
   RowStyle m_style;
   std::vector<TextPaint> m_paints;
   mutable std::set<uint64_t> m_styled;
   mutable std::set<uint64_t> m_read;
+  mutable std::set<uint64_t> m_measured;
 };
 
 // A Dear ImGui context holding one table that fills it, and what a view would
@@ -100,6 +131,8 @@ class Screen {
     spec.scroll = m_scroll;
     spec.selection = m_selection;
     spec.jumpTo = jumpTo;
+    spec.maxLines = maxLines;
+    spec.borders = borders;
     const TableResult result = VirtualTable::draw(spec, rows, m_look, m_memory);
     ImGui::End();
     ImGui::PopStyleVar();
@@ -170,6 +203,8 @@ class Screen {
   std::optional<uint64_t> jumpTo;
   std::optional<std::vector<RowRange>> copied;
   std::optional<uint64_t> pressed;
+  uint32_t maxLines = 1U;
+  bool borders = false;
   uint32_t menus = 0U;  // right-clicks that asked for a menu
   // The colors of the last frame, and how many vertices had each.
   std::map<uint32_t, size_t> drawn;
@@ -588,6 +623,187 @@ TEST_CASE("A paint colors its text, over the colors of the row") {
   screen.settle();
   CHECK_FALSE(screen.drawn.contains(first));
   CHECK(screen.drawn.contains(second));
+}
+
+// A screen whose message column wraps on up to 10 lines.
+void wrapTo(const uint32_t i_lines, Screen& o_screen) {
+  o_screen.columns.at(1U).wraps = true;
+  o_screen.maxLines = i_lines;
+}
+
+// Far more than 10 lines of the message column.
+std::string longText() {
+  std::string text;
+  for (uint32_t word = 0U; word < 600U; ++word) {
+    text += "word ";
+  }
+  return text;
+}
+
+// The middle of the line of text i_line of a table at its top, whose first row
+// has several.
+float lineY(const uint32_t i_line) {
+  return TABLE_HEADER_HEIGHT + ROW_HEIGHT / 2.0F +
+         static_cast<float>(i_line) * ROW_LINE_STEP;
+}
+
+TEST_CASE("A click on any line of a tall row selects it") {
+  Screen screen;
+  wrapTo(10U, screen);
+  screen.rows.setText(0U, longText());
+  screen.clickAt(OVER_ROWS_X, lineY(9U));
+  CHECK(screen.pressed == std::optional<uint64_t>(0U));
+  screen.clickAt(OVER_ROWS_X, lineY(10U) + 4.0F);
+  CHECK(screen.pressed == std::optional<uint64_t>(1U));
+
+  // One line is a row as before.
+  screen.maxLines = 1U;
+  screen.clickAt(OVER_ROWS_X, lineY(9U));
+  CHECK(screen.pressed == std::optional<uint64_t>(7U));
+}
+
+TEST_CASE("Tall rows leave room for fewer, and what fits stays the same") {
+  Screen screen;
+  const TableResult flat = screen.settle();
+  CHECK(flat.fits == flat.visible.count);
+  wrapTo(10U, screen);
+  screen.rows.setText(0U, longText());
+  const TableResult tall = screen.settle();
+  CHECK(tall.fits == flat.fits);
+  // 9 lines of 16 are the height of 7.2 rows.
+  CHECK(tall.visible.count == flat.visible.count - 7U);
+}
+
+TEST_CASE("Borders separate rows and columns, and take no room") {
+  Screen screen;
+  const uint32_t ink =
+      Theme::packed(Theme::color(THEME_ID_GRAPHITE_DARK, COLOR_TOKEN_LINE));
+  screen.rows.setText(0U, longText());
+  wrapTo(4U, screen);
+  const TableResult plain = screen.settle();
+  const size_t before = screen.drawn[ink];
+
+  screen.borders = true;
+  const TableResult bordered = screen.settle();
+  CHECK(bordered.visible.count == plain.visible.count);
+  // Each row has one line under it, also a tall one, and one after each column
+  // but the last. A line is a rectangle of 4 corners.
+  const uint64_t lines = bordered.visible.count * screen.columns.size();
+  CHECK(screen.drawn[ink] == before + 4U * lines);
+}
+
+TEST_CASE("With one line, no text is measured") {
+  Screen screen;
+  screen.columns.at(1U).wraps = true;
+  screen.settle();
+  CHECK(screen.rows.measured().empty());
+}
+
+TEST_CASE("Rows measured but not drawn are not asked for their cells") {
+  Screen screen;
+  wrapTo(4U, screen);
+  screen.rows.setCount(1000U);
+  screen.settle();
+  // The end is measured, for the scrollbar.
+  CHECK(screen.rows.measured().contains(999U));
+  CHECK_FALSE(screen.rows.read().contains(999U));
+}
+
+TEST_CASE("Following stays at the end when a tall row arrives") {
+  Screen screen;
+  wrapTo(10U, screen);
+  screen.rows.setCount(1000U);
+  screen.settle();
+  screen.clickAt(OVER_ROWS_X, 300.0F);
+  REQUIRE(screen.press(ImGuiKey_End).scroll.following);
+
+  screen.rows.setText(1000U, longText());
+  screen.rows.setCount(1001U);
+  const TableResult followed = screen.settle();
+  CHECK(followed.scroll.following);
+  CHECK(followed.visible.first + followed.visible.count == 1001U);
+  const TableExtent extent{1001U, ROWS_IN_VIEW};
+  // 8.2 of the height is the last row.
+  CHECK(static_cast<double>(followed.scroll.position.row) +
+            followed.scroll.position.offset ==
+        Catch::Approx(1000.0 - (extent.visibleRows - 8.2)));
+}
+
+TEST_CASE("More lines keep the row at the top where it is") {
+  Screen screen;
+  wrapTo(1U, screen);
+  for (uint64_t row = 480U; row < 540U; ++row) {
+    screen.rows.setText(row, longText());
+  }
+  screen.jumpTo = 500U;
+  const uint64_t top = screen.settle().scroll.position.row;
+  screen.maxLines = 10U;
+  CHECK(screen.settle().scroll.position.row == top);
+  screen.columns.at(0U).width = 300.0F;
+  CHECK(screen.settle().scroll.position.row == top);
+}
+
+TEST_CASE("A row jumped to stays in view when tall rows arrive above it") {
+  Screen screen;
+  wrapTo(10U, screen);
+  for (uint64_t row = 5'000U; row < 5'100U; ++row) {
+    screen.rows.setText(row, longText());
+  }
+  // The rows above are on their way.
+  screen.rows.setFirst(5'050U);
+  screen.jumpTo = 5'050U;
+  const TableResult before = screen.settle();
+  CHECK(before.scroll.position.row < 5'045U);
+
+  screen.rows.setFirst(0U);
+  const TableResult after = screen.settle();
+  CHECK(after.visible.first < 5'050U);
+  CHECK(after.visible.first + after.visible.count > 5'050U);
+
+  // It is held no more: the wheel moves the view.
+  ImGui::GetIO().AddMousePosEvent(OVER_ROWS_X, 300.0F);
+  ImGui::GetIO().AddMouseWheelEvent(0.0F, -100.0F);
+  CHECK(screen.settle().visible.first > 5'050U);
+}
+
+TEST_CASE("The wheel ends the hold of a row") {
+  Screen screen;
+  wrapTo(10U, screen);
+  screen.rows.setFirst(5'050U);
+  screen.jumpTo = 5'050U;
+  screen.settle();
+  ImGui::GetIO().AddMousePosEvent(OVER_ROWS_X, 300.0F);
+  ImGui::GetIO().AddMouseWheelEvent(0.0F, -10.0F);
+  const ScrollPosition moved = screen.settle().scroll.position;
+  screen.rows.setText(5'045U, longText());
+  screen.rows.setFirst(0U);
+  const ScrollPosition after = screen.settle().scroll.position;
+  CHECK(after.row == moved.row);
+  CHECK(after.offset == Catch::Approx(moved.offset));
+}
+
+TEST_CASE("A highlight goes on over the end of a line, and colors the dots") {
+  Screen screen;
+  wrapTo(2U, screen);
+  const uint32_t hit = tokenOf(COLOR_TOKEN_HIT);
+  screen.rows.setCount(1U);
+  const std::string text = longText();
+  screen.rows.setText(0U, text);
+  screen.settle();
+  REQUIRE_FALSE(screen.drawn.contains(hit));
+
+  // One fill of 4 corners for each line, and one for the dots.
+  screen.rows.setHighlights({{0U, 20U}});
+  screen.settle();
+  const size_t one = screen.drawn[hit];
+  screen.rows.setHighlights({{0U, static_cast<uint32_t>(text.size())}});
+  screen.settle();
+  // The line column has its text on one line, and it is highlighted too.
+  CHECK(screen.drawn[hit] > one);
+
+  screen.rows.setHighlights({{static_cast<uint32_t>(text.size()) - 5U, 4U}});
+  screen.settle();
+  CHECK(screen.drawn.contains(hit));
 }
 
 }  // namespace

@@ -11,7 +11,7 @@ Obey these rules when you write or change a plugin for Integrated Viewer. [READM
 
 ## 2. Procedure
 
-1. Get the task clear. Find which parts the plugin needs: a page, a card, options, colors of log rows or a helper.
+1. Get the task clear. Find which parts the plugin needs: a page, a card, options, colors of log rows, suggestions in the fields of the log, a panel on the Logcat page or a helper.
 2. Read the example that is nearest to the task.
 3. Find each device command that you need. If a device is connected, run the commands that only read, and keep their real output. Write your parser for that output. If no device is connected, tell the user that you did not see real output.
 4. Write `plugin.toml` and the Lua files. List each new file in the manifest.
@@ -42,12 +42,12 @@ The check does not run the code. Do not tell the user that the plugin works beca
 | Place | Code | Can wait |
 |---|---|---|
 | Load | `entry_point` and the files that it requires | No |
-| Task | A handler, `build`, `options.onChanged`, `task.spawn` | Yes |
+| Task | A handler, `build`, `onOpen`, `onEdit`, `onPicked`, `options.onChanged`, `task.spawn` | Yes |
 | Frame | `draw` of `Custom`, `onInput` of an overlay | No |
 
-- At load, only register: options, pages, the card, painters and handlers. Do not make components, and do not reach the device.
+- At load, only register: options, pages, the card, the logcat panel, painters, the field listener and handlers. Do not make components, and do not reach the device.
 - Make components in `build` or in a later task.
-- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*` and all reads.
+- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines` and all reads.
 - A logcat painter cannot wait. It runs for each row that comes on screen, so keep it fast.
 
 ### 4.2 Errors
@@ -60,7 +60,7 @@ The check does not run the code. Do not tell the user that the plugin works beca
 
 | What | Limit |
 |---|---|
-| Memory of one plugin | 8 MB |
+| Memory of one plugin | 64 MB |
 | Lua instructions of one call that is not a task | 1,000,000 |
 | Tasks at the same time | 64 |
 | Lua time of a task between two waits | 5 seconds |
@@ -85,6 +85,17 @@ For a long list, show the first items only. In a long loop, call `task.sleep(0)`
 
 - Use the components of `ui`. Use `Custom` only for what the components cannot show.
 - A color is a name of the theme or a user color, never a number.
+
+### 4.7 The log and its fields
+
+- A scan (`logcat.count…`, `logcat.findLines`) reads the whole log. Do not start one at each edit. Keep the answer, and scan again only when `logcat.isCurrent` gives `false`.
+- The next edit ends the task of `onEdit`. Run a scan in `task.spawn`, so that it goes on.
+- Call `field:holdApply()` at the start of `onEdit`, before any wait. After a wait, it is an error.
+- A field is that of one edit. `showSuggestions` and `replace` give `false` when the user typed more. This is not an error.
+- Change the text only in `onPicked`.
+- The text of a field is an RE2 pattern that matches a part of the value. For a whole number, write `^1320$`.
+- A logcat panel can be 220 px wide. Use short texts, and put one control in a row.
+- `logcat.setQuickFilter` changes what the user sees. Call it only when the user does an action.
 
 ## 5. Safety
 
