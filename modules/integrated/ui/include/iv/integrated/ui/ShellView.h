@@ -18,6 +18,8 @@ namespace iv::integrated {
 struct Pages {
   // The menu bar, across the top, above the page shown, which it gets.
   std::function<void(Page)> bar;
+  // A strip under the menu bar, over every page. Empty: none.
+  std::function<void()> banner{};
   std::function<void()> integrated;
   std::function<void()> logcat;
   std::function<void()> settings;

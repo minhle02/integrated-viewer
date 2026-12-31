@@ -78,6 +78,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Remote engine](features/remote-engine/INTENT.md) | An engine on another machine: the host program, the wire format, the static Linux build and the SDKs |
 | [Key-value storage](features/kvstorage/INTENT.md) | The settings that the viewer keeps between runs: sections, the TOML files, and the backend of each target |
 | [Logcat settings](features/logcat-settings/INTENT.md) | The filter list and the recent values of the quick filter and the search, which the viewer keeps between runs |
+| [Configuration and filter sets](features/configuration/INTENT.md) | Named filter sets with a switch each, export and import of the configuration as one TOML file, and plugin calls to read and change it, for defaults, storage elsewhere and migration |
 | [Web](features/web/INTENT.md) | The browser build |
 | [Web file names](features/web-file-names/INTENT.md) | A hash of the content in the name of each file that a web page loads, so that a browser never mixes two releases |
 | [VSCode](features/vscode/INTENT.md) | The VSCode extension |
@@ -157,3 +158,4 @@ This section links to the mockups of these screens.
 | Suggestions of a plugin in the PID field, and the Plugins tab | [ui-mockup/logcat-plugins](ui-mockup/logcat-plugins/index.html) |
 | Long messages on more lines, and its settings | [ui-mockup/logcat-wrap](ui-mockup/logcat-wrap/index.html) |
 | The rail, the Logcat page of the integrated app, and a fork window | [ui-mockup/logcat-fork](ui-mockup/logcat-fork/index.html) |
+| Filter sets, and the export and import of the configuration | [ui-mockup/filter-sets](ui-mockup/filter-sets/index.html) |

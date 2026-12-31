@@ -121,7 +121,7 @@ OptionKind kindOf(const std::string_view i_name) {
 }
 
 // plugin.registerOption{ key, type, default, title, description, min, max,
-// choices }
+// choices, secret }
 int registerOption(lua_State* const o_lua) {
   PluginContext& context = Sandbox::contextOf(o_lua);
   if (!context.loading) {
@@ -132,7 +132,7 @@ int registerOption(lua_State* const o_lua) {
   }
   allowOnly(o_lua, 1,
             {"key", "type", "default", "title", "description", "min", "max",
-             "choices"},
+             "choices", "secret"},
             "registerOption");
   OptionSpec spec;
   spec.key = stringField(o_lua, 1, "key", "registerOption").value_or("");
@@ -148,6 +148,12 @@ int registerOption(lua_State* const o_lua) {
   spec.min = numberField(o_lua, 1, "min");
   spec.max = numberField(o_lua, 1, "max");
   spec.choices = choicesAt(o_lua, 1);
+  if (const int32_t secret = pushField(o_lua, 1, "secret");
+      secret != LUA_TNIL && secret != LUA_TBOOLEAN) {
+    fail("registerOption: \"secret\" must be a boolean");
+  }
+  spec.secret = lua_toboolean(o_lua, -1) != 0;
+  lua_pop(o_lua, 1);
   if (pushField(o_lua, 1, "default") == LUA_TNIL) {
     lua_pop(o_lua, 1);
     fail("registerOption: \"default\" is needed");

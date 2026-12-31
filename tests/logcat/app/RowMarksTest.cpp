@@ -39,11 +39,11 @@ MarkRules rulesOf(const std::vector<Filter>& i_filters) {
 
 FiltersState state() {
   FiltersState filters;
-  filters.items = {item(on(1U, FILTER_KIND_POSITIVE, "A")),
-                   item(on(2U, FILTER_KIND_COLOR, "B")),
-                   item(on(3U, FILTER_KIND_NEGATIVE, "C")),
-                   item(on(4U, FILTER_KIND_COLOR, "D", false)),
-                   item(on(5U, FILTER_KIND_COLOR, "E"))};
+  filters.active = {item(on(1U, FILTER_KIND_POSITIVE, "A")),
+                    item(on(2U, FILTER_KIND_COLOR, "B")),
+                    item(on(3U, FILTER_KIND_NEGATIVE, "C")),
+                    item(on(4U, FILTER_KIND_COLOR, "D", false)),
+                    item(on(5U, FILTER_KIND_COLOR, "E"))};
   filters.applied.filters = {on(6U, FILTER_KIND_NEGATIVE, "F"),
                              on(7U, FILTER_KIND_POSITIVE, "G"),
                              on(8U, FILTER_KIND_POSITIVE, "H", false),
@@ -77,15 +77,15 @@ TEST_CASE("Rules are the same when their filters are, in order") {
   REQUIRE(RowMarks::same(rules, RowMarks::rulesOf(state())));
 
   FiltersState edited = state();
-  edited.items[1].filter.when.tag = TextMatch{"B", true};
+  edited.active[1].filter.when.tag = TextMatch{"B", true};
   REQUIRE_FALSE(RowMarks::same(rules, RowMarks::rulesOf(edited)));
 
   FiltersState moved = state();
-  std::swap(moved.items[1], moved.items[4]);
+  std::swap(moved.active[1], moved.active[4]);
   REQUIRE_FALSE(RowMarks::same(rules, RowMarks::rulesOf(moved)));
 
   FiltersState removed = state();
-  removed.items.erase(removed.items.begin() + 1);
+  removed.active.erase(removed.active.begin() + 1);
   REQUIRE_FALSE(RowMarks::same(rules, RowMarks::rulesOf(removed)));
   REQUIRE_FALSE(RowMarks::same(rules, MarkRules{}));
 }
@@ -94,14 +94,14 @@ TEST_CASE("What does not mark leaves the rules as they were") {
   const MarkRules rules = RowMarks::rulesOf(state());
   FiltersState other = state();
   // The positive and negative filters of the list, and a color one that is off.
-  other.items[0].filter.when.tag = TextMatch{"Z", false};
-  other.items[2].filter.enabled = false;
-  other.items[3].filter.when.tag = TextMatch{"Z", false};
+  other.active[0].filter.when.tag = TextMatch{"Z", false};
+  other.active[2].filter.enabled = false;
+  other.active[3].filter.when.tag = TextMatch{"Z", false};
   // A color filter's name and color do not change which rows it matches.
-  other.items[1].name = "renamed";
-  other.items[1].color = ui::UserColor{ui::USER_HUE_PURPLE};
+  other.active[1].name = "renamed";
+  other.active[1].color = ui::UserColor{ui::USER_HUE_PURPLE};
   // Moving the filters that do not mark does not change their order.
-  std::swap(other.items[0], other.items[2]);
+  std::swap(other.active[0], other.active[2]);
 
   REQUIRE(RowMarks::same(rules, RowMarks::rulesOf(other)));
 }

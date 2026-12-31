@@ -629,4 +629,30 @@ TEST_CASE("PluginHost: painters paint in list order, and a failing one goes") {
   CHECK_FALSE(host.paintsLines());
 }
 
+TEST_CASE(
+    "PluginHost: a plugin keeps its storage, and onStart runs each load") {
+  const TempFolder root;
+  writePlugin(root, {.folder = "a", .name = "ay", .script = R"(
+    plugin.onStart(function()
+      local runs = (storage.get('runs') or 0) + 1
+      print(storage.set('runs', runs))
+      print(storage.set('bad key', 1))
+    end)
+  )"});
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  PluginHost host({root.path()}, {}, nullptr, &store);
+  const kvstorage::SettingKey runs{"plugins.storage.ay", "runs"};
+  CHECK_FALSE(store.get(runs));
+  host.tick();
+  host.tick();
+  CHECK(store.get(runs) == kvstorage::Value{int64_t{1}});
+  host.reload();
+  host.tick();
+  CHECK(store.get(runs) == kvstorage::Value{int64_t{2}});
+  // A key that the store refuses gives the reason.
+  const auto& lines = host.plugins()[0]->log().lines();
+  CHECK(lines.back().text.starts_with("nil\tbad name of a key"));
+}
+
 }  // namespace iv::plugin

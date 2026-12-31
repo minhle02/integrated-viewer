@@ -55,7 +55,7 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
 
   // From the left: the checkbox, the mark, and the label, which takes the
   // clicks. From the right: the buttons.
-  float left = at.x + SPACING_8;
+  float left = at.x + SPACING_8 + i_spec.indent;
   if (i_spec.checked) {
     ImGui::SetCursorScreenPos(ImVec2(left, at.y));
     result.toggled =
@@ -123,7 +123,7 @@ ListRowResult ListRow::draw(const ListRowSpec& i_spec, const Look& i_look) {
   result.clicked = !i_spec.disabled && press.clicked;
   result.opened = !i_spec.disabled && press.hovered &&
                   ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-  ColorToken token = off ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT;
+  ColorToken token = off || i_spec.dim ? COLOR_TOKEN_DIM : COLOR_TOKEN_TEXT;
   if (i_spec.disabled) {
     token = COLOR_TOKEN_FAINT;
   }

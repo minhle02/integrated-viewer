@@ -51,18 +51,22 @@ struct Features {
 };
 
 // The filters, taking the height there is, and the bookmarks under them.
-void filterTab(const AppState& i_state, const ui::Look& i_look,
-               AppViewMemory& o_memory, const Features& i_features) {
+std::optional<FilterTransfer> filterTab(const AppState& i_state,
+                                        const ui::Look& i_look,
+                                        AppViewMemory& o_memory,
+                                        const Features& i_features) {
   const float bookmarks = BookmarkPanel::height();
   const float filters =
       std::max(LOWEST_LOG, ImGui::GetContentRegionAvail().y - bookmarks);
   ImGui::BeginChild("filters", ImVec2(0.0F, filters));
-  FilterPanel::draw(i_state.filters, i_look, o_memory.filters,
-                    o_memory.filterDialog, i_features.filters);
+  const std::optional<FilterTransfer> transfer = FilterPanel::draw(
+      i_state.filters, i_look, o_memory.offers.transfers, o_memory.filters,
+      o_memory.filterDialog, i_features.filters);
   ImGui::EndChild();
   ImGui::BeginChild("bookmarks", ImVec2(0.0F, 0.0F));
   BookmarkPanel::draw(i_state.bookmarks, i_look, i_features.bookmarks);
   ImGui::EndChild();
+  return transfer;
 }
 
 // The tree of folders, taking the height there is, and under it what is open,
@@ -89,8 +93,11 @@ void explorerTab(const AppState& i_state, const ui::Look& i_look,
 
 // The tabs, the content of the tab chosen, and under it the selected line,
 // which stays when the tab changes.
-void sidePanel(const AppState& i_state, const ui::Look& i_look,
-               AppViewMemory& o_memory, const Features& i_features) {
+std::optional<FilterTransfer> sidePanel(const AppState& i_state,
+                                        const ui::Look& i_look,
+                                        AppViewMemory& o_memory,
+                                        const Features& i_features) {
+  std::optional<FilterTransfer> transfer;
   ui::SidePanel::begin({.id = "side", .width = o_memory.sideWidth}, i_look);
   SideTabExtra* const extra = o_memory.sideTabExtra;
   const bool offered = extra != nullptr && extra->isOffered();
@@ -117,7 +124,7 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
   } else if (o_memory.sideTab == SIDE_TAB_EXTRA) {
     extra->draw(i_look);
   } else {
-    filterTab(i_state, i_look, o_memory, i_features);
+    transfer = filterTab(i_state, i_look, o_memory, i_features);
   }
   ImGui::EndChild();
   o_memory.detailHeight = ui::Splitter::draw({.id = "detail-edge",
@@ -133,6 +140,7 @@ void sidePanel(const AppState& i_state, const ui::Look& i_look,
                     i_look);
   ui::SidePanel::end();
   ui::SidePanel::end();
+  return transfer;
 }
 
 // The log, and under it the search results with all the width, only while
@@ -210,7 +218,7 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
   const float body =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
   ImGui::BeginChild("body", ImVec2(0.0F, body));
-  sidePanel(i_state, i_look, o_memory, features);
+  result.transfer = sidePanel(i_state, i_look, o_memory, features);
   ImGui::SameLine(0.0F, 0.0F);
   o_memory.sideWidth = ui::Splitter::draw({.id = "side-edge",
                                            .size = o_memory.sideWidth,
@@ -227,8 +235,8 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
   StatusLine::draw(i_state, {.devices = offers.devices}, i_look);
   FilesPanel::drawOrdering(i_state.files, i_look, features.files);
   ExplorerPanel::drawDialogs(i_state.explorer, i_look, features.explorer);
-  FilterDialog::draw(i_look, o_memory.suggester, o_memory.filterDialog,
-                     features.filters);
+  FilterDialog::draw(i_state.filters.sets, i_look, o_memory.suggester,
+                     o_memory.filterDialog, features.filters);
   // The dialog keeps its last field when it closes.
   const bool inDialog = o_memory.filterDialog.open;
   const SuggestMemory& suggest =

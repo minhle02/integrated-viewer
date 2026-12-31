@@ -213,6 +213,7 @@ class RecordingDevice {
     return i_slot == MIRROR_SLOT_FIRST ? m_scrcpy : m_second;
   }
   const PluginChannels& channels() const { return m_channels; }
+  PluginChannels& channels() { return m_channels; }
 
  private:
   class Adb final : public AdbDeviceChannel {

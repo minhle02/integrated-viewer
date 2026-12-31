@@ -34,7 +34,7 @@ std::optional<FilterMarker> markerOf(std::vector<Filter> i_filters) {
 
 MarkRules RowMarks::rulesOf(const FiltersState& i_state) {
   MarkRules rules;
-  for (const FilterItem& item : i_state.items) {
+  for (const FilterItem& item : i_state.active) {
     if (item.filter.enabled && item.filter.kind == FILTER_KIND_COLOR) {
       rules.filters.push_back(item.filter);
     }

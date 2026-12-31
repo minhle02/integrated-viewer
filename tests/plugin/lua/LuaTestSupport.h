@@ -52,6 +52,7 @@ struct Loaded {
   OverlayScene secondScene;
   RecordingDevice device;     // as the scene
   MemoryOptionStore options;  // as the scene
+  MemoryOptionStore storage;  // as the scene
   std::unique_ptr<LuaPlugin> plugin;
 
   // One frame of the host. The first mirror runs or not: its card starts or
@@ -107,7 +108,8 @@ inline std::unique_ptr<Loaded> load(const std::string& i_script,
                       {.index = i_index,
                        .scenes = {&loaded->scene, &loaded->secondScene},
                        .channels = &loaded->device.channels(),
-                       .options = &loaded->options});
+                       .options = &loaded->options,
+                       .storage = &loaded->storage});
   if (loaded->plugin->hasCard()) {
     loaded->plugin->startCard(MIRROR_SLOT_FIRST);
   }

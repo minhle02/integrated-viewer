@@ -17,7 +17,9 @@
 #include <vector>
 
 #include "BundledFonts.h"
+#include "ConfigSettingsParts.h"
 #include "CrashReport.h"
+#include "DesktopConfigHost.h"
 #include "DesktopHost.h"
 #include "DesktopVolumes.h"
 #include "ForkProcess.h"
@@ -28,6 +30,7 @@
 #include "LogcatShell.h"
 #include "MenuBarEffects.h"
 #include "PruneTask.h"
+#include "SetSeed.h"
 #include "SettingsFolder.h"
 #include "ThemeSettings.h"
 #include "WindowLogAccess.h"
@@ -151,6 +154,7 @@ int32_t run(const Options& i_options) {
     }
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
+  apps::ConfigSettingsParts::applyPending(settingsStore);
 
   // The plugins of the window: those beside the program, then those of the
   // user, where a later one replaces an earlier one with the same name. They
@@ -219,8 +223,8 @@ int32_t run(const Options& i_options) {
   logcat::EngineSource engineSource(gate);
   logcat::StreamSource streamSource(streamer);
   mvu::Runtime<logcat::AppUpdate> logcatRuntime(
-      logcat::AppSettings::read(settingsStore), logcatEffects,
-      {engineSource, streamSource}, screen.waker());
+      logcat::AppSettings::read(settingsStore, apps::SetSeed::make()),
+      logcatEffects, {engineSource, streamSource}, screen.waker());
   logcatRuntime.dispatch(logcat::AppStarted{volumes.specs()});
   const apps::WindowLogAccess logAccess(
       gate, plugins.host(),
@@ -266,13 +270,16 @@ int32_t run(const Options& i_options) {
   const bool forLog = ticket.has_value() || !i_options.files.empty();
   const Page page =
       i_options.screenshot && !forLog ? i_options.page : PAGE_LOGCAT;
+  desktop::DesktopConfigHost configHost(screen);
   apps::LogcatShell shell({.window = screen,
                            .plugins = plugins,
                            .bar = bar,
                            .logcat = logcatRuntime,
                            .links = links,
                            .title = i_options.title.value_or(std::string()),
-                           .devices = true},
+                           .devices = true,
+                           .configHost = configHost,
+                           .settings = settingsStore},
                           *fonts, page, i_options.pluginPage);
   if (i_options.screenshot && i_options.colorTag) {
     shell.memory().filters.selected = 1U;  // so that its buttons show

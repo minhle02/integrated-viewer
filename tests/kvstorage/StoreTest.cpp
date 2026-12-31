@@ -138,6 +138,20 @@ TEST_CASE("Store: a set to the same value marks nothing") {
   CHECK(backend.saves == 0);
 }
 
+TEST_CASE("Store: the revision grows at a change only") {
+  MemoryKvBackend backend;
+  Store store = Store::open(backend);
+  CHECK(store.revision() == 0U);
+  REQUIRE(store.set({"ui.theme", "theme"}, std::string("dark")));
+  const uint64_t first = store.revision();
+  CHECK(first > 0U);
+  REQUIRE(store.set({"ui.theme", "theme"}, std::string("dark")));
+  store.flush();
+  CHECK(store.revision() == first);
+  store.remove({"ui.theme", "theme"});
+  CHECK(store.revision() > first);
+}
+
 TEST_CASE("Store: flush writes all marked sections, and only those") {
   MemoryKvBackend backend;
   backend.texts["a.one"] = "x = 1\n";

@@ -31,7 +31,7 @@ class Store {
   using TimePoint = std::chrono::steady_clock::time_point;
 
   // The most that a section may hold, as TOML text.
-  static constexpr size_t MAX_SECTION_BYTES = size_t{64} * 1024U;
+  static constexpr size_t MAX_SECTION_BYTES = size_t{256} * 1024U;
 
   // Reads all sections. A section that does not parse is set aside and is
   // empty. i_backend must outlive the store.
@@ -69,6 +69,10 @@ class Store {
   // Writes all marked sections now.
   void flush();
 
+  // Grows at each change that this store makes. A caller that compares it with
+  // an earlier one knows whether to read the settings again.
+  uint64_t revision() const { return m_revision; }
+
   // Whether a section waits to be written. A caller that sleeps between ticks
   // wakes after 0.5 s while this is true.
   bool hasPending() const;
@@ -97,6 +101,7 @@ class Store {
 
   ports::KvBackend* m_backend;
   std::map<std::string, Slot, std::less<>> m_slots;
+  uint64_t m_revision = 0U;
 };
 
 }  // namespace iv::kvstorage

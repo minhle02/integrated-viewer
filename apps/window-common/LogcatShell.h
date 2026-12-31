@@ -4,8 +4,10 @@
 #include <span>
 #include <string>
 
+#include "ConfigWindow.h"
 #include "FeatureLink.h"
 #include "SettingsPageEffects.h"
+#include "WindowConfigAccess.h"
 #include "WindowPlugins.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
 #include "iv/integrated/ui/Rail.h"
@@ -37,6 +39,10 @@ struct LogcatShellParts {
   std::string title;
   // Whether the app has a way to the devices.
   bool devices = false;
+  // What the export and import windows use: the files of the platform, and the
+  // settings, or none.
+  config::ConfigHost& configHost;
+  kvstorage::Store* settings = nullptr;
 };
 
 // What the last frame asks of the app.
@@ -84,6 +90,9 @@ class LogcatShell {
   ui::Look m_look;
   logcat::AppViewMemory m_memory;
   logcat::AppViewResult m_after;  // of the last frame drawn
+  ConfigWindow m_config;
+  // What the plugins read and change of the configuration.
+  WindowConfigAccess m_configAccess;
   NoEffects m_noEffects;
   mvu::Runtime<integrated::IntegratedUpdate> m_shell;
   SettingsPageEffects m_settingsEffects;

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 
 #include "iv/mvu/Dispatch.h"
@@ -11,6 +12,13 @@
 
 namespace iv::terminal {
 
+// What the user asked for in the dialog that only the app can do.
+enum QuickTransfer : uint8_t {
+  QUICK_TRANSFER_IMPORT = 0,
+  QUICK_TRANSFER_EXPORT,
+  QUICK_TRANSFER_MAX,
+};
+
 // The dialog that edits the groups and the commands. What the user types stays
 // here until a button or a change of field sends it as a message.
 class QuickDialog {
@@ -18,8 +26,10 @@ class QuickDialog {
   void open() { m_open = true; }
   bool isOpen() const { return m_open; }
 
-  void draw(const TerminalState& i_state, const ui::Look& i_look,
-            const mvu::Dispatch<TerminalMsg>& i_dispatch);
+  // A transfer closes the dialog.
+  std::optional<QuickTransfer> draw(
+      const TerminalState& i_state, const ui::Look& i_look,
+      const mvu::Dispatch<TerminalMsg>& i_dispatch);
 
  private:
   // What is typed for one group's commands.

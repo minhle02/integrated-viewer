@@ -1,7 +1,6 @@
 #include "iv/terminal/app/QuickSettings.h"
 
 #include <algorithm>
-#include <array>
 #include <optional>
 #include <set>
 #include <string>
@@ -11,6 +10,7 @@
 
 #include "iv/base/Log.h"
 #include "iv/kvstorage/Value.h"
+#include "iv/terminal/app/QuickRecords.h"
 
 namespace iv::terminal {
 namespace {
@@ -18,24 +18,6 @@ namespace {
 constexpr std::string_view OPEN_KEY = "open";
 constexpr std::string_view GROUPS_KEY = "groups";
 constexpr std::string_view COMMANDS_KEY = "commands";
-
-// The names that version 1 kept, in the order of ui::MarkColor.
-constexpr std::array<std::string_view, ui::MARK_COLOR_MAX> MARK_NAMES = {
-    "red",  "orange", "yellow", "olive", "green",
-    "teal", "blue",   "violet", "pink",  "brown"};
-
-// A user color, or the one that takes the place of an old mark.
-std::optional<ui::UserColor> colorOf(const std::string_view i_name) {
-  if (const std::optional<ui::UserColor> color = ui::UserColors::find(i_name)) {
-    return color;
-  }
-  const auto found = std::ranges::find(MARK_NAMES, i_name);
-  if (found == MARK_NAMES.end()) {
-    return std::nullopt;
-  }
-  return ui::UserColors::fromMark(
-      static_cast<ui::MarkColor>(found - MARK_NAMES.begin()));
-}
 
 const std::string* textOf(const kvstorage::Record& i_record,
                           const std::string_view i_key) {
@@ -103,8 +85,8 @@ TerminalState QuickSettings::read(const kvstorage::Store* const i_store) {
       QuickGroup group;
       group.name = QuickCommands::trimmed(*name);
       const std::string* const color = textOf(record, "color");
-      group.color =
-          (color ? colorOf(*color) : std::nullopt).value_or(ui::UserColor{});
+      group.color = (color ? QuickRecords::colorOf(*color) : std::nullopt)
+                        .value_or(ui::UserColor{});
       const std::optional<int64_t> id = numberOf(record, "id");
       bool isFresh = true;
       if (id && *id > 0 && *id <= LARGEST_ID &&

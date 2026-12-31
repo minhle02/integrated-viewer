@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "iv/mvu/Dispatch.h"
 #include "iv/terminal/app/TerminalMsg.h"
 #include "iv/terminal/app/TerminalState.h"
@@ -18,8 +20,10 @@ class TerminalWidgetView {
   // i_screen must outlive this object.
   explicit TerminalWidgetView(ScreenView& o_screen);
 
-  void draw(const TerminalState& i_state, const ui::Look& i_look,
-            const mvu::Dispatch<TerminalMsg>& i_dispatch);
+  // What the user asked for in the dialog of the quick commands.
+  std::optional<QuickTransfer> draw(
+      const TerminalState& i_state, const ui::Look& i_look,
+      const mvu::Dispatch<TerminalMsg>& i_dispatch);
 
  private:
   ScreenView& m_screen;

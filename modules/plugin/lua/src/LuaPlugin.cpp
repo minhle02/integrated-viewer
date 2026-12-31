@@ -110,6 +110,23 @@ int createChangedTask(lua_State* const o_lua) {
   return 1;
 }
 
+// Makes the task of plugin.onStart or of config.onChanged, in protected mode.
+// The argument is the reference of the function, as a light userdata. Gives the
+// id, or nil if too many tasks live.
+int createPlainTask(lua_State* const o_lua) {
+  const int ref = *static_cast<const int*>(lua_touserdata(o_lua, 1));
+  const PluginContext& context = Sandbox::contextOf(o_lua);
+  lua_settop(o_lua, 0);
+  lua_rawgeti(o_lua, LUA_REGISTRYINDEX, ref);
+  const std::optional<uint64_t> id =
+      context.scheduler->create(o_lua, 0, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
 // A task of a rail page: the function, with the page. The page's userdata is
 // made here, where an error is caught.
 struct PageCall {
@@ -330,6 +347,17 @@ struct LuaPlugin::Impl {
     return id;
   }
 
+  // The task of the function of plugin.onStart: it runs in this tick.
+  void makeStartTask() {
+    int ref = std::exchange(context.startRef, PluginContext::NO_REF);
+    lua_pushcfunction(lua, createPlainTask);
+    lua_pushlightuserdata(lua, &ref);
+    made("too many tasks, plugin.onStart is dropped");
+    if (isOn()) {
+      luaL_unref(lua, LUA_REGISTRYINDEX, ref);
+    }
+  }
+
   // build, onShow or onHide of a page, as a task of the plugin.
   void startPageTask(PageCall i_call, const std::string_view i_what) {
     lua_pushcfunction(lua, createPageTask);
@@ -407,6 +435,7 @@ std::unique_ptr<LuaPlugin> LuaPlugin::load(
   impl->context.channels = i_place.channels;
   impl->context.helpers = i_place.helpers;
   impl->context.optionStore = i_place.options;
+  impl->context.storage = i_place.storage;
   impl->context.assetNames = i_manifest.assets;
   impl->context.name = i_manifest.name;
   impl->context.title = i_manifest.title;
@@ -896,10 +925,62 @@ void LuaPlugin::releaseCustom(const Custom& i_custom, const MirrorSlot i_card) {
   }
 }
 
+bool LuaPlugin::listensConfig() const {
+  return m_impl->isOn() && m_impl->context.configRef != PluginContext::NO_REF;
+}
+
+bool LuaPlugin::needsConfigText() const {
+  return listensConfig() && !m_impl->context.configSeen;
+}
+
+void LuaPlugin::seeConfig(const std::string_view i_text) {
+  if (needsConfigText()) {
+    m_impl->context.configSeen = std::string(i_text);
+  }
+}
+
+void LuaPlugin::configChanged(const std::string_view i_text) {
+  Impl& impl = *m_impl;
+  if (!listensConfig()) {
+    return;
+  }
+  std::optional<std::string>& seen = impl.context.configSeen;
+  const bool isNew = seen && *seen != i_text;
+  seen = std::string(i_text);
+  if (isNew) {
+    int ref = impl.context.configRef;
+    lua_pushcfunction(impl.lua, createPlainTask);
+    lua_pushlightuserdata(impl.lua, &ref);
+    impl.startMade("too many tasks, config.onChanged is dropped");
+  }
+}
+
+bool LuaPlugin::finishApply(const ApplyDone& i_done) {
+  Impl& impl = *m_impl;
+  if (i_done.plugin != impl.manifest.name) {
+    return false;
+  }
+  // The plugin's own change is not news to it. A change that it has not seen,
+  // from before, still is.
+  if (i_done.error.empty() && impl.context.configSeen == i_done.before) {
+    impl.context.configSeen = i_done.after;
+  }
+  if (impl.scheduler) {
+    impl.scheduler->deliverApply(i_done);
+  }
+  return true;
+}
+
 void LuaPlugin::tick(const TimePoint i_budgetEnd) {
   Impl& impl = *m_impl;
   if (!impl.isOn()) {
     return;
+  }
+  if (impl.context.startRef != PluginContext::NO_REF) {
+    impl.makeStartTask();
+    if (!impl.isOn()) {
+      return;
+    }
   }
   if (auto message = impl.scheduler->tick(i_budgetEnd)) {
     impl.failAt(std::move(*message));
@@ -912,6 +993,9 @@ std::optional<TimePoint> LuaPlugin::nextWake() const {
   const Impl& impl = *m_impl;
   if (!impl.isOn()) {
     return std::nullopt;
+  }
+  if (impl.context.startRef != PluginContext::NO_REF) {
+    return impl.context.clock();
   }
   return impl.scheduler->nextWake();
 }

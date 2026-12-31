@@ -11,6 +11,7 @@
 
 #include "PluginContext.h"
 #include "iv/plugin/core/Asset.h"
+#include "iv/plugin/core/ConfigAccess.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/DeviceStream.h"
 #include "iv/plugin/core/LogAccess.h"
@@ -70,10 +71,18 @@ struct AssetWait {
 struct JobWait {
   std::shared_ptr<DeviceJob> job;
 };
+// The file that the user picks. The call runs again once it is picked.
+struct PickWait {
+  std::shared_ptr<PickJob> pick;
+};
+// The answer of a change of the configuration.
+struct ApplyWait {
+  uint64_t ticket = 0U;
+};
 // Nothing: the task is ready, or it yielded at the end of the budget.
 using TaskWait =
     std::variant<std::monostate, SleepWait, ExecWait, JoinWait, CaptureWait,
-                 StreamWait, AssetWait, JobWait, ScanWait>;
+                 StreamWait, AssetWait, JobWait, ScanWait, PickWait, ApplyWait>;
 
 enum TaskState : uint8_t {
   TASK_STATE_READY = 0,  // runs at the next tick
@@ -104,6 +113,8 @@ struct Task {
   std::optional<ExecDone> execAnswer;
   // The answer of a ScanWait, once it came.
   std::optional<LogScanDone> scanAnswer;
+  // The answer of an ApplyWait, once it came.
+  std::optional<ApplyDone> applyAnswer;
   // The task has waited since it started. The end of the budget is no wait.
   bool hasWaited = false;
   // The Lua time since the task's last wait of its own.
@@ -153,6 +164,9 @@ class TaskScheduler {
 
   // The same for the answer of a scan, which it takes if a task waits for it.
   bool deliverScan(LogScanDone& o_done);
+
+  // The same for the answer of a change of the configuration.
+  bool deliverApply(const ApplyDone& i_done);
 
   // Ends a task that does not run now. Its <close> variables run, called from
   // o_from. Gives the error of a <close>, if any.

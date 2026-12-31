@@ -20,13 +20,17 @@
 #include "AppearancePart.h"
 #include "AutoStart.h"
 #include "BundledFonts.h"
+#include "ConfigSettingsParts.h"
+#include "ConfigWindow.h"
 #include "CrashReport.h"
+#include "DesktopConfigHost.h"
 #include "DesktopHost.h"
 #include "DesktopMirror.h"
 #include "DesktopVolumes.h"
 #include "ForkProcess.h"
 #include "ForkStart.h"
 #include "HandOver.h"
+#include "IntegratedCatalog.h"
 #include "IntegratedOptions.h"
 #include "LayoutQuestion.h"
 #include "LayoutSettings.h"
@@ -39,11 +43,13 @@
 #include "RemoteChips.h"
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
+#include "SetSeed.h"
 #include "SettingsFolder.h"
 #include "SettingsPageEffects.h"
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
+#include "WindowConfigAccess.h"
 #include "WindowLogAccess.h"
 #include "WindowPicture.h"
 #include "WindowPlugins.h"
@@ -207,6 +213,8 @@ int32_t run(const Options& i_options) {
     }
   }
   kvstorage::Store* const settingsStore = store ? &*store : nullptr;
+  apps::ConfigSettingsParts::applyPending(settingsStore,
+                                          {apps::LayoutSettings::part()});
 
   // The plugins of the window: those beside the program, then those of the
   // user, where a later one replaces an earlier one with the same name. They
@@ -311,8 +319,8 @@ int32_t run(const Options& i_options) {
   logcat::EngineSource engineSource(gate);
   logcat::StreamSource streamSource(streamer);
   mvu::Runtime<logcat::AppUpdate> logcatRuntime(
-      logcat::AppSettings::read(settingsStore), logcatEffects,
-      {engineSource, streamSource}, screen.waker());
+      logcat::AppSettings::read(settingsStore, apps::SetSeed::make()),
+      logcatEffects, {engineSource, streamSource}, screen.waker());
   logcatRuntime.dispatch(logcat::AppStarted{volumes.specs()});
   const apps::WindowLogAccess logAccess(
       gate, plugins.host(),
@@ -332,7 +340,7 @@ int32_t run(const Options& i_options) {
   logcat::LogcatWidgetMemory logcatMemory;
   // The Logcat page: the menu bar chooses its device and the theme.
   logcat::AppViewMemory pageMemory;
-  pageMemory.offers = {.devices = true, .newWindow = true};
+  pageMemory.offers = {.devices = true, .newWindow = true, .transfers = true};
   pageMemory.painter = &plugins.logPainter();
   logcatMemory.painter = &plugins.logPainter();
   pageMemory.suggester = &plugins.fieldSuggester();
@@ -407,6 +415,18 @@ int32_t run(const Options& i_options) {
            [&logcatRuntime](logcat::AppMsg i_msg) {
              logcatRuntime.dispatch(std::move(i_msg));
            })});
+  // Export and import, with the parts of this window.
+  desktop::DesktopConfigHost configHost(screen);
+  apps::ConfigWindow config(
+      apps::IntegratedCatalog::make(plugins, logcatRuntime, terminalRuntime),
+      configHost, settingsStore, screen.waker());
+  apps::WindowConfigAccess configAccess(
+      config.catalog(), configHost, settingsStore, plugins.host(),
+      {.settingsKept = [&config] { config.settingsKept(); },
+       .redrawWithin =
+           [&screen](const uint32_t i_milliseconds) {
+             screen.redrawWithin(i_milliseconds);
+           }});
   apps::SettingsPageEffects settingsEffects(plugins);
   mvu::Runtime<settingspage::SettingsPageUpdate> settingsPage(
       {}, settingsEffects, {}, screen.waker());
@@ -430,8 +450,10 @@ int32_t run(const Options& i_options) {
         apps::MirrorAlign::of(integrated.state().aligns.at(MIRROR_FIRST)));
   };
   widgets.at(WIDGET_TERMINAL) = [&] {
-    terminalView.draw(terminalRuntime.state(), look,
-                      terminalRuntime.dispatcher());
+    if (const auto transfer = terminalView.draw(terminalRuntime.state(), look,
+                                                terminalRuntime.dispatcher())) {
+      apps::IntegratedCatalog::asked(config, *transfer);
+    }
   };
   widgets.at(WIDGET_LOGCAT) = [&] {
     after = logcat::LogcatWidgetView::draw(
@@ -458,7 +480,7 @@ int32_t run(const Options& i_options) {
        {.offReason = "The page of a plugin has no view settings"}}};
   const std::string_view title =
       i_options.title ? std::string_view(*i_options.title) : std::string_view{};
-  const Pages pages{
+  Pages pages{
       .bar =
           [&](const Page i_page) {
             menubar::MenuBarView::draw(
@@ -483,15 +505,19 @@ int32_t run(const Options& i_options) {
           [&] {
             const std::vector<settingspage::PluginRow> rows =
                 plugins.pluginRows();
-            settingspage::SettingsPageView::draw(
-                {.state = settingsPage.state(),
-                 .parts = plugins.catalog().parts(),
-                 .appParts = plugins.appPartCount(),
-                 .plugins = rows},
-                look, settingsMemory, settingsPage.dispatcher());
+            if (const auto request = settingspage::SettingsPageView::draw(
+                    {.state = settingsPage.state(),
+                     .parts = plugins.catalog().parts(),
+                     .appParts = plugins.appPartCount(),
+                     .plugins = rows,
+                     .configuration = true},
+                    look, settingsMemory, settingsPage.dispatcher())) {
+              config.asked(*request);
+            }
           },
       .plugin =
           [&](const PluginPageRef& i_page) { plugins.drawPage(i_page, look); }};
+  pages.banner = [&] { config.banner(look); };
   const std::function<void()> draw = [&] {
     first.runtime().step();
     second.runtime().step();
@@ -500,9 +526,11 @@ int32_t run(const Options& i_options) {
     bar.step();
     integrated.step();
     settingsPage.step();
+    config.step();
     apps::HandOver::run(bar.state(), links, bar.dispatcher());
     // After the mirrors' steps: the plugins see each mirror as it is now.
     plugins.tick();
+    configAccess.tick(std::chrono::steady_clock::now());
     if (plugins.takePagesChanged()) {
       integrated.dispatch(PluginPagesChanged{plugins.pageRefs()});
     }
@@ -541,6 +569,10 @@ int32_t run(const Options& i_options) {
                       : std::string();
     ChangeLayoutDialog::draw(shell, layoutQuestion, look,
                              integrated.dispatcher());
+    if (pageAfter.transfer) {
+      config.asked(*pageAfter.transfer, logcatRuntime.state().filters);
+    }
+    config.draw(look);
     if (after.filtersPressed) {
       pageMemory.sideTab = logcat::SIDE_TAB_FILTERS;
     }

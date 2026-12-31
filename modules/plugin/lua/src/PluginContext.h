@@ -158,6 +158,16 @@ struct PluginContext {
   OptionStore* optionStore = nullptr;
   // The function of options.onChanged, or NO_REF.
   int changedRef = NO_REF;
+  // The function of plugin.onStart until it runs, or NO_REF.
+  int startRef = NO_REF;
+  // plugin.onStart was called since the load.
+  bool hasStart = false;
+  // The function of config.onChanged, or NO_REF.
+  int configRef = NO_REF;
+  // The configuration that config.onChanged saw last. None before the first.
+  std::optional<std::string> configSeen;
+  // Where the values of storage are kept. The host owns it.
+  OptionStore* storage = nullptr;
   // print, the load, and the errors and warnings of the plugin.
   PluginLog log;
 

@@ -41,8 +41,8 @@ bool narrows(const Filter& i_filter) {
 
 FilterSet FilterChanges::setOf(const FiltersState& i_state) {
   FilterSet set;
-  set.filters.reserve(i_state.items.size());
-  for (const FilterItem& item : i_state.items) {
+  set.filters.reserve(i_state.active.size());
+  for (const FilterItem& item : i_state.active) {
     if (item.filter.kind != FILTER_KIND_COLOR) {
       set.filters.push_back(item.filter);
     }

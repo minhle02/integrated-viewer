@@ -33,6 +33,8 @@ struct AppViewOffers {
   bool devices = false;
   // New window, under them: the app can open a window of itself.
   bool newWindow = false;
+  // Import and export of filter sets: the app has the windows for them.
+  bool transfers = false;
 };
 
 // All that the views keep from frame to frame. None of it is app state.
@@ -67,6 +69,8 @@ struct AppViewResult {
   bool animating = false;
   // Draw again after this many seconds even if nothing happens.
   std::optional<double> redrawAfter;
+  // The user asked for an import or an export.
+  std::optional<FilterTransfer> transfer;
 };
 
 // The whole logcat viewer, one form for every app.

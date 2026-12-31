@@ -7,6 +7,7 @@ iv_add_module(iv_plugin_lua
     src/AssetBindings.cpp
     src/Bindings.cpp
     src/ComponentBindings.cpp
+    src/ConfigBindings.cpp
     src/FuzzyBindings.cpp
     src/HelperBindings.cpp
     src/LogFieldBindings.cpp

@@ -68,6 +68,23 @@ class PluginHost {
   ScrcpyChannel* scrcpyChannel(MirrorSlot i_slot) const;
   // The log of the window, as the channels. None: its scans get "no log".
   void setLogAccess(LogAccess* o_log);
+  // The configuration of the app and the file chooser, as the channels. None:
+  // their calls get a reason.
+  void setConfigAccess(ConfigAccess* o_config);
+  void setFilePicker(FilePicker* o_files);
+
+  // Whether a plugin has a function of config.onChanged, and whether one has
+  // seen no configuration yet.
+  bool listensConfig() const;
+  bool needsConfigText() const;
+  // The first text for those that have seen none, with no call.
+  void seeConfig(std::string_view i_text);
+  // The configuration is this now: each plugin for which the text is new hears
+  // of it.
+  void configChanged(std::string_view i_text);
+  // The answer of a change of the configuration. The task that waits for it
+  // gets it at the next tick.
+  void finishApply(const ApplyDone& i_done);
 
   // The helpers of the window. It must outlive this object, or be set to none
   // before it goes. None: a spawn gives "failed".
@@ -186,6 +203,8 @@ class PluginHost {
   std::unique_ptr<AssetSource> m_assets;
   kvstorage::Store* m_store;
   std::unique_ptr<OptionStore> m_options;
+  // What the plugins keep for themselves.
+  std::unique_ptr<OptionStore> m_storage;
   // The names of the plugins that the user turned off.
   PluginListSettings::Names m_off;
   PluginChannels m_channels;

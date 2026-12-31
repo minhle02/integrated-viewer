@@ -30,6 +30,10 @@ struct ListRowSpec {
   bool monospace = false;
   // Drawn faint, and the row cannot be clicked. Its buttons still work.
   bool disabled = false;
+  // Drawn dim, and it still works, such as a row of a group that is off.
+  bool dim = false;
+  // Room before the row's content, for a row inside a group.
+  float indent = 0.0F;
   bool removable = false;
   // A button that asks to edit it.
   bool editable = false;

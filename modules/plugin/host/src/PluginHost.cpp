@@ -89,6 +89,11 @@ PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
                     ? std::unique_ptr<OptionStore>(
                           std::make_unique<KvOptionStore>(*o_store))
                     : std::make_unique<MemoryOptionStore>()),
+      m_storage(
+          o_store != nullptr
+              ? std::unique_ptr<OptionStore>(std::make_unique<KvOptionStore>(
+                    *o_store, KvOptionStore::STORAGE_PREFIX))
+              : std::make_unique<MemoryOptionStore>()),
       m_adbSource(ConnectionSettings::readSource(o_store)) {
   loadAll();
 }
@@ -104,6 +109,46 @@ void PluginHost::setScrcpyChannel(const MirrorSlot i_slot,
 
 void PluginHost::setLogAccess(LogAccess* const o_log) {
   m_channels.log = o_log;
+}
+
+void PluginHost::setConfigAccess(ConfigAccess* const o_config) {
+  m_channels.config = o_config;
+}
+
+void PluginHost::setFilePicker(FilePicker* const o_files) {
+  m_channels.files = o_files;
+}
+
+bool PluginHost::listensConfig() const {
+  return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
+    return i_plugin->listensConfig();
+  });
+}
+
+bool PluginHost::needsConfigText() const {
+  return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
+    return i_plugin->needsConfigText();
+  });
+}
+
+void PluginHost::seeConfig(const std::string_view i_text) {
+  for (const auto& plugin : m_plugins) {
+    plugin->seeConfig(i_text);
+  }
+}
+
+void PluginHost::configChanged(const std::string_view i_text) {
+  for (const auto& plugin : m_plugins) {
+    plugin->configChanged(i_text);
+  }
+}
+
+void PluginHost::finishApply(const ApplyDone& i_done) {
+  for (const auto& plugin : m_plugins) {
+    if (plugin->finishApply(i_done)) {
+      return;
+    }
+  }
 }
 
 AdbDeviceChannel* PluginHost::adbDeviceChannel() const {
@@ -235,7 +280,8 @@ std::unique_ptr<LuaPlugin> PluginHost::loadOne(
                               .assets = m_assets.get(),
                               .channels = &m_channels,
                               .options = m_options.get(),
-                              .helpers = &m_helpers});
+                              .helpers = &m_helpers,
+                              .storage = m_storage.get()});
   }
   IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().name,
               i_folder.string(),

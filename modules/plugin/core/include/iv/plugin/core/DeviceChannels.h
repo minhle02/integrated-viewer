@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "iv/base/ByteSource.h"
+#include "iv/plugin/core/ConfigAccess.h"
 #include "iv/plugin/core/DeviceStream.h"
 #include "iv/plugin/core/LogAccess.h"
 
@@ -160,6 +161,10 @@ struct PluginChannels {
   std::array<ScrcpyChannel*, MIRROR_SLOT_MAX> scrcpy{};
   // The log of the window. Null: its scans get "no log".
   LogAccess* log = nullptr;
+  // The configuration of the app, and the file chooser. Null: their calls get
+  // a reason.
+  ConfigAccess* config = nullptr;
+  FilePicker* files = nullptr;
 };
 
 }  // namespace iv::plugin

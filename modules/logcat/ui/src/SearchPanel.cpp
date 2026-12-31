@@ -128,7 +128,7 @@ bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
       RowTable::draw({"results", COLUMNS, Highlighter::patternsOf(state),
                       i_input.bookmarks, true, i_input.painter,
                       PAINT_PANEL_SEARCH, i_input.maxLines, i_input.borders},
-                     state.results, i_input.filters.items, i_look, o_memory);
+                     state.results, i_input.filters.active, i_look, o_memory);
 
   if (result.report) {
     i_dispatch.send(SearchRows{*result.report});

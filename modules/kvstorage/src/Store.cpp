@@ -75,6 +75,7 @@ std::expected<void, base::Error> Store::replace(Slot& o_slot, Section i_next) {
   o_slot.text = std::move(text);
   o_slot.marked = true;
   o_slot.unseen = true;
+  ++m_revision;
   return {};
 }
 

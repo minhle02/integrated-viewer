@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <span>
 #include <string>
 
 #include "iv/logcat/app/filters/FiltersMsg.h"
@@ -17,6 +18,8 @@ struct FilterDialogMemory {
   bool open = false;
   bool isNew = true;
   FilterItem item;
+  // The set that the filter goes to.
+  SetId set = 0U;
   // The patterns as typed: PID, TID, tag and message.
   std::array<std::string, 4> patterns;
   std::array<bool, 4> matchCase = {};
@@ -25,12 +28,14 @@ struct FilterDialogMemory {
 
 class FilterDialog {
  public:
-  static void openNew(FilterDialogMemory& o_memory);
-  static void openEdit(FilterDialogMemory& o_memory, const FilterItem& i_item);
+  // i_set is 0 for the first set.
+  static void openNew(FilterDialogMemory& o_memory, SetId i_set = 0U);
+  static void openEdit(FilterDialogMemory& o_memory, const FilterItem& i_item,
+                       SetId i_set);
 
   // i_suggester suggests values for the four patterns, or is null.
-  static void draw(const ui::Look& i_look, FieldSuggester* i_suggester,
-                   FilterDialogMemory& o_memory,
+  static void draw(std::span<const NamedFilters> i_sets, const ui::Look& i_look,
+                   FieldSuggester* i_suggester, FilterDialogMemory& o_memory,
                    const mvu::Dispatch<FiltersMsg>& i_dispatch);
 };
 

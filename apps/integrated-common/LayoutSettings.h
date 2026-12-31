@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include "iv/config/app/ConfigCatalog.h"
 #include "iv/integrated/app/IntegratedState.h"
 #include "iv/kvstorage/Store.h"
 
@@ -28,6 +29,9 @@ class LayoutSettings {
   // cannot keep it.
   static void writeAlign(kvstorage::Store& o_store, integrated::Mirror i_mirror,
                          integrated::PictureAlign i_align);
+
+  // The layout and the alignments as a part of the configuration.
+  static config::SettingsPart part();
 };
 
 }  // namespace iv::apps

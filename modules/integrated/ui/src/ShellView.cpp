@@ -70,6 +70,9 @@ std::optional<size_t> ShellView::draw(
   if (i_pages.bar) {
     i_pages.bar(i_state.page);
   }
+  if (i_pages.banner) {
+    i_pages.banner();
+  }
   // Each page has its own child, so that what it keeps, such as the place of
   // a scroll, is its own.
   const char* name = "page-integrated";
