@@ -93,6 +93,7 @@ if(EMSCRIPTEN)
     src/web/BrowserOverlay.cpp
     src/web/BrowserReactor.cpp
     src/web/BrowserRemote.cpp
+    src/web/BrowserText.cpp
     src/web/BrowserVideo.cpp
     src/web/BrowserWorker.cpp
     src/web/BrowserWindow.cpp
@@ -114,6 +115,7 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserOverlay.js)
   iv_add_js_library(iv_platform src/web/BrowserReactor.js)
   iv_add_js_library(iv_platform src/web/BrowserRemote.js)
+  iv_add_js_library(iv_platform src/web/BrowserText.js)
   iv_add_js_library(iv_platform src/web/BrowserVideo.js)
   iv_add_js_library(iv_platform src/web/BrowserWindow.js)
   iv_add_js_library(iv_platform src/web/BrowserWorker.js)

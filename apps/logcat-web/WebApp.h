@@ -14,6 +14,7 @@
 #include "LogcatLink.h"
 #include "LogcatShell.h"
 #include "MenuBarEffects.h"
+#include "WebConfigHost.h"
 #include "WebHost.h"
 #include "WindowLogAccess.h"
 #include "WindowPlugins.h"
@@ -123,6 +124,7 @@ class WebApp {
   BrowserWorkerHelpers m_workers;
   apps::WindowPlugins m_plugins;
   apps::WindowLogAccess m_logAccess;
+  apps::WebConfigHost m_configHost;
   apps::LogcatShell m_shell;
   // The buttons that the site added to the rail with window.ivNav.
   platform::BrowserNav m_nav;

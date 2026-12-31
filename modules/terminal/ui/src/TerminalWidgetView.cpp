@@ -46,9 +46,9 @@ void toolbar(const TerminalState& i_state, const ui::Look& i_look,
 TerminalWidgetView::TerminalWidgetView(ScreenView& o_screen)
     : m_screen(o_screen) {}
 
-void TerminalWidgetView::draw(const TerminalState& i_state,
-                              const ui::Look& i_look,
-                              const mvu::Dispatch<TerminalMsg>& i_dispatch) {
+std::optional<QuickTransfer> TerminalWidgetView::draw(
+    const TerminalState& i_state, const ui::Look& i_look,
+    const mvu::Dispatch<TerminalMsg>& i_dispatch) {
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
   toolbar(i_state, i_look, i_dispatch);
 
@@ -60,7 +60,7 @@ void TerminalWidgetView::draw(const TerminalState& i_state,
                             i_dispatch);
   TerminalParts::quickBar(i_state, m_dialog, i_look, i_dispatch);
   ImGui::PopStyleVar();
-  m_dialog.draw(i_state, i_look, i_dispatch);
+  return m_dialog.draw(i_state, i_look, i_dispatch);
 }
 
 }  // namespace iv::terminal

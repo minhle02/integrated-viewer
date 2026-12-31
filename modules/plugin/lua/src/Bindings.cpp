@@ -16,6 +16,7 @@
 #include "BindingSupport.h"
 #include "ComponentBindings.h"
 #include "ComponentSupport.h"
+#include "ConfigBindings.h"
 #include "FuzzyBindings.h"
 #include "HelperBindings.h"
 #include "LogFieldBindings.h"
@@ -1306,6 +1307,7 @@ void Bindings::install(lua_State* const o_lua) {
   lua_pushstring(o_lua, context.title.c_str());
   lua_setfield(o_lua, -2, "title");
   OptionBindings::install(o_lua, -1);
+  ConfigBindings::install(o_lua, -1);
   LogPaintBindings::install(o_lua, -1);
   LogFieldBindings::install(o_lua, -1);
   AdbSourceBindings::install(o_lua, -1);

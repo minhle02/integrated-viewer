@@ -1,8 +1,11 @@
 #include "iv/logcat/app/AppSettings.h"
 
+#include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,8 +15,8 @@
 
 #include "iv/kvstorage/Value.h"
 #include "iv/logcat/app/RecentList.h"
-#include "iv/logcat/app/filters/FilterRules.h"
-#include "iv/ui/UserColor.h"
+#include "iv/logcat/app/filters/FilterRecords.h"
+#include "iv/logcat/app/filters/FilterSets.h"
 
 namespace iv::logcat {
 namespace {
@@ -21,14 +24,14 @@ namespace {
 constexpr std::string_view FILTERS_SECTION = "logcat.filters";
 constexpr std::string_view RECENT_SECTION = "logcat.recent";
 constexpr std::string_view TOGGLES_SECTION = "logcat.toggles";
-constexpr std::string_view VIEW_SECTION = "logcat.view";
 constexpr std::string_view TABLE_BORDERS_KEY = "tableBorders";
 constexpr std::string_view RECENT_SHOWN_KEY = "recentValues";
 constexpr std::string_view SEARCH_CASE_KEY = "searchMatchCase";
 constexpr std::string_view SEARCH_REGEX_KEY = "searchRegex";
 constexpr std::string_view FILTERS_KEY = "filters";
+constexpr std::string_view SET_KEY_PREFIX = "set-";
+constexpr std::string_view CLOSED_SETS_KEY = "closedSets";
 constexpr std::string_view SEARCH_KEY = "search";
-constexpr std::string_view LEVEL_LETTERS = "?VDIWEFS";
 
 constexpr std::array<std::string_view, QUICK_FIELD_MAX> QUICK_KEYS = {
     "pid", "tid", "tag", "message"};
@@ -38,174 +41,106 @@ constexpr std::array<std::string_view, QUICK_FIELD_MAX> QUICK_CASE_KEYS = {
 constexpr std::array<std::string_view, LOG_VIEW_KIND_MAX> MAX_LINES_KEYS = {
     "pageMaxLines", "widgetMaxLines"};
 
-// The text of the kind in a record, in the order of FilterKind.
-constexpr std::array<std::string_view, FILTER_KIND_MAX> KIND_NAMES = {
-    "positive", "negative", "color"};
+constexpr std::array<std::string_view, LOG_VIEW_KIND_MAX + 2> VIEW_KEYS = {
+    MAX_LINES_KEYS[0], MAX_LINES_KEYS[1], TABLE_BORDERS_KEY, RECENT_SHOWN_KEY};
 
-// The patterns of a predicate: the key of each, and where it is.
-struct PatternField {
-  std::string_view key;
-  std::string_view ignoreCaseKey;
-  std::optional<TextMatch> Predicate::* member;
-};
-
-constexpr std::array<PatternField, 5> PATTERN_FIELDS = {{
-    {"pid", "pidIgnoreCase", &Predicate::pid},
-    {"tid", "tidIgnoreCase", &Predicate::tid},
-    {"tag", "tagIgnoreCase", &Predicate::tag},
-    {"message", "messageIgnoreCase", &Predicate::message},
-    {"line", "lineIgnoreCase", &Predicate::line},
-}};
-
-const std::string* textOf(const kvstorage::Record& i_record,
-                          const std::string_view i_key) {
-  const kvstorage::Scalar* const scalar = i_record.find(i_key);
-  return scalar == nullptr ? nullptr : std::get_if<std::string>(scalar);
+std::string setKeyOf(const SetId i_id) {
+  return std::format("{}{:08x}", SET_KEY_PREFIX, i_id);
 }
 
-bool flagOf(const kvstorage::Record& i_record, const std::string_view i_key,
-            const bool i_default) {
-  const kvstorage::Scalar* const scalar = i_record.find(i_key);
-  const bool* const flag =
-      scalar == nullptr ? nullptr : std::get_if<bool>(scalar);
-  return flag == nullptr ? i_default : *flag;
-}
-
-LevelMask levelsOf(const std::string_view i_letters) {
-  LevelMask mask = 0U;
-  for (const char letter : i_letters) {
-    const size_t at = LEVEL_LETTERS.find(letter);
-    if (at != std::string_view::npos && at != 0U) {
-      mask = static_cast<LevelMask>(mask | (1U << at));
-    }
-  }
-  return mask;
-}
-
-std::string lettersOf(const LevelMask i_levels) {
-  std::string letters;
-  for (size_t level = 1U; level < LEVEL_LETTERS.size(); ++level) {
-    if ((i_levels & (1U << level)) != 0U) {
-      letters += LEVEL_LETTERS[level];
-    }
-  }
-  return letters;
-}
-
-// The color of a filter. Version 1 kept the number of a mark, which a user
-// color takes the place of. Later versions keep its name.
-std::optional<ui::UserColor> colorOf(const kvstorage::Record& i_record,
-                                     const int64_t i_version) {
-  const kvstorage::Scalar* const color = i_record.find("color");
-  if (color == nullptr) {
+// The ID of the set that a key keeps, or none for another key.
+std::optional<SetId> setIdOf(const std::string_view i_key) {
+  if (!i_key.starts_with(SET_KEY_PREFIX)) {
     return std::nullopt;
   }
-  if (i_version <= 1) {
-    const int64_t* const number = std::get_if<int64_t>(color);
-    if (number == nullptr || *number < 0 || *number >= ui::MARK_COLOR_MAX) {
-      return std::nullopt;
-    }
-    return ui::UserColors::fromMark(static_cast<ui::MarkColor>(*number));
-  }
-  const std::string* const name = std::get_if<std::string>(color);
-  return name == nullptr ? std::nullopt : ui::UserColors::find(*name);
-}
-
-// A filter, or none for a record with a kind that is not known.
-std::optional<FilterItem> itemOf(const kvstorage::Record& i_record,
-                                 const int64_t i_version) {
-  const std::string* const kind = textOf(i_record, "kind");
-  if (kind == nullptr) {
+  const std::string_view digits = i_key.substr(SET_KEY_PREFIX.size());
+  SetId id = 0U;
+  const auto [end, error] =
+      std::from_chars(digits.data(), digits.data() + digits.size(), id, 16);
+  if (error != std::errc{} || end != digits.data() + digits.size() ||
+      id == 0U) {
     return std::nullopt;
   }
-  FilterItem item;
-  bool known = false;
-  for (size_t at = 0U; at < KIND_NAMES.size(); ++at) {
-    if (*kind == KIND_NAMES[at]) {
-      item.filter.kind = static_cast<FilterKind>(at);
-      known = true;
-    }
-  }
-  if (!known) {
-    return std::nullopt;
-  }
-  item.filter.enabled = flagOf(i_record, "enabled", true);
-  if (const std::string* const name = textOf(i_record, "name")) {
-    item.name = *name;
-  }
-  item.color = colorOf(i_record, i_version);
-  if (const std::string* const style = textOf(i_record, "style")) {
-    item.style =
-        ui::UserColors::findStyle(*style).value_or(ui::USER_COLOR_STYLE_TEXT);
-  }
-  if (const std::string* const levels = textOf(i_record, "levels")) {
-    item.filter.when.levels = levelsOf(*levels);
-  }
-  for (const PatternField& field : PATTERN_FIELDS) {
-    if (const std::string* const pattern = textOf(i_record, field.key)) {
-      item.filter.when.*field.member =
-          TextMatch{*pattern, flagOf(i_record, field.ignoreCaseKey, false)};
-    }
-  }
-  return FilterRules::normalized(std::move(item));
+  return id;
 }
 
-kvstorage::Record recordOf(const FilterItem& i_item) {
-  std::vector<kvstorage::Field> fields;
-  fields.emplace_back("kind", std::string(KIND_NAMES[i_item.filter.kind]));
-  if (!i_item.filter.enabled) {
-    fields.emplace_back("enabled", false);
-  }
-  if (!i_item.name.empty()) {
-    fields.emplace_back("name", i_item.name);
-  }
-  if (i_item.color) {
-    fields.emplace_back("color", ui::UserColors::name(*i_item.color));
-  }
-  if (i_item.style != ui::USER_COLOR_STYLE_TEXT) {
-    fields.emplace_back("style",
-                        std::string(ui::UserColors::styleName(i_item.style)));
-  }
-  if (i_item.filter.when.levels != 0U) {
-    fields.emplace_back("levels", lettersOf(i_item.filter.when.levels));
-  }
-  for (const PatternField& field : PATTERN_FIELDS) {
-    const std::optional<TextMatch>& match = i_item.filter.when.*field.member;
-    if (!match) {
+// The sets of a section of version 3 or later, in their order.
+std::vector<NamedFilters> setsIn(const kvstorage::Section& i_section) {
+  std::vector<NamedFilters> sets;
+  for (const kvstorage::Entry& entry : i_section.entries()) {
+    const std::optional<SetId> id = setIdOf(entry.key);
+    const auto* const records =
+        entry.value ? std::get_if<kvstorage::Records>(&*entry.value) : nullptr;
+    if (!id || records == nullptr) {
       continue;
     }
-    fields.emplace_back(std::string(field.key), match->pattern);
-    if (match->ignoreCase) {
-      fields.emplace_back(std::string(field.ignoreCaseKey), true);
+    if (std::optional<NamedFilters> set =
+            FilterRecords::setOf(*records, i_section.version())) {
+      set->id = *id;
+      sets.push_back(std::move(*set));
     }
   }
-  return kvstorage::Record{std::move(fields)};
+  std::ranges::sort(sets, {}, [](const NamedFilters& i_set) {
+    return std::pair(i_set.order, i_set.id);
+  });
+  return sets;
 }
 
-// The version of a section, or 0 if there is none.
-int64_t versionOf(const kvstorage::Store& i_store,
-                  const std::string_view i_section) {
-  const kvstorage::Section* const section = i_store.section(i_section);
-  return section == nullptr ? 0 : section->version();
+// The filters of a section before the sets, as the items of the first set.
+std::vector<FilterItem> listIn(const kvstorage::Section& i_section) {
+  std::vector<FilterItem> items;
+  const kvstorage::Value* const value = i_section.find(FILTERS_KEY);
+  const auto* const records =
+      value == nullptr ? nullptr : std::get_if<kvstorage::Records>(value);
+  if (records == nullptr) {
+    return items;
+  }
+  for (const kvstorage::Record& record : *records) {
+    if (std::optional<FilterItem> item =
+            FilterRecords::itemOf(record, i_section.version())) {
+      items.push_back(std::move(*item));
+    }
+  }
+  return items;
+}
+
+std::vector<SetId> closedIn(const kvstorage::Store& i_store) {
+  std::vector<SetId> closed;
+  const std::optional<kvstorage::Value> value =
+      i_store.get({std::string(TOGGLES_SECTION), std::string(CLOSED_SETS_KEY)});
+  const auto* const scalars =
+      value ? std::get_if<kvstorage::List>(&*value) : nullptr;
+  if (scalars == nullptr) {
+    return closed;
+  }
+  for (const kvstorage::Scalar& scalar : *scalars) {
+    if (const auto* const id = std::get_if<int64_t>(&scalar)) {
+      closed.push_back(static_cast<SetId>(*id));
+    }
+  }
+  return closed;
 }
 
 void readFilters(const kvstorage::Store& i_store, FiltersState& o_state) {
-  const int64_t version = versionOf(i_store, FILTERS_SECTION);
+  const kvstorage::Section* const section = i_store.section(FILTERS_SECTION);
+  const int64_t version = section == nullptr ? 0 : section->version();
   o_state.keepList = version <= AppSettings::FILTERS_VERSION;
-  const std::optional<kvstorage::Value> value =
-      i_store.get({std::string(FILTERS_SECTION), std::string(FILTERS_KEY)});
-  const auto* const records =
-      value ? std::get_if<kvstorage::Records>(&*value) : nullptr;
-  if (records == nullptr) {
-    return;
-  }
-  for (const kvstorage::Record& record : *records) {
-    std::optional<FilterItem> item = itemOf(record, version);
-    if (item) {
-      item->filter.id = ++o_state.lastId;
-      o_state.items.push_back(std::move(*item));
+  o_state.writeSets = version < AppSettings::FILTERS_VERSION;
+  if (section != nullptr) {
+    if (version < AppSettings::FILTERS_VERSION) {
+      o_state.sets.front().items = listIn(*section);
+    } else if (std::vector<NamedFilters> sets = setsIn(*section);
+               !sets.empty()) {
+      o_state.sets = std::move(sets);
     }
   }
+  for (NamedFilters& set : o_state.sets) {
+    for (FilterItem& item : set.items) {
+      item.filter.id = ++o_state.lastId;
+    }
+  }
+  o_state.active = FilterSets::active(o_state.sets);
+  o_state.closed = closedIn(i_store);
 }
 
 RecentValues recentOf(const kvstorage::Store& i_store,
@@ -266,7 +201,7 @@ Cmd toggleCmd(const std::string_view i_key, const bool i_on) {
 }
 
 kvstorage::SettingKey viewKey(const std::string_view i_key) {
-  return {std::string(VIEW_SECTION), std::string(i_key)};
+  return {std::string(AppSettings::VIEW_SECTION), std::string(i_key)};
 }
 
 // A number that is not there, or does not fit, is the default.
@@ -285,8 +220,12 @@ Cmd togglesVersion() {
 
 }  // namespace
 
-AppState AppSettings::read(const kvstorage::Store* const i_store) {
+std::span<const std::string_view> AppSettings::viewKeys() { return VIEW_KEYS; }
+
+AppState AppSettings::read(const kvstorage::Store* const i_store,
+                           const SetId i_seed) {
   AppState state;
+  state.filters.nextSetId = i_seed;
   if (i_store == nullptr) {
     return state;
   }
@@ -309,17 +248,33 @@ AppState AppSettings::read(const kvstorage::Store* const i_store) {
   return state;
 }
 
-std::vector<Cmd> AppSettings::filterList(const FiltersState& i_state) {
-  kvstorage::Records records;
-  records.reserve(i_state.items.size());
-  for (const FilterItem& item : i_state.items) {
-    records.push_back(recordOf(item));
-  }
+std::vector<Cmd> AppSettings::filterSets(const FiltersState& i_state,
+                                         const SetsChanged& i_changed) {
   std::vector<Cmd> cmds;
   cmds.emplace_back(PutVersion{std::string(FILTERS_SECTION), FILTERS_VERSION});
+  for (const SetId id : i_changed.changed) {
+    if (const NamedFilters* const set = FilterSets::find(i_state.sets, id)) {
+      cmds.emplace_back(PutSetting{{std::string(FILTERS_SECTION), setKeyOf(id)},
+                                   FilterRecords::recordsOf(*set)});
+    }
+  }
+  for (const SetId id : i_changed.removed) {
+    cmds.emplace_back(
+        RemoveSetting{{std::string(FILTERS_SECTION), setKeyOf(id)}});
+  }
+  return cmds;
+}
+
+std::vector<Cmd> AppSettings::closedSets(const FiltersState& i_state) {
+  kvstorage::List list;
+  for (const SetId id : i_state.closed) {
+    list.emplace_back(int64_t{id});
+  }
+  std::vector<Cmd> cmds;
+  cmds.emplace_back(togglesVersion());
   cmds.emplace_back(
-      PutSetting{{std::string(FILTERS_SECTION), std::string(FILTERS_KEY)},
-                 std::move(records)});
+      PutSetting{{std::string(TOGGLES_SECTION), std::string(CLOSED_SETS_KEY)},
+                 std::move(list)});
   return cmds;
 }
 
@@ -353,7 +308,8 @@ std::vector<Cmd> AppSettings::searchOptions(const SearchState& i_state) {
 std::vector<Cmd> AppSettings::maxLines(const AppState& i_state,
                                        const LogViewKind i_view) {
   std::vector<Cmd> cmds;
-  cmds.emplace_back(PutVersion{std::string(VIEW_SECTION), VIEW_VERSION});
+  cmds.emplace_back(
+      PutVersion{std::string(AppSettings::VIEW_SECTION), VIEW_VERSION});
   cmds.emplace_back(PutSetting{viewKey(MAX_LINES_KEYS.at(i_view)),
                                int64_t{i_state.maxLines.at(i_view)}});
   return cmds;
@@ -361,7 +317,8 @@ std::vector<Cmd> AppSettings::maxLines(const AppState& i_state,
 
 std::vector<Cmd> AppSettings::tableBorders(const AppState& i_state) {
   std::vector<Cmd> cmds;
-  cmds.emplace_back(PutVersion{std::string(VIEW_SECTION), VIEW_VERSION});
+  cmds.emplace_back(
+      PutVersion{std::string(AppSettings::VIEW_SECTION), VIEW_VERSION});
   cmds.emplace_back(
       PutSetting{viewKey(TABLE_BORDERS_KEY), i_state.tableBorders});
   return cmds;
@@ -369,7 +326,8 @@ std::vector<Cmd> AppSettings::tableBorders(const AppState& i_state) {
 
 std::vector<Cmd> AppSettings::recentShown(const AppState& i_state) {
   std::vector<Cmd> cmds;
-  cmds.emplace_back(PutVersion{std::string(VIEW_SECTION), VIEW_VERSION});
+  cmds.emplace_back(
+      PutVersion{std::string(AppSettings::VIEW_SECTION), VIEW_VERSION});
   cmds.emplace_back(
       PutSetting{viewKey(RECENT_SHOWN_KEY), i_state.filters.keepsRecent});
   return cmds;

@@ -42,6 +42,8 @@ struct OptionSpec {
   std::optional<double> min;
   std::optional<double> max;
   std::vector<OptionChoice> choices;  // choice only, in the drop-down's order
+  // An export of the configuration leaves it out.
+  bool secret = false;
 
   bool operator==(const OptionSpec&) const = default;
 };

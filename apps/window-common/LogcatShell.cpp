@@ -1,10 +1,13 @@
 #include "LogcatShell.h"
 
 #include <array>
+#include <chrono>
 #include <utility>
 #include <vector>
 
 #include "AppearancePart.h"
+#include "ConfigSettingsParts.h"
+#include "FilterSetsPart.h"
 #include "HandOver.h"
 #include "LogcatPart.h"
 #include "RemoteChips.h"
@@ -23,18 +26,42 @@ integrated::IntegratedState start(const integrated::Page i_page,
   return state;
 }
 
+// A logcat app has no terminal, and no layouts.
+config::ConfigCatalog catalogOf(const LogcatShellParts& i_parts) {
+  return {.lists = {FilterSetsPart::make(
+              [logcat = &i_parts.logcat]() -> const logcat::AppState& {
+                return logcat->state();
+              },
+              [logcat = &i_parts.logcat](logcat::AppMsg i_msg) {
+                logcat->dispatch(std::move(i_msg));
+              })},
+          .settings = ConfigSettingsParts::all(&i_parts.plugins)};
+}
+
 }  // namespace
 
 LogcatShell::LogcatShell(LogcatShellParts i_parts, const ui::FontSet i_fonts,
                          const integrated::Page i_page,
                          integrated::PluginPageRef i_plugin)
     : m_parts(std::move(i_parts)),
+      m_config(catalogOf(m_parts), m_parts.configHost, m_parts.settings,
+               m_parts.window.waker()),
+      m_configAccess(
+          m_config.catalog(), m_parts.configHost, m_parts.settings,
+          m_parts.plugins.host(),
+          {.settingsKept = [this] { m_config.settingsKept(); },
+           .redrawWithin =
+               [window = &m_parts.window](const uint32_t i_milliseconds) {
+                 window->redrawWithin(i_milliseconds);
+               }}),
       m_shell(start(i_page, std::move(i_plugin)), m_noEffects, {},
               m_parts.window.waker()),
       m_settingsEffects(m_parts.plugins),
       m_settingsPage({}, m_settingsEffects, {}, m_parts.window.waker()) {
   m_look.fonts = i_fonts;
-  m_memory.offers = {.devices = m_parts.devices, .newWindow = m_parts.devices};
+  m_memory.offers = {.devices = m_parts.devices,
+                     .newWindow = m_parts.devices,
+                     .transfers = true};
   m_memory.painter = &m_parts.plugins.logPainter();
   m_memory.suggester = &m_parts.plugins.fieldSuggester();
   m_memory.sideTabExtra = &m_parts.plugins.logcatPanels();
@@ -77,13 +104,17 @@ LogcatShell::LogcatShell(LogcatShellParts i_parts, const ui::FontSet i_fonts,
   m_pages.settings = [this] {
     const std::vector<settingspage::PluginRow> rows =
         m_parts.plugins.pluginRows();
-    settingspage::SettingsPageView::draw(
-        {.state = m_settingsPage.state(),
-         .parts = m_parts.plugins.catalog().parts(),
-         .appParts = m_parts.plugins.appPartCount(),
-         .plugins = rows},
-        m_look, m_settingsMemory, m_settingsPage.dispatcher());
+    if (const auto request = settingspage::SettingsPageView::draw(
+            {.state = m_settingsPage.state(),
+             .parts = m_parts.plugins.catalog().parts(),
+             .appParts = m_parts.plugins.appPartCount(),
+             .plugins = rows,
+             .configuration = true},
+            m_look, m_settingsMemory, m_settingsPage.dispatcher())) {
+      m_config.asked(*request);
+    }
   };
+  m_pages.banner = [this] { m_config.banner(m_look); };
   m_pages.plugin = [this](const integrated::PluginPageRef& i_shown) {
     m_parts.plugins.drawPage(i_shown, m_look);
   };
@@ -95,8 +126,10 @@ LogcatShellFrame LogcatShell::draw(
   m_parts.bar.step();
   m_shell.step();
   m_settingsPage.step();
+  m_config.step();
   HandOver::run(m_parts.bar.state(), m_parts.links, m_parts.bar.dispatcher());
   m_parts.plugins.tick();
+  m_configAccess.tick(std::chrono::steady_clock::now());
   if (m_parts.plugins.takePagesChanged()) {
     m_shell.dispatch(
         integrated::PluginPagesChanged{m_parts.plugins.pageRefs()});
@@ -113,6 +146,10 @@ LogcatShellFrame LogcatShell::draw(
       m_shell.state(), m_look, m_shell.dispatcher(), m_pages, i_buttons, pages);
   menubar::ChangeDeviceDialog::draw(m_parts.bar.state(), CHANGE_QUESTION,
                                     m_look, m_parts.bar.dispatcher());
+  if (m_after.transfer) {
+    m_config.asked(*m_after.transfer, m_parts.logcat.state().filters);
+  }
+  m_config.draw(m_look);
   return {.logcat = m_after, .pressed = pressed};
 }
 

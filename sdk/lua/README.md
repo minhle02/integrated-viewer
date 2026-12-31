@@ -1,6 +1,6 @@
 # Plugin kit
 
-This kit is for people who write plugins for Integrated Viewer. A plugin is a folder with Lua files. It adds pages, cards, options and colors of log rows to the integrated app. You do not need the source code of the app.
+This kit is for people who write plugins for Integrated Viewer. A plugin is a folder with Lua files. It adds pages, cards, options and colors of log rows to the integrated app. It can also read and change the configuration of the app. You do not need the source code of the app.
 
 AI agents must also read [AGENTS.md](AGENTS.md).
 
@@ -144,7 +144,53 @@ A plugin can start a helper for work that Lua cannot do. See the [helper example
 - A script needs its interpreter on the computer of the user. Tell the user which one.
 - For a native program, keep the source code and the build script in the repository. Put only the built programs in the pack, for example in `bin/macos/` and `bin/windows/`. Use `system.platform` to select one.
 
-## 11. Versions
+## 11. Change the configuration
+
+A plugin can read and change the configuration of the app. For example, it can give your team the same filters, or move the filters of another tool into the app.
+
+- `config.get()` gives the configuration as the text of a configuration file. **Export** in the app gives the same text.
+- `config.apply(text)` writes the text of a configuration file into the configuration.
+- `dialog.pickFile()` lets the user pick a file of another tool.
+- `storage.set` and `storage.get` keep what your plugin must remember.
+
+To learn the keys of the text, make the sets and the settings in the app. Then export them and read the file.
+
+```toml
+format = 1                  # necessary
+
+[[filter-sets]]
+name = 'Team'               # the set with this name is replaced
+on = true
+
+[[filter-sets.filters]]
+kind = 'positive'
+name = 'Car service'
+tag = '^CarService'
+
+[[quick-groups]]
+name = 'Team'
+
+[[quick-groups.commands]]
+label = 'Restart'
+command = 'am force-stop com.example'
+
+[settings.'ui.theme']
+theme = 'dark'              # applies at the next start
+```
+
+A plugin that applies values at each start forces them. To set defaults only one time, keep a mark in the storage:
+
+```lua
+plugin.onStart(function()
+  if storage.get("done") then return end
+  local text = assets.read("defaults.toml") -- in `assets` of plugin.toml
+  if text and config.apply(text) then
+    storage.set("done", true)
+  end
+end)
+```
+
+## 12. Versions
 
 The app has one plugin API, and the manifest has no version. An older app cannot tell the user that a plugin needs a newer app.
 

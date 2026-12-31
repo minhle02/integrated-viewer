@@ -8,6 +8,7 @@
 #include <chrono>
 #include <ctime>
 #include <format>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -34,6 +35,10 @@ using options::OptionSpec;
 using options::PartMatch;
 
 constexpr const char* EXTENSIONS_ID = "extensions";
+constexpr const char* CONFIGURATION_ID = "configuration";
+constexpr std::string_view CONFIGURATION_TITLE = "Configuration";
+// What the search finds the section by.
+constexpr std::string_view CONFIGURATION_WORDS = "configuration export import";
 constexpr float TREE_WIDTH = 220.0F;
 constexpr float LIST_WIDTH = 820.0F;  // the most that the options take
 constexpr float SEARCH_WIDTH = 420.0F;
@@ -132,6 +137,8 @@ class PageDraw {
         m_matches(
             options::OptionSearch::find(i_input.parts, i_input.state.search)) {}
 
+  std::optional<ConfigurationRequest> request() const { return m_request; }
+
   void run() {
     drawTop();
     const float height = ImGui::GetContentRegionAvail().y;
@@ -153,6 +160,19 @@ class PageDraw {
   bool searching() const { return !m_input.state.search.empty(); }
   bool isAppPart(const size_t i_part) const {
     return i_part < m_input.appParts;
+  }
+
+  bool hasConfiguration() const {
+    if (!m_input.configuration) {
+      return false;
+    }
+    std::string search = m_input.state.search;
+    std::ranges::transform(search, search.begin(), [](const char i_char) {
+      return i_char >= 'A' && i_char <= 'Z'
+                 ? static_cast<char>(i_char - 'A' + 'a')
+                 : i_char;
+    });
+    return CONFIGURATION_WORDS.contains(search);
   }
 
   // The search field, and the count of what it found.
@@ -192,6 +212,9 @@ class PageDraw {
         order.push_back(m_input.parts[match.part].id);
       }
     }
+    if (hasConfiguration()) {
+      order.emplace_back(CONFIGURATION_ID);
+    }
     order.emplace_back(EXTENSIONS_ID);
     for (const PartMatch& match : m_matches) {
       if (!isAppPart(match.part)) {
@@ -225,6 +248,13 @@ class PageDraw {
                   .count = match.entries.size(),
                   .marked = part.id == marked});
       }
+    }
+    if (hasConfiguration()) {
+      drawNode({.id = CONFIGURATION_ID,
+                .title = CONFIGURATION_TITLE,
+                .top = true,
+                .count = 2U,
+                .marked = marked == CONFIGURATION_ID});
     }
     drawNode({.id = EXTENSIONS_ID,
               .title = "Extensions",
@@ -326,6 +356,7 @@ class PageDraw {
         drawOptions(part, match);
       }
     }
+    drawConfiguration();
     drawExtensions();
     for (const PartMatch& match : m_matches) {
       if (!isAppPart(match.part)) {
@@ -341,6 +372,47 @@ class PageDraw {
       }
     }
     m_lastScroll = m_listScroll;
+  }
+
+  // Export and import of the configuration, each with a button.
+  void drawConfiguration() {
+    if (!hasConfiguration()) {
+      return;
+    }
+    markPart(CONFIGURATION_ID);
+    ui::Text::draw({.text = CONFIGURATION_TITLE, .kind = ui::TEXT_KIND_HEADER},
+                   m_look);
+    drawAction({.title = "Export",
+                .text = "Write your configuration to a file, or copy it.",
+                .button = "Export…",
+                .request = CONFIGURATION_REQUEST_EXPORT});
+    drawAction({.title = "Import",
+                .text = "From a file, or from pasted text. You check it "
+                        "before it is applied.",
+                .button = "Import…",
+                .request = CONFIGURATION_REQUEST_IMPORT});
+    ImGui::Dummy(ImVec2(0.0F, ui::SPACING_16));
+  }
+
+  // A button of the Configuration section, with what it does.
+  struct Action {
+    const char* title = "";  // also its ID
+    std::string_view text;
+    std::string_view button;
+    ConfigurationRequest request = CONFIGURATION_REQUEST_EXPORT;
+  };
+
+  void drawAction(const Action& i_action) {
+    ImGui::PushID(i_action.title);
+    ImGui::Dummy(ImVec2(0.0F, ui::SPACING_8));
+    ui::Text::draw({.text = i_action.title}, m_look);
+    ui::Text::draw(
+        {.text = i_action.text, .kind = ui::TEXT_KIND_DIM, .wrap = true},
+        m_look);
+    if (ui::Button::draw({.id = "action", .label = i_action.button}, m_look)) {
+      m_request = i_action.request;
+    }
+    ImGui::PopID();
   }
 
   void drawOptions(const OptionPart& i_part, const PartMatch& i_match) {
@@ -667,18 +739,21 @@ class PageDraw {
   std::vector<PartMatch> m_matches;
   float m_listScroll = 0.0F;
   float m_lastScroll = 0.0F;
+  std::optional<ConfigurationRequest> m_request;
 };
 
 }  // namespace
 
-void SettingsPageView::draw(const SettingsPageInput& i_input,
-                            const ui::Look& i_look,
-                            SettingsPageMemory& o_memory,
-                            const mvu::Dispatch<SettingsPageMsg>& i_dispatch) {
+std::optional<ConfigurationRequest> SettingsPageView::draw(
+    const SettingsPageInput& i_input, const ui::Look& i_look,
+    SettingsPageMemory& o_memory,
+    const mvu::Dispatch<SettingsPageMsg>& i_dispatch) {
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                       ImVec2(ui::SPACING_8, ui::SPACING_4));
-  PageDraw(i_input, i_look, o_memory, i_dispatch).run();
+  PageDraw page(i_input, i_look, o_memory, i_dispatch);
+  page.run();
   ImGui::PopStyleVar();
+  return page.request();
 }
 
 }  // namespace iv::settingspage

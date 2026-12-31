@@ -421,4 +421,40 @@ TEST_CASE("TerminalUpdate: the device stays picked while the daemon restarts") {
   CHECK(step.state.chosen.has_value());
 }
 
+TEST_CASE("TerminalUpdate: imported groups get new IDs and free colors") {
+  TerminalState state;
+  state.groups = {{7U, "car", {}, {}}};
+  state.nextId = 8U;
+  const auto step =
+      apply(state, GroupsImported{{{"logs", std::nullopt, {{0U, "a", "ls"}}},
+                                   {"", std::nullopt, {}}}});
+  REQUIRE(step.state.groups.size() == 2U);
+  CHECK(step.state.groups[1].id == 8U);
+  CHECK(step.state.groups[1].commands[0].id == 9U);
+  CHECK(step.state.groups[1].color != step.state.groups[0].color);
+  CHECK(findCmd<SaveQuick>(step) != nullptr);
+}
+
+TEST_CASE("TerminalUpdate: a put keeps the IDs of paired groups, in order") {
+  TerminalState state;
+  state.groups = {{1U, "car", {}, {{2U, "a", "ls"}}},
+                  {3U, "car", {}, {}},
+                  {4U, "gone", {}, {}}};
+  state.openGroups = {3U, 4U};
+  state.nextId = 5U;
+  const auto same = apply(
+      state, GroupsPut{{{"car", std::nullopt, {{0U, "a", "ls"}}}}, false});
+  CHECK(same.out.empty());
+  const auto step =
+      apply(state, GroupsPut{{{"car", std::nullopt, {{0U, "b", "id"}}},
+                              {"CAR", std::nullopt, {}}},
+                             true});
+  REQUIRE(step.state.groups.size() == 2U);
+  CHECK(step.state.groups[0].id == 1U);
+  CHECK(step.state.groups[0].commands[0].label == "b");
+  CHECK(step.state.groups[1].id == 3U);
+  CHECK(step.state.groups[1].name == "CAR");
+  CHECK(step.state.openGroups == std::vector<uint32_t>{3U});
+}
+
 }  // namespace iv::terminal

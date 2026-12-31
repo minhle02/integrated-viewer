@@ -130,15 +130,16 @@ void QuickDialog::commandEditor(const QuickGroup& i_group,
   }
 }
 
-void QuickDialog::draw(const TerminalState& i_state, const ui::Look& i_look,
-                       const mvu::Dispatch<TerminalMsg>& i_dispatch) {
+std::optional<QuickTransfer> QuickDialog::draw(
+    const TerminalState& i_state, const ui::Look& i_look,
+    const mvu::Dispatch<TerminalMsg>& i_dispatch) {
   const auto dialog = ui::Dialog::begin({.id = "quick-dialog",
                                          .title = "Manage quick commands",
                                          .open = m_open,
                                          .width = DIALOG_WIDTH},
                                         i_look);
   if (!dialog.visible) {
-    return;
+    return std::nullopt;
   }
   if (!m_newColorSet) {
     m_newColor = QuickCommands::nextFreeColor(i_state.groups);
@@ -190,12 +191,30 @@ void QuickDialog::draw(const TerminalState& i_state, const ui::Look& i_look,
   }
   ImGui::EndChild();
 
+  std::optional<QuickTransfer> transfer;
+  if (ui::Button::draw(
+          {.id = "import", .label = "Import…", .width = ACTION_WIDTH},
+          i_look)) {
+    transfer = QUICK_TRANSFER_IMPORT;
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  if (ui::Button::draw({.id = "export",
+                        .label = "Export…",
+                        .disabled = i_state.groups.empty(),
+                        .width = ACTION_WIDTH},
+                       i_look)) {
+    transfer = QUICK_TRANSFER_EXPORT;
+  }
+  ImGui::SameLine();
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+                       ImGui::GetContentRegionAvail().x - ACTION_WIDTH);
   if (ui::Button::draw({.id = "done", .label = "Done", .width = ACTION_WIDTH},
                        i_look) ||
-      dialog.dismissed) {
+      dialog.dismissed || transfer) {
     m_open = false;
   }
   ui::Dialog::end();
+  return transfer;
 }
 
 }  // namespace iv::terminal

@@ -22,9 +22,12 @@
 #include "AutoStart.h"
 #include "BrowserWorkerHelpers.h"
 #include "BundledFonts.h"
+#include "ConfigSettingsParts.h"
+#include "ConfigWindow.h"
 #include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "HandOver.h"
+#include "IntegratedCatalog.h"
 #include "LayoutQuestion.h"
 #include "LayoutSettings.h"
 #include "LogcatLink.h"
@@ -35,13 +38,16 @@
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
 #include "SecondDisplay.h"
+#include "SetSeed.h"
 #include "SettingsPageEffects.h"
 #include "ShellEffects.h"
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
+#include "WebConfigHost.h"
 #include "WebHost.h"
 #include "WebMirror.h"
 #include "WebVolumes.h"
+#include "WindowConfigAccess.h"
 #include "WindowLogAccess.h"
 #include "WindowPlugins.h"
 #include "WindowTitle.h"
@@ -270,9 +276,11 @@ class WebApp {
       m_bar.step();
       m_integrated.step();
       m_settingsPage.step();
+      m_config.step();
       apps::HandOver::run(m_bar.state(), m_links, m_bar.dispatcher());
       // After the mirrors' steps: the plugins see each mirror as it is now.
       m_plugins.tick();
+      m_configAccess.tick(std::chrono::steady_clock::now());
       if (m_plugins.takePagesChanged()) {
         m_integrated.dispatch(PluginPagesChanged{m_plugins.pageRefs()});
       }
@@ -316,6 +324,10 @@ class WebApp {
               : std::string();
       ChangeLayoutDialog::draw(shell, layoutQuestion, m_look,
                                m_integrated.dispatcher());
+      if (m_pageAfter.transfer) {
+        m_config.asked(*m_pageAfter.transfer, m_logcatRuntime.state().filters);
+      }
+      m_config.draw(m_look);
       if (pressed && *pressed < siteButtons.size()) {
         m_pressedButton = siteButtons[*pressed].id;
       }
@@ -376,7 +388,7 @@ class WebApp {
         m_hub(m_loop->router(), readServer()),
         m_deviceJobs(m_loop->router()),
         m_backend("iv:default:"),
-        m_store(kvstorage::Store::open(m_backend)),
+        m_store(openSettings(m_backend)),
         // The buttons that the site added to the rail with window.ivNav.
         m_nav(m_window->waker()),
         m_workers(m_window->waker()),
@@ -485,7 +497,19 @@ class WebApp {
         m_integrated(shellStart(m_ticket, m_store), m_shellEffects, {},
                      m_window->waker()),
         m_settingsEffects(m_plugins),
-        m_settingsPage({}, m_settingsEffects, {}, m_window->waker()) {
+        m_settingsPage({}, m_settingsEffects, {}, m_window->waker()),
+        // Export and import, with the parts of this window.
+        m_configHost(*m_window),
+        m_config(apps::IntegratedCatalog::make(m_plugins, m_logcatRuntime,
+                                               m_terminalRuntime),
+                 m_configHost, &m_store, m_window->waker()),
+        m_configAccess(m_config.catalog(), m_configHost, &m_store,
+                       m_plugins.host(),
+                       {.settingsKept = [this] { m_config.settingsKept(); },
+                        .redrawWithin =
+                            [this](const uint32_t i_milliseconds) {
+                              m_window->redrawWithin(i_milliseconds);
+                            }}) {
     m_plugins.host().setWorkerHelpers(&m_workers);
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
@@ -502,7 +526,8 @@ class WebApp {
                              m_logcatRuntime.dispatcher());
     }
     // The Logcat page: the menu bar chooses its device and the theme.
-    m_pageMemory.offers = {.devices = true, .newWindow = true};
+    m_pageMemory.offers = {
+        .devices = true, .newWindow = true, .transfers = true};
     m_pageMemory.painter = &m_plugins.logPainter();
     m_logcatMemory.painter = &m_plugins.logPainter();
     m_pageMemory.suggester = &m_plugins.fieldSuggester();
@@ -555,13 +580,17 @@ class WebApp {
              })});
     m_pages.settings = [this] {
       const std::vector<settingspage::PluginRow> rows = m_plugins.pluginRows();
-      settingspage::SettingsPageView::draw(
-          {.state = m_settingsPage.state(),
-           .parts = m_plugins.catalog().parts(),
-           .appParts = m_plugins.appPartCount(),
-           .plugins = rows},
-          m_look, m_settingsMemory, m_settingsPage.dispatcher());
+      if (const auto request = settingspage::SettingsPageView::draw(
+              {.state = m_settingsPage.state(),
+               .parts = m_plugins.catalog().parts(),
+               .appParts = m_plugins.appPartCount(),
+               .plugins = rows,
+               .configuration = true},
+              m_look, m_settingsMemory, m_settingsPage.dispatcher())) {
+        m_config.asked(*request);
+      }
     };
+    m_pages.banner = [this] { m_config.banner(m_look); };
     m_pages.plugin = [this](const PluginPageRef& i_page) {
       m_plugins.drawPage(i_page, m_look);
     };
@@ -574,8 +603,11 @@ class WebApp {
           apps::MirrorAlign::of(m_integrated.state().aligns.at(MIRROR_FIRST)));
     };
     m_widgets.at(WIDGET_TERMINAL) = [this] {
-      m_terminalView.draw(m_terminalRuntime.state(), m_look,
-                          m_terminalRuntime.dispatcher());
+      if (const auto transfer =
+              m_terminalView.draw(m_terminalRuntime.state(), m_look,
+                                  m_terminalRuntime.dispatcher())) {
+        apps::IntegratedCatalog::asked(m_config, *transfer);
+      }
     };
     m_widgets.at(WIDGET_LOGCAT) = [this] {
       m_after = logcat::LogcatWidgetView::draw(m_logcatRuntime.state(), m_look,
@@ -619,7 +651,17 @@ class WebApp {
     return *m_engine;
   }
 
-  logcat::AppState startState() { return logcat::AppSettings::read(&m_store); }
+  logcat::AppState startState() {
+    return logcat::AppSettings::read(&m_store, apps::SetSeed::make());
+  }
+
+  // The settings, with those of an import that waited for this start.
+  static kvstorage::Store openSettings(ports::KvBackend& i_backend) {
+    kvstorage::Store store = kvstorage::Store::open(i_backend);
+    apps::ConfigSettingsParts::applyPending(&store,
+                                            {apps::LayoutSettings::part()});
+    return store;
+  }
 
   apps::FontFiles m_fontFiles;  // Dear ImGui reads them as long as it lives
   std::unique_ptr<ui::Window> m_window;
@@ -696,6 +738,9 @@ class WebApp {
   mvu::Runtime<IntegratedUpdate> m_integrated;
   apps::SettingsPageEffects m_settingsEffects;
   mvu::Runtime<settingspage::SettingsPageUpdate> m_settingsPage;
+  apps::WebConfigHost m_configHost;
+  apps::ConfigWindow m_config;
+  apps::WindowConfigAccess m_configAccess;
   settingspage::SettingsPageMemory m_settingsMemory;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;

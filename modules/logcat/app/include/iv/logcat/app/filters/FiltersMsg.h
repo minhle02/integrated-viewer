@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
+#include <vector>
 
 #include "iv/logcat/api/RequestError.h"
 #include "iv/logcat/app/filters/FiltersState.h"
@@ -19,13 +21,15 @@ enum FilterStep : uint8_t {
   FILTER_STEP_MAX,
 };
 
-// A new filter, at the end of the list. Its ID is given here.
+// A new filter, at the end of a set. Its ID is given here.
 struct FilterAdded {
   FilterItem item;
+  SetId set = 0U;  // 0: the first set
 };
 // The filter with this item's ID becomes this item.
 struct FilterChanged {
   FilterItem item;
+  SetId set = 0U;  // another set: the filter moves to its end. 0: it stays
 };
 struct FilterRemoved {
   FilterId id = 0U;
@@ -39,9 +43,49 @@ struct FilterToggled {
   FilterId id = 0U;
   bool enabled = false;
 };
-// The checkbox for all of them.
+// The checkboxes of all filters.
 struct FiltersAllToggled {
   bool enabled = false;
+};
+// The switches of all sets.
+struct SetsAllToggled {
+  bool on = false;
+};
+// A new, empty set, which is on. A name that a set has gets a number.
+struct SetAdded {
+  std::string name;
+};
+struct SetRenamed {
+  SetId id = 0U;
+  std::string name;
+};
+// The switch of a set.
+struct SetToggled {
+  SetId id = 0U;
+  bool on = false;
+};
+struct SetMoved {
+  SetId id = 0U;
+  FilterStep step = FILTER_STEP_UP;
+};
+// Not the last set, which stays.
+struct SetRemoved {
+  SetId id = 0U;
+};
+// Whether the tab shows the filters of a set.
+struct SetOpened {
+  SetId id = 0U;
+  bool open = true;
+};
+// Sets of an import: added at the end, with new IDs. One that is on applies.
+struct SetsImported {
+  std::vector<NamedFilters> sets;
+};
+// The sets that a plugin applies. A set replaces the one with its name. With
+// replaceAll, a set that is not here goes, and the sets take this order.
+struct SetsPut {
+  std::vector<NamedFilters> sets;
+  bool replaceAll = false;
 };
 // The text of the quick filters.
 struct QuickEdited {
@@ -85,7 +129,9 @@ struct FiltersReplied {
 
 using FiltersMsg =
     std::variant<FilterAdded, FilterChanged, FilterRemoved, FilterMoved,
-                 FilterToggled, FiltersAllToggled, QuickEdited, QuickCaseSet,
+                 FilterToggled, FiltersAllToggled, SetsAllToggled, SetAdded,
+                 SetRenamed, SetToggled, SetMoved, SetRemoved, SetOpened,
+                 SetsImported, SetsPut, QuickEdited, QuickCaseSet,
                  QuickApplyPressed, QuickCommitted, QuickCleared, QuickSet,
                  LevelToggled, FiltersApplyPressed, FiltersReplied>;
 

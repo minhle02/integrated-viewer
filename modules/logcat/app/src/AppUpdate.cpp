@@ -335,9 +335,24 @@ void toStream(const StreamMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+// Writes the sets that changed. Settings that do not have the sets yet get all
+// of them at their first write, so that no set is lost.
+void keepSets(FiltersState& o_filters, const SetsChanged& i_changed,
+              Cmds& o_cmds) {
+  SetsChanged written = i_changed;
+  if (o_filters.writeSets) {
+    written.changed.clear();
+    for (const NamedFilters& set : o_filters.sets) {
+      written.changed.push_back(set.id);
+    }
+    o_filters.writeSets = false;
+  }
+  append(o_cmds, AppSettings::filterSets(o_filters, written));
+}
+
 // The layers are all of the same extent: the engine checks them on every line,
 // now and later.
-void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
+void onFilters(const FiltersOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(mvu::Overloaded{
                  [&o_cmds](const FiltersSubmitted& i_submitted) {
                    o_cmds.emplace_back(PostRequest{
@@ -345,17 +360,20 @@ void onFilters(const FiltersOut& i_out, const AppState& i_state, Cmds& o_cmds) {
                                 LAYER_EXTENT_ALL},
                        REQUEST_ORIGIN_FILTERS});
                  },
-                 // A list from a newer build is not written over.
-                 [&i_state, &o_cmds](const FilterListChanged&) {
-                   if (i_state.filters.keepList) {
-                     append(o_cmds, AppSettings::filterList(i_state.filters));
+                 // Sets from a newer build are not written over.
+                 [&o_state, &o_cmds](const SetsChanged& i_changed) {
+                   if (o_state.filters.keepList) {
+                     keepSets(o_state.filters, i_changed, o_cmds);
                    }
                  },
-                 [&i_state, &o_cmds](const QuickCaseChanged&) {
-                   append(o_cmds, AppSettings::quickCase(i_state.filters));
+                 [&o_state, &o_cmds](const SetsClosedChanged&) {
+                   append(o_cmds, AppSettings::closedSets(o_state.filters));
                  },
-                 [&i_state, &o_cmds](const QuickRecentChanged& i_changed) {
-                   append(o_cmds, AppSettings::quickRecent(i_state.filters,
+                 [&o_state, &o_cmds](const QuickCaseChanged&) {
+                   append(o_cmds, AppSettings::quickCase(o_state.filters));
+                 },
+                 [&o_state, &o_cmds](const QuickRecentChanged& i_changed) {
+                   append(o_cmds, AppSettings::quickRecent(o_state.filters,
                                                            i_changed.field));
                  },
              },
@@ -594,6 +612,15 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
           [&i_state, &cmds](const AppStarted& i_started) {
             toExplorer(ExplorerStarted{i_started.volumes}, i_state, cmds);
             toSave(SaveStarted{i_started.volumes}, i_state, cmds);
+            // The filters of older settings move to the sets now. With none
+            // to move, nothing is written until a set changes.
+            if (i_state.filters.writeSets && i_state.filters.keepList &&
+                std::ranges::any_of(i_state.filters.sets,
+                                    [](const NamedFilters& i_set) {
+                                      return !i_set.items.empty();
+                                    })) {
+              keepSets(i_state.filters, {}, cmds);
+            }
             // The filters that the settings gave.
             toFilters(FiltersApplyPressed{}, i_state, cmds);
             if (i_started.chooseFiles) {

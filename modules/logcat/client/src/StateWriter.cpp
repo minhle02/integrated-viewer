@@ -179,8 +179,8 @@ Offset<fb::FiltersSection> filters(Builder& o_builder,
                                    const AppState& i_state) {
   const FiltersState& state = i_state.filters;
   std::vector<Offset<fb::FilterSpec>> items;
-  items.reserve(state.items.size());
-  for (const FilterItem& item : state.items) {
+  items.reserve(state.active.size());
+  for (const FilterItem& item : state.active) {
     const String name = text(o_builder, item.name);
     const auto when = predicate(o_builder, item.filter.when);
     const std::optional<fb::UserColor> color = userColor(item.color);
@@ -349,7 +349,7 @@ Offset<fb::LogSection> logSection(Builder& o_builder, const AppState& i_state,
                                   Highlighter& o_highlighter) {
   o_highlighter.use(Highlighter::patternsOf(i_state.filters));
   const auto rows =
-      rowsView(o_builder, {i_state.log.rows, i_state.filters.items,
+      rowsView(o_builder, {i_state.log.rows, i_state.filters.active,
                            i_state.bookmarks, i_control, o_highlighter});
   const auto line = detail(o_builder, i_state);
   Offset<fb::Building> building;
@@ -388,7 +388,7 @@ Offset<fb::SearchSection> searchSection(Builder& o_builder,
   }
   const auto problems = problemList(o_builder, state.problems);
   const auto rows =
-      rowsView(o_builder, {state.results, i_state.filters.items,
+      rowsView(o_builder, {state.results, i_state.filters.active,
                            i_state.bookmarks, i_control, o_highlighter});
   const auto matches =
       suggestions(o_builder, state.recent, state.entered.pattern);

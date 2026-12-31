@@ -276,7 +276,7 @@ tag = '^Car'
 
 - The app writes only the keys of the sets that changed. The store merges by key, so two windows that change different sets do not undo each other.
 - `order` sorts the sets. A new set gets the largest order plus 1. A move exchanges the orders of two sets. A removal changes no other set. Sets with the same order sort by ID.
-- **Migration.** With version 2 or less, the key `filters` becomes the set with ID 1, `My filters`. At `AppStarted`, the app writes that set and version 3. The fixed ID means that two windows write the same key.
+- **Migration.** With version 2 or less, the key `filters` becomes the set with ID 1, `My filters`. At `AppStarted`, the app writes that set and version 3. With no filters to move, it writes nothing at start, and the first change of a set writes all sets. The fixed ID means that two windows write the same key.
 - The key `filters` stays in the file. So an older build shows the old list. It does not write a section with a newer version.
 - The closed sets are the key `closedSets`, a list of IDs, in `logcat.toggles`.
 - `Store::MAX_SECTION_BYTES` grows from 64 KiB to 256 KiB, so that 500 filters fit.
@@ -347,7 +347,7 @@ pageMaxLines = 3
 ```
 
 - A list with no item is written as `filter-sets = []`, before the first table. So an apply with `replaceAll` can tell it from a missing list.
-- The reader refuses a whole file with a larger `format`, or a file over 1 MiB.
+- The reader refuses a whole file with a larger `format`, or a file over 1 MiB. It also refuses a text with no `format`, because that is no configuration file.
 - An error gives the line.
 - `TomlCodec` and `DocumentCodec` share the code that reads and writes one value.
 

@@ -2,6 +2,7 @@
 # runtime. No Dear ImGui, and no calls to the operating system.
 iv_add_module(iv_terminal_app
   SOURCES
+    src/QuickRecords.cpp
     src/QuickSettings.cpp
     src/TerminalEffects.cpp
     src/TerminalSource.cpp

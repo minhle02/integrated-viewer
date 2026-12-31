@@ -744,6 +744,7 @@ function fuzzy.match(word, names, limit) end
 ---@field min? number "integer" and "number" only
 ---@field max? number "integer" and "number" only
 ---@field choices? (string|IvOptionChoice)[] "choice" only, in the drop-down's order
+---@field secret? boolean A configuration file does not hold the value
 
 ---Gives the plugin an option on the settings page, in the order of the calls.
 ---Only while the plugin loads. At most 200. A spec that breaks a rule is an
@@ -775,6 +776,72 @@ function options.set(key, value) end
 ---nil stops it. Not in a draw function.
 ---@param handler fun(key: string, value: IvOptionValue)|nil
 function options.onChanged(handler) end
+
+-- The configuration of the app ------------------------------------------------
+-- README.md, section "Change the configuration".
+
+---Runs the function as a task, one time, when the app starts with the plugin.
+---It runs again after **Reload**, and when the user turns the plugin on. Call
+---it one time only, while the plugin loads or in a task. Not in a draw
+---function.
+---@param handler fun()
+function plugin.onStart(handler) end
+
+---Files that the user picks.
+dialog = {}
+
+---Waits. The user picks a file, and the plugin gets its content and its name.
+---On the web, the browser shows the chooser only immediately after a click.
+---Without a click, the reason is "cancelled". In a task only.
+---@return string? content
+---@return string name The name of the file, or the reason: "busy" while another file chooser is open, "cancelled", "too large" (more than 1 MB)
+function dialog.pickFile() end
+
+---The configuration of the app, as the text of a configuration file.
+config = {}
+
+---The text of all the configuration, as an export gives it. A setting that
+---waits for a restart has its new value. Secret options are not in it. In a
+---task only.
+---@return string? text
+---@return "no configuration"? reason
+function config.get() end
+
+---@class IvApplyOptions
+---@field replaceAll? boolean Also removes the filter sets and the quick command groups that are not in the text
+
+---Waits. Writes the text of a configuration file into the configuration. A set
+---or a group of the text replaces the one with the same name. An error changes
+---nothing. Settings apply at the next start of the app. In a task only.
+---@param text string The line `format = 1` is necessary
+---@param options? IvApplyOptions
+---@return true? ok
+---@return string[]|string skipped The parts that the app did not read, or the error
+function config.apply(text, options) end
+
+---Runs a function as a task when the configuration changes, about 1 second
+---after the last change. It does not run for a change that this plugin made.
+---One for each plugin: a second call replaces it; nil stops it. Call it while
+---the plugin loads or in a task. Not in a draw function.
+---@param handler fun()|nil
+function config.onChanged(handler) end
+
+---Values that the plugin keeps between runs. They are not on the settings
+---page, and a configuration file does not hold them. A plugin reads only its
+---own values.
+storage = {}
+
+---Keeps a value. nil removes the key. In a task only.
+---@param key string Letters, digits, "-" and "_"; not "version"
+---@param value boolean|integer|number|string|nil
+---@return true? ok
+---@return string? reason Such as that the values of the plugin are more than 256 KB
+function storage.set(key, value) end
+
+---In a task only.
+---@param key string
+---@return boolean|integer|number|string|nil value
+function storage.get(key) end
 
 ---Facts about the app.
 ---@class IvSystem

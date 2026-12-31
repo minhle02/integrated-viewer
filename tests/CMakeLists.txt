@@ -36,6 +36,7 @@ iv_add_test(iv_base_tests
     base/LooperTest.cpp
     base/LooperThreadTest.cpp
     base/PathTextTest.cpp
+    base/UniqueNameTest.cpp
   DEPS iv_base)
 
 iv_add_test(iv_device_tests
@@ -60,10 +61,19 @@ endif()
 
 iv_add_test(iv_kvstorage_tests
   SOURCES
+    kvstorage/DocumentCodecTest.cpp
     kvstorage/NamesTest.cpp
     kvstorage/StoreTest.cpp
     kvstorage/TomlCodecTest.cpp
   DEPS iv_kvstorage)
+
+iv_add_test(iv_config_app_tests
+  SOURCES
+    config/app/ApplyTest.cpp
+    config/app/ImportTest.cpp
+  DEPS iv_config_app)
+target_include_directories(iv_config_app_tests PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/kvstorage")
 
 iv_add_test(iv_options_tests
   SOURCES
@@ -435,6 +445,7 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/ExplorerUpdateTest.cpp
     logcat/app/FilesUpdateTest.cpp
     logcat/app/FilterRulesTest.cpp
+    logcat/app/FilterSetsTest.cpp
     logcat/app/FiltersUpdateTest.cpp
     logcat/app/ForkTest.cpp
     logcat/app/HighlighterTest.cpp
@@ -511,7 +522,7 @@ if(IV_BUILD_UI)
       plugin/lua/LuaAssetTest.cpp plugin/lua/LuaOptionsTest.cpp
       plugin/lua/LuaPagesTest.cpp plugin/lua/LuaHelperTest.cpp
       plugin/lua/LuaFuzzyTest.cpp
-      plugin/lua/LuaLogPainterTest.cpp
+      plugin/lua/LuaLogPainterTest.cpp plugin/lua/LuaConfigTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -577,6 +588,7 @@ if(IV_BUILD_UI)
       integrated/common/SettingsPartsTest.cpp
       integrated/common/ShellPartsTest.cpp
       integrated/common/WindowAdbDeviceChannelTest.cpp
+      integrated/common/WindowConfigAccessTest.cpp
       integrated/common/WindowLogAccessTest.cpp
       integrated/common/WindowLogPainterTest.cpp
       integrated/common/WindowLogcatPanelsTest.cpp
@@ -588,6 +600,7 @@ if(IV_BUILD_UI)
   target_include_directories(iv_apps_integrated_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine
     ${CMAKE_CURRENT_SOURCE_DIR}/kvstorage
+    ${CMAKE_CURRENT_SOURCE_DIR}/config/app
     ${CMAKE_CURRENT_SOURCE_DIR}/plugin)
 
   iv_add_test(iv_integrated_ui_tests

@@ -3,4 +3,5 @@ iv_add_module(iv_base
     src/CondVarWaiter.cpp
     src/FuzzyMatch.cpp
     src/LogHandler.cpp
+    src/UniqueName.cpp
 )

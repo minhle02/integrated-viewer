@@ -6,6 +6,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/base/UniqueName.h"
 #include "iv/mvu/Overloaded.h"
 
 namespace iv::terminal {
@@ -178,6 +179,93 @@ Step groupRemoved(TerminalState i_state, const GroupRemoved& i_remove) {
   return {std::move(i_state), {std::move(save)}};
 }
 
+// Puts the group at the end, with new IDs.
+void append(std::vector<QuickGroup>& o_groups, uint32_t& o_nextId,
+            const NewGroup& i_group, const ui::UserColor i_color) {
+  if (!QuickCommands::addGroup(o_groups, o_nextId, i_group.name,
+                               i_group.color.value_or(i_color))) {
+    return;
+  }
+  const uint32_t added = o_groups.back().id;
+  for (const QuickCommand& command : i_group.commands) {
+    QuickCommands::addCommand(o_groups, o_nextId, added, command);
+  }
+}
+
+Step groupsImported(TerminalState i_state, const GroupsImported& i_import) {
+  const size_t before = i_state.groups.size();
+  for (const NewGroup& group : i_import.groups) {
+    append(i_state.groups, i_state.nextId, group,
+           QuickCommands::nextFreeColor(i_state.groups));
+  }
+  const bool changed = i_state.groups.size() != before;
+  return edited(std::move(i_state), changed);
+}
+
+// Whether a group of an apply says what a group already is.
+bool sameGroup(const QuickGroup& i_old, const NewGroup& i_new) {
+  return i_old.name == i_new.name &&
+         (!i_new.color || *i_new.color == i_old.color) &&
+         std::ranges::equal(
+             i_old.commands, i_new.commands,
+             [](const QuickCommand& i_left, const QuickCommand& i_right) {
+               return i_left.label == i_right.label &&
+                      i_left.command == i_right.command;
+             });
+}
+
+// The old group with what a group of an apply says. It keeps its ID, so that
+// its tab stays open.
+QuickGroup replaced(const QuickGroup& i_old, const NewGroup& i_new,
+                    uint32_t& o_nextId) {
+  if (sameGroup(i_old, i_new)) {
+    return i_old;
+  }
+  QuickGroup group{i_old.id, i_new.name, i_new.color.value_or(i_old.color), {}};
+  for (const QuickCommand& command : i_new.commands) {
+    group.commands.push_back({o_nextId++, command.label, command.command});
+  }
+  return group;
+}
+
+Step groupsPut(TerminalState i_state, const GroupsPut& i_put) {
+  std::vector<std::string> have;
+  have.reserve(i_state.groups.size());
+  for (const QuickGroup& group : i_state.groups) {
+    have.push_back(group.name);
+  }
+  std::vector<std::string> wanted;
+  wanted.reserve(i_put.groups.size());
+  for (const NewGroup& group : i_put.groups) {
+    wanted.push_back(group.name);
+  }
+  const auto pairs = base::UniqueName::pairs(have, wanted);
+  std::vector<QuickGroup> next =
+      i_put.replaceAll ? std::vector<QuickGroup>() : i_state.groups;
+  for (size_t at = 0U; at < i_put.groups.size(); ++at) {
+    const NewGroup& group = i_put.groups[at];
+    const auto pair = pairs[at];
+    if (!pair) {
+      append(next, i_state.nextId, group, QuickCommands::nextFreeColor(next));
+      continue;
+    }
+    QuickGroup now = replaced(i_state.groups[*pair], group, i_state.nextId);
+    if (i_put.replaceAll) {
+      next.push_back(std::move(now));
+    } else {
+      next[*pair] = std::move(now);
+    }
+  }
+  if (next == i_state.groups) {
+    return {std::move(i_state), {}};
+  }
+  i_state.groups = std::move(next);
+  std::erase_if(i_state.openGroups, [&i_state](const uint32_t i_group) {
+    return QuickCommands::findGroup(i_state.groups, i_group) == nullptr;
+  });
+  return edited(std::move(i_state), true);
+}
+
 // The news of a daemon that restarts.
 Step adbdAnswer(TerminalState i_state, const AdbdAnswer& i_answer) {
   if (!i_answer.restarting) {
@@ -307,6 +395,12 @@ mvu::Step<TerminalState, TerminalCmd> TerminalUpdate::apply(State i_state,
           },
           [&i_state](const GroupRemoved& i_remove) {
             return groupRemoved(std::move(i_state), i_remove);
+          },
+          [&i_state](const GroupsImported& i_import) {
+            return groupsImported(std::move(i_state), i_import);
+          },
+          [&i_state](const GroupsPut& i_put) {
+            return groupsPut(std::move(i_state), i_put);
           },
           [&i_state](const CommandAdded& i_add) {
             const bool changed = QuickCommands::addCommand(

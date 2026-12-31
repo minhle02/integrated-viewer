@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Bindings.h"
+#include "ConfigBindings.h"
 #include "LogcatBindings.h"
 #include "LuaApi.h"
 #include "Sandbox.h"
@@ -148,6 +149,18 @@ bool TaskScheduler::deliverScan(LogScanDone& o_done) {
   return false;
 }
 
+bool TaskScheduler::deliverApply(const ApplyDone& i_done) {
+  for (auto& [id, task] : m_tasks) {
+    const auto* const wait = std::get_if<ApplyWait>(&task.wait);
+    if (task.state == TASK_STATE_WAITING && wait != nullptr &&
+        wait->ticket == i_done.ticket && !task.applyAnswer) {
+      task.applyAnswer = i_done;
+      return true;
+    }
+  }
+  return false;
+}
+
 std::optional<std::string> TaskScheduler::cancel(const uint64_t i_id,
                                                  lua_State* const o_from) {
   Task* const task = find(i_id);
@@ -249,6 +262,11 @@ int32_t TaskScheduler::pushWake(lua_State* const o_lua, Task& o_task) {
   if (std::holds_alternative<ScanWait>(wait)) {
     const int32_t count = LogcatBindings::pushScan(o_lua, o_task.scanAnswer);
     o_task.scanAnswer.reset();
+    return count;
+  }
+  if (std::holds_alternative<ApplyWait>(wait)) {
+    const int32_t count = ConfigBindings::pushApply(o_lua, o_task.applyAnswer);
+    o_task.applyAnswer.reset();
     return count;
   }
   if (const auto* const capture = std::get_if<CaptureWait>(&wait)) {
@@ -457,6 +475,12 @@ bool TaskScheduler::isOver(const Task& i_task,
   }
   if (std::holds_alternative<ScanWait>(i_task.wait)) {
     return i_task.scanAnswer.has_value();
+  }
+  if (std::holds_alternative<ApplyWait>(i_task.wait)) {
+    return i_task.applyAnswer.has_value();
+  }
+  if (const auto* const pick = std::get_if<PickWait>(&i_task.wait)) {
+    return pick->pick->done;
   }
   if (const auto* const join = std::get_if<JoinWait>(&i_task.wait)) {
     const auto found = m_tasks.find(join->task);

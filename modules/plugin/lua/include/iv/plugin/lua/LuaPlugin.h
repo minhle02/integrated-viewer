@@ -18,6 +18,7 @@
 #include "iv/plugin/core/Action.h"
 #include "iv/plugin/core/Asset.h"
 #include "iv/plugin/core/Component.h"
+#include "iv/plugin/core/ConfigAccess.h"
 #include "iv/plugin/core/CustomCanvas.h"
 #include "iv/plugin/core/DeviceChannels.h"
 #include "iv/plugin/core/Helpers.h"
@@ -68,6 +69,9 @@ struct PluginPlace {
   OptionStore* options = nullptr;
   // The helpers of the window. None: a spawn gives "failed".
   const PluginHelpers* helpers = nullptr;
+  // Where the values of its storage are kept. None: storage.set fails, and
+  // storage.get gives nil.
+  OptionStore* storage = nullptr;
 };
 
 // One plugin: its Lua state, what its entry point registered, the tree of the
@@ -194,6 +198,19 @@ class LuaPlugin {
   // The same for the answer of a scan of the log, which it takes if it is one
   // of this plugin.
   bool finishScan(LogScanDone& o_done);
+
+  // The plugin has a function of config.onChanged.
+  bool listensConfig() const;
+  // It listens, and has seen no configuration yet.
+  bool needsConfigText() const;
+  // The first text that the listener sees: it is kept, with no call.
+  void seeConfig(std::string_view i_text);
+  // The configuration is this now: config.onChanged runs as a task of the
+  // plugin, if the text is new for it.
+  void configChanged(std::string_view i_text);
+  // The answer of a change of the configuration. False if another plugin asked
+  // for it. The task that waits gets it at the next tick.
+  bool finishApply(const ApplyDone& i_done);
 
   // The user is in this field of the log, and its text or its cursor is new:
   // onEdit starts, in place of the one before. For a field that the plugin does

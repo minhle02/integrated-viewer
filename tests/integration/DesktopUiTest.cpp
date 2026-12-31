@@ -90,19 +90,20 @@ constexpr Point SEARCH_FIELD{760.0F, 48.0F};
 // The "Re" button, after the field and the case button.
 constexpr Point REGEX_BUTTON{1415.0F, 48.0F};
 // The filter panel, under the top bar and the tab bar of the side panel.
-constexpr Point ADD_FILTER{111.0F, 120.0F};
-constexpr Point APPLY_LIST{159.0F, 120.0F};
-constexpr Point FIRST_CHECKBOX{15.0F, 148.0F};
-constexpr Point SECOND_ROW_REMOVE{249.0F, 172.0F};
+constexpr Point ADD_FILTER{230.0F, 144.0F};
+constexpr Point APPLY_LIST{196.0F, 116.0F};
+constexpr Point FIRST_CHECKBOX{31.0F, 168.0F};
+// Under the header of the set and the words of an empty set.
+constexpr Point QUICK_ROW_REMOVE{249.0F, 184.0F};
 // The filter dialog.
-constexpr Point DIALOG_NEGATIVE{658.0F, 354.0F};
-constexpr Point DIALOG_TAG{719.0F, 546.0F};
-constexpr Point DIALOG_COLOR_KIND{727.0F, 354.0F};
-constexpr Point DIALOG_RED{556.0F, 386.0F};
-constexpr Point DIALOG_MORE_COLORS{803.0F, 386.0F};
+constexpr Point DIALOG_NEGATIVE{658.0F, 370.0F};
+constexpr Point DIALOG_TAG{719.0F, 562.0F};
+constexpr Point DIALOG_COLOR_KIND{727.0F, 370.0F};
+constexpr Point DIALOG_RED{556.0F, 402.0F};
+constexpr Point DIALOG_MORE_COLORS{803.0F, 402.0F};
 // In the menu of More colors: the first square, Red lightest.
-constexpr Point MENU_RED_LIGHTEST{568.0F, 448.0F};
-constexpr Point DIALOG_HIGHLIGHT{643.0F, 418.0F};
+constexpr Point MENU_RED_LIGHTEST{568.0F, 464.0F};
+constexpr Point DIALOG_HIGHLIGHT{643.0F, 434.0F};
 // Open files has Save under it.
 constexpr Point SAVE_BUTTON{56.0F, 48.0F};
 // The tables: the first row of the log, and of the search results.
@@ -713,7 +714,7 @@ TEST_CASE("UI: the quick filter applies on Enter, or once typing pauses") {
   REQUIRE(viewer.shows(55U));
 
   // The quick filter's row in the panel drops it.
-  viewer.click({SECOND_ROW_REMOVE.x, SECOND_ROW_REMOVE.y - 24.0F});
+  viewer.click(QUICK_ROW_REMOVE);
   REQUIRE(viewer.shows(LINES));
 }
 
@@ -1146,8 +1147,8 @@ TEST_CASE("UI: a suggestion in the filter dialog only changes the text") {
   // Enter with no row chosen applies the dialog.
   viewer.press(ImGuiKey_Enter);
   CHECK_FALSE(viewer.memory().filterDialog.open);
-  REQUIRE(viewer.state().filters.items.size() == 1U);
-  CHECK(viewer.state().filters.items.front().filter.when.tag.transform(
+  REQUIRE(viewer.state().filters.active.size() == 1U);
+  CHECK(viewer.state().filters.active.front().filter.when.tag.transform(
             [](const TextMatch& i_match) { return i_match.pattern; }) ==
         "^Even$|x");
   CHECK_FALSE(names.seen.has_value());
@@ -1163,13 +1164,13 @@ TEST_CASE("UI: a filter is added in the dialog, unticked and applied") {
   viewer.click(DIALOG_TAG);
   viewer.type("Odd");
   viewer.press(ImGuiKey_Enter);
-  REQUIRE(viewer.state().filters.items.size() == 1U);
-  REQUIRE(viewer.state().filters.items[0].filter.kind == FILTER_KIND_NEGATIVE);
+  REQUIRE(viewer.state().filters.active.size() == 1U);
+  REQUIRE(viewer.state().filters.active[0].filter.kind == FILTER_KIND_NEGATIVE);
   REQUIRE(viewer.shows(LINES / 2U));
 
   // Unticking waits for Apply.
   viewer.click(FIRST_CHECKBOX);
-  REQUIRE(!viewer.state().filters.items[0].filter.enabled);
+  REQUIRE(!viewer.state().filters.active[0].filter.enabled);
   REQUIRE(viewer.state().log.rows.rowCount == LINES / 2U);
   viewer.click(APPLY_LIST);
   REQUIRE(viewer.shows(LINES));
@@ -1187,8 +1188,8 @@ TEST_CASE("UI: the dialog sets a filter's color and style") {
   viewer.click(DIALOG_TAG);
   viewer.type("Odd");
   viewer.press(ImGuiKey_Enter);
-  REQUIRE(viewer.state().filters.items.size() == 1U);
-  const FilterItem& first = viewer.state().filters.items[0];
+  REQUIRE(viewer.state().filters.active.size() == 1U);
+  const FilterItem& first = viewer.state().filters.active[0];
   REQUIRE(first.color == ui::UserColor{ui::USER_HUE_RED, ui::USER_SHADE_TRUE});
   REQUIRE(first.style == ui::USER_COLOR_STYLE_HIGHLIGHT);
 
@@ -1200,8 +1201,8 @@ TEST_CASE("UI: the dialog sets a filter's color and style") {
   viewer.click(DIALOG_TAG);
   viewer.type("Even");
   viewer.press(ImGuiKey_Enter);
-  REQUIRE(viewer.state().filters.items.size() == 2U);
-  const FilterItem& second = viewer.state().filters.items[1];
+  REQUIRE(viewer.state().filters.active.size() == 2U);
+  const FilterItem& second = viewer.state().filters.active[1];
   REQUIRE(second.color ==
           ui::UserColor{ui::USER_HUE_RED, ui::USER_SHADE_LIGHTEST});
   REQUIRE(second.style == ui::USER_COLOR_STYLE_TEXT);

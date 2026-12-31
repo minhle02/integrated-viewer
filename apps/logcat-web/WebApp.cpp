@@ -12,12 +12,14 @@
 #include <utility>
 #include <vector>
 
+#include "ConfigSettingsParts.h"
 #include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "LocalWiring.h"
 #include "Provider.h"
 #include "RailButtons.h"
 #include "RemoteWiring.h"
+#include "SetSeed.h"
 #include "ThemeSettings.h"
 #include "WindowTitle.h"
 #include "iv/logcat/app/AppSettings.h"
@@ -75,6 +77,13 @@ const char* onBeforeUnload(const int /*eventType*/,
   return nullptr;  // no question to the user
 }
 
+// The settings, with those of an import that waited for this start.
+kvstorage::Store openSettings(ports::KvBackend& i_backend) {
+  kvstorage::Store store = kvstorage::Store::open(i_backend);
+  apps::ConfigSettingsParts::applyPending(&store);
+  return store;
+}
+
 }  // namespace
 
 std::expected<std::unique_ptr<WebApp>, base::Error> WebApp::create() {
@@ -130,13 +139,13 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                                                      "=" + i_ticket);
           }),
       m_settingsBackend(Provider<ports::KvBackend>::create("default")),
-      m_settings(kvstorage::Store::open(*m_settingsBackend)),
+      m_settings(openSettings(*m_settingsBackend)),
       m_gate(m_wiring->engine()),
       m_effects(m_gate, m_host, m_volumes, nullptr, m_wiring->streamer(),
                 &m_settings),
       m_source(m_gate),
-      m_runtime(logcat::AppSettings::read(&m_settings), m_effects, sources(),
-                m_window->waker()),
+      m_runtime(logcat::AppSettings::read(&m_settings, apps::SetSeed::make()),
+                m_effects, sources(), m_window->waker()),
       m_logcatLink(m_runtime),
       m_links{&m_logcatLink},
       m_linked(m_wiring->devices() != nullptr
@@ -163,6 +172,7 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
           [this](logcat::AppMsg i_msg) {
             m_runtime.dispatch(std::move(i_msg));
           }),
+      m_configHost(*m_window),
       // Only a page with devices streams, and so only it can fork.
       m_shell({.window = *m_window,
                .plugins = m_plugins,
@@ -170,7 +180,9 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                .logcat = m_runtime,
                .links = m_linked,
                .title = m_title,
-               .devices = m_wiring->devices() != nullptr},
+               .devices = m_wiring->devices() != nullptr,
+               .configHost = m_configHost,
+               .settings = &m_settings},
               m_fonts),
       m_nav(m_window->waker()),
       m_wake(m_window->waker()) {

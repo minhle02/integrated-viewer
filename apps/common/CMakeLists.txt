@@ -4,7 +4,7 @@
 add_library(iv_apps_common STATIC
   BundledFonts.cpp CaptureDeletion.cpp CaptureListing.cpp CaptureVolume.cpp
   MenuBarEffects.cpp ForkStart.cpp HandOver.cpp LogcatLink.cpp
-  PruneTask.cpp SettingsFolder.cpp ThemeSettings.cpp
+  PruneTask.cpp SetSeed.cpp SettingsFolder.cpp ThemeSettings.cpp
   WindowTask.cpp WindowTitle.cpp)
 target_include_directories(iv_apps_common PUBLIC .)
 target_link_libraries(iv_apps_common

@@ -7,14 +7,12 @@
 #include "iv/base/Log.h"
 
 namespace iv::plugin {
-namespace {
 
-kvstorage::SettingKey keyOf(const options::OptionId& i_option) {
-  return {.section = KvOptionStore::sectionOf(i_option.part),
+kvstorage::SettingKey KvOptionStore::keyOf(
+    const options::OptionId& i_option) const {
+  return {.section = std::format("{}{}", m_prefix, i_option.part),
           .key = i_option.key};
 }
-
-}  // namespace
 
 std::string KvOptionStore::sectionOf(const std::string_view i_plugin) {
   return std::format("{}{}", SECTION_PREFIX, i_plugin);
@@ -47,7 +45,7 @@ std::expected<void, std::string> KvOptionStore::write(
       std::visit([](const auto& i_held) { return kvstorage::Value{i_held}; },
                  i_value));
   if (!stored) {
-    IV_LOG_WARNING("the option {} of plugin {} is not kept: {}", i_option.key,
+    IV_LOG_WARNING("the value {} of plugin {} is not kept: {}", i_option.key,
                    i_option.part, stored.error().message);
     return std::unexpected(stored.error().message);
   }

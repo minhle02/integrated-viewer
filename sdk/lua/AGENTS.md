@@ -42,12 +42,13 @@ The check does not run the code. Do not tell the user that the plugin works beca
 | Place | Code | Can wait |
 |---|---|---|
 | Load | `entry_point` and the files that it requires | No |
-| Task | A handler, `build`, `onOpen`, `onEdit`, `onPicked`, `options.onChanged`, `task.spawn` | Yes |
+| Task | A handler, `build`, `onOpen`, `onEdit`, `onPicked`, `plugin.onStart`, `options.onChanged`, `config.onChanged`, `task.spawn` | Yes |
 | Frame | `draw` of `Custom`, `onInput` of an overlay | No |
 
 - At load, only register: options, pages, the card, the logcat panel, painters, the field listener and handlers. Do not make components, and do not reach the device.
 - Make components in `build` or in a later task.
-- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines` and all reads.
+- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines`, `dialog.pickFile`, `config.apply` and all reads.
+- These calls do not wait, but they work only in a task: `config.get`, `storage.set` and `storage.get`.
 - A logcat painter cannot wait. It runs for each row that comes on screen, so keep it fast.
 
 ### 4.2 Errors
@@ -97,6 +98,12 @@ For a long list, show the first items only. In a long loop, call `task.sleep(0)`
 - A logcat panel can be 220 px wide. Use short texts, and put one control in a row.
 - `logcat.setQuickFilter` changes what the user sees. Call it only when the user does an action.
 
+### 4.8 The configuration
+
+- `config.apply` changes what the user made. Call it only when the user does an action, or for defaults that the user asked for.
+- Do not use `replaceAll` unless the user asks for it. It removes sets and groups.
+- Do not guess the keys of the text. Read the text of `config.get()`.
+
 ## 5. Safety
 
 - The device can be a shared device. Do not clear its logcat, and do not change its logcat settings.
@@ -104,7 +111,7 @@ For a long list, show the first items only. In a long loop, call `task.sleep(0)`
 - A plugin must change the device only when the user does an action, such as a press. Do not change the device at load or in `build`.
 - Make the label of a button say what it changes.
 - A helper has the rights of the user. Do not add a helper that sends data to the network unless the user asks for it.
-- Do not write secrets into a plugin or an option. The app keeps options in plain text.
+- Do not write secrets into a plugin. The app keeps options and storage in plain text. Give an option that holds a secret `secret = true`, so that a configuration file does not hold it.
 
 ## 6. Report to the user
 

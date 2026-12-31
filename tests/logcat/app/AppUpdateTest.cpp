@@ -842,7 +842,7 @@ TEST_CASE("A color edit marks the rows held again, of the log and the search") {
   REQUIRE(state.search.results.marks[0] == std::vector<FilterId>{1U});
 
   // Edited to look for another tag.
-  FilterItem other = state.filters.items.front();
+  FilterItem other = state.filters.active.front();
   other.filter.when.tag = TextMatch{"Gps", false};
   REQUIRE(requestsOf(apply(state, ToFilters{FilterChanged{other}})).empty());
   REQUIRE(state.log.rows.marks[0].empty());
@@ -886,7 +886,7 @@ TEST_CASE("Marks are not made again for a change that does not mark") {
   REQUIRE(state.search.results.marks[0] == std::vector<FilterId>{99U});
 
   // A color edit does, and then both are right again.
-  FilterItem other = state.filters.items.front();
+  FilterItem other = state.filters.active.front();
   other.name = "renamed";
   other.filter.when.tag = TextMatch{"Net", true};
   apply(state, ToFilters{FilterChanged{other}});
@@ -941,7 +941,8 @@ TEST_CASE("AppStarted applies a list with a filter that is on") {
   item.filter.id = 1U;
   item.filter.kind = FILTER_KIND_POSITIVE;
   item.filter.when.tag = TextMatch{"Net", false};
-  state.filters.items.push_back(item);
+  state.filters.sets.front().items.push_back(item);
+  state.filters.active.push_back(item);
   state.filters.lastId = 1U;
   const auto cmds = apply(state, AppStarted{{disk()}});
   bool layerSent = false;
@@ -973,7 +974,7 @@ TEST_CASE("A change of the filter list gives PutSetting") {
   const auto cmds = apply(state, ToFilters{FilterAdded{item}});
   const auto keys = keptSettings(cmds);
   REQUIRE(keys.size() == 1U);
-  CHECK(keys[0] == kvstorage::SettingKey{"logcat.filters", "filters"});
+  CHECK(keys[0] == kvstorage::SettingKey{"logcat.filters", "set-00000001"});
 }
 
 TEST_CASE("A filter list from a newer build is not written") {
@@ -983,7 +984,7 @@ TEST_CASE("A filter list from a newer build is not written") {
   item.filter.when.tag = TextMatch{"a", false};
   const auto cmds = apply(state, ToFilters{FilterAdded{item}});
   CHECK(keptSettings(cmds).empty());
-  CHECK(state.filters.items.size() == 1U);
+  CHECK(state.filters.active.size() == 1U);
 }
 
 TEST_CASE("A quick field that the engine took is kept in its recent list") {
@@ -1055,6 +1056,49 @@ TEST_CASE("The recent values turn off for the filters and the search") {
   REQUIRE(put != nullptr);
   CHECK(put->setting == kvstorage::SettingKey{"logcat.view", "recentValues"});
   CHECK(AppUpdate::apply(set, RecentShownSet{false}).out.empty());
+}
+
+// The keys of the filter sets that the commands write.
+std::vector<std::string> setKeys(const std::vector<Cmd>& i_cmds) {
+  std::vector<std::string> keys;
+  for (const Cmd& cmd : i_cmds) {
+    const auto* const put = std::get_if<PutSetting>(&cmd);
+    if (put != nullptr && put->setting.section == "logcat.filters") {
+      keys.push_back(put->setting.key);
+    }
+  }
+  return keys;
+}
+
+// A state of settings that do not have the filter sets yet.
+AppState unwritten() {
+  AppState state;
+  state.filters.keepList = true;
+  state.filters.writeSets = true;
+  return state;
+}
+
+TEST_CASE("Sets: with no filters to move, a start writes nothing") {
+  AppState state = unwritten();
+  CHECK(setKeys(apply(state, AppStarted{{disk()}})).empty());
+  // The first change writes all sets, the default one too.
+  const SetId first = state.filters.sets.front().id;
+  const auto cmds = apply(
+      state,
+      ToFilters{SetsImported{{NamedFilters{.name = "New", .items = {}}}}});
+  CHECK(setKeys(cmds).size() == 2U);
+  CHECK_FALSE(state.filters.writeSets);
+  // Later changes write their own set only.
+  CHECK(setKeys(apply(state, ToFilters{SetToggled{first, false}})).size() ==
+        1U);
+}
+
+TEST_CASE("Sets: filters of older settings move at the start") {
+  AppState state = unwritten();
+  state.filters.sets.front().items.emplace_back();
+  CHECK(setKeys(apply(state, AppStarted{{disk()}})) ==
+        std::vector<std::string>{"set-00000001"});
+  CHECK_FALSE(state.filters.writeSets);
 }
 
 }  // namespace

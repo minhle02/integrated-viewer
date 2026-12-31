@@ -4,9 +4,11 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "iv/logcat/app/filters/FilterRules.h"
 #include "iv/logcat/core/LogLine.h"
@@ -15,6 +17,7 @@
 #include "iv/ui/ColorPicker.h"
 #include "iv/ui/ColorPreview.h"
 #include "iv/ui/Dialog.h"
+#include "iv/ui/Dropdown.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/Text.h"
@@ -34,6 +37,35 @@ constexpr std::array<std::optional<TextMatch> Predicate::*, 4> MEMBERS = {
 void label(const std::string_view i_text, const ui::Look& i_look) {
   ui::Text::draw({.text = i_text, .kind = ui::TEXT_KIND_DIM}, i_look);
   ImGui::SameLine(LABEL_WIDTH + ui::SPACING_16);
+}
+
+// The set that the filter is in, or goes to.
+void setRow(const std::span<const NamedFilters> i_sets, const ui::Look& i_look,
+            FilterDialogMemory& o_memory) {
+  std::vector<ui::DropdownOption> options;
+  options.reserve(i_sets.size());
+  size_t chosen = 0U;
+  for (size_t index = 0U; index < i_sets.size(); ++index) {
+    options.push_back({.label = i_sets[index].name});
+    if (i_sets[index].id == o_memory.set) {
+      chosen = index;
+    }
+  }
+  if (i_sets.empty()) {
+    return;
+  }
+  label("Set", i_look);
+  const float width = ImGui::GetContentRegionAvail().x;
+  if (const std::optional<size_t> picked =
+          ui::Dropdown::draw({.id = "set",
+                              .label = i_sets[chosen].name,
+                              .options = options,
+                              .chosen = chosen,
+                              .width = width,
+                              .listWidth = width},
+                             i_look)) {
+    o_memory.set = i_sets[*picked].id;
+  }
 }
 
 // Which color a filter gives, if it gives one at all.
@@ -151,9 +183,11 @@ FilterItem itemOf(const FilterDialogMemory& i_memory) {
 }
 
 // Draws the content. Whether to apply, or nothing if the dialog stays.
-std::optional<bool> content(const ui::Look& i_look,
+std::optional<bool> content(const std::span<const NamedFilters> i_sets,
+                            const ui::Look& i_look,
                             FieldSuggester* const i_suggester,
                             FilterDialogMemory& o_memory) {
+  setRow(i_sets, i_look, o_memory);
   label("Name", i_look);
   const ui::TextFieldResult name = ui::TextField::draw(
       {.id = "name", .value = o_memory.item.name, .hint = "Optional"}, i_look);
@@ -209,14 +243,15 @@ std::optional<bool> content(const ui::Look& i_look,
 
 }  // namespace
 
-void FilterDialog::openNew(FilterDialogMemory& o_memory) {
+void FilterDialog::openNew(FilterDialogMemory& o_memory, const SetId i_set) {
   o_memory = FilterDialogMemory{};
   o_memory.open = true;
+  o_memory.set = i_set;
 }
 
 void FilterDialog::openEdit(FilterDialogMemory& o_memory,
-                            const FilterItem& i_item) {
-  openNew(o_memory);
+                            const FilterItem& i_item, const SetId i_set) {
+  openNew(o_memory, i_set);
   o_memory.isNew = false;
   o_memory.item = i_item;
   for (size_t index = 0U; index < FIELDS.size(); ++index) {
@@ -227,7 +262,8 @@ void FilterDialog::openEdit(FilterDialogMemory& o_memory,
   }
 }
 
-void FilterDialog::draw(const ui::Look& i_look,
+void FilterDialog::draw(const std::span<const NamedFilters> i_sets,
+                        const ui::Look& i_look,
                         FieldSuggester* const i_suggester,
                         FilterDialogMemory& o_memory,
                         const mvu::Dispatch<FiltersMsg>& i_dispatch) {
@@ -240,7 +276,7 @@ void FilterDialog::draw(const ui::Look& i_look,
   if (!dialog.visible) {
     return;
   }
-  std::optional<bool> done = content(i_look, i_suggester, o_memory);
+  std::optional<bool> done = content(i_sets, i_look, i_suggester, o_memory);
   if (dialog.dismissed) {
     done = false;
   }
@@ -251,9 +287,9 @@ void FilterDialog::draw(const ui::Look& i_look,
   o_memory.open = false;
   if (*done) {
     if (o_memory.isNew) {
-      i_dispatch.send(FilterAdded{itemOf(o_memory)});
+      i_dispatch.send(FilterAdded{itemOf(o_memory), o_memory.set});
     } else {
-      i_dispatch.send(FilterChanged{itemOf(o_memory)});
+      i_dispatch.send(FilterChanged{itemOf(o_memory), o_memory.set});
     }
     i_dispatch.send(FiltersApplyPressed{});
   }

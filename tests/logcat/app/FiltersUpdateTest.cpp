@@ -83,14 +83,14 @@ bool needsReading(const FiltersState& i_state) {
 
 TEST_CASE("Filters get IDs, which are not used again") {
   FiltersState state = three();
-  REQUIRE(ids(state.items) == std::vector<FilterId>{1U, 2U, 3U});
+  REQUIRE(ids(state.sets.front().items) == std::vector<FilterId>{1U, 2U, 3U});
   apply(state, FilterRemoved{3U});
   apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "D")});
-  REQUIRE(ids(state.items) == std::vector<FilterId>{1U, 2U, 4U});
+  REQUIRE(ids(state.sets.front().items) == std::vector<FilterId>{1U, 2U, 4U});
   apply(state, FilterMoved{4U, FILTER_STEP_UP});
   apply(state, FilterMoved{1U, FILTER_STEP_UP});
   apply(state, FilterMoved{9U, FILTER_STEP_DOWN});
-  REQUIRE(ids(state.items) == std::vector<FilterId>{1U, 4U, 2U});
+  REQUIRE(ids(state.sets.front().items) == std::vector<FilterId>{1U, 4U, 2U});
 }
 
 TEST_CASE("Apply submits the list as layer 1, in order, and no quick filter") {
@@ -184,14 +184,14 @@ TEST_CASE("A refused set is told, and the engine keeps the one before") {
   REQUIRE(rejected != nullptr);
   REQUIRE(rejected->error.filterId == std::optional<FilterId>(4U));
   REQUIRE(state.applied.filters.size() == 2U);  // the color one is not sent
-  REQUIRE(state.items.size() == 4U);
+  REQUIRE(state.sets.front().items.size() == 4U);
   apply(state, FilterRemoved{4U});
   REQUIRE(std::holds_alternative<FiltersEditing>(state.phase));
 }
 
 TEST_CASE("What only changes how rows are drawn needs no reading") {
   FiltersState state = three();
-  FilterItem renamed = state.items[0];
+  FilterItem renamed = state.sets.front().items[0];
   renamed.name = "errors";
   renamed.color = hueColor(2U);
   renamed.style = ui::USER_COLOR_STYLE_HIGHLIGHT;
@@ -227,10 +227,10 @@ TEST_CASE("A change to what is shown needs reading") {
                               .tag = std::nullopt,
                               .message = std::nullopt}));
 
-  FilterItem other = applied.items[1];
+  FilterItem other = applied.sets.front().items[1];
   other.filter.when.tag = TextMatch{"B", true};  // case now ignored
   REQUIRE(changed(FilterChanged{other}));
-  other = applied.items[0];
+  other = applied.sets.front().items[0];
   other.filter.kind = FILTER_KIND_COLOR;
   REQUIRE(changed(FilterChanged{other}));
 }
@@ -243,7 +243,7 @@ TEST_CASE("Nothing about a color filter needs reading or is sent") {
 
   apply(state, FilterAdded{onTag(FILTER_KIND_COLOR, "D", 1U)});  // 4
   REQUIRE(nothingSent());
-  FilterItem edited = state.items[3];
+  FilterItem edited = state.sets.front().items[3];
   edited.filter.when.tag = TextMatch{"E", true};
   edited.color = hueColor(2U);
   apply(state, FilterChanged{edited});
@@ -353,7 +353,7 @@ TEST_CASE("Clearing the quick filter applies at once, levels and all") {
 TEST_CASE("One checkbox sets all of them") {
   FiltersState state = three();
   apply(state, FiltersAllToggled{false});
-  for (const FilterItem& item : state.items) {
+  for (const FilterItem& item : state.sets.front().items) {
     REQUIRE(!item.filter.enabled);
   }
 }
@@ -366,7 +366,7 @@ TEST_CASE("A row takes the first color filter's color, else the positive's") {
   apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "D")});      // 4
   // The hue of the look, or none.
   const auto color = [&state](const std::vector<FilterId>& i_matching) {
-    return RowColor::of(state.items, i_matching)
+    return RowColor::of(state.active, i_matching)
         .transform([](const ui::UserLook& i_look) {
           return static_cast<uint8_t>(i_look.color.hue);
         });
@@ -523,29 +523,29 @@ TEST_CASE("QuickSet during a list apply sends the quick filter after") {
   }) == LAYER_QUICK);
 }
 
-TEST_CASE("Each change to the list of filters gives FilterListChanged") {
+TEST_CASE("Each change to the list of filters gives SetsChanged") {
   FiltersState state;
-  CHECK(has<FilterListChanged>(
+  CHECK(has<SetsChanged>(
       apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A")})));
-  FilterItem changed = state.items.front();
-  CHECK_FALSE(has<FilterListChanged>(apply(state, FilterChanged{changed})));
+  FilterItem changed = state.sets.front().items.front();
+  CHECK_FALSE(has<SetsChanged>(apply(state, FilterChanged{changed})));
   changed.name = "other";
-  CHECK(has<FilterListChanged>(apply(state, FilterChanged{changed})));
-  CHECK(has<FilterListChanged>(apply(state, FilterToggled{1U, false})));
-  CHECK_FALSE(has<FilterListChanged>(apply(state, FilterToggled{1U, false})));
-  CHECK(has<FilterListChanged>(apply(state, FiltersAllToggled{true})));
+  CHECK(has<SetsChanged>(apply(state, FilterChanged{changed})));
+  CHECK(has<SetsChanged>(apply(state, FilterToggled{1U, false})));
+  CHECK_FALSE(has<SetsChanged>(apply(state, FilterToggled{1U, false})));
+  CHECK(has<SetsChanged>(apply(state, FiltersAllToggled{true})));
   apply(state, FilterAdded{onTag(FILTER_KIND_NEGATIVE, "B")});
-  CHECK(has<FilterListChanged>(apply(state, FilterMoved{2U, FILTER_STEP_UP})));
-  CHECK(has<FilterListChanged>(apply(state, FilterRemoved{2U})));
+  CHECK(has<SetsChanged>(apply(state, FilterMoved{2U, FILTER_STEP_UP})));
+  CHECK(has<SetsChanged>(apply(state, FilterRemoved{2U})));
 }
 
-TEST_CASE("A reply alone, and the quick filter, give no FilterListChanged") {
+TEST_CASE("A reply alone, and the quick filter, give no SetsChanged") {
   FiltersState state;
   apply(state, FilterAdded{onTag(FILTER_KIND_POSITIVE, "A")});
-  CHECK_FALSE(has<FilterListChanged>(apply(state, FiltersApplyPressed{})));
-  CHECK_FALSE(has<FilterListChanged>(apply(state, FiltersReplied{})));
-  CHECK_FALSE(has<FilterListChanged>(apply(state, quickTag("x"))));
-  CHECK_FALSE(has<FilterListChanged>(apply(state, QuickApplyPressed{})));
+  CHECK_FALSE(has<SetsChanged>(apply(state, FiltersApplyPressed{})));
+  CHECK_FALSE(has<SetsChanged>(apply(state, FiltersReplied{})));
+  CHECK_FALSE(has<SetsChanged>(apply(state, quickTag("x"))));
+  CHECK_FALSE(has<SetsChanged>(apply(state, QuickApplyPressed{})));
 }
 
 TEST_CASE("The case button of a quick field is kept, also with no text") {

@@ -3,6 +3,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/filters/QuickField.h"
 #include "iv/logcat/core/Filter.h"
 
@@ -17,8 +18,13 @@ struct FiltersSubmitted {
   std::vector<Filter> filters;
 };
 
-// The list of filters is not the same as it was.
-struct FilterListChanged {};
+// The filter sets are not the same as they were.
+struct SetsChanged {
+  std::vector<SetId> changed;  // new ones too
+  std::vector<SetId> removed;
+};
+// A set was opened or closed in the tab.
+struct SetsClosedChanged {};
 // A quick field matches case where it did not, or the other way.
 struct QuickCaseChanged {};
 // The recent list of this quick field has a new top.
@@ -26,7 +32,8 @@ struct QuickRecentChanged {
   QuickField field = QUICK_FIELD_PID;
 };
 
-using FiltersOut = std::variant<FiltersSubmitted, FilterListChanged,
-                                QuickCaseChanged, QuickRecentChanged>;
+using FiltersOut =
+    std::variant<FiltersSubmitted, SetsChanged, SetsClosedChanged,
+                 QuickCaseChanged, QuickRecentChanged>;
 
 }  // namespace iv::logcat

@@ -9,6 +9,7 @@
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/ui/UserColor.h"
 #include "kvstorage/MemoryKvBackend.h"
+#include "support/Required.h"
 
 namespace iv::logcat {
 namespace {
@@ -42,7 +43,7 @@ FilterItem item(const FilterKind i_kind) {
 
 TEST_CASE("AppSettings: no store gives the default state") {
   const AppState state = AppSettings::read(nullptr);
-  CHECK(state.filters.items.empty());
+  CHECK(state.filters.active.empty());
   CHECK(state.filters.keepList);
   CHECK(state.search.recent.empty());
 }
@@ -51,7 +52,7 @@ TEST_CASE("AppSettings: an empty store gives the default state") {
   kvstorage::MemoryKvBackend backend;
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
-  CHECK(state.filters.items.empty());
+  CHECK(state.filters.active.empty());
   CHECK(state.filters.lastId == 0U);
   CHECK(state.filters.keepList);
   for (const RecentValues& list : state.filters.recent) {
@@ -75,20 +76,21 @@ TEST_CASE("AppSettings: a filter list goes to a value and back unchanged") {
   positive.filter.when.pid = TextMatch{"^1277$", false};
   positive.filter.when.tid = TextMatch{"5", true};
   positive.filter.when.line = TextMatch{"x", false};
-  filters.items = {negative, color, positive};
+  filters.sets.front().items = {negative, color, positive};
 
   kvstorage::MemoryKvBackend backend;
   kvstorage::Store store = kvstorage::Store::open(backend);
-  keep(AppSettings::filterList(filters), store);
+  keep(AppSettings::filterSets(filters, {.changed = {1U}, .removed = {}}),
+       store);
   store.flush();
   const kvstorage::Store again = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&again);
 
-  REQUIRE(state.filters.items.size() == 3U);
+  REQUIRE(state.filters.active.size() == 3U);
   CHECK(state.filters.lastId == 3U);
   for (size_t at = 0U; at < 3U; ++at) {
-    const FilterItem& want = filters.items[at];
-    const FilterItem& got = state.filters.items[at];
+    const FilterItem& want = filters.sets.front().items[at];
+    const FilterItem& got = state.filters.active[at];
     CHECK(got.filter.id == at + 1U);
     CHECK(got.filter.kind == want.filter.kind);
     CHECK(got.filter.enabled == want.filter.enabled);
@@ -114,8 +116,10 @@ TEST_CASE("AppSettings: a filter list goes to a value and back unchanged") {
   }
   // The file is easy to read: a block for each filter, the pattern as it is.
   const std::string& text = backend.texts.at("logcat.filters");
-  CHECK(text.starts_with("version = 2\n"));
-  CHECK(text.find("[[filters]]\nkind = 'negative'\nname = 'noise'\n") !=
+  CHECK(text.starts_with("version = 3\n"));
+  CHECK(text.find("[[set-00000001]]\nname = 'My filters'\non = true\n"
+                  "order = 1\n") != std::string::npos);
+  CHECK(text.find("[[set-00000001]]\nkind = 'negative'\nname = 'noise'\n") !=
         std::string::npos);
   CHECK(text.find("color = 'magenta-lighter'\nstyle = 'highlight'\n") !=
         std::string::npos);
@@ -131,10 +135,10 @@ TEST_CASE("AppSettings: a record with a bad kind is dropped") {
       "[[filters]]\nkind = 'positive'\ntag = 'b'\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
-  REQUIRE(state.filters.items.size() == 1U);
-  CHECK(state.filters.items[0].filter.when.tag.transform(
+  REQUIRE(state.filters.active.size() == 1U);
+  CHECK(state.filters.active[0].filter.when.tag.transform(
             [](const TextMatch& i_match) { return i_match.pattern; }) == "b");
-  CHECK(state.filters.items[0].filter.id == 1U);
+  CHECK(state.filters.active[0].filter.id == 1U);
   CHECK(state.filters.lastId == 1U);
 }
 
@@ -146,8 +150,8 @@ TEST_CASE("AppSettings: a field of the wrong type gets its default") {
       "tag = 7\nmessage = 'm'\nmessageIgnoreCase = 'x'\nlevels = 1\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
-  REQUIRE(state.filters.items.size() == 1U);
-  const FilterItem& got = state.filters.items[0];
+  REQUIRE(state.filters.active.size() == 1U);
+  const FilterItem& got = state.filters.active[0];
   CHECK(got.filter.enabled);
   CHECK(got.name.empty());
   // A color filter always has a color.
@@ -172,15 +176,15 @@ TEST_CASE(
       "[[filters]]\nkind = 'positive'\ncolor = 'blue'\ntag = 'd'\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
-  REQUIRE(state.filters.items.size() == 4U);
-  CHECK(state.filters.items[0].color ==
+  REQUIRE(state.filters.active.size() == 4U);
+  CHECK(state.filters.active[0].color ==
         ui::UserColor{ui::USER_HUE_CYAN, ui::USER_SHADE_DARKER});  // teal
-  CHECK(state.filters.items[0].style == ui::USER_COLOR_STYLE_TEXT);
-  CHECK(state.filters.items[1].color ==
+  CHECK(state.filters.active[0].style == ui::USER_COLOR_STYLE_TEXT);
+  CHECK(state.filters.active[1].color ==
         ui::UserColor{ui::USER_HUE_MAGENTA, ui::USER_SHADE_LIGHTER});  // pink
   // Not a mark, and in version 1 not a name either.
-  CHECK_FALSE(state.filters.items[2].color);
-  CHECK_FALSE(state.filters.items[3].color);
+  CHECK_FALSE(state.filters.active[2].color);
+  CHECK_FALSE(state.filters.active[3].color);
   CHECK(state.filters.keepList);
 }
 
@@ -194,23 +198,24 @@ TEST_CASE("AppSettings: an unknown color is none, and an unknown style Text") {
       "[[filters]]\nkind = 'positive'\ncolor = 'green-darkest'\ntag = 'c'\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
-  REQUIRE(state.filters.items.size() == 3U);
-  CHECK_FALSE(state.filters.items[0].color);
-  CHECK(state.filters.items[0].style == ui::USER_COLOR_STYLE_TEXT);
+  REQUIRE(state.filters.active.size() == 3U);
+  CHECK_FALSE(state.filters.active[0].color);
+  CHECK(state.filters.active[0].style == ui::USER_COLOR_STYLE_TEXT);
   // A color filter always has one: Cyan.
-  CHECK(state.filters.items[1].color ==
+  CHECK(state.filters.active[1].color ==
         ui::UserColor{ui::USER_HUE_CYAN, ui::USER_SHADE_TRUE});
-  CHECK(state.filters.items[2].color ==
+  CHECK(state.filters.active[2].color ==
         ui::UserColor{ui::USER_HUE_GREEN, ui::USER_SHADE_DARKEST});
 }
 
 TEST_CASE("AppSettings: a newer version is read, and not written over") {
   kvstorage::MemoryKvBackend backend;
   backend.texts["logcat.filters"] =
-      "version = 3\n[[filters]]\nkind = 'positive'\ntag = 'a'\n";
+      "version = 4\n[[set-00000001]]\nname = 'a'\n"
+      "[[set-00000001]]\nkind = 'positive'\ntag = 'a'\n";
   const kvstorage::Store store = kvstorage::Store::open(backend);
   const AppState state = AppSettings::read(&store);
-  CHECK(state.filters.items.size() == 1U);
+  CHECK(state.filters.active.size() == 1U);
   CHECK_FALSE(state.filters.keepList);
 }
 
@@ -252,12 +257,100 @@ TEST_CASE("AppSettings: a recent list drops what it cannot keep") {
   CHECK(state.search.recent.empty());
 }
 
-TEST_CASE("AppSettings: an empty filter list is written as an empty list") {
+TEST_CASE("AppSettings: an empty set is written as its header alone") {
   const FiltersState filters;
-  const std::optional<kvstorage::Value> value =
-      putValue(AppSettings::filterList(filters));
-  REQUIRE(value.has_value());
-  CHECK(value == kvstorage::Value{kvstorage::Records{}});
+  const std::optional<kvstorage::Value> value = putValue(
+      AppSettings::filterSets(filters, {.changed = {1U}, .removed = {}}));
+  const auto* const records =
+      std::get_if<kvstorage::Records>(&testsupport::Required::of(value));
+  REQUIRE(records != nullptr);
+  CHECK(records->size() == 1U);
+}
+
+TEST_CASE("AppSettings: the sets come back in their order, with their state") {
+  FiltersState filters;
+  filters.sets = {{.id = 9U,
+                   .name = "Noise",
+                   .on = false,
+                   .order = 1,
+                   .items = {item(FILTER_KIND_NEGATIVE)}},
+                  {.id = 2U,
+                   .name = "Car",
+                   .on = true,
+                   .order = 2,
+                   .items = {item(FILTER_KIND_POSITIVE)}}};
+  filters.sets[0].items[0].filter.when.tag = TextMatch{"a", false};
+  filters.sets[1].items[0].filter.when.tag = TextMatch{"b", false};
+  filters.closed = {9U};
+
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  keep(AppSettings::filterSets(filters, {.changed = {9U, 2U}, .removed = {}}),
+       store);
+  keep(AppSettings::closedSets(filters), store);
+  store.flush();
+  const kvstorage::Store again = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&again, 40U);
+
+  REQUIRE(state.filters.sets.size() == 2U);
+  CHECK(state.filters.sets[0].id == 9U);
+  CHECK(state.filters.sets[0].name == "Noise");
+  CHECK_FALSE(state.filters.sets[0].on);
+  CHECK(state.filters.sets[1].name == "Car");
+  CHECK(state.filters.closed == std::vector<SetId>{9U});
+  CHECK(state.filters.nextSetId == 40U);
+  CHECK_FALSE(state.filters.writeSets);
+  // The filters of a set that is off are off in the list that the log uses.
+  REQUIRE(state.filters.active.size() == 2U);
+  CHECK_FALSE(state.filters.active[0].filter.enabled);
+  CHECK(state.filters.active[1].filter.enabled);
+  CHECK(state.filters.active[0].filter.id == 1U);
+  CHECK(state.filters.active[1].filter.id == 2U);
+}
+
+TEST_CASE(
+    "AppSettings: a filter list from before the sets becomes My filters") {
+  kvstorage::MemoryKvBackend backend;
+  backend.texts["logcat.filters"] =
+      "version = 2\n[[filters]]\nkind = 'negative'\ntag = 'a'\n";
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&store);
+  REQUIRE(state.filters.sets.size() == 1U);
+  CHECK(state.filters.sets[0].id == 1U);
+  CHECK(state.filters.sets[0].name == "My filters");
+  CHECK(state.filters.sets[0].on);
+  CHECK(state.filters.sets[0].items.size() == 1U);
+  CHECK(state.filters.writeSets);
+
+  // The old list stays, so that a build from before shows it.
+  keep(AppSettings::filterSets(state.filters, {.changed = {1U}, .removed = {}}),
+       store);
+  store.flush();
+  const std::string& text = backend.texts.at("logcat.filters");
+  CHECK(text.starts_with("version = 3\n"));
+  CHECK(text.find("[[filters]]") != std::string::npos);
+  CHECK(text.find("[[set-00000001]]") != std::string::npos);
+}
+
+TEST_CASE("AppSettings: two windows keep their changes to different sets") {
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store first = kvstorage::Store::open(backend);
+  kvstorage::Store second = kvstorage::Store::open(backend);
+  FiltersState mine;
+  mine.sets = {{.id = 5U, .name = "A", .on = true, .order = 1, .items = {}}};
+  FiltersState theirs;
+  theirs.sets = {{.id = 6U, .name = "B", .on = true, .order = 2, .items = {}}};
+  keep(AppSettings::filterSets(mine, {.changed = {5U}, .removed = {}}), first);
+  first.flush();
+  keep(AppSettings::filterSets(theirs, {.changed = {6U}, .removed = {}}),
+       second);
+  second.flush();
+
+  const kvstorage::Store again = kvstorage::Store::open(backend);
+  const AppState state = AppSettings::read(&again);
+  REQUIRE(state.filters.sets.size() == 2U);
+  CHECK(state.filters.sets[0].name == "A");
+  CHECK(state.filters.sets[1].name == "B");
 }
 
 TEST_CASE("AppSettings: the toggles come back after a restart") {

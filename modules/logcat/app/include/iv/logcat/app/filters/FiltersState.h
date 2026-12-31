@@ -25,6 +25,20 @@ struct FilterItem {
   bool operator==(const FilterItem&) const = default;
 };
 
+// Names a filter set. It is kept between runs.
+using SetId = uint32_t;
+
+// A list of filters with a name and a switch: a filter set of the user.
+struct NamedFilters {
+  SetId id = 0U;
+  std::string name;
+  bool on = true;
+  // Sorts the sets. Sets with the same order sort by ID.
+  int64_t order = 0;
+  std::vector<FilterItem> items;  // in the user's order
+  bool operator==(const NamedFilters&) const = default;
+};
+
 // Nothing is being waited for.
 struct FiltersEditing {};
 // A layer has been sent, and its answer has not come.
@@ -42,8 +56,21 @@ using FiltersPhase =
     std::variant<FiltersEditing, FiltersApplying, FiltersRejected>;
 
 struct FiltersState {
-  std::vector<FilterItem> items;  // in the user's order
-  Predicate quick;                // the quick filters, as entered
+  // The filter sets, in their order. There is always one.
+  std::vector<NamedFilters> sets = {
+      {.id = 1U, .name = "My filters", .on = true, .order = 1, .items = {}}};
+  // Derived from sets: the filters of all sets, in one list. A filter is on if
+  // its box is checked and its set is on. The log uses this list. It is never
+  // kept: FilterSets::active makes it.
+  std::vector<FilterItem> active;
+  // The sets whose filters the tab does not show.
+  std::vector<SetId> closed;
+  // Where the search for the ID of a new set starts. main gives a random one,
+  // so that two windows do not make the same ID.
+  SetId nextSetId = 2U;
+  // The settings do not have the filter sets yet: the first write has all.
+  bool writeSets = false;
+  Predicate quick;  // the quick filters, as entered
   // Whether each quick field matches case. It is kept for an empty field too.
   std::array<bool, QUICK_FIELD_MAX> quickMatchCase = {};
   FilterSet applied;  // what the engine has, as the user sees it
@@ -60,8 +87,8 @@ struct FiltersState {
   bool keepsRecent = true;
   // The fields that the user left while the quick layer waited for its reply.
   QuickFieldMask committing = 0U;
-  // False when the settings of the list come from a newer build: the list is
-  // not written then.
+  // False when the settings of the sets come from a newer build: they are not
+  // written then.
   bool keepList = true;
 };
 

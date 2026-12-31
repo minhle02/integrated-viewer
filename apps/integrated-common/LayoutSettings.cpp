@@ -1,8 +1,10 @@
 #include "LayoutSettings.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "iv/base/Log.h"
 #include "iv/kvstorage/SettingKey.h"
@@ -82,6 +84,28 @@ void LayoutSettings::writeAlign(kvstorage::Store& o_store,
     IV_LOG_WARNING("the alignment of the mirror is not kept: {}",
                    stored.error().message);
   }
+}
+
+config::SettingsPart LayoutSettings::part() {
+  return {.title = "Layout",
+          .note = "Layout, mirror alignment",
+          .version = VERSION,
+          .sections =
+              [] {
+                config::SectionKeys section{std::string(SECTION),
+                                            {std::string(LAYOUT_KEY)}};
+                for (const std::string_view key : ALIGN_KEYS) {
+                  section.keys.emplace_back(key);
+                }
+                return std::vector<config::SectionKeys>{section};
+              },
+          .allows =
+              [](const kvstorage::SettingKey& i_key) {
+                return i_key.section == SECTION &&
+                       (i_key.key == LAYOUT_KEY ||
+                        std::ranges::contains(ALIGN_KEYS,
+                                              std::string_view(i_key.key)));
+              }};
 }
 
 }  // namespace iv::apps

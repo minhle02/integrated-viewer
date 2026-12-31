@@ -21,7 +21,9 @@ iv_add_module(iv_logcat_app
     src/fork/ForkTicket.cpp
     src/filters/FilterChanges.cpp
     src/filters/FilterLayers.cpp
+    src/filters/FilterRecords.cpp
     src/filters/FilterRules.cpp
+    src/filters/FilterSets.cpp
     src/filters/FiltersUpdate.cpp
     src/filters/RowColor.cpp
     src/log/EmptyLog.cpp

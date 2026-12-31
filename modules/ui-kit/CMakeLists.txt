@@ -14,6 +14,7 @@ iv_add_module(iv_ui_kit
     src/EmptyState.cpp
     src/Fonts.cpp
     src/FullWindow.cpp
+    src/GroupHeader.cpp
     src/ListRow.cpp
     src/MenuButton.cpp
     src/PaintedText.cpp

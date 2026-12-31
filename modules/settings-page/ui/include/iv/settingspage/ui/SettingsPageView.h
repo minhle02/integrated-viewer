@@ -41,6 +41,9 @@ struct SettingsPageInput {
   std::span<const options::OptionPart> parts;
   size_t appParts = 0U;
   std::span<const PluginRow> plugins;
+  // Whether the page has the Configuration section, after the parts of the
+  // app.
+  bool configuration = false;
 };
 
 // What the view keeps between frames, and nothing else does: the field that
@@ -58,14 +61,23 @@ struct SettingsPageMemory {
   uint64_t logLines = 0U;
 };
 
+// What the user asked for in the Configuration section, which only the app can
+// do.
+enum ConfigurationRequest : uint8_t {
+  CONFIGURATION_REQUEST_EXPORT = 0,
+  CONFIGURATION_REQUEST_IMPORT,
+  CONFIGURATION_REQUEST_MAX,
+};
+
 // The settings page, as the mockup docs/ui-mockup/plugin-platform shows it. It
 // fills the current Dear ImGui area. The search shows its result in the same
 // frame.
 class SettingsPageView {
  public:
-  static void draw(const SettingsPageInput& i_input, const ui::Look& i_look,
-                   SettingsPageMemory& o_memory,
-                   const mvu::Dispatch<SettingsPageMsg>& i_dispatch);
+  static std::optional<ConfigurationRequest> draw(
+      const SettingsPageInput& i_input, const ui::Look& i_look,
+      SettingsPageMemory& o_memory,
+      const mvu::Dispatch<SettingsPageMsg>& i_dispatch);
 };
 
 }  // namespace iv::settingspage
