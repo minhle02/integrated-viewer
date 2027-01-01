@@ -855,7 +855,7 @@ build/macos-release/apps/integrated-desktop/iv_integrated_desktop path/to/*.log 
 build/macos-release/apps/integrated-desktop/iv_integrated_desktop --screenshot out.png dark select --search sample path/to/a.log   # the Logcat page, set up
 ```
 
-Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT`, `--hide-tag TEXT` and `--lines N` (the max lines per message, 1 to 10). Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
+Words that do not start with `--` are files. The app opens them on the Logcat page, and starts no other feature by itself. After `--screenshot`, these words set up the Logcat page before the picture: a theme (`dark`, `light` or a theme name), `select`, `bookmark`, `filter`, `order`, `stream`, `pause`, `--quick TEXT`, `--search TEXT`, `--color-tag TEXT`, `--hide-tag TEXT`, `--from TIME` and `--to TIME` (the time filter) and `--lines N` (the max lines per message, 1 to 10). Files in a picture also show the Logcat page. A picture leaves no cache beside the files.
 
 For the web page, set up the backend as for the [web viewer](#web), then open `https://localhost:8443/integrated-web/`. Use Chrome or Edge.
 

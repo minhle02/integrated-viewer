@@ -12,6 +12,7 @@
 #include "iv/logcat/app/rows/LogColumn.h"
 #include "iv/logcat/app/rows/RowListMsg.h"
 #include "iv/logcat/app/rows/RowListState.h"
+#include "iv/logcat/app/time/TimeMsg.h"
 #include "iv/logcat/ui/LogPainter.h"
 #include "iv/ui/Look.h"
 #include "iv/ui/VirtualTable.h"
@@ -35,8 +36,9 @@ struct RowTableSpec {
   HighlightPatterns highlight;
   // What is bookmarked already, for the right-click menu.
   const BookmarksState& bookmarks;
-  // Whether the right-click menu offers a bookmark. Without it, copies only.
-  bool offerBookmark = true;
+  // Whether the right-click menu offers a bookmark and the time filter. Without
+  // it, copies only.
+  bool offersLineActions = true;
   // Who paints the rows, or null, and which panel this table is.
   LogPainter* painter = nullptr;
   PaintPanel panel = PAINT_PANEL_LOG;
@@ -52,7 +54,8 @@ struct RowTableResult {
   std::optional<RowsReported> report;
   std::optional<RowsCopyPressed> copy;  // by the keys, or by the menu
   std::optional<uint64_t> pressed;
-  std::optional<Row> bookmark;  // a line to bookmark
+  std::optional<Row> bookmark;         // a line to bookmark
+  std::optional<TimeLinePicked> time;  // a limit for the time filter
   // It is scrolling by itself, and needs another frame.
   bool animating = false;
 };

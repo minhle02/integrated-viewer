@@ -108,6 +108,10 @@ TEST_CASE("IntegratedOptions: after --screenshot, words set up the log") {
                                             "C",
                                             "--hide-tag",
                                             "H",
+                                            "--from",
+                                            "14:05",
+                                            "--to",
+                                            "15",
                                             "--lines",
                                             "4",
                                             "a.log"});
@@ -125,6 +129,8 @@ TEST_CASE("IntegratedOptions: after --screenshot, words set up the log") {
   CHECK(options.search == std::optional<std::string>("s"));
   CHECK(options.colorTag == std::optional<std::string>("C"));
   CHECK(options.hideTag == std::optional<std::string>("H"));
+  CHECK(options.from == std::optional<std::string>("14:05"));
+  CHECK(options.to == std::optional<std::string>("15"));
   CHECK(options.lines == std::optional<uint32_t>(4U));
   CHECK(options.files == std::vector<std::filesystem::path>{"a.log"});
   for (const char* const lines : {"0", "11", "4x", ""}) {

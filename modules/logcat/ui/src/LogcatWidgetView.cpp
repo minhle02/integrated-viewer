@@ -8,6 +8,7 @@
 #include <string>
 
 #include "iv/logcat/app/AppUpdate.h"
+#include "iv/logcat/app/time/TimeText.h"
 #include "iv/logcat/ui/LogView.h"
 #include "iv/logcat/ui/StatusLine.h"
 #include "iv/logcat/ui/StreamControls.h"
@@ -77,6 +78,19 @@ LogcatWidgetResult LogcatWidgetView::draw(
                           .tooltip = "Open the filter list in the full view"},
                          i_look);
   }
+  if (const std::string label = TimeText::label(i_state.time.applied.limits);
+      !label.empty()) {
+    ImGui::SameLine(0.0F, ui::SPACING_8);
+    const std::string tooltip =
+        std::format("{}. Change it in the full view",
+                    TimeText::full(i_state.time.applied.limits));
+    result.fullViewPressed = ui::Button::draw({.id = "time",
+                                               .icon = ui::ICON_CLOCK,
+                                               .label = label,
+                                               .tooltip = tooltip},
+                                              i_look) ||
+                             result.fullViewPressed;
+  }
   ui::Toolbar::divider(i_look);
   const float room = ImGui::GetContentRegionAvail().x - ui::SPACING_8;
   result.redrawAfter =
@@ -91,19 +105,19 @@ LogcatWidgetResult LogcatWidgetView::draw(
   const float height =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);
   ImGui::BeginChild("log", ImVec2(0.0F, height));
-  result.animating =
-      LogView::draw({.log = i_state.log,
-                     .files = i_state.files,
-                     .filters = i_state.filters,
-                     .bookmarks = i_state.bookmarks,
-                     .stream = i_state.stream,
-                     .offersDevices = true,
-                     .offerBookmark = false,
-                     .offerFiles = false,
-                     .painter = o_memory.painter,
-                     .maxLines = i_state.maxLines.at(LOG_VIEW_KIND_WIDGET),
-                     .borders = i_state.tableBorders},
-                    i_look, o_memory.log, log, files, bookmarks);
+  result.animating = LogView::draw(
+      {.log = i_state.log,
+       .files = i_state.files,
+       .filters = i_state.filters,
+       .bookmarks = i_state.bookmarks,
+       .stream = i_state.stream,
+       .offersDevices = true,
+       .offersLineActions = false,
+       .offerFiles = false,
+       .painter = o_memory.painter,
+       .maxLines = i_state.maxLines.at(LOG_VIEW_KIND_WIDGET),
+       .borders = i_state.tableBorders},
+      i_look, o_memory.log, log, files, bookmarks, i_dispatch.child<ToTime>());
   ImGui::EndChild();
   result.animating =
       result.animating || FieldDropDown::isReturning(o_memory.suggest);

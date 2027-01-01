@@ -7,6 +7,15 @@
 
 namespace iv::logcat {
 
+std::vector<Filter> FilterLayers::timeLayer(const TimeLimits& i_limits) {
+  if (!i_limits.from && !i_limits.to) {
+    return {};
+  }
+  Predicate when;
+  when.time = i_limits;
+  return {Filter{0U, FILTER_KIND_POSITIVE, true, when}};
+}
+
 std::vector<Filter> FilterLayers::filtersLayer(const FilterSet& i_set) {
   std::vector<Filter> layer;
   std::ranges::copy_if(

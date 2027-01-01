@@ -14,6 +14,7 @@
 
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/ui/Format.h"
+#include "iv/ui/ButtonStrip.h"
 #include "iv/ui/Icons.h"
 #include "iv/ui/TextField.h"
 #include "iv/ui/ToggleButton.h"
@@ -37,10 +38,18 @@ constexpr float NARROWEST_MESSAGE = 100.0F;
 constexpr float MOST_EXTRA = 360.0F;
 constexpr float LEAST_MESSAGE = 60.0F;
 constexpr float CASE_WIDTH = 30.0F;
-// The seven level buttons, as wide as ToggleButton makes them, and the space
-// between them.
-constexpr float LEVEL_WIDTH = 28.0F;
-constexpr float LEVELS_WIDTH = LEVEL_WIDTH * 7.0F + ui::SPACING_2 * 6.0F;
+// What is between and beside the fields: their buttons and the spaces.
+constexpr float AROUND_FIELDS =
+    CASE_WIDTH * 4.0F + ui::SPACING_2 * 4.0F + ui::SPACING_8 * 3.0F;
+
+// The levels with a button. A Silent line is so rare that it has none.
+constexpr std::array LEVELS = {LOG_LEVEL_VERBOSE, LOG_LEVEL_DEBUG,
+                               LOG_LEVEL_INFO,    LOG_LEVEL_WARNING,
+                               LOG_LEVEL_ERROR,   LOG_LEVEL_FATAL};
+
+float levelsWidth() {
+  return ui::ButtonStrip::width(static_cast<uint32_t>(LEVELS.size()));
+}
 
 constexpr std::array<const char*, 4> NAMES = {"PID", "TID", "Tag", "Message"};
 constexpr std::array<std::optional<TextMatch> Predicate::*, 4> MEMBERS = {
@@ -52,26 +61,21 @@ QuickEdited editedOf(const Predicate& i_quick) {
 
 void levels(const FiltersState& i_filters, const ui::Look& i_look,
             const mvu::Dispatch<FiltersMsg>& i_dispatch) {
-  for (uint8_t level = LOG_LEVEL_VERBOSE; level < LOG_LEVEL_MAX; ++level) {
-    std::optional<ui::MarkColor> mark;
+  std::array<ui::StripButton, LEVELS.size()> buttons;
+  for (size_t index = 0U; index < LEVELS.size(); ++index) {
+    const LogLevel level = LEVELS.at(index);
+    ui::StripButton& button = buttons.at(index);
+    button.label = Format::level(level);
+    button.on = (i_filters.quick.levels & (1U << level)) != 0U;
     if (level == LOG_LEVEL_WARNING) {
-      mark = ui::MARK_COLOR_YELLOW;
+      button.mark = ui::MARK_COLOR_YELLOW;
     } else if (level == LOG_LEVEL_ERROR || level == LOG_LEVEL_FATAL) {
-      mark = ui::MARK_COLOR_RED;
+      button.mark = ui::MARK_COLOR_RED;
     }
-    ImGui::PushID(level);
-    if (level > LOG_LEVEL_VERBOSE) {
-      ImGui::SameLine(0.0F, ui::SPACING_2);
-    }
-    if (ui::ToggleButton::draw(
-            {.id = "level",
-             .label = Format::level(level),
-             .on = (i_filters.quick.levels & (1U << level)) != 0U,
-             .mark = mark},
-            i_look)) {
-      i_dispatch.send(LevelToggled{static_cast<LogLevel>(level)});
-    }
-    ImGui::PopID();
+  }
+  if (const auto clicked =
+          ui::ButtonStrip::draw({.id = "levels", .buttons = buttons}, i_look)) {
+    i_dispatch.send(LevelToggled{LEVELS.at(*clicked)});
   }
 }
 
@@ -158,9 +162,7 @@ void quickFields(const float i_room, const QuickFilterInput& i_input,
                  const ui::Look& i_look, QuickFilterMemory& o_memory,
                  SuggestMemory& o_suggest,
                  const mvu::Dispatch<FiltersMsg>& i_dispatch) {
-  const float around =
-      CASE_WIDTH * 4.0F + ui::SPACING_2 * 4.0F + ui::SPACING_8 * 3.0F;
-  const float room = i_room - around;
+  const float room = i_room - AROUND_FIELDS;
   // The tag gives way first, then PID and TID.
   const float tag = std::clamp(room - ID_WIDTH * 2.0F - WANTED_MESSAGE,
                                NARROWEST_TAG, TAG_WIDTH);
@@ -188,6 +190,11 @@ void quickFields(const float i_room, const QuickFilterInput& i_input,
 
 }  // namespace
 
+float QuickFilterBar::narrowest() {
+  return NARROWEST_ID * 2.0F + NARROWEST_TAG + NARROWEST_MESSAGE +
+         AROUND_FIELDS + ui::SPACING_8 + levelsWidth();
+}
+
 bool QuickFilterBar::caseButton(const bool i_on, const ui::Look& i_look) {
   return ui::ToggleButton::draw({.id = "case",
                                  .label = ui::ICON_CASE_SENSITIVE,
@@ -200,7 +207,7 @@ std::optional<double> QuickFilterBar::draw(
     const QuickFilterInput& i_input, const ui::Look& i_look,
     QuickFilterMemory& o_memory, SuggestMemory& o_suggest,
     const mvu::Dispatch<FiltersMsg>& i_dispatch) {
-  quickFields(i_input.room - LEVELS_WIDTH - ui::SPACING_8, i_input, i_look,
+  quickFields(i_input.room - levelsWidth() - ui::SPACING_8, i_input, i_look,
               o_memory, o_suggest, i_dispatch);
   ImGui::SameLine(0.0F, ui::SPACING_8);
   levels(i_input.filters, i_look, i_dispatch);

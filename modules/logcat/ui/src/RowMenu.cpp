@@ -3,17 +3,20 @@
 #include <array>
 #include <deque>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/bookmarks/BookmarkLimit.h"
 #include "iv/logcat/app/bookmarks/BookmarkList.h"
 #include "iv/logcat/app/copy/CopyAs.h"
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/rows/SelectedLines.h"
+#include "iv/logcat/core/TimeLimits.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/ContextMenu.h"
 #include "iv/ui/TableSelect.h"
@@ -65,10 +68,27 @@ BookmarkItem bookmarkItem(const Row* const i_line,
   return {"Bookmark line", choice == BOOKMARK_CHOICE_NOT_LOADED};
 }
 
+// Whether the time filter can start or end at the line.
+bool hasTime(const Row* const i_line) {
+  return i_line != nullptr &&
+         TimePoints::read(RowText::of(*i_line, i_line->date),
+                          RowText::of(*i_line, i_line->clockTime))
+             .has_value();
+}
+
+TimeLinePicked pickedOf(const TimeSide i_side, const Row& i_line) {
+  // The time filter goes to the millisecond. A log can write more digits.
+  constexpr size_t CLOCK_SIZE = 12U;  // HH:MM:SS.mmm
+  return {i_side, std::string(RowText::of(i_line, i_line.date)),
+          std::string(
+              RowText::of(i_line, i_line.clockTime).substr(0U, CLOCK_SIZE))};
+}
+
 // What an item of the menu does.
 struct Action {
   std::optional<CopyAs> copy = std::nullopt;  // none for a bookmark, a sub-menu
   bool bookmark = false;
+  std::optional<TimeSide> time = std::nullopt;
   // For a sub-menu: the fields of its items, which copy as `filter` says.
   std::span<const CopyField> inside = {};
   bool filter = false;
@@ -90,6 +110,16 @@ class Items {
                        .disabled = i_item.disabled,
                        .separated = true});
     m_actions.push_back({.bookmark = true});
+  }
+
+  // A limit for the time filter. i_line is null if its row has not arrived.
+  void time(const Row* const i_line) {
+    const bool isOff = !hasTime(i_line);
+    m_items.push_back(
+        {.label = "Show from this time", .disabled = isOff, .separated = true});
+    m_actions.push_back({.time = TIME_SIDE_FROM});
+    m_items.push_back({.label = "Show up to this time", .disabled = isOff});
+    m_actions.push_back({.time = TIME_SIDE_TO});
   }
 
   // A group of copies of these fields, then a sub-menu of the others.
@@ -128,6 +158,8 @@ class Items {
       result.copy = RowsCopyPressed{i_rows, *action.copy};
     } else if (action.bookmark && i_line != nullptr) {
       result.bookmark = *i_line;
+    } else if (action.time && hasTime(i_line)) {
+      result.time = pickedOf(*action.time, *i_line);
     }
     return result;
   }
@@ -166,9 +198,10 @@ RowMenuResult RowMenu::draw(const RowMenuInput& i_input,
   const Row* line = nullptr;  // the one line selected, if it is one
   if (i_input.list.selection) {
     items.copy();
-    if (count == 1U && i_input.offerBookmark) {
+    if (count == 1U && i_input.offersLineActions) {
       line = RowList::at(i_input.list, rows.front().first);
       items.bookmark(bookmarkItem(line, i_input.bookmarks));
+      items.time(line);
     }
     items.copies(FIELDS, MORE_FIELDS, "More fields", false);
     items.copies(FILTERS, MORE_FILTERS, "More filters", true);

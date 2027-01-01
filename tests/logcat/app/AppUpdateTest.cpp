@@ -12,6 +12,7 @@
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
+#include "iv/logcat/app/time/TimeUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/ports/FileRefs.h"
 #include "support/Required.h"
@@ -518,6 +519,57 @@ std::vector<Cmd> search(AppState& o_state) {
 EngineEvent hits(const uint64_t i_run, const uint64_t i_view,
                  const uint64_t i_count) {
   return {PanelProgress{i_run, PANEL_SEARCH, i_view, i_count, 10U, 10U}};
+}
+
+// The app asks for the days, and the engine has these. What the app posts then.
+std::vector<Cmd> tellDays(AppState& o_state, std::vector<std::string> i_days) {
+  return apply(o_state, EngineEvent{DaysListed{o_state.run, o_state.time.ticket,
+                                               std::move(i_days)}});
+}
+
+TEST_CASE("Limits that the engine takes start each panel again") {
+  AppState state;
+  open(state);
+  const auto asked = apply(
+      state, ToTime{TimeLinePicked{TIME_SIDE_FROM, "11-20", "14:05:00.000"}});
+  REQUIRE(posted<ListDays>(asked) != nullptr);
+  const auto cmds = tellDays(state, {"11-20"});
+  const auto* const layer = posted<SetLayer>(cmds);
+  REQUIRE(layer != nullptr);
+  CHECK(layer->layer == LAYER_TIME);
+  CHECK(layer->extent == LAYER_EXTENT_ALL);
+
+  const auto views = state.views;
+  apply(state, RequestReplied{REQUEST_ORIGIN_TIME, std::nullopt});
+  CHECK(TimeUpdate::isOn(state.time));
+  CHECK(state.views[PANEL_LOG] == views[PANEL_LOG] + 1U);
+  CHECK(state.views[PANEL_SEARCH] == views[PANEL_SEARCH] + 1U);
+  CHECK(state.log.building.has_value());
+
+  // Other files: the engine drops the limits, and the app does too. An answer
+  // that comes late counts no view.
+  open(state);
+  CHECK_FALSE(TimeUpdate::isOn(state.time));
+  apply(state, RequestReplied{REQUEST_ORIGIN_TIME, std::nullopt});
+  CHECK(state.views[PANEL_LOG] == 0U);
+}
+
+TEST_CASE("An engine without the time filter does not stop the load") {
+  AppState state;
+  open(state);
+  const base::Error unknown{base::ERROR_CODE_INVALID_ARGUMENT,
+                            "not a message: a request of a kind"};
+  apply(state, ToTime{TimePanelOpened{}});
+  apply(state, EngineEvent{EngineError{state.run, std::nullopt, unknown}});
+  CHECK(state.time.isTooOld);
+  CHECK(isLoading(state));
+
+  // It is not asked again, also with other files.
+  open(state);
+  CHECK(apply(state, ToTime{TimePanelOpened{}}).empty());
+  // The same error with no question is one of the load.
+  apply(state, EngineEvent{EngineError{state.run, std::nullopt, unknown}});
+  CHECK_FALSE(isLoading(state));
 }
 
 TEST_CASE("A search is asked of the engine, and its news followed") {

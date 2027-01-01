@@ -57,7 +57,7 @@ class ComponentsPage {
   uint32_t m_tab = 0U;
   size_t m_selected = 0U;
   // V, D, I, W, E, F and S.
-  std::array<bool, 7> m_levels = {};
+  std::array<bool, 6> m_levels = {};
   bool m_matchCase = false;
   bool m_pluginOn = true;
   uint32_t m_kind = 0U;

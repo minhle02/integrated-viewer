@@ -5,10 +5,13 @@
 #include <cstdint>
 #include <format>
 #include <map>
+#include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 
 #include "iv/base/PathText.h"
+#include "iv/logcat/app/time/TimeText.h"
 
 namespace iv::logcat {
 namespace {
@@ -83,6 +86,13 @@ std::string ForkTicket::encode() const {
   if (quick.levels != 0U) {
     text += std::format("&levels={}", quick.levels);
   }
+  if (time.from) {
+    text +=
+        std::format("&from={}", percentEncoded(TimeText::write(*time.from)));
+  }
+  if (time.to) {
+    text += std::format("&to={}", percentEncoded(TimeText::write(*time.to)));
+  }
   return text;
 }
 
@@ -133,6 +143,15 @@ std::optional<ForkTicket> ForkTicket::decode(const std::string_view i_text) {
       return std::nullopt;
     }
     ticket.quick.levels = mask;
+  }
+  for (const auto& [name, limit] :
+       {std::pair{"from", &ticket.time.from}, {"to", &ticket.time.to}}) {
+    if (const auto text = values.find(name); text != values.end()) {
+      *limit = TimeText::parse(text->second);
+      if (!*limit) {
+        return std::nullopt;
+      }
+    }
   }
   return ticket;
 }

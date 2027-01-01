@@ -45,12 +45,11 @@ ImWchar codepoint(const std::string_view i_icon) {
                               ((byte(1U) % 64U) * 64U) + (byte(2U) % 64U));
 }
 
-constexpr std::array<const char*, 15> ICONS = {
-    ICON_CASE_SENSITIVE, ICON_CHECK,        ICON_CHEVRON_DOWN,
-    ICON_CHEVRON_UP,     ICON_CIRCLE_ALERT, ICON_FOLDER_OPEN,
-    ICON_GRIP_VERTICAL,  ICON_LIST_FILTER,  ICON_MONITOR,
-    ICON_MOON,           ICON_PENCIL,       ICON_PLUS,
-    ICON_SEARCH,         ICON_SUN,          ICON_X};
+constexpr std::array<const char*, 16> ICONS = {
+    ICON_CLOCK,       ICON_CASE_SENSITIVE, ICON_CHECK,       ICON_CHEVRON_DOWN,
+    ICON_CHEVRON_UP,  ICON_CIRCLE_ALERT,   ICON_FOLDER_OPEN, ICON_GRIP_VERTICAL,
+    ICON_LIST_FILTER, ICON_MONITOR,        ICON_MOON,        ICON_PENCIL,
+    ICON_PLUS,        ICON_SEARCH,         ICON_SUN,         ICON_X};
 
 TEST_CASE("The bundled fonts load, and the icons come from the icon font") {
   const auto text = asset("Inter-Regular.ttf");

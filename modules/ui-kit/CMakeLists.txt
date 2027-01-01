@@ -1,6 +1,7 @@
 iv_add_module(iv_ui_kit
   SOURCES
     src/Button.cpp
+    src/ButtonStrip.cpp
     src/CellLine.cpp
     src/Checkbox.cpp
     src/Chip.cpp
@@ -12,6 +13,7 @@ iv_add_module(iv_ui_kit
     src/Draw.cpp
     src/Dropdown.cpp
     src/EmptyState.cpp
+    src/FieldButton.cpp
     src/Fonts.cpp
     src/FullWindow.cpp
     src/GroupHeader.cpp

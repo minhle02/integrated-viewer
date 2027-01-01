@@ -8,10 +8,12 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <variant>
 
 #include "iv/base/Log.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
+#include "iv/logcat/app/time/TimeUpdate.h"
 #include "iv/ui/UserColor.h"
 
 namespace iv::integrated {
@@ -147,6 +149,18 @@ bool LogcatPicture::setUp(
   if (i_options.colorTag || i_options.hideTag) {
     o_runtime.dispatch(logcat::ToFilters{logcat::FiltersApplyPressed{}});
     reached = until("the filters", loaded);
+  }
+  if (i_options.from || i_options.to) {
+    for (const auto& [side, clock] :
+         {std::pair{logcat::TIME_SIDE_FROM, &i_options.from},
+          {logcat::TIME_SIDE_TO, &i_options.to}}) {
+      o_runtime.dispatch(
+          logcat::ToTime{logcat::TimeClockEdited{side, clock->value_or("")}});
+    }
+    o_runtime.dispatch(logcat::ToTime{logcat::TimeApplyPressed{}});
+    reached = until("the time filter", [&] {
+      return logcat::TimeUpdate::isOn(o_runtime.state().time) && loaded();
+    });
   }
   if (i_options.quickMessage) {
     o_runtime.dispatch(logcat::ToFilters{logcat::QuickEdited{

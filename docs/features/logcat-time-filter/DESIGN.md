@@ -144,8 +144,9 @@ The panel of the time filter asks again while a load adds lines and the panel is
 
 - The wire enum gets `Time` at its end, with the value 3. `Wire.cpp` maps the wire values to the C++ values, because the C++ enum is in the order of the layers.
 - `Predicate` gets `time` at its end. The unions get the new request and event at their ends.
-- An engine program from before this feature refuses `SetLayer` with the layer 3. The app then says that the engine of the site is too old for the time filter. It cannot misread the request.
-- The app sends `SetLayer(LAYER_TIME)` only after the user uses the time filter. So a new app still works with an old engine program.
+- An engine program from before this feature refuses `ListDays` and `SetLayer` with the layer 3. It cannot misread them. But its answer is a general `EngineError` with no request in it, and for the app that error normally means that the load stopped.
+- So the app always sends `ListDays` before it sends limits. If such an error comes while the app waits for the days, the engine is too old. The app then says so, does not ask again, and does not touch the load.
+- The app sends these requests only after the user uses the time filter. So a new app still works with an old engine program.
 
 ### 3.3 The app: the time filter
 
@@ -154,38 +155,44 @@ classDiagram
     class TimeState {
         TimeEntry from
         TimeEntry to
-        TimeLimits applied
+        TimeChoice applied
         vector~string~ days
+        optional~TimeEntries~ pending
+        optional~TimeChoice~ sent
+        optional~CarriedTime~ carried
         optional~TimeProblem~ problem
+        bool isTooOld
     }
     class TimeUpdate {
         apply(TimeState, TimeMsg)
     }
     class TimeText {
-        limits(from, to, days) expected~TimeLimits~
+        read(entries, days) expected~TimeChoice~
         label(TimeLimits) string
     }
     class TimeButton {
-        draw(TimeState, Look, Memory, Dispatch)
+        draw(TimeButtonInput, Look, Memory, Dispatch)
     }
-    class QuickFilterBar
+    class TopBar
     TimeUpdate --> TimeState
     TimeUpdate ..> TimeText
     TimeButton ..> TimeText
-    QuickFilterBar --> TimeButton
+    TopBar --> TimeButton
 ```
 
 - `TimeUpdate` is a new feature in `logcat/app/time`, beside the filters and the search. `AppState` gets `TimeState time`.
 - `TimeText` has the pure rules: short times, the order of the days, the errors and the label of the button. Tests cover it with no window.
+- To apply limits, `TimeUpdate` keeps the entries in `pending` and asks for the days. With the answer, it reads the entries, and sends the limits if they are right. So the order of the limits is always judged with all the days that the log has now.
 - A new load resets `TimeState`, as it resets the search.
+- A fork starts with a load, so its limits wait in `carried` until the app asks the engine for the log of the other window. If the user opens another log first, the app drops them.
 - `ForkTicket` gets the two limits, each only if it is set. The text form adds `from` and `to`, and a ticket without them has no time filter. The new window applies them with its quick filter.
 - `LogcatWidgetView` draws a chip with `TimeText::label`, when a limit is applied.
 
 **The first row of the top bar:**
 
-- `QuickFilterBar` draws `TimeButton` first. The button uses the colors of `ui::TextField`, and the focus color only while its panel is open.
+- `TopBar` draws `TimeButton`, and then `QuickFilterBar` in the room that is left. The button is `ui::FieldButton`, a new component of the UI kit. It has the colors of `ui::TextField`, and the focus color only while its panel is open.
 - The level buttons become `ui::ButtonStrip`, a new component of the UI kit: buttons of 20 px that share their borders. The strip has the six levels from Verbose to Fatal.
-- In a row that is too narrow, the message field becomes narrower first, down to its smallest width. Then the tag field does. Then `TimeButton` shows only its icon, with the limits in the tooltip.
+- In a row that is too narrow, the fields become narrower as before: the message first, then the tag, then PID and TID. When they are all at their smallest width, `TimeButton` shows only its icon, with the limits in the tooltip.
 
 ## 4. Pseudocode
 
@@ -209,7 +216,7 @@ TimeReach BlockTimes::reach(limits) {
 
 | What goes wrong | What the user sees |
 |---|---|
-| A limit is not a time, or **From** is later than **To** | The panel marks the field and says why. The log does not change |
+| A limit is not a time, or **From** is later than **To** | The panel marks the field and says why. The button is marked too, and the status line says why, because the right-click menu opens no panel. The log does not change |
 | No line is between the limits | The log is empty, and the panel says so. |
 | The engine of the site is from before this feature | The panel says that the engine is too old for the time filter |
 

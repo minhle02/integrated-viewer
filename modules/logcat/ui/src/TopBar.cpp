@@ -129,8 +129,8 @@ void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
   }
 }
 
-// The quick filter and the levels in the first row, and the search under them.
-// Both rows are i_room wide.
+// The time filter, the quick filter and the levels in the first row, and the
+// search under them. Both rows are i_room wide.
 std::optional<double> filterGroup(const float i_room,
                                   const TopBarInput& i_input,
                                   const ui::Look& i_look,
@@ -138,9 +138,19 @@ std::optional<double> filterGroup(const float i_room,
                                   const TopBarOutput& i_output) {
   ImGui::BeginGroup();
   const ImVec2 start = ImGui::GetCursorScreenPos();
-  const std::optional<double> pause =
-      QuickFilterBar::draw({i_input.filters, i_room, i_input.suggester}, i_look,
-                           o_memory.quick, o_memory.suggest, i_output.filters);
+  const TimeButtonInput time{
+      i_input.time, i_input.lineCount, i_input.isLogEmpty,
+      i_room - QuickFilterBar::narrowest() - ui::SPACING_8};
+  const float taken = TimeButton::width(time, i_look) + ui::SPACING_8;
+  const std::optional<double> days =
+      TimeButton::draw(time, i_look, o_memory.time, i_output.time);
+  ImGui::SetCursorScreenPos(ImVec2(start.x + taken, start.y));
+  std::optional<double> pause = QuickFilterBar::draw(
+      {i_input.filters, i_room - taken, i_input.suggester}, i_look,
+      o_memory.quick, o_memory.suggest, i_output.filters);
+  if (days) {
+    pause = std::min(pause.value_or(*days), *days);
+  }
   ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
   searchField(i_room, i_input, i_look, o_memory, i_output);
   ImGui::EndGroup();

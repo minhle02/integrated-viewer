@@ -7,6 +7,7 @@
 #include "iv/logcat/app/filters/FiltersState.h"
 #include "iv/logcat/app/search/SearchMsg.h"
 #include "iv/logcat/app/search/SearchState.h"
+#include "iv/logcat/app/time/TimeMsg.h"
 #include "iv/logcat/ui/RowTable.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -32,7 +33,8 @@ class SearchPanel {
   static bool draw(const SearchPanelInput& i_input, const ui::Look& i_look,
                    RowTableMemory& o_memory,
                    const mvu::Dispatch<SearchMsg>& i_dispatch,
-                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks);
+                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks,
+                   const mvu::Dispatch<TimeMsg>& i_time);
 };
 
 }  // namespace iv::logcat
