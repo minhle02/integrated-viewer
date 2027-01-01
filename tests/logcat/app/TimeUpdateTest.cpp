@@ -132,6 +132,17 @@ TEST_CASE("The time of a line changes one limit, and not what is typed") {
   CHECK(state.problem.value_or(TimeProblem{}).text == "From is later than To");
 }
 
+TEST_CASE("The times of two lines change both limits, and what is typed") {
+  TimeState state = filtered();
+  apply(state, TimeClockEdited{TIME_SIDE_FROM, "9"});
+  apply(state,
+        TimeRangePicked{{"11-20", "15:00:01.500"}, {"11-21", "00:10:07.123"}});
+  CHECK(given(tell(state)) == "From 11-20 15:00:01.500 to 11-21 00:10:07.123");
+  apply(state, TimeReplied{});
+  CHECK(state.entered.from.clock == "15:00:01.500");
+  CHECK_FALSE(TimeUpdate::isStaged(state));
+}
+
 TEST_CASE("Clear needs no days, and only an older answer is dropped") {
   TimeState state = filtered();
   const Outs cleared = apply(state, TimeClearPressed{});

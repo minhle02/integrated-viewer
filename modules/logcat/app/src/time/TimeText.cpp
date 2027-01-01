@@ -229,7 +229,7 @@ std::optional<TimeEntry> TimeText::readStamp(const std::string_view i_text) {
       clock.substr(std::min(CLOCK_SIZE, clock.size()));
   const std::string_view kept = clock.substr(0U, CLOCK_SIZE);
   if (more.find_first_not_of("0123456789") != std::string_view::npos ||
-      !TimePoints::read(day, clock) || !msOf(kept, TIME_SIDE_FROM)) {
+      !TimePoints::read({day, clock}) || !msOf(kept, TIME_SIDE_FROM)) {
     return std::nullopt;
   }
   return TimeEntry{std::string(day), std::string(kept)};
@@ -303,7 +303,8 @@ std::optional<TimePoint> TimeText::parse(const std::string_view i_text) {
   if (space == std::string_view::npos) {
     return std::nullopt;
   }
-  return TimePoints::read(i_text.substr(0U, space), i_text.substr(space + 1U));
+  return TimePoints::read(
+      {i_text.substr(0U, space), i_text.substr(space + 1U)});
 }
 
 }  // namespace iv::logcat

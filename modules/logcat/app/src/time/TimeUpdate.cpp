@@ -100,6 +100,11 @@ void on(const TimeLinePicked& i_msg, TimeState& o_state, Outs& o_out) {
   applyLater(std::move(entries), o_state, o_out);
 }
 
+void on(const TimeRangePicked& i_msg, TimeState& o_state, Outs& o_out) {
+  o_state.entered = {i_msg.from, i_msg.to};
+  applyLater(o_state.entered, o_state, o_out);
+}
+
 void on(const TimeClearPressed&, TimeState& o_state, Outs& o_out) {
   o_state.entered = {};
   o_state.problem.reset();

@@ -4,6 +4,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -85,7 +86,8 @@ class TimedLog {
       building.open({"log"});
       building.runToEnd();
     }
-    m_harness.emplace(m_files, m_executor, i_cached ? &m_caches : nullptr);
+    m_harness = std::make_unique<SessionHarness>(
+        m_files, m_executor, i_cached ? &m_caches : nullptr);
     m_harness->open({"log"});
   }
 
@@ -95,7 +97,7 @@ class TimedLog {
   MemoryFileSystem m_files;
   MemoryCacheStore m_caches;
   ManualExecutor m_executor;
-  std::optional<SessionHarness> m_harness;
+  std::unique_ptr<SessionHarness> m_harness;
 };
 
 }  // namespace

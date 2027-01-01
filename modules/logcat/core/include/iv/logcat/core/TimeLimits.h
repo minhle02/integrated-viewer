@@ -33,13 +33,17 @@ struct TimeLimits {
   bool operator==(const TimeLimits&) const = default;
 };
 
+// The time of a line as it is written, in two fields.
+struct TimeFields {
+  std::string_view date;   // "MM-DD" or "YYYY-MM-DD"
+  std::string_view clock;  // "HH:MM:SS", and digits after a point
+};
+
 class TimePoints {
  public:
-  // From the fields of a line: "MM-DD" or "YYYY-MM-DD", and "HH:MM:SS" with any
-  // number of digits after a point, of which three count. Nothing if they are
-  // not written so.
-  static std::optional<TimePoint> read(std::string_view i_date,
-                                       std::string_view i_clock);
+  // From the fields of a line. Three of the digits after the point count.
+  // Nothing if the fields are not written so.
+  static std::optional<TimePoint> read(const TimeFields& i_fields);
 
   // A day, at its first moment.
   static std::optional<TimePoint> readDay(std::string_view i_date);

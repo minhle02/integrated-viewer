@@ -54,8 +54,8 @@ struct RowTableResult {
   std::optional<RowsReported> report;
   std::optional<RowsCopyPressed> copy;  // by the keys, or by the menu
   std::optional<uint64_t> pressed;
-  std::optional<Row> bookmark;         // a line to bookmark
-  std::optional<TimeLinePicked> time;  // a limit for the time filter
+  std::optional<Row> bookmark;  // a line to bookmark
+  std::optional<TimeMsg> time;  // limits for the time filter
   // It is scrolling by itself, and needs another frame.
   bool animating = false;
 };

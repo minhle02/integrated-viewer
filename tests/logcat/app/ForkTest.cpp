@@ -67,8 +67,8 @@ ForkTicket ticket() {
   made.quick.tag = TextMatch{"libc", true};
   made.quick.message = TextMatch{"a&b=c %d", false};
   made.quick.levels = 0b0110000;
-  made.time = {TimePoints::read("11-20", "14:05:00.000"),
-               TimePoints::read("2026-11-21", "00:10:59.999")};
+  made.time = {TimePoints::read({"11-20", "14:05:00.000"}),
+               TimePoints::read({"2026-11-21", "00:10:59.999"})};
   return made;
 }
 

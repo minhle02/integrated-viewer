@@ -45,6 +45,7 @@ This section describes what the user sees.
 - While something is entered that is not applied, **Apply** stands out and a **Reset** button shows. **Reset** brings back the times that are applied now. At other times **Apply** is dim.
 - A limit with a day and no time covers the whole day.
 - The right-click menu of one line has **Show from this time** and **Show up to this time**. Each one sets a limit to the time of that line. The menu of the search results has them too. The menu of the widget does not, as it has no bookmarks either.
+- With more than one line selected, the same menus have **Show in this range: 14:05:06.163 - 14:07:12.480** instead. It sets both limits, to the times of the first and the last selected line. The item also shows the days if they are not the same. If the first or the last line has no time, the item is there but disabled.
 - The time filter applies when the user presses **Enter** or the **Apply** button, picks a day, or uses the right-click menu.
 - The filter list, the quick filter and the search work on the lines that the time filter lets through.
 - When the app opens another log or starts a new stream, the time filter goes off. A time belongs to one log.

@@ -86,10 +86,9 @@ std::optional<TimePoint> TimePoints::readDay(const std::string_view i_date) {
   return point;
 }
 
-std::optional<TimePoint> TimePoints::read(const std::string_view i_date,
-                                          const std::string_view i_clock) {
-  std::optional<TimePoint> point = readDay(i_date);
-  const std::optional<int32_t> ms = msOf(i_clock);
+std::optional<TimePoint> TimePoints::read(const TimeFields& i_fields) {
+  std::optional<TimePoint> point = readDay(i_fields.date);
+  const std::optional<int32_t> ms = msOf(i_fields.clock);
   if (!point || !ms) {
     return std::nullopt;
   }

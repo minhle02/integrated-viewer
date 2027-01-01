@@ -10,7 +10,7 @@ BlockTimes BlockTimes::of(const std::span<const LogLine> i_lines) {
   size_t last = 0U;  // the day of the line before, which is most often the same
   for (const LogLine& line : i_lines) {
     const std::optional<TimePoint> point =
-        TimePoints::read(line.date, line.clockTime);
+        TimePoints::read({line.date, line.clockTime});
     if (!point) {
       times.hasOther = true;  // no limits let it through
       continue;
@@ -51,11 +51,14 @@ TimeReach BlockTimes::reach(const TimeLimits& i_limits) const {
         !limits.from || !TimePoints::isBefore(last, *limits.from);
     const bool startsBeforeTo =
         !limits.to || !TimePoints::isBefore(*limits.to, *first);
+    const bool startsAfterFrom =
+        !limits.from || !TimePoints::isBefore(*first, *limits.from);
+    const bool endsBeforeTo =
+        !limits.to || !TimePoints::isBefore(*limits.to, last);
     some = some || (overYear ? endsAfterFrom || startsBeforeTo
                              : endsAfterFrom && startsBeforeTo);
     // Over the end of a year, both ends may pass with a gap between them.
-    all = all && (overYear ? !TimePoints::isBefore(*first, *limits.from) ||
-                                 !TimePoints::isBefore(*limits.to, last)
+    all = all && (overYear ? startsAfterFrom || endsBeforeTo
                            : limits.contains(*first) && limits.contains(last));
   }
   if (!some) {

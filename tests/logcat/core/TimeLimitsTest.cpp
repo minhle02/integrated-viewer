@@ -1,4 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 #include <format>
 #include <optional>
 #include <random>
@@ -19,7 +21,7 @@ using testsupport::Required;
 TimePoint at(const std::string_view i_text) {
   const size_t space = i_text.find(' ');
   return Required::of(
-      TimePoints::read(i_text.substr(0U, space), i_text.substr(space + 1U)));
+      TimePoints::read({i_text.substr(0U, space), i_text.substr(space + 1U)}));
 }
 
 }  // namespace
@@ -30,12 +32,12 @@ TEST_CASE("TimePoints reads the times a log writes") {
   CHECK(at("11-20 00:00:01.123456") == TimePoint{0U, 1120U, 1123});
   CHECK(at("11-20 00:00:01") == TimePoint{0U, 1120U, 1000});
   CHECK(at("11-20 00:00:01.5") == TimePoint{0U, 1120U, 1500});
-  CHECK_FALSE(TimePoints::read("", "").has_value());
-  CHECK_FALSE(TimePoints::read("11-20", "14:05").has_value());
-  CHECK_FALSE(TimePoints::read("11-20", "14:61:00.000").has_value());
-  CHECK_FALSE(TimePoints::read("11-20", "14:01:00,000").has_value());
-  CHECK_FALSE(TimePoints::read("1120", "14:01:00.000").has_value());
-  CHECK_FALSE(TimePoints::read("ab-cd", "14:01:00.000").has_value());
+  CHECK_FALSE(TimePoints::read({"", ""}).has_value());
+  CHECK_FALSE(TimePoints::read({"11-20", "14:05"}).has_value());
+  CHECK_FALSE(TimePoints::read({"11-20", "14:61:00.000"}).has_value());
+  CHECK_FALSE(TimePoints::read({"11-20", "14:01:00,000"}).has_value());
+  CHECK_FALSE(TimePoints::read({"1120", "14:01:00.000"}).has_value());
+  CHECK_FALSE(TimePoints::read({"ab-cd", "14:01:00.000"}).has_value());
 }
 
 TEST_CASE("TimeLimits has both of its ends") {
@@ -70,14 +72,16 @@ TEST_CASE("TimeLimits: the end of a year, and logs that write the year") {
 }
 
 TEST_CASE("BlockTimes: what it says of a block is what its lines say") {
-  std::mt19937 random(7U);
+  const uint32_t seed = GENERATE(range(0U, 10U));
+  CAPTURE(seed);
+  std::mt19937 random(seed);
   const auto pick = [&random](const uint32_t i_count) {
     return static_cast<uint32_t>(random() % i_count);
   };
   const std::vector<std::string> days{"12-30", "12-31", "01-01"};
   uint32_t none = 0U;
   uint32_t all = 0U;
-  for (uint32_t round = 0U; round < 5000U; ++round) {
+  for (uint32_t round = 0U; round < 500U; ++round) {
     CAPTURE(round);
     // A few lines near one another, whose clock may jump back.
     const uint32_t firstDay = pick(3U);
@@ -109,7 +113,7 @@ TEST_CASE("BlockTimes: what it says of a block is what its lines say") {
 
     size_t passed = 0U;
     for (const LogLine& line : lines) {
-      const auto time = TimePoints::read(line.date, line.clockTime);
+      const auto time = TimePoints::read({line.date, line.clockTime});
       passed += time && limits.contains(*time) ? 1U : 0U;
     }
     const TimeReach reach = BlockTimes::of(lines).reach(limits);
@@ -122,8 +126,8 @@ TEST_CASE("BlockTimes: what it says of a block is what its lines say") {
     }
   }
   // Both answers were given, many times.
-  CHECK(none > 500U);
-  CHECK(all > 500U);
+  CHECK(none > 50U);
+  CHECK(all > 50U);
 }
 
 TEST_CASE("BlockTimes: times that are not known say nothing") {

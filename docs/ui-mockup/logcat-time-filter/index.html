@@ -439,13 +439,26 @@ function toast(text) {
   toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2200);
 }
 
+// The first and the last selected line.
+function selectedEnds() {
+  const t = logNow(), sel = [...t.sel].sort((a, b) => a - b);
+  return [t.lines[sel[0]], t.lines[sel[sel.length - 1]]];
+}
+
+function rangeItem(item) {
+  const [a, b] = selectedEnds();
+  if (a.raw || b.raw) return item('Show in this range', 'range', { off: true });
+  const sameDay = a.time.slice(0, 5) === b.time.slice(0, 5);
+  return item(`Show in this range: ${a.time.slice(sameDay ? 6 : 0)} - ${b.time.slice(sameDay ? 6 : 0)}`, 'range');
+}
+
 function menuAt(event, line) {
   const t = logNow();
   if (!t.sel.has(line)) { t.sel = new Set([line]); t.last = line; drawRows(); drawSide(); }
   const l = t.lines[line], n = t.sel.size;
   const item = (label, act, o = {}) => `<div class="${o.off ? 'off' : ''}"${o.off ? '' : ` data-act="${act}" data-arg="${line}"`} title="${esc(o.tip ?? '')}">${label}<span class="d">${o.detail ?? ''}</span></div>`;
   $('ctx').innerHTML = item(n === 1 ? 'Copy 1 line' : `Copy ${n.toLocaleString('en-US')} lines`, 'copy')
-    + (n === 1 ? item('Bookmark line', 'mark') + '<hr>' + item('Show from this time', 'from-here', { off: l.raw, detail: l.raw ? '' : l.time.slice(6) }) + item('Show up to this time', 'to-here', { off: l.raw, detail: l.raw ? '' : l.time.slice(6) }) : '');
+    + (n === 1 ? item('Bookmark line', 'mark') + '<hr>' + item('Show from this time', 'from-here', { off: l.raw, detail: l.raw ? '' : l.time.slice(6) }) + item('Show up to this time', 'to-here', { off: l.raw, detail: l.raw ? '' : l.time.slice(6) }) : '<hr>' + rangeItem(item));
   const at = $('window').getBoundingClientRect();
   $('ctx').hidden = false;
   $('ctx').style.left = `${Math.min(event.clientX - at.left, 900)}px`;
@@ -462,6 +475,7 @@ const ACTIONS = {
   'clear-time': () => setTime({ ...NO_TIME }),
   'from-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, fromDay: x.slice(0, 5), fromTime: x.slice(6) }); if (app.error) toast(app.error.error); },
   'to-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, toDay: x.slice(0, 5), toTime: x.slice(6) }); if (app.error) toast(app.error.error); },
+  range: () => { const [a, b] = selectedEnds().map(l => l.time); setTime({ fromDay: a.slice(0, 5), fromTime: a.slice(6), toDay: b.slice(0, 5), toTime: b.slice(6) }); if (app.error) toast(app.error.error); },
   mark: i => { const t = logNow(); if (!t.marks.includes(Number(i)) && t.marks.length < 20) t.marks.push(Number(i)); app.side = 'filters'; draw(); },
   goto: i => { const t = logNow(), at = t.view.indexOf(Number(i)); if (at < 0) return; t.sel = new Set([Number(i)]); t.last = Number(i); $('scroll').scrollTop = Math.max(0, at - 8) * ROW; draw(); },
   copy: () => toast(`Copied ${count(logNow().sel.size, 'line')} (mockup)`),

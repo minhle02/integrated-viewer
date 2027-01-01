@@ -250,7 +250,7 @@ bool FilterEvaluator::isPlain(const Predicate& i_predicate) {
 bool FilterEvaluator::isInTime(const TimeLimits& i_limits,
                                const LogLine& i_line) {
   const std::optional<TimePoint> time =
-      TimePoints::read(i_line.date, i_line.clockTime);
+      TimePoints::read({i_line.date, i_line.clockTime});
   return time && i_limits.contains(*time);
 }
 

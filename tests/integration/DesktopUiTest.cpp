@@ -128,11 +128,12 @@ constexpr Point PANEL_APPLY{30.0F, 120.0F};
 constexpr Point PANEL_CLEAR{90.0F, 120.0F};
 constexpr Point PANEL_RESET{148.0F, 120.0F};
 // With more than one line, so no bookmark.
-constexpr Point MENU_FILE_NAMES{60.0F, 49.0F};
-constexpr Point MENU_MORE_FIELDS{60.0F, 121.0F};
-constexpr Point MENU_TAG_FILTER{60.0F, 154.0F};
+constexpr Point MENU_RANGE{60.0F, 49.0F};
+constexpr Point MENU_FILE_NAMES{60.0F, 82.0F};
+constexpr Point MENU_MORE_FIELDS{60.0F, 154.0F};
+constexpr Point MENU_TAG_FILTER{60.0F, 187.0F};
 // The sub-menu of More fields: its first item is level with More fields.
-constexpr Point MENU_PIDS{280.0F, 145.0F};
+constexpr Point MENU_PIDS{420.0F, 178.0F};
 
 constexpr uint32_t LINES = 600U;
 
@@ -1575,7 +1576,7 @@ TEST_CASE("UI: the right-click menu copies, and bookmarks one line") {
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 8.0F * ROW}, MENU_COPY);
   REQUIRE(viewer.clipboard() == written(8U));
 
-  // Several lines: copies only, where the bookmark was the file names.
+  // Several lines: no bookmark.
   viewer.click({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW});
   ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
   viewer.click({FIRST_ROW.x, FIRST_ROW.y + 6.0F * ROW});
@@ -1710,6 +1711,54 @@ TEST_CASE("UI: the right-click menu starts and ends the log at a line") {
   // Both ends are part of the log.
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW}, MENU_UP_TO_HERE);
   REQUIRE(viewer.shows(5U));
+}
+
+TEST_CASE("UI: the right-click menu shows the range of the selected lines") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  // The first line goes out of view, and out of the rows held.
+  viewer.press(ImGuiKey_End);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.log.rows.firstHeld > 2U && !i_state.log.rows.pending;
+  }));
+  const Point last{FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW};
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.click(last);
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+  const auto selection = viewer.state().log.rows.selection;
+  const uint64_t count = selection ? ui::TableSelect::count(*selection) : 0U;
+  REQUIRE(count > 100U);
+
+  viewer.menu(last, MENU_RANGE);
+  REQUIRE(viewer.shows(count));
+  CHECK(viewer.state().time.applied.entries.from ==
+        TimeEntry{"11-29", "09:00:02.000"});
+}
+
+TEST_CASE("UI: a range that ends in a line with no time cannot be shown") {
+  const Log log;
+  {
+    std::ofstream out(log.path(), std::ios::binary);
+    out << "11-29 09:00:00.000  1  2 I Even: line 0\n"
+           "11-29 09:00:01.000  1  2 I Even: line 1\n"
+           "not logcat\n";
+  }
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(3U));
+  viewer.click(FIRST_ROW);
+  const Point last{FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW};
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.click(last);
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+  viewer.menu(last, MENU_RANGE);
+  // The item is there, and does nothing: the menu stays.
+  CHECK_FALSE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+  CHECK(viewer.state().time.entered == TimeEntries{});
+  CHECK_FALSE(viewer.state().time.isAsking);
 }
 
 TEST_CASE("UI: the widget shows the time filter, and opens the full view") {

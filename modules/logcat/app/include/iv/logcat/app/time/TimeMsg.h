@@ -39,6 +39,11 @@ struct TimeLinePicked {
   std::string day;
   std::string clock;
 };
+// The times of two lines, to show what is between them. It applies at once.
+struct TimeRangePicked {
+  TimeEntry from;
+  TimeEntry to;
+};
 struct TimeClearPressed {};
 // Back to what is applied, without what was entered since.
 struct TimeRevertPressed {};
@@ -67,8 +72,8 @@ struct TimeCarriedDropped {};
 using TimeMsg =
     std::variant<TimePanelOpened, TimeDaysAsked, TimeDayPicked, TimeClockEdited,
                  TimeStampPasted, TimeApplyPressed, TimeLinePicked,
-                 TimeClearPressed, TimeRevertPressed, TimeCarried,
-                 TimeDaysListed, TimeDaysRefused, TimeReplied, TimeReset,
-                 TimeCarriedLoaded, TimeCarriedDropped>;
+                 TimeRangePicked, TimeClearPressed, TimeRevertPressed,
+                 TimeCarried, TimeDaysListed, TimeDaysRefused, TimeReplied,
+                 TimeReset, TimeCarriedLoaded, TimeCarriedDropped>;
 
 }  // namespace iv::logcat

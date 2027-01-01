@@ -39,9 +39,17 @@ void SelectedLines::keep(RowListState& o_state) {
   // The rows already kept that are still selected, and the held ones.
   std::map<uint64_t, Row> picked;
   const uint64_t heldEnd = o_state.firstHeld + o_state.held.size();
-  const std::vector<ui::RowRange> runs =
-      taken(ui::TableSelect::ranges(*o_state.selection),
-            std::numeric_limits<uint64_t>::max());
+  const std::vector<ui::RowRange> selected =
+      ui::TableSelect::ranges(*o_state.selection);
+  std::vector<ui::RowRange> runs =
+      taken(selected, std::numeric_limits<uint64_t>::max());
+  // The last line says where the selection ends in time, however long it is.
+  if (!selected.empty()) {
+    const uint64_t last = selected.back().first + selected.back().count - 1U;
+    if (runs.back().first + runs.back().count <= last) {
+      runs.push_back({last, 1U});
+    }
+  }
   for (const ui::RowRange& run : runs) {
     const uint64_t end = run.first + run.count;
     for (auto line = o_state.picked.lower_bound(run.first);
@@ -55,6 +63,12 @@ void SelectedLines::keep(RowListState& o_state) {
     }
   }
   o_state.picked = std::move(picked);
+}
+
+const Row* SelectedLines::at(const RowListState& i_state,
+                             const uint64_t i_row) {
+  const auto line = i_state.picked.find(i_row);
+  return line == i_state.picked.end() ? nullptr : &line->second;
 }
 
 RowsCopy SelectedLines::gather(const RowListState& i_state,
