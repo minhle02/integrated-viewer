@@ -16,7 +16,7 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 import {defineConfig} from 'vite';
 
 const BACKEND = 'http://127.0.0.1:7878';
-// The example host of the Python SDK, for a page opened with ?ticket=.
+// The example host of the Python SDK, for the example plugin remote-logs.
 const REMOTE_HOST = 'http://127.0.0.1:8765';
 
 export default defineConfig(({mode}) => {

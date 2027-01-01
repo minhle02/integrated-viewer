@@ -93,7 +93,6 @@ if(EMSCRIPTEN)
     src/web/BrowserNav.cpp
     src/web/BrowserOverlay.cpp
     src/web/BrowserReactor.cpp
-    src/web/BrowserRemote.cpp
     src/web/BrowserText.cpp
     src/web/BrowserVideo.cpp
     src/web/BrowserWorker.cpp
@@ -103,9 +102,7 @@ if(EMSCRIPTEN)
     src/web/OpfsTempFileStore.cpp
     src/web/PageTitle.cpp
     src/web/PickedFiles.cpp
-    src/web/ProgramLoopBrowser.cpp
-    src/web/RemoteFilePicker.cpp
-    src/web/RemoteHostFiles.cpp)
+    src/web/ProgramLoopBrowser.cpp)
   iv_add_js_library(iv_platform src/web/BrowserAdb.js)
   iv_add_js_library(iv_platform src/web/BrowserAsset.js)
   iv_add_js_library(iv_platform src/web/BrowserCall.js)
@@ -116,7 +113,6 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserOpfs.js)
   iv_add_js_library(iv_platform src/web/BrowserOverlay.js)
   iv_add_js_library(iv_platform src/web/BrowserReactor.js)
-  iv_add_js_library(iv_platform src/web/BrowserRemote.js)
   iv_add_js_library(iv_platform src/web/BrowserText.js)
   iv_add_js_library(iv_platform src/web/BrowserVideo.js)
   iv_add_js_library(iv_platform src/web/BrowserWindow.js)

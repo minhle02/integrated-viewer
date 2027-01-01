@@ -102,8 +102,8 @@ class WebApp {
   // It runs once they are made (see m_running), and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;
   adbdevicejobs::AdbDeviceJobsHub m_deviceJobs;
-  // What the engine uses, if it is the page's own. The caches are cleared at
-  // the start on every page, as an earlier visit may have left some.
+  // What the engine of the page uses. The caches are cleared at the start, as
+  // an earlier visit may have left some.
   std::unique_ptr<platform::OpfsCacheStore> m_caches;
   std::unique_ptr<platform::ThreadPool> m_pool;
   // Where the files to download are made, and the files that the helpers of
@@ -112,7 +112,7 @@ class WebApp {
   platform::BrowserDownload m_download;
   platform::OpfsFolderStore m_pluginFiles;
   // After what it uses, and before what holds a reference to it.
-  std::unique_ptr<Wiring> m_wiring;
+  Wiring m_wiring;
   // After the last feature of the loop, so that the loop stops first.
   platform::ProgramLoop::Running m_running;
   // Taken out of the address at once, so that a reload is a plain page.

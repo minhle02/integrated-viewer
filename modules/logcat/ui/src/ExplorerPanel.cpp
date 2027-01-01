@@ -65,9 +65,7 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
     } else if (i_state.ticked.empty()) {
       saveWhy = "Tick past streaming data to save it as one file";
     } else if (!ExplorerRows::savable(i_state)) {
-      saveWhy =
-          "Only past streaming data, or the files of the host, can be "
-          "saved, and not both together";
+      saveWhy = "Only past streaming data can be saved";
     } else if (SaveUpdate::isBusy(i_save)) {
       saveWhy = "Saving\u2026";
     }
@@ -89,8 +87,6 @@ void header(const ExplorerState& i_state, const SaveState& i_save,
     const char* why = "Delete the ticked captures";
     if (i_state.ticked.empty()) {
       why = "Tick captures to delete them";
-    } else if (ExplorerRows::savable(i_state)) {
-      why = "Files of the host are not deleted here";
     } else {
       why = "Only past streaming data can be deleted";
     }

@@ -158,7 +158,6 @@ if(EMSCRIPTEN)
     platform/web/BrowserLoopTest.cpp
     platform/web/BrowserNavTest.cpp
     platform/web/BrowserOverlayTest.cpp
-    platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserVideoTest.cpp
     platform/web/BrowserWorkerTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
@@ -170,7 +169,6 @@ if(EMSCRIPTEN)
   iv_add_test_js_library(iv_platform_tests FakeFetch.js)
   iv_add_test_js_library(iv_platform_tests FakeLocalStorage.js)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
-  iv_add_test_js_library(iv_platform_tests FakeRemote.js)
   iv_add_test_js_library(iv_platform_tests FakeVideo.js)
   iv_add_test_js_library(iv_platform_tests FakeWorker.js)
   # The page's own script for the rail's buttons, as the page has it.

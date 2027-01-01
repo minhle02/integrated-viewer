@@ -6,11 +6,11 @@ This page describes how the app meets [INTENT.md](INTENT.md).
 
 This section lists each need of the explorer and how the design meets it.
 
-A **volume** is a place that files come from: the user's files, the captures, or the files of a host. A **capture** is the file that the app writes for one stream. A **tick** is a checkbox that selects a file for Save or Delete.
+A **volume** is a place that files come from: the user's files or the captures. A **capture** is the file that the app writes for one stream. A **tick** is a checkbox that selects a file for Save or Delete.
 
 | Need | How the design meets it |
 |---|---|
-| One tree for the disk, the captures and the host's logs | Each source is a **volume**. A root is a `FolderRef`. A `FolderRef` holds a volume and a path. |
+| One tree for the disk and the captures | Each source is a **volume**. A root is a `FolderRef`. A `FolderRef` holds a volume and a path. |
 | What a root can do differs by app | A `VolumeSpec` says what its volume allows. Its `VolumeOps` do the work. An empty function means the volume cannot do that thing. |
 | The explorer never waits | Each volume function answers later, on the UI thread. Work that waits for the disk or the browser runs on the pool. |
 | Files in use cannot be ticked | The app tells the explorer which files are open or written to. |
@@ -18,7 +18,7 @@ A **volume** is a place that files come from: the user's files, the captures, or
 **Philosophy**
 
 - The explorer feature is pure. It has state, messages and outs. It asks its parent for all work.
-- The explorer does not know desktop, web or host. It knows volumes.
+- The explorer does not know desktop or web. It knows volumes.
 - The app lists a folder only when the user opens it.
 - A volume follows its own rules, whoever asks. It refuses a path that is not its own.
 - The engine receives only files. It does not know folders.
@@ -177,8 +177,7 @@ This section lists the volumes of each app and what each volume allows.
 |---|---|---|---|---|---|---|
 | Desktop | `VOLUME_ID_CAPTURES` | `past-streaming-data`, the `temp-live-run` folder beside the program | the store's own files | yes | — | to a file |
 | Desktop | `VOLUME_ID_FILES` | none. The user opens folders. | `DiskFolders` | — | `.iv_cache` folders | — |
-| Web, engine in the page | `VOLUME_ID_CAPTURES` | `past-streaming-data`, the `temp-live-run` folder of the private file system (OPFS) | the store's own files | yes | — | as a download |
-| Web, host's engine | `VOLUME_ID_HOST` | the ticket's name | the host | — | — | as a download, if the host offers it |
+| Web | `VOLUME_ID_CAPTURES` | `past-streaming-data`, the `temp-live-run` folder of the private file system (OPFS) | the store's own files | yes | — | as a download |
 
 - The web app adds the captures volume only when the page can stream. Without that volume, the explorer has no root.
 - **On both platforms, the captures list through their store.** The store lists only the files with names that it gives. So the tree never shows the `.iv_cache` folder of the captures. The user cannot delete a file that is not a capture. Deleting a capture also deletes its cache.
@@ -264,43 +263,7 @@ This section covers the delete button on `.iv_cache` folders.
 - The volume accepts only that name. It refuses any other folder.
 - A cache that a window still holds is "in use". It stays.
 
-## 8. The host's files
-
-This section describes the calls that let the page list and save the host's logs.
-
-With a host's engine, `window.ivRemote` can also list the host's logs and save them. These calls belong to the host's own API. They sit next to `chooseFiles`. They are not engine requests. So the wire format does not change, and an older host still works.
-
-```ts
-interface IvRemote {
-  // send, onReceive, onClose, chooseFiles ...
-  /** The ticket's name: the root folder of list(). Without it, no root. */
-  rootFolder?: string;
-  /** What is in a folder of the host: `rootFolder`, or one of its folders. */
-  list?(folder: string): Promise<IvRemoteEntry[]>;
-  /** Starts a download of these files, one after another, as one file. */
-  save?(names: string[], fileName: string): Promise<void>;
-}
-interface IvRemoteEntry { name: string; folder: boolean; size?: number }
-```
-
-The full interface is in [IvRemote.ts](../../../apps/web-common/server/src/IvRemote.ts).
-
-- `list` and `save` are optional. [RemoteHostFiles](../../../modules/platform/include/iv/platform/RemoteHostFiles.h) asks `offersList()` and `offersSave()`. Then `WebVolumes::addHost` makes the volume from the answers.
-- The root's path is the ticket's name. A `name` is the whole name, such as `android-logs/log01`. `OpenFiles` takes that name. So ticked rows open with no change.
-- The host makes the joined download. The page only starts it. The browser streams the file from the host, so no log sits in the page's memory. The host checks access.
-- The page cannot know when a download ends. So "Saved" means that the download started. The size is not known.
-- A user can change the page. So the host must check each name against the ticket.
-
-The example host, [host.py](../../../sdk/python/examples/host.py), answers with JSON text messages and one HTTP route:
-
-```text
--> {"list": "android-logs"}                  <- {"entries": [{"name": "...", "folder": false, "size": 123}]}
--> {"save": ["android-logs/log01", ...]}     <- {"url": "/remote/save/<token>"}   (or {"error": "..."})
-```
-
-The page then fetches the URL with an `<a download>`. This JSON belongs to the example only. A real host can answer the promises in any way.
-
-## 9. Risks
+## 8. Risks
 
 This section lists the known risks and what each one does.
 

@@ -314,7 +314,7 @@ classDiagram
 - Each frame: step the menu bar runtime, step the logcat runtime, then `LogcatShell::draw`, which runs `HandOver` and the plugins and draws the window.
 - The theme comes from `MenuBarState::theme`. At the start, `apps::ThemeSettings::read` gives it. `MenuBarEffects` writes it on `KeepTheme`.
 - `iv_integrated_desktop` has the option `--fork TEXT`. Its `DesktopHost` has an open-window function that starts the program again with `ProcessStarter`, with the same `--adb`.
-- `logcat-web/index.html` reads `#fork=` with `BrowserWindow::takeFragment`. With `LocalWiring` and a streamer, its `WebHost` gets an open-window function that calls `BrowserWindow::openPage`. With `RemoteWiring`, or with no streamer, it gets none.
+- `logcat-web/index.html` reads `#fork=` with `BrowserWindow::takeFragment`. With a streamer, its `WebHost` gets an open-window function that calls `BrowserWindow::openPage`. With no streamer, it gets none.
 - `AppViewOffers::newWindow` is true when the host has an open-window function.
 
 ## 4. Pseudocode

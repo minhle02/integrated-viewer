@@ -15,21 +15,17 @@
 #include "ConfigSettingsParts.h"
 #include "FetchAssetSource.h"
 #include "ForkStart.h"
-#include "LocalWiring.h"
 #include "Provider.h"
 #include "PruneTask.h"
 #include "RailButtons.h"
-#include "RemoteWiring.h"
 #include "SetSeed.h"
 #include "ThemeSettings.h"
 #include "WebSystemCalls.h"
 #include "WebTempSave.h"
 #include "WindowTitle.h"
 #include "iv/logcat/app/AppSettings.h"
-#include "iv/platform/BrowserRemote.h"
 #include "iv/platform/BrowserWindow.h"
 #include "iv/platform/PageTitle.h"
-#include "iv/platform/RemoteFilePicker.h"
 #include "iv/ui/Theme.h"
 
 namespace iv::web {
@@ -129,18 +125,13 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_pool(Provider<platform::ThreadPool>::create()),
       m_saves(Provider<ports::TempFileStore>::createSaves()),
       m_pluginFiles(PLUGIN_FILES_FOLDER, *m_saves),
-      // The page has loaded the page's host.js, if it has one, before this.
-      m_wiring(platform::BrowserRemote::isOffered()
-                   ? std::unique_ptr<Wiring>(
-                         std::make_unique<RemoteWiring>(*m_window))
-                   : std::make_unique<LocalWiring>(*m_window, m_loop->router(),
-                                                   *m_pool, *m_caches,
-                                                   m_pluginFiles, downloads())),
+      m_wiring(*m_window, m_loop->router(), *m_pool, *m_caches, m_pluginFiles,
+               downloads()),
       m_running(m_loop->start()),
       m_ticket(forkTicket()),
       m_host(
           [this](logcat::Host::FilesDone i_done) {
-            m_wiring->chooseFiles(std::move(i_done));
+            m_wiring.chooseFiles(std::move(i_done));
           },
           *m_window,
           // A new tab of this page, in the frame of the click.
@@ -150,19 +141,19 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
           }),
       m_settingsBackend(Provider<ports::KvBackend>::create("default")),
       m_settings(openSettings(*m_settingsBackend)),
-      m_engines(m_wiring->engine(), m_window->waker()),
+      m_engines(m_wiring.engine(), m_window->waker()),
       m_gate(m_engines),
-      m_effects(m_gate, m_host, m_volumes, nullptr, m_wiring->streamer(),
+      m_effects(m_gate, m_host, m_volumes, nullptr, m_wiring.streamer(),
                 &m_settings),
       m_source(m_gate),
       m_runtime(logcat::AppSettings::read(&m_settings, apps::SetSeed::make()),
                 m_effects, sources(), m_window->waker()),
       m_logcatLink(m_runtime),
       m_links{&m_logcatLink},
-      m_linked(m_wiring->devices() != nullptr
+      m_linked(m_wiring.devices() != nullptr
                    ? std::span<apps::FeatureLink* const>(m_links)
                    : std::span<apps::FeatureLink* const>()),
-      m_barEffects(m_linked, m_wiring->devices(), &m_settings),
+      m_barEffects(m_linked, m_wiring.devices(), &m_settings),
       m_bar(barStart(), m_barEffects, barSources(), m_window->waker()),
       m_workers(m_window->waker()),
       // The plugins that ship with the page, then those that it fetched before
@@ -196,7 +187,7 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                .logcat = m_runtime,
                .links = m_linked,
                .title = m_title,
-               .devices = m_wiring->devices() != nullptr,
+               .devices = m_wiring.devices() != nullptr,
                .configHost = m_configHost,
                .settings = &m_settings},
               m_fonts),
@@ -218,18 +209,11 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
   m_plugins.host().setWorkerHelpers(&m_workers);
   m_effects.setSourceSaver(
       [this](const uint64_t i_number) { m_logSources.save(i_number); });
-  m_wiring->addVolumes(m_volumes);
-  if (platform::BrowserRemote::isOffered()) {
-    // The engine of this page is that of its host, whose files it reads.
-    m_engines.setRemote(m_wiring->engine());
-  }
-  // Only a page with a remote engine can ask to choose files at start.
-  const bool chooseFiles = platform::BrowserRemote::isOffered() &&
-                           platform::RemoteFilePicker::openFilesAtStart();
-  m_runtime.dispatch(logcat::AppStarted{m_volumes.specs(), chooseFiles});
+  m_wiring.addVolumes(m_volumes);
+  m_runtime.dispatch(logcat::AppStarted{m_volumes.specs()});
   // A fork goes on from the log of the tab that opened it.
   if (m_ticket) {
-    apps::ForkStart::check(*m_ticket, *m_wiring->captures(), *m_pool,
+    apps::ForkStart::check(*m_ticket, *m_wiring.captures(), *m_pool,
                            m_window->poster(), m_runtime.dispatcher());
   }
   // The browser's caches last only while the app is open. Those of a run that
@@ -252,7 +236,7 @@ std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>>
 WebApp::sources() {
   std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources{
       m_source};
-  if (logcat::Streamer* const streamer = m_wiring->streamer()) {
+  if (logcat::Streamer* const streamer = m_wiring.streamer()) {
     sources.emplace_back(m_streamSource.emplace(*streamer));
   }
   return sources;
@@ -261,7 +245,7 @@ WebApp::sources() {
 std::vector<std::reference_wrapper<mvu::Source<menubar::MenuBarMsg>>>
 WebApp::barSources() {
   std::vector<std::reference_wrapper<mvu::Source<menubar::MenuBarMsg>>> sources;
-  if (ports::DeviceService* const devices = m_wiring->devices()) {
+  if (ports::DeviceService* const devices = m_wiring.devices()) {
     sources.emplace_back(m_barSource.emplace(*devices, m_window->waker()));
   }
   return sources;
@@ -270,7 +254,7 @@ WebApp::barSources() {
 std::optional<logcat::ForkTicket> WebApp::forkTicket() const {
   // Taken out of the address on every page, so that a reload does not find it.
   const auto text = platform::BrowserWindow::takeFragment(FORK_KEY);
-  if (!text || m_wiring->captures() == nullptr) {
+  if (!text || m_wiring.captures() == nullptr) {
     return std::nullopt;
   }
   return apps::ForkStart::read(*text);

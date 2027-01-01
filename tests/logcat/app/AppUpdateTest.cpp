@@ -146,24 +146,6 @@ TEST_CASE("Browsing becomes a command to choose files") {
   REQUIRE(std::holds_alternative<ChooseFiles>(cmds.front()));
 }
 
-TEST_CASE("AppStarted with chooseFiles gives a command to choose files") {
-  AppState state;
-  const auto cmds = apply(state, AppStarted{{disk()}, true});
-  const auto chooses = std::ranges::count_if(cmds, [](const Cmd& i_cmd) {
-    return std::holds_alternative<ChooseFiles>(i_cmd);
-  });
-  CHECK(chooses == 1);
-}
-
-TEST_CASE("AppStarted without chooseFiles gives no command to choose files") {
-  AppState state;
-  const auto cmds = apply(state, AppStarted{{disk()}, false});
-  const auto chooses = std::ranges::count_if(cmds, [](const Cmd& i_cmd) {
-    return std::holds_alternative<ChooseFiles>(i_cmd);
-  });
-  CHECK(chooses == 0);
-}
-
 TEST_CASE("The explorer's requests become commands for the host") {
   AppState state;
   apply(state, AppStarted{{disk()}});

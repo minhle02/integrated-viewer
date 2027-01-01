@@ -6,15 +6,13 @@
 #include "WindowTask.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/platform/BrowserDownload.h"
-#include "iv/platform/RemoteHostFiles.h"
 #include "iv/ports/Executor.h"
 #include "iv/ports/TempFileStore.h"
 
 namespace iv::web {
 
 // The volumes of the web app. A browser opens no folder of its own, so a page
-// shows only the captures it keeps, and the files of a remote host. Both are
-// saved as downloads.
+// shows only the captures it keeps. They are saved as downloads.
 class WebVolumes {
  public:
   // How the captures are saved: joined into a file of i_saves, which is in
@@ -35,12 +33,6 @@ class WebVolumes {
                           const Downloads& i_downloads, ports::Executor& i_pool,
                           const apps::WindowTask::Post& i_post,
                           const std::function<void()>& i_wake);
-
-  // The files of a remote host, if it offers a listing of them. i_files must
-  // outlive the volumes.
-  static void addHost(logcat::Volumes& o_volumes,
-                      platform::RemoteHostFiles& i_files,
-                      const std::function<void()>& i_wake);
 };
 
 }  // namespace iv::web

@@ -1,4 +1,4 @@
-#include "LocalWiring.h"
+#include "Wiring.h"
 
 #include <filesystem>
 #include <utility>
@@ -11,11 +11,10 @@
 
 namespace iv::web {
 
-LocalWiring::LocalWiring(ui::Window& i_window, io::Router& o_router,
-                         platform::ThreadPool& i_pool,
-                         platform::OpfsCacheStore& i_caches,
-                         ports::FileSystem& i_temp,
-                         const WebVolumes::Downloads& i_downloads)
+Wiring::Wiring(ui::Window& i_window, io::Router& o_router,
+               platform::ThreadPool& i_pool, platform::OpfsCacheStore& i_caches,
+               ports::FileSystem& i_temp,
+               const WebVolumes::Downloads& i_downloads)
     : m_window(i_window),
       m_pool(i_pool),
       m_picked(Provider<platform::PickedFiles>::create()),
@@ -35,7 +34,7 @@ LocalWiring::LocalWiring(ui::Window& i_window, io::Router& o_router,
   }
 }
 
-void LocalWiring::chooseFiles(logcat::Host::FilesDone i_done) {
+void Wiring::chooseFiles(logcat::Host::FilesDone i_done) {
   // What the browser's chooser gives are the user's own files.
   m_picker->choose([done = std::move(i_done)](
                        const std::vector<std::filesystem::path>& i_paths) {
@@ -45,7 +44,7 @@ void LocalWiring::chooseFiles(logcat::Host::FilesDone i_done) {
 
 // A browser opens no folder of its own: the explorer shows only the captures of
 // earlier streams.
-void LocalWiring::addVolumes(logcat::Volumes& o_volumes) {
+void Wiring::addVolumes(logcat::Volumes& o_volumes) {
   if (!m_devices) {
     return;
   }
@@ -54,7 +53,7 @@ void LocalWiring::addVolumes(logcat::Volumes& o_volumes) {
                           m_pool, m_window.poster(), m_window.waker());
 }
 
-std::optional<LocalWiring::DeviceParts> LocalWiring::makeDeviceParts(
+std::optional<Wiring::DeviceParts> Wiring::makeDeviceParts(
     io::Router& o_router, std::function<void()> i_wake) {
   if (!platform::BrowserReactor::isOffered()) {
     return std::nullopt;

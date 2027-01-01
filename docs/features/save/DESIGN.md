@@ -37,7 +37,6 @@ flowchart LR
     Effects -->|VolumeOps::save| Volume
     Volume -->|desktop: FileConcat| Disk
     Volume -->|web: ConcatToTemp, then BrowserDownload| Downloads
-    Volume -->|web, host: RemoteHostFiles| Host
 ```
 
 ```mermaid
@@ -120,7 +119,7 @@ classDiagram
 | [FileConcat.h](../../../modules/platform/include/iv/platform/FileConcat.h) | Desktop: joins files on the disk |
 | [ConcatToTemp.h](../../../modules/platform/include/iv/platform/ConcatToTemp.h) | Web: joins files into one new file in a temporary store |
 | [BrowserDownload.h](../../../modules/platform/include/iv/platform/BrowserDownload.h) | Web: gives a file in the private file system to the browser as a download |
-| [DesktopVolumes.cpp](../../../apps/integrated-desktop/DesktopVolumes.cpp), [WebVolumes.cpp](../../../apps/logcat-web/WebVolumes.cpp) | Make the volumes of each app and their save functions |
+| [DesktopVolumes.cpp](../../../apps/desktop-common/DesktopVolumes.cpp), [WebVolumes.cpp](../../../apps/logcat-web/WebVolumes.cpp) | Make the volumes of each app and their save functions |
 
 ## 4. The save feature
 
@@ -155,8 +154,7 @@ This section lists how each volume saves, for each app.
 |---|---|---|---|
 | Desktop | captures | `SAVE_KIND_FILE` | `FileConcat::write`, on the pool |
 | Desktop | the user's files | `SAVE_KIND_NONE` | — |
-| Web, engine in the page | captures | `SAVE_KIND_DOWNLOAD` | `ConcatToTemp` on the pool, then `BrowserDownload` on the main thread |
-| Web, host's engine | the host's files | `SAVE_KIND_DOWNLOAD`, if the host offers saves | the host makes the download (`RemoteHostFiles::save`) |
+| Web | captures | `SAVE_KIND_DOWNLOAD` | `ConcatToTemp` on the pool, then `BrowserDownload` on the main thread |
 | VSCode (the app client) | captures | `SAVE_KIND_FILE` | One capture at a time. The extension copies the file (`ClientPort::copyFile`). |
 
 ### 5.1 Desktop: FileConcat

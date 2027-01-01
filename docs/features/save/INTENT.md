@@ -13,9 +13,9 @@ This section describes the Save buttons and the messages that show the result.
 - **Save in the Explorer.** The button is in the Explorer header, next to **Open**. **Delete** is alone at the right edge.
   - The button writes the content of all the ticked files to one file. It writes them one after the other.
   - The app orders the files by file name as written, then by path. The open dialog uses the same order.
-  - The button is on only when all the ticked files come from one place that can save. That place is either the past streaming data (the captures of the app) or the logs of a host. If the user ticks other files, or files of both kinds, the button is off.
+  - The button is on only when all the ticked files are past streaming data (the captures of the app). If the user ticks other files too, the button is off.
 - **The status bar shows the result.** It shows "Saving…", "Saved 12 MB to name.log", or "Not saved:" followed by the reason, in red.
-  - When a host makes the download, the app does not know the size. The status bar then shows "Saved to name.log".
+  - For a log that a plugin added, the plugin does the save and tells its state. See [log source](../log-source/INTENT.md).
   - The message disappears when the user opens files or starts a stream.
 - A button that is off has a tooltip. The tooltip tells the user why the button is off.
 
@@ -26,8 +26,8 @@ This section says where the file goes for each target.
 | Target | What happens |
 |---|---|
 | Desktop | The system's save dialog asks for the file. The dialog starts with the capture's name, such as `logcat-1796752557077246000.log`, or `combined.log` for several files. If the user picks a file that already exists, the system asks whether to replace it. |
-| Web, with the engine in the page | The app shows no dialog in any browser. All browsers then behave the same. The browser **downloads** the file to its download folder. The file has the capture's name, or `combined.log`. The browser can add `(1)` to a name that it already has. |
-| Web, with a host's engine | The top bar's Save is off. The Explorer's Save downloads the ticked logs of the host, if the host offers the download. |
+| Web | The app shows no dialog in any browser. All browsers then behave the same. The browser **downloads** the file to its download folder. The file has the capture's name, or `combined.log`. The browser can add `(1)` to a name that it already has. |
+| A log of a plugin | The top bar's **Save** calls the plugin, if the plugin gives a save. |
 | Web, with no devices | Save is off. |
 | VSCode | **Save Capture As…** saves the capture of a streaming tab. |
 

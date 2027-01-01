@@ -26,11 +26,10 @@ This section lists what the user sees and does in the Explorer.
 
 This section lists the roots on each platform.
 
-| Root | Desktop | Web, engine in the page | Web, host's engine |
-|---|---|---|---|
-| A folder the user opened | yes | no | no |
-| **past-streaming-data**: the captures of earlier streams | yes | yes, if the page can stream | no |
-| The host's logs, named after the ticket (such as `android-logs`) | no | no | yes, if the host offers a listing |
+| Root | Desktop | Web |
+|---|---|---|
+| A folder the user opened | yes | no |
+| **past-streaming-data**: the captures of earlier streams | yes | yes, if the page can stream |
 
 - The past streaming data is on the machine that runs the app, or in the browser. It is not on the Android device. The app does not browse the device.
 - The fixed roots stay. The user can close the folders that the user opened.
@@ -42,7 +41,7 @@ This section tells how the user deletes captures and caches. A **cache** is data
 
 **Captures.** The user ticks captures in **past-streaming-data**. Then the user presses **Delete**.
 
-- **Delete** is enabled only when every ticked file is a capture. If any other file is ticked, **Delete** is disabled, and its tooltip says "Only past streaming data can be deleted". For host files, the tooltip says "Files of the host are not deleted here".
+- **Delete** is enabled only when every ticked file is a capture. If any other file is ticked, **Delete** is disabled, and its tooltip says "Only past streaming data can be deleted".
 - A capture that is **in use** has no check box. The row says "in use". A capture is in use when the stream writes to it now, or when it is among the open files.
 - When the stream stops, its capture is no longer in use. The user can then tick, open, save and delete it. If the log on screen shows the capture, the deletion closes that log first.
 - The app first shows a question dialog:
@@ -60,17 +59,12 @@ This section tells how the user deletes captures and caches. A **cache** is data
 
 **Caches.** A folder named `.iv_cache` has a delete button in its row. The app first shows a question dialog that says: "Everything in this folder is deleted. The caches are made again when a file is opened." Only a folder with exactly that name has the button. A cache that a window still holds stays. The app shows it as "in use".
 
-## 4. The host's files
+## 4. Logs of a server
 
-This section tells what the user can do with the files that the host serves.
-
-- With a host's engine, the root lists the logs that the host serves. The list shows folders and sizes. **Open** opens the ticked logs.
-- **Save** downloads one file from the ticked logs, in file-name order, if the host offers it.
-- **Delete** is disabled for host files. The host owns the files.
-- A host that offers no listing has no root.
+The explorer does not show the logs of a server. A plugin shows them on a page of its own, and adds the log to the viewer. See [log source](../log-source/INTENT.md).
 
 ## 5. Open questions
 
 This section lists what is not decided yet.
 
-- One web app has one engine. The engine is either its own, or the host's. So the web app cannot show local files and host files together. A later design can let the browser's engine read the host's files, or join two engines. Nothing is decided.
+- None.

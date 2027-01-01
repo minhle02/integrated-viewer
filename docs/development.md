@@ -145,7 +145,7 @@ cd apps/web-common/server
 npm install
 npm run build           # the viewer and host.js, into dist/web/<app>
 npm run serve           # https://localhost:8443/logcat-web/. Use serve:plain for http://localhost:8080
-npm test                # the host's tests (Vitest)
+npm test                # the host's tests, and those of the Worker of remote-logs (Vitest)
 npm run typecheck
 ```
 
@@ -242,7 +242,7 @@ This section shows how to install and test the Python SDK. `ivlogcat`, in `sdk/p
 pip install ./sdk/python
 ```
 
-`ctest` runs the tests of the SDK against the real program. One of them is named "Python: the SDK over the program iv_logcat_host". `sdk/python/examples/host.py` is an example host. It serves the logs of a local zip to viewers over WebSocket:
+`ctest` runs the tests of the SDK against the real program. If Python has the package `websockets`, they also run the helper of the example plugin `remote-logs` against the example host. One of them is named "Python: the SDK over the program iv_logcat_host". `sdk/python/examples/host.py` is an example host. It serves the logs of a local zip to viewers over WebSocket:
 
 ```sh
 pip install websockets
@@ -570,10 +570,6 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 5d | Tick two captures of past-streaming-data. Press the Explorer's **Save** icon | The browser downloads one file, `combined.log`. It holds the two captures in the order of their names | |
 | 5e | Open the page with no devices. Press **Save** with no stream running | The button is off. Its tooltip says why | |
 | 5f | Save in Chrome, Firefox and Safari. Reload the page a day later | Each browser downloads the file. Safari is the browser that may refuse a download that comes late. The files made for it (`temp-save`) are gone after a day | |
-| 5g | With a host engine (`?ticket=…`, the example host), open the **Files** tab | One root, named after the ticket. It opens to the logs, with their sizes. It has no close button | |
-| 5h | Tick two of the host's logs. Press **Open** | The "put in order" dialog opens. Then the rows appear | |
-| 5i | Tick two of the host's logs. Press the Explorer's **Save** icon | One download holds both logs, in the order of their names. The status bar says "Saved to …" (no size) | |
-| 5j | Tick host logs, and check **Delete**. Then tick a capture and a host log together | **Delete** is off. It says "Files of the host are not deleted here". With both kinds ticked, **Save** is off too | |
 | 6 | Press **Stop**, then **Start** | The lines stay after **Stop**. **Start** makes an empty log and a new file | |
 | 7 | Start and Stop 15 times in a row | It keeps working | |
 | 8 | Disconnect the device while streaming | **Stream stopped** appears, with the reason. The lines that arrived stay | |
@@ -590,7 +586,7 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 19 | While the log streams, press **New window** | A new tab opens `logcat-web/#fork=…`. It joins the log of the first tab, then streams. The `#fork=` part leaves the address | |
 | 20 | Press **Stop**, then **New window** | The new tab opens the capture as a file | |
 | 21 | Turn on the pop-up blocker, then press **New window** | The status line says that a new window could not open | |
-| 22 | Open the page with a host engine (`?ticket=…`) | The menu bar shows the theme drop-down only. There is no device chooser, no **Start** and no **New window** | |
+| 22 | Open the page with no `host.js` | The menu bar shows the theme drop-down only. There is no device chooser, no **Start** and no **New window** | |
 | 23 | Search, then press the **×** of the search results. Click a line, then change the tab | The search results show only while there is a search. The selected line stays at the bottom of the side panel, under both tabs | |
 | 24 | Press **Settings** in the rail, then **Logcat** | The settings page shows **Appearance** and **Extensions**. The log is as you left it | |
 | 25 | Set `window.ivPlugins` in `host.js` to the folder of `sdk/lua/examples/search-groups`, reload, then search with groups | The plugin is in **Extensions**, and it colors the groups | |
@@ -900,7 +896,7 @@ These checks are for the title and the groups of the menu bar. Start the app wit
 | 4 | Stream on the Logcat page, then press **New window** | The new window shows the same title | |
 | 5 | On the Logcat page, rest the mouse on **View** | **View** is off. Its tooltip says **The Logcat page has no view settings** | |
 | 6 | Stop the adb server, and keep it from starting | **Device:** says **adb is not reachable** in red, then **Retry** and the reason. A reason that does not fit ends with dots, and its tooltip shows all of it | |
-| 7 | Web page with a remote engine: set `window.ivRemote.title` and `window.ivTitle` to two different texts | The title is that of `ivRemote` | |
+| 7 | Web page: set `window.ivRemote = {}` in `host.js` | The console says that it does nothing now, and names the example plugin | |
 
 #### Mirror display
 
@@ -1002,6 +998,23 @@ These checks are for the integrated web page. Open the browser console on the pa
 | 7 | Run `ivNav.addButton({icon: 'house'}, () => {})` | It throws a `TypeError`. No button shows | |
 | 8 | In `host.js`, add a button, then load the page | The button shows as soon as the viewer starts | |
 | 9 | Click a button while the Logcat page is shown | The function runs. The Logcat page stays | |
+
+### Logs of a server
+
+These checks use the example plugin [remote-logs](../sdk/lua/examples/remote-logs/README.md) and the example host. Its README tells how to start the host and add the plugin. Do each check on the desktop and on the web, unless the row says one. On the web, do the checks of **Save** in Chrome, Firefox and Safari.
+
+| # | Do this | The result | OK |
+|---|---|---|---|
+| 1 | Open **Tickets**, type the ticket, and press **Download** | The bar fills. Then the Logcat page shows the log, and the status line has the name of the ticket | |
+| 2 | Filter, search and scroll, then press **Save** | Desktop: the save dialog opens, and the file is the log. Web: the browser downloads `log.txt`. The status line says "Saved" | |
+| 3 | Desktop: press **Save**, then close the dialog | No message shows. **Save** is on again | |
+| 4 | Press **Read on server** | The log shows. Filters, search and bookmarks work as with a file | |
+| 5 | Press **Save** | The browser opens the link of the server in a new tab, and downloads the file. If it blocks the tab, the status line says "Not saved: blocked" | |
+| 6 | Copy more than 100,000 rows of the log of the server | The copy is complete | |
+| 7 | Open a file of your own, then press **Read on server** again | Each log shows, with the same filters | |
+| 8 | Stop the host while the log of the server shows | The app says that the connection is lost. Your own files still open | |
+| 9 | Type a ticket that the server does not have | The page says "Not opened: no ticket …" | |
+| 10 | Web: in the developer tools, compare the memory of a log of the server with that of the same log downloaded | Note both numbers | |
 
 ### VSCode
 

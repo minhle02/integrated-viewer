@@ -57,4 +57,4 @@ The integrated app and the logcat app, on desktop and on the web. VSCode and the
 
 - Logs of two sources in one list of rows.
 - A new connection after a loss. The plugin decides.
-- `window.ivRemote`. A plugin replaces it.
+- A link to a remote engine that the page gives. Only a plugin gives one.

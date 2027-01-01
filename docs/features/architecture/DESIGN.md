@@ -262,7 +262,7 @@ classDiagram
 | `DeviceService`, `ServerLauncher` | The devices, and the program that starts their server | `AdbDeviceService`, `ProcessServerLauncher` |
 | `Reactor` | The channels to the adb server and to programs, and the timers of the device loop. Nothing in it waits. | `PollReactor`, `BrowserReactor` |
 | `Executor`, `Task` | Run work on threads, by priority | `ThreadPool` |
-| `ByteLink` | Send one whole message to the other end of a connection | `BrowserRemote`, `FrameLink` |
+| `ByteLink` | Send one whole message to the other end of a connection | `HelperEngine`, `FrameLink` |
 | `PipeIn`, `PipeOut` | The ends of a pipe | `StdioPipes` |
 
 - A `ByteSource` only reads. Any thread may call `FileSystem::open`.
@@ -465,7 +465,7 @@ sequenceDiagram
 
 ### 6.4 Other apps
 
-- **Web.** `main` returns. The loop then continues through callbacks. So the objects live in a `WebApp` on the heap, for as long as the page is open. Nothing may rely on a destructor to save data. A `Wiring` object is chosen once. It gives the engine, the file chooser, the volumes and the streamer. `LocalWiring` is for an engine in the page. `RemoteWiring` is for an engine that a host runs. See [web](../web/DESIGN.md).
+- **Web.** `main` returns. The loop then continues through callbacks. So the objects live in a `WebApp` on the heap, for as long as the page is open. Nothing may rely on a destructor to save data. A `Wiring` object gives the engine of the page, the file chooser, the volumes and the streamer. See [web](../web/DESIGN.md).
 - **Command line.** `iv_cli` makes a `StdFileSystem`, a pool and an engine through `LocalBridge`.
 - **`iv_logcat_host`.** It reads its arguments. It takes control of stdin and stdout. It makes its ports. It runs a `HostProgram`. See [remote-engine](../remote-engine/DESIGN.md).
 - **VSCode.** The app runs in WebAssembly as an `AppClient`. The engine runs in `iv_logcat_host`. See [vscode](../vscode/DESIGN.md).

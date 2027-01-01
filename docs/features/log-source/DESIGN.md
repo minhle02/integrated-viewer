@@ -4,10 +4,10 @@ This document describes how the design meets [INTENT.md](INTENT.md). The words l
 
 ## 1. Summary
 
-| | As is | To be |
+| | Without plugins | With a plugin |
 |---|---|---|
-| Choice of the engine | One time, when the page starts | At each open, by `EngineSwitch` |
-| Link to a remote engine | `window.ivRemote`, JavaScript of the site | A helper of a plugin |
+| Choice of the engine | The engine of the app | At each open, by `EngineSwitch` |
+| Link to a remote engine | None | A helper of a plugin |
 | Files that a plugin downloads | The viewer cannot open them | Temporary files, on desktop and on the web |
 | **Save** of such logs | Fixed code of the app | A function of the plugin |
 
@@ -342,11 +342,11 @@ The app gets three small changes. None of them names a plugin:
 - The app refuses a name with a folder in it, and a path that it did not give to this plugin.
 - `saveAs` refuses a destination that is also a source, as [Save](../save/INTENT.md) does.
 
-### 5.5 `window.ivRemote`
+### 5.5 The example plugin
 
-A plugin replaces it, so there is one way to a remote engine. These parts go away: `BrowserRemote`, `RemoteFilePicker`, `RemoteHostFiles`, `RemoteWiring`, and the root of the host in the Explorer. A page that still sets `window.ivRemote` gets an error in the console.
+There is one way to a remote engine: a plugin. A page that still sets `window.ivRemote` gets an error in the console.
 
-The example plugin `remote-logs` shows both uses with the example host of the Python SDK, [host.py](../../../sdk/python/examples/host.py). Its Worker takes over the WebSocket code of [remote.ts](../../../apps/web-common/server/src/remote.ts). For the download it gets the URL of a save from the host, and uses `fetch`. The host does not change. Its save link works one time and has no `Range`, so it does not work with a tool that uses many connections.
+The example plugin [remote-logs](../../../sdk/lua/examples/remote-logs/README.md) shows both uses with the example host of the Python SDK, [host.py](../../../sdk/python/examples/host.py). For the download, its helper gets the URL of a save from the host, and fetches it. The save link of the host works one time and has no `Range`, so it does not work with a tool that uses many connections.
 
 ## 6. Limits and risks
 
@@ -366,6 +366,7 @@ The example plugin `remote-logs` shows both uses with the example host of the Py
 | `WindowSystemAccess` | Which URLs it opens, one dialog at a time, a browser with no dialog |
 | `PluginTempFiles` with a fake store | Names, paths of another plugin, the removal after 3 days, `saveAs` |
 | `DiskFolderStore`, `OpfsFolderStore` | Folders that are made, listed, removed and in use, files of a folder |
-| The Worker of the example | Binary messages to and from a WebSocket, a download in parts, a failed download, a lost connection |
+| The helpers of the example | The Worker: binary messages to and from a WebSocket, a download in parts, a failed download, a lost connection. The program: the same against the example host |
+| The Lua of the example | Both uses, their saves, a failed download, a source that does not open |
 | Lua | Each call, `onSave` with each report, an error in `onSave` |
 | By hand | Both uses on macOS, Windows and in the browser |

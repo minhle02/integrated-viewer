@@ -56,11 +56,9 @@ struct ToStream {
 struct ToTime {
   TimeMsg msg;
 };
-// The app has started, with these volumes. Sent once, before all else. With
-// chooseFiles, the app acts as if the user pressed "Open files" once.
+// The app has started, with these volumes. Sent once, before all else.
 struct AppStarted {
   std::vector<VolumeSpec> volumes;
-  bool chooseFiles = false;
 };
 struct EngineEvent {
   Event event;
