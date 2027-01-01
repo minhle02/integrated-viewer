@@ -279,6 +279,10 @@ iv_add_test(iv_bridge_rpc_tests
     bridge/RpcBridgeTest.cpp
   DEPS iv_bridge_rpc)
 
+iv_add_test(iv_bridge_switch_tests
+  SOURCES bridge/EngineSwitchTest.cpp
+  DEPS iv_bridge_switch)
+
 iv_add_test(iv_logcat_engine_tests
   SOURCES
     logcat/engine/BlockListTest.cpp
@@ -418,7 +422,8 @@ target_include_directories(iv_integration_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 # Natively, the app's tests also run with an engine that a host runs.
 if(NOT EMSCRIPTEN)
-  target_link_libraries(iv_integration_tests PRIVATE iv_bridge_rpc iv_host)
+  target_link_libraries(iv_integration_tests PRIVATE
+    iv_bridge_rpc iv_bridge_switch iv_host)
   target_compile_definitions(iv_integration_tests PRIVATE IV_TEST_REMOTE)
   # A view's client through the host program, with the client's fake port.
   target_sources(iv_integration_tests PRIVATE integration/ClientHostTest.cpp)

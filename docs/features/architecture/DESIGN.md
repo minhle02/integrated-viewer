@@ -12,7 +12,7 @@ A **module** is one CMake library. The build keeps each module in its own folder
 |---|---|---|
 | Front ends | Draw the state of the app. Turn input into messages. | `logcat/ui`, `ui-kit`, `ui-window`, `logcat/client`, and the TypeScript UI of VSCode |
 | App | Decide what the user sees. Hold the filters, the files, the scroll position, the selection and the bookmarks. | `logcat/app`, `mvu`, `table-model` |
-| Engine | Index, cache, filter and search logs. | `logcat/api`, `logcat/engine`, `logcat/core`, `logcat/wire`, `bridge/local`, `bridge/rpc` |
+| Engine | Index, cache, filter and search logs. | `logcat/api`, `logcat/engine`, `logcat/core`, `logcat/wire`, `bridge/local`, `bridge/rpc`, `bridge/switch` |
 | Platform | Open and make files. Run threads. Reach devices. | `ports`, `platform`, `device`, `adb`, `logcat/capture`, `base` |
 
 Two more parts are next to the layers:
@@ -157,6 +157,7 @@ flowchart TB
 | `iv_logcat_capture` | `iv_adb`, `iv_io`, `iv_logcat_api`, `iv_logcat_core`, `iv_ports` | UI, OS calls |
 | `iv_bridge_local` | `iv_logcat_api`, `iv_logcat_engine` | anything but giving the app an engine in its own process |
 | `iv_bridge_rpc` | `iv_logcat_api`, `iv_logcat_wire`, `iv_ports` | the network. It receives a link |
+| `iv_bridge_switch` | `iv_logcat_api`, `iv_ports` | what an engine is made of. It receives the engines |
 | `iv_logcat_app` | `iv_logcat_api`, `iv_logcat_core`, `iv_mvu`, `iv_ports`, `iv_table_model` | ImGui, OS calls, the engine |
 | `iv_logcat_client` | `iv_logcat_app`, `iv_bridge_rpc`, FlatBuffers | ImGui, the engine |
 | `iv_logcat_ui` | `iv_logcat_app`, `iv_ui_kit`, Dear ImGui | log processing |
@@ -558,6 +559,7 @@ The public headers of each module show what it gives. This table says what each 
 | `logcat/capture` | `CaptureService`: streams the logs of devices into captures |
 | `bridge/local` | `LocalBridge`: an engine in the process of the app |
 | `bridge/rpc` | `RpcBridge` and `RemoteStreamer`: an engine and a streamer at the other end of a link |
+| `bridge/switch` | `EngineSwitch`: one engine for the app, in front of a local one and a remote one |
 | `host` | `HostProgram`, `HostEngine`, `VirtualFileSystem`, the frames and their codecs |
 | `logcat/app` | the Elm layer, one folder for each feature: files, rows, log, filters, search, copy, bookmarks, stream, explorer, save, volumes |
 | `logcat/client` | `AppClient`: the app for a UI in another language, with `view.fbs` |
