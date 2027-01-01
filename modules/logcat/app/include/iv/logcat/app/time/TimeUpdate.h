@@ -21,6 +21,9 @@ class TimeUpdate {
 
   // Whether the engine has limits now.
   static bool isOn(const State& i_state);
+
+  // Whether something is entered that is not applied, nor on its way.
+  static bool isStaged(const State& i_state);
 };
 
 }  // namespace iv::logcat

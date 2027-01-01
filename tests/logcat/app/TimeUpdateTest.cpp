@@ -75,11 +75,37 @@ TEST_CASE("Entries that are wrong are not applied, and the panel says why") {
   CHECK(tell(state).empty());
   CHECK(state.problem.has_value());
   CHECK(TimeText::label(state.applied.limits) == "from 14:05");
-  // Typing takes the words away, and opening the panel again what was typed.
+  // It stays when the panel opens again. Typing takes the words away.
+  apply(state, TimePanelOpened{});
+  CHECK(state.problem.has_value());
   apply(state, TimeClockEdited{TIME_SIDE_FROM, "2"});
   CHECK_FALSE(state.problem.has_value());
+}
+
+TEST_CASE("What is entered waits for Apply, and Reset takes it back") {
+  TimeState state = filtered();
+  CHECK_FALSE(TimeUpdate::isStaged(state));
+  apply(state, TimeStampPasted{TIME_SIDE_FROM, {"11-20", "15:00:00.000"}});
+  CHECK(TimeUpdate::isStaged(state));
+  // The panel closes, and opens again for the second time.
   apply(state, TimePanelOpened{});
-  CHECK(state.entered.from.clock == "14:05");
+  tell(state);
+  CHECK(state.entered.from.clock == "15:00:00.000");
+  apply(state, TimeStampPasted{TIME_SIDE_TO, {"11-20", "16:00:00.000"}});
+
+  TimeState reverted = state;
+  CHECK(apply(reverted, TimeRevertPressed{}).empty());
+  CHECK(reverted.entered == reverted.applied.entries);
+  CHECK(reverted.entered.from == TimeEntry{"11-20", "14:05"});
+  CHECK_FALSE(TimeUpdate::isStaged(reverted));
+
+  // On its way to the engine, it does not wait for the user any more.
+  apply(state, TimeApplyPressed{});
+  CHECK_FALSE(TimeUpdate::isStaged(state));
+  CHECK(given(tell(state)) == "From 11-20 15:00:00.000 to 11-20 16:00:00.000");
+  CHECK_FALSE(TimeUpdate::isStaged(state));
+  apply(state, TimeReplied{});
+  CHECK_FALSE(TimeUpdate::isStaged(state));
 }
 
 TEST_CASE("The same limits again are not sent") {
@@ -96,6 +122,9 @@ TEST_CASE("The time of a line changes one limit, and not what is typed") {
   apply(state, TimeLinePicked{TIME_SIDE_TO, "11-21", "00:10:07.123"});
   CHECK(given(tell(state)) == "From 11-20 14:05:00.000 to 11-21 00:10:07.123");
   apply(state, TimeReplied{});
+  // What was typed for the other limit goes on waiting.
+  CHECK(state.entered.from.clock == "9");
+  CHECK(TimeUpdate::isStaged(state));
 
   // A From after To.
   apply(state, TimeLinePicked{TIME_SIDE_FROM, "11-21", "00:11:00.000"});

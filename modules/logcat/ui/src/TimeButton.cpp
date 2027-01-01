@@ -118,7 +118,9 @@ void limit(const TimeSide i_side, const TimeState& i_time,
                            .monospace = true,
                            .edit = edit},
                           i_look);
-  if (typed.changed) {
+  // Escape closes the panel. Dear ImGui takes back what was typed with it, but
+  // here that waits for the panel to open again.
+  if (typed.changed && !ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
     // Only into a field that had nothing in it: a text that the user has there
     // is never taken apart.
     auto stamp = TimeText::isBlank(entry.clock)
@@ -161,22 +163,32 @@ void panel(const TimeButtonInput& i_input, const ui::Look& i_look,
   note.width = PANEL_WIDTH;
   ui::Text::draw(note, i_look);
   const TimeState& time = i_input.time;
-  const TimeEntries& entered = time.entered;
-  if (ui::Button::draw(
-          {.id = "apply",
-           .label = "Apply",
-           .kind = ui::BUTTON_KIND_PRIMARY,
-           .disabled = time.isTooOld || entered == time.applied.entries},
-          i_look)) {
+  const bool isStaged = TimeUpdate::isStaged(time);
+  if (ui::Button::draw({.id = "apply",
+                        .label = "Apply",
+                        .kind = ui::BUTTON_KIND_PRIMARY,
+                        .disabled = time.isTooOld || !isStaged},
+                       i_look)) {
     i_dispatch.send(TimeApplyPressed{});
   }
   ImGui::SameLine(0.0F, ui::SPACING_8);
-  if (ui::Button::draw(
-          {.id = "clear",
-           .label = "Clear",
-           .disabled = !TimeUpdate::isOn(time) && entered == TimeEntries{}},
-          i_look)) {
+  if (ui::Button::draw({.id = "clear",
+                        .label = "Clear",
+                        .disabled = !TimeUpdate::isOn(time) &&
+                                    time.entered == TimeEntries{}},
+                       i_look)) {
     i_dispatch.send(TimeClearPressed{});
+  }
+  // Last, so that the others keep their places as it comes and goes.
+  if (isStaged) {
+    ImGui::SameLine(0.0F, ui::SPACING_8);
+    if (ui::Button::draw(
+            {.id = "reset",
+             .label = "Reset",
+             .tooltip = "Go back to the times that are applied now"},
+            i_look)) {
+      i_dispatch.send(TimeRevertPressed{});
+    }
   }
   ImGui::PopStyleVar();
 }

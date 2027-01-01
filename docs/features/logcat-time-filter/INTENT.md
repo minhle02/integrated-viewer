@@ -41,6 +41,8 @@ This section describes what the user sees.
   - With only **To**, the log shows all the lines up to that time.
 - The time can be short. `14:05` in **From** means `14:05:00.000`. `14:05` in **To** means `14:05:59.999`.
 - The user can paste a whole timestamp, such as `11-20 14:05:06.163`, into a time field that is empty or has only whitespace. **Copy as: Time** in the right-click menu gives one. The day goes to the drop-down and the time stays in the field. It applies with **Enter** or **Apply**. In a field with other text, the app changes nothing.
+- What the user enters stays in the panel until it is applied, also when the panel closes. So the user can copy the time of one line, paste it, and go back to the log for the second line. Another log or stream drops it.
+- While something is entered that is not applied, **Apply** stands out and a **Reset** button shows. **Reset** brings back the times that are applied now. At other times **Apply** is dim.
 - A limit with a day and no time covers the whole day.
 - The right-click menu of one line has **Show from this time** and **Show up to this time**. Each one sets a limit to the time of that line. The menu of the search results has them too. The menu of the widget does not, as it has no bookmarks either.
 - The time filter applies when the user presses **Enter** or the **Apply** button, picks a day, or uses the right-click menu.

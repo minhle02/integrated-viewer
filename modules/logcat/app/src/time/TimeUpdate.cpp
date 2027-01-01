@@ -61,10 +61,6 @@ void applyPending(TimeState& o_state, Outs& o_out) {
 // One function for each message. A message without one stops the build.
 
 void on(const TimePanelOpened&, TimeState& o_state, Outs& o_out) {
-  if (!o_state.pending && !o_state.sent) {
-    o_state.entered = o_state.applied.entries;
-  }
-  o_state.problem.reset();
   ask(o_state, o_out);
 }
 
@@ -95,11 +91,12 @@ void on(const TimeApplyPressed&, TimeState& o_state, Outs& o_out) {
   applyLater(o_state.entered, o_state, o_out);
 }
 
-// The other limit stays as it is applied, not as it is typed.
+// The other limit stays as it is applied. If something else is entered for it,
+// that goes on waiting.
 void on(const TimeLinePicked& i_msg, TimeState& o_state, Outs& o_out) {
   TimeEntries entries = o_state.applied.entries;
   sideOf(entries, i_msg.side) = {i_msg.day, i_msg.clock};
-  o_state.entered = entries;
+  sideOf(o_state.entered, i_msg.side) = {i_msg.day, i_msg.clock};
   applyLater(std::move(entries), o_state, o_out);
 }
 
@@ -108,6 +105,11 @@ void on(const TimeClearPressed&, TimeState& o_state, Outs& o_out) {
   o_state.problem.reset();
   o_state.pending = TimeEntries{};
   applyPending(o_state, o_out);
+}
+
+void on(const TimeRevertPressed&, TimeState& o_state, Outs&) {
+  o_state.entered = o_state.applied.entries;
+  o_state.problem.reset();
 }
 
 void on(const TimeCarried& i_msg, TimeState& o_state, Outs&) {
@@ -181,6 +183,12 @@ mvu::Step<TimeState, TimeOut> TimeUpdate::apply(TimeState i_state,
 
 bool TimeUpdate::isOn(const TimeState& i_state) {
   return i_state.applied.limits.from || i_state.applied.limits.to;
+}
+
+bool TimeUpdate::isStaged(const TimeState& i_state) {
+  const TimeEntries& entered = i_state.entered;
+  return entered != i_state.applied.entries && i_state.pending != entered &&
+         !(i_state.sent && i_state.sent->entries == entered);
 }
 
 }  // namespace iv::logcat

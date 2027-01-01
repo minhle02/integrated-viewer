@@ -18,7 +18,8 @@ struct CarriedTime {
 };
 
 struct TimeState {
-  TimeEntries entered;  // in the panel
+  // In the panel. It stays while the panel is closed, until it is applied.
+  TimeEntries entered;
   // What the engine took: the limits, and the entries they were read from.
   TimeChoice applied;
   std::vector<std::string> days;  // of the log, as last told

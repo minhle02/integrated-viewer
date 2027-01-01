@@ -191,7 +191,7 @@ A click on a chip opens the Logcat page.</p>
   <li><b>The day list</b> has the days of this log, in its order. A day alone covers the whole day.</li>
   <li><b>Short times:</b> <code>14:05</code> starts at <code>14:05:00.000</code> in From, and ends at <code>14:05:59.999</code> in To.</li>
   <li><b>Over midnight:</b> try <code>11-20 23:50</code> to <code>11-21 00:10</code>.</li>
-  <li>A day applies when it is picked. A time applies with Enter or the Apply button. A From that is later than To shows an error.</li>
+  <li>A day applies when it is picked. A time applies with Enter or the Apply button. Until then it stays in the panel, also when the panel closes, and Reset takes it back. A From that is later than To shows an error.</li>
 </ul>
 <h2>The level buttons</h2>
 <ul>
@@ -351,6 +351,18 @@ function drawTop() {
   drawPop();
 }
 
+// What is entered and not applied yet: Apply stands out, and Reset shows.
+function isStaged() {
+  const t = logNow().time, d = app.draft;
+  return ['fromDay', 'fromTime', 'toDay', 'toTime'].some(k => (d[k] ?? '') !== (t[k] ?? ''));
+}
+function popButtons() {
+  const t = logNow(), staged = isStaged();
+  return button({ label: 'Apply', act: 'apply-time', on: staged, off: !staged })
+    + button({ label: 'Clear', act: 'clear-time', off: !(t.limits.from || t.limits.to) && !app.error && !staged })
+    + (staged ? button({ label: 'Reset', act: 'reset-time' }) : '');
+}
+
 function drawPop() {
   if (!app.pop) { $('pop').innerHTML = ''; return; }
   const t = logNow(), d = app.draft, days = daysOf(t.lines);
@@ -358,7 +370,7 @@ function drawPop() {
     <input data-time="${key}" class="${app.error?.field === key ? 'bad' : ''}" placeholder="${key === 'from' ? '00:00:00.000' : '23:59:59.999'}" value="${esc(d[`${key}Time`])}" spellcheck="false"></div>`;
   const note = app.error ? app.error.error : t.limits.from || t.limits.to ? (t.lines.some(l => inLimits(l, t.limits)) ? '' : 'No line is between these times') : 'Example: 14:05 or 14:05:07.123';
   $('pop').innerHTML = `<div class="pop">${limit('from', 'From', 'The start')}${limit('to', 'To', 'The end')}<div class="note${app.error ? ' bad' : ''}">${note}</div>
-    <div class="acts">${button({ label: 'Apply', act: 'apply-time', on: true })}${button({ label: 'Clear', act: 'clear-time', off: !(t.limits.from || t.limits.to) && !app.error })}</div></div>`;
+    <div class="acts">${popButtons()}</div></div>`;
 }
 
 function drawSide() {
@@ -444,8 +456,9 @@ const ACTIONS = {
   side: k => { app.side = k; draw(); },
   noise: () => { app.noise = !app.noise; look(logNow()); draw(); },
   level: l => { const s = logNow().quick.levels; s.has(l) ? s.delete(l) : s.add(l); look(logNow()); draw(); },
-  pop: () => { app.pop = !app.pop; app.error = null; app.draft = { ...logNow().time }; draw(); },
+  pop: () => { app.pop = !app.pop; app.draft ??= { ...logNow().time }; draw(); },
   'apply-time': () => applyTyped(),
+  'reset-time': () => { app.draft = { ...logNow().time }; app.error = null; draw(); },
   'clear-time': () => setTime({ ...NO_TIME }),
   'from-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, fromDay: x.slice(0, 5), fromTime: x.slice(6) }); if (app.error) toast(app.error.error); },
   'to-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, toDay: x.slice(0, 5), toTime: x.slice(6) }); if (app.error) toast(app.error.error); },
@@ -497,6 +510,7 @@ document.addEventListener('input', e => {
   const key = e.target.dataset?.quick;
   if (key) { const t = logNow(); t.quick[key] = e.target.value; look(t); drawRows(); drawSearch(); drawStatus(); icons(); }
   else if (e.target.id === 'search') logNow().search = e.target.value;
+  else if (e.target.dataset.time) { app.draft[`${e.target.dataset.time}Time`] = e.target.value; document.querySelector('.pop .acts').innerHTML = popButtons(); }
 });
 // A time with no day takes the day of the other limit, or the first or last day of the log.
 function applyTyped() {

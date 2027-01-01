@@ -39,6 +39,7 @@
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/search/SearchPattern.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
+#include "iv/logcat/app/time/TimeUpdate.h"
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
@@ -125,6 +126,7 @@ constexpr Point PANEL_TO_DAY{80.0F, 56.0F};
 constexpr Point PANEL_FROM_CLOCK{240.0F, 24.0F};
 constexpr Point PANEL_APPLY{30.0F, 120.0F};
 constexpr Point PANEL_CLEAR{90.0F, 120.0F};
+constexpr Point PANEL_RESET{148.0F, 120.0F};
 // With more than one line, so no bookmark.
 constexpr Point MENU_FILE_NAMES{60.0F, 49.0F};
 constexpr Point MENU_MORE_FIELDS{60.0F, 121.0F};
@@ -1663,6 +1665,39 @@ TEST_CASE("UI: a pasted timestamp fills the day and the time") {
   CHECK(from == TimeEntry{"11-29", "09:05:00.00"});
   viewer.press(ImGuiKey_Enter);
   REQUIRE(viewer.shows(300U));
+}
+
+TEST_CASE("UI: an entered time waits while the panel is closed") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  const TimeState& time = viewer.state().time;
+  viewer.click(TIME_BUTTON);
+  const ImVec2 corner = Viewer::menuCorner();
+  const Point clock{corner.x + PANEL_FROM_CLOCK.x,
+                    corner.y + PANEL_FROM_CLOCK.y};
+  const Point reset{corner.x + PANEL_RESET.x, corner.y + PANEL_RESET.y};
+  viewer.click(clock);
+  viewer.type("9:05");
+
+  // Closed by a click in the log, and by Escape in the field.
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 3.0F * ROW});
+  CHECK(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+  CHECK(time.entered.from.clock == "9:05");
+  viewer.click(TIME_BUTTON);
+  viewer.click(clock);
+  viewer.press(ImGuiKey_End);
+  viewer.type(":30");
+  viewer.press(ImGuiKey_Escape);
+  CHECK(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+  CHECK(time.entered.from.clock == "9:05:30");
+
+  viewer.click(TIME_BUTTON);
+  viewer.click(reset);
+  CHECK(time.entered == TimeEntries{});
+  CHECK_FALSE(TimeUpdate::isOn(time));
+  CHECK(viewer.state().log.rows.rowCount == LINES);
 }
 
 TEST_CASE("UI: the right-click menu starts and ends the log at a line") {

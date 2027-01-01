@@ -12,7 +12,7 @@
 
 namespace iv::logcat {
 
-// The panel came up: it shows what is applied.
+// The panel came up. What was entered before and not applied is still there.
 struct TimePanelOpened {};
 // The panel wants to know the days again, as the log has grown.
 struct TimeDaysAsked {};
@@ -40,6 +40,8 @@ struct TimeLinePicked {
   std::string clock;
 };
 struct TimeClearPressed {};
+// Back to what is applied, without what was entered since.
+struct TimeRevertPressed {};
 // Limits for the next load of the log of another window.
 struct TimeCarried {
   CarriedTime carried;
@@ -65,7 +67,8 @@ struct TimeCarriedDropped {};
 using TimeMsg =
     std::variant<TimePanelOpened, TimeDaysAsked, TimeDayPicked, TimeClockEdited,
                  TimeStampPasted, TimeApplyPressed, TimeLinePicked,
-                 TimeClearPressed, TimeCarried, TimeDaysListed, TimeDaysRefused,
-                 TimeReplied, TimeReset, TimeCarriedLoaded, TimeCarriedDropped>;
+                 TimeClearPressed, TimeRevertPressed, TimeCarried,
+                 TimeDaysListed, TimeDaysRefused, TimeReplied, TimeReset,
+                 TimeCarriedLoaded, TimeCarriedDropped>;
 
 }  // namespace iv::logcat
