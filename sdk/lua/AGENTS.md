@@ -47,7 +47,7 @@ The check does not run the code. Do not tell the user that the plugin works beca
 
 - At load, only register: options, pages, the card, the logcat panel, painters, the field listener and handlers. Do not make components, and do not reach the device.
 - Make components in `build` or in a later task.
-- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines`, `dialog.pickFile`, `config.apply` and all reads.
+- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines`, `dialog.pickFile`, `tempFiles.*`, `config.apply` and all reads.
 - These calls do not wait, but they work only in a task: `config.get`, `storage.set` and `storage.get`.
 - A logcat painter cannot wait. It runs for each row that comes on screen, so keep it fast.
 

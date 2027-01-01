@@ -5,7 +5,7 @@
 add_library(iv_apps_window STATIC
   AppearancePart.cpp ConfigSettingsParts.cpp ConfigWindow.cpp
   ConnectionPart.cpp FilterSetsPart.cpp LogcatPart.cpp LogcatShell.cpp
-  RailButtons.cpp
+  PluginTempFiles.cpp RailButtons.cpp
   RemoteChips.cpp SettingsPageEffects.cpp WindowAdbDeviceChannel.cpp
   WindowConfigAccess.cpp
   WindowFieldSuggester.cpp WindowLogAccess.cpp WindowLogPainter.cpp

@@ -17,10 +17,12 @@
 #include "ForkStart.h"
 #include "LocalWiring.h"
 #include "Provider.h"
+#include "PruneTask.h"
 #include "RailButtons.h"
 #include "RemoteWiring.h"
 #include "SetSeed.h"
 #include "ThemeSettings.h"
+#include "WebTempSave.h"
 #include "WindowTitle.h"
 #include "iv/logcat/app/AppSettings.h"
 #include "iv/platform/BrowserRemote.h"
@@ -36,6 +38,10 @@ namespace {
 constexpr const char* FORK_KEY = "fork";
 // A frame this long after a change of the settings writes them.
 constexpr uint32_t SETTINGS_WAIT_MS = 600U;
+// The folder of the plugins' files, in the page's private file system.
+constexpr const char* PLUGIN_FILES_FOLDER = "temp-plugin";
+// How long the files made for downloads are kept.
+constexpr std::chrono::hours SAVES_KEPT{24};
 
 // Removes the caches no tab holds. It runs once, at the start, on the pool,
 // since the main thread may not wait for the browser.
@@ -120,12 +126,15 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_deviceJobs(m_loop->router()),
       m_caches(Provider<platform::OpfsCacheStore>::create()),
       m_pool(Provider<platform::ThreadPool>::create()),
+      m_saves(Provider<ports::TempFileStore>::createSaves()),
+      m_pluginFiles(PLUGIN_FILES_FOLDER, *m_saves),
       // The page has loaded the page's host.js, if it has one, before this.
       m_wiring(platform::BrowserRemote::isOffered()
                    ? std::unique_ptr<Wiring>(
                          std::make_unique<RemoteWiring>(*m_window))
                    : std::make_unique<LocalWiring>(*m_window, m_loop->router(),
-                                                   *m_pool, *m_caches)),
+                                                   *m_pool, *m_caches,
+                                                   m_pluginFiles, downloads())),
       m_running(m_loop->start()),
       m_ticket(forkTicket()),
       m_host(
@@ -166,6 +175,11 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                      },
                  .packCache = "/plugin-cache"},
                 &m_settings, std::make_unique<FetchAssetSource>()),
+      m_tempFiles(m_pluginFiles, PLUGIN_FILES_FOLDER, *m_pool,
+                  m_window->poster(),
+                  WebTempSave::make(m_pluginFiles, downloads(), *m_pool,
+                                    m_window->poster(), m_window->waker()),
+                  m_plugins.host()),
       m_logAccess(
           m_gate, m_plugins.host(),
           [this]() -> const logcat::AppState& { return m_runtime.state(); },
@@ -200,9 +214,17 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
   // The browser's caches last only while the app is open. Those of a run that
   // ended are removed now, as the page could not wait for that as it closed.
   m_pool->post(std::make_unique<ClearCachesTask>(*m_caches));
+  // The files made for downloads cannot be removed as the browser takes them,
+  // as it is not known when it is done: they go at a later start.
+  m_pool->post(std::make_unique<apps::PruneTask>(*m_saves, SAVES_KEPT));
+  m_tempFiles.prune();
   // A page that is hidden or closed has no more frames to write in.
   emscripten_set_visibilitychange_callback(this, false, onVisibility);
   emscripten_set_beforeunload_callback(this, onBeforeUnload);
+}
+
+WebVolumes::Downloads WebApp::downloads() {
+  return {*m_saves, Provider<ports::TempFileStore>::savesFolder(), m_download};
 }
 
 std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>>

@@ -797,6 +797,39 @@ dialog = {}
 ---@return string name The name of the file, or the reason: "busy" while another file chooser is open, "cancelled", "too large" (more than 1 MB)
 function dialog.pickFile() end
 
+-- Temporary files -----------------------------------------------------------
+-- docs/features/log-source/DESIGN.md, section 2.1
+
+---Files that a helper of the plugin writes, such as a log that it downloads.
+---The app removes them 3 days after they were made.
+tempFiles = {}
+
+---Waits. Makes a new place for a file, with a folder of its own. The file is
+---not there yet: give the path to a helper, which writes it. On the web, the
+---path is from the root of OPFS, and a Worker opens it with
+---`navigator.storage.getDirectory()`. In a task only.
+---@param name string The name that the user sees. No folder, no character that Windows refuses, at most 200 bytes
+---@return string? path
+---@return string? reason "bad name", or why the folder is not there
+function tempFiles.create(name) end
+
+---Waits. Removes a file of this plugin, with its folder. A file that is gone
+---already is no error. In a task only.
+---@param path string A path from `tempFiles.create`
+---@return true? ok
+---@return string? reason "in use", "not a temporary file of this plugin", or another
+function tempFiles.remove(path) end
+
+---Waits. Saves files of this plugin as one file, joined in the order of the
+---list. On desktop, the user picks the place. On the web, the browser downloads
+---the file, and continues after this call: do not remove the files immediately.
+---In a task only.
+---@param paths string[] Paths from `tempFiles.create`
+---@param name string The name that the save starts with
+---@return string? name The name of the saved file
+---@return string? reason "cancelled", "busy" while another save is open, "bad name", "not a temporary file of this plugin", or another
+function tempFiles.saveAs(paths, name) end
+
 ---The configuration of the app, as the text of a configuration file.
 config = {}
 

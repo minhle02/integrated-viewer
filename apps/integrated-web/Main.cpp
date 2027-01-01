@@ -34,6 +34,7 @@
 #include "LogcatPart.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
+#include "PluginTempFiles.h"
 #include "PruneTask.h"
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
@@ -46,6 +47,7 @@
 #include "WebConfigHost.h"
 #include "WebHost.h"
 #include "WebMirror.h"
+#include "WebTempSave.h"
 #include "WebVolumes.h"
 #include "WindowConfigAccess.h"
 #include "WindowLogAccess.h"
@@ -88,6 +90,7 @@
 #include "iv/platform/BrowserWindow.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/OpfsFolderStore.h"
 #include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/PageTitle.h"
 #include "iv/platform/PickedFiles.h"
@@ -134,6 +137,7 @@ constexpr const char* FORK_KEY = "fork";
 // so that both pages share their captures.
 constexpr const char* CAPTURES_FOLDER = "temp-live-run";
 constexpr const char* SAVES_FOLDER = "temp-save";
+constexpr const char* PLUGIN_FILES_FOLDER = "temp-plugin";
 // The files made for downloads cannot be removed as the browser takes them,
 // as it is not known when it is done: they go at a later start.
 constexpr std::chrono::hours SAVES_KEPT{24};
@@ -446,6 +450,13 @@ class WebApp {
         m_pool(workerCount()),
         m_captures(CAPTURES_FOLDER, "logcat"),
         m_saves(SAVES_FOLDER, "save"),
+        m_pluginFiles(PLUGIN_FILES_FOLDER, m_saves),
+        m_tempFiles(
+            m_pluginFiles, PLUGIN_FILES_FOLDER, m_pool, m_window->poster(),
+            web::WebTempSave::make(m_pluginFiles,
+                                   {m_saves, SAVES_FOLDER, m_download}, m_pool,
+                                   m_window->poster(), m_window->waker()),
+            m_plugins.host()),
         m_streamer(m_loop->router(), *m_devices, m_captures, m_window->waker()),
         m_running(m_loop->start()),
         m_picker(m_picked),
@@ -597,6 +608,7 @@ class WebApp {
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
     m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));
     m_pool.post(std::make_unique<ClearCachesTask>(m_caches));
+    m_tempFiles.prune();
     m_widgets.at(WIDGET_SCRCPY) = [this] {
       m_first.view().draw(
           m_first.runtime().state(), m_look, m_first.runtime().dispatcher(),
@@ -643,6 +655,7 @@ class WebApp {
   logcat::Engine& makeEngine() {
     m_files.route(ports::VOLUME_ID_FILES, m_pickedFiles);
     m_files.route(ports::VOLUME_ID_CAPTURES, m_captures);
+    m_files.route(ports::VOLUME_ID_TEMP, m_pluginFiles);
     logcat::EngineSettings settings;
     settings.bufferCount = workerCount() + 1U;
     m_engine = bridge::LocalBridge::connect(
@@ -701,6 +714,9 @@ class WebApp {
   platform::OpfsTempFileStore m_captures;
   platform::OpfsTempFileStore m_saves;  // the files that are downloaded
   platform::BrowserDownload m_download;
+  // The files that the helpers of the plugins write, on the thread of m_saves.
+  platform::OpfsFolderStore m_pluginFiles;
+  apps::PluginTempFiles m_tempFiles;
   logcat::CaptureService m_streamer;
   // After the last feature of the loop, so that the loop stops first.
   platform::ProgramLoop::Running m_running;

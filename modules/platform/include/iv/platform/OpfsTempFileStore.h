@@ -1,6 +1,7 @@
 #pragma once
 
 #include <emscripten/proxying.h>
+#include <pthread.h>
 
 #include <chrono>
 #include <expected>
@@ -31,6 +32,14 @@ class OpfsTempFileStore final : public ports::TempFileStore {
   // Ends the thread and waits for it, so not on the main thread. What the store
   // gave out must be gone by then.
   ~OpfsTempFileStore() override;
+
+  // The store's thread, where another store of OPFS may make its calls too. It
+  // lives as long as this object.
+  struct Worker {
+    emscripten::ProxyingQueue& queue;
+    pthread_t thread;
+  };
+  Worker worker();
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
       const ports::FileRef& i_file) override;

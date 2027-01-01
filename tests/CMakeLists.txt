@@ -116,6 +116,7 @@ if(UNIX)
 endif()
 if(NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE platform/DiskCacheStoreTest.cpp
+    platform/DiskFolderStoreTest.cpp
     platform/DiskFoldersTest.cpp
     platform/DiskKvBackendTest.cpp
     platform/FileConcatTest.cpp)
@@ -161,6 +162,7 @@ if(EMSCRIPTEN)
     platform/web/BrowserVideoTest.cpp
     platform/web/BrowserWorkerTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
+    platform/web/OpfsFolderStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp
     platform/web/PageTitleTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
@@ -532,6 +534,7 @@ if(IV_BUILD_UI)
       plugin/lua/LuaPagesTest.cpp plugin/lua/LuaHelperTest.cpp
       plugin/lua/LuaFuzzyTest.cpp
       plugin/lua/LuaLogPainterTest.cpp plugin/lua/LuaConfigTest.cpp
+      plugin/lua/LuaTempFilesTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -593,6 +596,7 @@ if(IV_BUILD_UI)
       integrated/common/AutoStartTest.cpp
       integrated/common/FeatureLinksTest.cpp
       integrated/common/PanelOverlayTest.cpp
+      integrated/common/PluginTempFilesTest.cpp
       integrated/common/RailButtonsTest.cpp
       integrated/common/SettingsPartsTest.cpp
       integrated/common/ShellPartsTest.cpp

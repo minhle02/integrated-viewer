@@ -26,6 +26,7 @@
 #include "DesktopConfigHost.h"
 #include "DesktopHost.h"
 #include "DesktopMirror.h"
+#include "DesktopTempSave.h"
 #include "DesktopVolumes.h"
 #include "ForkProcess.h"
 #include "ForkStart.h"
@@ -39,6 +40,7 @@
 #include "LogcatPicture.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
+#include "PluginTempFiles.h"
 #include "PruneTask.h"
 #include "RemoteChips.h"
 #include "ScrcpyLink.h"
@@ -86,6 +88,7 @@
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/CommandLine.h"
 #include "iv/platform/DiskCacheStore.h"
+#include "iv/platform/DiskFolderStore.h"
 #include "iv/platform/DiskKvBackend.h"
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ExecutablePath.h"
@@ -293,6 +296,10 @@ int32_t run(const Options& i_options) {
   const platform::ProgramLoop::Running running = (*loop)->start();
   disk->route(ports::VOLUME_ID_FILES, diskFiles);
   disk->route(ports::VOLUME_ID_CAPTURES, captures);
+  // The files that the helpers of the plugins write.
+  const std::filesystem::path pluginFilesFolder = beside("temp-plugin");
+  platform::DiskFolderStore pluginFiles(pluginFilesFolder);
+  disk->route(ports::VOLUME_ID_TEMP, pluginFiles);
   // A picture of the window leaves no cache beside the files it shows.
   std::optional<platform::DiskCacheStore> caches;
   if (!i_options.screenshot) {
@@ -300,6 +307,11 @@ int32_t run(const Options& i_options) {
   }
   platform::ThreadPool pool(workerCount());
   pool.post(std::make_unique<apps::PruneTask>(captures));
+  apps::PluginTempFiles tempFiles(
+      pluginFiles, pluginFilesFolder, pool, screen.poster(),
+      desktop::DesktopTempSave::make(screen, pool, screen.poster()),
+      plugins.host());
+  tempFiles.prune();
   logcat::EngineSettings engineSettings;
   engineSettings.bufferCount = workerCount() + 1U;
   auto engine = bridge::LocalBridge::connect(

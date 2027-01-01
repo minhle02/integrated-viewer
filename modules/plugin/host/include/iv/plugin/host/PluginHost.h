@@ -72,6 +72,8 @@ class PluginHost {
   // their calls get a reason.
   void setConfigAccess(ConfigAccess* o_config);
   void setFilePicker(FilePicker* o_files);
+  // The temporary files of the plugins, the same way.
+  void setTempFiles(TempFiles* o_files);
 
   // Whether a plugin has a function of config.onChanged, and whether one has
   // seen no configuration yet.

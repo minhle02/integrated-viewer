@@ -278,6 +278,7 @@ enum VolumeId : uint8_t {
   VOLUME_ID_FILES = 0,  // the user's own: on disk, or picked in a browser
   VOLUME_ID_CAPTURES,   // the logs the app wrote from streams
   VOLUME_ID_HOST,       // those a remote host serves
+  VOLUME_ID_TEMP,       // those the plugins' helpers made
   VOLUME_ID_MAX,
 };
 
@@ -297,12 +298,12 @@ This section says which file system opens the files of each volume.
 
 The engine opens every file through one `FileSystem`. An app gives the engine a `RoutedFileSystem` ([RoutedFileSystem.h](../../../modules/platform/include/iv/platform/RoutedFileSystem.h)). The `RoutedFileSystem` sends each `FileRef` to the file system of its volume. A volume that the app does not route is "not found".
 
-| App | `FILES` | `CAPTURES` | `HOST` |
-|---|---|---|---|
-| Desktop | `StdFileSystem` | `DiskTempFileStore` | — |
-| Command line | `StdFileSystem` | — | — |
-| Web, with its own engine | `BrowserFileSystem` | `OpfsTempFileStore`, if the page offers devices | — |
-| `iv_logcat_host` | `StdFileSystem`, only with `--open-paths` | `DiskTempFileStore`, only with `--streams` | `VirtualFileSystem` |
+| App | `FILES` | `CAPTURES` | `HOST` | `TEMP` |
+|---|---|---|---|---|
+| Desktop | `StdFileSystem` | `DiskTempFileStore` | — | `DiskFolderStore` |
+| Command line | `StdFileSystem` | — | — | — |
+| Web, with its own engine | `BrowserFileSystem` | `OpfsTempFileStore`, if the page offers devices | — | `OpfsFolderStore` |
+| `iv_logcat_host` | `StdFileSystem`, only with `--open-paths` | `DiskTempFileStore`, only with `--streams` | `VirtualFileSystem` | — |
 
 ```mermaid
 flowchart LR

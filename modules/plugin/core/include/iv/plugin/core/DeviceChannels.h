@@ -12,6 +12,7 @@
 #include "iv/plugin/core/ConfigAccess.h"
 #include "iv/plugin/core/DeviceStream.h"
 #include "iv/plugin/core/LogAccess.h"
+#include "iv/plugin/core/TempFiles.h"
 
 namespace iv::plugin {
 
@@ -165,6 +166,8 @@ struct PluginChannels {
   // a reason.
   ConfigAccess* config = nullptr;
   FilePicker* files = nullptr;
+  // The temporary files of the plugins. Null: the calls get a reason.
+  TempFiles* temp = nullptr;
 };
 
 }  // namespace iv::plugin

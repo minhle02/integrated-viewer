@@ -77,6 +77,7 @@ This section is the contract with the authors of plugins. The [types file](../..
 | `scrcpyChannel` | Keys, touches and text through the first mirror |
 | `firstMirrorWindowsOverlay` | Shapes and input over the picture of the first mirror (API 2's `overlay`) |
 | `secondMirrorWindowsOverlay` | The same, over the picture of the second mirror |
+| `tempFiles` | Temporary files that helpers write: [log source](../log-source/DESIGN.md#21-temporary-files) |
 | `assets` | The declared assets of the plugin (API 2) |
 | `require`, `print` | Lua files of the plugin, and the plugin log |
 
@@ -99,7 +100,7 @@ A plugin's code runs in one of three places:
 | `ui.*` constructors, component methods | no | yes | yes |
 | `options.get`, `options.set` | no | yes | yes |
 | `task.spawn` | yes: the task starts after the load | yes | yes |
-| Calls that wait: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawnProcess`, `helper.spawnWorker`, reads | no | yes | no |
+| Calls that wait: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawnProcess`, `helper.spawnWorker`, `tempFiles.*`, reads | no | yes | no |
 | `scrcpyChannel.key`, `.touch`, `.text`, `adbDeviceChannel.shell` | no | yes | yes |
 | `require`, `print`, `system.*` | yes | yes | yes |
 

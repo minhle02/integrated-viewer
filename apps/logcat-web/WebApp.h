@@ -14,8 +14,10 @@
 #include "LogcatLink.h"
 #include "LogcatShell.h"
 #include "MenuBarEffects.h"
+#include "PluginTempFiles.h"
 #include "WebConfigHost.h"
 #include "WebHost.h"
+#include "WebVolumes.h"
 #include "WindowLogAccess.h"
 #include "WindowPlugins.h"
 #include "Wiring.h"
@@ -33,8 +35,11 @@
 #include "iv/menubar/app/MenuBarSource.h"
 #include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserDownload.h"
 #include "iv/platform/BrowserNav.h"
 #include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/OpfsFolderStore.h"
+#include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/ProgramLoop.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/KvBackend.h"
@@ -66,6 +71,9 @@ class WebApp {
   WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
          const ui::FontSet i_fonts, std::optional<std::string> i_title);
 
+  // Where a download is made.
+  WebVolumes::Downloads downloads();
+
   // Where the app's messages come from: the engine, and the streamer if the
   // page has one.
   std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources();
@@ -95,6 +103,11 @@ class WebApp {
   // the start on every page, as an earlier visit may have left some.
   std::unique_ptr<platform::OpfsCacheStore> m_caches;
   std::unique_ptr<platform::ThreadPool> m_pool;
+  // Where the files to download are made, and the files that the helpers of
+  // the plugins write, on the same thread.
+  std::unique_ptr<platform::OpfsTempFileStore> m_saves;
+  platform::BrowserDownload m_download;
+  platform::OpfsFolderStore m_pluginFiles;
   // After what it uses, and before what holds a reference to it.
   std::unique_ptr<Wiring> m_wiring;
   // After the last feature of the loop, so that the loop stops first.
@@ -123,6 +136,7 @@ class WebApp {
   // The helpers of the plugins, as Workers of the page: before the plugins.
   BrowserWorkerHelpers m_workers;
   apps::WindowPlugins m_plugins;
+  apps::PluginTempFiles m_tempFiles;
   apps::WindowLogAccess m_logAccess;
   apps::WebConfigHost m_configHost;
   apps::LogcatShell m_shell;

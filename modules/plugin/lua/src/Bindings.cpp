@@ -28,6 +28,7 @@
 #include "ScriptError.h"
 #include "StreamBindings.h"
 #include "TaskScheduler.h"
+#include "TempFileBindings.h"
 #include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/KeyNames.h"
 #include "iv/plugin/core/Layout.h"
@@ -1348,6 +1349,7 @@ void Bindings::install(lua_State* const o_lua) {
   HelperBindings::install(o_lua);
   FuzzyBindings::install(o_lua);
   LogcatBindings::install(o_lua);
+  TempFileBindings::install(o_lua);
 
   luaL_newmetatable(o_lua, TASK_TYPE);
   lua_pushcfunction(o_lua, collectTask);

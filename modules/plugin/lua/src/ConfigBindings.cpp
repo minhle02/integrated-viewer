@@ -36,16 +36,6 @@ void onlyInTask(lua_State* const o_lua, const char* const i_what) {
   }
 }
 
-int pushRefusal(lua_State* const o_lua, const char* const i_reason) {
-  lua_pushnil(o_lua);
-  lua_pushstring(o_lua, i_reason);
-  return 2;
-}
-
-void pushText(lua_State* const o_lua, const std::string_view i_text) {
-  lua_pushlstring(o_lua, i_text.data(), i_text.size());
-}
-
 // ---- plugin.onStart
 
 // plugin.onStart(function() end)

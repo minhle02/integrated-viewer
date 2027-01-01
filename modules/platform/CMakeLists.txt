@@ -47,6 +47,7 @@ endif()
 # The browser keeps its caches in its private file system instead.
 if(NOT EMSCRIPTEN)
   target_sources(iv_platform PRIVATE src/DiskCacheStore.cpp
+    src/DiskFolderStore.cpp
     src/DiskFolders.cpp
     src/DiskKvBackend.cpp
     src/FileConcat.cpp
@@ -98,6 +99,7 @@ if(EMSCRIPTEN)
     src/web/BrowserWorker.cpp
     src/web/BrowserWindow.cpp
     src/web/OpfsCacheStore.cpp
+    src/web/OpfsFolderStore.cpp
     src/web/OpfsTempFileStore.cpp
     src/web/PageTitle.cpp
     src/web/PickedFiles.cpp

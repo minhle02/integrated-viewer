@@ -42,9 +42,11 @@ Provider<platform::BrowserFilePicker>::create(platform::PickedFiles& o_files) {
 
 std::unique_ptr<platform::RoutedFileSystem>
 Provider<platform::RoutedFileSystem>::create(ports::FileSystem& i_picked,
+                                             ports::FileSystem& i_temp,
                                              ports::TempFileStore* i_captures) {
   auto files = std::make_unique<platform::RoutedFileSystem>();
   files->route(ports::VOLUME_ID_FILES, i_picked);
+  files->route(ports::VOLUME_ID_TEMP, i_temp);
   if (i_captures != nullptr) {
     files->route(ports::VOLUME_ID_CAPTURES, *i_captures);
   }
@@ -133,7 +135,7 @@ std::filesystem::path Provider<ports::TempFileStore>::savesFolder() {
   return "temp-save";
 }
 
-std::unique_ptr<ports::TempFileStore>
+std::unique_ptr<platform::OpfsTempFileStore>
 Provider<ports::TempFileStore>::createSaves() {
   return std::make_unique<platform::OpfsTempFileStore>(savesFolder().string(),
                                                        "save");

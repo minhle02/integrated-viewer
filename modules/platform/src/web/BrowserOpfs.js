@@ -205,18 +205,56 @@ addToLibrary({
   },
 
   ivWebOpfsRemove__deps: ['$ivOpfsIsHeld', '$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
-  ivWebOpfsRemove: (folderText, nameText, context, value, error) => {
+  ivWebOpfsRemove: (folderText, nameText, isFolder, context, value, error) => {
     const folder = UTF8ToString(folderText);
     const name = UTF8ToString(nameText);
     ivOpfsAnswer(context, value, error, async () => {
       // 0 if it was removed, 1 if it is held open, such as by another tab, and
       // 2 if it was not there.
       try {
-        await (await ivOpfsFolder(folder, false)).removeEntry(name);
+        await (await ivOpfsFolder(folder, false)).removeEntry(name, {recursive: !!isFolder});
       } catch (why) {
         if (ivOpfsIsHeld(why)) return 1;
         if (why.name === 'NotFoundError') return 2;
         throw why;
+      }
+      return 0;
+    });
+  },
+
+  ivWebOpfsMakeFolder__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString'],
+  ivWebOpfsMakeFolder: (folderText, nameText, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    const name = UTF8ToString(nameText);
+    ivOpfsAnswer(context, value, error, async () => {
+      const directory = await ivOpfsFolder(folder, true);
+      try {
+        await directory.getDirectoryHandle(name);
+        return -1;  // there already
+      } catch (why) {
+        if (why.name !== 'NotFoundError') throw why;
+      }
+      await directory.getDirectoryHandle(name, {create: true});
+      return 0;
+    });
+  },
+
+  ivWebOpfsListFolders__deps: ['$ivOpfsFolder', '$ivOpfsAnswer', '$UTF8ToString', '$stringToNewUTF8', 'free', 'ivWebOpfsListed'],
+  ivWebOpfsListFolders: (folderText, list, context, value, error) => {
+    const folder = UTF8ToString(folderText);
+    ivOpfsAnswer(context, value, error, async () => {
+      let directory;
+      try {
+        directory = await ivOpfsFolder(folder, false);
+      } catch (why) {
+        if (why.name === 'NotFoundError') return 0;  // none was made yet
+        throw why;
+      }
+      for await (const [name, entry] of directory.entries()) {
+        if (entry.kind !== 'directory') continue;
+        const text = stringToNewUTF8(name);
+        _ivWebOpfsListed(list, text, 0, 0);
+        _free(text);
       }
       return 0;
     });

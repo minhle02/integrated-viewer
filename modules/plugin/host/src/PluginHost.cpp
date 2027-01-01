@@ -119,6 +119,10 @@ void PluginHost::setFilePicker(FilePicker* const o_files) {
   m_channels.files = o_files;
 }
 
+void PluginHost::setTempFiles(TempFiles* const o_files) {
+  m_channels.temp = o_files;
+}
+
 bool PluginHost::listensConfig() const {
   return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
     return i_plugin->listensConfig();

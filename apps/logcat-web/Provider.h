@@ -18,6 +18,7 @@
 #include "iv/platform/BrowserKvBackend.h"
 #include "iv/platform/BrowserRemote.h"
 #include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/PickedFiles.h"
 #include "iv/platform/RemoteFilePicker.h"
 #include "iv/platform/RemoteHostFiles.h"
@@ -62,10 +63,12 @@ class Provider<platform::BrowserFilePicker> {
 template <>
 class Provider<platform::RoutedFileSystem> {
  public:
-  // What the engine opens files through: the picked files go to i_picked, and
-  // the captures to their store, if there is one. Both must outlive it.
+  // What the engine opens files through: the picked files go to i_picked, those
+  // of the plugins' helpers to i_temp, and the captures to their store, if
+  // there is one. All must outlive it.
   static std::unique_ptr<platform::RoutedFileSystem> create(
-      ports::FileSystem& i_picked, ports::TempFileStore* i_captures);
+      ports::FileSystem& i_picked, ports::FileSystem& i_temp,
+      ports::TempFileStore* i_captures);
 };
 
 template <>
@@ -153,7 +156,9 @@ class Provider<ports::TempFileStore> {
 
   // Where the files made to be downloaded are kept, in a folder of its own.
   static std::filesystem::path savesFolder();
-  static std::unique_ptr<ports::TempFileStore> createSaves();
+  // The concrete store, because its thread also does the work on the files of
+  // the plugins.
+  static std::unique_ptr<platform::OpfsTempFileStore> createSaves();
 };
 
 // The streams of the devices' logs, written into the captures. Both ports must

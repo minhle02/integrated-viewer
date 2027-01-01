@@ -220,6 +220,7 @@ This section lists the other browser parts and what each one does.
 |---|---|---|
 | `OpfsCacheStore` | `CacheStore` | Stores caches in the private file system of the origin (OPFS), under `iv_cache/`. It makes one folder for each identity. A lock file lets only one tab write a cache. One thread of the store does all the work. At the start, `removeAll` removes every cache whose lock is free. |
 | `OpfsTempFileStore` | `TempFileStore` | Stores the captures in `temp-live-run`. Stores the files made for downloads in `temp-save`. |
+| `OpfsFolderStore` | `FolderStore` | Opens the files that the Workers of plugins write in `temp-plugin`, and makes and removes their folders. It uses the thread of the store of `temp-save`. |
 | `BrowserReactor` | `ports::Reactor` | Gives the device loop its channels to adb through `window.ivAdbHost`. `BrowserReactor::isOffered()` tells whether the page has an adb host. |
 | `BrowserDownload` | | Starts a download of a file in OPFS |
 | `BrowserRemote` | `ByteLink` | Provides a link over `window.ivRemote`. It runs on the main thread. |

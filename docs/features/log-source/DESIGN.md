@@ -38,6 +38,9 @@ tempFiles.remove(path)
 - On the web, `path` is a path in OPFS, from its root. A Worker writes it with `navigator.storage.getDirectory()`.
 - The name that the user sees is the name that the plugin gave. Each file has a folder of its own.
 - The helper must close the file before the plugin adds it to a source.
+- The name must be good on each system: no folder, no character or name that Windows refuses, and at most 200 bytes. Else the reason is "bad name".
+- `remove` removes the folder of the file too. If a program or a Worker holds the file open, the reason is "in use". On macOS, an open file is removed, and its reader continues.
+- `saveAs` gives `nil` and "cancelled" if the user closes the dialog, and "busy" if another save is open.
 
 ### 2.2 Log sources
 
@@ -249,9 +252,9 @@ classDiagram
   }
   class TempFiles {
     <<interface>>
-    create(plugin, name) path
-    remove(plugin, path)
-    saveAs(paths, name, done)
+    create(request) FileJob
+    remove(file) FileJob
+    saveAs(save) FileJob
   }
   Engine <|.. EngineSwitch
   Engine <|.. RpcBridge
@@ -267,7 +270,8 @@ classDiagram
 | `LogSources`, `TempFiles` | Ports in `modules/plugin/core`, beside `LogAccess` |
 | `tempFiles`, `logcat.addSource`, `dialog`, `system.openUrl` | `modules/plugin/lua` |
 | `WindowLogSources` | `apps/window-common`, beside `WindowLogAccess` |
-| `PluginTempFiles` | One for desktop, one for the web. It reuses `FileConcat`, `ConcatToTemp` and `BrowserDownload` for `saveAs` |
+| `FolderStore` | A port in `modules/ports`. `DiskFolderStore` and `OpfsFolderStore` in `modules/platform` implement it |
+| `PluginTempFiles` | `apps/window-common`, the same for both targets, on a `FolderStore`. `DesktopTempSave` and `WebTempSave` do the work of `saveAs`, with `FileConcat`, `ConcatToTemp` and `BrowserDownload` |
 
 ### 5.2 `EngineSwitch`
 
@@ -320,11 +324,14 @@ The app gets three small changes. None of them names a plugin:
 
 | | Desktop | Web |
 |---|---|---|
-| Folder | `temp-plugin/<plugin>/<number>/` beside the program, as `temp-live-run` | The same, in OPFS |
+| Folders | `DiskFolderStore` | `OpfsFolderStore`, on the thread of the store of `temp-save` |
+| Folder of a file | `temp-plugin/<plugin>/<number>/` beside the program, as `temp-live-run` | The same, in OPFS |
 | Written by | The helper, as a normal file | The Worker, with a sync access handle |
 | Read by | The local engine, through the disk | The local engine, as a capture |
 | Removed | By the plugin, or after 3 days at a start | The same |
 
+- `<number>` is the time when the file was made, in milliseconds since 1970. The removal after 3 days compares only this number.
+- On the web, `saveAs` gives one file to the browser as it is, with no copy. It joins more files into a file of `temp-save` first. So the plugin must not remove the file immediately after `saveAs`.
 - The app refuses a name with a folder in it, and a path that it did not give to this plugin.
 - `saveAs` refuses a destination that is also a source, as [Save](../save/INTENT.md) does.
 
@@ -349,7 +356,8 @@ The example plugin `remote-logs` shows both uses with the example host of the Py
 | `EngineSwitch` with two fake engines | Run numbers, kept layers, late events, scans that end, loss |
 | `EngineSwitch` with a local engine, and `HostEngine` over `RpcBridge` | The same log gives the same rows, filters and search in both |
 | `WindowLogSources` | Messages in parts, the end of the helper, two sources, a reload of the plugin |
-| `PluginTempFiles`, on each platform | Names, paths of another plugin, the removal after 3 days, `saveAs` |
+| `PluginTempFiles` with a fake store | Names, paths of another plugin, the removal after 3 days, `saveAs` |
+| `DiskFolderStore`, `OpfsFolderStore` | Folders that are made, listed, removed and in use, files of a folder |
 | The Worker of the example | Binary messages to and from a WebSocket, a download in parts, a failed download, a lost connection |
 | Lua | Each call, `onSave` with each report, an error in `onSave` |
 | By hand | Both uses on macOS, Windows and in the browser |

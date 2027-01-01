@@ -11,6 +11,7 @@ enum VolumeId : uint8_t {
   VOLUME_ID_FILES = 0,  // the user's own: on disk, or picked in a browser
   VOLUME_ID_CAPTURES,   // the logs the app wrote from streams
   VOLUME_ID_HOST,       // those a remote host serves
+  VOLUME_ID_TEMP,       // those the plugins' helpers made
   VOLUME_ID_MAX,
 };
 

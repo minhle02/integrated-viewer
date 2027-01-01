@@ -12,20 +12,8 @@
 
 #include "BrowserCall.h"
 #include "OpfsCalls.h"
+#include "OpfsListed.h"
 #include "iv/platform/TempFileName.h"
-
-namespace iv::platform {
-namespace {
-
-// A file of the folder, as listed.
-struct Listed {
-  std::string name;
-  double writtenMs = 0.0;  // when it was last written, in ms since 1970
-  double sizeBytes = 0.0;
-};
-
-}  // namespace
-}  // namespace iv::platform
 
 extern "C" {
 
@@ -33,7 +21,7 @@ EMSCRIPTEN_KEEPALIVE void ivWebOpfsListed(void* const o_list,
                                           const char* const i_name,
                                           const double i_writtenMs,
                                           const double i_sizeBytes) {
-  static_cast<std::vector<iv::platform::Listed>*>(o_list)->push_back(
+  static_cast<std::vector<iv::platform::OpfsListed>*>(o_list)->push_back(
       {i_name, i_writtenMs, i_sizeBytes});
 }
 
@@ -45,9 +33,6 @@ namespace {
 // How many names are tried before giving up.
 constexpr uint32_t NAME_TRIES = 100U;
 constexpr double CREATE_ANSWER_TAKEN = -1.0;
-// What ivWebOpfsRemove answers besides 0, which is removed.
-constexpr double OPFS_REMOVE_HELD = 1.0;
-constexpr double OPFS_REMOVE_ABSENT = 2.0;
 // What ivWebOpfsIsWritten answers.
 constexpr double OPFS_WRITTEN = 1.0;
 constexpr double OPFS_WRITTEN_NO_FILE = -1.0;
@@ -122,6 +107,10 @@ OpfsTempFileStore::~OpfsTempFileStore() {
                      [] { emscripten_runtime_keepalive_pop(); });
 }
 
+OpfsTempFileStore::Worker OpfsTempFileStore::worker() {
+  return {m_queue, m_thread.native_handle()};
+}
+
 std::expected<std::unique_ptr<ports::ByteSource>, base::Error>
 OpfsTempFileStore::open(const ports::FileRef& i_file) {
   const std::filesystem::path& path = i_file.path;
@@ -179,7 +168,7 @@ OpfsTempFileStore::create() {
 
 std::expected<std::vector<ports::StoredFile>, base::Error>
 OpfsTempFileStore::list() {
-  std::vector<Listed> files;
+  std::vector<OpfsListed> files;
   const auto listed = BrowserCall::make(
       m_queue, m_thread.native_handle(),
       [this, &files](const BrowserCall::Answer& i_answer) {
@@ -190,7 +179,7 @@ OpfsTempFileStore::list() {
     return std::unexpected(listed.error());
   }
   std::vector<ports::StoredFile> own;
-  for (const Listed& file : files) {
+  for (const OpfsListed& file : files) {
     if (!TempFileName::isOwn(m_prefix, file.name)) {
       continue;
     }
@@ -214,7 +203,7 @@ std::expected<ports::RemoveOutcome, base::Error> OpfsTempFileStore::remove(
   const auto answer = BrowserCall::make(
       m_queue, m_thread.native_handle(),
       [this, &name](const BrowserCall::Answer& i_answer) {
-        ivWebOpfsRemove(m_folder.c_str(), name.c_str(), i_answer.context,
+        ivWebOpfsRemove(m_folder.c_str(), name.c_str(), 0, i_answer.context,
                         i_answer.value, i_answer.error);
       });
   if (!answer) {
@@ -253,7 +242,7 @@ std::expected<bool, base::Error> OpfsTempFileStore::isWritten(
 
 std::expected<void, base::Error> OpfsTempFileStore::removeOlderThan(
     const std::chrono::system_clock::time_point i_limit) {
-  std::vector<Listed> files;
+  std::vector<OpfsListed> files;
   const auto listed = BrowserCall::make(
       m_queue, m_thread.native_handle(),
       [this, &files](const BrowserCall::Answer& i_answer) {
@@ -268,7 +257,7 @@ std::expected<void, base::Error> OpfsTempFileStore::removeOlderThan(
                               i_limit.time_since_epoch())
                               .count());
   std::expected<void, base::Error> result;
-  for (const Listed& file : files) {
+  for (const OpfsListed& file : files) {
     if (!TempFileName::isOwn(m_prefix, file.name) ||
         file.writtenMs >= limitMs) {
       continue;
@@ -276,8 +265,8 @@ std::expected<void, base::Error> OpfsTempFileStore::removeOlderThan(
     const auto removed = BrowserCall::make(
         m_queue, m_thread.native_handle(),
         [this, &file](const BrowserCall::Answer& i_answer) {
-          ivWebOpfsRemove(m_folder.c_str(), file.name.c_str(), i_answer.context,
-                          i_answer.value, i_answer.error);
+          ivWebOpfsRemove(m_folder.c_str(), file.name.c_str(), 0,
+                          i_answer.context, i_answer.value, i_answer.error);
         });
     if (!removed) {
       // The others are still tried.

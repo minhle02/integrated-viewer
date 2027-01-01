@@ -16,6 +16,7 @@
 #include "iv/plugin/core/DeviceStream.h"
 #include "iv/plugin/core/LogAccess.h"
 #include "iv/plugin/core/OverlayScene.h"
+#include "iv/plugin/core/TempFiles.h"
 
 struct lua_State;
 
@@ -75,14 +76,19 @@ struct JobWait {
 struct PickWait {
   std::shared_ptr<PickJob> pick;
 };
+// The work on a temporary file, or a dialog. The call runs again once it is
+// done.
+struct FileWait {
+  std::shared_ptr<FileJob> job;
+};
 // The answer of a change of the configuration.
 struct ApplyWait {
   uint64_t ticket = 0U;
 };
 // Nothing: the task is ready, or it yielded at the end of the budget.
-using TaskWait =
-    std::variant<std::monostate, SleepWait, ExecWait, JoinWait, CaptureWait,
-                 StreamWait, AssetWait, JobWait, ScanWait, PickWait, ApplyWait>;
+using TaskWait = std::variant<std::monostate, SleepWait, ExecWait, JoinWait,
+                              CaptureWait, StreamWait, AssetWait, JobWait,
+                              ScanWait, PickWait, ApplyWait, FileWait>;
 
 enum TaskState : uint8_t {
   TASK_STATE_READY = 0,  // runs at the next tick
