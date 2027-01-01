@@ -51,11 +51,13 @@
 #include "WebVolumes.h"
 #include "WindowConfigAccess.h"
 #include "WindowLogAccess.h"
+#include "WindowLogSources.h"
 #include "WindowPlugins.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
+#include "iv/bridge/EngineSwitch.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
@@ -277,6 +279,7 @@ class WebApp {
       m_second.runtime().step();
       m_terminalRuntime.step();
       m_logcatRuntime.step();
+      m_logSources.poll();
       m_bar.step();
       m_integrated.step();
       m_settingsPage.step();
@@ -475,7 +478,8 @@ class WebApp {
               return platform::BrowserWindow::openPage(std::string(FORK_KEY) +
                                                        "=" + i_ticket);
             }),
-        m_gate(makeEngine()),
+        m_engines(makeEngine(), m_window->waker()),
+        m_gate(m_engines),
         m_logcatEffects(m_gate, m_host, m_volumes, nullptr, &m_streamer,
                         &m_store),
         m_engineSource(m_gate),
@@ -520,7 +524,25 @@ class WebApp {
                         .redrawWithin =
                             [this](const uint32_t i_milliseconds) {
                               m_window->redrawWithin(i_milliseconds);
-                            }}) {
+                            }}),
+        m_logSources(
+            {.engines = m_engines,
+             .host = m_plugins.host(),
+             .tempFiles = m_tempFiles,
+             .read = [this]() -> const logcat::AppState& {
+               return m_logcatRuntime.state();
+             },
+             .send =
+                 [this](logcat::AppMsg i_msg) {
+                   m_logcatRuntime.dispatch(std::move(i_msg));
+                 },
+             .showLog =
+                 [this] {
+                   if (!IntegratedUpdate::showsLog(m_integrated.state())) {
+                     m_integrated.dispatch(PagePicked{PAGE_LOGCAT});
+                   }
+                 },
+             .wake = m_window->waker()}) {
     m_plugins.host().setWorkerHelpers(&m_workers);
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
@@ -651,7 +673,7 @@ class WebApp {
     return text ? apps::ForkStart::read(*text) : std::nullopt;
   }
 
-  // Makes the engine, and gives it for the gate to hold.
+  // Makes the engine, and gives it for the switch to hold.
   logcat::Engine& makeEngine() {
     m_files.route(ports::VOLUME_ID_FILES, m_pickedFiles);
     m_files.route(ports::VOLUME_ID_CAPTURES, m_captures);
@@ -728,6 +750,8 @@ class WebApp {
   std::unique_ptr<logcat::Engine> m_engine;
   web::WebHost m_host;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
+  // The engine that the app sees: this one, or that of a source of a plugin.
+  bridge::EngineSwitch m_engines;
   // The scans of the plugins go through it, beside the app.
   logcat::ScanGate m_gate;
   logcat::LogcatEffects m_logcatEffects;
@@ -757,6 +781,8 @@ class WebApp {
   apps::WebConfigHost m_configHost;
   apps::ConfigWindow m_config;
   apps::WindowConfigAccess m_configAccess;
+  // The logs that the plugins add.
+  apps::WindowLogSources m_logSources;
   settingspage::SettingsPageMemory m_settingsMemory;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;

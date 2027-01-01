@@ -137,6 +137,15 @@ std::optional<std::filesystem::path> PluginTempFiles::folderOf(
   return *plugin / *number;
 }
 
+std::optional<ports::FileRef> PluginTempFiles::refOf(
+    const plugin::TempFileRef& i_file) const {
+  if (!folderOf(i_file)) {
+    return std::nullopt;
+  }
+  return ports::FileRef{ports::VOLUME_ID_TEMP,
+                        base::PathText::fromUtf8(i_file.path)};
+}
+
 std::shared_ptr<plugin::FileJob> PluginTempFiles::create(
     const plugin::TempFileRequest& i_request) {
   if (!isGoodName(i_request.name)) {
@@ -208,10 +217,11 @@ std::shared_ptr<plugin::FileJob> PluginTempFiles::saveAs(
   }
   std::vector<ports::FileRef> files;
   for (const std::string& path : i_save.paths) {
-    if (!folderOf({.plugin = i_save.plugin, .path = path})) {
+    auto file = refOf({.plugin = i_save.plugin, .path = path});
+    if (!file) {
       return refused(NOT_OWN);
     }
-    files.push_back({ports::VOLUME_ID_TEMP, base::PathText::fromUtf8(path)});
+    files.push_back(std::move(*file));
   }
   if (*m_saving) {
     return refused(BUSY);

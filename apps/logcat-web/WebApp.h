@@ -19,10 +19,12 @@
 #include "WebHost.h"
 #include "WebVolumes.h"
 #include "WindowLogAccess.h"
+#include "WindowLogSources.h"
 #include "WindowPlugins.h"
 #include "Wiring.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
+#include "iv/bridge/EngineSwitch.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
@@ -119,6 +121,8 @@ class WebApp {
   std::unique_ptr<ports::KvBackend> m_settingsBackend;
   kvstorage::Store m_settings;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
+  // The engine that the app sees: that of the page, or of a source of a plugin.
+  bridge::EngineSwitch m_engines;
   // The scans of the plugins go through it, beside the app.
   logcat::ScanGate m_gate;
   logcat::LogcatEffects m_effects;
@@ -140,6 +144,8 @@ class WebApp {
   apps::WindowLogAccess m_logAccess;
   apps::WebConfigHost m_configHost;
   apps::LogcatShell m_shell;
+  // The logs that the plugins add.
+  apps::WindowLogSources m_logSources;
   // The buttons that the site added to the rail with window.ivNav.
   platform::BrowserNav m_nav;
   std::function<void()> m_wake;

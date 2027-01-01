@@ -50,7 +50,7 @@ local source, reason = logcat.addSource{
   files  = { path1, path2 },       -- local: paths. remote: names on the server
   engine = h,                      -- a helper: the remote engine. Not given: the local one
   onSave = function(saveStatus) end,     -- not given: Save is off for this source
-  onClosed = function(reason) end, -- "replaced": another log shows. "lost": the engine is gone
+  onClosed = function(reason) end, -- "replaced": the log no longer shows. "lost": the engine is gone
 }
 source:open()     -- shows the log, and changes the engine
 source:remove()   -- closes the log if it shows, and ends the helper of engine
@@ -58,6 +58,8 @@ source:remove()   -- closes the log if it shows, and ends the helper of engine
 
 - With `engine`, the app owns the input and output of the helper from then on, as with [`registerAdbSource`](../remote-adb/DESIGN.md#2-lua-api). A plugin that also talks to its server, such as for a sign-in, does this before, or with a second helper.
 - Without `engine`, each file is a temporary file of the plugin. On desktop, it can also be any full path.
+- `source:open()` also shows a page that has the log, if the page shown has not. So the user of a rail page of a plugin sees the log immediately.
+- "replaced" comes when another log shows, and when the user closes this one. To change the order of its files, or to leave some out, is not a change of the log.
 - After "replaced", the helper continues. So `source:open()` can show the log again.
 - After "lost", `source:open()` gives `nil` and "lost". The plugin adds a new source.
 - When the plugin reloads or stops, its sources are removed.
@@ -144,7 +146,7 @@ The helper in `engine` carries the messages of [`logcat.fbs`](../../../modules/l
 
 - The helper does not read the messages. It passes each one to `iv_logcat_host` through the server of the site.
 - A Worker gets and gives the same bytes. One of its messages can hold a part of a message of the engine, or many.
-- The end of the helper is the loss of the engine. So a helper that loses its server ends, with the reason on its error output.
+- The end of the helper is the loss of the engine. So a helper that loses its server ends, with the reason on its error output. The last line with text is the reason that the user sees. Each line goes to the log of the plugin.
 - A length above 256 MB ends the helper.
 
 ### 3.1 The network of a helper on the web
@@ -192,7 +194,7 @@ sequenceDiagram
   participant L as Local engine
   participant R as Remote engine
   P->>W: addSource with engine
-  W->>W: RpcBridge on the helper
+  W->>W: HelperEngine on the helper
   P->>W: source open
   W->>S: setRemote
   W->>A: SourceOpened (title, files, can save)
@@ -261,7 +263,11 @@ classDiagram
   EngineSwitch --> Engine : local and remote
   LogSources <|.. WindowLogSources
   WindowLogSources --> EngineSwitch
-  WindowLogSources --> RpcBridge : one for each remote source
+  class HelperEngine {
+    poll() reason of the loss
+  }
+  WindowLogSources --> HelperEngine : one for each remote source
+  HelperEngine --> RpcBridge
 ```
 
 | Part | Where |
@@ -269,7 +275,7 @@ classDiagram
 | `EngineSwitch` | `modules/bridge/switch`. It knows only `logcat/api`. All calls are on the UI thread |
 | `LogSources`, `TempFiles` | Ports in `modules/plugin/core`, beside `LogAccess` |
 | `tempFiles`, `logcat.addSource`, `dialog`, `system.openUrl` | `modules/plugin/lua` |
-| `WindowLogSources` | `apps/window-common`, beside `WindowLogAccess` |
+| `WindowLogSources` | `apps/window-common`, beside `WindowLogAccess`. `HelperEngine` there puts the bytes of one helper together to messages, and has its `RpcBridge` |
 | `FolderStore` | A port in `modules/ports`. `DiskFolderStore` and `OpfsFolderStore` in `modules/platform` implement it |
 | `PluginTempFiles` | `apps/window-common`, the same for both targets, on a `FolderStore`. `DesktopTempSave` and `WebTempSave` do the work of `saveAs`, with `FileConcat`, `ConcatToTemp` and `BrowserDownload` |
 
@@ -316,7 +322,7 @@ drain():
 
 The app gets three small changes. None of them names a plugin:
 
-- `SourceOpened{title, files, canSave}` opens files with no dialog, as `openAsFile` does for a fork.
+- `SourceOpened{number, title, files, canSave}` opens files with no dialog, in the order that the plugin gave. The app keeps the source that shows, and the status line shows its title. `SourceClosed{number}` closes the log of that open, if it still shows. `WindowLogSources` compares the numbers to know that another log shows.
 - `SaveSource` is a command, and `SourceSaveChanged` is its answer. **Save** in the top bar is on for a source with `canSave`. `SaveWriting` gets a progress.
 - `VOLUME_ID_TEMP` is a new volume for temporary files. `RoutedFileSystem` sends it to `PluginTempFiles`. The Explorer does not show it.
 

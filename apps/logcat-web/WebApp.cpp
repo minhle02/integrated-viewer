@@ -149,7 +149,8 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
           }),
       m_settingsBackend(Provider<ports::KvBackend>::create("default")),
       m_settings(openSettings(*m_settingsBackend)),
-      m_gate(m_wiring->engine()),
+      m_engines(m_wiring->engine(), m_window->waker()),
+      m_gate(m_engines),
       m_effects(m_gate, m_host, m_volumes, nullptr, m_wiring->streamer(),
                 &m_settings),
       m_source(m_gate),
@@ -198,10 +199,26 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                .configHost = m_configHost,
                .settings = &m_settings},
               m_fonts),
+      m_logSources({.engines = m_engines,
+                    .host = m_plugins.host(),
+                    .tempFiles = m_tempFiles,
+                    .read = [this]() -> const logcat::AppState& {
+                      return m_runtime.state();
+                    },
+                    .send =
+                        [this](logcat::AppMsg i_msg) {
+                          m_runtime.dispatch(std::move(i_msg));
+                        },
+                    .showLog = [this] { m_shell.showLog(); },
+                    .wake = m_window->waker()}),
       m_nav(m_window->waker()),
       m_wake(m_window->waker()) {
   m_plugins.host().setWorkerHelpers(&m_workers);
   m_wiring->addVolumes(m_volumes);
+  if (platform::BrowserRemote::isOffered()) {
+    // The engine of this page is that of its host, whose files it reads.
+    m_engines.setRemote(m_wiring->engine());
+  }
   // Only a page with a remote engine can ask to choose files at start.
   const bool chooseFiles = platform::BrowserRemote::isOffered() &&
                            platform::RemoteFilePicker::openFilesAtStart();
@@ -277,6 +294,7 @@ void WebApp::tick() {
     }
   };
   m_window->frame(draw);  // never false: a page is not closed from within
+  m_logSources.poll();
   // After the frame, since the site's function may do anything.
   if (pressed) {
     platform::BrowserNav::press(*pressed);

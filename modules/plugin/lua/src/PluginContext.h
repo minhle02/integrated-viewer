@@ -125,6 +125,10 @@ struct PluginContext {
   };
   LogField logField;
 
+  // The sources of logs that the plugin added, each with the reference of its
+  // onClosed, or NO_REF. They go when it stops.
+  std::map<uint64_t, int> logSources;
+
   // The streams that the plugin opened, its helpers too. They close when it
   // stops.
   std::vector<std::weak_ptr<DeviceStream>> streams;

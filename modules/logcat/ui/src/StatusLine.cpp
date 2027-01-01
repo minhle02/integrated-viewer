@@ -219,6 +219,9 @@ void StatusLine::draw(const AppState& i_state, const StatusLineOffers& i_offers,
   } else if (files.open.empty()) {
     nothingOpen(i_state.stream, i_offers, i_look);
   } else {
+    if (i_state.source) {
+      item(i_state.source->title, i_look);
+    }
     item(std::format("{} {}", Format::count(files.open.size()),
                      files.open.size() == 1U ? "file" : "files"),
          i_look);

@@ -797,6 +797,37 @@ dialog = {}
 ---@return string name The name of the file, or the reason: "busy" while another file chooser is open, "cancelled", "too large" (more than 1 MB)
 function dialog.pickFile() end
 
+-- Log sources -----------------------------------------------------------------
+-- docs/features/log-source/DESIGN.md, section 2.2
+
+---A log that the plugin adds to the viewer.
+---@class IvLogSource
+local LogSource = {}
+
+---@class IvLogSourceSpec
+---@field title string The name that the user sees
+---@field files string[] In time order, oldest first. Without `engine`: paths from `tempFiles.create`, and on desktop also any full path. With `engine`: names that the server knows
+---@field engine? IvHelper The helper that carries the messages of a remote engine. The app owns it from this call on, and `<close>` does not end it. Not given: the engine of the app reads the files
+---@field onClosed? fun(reason: "replaced"|"lost") "replaced": another log shows, or the user closed this one; `source:open()` shows it again. "lost": the engine is gone, and the source with it
+
+---Adds a log to the viewer. It does not show yet. The source stays until
+---`source:remove()`, also when no variable holds it. When the plugin reloads or
+---stops, its sources are removed. In a task only.
+---@param spec IvLogSourceSpec
+---@return IvLogSource? source
+---@return string? reason "a file is not a temporary file of this plugin", "not a full path: ...", or "no log"
+function logcat.addSource(spec) end
+
+---Shows the log in place of what shows, with no question to the user, on a page
+---that has the log. Does not wait for the log to load. In a task only.
+---@return true? ok
+---@return string? reason "lost" or "removed"
+function LogSource:open() end
+
+---Removes the source. Its log closes if it shows, and the helper of `engine`
+---ends. In a task only.
+function LogSource:remove() end
+
 -- Temporary files -----------------------------------------------------------
 -- docs/features/log-source/DESIGN.md, section 2.1
 

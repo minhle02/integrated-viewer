@@ -38,9 +38,10 @@ class EngineSwitch final : public logcat::Engine {
   // must stay until it is removed. What is open stays open.
   void setRemote(logcat::Engine& i_remote);
 
-  // i_remote is gone, and is not touched again. If it reads what is open, the
-  // app is told why, with an EngineError of the load: until the next open there
-  // is no engine, and what is asked of it meanwhile gets no answer.
+  // i_remote goes: after this call it is not touched again. If it reads what is
+  // open, the app gets the events that it gave, then why it went, as an
+  // EngineError of the load: until the next open there is no engine, and what
+  // is asked of it meanwhile gets no answer.
   void removeRemote(logcat::Engine& i_remote, const std::string& i_why);
 
   // Refuses only what is wrong in itself, and files of HOST together with
@@ -58,6 +59,9 @@ class EngineSwitch final : public logcat::Engine {
   // Makes i_target the active engine.
   void change(logcat::Engine& i_target);
   void closeActive();
+  // Moves the events that the active engine gave since the last call to the end
+  // of o_events, with the numbers that the app counts.
+  void take(std::vector<logcat::Event>& o_events);
   // Each scan that waits gets an answer, as its engine gives none any more.
   void endScans(const std::string& i_why);
   void endScan(uint64_t i_ticket, const std::string& i_why);

@@ -231,6 +231,7 @@ void closeStream(AppState& o_state, Cmds& o_cmds) {
 
 // Shows nothing: what is open or streamed is closed, and the log is empty.
 void closeLog(AppState& o_state, Cmds& o_cmds) {
+  o_state.source.reset();
   newLoad(o_state, o_cmds);
   closeStream(o_state, o_cmds);
   toLog(RowsClear{}, o_state, o_cmds);
@@ -250,6 +251,15 @@ void afterOpen(const std::vector<ports::FileRef>& i_files, AppState& o_state,
          o_state, o_cmds);
 }
 
+// Whether all the files are of the source that shows.
+bool isOfSource(const std::vector<ports::FileRef>& i_files,
+                const AppState& i_state) {
+  return i_state.source &&
+         std::ranges::all_of(i_files, [&](const ports::FileRef& i_file) {
+           return std::ranges::contains(i_state.source->files, i_file);
+         });
+}
+
 // Each request that starts a load is counted here, as the engine will count it.
 void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(mvu::Overloaded{
@@ -259,6 +269,9 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                  // A line is named by its place in the file list, so with
                  // another list no bookmark means anything.
                  [&o_state, &o_cmds](const FilesOpenWanted& i_wanted) {
+                   if (!isOfSource(i_wanted.files, o_state)) {
+                     o_state.source.reset();
+                   }
                    newLoad(o_state, o_cmds);
                    closeStream(o_state, o_cmds);
                    toLog(RowsClear{}, o_state, o_cmds);
@@ -752,6 +765,19 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
             i_state.forkNote =
                 std::format("The log of the other window cannot open: {}",
                             i_failed.why.message);
+          },
+          [&i_state, &cmds](const SourceOpened& i_opened) {
+            i_state.sourcesOpened = i_opened.number;
+            if (!i_opened.files.empty()) {
+              i_state.source =
+                  ShownSource{i_opened.number, i_opened.title, i_opened.files};
+              toFiles(FilesGiven{i_opened.files}, i_state, cmds);
+            }
+          },
+          [&i_state, &cmds](const SourceClosed& i_closed) {
+            if (i_state.source && i_state.source->number == i_closed.number) {
+              toFiles(FilesClosePressed{}, i_state, cmds);
+            }
           },
           [&i_state, &cmds](const MaxLinesSet& i_set) {
             if (MaxLines::fits(i_set.lines) &&

@@ -94,8 +94,10 @@ TEST_CASE("RpcBridge: a lost connection is told once, and refuses requests") {
   Rig rig;
   REQUIRE(rig.bridge.post(logcat::OpenFiles{
       ports::FileRefs::of(ports::VOLUME_ID_HOST, {"a.log"})}));
+  CHECK_FALSE(rig.bridge.lostWhy());
   rig.bridge.closed("the host went away");
   rig.bridge.closed("again");
+  CHECK(rig.bridge.lostWhy() == "the host went away");
   rig.bridge.received(
       Wire::encode(std::vector<Event>{logcat::LoadFinished{1U}}));
 
@@ -119,6 +121,7 @@ TEST_CASE("RpcBridge: what is not a message ends the connection") {
   const std::vector<Event> events = rig.bridge.drain();
   REQUIRE(events.size() == 1U);
   CHECK(std::holds_alternative<logcat::EngineError>(events[0]));
+  CHECK(rig.bridge.lostWhy().has_value());
   CHECK_FALSE(rig.bridge.post(logcat::CloseSession{}).has_value());
 }
 

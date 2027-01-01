@@ -74,6 +74,11 @@ class PluginHost {
   void setFilePicker(FilePicker* o_files);
   // The temporary files of the plugins, the same way.
   void setTempFiles(TempFiles* o_files);
+  // The sources of logs that the plugins add. None: addSource gets a reason.
+  void setLogSources(LogSources* o_sources);
+  // The log of a source no longer shows: the plugin that added it hears of it.
+  // Not to be called from a call of a plugin.
+  void logSourceClosed(const LogSourceClosed& i_closed);
 
   // Whether a plugin has a function of config.onChanged, and whether one has
   // seen no configuration yet.

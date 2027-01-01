@@ -123,6 +123,18 @@ void PluginHost::setTempFiles(TempFiles* const o_files) {
   m_channels.temp = o_files;
 }
 
+void PluginHost::setLogSources(LogSources* const o_sources) {
+  m_channels.sources = o_sources;
+}
+
+void PluginHost::logSourceClosed(const LogSourceClosed& i_closed) {
+  for (const auto& plugin : m_plugins) {
+    if (plugin->logSourceClosed(i_closed)) {
+      return;
+    }
+  }
+}
+
 bool PluginHost::listensConfig() const {
   return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
     return i_plugin->listensConfig();

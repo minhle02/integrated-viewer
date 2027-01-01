@@ -213,6 +213,19 @@ TEST_CASE("EngineSwitch: an engine that goes is told of, and refuses nothing") {
   CHECK(std::get<logcat::LoadFinished>(events[0]).run == 2U);
 }
 
+TEST_CASE("EngineSwitch: what an engine gave before it goes still counts") {
+  Rig rig;
+  rig.engines.setRemote(rig.remote);
+  REQUIRE(rig.engines.post(filesOf(ports::VOLUME_ID_FILES)));
+  REQUIRE(rig.engines.post(filesOf(ports::VOLUME_ID_HOST)));
+  rig.remote.events = {logcat::LoadFinished{1U}};
+  rig.engines.removeRemote(rig.remote, "gone");
+  const auto events = rig.engines.drain();
+  REQUIRE(events.size() == 2U);
+  CHECK(std::get<logcat::LoadFinished>(events[0]).run == 2U);
+  CHECK(std::get<logcat::EngineError>(events[1]).error.message == "gone");
+}
+
 TEST_CASE("EngineSwitch: an engine that reads nothing goes without a word") {
   Rig rig;
   rig.engines.setRemote(rig.remote);

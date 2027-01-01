@@ -12,6 +12,7 @@ iv_add_module(iv_plugin_lua
     src/HelperBindings.cpp
     src/LogFieldBindings.cpp
     src/LogPaintBindings.cpp
+    src/LogSourceBindings.cpp
     src/LogcatBindings.cpp
     src/LuaPlugin.cpp
     src/OptionBindings.cpp

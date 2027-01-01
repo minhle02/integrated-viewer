@@ -120,6 +120,10 @@ LogcatShell::LogcatShell(LogcatShellParts i_parts, const ui::FontSet i_fonts,
   };
 }
 
+void LogcatShell::showLog() {
+  m_shell.dispatch(integrated::PagePicked{integrated::PAGE_LOGCAT});
+}
+
 LogcatShellFrame LogcatShell::draw(
     const std::span<const integrated::RailButton> i_buttons) {
   m_parts.logcat.step();

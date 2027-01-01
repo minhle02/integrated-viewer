@@ -33,7 +33,7 @@ std::expected<void, logcat::RequestError> RpcBridge::post(
   }
   {
     const std::scoped_lock lock(m_mutex);
-    if (m_closed) {
+    if (m_lostWhy) {
       return std::unexpected(
           logcat::RequestError{std::nullopt, lost("it is closed")});
     }
@@ -55,7 +55,7 @@ void RpcBridge::received(const std::span<const std::byte> i_message) {
   auto events = logcat::Wire::decodeEvents(i_message);
   {
     const std::scoped_lock lock(m_mutex);
-    if (m_closed) {
+    if (m_lostWhy) {
       return;
     }
     if (events) {
@@ -76,7 +76,7 @@ void RpcBridge::received(const std::span<const std::byte> i_message) {
 void RpcBridge::closed(const std::string& i_why) {
   {
     const std::scoped_lock lock(m_mutex);
-    if (m_closed) {
+    if (m_lostWhy) {
       return;
     }
     close(i_why);
@@ -84,8 +84,13 @@ void RpcBridge::closed(const std::string& i_why) {
   m_wake();
 }
 
+std::optional<std::string> RpcBridge::lostWhy() const {
+  const std::scoped_lock lock(m_mutex);
+  return m_lostWhy;
+}
+
 void RpcBridge::close(const std::string& i_why) {
-  m_closed = true;
+  m_lostWhy = i_why;
   m_events.emplace_back(logcat::EngineError{m_run, std::nullopt, lost(i_why)});
 }
 

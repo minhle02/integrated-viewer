@@ -1,6 +1,8 @@
 // The global helper: helper.spawnProcess on desktop, the helper object, the
 // error lines in the log, and require("flatbuffers").
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
+#include <expected>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -255,6 +257,44 @@ TEST_CASE("Helpers: the error output that waits goes to the log at the close") {
   CHECK(stream.closed);
   CHECK(rig->logged("helper: first"));
   CHECK(rig->logged("helper: last words"));
+}
+
+TEST_CASE("Helpers: a helper that is the engine of a log goes to the app") {
+  struct FakeSources final : LogSources {
+    std::vector<LogSourceSpec> added;
+    std::expected<uint64_t, std::string> add(LogSourceSpec i_spec) override {
+      added.push_back(std::move(i_spec));
+      return added.size();
+    }
+    std::expected<void, std::string> open(uint64_t /*i_source*/) override {
+      return {};
+    }
+    void remove(uint64_t /*i_source*/) override { added.clear(); }
+  } sources;
+  const auto rig = load(R"(
+    task.spawn(function()
+      local h <close> = helper.spawnProcess("python3")
+      logcat.addSource{ title = "T", files = { "a" }, engine = h }
+      task.sleep(0)
+      h:write("no longer its own")
+    end)
+  )");
+  rig->loaded.device.channels().sources = &sources;
+  rig->tick();
+  const auto stream = rig->processes.streams.at(0U);
+  stream->open();
+  stream->give(STREAM_CHANNEL_STDERR, "before\n");
+  rig->tick();
+  REQUIRE(sources.added.size() == 1U);
+  CHECK(sources.added[0].engine == stream);
+  CHECK(rig->logged("helper: before"));
+  sources.added[0].log("after");
+  CHECK(rig->logged("helper: after"));
+  // The helper is the app's now. A mistake ends the plugin, and the source.
+  rig->tick();
+  CHECK_FALSE(rig->loaded.error().empty());
+  CHECK(sources.added.empty());
+  CHECK(stream->written.empty());
 }
 
 TEST_CASE("Helpers: the reasons of a spawn that gives no helper") {

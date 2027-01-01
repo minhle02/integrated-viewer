@@ -77,6 +77,7 @@ This section is the contract with the authors of plugins. The [types file](../..
 | `scrcpyChannel` | Keys, touches and text through the first mirror |
 | `firstMirrorWindowsOverlay` | Shapes and input over the picture of the first mirror (API 2's `overlay`) |
 | `secondMirrorWindowsOverlay` | The same, over the picture of the second mirror |
+| `logcat.addSource` | Logs that the plugin adds to the viewer: [log source](../log-source/DESIGN.md#22-log-sources) |
 | `tempFiles` | Temporary files that helpers write: [log source](../log-source/DESIGN.md#21-temporary-files) |
 | `assets` | The declared assets of the plugin (API 2) |
 | `require`, `print` | Lua files of the plugin, and the plugin log |

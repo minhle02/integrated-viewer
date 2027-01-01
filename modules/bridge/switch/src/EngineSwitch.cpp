@@ -54,6 +54,9 @@ void EngineSwitch::setRemote(logcat::Engine& i_remote) {
 
 void EngineSwitch::removeRemote(logcat::Engine& i_remote,
                                 const std::string& i_why) {
+  if (m_active == &i_remote) {
+    take(m_own);
+  }
   m_loads.erase(&i_remote);
   if (m_remote == &i_remote) {
     m_remote = nullptr;
@@ -165,26 +168,31 @@ std::vector<logcat::Event> EngineSwitch::drain() {
   // First what the engine gave: an event of the switch may say that it is gone.
   std::vector<logcat::Event> events;
   for (const auto& [engine, loads] : m_loads) {
-    std::vector<logcat::Event> drained = engine->drain();
-    if (engine != m_active) {
-      continue;
-    }
-    for (logcat::Event& event : drained) {
-      uint64_t& run = runOf(event);
-      if (run < loads) {
-        continue;
-      }
-      run += m_run - loads;
-      if (const auto* const done = std::get_if<logcat::ScanDone>(&event)) {
-        m_scans.erase(done->ticket);
-      }
-      events.push_back(std::move(event));
+    if (engine == m_active) {
+      take(events);
+    } else {
+      engine->drain();  // of a log that is not open any more
     }
   }
   events.insert(events.end(), std::make_move_iterator(m_own.begin()),
                 std::make_move_iterator(m_own.end()));
   m_own.clear();
   return events;
+}
+
+void EngineSwitch::take(std::vector<logcat::Event>& o_events) {
+  const uint64_t loads = m_loads.at(m_active);
+  for (logcat::Event& event : m_active->drain()) {
+    uint64_t& run = runOf(event);
+    if (run < loads) {
+      continue;
+    }
+    run += m_run - loads;
+    if (const auto* const done = std::get_if<logcat::ScanDone>(&event)) {
+      m_scans.erase(done->ticket);
+    }
+    o_events.push_back(std::move(event));
+  }
 }
 
 void EngineSwitch::endScans(const std::string& i_why) {

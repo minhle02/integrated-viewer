@@ -54,6 +54,9 @@ class PluginTempFiles final : public plugin::TempFiles {
   std::shared_ptr<plugin::FileJob> saveAs(
       const plugin::TempFileSave& i_save) override;
 
+  // The file for the log to read, if it is the plugin's.
+  std::optional<ports::FileRef> refOf(const plugin::TempFileRef& i_file) const;
+
   // Removes the files that were made before KEPT, on the pool. For the start of
   // the app.
   void prune();

@@ -18,6 +18,18 @@ void clearLoad(FilesState& o_state) {
   o_state.problems.clear();
 }
 
+// Loads the files, in this order.
+void load(std::vector<ports::FileRef> i_files, FilesState& o_state,
+          Outs& o_out) {
+  o_state.open = std::move(i_files);
+  o_state.ordering.reset();
+  o_state.phase = FilesLoading{};
+  clearLoad(o_state);
+  // The engine checks the caches first.
+  o_state.checking = FilesCheck{0U, static_cast<uint32_t>(o_state.open.size())};
+  o_out.emplace_back(FilesOpenWanted{o_state.open});
+}
+
 // One function for each message. A message without one stops the build.
 
 void on(const FilesBrowsePressed&, FilesState&, Outs& o_out) {
@@ -69,16 +81,15 @@ void on(const FilesRemoved& i_msg, FilesState& o_state, Outs&) {
 }
 
 void on(const FilesOpenPressed&, FilesState& o_state, Outs& o_out) {
-  if (!o_state.ordering) {
-    return;
+  if (o_state.ordering) {
+    load(std::move(*o_state.ordering), o_state, o_out);
   }
-  o_state.open = std::move(*o_state.ordering);
-  o_state.ordering.reset();
-  o_state.phase = FilesLoading{};
-  clearLoad(o_state);
-  // The engine checks the caches first.
-  o_state.checking = FilesCheck{0U, static_cast<uint32_t>(o_state.open.size())};
-  o_out.emplace_back(FilesOpenWanted{o_state.open});
+}
+
+void on(const FilesGiven& i_msg, FilesState& o_state, Outs& o_out) {
+  if (!i_msg.files.empty()) {
+    load(i_msg.files, o_state, o_out);
+  }
 }
 
 void on(const FilesCancelPressed&, FilesState& o_state, Outs&) {

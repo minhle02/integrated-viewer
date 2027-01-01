@@ -18,6 +18,17 @@ TEST_CASE("IntegratedUpdate: PagePicked sets the page") {
         PAGE_LOGCAT);
 }
 
+TEST_CASE("IntegratedUpdate: which pages have a view of the log") {
+  IntegratedState state;
+  CHECK(IntegratedUpdate::showsLog(state));
+  state.layout = LAYOUT_TWO_MIRRORS;
+  CHECK_FALSE(IntegratedUpdate::showsLog(state));
+  state.page = PAGE_LOGCAT;
+  CHECK(IntegratedUpdate::showsLog(state));
+  state.page = PAGE_PLUGIN;
+  CHECK_FALSE(IntegratedUpdate::showsLog(state));
+}
+
 TEST_CASE("IntegratedUpdate: a page of a plugin shows until it is gone") {
   const PluginPageRef apps{.plugin = "app-manager", .id = "apps"};
   // PagePicked cannot name a plugin's page.

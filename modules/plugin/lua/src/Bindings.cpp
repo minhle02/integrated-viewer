@@ -21,6 +21,7 @@
 #include "HelperBindings.h"
 #include "LogFieldBindings.h"
 #include "LogPaintBindings.h"
+#include "LogSourceBindings.h"
 #include "LogcatBindings.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
@@ -1349,6 +1350,7 @@ void Bindings::install(lua_State* const o_lua) {
   HelperBindings::install(o_lua);
   FuzzyBindings::install(o_lua);
   LogcatBindings::install(o_lua);
+  LogSourceBindings::install(o_lua);
   TempFileBindings::install(o_lua);
 
   luaL_newmetatable(o_lua, TASK_TYPE);

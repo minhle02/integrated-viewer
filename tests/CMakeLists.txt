@@ -534,7 +534,7 @@ if(IV_BUILD_UI)
       plugin/lua/LuaPagesTest.cpp plugin/lua/LuaHelperTest.cpp
       plugin/lua/LuaFuzzyTest.cpp
       plugin/lua/LuaLogPainterTest.cpp plugin/lua/LuaConfigTest.cpp
-      plugin/lua/LuaTempFilesTest.cpp
+      plugin/lua/LuaLogSourcesTest.cpp plugin/lua/LuaTempFilesTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
@@ -604,6 +604,7 @@ if(IV_BUILD_UI)
       integrated/common/WindowConfigAccessTest.cpp
       integrated/common/WindowLogAccessTest.cpp
       integrated/common/WindowLogPainterTest.cpp
+      integrated/common/WindowLogSourcesTest.cpp
       integrated/common/WindowLogcatPanelsTest.cpp
     DEPS iv_apps_integrated iv_imgui)
   # The fakes of the engine's tests: a store of strings, and a pool; and the

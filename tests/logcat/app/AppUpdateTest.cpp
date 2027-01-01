@@ -96,6 +96,49 @@ ports::FileRef captured(const std::string& i_path) {
   return {ports::VOLUME_ID_CAPTURES, i_path};
 }
 
+TEST_CASE("AppUpdate: a source opens in its order, and closes with its log") {
+  const auto files =
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"z.log", "a.log"});
+  AppState state;
+  // Files that the user puts in order meanwhile are forgotten.
+  apply(state, ToFiles{FilesChosen{
+                   ports::FileRefs::of(ports::VOLUME_ID_FILES, {"b.log"})}});
+  const auto cmds = apply(state, SourceOpened{1U, "T-1", files});
+  const auto* const request = posted<OpenFiles>(cmds);
+  REQUIRE(request != nullptr);
+  CHECK(request->files == files);
+  CHECK_FALSE(state.files.ordering);
+  CHECK(isLoading(state));
+  CHECK(state.sourcesOpened == 1U);
+  CHECK(testsupport::Required::of(state.source).title == "T-1");
+
+  SECTION("another order of its files is still the source") {
+    apply(state, ToFiles{FilesArrangePressed{}});
+    apply(state, ToFiles{FilesMoved{0U, FILE_STEP_DOWN}});
+    apply(state, ToFiles{FilesOpenPressed{}});
+    CHECK(state.files.open.front().path == "a.log");
+    CHECK(state.source);
+  }
+  SECTION("other files are not") {
+    open(state);
+    CHECK_FALSE(state.source);
+    // Its end is of another log now.
+    CHECK(apply(state, SourceClosed{1U}).empty());
+    CHECK(state.files.open.size() == 1U);
+  }
+  SECTION("the end of the source closes its log") {
+    CHECK(apply(state, SourceClosed{2U}).empty());
+    CHECK(posted<CloseSession>(apply(state, SourceClosed{1U})) != nullptr);
+    CHECK_FALSE(state.source);
+    CHECK(state.files.open.empty());
+  }
+  SECTION("the user closes it") {
+    apply(state, ToFiles{FilesClosePressed{}});
+    CHECK_FALSE(state.source);
+    CHECK(state.sourcesOpened == 1U);
+  }
+}
+
 TEST_CASE("Browsing becomes a command to choose files") {
   AppState state;
   const auto cmds = apply(state, ToFiles{FilesBrowsePressed{}});

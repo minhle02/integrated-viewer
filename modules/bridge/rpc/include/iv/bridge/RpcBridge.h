@@ -5,6 +5,7 @@
 #include <expected>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -38,14 +39,17 @@ class RpcBridge final : public logcat::Engine {
   // newest load, and later requests are refused.
   void closed(const std::string& i_why);
 
+  // Why the connection is lost, or none while it is not.
+  std::optional<std::string> lostWhy() const;
+
  private:
   void close(const std::string& i_why);  // the caller holds m_mutex
 
   ports::ByteLink& m_link;
   std::function<void()> m_wake;
-  std::mutex m_mutex;
+  mutable std::mutex m_mutex;
   std::vector<logcat::Event> m_events;
-  bool m_closed = false;
+  std::optional<std::string> m_lostWhy;  // set: the connection is lost
   // The newest load the app has asked for: loads are numbered from 1, one for
   // each request that starts one.
   uint64_t m_run = 0U;

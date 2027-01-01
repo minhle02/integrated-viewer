@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "iv/logcat/app/stream/StreamMsg.h"
 #include "iv/logcat/app/time/TimeMsg.h"
 #include "iv/logcat/app/volumes/VolumeSpec.h"
+#include "iv/ports/FileRef.h"
 
 // Everything that can happen to the app. A feature is added with one line here
 // and one branch in AppUpdate.
@@ -86,6 +88,17 @@ struct ForkArrived {
 struct ForkFailed {
   base::Error why;
 };
+// Show the log of a source, such as one that a plugin made, with no question
+// to the user.
+struct SourceOpened {
+  uint64_t number = 0U;  // of this open: each has a greater one
+  std::string title;
+  std::vector<ports::FileRef> files;  // in time order, oldest first
+};
+// The source of this open is gone: its log closes, if it shows.
+struct SourceClosed {
+  uint64_t number = 0U;
+};
 // The user gave a view another number of lines for each message. One that does
 // not fit is dropped.
 struct MaxLinesSet {
@@ -106,6 +119,7 @@ using AppMsg =
     std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
                  ToSave, ToSearch, ToStream, ToTime, EngineEvent,
                  RequestReplied, NewWindowPressed, NewWindowFailed, ForkArrived,
-                 ForkFailed, MaxLinesSet, TableBordersSet, RecentShownSet>;
+                 ForkFailed, SourceOpened, SourceClosed, MaxLinesSet,
+                 TableBordersSet, RecentShownSet>;
 
 }  // namespace iv::logcat

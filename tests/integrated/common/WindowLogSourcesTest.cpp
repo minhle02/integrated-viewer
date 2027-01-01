@@ -1,0 +1,406 @@
+// The logs that the plugins add, over an engine in the app that the test plays
+// and helpers that it plays too. The logcat app is the real one.
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "InlineExecutor.h"
+#include "PluginTempFiles.h"
+#include "PluginTestSupport.h"
+#include "WindowLogSources.h"
+#include "iv/logcat/app/AppUpdate.h"
+#include "iv/logcat/wire/Wire.h"
+#include "iv/mvu/Compose.h"
+#include "support/Required.h"
+
+namespace iv::apps {
+namespace {
+
+using Calls = std::vector<std::string>;
+
+class FakeEngine final : public logcat::Engine {
+ public:
+  std::expected<void, logcat::RequestError> post(
+      logcat::Request i_request) override {
+    posted.push_back(std::move(i_request));
+    return {};
+  }
+  std::vector<logcat::Event> drain() override { return {}; }
+
+  std::vector<logcat::Request> posted;
+};
+
+// No file is made or read here: only the paths matter.
+struct NoStore final : ports::FolderStore {
+  static base::Error none() { return {base::ERROR_CODE_NOT_FOUND, "none"}; }
+
+  std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
+      const ports::FileRef& /*i_file*/) override {
+    return std::unexpected(none());
+  }
+  std::expected<std::string, base::Error> identity(
+      const ports::FileRef& /*i_file*/) override {
+    return std::unexpected(none());
+  }
+  std::expected<bool, base::Error> makeFolder(
+      const std::filesystem::path& /*i_folder*/) override {
+    return std::unexpected(none());
+  }
+  std::expected<std::vector<std::filesystem::path>, base::Error> folders(
+      const std::filesystem::path& /*i_folder*/) override {
+    return std::unexpected(none());
+  }
+  std::expected<ports::RemoveOutcome, base::Error> removeFolder(
+      const std::filesystem::path& /*i_folder*/) override {
+    return std::unexpected(none());
+  }
+};
+
+// A message as a helper carries it.
+std::string framed(const std::vector<std::byte>& i_message) {
+  std::string bytes;
+  for (size_t at = 0U; at < 4U; ++at) {
+    bytes += static_cast<char>((i_message.size() >> (at * 8U)) & 0xFFU);
+  }
+  for (const std::byte each : i_message) {
+    bytes += static_cast<char>(each);
+  }
+  return bytes;
+}
+
+std::string eventsOf(const std::vector<logcat::Event>& i_events) {
+  return framed(logcat::Wire::encode(i_events));
+}
+
+// The requests that the app wrote to a helper.
+std::vector<logcat::Request> requestsOf(const plugin::FakeStream& i_helper) {
+  std::vector<logcat::Request> requests;
+  std::span<const char> bytes(i_helper.written);
+  while (!bytes.empty()) {
+    REQUIRE(bytes.size() >= 4U);
+    size_t size = 0U;
+    for (size_t at = 0U; at < 4U; ++at) {
+      size |= static_cast<size_t>(static_cast<unsigned char>(bytes[at]))
+              << (at * 8U);
+    }
+    REQUIRE(bytes.size() >= 4U + size);
+    const auto message = std::as_bytes(bytes.subspan(4U, size));
+    auto request = logcat::Wire::decodeRequest(
+        std::vector<std::byte>(message.begin(), message.end()));
+    REQUIRE(request);
+    requests.push_back(std::move(*request));
+    bytes = bytes.subspan(4U + size);
+  }
+  return requests;
+}
+
+struct Rig {
+  plugin::TempFolder root;
+  plugin::RecordingDevice device;
+  FakeEngine local;
+  uint32_t wakes = 0U;
+  bridge::EngineSwitch engines{local, [this] { ++wakes; }};
+  logcat::AppState state;
+  std::vector<logcat::AppMsg> sent;
+  uint32_t shows = 0U;
+  Calls errors;  // the error lines of the helpers
+  std::unique_ptr<plugin::PluginHost> host;
+  NoStore store;
+  logcat::InlineExecutor pool;
+  std::unique_ptr<PluginTempFiles> tempFiles;
+  std::unique_ptr<WindowLogSources> sources;
+
+  explicit Rig(const std::string& i_script = {}, const bool i_paths = true) {
+    root.write("plugins/p/plugin.toml",
+               "name = \"p\"\ntitle = \"P\"\nentry_point = \"main.lua\"\n"
+               "files = [\"main.lua\"]\n");
+    root.write("plugins/p/main.lua",
+               "local function say(...) adbDeviceChannel.shell(table.concat("
+               "{...}, ' ')) end\n" +
+                   i_script);
+    // A clock that stands: a task never uses up its time in a frame.
+    plugin::Limits limits;
+    limits.clock = [] { return plugin::TimePoint(); };
+    host = std::make_unique<plugin::PluginHost>(
+        std::vector<std::filesystem::path>{root.path() / "plugins"}, limits);
+    host->setAdbDeviceChannel(&device.adb());
+    tempFiles = std::make_unique<PluginTempFiles>(
+        store, "base/temp", pool,
+        [](const std::function<void()>& i_answer) { i_answer(); },
+        [](const std::vector<ports::FileRef>&, const std::string&,
+           const PluginTempFiles::Saved&) {},
+        *host);
+    sources = std::make_unique<WindowLogSources>(WindowLogSources::Window{
+        .engines = engines,
+        .host = *host,
+        .tempFiles = *tempFiles,
+        .opensPaths = i_paths,
+        .read = [this]() -> const logcat::AppState& { return state; },
+        .send =
+            [this](logcat::AppMsg i_msg) { sent.push_back(std::move(i_msg)); },
+        .showLog = [this] { ++shows; },
+        .wake = [this] { ++wakes; }});
+    REQUIRE_FALSE(host->plugins().front()->error());
+  }
+
+  // Applies a message of the user, as the runtime does.
+  void apply(const logcat::AppMsg& i_msg) {
+    for (const logcat::Cmd& cmd :
+         mvu::Compose::child<logcat::AppUpdate>(state, i_msg)) {
+      if (const auto* const post = std::get_if<logcat::PostRequest>(&cmd)) {
+        REQUIRE(engines.post(post->request));
+      }
+    }
+  }
+  // One frame: the events and the messages go to the app, then the sources
+  // are polled, and the plugins run.
+  void frame() {
+    for (logcat::Event& event : engines.drain()) {
+      apply(logcat::EngineEvent{std::move(event)});
+    }
+    for (const logcat::AppMsg& msg : std::exchange(sent, {})) {
+      apply(msg);
+    }
+    sources->poll();
+    host->tick();
+  }
+  void openFile() {
+    apply(logcat::ToFiles{
+        logcat::FilesGiven{{{ports::VOLUME_ID_FILES, "/own.log"}}}});
+  }
+
+  // Adds a source with an engine, whose helper the test plays.
+  uint64_t addRemote(const std::shared_ptr<plugin::FakeStream>& i_helper,
+                     const std::string& i_title = "R") {
+    i_helper->open();
+    const auto added =
+        sources->add({.plugin = "p",
+                      .title = i_title,
+                      .files = {"z.log", "a.log"},
+                      .engine = i_helper,
+                      .log = [this](const std::string_view i_line) {
+                        errors.emplace_back(i_line);
+                      }});
+    REQUIRE(added);
+    return *added;
+  }
+};
+
+std::string failureOf(const logcat::AppState& i_state) {
+  const auto* const failed =
+      std::get_if<logcat::FilesFailed>(&i_state.files.phase);
+  return failed != nullptr ? failed->error.message : std::string();
+}
+
+// The first load of an engine has so many lines now.
+logcat::LoadProgress progressOf(const uint64_t i_lines) {
+  logcat::LoadProgress progress;
+  progress.run = 1U;
+  progress.lineCount = i_lines;
+  return progress;
+}
+
+}  // namespace
+
+TEST_CASE("WindowLogSources: files for the engine of the app") {
+  Rig rig;
+  const auto added = rig.sources->add(
+      {.plugin = "p",
+       .title = "T-1",
+       .files = {"base/temp/p/12/b.log",
+                 (rig.root.path() / "a.log").generic_string()}});
+  REQUIRE(added);
+  REQUIRE(rig.sources->open(*added));
+  CHECK(rig.shows == 1U);
+  rig.frame();
+  // In the order that the plugin gave, with no question to the user.
+  CHECK_FALSE(rig.state.files.ordering);
+  CHECK(testsupport::Required::of(rig.state.source).title == "T-1");
+  REQUIRE(rig.local.posted.size() == 1U);
+  const auto& open = std::get<logcat::OpenFiles>(rig.local.posted[0]);
+  REQUIRE(open.files.size() == 2U);
+  CHECK(open.files[0].volume == ports::VOLUME_ID_TEMP);
+  CHECK(open.files[0].path == "base/temp/p/12/b.log");
+  CHECK(open.files[1].volume == ports::VOLUME_ID_FILES);
+
+  rig.sources->remove(*added);
+  rig.frame();
+  CHECK_FALSE(rig.state.source);
+  CHECK(rig.state.files.open.empty());
+  CHECK(rig.sources->open(*added).error() == "lost");
+}
+
+TEST_CASE("WindowLogSources: a path that is not a temporary file") {
+  const auto add = [](Rig& o_rig, const std::string& i_path) {
+    return o_rig.sources->add({.plugin = "p", .title = "T", .files = {i_path}});
+  };
+  Rig disk;
+  CHECK(add(disk, "some.log").error() == "not a full path: some.log");
+  // On the web, no other path is one of the engine.
+  Rig web({}, false);
+  CHECK(add(web, "base/temp/other/12/b.log").error() ==
+        plugin::LogSources::NOT_OWN);
+  CHECK(add(web, "/a.log").error() == plugin::LogSources::NOT_OWN);
+}
+
+TEST_CASE("WindowLogSources: an engine over a helper reads its files") {
+  Rig rig;
+  const auto helper = std::make_shared<plugin::FakeStream>();
+  const uint64_t source = rig.addRemote(helper);
+  CHECK(helper->written.empty());
+  rig.openFile();  // load 1 of the app
+  REQUIRE(rig.sources->open(source));
+  rig.frame();
+  const auto requests = requestsOf(*helper);
+  REQUIRE(requests.size() == 1U);
+  const auto& open = std::get<logcat::OpenFiles>(requests[0]);
+  REQUIRE(open.files.size() == 2U);
+  CHECK(open.files[0].volume == ports::VOLUME_ID_HOST);
+  CHECK(open.files[0].path == "z.log");
+
+  // Two messages that come in parts, as a pipe cuts them.
+  const std::string bytes =
+      eventsOf({progressOf(10U)}) + eventsOf({progressOf(20U)});
+  const size_t cut = bytes.size() / 2U + 2U;
+  for (const std::string& part :
+       {bytes.substr(0U, 2U), bytes.substr(2U, cut - 2U)}) {
+    helper->give(plugin::STREAM_CHANNEL_STDOUT, part);
+    rig.frame();
+    rig.frame();
+  }
+  CHECK(testsupport::Required::of(rig.state.files.progress).lineCount == 10U);
+  helper->give(plugin::STREAM_CHANNEL_STDOUT, bytes.substr(cut));
+  rig.frame();
+  rig.frame();
+  CHECK(testsupport::Required::of(rig.state.files.progress).lineCount == 20U);
+  CHECK(rig.state.run == 2U);
+
+  rig.sources->remove(source);
+  CHECK(helper->closed);
+  rig.frame();
+  CHECK(rig.state.files.open.empty());
+  CHECK(failureOf(rig.state).empty());
+}
+
+TEST_CASE("WindowLogSources: the end of the helper is the loss of the engine") {
+  Rig rig;
+  const auto helper = std::make_shared<plugin::FakeStream>();
+  const uint64_t source = rig.addRemote(helper);
+  REQUIRE(rig.sources->open(source));
+  rig.frame();
+  std::string reason;
+  SECTION("the last line of its error output is the reason") {
+    helper->give(plugin::STREAM_CHANNEL_STDOUT, eventsOf({progressOf(7U)}));
+    helper->give(plugin::STREAM_CHANNEL_STDERR, "trying\nno access\n\n");
+    helper->end();
+    reason = "no access";
+  }
+  SECTION("with no such line, its exit code") {
+    helper->exit(3);
+    helper->end();
+    reason = "the helper ended with 3";
+  }
+  SECTION("what it gives is not a message") {
+    helper->give(plugin::STREAM_CHANNEL_STDOUT, framed({std::byte{1}}));
+    reason = "what is not a message";
+  }
+  SECTION("a message is too long") {
+    helper->give(plugin::STREAM_CHANNEL_STDOUT, "\xFF\xFF\xFF\xFF");
+    reason = "too long";
+  }
+  rig.frame();
+  rig.frame();
+  CHECK(failureOf(rig.state).contains(reason));
+  if (reason == "no access") {
+    // What it gave before counts.
+    CHECK(testsupport::Required::of(rig.state.files.progress).lineCount == 7U);
+    CHECK(rig.errors == Calls{"trying", "no access", ""});
+  }
+  CHECK(helper->closed);
+  CHECK(rig.sources->open(source).error() == "lost");
+  // The engine of the app takes the next log.
+  rig.openFile();
+  CHECK(std::holds_alternative<logcat::OpenFiles>(rig.local.posted.back()));
+}
+
+TEST_CASE("WindowLogSources: two engines, and each opens again") {
+  Rig rig;
+  const auto first = std::make_shared<plugin::FakeStream>();
+  const auto second = std::make_shared<plugin::FakeStream>();
+  const uint64_t one = rig.addRemote(first, "1");
+  const uint64_t two = rig.addRemote(second, "2");
+  for (const uint64_t source : {one, two, one}) {
+    REQUIRE(rig.sources->open(source));
+    rig.frame();
+  }
+  CHECK(testsupport::Required::of(rig.state.source).title == "1");
+  const auto opens = [](const plugin::FakeStream& i_helper) {
+    return std::ranges::count_if(
+        requestsOf(i_helper), [](const logcat::Request& i_request) {
+          return std::holds_alternative<logcat::OpenFiles>(i_request);
+        });
+  };
+  CHECK(opens(*first) == 2);
+  CHECK(opens(*second) == 1);
+  // The one that does not show goes without a word.
+  second->end();
+  rig.frame();
+  rig.frame();
+  CHECK(failureOf(rig.state).empty());
+}
+
+TEST_CASE("WindowLogSources: the plugin hears that another log shows") {
+  Rig rig(R"(
+    local function add(name)
+      return logcat.addSource{ title = name, files = { "/" .. name },
+        onClosed = function(why) say(name, why) end }
+    end
+    plugin.onStart(function()
+      a, b = add("a"), add("b")
+      a:open()
+      task.sleep(0)
+      b:open()
+    end)
+  )");
+#if defined(_WIN32)
+  SKIP("the paths of this script are not full there");
+#endif
+  rig.frame();
+  CHECK(rig.device.calls.empty());
+  rig.frame();
+  rig.frame();
+  CHECK(rig.device.calls == Calls{"shell a replaced"});
+  CHECK(testsupport::Required::of(rig.state.source).title == "b");
+
+  SECTION("the user opens a file") {
+    rig.openFile();
+    rig.frame();
+    CHECK(rig.device.calls == Calls{"shell a replaced", "shell b replaced"});
+  }
+  SECTION("the user closes the log") {
+    rig.apply(logcat::ToFiles{logcat::FilesClosePressed{}});
+    rig.frame();
+    CHECK(rig.device.calls == Calls{"shell a replaced", "shell b replaced"});
+  }
+  SECTION("the plugins load again") {
+    rig.host->reload();
+    CHECK(rig.sent.size() == 1U);  // the log that shows closes
+    CHECK(rig.device.calls.size() == 1U);
+  }
+  rig.frame();
+  CHECK(rig.device.calls.size() <= 2U);
+}
+
+}  // namespace iv::apps

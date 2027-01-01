@@ -19,6 +19,8 @@ class IntegratedUpdate {
 
   // The widgets that i_layout shows.
   static WidgetSet widgetsOf(Layout i_layout);
+  // Whether the page shown has a view of the log.
+  static bool showsLog(const State& i_state);
   // What a change to i_layout stops: the widgets that it takes away and that
   // are active. The stream of the logcat widget goes on in the Logcat page,
   // so it never stops.

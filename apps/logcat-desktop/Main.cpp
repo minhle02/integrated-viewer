@@ -36,12 +36,14 @@
 #include "SettingsFolder.h"
 #include "ThemeSettings.h"
 #include "WindowLogAccess.h"
+#include "WindowLogSources.h"
 #include "WindowPicture.h"
 #include "WindowPlugins.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
+#include "iv/bridge/EngineSwitch.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/kvstorage/Store.h"
@@ -228,8 +230,10 @@ int32_t run(const Options& i_options) {
   logcat::Volumes volumes;
   desktop::DesktopVolumes::addTo(volumes, pool, screen.poster(), &captures,
                                  capturesFolder);
+  // The engine that the app sees: this one, or that of a source of a plugin.
+  bridge::EngineSwitch engines(*engine, screen.waker());
   // The scans of the plugins go through it, beside the app.
-  logcat::ScanGate gate(*engine);
+  logcat::ScanGate gate(engines);
   logcat::LogcatEffects logcatEffects(gate, host, volumes, &host, &streamer,
                                       settingsStore);
   logcat::EngineSource engineSource(gate);
@@ -302,7 +306,25 @@ int32_t run(const Options& i_options) {
 
   // What the log asked for in the last frame.
   logcat::AppViewResult after;
-  const std::function<void()> draw = [&] { after = shell.draw().logcat; };
+  // The logs that the plugins add.
+  apps::WindowLogSources logSources(
+      {.engines = engines,
+       .host = plugins.host(),
+       .tempFiles = tempFiles,
+       .opensPaths = true,
+       .read = [&logcatRuntime]() -> const logcat::AppState& {
+         return logcatRuntime.state();
+       },
+       .send =
+           [&logcatRuntime](logcat::AppMsg i_msg) {
+             logcatRuntime.dispatch(std::move(i_msg));
+           },
+       .showLog = [&shell] { shell.showLog(); },
+       .wake = screen.waker()});
+  const std::function<void()> draw = [&] {
+    after = shell.draw().logcat;
+    logSources.poll();
+  };
 
   int32_t code = EXIT_SUCCESS;
   if (i_options.screenshot) {

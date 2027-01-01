@@ -22,6 +22,12 @@ WidgetSet IntegratedUpdate::widgetsOf(const Layout i_layout) {
   return widgets;
 }
 
+bool IntegratedUpdate::showsLog(const State& i_state) {
+  return i_state.page == PAGE_LOGCAT ||
+         (i_state.page == PAGE_INTEGRATED &&
+          widgetsOf(i_state.layout).test(WIDGET_LOGCAT));
+}
+
 WidgetSet IntegratedUpdate::stopping(const State& i_state,
                                      const Layout i_layout) {
   WidgetSet gone = widgetsOf(i_state.layout) & ~widgetsOf(i_layout);
