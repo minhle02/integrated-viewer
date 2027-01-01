@@ -535,10 +535,12 @@ if(IV_BUILD_UI)
       plugin/lua/LuaFuzzyTest.cpp
       plugin/lua/LuaLogPainterTest.cpp plugin/lua/LuaConfigTest.cpp
       plugin/lua/LuaLogSourcesTest.cpp plugin/lua/LuaSystemTest.cpp
-      plugin/lua/LuaTempFilesTest.cpp
+      plugin/lua/LuaTempFilesTest.cpp plugin/lua/RemoteLogsExampleTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+  target_compile_definitions(iv_plugin_lua_tests
+    PRIVATE IV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/AdbSourceTest.cpp

@@ -48,14 +48,14 @@ The check does not run the code. Do not tell the user that the plugin works beca
 - At load, only register: options, pages, the card, the logcat panel, painters, the field listener and handlers. Do not make components, and do not reach the device.
 - Make components in `build` or in a later task.
 - These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines`, `dialog.pickFile`, `dialog.chooseSaveFile`, `tempFiles.*`, `config.apply` and all reads.
-- These calls do not wait, but they work only in a task: `config.get`, `storage.set`, `storage.get`, `logcat.addSource`, `source:open()` and `source:remove()`.
+- These calls do not wait, but they work only in a task: `config.get`, `storage.set`, `storage.get`, `system.openUrl`, `logcat.addSource`, `source:open()` and `source:remove()`.
 - A logcat painter cannot wait. It runs for each row that comes on screen, so keep it fast.
 
 ### 4.2 Errors
 
 - A call that can fail gives `nil` and a reason. Test each such result, and show the reason to the user.
-- An error that a task does not catch stops the plugin.
-- Use `local h <close>` for a helper, a process, a socket or a capture, so that it ends also after an error.
+- An error that a task does not catch stops the plugin. Only in `onSave` of a log source, it fails the save, and the plugin continues.
+- Use `local h <close>` for a helper, a process, a socket or a capture, so that it ends also after an error. When the app takes a helper, such as in `engine` of `logcat.addSource`, `<close>` does nothing. Do not call the helper after that: it is an error.
 
 ### 4.3 Limits
 
