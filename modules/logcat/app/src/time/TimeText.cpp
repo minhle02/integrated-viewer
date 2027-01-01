@@ -17,15 +17,16 @@ constexpr int32_t DAY = 24 * HOUR;
 
 constexpr size_t MINUTE_SIZE = 5U;  // HH:MM
 constexpr size_t SECOND_SIZE = 8U;  // HH:MM:SS
+constexpr size_t CLOCK_SIZE = 12U;  // HH:MM:SS.mmm
 
-std::string_view trimmed(std::string_view i_text) {
-  while (!i_text.empty() && i_text.front() == ' ') {
-    i_text.remove_prefix(1U);
+constexpr std::string_view WHITESPACE = " \t\n\r\f\v";
+
+std::string_view trimmed(const std::string_view i_text) {
+  const size_t first = i_text.find_first_not_of(WHITESPACE);
+  if (first == std::string_view::npos) {
+    return {};
   }
-  while (!i_text.empty() && i_text.back() == ' ') {
-    i_text.remove_suffix(1U);
-  }
-  return i_text;
+  return i_text.substr(first, i_text.find_last_not_of(WHITESPACE) - first + 1U);
 }
 
 struct DigitCount {
@@ -209,6 +210,29 @@ std::expected<TimeChoice, TimeProblem> TimeText::read(
     return std::unexpected(TimeProblem{TIME_SIDE_TO, "From is later than To"});
   }
   return choice;
+}
+
+bool TimeText::isBlank(const std::string_view i_text) {
+  return trimmed(i_text).empty();
+}
+
+std::optional<TimeEntry> TimeText::readStamp(const std::string_view i_text) {
+  const std::string_view text = trimmed(i_text);
+  const size_t space = text.find(' ');
+  if (space == std::string_view::npos) {
+    return std::nullopt;
+  }
+  const std::string_view day = text.substr(0U, space);
+  const std::string_view clock = text.substr(space + 1U);
+  // Nothing but digits comes after the milliseconds.
+  const std::string_view more =
+      clock.substr(std::min(CLOCK_SIZE, clock.size()));
+  const std::string_view kept = clock.substr(0U, CLOCK_SIZE);
+  if (more.find_first_not_of("0123456789") != std::string_view::npos ||
+      !TimePoints::read(day, clock) || !msOf(kept, TIME_SIDE_FROM)) {
+    return std::nullopt;
+  }
+  return TimeEntry{std::string(day), std::string(kept)};
 }
 
 TimeEntries TimeText::entries(const TimeLimits& i_limits) {

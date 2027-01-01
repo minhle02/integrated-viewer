@@ -1625,6 +1625,46 @@ TEST_CASE("UI: the time filter is entered in its panel, and cleared") {
   REQUIRE(viewer.shows(270U));
 }
 
+TEST_CASE("UI: a pasted timestamp fills the day and the time") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click(TIME_BUTTON);
+  const ImVec2 corner = Viewer::menuCorner();
+  viewer.click({corner.x + PANEL_FROM_CLOCK.x, corner.y + PANEL_FROM_CLOCK.y});
+  const auto paste = [&viewer] {
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    viewer.frames(2U);
+    viewer.press(ImGuiKey_V);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    viewer.frames(3U);
+  };
+  const TimeEntry& from = viewer.state().time.entered.from;
+  // As the menu copies it.
+  ImGui::SetClipboardText("11-29 09:05:00.000");
+
+  // After other text, it stays as it is pasted.
+  viewer.type("8");
+  paste();
+  CHECK(from == TimeEntry{"", "811-29 09:05:00.000"});
+  for (size_t left = from.clock.size(); left > 0U; --left) {
+    viewer.press(ImGuiKey_Backspace);
+  }
+  REQUIRE(from.clock.empty());
+
+  // Whitespace does not count as text.
+  viewer.type(" ");
+  paste();
+  CHECK(from == TimeEntry{"11-29", "09:05:00.000"});
+  CHECK(viewer.state().log.rows.rowCount == LINES);
+  // The field shows the time alone: what is typed goes on from its end.
+  viewer.press(ImGuiKey_Backspace);
+  CHECK(from == TimeEntry{"11-29", "09:05:00.00"});
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.shows(300U));
+}
+
 TEST_CASE("UI: the right-click menu starts and ends the log at a line") {
   const Log log({}, true);
   Viewer viewer;

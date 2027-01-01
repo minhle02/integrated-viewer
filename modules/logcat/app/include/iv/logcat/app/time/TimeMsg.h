@@ -25,6 +25,12 @@ struct TimeClockEdited {
   TimeSide side = TIME_SIDE_FROM;
   std::string clock;
 };
+// A timestamp was pasted into the field of a time. It fills the day too, and
+// applies as a typed time does.
+struct TimeStampPasted {
+  TimeSide side = TIME_SIDE_FROM;
+  TimeEntry entry;
+};
 // Enter, or the Apply button.
 struct TimeApplyPressed {};
 // The time of a line, to start or end at. It applies at once.
@@ -58,8 +64,8 @@ struct TimeCarriedDropped {};
 
 using TimeMsg =
     std::variant<TimePanelOpened, TimeDaysAsked, TimeDayPicked, TimeClockEdited,
-                 TimeApplyPressed, TimeLinePicked, TimeClearPressed,
-                 TimeCarried, TimeDaysListed, TimeDaysRefused, TimeReplied,
-                 TimeReset, TimeCarriedLoaded, TimeCarriedDropped>;
+                 TimeStampPasted, TimeApplyPressed, TimeLinePicked,
+                 TimeClearPressed, TimeCarried, TimeDaysListed, TimeDaysRefused,
+                 TimeReplied, TimeReset, TimeCarriedLoaded, TimeCarriedDropped>;
 
 }  // namespace iv::logcat

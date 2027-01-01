@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
+#include "iv/logcat/app/time/TimeEntry.h"
 #include "iv/logcat/app/time/TimeMsg.h"
 #include "iv/logcat/app/time/TimeState.h"
 #include "iv/mvu/Dispatch.h"
@@ -10,11 +12,19 @@
 
 namespace iv::logcat {
 
+// The time of a timestamp that was pasted, for its field to take: a field with
+// the keyboard keeps its own text otherwise.
+struct PastedClock {
+  TimeSide side = TIME_SIDE_FROM;
+  std::string clock;
+};
+
 // What the time button keeps between frames.
 struct TimeMemory {
   // The lines there were, and when, as the days were last asked for.
   uint64_t lines = 0U;
   double askedAt = 0.0;
+  std::optional<PastedClock> pasted = {};
 };
 
 struct TimeButtonInput {

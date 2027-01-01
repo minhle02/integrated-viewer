@@ -20,6 +20,14 @@ class TimeText {
   static std::expected<TimeChoice, TimeProblem> read(
       const TimeEntries& i_entries, std::span<const std::string> i_days);
 
+  // The day and the time of a text that is a whole timestamp, as a copied line
+  // has it: "MM-DD HH:MM:SS.mmm", with a year or without, and whitespace
+  // around it. Nothing if it is anything else.
+  static std::optional<TimeEntry> readStamp(std::string_view i_text);
+
+  // Whether there is nothing but whitespace in the text.
+  static bool isBlank(std::string_view i_text);
+
   // The entries that give these limits, as short as they can be.
   static TimeEntries entries(const TimeLimits& i_limits);
 

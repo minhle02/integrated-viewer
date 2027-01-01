@@ -86,6 +86,11 @@ void on(const TimeClockEdited& i_msg, TimeState& o_state, Outs&) {
   o_state.problem.reset();
 }
 
+void on(const TimeStampPasted& i_msg, TimeState& o_state, Outs&) {
+  sideOf(o_state.entered, i_msg.side) = i_msg.entry;
+  o_state.problem.reset();
+}
+
 void on(const TimeApplyPressed&, TimeState& o_state, Outs& o_out) {
   applyLater(o_state.entered, o_state, o_out);
 }

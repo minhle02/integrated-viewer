@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "iv/logcat/app/time/TimeText.h"
@@ -63,7 +64,8 @@ bool isWrong(const TimeState& i_time, const TimeSide i_side) {
 
 // One limit: its name, the day and the time.
 void limit(const TimeSide i_side, const TimeState& i_time,
-           const ui::Look& i_look, const mvu::Dispatch<TimeMsg>& i_dispatch) {
+           const ui::Look& i_look, TimeMemory& o_memory,
+           const mvu::Dispatch<TimeMsg>& i_dispatch) {
   const bool isFrom = i_side == TIME_SIDE_FROM;
   const TimeEntry& entry = isFrom ? i_time.entered.from : i_time.entered.to;
   const std::string_view none = isFrom ? "The start" : "The end";
@@ -99,16 +101,35 @@ void limit(const TimeSide i_side, const TimeState& i_time,
   }
   ImGui::SetCursorScreenPos(
       ImVec2(start.x + NAME_WIDTH + DAY_WIDTH + ui::SPACING_8, start.y));
+  std::optional<PastedClock> pasted;
+  if (o_memory.pasted && o_memory.pasted->side == i_side) {
+    pasted = std::exchange(o_memory.pasted, std::nullopt);
+  }
+  std::optional<ui::TextFieldEdit> edit;
+  if (pasted) {
+    edit = {.text = pasted->clock, .cursor = pasted->clock.size()};
+  }
   const ui::TextFieldResult typed =
       ui::TextField::draw({.id = "clock",
                            .value = entry.clock,
                            .hint = isFrom ? "00:00" : "23:59",
                            .wrong = isWrong(i_time, i_side),
                            .width = CLOCK_WIDTH,
-                           .monospace = true},
+                           .monospace = true,
+                           .edit = edit},
                           i_look);
   if (typed.changed) {
-    i_dispatch.send(TimeClockEdited{i_side, *typed.changed});
+    // Only into a field that had nothing in it: a text that the user has there
+    // is never taken apart.
+    auto stamp = TimeText::isBlank(entry.clock)
+                     ? TimeText::readStamp(*typed.changed)
+                     : std::nullopt;
+    if (stamp) {
+      o_memory.pasted = {i_side, stamp->clock};
+      i_dispatch.send(TimeStampPasted{i_side, std::move(*stamp)});
+    } else {
+      i_dispatch.send(TimeClockEdited{i_side, *typed.changed});
+    }
   }
   if (typed.entered) {
     i_dispatch.send(TimeApplyPressed{});
@@ -132,10 +153,10 @@ ui::TextSpec noteOf(const TimeButtonInput& i_input) {
 }
 
 void panel(const TimeButtonInput& i_input, const ui::Look& i_look,
-           const mvu::Dispatch<TimeMsg>& i_dispatch) {
+           TimeMemory& o_memory, const mvu::Dispatch<TimeMsg>& i_dispatch) {
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, ui::SPACING_8));
-  limit(TIME_SIDE_FROM, i_input.time, i_look, i_dispatch);
-  limit(TIME_SIDE_TO, i_input.time, i_look, i_dispatch);
+  limit(TIME_SIDE_FROM, i_input.time, i_look, o_memory, i_dispatch);
+  limit(TIME_SIDE_TO, i_input.time, i_look, o_memory, i_dispatch);
   ui::TextSpec note = noteOf(i_input);
   note.width = PANEL_WIDTH;
   ui::Text::draw(note, i_look);
@@ -171,7 +192,8 @@ std::optional<double> followDays(const uint64_t i_lineCount,
   if (waited < ASK_PAUSE) {
     return ASK_PAUSE - waited;
   }
-  o_memory = {i_lineCount, ImGui::GetTime()};
+  o_memory.lines = i_lineCount;
+  o_memory.askedAt = ImGui::GetTime();
   i_dispatch.send(TimeDaysAsked{});
   return std::nullopt;
 }
@@ -197,7 +219,7 @@ std::optional<double> TimeButton::draw(
   ui::FieldButtonSpec spec = specOf(text, i_input.time);
   spec.iconOnly = ui::FieldButton::width(spec, i_look) > i_input.room;
   const ui::FieldButtonResult button = ui::FieldButton::draw(
-      spec, i_look, [&] { panel(i_input, i_look, i_dispatch); });
+      spec, i_look, [&] { panel(i_input, i_look, o_memory, i_dispatch); });
   if (button.isCleared) {
     i_dispatch.send(TimeClearPressed{});
   }

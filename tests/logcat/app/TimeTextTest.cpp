@@ -75,6 +75,26 @@ TEST_CASE("A time with no day takes one of the log") {
   CHECK(read({}).empty());
 }
 
+TEST_CASE("A whole timestamp is read as a day and a time") {
+  CHECK(TimeText::readStamp("11-20 14:05:06.163") ==
+        TimeEntry{"11-20", "14:05:06.163"});
+  CHECK(TimeText::readStamp(" \t2026-11-20 14:05:06\r\n") ==
+        TimeEntry{"2026-11-20", "14:05:06"});
+  // The time filter goes to the millisecond.
+  CHECK(TimeText::readStamp("11-20 14:05:06.163123") ==
+        TimeEntry{"11-20", "14:05:06.163"});
+  for (const char* const text :
+       {"", "14:05:06.163", "11-20", "11-20 14:05", "11-20 24:05:06",
+        "11-20-14:05:06", "9:0511-20 14:05:06.163", "11-20 14:05:06.1639:05",
+        "x"}) {
+    CAPTURE(text);
+    CHECK_FALSE(TimeText::readStamp(text).has_value());
+  }
+  CHECK(TimeText::isBlank(""));
+  CHECK(TimeText::isBlank(" \t\r\n"));
+  CHECK_FALSE(TimeText::isBlank(" 9 "));
+}
+
 TEST_CASE("The order of the limits is that of the log") {
   CHECK(read({{"11-22", ""}, {"11-20", ""}}) == "From is later than To");
   CHECK(read({{"11-20", "15"}, {"11-20", "14"}}) == "From is later than To");
