@@ -70,10 +70,12 @@ class BlockProcessor {
   // What each layer does with the block of this number, from 0 in its load.
   // A layer does not cover a block whose lines it cannot let through, by what
   // i_summary says of them, so that they are not looked at, nor read again.
-  // i_summary is null for a block that has none, such as one from text.
-  // Evaluators are not set.
+  // i_summary is null for a block that has none, such as one from text. By
+  // i_times, which is null if they are not known, the time layer may let no
+  // line through, or all. Evaluators are not set.
   static LayerRules rulesOf(const LayerSet& i_layers, const uint64_t i_block,
-                            const BlockSummary* const i_summary);
+                            const BlockSummary* const i_summary,
+                            const BlockTimes* const i_times = nullptr);
 
   // Compiles the filters of the layers from i_from up into o_buffer, unless it
   // has them already, and sets the evaluators of o_rules. A failure names the

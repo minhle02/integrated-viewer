@@ -193,6 +193,7 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/LogLineReconstructorTest.cpp
     logcat/core/RegexGroupsTest.cpp
     logcat/core/TextFinderTest.cpp
+    logcat/core/TimeLimitsTest.cpp
     logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
 
@@ -301,6 +302,7 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/SessionFetchTest.cpp
     logcat/engine/SessionFilterTest.cpp
     logcat/engine/SessionScanTest.cpp
+    logcat/engine/SessionTimeTest.cpp
     logcat/engine/SessionSearchTest.cpp
     logcat/engine/SessionStreamTest.cpp
     logcat/engine/SessionTest.cpp

@@ -33,6 +33,23 @@ To toWire(const From i_value) {
   return static_cast<To>(static_cast<uint8_t>(i_value));
 }
 
+// The layers are the exception: the api has them in their order, and the wire
+// in the order they were added.
+fb::Layer layerToWire(const Layer i_layer) {
+  switch (i_layer) {
+    case LAYER_TIME:
+      return fb::Layer::Time;
+    case LAYER_FILTERS:
+      return fb::Layer::Filters;
+    case LAYER_QUICK:
+      return fb::Layer::Quick;
+    case LAYER_SEARCH:
+    case LAYER_MAX:
+      break;
+  }
+  return fb::Layer::Search;
+}
+
 std::vector<std::byte> finish(Builder& o_builder, const fb::Body i_type,
                               const Offset<void> i_body) {
   o_builder.Finish(fb::CreateMessage(o_builder, i_type, i_body),
@@ -76,11 +93,28 @@ Offset<fb::TextMatch> textMatch(Builder& o_builder,
                              i_match->ignoreCase);
 }
 
+Offset<fb::TimeLimits> timeLimits(Builder& o_builder,
+                                  const std::optional<TimeLimits>& i_limits) {
+  if (!i_limits) {
+    return {};
+  }
+  const auto point = [](const std::optional<TimePoint>& i_point) {
+    return i_point ? std::optional(fb::TimePoint(
+                         i_point->year, i_point->monthDay, i_point->ms))
+                   : std::nullopt;
+  };
+  const auto from = point(i_limits->from);
+  const auto to = point(i_limits->to);
+  return fb::CreateTimeLimits(o_builder, from ? &*from : nullptr,
+                              to ? &*to : nullptr);
+}
+
 Offset<fb::Predicate> predicate(Builder& o_builder, const Predicate& i_when) {
   return fb::CreatePredicate(
       o_builder, i_when.levels, textMatch(o_builder, i_when.pid),
       textMatch(o_builder, i_when.tid), textMatch(o_builder, i_when.tag),
-      textMatch(o_builder, i_when.message), textMatch(o_builder, i_when.line));
+      textMatch(o_builder, i_when.message), textMatch(o_builder, i_when.line),
+      timeLimits(o_builder, i_when.time));
 }
 
 Offset<fb::Filter> filter(Builder& o_builder, const Filter& i_filter) {
@@ -129,7 +163,7 @@ struct RequestEncoder {
       filters.push_back(filter(builder, each));
     }
     return {fb::Request::SetLayer,
-            fb::CreateSetLayer(builder, toWire<fb::Layer>(i_set.layer),
+            fb::CreateSetLayer(builder, layerToWire(i_set.layer),
                                builder.CreateVector(filters),
                                toWire<fb::LayerExtent>(i_set.extent))
                 .Union()};
@@ -161,6 +195,11 @@ struct RequestEncoder {
     return {fb::Request::FindLines,
             fb::CreateFindLines(builder, i_find.ticket, where, i_find.limit)
                 .Union()};
+  }
+
+  std::pair<fb::Request, Offset<void>> operator()(const ListDays& i_list) {
+    return {fb::Request::ListDays,
+            fb::CreateListDays(builder, i_list.ticket).Union()};
   }
 };
 
@@ -291,6 +330,13 @@ struct EventEncoder {
                            i_event.lineCount, i_event.cut, counts, found, fault)
             .Union()};
   }
+
+  std::pair<fb::Event, Offset<void>> operator()(const DaysListed& i_event) {
+    const auto days = builder.CreateVectorOfStrings(i_event.days);
+    return {fb::Event::DaysListed,
+            fb::CreateDaysListed(builder, i_event.run, i_event.ticket, days)
+                .Union()};
+  }
 };
 
 // Decoding. A Reader takes the values of a message apart, and keeps the first
@@ -317,6 +363,21 @@ class Reader {
       return Api{};
     }
     return static_cast<Api>(raw);
+  }
+
+  Layer layer(const fb::Layer i_wire) {
+    switch (i_wire) {
+      case fb::Layer::Filters:
+        return LAYER_FILTERS;
+      case fb::Layer::Quick:
+        return LAYER_QUICK;
+      case fb::Layer::Search:
+        return LAYER_SEARCH;
+      case fb::Layer::Time:
+        return LAYER_TIME;
+    }
+    fail("no such layer");
+    return LAYER_FILTERS;
   }
 
   static std::string text(const flatbuffers::String* const i_text) {
@@ -365,6 +426,20 @@ class Reader {
     return TextMatch{text(i_match->pattern()), i_match->ignore_case()};
   }
 
+  static std::optional<TimeLimits> timeLimits(
+      const fb::TimeLimits* const i_limits) {
+    if (i_limits == nullptr) {
+      return std::nullopt;
+    }
+    const auto point = [](const fb::TimePoint* const i_point) {
+      return i_point == nullptr
+                 ? std::nullopt
+                 : std::optional(TimePoint{
+                       i_point->year(), i_point->month_day(), i_point->ms()});
+    };
+    return TimeLimits{point(i_limits->from()), point(i_limits->to())};
+  }
+
   static Predicate predicate(const fb::Predicate* const i_when) {
     if (i_when == nullptr) {
       return {};
@@ -374,7 +449,8 @@ class Reader {
             textMatch(i_when->tid()),
             textMatch(i_when->tag()),
             textMatch(i_when->message()),
-            textMatch(i_when->line())};
+            textMatch(i_when->line()),
+            timeLimits(i_when->time())};
   }
 
   Filter filter(const fb::Filter& i_filter) {
@@ -407,7 +483,7 @@ class Reader {
         return CloseSession{};
       case fb::Request::SetLayer: {
         const fb::SetLayer& set = *i_body.request_as_SetLayer();
-        SetLayer layer{value(set.layer(), LAYER_MAX, "layer"),
+        SetLayer layer{this->layer(set.layer()),
                        {},
                        value(set.extent(), LAYER_EXTENT_MAX, "layer extent")};
         if (const auto* const filters = set.filters()) {
@@ -437,6 +513,8 @@ class Reader {
         const fb::FindLines& find = *i_body.request_as_FindLines();
         return FindLines{find.ticket(), predicate(find.where()), find.limit()};
       }
+      case fb::Request::ListDays:
+        return ListDays{i_body.request_as_ListDays()->ticket()};
       case fb::Request::NONE:
         break;
     }
@@ -567,6 +645,16 @@ class Reader {
       }
       case fb::Event::ScanDone:
         return scanDone(*i_item.event_as_ScanDone());
+      case fb::Event::DaysListed: {
+        const fb::DaysListed& event = *i_item.event_as_DaysListed();
+        DaysListed listed{event.run(), event.ticket(), {}};
+        if (const auto* const days = event.days()) {
+          for (const flatbuffers::String* const day : *days) {
+            listed.days.push_back(text(day));
+          }
+        }
+        return listed;
+      }
       case fb::Event::NONE:
         break;
     }

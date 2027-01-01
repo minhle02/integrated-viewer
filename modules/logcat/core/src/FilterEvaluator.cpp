@@ -119,7 +119,9 @@ std::expected<FilterEvaluator, FilterError> FilterEvaluator::create(
       needs.fields = {true, true, true};
       needs.messages = true;
       needs.clocks = true;
+      evaluator.m_needsRows = true;
     }
+    needs.clocks = needs.clocks || when.time.has_value();
   }
   evaluator.m_messagePlainNegatives =
       MessagePatterns(plainNegatives.matches[MESSAGE_FIELD]);
@@ -174,7 +176,7 @@ FilterEvaluator::Rule FilterEvaluator::addRule(const Predicate& i_predicate,
                                                const FilterId i_id,
                                                Patterns& o_patterns) {
   static_assert(FIELDS.size() == FIELD_COUNT);
-  Rule rule{i_id, i_predicate.levels, {}};
+  Rule rule{i_id, i_predicate.levels, i_predicate.time, {}};
   for (size_t field = 0U; field < FIELD_COUNT; ++field) {
     const std::optional<TextMatch>& match = i_predicate.*FIELDS[field].match;
     if (match) {
@@ -209,6 +211,9 @@ bool FilterEvaluator::matches(const Rule& i_rule, LineSearch& o_search) {
       (i_rule.levels & (1U << o_search.line.level)) == 0U) {
     return false;
   }
+  if (i_rule.time && !isInTime(*i_rule.time, o_search.line)) {
+    return false;
+  }
   for (size_t field = 0U; field < FIELD_COUNT; ++field) {
     const std::optional<size_t> pattern = i_rule.patterns[field];
     if (!pattern) {
@@ -238,7 +243,15 @@ bool FilterEvaluator::anyMatches(const std::span<const Rule> i_rules,
 }
 
 bool FilterEvaluator::isPlain(const Predicate& i_predicate) {
-  return i_predicate.levels == 0U && patternCount(i_predicate) == 1U;
+  return i_predicate.levels == 0U && !i_predicate.time &&
+         patternCount(i_predicate) == 1U;
+}
+
+bool FilterEvaluator::isInTime(const TimeLimits& i_limits,
+                               const LogLine& i_line) {
+  const std::optional<TimePoint> time =
+      TimePoints::read(i_line.date, i_line.clockTime);
+  return time && i_limits.contains(*time);
 }
 
 bool FilterEvaluator::anyFound(const Matchers& i_matchers,
@@ -324,6 +337,12 @@ bool FilterEvaluator::columnMatches(
     const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers) {
   // The level comes first, as it costs next to nothing.
   if (i_rule.levels != 0U && (i_rule.levels & (1U << o_search.level)) == 0U) {
+    return false;
+  }
+  if (i_rule.time &&
+      (o_search.level == LOG_LEVEL_UNKNOWN ||
+       !isInTime(*i_rule.time,
+                 o_search.block.columnLine(o_search.line, o_search.clock)))) {
     return false;
   }
   for (size_t field = 0U; field < FIELD_COUNT; ++field) {
@@ -505,7 +524,7 @@ std::expected<void, base::Error> FilterEvaluator::evaluate(
     m_messageShown.prepare(messages, looked, m_messageStats);
     // The search lines need the other columns as well, which are all decoded
     // when a pattern is on them.
-    if (m_needs.clocks) {
+    if (m_needsRows) {
       m_rowPlainNegatives.prepare(i_block, messages, looked, m_rowStats);
       m_rowPlainPositives.prepare(i_block, messages, looked, m_rowStats);
       m_rowShown.prepare(i_block, messages, looked, m_rowStats);

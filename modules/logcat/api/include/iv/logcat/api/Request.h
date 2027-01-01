@@ -45,8 +45,8 @@ enum LayerExtent : uint8_t {
 // Sets the filters of a layer, from now on. What is open is checked again in
 // place, and what is loaded or streamed meanwhile goes on. Every panel whose
 // top layer is this one or above it starts again, with a new view number. The
-// layers also apply to what is opened later, except the search layer, which an
-// open starts empty.
+// layers also apply to what is opened later, except the time and search
+// layers, which an open starts empty.
 //
 // A color filter is refused: the engine never sees one. An empty list is an
 // empty layer, which lets every line through and covers every line whatever
@@ -99,8 +99,13 @@ struct FindLines {
   uint32_t limit = 0U;
 };
 
+// Asks which days the lines loaded so far have. It reads nothing.
+struct ListDays {
+  uint64_t ticket = 0U;  // as in FetchRows
+};
+
 // What the app can ask of the engine.
 using Request = std::variant<OpenFiles, FetchRows, CloseSession, SetLayer,
-                             FetchCopy, CountLinesByTag, FindLines>;
+                             FetchCopy, CountLinesByTag, FindLines, ListDays>;
 
 }  // namespace iv::logcat

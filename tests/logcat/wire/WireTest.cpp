@@ -42,10 +42,19 @@ std::string show(const std::optional<TextMatch>& i_match) {
                  : "none";
 }
 
+std::string show(const std::optional<TimePoint>& i_point) {
+  return i_point ? std::format("{}-{}-{}", i_point->year, i_point->monthDay,
+                               i_point->ms)
+                 : "none";
+}
+
 std::string show(const Predicate& i_when) {
-  return std::format("{},{},{},{},{},{}", i_when.levels, show(i_when.pid),
-                     show(i_when.tid), show(i_when.tag), show(i_when.message),
-                     show(i_when.line));
+  const std::string time =
+      i_when.time ? show(i_when.time->from) + ".." + show(i_when.time->to)
+                  : "any";
+  return std::format("{},{},{},{},{},{},{}", time, i_when.levels,
+                     show(i_when.pid), show(i_when.tid), show(i_when.tag),
+                     show(i_when.message), show(i_when.line));
 }
 
 std::string show(const Filter& i_filter) {
@@ -168,6 +177,16 @@ struct Shower {
     return std::format("find({},{},{})", i_find.ticket, show(i_find.where),
                        i_find.limit);
   }
+  std::string operator()(const ListDays& i_list) const {
+    return std::format("days({})", i_list.ticket);
+  }
+  std::string operator()(const DaysListed& i_event) const {
+    std::string text = std::format("days({},{}):", i_event.run, i_event.ticket);
+    for (const std::string& day : i_event.days) {
+      text += day + ";";
+    }
+    return text;
+  }
   std::string operator()(const ScanDone& i_event) const {
     std::string text = std::format(
         "scan({},{},{},{},{}):", i_event.run, i_event.ticket, i_event.lineCount,
@@ -206,6 +225,9 @@ std::vector<Request> allRequests() {
   when.line = match("whole", false);
   Predicate some;
   some.tag = match("only", true);
+  some.time = TimeLimits{TimePoint{2026U, 1120U, 5}, std::nullopt};
+  Predicate until;
+  until.time = TimeLimits{std::nullopt, TimePoint{0U, 101U, 86'399'999}};
   return {
       OpenFiles{
           {{ports::VOLUME_ID_FILES, "/logs/a.log"},
@@ -222,6 +244,11 @@ std::vector<Request> allRequests() {
       FetchCopy{PANEL_SEARCH, {{1U, 2U}, {9'000'000'000ULL, 3U}}, 11U},
       CountLinesByTag{12U, TAG_COUNT_ID_TID},
       FindLines{13U, when, 500U},
+      SetLayer{LAYER_TIME,
+               {Filter{0U, FILTER_KIND_POSITIVE, true, until}},
+               LAYER_EXTENT_ALL},
+      SetLayer{LAYER_QUICK, {}, LAYER_EXTENT_ALL},
+      ListDays{14U},
   };
 }
 
@@ -269,6 +296,7 @@ std::vector<Event> allEvents() {
                {row(4U)},
                std::nullopt},
       ScanDone{36U, 37U, 0U, false, {}, {}, fault},
+      DaysListed{38U, 39U, {"11-20", "2026-11-21"}},
   };
 }
 

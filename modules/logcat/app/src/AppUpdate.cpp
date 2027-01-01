@@ -576,6 +576,7 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
           },
           // ScanGate gives it to who asked, and the app itself asks nothing.
           [](const ScanDone&) {},
+          [](const DaysListed&) {},
       },
       i_event);
 }

@@ -10,7 +10,7 @@ This section gives the main design choices.
 |---|---|
 | One model for the list, the quick filter and the search | Three numbered layers, set with one request: `SetLayer` |
 | A change of filters does not stop the load | No new run starts. The committed blocks become stale. A recheck evaluates them again, in place. |
-| A change of the quick filter is cheap | The engine evaluates only the lines that passed layer 1. It does not read a block that has no such line. |
+| A change of the quick filter is cheap | The engine evaluates only the lines that passed the filter list. It does not read a block that has no such line. |
 | A panel shows its own lines | A panel is a view over the bits of one layer. The log is layer 2. The search is layer 3. |
 | Filters on a cached log are fast | The engine evaluates on the columns of a cached block. It makes a line only for the few lines that need one. |
 | Colors never read the logs | The engine never sees a color filter. The app marks the rows it holds. |
@@ -172,7 +172,7 @@ classDiagram
 
 | Type | Role |
 |---|---|
-| `Layer` | The three layers: `LAYER_FILTERS`, `LAYER_QUICK`, `LAYER_SEARCH`. See [Filter.h](../../../modules/logcat/core/include/iv/logcat/core/Filter.h). |
+| `Layer` | The four layers: `LAYER_TIME`, `LAYER_FILTERS`, `LAYER_QUICK`, `LAYER_SEARCH`. See [Filter.h](../../../modules/logcat/core/include/iv/logcat/core/Filter.h). |
 | `Predicate::line` | A pattern on the search line: the row as shown, with a `:` after the tag. The search uses this pattern. See [engine-search](../engine-search/DESIGN.md). |
 | `FilterEvaluator` | The compiled filters of one layer. `create` fails on a repeated ID or on a pattern that is not valid. Filters that are off do not take part, and neither do color filters. Their patterns are not checked. One thread at a time can use it. See [FilterEvaluator.h](../../../modules/logcat/core/include/iv/logcat/core/FilterEvaluator.h). |
 | `FilterEvaluator::mayPass` | It returns false when no line of a block with this summary can pass the layer. It needs no compiled pattern. |
@@ -260,12 +260,12 @@ This section gives the rules that the engine follows.
 
 This subsection describes how each block keeps the bits of its layers.
 
-- Each block keeps one bitset for each layer, `passed[k]`. It marks the lines that pass layers 1 to k + 1.
-- **An empty layer shares the bitset below it.** So it costs no memory.
+- Each block keeps one bitset for each layer, `passed[k]`. It marks the lines that pass the layers up to `k`.
+- **An empty layer shares the bitset below it.** So it costs no memory. An empty time layer has no bitset at all. The filter list always gives one to the layers above it.
 - Every line can pass. This includes a line that does not parse.
 - The engine evaluates a layer only on the lines whose bits are set in the layer below.
 - A block records the versions it was evaluated with. A block is **stale** from the lowest layer whose version is not the newest (`LayeredBlocks::firstStale`).
-- `BuildTask` (a block of text) and `DecodeTask` (a block of a cache) evaluate all three layers. They use the `LayerSet` that was current when the engine posted them.
+- `BuildTask` (a block of text) and `DecodeTask` (a block of a cache) evaluate all layers. They use the `LayerSet` that was current when the engine posted them.
 - A filter that is one pattern, and nothing else, only has to answer "does any match?".
 - The engine searches the negative filters together. It searches the positive filters together.
 - A filter with more conditions checks the level first. Then it checks the PID, TID, tag and message. It stops at the first condition that fails.
@@ -279,7 +279,7 @@ This subsection describes when the engine checks a block again, and how it reads
 - A new `LayerSet` makes every committed block stale. It is stale from the lowest layer that changed (`LayerSets::lowestChanged`).
 - **The engine reads stale blocks again, one at a time, in order.** Tasks evaluate them, several at the same time. The engine evaluates only the stale layers, and only on the lines set in the layer below.
 - A recheck read has the normal priority. Its evaluation has the low priority, as a load does. So a load and a recheck slow each other down.
-- **The engine does not read a block when no line passed the layer below.** It also does not read a block when its stale layers are empty or do not cover it. The bits are then known without the text.
+- **The engine does not read a block when no line passed the layer below.** It also does not read a block when its stale layers are empty or do not cover it. The bits are then known without the text. The times of a block can also decide the time layer with no read: see the [time filter design](../logcat-time-filter/DESIGN.md).
 - So a change of the quick filter reads only the blocks that have lines that pass the filter list.
 - When a file cannot be read again, the engine gives one `PanelError` for each file. The remaining blocks of that file count as checked, with no rows.
 - When a check cannot run at all, the engine stops the rechecks. It gives a `PanelError` without a file. The rechecks stay stopped until the next `SetLayer`.
@@ -289,7 +289,7 @@ This subsection describes when the engine checks a block again, and how it reads
 
 This subsection describes the limits, the views, and how a panel takes blocks.
 
-- The app sends `LAYER_EXTENT_ALL` for layers 1 and 2, and `LAYER_EXTENT_SHOWN` for the search.
+- The app sends `LAYER_EXTENT_SHOWN` for the search, and `LAYER_EXTENT_ALL` for the other layers.
 - The engine turns `LAYER_EXTENT_SHOWN` into a **limit**. The limit is the number of blocks that the log panel has taken, counted from the first block of the run (`Run::shownBlocks`). The engine does this itself, because the counts of the app always come after those of the engine.
 - A limit counts blocks, not lines. The reason is that the first line number of a block is not known while blocks are parsed out of order.
 - A limit always falls between two blocks.

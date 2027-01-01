@@ -33,13 +33,25 @@ table FileRef {
 
 // Filters.
 
-enum Layer : ubyte { Filters, Quick, Search }
+// The C++ enum is in the order of the layers: its values are others.
+enum Layer : ubyte { Filters, Quick, Search, Time }
 enum LayerExtent : ubyte { All, Shown }
 enum FilterKind : ubyte { Positive, Negative, Color }
 
 table TextMatch {
   pattern: string;
   ignore_case: bool;
+}
+
+struct TimePoint {
+  year: uint;  // 0 if none
+  month_day: uint;
+  ms: int;
+}
+
+table TimeLimits {
+  from: TimePoint;
+  to: TimePoint;
 }
 
 table Predicate {
@@ -49,6 +61,7 @@ table Predicate {
   tag: TextMatch;
   message: TextMatch;
   line: TextMatch;
+  time: TimeLimits;
 }
 
 table Filter {
@@ -112,6 +125,10 @@ table FindLines {
   limit: uint;
 }
 
+table ListDays {
+  ticket: ulong;
+}
+
 union Request {
   OpenFiles,
   FetchRows,
@@ -120,6 +137,7 @@ union Request {
   FetchCopy,
   CountLinesByTag,
   FindLines,
+  ListDays,
 }
 
 // Events.
@@ -240,6 +258,12 @@ table ScanDone {
   error: Error;
 }
 
+table DaysListed {
+  run: ulong;
+  ticket: ulong;
+  days: [string];
+}
+
 union Event {
   LoadProgress,
   PanelProgress,
@@ -252,6 +276,7 @@ union Event {
   CacheChecking,
   CacheChecked,
   ScanDone,
+  DaysListed,
 }
 
 // A union cannot be the element of a vector in every language, so each event

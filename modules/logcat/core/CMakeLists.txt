@@ -1,5 +1,6 @@
 iv_add_module(iv_logcat_core
   SOURCES 
+    src/BlockTimes.cpp
     src/FilterEvaluator.cpp
     src/FilterMarker.cpp
     src/LineAssembler.cpp
@@ -15,6 +16,7 @@ iv_add_module(iv_logcat_core
     src/RegexGroups.cpp
     src/TextFinder.cpp
     src/TextMatcher.cpp
+    src/TimeLimits.cpp
   DEPS iv_base)
 # Private: RE2 does not show in the headers.
 target_link_libraries(iv_logcat_core PRIVATE re2::re2)

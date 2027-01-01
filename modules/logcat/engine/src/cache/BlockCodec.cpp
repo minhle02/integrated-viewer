@@ -243,10 +243,10 @@ std::expected<EncodedBlock, base::Error> BlockCodec::encode(
     const int64_t ms = msOf(line.clockTime).value_or(0);
     columnOut.signedVarint(ms - before);
     before = ms;
-    if (record.firstMs < 0) {
-      record.firstMs = static_cast<int32_t>(ms);
-    }
-    record.lastMs = static_cast<int32_t>(ms);
+    const auto time = static_cast<int32_t>(ms);
+    record.earliestMs =
+        record.earliestMs < 0 ? time : std::min(record.earliestMs, time);
+    record.latestMs = std::max(record.latestMs, time);
   }
   for (const uint32_t length : i_lengths) {
     columnOut.varint(length);

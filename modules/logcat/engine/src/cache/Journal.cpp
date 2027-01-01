@@ -71,8 +71,8 @@ std::optional<BlockRecord> blockOf(ByteReader& o_in) {
   record.sourceBytes = o_in.u64();
   record.lineCount = o_in.u32();
   record.summary.levels = o_in.u8();
-  record.firstMs = static_cast<int32_t>(o_in.u32());
-  record.lastMs = static_cast<int32_t>(o_in.u32());
+  record.earliestMs = static_cast<int32_t>(o_in.u32());
+  record.latestMs = static_cast<int32_t>(o_in.u32());
   record.tagBloom = o_in.u64();
   record.date = std::string(o_in.text());
   if (o_in.failed() || !o_in.atEnd()) {
@@ -177,8 +177,8 @@ std::vector<std::byte> Journal::record(const BlockRecord& i_record) {
   out.u64(i_record.sourceBytes);
   out.u32(i_record.lineCount);
   out.u8(i_record.summary.levels);
-  out.u32(static_cast<uint32_t>(i_record.firstMs));
-  out.u32(static_cast<uint32_t>(i_record.lastMs));
+  out.u32(static_cast<uint32_t>(i_record.earliestMs));
+  out.u32(static_cast<uint32_t>(i_record.latestMs));
   out.u64(i_record.tagBloom);
   out.text(i_record.date);
   return framed(RECORD_KIND_BLOCK, payload);

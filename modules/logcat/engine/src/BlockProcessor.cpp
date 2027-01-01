@@ -105,6 +105,7 @@ ColumnParts BlockProcessor::columnPartsFor(const LayerSet& i_layers,
       one.fields = {when.pid.has_value(), when.tid.has_value(),
                     when.tag.has_value()};
       one.messages = when.message.has_value();
+      one.clocks = when.time.has_value();
       if (when.line) {
         // The row as shown is made of every field.
         one.fields = {true, true, true};
@@ -123,7 +124,8 @@ ColumnParts BlockProcessor::columnPartsFor(const LayerSet& i_layers,
 
 LayerRules BlockProcessor::rulesOf(const LayerSet& i_layers,
                                    const uint64_t i_block,
-                                   const BlockSummary* const i_summary) {
+                                   const BlockSummary* const i_summary,
+                                   const BlockTimes* const i_times) {
   LayerRules rules;
   for (uint8_t layer = 0U; layer < LAYER_MAX; ++layer) {
     rules[layer].covers =
@@ -135,6 +137,18 @@ LayerRules BlockProcessor::rulesOf(const LayerSet& i_layers,
         i_layers.filters[layer], [](const Filter& i_filter) {
           return i_filter.enabled && i_filter.kind != FILTER_KIND_COLOR;
         });
+  }
+  // The time layer holds one filter, whose limits are all that it asks.
+  const std::vector<Filter>& time = i_layers.filters[LAYER_TIME];
+  LayerRule& rule = rules[LAYER_TIME];
+  if (i_times != nullptr && !rule.isEmpty && time.size() == 1U &&
+      time.front().when.time) {
+    const TimeReach reach = i_times->reach(*time.front().when.time);
+    rule.covers = rule.covers && reach != TIME_REACH_NONE;
+    // Limits that every line is between ask nothing more of the block.
+    Predicate onlyTime;
+    onlyTime.time = time.front().when.time;
+    rule.isEmpty = reach == TIME_REACH_ALL && time.front().when == onlyTime;
   }
   return rules;
 }
@@ -163,15 +177,15 @@ std::expected<void, FilterError> BlockProcessor::compile(
 
 bool BlockProcessor::needsBytes(const LayeredBlock& i_block, const Layer i_from,
                                 const LayerRules& i_rules) {
-  if (i_from > LAYER_FILTERS && i_block.counts[i_from - 1U] == 0U) {
+  if (i_from > 0U && i_block.passed[i_from - 1U] &&
+      i_block.counts[i_from - 1U] == 0U) {
     return false;  // no line is left to evaluate
   }
   for (uint8_t layer = i_from; layer < LAYER_MAX; ++layer) {
     if (!i_rules[layer].covers) {
       return false;  // this layer and those above it have no bits set
     }
-    // The first layer has no bits below it to share, so it is always computed.
-    if (layer == LAYER_FILTERS || !i_rules[layer].isEmpty) {
+    if (!i_rules[layer].isEmpty) {
       return true;
     }
   }
@@ -198,7 +212,7 @@ BlockProcessor::Evaluation BlockProcessor::begin(
     }
     if (evaluation.firstNone <= layer) {
       evaluation.block.passed[layer] = none;
-    } else if (evaluation.read && (layer == LAYER_FILTERS || !rule.isEmpty)) {
+    } else if (evaluation.read && !rule.isEmpty) {
       evaluation.own[layer] = std::make_shared<std::vector<uint64_t>>(
           LineBits::create(evaluation.lineCount));
     }
@@ -217,6 +231,14 @@ LayeredBlock BlockProcessor::end(Evaluation&& i_evaluation,
       block.counts[layer] = LineBits::count(*block.passed[layer]);
     } else if (i_evaluation.firstNone <= layer) {
       block.counts[layer] = 0U;
+    } else if (layer == LAYER_TIME) {
+      block.passed[layer] = nullptr;  // every line, at no cost
+      block.counts[layer] = i_evaluation.lineCount;
+    } else if (layer == LAYER_FILTERS && !block.passed[LAYER_TIME]) {
+      // There are no bits below to share, and the panels need some.
+      block.passed[layer] = std::make_shared<const std::vector<uint64_t>>(
+          LineBits::createSet(i_evaluation.lineCount));
+      block.counts[layer] = i_evaluation.lineCount;
     } else {
       block.passed[layer] = block.passed[layer - 1U];
       block.counts[layer] = block.counts[layer - 1U];
@@ -233,7 +255,7 @@ LayeredBlock BlockProcessor::evaluateLines(
   if (evaluation.read) {
     // Only the lines that passed the layer below are looked at.
     const BlockBits& below =
-        i_from > LAYER_FILTERS ? i_block.passed[i_from - 1U] : BlockBits{};
+        i_from > 0U ? i_block.passed[i_from - 1U] : BlockBits{};
     for (uint64_t line = 0U; line < evaluation.lineCount; ++line) {
       const bool wanted = !below || LineBits::test(*below, line);
       const std::optional<LogLine> parsed = i_next(wanted);
@@ -268,7 +290,7 @@ std::expected<LayeredBlock, base::Error> BlockProcessor::evaluate(
   if (evaluation.read) {
     // Each layer looks only at the lines that passed those below it, as above.
     const BlockBits below =
-        i_from > LAYER_FILTERS ? i_block.passed[i_from - 1U] : BlockBits{};
+        i_from > 0U ? i_block.passed[i_from - 1U] : BlockBits{};
     std::span<const uint64_t> alive;
     if (below) {
       alive = *below;

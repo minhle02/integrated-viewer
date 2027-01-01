@@ -17,6 +17,7 @@ std::shared_ptr<const LayerSet> LayerSets::with(
 std::shared_ptr<const LayerSet> LayerSets::forNewLoad(
     const LayerSet& i_layers) {
   auto layers = std::make_shared<LayerSet>(i_layers);
+  layers->filters[LAYER_TIME].clear();
   layers->filters[LAYER_SEARCH].clear();
   layers->limits = {};
   return layers;

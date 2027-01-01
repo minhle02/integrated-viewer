@@ -1,5 +1,6 @@
 #include "Run.h"
 
+#include <algorithm>
 #include <utility>
 #include <variant>
 
@@ -80,6 +81,19 @@ void Run::copy(const FetchCopy& i_request) {
 
 void Run::scan(ScanRequest i_request) {
   m_scans.add(shared_from_this(), std::move(i_request));
+}
+
+void Run::listDays(const ListDays& i_request) {
+  DaysListed listed{m_context.number, i_request.ticket, {}};
+  for (size_t index = 0U; index < m_blocks.size(); ++index) {
+    for (const DayTimes& each :
+         LayeredBlocks::timesOf(*m_blocks.at(index)).days) {
+      if (std::ranges::find(listed.days, each.day) == listed.days.end()) {
+        listed.days.push_back(each.day);
+      }
+    }
+  }
+  m_context.events.publish(std::move(listed));
 }
 
 void Run::setLayer(std::shared_ptr<const LayerSet> i_layers) {
