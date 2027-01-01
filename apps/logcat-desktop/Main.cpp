@@ -21,6 +21,7 @@
 #include "CrashReport.h"
 #include "DesktopConfigHost.h"
 #include "DesktopHost.h"
+#include "DesktopSystemCalls.h"
 #include "DesktopTempSave.h"
 #include "DesktopVolumes.h"
 #include "ForkProcess.h"
@@ -39,6 +40,7 @@
 #include "WindowLogSources.h"
 #include "WindowPicture.h"
 #include "WindowPlugins.h"
+#include "WindowSystemAccess.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
@@ -321,6 +323,11 @@ int32_t run(const Options& i_options) {
            },
        .showLog = [&shell] { shell.showLog(); },
        .wake = screen.waker()});
+  // The dialog and the browser that the plugins reach, and their saves.
+  const apps::WindowSystemAccess systemAccess(
+      plugins.host(), desktop::DesktopSystemCalls::make(screen));
+  logcatEffects.setSourceSaver(
+      [&logSources](const uint64_t i_number) { logSources.save(i_number); });
   const std::function<void()> draw = [&] {
     after = shell.draw().logcat;
     logSources.poll();

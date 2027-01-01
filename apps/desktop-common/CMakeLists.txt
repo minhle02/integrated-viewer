@@ -2,7 +2,7 @@
 # the folders of the disk, the report of a crash on Windows, the words of the
 # command line, and the pictures of the window.
 add_library(iv_apps_desktop STATIC
-  CrashReport.cpp DesktopConfigHost.cpp DesktopHost.cpp DesktopTempSave.cpp
+  CrashReport.cpp DesktopConfigHost.cpp DesktopHost.cpp DesktopSystemCalls.cpp DesktopTempSave.cpp
   DesktopVolumes.cpp
   ForkProcess.cpp IntegratedOptions.cpp LogcatPicture.cpp WindowPicture.cpp)
 target_include_directories(iv_apps_desktop PUBLIC .)

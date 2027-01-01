@@ -75,7 +75,7 @@ saveStatus:fail("no access")  -- "Not saved: no access"
 saveStatus:cancel()           -- the user gave up: no message
 ```
 
-A task that ends with no report is `done`. An error in the task is `fail`.
+A task that ends with no report is `done`. An error in the task is `fail`, and the plugin continues. Only the first `done`, `fail` or `cancel` counts.
 
 - `onSave` waits as each task does, so it does not block the window. The helper does the long work.
 - One save runs at a time. **Save** is off while `onSave` runs.
@@ -87,7 +87,7 @@ These parts do the work that a helper cannot do:
 | Call | Desktop | Web |
 |---|---|---|
 | `tempFiles.saveAs(paths, name)` | The save dialog, then a copy of the files, joined | The files, joined, as a download |
-| `dialog.chooseSaveFile(name)` | The save dialog. Gives the path, and the helper writes the file | `nil`: a browser has no such dialog |
+| `dialog.chooseSaveFile(name)` | The save dialog. Gives the path, and the helper writes the file | `nil` and "no dialog": a browser has none |
 | `system.openUrl(url)` | Opens the URL in the browser of the system | Opens the URL in a new tab |
 
 There are two kinds of save, and each has its own call:
@@ -97,7 +97,7 @@ There are two kinds of save, and each has its own call:
 
 Rules of `system.openUrl`:
 
-- It takes only `https` and `http` URLs. It gives `true`, or `nil` and a reason, such as "blocked".
+- It takes only `https` and `http` URLs. It gives `true`, or `nil` and a reason: "bad url", "blocked", or the message of the system.
 - It always opens a new tab, so the viewer stays open also when the server does not send the file as an attachment.
 - It is not only for saves. A plugin can open a sign-in page with it.
 - The app does not know how the download goes on. `saveStatus:done` then means that the download started.
@@ -273,9 +273,10 @@ classDiagram
 | Part | Where |
 |---|---|
 | `EngineSwitch` | `modules/bridge/switch`. It knows only `logcat/api`. All calls are on the UI thread |
-| `LogSources`, `TempFiles` | Ports in `modules/plugin/core`, beside `LogAccess` |
+| `LogSources`, `TempFiles`, `SystemAccess` | Ports in `modules/plugin/core`, beside `LogAccess` |
 | `tempFiles`, `logcat.addSource`, `dialog`, `system.openUrl` | `modules/plugin/lua` |
 | `WindowLogSources` | `apps/window-common`, beside `WindowLogAccess`. `HelperEngine` there puts the bytes of one helper together to messages, and has its `RpcBridge` |
+| `WindowSystemAccess` | `apps/window-common`. It checks the URLs, and opens one dialog at a time. `DesktopSystemCalls` and `WebSystemCalls` do the work of each target |
 | `FolderStore` | A port in `modules/ports`. `DiskFolderStore` and `OpfsFolderStore` in `modules/platform` implement it |
 | `PluginTempFiles` | `apps/window-common`, the same for both targets, on a `FolderStore`. `DesktopTempSave` and `WebTempSave` do the work of `saveAs`, with `FileConcat`, `ConcatToTemp` and `BrowserDownload` |
 
@@ -362,6 +363,7 @@ The example plugin `remote-logs` shows both uses with the example host of the Py
 | `EngineSwitch` with two fake engines | Run numbers, kept layers, late events, scans that end, loss |
 | `EngineSwitch` with a local engine, and `HostEngine` over `RpcBridge` | The same log gives the same rows, filters and search in both |
 | `WindowLogSources` | Messages in parts, the end of the helper, two sources, a reload of the plugin |
+| `WindowSystemAccess` | Which URLs it opens, one dialog at a time, a browser with no dialog |
 | `PluginTempFiles` with a fake store | Names, paths of another plugin, the removal after 3 days, `saveAs` |
 | `DiskFolderStore`, `OpfsFolderStore` | Folders that are made, listed, removed and in use, files of a folder |
 | The Worker of the example | Binary messages to and from a WebSocket, a download in parts, a failed download, a lost connection |

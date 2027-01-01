@@ -797,6 +797,14 @@ dialog = {}
 ---@return string name The name of the file, or the reason: "busy" while another file chooser is open, "cancelled", "too large" (more than 1 MB)
 function dialog.pickFile() end
 
+---Waits. Asks the user where to write a file, and gives the full path. A helper
+---then writes the file. Desktop only: on the web, use `tempFiles.saveAs` or
+---`system.openUrl`. In a task only.
+---@param name string The name that the dialog starts with. Not a path
+---@return string? path
+---@return string? reason "cancelled", "busy" while another save dialog is open, "bad name", or "no dialog" on the web
+function dialog.chooseSaveFile(name) end
+
 -- Log sources -----------------------------------------------------------------
 -- docs/features/log-source/DESIGN.md, section 2.2
 
@@ -804,11 +812,33 @@ function dialog.pickFile() end
 ---@class IvLogSource
 local LogSource = {}
 
+---The state of one save, which the plugin reports in `onSave`. It does not save:
+---it only tells the app what to show in the status bar. After `done`, `fail` or
+---`cancel`, more reports change nothing.
+---@class IvSaveStatus
+local SaveStatus = {}
+
+---The save goes on.
+---@param share? number From 0 to 1. Not given: the app shows no share
+function SaveStatus:progress(share) end
+
+---The save is complete.
+---@param name? string The name of the file. Not given: the app shows "Saved"
+function SaveStatus:done(name) end
+
+---The save failed.
+---@param reason string The user sees it
+function SaveStatus:fail(reason) end
+
+---The user gave up. The app shows no message.
+function SaveStatus:cancel() end
+
 ---@class IvLogSourceSpec
 ---@field title string The name that the user sees
 ---@field files string[] In time order, oldest first. Without `engine`: paths from `tempFiles.create`, and on desktop also any full path. With `engine`: names that the server knows
 ---@field engine? IvHelper The helper that carries the messages of a remote engine. The app owns it from this call on, and `<close>` does not end it. Not given: the engine of the app reads the files
 ---@field onClosed? fun(reason: "replaced"|"lost") "replaced": another log shows, or the user closed this one; `source:open()` shows it again. "lost": the engine is gone, and the source with it
+---@field onSave? fun(saveStatus: IvSaveStatus) The user pressed Save. A task: it can wait. Its end with no report is `done`, and an error in it is `fail`. One save runs at a time. Not given: Save is off for this source
 
 ---Adds a log to the viewer. It does not show yet. The source stays until
 ---`source:remove()`, also when no variable holds it. When the plugin reloads or
@@ -911,6 +941,15 @@ function storage.get(key) end
 ---@class IvSystem
 ---@field platform "macos"|"windows"|"linux"|"web"
 system = {}
+
+---Opens the URL in the browser of the system, or in a new tab on the web. It
+---does not wait for the page or the download. Use it for a file on a server, so
+---a download tool of the user can take it, and for a sign-in page. A browser can
+---refuse a new tab that comes long after the click of the user. In a task only.
+---@param url string A full `https` or `http` URL
+---@return true? ok
+---@return string? reason "bad url", "blocked", or the message of the system
+function system.openUrl(url) end
 
 ---Loads a Lua file of the plugin once, and gives what it returned. Dots are
 ---folders: "gen.schema" is the file gen/schema.lua. The file must be in `files`

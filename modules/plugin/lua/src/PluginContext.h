@@ -125,9 +125,13 @@ struct PluginContext {
   };
   LogField logField;
 
-  // The sources of logs that the plugin added, each with the reference of its
-  // onClosed, or NO_REF. They go when it stops.
-  std::map<uint64_t, int> logSources;
+  // The sources of logs that the plugin added, each with the references of its
+  // functions, or NO_REF. They go when it stops.
+  struct LogSourceRefs {
+    int closed = NO_REF;
+    int save = NO_REF;
+  };
+  std::map<uint64_t, LogSourceRefs> logSources;
 
   // The streams that the plugin opened, its helpers too. They close when it
   // stops.

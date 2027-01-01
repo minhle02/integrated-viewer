@@ -4,6 +4,7 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -29,10 +30,33 @@ struct SaveDestinationChosen {
 struct SaveFinished {
   std::expected<uint64_t, base::Error> written;
 };
+// The user asks to save the log of a source, which saves it in its own way.
+struct SaveSourcePressed {
+  uint64_t source = 0U;  // the number of its SourceOpened
+};
+// How the save of a source goes: how much is done, from 0 to 1, if it is known.
+struct SourceSaving {
+  std::optional<double> done;
+};
+// It went well. The name of the file, if it has one.
+struct SourceSaved {
+  std::string name;
+};
+struct SourceNotSaved {
+  base::Error why;
+};
+// The user gave it up.
+struct SourceSaveCancelled {};
+// From the source that saves.
+struct SourceSaveChanged {
+  std::variant<SourceSaving, SourceSaved, SourceNotSaved, SourceSaveCancelled>
+      to;
+};
 // The note of the last save is no longer wanted.
 struct SaveDismissed {};
 
-using SaveMsg = std::variant<SaveStarted, SavePressed, SaveDestinationChosen,
-                             SaveFinished, SaveDismissed>;
+using SaveMsg =
+    std::variant<SaveStarted, SavePressed, SaveDestinationChosen, SaveFinished,
+                 SaveSourcePressed, SourceSaveChanged, SaveDismissed>;
 
 }  // namespace iv::logcat

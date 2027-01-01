@@ -22,6 +22,7 @@
 #include "RemoteWiring.h"
 #include "SetSeed.h"
 #include "ThemeSettings.h"
+#include "WebSystemCalls.h"
 #include "WebTempSave.h"
 #include "WindowTitle.h"
 #include "iv/logcat/app/AppSettings.h"
@@ -211,9 +212,12 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                         },
                     .showLog = [this] { m_shell.showLog(); },
                     .wake = m_window->waker()}),
+      m_systemAccess(m_plugins.host(), WebSystemCalls::make()),
       m_nav(m_window->waker()),
       m_wake(m_window->waker()) {
   m_plugins.host().setWorkerHelpers(&m_workers);
+  m_effects.setSourceSaver(
+      [this](const uint64_t i_number) { m_logSources.save(i_number); });
   m_wiring->addVolumes(m_volumes);
   if (platform::BrowserRemote::isOffered()) {
     // The engine of this page is that of its host, whose files it reads.

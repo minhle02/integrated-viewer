@@ -8,6 +8,7 @@ iv_add_module(iv_plugin_lua
     src/Bindings.cpp
     src/ComponentBindings.cpp
     src/ConfigBindings.cpp
+    src/FileJobs.cpp
     src/FuzzyBindings.cpp
     src/HelperBindings.cpp
     src/LogFieldBindings.cpp
@@ -18,6 +19,7 @@ iv_add_module(iv_plugin_lua
     src/OptionBindings.cpp
     src/Sandbox.cpp
     src/StreamBindings.cpp
+    src/SystemBindings.cpp
     src/TaskScheduler.cpp
     src/TempFileBindings.cpp
   DEPS iv_plugin_core iv_options iv_base)

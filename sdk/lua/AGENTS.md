@@ -47,7 +47,7 @@ The check does not run the code. Do not tell the user that the plugin works beca
 
 - At load, only register: options, pages, the card, the logcat panel, painters, the field listener and handlers. Do not make components, and do not reach the device.
 - Make components in `build` or in a later task.
-- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines`, `dialog.pickFile`, `tempFiles.*`, `config.apply` and all reads.
+- These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines`, `dialog.pickFile`, `dialog.chooseSaveFile`, `tempFiles.*`, `config.apply` and all reads.
 - These calls do not wait, but they work only in a task: `config.get`, `storage.set`, `storage.get`, `logcat.addSource`, `source:open()` and `source:remove()`.
 - A logcat painter cannot wait. It runs for each row that comes on screen, so keep it fast.
 
@@ -80,6 +80,7 @@ For a long list, show the first items only. In a long loop, call `task.sleep(0)`
 
 - `require` loads only the files in `files`. The plugin reads only the files in `assets`.
 - `helper.spawnProcess` is `nil` on the web, and `helper.spawnWorker` is `nil` on desktop. Test the field or `system.platform`.
+- `dialog.chooseSaveFile` gives `nil` and "no dialog" on the web. There, save a temporary file with `tempFiles.saveAs`, and a file on a server with `system.openUrl`.
 - Lua indexes start at 1. This includes `GridLayout:at`.
 
 ### 4.6 Look

@@ -100,6 +100,9 @@ class Window {
   // not have the focus.
   void setClipboard(const std::string& i_text);
 
+  // Opens a URL in the browser of the system. Not in a browser.
+  static std::expected<void, base::Error> openUrl(const std::string& i_url);
+
   // Makes the next frame() draw within this long even if nothing happens.
   // Call it after a frame(), for that one wait.
   void redrawWithin(const uint32_t i_milliseconds);

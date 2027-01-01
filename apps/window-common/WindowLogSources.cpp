@@ -65,6 +65,7 @@ std::expected<uint64_t, std::string> WindowLogSources::add(
     source.files = std::move(*files);
   }
   source.title = std::move(i_spec.title);
+  source.canSave = i_spec.canSave;
   ++m_lastSource;
   m_sources.emplace(m_lastSource, std::move(source));
   return m_lastSource;
@@ -89,7 +90,8 @@ std::expected<void, std::string> WindowLogSources::open(
   }
   ++m_lastOpen;
   m_shown = Shown{i_source, m_lastOpen};
-  m_window.send(logcat::SourceOpened{m_lastOpen, source.title, source.files});
+  m_window.send(logcat::SourceOpened{m_lastOpen, source.title, source.files,
+                                     source.canSave});
   m_window.showLog();
   return {};
 }
@@ -108,6 +110,8 @@ void WindowLogSources::remove(const uint64_t i_source) {
     engine->logErrors();
   }
   m_sources.erase(found);
+  // After SourceClosed: the note stays when the log closes.
+  failSave(i_source, "the source was removed");
 }
 
 void WindowLogSources::dropLost() {
@@ -124,6 +128,7 @@ void WindowLogSources::dropLost() {
       m_shown.reset();
     }
     m_closed.push_back({at->first, plugin::LOG_SOURCE_END_LOST});
+    failSave(at->first, *why);
     at = m_sources.erase(at);
   }
 }
@@ -141,9 +146,68 @@ void WindowLogSources::checkShown() {
   m_shown.reset();
 }
 
+void WindowLogSources::save(const uint64_t i_number) { m_asked = i_number; }
+
+void WindowLogSources::startSave() {
+  const std::optional<uint64_t> asked = std::exchange(m_asked, std::nullopt);
+  if (!asked) {
+    return;
+  }
+  if (!m_shown || m_shown->number != *asked) {
+    sendSave({logcat::SourceNotSaved{
+        {base::ERROR_CODE_NOT_FOUND, "the source of this log is gone"}}});
+    return;
+  }
+  const uint64_t source = m_shown->source;
+  m_save = plugin::LogSaveStart{.source = source, .save = ++m_lastSave};
+  // The plugin may end the save, or its source, within the call.
+  if (!m_window.host.startLogSave(*m_save)) {
+    failSave(source, "the plugin cannot save now");
+  }
+  m_window.wake();
+}
+
+void WindowLogSources::failSave(const uint64_t i_source,
+                                const std::string& i_why) {
+  if (m_save && m_save->source == i_source) {
+    m_save.reset();
+    sendSave({logcat::SourceNotSaved{{base::ERROR_CODE_UNKNOWN, i_why}}});
+  }
+}
+
+void WindowLogSources::sendSave(logcat::SourceSaveChanged i_changed) {
+  m_window.send(logcat::ToSave{std::move(i_changed)});
+}
+
+void WindowLogSources::report(const plugin::LogSaveReport& i_report) {
+  if (!m_save || m_save->save != i_report.save) {
+    return;
+  }
+  if (i_report.state != plugin::LOG_SAVE_STATE_RUNS) {
+    m_save.reset();
+  }
+  switch (i_report.state) {
+    case plugin::LOG_SAVE_STATE_RUNS:
+      sendSave({logcat::SourceSaving{i_report.done}});
+      break;
+    case plugin::LOG_SAVE_STATE_DONE:
+      sendSave({logcat::SourceSaved{i_report.text}});
+      break;
+    case plugin::LOG_SAVE_STATE_FAILED:
+      sendSave(
+          {logcat::SourceNotSaved{{base::ERROR_CODE_UNKNOWN, i_report.text}}});
+      break;
+    case plugin::LOG_SAVE_STATE_CANCELLED:
+    case plugin::LOG_SAVE_STATE_MAX:
+      sendSave({logcat::SourceSaveCancelled{}});
+      break;
+  }
+}
+
 void WindowLogSources::poll() {
   dropLost();
   checkShown();
+  startSave();
   if (m_closed.empty()) {
     return;
   }

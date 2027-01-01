@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <variant>
@@ -23,6 +24,13 @@ struct SaveWriteWanted {
   std::filesystem::path destination;
 };
 
-using SaveOut = std::variant<SaveChooseWanted, SaveWriteWanted>;
+// Let the source save its log, and send SourceSaveChanged as it goes, until the
+// save ends.
+struct SaveSourceWanted {
+  uint64_t source = 0U;
+};
+
+using SaveOut =
+    std::variant<SaveChooseWanted, SaveWriteWanted, SaveSourceWanted>;
 
 }  // namespace iv::logcat

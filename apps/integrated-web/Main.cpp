@@ -47,12 +47,14 @@
 #include "WebConfigHost.h"
 #include "WebHost.h"
 #include "WebMirror.h"
+#include "WebSystemCalls.h"
 #include "WebTempSave.h"
 #include "WebVolumes.h"
 #include "WindowConfigAccess.h"
 #include "WindowLogAccess.h"
 #include "WindowLogSources.h"
 #include "WindowPlugins.h"
+#include "WindowSystemAccess.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
@@ -542,8 +544,11 @@ class WebApp {
                      m_integrated.dispatch(PagePicked{PAGE_LOGCAT});
                    }
                  },
-             .wake = m_window->waker()}) {
+             .wake = m_window->waker()}),
+        m_systemAccess(m_plugins.host(), web::WebSystemCalls::make()) {
     m_plugins.host().setWorkerHelpers(&m_workers);
+    m_logcatEffects.setSourceSaver(
+        [this](const uint64_t i_number) { m_logSources.save(i_number); });
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
@@ -783,6 +788,7 @@ class WebApp {
   apps::WindowConfigAccess m_configAccess;
   // The logs that the plugins add.
   apps::WindowLogSources m_logSources;
+  apps::WindowSystemAccess m_systemAccess;
   settingspage::SettingsPageMemory m_settingsMemory;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;

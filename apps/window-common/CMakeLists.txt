@@ -9,7 +9,7 @@ add_library(iv_apps_window STATIC
   RemoteChips.cpp SettingsPageEffects.cpp WindowAdbDeviceChannel.cpp
   WindowConfigAccess.cpp
   WindowFieldSuggester.cpp WindowLogAccess.cpp WindowLogPainter.cpp WindowLogSources.cpp
-  WindowLogcatPanels.cpp WindowPlugins.cpp)
+  WindowLogcatPanels.cpp WindowPlugins.cpp WindowSystemAccess.cpp)
 target_include_directories(iv_apps_window PUBLIC .)
 target_link_libraries(iv_apps_window
   PUBLIC iv_adb_device_jobs iv_apps_common iv_bridge_rpc iv_bridge_switch iv_config_app iv_config_ui iv_integrated_app iv_integrated_ui

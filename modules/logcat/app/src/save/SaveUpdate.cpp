@@ -1,12 +1,14 @@
 #include "iv/logcat/app/save/SaveUpdate.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "iv/base/PathText.h"
+#include "iv/mvu/Overloaded.h"
 
 namespace iv::logcat {
 namespace {
@@ -25,7 +27,8 @@ std::string suggestedNameOf(const VolumeFiles& i_files) {
 void write(VolumeFiles i_files, std::filesystem::path i_destination,
            SaveState& o_state, Outs& o_out) {
   o_out.emplace_back(SaveWriteWanted{i_files, i_destination});
-  o_state.phase = SaveWriting{std::move(i_files), std::move(i_destination)};
+  o_state.phase =
+      SaveWriting{std::move(i_files), std::move(i_destination), std::nullopt};
 }
 
 // One function for each message. A message without one stops the build.
@@ -74,6 +77,36 @@ void on(const SaveFinished& i_msg, SaveState& o_state, Outs&) {
   } else {
     o_state.phase = SaveFailed{i_msg.written.error()};
   }
+}
+
+void on(const SaveSourcePressed& i_msg, SaveState& o_state, Outs& o_out) {
+  if (!SaveUpdate::isBusy(o_state)) {
+    o_state.phase = SaveWriting{};
+    o_out.emplace_back(SaveSourceWanted{i_msg.source});
+  }
+}
+
+void on(const SourceSaveChanged& i_msg, SaveState& o_state, Outs&) {
+  auto* const writing = std::get_if<SaveWriting>(&o_state.phase);
+  if (writing == nullptr) {
+    return;
+  }
+  std::visit(mvu::Overloaded{
+                 [writing](const SourceSaving& i_saving) {
+                   writing->done = i_saving.done;
+                 },
+                 [&o_state](const SourceSaved& i_saved) {
+                   o_state.phase =
+                       SaveSaved{0U, base::PathText::fromUtf8(i_saved.name)};
+                 },
+                 [&o_state](const SourceNotSaved& i_failed) {
+                   o_state.phase = SaveFailed{i_failed.why};
+                 },
+                 [&o_state](const SourceSaveCancelled&) {
+                   o_state.phase = SaveIdle{};
+                 },
+             },
+             i_msg.to);
 }
 
 void on(const SaveDismissed&, SaveState& o_state, Outs&) {

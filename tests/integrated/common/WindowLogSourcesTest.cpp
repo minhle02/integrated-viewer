@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -44,6 +45,7 @@ class FakeEngine final : public logcat::Engine {
 
 // No file is made or read here: only the paths matter.
 struct NoStore final : ports::FolderStore {
+  bool makes = false;  // a folder, in name
   static base::Error none() { return {base::ERROR_CODE_NOT_FOUND, "none"}; }
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
@@ -56,7 +58,10 @@ struct NoStore final : ports::FolderStore {
   }
   std::expected<bool, base::Error> makeFolder(
       const std::filesystem::path& /*i_folder*/) override {
-    return std::unexpected(none());
+    if (!makes) {
+      return std::unexpected(none());
+    }
+    return true;
   }
   std::expected<std::vector<std::filesystem::path>, base::Error> folders(
       const std::filesystem::path& /*i_folder*/) override {
@@ -161,6 +166,9 @@ struct Rig {
          mvu::Compose::child<logcat::AppUpdate>(state, i_msg)) {
       if (const auto* const post = std::get_if<logcat::PostRequest>(&cmd)) {
         REQUIRE(engines.post(post->request));
+      }
+      if (const auto* const save = std::get_if<logcat::SaveSource>(&cmd)) {
+        sources->save(save->source);
       }
     }
   }
@@ -359,6 +367,99 @@ TEST_CASE("WindowLogSources: two engines, and each opens again") {
   rig.frame();
   rig.frame();
   CHECK(failureOf(rig.state).empty());
+}
+
+namespace {
+
+// The note of the last save, as the status line has it.
+std::string noteOf(const logcat::AppState& i_state) {
+  const logcat::SavePhase& phase = i_state.save.phase;
+  if (const auto* const saved = std::get_if<logcat::SaveSaved>(&phase)) {
+    return "saved " + saved->destination.string();
+  }
+  if (const auto* const failed = std::get_if<logcat::SaveFailed>(&phase)) {
+    return "failed " + failed->error.message;
+  }
+  if (const auto* const writing = std::get_if<logcat::SaveWriting>(&phase)) {
+    return writing->done ? std::format("{:.1f}", *writing->done) : "writing";
+  }
+  return "idle";
+}
+
+// A plugin with one log that shows. Its onSave has i_body.
+struct SaveRig : Rig {
+  explicit SaveRig(const std::string& i_body)
+      : Rig("plugin.onStart(function()\n"
+            "  local path = tempFiles.create('a.log')\n"
+            "  source = logcat.addSource{ title = 'T', files = { path },\n"
+            "    onSave = function(status)\n" +
+            i_body +
+            "\n    end }\n"
+            "  source:open()\n"
+            "end)\n") {
+    store.makes = true;
+    frame();
+    frame();
+    frame();
+    REQUIRE(state.source);
+  }
+  void press() {
+    apply(logcat::ToSave{logcat::SaveSourcePressed{
+        testsupport::Required::of(state.source).number}});
+  }
+};
+
+}  // namespace
+
+TEST_CASE("WindowLogSources: the plugin saves, and the app shows it") {
+  SaveRig rig(
+      "status:progress(0.5) task.sleep(0) task.sleep(0) status:done('a.log')");
+  CHECK(testsupport::Required::of(rig.state.source).canSave);
+  rig.press();
+  CHECK(noteOf(rig.state) == "writing");
+  rig.frame();
+  rig.press();  // one at a time
+  rig.frame();
+  CHECK(noteOf(rig.state) == "0.5");
+  // Another log does not stop it.
+  rig.openFile();
+  rig.frame();
+  rig.frame();
+  CHECK(noteOf(rig.state) == "saved a.log");
+  rig.openFile();
+  CHECK(noteOf(rig.state) == "idle");
+}
+
+TEST_CASE("WindowLogSources: a save ends with its source") {
+  SaveRig rig("task.sleep(0) task.sleep(0) status:done('never')");
+  rig.press();
+  rig.frame();
+  SECTION("the plugins load again") {
+    rig.host->reload();
+    rig.frame();
+    CHECK(noteOf(rig.state) == "failed the source was removed");
+  }
+  SECTION("the source went before the save could start") {
+    for (uint32_t i = 0U; i < 4U; ++i) {
+      rig.frame();
+    }
+    CHECK(noteOf(rig.state) == "saved never");
+    rig.press();
+    rig.sources->remove(1U);
+    rig.frame();
+    rig.frame();
+    CHECK(noteOf(rig.state) == "failed the source of this log is gone");
+  }
+}
+
+TEST_CASE("WindowLogSources: an error of onSave fails the save only") {
+  SaveRig rig("error('wrong')");
+  rig.press();
+  rig.frame();
+  rig.frame();
+  CHECK(noteOf(rig.state).contains("wrong"));
+  CHECK(rig.state.source);
+  CHECK_FALSE(rig.host->plugins().front()->error());
 }
 
 TEST_CASE("WindowLogSources: the plugin hears that another log shows") {

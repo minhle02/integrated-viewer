@@ -270,6 +270,7 @@ TEST_CASE("Helpers: a helper that is the engine of a log goes to the app") {
       return {};
     }
     void remove(uint64_t /*i_source*/) override { added.clear(); }
+    void report(const LogSaveReport& /*i_report*/) override {}
   } sources;
   const auto rig = load(R"(
     task.spawn(function()

@@ -94,6 +94,7 @@ struct SourceOpened {
   uint64_t number = 0U;  // of this open: each has a greater one
   std::string title;
   std::vector<ports::FileRef> files;  // in time order, oldest first
+  bool canSave = false;  // the source saves its log: see SaveSource
 };
 // The source of this open is gone: its log closes, if it shows.
 struct SourceClosed {

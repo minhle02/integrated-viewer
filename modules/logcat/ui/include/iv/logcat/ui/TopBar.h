@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "iv/logcat/app/AppMsg.h"
+#include "iv/logcat/app/AppState.h"
 #include "iv/logcat/app/files/FilesMsg.h"
 #include "iv/logcat/app/filters/FiltersMsg.h"
 #include "iv/logcat/app/filters/FiltersState.h"
@@ -41,6 +42,8 @@ struct TopBarInput {
   const SearchState& search;
   const StreamState& stream;
   const SaveState& save;
+  // The source whose log shows, if one does.
+  const std::optional<ShownSource>& source;
   const TimeState& time;
   uint64_t lineCount = 0U;  // of the log, before any filter
   // Whether the filters let no line of the log through.

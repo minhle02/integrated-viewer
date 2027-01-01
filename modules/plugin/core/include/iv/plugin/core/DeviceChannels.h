@@ -13,6 +13,7 @@
 #include "iv/plugin/core/DeviceStream.h"
 #include "iv/plugin/core/LogAccess.h"
 #include "iv/plugin/core/LogSources.h"
+#include "iv/plugin/core/SystemAccess.h"
 #include "iv/plugin/core/TempFiles.h"
 
 namespace iv::plugin {
@@ -171,6 +172,9 @@ struct PluginChannels {
   TempFiles* temp = nullptr;
   // The sources of logs that plugins add. Null: addSource gets a reason.
   LogSources* sources = nullptr;
+  // The browser and the save dialog of the system. Null: the calls get a
+  // reason.
+  SystemAccess* system = nullptr;
 };
 
 }  // namespace iv::plugin

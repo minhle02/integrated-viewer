@@ -195,6 +195,9 @@ void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
               o_cmds.emplace_back(
                   SaveFiles{i_wanted.files, i_wanted.destination});
             },
+            [&o_cmds](const SaveSourceWanted& i_wanted) {
+              o_cmds.emplace_back(SaveSource{i_wanted.source});
+            },
         },
         out);
   }
@@ -769,8 +772,8 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
           [&i_state, &cmds](const SourceOpened& i_opened) {
             i_state.sourcesOpened = i_opened.number;
             if (!i_opened.files.empty()) {
-              i_state.source =
-                  ShownSource{i_opened.number, i_opened.title, i_opened.files};
+              i_state.source = ShownSource{i_opened.number, i_opened.title,
+                                           i_opened.files, i_opened.canSave};
               toFiles(FilesGiven{i_opened.files}, i_state, cmds);
             }
           },

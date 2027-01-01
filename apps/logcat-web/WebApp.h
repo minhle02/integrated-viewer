@@ -21,6 +21,7 @@
 #include "WindowLogAccess.h"
 #include "WindowLogSources.h"
 #include "WindowPlugins.h"
+#include "WindowSystemAccess.h"
 #include "Wiring.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
@@ -146,6 +147,7 @@ class WebApp {
   apps::LogcatShell m_shell;
   // The logs that the plugins add.
   apps::WindowLogSources m_logSources;
+  apps::WindowSystemAccess m_systemAccess;
   // The buttons that the site added to the rail with window.ivNav.
   platform::BrowserNav m_nav;
   std::function<void()> m_wake;

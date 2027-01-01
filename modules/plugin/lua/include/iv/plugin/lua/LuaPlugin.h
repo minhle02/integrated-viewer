@@ -203,6 +203,9 @@ class LuaPlugin {
   // The log of a source of the plugin no longer shows: its onClosed starts.
   // False if the source is not one of this plugin.
   bool logSourceClosed(const LogSourceClosed& i_closed);
+  // Starts the onSave of the source. False if the source is not one of this
+  // plugin with such a function, or if too many tasks live.
+  bool startLogSave(const LogSaveStart& i_start);
 
   // The plugin has a function of config.onChanged.
   bool listensConfig() const;

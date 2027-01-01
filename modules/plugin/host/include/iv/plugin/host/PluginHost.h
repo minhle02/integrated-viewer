@@ -79,6 +79,13 @@ class PluginHost {
   // The log of a source no longer shows: the plugin that added it hears of it.
   // Not to be called from a call of a plugin.
   void logSourceClosed(const LogSourceClosed& i_closed);
+  // The plugin that added the source saves its log: its onSave starts, and
+  // tells how it goes with LogSources::report. False if it cannot start. Not to
+  // be called from a call of a plugin.
+  bool startLogSave(const LogSaveStart& i_start);
+  // The browser and the save dialog of the system. None: the calls get a
+  // reason.
+  void setSystemAccess(SystemAccess* o_system);
 
   // Whether a plugin has a function of config.onChanged, and whether one has
   // seen no configuration yet.

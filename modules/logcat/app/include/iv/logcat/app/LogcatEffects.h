@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
+
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/Streamer.h"
 #include "iv/logcat/app/AppMsg.h"
@@ -29,6 +32,12 @@ class LogcatEffects final : public mvu::EffectRunner<Cmd, AppMsg> {
                 Streamer* const i_streamer = nullptr,
                 kvstorage::Store* const i_store = nullptr);
 
+  // Has the source with this number, of its SourceOpened, save its log. What it
+  // sends as it goes comes later, never within the call.
+  using SourceSaver = std::function<void(uint64_t)>;
+  // Without one, the save of a source fails.
+  void setSourceSaver(SourceSaver i_saver);
+
   void run(const Cmd& i_cmd, const mvu::Dispatch<AppMsg>& i_dispatch) override;
 
  private:
@@ -43,6 +52,7 @@ class LogcatEffects final : public mvu::EffectRunner<Cmd, AppMsg> {
   FileDialogs* m_dialogs;
   Streamer* m_streamer;
   kvstorage::Store* m_store;
+  SourceSaver m_sourceSaver;
 };
 
 }  // namespace iv::logcat

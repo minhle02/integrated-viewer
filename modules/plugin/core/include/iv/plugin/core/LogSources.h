@@ -7,6 +7,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,8 @@ struct LogSourceSpec {
   // Takes each line of the error output of the helper. Not called after the
   // source is removed.
   std::function<void(std::string_view)> log{};
+  // The plugin saves the log itself: see PluginHost::startLogSave.
+  bool canSave = false;
 };
 
 // Why the log of a source no longer shows.
@@ -41,6 +44,29 @@ enum LogSourceEnd : uint8_t {
 struct LogSourceClosed {
   uint64_t source = 0U;
   LogSourceEnd end = LOG_SOURCE_END_REPLACED;
+};
+
+// The user asks to save the log of a source.
+struct LogSaveStart {
+  uint64_t source = 0U;
+  uint64_t save = 0U;  // the number of this save
+};
+
+enum LogSaveState : uint8_t {
+  LOG_SAVE_STATE_RUNS = 0,
+  LOG_SAVE_STATE_DONE,
+  LOG_SAVE_STATE_FAILED,
+  LOG_SAVE_STATE_CANCELLED,  // by the user
+  LOG_SAVE_STATE_MAX,
+};
+
+// What a plugin says of a save. The first state but RUNS ends it.
+struct LogSaveReport {
+  uint64_t save = 0U;
+  LogSaveState state = LOG_SAVE_STATE_RUNS;
+  // While it runs, how much is done, from 0 to 1, if the plugin knows.
+  std::optional<double> done{};
+  std::string text{};  // DONE: the name of the file, or none. FAILED: why
 };
 
 // Calls come on the UI thread and return at once. How a source ends comes in a
@@ -66,6 +92,8 @@ class LogSources {
   // Ends the source, with its helper. Its log closes if it shows. Nothing if
   // the source is gone.
   virtual void remove(uint64_t i_source) = 0;
+  // Nothing if the save is not the one that runs.
+  virtual void report(const LogSaveReport& i_report) = 0;
 };
 
 }  // namespace iv::plugin

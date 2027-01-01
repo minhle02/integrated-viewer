@@ -28,6 +28,7 @@ struct ShownSource {
   uint64_t number = 0U;
   std::string title;
   std::vector<ports::FileRef> files;
+  bool canSave = false;
 };
 
 // Everything the app shows and decides by. The log itself stays in the engine.

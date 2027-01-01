@@ -71,7 +71,7 @@ This section is the contract with the authors of plugins. The [types file](../..
 | `options` | The plugin's options |
 | `ui` | The components, and the drawing calls of `Custom` |
 | `helper` | Helpers: programs on desktop, Workers on the web |
-| `system` | Facts about the app: `system.platform` |
+| `system` | Facts about the app: `system.platform`. Opens a URL outside the app: `system.openUrl` |
 | `task` | Tasks and waits (API 2) |
 | `adbDeviceChannel` | The device of the window, over ADB: shell commands, streams, tunnels, pushes |
 | `scrcpyChannel` | Keys, touches and text through the first mirror |
@@ -101,9 +101,10 @@ A plugin's code runs in one of three places:
 | `ui.*` constructors, component methods | no | yes | yes |
 | `options.get`, `options.set` | no | yes | yes |
 | `task.spawn` | yes: the task starts after the load | yes | yes |
-| Calls that wait: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawnProcess`, `helper.spawnWorker`, `tempFiles.*`, reads | no | yes | no |
+| Calls that wait: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawnProcess`, `helper.spawnWorker`, `tempFiles.*`, `dialog.*`, reads | no | yes | no |
 | `scrcpyChannel.key`, `.touch`, `.text`, `adbDeviceChannel.shell` | no | yes | yes |
-| `require`, `print`, `system.*` | yes | yes | yes |
+| `system.openUrl` | no | yes | no |
+| `require`, `print`, `system.platform` | yes | yes | yes |
 
 A call in the wrong place is an error, with the file and the line.
 
@@ -322,6 +323,7 @@ h:running()               --> true until it ends
 
 ```lua
 system.platform            --> "macos" | "windows" | "web"
+system.openUrl(url)        -- a new tab, or the browser of the system: see log source, section 2.3
 
 local schema = require("gen.recorder_generated")  -- the file gen/recorder_generated.lua
 local fb = require("flatbuffers")                  -- from the app

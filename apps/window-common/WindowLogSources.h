@@ -53,9 +53,15 @@ class WindowLogSources final : public plugin::LogSources {
       plugin::LogSourceSpec i_spec) override;
   std::expected<void, std::string> open(uint64_t i_source) override;
   void remove(uint64_t i_source) override;
+  void report(const plugin::LogSaveReport& i_report) override;
+
+  // The user asks to save the log of this SourceOpened: its plugin starts to,
+  // at the next poll. The logcat app hears how it goes, with SourceSaveChanged.
+  void save(uint64_t i_number);
 
   // Once in each frame, after the step of the logcat app: hands over what the
-  // helpers gave, and tells the plugins of the logs that no longer show.
+  // helpers gave, tells the plugins of the logs that no longer show, and starts
+  // a save.
   void poll();
 
  private:
@@ -63,6 +69,7 @@ class WindowLogSources final : public plugin::LogSources {
     std::string title;
     std::vector<ports::FileRef> files;
     std::unique_ptr<HelperEngine> engine;  // null: the local one reads them
+    bool canSave = false;
   };
   // The newest open, until another log shows.
   struct Shown {
@@ -77,6 +84,10 @@ class WindowLogSources final : public plugin::LogSources {
   void dropLost();
   // Sees whether the app shows another log now.
   void checkShown();
+  void startSave();
+  // The save that runs fails, if it is of this source, which is gone.
+  void failSave(uint64_t i_source, const std::string& i_why);
+  void sendSave(logcat::SourceSaveChanged i_changed);
 
   Window m_window;
   std::map<uint64_t, Source> m_sources;
@@ -85,6 +96,11 @@ class WindowLogSources final : public plugin::LogSources {
   std::optional<Shown> m_shown;
   // What the plugins are told at the next poll: never within a call of one.
   std::vector<plugin::LogSourceClosed> m_closed;
+  // What the user asked to save, until the next poll: a number of SourceOpened.
+  std::optional<uint64_t> m_asked;
+  // The save that a plugin runs now.
+  std::optional<plugin::LogSaveStart> m_save;
+  uint64_t m_lastSave = 0U;
 };
 
 }  // namespace iv::apps

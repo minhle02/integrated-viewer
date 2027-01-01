@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <expected>
+#include <format>
 #include <memory>
 #include <string>
 #include <utility>
@@ -20,6 +21,7 @@ using Lines = std::vector<std::string>;
 // Writes the calls down, and keeps what was added.
 struct FakeSources final : LogSources {
   Lines calls;
+  Lines reports;
   std::vector<LogSourceSpec> added;
   std::string refusal;  // of each call, if it is not empty
 
@@ -44,6 +46,16 @@ struct FakeSources final : LogSources {
   }
   void remove(const uint64_t i_source) override {
     calls.push_back("remove " + std::to_string(i_source));
+  }
+  void report(const LogSaveReport& i_report) override {
+    const char* const names[] = {"runs", "done", "failed", "cancelled"};
+    std::string call =
+        std::format("save {} {}", i_report.save, names[i_report.state]);
+    if (i_report.done) {
+      call += std::format(" {:.2f}", *i_report.done);
+    }
+    reports.push_back(i_report.text.empty() ? call
+                                            : call + " " + i_report.text);
   }
 };
 
@@ -138,6 +150,51 @@ TEST_CASE("Lua log sources: the sources go when the plugin stops or fails") {
   }
 }
 
+TEST_CASE("Lua log sources: onSave tells how its save goes") {
+  const auto save = [](const std::string& i_body, const uint32_t i_frames) {
+    Ran ran("logcat.addSource{title='A', files={'a'}, onSave=function(s)\n" +
+            i_body + "\nend}");
+    REQUIRE(ran.sources.added.size() == 1U);
+    CHECK(ran.sources.added[0].canSave);
+    CHECK(ran.loaded->plugin->startLogSave({.source = 1U, .save = 7U}));
+    for (uint32_t frame = 0U; frame < i_frames; ++frame) {
+      ran.loaded->tick(false);
+    }
+    CHECK(ran.loaded->error().empty());
+    return ran.sources.reports;
+  };
+  CHECK(save("s:progress() s:progress(0.5) task.sleep(0) s:progress(2)\n"
+             "s:progress(0/0) s:done('a.log')",
+             0U) == Lines{"save 7 runs", "save 7 runs 0.50"});
+  // After its own word, the end of the task says nothing that counts.
+  CHECK(save("s:progress() task.sleep(0) s:progress(2)\n"
+             "s:progress(0/0) s:done('a.log')",
+             1U) == Lines{"save 7 runs", "save 7 runs 1.00", "save 7 runs",
+                          "save 7 done a.log", "save 7 done"});
+  CHECK(save("s:fail('no access')", 0U).front() == "save 7 failed no access");
+  CHECK(save("s:cancel()", 0U).front() == "save 7 cancelled");
+  // No word of its own.
+  CHECK(save("task.sleep(0)", 1U) == Lines{"save 7 done"});
+  // An error is the end of the save, and not of the plugin.
+  const Lines failed = save("task.sleep(0) error('wrong')", 1U);
+  REQUIRE(failed.size() == 1U);
+  CHECK(has(failed[0], "save 7 failed"));
+  CHECK(has(failed[0], "wrong"));
+}
+
+TEST_CASE("Lua log sources: a save that cannot start") {
+  Ran ran(
+      "logcat.addSource{title='A', files={'a'}}\n"
+      "b = logcat.addSource{title='B', files={'b'}, onSave=function() end}\n"
+      "task.sleep(0) b:remove()");
+  LuaPlugin& plugin = *ran.loaded->plugin;
+  CHECK_FALSE(ran.sources.added.at(0U).canSave);
+  CHECK_FALSE(plugin.startLogSave({.source = 1U, .save = 1U}));
+  CHECK(plugin.startLogSave({.source = 2U, .save = 2U}));
+  ran.loaded->tick(false);
+  CHECK_FALSE(plugin.startLogSave({.source = 2U, .save = 3U}));
+}
+
 TEST_CASE("Lua log sources: a mistake of the script is an error") {
   const auto errorOf = [](const std::string& i_table) {
     return Ran("logcat.addSource" + i_table).loaded->error();
@@ -151,6 +208,8 @@ TEST_CASE("Lua log sources: a mistake of the script is an error") {
             "\"engine\" must be a helper"));
   CHECK(has(errorOf("{title='T', files={'a'}, onClosed=1}"),
             "\"onClosed\" must be a function"));
+  CHECK(has(errorOf("{title='T', files={'a'}, onSave=1}"),
+            "\"onSave\" must be a function"));
   CHECK(has(errorOf("{title='T', files={'a'}, more=1}"), "unknown field"));
   CHECK(has(test::load("logcat.addSource{title='T', files={'a'}}")->error(),
             "only in a task"));
