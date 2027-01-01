@@ -15,6 +15,7 @@ constexpr const char* ICON_CHEVRON_DOWN = "\xee\x81\xad";
 constexpr const char* ICON_CHEVRON_RIGHT = "\xee\x81\xaf";
 constexpr const char* ICON_CHEVRON_UP = "\xee\x81\xb0";
 constexpr const char* ICON_CIRCLE_ALERT = "\xee\x81\xb7";
+constexpr const char* ICON_CLOCK = "\xee\x82\x87";
 constexpr const char* ICON_ELLIPSIS = "\xee\x82\xb6";
 constexpr const char* ICON_FILE_TEXT = "\xee\x83\x8c";
 constexpr const char* ICON_FOLDER = "\xee\x83\x97";

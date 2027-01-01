@@ -13,6 +13,9 @@ class LineBits {
   // Bits for i_lineCount lines, all clear.
   static std::vector<uint64_t> create(const uint64_t i_lineCount);
 
+  // As above, all set.
+  static std::vector<uint64_t> createSet(const uint64_t i_lineCount);
+
   // i_line must be within the lines the bits were created for.
   static void set(std::vector<uint64_t>& o_bits, const uint64_t i_line);
   static bool test(const std::span<const uint64_t> i_bits,

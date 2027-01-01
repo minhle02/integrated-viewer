@@ -57,6 +57,7 @@ This section lists what the user can do.
   - on the Logcat page.
   - with the same chosen device.
   - with the same quick filter: the PID, TID, Tag and Message fields, their case buttons and the level buttons.
+  - with the same [time filter](../logcat-time-filter/INTENT.md).
   - with the filter list that the app keeps between runs. The search, the bookmarks and the selection do not come along.
 - **If the source window still streams:** the fork window shows the whole log, from the start of the source capture, and streams on by itself. It writes its own new capture.
   - No line is lost at the join, and no line is there twice.

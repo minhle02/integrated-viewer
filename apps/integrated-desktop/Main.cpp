@@ -665,7 +665,9 @@ int main(const int argc, const char* const argv[]) {
         "                             [select] [bookmark] [filter] [order]\n"
         "                             [stream] [pause] [--quick TEXT]\n"
         "                             [--search TEXT] [--color-tag TEXT]\n"
-        "                             [--hide-tag TEXT] [--lines N] "
+        "                             [--hide-tag TEXT] [--from TIME] [--to "
+        "TIME]\n"
+        "                             [--lines N] "
         "[FILE...]\n",
         stderr);
   } catch (const std::exception& error) {

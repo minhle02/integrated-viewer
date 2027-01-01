@@ -237,6 +237,11 @@ void StatusLine::draw(const AppState& i_state, const StatusLineOffers& i_offers,
       item("Following the newest line", i_look);
     }
   }
+  // Also for a limit from the right-click menu, which opens no panel.
+  if (i_state.time.problem) {
+    item(std::format("Time filter: {}", i_state.time.problem->text), i_look,
+         true);
+  }
   if (i_state.forkNote) {
     item(*i_state.forkNote, i_look);
   }

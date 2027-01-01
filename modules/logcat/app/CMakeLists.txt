@@ -39,6 +39,8 @@ iv_add_module(iv_logcat_app
     src/search/SearchPattern.cpp
     src/search/SearchUpdate.cpp
     src/stream/StreamUpdate.cpp
+    src/time/TimeText.cpp
+    src/time/TimeUpdate.cpp
     src/volumes/Volumes.cpp
   DEPS iv_kvstorage iv_logcat_core iv_logcat_api iv_mvu iv_ports
        iv_table_model)

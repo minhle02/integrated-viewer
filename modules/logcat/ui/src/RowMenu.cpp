@@ -3,17 +3,20 @@
 #include <array>
 #include <deque>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "iv/logcat/api/RowText.h"
 #include "iv/logcat/app/bookmarks/BookmarkLimit.h"
 #include "iv/logcat/app/bookmarks/BookmarkList.h"
 #include "iv/logcat/app/copy/CopyAs.h"
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/rows/SelectedLines.h"
+#include "iv/logcat/core/TimeLimits.h"
 #include "iv/logcat/ui/Format.h"
 #include "iv/ui/ContextMenu.h"
 #include "iv/ui/TableSelect.h"
@@ -65,10 +68,42 @@ BookmarkItem bookmarkItem(const Row* const i_line,
   return {"Bookmark line", choice == BOOKMARK_CHOICE_NOT_LOADED};
 }
 
+// Whether the time filter can start or end at the line.
+bool hasTime(const Row* const i_line) {
+  return i_line != nullptr &&
+         TimePoints::read({RowText::of(*i_line, i_line->date),
+                           RowText::of(*i_line, i_line->clockTime)})
+             .has_value();
+}
+
+TimeEntry entryOf(const Row& i_line) {
+  // The time filter goes to the millisecond. A log can write more digits.
+  constexpr size_t CLOCK_SIZE = 12U;  // HH:MM:SS.mmm
+  return {std::string(RowText::of(i_line, i_line.date)),
+          std::string(
+              RowText::of(i_line, i_line.clockTime).substr(0U, CLOCK_SIZE))};
+}
+
+// The lines at the two ends of the selection. Null for one not at hand.
+struct Ends {
+  const Row* first = nullptr;
+  const Row* last = nullptr;
+};
+
+// "09:00:01.000 - 09:00:05.000", with the days if they are not the same.
+std::string rangeText(const TimeRangePicked& i_range) {
+  const auto& [from, to] = i_range;
+  if (from.day == to.day) {
+    return std::format("{} - {}", from.clock, to.clock);
+  }
+  return std::format("{} {} - {} {}", from.day, from.clock, to.day, to.clock);
+}
+
 // What an item of the menu does.
 struct Action {
   std::optional<CopyAs> copy = std::nullopt;  // none for a bookmark, a sub-menu
   bool bookmark = false;
+  std::optional<TimeMsg> time = std::nullopt;
   // For a sub-menu: the fields of its items, which copy as `filter` says.
   std::span<const CopyField> inside = {};
   bool filter = false;
@@ -90,6 +125,34 @@ class Items {
                        .disabled = i_item.disabled,
                        .separated = true});
     m_actions.push_back({.bookmark = true});
+  }
+
+  // A limit for the time filter. i_line is null if its row has not arrived.
+  void time(const Row* const i_line) {
+    const bool isOff = !hasTime(i_line);
+    const TimeEntry entry = isOff ? TimeEntry{} : entryOf(*i_line);
+    m_items.push_back(
+        {.label = "Show from this time", .disabled = isOff, .separated = true});
+    m_actions.push_back(
+        {.time = TimeLinePicked{TIME_SIDE_FROM, entry.day, entry.clock}});
+    m_items.push_back({.label = "Show up to this time", .disabled = isOff});
+    m_actions.push_back(
+        {.time = TimeLinePicked{TIME_SIDE_TO, entry.day, entry.clock}});
+  }
+
+  // Both limits for the time filter, from the first line to the last.
+  void range(const Ends& i_ends) {
+    if (!hasTime(i_ends.first) || !hasTime(i_ends.last)) {
+      m_items.push_back(
+          {.label = "Show in this range", .disabled = true, .separated = true});
+      m_actions.emplace_back();
+      return;
+    }
+    const TimeRangePicked range{entryOf(*i_ends.first), entryOf(*i_ends.last)};
+    m_items.push_back(
+        {.label = keep(std::format("Show in this range: {}", rangeText(range))),
+         .separated = true});
+    m_actions.push_back({.time = range});
   }
 
   // A group of copies of these fields, then a sub-menu of the others.
@@ -128,6 +191,8 @@ class Items {
       result.copy = RowsCopyPressed{i_rows, *action.copy};
     } else if (action.bookmark && i_line != nullptr) {
       result.bookmark = *i_line;
+    } else {
+      result.time = action.time;
     }
     return result;
   }
@@ -166,9 +231,15 @@ RowMenuResult RowMenu::draw(const RowMenuInput& i_input,
   const Row* line = nullptr;  // the one line selected, if it is one
   if (i_input.list.selection) {
     items.copy();
-    if (count == 1U && i_input.offerBookmark) {
+    if (count == 1U && i_input.offersLineActions) {
       line = RowList::at(i_input.list, rows.front().first);
       items.bookmark(bookmarkItem(line, i_input.bookmarks));
+      items.time(line);
+    } else if (count > 1U && i_input.offersLineActions) {
+      const ui::RowRange& end = rows.back();
+      items.range(
+          {SelectedLines::at(i_input.list, rows.front().first),
+           SelectedLines::at(i_input.list, end.first + end.count - 1U)});
     }
     items.copies(FIELDS, MORE_FIELDS, "More fields", false);
     items.copies(FILTERS, MORE_FILTERS, "More filters", true);

@@ -121,8 +121,9 @@ TEST_CASE("BlockCodec: the record sums the block up") {
   CHECK(record.sourceBytes == EMULATOR.size());
   CHECK(record.packBytes() == encoded->bytes.size());
   CHECK(record.date == "12-06");
-  CHECK(record.firstMs == 198'043);
-  CHECK(record.lastMs == 86'399'999);
+  // Not that of the first line: the clock went back after it.
+  CHECK(record.earliestMs == 197'999);
+  CHECK(record.latestMs == 86'399'999);
   CHECK(record.summary.levels ==
         ((1U << LOG_LEVEL_UNKNOWN) | (1U << LOG_LEVEL_VERBOSE) |
          (1U << LOG_LEVEL_DEBUG) | (1U << LOG_LEVEL_INFO) |

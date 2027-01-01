@@ -137,8 +137,16 @@ struct ScanDone {
   std::optional<base::Error> error;
 };
 
-using Event = std::variant<LoadProgress, PanelProgress, PanelFinished,
-                           PanelError, RowsReady, LoadFinished, EngineError,
-                           CopyReady, CacheChecking, CacheChecked, ScanDone>;
+// The answer to ListDays: each day once, as written, in the order of the log.
+struct DaysListed {
+  uint64_t run = 0U;
+  uint64_t ticket = 0U;
+  std::vector<std::string> days;
+};
+
+using Event =
+    std::variant<LoadProgress, PanelProgress, PanelFinished, PanelError,
+                 RowsReady, LoadFinished, EngineError, CopyReady, CacheChecking,
+                 CacheChecked, ScanDone, DaysListed>;
 
 }  // namespace iv::logcat

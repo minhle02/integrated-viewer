@@ -17,8 +17,8 @@ BlockRecord recordOf(const uint64_t i_number) {
   record.sourceBytes = 20'000U;
   record.lineCount = 150U + static_cast<uint32_t>(i_number);
   record.summary.levels = 0x1EU;
-  record.firstMs = 1000;
-  record.lastMs = -1;
+  record.earliestMs = 1000;
+  record.latestMs = -1;
   record.tagBloom = 0xF0F0U;
   record.date = "11-29";
   return record;

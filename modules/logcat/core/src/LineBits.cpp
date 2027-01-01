@@ -21,6 +21,15 @@ std::vector<uint64_t> LineBits::create(const uint64_t i_lineCount) {
   return std::vector<uint64_t>(static_cast<size_t>(words), 0U);
 }
 
+std::vector<uint64_t> LineBits::createSet(const uint64_t i_lineCount) {
+  std::vector<uint64_t> bits = create(i_lineCount);
+  std::ranges::fill(bits, ~uint64_t{0});
+  if (i_lineCount % BITS_PER_WORD != 0U) {
+    bits.back() = maskOf(i_lineCount) - 1U;
+  }
+  return bits;
+}
+
 void LineBits::set(std::vector<uint64_t>& o_bits, const uint64_t i_line) {
   const size_t word = static_cast<size_t>(i_line / BITS_PER_WORD);
   assert(word < o_bits.size());

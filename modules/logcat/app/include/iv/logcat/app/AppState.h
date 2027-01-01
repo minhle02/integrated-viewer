@@ -17,6 +17,7 @@
 #include "iv/logcat/app/save/SaveState.h"
 #include "iv/logcat/app/search/SearchState.h"
 #include "iv/logcat/app/stream/StreamState.h"
+#include "iv/logcat/app/time/TimeState.h"
 
 namespace iv::logcat {
 
@@ -25,6 +26,7 @@ struct AppState {
   ExplorerState explorer;
   FilesState files;
   FiltersState filters;
+  TimeState time;
   LogState log;
   SearchState search;
   SaveState save;

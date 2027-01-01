@@ -87,7 +87,7 @@ The top bar has two rows, in four groups:
 |---|---|---|
 | Files | **Open files** | **Save** |
 | Device | the device chooser | **Start** (or **Stop**, **Retry**), and pause |
-| Filter and search | the four quick-filter boxes (PID, TID, tag, message) with their case buttons, then the 7 level buttons | the search box, its case button and **Re** |
+| Filter and search | the time filter, the four quick-filter boxes (PID, TID, tag, message) with their case buttons, then the 6 level buttons | the search box, its case button and **Re** |
 | Theme | the theme drop-down | (empty) |
 
 - Thin lines divide the groups.

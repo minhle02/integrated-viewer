@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: time filter</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h, Slate Dark and Slate Light. */
+  .dark  { --table:#1e1f22; --panel:#26282b; --bar:#2b2d30; --raised:#313337;
+           --line:#393b40; --strong:#4e5157; --hover:#36383d; --text:#dfe1e5;
+           --dim:#a2a5ad; --faint:#6f737a; --selected:#25395c; --focus:#548af7;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#f2a39c; --m-yellow:#d2b871;
+           --m-blue:#8cc2f5; --shadow:rgba(0,0,0,.45); color-scheme:dark; }
+  .light { --table:#ffffff; --panel:#f7f8fa; --bar:#f2f3f5; --raised:#ffffff;
+           --line:#ebecf0; --strong:#c9ccd6; --hover:#eceef2; --text:#222428;
+           --dim:#5e6270; --faint:#a8adbd; --selected:#d5e1ff; --focus:#2f66d6;
+           --accent:#2f66d6; --on-accent:#ffffff; --red:#923a37; --m-yellow:#705800;
+           --m-blue:#0b5c99; --shadow:rgba(0,0,0,.16); color-scheme:light; }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2 { font-size:13px; margin:20px 0 6px; }
+  p, ul, ol { color:#a1a1a1; max-width:1100px; margin:0 0 12px; }
+  li { margin:3px 0; }
+  code { font:12px Menlo, Consolas, monospace; color:#dbdbdb; }
+  li b, p b { color:#dbdbdb; }
+  svg.lucide { width:14px; height:14px; stroke-width:1.75; flex:none; }
+
+  .knobs { display:flex; gap:10px 24px; flex-wrap:wrap; margin:0 0 16px; padding:10px 12px;
+           background:#1a1a1a; border:1px solid #2c2c2c; border-radius:6px; max-width:1156px; }
+  .knob { display:flex; align-items:center; gap:6px; }
+  .knob b { margin-right:4px; }
+  .knob button { background:#262626; color:#cfcfcf; border:1px solid #3a3a3a; border-radius:4px;
+                 padding:3px 9px; font:12px -apple-system, "Segoe UI", sans-serif; cursor:pointer; }
+  .knob button.on { background:#2f66d6; border-color:#2f66d6; color:#fff; }
+
+  .window { position:relative; width:1180px; height:720px; box-sizing:border-box; background:var(--panel);
+            border:1px solid var(--line); border-radius:6px; color:var(--text);
+            display:flex; flex-direction:column; overflow:hidden; font-size:12px; }
+  .window [hidden] { display:none !important; }
+  .menu { flex:none; height:36px; box-sizing:border-box; display:flex; align-items:center; gap:8px;
+          padding:0 8px; background:var(--bar); border-bottom:1px solid var(--line); }
+  .grow { flex:1; }
+  .combo { height:24px; box-sizing:border-box; display:flex; align-items:center; gap:6px; padding:0 8px;
+           background:var(--raised); border:1px solid var(--strong); border-radius:4px; }
+  .combo i, .combo .k { color:var(--dim); font-style:normal; }
+
+  .dot { flex:none; width:7px; height:7px; border-radius:50%; background:var(--focus); }
+
+  .top { flex:none; display:flex; gap:10px; padding:8px; border-bottom:1px solid var(--line); }
+  .col { display:flex; flex-direction:column; gap:6px; }
+  .rowc { position:relative; display:flex; gap:6px; align-items:center; }
+  .vsep { width:1px; background:var(--line); }
+  .pair { display:flex; gap:2px; min-width:0; }
+  input, select { height:24px; box-sizing:border-box; background:var(--table); color:var(--text);
+          border:1px solid var(--strong); border-radius:4px; padding:0 6px; outline:none;
+          font:12px Menlo, Consolas, monospace; min-width:0; }
+  input::placeholder { color:var(--faint); }
+  input:focus, select:focus { border-color:var(--focus); }
+  input.bad { border-color:var(--red); }
+  .btn { height:24px; min-width:26px; box-sizing:border-box; display:flex; align-items:center; gap:6px;
+         justify-content:center; padding:0 7px; border:1px solid var(--strong); border-radius:4px;
+         background:var(--raised); color:var(--text); white-space:nowrap; cursor:pointer; user-select:none; }
+  .btn:hover { background:var(--hover); }
+  .btn.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .btn.off { color:var(--faint); background:transparent; border-color:var(--line); cursor:default; }
+  .joined { display:flex; }
+  .joined .btn { min-width:0; padding:0; border-radius:0; margin-left:-1px; }
+  .joined .btn:first-child { border-radius:4px 0 0 4px; margin-left:0; }
+  .joined .btn:last-child { border-radius:0 4px 4px 0; }
+  /* Like a field: dim with nothing in it, and the color of text with a value.
+     Only an open panel has the color of the focus. */
+  .time { background:var(--table); color:var(--faint); gap:5px; }
+  .time.set { color:var(--text); padding-right:3px; font-variant-numeric:tabular-nums; }
+  .time.set svg { color:var(--dim); }
+  .time.open { border-color:var(--focus); }
+  .time .x { color:var(--dim); border-radius:3px; padding:0 4px; }
+  .time .x:hover { background:var(--hover); color:var(--text); }
+
+  .pop { position:absolute; top:30px; left:0; z-index:6; width:336px; box-sizing:border-box; padding:12px;
+         background:var(--raised); border:1px solid var(--strong); border-radius:4px;
+         box-shadow:0 8px 24px var(--shadow); }
+  .limit { display:grid; grid-template-columns:40px 124px 1fr; gap:6px; align-items:center; margin-bottom:8px; }
+  .limit span { color:var(--dim); }
+  .pop .note { color:var(--dim); min-height:18px; margin-bottom:8px; }
+  .pop .note.bad { color:var(--red); }
+  .pop .acts { display:flex; gap:6px; }
+
+  .main { flex:1; display:flex; min-height:0; }
+  .side { width:250px; flex:none; display:flex; flex-direction:column; min-height:0;
+          border-right:4px solid var(--line); }
+  .stabs { flex:none; height:30px; display:flex; align-items:flex-end; gap:16px; padding:0 12px;
+           border-bottom:1px solid var(--line); }
+  .stab { padding-bottom:6px; color:var(--dim); cursor:pointer; }
+  .stab.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  .sbody { flex:1; overflow-y:auto; min-height:0; }
+  .head { display:flex; align-items:center; gap:6px; height:30px; padding:0 8px; font-weight:600; }
+  .head .d, .it .d { color:var(--dim); font-weight:400; }
+  .it { display:flex; align-items:center; gap:6px; height:22px; padding:0 8px; white-space:nowrap; }
+  .it .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .it.link { cursor:pointer; } .it.link:hover { background:var(--hover); }
+  .box { flex:none; width:12px; height:12px; border:1px solid var(--strong); border-radius:2px;
+         font-size:10px; line-height:12px; text-align:center; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .detail { flex:none; height:150px; border-top:4px solid var(--line); }
+  .kv { display:grid; grid-template-columns:44px 1fr; gap:2px 6px; padding:0 8px;
+        font:11px/16px Menlo, Consolas, monospace; overflow-wrap:anywhere; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  .empty { padding:12px 8px; color:var(--dim); }
+
+  .center { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--table); }
+  .tr { display:grid; grid-template-columns:54px 148px 50px 50px 22px 176px 1fr; height:20px;
+        font:12px/20px Menlo, Consolas, monospace; cursor:default; user-select:none; }
+  .tr > div { padding:0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tr.h { flex:none; height:24px; line-height:24px; background:var(--bar); color:var(--dim);
+          border-bottom:1px solid var(--line); font-family:-apple-system, "Segoe UI", sans-serif; }
+  .tr .n, .tr .p { color:var(--dim); text-align:right; }
+  .tr.W .l { color:var(--m-yellow); } .tr.E .l { color:var(--red); }
+  .tr.raw { color:var(--faint); } .tr.sel { background:var(--selected); }
+  .scroll { flex:1; min-height:0; overflow-y:auto; position:relative; }
+  .rows { position:absolute; left:0; right:0; }
+  .lower { flex:none; height:150px; display:flex; flex-direction:column; border-top:4px solid var(--line); }
+  .lower .list { flex:1; overflow-y:auto; }
+  .status { flex:none; height:24px; display:flex; align-items:center; gap:16px; padding:0 10px;
+            background:var(--bar); border-top:1px solid var(--line); color:var(--dim); }
+
+  .ctx { position:absolute; z-index:9; min-width:250px; padding:4px 0; background:var(--raised);
+         border:1px solid var(--strong); border-radius:4px; box-shadow:0 8px 24px var(--shadow); }
+  .ctx div { display:flex; gap:16px; height:24px; align-items:center; padding:0 12px; cursor:pointer; }
+  .ctx div:hover { background:var(--hover); }
+  .ctx div.off { color:var(--faint); cursor:default; background:none; }
+  .ctx .d { margin-left:auto; color:var(--dim); }
+  .ctx hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
+  .toast { position:absolute; z-index:9; left:50%; bottom:40px; transform:translateX(-50%); padding:8px 14px;
+           background:var(--raised); border:1px solid var(--strong); border-radius:4px;
+           box-shadow:0 8px 24px var(--shadow); }
+
+  .widget { width:760px; border:1px solid var(--line); border-radius:6px; background:var(--panel);
+            color:var(--text); font-size:12px; }
+  .widget .rowc { padding:8px; }
+  .chip { height:22px; box-sizing:border-box; display:flex; align-items:center; gap:5px; padding:0 8px;
+          border:1px solid var(--strong); border-radius:4px; background:var(--raised);
+          font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Time filter</h1>
+<p>The mockup works. The data is made up. It shows the Logcat page: the app's rail is left out.</p>
+<ol>
+  <li>Click <b>Time</b>, before the PID field. For <b>From</b>, pick <code>11-20</code> and type <code>14:05</code>.
+      For <b>To</b>, pick <code>11-20</code> and type <code>14:10</code>. Press Enter.</li>
+  <li>Right-click one line to start or end the time filter there.</li>
+  <li>Click the <b>×</b> in the button to show all the lines again.</li>
+</ol>
+
+<div class="knobs" id="knobs"></div>
+<div class="window dark" id="window">
+  <div class="menu" id="menu"></div>
+  <div class="top" id="top"></div>
+  <div class="main">
+    <div class="side">
+      <div class="stabs" id="stabs"></div>
+      <div class="sbody" id="sbody"></div>
+      <div class="detail" id="detail"></div>
+    </div>
+    <div class="center">
+      <div class="tr h"><div class="n">Line</div><div>Time</div><div class="p">PID</div><div class="p">TID</div><div>L</div><div>Tag</div><div>Message</div></div>
+      <div class="scroll" id="scroll"><div id="spacer"></div><div class="rows" id="rows"></div></div>
+      <div class="lower" id="lower" hidden></div>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="ctx" id="ctx" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<h2>The widget of the Integrated page</h2>
+<p>When the log has a time filter, the widget has a chip for it, as it has for the filters.
+A click on a chip opens the Logcat page.</p>
+<div class="widget dark" id="widget"></div>
+
+<h2>The time filter</h2>
+<ul>
+  <li><b>It is the first field of the quick filter</b>, in the order of the columns of the log: Time, PID, TID, Tag, Message.
+      All of them decide which lines the log shows. The search below only finds lines in that log.</li>
+  <li><b>One button</b> holds the two limits, because the row has little free width. It looks like the fields beside it: dim
+      when it is empty, and plain text when it has a value. Its border is blue only while its panel is open.</li>
+  <li><b>A short label:</b> on one day it shows the times, such as <code>14:05–14:10</code>. Over several days it shows the days,
+      such as <code>11-20–11-22</code>. The tooltip and the panel have the full limits.</li>
+  <li><b>The day list</b> has the days of this log, in its order. A day alone covers the whole day.</li>
+  <li><b>Short times:</b> <code>14:05</code> starts at <code>14:05:00.000</code> in From, and ends at <code>14:05:59.999</code> in To.</li>
+  <li><b>Over midnight:</b> try <code>11-20 23:50</code> to <code>11-21 00:10</code>.</li>
+  <li>A day applies when it is picked. A time applies with Enter or the Apply button. Until then it stays in the panel, also when the panel closes, and Reset takes it back. A From that is later than To shows an error.</li>
+</ul>
+<h2>The level buttons</h2>
+<ul>
+  <li>They are one strip of six narrow buttons, 115 px wide in place of 208 px. Each level is still one click, and the user
+      always sees which levels are on.</li>
+  <li><b>S</b> (Silent) is gone, because logs have practically no lines of that level.</li>
+</ul>
+<script id="logic">
+// A typed time, filled up to milliseconds: to the first moment that it can
+// mean for From, and to the last one for To. Null if it is not a time.
+function fullTime(text, last) {
+  const m = /^(\d{1,2})(?::(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/.exec(text.trim());
+  if (text.trim() === '') return last ? '23:59:59.999' : '00:00:00.000';
+  if (!m || Number(m[1]) > 23 || Number(m[2] ?? 0) > 59 || Number(m[3] ?? 0) > 59) return null;
+  const fill = last ? '59' : '00';
+  return `${m[1].padStart(2, '0')}:${m[2] ?? fill}:${m[3] ?? fill}.${(m[4] ?? '').padEnd(3, last ? '9' : '0')}`;
+}
+
+// The limits of what the user picked and typed, or why they are wrong. A limit
+// with no day is not there.
+function limitsOf(time, days) {
+  const from = time.fromDay ? fullTime(time.fromTime, false) : '';
+  const to = time.toDay ? fullTime(time.toTime, true) : '';
+  if (from === null) return { error: 'From is not a time. Example: 14:05', field: 'from' };
+  if (to === null) return { error: 'To is not a time. Example: 14:05', field: 'to' };
+  if (from && to) {
+    const a = days.indexOf(time.fromDay), b = days.indexOf(time.toDay);
+    if (a > b || (a === b && from > to)) return { error: 'From is later than To', field: 'to' };
+  }
+  return { from: from && `${time.fromDay} ${from}`, to: to && `${time.toDay} ${to}` };
+}
+
+// Text is compared, and no year is guessed: a From that is greater than To
+// goes over the end of a year.
+function inLimits(line, { from, to }) {
+  if (!from && !to) return true;
+  if (line.raw) return false;
+  if (from && to && from > to) return line.time >= from || line.time <= to;
+  return (!from || line.time >= from) && (!to || line.time <= to);
+}
+
+const daysOf = lines => [...new Set(lines.filter(l => !l.raw).map(l => l.time.slice(0, 5)))];
+
+// The short text of the button: times on one day, or else days. The tooltip and
+// the panel have the whole limits.
+function labelOf({ from, to }) {
+  const day = l => l.slice(0, 5), minute = l => l.slice(6, 11), second = l => l.slice(6, 14);
+  const starts = l => l.endsWith(' 00:00:00.000'), ends = l => l.endsWith(' 23:59:59.999');
+  if (from && !to) return `from ${starts(from) ? day(from) : minute(from)}`;
+  if (to && !from) return `to ${ends(to) ? day(to) : minute(to)}`;
+  if (!from) return '';
+  if (day(from) !== day(to)) return `${day(from)}–${day(to)}`;
+  if (starts(from) && ends(to)) return day(from);
+  if (minute(from) !== minute(to)) return `${minute(from)}–${minute(to)}`;
+  return from.endsWith(':00.000') && to.endsWith(':59.999') ? minute(from) : `${second(from)}–${second(to)}`;
+}
+
+const pad = (n, size = 2) => String(n).padStart(size, '0');
+const TEXTS = [
+  ['I', 'CarService', 2590, 'onUserSwitching: from 0 to 10'], ['D', 'VhalClient', 2590, 'onPropertyEvent PERF_VEHICLE_SPEED 0.0'],
+  ['D', 'io_stats', 455, '!@ 8,32 r 3970869 105707768 w 1606370 22673688'], ['W', 'libc', 812, 'Unable to set property "ctl.interface_start"'],
+  ['I', 'ActivityTaskManager', 1320, 'START u10 {cmp=com.android.car/.Home}'], ['D', 'SurfaceFlinger', 702, 'Display 4619827259835644672 HWC layers: 3'],
+  ['E', 'CarEvsService', 2590, 'Failed to open the camera stream: -19'], ['I', 'MediaSessionService', 1320, 'setActive: com.android.car.media'],
+  ['D', 'CarPowerManagementService', 2590, 'setCurrentState: ON(6)'], ['D', 'io_stats', 455, '!@ Write_top(KB): car.media(26680) 3304'],
+  ['W', 'libbinder.ServiceManager', 702, 'Waited one second for IVehicle/default'],
+];
+// Seconds count from the start of 11-20.
+function lineAt(seconds, i) {
+  const [level, tag, pid, message] = TEXTS[(i * 7 + (i >> 3)) % TEXTS.length];
+  const s = Math.floor(seconds), day = 20 + Math.floor(s / 86400), t = s % 86400;
+  return { time: `11-${day} ${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}.${pad((i * 137) % 1000, 3)}`,
+           level, tag, pid, tid: pid + 7, message };
+}
+function madeLog() {
+  const lines = [];
+  const part = (start, count, step) => { for (let i = 0; i < count; i++) lines.push(lineAt(start + Math.floor(i * step), lines.length)); };
+  part(13.5 * 3600, 2000, 2.7);
+  lines.push({ raw: true, message: '--------- beginning of crash' });
+  part(23 * 3600 + 20 * 60, 1800, 2.7);
+  part(2 * 86400 + 9 * 3600 + 10 * 60, 2000, 2.7);
+  return lines;
+}
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const count = (n, one) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
+const icon = name => `<i data-lucide="${name}"></i>`;
+const ROW = 20;
+const NO_TIME = { fromDay: '', fromTime: '', toDay: '', toTime: '' };
+const newLog = (lines, quick) => ({ lines, time: { ...NO_TIME }, limits: {}, quick: { ...quick }, search: '', found: '',
+  sel: new Set(), last: -1, marks: [], view: [] });
+
+const state = { theme: 'dark', source: 'stream' };
+let app;
+function restart() {
+  const log = madeLog();
+  app = { side: 'filters', noise: true, streaming: state.source === 'stream',
+          log: newLog(log, { pid: '', tid: '', tag: '', message: '', levels: new Set() }), pop: false, error: null, draft: null };
+}
+const logNow = () => app.log;
+
+function matcher(text) {
+  if (!text) return () => true;
+  try { const re = new RegExp(text, 'i'); return v => re.test(String(v ?? '')); } catch { return () => true; }
+}
+function look(t) {
+  const q = t.quick, pid = matcher(q.pid), tid = matcher(q.tid), tag = matcher(q.tag), message = matcher(q.message);
+  const fields = q.pid || q.tid || q.tag || q.levels.size;
+  t.view = [];
+  t.lines.forEach((l, i) => {
+    if (!inLimits(l, t.limits) || (l.raw && fields) || (app.noise && l.tag === 'io_stats')) return;
+    if (q.levels.size && !q.levels.has(l.level)) return;
+    if (pid(l.pid) && tid(l.tid) && tag(l.tag) && message(l.message)) t.view.push(i);
+  });
+}
+function setTime(time) {
+  const t = logNow(), limits = limitsOf(time, daysOf(t.lines));
+  app.draft = time;
+  app.error = limits.error ? limits : null;
+  if (!limits.error) { t.time = time; t.limits = limits; t.sel.clear(); look(t); $('scroll').scrollTop = 0; }
+  draw();
+}
+
+function drawKnobs() {
+  const knob = (name, key, values) => `<div class="knob"><b>${name}</b>` + values.map(([v, label]) =>
+    `<button data-key="${key}" data-value="${v}" class="${state[key] === v ? 'on' : ''}">${label}</button>`).join('') + '</div>';
+  $('knobs').innerHTML = knob('Theme', 'theme', [['dark', 'Dark'], ['light', 'Light']])
+    + knob('Log', 'source', [['stream', 'A stream'], ['files', 'Files']]);
+}
+
+function button(o) {
+  return `<div class="btn${o.off ? ' off' : ''}${o.on ? ' on' : ''} ${o.cls ?? ''}"${o.off ? '' : ` data-act="${o.act ?? ''}"`}${o.arg !== undefined ? ` data-arg="${o.arg}"` : ''} title="${esc(o.tip ?? '')}"${o.width ? ` style="width:${o.width}px"` : ''}>${o.icon ? icon(o.icon) : ''}${o.label ?? ''}</div>`;
+}
+
+function drawMenu() {
+  $('menu').innerHTML = `<div class="combo">${icon('smartphone')}<span class="k">Device:</span>R8YL70ED51F ▾</div><div class="grow"></div><div class="combo"><span class="k">Theme:</span>${state.theme === 'dark' ? 'Slate Dark' : 'Slate Light'} ▾</div>`;
+}
+const LEVELS = { V: 'Verbose', D: 'Debug', I: 'Info', W: 'Warning', E: 'Error', F: 'Fatal' };
+
+function drawTop() {
+  const t = logNow(), q = t.quick, on = t.limits.from || t.limits.to;
+  const field = (key, hint, width) => `<div class="pair" style="${width ? `width:${width}px` : 'flex:1'}"><input data-quick="${key}" style="flex:1;width:0" placeholder="${hint}" value="${esc(q[key])}" spellcheck="false">${button({ label: 'Aa', act: 'none' })}</div>`;
+  const stream = `<div class="vsep"></div><div class="col"><div class="rowc">`
+    + (app.streaming ? button({ label: 'Stop', icon: 'square', act: 'stop', width: 76 })
+      : button({ label: 'Start', icon: 'play', act: 'start', width: 76 }))
+    + button({ icon: 'pause', act: 'none', off: !app.streaming })
+    + `</div>${button({ label: 'New window', icon: 'app-window', act: 'window', off: !app.streaming,
+        tip: 'Open this log in a new window, with the same filters and time filter', width: 110 })}</div>`;
+  $('top').innerHTML = `<div class="col">${button({ label: 'Open files', icon: 'folder-open', act: 'none', width: 100 })}
+      ${button({ label: 'Save', icon: 'save', act: 'none', off: !app.streaming, tip: 'Save the log of this stream to a file', width: 100 })}</div>${stream}<div class="vsep"></div>
+    <div class="col" style="flex:1;min-width:0"><div class="rowc"><div class="btn time${on ? ' set' : ''}${app.pop ? ' open' : ''}" data-act="pop" title="${on ? `${t.limits.from || 'The start'} to ${t.limits.to || 'the end'}` : 'Show only the lines between two times'}">${icon('clock')}${on ? `${esc(labelOf(t.limits))}<span class="x" data-act="clear-time" title="Show all times">×</span>` : 'Time'}</div><div id="pop"></div>
+      ${field('pid', 'PID', 96)}${field('tid', 'TID', 96)}${field('tag', 'Tag', 180)}${field('message', 'Message')}
+      <div class="joined">${Object.entries(LEVELS).map(([l, name]) => button({ label: l, act: 'level', arg: l, on: q.levels.has(l), tip: name, width: 20 })).join('')}</div></div>
+    <div class="rowc"><input id="search" style="flex:1" placeholder="Fuzzy word search of the line, Enter searches" value="${esc(t.search)}" spellcheck="false">${button({ label: 'Aa', act: 'none' })}${button({ label: 'Re', act: 'none' })}</div></div>`;
+  drawPop();
+}
+
+// What is entered and not applied yet: Apply stands out, and Reset shows.
+function isStaged() {
+  const t = logNow().time, d = app.draft;
+  return ['fromDay', 'fromTime', 'toDay', 'toTime'].some(k => (d[k] ?? '') !== (t[k] ?? ''));
+}
+function popButtons() {
+  const t = logNow(), staged = isStaged();
+  return button({ label: 'Apply', act: 'apply-time', on: staged, off: !staged })
+    + button({ label: 'Clear', act: 'clear-time', off: !(t.limits.from || t.limits.to) && !app.error && !staged })
+    + (staged ? button({ label: 'Reset', act: 'reset-time' }) : '');
+}
+
+function drawPop() {
+  if (!app.pop) { $('pop').innerHTML = ''; return; }
+  const t = logNow(), d = app.draft, days = daysOf(t.lines);
+  const limit = (key, name, none) => `<div class="limit"><span>${name}</span><select data-day="${key}"><option value="">${none}</option>${days.map(x => `<option${d[`${key}Day`] === x ? ' selected' : ''}>${x}</option>`).join('')}</select>
+    <input data-time="${key}" class="${app.error?.field === key ? 'bad' : ''}" placeholder="${key === 'from' ? '00:00:00.000' : '23:59:59.999'}" value="${esc(d[`${key}Time`])}" spellcheck="false"></div>`;
+  const note = app.error ? app.error.error : t.limits.from || t.limits.to ? (t.lines.some(l => inLimits(l, t.limits)) ? '' : 'No line is between these times') : 'Example: 14:05 or 14:05:07.123';
+  $('pop').innerHTML = `<div class="pop">${limit('from', 'From', 'The start')}${limit('to', 'To', 'The end')}<div class="note${app.error ? ' bad' : ''}">${note}</div>
+    <div class="acts">${popButtons()}</div></div>`;
+}
+
+function drawSide() {
+  const t = logNow();
+  $('stabs').innerHTML = [['files', 'Files'], ['filters', 'Filters']].map(([k, n]) => `<div class="stab${app.side === k ? ' on' : ''}" data-act="side" data-arg="${k}">${n}</div>`).join('');
+  const item = (depth, name, i) => `<div class="it" style="padding-left:${8 + depth * 14}px">${icon(i)}<span class="nm" title="${esc(name)}">${esc(name)}</span></div>`;
+  $('sbody').innerHTML = app.side === 'files'
+    ? `<div class="head">Explorer<span class="grow"></span>${button({ label: 'Open', act: 'none' })}${button({ icon: 'save', act: 'none', tip: 'Save the ticked files' })}</div>`
+      + item(0, 'Past streaming data', 'folder-open') + item(1, 'logcat-1796752557.log', 'file-text') + item(0, 'Downloads', 'folder')
+    : `<div class="head">Filters</div>
+      <div class="it link" data-act="noise"><span class="box${app.noise ? ' on' : ''}">${app.noise ? '✓' : ''}</span><span class="nm">Hide noise</span><span class="d">1</span></div>
+      <div class="it" style="padding-left:28px;opacity:${app.noise ? 1 : .5}"><span class="nm">not tag: io_stats</span></div>
+      <div class="head" style="margin-top:12px">Bookmarks<span class="d">${t.marks.length} / 20</span></div>`
+      + (t.marks.length ? t.marks.map(i => `<div class="it link" data-act="goto" data-arg="${i}"><span class="d">${i + 1}</span><span class="nm">${esc(t.lines[i].message)}</span></div>`).join('') : '<div class="it d" style="color:var(--dim)">Right-click a line to bookmark it.</div>');
+  const l = t.lines[t.last];
+  $('detail').innerHTML = `<div class="head">Selected line${l ? ` ${(t.last + 1).toLocaleString('en-US')}` : ''}</div>` + (!l ? '<div class="empty">Click a line to see all of it</div>'
+    : l.raw ? `<div class="kv"><span></span><span>${esc(l.message)}</span></div>`
+      : `<div class="kv"><span>Time</span><span>${l.time}</span><span>PID</span><span>${l.pid}</span><span>Tag</span><span>${l.tag}</span><span>Text</span><span>${esc(l.message)}</span></div>`);
+}
+
+function rowHtml(t, i) {
+  const l = t.lines[i];
+  const cells = l.raw ? '<div></div><div></div><div></div><div></div><div></div>'
+    : `<div>${l.time}</div><div class="p">${l.pid}</div><div class="p">${l.tid}</div><div class="l">${l.level}</div><div>${l.tag}</div>`;
+  return `<div class="tr ${l.raw ? 'raw' : l.level}${t.sel.has(i) ? ' sel' : ''}" data-line="${i}"><div class="n">${i + 1}</div>${cells}<div>${esc(l.message)}</div></div>`;
+}
+let drawn = '';
+function drawRows() {
+  const t = logNow(), box = $('scroll'), first = Math.max(0, Math.floor(box.scrollTop / ROW) - 4);
+  $('spacer').style.height = `${t.view.length * ROW}px`;
+  $('rows').style.top = `${first * ROW}px`;
+  const html = t.view.slice(first, first + 44).map(i => rowHtml(t, i)).join('');
+  // Rows that are the same stay, so that a stream does not take a click away.
+  if (html !== drawn) { $('rows').innerHTML = html; drawn = html; }
+}
+function drawSearch() {
+  const t = logNow();
+  $('lower').hidden = !t.found;
+  if (!t.found) return;
+  const text = t.found.toLowerCase(), hits = t.view.filter(i => `${t.lines[i].tag ?? ''} ${t.lines[i].message}`.toLowerCase().includes(text));
+  $('lower').innerHTML = `<div class="head">Search results<span class="d">${count(hits.length, 'row')}</span><span class="grow"></span>${button({ icon: 'x', act: 'end-search', tip: 'Clear the search' })}</div><div class="list">${hits.slice(0, 200).map(i => rowHtml(t, i)).join('')}</div>`;
+}
+function drawStatus() {
+  const t = logNow(), parts = [];
+  parts.push(app.streaming ? '<span class="dot" style="display:inline-block;margin-right:6px"></span>Streaming from R8YL70ED51F' : '3 files');
+  parts.push(count(t.lines.length, 'line'), `${t.view.length.toLocaleString('en-US')} shown`);
+  $('status').innerHTML = parts.map(p => `<span>${p}</span>`).join('');
+}
+function drawWidget() {
+  const m = logNow(), on = m.limits.from || m.limits.to;
+  $('widget').className = `widget ${state.theme}`;
+  $('widget').innerHTML = `<div class="rowc">${button({ label: app.streaming ? 'Stop' : 'Start', icon: app.streaming ? 'square' : 'play', act: 'none' })}${button({ label: 'Full view', icon: 'maximize-2', act: 'none' })}
+    ${app.noise ? '<div class="chip">1 filter</div>' : ''}${on ? `<div class="chip">${icon('clock')}${esc(labelOf(m.limits))}</div>` : ''}
+    <input style="width:80px" placeholder="PID" disabled><input style="width:140px" placeholder="Tag" disabled><input style="flex:1" placeholder="Message" disabled></div>`;
+}
+const icons = () => window.lucide?.createIcons();
+function draw() {
+  drawKnobs(); drawMenu(); drawTop(); drawSide(); drawRows(); drawSearch(); drawStatus(); drawWidget(); icons();
+}
+
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2200);
+}
+
+// The first and the last selected line.
+function selectedEnds() {
+  const t = logNow(), sel = [...t.sel].sort((a, b) => a - b);
+  return [t.lines[sel[0]], t.lines[sel[sel.length - 1]]];
+}
+
+function rangeItem(item) {
+  const [a, b] = selectedEnds();
+  if (a.raw || b.raw) return item('Show in this range', 'range', { off: true });
+  const sameDay = a.time.slice(0, 5) === b.time.slice(0, 5);
+  return item(`Show in this range: ${a.time.slice(sameDay ? 6 : 0)} - ${b.time.slice(sameDay ? 6 : 0)}`, 'range');
+}
+
+function menuAt(event, line) {
+  const t = logNow();
+  if (!t.sel.has(line)) { t.sel = new Set([line]); t.last = line; drawRows(); drawSide(); }
+  const l = t.lines[line], n = t.sel.size;
+  const item = (label, act, o = {}) => `<div class="${o.off ? 'off' : ''}"${o.off ? '' : ` data-act="${act}" data-arg="${line}"`} title="${esc(o.tip ?? '')}">${label}<span class="d">${o.detail ?? ''}</span></div>`;
+  $('ctx').innerHTML = item(n === 1 ? 'Copy 1 line' : `Copy ${n.toLocaleString('en-US')} lines`, 'copy')
+    + (n === 1 ? item('Bookmark line', 'mark') + '<hr>' + item('Show from this time', 'from-here', { off: l.raw, detail: l.raw ? '' : l.time.slice(6) }) + item('Show up to this time', 'to-here', { off: l.raw, detail: l.raw ? '' : l.time.slice(6) }) : '<hr>' + rangeItem(item));
+  const at = $('window').getBoundingClientRect();
+  $('ctx').hidden = false;
+  $('ctx').style.left = `${Math.min(event.clientX - at.left, 900)}px`;
+  $('ctx').style.top = `${Math.min(event.clientY - at.top, 570)}px`;
+}
+
+const ACTIONS = {
+  side: k => { app.side = k; draw(); },
+  noise: () => { app.noise = !app.noise; look(logNow()); draw(); },
+  level: l => { const s = logNow().quick.levels; s.has(l) ? s.delete(l) : s.add(l); look(logNow()); draw(); },
+  pop: () => { app.pop = !app.pop; app.draft ??= { ...logNow().time }; draw(); },
+  'apply-time': () => applyTyped(),
+  'reset-time': () => { app.draft = { ...logNow().time }; app.error = null; draw(); },
+  'clear-time': () => setTime({ ...NO_TIME }),
+  'from-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, fromDay: x.slice(0, 5), fromTime: x.slice(6) }); if (app.error) toast(app.error.error); },
+  'to-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, toDay: x.slice(0, 5), toTime: x.slice(6) }); if (app.error) toast(app.error.error); },
+  range: () => { const [a, b] = selectedEnds().map(l => l.time); setTime({ fromDay: a.slice(0, 5), fromTime: a.slice(6), toDay: b.slice(0, 5), toTime: b.slice(6) }); if (app.error) toast(app.error.error); },
+  mark: i => { const t = logNow(); if (!t.marks.includes(Number(i)) && t.marks.length < 20) t.marks.push(Number(i)); app.side = 'filters'; draw(); },
+  goto: i => { const t = logNow(), at = t.view.indexOf(Number(i)); if (at < 0) return; t.sel = new Set([Number(i)]); t.last = Number(i); $('scroll').scrollTop = Math.max(0, at - 8) * ROW; draw(); },
+  copy: () => toast(`Copied ${count(logNow().sel.size, 'line')} (mockup)`),
+  window: () => toast('A new window opens with this log (mockup)'),
+  start: () => { app.streaming = true; draw(); }, stop: () => { app.streaming = false; draw(); },
+  'end-search': () => { logNow().found = ''; draw(); },
+  none: () => {},
+};
+
+document.addEventListener('click', e => {
+  const knob = e.target.closest('[data-key]'), act = e.target.closest('[data-act]'), line = e.target.closest('[data-line]');
+  $('ctx').hidden = true;
+  if (knob) {
+    state[knob.dataset.key] = knob.dataset.value;
+    $('window').className = `window ${state.theme}`;
+    if (knob.dataset.key !== 'theme') { restart(); look(logNow()); $('scroll').scrollTop = 0; }
+    draw();
+  } else if (act) ACTIONS[act.dataset.act](act.dataset.arg);
+  else if (line) {
+    const t = logNow(), i = Number(line.dataset.line);
+    if (e.shiftKey && t.last >= 0) {
+      const [a, b] = [Math.min(t.last, i), Math.max(t.last, i)];
+      t.sel = new Set(t.view.filter(v => v >= a && v <= b));
+    } else if (e.ctrlKey || e.metaKey) { t.sel.has(i) ? t.sel.delete(i) : t.sel.add(i); t.last = i; }
+    else { t.sel = new Set([i]); t.last = i; }
+    drawRows(); drawSide(); drawSearch(); icons();
+  }
+  // A redraw takes the target out of the page: then it is not a click outside.
+  if (app.pop && e.target.isConnected && !e.target.closest('.pop, [data-act="pop"], .acts')) { app.pop = false; drawTop(); icons(); }
+});
+document.addEventListener('contextmenu', e => {
+  const line = e.target.closest('[data-line]');
+  if (!line) return;
+  e.preventDefault();
+  menuAt(e, Number(line.dataset.line));
+});
+document.addEventListener('change', e => {
+  const key = e.target.dataset?.day;
+  if (!key) return;
+  const draft = { ...app.draft, [`${key}Day`]: e.target.value };
+  if (!e.target.value) draft[`${key}Time`] = '';
+  for (const box of document.querySelectorAll('[data-time]')) if (draft[`${box.dataset.time}Day`]) draft[`${box.dataset.time}Time`] = box.value.trim();
+  setTime(draft);
+});
+document.addEventListener('input', e => {
+  const key = e.target.dataset?.quick;
+  if (key) { const t = logNow(); t.quick[key] = e.target.value; look(t); drawRows(); drawSearch(); drawStatus(); icons(); }
+  else if (e.target.id === 'search') logNow().search = e.target.value;
+  else if (e.target.dataset.time) { app.draft[`${e.target.dataset.time}Time`] = e.target.value; document.querySelector('.pop .acts').innerHTML = popButtons(); }
+});
+// A time with no day takes the day of the other limit, or the first or last day of the log.
+function applyTyped() {
+  const draft = { ...app.draft }, days = daysOf(logNow().lines);
+  for (const box of document.querySelectorAll('[data-time]')) draft[`${box.dataset.time}Time`] = box.value.trim();
+  if (draft.fromTime && !draft.fromDay) draft.fromDay = draft.toDay || days[0];
+  if (draft.toTime && !draft.toDay) draft.toDay = draft.fromDay || days.at(-1);
+  setTime(draft);
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { $('ctx').hidden = true; app.pop = false; drawTop(); icons(); return; }
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'search') { logNow().found = logNow().search.trim(); draw(); }
+  const key = e.target.dataset?.time;
+  if (!key) return;
+  applyTyped();
+  document.querySelector(`[data-time="${key}"]`)?.focus();
+});
+$('scroll').addEventListener('scroll', drawRows);
+
+// The stream.
+setInterval(() => {
+  if (!app.streaming) return;
+  const m = logNow(), n = m.lines.length;
+  m.lines.push(lineAt(2 * 86400 + 10 * 3600 + 40 * 60 + (n - 5801) * 0.5, n));
+  const box = $('scroll'), follows = box.scrollTop > 0 && box.scrollTop + box.clientHeight >= m.view.length * ROW - ROW;
+  look(m);
+  drawRows();
+  drawStatus();
+  if (follows) box.scrollTop = m.view.length * ROW;
+}, 500);
+
+restart();
+look(logNow());
+draw();
+</script>
+</body>
+</html>

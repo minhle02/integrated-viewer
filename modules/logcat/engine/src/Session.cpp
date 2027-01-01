@@ -96,6 +96,8 @@ void Session::handleRequest(Request i_request) {
     m_run->scan(*count);
   } else if (auto* const find = std::get_if<FindLines>(&i_request)) {
     m_run->scan(std::move(*find));
+  } else if (const auto* const days = std::get_if<ListDays>(&i_request)) {
+    m_run->listDays(*days);
   } else {
     m_run->fetch(std::get<FetchRows>(i_request));
   }

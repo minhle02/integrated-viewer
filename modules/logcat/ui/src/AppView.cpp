@@ -48,7 +48,16 @@ struct Features {
   mvu::Dispatch<SaveMsg> save;
   mvu::Dispatch<SearchMsg> search;
   mvu::Dispatch<StreamMsg> stream;
+  mvu::Dispatch<TimeMsg> time;
 };
+
+// The lines of the log read so far, before any filter.
+uint64_t linesOf(const AppState& i_state) {
+  if (StreamUpdate::isShown(i_state.stream)) {
+    return i_state.stream.lineCount;
+  }
+  return i_state.files.progress ? i_state.files.progress->lineCount : 0U;
+}
 
 // The filters, taking the height there is, and the bookmarks under them.
 std::optional<FilterTransfer> filterTab(const AppState& i_state,
@@ -159,7 +168,7 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
        i_state.stream, o_memory.offers.devices, true, true, o_memory.painter,
        maxLines, i_state.tableBorders},
       i_look, o_memory.log, i_features.log, i_features.files,
-      i_features.bookmarks);
+      i_features.bookmarks, i_features.time);
   ImGui::EndChild();
   if (!searched) {
     return animating;
@@ -177,7 +186,7 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
       SearchPanel::draw({i_state.search, i_state.filters, i_state.bookmarks,
                          o_memory.painter, maxLines, i_state.tableBorders},
                         i_look, o_memory.results, i_features.search,
-                        i_features.bookmarks) ||
+                        i_features.bookmarks, i_features.time) ||
       animating;
   ImGui::EndChild();
   return animating;
@@ -192,7 +201,8 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
       i_dispatch.child<ToBookmarks>(), i_dispatch.child<ToExplorer>(),
       i_dispatch.child<ToFiles>(),     i_dispatch.child<ToFilters>(),
       i_dispatch.child<ToLog>(),       i_dispatch.child<ToSave>(),
-      i_dispatch.child<ToSearch>(),    i_dispatch.child<ToStream>()};
+      i_dispatch.child<ToSearch>(),    i_dispatch.child<ToStream>(),
+      i_dispatch.child<ToTime>()};
   // The panels meet without gaps.
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 0.0F));
 
@@ -201,19 +211,22 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
   if (o_memory.painter != nullptr) {
     o_memory.painter->see(PaintViews::of(i_state.search, i_state.filters));
   }
-  result.redrawAfter =
-      TopBar::draw({.filters = i_state.filters,
-                    .search = i_state.search,
-                    .stream = i_state.stream,
-                    .save = i_state.save,
-                    .following = i_state.log.rows.scroll.following,
-                    .devices = offers.devices,
-                    .newWindow = offers.newWindow,
-                    .canFork = AppUpdate::canFork(i_state),
-                    .suggester = o_memory.suggester},
-                   i_look, o_memory.top,
-                   {features.files, features.filters, features.save,
-                    features.search, features.stream, i_dispatch});
+  result.redrawAfter = TopBar::draw(
+      {.filters = i_state.filters,
+       .search = i_state.search,
+       .stream = i_state.stream,
+       .save = i_state.save,
+       .time = i_state.time,
+       .lineCount = linesOf(i_state),
+       .isLogEmpty = i_state.log.rows.rowCount == 0U && !i_state.log.building,
+       .following = i_state.log.rows.scroll.following,
+       .devices = offers.devices,
+       .newWindow = offers.newWindow,
+       .canFork = AppUpdate::canFork(i_state),
+       .suggester = o_memory.suggester},
+      i_look, o_memory.top,
+      {features.files, features.filters, features.save, features.search,
+       features.stream, features.time, i_dispatch});
 
   const float body =
       std::max(1.0F, ImGui::GetContentRegionAvail().y - ui::STATUS_BAR_HEIGHT);

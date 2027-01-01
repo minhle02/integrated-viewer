@@ -256,7 +256,7 @@ The classes are in [modules/logcat/engine/src/cache/](../../../modules/logcat/en
 |---|---|
 | `CacheCheck` | The check of one file. A `CheckTask` runs it, one file after another. The folder name is 16 hex digits. It is a hash of the identity. |
 | `BlockCodec` | Encodes a block from parsed lines into three frames. It decodes the meta and columns frames only, or it also decodes the messages. It decodes into one array for each column. So a filter looks only at what it needs. |
-| `BlockRecord` | Holds where the three frames of a block are in the pack. It records which part of the file the block holds. It holds the line count, the date and the `BlockSummary`. It holds the time of day of the first and last lines. It holds a 64-bit bloom of the tags. |
+| `BlockRecord` | Holds where the three frames of a block are in the pack. It records which part of the file the block holds. It holds the line count, the date and the `BlockSummary`. It holds the earliest and the latest time of day of the lines. It holds a 64-bit bloom of the tags. |
 | `Journal` | Holds the records of the journal: a header, one record for each block, and a sealed record. Each record has the form `[u32 length][u8 kind][payload][u32 crc32]`. A read stops at the first record that is not whole, or that fails its checksum. The read says where the good bytes end. The engine does not read a journal of another format. It builds that cache again. |
 | `CacheWriter` | Holds the lock and both append files of one file. It writes the frames of a block to the pack. Then it writes the record of the block to the journal. |
 | `FileCache` | The state of the cache of one file. The state is a `std::variant`, shown below. |

@@ -83,26 +83,25 @@ WorkerResult BuildTask::work() {
   // The block is read whether a layer may let it through or not.
   LayerRules rules = BlockProcessor::rulesOf(*m_layers, m_index, nullptr);
   const auto compiled =
-      BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
+      BlockProcessor::compile(*m_layers, LAYER_TIME, buffer, rules);
   if (!compiled) {
     return LoadFailed{owner(), compiled.error().error};
   }
   const std::span<const std::byte> bytes =
       std::span<const std::byte>(buffer.bytes).first(m_unit.byteCount);
-  const LayeredBlock indexed = BlockProcessor::index(
+  LayeredBlock indexed = BlockProcessor::index(
       BlockPosition{m_unit.fileIndex, m_unit.offset, 0U}, bytes);
+  // Every line is parsed once, for the layers, for its time and for the cache.
+  BlockProcessor::parse(bytes, buffer.parsed, buffer.lengths);
+  const std::span<const LogLine> lines(buffer.parsed);
+  indexed.times = std::make_shared<const BlockTimes>(BlockTimes::of(lines));
+  LayeredBlock block = BlockProcessor::evaluate(indexed, lines, LAYER_TIME,
+                                                rules, m_layers->versions);
   if (!m_encode) {
-    LayeredBlock block = BlockProcessor::evaluate(indexed, bytes, LAYER_FILTERS,
-                                                  rules, m_layers->versions);
     return BlockParsed{owner(),         m_number,         std::move(buffer),
                        m_unit.fileSize, std::move(block), std::nullopt,
                        m_unit.endsFile, m_unit.tail};
   }
-  // Every line is parsed once, for the layers and for the cache.
-  BlockProcessor::parse(bytes, buffer.parsed, buffer.lengths);
-  LayeredBlock block =
-      BlockProcessor::evaluate(indexed, std::span<const LogLine>(buffer.parsed),
-                               LAYER_FILTERS, rules, m_layers->versions);
   auto encoded =
       buffer.codec.encode(buffer.parsed, buffer.lengths, m_unit.offset);
   // A block that cannot be encoded is still shown: the cache of its file
@@ -137,16 +136,17 @@ WorkerResult DecodeTask::work() {
   ReadBuffer& buffer = m_unit.buffer;
   const BlockRecord& record = *m_unit.packed;
   // A layer that no line of the block may pass is not compiled nor evaluated.
+  const BlockTimes times = LayeredBlocks::timesOf(record);
   LayerRules rules =
-      BlockProcessor::rulesOf(*m_layers, m_index, &record.summary);
+      BlockProcessor::rulesOf(*m_layers, m_index, &record.summary, &times);
   const auto compiled =
-      BlockProcessor::compile(*m_layers, LAYER_FILTERS, buffer, rules);
+      BlockProcessor::compile(*m_layers, LAYER_TIME, buffer, rules);
   if (!compiled) {
     return LoadFailed{owner(), compiled.error().error};
   }
   // The lengths index the block, and the columns the filters read are decoded:
   // no line is built for the rest.
-  ColumnParts parts = BlockProcessor::columnPartsFor(*m_layers, LAYER_FILTERS);
+  ColumnParts parts = BlockProcessor::columnPartsFor(*m_layers, LAYER_TIME);
   parts.lengths = true;
   const auto decoded = buffer.codec.decodeColumns(
       std::span<const std::byte>(buffer.bytes).first(m_unit.byteCount), record,
@@ -158,7 +158,7 @@ WorkerResult DecodeTask::work() {
       BlockPosition{m_unit.fileIndex, record.sourceOffset, 0U},
       std::span<const uint32_t>(buffer.columns.lengths));
   indexed.packed = m_unit.packed;
-  auto block = BlockProcessor::evaluate(indexed, buffer.columns, LAYER_FILTERS,
+  auto block = BlockProcessor::evaluate(indexed, buffer.columns, LAYER_TIME,
                                         rules, m_layers->versions);
   if (!block) {
     return LoadFailed{owner(), std::move(block.error())};
@@ -252,8 +252,9 @@ WorkerResult RecheckTask::work() {
   const LayeredBlock& block = *m_read.block;
   ReadBuffer& buffer = m_read.buffer;
   const Layer from = LayeredBlocks::firstStale(block, layers);
-  LayerRules rules = BlockProcessor::rulesOf(layers, m_read.index,
-                                             LayeredBlocks::summaryOf(block));
+  const BlockTimes times = LayeredBlocks::timesOf(block);
+  LayerRules rules = BlockProcessor::rulesOf(
+      layers, m_read.index, LayeredBlocks::summaryOf(block), &times);
   const auto compiled = BlockProcessor::compile(layers, from, buffer, rules);
   if (!compiled) {
     return RecheckFailed{owner(), compiled.error().error};

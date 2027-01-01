@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "iv/ui/Button.h"
+#include "iv/ui/ButtonStrip.h"
 #include "iv/ui/Checkbox.h"
 #include "iv/ui/ColorPicker.h"
 #include "iv/ui/ColorPreview.h"
@@ -24,6 +25,7 @@
 #include "iv/ui/Dialog.h"
 #include "iv/ui/Dropdown.h"
 #include "iv/ui/EmptyState.h"
+#include "iv/ui/FieldButton.h"
 #include "iv/ui/ListRow.h"
 #include "iv/ui/SegmentedControl.h"
 #include "iv/ui/Splitter.h"
@@ -315,6 +317,74 @@ TEST_CASE("A segmented control reports a segment other than the chosen one") {
   REQUIRE(!picked.has_value());
   screen.click(right - 5.0F, MIDDLE);
   REQUIRE(picked.value_or(0U) == 2U);
+}
+
+TEST_CASE("A button strip reports the button clicked, also one that is on") {
+  constexpr std::array<StripButton, 3> BUTTONS = {
+      StripButton{.label = "V"}, StripButton{.label = "D", .on = true},
+      StripButton{.label = "I"}};
+  std::vector<uint32_t> clicks;
+  float right = 0.0F;
+  Screen screen([&](const Look& i_look) {
+    if (const auto clicked = ButtonStrip::draw({.buttons = BUTTONS}, i_look)) {
+      clicks.push_back(*clicked);
+    }
+    right = ImGui::GetItemRectMax().x;
+  });
+  CHECK(right == ButtonStrip::width(3U));
+  for (const float x : {10.0F, 29.0F, 48.0F, 70.0F}) {
+    screen.click(x, MIDDLE);
+  }
+  CHECK(clicks == std::vector<uint32_t>{0U, 1U, 2U});
+}
+
+TEST_CASE("A field button opens its panel, and clears its value") {
+  std::string value;
+  uint32_t cleared = 0U;
+  uint32_t opened = 0U;
+  bool isOpen = false;
+  bool iconOnly = false;
+  float right = 0.0F;
+  const std::array<DropdownOption, 1> options = {
+      DropdownOption{.label = "11-20"}};
+  Screen screen([&](const Look& i_look) {
+    const FieldButtonSpec spec{
+        .icon = "o", .value = value, .hint = "Time", .iconOnly = iconOnly};
+    right = FieldButton::width(spec, i_look);
+    const FieldButtonResult result = FieldButton::draw(spec, i_look, [&] {
+      Dropdown::draw({.label = "day", .options = options}, i_look);
+    });
+    cleared += result.isCleared ? 1U : 0U;
+    opened += result.isOpened ? 1U : 0U;
+    isOpen = result.isOpen;
+  });
+  screen.click(10.0F, MIDDLE);
+  CHECK(opened == 1U);
+  CHECK(isOpen);
+  // Escape closes the list in the panel first, and then the panel.
+  constexpr float IN_PANEL = CONTROL_HEIGHT + SPACING_2 + SPACING_12 + MIDDLE;
+  screen.click(30.0F, IN_PANEL);
+  screen.press(ImGuiKey_Escape);
+  CHECK(isOpen);
+  screen.press(ImGuiKey_Escape);
+  CHECK_FALSE(isOpen);
+
+  // With no value there is nothing to clear.
+  screen.click(right - 5.0F, MIDDLE);
+  CHECK(cleared == 0U);
+  screen.press(ImGuiKey_Escape);
+  value = "14:05";
+  screen.settle();
+  screen.click(right - 5.0F, MIDDLE);
+  CHECK(cleared == 1U);
+  CHECK_FALSE(isOpen);
+  // As an icon it only opens.
+  iconOnly = true;
+  screen.settle();
+  CHECK(right < 30.0F);
+  screen.click(right - 5.0F, MIDDLE);
+  CHECK(cleared == 1U);
+  CHECK(isOpen);
 }
 
 // A user color as the draw list has it.

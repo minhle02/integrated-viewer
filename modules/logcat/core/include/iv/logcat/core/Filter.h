@@ -6,6 +6,7 @@
 
 #include "iv/logcat/core/LogLine.h"
 #include "iv/logcat/core/TextMatch.h"
+#include "iv/logcat/core/TimeLimits.h"
 
 // What the user filters by. The rules are in
 // docs/features/engine-filters/INTENT.md.
@@ -18,11 +19,12 @@ static_assert(LOG_LEVEL_MAX <= 8, "LevelMask has too few bits");
 
 // The lists of filters a line passes one after the other: a line passes a layer
 // only if it passed every layer below it. An empty layer lets every line
-// through. Layers 4 and 5 are added when something needs them.
+// through.
 enum Layer : uint8_t {
-  LAYER_FILTERS = 0,  // the enabled positive and negative filters of the list
-  LAYER_QUICK,        // the quick filter, as one positive filter
-  LAYER_SEARCH,       // the search, as one positive filter on the whole line
+  LAYER_TIME = 0,  // the time filter, as one positive filter
+  LAYER_FILTERS,   // the enabled positive and negative filters of the list
+  LAYER_QUICK,     // the quick filter, as one positive filter
+  LAYER_SEARCH,    // the search, as one positive filter on the whole line
   LAYER_MAX,
 };
 
@@ -36,6 +38,8 @@ struct Predicate {
   // The search line: the fields joined by one space, with a ':' after the tag
   // and no padding, as LogLineReconstructor builds it.
   std::optional<TextMatch> line;
+  // A line with no time, or with one that cannot be read, does not match.
+  std::optional<TimeLimits> time;
   bool operator==(const Predicate&) const = default;
 };
 

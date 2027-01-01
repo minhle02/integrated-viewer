@@ -93,6 +93,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [Logcat in one view](features/logcat-one-view/INTENT.md) | The logcat apps and the Logcat page of the integrated app show the same window: one menu bar above one logcat view. The logcat apps have a rail with the Logcat and Settings pages, and plugins |
 | [Logcat layout](features/logcat-layout/INTENT.md) | The one layout of the Logcat page: the selected line at the bottom of the side panel, under both tabs, and the search results only while there is a search |
 | [Logcat wrap](features/logcat-wrap/INTENT.md) | A long message takes several lines in the log, up to a number from 1 to 10 that the user sets for the Logcat page and for the widget. A setting turns on lines between rows and columns |
+| [Time filter](features/logcat-time-filter/INTENT.md) | The Logcat page shows only the lines between two times |
 | [Menu bar](features/menu-bar/INTENT.md) | The device bar becomes the menu bar: a title from the integrator at the left, **Device:** and **Theme:** inside their drop-downs, and a **View** panel that the page draws, with a picture of each Integrated layout (one or two mirrors) |
 | [Mirror alignment](features/mirror-alignment/INTENT.md) | In the View panel of the Integrated page, each mirror puts its picture at the left, in the middle or at the right of its area, and keeps the choice between runs |
 
@@ -159,3 +160,4 @@ This section links to the mockups of these screens.
 | Long messages on more lines, and its settings | [ui-mockup/logcat-wrap](ui-mockup/logcat-wrap/index.html) |
 | The rail, the Logcat page of the integrated app, and a fork window | [ui-mockup/logcat-fork](ui-mockup/logcat-fork/index.html) |
 | Filter sets, and the export and import of the configuration | [ui-mockup/filter-sets](ui-mockup/filter-sets/index.html) |
+| The time filter and the joined level buttons | [ui-mockup/logcat-time-filter](ui-mockup/logcat-time-filter/index.html) |

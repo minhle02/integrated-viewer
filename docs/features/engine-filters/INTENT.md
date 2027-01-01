@@ -89,20 +89,21 @@ What the engine rejects:
 
 ## 4. Layers
 
-This section describes the three layers, and how a change moves through them.
+This section describes the four layers, and how a change moves through them.
 
-The filter list, the quick filter, and the search are three **layers**. A line passes the layers one after another, in the order of the table below.
+The time filter, the filter list, the quick filter, and the search are four **layers**. A line passes the layers one after another, in the order of the table below.
 
 | Layer | Holds |
 |---|---|
-| 1 | The filter list: the positive and negative filters that are on |
-| 2 | The quick filter |
-| 3 | The search |
+| 1 | The time filter: see the [time filter intent](../logcat-time-filter/INTENT.md) |
+| 2 | The filter list: the positive and negative filters that are on |
+| 3 | The quick filter |
+| 4 | The search |
 
-- A line passes a layer only if it also passes every layer before that layer. The rules in "Kinds of filter" above apply to layer 1.
+- A line passes a layer only if it also passes every layer before that layer. The rules in "Kinds of filter" above apply to layer 2.
 - An empty layer passes every line.
 - A change to a layer evaluates that layer, and the layers that come after it, again. The engine evaluates a layer only on the lines that passed the layer before it.
-- So a change to the quick filter evaluates again only the lines that passed the filter list. A change to the filter list evaluates every block again.
+- So a change to the quick filter evaluates again only the lines that passed the filter list. A change to the filter list evaluates again only the lines that passed the time filter.
 - A change of filters never reads the files from the start. It never stops a load or a stream. The engine evaluates again what is loaded, and evaluates what loads later with the new filters at once.
 
 ## 5. Panels
@@ -111,8 +112,8 @@ This section says which lines each panel shows.
 
 | Panel | Shows the lines that pass |
 |---|---|
-| Log | layers 1 and 2 |
-| Search | layers 1, 2 and 3 |
+| Log | layers 1, 2 and 3 |
+| Search | all four layers |
 
 - Every line in the search panel is also in the log panel. So a jump from a search result always lands on a row.
 - A search evaluates only the lines in the log panel.

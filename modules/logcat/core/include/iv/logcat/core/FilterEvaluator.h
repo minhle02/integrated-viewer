@@ -96,6 +96,7 @@ class FilterEvaluator {
   struct Rule {
     FilterId id = 0U;
     LevelMask levels = 0U;
+    std::optional<TimeLimits> time;
     // Where each pattern is in the matcher of its field.
     PerField<std::optional<size_t>> patterns;
   };
@@ -166,6 +167,7 @@ class FilterEvaluator {
       const std::array<std::vector<uint8_t>, COLUMN_FIELD_MAX>& i_tables,
       ColumnSearch& o_search,
       const std::array<std::span<const uint32_t>, COLUMN_FIELD_MAX>& i_numbers);
+  static bool isInTime(const TimeLimits& i_limits, const LogLine& i_line);
   // The text of the message, or the row as shown, of the line searched.
   static std::string_view columnText(size_t i_field, ColumnSearch& o_search);
 
@@ -192,6 +194,7 @@ class FilterEvaluator {
   bool m_hasPositives = false;  // plain or not
   std::string m_row;            // the row as shown, kept to not allocate
   ColumnSet m_needs;            // what evaluate reads of a block
+  bool m_needsRows = false;     // a pattern is on the whole row
   Tables m_tables;              // of the block last evaluated
   // The patterns on the message of each group, answered by their plans where
   // they can be, for the block last evaluated.

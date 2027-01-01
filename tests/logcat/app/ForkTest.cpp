@@ -67,6 +67,8 @@ ForkTicket ticket() {
   made.quick.tag = TextMatch{"libc", true};
   made.quick.message = TextMatch{"a&b=c %d", false};
   made.quick.levels = 0b0110000;
+  made.time = {TimePoints::read({"11-20", "14:05:00.000"}),
+               TimePoints::read({"2026-11-21", "00:10:59.999"})};
   return made;
 }
 
@@ -93,6 +95,7 @@ TEST_CASE("A fork ticket goes round as text") {
   CHECK(same(back.quick.message, sent.quick.message));
   CHECK_FALSE(back.quick.pid.has_value());
   CHECK_FALSE(back.quick.tid.has_value());
+  CHECK(back.time == sent.time);
 }
 
 TEST_CASE("A fork ticket keeps text of any language, and an empty field") {
@@ -115,6 +118,11 @@ TEST_CASE("A text that is not a ticket of this version gives none") {
   CHECK_FALSE(
       ForkTicket::decode("v=1&serial=a&capture=b&levels=x").has_value());
   CHECK_FALSE(ForkTicket::decode("v=1&serial").has_value());
+  CHECK_FALSE(
+      ForkTicket::decode("v=1&serial=a&capture=b&from=14:05").has_value());
+  // As a window without a time filter gives it.
+  const auto plain = ForkTicket::decode("v=1&serial=a&capture=b");
+  CHECK(plain.value_or(ticket()).time == TimeLimits{});
   CHECK(ForkTicket::decode("v=1&serial=a&capture=b").has_value());
 }
 
@@ -255,6 +263,62 @@ TEST_CASE("A fork waits through an empty list of devices") {
   apply(state, ForkArrived{ticket(), true});
   CHECK(press(state, DevicesListed{DeviceList{{}, {}}}).empty());
   CHECK(state.stream.join.has_value());
+}
+
+// The ticket of the days that the commands ask for, or none.
+std::optional<uint64_t> daysAsked(const std::vector<Cmd>& i_cmds) {
+  for (const Cmd& cmd : i_cmds) {
+    if (const auto* const post = std::get_if<PostRequest>(&cmd)) {
+      if (const auto* const ask = std::get_if<ListDays>(&post->request)) {
+        return ask->ticket;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+TEST_CASE("A fork has the time filter of the other window") {
+  AppState state;
+  const auto cmds = apply(state, ForkArrived{ticket(), false});
+  const auto asked = daysAsked(cmds);
+  REQUIRE(asked.has_value());
+
+  // The load has just begun, so the log has no day yet.
+  const auto given =
+      apply(state, EngineEvent{DaysListed{state.run, asked.value_or(0U), {}}});
+  REQUIRE(given.size() == 1U);
+  const auto* const post = std::get_if<PostRequest>(&given.front());
+  REQUIRE(post != nullptr);
+  CHECK(post->origin == REQUEST_ORIGIN_TIME);
+  const auto* const layer = std::get_if<SetLayer>(&post->request);
+  REQUIRE(layer != nullptr);
+  CHECK(layer->layer == LAYER_TIME);
+  REQUIRE(layer->filters.size() == 1U);
+  CHECK(layer->filters.front().when.time == ticket().time);
+}
+
+TEST_CASE("A fork of a stream keeps the time filter until its log loads") {
+  AppState state;
+  list(state, {ready("R8YL70ED51F")});
+  CHECK_FALSE(daysAsked(apply(state, ForkArrived{ticket(), true})).has_value());
+  const auto cmds =
+      press(state, StreamReported{StreamChanged{
+                       state.stream.ticket,
+                       STREAM_STATUS_STARTING,
+                       std::nullopt,
+                       {ports::VOLUME_ID_CAPTURES, "/c/logcat-2.log"},
+                       JOIN_STATE_JOINED}});
+  CHECK(opened(cmds).size() == 1U);
+  CHECK(daysAsked(cmds).has_value());
+}
+
+TEST_CASE("The time filter of a fork is not for another log") {
+  AppState state;
+  apply(state, ForkArrived{ticket(), true});  // waits for the device
+  apply(state, ToFiles{FilesChosen{
+                   ports::FileRefs::of(ports::VOLUME_ID_FILES, {"a.log"})}});
+  CHECK_FALSE(daysAsked(apply(state, ToFiles{FilesOpenPressed{}})).has_value());
+  CHECK_FALSE(state.time.carried.has_value());
 }
 
 TEST_CASE("A fork whose capture cannot be checked says why") {

@@ -34,7 +34,8 @@ std::string_view wordsOf(const LogEmptiness i_empty) {
 bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
                    RowTableMemory& o_memory, const mvu::Dispatch<LogMsg>& i_log,
                    const mvu::Dispatch<FilesMsg>& i_files,
-                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks) {
+                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks,
+                   const mvu::Dispatch<TimeMsg>& i_time) {
   const LogEmptiness empty =
       EmptyLog::of(i_input.files, i_input.stream, i_input.log);
   if (empty == LOG_EMPTINESS_NOTHING_OPEN && !i_input.offerFiles) {
@@ -71,7 +72,7 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
       LOG_COLUMN_LEVEL, LOG_COLUMN_TAG,  LOG_COLUMN_MESSAGE};
   const RowTableResult result = RowTable::draw(
       {"log", COLUMNS, Highlighter::patternsOf(i_input.filters),
-       i_input.bookmarks, i_input.offerBookmark, i_input.painter,
+       i_input.bookmarks, i_input.offersLineActions, i_input.painter,
        PAINT_PANEL_LOG, i_input.maxLines, i_input.borders},
       i_input.log.rows, i_input.filters.active, i_look, o_memory);
 
@@ -83,6 +84,9 @@ bool LogView::draw(const LogViewInput& i_input, const ui::Look& i_look,
   }
   if (result.bookmark) {
     i_bookmarks.send(BookmarkAdded{*result.bookmark});
+  }
+  if (result.time) {
+    i_time.send(*result.time);
   }
   return result.animating;
 }

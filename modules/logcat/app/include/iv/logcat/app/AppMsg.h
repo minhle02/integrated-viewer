@@ -19,6 +19,7 @@
 #include "iv/logcat/app/save/SaveMsg.h"
 #include "iv/logcat/app/search/SearchMsg.h"
 #include "iv/logcat/app/stream/StreamMsg.h"
+#include "iv/logcat/app/time/TimeMsg.h"
 #include "iv/logcat/app/volumes/VolumeSpec.h"
 
 // Everything that can happen to the app. A feature is added with one line here
@@ -49,6 +50,9 @@ struct ToSearch {
 };
 struct ToStream {
   StreamMsg msg;
+};
+struct ToTime {
+  TimeMsg msg;
 };
 // The app has started, with these volumes. Sent once, before all else. With
 // chooseFiles, the app acts as if the user pressed "Open files" once.
@@ -100,8 +104,8 @@ struct RecentShownSet {
 
 using AppMsg =
     std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
-                 ToSave, ToSearch, ToStream, EngineEvent, RequestReplied,
-                 NewWindowPressed, NewWindowFailed, ForkArrived, ForkFailed,
-                 MaxLinesSet, TableBordersSet, RecentShownSet>;
+                 ToSave, ToSearch, ToStream, ToTime, EngineEvent,
+                 RequestReplied, NewWindowPressed, NewWindowFailed, ForkArrived,
+                 ForkFailed, MaxLinesSet, TableBordersSet, RecentShownSet>;
 
 }  // namespace iv::logcat

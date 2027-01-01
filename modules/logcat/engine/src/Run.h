@@ -89,6 +89,9 @@ class Run : public std::enable_shared_from_this<Run> {
   // Answers with ScanDone.
   void scan(ScanRequest i_request);
 
+  // Answers with DaysListed, from what is known of the blocks there are.
+  void listDays(const ListDays& i_request);
+
   // Takes these layers, which differ from the last in at least one version.
   void setLayer(std::shared_ptr<const LayerSet> i_layers);
 

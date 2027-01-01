@@ -99,10 +99,15 @@ std::expected<void, RequestError> RequestCheck::checkLayer(
     }
     const Predicate& when = filter.when;
     if (filter.enabled && when.levels == 0U && !when.pid && !when.tid &&
-        !when.tag && !when.message && !when.line) {
+        !when.tag && !when.message && !when.line && !when.time) {
       return std::unexpected(RequestError{
           fault(filter.id),
           {base::ERROR_CODE_INVALID_ARGUMENT, "has no condition"}});
+    }
+    if (filter.enabled && when.time && !when.time->from && !when.time->to) {
+      return std::unexpected(
+          RequestError{fault(filter.id),
+                       {base::ERROR_CODE_INVALID_ARGUMENT, "has no limit"}});
     }
     if (filter.enabled && when.line && when.line->pattern.empty()) {
       return std::unexpected(RequestError{

@@ -98,7 +98,8 @@ void header(const SearchState& i_state, LogPainter* const o_painter,
 bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
                        RowTableMemory& o_memory,
                        const mvu::Dispatch<SearchMsg>& i_dispatch,
-                       const mvu::Dispatch<BookmarksMsg>& i_bookmarks) {
+                       const mvu::Dispatch<BookmarksMsg>& i_bookmarks,
+                       const mvu::Dispatch<TimeMsg>& i_time) {
   const SearchState& state = i_input.search;
   header(state, i_input.painter, i_look, i_dispatch);
   if (state.refusal) {
@@ -141,6 +142,9 @@ bool SearchPanel::draw(const SearchPanelInput& i_input, const ui::Look& i_look,
   }
   if (result.bookmark) {
     i_bookmarks.send(BookmarkAdded{*result.bookmark});
+  }
+  if (result.time) {
+    i_time.send(*result.time);
   }
   return result.animating;
 }

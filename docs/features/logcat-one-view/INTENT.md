@@ -30,7 +30,7 @@ This section lists what the user can do.
 - The logcat top bar is the same in both apps. It has three groups, from left to right:
   1. **Open files**, and **Save** under it.
   2. **Start**, **Stop** or **Retry**, and the pause button. **New window** is under them.
-  3. The quick filter and the level buttons. The search field, with its case button and **Re**, is under them. This group takes the width that the other groups leave.
+  3. The time filter, the quick filter and the level buttons. The search field, with its case button and **Re**, is under them. This group takes the width that the other groups leave.
 - The logcat top bar has no device drop-down and no theme drop-down. The menu bar has them.
 - A change to the logcat view shows in both apps in the same way.
 

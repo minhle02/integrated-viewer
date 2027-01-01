@@ -39,6 +39,7 @@
 #include "iv/logcat/app/StreamSource.h"
 #include "iv/logcat/app/search/SearchPattern.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
+#include "iv/logcat/app/time/TimeUpdate.h"
 #include "iv/logcat/capture/CaptureService.h"
 #include "iv/logcat/engine/EngineSettings.h"
 #include "iv/logcat/engine/Ports.h"
@@ -69,9 +70,9 @@ struct Point {
 };
 
 // The top bar, in two rows and three groups: Open files; Start or Stop or
-// Retry and pausing, with New window under them; and the quick filter with the
-// levels, and the search under it. The menu bar of the app has the device
-// and the theme.
+// Retry and pausing, with New window under them; and the time and quick
+// filters with the levels, and the search under them. The menu bar of the app
+// has the device and the theme.
 constexpr Point OPEN_FILES{56.0F, 20.0F};
 // With devices offered.
 constexpr Point STREAM_ACTION{165.0F, 20.0F};
@@ -79,12 +80,13 @@ constexpr Point PAUSE{224.0F, 20.0F};
 constexpr Point NEW_WINDOW{165.0F, 48.0F};
 // Of the group of the filters, without devices offered, which is how most of
 // the tests start: it begins at the left, and its right end stays where it is.
-constexpr Point LEVEL_W{1326.0F, 20.0F};
-constexpr Point TAG_FIELD{429.0F, 20.0F};
-constexpr Point MESSAGE_FIELD{782.0F, 20.0F};
+constexpr Point TIME_BUTTON{165.0F, 20.0F};
+constexpr Point LEVEL_W{1384.0F, 20.0F};
+constexpr Point TAG_FIELD{499.0F, 20.0F};
+constexpr Point MESSAGE_FIELD{852.0F, 20.0F};
 // The second row of the drop-down under the tag field: it opens 2 units under
 // the field, and a row is 22 high.
-constexpr float TAG_LEFT = 369.0F;
+constexpr float TAG_LEFT = 439.0F;
 constexpr Point TAG_SECOND_ROW{TAG_LEFT + 40.0F, 69.0F};
 constexpr Point SEARCH_FIELD{760.0F, 48.0F};
 // The "Re" button, after the field and the case button.
@@ -117,25 +119,39 @@ constexpr Point FIRST_BOOKMARK_REMOVE{249.0F, 458.0F};
 // Items of the row menu, from its top left. A group adds 9 for its line.
 constexpr Point MENU_COPY{60.0F, 16.0F};
 constexpr Point MENU_BOOKMARK{60.0F, 49.0F};
+constexpr Point MENU_FROM_HERE{60.0F, 82.0F};
+constexpr Point MENU_UP_TO_HERE{60.0F, 106.0F};
+// In the panel under the time button, from its top left.
+constexpr Point PANEL_TO_DAY{80.0F, 56.0F};
+constexpr Point PANEL_FROM_CLOCK{240.0F, 24.0F};
+constexpr Point PANEL_APPLY{30.0F, 120.0F};
+constexpr Point PANEL_CLEAR{90.0F, 120.0F};
+constexpr Point PANEL_RESET{148.0F, 120.0F};
 // With more than one line, so no bookmark.
-constexpr Point MENU_FILE_NAMES{60.0F, 49.0F};
-constexpr Point MENU_MORE_FIELDS{60.0F, 121.0F};
-constexpr Point MENU_TAG_FILTER{60.0F, 154.0F};
+constexpr Point MENU_RANGE{60.0F, 49.0F};
+constexpr Point MENU_FILE_NAMES{60.0F, 82.0F};
+constexpr Point MENU_MORE_FIELDS{60.0F, 154.0F};
+constexpr Point MENU_TAG_FILTER{60.0F, 187.0F};
 // The sub-menu of More fields: its first item is level with More fields.
-constexpr Point MENU_PIDS{280.0F, 145.0F};
+constexpr Point MENU_PIDS{420.0F, 178.0F};
 
 constexpr uint32_t LINES = 600U;
 
 // Lines alternate between two tags, and every third one is a warning.
 class Log {
  public:
-  // i_more goes at the end of each message.
-  explicit Log(const std::string& i_more = {})
+  // i_more goes at the end of each message. With i_everySecond, each line comes
+  // a second after the one before, from 09:00:00. Otherwise all have one time.
+  explicit Log(const std::string& i_more = {}, const bool i_everySecond = false)
       : m_path(std::filesystem::temp_directory_path() /
                std::format("iv-ui-{}.log", std::random_device{}())) {
     std::ofstream out(m_path, std::ios::binary);
     for (uint32_t line = 0U; line < LINES; ++line) {
-      out << std::format("11-29 09:21:04.103  1  2 {} {}: line {}{}\n",
+      const std::string clock =
+          i_everySecond
+              ? std::format("09:{:02}:{:02}.000", line / 60U, line % 60U)
+              : std::string("09:21:04.103");
+      out << std::format("11-29 {}  1  2 {} {}: line {}{}\n", clock,
                          line % 3U == 0U ? "W" : "I",
                          line % 2U == 0U ? "Even" : "Odd", line, i_more);
     }
@@ -762,9 +778,9 @@ TEST_CASE("UI: the quick field that the user is in is wider") {
   };
   // It takes 360 from the message, and the fields at its right move by that.
   constexpr float EXTRA = 360.0F;
-  constexpr Point PID_FIELD{170.0F, 20.0F};
-  constexpr Point TID_FIELD{280.0F, 20.0F};
-  constexpr Point TAG_CASE{533.0F, 20.0F};
+  constexpr Point PID_FIELD{240.0F, 20.0F};
+  constexpr Point TID_FIELD{350.0F, 20.0F};
+  constexpr Point TAG_CASE{603.0F, 20.0F};
   CHECK_FALSE(wide().has_value());
 
   viewer.click(PID_FIELD);
@@ -1560,7 +1576,7 @@ TEST_CASE("UI: the right-click menu copies, and bookmarks one line") {
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 8.0F * ROW}, MENU_COPY);
   REQUIRE(viewer.clipboard() == written(8U));
 
-  // Several lines: copies only, where the bookmark was the file names.
+  // Several lines: no bookmark.
   viewer.click({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW});
   ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
   viewer.click({FIRST_ROW.x, FIRST_ROW.y + 6.0F * ROW});
@@ -1572,6 +1588,194 @@ TEST_CASE("UI: the right-click menu copies, and bookmarks one line") {
   viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 5.0F * ROW}, MENU_COPY);
   REQUIRE(viewer.clipboard() ==
           written(4U) + "\n" + written(5U) + "\n" + written(6U));
+}
+
+TEST_CASE("UI: the time filter is entered in its panel, and cleared") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click(TIME_BUTTON);
+  const ImVec2 corner = Viewer::menuCorner();
+  const auto inPanel = [&corner](const Point& i_at) {
+    return Point{corner.x + i_at.x, corner.y + i_at.y};
+  };
+  viewer.click(inPanel(PANEL_FROM_CLOCK));
+  viewer.type("9:05");
+  CHECK(viewer.state().log.rows.rowCount == LINES);
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.shows(300U));
+  CHECK(viewer.state().time.entered.from == TimeEntry{"11-29", "9:05"});
+
+  // The list of days: the end, and the one day of the log.
+  viewer.click(inPanel(PANEL_TO_DAY));
+  const ImVec2 list = Viewer::menuCorner();
+  REQUIRE(list.y > corner.y);
+  viewer.click({list.x + 20.0F, list.y + 45.0F});
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.time.applied.limits.to.has_value();
+  }));
+  CHECK(viewer.state().time.entered.to.day == "11-29");
+  CHECK(viewer.wakesWhileIdle() == 0U);
+
+  viewer.click(inPanel(PANEL_CLEAR));
+  REQUIRE(viewer.shows(LINES));
+
+  // The Apply button does what Enter does, also with seconds.
+  viewer.click(inPanel(PANEL_FROM_CLOCK));
+  viewer.type("9:05:30");
+  viewer.click(inPanel(PANEL_APPLY));
+  REQUIRE(viewer.shows(270U));
+}
+
+TEST_CASE("UI: a pasted timestamp fills the day and the time") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click(TIME_BUTTON);
+  const ImVec2 corner = Viewer::menuCorner();
+  viewer.click({corner.x + PANEL_FROM_CLOCK.x, corner.y + PANEL_FROM_CLOCK.y});
+  const auto paste = [&viewer] {
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    viewer.frames(2U);
+    viewer.press(ImGuiKey_V);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    viewer.frames(3U);
+  };
+  const TimeEntry& from = viewer.state().time.entered.from;
+  // As the menu copies it.
+  ImGui::SetClipboardText("11-29 09:05:00.000");
+
+  // After other text, it stays as it is pasted.
+  viewer.type("8");
+  paste();
+  CHECK(from == TimeEntry{"", "811-29 09:05:00.000"});
+  for (size_t left = from.clock.size(); left > 0U; --left) {
+    viewer.press(ImGuiKey_Backspace);
+  }
+  REQUIRE(from.clock.empty());
+
+  // Whitespace does not count as text.
+  viewer.type(" ");
+  paste();
+  CHECK(from == TimeEntry{"11-29", "09:05:00.000"});
+  CHECK(viewer.state().log.rows.rowCount == LINES);
+  // The field shows the time alone: what is typed goes on from its end.
+  viewer.press(ImGuiKey_Backspace);
+  CHECK(from == TimeEntry{"11-29", "09:05:00.00"});
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.shows(300U));
+}
+
+TEST_CASE("UI: an entered time waits while the panel is closed") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  const TimeState& time = viewer.state().time;
+  viewer.click(TIME_BUTTON);
+  const ImVec2 corner = Viewer::menuCorner();
+  const Point clock{corner.x + PANEL_FROM_CLOCK.x,
+                    corner.y + PANEL_FROM_CLOCK.y};
+  const Point reset{corner.x + PANEL_RESET.x, corner.y + PANEL_RESET.y};
+  viewer.click(clock);
+  viewer.type("9:05");
+
+  // Closed by a click in the log, and by Escape in the field.
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 3.0F * ROW});
+  CHECK(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+  CHECK(time.entered.from.clock == "9:05");
+  viewer.click(TIME_BUTTON);
+  viewer.click(clock);
+  viewer.press(ImGuiKey_End);
+  viewer.type(":30");
+  viewer.press(ImGuiKey_Escape);
+  CHECK(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+  CHECK(time.entered.from.clock == "9:05:30");
+
+  viewer.click(TIME_BUTTON);
+  viewer.click(reset);
+  CHECK(time.entered == TimeEntries{});
+  CHECK_FALSE(TimeUpdate::isOn(time));
+  CHECK(viewer.state().log.rows.rowCount == LINES);
+}
+
+TEST_CASE("UI: the right-click menu starts and ends the log at a line") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW}, MENU_FROM_HERE);
+  REQUIRE(viewer.shows(LINES - 2U));
+  // Both ends are part of the log.
+  viewer.menu({FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW}, MENU_UP_TO_HERE);
+  REQUIRE(viewer.shows(5U));
+}
+
+TEST_CASE("UI: the right-click menu shows the range of the selected lines") {
+  const Log log({}, true);
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click({FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW});
+  // The first line goes out of view, and out of the rows held.
+  viewer.press(ImGuiKey_End);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.log.rows.firstHeld > 2U && !i_state.log.rows.pending;
+  }));
+  const Point last{FIRST_ROW.x, FIRST_ROW.y + 4.0F * ROW};
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.click(last);
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+  const auto selection = viewer.state().log.rows.selection;
+  const uint64_t count = selection ? ui::TableSelect::count(*selection) : 0U;
+  REQUIRE(count > 100U);
+
+  viewer.menu(last, MENU_RANGE);
+  REQUIRE(viewer.shows(count));
+  CHECK(viewer.state().time.applied.entries.from ==
+        TimeEntry{"11-29", "09:00:02.000"});
+}
+
+TEST_CASE("UI: a range that ends in a line with no time cannot be shown") {
+  const Log log;
+  {
+    std::ofstream out(log.path(), std::ios::binary);
+    out << "11-29 09:00:00.000  1  2 I Even: line 0\n"
+           "11-29 09:00:01.000  1  2 I Even: line 1\n"
+           "not logcat\n";
+  }
+  Viewer viewer;
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(3U));
+  viewer.click(FIRST_ROW);
+  const Point last{FIRST_ROW.x, FIRST_ROW.y + 2.0F * ROW};
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+  viewer.click(last);
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+  viewer.menu(last, MENU_RANGE);
+  // The item is there, and does nothing: the menu stays.
+  CHECK_FALSE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+  CHECK(viewer.state().time.entered == TimeEntries{});
+  CHECK_FALSE(viewer.state().time.isAsking);
+}
+
+TEST_CASE("UI: the widget shows the time filter, and opens the full view") {
+  const Log log({}, true);
+  Viewer viewer(DEVICES_OFFERED, SHOWN_WIDGET);
+  viewer.send(ToFiles{
+      FilesChosen{ports::FileRefs::of(ports::VOLUME_ID_FILES, {log.path()})}});
+  viewer.send(ToFiles{FilesOpenPressed{}});
+  REQUIRE(viewer.shows(LINES));
+  // After Logcat, Start, Full view and New window.
+  constexpr Point CHIP{230.0F, 18.0F};
+  viewer.click(CHIP);
+  CHECK(viewer.fullViews() == 0U);
+  viewer.send(ToTime{TimeLinePicked{TIME_SIDE_TO, "11-29", "09:00:09.000"}});
+  REQUIRE(viewer.shows(10U));
+  viewer.click(CHIP);
+  CHECK(viewer.fullViews() == 1U);
 }
 
 TEST_CASE("UI: the right-click menu copies a field, and a filter") {

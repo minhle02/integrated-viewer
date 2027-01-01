@@ -44,6 +44,10 @@ class QuickFilterBar {
       QuickFilterMemory& o_memory, SuggestMemory& o_suggest,
       const mvu::Dispatch<FiltersMsg>& i_dispatch);
 
+  // The width under which the fields do not get narrower, with their buttons
+  // and the level buttons.
+  static float narrowest();
+
   // The button of a field for matching case. Whether it was clicked.
   static bool caseButton(bool i_on, const ui::Look& i_look);
 };

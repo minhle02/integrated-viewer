@@ -9,6 +9,7 @@
 
 #include "iv/logcat/app/rows/RowList.h"
 #include "iv/logcat/app/rows/RowListUpdate.h"
+#include "iv/logcat/app/rows/SelectedLines.h"
 #include "iv/mvu/Compose.h"
 
 namespace iv::logcat {
@@ -505,6 +506,27 @@ TEST_CASE("A copy takes ten thousand rows at most") {
     rows += span.count;
   }
   REQUIRE(rows == 10'000U);
+}
+
+TEST_CASE("The ends of a selection are at hand, however long it is") {
+  RowListState state = settled();
+  apply(state, selecting(0U, {10U, 10U}));
+  const RowsWanted far = asks(state, selecting(50'000U, {10U, 50'020U}));
+  apply(state, answer(far));
+  // Back at the top, the last line is out of view.
+  const RowsWanted near = asks(state, selecting(0U, {10U, 50'020U}));
+  apply(state, answer(near));
+  REQUIRE(RowList::at(state, 50'020U) == nullptr);
+
+  const Row* const first = SelectedLines::at(state, 10U);
+  const Row* const last = SelectedLines::at(state, 50'020U);
+  REQUIRE(first != nullptr);
+  REQUIRE(last != nullptr);
+  CHECK(first->line == "10");
+  CHECK(last->line == "50020");
+  // Only the last one of those past what a copy takes.
+  CHECK(SelectedLines::at(state, 50'019U) == nullptr);
+  CHECK(copyOf(state, {10U, 50'011U}).rows.contains(50'020U) == false);
 }
 
 TEST_CASE("Nothing is copied while the rows are being read again") {

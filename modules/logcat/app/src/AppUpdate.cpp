@@ -26,6 +26,7 @@
 #include "iv/logcat/app/save/SaveUpdate.h"
 #include "iv/logcat/app/search/SearchUpdate.h"
 #include "iv/logcat/app/stream/StreamUpdate.h"
+#include "iv/logcat/app/time/TimeUpdate.h"
 #include "iv/mvu/Compose.h"
 #include "iv/mvu/Feature.h"
 #include "iv/mvu/Overloaded.h"
@@ -41,6 +42,7 @@ static_assert(mvu::Feature<LogUpdate>);
 static_assert(mvu::Feature<SaveUpdate>);
 static_assert(mvu::Feature<SearchUpdate>);
 static_assert(mvu::Feature<StreamUpdate>);
+static_assert(mvu::Feature<TimeUpdate>);
 static_assert(mvu::Feature<AppUpdate>);
 
 namespace {
@@ -160,6 +162,26 @@ void toBookmarks(const BookmarksMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
+void toTime(const TimeMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
+  for (const TimeOut& out :
+       mvu::Compose::child<TimeUpdate>(o_state.time, i_msg)) {
+    std::visit(
+        mvu::Overloaded{
+            [&o_cmds](const TimeDaysWanted& i_wanted) {
+              o_cmds.emplace_back(PostRequest{ListDays{i_wanted.ticket}});
+            },
+            [&o_cmds](const TimeSubmitted& i_submitted) {
+              o_cmds.emplace_back(PostRequest{
+                  SetLayer{LAYER_TIME,
+                           FilterLayers::timeLayer(i_submitted.limits),
+                           LAYER_EXTENT_ALL},
+                  REQUEST_ORIGIN_TIME});
+            },
+        },
+        out);
+  }
+}
+
 // Saving: asking where, and writing, are the host's.
 void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   for (const SaveOut& out :
@@ -178,8 +200,8 @@ void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
   }
 }
 
-// A load is on its way: count it, and drop the search, as the engine does. The
-// views of the panels start again.
+// A load is on its way: count it, and drop the search and the time filter, as
+// the engine does. The views of the panels start again.
 void newLoad(AppState& o_state, Cmds& o_cmds) {
   ++o_state.run;
   o_state.forkNote.reset();
@@ -188,6 +210,7 @@ void newLoad(AppState& o_state, Cmds& o_cmds) {
   toSave(SaveDismissed{}, o_state, o_cmds);
   o_state.log.building.reset();
   toSearch(SearchReset{}, o_state, o_cmds);
+  toTime(TimeReset{}, o_state, o_cmds);
   toCopy(CopyDropped{PANEL_LOG}, o_state, o_cmds);
 }
 
@@ -215,6 +238,18 @@ void closeLog(AppState& o_state, Cmds& o_cmds) {
   o_cmds.emplace_back(PostRequest{CloseSession{}});
 }
 
+// The files are asked of the engine. Time limits that another window gave are
+// for its log only.
+void afterOpen(const std::vector<ports::FileRef>& i_files, AppState& o_state,
+               Cmds& o_cmds) {
+  const std::optional<CarriedTime>& carried = o_state.time.carried;
+  const bool isItsLog = carried && i_files.size() == 1U &&
+                        i_files.front().volume == carried->capture.volume &&
+                        i_files.front().path == carried->capture.path;
+  toTime(isItsLog ? TimeMsg{TimeCarriedLoaded{}} : TimeCarriedDropped{},
+         o_state, o_cmds);
+}
+
 // Each request that starts a load is counted here, as the engine will count it.
 void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(mvu::Overloaded{
@@ -229,6 +264,7 @@ void onFiles(const FilesOut& i_out, AppState& o_state, Cmds& o_cmds) {
                    toLog(RowsClear{}, o_state, o_cmds);
                    toBookmarks(BookmarksCleared{}, o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{OpenFiles{i_wanted.files}});
+                   afterOpen(i_wanted.files, o_state, o_cmds);
                  },
                  [&o_state, &o_cmds](const FilesCloseWanted&) {
                    closeLog(o_state, o_cmds);
@@ -297,6 +333,9 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
 void onStream(const StreamOut& i_out, AppState& o_state, Cmds& o_cmds) {
   std::visit(mvu::Overloaded{
                  [&o_state, &o_cmds](const StreamStartWanted& i_wanted) {
+                   if (!i_wanted.join) {
+                     toTime(TimeCarriedDropped{}, o_state, o_cmds);
+                   }
                    closeLog(o_state, o_cmds);
                    toFiles(FilesReplaced{}, o_state, o_cmds);
                    toLog(RowsFollow{true}, o_state, o_cmds);
@@ -318,6 +357,7 @@ void onStream(const StreamOut& i_out, AppState& o_state, Cmds& o_cmds) {
                  [&o_state, &o_cmds](const StreamLoadWanted& i_wanted) {
                    newLoad(o_state, o_cmds);
                    o_cmds.emplace_back(PostRequest{OpenFiles{{i_wanted.file}}});
+                   toTime(TimeCarriedLoaded{}, o_state, o_cmds);
                  },
                  [&o_cmds](const DevicesRetryWanted&) {
                    o_cmds.emplace_back(RetryDevices{});
@@ -438,6 +478,12 @@ void onReply(const RequestReplied& i_reply, AppState& o_state, Cmds& o_cmds) {
       ++o_state.views[PANEL_SEARCH];
     }
     toSearch(SearchReplied{i_reply.error}, o_state, o_cmds);
+  } else if (i_reply.origin == REQUEST_ORIGIN_TIME) {
+    const bool isTaken = o_state.time.sent && !i_reply.error;
+    if (isTaken) {
+      layerTaken(LAYER_TIME, o_state, o_cmds);
+    }
+    toTime(TimeReplied{i_reply.error}, o_state, o_cmds);
   }
 }
 
@@ -542,6 +588,13 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
             toFiles(FilesFinished{}, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const EngineError& i_error) {
+            // An engine from before the time filter refuses the question for
+            // the days. That is not an error of the load.
+            if (o_state.time.isAsking && !i_error.fileIndex &&
+                i_error.error.code == base::ERROR_CODE_INVALID_ARGUMENT) {
+              toTime(TimeDaysRefused{}, o_state, o_cmds);
+              return;
+            }
             onFileError(i_error.fileIndex, i_error.error, o_state, o_cmds);
           },
           [&o_state, &o_cmds](const PanelProgress& i_progress) {
@@ -576,6 +629,10 @@ void onEvent(const Event& i_event, AppState& o_state, Cmds& o_cmds) {
           },
           // ScanGate gives it to who asked, and the app itself asks nothing.
           [](const ScanDone&) {},
+          [&o_state, &o_cmds](const DaysListed& i_listed) {
+            toTime(TimeDaysListed{i_listed.ticket, i_listed.days}, o_state,
+                   o_cmds);
+          },
       },
       i_event);
 }
@@ -651,6 +708,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
           [&i_state, &cmds](const ToStream& i_to) {
             toStream(i_to.msg, i_state, cmds);
           },
+          [&i_state, &cmds](const ToTime& i_to) {
+            toTime(i_to.msg, i_state, cmds);
+          },
           [&i_state, &cmds](const EngineEvent& i_event) {
             onEvent(i_event.event, i_state, cmds);
           },
@@ -659,10 +719,10 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
           },
           [&i_state, &cmds](const NewWindowPressed&) {
             if (AppUpdate::canFork(i_state)) {
-              cmds.emplace_back(OpenWindow{ForkTicket{i_state.stream.serial,
-                                                      i_state.stream.file.path,
-                                                      i_state.filters.quick}
-                                               .encode()});
+              cmds.emplace_back(OpenWindow{
+                  ForkTicket{i_state.stream.serial, i_state.stream.file.path,
+                             i_state.filters.quick, i_state.time.applied.limits}
+                      .encode()});
             }
           },
           [&i_state](const NewWindowFailed& i_failed) {
@@ -672,6 +732,10 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
             toFilters(QuickSet{i_arrived.ticket.quick}, i_state, cmds);
             const ports::FileRef capture{ports::VOLUME_ID_CAPTURES,
                                          i_arrived.ticket.capture};
+            const TimeLimits& time = i_arrived.ticket.time;
+            if (time.from || time.to) {
+              toTime(TimeCarried{{time, capture}}, i_state, cmds);
+            }
             if (i_arrived.streaming) {
               toStream(StreamJoinWanted{i_arrived.ticket.serial, capture},
                        i_state, cmds);

@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "iv/ui/Button.h"
+#include "iv/ui/ButtonStrip.h"
 #include "iv/ui/Checkbox.h"
 #include "iv/ui/ColorPicker.h"
 #include "iv/ui/ColorPreview.h"
@@ -51,13 +52,12 @@ struct Level {
 };
 
 // In the Graphite look only warnings and worse have a color of their own.
-constexpr std::array<Level, 7> LEVELS = {{{"V", std::nullopt},
+constexpr std::array<Level, 6> LEVELS = {{{"V", std::nullopt},
                                           {"D", std::nullopt},
                                           {"I", std::nullopt},
                                           {"W", ui::MARK_COLOR_YELLOW},
                                           {"E", ui::MARK_COLOR_RED},
-                                          {"F", ui::MARK_COLOR_RED},
-                                          {"S", std::nullopt}}};
+                                          {"F", ui::MARK_COLOR_RED}}};
 
 // Whether every parenthesis is closed, to show a field's error.
 bool balanced(const std::string_view i_pattern) {
@@ -318,16 +318,15 @@ void ComponentsPage::drawBookmarks(const ui::Look& i_look) {
 
 void ComponentsPage::drawControls(const ui::Look& i_look) {
   heading("Level buttons and match case", i_look);
+  std::array<ui::StripButton, LEVELS.size()> buttons;
   for (size_t i = 0U; i < LEVELS.size(); ++i) {
     const Level& level = LEVELS.at(i);
-    if (ui::ToggleButton::draw({.id = level.name,
-                                .label = level.name,
-                                .on = m_levels.at(i),
-                                .mark = level.mark},
-                               i_look)) {
-      m_levels.at(i) = !m_levels.at(i);
-    }
-    ImGui::SameLine(0.0F, ui::SPACING_2);
+    buttons.at(i) = {
+        .label = level.name, .on = m_levels.at(i), .mark = level.mark};
+  }
+  if (const auto clicked =
+          ui::ButtonStrip::draw({.id = "levels", .buttons = buttons}, i_look)) {
+    m_levels.at(*clicked) = !m_levels.at(*clicked);
   }
   ImGui::SameLine(0.0F, ui::SPACING_16);
   if (ui::ToggleButton::draw({.id = "case",

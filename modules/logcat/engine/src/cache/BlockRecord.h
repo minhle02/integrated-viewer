@@ -26,10 +26,10 @@ struct BlockRecord {
   uint64_t sourceBytes = 0U;   // of its lines, with their line endings
   uint32_t lineCount = 0U;
   BlockSummary summary;  // what the filters may skip it by
-  // The time of day of its first and last logcat lines, in ms, or -1 if it
-  // has none or they are not written as HH:MM:SS.mmm.
-  int32_t firstMs = -1;
-  int32_t lastMs = -1;
+  // The earliest and the latest time of day of its logcat lines, in ms, or -1
+  // if it has none or they are not written as HH:MM:SS.mmm.
+  int32_t earliestMs = -1;
+  int32_t latestMs = -1;
   uint64_t tagBloom = 0U;  // two bits for each of its tags
   std::string date;        // of its logcat lines, as written; empty if none
 

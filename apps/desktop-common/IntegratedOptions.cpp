@@ -58,6 +58,8 @@ std::optional<std::string>* textOf(Options& o_options,
          : i_word == "--search"    ? &o_options.search
          : i_word == "--color-tag" ? &o_options.colorTag
          : i_word == "--hide-tag"  ? &o_options.hideTag
+         : i_word == "--from"      ? &o_options.from
+         : i_word == "--to"        ? &o_options.to
                                    : nullptr;
 }
 

@@ -8,6 +8,7 @@
 #include "iv/logcat/app/log/LogMsg.h"
 #include "iv/logcat/app/log/LogState.h"
 #include "iv/logcat/app/stream/StreamState.h"
+#include "iv/logcat/app/time/TimeMsg.h"
 #include "iv/logcat/ui/RowTable.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/ui/Look.h"
@@ -22,8 +23,9 @@ struct LogViewInput {
   const BookmarksState& bookmarks;
   const StreamState& stream;
   bool offersDevices = false;
-  // Whether the right-click menu offers a bookmark. Without it, Copy only.
-  bool offerBookmark = true;
+  // Whether the right-click menu offers a bookmark and the time filter. Without
+  // it, copies only.
+  bool offersLineActions = true;
   // Whether, with nothing open, the view offers to open files. Without it, it
   // speaks of the stream alone.
   bool offerFiles = true;
@@ -41,7 +43,8 @@ class LogView {
   static bool draw(const LogViewInput& i_input, const ui::Look& i_look,
                    RowTableMemory& o_memory, const mvu::Dispatch<LogMsg>& i_log,
                    const mvu::Dispatch<FilesMsg>& i_files,
-                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks);
+                   const mvu::Dispatch<BookmarksMsg>& i_bookmarks,
+                   const mvu::Dispatch<TimeMsg>& i_time);
 };
 
 }  // namespace iv::logcat

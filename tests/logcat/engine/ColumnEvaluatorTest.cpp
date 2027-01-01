@@ -355,7 +355,7 @@ LayerSet layersOf(Random& o_random) {
     layers.filters[LAYER_SEARCH] = {
         Filter{200U, FILTER_KIND_POSITIVE, true, search}};
   }
-  layers.versions = {1U, 1U, 1U};
+  layers.versions = {1U, 1U, 1U, 1U};
   return layers;
 }
 
@@ -439,7 +439,7 @@ TEST_CASE("BlockProcessor: a block is not looked at for a level it lacks") {
   REQUIRE((record.summary.levels & bit(LOG_LEVEL_ERROR)) == 0U);
 
   LayerSet layers;
-  layers.versions = {1U, 1U, 1U};
+  layers.versions = {1U, 1U, 1U, 1U};
   // The quick filter wants a level the block lacks, or one it has: the layer
   // above it is searched in either case.
   const LevelMask wanted = random() % 2U == 0U

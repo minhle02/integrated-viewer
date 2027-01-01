@@ -193,6 +193,7 @@ iv_add_test(iv_logcat_core_tests
     logcat/core/LogLineReconstructorTest.cpp
     logcat/core/RegexGroupsTest.cpp
     logcat/core/TextFinderTest.cpp
+    logcat/core/TimeLimitsTest.cpp
     logcat/core/TextMatcherTest.cpp
   DEPS iv_logcat_core)
 
@@ -301,6 +302,7 @@ iv_add_test(iv_logcat_engine_tests
     logcat/engine/SessionFetchTest.cpp
     logcat/engine/SessionFilterTest.cpp
     logcat/engine/SessionScanTest.cpp
+    logcat/engine/SessionTimeTest.cpp
     logcat/engine/SessionSearchTest.cpp
     logcat/engine/SessionStreamTest.cpp
     logcat/engine/SessionTest.cpp
@@ -462,6 +464,8 @@ iv_add_test(iv_logcat_app_tests
     logcat/app/SearchPatternTest.cpp
     logcat/app/SearchUpdateTest.cpp
     logcat/app/StreamUpdateTest.cpp
+    logcat/app/TimeTextTest.cpp
+    logcat/app/TimeUpdateTest.cpp
     logcat/app/VolumesTest.cpp
   DEPS iv_logcat_app)
 # The fake backend of the store's tests.
@@ -875,6 +879,8 @@ if(IV_BUILD_UI)
   iv_add_desktop_test(desktop_draws_a_search dark --search sample "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_filters dark --color-tag MNLD --hide-tag wpa
     --quick sample "${IV_SAMPLE}")
+  iv_add_desktop_test(desktop_draws_a_time_filter dark --from 0 --to 23:59
+    "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_wrapped_messages dark --lines 4
     "${IV_SAMPLE}")
   iv_add_desktop_test(desktop_draws_the_filter_dialog dark filter "${IV_SAMPLE}")

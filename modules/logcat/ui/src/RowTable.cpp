@@ -55,7 +55,7 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
   }
   const bool openMenu = std::exchange(o_memory.menuAsked, drawn.menu);
   const RowMenuResult menu = RowMenu::draw(
-      {openMenu, i_list, i_spec.bookmarks, i_spec.offerBookmark}, i_look);
+      {openMenu, i_list, i_spec.bookmarks, i_spec.offersLineActions}, i_look);
 
   RowTableResult result;
   result.report = RowList::news(
@@ -64,6 +64,7 @@ RowTableResult RowTable::draw(const RowTableSpec& i_spec,
       drawn.copy ? std::optional(RowsCopyPressed{*drawn.copy}) : menu.copy;
   result.pressed = drawn.pressed;
   result.bookmark = menu.bookmark;
+  result.time = menu.time;
   // The frame that brings the menu up must come although no input may.
   result.animating = drawn.animating || drawn.menu;
   return result;
