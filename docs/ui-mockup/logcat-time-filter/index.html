@@ -191,7 +191,7 @@ A click on a chip opens the Logcat page.</p>
   <li><b>The day list</b> has the days of this log, in its order. A day alone covers the whole day.</li>
   <li><b>Short times:</b> <code>14:05</code> starts at <code>14:05:00.000</code> in From, and ends at <code>14:05:59.999</code> in To.</li>
   <li><b>Over midnight:</b> try <code>11-20 23:50</code> to <code>11-21 00:10</code>.</li>
-  <li>A day applies when it is picked. A time applies with Enter. A From that is later than To shows an error.</li>
+  <li>A day applies when it is picked. A time applies with Enter or the Apply button. A From that is later than To shows an error.</li>
 </ul>
 <h2>The level buttons</h2>
 <ul>
@@ -356,9 +356,9 @@ function drawPop() {
   const t = logNow(), d = app.draft, days = daysOf(t.lines);
   const limit = (key, name, none) => `<div class="limit"><span>${name}</span><select data-day="${key}"><option value="">${none}</option>${days.map(x => `<option${d[`${key}Day`] === x ? ' selected' : ''}>${x}</option>`).join('')}</select>
     <input data-time="${key}" class="${app.error?.field === key ? 'bad' : ''}" placeholder="${key === 'from' ? '00:00:00.000' : '23:59:59.999'}" value="${esc(d[`${key}Time`])}" spellcheck="false"></div>`;
-  const note = app.error ? app.error.error : t.limits.from || t.limits.to ? (t.lines.some(l => inLimits(l, t.limits)) ? '' : 'No line is between these times') : 'Pick a day, or type a time and press Enter';
+  const note = app.error ? app.error.error : t.limits.from || t.limits.to ? (t.lines.some(l => inLimits(l, t.limits)) ? '' : 'No line is between these times') : 'Example: 14:05 or 14:05:07.123';
   $('pop').innerHTML = `<div class="pop">${limit('from', 'From', 'The start')}${limit('to', 'To', 'The end')}<div class="note${app.error ? ' bad' : ''}">${note}</div>
-    <div class="acts">${button({ label: 'Clear', act: 'clear-time', off: !(t.limits.from || t.limits.to) && !app.error })}</div></div>`;
+    <div class="acts">${button({ label: 'Apply', act: 'apply-time', on: true })}${button({ label: 'Clear', act: 'clear-time', off: !(t.limits.from || t.limits.to) && !app.error })}</div></div>`;
 }
 
 function drawSide() {
@@ -445,6 +445,7 @@ const ACTIONS = {
   noise: () => { app.noise = !app.noise; look(logNow()); draw(); },
   level: l => { const s = logNow().quick.levels; s.has(l) ? s.delete(l) : s.add(l); look(logNow()); draw(); },
   pop: () => { app.pop = !app.pop; app.error = null; app.draft = { ...logNow().time }; draw(); },
+  'apply-time': () => applyTyped(),
   'clear-time': () => setTime({ ...NO_TIME }),
   'from-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, fromDay: x.slice(0, 5), fromTime: x.slice(6) }); if (app.error) toast(app.error.error); },
   'to-here': i => { const x = logNow().lines[i].time; setTime({ ...logNow().time, toDay: x.slice(0, 5), toTime: x.slice(6) }); if (app.error) toast(app.error.error); },
@@ -497,18 +498,21 @@ document.addEventListener('input', e => {
   if (key) { const t = logNow(); t.quick[key] = e.target.value; look(t); drawRows(); drawSearch(); drawStatus(); icons(); }
   else if (e.target.id === 'search') logNow().search = e.target.value;
 });
+// A time with no day takes the day of the other limit, or the first or last day of the log.
+function applyTyped() {
+  const draft = { ...app.draft }, days = daysOf(logNow().lines);
+  for (const box of document.querySelectorAll('[data-time]')) draft[`${box.dataset.time}Time`] = box.value.trim();
+  if (draft.fromTime && !draft.fromDay) draft.fromDay = draft.toDay || days[0];
+  if (draft.toTime && !draft.toDay) draft.toDay = draft.fromDay || days.at(-1);
+  setTime(draft);
+}
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('ctx').hidden = true; app.pop = false; drawTop(); icons(); return; }
   if (e.key !== 'Enter') return;
   if (e.target.id === 'search') { logNow().found = logNow().search.trim(); draw(); }
   const key = e.target.dataset?.time;
   if (!key) return;
-  // A time with no day takes the day of the other limit, or the first or last day of the log.
-  const draft = { ...app.draft }, days = daysOf(logNow().lines);
-  for (const box of document.querySelectorAll('[data-time]')) draft[`${box.dataset.time}Time`] = box.value.trim();
-  if (draft.fromTime && !draft.fromDay) draft.fromDay = draft.toDay || days[0];
-  if (draft.toTime && !draft.toDay) draft.toDay = draft.fromDay || days.at(-1);
-  setTime(draft);
+  applyTyped();
   document.querySelector(`[data-time="${key}"]`)?.focus();
 });
 $('scroll').addEventListener('scroll', drawRows);

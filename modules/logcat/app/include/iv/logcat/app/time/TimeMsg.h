@@ -25,7 +25,7 @@ struct TimeClockEdited {
   TimeSide side = TIME_SIDE_FROM;
   std::string clock;
 };
-// Enter.
+// Enter, or the Apply button.
 struct TimeApplyPressed {};
 // The time of a line, to start or end at. It applies at once.
 struct TimeLinePicked {

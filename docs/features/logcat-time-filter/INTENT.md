@@ -42,7 +42,7 @@ This section describes what the user sees.
 - The time can be short. `14:05` in **From** means `14:05:00.000`. `14:05` in **To** means `14:05:59.999`.
 - A limit with a day and no time covers the whole day.
 - The right-click menu of one line has **Show from this time** and **Show up to this time**. Each one sets a limit to the time of that line. The menu of the search results has them too. The menu of the widget does not, as it has no bookmarks either.
-- The time filter applies when the user presses **Enter**, picks a day, or uses the right-click menu.
+- The time filter applies when the user presses **Enter** or the **Apply** button, picks a day, or uses the right-click menu.
 - The filter list, the quick filter and the search work on the lines that the time filter lets through.
 - When the app opens another log or starts a new stream, the time filter goes off. A time belongs to one log.
 - **New window** gives the new window the time filter, with the quick filter and the filter list.

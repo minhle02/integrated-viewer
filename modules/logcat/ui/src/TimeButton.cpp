@@ -29,7 +29,7 @@ constexpr float CLOCK_WIDTH = 130.0F;
 constexpr float PANEL_WIDTH =
     NAME_WIDTH + DAY_WIDTH + CLOCK_WIDTH + ui::SPACING_8 * 2.0F;
 
-constexpr std::string_view HINT = "Enter applies a time. 14:05 is enough.";
+constexpr std::string_view HINT = "Example: 14:05 or 14:05:07.123";
 constexpr std::string_view TOO_OLD =
     "The engine is too old for the time filter.";
 
@@ -139,12 +139,22 @@ void panel(const TimeButtonInput& i_input, const ui::Look& i_look,
   ui::TextSpec note = noteOf(i_input);
   note.width = PANEL_WIDTH;
   ui::Text::draw(note, i_look);
-  const TimeEntries& entered = i_input.time.entered;
-  if (ui::Button::draw({.id = "clear",
-                        .label = "Clear",
-                        .disabled = !TimeUpdate::isOn(i_input.time) &&
-                                    entered == TimeEntries{}},
-                       i_look)) {
+  const TimeState& time = i_input.time;
+  const TimeEntries& entered = time.entered;
+  if (ui::Button::draw(
+          {.id = "apply",
+           .label = "Apply",
+           .kind = ui::BUTTON_KIND_PRIMARY,
+           .disabled = time.isTooOld || entered == time.applied.entries},
+          i_look)) {
+    i_dispatch.send(TimeApplyPressed{});
+  }
+  ImGui::SameLine(0.0F, ui::SPACING_8);
+  if (ui::Button::draw(
+          {.id = "clear",
+           .label = "Clear",
+           .disabled = !TimeUpdate::isOn(time) && entered == TimeEntries{}},
+          i_look)) {
     i_dispatch.send(TimeClearPressed{});
   }
   ImGui::PopStyleVar();

@@ -123,7 +123,8 @@ constexpr Point MENU_UP_TO_HERE{60.0F, 106.0F};
 // In the panel under the time button, from its top left.
 constexpr Point PANEL_TO_DAY{80.0F, 56.0F};
 constexpr Point PANEL_FROM_CLOCK{240.0F, 24.0F};
-constexpr Point PANEL_CLEAR{30.0F, 120.0F};
+constexpr Point PANEL_APPLY{30.0F, 120.0F};
+constexpr Point PANEL_CLEAR{90.0F, 120.0F};
 // With more than one line, so no bookmark.
 constexpr Point MENU_FILE_NAMES{60.0F, 49.0F};
 constexpr Point MENU_MORE_FIELDS{60.0F, 121.0F};
@@ -1616,6 +1617,12 @@ TEST_CASE("UI: the time filter is entered in its panel, and cleared") {
 
   viewer.click(inPanel(PANEL_CLEAR));
   REQUIRE(viewer.shows(LINES));
+
+  // The Apply button does what Enter does, also with seconds.
+  viewer.click(inPanel(PANEL_FROM_CLOCK));
+  viewer.type("9:05:30");
+  viewer.click(inPanel(PANEL_APPLY));
+  REQUIRE(viewer.shows(270U));
 }
 
 TEST_CASE("UI: the right-click menu starts and ends the log at a line") {
