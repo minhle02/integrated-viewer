@@ -48,6 +48,17 @@ std::expected<bool, base::Error> DiskFolderStore::makeFolder(
 
 std::expected<std::vector<std::filesystem::path>, base::Error>
 DiskFolderStore::folders(const std::filesystem::path& i_folder) {
+  return names(i_folder, std::filesystem::file_type::directory);
+}
+
+std::expected<std::vector<std::filesystem::path>, base::Error>
+DiskFolderStore::files(const std::filesystem::path& i_folder) {
+  return names(i_folder, std::filesystem::file_type::regular);
+}
+
+std::expected<std::vector<std::filesystem::path>, base::Error>
+DiskFolderStore::names(const std::filesystem::path& i_folder,
+                       const std::filesystem::file_type i_type) const {
   const std::filesystem::path path =
       i_folder.empty() ? m_root : m_root / i_folder;
   std::vector<std::filesystem::path> names;
@@ -56,7 +67,7 @@ DiskFolderStore::folders(const std::filesystem::path& i_folder) {
   for (const std::filesystem::directory_iterator end; !why && entry != end;
        entry.increment(why)) {
     std::error_code ignored;
-    if (entry->is_directory(ignored)) {
+    if (entry->status(ignored).type() == i_type) {
       names.push_back(entry->path().filename());
     }
   }

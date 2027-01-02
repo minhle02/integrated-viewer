@@ -26,8 +26,9 @@ struct TreeRowSpec {
   bool selected = false;
   // Drawn faint, as a file that is open already. Its checkbox is gone.
   bool disabled = false;
-  // Buttons at the right end, before the note: list it again, close it, and
-  // delete it.
+  // Buttons at the right end, before the note: open all that is in it, list it
+  // again, close it, and delete it.
+  bool openable = false;
   bool refreshable = false;
   bool closable = false;
   bool deletable = false;
@@ -40,6 +41,7 @@ struct TreeRowResult {
   // The arrow of a folder was clicked.
   bool expandToggled = false;
   bool toggled = false;
+  bool openPressed = false;
   bool refreshed = false;
   bool closed = false;
   bool deleted = false;

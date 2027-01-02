@@ -147,6 +147,13 @@ describe('the Worker of remote-logs', () => {
     expect(worker.lines()).toEqual(['link http://logs.test:81/remote/save/x']);
   });
 
+  it('asks for the wanted logs only', async () => {
+    const worker = start(['link', '', 't1', 't1/b']);
+    answers({names: ['t1/a', 't1/b']}, {url: '/remote/save/x'});
+    await worker.ended();
+    expect(FakeSocket.last.sent[1]).toBe('{"save":["t1/b"]}');
+  });
+
   it('gives the error of the server, and a lost connection', async () => {
     const refused = start(['names', '', 't1']);
     answers({error: 'no ticket t1'});

@@ -62,15 +62,16 @@ def names_of(server, ticket):
         return ask(socket, {"ticket": ticket})["names"]
 
 
-def link_of(server, ticket):
-    """The URL of all logs of the ticket, one after another. It works once."""
+def link_of(server, ticket, wanted):
+    """The URL of these logs of the ticket, one after another. With no names, of
+    all. It works once."""
     with connect(server) as socket:
         names = ask(socket, {"ticket": ticket})["names"]
-        return urllib.parse.urljoin(server, ask(socket, {"save": names})["url"])
+        return urllib.parse.urljoin(server, ask(socket, {"save": wanted or names})["url"])
 
 
-def download(server, ticket, path):
-    link = link_of(server, ticket)
+def download(server, ticket, path, wanted):
+    link = link_of(server, ticket, wanted)
     try:
         with urllib.request.urlopen(link) as response, open(path, "wb") as file:
             total = int(response.headers.get("Content-Length") or 0)
@@ -128,16 +129,16 @@ def carry(server):
     os._exit(0)  # the server sees the end of the connection
 
 
-def run(command, server, ticket="", path=""):
+def run(command, server, ticket="", *rest):
     if command == "engine":
         carry(server)
     elif command == "names":
         for name in names_of(server, ticket):
             say(f"name {name}")
     elif command == "link":
-        say(f"link {link_of(server, ticket)}")
+        say(f"link {link_of(server, ticket, list(rest))}")
     elif command == "download":
-        download(server, ticket, path)
+        download(server, ticket, rest[0], list(rest[1:]))
         say("saved")
     else:
         raise Failed(f"no command {command}")

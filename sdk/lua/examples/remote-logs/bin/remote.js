@@ -59,16 +59,20 @@ async function namesOf(server, ticket) {
   return names;
 }
 
-/** The URL of all logs of the ticket, one after another. It works once. */
-async function linkOf(server, ticket) {
+/**
+ * The URL of these logs of the ticket, one after another. With no names, of
+ * all. It works once.
+ */
+async function linkOf(server, ticket, wanted) {
   const [, {url}] = await ask(
-      server, [{ticket}, ([{names}]) => ({save: names})]);
+      server,
+      [{ticket}, ([{names}]) => ({save: wanted.length > 0 ? wanted : names})]);
   return addressOf(server, url).href;
 }
 
 /** Writes the logs to a file of OPFS, part by part. */
-async function download(server, ticket, path) {
-  const response = await fetch(await linkOf(server, ticket));
+async function download(server, ticket, path, wanted) {
+  const response = await fetch(await linkOf(server, ticket, wanted));
   if (!response.ok) throw new Error(`the server answered ${response.status}`);
   const total = Number(response.headers.get('Content-Length'));
 
@@ -161,7 +165,7 @@ const input = (onBytes) => new Promise((resolve) => {
   waiting.splice(0).forEach((data) => take(data));
 });
 
-async function run([command, server, ticket, path]) {
+async function run([command, server, ticket, ...rest]) {
   if (command === 'engine') {
     try {
       await carry(server, input);
@@ -174,9 +178,10 @@ async function run([command, server, ticket, path]) {
     if (command === 'names') {
       for (const name of await namesOf(server, ticket)) say(`name ${name}`);
     } else if (command === 'link') {
-      say(`link ${await linkOf(server, ticket)}`);
+      say(`link ${await linkOf(server, ticket, rest)}`);
     } else if (command === 'download') {
-      await download(server, ticket, path);
+      const [path, ...wanted] = rest;
+      await download(server, ticket, path, wanted);
       say('saved');
     } else {
       say(`error no command ${command}`);

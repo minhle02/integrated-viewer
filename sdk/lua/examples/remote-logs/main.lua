@@ -1,14 +1,16 @@
 -- A page that opens the logs of a ticket from a server, in one of two ways:
---   Download        a helper writes the logs to a temporary file, and the
---                   engine of the app reads it.
+--   Download        a helper writes the logs to temporary files, and the
+--                   engine of the app reads them.
 --   Read on server  the engine of the server reads the logs, and a helper
 --                   carries its messages.
 -- The server is sdk/python/examples/host.py. For your own server, change the
 -- helpers: bin/remote.js is for the web, and bin/remote.py is for desktop. They
 -- take the same commands and give the same lines:
 --   names SERVER TICKET           "name NAME" for each log
---   link SERVER TICKET            "link URL", to download all logs as one file
---   download SERVER TICKET PATH   "share 0.42" at times, then "saved"
+--   link SERVER TICKET [NAME...]  "link URL", to download these logs as one
+--                                 file, or all of them
+--   download SERVER TICKET PATH [NAME...]
+--                                 "share 0.42" at times, then "saved"
 --   engine SERVER                 the messages of the engine, as bytes
 -- When a command fails, its last line is "error WHY".
 
@@ -72,85 +74,175 @@ local function askNames(ticket)
   return names
 end
 
-local function askLink(ticket)
+local function askLink(ticket, names)
   local link
   local ok, reason = run(function(word, rest)
     if word == "link" then
       link = rest
     end
-  end, "link", ticket)
+  end, "link", ticket, table.unpack(names))
   return ok and link, reason or "the server gave no link"
 end
 
--- The temporary file of the log that this plugin added last. A file that no
--- plugin removes goes away after 3 days.
-local source, path
+-- The sources that are there, by button and ticket. The user can have many: each
+-- is a root in the Files tab.
+local sources = {}
 
-local function drop()
-  if source then
-    source:remove()
-    source = nil
+-- Adds a source under a key. Gives nil and the reason if it cannot.
+local function add(key, spec)
+  local source, reason
+  local closed = spec.onClosed
+  spec.onClosed = function(how)
+    if how ~= "replaced" and sources[key] == source then
+      sources[key] = nil
+    end
+    if closed then
+      closed(how)
+    end
   end
-  if path then
-    tempFiles.remove(path)
-    path = nil
-  end
+  source, reason = logcat.addSource(spec)
+  sources[key] = source
+  return source, reason
 end
 
--- Shows a new source in place of the last one. Gives nil and the reason if it
--- cannot.
-local function show(spec)
-  local added, reason = logcat.addSource(spec)
-  if not added then
-    return nil, reason
-  end
-  local ok
-  ok, reason = added:open()
+-- Shows the log of a source that was added now.
+local function show(key)
+  local ok, reason = sources[key]:open()
   if not ok then
-    added:remove()
-    return nil, reason
+    sources[key]:remove()
+    sources[key] = nil
   end
-  return added
+  return ok, reason
 end
 
-local function download(ticket)
-  local file, reason = tempFiles.create("log.txt")
-  if not file then
+-- A name that each system takes for a file.
+local function fileName(name)
+  name = name:match("[^/]+$") or "log"
+  name = name:gsub("[^%w%-_. ]", "_"):sub(1, 180)
+  return name:match("%.log$") and name or name .. ".log"
+end
+
+-- Downloads stay for 3 days, also when the app starts again. But a file that is
+-- there is not always complete. So storage has a note of each complete download,
+-- such as "17 18|android-logs": the numbers of its files, and the ticket. The
+-- app gives each file a folder with a number of its own.
+local function numberOf(path)
+  return path:match("(%d+)[/\\][^/\\]+$")
+end
+
+local function noteOf(files)
+  return "download-" .. numberOf(files[1])
+end
+
+local function addDownload(ticket, files)
+  return add("download " .. ticket, {
+    title = ticket, files = files,
+    onSave = function(saveStatus, wanted)
+      local name = #wanted == 1 and wanted[1]:match("[^/\\]+$") or fileName(ticket)
+      local saved, why = tempFiles.saveAs(wanted, name)
+      if saved then
+        saveStatus:done(saved)
+      elseif why == "cancelled" then
+        saveStatus:cancel()
+      else
+        saveStatus:fail(why or "the file cannot be saved")
+      end
+    end,
+    onClosed = function(how)
+      if how == "removed" then
+        storage.set(noteOf(files), nil)  -- the app deletes the files itself
+      end
+    end,
+  })
+end
+
+local function addEarlierDownloads()
+  local pathOf = {}
+  local paths = tempFiles.list() or {}
+  for _, path in ipairs(paths) do
+    pathOf[numberOf(path) or ""] = path
+  end
+  for _, path in ipairs(paths) do
+    local note = storage.get("download-" .. (numberOf(path) or ""))
+    local numbers, ticket = tostring(note):match("^([%d ]+)|(.+)$")
+    if numbers and not sources["download " .. ticket] then
+      local files, complete = {}, true
+      for number in numbers:gmatch("%d+") do
+        files[#files + 1] = pathOf[number]
+        complete = complete and pathOf[number] ~= nil
+      end
+      if complete then
+        addDownload(ticket, files)
+      end
+    end
+  end
+end
+
+plugin.onStart(addEarlierDownloads)
+
+-- Writes each log to a temporary file. Gives the files, or nil and the reason.
+local function fetchAll(ticket)
+  local names, reason = askNames(ticket)
+  if not names then
     return nil, reason
   end
   progress:setValue(0)
-  local ok
-  ok, reason = run(function(word, rest)
-    if word == "share" then
-      progress:setValue(tonumber(rest) or 0)
-    end
-  end, "download", ticket, file)
-  local added
-  if ok then
-    added, reason = show{
-      title = ticket, files = { file },
-      onSave = function(saveStatus)
-        local name, why = tempFiles.saveAs({ file }, "log.txt")
-        if name then
-          saveStatus:done(name)
-        elseif why == "cancelled" then
-          saveStatus:cancel()
-        else
-          saveStatus:fail(why)
+  local files = {}
+  for index, name in ipairs(names) do
+    local file, ok
+    file, reason = tempFiles.create(fileName(name))
+    if file then
+      files[index] = file
+      ok, reason = run(function(word, rest)
+        if word == "share" then
+          progress:setValue((index - 1 + (tonumber(rest) or 0)) / #names)
         end
-      end,
-    }
+      end, "download", ticket, file, name)
+    end
+    if not ok then
+      for _, each in ipairs(files) do
+        tempFiles.remove(each)
+      end
+      return nil, reason
+    end
   end
-  if not added then
-    tempFiles.remove(file)
+  return files
+end
+
+local function download(ticket)
+  local key = "download " .. ticket
+  -- It is here already. To download it again, delete it in the Files tab.
+  if sources[key] then
+    return sources[key]:open()
+  end
+  local files, reason = fetchAll(ticket)
+  if not files then
     return nil, reason
   end
-  drop()
-  source, path = added, file
+  local ok
+  ok, reason = addDownload(ticket, files)
+  if ok then
+    ok, reason = show(key)
+  end
+  if not ok then
+    for _, file in ipairs(files) do
+      tempFiles.remove(file)
+    end
+    return nil, reason
+  end
+  local numbers = {}
+  for index, file in ipairs(files) do
+    numbers[index] = numberOf(file)
+  end
+  storage.set(noteOf(files), table.concat(numbers, " ") .. "|" .. ticket)
   return true
 end
 
 local function readOnServer(ticket)
+  local key = "server " .. ticket
+  if sources[key] and sources[key]:open() then
+    return true
+  end
   local names, reason = askNames(ticket)
   if not names then
     return nil, reason
@@ -161,21 +253,21 @@ local function readOnServer(ticket)
     return nil, message or why
   end
   local added
-  added, reason = show{
+  added, reason = add(key, {
     title = ticket, files = names, engine = engine,
-    onSave = function(saveStatus)
+    onSave = function(saveStatus, wanted)
       -- The browser gets the file from the server, so this plugin does not
       -- know when the download ends.
-      local link, why = askLink(ticket)
+      local link, lost = askLink(ticket, wanted)
       if not link then
-        saveStatus:fail(why)
+        saveStatus:fail(lost)
         return
       end
-      local ok, refusal = system.openUrl(link)
+      local ok, why = system.openUrl(link)
       if ok then
         saveStatus:done()
       else
-        saveStatus:fail(refusal or "blocked")
+        saveStatus:fail(why or "blocked")
       end
     end,
     onClosed = function(how)
@@ -183,13 +275,11 @@ local function readOnServer(ticket)
         status:setText("The connection to the server is lost. Open the ticket again.")
       end
     end,
-  }
+  })
   if not added then
     return nil, reason
   end
-  drop()
-  source = added
-  return true
+  return show(key)
 end
 
 local buttons = {}

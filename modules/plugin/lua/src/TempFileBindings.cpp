@@ -50,6 +50,19 @@ int tempCreate(lua_State* const o_lua) {
   return FileJobs::wait(o_lua);
 }
 
+// tempFiles.list(): the paths, or nil and the reason.
+int tempList(lua_State* const o_lua) {
+  runningTask(o_lua, "tempFiles.list");
+  TempFiles* const files = tempOf(o_lua);
+  if (files == nullptr) {
+    return pushRefusal(o_lua, "no temporary files");
+  }
+  lua_settop(o_lua, 0);
+  FileJobs::Job& job = FileJobs::push(o_lua);
+  job = files->list(Sandbox::contextOf(o_lua).name);
+  return FileJobs::wait(o_lua);
+}
+
 // tempFiles.remove(path): true, or nil and the reason.
 int tempRemove(lua_State* const o_lua) {
   runningTask(o_lua, "tempFiles.remove");
@@ -87,6 +100,7 @@ void TempFileBindings::install(lua_State* const o_lua) {
   FileJobs::install(o_lua);
 
   const luaL_Reg functions[] = {entry<tempCreate>("create"),
+                                entry<tempList>("list"),
                                 entry<tempRemove>("remove"),
                                 entry<tempSaveAs>("saveAs"),
                                 {nullptr, nullptr}};

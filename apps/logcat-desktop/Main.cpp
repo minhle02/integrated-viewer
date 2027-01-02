@@ -326,8 +326,7 @@ int32_t run(const Options& i_options) {
   // The dialog and the browser that the plugins reach, and their saves.
   const apps::WindowSystemAccess systemAccess(
       plugins.host(), desktop::DesktopSystemCalls::make(screen));
-  logcatEffects.setSourceSaver(
-      [&logSources](const uint64_t i_number) { logSources.save(i_number); });
+  logcatEffects.setSources(logSources);
   const std::function<void()> draw = [&] {
     after = shell.draw().logcat;
     logSources.poll();

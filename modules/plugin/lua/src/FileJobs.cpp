@@ -42,7 +42,14 @@ int FileJobs::wait(lua_State* const o_lua) {
         pushText(o_lua, job->error);
         return 2;
       }
-      if (job->text.empty()) {
+      if (job->list) {
+        lua_newtable(o_lua);
+        lua_Integer at = 0;
+        for (const std::string& each : *job->list) {
+          pushText(o_lua, each);
+          lua_rawseti(o_lua, -2, ++at);
+        }
+      } else if (job->text.empty()) {
         lua_pushboolean(o_lua, 1);
       } else {
         pushText(o_lua, job->text);

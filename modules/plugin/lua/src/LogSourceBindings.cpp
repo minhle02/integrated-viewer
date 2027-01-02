@@ -258,11 +258,12 @@ int saved(lua_State* const o_lua, const int i_status,
   return 0;
 }
 
-// The body of the task: its arguments are the saveStatus and onSave. An error
-// of onSave ends the save, not the plugin: that would close the log.
+// The body of the task: its arguments are the saveStatus, onSave and the files.
+// An error of onSave ends the save, not the plugin: that would close the log.
 int runSave(lua_State* const o_lua) {
   lua_pushvalue(o_lua, 1);
-  const int status = lua_pcallk(o_lua, 1, 0, 0, 0, saved);
+  lua_insert(o_lua, 3);  // the saveStatus, onSave, the saveStatus, the files
+  const int status = lua_pcallk(o_lua, 2, 0, 0, 0, saved);
   return saved(o_lua, status, 0);
 }
 
@@ -300,8 +301,9 @@ void LogSourceBindings::pushClosed(lua_State* const o_lua,
   const PluginContext& context = Sandbox::contextOf(o_lua);
   lua_rawgeti(o_lua, LUA_REGISTRYINDEX,
               context.logSources.at(i_closed.source).closed);
-  lua_pushstring(o_lua,
-                 i_closed.end == LOG_SOURCE_END_LOST ? "lost" : "replaced");
+  lua_pushstring(o_lua, i_closed.end == LOG_SOURCE_END_LOST      ? "lost"
+                        : i_closed.end == LOG_SOURCE_END_REMOVED ? "removed"
+                                                                 : "replaced");
 }
 
 int32_t LogSourceBindings::pushSave(lua_State* const o_lua,
@@ -314,7 +316,13 @@ int32_t LogSourceBindings::pushSave(lua_State* const o_lua,
   luaL_setmetatable(o_lua, SAVE_TYPE);
   lua_rawgeti(o_lua, LUA_REGISTRYINDEX,
               context.logSources.at(i_start.source).save);
-  return 2;
+  lua_newtable(o_lua);
+  lua_Integer at = 0;
+  for (const std::string& file : i_start.files) {
+    pushText(o_lua, file);
+    lua_rawseti(o_lua, -2, ++at);
+  }
+  return 3;
 }
 
 void LogSourceBindings::forget(lua_State* const o_lua,

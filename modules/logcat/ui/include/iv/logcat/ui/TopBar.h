@@ -44,6 +44,7 @@ struct TopBarInput {
   const SaveState& save;
   // The source whose log shows, if one does.
   const std::optional<ShownSource>& source;
+  const FilesState& files;  // those it shows
   const TimeState& time;
   uint64_t lineCount = 0U;  // of the log, before any filter
   // Whether the filters let no line of the log through.

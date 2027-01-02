@@ -1,14 +1,12 @@
 #pragma once
 
-#include <cstdint>
-#include <functional>
-
 #include "iv/logcat/api/Engine.h"
 #include "iv/logcat/api/Streamer.h"
 #include "iv/logcat/app/AppMsg.h"
 #include "iv/logcat/app/Cmd.h"
 #include "iv/logcat/app/FileDialogs.h"
 #include "iv/logcat/app/Host.h"
+#include "iv/logcat/app/SourceActions.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/mvu/EffectRunner.h"
@@ -32,11 +30,9 @@ class LogcatEffects final : public mvu::EffectRunner<Cmd, AppMsg> {
                 Streamer* const i_streamer = nullptr,
                 kvstorage::Store* const i_store = nullptr);
 
-  // Has the source with this number, of its SourceOpened, save its log. What it
-  // sends as it goes comes later, never within the call.
-  using SourceSaver = std::function<void(uint64_t)>;
+  // Who does what the user asks of a source. It must outlive this object.
   // Without one, the save of a source fails.
-  void setSourceSaver(SourceSaver i_saver);
+  void setSources(SourceActions& i_sources);
 
   void run(const Cmd& i_cmd, const mvu::Dispatch<AppMsg>& i_dispatch) override;
 
@@ -52,7 +48,7 @@ class LogcatEffects final : public mvu::EffectRunner<Cmd, AppMsg> {
   FileDialogs* m_dialogs;
   Streamer* m_streamer;
   kvstorage::Store* m_store;
-  SourceSaver m_sourceSaver;
+  SourceActions* m_sources = nullptr;
 };
 
 }  // namespace iv::logcat

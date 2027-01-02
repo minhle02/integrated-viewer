@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "iv/logcat/app/save/SaveMsg.h"
 #include "iv/logcat/app/save/SaveOut.h"
 #include "iv/logcat/app/save/SaveState.h"
@@ -17,6 +19,9 @@ class SaveUpdate {
 
   // Whether a save is under way: the user is naming the file, or it is written.
   static bool isBusy(const SaveState& i_state);
+
+  // Whether a source saves now.
+  static bool isSaving(const SaveState& i_state, uint64_t i_source);
 
   // How the files of a volume are saved.
   static SaveKind kindOf(const SaveState& i_state,

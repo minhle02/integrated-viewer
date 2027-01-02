@@ -25,6 +25,7 @@ namespace iv::logcat {
 
 // The source whose log shows, as SourceOpened gave it.
 struct ShownSource {
+  uint64_t source = 0U;
   uint64_t number = 0U;
   std::string title;
   std::vector<ports::FileRef> files;

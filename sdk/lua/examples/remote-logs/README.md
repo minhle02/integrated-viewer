@@ -4,8 +4,12 @@ This example opens the logs of a ticket from a server, without leaving the viewe
 
 | Button | What it does |
 |---|---|
-| **Download** | A helper writes the logs to a temporary file. The engine of the app reads the file. **Save** copies it |
+| **Download** | A helper writes each log to a temporary file. The engine of the app reads the files. **Save** copies them |
 | **Read on server** | The engine of the server reads the logs. A helper carries its messages. **Save** opens the link of the server |
+
+The **Files** tab shows each ticket as a root. The user can open and save some of its logs there. The button at the right of the root deletes a download, or closes a ticket of the server.
+
+A download stays for 3 days, also after a restart. `storage` has a note of each complete download, and the plugin adds those again when it starts. If the ticket is there already, **Download** opens it and downloads nothing.
 
 Use **Download** if the user needs the log after the connection ends. Use **Read on server** if the log is large and only some lines are necessary.
 

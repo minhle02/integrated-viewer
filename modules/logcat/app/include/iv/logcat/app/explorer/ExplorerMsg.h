@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <optional>
@@ -9,6 +11,7 @@
 
 #include "iv/base/Error.h"
 #include "iv/logcat/app/explorer/ExplorerState.h"
+#include "iv/logcat/app/explorer/SourceEntry.h"
 #include "iv/logcat/app/volumes/FolderRef.h"
 #include "iv/logcat/app/volumes/VolumeSpec.h"
 #include "iv/ports/FileRef.h"
@@ -84,14 +87,54 @@ struct ExplorerBusyChanged {
   std::set<std::filesystem::path> busy;
   std::set<std::filesystem::path> viewed;
 };
+// From who adds them: these sources are there now, and no others.
+struct SourcesListed {
+  std::vector<SourceEntry> sources;
+};
+// A source is opened in the tree or closed: its files show under it.
+struct SourceToggled {
+  uint64_t source = 0U;
+};
+// A source is ticked or not: all its files.
+struct SourceTicked {
+  uint64_t source = 0U;
+};
+// A file of a source, by its place.
+struct SourceFile {
+  uint64_t source = 0U;
+  size_t index = 0U;
+};
+struct SourceFileTicked {
+  SourceFile file;
+};
+// A file of a source is double-clicked: open it alone.
+struct SourceFileOpened {
+  SourceFile file;
+};
+// The user asks for the log of all files of a source.
+struct SourceOpenPressed {
+  uint64_t source = 0U;
+};
+// The user asks that a source goes. For a download, a question comes first.
+struct SourceRemovePressed {
+  uint64_t source = 0U;
+};
+struct SourceDeleteConfirmed {};
+struct SourceDeleteCancelled {};
+// From who removed a source: its files are still there.
+struct SourceDeleteFailed {
+  base::Error why;
+};
 
-using ExplorerMsg =
-    std::variant<ExplorerStarted, FolderPressed, FolderChosen, RootRemoved,
-                 FolderToggled, FileTicked, FolderTicked, FileOpened, Refreshed,
-                 OpenPressed, FolderListed, CacheDeletePressed,
-                 CacheDeleteConfirmed, CacheDeleteCancelled, CacheDeleted,
-                 ExplorerProblemDismissed, DeletePressed,
-                 CapturesDeleteConfirmed, CapturesDeleteCancelled,
-                 CapturesDeleted, ExplorerBusyChanged, SaveTickedPressed>;
+using ExplorerMsg = std::variant<
+    ExplorerStarted, FolderPressed, FolderChosen, RootRemoved, FolderToggled,
+    FileTicked, FolderTicked, FileOpened, Refreshed, OpenPressed, FolderListed,
+    CacheDeletePressed, CacheDeleteConfirmed, CacheDeleteCancelled,
+    CacheDeleted, ExplorerProblemDismissed, DeletePressed,
+    CapturesDeleteConfirmed, CapturesDeleteCancelled, CapturesDeleted,
+    ExplorerBusyChanged, SaveTickedPressed, SourcesListed, SourceToggled,
+    SourceTicked, SourceFileTicked, SourceFileOpened, SourceOpenPressed,
+    SourceRemovePressed, SourceDeleteConfirmed, SourceDeleteCancelled,
+    SourceDeleteFailed>;
 
 }  // namespace iv::logcat

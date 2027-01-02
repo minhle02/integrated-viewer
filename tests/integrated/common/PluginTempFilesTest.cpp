@@ -23,6 +23,7 @@ using Folders = std::set<std::filesystem::path>;
 // The folders, in memory: "plugin/number".
 struct FakeStore final : ports::FolderStore {
   Folders made;
+  std::filesystem::path empty;
   bool inUse = false;
   bool full = false;
 
@@ -52,6 +53,15 @@ struct FakeStore final : ports::FolderStore {
       }
     }
     return std::vector(names.begin(), names.end());
+  }
+  // Each folder has one file, but for an empty one.
+  std::expected<std::vector<std::filesystem::path>, base::Error> files(
+      const std::filesystem::path& i_folder) override {
+    if (full) {
+      return std::unexpected(base::Error{base::ERROR_CODE_IO, "no room"});
+    }
+    return i_folder == empty ? std::vector<std::filesystem::path>{}
+                             : std::vector<std::filesystem::path>{"a.log"};
   }
   std::expected<ports::RemoveOutcome, base::Error> removeFolder(
       const std::filesystem::path& i_folder) override {
@@ -94,6 +104,22 @@ struct Window {
 };
 
 }  // namespace
+
+TEST_CASE("PluginTempFiles lists the files of one plugin, oldest first") {
+  Window window;
+  window.store.made = {"remote/100", "remote/20", "remote/9", "remote/x",
+                       "other/5"};
+  window.store.empty = "remote/20";
+  const auto job = window.files.list("remote");
+  REQUIRE(job->done);
+  CHECK(job->error.empty());
+  CHECK(job->list ==
+        std::vector<std::string>{"base/temp-plugin/remote/9/a.log",
+                                 "base/temp-plugin/remote/100/a.log"});
+  CHECK(window.files.list("none")->list == std::vector<std::string>{});
+  window.store.full = true;
+  CHECK(window.files.list("remote")->error == "no room");
+}
 
 TEST_CASE("PluginTempFiles gives each file a folder of its own") {
   Window window;

@@ -547,8 +547,7 @@ class WebApp {
              .wake = m_window->waker()}),
         m_systemAccess(m_plugins.host(), web::WebSystemCalls::make()) {
     m_plugins.host().setWorkerHelpers(&m_workers);
-    m_logcatEffects.setSourceSaver(
-        [this](const uint64_t i_number) { m_logSources.save(i_number); });
+    m_logcatEffects.setSources(m_logSources);
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");

@@ -1006,15 +1006,21 @@ These checks use the example plugin [remote-logs](../sdk/lua/examples/remote-log
 | # | Do this | The result | OK |
 |---|---|---|---|
 | 1 | Open **Tickets**, type the ticket, and press **Download** | The bar fills. Then the Logcat page shows the log, and the status line has the name of the ticket | |
-| 2 | Filter, search and scroll, then press **Save** | Desktop: the save dialog opens, and the file is the log. Web: the browser downloads `log.txt`. The status line says "Saved" | |
+| 2 | Filter, search and scroll, then press **Save** | Desktop: the save dialog opens, and the file is the log. Web: the browser downloads `android-logs.log`. The status line says "Saved" | |
 | 3 | Desktop: press **Save**, then close the dialog | No message shows. **Save** is on again | |
 | 4 | Press **Read on server** | The log shows. Filters, search and bookmarks work as with a file | |
-| 5 | Press **Save** | The browser opens the link of the server in a new tab, and downloads the file. If it blocks the tab, the status line says "Not saved: blocked" | |
+| 5 | Press **Save** | The browser opens the link of the server in a new tab, and downloads `android-logs.log`. If it blocks the tab, the status line says "Not saved: blocked" | |
 | 6 | Copy more than 100,000 rows of the log of the server | The copy is complete | |
 | 7 | Open a file of your own, then press **Read on server** again | Each log shows, with the same filters | |
 | 8 | Stop the host while the log of the server shows | The app says that the connection is lost. Your own files still open | |
 | 9 | Type a ticket that the server does not have | The page says "Not opened: no ticket …" | |
 | 10 | Web: in the developer tools, compare the memory of a log of the server with that of the same log downloaded | Note both numbers | |
+| 11 | Open the ticket with both buttons. Look at the **Files** tab | There are two roots `android-logs`, each with its logs. The downloaded one has **trash**, and the other has **x** | |
+| 12 | Open a file of your own. Then tick `log01` of the root with **x**, and press **Save** in the **Files** tab | Only `log01.log` downloads. Your file stays on screen | |
+| 13 | Press the **open** button of a root, double-click one log, then tick two logs and press **Open** | All logs, one log and two logs show, with no dialog | |
+| 14 | Tick a log of a root and a past stream | **Open**, **Save** and **Delete** are off, and the tooltip tells why | |
+| 15 | Close the app, or reload the page | The downloaded root comes back and opens, with no new download. The other root does not | |
+| 16 | Press **trash**, then **Delete** | The root goes away, and its log closes. After a restart, it does not come back. On Windows, no error shows | |
 
 ### VSCode
 

@@ -120,7 +120,8 @@ void saveSource(const ShownSource& i_source, const TopBarInput& i_input,
                  : busy            ? "Saving\u2026"
                                    : "Save this log",
                  i_look)) {
-    i_output.save.send(SaveSourcePressed{i_source.number});
+    i_output.save.send(
+        SaveSourcePressed{{i_source.source, i_input.files.open}});
   }
 }
 

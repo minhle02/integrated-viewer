@@ -24,6 +24,9 @@ struct FakeFiles final : TempFiles {
   std::shared_ptr<FileJob> create(const TempFileRequest& i_request) override {
     return add("create " + i_request.plugin + " " + i_request.name);
   }
+  std::shared_ptr<FileJob> list(const std::string& i_plugin) override {
+    return add("list " + i_plugin);
+  }
   std::shared_ptr<FileJob> remove(const TempFileRef& i_file) override {
     return add("remove " + i_file.plugin + " " + i_file.path);
   }
@@ -71,6 +74,23 @@ struct Ran {
 };
 
 }  // namespace
+
+TEST_CASE("Lua temp files: list gives a table, or the reason") {
+  Ran ran(
+      "for _ = 1, 2 do\n"
+      "  print(table.concat(tempFiles.list(), ' '))\n"
+      "end\n"
+      "print(tempFiles.list())");
+  CHECK(ran.files.calls == Lines{"list tasks"});
+  ran.files.jobs.back()->list = Lines{"p1", "p2"};
+  ran.finish("");
+  ran.files.jobs.back()->list = Lines{};
+  ran.finish("");
+  ran.files.jobs.back()->list = Lines{};
+  ran.finish("", "no room");
+  CHECK(ran.loaded->error().empty());
+  CHECK(ran.printed() == Lines{"p1 p2", "", "nil\tno room"});
+}
 
 TEST_CASE("Lua temp files: each call waits, and gives its result") {
   Ran ran(

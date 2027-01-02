@@ -132,6 +132,14 @@ TEST_CASE("Lua log sources: onClosed hears of its own source") {
   CHECK(ran.sources.calls.size() == 2U);
 }
 
+TEST_CASE("Lua log sources: a source that the user removed is gone") {
+  Ran ran("logcat.addSource{title='A', files={'a'}, onClosed=print}");
+  LuaPlugin& plugin = *ran.loaded->plugin;
+  CHECK(plugin.logSourceClosed({1U, LOG_SOURCE_END_REMOVED}));
+  CHECK_FALSE(plugin.logSourceClosed({1U, LOG_SOURCE_END_REMOVED}));
+  CHECK(ran.printed() == Lines{"removed"});
+}
+
 TEST_CASE("Lua log sources: the sources go when the plugin stops or fails") {
   Ran ran(
       "logcat.addSource{title='A', files={'a'}, onClosed=function()\n"
@@ -171,6 +179,15 @@ TEST_CASE("Lua log sources: onSave tells how its save goes") {
              "s:progress(0/0) s:done('a.log')",
              1U) == Lines{"save 7 runs", "save 7 runs 1.00", "save 7 runs",
                           "save 7 done a.log", "save 7 done"});
+  // The files to save come after the status.
+  Ran files(
+      "logcat.addSource{title='A', files={'a', 'b'}, onSave=function(s, "
+      "files)\n"
+      "  s:done(table.concat(files, '+'))\n"
+      "end}");
+  CHECK(files.loaded->plugin->startLogSave(
+      {.source = 1U, .save = 1U, .files = {"b", "a"}}));
+  CHECK(files.sources.reports.front() == "save 1 done b+a");
   CHECK(save("s:fail('no access')", 0U).front() == "save 7 failed no access");
   CHECK(save("s:cancel()", 0U).front() == "save 7 cancelled");
   // No word of its own.

@@ -34,10 +34,11 @@ struct LogSourceSpec {
   bool canSave = false;
 };
 
-// Why the log of a source no longer shows.
+// Why the log of a source no longer shows, or why the source is gone.
 enum LogSourceEnd : uint8_t {
   LOG_SOURCE_END_REPLACED = 0,  // another log shows, or none: it can open again
   LOG_SOURCE_END_LOST,          // its engine is gone, and the source with it
+  LOG_SOURCE_END_REMOVED,       // the user removed the source: it is gone
   LOG_SOURCE_END_MAX,
 };
 
@@ -46,10 +47,11 @@ struct LogSourceClosed {
   LogSourceEnd end = LOG_SOURCE_END_REPLACED;
 };
 
-// The user asks to save the log of a source.
+// The user asks to save files of a source.
 struct LogSaveStart {
   uint64_t source = 0U;
-  uint64_t save = 0U;  // the number of this save
+  uint64_t save = 0U;                // the number of this save
+  std::vector<std::string> files{};  // as LogSourceSpec has them
 };
 
 enum LogSaveState : uint8_t {
@@ -77,6 +79,7 @@ class LogSources {
   static constexpr std::string_view NOT_OWN =
       "a file is not a temporary file of this plugin";
   static constexpr std::string_view LOST = "lost";
+  static constexpr std::string_view REMOVED = "removed";  // by the user
 
   LogSources() = default;
   LogSources(const LogSources&) = delete;

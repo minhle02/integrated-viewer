@@ -174,12 +174,16 @@ TEST_CASE("A result nobody waits for is ignored") {
 
 TEST_CASE("SaveUpdate: a source saves its own log, one save at a time") {
   SaveState state;
-  const auto out = apply(state, SaveSourcePressed{4U});
+  const SaveSourcePressed pressed{{4U, {{ports::VOLUME_ID_HOST, "a.log"}}}};
+  const auto out = apply(state, pressed);
   const auto* const wanted = only<SaveSourceWanted>(out);
   REQUIRE(wanted != nullptr);
-  CHECK(wanted->source == 4U);
+  CHECK(wanted->files.source == 4U);
+  CHECK(wanted->files.files == pressed.files.files);
+  CHECK(SaveUpdate::isSaving(state, 4U));
+  CHECK_FALSE(SaveUpdate::isSaving(state, 5U));
   CHECK(SaveUpdate::isBusy(state));
-  CHECK(apply(state, SaveSourcePressed{4U}).empty());
+  CHECK(apply(state, pressed).empty());
 
   apply(state, SourceSaveChanged{SourceSaving{0.25}});
   CHECK(std::get<SaveWriting>(state.phase).done == 0.25);

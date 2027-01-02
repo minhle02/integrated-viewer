@@ -74,9 +74,19 @@ class HostTest(unittest.TestCase):
             return first, again, unknown
 
         first, again, unknown = asyncio.run(run())
-        self.assertEqual(first, b"two\none\n")
+        self.assertEqual(first, (b"two\none\n", "android-logs.log"))
         self.assertIsNone(again)
         self.assertIsNone(unknown)
+
+    def test_a_save_of_one_log_has_its_name(self):
+        self.ask({"list": "android-logs"})
+        url = self.ask({"save": ["android-logs/log02"]})["url"]
+
+        async def run():
+            self.tickets.loop = asyncio.get_running_loop()
+            return await self.tickets.joined(url[len(host.SAVE_PATH):])
+
+        self.assertEqual(asyncio.run(run()), (b"two\n", "log02.log"))
 
     def test_a_question_that_is_not_one_is_an_error(self):
         self.assertIn("error", host.answer(self.tickets, "not json"))

@@ -89,6 +89,7 @@ struct ForkFailed {
 // Show the log of a source, such as one that a plugin made, with no question
 // to the user.
 struct SourceOpened {
+  uint64_t source = 0U;  // the id of its SourceEntry
   uint64_t number = 0U;  // of this open: each has a greater one
   std::string title;
   std::vector<ports::FileRef> files;  // in time order, oldest first

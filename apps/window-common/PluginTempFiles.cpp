@@ -59,6 +59,34 @@ bool isDeviceName(const std::string_view i_name) {
          stem[3] >= '1' && stem[3] <= '9';
 }
 
+// The files of a plugin, from the root, oldest first.
+std::expected<std::vector<std::filesystem::path>, base::Error> filesOf(
+    ports::FolderStore& o_store, const std::filesystem::path& i_plugin) {
+  const auto made = o_store.folders(i_plugin);
+  if (!made) {
+    return std::unexpected(made.error());
+  }
+  std::vector<int64_t> numbers;
+  for (const std::filesystem::path& folder : *made) {
+    if (const std::optional<int64_t> number = numberOf(folder)) {
+      numbers.push_back(*number);
+    }
+  }
+  std::ranges::sort(numbers);
+  std::vector<std::filesystem::path> files;
+  for (const int64_t number : numbers) {
+    const std::filesystem::path folder = i_plugin / std::to_string(number);
+    const auto names = o_store.files(folder);
+    if (!names) {
+      return std::unexpected(names.error());
+    }
+    for (const std::filesystem::path& name : *names) {
+      files.push_back(folder / name);
+    }
+  }
+  return files;
+}
+
 // Removes the folders of each plugin that were made before i_limit.
 void removeBefore(ports::FolderStore& o_store, const int64_t i_limit) {
   const auto plugins = o_store.folders({});
@@ -180,6 +208,32 @@ std::shared_ptr<plugin::FileJob> PluginTempFiles::create(
               job->error = std::move(error);
               job->done = true;
             };
+      },
+      m_post));
+  return job;
+}
+
+std::shared_ptr<plugin::FileJob> PluginTempFiles::list(
+    const std::string& i_plugin) {
+  auto job = std::make_shared<plugin::FileJob>();
+  m_pool.post(std::make_unique<WindowTask>(
+      [&store = m_store, job, root = m_root,
+       plugin = base::PathText::fromUtf8(i_plugin)]() -> WindowTask::Answer {
+        std::vector<std::string> paths;
+        std::string error;
+        if (const auto files = filesOf(store, plugin)) {
+          for (const std::filesystem::path& file : *files) {
+            paths.push_back(base::PathText::utf8(root / file));
+          }
+        } else {
+          error = files.error().message;
+        }
+        return [job, paths = std::move(paths),
+                error = std::move(error)]() mutable {
+          job->list = std::move(paths);
+          job->error = std::move(error);
+          job->done = true;
+        };
       },
       m_post));
   return job;

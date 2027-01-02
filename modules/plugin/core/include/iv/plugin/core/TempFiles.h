@@ -4,6 +4,7 @@
 // window gives it. A helper writes the files, and the log reads them.
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +17,8 @@ struct FileJob {
   bool done = false;
   std::string text;   // what the call gives; empty: it gives true
   std::string error;  // empty: it went well
+  // In place of text, if the call gives a list.
+  std::optional<std::vector<std::string>> list{};
 };
 
 // A new file that a plugin asks for.
@@ -57,6 +60,9 @@ class TempFiles {
   // A new place for a file. It gives the path. The folder is there, and the
   // file is not.
   virtual std::shared_ptr<FileJob> create(const TempFileRequest& i_request) = 0;
+  // The paths of the files of a plugin that are there, oldest first, also those
+  // of earlier runs and those that a helper still writes.
+  virtual std::shared_ptr<FileJob> list(const std::string& i_plugin) = 0;
   // Removes a file with its folder. One that is gone already is no error.
   virtual std::shared_ptr<FileJob> remove(const TempFileRef& i_file) = 0;
   // Saves the files where the user says. It gives the name of the saved file.

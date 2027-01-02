@@ -31,6 +31,8 @@ class OpfsFolderStore final : public ports::FolderStore {
       const std::filesystem::path& i_folder) override;
   std::expected<std::vector<std::filesystem::path>, base::Error> folders(
       const std::filesystem::path& i_folder) override;
+  std::expected<std::vector<std::filesystem::path>, base::Error> files(
+      const std::filesystem::path& i_folder) override;
   // A folder with a file that a Worker holds open is in use.
   std::expected<ports::RemoveOutcome, base::Error> removeFolder(
       const std::filesystem::path& i_folder) override;

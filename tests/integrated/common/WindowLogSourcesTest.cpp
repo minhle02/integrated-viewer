@@ -46,6 +46,8 @@ class FakeEngine final : public logcat::Engine {
 // No file is made or read here: only the paths matter.
 struct NoStore final : ports::FolderStore {
   bool makes = false;  // a folder, in name
+  Calls removals;
+  size_t inUse = 0U;  // how many removals are refused first
   static base::Error none() { return {base::ERROR_CODE_NOT_FOUND, "none"}; }
 
   std::expected<std::unique_ptr<ports::ByteSource>, base::Error> open(
@@ -67,9 +69,15 @@ struct NoStore final : ports::FolderStore {
       const std::filesystem::path& /*i_folder*/) override {
     return std::unexpected(none());
   }
-  std::expected<ports::RemoveOutcome, base::Error> removeFolder(
+  std::expected<std::vector<std::filesystem::path>, base::Error> files(
       const std::filesystem::path& /*i_folder*/) override {
     return std::unexpected(none());
+  }
+  std::expected<ports::RemoveOutcome, base::Error> removeFolder(
+      const std::filesystem::path& i_folder) override {
+    removals.push_back(i_folder.generic_string());
+    return removals.size() <= inUse ? ports::REMOVE_OUTCOME_IN_USE
+                                    : ports::REMOVE_OUTCOME_REMOVED;
   }
 };
 
@@ -168,7 +176,13 @@ struct Rig {
         REQUIRE(engines.post(post->request));
       }
       if (const auto* const save = std::get_if<logcat::SaveSource>(&cmd)) {
-        sources->save(save->source);
+        sources->saveFiles(save->files);
+      }
+      if (const auto* const open = std::get_if<logcat::OpenSource>(&cmd)) {
+        sources->openFiles(open->files);
+      }
+      if (const auto* const remove = std::get_if<logcat::RemoveSource>(&cmd)) {
+        sources->removeSource(remove->source);
       }
     }
   }
@@ -392,7 +406,7 @@ struct SaveRig : Rig {
       : Rig("plugin.onStart(function()\n"
             "  local path = tempFiles.create('a.log')\n"
             "  source = logcat.addSource{ title = 'T', files = { path },\n"
-            "    onSave = function(status)\n" +
+            "    onSave = function(status, files)\n" +
             i_body +
             "\n    end }\n"
             "  source:open()\n"
@@ -405,7 +419,7 @@ struct SaveRig : Rig {
   }
   void press() {
     apply(logcat::ToSave{logcat::SaveSourcePressed{
-        testsupport::Required::of(state.source).number}});
+        {testsupport::Required::of(state.source).source, state.files.open}}});
   }
 };
 
@@ -450,6 +464,97 @@ TEST_CASE("WindowLogSources: a save ends with its source") {
     rig.frame();
     CHECK(noteOf(rig.state) == "failed the source of this log is gone");
   }
+}
+
+TEST_CASE("WindowLogSources: the tree shows, opens and saves the sources") {
+  SaveRig rig("status:done(files[1]:match('[^/]+$'))");
+  rig.frame();
+  REQUIRE(rig.state.explorer.sources.size() == 1U);
+  const logcat::SourceEntry& entry = rig.state.explorer.sources[0].entry;
+  CHECK(entry.title == "T");
+  CHECK(entry.canSave);
+  // Another log shows, and the source saves and opens from the tree.
+  rig.openFile();
+  rig.frame();
+  rig.apply(logcat::ToExplorer{logcat::SourceTicked{entry.id}});
+  rig.apply(logcat::ToExplorer{logcat::SaveTickedPressed{}});
+  rig.frame();
+  rig.frame();
+  CHECK(noteOf(rig.state) == "saved a.log");
+  CHECK_FALSE(rig.state.source);
+  rig.apply(logcat::ToExplorer{logcat::OpenPressed{}});
+  rig.frame();
+  rig.frame();
+  CHECK(testsupport::Required::of(rig.state.source).title == "T");
+  CHECK(rig.state.files.open.size() == 1U);
+
+  rig.sources->remove(entry.id);
+  rig.frame();
+  rig.frame();
+  CHECK(rig.state.explorer.sources.empty());
+  CHECK(rig.store.removals.empty());  // the plugin removes its own files
+}
+
+TEST_CASE("WindowLogSources: the user deletes a download") {
+  SaveRig rig("");
+  rig.frame();
+  const uint64_t id = rig.state.explorer.sources.at(0).entry.id;
+  const auto press = [&] {
+    rig.apply(logcat::ToExplorer{logcat::SourceRemovePressed{id}});
+    rig.apply(logcat::ToExplorer{logcat::SourceDeleteConfirmed{}});
+  };
+  SECTION("the log closes first") {
+    press();
+    rig.frame();
+    CHECK(rig.store.removals.empty());
+    rig.frame();
+    CHECK(rig.store.removals.size() == 1U);
+    CHECK_FALSE(rig.state.source);
+    CHECK(rig.state.explorer.sources.empty());
+    CHECK(rig.sources->open(id).error() == "removed");
+    rig.frame();
+    rig.frame();
+    CHECK(rig.store.removals.size() == 1U);
+    CHECK_FALSE(rig.state.explorer.problem);
+  }
+  SECTION("a file that is in use for a moment") {
+    rig.store.inUse = 2U;
+    press();
+    for (uint32_t i = 0U; i < 8U; ++i) {
+      rig.frame();
+    }
+    CHECK(rig.store.removals.size() == 3U);
+    CHECK_FALSE(rig.state.explorer.problem);
+  }
+  SECTION("a file that stays in use") {
+    rig.store.inUse = 1000U;
+    press();
+    for (uint32_t i = 0U; i < 100U; ++i) {
+      rig.frame();
+    }
+    CHECK(rig.store.removals.size() < 100U);
+    CHECK(testsupport::Required::of(rig.state.explorer.problem).message ==
+          "a.log is not deleted: in use");
+  }
+}
+
+TEST_CASE("WindowLogSources: the plugin hears that the user removed it") {
+  Rig rig(
+      "plugin.onStart(function()\n"
+      "  local s = logcat.addSource{ title = 'T', files = {\n"
+      "    tempFiles.create('a.log') }, onClosed = function(why)\n"
+      "      say(why) end }\n"
+      "end)\n");
+  rig.store.makes = true;
+  for (uint32_t i = 0U; i < 4U; ++i) {
+    rig.frame();
+  }
+  REQUIRE(rig.state.explorer.sources.size() == 1U);
+  // It did not show.
+  rig.sources->removeSource(rig.state.explorer.sources[0].entry.id);
+  rig.frame();
+  rig.frame();
+  CHECK(rig.device.calls == Calls{"shell removed"});
 }
 
 TEST_CASE("WindowLogSources: an error of onSave fails the save only") {

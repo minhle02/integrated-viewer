@@ -196,7 +196,7 @@ void toSave(const SaveMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                   SaveFiles{i_wanted.files, i_wanted.destination});
             },
             [&o_cmds](const SaveSourceWanted& i_wanted) {
-              o_cmds.emplace_back(SaveSource{i_wanted.source});
+              o_cmds.emplace_back(SaveSource{i_wanted.files});
             },
         },
         out);
@@ -338,6 +338,17 @@ void toExplorer(const ExplorerMsg& i_msg, AppState& o_state, Cmds& o_cmds) {
                    },
                    [&o_state, &o_cmds](const ExplorerOpenWanted& i_wanted) {
                      toFiles(FilesChosen{i_wanted.files}, o_state, o_cmds);
+                   },
+                   [&o_cmds](const SourceOpenWanted& i_wanted) {
+                     o_cmds.emplace_back(OpenSource{i_wanted.files});
+                   },
+                   [&o_state, &o_cmds](const SourceSaveWanted& i_wanted) {
+                     toSave(SaveSourcePressed{i_wanted.files}, o_state, o_cmds);
+                   },
+                   [&o_state, &o_cmds](const SourceRemoveWanted& i_wanted) {
+                     if (!SaveUpdate::isSaving(o_state.save, i_wanted.source)) {
+                       o_cmds.emplace_back(RemoveSource{i_wanted.source});
+                     }
                    },
                },
                out);
@@ -769,8 +780,9 @@ mvu::Step<AppState, Cmd> AppUpdate::apply(AppState i_state,
           [&i_state, &cmds](const SourceOpened& i_opened) {
             i_state.sourcesOpened = i_opened.number;
             if (!i_opened.files.empty()) {
-              i_state.source = ShownSource{i_opened.number, i_opened.title,
-                                           i_opened.files, i_opened.canSave};
+              i_state.source =
+                  ShownSource{i_opened.source, i_opened.number, i_opened.title,
+                              i_opened.files, i_opened.canSave};
               toFiles(FilesGiven{i_opened.files}, i_state, cmds);
             }
           },

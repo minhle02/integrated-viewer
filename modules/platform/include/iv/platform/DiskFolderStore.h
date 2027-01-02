@@ -26,12 +26,19 @@ class DiskFolderStore final : public ports::FolderStore {
       const std::filesystem::path& i_folder) override;
   std::expected<std::vector<std::filesystem::path>, base::Error> folders(
       const std::filesystem::path& i_folder) override;
+  std::expected<std::vector<std::filesystem::path>, base::Error> files(
+      const std::filesystem::path& i_folder) override;
   // On Windows, a folder with an open file is in use. Other systems remove it,
   // and who has the file open reads on.
   std::expected<ports::RemoveOutcome, base::Error> removeFolder(
       const std::filesystem::path& i_folder) override;
 
  private:
+  // The names of what is of this type in a folder.
+  std::expected<std::vector<std::filesystem::path>, base::Error> names(
+      const std::filesystem::path& i_folder,
+      std::filesystem::file_type i_type) const;
+
   std::filesystem::path m_root;
   StdFileSystem m_files;
 };

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/app/explorer/SourceEntry.h"
 #include "iv/logcat/app/volumes/FolderRef.h"
 #include "iv/logcat/app/volumes/Listing.h"
 #include "iv/logcat/app/volumes/VolumeFiles.h"
@@ -56,6 +57,13 @@ struct CaptureDelete {
   bool started = false;
 };
 
+// A source in the tree, as a root.
+struct ExplorerSource {
+  SourceEntry entry;
+  bool expanded = true;
+  std::set<size_t> ticked{};  // places in the files of the entry
+};
+
 // What the tree shows, and what is ticked in it.
 struct ExplorerState {
   // Set once, as the app starts: the volumes the tree shows, and what each can
@@ -65,6 +73,11 @@ struct ExplorerState {
   // volumes, and cannot be closed. Then those the user opened, in the order
   // they were added.
   std::vector<FolderRef> roots;
+  // Those that are there, in the order they were added. They come after the
+  // roots that cannot be closed.
+  std::vector<ExplorerSource> sources;
+  // The download that the user asked to delete, until they answer.
+  std::optional<uint64_t> deletingSource;
   // A folder that was asked for. A folder never expanded is not here.
   std::map<FolderRef, Listing> listings;
   std::set<FolderRef> expanded;  // roots too

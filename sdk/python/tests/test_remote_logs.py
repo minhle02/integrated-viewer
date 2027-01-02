@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.request
 import zipfile
 
 import support
@@ -82,6 +83,14 @@ class RemoteLogsTest(unittest.TestCase):
         self.assertEqual(lines[-1], "saved")
         self.assertEqual(path.read_text(),
                          support.log_lines("a", 3) + support.log_lines("b", 2))
+
+    def test_downloads_one_log_with_its_name(self):
+        path = self.root / "out.log"
+        self.helper("download", self.server, "t1", str(path), "t1/b")
+        self.assertEqual(path.read_text(), support.log_lines("b", 2))
+        (line,) = self.helper("link", self.server, "t1", "t1/b")
+        with urllib.request.urlopen(line.split(" ", 1)[1]) as response:
+            self.assertEqual(response.headers.get_filename(), "b.log")
 
     def start_engine(self):
         engine = subprocess.Popen(

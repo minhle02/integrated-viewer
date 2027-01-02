@@ -103,7 +103,7 @@ TEST_CASE("AppUpdate: a source opens in its order, and closes with its log") {
   // Files that the user puts in order meanwhile are forgotten.
   apply(state, ToFiles{FilesChosen{
                    ports::FileRefs::of(ports::VOLUME_ID_FILES, {"b.log"})}});
-  const auto cmds = apply(state, SourceOpened{1U, "T-1", files});
+  const auto cmds = apply(state, SourceOpened{7U, 1U, "T-1", files});
   const auto* const request = posted<OpenFiles>(cmds);
   REQUIRE(request != nullptr);
   CHECK(request->files == files);
@@ -137,6 +137,28 @@ TEST_CASE("AppUpdate: a source opens in its order, and closes with its log") {
     CHECK_FALSE(state.source);
     CHECK(state.sourcesOpened == 1U);
   }
+}
+
+TEST_CASE("AppUpdate: what the tree asks of a source goes to the source") {
+  const auto files =
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"z.log", "a.log"});
+  AppState state;
+  apply(state, ToExplorer{SourcesListed{{{7U, "T-1", files, true}}}});
+  const auto open = apply(state, ToExplorer{SourceOpenPressed{7U}});
+  REQUIRE(open.size() == 1U);
+  CHECK(std::get<OpenSource>(open.front()).files.files == files);
+
+  apply(state, ToExplorer{SourceFileTicked{{7U, 1U}}});
+  const auto save = apply(state, ToExplorer{SaveTickedPressed{}});
+  REQUIRE(save.size() == 1U);
+  CHECK(std::get<SaveSource>(save.front()).files.source == 7U);
+  CHECK(std::get<SaveSource>(save.front()).files.files.size() == 1U);
+  // It stays while it saves.
+  CHECK(apply(state, ToExplorer{SourceRemovePressed{7U}}).empty());
+  apply(state, ToSave{SourceSaveChanged{SourceSaved{}}});
+  const auto remove = apply(state, ToExplorer{SourceRemovePressed{7U}});
+  REQUIRE(remove.size() == 1U);
+  CHECK(std::get<RemoveSource>(remove.front()).source == 7U);
 }
 
 TEST_CASE("Browsing becomes a command to choose files") {

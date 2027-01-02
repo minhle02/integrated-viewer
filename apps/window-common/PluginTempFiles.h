@@ -49,6 +49,7 @@ class PluginTempFiles final : public plugin::TempFiles {
 
   std::shared_ptr<plugin::FileJob> create(
       const plugin::TempFileRequest& i_request) override;
+  std::shared_ptr<plugin::FileJob> list(const std::string& i_plugin) override;
   std::shared_ptr<plugin::FileJob> remove(
       const plugin::TempFileRef& i_file) override;
   std::shared_ptr<plugin::FileJob> saveAs(

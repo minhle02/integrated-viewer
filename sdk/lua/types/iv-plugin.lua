@@ -837,8 +837,8 @@ function SaveStatus:cancel() end
 ---@field title string The name that the user sees
 ---@field files string[] In time order, oldest first. Without `engine`: paths from `tempFiles.create`, and on desktop also any full path. With `engine`: names that the server knows
 ---@field engine? IvHelper The helper that carries the messages of a remote engine. The app owns it from this call on, and `<close>` does not end it. Not given: the engine of the app reads the files
----@field onClosed? fun(reason: "replaced"|"lost") "replaced": another log shows, or the user closed this one; `source:open()` shows it again. "lost": the engine is gone, and the source with it
----@field onSave? fun(saveStatus: IvSaveStatus) The user pressed Save. A task: it can wait. Its end with no report is `done`, and an error in it is `fail`. One save runs at a time. Not given: Save is off for this source
+---@field onClosed? fun(reason: "replaced"|"lost"|"removed") "replaced": another log shows, or the user closed this one; `source:open()` shows it again. "lost": the engine is gone, and the source with it. "removed": the user removed the source in the Files tab, and the app deletes its temporary files
+---@field onSave? fun(saveStatus: IvSaveStatus, files: string[]) The user pressed Save. `files`: the ones to save, as `files` of the source has them: those of the log on screen, or those ticked in the Files tab, where the log does not have to show. A task: it can wait. Its end with no report is `done`, and an error in it is `fail`. One save runs at a time. Not given: Save is off for this source
 
 ---Adds a log to the viewer. It does not show yet. The source stays until
 ---`source:remove()`, also when no variable holds it. When the plugin reloads or
@@ -873,6 +873,13 @@ tempFiles = {}
 ---@return string? path
 ---@return string? reason "bad name", or why the folder is not there
 function tempFiles.create(name) end
+
+---Waits. The files of this plugin that are there, oldest first. It also gives
+---the files of earlier runs, and files that a helper still writes. So keep a note
+---of each complete file in `storage`. In a task only.
+---@return string[]? paths
+---@return string? reason
+function tempFiles.list() end
 
 ---Waits. Removes a file of this plugin, with its folder. A file that is gone
 ---already is no error. In a task only.

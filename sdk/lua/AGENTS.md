@@ -80,6 +80,8 @@ For a long list, show the first items only. In a long loop, call `task.sleep(0)`
 
 - `require` loads only the files in `files`. The plugin reads only the files in `assets`.
 - `helper.spawnProcess` is `nil` on the web, and `helper.spawnWorker` is `nil` on desktop. Test the field or `system.platform`.
+- `tempFiles.list` also gives files that are not complete. Keep a note of each complete file in `storage`, as the example `remote-logs` does.
+- When `onClosed` gets "removed", the user deleted the source. The app deletes its temporary files. Remove only your own note of them.
 - `dialog.chooseSaveFile` gives `nil` and "no dialog" on the web. There, save a temporary file with `tempFiles.saveAs`, and a file on a server with `system.openUrl`.
 - Lua indexes start at 1. This includes `GridLayout:at`.
 

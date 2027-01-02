@@ -21,6 +21,16 @@ base::Error notFound(const std::filesystem::path& i_path) {
           "not a file: " + base::PathText::utf8(i_path)};
 }
 
+std::vector<std::filesystem::path> namesOf(
+    const std::vector<OpfsListed>& i_listed) {
+  std::vector<std::filesystem::path> names;
+  names.reserve(i_listed.size());
+  for (const OpfsListed& each : i_listed) {
+    names.push_back(base::PathText::fromUtf8(each.name));
+  }
+  return names;
+}
+
 }  // namespace
 
 OpfsFolderStore::OpfsFolderStore(std::string i_root,
@@ -119,12 +129,24 @@ OpfsFolderStore::folders(const std::filesystem::path& i_folder) {
   if (!answer) {
     return std::unexpected(answer.error());
   }
-  std::vector<std::filesystem::path> names;
-  names.reserve(listed.size());
-  for (const OpfsListed& each : listed) {
-    names.push_back(base::PathText::fromUtf8(each.name));
+  return namesOf(listed);
+}
+
+std::expected<std::vector<std::filesystem::path>, base::Error>
+OpfsFolderStore::files(const std::filesystem::path& i_folder) {
+  const std::string folder =
+      base::PathText::utf8(std::filesystem::path(m_root) / i_folder);
+  std::vector<OpfsListed> listed;
+  const auto answer = BrowserCall::make(
+      m_worker.queue, m_worker.thread,
+      [&folder, &listed](const BrowserCall::Answer& i_answer) {
+        ivWebOpfsList(folder.c_str(), &listed, i_answer.context, i_answer.value,
+                      i_answer.error);
+      });
+  if (!answer) {
+    return std::unexpected(answer.error());
   }
-  return names;
+  return namesOf(listed);
 }
 
 std::expected<ports::RemoveOutcome, base::Error> OpfsFolderStore::removeFolder(

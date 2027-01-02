@@ -830,7 +830,7 @@ bool LuaPlugin::logSourceClosed(const LogSourceClosed& i_closed) {
     impl.startMade("too many tasks, onClosed of a log source is dropped");
   }
   // Not found->second: onClosed may have removed the source.
-  if (impl.isOn() && i_closed.end == LOG_SOURCE_END_LOST) {
+  if (impl.isOn() && i_closed.end != LOG_SOURCE_END_REPLACED) {
     LogSourceBindings::forget(impl.lua, i_closed.source);
   }
   return true;

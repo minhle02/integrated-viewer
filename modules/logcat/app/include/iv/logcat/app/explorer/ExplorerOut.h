@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/explorer/SourceEntry.h"
 #include "iv/logcat/app/volumes/FolderRef.h"
 #include "iv/logcat/app/volumes/VolumeFiles.h"
 #include "iv/ports/FileRef.h"
@@ -37,8 +39,22 @@ struct ExplorerSaveWanted {
   VolumeFiles files;
 };
 
+// Show these files of a source, as they are.
+struct SourceOpenWanted {
+  SourceFiles files;
+};
+// Let the source save these files.
+struct SourceSaveWanted {
+  SourceFiles files;
+};
+// End the source, and delete its download.
+struct SourceRemoveWanted {
+  uint64_t source = 0U;
+};
+
 using ExplorerOut =
     std::variant<FolderChoiceWanted, FolderListWanted, ExplorerOpenWanted,
-                 CacheDeleteWanted, CapturesDeleteWanted, ExplorerSaveWanted>;
+                 CacheDeleteWanted, CapturesDeleteWanted, ExplorerSaveWanted,
+                 SourceOpenWanted, SourceSaveWanted, SourceRemoveWanted>;
 
 }  // namespace iv::logcat

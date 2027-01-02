@@ -1,12 +1,21 @@
 #include "WindowLogSources.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <utility>
 
 #include "iv/base/PathText.h"
 
 namespace iv::apps {
+namespace {
+
+// How many times, one in each frame or less, a file in use is tried again.
+constexpr uint32_t DELETE_TRIES = 60U;
+
+}  // namespace
 
 WindowLogSources::WindowLogSources(Window i_window)
     : m_window(std::move(i_window)) {
@@ -50,6 +59,8 @@ WindowLogSources::localFiles(const plugin::LogSourceSpec& i_spec) const {
 std::expected<uint64_t, std::string> WindowLogSources::add(
     plugin::LogSourceSpec i_spec) {
   Source source;
+  source.plugin = i_spec.plugin;
+  source.names = i_spec.files;
   if (i_spec.engine) {
     for (const std::string& name : i_spec.files) {
       source.files.push_back(
@@ -68,6 +79,8 @@ std::expected<uint64_t, std::string> WindowLogSources::add(
   source.canSave = i_spec.canSave;
   ++m_lastSource;
   m_sources.emplace(m_lastSource, std::move(source));
+  m_changed = true;
+  m_window.wake();
   return m_lastSource;
 }
 
@@ -75,43 +88,138 @@ std::expected<void, std::string> WindowLogSources::open(
     const uint64_t i_source) {
   const auto found = m_sources.find(i_source);
   if (found == m_sources.end()) {
-    return std::unexpected(std::string(LOST));
+    return std::unexpected(
+        std::string(m_removed.contains(i_source) ? REMOVED : LOST));
   }
+  show(i_source, found->second.files);
+  return {};
+}
+
+void WindowLogSources::show(const uint64_t i_id,
+                            const std::vector<ports::FileRef>& i_files) {
   // What was not told yet of this source is old now.
-  std::erase_if(m_closed, [i_source](const plugin::LogSourceClosed& i_closed) {
-    return i_closed.source == i_source;
+  std::erase_if(m_closed, [i_id](const plugin::LogSourceClosed& i_closed) {
+    return i_closed.source == i_id;
   });
-  if (m_shown && m_shown->source != i_source) {
+  if (m_shown && m_shown->source != i_id) {
     m_closed.push_back({m_shown->source, plugin::LOG_SOURCE_END_REPLACED});
   }
-  const Source& source = found->second;
+  const Source& source = m_sources.at(i_id);
   if (source.engine) {
     m_window.engines.setRemote(source.engine->engine());
   }
   ++m_lastOpen;
-  m_shown = Shown{i_source, m_lastOpen};
-  m_window.send(logcat::SourceOpened{m_lastOpen, source.title, source.files,
+  m_shown = Shown{i_id, m_lastOpen};
+  m_window.send(logcat::SourceOpened{i_id, m_lastOpen, source.title, i_files,
                                      source.canSave});
   m_window.showLog();
-  return {};
+}
+
+void WindowLogSources::end(const std::map<uint64_t, Source>::iterator i_source,
+                           const std::string& i_why) {
+  const uint64_t id = i_source->first;
+  if (m_shown && m_shown->source == id) {
+    m_window.send(logcat::SourceClosed{m_shown->number});
+    m_shown.reset();
+  }
+  if (const auto& engine = i_source->second.engine) {
+    m_window.engines.removeRemote(engine->engine(), i_why);
+    engine->logErrors();
+  }
+  m_sources.erase(i_source);
+  m_changed = true;
+  m_window.wake();
+  // After SourceClosed: the note stays when the log closes.
+  failSave(id, "the source was removed");
 }
 
 void WindowLogSources::remove(const uint64_t i_source) {
   const auto found = m_sources.find(i_source);
-  if (found == m_sources.end()) {
+  if (found != m_sources.end()) {
+    end(found, "the plugin removed it");
+  }
+}
+
+void WindowLogSources::openFiles(const logcat::SourceFiles& i_files) {
+  m_openAsked = i_files;
+  m_window.wake();
+}
+
+void WindowLogSources::saveFiles(const logcat::SourceFiles& i_files) {
+  m_saveAsked = i_files;
+  m_window.wake();
+}
+
+void WindowLogSources::removeSource(const uint64_t i_source) {
+  m_removeAsked.push_back(i_source);
+  m_window.wake();
+}
+
+void WindowLogSources::removeAsked() {
+  for (const uint64_t id : std::exchange(m_removeAsked, {})) {
+    const auto found = m_sources.find(id);
+    if (found == m_sources.end()) {
+      continue;
+    }
+    const Source& source = found->second;
+    for (size_t at = 0U; at < source.files.size(); ++at) {
+      if (source.files[at].volume == ports::VOLUME_ID_TEMP) {
+        m_deletions.push_back(
+            {.file = {.plugin = source.plugin, .path = source.names[at]}});
+      }
+    }
+    end(found, "the user removed it");
+    m_removed.insert(id);
+    std::erase_if(m_closed, [id](const plugin::LogSourceClosed& i_closed) {
+      return i_closed.source == id;
+    });
+    m_closed.push_back({id, plugin::LOG_SOURCE_END_REMOVED});
+  }
+}
+
+void WindowLogSources::deleteFiles() {
+  for (auto at = m_deletions.begin(); at != m_deletions.end();) {
+    if (at->job && at->job->done) {
+      const std::string& error = at->job->error;
+      if (error.empty() || at->tries == DELETE_TRIES) {
+        if (!error.empty()) {
+          m_window.send(logcat::ToExplorer{logcat::SourceDeleteFailed{
+              {base::ERROR_CODE_IO,
+               std::format(
+                   "{} is not deleted: {}",
+                   base::PathText::utf8(
+                       base::PathText::fromUtf8(at->file.path).filename()),
+                   error)}}});
+        }
+        at = m_deletions.erase(at);
+        continue;
+      }
+      at->job.reset();
+    }
+    if (!at->job) {
+      // The engine may close the file a little later than the app closes the
+      // log. Windows then says that the file is in use.
+      ++at->tries;
+      at->job = m_window.tempFiles.remove(at->file);
+    }
+    m_window.wake();
+    ++at;
+  }
+}
+
+void WindowLogSources::tellSources() {
+  if (!std::exchange(m_changed, false)) {
     return;
   }
-  if (m_shown && m_shown->source == i_source) {
-    m_window.send(logcat::SourceClosed{m_shown->number});
-    m_shown.reset();
+  std::vector<logcat::SourceEntry> entries;
+  entries.reserve(m_sources.size());
+  for (const auto& [id, source] : m_sources) {
+    entries.push_back({.id = id,
+                       .title = source.title,
+                       .files = source.files,
+                       .canSave = source.canSave});
   }
-  if (const auto& engine = found->second.engine) {
-    m_window.engines.removeRemote(engine->engine(), "the plugin removed it");
-    engine->logErrors();
-  }
-  m_sources.erase(found);
-  // After SourceClosed: the note stays when the log closes.
-  failSave(i_source, "the source was removed");
+  m_window.send(logcat::ToExplorer{logcat::SourcesListed{std::move(entries)}});
 }
 
 void WindowLogSources::dropLost() {
@@ -130,6 +238,7 @@ void WindowLogSources::dropLost() {
     m_closed.push_back({at->first, plugin::LOG_SOURCE_END_LOST});
     failSave(at->first, *why);
     at = m_sources.erase(at);
+    m_changed = true;
   }
 }
 
@@ -146,20 +255,29 @@ void WindowLogSources::checkShown() {
   m_shown.reset();
 }
 
-void WindowLogSources::save(const uint64_t i_number) { m_asked = i_number; }
-
 void WindowLogSources::startSave() {
-  const std::optional<uint64_t> asked = std::exchange(m_asked, std::nullopt);
+  const auto asked = std::exchange(m_saveAsked, std::nullopt);
   if (!asked) {
     return;
   }
-  if (!m_shown || m_shown->number != *asked) {
+  const auto found = m_sources.find(asked->source);
+  if (found == m_sources.end()) {
     sendSave({logcat::SourceNotSaved{
         {base::ERROR_CODE_NOT_FOUND, "the source of this log is gone"}}});
     return;
   }
-  const uint64_t source = m_shown->source;
-  m_save = plugin::LogSaveStart{.source = source, .save = ++m_lastSave};
+  const uint64_t source = asked->source;
+  std::vector<std::string> names;
+  for (const ports::FileRef& file : asked->files) {
+    const std::vector<ports::FileRef>& all = found->second.files;
+    const auto at = std::ranges::find(all, file);
+    if (at != all.end()) {
+      names.push_back(
+          found->second.names.at(static_cast<size_t>(at - all.begin())));
+    }
+  }
+  m_save = plugin::LogSaveStart{
+      .source = source, .save = ++m_lastSave, .files = std::move(names)};
   // The plugin may end the save, or its source, within the call.
   if (!m_window.host.startLogSave(*m_save)) {
     failSave(source, "the plugin cannot save now");
@@ -207,7 +325,15 @@ void WindowLogSources::report(const plugin::LogSaveReport& i_report) {
 void WindowLogSources::poll() {
   dropLost();
   checkShown();
+  // Before removeAsked: the app closes the log of a source that goes first.
+  deleteFiles();
+  removeAsked();
+  if (const auto asked = std::exchange(m_openAsked, std::nullopt);
+      asked && m_sources.contains(asked->source)) {
+    show(asked->source, asked->files);
+  }
   startSave();
+  tellSources();
   if (m_closed.empty()) {
     return;
   }

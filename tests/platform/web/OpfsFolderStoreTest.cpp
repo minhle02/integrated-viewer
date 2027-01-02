@@ -54,6 +54,9 @@ TEST_CASE("OpfsFolderStore opens a file in a folder of a folder") {
   const std::string text = "one\ntwo\n";
   REQUIRE((*file)->append(bytesOf(text)).has_value());
 
+  CHECK(stores.folders.files("remote/1") == Names{path.filename()});
+  CHECK(stores.folders.files("remote") == Names{});
+
   // While a writer holds the file, its folder stays.
   CHECK(stores.folders.removeFolder("remote/1") ==
         ports::REMOVE_OUTCOME_IN_USE);

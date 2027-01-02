@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "iv/base/Error.h"
+#include "iv/logcat/app/explorer/SourceEntry.h"
 #include "iv/logcat/app/volumes/VolumeFiles.h"
 #include "iv/logcat/app/volumes/VolumeSpec.h"
 
@@ -30,9 +31,9 @@ struct SaveDestinationChosen {
 struct SaveFinished {
   std::expected<uint64_t, base::Error> written;
 };
-// The user asks to save the log of a source, which saves it in its own way.
+// The user asks to save files of a source, which saves them in its own way.
 struct SaveSourcePressed {
-  uint64_t source = 0U;  // the number of its SourceOpened
+  SourceFiles files;
 };
 // How the save of a source goes: how much is done, from 0 to 1, if it is known.
 struct SourceSaving {

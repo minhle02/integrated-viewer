@@ -207,8 +207,7 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
       m_nav(m_window->waker()),
       m_wake(m_window->waker()) {
   m_plugins.host().setWorkerHelpers(&m_workers);
-  m_effects.setSourceSaver(
-      [this](const uint64_t i_number) { m_logSources.save(i_number); });
+  m_effects.setSources(m_logSources);
   m_wiring.addVolumes(m_volumes);
   m_runtime.dispatch(logcat::AppStarted{m_volumes.specs()});
   // A fork goes on from the log of the tab that opened it.

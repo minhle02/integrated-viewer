@@ -25,6 +25,10 @@ class FolderStore : public FileSystem {
   virtual std::expected<std::vector<std::filesystem::path>, base::Error>
   folders(const std::filesystem::path& i_folder) = 0;
 
+  // The same for the files in a folder.
+  virtual std::expected<std::vector<std::filesystem::path>, base::Error> files(
+      const std::filesystem::path& i_folder) = 0;
+
   // Removes a folder with all that is in it.
   virtual std::expected<RemoveOutcome, base::Error> removeFolder(
       const std::filesystem::path& i_folder) = 0;

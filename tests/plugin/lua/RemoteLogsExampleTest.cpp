@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <string>
 #include <utility>
@@ -29,6 +30,8 @@ struct FakeApp final : ProcessHelpers, TempFiles, LogSources, SystemAccess {
   std::vector<std::shared_ptr<FakeStream>> helpers;
   std::vector<LogSourceSpec> added;
   uint64_t endedSave = 0U;
+  uint64_t lastNumber = 0U;
+  Lines files;  // of earlier runs
   std::string saveAsError;
   std::string openError;
 
@@ -51,13 +54,25 @@ struct FakeApp final : ProcessHelpers, TempFiles, LogSources, SystemAccess {
         .done = true, .text = std::move(i_text), .error = std::move(i_error)});
   }
   std::shared_ptr<FileJob> create(const TempFileRequest& i_request) override {
-    return ended("create " + i_request.name, "temp1");
+    const std::string path = "temp/remote-logs/" +
+                             std::to_string(++lastNumber) + "/" +
+                             i_request.name;
+    return ended("create " + i_request.name, path);
+  }
+  std::shared_ptr<FileJob> list(const std::string& /*i_plugin*/) override {
+    auto job = ended("list", "");
+    job->list = files;
+    return job;
   }
   std::shared_ptr<FileJob> remove(const TempFileRef& i_file) override {
     return ended("remove file " + i_file.path, "");
   }
   std::shared_ptr<FileJob> saveAs(const TempFileSave& i_save) override {
-    return ended("saveAs " + i_save.paths.at(0U), i_save.name, saveAsError);
+    std::string call = "saveAs " + i_save.name;
+    for (const std::string& path : i_save.paths) {
+      call += " " + path;
+    }
+    return ended(call, i_save.name, saveAsError);
   }
 
   std::expected<uint64_t, std::string> add(LogSourceSpec i_spec) override {
@@ -98,12 +113,23 @@ struct FakeApp final : ProcessHelpers, TempFiles, LogSources, SystemAccess {
   }
 };
 
+// What an earlier run left: paths, and keys with their values in storage.
+struct Earlier {
+  Lines files{};
+  Lines notes{};
+};
+
 struct Rig {
   FakeApp app;
   PluginHelpers helpers;
   test::Loaded loaded;
 
-  Rig() {
+  explicit Rig(const Earlier& i_earlier = {}) {
+    app.files = i_earlier.files;
+    for (size_t at = 0U; at + 1U < i_earlier.notes.size(); at += 2U) {
+      REQUIRE(loaded.storage.write({"remote-logs", i_earlier.notes[at]},
+                                   i_earlier.notes[at + 1U]));
+    }
     helpers.processes = &app;
     const std::filesystem::path folder =
         std::filesystem::path(IV_SOURCE_DIR) / "sdk/lua/examples/remote-logs";
@@ -125,9 +151,12 @@ struct Rig {
                          .scenes = {&loaded.scene, &loaded.secondScene},
                          .channels = &channels,
                          .options = &loaded.options,
-                         .helpers = &helpers});
+                         .helpers = &helpers,
+                         .storage = &loaded.storage});
     loaded.plugin->showPage("tickets");
     tick();
+    REQUIRE(app.calls.at(0U) == "list");
+    app.calls.erase(app.calls.begin());
   }
 
   void tick() {
@@ -171,35 +200,81 @@ std::string spawned(const std::string& i_command, const std::string& i_rest) {
 
 }  // namespace
 
+namespace {
+
+constexpr const char* FIRST = "temp/remote-logs/1/a.log";
+constexpr const char* SECOND = "temp/remote-logs/2/b.log";
+
+// Downloads T-1, which has two logs.
+void downloadBoth(Rig& o_rig) {
+  o_rig.press(" T-1 ", 1U);
+  o_rig.answer("name T-1/a\nname T-1/b\n");
+  CHECK(o_rig.taken() ==
+        Lines{spawned("names", " T-1"), "create a.log",
+              spawned("download", std::format(" T-1 {} T-1/a", FIRST))});
+  o_rig.app.helpers.back()->give(STREAM_CHANNEL_STDOUT, "share 0.5\n");
+  o_rig.tick();
+  const auto& bar = std::get<Progress>(o_rig.root().children.at(1U)->node);
+  CHECK(bar.value == 0.25);
+  o_rig.answer("saved\n");
+  CHECK(o_rig.taken() ==
+        Lines{"create b.log",
+              spawned("download", std::format(" T-1 {} T-1/b", SECOND))});
+  o_rig.answer("saved\n");
+  CHECK(o_rig.taken() ==
+        Lines{std::format("add T-1 {} {}", FIRST, SECOND), "open 1"});
+  CHECK(o_rig.status().empty());
+}
+
+}  // namespace
+
 TEST_CASE("Example remote-logs: downloads a ticket, shows it and saves it") {
   Rig rig;
-  rig.press(" T-1 ", 1U);
-  CHECK(rig.taken() ==
-        Lines{"create log.txt", spawned("download", " T-1 temp1")});
-  rig.app.helpers.back()->give(STREAM_CHANNEL_STDOUT, "share 0.25\n");
-  rig.tick();
-  const auto& bar = std::get<Progress>(rig.root().children.at(1U)->node);
-  CHECK(bar.value == 0.25);
-  rig.answer("saved\n");
-  CHECK(rig.taken() == Lines{"add T-1 temp1", "open 1"});
-  CHECK(rig.status().empty());
-
+  downloadBoth(rig);
   REQUIRE(rig.app.added.at(0U).canSave);
-  rig.loaded.plugin->startLogSave({.source = 1U, .save = 1U});
+  rig.loaded.plugin->startLogSave(
+      {.source = 1U, .save = 1U, .files = {FIRST, SECOND}});
   rig.tick();
-  CHECK(rig.taken().at(1U) == "save done log.txt");
+  CHECK(rig.taken() == Lines{std::format("saveAs T-1.log {} {}", FIRST, SECOND),
+                             "save done T-1.log"});
   rig.app.saveAsError = "cancelled";
-  rig.loaded.plugin->startLogSave({.source = 1U, .save = 2U});
+  rig.loaded.plugin->startLogSave(
+      {.source = 1U, .save = 2U, .files = {SECOND}});
   rig.tick();
-  CHECK(rig.taken().at(1U) == "save cancelled ");
+  CHECK(rig.taken() ==
+        Lines{std::format("saveAs b.log {}", SECOND), "save cancelled "});
+
+  // It opens again with no new download, until the user deletes it.
+  rig.press("T-1", 1U);
+  CHECK(rig.taken() == Lines{"open 1"});
+  CHECK(rig.loaded.storage.read({"remote-logs", "download-1"}));
+  rig.loaded.plugin->logSourceClosed(
+      {.source = 1U, .end = LOG_SOURCE_END_REMOVED});
+  rig.tick();
+  CHECK_FALSE(rig.loaded.storage.read({"remote-logs", "download-1"}));
+  rig.press("T-1", 1U);
+  CHECK(rig.taken() == Lines{spawned("names", " T-1")});
+}
+
+TEST_CASE("Example remote-logs: the downloads of an earlier run come back") {
+  // Of the ticket T 2, a file is gone. 5 has no note: it is not complete.
+  Rig rig({.files = {FIRST, SECOND, "temp/remote-logs/3/c.log",
+                     "temp/remote-logs/5/d.log"},
+           .notes = {"download-1", "1 2|T 1", "download-3", "3 4|T 2"}});
+  CHECK(rig.taken() == Lines{std::format("add T 1 {} {}", FIRST, SECOND)});
+  rig.press("T 1", 1U);
+  CHECK(rig.taken() == Lines{"open 1"});
 }
 
 TEST_CASE("Example remote-logs: a failed download leaves no file") {
   Rig rig;
   rig.press("T-1", 1U);
+  rig.answer("name T-1/a\nname T-1/b\n");
+  rig.answer("saved\n");
   rig.taken();
   rig.answer("share 0.5\nerror no ticket T-1\n");
-  CHECK(rig.taken() == Lines{"remove file temp1"});
+  CHECK(rig.taken() == Lines{std::format("remove file {}", FIRST),
+                             std::format("remove file {}", SECOND)});
   CHECK(rig.status() == "Not opened: no ticket T-1");
 }
 
@@ -210,11 +285,12 @@ TEST_CASE("Example remote-logs: reads on the server, and saves with a link") {
   CHECK(rig.taken() == Lines{spawned("names", " T-1"), spawned("engine", ""),
                              "add remote T-1 T-1/a T-1/b", "open 1"});
 
-  rig.loaded.plugin->startLogSave({.source = 1U, .save = 1U});
+  rig.loaded.plugin->startLogSave(
+      {.source = 1U, .save = 1U, .files = {"T-1/b"}});
   rig.tick();
   rig.answer("link https://x/save/1\n");
-  CHECK(rig.taken() ==
-        Lines{spawned("link", " T-1"), "url https://x/save/1", "save done "});
+  CHECK(rig.taken() == Lines{spawned("link", " T-1 T-1/b"),
+                             "url https://x/save/1", "save done "});
 
   rig.loaded.plugin->logSourceClosed(
       {.source = 1U, .end = LOG_SOURCE_END_LOST});

@@ -49,6 +49,9 @@ TEST_CASE("DiskFolderStore makes, lists and removes folders") {
   const std::filesystem::path file = root.path / "remote/1/a.log";
   std::ofstream(file, std::ios::binary) << "one\n";
   CHECK(root.store.folders("remote/1") == Names{});  // a file is no folder
+  CHECK(root.store.files("remote/1") == Names{"a.log"});
+  CHECK(root.store.files("remote") == Names{});
+  CHECK(root.store.files("none") == Names{});
   const auto opened = root.store.open({ports::VOLUME_ID_TEMP, file});
   REQUIRE(opened.has_value());
   CHECK((*opened)->size() == 4U);
