@@ -110,7 +110,7 @@ iv_add_test(iv_platform_tests
     platform/StdFileSystemTest.cpp
     platform/ThreadPoolTest.cpp
     platform/TunnelReactorTest.cpp
-  DEPS iv_platform iv_tunnel_schema)
+  DEPS iv_platform)
 if(UNIX)
   target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
 endif()
@@ -228,7 +228,7 @@ if(NOT EMSCRIPTEN)
     SOURCES
       scrcpy/shared/HelperMessagesTest.cpp
       scrcpy/shared/SharedMirrorTest.cpp
-    DEPS iv_scrcpy_shared iv_tunnel_schema)
+    DEPS iv_scrcpy_shared iv_mirror_schema)
   target_compile_definitions(iv_scrcpy_shared_tests PRIVATE
     IV_SAMPLE_INPUTS="${CMAKE_CURRENT_SOURCE_DIR}/scrcpy/shared/inputs.jsonl")
 endif()
@@ -949,12 +949,15 @@ if(IV_BUILD_UI)
       --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-menu.png" dark menu)
 endif()
 
-# The example helper of a remote ADB source keeps the Python code of the schema.
+# The example helper keeps the Python code of the schemas.
 if(NOT CMAKE_CROSSCOMPILING)
-  add_test(NAME tunnel_python_is_of_the_schema
-    COMMAND ${CMAKE_COMMAND} -D FLATC=$<TARGET_FILE:flatc>
-      -D SCHEMA=${PROJECT_SOURCE_DIR}/modules/platform/schema/tunnel.fbs
-      -D KEPT=${PROJECT_SOURCE_DIR}/docs/features/remote-adb/examples/remote-backend/tunnel_generated.py
-      -D WORK=${CMAKE_CURRENT_BINARY_DIR}/tunnel-python
-      -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckTunnelPython.cmake)
+  foreach(schema platform/schema/tunnel scrcpy/shared/schema/mirror)
+    get_filename_component(name ${schema} NAME)
+    add_test(NAME ${name}_python_is_of_the_schema
+      COMMAND ${CMAKE_COMMAND} -D FLATC=$<TARGET_FILE:flatc>
+        -D SCHEMA=${PROJECT_SOURCE_DIR}/modules/${schema}.fbs
+        -D KEPT=${PROJECT_SOURCE_DIR}/docs/features/remote-adb/examples/remote-backend/${name}_generated.py
+        -D WORK=${CMAKE_CURRENT_BINARY_DIR}/${name}-python
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckSchemaPython.cmake)
+  endforeach()
 endif()

@@ -7,14 +7,14 @@
 #include <variant>
 #include <vector>
 
+#include "MirrorMessages.h"
 #include "SampleInputs.h"
-#include "TunnelMessages.h"
 #include "iv/scrcpy/shared/HelperMessages.h"
 
 namespace iv::scrcpy {
 namespace {
 
-namespace fb = iv::tunnel::fb;
+namespace fb = iv::mirror::fb;
 
 std::string nameOf(const fb::TouchAction i_action) {
   return i_action == fb::TouchAction::Down ? "down"
@@ -76,7 +76,7 @@ TEST_CASE("HelperMessages: each input has the fields and values of the web") {
     std::string line;
     REQUIRE(std::getline(file, line));
     const auto bytes = HelperMessages::input(message);
-    const auto* const input = TunnelMessages::read(bytes).body_as_MirrorInput();
+    const auto* const input = MirrorMessages::read(bytes).body_as_MirrorInput();
     REQUIRE(input != nullptr);
     CHECK(lineOf(*input) == line);
   }
@@ -86,20 +86,21 @@ TEST_CASE("HelperMessages: each input has the fields and values of the web") {
 
 TEST_CASE("HelperMessages: the messages that begin a channel") {
   const auto list = HelperMessages::listDisplays("R1");
-  REQUIRE(TunnelMessages::read(list).body_as_ListDisplays() != nullptr);
-  CHECK(TunnelMessages::read(list).body_as_ListDisplays()->serial()->str() ==
+  REQUIRE(MirrorMessages::read(list).body_as_ListDisplays() != nullptr);
+  CHECK(MirrorMessages::read(list).body_as_ListDisplays()->serial()->str() ==
         "R1");
   const auto open = HelperMessages::openMirror("R1", 2U);
-  const auto* const mirror = TunnelMessages::read(open).body_as_OpenMirror();
+  const auto* const mirror = MirrorMessages::read(open).body_as_OpenMirror();
   REQUIRE(mirror != nullptr);
   CHECK(mirror->serial()->str() == "R1");
   CHECK(mirror->display() == 2U);
 }
 
-TEST_CASE("HelperMessages: what is not of the helper is nothing") {
+TEST_CASE("HelperMessages: what the app does not use, and what is no message") {
   CHECK_FALSE(HelperMessages::read(std::vector<std::byte>(20U)).has_value());
-  CHECK_FALSE(
-      HelperMessages::read(HelperMessages::requestKeyFrame()).has_value());
+  const auto link = HelperMessages::read(MirrorMessages::link());
+  REQUIRE(link.has_value());
+  CHECK((link && std::holds_alternative<HelperOther>(*link)));
 }
 
 }  // namespace

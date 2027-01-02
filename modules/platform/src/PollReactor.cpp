@@ -266,10 +266,9 @@ void PollReactor::open(const ports::ChannelKey i_channel,
     return;
   }
   if (!std::holds_alternative<ports::AdbServer>(i_to)) {
-    // TunnelReactor has the channels to the helper of the mirrors.
+    // TunnelReactor has the channels to the services of helpers.
     m_pending.emplace_back(ports::Closed{
-        i_channel,
-        base::Error{base::ERROR_CODE_IO, "no mirror source is connected"},
+        i_channel, base::Error{base::ERROR_CODE_IO, "no helper serves this"},
         std::nullopt});
     return;
   }

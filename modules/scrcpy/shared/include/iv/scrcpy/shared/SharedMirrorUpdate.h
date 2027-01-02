@@ -91,7 +91,7 @@ struct SharedMirrorState {
 
 // One mirror that a backend shares, on the device loop. It reaches the backend
 // through the helper of the mirror source, with a channel for each mirror and
-// for each list of displays (see ports::MirrorHelper).
+// for each list of displays (see ports::HelperService).
 class SharedMirrorUpdate {
  public:
   using State = SharedMirrorState;

@@ -1,6 +1,7 @@
 #include "iv/platform/TunnelReactor.h"
 
 #include <algorithm>
+#include <format>
 #include <span>
 #include <utility>
 #include <variant>
@@ -24,6 +25,10 @@ ports::Closed closedWith(const ports::ChannelKey i_channel,
                          const std::string& i_why) {
   return ports::Closed{i_channel, base::Error{base::ERROR_CODE_IO, i_why},
                        std::nullopt};
+}
+
+std::string textOf(const std::vector<std::byte>& i_bytes) {
+  return {reinterpret_cast<const char*>(i_bytes.data()), i_bytes.size()};
 }
 
 }  // namespace
@@ -56,12 +61,19 @@ void TunnelReactor::setSink(ports::IoSink& i_sink) { m_sink = &i_sink; }
 
 void TunnelReactor::open(const ports::ChannelKey i_channel,
                          const ports::Endpoint& i_to) {
-  if (std::holds_alternative<ports::MirrorHelper>(i_to)) {
-    if (!m_mirrorHelper) {
-      queue(closedWith(i_channel, "the mirror source is not connected"));
+  if (const auto* const wanted = std::get_if<ports::HelperService>(&i_to)) {
+    const auto service =
+        std::ranges::find(m_services, wanted->name, &Service::name);
+    if (service == m_services.end()) {
+      queue(closedWith(i_channel, std::format("the {} source is not connected",
+                                              wanted->name)));
       return;
     }
-    m_mirrors.push_back({.key = i_channel, .number = ++m_lastNumber});
+    m_serviceChannels.push_back(
+        {.key = i_channel, .number = ++m_lastNumber, .service = *service});
+    m_inner->send(service->helper,
+                  TunnelFrames::encode(TUNNEL_KIND_OPEN_SERVICE, m_lastNumber,
+                                       std::as_bytes(std::span(wanted->name))));
     queue(ports::Opened{i_channel});
     return;
   }
@@ -87,14 +99,10 @@ void TunnelReactor::open(const ports::ChannelKey i_channel,
 
 void TunnelReactor::send(const ports::ChannelKey i_channel,
                          std::vector<std::byte> i_bytes) {
-  if (const Mirror* const mirror = findMirror(i_channel)) {
-    std::vector<std::byte> frame =
-        TunnelFrames::wrap(std::move(i_bytes), mirror->number);
-    if (frame.empty()) {
-      IV_LOG_ERROR("a message for the mirror source is not of the schema");
-      return;
-    }
-    m_inner->send(*m_mirrorHelper, std::move(frame));
+  if (const ServiceChannel* const service = findService(i_channel)) {
+    m_inner->send(
+        service->service.helper,
+        TunnelFrames::encode(TUNNEL_KIND_PAYLOAD, service->number, i_bytes));
     return;
   }
   Remote* const channel = find(i_channel);
@@ -110,7 +118,7 @@ void TunnelReactor::send(const ports::ChannelKey i_channel,
 }
 
 void TunnelReactor::closeInput(const ports::ChannelKey i_channel) {
-  if (findMirror(i_channel) == nullptr) {
+  if (findService(i_channel) == nullptr) {
     m_inner->closeInput(i_channel);  // a channel to adb ignores it
   }
 }
@@ -120,7 +128,7 @@ void TunnelReactor::pauseRead(const ports::ChannelKey i_channel) {
     channel->paused = true;
     return;
   }
-  if (findMirror(i_channel) == nullptr) {
+  if (findService(i_channel) == nullptr) {
     m_inner->pauseRead(i_channel);
   }
 }
@@ -128,7 +136,7 @@ void TunnelReactor::pauseRead(const ports::ChannelKey i_channel) {
 void TunnelReactor::resumeRead(const ports::ChannelKey i_channel) {
   Remote* const channel = find(i_channel);
   if (channel == nullptr) {
-    if (findMirror(i_channel) == nullptr) {
+    if (findService(i_channel) == nullptr) {
       m_inner->resumeRead(i_channel);
     }
     return;
@@ -149,10 +157,10 @@ void TunnelReactor::close(const ports::ChannelKey i_channel) {
     erase(channel->number);
     return;
   }
-  if (const Mirror* const mirror = findMirror(i_channel)) {
-    m_inner->send(*m_mirrorHelper,
-                  TunnelFrames::encode(TUNNEL_KIND_CLOSE, mirror->number));
-    std::erase_if(m_mirrors, [i_channel](const Mirror& i_one) {
+  if (const ServiceChannel* const service = findService(i_channel)) {
+    m_inner->send(service->service.helper,
+                  TunnelFrames::encode(TUNNEL_KIND_CLOSE, service->number));
+    std::erase_if(m_serviceChannels, [i_channel](const ServiceChannel& i_one) {
       return sameKey(i_one.key, i_channel);
     });
     return;
@@ -182,14 +190,15 @@ void TunnelReactor::serveAdbFrom(const ports::ChannelKey i_helper) {
   greet(i_helper);
 }
 
-void TunnelReactor::serveMirrorsFrom(
-    const std::optional<ports::ChannelKey> i_helper) {
-  if (i_helper && m_mirrorHelper && sameKey(*i_helper, *m_mirrorHelper)) {
+void TunnelReactor::serveFrom(const std::string& i_service,
+                              const std::optional<ports::ChannelKey> i_helper) {
+  const auto now = std::ranges::find(m_services, i_service, &Service::name);
+  if (i_helper && now != m_services.end() && sameKey(*i_helper, now->helper)) {
     return;
   }
-  dropMirrors("the mirror source changed");
-  m_mirrorHelper = i_helper;
+  dropService(i_service, std::format("the {} source changed", i_service));
   if (i_helper) {
+    m_services.push_back({.name = i_service, .helper = *i_helper});
     greet(*i_helper);
   }
 }
@@ -260,13 +269,26 @@ TunnelReactor::Remote* TunnelReactor::find(const ports::ChannelKey i_channel) {
   return found == m_channels.end() ? nullptr : &*found;
 }
 
-TunnelReactor::Mirror* TunnelReactor::findMirror(
-    const ports::ChannelKey i_channel) {
-  const auto found =
-      std::ranges::find_if(m_mirrors, [i_channel](const Mirror& i_one) {
+const TunnelReactor::ServiceChannel* TunnelReactor::findService(
+    const ports::ChannelKey i_channel) const {
+  const auto found = std::ranges::find_if(
+      m_serviceChannels, [i_channel](const ServiceChannel& i_one) {
         return sameKey(i_one.key, i_channel);
       });
-  return found == m_mirrors.end() ? nullptr : &*found;
+  return found == m_serviceChannels.end() ? nullptr : &*found;
+}
+
+void TunnelReactor::takeOfService(const ServiceChannel& i_channel,
+                                  TunnelFrame&& i_frame) {
+  if (i_frame.kind == TUNNEL_KIND_PAYLOAD) {
+    queue(ports::Received{i_channel.key, std::move(i_frame.payload)});
+  } else if (i_frame.kind == TUNNEL_KIND_FAILED) {
+    queue(closedWith(i_channel.key, textOf(i_frame.payload)));
+    std::erase_if(m_serviceChannels,
+                  [number = i_channel.number](const ServiceChannel& i_one) {
+                    return i_one.number == number;
+                  });
+  }
 }
 
 void TunnelReactor::take(const ports::ChannelKey i_helper,
@@ -279,11 +301,11 @@ void TunnelReactor::take(const ports::ChannelKey i_helper,
                           .sourceStatus = true});
     return;
   }
-  const auto mirror =
-      std::ranges::find(m_mirrors, i_frame.channel, &Mirror::number);
-  if (mirror != m_mirrors.end()) {
-    if (m_mirrorHelper && sameKey(*m_mirrorHelper, i_helper)) {
-      queue(ports::Received{mirror->key, std::move(i_frame.message)});
+  const auto service = std::ranges::find(m_serviceChannels, i_frame.channel,
+                                         &ServiceChannel::number);
+  if (service != m_serviceChannels.end()) {
+    if (sameKey(service->service.helper, i_helper)) {
+      takeOfService(*service, std::move(i_frame));
     }
     return;
   }
@@ -330,9 +352,7 @@ void TunnelReactor::take(const ports::ChannelKey i_helper,
       receive(channel);
       break;
     case TUNNEL_KIND_FAILED:
-      queue(closedWith(channel.key, std::string(reinterpret_cast<const char*>(
-                                                    i_frame.payload.data()),
-                                                i_frame.payload.size())));
+      queue(closedWith(channel.key, textOf(i_frame.payload)));
       erase(channel.number);
       break;
     case TUNNEL_KIND_NONE:
@@ -342,15 +362,8 @@ void TunnelReactor::take(const ports::ChannelKey i_helper,
     case TUNNEL_KIND_RECEIVE:
     case TUNNEL_KIND_CLOSE:
     case TUNNEL_KIND_STATUS:
-    case TUNNEL_KIND_LIST_DISPLAYS:
-    case TUNNEL_KIND_OPEN_MIRROR:
-    case TUNNEL_KIND_MIRROR_INPUT:
-    case TUNNEL_KIND_REQUEST_KEY_FRAME:
-    case TUNNEL_KIND_DISPLAYS:
-    case TUNNEL_KIND_MIRROR_STARTED:
-    case TUNNEL_KIND_MIRROR_SIZED:
-    case TUNNEL_KIND_MIRROR_PACKET:
-    case TUNNEL_KIND_LINK:
+    case TUNNEL_KIND_OPEN_SERVICE:
+    case TUNNEL_KIND_PAYLOAD:
     case TUNNEL_KIND_MAX:
       break;  // none of a channel
   }
@@ -403,7 +416,7 @@ void TunnelReactor::erase(const uint32_t i_number) {
 }
 
 void TunnelReactor::dropAdb(const std::string& i_why) {
-  // A helper that goes on with the mirrors must free them.
+  // A helper that goes on with a service must free them.
   for (const Remote& channel : m_channels) {
     request(TUNNEL_KIND_CLOSE, channel.number);
   }
@@ -413,30 +426,39 @@ void TunnelReactor::dropAdb(const std::string& i_why) {
   }
 }
 
-void TunnelReactor::dropMirrors(const std::string& i_why) {
-  if (m_mirrorHelper) {
-    for (const Mirror& mirror : m_mirrors) {
-      m_inner->send(*m_mirrorHelper,
-                    TunnelFrames::encode(TUNNEL_KIND_CLOSE, mirror.number));
+void TunnelReactor::dropService(const std::string& i_service,
+                                const std::string& i_why) {
+  std::erase_if(m_services, [&i_service](const Service& i_one) {
+    return i_one.name == i_service;
+  });
+  std::erase_if(m_serviceChannels, [&](const ServiceChannel& i_one) {
+    if (i_one.service.name != i_service) {
+      return false;
     }
-  }
-  m_mirrorHelper.reset();
-  for (const Mirror& mirror : std::exchange(m_mirrors, {})) {
-    queue(closedWith(mirror.key, i_why));
-  }
+    m_inner->send(i_one.service.helper,
+                  TunnelFrames::encode(TUNNEL_KIND_CLOSE, i_one.number));
+    queue(closedWith(i_one.key, i_why));
+    return true;
+  });
 }
 
 void TunnelReactor::loseHelper(const ports::ChannelKey i_helper,
                                const std::string& i_why) {
-  // Reset first, so that nothing is written to it.
+  // Nothing is written to it any more.
   if (m_adbHelper && sameKey(*m_adbHelper, i_helper)) {
     m_adbHelper.reset();
     dropAdb(i_why);
   }
-  if (m_mirrorHelper && sameKey(*m_mirrorHelper, i_helper)) {
-    m_mirrorHelper.reset();
-    dropMirrors(i_why);
-  }
+  std::erase_if(m_services, [i_helper](const Service& i_one) {
+    return sameKey(i_one.helper, i_helper);
+  });
+  std::erase_if(m_serviceChannels, [&](const ServiceChannel& i_one) {
+    if (!sameKey(i_one.service.helper, i_helper)) {
+      return false;
+    }
+    queue(closedWith(i_one.key, i_why));
+    return true;
+  });
   std::erase_if(m_helpers, [i_helper](const Helper& i_one) {
     return sameKey(i_one.key, i_helper);
   });

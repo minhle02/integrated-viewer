@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "../../io/FakeReactor.h"
-#include "TunnelMessages.h"
+#include "MirrorMessages.h"
 #include "iv/base/Looper.h"
 #include "iv/io/Envelope.h"
 #include "iv/mvu/Overloaded.h"
@@ -22,7 +22,7 @@
 namespace iv::scrcpy {
 namespace {
 
-using Messages = TunnelMessages;
+using Messages = MirrorMessages;
 
 class FakeDecoder final : public ports::VideoSink {
  public:
@@ -147,7 +147,7 @@ class Rig {
     } else if (auto* const send = std::get_if<io::Send>(&i_effect)) {
       sent.push_back(std::move(send->bytes));
     } else if (const auto* const open = std::get_if<io::Open>(&i_effect)) {
-      CHECK(std::holds_alternative<ports::MirrorHelper>(open->to));
+      CHECK(std::holds_alternative<ports::HelperService>(open->to));
       openedOn.push_back(open->channel);
     } else if (const auto* const close = std::get_if<io::Close>(&i_effect)) {
       closedOn.push_back(close->channel);
@@ -170,6 +170,7 @@ TEST_CASE("SharedMirror: a start joins, then the size, the video and the end") {
   REQUIRE(rig.sent.size() == 1U);
   CHECK(Messages::read(rig.sent[0]).body_as_OpenMirror() != nullptr);
 
+  rig.helper(Messages::link());  // passed over
   rig.helper(Messages::started(800U, 1336U));
   CHECK(rig.last<Started>().ticket == 7U);
   CHECK(rig.last<Started>().deviceName == "Pixel");
@@ -200,12 +201,8 @@ TEST_CASE("SharedMirror: the reason of each end") {
   rig.run();
   std::string why;
   SECTION("the helper says why") {
-    rig.helper(Messages::failed("the device went away"));
+    rig.closed("the device went away");
     why = "the device went away";
-  }
-  SECTION("the helper ends") {
-    rig.closed("the helper ended");
-    why = "the helper ended";
   }
   SECTION("the decoder fails") {
     rig.decoder.failure = base::Error{base::ERROR_CODE_IO, "bad video"};
@@ -298,7 +295,7 @@ TEST_CASE("SharedMirror: the displays, with the built-in screen first") {
     CHECK_FALSE(listed.displays[1].device.has_value());
   }
   SECTION("the helper has none") {
-    rig.helper(Messages::failed("no such device"));
+    rig.closed("no such device");
     CHECK(rig.last<DisplaysListed>().error.value_or(base::Error{}).message ==
           "no such device");
   }
@@ -336,7 +333,7 @@ TEST_CASE("SharedMirror: the calls of the app reach the helper's channel") {
   mirror.start(requestOf(1U));
   run();
   REQUIRE(reactor.opened.size() == 1U);
-  CHECK(std::holds_alternative<ports::MirrorHelper>(reactor.endpoints[0]));
+  CHECK(std::holds_alternative<ports::HelperService>(reactor.endpoints[0]));
   CHECK(mirror.drain().size() == 1U);
   reactor.emit(ports::Opened{reactor.opened[0]});
   reactor.emit(

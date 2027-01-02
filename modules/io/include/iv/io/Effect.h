@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -59,9 +60,10 @@ struct ServeAdb {
   uint32_t channel = 0U;
 };
 
-// The process of a channel serves the mirrors. None: no process does. See
-// ports::Reactor::serveMirrorsFrom.
-struct ServeMirrors {
+// The process of a channel serves a ports::HelperService. None: no process
+// does. See ports::Reactor::serveFrom.
+struct ServeService {
+  std::string service;
   std::optional<uint32_t> channel;
 };
 
@@ -91,7 +93,7 @@ struct Submit {
 
 using Effect = std::variant<Open, Send, CloseInput, Close, PauseRead,
                             ResumeRead, StartTimer, CancelTimer, Submit, UseAdb,
-                            ServeAdb, ServeMirrors>;
+                            ServeAdb, ServeService>;
 
 // The timer that a feature started fired.
 struct TimerFired {

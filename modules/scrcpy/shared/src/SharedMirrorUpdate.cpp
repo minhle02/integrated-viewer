@@ -37,13 +37,18 @@ base::Error ioError(std::string i_message) {
   return {base::ERROR_CODE_IO, std::move(i_message)};
 }
 
+io::Open openOf(const SharedWork& i_work) {
+  return {i_work.number,
+          ports::HelperService{std::string(ports::HelperService::MIRROR)}};
+}
+
 // Opens the channel of a piece of work, and starts its limit.
 SharedWork begin(SharedMirrorState& o_state,
                  const std::chrono::milliseconds i_limit, Outs& o_out) {
   const SharedWork work{
       .number = o_state.nextNumber, .opened = false, .lastTry = {}};
   o_state.nextNumber += SharedMirrorUpdate::WORK_NUMBERS;
-  effect(o_out, io::Open{work.number, ports::MirrorHelper{}});
+  effect(o_out, openOf(work));
   effect(o_out, io::StartTimer{work.number, i_limit});
   return work;
 }
@@ -179,9 +184,7 @@ void onRunMessage(SharedMirrorState& o_state, HelperMessage&& i_message,
           [&](HelperPacket& i_packet) {
             onPacket(o_state, std::move(i_packet), o_out);
           },
-          [&](HelperFailed& i_failed) {
-            failRun(o_state, std::move(i_failed.reason), o_out);
-          },
+          [](const HelperOther&) {},
           [&](const HelperDisplays&) { failRun(o_state, BAD_MESSAGE, o_out); },
       },
       i_message);
@@ -239,13 +242,8 @@ void onListing(SharedMirrorState& o_state, ports::IoEvent&& i_event,
               endListing(o_state,
                          std::move(std::get<HelperDisplays>(*message).displays),
                          std::nullopt, o_out);
-            } else if (message &&
-                       std::holds_alternative<HelperFailed>(*message)) {
-              endListing(
-                  o_state, {},
-                  ioError(std::move(std::get<HelperFailed>(*message).reason)),
-                  o_out);
-            } else {
+            } else if (!message ||
+                       !std::holds_alternative<HelperOther>(*message)) {
               endListing(o_state, {}, ioError(BAD_MESSAGE), o_out);
             }
           },
@@ -272,7 +270,7 @@ bool isOf(const SharedWork& i_work, const uint32_t i_number) {
 
 void onTimer(SharedMirrorState& o_state, const uint32_t i_timer, Outs& o_out) {
   const auto retry = [&o_out](const SharedWork& i_work) {
-    effect(o_out, io::Open{i_work.number, ports::MirrorHelper{}});
+    effect(o_out, openOf(i_work));
   };
   if (o_state.run && isOf(o_state.run->work, i_timer)) {
     const SharedWork& work = o_state.run->work;

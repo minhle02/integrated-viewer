@@ -6,26 +6,6 @@ import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
 
-class TouchAction(object):
-    Down = 0
-    Up = 1
-    Move = 2
-
-
-class KeyAction(object):
-    Down = 0
-    Up = 1
-
-
-class Input(object):
-    NONE = 0
-    Touch = 1
-    Scroll = 2
-    Key = 3
-    Text = 4
-    BackOrScreenOn = 5
-
-
 class Body(object):
     NONE = 0
     Hello = 1
@@ -38,15 +18,8 @@ class Body(object):
     Data = 8
     Failed = 9
     Status = 10
-    ListDisplays = 11
-    OpenMirror = 12
-    MirrorInput = 13
-    RequestKeyFrame = 14
-    Displays = 15
-    MirrorStarted = 16
-    MirrorSized = 17
-    MirrorPacket = 18
-    Link = 19
+    OpenService = 11
+    Payload = 12
 
 
 class Hello(object):
@@ -445,782 +418,69 @@ def StatusEnd(builder):
 
 
 
-class Touch(object):
+class OpenService(object):
     __slots__ = ['_tab']
 
     @classmethod
     def GetRootAs(cls, buf, offset=0):
         n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = Touch()
+        x = OpenService()
         x.Init(buf, n + offset)
         return x
 
     @classmethod
-    def GetRootAsTouch(cls, buf, offset=0):
+    def GetRootAsOpenService(cls, buf, offset=0):
         """This method is deprecated. Please switch to GetRootAs."""
         return cls.GetRootAs(buf, offset)
     @classmethod
-    def TouchBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
+    def OpenServiceBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
         return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
 
-    # Touch
+    # OpenService
     def Init(self, buf, pos):
         self._tab = flatbuffers.table.Table(buf, pos)
 
-    # Touch
-    def Action(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint8Flags, o + self._tab.Pos)
-        return 0
-
-    # Touch
-    def PointerId(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Int64Flags, o + self._tab.Pos)
-        return 0
-
-    # Touch
-    def X(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Touch
-    def Y(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Touch
-    def VideoWidth(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Touch
-    def VideoHeight(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(14))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-def TouchStart(builder):
-    builder.StartObject(6)
-
-def TouchAddAction(builder, action):
-    builder.PrependUint8Slot(0, action, 0)
-
-def TouchAddPointerId(builder, pointerId):
-    builder.PrependInt64Slot(1, pointerId, 0)
-
-def TouchAddX(builder, x):
-    builder.PrependUint32Slot(2, x, 0)
-
-def TouchAddY(builder, y):
-    builder.PrependUint32Slot(3, y, 0)
-
-def TouchAddVideoWidth(builder, videoWidth):
-    builder.PrependUint32Slot(4, videoWidth, 0)
-
-def TouchAddVideoHeight(builder, videoHeight):
-    builder.PrependUint32Slot(5, videoHeight, 0)
-
-def TouchEnd(builder):
-    return builder.EndObject()
-
-
-
-class Scroll(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = Scroll()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsScroll(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def ScrollBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # Scroll
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # Scroll
-    def X(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Scroll
-    def Y(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Scroll
-    def VideoWidth(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Scroll
-    def VideoHeight(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Scroll
-    def Dx(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Float32Flags, o + self._tab.Pos)
-        return 0.0
-
-    # Scroll
-    def Dy(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(14))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Float32Flags, o + self._tab.Pos)
-        return 0.0
-
-    # Scroll
-    def Buttons(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(16))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-def ScrollStart(builder):
-    builder.StartObject(7)
-
-def ScrollAddX(builder, x):
-    builder.PrependUint32Slot(0, x, 0)
-
-def ScrollAddY(builder, y):
-    builder.PrependUint32Slot(1, y, 0)
-
-def ScrollAddVideoWidth(builder, videoWidth):
-    builder.PrependUint32Slot(2, videoWidth, 0)
-
-def ScrollAddVideoHeight(builder, videoHeight):
-    builder.PrependUint32Slot(3, videoHeight, 0)
-
-def ScrollAddDx(builder, dx):
-    builder.PrependFloat32Slot(4, dx, 0.0)
-
-def ScrollAddDy(builder, dy):
-    builder.PrependFloat32Slot(5, dy, 0.0)
-
-def ScrollAddButtons(builder, buttons):
-    builder.PrependUint32Slot(6, buttons, 0)
-
-def ScrollEnd(builder):
-    return builder.EndObject()
-
-
-
-class Key(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = Key()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsKey(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def KeyBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # Key
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # Key
-    def Action(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint8Flags, o + self._tab.Pos)
-        return 0
-
-    # Key
-    def Keycode(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Key
-    def Repeat(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Key
-    def Meta(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-def KeyStart(builder):
-    builder.StartObject(4)
-
-def KeyAddAction(builder, action):
-    builder.PrependUint8Slot(0, action, 0)
-
-def KeyAddKeycode(builder, keycode):
-    builder.PrependUint32Slot(1, keycode, 0)
-
-def KeyAddRepeat(builder, repeat):
-    builder.PrependUint32Slot(2, repeat, 0)
-
-def KeyAddMeta(builder, meta):
-    builder.PrependUint32Slot(3, meta, 0)
-
-def KeyEnd(builder):
-    return builder.EndObject()
-
-
-
-class Text(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = Text()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsText(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def TextBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # Text
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # Text
-    def Text(self):
+    # OpenService
+    def Service(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             return self._tab.String(o + self._tab.Pos)
         return None
 
-def TextStart(builder):
+def OpenServiceStart(builder):
     builder.StartObject(1)
 
-def TextAddText(builder, text):
-    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(text), 0)
+def OpenServiceAddService(builder, service):
+    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(service), 0)
 
-def TextEnd(builder):
+def OpenServiceEnd(builder):
     return builder.EndObject()
 
 
 
-class BackOrScreenOn(object):
+class Payload(object):
     __slots__ = ['_tab']
 
     @classmethod
     def GetRootAs(cls, buf, offset=0):
         n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = BackOrScreenOn()
+        x = Payload()
         x.Init(buf, n + offset)
         return x
 
     @classmethod
-    def GetRootAsBackOrScreenOn(cls, buf, offset=0):
+    def GetRootAsPayload(cls, buf, offset=0):
         """This method is deprecated. Please switch to GetRootAs."""
         return cls.GetRootAs(buf, offset)
     @classmethod
-    def BackOrScreenOnBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
+    def PayloadBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
         return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
 
-    # BackOrScreenOn
+    # Payload
     def Init(self, buf, pos):
         self._tab = flatbuffers.table.Table(buf, pos)
 
-    # BackOrScreenOn
-    def Action(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint8Flags, o + self._tab.Pos)
-        return 0
-
-def BackOrScreenOnStart(builder):
-    builder.StartObject(1)
-
-def BackOrScreenOnAddAction(builder, action):
-    builder.PrependUint8Slot(0, action, 0)
-
-def BackOrScreenOnEnd(builder):
-    return builder.EndObject()
-
-
-
-class ListDisplays(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = ListDisplays()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsListDisplays(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def ListDisplaysBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # ListDisplays
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # ListDisplays
-    def Serial(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.String(o + self._tab.Pos)
-        return None
-
-def ListDisplaysStart(builder):
-    builder.StartObject(1)
-
-def ListDisplaysAddSerial(builder, serial):
-    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(serial), 0)
-
-def ListDisplaysEnd(builder):
-    return builder.EndObject()
-
-
-
-class OpenMirror(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = OpenMirror()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsOpenMirror(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def OpenMirrorBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # OpenMirror
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # OpenMirror
-    def Serial(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.String(o + self._tab.Pos)
-        return None
-
-    # OpenMirror
-    def Display(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-def OpenMirrorStart(builder):
-    builder.StartObject(2)
-
-def OpenMirrorAddSerial(builder, serial):
-    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(serial), 0)
-
-def OpenMirrorAddDisplay(builder, display):
-    builder.PrependUint32Slot(1, display, 0)
-
-def OpenMirrorEnd(builder):
-    return builder.EndObject()
-
-
-
-class MirrorInput(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = MirrorInput()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsMirrorInput(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def MirrorInputBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # MirrorInput
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # MirrorInput
-    def InputType(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint8Flags, o + self._tab.Pos)
-        return 0
-
-    # MirrorInput
-    def Input(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            from flatbuffers.table import Table
-            obj = Table(bytearray(), 0)
-            self._tab.Union(obj, o)
-            return obj
-        return None
-
-def MirrorInputStart(builder):
-    builder.StartObject(2)
-
-def MirrorInputAddInputType(builder, inputType):
-    builder.PrependUint8Slot(0, inputType, 0)
-
-def MirrorInputAddInput(builder, input):
-    builder.PrependUOffsetTRelativeSlot(1, flatbuffers.number_types.UOffsetTFlags.py_type(input), 0)
-
-def MirrorInputEnd(builder):
-    return builder.EndObject()
-
-
-
-class RequestKeyFrame(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = RequestKeyFrame()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsRequestKeyFrame(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def RequestKeyFrameBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # RequestKeyFrame
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-def RequestKeyFrameStart(builder):
-    builder.StartObject(0)
-
-def RequestKeyFrameEnd(builder):
-    return builder.EndObject()
-
-
-
-class Display(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = Display()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsDisplay(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def DisplayBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # Display
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # Display
-    def Id(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Display
-    def Width(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Display
-    def Height(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # Display
-    def Device(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
-        if o != 0:
-            return self._tab.String(o + self._tab.Pos)
-        return None
-
-def DisplayStart(builder):
-    builder.StartObject(4)
-
-def DisplayAddId(builder, id):
-    builder.PrependUint32Slot(0, id, 0)
-
-def DisplayAddWidth(builder, width):
-    builder.PrependUint32Slot(1, width, 0)
-
-def DisplayAddHeight(builder, height):
-    builder.PrependUint32Slot(2, height, 0)
-
-def DisplayAddDevice(builder, device):
-    builder.PrependUOffsetTRelativeSlot(3, flatbuffers.number_types.UOffsetTFlags.py_type(device), 0)
-
-def DisplayEnd(builder):
-    return builder.EndObject()
-
-
-
-class Displays(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = Displays()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsDisplays(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def DisplaysBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # Displays
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # Displays
-    def Displays(self, j):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            x = self._tab.Vector(o)
-            x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
-            x = self._tab.Indirect(x)
-            obj = Display()
-            obj.Init(self._tab.Bytes, x)
-            return obj
-        return None
-
-    # Displays
-    def DisplaysLength(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.VectorLen(o)
-        return 0
-
-    # Displays
-    def DisplaysIsNone(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        return o == 0
-
-def DisplaysStart(builder):
-    builder.StartObject(1)
-
-def DisplaysAddDisplays(builder, displays):
-    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(displays), 0)
-
-def DisplaysStartDisplaysVector(builder, numElems):
-    return builder.StartVector(4, numElems, 4)
-
-def DisplaysEnd(builder):
-    return builder.EndObject()
-
-
-
-class MirrorStarted(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = MirrorStarted()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsMirrorStarted(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def MirrorStartedBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # MirrorStarted
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # MirrorStarted
-    def DeviceName(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.String(o + self._tab.Pos)
-        return None
-
-    # MirrorStarted
-    def Width(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # MirrorStarted
-    def Height(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-def MirrorStartedStart(builder):
-    builder.StartObject(3)
-
-def MirrorStartedAddDeviceName(builder, deviceName):
-    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(deviceName), 0)
-
-def MirrorStartedAddWidth(builder, width):
-    builder.PrependUint32Slot(1, width, 0)
-
-def MirrorStartedAddHeight(builder, height):
-    builder.PrependUint32Slot(2, height, 0)
-
-def MirrorStartedEnd(builder):
-    return builder.EndObject()
-
-
-
-class MirrorSized(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = MirrorSized()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsMirrorSized(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def MirrorSizedBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # MirrorSized
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # MirrorSized
-    def Width(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-    # MirrorSized
-    def Height(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
-        return 0
-
-def MirrorSizedStart(builder):
-    builder.StartObject(2)
-
-def MirrorSizedAddWidth(builder, width):
-    builder.PrependUint32Slot(0, width, 0)
-
-def MirrorSizedAddHeight(builder, height):
-    builder.PrependUint32Slot(1, height, 0)
-
-def MirrorSizedEnd(builder):
-    return builder.EndObject()
-
-
-
-class MirrorPacket(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = MirrorPacket()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsMirrorPacket(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def MirrorPacketBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # MirrorPacket
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # MirrorPacket
+    # Payload
     def Data(self, j):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
@@ -1228,105 +488,35 @@ class MirrorPacket(object):
             return self._tab.Get(flatbuffers.number_types.Uint8Flags, a + flatbuffers.number_types.UOffsetTFlags.py_type(j * 1))
         return 0
 
-    # MirrorPacket
+    # Payload
     def DataAsNumpy(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             return self._tab.GetVectorAsNumpy(flatbuffers.number_types.Uint8Flags, o)
         return 0
 
-    # MirrorPacket
+    # Payload
     def DataLength(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             return self._tab.VectorLen(o)
         return 0
 
-    # MirrorPacket
+    # Payload
     def DataIsNone(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         return o == 0
 
-    # MirrorPacket
-    def KeyFrame(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return bool(self._tab.Get(flatbuffers.number_types.BoolFlags, o + self._tab.Pos))
-        return False
+def PayloadStart(builder):
+    builder.StartObject(1)
 
-    # MirrorPacket
-    def Pts(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
-        return 0
-
-def MirrorPacketStart(builder):
-    builder.StartObject(3)
-
-def MirrorPacketAddData(builder, data):
+def PayloadAddData(builder, data):
     builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(data), 0)
 
-def MirrorPacketStartDataVector(builder, numElems):
+def PayloadStartDataVector(builder, numElems):
     return builder.StartVector(1, numElems, 1)
 
-def MirrorPacketAddKeyFrame(builder, keyFrame):
-    builder.PrependBoolSlot(1, keyFrame, 0)
-
-def MirrorPacketAddPts(builder, pts):
-    builder.PrependUint64Slot(2, pts, 0)
-
-def MirrorPacketEnd(builder):
-    return builder.EndObject()
-
-
-
-class Link(object):
-    __slots__ = ['_tab']
-
-    @classmethod
-    def GetRootAs(cls, buf, offset=0):
-        n = flatbuffers.encode.Get(flatbuffers.packer.uoffset, buf, offset)
-        x = Link()
-        x.Init(buf, n + offset)
-        return x
-
-    @classmethod
-    def GetRootAsLink(cls, buf, offset=0):
-        """This method is deprecated. Please switch to GetRootAs."""
-        return cls.GetRootAs(buf, offset)
-    @classmethod
-    def LinkBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x49\x56\x54\x4E", size_prefixed=size_prefixed)
-
-    # Link
-    def Init(self, buf, pos):
-        self._tab = flatbuffers.table.Table(buf, pos)
-
-    # Link
-    def Transport(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
-        if o != 0:
-            return self._tab.String(o + self._tab.Pos)
-        return None
-
-    # Link
-    def RoundTripMs(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Float32Flags, o + self._tab.Pos)
-        return None
-
-def LinkStart(builder):
-    builder.StartObject(2)
-
-def LinkAddTransport(builder, transport):
-    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(transport), 0)
-
-def LinkAddRoundTripMs(builder, roundTripMs):
-    builder.PrependFloat32Slot(1, roundTripMs, None)
-
-def LinkEnd(builder):
+def PayloadEnd(builder):
     return builder.EndObject()
 
 

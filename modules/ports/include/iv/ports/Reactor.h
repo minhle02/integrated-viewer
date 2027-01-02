@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -24,12 +25,16 @@ struct ChannelKey {
 // Where a channel goes: the adb server of this machine.
 struct AdbServer {};
 
-// Where a channel goes: the helper of the mirror source, which
-// Reactor::serveMirrorsFrom names. What is sent is one whole Message of
-// tunnel.fbs at a time, and each Received has one. Their channel number is the
-// reactor's: what the owner writes there is replaced. Opened says only that
-// there is a helper. Reading cannot be paused, and Sent does not come.
-struct MirrorHelper {};
+// Where a channel goes: a service of the helper that Reactor::serveFrom names
+// for it. Each send is one message of the service, and each Received has one:
+// only the two ends know what is in it. Opened says only that there is a
+// helper. Reading cannot be paused, and Sent does not come.
+struct HelperService {
+  // The services that the app has.
+  static constexpr std::string_view MIRROR = "mirror";
+
+  std::string name;
+};
 
 // Where a channel goes: a new process of a program of this machine. What the
 // channel sends goes to the process's input. Its output and its errors come in
@@ -50,7 +55,7 @@ struct Process {
   bool ownGroup = false;
 };
 
-using Endpoint = std::variant<AdbServer, Process, MirrorHelper>;
+using Endpoint = std::variant<AdbServer, Process, HelperService>;
 
 // The channel is open: bytes can be sent, and bytes come in.
 struct Opened {
@@ -131,10 +136,11 @@ class Reactor : public base::Waiter {
   // output is the reactor's from now on; its errors and its end still come to
   // the sink.
   virtual void serveAdbFrom(ChannelKey /*i_helper*/) {}
-  // The same for the channels to MirrorHelper. One helper can serve both. None:
-  // no helper serves the mirrors. Each open channel to MirrorHelper closes,
-  // with Closed, unless its helper stays.
-  virtual void serveMirrorsFrom(std::optional<ChannelKey> /*i_helper*/) {}
+  // The same for the channels to a HelperService of this name. One helper can
+  // serve adb and several services. None: no helper serves it. Each open
+  // channel to the service closes, with Closed, unless its helper stays.
+  virtual void serveFrom(const std::string& /*i_service*/,
+                         std::optional<ChannelKey> /*i_helper*/) {}
 };
 
 }  // namespace iv::ports

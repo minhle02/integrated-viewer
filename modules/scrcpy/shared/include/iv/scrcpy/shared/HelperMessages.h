@@ -38,16 +38,14 @@ struct HelperPacket {
   uint64_t pts = 0U;
 };
 
-struct HelperFailed {
-  std::string reason;
-};
+// What the app does not use, such as a newer message. It is passed over.
+struct HelperOther {};
 
 using HelperMessage = std::variant<HelperDisplays, HelperStarted, HelperSized,
-                                   HelperPacket, HelperFailed>;
+                                   HelperPacket, HelperOther>;
 
 // The messages between the app and the helper of a mirror source: each is one
-// Message of modules/platform/schema/tunnel.fbs, for a channel to
-// ports::MirrorHelper, which writes the number of the channel.
+// Message of schema/mirror.fbs, on a channel to ports::HelperService.
 class HelperMessages {
  public:
   static std::vector<std::byte> listDisplays(std::string_view i_serial);
@@ -56,7 +54,7 @@ class HelperMessages {
   static std::vector<std::byte> input(const ControlMessage& i_message);
   static std::vector<std::byte> requestKeyFrame();
 
-  // Nothing for a message that is not one of HelperMessage.
+  // Nothing for bytes that are not a Message.
   static std::optional<HelperMessage> read(
       std::span<const std::byte> i_message);
 };

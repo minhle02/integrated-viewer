@@ -67,7 +67,14 @@ The message is a FlatBuffers table of [tunnel.fbs](../../../modules/platform/sch
 | `Failed` | `reason`, text |
 | `Status` | channel 0. `connected`: whether the helper reaches its server |
 
-The union also has the messages of a [shared mirror](../shared-mirror/DESIGN.md#32-the-protocol). A helper that serves only ADB gets none of them.
+A channel can also go to a service of the helper, and not to its ADB server:
+
+| Message | Fields | From |
+|---|---|---|
+| `OpenService` | `service`, a name | The app, in place of `Open`. No reply |
+| `Payload` | `data`: one message of the service | Both sides |
+
+The service has messages of its own, which the tunnel does not know. Now there is one service, the [shared mirror](../shared-mirror/DESIGN.md#32-the-protocol). A helper that serves only ADB gets none of these. A helper answers with `Failed` to a service that it does not have.
 
 The schema can grow: a table gets new fields at its end, and the union gets new members at its end. Each side passes over a member that it does not know. A helper in another language makes its code with `flatc`.
 
@@ -138,9 +145,10 @@ class TunnelReactor final : public ports::Reactor, private ports::IoSink {
   // ports::Reactor, on the loop's thread.
   void useAdb(bool i_remote) override;  // remote: not connected until served
   void serveAdbFrom(ports::ChannelKey i_helper) override;  // a process
-  void serveMirrorsFrom(std::optional<ports::ChannelKey> i_helper) override;
-  // AdbServer channels go by the source, MirrorHelper channels to the helper
-  // of the mirrors. Other channels pass.
+  void serveFrom(const std::string& i_service,
+                 std::optional<ports::ChannelKey> i_helper) override;
+  // AdbServer channels go by the source, HelperService channels to the helper
+  // of the service. Other channels pass.
 };
 ```
 
@@ -167,7 +175,7 @@ The frame code is a class with no I/O, so that tests can use it alone.
 
 ## 6. The example: `remote-backend`
 
-[examples/remote-backend](examples/remote-backend) is a plugin whose helper is a Python script, [tunnel.py](examples/remote-backend/tunnel.py), with [tunnel_generated.py](examples/remote-backend/tunnel_generated.py), the code that `flatc` makes of the schema. A test fails when that file is not of the schema as it is now. The script names its packages in its head (PEP 723), so `uv run --script` gets them on the first run.
+[examples/remote-backend](examples/remote-backend) is a plugin whose helper is a Python script, [tunnel.py](examples/remote-backend/tunnel.py), with [tunnel_generated.py](examples/remote-backend/tunnel_generated.py) and [mirror_generated.py](examples/remote-backend/mirror_generated.py), the code that `flatc` makes of the two schemas. A test fails when a file is not of its schema as it is now. The script names its packages in its head (PEP 723), so `uv run --script` gets them on the first run.
 
 It reaches the backend of the v3 remote client: one PacketMux session over WebSocket, WebRTC, or WebRTC with a WebSocket fallback, with no login and no token. It keeps trying when the backend is away, also after the backend ended the session in order, because the app does not start a helper again. It gets its values as arguments, from the options of the plugin:
 

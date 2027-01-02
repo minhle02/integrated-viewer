@@ -52,7 +52,7 @@ struct HelperServeAdb {
   uint32_t helper = 0U;
 };
 
-// The same for the mirrors. See ports::Reactor::serveMirrorsFrom.
+// The same for the mirrors. See ports::Reactor::serveFrom.
 struct HelperServeMirrors {
   uint32_t helper = 0U;
 };

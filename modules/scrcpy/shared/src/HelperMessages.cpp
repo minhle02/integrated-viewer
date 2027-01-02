@@ -5,12 +5,12 @@
 #include <type_traits>
 #include <utility>
 
-#include "tunnel_generated.h"
+#include "mirror_generated.h"
 
 namespace iv::scrcpy {
 namespace {
 
-namespace fb = iv::tunnel::fb;
+namespace fb = iv::mirror::fb;
 
 static_assert(static_cast<uint8_t>(fb::TouchAction::Move) ==
                   TOUCH_ACTION_MOVE &&
@@ -19,17 +19,12 @@ static_assert(static_cast<uint8_t>(fb::TouchAction::Move) ==
 static_assert(static_cast<uint8_t>(fb::KeyAction::Up) == KEY_ACTION_UP &&
               static_cast<uint8_t>(fb::KeyAction::MAX) + 1 == KEY_ACTION_MAX);
 
-// The reactor writes the real one in its place, so it must be in the message,
-// which the default of the field is not.
-constexpr uint32_t ANY_CHANNEL = 1U;
-
 template <class Body>
 std::vector<std::byte> finish(flatbuffers::FlatBufferBuilder& o_builder,
                               const flatbuffers::Offset<Body> i_body) {
   fb::FinishMessageBuffer(
-      o_builder,
-      fb::CreateMessage(o_builder, ANY_CHANNEL,
-                        fb::BodyTraits<Body>::enum_value, i_body.Union()));
+      o_builder, fb::CreateMessage(o_builder, fb::BodyTraits<Body>::enum_value,
+                                   i_body.Union()));
   const auto bytes = std::as_bytes(
       std::span(o_builder.GetBufferPointer(), o_builder.GetSize()));
   return {bytes.begin(), bytes.end()};
@@ -150,10 +145,7 @@ std::optional<HelperMessage> HelperMessages::read(
   if (const auto* const displays = message.body_as_Displays()) {
     return displaysOf(*displays);
   }
-  if (const auto* const failed = message.body_as_Failed()) {
-    return HelperFailed{.reason = textOf(failed->reason())};
-  }
-  return std::nullopt;
+  return HelperOther{};
 }
 
 }  // namespace iv::scrcpy

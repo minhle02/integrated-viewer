@@ -11,7 +11,7 @@ The app reaches a mirror only through the interface [`Mirror`](../../../modules/
 | Who gives the mirror | `window.ivMirrorHost`, in `host.js` | A helper of a plugin, from `plugin.registerMirrorSource` |
 | Form of the video | A media track. The browser receives and decodes it | H.264 packets. The helper receives the track, and the app decodes |
 | What shows it | A `<video>` element | `OpenH264Sink`, as now |
-| Input and displays | Calls with plain objects | Messages of `tunnel.fbs` |
+| Input and displays | Calls with plain objects | Messages of `mirror.fbs` |
 
 ### 1.1 Philosophy
 
@@ -35,7 +35,8 @@ The app reaches a mirror only through the interface [`Mirror`](../../../modules/
 | Does a mirror source need an ADB source? | No. It needs only the serial of the device | A plugin can offer only a mirror, and the mirror also works with the local ADB source |
 | How do ADB and the mirror share one link on desktop? | The plugin returns the same helper for both sources | How to connect is the choice of the plugin. The app needs no option for it |
 | Why FlatBuffers on desktop, and plain objects on the web? | The app and a helper are two programs, and a pipe carries only bytes. The app and `host.js` are in one page, so a call can pass an object | On the web, FlatBuffers would pack each input only to unpack it in the same page, and each site would need the library. A media track cannot become bytes, so the calls would stay |
-| How do the two forms stay the same? | The same names and fields in `tunnel.fbs` and in the TypeScript interface. One set of sample inputs tests both | Two definitions can become different with time |
+| Why do the messages of a mirror have a schema of their own, and are not in `tunnel.fbs`? | The tunnel belongs to `modules/platform`, which must not know touches, displays and video | The tunnel carries the messages as bytes. A later feature with a helper brings its own schema, and the tunnel does not change. The cost: a helper needs the code of two schemas, and each message has one more wrapping |
+| How do the two forms stay the same? | The same names and fields in `mirror.fbs` and in the TypeScript interface. One set of sample inputs tests both | Two definitions can become different with time |
 | Who gives the video size? | The backend, in a message | The rule of the built-in mirror: a touch needs the video size that scrcpy knows |
 
 ## 2. Interface on the web
@@ -164,7 +165,16 @@ plugin.registerMirrorSource{ id = "lab", title = "Lab", connect = connect }
 
 ### 3.2 The protocol
 
-The helper of a mirror source uses the same protocol as the helper of an ADB source. A helper that serves only mirrors gets no ADB messages. The messages for mirrors are new members at the end of the union of [tunnel.fbs](../../../modules/platform/schema/tunnel.fbs). The rules of [remote ADB](../remote-adb/DESIGN.md#3-the-protocol) apply: the app gives the numbers of the channels, and a side passes over a member that it does not know.
+The helper of a mirror source uses the same protocol as the helper of an ADB source. A helper that serves only mirrors gets no ADB messages. The rules of [remote ADB](../remote-adb/DESIGN.md#3-the-protocol) apply: the app gives the numbers of the channels, and a side passes over a member that it does not know.
+
+Mirrors are a service of the helper, with the name `mirror`. The app opens a channel with `OpenService` of `tunnel.fbs`. Then each `Payload` on the channel, in both directions, has one message of [mirror.fbs](../../../modules/scrcpy/shared/schema/mirror.fbs), with the identifier `IVMR`. `Failed` and `Close` are those of the tunnel. `OpenService` has no reply.
+
+```
+Message of tunnel.fbs: channel 7, Payload
+  data: Message of mirror.fbs: MirrorInput, Touch, x = 120, y = 300
+```
+
+The data can start at any address. In a language that needs aligned data, such as C++, copy it before you read it.
 
 | From the app | Fields | Reply |
 |---|---|---|
@@ -172,7 +182,6 @@ The helper of a mirror source uses the same protocol as the helper of an ADB sou
 | `OpenMirror` | `serial`, `display` | `MirrorStarted`, or `Failed` |
 | `MirrorInput` | one member of the union `Input`, with the fields of `IvInput` | none |
 | `RequestKeyFrame` | none | none |
-| `Close` | none | none |
 
 | From the helper | Fields |
 |---|---|
@@ -180,14 +189,14 @@ The helper of a mirror source uses the same protocol as the helper of an ADB sou
 | `MirrorStarted` | `device_name`, `width`, `height` |
 | `MirrorSized` | `width`, `height` |
 | `MirrorPacket` | `data`, `key_frame`, `pts` |
-| `Link` | Channel 0. `transport`, `round_trip_ms` |
-| `Failed` | `reason`. The mirror is over |
+| `Link` | `transport`, `round_trip_ms`. The app passes over it for now |
 
 - `data` is one access unit of H.264 in Annex B. A key frame has its SPS and PPS in front.
+- `Failed` says why there are no displays or no mirror, or why the mirror is over. The channel is then closed.
 - The helper sends packets without a request. The app always reads them.
 - A message is at most 1 MiB, as now. If a packet is larger, the helper ends the mirror with `Failed`, and the ADB channels continue.
 - The time limits of section 2.1 apply. So a helper that does not know these messages gives an error, not an endless wait.
-- The app can send `Close` after `Displays` or `Failed`. The helper passes over it.
+- After `Displays`, the app sends `Close`. The helper has nothing more to do for the channel.
 - `MirrorStarted` comes before the first `MirrorPacket`, and the first `MirrorPacket` is a key frame.
 
 ### 3.3 The example helper
@@ -271,9 +280,9 @@ sequenceDiagram
 | `BrowserVideo`, web | Can show a media track. See section 5.2 |
 | `SharedMirrorUpdate`, in `modules/scrcpy/shared`, desktop | A feature on the device loop, which handles the messages of section 3.2. Its `Mirror` is `SharedMirror`. `HelperMessages` writes and reads the messages |
 | `DecodeQueue`, in `modules/scrcpy/mirror` | The queue of packets in front of the decoder, which both mirrors use on desktop. If more than 30 packets wait, it drops up to the last key frame, or asks for a new one |
-| `TunnelReactor` | Serves a helper for ADB, for mirrors, or for both. A channel to `ports::MirrorHelper` is a channel of the mirrors: the reactor adds and removes the length and the channel number, and the bytes of such a channel are whole messages. So this module does not know what a mirror is |
-| `iv_tunnel_schema` | The code of `tunnel.fbs`, as a target that `modules/platform` and `modules/scrcpy/shared` use |
-| `modules/plugin/helper`, `modules/io` | The effect `ServeMirrors`, which gives a helper to the mirrors, as `ServeAdb` does for ADB |
+| `TunnelReactor` | Serves a helper for ADB, for services by name, or for both. A channel to `ports::HelperService` is a channel of a service: the reactor puts each message in a `Payload` and takes it out. So this module does not know what a mirror is |
+| `mirror.fbs`, in `modules/scrcpy/shared` | The messages of a mirror. The target `iv_mirror_schema` has their code |
+| `modules/plugin/helper`, `modules/io` | The effect `ServeService`, which gives a helper to a service, as `ServeAdb` does for ADB |
 | `modules/plugin/lua`, `modules/plugin/host` | `plugin.registerMirrorSource`. Keeps the sources, runs `connect`, and takes the helper that it returns. It closes a helper when no source uses it |
 | Settings page | The option **Mirror source**. The web gets the part **Connection** if the page has `window.ivMirrorHost` |
 | Settings storage | Section `connection`, key `mirror`: `built-in`, `site` on the web, or `plugin/id` on desktop. No key: the user picked none, so the default counts. A pick of the default is kept too, because a site can change its default |
