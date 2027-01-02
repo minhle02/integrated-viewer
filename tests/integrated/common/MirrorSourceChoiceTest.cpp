@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "MemoryKvBackend.h"
 #include "MirrorSourceChoice.h"
@@ -71,7 +72,7 @@ TEST_CASE("MirrorSourceChoice: a picked source that is gone stays picked") {
   }).pick(std::string(Choice::SITE));
 
   Choice choice(&store, std::nullopt, [] {});
-  CHECK(choice.usesSite());
+  CHECK(choice.usesShared());
   REQUIRE(choice.isOffered());
   CHECK(choice.entry().spec.choices.at(1).label == "Shared mirror (missing)");
 }
@@ -88,11 +89,38 @@ TEST_CASE("MirrorSourceChoice: the option reads and writes the source") {
   CHECK(catalog.find(id)->spec.choices.at(1).label == "Lab mirror");
 
   REQUIRE(catalog.write(id, std::string(Choice::SITE)).has_value());
-  CHECK(choice.usesSite());
+  CHECK(choice.usesShared());
   CHECK_FALSE(catalog.write(id, std::string("lab/far")).has_value());
 
   catalog.reset(id);
-  CHECK_FALSE(choice.usesSite());
+  CHECK_FALSE(choice.usesShared());
+}
+
+TEST_CASE("MirrorSourceChoice: on desktop, the plugins offer the sources") {
+  kvstorage::MemoryKvBackend backend;
+  kvstorage::Store store = kvstorage::Store::open(backend);
+  std::vector<PluginMirror> offered;
+  uint32_t changes = 0U;
+  Choice choice(
+      &store, [&offered] { return offered; }, [&changes] { ++changes; });
+  CHECK_FALSE(choice.isOffered());
+  CHECK(choice.value() == Choice::BUILT_IN);
+
+  offered = {{.value = "lab/far", .title = "Lab mirror"}};
+  REQUIRE(choice.isOffered());
+  CHECK(choice.entry().spec.choices.at(1).label == "Lab mirror");
+  choice.pick(std::string(Choice::SITE));  // only on the web
+  CHECK(changes == 0U);
+  choice.pick("lab/far");
+  CHECK(changes == 1U);
+  CHECK(choice.usesShared());
+
+  // It stays picked when its plugin is gone.
+  offered.clear();
+  REQUIRE(choice.entry().spec.choices.size() == 2U);
+  CHECK(choice.entry().spec.choices.at(1).label == "lab/far (missing)");
+  choice.pick(std::nullopt);
+  CHECK_FALSE(choice.isOffered());
 }
 
 }  // namespace

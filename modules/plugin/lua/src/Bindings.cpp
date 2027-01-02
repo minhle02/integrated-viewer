@@ -11,7 +11,6 @@
 #include <string>
 #include <string_view>
 
-#include "AdbSourceBindings.h"
 #include "ArgumentBindings.h"
 #include "AssetBindings.h"
 #include "BindingSupport.h"
@@ -20,6 +19,7 @@
 #include "ConfigBindings.h"
 #include "FuzzyBindings.h"
 #include "HelperBindings.h"
+#include "HelperSourceBindings.h"
 #include "LogFieldBindings.h"
 #include "LogPaintBindings.h"
 #include "LogSourceBindings.h"
@@ -1301,7 +1301,7 @@ void Bindings::install(lua_State* const o_lua) {
   ConfigBindings::install(o_lua, -1);
   LogPaintBindings::install(o_lua, -1);
   LogFieldBindings::install(o_lua, -1);
-  AdbSourceBindings::install(o_lua, -1);
+  HelperSourceBindings::install(o_lua, -1);
   ComponentBindings::addRegister(o_lua, -1);
   lua_setglobal(o_lua, "plugin");
 

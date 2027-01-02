@@ -3,6 +3,7 @@
 #include <flatbuffers/flatbuffers.h>
 
 #include <format>
+#include <utility>
 
 #include "tunnel_generated.h"
 
@@ -13,7 +14,9 @@ namespace fb = iv::tunnel::fb;
 
 constexpr size_t NUMBER_BYTES = 4U;
 
-static_assert(static_cast<uint8_t>(fb::Body::Status) == TUNNEL_KIND_STATUS,
+static_assert(static_cast<uint8_t>(fb::Body::Status) == TUNNEL_KIND_STATUS &&
+                  static_cast<uint8_t>(fb::Body::RequestKeyFrame) ==
+                      TUNNEL_KIND_REQUEST_KEY_FRAME,
               "TunnelKind follows the union of the schema");
 static_assert(static_cast<uint8_t>(fb::Body::MAX) + 1 == TUNNEL_KIND_MAX,
               "TunnelKind follows the union of the schema");
@@ -78,6 +81,15 @@ flatbuffers::Offset<void> bodyOf(flatbuffers::FlatBufferBuilder& o_builder,
       return fb::CreateStatus(o_builder, !i_payload.empty() &&
                                              i_payload.front() == std::byte{1})
           .Union();
+    case TUNNEL_KIND_LIST_DISPLAYS:
+    case TUNNEL_KIND_OPEN_MIRROR:
+    case TUNNEL_KIND_MIRROR_INPUT:
+    case TUNNEL_KIND_REQUEST_KEY_FRAME:
+    case TUNNEL_KIND_DISPLAYS:
+    case TUNNEL_KIND_MIRROR_STARTED:
+    case TUNNEL_KIND_MIRROR_SIZED:
+    case TUNNEL_KIND_MIRROR_PACKET:
+    case TUNNEL_KIND_LINK:
     case TUNNEL_KIND_NONE:
     case TUNNEL_KIND_MAX:
       break;
@@ -85,18 +97,25 @@ flatbuffers::Offset<void> bodyOf(flatbuffers::FlatBufferBuilder& o_builder,
   return 0;
 }
 
+bool isOfApp(const TunnelKind i_kind) {
+  return (i_kind >= TUNNEL_KIND_HELLO && i_kind <= TUNNEL_KIND_CLOSE) ||
+         (i_kind >= TUNNEL_KIND_LIST_DISPLAYS &&
+          i_kind <= TUNNEL_KIND_REQUEST_KEY_FRAME);
+}
+
 // The message as a frame, if it is one that the sender sends.
 std::optional<TunnelFrame> frameOf(const fb::Message& i_message,
                                    const TunnelSender i_from) {
   const auto kind =
       static_cast<TunnelKind>(static_cast<uint8_t>(i_message.body_type()));
-  const bool app = kind >= TUNNEL_KIND_HELLO && kind <= TUNNEL_KIND_CLOSE;
-  const bool helper = kind >= TUNNEL_KIND_OPENED && kind < TUNNEL_KIND_MAX;
-  if (i_from == TUNNEL_SENDER_APP ? !app : !helper) {
+  const bool known = kind > TUNNEL_KIND_NONE && kind < TUNNEL_KIND_MAX;
+  if (!known || isOfApp(kind) != (i_from == TUNNEL_SENDER_APP)) {
     return std::nullopt;
   }
-  TunnelFrame frame{
-      .kind = kind, .channel = i_message.channel(), .payload = {}};
+  TunnelFrame frame{.kind = kind,
+                    .channel = i_message.channel(),
+                    .payload = {},
+                    .message = {}};
   if (const auto* const write = i_message.body_as_Write()) {
     frame.payload = copied(write->data());
   } else if (const auto* const receive = i_message.body_as_Receive()) {
@@ -134,6 +153,21 @@ std::vector<std::byte> TunnelFrames::encode(
   return bytes;
 }
 
+std::vector<std::byte> TunnelFrames::wrap(std::vector<std::byte> i_message,
+                                          const uint32_t i_channel) {
+  flatbuffers::Verifier verifier(
+      reinterpret_cast<const uint8_t*>(i_message.data()), i_message.size());
+  if (!fb::VerifyMessageBuffer(verifier) ||
+      !fb::GetMutableMessage(i_message.data())->mutate_channel(i_channel)) {
+    return {};
+  }
+  std::vector<std::byte> bytes;
+  bytes.reserve(NUMBER_BYTES + i_message.size());
+  append(bytes, static_cast<uint32_t>(i_message.size()));
+  bytes.insert(bytes.end(), i_message.begin(), i_message.end());
+  return bytes;
+}
+
 std::vector<std::byte> TunnelFrames::number(const uint32_t i_value) {
   std::vector<std::byte> bytes;
   append(bytes, i_value);
@@ -168,7 +202,7 @@ std::expected<std::optional<TunnelFrame>, base::Error> TunnelFrames::next() {
     }
     // A copy of its own, which starts where a message may be read.
     const std::span<const std::byte> body = rest.subspan(NUMBER_BYTES, length);
-    const std::vector<std::byte> message(body.begin(), body.end());
+    std::vector<std::byte> message(body.begin(), body.end());
     const auto* const data = reinterpret_cast<const uint8_t*>(message.data());
     flatbuffers::Verifier verifier(data, message.size());
     if (!fb::VerifyMessageBuffer(verifier)) {
@@ -176,6 +210,7 @@ std::expected<std::optional<TunnelFrame>, base::Error> TunnelFrames::next() {
     }
     m_taken += NUMBER_BYTES + length;
     if (auto frame = frameOf(*fb::GetMessage(data), m_from)) {
+      frame->message = std::move(message);
       return frame;
     }
   }

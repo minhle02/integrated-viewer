@@ -24,6 +24,13 @@ struct ChannelKey {
 // Where a channel goes: the adb server of this machine.
 struct AdbServer {};
 
+// Where a channel goes: the helper of the mirror source, which
+// Reactor::serveMirrorsFrom names. What is sent is one whole Message of
+// tunnel.fbs at a time, and each Received has one. Their channel number is the
+// reactor's: what the owner writes there is replaced. Opened says only that
+// there is a helper. Reading cannot be paused, and Sent does not come.
+struct MirrorHelper {};
+
 // Where a channel goes: a new process of a program of this machine. What the
 // channel sends goes to the process's input. Its output and its errors come in
 // as one flow, unless separateErrors. Closed comes when the process ends, with
@@ -43,7 +50,7 @@ struct Process {
   bool ownGroup = false;
 };
 
-using Endpoint = std::variant<AdbServer, Process>;
+using Endpoint = std::variant<AdbServer, Process, MirrorHelper>;
 
 // The channel is open: bytes can be sent, and bytes come in.
 struct Opened {
@@ -57,7 +64,7 @@ struct Received {
   // Of the error output of a process with separateErrors. Each output is in
   // order; the two are not in order with each other.
   bool errors = false;
-  // Not bytes of the output: what a helper that serves adb says of its source.
+  // Not bytes of the output: what a helper that serves says of its source.
   // bytes is then one byte, 1 for connected. See Reactor::serveAdbFrom.
   bool sourceStatus = false;
 };
@@ -124,6 +131,10 @@ class Reactor : public base::Waiter {
   // output is the reactor's from now on; its errors and its end still come to
   // the sink.
   virtual void serveAdbFrom(ChannelKey /*i_helper*/) {}
+  // The same for the channels to MirrorHelper. One helper can serve both. None:
+  // no helper serves the mirrors. Each open channel to MirrorHelper closes,
+  // with Closed, unless its helper stays.
+  virtual void serveMirrorsFrom(std::optional<ChannelKey> /*i_helper*/) {}
 };
 
 }  // namespace iv::ports

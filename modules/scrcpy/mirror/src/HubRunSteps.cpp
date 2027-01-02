@@ -1,6 +1,5 @@
 #include "HubRunSteps.h"
 
-#include <algorithm>
 #include <memory>
 #include <optional>
 #include <span>
@@ -9,12 +8,12 @@
 #include <variant>
 #include <vector>
 
-#include "HubTasks.h"
 #include "iv/adb/ServiceName.h"
 #include "iv/adb/SyncPush.h"
 #include "iv/base/Log.h"
 #include "iv/scrcpy/core/ControlCodec.h"
 #include "iv/scrcpy/core/ServerArgs.h"
+#include "iv/scrcpy/mirror/DecodeTask.h"
 
 namespace iv::scrcpy {
 namespace {
@@ -97,42 +96,19 @@ void releaseStart(MirrorHubState& o_state, const uint32_t i_mirror,
   }
 }
 
-void resetDecoder(MirrorHubState& o_state, const uint32_t i_mirror,
-                  HubOuts& o_out) {
-  HubMirror& mirror = o_state.mirrors.at(i_mirror);
-  if (mirror.decoder == nullptr) {
-    return;
-  }
-  if (mirror.decoderOut) {
-    mirror.resetDue = true;
-    return;
-  }
-  mirror.decoderOut = true;
-  HubBook::effect(
-      o_out,
-      io::Submit{io::EXECUTOR_ROLE_CPU,
-                 std::make_unique<DecodeTask>(
-                     o_state.self, HubDecoded{i_mirror, 0U, {}},
-                     *mirror.decoder, std::deque<ports::VideoPacket>{}, true)});
-}
-
-// Gives the decoder and the packets that wait to a task, if the decoder is
-// home.
+// Gives the decoder its next work, if it is home and there is some.
 void leaseDecoder(MirrorHubState& o_state, const uint32_t i_mirror,
                   HubOuts& o_out) {
-  HubMirror& mirror = o_state.mirrors.at(i_mirror);
-  if (mirror.decoder == nullptr || mirror.decoderOut || !mirror.run ||
-      mirror.run->waiting.empty()) {
+  std::optional<DecodeWork> work = o_state.mirrors.at(i_mirror).video.lease();
+  if (!work) {
     return;
   }
-  mirror.decoderOut = true;
+  const uint32_t run = work->run;
   HubBook::effect(
-      o_out,
-      io::Submit{
-          io::EXECUTOR_ROLE_CPU,
-          std::make_unique<DecodeTask>(
-              o_state.self, HubDecoded{i_mirror, mirror.run->base, {}},
-              *mirror.decoder, std::exchange(mirror.run->waiting, {}), false)});
+      o_out, io::Submit{io::EXECUTOR_ROLE_CPU,
+                        std::make_unique<DecodeTask<MirrorHubMsg, HubDecoded>>(
+                            o_state.self, HubDecoded{i_mirror, run, {}},
+                            std::move(*work))});
 }
 
 // Closes all of the run's channels and timers, and gives its numbers back.
@@ -164,7 +140,8 @@ void endRun(MirrorHubState& o_state, const uint32_t i_mirror,
                    i_error->message);
   }
   mirror.run.reset();
-  resetDecoder(o_state, i_mirror, o_out);
+  mirror.video.end();
+  leaseDecoder(o_state, i_mirror, o_out);
   HubBook::event(o_out, i_mirror, Stopped{ticket, std::move(i_error)});
   if (heldStart) {
     releaseStart(o_state, i_mirror, o_out);
@@ -194,7 +171,7 @@ void waitLastWords(MirrorHubState& o_state, const uint32_t i_mirror,
   }
   run.stage = RUN_STAGE_LAST_WORDS;
   run.fallback = std::move(i_fallback);
-  run.waiting.clear();
+  o_state.mirrors.at(i_mirror).video.clear();
   HubBook::effect(o_out, io::Close{run.base + Hub::CHANNEL_VIDEO});
   HubBook::effect(o_out, io::Close{run.base + Hub::CHANNEL_CONTROL});
   for (const uint32_t timer :
@@ -213,34 +190,6 @@ void sendControl(const MirrorHubState& i_state, HubRun& o_run,
                                           i_state.times.controlWrite});
   }
   ++o_run.controlQueued;
-}
-
-// Too many packets wait for the decoder: it is behind. They go up to the last
-// key frame. With none, they all go, and the server is asked for a new video.
-void trimWaiting(const MirrorHubState& i_state, HubRun& o_run, HubOuts& o_out) {
-  if (o_run.waiting.size() <= Hub::MOST_WAITING_PACKETS) {
-    return;
-  }
-  const auto key = std::ranges::find_if(
-      o_run.waiting.rbegin(), o_run.waiting.rend(),
-      [](const ports::VideoPacket& i_packet) { return i_packet.isKeyFrame; });
-  const auto keyAt =
-      key == o_run.waiting.rend()
-          ? size_t{0}
-          : static_cast<size_t>(std::distance(key, o_run.waiting.rend())) - 1U;
-  if (keyAt > 0U) {
-    IV_LOG_INFO("the decoder is behind: {} packets go, up to a key frame",
-                keyAt);
-    o_run.waiting.erase(
-        o_run.waiting.begin(),
-        o_run.waiting.begin() + static_cast<std::ptrdiff_t>(keyAt));
-    return;
-  }
-  IV_LOG_INFO("the decoder is behind: {} packets go, and a new video is asked",
-              o_run.waiting.size());
-  o_run.waiting.clear();
-  o_run.skipToKey = true;
-  sendControl(i_state, o_run, ControlCodec::resetVideo(), o_out);
 }
 
 // The data of the video channel, once the control channel is open.
@@ -263,6 +212,7 @@ void onVideo(MirrorHubState& o_state, const uint32_t i_mirror,
     endRun(o_state, i_mirror, std::move(units.error()), o_out);
     return;
   }
+  DecodeQueue& video = o_state.mirrors.at(i_mirror).video;
   for (Unit& unit : *units) {
     if (const auto* const session = std::get_if<Session>(&unit)) {
       if (session->width == 0U || session->height == 0U) {
@@ -297,10 +247,9 @@ void onVideo(MirrorHubState& o_state, const uint32_t i_mirror,
       }
     }
     auto joined = run.joiner.join(std::move(packet));
-    if (!joined || (run.skipToKey && !joined->isKeyFrame)) {
+    if (!joined) {
       continue;
     }
-    run.skipToKey = false;
     ports::VideoPacket out;
     out.bytes = std::move(joined->bytes);
     out.pts = joined->pts;
@@ -308,9 +257,11 @@ void onVideo(MirrorHubState& o_state, const uint32_t i_mirror,
     out.codec = run.sps.codec;
     out.width = run.width;
     out.height = run.height;
-    run.waiting.push_back(std::move(out));
+    video.push(std::move(out));
   }
-  trimWaiting(o_state, run, o_out);
+  if (!video.trim()) {
+    sendControl(o_state, run, ControlCodec::resetVideo(), o_out);
+  }
   leaseDecoder(o_state, i_mirror, o_out);
 }
 
@@ -569,7 +520,7 @@ void HubRunSteps::start(MirrorHubState& o_state, HubStart&& i_start,
     endRun(o_state, i_start.mirror, std::nullopt, o_out);
   }
   HubMirror& mirror = o_state.mirrors.at(i_start.mirror);
-  if (mirror.decoder == nullptr) {
+  if (!mirror.video.hasDecoder()) {
     HubBook::event(o_out, i_start.mirror,
                    Stopped{i_start.request.ticket, ioError(NO_DECODER)});
     return;
@@ -579,6 +530,7 @@ void HubRunSteps::start(MirrorHubState& o_state, HubStart&& i_start,
   run.request = std::move(i_start.request);
   run.scid = i_start.scid;
   run.modified = i_start.modified;
+  mirror.video.begin(run.base);
   mirror.run = std::move(run);
   o_state.starts.push_back(i_start.mirror);
   if (o_state.starts.size() == 1U) {
@@ -691,14 +643,9 @@ void HubRunSteps::decoded(MirrorHubState& o_state, HubDecoded&& i_decoded,
   if (found == o_state.mirrors.end()) {
     return;  // the mirror left
   }
-  HubMirror& mirror = found->second;
-  mirror.decoderOut = false;
-  if (mirror.resetDue) {
-    mirror.resetDue = false;
-    resetDecoder(o_state, i_decoded.mirror, o_out);
-    return;
-  }
-  if (i_decoded.error && mirror.run && mirror.run->base == i_decoded.run) {
+  DecodeQueue& video = found->second.video;
+  video.returned();
+  if (i_decoded.error && video.isNow(i_decoded.run)) {
     endRun(o_state, i_decoded.mirror, std::move(i_decoded.error), o_out);
     return;
   }

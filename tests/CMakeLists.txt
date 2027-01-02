@@ -110,7 +110,7 @@ iv_add_test(iv_platform_tests
     platform/StdFileSystemTest.cpp
     platform/ThreadPoolTest.cpp
     platform/TunnelReactorTest.cpp
-  DEPS iv_platform)
+  DEPS iv_platform iv_tunnel_schema)
 if(UNIX)
   target_sources(iv_platform_tests PRIVATE platform/MappedFileTest.cpp)
 endif()
@@ -216,10 +216,22 @@ iv_add_test(iv_scrcpy_app_tests
 
 iv_add_test(iv_scrcpy_mirror_tests
   SOURCES
+    scrcpy/mirror/DecodeQueueTest.cpp
     scrcpy/mirror/MirrorHubUpdateTest.cpp
     scrcpy/mirror/MirrorServiceTest.cpp
     scrcpy/mirror/MirrorSwitchTest.cpp
   DEPS iv_scrcpy_mirror)
+
+# The shared mirror on desktop, where the test is the helper.
+if(NOT EMSCRIPTEN)
+  iv_add_test(iv_scrcpy_shared_tests
+    SOURCES
+      scrcpy/shared/HelperMessagesTest.cpp
+      scrcpy/shared/SharedMirrorTest.cpp
+    DEPS iv_scrcpy_shared iv_tunnel_schema)
+  target_compile_definitions(iv_scrcpy_shared_tests PRIVATE
+    IV_SAMPLE_INPUTS="${CMAKE_CURRENT_SOURCE_DIR}/scrcpy/shared/inputs.jsonl")
+endif()
 
 # The shared mirror of the page, with a fake host and the fake browser of the
 # video tests. The samples of the inputs are for each kind of shared mirror.
@@ -558,6 +570,7 @@ if(IV_BUILD_UI)
 
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/AdbSourceTest.cpp
+      plugin/host/MirrorSourceTest.cpp
       plugin/host/FolderAssetSourceTest.cpp
       plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
       plugin/host/LogcatPanelSettingsTest.cpp

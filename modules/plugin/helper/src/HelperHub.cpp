@@ -112,6 +112,24 @@ void HelperHub::useAdb(const bool i_remote) {
 }
 
 bool HelperHub::serveAdb(const DeviceStream& i_stream) {
+  const std::optional<uint32_t> helper = flushed(i_stream);
+  if (helper) {
+    m_router.post(m_feature, HelperServeAdb{*helper});
+  }
+  return helper.has_value();
+}
+
+bool HelperHub::serveMirrors(const DeviceStream& i_stream) {
+  const std::optional<uint32_t> helper = flushed(i_stream);
+  if (helper) {
+    m_router.post(m_feature, HelperServeMirrors{*helper});
+  }
+  return helper.has_value();
+}
+
+void HelperHub::dropMirrors() { m_router.post(m_feature, HelperDropMirrors{}); }
+
+std::optional<uint32_t> HelperHub::flushed(const DeviceStream& i_stream) {
   uint32_t helper = 0U;
   std::shared_ptr<jobs::JobStream> stream;
   {
@@ -127,7 +145,7 @@ bool HelperHub::serveAdb(const DeviceStream& i_stream) {
     }
   }
   if (!stream || stream->state() == jobs::STREAM_STATE_ENDED) {
-    return false;
+    return std::nullopt;
   }
   // What the plugin wrote goes first.
   std::string bytes;
@@ -135,8 +153,7 @@ bool HelperHub::serveAdb(const DeviceStream& i_stream) {
   if (ends && (!bytes.empty() || *ends)) {
     m_router.post(m_feature, HelperWrite{helper, std::move(bytes), *ends});
   }
-  m_router.post(m_feature, HelperServeAdb{helper});
-  return true;
+  return helper;
 }
 
 bool HelperHub::adbConnected(const DeviceStream& i_stream) const {

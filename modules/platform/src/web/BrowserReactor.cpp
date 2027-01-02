@@ -123,7 +123,7 @@ void BrowserReactor::setSink(ports::IoSink& i_sink) { m_sink = &i_sink; }
 void BrowserReactor::open(const ports::ChannelKey i_channel,
                           const ports::Endpoint& i_to) {
   assert(emscripten_is_main_runtime_thread());
-  if (std::holds_alternative<ports::Process>(i_to)) {
+  if (!std::holds_alternative<ports::AdbServer>(i_to)) {
     // Not from here: the owner may be inside the pump.
     m_refused.emplace_back(ports::Closed{
         i_channel,

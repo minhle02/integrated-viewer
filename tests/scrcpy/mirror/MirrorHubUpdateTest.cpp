@@ -1343,7 +1343,7 @@ TEST_CASE(
   REQUIRE(rig.held.size() == 1U);
 
   std::string frames;
-  for (uint64_t pts = 2U; pts < 2U + Hub::MOST_WAITING_PACKETS + 1U; ++pts) {
+  for (uint64_t pts = 2U; pts < 2U + DecodeQueue::MOST_WAITING + 1U; ++pts) {
     frames += packet(0U, pts, "F");
   }
   rig.emitText(video, frames);
@@ -1370,13 +1370,13 @@ TEST_CASE("MirrorHubUpdate: few packets that wait are kept") {
   rig.hold = true;
   rig.emitText(video, packet(CONFIG, 0U, config()) + packet(KEY, 1U, "K0"));
   std::string frames;
-  for (uint64_t pts = 2U; pts < 2U + Hub::MOST_WAITING_PACKETS; ++pts) {
+  for (uint64_t pts = 2U; pts < 2U + DecodeQueue::MOST_WAITING; ++pts) {
     frames += packet(0U, pts, "F");
   }
   rig.emitText(video, frames);
   CHECK(rig.sentOn(base + Hub::CHANNEL_CONTROL).empty());
   rig.release();
-  CHECK(rig.decoder.packets.size() == 1U + Hub::MOST_WAITING_PACKETS);
+  CHECK(rig.decoder.packets.size() == 1U + DecodeQueue::MOST_WAITING);
 }
 
 TEST_CASE("MirrorHubUpdate: a stop while the decoder is out resets it after") {

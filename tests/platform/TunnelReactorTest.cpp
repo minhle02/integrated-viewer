@@ -1,10 +1,13 @@
 // The frames of a remote ADB source, and the reactor that speaks them, with a
 // fake reactor inside: the test is the helper.
+#include <flatbuffers/flatbuffers.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -12,12 +15,17 @@
 
 #include "iv/platform/TunnelFrames.h"
 #include "iv/platform/TunnelReactor.h"
+#include "tunnel_generated.h"
 
 namespace iv::platform {
 namespace {
 
+namespace fb = iv::tunnel::fb;
+
 constexpr ports::ChannelKey HELPER{1U, 1U};
 constexpr ports::ChannelKey ADB{2U, 2U};
+constexpr ports::ChannelKey MIRROR{3U, 3U};
+constexpr ports::ChannelKey OTHER_HELPER{1U, 4U};
 
 std::vector<std::byte> bytesOf(const std::string& i_text) {
   const auto bytes = std::as_bytes(std::span(i_text));
@@ -49,6 +57,10 @@ class FakeReactor final : public ports::Reactor {
   }
   void send(ports::ChannelKey i_channel,
             std::vector<std::byte> i_bytes) override {
+    if (i_channel.local == OTHER_HELPER.local) {
+      ++toOther;
+      return;
+    }
     if (i_channel.local != HELPER.local) {
       passed.emplace_back(reinterpret_cast<const char*>(i_bytes.data()),
                           i_bytes.size());
@@ -82,6 +94,7 @@ class FakeReactor final : public ports::Reactor {
   std::vector<uint32_t> inputsClosed;
   std::vector<std::string> passed;
   std::vector<Request> requests;
+  uint32_t toOther = 0U;  // messages to OTHER_HELPER
 };
 
 class Sink final : public ports::IoSink {
@@ -309,6 +322,138 @@ TEST_CASE("TunnelReactor: hello goes first, and the status reaches the owner") {
     CHECK(received.channel.local == HELPER.local);
     CHECK(received.bytes == std::vector<std::byte>{std::byte{state}});
   }
+}
+
+// A message of a mirror, as the app gives it, with any channel but 0.
+std::vector<std::byte> messageOf(const TunnelKind i_kind) {
+  flatbuffers::FlatBufferBuilder builder;
+  if (i_kind == TUNNEL_KIND_MIRROR_SIZED) {
+    const auto body = fb::CreateMirrorSized(builder, 800U, 1336U).Union();
+    fb::FinishMessageBuffer(
+        builder, fb::CreateMessage(builder, 9U, fb::Body::MirrorSized, body));
+  } else {
+    const auto body = fb::CreateRequestKeyFrame(builder).Union();
+    fb::FinishMessageBuffer(
+        builder,
+        fb::CreateMessage(builder, 9U, fb::Body::RequestKeyFrame, body));
+  }
+  const auto bytes =
+      std::as_bytes(std::span(builder.GetBufferPointer(), builder.GetSize()));
+  return {bytes.begin(), bytes.end()};
+}
+
+// Opens the mirror's channel, and says its number.
+uint32_t openMirror(Rig& o_rig) {
+  static_cast<void>(o_rig.asked());
+  o_rig.reactor->open(MIRROR, ports::MirrorHelper{});
+  static_cast<void>(only<ports::Opened>(o_rig.take()));
+  o_rig.reactor->send(MIRROR, messageOf(TUNNEL_KIND_REQUEST_KEY_FRAME));
+  const std::vector<Request> asked = o_rig.asked();
+  REQUIRE(asked.size() == 1U);
+  CHECK(asked[0].kind == TUNNEL_KIND_REQUEST_KEY_FRAME);
+  return asked[0].channel;
+}
+
+TEST_CASE("TunnelReactor: a helper of mirrors only, with the local adb") {
+  Rig rig;
+  rig.reactor->open(MIRROR, ports::MirrorHelper{});
+  CHECK(only<ports::Closed>(rig.take()).error.has_value());
+
+  rig.reactor->serveMirrorsFrom(HELPER);
+  const std::vector<Request> hello = rig.asked();
+  REQUIRE(hello.size() == 1U);
+  CHECK(hello[0].kind == TUNNEL_KIND_HELLO);
+  const uint32_t number = openMirror(rig);
+
+  // Its messages come whole, and only those of its channel.
+  rig.fromHelper(
+      TunnelFrames::wrap(messageOf(TUNNEL_KIND_MIRROR_SIZED), number + 7U));
+  CHECK(rig.take().empty());
+  rig.fromHelper(
+      TunnelFrames::wrap(messageOf(TUNNEL_KIND_MIRROR_SIZED), number));
+  const auto events = rig.take();
+  const auto& received = only<ports::Received>(events);
+  CHECK(received.channel.local == MIRROR.local);
+  const auto* const sized =
+      fb::GetMessage(received.bytes.data())->body_as_MirrorSized();
+  REQUIRE(sized != nullptr);
+  CHECK(sized->height() == 1336U);
+
+  // adb stays on this machine.
+  rig.reactor->open(ADB, ports::AdbServer{});
+  CHECK(rig.inner->opened == std::vector<uint32_t>{ADB.local});
+
+  rig.reactor->close(MIRROR);
+  CHECK(rig.asked() == std::vector<Request>{{TUNNEL_KIND_CLOSE, number, {}}});
+  rig.fromHelper(
+      TunnelFrames::wrap(messageOf(TUNNEL_KIND_MIRROR_SIZED), number));
+  CHECK(rig.take().empty());
+}
+
+TEST_CASE("TunnelReactor: one helper for adb and the mirrors") {
+  Rig rig;
+  rig.serve();
+  rig.reactor->serveMirrorsFrom(HELPER);
+  CHECK(rig.asked().empty());  // it had its hello
+  const uint32_t adb = rig.openAdb();
+  static_cast<void>(rig.take());
+  const uint32_t mirror = openMirror(rig);
+  CHECK(mirror != adb);
+
+  SECTION("their messages do not mix") {
+    std::vector<std::byte> bytes = reply(TUNNEL_KIND_DATA, adb, "one");
+    const auto sized =
+        TunnelFrames::wrap(messageOf(TUNNEL_KIND_MIRROR_SIZED), mirror);
+    bytes.insert(bytes.end(), sized.begin(), sized.end());
+    rig.fromHelper(std::move(bytes));
+    const auto events = rig.take();
+    REQUIRE(events.size() == 2U);
+    CHECK(std::get<ports::Received>(events[0]).channel.local == ADB.local);
+    CHECK(std::get<ports::Received>(events[1]).channel.local == MIRROR.local);
+  }
+  SECTION("a change of the adb source keeps the mirror") {
+    rig.reactor->useAdb(false);
+    CHECK(rig.asked() == std::vector<Request>{{TUNNEL_KIND_CLOSE, adb, {}}});
+    CHECK(only<ports::Closed>(rig.take()).channel.local == ADB.local);
+    rig.fromHelper(
+        TunnelFrames::wrap(messageOf(TUNNEL_KIND_MIRROR_SIZED), mirror));
+    CHECK(only<ports::Received>(rig.take()).channel.local == MIRROR.local);
+  }
+  SECTION("a change of the mirror source keeps adb") {
+    rig.reactor->serveMirrorsFrom(std::nullopt);
+    CHECK(rig.asked() == std::vector<Request>{{TUNNEL_KIND_CLOSE, mirror, {}}});
+    CHECK(only<ports::Closed>(rig.take()).channel.local == MIRROR.local);
+    rig.fromHelper(reply(TUNNEL_KIND_DATA, adb, "one"));
+    CHECK(only<ports::Received>(rig.take()).channel.local == ADB.local);
+  }
+  SECTION("its end closes both") {
+    rig.inner->sink->deliver(ports::Closed{HELPER, std::nullopt, 0});
+    CHECK(rig.take().size() == 3U);  // its own end, too
+    rig.reactor->open(MIRROR, ports::MirrorHelper{});
+    CHECK(only<ports::Closed>(rig.take()).error.has_value());
+  }
+}
+
+TEST_CASE("TunnelReactor: a helper for each of adb and the mirrors") {
+  Rig rig;
+  rig.serve();
+  rig.reactor->serveMirrorsFrom(OTHER_HELPER);
+  CHECK(rig.inner->toOther == 1U);  // the hello
+  const uint32_t adb = rig.openAdb();
+  static_cast<void>(rig.take());
+  rig.reactor->open(MIRROR, ports::MirrorHelper{});
+  static_cast<void>(rig.take());
+  rig.reactor->send(MIRROR, messageOf(TUNNEL_KIND_REQUEST_KEY_FRAME));
+  CHECK(rig.inner->toOther == 2U);
+
+  // A helper has no say over the channels of the other one.
+  rig.inner->sink->deliver(
+      ports::Received{OTHER_HELPER, reply(TUNNEL_KIND_DATA, adb, "one")});
+  CHECK(rig.take().empty());
+  rig.reactor->close(OTHER_HELPER);
+  CHECK(only<ports::Closed>(rig.take()).channel.local == MIRROR.local);
+  rig.fromHelper(reply(TUNNEL_KIND_DATA, adb, "one"));
+  CHECK(only<ports::Received>(rig.take()).channel.local == ADB.local);
 }
 
 }  // namespace iv::platform

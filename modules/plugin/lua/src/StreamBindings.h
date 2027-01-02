@@ -31,6 +31,9 @@ class StreamBindings {
   // is no helper there.
   static std::shared_ptr<DeviceStream> takeHelper(lua_State* o_lua,
                                                   int32_t i_index);
+  // The stream that the handle at i_index gave up, if it is still there.
+  static std::shared_ptr<DeviceStream> givenHelper(lua_State* o_lua,
+                                                   int32_t i_index);
   // Puts the lines of the error output of each helper in the log. Once in
   // each tick.
   static void logHelperErrors(PluginContext& o_context);

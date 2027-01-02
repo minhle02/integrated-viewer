@@ -11,8 +11,8 @@
 
 namespace iv::platform {
 
-// The messages between the app and the helper of a remote ADB source: the
-// members of the union of schema/tunnel.fbs, in its order.
+// The messages between the app and the helper of a remote ADB source or of a
+// mirror source: the members of the union of schema/tunnel.fbs, in its order.
 enum TunnelKind : uint8_t {
   TUNNEL_KIND_NONE = 0,
   // From the app.
@@ -27,6 +27,17 @@ enum TunnelKind : uint8_t {
   TUNNEL_KIND_DATA,
   TUNNEL_KIND_FAILED,
   TUNNEL_KIND_STATUS,  // of channel 0
+  // Of a mirror, from the app.
+  TUNNEL_KIND_LIST_DISPLAYS,
+  TUNNEL_KIND_OPEN_MIRROR,
+  TUNNEL_KIND_MIRROR_INPUT,
+  TUNNEL_KIND_REQUEST_KEY_FRAME,
+  // Of a mirror, from the helper.
+  TUNNEL_KIND_DISPLAYS,
+  TUNNEL_KIND_MIRROR_STARTED,
+  TUNNEL_KIND_MIRROR_SIZED,
+  TUNNEL_KIND_MIRROR_PACKET,
+  TUNNEL_KIND_LINK,  // of channel 0
   TUNNEL_KIND_MAX,
 };
 
@@ -41,8 +52,11 @@ struct TunnelFrame {
   TunnelKind kind = TUNNEL_KIND_NONE;
   uint32_t channel = 0U;
   // The one value of the message: the bytes of WRITE and DATA, the text of
-  // FAILED, the number of RECEIVE (see number), one byte of STATUS.
+  // FAILED, the number of RECEIVE (see number), one byte of STATUS. Empty for
+  // the messages of a mirror.
   std::vector<std::byte> payload;
+  // The whole Message, for who reads the messages of a mirror.
+  std::vector<std::byte> message;
 };
 
 // Messages as bytes, and out of bytes that come in pieces. A frame is
@@ -55,10 +69,15 @@ class TunnelFrames {
   explicit TunnelFrames(TunnelSender i_from = TUNNEL_SENDER_HELPER)
       : m_from(i_from) {}
 
-  // i_payload as in TunnelFrame.
+  // i_payload as in TunnelFrame. Not for the messages of a mirror.
   static std::vector<std::byte> encode(
       TunnelKind i_kind, uint32_t i_channel,
       std::span<const std::byte> i_payload = {});
+
+  // A frame of a whole Message of the schema, with this channel in place of
+  // its own. Empty if the bytes are no such Message, or have no channel.
+  static std::vector<std::byte> wrap(std::vector<std::byte> i_message,
+                                     uint32_t i_channel);
 
   // A u32 as the payload of a frame, little-endian.
   static std::vector<std::byte> number(uint32_t i_value);

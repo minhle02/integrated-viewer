@@ -14,7 +14,8 @@ options::OptionPart ConnectionPart::make(plugin::PluginHost& o_host) {
   const std::string local(plugin::ConnectionSettings::LOCAL);
   std::vector<options::OptionChoice> choices{
       {.value = local, .label = "Local"}};
-  for (plugin::AdbSourceChoice& source : o_host.adbSources()) {
+  for (plugin::HelperSourceChoice& source :
+       o_host.sources(plugin::HELPER_SOURCE_ADB)) {
     choices.push_back(
         {.value = std::move(source.value), .label = std::move(source.title)});
   }

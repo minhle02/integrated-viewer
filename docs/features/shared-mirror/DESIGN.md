@@ -1,6 +1,6 @@
 # Shared mirror: design
 
-This document describes how the design meets [INTENT.md](INTENT.md). The web side is built: the app, the host of the example site, and the backend of the v3 remote client. The desktop side is not built yet. The words built-in mirror, shared mirror, mirror source, backend, link, media track and data channel have the meanings that INTENT.md gives.
+This document describes how the design meets [INTENT.md](INTENT.md). Both sides are built: the app on the web and on desktop, the host of the example site, an example helper, and the backend of the v3 remote client. The words built-in mirror, shared mirror, mirror source, backend, link, media track and data channel have the meanings that INTENT.md gives.
 
 ## 1. Summary
 
@@ -146,6 +146,21 @@ plugin.registerMirrorSource{
 - The app sends `Hello` one time to a helper, also if it serves both sources.
 - The helper ends when no source uses it. So a change of the ADB source to **Local** does not stop a mirror on the same helper.
 - After the helper ended, `connect` must return a new one. To return a helper that ended is an error of `connect`.
+- `running()` is the one method of a helper that still works after the app has it. With it, `connect` can find out if it can return the same helper again:
+
+```lua
+local tunnel
+
+local function connect()
+  if not (tunnel and tunnel:running()) then
+    tunnel = helper.spawnProcess("bin/lab-tunnel", {})
+  end
+  return tunnel
+end
+
+plugin.registerAdbSource{ id = "lab", title = "Lab", connect = connect }
+plugin.registerMirrorSource{ id = "lab", title = "Lab", connect = connect }
+```
 
 ### 3.2 The protocol
 
@@ -172,6 +187,17 @@ The helper of a mirror source uses the same protocol as the helper of an ADB sou
 - The helper sends packets without a request. The app always reads them.
 - A message is at most 1 MiB, as now. If a packet is larger, the helper ends the mirror with `Failed`, and the ADB channels continue.
 - The time limits of section 2.1 apply. So a helper that does not know these messages gives an error, not an endless wait.
+- The app can send `Close` after `Displays` or `Failed`. The helper passes over it.
+- `MirrorStarted` comes before the first `MirrorPacket`, and the first `MirrorPacket` is a key frame.
+
+### 3.3 The example helper
+
+[remote-backend](../remote-adb/examples/remote-backend) is the example of remote ADB. Now it also registers a mirror source, and its script [tunnel.py](../remote-adb/examples/remote-backend/tunnel.py) serves both over one connection.
+
+- It does on desktop what `MirrorHost.ts` does on the web: the same two video transceivers, the same `mirror` data channel, the same JSON.
+- It needs WebRTC. Over the WebSocket, it answers with `Failed` and the option to change.
+- `aiortc` has no call that gives the H.264 of a track. The script puts a queue of its own in front of the decoder of `aiortc`. This uses internals of the library, so the script permits only the versions 1.18.
+- If the app does not take 4 MiB of video, the script drops packets up to the next key frame, and asks for one.
 
 ## 4. High-level design
 
@@ -243,11 +269,12 @@ sequenceDiagram
 | `MirrorSourceChoice`, in `apps/integrated-common` | What the user picked, the default of the site, and the option of the settings page |
 | `MirrorUpdate` | One more phase, `MirrorJoining`, in place of the steps that start a server |
 | `BrowserVideo`, web | Can show a media track. See section 5.2 |
-| `SharedMirrorUpdate`, desktop | Not built. A feature on the device loop, which handles the messages of section 3.2. Its `Mirror` is `SharedMirror` |
-| `DecodeQueue`, desktop | Not built. The queue of packets in front of the decoder, moved out of `MirrorHubUpdate` so that both mirrors use it. If more than 30 packets wait, it drops up to the last key frame, or asks for a new one |
-| `TunnelReactor` | Not built. Serves a helper for ADB, for mirrors, or for both. Now it knows only one helper, for ADB. It gets a new kind of channel for mirrors: the reactor adds and removes the length and the channel number, and the bytes of such a channel are whole messages |
-| `modules/plugin/helper`, `modules/io` | Not built. An effect that gives a helper to the mirrors, as `ServeAdb` does for ADB. The hub counts the sources that use a helper |
-| `modules/plugin/lua`, `modules/plugin/host` | Not built. `plugin.registerMirrorSource`. Keeps the sources, runs `connect`, and takes the helper that it returns |
+| `SharedMirrorUpdate`, in `modules/scrcpy/shared`, desktop | A feature on the device loop, which handles the messages of section 3.2. Its `Mirror` is `SharedMirror`. `HelperMessages` writes and reads the messages |
+| `DecodeQueue`, in `modules/scrcpy/mirror` | The queue of packets in front of the decoder, which both mirrors use on desktop. If more than 30 packets wait, it drops up to the last key frame, or asks for a new one |
+| `TunnelReactor` | Serves a helper for ADB, for mirrors, or for both. A channel to `ports::MirrorHelper` is a channel of the mirrors: the reactor adds and removes the length and the channel number, and the bytes of such a channel are whole messages. So this module does not know what a mirror is |
+| `iv_tunnel_schema` | The code of `tunnel.fbs`, as a target that `modules/platform` and `modules/scrcpy/shared` use |
+| `modules/plugin/helper`, `modules/io` | The effect `ServeMirrors`, which gives a helper to the mirrors, as `ServeAdb` does for ADB |
+| `modules/plugin/lua`, `modules/plugin/host` | `plugin.registerMirrorSource`. Keeps the sources, runs `connect`, and takes the helper that it returns. It closes a helper when no source uses it |
 | Settings page | The option **Mirror source**. The web gets the part **Connection** if the page has `window.ivMirrorHost` |
 | Settings storage | Section `connection`, key `mirror`: `built-in`, `site` on the web, or `plugin/id` on desktop. No key: the user picked none, so the default counts. A pick of the default is kept too, because a site can change its default |
 | Bar of the mirror | Not built. The text of the link, if there is one. Until then, the viewer ignores `link` |
@@ -255,6 +282,8 @@ sequenceDiagram
 - On desktop, each of the two mirrors has its own `OpenH264Sink` on the same `PictureSlot`. So no decoder passes from one to the other.
 - When the source changes, the window stops both mirrors and asks for the displays again. A mirror that runs stays with the source that it started on, so its stop goes there.
 - If nothing offers the selected source, a start fails with "The mirror source is missing."
+- If `connect` failed or the helper ended, a start fails at once. The error names the log of the plugin.
+- On desktop, a start or a list of displays can come before `connect` returns. `SharedMirrorUpdate` then tries the channel again each 250 ms, inside the time limits of section 2.1.
 
 ### 5.2 The picture on the web
 
@@ -277,7 +306,7 @@ The [guide for integrators](../../guides/how-to-integrate-web.md#6-a-shared-mirr
 | Give a new viewer the last key frame and all packets after it. If they are more than about 150 KB, ask scrcpy for a new video instead | A still screen sends no packets, so the new viewer would see nothing. A large burst loses packets, and `aiortc` can send only the last 128 again |
 | If a viewer asks for a key frame while the screen is still, ask scrcpy for a new video | A still screen sends no key frame each second either |
 | Ask scrcpy for a key frame each second | A viewer that lost a packet recovers in 1 s, also if the WebRTC library ignores requests for a key frame |
-| Start with 8 Mbit/s | At 20 Mbit/s, a key frame had up to 264 packets. The receiver of `aiortc` keeps 128 by default, and cannot show a larger one |
+| Start with 8 Mbit/s | At 20 Mbit/s, a key frame had up to 264 packets. The receiver of `aiortc` that we used kept 128, and could not show a larger one |
 | Give each finger of each viewer its own pointer id | All viewers send the same ids. Two users would move one finger |
 | When a viewer leaves, lift its fingers and its keys | Else the device keeps them down |
 | Ignore a touch that has an old video size, except an `up` | The point is not correct after a rotation, but the finger must go up |
@@ -332,8 +361,10 @@ On the same link, video at 20 Mbit/s over a data channel fell to between 14 and 
 ## 8. Open points
 
 - **Freezes of about 1 s.** They came in some runs on the simulated link, also without ADB traffic. We suspect the Python receiver, which waits for a lost packet. The cause is not confirmed. If it is the receiver, it affects the helper on desktop and not the browser.
+- **The end of the app.** When the app quits, it kills its helpers at once, so the helper cannot close the connection. The backend sees after about 30 s that the viewer is gone. Until then, scrcpy runs without a viewer.
+- **Fast rotations.** With scrcpy 4.1 on a tablet, we turned the screen again and again after 1.6 s. In some turns scrcpy sent the new size, and no picture for 4 s or more. The log of the backend shows that scrcpy sent nothing, so the link is not the cause.
 - **A browser on a slow link, or one that loses packets,** is not measured.
-- **The library of the desktop helper.** `aiortc` needs a larger buffer for large key frames. Another library can be better.
+- **The library of the desktop helper.** `aiortc` 1.18 keeps 512 packets, which is about 600 KB, and cannot show a larger key frame. Another library can be better.
 - **After a fall back to the WebSocket,** the session stays there. So a shared mirror does not start until the user loads the page again.
 - **One UDP port.** The backend of the v3 remote client permits one viewer with a fixed port.
 

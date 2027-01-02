@@ -93,8 +93,9 @@ PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
           o_store != nullptr
               ? std::unique_ptr<OptionStore>(std::make_unique<KvOptionStore>(
                     *o_store, KvOptionStore::STORAGE_PREFIX))
-              : std::make_unique<MemoryOptionStore>()),
-      m_adbSource(ConnectionSettings::readSource(o_store)) {
+              : std::make_unique<MemoryOptionStore>()) {
+  m_sources.at(HELPER_SOURCE_ADB).value =
+      ConnectionSettings::readSource(o_store);
   loadAll();
 }
 
@@ -194,13 +195,15 @@ void PluginHost::setProcessHelpers(ProcessHelpers* const o_helpers) {
   }
 }
 
-std::vector<AdbSourceChoice> PluginHost::adbSources() const {
-  std::vector<AdbSourceChoice> sources;
+std::vector<HelperSourceChoice> PluginHost::sources(
+    const HelperSource i_kind) const {
+  std::vector<HelperSourceChoice> sources;
   for (const auto& plugin : m_plugins) {
     if (plugin->isOff() || plugin->error()) {
       continue;
     }
-    for (const AdbSourceSpec& spec : plugin->registry().adbSources) {
+    for (const HelperSourceSpec& spec :
+         plugin->registry().helperSources.at(i_kind)) {
       sources.push_back({.value = plugin->manifest().name + "/" + spec.id,
                          .title = spec.title});
     }
@@ -208,61 +211,102 @@ std::vector<AdbSourceChoice> PluginHost::adbSources() const {
   return sources;
 }
 
-const std::string& PluginHost::adbSource() const { return m_adbSource; }
+void PluginHost::changeSource(const HelperSource i_kind,
+                              const std::string_view i_source) {
+  for (const auto& plugin : m_plugins) {
+    plugin->disconnectSource(i_kind);
+  }
+  m_sources.at(i_kind) = {.value = std::string(i_source), .started = false};
+}
 
 void PluginHost::setAdbSource(const std::string_view i_source) {
-  if (i_source == m_adbSource) {
+  if (i_source == adbSource()) {
     return;
   }
-  for (const auto& plugin : m_plugins) {
-    plugin->disconnectAdb();
-  }
-  m_adbSource = i_source;
-  m_adbStarted = false;
+  changeSource(HELPER_SOURCE_ADB, i_source);
   if (m_store != nullptr) {
-    ConnectionSettings::writeSource(*m_store, m_adbSource);
+    ConnectionSettings::writeSource(*m_store, i_source);
   }
   if (m_helpers.processes != nullptr) {
     m_helpers.processes->useAdb(isRemote());
   }
 }
 
+void PluginHost::setMirrorSource(const std::string_view i_source) {
+  if (i_source == m_sources.at(HELPER_SOURCE_MIRROR).value) {
+    return;
+  }
+  // First, so that the mirrors hear of a change and not of a lost helper.
+  if (m_helpers.processes != nullptr) {
+    m_helpers.processes->dropMirrors();
+  }
+  changeSource(HELPER_SOURCE_MIRROR, i_source);
+}
+
+bool PluginHost::isSourceLost(const HelperSource i_kind) const {
+  if (std::ranges::any_of(m_plugins, [i_kind](const auto& i_plugin) {
+        return i_plugin->servesSource(i_kind);
+      })) {
+    return false;
+  }
+  const LuaPlugin* const source = sourcePlugin(i_kind);
+  return source == nullptr ||
+         (m_sources.at(i_kind).started && !source->connectsSource(i_kind));
+}
+
+std::optional<std::string> PluginHost::mirrorFault() const {
+  if (!isSourceLost(HELPER_SOURCE_MIRROR)) {
+    return std::nullopt;
+  }
+  const std::string& source = m_sources.at(HELPER_SOURCE_MIRROR).value;
+  const auto offered = sources(HELPER_SOURCE_MIRROR);
+  return std::ranges::find(offered, source, &HelperSourceChoice::value) ==
+                 offered.end()
+             ? "The mirror source is missing."
+             : "The helper of the mirror source does not run. The log of its "
+               "plugin can say why.";
+}
+
 AdbLink PluginHost::adbLink() const {
   if (!isRemote()) {
     return ADB_LINK_LOCAL;
   }
-  for (const auto& plugin : m_plugins) {
-    if (plugin->servesAdb()) {
-      return plugin->adbConnected() ? ADB_LINK_ON : ADB_LINK_LOADING;
-    }
+  if (isSourceLost(HELPER_SOURCE_ADB)) {
+    return ADB_LINK_FAILED;
   }
-  const LuaPlugin* const source = sourcePlugin();
-  const bool coming =
-      source != nullptr && (!m_adbStarted || source->connectsAdb());
-  return coming ? ADB_LINK_LOADING : ADB_LINK_FAILED;
+  const bool connected = std::ranges::any_of(
+      m_plugins, [](const auto& i_plugin) { return i_plugin->adbConnected(); });
+  return connected ? ADB_LINK_ON : ADB_LINK_LOADING;
 }
 
 bool PluginHost::isRemote() const {
-  return m_adbSource != ConnectionSettings::LOCAL;
+  return adbSource() != ConnectionSettings::LOCAL;
 }
 
-void PluginHost::startAdbSource() {
-  if (m_adbStarted || !isRemote() || m_helpers.processes == nullptr) {
+void PluginHost::startSources() {
+  if (m_helpers.processes == nullptr) {
     return;
   }
-  if (LuaPlugin* const plugin = sourcePlugin()) {
-    m_adbStarted = true;
-    plugin->connectAdb(
-        std::string_view(m_adbSource).substr(m_adbSource.find('/') + 1U));
+  for (uint8_t each = 0U; each < HELPER_SOURCE_MAX; ++each) {
+    const auto kind = static_cast<HelperSource>(each);
+    Source& source = m_sources.at(kind);
+    LuaPlugin* const plugin = source.started ? nullptr : sourcePlugin(kind);
+    if (plugin != nullptr) {
+      source.started = true;
+      plugin->connectSource(
+          kind,
+          std::string_view(source.value).substr(source.value.find('/') + 1U));
+    }
   }
 }
 
-LuaPlugin* PluginHost::sourcePlugin() const {
-  const size_t slash = m_adbSource.find('/');
-  if (slash == std::string::npos) {
-    return nullptr;
+LuaPlugin* PluginHost::sourcePlugin(const HelperSource i_kind) const {
+  const std::string_view source = m_sources.at(i_kind).value;
+  const size_t slash = source.find('/');
+  if (slash == std::string_view::npos) {
+    return nullptr;  // none of a plugin
   }
-  const std::string_view name = std::string_view(m_adbSource).substr(0U, slash);
+  const std::string_view name = source.substr(0U, slash);
   for (const auto& plugin : m_plugins) {
     if (plugin->manifest().name == name && !plugin->isOff() &&
         !plugin->error()) {
@@ -285,7 +329,9 @@ void PluginHost::reload() {
   m_plugins.clear();
   m_logFieldOwners.clear();
   m_cardsRun = {};
-  m_adbStarted = false;
+  for (Source& source : m_sources) {
+    source.started = false;
+  }
   loadAll();
 }
 
@@ -341,8 +387,10 @@ void PluginHost::setOff(const std::string_view i_name, const bool i_off) {
   (*same)->stop();
   same->reset();
   *same = loadOne(folder, index);
-  if (m_adbSource.starts_with(std::string(i_name) + "/")) {
-    m_adbStarted = false;
+  for (Source& source : m_sources) {
+    if (source.value.starts_with(std::string(i_name) + "/")) {
+      source.started = false;
+    }
   }
   LuaPlugin& plugin = **same;
   for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
@@ -587,7 +635,7 @@ void PluginHost::followMirrors() {
 }
 
 void PluginHost::tick() {
-  startAdbSource();
+  startSources();
   followMirrors();
   // A new display size of a mirror: the shapes of all plugins on its overlay
   // go, and each plugin hears of it. The same size after a new mirror changes

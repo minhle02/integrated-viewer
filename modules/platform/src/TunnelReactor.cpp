@@ -10,6 +10,8 @@
 namespace iv::platform {
 namespace {
 
+constexpr const char* ENDED = "the helper of the source ended";
+
 bool sameKey(const ports::ChannelKey i_one, const ports::ChannelKey i_other) {
   return i_one.owner == i_other.owner && i_one.local == i_other.local;
 }
@@ -54,6 +56,15 @@ void TunnelReactor::setSink(ports::IoSink& i_sink) { m_sink = &i_sink; }
 
 void TunnelReactor::open(const ports::ChannelKey i_channel,
                          const ports::Endpoint& i_to) {
+  if (std::holds_alternative<ports::MirrorHelper>(i_to)) {
+    if (!m_mirrorHelper) {
+      queue(closedWith(i_channel, "the mirror source is not connected"));
+      return;
+    }
+    m_mirrors.push_back({.key = i_channel, .number = ++m_lastNumber});
+    queue(ports::Opened{i_channel});
+    return;
+  }
   if (!std::holds_alternative<ports::AdbServer>(i_to)) {
     m_inner->open(i_channel, i_to);
     return;
@@ -63,7 +74,7 @@ void TunnelReactor::open(const ports::ChannelKey i_channel,
     m_inner->open(i_channel, i_to);
     return;
   }
-  if (!m_helper) {
+  if (!m_adbHelper) {
     queue(closedWith(i_channel, "the remote ADB source is not connected"));
     return;
   }
@@ -76,6 +87,16 @@ void TunnelReactor::open(const ports::ChannelKey i_channel,
 
 void TunnelReactor::send(const ports::ChannelKey i_channel,
                          std::vector<std::byte> i_bytes) {
+  if (const Mirror* const mirror = findMirror(i_channel)) {
+    std::vector<std::byte> frame =
+        TunnelFrames::wrap(std::move(i_bytes), mirror->number);
+    if (frame.empty()) {
+      IV_LOG_ERROR("a message for the mirror source is not of the schema");
+      return;
+    }
+    m_inner->send(*m_mirrorHelper, std::move(frame));
+    return;
+  }
   Remote* const channel = find(i_channel);
   if (channel == nullptr) {
     m_inner->send(i_channel, std::move(i_bytes));
@@ -89,7 +110,9 @@ void TunnelReactor::send(const ports::ChannelKey i_channel,
 }
 
 void TunnelReactor::closeInput(const ports::ChannelKey i_channel) {
-  m_inner->closeInput(i_channel);  // a channel to adb ignores it
+  if (findMirror(i_channel) == nullptr) {
+    m_inner->closeInput(i_channel);  // a channel to adb ignores it
+  }
 }
 
 void TunnelReactor::pauseRead(const ports::ChannelKey i_channel) {
@@ -97,13 +120,17 @@ void TunnelReactor::pauseRead(const ports::ChannelKey i_channel) {
     channel->paused = true;
     return;
   }
-  m_inner->pauseRead(i_channel);
+  if (findMirror(i_channel) == nullptr) {
+    m_inner->pauseRead(i_channel);
+  }
 }
 
 void TunnelReactor::resumeRead(const ports::ChannelKey i_channel) {
   Remote* const channel = find(i_channel);
   if (channel == nullptr) {
-    m_inner->resumeRead(i_channel);
+    if (findMirror(i_channel) == nullptr) {
+      m_inner->resumeRead(i_channel);
+    }
     return;
   }
   channel->paused = false;
@@ -122,19 +149,24 @@ void TunnelReactor::close(const ports::ChannelKey i_channel) {
     erase(channel->number);
     return;
   }
+  if (const Mirror* const mirror = findMirror(i_channel)) {
+    m_inner->send(*m_mirrorHelper,
+                  TunnelFrames::encode(TUNNEL_KIND_CLOSE, mirror->number));
+    std::erase_if(m_mirrors, [i_channel](const Mirror& i_one) {
+      return sameKey(i_one.key, i_channel);
+    });
+    return;
+  }
   std::erase_if(m_local, [i_channel](const ports::ChannelKey i_one) {
     return sameKey(i_one, i_channel);
   });
-  const bool helper = isHelper(i_channel);
   m_inner->close(i_channel);
-  if (helper) {
-    dropHelper("the helper of the remote ADB source ended");
-  }
+  loseHelper(i_channel, ENDED);
 }
 
 void TunnelReactor::useAdb(const bool i_remote) {
   m_remote = i_remote;
-  dropHelper("the ADB source changed");
+  dropAdb("the ADB source changed");
   for (const ports::ChannelKey channel : std::exchange(m_local, {})) {
     m_inner->close(channel);
     queue(closedWith(channel, "the ADB source changed"));
@@ -145,36 +177,33 @@ void TunnelReactor::serveAdbFrom(const ports::ChannelKey i_helper) {
   if (!m_remote) {
     return;
   }
-  dropHelper("the helper of the remote ADB source was replaced");
-  m_helper = i_helper;
-  m_frames = TunnelFrames{};
-  request(TUNNEL_KIND_HELLO, 0U);
+  dropAdb("the helper of the remote ADB source was replaced");
+  m_adbHelper = i_helper;
+  greet(i_helper);
+}
+
+void TunnelReactor::serveMirrorsFrom(
+    const std::optional<ports::ChannelKey> i_helper) {
+  if (i_helper && m_mirrorHelper && sameKey(*i_helper, *m_mirrorHelper)) {
+    return;
+  }
+  dropMirrors("the mirror source changed");
+  m_mirrorHelper = i_helper;
+  if (i_helper) {
+    greet(*i_helper);
+  }
 }
 
 void TunnelReactor::deliver(ports::IoEvent i_event) {
   const ports::ChannelKey key = keyOf(i_event);
-  if (isHelper(key)) {
-    if (auto* const received = std::get_if<ports::Received>(&i_event);
+  if (findHelper(key) != nullptr) {
+    if (const auto* const received = std::get_if<ports::Received>(&i_event);
         received != nullptr && !received->errors) {
-      m_frames.feed(received->bytes);
-      while (m_helper) {
-        auto frame = m_frames.next();
-        if (!frame) {
-          IV_LOG_ERROR("{}", frame.error().message);
-          // It ends when its input does, and its owner hears of that.
-          m_inner->closeInput(*m_helper);
-          dropHelper(frame.error().message);
-          return;
-        }
-        if (!*frame) {
-          return;
-        }
-        take(std::move(**frame));
-      }
+      read(key, received->bytes);
       return;
     }
     if (std::holds_alternative<ports::Closed>(i_event)) {
-      dropHelper("the helper of the remote ADB source ended");
+      loseHelper(key, ENDED);
     }
   } else if (std::holds_alternative<ports::Closed>(i_event)) {
     std::erase_if(m_local, [key](const ports::ChannelKey i_one) {
@@ -186,8 +215,41 @@ void TunnelReactor::deliver(ports::IoEvent i_event) {
   }
 }
 
-bool TunnelReactor::isHelper(const ports::ChannelKey i_channel) const {
-  return m_helper && sameKey(*m_helper, i_channel);
+TunnelReactor::Helper* TunnelReactor::findHelper(
+    const ports::ChannelKey i_channel) {
+  const auto found =
+      std::ranges::find_if(m_helpers, [i_channel](const Helper& i_one) {
+        return sameKey(i_one.key, i_channel);
+      });
+  return found == m_helpers.end() ? nullptr : &*found;
+}
+
+void TunnelReactor::greet(const ports::ChannelKey i_helper) {
+  if (findHelper(i_helper) != nullptr) {
+    return;  // it serves the other source
+  }
+  m_helpers.push_back({.key = i_helper, .frames = TunnelFrames{}});
+  m_inner->send(i_helper, TunnelFrames::encode(TUNNEL_KIND_HELLO, 0U));
+}
+
+void TunnelReactor::read(const ports::ChannelKey i_helper,
+                         const std::span<const std::byte> i_bytes) {
+  Helper* const helper = findHelper(i_helper);
+  helper->frames.feed(i_bytes);
+  while (true) {
+    auto frame = helper->frames.next();
+    if (!frame) {
+      IV_LOG_ERROR("{}", frame.error().message);
+      // It ends when its input does, and its owner hears of that.
+      m_inner->closeInput(i_helper);
+      loseHelper(i_helper, frame.error().message);
+      return;
+    }
+    if (!*frame) {
+      return;
+    }
+    take(i_helper, std::move(**frame));
+  }
 }
 
 TunnelReactor::Remote* TunnelReactor::find(const ports::ChannelKey i_channel) {
@@ -198,20 +260,37 @@ TunnelReactor::Remote* TunnelReactor::find(const ports::ChannelKey i_channel) {
   return found == m_channels.end() ? nullptr : &*found;
 }
 
-void TunnelReactor::take(TunnelFrame&& i_frame) {
+TunnelReactor::Mirror* TunnelReactor::findMirror(
+    const ports::ChannelKey i_channel) {
+  const auto found =
+      std::ranges::find_if(m_mirrors, [i_channel](const Mirror& i_one) {
+        return sameKey(i_one.key, i_channel);
+      });
+  return found == m_mirrors.end() ? nullptr : &*found;
+}
+
+void TunnelReactor::take(const ports::ChannelKey i_helper,
+                         TunnelFrame&& i_frame) {
   if (i_frame.kind == TUNNEL_KIND_STATUS) {
     const bool connected =
         !i_frame.payload.empty() && i_frame.payload.front() == std::byte{1};
-    if (m_helper) {
-      queue(ports::Received{.channel = *m_helper,
-                            .bytes = {std::byte{connected}},
-                            .sourceStatus = true});
+    queue(ports::Received{.channel = i_helper,
+                          .bytes = {std::byte{connected}},
+                          .sourceStatus = true});
+    return;
+  }
+  const auto mirror =
+      std::ranges::find(m_mirrors, i_frame.channel, &Mirror::number);
+  if (mirror != m_mirrors.end()) {
+    if (m_mirrorHelper && sameKey(*m_mirrorHelper, i_helper)) {
+      queue(ports::Received{mirror->key, std::move(i_frame.message)});
     }
     return;
   }
   const auto found =
       std::ranges::find(m_channels, i_frame.channel, &Remote::number);
-  if (found == m_channels.end()) {
+  if (found == m_channels.end() || !m_adbHelper ||
+      !sameKey(*m_adbHelper, i_helper)) {
     return;  // a late reply of a channel that closed
   }
   Remote& channel = *found;
@@ -263,6 +342,15 @@ void TunnelReactor::take(TunnelFrame&& i_frame) {
     case TUNNEL_KIND_RECEIVE:
     case TUNNEL_KIND_CLOSE:
     case TUNNEL_KIND_STATUS:
+    case TUNNEL_KIND_LIST_DISPLAYS:
+    case TUNNEL_KIND_OPEN_MIRROR:
+    case TUNNEL_KIND_MIRROR_INPUT:
+    case TUNNEL_KIND_REQUEST_KEY_FRAME:
+    case TUNNEL_KIND_DISPLAYS:
+    case TUNNEL_KIND_MIRROR_STARTED:
+    case TUNNEL_KIND_MIRROR_SIZED:
+    case TUNNEL_KIND_MIRROR_PACKET:
+    case TUNNEL_KIND_LINK:
     case TUNNEL_KIND_MAX:
       break;  // none of a channel
   }
@@ -270,8 +358,9 @@ void TunnelReactor::take(TunnelFrame&& i_frame) {
 
 void TunnelReactor::request(const TunnelKind i_kind, const uint32_t i_number,
                             const std::span<const std::byte> i_payload) {
-  if (m_helper) {
-    m_inner->send(*m_helper, TunnelFrames::encode(i_kind, i_number, i_payload));
+  if (m_adbHelper) {
+    m_inner->send(*m_adbHelper,
+                  TunnelFrames::encode(i_kind, i_number, i_payload));
   }
 }
 
@@ -313,11 +402,44 @@ void TunnelReactor::erase(const uint32_t i_number) {
   });
 }
 
-void TunnelReactor::dropHelper(const std::string& i_why) {
-  m_helper.reset();
+void TunnelReactor::dropAdb(const std::string& i_why) {
+  // A helper that goes on with the mirrors must free them.
+  for (const Remote& channel : m_channels) {
+    request(TUNNEL_KIND_CLOSE, channel.number);
+  }
+  m_adbHelper.reset();
   for (const Remote& channel : std::exchange(m_channels, {})) {
     queue(closedWith(channel.key, i_why));
   }
+}
+
+void TunnelReactor::dropMirrors(const std::string& i_why) {
+  if (m_mirrorHelper) {
+    for (const Mirror& mirror : m_mirrors) {
+      m_inner->send(*m_mirrorHelper,
+                    TunnelFrames::encode(TUNNEL_KIND_CLOSE, mirror.number));
+    }
+  }
+  m_mirrorHelper.reset();
+  for (const Mirror& mirror : std::exchange(m_mirrors, {})) {
+    queue(closedWith(mirror.key, i_why));
+  }
+}
+
+void TunnelReactor::loseHelper(const ports::ChannelKey i_helper,
+                               const std::string& i_why) {
+  // Reset first, so that nothing is written to it.
+  if (m_adbHelper && sameKey(*m_adbHelper, i_helper)) {
+    m_adbHelper.reset();
+    dropAdb(i_why);
+  }
+  if (m_mirrorHelper && sameKey(*m_mirrorHelper, i_helper)) {
+    m_mirrorHelper.reset();
+    dropMirrors(i_why);
+  }
+  std::erase_if(m_helpers, [i_helper](const Helper& i_one) {
+    return sameKey(i_one.key, i_helper);
+  });
 }
 
 }  // namespace iv::platform

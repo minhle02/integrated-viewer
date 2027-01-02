@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -137,6 +138,27 @@ TEST_CASE("MirrorSwitch fails where the picked source is missing") {
   CHECK(woken == 2U);
   // It never falls back to the scrcpy of the app.
   CHECK(log.empty());
+}
+
+TEST_CASE("MirrorSwitch: a shared mirror that cannot start says why") {
+  Log log;
+  FakeMirror builtIn("own", log);
+  FakeMirror shared("shared", log);
+  std::optional<std::string> fault = "no helper";
+  MirrorSwitch mirror(
+      builtIn, &shared, [] { return true; }, [] {}, [&fault] { return fault; });
+  mirror.start(requestOf(1U));
+  mirror.listDisplays("R1", 2U);
+  CHECK(log.empty());
+  const auto events = mirror.drain();
+  REQUIRE(events.size() == 2U);
+  const auto* const stopped = std::get_if<Stopped>(&events[0]);
+  REQUIRE(stopped != nullptr);
+  CHECK(stopped->error.value_or(base::Error{}).message == "no helper");
+  CHECK(std::get<DisplaysListed>(events[1]).error.has_value());
+  fault.reset();
+  mirror.start(requestOf(3U));
+  CHECK(log == Log{"shared start 3"});
 }
 
 }  // namespace

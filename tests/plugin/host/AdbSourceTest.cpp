@@ -81,7 +81,8 @@ TEST_CASE("AdbSource: a picked source connects, and its helper serves adb") {
   host.setProcessHelpers(&helpers);
   CHECK(host.adbSource() == ConnectionSettings::LOCAL);
   CHECK(host.adbLink() == ADB_LINK_LOCAL);
-  const std::vector<AdbSourceChoice> sources = host.adbSources();
+  const std::vector<HelperSourceChoice> sources =
+      host.sources(HELPER_SOURCE_ADB);
   REQUIRE(sources.size() == 1U);
   CHECK(sources[0].value == "lab/far");
   CHECK(sources[0].title == "Far lab");
@@ -140,7 +141,7 @@ TEST_CASE("AdbSource: the saved source connects at start") {
   SECTION("off, then on again") {
     host.setOff("lab", true);
     CHECK(host.adbLink() == ADB_LINK_FAILED);
-    CHECK(host.adbSources().empty());
+    CHECK(host.sources(HELPER_SOURCE_ADB).empty());
     CHECK(host.adbSource() == "lab/far");
     host.setOff("lab", false);
     host.tick();
@@ -182,7 +183,8 @@ TEST_CASE("AdbSource: the remote-backend example registers its source") {
   FakeHelpers helpers;
   PluginHost host({examples});
   host.setProcessHelpers(&helpers);
-  const std::vector<AdbSourceChoice> sources = host.adbSources();
+  const std::vector<HelperSourceChoice> sources =
+      host.sources(HELPER_SOURCE_ADB);
   REQUIRE(sources.size() == 1U);
   CHECK(sources[0].value == "remote-backend/backend");
   CHECK_FALSE(host.plugins().front()->error().has_value());

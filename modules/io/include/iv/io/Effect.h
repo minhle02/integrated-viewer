@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -58,6 +59,12 @@ struct ServeAdb {
   uint32_t channel = 0U;
 };
 
+// The process of a channel serves the mirrors. None: no process does. See
+// ports::Reactor::serveMirrorsFrom.
+struct ServeMirrors {
+  std::optional<uint32_t> channel;
+};
+
 // TimerFired comes back after the time, unless the timer is cancelled or
 // started again first.
 struct StartTimer {
@@ -82,9 +89,9 @@ struct Submit {
   std::unique_ptr<ports::Task> task;
 };
 
-using Effect =
-    std::variant<Open, Send, CloseInput, Close, PauseRead, ResumeRead,
-                 StartTimer, CancelTimer, Submit, UseAdb, ServeAdb>;
+using Effect = std::variant<Open, Send, CloseInput, Close, PauseRead,
+                            ResumeRead, StartTimer, CancelTimer, Submit, UseAdb,
+                            ServeAdb, ServeMirrors>;
 
 // The timer that a feature started fired.
 struct TimerFired {

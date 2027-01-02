@@ -3,7 +3,7 @@
 # headers are for the sources of this module only.
 iv_add_module(iv_plugin_lua
   SOURCES
-    src/AdbSourceBindings.cpp
+    src/HelperSourceBindings.cpp
     src/ArgumentBindings.cpp
     src/AssetBindings.cpp
     src/Bindings.cpp

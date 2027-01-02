@@ -33,12 +33,13 @@ plugin.registerAdbSource{
 
 - The call is valid in the load phase only.
 - The app calls `connect` when the user picks the source. It also calls `connect` when the selected source registers, at start and after a reload.
-- `connect` returns a helper of `helper.spawnProcess`. The app then owns its input and output. A later call to the helper's methods is an error.
+- `connect` returns a helper of `helper.spawnProcess`. The app then owns its input and output. A later call to the helper's methods is an error, except `running()`.
 - An error in `connect` goes to the plugin log. The source is then not connected.
 - The helper counts in the limits of helpers. Its error output goes to the plugin log.
 - When the plugin reloads or stops, the helper ends.
 - A plugin that fails in `connect` stays on. The user can pick the source again.
 - `plugin.registerAdbSource` is `nil` on the web.
+- A plugin can return the same helper for a [mirror source](../shared-mirror/DESIGN.md#31-lua). The helper then ends when no source uses it.
 
 ## 3. The protocol
 
@@ -65,6 +66,8 @@ The message is a FlatBuffers table of [tunnel.fbs](../../../modules/platform/sch
 | `Data` | `data`: 1 byte up to the asked number. No bytes: the connection ended |
 | `Failed` | `reason`, text |
 | `Status` | channel 0. `connected`: whether the helper reaches its server |
+
+The union also has the messages of a [shared mirror](../shared-mirror/DESIGN.md#32-the-protocol). A helper that serves only ADB gets none of them.
 
 The schema can grow: a table gets new fields at its end, and the union gets new members at its end. Each side passes over a member that it does not know. A helper in another language makes its code with `flatc`.
 
@@ -135,7 +138,9 @@ class TunnelReactor final : public ports::Reactor, private ports::IoSink {
   // ports::Reactor, on the loop's thread.
   void useAdb(bool i_remote) override;  // remote: not connected until served
   void serveAdbFrom(ports::ChannelKey i_helper) override;  // a process
-  // AdbServer channels go by the source; other channels pass.
+  void serveMirrorsFrom(std::optional<ports::ChannelKey> i_helper) override;
+  // AdbServer channels go by the source, MirrorHelper channels to the helper
+  // of the mirrors. Other channels pass.
 };
 ```
 

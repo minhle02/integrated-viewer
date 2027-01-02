@@ -2,10 +2,10 @@
 # decoder, the control messages, and the list of displays.
 iv_add_module(iv_scrcpy_mirror
   SOURCES
+    src/DecodeQueue.cpp
     src/HubBook.cpp
     src/HubListingSteps.cpp
     src/HubRunSteps.cpp
-    src/HubTasks.cpp
     src/MirrorHub.cpp
     src/MirrorHubUpdate.cpp
     src/MirrorService.cpp

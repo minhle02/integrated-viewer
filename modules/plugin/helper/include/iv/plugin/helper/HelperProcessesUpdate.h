@@ -52,9 +52,16 @@ struct HelperServeAdb {
   uint32_t helper = 0U;
 };
 
+// The same for the mirrors. See ports::Reactor::serveMirrorsFrom.
+struct HelperServeMirrors {
+  uint32_t helper = 0U;
+};
+struct HelperDropMirrors {};
+
 using HelperProcessesMsg =
     std::variant<ports::IoEvent, io::TimerFired, HelperStart, HelperWrite,
-                 HelperFill, HelperClose, HelperUseAdb, HelperServeAdb>;
+                 HelperFill, HelperClose, HelperUseAdb, HelperServeAdb,
+                 HelperServeMirrors, HelperDropMirrors>;
 
 // The news of the helpers.
 
@@ -80,7 +87,7 @@ struct HelperEnded {
   std::optional<std::string> error;
 };
 
-// What a helper that serves adb says: whether it reaches its source.
+// What a helper that serves says: whether it reaches its source.
 struct HelperAdbStatus {
   uint32_t helper = 0U;
   bool connected = false;
@@ -94,8 +101,10 @@ struct HelperWork {
   bool open = false;
   std::string input;  // waits for the channel to open, or for a write to end
   bool inputEnds = false;
-  bool writing = false;   // a write is given, and not yet written
-  bool serveAdb = false;  // to serve adb once nothing waits to be written
+  bool writing = false;  // a write is given, and not yet written
+  // To serve once nothing waits to be written.
+  bool serveAdb = false;
+  bool serveMirrors = false;
 };
 
 struct HelperProcessesState {

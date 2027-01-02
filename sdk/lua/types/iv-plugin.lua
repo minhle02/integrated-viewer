@@ -479,6 +479,18 @@ function plugin.showRailPage(id) end
 ---@param spec IvAdbSourceSpec
 function plugin.registerAdbSource(spec) end
 
+---@class IvMirrorSourceSpec
+---@field id string Unique among the mirror sources of the plugin; the rules of an option key.
+---@field title string The choice of "Mirror source" on the Settings page.
+---@field connect fun(): IvHelper?, string?, string? A task. Returns a helper of helper.spawnProcess, which the app then owns.
+
+---Desktop only: nil on the web. In the load phase only. A mirror that a
+---backend shares between its viewers, served by a helper over its input and
+---output. `connect` can return the helper of an ADB source that still runs.
+---The protocol is in docs/features/shared-mirror/DESIGN.md.
+---@param spec IvMirrorSourceSpec
+function plugin.registerMirrorSource(spec) end
+
 -- The logcat painters ----------------------------------------------------------
 -- docs/features/logcat-painter/DESIGN.md
 
@@ -1295,6 +1307,7 @@ function IvHelper:wait() end
 ---Ends the helper at once, and the programs that it started.
 function IvHelper:kill() end
 
+---The only method that also works after the app owns the helper.
 ---@return boolean running true until it ends
 function IvHelper:running() end
 

@@ -59,7 +59,7 @@ class WebMirror {
       : m_service(o_hub, hasDecoder() ? &m_video : nullptr, o_window.waker()),
         m_mirror(
             m_service, makeShared(m_shared, m_video, o_window),
-            [&i_mirrorSource] { return i_mirrorSource.usesSite(); },
+            [&i_mirrorSource] { return i_mirrorSource.usesShared(); },
             o_window.waker()),
         m_effects(m_mirror, o_devices),
         m_source(m_mirror, o_devices, o_window.waker()),

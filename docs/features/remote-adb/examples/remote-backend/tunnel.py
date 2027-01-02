@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#   "aiortc>=1.15.0",
+#   "aiortc>=1.18.1,<1.19",  # the class FrameTap uses its internals
 #   "flatbuffers>=25.12.19",
 #   "httpx>=0.28.1",
 #   "websockets>=16.0",
@@ -11,13 +11,16 @@
 #   "packetmux @ https://github.com/minhle02/packetmux/releases/download/v0.3.0/packetmux-0.3.0-py3-none-win_amd64.whl ; sys_platform == 'win32'",
 # ]
 # ///
-"""The ADB server of a remote backend, offered to the app on stdin and stdout.
+"""The ADB server and the shared mirrors of a remote backend, offered to the app on stdin and stdout.
 
 The tunnel is that of the v3 remote client: one PacketMux session, over WebSocket, WebRTC, or
 WebRTC with a WebSocket fallback. Where the client listens on a local port, this speaks the wire of
-docs/features/remote-adb/DESIGN.md, so nothing listens:
+docs/features/remote-adb/DESIGN.md and docs/features/shared-mirror/DESIGN.md, so nothing listens:
 
     [u32 length, little-endian] [a Message of modules/platform/schema/tunnel.fbs]
+
+The mirrors need WebRTC: the video comes on media tracks of the same peer connection, and the
+inputs go on a data channel of their own.
 
 tunnel_generated.py beside this file is that schema, as flatc writes it.
 
@@ -27,7 +30,10 @@ The script ends when its input ends. The error output goes to the plugin log.
 import argparse
 import asyncio
 import contextlib
+import json
 import logging
+import queue
+import signal
 import ssl
 import struct
 import sys
@@ -65,9 +71,15 @@ LENGTH = struct.Struct("<I")
 # app -> helper
 HELLO, OPEN, WRITE = fb.Body.Hello, fb.Body.Open, fb.Body.Write
 RECEIVE, CLOSE = fb.Body.Receive, fb.Body.Close
+LIST_DISPLAYS, OPEN_MIRROR = fb.Body.ListDisplays, fb.Body.OpenMirror
+MIRROR_INPUT, REQUEST_KEY_FRAME = fb.Body.MirrorInput, fb.Body.RequestKeyFrame
 # helper -> app
 OPENED, WRITTEN, DATA = fb.Body.Opened, fb.Body.Written, fb.Body.Data
 FAILED, STATUS = fb.Body.Failed, fb.Body.Status
+DISPLAYS, MIRROR_STARTED = fb.Body.Displays, fb.Body.MirrorStarted
+MIRROR_SIZED, MIRROR_PACKET = fb.Body.MirrorSized, fb.Body.MirrorPacket
+
+ACTIONS = ("down", "up", "move")  # of TouchAction and of KeyAction
 
 
 def _bytes_of(table) -> bytes:
@@ -79,10 +91,63 @@ def _bytes_of(table) -> bytes:
     return bytes(table._tab.Bytes[start : start + table._tab.VectorLen(offset)])
 
 
+def _table(union, kind: type):
+    """The table of a union member."""
+    table = kind()
+    table.Init(union.Bytes, union.Pos)
+    return table
+
+
+def _input_of(message) -> dict | None:
+    """An input as the mirror channel has it, or None for a kind that is not known."""
+    kind, union = message.InputType(), message.Input()
+    if kind == fb.Input.Touch:
+        touch = _table(union, fb.Touch)
+        return {
+            "type": "touch",
+            "action": ACTIONS[touch.Action()],
+            "pointerId": touch.PointerId(),
+            "x": touch.X(),
+            "y": touch.Y(),
+            "videoWidth": touch.VideoWidth(),
+            "videoHeight": touch.VideoHeight(),
+        }
+    if kind == fb.Input.Scroll:
+        scroll = _table(union, fb.Scroll)
+        return {
+            "type": "scroll",
+            "x": scroll.X(),
+            "y": scroll.Y(),
+            "videoWidth": scroll.VideoWidth(),
+            "videoHeight": scroll.VideoHeight(),
+            "dx": scroll.Dx(),
+            "dy": scroll.Dy(),
+            "buttons": scroll.Buttons(),
+        }
+    if kind == fb.Input.Key:
+        key = _table(union, fb.Key)
+        return {
+            "type": "key",
+            "action": ACTIONS[key.Action()],
+            "keycode": key.Keycode(),
+            "repeat": key.Repeat(),
+            "meta": key.Meta(),
+        }
+    if kind == fb.Input.Text:
+        return {"type": "text", "text": _table(union, fb.Text).Text().decode()}
+    if kind == fb.Input.BackOrScreenOn:
+        return {
+            "type": "backOrScreenOn",
+            "action": ACTIONS[_table(union, fb.BackOrScreenOn).Action()],
+        }
+    return None
+
+
 def read_frame() -> tuple[int, int, object] | None:
     """The next message of the app, or None at the end of the input.
 
-    Its kind, its channel, and its value: the bytes of WRITE, the number of RECEIVE, else None.
+    Its kind, its channel, and its value: the bytes of WRITE, the number of RECEIVE, the fields of
+    LIST_DISPLAYS, OPEN_MIRROR and MIRROR_INPUT for the mirror channel, else None.
     """
     head = sys.stdin.buffer.read(LENGTH.size)
     if len(head) < LENGTH.size:
@@ -94,16 +159,43 @@ def read_frame() -> tuple[int, int, object] | None:
     message = fb.Message.GetRootAs(body)
     kind = message.BodyType()
     value: object = None
-    if kind in (WRITE, RECEIVE):
-        union = message.Body()
-        table = fb.Write() if kind == WRITE else fb.Receive()
-        table.Init(union.Bytes, union.Pos)
-        value = _bytes_of(table) if kind == WRITE else table.Most()
+    if kind == WRITE:
+        value = _bytes_of(_table(message.Body(), fb.Write))
+    elif kind == RECEIVE:
+        value = _table(message.Body(), fb.Receive).Most()
+    elif kind == LIST_DISPLAYS:
+        value = {"serial": _table(message.Body(), fb.ListDisplays).Serial().decode()}
+    elif kind == OPEN_MIRROR:
+        mirror = _table(message.Body(), fb.OpenMirror)
+        value = {"serial": mirror.Serial().decode(), "displayId": mirror.Display()}
+    elif kind == MIRROR_INPUT:
+        value = _input_of(_table(message.Body(), fb.MirrorInput))
     return kind, message.Channel(), value
 
 
+def _displays(builder, displays: list[dict]) -> int:
+    tables = []
+    for display in displays:
+        device = builder.CreateString(display.get("device") or "")
+        fb.DisplayStart(builder)
+        fb.DisplayAddId(builder, display["id"])
+        fb.DisplayAddWidth(builder, display.get("width", 0))
+        fb.DisplayAddHeight(builder, display.get("height", 0))
+        fb.DisplayAddDevice(builder, device)
+        tables.append(fb.DisplayEnd(builder))
+    fb.DisplaysStartDisplaysVector(builder, len(tables))
+    for table in reversed(tables):
+        builder.PrependUOffsetTRelative(table)
+    vector = builder.EndVector()
+    fb.DisplaysStart(builder)
+    fb.DisplaysAddDisplays(builder, vector)
+    return fb.DisplaysEnd(builder)
+
+
 def write_frame(kind: int, channel: int, value: object = None) -> None:
-    """value: the bytes of DATA, the text of FAILED, the truth of STATUS."""
+    """value: the bytes of DATA, the text of FAILED, the truth of STATUS, the list of DISPLAYS,
+    (name, width, height) of MIRROR_STARTED, (width, height) of MIRROR_SIZED, and
+    (bytes, is key frame, microseconds) of MIRROR_PACKET."""
     builder = flatbuffers.Builder(256)
     if kind == DATA:
         data = builder.CreateByteVector(value)
@@ -119,6 +211,27 @@ def write_frame(kind: int, channel: int, value: object = None) -> None:
         fb.StatusStart(builder)
         fb.StatusAddConnected(builder, value)
         body = fb.StatusEnd(builder)
+    elif kind == DISPLAYS:
+        body = _displays(builder, value)
+    elif kind == MIRROR_STARTED:
+        name = builder.CreateString(value[0])
+        fb.MirrorStartedStart(builder)
+        fb.MirrorStartedAddDeviceName(builder, name)
+        fb.MirrorStartedAddWidth(builder, value[1])
+        fb.MirrorStartedAddHeight(builder, value[2])
+        body = fb.MirrorStartedEnd(builder)
+    elif kind == MIRROR_SIZED:
+        fb.MirrorSizedStart(builder)
+        fb.MirrorSizedAddWidth(builder, value[0])
+        fb.MirrorSizedAddHeight(builder, value[1])
+        body = fb.MirrorSizedEnd(builder)
+    elif kind == MIRROR_PACKET:
+        data = builder.CreateByteVector(value[0])
+        fb.MirrorPacketStart(builder)
+        fb.MirrorPacketAddData(builder, data)
+        fb.MirrorPacketAddKeyFrame(builder, value[1])
+        fb.MirrorPacketAddPts(builder, value[2])
+        body = fb.MirrorPacketEnd(builder)
     else:  # an empty table
         start, end = {
             OPENED: (fb.OpenedStart, fb.OpenedEnd),
@@ -184,9 +297,10 @@ class RtcTransport(Transport):
     kind = "webrtc"
     max_message_size = 60 * 1024  # SCTP messages are limited to 64 KiB
 
-    def __init__(self, pc, channel) -> None:
+    def __init__(self, pc, channel, mirrors: "MirrorLink") -> None:
         self.pc = pc
         self.channel = channel
+        self.mirrors = mirrors
         self.opened = asyncio.Event()
         self.inbox: asyncio.Queue[bytes | None] = asyncio.Queue()
         self.low = asyncio.Event()
@@ -237,6 +351,180 @@ class RtcTransport(Transport):
             self.closed = True
             self.inbox.put_nowait(None)
             self.low.set()
+            self.mirrors.lose()
+
+
+# --- The mirrors ---------------------------------------------------------------------------------
+
+MIRROR_CHANNEL_LABEL = "mirror"
+MIRROR_CHANNEL_ID = 1
+MIRROR_TRACKS = 2  # the mirrors that one connection can show at a time
+MIRROR_WAIT_SECONDS = 10.0  # for the connection. Less than the limits of the app
+MOVES_HIGH_WATER = 16 * 1024  # above this much queued input, the moves of a finger are dropped
+VIDEO_HIGH_WATER = 4 * 1024 * 1024  # above this much video that the app did not take, it is dropped
+
+
+class FrameTap(queue.Queue):
+    """Takes the place of the queue in front of aiortc's decoder, and gives each frame away.
+
+    aiortc puts H.264 frames in order, in Annex B, after the repair of lost packets. The app
+    decodes them, so the decoder of aiortc gets only the None that ends it.
+    """
+
+    def __init__(self, on_frame) -> None:
+        super().__init__()
+        self.on_frame = on_frame
+
+    def put(self, item, *args, **options) -> None:
+        if item is None:
+            super().put(None, *args, **options)
+            return
+        _, frame = item
+        self.on_frame(frame.data, frame.timestamp * 1_000_000 // 90_000)
+
+
+class Mirror:
+    """One mirror of the app. Its video can come before the message that it started."""
+
+    def __init__(self, number: int, track: int) -> None:
+        self.number = number
+        self.track = track
+        self.started = False
+        self.needs_key = True
+        self.early: list[tuple[bytes, bool, int]] = []  # from a key frame on
+
+
+class MirrorLink:
+    """The mirrors on one peer connection. Made before its offer.
+
+    The number of an app channel is the id of its messages. tell(kind, number, value) writes to the
+    app, and returns False when a packet had no room.
+    """
+
+    def __init__(self, pc, tell) -> None:
+        self.tell = tell
+        self.mirrors: dict[int, Mirror] = {}
+        self.lists: set[int] = set()
+        self.channel = pc.createDataChannel(
+            MIRROR_CHANNEL_LABEL, ordered=True, negotiated=True, id=MIRROR_CHANNEL_ID
+        )
+        self.channel.on("message", self._on_message)
+        self.channel.on("close", self.lose)
+        self.receivers = [self._add_receiver(pc, track) for track in range(MIRROR_TRACKS)]
+
+    def list_displays(self, number: int, fields: dict) -> None:
+        self.lists.add(number)
+        self._send("displays", number, fields)
+
+    def open(self, number: int, fields: dict) -> None:
+        used = {mirror.track for mirror in self.mirrors.values()}
+        track = next((t for t in range(MIRROR_TRACKS) if t not in used), None)
+        if track is None:
+            self.tell(FAILED, number, f"the tunnel can show {MIRROR_TRACKS} mirrors at a time")
+            return
+        self.mirrors[number] = Mirror(number, track)
+        self._send("open", number, {"track": track, **fields})
+
+    def input(self, number: int, value: dict) -> None:
+        if number not in self.mirrors:
+            return
+        # A slow link must not show old moves one after the other.
+        if value.get("action") == "move" and self.channel.bufferedAmount > MOVES_HIGH_WATER:
+            return
+        self._send("input", number, {"input": value})
+
+    async def request_key_frame(self, number: int) -> None:
+        if mirror := self.mirrors.get(number):
+            receiver = self.receivers[mirror.track]
+            for source in receiver.getSynchronizationSources():
+                await receiver._send_rtcp_pli(source.source)
+
+    def close(self, number: int) -> None:
+        self.lists.discard(number)
+        if self.mirrors.pop(number, None):
+            self._send("close", number, {})
+
+    def lose(self) -> None:
+        """The connection is gone. Safe to call again."""
+        numbers = [*self.mirrors, *self.lists]
+        self.mirrors.clear()
+        self.lists.clear()
+        for number in numbers:
+            self.tell(FAILED, number, "the connection to the backend was lost")
+
+    def _add_receiver(self, pc, track: int):
+        receiver = pc.addTransceiver("video", direction="recvonly").receiver
+        receiver._RTCRtpReceiver__decoder_queue = FrameTap(
+            lambda data, pts: self._on_frame(track, data, pts)
+        )
+        return receiver
+
+    def _send(self, kind: str, number: int, fields: dict) -> None:
+        if self.channel.readyState == "open":
+            self.channel.send(json.dumps({"type": kind, "id": number, **fields}))
+        elif kind != "close":
+            self.lose()
+
+    def _on_frame(self, track: int, data: bytes, pts: int) -> None:
+        mirror = next((m for m in self.mirrors.values() if m.track == track), None)
+        if mirror is None:
+            return
+        is_key = _is_key_frame(data)
+        if mirror.needs_key and not is_key:
+            return
+        mirror.needs_key = False
+        packet = (data, is_key, pts)
+        if mirror.started:
+            self._pass_on(mirror, packet)
+        else:
+            # The track can still have the end of the mirror before: the last key frame counts.
+            mirror.early = [packet] if is_key else [*mirror.early, packet]
+
+    def _pass_on(self, mirror: Mirror, packet: tuple[bytes, bool, int]) -> None:
+        if not self.tell(MIRROR_PACKET, mirror.number, packet):
+            mirror.needs_key = True
+            task = asyncio.ensure_future(self.request_key_frame(mirror.number))
+            task.add_done_callback(lambda done: done.cancelled() or done.exception())
+
+    def _on_message(self, text: object) -> None:
+        try:
+            message = json.loads(text)
+            kind, number = message["type"], message["id"]
+            if number in self.lists and kind in ("displays", "failed"):
+                self.lists.discard(number)
+                if kind == "displays":
+                    self.tell(DISPLAYS, number, message["displays"])
+                else:
+                    self.tell(FAILED, number, message["reason"])
+            elif mirror := self.mirrors.get(number):
+                self._on_mirror(mirror, kind, message)
+        except (KeyError, TypeError, ValueError) as error:
+            log.warning("a message of the mirror channel is not understood: %r", error)
+
+    def _on_mirror(self, mirror: Mirror, kind: str, message: dict) -> None:
+        if kind == "started":
+            size = message["width"], message["height"]
+            self.tell(MIRROR_STARTED, mirror.number, (message["deviceName"], *size))
+            mirror.started = True
+            early, mirror.early = mirror.early, []
+            for packet in early:
+                self._pass_on(mirror, packet)
+        elif kind == "sized":
+            self.tell(MIRROR_SIZED, mirror.number, (message["width"], message["height"]))
+        elif kind == "stopped":
+            del self.mirrors[mirror.number]
+            self.tell(FAILED, mirror.number, message["reason"])
+
+
+def _is_key_frame(data: bytes) -> bool:
+    """Whether an access unit in Annex B has a slice of an IDR picture."""
+    at = data.find(b"\x00\x00\x01")
+    while at >= 0 and at + 3 < len(data):
+        kind = data[at + 3] & 0x1F
+        if kind in (1, 5):  # the first slice tells the kind of the picture
+            return kind == 5
+        at = data.find(b"\x00\x00\x01", at + 3)
+    return False
 
 
 # --- The backend ---------------------------------------------------------------------------------
@@ -257,6 +545,8 @@ class Backend:
         self.transport = transport
         self.verify_tls = verify_tls
         self.rtc_retry_at = 0.0
+        self.tell = lambda kind, number, value: True  # to the app, for the mirrors
+        self.mirrors: MirrorLink | None = None  # of the last dial; None: not WebRTC
 
     def _http(self, timeout: float = 15.0) -> httpx.AsyncClient:
         return httpx.AsyncClient(verify=self.verify_tls, timeout=timeout)
@@ -274,9 +564,14 @@ class Backend:
             log.info("using the backend %s", self.server)
 
     async def dial(self, session_id: str) -> Transport:
+        self.mirrors = None
         if self.transport != "websocket" and time.monotonic() >= self.rtc_retry_at:
             try:
-                return await asyncio.wait_for(self._dial_rtc(session_id), RTC_ATTEMPT_SECONDS)
+                transport = await asyncio.wait_for(
+                    self._dial_rtc(session_id), RTC_ATTEMPT_SECONDS
+                )
+                self.mirrors = transport.mirrors
+                return transport
             except Exception as error:
                 if self.transport == "webrtc":
                     log.warning("WebRTC failed: %r", error)
@@ -299,7 +594,7 @@ class Backend:
         )
         return WebSocketTransport(socket)
 
-    async def _dial_rtc(self, session_id: str) -> Transport:
+    async def _dial_rtc(self, session_id: str) -> RtcTransport:
         from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 
         # Host candidates only: with no list, aiortc asks a public STUN server.
@@ -307,7 +602,7 @@ class Backend:
         channel = pc.createDataChannel(
             RTC_CHANNEL_LABEL, ordered=True, negotiated=True, id=RTC_CHANNEL_ID
         )
-        transport = RtcTransport(pc, channel)
+        transport = RtcTransport(pc, channel, MirrorLink(pc, self.tell))
         try:
             await pc.setLocalDescription(await pc.createOffer())
             async with self._http() as http:
@@ -344,14 +639,77 @@ class Tunnel:
         self.connected = asyncio.Event()
         self.greeted = False  # the app takes a status from HELLO on
         self.channels: dict[int, Channel] = {}
+        self.asks: dict[int, asyncio.Task] = {}  # of the mirrors, until the backend is asked
         self.tasks: set[asyncio.Task] = set()  # asyncio alone does not keep them
         # One thread writes the output. A full pipe holds the caller back.
         self.output = ThreadPoolExecutor(max_workers=1)
+        self.video_given = 0  # bytes, to the output thread
+        self.video_written = 0  # bytes, which only that thread counts
+        backend.tell = self.tell
 
     async def reply(self, channel: Channel, kind: int, value: object = None) -> None:
         if not channel.closed:
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(self.output, write_frame, kind, channel.number, value)
+
+    def tell(self, kind: int, number: int, value: object) -> bool:
+        """Writes for a mirror. False: a packet, which the app is too slow to take."""
+        if kind != MIRROR_PACKET:
+            self.output.submit(write_frame, kind, number, value)
+            return True
+        size = len(value[0])
+        if self.video_given - self.video_written > VIDEO_HIGH_WATER:
+            return False
+        self.video_given += size
+
+        def write() -> None:
+            write_frame(kind, number, value)
+            self.video_written += size
+
+        self.output.submit(write)
+        return True
+
+    async def ask(self, kind: int, number: int, fields: dict) -> None:
+        """Asks the backend for the displays or for a mirror, once it is connected."""
+        try:
+            await asyncio.wait_for(self.connected.wait(), MIRROR_WAIT_SECONDS)
+        except TimeoutError:
+            self.tell(FAILED, number, "not connected to the backend")
+            return
+        mirrors = self.backend.mirrors
+        if mirrors is None:
+            self.tell(
+                FAILED,
+                number,
+                "the shared mirror needs WebRTC, and the tunnel uses WebSocket. "
+                "Set Transport to webrtc in the options of the plugin.",
+            )
+        elif kind == LIST_DISPLAYS:
+            mirrors.list_displays(number, fields)
+        else:
+            mirrors.open(number, fields)
+
+    def keep(self, coroutine) -> asyncio.Task:
+        task = asyncio.create_task(coroutine)
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+        return task
+
+    def take_of_mirror(self, kind: int, number: int, value: object) -> None:
+        mirrors = self.backend.mirrors
+        if kind in (LIST_DISPLAYS, OPEN_MIRROR):
+            task = self.asks[number] = self.keep(self.ask(kind, number, value))
+            task.add_done_callback(lambda _: self.asks.pop(number, None))
+        elif kind == CLOSE and number in self.asks:
+            self.asks[number].cancel()
+        elif mirrors is None:
+            return  # it is lost already
+        elif kind == MIRROR_INPUT and value is not None:
+            mirrors.input(number, value)
+        elif kind == REQUEST_KEY_FRAME:
+            self.keep(mirrors.request_key_frame(number))
+        elif kind == CLOSE:
+            mirrors.close(number)
 
     def tell_status(self) -> None:
         """Says whether the backend is reached. The app shows it."""
@@ -453,9 +811,7 @@ class Tunnel:
             self.tell_status()
         elif kind == OPEN:
             channel = self.channels[number] = Channel(number)
-            task = asyncio.create_task(self.carry(channel))
-            self.tasks.add(task)
-            task.add_done_callback(self.tasks.discard)
+            self.keep(self.carry(channel))
         elif channel := self.channels.get(number):
             if kind == WRITE:
                 channel.writes.put_nowait(value)
@@ -466,6 +822,8 @@ class Tunnel:
                 channel.closed = True
                 channel.writes.put_nowait(None)
                 del self.channels[number]
+        else:
+            self.take_of_mirror(kind, number, value)
 
     async def run(self) -> None:
         loop = asyncio.get_running_loop()
@@ -478,6 +836,10 @@ class Tunnel:
             loop.call_soon_threadsafe(ended.set)
 
         threading.Thread(target=read_input, daemon=True).start()
+        # The app asks a helper to end with a signal first. To close the connection matters: else the
+        # backend keeps the mirrors for about 30 s. Windows has no such signal.
+        with contextlib.suppress(NotImplementedError):
+            loop.add_signal_handler(signal.SIGTERM, ended.set)
         session = asyncio.create_task(self.stay_connected())
         session.add_done_callback(lambda _: ended.set())
         await ended.wait()  # the app closed the input, or the script failed

@@ -47,10 +47,14 @@ void sendInput(const uint32_t i_helper, HelperWork& o_work, Outs& o_out) {
 // written to it.
 void serveWhenWritten(const uint32_t i_helper, HelperWork& o_work,
                       Outs& o_out) {
-  if (o_work.serveAdb && o_work.open && !o_work.writing &&
-      o_work.input.empty()) {
-    o_work.serveAdb = false;
+  if (!o_work.open || o_work.writing || !o_work.input.empty()) {
+    return;
+  }
+  if (std::exchange(o_work.serveAdb, false)) {
     effect(o_out, io::ServeAdb{i_helper});
+  }
+  if (std::exchange(o_work.serveMirrors, false)) {
+    effect(o_out, io::ServeMirrors{i_helper});
   }
 }
 
@@ -124,6 +128,20 @@ HelperProcessesUpdate::apply(State i_state, Msg&& i_msg) {
                    }
                    found->second.serveAdb = true;
                    serveWhenWritten(i_serve.helper, found->second, out);
+                 },
+                 [&](const HelperServeMirrors& i_serve) {
+                   const auto found = i_state.helpers.find(i_serve.helper);
+                   if (found == i_state.helpers.end()) {
+                     return;
+                   }
+                   found->second.serveMirrors = true;
+                   serveWhenWritten(i_serve.helper, found->second, out);
+                 },
+                 [&](const HelperDropMirrors&) {
+                   for (auto& [helper, work] : i_state.helpers) {
+                     work.serveMirrors = false;
+                   }
+                   effect(out, io::ServeMirrors{std::nullopt});
                  },
                  [&](HelperStart& i_start) {
                    if (!i_state.helpers.try_emplace(i_start.helper).second) {
