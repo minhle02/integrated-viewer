@@ -72,6 +72,7 @@ This section lists the features and the pages that describe them. Each feature h
 | [ADB streaming](features/adb-streaming/INTENT.md) | Live logs from devices over ADB |
 | [Save](features/save/INTENT.md) | Saving streams and logs to a file |
 | [Explorer](features/explorer/INTENT.md) | The file explorer, the side panel, past streams, and the files of a host |
+| [Drag and drop](features/drag-and-drop/INTENT.md) | A drop of log files on the Log panel, which opens them as **Open files** does. On desktop, also a drop of a folder, which goes to the Files tab |
 | [App and UI](features/app-ui/INTENT.md) | The app layer (Elm Architecture), the UI kit, the top bar, the theme, scrolling, the log table and bookmarks |
 | [Themes](features/themes/INTENT.md) | The five themes, each dark and light, the theme drop-down of the integrated and logcat apps, and the saved pick |
 | [User colors](features/user-colors/INTENT.md) | The 40 colors of filters and quick command groups, the same in every theme: the picker with **More colors**, and the **Color** and **Highlight** styles of a filter |

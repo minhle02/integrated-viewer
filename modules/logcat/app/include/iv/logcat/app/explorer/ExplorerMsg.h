@@ -28,6 +28,11 @@ struct FolderPressed {};
 struct FolderChosen {
   std::optional<std::filesystem::path> path;
 };
+// Folders dropped on the log. Where no folder can be opened, such as in a
+// browser, the explorer says so.
+struct FoldersDropped {
+  std::vector<std::filesystem::path> paths;
+};
 // A root is closed.
 struct RootRemoved {
   FolderRef folder;
@@ -127,10 +132,10 @@ struct SourceDeleteFailed {
 };
 
 using ExplorerMsg = std::variant<
-    ExplorerStarted, FolderPressed, FolderChosen, RootRemoved, FolderToggled,
-    FileTicked, FolderTicked, FileOpened, Refreshed, OpenPressed, FolderListed,
-    CacheDeletePressed, CacheDeleteConfirmed, CacheDeleteCancelled,
-    CacheDeleted, ExplorerProblemDismissed, DeletePressed,
+    ExplorerStarted, FolderPressed, FolderChosen, FoldersDropped, RootRemoved,
+    FolderToggled, FileTicked, FolderTicked, FileOpened, Refreshed, OpenPressed,
+    FolderListed, CacheDeletePressed, CacheDeleteConfirmed,
+    CacheDeleteCancelled, CacheDeleted, ExplorerProblemDismissed, DeletePressed,
     CapturesDeleteConfirmed, CapturesDeleteCancelled, CapturesDeleted,
     ExplorerBusyChanged, SaveTickedPressed, SourcesListed, SourceToggled,
     SourceTicked, SourceFileTicked, SourceFileOpened, SourceOpenPressed,

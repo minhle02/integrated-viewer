@@ -149,6 +149,21 @@ void on(const FolderChosen& i_msg, ExplorerState& o_state, Outs& o_out) {
   list(o_state, root, o_out);
 }
 
+void on(const FoldersDropped& i_msg, ExplorerState& o_state, Outs& o_out) {
+  if (i_msg.paths.empty()) {
+    return;
+  }
+  if (!ExplorerRows::canOpenFolders(o_state)) {
+    o_state.problem = base::Error{base::ERROR_CODE_INVALID_ARGUMENT,
+                                  "Folders cannot be opened here. Drop the "
+                                  "files in the folder instead."};
+    return;
+  }
+  for (const std::filesystem::path& path : i_msg.paths) {
+    on(FolderChosen{path}, o_state, o_out);
+  }
+}
+
 void on(const RootRemoved& i_msg, ExplorerState& o_state, Outs&) {
   const VolumeSpec* const volume =
       ExplorerRows::volumeOf(o_state, i_msg.folder.volume);

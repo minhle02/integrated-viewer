@@ -86,6 +86,7 @@ if(EMSCRIPTEN)
     src/web/BrowserAsset.cpp
     src/web/BrowserCall.cpp
     src/web/BrowserDownload.cpp
+    src/web/BrowserFileDrop.cpp
     src/web/BrowserFilePicker.cpp
     src/web/BrowserFileSystem.cpp
     src/web/BrowserKvBackend.cpp
@@ -107,6 +108,7 @@ if(EMSCRIPTEN)
   iv_add_js_library(iv_platform src/web/BrowserAsset.js)
   iv_add_js_library(iv_platform src/web/BrowserCall.js)
   iv_add_js_library(iv_platform src/web/BrowserDownload.js)
+  iv_add_js_library(iv_platform src/web/BrowserFileDrop.js)
   iv_add_js_library(iv_platform src/web/BrowserFiles.js)
   iv_add_js_library(iv_platform src/web/BrowserKv.js)
   iv_add_js_library(iv_platform src/web/BrowserNav.js)

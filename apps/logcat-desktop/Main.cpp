@@ -20,6 +20,7 @@
 #include "ConfigSettingsParts.h"
 #include "CrashReport.h"
 #include "DesktopConfigHost.h"
+#include "DesktopDrop.h"
 #include "DesktopHost.h"
 #include "DesktopSystemCalls.h"
 #include "DesktopTempSave.h"
@@ -327,8 +328,16 @@ int32_t run(const Options& i_options) {
   const apps::WindowSystemAccess systemAccess(
       plugins.host(), desktop::DesktopSystemCalls::make(screen));
   logcatEffects.setSources(logSources);
+  // Files and folders dropped on the log.
+  desktop::DesktopDrop drop(
+      screen, pool,
+      [&logcatRuntime](logcat::AppMsg i_msg) {
+        logcatRuntime.dispatch(std::move(i_msg));
+      },
+      [&shell] { shell.memory().sideTab = logcat::SIDE_TAB_EXPLORER; });
   const std::function<void()> draw = [&] {
     after = shell.draw().logcat;
+    drop.draw(after.dropZone, shell.look());
     logSources.poll();
   };
 

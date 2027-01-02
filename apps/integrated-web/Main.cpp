@@ -47,6 +47,7 @@
 #include "TerminalLink.h"
 #include "ThemeSettings.h"
 #include "WebConfigHost.h"
+#include "WebDrop.h"
 #include "WebHost.h"
 #include "WebMirror.h"
 #include "WebSystemCalls.h"
@@ -343,6 +344,7 @@ class WebApp {
         m_config.asked(*m_pageAfter.transfer, m_logcatRuntime.state().filters);
       }
       m_config.draw(m_look);
+      m_drop.draw(m_pageAfter.dropZone, m_look);
       if (pressed && *pressed < siteButtons.size()) {
         m_pressedButton = siteButtons[*pressed].id;
       }
@@ -540,6 +542,13 @@ class WebApp {
                             [this](const uint32_t i_milliseconds) {
                               m_window->redrawWithin(i_milliseconds);
                             }}),
+        m_drop(
+            m_picked,
+            [this](logcat::AppMsg i_msg) {
+              m_logcatRuntime.dispatch(std::move(i_msg));
+            },
+            [this] { m_pageMemory.sideTab = logcat::SIDE_TAB_EXPLORER; },
+            m_window->waker()),
         m_logSources(
             {.engines = m_engines,
              .host = m_plugins.host(),
@@ -827,6 +836,8 @@ class WebApp {
   apps::WebConfigHost m_configHost;
   apps::ConfigWindow m_config;
   apps::WindowConfigAccess m_configAccess;
+  // Files and folders dropped on the log of the Logcat page.
+  web::WebDrop m_drop;
   // The logs that the plugins add.
   apps::WindowLogSources m_logSources;
   apps::WindowSystemAccess m_systemAccess;

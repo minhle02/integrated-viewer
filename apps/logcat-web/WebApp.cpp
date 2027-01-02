@@ -194,6 +194,13 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                .configHost = m_configHost,
                .settings = &m_settings},
               m_fonts),
+      m_drop(
+          m_wiring.picked(),
+          [this](logcat::AppMsg i_msg) {
+            m_runtime.dispatch(std::move(i_msg));
+          },
+          [this] { m_shell.memory().sideTab = logcat::SIDE_TAB_EXPLORER; },
+          m_window->waker()),
       m_logSources({.engines = m_engines,
                     .host = m_plugins.host(),
                     .tempFiles = m_tempFiles,
@@ -279,6 +286,7 @@ void WebApp::tick() {
         apps::RailButtons::of(siteButtons);
     const apps::LogcatShellFrame frame = m_shell.draw(buttons);
     m_after = frame.logcat;
+    m_drop.draw(m_after.dropZone, m_shell.look());
     if (frame.pressed && *frame.pressed < siteButtons.size()) {
       pressed = siteButtons[*frame.pressed].id;
     }

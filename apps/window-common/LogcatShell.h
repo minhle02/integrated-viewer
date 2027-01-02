@@ -79,6 +79,9 @@ class LogcatShell {
   // What the Logcat page keeps between frames: what it offers, and its panels.
   logcat::AppViewMemory& memory() { return m_memory; }
 
+  // The theme and the fonts of the last frame.
+  const ui::Look& look() const { return m_look; }
+
  private:
   // The shell's commands are of the layouts, which this window has not.
   class NoEffects final : public mvu::EffectRunner<integrated::IntegratedCmd,

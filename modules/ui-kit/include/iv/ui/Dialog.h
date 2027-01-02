@@ -29,6 +29,9 @@ class Dialog {
   static DialogResult begin(const DialogSpec& i_spec, const Look& i_look);
   // Only after a begin() that was visible.
   static void end();
+
+  // Whether any dialog is on screen, of whoever drew it.
+  static bool isOpen();
 };
 
 }  // namespace iv::ui

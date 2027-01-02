@@ -499,6 +499,11 @@ The app opens on the Integrated page. Press **Logcat** in the rail (⌘2, Ctrl+2
 | 63 | Turn **Table borders** on in **Settings**. Look at the Logcat page, with a search, and at the logcat widget, in a dark and a light theme | Thin lines separate the rows and the columns in all three tables. No text moves. A message of several lines has a line only under its last one | |
 | 64 | With **Table borders** on, scroll, drag a column edge, select lines and give a filter a **Highlight** color | The lines stay in place under the header edges. The text stays easy to read | |
 | 65 | Close the app and start it again | The two numbers and **Table borders** are the same | |
+| 66 | On the Logcat page, drag one log from Finder (Explorer on Windows) over the window, then drop it on the log | **Drop to open logs** shows over the log. Its border gets stronger over the log. After the drop, the **Open files** dialog lists the file. The log on the screen stays until **Open** | |
+| 67 | Drop several logs, one with a Korean name, then press **Open** | The dialog lists them by name. They open in that order | |
+| 68 | Drop a folder on the log. Drop it again | The **Files** tab shows, with the folder as a root, one time. The log stays | |
+| 69 | Drag a log over the window while a stream runs, while a large log loads, and with a dialog open. Drop it on the log | The sign does not show, and the drop does nothing | |
+| 70 | Drop a log on the side panel, on the search results and on the Integrated page. Drag a log over the window, then leave the window | Nothing opens. The sign goes away | |
 
 Items 24 to 34 and 46 to 50 need a device with USB debugging enabled.
 
@@ -590,6 +595,10 @@ Keep the browser console open. If a check fails, send what the console shows.
 | 23 | Search, then press the **×** of the search results. Click a line, then change the tab | The search results show only while there is a search. The selected line stays at the bottom of the side panel, under both tabs | |
 | 24 | Press **Settings** in the rail, then **Logcat** | The settings page shows **Appearance** and **Extensions**. The log is as you left it | |
 | 25 | Set `window.ivPlugins` in `host.js` to the folder of `sdk/lua/examples/search-groups`, reload, then search with groups | The plugin is in **Extensions**, and it colors the groups | |
+| 26 | Drag one log, then several, from Finder (Explorer on Windows) and from the download list of the browser. Drop them on the log | **Drop to open logs** shows over the log. The **Open files** dialog lists the files. **Open** loads them | |
+| 27 | Drop a log of several GB. Watch the memory of the tab in the browser's task manager | The dialog shows at once. The memory does not grow by the size of the file | |
+| 28 | Drop a folder on the log | The **Files** tab says that folders cannot be opened here. The log stays | |
+| 29 | Drop a log on the side panel, and on another page of the app | Nothing opens. The browser does not leave the page | |
 
 To list the captures, run this in the console:
 

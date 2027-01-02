@@ -11,6 +11,7 @@
 #include <string_view>
 #include <utility>
 
+#include "DropCollector.h"
 #include "WindowTiming.h"
 #include "iv/base/Log.h"
 
@@ -59,6 +60,8 @@ std::expected<std::unique_ptr<Window>, base::Error> Window::create(
   }
   return window;
 }
+
+Window::Window() : m_drag(std::make_unique<DropCollector>()) {}
 
 std::expected<void, base::Error> Window::open(
     const WindowSettings& i_settings) {
@@ -263,6 +266,10 @@ void Window::chooseFolder(FolderChosen i_done) {
   SDL_ShowOpenFolderDialog(chosen, choice.release(), m_window, nullptr, false);
 }
 
+void Window::onDrop(Dropped i_dropped) { m_dropped = std::move(i_dropped); }
+
+std::optional<WindowPlace> Window::dragAt() const { return m_drag->dragAt(); }
+
 std::function<void(std::function<void()>)> Window::poster() const {
   return [inbox = m_inbox](std::function<void()> i_task) {
     {
@@ -305,6 +312,24 @@ void Window::handle(const SDL_Event& i_event) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
       m_composition.clear();
       break;
+    case SDL_EVENT_DROP_BEGIN:
+      m_drag->begin();
+      break;
+    case SDL_EVENT_DROP_POSITION:
+      m_drag->move({i_event.drop.x, i_event.drop.y});
+      break;
+    case SDL_EVENT_DROP_FILE:
+      // SDL gives names as UTF-8, on Windows too.
+      m_drag->add(reinterpret_cast<const char8_t*>(i_event.drop.data));
+      break;
+    case SDL_EVENT_DROP_COMPLETE: {
+      // Also when the drag leaves the window: then there is no path.
+      WindowDrop drop = m_drag->complete();
+      if (!drop.paths.empty() && m_dropped) {
+        m_dropped(std::move(drop));
+      }
+      break;
+    }
     // The window went to a display of another scale, or its pixels changed: all
     // that is drawn is drawn again, now and a little later, and the numbers are
     // logged.
