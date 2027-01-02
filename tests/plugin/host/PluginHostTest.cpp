@@ -564,7 +564,7 @@ TEST_CASE("PluginHost: a pack loads as its folder would") {
                           {"panel.lua", BUTTON_CARD}}));
   writePlugin(root, {.folder = "packs/folder", .name = "folder"});
   const PluginHost host({root.path() / "packs"}, {}, nullptr, nullptr,
-                        root.path() / "cache");
+                        {.packs = root.path() / "cache"});
   REQUIRE(namesOf(host) == std::vector<std::string>{"folder", "rec"});
   const LuaPlugin& pack = *host.plugins()[1];
   CHECK_FALSE(pack.error().has_value());
@@ -577,7 +577,7 @@ TEST_CASE("PluginHost: a pack that does not unpack is a broken plugin") {
   root.write("rec.ivplugin", "not a zip");
   root.write("other.ivplugin", test::zipOf({{"panel.lua", BUTTON_CARD}}));
   const PluginHost host({root.path()}, {}, nullptr, nullptr,
-                        root.path() / "cache");
+                        {.packs = root.path() / "cache"});
   REQUIRE(namesOf(host) == std::vector<std::string>{"other", "rec"});
   CHECK(host.plugins()[0]->error().has_value());
   CHECK(host.plugins()[1]->error().has_value());
@@ -653,6 +653,31 @@ TEST_CASE(
   // A key that the store refuses gives the reason.
   const auto& lines = host.plugins()[0]->log().lines();
   CHECK(lines.back().text.starts_with("nil\tbad name of a key"));
+}
+
+TEST_CASE("PluginHost: each plugin gets its own arguments, at each load") {
+  const TempFolder root;
+  const char* const script = "print(plugin.args.ticket, plugin.args.more)\n";
+  writePlugin(root, {.folder = "p/a", .name = "ay", .script = script});
+  writePlugin(root, {.folder = "p/b", .name = "bee", .script = script});
+  root.write("args/ay/ticket", "T 1\xC3\xA4");
+  root.write("args/ay/more", "");
+  root.write("args/gone/ticket", "of no plugin");
+  PluginHost host({root.path() / "p"}, {}, nullptr, nullptr,
+                  {.arguments = root.path() / "args"});
+  // What the plugin printed last, before the line of its load.
+  const auto printed = [&host](const size_t i_plugin) {
+    const auto& lines = host.plugins()[i_plugin]->log().lines();
+    REQUIRE(lines.size() >= 2U);
+    return lines[lines.size() - 2U].text;
+  };
+  CHECK(printed(0U) == "T 1\xC3\xA4\t");
+  CHECK(printed(1U) == "nil\tnil");
+  host.reload();
+  CHECK(printed(0U) == "T 1\xC3\xA4\t");
+  host.setOff("ay", true);
+  host.setOff("ay", false);
+  CHECK(printed(0U) == "T 1\xC3\xA4\t");
 }
 
 }  // namespace iv::plugin

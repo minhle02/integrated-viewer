@@ -87,12 +87,12 @@ It loads the plugins of your plugins folder, and those of `--plugins`. The PID f
 
 A **stream** is the live log of one device, which the app gets over ADB. The app also writes each stream to `temp-live-run/`, beside the program. When the app starts, it deletes the files in that folder that are older than 3 days.
 
-**Bundled plugins:** the integrated app, desktop and web, ships with all the plugins of `assets/plugins/`. The logcat apps ship only the plugins that need no mirror, which are in the list `IV_LOGCAT_APP_PLUGINS` of `cmake/BundledPlugins.cmake`. Two CMake settings change that:
+**Bundled plugins:** the integrated app, desktop and web, ships with all the plugins of `assets/plugins/`. Of these, the logcat apps ship only the plugins that need no mirror, which are in the list `IV_LOGCAT_APP_PLUGINS` of `cmake/BundledPlugins.cmake`. Two CMake settings change that:
 
 | Setting | Meaning |
 |---|---|
 | `IV_BUNDLED_PLUGINS` | The plugins of `assets/plugins/` that ship: `all` (the default), a list of folder names with `;`, or empty for none. A plugin that is not in the list does not ship with the logcat apps either. |
-| `IV_EXTRA_PLUGINS` | A list of plugin folders from other places that also ship with the integrated app. A relative path starts at the root of the repository. |
+| `IV_EXTRA_PLUGINS` | A list of plugin folders from other places that also ship with each app, the logcat apps too. A relative path starts at the root of the repository. On the web, each user of the page downloads the whole folder, so use a folder without desktop programs. |
 
 ```sh
 cmake --preset macos-release "-DIV_BUNDLED_PLUGINS=navigation;pointer" -DIV_EXTRA_PLUGINS=$HOME/plugins/my-plugin
@@ -1021,6 +1021,9 @@ These checks use the example plugin [remote-logs](../sdk/lua/examples/remote-log
 | 14 | Tick a log of a root and a past stream | **Open**, **Save** and **Delete** are off, and the tooltip tells why | |
 | 15 | Close the app, or reload the page | The downloaded root comes back and opens, with no new download. The other root does not | |
 | 16 | Press **trash**, then **Delete** | The root goes away, and its log closes. After a restart, it does not come back. On Windows, no error shows | |
+| 17 | Web: add the `host.js` lines of the section "A link to a ticket" of the README, and open the page with `?ticket=android-logs` | The log of the server shows with no press. **Tickets** has the ticket in its field. A reload opens it again | |
+| 18 | Web: open the page with `?ticket=none` | The page **Tickets** shows, with "Not opened: no ticket …" | |
+| 19 | Web, with a device: on that page, start a stream, then press **New window** | The new tab continues the stream. The ticket does not open there | |
 
 ### VSCode
 

@@ -74,6 +74,18 @@ Each plugin decides which of the two it uses, on desktop and on the web.
 - A download that did not complete does not come back. The app deletes its file after 3 days.
 - A source of a remote engine does not come back. The user opens the ticket again.
 
+### 3.3 A link to a ticket
+
+A site can keep its own page with tickets, and open the viewer for the ticket that the user picks there:
+
+1. The page of the site opens the viewer with the ticket in the address.
+2. `host.js` gives the ticket to the plugin as an [argument](../plugin-platform/INTENT.md#12-arguments-from-the-site). It can also set the title of the page, and add a button to the rail that goes back to the tickets.
+3. The plugin opens the ticket when the viewer starts.
+
+The same link works from a bug report, as a bookmark, and when the user loads the page again. Without a ticket in the address, the user types one in the plugin.
+
+If the plugin cannot open the ticket, it shows its own page with the reason, in place of an empty Logcat page. The user can correct the ticket there.
+
 ## 4. Rules
 
 - The app has no code for tickets, sign-in, downloads or servers.

@@ -83,6 +83,7 @@ This section tells you how to write `host.js`, which gives the viewer its connec
 - Without it, the viewer works with files. It shows no device controls. A missing or broken `host.js` only logs a message in the console.
 - `host.js` is any ES module. Plain JavaScript is enough.
 - Do not edit the files that the install puts in `dist/web`. The next install overwrites them.
+- To add plugins, set `window.ivPlugins`. To give a plugin a value, such as a ticket in the address of the page, set `window.ivPluginArgs` by the name of the plugin: `window.ivPluginArgs = {'remote-logs': {ticket}}`. The viewer reads both one time, at the start. See [the plugin guide](../../sdk/lua/README.md#8-install-a-plugin), and the example [remote-logs](../../sdk/lua/examples/remote-logs/README.md#a-link-to-a-ticket) for a site that keeps its own page of tickets.
 - To give the page a title, set `window.ivTitle` to a string while the module loads, such as `window.ivTitle = "AAOS-48213"`. The viewer shows it at the left end of the menu bar, and the tab shows `AAOS-48213 — Integrated Viewer`. The viewer reads it one time, at the start.
 
 This is the whole contract, in [IvAdbHost.ts](../../apps/web-common/server/src/IvAdbHost.ts):

@@ -138,6 +138,9 @@ LogcatShellFrame LogcatShell::draw(
     m_shell.dispatch(
         integrated::PluginPagesChanged{m_parts.plugins.pageRefs()});
   }
+  if (auto wanted = m_parts.plugins.takeWantedPage()) {
+    m_shell.dispatch(integrated::PluginPagePicked{std::move(*wanted)});
+  }
   m_parts.plugins.showPage(m_shell.state().page == integrated::PAGE_PLUGIN
                                ? std::optional(m_shell.state().pluginPage)
                                : std::nullopt);

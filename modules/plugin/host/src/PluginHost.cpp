@@ -13,6 +13,7 @@
 #include "iv/plugin/host/FolderAssetSource.h"
 #include "iv/plugin/host/KvOptionStore.h"
 #include "iv/plugin/host/PackUnpacker.h"
+#include "iv/plugin/host/PluginArguments.h"
 
 namespace iv::plugin {
 namespace {
@@ -77,10 +78,9 @@ std::expected<Manifest, std::pair<Manifest, base::Error>> readManifest(
 PluginHost::PluginHost(std::vector<std::filesystem::path> i_folders,
                        const Limits& i_limits,
                        std::unique_ptr<AssetSource> i_assets,
-                       kvstorage::Store* const o_store,
-                       std::filesystem::path i_packCache)
+                       kvstorage::Store* const o_store, HostFolders i_own)
     : m_folders(std::move(i_folders)),
-      m_packCache(std::move(i_packCache)),
+      m_own(std::move(i_own)),
       m_limits(i_limits),
       m_assets(i_assets ? std::move(i_assets)
                         : std::make_unique<FolderAssetSource>()),
@@ -299,15 +299,17 @@ std::unique_ptr<LuaPlugin> PluginHost::loadOne(
   } else if (m_off.contains(manifest->name)) {
     loaded = LuaPlugin::off(*manifest, i_folder);
   } else {
-    loaded = LuaPlugin::load(*manifest, i_folder, m_limits,
-                             {.index = i_index,
-                              .scenes = {&m_scenes[MIRROR_SLOT_FIRST],
-                                         &m_scenes[MIRROR_SLOT_SECOND]},
-                              .assets = m_assets.get(),
-                              .channels = &m_channels,
-                              .options = m_options.get(),
-                              .helpers = &m_helpers,
-                              .storage = m_storage.get()});
+    loaded = LuaPlugin::load(
+        *manifest, i_folder, m_limits,
+        {.index = i_index,
+         .scenes = {&m_scenes[MIRROR_SLOT_FIRST],
+                    &m_scenes[MIRROR_SLOT_SECOND]},
+         .assets = m_assets.get(),
+         .channels = &m_channels,
+         .options = m_options.get(),
+         .helpers = &m_helpers,
+         .storage = m_storage.get(),
+         .arguments = PluginArguments::read(m_own.arguments, manifest->name)});
   }
   IV_LOG_INFO("plugin {} from {}: {}", loaded->manifest().name,
               i_folder.string(),
@@ -368,11 +370,11 @@ void PluginHost::loadAll() {
       std::optional<base::Error> packError;
       if (isPack(found)) {
         auto unpacked =
-            m_packCache.empty()
+            m_own.packs.empty()
                 ? std::expected<std::filesystem::path, base::Error>(
                       std::unexpected(base::Error{
                           base::ERROR_CODE_IO, "this window loads no packs"}))
-                : PackUnpacker::unpack(found, m_packCache);
+                : PackUnpacker::unpack(found, m_own.packs);
         if (unpacked) {
           plugin = std::move(*unpacked);
         } else {

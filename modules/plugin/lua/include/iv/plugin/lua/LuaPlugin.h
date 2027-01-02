@@ -7,6 +7,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -73,6 +74,8 @@ struct PluginPlace {
   // Where the values of its storage are kept. None: storage.set fails, and
   // storage.get gives nil.
   OptionStore* storage = nullptr;
+  // What the site gave to it: plugin.args.
+  std::map<std::string, std::string> arguments{};
 };
 
 // One plugin: its Lua state, what its entry point registered, the tree of the
@@ -159,6 +162,9 @@ class LuaPlugin {
   // The page no longer shows: onHide(page) runs as a task of the plugin.
   void hidePage(std::string_view i_id);
   bool isShown(std::string_view i_id) const;
+  // The rail page that the plugin asked for with plugin.showRailPage since the
+  // last call, once. The last one, if it asked more than once.
+  std::optional<std::string> takeWantedPage();
   // The same for the logcat panel. Nothing if the plugin registered none.
   // build runs at the first open, and onOpen at each one.
   const Component* logcatPanelTree() const;

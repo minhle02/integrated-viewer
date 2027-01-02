@@ -51,6 +51,31 @@ This section says what a plugin is.
 - A pack is a zip file with the same content as the folder. A plugin works the same from a folder or from a pack.
 - The app unpacks a pack into a folder of its own before it loads it. It unpacks it again only when the pack changes. On the web, that folder is in the page's memory, for one visit.
 
+### 1.1 Plugins that ship with the app
+
+- A build of the app can ship plugins from other places, such as the repository of your team. They ship with each app of that build: the integrated app and the logcat app, on desktop and on the web.
+- The logcat app has no mirror. In it, the card of such a plugin does not show, and the rest of the plugin works.
+- A folder ships with all its files. So use a folder without desktop programs for the web: each user of the page downloads the whole folder.
+
+### 1.2 Arguments from the site
+
+On the web, a link often says what the viewer must show: the ticket that the user picked on a page of the site, or the log of a bug report. The site gives such a value to a plugin as an **argument**.
+
+- The site gives the arguments in `host.js`, by the name of the plugin. The plugin can be one that ships with the app, or one that the site adds.
+- An argument has a name and a text. The plugin can read it, but cannot change it.
+- The arguments are for one load of the page. The app does not keep them, and the settings page does not show them. So two tabs can show two tickets.
+- The app does not read the address of the page, and does not know what an argument means. The site decides what it passes on.
+- A tab that **New window** opens goes on with the log of the first tab. Its plugins get no arguments, so that no plugin replaces that log.
+- On desktop, a plugin has no arguments. The same plugin works there, and asks the user.
+
+| | Option | Argument |
+|---|---|---|
+| Who sets it | The user, on the settings page | The site |
+| How long it stays | Until the user changes it | One load of the page |
+| Example | The address of the server | The ticket |
+
+**Warning:** any person can make a link with any values. A plugin must check an argument as it checks text that the user types, and the server must check that the user may open the ticket. Do not put a password or a token in an argument: addresses stay in the history of the browser and in the logs of servers.
+
 ## 2. Load, errors and the plugin list
 
 This section says how the app loads plugins, and what the user sees when one fails.
@@ -115,6 +140,8 @@ This section says how a plugin adds pages.
 - The app places the page, scrolls it when it is taller than the window, and gives the input to its components.
 - The device bar stays at the top on a plugin page. The plugin reaches the device of the window through `adbDeviceChannel` (shell commands, streams, tunnels and pushes, with no mirror needed), and the first mirror through `scrcpyChannel` (keys, touches and text).
 - A page whose plugin failed shows the error, with the file, the line and **Reload**.
+
+A plugin can also show one of its pages itself, for example when the ticket of a link does not open. This changes what the user sees, so a plugin does it only as the answer to something that the user started: a press, or a link to the viewer.
 
 ## 6. Components
 

@@ -10,6 +10,7 @@ iv_add_module(iv_plugin_host
     src/PackUnpacker.cpp
     src/LogcatPanelSettings.cpp
     src/PanelSettings.cpp
+    src/PluginArguments.cpp
     src/PluginHost.cpp
     src/PluginListSettings.cpp
   DEPS iv_plugin_lua iv_plugin_core iv_kvstorage iv_base)

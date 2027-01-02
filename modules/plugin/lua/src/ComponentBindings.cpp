@@ -1025,6 +1025,19 @@ int registerRailPage(lua_State* const o_lua) {
   return 0;
 }
 
+// plugin.showRailPage(id): the window takes it after the tick.
+int showRailPage(lua_State* const o_lua) {
+  runningTask(o_lua, "plugin.showRailPage");
+  const std::string_view id = stringAt(o_lua, 1, "plugin.showRailPage: the id");
+  PluginContext& context = Sandbox::contextOf(o_lua);
+  if (std::ranges::find(context.registry.railPages, id, &RailPageSpec::id) ==
+      context.registry.railPages.end()) {
+    fail(std::format("plugin.showRailPage: no page has the id \"{}\"", id));
+  }
+  context.wantedPage = std::string(id);
+  return 0;
+}
+
 // plugin.registerLogcatPanel{ build, onOpen }
 int registerLogcatPanel(lua_State* const o_lua) {
   PluginContext& context = Sandbox::contextOf(o_lua);
@@ -1133,6 +1146,8 @@ void ComponentBindings::addRegister(lua_State* const o_lua,
   const int32_t plugin = lua_absindex(o_lua, i_plugin);
   lua_pushcfunction(o_lua, guarded<registerRailPage>);
   lua_setfield(o_lua, plugin, "registerRailPage");
+  lua_pushcfunction(o_lua, guarded<showRailPage>);
+  lua_setfield(o_lua, plugin, "showRailPage");
   lua_pushcfunction(o_lua, guarded<registerLogcatPanel>);
   lua_setfield(o_lua, plugin, "registerLogcatPanel");
 }

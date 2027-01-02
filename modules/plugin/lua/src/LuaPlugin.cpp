@@ -273,6 +273,7 @@ struct LuaPlugin::Impl {
     }
     scheduler.reset();
     context.logField = {};  // its functions are gone
+    context.wantedPage.reset();
     context.scheduler = nullptr;
     context.currentTask = nullptr;
   }
@@ -477,6 +478,7 @@ std::unique_ptr<LuaPlugin> LuaPlugin::load(
   impl->context.name = i_manifest.name;
   impl->context.title = i_manifest.title;
   impl->context.files = i_manifest.files;
+  impl->context.arguments = i_place.arguments;
   impl->context.folder = i_folder;
   impl->context.taskTime = i_limits.taskTime;
   impl->context.clock =
@@ -607,6 +609,10 @@ void LuaPlugin::showPage(const std::string_view i_id) {
   const RailPageSpec& spec = impl.context.registry.railPages.at(*index);
   impl.showPage({.page = *index, .function = spec.build}, spec.onShow,
                 "onShow");
+}
+
+std::optional<std::string> LuaPlugin::takeWantedPage() {
+  return std::exchange(m_impl->context.wantedPage, std::nullopt);
 }
 
 const Component* LuaPlugin::logcatPanelTree() const {

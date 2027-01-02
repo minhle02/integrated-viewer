@@ -29,6 +29,22 @@ Use **Download** if the user needs the log after the connection ends. Use **Read
 
 If the server is not on the site of the page, or not on `http://localhost:8765` on desktop, set **Server** in the options of the plugin.
 
+## A link to a ticket
+
+On the web, a page of your site or a bug report can link to a ticket: `https://logs.example.com/viewer/?ticket=android-logs`. Add these lines to `host.js`, after `window.ivPlugins`:
+
+```js
+const ticket = new URLSearchParams(location.search).get('ticket');
+if (ticket) {
+  window.ivPluginArgs = {'remote-logs': {ticket}};
+  window.ivTitle = ticket;
+}
+```
+
+The plugin reads the ticket from `plugin.args.ticket` when the viewer starts, and opens it with **Read on server**. If that fails, the page **Tickets** shows the reason.
+
+Any person can make such a link. So the server must check that the user may open the ticket.
+
 ## Use it with your server
 
 Change only the helpers, `bin/remote.js` and `bin/remote.py`. The top of `main.lua` lists their commands. In the helper, add the sign-in, the address of your server and the form of its answers.

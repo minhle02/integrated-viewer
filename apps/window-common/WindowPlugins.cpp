@@ -67,7 +67,8 @@ WindowPlugins::WindowPlugins(std::vector<std::filesystem::path> i_folders,
     : m_redrawWithin(std::move(i_window.redrawWithin)),
       m_adb(o_jobs, std::move(i_window.serial), std::move(i_window.wake)),
       m_host(std::move(i_folders), {}, std::move(i_assets), o_store,
-             std::move(i_window.packCache)),
+             {.packs = std::move(i_window.packCache),
+              .arguments = std::move(i_window.arguments)}),
       m_logPainter(m_host,
                    [this] {
                      if (m_redrawWithin) {
@@ -197,6 +198,17 @@ std::vector<integrated::PluginPageRef> WindowPlugins::pageRefs() const {
 
 bool WindowPlugins::takePagesChanged() {
   return std::exchange(m_pagesChanged, false);
+}
+
+std::optional<integrated::PluginPageRef> WindowPlugins::takeWantedPage() {
+  std::optional<integrated::PluginPageRef> wanted;
+  for (const auto& plugin : m_host.plugins()) {
+    if (auto id = plugin->takeWantedPage()) {
+      wanted = integrated::PluginPageRef{.plugin = plugin->manifest().name,
+                                         .id = std::move(*id)};
+    }
+  }
+  return wanted;
 }
 
 void WindowPlugins::showPage(

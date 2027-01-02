@@ -577,6 +577,9 @@ int32_t run(const Options& i_options) {
     if (plugins.takePagesChanged()) {
       integrated.dispatch(PluginPagesChanged{plugins.pageRefs()});
     }
+    if (auto wanted = plugins.takeWantedPage()) {
+      integrated.dispatch(PluginPagePicked{std::move(*wanted)});
+    }
     plugins.showPage(integrated.state().page == PAGE_PLUGIN
                          ? std::optional(integrated.state().pluginPage)
                          : std::nullopt);

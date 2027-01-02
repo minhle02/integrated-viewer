@@ -449,6 +449,7 @@ function IvPage:isShown() end
 ---@class IvPlugin
 ---@field name string The name of plugin.toml
 ---@field title string The title of plugin.toml, or the name
+---@field args table<string, string> What the site gave to the plugin on the web, with `window.ivPluginArgs`. Read-only. Empty on desktop. Check a value as you check text that the user types
 plugin = {}
 
 ---Gives the plugin a card on each mirror's panel. Only while the plugin loads,
@@ -460,6 +461,12 @@ function plugin.registerMirrorPluginCard(spec) end
 ---plugin loads; at most 16. Pages that do not fit go into More.
 ---@param spec IvRailPageSpec
 function plugin.registerRailPage(spec) end
+
+---Shows a rail page of the plugin, as a click on the rail does. In a task only.
+---Use it only as the answer to something that the user started, such as a press
+---or a link to the viewer.
+---@param id string The id that registerRailPage got
+function plugin.showRailPage(id) end
 
 ---@class IvAdbSourceSpec
 ---@field id string Unique in the plugin; the rules of an option key.
