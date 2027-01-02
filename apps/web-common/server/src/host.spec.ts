@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import type {Stream} from 'packetmux';
-import {createAdbHost, sessionConfig, type Manager} from './host';
+import {createHosts, sessionConfig, type Manager} from './host';
 
 describe('sessionConfig', () => {
   it('uses the origin of the page, wherever the page is under it', () => {
@@ -34,7 +34,7 @@ describe('sessionConfig', () => {
   });
 });
 
-describe('createAdbHost', () => {
+describe('createHosts', () => {
   function harness(): {
     page: EventTarget;
     made: Array<{openStream: ReturnType<typeof vi.fn>; disposed: boolean}>;
@@ -45,7 +45,7 @@ describe('createAdbHost', () => {
       openStream: ReturnType<typeof vi.fn>;
       disposed: boolean;
     }> = [];
-    const host = createAdbHost(page, () => {
+    const {adb} = createHosts(page, () => {
       const stream = {
         waitAccepted: async () => undefined,
         reset: () => undefined,
@@ -62,7 +62,7 @@ describe('createAdbHost', () => {
     return {
       page,
       made,
-      open: () => host.open({signal: new AbortController().signal}),
+      open: () => adb.open({signal: new AbortController().signal}),
     };
   }
 

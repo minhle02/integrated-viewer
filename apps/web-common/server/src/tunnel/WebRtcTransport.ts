@@ -27,6 +27,10 @@ export interface RtcPeerConnectionLike {
     label: string,
     options: RtcDataChannelInit,
   ): RtcDataChannelLike;
+  addTransceiver(
+    kind: 'video',
+    options: {direction: 'recvonly'},
+  ): {receiver: RtcReceiverLike};
   createOffer(): Promise<{type?: string; sdp?: string}>;
   setLocalDescription(description: {
     type?: string;
@@ -34,6 +38,13 @@ export interface RtcPeerConnectionLike {
   }): Promise<void>;
   setRemoteDescription(description: {type: string; sdp: string}): Promise<void>;
   close(): void;
+}
+
+/** The slice of `RTCRtpReceiver` the mirror uses. */
+export interface RtcReceiverLike {
+  readonly track: MediaStreamTrack;
+  /** In ms. Not in every browser. */
+  jitterBufferTarget?: number | null;
 }
 
 export interface RtcDataChannelInit {
@@ -53,9 +64,16 @@ export interface RtcDataChannelLike {
   onclose: ((event: unknown) => void) | null;
   onerror: ((event: unknown) => void) | null;
   onbufferedamountlow: ((event: unknown) => void) | null;
-  send(data: ArrayBufferLike | ArrayBufferView): void;
+  send(data: string | ArrayBufferLike | ArrayBufferView): void;
   close(): void;
 }
+
+/**
+ * Something else that uses the peer connection, such as the mirror. Called
+ * before the offer: a media track that is added later needs a new one. Returns
+ * what to call when the connection is over, which can also be before it opened.
+ */
+export type RtcPeerExtension = (pc: RtcPeerConnectionLike) => () => void;
 
 export type RtcPeerConnectionFactory = (configuration: {
   iceServers: never[];
@@ -112,6 +130,7 @@ export interface WebRtcConnectOptions {
   offerUrl: string;
   sessionId: string;
   createPeerConnection?: RtcPeerConnectionFactory;
+  extension?: RtcPeerExtension;
   fetch?: typeof globalThis.fetch;
   iceGatheringTimeoutMs?: number;
   openTimeoutMs?: number;
@@ -137,6 +156,7 @@ export class WebRtcTransport extends PushTransport {
   private constructor(
     private readonly pc: RtcPeerConnectionLike,
     private readonly channel: RtcDataChannelLike,
+    private readonly onOver: () => void,
   ) {
     super();
     this.channel.onmessage = (event): void => this.receive(event.data);
@@ -186,6 +206,7 @@ export class WebRtcTransport extends PushTransport {
       });
     }
 
+    let onOver = (): void => undefined;
     try {
       const channel = pc.createDataChannel(RTC_CHANNEL_LABEL, {
         ordered: true,
@@ -193,6 +214,7 @@ export class WebRtcTransport extends PushTransport {
         id: RTC_CHANNEL_ID,
       });
       channel.binaryType = 'arraybuffer';
+      onOver = options.extension?.(pc) ?? onOver;
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -223,7 +245,7 @@ export class WebRtcTransport extends PushTransport {
         clearTimeoutFn,
       );
 
-      return new WebRtcTransport(pc, channel);
+      return new WebRtcTransport(pc, channel, onOver);
     } catch (e) {
       // Nothing half-open is left behind for the fallback to trip over.
       try {
@@ -231,6 +253,7 @@ export class WebRtcTransport extends PushTransport {
       } catch {
         // Already gone.
       }
+      onOver();
       throw e instanceof RtcError
         ? e
         : new RtcError(String((e as Error)?.message ?? e), {cause: e});
@@ -374,11 +397,21 @@ export class WebRtcTransport extends PushTransport {
     this.channel.send(message);
   }
 
+  /** The peer ended it, or the network did. */
+  public override handleClose(error?: Error): void {
+    super.handleClose(error);
+    // PacketMux dials again. An old connection that came back to life would
+    // still bring video.
+    this.pc.close();
+    this.onOver();
+  }
+
   protected closeSource(): void {
     try {
       this.channel.close();
     } finally {
       this.pc.close();
+      this.onOver();
     }
   }
 

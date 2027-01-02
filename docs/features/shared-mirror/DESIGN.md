@@ -1,6 +1,6 @@
 # Shared mirror: design
 
-This document describes how the design meets [INTENT.md](INTENT.md). The app's side on the web is built. The host of the example site and the desktop side are not built yet. The words built-in mirror, shared mirror, mirror source, backend, link, media track and data channel have the meanings that INTENT.md gives.
+This document describes how the design meets [INTENT.md](INTENT.md). The web side is built: the app, the host of the example site, and the backend of the v3 remote client. The desktop side is not built yet. The words built-in mirror, shared mirror, mirror source, backend, link, media track and data channel have the meanings that INTENT.md gives.
 
 ## 1. Summary
 
@@ -74,7 +74,7 @@ export interface IvMirrorEvents {
   sized(size: {width: number; height: number}): void;
   /** The video, as a media track. */
   track(track: MediaStreamTrack): void;
-  /** The video, as packets. Strongly discouraged: see section 2.2. */
+  /** The video, as packets. Strongly discouraged: see section 2.3. */
   packet(packet: {bytes: Uint8Array; isKeyFrame: boolean; pts: number}): void;
   /** Optional: the state of the link. */
   link(state: {transport: string; roundTripMs?: number}): void;
@@ -110,7 +110,17 @@ export type IvInput =
 - `pointerId` is −2 for the mouse, 100 to 102 for a three-finger swipe, and 1000 or more for plugins.
 - If the link is lost, the host calls `stopped` with the reason. The mirror does not continue on a new link. The user starts it again.
 
-### 2.2 WebSocket
+### 2.2 The host of the example site
+
+[MirrorHost.ts](../../../apps/web-common/server/src/tunnel/MirrorHost.ts) is the host that `host.js` of this repository has. It uses the WebRTC connection that `SessionManager` makes for ADB.
+
+- Before the offer, it adds two video transceivers and a data channel. The channel has the label `mirror` and id 1, and both sides make it, so it needs no handshake.
+- The messages on the channel are JSON, one for each message. The guide for integrators has [the list](../../guides/how-to-integrate-web.md#62-our-messages).
+- If the session uses the WebSocket, the host gives an error. It does not send video through the WebSocket.
+- If more than 16 KiB of input waits in the channel, the host leaves out the moves of a finger. The next move replaces them. It never leaves out a press, a lift or a key.
+- It does not set `isDefault`, so the built-in mirror stays the default of the example site.
+
+### 2.3 WebSocket
 
 A site that has no WebRTC can send the packets through a WebSocket and call `packet`. `BrowserVideo` then decodes them, as it does for the built-in mirror. It reads the codec from the SPS of a key frame. It never drops a packet, so it never asks for a key frame.
 
@@ -258,13 +268,14 @@ sequenceDiagram
 
 ## 6. Rules for the backend
 
-The guide for integrators will have these rules.
+The [guide for integrators](../../guides/how-to-integrate-web.md#6-a-shared-mirror-ivmirrorhost) has these rules too.
 
 | Rule | Reason |
 |---|---|
 | Run one scrcpy for each pair of serial and display. Stop it after the last viewer leaves | The purpose of the feature |
 | Do not encode the H.264 again. Send the packets of scrcpy as they are | It costs time and quality |
-| Give a new viewer the last key frame and all packets after it, or ask scrcpy for a new video | A still screen sends no packets, so the new viewer would see nothing |
+| Give a new viewer the last key frame and all packets after it. If they are more than about 150 KB, ask scrcpy for a new video instead | A still screen sends no packets, so the new viewer would see nothing. A large burst loses packets, and `aiortc` can send only the last 128 again |
+| If a viewer asks for a key frame while the screen is still, ask scrcpy for a new video | A still screen sends no key frame each second either |
 | Ask scrcpy for a key frame each second | A viewer that lost a packet recovers in 1 s, also if the WebRTC library ignores requests for a key frame |
 | Start with 8 Mbit/s | At 20 Mbit/s, a key frame had up to 264 packets. The receiver of `aiortc` keeps 128 by default, and cannot show a larger one |
 | Give each finger of each viewer its own pointer id | All viewers send the same ids. Two users would move one finger |
@@ -273,7 +284,16 @@ The guide for integrators will have these rules.
 | Check who the viewer is | The input channel controls the device |
 | Let many viewers use one UDP port | Each port can need its own rule in the firewall |
 
-### 6.1 The limit on ADB
+### 6.1 The backend of the v3 remote client
+
+Its package `webserver/shared_mirror` follows the rules above, with these limits:
+
+- It uses scrcpy 3.1, which is the version that the backend already has. So the built-in mirror and the shared mirror use different versions. The app does not see this.
+- Its screen recording still runs a scrcpy of its own.
+- With a fixed UDP port, it permits one viewer. The others get the WebSocket, and so no shared mirror.
+- It does not limit ADB yet.
+
+### 6.2 The limit on ADB
 
 The video and ADB share the physical connection. A large file copy can slow the touches and the video. So the integrator limits ADB while a mirror runs:
 
@@ -314,6 +334,7 @@ On the same link, video at 20 Mbit/s over a data channel fell to between 14 and 
 - **Freezes of about 1 s.** They came in some runs on the simulated link, also without ADB traffic. We suspect the Python receiver, which waits for a lost packet. The cause is not confirmed. If it is the receiver, it affects the helper on desktop and not the browser.
 - **A browser on a slow link, or one that loses packets,** is not measured.
 - **The library of the desktop helper.** `aiortc` needs a larger buffer for large key frames. Another library can be better.
+- **After a fall back to the WebSocket,** the session stays there. So a shared mirror does not start until the user loads the page again.
 - **One UDP port.** The backend of the v3 remote client permits one viewer with a fixed port.
 
 ## 9. Tests
@@ -327,5 +348,7 @@ On the same link, video at 20 Mbit/s over a data channel fell to between 14 and 
 | The shared sample inputs: one file with each kind of input, which the desktop test and the web test read | `MirrorInput` and `IvInput` have the same fields and values |
 | Lua and host | Registration, `connect`, a missing source, reload. One helper for both sources: a change of the ADB source keeps the mirror |
 | `BrowserSharedMirror` with a fake host | Each event and each input, `close`, an `open` that throws |
+| `MirrorHost` with a fake connection | The tracks, the messages, a lost connection, a session without WebRTC |
+| The backend: `MirrorPeer` with `aiortc` as the viewer, and a fake scrcpy | One scrcpy for two viewers, two displays, the next mirror on the same track, a viewer that goes away. It reads the same sample inputs |
 | By hand, web | A real device with three viewers: one scrcpy on the device, a still screen, a rotation, two displays, pop-ups over the picture, the overlay of a plugin |
 | By hand, desktop | The same, with a helper, on macOS and Windows |
