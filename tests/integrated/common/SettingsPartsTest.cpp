@@ -253,4 +253,24 @@ TEST_CASE("SettingsPageEffects: the commands reach the plugins") {
         settingspage::PLUGIN_ROW_STATE_OFF);
 }
 
+TEST_CASE("WindowPlugins: the page that a plugin asks for, once") {
+  Rig rig;
+  rig.root.write("plain/main.lua", R"(
+plugin.registerRailPage{ id = "apps", title = "Apps", icon = "package",
+  build = function(page) end }
+plugin.onStart(function() plugin.showRailPage("apps") end)
+)");
+  rig.plugins.reload();
+  CHECK_FALSE(rig.plugins.takeWantedPage());
+  rig.plugins.tick();
+  const integrated::PluginPageRef apps{.plugin = "plain", .id = "apps"};
+  CHECK(rig.plugins.takeWantedPage() == apps);
+  CHECK_FALSE(rig.plugins.takeWantedPage());
+  // A plugin that loads again wants no page of its old run.
+  rig.plugins.reload();
+  rig.plugins.tick();
+  rig.plugins.setOff("plain", true);
+  CHECK_FALSE(rig.plugins.takeWantedPage());
+}
+
 }  // namespace iv::apps

@@ -34,7 +34,7 @@ dist/web/logcat-web/
 - All URLs are relative. So the folder also works under a sub-path.
 - A file name has a hash of its content, so a browser never mixes two releases. See [web file names](../web-file-names/INTENT.md).
 - The files are packed for slow networks. The page unpacks them, so the server needs no setting for compression.
-- A site can add `host.js` next to `index.html`. The file `host.js` gives the app devices (`window.ivAdbHost`), and plugins (`window.ivPlugins`). Without `host.js`, the app opens only local files. A plugin can add the logs of a server: see [log source](../log-source/INTENT.md).
+- A site can add `host.js` next to `index.html`. The file `host.js` gives the app devices (`window.ivAdbHost`), plugins (`window.ivPlugins`), and values for the plugins (`window.ivPluginArgs`). Without `host.js`, the app opens only local files. A plugin can add the logs of a server: see [log source](../log-source/INTENT.md).
 - See [the integration guide](../../guides/how-to-integrate-web.md) for how to add the app to a site.
 
 ## 3. Rules

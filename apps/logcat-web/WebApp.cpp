@@ -166,7 +166,10 @@ WebApp::WebApp(apps::FontFiles i_fontFiles,
                      [this](const uint32_t i_milliseconds) {
                        m_window->redrawWithin(i_milliseconds);
                      },
-                 .packCache = "/plugin-cache"},
+                 .packCache = "/plugin-cache",
+                 // A fork goes on from the log of another tab: no plugin may
+                 // open what the address of the page names.
+                 .arguments = m_ticket ? "" : "/plugin-args"},
                 &m_settings, std::make_unique<FetchAssetSource>()),
       m_tempFiles(m_pluginFiles, PLUGIN_FILES_FOLDER, *m_pool,
                   m_window->poster(),

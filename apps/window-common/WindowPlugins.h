@@ -44,6 +44,9 @@ class WindowPlugins {
     std::function<void(uint32_t)> redrawWithin;
     // Where the packs of the plugins are unpacked. None: a pack does not load.
     std::filesystem::path packCache;
+    // What the page gave to the plugins: see plugin::PluginArguments. None:
+    // they have no arguments.
+    std::filesystem::path arguments{};
   };
 
   // The folders are in the order of PluginHost. The store keeps the options
@@ -97,6 +100,9 @@ class WindowPlugins {
   // Whether the pages may have changed since the last call: the plugins
   // loaded again, or one was turned off or on.
   bool takePagesChanged();
+  // The page that a plugin asked for in this frame, once: the window shows it,
+  // as if the user picked it on the rail.
+  std::optional<integrated::PluginPageRef> takeWantedPage();
   // The page of a plugin that shows in this frame, or none. Called once in
   // each frame, before the draw: a page that shows runs its build at the first
   // show and its onShow, and the page that it replaces runs its onHide.

@@ -352,4 +352,38 @@ TEST_CASE("LuaPages: a wrong logcat panel fails the load") {
             "unknown field \"title\""));
 }
 
+TEST_CASE("LuaPages: a plugin asks for one of its pages") {
+  const auto loaded = test::load(pageScript("") + R"(
+plugin.registerRailPage{ id = "logs", title = "Logs", icon = "scroll-text",
+  build = function(page) end }
+plugin.onStart(function()
+  plugin.showRailPage("apps")
+  plugin.showRailPage("logs")
+  task.sleep(0)
+  print(pcall(plugin.showRailPage, "none"))
+  plugin.showRailPage("apps")
+  error("wrong")
+end))");
+  REQUIRE(loaded->error().empty());
+  CHECK_FALSE(loaded->plugin->takeWantedPage());
+  loaded->tick();
+  CHECK(loaded->plugin->takeWantedPage() == "logs");
+  CHECK_FALSE(loaded->plugin->takeWantedPage());
+  // It fails in the same turn: the page that it wanted is dropped.
+  loaded->tick();
+  CHECK(has(loaded->error(), "wrong"));
+  CHECK_FALSE(loaded->plugin->takeWantedPage());
+  bool told = false;
+  for (const auto& line : loaded->plugin->log().lines()) {
+    told = told || has(line.text, "no page has the id \"none\"");
+  }
+  CHECK(told);
+}
+
+TEST_CASE("LuaPages: showRailPage works in a task only") {
+  const auto loaded =
+      test::load(pageScript("") + "plugin.showRailPage(\"apps\")\n");
+  CHECK(has(loaded->error(), "plugin.showRailPage"));
+}
+
 }  // namespace iv::plugin

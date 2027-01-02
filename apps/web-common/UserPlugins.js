@@ -28,6 +28,57 @@
       if (!FS.analyzePath(at).exists) FS.mkdir(at);
     }
   };
+  // What a site gives to each plugin with window.ivPluginArgs, by the name of
+  // the plugin: {'remote-logs': {ticket: 'T-1'}}. Each value is written to
+  // /plugin-args/<plugin>/<name>, which the viewer reads. One that breaks a
+  // rule is skipped, and logged without its value.
+  const PLUGIN_NAME = /^[a-z0-9-]+$/;
+  const ARGUMENT_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+  const MOST_ARGUMENTS = 32;
+  const MOST_BYTES = 4096;
+  const readArguments = () => {
+    const given = [];
+    const all = window.ivPluginArgs;
+    if (all === undefined) return given;
+    if (all === null || typeof all !== 'object') {
+      console.warn('window.ivPluginArgs is not an object.');
+      return given;
+    }
+    for (const [plugin, values] of Object.entries(all)) {
+      if (!PLUGIN_NAME.test(plugin) || values === null ||
+          typeof values !== 'object') {
+        console.warn('The arguments of a plugin were skipped: ' + plugin);
+        continue;
+      }
+      let count = 0;
+      for (const [name, value] of Object.entries(values)) {
+        const bytes =
+            typeof value === 'string' ? new TextEncoder().encode(value) : null;
+        if (!ARGUMENT_NAME.test(name) || !bytes || bytes.length > MOST_BYTES ||
+            count === MOST_ARGUMENTS) {
+          console.warn(
+              'An argument of ' + plugin + ' was skipped: ' + name + '. It ' +
+              'must be a string of at most ' + MOST_BYTES + ' bytes, and one ' +
+              'of at most ' + MOST_ARGUMENTS + '.');
+          continue;
+        }
+        count += 1;
+        given.push({plugin, name, bytes});
+      }
+    }
+    return given;
+  };
+  const loadArguments = () => {
+    const given = readArguments();
+    if (!given.length) return;
+    Module.preRun = [...(Module.preRun ?? []), () => {
+      FS.mkdir('/plugin-args');
+      for (const {plugin, name, bytes} of given) {
+        makeFolders('/plugin-args', plugin + '/' + name);
+        FS.writeFile('/plugin-args/' + plugin + '/' + name, bytes);
+      }
+    }];
+  };
   const fetchBytes = async (url) => {
     const response = await fetch(url);
     if (!response.ok) throw new Error(url + ': ' + response.status);
@@ -81,5 +132,8 @@
   };
 
   // Module is the page's: the files are written before main.
-  window.ivLoadUserPlugins = () => loadUserPlugins();
+  window.ivLoadUserPlugins = () => {
+    loadArguments();
+    return loadUserPlugins();
+  };
 })();

@@ -128,6 +128,31 @@ On the web, the website gives the plugins. It serves each pack or plugin folder,
 window.ivPlugins = ['plugins/recorder.ivplugin'];
 ```
 
+### Arguments from the website
+
+The website can also give values to a plugin, such as the ticket in the address of the page. It gives them by the name of the plugin:
+
+```js
+const ticket = new URLSearchParams(location.search).get('ticket');
+if (ticket) window.ivPluginArgs = {'remote-logs': {ticket}};
+```
+
+The plugin reads them from `plugin.args`:
+
+```lua
+plugin.onStart(function()
+  if plugin.args.ticket then
+    print("open", plugin.args.ticket)
+  end
+end)
+```
+
+- Each value is a string of at most 4096 bytes. A plugin can have 32 of them.
+- On desktop, and in a tab that **New window** opened, `plugin.args` is empty.
+- Any person can make a link with any values. Check a value as you check text that the user types. Do not put a password or a token in an argument.
+
+To show a page of your plugin after such a start, call `plugin.showRailPage("id")` in a task.
+
 ## 9. Share the source code
 
 - Keep the source code in the plugin repository. Do not commit `dist/`.

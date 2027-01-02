@@ -4,9 +4,10 @@
 set(IV_BUNDLED_PLUGINS "all" CACHE STRING
   "Plugins of assets/plugins that ship with the apps: 'all', names with ';', or empty")
 set(IV_EXTRA_PLUGINS "" CACHE STRING
-  "Plugin folders from other places that also ship with the integrated app, with ';'")
+  "Plugin folders from other places that also ship with each app, with ';'")
 # The logcat apps have no mirror, so they ship only the plugins that need none,
-# and of these only those that IV_BUNDLED_PLUGINS takes.
+# and of these only those that IV_BUNDLED_PLUGINS takes. The plugins of
+# IV_EXTRA_PLUGINS always ship with them.
 set(IV_LOGCAT_APP_PLUGINS "pid-finder")
 
 # Sets IV_PLUGIN_FOLDERS, the folders to ship, and IV_PLUGIN_FILES, all the
@@ -27,10 +28,12 @@ function(iv_find_bundled_plugins)
       list(APPEND folders "${root}/${name}")
     endforeach()
   endif()
+  set(extra "")
   foreach(path IN LISTS IV_EXTRA_PLUGINS)
     file(REAL_PATH "${path}" folder
       BASE_DIRECTORY "${PROJECT_SOURCE_DIR}" EXPAND_TILDE)
     list(APPEND folders "${folder}")
+    list(APPEND extra "${folder}")
   endforeach()
 
   set(names "")
@@ -48,7 +51,7 @@ function(iv_find_bundled_plugins)
     list(APPEND names "${name}")
     file(GLOB_RECURSE found CONFIGURE_DEPENDS "${folder}/*")
     list(APPEND files ${found})
-    if(name IN_LIST IV_LOGCAT_APP_PLUGINS)
+    if(name IN_LIST IV_LOGCAT_APP_PLUGINS OR folder IN_LIST extra)
       list(APPEND logcat_folders "${folder}")
       list(APPEND logcat_files ${found})
     endif()

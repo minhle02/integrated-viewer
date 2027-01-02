@@ -907,4 +907,30 @@ TEST_CASE("LuaPlugin: onChanged gets the value, whole or not") {
         std::vector<std::string>{"shell integer 7", "shell float 0.5"});
 }
 
+TEST_CASE("LuaPlugin: plugin.args has what the site gave, read-only") {
+  const auto loaded = test::load(R"(
+assert(plugin.args.ticket == "T-1")
+assert(plugin.args.none == nil)
+local seen = {}
+for name, value in pairs(plugin.args) do
+  seen[#seen + 1] = name .. "=" .. value
+end
+table.sort(seen)
+assert(table.concat(seen, " ") == "mode= ticket=T-1")
+local ok, why = pcall(function() plugin.args.ticket = "other" end)
+assert(not ok and why:find("plugin.args is read-only", 1, true))
+assert(not pcall(function() plugin.args.new = "x" end))
+assert(plugin.args.ticket == "T-1")
+)",
+                                 {}, 0U, {{"ticket", "T-1"}, {"mode", ""}});
+  CHECK(loaded->error().empty());
+}
+
+TEST_CASE("LuaPlugin: plugin.args is empty if the site gave nothing") {
+  const auto loaded = test::load(
+      "for _ in pairs(plugin.args) do error('one') end\n"
+      "assert(plugin.args.ticket == nil)\n");
+  CHECK(loaded->error().empty());
+}
+
 }  // namespace iv::plugin

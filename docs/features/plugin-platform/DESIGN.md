@@ -1125,13 +1125,12 @@ The process channel of the reactor gets four changes:
 ```mermaid
 sequenceDiagram
   participant L as LuaPlugin
-  participant H as PluginHost
   participant W as WindowPlugins
   participant S as Shell of the window
   L->>L: plugin.showRailPage(id), in a task
-  Note over H,S: after the tick of the plugins, in the same frame
+  Note over L,S: after the tick of the plugins, in the same frame
   S->>W: takeWantedPage()
-  W->>H: the page that a plugin wants, once
+  W->>L: the page that it wants, once
   W-->>S: PluginPageRef, or none
   S->>S: PluginPagePicked, as a click on the rail
 ```
@@ -1180,12 +1179,12 @@ class PluginArguments {
 | Part | Change |
 |---|---|
 | `apps/web-common/UserPlugins.js` | Writes the files before `main`, next to the plugins, also if the site adds no plugin |
-| `modules/plugin/host` | `PluginArguments`. `PluginHost` gets the folder of the arguments, and reads it at each load of a plugin. An empty path: no arguments |
+| `modules/plugin/host` | `PluginArguments`. `PluginHost` gets the folder of the arguments in `HostFolders`, beside the folder of the packs, and reads it at each load of a plugin. An empty path: no arguments |
 | `modules/plugin/lua` | `PluginPlace::arguments`, and the read-only table `plugin.args` |
 | `WindowPlugins`, `WebApp`, `Main` of the integrated page | Pass the folder on. Both pages know before the load of the plugins if they are a fork |
 
 - Files need no parser and no new call between JavaScript and C++. The plugins of a site use the same path.
-- The name of a plugin follows the rule of the manifest. The name of an argument follows the rule of the key of an option: letters, digits, `-` and `_`.
+- The name of a plugin follows the rule of the manifest. The name of an argument has letters, digits, `-` and `_`, at most 64.
 - A plugin can have 32 arguments, of 4096 bytes each.
 - `UserPlugins.js` skips an argument that breaks a rule or is not a string, and says so in the console. It does not change a number to text. The message has the name, and never the value.
 - The app does not know if a plugin exists for a name. A name with no plugin does nothing.

@@ -34,6 +34,15 @@ enum AdbLink : uint8_t {
   ADB_LINK_MAX,
 };
 
+// The folders of the host beside those of the plugins.
+struct HostFolders {
+  // Where the packs are unpacked. Empty: a pack does not load.
+  std::filesystem::path packs{};
+  // What the page gave to each plugin: see PluginArguments. Empty: no plugin
+  // has arguments.
+  std::filesystem::path arguments{};
+};
+
 // The plugins of a window. It finds them in folders and loads them: each
 // subfolder that has a plugin.toml is a plugin. A plugin that does not load is
 // still in the list, with its error, and the others load. It gives them the
@@ -47,13 +56,12 @@ class PluginHost {
   // i_assets; with none, from their folders. The store keeps the values of the
   // options and the plugins that are off, and must outlive this object. With
   // none, both are kept in memory, for this run only. A pack (.ivplugin) in a
-  // folder is unpacked into i_packCache, then loaded as a folder; with no
-  // cache, a pack does not load.
+  // folder is unpacked, then loaded as a folder.
   explicit PluginHost(std::vector<std::filesystem::path> i_folders,
                       const Limits& i_limits = {},
                       std::unique_ptr<AssetSource> i_assets = nullptr,
                       kvstorage::Store* o_store = nullptr,
-                      std::filesystem::path i_packCache = {});
+                      HostFolders i_own = {});
   PluginHost(const PluginHost&) = delete;
   PluginHost& operator=(const PluginHost&) = delete;
 
@@ -211,7 +219,7 @@ class PluginHost {
   TimePoint now() const;
 
   std::vector<std::filesystem::path> m_folders;
-  std::filesystem::path m_packCache;
+  HostFolders m_own;
   Limits m_limits;
   // Before the plugins, so that they outlive them.
   std::unique_ptr<AssetSource> m_assets;

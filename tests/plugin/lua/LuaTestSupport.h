@@ -6,8 +6,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "PluginTestSupport.h"
@@ -90,9 +92,10 @@ struct Loaded {
 
 // Loads panel.lua, with i_script in it, as the host does with the first mirror
 // running: if the plugin registered a card, the card starts.
-inline std::unique_ptr<Loaded> load(const std::string& i_script,
-                                    Limits i_limits = {},
-                                    const uint32_t i_index = 0U) {
+inline std::unique_ptr<Loaded> load(
+    const std::string& i_script, Limits i_limits = {},
+    const uint32_t i_index = 0U,
+    std::map<std::string, std::string> i_arguments = {}) {
   auto loaded = std::make_unique<Loaded>();
   loaded->folder.write("panel.lua", i_script);
   i_limits.clock = loaded->clock.function();
@@ -109,7 +112,8 @@ inline std::unique_ptr<Loaded> load(const std::string& i_script,
                        .scenes = {&loaded->scene, &loaded->secondScene},
                        .channels = &loaded->device.channels(),
                        .options = &loaded->options,
-                       .storage = &loaded->storage});
+                       .storage = &loaded->storage,
+                       .arguments = std::move(i_arguments)});
   if (loaded->plugin->hasCard()) {
     loaded->plugin->startCard(MIRROR_SLOT_FIRST);
   }

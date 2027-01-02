@@ -178,8 +178,6 @@ local function addEarlierDownloads()
   end
 end
 
-plugin.onStart(addEarlierDownloads)
-
 -- Writes each log to a temporary file. Gives the files, or nil and the reason.
 local function fetchAll(ticket)
   local names, reason = askNames(ticket)
@@ -283,28 +281,35 @@ local function readOnServer(ticket)
 end
 
 local buttons = {}
+local busy = false
 
--- What a button does with the ticket. One at a time.
-local function opens(open, doing)
-  return function()
-    local ticket = tostring(ticketField:getValue()):match("^%s*(.-)%s*$")
-    if ticket == "" then
-      status:setText("Type a ticket first.")
-      return
-    end
-    for _, button in ipairs(buttons) do
-      button:setEnabled(false)
-    end
-    progress:setValue(nil)
-    progress:setVisible(true)
-    status:setText(doing)
-    local ok, reason = open(ticket)
-    status:setText(ok and "" or "Not opened: " .. tostring(reason))
-    progress:setVisible(false)
-    for _, button in ipairs(buttons) do
-      button:setEnabled(true)
-    end
+local function setBusy(now)
+  busy = now
+  progress:setVisible(now)
+  for _, button in ipairs(buttons) do
+    button:setEnabled(not now)
   end
+end
+
+-- Opens the ticket in the field, in one of the two ways. One at a time. Gives
+-- true if its log shows; if not, the page has the reason.
+local function openTicket(open, doing)
+  local ticket = tostring(ticketField:getValue()):match("^%s*(.-)%s*$")
+  if ticket == "" then
+    status:setText("Type a ticket first.")
+    return false
+  end
+  setBusy(true)
+  progress:setValue(nil)
+  status:setText(doing)
+  local ok, reason = open(ticket)
+  status:setText(ok and "" or "Not opened: " .. tostring(reason))
+  setBusy(false)
+  return ok
+end
+
+local function openOnServer()
+  return openTicket(readOnServer, "Asking the server…")
 end
 
 plugin.registerRailPage{
@@ -312,12 +317,26 @@ plugin.registerRailPage{
   build = function(page)
     buttons = {
       ui.Button{ text = "Download", icon = "download", kind = "main",
-        onPressed = opens(download, "Downloading…") },
+        enabled = not busy,
+        onPressed = function() openTicket(download, "Downloading…") end },
       ui.Button{ text = "Read on server", icon = "server",
-        onPressed = opens(readOnServer, "Asking the server…") },
+        enabled = not busy, onPressed = openOnServer },
     }
     page:add(ui.Row{ ticketField, buttons[1], buttons[2] })
     page:add(progress)
     page:add(status)
   end,
 }
+
+plugin.onStart(function()
+  addEarlierDownloads()
+  -- On the web, a link to the viewer can name a ticket: host.js of the site
+  -- gives it. Any person can make such a link, so the server must check that
+  -- the user may open the ticket.
+  if plugin.args.ticket then
+    ticketField:setValue(plugin.args.ticket)
+    if not openOnServer() then
+      plugin.showRailPage("tickets")
+    end
+  end
+end)

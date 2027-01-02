@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -117,6 +118,7 @@ struct FakeApp final : ProcessHelpers, TempFiles, LogSources, SystemAccess {
 struct Earlier {
   Lines files{};
   Lines notes{};
+  std::map<std::string, std::string> arguments{};  // of the site
 };
 
 struct Rig {
@@ -152,8 +154,11 @@ struct Rig {
                          .channels = &channels,
                          .options = &loaded.options,
                          .helpers = &helpers,
-                         .storage = &loaded.storage});
-    loaded.plugin->showPage("tickets");
+                         .storage = &loaded.storage,
+                         .arguments = i_earlier.arguments});
+    if (i_earlier.arguments.empty()) {
+      loaded.plugin->showPage("tickets");
+    }
     tick();
     REQUIRE(app.calls.at(0U) == "list");
     app.calls.erase(app.calls.begin());
@@ -305,6 +310,32 @@ TEST_CASE("Example remote-logs: a source that does not open is removed") {
   rig.answer("name T-1/a\n");
   CHECK(rig.taken().back() == "remove 1");
   CHECK(rig.status() == "Not opened: lost");
+}
+
+TEST_CASE("Example remote-logs: opens the ticket that the site gives") {
+  Rig rig({.files = {FIRST},
+           .notes = {"download-1", "1|T 1"},
+           .arguments = {{"ticket", "T-9"}}});
+  CHECK(rig.taken() ==
+        Lines{std::format("add T 1 {}", FIRST), spawned("names", " T-9")});
+  SECTION("it opens") {
+    rig.answer("name T-9/a\n");
+    CHECK(rig.taken() ==
+          Lines{spawned("engine", ""), "add remote T-9 T-9/a", "open 2"});
+    CHECK_FALSE(rig.loaded.plugin->takeWantedPage());
+  }
+  SECTION("it does not open: the page shows, with the reason") {
+    // The user looks at the page while the plugin still asks.
+    rig.loaded.plugin->showPage("tickets");
+    rig.tick();
+    const auto& row = rig.root().children.at(0U)->children;
+    CHECK_FALSE(row.at(1U)->common.enabled);
+    rig.answer("error no ticket T-9\n");
+    CHECK(rig.loaded.plugin->takeWantedPage() == "tickets");
+    CHECK(rig.status() == "Not opened: no ticket T-9");
+    CHECK(row.at(1U)->common.enabled);
+    CHECK(std::get<TextField>(row.at(0U)->node).value == "T-9");
+  }
 }
 
 }  // namespace iv::plugin

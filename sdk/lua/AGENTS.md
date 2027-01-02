@@ -48,7 +48,9 @@ The check does not run the code. Do not tell the user that the plugin works beca
 - At load, only register: options, pages, the card, the logcat panel, painters, the field listener and handlers. Do not make components, and do not reach the device.
 - Make components in `build` or in a later task.
 - These calls wait, so they work only in a task: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawn*`, `logcat.countLinesByTagAndPid`, `logcat.countLinesByTagAndTid`, `logcat.findLines`, `dialog.pickFile`, `dialog.chooseSaveFile`, `tempFiles.*`, `config.apply` and all reads.
-- These calls do not wait, but they work only in a task: `config.get`, `storage.set`, `storage.get`, `system.openUrl`, `logcat.addSource`, `source:open()` and `source:remove()`.
+- These calls do not wait, but they work only in a task: `config.get`, `storage.set`, `storage.get`, `system.openUrl`, `plugin.showRailPage`, `logcat.addSource`, `source:open()` and `source:remove()`.
+- Use `plugin.showRailPage` only as the answer to something that the user started, such as a press or a link to the viewer.
+- `plugin.args` has text from a link that any person can make. Check it as text that the user types.
 - A logcat painter cannot wait. It runs for each row that comes on screen, so keep it fast.
 
 ### 4.2 Errors

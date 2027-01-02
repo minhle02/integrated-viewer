@@ -44,6 +44,8 @@ struct PluginContext {
   std::filesystem::path folder;
   // The Lua files of the manifest: require loads only these.
   std::vector<std::string> files;
+  // What the site gave to the plugin, by name.
+  std::map<std::string, std::string> arguments;
 
   // The allocator's count, and its limit.
   uint64_t memoryUsed = 0U;
@@ -193,6 +195,8 @@ struct PluginContext {
     bool shown = false;
   };
   std::vector<PageState> pages;
+  // The page that plugin.showRailPage asked for, until the window takes it.
+  std::optional<std::string> wantedPage;
   // The panel of registerLogcatPanel. It is shown while its section is open.
   PageState logcatPanel;
   // Its number, beside the indices of pages.

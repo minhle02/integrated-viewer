@@ -293,6 +293,9 @@ class WebApp {
       if (m_plugins.takePagesChanged()) {
         m_integrated.dispatch(PluginPagesChanged{m_plugins.pageRefs()});
       }
+      if (auto wanted = m_plugins.takeWantedPage()) {
+        m_integrated.dispatch(PluginPagePicked{std::move(*wanted)});
+      }
       m_plugins.showPage(m_integrated.state().page == PAGE_PLUGIN
                              ? std::optional(m_integrated.state().pluginPage)
                              : std::nullopt);
@@ -412,7 +415,10 @@ class WebApp {
                        [this](const uint32_t i_milliseconds) {
                          m_window->redrawWithin(i_milliseconds);
                        },
-                   .packCache = "/plugin-cache"},
+                   .packCache = "/plugin-cache",
+                   // A fork goes on from the log of another tab: no plugin may
+                   // open what the address of the page names.
+                   .arguments = m_ticket ? "" : "/plugin-args"},
                   &m_store, std::make_unique<web::FetchAssetSource>()),
         // The two mirrors, each with a card of each plugin. Each panel keeps
         // its own choice. The second takes no display by itself:
