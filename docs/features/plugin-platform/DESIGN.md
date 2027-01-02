@@ -995,7 +995,7 @@ using SettingsPageCmd = std::variant<WriteOption, ResetOption, SwitchPlugin,
 
 The view gets the parts and the plugin rows for each frame from `WindowPlugins`. It keeps no copy.
 
-Some work is only in the view, as ImGui keeps it: a click in the tree scrolls the list to its part, the tree marks the part at the top of the list, and a field that has the keyboard keeps its text until Enter or a click outside it.
+Some work is only in the view, as ImGui keeps it: a click in the tree marks its part and scrolls the list to it, a later scroll of the list marks the part at the top of the list, and a field that has the keyboard keeps its text until Enter or a click outside it.
 
 ### 4.6 The page of a plugin in the shell
 
